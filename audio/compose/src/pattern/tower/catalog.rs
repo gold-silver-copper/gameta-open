@@ -1,28 +1,14 @@
-//! Seven sets of musical choices, not seven composers. Masks read right to
-//! left: the low bit strikes the downbeat. Each pair is a call and an answer.
-//! Every capability — form archetypes, groove pools, polymeter, idioms,
-//! counterpoint, modulation, and production lenses — is pure data.
+//! The three composers behind the game door. Each pair of masks is a
+//! call and an answer; the low bit strikes the downbeat.
 use super::genre::{
-    BandSpec, Counterpoint, Feel, Figure::*, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom,
-    Modulation, Palette, PartSpec, Pocket, ProductionLens, Pulse, RhythmSpec, SectionSpec,
-    Shape::*, Sound::*, VoiceSpec,
+    Counterpoint, Feel, Figure::*, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom, Modulation,
+    PartSpec, Pulse, RhythmSpec, SectionSpec, Shape::*, VoiceSpec,
 };
-use super::tape::{ChopSpec, breakcore_chopped};
-use super::{
-    Band, KitPlayer, ListedPlayer, PadPlayer, RoleMask, Scale::*, electric, electronic, plain_desk,
-};
-use crate::pattern::score::{
-    Role::{self, *},
-    Strip,
-};
-use synth::fx::desk::Track;
+use super::{RoleMask, Scale::*};
+use crate::pattern::score::Role::{self, *};
 use synth::instruments::{
     Kind::*,
-    node::{
-        self,
-        Drum::{self, *},
-        band, bowed, guitar, kit, pad, struck, sung, wobble,
-    },
+    node::Drum::{self, *},
 };
 
 const FULL: RoleMask = RoleMask::ALL;
@@ -31,13 +17,11 @@ const AIR_KEYS: RoleMask = AIR.with(Chords);
 const TRIO: RoleMask = RoleMask::NONE.with(Bass).with(Lead).with(Chords);
 const QUARTET: RoleMask = TRIO.with(Colour);
 const RIFF: RoleMask = RoleMask::NONE.with(Bass).with(Drums).with(Chords);
-const POCKET: RoleMask = RoleMask::NONE.with(Drums).with(Bass).with(Lead);
 const TIME: f32 = 170.0;
-const SPACE: &[(Role, f32)] = &[(Open, 0.35), (Quiet, 0.42), (Lift, 0.7), (Close, 0.45)];
 const MARCH: &[(Role, f32)] = &[(Open, 0.6), (Quiet, 0.55), (Lift, 0.85), (Close, 0.5)];
 const COURT_DENSITY: &[(Role, f32)] = &[(Open, 0.35), (Quiet, 0.0), (Lift, 0.5), (Close, 0.55)];
 
-pub(in crate::pattern) const fn section(
+const fn section(
     name: &'static str,
     role: Role,
     bars: u16,
@@ -105,883 +89,6 @@ const SPARK: PartSpec = PartSpec {
     joined: 0.0,
     ..ROOT
 };
-
-// Drums and the low chair define each family. Authentic palettes keep
-// idiomatic clarity instead of clashing unrelated timbres.
-const MACHINE: Palette = Palette {
-    name: "machine",
-    drums: &[Kit(kit::TR808), Kit(kit::TR909)],
-    bass: &[Tone(band::SUB_808), Tone(band::REESE), Acid],
-    chords: &[Grand, Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS)],
-    lead: &[Pluck, SawLead, Tone(band::SAW_LEAD), Violin],
-    pad: &[
-        Cloud(&pad::WARM),
-        Cloud(&pad::DARK),
-        SawPad,
-        Choir(&sung::CHOIR_PADS),
-    ],
-    colour: &[
-        Bars(&struck::BELL),
-        Bars(&struck::MUSIC_BOX),
-        Bars(&struck::VIBES),
-        Tone(band::SAW_PLUCK),
-    ],
-};
-const SUBS: Palette = Palette {
-    name: "sub pressure",
-    drums: &[Kit(kit::TR909), Kit(kit::TR808)],
-    bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
-    chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
-    lead: &[
-        SawLead,
-        Tone(band::SAW_LEAD),
-        Pluck,
-        Tone(band::SQUARE_LEAD),
-    ],
-    pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
-    colour: &[
-        Bars(&struck::VIBES),
-        Bars(&struck::BELL),
-        Tone(band::SAW_PLUCK),
-        Bars(&struck::MUSIC_BOX),
-    ],
-};
-const HEAVY: Palette = Palette {
-    name: "low strings",
-    drums: &[Kit(kit::TIGHT), Kit(kit::STAGE)],
-    bass: &[
-        Guitar(&guitar::BASSGTR),
-        Tone(band::PICKED_BASS),
-        Tone(band::REESE),
-    ],
-    chords: &[
-        Guitar(&guitar::THALL),
-        Guitar(&guitar::DJENT),
-        Guitar(&guitar::SLUDGE),
-    ],
-    lead: &[
-        Guitar(&guitar::LEAD),
-        Guitar(&guitar::PICKED_LEAD),
-        Cello,
-        Viola,
-    ],
-    pad: &[Cloud(&pad::DARK), PipePad, Choir(&sung::DARK_CHOIR)],
-    colour: &[
-        Bars(&struck::BELL),
-        Lute(struck::OUD),
-        Bars(&struck::MARIMBA),
-        Koto,
-    ],
-};
-const KEYS_AND_STRINGS: Palette = Palette {
-    name: "keys and strings",
-    drums: &[Kit(kit::STAGE), Kit(kit::TIGHT)],
-    bass: &[Upright, Tone(band::PICKED_BASS), Cello],
-    chords: &[Tone(band::HARPSICHORD), Grand, Pipes],
-    lead: &[Violin, Viola, Lute(struck::OUD), Tone(band::HARPSICHORD)],
-    pad: &[PipePad, Choir(&sung::CHOIR_PADS), Cloud(&pad::WARM)],
-    colour: &[
-        Bars(&struck::GLOCKENSPIEL),
-        Lute(struck::KANUN),
-        Bars(&struck::MARIMBA),
-        Koto,
-    ],
-};
-/// Period-authentic chamber & court ensemble for Baroque (zero glockenspiel/koto clutter).
-const COURT_PALETTE: Palette = Palette {
-    name: "baroque court",
-    drums: &[Kit(kit::STAGE)],
-    bass: &[Cello, Upright, Tone(band::PICKED_BASS)],
-    chords: &[Tone(band::HARPSICHORD), Grand, Pipes],
-    lead: &[Violin, Viola, Tone(band::HARPSICHORD), Lute(struck::OUD)],
-    pad: &[PipePad, Choir(&sung::CHOIR_PADS), Cloud(&pad::WARM)],
-    colour: &[Viola, Violin, Lute(struck::OUD), Lute(struck::KANUN)],
-};
-const CUT_UP: Palette = Palette {
-    name: "cut reel",
-    drums: &[
-        Reel(kit::TIGHT, CUTS),
-        Reel(
-            kit::STAGE,
-            ChopSpec {
-                density: 0.87,
-                stutter_rate: 0.6,
-                ..CUTS
-            },
-        ),
-    ],
-    bass: &[Tone(band::REESE), Wub(&wobble::GROWL), Acid],
-    chords: &[Wub(&wobble::GROWL), Wheels, Grand, Guitar(&guitar::SCOOPED)],
-    lead: &[SawLead, Violin, Pluck, Tone(band::SAW_LEAD)],
-    ..MACHINE
-};
-
-// --- TRAP ---
-const TRAP_SEC_CLASSIC: &[SectionSpec] = &[
-    section("intro", Open, 4, 0.32, AIR_KEYS),
-    section("verse", Hard, 16, 0.86, POCKET.with(Pad)),
-    section("hook", Hard, 8, 0.96, FULL),
-    section("breakdown", Quiet, 8, 0.40, AIR_KEYS.with(Drums)),
-    section("pickup", Lift, 2, 0.78, FULL),
-    section("return", Hard, 16, 1.0, FULL),
-    section("outro", Close, 4, 0.34, AIR),
-];
-const TRAP_SEC_DIRECT: &[SectionSpec] = &[
-    section("intro", Open, 2, 0.38, AIR_KEYS),
-    section("hook", Hard, 12, 0.95, FULL),
-    section("verse", Hard, 16, 0.84, POCKET.with(Chords)),
-    section("bridge", Quiet, 6, 0.42, AIR),
-    section("pickup", Lift, 2, 0.80, FULL),
-    section("finale", Hard, 16, 1.0, FULL),
-    section("outro", Close, 4, 0.32, AIR),
-];
-const TRAP_SEC_BOUNCE: &[SectionSpec] = &[
-    section("intro", Open, 4, 0.30, AIR),
-    section("verse", Hard, 12, 0.85, POCKET.with(Pad)),
-    section("hook", Hard, 8, 0.96, FULL),
-    section("verse", Hard, 12, 0.88, POCKET.with(Colour)),
-    section("breakdown", Quiet, 6, 0.40, AIR_KEYS),
-    section("hook", Hard, 12, 1.0, FULL),
-    section("outro", Close, 4, 0.34, AIR),
-];
-const TRAP_SEC_SLOWBURN: &[SectionSpec] = &[
-    section("intro", Open, 6, 0.30, AIR_KEYS),
-    section("lift", Lift, 2, 0.72, AIR_KEYS.with(Drums)),
-    section("verse", Hard, 16, 0.88, POCKET.with(Chords)),
-    section("breakdown", Quiet, 8, 0.38, AIR),
-    section("return", Hard, 16, 1.0, FULL),
-    section("outro", Close, 4, 0.32, AIR),
-];
-const TRAP_GROOVE_ATL: &[Pulse] = &[
-    lane(Kick, 0x0441, 0x2041, 0.98),
-    lane(Clap, 0x0100, 0x0100, 0.84),
-    lane(Hat, 0x5555, 0x5d55, 0.56),
-    lane(OpenHat, 0, 0x0400, 0.52),
-];
-const TRAP_GROOVE_DARK: &[Pulse] = &[
-    lane(Kick, 0x0809, 0x4009, 0.98),
-    lane(Clap, 0x0100, 0x0100, 0.86),
-    lane(Hat, 0x5555, 0x7555, 0.54),
-    lane(OpenHat, 0x0040, 0x0400, 0.48),
-];
-const TRAP_GROOVE_DRILL: &[Pulse] = &[
-    lane(Kick, 0x0821, 0x0881, 0.98),
-    lane(Clap, 0x0100, 0x0100, 0.84),
-    lane(Snare, 0x4000, 0x4000, 0.82),
-    lane(Hat, 0x5555, 0x55d5, 0.54),
-    lane(OpenHat, 0, 0x0400, 0.48),
-];
-const TRAP_GROOVE_BOUNCE: &[Pulse] = &[
-    lane(Kick, 0x2201, 0x0841, 0.96),
-    lane(Clap, 0x0100, 0x0100, 0.82),
-    lane(Hat, 0x5555, 0x5d55, 0.52),
-    lane(OpenHat, 0x0040, 0x0400, 0.46),
-    lane(Cowbell, 0x0400, 0x0040, 0.38),
-];
-
-const TRAP_GROOVE_SLOW: &[Pulse] = &[
-    lane(Kick, 0x0001, 0x0101, 1.0),
-    lane(Clap, 0x0100, 0x0100, 0.84),
-    lane(Hat, 0x5555, 0x4555, 0.5),
-];
-
-pub(super) const ATLANTA: Pocket = Pocket {
-    tempo: (134.0, 148.0),
-    swing: (0.0, 0.0),
-    groove: TRAP_GROOVE_ATL,
-    strikes: [0x1441, 0x3041],
-    drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_SPINZ)],
-};
-pub(super) const DRILL: Pocket = Pocket {
-    tempo: (138.0, 146.0),
-    swing: (0.0, 0.0),
-    groove: TRAP_GROOVE_DRILL,
-    strikes: [0x0821, 0x2881],
-    drums: &[Kit(kit::TR909)],
-    bass: &[Tone(band::EIGHT_GLIDE)],
-};
-pub(super) const MEMPHIS: Pocket = Pocket {
-    tempo: (122.0, 134.0),
-    swing: (0.3, 0.35),
-    groove: TRAP_GROOVE_DARK,
-    strikes: [0x0909, 0x4909],
-    drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_ZAY)],
-};
-pub(super) const RAGE: Pocket = Pocket {
-    tempo: (144.0, 158.0),
-    swing: (0.0, 0.0),
-    groove: TRAP_GROOVE_BOUNCE,
-    strikes: [0x2341, 0x4949],
-    drums: &[Kit(kit::TR909)],
-    bass: &[Tone(band::EIGHT_BLOWN)],
-};
-pub(super) const HOUSTON: Pocket = Pocket {
-    tempo: (108.0, 120.0),
-    swing: (0.1, 0.2),
-    groove: TRAP_GROOVE_SLOW,
-    strikes: [0x0001, 0x0101],
-    drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_SCREW)],
-};
-
-pub const TRAP: GenreSpec = GenreSpec {
-    name: "trap",
-    form: FormSpec {
-        tempo: (126.0, 162.0),
-        key: (0, 11),
-        target_secs: TIME,
-        sections: TRAP_SEC_CLASSIC,
-        archetypes: &[
-            TRAP_SEC_CLASSIC,
-            TRAP_SEC_DIRECT,
-            TRAP_SEC_BOUNCE,
-            TRAP_SEC_SLOWBURN,
-        ],
-        pass_evolution: true,
-    },
-    harmony: HarmonySpec {
-        scales: &[Aeolian, Phrygian, HarmonicMinor, Dorian],
-        rows: &[[0, 0, 5, 6], [0, 2, 5, 4], [0, 1, 0, 6]],
-        progressions: &[
-            &[0, 5],
-            &[0, 1],
-            &[0, 0, 5, 6],
-            &[0, 5, 3, 4],
-            &[0, 1, 0, 6],
-            &[0, 2, 5, 4],
-            &[0, 5, 6, 4, 0, 5, 3, 4],
-        ],
-        shapes: &[Degrees(&[0, 2, 4]), Degrees(&[0, 2, 4, 6])],
-        bars_per_chord: 1,
-        rhythm_bars: &[1, 2],
-        borrow: 0.22,
-        // Keep Modulation::None on base TRAP so diatonic donor-swap law holds.
-        modulation: Modulation::None,
-    },
-    rhythm: RhythmSpec {
-        grid: 16,
-        feel: Feel::Half,
-        feel_shift: false,
-        groove: TRAP_GROOVE_ATL,
-        grooves: &[
-            TRAP_GROOVE_ATL,
-            TRAP_GROOVE_DARK,
-            TRAP_GROOVE_DRILL,
-            TRAP_GROOVE_BOUNCE,
-        ],
-        swing: (0.0, 0.14),
-        riff_cycles: &[],
-        fills: &[
-            FillStyle::DropOut,
-            FillStyle::SnareRush,
-            FillStyle::GhostBreak,
-        ],
-        roll: 0.48,
-        roll_rate: 12,
-        fill: 0.35,
-        density: SPACE,
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            masks: [0x0441, 0x2041],
-            range: (28, 46),
-            glide: 0.16,
-            octave: 0.18,
-            ..ROOT
-        },
-        chords: PartSpec {
-            density: 0.48,
-            masks: [0x0001, 0x0001],
-            short: 0.10,
-            ..KEYS
-        },
-        lead: PartSpec {
-            figure: Hook {
-                gate: crate::pattern::time::Q::ratio::<4, 5>(),
-                octaves: false,
-            },
-            density: 0.72,
-            joined: 0.55,
-            ..THEME
-        },
-        pad: HELD,
-        colour: PartSpec {
-            density: 0.42,
-            masks: [0x0400, 0x0040],
-            ..SPARK
-        },
-        lengths: &[3, 4, 6, 8],
-        idioms: &[Idiom::Ostinato, Idiom::CallResponse, Idiom::Lyric],
-        counterpoint: Counterpoint::CallAnswer,
-        riff_cycles: &[],
-        cymbal_rest: None,
-        lock_bass: true,
-        riser: true,
-    },
-    band: BandSpec {
-        pockets: &[ATLANTA, DRILL, MEMPHIS, RAGE, HOUSTON],
-        lead_echo_db: None,
-        room_secs: None,
-        low_pair: None,
-        loudness_lu: 1.6,
-        palette: Palette {
-            bass: &[
-                Tone(band::EIGHT_SPINZ),
-                Tone(band::EIGHT_GLIDE),
-                Tone(band::EIGHT_ZAY),
-                Tone(band::EIGHT_BLOWN),
-                Tone(band::EIGHT_SCREW),
-            ],
-            ..MACHINE
-        },
-        players: bells,
-        decay: 1.55,
-        drive: 0.24,
-        decay_range: (0.85, 2.6),
-        drive_range: (0.14, 0.42),
-        production: &[
-            ProductionLens::ClubSlam,
-            ProductionLens::ModernClean,
-            ProductionLens::WarmTape,
-            ProductionLens::LoFiSampler,
-        ],
-    },
-};
-
-// --- DUBSTEP ---
-pub(super) const fn dub_arc(drop: RoleMask) -> [SectionSpec; 9] {
-    [
-        section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
-        section("build", Lift, 8, 0.82, FULL),
-        section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
-        section("drop", Hard, 24, 0.94, drop),
-        section("breakdown", Quiet, 12, 0.43, AIR),
-        section("build", Lift, 8, 0.86, FULL),
-        section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
-        section("drop", Hard, 24, 1.0, drop),
-        section("outro", Close, 8, 0.37, AIR),
-    ]
-}
-const DUB_SEC_DUAL: &[SectionSpec] = &dub_arc(FULL);
-const DUB_SEC_HEAVY: &[SectionSpec] = &[
-    section("intro", Open, 6, 0.36, AIR_KEYS),
-    section("build", Lift, 6, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
-    section("drop", Hard, 16, 0.95, FULL),
-    section("switch", Hard, 12, 0.98, FULL),
-    section("breakdown", Quiet, 8, 0.40, AIR_KEYS),
-    section("build", Lift, 6, 0.88, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
-    section("drop", Hard, 20, 1.0, FULL),
-    section("outro", Close, 6, 0.35, AIR),
-];
-const DUB_SEC_DEEP: &[SectionSpec] = &[
-    section("intro", Open, 8, 0.32, AIR_KEYS.with(Drums)),
-    section("build", Lift, 4, 0.78, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
-    section("drop", Hard, 20, 0.90, FULL),
-    section("breakdown", Quiet, 10, 0.38, AIR_KEYS),
-    section("build", Lift, 4, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
-    section("drop", Hard, 20, 0.98, FULL),
-    section("outro", Close, 8, 0.34, AIR),
-];
-pub(super) const DUB_GROOVE_BRO: &[Pulse] = &[
-    lane(Kick, 0x0401, 0x0481, 1.0),
-    lane(Clap, 0x0100, 0x0100, 0.78),
-    lane(Hat, 0x5555, 0x1555, 0.44),
-    lane(OpenHat, 0, 0x4000, 0.42),
-    lane(Crash, 1, 0, 0.56),
-];
-pub(super) const DUB_GROOVE_RIDDIM: &[Pulse] = &[
-    lane(Kick, 0x0101, 0x0101, 1.0),
-    lane(Clap, 0x0100, 0x0100, 0.86),
-    lane(Hat, 0x5555, 0x5555, 0.44),
-    lane(Crash, 1, 0, 0.52),
-];
-pub(super) const DUB_GROOVE_TEAROUT: &[Pulse] = &[
-    lane(Kick, 0x0421, 0x2481, 1.0),
-    lane(Clap, 0x0100, 0x0100, 0.86),
-    lane(Hat, 0x5555, 0x5d55, 0.46),
-    lane(Crash, 0x0101, 0x0001, 0.55),
-];
-pub(super) const DUB_GROOVE_DEEP: &[Pulse] = &[
-    lane(Kick, 0x0001, 0x0401, 0.98),
-    lane(Ghost, 0x4040, 0x2040, 0.42),
-    lane(Hat, 0x4444, 0x4544, 0.38),
-    lane(OpenHat, 0, 0x1000, 0.36),
-];
-
-pub const DUBSTEP: GenreSpec = GenreSpec {
-    name: "dubstep",
-    form: FormSpec {
-        tempo: (136.0, 154.0),
-        key: (2, 7),
-        target_secs: TIME,
-        sections: DUB_SEC_DUAL,
-        archetypes: &[DUB_SEC_DUAL, DUB_SEC_HEAVY, DUB_SEC_DEEP],
-        pass_evolution: false,
-    },
-    harmony: HarmonySpec {
-        scales: &[Aeolian, Phrygian, Locrian, Dorian],
-        rows: &[[0, 5, 3, 0], [0, 0, 6, 5]],
-        progressions: &[
-            &[0, 1],
-            &[0, 5, 3, 0],
-            &[0, 0, 6, 5],
-            &[0, 1, 0, 6],
-            &[0, 5, 6, 4],
-            &[0, 3, 5, 6],
-        ],
-        shapes: &[Degrees(&[0, 2, 4, 6]), Degrees(&[0, 2, 4])],
-        bars_per_chord: 2,
-        rhythm_bars: &[1, 2],
-        borrow: 0.2,
-        modulation: Modulation::None,
-    },
-    rhythm: RhythmSpec {
-        grid: 16,
-        feel: Feel::Half,
-        feel_shift: false,
-        groove: DUB_GROOVE_BRO,
-        grooves: &[
-            DUB_GROOVE_BRO,
-            DUB_GROOVE_RIDDIM,
-            DUB_GROOVE_TEAROUT,
-            DUB_GROOVE_DEEP,
-        ],
-        swing: (0.0, 0.08),
-        riff_cycles: &[],
-        fills: &[
-            FillStyle::DropOut,
-            FillStyle::SnareRush,
-            FillStyle::DoubleKick,
-        ],
-        roll: 0.08,
-        roll_rate: 8,
-        fill: 0.55,
-        density: &[
-            (Open, 0.35),
-            (Quiet, 0.42),
-            (Lift, 0.7),
-            (Hard, 0.76),
-            (Close, 0.45),
-        ],
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            masks: [0x1101, 0x1011],
-            range: (24, 47),
-            density: 0.78,
-            short: 0.2,
-            joined: 0.35,
-            glide: 0.12,
-            octave: 0.16,
-            ..ROOT
-        },
-        chords: PartSpec {
-            figure: Stack,
-            range: (46, 67),
-            masks: [0x0001, 0x0400],
-            short: 0.16,
-            density: 0.65,
-            glide: 0.0,
-            joined: 0.25,
-            ..ROOT
-        },
-        lead: PartSpec {
-            density: 0.94,
-            accent: 0.85,
-            ..THEME
-        },
-        pad: PartSpec {
-            density: 0.65,
-            ..HELD
-        },
-        colour: PartSpec {
-            density: 0.42,
-            ..SPARK
-        },
-        lengths: &[4, 4, 8, 8],
-        idioms: &[Idiom::CallResponse, Idiom::Ostinato, Idiom::ArpCascade],
-        counterpoint: Counterpoint::CallAnswer,
-        riff_cycles: &[],
-        cymbal_rest: None,
-        lock_bass: false,
-        riser: true,
-    },
-    band: BandSpec {
-        pockets: &[],
-        lead_echo_db: None,
-        room_secs: None,
-        low_pair: None,
-        loudness_lu: 1.25,
-        palette: SUBS,
-        players: electronic,
-        decay: 3.0,
-        drive: 0.36,
-        decay_range: (3.0, 4.0),
-        drive_range: (0.30, 0.46),
-        production: &[
-            ProductionLens::ClubSlam,
-            ProductionLens::ModernClean,
-            ProductionLens::RawRoom,
-            ProductionLens::Cathedral,
-            ProductionLens::WarmTape,
-        ],
-    },
-};
-
-// --- THALL ---
-const THALL_SEC_CLASSIC: &[SectionSpec] = &[
-    section("pickup", Open, 2, 0.55, RIFF),
-    section("riff", Hard, 8, 0.95, RIFF.with(Lead)),
-    section("void", Quiet, 4, 0.35, AIR),
-    section("climb", Lift, 2, 0.76, FULL),
-    section("breakdown", Hard, 8, 1.0, RIFF),
-    section("riff", Hard, 8, 0.95, RIFF),
-    section("end", Close, 2, 0.55, TRIO),
-];
-const THALL_SEC_VOIDFIRST: &[SectionSpec] = &[
-    section("void", Open, 4, 0.34, AIR),
-    section("climb", Lift, 2, 0.78, AIR.with(Drums).with(Bass)),
-    section("riff", Hard, 10, 0.96, RIFF.with(Lead)),
-    section("abyss", Quiet, 4, 0.36, AIR.with(Chords)),
-    section("breakdown", Hard, 10, 1.0, RIFF),
-    section("end", Close, 2, 0.52, TRIO),
-];
-const THALL_SEC_ASSAULT: &[SectionSpec] = &[
-    section("pickup", Open, 2, 0.62, RIFF),
-    section("riff", Hard, 10, 0.96, RIFF),
-    section("slam", Hard, 8, 1.0, FULL),
-    section("void", Quiet, 4, 0.32, AIR),
-    section("riff", Hard, 10, 0.98, RIFF.with(Lead).with(Colour)),
-    section("end", Close, 2, 0.55, TRIO),
-];
-const THALL_GROOVE_STOMP: &[Pulse] = &[
-    lane(Kick, 0x498b, 0x9165, 1.0),
-    lane(China, 0x0111, 0x0101, 0.78),
-    lane(Ghost, 0x0040, 0x2000, 0.45),
-    lane(FloorTom, 0, 0x4000, 0.71),
-];
-const THALL_GROOVE_POLY: &[Pulse] = &[
-    lane(Kick, 0x2529, 0x494b, 1.0),
-    lane(China, 0x1111, 0x1111, 0.76),
-    lane(Ghost, 0x0408, 0x0840, 0.44),
-    lane(Crash, 0x0001, 0x0000, 0.72),
-];
-const THALL_GROOVE_DOOM: &[Pulse] = &[
-    lane(Kick, 0x0409, 0x2009, 1.0),
-    lane(Ride, 0x1111, 0x1111, 0.64),
-    lane(China, 0x0001, 0x0100, 0.78),
-    lane(FloorTom, 0x4000, 0x8000, 0.74),
-];
-const THALL_GROOVE_DOUBLE: &[Pulse] = &[
-    lane(Kick, 0x5555, 0x5d55, 0.98),
-    lane(China, 0x0101, 0x1101, 0.80),
-    lane(Ghost, 0x0040, 0x0400, 0.42),
-];
-
-const CHUG: PartSpec = PartSpec {
-    masks: [0x498b, 0x9165],
-    short: 0.88,
-    accent: 0.67,
-    octave: 0.0,
-    joined: 0.0,
-    ..ROOT
-};
-pub const THALL: GenreSpec = GenreSpec {
-    name: "thall",
-    form: FormSpec {
-        tempo: (78.0, 142.0),
-        key: (0, 11),
-        target_secs: TIME,
-        sections: THALL_SEC_CLASSIC,
-        archetypes: &[THALL_SEC_CLASSIC, THALL_SEC_VOIDFIRST, THALL_SEC_ASSAULT],
-        pass_evolution: true,
-    },
-    harmony: HarmonySpec {
-        scales: &[Phrygian, Locrian, Chromatic, HarmonicMinor],
-        rows: &[[0, 0, 1, 0], [0, 1, 0, 3]],
-        progressions: &[
-            &[0, 1],
-            &[0, 0, 1, 0],
-            &[0, 1, 0, 3],
-            &[0, 1, 4, 1],
-            &[0, 0, 6, 1],
-            &[0, 3, 1, 0, 0, 1, 5, 1],
-        ],
-        shapes: &[Semitones(&[0, 7]), Semitones(&[0, 1]), Semitones(&[0, 6])],
-        bars_per_chord: 1,
-        rhythm_bars: &[1, 2],
-        borrow: 0.25,
-        modulation: Modulation::ModalShift,
-    },
-    rhythm: RhythmSpec {
-        grid: 16,
-        feel: Feel::Half,
-        feel_shift: true,
-        groove: THALL_GROOVE_STOMP,
-        grooves: &[
-            THALL_GROOVE_STOMP,
-            THALL_GROOVE_POLY,
-            THALL_GROOVE_DOOM,
-            THALL_GROOVE_DOUBLE,
-        ],
-        swing: (0.05, 0.10),
-        riff_cycles: &[7, 9, 11, 13, 15, 16],
-        fills: &[
-            FillStyle::DoubleKick,
-            FillStyle::DropOut,
-            FillStyle::TomRun,
-            FillStyle::GhostBreak,
-        ],
-        roll: 0.0,
-        roll_rate: 8,
-        fill: 0.74,
-        density: MARCH,
-    },
-    voices: VoiceSpec {
-        bass: CHUG,
-        chords: PartSpec {
-            figure: Stack,
-            range: (27, 50),
-            glide: 0.14,
-            ..CHUG
-        },
-        lead: PartSpec {
-            density: 0.48,
-            glide: 0.30,
-            range: (68, 91),
-            ..THEME
-        },
-        pad: HELD,
-        colour: PartSpec {
-            density: 0.28,
-            ..SPARK
-        },
-        lengths: &[3, 4, 6, 8],
-        idioms: &[Idiom::Chug, Idiom::Ostinato, Idiom::ModalDrone],
-        counterpoint: Counterpoint::PedalCounter,
-        riff_cycles: &[7, 9, 11, 13, 16],
-        cymbal_rest: Some(crate::pattern::time::Q::ratio::<1, 8>()),
-        lock_bass: true,
-        riser: true,
-    },
-    band: BandSpec {
-        pockets: &[],
-        lead_echo_db: None,
-        room_secs: None,
-        low_pair: Some(super::genre::LowPair {
-            amp: synth::fx::desk::DriveBus {
-                drive: 0.7,
-                crossover: 600.0,
-            },
-            strip: Track {
-                level: -4.0,
-                room: Some(-16.0),
-                ..Track::LOW
-            },
-            rhythm_db: 0.0,
-            bass_db: 1.9,
-            upstroke: 0.7,
-            gate: 0xc4c0_c4c0,
-            threshold_db: (-96.0, 6.0),
-            min_energy: 1.0,
-        }),
-        loudness_lu: -1.1,
-        palette: Palette {
-            bass: &[Guitar(&guitar::BASSGTR)],
-            lead: &[
-                Guitar(&guitar::LEAD),
-                Guitar(&guitar::PICKED_LEAD),
-                Violin,
-                Viola,
-            ],
-            colour: &[
-                Bars(&struck::BELL),
-                Bars(&struck::MARIMBA),
-                Bars(&struck::VIBES),
-                Bars(&struck::GLOCKENSPIEL),
-            ],
-            ..HEAVY
-        },
-        players: electric,
-        decay: 1.15,
-        drive: 0.33,
-        decay_range: (0.65, 2.8),
-        drive_range: (0.24, 0.54),
-        production: &[
-            ProductionLens::ModernClean,
-            ProductionLens::RawRoom,
-            ProductionLens::Cathedral,
-            ProductionLens::IntimateDry,
-            ProductionLens::ClubSlam,
-        ],
-    },
-};
-
-fn bells() -> Band {
-    let keys = |role, name| ListedPlayer {
-        role,
-        name,
-        recipe: node::Grand::new(),
-        pitch: None,
-    };
-    Band::with_desk("bells and sub", plain_desk())
-        .seat(
-            KitPlayer::new(kit::TR808, 1),
-            Strip::plain(Track {
-                level: -4.0,
-                ..Track::LOW
-            }),
-        )
-        .seat(
-            ListedPlayer {
-                role: Bass,
-                name: "808",
-                recipe: node::Band::new(band::SUB_808),
-                pitch: Some(node::Band::PITCH),
-            },
-            Strip::plain(Track {
-                level: -3.0,
-                ..Track::LOW
-            }),
-        )
-        .seat(
-            keys(Chords, "piano"),
-            Strip::plain(Track {
-                level: -6.0,
-                room: Some(-14.0),
-                ..Track::PLAIN
-            }),
-        )
-        .seat(
-            keys(Lead, "keys"),
-            Strip::plain(Track {
-                level: -5.0,
-                room: Some(-12.0),
-                ..Track::PLAIN
-            }),
-        )
-        .seat(
-            PadPlayer {
-                role: Pad,
-                name: "pad",
-                setting: pad::WARM.pad,
-            },
-            Strip::plain(Track {
-                level: -10.0,
-                room: Some(-10.0),
-                ..Track::PLAIN
-            }),
-        )
-        .seat(
-            ListedPlayer {
-                role: Colour,
-                name: "music box",
-                recipe: node::Bars::new(struck::MUSIC_BOX),
-                pitch: None,
-            },
-            Strip::plain(Track {
-                level: -9.0,
-                room: Some(-11.0),
-                ..Track::PLAIN
-            }),
-        )
-}
-
-// Older colours share a keyboard, orchestral timpani room and a chamber counter-voice.
-fn chamber() -> Band {
-    let keys = |role, name, preset| ListedPlayer {
-        role,
-        name,
-        recipe: node::Band::new(preset),
-        pitch: Some(node::Band::PITCH),
-    };
-    Band::with_desk("chamber", plain_desk())
-        .seat(
-            KitPlayer::new(kit::STAGE, 0),
-            Strip::plain(Track {
-                level: -9.0,
-                room: Some(-12.0),
-                ..Track::LOW
-            }),
-        )
-        .seat(
-            keys(Bass, "continuo", band::PICKED_BASS),
-            Strip::plain(Track {
-                level: -4.0,
-                room: Some(-14.0),
-                ..Track::LOW
-            }),
-        )
-        .seat(
-            keys(Chords, "plucked keys", band::HARPSICHORD),
-            Strip::plain(Track {
-                level: -6.5,
-                room: Some(-12.0),
-                ..Track::PLAIN
-            }),
-        )
-        .seat(
-            PadPlayer {
-                role: Pad,
-                name: "strings",
-                setting: pad::WARM.pad,
-            },
-            Strip::plain(Track {
-                level: -11.0,
-                room: Some(-9.0),
-                ..Track::PLAIN
-            }),
-        )
-        .seat(
-            ListedPlayer {
-                role: Colour,
-                name: "viola",
-                recipe: node::Strings::new(bowed::VIOLA),
-                pitch: Some(node::Strings::PITCH),
-            },
-            Strip::plain(Track {
-                level: -7.5,
-                room: Some(-10.0),
-                ..Track::PLAIN
-            }),
-        )
-}
-fn court() -> Band {
-    chamber().seat(
-        ListedPlayer {
-            role: Lead,
-            name: "violin",
-            recipe: node::Strings::new(bowed::VIOLIN),
-            pitch: Some(node::Strings::PITCH),
-        },
-        Strip::plain(Track {
-            level: -5.0,
-            room: Some(-10.0),
-            ..Track::PLAIN
-        }),
-    )
-}
-fn castle() -> Band {
-    chamber().seat(
-        ListedPlayer {
-            role: Lead,
-            name: "square",
-            recipe: node::Band::new(band::SQUARE_LEAD),
-            pitch: Some(node::Band::PITCH),
-        },
-        Strip::plain(Track {
-            level: -7.0,
-            room: Some(-9.0),
-            ..Track::PLAIN
-        }),
-    )
-}
 
 // --- DUNGEON SYNTH ---
 const DS_SEC_MARCH: &[SectionSpec] = &[
@@ -1100,30 +207,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         lock_bass: false,
         riser: false,
     },
-    band: BandSpec {
-        pockets: &[],
-        lead_echo_db: None,
-        room_secs: None,
-        low_pair: None,
-        loudness_lu: 2.5,
-        palette: Palette {
-            name: "keep",
-            chords: &[Tone(band::HARPSICHORD), Wheels, Lute(struck::OUD), Pipes],
-            lead: &[Tone(band::SQUARE_LEAD), Viola, Pluck, Violin],
-            ..KEYS_AND_STRINGS
-        },
-        players: castle,
-        decay: 3.4,
-        drive: 0.07,
-        decay_range: (1.8, 6.2),
-        drive_range: (0.02, 0.24),
-        production: &[
-            ProductionLens::Cathedral,
-            ProductionLens::WarmTape,
-            ProductionLens::LoFiSampler,
-            ProductionLens::IntimateDry,
-        ],
-    },
+    decay: 3.4,
 };
 
 // --- BLACK METAL ---
@@ -1289,40 +373,7 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
         lock_bass: false,
         riser: false,
     },
-    band: BandSpec {
-        pockets: &[],
-        lead_echo_db: None,
-        room_secs: None,
-        low_pair: None,
-        loudness_lu: 0.0,
-        palette: Palette {
-            name: "frost",
-            chords: &[
-                Guitar(&guitar::SCOOPED),
-                Guitar(&guitar::BARITONE),
-                Guitar(&guitar::GUITAR),
-            ],
-            lead: &[
-                Guitar(&guitar::LEAD),
-                Violin,
-                Guitar(&guitar::PICKED_LEAD),
-                Wheels,
-            ],
-            ..HEAVY
-        },
-        players: electric,
-        decay: 2.6,
-        drive: 0.34,
-        decay_range: (1.2, 5.2),
-        drive_range: (0.24, 0.62),
-        production: &[
-            ProductionLens::RawRoom,
-            ProductionLens::Cathedral,
-            ProductionLens::LoFiSampler,
-            ProductionLens::WarmTape,
-            ProductionLens::ModernClean,
-        ],
-    },
+    decay: 2.6,
 };
 
 // --- BAROQUE ---
@@ -1458,266 +509,45 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         lock_bass: false,
         riser: false,
     },
-    band: BandSpec {
-        pockets: &[],
-        lead_echo_db: None,
-        room_secs: None,
-        low_pair: None,
-        loudness_lu: 5.0,
-        palette: COURT_PALETTE,
-        players: court,
-        decay: 1.9,
-        drive: 0.02,
-        decay_range: (1.0, 3.8),
-        drive_range: (0.0, 0.06),
-        production: &[
-            ProductionLens::Cathedral,
-            ProductionLens::IntimateDry,
-            ProductionLens::ModernClean,
-        ],
-    },
+    decay: 1.9,
 };
 
-// The library of house bands has seed-free constructors. Fix only the
-// editor's hand; its source strokes and section energies come from the plan.
-fn chopped() -> Band {
-    breakcore_chopped(1)
-}
-
-pub type BandEntry = (&'static str, fn() -> Band);
-pub const ALL_BANDS: [BandEntry; 5] = [
-    ("electric", electric),
-    ("electronic", electronic),
-    ("eight_oh_eight", super::eight_oh_eight),
-    ("chamber", super::cello::chamber),
-    ("breakcore_chopped", chopped),
-];
-
-fn with_riser(band: Band) -> Band {
-    band.seat(
-        ListedPlayer {
-            name: "noise",
-            role: Colour,
-            recipe: node::Riser::new(node::riser::NOISE),
-            pitch: Some(node::Riser::PITCH),
-        },
-        Strip::plain(Track {
-            level: -13.0,
-            room: Some(-10.0),
-            ..Track::PLAIN
-        }),
-    )
-}
-
-const CUTS: ChopSpec = ChopSpec::new(1);
-
-// --- BREAKCORE ---
-const BC_SEC_CLASSIC: &[SectionSpec] = &[
-    section("mislead", Open, 8, 0.42, AIR.with(Drums)),
-    section("rise", Lift, 8, 0.80, FULL),
-    section("drop", Hard, 24, 0.95, FULL),
-    section("switch", Hard, 12, 0.88, RIFF.with(Lead)),
-    section("breakdown", Quiet, 12, 0.38, AIR.with(Bass)),
-    section("build", Lift, 8, 0.85, FULL),
-    section("hole", Gap, 1, 0.0, RoleMask::NONE),
-    section("finale", Hard, 24, 1.0, FULL),
-    section("unwind", Close, 8, 0.48, AIR.with(Drums)),
-];
-const BC_SEC_CHAOS: &[SectionSpec] = &[
-    section("intro", Open, 4, 0.45, AIR_KEYS),
-    section("drop", Hard, 20, 0.96, FULL),
-    section("hole", Gap, 1, 0.0, RoleMask::NONE),
-    section("switch", Hard, 16, 0.92, RIFF.with(Lead)),
-    section("breakdown", Quiet, 10, 0.36, AIR),
-    section("build", Lift, 6, 0.86, FULL),
-    section("finale", Hard, 24, 1.0, FULL),
-    section("unwind", Close, 6, 0.44, AIR),
-];
-const BC_SEC_JUNGLE: &[SectionSpec] = &[
-    section("mislead", Open, 10, 0.40, AIR_KEYS.with(Drums)),
-    section("rise", Lift, 6, 0.78, FULL),
-    section("drop", Hard, 20, 0.92, FULL),
-    section("breakdown", Quiet, 10, 0.38, AIR.with(Bass)),
-    section("drop", Hard, 20, 0.98, FULL),
-    section("unwind", Close, 8, 0.46, AIR.with(Drums)),
-];
-const BC_GROOVE_AMEN: &[Pulse] = &[
-    lane(Kick, 0x0545, 0x2445, 1.0),
-    lane(Ghost, 0x4408, 0x0248, 0.49),
-    lane(Hat, 0x5555, 0x1555, 0.67),
-    lane(OpenHat, 0x0000, 0x4000, 0.77),
-    lane(Crash, 0x0001, 0, 0.66),
-    lane(Snare, 0x0080, 0x8000, 0.83),
-];
-const BC_GROOVE_JUNGLE: &[Pulse] = &[
-    lane(Kick, 0x0405, 0x2041, 1.0),
-    lane(Ghost, 0x2440, 0x4220, 0.52),
-    lane(Hat, 0x5555, 0x5d55, 0.64),
-    lane(OpenHat, 0x0400, 0x0040, 0.72),
-    lane(Snare, 0x0010, 0x4010, 0.86),
-];
-const BC_GROOVE_DRILL: &[Pulse] = &[
-    lane(Kick, 0x4925, 0x2549, 1.0),
-    lane(Ghost, 0x1248, 0x8421, 0.48),
-    lane(Hat, 0x7777, 0x5d75, 0.62),
-    lane(Snare, 0x0100, 0x2100, 0.88),
-    lane(Crash, 0x0001, 0x0100, 0.68),
-];
-
-pub const BREAKCORE: GenreSpec = GenreSpec {
-    name: "breakcore",
-    form: FormSpec {
-        tempo: (162.0, 204.0),
-        key: (0, 11),
-        target_secs: TIME,
-        sections: BC_SEC_CLASSIC,
-        archetypes: &[BC_SEC_CLASSIC, BC_SEC_CHAOS, BC_SEC_JUNGLE],
-        pass_evolution: true,
-    },
-    harmony: HarmonySpec {
-        scales: &[Aeolian, Dorian, HarmonicMinor, Phrygian, Major, Lydian],
-        rows: &[[0, 5, 2, 6], [0, 3, 4, 0], [0, 6, 5, 4]],
-        progressions: &[
-            &[0, 5, 2, 6],
-            &[0, 3, 4, 0],
-            &[0, 6, 5, 4],
-            &[0, 1, 0, 6],
-            &[0, 4, 5, 3],
-            &[0, 2, 5, 4, 0, 3, 4, 0],
-        ],
-        shapes: &[Degrees(&[0, 2, 4]), Degrees(&[0, 2, 4, 6])],
-        bars_per_chord: 1,
-        rhythm_bars: &[1, 2],
-        borrow: 0.28,
-        modulation: Modulation::Any,
-    },
-    rhythm: RhythmSpec {
-        grid: 16,
-        feel: Feel::Straight,
-        feel_shift: true,
-        groove: BC_GROOVE_AMEN,
-        grooves: &[BC_GROOVE_AMEN, BC_GROOVE_JUNGLE, BC_GROOVE_DRILL],
-        swing: (0.0, 0.16),
-        riff_cycles: &[],
-        fills: &[
-            FillStyle::SnareRush,
-            FillStyle::GhostBreak,
-            FillStyle::DropOut,
-            FillStyle::DoubleKick,
-        ],
-        roll: 0.17,
-        roll_rate: 8,
-        fill: 0.72,
-        density: SPACE,
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            masks: [0x0541, 0x2441],
-            glide: 0.12,
-            joined: 0.6,
-            ..ROOT
-        },
-        chords: PartSpec {
-            masks: [0x0411, 0x1041],
-            short: 0.54,
-            range: (37, 60),
-            ..KEYS
-        },
-        lead: PartSpec {
-            density: 0.82,
-            joined: 0.66,
-            ..THEME
-        },
-        pad: HELD,
-        colour: SPARK,
-        lengths: &[2, 3, 3, 4, 4, 6, 8],
-        idioms: &[
-            Idiom::ArpCascade,
-            Idiom::CallResponse,
-            Idiom::Ostinato,
-            Idiom::Fugue,
-            Idiom::Tremolo,
-        ],
-        counterpoint: Counterpoint::CallAnswer,
-        riff_cycles: &[],
-        cymbal_rest: None,
-        lock_bass: false,
-        riser: true,
-    },
-    band: BandSpec {
-        pockets: &[],
-        lead_echo_db: None,
-        room_secs: None,
-        low_pair: None,
-        loudness_lu: 0.0,
-        palette: CUT_UP,
-        players: || with_riser(chopped()),
-        decay: 2.6,
-        drive: 0.30,
-        decay_range: (0.85, 3.8),
-        drive_range: (0.18, 0.56),
-        production: &[
-            ProductionLens::ClubSlam,
-            ProductionLens::LoFiSampler,
-            ProductionLens::WarmTape,
-            ProductionLens::RawRoom,
-            ProductionLens::ModernClean,
-        ],
-    },
-};
-
-pub const ALL_GENRES: [&GenreSpec; 7] = [
-    &TRAP,
-    &DUBSTEP,
-    &THALL,
-    &DUNGEON_SYNTH,
-    &BLACK_METAL,
-    &BAROQUE,
-    &BREAKCORE,
-];
+#[cfg(test)]
+pub const ALL_GENRES: [&GenreSpec; 3] = [&DUNGEON_SYNTH, &BLACK_METAL, &BAROQUE];
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::pattern::line::Line;
-    use crate::pattern::tower::Arrangement;
     use crate::pattern::tower::compose::{arrange, compose, plan};
     use crate::pattern::tower::tests::check;
+    use crate::pattern::tower::{Arrangement, eight_oh_eight, electric, electronic};
 
     const HYBRIDS: [GenreSpec; 3] = [
         GenreSpec {
-            rhythm: THALL.rhythm,
-            harmony: TRAP.harmony,
-            band: DUBSTEP.band,
-            ..THALL
+            harmony: HarmonySpec {
+                modulation: Modulation::None,
+                ..DUNGEON_SYNTH.harmony
+            },
+            ..BLACK_METAL
         },
         GenreSpec {
-            rhythm: TRAP.rhythm,
-            band: TRAP.band,
+            rhythm: BLACK_METAL.rhythm,
             ..BAROQUE
         },
         GenreSpec {
-            voices: THALL.voices,
-            band: DUBSTEP.band,
+            voices: BAROQUE.voices,
             ..BLACK_METAL
         },
     ];
 
     #[test]
-    fn breakcore_with_its_authored_band() {
-        check(
-            &BREAKCORE,
-            BREAKCORE.band.build_seeded(0),
-            1,
-            "house",
-            Some(26.0),
-        );
-    }
-
-    #[test]
     fn invented_bands() {
-        for spec in HYBRIDS {
-            check(&spec, spec.band.build_seeded(2), 2, "hybrid", Some(26.0));
+        for (spec, band) in HYBRIDS
+            .into_iter()
+            .zip([electric(), electronic(), eight_oh_eight()])
+        {
+            check(&spec, band, 2, "hybrid", Some(26.0));
         }
     }
 
@@ -1762,7 +592,7 @@ mod tests {
     fn swaps_move_the_donors_factor_not_another_random_stream() {
         let form = GenreSpec {
             form: BAROQUE.form,
-            ..TRAP
+            ..BLACK_METAL
         };
         let [harmonic, classical, metal] = HYBRIDS;
         // Compare the rhythm streams before the intentional kit/chord
@@ -1777,7 +607,7 @@ mod tests {
             let make = |spec: &GenreSpec| compose(spec, seed, None).unwrap();
             let a = make(&BAROQUE);
             let b = make(&form);
-            let c = make(&TRAP);
+            let c = make(&BLACK_METAL);
             assert_eq!(a.plan.bpm, b.plan.bpm);
             assert_eq!(a.plan.sections, b.plan.sections);
             assert_ne!(b.plan.sections, c.plan.sections);
@@ -1786,21 +616,21 @@ mod tests {
             assert_eq!(swapped.plan, a.plan);
             // Donor evaluated on the recipient's form: entire stroke
             // streams, including roll rates, must agree, not just density.
-            let control = arrange(&TRAP, &a.plan, seed).unwrap();
+            let control = arrange(&BLACK_METAL, &a.plan, seed).unwrap();
             assert_eq!(kit_line(&swapped), kit_line(&control));
             assert_ne!(kit_line(&swapped), kit_line(&a));
             assert_ne!(kit_line(&swapped).count(), kit_line(&a).count());
             assert_eq!(histogram(&swapped), histogram(&a));
             changes[0] += 1;
-            let old = make(&THALL);
+            let old = make(&BLACK_METAL);
             let h = make(&harmonic);
             assert_eq!(old.plan.sections, h.plan.sections);
             assert_eq!(
-                kit_line(&make(&uncoupled(THALL))),
+                kit_line(&make(&uncoupled(BLACK_METAL))),
                 kit_line(&make(&uncoupled(harmonic)))
             );
-            assert_eq!(h.plan.scale, c.plan.scale);
-            let mask = c.plan.scale.pitch_classes(h.plan.key);
+            assert_eq!(h.plan.scale, make(&DUNGEON_SYNTH).plan.scale);
+            let mask = h.plan.scale.pitch_classes(h.plan.key);
             let bins = histogram(&h);
             assert!(
                 bins.iter()

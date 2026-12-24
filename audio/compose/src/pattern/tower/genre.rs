@@ -1,6 +1,6 @@
 //! Independent musical choices. The name is for a listener, never a draw
-//! key. Every fragment is Copy so a new style is a struct update or lens.
-use super::{Band, RoleMask, Scale};
+//! key. The door chooses each player separately from its composition.
+use super::{RoleMask, Scale};
 use crate::pattern::score::Role;
 use synth::instruments::node::{self, Drum};
 
@@ -11,7 +11,7 @@ pub struct GenreSpec {
     pub harmony: HarmonySpec,
     pub rhythm: RhythmSpec,
     pub voices: VoiceSpec,
-    pub band: BandSpec,
+    pub decay: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -259,58 +259,6 @@ pub struct PartSpec {
     pub glide: f32,
 }
 
-/// Recording-era and spatial production aesthetic.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ProductionLens {
-    #[default]
-    ModernClean,
-    WarmTape,
-    RawRoom,
-    Cathedral,
-    LoFiSampler,
-    ClubSlam,
-    IntimateDry,
-}
-
-impl ProductionLens {
-    pub const ALL: &'static [Self] = &[
-        Self::ModernClean,
-        Self::WarmTape,
-        Self::RawRoom,
-        Self::Cathedral,
-        Self::LoFiSampler,
-        Self::ClubSlam,
-        Self::IntimateDry,
-    ];
-
-    pub const NAMES: &'static [&'static str] = &[
-        "auto",
-        "modern-clean",
-        "warm-tape",
-        "raw-room",
-        "cathedral",
-        "lofi-sampler",
-        "club-slam",
-        "intimate-dry",
-    ];
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::ModernClean => "modern-clean",
-            Self::WarmTape => "warm-tape",
-            Self::RawRoom => "raw-room",
-            Self::Cathedral => "cathedral",
-            Self::LoFiSampler => "lofi-sampler",
-            Self::ClubSlam => "club-slam",
-            Self::IntimateDry => "intimate-dry",
-        }
-    }
-
-    pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|p| p.name() == name)
-    }
-}
-
 /// Beat-rate bias, vowel and spectral ceiling of a modulated bass.
 #[derive(Clone, Copy, Debug)]
 pub struct Vowel {
@@ -432,7 +380,6 @@ pub const BASSES: &[(&str, Sound)] = &[
 #[derive(Clone, Copy, Debug)]
 pub enum Sound {
     Kit(node::KitPreset),
-    Reel(node::KitPreset, super::tape::ChopSpec),
     Tone(node::BandPreset),
     Guitar(&'static node::GuitarPreset),
     Wub(&'static node::WobblePreset),
@@ -461,140 +408,4 @@ pub enum Sound {
     Viola,
     Cello,
     Upright,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Palette {
-    pub name: &'static str,
-    pub drums: &'static [Sound],
-    pub bass: &'static [Sound],
-    pub chords: &'static [Sound],
-    pub lead: &'static [Sound],
-    pub pad: &'static [Sound],
-    pub colour: &'static [Sound],
-}
-
-/// The driven guitar and clean bass share a fader. In a breakdown the
-/// threshold alternates by thirty-second, low bit first, repeating each bar.
-#[derive(Clone, Copy, Debug)]
-pub struct LowPair {
-    pub amp: synth::fx::desk::DriveBus,
-    pub strip: synth::fx::desk::Track,
-    pub rhythm_db: f32,
-    pub bass_db: f32,
-    pub upstroke: f32,
-    pub gate: u32,
-    pub threshold_db: (f32, f32),
-    pub min_energy: f32,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Pocket {
-    pub tempo: (f32, f32),
-    pub swing: (f32, f32),
-    pub groove: &'static [Pulse],
-    pub strikes: [u16; 2],
-    pub drums: &'static [Sound],
-    pub bass: &'static [Sound],
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct BandSpec {
-    /// Optional linked choices: draw a rhythm section, not independent chairs.
-    pub pockets: &'static [Pocket],
-    pub lead_echo_db: Option<f32>,
-    pub room_secs: Option<f32>,
-    /// The authored house line-up, used for seed zero.
-    pub players: fn() -> Band,
-    pub palette: Palette,
-    /// Desired loudness change in LU from the unpressed house mix.
-    /// Relative: a held organ and a sparse lute need not meter alike.
-    pub loudness_lu: f32,
-    /// When both low chairs are guitars, gate them as one through this amp.
-    pub low_pair: Option<LowPair>,
-    pub decay: f32,
-    pub drive: f32,
-    /// Optional continuous per-seed decay range `(lo, hi)`. When `hi > lo`, overrides fixed `decay`.
-    pub decay_range: (f32, f32),
-    /// Optional continuous per-seed drive range `(lo, hi)`. When `hi > lo`, overrides fixed `drive`.
-    pub drive_range: (f32, f32),
-    /// Production/space lenses drawn per seed. Empty keeps default clean desk.
-    pub production: &'static [ProductionLens],
-}
-
-impl BandSpec {
-    pub fn build_seeded(&self, seed: u64) -> Band {
-        let mut band = if seed == 0 {
-            (self.players)()
-        } else {
-            self.palette.draw(seed)
-        };
-        let mut rng = seed::Rng::stream(seed, seed::from_text("space"), 0);
-        let decay = if seed > 0 && self.decay_range.1 > self.decay_range.0 {
-            rng.range(self.decay_range.0, self.decay_range.1)
-        } else if seed > 0 {
-            (self.decay * rng.range(0.78, 1.25)).clamp(0.4, 7.5)
-        } else {
-            self.decay
-        };
-        let drive = if seed > 0 && self.drive_range.1 > self.drive_range.0 {
-            rng.range(self.drive_range.0, self.drive_range.1)
-        } else if seed > 0 {
-            (self.drive + rng.range(-0.07, 0.09)).clamp(0.0, 0.92)
-        } else {
-            self.drive
-        };
-        band.low_pair = self.low_pair;
-        if !self.pockets.is_empty() {
-            band.low_mono(150.0);
-        }
-        if let Some(db) = self.lead_echo_db {
-            band.lead_echo(db);
-        }
-        band.desk.space.decay = decay;
-        band.desk.master.drive = drive;
-        // Pushing into the clip costs about one dB of makeup per four
-        // LU above unity. Attenuation needs no such compensation.
-        let lift = self.loudness_lu;
-        band.desk.master.makeup_db = (lift + 0.25 * lift.max(0.0)).clamp(-24.0, 24.0);
-        if seed > 0
-            && !self.production.is_empty()
-            && let Some(&lens) = rng.pick(self.production)
-        {
-            lens.apply_space(&mut band.desk, seed);
-        }
-        if let Some(room) = self.room_secs {
-            let mut take = seed::Rng::stream(seed, seed::from_text("room"), 0);
-            band.desk.space.decay = (room * take.range(1.15, 1.5)).min(6.0);
-        }
-        band
-    }
-
-    /// Builds a seeded band and writes section-responsive desk automation for `plan`.
-    pub fn build_for(&self, plan: &super::Plan, seed: u64) -> Band {
-        let mut band = self.build_seeded(seed);
-        let gaps = plan.sections.iter().any(super::PlannedSection::throw);
-        if gaps || self.lead_echo_db.is_some() {
-            band.desk.space.echo = (45.0 / plan.bpm.get()) as f32;
-            band.desk.space.feedback = if gaps { 0.25 } else { 0.3 };
-        }
-        if seed > 0 || gaps {
-            self.production_for(seed)
-                .automate_desk(&mut band.desk, plan);
-        }
-        band
-    }
-
-    /// Which production lens `seed` draws (for metadata and section automation).
-    pub fn production_for(&self, seed: u64) -> ProductionLens {
-        if self.production.is_empty() {
-            return ProductionLens::ModernClean;
-        }
-        let mut rng = seed::Rng::stream(seed, seed::from_text("space"), 0);
-        let _ = rng.range(0.0, 1.0);
-        let _ = rng.range(0.0, 1.0);
-        rng.pick(self.production)
-            .copied()
-            .unwrap_or(ProductionLens::ModernClean)
-    }
 }

@@ -13,11 +13,12 @@ pub mod genre;
 mod players;
 pub use players::{GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, WobblePlayer};
 mod presets;
-pub use presets::{eight_oh_eight, electric, electronic, plain_desk};
+pub use presets::plain_desk;
+#[cfg(test)]
+pub(super) use presets::{eight_oh_eight, electric, electronic};
+#[cfg(test)]
+pub(super) use tests::listen::compact_arrangement;
 pub mod cello;
-pub mod lens;
-pub mod styles;
-pub mod tape;
 #[cfg(test)]
 mod tests;
 

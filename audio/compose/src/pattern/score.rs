@@ -8,7 +8,6 @@
 
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::time::{Q, Refused, Span, refuse};
-use dsp::lowend::Cure;
 use dsp::{MasterSettings, Touch};
 use std::any::Any;
 use std::fmt;
@@ -422,33 +421,6 @@ impl Voice for Rigged {
     }
 }
 
-/// A gabber kick cut within a few milliseconds of each note's end: a
-/// barrage stays a row of kicks.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CutKick(pub Voiced<synth::instruments::node::Gabber>);
-
-impl Voice for CutKick {
-    fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
-        crate::pattern::lower::cut_kick(s, &self.0)
-    }
-
-    fn cloned(&self) -> Box<dyn Voice> {
-        Box::new(self.clone())
-    }
-
-    fn any(&self) -> &dyn Any {
-        self
-    }
-
-    fn same(&self, o: &dyn Voice) -> bool {
-        o.any().downcast_ref::<CutKick>() == Some(self)
-    }
-
-    fn placed(&self) -> Vec<(Q, Q, f32)> {
-        self.0.placed()
-    }
-}
-
 impl Clone for Box<dyn Voice> {
     fn clone(&self) -> Box<dyn Voice> {
         self.cloned()
@@ -569,16 +541,6 @@ pub struct Cuts {
     pub plays: Vec<Play>,
 }
 
-/// How a tape meets the song's tempo: played faster as a record is (its
-/// pitch with it), or played at the song's tempo in grains, sounding
-/// `semis` semitones over the take (a record's part of the way, the rest
-/// stretched).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Fit {
-    Record,
-    Hybrid { semis: f32 },
-}
-
 /// A tape: a take captured, cut on a grid of `grid` bars of the take, and
 /// written as phrases fitted to the song's tempo by its speed, as a record
 /// is (its pitch with it).
@@ -587,7 +549,6 @@ pub struct Tape {
     pub take: Take,
     pub grid: Q,
     pub phrases: Vec<Cuts>,
-    pub fit: Fit,
     /// Whether each play is kept inside its slices: shut before its head
     /// would read on into the stroke that follows them on the reel (a
     /// slice that starts late on its swung stroke, a play pitched up, a
@@ -660,21 +621,11 @@ impl PartialEq for BusId {
 
 impl Eq for BusId {}
 
-/// What a writer says its harmony is, as pitch-class sets (bit `k`: pitch
-/// class `k`, C = 0): the song's scale, each bar's chord, each bar of its
-/// theme's chord and the pitches its theme plays in that bar (`keyed`:
-/// whether they are held to the scale; another writer's riff is not), and
-/// every other
-/// pitched note it writes (part, bar, pitch, and whether it is a passing
-/// note the writer declares).
-#[derive(Clone, Debug, PartialEq, Default)]
+/// The scale and each bar's chord, as pitch classes, bit zero for C.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Harmonized {
     pub scale: u16,
     pub bars: Vec<u16>,
-    pub theme: Vec<u16>,
-    pub theme_notes: Vec<Vec<i32>>,
-    pub keyed: bool,
-    pub notes: Vec<(&'static str, i64, i32, bool)>,
 }
 
 /// What a section is for in its song, whatever its genre calls it: what
@@ -758,21 +709,6 @@ pub struct Chart {
     pub desk: Desk,
 }
 
-/// Where a kick and a sub meet before their strips: the two parts, the
-/// cure put between them there (a [`dsp::lowend::LowEnd`]: the sub ducked
-/// under the kick, or the two split at a crossover) and what is given back
-/// to both after it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Meet {
-    /// The kick's and the sub's places among the parts.
-    pub(crate) kick: usize,
-    pub(crate) sub: usize,
-    pub cure: Cure,
-    /// dB on both as they leave (0: none): the bottom a cure takes, given
-    /// back.
-    pub lift: f32,
-}
-
 /// Where each score's handles come from: a score's own number.
 static SCORES: AtomicU64 = AtomicU64::new(1);
 
@@ -787,19 +723,8 @@ pub struct Score {
     buses: Vec<(&'static str, BusDecl)>,
     /// The lane of edit moves its tapes make, as the band answers them.
     moves: Vec<crate::pattern::lane::Cue>,
-    /// What the writer says happens where, in words (a section's handover
-    /// on its last bar), for a view.
-    said: Vec<(Q, &'static str)>,
-    /// How a section is treated where it comes back (crushed, doubled...),
-    /// at the section's first bar: for a view, never read back.
-    treated: Vec<(Q, &'static str)>,
-    /// What its writer drew (a key and its value: the world, the mode, the
-    /// breaks …): for a listener's sheet, never read back.
-    drawn: Vec<(&'static str, String)>,
     /// What its writer says its harmony is, for the laws (never read back).
     harmony: Option<Harmonized>,
-    /// Where its kick and its sub meet (none: each goes its own way).
-    met: Option<Meet>,
     /// Its own number, which its handles carry.
     id: u64,
 }
@@ -811,8 +736,6 @@ impl PartialEq for Score {
             && self.parts == o.parts
             && self.buses == o.buses
             && self.moves == o.moves
-            && self.said == o.said
-            && self.met == o.met
     }
 }
 
@@ -824,19 +747,9 @@ impl Score {
             parts: Vec::new(),
             buses: Vec::new(),
             moves: Vec::new(),
-            said: Vec::new(),
-            treated: Vec::new(),
-            drawn: Vec::new(),
             harmony: None,
-            met: None,
             id: SCORES.fetch_add(1, Ordering::Relaxed),
         }
-    }
-
-    /// Change the players without reordering the original parts: a pump
-    /// must still find its kit. New seats are named by the usual push.
-    pub(crate) fn parts_mut(&mut self) -> &mut [Held] {
-        &mut self.parts
     }
 
     pub(crate) fn push<P>(&mut self, name: &'static str, p: Part) -> Result<PartId<P>, Refused> {
@@ -901,17 +814,6 @@ impl Score {
         self.push(name, Part::Voiced { voice, out })
     }
 
-    /// A gabber cut at each note's end (barrages), and where it goes.
-    pub fn cut_kick(
-        &mut self,
-        name: &'static str,
-        v: Voiced<synth::instruments::node::Gabber>,
-        out: Out,
-    ) -> Result<PartId<CutKick>, Refused> {
-        let voice: Box<dyn Voice> = Box::new(CutKick(v));
-        self.push(name, Part::Voiced { voice, out })
-    }
-
     pub fn tape(
         &mut self,
         name: &'static str,
@@ -933,94 +835,10 @@ impl Score {
         })
     }
 
-    /// The voiced parts `kick` and `sub` meet before their strips, `cure`
-    /// between them and `lift` dB on both after it. With the cure off the
-    /// score lowers as one whose parts never met.
-    pub fn meet<A, B>(
-        &mut self,
-        kick: PartId<A>,
-        sub: PartId<B>,
-        cure: Cure,
-        lift: f32,
-    ) -> Result<(), Refused> {
-        let voiced = |p: &Held| matches!(p.1, Part::Voiced { .. });
-        let both = voiced(self.part(kick)?) && voiced(self.part(sub)?);
-        if !both || kick.index == sub.index {
-            return refuse("a meeting that is not of two voiced parts");
-        }
-        if !lift.is_finite() {
-            return refuse("a meeting lifted by no number");
-        }
-        self.met = Some(Meet {
-            kick: kick.index,
-            sub: sub.index,
-            cure,
-            lift,
-        });
-        Ok(())
-    }
-
-    /// Where its kick and its sub meet, if they do.
-    pub fn met(&self) -> Option<Meet> {
-        self.met
-    }
-
     /// The lane of edit moves, published by the writer that made them
     /// (what a view says, as the band answers it).
     pub fn publish_moves(&mut self, moves: Vec<crate::pattern::lane::Cue>) {
         self.moves = moves;
-    }
-
-    /// What happens where, in words, published by the writer (a view's
-    /// script reads it).
-    pub fn publish_said(&mut self, said: Vec<(Q, &'static str)>) {
-        self.said = said;
-    }
-
-    /// What the writer said happens where, in time.
-    pub fn said(&self) -> &[(Q, &'static str)] {
-        &self.said
-    }
-
-    /// How sections are treated where they come back, each at its first
-    /// bar, published by the writer.
-    pub fn publish_treated(&mut self, treated: Vec<(Q, &'static str)>) {
-        self.treated = treated;
-    }
-
-    /// How sections are treated, at each one's first bar.
-    pub fn treated(&self) -> &[(Q, &'static str)] {
-        &self.treated
-    }
-
-    /// Say what was drawn: `key` is `value`.
-    pub fn drew(&mut self, key: &'static str, value: String) {
-        self.drawn.push((key, value));
-    }
-
-    /// The score with part `name` silent throughout, where it plays out
-    /// through a strip of its own: what a reading of the rest hears (how
-    /// much of a band a part carries).
-    #[cfg(test)]
-    pub fn silenced(&self, name: &str) -> Result<Score, Refused> {
-        let mut s = self.clone();
-        let whole = Span::new(Q::ZERO, s.chart.end.plus(Q::bars(8))?)?;
-        for (n, p) in &mut s.parts {
-            // (A silent tape's take is not recorded: it plays nothing.)
-            if let (true, Part::Tape { tape, .. }) = (*n == name, &mut *p) {
-                tape.take.players.clear();
-                tape.phrases.clear();
-            }
-            let out = match p {
-                Part::Voiced { out, .. } | Part::Tape { out, .. } => Some(out),
-                Part::Pads(p) => Some(&mut p.out),
-                Part::Guitars(_) | Part::Kit(_) | Part::Wobble(_) => None,
-            };
-            if let (true, Some(Out::Strip(strip))) = (*n == name, out) {
-                strip.silent = vec![whole];
-            }
-        }
-        Ok(s)
     }
 
     /// Say what the harmony is (for the laws).
@@ -1031,11 +849,6 @@ impl Score {
     /// What the writer says its harmony is.
     pub fn harmony(&self) -> Option<&Harmonized> {
         self.harmony.as_ref()
-    }
-
-    /// What the writer drew.
-    pub fn drawn(&self) -> &[(&'static str, String)] {
-        &self.drawn
     }
 
     /// The lane of edit moves, in time.
@@ -1064,26 +877,5 @@ impl Score {
     /// Whether a bus handle is this score's.
     pub(crate) fn bus_index(&self, id: BusId) -> Result<usize, Refused> {
         self.bus_of(id).map(|_| id.index)
-    }
-
-    /// What a guitar part publishes: its onsets (one a time, the loudest of
-    /// those struck together) and their accents.
-    pub fn onsets(&self, id: PartId<Guitars>) -> Result<Vec<(Q, Vel)>, Refused> {
-        let (_, Part::Guitars(g)) = self.part(id)? else {
-            return refuse("onsets of a part that is not guitars");
-        };
-        let mut out: Vec<(Q, Vel)> = Vec::new();
-        for n in &g.notes {
-            match out.iter_mut().find(|x| x.0 == n.at) {
-                Some(x) => {
-                    if n.v.vel.get() > x.1.get() {
-                        x.1 = n.v.vel;
-                    }
-                }
-                None => out.push((n.at, n.v.vel)),
-            }
-        }
-        out.sort_by_key(|x| x.0);
-        Ok(out)
     }
 }

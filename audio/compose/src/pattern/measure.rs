@@ -1,4 +1,4 @@
-//! Shared score render and measurements used by the song example and the laws.
+//! Shared score render and measurements used by the Vau example and the laws.
 
 use crate::pattern::score::Score;
 use crate::pattern::time::Refused;

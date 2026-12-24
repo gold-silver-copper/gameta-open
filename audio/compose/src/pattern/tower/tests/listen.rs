@@ -419,7 +419,7 @@ fn weighted_lufs(sections: &[SectionHearing], pred: impl Fn(Role) -> bool) -> Op
 /// Builds a compact 8-bar arrangement with Open (2 bars), Quiet (2 bars),
 /// Lift (2 bars), and Hard (2 bars) for fast, deterministic planted-fault
 /// tests.
-fn compact_arrangement() -> Arrangement {
+pub(in crate::pattern) fn compact_arrangement() -> Arrangement {
     let spans = [
         ("open", Role::Open, 0, 2, 0.85),
         ("quiet", Role::Quiet, 2, 4, 0.85),
@@ -579,15 +579,15 @@ fn planted_faults_are_detected_by_critique() {
 
 #[test]
 fn genre_blind_cross_band_listening() {
-    use crate::pattern::tests::audit::{dubstep_page, thall_page, trap_page};
-    let thall_arr = thall_page(1);
-    let dubstep_arr = dubstep_page(1);
-    let trap_arr = trap_page(1);
+    use crate::pattern::tests::audit::{baroque_page, dungeon_page, metal_page};
+    let metal_arr = metal_page(1);
+    let dungeon_arr = dungeon_page(1);
+    let baroque_arr = baroque_page(1);
 
     let pairs: [(&str, Arrangement, Band); 3] = [
-        ("thall -> electronic", thall_arr, electronic()),
-        ("dubstep -> electric", dubstep_arr, electric()),
-        ("trap -> eight_oh_eight", trap_arr, eight_oh_eight()),
+        ("metal -> electronic", metal_arr, electronic()),
+        ("dungeon -> electric", dungeon_arr, electric()),
+        ("baroque -> eight_oh_eight", baroque_arr, eight_oh_eight()),
     ];
 
     for (label, arr, band) in pairs {

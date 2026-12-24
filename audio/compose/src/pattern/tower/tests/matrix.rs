@@ -6,12 +6,12 @@ use crate::pattern::score::Part;
 use crate::pattern::score::Score;
 use crate::pattern::tests::audit::account;
 use crate::pattern::time::Q;
-use crate::pattern::tower::catalog::{ALL_BANDS, ALL_GENRES};
-use crate::pattern::tower::catalog::{BAROQUE, BLACK_METAL, DUBSTEP, THALL, TRAP};
+use crate::pattern::tower::catalog::ALL_GENRES;
+use crate::pattern::tower::catalog::{BAROQUE, BLACK_METAL, DUNGEON_SYNTH};
 use crate::pattern::tower::compose::{compose, perform};
 use crate::pattern::tower::genre::GenreSpec;
 use crate::pattern::tower::{Arrangement, Report};
-use crate::pattern::tower::{Band, cello, tape};
+use crate::pattern::tower::{Band, cello, eight_oh_eight, electric, electronic};
 use std::collections::BTreeSet;
 
 /// One complete listening example for the acoustic tests.
@@ -23,32 +23,24 @@ struct Piece {
 
 const FLAGSHIPS: [Piece; 4] = [
     Piece {
-        name: "breakcore-baroque",
+        name: "electric-baroque",
         spec: BAROQUE,
-        band: || tape::breakcore_chopped(1),
+        band: electric,
     },
     Piece {
-        name: "chamber-thall",
-        spec: THALL,
+        name: "chamber-metal",
+        spec: BLACK_METAL,
         band: cello::chamber,
     },
     Piece {
-        name: "classical-trap",
-        spec: GenreSpec {
-            rhythm: TRAP.rhythm,
-            band: TRAP.band,
-            ..BAROQUE
-        },
-        band: || TRAP.band.build_seeded(2),
+        name: "electronic-dungeon",
+        spec: DUNGEON_SYNTH,
+        band: electronic,
     },
     Piece {
-        name: "metal-dubstep",
-        spec: GenreSpec {
-            voices: THALL.voices,
-            band: DUBSTEP.band,
-            ..BLACK_METAL
-        },
-        band: || DUBSTEP.band.build_seeded(2),
+        name: "keys-metal",
+        spec: BLACK_METAL,
+        band: eight_oh_eight,
     },
 ];
 
@@ -127,11 +119,14 @@ const LENGTH: Option<f32> = Some(26.0);
 
 #[test]
 fn every_genre_and_band_accounts_and_native_renders() {
-    for spec in ALL_GENRES {
-        for (_, build) in ALL_BANDS {
+    for (spec, native) in ALL_GENRES
+        .into_iter()
+        .zip([electronic(), electric(), cello::chamber()])
+    {
+        for build in [electric, electronic, eight_oh_eight, cello::chamber] {
             check_structural(spec, &build(), 1, LENGTH);
         }
-        check(spec, spec.band.build_seeded(1), 1, spec.name, LENGTH);
+        check(spec, native, 1, spec.name, LENGTH);
     }
 }
 
@@ -213,7 +208,6 @@ fn every_record_has_a_band_and_develops_its_phrases() {
     for spec in ALL_GENRES {
         let mut tempos = BTreeSet::new();
         let mut keys = BTreeSet::new();
-        let mut players = BTreeSet::new();
         let mut songs = Vec::new();
         let mut differences = Vec::new();
         let mut pairs = 0;
@@ -231,22 +225,13 @@ fn every_record_has_a_band_and_develops_its_phrases() {
                 .collect();
             min_roles = min_roles.min(roles.len());
             assert_eq!(roles.len(), 6, "{} {seed}", spec.name);
-            let band = spec.band.build_seeded(seed);
+            let band = electric();
             let (score, reports) = band.perform(&arr).unwrap();
             assert_eq!(
                 (score.clone(), reports.clone()),
-                spec.band.build_seeded(seed).perform(&arr).unwrap()
+                electric().perform(&arr).unwrap()
             );
             accounting(&arr, &score, &reports);
-            let lineup: Vec<_> = reports
-                .iter()
-                .filter_map(|r| r.voices.first()?.as_ref().map(|v| (r.role as u8, v.seat)))
-                .collect();
-            assert!(
-                players.insert(lineup.clone()),
-                "{} seed {seed} repeated {lineup:?}",
-                spec.name
-            );
             let hard: Vec<_> = arr
                 .plan
                 .sections
@@ -279,11 +264,10 @@ fn every_record_has_a_band_and_develops_its_phrases() {
         }
         assert!(tempos.len() > 1 && keys.len() > 1);
         println!(
-            "rich {}: {min_roles} roles {} tempos {} keys {} lineups {pairs} adjacent pairs divergence {differences:.3?}",
+            "rich {}: {min_roles} roles {} tempos {} keys {pairs} adjacent pairs divergence {differences:.3?}",
             spec.name,
             tempos.len(),
             keys.len(),
-            players.len()
         );
     }
 }
@@ -292,8 +276,11 @@ fn every_record_has_a_band_and_develops_its_phrases() {
 fn the_sub_and_the_band_answer_each_build() {
     use crate::pattern::score::Role;
     for seed in 1..=6 {
-        let arr = compose(&DUBSTEP, seed, None).unwrap();
-        let (s, reports) = DUBSTEP.band.build_seeded(seed).perform(&arr).unwrap();
+        let mut spec = DUNGEON_SYNTH;
+        spec.rhythm.feel = crate::pattern::tower::genre::Feel::Half;
+        spec.voices.riser = true;
+        let arr = compose(&spec, seed, None).unwrap();
+        let (s, reports) = electronic().perform(&arr).unwrap();
         let (_, Part::Wobble(w)) = s.parts().iter().find(|t| t.0 == "bass").unwrap() else {
             panic!("no sub player")
         };

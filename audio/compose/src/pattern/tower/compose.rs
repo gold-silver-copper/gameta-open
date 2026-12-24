@@ -1,4 +1,4 @@
-//! One strictly genre-blind interpreter for the five musical specs.
+//! One interpreter for the game music door’s musical specifications.
 //! Separate named streams keep every substitution local: swapping harmony
 //! never redraws the kit, and swapping rhythm never redraws the pitch chart.
 use super::genre::{
@@ -1904,7 +1904,7 @@ pub fn compose(
     arrange(spec, &plan(spec, seed, target_secs)?, seed)
 }
 
-/// The supplied band is independent of the spec's default line-up.
+/// Perform the arrangement with the supplied band.
 pub fn perform(
     spec: &GenreSpec,
     band: &Band,
@@ -1912,56 +1912,4 @@ pub fn perform(
     target_secs: Option<f32>,
 ) -> Result<(Score, Vec<Report>), Refused> {
     band.perform(&compose(spec, seed, target_secs)?)
-}
-
-impl GenreSpec {
-    fn with_pocket(mut self, seed: u64) -> Self {
-        let mut rng = Rng::stream(seed, seed::from_text("pocket"), 0);
-        if let Some(p) = rng.pick(self.band.pockets) {
-            self.form.tempo = p.tempo;
-            self.rhythm.groove = p.groove;
-            self.rhythm.grooves = &[];
-            self.rhythm.swing = p.swing;
-            self.voices.bass.masks = p.strikes;
-            self.band.palette.bass = p.bass;
-            self.band.palette.drums = p.drums;
-        }
-        self
-    }
-
-    pub(in crate::pattern) fn arrangement(
-        &self,
-        seed: u64,
-    ) -> Result<(Self, Arrangement), Refused> {
-        let spec = self.with_pocket(seed);
-        let arrangement = compose(&spec, seed, None)?;
-        Ok((spec, arrangement))
-    }
-
-    /// Write the record on its own players, with the desk following this
-    /// plan. Use `perform` instead to give the page to another band.
-    pub fn score(&self, seed: u64) -> Result<Score, Refused> {
-        let (spec, arr) = self.arrangement(seed)?;
-        let house = self.band.pockets.is_empty()
-            && !self
-                .band
-                .palette
-                .bass
-                .iter()
-                .any(|s| matches!(s, super::genre::Sound::Formant(..)));
-        let mut band = spec
-            .band
-            .build_for(&arr.plan, if house { seed } else { seed.max(1) });
-        if matches!(spec.voices.lead.figure, Figure::Hook { .. }) {
-            band.feature_lead();
-        }
-        let (mut score, reports) = band.perform(&arr)?;
-        for report in reports {
-            if let Some(seat) = report.voices.iter().flatten().next() {
-                score.drew(report.name, seat.seat.to_owned());
-            }
-        }
-        score.drew("band", band.name.to_owned());
-        Ok(score)
-    }
 }

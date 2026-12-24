@@ -12,8 +12,8 @@ use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::lane::Cue;
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Desk, Fit, Glide, Mark, Out, Part, Rigged, Role, Score, Sounding, Strip,
-    Struck as Hit, Take, Tape, Vel, Voice, Voiced,
+    Bpm, Chain, Desk, Glide, Mark, Out, Part, Rigged, Role, Score, Sounding, Strip, Struck as Hit,
+    Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::genre::{BASSES, Sound};
@@ -655,7 +655,6 @@ pub(super) fn scored(
         }
     }
     score.publish_moves(moves);
-    score.drew("song", song.name.to_string());
     Ok((score, said))
 }
 
@@ -1720,7 +1719,6 @@ fn taped(
             take: recorded,
             grid: Q::sixteenths(1),
             phrases: deck.phrases,
-            fit: Fit::Record,
             inside: true,
         };
         let name = if i == 0 {

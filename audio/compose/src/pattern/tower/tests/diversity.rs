@@ -1,17 +1,14 @@
 //! Population diversity and intra-song evolution across seeds.
 
 use crate::pattern::line::Line;
-use crate::pattern::score::{Role, Score};
+use crate::pattern::score::Role;
 use crate::pattern::tower::catalog::ALL_GENRES;
 use crate::pattern::tower::compose::compose;
-use crate::pattern::tower::genre::{GenreSpec, ProductionLens};
-use crate::pattern::tower::lens::HybridMode;
-use crate::pattern::tower::styles::{REGISTRY, resolve};
 use crate::pattern::tower::{Arrangement, Plan};
 use std::collections::HashSet;
 use synth::instruments::Kind;
 
-/// Structural fingerprint extracted directly from an [`Arrangement`] and [`Score`],
+/// Structural fingerprint extracted directly from an [`Arrangement`],
 /// fast enough to run over large seed populations inside CI tests.
 #[derive(Clone, Debug)]
 struct StructuralProfile {
@@ -27,11 +24,10 @@ struct StructuralProfile {
     interval_hist: [f64; 9],
     /// Normalized melodic contour sampled across 16 evenly spaced motif steps.
     motif_contour: [f64; 16],
-    room_decay: f32,
     pass_onset_dist: f64,
 }
 
-/// Aggregated 6-axis diversity summary over a population of `N` seeds.
+/// Aggregated 5-axis diversity summary over a population of `N` seeds.
 #[derive(Clone, Debug)]
 struct PopulationReport {
     /// Axis 1: Form
@@ -43,9 +39,7 @@ struct PopulationReport {
     /// Axis 4: Melodic Contour & Idiom
     interval_hist_dist: f64,
     motif_contour_dist: f64,
-    /// Axis 5: Timbre, Space & Production (structural)
-    decay_span: f32,
-    /// Axis 6: Intra-Song Evolution (mean across pieces)
+    /// Axis 5: Intra-Song Evolution (mean across pieces)
     mean_pass_onset_dist: f64,
 }
 
@@ -139,7 +133,7 @@ fn onset_window(arr: &Arrangement, start_bar: f64) -> Vec<bool> {
     bits
 }
 
-fn profile_structural(arr: &Arrangement, score: &Score) -> StructuralProfile {
+fn profile_structural(arr: &Arrangement) -> StructuralProfile {
     let p: &Plan = &arr.plan;
     let form_signature: Vec<(Role, u8)> = p.sections.iter().map(|s| (s.role, s.active.0)).collect();
 
@@ -190,7 +184,6 @@ fn profile_structural(arr: &Arrangement, score: &Score) -> StructuralProfile {
         }
     }
 
-    let room_decay = score.chart.desk.space.decay;
     let pass_onset_dist = match (first_hard, last_hard) {
         (Some(a), Some(b)) if a.span != b.span => {
             let last = onset_window(arr, b.span.from().to_f64());
@@ -205,7 +198,6 @@ fn profile_structural(arr: &Arrangement, score: &Score) -> StructuralProfile {
         progression_sig,
         interval_hist,
         motif_contour,
-        room_decay,
         pass_onset_dist,
     }
 }
@@ -222,16 +214,6 @@ fn summarize_population(profiles: &[StructuralProfile]) -> PopulationReport {
         .map(|p| (p.scale, &p.progression_sig))
         .collect::<HashSet<_>>()
         .len();
-
-    let dec_min = profiles
-        .iter()
-        .map(|p| p.room_decay)
-        .fold(f32::INFINITY, f32::min);
-    let dec_max = profiles
-        .iter()
-        .map(|p| p.room_decay)
-        .fold(f32::NEG_INFINITY, f32::max);
-    let decay_span = if n > 0 { dec_max - dec_min } else { 0.0 };
 
     let mut pairs = 0usize;
     let (mut r_sum, mut iv_sum, mut mc_sum) = (0.0, 0.0, 0.0);
@@ -259,7 +241,6 @@ fn summarize_population(profiles: &[StructuralProfile]) -> PopulationReport {
         unique_progressions,
         interval_hist_dist: iv_sum / d,
         motif_contour_dist: mc_sum / d,
-        decay_span,
         mean_pass_onset_dist: profiles.iter().map(|p| p.pass_onset_dist).sum::<f64>() / nf,
     }
 }
@@ -271,9 +252,7 @@ fn all_genres_exhibit_multi_axis_diversity_across_seeds() {
         for seed in 1..=12u64 {
             let arr = compose(spec, seed, Some(60.0)).unwrap();
             arr.plan.validate().unwrap();
-            let band = spec.band.build_for(&arr.plan, seed);
-            let (score, _) = band.perform(&arr).unwrap();
-            profiles.push(profile_structural(&arr, &score));
+            profiles.push(profile_structural(&arr));
         }
         let r = summarize_population(&profiles);
         assert!(
@@ -312,62 +291,5 @@ fn all_genres_exhibit_multi_axis_diversity_across_seeds() {
             spec.name,
             r.mean_pass_onset_dist
         );
-        assert!(
-            r.decay_span >= 1.0,
-            "{}: decay_span {:.2} < 1.0",
-            spec.name,
-            r.decay_span
-        );
-    }
-}
-
-#[test]
-fn every_registered_style_lens_and_hybrid_composes_purely_and_genre_blindly() {
-    for (idx, entry) in REGISTRY.iter().enumerate() {
-        for lens in entry.styles {
-            let spec = resolve(
-                entry.genre,
-                Some(lens.name),
-                None,
-                HybridMode::None,
-                None,
-                3,
-            )
-            .unwrap();
-            let a = compose(&spec, 3, Some(45.0)).unwrap();
-            let b = compose(&spec, 3, Some(45.0)).unwrap();
-            assert_eq!(a, b, "{}:{} non-deterministic", entry.genre, lens.name);
-            let renamed = GenreSpec {
-                name: "anonymous",
-                ..spec
-            };
-            assert_eq!(
-                a,
-                compose(&renamed, 3, Some(45.0)).unwrap(),
-                "{}:{} depended on genre name",
-                entry.genre,
-                lens.name
-            );
-            let band = spec.band.build_for(&a.plan, 3);
-            let (score, _) = band.perform(&a).unwrap();
-            assert!(!score.parts().is_empty());
-        }
-        let other = REGISTRY.get((idx + 1) % REGISTRY.len()).unwrap();
-        for &mode in HybridMode::ALL {
-            let spec = resolve(
-                entry.genre,
-                Some("auto"),
-                Some(other.genre),
-                mode,
-                Some(ProductionLens::ModernClean),
-                5,
-            )
-            .unwrap();
-            let arr = compose(&spec, 5, Some(45.0)).unwrap();
-            arr.plan.validate().unwrap();
-            let band = spec.band.build_for(&arr.plan, 5);
-            let (score, _) = band.perform(&arr).unwrap();
-            assert!(!score.parts().is_empty());
-        }
     }
 }

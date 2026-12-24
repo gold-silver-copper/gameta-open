@@ -1,12 +1,12 @@
 mod diversity;
-mod listen;
+pub(super) mod listen;
 mod matrix;
 pub(super) use matrix::check;
 
 use super::*;
 use crate::pattern::form::Placed;
 use crate::pattern::score::{Out, Part, Strip, Struck, Vel, Voiced};
-use crate::pattern::tests::audit::{account, dubstep_page, thall_page, trap_page};
+use crate::pattern::tests::audit::{account, baroque_page, dungeon_page, metal_page};
 use synth::instruments::node::{Drum, kit};
 
 fn plan(roles: &[Role], bars: usize) -> Result<Plan, Refused> {
@@ -159,9 +159,9 @@ fn check_cross_band(name: &str, seed: u64, arr: Arrangement, render_band: usize)
 
 #[test]
 fn perform_native_pages_across_bands() {
-    check_cross_band("thall", 1, thall_page(1), 1);
-    check_cross_band("trap", 1, trap_page(1), 2);
-    check_cross_band("dubstep", 1, dubstep_page(1), 0);
+    check_cross_band("metal", 1, metal_page(1), 1);
+    check_cross_band("baroque", 1, baroque_page(1), 2);
+    check_cross_band("dungeon", 1, dungeon_page(1), 0);
 }
 
 #[test]
@@ -270,28 +270,12 @@ fn sweeps_keep_both_endpoints_and_direction_or_are_reported() {
     );
 }
 
-#[test]
-fn loudness_changes_the_press_not_the_performance() {
-    for genre in catalog::ALL_GENRES {
-        let mut band = genre.band;
-        let press = |band: genre::BandSpec| band.build_seeded(301).desk.master;
-        band.loudness_lu = 0.0;
-        let reference = press(band);
-        for lift in [-3.0, 3.0] {
-            band.loudness_lu = lift;
-            let master = press(band);
-            assert!((master.makeup_db - reference.makeup_db) * lift > 0.0);
-            assert_eq!(master.ceiling_db, reference.ceiling_db);
-            assert_eq!(master.drive, reference.drive);
-        }
-    }
-}
-
 /// Density can thin the ornaments, never the half-time backbeat. Even a
 /// one-bar drop (also a closing bar) has to establish the pocket.
 #[test]
 fn a_sparse_half_time_drop_keeps_beat_three() {
-    for mut spec in [catalog::TRAP, catalog::DUBSTEP] {
+    for mut spec in [catalog::BLACK_METAL, catalog::DUNGEON_SYNTH] {
+        spec.rhythm.feel = genre::Feel::Half;
         spec.rhythm.density = &[(Role::Hard, 0.0)];
         spec.rhythm.fill = 1.0;
         let mut p = compose::plan(&spec, 17, Some(45.0)).unwrap();
@@ -315,11 +299,15 @@ fn a_sparse_half_time_drop_keeps_beat_three() {
 #[test]
 fn the_drummer_leaves_long_riff_rests_open() {
     use synth::instruments::storm::Group;
-    let mut unison = catalog::THALL;
+    let mut spec = catalog::BLACK_METAL;
+    spec.voices.cymbal_rest = Some(Q::ratio::<1, 8>());
+    spec.voices.chords.masks = [0x0101, 0x0111];
+    spec.voices.chords.short = 1.;
+    let mut unison = spec;
     unison.voices.cymbal_rest = None;
     let mut omitted = 0;
     for seed in 1..=6 {
-        let arr = compose::compose(&catalog::THALL, seed, None).unwrap();
+        let arr = compose::compose(&spec, seed, None).unwrap();
         let uncut = compose::arrange(&unison, &arr.plan, seed).unwrap();
         let Line::Notes(_, voices) = &arr
             .tracks

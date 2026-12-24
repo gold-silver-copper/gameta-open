@@ -6,7 +6,7 @@ use super::super::line::Line;
 use super::super::score::{Part, Score, Voice, Voiced};
 use super::super::time::Q;
 use super::super::tower::{Arrangement, Report};
-use super::super::{Genre, tower_style};
+use super::super::tower::{catalog, compose};
 use std::collections::BTreeSet;
 use synth::instruments::node;
 use synth::song::Kind;
@@ -185,23 +185,14 @@ pub(in crate::pattern) fn account(
     (actual.len(), missed)
 }
 
-fn catalog_page(genre: Genre, seed: u64) -> Arrangement {
-    let (entry, index) = tower_style(genre, seed).unwrap();
-    let spec = entry
-        .styles
-        .get(index)
-        .map_or(*entry.base, |style| entry.base.apply(style));
-    spec.arrangement(seed).unwrap().1
+pub(in crate::pattern) fn metal_page(seed: u64) -> Arrangement {
+    compose::compose(&catalog::BLACK_METAL, seed, Some(36.)).unwrap()
 }
 
-pub(in crate::pattern) fn thall_page(seed: u64) -> Arrangement {
-    catalog_page(Genre::Thall, seed)
+pub(in crate::pattern) fn dungeon_page(seed: u64) -> Arrangement {
+    compose::compose(&catalog::DUNGEON_SYNTH, seed, Some(36.)).unwrap()
 }
 
-pub(in crate::pattern) fn dubstep_page(seed: u64) -> Arrangement {
-    catalog_page(Genre::Dubstep, seed)
-}
-
-pub(in crate::pattern) fn trap_page(seed: u64) -> Arrangement {
-    catalog_page(Genre::Trap, seed)
+pub(in crate::pattern) fn baroque_page(seed: u64) -> Arrangement {
+    compose::compose(&catalog::BAROQUE, seed, Some(36.)).unwrap()
 }

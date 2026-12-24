@@ -5,72 +5,26 @@
 
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::score::{
-    Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play, Score,
-    Stretch, Strip, Take, Voiced,
+    Bpm, BusDecl, Chain, Chart, Edit, Fretted, Glide, Mark, Out, Part, Play, Score, Stretch, Strip,
+    Take, Voiced,
 };
 use crate::pattern::time::{Q, Refused, refuse};
-use dsp::lowend::Cure;
 use std::any::Any;
-use std::sync::Arc;
 use synth::fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
 use synth::fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
+use synth::instruments::node::KitAir;
 use synth::instruments::node::guitar::{self, Guitar, Pick};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::node::wobble::{Wobble, Wub};
-use synth::instruments::node::{Gabber, KitAir};
 use synth::song::{
     Beat, Curve, Edge, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder,
     SongFrame, Source, Tempo, TempoMap, Unit, Wave,
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
-    Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
-    TapeError,
+    Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Strokes, Tap, TapeBeat, TapeError,
 };
-
-synth::fx::effect!(
-    /// Where a kick and a sub meet: the kick on its left, the sub on its
-    /// right, a cure between them ([`dsp::lowend::LowEnd`]).
-    pub LowEnd = dsp::lowend::LowEnd, Mix, dsp::lowend::LowEnd::new;
-    CURE: Ratio, CROSSOVER: Hz, ATTACK: Seconds, RELEASE: Seconds, DEPTH: Db
-);
-
-/// The two low ends of a meeting: one for each side of the sub (a sub may
-/// be wide), the kick into both.
-type Lows = [NodeRef<synth::fx::Fx<LowEnd>>; 2];
-
-/// A met part's sound through the meeting's low ends (made with the first
-/// of the two parts), and on at the meeting's lift: the kick (mono) from
-/// the first, the sub's sides from one each. Each enters by one wire a
-/// side, so neither is doubled.
-fn met(s: &mut SongBuilder, lows: &mut Option<Lows>, m: &Meet, sound: Pair, kick: bool) -> Pair {
-    let [a, b] = *lows.get_or_insert_with(|| {
-        [(); 2].map(|()| {
-            let low = s.add(LowEnd::new());
-            s.bind(low, LowEnd::CURE, Curve::constant(m.cure.value()));
-            low
-        })
-    });
-    let from = s.add(Utility::new());
-    s.wire(sound, from.pair());
-    let to = s.add(Utility::new());
-    if m.lift != 0.0 {
-        s.bind(to, Utility::GAIN, Curve::constant(m.lift));
-    }
-    if kick {
-        s.audio(from, 0, a, 0);
-        s.audio(from, 0, b, 0);
-        s.audio(a, 0, to, 0);
-        s.audio(a, 0, to, 1);
-    } else {
-        s.audio(from, 0, a, 1);
-        s.audio(from, 1, b, 1);
-        s.audio(a, 1, to, 0);
-        s.audio(b, 1, to, 1);
-    }
-    to.pair()
-}
 
 /// The rate songs are made at.
 pub const RATE: u32 = dsp::SR as u32;
@@ -342,11 +296,10 @@ pub fn lower(score: &Score) -> Result<Song, Refused> {
 }
 
 /// What a lowering shows of a tape part: its place among the score's parts,
-/// its captured reel, and the slices of its grid (reel frames from, to, and
+/// and the slices of its grid (reel frames from, to, and
 /// what was struck there).
 pub struct Seen {
     pub part: usize,
-    pub reel: Arc<Reel>,
     pub slices: Vec<(u64, u64, Option<Mark>)>,
 }
 
@@ -460,9 +413,6 @@ fn lower_parts(
         built.push(Built { driven, clean });
     }
 
-    // (Where a kick and a sub meet under a cure: none, and nothing is added.)
-    let meeting = score.met().filter(|m| m.cure != Cure::Off);
-    let mut lows: Option<Lows> = None;
     for (i, (_, p)) in score.parts().iter().enumerate() {
         s.scope(scope(PARTS, i)?);
         if door_silence.is_some_and(|parts| parts.contains(&i)) {
@@ -573,12 +523,6 @@ fn lower_parts(
             Part::Voiced { voice, out: o } => {
                 let sound = voice.sound(&mut s)?;
                 let sound = level(&mut s, sound, door_silence.is_some(), tap, i);
-                let sound = match &meeting {
-                    Some(m) if m.kick == i || m.sub == i => {
-                        met(&mut s, &mut lows, m, sound, m.kick == i)
-                    }
-                    _ => sound,
-                };
                 out(&mut s, &desk, sound, o, &built, score, &kits)?;
             }
             Part::Tape { tape: tp, out: o } => {
@@ -603,7 +547,6 @@ fn lower_parts(
                 let grid = m.grid(TapeBeat::new(beat(tp.grid)?)).map_err(taped)?;
                 seen.push(Seen {
                     part: i,
-                    reel: taken.reel().clone(),
                     slices: (grid.iter())
                         .map(|g| (g.span.from().0, g.span.to().0, g.label))
                         .collect(),
@@ -642,31 +585,6 @@ fn lower_parts(
                         p = cut(p, play).map_err(taped)?;
                         if let Some(x) = &play.reads {
                             p = read(p, play.step, x, &m)?;
-                        }
-                    }
-                    // (Fitted in grains: every play but a stop, whose pitch
-                    // falls with the tape, sounds the fit's semitones over
-                    // the take at the song's tempo.)
-                    if let Fit::Hybrid { semis } = tp.fit {
-                        // (Short aligned grains, 35 ms, four over each
-                        // other and sprayed by 4 ms: two of 30 ms buzzed at
-                        // their 67 Hz rate. Short, so a cut after a play in
-                        // grains is not filled by its last ones. Struck: a
-                        // grain comes in under its window, and the drum at
-                        // a slice's head, 26 ms of swell in its place, was
-                        // never heard; the first grain of a stroke is open.)
-                        let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, semis, true)
-                            .map_err(taped)?
-                            .struck();
-                        let mut fit = Vec::new();
-                        for play in m.cuts(&p) {
-                            let (at, _, cut) = play.map_err(taped)?;
-                            if cut.motion() == Motion::Tape && cut.speed() == Speed::Steady {
-                                fit.push(at);
-                            }
-                        }
-                        for at in fit {
-                            p = p.grains(at, cloud).map_err(taped)?;
                         }
                     }
                     if tp.inside {
@@ -790,25 +708,6 @@ pub(crate) fn voiced<K: Kind + Clone>(s: &mut SongBuilder, v: &Voiced<K>) -> Res
 where
     K::Hit: Clone,
 {
-    voiced_node(s, v).map(|(_, pair)| pair)
-}
-
-/// A gabber cut within a few milliseconds of each note's end (its `CUT` at
-/// 1): a barrage a row of kicks, not a buzz (s5/instruments.md 0b2fdd1e0).
-pub(crate) fn cut_kick(s: &mut SongBuilder, v: &Voiced<Gabber>) -> Result<Pair, Refused> {
-    let (node, pair) = voiced_node(s, v)?;
-    s.bind(node, Gabber::CUT, Curve::constant(1.0));
-    Ok(pair)
-}
-
-/// A voiced part's node and its sound.
-fn voiced_node<K: Kind + Clone>(
-    s: &mut SongBuilder,
-    v: &Voiced<K>,
-) -> Result<(NodeRef<K>, Pair), Refused>
-where
-    K::Hit: Clone,
-{
     let outs = v.recipe.shape().audio_out;
     let node = s.add(v.recipe.clone());
     s.voices(node, VOICES);
@@ -833,8 +732,8 @@ where
     }
     match outs {
         0 => refuse("a voice with no sound"),
-        1 => Ok((node, node.channels(0, 0))),
-        2 => Ok((node, node.pair())),
+        1 => Ok(node.channels(0, 0)),
+        2 => Ok(node.pair()),
         _ => {
             let sum = s.add(Utility::new());
             // (An acoustic kit is heard through its air: what its pieces
@@ -851,7 +750,7 @@ where
                     }
                 }
             }
-            Ok((node, sum.pair()))
+            Ok(sum.pair())
         }
     }
 }
@@ -1317,8 +1216,8 @@ mod tests {
     fn containing_a_play_does_not_depend_on_how_its_edits_are_grouped() {
         let clock = map(Bpm::whole(120).unwrap()).unwrap();
         let mut song = SongBuilder::new(clock.clone());
-        let reel = Reel::stereo(RATE, &vec![0.0; RATE as usize]).unwrap();
-        let m = Material::<Mark>::given(&mut song, Arc::new(reel), clock, []).unwrap();
+        let reel = synth::tape::Reel::stereo(RATE, &vec![0.0; RATE as usize]).unwrap();
+        let m = Material::<Mark>::given(&mut song, std::sync::Arc::new(reel), clock, []).unwrap();
         let step = TapeBeat::sixteenths(1);
         let ground = [m.slice(TapeBeat::sixteenths(0), step).unwrap()];
         let straight = m.straight(&ground, Reach::Span).unwrap();

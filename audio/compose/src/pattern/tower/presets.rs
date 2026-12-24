@@ -1,8 +1,7 @@
 //! Example line-ups. The order of declarations within a chair is the
 //! order of spill. No seat knows which writer supplied the line.
 use super::cello::CelloPlayer;
-use super::genre::{Palette, Sound};
-use super::tape::TapePlayer;
+use super::genre::Sound;
 use ::synth::instruments::Kind;
 
 use super::{Band, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, WobblePlayer};
@@ -11,8 +10,11 @@ use crate::pattern::score::{Desk, Strip};
 use ::synth::fx::desk::{Space, Track};
 use ::synth::instruments::{
     Kind::*,
-    node::{self, band, guitar, kit, pad, wobble},
+    node::{self, band, pad},
 };
+
+#[cfg(test)]
+use synth::instruments::node::{guitar, kit, wobble};
 
 pub fn plain_desk() -> Desk {
     Desk {
@@ -35,17 +37,8 @@ fn strip(level: f32, room: Option<f32>) -> Strip {
     })
 }
 
-fn placed_strip(level: f32, pan: f32, width: f32, room: Option<f32>) -> Strip {
-    Strip::plain(Track {
-        level,
-        pan: pan.clamp(-0.65, 0.65),
-        width: width.clamp(0.75, 1.45),
-        room,
-        ..Track::LOW
-    })
-}
-
-pub fn electric() -> Band {
+#[cfg(test)]
+pub(in crate::pattern) fn electric() -> Band {
     let guitar = |role, name, preset: node::GuitarPreset, takes| GuitarPlayer {
         role,
         name,
@@ -77,7 +70,8 @@ pub fn electric() -> Band {
         )
 }
 
-pub fn electronic() -> Band {
+#[cfg(test)]
+pub(in crate::pattern) fn electronic() -> Band {
     let pad = |role, name| PadPlayer {
         role,
         name,
@@ -108,7 +102,8 @@ pub fn electronic() -> Band {
         )
 }
 
-pub fn eight_oh_eight() -> Band {
+#[cfg(test)]
+pub(in crate::pattern) fn eight_oh_eight() -> Band {
     let keys = |role, name| ListedPlayer {
         role,
         name,
@@ -139,81 +134,6 @@ pub fn eight_oh_eight() -> Band {
         .seat(keys(Colour, "colour"), strip(-10.0, Some(-12.0)))
 }
 
-impl Palette {
-    /// A shuffle bag per chair with organic stereo stage placement and subtle
-    /// continuous timbre nuance per seed. Each successive block of N seeds
-    /// hears all N choices, and adding a choice affects no other chair.
-    pub(super) fn draw(&self, seed: u64) -> Band {
-        let mut band = Band::with_desk(self.name, plain_desk());
-        let mut stage_rng = seed::Rng::stream(seed, seed::from_text("stage"), 0);
-        let flip = if stage_rng.chance(0.5) { 1.0f32 } else { -1.0 };
-        let spread = stage_rng.range(0.72, 1.35);
-        for (role, choices, level, base_pan, width, room) in [
-            (Drums, self.drums, -3.0, 0.0, 1.0, None),
-            (Bass, self.bass, -3.0, 0.0, 0.9, None),
-            (
-                Chords,
-                self.chords,
-                -6.0,
-                -0.25 * flip * spread,
-                1.18,
-                Some(-16.0),
-            ),
-            (
-                Lead,
-                self.lead,
-                -6.0,
-                0.20 * flip * spread,
-                1.14,
-                Some(-12.0),
-            ),
-            (
-                Pad,
-                self.pad,
-                -12.0,
-                -0.12 * flip * spread,
-                1.35,
-                Some(-9.0),
-            ),
-            (
-                Colour,
-                self.colour,
-                -10.0,
-                0.36 * flip * spread,
-                1.24,
-                Some(-10.0),
-            ),
-        ] {
-            if choices.is_empty() {
-                continue;
-            }
-            let n = choices.len() as u64;
-            let index = seed.saturating_sub(1);
-            let mut rng = seed::Rng::stream(index / n, seed::from_text("chairs"), role as u64);
-            let mut bag = choices.to_vec();
-            rng.shuffle(&mut bag);
-            if let Some(sound) = bag.get((index % n) as usize) {
-                let jitter = if matches!(role, Drums | Bass) {
-                    0.0
-                } else {
-                    stage_rng.range(-0.07, 0.07)
-                };
-                let out = placed_strip(level, base_pan + jitter, width, room);
-                band = sound.seat(band, role, out, seed);
-            }
-        }
-        band.seat(
-            ListedPlayer {
-                role: Colour,
-                name: "noise riser",
-                recipe: node::Riser::new(node::riser::NOISE),
-                pitch: Some(node::Riser::PITCH),
-            },
-            placed_strip(-13.0, 0.0, 1.25, Some(-10.0)),
-        )
-    }
-}
-
 impl Sound {
     pub(crate) fn seat(self, band: Band, role: Kind, out: Strip, seed: u64) -> Band {
         use ::synth::instruments::node::synth;
@@ -233,10 +153,6 @@ impl Sound {
         }
         match self {
             Kit(k) => band.seat(KitPlayer::new(k, seed), out),
-            Reel(k, mut edits) => {
-                edits.seed = seed::mix(seed, edits.seed);
-                band.seat(TapePlayer::new(k, edits), out)
-            }
             Wub(p) | Formant(p, _) => {
                 let vowel = match self {
                     Formant(_, v) => Some((v, seed)),

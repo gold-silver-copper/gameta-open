@@ -373,7 +373,7 @@ impl Band {
         let desk = Desk {
             master: dsp::MasterSettings::BAND,
             space: Space {
-                decay: base.band.decay,
+                decay: base.decay,
                 ..Space::PLAIN
             },
             stage: None,
@@ -398,7 +398,6 @@ impl Band {
         score.harmonized(Harmonized {
             scale: scale_mask,
             bars: bars.clone(),
-            ..Harmonized::default()
         });
         let sheet = Sheet {
             genre: base.name,

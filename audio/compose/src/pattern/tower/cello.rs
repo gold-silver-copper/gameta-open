@@ -403,15 +403,15 @@ mod tests {
     }
 
     #[test]
-    fn chamber_thall_performs_and_renders() {
-        let thall_arr = crate::pattern::tests::audit::thall_page(1);
-        verify_chamber_cross("chamber thall", &thall_arr);
+    fn chamber_metal_performs_and_renders() {
+        let metal_arr = crate::pattern::tests::audit::metal_page(1);
+        verify_chamber_cross("chamber metal", &metal_arr);
     }
 
     #[test]
-    fn classical_trap_performs_and_renders() {
-        let trap_arr = crate::pattern::tests::audit::trap_page(1);
-        verify_chamber_cross("classical trap", &trap_arr);
+    fn classical_baroque_performs_and_renders() {
+        let baroque_arr = crate::pattern::tests::audit::baroque_page(1);
+        verify_chamber_cross("classical baroque", &baroque_arr);
     }
 
     fn two_bars() -> Plan {

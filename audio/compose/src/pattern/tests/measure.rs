@@ -1,4 +1,4 @@
-pub(super) use crate::pattern::measure::{frame, loudness, percentile, render};
+pub(super) use crate::pattern::measure::{frame, render};
 use dsp::Part as _;
 
 fn db(power: f64) -> f32 {
@@ -23,66 +23,6 @@ fn mono(stereo: &[f32], rate: f32, low: Option<f32>) -> Vec<f32> {
             }
         })
         .collect()
-}
-
-/// The level (dB) of each sixteenth of bars `from..to` (at `bpm`), low-passed
-/// at `low` Hz where given.
-pub(super) fn sixteenths(
-    stereo: &[f32],
-    rate: f32,
-    bpm: f64,
-    bars: (f64, f64),
-    low: Option<f32>,
-) -> Vec<f32> {
-    levels(stereo, rate, bpm, bars, 16, low)
-}
-
-/// The level (dB) of each `per_bar`th of a bar in bars `from..to`.
-pub(super) fn levels(
-    stereo: &[f32],
-    rate: f32,
-    bpm: f64,
-    (from, to): (f64, f64),
-    per_bar: u32,
-    low: Option<f32>,
-) -> Vec<f32> {
-    let m = mono(stereo, rate, low);
-    let k = f64::from(per_bar);
-    let mut out = Vec::new();
-    let mut s = (from * k).round() as i64;
-    while (s as f64) < to * k {
-        let (a, b) = (
-            frame(s as f64 / k, bpm, rate),
-            frame((s + 1) as f64 / k, bpm, rate),
-        );
-        let x = m.get(a..b.min(m.len())).unwrap_or(&[]);
-        let p = x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len().max(1) as f64;
-        out.push(db(p));
-        s += 1;
-    }
-    out
-}
-
-/// How deep the rests go in the lows (under 250 Hz), against the strokes:
-/// the 10th percentile of the sixteenths' low levels less the 90th (dB, so
-/// negative; the deeper, the more the rests are rests).
-pub(super) fn rests(stereo: &[f32], rate: f32, bpm: f64, bars: (f64, f64)) -> f32 {
-    let v = sixteenths(stereo, rate, bpm, bars, Some(250.0));
-    percentile(&v, 0.1) - percentile(&v, 0.9)
-}
-
-/// The standard deviation of the sixteenths' levels (dB).
-pub(super) fn spread(stereo: &[f32], rate: f32, bpm: f64, bars: (f64, f64)) -> f32 {
-    let v = sixteenths(stereo, rate, bpm, bars, None);
-    let n = v.len().max(1) as f32;
-    let mean = v.iter().sum::<f32>() / n;
-    (v.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / n).sqrt()
-}
-
-/// The sixteenths' 95th percentile level less their 10th (dB).
-pub(super) fn range(stereo: &[f32], rate: f32, bpm: f64, bars: (f64, f64)) -> f32 {
-    let v = sixteenths(stereo, rate, bpm, bars, None);
-    percentile(&v, 0.95) - percentile(&v, 0.1)
 }
 
 /// The mids (500 Hz to 6 kHz) of `stereo`.
