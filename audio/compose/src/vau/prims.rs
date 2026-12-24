@@ -124,19 +124,7 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     // Expressions, taken apart unplayed.
     ("source", source),
-    ("played", |ev, c, x, h| {
-        let [what, there] = x else {
-            return c.fault("(played expression place)");
-        };
-        let there = place(ev, there, h)?;
-        let code = match ev.eval(what, h)? {
-            Value::Code(n) => n,
-            Value::Music(m) => return Ok(standing(c, m, what)),
-            other => return what.fault(format!("{what} is {}, not music", other.kind())),
-        };
-        let m = ev.music(&code, &there)?;
-        Ok(standing(c, m, &code))
-    }),
+    ("played", played_once),
     ("handed", handed),
     ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
     ("tail", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(1..))),
@@ -335,6 +323,26 @@ fn operator(x: &[Node], here: &Here) -> R<Option<Value>> {
         body: body.to_vec(),
         names: here.names.clone(),
     }))))
+}
+
+/// `(played x place)`: x played there now, as an expression to be cut up
+/// and written: each piece of it is that one performance.
+fn played_once(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [what, there] = x else {
+        return call.fault("(played expression place)");
+    };
+    let there = place(ev, there, here)?;
+    let (mut m, said) = match ev.eval(what, here)? {
+        Value::Code(n) => (ev.music(&n, &there)?, n),
+        Value::Music(m) => (m, what.clone()),
+        other => return what.fault(format!("{what} is {}, not music", other.kind())),
+    };
+    // (Told by the call that cuts it, once, and not by every piece.)
+    let told = std::mem::take(&mut Rc::make_mut(&mut m).told);
+    if let Some(aside) = ev.aside.last_mut() {
+        aside.extend(told);
+    }
+    Ok(standing(call, m, &said))
 }
 
 /// Music played already as an expression, reading as `said`.

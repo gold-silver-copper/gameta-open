@@ -461,3 +461,21 @@ fn one_edit_changes_the_break_and_the_sub_that_answers_it() {
         assert!(*name != "sub" || x != y);
     }
 }
+
+/// The page is told of a phrase once, not once for every piece an edit
+/// makes of it: edits in edits do not multiply.
+#[test]
+fn edits_in_edits_are_told_once_each() {
+    let told_of = |deep: usize| {
+        let edits = "(on 7/4 2 (again 1/32) ".repeat(deep);
+        let cuts = format!("{edits} amen{}", ")".repeat(deep));
+        let page = page(
+            &format!("(phrase amen {REEL})"),
+            4,
+            &format!("(drums {cuts})"),
+        );
+        told("page", &page, books, false).unwrap().1.len()
+    };
+    let (three, six, twelve) = (told_of(3), told_of(6), told_of(12));
+    assert_eq!(twelve - six, 2 * (six - three), "{three} {six} {twelve}");
+}

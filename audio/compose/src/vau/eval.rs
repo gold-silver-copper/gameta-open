@@ -244,6 +244,9 @@ pub struct Eval {
     pub defined: Vec<Rc<Names>>,
     /// The calls being evaluated, as they were said.
     pub said: Vec<String>,
+    /// What each of them has played to cut up, told once however many
+    /// pieces of it there are.
+    pub aside: Vec<Vec<Told>>,
     /// Which of its book's songs is being written.
     pub number: u64,
     /// Which book is writing: no two draw alike.
@@ -290,6 +293,7 @@ impl Eval {
             words: Default::default(),
             defined: Vec::new(),
             said: Vec::new(),
+            aside: Vec::new(),
             number: 0,
             book: 0,
             hired: Vec::new(),
@@ -447,6 +451,7 @@ impl Eval {
         };
         self.said.push(call.to_string());
         self.calls.push(call.clone());
+        self.aside.push(Vec::new());
         let mut last = Ok(Value::Nothing);
         for b in &op.body {
             last = self.eval(b, &inside);
@@ -456,7 +461,22 @@ impl Eval {
         }
         self.said.pop();
         self.calls.pop();
-        last
+        let aside = self.aside.pop().unwrap_or_default();
+        match last? {
+            Value::Music(mut m) if !aside.is_empty() => {
+                let whole = Music {
+                    len: m.len,
+                    events: Vec::new(),
+                    told: aside,
+                };
+                let heard = whole
+                    .slice(Q::ZERO, m.len.0)
+                    .map_err(|e| refused(call, e))?;
+                Rc::make_mut(&mut m).told.extend(heard.told);
+                Ok(Value::Music(m))
+            }
+            v => Ok(v),
+        }
     }
 
     /// The word book, its words from now on taken.

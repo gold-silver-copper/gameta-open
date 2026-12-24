@@ -116,7 +116,7 @@
 ; The same bars of another tape.
 (op swap (from to 'other 'm) here
   (let whole (played m here))
-  (step '(seq (take ,from ,whole) (skip ,from (take ,to ,(played other here))) (skip ,to ,whole)) here))
+  (step '(seq (take ,from ,whole) (skip ,from (take ,to ,other)) (skip ,to ,whole)) here))
 ; Struck so many times, each stroke so much of the one before, each so many
 ; semitones above it.
 (op roll (strokes ratio climb 'm) here
