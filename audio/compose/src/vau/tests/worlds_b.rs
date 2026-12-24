@@ -798,7 +798,7 @@ fn bass_notes(page_text: &str, d: Draw) -> Result<Vec<(Q, Q, i32)>, String> {
     let s = song("page", page_text, shelf_for(d)).map_err(|e| e.to_string())?;
     let (sc, _) = play::score(&s).map_err(|e| e.0)?;
     for (name, p) in sc.parts() {
-        if name == "bass"
+        if *name == "bass"
             && let crate::pattern::score::Part::Voiced { voice, .. } = p
         {
             if let Some(v) = voice
