@@ -36,6 +36,8 @@ const CONTROL: &str = "
 (op kick-blind ('who 'feel 'notes) here
   (eval (if (is feel 'gallop) '(pulse \"X--xX--xX--xX--x\" ,notes) '(pulse \"X---X---X---X---\" ,notes)) here))
 (op deaf ('who 'm) here (eval m here))
+(op plain-drums ('hand 'm) here (eval m here))
+(op no-stabs ('who 'print) here (rest (* 4 (the bars here))))
 (op stabs-blind ('who 'print) here (where \"x--x----x-x-----\" ed-stab (eval print here)))
 ";
 
@@ -45,12 +47,15 @@ enum Book {
     Control,
     /// The editor, every song with one hand.
     OneHand,
+    /// Nobody edits and nobody listens: what the editor costs.
+    Plain,
 }
 
 fn trial(b: Book) -> String {
     let words = match b {
         Book::Editor => ["cut-up", "kick-under", "sub-under", "band-under", "stabs"],
         Book::OneHand => ["cut-up", "kick-under", "sub-under", "band-under", "stabs"],
+        Book::Plain => ["plain-drums", "kick-blind", "deaf", "deaf", "no-stabs"],
         Book::Control => [
             "cut-up-at-random",
             "kick-blind",
@@ -114,6 +119,8 @@ fn page_of(book: &str, n: u64) -> Result<String, String> {
 /// A song of the trial: its page, what it plays, and what was told.
 struct Trial {
     n: u64,
+    /// Seconds to write the page, and to play it.
+    took: (f64, f64),
     page: String,
     song: Song,
     told: Vec<Told>,
@@ -130,7 +137,9 @@ struct Sec {
 }
 
 fn trial_song(b: Book, n: u64) -> Result<Trial, String> {
+    let clock = std::time::Instant::now();
     let page = page_of(&trial(b), n)?;
+    let wrote = clock.elapsed().as_secs_f64();
     let (song, told) = told("page", &page, shelf, false).map_err(|e| format!("{n}: {e}"))?;
     let mut starts: Vec<(i64, String)> = Vec::new();
     for e in &song.music.events {
@@ -155,7 +164,9 @@ fn trial_song(b: Book, n: u64) -> Result<Trial, String> {
             round,
         });
     }
+    let played = clock.elapsed().as_secs_f64() - wrote;
     Ok(Trial {
+        took: (wrote, played),
         n,
         page,
         song,
@@ -411,6 +422,7 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
                 .replace("(seed 7)", &format!("(seed {seed})"));
             let (s, told) = told("page", &text, shelf, false).unwrap_or_else(|e| panic!("{e}"));
             let t = Trial {
+                took: (0.0, 0.0),
                 n: 0,
                 page: text,
                 song: s,
@@ -488,6 +500,7 @@ fn a_return_is_the_same_cuts_with_one_thing_more() {
     );
     let (s, told) = told("page", &text, shelf, false).unwrap();
     let t = Trial {
+        took: (0.0, 0.0),
         n: 0,
         page: text,
         song: s,
@@ -578,6 +591,8 @@ struct Marks {
     songs: usize,
     failed: Vec<String>,
     seconds: Vec<f64>,
+    writing: Vec<f64>,
+    playing: Vec<f64>,
     page_lines: Vec<usize>,
     kinds: Vec<usize>,
     edits_a_hard_bar: (usize, usize),
@@ -696,6 +711,8 @@ fn measure(b: Book, songs: std::ops::Range<u64>) -> Marks {
             continue;
         }
         k.seconds.push(clock.elapsed().as_secs_f64());
+        k.writing.push(t.took.0);
+        k.playing.push(t.took.1);
         k.page_lines.push(t.page.lines().count());
         k.songs += 1;
         song_marks(&t, &mut k);
@@ -1133,7 +1150,7 @@ fn report(b: Book, k: &Marks) -> String {
     let hand = pairs.iter().filter(|x| **x).count() as f64 / pairs.len().max(1) as f64;
     format!(
         "{b:?}: {} songs written, {} failed {:?}
-  seconds a song median {:.2} max {:.2}; page lines median {}
+  seconds a song median {:.3} mean {:.3} max {:.3} (writing the page {:.3}, playing it {:.3}, the rest scoring); page lines median {}
   M3 kinds a song median {} (min {} max {}); edits a hard bar {:.2}; lawful {}
   M1 kick onsets in stops/short cuts {}; barrages {}; under rolls {}
   M2 sub onsets in cuts {}; sub falls with brakes {}; band onsets in brakes {}; sub sounds where untouched {}
@@ -1153,7 +1170,10 @@ fn report(b: Book, k: &Marks) -> String {
         k.failed.len(),
         k.failed.iter().take(3).collect::<Vec<_>>(),
         median(&k.seconds),
+        k.seconds.iter().sum::<f64>() / k.seconds.len().max(1) as f64,
         k.seconds.iter().copied().fold(0.0, f64::max),
+        median(&k.writing),
+        median(&k.playing),
         k.page_lines.get(k.page_lines.len() / 2).copied().unwrap_or(0),
         kinds.get(kinds.len() / 2).copied().unwrap_or(0),
         kinds.first().copied().unwrap_or(0),
@@ -1208,4 +1228,9 @@ fn report_one_hand() {
         "{}",
         report(Book::OneHand, &measure(Book::OneHand, 500..560))
     );
+}
+#[test]
+#[ignore]
+fn report_plain() {
+    panic!("{}", report(Book::Plain, &measure(Book::Plain, 500..560)));
 }
