@@ -1180,7 +1180,7 @@ mod tests {
         };
         let mut baker = Baker::new(broken);
         let until = |baker: &mut Baker, what: &str| {
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             loop {
                 let done = baker.done();
                 if done.is_some() || !baker.busy() {

@@ -46,7 +46,7 @@ struct Gfx {
 struct Times {
     /// From each frame's start to the next one's, and when the last began.
     whole: Vec<f32>,
-    began: Option<std::time::Instant>,
+    began: Option<web_time::Instant>,
     /// Drawing a frame, here and on the GPU; a walker's step.
     cpu: Vec<f32>,
     gpu: Vec<f32>,
@@ -129,7 +129,7 @@ impl std::fmt::Display for Did {
 }
 
 /// Milliseconds since `t`.
-fn ms_since(t: std::time::Instant) -> f32 {
+fn ms_since(t: web_time::Instant) -> f32 {
     t.elapsed().as_secs_f32() * 1000.0
 }
 
@@ -429,7 +429,7 @@ impl Cathedra {
         let moved = self.lit != Some(cell);
         let settled = g.renderer.uploading() == 0 || self.since_lit > 0.5;
         if (moved || g.renderer.stale) && settled {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let mid = cell_rect(cell.0, cell.1).centre();
             // (From under the lowest thing there: the land falls and rises.)
             let lo = Vec3::new(mid.x - LIT, self.world.low() - 1.0, mid.y - LIT);
@@ -468,7 +468,7 @@ impl Cathedra {
     fn framed(&mut self, ctx: &mut Ctx, input: &mut Input, dt: f32) {
         self.time += dt;
         // From one frame's start to the next: the whole of a frame.
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         if let Some(before) = self.times.began.replace(now) {
             // (A script's status lines are answered between frames: not
             // the frame's, they are named apart.)
@@ -487,7 +487,7 @@ impl Cathedra {
         self.bring(dt);
         self.times.now.bring = ms_since(now);
         self.times.now.relit = self.times.relighting;
-        let music = std::time::Instant::now();
+        let music = web_time::Instant::now();
         if let Some(m) = &mut self.music {
             let at = crate::music::place(&self.world, self.walker.pos());
             m.frame(at, self.paused, dt);
@@ -597,7 +597,7 @@ impl Cathedra {
         if self.paused {
             return;
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         self.jump = false;
         self.held &= wish.go == Vec2::ZERO && !wish.jump;
         if self.held {
@@ -806,7 +806,7 @@ impl Game for Cathedra {
     }
 
     fn frame(&mut self, ctx: &mut Ctx, input: &mut Input, dt: f32) {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         self.framed(ctx, input, dt);
         self.times.now.frame = ms_since(started);
     }
@@ -815,14 +815,14 @@ impl Game for Cathedra {
         if self.fly.eye().is_some() {
             return;
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let wish = self.wish(input);
         self.advance(&wish, dt);
         self.times.now.steps += ms_since(started);
     }
 
     fn render(&mut self, ctx: &mut Ctx, blend: f32) -> Result<(), String> {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let view = self.view(blend);
         let Some(g) = &mut self.gfx else {
             return Ok(());
@@ -832,14 +832,14 @@ impl Game for Cathedra {
             return Ok(());
         };
         self.times.now.acquire = ms_since(started);
-        let drawing = std::time::Instant::now();
+        let drawing = web_time::Instant::now();
         let size = g.surface.size();
         let mut encoder = g.gpu.device.create_command_encoder(&Default::default());
         g.renderer
             .draw(&g.gpu, &mut encoder, &frame.view, size, &view);
         self.times.now.draw = ms_since(drawing);
         self.times.now.light = g.renderer.light_ms;
-        let painting = std::time::Instant::now();
+        let painting = web_time::Instant::now();
 
         // Over the picture, on the small picture's grid: the pause sheet, the numbers.
         let [w, h] = size.map(|v| v as f32);
@@ -877,11 +877,11 @@ impl Game for Cathedra {
             &[&paint, &title, &labels],
         );
         self.times.now.paint = ms_since(painting);
-        let submitting = std::time::Instant::now();
+        let submitting = web_time::Instant::now();
         g.renderer.submit(&g.gpu, encoder);
         self.times.now.submit = ms_since(submitting);
         self.times.cpu.push(ms_since(started));
-        let presenting = std::time::Instant::now();
+        let presenting = web_time::Instant::now();
         frame.present(&g.gpu);
         self.times.now.present = ms_since(presenting);
         if let Some(ms) = g.renderer.gpu_ms() {
@@ -904,7 +904,7 @@ impl Game for Cathedra {
     /// there, then what the frames and steps cost since the town began
     /// (but for its first second), and what bringing the town in cost.
     fn status(&self) -> String {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let w = &self.walker;
         let [f, c, g] = [&self.times.whole, &self.times.cpu, &self.times.gpu].map(|v| {
             let [p50, p95, p99, max] = summary(v, 60);
@@ -1097,7 +1097,7 @@ mod tests {
                 game.new_town();
                 game.times = Times::default();
             }
-            let began = std::time::Instant::now();
+            let began = web_time::Instant::now();
             while game.times.steps.len() < crate::walk::RATE as usize {
                 assert!(
                     began.elapsed().as_secs() < 240,

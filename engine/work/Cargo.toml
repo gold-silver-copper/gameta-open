@@ -1,10 +1,15 @@
 [package]
 name = "work"
-description = "Work off the drawing thread: a pool that builds the keys a game asks for, nearest first, one thread budget for the whole process, a thing made later on a thread of its own, and a parallel map. No dependencies."
+description = "Work off the drawing thread: a pool that builds the keys a game asks for, nearest first, one thread budget for the whole process, a thing made later on a thread of its own, a loop of its own, and a parallel map. In a browser, which has no threads, the same work is done between frames. No dependencies but the browser's."
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
+web-time.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
 
 [lints]
 workspace = true

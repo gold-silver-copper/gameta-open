@@ -44,7 +44,8 @@
 //!   frame of the whole dear cost.
 
 use crate::{FrameClock, Reading};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// A frame is late past this many of its periods (a 60 Hz frame under 55 fps).
 const LATE: f32 = 1.1;

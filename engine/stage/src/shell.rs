@@ -6,7 +6,7 @@
 
 use crate::gfx::{self, Gpu};
 use crate::music::Player;
-use std::time::Instant;
+use web_time::Instant;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::Key;
 use winit::window::{Fullscreen, Window};

@@ -648,7 +648,7 @@ fn no_page_hangs_or_falls_over() {
         &deep,
     ] {
         // Refused or played: either way it comes back, and soon.
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         if let Ok(s) = write(2, "", body) {
             let _ = play::score(&s);
         }
@@ -1334,7 +1334,7 @@ fn what_would_be_written_out_for_ever_is_refused_where_it_is_asked() {
         "(lead (pulse \"x\" (rest 400000000)))",
         "(lead (with (bars 1000000000000) (every 1)))",
     ] {
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         let f = write(4, "", body).unwrap_err();
         assert!(began.elapsed().as_secs() < 5, "{body}");
         assert!(f.said.contains("more than a song"), "{body}: {f}");

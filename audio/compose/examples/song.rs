@@ -142,7 +142,7 @@ fn write(
     score: Result<Score, compose::pattern::time::Refused>,
 ) -> Result<(), String> {
     let score = score.map_err(|e| e.to_string())?;
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     let audio = measure::render(&score, 2.0).map_err(|e| e.to_string())?;
     let elapsed = start.elapsed().as_secs_f64();
     let length = audio.len() as f64 / (2.0 * f64::from(RATE));

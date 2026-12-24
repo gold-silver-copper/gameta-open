@@ -7,7 +7,7 @@
 //! first, and after its last change the rule in its last line. Where
 //! there is neither (no Unix), the clock is Greenwich's.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 const DAY: i64 = 86_400;
 

@@ -1213,7 +1213,7 @@ mod tests {
     // ------------------------------------------------ the real data (network on first run)
 
     fn timed<T>(name: &str, f: impl FnOnce() -> Result<T, String>) -> T {
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         let v = f().unwrap();
         eprintln!("{name}: {:.2} s", t.elapsed().as_secs_f64());
         v

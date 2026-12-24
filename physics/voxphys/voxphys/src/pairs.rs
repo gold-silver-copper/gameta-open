@@ -8,7 +8,8 @@ use crate::matter::{BRICK, Object, Pose, Scene};
 
 use crate::contact::{self, Around, Kept, Met, Motion, Patch, Side};
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use crate::field::{self, Access, Lack, Shape};
 use crate::{BodyId, Filter, Found, Key, Kind, Owner, Physics};

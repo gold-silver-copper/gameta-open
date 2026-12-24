@@ -7,6 +7,7 @@ edition.workspace = true
 # voxel objects, contacts where their voxels meet, Box2D v3's soft step,
 # islands and sleep, queries over the one scene. Plain Rust (no Bevy).
 [dependencies]
+web-time.workspace = true
 glam = { workspace = true, features = ["serde"] }
 serde = { workspace = true }
 # Its caches' hasher, looked up and never walked for an order: fast, and

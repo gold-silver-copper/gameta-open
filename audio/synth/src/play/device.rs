@@ -564,6 +564,28 @@ fn start<D: Device + Send + 'static>(
         have: Vec::with_capacity(HAVE),
         at: 0.0,
     };
+    // (A browser has no thread to keep the stream on, and its output does
+    // not go away: the stream is opened here and plays as long as the page.)
+    #[cfg(target_family = "wasm")]
+    {
+        let (mut device, _) = (device, wait);
+        let stream = device.open(rate, feed, &Home::new(), &shared).ok()?;
+        std::mem::forget(stream);
+        Some(Output { shared })
+    }
+    #[cfg(not(target_family = "wasm"))]
+    kept_open(device, rate, feed, shared, wait)
+}
+
+/// Opens `device` on a thread that keeps it open; none when it will not.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+fn kept_open<D: Device + Send + 'static>(
+    device: D,
+    rate: u32,
+    feed: Feed,
+    shared: Arc<Shared>,
+    wait: (Duration, bool),
+) -> Option<Output> {
     let (opened, said) = mpsc::sync_channel(1);
     let kept = Arc::clone(&shared);
     std::thread::Builder::new()
@@ -688,7 +710,7 @@ impl Device for Null {
         let thread = std::thread::Builder::new()
             .name("audio-null".into())
             .spawn(move || {
-                let mut next = std::time::Instant::now();
+                let mut next = web_time::Instant::now();
                 while !stopped.load(Ordering::Relaxed) {
                     if direct {
                         held.run(&mut out);
@@ -696,7 +718,7 @@ impl Device for Null {
                         held.fill::<f32>(&mut out, 2);
                     }
                     next += period;
-                    let now = std::time::Instant::now();
+                    let now = web_time::Instant::now();
                     match next.checked_duration_since(now) {
                         Some(wait) => std::thread::sleep(wait),
                         None => next = now,

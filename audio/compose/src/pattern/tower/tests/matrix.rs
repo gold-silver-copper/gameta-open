@@ -100,7 +100,7 @@ pub(in crate::pattern::tower) fn check(
     target: Option<f32>,
 ) {
     let (score, reports, given, missed) = check_structural(spec, &band, seed, target);
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     let before = cpu();
     // Includes lowering, mixing and collecting the entire stereo result.
     let audio = crate::pattern::measure::render(&score, 0.0).unwrap();

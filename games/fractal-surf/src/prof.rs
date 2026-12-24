@@ -5,7 +5,7 @@
 //! pass. Off, it costs a check of a flag.
 
 use std::sync::{Mutex, OnceLock, PoisonError};
-use std::time::Instant;
+use web_time::Instant;
 
 /// Whether the profile is asked for.
 pub fn on() -> bool {

@@ -6,7 +6,13 @@ fn usage() {
 }
 
 fn main() {
-    let mut args = std::env::args().skip(1);
+    let mut args = match engine::args() {
+        Ok(args) => args.into_iter(),
+        Err(e) => {
+            eprintln!("culture: {e}");
+            return;
+        }
+    };
     let Some(name) = args.next() else {
         usage();
         return;

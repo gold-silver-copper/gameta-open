@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Unified raymarched and path-traced cultural art & script studies on engine/stage"
 
 [dependencies]
+web-time.workspace = true
 bytemuck.workspace = true
 engine = { package = "stage", path = "../../engine/stage" }
 glam.workspace = true

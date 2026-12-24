@@ -220,7 +220,7 @@ fn looks<S: Send>(count: usize, look: impl Fn(usize, &mut Vec<u32>) -> S + Sync)
 /// threads of its own; nothing here touches the GPU, so it runs on a
 /// thread of its own while the game goes on.
 pub fn bake(region: &Region) -> Probes {
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let dims = region.dims;
     let size = Vec3::new(dims[0] as f32, dims[1] as f32, dims[2] as f32) * CELL;
     let near = (

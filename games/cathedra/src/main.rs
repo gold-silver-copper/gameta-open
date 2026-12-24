@@ -150,8 +150,8 @@ fn main() -> Result<(), String> {
     }
     let day = day.unwrap_or(sky::DAY);
     let seed = launch.seed()?.unwrap_or_else(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(1, |d| d.subsec_nanos() ^ d.as_secs() as u32)
     });
     let config = Config {

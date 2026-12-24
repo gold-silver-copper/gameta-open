@@ -73,7 +73,7 @@ use crate::quit::QuitSignals;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use web_time::Instant;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, KeyCode, PhysicalKey};
 

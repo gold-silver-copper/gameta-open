@@ -99,7 +99,7 @@ impl Demo for Inside {
     type Explore = timeline::Explore;
 
     fn load() -> Result<Inside, String> {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let (tomo, crust, model, aurora, quake, rays) = std::thread::scope(|s| {
             let tomo = s.spawn(data::tomography);
             let crust = s.spawn(data::crust);

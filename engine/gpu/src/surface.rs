@@ -6,6 +6,10 @@
 //! sRGB format the surface offers, errors kept, frames skipped while hidden).
 
 use crate::{Gpu, GpuError, Options, block_on, error};
+#[cfg(target_family = "wasm")]
+use std::cell::RefCell;
+#[cfg(target_family = "wasm")]
+use std::rc::Rc;
 use std::sync::Arc;
 use window::winit::event_loop::OwnedDisplayHandle;
 use window::winit::window::Window;
@@ -54,6 +58,8 @@ fn offscreen_texture(gpu: &Gpu, size: [u32; 2]) -> wgpu::Texture {
 impl Surface {
     /// Opens the GPU on `ctx`'s window (call it from `Game::open`).
     /// In a scripted run it draws offscreen instead, on a GPU without a display.
+    /// In a browser it answers [`window::NOT_YET`] until the page has the GPU;
+    /// the loop then calls `Game::open` again, so do this first there.
     pub fn open(ctx: &window::Ctx, options: &Options) -> Result<(Gpu, Surface), GpuError> {
         if let Some(shots) = ctx.offscreen() {
             let gpu = Gpu::headless(options)?;
@@ -74,12 +80,26 @@ impl Surface {
                 "no window to draw in (headless runner): use Gpu::headless".into(),
             ));
         };
+        #[cfg(target_family = "wasm")]
+        {
+            on_the_page(window.clone(), display, ctx.size(), options)
+        }
+        #[cfg(not(target_family = "wasm"))]
         Surface::new(window.clone(), display, ctx.size(), options)
     }
 
     /// Opens the GPU on `window`, `size` physical pixels. The display handle
     /// lets the GL backend reach Wayland when Vulkan is missing.
     pub fn new(
+        window: Arc<Window>,
+        display: OwnedDisplayHandle,
+        size: [u32; 2],
+        options: &Options,
+    ) -> Result<(Gpu, Surface), GpuError> {
+        block_on(Surface::made(window, display, size, options))?
+    }
+
+    async fn made(
         window: Arc<Window>,
         display: OwnedDisplayHandle,
         [w, h]: [u32; 2],
@@ -89,12 +109,14 @@ impl Surface {
             wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(display)),
         );
         let surface = instance.create_surface(window.clone()).map_err(error)?;
-        let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: options.power,
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))
-        .map_err(error)?;
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: options.power,
+                compatible_surface: Some(&surface),
+                ..Default::default()
+            })
+            .await
+            .map_err(error)?;
         let mut config = surface
             .get_default_config(&adapter, w.max(1), h.max(1))
             .ok_or_else(|| GpuError("the window's surface suits no adapter".into()))?;
@@ -112,7 +134,7 @@ impl Surface {
         config.view_formats = extra_view.into_iter().collect();
         config.present_mode = wgpu::PresentMode::AutoVsync;
         config.desired_maximum_frame_latency = 2;
-        let gpu = Gpu::open(&adapter, options)?;
+        let gpu = Gpu::open(&adapter, options).await?;
         let mut s = Surface {
             target: Target::Window {
                 window,
@@ -152,9 +174,15 @@ impl Surface {
         let surface = surface
             .as_ref()
             .ok_or_else(|| GpuError("no surface".into()))?;
+        // (A page answers an error scope only later: there an error is one
+        // the next `Gpu::check` gives.)
+        if cfg!(target_family = "wasm") {
+            surface.configure(&gpu.device, config);
+            return Ok(());
+        }
         let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
         surface.configure(&gpu.device, config);
-        match block_on(scope.pop()) {
+        match block_on(scope.pop())? {
             Some(e) => Err(GpuError(format!("cannot set up the window surface: {e}"))),
             None => Ok(()),
         }
@@ -252,6 +280,43 @@ impl Surface {
     }
 }
 
+#[cfg(target_family = "wasm")]
+type Opened = Rc<RefCell<Option<Result<(Gpu, Surface), GpuError>>>>;
+
+/// The GPU on the page's canvas: asked of the page the first time, and
+/// [`window::NOT_YET`] until it is there.
+#[cfg(target_family = "wasm")]
+fn on_the_page(
+    window: Arc<Window>,
+    display: OwnedDisplayHandle,
+    size: [u32; 2],
+    options: &Options,
+) -> Result<(Gpu, Surface), GpuError> {
+    thread_local! {
+        static OPENING: RefCell<Option<Opened>> = const { RefCell::new(None) };
+    }
+    let not_yet = || Err(GpuError(window::NOT_YET.into()));
+    OPENING.with_borrow_mut(|opening| match opening {
+        Some(coming) => match coming.take() {
+            Some(opened) => {
+                *opening = None;
+                opened
+            }
+            None => not_yet(),
+        },
+        None => {
+            let coming = Opened::default();
+            *opening = Some(Rc::clone(&coming));
+            let options = options.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let opened = Surface::made(window, display, size, &options).await;
+                *coming.borrow_mut() = Some(opened);
+            });
+            not_yet()
+        }
+    })
+}
+
 /// What one ask for the window's image gave.
 enum Image {
     Got(Frame),
@@ -273,7 +338,7 @@ impl Frame {
                 gpu.queue.present(texture);
             }
             Shown::Offscreen(texture, shots) => {
-                let begun = std::time::Instant::now();
+                let begun = web_time::Instant::now();
                 let waited = gpu.device.poll(wgpu::PollType::Wait {
                     submission_index: None,
                     timeout: None,

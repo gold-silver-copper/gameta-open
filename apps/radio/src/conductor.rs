@@ -7,9 +7,10 @@ use crate::{Band, Sheet, Written};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use synth::mixer::Host;
 use synth::song::{EngineFrame, SongFrame};
+use web_time::Instant;
 
 /// Leave room for the engine, device and a little scheduling jitter.
 const MARGIN: f64 = 0.15;
@@ -105,31 +106,30 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let (jobs, todo) = mpsc::channel::<Job<B::Tune>>();
         let (finished, done) = mpsc::channel::<Done<B::Tune, S>>();
         let timed = stats.clone();
-        std::thread::Builder::new()
-            .name("writer".into())
-            .spawn(move || {
+        let mut yielded = false;
+        let started = work::serve("writer", todo, move |job: Job<B::Tune>| {
+            if !std::mem::replace(&mut yielded, true) {
                 yields();
-                while let Ok(job) = todo.recv() {
-                    if !job.active.load(Ordering::Acquire) {
-                        continue;
-                    }
-                    let began = Instant::now();
-                    let written = write(job.tune);
-                    let ms = began.elapsed().as_millis() as u64;
-                    timed.writes.fetch_add(1, Ordering::Relaxed);
-                    timed.write_worst_ms.fetch_max(ms, Ordering::Relaxed);
-                    timed.write_total_ms.fetch_add(ms, Ordering::Relaxed);
-                    if let Ok(written) = &written {
-                        for (sum, t) in timed.write_phase_ms.iter().zip(written.took) {
-                            sum.fetch_add(t, Ordering::Relaxed);
-                        }
-                    }
-                    if finished.send(Done { job, written }).is_err() {
-                        return;
-                    }
+            }
+            if !job.active.load(Ordering::Acquire) {
+                return true;
+            }
+            let began = Instant::now();
+            let written = write(job.tune);
+            let ms = began.elapsed().as_millis() as u64;
+            timed.writes.fetch_add(1, Ordering::Relaxed);
+            timed.write_worst_ms.fetch_max(ms, Ordering::Relaxed);
+            timed.write_total_ms.fetch_add(ms, Ordering::Relaxed);
+            if let Ok(written) = &written {
+                for (sum, t) in timed.write_phase_ms.iter().zip(written.took) {
+                    sum.fetch_add(t, Ordering::Relaxed);
                 }
-            })
-            .map_err(|e| format!("the writer's thread: {e}"))?;
+            }
+            finished.send(Done { job, written }).is_ok()
+        });
+        if !started {
+            return Err("the writer's thread did not start".into());
+        }
         Ok(Self {
             host,
             stats,
@@ -149,15 +149,25 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         })
     }
 
-    pub fn run(mut self) {
+    pub fn run(mut self) -> bool {
         self.refresh();
-        loop {
-            let first = match self.asks.recv_timeout(Duration::from_millis(10)) {
+        work::again("conductor", move || {
+            // (A browser cannot wait here: it waits between turns.)
+            let (first, wait) = if cfg!(target_family = "wasm") {
+                let ask = self.asks.try_recv().map_err(|e| match e {
+                    TryRecvError::Empty => RecvTimeoutError::Timeout,
+                    TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
+                });
+                (ask, LOOK)
+            } else {
+                (self.asks.recv_timeout(LOOK), Duration::ZERO)
+            };
+            let first = match first {
                 Ok(ask) => Some(ask),
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => {
                     self.stats.stop.store(true, Ordering::Relaxed);
-                    return;
+                    return None;
                 }
             };
             self.host.drain();
@@ -198,7 +208,8 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             }
             self.land_if_ready();
             self.refresh();
-        }
+            Some(wait)
+        })
     }
 
     fn say(&self, t: Told<B, S>) {
@@ -372,5 +383,6 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
 /// thread's own), so writing a song on a busy machine slows the writing,
 /// never the producer that keeps the sound card fed.
 fn yields() {
+    #[cfg(not(target_family = "wasm"))]
     let _ = rustix::process::nice(10);
 }

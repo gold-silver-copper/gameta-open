@@ -278,7 +278,7 @@ fn floats() -> Result<Vec<[f32; 4]>, String> {
 }
 
 pub fn load() -> Result<Ocean, String> {
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let sites = SITES.iter().map(site).collect::<Result<Vec<_>, _>>()?;
     let world = mosaic(WORLD_ZOOM, 0, 0, 8, 8)?;
     let (sst, sst_date) = sst()?;

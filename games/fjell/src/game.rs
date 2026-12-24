@@ -873,7 +873,7 @@ impl Fjell {
         let Some(r) = self.ragdoll.as_mut() else {
             return;
         };
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         if let Err(e) = r.step(&t, dt, arrest) {
             eprintln!("fjell: {e}");
             self.ragdoll = None;
@@ -4018,14 +4018,14 @@ mod tests {
             }
         }
         // (every search under way first: one not yet begun would count as stopped)
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         while started.load(Ordering::SeqCst) < 20 && began.elapsed().as_secs_f32() < 10.0 {
             std::thread::sleep(Duration::from_millis(20));
         }
         if started.load(Ordering::SeqCst) < 20 {
             return Err("the twenty searches never all began".into());
         }
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         while ended.load(Ordering::SeqCst) < 19 && began.elapsed().as_secs_f32() < 3.0 {
             std::thread::sleep(Duration::from_millis(20));
         }

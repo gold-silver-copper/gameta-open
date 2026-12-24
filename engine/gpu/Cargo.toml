@@ -12,6 +12,12 @@ naga = { workspace = true, features = ["wgsl-in"] }
 glam.workspace = true
 # A slot's vertices as the game's own vertex type (gpu::Slotted).
 bytemuck.workspace = true
+web-time.workspace = true
+
+# A browser's WebGPU. Its handles stay on the page's one thread, which is all there is.
+[target.'cfg(target_family = "wasm")'.dependencies]
+wasm-bindgen-futures.workspace = true
+wgpu = { workspace = true, features = ["webgpu", "fragile-send-sync-non-atomic-wasm"] }
 
 [dev-dependencies]
 # Seeded numbers for the property tests.

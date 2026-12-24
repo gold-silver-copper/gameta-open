@@ -38,7 +38,7 @@ impl engine::Demo for Voyagers {
     type Explore = timeline::Explore;
 
     fn load() -> Result<Voyagers, String> {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let (solar, moon, logs, moon_map, jupiter_map) = std::thread::scope(|s| {
             let solar = s.spawn(solar::load);
             let moon = s.spawn(|| data::horizons(&apollo::MOON));

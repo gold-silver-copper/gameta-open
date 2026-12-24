@@ -9,7 +9,7 @@ use crate::hud::Hud;
 use crate::music::{self, Levels, Pump, Score};
 use crate::shell::{self, Ctx, Ended, Input, Screen, Step};
 use crate::world::Camera;
-use std::time::Instant;
+use web_time::Instant;
 use winit::keyboard::{Key, NamedKey};
 
 /// A demo, as the shell runs it.
@@ -169,7 +169,10 @@ fn parse_args<D: Demo>(args: impl Iterator<Item = String>) -> Result<Options, St
 
 /// Runs demo `D` with this process's command line.
 pub fn run<D: Demo>() {
-    run_args::<D>(std::env::args().skip(1));
+    match window::args() {
+        Ok(args) => run_args::<D>(args.into_iter()),
+        Err(e) => eprintln!("{}: {e}", D::NAME),
+    }
 }
 
 /// Runs demo `D` with `args` as its command line: in a window of its own,
@@ -351,7 +354,7 @@ type Loaded<D> = (D, <D as Demo>::Scene, Renderer, Pump);
 /// thread of their own while a card shows.
 struct Loading<D: Demo> {
     play: Play,
-    job: Option<std::thread::JoinHandle<Result<Loaded<D>, String>>>,
+    job: Option<work::Later<Result<Loaded<D>, String>>>,
     renderer: Renderer,
     started: Instant,
     failed: Option<String>,
@@ -362,28 +365,31 @@ impl<D: Demo> Loading<D> {
         let gpu = cx.gpu.clone();
         let format = cx.format;
         let spectrum = cx.player.spectrum();
-        let job = std::thread::Builder::new()
-            .name(format!("load {}", D::NAME))
-            .spawn(move || {
-                let t0 = Instant::now();
-                let mut demo = D::load()?;
-                let scene = demo.scene(&gpu)?;
-                let renderer = Renderer::new(&gpu, format, D::LOOK);
-                let mut pump = Pump::new(D::SCORE, spectrum);
-                pump.seek_seconds(play.start);
-                eprintln!("{} ready in {:.2}s", D::NAME, t0.elapsed().as_secs_f32());
-                Ok((demo, scene, renderer, pump))
-            });
-        let (job, failed) = match job {
-            Ok(j) => (Some(j), None),
-            Err(e) => (None, Some(format!("cannot start loading: {e}"))),
-        };
+        let job = work::Later::new(&format!("load {}", D::NAME), move || {
+            let t0 = Instant::now();
+            let mut demo = D::load()?;
+            let scene = demo.scene(&gpu)?;
+            let renderer = Renderer::new(&gpu, format, D::LOOK);
+            let mut pump = Pump::new(D::SCORE, spectrum);
+            pump.seek_seconds(play.start);
+            eprintln!("{} ready in {:.2}s", D::NAME, t0.elapsed().as_secs_f32());
+            Ok((demo, scene, renderer, pump))
+        });
         Loading {
             play,
-            job,
+            job: Some(job),
             renderer: Renderer::new(cx.gpu, cx.format, gfx::Look::default()),
             started: Instant::now(),
-            failed,
+            failed: None,
+        }
+    }
+}
+
+impl<D: Demo> Drop for Loading<D> {
+    /// The loading thread finishes on its own and is dropped.
+    fn drop(&mut self) {
+        if let Some(job) = self.job.take() {
+            job.leave();
         }
     }
 }
@@ -396,17 +402,17 @@ impl<D: Demo> Screen for Loading<D> {
     fn draw(&mut self, cx: &mut Ctx, out: &wgpu::TextureView, size: [u32; 2]) -> Step {
         if self
             .job
-            .as_ref()
-            .is_some_and(std::thread::JoinHandle::is_finished)
+            .as_mut()
+            .is_some_and(|j| j.get().is_some() || j.failed())
             && let Some(job) = self.job.take()
         {
-            match job.join() {
-                Ok(Ok((demo, scene, renderer, pump))) => {
+            match job.into_inner() {
+                Some(Ok((demo, scene, renderer, pump))) => {
                     cx.player.play(pump);
                     return Step::Become(Box::new(Playing::new(demo, scene, renderer, self.play)));
                 }
-                Ok(Err(e)) => self.failed = Some(e),
-                Err(_) => self.failed = Some("loading failed".into()),
+                Some(Err(e)) => self.failed = Some(e),
+                None => self.failed = Some("loading failed".into()),
             }
             if let Some(e) = &self.failed {
                 eprintln!("{}: {e}", D::NAME);
@@ -450,7 +456,6 @@ impl<D: Demo> Screen for Loading<D> {
         match input {
             Input::Key(Key::Named(NamedKey::Escape)) => match &self.failed {
                 Some(e) => Step::End(Ended::Failed(e.clone())),
-                // The loading thread finishes on its own and is dropped.
                 None => Step::End(Ended::Left),
             },
             Input::Key(Key::Character(c)) if c.eq_ignore_ascii_case("q") => Step::Quit,

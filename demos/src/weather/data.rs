@@ -443,7 +443,7 @@ mod tests {
     }
 
     fn timed<T>(name: &str, f: impl FnOnce() -> Result<T, String>) -> T {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let v = f().unwrap();
         println!("{name}: {:.2}s", t0.elapsed().as_secs_f32());
         v

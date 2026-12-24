@@ -1,7 +1,8 @@
 //! Radio intent, independent of writer completion and audio timing.
 
 use crate::Band;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const RETRY_MS: u64 = 120;
 const MAX_BACKOFF: u8 = 4;

@@ -205,7 +205,7 @@ impl window::Game for Game {
             return;
         }
         let size = self.size(ctx);
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         // Only spend spare frame time on sleep. Every extra tick passes through
         // the same interruptions, inputs, needs and completed-step hooks.
         for iter in 0..120 {
@@ -274,13 +274,13 @@ impl window::Game for Game {
             return Ok(());
         };
         let swapped = self.play.changed();
-        let swap_start = swapped.then(std::time::Instant::now);
+        let swap_start = swapped.then(web_time::Instant::now);
         if swapped {
             self.wheel = 0.0;
             self.sound.silence();
             renderer.reset_world();
         }
-        let reset_done = swap_start.map(|_| std::time::Instant::now());
+        let reset_done = swap_start.map(|_| web_time::Instant::now());
         let Some(image) = surface.frame(gpu)? else {
             ctx.retry_later();
             return Ok(());
@@ -308,7 +308,7 @@ impl window::Game for Game {
         if let (Some(start), Some(reset_at)) = (swap_start, reset_done)
             && timings_enabled()
         {
-            let now = std::time::Instant::now();
+            let now = web_time::Instant::now();
             eprintln!(
                 "gunfight timing: renderer_reset={:.2}ms first_frame={:.2}ms",
                 reset_at.saturating_duration_since(start).as_secs_f64() * 1e3,

@@ -3,7 +3,8 @@
 
 use crate::game::{Canvas, Config, Core, Game, Out};
 use crate::input::Input;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 pub struct Headless<G> {
     core: Core<G>,

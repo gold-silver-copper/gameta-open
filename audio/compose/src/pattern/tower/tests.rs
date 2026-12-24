@@ -139,7 +139,7 @@ fn check_cross_band(name: &str, seed: u64, arr: Arrangement, render_band: usize)
         let (played, _lost) = account(&arr, &score, &reports);
         assert!(played > 0, "{name} {seed} {}", band.name);
         if idx == render_band {
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             let before = cpu();
             let audio = crate::pattern::measure::render(&score, 0.0).unwrap();
             let cost = before.zip(cpu()).map_or_else(

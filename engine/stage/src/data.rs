@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 const LIMIT: u64 = 256 << 20;
 /// The User-Agent every download sends: the program and a contact, as
 /// public data services ask ([`set_contact`] changes the contact).
+#[cfg(not(target_family = "wasm"))]
 fn agent() -> String {
     let contact = CONTACT
         .get()
@@ -87,21 +88,33 @@ impl Cache {
         if let Ok(b) = std::fs::read(&path) {
             return Ok(b);
         }
-        let mut resp = post_agent()
-            .post(url)
-            .header("User-Agent", agent())
-            .send_form(form.iter().copied())
-            .map_err(|e| format!("{url}: {e}"))?;
-        let bytes = resp
-            .body_mut()
-            .with_config()
-            .limit(LIMIT)
-            .read_to_vec()
-            .map_err(|e| format!("{url}: {e}"))?;
-        RECEIVED.fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+        let bytes = send(url, form)?;
         store(&path, &bytes)?;
         Ok(bytes)
     }
+}
+
+#[cfg(target_family = "wasm")]
+fn send(url: &str, _: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    Err(format!("{url}: {DESKTOP}"))
+}
+
+/// The answer to a form POSTed to `url`.
+#[cfg(not(target_family = "wasm"))]
+fn send(url: &str, form: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    let mut resp = post_agent()
+        .post(url)
+        .header("User-Agent", agent())
+        .send_form(form.iter().copied())
+        .map_err(|e| format!("{url}: {e}"))?;
+    let bytes = resp
+        .body_mut()
+        .with_config()
+        .limit(LIMIT)
+        .read_to_vec()
+        .map_err(|e| format!("{url}: {e}"))?;
+    RECEIVED.fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed);
+    Ok(bytes)
 }
 
 /// Tries a download gets.
@@ -125,6 +138,7 @@ impl From<Fetch> for String {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Downloads give up on a connection that doesn't open in 10 s, a read
 /// that stalls for 20 s, or a whole answer that takes over 3 minutes.
 fn get_agent() -> &'static ureq::Agent {
@@ -139,6 +153,7 @@ fn get_agent() -> &'static ureq::Agent {
     })
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Queries (Overpass) answer only once they are done: a longer wait.
 fn post_agent() -> &'static ureq::Agent {
     static A: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
@@ -151,6 +166,21 @@ fn post_agent() -> &'static ureq::Agent {
     })
 }
 
+#[cfg(target_family = "wasm")]
+fn fetch(url: &str) -> Result<Vec<u8>, Fetch> {
+    Err(Fetch::Final(format!("{url}: {DESKTOP}")))
+}
+
+/// Why a browser has no downloads of its own.
+#[cfg(target_family = "wasm")]
+pub(crate) const DESKTOP: &str = "downloaded only by the program on a computer";
+
+#[cfg(target_family = "wasm")]
+pub fn get_range(url: &str, _: Option<(u64, u64)>) -> Result<Vec<u8>, String> {
+    Err(format!("{url}: {DESKTOP}"))
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn fetch(url: &str) -> Result<Vec<u8>, Fetch> {
     let again = |e: ureq::Error| {
         let msg = format!("download {url}: {e}");
@@ -373,6 +403,7 @@ pub fn bilinear(img: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
 }
 
 
+#[cfg(not(target_family = "wasm"))]
 /// HTTP GET with optional byte range `(start, end)` and exponential retry on
 /// transient 429/5xx/I/O errors.
 pub fn get_range(url: &str, range: Option<(u64, u64)>) -> Result<Vec<u8>, String> {

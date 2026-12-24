@@ -811,7 +811,7 @@ fn rooms_are_readable_and_dark_at_night() {
 /// On `seeds` lots of every kind: one of the middle size, or its smallest
 /// and its largest.
 fn readable(seeds: u64) {
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let report = measure(seeds);
     eprintln!("measured in {:.1} s", started.elapsed().as_secs_f32());
     let [noon, dusk, midnight] = report.unreadable;

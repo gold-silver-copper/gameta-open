@@ -19,7 +19,7 @@ use crate::pattern::tower::{
 use dsp::Biquad;
 use dsp::Part as _;
 use dsp::measure::{amp_db, loudness, rms, true_peak};
-use std::time::Instant;
+use web_time::Instant;
 use synth::instruments::Kind;
 use synth::instruments::node::Drum;
 

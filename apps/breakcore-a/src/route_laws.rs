@@ -2,7 +2,8 @@
 
 use crate::genre::{Genre, Selection, Tune};
 use radio::route::{Ask, Reason};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 type Route = radio::route::Route<Selection>;
 type Station = radio::route::Station<Selection>;

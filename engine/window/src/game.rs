@@ -6,7 +6,8 @@ use crate::clock::Clock;
 use crate::input::{Capture, Input};
 use crate::pace::{Pace, Pacer, SIXTY_HZ};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 use winit::event::WindowEvent;
 use winit::event_loop::OwnedDisplayHandle;
 use winit::window::{CursorGrabMode, Window};
@@ -31,7 +32,9 @@ pub const MAX_DT: Duration = Duration::from_millis(100);
 ///
 /// Held buttons, the cursor, focus, size and pads are the same in both inputs.
 pub trait Game {
-    /// The window is open (a GPU game makes its surface here).
+    /// The window is open (a GPU game makes its surface here, first of all:
+    /// in a browser the loop calls this again until the page has the GPU,
+    /// [`NOT_YET`](crate::NOT_YET)).
     fn open(&mut self, _ctx: &mut Ctx) -> Result<(), String> {
         Ok(())
     }
@@ -372,6 +375,16 @@ impl<G: Game> Core<G> {
         self.state.captured = out.grab(if on { self.state.wanted } else { Capture::Off });
         self.skip_motion |= on;
         self.sync();
+    }
+
+    /// Asks again for the pointer as the game wants it held (a page may
+    /// refuse until there is a click).
+    #[cfg(target_family = "wasm")]
+    pub fn hold_again(&mut self, out: &mut Out) {
+        if self.state.focused && self.state.wanted != Capture::Off {
+            self.state.captured = out.grab(self.state.wanted);
+            self.sync();
+        }
     }
 
     /// The game must end (a quit signal): it may still save from

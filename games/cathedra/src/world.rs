@@ -512,7 +512,7 @@ pub(crate) fn dressed(country: &Country, i: i32, j: i32) -> crate::wilds::Dressi
 /// Raises the part `key` of the country. Pure: the same country and key
 /// give the same part, on any thread, whatever was raised before.
 pub fn raise(country: &Country, key: Key) -> Raised {
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let land = &country.land;
     let (mut stone, mut trim, mut glass) = (Mesh::default(), Mesh::default(), Mesh::default());
     let (mut lights, mut rooms, mut kept) = (Vec::new(), Vec::new(), Vec::new());
@@ -2995,7 +2995,7 @@ pub(crate) mod tests {
     fn the_workers_raise_the_town_round_the_walker() {
         let mut world = World::new(2, Start::default());
         // (Where the walker starts comes from a thread of its own.)
-        let asked = std::time::Instant::now();
+        let asked = web_time::Instant::now();
         let at = loop {
             if let Some((at, _, _)) = world.started() {
                 break at;
@@ -3005,7 +3005,7 @@ pub(crate) mod tests {
         };
         // (However busy the machine: the workers are only given up on
         // when no part has come for two minutes.)
-        let mut last = (std::time::Instant::now(), 0);
+        let mut last = (web_time::Instant::now(), 0);
         let mut first = None;
         loop {
             world.follow(at);
@@ -3018,7 +3018,7 @@ pub(crate) mod tests {
                 break;
             }
             if world.raised > last.1 {
-                last = (std::time::Instant::now(), world.raised);
+                last = (web_time::Instant::now(), world.raised);
             }
             assert!(
                 last.0.elapsed().as_secs() < 120,
@@ -3055,7 +3055,7 @@ pub(crate) mod tests {
             raise(country, key)
         }
         world.crew = Some(Crew::with(&world.country, broken));
-        let mut last = (std::time::Instant::now(), 0);
+        let mut last = (web_time::Instant::now(), 0);
         loop {
             world.follow(at);
             world.fresh.clear();
@@ -3064,7 +3064,7 @@ pub(crate) mod tests {
                 break;
             }
             if world.raised > last.1 {
-                last = (std::time::Instant::now(), world.raised);
+                last = (web_time::Instant::now(), world.raised);
             }
             assert!(
                 last.0.elapsed().as_secs() < 60,

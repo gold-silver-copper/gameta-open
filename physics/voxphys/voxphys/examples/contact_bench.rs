@@ -51,7 +51,7 @@
 
 use std::f32::consts::PI;
 use std::process::ExitCode;
-use std::time::Instant;
+use web_time::Instant;
 
 use glam::{IVec2, IVec3, Quat, Vec3};
 use voxphys::{Body, BodyId, Kind, Owner, Surface, Surfaces};

@@ -148,29 +148,37 @@ pub struct Gpu {
 impl Gpu {
     /// A device with no window: for pictures (`--png`), tests, build machines.
     pub fn headless(options: &Options) -> Result<Gpu, GpuError> {
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-        let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: options.power,
-            ..Default::default()
-        }))
-        .map_err(error)?;
-        Gpu::open(&adapter, options)
+        block_on(Gpu::alone(options))?
     }
 
-    pub(crate) fn open(adapter: &wgpu::Adapter, options: &Options) -> Result<Gpu, GpuError> {
+    async fn alone(options: &Options) -> Result<Gpu, GpuError> {
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: options.power,
+                ..Default::default()
+            })
+            .await
+            .map_err(error)?;
+        Gpu::open(&adapter, options).await
+    }
+
+    pub(crate) async fn open(adapter: &wgpu::Adapter, options: &Options) -> Result<Gpu, GpuError> {
         let required_limits = match &options.limits {
             Limits::Default => wgpu::Limits::default(),
             Limits::Adapter => adapter.limits(),
             Limits::Exact(limits) => (**limits).clone(),
         };
-        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some(options.label),
-            required_features: adapter.features() & options.optional_features,
-            required_limits,
-            ..Default::default()
-        }))
-        .map_err(|e| GpuError(format!("{}: cannot open the device: {e}", options.label)))?;
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some(options.label),
+                required_features: adapter.features() & options.optional_features,
+                required_limits,
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| GpuError(format!("{}: cannot open the device: {e}", options.label)))?;
         let failed = Arc::new(Mutex::new(None));
         let kept = failed.clone();
         let label = options.label;
@@ -178,7 +186,10 @@ impl Gpu {
         // first for the next `check`, so a frame that went wrong is reported
         // by the caller and the game goes on.
         device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
+            #[cfg(not(target_family = "wasm"))]
             eprintln!("{label}: gpu error: {e}");
+            #[cfg(target_family = "wasm")]
+            window::web::log(&format!("{label}: gpu error: {e}"));
             if let Ok(mut slot) = kept.lock() {
                 slot.get_or_insert_with(|| e.to_string());
             }
@@ -205,13 +216,18 @@ impl Gpu {
 }
 
 /// Runs a future to its end on this thread. wgpu's native futures are ready
-/// at once or after a device poll, so spinning is enough (no pollster).
-pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
+/// at once or after a device poll, so spinning is enough (no pollster). An
+/// error in a browser when it is not ready at once: the page finishes it only
+/// after this thread has let go, so waiting here would be for ever.
+pub fn block_on<F: std::future::Future>(future: F) -> Result<F::Output, GpuError> {
     let mut future = std::pin::pin!(future);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
     loop {
         if let std::task::Poll::Ready(out) = future.as_mut().poll(&mut cx) {
-            return out;
+            return Ok(out);
+        }
+        if cfg!(target_family = "wasm") {
+            return Err(GpuError("a browser cannot wait for the GPU".into()));
         }
         std::thread::yield_now();
     }

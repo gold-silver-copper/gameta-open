@@ -1367,6 +1367,20 @@ pub fn fetch(lat: f64, lon: f64, radius_m: f64, contact: &str) -> Result<Vec<u8>
     if let Ok(b) = std::fs::read(&path) {
         return Ok(b);
     }
+    #[cfg(target_family = "wasm")]
+    return Err(format!("{contact}: {}", crate::data::DESKTOP));
+    #[cfg(not(target_family = "wasm"))]
+    download(lat, lon, radius_m, contact, &path)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn download(
+    lat: f64,
+    lon: f64,
+    radius_m: f64,
+    contact: &str,
+    path: &std::path::Path,
+) -> Result<Vec<u8>, String> {
     let q = query(lat, lon, radius_m);
     let agent = format!("demos-airports/0.1 (+{contact})");
     let mut last = String::new();
@@ -1388,7 +1402,7 @@ pub fn fetch(lat: f64, lon: f64, radius_m: f64, contact: &str) -> Result<Vec<u8>
                 }
                 let part = path.with_extension("part");
                 std::fs::write(&part, &bytes).map_err(|e| format!("{}: {e}", part.display()))?;
-                std::fs::rename(&part, &path).map_err(|e| format!("{}: {e}", path.display()))?;
+                std::fs::rename(&part, path).map_err(|e| format!("{}: {e}", path.display()))?;
                 return Ok(bytes);
             }
             Err(ureq::Error::StatusCode(c @ (429 | 504))) => last = format!("{OVERPASS}: {c}"),

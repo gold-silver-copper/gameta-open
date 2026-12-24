@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#050404" />
+<title>gameta-open</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #050404; color: #e9e2d2; font: 16px/1.5 "JetBrains Mono", ui-monospace, monospace; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
+  #card { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 1.5rem; text-align: center; background: #050404; }
+  #card h1 { margin: 0; font-size: 1.6rem; letter-spacing: .12em; }
+  #card p { margin: 0; max-width: 60ch; }
+  #keys { color: #a79f8f; }
+  #say { white-space: pre-wrap; overflow-wrap: anywhere; }
+  button, a { font: inherit; color: #d9b45b; }
+  button { background: none; border: 1px solid currentColor; padding: .5rem 1.4rem; cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 2px solid #e9e2d2; outline-offset: 3px; }
+  body[data-game="playing"] #card { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="card">
+  <h1 id="title">gameta-open</h1>
+  <p id="pitch"></p>
+  <p id="keys"></p>
+  <button id="play" type="button">Play</button>
+  <p id="say" role="status"></p>
+  <a id="home" href="https://grift.rs/#gameta" target="_top">All programs</a>
+</div>
+<script type="module">
+  // The program is this page's folder; its arguments are the address after
+  // "?" (engine/window reads them too). A click starts it: browsers let a
+  // page make sound only after one.
+  const by = (id) => document.getElementById(id);
+  const say = (text) => { by('say').textContent = text; };
+  const folder = location.pathname.replace(/index\.html$/, '').split('/').filter(Boolean).pop();
+  const args = location.search.replace(/^\?/, '').split('&').filter(Boolean).map(decodeURIComponent);
+  const same = (p) => p.package === folder && (p.args ?? []).join(' ') === args.join(' ');
+
+  fetch('../programs.json').then((r) => r.json()).then((all) => {
+    const p = all.find(same) ?? all.find((p) => p.package === folder);
+    if (!p) return;
+    document.title = by('title').textContent = p.title;
+    by('pitch').textContent = p.pitch;
+    by('keys').textContent = p.keys ?? '';
+  }).catch(() => {});
+
+  // How the run goes, as the program tells it (engine/window/src/web.rs).
+  new MutationObserver(() => {
+    const { game, why } = document.body.dataset;
+    if (game === 'ended') { say('It has ended.'); again(); }
+    if (game === 'failed') { say(why); again(); }
+  }).observe(document.body, { attributes: true, attributeFilter: ['data-game', 'data-why'] });
+  const again = () => {
+    by('play').hidden = false;
+    by('play').textContent = 'Start again';
+    by('play').onclick = () => location.reload();
+  };
+
+  async function load() {
+    const answer = await fetch('./game_bg.wasm');
+    if (!answer.ok) throw new Error(`the program did not load (${answer.status})`);
+    const size = Number(answer.headers.get('content-length'));
+    const packed = answer.headers.get('content-encoding');
+    let got = 0;
+    const counted = answer.body.pipeThrough(new TransformStream({
+      transform(part, to) {
+        got += part.length;
+        const mb = (got / 1e6).toFixed(1);
+        say(size && !packed ? `Loading ${Math.round((100 * got) / size)}%` : `Loading ${mb} MB`);
+        to.enqueue(part);
+      },
+    }));
+    return new Response(counted, { headers: { 'content-type': 'application/wasm' } });
+  }
+
+  by('play').onclick = async () => {
+    by('play').hidden = true;
+    try {
+      if (!navigator.gpu) throw new Error('This needs WebGPU, which this browser does not offer.');
+      say('Loading');
+      const { default: start } = await import('./game.js');
+      const program = await load();
+      by('game').focus();
+      await start({ module_or_path: program });
+    } catch (e) {
+      // winit leaves the program's main by throwing this; the program runs on.
+      if (String(e?.message ?? e).includes('Using exceptions for control flow')) return;
+      // (A panic has told the page its own reason by now.)
+      if (document.body.dataset.game === 'failed') return;
+      document.body.dataset.why = String(e?.message ?? e);
+      document.body.dataset.game = 'failed';
+    }
+  };
+</script>
+</body>
+</html>

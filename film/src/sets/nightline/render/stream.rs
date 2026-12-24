@@ -448,7 +448,7 @@ impl Stream {
     /// the GPU, with the far versions of the tiles round it: for the
     /// start, which is drawn whole from its first frame.
     pub fn settle(&mut self, gpu: &gpu::Gpu, car: DVec2, most: std::time::Duration) {
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         self.want(car);
         self.from = Some(car);
         let here = Key::of(car);

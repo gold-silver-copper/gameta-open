@@ -20,7 +20,8 @@ use genre::{Genre, Selection, Tune};
 use live::{App, Radio};
 use radio::sound::Device;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 use tui::crossterm::event::Event;
 use view::Layout;
 use window::{Config, Launch, Pixels, Script, Seeded};
@@ -421,7 +422,7 @@ fn headless(asked: &Asked, seed: u64, seconds: f64) -> Result<(), String> {
 /// (the head shows it, to note a song); else seed 1, for a headless job.
 fn launch_seed(asked: Option<u64>, windowed: bool) -> u64 {
     let clock = || {
-        let since = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+        let since = web_time::UNIX_EPOCH.elapsed().unwrap_or_default();
         u64::from(since.subsec_nanos()).max(1)
     };
     asked.unwrap_or_else(|| if windowed { clock() } else { 1 })

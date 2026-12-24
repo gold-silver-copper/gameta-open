@@ -212,7 +212,7 @@ fn grade_bind(
 /// for its water: the nearest for the ships, another far from it for the frozen lake.
 fn load(gpu: gpu::Gpu, size: [u32; 2]) -> Result<Loaded, String> {
     use crate::stage::Scene;
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let mut land = Land::new(shot());
     land.open(&gpu, FORMAT, size)?;
     let target = picture(&gpu, size);

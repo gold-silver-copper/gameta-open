@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Shared stage engine for real-time demoscene and geographic applications: HDR compositor, globe-to-projection geo renderer, WESL shaders, HUD, asset tile pyramids, and score playback."
 
 [dependencies]
+web-time.workspace = true
 bytemuck.workspace = true
 dirs.workspace = true
 glam.workspace = true
@@ -15,12 +16,16 @@ naga = { workspace = true, features = ["wgsl-in"] }
 synth.workspace = true
 png.workspace = true
 serde_json.workspace = true
-ureq.workspace = true
 wesl.workspace = true
 wgpu.workspace = true
 window = { workspace = true, default-features = false }
 winit.workspace = true
+work.workspace = true
 zune-jpeg.workspace = true
+
+# Downloads (a browser has none of its own).
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+ureq.workspace = true
 
 [lints]
 workspace = true

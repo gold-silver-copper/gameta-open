@@ -549,7 +549,7 @@ impl Renderer {
         let Some(t) = &self.targets else { return };
         let black = Some(wgpu::Color::BLACK);
         drop(gpu::post::pass(encoder, "clear", &scene, black));
-        let lighting = std::time::Instant::now();
+        let lighting = web_time::Instant::now();
         self.lighting
             .update(gpu, encoder, &self.items, &view.sky, view.eye.pos);
         self.light_ms = lighting.elapsed().as_secs_f32() * 1000.0;
