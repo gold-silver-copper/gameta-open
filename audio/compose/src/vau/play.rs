@@ -12,8 +12,8 @@ use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::lane::Cue;
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Desk, Fit, Glide, Mark, Out, Part, Role, Score, Sounding, Strip, Struck as Hit,
-    Take, Tape, Vel, Voiced,
+    Bpm, Chain, Desk, Fit, Glide, Mark, Out, Part, Rigged, Role, Score, Sounding, Strip,
+    Struck as Hit, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::genre::Sound;
@@ -113,6 +113,8 @@ pub enum Instrument {
     Brass(node::BrassPreset),
     /// Wind alone: it plays rises and falls.
     Noise,
+    /// A deck alone: it plays what others put on tape.
+    Deck,
 }
 
 #[derive(Clone, Debug)]
@@ -182,7 +184,22 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut there = here.clone();
     let mut music = Music::default();
     let (mut meter, mut slows) = (Q::BAR, false);
-    for l in lines {
+    let kinds: Vec<Option<&str>> = (lines.iter())
+        .map(|l| match l.list() {
+            Some([_, _, role, ..]) if l.head() == Some("section") => role.word(),
+            _ => None,
+        })
+        .collect();
+    for (k, l) in lines.iter().enumerate() {
+        if let Some(role) = kinds.get(k).copied().flatten() {
+            let of = |x: &Option<&str>| *x == Some(role);
+            let round = kinds.iter().take(k + 1).filter(|x| of(x)).count() as i64;
+            let next = kinds.iter().skip(k + 1).flatten().next();
+            there = changed(&there, |w| {
+                (w.role, w.round) = (role.into(), round);
+                w.next = next.copied().unwrap_or_default().into();
+            });
+        }
         let known = l.list().and_then(|i| Some((l.head()?, i.get(1..)?)));
         match known {
             Some(("bpm", [n])) => {
@@ -360,6 +377,9 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
     use node::{band, blown, gabber, guitar, kit, pad, struck, sung};
+    if word == "tape-deck" {
+        return Some((I::Deck, Kind::Colour));
+    }
     if word == "noise" {
         return Some((I::Noise, Kind::Colour));
     }
@@ -488,6 +508,7 @@ pub fn instruments() -> Vec<String> {
         "tonewheels",
         "long-808",
         "noise",
+        "tape-deck",
         "wobble",
     ];
     let mut all: Vec<String> = fixed.map(str::to_owned).to_vec();
@@ -565,7 +586,7 @@ pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
-            for (part, t) in taped(song, p, name, &tape, &mut moves)? {
+            for (part, t) in taped(song, p, name, &tape, &plan, &mut moves)? {
                 score.push::<Part>(part, t)?;
             }
         }
@@ -1076,7 +1097,7 @@ fn played(
                 },
                 strip,
             ),
-            Instrument::Gabber(_) | Instrument::Noise => band,
+            Instrument::Gabber(_) | Instrument::Noise | Instrument::Deck => band,
         }
     };
     let mut out = Parts::new();
@@ -1112,6 +1133,12 @@ fn played(
             Instrument::Kit(_) => {
                 return Err(Refused(format!(
                     "{}: {} is given notes and is a kit",
+                    p.at, p.name
+                )));
+            }
+            Instrument::Deck => {
+                return Err(Refused(format!(
+                    "{}: {} is a tape deck and is given notes: put them on a reel",
                     p.at, p.name
                 )));
             }
@@ -1277,14 +1304,15 @@ fn taped(
     p: &Player,
     name: &'static str,
     events: &[Event],
+    plan: &Plan,
     moves: &mut Vec<Cue>,
 ) -> Result<Parts, Refused> {
-    let Instrument::Kit(kit) = p.instrument else {
+    if !matches!(p.instrument, Instrument::Kit(_) | Instrument::Deck) {
         return Err(Refused(format!(
-            "{}: {} cuts tape and is no kit",
+            "{}: {} cuts tape and is no kit and no tape-deck",
             p.at, p.name
         )));
-    };
+    }
     // (In the order they are first heard: a take added later moves none.)
     let mut decks: Vec<(Rc<Taken>, Vec<Event>)> = Vec::new();
     for e in events {
@@ -1299,7 +1327,7 @@ fn taped(
     for (i, (take, reads)) in decks.iter().enumerate() {
         let mut strip = p.strip()?;
         let (bpm, worn) = take.reel.or(p.tape).unwrap_or((song.bpm, 0.2));
-        let recorded = record(song, p, kit, take, bpm, worn)?;
+        let recorded = record(song, p, take, (bpm, worn), plan)?;
         let deck = tape::deck(&recorded, reads, song.meter, moves)?;
         rides(&mut strip, &deck.airs)?;
         strip.crush = deck.crush;
@@ -1439,10 +1467,9 @@ fn drummed(
 fn record(
     song: &Song,
     p: &Player,
-    kit: KitPreset,
     take: &Taken,
-    bpm: u32,
-    worn: f32,
+    (bpm, worn): (u32, f32),
+    plan: &Plan,
 ) -> Result<Take, Refused> {
     let clock = Clock {
         bpm: f64::from(bpm),
@@ -1454,12 +1481,62 @@ fn record(
         afterimage: None,
         ..p.clone()
     };
-    let (voice, marks) = drummed(&closed, kit, &take.music.events, clock, seed)?;
+    let mut players: Vec<Box<dyn Voice>> = Vec::new();
+    let mut marks = Vec::new();
+    let own: Vec<Event> = (take.music.events.iter())
+        .filter(|e| e.part.is_none())
+        .cloned()
+        .collect();
+    if !own.is_empty() {
+        let Instrument::Kit(kit) = p.instrument else {
+            return Err(Refused(format!(
+                "{}: {} is no kit: say who plays the drums on this reel",
+                p.at, p.name
+            )));
+        };
+        let (voice, struck) = drummed(&closed, kit, &own, clock, seed)?;
+        players.push(Box::new(voice));
+        marks = struck;
+    }
+    // (Whoever is named plays as they do in the song, into the machine.)
+    for q in &song.players {
+        let theirs = |e: &&Event| e.part.as_ref() == Some(&q.name);
+        let events: Vec<Event> = take.music.events.iter().filter(theirs).cloned().collect();
+        if events.is_empty() {
+            continue;
+        }
+        for e in &events {
+            let struck = match &e.what {
+                What::Hit { drum, .. } => mark(*drum),
+                _ => Mark::Tone,
+            };
+            marks.push((e.at, struck));
+        }
+        let mut said = Vec::new();
+        for (_, part) in played(song, q, lasting(&q.name), &events, plan, &mut said)? {
+            players.push(match part {
+                Part::Voiced { voice, .. } => voice,
+                Part::Guitars(g) => Box::new(Rigged {
+                    guitar: g.guitar,
+                    takes: g.takes,
+                    spread: 1.0,
+                    notes: g.notes,
+                }),
+                _ => {
+                    return Err(Refused(format!(
+                        "{}: {} cannot be put on tape",
+                        q.at, q.name
+                    )));
+                }
+            });
+        }
+    }
+    marks.sort_by_key(|m: &(Q, Mark)| m.0);
     let worn = worn.clamp(0.0, 1.0);
     let [room, tail, top, press] = p.mics;
     Ok(Take {
         bpm: Bpm::whole(bpm)?,
-        players: vec![Box::new(voice)],
+        players,
         chain: Chain {
             room,
             decay: tail,

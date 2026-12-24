@@ -21,6 +21,7 @@ use crate::pattern::lower::RATE;
 use crate::pattern::score::{Cuts, Edit, Mark, Play, Stretch, Take};
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use std::rc::Rc;
+use synth::instruments::node::Drum;
 
 type R<T> = Result<T, Refused>;
 
@@ -371,6 +372,137 @@ pub fn edited(m: &Music) -> R<String> {
             (false, _) => '.',
             (true, false) => 'X',
             (true, true) => '=',
+        });
+    }
+    Ok(out)
+}
+
+/// What one of [`KINDS`] does to a tape in `m`, or where any of them does: a
+/// letter a sixteenth, `x` where it begins, `-` while it goes on, `.` else.
+pub fn edits(kind: &str, m: &Music) -> R<String> {
+    let mut spans: Vec<(Q, Q)> = Vec::new();
+    let mut reels: Vec<Rc<str>> = Vec::new();
+    for e in &m.events {
+        if let What::Read(r) = &e.what
+            && !reels.contains(&r.reel.name)
+        {
+            reels.push(r.reel.name.clone());
+        }
+    }
+    for reel in reels {
+        let on = |e: &&Event| matches!(&e.what, What::Read(r) if r.reel.name == reel);
+        let own: Vec<Event> = m.events.iter().filter(on).cloned().collect();
+        for p in pieces(&own, Q::BAR)? {
+            let of = match p.gesture() {
+                Some(Gesture::Stop) => "brake",
+                Some(Gesture::Roll { .. }) => "roll",
+                Some(Gesture::Stutter { .. }) => "stutter",
+                Some(Gesture::Smear) => "smear",
+                Some(Gesture::Reverse) => "backwards",
+                Some(Gesture::Repitch { .. }) => "pitched",
+                _ if p.read.crush.is_some() => "crush",
+                _ if !p.read.at_home(p.at, p.len)? => "moved",
+                _ => continue,
+            };
+            let crushed = kind == "crush" && p.read.crush.is_some();
+            if of == kind || kind == "any" || crushed {
+                spans.push((p.at, p.at.plus(p.len)?));
+            }
+        }
+    }
+    let steps = m.len.0.times(16)?.floor().max(0);
+    let mut out = String::new();
+    let mut was = false;
+    for i in 0..steps {
+        let (a, b) = (Q::sixteenths(i), Q::sixteenths(i + 1));
+        let any = |of: &[(Q, Q)]| of.iter().any(|s| s.0 < b && s.1 > a);
+        let hole = matches!(kind, "hole" | "any") && {
+            let there = |e: &Event| {
+                matches!(e.what, What::Read(_))
+                    && e.at < b
+                    && e.at.plus(e.len).is_ok_and(|end| end > a)
+            };
+            !m.events.iter().any(there)
+        };
+        let now = any(&spans) || hole;
+        // (One begun where another ended is another.)
+        let new = !was || spans.iter().any(|s| s.0 >= a && s.0 < b && a > Q::ZERO);
+        if i > 0 && i % 16 == 0 {
+            out.push('|');
+        }
+        out.push(match (now, new && !hole || !was) {
+            (false, _) => '.',
+            (true, true) => 'x',
+            (true, false) => '-',
+        });
+        was = now;
+    }
+    Ok(out)
+}
+
+/// What can be done to a tape, as [`edits`] calls it.
+pub const KINDS: [&str; 10] = [
+    "any",
+    "brake",
+    "roll",
+    "stutter",
+    "smear",
+    "backwards",
+    "pitched",
+    "crush",
+    "moved",
+    "hole",
+];
+
+/// Where one of `drums` is struck in `m`, live or under a head on a tape: a
+/// letter a sixteenth, `X` hard, `x`, `-` not.
+pub fn struck(drums: &[Drum], m: &Music) -> R<String> {
+    let steps = m.len.0.times(16)?.floor().max(0) as usize;
+    let mut force = vec![0.0f32; steps];
+    let mut hit = |at: f64, vel: f32| {
+        // (A swung stroke is its own sixteenth's.)
+        let i = (16.0 * at + 0.01).floor();
+        if i >= 0.0
+            && let Some(f) = force.get_mut(i as usize)
+        {
+            *f = f.max(vel);
+        }
+    };
+    for e in &m.events {
+        match &e.what {
+            What::Hit { drum, vel, .. } if drums.contains(drum) => hit(e.at.to_f64(), *vel),
+            What::Read(r) if r.how != How::Smears => {
+                let speed = r.speed.to_f64().abs() * (f64::from(r.cents) / 1200.0).exp2();
+                let start = Q::sixteenths(r.cue).plus(r.start(e.len)?)?.to_f64();
+                for s in &r.reel.music.events {
+                    let What::Hit { drum, vel, .. } = &s.what else {
+                        continue;
+                    };
+                    // (On its slice's line: that is where a head finds it.)
+                    let line = (16.0 * s.at.to_f64() + 0.01).floor() / 16.0;
+                    let way = if r.onward() {
+                        line - start
+                    } else {
+                        start - line
+                    };
+                    let when = way / speed.max(1e-6);
+                    if drums.contains(drum) && when > -1e-6 && when < e.len.to_f64() - 1e-6 {
+                        hit(e.at.to_f64() + when, *vel);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    for (i, f) in force.iter().enumerate() {
+        if i > 0 && i % 16 == 0 {
+            out.push('|');
+        }
+        out.push(match f {
+            f if *f >= 0.75 => 'X',
+            f if *f > 0.0 => 'x',
+            _ => '-',
         });
     }
     Ok(out)

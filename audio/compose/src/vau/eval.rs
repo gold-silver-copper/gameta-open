@@ -47,6 +47,11 @@ pub struct World {
     pub bars: Q,
     pub now: Q,
     pub pass: i64,
+    /// What kind of section this is, how many of the kind there have been
+    /// (this one among them), and what kind comes after it, if one does.
+    pub role: Rc<str>,
+    pub round: i64,
+    pub next: Rc<str>,
     /// The player being given this, if one is.
     pub who: Option<Rc<str>>,
     /// The chords this is heard over, if the section says.
@@ -72,6 +77,9 @@ impl Default for World {
             bars: Q::BAR,
             now: Q::ZERO,
             pass: 0,
+            role: "".into(),
+            round: 0,
+            next: "".into(),
             who: None,
             ground: None,
         }
@@ -220,6 +228,16 @@ const DEEPEST: u32 = 160;
 /// of tape, steps of a pattern or an arpeggio.
 const MOST_MADE: u64 = 1_000_000;
 
+/// A section's lines and the place they are played in.
+pub struct Section {
+    pub lines: Vec<Node>,
+    pub place: Here,
+    /// What each player listened to plays in it.
+    pub heard: BTreeMap<Rc<str>, Rc<Music>>,
+    /// Who is being listened to just now.
+    pub asked: Vec<Rc<str>>,
+}
+
 /// Finds the text a `(use "name")` names.
 pub type Books = Box<dyn Fn(&str) -> Option<String>>;
 
@@ -247,6 +265,8 @@ pub struct Eval {
     /// What each of them has played to cut up, told once however many
     /// pieces of it there are.
     pub aside: Vec<Vec<Told>>,
+    /// The section being played: its lines, for whoever listens to another.
+    pub section: Option<Section>,
     /// Which of its book's songs is being written.
     pub number: u64,
     /// Which book is writing: no two draw alike.
@@ -294,6 +314,7 @@ impl Eval {
             defined: Vec::new(),
             said: Vec::new(),
             aside: Vec::new(),
+            section: None,
             number: 0,
             book: 0,
             hired: Vec::new(),

@@ -479,3 +479,137 @@ fn edits_in_edits_are_told_once_each() {
     let (three, six, twelve) = (told_of(3), told_of(6), told_of(12));
     assert_eq!(twelve - six, 2 * (six - three), "{three} {six} {twelve}");
 }
+
+// ---- Listening ---------------------------------------------------------
+
+fn band(before: &str, body: &str) -> Result<Song, read::Fault> {
+    let text = format!(
+        "(phrase amen {REEL}) {before}
+(song t (bpm 160) (key d minor) (players (break tight-kit) (sub 808-bass) (lead cello) (stabs tape-deck))
+(section 4 rise (lead (hold 5))) (section 4 full {body}) (section 4 full {body}))"
+    );
+    song("t", &text, books)
+}
+
+fn starts(s: &Song, who: &str, from: i64) -> Vec<Q> {
+    (s.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some(who) && e.at >= Q::bars(from))
+        .map(|e| e.at.minus(Q::bars(from)).unwrap())
+        .filter(|t| *t < Q::bars(4))
+        .collect()
+}
+
+#[test]
+fn a_player_hears_another_and_answers_where_they_struck() {
+    let body =
+        |cuts: &str| format!("(sub (pulse (struck snare (their break)) (hold 1))) (break {cuts})");
+    let a = band("", &body("amen")).unwrap();
+    let want: Vec<Q> = (0..4)
+        .flat_map(|b| [4, 7, 9, 12, 15].map(|i| Q::sixteenths(16 * b + i)))
+        .collect();
+    assert_eq!(starts(&a, "sub", 4), want);
+    // Cut the tape otherwise and the answer is otherwise, there and nowhere else.
+    let b = band("", &body("(on 1 5/4 (again 1/16) amen)")).unwrap();
+    let kept: Vec<Q> = (want.iter().copied())
+        .filter(|t| *t < Q::BAR || *t >= Q::ratio::<5, 4>())
+        .collect();
+    assert_eq!(
+        starts(&b, "sub", 4),
+        kept,
+        "bar two's first beat is all kick"
+    );
+}
+
+#[test]
+fn two_who_wait_for_each_other_are_told_so() {
+    let f = band(
+        "",
+        "(sub (dodge (their lead) (hold 1))) (lead (dodge (their sub) (hold 1)))",
+    );
+    assert!(f.unwrap_err().said.contains("waiting to hear"));
+    assert!(band("", "(sub (dodge (their nobody) (hold 1)))").is_err());
+}
+
+#[test]
+fn an_edit_is_done_where_another_was() {
+    let cuts = "(on 1 5/4 brake (on 5/2 3 (again 1/32) amen))";
+    let s = band(
+        "",
+        &format!(
+            "(break {cuts}) (sub (where (edits brake (their break)) (transpose -12) (hold 1)))"
+        ),
+    )
+    .unwrap();
+    let of = |s: &Song| -> Vec<(Q, Q, f32)> {
+        (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("sub") && e.at >= Q::bars(4) && e.at < Q::bars(8))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some((e.at.minus(Q::bars(4)).unwrap(), e.len, pitch)),
+                _ => None,
+            })
+            .collect()
+    };
+    let n = of(&s);
+    assert_eq!(
+        n.iter().map(|x| x.0).collect::<Vec<_>>(),
+        [Q::ZERO, Q::BAR, Q::ratio::<5, 4>()]
+    );
+    assert_eq!(n[1].2, n[0].2 - 12.0);
+    assert_eq!(n[2].2, n[0].2);
+    let kinds = music(&format!(
+        "(on 1 5/4 brake (on 5/2 3 (again 1/32) (take 4 {REEL})))"
+    ));
+    let of = |k: &str| crate::vau::tape::edits(k, &kinds).unwrap().replace('|', "");
+    assert_eq!(of("brake").find('x'), Some(16));
+    assert_eq!(of("stutter").find('x'), Some(40));
+    assert!(!of("roll").contains('x') && !of("hole").contains('x'));
+}
+
+/// Anyone can be put on tape, and is cut like a drum.
+#[test]
+fn a_tune_is_put_on_tape_and_struck_with_the_snare() {
+    let before =
+        "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) (phrase print (reel 130 0.3 (lead hook)))";
+    let s = band(
+        before,
+        "(break amen) (stabs (chop print \"aaaa-bbb----cccc\"))",
+    )
+    .unwrap();
+    let (score, said) = play::score(&s).unwrap();
+    assert!(said.is_empty(), "{said:?}");
+    let tapes = decks(&score);
+    assert_eq!(tapes.len(), 2);
+    let tone = |t: &&Tape| {
+        t.take
+            .marks
+            .iter()
+            .any(|m| m.1 == crate::pattern::score::Mark::Tone)
+    };
+    assert_eq!(tapes.iter().filter(|t| tone(t)).count(), 1);
+    crate::pattern::lower::takes_play(&score).unwrap();
+    let f = band(
+        "(phrase hook (tune 1)) (phrase print (reel 130 0.3 hook))",
+        "(stabs print)",
+    );
+    assert!(f.unwrap_err().said.contains("needs its player"));
+}
+
+#[test]
+fn a_section_knows_what_it_is_and_what_comes_after() {
+    let body = "(lead (if (= (the round here) 1) (hold 1) (hold 3))) (sub (if (is (the next here) 'full) (hold 1) (hold 5)))";
+    let s = band("", body).unwrap();
+    let pitch = |who: &str, bar: i64| {
+        (s.music.events.iter())
+            .find_map(|e| match e.what {
+                What::Note { pitch, .. }
+                    if e.part.as_deref() == Some(who) && e.at == Q::bars(bar) =>
+                {
+                    Some(pitch)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_ne!(pitch("lead", 4), pitch("lead", 8));
+    assert_ne!(pitch("sub", 4), pitch("sub", 8));
+}

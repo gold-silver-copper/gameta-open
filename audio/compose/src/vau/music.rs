@@ -381,6 +381,24 @@ impl Music {
         Ok(out)
     }
 
+    /// Bars `from..to`, a note that is sounding as they begin struck again
+    /// there: what is left of it.
+    pub fn through(&self, from: Q, to: Q) -> R<Music> {
+        let mut out = self.slice(from, to)?;
+        for e in self.events.iter().filter(|e| e.at < from) {
+            if matches!(e.what, What::Note { .. })
+                && let Some(e) = e.within(from, to)?
+            {
+                out.events.push(Event {
+                    at: e.at.minus(from)?,
+                    ..e
+                });
+            }
+        }
+        out.events.sort_by_key(|e| e.at);
+        Ok(out)
+    }
+
     /// Every time in it `by` times as long (a tape so much slower, and lower).
     pub fn stretch(&self, by: Q) -> R<Music> {
         if by <= Q::ZERO {
