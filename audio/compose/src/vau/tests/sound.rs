@@ -809,7 +809,9 @@ fn a_note_out_of_reach_moves_alone() {
         let song = crate::vau::song("t", &text, |_| None).unwrap();
         let said = play::score(&song).unwrap().1;
         (said.into_iter())
-            .filter(|s| s.contains("octave") || s.contains("could not"))
+            // (A part played away from where it is written, or a note lost;
+            // not the notes moved alone, which this is about.)
+            .filter(|s| s.contains("is played") || s.contains("could not"))
             .collect()
     };
     let line = "(low (low (tune (1 1) (5 1) (1 1) (5 1))))";
