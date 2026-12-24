@@ -150,41 +150,6 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Board::fresh(16.0))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::super::Sim;
-    use super::*;
-
-    #[test]
-    fn the_pile_is_binomial_and_its_variance_converges_to_four() {
-        let mut a = Board::fresh(20.0);
-        a.step_to(3.0, 20.0);
-        let early = a.metrics();
-        assert!(early.step >= 1.0 && early.step < 20.0, "{}", early.step);
-        a.step_to(19.9, 20.0);
-        let end = a.metrics();
-        assert_eq!(end.step, N as f32, "every ball has landed");
-        // Binomial(16, 1/2): variance n p (1 - p) = 4, mean 8.
-        let [var, mean, ..] = end.extra;
-        assert!((var - 4.0).abs() < 0.3, "variance {var}");
-        assert!((mean - 8.0).abs() < 0.15, "mean {mean}");
-        assert!(end.accuracy > 0.95, "TV distance {}", 1.0 - end.accuracy);
-        // the history ends where the pile does
-        assert!((a.history[255] - var).abs() < 1e-4);
-        // the probabilities sum to one, and the middle is C(16,8)/2^16
-        let p = binomial();
-        assert!((p.iter().sum::<f64>() - 1.0).abs() < 1e-12);
-        assert!((p[8] - 12870.0 / 65536.0).abs() < 1e-12);
-        // deterministic, and stepping back starts over
-        let mut b = Board::fresh(20.0);
-        b.step_to(9.0, 20.0);
-        b.step_to(19.9, 20.0);
-        assert_eq!(b.metrics(), end);
-        b.step_to(3.0, 20.0);
-        assert_eq!(b.metrics(), early);
-    }
-}
-
 // ---------- the GPU: every ball's flight, the pile, the bins ----------
 //
 // gstate: [0..8) the camera (eye xyz, fov, at xyz, 0); [8..25) the bins'
@@ -425,4 +390,39 @@ impl Compute for Galton {
 /// The balls fall on the GPU; the CPU Sim above is the score's stand-in.
 pub fn compute() -> Option<Box<dyn Compute>> {
     Some(Box::new(Galton::default()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Sim;
+    use super::*;
+
+    #[test]
+    fn the_pile_is_binomial_and_its_variance_converges_to_four() {
+        let mut a = Board::fresh(20.0);
+        a.step_to(3.0, 20.0);
+        let early = a.metrics();
+        assert!(early.step >= 1.0 && early.step < 20.0, "{}", early.step);
+        a.step_to(19.9, 20.0);
+        let end = a.metrics();
+        assert_eq!(end.step, N as f32, "every ball has landed");
+        // Binomial(16, 1/2): variance n p (1 - p) = 4, mean 8.
+        let [var, mean, ..] = end.extra;
+        assert!((var - 4.0).abs() < 0.3, "variance {var}");
+        assert!((mean - 8.0).abs() < 0.15, "mean {mean}");
+        assert!(end.accuracy > 0.95, "TV distance {}", 1.0 - end.accuracy);
+        // the history ends where the pile does
+        assert!((a.history[255] - var).abs() < 1e-4);
+        // the probabilities sum to one, and the middle is C(16,8)/2^16
+        let p = binomial();
+        assert!((p.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        assert!((p[8] - 12870.0 / 65536.0).abs() < 1e-12);
+        // deterministic, and stepping back starts over
+        let mut b = Board::fresh(20.0);
+        b.step_to(9.0, 20.0);
+        b.step_to(19.9, 20.0);
+        assert_eq!(b.metrics(), end);
+        b.step_to(3.0, 20.0);
+        assert_eq!(b.metrics(), early);
+    }
 }

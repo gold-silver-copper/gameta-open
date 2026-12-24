@@ -101,6 +101,8 @@
       const program = await load();
       by('game').focus();
       await start({ module_or_path: program });
+      // (A program that runs leaves its main by throwing, below.)
+      if (!document.body.dataset.game) throw new Error('It stopped before it opened.');
     } catch (e) {
       // winit leaves the program's main by throwing this; the program runs on.
       if (String(e?.message ?? e).includes('Using exceptions for control flow')) return;

@@ -121,6 +121,14 @@ pub fn launch<G: Game>(
 ) -> Result<(), String> {
     match launch.script {
         Some(pixels) => crate::Script::stdio(&config, make, pixels, true),
-        None => crate::run(config, make()?).map(drop),
+        None => {
+            let ran = make().and_then(|game| crate::run(config, game).map(drop));
+            // (A browser shows nothing of what `main` answers.)
+            #[cfg(target_family = "wasm")]
+            if let Err(why) = &ran {
+                crate::web::failed(why);
+            }
+            ran
+        }
     }
 }

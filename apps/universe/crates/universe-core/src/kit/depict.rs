@@ -1176,55 +1176,6 @@ impl Rat {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn field_lines_leave_a_lone_charge_straight_and_stay_on_the_stage() {
-        let f = FieldLines {
-            charges: vec![([0.8, 0.5], 1.)],
-            per: 8,
-            color: ink::COOL,
-            arrows: false,
-        };
-        let lines = f.lines();
-        assert_eq!(lines.len(), 8);
-        for l in &lines {
-            let (a, b) = (
-                l.first().copied().unwrap_or_default(),
-                l.last().copied().unwrap_or_default(),
-            );
-            // Radial: the end lies on the ray from the charge through the start.
-            let (ax, ay, bx, by) = (a[0] - 0.8, a[1] - 0.5, b[0] - 0.8, b[1] - 0.5);
-            assert!((ax * by - ay * bx).abs() < 1e-3 * (bx * bx + by * by).sqrt());
-            assert!(
-                l.iter()
-                    .all(|p| (0. ..=crate::WIDTH).contains(&p[0]) && (0. ..=1.).contains(&p[1]))
-            );
-        }
-    }
-
-    #[test]
-    fn a_field_line_between_unlike_charges_ends_at_the_negative_one() {
-        let f = FieldLines {
-            charges: vec![([0.5, 0.5], 1.), ([1.1, 0.5], -1.)],
-            per: 12,
-            color: ink::COOL,
-            arrows: true,
-        };
-        let ends_there = f
-            .lines()
-            .iter()
-            .filter(|l| {
-                l.last()
-                    .is_some_and(|p| ((p[0] - 1.1).powi(2) + (p[1] - 0.5).powi(2)).sqrt() < 0.03)
-            })
-            .count();
-        assert!(ends_there >= 6, "{ends_there}");
-    }
-}
-
 /// A dial (a pressure gauge, an ammeter, a voltmeter): a needle at `value` on a scale from
 /// `min` to `max` swept over three quarters of a turn, a tick every tenth, a gold tick where
 /// the law puts the value (when given), and the reading with its unit beside it.
@@ -1762,5 +1713,54 @@ impl Ear {
             1.,
             0.2,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn field_lines_leave_a_lone_charge_straight_and_stay_on_the_stage() {
+        let f = FieldLines {
+            charges: vec![([0.8, 0.5], 1.)],
+            per: 8,
+            color: ink::COOL,
+            arrows: false,
+        };
+        let lines = f.lines();
+        assert_eq!(lines.len(), 8);
+        for l in &lines {
+            let (a, b) = (
+                l.first().copied().unwrap_or_default(),
+                l.last().copied().unwrap_or_default(),
+            );
+            // Radial: the end lies on the ray from the charge through the start.
+            let (ax, ay, bx, by) = (a[0] - 0.8, a[1] - 0.5, b[0] - 0.8, b[1] - 0.5);
+            assert!((ax * by - ay * bx).abs() < 1e-3 * (bx * bx + by * by).sqrt());
+            assert!(
+                l.iter()
+                    .all(|p| (0. ..=crate::WIDTH).contains(&p[0]) && (0. ..=1.).contains(&p[1]))
+            );
+        }
+    }
+
+    #[test]
+    fn a_field_line_between_unlike_charges_ends_at_the_negative_one() {
+        let f = FieldLines {
+            charges: vec![([0.5, 0.5], 1.), ([1.1, 0.5], -1.)],
+            per: 12,
+            color: ink::COOL,
+            arrows: true,
+        };
+        let ends_there = f
+            .lines()
+            .iter()
+            .filter(|l| {
+                l.last()
+                    .is_some_and(|p| ((p[0] - 1.1).powi(2) + (p[1] - 0.5).powi(2)).sqrt() < 0.03)
+            })
+            .count();
+        assert!(ends_there >= 6, "{ends_there}");
     }
 }

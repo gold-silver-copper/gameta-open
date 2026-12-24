@@ -570,12 +570,23 @@ fn start<D: Device + Send + 'static>(
         at: 0.0,
     };
     // (A browser has no thread to keep the stream on, and its output does
-    // not go away: the stream is opened here and plays as long as the page.)
+    // not go away: the stream is opened here and plays as long as the page.
+    // A source that is a program's own engine, and its clock, plays to
+    // nobody where the visitor has no output.)
     #[cfg(target_family = "wasm")]
     {
-        let (mut device, _) = (device, wait);
-        let stream = device.open(rate, feed, &Home::new(), &shared).ok()?;
-        std::mem::forget(stream);
+        let (mut device, home) = (device, Home::new());
+        match device.open(rate, feed, &home, &shared) {
+            Ok(stream) => std::mem::forget(stream),
+            Err(_) => {
+                let feed = home.back().filter(|_| wait.1)?;
+                let mut nobody = Null {
+                    frames: 512,
+                    rate: None,
+                };
+                std::mem::forget(nobody.open(rate, feed, &home, &shared).ok()?);
+            }
+        }
         Some(Output { shared })
     }
     #[cfg(not(target_family = "wasm"))]
@@ -647,7 +658,8 @@ pub fn stream_to(
 }
 
 /// A device that plays nothing, at a device's pace: the stream runs on its
-/// own thread, calling the same callback body a sound card's stream runs
+/// own thread (in a browser on the page's timer), calling the same callback
+/// body a sound card's stream runs
 /// (the source at its own rate, or resampled to `device_rate` when one is
 /// given, `frames` device frames a callback), one buffer's time apart. For
 /// soaks and runs where nothing may be heard. A call that ends late is not
@@ -712,29 +724,44 @@ impl Device for Null {
         let stopped = Arc::clone(&stop);
         // Allocate the device buffer before starting the audio thread.
         let mut out = vec![0.0f32; 2 * frames];
+        let mut next = web_time::Instant::now();
+        // One callback, and how long until the next; none once stopped.
+        #[cfg_attr(target_family = "wasm", allow(unused_mut))]
+        let mut turn = move || {
+            if stopped.load(Ordering::Relaxed) {
+                return None;
+            }
+            if direct {
+                held.run(&mut out);
+            } else {
+                held.fill::<f32>(&mut out, 2);
+            }
+            next += period;
+            let now = web_time::Instant::now();
+            let wait = next.checked_duration_since(now);
+            if wait.is_none() {
+                next = now;
+            }
+            Some(wait.unwrap_or_default())
+        };
+        #[cfg(target_family = "wasm")]
+        let thread = {
+            if !work::again("audio-null", turn) {
+                return Err("the page has no timer".into());
+            }
+            None
+        };
+        #[cfg(not(target_family = "wasm"))]
         let thread = std::thread::Builder::new()
             .name("audio-null".into())
             .spawn(move || {
-                let mut next = web_time::Instant::now();
-                while !stopped.load(Ordering::Relaxed) {
-                    if direct {
-                        held.run(&mut out);
-                    } else {
-                        held.fill::<f32>(&mut out, 2);
-                    }
-                    next += period;
-                    let now = web_time::Instant::now();
-                    match next.checked_duration_since(now) {
-                        Some(wait) => std::thread::sleep(wait),
-                        None => next = now,
-                    }
+                while let Some(wait) = turn() {
+                    std::thread::sleep(wait);
                 }
             })
+            .map(Some)
             .map_err(|e| e.to_string())?;
-        Ok(NullStream {
-            stop,
-            thread: Some(thread),
-        })
+        Ok(NullStream { stop, thread })
     }
 }
 
