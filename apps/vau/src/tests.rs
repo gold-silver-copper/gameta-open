@@ -1173,38 +1173,58 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         )
     };
 
-    // 1. Regression check on breakcore 1 @ bar 12 (the screenshot bar):
-    // `lead` has had no line since bar 9, so its meter must read 0 while `held` moves.
-    {
-        let (m, _) = measure_bars(Selection::Genre("breakcore").tune(1), &[12.0]);
-        if let Some(lead_idx) = m.page.players.iter().position(|p| p == "lead") {
-            let lead_peak = m.peaks.get(lead_idx).copied().unwrap_or(0.0);
-            assert!(
-                lead_peak < 0.005,
-                "breakcore 1 @ bar 12: lead had no line since bar 9 yet meter read {lead_peak:.5} (peaks={:?})",
-                m.peaks
-            );
-        }
-        if let Some(held_idx) = m.page.players.iter().position(|p| p == "held") {
-            let held_peak = m.peaks.get(held_idx).copied().unwrap_or(0.0);
-            assert!(
-                held_peak > 0.005,
-                "breakcore 1 @ bar 12: held has a line yet meter read {held_peak:.5} (peaks={:?})",
-                m.peaks
-            );
-        }
+    /// True if any `Part::Voiced` mapped to `slot` plays near the opening
+    /// (bars `0..1`), where a broken non-zero seek on a pre-planned player
+    /// (e.g. `CellistNode`) would replay it over a later silent bar.
+    fn has_voiced_opening(
+        piece: &compose::vau::Piece,
+        slots: &[Option<u16>],
+        slot: usize,
+        meter: f64,
+    ) -> bool {
+        piece
+            .score
+            .parts()
+            .iter()
+            .enumerate()
+            .any(|(pi, (_, part))| {
+                if slots.get(pi).copied().flatten() != Some(slot as u16) {
+                    return false;
+                }
+                let Part::Voiced { voice, .. } = part else {
+                    return false;
+                };
+                voice
+                    .placed()
+                    .iter()
+                    .any(|(at_q, _, _)| at_q.to_f64() / meter < 1.0)
+            })
     }
 
-    // 2. Real numbered songs of EVERY genre:
+    // Real numbered songs of EVERY genre:
     // - Active players move (> 0.005).
     // - Silent players whose last score stroke/note ended >= 4.5s ago (past Kit::TAIL = 4s
-    //   and synth release tails) read 0 (< 0.005).
+    //   and synth release tails) read 0 (< 0.005), preferring players that played earlier so
+    //   stale voices / seek faults are caught.
     // - Any player with no line at `bar` still inside a real stroke's tail (< 4.5s) must
     //   decay cleanly over the next bar rather than playing new notes.
+    #[derive(Clone)]
+    struct BarCase {
+        tune: Tune,
+        bar: f64,
+        past_tail: Vec<usize>,
+        active: Vec<usize>,
+    }
+
     const TAIL_SECS: f64 = 4.5;
     let mut checked_genres = 0usize;
+    let mut played_earlier_checks = 0usize;
+    let mut pictured_voiced: Option<BarCase> = None;
+    let mut pictured_fallback: Option<BarCase> = None;
+
     for &genre in GENRES.iter() {
-        let mut found = None;
+        let mut best_played: Option<BarCase> = None;
+        let mut best_any: Option<BarCase> = None;
         'search: for number in 1..=16u64 {
             let tune = Selection::Genre(genre).tune(number);
             let piece = compose::vau::piece(genre, number).unwrap();
@@ -1215,6 +1235,8 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                 let b = bar_i as f64;
                 let mut past_tail = Vec::new();
                 let mut active = Vec::new();
+                let mut had_played_earlier = false;
+                let mut had_voiced_opening = false;
                 for (k, _) in page.players.iter().enumerate().take(crate::meter::SLOTS) {
                     let ink = Some(k as u8);
                     let lit_now = page
@@ -1234,21 +1256,54 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                     } else if !lit_around {
                         let last = last_end_bar(&piece, &slots, k, b + 1.2, page.meter);
                         if last.is_none_or(|end| (b - end) * bar_secs >= TAIL_SECS) {
+                            if last.is_some() {
+                                had_played_earlier = true;
+                                if has_voiced_opening(&piece, &slots, k, page.meter) {
+                                    had_voiced_opening = true;
+                                }
+                            }
                             past_tail.push(k);
                         }
                     }
                 }
                 if !past_tail.is_empty() && !active.is_empty() {
-                    found = Some((tune, b, past_tail, active));
-                    break 'search;
+                    let case = BarCase {
+                        tune,
+                        bar: b,
+                        past_tail,
+                        active,
+                    };
+                    if had_voiced_opening && pictured_voiced.is_none() {
+                        pictured_voiced = Some(case.clone());
+                    }
+                    if had_played_earlier {
+                        if pictured_fallback.is_none() {
+                            pictured_fallback = Some(case.clone());
+                        }
+                        best_played = Some(case);
+                        break 'search;
+                    }
+                    if best_any.is_none() {
+                        best_any = Some(case);
+                    }
                 }
             }
         }
-        let Some((tune, bar, past_tail, active)) = found else {
+        let had_earlier = best_played.is_some();
+        let Some(BarCase {
+            tune,
+            bar,
+            past_tail,
+            active,
+        }) = best_played.or(best_any)
+        else {
             panic!(
                 "{genre}: could not find a bar with a past-tail silent player and an active player"
             );
         };
+        if had_earlier {
+            played_earlier_checks += 1;
+        }
         let (m, samples) = measure_bars(tune, &[bar, bar + 1.0]);
         let bar_secs = radio::Sheet::frames_per_bar(m.page.as_ref()) / f64::from(rate);
         let active_max = active
@@ -1317,4 +1372,46 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         checked_genres += 1;
     }
     assert_eq!(checked_genres, GENRES.len());
+    assert!(
+        played_earlier_checks > 0,
+        "at least one genre must check a silent player that played earlier"
+    );
+
+    // Also drive the screenshot path (`live::pictured`) on a real song where a
+    // player played earlier (preferring a voiced player that opened at bar 0)
+    // and is now silent past its tail: this catches seek faults like a
+    // pre-planned bowed part replaying bar 0 at a later bar.
+    let BarCase {
+        tune,
+        bar,
+        past_tail,
+        active,
+    } = pictured_voiced
+        .or(pictured_fallback)
+        .expect("a real song with a player that played earlier and later falls silent");
+    let app = crate::live::pictured(tune, bar).unwrap();
+    let active_max = active
+        .iter()
+        .filter_map(|&k| app.view.player_levels.get(k).copied())
+        .fold(0.0f32, f32::max);
+    assert!(
+        active_max > 0.005,
+        "pictured {} {} @ bar {bar}: active players {:?} were silent: {:?}",
+        tune.genre,
+        tune.number,
+        active,
+        app.view.player_levels
+    );
+    for &k in &past_tail {
+        let p = app.view.player_levels.get(k).copied().unwrap_or(0.0);
+        assert!(
+            p < 0.005,
+            "pictured {} {} @ bar {bar}: player {} ({:?}) played earlier and has been silent >= {TAIL_SECS}s yet meter read {p:.5}! levels={:?}",
+            tune.genre,
+            tune.number,
+            k,
+            app.view.page.players.get(k),
+            app.view.player_levels
+        );
+    }
 }

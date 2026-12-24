@@ -11,6 +11,11 @@ pub(super) const WORLDS: &[(&str, &str)] = &[
     ("war", include_str!("../../songs/worlds/war.vau")),
     ("witch", include_str!("../../songs/worlds/witch.vau")),
     ("dark", include_str!("../../songs/worlds/dark.vau")),
+    ("melodic", include_str!("../../songs/worlds/melodic.vau")),
+    ("mashcore", include_str!("../../songs/worlds/mashcore.vau")),
+    ("lolicore", include_str!("../../songs/worlds/lolicore.vau")),
+    ("neurofunk", include_str!("../../songs/worlds/neurofunk.vau")),
+    ("raggacore", include_str!("../../songs/worlds/raggacore.vau")),
 ];
 
 /// A book by its name.

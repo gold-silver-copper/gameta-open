@@ -9,7 +9,10 @@
 ; A page that says any of these words begins (use "editor").
 ; Words for others: a-hand, an-order, cuts, handing, tightening, teasing,
 ; unwinding, cut-up, by-round, kick-under, sub-under, band-under, stabs,
-; developing. Every other word here begins `ed-`.
+; developing; and the edits they write on the page: taken-out, cleared,
+; borrowed, tuned-roll, stairs-in-stairs, stutters-slowing,
+; crushes-deepening, stab, rotated, halved-twice. Every other word here
+; begins `ed-`.
 ;
 ; The laws every cut keeps: a roll, a reverse and a brake end on a beat, a
 ; brake ends its bar; a gate, a crush, a loop and a clearing for the kick
@@ -41,23 +44,23 @@
 
 ; ---- Edits of its own ----
 ; The tape out for as long as there is.
-(op ed-cut-out ('m) here (rest (* 4 (the bars here))))
+(op taken-out ('m) here (rest (* 4 (the bars here))))
 ; The tape out so the kick can be heard alone.
-(op ed-clear ('m) here (rest (* 4 (the bars here))))
+(op cleared ('m) here (rest (* 4 (the bars here))))
 ; Another stretch of tape in its place.
-(op ed-from-tape ('other 'm) here (take (the bars here) (eval other here)))
+(op borrowed ('other 'm) here (take (the bars here) (eval other here)))
 ; A staircase inside each of three laps, each lap so many semitones on.
-(op ed-stairs-in-stairs (ed-climb 'm) here
+(op stairs-in-stairs (ed-climb 'm) here
   (let lap (/ (the bars here) 3))
   (let whole (played m here))
   (step '(seq ,@(each k 3 '(within ,lap (transpose ,(* ed-climb (- k 1)) (staircase (take ,lap ,whole)))))) here))
 ; Four laps, each struck half as often as the one before: it slows to a hit.
-(op ed-stutters-slowing ('m) here
+(op stutters-slowing ('m) here
   (let lap (/ (the bars here) 4))
   (let whole (played m here))
   (step '(seq ,@(each k 4 '(within ,lap (roll ,(ed-num-of '(ways 8 4 2 1) (/ (- k 1) 4)) 1 0 (take ,lap ,whole))))) here))
 ; Four laps of the first, each crushed deeper.
-(op ed-crushes-deepening (bits 'm) here
+(op crushes-deepening (bits 'm) here
   (let lap (/ (the bars here) 4))
   (let whole (played m here))
   (step '(seq ,@(each k 4 '(within ,lap (crush ,(- bits (* 2 (- k 1))) 4 (take ,lap ,whole))))) here))
@@ -85,12 +88,15 @@
     '(roll ,n ,ratio ,ed-climb)))
 (op ed-tuned-code (n ratio ed-climb) here
   (let hz (* 41.2034 (ed-semis (- (the key here) 4))))
-  '(ed-tuned-roll ,n ,ratio ,ed-climb ,(ed-rd (/ (the bpm here) (* 240 hz)))))
-(op ed-tuned-roll (n ratio ed-climb lap 'm) here
+  '(tuned-roll ,n ,ratio ,ed-climb ,(ed-rd (/ (the bpm here) (* 240 hz)))))
+(op tuned-roll (n ratio up lap 'm) here
   (let b (the bars here))
   (let whole (played m here))
-  (step '(seq (within ,(- b 1/16) (roll ,n ,ratio ,ed-climb (take ,(- b 1/16) ,whole)))
-              (within 1/16 (again ,lap (skip ,(- b 1/16) ,whole)))) here))
+  ; (Its last sixteenth or less, so many whole laps that their rate is the
+  ; root's.)
+  (let buzz (* lap (floor (/ 1/16 lap))))
+  (step '(seq (within ,(- b buzz) (roll ,n ,ratio ,up (take ,(- b buzz) ,whole)))
+              (within ,buzz (again ,lap (skip ,(- b buzz) ,whole)))) here))
 
 ; ---- Moves: (mv kind from len a b c), sixteenths of a bar ----
 (op ed-how-of (mv whole there) here
@@ -107,12 +113,12 @@
   (if (is k 'brake) 'brake
   (if (is k 'gate) '(gate ,a ,b)
   (if (is k 'crush) '(crush ,a ,b)
-  (if (is k 'cut) 'ed-cut-out
-  (if (is k 'barrage) 'ed-clear
-  (if (is k 'swap) '(ed-from-tape (skip ,(+ a (/ from 16)) ,whole))
-  (if (is k 'stairs) '(ed-stairs-in-stairs ,a)
-  (if (is k 'slowing) 'ed-stutters-slowing
-    '(ed-crushes-deepening ,a))))))))))))))))))
+  (if (is k 'cut) 'taken-out
+  (if (is k 'barrage) 'cleared
+  (if (is k 'swap) '(borrowed (skip ,(+ a (/ from 16)) ,whole))
+  (if (is k 'stairs) '(stairs-in-stairs ,a)
+  (if (is k 'slowing) 'stutters-slowing
+    '(crushes-deepening ,a))))))))))))))))))
 ; A bar's moves as edits, the first outermost.
 (op ed-over-moves (moves k base whole there) here
   (if (< (count moves) k) base
@@ -192,8 +198,9 @@
 ; else the first move taken further; each return one more.
 (op ed-developed-bar (moves key r call src) here
   (let d (- r 1))
-  (let open-beat (ed-free-beat moves key))
-  (let room (* (< 0 d) (* (- 1 call) (< -1 open-beat))))
+  ; (A call keeps its first half but for the two sixteenths before the half.)
+  (let open-beat (if call 1 (ed-free-beat moves key)))
+  (let room (* (< 0 d) (< -1 open-beat)))
   (let extra (ed-of '(ways stutter pitched backwards cut) (ed-lot (+ key 50))))
   (let more (if room '(moves ,@(ed-source-moves moves) (mv ,extra ,(+ (* 4 open-beat) 2) 2 ,(if (is extra 'pitched) 7 8) 0 0)) moves))
   (ed-further more (- d room)))
@@ -382,7 +389,7 @@
   (let rolls (vau ('m) there (if (< (the bars there) 1/4) (eval m there) (ed-climbing notes))))
   (if (ed-silent tape) (eval base here)
     (where (edits hole tape) hole
-      (where (edits brake tape) ed-cut-out
+      (where (edits brake tape) taken-out
         (where (edits roll tape) rolls (eval base here))))))
 
 ; The bass, by what was done: out where the tape is cut, slurring down with
@@ -409,15 +416,15 @@
   (let hole (vau ('x) there
     (if (< (the bars there) 1/2) (eval x there) (if (< 1 (the bars there)) (eval x there) (rest (* 4 (the bars there)))))))
   (if (ed-silent tape) (eval m here)
-    (where (edits hole tape) hole (where (edits brake tape) ed-cut-out (eval m here)))))
+    (where (edits hole tape) hole (where (edits brake tape) taken-out (eval m here)))))
 
 ; A tune on tape struck where `who`'s kick or snare is heard: a sixteenth
 ; of it each time, the rest silence.
-(op ed-stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest 64))))
+(op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest 64))))
 (op stabs ('who 'print) here
   (let tape (eval '(their ,who) here))
   (if (ed-silent tape) (rest (* 4 (the bars here)))
-    (where (struck (kick snare) tape) ed-stab (eval print here))))
+    (where (struck (kick snare) tape) stab (eval print here))))
 
 ; ---- One order of changes, for anything ----
 ; Drawn once, written on the page: `(phrase changing ',(an-order))` (`changes` is a word already).
@@ -438,13 +445,13 @@
 (op ed-changed-by (order n i code len) here
   (if (< n i) code (ed-changed-by order n (+ i 1) (ed-change-of (nth order i) code len) len)))
 (op ed-change-of (c code len) here
-  (if (is c 'displace) '(ed-rotated ,len ,(/ len 8) ,code)
+  (if (is c 'displace) '(rotated ,len ,(/ len 8) ,code)
     (if (is c 'backwards) '(backwards ,code)
-      (if (is c 'raise) '(with (shift 1) ,code) '(ed-halved-twice ,len ,code)))))
+      (if (is c 'raise) '(with (shift 1) ,code) '(halved-twice ,len ,code)))))
 ; Its last `by` bars first.
-(op ed-rotated (n by 'm) here
+(op rotated (n by 'm) here
   (let whole (played m here))
   (step '(seq (skip ,(- n by) ,whole) (take ,(- n by) ,whole)) here))
-(op ed-halved-twice (n 'm) here
+(op halved-twice (n 'm) here
   (let whole (played m here))
   (step '(seq (take ,(/ n 2) ,whole) (take ,(/ n 2) ,whole)) here))

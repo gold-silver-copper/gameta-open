@@ -1,0 +1,195 @@
+; Raggacore: a persistent offbeat comp and an answering chant over an amen-like break.
+
+(op a-tempo () here (between 185 198))
+
+(op a-meter () here 1)
+
+(op a-key () here
+  '(key ,(pick 'd 'e 'g 'a 'c 'f) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian)))
+
+(op raggacore-skank-pat () here
+  (pick "..X...x...X...x."
+        "..x...X...x...X."
+        "..X...x...X...x.|..x...X...x..x.."
+        "..X...x.x.X...x."
+        "..X..x....X...x."
+        "..x...X.x...x.X."))
+
+(op raggacore-bass-pat () here
+  (pick "X---..x-..x-....|X-----....x-x..."
+        "..x-..X---..x-..|X----...x-..x-.."
+        "X----...x-x-....|....X---..x-...."
+        "X---..x-....X---|..x-..x-....x-.."
+        "....X---..x-..x-|X-----....x-...."
+        "X--x..x---..x-..|..x---X---..x-.."
+        (euclid (pick 5 6 7) 16 (pick 0 1 2 3))
+        (euclid (pick 4 5 7) 16 (pick 2 4 6))))
+
+(op raggacore-amen () here
+  '(grid
+    (kick ,(kicks (pick 3 4) 'back))
+    (snare ,(snares 'back))
+    (ghost ,(pick "---o---o-o-----o|---o---o-o----o-"
+                  "-------o-o-----o|-------o-o--o---"
+                  "-----o-o-o-----o|-------o-o----o-"
+                  "--o--o---o-----o|----o-o---o--o--"
+                  (cells (pick 90 110 150) 16 4 (between 1 4000))))
+    (ride ,(pick "x-x-x-x-x-x-x-x-|x-x-x-x-x-x-x-xx"
+                 "X-x-X-x-X-x-X-x-|X-x-X-x-X-x-X-xx"
+                 "x-xx-xx-x-xx-xx-"
+                 "x-x-x-xx-x-x-x-x"))))
+
+(op raggacore-steppers () here
+  '(grid
+    (kick ,(kicks (pick 3 4 5) 'half))
+    (snare ,(snares 'half))
+    (ghost ,(pick "-----o-o---o-o--|---o---o---o-o--"
+                  "---o-----o-o---o|-----o-o-----o--"
+                  "----o-o----o-o--|---o--o---o----o"))
+    (hats ,(pick "x-x-x-x-x-x-x-x-" "x-o-x-x-x-o-x-x-" (ticks)))))
+
+; Answering chant melody: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
+(op raggacore-theme () here
+  (let a (pick '(notes (- 1/2) (1 1/2) (1 1) (2 1) (1 1) (2 2) (- 2))
+               '(notes (- 1) (4 1/2) (4 1/2) (5 1) (4 2) (3 1) (- 2))
+               '(notes (4 1/2) (5 1/2) (5 1/2) (4 1/2) (3 1) (4 2) (5 1) (- 2))
+               '(notes (- 1/2) (5 1) (4 1/2) (3 1) (4 1) (5 1) (4 2) (- 1))
+               '(notes (4 1) (5 1/2) (4 1/2) (3 2) (4 1) (5 1) (- 2))))
+  (let mid (pick 3 4 5))
+  (let b (pick '(notes (- 1) (3 1) (4 1) (5 2) (4 1) (,mid 2))
+               '(notes (4 1/2) (5 1/2) (4 1) (3 1) (,mid 3) (- 2))
+               '(notes (- 1/2) (4 1/2) (5 1) (4 1/2) (3 1/2) (,mid 2) (- 3))
+               '(notes (3 1) (4 2) (5 1) (4 1) (,mid 2) (- 1))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (- 1) (5 1) (6 1) (8 2 hard) (6 1) (,end 2))
+               '(notes (4 1/2) (5 1/2) (6 1) (7 2 hard) (5 2) (,end 2))
+               '(notes (- 1/2) (5 1/2) (6 2) (8 2 hard) (5 1) (,end 2))
+               '(notes (4 1) (5 1) (6 1/2) (7 1/2) (8 2 hard) (5 1) (,end 2))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+(op themes () here
+  (let way (progress))
+  (let way2 (progress other))
+  (let bpat (raggacore-bass-pat))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase theme ,(raggacore-theme))
+    (phrase other-theme ,(raggacore-theme))
+    (phrase tape (reel song-bpm 0.35 (lead theme)))
+    (phrase deep (pulse ,bpat (bottom (low (low (low way))))))
+    (phrase other-deep (pulse ,bpat (bottom (low (low (low other-way))))))
+    (phrase raggacore-groove (reel ,(pick 134 138 142) 0.4 ,(raggacore-amen)))
+    (phrase raggacore-stomp (reel ,(pick 130 134 138) 0.45 ,(raggacore-steppers)))))
+
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -12)))
+    (bass ,(hire 'long-808 '808-bass 'double-bass) (level ,(between 5 6)) (room ,(between -24 -18)))
+    (deck tape-deck (level 2) (room ,(between -14 -8)) (echo -10))
+    (lead ,(hire 'trumpet 'trombone 'horn 'deejay 'dub-vocal) (level 3)
+      (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -8)) (echo ,(between -14 -8)))
+    (keys ,(hire 'clean 'tonewheels 'epiano 'clean-keys 'guitar) (level 3)
+      (pan ,(pick -0.35 0.35 -0.25 0.25)) (room -12) (echo -12))
+    (pad ,(hire 'pipe-pad 'pad 'dark-pads 'air-pads 'cello) (level ,(between -2 1))
+      (pan ,(pick 0.4 -0.4)) (room -8) (echo -10))))
+
+; The bass hears what is done to the drums' tape, and answers each kind of cut.
+(op raggacore-sub () here '(sub-under drums (loop deep)))
+
+(op kit (kind how) here
+  (if (is kind 'open) (if (is how 'alone) 0 '(loop raggacore-groove))
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop raggacore-groove))
+  (if (is kind 'assault) '(loop raggacore-groove)
+  (if (is kind 'relief) '(loop raggacore-stomp)
+  (if (is kind 'bridge) '(loop raggacore-stomp)
+    '(loop raggacore-groove)))))))
+
+(op raggacore-skank () here
+  '(loop (pulse ,(raggacore-skank-pat) way)))
+
+(op raggacore-chant () here
+  (pick '(loop (seq (rest 4) (take 2 theme) (rest 4)))
+        '(loop (answered theme))
+        '(loop (seq (take 2 theme) (rest 4) (take 2 (far theme))))))
+
+(op plays (kind how) here
+  (if (is kind 'open)
+    (if (is how 'alone)
+      '(lines (keys ,(raggacore-skank)))
+      '(lines (keys ,(raggacore-skank)) (bass (loop deep))))
+  (if (is kind 'ride)
+    '(lines (bass (loop deep)) (keys ,(raggacore-skank)) (lead ,(raggacore-chant)))
+  (if (is kind 'build)
+    '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(raggacore-skank)) (pad (moving 0.6 (loop (low way)))))
+  (if (is kind 'switch)
+    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)) (lead (loop theme)))
+  (if (is kind 'assault)
+    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)))
+  (if (is kind 'relief)
+    '(lines (bass (loop (roots (low (low (low way)))))) (keys ,(raggacore-skank)) (pad (far (loop (low way)))))
+  (if (is kind 'bridge)
+    '(lines (bass (loop deep)) (keys (loop (phase 5 16 2 way))) (lead (far theme)) (pad (loop (pulse "..x-......x-...." way))))
+  (if (is kind 'finale)
+    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)) (lead (loop theme)) (pad (loop (pulse "..x-..x-..x-...." way))))
+    (if (is how 'alone)
+      '(lines (keys ,(raggacore-skank)))
+      '(lines (keys ,(raggacore-skank)) (bass (loop deep)))))))))))))
+
+(op raggacore-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
+(op cut (kind) here
+  (if (is kind 'build) (raggacore-cut-of 11 '(ways (again 3/16) (roll 7 0.85 0) (stutter 6) threes))
+  (if (is kind 'assault) (raggacore-cut-of 23 '(ways threes (roll 7 0.85 0) backwards (again 1/16)))
+  (if (is kind 'switch) (raggacore-cut-of 37 '(ways threes (again 3/16) backwards (stutter 6)))
+    (raggacore-cut-of 53 '(ways threes (roll 6 0.82 0) backwards (again 3/16)))))))
+
+; Compositional form: drawn dub-core opening, dub relief drop, bridge, and second-act clash.
+(op raggacore-act1 () here
+  (pick
+    '(part (scene ride plain ,(between 14 18))
+           (scene build plain ,(between 6 8))
+           (scene switch plain ,(between 16 20)))
+    '(part (scene ride plain ,(between 14 18))
+           (scene switch plain ,(between 16 20)))
+    '(part (scene ride plain ,(between 14 18))
+           (scene build plain ,(between 6 8))
+           (scene assault plain ,(between 16 20)))
+    '(part (scene switch plain ,(between 14 18))
+           (scene ride plain ,(between 14 18)))))
+
+(op raggacore-mid () here
+  (pick
+    '(part (scene relief plain ,(between 11 15))
+           (scene assault plain ,(between 15 19)))
+    '(part (scene relief plain ,(between 11 15))
+           (scene build plain ,(between 6 8))
+           (scene assault plain ,(between 15 19)))
+    '(part (scene relief plain ,(between 12 16)))))
+
+(op raggacore-act2 () here
+  (pick
+    '(part (scene build plain ,(between 6 8))
+           (scene finale plain ,(between 16 20)))
+    '(part (scene switch plain ,(between 15 19))
+           (scene finale plain ,(between 16 20)))
+    '(part (scene assault plain ,(between 15 19))
+           (scene relief plain ,(between 10 13))
+           (scene finale plain ,(between 16 20)))
+    '(part (scene build plain ,(between 6 8))
+           (scene assault plain ,(between 14 18))
+           (scene finale plain ,(between 16 20)))))
+
+(op form () here
+  (let open-how (pick 'alone 'fade 'cold))
+  (let br-how (pick 'back 'back 'gone))
+  (let end-how (pick 'tape 'fade 'alone))
+  '(scenes
+    (scene open ,open-how ,(between 9 12))
+    ,@(raggacore-act1)
+    ,@(raggacore-mid)
+    (scene bridge ,br-how ,(between 14 18))
+    ,@(raggacore-act2)
+    (scene close ,end-how ,(between 9 12))))
