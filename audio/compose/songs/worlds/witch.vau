@@ -56,7 +56,7 @@
     (if (is how 'cold) '(lines ,call (bass (loop (pulse "X-------------x-" deep))))
       (if (is how 'alone) '(lines (lead (far theme))) '(lines (held (build 4 (loop way))) (lead (far theme)))))
   (if (is kind 'relief)
-    '(lines (held (loop way)) (bells (loop (arp 1 (high way)))) (lead (far (half-time theme))))
+    '(lines (held (loop way)) (bells (loop (phase ,(pick 5 7 9) 16 0 (high way)))) (lead (far (half-time theme))))
   (if (is kind 'bridge)
     '(lines (held (loop way)) ,answer (bass (loop deep)) (bells (loop (arp 1/2 (high way)))))
   (if (is kind 'close)

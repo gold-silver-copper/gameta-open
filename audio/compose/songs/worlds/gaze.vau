@@ -69,7 +69,7 @@
     (if (is how 'cold) '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (lead (loop theme)))
                        (if (is how 'alone) '(lines (lead (far theme))) '(lines (held (build 4 (loop way))) (lead (far theme)))))
   (if (is kind 'relief)
-    '(lines (held (loop way)) (wall (far (loop (arp 1/2 (high way))))) (lead (far (half-time theme))))
+    '(lines (held (loop way)) (wall (far (loop (phase ,(pick 5 7) 16 0 (high way))))) (lead (far (half-time theme))))
   (if (is kind 'bridge)
     '(lines (held (loop way)) (sky ,sky) (bass (loop deep)) (lead (loop (canon 2 12 theme))))
   (if (is kind 'close)

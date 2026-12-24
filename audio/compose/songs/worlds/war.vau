@@ -37,7 +37,7 @@
     (drone ,(hire 'pipe-pad 'dark-pads 'darkpad) (level ,(between -8 -4)) (room -5))
     (deck tape-deck (level ,(between 1 3)) (room ,(between -12 -6)))))
 (op kit (kind how) here
-  (if (is kind 'relief) '(loop war-march)
+  (if (is kind 'relief) '(loop (ring ,(between 0 9) war-march))
   (if (is kind 'bridge) '(loop war-march)
   (if (is kind 'assault) '(loop war-hammer)
   (if (is kind 'open) (if (is how 'alone) 0 '(loop war-blast))

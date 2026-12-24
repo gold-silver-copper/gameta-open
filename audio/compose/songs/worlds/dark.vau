@@ -57,7 +57,7 @@
   (if (is kind 'relief)
     '(lines ,toll (upper (loop (high dark-figure))) (lead (far theme)))
   (if (is kind 'bridge)
-    '(lines ,bows (upper (loop (canon 1/2 12 dark-figure))) (bass (loop deep)) (lead (loop (half-time theme))))
+    '(lines ,bows (upper (loop (wander 1 dark-figure))) (bass (loop deep)) (lead (loop (half-time theme))))
   (if (is kind 'close)
     (if (is how 'alone) '(lines (bows (leave 4 (loop (low dark-figure)))))
                         '(lines ,bows ,toll (bass (loop deep)) (lead (far theme))))
