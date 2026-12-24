@@ -498,6 +498,31 @@ fn a_return_is_the_same_cuts_with_one_thing_more() {
 }
 
 #[test]
+fn an_idea_is_said_twice_and_then_changed_one_more_way_each_time() {
+    let text = "(use \"editor\")
+(phrase changes '(ways backwards displace raise fragment))
+(phrase hook (tune (1 1) (3 1) (5 1) (4 1) (2 1) (6 1) (5 2)))
+(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 12 full (lead (loop (developing changes 1 2 hook)))))";
+    let s = song("page", text, shelf).unwrap_or_else(|e| panic!("{e}"));
+    let lead = notes(&of_part(&s, "lead"));
+    let pass = |k: i64| -> Vec<(f64, f32)> {
+        (lead.iter())
+            .filter(|n| n.0 >= (32 * k) as f64 && n.0 < (32 * (k + 1)) as f64)
+            .map(|n| (n.0 - (32 * k) as f64, n.2))
+            .collect()
+    };
+    assert!(!pass(0).is_empty());
+    assert_eq!(pass(0), pass(1), "said plainly twice");
+    let pitches = |v: Vec<(f64, f32)>| -> Vec<f32> { v.into_iter().map(|n| n.1).collect() };
+    let mut back = pitches(pass(0));
+    back.reverse();
+    assert_eq!(pitches(pass(2)), back, "then backwards");
+    assert_ne!(pass(3), pass(2), "then backwards and moved on");
+    assert_ne!(pass(4), pass(3));
+}
+
+#[test]
 fn the_trial_writes_its_songs() {
     for n in 500..503 {
         for b in [Book::Editor, Book::Control] {
