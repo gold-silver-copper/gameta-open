@@ -234,7 +234,7 @@ impl Renderer {
                 },
                 gpu::post::sampler(2),
             ]);
-        let depth_layout = gpu::post::layout(device, "depth", &[gpu::post::depth(0)]);
+        let depth_layout = gpu::post::layout(device, "depth", &[gpu::post::picture(0, false)]);
         let frame_buf = gpu::post::uniform_buffer(device, "frame", size_of::<FrameU>() as u64);
         // Texels are sharp squares; far away a smaller copy is used whole.
         let nearest = gpu::post::sampler_repeat_nearest(device, "nearest");

@@ -58,10 +58,17 @@ pub(crate) fn ended() {
     tell("ended", "");
 }
 
-/// The run cannot go on: the page and the console are told `why`.
+/// The run cannot go on: the page and the console are told `why`. The page
+/// keeps the first reason: a panic here does not unwind, so what was borrowed
+/// stays borrowed, and the callbacks after it panic over that.
 pub fn failed(why: &str) {
     web_sys::console::error_1(&why.into());
-    tell("failed", why);
+    let already = document()
+        .and_then(|d| d.body())
+        .is_some_and(|b| b.get_attribute("data-game").as_deref() == Some("failed"));
+    if !already {
+        tell("failed", why);
+    }
 }
 
 /// A line for the console (a browser has no stderr).

@@ -9,7 +9,7 @@
 @group(0) @binding(1) var sun_map: texture_depth_2d;
 @group(0) @binding(2) var compare: sampler_comparison;
 @group(0) @binding(3) var glass_map: texture_2d<f32>;
-@group(0) @binding(4) var glass_depth: texture_depth_2d;
+@group(0) @binding(4) var glass_depth: texture_2d<f32>;
 @group(0) @binding(5) var seen: texture_2d_array<f32>;
 
 const RAYS: i32 = 16;

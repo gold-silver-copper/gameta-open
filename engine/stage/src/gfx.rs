@@ -1018,7 +1018,8 @@ pub enum Mix {
     Fade(f32),
     /// The hexagon wipe between the two live pictures.
     Hex(f32),
-    /// Each pixel from the nearer layer (in metres), faded in by `amount`.
+    /// Each pixel from the nearer layer (in metres), faded in by `amount`
+    /// (a fade on WebGL2, whose shaders cannot read depth).
     Depth(f32),
 }
 
@@ -1050,6 +1051,8 @@ pub struct Renderer {
     out_format: wgpu::TextureFormat,
     post_layout: wgpu::BindGroupLayout,
     mix_layout: wgpu::BindGroupLayout,
+    /// Whether layers mix by depth here ([`reads_depth`]).
+    reads_depth: bool,
     text_pipe: wgpu::RenderPipeline,
     bright_pipe: wgpu::RenderPipeline,
     blur_h_pipe: wgpu::RenderPipeline,
@@ -1076,19 +1079,37 @@ pub struct Renderer {
     gpu_split: Option<[f32; 2]>,
 }
 
-/// The shaders of the renderer's own pipelines.
-fn shaders(look: Look, samples: u32) -> Shaders {
-    let depth_t = if samples > 1 {
-        "texture_depth_multisampled_2d"
+/// Whether a shader here can read a layer's depth, pixel by pixel. WebGL2
+/// loads no depth texture and binds no multisampled one.
+fn reads_depth(device: &wgpu::Device) -> bool {
+    device.adapter_info().backend != wgpu::Backend::Gl
+}
+
+/// The shaders of the renderer's own pipelines (`depth`: [`reads_depth`]).
+fn shaders(look: Look, samples: u32, depth: bool) -> Shaders {
+    let depths = if depth {
+        let kind = if samples > 1 {
+            "texture_depth_multisampled_2d"
+        } else {
+            "texture_depth_2d"
+        };
+        format!(
+            "@group(1) @binding(3) var za: {kind};
+@group(1) @binding(4) var zb: {kind};
+fn depth_a(p: vec2<i32>) -> f32 {{ return textureLoad(za, p, 0); }}
+fn depth_b(p: vec2<i32>) -> f32 {{ return textureLoad(zb, p, 0); }}"
+        )
     } else {
-        "texture_depth_2d"
+        "fn depth_a(p: vec2<i32>) -> f32 { return 0.0; }
+fn depth_b(p: vec2<i32>) -> f32 { return 0.0; }"
+            .to_owned()
     };
     Shaders::new()
         .with("engine::look", look.module())
         .with("engine::wipe", WIPE)
         .with("post", POST)
         .with("text", TEXT)
-        .with("compose", COMPOSE.replace("DEPTH_T", depth_t))
+        .with("compose", COMPOSE.replace("DEPTHS", &depths))
 }
 
 impl Renderer {
@@ -1096,7 +1117,8 @@ impl Renderer {
     pub fn new(gpu: &Gpu, out_format: wgpu::TextureFormat, look: Look) -> Renderer {
         let gpu = gpu.clone();
         let device = &gpu.device;
-        let lib = shaders(look, gpu.samples);
+        let reads_depth = reads_depth(device);
+        let lib = shaders(look, gpu.samples, reads_depth);
 
         // ---- text
         let glyph_buf = gpu.empty(
@@ -1159,13 +1181,15 @@ impl Renderer {
             },
             count: None,
         };
-        let mix_layout = gpu::post::layout(device, "mix", &[
-                uniform_entry(0, fs, false, std::mem::size_of::<MixU>() as u64),
-                gpu::post::picture(1, false),
-                gpu::post::picture(2, false),
-                depth_entry(3),
-                depth_entry(4),
-            ]);
+        let mut mix_entries = vec![
+            uniform_entry(0, fs, false, std::mem::size_of::<MixU>() as u64),
+            gpu::post::picture(1, false),
+            gpu::post::picture(2, false),
+        ];
+        if reads_depth {
+            mix_entries.extend([depth_entry(3), depth_entry(4)]);
+        }
+        let mix_layout = gpu::post::layout(device, "mix", &mix_entries);
         let mix_pl = gpu.layout("mix", &[&mix_layout]);
         let mix_mod = lib.module(&gpu, "compose");
         let mix_pipe = gpu.pipeline(PipeDesc::scene(
@@ -1213,6 +1237,7 @@ impl Renderer {
             out_format,
             post_layout,
             mix_layout,
+            reads_depth,
             text_pipe,
             bright_pipe,
             blur_h_pipe,
@@ -1287,24 +1312,25 @@ impl Renderer {
         let samples = self.gpu.samples;
         let att = wgpu::TextureUsages::RENDER_ATTACHMENT;
         let tex = wgpu::TextureUsages::TEXTURE_BINDING;
+        let depth_use = if self.reads_depth { att | tex } else { att };
         let layer = |label| LayerTargets {
             msaa: (samples > 1).then(|| gpu::texture(d, label, size, samples, HDR, att)),
             colour: gpu::texture(d, label, size, 1, HDR, att | tex),
-            depth: gpu::texture(d, label, size, samples, DEPTH, att | tex),
+            depth: gpu::texture(d, label, size, samples, DEPTH, depth_use),
         };
         let [a, b] = [layer("layer a"), layer("layer b")];
-        let group = gpu::post::bind(
-            d,
-            "mix",
-            &self.mix_layout,
-            &[
-                self.mix_buf.as_entire_binding(),
-                wgpu::BindingResource::TextureView(&a.colour),
-                wgpu::BindingResource::TextureView(&b.colour),
+        let mut bound = vec![
+            self.mix_buf.as_entire_binding(),
+            wgpu::BindingResource::TextureView(&a.colour),
+            wgpu::BindingResource::TextureView(&b.colour),
+        ];
+        if self.reads_depth {
+            bound.extend([
                 wgpu::BindingResource::TextureView(&a.depth),
                 wgpu::BindingResource::TextureView(&b.depth),
-            ],
-        );
+            ]);
+        }
+        let group = gpu::post::bind(d, "mix", &self.mix_layout, &bound);
         ([a, b], group)
     }
 
@@ -1438,7 +1464,8 @@ impl Renderer {
         let (mode, amount) = match mix {
             Mix::Fade(k) => (0.0, k),
             Mix::Hex(k) => (1.0, k),
-            Mix::Depth(k) => (2.0, k),
+            Mix::Depth(k) if self.reads_depth => (2.0, k),
+            Mix::Depth(k) => (0.0, k),
         };
         let u = MixU {
             mode: [mode, amount, size[0] as f32 / size[1].max(1) as f32, 0.0],
@@ -1789,9 +1816,9 @@ mod tests {
 
     #[test]
     fn renderer_shaders_are_valid() {
-        for samples in [1, 4] {
+        for (samples, depth) in [(1, true), (4, true), (1, false), (4, false)] {
             crate::shader::validate(
-                &shaders(Look::default(), samples),
+                &shaders(Look::default(), samples, depth),
                 &["post", "text", "compose"],
             )
             .unwrap();

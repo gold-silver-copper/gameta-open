@@ -37,7 +37,8 @@ pub fn picture(binding: u32, filterable: bool) -> wgpu::BindGroupLayoutEntry {
     )
 }
 
-/// A 2D depth texture read by a fragment shader.
+/// A 2D depth texture compared by a fragment shader. (One read texel by
+/// texel is a [`picture`] without filtering: WebGL2 loads no depth texture.)
 pub fn depth(binding: u32) -> wgpu::BindGroupLayoutEntry {
     entry(
         binding,

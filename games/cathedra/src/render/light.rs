@@ -502,6 +502,8 @@ impl Lighting {
         };
         let float = wgpu::TextureSampleType::Float { filterable: true };
         let depth = wgpu::TextureSampleType::Depth;
+        // (Depth read by the texel, not compared: WebGL2 reads it only as a float.)
+        let texel = wgpu::TextureSampleType::Float { filterable: false };
         let (d2, array, d3) = (
             wgpu::TextureViewDimension::D2,
             wgpu::TextureViewDimension::D2Array,
@@ -601,7 +603,7 @@ impl Lighting {
                 picture(1, depth, d2),
                 sampler(2, wgpu::SamplerBindingType::Comparison),
                 picture(3, float, d2),
-                picture(4, depth, d2),
+                picture(4, texel, d2),
                 picture(5, float, array),
             ]);
         let relight = gpu::post::pipeline(
@@ -625,7 +627,7 @@ impl Lighting {
                 picture(2, depth, d2),
                 sampler(3, wgpu::SamplerBindingType::Comparison),
                 picture(4, float, d2),
-                picture(5, depth, d2),
+                picture(5, texel, d2),
                 picture(6, float, d3),
                 sampler(7, wgpu::SamplerBindingType::Filtering),
                 picture(8, depth, d2),
