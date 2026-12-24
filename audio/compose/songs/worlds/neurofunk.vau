@@ -115,7 +115,7 @@
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (keys (loop (phase 3 16 0 (roots (low (low way)))))) (pad (loop (low way))) (lead (far theme)))
   (if (is kind 'finale)
-    '(lines (bass ,(neurofunk-sub-dodge)) (keys (bend -7 ,(neurofunk-reese))) (pad (far (loop (low way)))) (lead ,(neurofunk-sparse-call)))
+    '(lines (bass ,(neurofunk-sub-dodge)) (keys (bend -7 ,(neurofunk-reese))) (pad (far (loop (low way)))) (lead (loop theme)))
     (if (is how 'alone)
       '(lines (bass (loop deep)))
       '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))))))))))))))
