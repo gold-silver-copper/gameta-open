@@ -1141,7 +1141,7 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
             .unwrap();
         let mut block = [0.0f32; 2 * synth::song::Q];
         let mut cur_frames = 0usize;
-        let mut advance_to = |dest: usize| {
+        let mut advance_to = |dest: usize| -> usize {
             let need = dest.saturating_sub(cur_frames);
             let steps = need.div_ceil(synth::song::Q);
             for _ in 0..steps {
@@ -1149,14 +1149,15 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                 host.drain();
             }
             cur_frames += steps * synth::song::Q;
+            cur_frames
         };
         let n = page.players.len().min(crate::meter::SLOTS);
         let mut samples = Vec::with_capacity(bars.len());
         for &at_bar in bars {
             let target = land as usize + (at_bar * fpb).round() as usize;
-            advance_to(target);
+            let now = advance_to(target);
             crate::meter::reset();
-            advance_to(cur_frames + window_frames);
+            advance_to(now + window_frames);
             samples.push((0..n).map(crate::meter::take_peak).collect::<Vec<f32>>());
         }
         let peaks = samples.first().cloned().unwrap_or_default();
