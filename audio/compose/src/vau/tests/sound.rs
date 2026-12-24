@@ -721,3 +721,22 @@ fn a_deck_stands_as_loud_as_its_players_would() {
     let down = gap("(level -8.5)");
     assert!(down.abs() > 4.0, "{down:+.1}");
 }
+
+#[test]
+fn a_band_on_a_stage_is_mastered_as_any_and_heard_from_where_it_stands() {
+    let staged = short("(stage) (weight 1.5)", "");
+    assert!(staged.stage && staged.weight == 1.5);
+    assert!(staged.players.iter().all(|p| p.channel.place.is_some()));
+    let score = play::score(&staged).unwrap().0;
+    let audio = render(&score, 0.0).unwrap();
+    let h = hear(&score, &audio);
+    assert_eq!(faults(&h), Vec::<&str>::new(), "{h:?}");
+    // The room it stands in is heard: the same band in the hall alone
+    // differs from it.
+    let plain = play::score(&short("(weight 1.5)", "")).unwrap().0;
+    let hall = render(&plain, 0.0).unwrap();
+    let apart: f64 = (audio.iter().zip(&hall))
+        .map(|(a, b)| f64::from(a - b).powi(2))
+        .sum();
+    assert!(apart > 0.0);
+}
