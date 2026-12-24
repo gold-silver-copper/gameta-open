@@ -468,9 +468,12 @@ surveys! {
     survey_dungeon_synth "dungeon synth";
 }
 
-/// The leans a page's sections are given.
-/// (None where the engine refuses such a form.)
-fn leaned(sections: &[(&str, Option<f64>)]) -> Option<Vec<play::Lean>> {
+/// The leans a page's sections are given, each section played `played`
+/// (dB) as loud as the others. (None where the engine refuses such a form.)
+fn leaned(
+    sections: &[(&str, Option<f64>)],
+    played: &dyn Fn(usize) -> f32,
+) -> Option<Vec<play::Lean>> {
     let body: Vec<String> = (sections.iter())
         .map(|(role, heat)| match heat {
             Some(h) => format!("(section 2 {role} {h})"),
@@ -479,13 +482,9 @@ fn leaned(sections: &[(&str, Option<f64>)]) -> Option<Vec<play::Lean>> {
         .collect();
     let text = format!("(song t (bpm 120) (key d minor)\n{})", body.join("\n"));
     let song = crate::vau::song("t", &text, |_| None).unwrap();
-    let seen = std::cell::RefCell::new(Vec::new());
-    play::scored(&song, &|l: Vec<play::Lean>| {
-        seen.replace(l.clone());
-        l
-    })
-    .ok()?;
-    Some(seen.into_inner())
+    let plan = play::plan(&song).ok()?;
+    let own: Vec<f32> = (0..plan.sections.len()).map(played).collect();
+    Some(play::leans(&plan, &own))
 }
 
 #[test]
@@ -513,7 +512,7 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
                 (role, heat)
             })
             .collect();
-        let Some(leans) = leaned(&form) else {
+        let Some(leans) = leaned(&form, &|_| 0.0) else {
             continue;
         };
         formed += 1;
@@ -552,6 +551,23 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
         }
     }
     assert!(formed >= 250, "only {formed} forms");
+}
+
+#[test]
+fn a_section_its_players_already_play_far_under_is_not_buried() {
+    let form = [("quiet", Some(0.1)), ("full", None), ("quiet", Some(0.1))];
+    // As loud as the others in itself: taken as far down as its heat says.
+    let even = leaned(&form, &|_| 0.0).unwrap();
+    assert!(even[0].level.0 < -6.0, "{even:?}");
+    // Played the floor's depth under the full section already: left as it is.
+    let low = leaned(&form, &|i| if i == 1 { 0.0 } else { -play::FLOOR }).unwrap();
+    assert_eq!(low[0].level, (0.0, 0.0), "{low:?}");
+    // Halfway there: taken the rest of the way, no further.
+    let half = leaned(&form, &|i| if i == 1 { 0.0 } else { -play::FLOOR / 2.0 }).unwrap();
+    assert!(
+        (half[0].level.0 + play::FLOOR / 2.0).abs() < 1e-3,
+        "{half:?}"
+    );
 }
 
 // ---- Laws -------------------------------------------------------------

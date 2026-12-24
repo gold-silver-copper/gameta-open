@@ -619,7 +619,7 @@ pub(super) fn scored(
     let hushes = hushes(&song.music)?;
     let stops = stops(&song.music)?;
     let plan = plan(song)?;
-    let leans = lean(leans(&plan));
+    let leans = lean(leans(&plan, &as_played(song, &plan)));
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
     let mut moves = Vec::new();
@@ -661,7 +661,7 @@ pub(super) fn scored(
     Ok((score, said))
 }
 
-fn plan(song: &Song) -> Result<Plan, Refused> {
+pub(super) fn plan(song: &Song) -> Result<Plan, Refused> {
     let pitched = [
         Kind::Bass,
         Kind::Chords,
@@ -791,11 +791,15 @@ pub(super) struct Lean {
 }
 
 /// How far under the hottest section the coolest goes into the master (dB).
-const DEEPEST: f32 = 18.0;
+const DEEPEST: f32 = 12.0;
 /// dB of level a section loses for each decibel by which its heat is under
 /// the hottest's (heat taken as an amplitude): more than one, for the
 /// master's glue gives back some of what is taken off before it.
-const DEPTH: f32 = 1.5;
+const DEPTH: f32 = 1.2;
+/// How far under the hard sections, all told, the desk takes a section
+/// (dB): what its players already play under them counts, so a section
+/// quiet in itself is not buried.
+pub(super) const FLOOR: f32 = 13.0;
 /// How far under where they met the master before the hard sections meet
 /// it now (dB): its glue holds them rather than flattening them, and what
 /// lies under them stays under.
@@ -805,17 +809,26 @@ const HEADROOM: f32 = 2.0;
 const CLIMB: f32 = 3.0;
 
 /// Each section's lean, by its heat against the song's hottest: as loud
-/// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down), the hard
-/// sections climbing to the last, a rise swelling half the way to what
-/// follows it, and the cooler a section the more of the room and the echo
-/// come back and the longer the room rings.
-pub(super) fn leans(plan: &Plan) -> Vec<Lean> {
+/// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down),
+/// but never more than `FLOOR` under the hard sections with what it plays
+/// (`played`: each section's own level as its players play it, dB) counted;
+/// the hard sections climbing to the last, a rise swelling half the way to
+/// what follows it, and the cooler a section the more of the room and the
+/// echo come back and the longer the room rings.
+pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
     let s = &plan.sections;
     let top = s.iter().map(|x| x.energy).fold(0.0f32, f32::max).max(0.05);
     let cool = |x: &PlannedSection| (1.0 - x.energy.max(0.0) / top).clamp(0.0, 1.0);
     let hard: Vec<usize> = (0..s.len())
         .filter(|i| s.get(*i).is_some_and(|x| x.role == Role::Hard))
         .collect();
+    let loudest = (hard.iter().filter_map(|i| played.get(*i)))
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
+    let under = |i: usize| match played.get(i) {
+        Some(p) if loudest.is_finite() && p.is_finite() => (loudest - p).max(0.0),
+        _ => FLOOR,
+    };
     let own = |i: usize| -> f32 {
         let Some(x) = s.get(i) else { return 0.0 };
         let heat = DEPTH * 20.0 * (x.energy.max(0.01) / top).log10();
@@ -829,7 +842,7 @@ pub(super) fn leans(plan: &Plan) -> Vec<Lean> {
         // only climbs through them.)
         match x.role {
             Role::Hard => climb,
-            _ => heat.clamp(-DEEPEST, 0.0),
+            _ => heat.clamp(-DEEPEST, 0.0).max(under(i) - FLOOR).min(0.0),
         }
     };
     (s.iter().enumerate())
@@ -846,6 +859,39 @@ pub(super) fn leans(plan: &Plan) -> Vec<Lean> {
                 echo: -6.0 + 10.0 * c,
                 tail: 0.8 + 0.7 * c,
             }
+        })
+        .collect()
+}
+
+/// Each section's level as its players play it (dB, against nothing in
+/// particular): how hard each stroke and note is, at each player's level,
+/// for as long as it is struck (a beat at most), over the section's bars.
+fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
+    let level: BTreeMap<&str, f32> = (song.players.iter())
+        .map(|p| (&*p.name, p.channel.level))
+        .collect();
+    let mut power = vec![0.0f64; plan.sections.len()];
+    for e in &song.music.events {
+        let (Some(who), Some(at)) = (
+            e.part.as_deref().and_then(|p| level.get(p)),
+            (plan.sections.iter()).position(|s| s.span.holds(e.at)),
+        ) else {
+            continue;
+        };
+        let vel = match e.what {
+            What::Note { vel, .. } | What::Hit { vel, .. } => f64::from(vel),
+            What::Read(_) => 0.75,
+            _ => continue,
+        };
+        let held = e.len.min(Q::ratio::<1, 4>()).to_f64();
+        if let Some(p) = power.get_mut(at) {
+            *p += 10f64.powf(f64::from(*who) / 10.0) * vel * vel * held;
+        }
+    }
+    (power.iter().zip(&plan.sections))
+        .map(|(p, s)| {
+            let bars = (s.span.to().to_f64() - s.span.from().to_f64()).max(1e-9);
+            (10.0 * (p / bars).log10()) as f32
         })
         .collect()
 }
