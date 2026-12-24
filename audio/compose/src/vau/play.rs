@@ -1344,8 +1344,19 @@ fn played(
                 // move: before the band seats them, which moves whole
                 // parts.)
                 if let Some(reach) = reach(bench(p.chair, strip.clone()), p.chair, plan)? {
+                    let mut moved = 0;
                     for n in &mut notes {
-                        n.v.pitch = reached(n.v.pitch, reach);
+                        let to = reached(n.v.pitch, reach);
+                        moved += usize::from(to != n.v.pitch);
+                        n.v.pitch = to;
+                    }
+                    if moved > 0 {
+                        said.push(format!(
+                            "{}: {} plays {moved} of {} notes an octave or more from where they are written",
+                            p.at,
+                            p.name,
+                            notes.len()
+                        ));
                     }
                 }
                 // (A bowed string holds one line: each voice has a player.)
