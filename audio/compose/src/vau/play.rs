@@ -238,6 +238,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                     return keep.fault("of a bar some whole sixteenths are kept");
                 }
             }
+            // (What kind of its genre it is, for whoever picks the next: see
+            // `vau::style`.)
+            Some(("style", [n])) if n.word().is_some() => {}
             Some(("slows", [how])) => slows = ev.whole(how, &there)? > 0,
             Some(("world", settings)) => {
                 there = super::prims::settled(ev, settings, &there, &there)?;

@@ -576,7 +576,11 @@ fn a_tune_is_put_on_tape_and_struck_with_the_snare() {
     )
     .unwrap();
     let (score, said) = play::score(&s).unwrap();
-    assert!(said.is_empty(), "{said:?}");
+    // (The sub has nothing to do in this one.)
+    assert!(
+        said.iter().all(|w| w.contains("sub never plays")),
+        "{said:?}"
+    );
     let tapes = decks(&score);
     assert_eq!(tapes.len(), 2);
     let tone = |t: &&Tape| {
@@ -596,8 +600,12 @@ fn a_tune_is_put_on_tape_and_struck_with_the_snare() {
 
 #[test]
 fn a_section_knows_what_it_is_and_what_comes_after() {
-    let body = "(lead (if (= (the round here) 1) (hold 1) (hold 3))) (sub (if (is (the next here) 'full) (hold 1) (hold 5)))";
-    let s = band("", body).unwrap();
+    let ops = "(op at-first ('a 'b) here (eval (if (= (the round here) 1) a b) here))
+        (op into-full ('a 'b) here (eval (if (is (the next here) 'full) a b) here))";
+    let quick = "(op in-time (m) here (if (= (the bpm here) 160) m (rest 1)))";
+    let ops = &format!("{ops} {quick}");
+    let body = "(lead (in-time (at-first (hold 1) (hold 3)))) (sub (into-full (hold 1) (hold 5)))";
+    let s = band(ops, body).unwrap();
     let pitch = |who: &str, bar: i64| {
         (s.music.events.iter())
             .find_map(|e| match e.what {
@@ -612,4 +620,54 @@ fn a_section_knows_what_it_is_and_what_comes_after() {
     };
     assert_ne!(pitch("lead", 4), pitch("lead", 8));
     assert_ne!(pitch("sub", 4), pitch("sub", 8));
+}
+
+#[test]
+fn a_book_s_name_can_be_drawn_and_a_song_says_its_style() {
+    let text = "(use (pick \"hymn\")) (song t (bpm 100) (key d minor) (style quiet) (players (lead cello)) (section 1 full (lead (hold 1))))";
+    assert!(song("t", text, books).is_ok());
+    assert!(
+        song("t", "(use (pick \"none\"))", books)
+            .unwrap_err()
+            .said
+            .contains("no book")
+    );
+    let joined = text.replace("(pick \"hymn\")", "(pick 'hymn)");
+    assert!(song("t", &joined, books).is_ok());
+    // (A book that says none has none.)
+    assert_eq!(super::super::style("no such genre", 1), None);
+}
+
+#[test]
+fn texts_are_joined_to_texts_and_words_to_words() {
+    let text = |t: &str| match value(t) {
+        Ok(Value::Text(t)) => t.to_string(),
+        Ok(Value::Code(c)) => format!("word {c}"),
+        Ok(other) => other.kind().to_owned(),
+        Err(f) => format!("fault {}", f.said),
+    };
+    assert_eq!(text("(join \"x-xx\" \"|\" (join \"..\" \"x\"))"), "x-xx|..x");
+    assert_eq!(text("(join \"\")"), "");
+    assert_eq!(text("(join 'drowned 'signal)"), "word drowned-signal");
+    assert!(text("(join 'drowned \"x\")").starts_with("fault"));
+    assert!(text("(join \"x\" 'drowned)").starts_with("fault"));
+}
+
+#[test]
+fn written_code_is_said_again_in_other_words() {
+    let code = |t: &str| match value(t) {
+        Ok(Value::Code(c)) => c.to_string(),
+        Ok(Value::List(l)) => format!("{} of them", l.len()),
+        Ok(other) => other.kind().to_owned(),
+        Err(f) => format!("fault {}", f.said),
+    };
+    let lines = "'(lines (lead (loop theme)) (held (low way)) (say \"way\"))";
+    assert_eq!(
+        code(&format!("(reword {lines} (way other-way) (theme way))")),
+        "(lines (lead (loop way)) (held (low other-way)) (say \"way\"))",
+        "all at once, and no text is touched"
+    );
+    assert_eq!(code("(reword 'way (way other-way))"), "other-way");
+    assert_eq!(code("(reword (each k 3 '(way ,k)) (way other-way))"), "3 of them");
+    assert!(code("(reword 4 (way other-way))").starts_with("fault"));
 }

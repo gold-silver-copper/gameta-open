@@ -4,6 +4,10 @@ use super::eval::{Eval, Here, Names, Value, World};
 use super::read::{Fault, Form, Node, page, read};
 use std::rc::Rc;
 
+/// The draw and the books it can name come from one shelf.
+pub(super) const WORLDS: &[(&str, &str)] =
+    &[("original", include_str!("../../songs/worlds/original.vau"))];
+
 /// A book by its name.
 pub fn shelf(name: &str) -> Option<String> {
     let text = match name {
@@ -15,7 +19,14 @@ pub fn shelf(name: &str) -> Option<String> {
         "black-metal" => include_str!("../../songs/black-metal.vau"),
         "thall" => include_str!("../../songs/thall.vau"),
         "dubstep" => include_str!("../../songs/dubstep.vau"),
-        _ => return None,
+        "worlds" => {
+            let names: Vec<_> = WORLDS.iter().map(|(name, _)| *name).collect();
+            return Some(format!("(let dialect (pick '{}))", names.join(" '")));
+        }
+        _ => {
+            let world = name.strip_prefix("world-")?;
+            WORLDS.iter().find(|(key, _)| *key == world)?.1
+        }
     };
     Some(text.to_owned())
 }
