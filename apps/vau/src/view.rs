@@ -40,6 +40,7 @@ pub mod ink {
     pub const REMARK: u32 = 0x56604F;
     pub const TITLE: u32 = 0xE8DFC8;
     pub const QUIET: u32 = 0x6A6457;
+    pub const ALERT: u32 = 0xE0A85A;
     /// The band's own ink, for what no one player is given.
     pub const BAND: u32 = 0xE8DFC8;
     /// The players' inks, in the order they are first heard.
@@ -339,15 +340,26 @@ impl View {
 
     pub fn event(&mut self, event: &Event) {
         match event {
-            Event::Key(key) if key.kind != KeyEventKind::Release => self.key(key.code),
+            Event::Key(key) if key.kind != KeyEventKind::Release => {
+                self.key(key.code, key.kind == KeyEventKind::Repeat);
+            }
             Event::Mouse(m) => self.mouse(*m),
             _ => {}
         }
     }
 
-    pub fn key(&mut self, code: KeyCode) {
+    pub fn key(&mut self, code: KeyCode, repeat: bool) {
         let step = |v: &View, by: f32| Ask::Volume((v.volume + by).clamp(0.0, 1.0));
         match code {
+            KeyCode::Char('-' | '_') | KeyCode::Down => {
+                let a = step(self, -0.05);
+                self.asked.push(a);
+            }
+            KeyCode::Char('=' | '+') | KeyCode::Up => {
+                let a = step(self, 0.05);
+                self.asked.push(a);
+            }
+            _ if repeat => {}
             KeyCode::Char('n' | 'N') => self.asked.push(Ask::Next),
             KeyCode::Char(' ') => self.asked.push(Ask::Toggle),
             KeyCode::Char('g' | 'G') => self.pick(self.selection.next()),
@@ -356,14 +368,6 @@ impl View {
                 if let Some(s) = Selection::all().nth(k) {
                     self.pick(s);
                 }
-            }
-            KeyCode::Char('-' | '_') | KeyCode::Down => {
-                let a = step(self, -0.05);
-                self.asked.push(a);
-            }
-            KeyCode::Char('=' | '+') | KeyCode::Up => {
-                let a = step(self, 0.05);
-                self.asked.push(a);
             }
             KeyCode::Esc => self.closed = true,
             _ => {}
@@ -433,23 +437,36 @@ impl View {
                     page.bars.ceil() as u64
                 )
             }
-            _ if !self.busy.is_empty() => self.busy.clone(),
             _ => String::new(),
         };
-        let w = right.chars().count() as u16;
-        if !self.note.is_empty() {
-            let end = r.right().saturating_sub(w + 4);
-            put(buf, x + 4, r.y, &self.note, ink::PASSED, false, end);
+        let status = if !self.busy.is_empty() {
+            self.busy.as_str()
+        } else {
+            self.note.as_str()
+        };
+        let right_w = right.chars().count() as u16;
+        let status_w = status.chars().count() as u16;
+        if !status.is_empty() {
+            let mid_start = x + 3;
+            let mid_end = r.right().saturating_sub(right_w + 4);
+            if right.is_empty() || mid_start + status_w > mid_end {
+                let sx = r.right().saturating_sub(status_w + 2).max(mid_start);
+                put(buf, sx, r.y, status, ink::ALERT, true, r.right());
+                return;
+            }
+            put(buf, mid_start, r.y, status, ink::ALERT, true, mid_end);
         }
-        put(
-            buf,
-            r.right().saturating_sub(w + 2),
-            r.y,
-            &right,
-            ink::QUIET,
-            false,
-            r.right(),
-        );
+        if !right.is_empty() {
+            put(
+                buf,
+                r.right().saturating_sub(right_w + 2),
+                r.y,
+                &right,
+                ink::QUIET,
+                false,
+                r.right(),
+            );
+        }
     }
 
     /// The stations; pause, the volume and Next.

@@ -405,16 +405,89 @@ fn the_page_is_laid_out_at_every_size_through_the_song() {
 fn only_its_few_keys_ask_anything() {
     let mut view = View::new(Selection::Any, Arc::default());
     for c in "abcdefhijklmopqrstuvwxyz,./;'[]".chars() {
-        view.key(KeyCode::Char(c));
+        view.key(KeyCode::Char(c), false);
     }
     assert!(view.asked.is_empty() && !view.closed);
     for c in ['n', 'n', ' ', 'g'] {
-        view.key(KeyCode::Char(c));
+        view.key(KeyCode::Char(c), false);
     }
     let genre = Ask::Genre(Selection::Genre(GENRES[0]));
     assert_eq!(view.asked, [Ask::Next, Ask::Next, Ask::Toggle, genre]);
-    view.key(KeyCode::Esc);
+    view.key(KeyCode::Esc, false);
     assert!(view.closed);
+}
+
+#[test]
+fn busy_and_error_text_stay_visible_while_playing() {
+    let page = Arc::new(page(GENRES[0]));
+    let mut view = View::new(Selection::Genre(GENRES[0]), page);
+    view.bar = 4.0;
+    view.busy = "writing trap 7".into();
+    for [w, h] in [[120u16, 36], [80, 24]] {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal.draw(|f| view.draw(f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let text = tui::text(buf);
+        assert!(
+            text.contains("writing trap 7"),
+            "{w}x{h}: busy hidden while playing:\n{}",
+            text.lines().next().unwrap_or("")
+        );
+    }
+    view.busy.clear();
+    view.note = "trap 7: failed".into();
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let buf = terminal.backend().buffer();
+    let first_line: String = (0..120u16)
+        .map(|x| buf[(x, 0)].symbol().chars().next().unwrap_or(' '))
+        .collect();
+    let pos = first_line
+        .find("trap 7: failed")
+        .expect("error note visible while playing");
+    assert_eq!(
+        buf[(pos as u16, 0)].fg,
+        crate::view::ink::cell(crate::view::ink::ALERT),
+        "error note uses alert ink, not dim passed ink"
+    );
+}
+
+#[test]
+fn held_keys_do_not_repeat_next_pause_or_genre() {
+    use tui::crossterm::event::{Event, KeyEvent, KeyEventKind, KeyModifiers};
+    let mut view = View::new(Selection::Any, Arc::default());
+    for code in [
+        KeyCode::Char('n'),
+        KeyCode::Char('N'),
+        KeyCode::Char(' '),
+        KeyCode::Char('g'),
+        KeyCode::Char('G'),
+        KeyCode::Char('1'),
+        KeyCode::Esc,
+    ] {
+        let ev = Event::Key(KeyEvent::new_with_kind(
+            code,
+            KeyModifiers::NONE,
+            KeyEventKind::Repeat,
+        ));
+        view.event(&ev);
+    }
+    assert!(view.asked.is_empty(), "repeats asked: {:?}", view.asked);
+    assert!(!view.closed, "repeat Esc must not close");
+    for code in [
+        KeyCode::Char('-'),
+        KeyCode::Char('='),
+        KeyCode::Up,
+        KeyCode::Down,
+    ] {
+        let ev = Event::Key(KeyEvent::new_with_kind(
+            code,
+            KeyModifiers::NONE,
+            KeyEventKind::Repeat,
+        ));
+        view.event(&ev);
+    }
+    assert_eq!(view.asked.len(), 4, "volume repeats still work");
 }
 
 #[test]

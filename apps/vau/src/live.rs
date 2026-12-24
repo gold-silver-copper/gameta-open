@@ -77,7 +77,8 @@ impl App {
             3 | 5 => ' ',
             _ => 'n',
         };
-        self.view.key(tui::crossterm::event::KeyCode::Char(key));
+        self.view
+            .key(tui::crossterm::event::KeyCode::Char(key), false);
     }
 
     /// The radio's numbers and the process's memory, on one line.
