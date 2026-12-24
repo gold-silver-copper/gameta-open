@@ -550,7 +550,13 @@ fn impostors(s: &Score) -> Result<()> {
     );
     Ok(())
 }
+#[path = "worlds/genres.rs"]
+mod genres;
+
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("genres") {
+        return genres::run(std::env::args().nth(2));
+    }
     check_masks()?;
     let mut a = Sample::default();
     for n in 500..560 {
