@@ -3,6 +3,7 @@ use super::read::{page, read};
 use super::*;
 use crate::pattern::time::Q;
 
+mod critic;
 mod editor;
 mod sound;
 mod tape;
