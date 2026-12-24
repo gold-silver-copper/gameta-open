@@ -606,11 +606,11 @@ fn faults(h: &Heard) -> Vec<&'static str> {
     let mut out = Vec::new();
     for (bad, said) in [
         (h.nan > 0, "not a number"),
-        (!(h.lufs <= -9.0), "too loud"),
-        (!(h.peak <= -1.0), "over the ceiling"),
-        (!(h.arc >= 4.0), "flat"),
-        (!(h.climb >= 0.0), "falls back"),
-        (!(h.side <= -20.0), "wide in the bottom"),
+        (!(..=-9.0).contains(&h.lufs), "too loud"),
+        (!(..=-1.0).contains(&h.peak), "over the ceiling"),
+        (!(4.0..).contains(&h.arc), "flat"),
+        (!(0.0..).contains(&h.climb), "falls back"),
+        (!(..=-20.0).contains(&h.side), "wide in the bottom"),
     ] {
         if bad {
             out.push(said);
