@@ -189,33 +189,21 @@ pub fn word(id: u8) -> [Hit; 2] {
             0.9,
         )),
         "t1" => one(noise(
-            head(sweep(
-                hit(crate::instruments::storm::TOMS[0], 0.35, 0.9),
-                1.12,
-                0.03,
-            )),
+            head(sweep(hit(crate::instruments::storm::TOMS[0], 0.35, 0.9), 1.12, 0.03)),
             0.1,
             2500.0,
             1.0,
             0.02,
         )),
         "t2" => one(noise(
-            head(sweep(
-                hit(crate::instruments::storm::TOMS[1], 0.4, 0.9),
-                1.12,
-                0.03,
-            )),
+            head(sweep(hit(crate::instruments::storm::TOMS[1], 0.4, 0.9), 1.12, 0.03)),
             0.1,
             2200.0,
             1.0,
             0.02,
         )),
         "t3" => one(noise(
-            head(sweep(
-                hit(crate::instruments::storm::TOMS[2], 0.5, 1.0),
-                1.12,
-                0.03,
-            )),
+            head(sweep(hit(crate::instruments::storm::TOMS[2], 0.5, 1.0), 1.12, 0.03)),
             0.1,
             2000.0,
             1.0,

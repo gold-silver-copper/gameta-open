@@ -29,8 +29,8 @@
 
 use super::voices::{Family, Player, Tilt, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{Class, Db, Ratio, Semitones, Shape};
 use dsp::{BowedPatch, Bowing, Restore, Tag};
+use crate::song::{Class, Db, Ratio, Semitones, Shape};
 
 /// A bowed row: its name, band role, description and instrument.
 #[derive(Clone, Copy, Debug, PartialEq)]

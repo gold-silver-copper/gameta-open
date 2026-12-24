@@ -1,14 +1,12 @@
 //! The tape laws: each a case a wrong design fails.
 
-use crate::song::{
-    Beat, BuildError, Curve, Db, EngineFrame, Seconds, Semitones, Song, SongBuilder,
-};
-use crate::song::{SongFrame, Tempo, TempoMap};
 use crate::tape::{
     Bends, Brake, Capture, Cloud, Deck, Edges, Gate, Glide, Material, Phrase, Reach, Reader,
 };
 use crate::tape::{Reel, Scale, Strokes, Tap, TapeBeat, TapeError, TapeFrame, capture};
 use assert_no_alloc::{assert_no_alloc, violation_count};
+use crate::song::{Beat, BuildError, Curve, Db, EngineFrame, Seconds, Semitones, Song, SongBuilder};
+use crate::song::{SongFrame, Tempo, TempoMap};
 use std::f32::consts::TAU;
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -1403,9 +1401,7 @@ fn a_struck_cloud_is_at_its_level_from_a_stroke_s_first_frames() {
     let play = |c: Cloud| {
         let flat = reel_of(4 * BEAT, |_| [0.5; 2]);
         let strokes = Strokes::even(4).unwrap();
-        let song = song_of(flat, |p| {
-            p.hold(0, 8)?.strike(0, strokes, 0.0)?.grains(0, c)
-        });
+        let song = song_of(flat, |p| p.hold(0, 8)?.strike(0, strokes, 0.0)?.grains(0, c));
         render(&song, 4 * BEAT)
     };
     let (shut, open) = (play(cloud), play(cloud.struck()));
@@ -1421,11 +1417,7 @@ fn a_struck_cloud_is_at_its_level_from_a_stroke_s_first_frames() {
             );
         }
         // (Two milliseconds in, the cloud that is not struck is 30 dB down.)
-        assert!(
-            shut[2 * (at + ms(2))].abs() < 0.02,
-            "{}",
-            shut[2 * (at + ms(2))]
-        );
+        assert!(shut[2 * (at + ms(2))].abs() < 0.02, "{}", shut[2 * (at + ms(2))]);
         for i in at + ms(40)..at + ms(200) {
             assert_eq!(open[2 * i], shut[2 * i], "stroke {k}, frame {}", i - at);
         }
@@ -1441,9 +1433,7 @@ fn a_struck_cloud_is_at_its_level_from_a_stroke_s_first_frames() {
 #[test]
 fn a_struck_cloud_starts_each_stroke_on_its_head() {
     let frames = 4 * BEAT;
-    let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, 0.0, true)
-        .unwrap()
-        .struck();
+    let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, 0.0, true).unwrap().struck();
     let climbing = reel_of(frames, |i| [i as f32 / frames as f32; 2]);
     let strokes = Strokes::even(4).unwrap();
     let song = song_of(climbing, |p| {

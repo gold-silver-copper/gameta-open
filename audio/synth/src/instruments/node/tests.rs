@@ -5,14 +5,14 @@
 
 use super::*;
 use crate::instruments::storm::{GROUPS, Group};
+use dsp::Touch;
+use dsp::wobble::Mouth;
 use crate::mixer::{Host, Render, render};
 use crate::song::{
     Activity, Beat, Context, Curve, EngineFrame, Event, HitRef, Kind, NodeId, NodeRef, Note,
     NoteId, Occurrence, PortSpec, Prepare, Q, Run, Song, SongBuilder, SongFrame, Tempo, TempoMap,
     Value, What,
 };
-use dsp::Touch;
-use dsp::wobble::Mouth;
 use std::any::Any;
 
 mod fix;
@@ -65,6 +65,8 @@ fn apart<K: Kind + Clone>(recipe: K, write: impl FnOnce(&mut SongBuilder, NodeRe
 fn play(song: &Song, frames: usize) -> Vec<f32> {
     render(song, frames, 2).unwrap()
 }
+
+
 
 /// Whether `a` and `b` are the same bit for bit; where not, what differs
 /// first (frame and side) and how much, for the message.
@@ -952,22 +954,21 @@ fn a_driven_mouth_is_the_mouth() {
     let (from, len) = (17i64, 24_031i64);
     let ramp = || Curve::new([(at(0), 0.1), (at(len), 0.9)]);
     let bound_ramp = || Curve::new([(at(from), 0.1), (at(from + len), 0.9)]);
-    let hear = |mouth: Mouth,
-                own: Option<Curve<crate::song::Ratio>>,
-                bound: Option<Curve<crate::song::Ratio>>| {
-        let song = solo(wobble(), |s, w| {
-            let n = note(1, from, len, wub(28.0, mouth));
-            let n = match own {
-                Some(c) => n.curve(Wobble::MOUTH, c),
-                None => n,
-            };
-            if let Some(c) = bound {
-                s.bind(w, Wobble::MOUTH, c);
-            }
-            s.note(w, n);
-        });
-        play(&song, RATE as usize)
-    };
+    let hear =
+        |mouth: Mouth, own: Option<Curve<crate::song::Ratio>>, bound: Option<Curve<crate::song::Ratio>>| {
+            let song = solo(wobble(), |s, w| {
+                let n = note(1, from, len, wub(28.0, mouth));
+                let n = match own {
+                    Some(c) => n.curve(Wobble::MOUTH, c),
+                    None => n,
+                };
+                if let Some(c) = bound {
+                    s.bind(w, Wobble::MOUTH, c);
+                }
+                s.note(w, n);
+            });
+            play(&song, RATE as usize)
+        };
     // A shut note's mouth is what drives it, sample by sample: its own
     // curve, or the same curve bound for every note, alike.
     assert_same(
@@ -2357,8 +2358,8 @@ fn a_source_of_one_value_stays_in_a_dry_song() {
         "an oscillator of one value",
     );
     // (Six decibels, and an oscillator times nothing beside them.)
-    let none = Source::lfo(lfo(), Map::onto(0.0, 1.0))
-        * Source::from(Curve::<crate::song::Ratio>::constant(0.0));
+    let none =
+        Source::lfo(lfo(), Map::onto(0.0, 1.0)) * Source::from(Curve::<crate::song::Ratio>::constant(0.0));
     let six = Source::from(Curve::constant(6.0)) + none;
     assert_same(&with(six), &constant, "a sum with a product of nothing");
 }

@@ -52,9 +52,7 @@ type Strike<'a> = dyn Fn(&str, &[(i64, &str, f32)]) -> Option<Vec<f32>> + 'a;
 /// if it has one.
 pub(super) fn hit_named<F: Listed>(row: &F, name: &str) -> Option<F::Hit> {
     let pitch = super::laws::pitch_of(row, 0.5);
-    let word = crate::instruments::model::KIT_PIECES
-        .iter()
-        .find(|(_, n)| *n == name);
+    let word = crate::instruments::model::KIT_PIECES.iter().find(|(_, n)| *n == name);
     let is = |n: &str| n == name || word.is_some_and(|(w, _)| *w == n);
     row.hits(pitch)
         .into_iter()
@@ -64,11 +62,7 @@ pub(super) fn hit_named<F: Listed>(row: &F, name: &str) -> Option<F::Hit> {
 
 /// The left side of a guitar through its rig playing each `(at, len, pitch,
 /// velocity)` (frames), `frames` long.
-fn rigged(
-    guitar: crate::instruments::node::Guitar,
-    picks: &[(i64, i64, f32, f32)],
-    frames: usize,
-) -> Vec<f32> {
+fn rigged(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, f32, f32)], frames: usize) -> Vec<f32> {
     let mut s = SongBuilder::new(map());
     let (g, sound) = crate::instruments::node::guitar::rigged(&mut s, guitar);
     s.output_pair(sound, [0, 1]);
@@ -332,8 +326,7 @@ fn pitched_rows_are_heard_as_said() {
     assert!(s > m - 12.0, "the reese over 400 Hz: mid {m}, side {s}");
     // The supersaw pad through its string machine's ensemble: its sides
     // swung apart (their correlation under 0.3).
-    let pad =
-        crate::instruments::node::Supersaws::new(crate::instruments::node::band::SUPERSAW_PAD);
+    let pad = crate::instruments::node::Supersaws::new(crate::instruments::node::band::SUPERSAW_PAD);
     let tone = pad.hits(57.0)[0].1;
     let x = play(
         &solo(pad, |s, n| s.note(n, note(1, 0, 96_000, tone))),

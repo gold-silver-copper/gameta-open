@@ -29,8 +29,8 @@
 //! **Outputs:** one stereo pair, the same on both sides (a kick is mono).
 
 use super::voices::{Family, Player};
-use crate::song::{Class, Db, Ratio, Semitones, Shape};
 use dsp::{AdaaTanh, OnePole, Part};
+use crate::song::{Class, Db, Ratio, Semitones, Shape};
 
 /// A gabber kick's sound: where its sweep starts (Hz) and how fast it falls
 /// (s, a time constant), how long its body holds and how fast it falls after

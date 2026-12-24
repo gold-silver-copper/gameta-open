@@ -1,13 +1,13 @@
 //! The adapter's laws, and graphs of real effects through the engine.
 
 use crate::fx::*;
+use dsp::{Control, Driven, Frame, Io, Part};
 use crate::mixer::{Host, Render, render};
 use crate::song::resolved::Binding;
 use crate::song::{
     Beat, Curve, EngineFrame, Lfo, Map, Node, NodeId, NodeRef, Note, NoteId, Run, Shape, Song,
     SongBuilder, SongFrame, Source, Tap, Tempo, TempoMap, Wave,
 };
-use dsp::{Control, Driven, Frame, Io, Part};
 
 const RATE: u32 = 48_000;
 
@@ -1038,12 +1038,7 @@ impl Node for BurstNode {
         let events: Vec<(usize, bool)> = cx
             .events()
             .iter()
-            .map(|e| {
-                (
-                    e.at as usize,
-                    matches!(e.what, crate::song::What::On { .. }),
-                )
-            })
+            .map(|e| (e.at as usize, matches!(e.what, crate::song::What::On { .. })))
             .collect();
         for (i, o) in out.iter_mut().enumerate().take(n) {
             while let Some(&(at, on)) = events.get(next).filter(|e| e.0 == i) {
@@ -1790,11 +1785,7 @@ fn the_pumped_recipe_keeps_its_typed_ducker_and_onset_route() {
 
 // Measure both sides of the strip and its two post-fader sends, before the
 // returns and master can mask a misplaced route. No kick audio is patched.
-fn strip_taps(
-    mut s: SongBuilder,
-    strip: crate::fx::desk::Strip,
-    frames: usize,
-) -> (usize, Vec<f32>) {
+fn strip_taps(mut s: SongBuilder, strip: crate::fx::desk::Strip, frames: usize) -> (usize, Vec<f32>) {
     use crate::fx::desk::Bus;
     // The desk's master already owns channels 0 and 1. Never sum its
     // compressed dry bus or its delayed returns into a measurement tap.
@@ -2214,10 +2205,7 @@ fn a_dry_default_outside_its_range_is_refused() {
     let mut s = SongBuilder::new(map());
     let n = s.add_as(NodeId(1), Wild);
     s.output(n, 0, 0);
-    assert_eq!(
-        s.build().err(),
-        Some(crate::song::BuildError::BadShape(NodeId(1)))
-    );
+    assert_eq!(s.build().err(), Some(crate::song::BuildError::BadShape(NodeId(1))));
 }
 
 /// The level a `Level` voice sounds in `song` made dry.

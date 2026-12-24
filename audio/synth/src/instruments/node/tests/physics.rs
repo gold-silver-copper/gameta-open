@@ -243,10 +243,7 @@ fn lutes_share_courses_body_and_strum_order() {
     let chord = |pluck: Pluck| {
         let song = solo(Lutes::new(struck::OUD), |s, n| {
             for (k, p) in [36.0, 45.0, 55.0, 60.0].into_iter().enumerate() {
-                s.note(
-                    n,
-                    note(1 + k as u32, 0, 24_000, Plucked { pitch: p, pluck }),
-                );
+                s.note(n, note(1 + k as u32, 0, 24_000, Plucked { pitch: p, pluck }));
             }
         });
         mono_left(&play_no_alloc(&song, 12_000))
@@ -430,14 +427,8 @@ fn choirs_conserve_headcount_and_voice_lead() {
     let led = solo(Choirs::new(sung::CHOIR), |s, n| {
         s.note(n, note(1, 0, 24_000, Sung::at(60.0)));
         s.note(n, note(2, 0, 24_000, Sung::at(64.0)));
-        s.note(
-            n,
-            note(3, 24_000, 24_000, Sung::at(62.0).sing(Sing::Legato)),
-        );
-        s.note(
-            n,
-            note(4, 24_000, 24_000, Sung::at(65.0).sing(Sing::Legato)),
-        );
+        s.note(n, note(3, 24_000, 24_000, Sung::at(62.0).sing(Sing::Legato)));
+        s.note(n, note(4, 24_000, 24_000, Sung::at(65.0).sing(Sing::Legato)));
     });
     let lx = play_no_alloc(&led, 54_000);
     assert!(lx.iter().all(|v| v.is_finite()) && peak(&lx) > 1e-3);
@@ -499,12 +490,7 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
         ];
         // Direct standalone constructor check (for Track B Part 2 tower::Player).
         let node = CellistNode::from_asks(*preset, RATE as f32, 7, &asks, 0);
-        assert_eq!(
-            node.lies().len(),
-            asks.len(),
-            "{}: planned every note",
-            preset.name
-        );
+        assert_eq!(node.lies().len(), asks.len(), "{}: planned every note", preset.name);
         assert!(node.ends() >= 1.6, "{}: ends after last note", preset.name);
 
         // Song-engine integration + zero-alloc stepping + bit-for-bit reset/replay.

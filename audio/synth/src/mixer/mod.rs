@@ -12,10 +12,10 @@ mod host;
 mod plan;
 mod render;
 
-pub use crate::song::Q;
 pub use engine::{Engine, FADE, fault};
 pub use host::{Bounced, Config, Credit, Ev, Host, LiveWord, Reader, Readout, Refusal};
 pub use render::{Render, render};
+pub use crate::song::Q;
 
 #[cfg(test)]
 mod tests;

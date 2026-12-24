@@ -22,9 +22,9 @@
 //! **Outputs:** one stereo pair (the board heard by two microphones).
 
 use super::{Listed, Outs};
-use crate::song::{Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Shape, What};
 use dsp::Restore as _;
 use dsp::piano::{KEYS, Piano, Pressed, RANGE, Touch};
+use crate::song::{Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Shape, What};
 
 /// A note on the grand: its pitch (MIDI) and how its key is played.
 #[derive(Clone, Copy, Debug, PartialEq)]

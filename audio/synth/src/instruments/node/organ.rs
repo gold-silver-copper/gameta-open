@@ -22,10 +22,10 @@
 
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Listed, Outs, gain};
+use dsp::{Press, Registration, Restore};
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
-use dsp::{Press, Registration, Restore};
 
 /// An organ's row: its name, band role, description and registration.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -238,11 +238,7 @@ impl<K: Send + 'static> Node for PipesNode<K> {
         for (idx, dst) in next_stops.iter_mut().take(self.stops_count).enumerate() {
             let v = cx.value(Port::<K, Ratio>::new(3 + idx as u16)).at(0);
             *dst = v;
-            if self
-                .stops
-                .get(idx)
-                .is_none_or(|old| old.to_bits() != v.to_bits())
-            {
+            if self.stops.get(idx).is_none_or(|old| old.to_bits() != v.to_bits()) {
                 changed = true;
             }
         }
@@ -261,7 +257,10 @@ impl<K: Send + 'static> Node for PipesNode<K> {
                 next += 1;
                 match e.what {
                     What::On {
-                        hit, span, elapsed, ..
+                        hit,
+                        span,
+                        elapsed,
+                        ..
                     } => {
                         let Some(k) = cx.hit::<Key>(hit) else {
                             continue;
@@ -285,8 +284,7 @@ impl<K: Send + 'static> Node for PipesNode<K> {
                     What::Onset { .. } => {}
                 }
             }
-            self.organ
-                .express_held(|owner| shade::<K>(cx, Occurrence(owner), i));
+            self.organ.express_held(|owner| shade::<K>(cx, Occurrence(owner), i));
             let y = if self.settled { 0.0 } else { self.organ.run() };
             if !self.settled {
                 let quiet = y.abs() < SETTLE_LEVEL && self.organ.quiet();

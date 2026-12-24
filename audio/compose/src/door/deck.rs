@@ -3,12 +3,12 @@
 //! the mix done to it on the way out. It never locks, allocates or frees:
 //! what it is told and what it tells are numbers ([`Shared`]).
 
-use crate::pattern::lower::LEVELS;
 use dsp::Part;
+use synth::mixer::{LiveWord, Q, Render};
+use crate::pattern::lower::LEVELS;
+use synth::play::time::Clock;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use synth::mixer::{LiveWord, Q, Render};
-use synth::play::time::Clock;
 
 /// No frame: no song is waiting to land.
 pub(crate) const NEVER: u64 = u64::MAX;

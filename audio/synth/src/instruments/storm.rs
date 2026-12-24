@@ -1259,11 +1259,7 @@ impl Kit {
     fn beaten(mut self, seed: u32, tone: DrumTone) -> Kit {
         let rate = self.rate;
         self.kicks = Pieces::new(rate, BEATEN, KICKS, |i| {
-            Piece::Close(Box::new(Drum::new(
-                rate,
-                seed ^ (i as u32 * 7919 + 1),
-                tone,
-            )))
+            Piece::Close(Box::new(Drum::new(rate, seed ^ (i as u32 * 7919 + 1), tone)))
         });
         // (Pressed, they ring as loud at less of a peak.)
         self.toms.gain *= 0.68;

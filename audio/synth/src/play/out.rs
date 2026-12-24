@@ -838,12 +838,7 @@ struct Inner {
 }
 
 impl Inner {
-    fn new(
-        mode: Mode,
-        levels: Levels,
-        stats: Arc<Stats>,
-        clock: crate::play::time::Clock,
-    ) -> Inner {
+    fn new(mode: Mode, levels: Levels, stats: Arc<Stats>, clock: crate::play::time::Clock) -> Inner {
         Inner {
             mode,
             tracks: Mutex::new(Vec::new()),

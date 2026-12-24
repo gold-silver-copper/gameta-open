@@ -1,7 +1,7 @@
 //! Procedural music composition (`pattern`) and game-music runner (`door`).
 
-pub mod door;
 pub mod pattern;
+pub mod door;
 pub mod vau;
 
 #[cfg(test)]

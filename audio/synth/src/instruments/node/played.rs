@@ -28,8 +28,8 @@
 
 use super::voices::{Family, Player, Room, Tilt, Tone, Voices};
 use crate::instruments::played::{Air, Body, Engine, JAZZ, Played, Sounder};
-use crate::song::{Class, Db, Ratio, Semitones, Shape};
 use dsp::Restore as _;
+use crate::song::{Class, Db, Ratio, Semitones, Shape};
 
 /// The rows of [`Hands`]: every instrument made in [`crate::instruments::played`] but
 /// the Hammond (which is [`Tonewheels`]).

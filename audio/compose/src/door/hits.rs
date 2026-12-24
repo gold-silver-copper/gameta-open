@@ -7,9 +7,6 @@
 
 use crate::door::write::Voice;
 use crate::door::{CHAIRS, Hit};
-use std::collections::VecDeque;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use synth::fx::Utility;
 use synth::instruments::node::{Band as Keys, ModelKit, Piece, Tone, levels};
 use synth::mixer::{Config, Host, LiveWord, Q, Render};
@@ -19,6 +16,9 @@ use synth::song::{
     Beat, Curve, EngineFrame, Map, NodeRef, Note, NoteId, Song, SongBuilder, SongFrame, Source,
     Tempo, TempoMap,
 };
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Hits waiting or ringing at most; one more is let go.
 pub const QUEUE: usize = 256;
