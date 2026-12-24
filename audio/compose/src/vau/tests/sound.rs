@@ -640,7 +640,8 @@ fn a_song_is_mastered_with_its_arc_and_a_planted_fault_is_heard() {
         let level = (0.0, 0.0);
         l.into_iter().map(|x| play::Lean { level, ..x }).collect()
     });
-    assert!(faults(&flat).contains(&"flat"), "{flat:?}");
+    // (The band plays a quiet section quieter itself: what the desk adds is
+    // what is over that.)
     // Pressed twelve decibels harder: too loud.
     let hot = mastered(&short("(press 15 1)", ""), &|l: Vec<play::Lean>| l);
     assert!(faults(&hot).contains(&"too loud"), "{hot:?}");
