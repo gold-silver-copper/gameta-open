@@ -1,0 +1,153 @@
+; Lolicore: rapid bright figures, the hook comes first.
+
+(op a-tempo () here (between 202 215))
+
+(op a-meter () here 1)
+
+(op a-key () here
+  '(key ,(pick 'c 'g 'f 'd 'eb 'bb 'a) ,(pick 'major 'major 'lydian 'major)))
+
+(op lolicore-hyper-kit () here
+  '(grid
+    (kick ,(kicks (pick 5 6 7) 'back))
+    (snare ,(snares 'back))
+    (hats ,(pick "xxxxxxxxxxxxxxxx" "X-x-X-x-X-x-X-x-|xxxxxxxxxxxxxxxx" "x-xx-xx-x-xx-xx-"))
+    (open ,(pick "--x---x---x---x-" "------x-------x-"))))
+
+(op lolicore-hyper-stomp () here
+  '(grid
+    (kick ,(kicks (pick 5 6) 'back))
+    (snare ,(snares 'back))
+    (clap "----X-------X---")
+    (hats "xxxxxxxxxxxxxxxx")))
+
+; Rapid bright hook: quick dancing 8th figures, catchy repeated motif, sparkling single high summit.
+(op lolicore-theme () here
+  (let a (pick '(notes (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1/2) (4 1/2) (5 1) (6 1) (5 1) (4 2))
+               '(notes (1 1/2) (2 1/2) (3 1/2) (4 1/2) (5 1/2) (4 1/2) (3 1) (4 1/2) (3 1/2) (2 1) (3 2))
+               '(notes (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1) (2 1/2) (3 1/2) (4 1) (3 2))
+               '(notes (5 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1/2) (2 1) (3 1/2) (4 1/2) (5 1) (3 2))
+               '(notes (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1/2) (5 1) (6 1/2) (5 1/2) (4 1) (3 2))))
+  (let mid (pick 2 3 5))
+  (let b (pick '(notes (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1) (3 1/2) (2 1/2) (3 1) (4 1) (,mid 2))
+               '(notes (6 1/2) (5 1/2) (4 1/2) (3 1/2) (2 1/2) (3 1/2) (4 1) (5 1) (4 1) (,mid 2))
+               '(notes (2 1/2) (3 1/2) (4 1/2) (5 1/2) (6 1) (5 1/2) (4 1/2) (3 1) (2 1) (,mid 2))
+               '(notes (5 1/2) (4 1/2) (3 1/2) (4 1/2) (5 1) (6 1/2) (5 1/2) (4 1) (3 1) (,mid 2))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (5 1/2) (6 1/2) (7 1/2) (8 1/2) (10 2 hard) (8 1) (7 1) (,end 2))
+               '(notes (6 1/2) (7 1/2) (8 1) (9 2 hard) (8 1/2) (7 1/2) (6 1) (,end 2))
+               '(notes (5 1/2) (6 1/2) (8 1/2) (9 1/2) (10 2 hard) (8 1) (6 1) (,end 2))
+               '(notes (4 1/2) (5 1/2) (6 1/2) (7 1/2) (9 2 hard) (7 1) (6 1) (,end 2))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+(op themes () here
+  (let way (progress))
+  (let way2 (progress other))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase theme ,(lolicore-theme))
+    (phrase other-theme ,(lolicore-theme))
+    (phrase tape (reel song-bpm 0.15 (lead theme)))
+    (phrase deep (pulse "X.x.X.x.X.x.X.x." (bottom (low (low way)))))
+    (phrase other-deep (pulse "X.x.X.x.X.x.X.x." (bottom (low (low other-way)))))
+    (phrase lolicore-groove (reel ,(pick 154 160 166) 0.15 ,(lolicore-hyper-kit)))
+    (phrase lolicore-stomp (reel ,(pick 158 164 170) 0.2 ,(lolicore-hyper-stomp)))))
+
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -14)))
+    (bass ,(hire '808-bass 'picked-bass 'long-808) (level ,(between 3 5)) (room ,(between -22 -16)))
+    (deck tape-deck (level 3) (room ,(between -14 -8)) (echo -16))
+    (lead ,(hire 'glockenspiel 'music-box 'square-lead 'saw-pluck) (level 4)
+      (pan 0) (room ,(between -12 -8)) (echo ,(between -18 -12)))
+    (keys ,(hire 'harpsichord 'epiano 'clean-keys 'vibes 'grand) (level 3)
+      (pan ,(pick -0.3 0.3 -0.25 0.25)) (room -10) (echo -16))
+    (pad ,(hire 'air-pads 'violin 'viola 'pad 'pipe-pad) (level 1)
+      (pan ,(pick 0.35 -0.35)) (room -8) (echo -14))))
+
+; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
+(op lolicore-cut-drums (amt src) here '(mangle ,amt ,src))
+(op lolicore-sub-dodge () here '(dodge (their drums) (loop deep)))
+(op lolicore-sub-track () here '(where (edits any (their drums)) (transpose 12) (loop deep)))
+
+(op kit (kind how) here
+  (if (is kind 'open) (if (is how 'alone) 0 '(loop lolicore-groove))
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
+  (if (is kind 'assault) (lolicore-cut-drums 0.55 'lolicore-stomp)
+    '(loop lolicore-groove)))))
+
+(op lolicore-arp () here
+  (pick '(loop (arp 1/4 way))
+        '(loop (arp 1/4 (high way)))
+        '(loop (arp 1/2 (high way)))))
+
+(op lolicore-sparkle () here
+  (pick '(loop (high (arp 1/2 way)))
+        '(loop (canon 1/2 12 (high theme)))))
+
+(op plays (kind how) here
+  (if (is kind 'open)
+    (if (is how 'alone)
+      '(lines (lead (loop (high theme))))
+      '(lines (lead (loop (high theme))) (keys ,(lolicore-arp)) (pad ,(lolicore-sparkle))))
+  (if (is kind 'ride)
+    '(lines (bass (loop deep)) (lead (loop theme)) (keys ,(lolicore-arp)) (pad ,(lolicore-sparkle)))
+  (if (is kind 'build)
+    '(lines (bass (develop build ,(cut 'build) (loop deep))) (lead (loop (high theme))) (keys ,(lolicore-arp)))
+  (if (is kind 'switch)
+    '(lines (bass ,(lolicore-sub-dodge)) (lead (loop theme)) (keys ,(lolicore-arp)))
+  (if (is kind 'assault)
+    '(lines (bass ,(lolicore-sub-track)) (lead (loop (double-time (high theme)))))
+  (if (is kind 'relief)
+    '(lines (lead (loop (high theme))) (keys (loop (arp 1/2 (high way)))) (pad (loop (high way))))
+  (if (is kind 'bridge)
+    '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(lolicore-arp)) (pad (loop (high (arp 1/2 way)))))
+  (if (is kind 'finale)
+    '(lines (bass ,(lolicore-sub-dodge)) (lead (loop (high theme))) (keys ,(lolicore-arp)) (pad (loop (canon 1/2 12 (high theme)))))
+    (if (is how 'alone)
+      '(lines (lead (loop (high theme))))
+      '(lines (lead (loop (high theme))) (keys ,(lolicore-arp)))))))))))))
+
+(op cut (kind) here
+  (if (is kind 'build) (pick '(roll 8 0.85 0) '(again 1/16) '(stutter 8))
+  (if (is kind 'assault) (pick '(roll 8 0.85 0) '(stutter 8) 'staircase '(again 1/16))
+  (if (is kind 'switch) (pick 'staircase '(again 1/16) '(stutter 4))
+    (pick '(roll 8 0.85 0) 'cycle 'backwards)))))
+
+(op form () here
+  (let open-how (pick 'alone 'cold 'cold))
+  (let br-how (pick 'back 'back 'gone))
+  (let end-how (pick 'cut 'alone 'tape))
+  (pick
+    '(scenes
+      (scene open ,open-how ,(between 8 10))
+      (scene switch plain ,(between 15 19))
+      (scene ride plain ,(between 12 15))
+      (scene build plain ,(between 7 9))
+      (scene assault plain ,(between 16 20))
+      (scene relief plain ,(between 9 11))
+      (scene bridge ,br-how ,(between 12 16))
+      (scene build plain ,(between 7 9))
+      (scene finale plain ,(between 18 22))
+      (scene close ,end-how ,(between 8 10)))
+    '(scenes
+      (scene open ,open-how ,(between 8 10))
+      (scene switch plain ,(between 14 18))
+      (scene assault plain ,(between 16 20))
+      (scene relief plain ,(between 9 11))
+      (scene ride plain ,(between 12 16))
+      (scene build plain ,(between 7 9))
+      (scene bridge ,br-how ,(between 12 16))
+      (scene finale plain ,(between 18 22))
+      (scene close ,end-how ,(between 8 10)))
+    '(scenes
+      (scene open ,open-how ,(between 8 10))
+      (scene switch plain ,(between 16 20))
+      (scene build plain ,(between 7 9))
+      (scene assault plain ,(between 16 20))
+      (scene relief plain ,(between 9 11))
+      (scene bridge ,br-how ,(between 14 18))
+      (scene ride plain ,(between 12 15))
+      (scene finale plain ,(between 18 22))
+      (scene close ,end-how ,(between 8 10)))))
