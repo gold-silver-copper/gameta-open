@@ -201,6 +201,7 @@ fn export(tune: Tune, path: &Path, seconds: Option<f64>) -> Result<(), String> {
 /// The page `asked.bar` bars into `tune`, as a PNG at `path`.
 fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
     fresh(path, "a screenshot")?;
+    let began = Instant::now();
     let pixels = Pixels::new(asked.size, asked.scale)?;
     let [w, h] = asked.size.map(f64::from);
     let config = Config {
@@ -217,7 +218,14 @@ fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
             return Err(answer);
         }
     }
-    println!("saved {}", path.display());
+    println!(
+        "saved {} ({} {} bar {:.1} in {:.2} s)",
+        path.display(),
+        tune.genre,
+        tune.number,
+        asked.bar,
+        began.elapsed().as_secs_f64()
+    );
     Ok(())
 }
 

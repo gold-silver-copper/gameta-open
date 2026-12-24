@@ -128,8 +128,17 @@ impl App {
         let mem = window::memory().map_or("?".into(), |m| format!("{m:.0} MB"));
         let live = self.live.as_ref().map_or(String::new(), Live::report);
         let t = self.view.page.tune;
+        let (lookups, us) = crate::band::style_stats();
+        let styles = if lookups > 0 {
+            format!(
+                "  style {lookups} ({:.1} ms)",
+                us as f64 / lookups as f64 / 1000.0
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "{live}  rss {mem}  [{}: {}]  {}  {}",
+            "{live}{styles}  rss {mem}  [{}: {}]  {}  {}",
             self.view.selection.name(),
             t.map_or("-".into(), |t| format!("{} {}", t.genre, t.number)),
             self.view.busy,

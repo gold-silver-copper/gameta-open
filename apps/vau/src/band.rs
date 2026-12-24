@@ -64,26 +64,48 @@ impl Selection {
 /// re-writing the same page repeatedly when scanning lookahead candidates.
 const STYLE_CACHE: usize = 64;
 
-type StyleEntry = ((&'static str, u64), Option<String>);
+struct StyleEntry {
+    genre: &'static str,
+    number: u64,
+    style: Option<String>,
+}
 
 static STYLES: std::sync::Mutex<Vec<StyleEntry>> = std::sync::Mutex::new(Vec::new());
+static STYLE_MISSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static STYLE_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Cache-miss lookups of `compose::vau::style` and their total microseconds.
+pub fn style_stats() -> (u64, u64) {
+    use std::sync::atomic::Ordering::Relaxed;
+    (STYLE_MISSES.load(Relaxed), STYLE_US.load(Relaxed))
+}
 
 /// Style name of `genre` song `number`, when the book exposes one.
 /// Only called on the conductor thread (never the audio or window threads).
 pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
     if let Ok(cache) = STYLES.lock()
-        && let Some((_, hit)) = cache.iter().find(|(k, _)| *k == (genre, number))
+        && let Some(hit) = cache
+            .iter()
+            .find(|e| e.genre == genre && e.number == number)
     {
-        return hit.clone();
+        return hit.style.clone();
     }
+    let began = Instant::now();
     let found = compose::vau::style(genre, number);
+    let us = began.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+    STYLE_MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    STYLE_US.fetch_add(us, std::sync::atomic::Ordering::Relaxed);
     if let Ok(mut cache) = STYLES.lock()
-        && !cache.iter().any(|(k, _)| *k == (genre, number))
+        && !cache.iter().any(|e| e.genre == genre && e.number == number)
     {
         if cache.len() >= STYLE_CACHE {
             cache.remove(0);
         }
-        cache.push(((genre, number), found.clone()));
+        cache.push(StyleEntry {
+            genre,
+            number,
+            style: found.clone(),
+        });
     }
     found
 }
