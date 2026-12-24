@@ -24,9 +24,15 @@ pub enum Work<T> {
 impl<T: Send + 'static> Work<T> {
     pub fn start(f: impl FnOnce() -> T + Send + 'static) -> Self {
         let (tx, rx) = channel();
-        std::thread::spawn(move || {
+        let job = move || {
             let _ = tx.send(f());
-        });
+        };
+        // (A browser has no threads: worked out here, holding up this frame.)
+        if cfg!(target_family = "wasm") {
+            job();
+        } else {
+            std::thread::spawn(job);
+        }
         Work::Running(rx)
     }
     /// Take the result if it has come; true when it just did.

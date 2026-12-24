@@ -75,8 +75,9 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
     sync::Arc,
-    time::{Duration, Instant, SystemTime},
+    time::Duration,
 };
+use web_time::{Instant, SystemTime};
 
 use gunfight_draw::{Frame, Renderer};
 use gunfight_sim::{Content, Stage, World, body::Condition};

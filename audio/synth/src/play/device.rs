@@ -253,6 +253,11 @@ impl Home {
 
     /// The feed, once the stream (or a stream that failed to open) let go.
     fn back(&self) -> Option<Feed> {
+        // (A browser has one thread: the feed is back already or never, and
+        // std has no clock there to wait by.)
+        if cfg!(target_family = "wasm") {
+            return self.back.try_recv().ok();
+        }
         self.back.recv_timeout(BACK).ok()
     }
 }

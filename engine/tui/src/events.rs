@@ -2,10 +2,10 @@
 //! cells and the grid's size, in crossterm's own event types, so ratatui
 //! code written for a terminal takes them as they are.
 
-use crate::grid::Grid;
-use crossterm::event::{
+use crate::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
+use crate::grid::Grid;
 use ratatui::layout::Position;
 use window::winit::keyboard::{Key, NamedKey};
 use window::{Button, Input, Stroke};

@@ -5,6 +5,7 @@ edition.workspace = true
 
 # The game's state and its step: no GPU, audio or window code.
 [dependencies]
+web-time.workspace = true
 voxphys = { workspace = true }
 glam = { workspace = true, features = ["serde"] }
 bincode = { workspace = true }

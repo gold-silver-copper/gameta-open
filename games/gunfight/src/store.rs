@@ -8,7 +8,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use web_time::{SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use gunfight_sim::{Content, World, checkpoint};
 use serde::{Deserialize, Serialize};
@@ -613,8 +613,8 @@ impl Store {
         if name.trim().is_empty() || name.chars().any(char::is_control) || name.len() > 512 {
             return Err("Invalid world name".into());
         }
-        let mut number = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
+        let mut number = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_err(|e| e.to_string())?
             .as_nanos();
         loop {

@@ -402,7 +402,6 @@ pub fn bilinear(img: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
     a * (1.0 - fy) + b * fy
 }
 
-
 #[cfg(not(target_family = "wasm"))]
 /// HTTP GET with optional byte range `(start, end)` and exponential retry on
 /// transient 429/5xx/I/O errors.

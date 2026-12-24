@@ -37,6 +37,11 @@ pub(crate) fn args() -> Vec<String> {
         .collect()
 }
 
+/// How far east of Greenwich the visitor's clock is now, in seconds.
+pub fn east() -> i32 {
+    -60 * js_sys::Date::new_0().get_timezone_offset() as i32
+}
+
 /// Tells the page how the run is going (see the module).
 fn tell(state: &str, why: &str) {
     if let Some(body) = document().and_then(|d| d.body()) {
