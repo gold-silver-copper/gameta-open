@@ -284,10 +284,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
 
     fn next_bar(&self, soon: u64) -> u64 {
         self.playing.as_ref().map_or(soon, |p| {
-            let bar = p.view.frames_per_bar().max(1.0);
-            let into = soon.saturating_sub(p.start) as f64;
-            let at = p.start + ((into / bar).ceil() * bar).round() as u64;
-            at.max(soon)
+            next_bar_after(p.start, soon, p.view.frames_per_bar())
         })
     }
 
@@ -373,4 +370,13 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
 /// never the producer that keeps the sound card fed.
 fn yields() {
     let _ = rustix::process::nice(10);
+}
+
+/// The first bar boundary at or after `soon`, for a song started at `start`
+/// whose bars are `frames_per_bar` audio frames long.
+pub fn next_bar_after(start: u64, soon: u64, frames_per_bar: f64) -> u64 {
+    let bar = frames_per_bar.max(1.0);
+    let into = soon.saturating_sub(start) as f64;
+    let at = start + ((into / bar).ceil() * bar).round() as u64;
+    at.max(soon)
 }

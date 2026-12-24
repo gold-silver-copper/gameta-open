@@ -1,0 +1,98 @@
+; Gaze: a wall of major chords picked as fast as a wrist goes, high up,
+; and one long line above it that takes its time. The drums blast under a
+; sky that hardly moves; the line is said, said again, climbs once to its
+; peak and comes home.
+(op a-tempo () here (between 160 180))
+(op a-meter () here (pick 1 1 1 1 7/8))
+(op a-key () here '(key ,(pick 'e 'f# 'a 'd 'b 'g) ,(pick 'major 'lydian 'major 'major)))
+; Slow chords: four, two bars each, home first, home never last.
+(op gaze-way () here
+  (let a '(1 2 ,(pick 'seven 'major 'seven)))
+  (let b '(,(pick 4 6 5) 2))
+  (let c '(,(pick 6 2 4) 2))
+  (let d '(,(pick 5 4 2) 2 ,(pick 'seven 'major)))
+  (pick '(chords ,a ,b ,c ,d) '(chords ,b ,c ,d ,a) '(chords ,c ,d ,a ,b) '(chords ,d ,a ,b ,c)))
+; The long line: slow notes, mostly rising, the last of each cell held.
+(op gaze-rhythms () here
+  '(rhythms (r 3 1 2 2) (r 2 2 3 1) (r 4 1 1 2) (r 2 2 2 2) (r 2 1 1 4) (r 3 1 1 3)))
+(op gaze-line () here (scene-line (pick 3 5 3 1) (gaze-rhythms) '(w 1 1 -1 2 0 1)))
+; A quarter of a bar of the feet.
+(op gaze-cell () here (pick "----" "--x-" "x---" "-x--" "x-x-" "----"))
+(op themes () here
+  (let way (gaze-way))
+  ; (The bass's own rhythm, two bars of it.)
+  (let beat (join "X-------" (pick "--------" "----x---" "------x-" "--x-----") "|" "X---" (pick "----" "--x-" "x---") (pick "x-------" "----x---" "--------")))
+  (let other '(chords (,(pick 6 2) 2) (,(pick 4 5) 2) (,(pick 1 6) 2) (5 2 ,(pick 'major 'seven))))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,other)
+    (phrase theme ,(gaze-line))
+    (phrase other-theme ,(gaze-line))
+    (phrase deep (pulse ,beat (roots (low (low way)))))
+    (phrase other-deep (pulse ,beat (roots (low (low other-way)))))
+    (phrase tape (reel song-bpm 0.45 (lead theme)))
+    (phrase gaze-blast (reel song-bpm 0.2
+      (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-xxxx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "----X-------X---" "-x-x-x-x-x-xX---")) (ride "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------"))))
+    (phrase gaze-lift (reel song-bpm 0.25
+      (grid (kick ,(join "X-" (pick "--" "-x") (gaze-cell) (gaze-cell) (gaze-cell) "|" "X-" (pick "--" "x-") (gaze-cell) (gaze-cell) (gaze-cell))) (snare ,(pick "----X-------X---" "----X-------X--x" "----X--x----X---" "----X-------X-x-")) (ride "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------"))))
+    (phrase gaze-float (reel song-bpm 0.3
+      (grid (kick ,(pick "X---------------" "X---------x-----" "X-------------x-")) (snare ,(pick "--------X-------" "--------X------x")) (ride "x---x---x---x---"))))))
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) (room ,(between -12 -6)))
+    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between 2 4)) (pan ,(pick -0.4 -0.55 -0.7)) (room ,(between -8 -3)))
+    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between 2 4)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
+    (bass bassgtr (level ,(between 3 5)) (room ,(between -20 -12)))
+    (lead ,(hire 'violin 'lead-guitar 'flute 'viola) (level 4) (room ,(between -8 -2)) (echo ,(between -20 -12)))
+    (held ,(hire 'air-pads 'pad 'tonewheels) (level ,(between -4 0)) (room -3))
+    (deck tape-deck (level ,(between 0 2)) (room ,(between -8 -2)))))
+(op kit (kind how) here
+  (if (is kind 'open) (if (is how 'cold) '(loop gaze-blast) 0)
+  (if (is kind 'relief) '(loop gaze-float)
+  (if (is kind 'ride) '(loop gaze-lift)
+  (if (is kind 'bridge) '(loop gaze-float)
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop gaze-lift))
+    '(loop gaze-blast)))))))
+; The wall is the chords picked high and fast, wherever there are drums or
+; not; the line is said above it whole, or far off.
+(op plays (kind how) here
+  (let wall '(loop (pulse "xxxxxxxxxxxxxxxx" (high way))))
+  (let sky '(loop (pulse "xxxxxxxxxxxxxxxx" (high (high way)))))
+  (if (is kind 'open)
+    (if (is how 'cold) '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (lead (loop theme)))
+                       (if (is how 'alone) '(lines (lead (far theme))) '(lines (held (build 4 (loop way))) (lead (far theme)))))
+  (if (is kind 'relief)
+    '(lines (held (loop way)) (wall (far (loop (phase ,(pick 5 7) 16 0 (high way))))) (lead (far (half-time theme))))
+  (if (is kind 'bridge)
+    '(lines (held (loop way)) (sky ,sky) (bass (loop deep)) (lead ,(pick '(loop (canon 2 12 theme)) '(loop (wander 1 theme)) '(far (loop theme)))))
+  (if (is kind 'close)
+    (if (is how 'alone) '(lines (lead (leave 4 (far (loop theme)))))
+                        '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (leave 4 theme))))
+  (if (is kind 'assault)
+    '(lines (wall ,wall) (sky ,sky) (bass (loop (pulse "x-x-x-x-x-x-x-x-" deep))))
+  (if (is kind 'switch)
+    '(lines (wall ,wall) (sky ,sky) (bass (loop deep)))
+  (if (is kind 'build)
+    '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (far (loop theme))))
+  (if (is kind 'finale)
+    '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop theme)))
+    '(lines (wall ,wall) (sky ,sky) (bass (loop (developing changing 1 2 deep))) (held (loop way)) (lead (loop (developing changing 1 8 theme)))))))))))))
+(op cut (kind) here
+  (if (is kind 'build) '(again 1/8)
+  (if (is kind 'assault) (pick 'backwards '(stutter 2) '(again 1/4))
+    'backwards)))
+; The form swells: a long ride, then the relief and the build either side of
+; a first summit, a bridge, and a last summit; a switch now and then.
+(op form () here
+  (let upward (pick '(s (scene relief plain ,(between 10 16)) (scene build plain ,(between 9 14)) (scene finale plain ,(between 20 32)))
+                  '(s (scene build plain ,(between 9 14)) (scene finale plain ,(between 20 32)) (scene relief plain ,(between 10 16)))
+                  '(s (scene relief plain ,(between 12 18)) (scene switch plain ,(between 10 14)) (scene build plain ,(between 9 12)) (scene finale plain ,(between 18 26)))))
+  (let away (pick '(s (scene bridge ,(pick 'back 'gone 'back) ,(between 12 18)) (scene finale plain ,(between 18 26)))
+                  '(s (scene bridge ,(pick 'back 'gone 'back) ,(between 12 18)) (scene switch plain ,(between 8 12)) (scene finale plain ,(between 16 24)))
+                  '(s (scene switch plain ,(between 10 14)) (scene bridge ,(pick 'back 'back 'gone) ,(between 12 18)) (scene build plain ,(between 8 12)) (scene finale plain ,(between 16 24)))))
+  '(scenes
+    (scene open ,(pick 'fade 'alone 'fade 'cold) ,(between 10 18))
+    (scene ride plain ,(between 22 34))
+    ,@upward
+    ,@away
+    (scene close ,(pick 'fade 'alone) ,(between 10 16))))

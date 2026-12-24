@@ -159,27 +159,61 @@ impl Shift {
     }
 }
 
-/// A song's page and its timings: what the screen draws.
-#[derive(Clone, Debug, Default)]
+/// One section of a song on the form timeline (in real bars).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Section {
+    pub from: f64,
+    pub to: f64,
+    pub name: &'static str,
+    pub role: compose::pattern::score::Role,
+}
+
+/// A song's page and its timings: what the screen draws. All bar positions
+/// and lengths are in real musical bars (`meter` of a 4/4 whole bar).
+#[derive(Clone, Debug)]
 pub struct Page {
     pub tune: Option<Tune>,
     pub name: String,
     pub bpm: f64,
+    /// Fraction of a 4/4 bar kept per musical bar (`1.0`, `0.75` for 3/4, `0.875` for 7/8).
+    pub meter: f64,
     pub bars: f64,
     pub lines: Vec<Line>,
     /// In the order they begin.
     pub lits: Vec<Lit>,
     pub steps: Vec<Steps>,
     pub shifts: Vec<Shift>,
-    /// The song's sections: from, to (bars) and name.
-    pub sections: Vec<(f64, f64, &'static str)>,
+    /// The song's sections, in real bars.
+    pub sections: Vec<Section>,
+    /// Sounding chords `(at_real_bar, symbol)`, sorted by time.
+    pub chords: Vec<(f64, String)>,
     /// The players, in the order they are first heard: an ink each.
     pub players: Vec<String>,
 }
 
+impl Default for Page {
+    fn default() -> Page {
+        Page {
+            tune: None,
+            name: String::new(),
+            bpm: 0.0,
+            meter: 1.0,
+            bars: 0.0,
+            lines: Vec::new(),
+            lits: Vec::new(),
+            steps: Vec::new(),
+            shifts: Vec::new(),
+            sections: Vec::new(),
+            chords: Vec::new(),
+            players: Vec::new(),
+        }
+    }
+}
+
 impl radio::Sheet for Page {
     fn frames_per_bar(&self) -> f64 {
-        4.0 * 60.0 / self.bpm.max(1.0) * f64::from(compose::pattern::lower::RATE)
+        let meter = if self.meter > 0.0 { self.meter } else { 1.0 };
+        meter * 4.0 * 60.0 / self.bpm.max(1.0) * f64::from(compose::pattern::lower::RATE)
     }
 
     fn bars(&self) -> f64 {
@@ -202,6 +236,7 @@ fn ink(players: &mut Vec<String>, who: Option<&String>) -> Option<u8> {
 
 impl Page {
     pub fn of(tune: Tune, piece: &Piece) -> Page {
+        let meter = song_meter(&piece.page);
         let chars: Vec<Vec<char>> = piece.page.lines().map(|l| l.chars().collect()).collect();
         let read = Read::of(&chars);
         let mut players = Vec::new();
@@ -215,8 +250,8 @@ impl Page {
             let depth = depth_at(&read, start);
             let ink = ink(&mut players, l.who.as_ref());
             lits.push(Lit {
-                from: l.from,
-                to: l.to,
+                from: l.from / meter,
+                to: l.to / meter,
                 start,
                 end,
                 depth,
@@ -225,7 +260,7 @@ impl Page {
         }
         let known: HashSet<&str> = piece.page.lines().map(str::trim).collect();
         let mut shifts: Vec<Shift> = (piece.steps.iter())
-            .filter_map(|s| shift(&read, &mut players, &known, s))
+            .filter_map(|s| shift(&read, &mut players, &known, s, meter))
             .collect();
         nest(&mut shifts);
         let mut steps: Vec<Steps> = (read.strings().into_iter())
@@ -238,18 +273,26 @@ impl Page {
         }
         let chart = &piece.score.chart;
         let sections = (chart.sections.iter())
-            .map(|s| (s.span.from().to_f64(), s.span.to().to_f64(), s.name))
+            .map(|s| Section {
+                from: s.span.from().to_f64() / meter,
+                to: s.span.to().to_f64() / meter,
+                name: s.name,
+                role: s.role,
+            })
             .collect();
+        let chords = song_chords(&piece.page, meter);
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
             bpm: chart.bpm.get(),
-            bars: chart.end.to_f64(),
+            meter,
+            bars: chart.end.to_f64() / meter,
             lines: Vec::new(),
             lits,
             steps,
             shifts,
             sections,
+            chords,
             players,
         };
         page.lines = lines(chars, &read, &page.lits);
@@ -268,11 +311,40 @@ impl Page {
 
     /// The section bar `bar` is in.
     pub fn section(&self, bar: f64) -> Option<&'static str> {
-        let s = self
-            .sections
-            .iter()
-            .find(|(a, b, _)| (*a..*b).contains(&bar));
-        s.map(|s| s.2)
+        let s = self.sections.iter().find(|s| (s.from..s.to).contains(&bar));
+        s.map(|s| s.name)
+    }
+
+    /// The chord sounding at real bar `bar`, if the song publishes harmony.
+    pub fn chord(&self, bar: f64) -> Option<&str> {
+        let past = self.chords.partition_point(|(at, _)| *at <= bar + 1e-9);
+        self.chords
+            .get(past.checked_sub(1)?)
+            .map(|(_, symbol)| symbol.as_str())
+    }
+
+    /// Total duration of the song in seconds.
+    pub fn seconds(&self) -> f64 {
+        let rate = f64::from(compose::pattern::lower::RATE);
+        self.bars * radio::Sheet::frames_per_bar(self) / rate
+    }
+
+    /// Position `bar` (in real bars) in seconds.
+    pub fn at_seconds(&self, bar: f64) -> f64 {
+        let rate = f64::from(compose::pattern::lower::RATE);
+        bar.clamp(0.0, self.bars) * radio::Sheet::frames_per_bar(self) / rate
+    }
+
+    /// The step index inside a string of `len` cells at `into` real bars
+    /// after its expression began.
+    pub fn step_at(&self, len: usize, into: f64) -> i64 {
+        let meter = if self.meter > 0.0 { self.meter } else { 1.0 };
+        let into = into.max(0.0);
+        if len.is_multiple_of(16) && meter < 1.0 {
+            (into.floor() as i64) * 16 + (into.fract() * 16.0 * meter).floor() as i64
+        } else {
+            (into * 16.0 * meter).floor() as i64
+        }
     }
 
     #[cfg(test)]
@@ -290,6 +362,32 @@ fn depth_at(read: &Read, p: Pos) -> u16 {
         .unwrap_or(0)
 }
 
+/// The song's meter from its `(song ... (meter q) ...)` form: fraction of a
+/// 4/4 whole bar kept per musical bar (1.0 when unspecified).
+fn song_meter(text: &str) -> f64 {
+    let Ok(nodes) = compose::vau::read::read("page", text) else {
+        return 1.0;
+    };
+    nodes
+        .iter()
+        .find_map(|n| {
+            let song = n.list().filter(|_| n.head() == Some("song"))?;
+            let meter = song.iter().find(|l| l.head() == Some("meter"))?;
+            match meter.list()? {
+                [
+                    _,
+                    compose::vau::read::Node {
+                        form: compose::vau::read::Form::Num(q, _),
+                        ..
+                    },
+                ] => Some(q.to_f64()),
+                _ => None,
+            }
+        })
+        .filter(|m| m.is_finite() && *m > 0.0 && *m <= 1.0)
+        .unwrap_or(1.0)
+}
+
 /// A step as the screen shows it: what it wrote broken into rows that fit
 /// beside its indent.
 fn shift(
@@ -297,6 +395,7 @@ fn shift(
     players: &mut Vec<String>,
     known: &HashSet<&str>,
     s: &compose::vau::Step,
+    meter: f64,
 ) -> Option<Shift> {
     let start = Pos {
         line: s.line.saturating_sub(1),
@@ -312,8 +411,8 @@ fn shift(
         .filter(|s| !s.cells.is_empty())
         .collect();
     Some(Shift {
-        from: s.from,
-        to: s.to,
+        from: s.from / meter,
+        to: s.to / meter,
         ink: ink(players, s.who.as_ref()),
         under: end.line,
         indent: start.col,
@@ -482,17 +581,18 @@ fn differs(wrote: &str, known: &HashSet<&str>) -> Vec<Vec<char>> {
     rows
 }
 
-/// Steps at one place, one inside another (the outer first): each a
-/// little further in than the one it is inside.
+/// Steps at one place, one begun while others go on (the outer first): each a
+/// little further in than any it is inside.
 fn nest(shifts: &mut [Shift]) {
     for k in 0..shifts.len() {
         let Some(s) = shifts.get(k) else { continue };
         let (start, from) = (s.start, s.from);
         let around = (shifts.iter().take(k))
             .filter(|o| o.start == start && o.from <= from && from < o.to)
-            .count() as u32;
-        if let Some(s) = shifts.get_mut(k) {
-            s.indent += 2 * around;
+            .map(|o| o.indent + 2)
+            .max();
+        if let (Some(s), Some(indent)) = (shifts.get_mut(k), around) {
+            s.indent = s.indent.max(indent);
         }
     }
 }
@@ -535,4 +635,59 @@ pub fn wrap(row: &[char], width: usize) -> Vec<Vec<char>> {
     }
     out.push(rest);
     out
+}
+
+/// Sounding chords from `vau`'s own symbolic ground, converted to real bars.
+pub(crate) fn song_chords(text: &str, meter: f64) -> Vec<(f64, String)> {
+    let Ok(facts) = compose::vau::facts::facts("page", text, compose::vau::shelf) else {
+        return Vec::new();
+    };
+    let mut raw: Vec<(f64, String)> = facts
+        .sections
+        .iter()
+        .flat_map(|s| s.chords.iter())
+        .map(|c| (c.at.to_f64() / meter, format_chord(*c)))
+        .filter(|(_, name)| !name.is_empty())
+        .collect();
+    raw.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<(f64, String)> = Vec::with_capacity(raw.len());
+    for (at, name) in raw {
+        if out
+            .last()
+            .is_some_and(|(prev_at, _)| (at - prev_at).abs() < 1e-6)
+        {
+            if let Some(last) = out.last_mut() {
+                last.1 = name;
+            }
+            continue;
+        }
+        if out.last().is_some_and(|(_, prev)| *prev == name) {
+            continue;
+        }
+        out.push((at, name));
+    }
+    out
+}
+
+fn format_chord(chord: compose::vau::ground::Chord) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+    ];
+    let root = usize::try_from(chord.root.rem_euclid(12)).unwrap_or(0);
+    let name = NAMES.get(root).copied().unwrap_or("");
+    let has = |up: i32| chord.has_class(chord.root + up);
+    let suffix = match (has(3), has(4), has(7), has(10), has(11)) {
+        (false, true, true, false, true) => "maj7",
+        (true, false, true, true, false) => "m7",
+        (false, true, true, true, false) => "7",
+        (false, true, true, _, _) => "",
+        (true, false, true, _, _) => "m",
+        (true, false, false, _, _) if has(6) => "dim",
+        (false, true, false, _, _) if has(8) => "aug",
+        (false, false, true, _, _) if has(5) => "sus4",
+        (false, false, true, _, _) if has(2) => "sus2",
+        (false, false, true, _, _) => "5",
+        _ => "",
+    };
+    format!("{name}{suffix}")
 }

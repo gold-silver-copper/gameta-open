@@ -123,9 +123,5 @@
   (step '(for k ,strokes
            (take (shrinking k ,strokes ,ratio) (transpose (* ,climb (- k 1)) ,(played m here)))) here))
 (op power (x n) here (if (< n 1) 1 (* x (power x (- n 1)))))
-(op shrinking (k n ratio) here
-  (if (= ratio 1)
-    (/ (the bars here) n)
-    (/ (* (the bars here) (- 1 ratio) (power ratio (- k 1))) (- 1 (power ratio n)))))
 ; Out of the way of the edits of a tape, and back in as it runs again.
 (op dodge ('tape 'm) here (step '(pulse ,(edited (eval tape here)) ,m) here))

@@ -40,8 +40,9 @@ pub struct App {
 
 /// The radio started on `tune`, and its page waiting for the first song.
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
+    crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let write = move |tune: Tune| tune.write(&mut tapes);
+    let write = move |tune: Tune| tune.write(true, &mut tapes);
     let live = radio::live::start(tune, opening, device, ear, write)?;
     let mut view = View::new(opening.selection, Arc::new(Page::default()));
     view.volume = opening.gain;
@@ -53,11 +54,52 @@ pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, Stri
     })
 }
 
-/// The page of `tune` with no music behind it, `at` bars in.
+/// The page of `tune` `at` bars in, with the engine played by hand up to
+/// that moment so the master level and per-player ticks hold real audio.
 pub fn pictured(tune: Tune, at: f64) -> Result<App, String> {
-    let w = tune.write(&mut compose::pattern::lower::Tapes::default())?;
-    let mut view = View::new(Selection::Genre(tune.genre), Arc::new(w.sheet));
-    view.bar = at;
+    PEAK.store(0, Ordering::Relaxed);
+    crate::meter::reset();
+    let w = tune.write(true, &mut compose::pattern::lower::Tapes::default())?;
+    let page = Arc::new(w.sheet);
+    let rate = compose::pattern::lower::RATE;
+    let fpb = radio::Sheet::frames_per_bar(page.as_ref()).max(1.0);
+    let bar = at.clamp(0.0, page.bars);
+    let (mut host, engine) = synth::mixer::Host::new(&radio::sound::engine_config(rate))
+        .map_err(|e| format!("the engine: {e:?}"))?;
+    let stats = radio::sound::Stats::new(1.0);
+    let mut deck = radio::sound::Deck::new(engine, stats, rate, ear);
+    // Always seek to SongFrame(0) so whole-part stateful instruments (e.g.
+    // CellistNode, which streams from bar 0) remain in sync with event-driven
+    // voices and natural release tails match live playback.
+    let land = 4 * synth::song::Q as u64;
+    host.seek_at(
+        &w.song,
+        synth::song::EngineFrame(land),
+        synth::song::SongFrame(0),
+    )
+    .map_err(|e| format!("the engine refused the song: {e:?}"))?;
+    let target = (bar * fpb).round() as usize;
+    let latency = w.song.latency() as usize;
+    let window = ((0.08 * f64::from(rate)).round() as usize).max(synth::song::Q);
+    let mut block = [0.0f32; 2 * synth::song::Q];
+    let mut pump = |frames: usize| {
+        for _ in 0..frames.div_ceil(synth::song::Q) {
+            deck.fill(&mut block);
+            host.drain();
+        }
+    };
+    pump(land as usize + target);
+    crate::meter::reset();
+    if latency > 0 {
+        pump(latency);
+    }
+    PEAK.store(0, Ordering::Relaxed);
+    pump(window);
+    let mut view = View::new(Selection::Genre(tune.genre), page.clone());
+    view.bar = bar;
+    view.level = f32::from_bits(PEAK.swap(0, Ordering::Relaxed));
+    let n = page.players.len().min(crate::meter::SLOTS);
+    view.player_levels = (0..n).map(crate::meter::take_peak).collect();
     view.listen(0.0);
     Ok(App { view, live: None })
 }
@@ -77,7 +119,8 @@ impl App {
             3 | 5 => ' ',
             _ => 'n',
         };
-        self.view.key(tui::crossterm::event::KeyCode::Char(key));
+        self.view
+            .key(tui::crossterm::event::KeyCode::Char(key), false);
     }
 
     /// The radio's numbers and the process's memory, on one line.
@@ -85,8 +128,17 @@ impl App {
         let mem = window::memory().map_or("?".into(), |m| format!("{m:.0} MB"));
         let live = self.live.as_ref().map_or(String::new(), Live::report);
         let t = self.view.page.tune;
+        let (lookups, us) = crate::band::style_stats();
+        let styles = if lookups > 0 {
+            format!(
+                "  style {lookups} ({:.1} ms)",
+                us as f64 / lookups as f64 / 1000.0
+            )
+        } else {
+            String::new()
+        };
         format!(
-            "{live}  rss {mem}  [{}: {}]  {}  {}",
+            "{live}{styles}  rss {mem}  [{}: {}]  {}  {}",
             self.view.selection.name(),
             t.map_or("-".into(), |t| format!("{} {}", t.genre, t.number)),
             self.view.busy,
@@ -181,11 +233,21 @@ fn tick(live: &mut Live, v: &mut View, dt: f32) {
     });
     v.playing = !live.paused();
     v.volume = live.gain();
-    let peak = f32::from_bits(PEAK.swap(0, Ordering::Relaxed));
-    let fall = (-dt * 6.0).exp();
-    v.level = peak.max(v.level * fall);
     if let Some((page, bar)) = live.now() {
         v.show(page.clone());
         v.bar = bar.max(0.0);
+    }
+    let peak = f32::from_bits(PEAK.swap(0, Ordering::Relaxed));
+    let fall = (-dt * 6.0).exp();
+    v.level = if v.playing {
+        peak.max(v.level * fall)
+    } else {
+        0.0
+    };
+    let n = v.page.players.len().min(crate::meter::SLOTS);
+    v.player_levels.resize(n, 0.0);
+    for (k, level) in v.player_levels.iter_mut().enumerate() {
+        let p = crate::meter::take_peak(k);
+        *level = if v.playing { p.max(*level * fall) } else { 0.0 };
     }
 }

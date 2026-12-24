@@ -1,0 +1,101 @@
+; Witch: a slow call sung from far off, and an answer that goes the other
+; way: where the call falls the answer rises. The drums are in half time
+; and the relief is half of that again; the call is put on a worn tape and
+; comes back slowed, stammered and whole.
+(op a-tempo () here (between 148 164))
+(op a-meter () here (pick 1 1 1 7/8))
+(op a-key () here '(key ,(pick 'd 'e 'f 'g 'c#) ,(pick 'harmonic 'hijaz 'phrygian 'harmonic)))
+; The call: four bars, held notes falling from `a`, a turn, a long last
+; note. The answer is the call upside down, said lower by another voice.
+(op witch-call (a down r) here
+  '(tune (,a ,(nth r 1)) (,(- a 1) ,(nth r 2)) (,(- a down) ,(nth r 3)) (,(+ (- a down) 1) ,(nth r 4)) (,(- a down) ,(nth r 5))
+         (,(- a down 1) ,(nth r 6)) (- 2)))
+; A quarter of a bar of the feet, between their downbeats.
+(op witch-cell () here (pick "x---" "--x-" "x-x-" "----" "-x--"))
+(op themes () here
+  (let a (pick 5 5 6 6))
+  (let down (pick 2 3))
+  ; (How long each note of the call is held: fourteen beats.)
+  (let r (pick '(r 3 1 2 1 1 6) '(r 2 2 2 1 1 6) '(r 4 1 1 1 1 6) '(r 2 1 3 1 1 6) '(r 3 1 2 0.5 1.5 6) '(r 2 2 2 0.5 1.5 6) '(r 4 1 1 0.5 1.5 6) '(r 2 1 3 0.5 1.5 6)))
+  (let b (pick 6 2 4))
+  (let c (pick 5 7))
+  (let d (pick 4 6 3))
+  (let low-beat (join "X-------" (pick "------x-" "--------" "----x---") "|" (pick "X-------" "--------" "X-----x-") (pick "--------" "----x---" "------x-")))
+  '(phrases
+    (phrase way ,(pick '(chords (1 2) (,b 2) (,c 2 major) (,d 2)) '(chords (,b 2) (,c 2 major) (,d 2) (1 2)) '(chords (,c 2 major) (,d 2) (1 2) (,b 2)) '(chords (,d 2) (1 2) (,b 2) (,c 2 major))))
+    (phrase other-way (chords (,(pick 4 6) 4) (5 4 major)))
+    (phrase witch-said ,(witch-call a down r))
+    (phrase witch-risen ,(witch-call (+ a 1) down r))
+    ; Call, answer; the call a step higher, the one peak; the answer again, and home.
+    (phrase theme (seq witch-said (low (mirror witch-said)) witch-risen (low (mirror witch-said)) (tune (1 4))))
+    (phrase other-theme (low theme))
+    (phrase deep (pulse ,low-beat (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,low-beat (roots (low (low (low other-way))))))
+    (phrase tape (reel song-bpm 0.6 (lead theme)))
+    (phrase witch-step (reel song-bpm 0.35
+      (grid (kick ,(join "X-----" (witch-cell) "X-----" "|" "X-----" (witch-cell) (witch-cell) "--")) (snare ,(pick "--------X-------" "--------X------x" "--------X---x---" "--------X-----x-")) (hats "x-x-x-x-x-x-x3x-|x-x-x-x-x3x-x-x-"))))
+    (phrase witch-hurry (reel song-bpm 0.3
+      (grid (kick ,(join "X-" (witch-cell) "--" (witch-cell) (witch-cell))) (snare ,(pick "----X-------X--x" "----X-------X---" "----X--x----X---")) (hats "xxxxxxxxxxxxxxxx"))))))
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'tr808 'tr909 'kit) (level 6) ,(some-skins) (room ,(between -18 -10)))
+    (bass ,(pick 'long-808 '808-bass 'long-808) (level ,(between 4 6)))
+    (lead ,(hire 'dark-choir 'oboe 'ney 'choir 'bansuri) (level 3) (room ,(between -4 2)) (echo ,(between -16 -8)))
+    (answer ,(hire 'cello 'viola 'clarinet 'horn) (level ,(between 2 4)) (pan ,(pick -0.35 0.35)) (room -6))
+    (held ,(hire 'dark-pads 'darkpad 'pad) (level ,(between -5 -1)) (room -4))
+    (bells ,(hire 'music-box 'epiano 'clean) (level ,(between -6 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
+    (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
+    (deck tape-deck (level ,(between 1 3)) (room ,(between -6 0)))))
+(op kit (kind how) here
+  (if (is kind 'open) (if (is how 'cold) '(loop witch-step) 0)
+  (if (is kind 'relief) '(half-time (loop witch-step))
+  (if (is kind 'switch) '(loop witch-hurry)
+  (if (is kind 'assault) '(loop witch-hurry)
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop witch-step))
+    '(loop witch-step)))))))
+; The call is the lead's; the answer, contrary, is another's, and comes
+; where the drums are cut.
+(op plays (kind how) here
+  (let call '(lead (loop (far theme))))
+  (let answer '(answer (loop (after 2 (low (mirror theme))))))
+  (if (is kind 'open)
+    (if (is how 'cold) '(lines ,call (bass (loop deep)))
+      (if (is how 'alone) '(lines (lead (far theme))) '(lines (held (build 4 (loop way))) (lead (far theme)))))
+  (if (is kind 'relief)
+    '(lines (held (loop way)) (bells (loop (phase ,(pick 5 7 9) 16 0 (high way)))) (lead (far (half-time theme))))
+  (if (is kind 'bridge)
+    '(lines (held (loop way)) ,answer (bass (loop deep)) (bells (loop (arp 1/2 (high way)))))
+  (if (is kind 'close)
+    (if (is how 'alone) '(lines (lead (leave 4 (far theme))))
+                        '(lines ,call (held (leave 4 (loop way))) (bass (loop deep))))
+  (if (is kind 'assault)
+    '(lines (kick (kick-under drums layer (low (low (roots way))))) (bass (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep)))) ,answer)
+  (if (is kind 'ride)
+    '(lines (lead (loop (developing changing 1 16 (far theme)))) (held (loop way)) (bass (loop deep)))
+  (if (is kind 'build)
+    '(lines ,call ,answer (bass (loop deep)))
+  (if (is kind 'switch)
+    '(lines ,call (bass (loop deep)))
+    '(lines (lead (loop theme)) ,answer (held (loop way)) (kick (kick-under drums layer (low (low (roots way))))) (bass (loop deep))))))))))))
+(op cut (kind) here
+  (if (is kind 'build) '(again 1/32)
+  (if (is kind 'assault) (pick '(stutter 8) 'backwards '(again 1/16))
+    '(stutter 4))))
+; Slow and haunted: the call alone or not, a ride, the half-time relief,
+; one way or another into a cut-up, a bridge, and the call whole at last.
+(op form () here
+  (let into (pick '(s (scene build plain ,(between 8 12)) (scene switch plain ,(between 10 14)))
+                  '(s (scene switch plain ,(between 10 14)))
+                  '(s (scene build plain ,(between 8 12)) (scene assault plain ,(between 8 12)))))
+  (let ending (pick '(s (scene assault plain ,(between 8 12)) (scene finale plain ,(between 18 28)))
+                  '(s (scene build plain ,(between 8 12)) (scene finale plain ,(between 18 28)))
+                  '(s (scene finale plain ,(between 22 30)))))
+  '(scenes
+    (scene open ,(pick 'alone 'fade 'alone 'cold) ,(between 10 18))
+    (scene ride plain ,(between 18 28))
+    (scene relief plain ,(between 12 20))
+    ,@into
+    (scene bridge ,(pick 'back 'gone 'back) ,(between 12 18))
+    ,@(pick '(s (scene relief plain ,(between 8 14))) '(s))
+    ,@ending
+    (scene close ,(pick 'alone 'fade 'tape) ,(between 8 14))))

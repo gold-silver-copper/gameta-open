@@ -221,8 +221,10 @@ pub struct Op {
     pub names: Rc<Names>,
 }
 
-/// The most expressions one song may evaluate, and how deep.
-const MOST: u32 = 400_000;
+/// The most expressions one song may evaluate, and how deep. (A long song cut
+/// up in every bar takes some 400,000, in a tenth of a second: this is for
+/// one that never ends.)
+const MOST: u32 = 2_000_000;
 const DEEPEST: u32 = 160;
 /// The most one song may write out by going round: copies of events, bars
 /// of tape, steps of a pattern or an arpeggio.

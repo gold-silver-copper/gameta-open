@@ -211,13 +211,32 @@ fn a_long_row_is_cut_after_a_bar_and_goes_on_under_its_string() {
 /// string with nowhere to break it, one that opens at the edge.
 #[test]
 fn a_row_with_nowhere_to_break_is_still_broken() {
-    for (before, letters) in [(8, 300), (0, 61), (57, 90), (58, 90), (59, 90), (60, 90), (75, 90)] {
-        let text = format!("{}\"{}\" (loop deep))", "(".repeat(before), "=".repeat(letters));
+    for (before, letters) in [
+        (8, 300),
+        (0, 61),
+        (57, 90),
+        (58, 90),
+        (59, 90),
+        (60, 90),
+        (75, 90),
+    ] {
+        let text = format!(
+            "{}\"{}\" (loop deep))",
+            "(".repeat(before),
+            "=".repeat(letters)
+        );
         let row: Vec<char> = text.chars().collect();
         let rows = crate::page::wrap(&row, 60);
         let said = |r: &[Vec<char>]| r.iter().flatten().filter(|c| !c.is_whitespace()).count();
-        assert_eq!(said(&rows), said(std::slice::from_ref(&row)), "{before} {letters}");
-        assert!(rows.iter().all(|r| r.len() <= 60), "{before} {letters}: {rows:?}");
+        assert_eq!(
+            said(&rows),
+            said(std::slice::from_ref(&row)),
+            "{before} {letters}"
+        );
+        assert!(
+            rows.iter().all(|r| r.len() <= 60),
+            "{before} {letters}: {rows:?}"
+        );
     }
 }
 
@@ -249,7 +268,7 @@ fn a_string_s_letters_light_one_sixteenth_at_a_time() {
                 .max_by_key(|l| l.depth);
             let Some(lit) = around else { continue };
             let want = steps
-                .at(((view.bar - lit.from) * 16.0).floor() as i64)
+                .at(page.step_at(steps.cells.len(), view.bar - lit.from))
                 .unwrap();
             let lit: Vec<Pos> = view.lit_letters().iter().map(|(p, ..)| *p).collect();
             assert!(
@@ -386,16 +405,89 @@ fn the_page_is_laid_out_at_every_size_through_the_song() {
 fn only_its_few_keys_ask_anything() {
     let mut view = View::new(Selection::Any, Arc::default());
     for c in "abcdefhijklmopqrstuvwxyz,./;'[]".chars() {
-        view.key(KeyCode::Char(c));
+        view.key(KeyCode::Char(c), false);
     }
     assert!(view.asked.is_empty() && !view.closed);
     for c in ['n', 'n', ' ', 'g'] {
-        view.key(KeyCode::Char(c));
+        view.key(KeyCode::Char(c), false);
     }
     let genre = Ask::Genre(Selection::Genre(GENRES[0]));
     assert_eq!(view.asked, [Ask::Next, Ask::Next, Ask::Toggle, genre]);
-    view.key(KeyCode::Esc);
+    view.key(KeyCode::Esc, false);
     assert!(view.closed);
+}
+
+#[test]
+fn busy_and_error_text_stay_visible_while_playing() {
+    let page = Arc::new(page(GENRES[0]));
+    let mut view = View::new(Selection::Genre(GENRES[0]), page);
+    view.bar = 4.0;
+    view.busy = "writing trap 7".into();
+    for [w, h] in [[120u16, 36], [80, 24]] {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal.draw(|f| view.draw(f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let text = tui::text(buf);
+        assert!(
+            text.contains("writing trap 7"),
+            "{w}x{h}: busy hidden while playing:\n{}",
+            text.lines().next().unwrap_or("")
+        );
+    }
+    view.busy.clear();
+    view.note = "trap 7: failed".into();
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let buf = terminal.backend().buffer();
+    let first_line: String = (0..120u16)
+        .map(|x| buf[(x, 0)].symbol().chars().next().unwrap_or(' '))
+        .collect();
+    let pos = first_line
+        .find("trap 7: failed")
+        .expect("error note visible while playing");
+    assert_eq!(
+        buf[(pos as u16, 0)].fg,
+        crate::view::ink::cell(crate::view::ink::ALERT),
+        "error note uses alert ink, not dim passed ink"
+    );
+}
+
+#[test]
+fn held_keys_do_not_repeat_next_pause_or_genre() {
+    use tui::crossterm::event::{Event, KeyEvent, KeyEventKind, KeyModifiers};
+    let mut view = View::new(Selection::Any, Arc::default());
+    for code in [
+        KeyCode::Char('n'),
+        KeyCode::Char('N'),
+        KeyCode::Char(' '),
+        KeyCode::Char('g'),
+        KeyCode::Char('G'),
+        KeyCode::Char('1'),
+        KeyCode::Esc,
+    ] {
+        let ev = Event::Key(KeyEvent::new_with_kind(
+            code,
+            KeyModifiers::NONE,
+            KeyEventKind::Repeat,
+        ));
+        view.event(&ev);
+    }
+    assert!(view.asked.is_empty(), "repeats asked: {:?}", view.asked);
+    assert!(!view.closed, "repeat Esc must not close");
+    for code in [
+        KeyCode::Char('-'),
+        KeyCode::Char('='),
+        KeyCode::Up,
+        KeyCode::Down,
+    ] {
+        let ev = Event::Key(KeyEvent::new_with_kind(
+            code,
+            KeyModifiers::NONE,
+            KeyEventKind::Repeat,
+        ));
+        view.event(&ev);
+    }
+    assert_eq!(view.asked.len(), 4, "volume repeats still work");
 }
 
 #[test]
@@ -408,7 +500,10 @@ fn stations_name_every_genre_and_a_song_is_its_number() {
         assert!((0..50).any(|n| Selection::Any.tune(n).genre == genre));
         let t = Selection::Genre(genre).tune(3);
         let mut tapes = compose::pattern::lower::Tapes::default();
-        let (a, b) = (t.write(&mut tapes).unwrap(), t.write(&mut tapes).unwrap());
+        let (a, b) = (
+            t.write(false, &mut tapes).unwrap(),
+            t.write(false, &mut tapes).unwrap(),
+        );
         let piece = |t: Tune| compose::vau::piece(t.genre, t.number).unwrap();
         assert!(
             piece(t).score == piece(t).score,
@@ -430,8 +525,8 @@ fn the_audio_paths_allocate_nothing_across_a_song_change() {
     let begun = Arc::new(AtomicBool::new(true));
     let (mut feeder, mut tap) = split(deck, stats.clone(), rate, begun);
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let [a, b] =
-        [GENRES[0], GENRES[1]].map(|g| Selection::Genre(g).tune(1).write(&mut tapes).unwrap());
+    let [a, b] = [GENRES[0], GENRES[1]]
+        .map(|g| Selection::Genre(g).tune(1).write(true, &mut tapes).unwrap());
     host.seek_at(&a.song, EngineFrame(0), SongFrame(0)).unwrap();
     let bar = radio::Sheet::frames_per_bar(&a.sheet) as u64;
     host.seek_at(&b.song, EngineFrame(bar), SongFrame(0))
@@ -504,7 +599,7 @@ fn the_screen_as_text() {
     let bar: f64 = words[2].parse().unwrap();
     let (w, h) = words[3].split_once('x').unwrap();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let page = Arc::new(genre.write(&mut tapes).unwrap().sheet);
+    let page = Arc::new(genre.write(false, &mut tapes).unwrap().sheet);
     let mut view = View::new(Selection::Any, page);
     view.bar = bar;
     let mut terminal =
@@ -514,4 +609,809 @@ fn the_screen_as_text() {
         view.listen(0.0);
     }
     println!("{}", tui::text(terminal.backend().buffer()));
+}
+
+#[test]
+fn odd_meter_songs_land_and_count_real_bars() {
+    use radio::Sheet;
+
+    let find = |genres: &[&'static str], needle: &str| {
+        for &genre in genres {
+            for number in 1..=64u64 {
+                let piece = compose::vau::piece(genre, number).unwrap();
+                if piece.page.contains(needle) {
+                    return (genre, number, piece);
+                }
+            }
+        }
+        panic!("no song found with {needle} in {genres:?}");
+    };
+
+    for (genres, needle, expected_meter) in [
+        (&["black metal", "dungeon synth"][..], "(meter 3/4)", 0.75),
+        (&["breakcore", "thall"][..], "(meter 7/8)", 0.875),
+    ] {
+        let (genre, number, piece) = find(genres, needle);
+        let page = Arc::new(Page::of(Tune { genre, number }, &piece));
+        let rate = f64::from(compose::pattern::lower::RATE);
+        let whole_bar = 4.0 * 60.0 / page.bpm * rate;
+        let real_bar = expected_meter * whole_bar;
+        assert!(
+            (page.meter - expected_meter).abs() < 1e-9,
+            "{genre} {number}: meter {}",
+            page.meter
+        );
+        assert!(
+            (page.frames_per_bar() - real_bar).abs() < 1e-6,
+            "{genre} {number}: frames_per_bar {} != {real_bar}",
+            page.frames_per_bar()
+        );
+        let expected_total = piece.score.chart.end.to_f64() * whole_bar;
+        let actual_total = page.bars() * page.frames_per_bar();
+        assert!(
+            (actual_total - expected_total).abs() < 1.0,
+            "{genre} {number}: total frames {actual_total} != {expected_total}"
+        );
+        // Next lands on real barlines (not 4/4 whole-note boundaries).
+        let soon = (0.5 * real_bar).round() as u64;
+        let landed = radio::conductor::next_bar_after(0, soon, page.frames_per_bar());
+        assert_eq!(
+            landed,
+            real_bar.round() as u64,
+            "{genre} {number}: first bar"
+        );
+        assert!(
+            (landed as f64 - whole_bar).abs() > 0.05 * rate,
+            "{genre} {number}: landed on 4/4 bar instead of {needle}"
+        );
+        let second = radio::conductor::next_bar_after(
+            0,
+            (1.5 * real_bar).round() as u64,
+            page.frames_per_bar(),
+        );
+        assert_eq!(
+            second,
+            (2.0 * real_bar).round() as u64,
+            "{genre} {number}: second bar"
+        );
+        // Header counts real musical bars, not 4/4 whole-note bars.
+        let real_total = (piece.score.chart.end.to_f64() / expected_meter).ceil() as u64;
+        let whole_total = piece.score.chart.end.to_f64().ceil() as u64;
+        assert!(real_total > whole_total, "{genre} {number}");
+        let mut view = View::new(Selection::Genre(genre), page.clone());
+        view.bar = 2.0;
+        let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+        terminal.draw(|f| view.draw(f)).unwrap();
+        let screen = tui::text(terminal.backend().buffer());
+        let want = format!("bar 3 of {real_total}");
+        assert!(
+            screen.contains(&want),
+            "{genre} {number}: header missing {want:?}:\n{}",
+            screen.lines().next().unwrap_or("")
+        );
+    }
+}
+
+#[test]
+fn any_station_never_repeats_a_genre_and_fixed_stations_advance() {
+    use radio::route::{Ask, Route, Station};
+    let mut cur = Station::at(Selection::Any, 1);
+    for _ in 0..80 {
+        let next = cur.next(None, None);
+        assert_ne!(
+            cur.tune.genre, next.tune.genre,
+            "Any repeated genre {} -> {}",
+            cur.tune.number, next.tune.number
+        );
+        cur = next;
+    }
+    // Also through Route with committed/uncommitted double-Next.
+    for accepted in [false, true] {
+        let initial = Station::at(Selection::Any, 1);
+        let mut route = Route::new(initial);
+        route.commit(route.wanted().unwrap());
+        route.hear();
+        route.ask(Ask::Next);
+        let first = route.wanted().unwrap();
+        assert_ne!(first.station.tune.genre, initial.tune.genre);
+        if accepted {
+            route.commit(first);
+        }
+        route.ask(Ask::Next);
+        let second = route.wanted().unwrap();
+        assert_ne!(second.station.tune.genre, first.station.tune.genre);
+        assert_ne!(second.station.tune.genre, initial.tune.genre);
+    }
+    for &genre in GENRES.iter() {
+        let here = Station::at(Selection::Genre(genre), 1);
+        let next = here.next(None, None);
+        assert_eq!(next.tune.genre, genre);
+        assert!(next.tune.number > here.tune.number);
+    }
+}
+
+#[test]
+fn strip_shows_clock_chord_form_and_real_audio_player_levels() {
+    crate::meter::reset();
+    let tune = Selection::Genre(GENRES[0]).tune(1);
+    let w = tune
+        .write(true, &mut compose::pattern::lower::Tapes::default())
+        .unwrap();
+    let page = Arc::new(w.sheet);
+    assert!(page.seconds() > 10.0, "song has real duration");
+    assert!(!page.sections.is_empty(), "song has sections");
+    assert!(
+        !page.chords.is_empty(),
+        "song publishes symbolic chords from ground"
+    );
+    // Render real audio into the per-player peak meters.
+    let rate = compose::pattern::lower::RATE;
+    let (mut host, engine) = synth::mixer::Host::new(&radio::sound::engine_config(rate)).unwrap();
+    let stats = Stats::new(1.0);
+    let mut deck = Deck::new(engine, stats, rate, |_| {});
+    let fpb = radio::Sheet::frames_per_bar(page.as_ref());
+    let at_bar = 4.0f64.min(page.bars * 0.5);
+    let land = 4 * synth::song::Q as u64;
+    host.seek_at(&w.song, EngineFrame(land), SongFrame(0))
+        .unwrap();
+    let target = (at_bar * fpb).round() as usize;
+    let window = ((0.08 * f64::from(rate)).round() as usize).max(synth::song::Q);
+    let mut block = [0.0f32; 2 * synth::song::Q];
+    for _ in 0..(land as usize + target).div_ceil(synth::song::Q) {
+        deck.fill(&mut block);
+        host.drain();
+    }
+    crate::meter::reset();
+    for _ in 0..window.div_ceil(synth::song::Q) {
+        deck.fill(&mut block);
+        host.drain();
+    }
+    let levels: Vec<f32> = (0..page.players.len().min(crate::meter::SLOTS))
+        .map(crate::meter::take_peak)
+        .collect();
+    assert!(
+        levels.iter().any(|&l| l > 0.01),
+        "real audio drives at least one player level tick: {levels:?}"
+    );
+    let mut view = View::new(Selection::Genre(GENRES[0]), page.clone());
+    view.bar = at_bar;
+    view.player_levels = levels;
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let strip_line: String = (0..120u16)
+        .map(|x| {
+            terminal.backend().buffer()[(x, 1)]
+                .symbol()
+                .chars()
+                .next()
+                .unwrap_or(' ')
+        })
+        .collect();
+    assert!(
+        strip_line.contains('/') && strip_line.contains(':'),
+        "strip missing clock: {strip_line:?}"
+    );
+    if let Some(chord) = page.chord(at_bar) {
+        assert!(
+            !chord.contains('?') && strip_line.contains(chord),
+            "strip missing sounding chord {chord:?}: {strip_line:?}"
+        );
+    }
+    assert!(view.form_rect.width >= 10, "form strip laid out");
+    assert!(view.meters_rect.width >= 2, "player ticks laid out");
+    let px = |r: Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 10.0,
+            f32::from(r.y) * 20.0,
+            f32::from(r.width) * 10.0,
+            f32::from(r.height) * 20.0,
+        )
+    };
+    let mut paint = gpu::Paint::new(px(Rect::new(0, 0, 120, 36)), 1.0);
+    view.over(&px, &mut paint);
+    let has_in = |pr: gpu::Rect| {
+        paint.marks.iter().any(|m| {
+            m.corners().any(|[x, y]| {
+                x >= pr.x - 1.0
+                    && x <= pr.x + pr.w + 1.0
+                    && y >= pr.y - 1.0
+                    && y <= pr.y + pr.h + 1.0
+            })
+        })
+    };
+    assert!(has_in(px(view.form_rect)), "form timeline painted");
+    assert!(has_in(px(view.meters_rect)), "player level ticks painted");
+}
+
+#[test]
+fn narrow_window_with_seven_plus_genres_keeps_all_controls_clickable() {
+    let page = Arc::new(page(GENRES[0]));
+    let mut stations: Vec<Selection> = Selection::all().collect();
+    stations.push(Selection::Genre("baroque"));
+    stations.push(Selection::Genre("ambient"));
+    assert!(stations.len() >= 9, "any + 8 genres");
+    let mut view = View::new(Selection::Any, page);
+    view.playing = true;
+    view.bar = 2.0;
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|f| view.draw_with_stations(f, &stations))
+        .unwrap();
+    let screen = Rect::new(0, 0, 80, 24);
+    for (r, act) in view.hits() {
+        assert!(r.width > 0 && r.height > 0, "empty hit rect for {act:?}");
+        assert_eq!(
+            screen.intersection(*r),
+            *r,
+            "hit rect {r:?} for {act:?} clipped outside 80x24"
+        );
+    }
+    let picks: Vec<_> = view
+        .hits()
+        .iter()
+        .filter_map(|(_, a)| match a {
+            Act::Pick(s) => Some(*s),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(picks, stations, "every genre stays clickable at 80x24");
+    assert!(
+        view.hits().iter().any(|(_, a)| *a == Act::Next),
+        "Next stays clickable at 80x24"
+    );
+    assert!(
+        view.hits().iter().any(|(_, a)| *a == Act::Toggle),
+        "pause stays clickable while playing at 80x24"
+    );
+    for (i, (a, _)) in view.hits().iter().enumerate() {
+        for (b, _) in view.hits().iter().skip(i + 1) {
+            assert!(
+                a.intersection(*b).is_empty(),
+                "overlapping hit rects {a:?} and {b:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn cli_parses_export_seconds_and_null_rate() {
+    let args = |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+    let exp = crate::parse(&args("--genre trap --export out.wav --seconds 6")).unwrap();
+    assert_eq!(exp.job, crate::Job::Export("out.wav".into()));
+    assert_eq!(exp.seconds, Some(6.0));
+
+    let null = crate::parse(&args("--device null --null-rate 48000 --headless 1 --soak")).unwrap();
+    assert_eq!(null.device, radio::sound::Device::Null(Some(48_000)));
+    assert_eq!(null.job, crate::Job::Headless(1.0));
+    assert!(null.soak);
+
+    assert!(crate::parse(&args("--seconds 5 --headless 1")).is_err());
+    assert!(crate::parse(&args("--null-rate 48000 --headless 1")).is_err());
+    assert!(crate::parse(&args("--device null --null-rate 0 --headless 1")).is_err());
+    assert!(crate::parse(&args("--export a.wav --headless 1")).is_err());
+}
+
+#[test]
+fn pictured_renders_real_audio_into_levels() {
+    let tune = Selection::Genre(GENRES[0]).tune(1);
+    let app = crate::live::pictured(tune, 8.0).unwrap();
+    assert!(
+        app.view.level > 0.01,
+        "screenshot master level must reflect real audio, got {}",
+        app.view.level
+    );
+    assert!(
+        app.view.player_levels.iter().any(|&l| l > 0.01),
+        "screenshot player ticks must reflect real audio, got {:?}",
+        app.view.player_levels
+    );
+}
+
+#[test]
+fn export_writes_non_silent_wav_and_refuses_overwrite() {
+    let unique = format!(
+        "vau-export-test-{}-{}.wav",
+        std::process::id(),
+        std::time::UNIX_EPOCH
+            .elapsed()
+            .unwrap_or_default()
+            .as_nanos()
+    );
+    let path = std::env::temp_dir().join(unique);
+    let tune = Selection::Genre(GENRES[0]).tune(1);
+    crate::export(tune, &path, Some(1.0)).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.len() > 44, "wav must contain audio frames");
+    assert_eq!(&bytes[..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WAVE");
+    assert!(
+        bytes[44..].iter().any(|&b| b != 0),
+        "exported wav must not be all silence"
+    );
+    assert!(
+        crate::export(tune, &path, Some(1.0)).is_err(),
+        "export must refuse to overwrite an existing file"
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn song_chords_loads_books_from_shelf() {
+    // A page that genuinely relies on `(use "hymn")` (`hymn-chords` lives in
+    // the "hymn" book on `compose::vau::shelf`): without the shelf loader
+    // `facts` fails, while `song_chords` resolves the chords.
+    let page = r#"
+(use "hymn")
+(song shelf-test
+  (bpm 96)
+  (key d dorian)
+  (seed 1)
+  (players (held pad (level 0)))
+  (section 4 open 0.4
+    (over hymn-chords)
+    (held (loop hymn-chords))))
+"#;
+    assert!(
+        compose::vau::facts::facts("page", page, |_| None).is_err(),
+        "without shelf loader, (use \"hymn\") must fail"
+    );
+    let chords = crate::page::song_chords(page, 1.0);
+    assert!(
+        chords.len() >= 3,
+        "page using a book from shelf must resolve chords, got {chords:?}"
+    );
+    assert!(
+        chords
+            .iter()
+            .all(|(_, c)| !c.is_empty() && !c.contains('?')),
+        "invalid chord symbols: {chords:?}"
+    );
+    // Measure the extra evaluation cost of `song_chords` across all genres.
+    let mut total_us = 0u128;
+    let mut per_genre = Vec::new();
+    for &genre in GENRES.iter() {
+        let piece = compose::vau::piece(genre, 1).unwrap();
+        let t = std::time::Instant::now();
+        let c = crate::page::song_chords(&piece.page, 1.0);
+        let us = t.elapsed().as_micros();
+        total_us += us;
+        per_genre.push(format!("{genre}={}us({}ch)", us, c.len()));
+    }
+    eprintln!(
+        "DIAG song_chords cost: mean={}us [{}]",
+        total_us / GENRES.len() as u128,
+        per_genre.join(", ")
+    );
+}
+
+#[test]
+fn style_lookup_matches_compose_and_caches_next_lookahead() {
+    use radio::route::Station;
+    for &genre in GENRES.iter() {
+        for n in 1..=4u64 {
+            assert_eq!(
+                crate::band::style(genre, n),
+                compose::vau::style(genre, n),
+                "{genre} {n}"
+            );
+        }
+    }
+    // Measure one cold Next and one warm Next across every genre and Any.
+    let mut report = Vec::new();
+    for &genre in GENRES.iter() {
+        let t0 = std::time::Instant::now();
+        let s1 = Station::at(Selection::Genre(genre), 200);
+        let s2 = s1.next(None, None);
+        let cold_us = t0.elapsed().as_micros();
+        let t1 = std::time::Instant::now();
+        let s2_again = s1.next(None, None);
+        let warm_us = t1.elapsed().as_micros();
+        assert_eq!(s2, s2_again);
+        assert_eq!(s2.tune.genre, genre);
+        assert!(s2.tune.number > s1.tune.number);
+        report.push(format!("{genre}:cold={cold_us}us/warm={warm_us}us"));
+    }
+    let t0 = std::time::Instant::now();
+    let any1 = Station::at(Selection::Any, 200);
+    let any2 = any1.next(None, None);
+    let any_us = t0.elapsed().as_micros();
+    assert_ne!(any1.tune.genre, any2.tune.genre);
+    eprintln!("DIAG Next cost: any={any_us}us [{}]", report.join(", "));
+}
+
+#[test]
+fn silent_players_read_zero_while_active_players_move_across_every_genre() {
+    use compose::pattern::score::Part;
+
+    struct Measured {
+        piece: compose::vau::Piece,
+        page: Arc<Page>,
+        parts: Vec<String>,
+        slots: Vec<Option<u16>>,
+        peaks: Vec<f32>,
+    }
+
+    /// Last sounding note/stroke end (in real bars) strictly before `before_bar`
+    /// across every score part mapped to `slot`.
+    fn last_end_bar(
+        piece: &compose::vau::Piece,
+        slots: &[Option<u16>],
+        slot: usize,
+        before_bar: f64,
+        meter: f64,
+    ) -> Option<f64> {
+        let mut latest: Option<f64> = None;
+        let mut bump = |end_bar: f64| {
+            latest = Some(latest.map_or(end_bar, |prev| prev.max(end_bar)));
+        };
+        for (pi, (_, part)) in piece.score.parts().iter().enumerate() {
+            if slots.get(pi).copied().flatten() != Some(slot as u16) {
+                continue;
+            }
+            match part {
+                Part::Kit(kit) => {
+                    for n in &kit.notes {
+                        let at = n.at.to_f64() / meter;
+                        if at < before_bar {
+                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
+                        }
+                    }
+                }
+                Part::Guitars(g) => {
+                    for n in &g.notes {
+                        let at = n.at.to_f64() / meter;
+                        if at < before_bar {
+                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
+                        }
+                    }
+                }
+                Part::Wobble(w) => {
+                    for n in &w.notes {
+                        let at = n.at.to_f64() / meter;
+                        if at < before_bar {
+                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
+                        }
+                    }
+                }
+                Part::Pads(p) => {
+                    for n in &p.notes {
+                        let at = n.at.to_f64() / meter;
+                        if at < before_bar {
+                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
+                        }
+                    }
+                }
+                Part::Voiced { voice, .. } => {
+                    for (at_q, len_q, _) in voice.placed() {
+                        let at = at_q.to_f64() / meter;
+                        if at < before_bar {
+                            bump((at_q.to_f64() + len_q.to_f64()) / meter);
+                        }
+                    }
+                }
+                Part::Tape { tape, .. } => {
+                    for c in &tape.phrases {
+                        for play in &c.plays {
+                            let at =
+                                (c.at.to_f64() + c.step.to_f64() * f64::from(play.step)) / meter;
+                            let end = (c.at.to_f64()
+                                + c.step.to_f64() * f64::from(play.step + play.steps))
+                                / meter;
+                            if at < before_bar {
+                                bump(end);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        latest
+    }
+
+    let rate = compose::pattern::lower::RATE;
+    let measure_bars = |tune: Tune, bars: &[f64]| -> (Measured, Vec<Vec<f32>>) {
+        let piece = compose::vau::piece(tune.genre, tune.number).unwrap();
+        let page = Arc::new(Page::of(tune, &piece));
+        let parts: Vec<String> = piece
+            .score
+            .parts()
+            .iter()
+            .map(|(n, _)| (*n).to_owned())
+            .collect();
+        let slots = crate::meter::slots_for(&piece.score, &page.players);
+        let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
+            crate::meter::tap(&slots, s, sound, k)
+        };
+        let (song, _) = compose::pattern::lower::lower_seen(
+            &piece.score,
+            Some(&tap as compose::pattern::lower::PartTap<'_>),
+            &mut compose::pattern::lower::Tapes::default(),
+        )
+        .unwrap();
+        let fpb = radio::Sheet::frames_per_bar(page.as_ref()).max(1.0);
+        let window_frames = ((0.08 * f64::from(rate)).round() as usize).max(synth::song::Q);
+        let (mut host, engine) =
+            synth::mixer::Host::new(&radio::sound::engine_config(rate)).unwrap();
+        let stats = Stats::new(1.0);
+        let mut deck = Deck::new(engine, stats, rate, |_| {});
+        let land = 4 * synth::song::Q as u64;
+        // Always seek to SongFrame(0) just like live playback and pictured(),
+        // so stateful instruments (e.g. CellistNode) stay in sync.
+        host.seek_at(&song, EngineFrame(land), SongFrame(0))
+            .unwrap();
+        let mut block = [0.0f32; 2 * synth::song::Q];
+        let mut cur_frames = 0usize;
+        let mut advance_to = |dest: usize| -> usize {
+            let need = dest.saturating_sub(cur_frames);
+            let steps = need.div_ceil(synth::song::Q);
+            for _ in 0..steps {
+                deck.fill(&mut block);
+                host.drain();
+            }
+            cur_frames += steps * synth::song::Q;
+            cur_frames
+        };
+        let n = page.players.len().min(crate::meter::SLOTS);
+        let mut samples = Vec::with_capacity(bars.len());
+        for &at_bar in bars {
+            let target = land as usize + (at_bar * fpb).round() as usize;
+            let now = advance_to(target);
+            crate::meter::reset();
+            advance_to(now + window_frames);
+            samples.push((0..n).map(crate::meter::take_peak).collect::<Vec<f32>>());
+        }
+        let peaks = samples.first().cloned().unwrap_or_default();
+        (
+            Measured {
+                piece,
+                page,
+                parts,
+                slots,
+                peaks,
+            },
+            samples,
+        )
+    };
+
+    /// True if any `Part::Voiced` mapped to `slot` plays near the opening
+    /// (bars `0..1`), where a broken non-zero seek on a pre-planned player
+    /// (e.g. `CellistNode`) would replay it over a later silent bar.
+    fn has_voiced_opening(
+        piece: &compose::vau::Piece,
+        slots: &[Option<u16>],
+        slot: usize,
+        meter: f64,
+    ) -> bool {
+        piece
+            .score
+            .parts()
+            .iter()
+            .enumerate()
+            .any(|(pi, (_, part))| {
+                if slots.get(pi).copied().flatten() != Some(slot as u16) {
+                    return false;
+                }
+                let Part::Voiced { voice, .. } = part else {
+                    return false;
+                };
+                voice
+                    .placed()
+                    .iter()
+                    .any(|(at_q, _, _)| at_q.to_f64() / meter < 1.0)
+            })
+    }
+
+    // Real numbered songs of EVERY genre:
+    // - Active players move (> 0.005).
+    // - Silent players whose last score stroke/note ended >= 4.5s ago (past Kit::TAIL = 4s
+    //   and synth release tails) read 0 (< 0.005), preferring players that played earlier so
+    //   stale voices / seek faults are caught.
+    // - Any player with no line at `bar` still inside a real stroke's tail (< 4.5s) must
+    //   decay cleanly over the next bar rather than playing new notes.
+    #[derive(Clone)]
+    struct BarCase {
+        tune: Tune,
+        bar: f64,
+        past_tail: Vec<usize>,
+        active: Vec<usize>,
+    }
+
+    const TAIL_SECS: f64 = 4.5;
+    let mut checked_genres = 0usize;
+    let mut played_earlier_checks = 0usize;
+    let mut pictured_voiced: Option<BarCase> = None;
+    let mut pictured_fallback: Option<BarCase> = None;
+
+    for &genre in GENRES.iter() {
+        let mut best_played: Option<BarCase> = None;
+        let mut best_any: Option<BarCase> = None;
+        'search: for number in 1..=16u64 {
+            let tune = Selection::Genre(genre).tune(number);
+            let piece = compose::vau::piece(genre, number).unwrap();
+            let page = Page::of(tune, &piece);
+            let slots = crate::meter::slots_for(&piece.score, &page.players);
+            let bar_secs = radio::Sheet::frames_per_bar(&page) / f64::from(rate);
+            for bar_i in 3..(page.bars.floor() as usize).saturating_sub(2) {
+                let b = bar_i as f64;
+                let mut past_tail = Vec::new();
+                let mut active = Vec::new();
+                let mut had_played_earlier = false;
+                let mut had_voiced_opening = false;
+                for (k, _) in page.players.iter().enumerate().take(crate::meter::SLOTS) {
+                    let ink = Some(k as u8);
+                    let lit_now = page
+                        .lits
+                        .iter()
+                        .any(|l| l.ink == ink && l.from <= b + 0.05 && b + 0.15 <= l.to);
+                    let lit_around = page
+                        .lits
+                        .iter()
+                        .any(|l| l.ink == ink && l.to > b - 0.1 && l.from < b + 1.2)
+                        || page
+                            .shifts
+                            .iter()
+                            .any(|s| s.ink == ink && s.to > b - 0.1 && s.from < b + 1.2);
+                    if lit_now {
+                        active.push(k);
+                    } else if !lit_around {
+                        let last = last_end_bar(&piece, &slots, k, b + 1.2, page.meter);
+                        if last.is_none_or(|end| (b - end) * bar_secs >= TAIL_SECS) {
+                            if last.is_some() {
+                                had_played_earlier = true;
+                                if has_voiced_opening(&piece, &slots, k, page.meter) {
+                                    had_voiced_opening = true;
+                                }
+                            }
+                            past_tail.push(k);
+                        }
+                    }
+                }
+                if !past_tail.is_empty() && !active.is_empty() {
+                    let case = BarCase {
+                        tune,
+                        bar: b,
+                        past_tail,
+                        active,
+                    };
+                    if had_voiced_opening && pictured_voiced.is_none() {
+                        pictured_voiced = Some(case.clone());
+                    }
+                    if had_played_earlier {
+                        if pictured_fallback.is_none() {
+                            pictured_fallback = Some(case.clone());
+                        }
+                        best_played = Some(case);
+                        break 'search;
+                    }
+                    if best_any.is_none() {
+                        best_any = Some(case);
+                    }
+                }
+            }
+        }
+        let had_earlier = best_played.is_some();
+        let Some(BarCase {
+            tune,
+            bar,
+            past_tail,
+            active,
+        }) = best_played.or(best_any)
+        else {
+            panic!(
+                "{genre}: could not find a bar with a past-tail silent player and an active player"
+            );
+        };
+        if had_earlier {
+            played_earlier_checks += 1;
+        }
+        let (m, samples) = measure_bars(tune, &[bar, bar + 1.0]);
+        let bar_secs = radio::Sheet::frames_per_bar(m.page.as_ref()) / f64::from(rate);
+        let active_max = active
+            .iter()
+            .filter_map(|&k| m.peaks.get(k).copied())
+            .fold(0.0f32, f32::max);
+        assert!(
+            active_max > 0.005,
+            "{genre} {} @ bar {bar}: active players {:?} were silent: peaks={:?} players={:?} parts={:?} slots={:?}",
+            tune.number,
+            active,
+            m.peaks,
+            m.page.players,
+            m.parts,
+            m.slots
+        );
+        for &k in &past_tail {
+            let p = m.peaks.get(k).copied().unwrap_or(0.0);
+            assert!(
+                p < 0.005,
+                "{genre} {} @ bar {bar}: player {} ({:?}) had no line or stroke for >= {TAIL_SECS}s yet meter read {p:.5}! peaks={:?} players={:?} parts={:?} slots={:?}",
+                tune.number,
+                k,
+                m.page.players.get(k),
+                m.peaks,
+                m.page.players,
+                m.parts,
+                m.slots
+            );
+        }
+        // Any other player silent across [bar, bar + 1.1] that is still inside a
+        // real stroke's tail must decay over that bar.
+        let later = samples.get(1).map_or(&[][..], Vec::as_slice);
+        for (k, _) in m.page.players.iter().enumerate().take(crate::meter::SLOTS) {
+            let ink = Some(k as u8);
+            let lit_span = m
+                .page
+                .lits
+                .iter()
+                .any(|l| l.ink == ink && l.to > bar && l.from < bar + 1.15)
+                || m.page
+                    .shifts
+                    .iter()
+                    .any(|s| s.ink == ink && s.to > bar && s.from < bar + 1.15);
+            if lit_span || past_tail.contains(&k) {
+                continue;
+            }
+            let p0 = m.peaks.get(k).copied().unwrap_or(0.0);
+            let p1 = later.get(k).copied().unwrap_or(0.0);
+            let last = last_end_bar(&m.piece, &m.slots, k, bar + 1.15, m.page.meter);
+            if p0 >= 0.005
+                && let Some(end) = last
+                && end <= bar
+            {
+                let dt_later = (bar + 1.0 - end) * bar_secs;
+                assert!(
+                    p1 <= p0 + 1e-4 && (dt_later < TAIL_SECS || p1 < 0.005),
+                    "{genre} {} @ bar {bar}: player {} ({:?}) tail failed to decay: p({bar})={p0:.5} -> p({})={p1:.5}, last={last:?}",
+                    tune.number,
+                    k,
+                    m.page.players.get(k),
+                    bar + 1.0
+                );
+            }
+        }
+        checked_genres += 1;
+    }
+    assert_eq!(checked_genres, GENRES.len());
+    assert!(
+        played_earlier_checks > 0,
+        "at least one genre must check a silent player that played earlier"
+    );
+
+    // Also drive the screenshot path (`live::pictured`) on a real song where a
+    // player played earlier (preferring a voiced player that opened at bar 0)
+    // and is now silent past its tail: this catches seek faults like a
+    // pre-planned bowed part replaying bar 0 at a later bar.
+    let BarCase {
+        tune,
+        bar,
+        past_tail,
+        active,
+    } = pictured_voiced
+        .or(pictured_fallback)
+        .expect("a real song with a player that played earlier and later falls silent");
+    let app = crate::live::pictured(tune, bar).unwrap();
+    let active_max = active
+        .iter()
+        .filter_map(|&k| app.view.player_levels.get(k).copied())
+        .fold(0.0f32, f32::max);
+    assert!(
+        active_max > 0.005,
+        "pictured {} {} @ bar {bar}: active players {:?} were silent: {:?}",
+        tune.genre,
+        tune.number,
+        active,
+        app.view.player_levels
+    );
+    for &k in &past_tail {
+        let p = app.view.player_levels.get(k).copied().unwrap_or(0.0);
+        assert!(
+            p < 0.005,
+            "pictured {} {} @ bar {bar}: player {} ({:?}) played earlier and has been silent >= {TAIL_SECS}s yet meter read {p:.5}! levels={:?}",
+            tune.genre,
+            tune.number,
+            k,
+            app.view.page.players.get(k),
+            app.view.player_levels
+        );
+    }
 }
