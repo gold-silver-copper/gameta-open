@@ -2,7 +2,8 @@
 ; was done to it. A figure (a stutter that ends bar two, a roll that ends bar
 ; four) is said, added to, swallowed at half speed, and said backwards. The
 ; sub is never told any of this: it listens to the cuts, gets out of their
-; way, and lands where the tape runs again.
+; way, and lands where the tape runs again. Each figure stands over the
+; section that plays it.
 (phrase way (chords (1 2) (6 2) (4 2) (5 1 major) (7 1)))
 (phrase hook
   (tune (5 3/2) (4 1/2) (3 1) (1 1) (5 3/2) (8 1/2) (7 2)
@@ -24,30 +25,6 @@
 (let gasp (vau ('m) here
   (let stop (brake (take (/ (the bars here) 2) (eval m here))))
   (seq stop (backwards stop))))
-; The figure.
-(phrase cuts
-  (on 7/4 2 (again 1/32)
-  (on 15/4 4 (roll 7 0.86 1.3)
-    amen)))
-; The figure, and between its halves threes against the four.
-(phrase more-cuts
-  (on 5/2 3 threes
-  (on 3/4 1 backwards
-    cuts)))
-; The figure taken over by the other reel, falling downstairs into its stop.
-(phrase torn
-  (on 7/2 4 brake
-  (on 3 7/2 staircase
-  (swap 2 5/2 stomp
-  (on 5/4 3/2 (gate 4 1/2)
-    cuts)))))
-; All of it at once.
-(phrase wreck
-  (on 7/2 4 sink
-  (on 11/4 3 (roll 9 0.8 -1.5)
-  (on 1 5/4 (crush 5 10)
-  (swap 1 3/2 stomp
-    more-cuts)))))
 (phrase deep (pulse "X--x--x---x-x---" (roots (low (low (low way))))))
 (phrase bed (bottom (low (low (low way)))))
 (song razor-psalm
@@ -62,12 +39,29 @@
     (held dark-pads (level 1) (room -7))
     (keys epiano (level 2) (pan -0.25) (room -10))
     (wind noise (level -8) (room -12)))
+  ; The figure.
+  (phrase cuts
+    (on 7/4 2 (again 1/32)
+    (on 15/4 4 (roll 7 0.86 1.3)
+      amen)))
   ; The tape alone, small and far, and the first cut anyone hears.
   (section 8 open 0.3 (over way)
     (keys (arp 1/2 way)) (at 5 (break (crush 7 12 cuts))))
   (section 8 rise 0.5 (over way)
     (break (loop cuts)) (keys (arp 1/2 way)) (held (low way)) (lead (far (take 6 hook)))
     (wind (rise 8)))
+  ; The figure, and between its halves threes against the four.
+  (phrase more-cuts
+    (on 5/2 3 threes
+    (on 3/4 1 backwards
+      cuts)))
+  ; The figure taken over by the other reel, falling downstairs into its stop.
+  (phrase torn
+    (on 7/2 4 brake
+    (on 3 7/2 staircase
+    (swap 2 5/2 stomp
+    (on 5/4 3/2 (gate 4 1/2)
+      cuts)))))
   (section 16 full 0.95 (over way)
     (break (seq cuts more-cuts cuts torn))
     (sub (dodge (seq cuts more-cuts cuts torn) (loop deep)))
@@ -80,6 +74,13 @@
   (section 8 full 0.85 (over way)
     (break (stretch 2 torn)) (sub (dodge (stretch 2 torn) bed))
     (growl (pulse "X-----X---X-X---" (roots (low (low way))))) (held (low way)) (wind (fall 1)))
+  ; All of it at once.
+  (phrase wreck
+    (on 7/2 4 sink
+    (on 11/4 3 (roll 9 0.8 -1.5)
+    (on 1 5/4 (crush 5 10)
+    (swap 1 3/2 stomp
+      more-cuts)))))
   (section 16 full 1 (over way)
     (break (seq more-cuts wreck (backwards cuts) wreck))
     (sub (dodge (seq more-cuts wreck (backwards cuts) wreck) (loop deep)))
