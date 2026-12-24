@@ -5,6 +5,7 @@ use crate::pattern::time::Q;
 
 mod tape;
 mod worlds;
+mod worlds_a;
 
 const HYMN: &str = include_str!("../../songs/hymn.vau");
 const SONGS: [(&str, &str); 2] = [

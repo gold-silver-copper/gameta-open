@@ -5,14 +5,20 @@ use super::read::{Fault, Form, Node, page, read};
 use std::rc::Rc;
 
 /// The draw and the books it can name come from one shelf.
-pub(super) const WORLDS: &[(&str, &str)] =
-    &[("original", include_str!("../../songs/worlds/original.vau"))];
+pub(super) const WORLDS: &[(&str, &str)] = &[
+    ("metal", include_str!("../../songs/worlds/metal.vau")),
+    ("gaze", include_str!("../../songs/worlds/gaze.vau")),
+    ("war", include_str!("../../songs/worlds/war.vau")),
+    ("witch", include_str!("../../songs/worlds/witch.vau")),
+    ("dark", include_str!("../../songs/worlds/dark.vau")),
+];
 
 /// A book by its name.
 pub fn shelf(name: &str) -> Option<String> {
     let text = match name {
         "hymn" => include_str!("../../songs/hymn.vau"),
         "craft" => include_str!("../../songs/craft.vau"),
+        "scene" => include_str!("../../songs/scene.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
         "dungeon-synth" => include_str!("../../songs/dungeon-synth.vau"),
         "trap" => include_str!("../../songs/trap.vau"),

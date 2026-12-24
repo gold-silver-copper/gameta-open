@@ -1,0 +1,95 @@
+; Dark: low strings bowing the same figure over and over while the chords
+; move under it, and a bell that tolls the bar. The break runs fast under
+; them; the tune is a few long notes the figure has already hinted at.
+(op a-tempo () here (between 185 205))
+(op a-meter () here 1)
+(op a-key () here '(key ,(pick 'c 'd 'e 'f 'g 'a) ,(pick 'minor 'harmonic 'minor 'dorian)))
+; A bar of eighths, its own shape: up from the root, back, and a turn.
+(op dark-bowing () here
+  (let t (pick 3 5))
+  (let u (pick 6 5 4))
+  '(tune (1 1/2) (,t 1/2) (,u 1/2) (,t 1/2) (1 1/2) (,t 1/2) (,(pick 2 7 4) 1/2) (,t 1/2)))
+; A quarter of a bar of the feet, clear of the snare.
+(op dark-cell () here (pick "----" "--X-" "-x--" "--x-" "---x"))
+(op themes () here
+  (let figure (dark-bowing))
+  (let beat (join "X-" (dark-cell) "--" (dark-cell) (dark-cell) "|" "X-----" (dark-cell) (dark-cell) "--"))
+  (let b '(,(pick 6 4) 2))
+  (let c '(,(pick 4 7 3) 2))
+  (let d '(5 2 ,(pick 'major 'minor)))
+  '(phrases
+    (phrase way ,(pick '(chords (1 2) ,b ,c ,d) '(chords ,b ,c ,d (1 2)) '(chords ,c ,d (1 2) ,b) '(chords ,d (1 2) ,b ,c)))
+    (phrase other-way (chords (,(pick 6 3) 2) (,(pick 7 2) 2) (,(pick 4 6) 2) (5 2 major)))
+    (phrase dark-figure ,figure)
+    ; A turn said twice, a climb to its one peak, and down.
+    (phrase theme ,(scene-line (pick 5 3 5) '(rhythms (r 3 1 2 2) (r 2 1 1 4) (r 3 1 3 1) (r 1 1 2 4) (r 2 2 1 3)) '(w -1 1 0 -2 1 -1)))
+    (phrase other-theme (mirror theme))
+    (phrase deep (pulse ,beat (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,beat (roots (low (low (low other-way))))))
+    (phrase tape (reel song-bpm 0.4 (lead theme)))
+    (phrase dark-break (reel ,(pick 160 170 176) 0.45
+      (grid (kick ,(join "X-" (pick "--" "x-") (dark-cell) "X-" (pick "--" "-x") (dark-cell) "|" "X-" (pick "--" "-x") (dark-cell) (pick "X---" "--X-" "x-X-") (dark-cell))) (snare ,(pick "----X-------X---|----X--x----X--x" "----X--x-x--X---|----X-------X-x-" "----X-------X--x|-x--X--x----X---" "----X---x---X---|----X-------Xx--")) (ghost "--x----x---x-x--") (ride "x-x-x-x-x-x-x-x-"))))
+    (phrase dark-roll (reel song-bpm 0.3
+      (grid (kick ,(join "X-" (pick "x-" "--") (dark-cell) (pick "X-x-" "X---") (dark-cell))) (snare ,(pick "----X-------X-xx" "----X-------X---" "-x--X--x----X-x-")) (hats "xxxxxxxxxxxxxxxx") (crash "X---------------|----------------"))))
+    (phrase dark-toll (grid (timpani "X---------------|----------------")))))
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
+    (bows ,(hire 'cello 'viola 'double-bass) (level ,(between 3 5)) (pan ,(pick -0.2 -0.3 -0.4)) (room ,(between -10 -6)))
+    (upper ,(hire 'viola 'violin 'cello) (level ,(between 1 3)) (pan ,(pick 0.2 0.3 0.4)) (room ,(between -8 -4)))
+    (bass ,(hire 'reese-bass 'deep-bass 'double-bass) (level ,(between 4 6)) (room ,(between -22 -16)))
+    (toll ,(hire 'grand 'pipes 'epiano) (level ,(between -3 1)) (room -2))
+    (lead ,(hire 'horn 'trombone 'cello 'oboe) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
+    (deck tape-deck (level ,(between 1 3)) (room ,(between -10 -4)))))
+(op kit (kind how) here
+  (if (is kind 'open) (if (is how 'cold) '(loop dark-break) 0)
+  (if (is kind 'relief) '(loop dark-toll)
+  (if (is kind 'switch) '(loop dark-roll)
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop dark-break))
+    '(loop dark-break))))))
+; The figure under everything, and the toll on the first beat of every
+; other bar, where the chord changes.
+(op plays (kind how) here
+  (let bows '(bows (loop (low dark-figure))))
+  (let toll '(toll (loop (pulse "X---------------|----------------" (low (roots way))))))
+  (if (is kind 'open)
+    (if (is how 'cold) '(lines ,bows ,toll (bass (loop deep)))
+      (if (is how 'alone) '(lines ,toll) '(lines ,toll (bows (build 4 (loop (low dark-figure)))))))
+  (if (is kind 'relief)
+    '(lines ,toll (upper (loop (high dark-figure))) (lead (far theme)))
+  (if (is kind 'bridge)
+    '(lines ,bows (upper (loop (wander 1 dark-figure))) (bass (loop deep)) (lead (loop (half-time theme))))
+  (if (is kind 'close)
+    (if (is how 'alone) '(lines (bows (leave 4 (loop (low dark-figure)))))
+                        '(lines ,bows ,toll (bass (loop deep)) (lead (far theme))))
+  (if (is kind 'switch)
+    '(lines ,bows (bass (pulse (struck kick (their drums)) (loop deep))))
+  (if (is kind 'assault)
+    '(lines ,bows ,toll (bass (where (edits roll (their drums)) (transpose 7) (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep))))))
+  (if (is kind 'ride)
+    '(lines ,bows ,toll (bass (loop deep)) (lead ,(pick '(loop theme) '(loop (tide theme)) '(loop (answered theme)))))
+  (if (is kind 'build)
+    '(lines ,bows (bass (develop build (roll 4 0.8 0) (loop deep))) (upper (far (loop (high dark-figure)))))
+    '(lines ,bows ,toll (upper (loop (high dark-figure))) (bass (loop deep)) (lead (loop theme))))))))))))
+(op cut (kind) here
+  (if (is kind 'build) '(roll 4 0.8 0)
+  (if (is kind 'assault) (pick '(roll 7 0.85 -1) '(stutter 4) 'backwards)
+    '(again 1/8))))
+; The figure first, then the break under it; one or two ways into the hard
+; part either side of the relief and the bridge, and the finale.
+(op form () here
+  (let first-hard (pick '(s (scene build plain ,(between 8 12)) (scene assault plain ,(between 10 16)))
+                        '(s (scene assault plain ,(between 12 16)))
+                        '(s (scene build plain ,(between 8 12)) (scene switch plain ,(between 10 14)))))
+  (let second-hard (pick '(s (scene build plain ,(between 7 11)) (scene switch plain ,(between 10 14)))
+                         '(s (scene build plain ,(between 8 12)))
+                         '(s (scene switch plain ,(between 10 14)))))
+  '(scenes
+    (scene open ,(pick 'alone 'alone 'cold 'fade) ,(between 8 16))
+    (scene ride plain ,(between 18 30))
+    ,@first-hard
+    ,@(pick '(s (scene relief plain ,(between 10 16)) (scene bridge ,(pick 'back 'gone 'back) ,(between 10 16)))
+            '(s (scene bridge ,(pick 'back 'gone 'back) ,(between 12 16)) (scene relief plain ,(between 10 14))))
+    ,@second-hard
+    (scene finale plain ,(between 20 30))
+    (scene close ,(pick 'tape 'alone 'cut) ,(between 8 12))))
