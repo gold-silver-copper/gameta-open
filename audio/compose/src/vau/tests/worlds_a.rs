@@ -265,7 +265,7 @@ fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
         }
     }
     let worlds = rows.iter().map(|r| r.0).max().map_or(0, |m| m + 1);
-    let (mut right, mut per, mut of) = (0, vec![0.0; worlds], vec![0.0; worlds]);
+    let (mut right, mut per, mut of) = (0usize, vec![0.0f64; worlds], vec![0.0f64; worlds]);
     for (i, (label, _)) in rows.iter().enumerate() {
         let mut near: Vec<(f64, usize)> = (rows.iter().enumerate())
             .filter(|(j, _)| *j != i)
@@ -288,7 +288,11 @@ fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
             per[*label] += 1.0;
         }
     }
-    let recall = per.iter().zip(&of).map(|(r, o)| r / o.max(1.0)).collect();
+    let recall = per
+        .iter()
+        .zip(&of)
+        .map(|(r, o)| r / o.max(1.0_f64))
+        .collect();
     (right as f64 / n, recall)
 }
 
