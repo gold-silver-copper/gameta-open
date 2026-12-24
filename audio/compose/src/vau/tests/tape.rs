@@ -440,3 +440,24 @@ fn the_page_shows_each_edit_rewriting_itself() {
         assert!(told.iter().any(wrote), "{how}: {told:?}");
     }
 }
+
+/// A song whose drums are one figure of cuts: say one of its lines another
+/// way, and the break is cut otherwise, the sub answers otherwise, and
+/// nobody else plays a note differently.
+#[test]
+fn one_edit_changes_the_break_and_the_sub_that_answers_it() {
+    let of = |text: &str| {
+        let (s, said) = score("razor-psalm", text, books).unwrap_or_else(|e| panic!("{e}"));
+        assert!(said.is_empty(), "{said:?}");
+        crate::pattern::lower::lower(&s).unwrap();
+        s
+    };
+    let a = of(include_str!("../../../songs/hand/razor-psalm.vau"));
+    let b = of(include_str!("../../../songs/edits/razor-psalm.vau"));
+    assert_eq!(a.parts().len(), b.parts().len());
+    for ((name, x), (_, y)) in a.parts().iter().zip(b.parts()) {
+        let answers = name.starts_with("break") || *name == "sub";
+        assert!(answers || x == y, "{name}");
+        assert!(*name != "sub" || x != y);
+    }
+}

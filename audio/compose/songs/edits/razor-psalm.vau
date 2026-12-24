@@ -49,7 +49,7 @@
   (swap 1 3/2 stomp
     more-cuts)))))
 (phrase deep (pulse "X--x--x---x-x---" (roots (low (low (low way))))))
-(phrase floor (bottom (low (low (low way)))))
+(phrase bed (bottom (low (low (low way)))))
 (song razor-psalm
   (bpm 172) (key d minor) (swing 54) (seed 41) (hall 2.4 1.1) (press 3 0.4)
   (world (varied 0.6) (loose 0.35) (moving 0.4))
@@ -78,7 +78,7 @@
     (upper (far (high hook))) (held (low way)) (keys (arp 1 way)))
   ; The same page of cuts at half the speed: the sub hears them there too.
   (section 8 full 0.85 (over way)
-    (break (stretch 2 torn)) (sub (dodge (stretch 2 torn) floor))
+    (break (stretch 2 torn)) (sub (dodge (stretch 2 torn) bed))
     (growl (pulse "X-----X---X-X---" (roots (low (low way))))) (held (low way)) (wind (fall 1)))
   (section 16 full 1 (over way)
     (break (seq more-cuts wreck (backwards cuts) wreck))
