@@ -381,7 +381,7 @@ fn small(role: &str, next: &str, bars: i64, body: &str) -> String {
         "(use \"editor\")
 (phrase groove (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
 (phrase amen (reel 150 0.3 groove))
-(phrase hand '(ways stutter roll threes loop backwards staircase pitched smear brake gate crush cut swap barrage))
+(phrase cutting '(ways stutter roll threes loop backwards staircase pitched smear brake gate crush cut swap barrage))
 (phrase way (chords (1 2) (6 2) (4 2) (5 2)))
 (song t (bpm 170) (key d minor) (seed 7)
   (players (break tight-kit) (kick gabber-kick) (sub 808-bass) (lead cello) (deck tape-deck))
@@ -396,7 +396,7 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
     let mut kinds = BTreeSet::new();
     for seed in 1..40 {
         for role in ["full", "rise", "quiet"] {
-            let text = small(role, "full", 8, "(break (cut-up hand amen))")
+            let text = small(role, "full", 8, "(break (cut-up cutting amen))")
                 .replace("(seed 7)", &format!("(seed {seed})"));
             let (s, told) = told("page", &text, shelf, false).unwrap_or_else(|e| panic!("{e}"));
             let t = Trial {
@@ -455,7 +455,7 @@ fn the_sub_falls_with_a_brake_and_is_out_where_the_tape_is_cut() {
         "dives with the brake: {sub:?}"
     );
     // And what is done on top of the editor's cuts is heard too.
-    let body = "(break (on 0 1/4 brake (cuts hand (skip 1 (take 2 (loop amen))))))
+    let body = "(break (on 0 1/4 brake (cuts cutting (skip 1 (take 2 (loop amen))))))
         (sub (sub-under break (hold 1)))";
     let s = song("page", &small("full", "full", 1, body), shelf).unwrap_or_else(|e| panic!("{e}"));
     let sub = notes(&of_part(&s, "sub"));
@@ -464,12 +464,12 @@ fn the_sub_falls_with_a_brake_and_is_out_where_the_tape_is_cut() {
 
 #[test]
 fn a_return_is_the_same_cuts_with_one_thing_more() {
-    let body = "(break (cuts hand (loop amen)))";
+    let body = "(break (cuts cutting (loop amen)))";
     let text = format!(
         "(use \"editor\")
 (phrase groove (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
 (phrase amen (reel 150 0.3 groove))
-(phrase hand '(ways stutter roll threes loop backwards pitched smear brake gate crush cut))
+(phrase cutting '(ways stutter roll threes loop backwards pitched smear brake gate crush cut))
 (song t (bpm 170) (key d minor) (seed 3)
   (players (break tight-kit))
   (section 4 full {body}) (section 4 quiet {body}) (section 4 full {body}))"
