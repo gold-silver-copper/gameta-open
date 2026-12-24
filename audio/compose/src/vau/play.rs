@@ -600,15 +600,14 @@ fn lasting(name: &str) -> &'static str {
 
 /// The song as the engine plays it, and what its players could not do.
 pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
-    scored(song, &|l: Vec<Lean>| l, true)
+    scored(song, &|l: Vec<Lean>| l)
 }
 
 /// The song as the engine plays it, its leans as `lean` makes them of the
-/// song's own, its kick and its sub meeting if `meet`.
+/// song's own.
 pub(super) fn scored(
     song: &Song,
     lean: &dyn Fn(Vec<Lean>) -> Vec<Lean>,
-    meet: bool,
 ) -> Result<(Score, Vec<String>), Refused> {
     let hushes = hushes(&song.music)?;
     let stops = stops(&song.music)?;
@@ -617,8 +616,6 @@ pub(super) fn scored(
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
     let mut moves = Vec::new();
-    let low = low_pair(song).filter(|_| meet);
-    let (mut kick, mut sub) = (None, None);
     for p in &song.players {
         let mut own: Vec<Event> = (song.music.events.iter())
             .filter(|e| e.part.as_ref() == Some(&p.name))
@@ -647,99 +644,14 @@ pub(super) fn scored(
             } else {
                 lasting(&format!("{name} live"))
             };
-            let kicks = low.as_ref().is_some_and(|l| l.kick == p.name);
-            let subs = low.as_ref().is_some_and(|l| l.sub == p.name);
-            for (part, t) in played(song, p, name, &live, &plan, &mut said, kicks)? {
-                let at = score.push::<Part>(part, t)?;
-                // (A kit's kick is a part of its own; a gabber is all kick.)
-                if kicks && (kick.is_none() || part.ends_with(KICK)) {
-                    kick = Some(at);
-                } else if subs && sub.is_none() {
-                    sub = Some(at);
-                }
+            for (part, t) in played(song, p, name, &live, &plan, &mut said)? {
+                score.push::<Part>(part, t)?;
             }
-        }
-    }
-    // (Where the kick lands on the sub, the sub ducks under it and both get
-    // back what that takes: in step with how often it lands there.)
-    if let (Some(low), Some(k), Some(s)) = (low, kick, sub) {
-        let met = score.meet(k, s, dsp::lowend::Cure::Duck, 2.0 * low.share);
-        if met.is_err() {
-            said.push(format!("{} and {} cannot meet", low.kick, low.sub));
         }
     }
     score.publish_moves(moves);
     score.drew("song", song.name.to_string());
     Ok((score, said))
-}
-
-/// The part of a kit that is its kick, where it meets the sub.
-const KICK: &str = " kick";
-
-/// A kick and a sub that land together, and how often the kick lands on
-/// the sub (0..1).
-struct LowPair {
-    kick: Rc<str>,
-    sub: Rc<str>,
-    share: f32,
-}
-
-/// The kick and the sub that land together most, where they do often
-/// enough to fight: of the kicks a quarter or more, and eight at least,
-/// struck while the sub sounds.
-fn low_pair(song: &Song) -> Option<LowPair> {
-    fn theirs<'a>(m: &'a Music, p: &'a Player) -> impl Iterator<Item = &'a Event> + 'a {
-        m.events
-            .iter()
-            .filter(move |e| e.part.as_ref() == Some(&p.name))
-    }
-    let strokes = |p: &Player| -> Vec<Q> {
-        let mut at: Vec<Q> = match p.instrument {
-            Instrument::Kit(_) => theirs(&song.music, p)
-                .filter(|e| {
-                    matches!(
-                        e.what,
-                        What::Hit {
-                            drum: Drum::Kick,
-                            ..
-                        }
-                    )
-                })
-                .map(|e| e.at)
-                .collect(),
-            Instrument::Gabber(_) => (theirs(&song.music, p)
-                .filter(|e| matches!(e.what, What::Note { .. })))
-            .map(|e| e.at)
-            .collect(),
-            _ => Vec::new(),
-        };
-        at.sort();
-        at.dedup();
-        at
-    };
-    let mut best: Option<(usize, LowPair)> = None;
-    for k in &song.players {
-        let kicks = strokes(k);
-        if kicks.is_empty() {
-            continue;
-        }
-        let subs = (song.players.iter())
-            .filter(|q| q.chair == Kind::Bass && !matches!(q.instrument, Instrument::Gabber(_)));
-        for q in subs {
-            let notes: Vec<(Q, Q)> = (theirs(&song.music, q)
-                .filter(|e| matches!(e.what, What::Note { .. })))
-            .filter_map(|e| Some((e.at, e.at.plus(e.len).ok()?)))
-            .collect();
-            let on = |t: &&Q| notes.iter().any(|(a, b)| *a <= **t && **t < *b);
-            let both = kicks.iter().filter(on).count();
-            let share = both as f32 / kicks.len() as f32;
-            if both >= 8 && share >= 0.25 && best.as_ref().is_none_or(|b| b.0 < both) {
-                let (kick, sub) = (k.name.clone(), q.name.clone());
-                best = Some((both, LowPair { kick, sub, share }));
-            }
-        }
-    }
-    best.map(|b| b.1)
 }
 
 fn plan(song: &Song) -> Result<Plan, Refused> {
@@ -906,7 +818,12 @@ pub(super) fn leans(plan: &Plan) -> Vec<Lean> {
             }
             _ => 0.0,
         };
-        heat.clamp(-DEEPEST, 0.0) + climb
+        // (How hot each hard section is, is in how it is played: the desk
+        // only climbs through them.)
+        match x.role {
+            Role::Hard => climb,
+            _ => heat.clamp(-DEEPEST, 0.0),
+        }
     };
     (s.iter().enumerate())
         .map(|(i, x)| {
@@ -1223,7 +1140,6 @@ fn played(
     events: &[Event],
     plan: &Plan,
     said: &mut Vec<String>,
-    meets: bool,
 ) -> Result<Parts, Refused> {
     let mut strip = p.strip()?;
     let airs: Vec<(Q, Air)> = (events.iter())
@@ -1329,33 +1245,14 @@ fn played(
             bpm: plan.bpm.get(),
             swing: song.swing,
         };
-        let (mut voice, marks) = drummed(p, kit, events, clock, song.seed)?;
-        // (Where it meets the sub, its kick is played on a kit of its own:
-        // one that meets the sub is made mono.)
-        let kick = if meets {
-            let mut struck = marks.iter().map(|m| m.1 == Mark::Kick);
-            let (kick, rest): (Vec<_>, Vec<_>) = (std::mem::take(&mut voice.notes).into_iter())
-                .partition(|_| struck.next().unwrap_or(false));
-            voice.notes = rest;
-            Some(Voiced {
-                notes: kick,
-                ..voice.clone()
-            })
-        } else {
-            None
-        };
-        let kick = kick.map(|k| (lasting(&format!("{name}{KICK}")), k));
-        for (n, v) in std::iter::once((name, voice)).chain(kick) {
-            let voice = Box::new(v);
-            let out_strip = Out::Strip(strip.clone());
-            out.push((
-                n,
-                Part::Voiced {
-                    voice,
-                    out: out_strip,
-                },
-            ));
-        }
+        let voice = drummed(p, kit, events, clock, song.seed)?.0;
+        out.push((
+            name,
+            Part::Voiced {
+                voice: Box::new(voice),
+                out: Out::Strip(strip.clone()),
+            },
+        ));
         hits.clear();
     }
     if !hits.is_empty() {
@@ -1783,7 +1680,7 @@ fn record(
             marks.push((e.at, struck));
         }
         let mut said = Vec::new();
-        for (_, part) in played(song, q, lasting(&q.name), &events, plan, &mut said, false)? {
+        for (_, part) in played(song, q, lasting(&q.name), &events, plan, &mut said)? {
             players.push(match part {
                 Part::Voiced { voice, .. } => voice,
                 Part::Guitars(g) => Box::new(Rigged {

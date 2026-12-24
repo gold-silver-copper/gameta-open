@@ -310,29 +310,16 @@ fn shuffled(mut l: Vec<play::Lean>, seed: u64) -> Vec<play::Lean> {
     l
 }
 
-/// The control: a song's leans at random places; and what the song costs
-/// to render with no meeting of its kick and its sub.
+/// The control: a song's leans at random places.
 fn vau_control(genre: &str, n: u64) -> String {
     let song = vau_song(genre, n);
-    let score = play::scored(&song, &|l: Vec<play::Lean>| shuffled(l, n), true)
+    let score = play::scored(&song, &|l: Vec<play::Lean>| shuffled(l, n))
         .unwrap()
         .0;
     let started = Instant::now();
     let audio = render(&score, 0.0).unwrap();
     let secs = started.elapsed().as_secs_f64();
     let mut out = format!("SURVEY c {genre} {n} {}", master(&score, &audio, secs));
-    let plain = play::scored(&song, &|l: Vec<play::Lean>| l, false)
-        .unwrap()
-        .0;
-    let started = Instant::now();
-    let audio = render(&plain, 0.0).unwrap();
-    let secs = started.elapsed().as_secs_f64();
-    out += &format!("\nSURVEY x {genre} {n} {}", master(&plain, &audio, secs));
-    let whole = play::score(&song).unwrap().0;
-    let started = Instant::now();
-    let audio = render(&whole, 0.0).unwrap();
-    let secs = started.elapsed().as_secs_f64();
-    out += &format!("\nSURVEY w {genre} {n} {}", master(&whole, &audio, secs));
     out
 }
 
@@ -422,7 +409,7 @@ fn a_survey(genre: &str, n: u64) -> String {
 
 /// Each of `jobs` in its own thread, four at a time.
 /// One song of a genre measured, as `side` says: `v` vau's, `p` vau's
-/// players, `c` vau's control (and its cost without the meeting), `a`
+/// players, `c` vau's control, `a`
 /// breakcore-a's.
 fn one(genre: &str, side: char, n: u64) -> String {
     match side {
@@ -477,14 +464,10 @@ fn leaned(sections: &[(&str, Option<f64>)]) -> Option<Vec<play::Lean>> {
     let text = format!("(song t (bpm 120) (key d minor)\n{})", body.join("\n"));
     let song = crate::vau::song("t", &text, |_| None).unwrap();
     let seen = std::cell::RefCell::new(Vec::new());
-    play::scored(
-        &song,
-        &|l: Vec<play::Lean>| {
-            seen.replace(l.clone());
-            l
-        },
-        false,
-    )
+    play::scored(&song, &|l: Vec<play::Lean>| {
+        seen.replace(l.clone());
+        l
+    })
     .ok()?;
     Some(seen.into_inner())
 }
@@ -546,13 +529,10 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
                 }
             }
         }
-        // Every hard section after the first as loud as the one before it,
-        // where they are as hot.
+        // Every hard section after the first louder than the one before it.
         for w in hard.windows(2) {
             let (a, b) = (w[0], w[1]);
-            if heat(a) == heat(b) {
-                assert!(leans[b].level.0 > leans[a].level.0, "{form:?} {a} {b}");
-            }
+            assert!(leans[b].level.0 > leans[a].level.0, "{form:?} {a} {b}");
         }
     }
     assert!(formed >= 250, "only {formed} forms");
@@ -562,15 +542,17 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
 
 /// One bar of a band, the same in every section: whatever differs between
 /// them is the desk's.
-const BAND: &str = "(phrase beat (grid (kick \"X---X---X---X---\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
-(phrase all (drums (loop beat)) (sub (low (low (low (hold 1))))) (lead (hold 5)))";
+const BAND: &str = "(phrase beat (grid (kick \"X---X---X---X---\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))";
+
+/// What the band plays in every section.
+const ALL: &str = "(drums (loop beat)) (sub (low (low (low (hold 1))))) (lead (hold 5))";
 
 /// A short song of the band: a quiet section, a rise, two full ones.
 fn short(settings: &str, sub: &str) -> Song {
     let text = format!(
         "{BAND}\n(song t (bpm 180) (key d minor) (press 3 0.3) {settings}
 (players (drums tight-kit) (sub long-808 {sub}) (lead cello))
-(section 3 quiet all) (section 3 rise all) (section 3 full all) (section 3 full all))"
+(section 3 quiet {ALL}) (section 3 rise {ALL}) (section 3 full {ALL}) (section 3 full {ALL}))"
     );
     crate::vau::song("t", &text, |_| None).unwrap()
 }
@@ -634,7 +616,7 @@ fn faults(h: &Heard) -> Vec<&'static str> {
 }
 
 fn mastered(song: &Song, lean: &dyn Fn(Vec<play::Lean>) -> Vec<play::Lean>) -> Heard {
-    let score = play::scored(song, lean, true).unwrap().0;
+    let score = play::scored(song, lean).unwrap().0;
     hear(&score, &render(&score, 0.0).unwrap())
 }
 
@@ -697,7 +679,7 @@ fn a_kick_and_a_sub_that_land_together_lose_nothing_to_each_other() {
         cancel <= 1.0,
         "{cancel:.2} dB lost (kick {ek:.1}, sub {es:.1}, both {eb:.1})"
     );
-    // What the meeting leaves of the bottom: no less than the louder alone,
+    // What the two leave of the bottom together: no less than the louder alone,
     // 3 dB down.
     let [_, _, _, kick] = low_pair(&k, &s, &k, bpm, 12.0);
     let [_, _, _, sub] = low_pair(&k, &s, &s, bpm, 12.0);
