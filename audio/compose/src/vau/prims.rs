@@ -620,18 +620,26 @@ fn drafted(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     Ok(Value::List(Rc::new(out)))
 }
 
-/// `(join 'drowned 'signal)`: `drowned-signal`.
+/// `(join 'drowned 'signal)`: `drowned-signal`; of texts, `(join "x-" "xx")`,
+/// one after another: `"x-xx"`.
 fn join(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let mut all = Vec::new();
+    let (mut words, mut texts) = (Vec::new(), String::new());
     for n in x {
         match ev.eval(n, here)? {
-            Value::Code(c) => all.push(c.to_string()),
+            Value::Code(c) if texts.is_empty() => words.push(c.to_string()),
+            Value::Text(t) if words.is_empty() => texts.push_str(&t),
+            Value::Code(_) | Value::Text(_) => {
+                return n.fault("words are joined to words, and texts to texts");
+            }
             other => return n.fault(format!("{n} is {}, not a word", other.kind())),
         }
     }
+    if words.is_empty() && !x.is_empty() {
+        return Ok(Value::Text(texts.into()));
+    }
     Ok(Value::Code(Node {
         at: call.at.clone(),
-        form: Form::Word(all.join("-").into()),
+        form: Form::Word(words.join("-").into()),
     }))
 }
 
