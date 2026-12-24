@@ -1066,6 +1066,8 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("flip") => Q::bars(i64::from(w.flip)),
         Some("bars") => w.bars,
         Some("now") => w.now,
+        // (Beats a minute: what tells a rhythm from a pitch.)
+        Some("bpm") => Q::bars(i64::from(ev.song.bpm)),
         Some("round") => Q::bars(w.round),
         Some("role") => return Ok(word(call, &w.role)),
         Some("next") => return Ok(word(call, &w.next)),

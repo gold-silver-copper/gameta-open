@@ -602,7 +602,9 @@ fn a_tune_is_put_on_tape_and_struck_with_the_snare() {
 fn a_section_knows_what_it_is_and_what_comes_after() {
     let ops = "(op at-first ('a 'b) here (eval (if (= (the round here) 1) a b) here))
         (op into-full ('a 'b) here (eval (if (is (the next here) 'full) a b) here))";
-    let body = "(lead (at-first (hold 1) (hold 3))) (sub (into-full (hold 1) (hold 5)))";
+    let quick = "(op in-time (m) here (if (= (the bpm here) 160) m (rest 1)))";
+    let ops = &format!("{ops} {quick}");
+    let body = "(lead (in-time (at-first (hold 1) (hold 3)))) (sub (into-full (hold 1) (hold 5)))";
     let s = band(ops, body).unwrap();
     let pitch = |who: &str, bar: i64| {
         (s.music.events.iter())
