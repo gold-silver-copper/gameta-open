@@ -198,8 +198,9 @@
 ; else the first move taken further; each return one more.
 (op ed-developed-bar (moves key r call src) here
   (let d (- r 1))
-  (let open-beat (ed-free-beat moves key))
-  (let room (* (< 0 d) (* (- 1 call) (< -1 open-beat))))
+  ; (A call keeps its first half but for the two sixteenths before the half.)
+  (let open-beat (if call 1 (ed-free-beat moves key)))
+  (let room (* (< 0 d) (< -1 open-beat)))
   (let extra (ed-of '(ways stutter pitched backwards cut) (ed-lot (+ key 50))))
   (let more (if room '(moves ,@(ed-source-moves moves) (mv ,extra ,(+ (* 4 open-beat) 2) 2 ,(if (is extra 'pitched) 7 8) 0 0)) moves))
   (ed-further more (- d room)))
