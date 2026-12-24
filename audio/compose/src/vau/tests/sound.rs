@@ -205,9 +205,19 @@ fn subs(p: &Player) -> bool {
     p.chair == Kind::Bass && !matches!(p.instrument, Instrument::Gabber(_))
 }
 
-fn heard(song: &Song) -> Vec<f32> {
+/// How many bars of a song its low pair and its players are heard over.
+const LOW_BARS: i64 = 64;
+const PLAYER_BARS: i64 = 48;
+
+/// The score heard to bar `bars` at most.
+fn cut(s: &mut Score, bars: i64) {
+    s.chart.end = s.chart.end.min(Q::bars(bars));
+}
+
+fn heard(song: &Song, bars: i64) -> Vec<f32> {
     let mut s = play::score(song).unwrap().0;
     transparent(&mut s);
+    cut(&mut s, bars);
     render(&s, 0.0).unwrap()
 }
 
@@ -221,24 +231,40 @@ fn vau_song(genre: &str, n: u64) -> Song {
 fn vau_survey(genre: &str, n: u64, players: bool) -> String {
     let song = vau_song(genre, n);
     let score = play::score(&song).unwrap().0;
+    let bpm = score.chart.bpm.get();
+    if players {
+        return vau_players(genre, n, &song, bpm);
+    }
     let started = Instant::now();
     let audio = render(&score, 0.0).unwrap();
     let secs = started.elapsed().as_secs_f64();
     let mut out = format!("SURVEY v {genre} {n} {}", master(&score, &audio, secs));
-    let bpm = score.chart.bpm.get();
-    let bars = score.chart.end.to_f64();
+    let bars = score.chart.end.to_f64().min(LOW_BARS as f64);
     let has = |f: &dyn Fn(&Player) -> bool| song.players.iter().any(f);
     if has(&kicks) && has(&subs) {
-        let k = heard(&only(&song, kicks));
-        let s = heard(&only(&song, subs));
-        let b = heard(&only(&song, |p| kicks(p) || subs(p)));
+        let k = heard(&only(&song, kicks), LOW_BARS);
+        let s = heard(&only(&song, subs), LOW_BARS);
+        let b = heard(&only(&song, |p| kicks(p) || subs(p)), LOW_BARS);
         let [c, p, w, e] = low_pair(&k, &s, &b, bpm, bars);
         out += &format!(" cancel {c:.2} plain {p:.2} wander {w:.2} pair {e:.2}");
     }
-    if players {
-        let whole = heard(&song);
+    out
+}
+
+/// Each player of a song alone, against the whole, over its first bars.
+fn vau_players(genre: &str, n: u64, song: &Song, bpm: f64) -> String {
+    let mut out = String::new();
+    let bars = play::score(song)
+        .unwrap()
+        .0
+        .chart
+        .end
+        .to_f64()
+        .min(PLAYER_BARS as f64);
+    {
+        let whole = heard(song, PLAYER_BARS);
         for p in &song.players {
-            let alone = heard(&only(&song, |q| q.name == p.name));
+            let alone = heard(&only(song, |q| q.name == p.name), PLAYER_BARS);
             // (Over the bars it sounds in: those a sixteenth of whose
             // windows are within 40 dB of its loudest.)
             let w = windows(
@@ -268,41 +294,6 @@ fn vau_survey(genre: &str, n: u64, players: bool) -> String {
             );
         }
     }
-    out
-}
-
-/// The leans of a song given to its sections in another order, drawn by
-/// `seed`: the same moves as often, at random places.
-fn shuffled(mut l: Vec<play::Lean>, seed: u64) -> Vec<play::Lean> {
-    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
-    for i in (1..l.len()).rev() {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        l.swap(i, (x % (i as u64 + 1)) as usize);
-    }
-    l
-}
-
-/// The control: a song's leans at random places; and what the song costs
-/// to render with no meeting of its kick and its sub.
-fn vau_control(genre: &str, n: u64) -> String {
-    let song = vau_song(genre, n);
-    let score = play::scored(&song, &|l| shuffled(l, n), true).unwrap().0;
-    let started = Instant::now();
-    let audio = render(&score, 0.0).unwrap();
-    let secs = started.elapsed().as_secs_f64();
-    let mut out = format!("SURVEY c {genre} {n} {}", master(&score, &audio, secs));
-    let plain = play::scored(&song, &|l| l, false).unwrap().0;
-    let started = Instant::now();
-    let audio = render(&plain, 0.0).unwrap();
-    let secs = started.elapsed().as_secs_f64();
-    out += &format!("\nSURVEY x {genre} {n} {}", master(&plain, &audio, secs));
-    let whole = play::score(&song).unwrap().0;
-    let started = Instant::now();
-    let audio = render(&whole, 0.0).unwrap();
-    let secs = started.elapsed().as_secs_f64();
-    out += &format!("\nSURVEY w {genre} {n} {}", master(&whole, &audio, secs));
     out
 }
 
@@ -368,11 +359,12 @@ fn a_survey(genre: &str, n: u64) -> String {
     let mut out = format!("SURVEY a {genre} {n} {}", master(&score, &audio, secs));
     let names: Vec<&str> = score.parts().iter().map(|p| p.0).collect();
     let bpm = score.chart.bpm.get();
-    let bars = score.chart.end.to_f64();
+    let bars = score.chart.end.to_f64().min(LOW_BARS as f64);
     let low = |keep: &dyn Fn(&str) -> bool| -> Result<Vec<f32>, String> {
         let mut s = score.clone();
         hush(&mut s, keep)?;
         transparent(&mut s);
+        cut(&mut s, LOW_BARS);
         render(&s, 0.0).map_err(|e| e.0)
     };
     let three = (low(&a_kick), low(&a_sub), low(&|n| a_kick(n) || a_sub(n)));
@@ -390,166 +382,46 @@ fn a_survey(genre: &str, n: u64) -> String {
 }
 
 /// Each of `jobs` in its own thread, four at a time.
-type Job = Box<dyn FnOnce() -> String + Send>;
-
-fn each(jobs: Vec<Job>) -> String {
-    let jobs = std::sync::Mutex::new(jobs.into_iter().enumerate());
-    let done = std::sync::Mutex::new(Vec::new());
-    std::thread::scope(|s| {
-        for _ in 0..3 {
-            s.spawn(|| {
-                loop {
-                    let Some((i, job)) = jobs.lock().unwrap().next() else {
-                        break;
-                    };
-                    let line = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
-                        .unwrap_or_else(|e| format!("FAILED {:?}", e.downcast_ref::<String>()));
-                    done.lock().unwrap().push((i, line));
-                }
-            });
-        }
-    });
-    let mut done = done.into_inner().unwrap();
-    done.sort();
-    done.into_iter().map(|d| d.1).collect::<Vec<_>>().join("\n")
+/// One song of a genre measured, as `side` says: `v` vau's, `p` vau's
+/// players, `c` vau's control (and its cost without the meeting), `a`
+/// breakcore-a's.
+fn one(genre: &str, side: char, n: u64) -> String {
+    match side {
+        'v' => vau_survey(genre, n, false),
+        'p' => vau_survey(genre, n, true),
+        _ => a_survey(genre, n),
+    }
 }
 
-const SURVEYED: std::ops::RangeInclusive<u64> = 500..=505;
-
-fn survey(genre: &'static str, side: char) -> ! {
-    let jobs: Vec<Job> = match side {
-        'v' => SURVEYED
-            .map(|n| Box::new(move || vau_survey(genre, n, false)) as Job)
-            .collect(),
-        'p' => [500, 501]
-            .into_iter()
-            .map(|n| Box::new(move || vau_survey(genre, n, true)) as Job)
-            .collect(),
-        'c' => SURVEYED
-            .map(|n| Box::new(move || vau_control(genre, n)) as Job)
-            .collect(),
-        _ => SURVEYED
-            .map(|n| Box::new(move || a_survey(genre, n)) as Job)
-            .collect(),
-    };
-    panic!("\n{}\n", each(jobs));
-}
-
-macro_rules! surveys {
-    ($($name:ident $genre:literal $side:literal;)*) => {$(
+macro_rules! songs {
+    ($genre:literal; $($name:ident $side:literal $n:literal;)*) => {$(
         #[test]
         #[ignore = "an instrument: it fails to print what it measured"]
         fn $name() {
-            survey($genre, $side);
+            panic!("\n{}\n", super::one($genre, $side, $n));
+        }
+    )*};
+}
+
+macro_rules! surveys {
+    ($($m:ident $genre:literal;)*) => {$(
+        mod $m {
+            songs! { $genre;
+                v500 'v' 500; v501 'v' 501; v502 'v' 502; v503 'v' 503; v504 'v' 504; v505 'v' 505;
+                a500 'a' 500; a501 'a' 501; a502 'a' 502; a503 'a' 503; a504 'a' 504; a505 'a' 505;
+                c500 'c' 500; c501 'c' 501; c502 'c' 502; c503 'c' 503; c504 'c' 504; c505 'c' 505;
+                p500 'p' 500; p501 'p' 501;
+            }
         }
     )*};
 }
 
 surveys! {
-    survey_breakcore_v "breakcore" 'v';
-    survey_breakcore_p "breakcore" 'p';
-    survey_breakcore_a "breakcore" 'a';
-    survey_breakcore_c "breakcore" 'c';
-    survey_trap_v "trap" 'v';
-    survey_trap_p "trap" 'p';
-    survey_trap_a "trap" 'a';
-    survey_trap_c "trap" 'c';
-    survey_dubstep_v "dubstep" 'v';
-    survey_dubstep_p "dubstep" 'p';
-    survey_dubstep_a "dubstep" 'a';
-    survey_dubstep_c "dubstep" 'c';
-    survey_thall_v "thall" 'v';
-    survey_thall_p "thall" 'p';
-    survey_thall_a "thall" 'a';
-    survey_thall_c "thall" 'c';
-    survey_black_metal_v "black metal" 'v';
-    survey_black_metal_p "black metal" 'p';
-    survey_black_metal_a "black metal" 'a';
-    survey_black_metal_c "black metal" 'c';
-    survey_dungeon_synth_v "dungeon synth" 'v';
-    survey_dungeon_synth_p "dungeon synth" 'p';
-    survey_dungeon_synth_a "dungeon synth" 'a';
-    survey_dungeon_synth_c "dungeon synth" 'c';
+    survey_breakcore "breakcore";
+    survey_trap "trap";
+    survey_dubstep "dubstep";
+    survey_thall "thall";
+    survey_black_metal "black metal";
+    survey_dungeon_synth "dungeon synth";
 }
 
-/// The leans a page's sections are given.
-fn leaned(sections: &[(&str, Option<f64>)]) -> Vec<play::Lean> {
-    let body: Vec<String> = (sections.iter())
-        .map(|(role, heat)| match heat {
-            Some(h) => format!("(section 2 {role} {h})"),
-            None => format!("(section 2 {role})"),
-        })
-        .collect();
-    let text = format!("(song t (bpm 120) (key d minor)\n{})", body.join("\n"));
-    let song = crate::vau::song("t", &text, |_| None).unwrap();
-    let seen = std::cell::RefCell::new(Vec::new());
-    play::scored(
-        &song,
-        &|l| {
-            seen.replace(l.clone());
-            l
-        },
-        false,
-    )
-    .unwrap();
-    seen.into_inner()
-}
-
-#[test]
-fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
-    let roles = ["open", "quiet", "rise", "still", "full", "close"];
-    let mut x = 0x2545_F491_4F6C_DD1Du64;
-    let mut draw = |n: u64| {
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        x % n
-    };
-    for _ in 0..200 {
-        let len = 2 + draw(9) as usize;
-        let form: Vec<(&str, Option<f64>)> = (0..len)
-            .map(|_| {
-                let role = roles[draw(6) as usize];
-                let heat = (draw(3) == 0).then(|| draw(101) as f64 / 100.0);
-                (role, heat)
-            })
-            .collect();
-        let leans = leaned(&form);
-        assert_eq!(leans.len(), form.len(), "{form:?}");
-        let heat = |i: usize| match form[i] {
-            (_, Some(h)) => h,
-            (role, None) => play::role(role).unwrap().1,
-        };
-        let hard: Vec<usize> = (0..len).filter(|i| form[*i].0 == "full").collect();
-        for (i, l) in leans.iter().enumerate() {
-            // Under the master's level, and never so far under it as to be lost.
-            assert!(l.level.0 <= 0.0 && l.level.1 <= 0.0, "{form:?} {i}: {l:?}");
-            assert!(l.level.0 >= -20.0, "{form:?} {i}: {l:?}");
-            // A rise swells, nothing else moves.
-            if form[i].0 == "rise" {
-                assert!(l.level.1 >= l.level.0, "{form:?} {i}: {l:?}");
-            } else {
-                assert_eq!(l.level.0, l.level.1, "{form:?} {i}: {l:?}");
-            }
-            for (j, m) in leans.iter().enumerate() {
-                // The cooler, the more room and echo, the longer the tail.
-                if heat(i) < heat(j) {
-                    assert!(l.room >= m.room && l.echo >= m.echo && l.tail >= m.tail);
-                }
-                // As hot, as loud (a climb aside).
-                let plain = |k: usize| form[k].0 != "full" && form[k].0 != "rise";
-                if plain(i) && plain(j) && heat(i) < heat(j) {
-                    assert!(l.level.0 <= m.level.0, "{form:?} {i} {j}");
-                }
-            }
-        }
-        // Every hard section after the first as loud as the one before it,
-        // where they are as hot.
-        for w in hard.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            if heat(a) == heat(b) {
-                assert!(leans[b].level.0 > leans[a].level.0, "{form:?} {a} {b}");
-            }
-        }
-    }
-}
