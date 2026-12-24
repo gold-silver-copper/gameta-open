@@ -159,6 +159,15 @@ pub fn page(genre: &str, number: u64) -> Result<String, String> {
     books::write(known.ok_or_else(|| format!("no genre `{genre}`"))?, number)
 }
 
+/// What kind of its genre a song is, where its page says (`(style witch)`).
+pub fn style(genre: &str, number: u64) -> Option<String> {
+    let page = page(genre, number).ok()?;
+    let trees = read::read("page", &page).ok()?;
+    let song = trees.iter().find(|t| t.head() == Some("song"))?;
+    let said = song.list()?.iter().find(|l| l.head() == Some("style"))?;
+    said.list()?.get(1)?.word().map(str::to_owned)
+}
+
 /// Song `number` of a genre: the same song every time.
 pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     let known = GENRES.iter().find(|g| **g == genre);

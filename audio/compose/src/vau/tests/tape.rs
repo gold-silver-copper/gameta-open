@@ -619,3 +619,12 @@ fn a_section_knows_what_it_is_and_what_comes_after() {
     assert_ne!(pitch("lead", 4), pitch("lead", 8));
     assert_ne!(pitch("sub", 4), pitch("sub", 8));
 }
+
+#[test]
+fn a_book_s_name_can_be_drawn_and_a_song_says_its_style() {
+    let text = "(use (pick \"hymn\")) (song t (bpm 100) (key d minor) (style quiet) (players (lead cello)) (section 1 full (lead (hold 1))))";
+    assert!(song("t", text, books).is_ok());
+    assert!(song("t", "(use (pick \"none\"))", books).unwrap_err().said.contains("no book"));
+    // (A book that says none has none.)
+    assert_eq!(super::super::style("no such genre", 1), None);
+}

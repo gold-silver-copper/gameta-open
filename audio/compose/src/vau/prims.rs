@@ -1258,19 +1258,17 @@ fn each(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 fn book(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [
-        Node {
-            form: Form::Text(name),
-            ..
-        },
-    ] = x
-    else {
+    let [name] = x else {
         return call.fault("(use \"name\")");
     };
-    let Some(text) = (ev.books)(name) else {
-        return call.fault(format!("no book named {name}"));
+    // (A name can be drawn: `(use (pick "worlds/metal" "worlds/witch"))`.)
+    let Value::Text(book) = ev.eval(name, here)? else {
+        return name.fault("a book's name is a text");
     };
-    ev.text(name, &text, here)?;
+    let Some(text) = (ev.books)(&book) else {
+        return call.fault(format!("no book named {book}"));
+    };
+    ev.text(&book, &text, here)?;
     Ok(Value::Nothing)
 }
 
