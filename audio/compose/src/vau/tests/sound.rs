@@ -446,9 +446,32 @@ macro_rules! songs {
     )*};
 }
 
+/// What the players of a genre's songs 500 to 559 could not play as
+/// written: each part moved by octaves, each note out of reach.
+fn octaves(genre: &str) -> String {
+    let mut out = Vec::new();
+    for n in 500..=559 {
+        let song = vau_song(genre, n);
+        let said = play::score(&song).unwrap().1;
+        for s in said
+            .iter()
+            .filter(|s| s.contains("octave") || s.contains("could not"))
+        {
+            out.push(format!("OCT {genre} {n} {s}"));
+        }
+    }
+    out.join("\n")
+}
+
 macro_rules! surveys {
     ($($m:ident $genre:literal;)*) => {$(
         mod $m {
+            #[test]
+            #[ignore = "an instrument: it fails to print what it measured"]
+            fn octaves() {
+                panic!("\n{}\n", super::octaves($genre));
+            }
+
             songs! { $genre;
                 v500 'v' 500; v501 'v' 501; v502 'v' 502; v503 'v' 503; v504 'v' 504; v505 'v' 505;
                 a500 'a' 500; a501 'a' 501; a502 'a' 502; a503 'a' 503; a504 'a' 504; a505 'a' 505;

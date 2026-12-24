@@ -1418,6 +1418,17 @@ fn played(
                     r.given
                 ));
             }
+            for v in r.voices.iter().flatten().filter(|v| v.octaves != 0) {
+                let (n, way) = (
+                    v.octaves.unsigned_abs(),
+                    if v.octaves > 0 { "up" } else { "down" },
+                );
+                let s = if n == 1 { "" } else { "s" };
+                said.push(format!(
+                    "{}: {} is played {n} octave{s} {way}",
+                    p.at, p.name
+                ));
+            }
         }
         for (k, (n, part)) in made.parts().iter().enumerate() {
             let n = if k == 0 {
