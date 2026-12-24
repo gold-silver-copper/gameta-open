@@ -16,13 +16,13 @@
 //! material's name is its deck's, a play's grain seed its deck's and its
 //! place's, so the same song built twice is the same song.
 
-use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use crate::tape::TapeError;
 use crate::tape::deck::{Deck, MOST_TAKE};
 use crate::tape::path::Path;
 use crate::tape::reel::{Reel, Span, TapeFrame};
 use crate::tape::take::{Bends, Brake, Choke, Cloud, Cut, Dir, Edges, Gate, Glide, Is, MOST_FALL};
 use crate::tape::take::{MOST_PITCH, MOST_SPEED, Motion, Play, Reader, Speed, Strokes, Take};
+use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -1017,7 +1017,7 @@ impl<L: Copy> Phrase<L> {
             let inside = |x: f32| (0.0..=1.0).contains(&x);
             let brakes = matches!(it.cut.speed, Speed::Brake(_)) && it.cut.strokes.count() == 1;
             if !brakes || !inside(from) || !inside(to) || from == to {
-                return Err(TapeError::BadBend);
+                return Err(TapeError::BadSpeed);
             }
             it.cut.part = (from, to);
             Ok(())

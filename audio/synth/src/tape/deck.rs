@@ -48,13 +48,13 @@
 //!
 //! **Class:** a voice: a source and a recorder whose plays are its notes.
 
-use crate::song::{
-    Activity, Class, Db, Event, Node, Occurrence, Prepare, Q, Run, Seconds, Semitones, Shape, What,
-};
 use crate::tape::path::Path;
 use crate::tape::reel::Reel;
 use crate::tape::take::{ALIGN, Choke, Cut, Dir, Is, MOST_EDGE, Motion, Play, Reader, Speed, Take};
 use dsp::read::{Sinc, cubic};
+use crate::song::{
+    Activity, Class, Db, Event, Node, Occurrence, Prepare, Q, Run, Seconds, Semitones, Shape, What,
+};
 use std::cell::Cell;
 use std::sync::Arc;
 
