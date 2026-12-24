@@ -552,7 +552,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
     }
     // Q3: nobody named is silent.
     for (k, of) in &ours {
-        let quiet: Vec<String> = of.played.iter().flat_map(|p| silent(p)).collect();
+        let quiet: Vec<String> = of.played.iter().flat_map(silent).collect();
         check(
             quiet.is_empty(),
             format!(
@@ -686,14 +686,12 @@ fn variety(w: &'static str) -> Vec<String> {
             "    bass notes out of reach (folded an octave) {}",
             reach("bass")
         ),
-        format!("    anyone's notes out of reach {}", {
-            let n = all
-                .iter()
-                .flat_map(|p| p.said.iter())
+        format!(
+            "    anyone's notes out of reach {}",
+            (all.iter().flat_map(|p| p.said.iter()))
                 .filter(|l| l.contains("could not play"))
-                .count();
-            n
-        }),
+                .count()
+        ),
         format!("    section kinds in order  {}", count(kinds.collect())),
         format!("    forms (kinds, bars)     {}", count(forms.collect())),
         format!("    kick bars written       {}", count(kicks)),
