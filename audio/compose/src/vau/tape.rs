@@ -401,10 +401,9 @@ fn same_head(a: (&Read, Q), b: (&Read, Q)) -> R<bool> {
         && a.0.start(a.1)? == b.0.start(b.1)?)
 }
 
-/// What a deck does, in order: one head at a time, a later one taking the
-/// tape from an earlier; pieces of one gesture joined; what is struck again
-/// and again inside a sixteenth one play of so many strokes.
-fn pieces(events: &[Event], bar: Q) -> R<Vec<Piece>> {
+/// The heads of `events` in order, when and how long: one at a time, a later
+/// one taking the tape from an earlier, and the pieces of one gesture joined.
+pub(super) fn heads(events: &[Event]) -> R<Vec<(Q, Q, Read)>> {
     let mut reads: Vec<(Q, Q, Read)> = Vec::new();
     for e in events {
         let What::Read(r) = &e.what else { continue };
@@ -432,6 +431,13 @@ fn pieces(events: &[Event], bar: Q) -> R<Vec<Piece>> {
         }
         reads.push((e.at, e.len, (**r).clone()));
     }
+    Ok(reads)
+}
+
+/// What a deck does, in order: what is struck again and again inside a
+/// sixteenth is one play of so many strokes.
+fn pieces(events: &[Event], bar: Q) -> R<Vec<Piece>> {
+    let reads = heads(events)?;
     let mut out = Vec::new();
     let mut i = 0;
     while let Some((at, len, read)) = reads.get(i) {

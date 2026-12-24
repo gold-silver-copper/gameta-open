@@ -72,3 +72,343 @@ fn a_tape_backwards_is_heard_backwards() {
         .collect();
     assert_eq!(all, want);
 }
+
+// ---- The algebra -------------------------------------------------------
+
+use super::eval::Value;
+use super::music::Music;
+use super::tape::{Read, heads};
+
+/// A reel whose offbeats are late, four bars of it.
+const REEL: &str = "(reel 140 0.3 (grid (kick \"X--x----X-x-----\") (snare \"----X--x-x--X--x\") (hats \"xxxxxxxxxxxxxxxx\")))";
+
+fn music(text: &str) -> Music {
+    match value(text) {
+        Ok(Value::Music(m)) => (*m).clone(),
+        Ok(other) => panic!("{text} is {}", other.kind()),
+        Err(e) => panic!("{text}: {e}"),
+    }
+}
+
+fn on_deck(m: &Music) -> Vec<(Q, Q, Read)> {
+    heads(&m.events).unwrap()
+}
+
+fn joined(a: &Music, b: &Music) -> Music {
+    let mut all = a.clone();
+    all.then(b).unwrap();
+    all
+}
+
+/// Whole numbers without end from a seed.
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 = seed::mix(self.0, 0x7A9E);
+        self.0 % n
+    }
+
+    fn word(&mut self) -> String {
+        let mut w = String::new();
+        while w.len() < 16 {
+            let slice = b'a' + self.below(16) as u8;
+            match self.below(9) {
+                0 => w.push(slice.to_ascii_uppercase() as char),
+                1 => w.push('-'),
+                2 => w.push('!'),
+                3 if w.len() <= 12 => w.push_str("#___"),
+                4 if w.len() <= 12 => w.push_str(">___"),
+                5 if w.len() <= 14 => w.push_str(&format!("{}_", slice as char)),
+                _ => w.push(slice as char),
+            }
+        }
+        w
+    }
+
+    /// Some cut of the reel, one to so many edits deep.
+    fn cut(&mut self, deep: u64) -> String {
+        if deep == 0 {
+            return match self.below(3) {
+                0 => REEL.to_owned(),
+                _ => format!("(chop {REEL} \"{}|{}\")", self.word(), self.word()),
+            };
+        }
+        let m = self.cut(deep - 1);
+        let n = 1 + self.below(5);
+        match self.below(9) {
+            0 => format!("(backwards {m})"),
+            1 => format!("(stretch {}/{} {m})", 1 + self.below(4), 1 + self.below(4)),
+            2 => format!("(transpose {} {m})", self.below(15) as i64 - 7),
+            3 => format!("(take {n}/6 {m})"),
+            4 => format!("(skip {n}/24 {m})"),
+            5 => format!("(within 1/2 (stutter {n} {m}))"),
+            6 => format!("(on 1/4 5/16 (again 1/{}) (take 1 {m}))", 32 + n),
+            7 => format!("(within 1/2 (gate {n} 1/2 {m}))"),
+            _ => format!("(seq (take 1/3 {m}) (take 1/4 {}))", self.cut(0)),
+        }
+    }
+}
+
+fn cuts() -> impl Iterator<Item = (String, Music, Dice)> {
+    (0..240).map(|k| {
+        let mut dice = Dice(k);
+        let text = dice.cut(k % 5);
+        let m = music(&text);
+        (text, m, dice)
+    })
+}
+
+#[test]
+fn what_is_taken_and_what_is_skipped_are_the_whole() {
+    for (text, m, mut dice) in cuts() {
+        let at = m.len.0.times(dice.below(97) as i64).unwrap();
+        let at = at.over(Q::bars(97)).unwrap();
+        let (a, b) = (m.slice(Q::ZERO, at), m.slice(at, m.len.0));
+        let both = joined(&a.unwrap(), &b.unwrap());
+        assert_eq!(on_deck(&both), on_deck(&m), "{text} at {at:?}");
+    }
+}
+
+#[test]
+fn turned_round_twice_it_is_itself() {
+    for (text, m, _) in cuts() {
+        let twice = m.backwards().unwrap().backwards().unwrap();
+        assert_eq!(twice.events, m.events, "{text}");
+    }
+}
+
+#[test]
+fn a_sequence_backwards_is_its_parts_backwards_last_first() {
+    for (text, a, mut dice) in cuts() {
+        let b = music(&dice.cut(2));
+        let one = joined(&a, &b).backwards().unwrap();
+        let two = joined(&b.backwards().unwrap(), &a.backwards().unwrap());
+        assert_eq!(one.events, two.events, "{text}");
+    }
+}
+
+#[test]
+fn a_cut_of_a_cut_is_one_cut() {
+    for (text, m, mut dice) in cuts() {
+        let mut at = |n: u64| {
+            let q = m.len.0.times(dice.below(n) as i64).unwrap();
+            q.over(Q::bars(60)).unwrap()
+        };
+        // (From a to b of it, and from c to d of that.)
+        let (a, more, c, d) = (at(20), at(40), at(10), at(10));
+        let b = a.plus(more).unwrap();
+        let c = c.min(more);
+        let d = c.plus(d).unwrap().min(more);
+        let twice = m.slice(a, b).unwrap().slice(c, d).unwrap();
+        let once = m.slice(a.plus(c).unwrap(), a.plus(d).unwrap()).unwrap();
+        assert_eq!(twice.events, once.events, "{text}");
+    }
+    // And in letters: a bar cut by another is the bar their letters make.
+    let mut dice = Dice(7);
+    for _ in 0..40 {
+        let mut bar = || -> Vec<usize> { (0..16).map(|_| dice.below(16) as usize).collect() };
+        let (a, b) = (bar(), bar());
+        let word =
+            |v: &[usize]| -> String { v.iter().map(|i| (b'a' + *i as u8) as char).collect() };
+        let both: Vec<usize> = b.iter().map(|i| a[*i]).collect();
+        let twice = music(&format!(
+            "(chop (chop {REEL} \"{}\") \"{}\")",
+            word(&a),
+            word(&b)
+        ));
+        let once = music(&format!("(chop {REEL} \"{}\")", word(&both)));
+        assert_eq!(on_deck(&twice), on_deck(&once));
+    }
+}
+
+#[test]
+fn slowed_and_sped_up_again_it_is_itself() {
+    for (text, m, mut dice) in cuts() {
+        let by = Q::bars(1 + dice.below(7) as i64)
+            .over(Q::bars(1 + dice.below(5) as i64))
+            .unwrap();
+        let there = m.stretch(by).unwrap();
+        assert_eq!(there.len.0, m.len.0.scale(by).unwrap());
+        let back = there.stretch(Q::BAR.over(by).unwrap()).unwrap();
+        assert_eq!(back.events, m.events, "{text} by {by:?}");
+    }
+}
+
+/// The smallest case a read of a place and a speed alone gets wrong.
+#[test]
+fn a_head_put_down_again_is_not_a_head_running_on() {
+    let two = music(&format!("(chop {REEL} \"ab{}\")", "-".repeat(14)));
+    let one = music(&format!("(chop {REEL} \"a_{}\")", "-".repeat(14)));
+    assert_eq!((on_deck(&two).len(), on_deck(&one).len()), (2, 1));
+    // Cut on the same line, what was one head is one again.
+    let half = Q::sixteenths(1);
+    let cut = joined(
+        &one.slice(Q::ZERO, half).unwrap(),
+        &one.slice(half, one.len.0).unwrap(),
+    );
+    assert_eq!(on_deck(&cut), on_deck(&one));
+}
+
+#[test]
+fn the_letters_are_the_words() {
+    // (The reel's snare is on its fifth slice.)
+    let rest = "-".repeat(12);
+    let snare = format!("(skip 1/4 {REEL})");
+    for (letters, words) in [
+        (
+            "e!__",
+            format!(
+                "(seq (take 1/16 {snare}) (within 3/16 (stutter 2 (chop {REEL} \"e___{rest}\"))))"
+            ),
+        ),
+        (
+            "#___",
+            format!("(within 1/4 (roll 7 0.86 1.3 (take 1/16 {snare})))"),
+        ),
+        ("DCBA", format!("(backwards (take 1/4 {REEL}))")),
+        (">___", format!("(brake (take 1/4 {REEL}))")),
+        ("ab--", format!("(seq (take 1/8 {REEL}) (rest 1/2))")),
+    ] {
+        let a = music(&format!("(take 1/4 (chop {REEL} \"{letters}{rest}\"))"));
+        let head = |m: &Music| -> Vec<_> {
+            (on_deck(m).into_iter())
+                .map(|(at, len, r)| {
+                    let start = r.start(len).unwrap();
+                    (at, len, r.cue, start, r.speed, r.cents, r.how, r.back)
+                })
+                .collect()
+        };
+        assert_eq!(head(&a), head(&music(&words)), "{letters}");
+    }
+}
+
+// ---- On the deck -------------------------------------------------------
+
+/// A full section of tape under the sub, and its deck.
+fn edit(bars: i64, how: &str) -> Vec<(Q, Q, usize, Vec<Edit>)> {
+    let before = format!("(phrase amen {REEL})");
+    let (s, _) = score("t", &page(&before, bars, &format!("(drums {how})")), books).unwrap();
+    crate::pattern::lower::lower(&s).unwrap_or_else(|e| panic!("{how}: {e}"));
+    decks(&s).first().map(|t| plays(t)).unwrap_or_default()
+}
+
+#[test]
+fn what_is_struck_again_inside_a_sixteenth_is_the_decks_own_strike() {
+    let strike = |n| Edit::Strike {
+        n,
+        ratio: None,
+        fall: 0.0,
+    };
+    for (size, n) in [("1/32", 2), ("1/64", 4), ("1/48", 3)] {
+        let all = edit(1, &format!("(on 1/4 1/2 (again {size}) (take 1 amen))"));
+        let edited: Vec<_> = all.iter().filter(|p| !p.3.is_empty()).collect();
+        assert_eq!(edited.len(), 4, "{size}: {all:?}");
+        assert!(
+            edited.iter().all(|p| p.2 == 4 && p.3 == [strike(n)]),
+            "{size}"
+        );
+    }
+    // A roll is one play however uneven, and its strokes climb.
+    let all = edit(1, "(on 1/4 1/2 (roll 7 0.86 1.3) (take 1 amen))");
+    let roll = Edit::Strike {
+        n: 7,
+        ratio: Some(0.86),
+        fall: 1.3,
+    };
+    assert!(
+        all.iter()
+            .any(|p| p.1 == Q::ratio::<1, 4>() && p.3 == [roll]),
+        "{all:?}"
+    );
+    // Cut on the sixteenths, it is slices and no strike.
+    let all = edit(1, "(on 1/4 3/4 (again 3/16) (take 1 amen))");
+    let slices: Vec<usize> = all.iter().map(|p| p.2).collect();
+    assert_eq!(slices, [0, 1, 2, 3, 4, 5, 6, 4, 5, 6, 4, 5, 12, 13, 14, 15]);
+}
+
+#[test]
+fn a_tape_slowed_sinks_and_an_edit_of_any_kind_can_be_played() {
+    let all = edit(2, "(stretch 2 (take 1 amen))");
+    assert!(all.iter().all(|p| p.3 == [Edit::Pitch(-12.0)]), "{all:?}");
+    for how in [
+        "(stutter 5)",
+        "threes",
+        "cycle",
+        "staircase",
+        "backwards",
+        "(gate 4 1/3)",
+        "brake",
+        "(roll 5 3/4 -2)",
+        "smear",
+        "(crush 5 8)",
+        "(transpose 7)",
+        "(stretch 1)",
+        "(vau ('m) here (backwards (brake (eval m here))))",
+        "(vau ('m) here (smear (stretch 8 (take 1/16 (eval m here)))))",
+        "(vau ('m) here (take 1/3 (brake (backwards (eval m here)))))",
+        "(vau ('m) here (loop (take 5/96 (transpose 3 (skip 1/40 (eval m here))))))",
+    ] {
+        for (from, to) in [("1/4", "3/4"), ("5/32", "1"), ("1/3", "3/2"), ("0", "2")] {
+            let all = edit(2, &format!("(on {from} {to} {how} amen)"));
+            assert!(
+                all.windows(2)
+                    .all(|w| w[0].0.plus(w[0].1).unwrap() <= w[1].0),
+                "{how}"
+            );
+            assert!(!all.is_empty(), "{how}");
+        }
+    }
+    let other = "(reel 100 0.6 (grid (kick \"X-------\") (snare \"----X---\")))";
+    assert!(!edit(4, &format!("(swap 1 2 {other} amen)")).is_empty());
+}
+
+/// Where the tape is cut the sub is out; where it runs again the sub lands.
+#[test]
+fn the_sub_dodges_what_is_done_to_the_tape() {
+    let before = format!(
+        "(phrase amen {REEL}) (phrase cuts (on 7/4 2 (again 1/32) (on 1/2 3/4 brake amen)))"
+    );
+    let body = "(drums cuts) (sub (dodge cuts (tune (d2 16))))";
+    let s = song("t", &page(&before, 4, body), books).unwrap();
+    let sub: Vec<(Q, Q)> = (s.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("sub"))
+        .map(|e| (e.at, e.len))
+        .collect();
+    assert_eq!(
+        sub,
+        [
+            (Q::ZERO, Q::ratio::<1, 2>()),
+            (Q::ratio::<3, 4>(), Q::BAR),
+            (Q::bars(2), Q::bars(2)),
+        ]
+    );
+}
+
+/// Every edit of the word book is seen turning into what it does.
+#[test]
+fn the_page_shows_each_edit_rewriting_itself() {
+    for (said, how) in [
+        ("(on ", "(on 1 2 backwards amen)"),
+        ("(again ", "(again 1/32 amen)"),
+        ("(stutter ", "(stutter 8 amen)"),
+        ("(threes ", "(threes amen)"),
+        ("(cycle ", "(cycle amen)"),
+        ("(staircase ", "(within 1 (staircase amen))"),
+        ("(gate ", "(gate 16 1/2 amen)"),
+        ("(swap ", "(swap 1 2 (reel 90 0.5 b) amen)"),
+        ("(roll ", "(roll 7 0.86 1.3 amen)"),
+        ("(dodge ", "(dodge amen amen)"),
+    ] {
+        let page = page(
+            &format!("(phrase amen {REEL})"),
+            4,
+            &format!("(drums {how})"),
+        );
+        let (_, told) = told("page", &page, books, false).unwrap();
+        let wrote = |t: &super::Told| {
+            (t.wrote.as_ref()).is_some_and(|(a, b)| a.starts_with(said) && a != b)
+        };
+        assert!(told.iter().any(wrote), "{how}: {told:?}");
+    }
+}
