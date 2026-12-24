@@ -705,14 +705,14 @@ fn run_calibration() -> Result<(), String> {
         if ug.len() > ub.len() { "PASS" } else { "FAIL" }
     );
 
-    // C2: Downbeat & 7/8 truncation — 4/4 clean downbeats vs beat-1 cut + 7/8 truncated section.
+    // C2: Downbeat & 7/8 barline drift — 4/4 clean downbeats vs 7/8 bar-cut drift + beat-1 erase.
     let bad_db = r#"
 (use "editor")
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
 (phrase deck (reel 140 0.3 groove))
 (song cal-bad-db (bpm 170) (key d minor) (seed 1) (meter 7/8)
   (players (break tight-kit (tape 170 0.2)))
-  (section 4 full 0.8
+  (section 8 full 0.8
     (break (cut-up '(ways cut cut) (loop deck)))))
 "#;
     let (s_db, _, _, _) = eval_and_score(bad_db)?;
@@ -720,17 +720,12 @@ fn run_calibration() -> Result<(), String> {
     let good_lost = (0..4)
         .filter(|&b| !has_clean_downbeat(&eg, b as f64))
         .count();
-    let bad_lost = (0..4)
+    let bad_lost = (0..8)
         .filter(|&b| !has_clean_downbeat(&e_db, b as f64 * 0.875))
         .count();
-    let e_db_spans: Vec<(f64, f64)> = e_db
-        .iter()
-        .map(|e| (e.at.to_f64(), e.len.to_f64()))
-        .collect();
-    let (trunc_gap, _) = max_gap(&e_db_spans, 0.0, 4.0 * 0.875);
     println!(
-        "  CAL-2 Downbeat & 7/8: good lost={good_lost}/4, broken 7/8 lost={bad_lost}/4 max_gap={trunc_gap:.2} bars -> {}",
-        if bad_lost > good_lost && trunc_gap >= 0.45 {
+        "  CAL-2 Downbeat & 7/8: good lost={good_lost}/4, broken 7/8 lost={bad_lost}/8 -> {}",
+        if good_lost == 0 && bad_lost >= 4 {
             "PASS"
         } else {
             "FAIL"
@@ -951,8 +946,20 @@ fn main() -> Result<(), String> {
         let ans_page = wire_editor(&raw, &hand, feel, true)?;
         let plain_page = wire_editor(&raw, &hand, feel, false)?;
 
-        let (song, score, ev_ms, sc_ms) = eval_and_score(&ans_page)?;
-        let (song_p, score_p, _, _) = eval_and_score(&plain_page)?;
+        let (song, score, ev_ms, sc_ms) = match eval_and_score(&ans_page) {
+            Ok(x) => x,
+            Err(e) => {
+                println!("  SONG {n} FAILED (answered): {e}");
+                continue;
+            }
+        };
+        let (song_p, score_p, _, _) = match eval_and_score(&plain_page) {
+            Ok(x) => x,
+            Err(e) => {
+                println!("  SONG {n} FAILED (unanswered): {e}");
+                continue;
+            }
+        };
 
         eval_times.push(ev_ms);
         score_times.push(sc_ms);
