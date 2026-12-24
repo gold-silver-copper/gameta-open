@@ -6,21 +6,23 @@
 (op a-key () here '(key ,(pick 'c 'c# 'd 'b 'bb) ,(pick 'locrian 'phrygian 'locrian)))
 ; Fifths only; each held for long, the next a step (or the tritone) away.
 (op war-crawl () here
-  (let long (pick 4 2))
+  (let long (pick 4 2 3))
   (let a '(1 ,long open))
-  (let b '(2 ,(- 6 long) open))
-  (let c '(,(pick 5 7 6) 2 open))
+  (let b '(,(pick 2 2 7 6) ,(- 6 long) open))
+  (let c '(,(pick 5 7 6 4 3) 2 open))
   (pick '(chords ,a ,b ,c) '(chords ,b ,c ,a) '(chords ,c ,a ,b)))
 (op themes () here
   (let way (war-crawl))
+  ; (How the crawl is picked: all sixteenths, or with a breath of its own.)
+  (let picking (join (pick "xxxx" "xxx-") (pick "xxxx" "xx-x") (pick "xxxx" "xxx-" "x-xx") (pick "xxxx" "xx--")))
   (let beat (join (pick "x-x-" "xxx-" "x-xx" "xxxx") (pick "x-x-" "x---" "xx-x") (pick "x-x-" "xxx-" "x-xx") (pick "x---" "x-x-" "xxxx")))
   (let other '(chords (,(pick 5 7) 4 open) (,(pick 2 6) 4 open)))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
     ; The crawl, said whole, low and picked.
-    (phrase theme (pulse "xxxxxxxxxxxxxxxx" (low (low way))))
-    (phrase other-theme (pulse "xxxxxxxxxxxxxxxx" (low (low other-way))))
+    (phrase theme (pulse ,picking (low (low way))))
+    (phrase other-theme (pulse ,picking (low (low other-way))))
     (phrase deep (pulse ,beat (roots (low (low (low way))))))
     (phrase other-deep (pulse ,beat (roots (low (low (low other-way))))))
     (phrase tape (reel song-bpm 0.6 (saw theme)))

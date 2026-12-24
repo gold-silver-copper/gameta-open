@@ -18,7 +18,7 @@
   (join a b a c "|" a b d e))
 ; The lead's rhythms: quick pickups into held notes.
 (op metal-rhythms () here
-  '(rhythms (r 3/2 1/2 2 4) (r 1 1 2 4) (r 3/2 1/2 3 3) (r 2 1 1 4) (r 1/2 1/2 3 4) (r 1 1/2 1/2 6)))
+  '(rhythms (r 1.5 0.5 2 4) (r 1 1 2 4) (r 1.5 0.5 3 3) (r 2 1 1 4) (r 0.5 0.5 3 4) (r 1 0.5 0.5 6)))
 (op themes () here
   (let riff (metal-strokes))
   (let a '(1 2 open))
