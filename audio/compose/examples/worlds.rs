@@ -4,7 +4,9 @@
 use compose::pattern::{
     self, Genre,
     lane::{Cue, Gesture},
-    score::{Bpm, Chart, CutKick, Edit, Held, Part, Rigged, Role, Score, Tape, Voice, Voiced},
+    score::{
+        Bpm, Chart, CutKick, Edit, Held, Part, Rigged, Role, Score, Stretch, Tape, Voice, Voiced,
+    },
     time::Q,
 };
 use compose::vau::{
@@ -459,17 +461,29 @@ struct Sample {
     labels: Vec<String>,
     x: Vec<Vec<f64>>,
     quality: Quality,
+    singing: Map<String, (usize, usize)>,
 }
 impl Sample {
     fn add(&mut self, s: &Score, label: String) -> Result<()> {
         let trace = extract(s.parts())?;
-        self.quality.observe(500 + self.x.len(), s, &trace);
+        let singable = self.quality.observe(500 + self.x.len(), s, &trace);
+        let (n, pass) = self.singing.entry(label.clone()).or_default();
+        *n += 1;
+        *pass += usize::from(singable);
         self.x.push(features(&s.chart, s.moves(), &trace.hits));
         self.labels.push(label);
         Ok(())
     }
     fn report(&self, title: &str) {
         let mut y: Vec<_> = self.labels.iter().map(String::as_str).collect();
+        println!("{title} singable candidates (aggregate floor 25/60):");
+        for (label, (total, pass)) in &self.singing {
+            match label.as_str() {
+                "war" | "war metal" => println!("{label}: n/a (no tune by design; n={total})"),
+                "metal" => println!("{label}: n/a (riff; n={total})"),
+                _ => println!("{label}: {pass}/{total}"),
+            }
+        }
         println!("{title} (truth -> predictions)");
         if y.iter().collect::<Set<_>>().len() < 2 {
             println!("one label only: no discrimination test");
@@ -853,7 +867,7 @@ struct Quality {
     seconds: Vec<f64>,
 }
 impl Quality {
-    fn observe(&mut self, n: usize, s: &Score, t: &Trace) {
+    fn observe(&mut self, n: usize, s: &Score, t: &Trace) -> bool {
         let hits = &t.hits;
         let end = tick(s.chart.end);
         let live: Vec<_> = hits
@@ -862,6 +876,7 @@ impl Quality {
             .copied()
             .collect();
         let by_line = lines(hits);
+        let tune = by_line.values().find_map(|x| singable(x, false));
         let hard: Vec<_> = s
             .chart
             .sections
@@ -916,16 +931,21 @@ impl Quality {
             );
             mark("shared development", developed(hits, end, plant));
             mark("whole tonal return", whole(t, plant));
-            mark("tightening lift", tight(s, hits, plant));
+            mark("tightening lift (weak)", tight(s, hits, plant));
             mark(
                 "contrast by 80s",
                 contrast(s, if plant { &[] } else { hits }).filter(|a| delay(*a) <= 80.),
             );
             mark(
                 "singable candidate",
-                by_line.values().find_map(|x| singable(x, plant)),
+                if plant {
+                    by_line.values().find_map(|x| singable(x, true))
+                } else {
+                    tune
+                },
             );
         }
+        tune.is_some()
     }
     fn compare(&self, other: &Self) {
         println!(
@@ -1107,6 +1127,91 @@ fn live<'a>(song: &'a vau::play::Song, who: &str, at: i32) -> Vec<(Q, Q, &'a vau
         .map(|e| (e.at, e.len, &e.what))
         .collect()
 }
+// Compare the actual plays, not the reported moves. A long straight read may
+// split at either edge, so canonicalise to individual slots. Retain the
+// enclosing window for effects: splitting a brake is not a neutral rewrite.
+#[derive(PartialEq, Debug)]
+struct Slot<'a> {
+    deck: &'a str,
+    at: Q,
+    end: Q,
+    slice: usize,
+    edits: &'a [Edit],
+    read: Option<Stretch>,
+    window: Option<(Q, Q)>,
+}
+fn slots(s: &Score) -> Result<Vec<Slot<'_>>> {
+    let mut out = Vec::new();
+    for (name, part) in s.parts() {
+        if !matches!(name.split_whitespace().next(), Some("break" | "drums")) {
+            continue;
+        }
+        let Part::Tape { tape, .. } = part else {
+            continue;
+        };
+        for c in &tape.phrases {
+            let time = |i| c.at.plus(c.step.times(i)?);
+            for (i, &slice) in c.ground.iter().enumerate() {
+                let play = c
+                    .plays
+                    .iter()
+                    .find(|p| (p.step..p.step + p.steps).contains(&(i as u32)));
+                let (edits, read, window) = match play {
+                    Some(p) if p.edits.contains(&Edit::Rest) => continue,
+                    Some(p) if !p.edits.is_empty() || p.reads.is_some() => (
+                        p.edits.as_slice(),
+                        p.reads,
+                        Some((time(i64::from(p.step))?, time(i64::from(p.step + p.steps))?)),
+                    ),
+                    _ => (&[][..], None, None),
+                };
+                let at = time(i as i64)?;
+                out.push(Slot {
+                    deck: name,
+                    at,
+                    end: at.plus(c.step)?,
+                    slice,
+                    edits,
+                    read,
+                    window,
+                });
+            }
+        }
+    }
+    out.sort_by_key(|p| (p.at, p.deck));
+    Ok(out)
+}
+fn confirmed(original: &[Slot<'_>], version: &Score, at: i32, gesture: Gesture) -> Result<bool> {
+    let now = slots(version)?;
+    let start = Q::sixteenths(i64::from(at));
+    let end = Q::sixteenths(i64::from(at + 4));
+    let outside = |p: &&Slot<'_>| p.end <= start || p.at >= end;
+    if original
+        .iter()
+        .filter(outside)
+        .ne(now.iter().filter(outside))
+    {
+        return Ok(false);
+    }
+    let mut next = start;
+    for slot in now.iter().filter(|p| !outside(p)) {
+        let found = slot.edits.iter().any(|e| match (gesture, e) {
+            (Gesture::Stop, Edit::Brake(_)) | (Gesture::Reverse, Edit::Reverse) => true,
+            (
+                Gesture::Roll { strokes },
+                Edit::Strike {
+                    n, ratio: Some(_), ..
+                },
+            ) => strokes == *n,
+            _ => false,
+        });
+        if !found || next != slot.at {
+            return Ok(false);
+        }
+        next = slot.end;
+    }
+    Ok(next == end)
+}
 fn probe(n: u64, text: &str, original: &Score, trials: &mut Trials) -> Result<()> {
     let xs = read("page", text)?;
     let Some((site, at, before)) = target(&xs, original)? else {
@@ -1130,26 +1235,9 @@ fn probe(n: u64, text: &str, original: &Score, trials: &mut Trials) -> Result<()
         let score = vau::play::score(&song)?.0;
         Ok((song, score))
     };
-    // Reversing four consecutive slices can publish four reverse cues,
-    // not one. Require their union to cover the whole beat without a gap.
-    let applied = |s: &Score, gesture: Gesture| {
-        let mut from = Q::sixteenths(i64::from(at));
-        let end = Q::sixteenths(i64::from(at + 4));
-        let mut spans: Vec<_> = s
-            .moves()
-            .iter()
-            .filter(|m| m.what == gesture && m.span.from() >= from && m.span.to() <= end)
-            .map(|m| m.span)
-            .collect();
-        spans.sort_by_key(|span| span.from());
-        for span in spans {
-            if span.from() <= from {
-                from = from.max(span.to())
-            }
-        }
-        from == end
-    };
+    let before_edit = slots(original)?;
     let (back, reverse) = variant("backwards")?;
+    let reversed = confirmed(&before_edit, &reverse, at, Gesture::Reverse)?;
     for (how, gesture) in [
         ("brake", Gesture::Stop),
         ("(roll 7 0.86 1.3)", Gesture::Roll { strokes: 7 }),
@@ -1159,16 +1247,19 @@ fn probe(n: u64, text: &str, original: &Score, trials: &mut Trials) -> Result<()
             *counts.entry("refused").or_default() += 1;
             continue;
         };
-        if !applied(&score, gesture) || !applied(&reverse, Gesture::Reverse) {
+        if !reversed || !confirmed(&before_edit, &score, at, gesture)? {
             if !counts.contains_key("span not confirmed") {
-                for (name, version) in [(how, &score), ("backwards", &reverse)] {
-                    let found: Vec<_> = version
-                        .moves()
-                        .iter()
-                        .filter(|c| tick(c.span.from()) < at + 4 && tick(c.span.to()) > at)
-                        .collect();
-                    println!("{n}: unconfirmed beat at {at} ({before}/16), {name}: {found:?}");
-                }
+                let version = if reversed { &score } else { &reverse };
+                let now = slots(version)?;
+                let first = before_edit.iter().zip(&now).find(|(a, b)| a != b);
+                let inside: Vec<_> = now
+                    .iter()
+                    .filter(|x| tick(x.at) >= at && tick(x.at) < at + 4)
+                    .take(6)
+                    .collect();
+                println!(
+                    "{n} {how} unconfirmed tape span {at}, reverse verified={reversed}, first difference {first:?}, inside {inside:?}"
+                );
             }
             *counts.entry("span not confirmed").or_default() += 1;
             continue;
