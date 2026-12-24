@@ -446,9 +446,129 @@ macro_rules! songs {
     )*};
 }
 
+/// What the players of a genre's songs 500 to 559 could not play as
+/// written: each part moved by octaves, each note out of reach.
+fn octaves(genre: &str) -> String {
+    let mut out = Vec::new();
+    for n in 500..=559 {
+        let song = vau_song(genre, n);
+        play::MOVED.lock().unwrap().clear();
+        let said = play::score(&song).unwrap().1;
+        let moved = std::mem::take(&mut *play::MOVED.lock().unwrap());
+        for s in moved
+            .iter()
+            .chain(said.iter().filter(|s| s.contains("could not")))
+        {
+            out.push(format!("OCT {genre} {n} {s}"));
+        }
+    }
+    out.join("\n")
+}
+
+/// Leaps of an octave or more between successive onsets inside a phrase
+/// (less than a beat of rest), each onset by its highest note.
+fn leaps(line: &[(Q, Q, f32)], pitches: &[f32]) -> usize {
+    let mut notes: Vec<(Q, Q, f32)> = (line.iter().zip(pitches))
+        .map(|(n, p)| (n.0, n.1, *p))
+        .collect();
+    notes.sort_by(|a, b| a.0.cmp(&b.0).then(b.2.total_cmp(&a.2)));
+    let (mut count, mut last, mut end): (usize, Option<(Q, f32)>, Q) = (0, None, Q::ZERO);
+    for (at, len, p) in notes {
+        if let Some((was, q)) = last {
+            if at == was {
+                continue;
+            }
+            let joined = at < end.plus(Q::ratio::<1, 4>()).unwrap();
+            if joined && (p - q).abs() >= 12.0 {
+                count += 1;
+            }
+        }
+        last = Some((at, p));
+        end = end.max(at.plus(len).unwrap());
+    }
+    count
+}
+
+/// The band's old way: the whole line by the octave admitting most notes
+/// (ties nearest home), what is still out folded alone.
+fn as_the_band(line: &[(Q, Q, f32)], (lo, hi): (f32, f32)) -> (i32, Vec<f32>) {
+    let fit = |k: i32| {
+        line.iter()
+            .filter(|n| (lo..=hi).contains(&(n.2 + 12.0 * k as f32)))
+            .count()
+    };
+    let k = (-10..=10).max_by_key(|k| (fit(*k), -k.abs())).unwrap();
+    let out = line.iter().map(|n| {
+        let p = n.2 + 12.0 * k as f32;
+        if (lo..=hi).contains(&p) {
+            p
+        } else {
+            play::reached(p, (lo, hi))
+        }
+    });
+    (k, out.collect())
+}
+
+/// Over a genre's songs 500 to 559: leaps inside phrases as written, as the
+/// band played them, folded note by note, and gathered by phrase; and the
+/// parts the band moved whole by a minority of their phrases.
+fn folds(genre: &str) -> String {
+    let mut out = Vec::new();
+    for n in 500..=559 {
+        let song = vau_song(genre, n);
+        play::REACHED.lock().unwrap().clear();
+        play::score(&song).unwrap();
+        let written = std::mem::take(&mut *play::REACHED.lock().unwrap());
+        for (who, reach, low, line) in written {
+            let as_written: Vec<f32> = line.iter().map(|n| n.2).collect();
+            let (k, band) = as_the_band(&line, reach);
+            let alone: Vec<f32> = as_written
+                .iter()
+                .map(|p| play::reached(*p, reach))
+                .collect();
+            let gathered = play::gathered(&line, reach, low);
+            // (The band moved it whole by a minority: fewer than half its
+            // phrases need that move, by the phrase rule's own reckoning.)
+            let minority = k != 0 && {
+                let moved = (line.iter().zip(&gathered))
+                    .filter(|(n, g)| (**g - n.2 - 12.0 * k as f32).abs() < 0.5)
+                    .count();
+                2 * moved <= line.len()
+            };
+            let lowest = |v: &[f32]| v.iter().copied().fold(f32::INFINITY, f32::min);
+            out.push(format!(
+                "FOLD {genre} {n} {who} low {low} notes {} leaps {} {} {} {} minority {} lowest {} {} {} {}",
+                line.len(),
+                leaps(&line, &as_written),
+                leaps(&line, &band),
+                leaps(&line, &alone),
+                leaps(&line, &gathered),
+                u8::from(minority),
+                lowest(&as_written),
+                lowest(&band),
+                lowest(&alone),
+                lowest(&gathered),
+            ));
+        }
+    }
+    out.join("\n")
+}
+
 macro_rules! surveys {
     ($($m:ident $genre:literal;)*) => {$(
         mod $m {
+            #[test]
+            #[ignore = "an instrument: it fails to print what it measured"]
+            fn folds() {
+                panic!("\n{}\n", super::folds($genre));
+            }
+
+            #[test]
+            #[ignore = "an instrument: it fails to print what it measured"]
+            fn octaves() {
+                panic!("\n{}\n", super::octaves($genre));
+            }
+
             songs! { $genre;
                 v500 'v' 500; v501 'v' 501; v502 'v' 502; v503 'v' 503; v504 'v' 504; v505 'v' 505;
                 a500 'a' 500; a501 'a' 501; a502 'a' 502; a503 'a' 503; a504 'a' 504; a505 'a' 505;
@@ -468,9 +588,12 @@ surveys! {
     survey_dungeon_synth "dungeon synth";
 }
 
-/// The leans a page's sections are given.
-/// (None where the engine refuses such a form.)
-fn leaned(sections: &[(&str, Option<f64>)]) -> Option<Vec<play::Lean>> {
+/// The leans a page's sections are given, each section played `played`
+/// (dB) as loud as the others. (None where the engine refuses such a form.)
+fn leaned(
+    sections: &[(&str, Option<f64>)],
+    played: &dyn Fn(usize) -> f32,
+) -> Option<Vec<play::Lean>> {
     let body: Vec<String> = (sections.iter())
         .map(|(role, heat)| match heat {
             Some(h) => format!("(section 2 {role} {h})"),
@@ -479,13 +602,9 @@ fn leaned(sections: &[(&str, Option<f64>)]) -> Option<Vec<play::Lean>> {
         .collect();
     let text = format!("(song t (bpm 120) (key d minor)\n{})", body.join("\n"));
     let song = crate::vau::song("t", &text, |_| None).unwrap();
-    let seen = std::cell::RefCell::new(Vec::new());
-    play::scored(&song, &|l: Vec<play::Lean>| {
-        seen.replace(l.clone());
-        l
-    })
-    .ok()?;
-    Some(seen.into_inner())
+    let plan = play::plan(&song).ok()?;
+    let own: Vec<f32> = (0..plan.sections.len()).map(played).collect();
+    Some(play::leans(&plan, &own))
 }
 
 #[test]
@@ -513,7 +632,7 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
                 (role, heat)
             })
             .collect();
-        let Some(leans) = leaned(&form) else {
+        let Some(leans) = leaned(&form, &|_| 0.0) else {
             continue;
         };
         formed += 1;
@@ -552,6 +671,23 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
         }
     }
     assert!(formed >= 250, "only {formed} forms");
+}
+
+#[test]
+fn a_section_its_players_already_play_far_under_is_not_buried() {
+    let form = [("quiet", Some(0.1)), ("full", None), ("quiet", Some(0.1))];
+    // As loud as the others in itself: taken as far down as its heat says.
+    let even = leaned(&form, &|_| 0.0).unwrap();
+    assert!(even[0].level.0 < -6.0, "{even:?}");
+    // Played the floor's depth under the full section already: left as it is.
+    let low = leaned(&form, &|i| if i == 1 { 0.0 } else { -play::FLOOR }).unwrap();
+    assert_eq!(low[0].level, (0.0, 0.0), "{low:?}");
+    // Halfway there: taken the rest of the way, no further.
+    let half = leaned(&form, &|i| if i == 1 { 0.0 } else { -play::FLOOR / 2.0 }).unwrap();
+    assert!(
+        (half[0].level.0 + play::FLOOR / 2.0).abs() < 1e-3,
+        "{half:?}"
+    );
 }
 
 // ---- Laws -------------------------------------------------------------
@@ -758,4 +894,89 @@ fn a_band_on_a_stage_is_mastered_as_any_and_heard_from_where_it_stands() {
         .map(|(a, b)| f64::from(a - b).powi(2))
         .sum();
     assert!(apart > 0.0);
+}
+
+#[test]
+fn a_note_out_of_reach_moves_alone() {
+    let said = |line: &str| -> Vec<String> {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (sub long-808))
+(section 2 full (sub {line})))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        play::MOVED.lock().unwrap().clear();
+        let said = play::score(&song).unwrap().1;
+        let moved = std::mem::take(&mut *play::MOVED.lock().unwrap());
+        // (A part played away from where it is written, or a note lost;
+        // not the notes moved alone, which this is about.)
+        (moved.into_iter().filter(|s| s.contains("is played")))
+            .chain(said.into_iter().filter(|s| s.contains("could not")))
+            .collect()
+    };
+    let line = "(low (low (tune (1 1) (5 1) (1 1) (5 1))))";
+    let far = "(low (low (low (low (low (tune (1 1)))))))";
+    let alone = said(&format!("(seq {line} {line})"));
+    // One note five octaves under the rest: it is played where the sub can
+    // reach it, and no other note moves for it.
+    let with = said(&format!("(seq {line} {far})"));
+    assert_eq!(with, alone, "{with:?}");
+}
+
+#[test]
+fn what_belongs_together_moves_together() {
+    let reach = (28.0, 60.0);
+    // A line of phrases, each four eighths, a bar apart.
+    let phrase = |bar: i64, pitches: [f32; 4]| -> Vec<(Q, Q, f32)> {
+        (0..4)
+            .map(|k| {
+                (
+                    Q::bars(bar)
+                        .plus(Q::ratio::<1, 8>().times(k).unwrap())
+                        .unwrap(),
+                    Q::ratio::<1, 8>(),
+                    pitches[k as usize],
+                )
+            })
+            .collect()
+    };
+    // A phrase that lies under the reach moves up as one: its shape is kept.
+    let under = phrase(0, [22.0, 26.0, 29.0, 34.0]);
+    let moved = play::gathered(&under, reach, false);
+    let steps = |v: &[f32]| v.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>();
+    assert_eq!(steps(&moved), steps(&[22.0, 26.0, 29.0, 34.0]), "{moved:?}");
+    assert!(moved.iter().all(|p| (28.0..=60.0).contains(p)), "{moved:?}");
+    // Many phrases in reach and two strays under it: only the strays move.
+    let mut line = Vec::new();
+    for bar in 0..12 {
+        line.extend(phrase(bar, [30.0, 33.0, 35.0, 37.0]));
+    }
+    line.extend(phrase(12, [17.0, 19.0, 20.0, 22.0]));
+    line.extend(phrase(13, [16.0, 18.0, 21.0, 23.0]));
+    let played = play::gathered(&line, reach, true);
+    for (n, p) in line.iter().zip(&played) {
+        if n.2 >= 28.0 {
+            assert_eq!(n.2, *p, "a note in reach moved for strays");
+        } else {
+            assert_eq!(p - n.2, 12.0, "a stray not moved as one");
+        }
+    }
+    // Most phrases under the reach: the whole part moves, those in reach too.
+    let mut most = Vec::new();
+    for bar in 0..6 {
+        most.extend(phrase(bar, [17.0, 19.0, 20.0, 22.0]));
+    }
+    most.extend(phrase(6, [30.0, 32.0, 34.0, 36.0]));
+    let up = play::gathered(&most, reach, true);
+    assert!(
+        (most.iter().zip(&up)).all(|(n, p)| p - n.2 == 12.0),
+        "{up:?}"
+    );
+    // A phrase wider than the reach: its outliers alone are folded.
+    let wide = phrase(0, [10.0, 30.0, 40.0, 80.0]);
+    let folded = play::gathered(&wide, reach, false);
+    assert_eq!(&folded[1..3], &[30.0, 40.0], "{folded:?}");
+    assert!(
+        folded.iter().all(|p| (28.0..=60.0).contains(p)),
+        "{folded:?}"
+    );
 }
