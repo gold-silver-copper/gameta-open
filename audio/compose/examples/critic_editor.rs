@@ -392,11 +392,17 @@ fn analyze_flutter_and_buzz(
     let mut buzzes = Vec::new();
     let mut flutters = Vec::new();
 
-    // 1. Scan consecutive short Read events in `break_events` (roll/stutter/again/tuned-roll).
+    // 1. Scan consecutive sub-sixteenth Read events in `break_events` (roll/stutter/again/tuned-roll).
+    // Plain 16th-note tape slices (`len >= 1/16` bar) are normal playback, not micro-strokes.
+    let is_micro = |e: &Event| -> bool {
+        matches!(e.what, What::Read(_))
+            && e.len.to_f64() > 1e-6
+            && e.len.to_f64() < (1.0 / 16.0) - 1e-4
+    };
     let mut i = 0;
     while i < break_events.len() {
         let len_ms = break_events[i].len.to_f64() * bar_ms;
-        if len_ms > 0.1 && len_ms < 100.0 && matches!(break_events[i].what, What::Read(_)) {
+        if is_micro(&break_events[i]) && len_ms > 0.1 && len_ms < 100.0 {
             let start_bar = break_events[i].at.to_f64();
             let mut j = i + 1;
             let mut min_ms = len_ms;
@@ -412,11 +418,7 @@ fn analyze_flutter_and_buzz(
                     - (break_events[j - 1].at.to_f64() + break_events[j - 1].len.to_f64()))
                     * bar_ms;
                 let l_ms = break_events[j].len.to_f64() * bar_ms;
-                if gap_ms.abs() < 2.0
-                    && l_ms > 0.1
-                    && l_ms < 100.0
-                    && matches!(break_events[j].what, What::Read(_))
-                {
+                if gap_ms.abs() < 2.0 && is_micro(&break_events[j]) && l_ms > 0.1 && l_ms < 100.0 {
                     min_ms = min_ms.min(l_ms);
                     if (40.0..100.0).contains(&l_ms) {
                         flutter_ms += l_ms;
@@ -655,7 +657,19 @@ fn max_gap(intervals: &[(f64, f64)], from: f64, to: f64) -> (f64, f64) {
 
 fn eval_and_score(text: &str) -> Result<(vau::play::Song, Score, f64, f64), String> {
     let t0 = Instant::now();
-    let song = vau::song("page", text, vau::shelf).map_err(|f| f.to_string())?;
+    let mut ev = Eval::new(Box::new(vau::shelf));
+    ev.page = "page".into();
+    let words = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    ev.learn(vau::WORDS, &words).map_err(|f| f.to_string())?;
+    let here = Here {
+        names: Names::under(&words.names),
+        ..words
+    };
+    ev.text("page", text, &here).map_err(|f| f.to_string())?;
+    let song = std::mem::take(&mut ev.song);
     let eval_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let t1 = Instant::now();
     let (score, _) = vau::play::score(&song).map_err(|e| e.0)?;
@@ -705,27 +719,53 @@ fn run_calibration() -> Result<(), String> {
         if ug.len() > ub.len() { "PASS" } else { "FAIL" }
     );
 
-    // C2: Downbeat & 7/8 barline drift — 4/4 clean downbeats vs 7/8 bar-cut drift + beat-1 erase.
+    // C2: Downbeat loss + 7/8 edit alignment.
     let bad_db = r#"
 (use "editor")
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
 (phrase deck (reel 140 0.3 groove))
-(song cal-bad-db (bpm 170) (key d minor) (seed 1) (meter 7/8)
+(song cal-bad-db (bpm 170) (key d minor) (seed 1)
+  (players (break tight-kit (tape 170 0.2)))
+  (section 4 full 0.8
+    (break (loop (on 0 1/4 taken-out (take 1 (loop deck)))))))
+"#;
+    let bad_78 = r#"
+(use "editor")
+(phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
+(phrase deck (reel 140 0.3 groove))
+(song cal-bad-78 (bpm 170) (key d minor) (seed 1) (meter 7/8)
   (players (break tight-kit (tape 170 0.2)))
   (section 8 full 0.8
-    (break (cut-up '(ways cut cut) (loop deck)))))
+    (break (cut-up '(ways brake brake) (loop deck)))))
 "#;
     let (s_db, _, _, _) = eval_and_score(bad_db)?;
+    let (s_78, _, _, _) = eval_and_score(bad_78)?;
     let e_db = part_music(&s_db, "break").events;
+    let e_78 = part_music(&s_78, "break").events;
     let good_lost = (0..4)
         .filter(|&b| !has_clean_downbeat(&eg, b as f64))
         .count();
-    let bad_lost = (0..8)
-        .filter(|&b| !has_clean_downbeat(&e_db, b as f64 * 0.875))
+    let bad_lost = (0..4)
+        .filter(|&b| !has_clean_downbeat(&e_db, b as f64))
+        .count();
+    // Check where brakes end on 7/8: a 7/8-aware editor ends a brake on k * 7/8 (14 sixteenths);
+    // a 4/4-hardcoded editor ends it on k * 1.0 (16 sixteenths).
+    let brake_ends_78: Vec<f64> = e_78
+        .iter()
+        .filter(|e| matches!(&e.what, What::Read(r) if matches!(r.how, How::Brakes(_))))
+        .map(|e| e.at.to_f64() + e.len.to_f64())
+        .collect();
+    let off_78_barline = brake_ends_78
+        .iter()
+        .filter(|&&end| {
+            let s16 = (end * 16.0).round() as i64;
+            s16 % 14 != 0
+        })
         .count();
     println!(
-        "  CAL-2 Downbeat & 7/8: good lost={good_lost}/4, broken 7/8 lost={bad_lost}/8 -> {}",
-        if good_lost == 0 && bad_lost >= 4 {
+        "  CAL-2 Downbeat & 7/8: good lost={good_lost}/4, broken-db lost={bad_lost}/4, 7/8 brake ends off-7/8-barline={off_78_barline}/{} -> {}",
+        brake_ends_78.len(),
+        if good_lost == 0 && bad_lost == 4 && off_78_barline > 0 {
             "PASS"
         } else {
             "FAIL"
@@ -828,7 +868,7 @@ fn run_calibration() -> Result<(), String> {
         .filter_map(|t| t.wrote.as_ref().map(|(_, w)| w.len()))
         .max()
         .unwrap_or(0);
-    let max_step_cutup = s_db
+    let max_step_cutup = s_78
         .music
         .told
         .iter()
@@ -1642,6 +1682,195 @@ fn main() -> Result<(), String> {
     if !sample_where_preview.is_empty() {
         println!("  sample where step:  {sample_where_preview}");
     }
+
+    println!(
+        "
+--- 7. FORENSIC DEEP DIVES ---"
+    );
+    // 7a. Inspect 8-bar silence cases: was `break` ALREADY out in raw song or did `editor.vau` silence it?
+    for &(sn, target_bar) in &[
+        (17u64, 24.0f64),
+        (15, 32.0),
+        (36, 32.0),
+        (36, 8.0),
+        (19, 21.0),
+    ] {
+        let raw = vau::page("breakcore", sn)?;
+        let hand = draw_hand(sn)?;
+        let feel = feels[(sn as usize - 1) % feels.len()];
+        let ans = wire_editor(&raw, &hand, feel, true)?;
+        let (s_raw, _, _, _) = eval_and_score(&raw)?;
+        let (s_ans, _, _, _) = eval_and_score(&ans)?;
+        let raw_brk = slice_events(
+            &part_music(&s_raw, "break").events,
+            target_bar,
+            target_bar + 8.0,
+        );
+        let ans_brk = slice_events(
+            &part_music(&s_ans, "break").events,
+            target_bar,
+            target_bar + 8.0,
+        );
+        let raw_sub = slice_events(
+            &part_music(&s_raw, "sub").events,
+            target_bar,
+            target_bar + 8.0,
+        );
+        let ans_sub = slice_events(
+            &part_music(&s_ans, "sub").events,
+            target_bar,
+            target_bar + 8.0,
+        );
+        let raw_spans: Vec<(f64, f64)> = raw_brk
+            .iter()
+            .map(|e| (e.at.to_f64(), e.len.to_f64()))
+            .collect();
+        let ans_spans: Vec<(f64, f64)> = ans_brk
+            .iter()
+            .map(|e| (e.at.to_f64(), e.len.to_f64()))
+            .collect();
+        let (rg, _) = max_gap(&raw_spans, target_bar, target_bar + 8.0);
+        let (ag, _) = max_gap(&ans_spans, target_bar, target_bar + 8.0);
+        let rsub_spans: Vec<(f64, f64)> = raw_sub
+            .iter()
+            .map(|e| (e.at.to_f64(), e.len.to_f64()))
+            .collect();
+        let asub_spans: Vec<(f64, f64)> = ans_sub
+            .iter()
+            .map(|e| (e.at.to_f64(), e.len.to_f64()))
+            .collect();
+        let (rsg, _) = max_gap(&rsub_spans, target_bar, target_bar + 8.0);
+        let (asg, _) = max_gap(&asub_spans, target_bar, target_bar + 8.0);
+        // Find section header in raw around target_bar
+        let sec = sections_of(&s_ans)
+            .into_iter()
+            .find(|x| target_bar >= x.at - 1e-4 && target_bar < x.at + x.len - 1e-4);
+        println!(
+            "  SILENCE CHECK song {sn:2} bar {target_bar:.1} ({:?}): raw_brk_ev={} (gap={rg:.2}b) vs ans_brk_ev={} (gap={ag:.2}b) | raw_sub_ev={} (gap={rsg:.2}b) vs ans_sub_ev={} (gap={asg:.2}b)",
+            sec.as_ref().map(|x| (&x.role, x.at, x.len, x.round)),
+            raw_brk.len(),
+            ans_brk.len(),
+            raw_sub.len(),
+            ans_sub.len()
+        );
+    }
+
+    // 7b. Inspect worst untuned buzzes (exact micro-stroke Read events + bpm/key/chord)
+    for &(sn, target_bar) in &[(7u64, 11.0f64), (26, 38.0), (26, 44.0), (29, 4.0)] {
+        let raw = vau::page("breakcore", sn)?;
+        let hand = draw_hand(sn)?;
+        let feel = feels[(sn as usize - 1) % feels.len()];
+        let ans = wire_editor(&raw, &hand, feel, true)?;
+        let (s_ans, _, _, _) = eval_and_score(&ans)?;
+        let bpm = f64::from(s_ans.bpm);
+        let bar_ms = 4.0 * 60_000.0 / bpm;
+        let brk = part_music(&s_ans, "break").events;
+        let micro: Vec<_> = slice_events(&brk, target_bar, target_bar + 1.0)
+            .into_iter()
+            .filter(|e| e.len.to_f64() < 1.0 / 16.0 - 1e-4)
+            .collect();
+        let sample: Vec<String> = micro
+            .iter()
+            .take(8)
+            .map(|e| {
+                let lms = e.len.to_f64() * bar_ms;
+                let cents = match &e.what {
+                    What::Read(r) => r.cents,
+                    _ => 0,
+                };
+                format!("{:.3}({:.1}ms,c{cents})", e.at.to_f64(), lms)
+            })
+            .collect();
+        let tail: Vec<String> = micro
+            .iter()
+            .rev()
+            .take(4)
+            .rev()
+            .map(|e| format!("{:.3}({:.1}ms)", e.at.to_f64(), e.len.to_f64() * bar_ms))
+            .collect();
+        println!(
+            "  BUZZ CHECK song {sn:2} (bpm={}, key={}, mode={:?}) bar {target_bar:.1}: {} micro-events, head=[{}], tail=[{}]",
+            s_ans.bpm,
+            s_ans.key,
+            s_ans.mode,
+            micro.len(),
+            sample.join(", "),
+            tail.join(", ")
+        );
+    }
+
+    // 7c. 7/8 edit barline alignment across all 6 7/8 songs
+    let mut brk78_ends_total = 0usize;
+    let mut brk78_ends_on_16 = 0usize;
+    let mut brk78_ends_on_14 = 0usize;
+    let mut brk78_ends_off_14 = 0usize;
+    for &sn in &meter_7_8_songs {
+        let raw = vau::page("breakcore", sn)?;
+        let hand = draw_hand(sn)?;
+        let feel = feels[(sn as usize - 1) % feels.len()];
+        let ans = wire_editor(&raw, &hand, feel, true)?;
+        let (s_ans, _, _, _) = eval_and_score(&ans)?;
+        let brk = part_music(&s_ans, "break").events;
+        for e in &brk {
+            if let What::Read(r) = &e.what {
+                if matches!(r.how, How::Brakes(_)) {
+                    let end16 = ((e.at.to_f64() + e.len.to_f64()) * 16.0).round() as i64;
+                    brk78_ends_total += 1;
+                    if end16 % 16 == 0 {
+                        brk78_ends_on_16 += 1;
+                    }
+                    if end16 % 14 == 0 {
+                        brk78_ends_on_14 += 1;
+                    } else {
+                        brk78_ends_off_14 += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "  7/8 BRAKE END ALIGNMENT ({} songs): {brk78_ends_total} brakes; on 4/4 (mod 16==0)={brk78_ends_on_16}, on 7/8 (mod 14==0)={brk78_ends_on_14}, OFF 7/8 barline={brk78_ends_off_14}",
+        meter_7_8_songs.len()
+    );
+
+    // 7d. Check `handing` ed-longer growth across rounds & `sub-under` isolated pitched-only restrike
+    let mut hot_handover_returns = 0usize;
+    let mut hot_handover_unchanged = 0usize;
+    for sn in 1..=N {
+        let raw = vau::page("breakcore", sn)?;
+        let hand = draw_hand(sn)?;
+        let feel = feels[(sn as usize - 1) % feels.len()];
+        let ans = wire_editor(&raw, &hand, feel, true)?;
+        let (s_ans, _, _, _) = eval_and_score(&ans)?;
+        let secs = sections_of(&s_ans);
+        let brk = part_music(&s_ans, "break").events;
+        let mut by_pair: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        for (si, s) in secs.iter().enumerate() {
+            if matches!(s.role.as_str(), "full" | "rise") && s.len >= 1.0 {
+                let next_role = secs
+                    .get(si + 1)
+                    .map_or("nothing".into(), |x| x.role.clone());
+                let last_bar_at = s.at + s.len.floor() - 1.0;
+                let fp = bar_fingerprint(&brk, last_bar_at, 1.0);
+                by_pair
+                    .entry((s.role.clone(), next_role))
+                    .or_default()
+                    .push(fp);
+            }
+        }
+        for (_, fps) in by_pair {
+            for w in fps.windows(2) {
+                hot_handover_returns += 1;
+                if w[0] == w[1] {
+                    hot_handover_unchanged += 1;
+                }
+            }
+        }
+    }
+    println!(
+        "  HOT HANDOVER RETURNS (same role->next): {hot_handover_unchanged}/{hot_handover_returns} ({:.1}%) bit-for-bit identical on return",
+        100.0 * hot_handover_unchanged as f64 / hot_handover_returns.max(1) as f64
+    );
 
     Ok(())
 }
