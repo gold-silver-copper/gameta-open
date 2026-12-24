@@ -13,6 +13,7 @@ pub fn shelf(name: &str) -> Option<String> {
     let text = match name {
         "hymn" => include_str!("../../songs/hymn.vau"),
         "craft" => include_str!("../../songs/craft.vau"),
+        "editor" => include_str!("../../songs/editor.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
         "dungeon-synth" => include_str!("../../songs/dungeon-synth.vau"),
         "trap" => include_str!("../../songs/trap.vau"),

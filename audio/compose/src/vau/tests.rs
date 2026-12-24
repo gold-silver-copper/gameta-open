@@ -3,6 +3,7 @@ use super::read::{page, read};
 use super::*;
 use crate::pattern::time::Q;
 
+mod editor;
 mod tape;
 mod worlds;
 

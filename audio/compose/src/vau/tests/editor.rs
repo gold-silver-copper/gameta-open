@@ -1,0 +1,1078 @@
+//! The editor's words (`songs/editor.vau`): laws of what they write, and the
+//! marks of `~/code/notes/gameta-open/vau/better/editor.md` measured on a
+//! trial book against a control that edits at the same rate at random.
+
+use super::*;
+use crate::vau::eval::{Eval, Here, Names, Value, World};
+use crate::vau::music::{Music, Told};
+use crate::vau::read::Node;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+const EDITOR: &str = include_str!("../../../songs/editor.vau");
+const CRAFT: &str = include_str!("../../../songs/craft.vau");
+const TRIAL: &str = include_str!("editor-trial.vau");
+
+/// The control: the same kinds of edit from the same hand at the same rate
+/// a bar, put anywhere at any length, drawn afresh by the song's bar; nobody
+/// listening.
+const CONTROL: &str = "
+(op cut-up-at-random ('hand 'm) here
+  (let n (floor (the bars here)))
+  (let whole (played m here))
+  (let h (eval hand here))
+  (step '(seq ,@(each i n (over-moves (random-moves h i here) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i)))) here))
+(op random-moves (hand i there) here
+  (let key (* 977 (floor (+ (the now there) i))))
+  (let q (mod (- i 1) 4))
+  (let c (if (hot-role (the role there)) (floor (+ 1.3 (lot key))) (if (= q 3) 1 0)))
+  (if (< c 1) '(moves)
+    (if (< c 2) '(moves ,(at-random hand key i))
+      '(moves ,(at-random hand key i) ,(at-random hand (+ key 500) i)))))
+(op at-random (hand key i) here
+  (let p (placed (of hand (lot (+ key 1))) 8 8 0 (+ key 2) (if (< 1 i) (- i 2) -1)))
+  (let len (+ 1 (floor (* 8 (lot (+ key 3))))))
+  '(mv ,(nth p 1) ,(floor (* (- 17 len) (lot (+ key 4)))) ,len ,(nth p 4) ,(nth p 5) ,(nth p 6)))
+(op kick-blind ('who 'feel 'notes) here
+  (eval (if (is feel 'gallop) '(pulse \"X--xX--xX--xX--x\" ,notes) '(pulse \"X---X---X---X---\" ,notes)) here))
+(op deaf ('who 'm) here (eval m here))
+(op stabs-blind ('who 'print) here (where \"x--x----x-x-----\" stab (eval print here)))
+";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Book {
+    Editor,
+    Control,
+}
+
+fn trial(b: Book) -> String {
+    let words = match b {
+        Book::Editor => ["cut-up", "kick-under", "sub-under", "band-under", "stabs"],
+        Book::Control => [
+            "cut-up-at-random",
+            "kick-blind",
+            "deaf",
+            "deaf",
+            "stabs-blind",
+        ],
+    };
+    let mut text = TRIAL.to_owned();
+    for (from, to) in ["DRUMS", "KICK", "SUB", "BAND", "STABS"].iter().zip(words) {
+        text = text.replace(&format!("({from} "), &format!("({to} "));
+    }
+    text
+}
+
+fn shelf(name: &str) -> Option<String> {
+    let page_control = format!("{EDITOR}\n{CONTROL}");
+    match name {
+        "craft" => Some(CRAFT.to_owned()),
+        "editor" => Some(page_control),
+        _ => None,
+    }
+}
+
+/// The page of song `n` of a book, as `books::write` writes one.
+fn page_of(book: &str, n: u64) -> Result<String, String> {
+    let mut ev = Eval::new(Box::new(shelf));
+    ev.song.seed = seed::mix(seed::from_text("breakcore"), n);
+    ev.number = n;
+    ev.book = seed::from_text("breakcore");
+    let here = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    let f = |e: read::Fault| format!("{n}: {e}");
+    ev.learn(WORDS, &here).map_err(f)?;
+    ev.text("trial", book, &here).map_err(f)?;
+    let call = read("trial", "(write)").map_err(f)?;
+    let call = call.first().ok_or("no call")?;
+    match ev.eval(call, &here).map_err(f)? {
+        Value::Code(c) => {
+            let all: Vec<Node> = c
+                .list()
+                .unwrap_or_default()
+                .iter()
+                .skip(1)
+                .cloned()
+                .collect();
+            Ok(page(&crate::vau::metre::fitted(all)))
+        }
+        other => Err(format!("{n}: wrote {}", other.kind())),
+    }
+}
+
+/// A song of the trial: its page, what it plays, and what was told.
+struct Trial {
+    page: String,
+    song: Song,
+    told: Vec<Told>,
+    secs: Vec<Sec>,
+}
+
+#[derive(Clone, Debug)]
+struct Sec {
+    from: i64,
+    to: i64,
+    role: String,
+    next: String,
+    round: usize,
+}
+
+fn trial_song(b: Book, n: u64) -> Result<Trial, String> {
+    let page = page_of(&trial(b), n)?;
+    let (song, told) = told("page", &page, shelf, false).map_err(|e| format!("{n}: {e}"))?;
+    let mut starts: Vec<(i64, String)> = Vec::new();
+    for e in &song.music.events {
+        if let What::Section { role, .. } = &e.what {
+            starts.push((sx(e.at), role.to_string()));
+        }
+    }
+    starts.sort();
+    let end = sx(song.music.len.0);
+    let mut secs: Vec<Sec> = Vec::new();
+    for (k, (at, role)) in starts.iter().enumerate() {
+        let to = starts.get(k + 1).map_or(end, |s| s.0);
+        let next = starts
+            .get(k + 1)
+            .map_or("nothing".to_owned(), |s| s.1.clone());
+        let round = 1 + secs.iter().filter(|s| s.role == *role).count();
+        secs.push(Sec {
+            from: *at,
+            to,
+            role: role.clone(),
+            next,
+            round,
+        });
+    }
+    Ok(Trial {
+        page,
+        song,
+        told,
+        secs,
+    })
+}
+
+/// Sixteenths from the start.
+fn sx(q: Q) -> i64 {
+    (q.to_f64() * 16.0).round() as i64
+}
+
+fn of_part(s: &Song, who: &str) -> Music {
+    Music {
+        len: s.music.len,
+        events: (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who))
+            .cloned()
+            .collect(),
+        told: Vec::new(),
+    }
+}
+
+/// A pattern of `tape::edits` as spans of sixteenths.
+fn spans(pattern: &str) -> Vec<(i64, i64)> {
+    let mut out: Vec<(i64, i64)> = Vec::new();
+    let mut open: Option<i64> = None;
+    let cs: Vec<char> = pattern.chars().filter(|c| *c != '|').collect();
+    for (i, c) in cs.iter().enumerate() {
+        let i = i as i64;
+        match c {
+            'x' => {
+                if let Some(s) = open {
+                    out.push((s, i));
+                }
+                open = Some(i);
+            }
+            '-' => {}
+            _ => {
+                if let Some(s) = open.take() {
+                    out.push((s, i));
+                }
+            }
+        }
+    }
+    if let Some(s) = open {
+        out.push((s, cs.len() as i64));
+    }
+    out
+}
+
+fn edits_of(m: &Music, kind: &str) -> Vec<(i64, i64)> {
+    spans(&crate::vau::tape::edits(kind, m).unwrap())
+}
+
+/// Onsets of a part's notes: sixteenth, pitch, bend; and where they sound.
+fn notes(m: &Music) -> Vec<(f64, f64, f32, f32)> {
+    (m.events.iter())
+        .filter_map(|e| match e.what {
+            What::Note { pitch, bend, .. } => Some((
+                e.at.to_f64() * 16.0,
+                (e.at.to_f64() + e.len.0.to_f64()) * 16.0,
+                pitch,
+                bend,
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+// ---- What the editor wrote, from the page's own steps -------------------
+
+#[derive(Clone, Debug, PartialEq)]
+struct Move {
+    /// The song's bar, and sixteenths of it.
+    bar: i64,
+    from: i64,
+    to: i64,
+    kind: &'static str,
+    how: String,
+}
+
+/// The kinds of edit, as a listener would name them.
+const KINDS: [&str; 15] = [
+    "stutter",
+    "roll",
+    "threes",
+    "loop",
+    "backwards",
+    "staircase",
+    "pitched",
+    "smear",
+    "brake",
+    "gate",
+    "crush",
+    "cut",
+    "swap",
+    "barrage",
+    "nest",
+];
+
+fn kind_of(how: &Node, len: f64) -> &'static str {
+    let head = how.head().or_else(|| how.word()).unwrap_or("");
+    let num = |k: usize| match how.list().and_then(|l| l.get(k)).map(|n| &n.form) {
+        Some(read::Form::Num(q, _)) => q.to_f64(),
+        _ => f64::NAN,
+    };
+    match head {
+        "roll" if num(2) == 1.0 => {
+            if len / num(1) < 1.0 {
+                "stutter"
+            } else {
+                "loop"
+            }
+        }
+        "roll" | "tuned-roll" => "roll",
+        "threes" => "threes",
+        "backwards" => "backwards",
+        "staircase" => "staircase",
+        "transpose" => "pitched",
+        "smear" => "smear",
+        "brake" => "brake",
+        "gate" => "gate",
+        "crush" => "crush",
+        "cut-out" => "cut",
+        "clear" => "barrage",
+        "from-tape" => "swap",
+        "stairs-in-stairs" | "stutters-slowing" | "crushes-deepening" => "nest",
+        _ => "other",
+    }
+}
+
+fn q_of(n: &Node) -> f64 {
+    match &n.form {
+        read::Form::Num(q, _) => q.to_f64(),
+        _ => f64::NAN,
+    }
+}
+
+/// The moves of one bar as written: `(on from to how inner)`, outermost first.
+fn bar_moves(n: &Node, bar: i64, out: &mut Vec<Move>) {
+    let mut at = n.clone();
+    while let (Some("on"), Some([_, f, t, how, inner])) = (at.head(), at.list()) {
+        let (from, to) = (
+            (q_of(f) * 16.0).round() as i64,
+            (q_of(t) * 16.0).round() as i64,
+        );
+        out.push(Move {
+            bar,
+            from,
+            to,
+            kind: kind_of(how, (to - from) as f64),
+            how: how.to_string(),
+        });
+        at = inner.clone();
+    }
+}
+
+/// Every step the drums' words wrote: which word, at what bar, its bars'
+/// moves.
+fn steps(t: &Trial, words: &[&str]) -> Vec<(String, i64, Vec<Vec<Move>>)> {
+    let mut out = Vec::new();
+    for told in &t.told {
+        let (Some((said, wrote)), Some("break")) = (&told.wrote, told.who.as_deref()) else {
+            continue;
+        };
+        let Some(word) = words.iter().find(|w| said.starts_with(&format!("({w} "))) else {
+            continue;
+        };
+        let Ok(nodes) = read("w", wrote) else {
+            continue;
+        };
+        let Some(seq) = nodes.first().filter(|n| n.head() == Some("seq")) else {
+            continue;
+        };
+        let at = sx(told.at) / 16;
+        let bars: Vec<Vec<Move>> = (seq.list().unwrap_or_default().iter().skip(1))
+            .enumerate()
+            .map(|(k, b)| {
+                let mut m = Vec::new();
+                bar_moves(b, at + k as i64, &mut m);
+                m
+            })
+            .collect();
+        out.push((word.to_string(), at, bars));
+    }
+    out.sort_by_key(|s| s.1);
+    out.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+    out
+}
+
+const DRUM_WORDS: [&str; 5] = [
+    "cuts",
+    "handing",
+    "tightening",
+    "unwinding",
+    "cut-up-at-random",
+];
+
+fn all_moves(t: &Trial) -> Vec<Move> {
+    steps(t, &DRUM_WORDS)
+        .into_iter()
+        .flat_map(|s| s.2.into_iter().flatten())
+        .collect()
+}
+
+/// The laws a move keeps, or why not.
+fn broken(m: &Move) -> Option<&'static str> {
+    let (f, t, k) = (m.from, m.to, m.kind);
+    if t > 16 || f < 0 || t <= f {
+        return Some("past its bar");
+    }
+    if matches!(k, "roll" | "backwards" | "brake") && t % 4 != 0 {
+        return Some("ends off the beat");
+    }
+    if k == "brake" && t != 16 {
+        return Some("a brake not at the bar's end");
+    }
+    if matches!(k, "gate" | "crush" | "loop" | "barrage") && f % 4 != 0 {
+        return Some("starts off the beat");
+    }
+    if k == "stutter" && t - f > 4 {
+        return Some("flutter for more than a beat");
+    }
+    None
+}
+
+// ---- Laws on small pages -------------------------------------------------
+
+/// A section of the editor's words over a kit on tape, one page.
+fn small(role: &str, next: &str, bars: i64, body: &str) -> String {
+    format!(
+        "(use \"editor\")
+(phrase groove (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(phrase amen (reel 150 0.3 groove))
+(phrase hand '(ways stutter roll threes loop backwards staircase pitched smear brake gate crush cut swap barrage))
+(phrase way (chords (1 2) (6 2) (4 2) (5 2)))
+(song t (bpm 170) (key d minor) (seed 7)
+  (players (break tight-kit) (kick gabber-kick) (sub 808-bass) (lead cello) (deck tape-deck))
+  (section 4 quiet (break (loop amen)))
+  (section {bars} {role} {body})
+  (section 4 {next} (break (loop amen))))"
+    )
+}
+
+#[test]
+fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
+    let mut kinds = BTreeSet::new();
+    for seed in 1..40 {
+        for role in ["full", "rise", "quiet"] {
+            let text = small(role, "full", 8, "(break (cut-up hand amen))")
+                .replace("(seed 7)", &format!("(seed {seed})"));
+            let (s, told) = told("page", &text, shelf, false).unwrap_or_else(|e| panic!("{e}"));
+            let t = Trial {
+                page: text,
+                song: s,
+                told,
+                secs: Vec::new(),
+            };
+            for m in all_moves(&t) {
+                assert_eq!(broken(&m), None, "{role} {seed}: {m:?}");
+                kinds.insert(m.kind);
+            }
+        }
+    }
+    assert!(kinds.len() >= 12, "{kinds:?}");
+}
+
+#[test]
+fn the_kick_is_silent_where_the_tape_stops_and_alone_where_it_is_cleared() {
+    let body = "(break (on 3/4 1 brake (on 0 1/2 clear (skip 1 (take 2 (loop amen))))))
+        (kick (kick-under break four (low (low (roots way)))))";
+    let text = small("full", "full", 1, body);
+    let s = song("page", &text, shelf).unwrap_or_else(|e| panic!("{e}"));
+    let kick: Vec<f64> = notes(&of_part(&s, "kick"))
+        .iter()
+        .map(|n| n.0 - 64.0)
+        .filter(|t| (0.0..16.0).contains(t))
+        .collect();
+    assert_eq!(
+        kick,
+        [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+        "a barrage, four on the floor again, silent in the stop"
+    );
+    let pitches: Vec<f32> = (notes(&of_part(&s, "kick")).iter())
+        .filter(|n| (64.0..72.0).contains(&n.0))
+        .map(|n| n.2)
+        .collect();
+    assert!(
+        pitches.windows(2).all(|w| w[0] <= w[1]) && pitches.first() < pitches.last(),
+        "{pitches:?}"
+    );
+}
+
+#[test]
+fn the_sub_falls_with_a_brake_and_is_out_where_the_tape_is_cut() {
+    let body = "(break (on 1/2 3/4 cut-out (on 3/4 1 brake (skip 1 (take 2 (loop amen))))))
+        (sub (sub-under break (hold 1)))";
+    let s = song("page", &small("full", "full", 1, body), shelf).unwrap_or_else(|e| panic!("{e}"));
+    let sub: Vec<_> = notes(&of_part(&s, "sub"))
+        .into_iter()
+        .filter(|n| n.0 >= 64.0 && n.0 < 80.0)
+        .collect();
+    assert!(sub.iter().all(|n| !(72.0..76.0).contains(&n.0)), "{sub:?}");
+    assert!(
+        sub.iter().any(|n| n.0 == 76.0 && n.3 < 0.0),
+        "dives with the brake: {sub:?}"
+    );
+    // And what is done on top of the editor's cuts is heard too.
+    let body = "(break (on 0 1/4 brake (cuts hand (skip 1 (take 2 (loop amen))))))
+        (sub (sub-under break (hold 1)))";
+    let s = song("page", &small("full", "full", 1, body), shelf).unwrap_or_else(|e| panic!("{e}"));
+    let sub = notes(&of_part(&s, "sub"));
+    assert!(sub.iter().any(|n| n.0 == 64.0 && n.3 < 0.0), "{sub:?}");
+}
+
+#[test]
+fn a_return_is_the_same_cuts_with_one_thing_more() {
+    let body = "(break (cuts hand (loop amen)))";
+    let text = format!(
+        "(use \"editor\")
+(phrase groove (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(phrase amen (reel 150 0.3 groove))
+(phrase hand '(ways stutter roll threes loop backwards pitched smear brake gate crush cut))
+(song t (bpm 170) (key d minor) (seed 3)
+  (players (break tight-kit))
+  (section 4 full {body}) (section 4 quiet {body}) (section 4 full {body}))"
+    );
+    let (s, told) = told("page", &text, shelf, false).unwrap();
+    let t = Trial {
+        page: text,
+        song: s,
+        told,
+        secs: Vec::new(),
+    };
+    let st = steps(&t, &["cuts"]);
+    let full: Vec<&Vec<Vec<Move>>> = st.iter().filter(|s| s.1 != 4).map(|s| &s.2).collect();
+    assert_eq!(full.len(), 2);
+    let mut changed = 0;
+    for (a, b) in full[0].iter().zip(full[1]) {
+        let key = |m: &Move| (m.from, m.to, m.kind);
+        let kept = a
+            .iter()
+            .filter(|m| b.iter().any(|n| key(n) == key(m)))
+            .count();
+        assert!(kept + 1 >= a.len(), "{a:?} {b:?}");
+        changed += usize::from(a != b);
+    }
+    assert!(changed >= 1, "{full:?}");
+}
+
+#[test]
+fn the_trial_writes_its_songs() {
+    for n in 500..503 {
+        for b in [Book::Editor, Book::Control] {
+            let t = trial_song(b, n).unwrap_or_else(|e| panic!("{b:?} {e}"));
+            let (score, _) = play::score(&t.song).unwrap_or_else(|e| panic!("{b:?} {n}: {}", e.0));
+            crate::pattern::lower::lower(&score).unwrap_or_else(|e| panic!("{b:?} {n}: {e}"));
+            assert!(!all_moves(&t).is_empty(), "{b:?} {n}");
+        }
+    }
+}
+
+// ---- The marks, on songs 500..559 ----------------------------------------
+
+#[derive(Default, Debug)]
+struct Count {
+    yes: usize,
+    of: usize,
+}
+
+impl Count {
+    fn add(&mut self, yes: bool) {
+        self.of += 1;
+        self.yes += usize::from(yes);
+    }
+    fn share(&self) -> f64 {
+        self.yes as f64 / self.of.max(1) as f64
+    }
+    fn said(&self) -> String {
+        format!("{:.2} ({}/{})", self.share(), self.yes, self.of)
+    }
+}
+
+fn hard(role: &str) -> bool {
+    matches!(role, "full" | "rise")
+}
+
+/// What one song gives each mark.
+#[derive(Default)]
+struct Marks {
+    songs: usize,
+    failed: Vec<String>,
+    seconds: Vec<f64>,
+    page_lines: Vec<usize>,
+    kinds: Vec<usize>,
+    edits_a_hard_bar: (usize, usize),
+    lawful: Count,
+    kick_in_stops: (usize, usize),
+    barrage: Count,
+    kick_rolls: Count,
+    sub_in_holes: (usize, usize),
+    sub_dives: Count,
+    band_in_brakes: (usize, usize),
+    sub_sounds: Count,
+    returns_small: Count,
+    returns_some: Count,
+    handover_busier: Count,
+    handover_same: Count,
+    decks_turn: Count,
+    cell_turns: Count,
+    hands: Vec<BTreeMap<&'static str, f64>>,
+    halves: Vec<(BTreeMap<&'static str, f64>, BTreeMap<&'static str, f64>)>,
+    nests: Count,
+    builds: Count,
+    unwinds: Count,
+    downbeats: Count,
+    sounds: Count,
+}
+
+fn histogram(ms: &[&Move]) -> BTreeMap<&'static str, f64> {
+    let mut h = BTreeMap::new();
+    for m in ms {
+        *h.entry(m.kind).or_insert(0.0) += 1.0 / ms.len().max(1) as f64;
+    }
+    h
+}
+
+fn l1(a: &BTreeMap<&'static str, f64>, b: &BTreeMap<&'static str, f64>) -> f64 {
+    KINDS
+        .iter()
+        .map(|k| (a.get(k).unwrap_or(&0.0) - b.get(k).unwrap_or(&0.0)).abs())
+        .sum()
+}
+
+/// Per sixteenth of a bar, what the tape's heads do there.
+fn bar_heads(m: &Music, bar: i64) -> Vec<BTreeSet<String>> {
+    let mut out = vec![BTreeSet::new(); 16];
+    for e in &m.events {
+        let What::Read(r) = &e.what else { continue };
+        let (a, b) = (
+            e.at.to_f64() * 16.0,
+            (e.at.to_f64() + e.len.0.to_f64()) * 16.0,
+        );
+        for (i, slot) in out.iter_mut().enumerate() {
+            let s = (bar * 16 + i as i64) as f64;
+            if a < s + 1.0 && b > s {
+                slot.insert(format!("{} {:.4} {:.4}", r.said(), a - s, b - s));
+            }
+        }
+    }
+    out
+}
+
+fn reel_of(m: &Music, from: i64, to: i64) -> Option<String> {
+    let mut count: BTreeMap<String, usize> = BTreeMap::new();
+    for e in &m.events {
+        if let What::Read(r) = &e.what
+            && sx(e.at) >= from
+            && sx(e.at) < to
+        {
+            *count.entry(r.reel.name.to_string()).or_default() += 1;
+        }
+    }
+    count.into_iter().max_by_key(|c| c.1).map(|c| c.0)
+}
+
+fn measure(b: Book, songs: std::ops::Range<u64>) -> Marks {
+    let mut k = Marks::default();
+    for n in songs {
+        let clock = std::time::Instant::now();
+        let t = match trial_song(b, n) {
+            Ok(t) => t,
+            Err(e) => {
+                k.failed.push(e);
+                continue;
+            }
+        };
+        if let Err(e) = play::score(&t.song) {
+            k.failed.push(format!("{n}: {}", e.0));
+            continue;
+        }
+        k.seconds.push(clock.elapsed().as_secs_f64());
+        k.page_lines.push(t.page.lines().count());
+        k.songs += 1;
+        song_marks(&t, &mut k);
+    }
+    k
+}
+
+fn song_marks(t: &Trial, k: &mut Marks) {
+    let drums = of_part(&t.song, "break");
+    let moves = all_moves(t);
+    let has_tape = |from: i64, to: i64| {
+        drums
+            .events
+            .iter()
+            .any(|e| matches!(e.what, What::Read(_)) && sx(e.at) >= from && sx(e.at) < to)
+    };
+    let kinds: BTreeSet<&str> = moves.iter().map(|m| m.kind).collect();
+    k.kinds.push(kinds.len());
+    for m in &moves {
+        k.lawful.add(broken(m).is_none());
+    }
+    let mut hard_bars = 0;
+    for s in t
+        .secs
+        .iter()
+        .filter(|s| hard(&s.role) && has_tape(s.from, s.to))
+    {
+        hard_bars += ((s.to - s.from) / 16) as usize;
+    }
+    let hard_moves = (moves.iter())
+        .filter(|m| {
+            t.secs
+                .iter()
+                .any(|s| hard(&s.role) && m.bar * 16 >= s.from && m.bar * 16 < s.to)
+        })
+        .count();
+    k.edits_a_hard_bar.0 += hard_moves;
+    k.edits_a_hard_bar.1 += hard_bars;
+    // The hand: the song's, and its two halves.
+    let all: Vec<&Move> = moves.iter().collect();
+    k.hands.push(histogram(&all));
+    let mid = t.song.music.len.0.to_f64() / 2.0;
+    let (a, b): (Vec<&Move>, Vec<&Move>) = all.iter().partition(|m| (m.bar as f64) < mid);
+    k.halves.push((histogram(&a), histogram(&b)));
+    k.nests.add(kinds.contains("nest"));
+    // Listening, on the tape as it was cut.
+    let brakes = edits_of(&drums, "brake");
+    let holes = edits_of(&drums, "hole");
+    let rolls = edits_of(&drums, "roll");
+    let in_hard = |a: i64, b: i64| {
+        t.secs
+            .iter()
+            .any(|s| hard(&s.role) && a >= s.from && b <= s.to && has_tape(s.from, s.to))
+    };
+    let kick = notes(&of_part(&t.song, "kick"));
+    let sounds_in = |ns: &[(f64, f64, f32, f32)], a: i64, b: i64| {
+        ns.iter().any(|n| n.0 >= a as f64 && n.0 < b as f64)
+    };
+    let onsets = |ns: &[(f64, f64, f32, f32)], a: i64, b: i64| {
+        ns.iter()
+            .filter(|n| n.0 >= a as f64 && n.0 < b as f64)
+            .count()
+    };
+    let kick_here = |a: i64, b: i64| {
+        t.secs
+            .iter()
+            .any(|s| a >= s.from && b <= s.to && sounds_in(&kick, s.from, s.to))
+    };
+    for &(a, b) in brakes.iter().chain(holes.iter().filter(|h| h.1 - h.0 < 8)) {
+        if in_hard(a, b) && kick_here(a, b) {
+            k.kick_in_stops.0 += onsets(&kick, a, b);
+            k.kick_in_stops.1 += (b - a) as usize;
+        }
+    }
+    for &(a, b) in holes.iter().filter(|h| (8..=16).contains(&(h.1 - h.0))) {
+        if in_hard(a, b) && kick_here(a, b) {
+            let inside: Vec<_> = kick
+                .iter()
+                .filter(|n| n.0 >= a as f64 && n.0 < b as f64)
+                .collect();
+            let every = (a..b).all(|s| {
+                inside
+                    .iter()
+                    .any(|n| n.0 >= s as f64 && n.0 < (s + 1) as f64)
+            });
+            let pitches: BTreeSet<i64> = inside.iter().map(|n| n.2 as i64).collect();
+            k.barrage.add(every && pitches.len() >= 3);
+        }
+    }
+    for &(a, b) in rolls.iter().filter(|r| r.1 - r.0 >= 4) {
+        if in_hard(a, b) && kick_here(a, b) {
+            let inside: Vec<f32> = kick
+                .iter()
+                .filter(|n| n.0 >= a as f64 && n.0 < b as f64)
+                .map(|n| n.2)
+                .collect();
+            k.kick_rolls
+                .add(inside.len() >= 3 && inside.windows(2).all(|w| w[0] <= w[1]));
+        }
+    }
+    let sub = notes(&of_part(&t.song, "sub"));
+    let sub_here = |a: i64, b: i64| {
+        t.secs
+            .iter()
+            .any(|s| a >= s.from && b <= s.to && sounds_in(&sub, s.from, s.to))
+    };
+    for &(a, b) in holes.iter().filter(|h| h.1 - h.0 <= 16) {
+        if in_hard(a, b) && sub_here(a, b) {
+            k.sub_in_holes.0 += onsets(&sub, a, b);
+            k.sub_in_holes.1 += (b - a) as usize;
+        }
+    }
+    for &(a, b) in &brakes {
+        let into = sub.iter().any(|n| n.0 < a as f64 && n.1 > a as f64);
+        if in_hard(a, b) && (into || sounds_in(&sub, a, a + 1)) {
+            let before = sub.iter().filter(|n| n.0 < a as f64).map(|n| n.2).last();
+            let falls = sub.iter().any(|n| {
+                n.0 >= a as f64 && n.0 < b as f64 && (n.3 < 0.0 || before.is_some_and(|p| n.2 < p))
+            });
+            k.sub_dives.add(falls);
+        }
+    }
+    for who in ["lead", "upper", "held", "keys"] {
+        let ns = notes(&of_part(&t.song, who));
+        for &(a, b) in &brakes {
+            if in_hard(a, b)
+                && t.secs
+                    .iter()
+                    .any(|s| a >= s.from && b <= s.to && sounds_in(&ns, s.from, s.to))
+            {
+                k.band_in_brakes.0 += onsets(&ns, a, b);
+                k.band_in_brakes.1 += (b - a) as usize;
+            }
+        }
+    }
+    let any = crate::vau::tape::edits("any", &drums)
+        .unwrap()
+        .replace('|', "");
+    let any: Vec<char> = any.chars().collect();
+    for s in t
+        .secs
+        .iter()
+        .filter(|s| hard(&s.role) && has_tape(s.from, s.to) && sounds_in(&sub, s.from, s.to))
+    {
+        for i in s.from..s.to {
+            if any.get(i as usize) == Some(&'.') {
+                k.sub_sounds
+                    .add(sub.iter().any(|n| n.0 <= i as f64 && n.1 > i as f64));
+            }
+        }
+    }
+    // Quality: the downbeat kept, the tape sounding.
+    let edited = crate::vau::tape::edited(&drums).unwrap().replace('|', "");
+    let edited: Vec<char> = edited.chars().collect();
+    let hole_at: Vec<bool> = {
+        let mut v = vec![false; any.len()];
+        for (a, b) in &holes {
+            for i in *a..*b {
+                if let Some(x) = v.get_mut(i as usize) {
+                    *x = true;
+                }
+            }
+        }
+        v
+    };
+    for s in t
+        .secs
+        .iter()
+        .filter(|s| hard(&s.role) && has_tape(s.from, s.to))
+    {
+        for bar in (s.from / 16)..(s.to / 16) {
+            k.downbeats
+                .add(matches!(edited.get((bar * 16) as usize), Some('=' | 'X')));
+        }
+        for i in s.from..s.to {
+            k.sounds
+                .add(!hole_at.get(i as usize).copied().unwrap_or(true));
+        }
+    }
+    // Returns: full sections of one deck against the first of them.
+    let mut first: BTreeMap<String, &Sec> = BTreeMap::new();
+    for s in t
+        .secs
+        .iter()
+        .filter(|s| s.role == "full" && has_tape(s.from, s.to))
+    {
+        let Some(reel) = reel_of(&drums, s.from, s.to) else {
+            continue;
+        };
+        match first.get(&reel) {
+            None => {
+                first.insert(reel, s);
+            }
+            Some(f) => {
+                let bars = ((f.to - f.from).min(s.to - s.from)) / 16;
+                for i in 0..bars {
+                    let (x, y) = (
+                        bar_heads(&drums, f.from / 16 + i),
+                        bar_heads(&drums, s.from / 16 + i),
+                    );
+                    let differ = x.iter().zip(&y).filter(|(a, b)| a != b).count();
+                    k.returns_small.add(differ <= 6);
+                    k.returns_some.add((1..=6).contains(&differ));
+                }
+            }
+        }
+    }
+    // Decks: the second full section on another tape than the first.
+    let fulls: Vec<&Sec> = t
+        .secs
+        .iter()
+        .filter(|s| s.role == "full" && has_tape(s.from, s.to))
+        .collect();
+    if let [a, b, ..] = fulls[..] {
+        k.decks_turn
+            .add(reel_of(&drums, a.from, a.to) != reel_of(&drums, b.from, b.to));
+    }
+    // Handovers.
+    let any_bar = |bar: i64| {
+        (0..16)
+            .filter(|i| any.get((bar * 16 + i) as usize).is_some_and(|c| *c != '.'))
+            .count()
+    };
+    let mut ways: BTreeMap<(String, String), BTreeSet<Vec<&str>>> = BTreeMap::new();
+    for s in t
+        .secs
+        .iter()
+        .filter(|s| s.to - s.from >= 32 && has_tape(s.to - 16, s.to))
+    {
+        let bars: Vec<usize> = ((s.from / 16)..(s.to / 16)).map(any_bar).collect();
+        let mut sorted = bars.clone();
+        sorted.sort_unstable();
+        let median = sorted[sorted.len() / 2];
+        k.handover_busier
+            .add(bars.last().copied().unwrap_or(0) > median);
+        let last = s.to / 16 - 1;
+        let fill: Vec<&str> = moves
+            .iter()
+            .filter(|m| m.bar == last)
+            .map(|m| m.kind)
+            .collect();
+        ways.entry((s.role.clone(), s.next.clone()))
+            .or_default()
+            .insert(fill);
+    }
+    for (_, w) in ways {
+        k.handover_same.add(w.len() == 1);
+    }
+    // Cells: the second bar of each full section, against the one before.
+    let cell_of = |s: &Sec| -> Option<Vec<Move>> {
+        let bar = s.from / 16 + 1;
+        let ms: Vec<Move> = moves.iter().filter(|m| m.bar == bar).cloned().collect();
+        (!ms.is_empty() && has_tape(s.from, s.to)).then_some(ms)
+    };
+    let heard: Vec<(usize, Vec<Move>)> = (t.secs.iter())
+        .filter(|s| s.role == "full" && s.to - s.from >= 32)
+        .filter_map(|s| cell_of(s).map(|c| (s.round, c)))
+        .collect();
+    for w in heard.windows(2) {
+        let ((r0, a), (r1, b)) = (&w[0], &w[1]);
+        if *r1 != r0 + 1 || *r1 >= 7 {
+            continue;
+        }
+        let ok = if *r1 == 2 {
+            same_cell(a, b)
+        } else {
+            one_turn(a, b)
+        };
+        k.cell_turns.add(ok);
+    }
+    // Builds and endings.
+    for s in t
+        .secs
+        .iter()
+        .filter(|s| s.role == "rise" && has_tape(s.to - 32, s.to))
+    {
+        let ms: Vec<&Move> = moves
+            .iter()
+            .filter(|m| m.bar * 16 >= s.to - 32 && m.bar * 16 < s.to)
+            .collect();
+        k.builds.add(shortening(&ms));
+    }
+    for s in t
+        .secs
+        .iter()
+        .filter(|s| s.role == "close" && s.next == "nothing" && has_tape(s.to - 16, s.to))
+    {
+        let ms: Vec<&Move> = moves
+            .iter()
+            .filter(|m| m.bar * 16 >= s.to - 48 && m.bar * 16 < s.to)
+            .collect();
+        let stops = ms.last().is_some_and(|m| m.kind == "brake" && m.to == 16);
+        k.unwinds
+            .add(stops && shortening(&ms[..ms.len().saturating_sub(1)]));
+    }
+}
+
+/// The laps of the repeats among `ms`, in time, never longer and shorter
+/// at the end.
+fn shortening(ms: &[&Move]) -> bool {
+    let mut laps: Vec<(i64, i64, f64)> = Vec::new();
+    for m in ms {
+        let Ok(n) = read("m", &m.how) else { continue };
+        let Some(how) = n.first() else { continue };
+        if how.head() == Some("roll") && how.list().and_then(|l| l.get(2)).map(q_of) == Some(1.0) {
+            let strokes = how.list().and_then(|l| l.get(1)).map(q_of).unwrap_or(1.0);
+            laps.push((m.bar, m.from, (m.to - m.from) as f64 / strokes));
+        }
+    }
+    laps.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+    laps.len() >= 2
+        && laps.windows(2).all(|w| w[1].2 <= w[0].2)
+        && laps.last().map(|l| l.2) < laps.first().map(|l| l.2)
+}
+
+fn same_cell(a: &[Move], b: &[Move]) -> bool {
+    let key = |m: &Move| (m.from, m.to, m.how.clone());
+    a.iter().map(key).eq(b.iter().map(key))
+}
+
+/// `b` is `a` turned once more: moved two, mirrored in the bar, raised,
+/// or cut to its first move.
+fn one_turn(a: &[Move], b: &[Move]) -> bool {
+    let spans = |ms: &[Move]| -> Vec<(i64, i64)> { ms.iter().map(|m| (m.from, m.to)).collect() };
+    let hows = |ms: &[Move]| -> Vec<String> { ms.iter().map(|m| m.how.clone()).collect() };
+    let moved = |by: i64| {
+        a.iter()
+            .map(|m| (m.from + by, m.to + by))
+            .collect::<Vec<_>>()
+    };
+    let mirrored: Vec<(i64, i64)> = a.iter().map(|m| (16 - m.to, 16 - m.from)).collect();
+    let same_hows = hows(a) == hows(b);
+    let displaced = same_hows && (spans(b) == moved(2) || spans(b) == moved(-2));
+    let retro = same_hows && spans(b) == mirrored;
+    let raised = spans(a) == spans(b) && hows(a) != hows(b);
+    let fragment = b.len() == 1 && a.len() > 1 && same_cell(&a[..1], b);
+    displaced || retro || raised || fragment
+}
+
+fn report(b: Book, k: &Marks) -> String {
+    let mut kinds = k.kinds.clone();
+    kinds.sort_unstable();
+    let median = |v: &[f64]| {
+        let mut v = v.to_vec();
+        v.sort_by(f64::total_cmp);
+        v.get(v.len() / 2).copied().unwrap_or(0.0)
+    };
+    let share =
+        |x: (usize, usize)| format!("{:.3} ({}/{})", x.0 as f64 / x.1.max(1) as f64, x.0, x.1);
+    let pairs: Vec<bool> = (1..k.hands.len())
+        .map(|i| {
+            let between = l1(&k.hands[i - 1], &k.hands[i]);
+            let within = (l1(&k.halves[i - 1].0, &k.halves[i - 1].1)
+                + l1(&k.halves[i].0, &k.halves[i].1))
+                / 2.0;
+            between > within
+        })
+        .collect();
+    let hand = pairs.iter().filter(|x| **x).count() as f64 / pairs.len().max(1) as f64;
+    format!(
+        "{b:?}: {} songs written, {} failed {:?}
+  seconds a song median {:.2} max {:.2}; page lines median {}
+  M3 kinds a song median {} (min {} max {}); edits a hard bar {:.2}; lawful {}
+  M1 kick onsets in stops/short cuts {}; barrages {}; under rolls {}
+  M2 sub onsets in cuts {}; sub falls with brakes {}; band onsets in brakes {}; sub sounds where untouched {}
+  M4 returns <=6 {}; in 1..6 {}
+  M5 last bar busier {}; same way into the same {}
+  M7 second full on another tape {}
+  M9 cell turns {}
+  M10 songs' hands apart {:.2}
+  M11 songs with a nest {}
+  M12 builds tightening {}; unwinding endings {}
+  Q downbeats kept {}; tape sounding {}",
+        k.songs,
+        k.failed.len(),
+        k.failed.iter().take(3).collect::<Vec<_>>(),
+        median(&k.seconds),
+        k.seconds.iter().copied().fold(0.0, f64::max),
+        k.page_lines.get(k.page_lines.len() / 2).copied().unwrap_or(0),
+        kinds.get(kinds.len() / 2).copied().unwrap_or(0),
+        kinds.first().copied().unwrap_or(0),
+        kinds.last().copied().unwrap_or(0),
+        k.edits_a_hard_bar.0 as f64 / k.edits_a_hard_bar.1.max(1) as f64,
+        k.lawful.said(),
+        share(k.kick_in_stops),
+        k.barrage.said(),
+        k.kick_rolls.said(),
+        share(k.sub_in_holes),
+        k.sub_dives.said(),
+        share(k.band_in_brakes),
+        k.sub_sounds.said(),
+        k.returns_small.said(),
+        k.returns_some.said(),
+        k.handover_busier.said(),
+        k.handover_same.said(),
+        k.decks_turn.said(),
+        k.cell_turns.said(),
+        hand,
+        k.nests.said(),
+        k.builds.said(),
+        k.unwinds.said(),
+        k.downbeats.said(),
+        k.sounds.said(),
+    )
+}
+
+/// The numbers for the notes, a third of the songs a run (they are slow).
+/// Run with `--run-ignored all`; it fails to show them.
+#[test]
+#[ignore]
+fn report_editor_a() {
+    panic!("{}", report(Book::Editor, &measure(Book::Editor, 500..520)));
+}
+#[test]
+#[ignore]
+fn report_editor_b() {
+    panic!("{}", report(Book::Editor, &measure(Book::Editor, 520..540)));
+}
+#[test]
+#[ignore]
+fn report_editor_c() {
+    panic!("{}", report(Book::Editor, &measure(Book::Editor, 540..560)));
+}
+#[test]
+#[ignore]
+fn report_control_a() {
+    panic!(
+        "{}",
+        report(Book::Control, &measure(Book::Control, 500..520))
+    );
+}
+#[test]
+#[ignore]
+fn report_control_b() {
+    panic!(
+        "{}",
+        report(Book::Control, &measure(Book::Control, 520..540))
+    );
+}
+#[test]
+#[ignore]
+fn report_control_c() {
+    panic!(
+        "{}",
+        report(Book::Control, &measure(Book::Control, 540..560))
+    );
+}
