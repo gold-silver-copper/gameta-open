@@ -17,6 +17,7 @@
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
+    ; The crawl, said whole, low and picked.
     (phrase theme (pulse "xxxxxxxxxxxxxxxx" (low (low way))))
     (phrase other-theme (pulse "xxxxxxxxxxxxxxxx" (low (low other-way))))
     (phrase deep (roots (low (low (low way)))))

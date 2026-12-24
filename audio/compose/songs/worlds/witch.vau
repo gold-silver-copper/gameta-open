@@ -22,6 +22,7 @@
     (phrase other-way (chords (,(pick 4 6) 4) (5 4 major)))
     (phrase witch-said ,(witch-call a down))
     (phrase witch-risen ,(witch-call (+ a 1) down))
+    ; Call, answer; the call a step higher, the one peak; the answer again, and home.
     (phrase theme (seq witch-said (low (mirror witch-said)) witch-risen (low (mirror witch-said)) (tune (1 4))))
     (phrase other-theme (low theme))
     (phrase deep (roots (low (low (low way)))))

@@ -20,6 +20,7 @@
     (phrase way ,(pick '(chords (1 2) ,b ,c ,d) '(chords ,b ,c ,d (1 2)) '(chords ,c ,d (1 2) ,b) '(chords ,d (1 2) ,b ,c)))
     (phrase other-way (chords (,(pick 6 3) 2) (,(pick 7 2) 2) (,(pick 4 6) 2) (5 2 major)))
     (phrase dark-figure ,figure)
+    ; A turn round the fifth said twice, a climb to the octave once, and down.
     (phrase theme (tune (5 3) (6 1) (5 2) (4 2) (5 3) (6 1) (5 2) (4 2)
                         (6 2) (7 2) (8 4) (7 2) (6 2) (5 2) (4 1) (,(pick 3 3 2) 1)))
     (phrase other-theme (mirror theme))

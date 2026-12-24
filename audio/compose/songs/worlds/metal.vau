@@ -40,11 +40,13 @@
     (phrase other-deep (roots (low (low (low other-way)))))
     (phrase tape (reel song-bpm 0.3 (lead theme)))
     (phrase metal-alone (pulse ,riff (low (low way))))
+    ; The riff is in the feet; the hands go round it.
     (phrase metal-groove (reel song-bpm 0.15
       (grid (kick ,riff) (snare ,(pick "----X-------X---" "----X-------X--x" "----X--x----X---" "----X-------Xx--" "----X-----x-X---")) (hats "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------"))))
     (phrase metal-half (reel song-bpm 0.2
       (grid (kick ,riff) (snare ,(pick "--------X-------" "--------X------x" "--------X--x----")) (ride "x---x---x---x---"))))
     (phrase metal-feet (reel song-bpm 0.2 (grid (kick ,riff))))
+    ; Both feet as fast as they go: the riff becomes a tremolo.
     (phrase metal-blast (reel song-bpm 0.1
       (grid (kick "xxxxxxxxxxxxxxxx") (snare "--X---X---X---X-") (china "X---X---X---X---"))))
     (phrase metal-gallop (reel song-bpm 0.1
