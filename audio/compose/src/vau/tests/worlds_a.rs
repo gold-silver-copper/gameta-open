@@ -111,16 +111,20 @@ struct Played {
     song: play::Song,
     /// What the players could not do.
     said: Vec<String>,
+    /// How long it plays.
+    secs: f64,
 }
 
 fn played(d: Draw, number: u64) -> Result<Played, String> {
     let page = written(d, number)?;
     let s = song("page", &page, shelf_for(d)).map_err(|e| format!("{number}: {e}"))?;
-    let (_, said) = play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
+    let (score, said) = play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
+    let secs = score.chart.end.to_f64() * 240.0 / score.chart.bpm.get();
     Ok(Played {
         page,
         song: s,
         said,
+        secs,
     })
 }
 
@@ -590,11 +594,11 @@ fn worlds_a_are_told_apart_by_what_is_played_and_lose_nothing() {
     assert!(failed.is_empty(), "{}", said.join("\n"));
 }
 
-/// How many different ones of each of a world's 40 songs there are, and
+/// How many different ones of each of a world's 60 songs there are, and
 /// how much of them the commonest is.
 fn variety(w: &'static str) -> Vec<String> {
     let d = Draw::World(w);
-    let all: Vec<Played> = NUMBERS.filter_map(|n| played(d, n).ok()).collect();
+    let all: Vec<Played> = (500..560).filter_map(|n| played(d, n).ok()).collect();
     let count = |of: Vec<String>| -> String {
         let n = of.len().max(1);
         let mut tally: BTreeMap<String, usize> = BTreeMap::new();
@@ -680,8 +684,23 @@ fn variety(w: &'static str) -> Vec<String> {
             .collect();
         format!("{} reports, e.g. {:?}", out.len(), out.first())
     };
+    let mut secs: Vec<f64> = all.iter().map(|p| p.secs).collect();
+    secs.sort_by(f64::total_cmp);
+    let q = |f: f64| {
+        secs.get(((secs.len().max(1) - 1) as f64 * f) as usize)
+            .copied()
+            .unwrap_or(0.0)
+    };
     vec![
         format!("  {w}: {} songs", all.len()),
+        format!(
+            "    seconds: least {:.0}, quarter {:.0}, median {:.0}, three quarters {:.0}, most {:.0}",
+            q(0.0),
+            q(0.25),
+            q(0.5),
+            q(0.75),
+            q(1.0)
+        ),
         format!(
             "    bass notes out of reach (folded an octave) {}",
             reach("bass")
@@ -707,7 +726,7 @@ fn variety(w: &'static str) -> Vec<String> {
 fn worlds_a_report() {
     let (said, _) = marks();
     let mut out = said;
-    out.push("VARIETY over 40 songs a world".into());
+    out.push("VARIETY over 60 songs a world (500..559)".into());
     for w in MINE {
         out.extend(variety(w));
     }

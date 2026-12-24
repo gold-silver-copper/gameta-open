@@ -134,7 +134,28 @@
            (reword all (way other-way) (theme other-theme) (deep other-deep))))))
 ; The scenes of `(form)`: a bridge stands on the other chords, and after a
 ; bridge that is `gone` everything does.
-(op scenes (bpm meter) here (scene-walk (form) 1 'way bpm meter))
+(op scenes (bpm meter) here (scene-walk (scene-enough (form)) 1 'way bpm meter))
+; A form that comes out short says more before its finale: a switch, or a
+; ride where a switch was just heard, until it lasts two minutes and more.
+(op scene-total (all k) here
+  (if (< (count all) k) 0 (+ (eval (nth (nth all k) 3) here) (scene-total all (+ k 1)))))
+(op scene-enough (all) here
+  (let short (- 130 (scene-total all 1)))
+  (if (< 0 short) (scene-enough-with all (scene-insert all 2 (if (< short 12) 12 (if (< 28 short) 28 short)))) all))
+; (A form with no finale to say more before stays as it is.)
+(op scene-enough-with (all more) here
+  (if (< (count all) (count more)) (scene-enough more) all))
+(op scene-insert (all k secs) here
+  (if (< (count all) k) all (scene-insert-at all k (nth all (- k 1)) (nth all k) secs)))
+(op scene-insert-at (all k before one secs) here
+  (if (is (nth one 1) 'finale)
+    '(scenes ,@(scene-take all (- k 1) 1)
+       (scene ,(if (is (nth before 1) 'switch) 'ride 'switch) plain ,secs)
+       ,@(scene-take all (count all) k))
+    (scene-insert all (+ k 1) secs)))
+; Scenes `from` to `to` of a form, as a form.
+(op scene-take (all to from) here
+  (if (< to from) '(scenes) '(scenes ,(nth all from) ,@(scene-take all to (+ from 1)))))
 (op scene-walk (all k on-chords bpm meter) here
   (if (< (count all) k) '(sections)
     (scene-next all k (nth all k) on-chords bpm meter)))
