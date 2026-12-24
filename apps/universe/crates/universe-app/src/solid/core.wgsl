@@ -20,10 +20,8 @@ struct U {
     tint: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u: U;
-// DATA floats, four to a slot: as many as a WebGL2 uniform holds (it has no
-// storage buffers).
-@group(0) @binding(1) var<uniform> data: array<vec4<f32>, 1024>;
-fn D(i: i32) -> f32 { let k = clamp(i, 0, 4095); return data[k / 4][k % 4]; }
+@group(0) @binding(1) var<storage, read> data: array<f32>;
+fn D(i: i32) -> f32 { return data[clamp(i, 0, i32(arrayLength(&data)) - 1)]; }
 
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
