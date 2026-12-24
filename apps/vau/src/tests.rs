@@ -751,13 +751,18 @@ fn strip_shows_clock_chord_form_and_real_audio_player_levels() {
     let mut deck = Deck::new(engine, stats, rate, |_| {});
     let fpb = radio::Sheet::frames_per_bar(page.as_ref());
     let at_bar = 4.0f64.min(page.bars * 0.5);
-    let from = ((at_bar - 0.5).max(0.0) * fpb).round() as u64;
     let land = 4 * synth::song::Q as u64;
-    host.seek_at(&w.song, EngineFrame(land), SongFrame(from))
+    host.seek_at(&w.song, EngineFrame(land), SongFrame(0))
         .unwrap();
-    let frames = land as usize + w.song.latency() as usize + (0.5 * fpb).round() as usize;
+    let target = (at_bar * fpb).round() as usize;
+    let window = ((0.08 * f64::from(rate)).round() as usize).max(synth::song::Q);
     let mut block = [0.0f32; 2 * synth::song::Q];
-    for _ in 0..frames.div_ceil(synth::song::Q) {
+    for _ in 0..(land as usize + target).div_ceil(synth::song::Q) {
+        deck.fill(&mut block);
+        host.drain();
+    }
+    crate::meter::reset();
+    for _ in 0..window.div_ceil(synth::song::Q) {
         deck.fill(&mut block);
         host.drain();
     }
@@ -932,20 +937,24 @@ fn export_writes_non_silent_wav_and_refuses_overwrite() {
 
 #[test]
 fn song_chords_loads_books_from_shelf() {
-    // A page that uses a book from compose::vau::shelf (`hymn` defines `tune`
-    // and `under-it` or `craft` defines `progress`); chords must still resolve.
+    // A page that genuinely relies on `(use "hymn")` (`hymn-chords` lives in
+    // the "hymn" book on `compose::vau::shelf`): without the shelf loader
+    // `facts` fails, while `song_chords` resolves the chords.
     let page = r#"
-(use "craft")
-(phrase way (chords 1 6 4 5))
+(use "hymn")
 (song shelf-test
-  (bpm 120)
-  (key d minor)
+  (bpm 96)
+  (key d dorian)
   (seed 1)
   (players (held pad (level 0)))
   (section 4 open 0.4
-    (over way)
-    (held (loop way))))
+    (over hymn-chords)
+    (held (loop hymn-chords))))
 "#;
+    assert!(
+        compose::vau::facts::facts("page", page, |_| None).is_err(),
+        "without shelf loader, (use \"hymn\") must fail"
+    );
     let chords = crate::page::song_chords(page, 1.0);
     assert!(
         chords.len() >= 3,
@@ -956,6 +965,22 @@ fn song_chords_loads_books_from_shelf() {
             .iter()
             .all(|(_, c)| !c.is_empty() && !c.contains('?')),
         "invalid chord symbols: {chords:?}"
+    );
+    // Measure the extra evaluation cost of `song_chords` across all genres.
+    let mut total_us = 0u128;
+    let mut per_genre = Vec::new();
+    for &genre in GENRES.iter() {
+        let piece = compose::vau::piece(genre, 1).unwrap();
+        let t = std::time::Instant::now();
+        let c = crate::page::song_chords(&piece.page, 1.0);
+        let us = t.elapsed().as_micros();
+        total_us += us;
+        per_genre.push(format!("{genre}={}us({}ch)", us, c.len()));
+    }
+    eprintln!(
+        "DIAG song_chords cost: mean={}us [{}]",
+        total_us / GENRES.len() as u128,
+        per_genre.join(", ")
     );
 }
 
@@ -971,78 +996,109 @@ fn style_lookup_matches_compose_and_caches_next_lookahead() {
             );
         }
     }
-    // Measure one cold Next and one warm Next on breakcore (which exposes style).
+    // Measure one cold Next and one warm Next across every genre and Any.
+    let mut report = Vec::new();
+    for &genre in GENRES.iter() {
+        let t0 = std::time::Instant::now();
+        let s1 = Station::at(Selection::Genre(genre), 200);
+        let s2 = s1.next(None, None);
+        let cold_us = t0.elapsed().as_micros();
+        let t1 = std::time::Instant::now();
+        let s2_again = s1.next(None, None);
+        let warm_us = t1.elapsed().as_micros();
+        assert_eq!(s2, s2_again);
+        assert_eq!(s2.tune.genre, genre);
+        assert!(s2.tune.number > s1.tune.number);
+        report.push(format!("{genre}:cold={cold_us}us/warm={warm_us}us"));
+    }
     let t0 = std::time::Instant::now();
-    let s1 = Station::at(Selection::Genre("breakcore"), 100);
-    let s2 = s1.next(None, None);
-    let cold_ms = t0.elapsed().as_millis();
-    let t1 = std::time::Instant::now();
-    let s3 = s2.next(None, None);
-    let warm_ms = t1.elapsed().as_millis();
-    assert_eq!(s2.tune.genre, "breakcore");
-    assert_eq!(s3.tune.genre, "breakcore");
-    assert!(s3.tune.number > s2.tune.number);
-    eprintln!("style Next cost (breakcore): cold={cold_ms}ms warm={warm_ms}ms");
+    let any1 = Station::at(Selection::Any, 200);
+    let any2 = any1.next(None, None);
+    let any_us = t0.elapsed().as_micros();
+    assert_ne!(any1.tune.genre, any2.tune.genre);
+    eprintln!("DIAG Next cost: any={any_us}us [{}]", report.join(", "));
 }
 
 #[test]
 fn silent_players_read_zero_while_active_players_move_across_every_genre() {
     let rate = compose::pattern::lower::RATE;
-    let measure_at =
-        |tune: Tune, at_bar: f64| -> (Arc<Page>, Vec<String>, Vec<Option<u16>>, Vec<f32>) {
-            let piece = compose::vau::piece(tune.genre, tune.number).unwrap();
-            let page = Arc::new(Page::of(tune, &piece));
-            let part_names: Vec<String> = piece
-                .score
-                .parts()
-                .iter()
-                .map(|(n, _)| (*n).to_owned())
-                .collect();
-            let slots = crate::meter::slots_for(&piece.score, &page.players);
-            let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
-                crate::meter::tap(&slots, s, sound, k)
-            };
-            let (song, _) = compose::pattern::lower::lower_seen(
-                &piece.score,
-                Some(&tap as compose::pattern::lower::PartTap<'_>),
-                &mut compose::pattern::lower::Tapes::default(),
-            )
-            .unwrap();
-            let fpb = radio::Sheet::frames_per_bar(page.as_ref()).max(1.0);
-            let warmup_from = ((at_bar - 2.5).max(0.0) * fpb).round() as u64;
-            let target_song_frame = (at_bar * fpb).round() as u64;
-            let window_frames = (0.25 * fpb).round() as usize;
-            let (mut host, engine) =
-                synth::mixer::Host::new(&radio::sound::engine_config(rate)).unwrap();
-            let stats = Stats::new(1.0);
-            let mut deck = Deck::new(engine, stats, rate, |_| {});
-            let land = 4 * synth::song::Q as u64;
-            host.seek_at(&song, EngineFrame(land), SongFrame(warmup_from))
-                .unwrap();
-            let mut block = [0.0f32; 2 * synth::song::Q];
-            // Pre-roll up to `at_bar` (at the strip tap, which sits before master latency).
-            let preroll = land as usize + target_song_frame.saturating_sub(warmup_from) as usize;
-            for _ in 0..preroll.div_ceil(synth::song::Q) {
-                deck.fill(&mut block);
-                host.drain();
-            }
-            crate::meter::reset();
-            for _ in 0..window_frames.div_ceil(synth::song::Q) {
-                deck.fill(&mut block);
-                host.drain();
-            }
-            let n = page.players.len().min(crate::meter::SLOTS);
-            let peaks: Vec<f32> = (0..n).map(crate::meter::take_peak).collect();
-            (page, part_names, slots, peaks)
+    let measure_at = |tune: Tune,
+                      at_bar: f64|
+     -> (
+        compose::vau::Piece,
+        Arc<Page>,
+        Vec<String>,
+        Vec<Option<u16>>,
+        Vec<f32>,
+    ) {
+        let piece = compose::vau::piece(tune.genre, tune.number).unwrap();
+        let page = Arc::new(Page::of(tune, &piece));
+        let part_names: Vec<String> = piece
+            .score
+            .parts()
+            .iter()
+            .map(|(n, _)| (*n).to_owned())
+            .collect();
+        let slots = crate::meter::slots_for(&piece.score, &page.players);
+        let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
+            crate::meter::tap(&slots, s, sound, k)
         };
+        let (song, _) = compose::pattern::lower::lower_seen(
+            &piece.score,
+            Some(&tap as compose::pattern::lower::PartTap<'_>),
+            &mut compose::pattern::lower::Tapes::default(),
+        )
+        .unwrap();
+        let fpb = radio::Sheet::frames_per_bar(page.as_ref()).max(1.0);
+        let target = (at_bar * fpb).round() as usize;
+        let window_frames = ((0.08 * f64::from(rate)).round() as usize).max(synth::song::Q);
+        let (mut host, engine) =
+            synth::mixer::Host::new(&radio::sound::engine_config(rate)).unwrap();
+        let stats = Stats::new(1.0);
+        let mut deck = Deck::new(engine, stats, rate, |_| {});
+        let land = 4 * synth::song::Q as u64;
+        // Seek to SongFrame(0) just like live playback and pictured(), so
+        // stateful instruments (e.g. CellistNode) stay in sync.
+        host.seek_at(&song, EngineFrame(land), SongFrame(0))
+            .unwrap();
+        let mut block = [0.0f32; 2 * synth::song::Q];
+        for _ in 0..(land as usize + target).div_ceil(synth::song::Q) {
+            deck.fill(&mut block);
+            host.drain();
+        }
+        crate::meter::reset();
+        for _ in 0..window_frames.div_ceil(synth::song::Q) {
+            deck.fill(&mut block);
+            host.drain();
+        }
+        let n = page.players.len().min(crate::meter::SLOTS);
+        let peaks: Vec<f32> = (0..n).map(crate::meter::take_peak).collect();
+        (piece, page, part_names, slots, peaks)
+    };
 
-    // First inspect breakcore 1 bar 12 specifically for diagnostics.
+    // Inspect breakcore 1 bar 12 specifically (the bar from the screenshot):
+    // lead has had no line since bar 9, so its meter must read 0.
     {
-        let (page, parts, slots, peaks) = measure_at(Selection::Genre("breakcore").tune(1), 12.0);
+        let (_piece, page, parts, slots, peaks) =
+            measure_at(Selection::Genre("breakcore").tune(1), 12.0);
         eprintln!(
             "DIAG breakcore 1 @ bar 12: players={:?} parts={:?} slots={:?} peaks={:?}",
             page.players, parts, slots, peaks
         );
+        if let Some(lead_idx) = page.players.iter().position(|p| p == "lead") {
+            let lead_peak = peaks.get(lead_idx).copied().unwrap_or(0.0);
+            assert!(
+                lead_peak < 0.005,
+                "breakcore 1 @ bar 12: lead had no line since bar 9 yet meter read {lead_peak:.5} (peaks={peaks:?})"
+            );
+        }
+        if let Some(held_idx) = page.players.iter().position(|p| p == "held") {
+            let held_peak = peaks.get(held_idx).copied().unwrap_or(0.0);
+            assert!(
+                held_peak > 0.005,
+                "breakcore 1 @ bar 12: held has a line yet meter read {held_peak:.5} (peaks={peaks:?})"
+            );
+        }
     }
 
     let mut checked_genres = 0usize;
@@ -1052,8 +1108,6 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
             let tune = Selection::Genre(genre).tune(number);
             let piece = compose::vau::piece(genre, number).unwrap();
             let page = Page::of(tune, &piece);
-            // Look for a real bar >= 2.5 where at least one player has had no line for >= 2 full
-            // bars (including the measured window) and at least one player IS given a line.
             for bar_i in 3..(page.bars.floor() as usize).saturating_sub(1) {
                 let b = bar_i as f64;
                 let mut silent = Vec::new();
@@ -1071,7 +1125,7 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                     let active_now = page
                         .lits
                         .iter()
-                        .any(|l| l.ink == ink && l.from <= b + 0.05 && b + 0.20 <= l.to);
+                        .any(|l| l.ink == ink && l.from <= b + 0.05 && b + 0.15 <= l.to);
                     if !had_recent {
                         silent.push(k);
                     } else if active_now {
@@ -1087,7 +1141,11 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         let Some((tune, bar, silent, active)) = found else {
             panic!("{genre}: could not find a bar with a 2-bar-silent player and an active player");
         };
-        let (page, parts, slots, peaks) = measure_at(tune, bar);
+        let (piece, page, parts, slots, peaks) = measure_at(tune, bar);
+        eprintln!(
+            "DIAG {genre} {} @ bar {bar}: silent={silent:?} active={active:?} players={:?} peaks={peaks:?}",
+            tune.number, page.players
+        );
         let active_max = active
             .iter()
             .filter_map(|&k| peaks.get(k).copied())
@@ -1101,14 +1159,51 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         );
         for &k in &silent {
             let p = peaks.get(k).copied().unwrap_or(0.0);
-            assert!(
-                p < 0.005,
-                "{genre} {} @ bar {bar}: player {} ({:?}) had no line for >=2 bars yet meter read {p:.5}! players={:?} parts={parts:?} slots={slots:?} peaks={peaks:?}",
-                tune.number,
-                k,
-                page.players.get(k),
-                page.players
-            );
+            if p >= 0.005 {
+                // Report exact score notes for every part mapped to slot k so we
+                // can distinguish a true tail from an unlit score event.
+                let mut note_info = Vec::new();
+                for (pi, (pname, part)) in piece.score.parts().iter().enumerate() {
+                    if slots.get(pi).copied().flatten() == Some(k as u16) {
+                        let summary = match part {
+                            compose::pattern::score::Part::Kit(kit) => {
+                                let last = kit
+                                    .notes
+                                    .iter()
+                                    .filter(|n| n.at.to_f64() / page.meter <= bar + 0.2)
+                                    .map(|n| (n.at.to_f64() / page.meter, n.v.drum))
+                                    .max_by(|a, b| a.0.total_cmp(&b.0));
+                                format!("{pname}:Kit(total={}, last={last:?})", kit.notes.len())
+                            }
+                            compose::pattern::score::Part::Voiced { voice, .. } => {
+                                let placed = voice.placed();
+                                let last = placed
+                                    .iter()
+                                    .filter(|n| n.0.to_f64() / page.meter <= bar + 0.2)
+                                    .map(|n| {
+                                        (
+                                            n.0.to_f64() / page.meter,
+                                            (n.0.to_f64() + n.1.to_f64()) / page.meter,
+                                        )
+                                    })
+                                    .max_by(|a, b| a.1.total_cmp(&b.1));
+                                format!("{pname}:Voiced(total={}, last={last:?})", placed.len())
+                            }
+                            _ => format!("{pname}:Other"),
+                        };
+                        note_info.push(summary);
+                    }
+                }
+                panic!(
+                    "{genre} {} @ bar {bar} (bpm={}, meter={}): player {} ({:?}) had no line for >=2 bars yet meter read {p:.5}! notes={note_info:?} players={:?} parts={parts:?} slots={slots:?} peaks={peaks:?}",
+                    tune.number,
+                    page.bpm,
+                    page.meter,
+                    k,
+                    page.players.get(k),
+                    page.players
+                );
+            }
         }
         checked_genres += 1;
     }

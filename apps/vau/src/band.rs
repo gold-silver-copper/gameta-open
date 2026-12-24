@@ -64,8 +64,9 @@ impl Selection {
 /// re-writing the same page repeatedly when scanning lookahead candidates.
 const STYLE_CACHE: usize = 64;
 
-static STYLES: std::sync::Mutex<Vec<((&'static str, u64), Option<String>)>> =
-    std::sync::Mutex::new(Vec::new());
+type StyleEntry = ((&'static str, u64), Option<String>);
+
+static STYLES: std::sync::Mutex<Vec<StyleEntry>> = std::sync::Mutex::new(Vec::new());
 
 /// Style name of `genre` song `number`, when the book exposes one.
 /// Only called on the conductor thread (never the audio or window threads).
@@ -76,20 +77,32 @@ pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
         return hit.clone();
     }
     let found = compose::vau::style(genre, number);
-    if let Ok(mut cache) = STYLES.lock() {
-        if !cache.iter().any(|(k, _)| *k == (genre, number)) {
-            if cache.len() >= STYLE_CACHE {
-                cache.remove(0);
-            }
-            cache.push(((genre, number), found.clone()));
+    if let Ok(mut cache) = STYLES.lock()
+        && !cache.iter().any(|(k, _)| *k == (genre, number))
+    {
+        if cache.len() >= STYLE_CACHE {
+            cache.remove(0);
         }
+        cache.push(((genre, number), found.clone()));
     }
     found
 }
 
+/// What `Station::next` tries not to repeat back-to-back:
+/// - on `Any`: the genre name (never evaluates styles),
+/// - on a fixed genre with styles: `(genre, style)`,
+/// - on a fixed genre without styles: the song number itself, so `Station::next`
+///   accepts `seed + 1` on the first probe instead of scanning all `LOOK` numbers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Genre(&'static str),
+    Style(&'static str, String),
+    Unique(u64),
+}
+
 impl radio::Band for Selection {
     type Tune = Tune;
-    type Kind = (&'static str, Option<String>);
+    type Kind = Kind;
 
     fn tune(self, number: u64) -> Tune {
         Selection::tune(self, number)
@@ -100,12 +113,13 @@ impl radio::Band for Selection {
     }
 
     fn kind(self, tune: Tune) -> Self::Kind {
-        let style = if self == Selection::Any {
-            None
+        if self == Selection::Any {
+            Kind::Genre(tune.genre)
+        } else if let Some(s) = style(tune.genre, tune.number) {
+            Kind::Style(tune.genre, s)
         } else {
-            style(tune.genre, tune.number)
-        };
-        (tune.genre, style)
+            Kind::Unique(tune.number)
+        }
     }
 
     fn said(tune: Tune) -> String {

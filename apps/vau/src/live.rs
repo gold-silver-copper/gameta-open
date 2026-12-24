@@ -68,26 +68,33 @@ pub fn pictured(tune: Tune, at: f64) -> Result<App, String> {
         .map_err(|e| format!("the engine: {e:?}"))?;
     let stats = radio::sound::Stats::new(1.0);
     let mut deck = radio::sound::Deck::new(engine, stats, rate, ear);
-    let lead = (0.5 * fpb).min(bar * fpb);
-    let from = (bar * fpb - lead).max(0.0).round() as u64;
-    let run = if lead > 0.0 {
-        lead
-    } else {
-        (0.25 * fpb).min(page.bars * fpb)
-    };
+    // Always seek to SongFrame(0) so whole-part stateful instruments (e.g.
+    // CellistNode, which streams from bar 0) remain in sync with event-driven
+    // voices and natural release tails match live playback.
     let land = 4 * synth::song::Q as u64;
     host.seek_at(
         &w.song,
         synth::song::EngineFrame(land),
-        synth::song::SongFrame(from),
+        synth::song::SongFrame(0),
     )
     .map_err(|e| format!("the engine refused the song: {e:?}"))?;
-    let frames = land as usize + w.song.latency() as usize + run.round() as usize;
+    let target = (bar * fpb).round() as usize;
+    let latency = w.song.latency() as usize;
+    let window = ((0.08 * f64::from(rate)).round() as usize).max(synth::song::Q);
     let mut block = [0.0f32; 2 * synth::song::Q];
-    for _ in 0..frames.div_ceil(synth::song::Q) {
-        deck.fill(&mut block);
-        host.drain();
+    let mut pump = |frames: usize| {
+        for _ in 0..frames.div_ceil(synth::song::Q) {
+            deck.fill(&mut block);
+            host.drain();
+        }
+    };
+    pump(land as usize + target);
+    crate::meter::reset();
+    if latency > 0 {
+        pump(latency);
     }
+    PEAK.store(0, Ordering::Relaxed);
+    pump(window);
     let mut view = View::new(Selection::Genre(tune.genre), page.clone());
     view.bar = bar;
     view.level = f32::from_bits(PEAK.swap(0, Ordering::Relaxed));
