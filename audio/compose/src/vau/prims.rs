@@ -178,6 +178,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("nth", nth),
     ("count", count),
     ("override", override_lines),
+    ("reword", reword),
     // Numbers.
     ("+", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.plus(b))),
     ("-", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.minus(b))),
@@ -1412,6 +1413,51 @@ fn override_lines(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Valu
         at: c.at.clone(),
         form: Form::List(out.into()),
     }))
+}
+
+/// `(reword code (way other-way) (hook other-hook))`: what is written, each of
+/// those words another wherever it stands (all at once: two can change
+/// places). Of a list, each of its expressions.
+fn reword(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [code, pairs @ ..] = x else {
+        return call.fault("(reword code (word other)...)");
+    };
+    let mut to = Vec::new();
+    for p in pairs {
+        let Some([a, b]) = p.list() else {
+            return p.fault("(word other)");
+        };
+        let (Some(a), Some(_)) = (a.word(), b.word()) else {
+            return p.fault("a word is changed for a word");
+        };
+        to.push((a.to_owned(), b.form.clone()));
+    }
+    match ev.eval(code, here)? {
+        Value::Code(n) => Ok(Value::Code(reworded(&n, &to))),
+        Value::List(l) => {
+            let each = |v: &Value| match v {
+                Value::Code(n) => Value::Code(reworded(n, &to)),
+                v => v.clone(),
+            };
+            Ok(Value::List(Rc::new(l.iter().map(each).collect())))
+        }
+        other => code.fault(format!("{code} is {}, not written code", other.kind())),
+    }
+}
+
+fn reworded(n: &Node, to: &[(String, Form)]) -> Node {
+    let form = match &n.form {
+        Form::Word(w) => match to.iter().find(|t| t.0 == **w) {
+            Some((_, other)) => other.clone(),
+            None => return n.clone(),
+        },
+        Form::List(l) => Form::List(l.iter().map(|x| reworded(x, to)).collect()),
+        _ => return n.clone(),
+    };
+    Node {
+        at: n.at.clone(),
+        form,
+    }
 }
 
 // ---- Numbers -----------------------------------------------------------

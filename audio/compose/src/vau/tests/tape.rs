@@ -652,3 +652,22 @@ fn texts_are_joined_to_texts_and_words_to_words() {
     assert!(text("(join 'drowned \"x\")").starts_with("fault"));
     assert!(text("(join \"x\" 'drowned)").starts_with("fault"));
 }
+
+#[test]
+fn written_code_is_said_again_in_other_words() {
+    let code = |t: &str| match value(t) {
+        Ok(Value::Code(c)) => c.to_string(),
+        Ok(Value::List(l)) => format!("{} of them", l.len()),
+        Ok(other) => other.kind().to_owned(),
+        Err(f) => format!("fault {}", f.said),
+    };
+    let lines = "'(lines (lead (loop theme)) (held (low way)) (say \"way\"))";
+    assert_eq!(
+        code(&format!("(reword {lines} (way other-way) (theme way))")),
+        "(lines (lead (loop way)) (held (low other-way)) (say \"way\"))",
+        "all at once, and no text is touched"
+    );
+    assert_eq!(code("(reword 'way (way other-way))"), "other-way");
+    assert_eq!(code("(reword (each k 3 '(way ,k)) (way other-way))"), "3 of them");
+    assert!(code("(reword 4 (way other-way))").starts_with("fault"));
+}
