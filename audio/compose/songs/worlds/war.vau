@@ -13,6 +13,7 @@
   (pick '(chords ,a ,b ,c) '(chords ,b ,c ,a) '(chords ,c ,a ,b)))
 (op themes () here
   (let way (war-crawl))
+  (let beat (join (pick "x-x-" "xxx-" "x-xx" "xxxx") (pick "x-x-" "x---" "xx-x") (pick "x-x-" "xxx-" "x-xx") (pick "x---" "x-x-" "xxxx")))
   (let other '(chords (,(pick 5 7) 4 open) (,(pick 2 6) 4 open)))
   '(phrases
     (phrase way ,way)
@@ -20,8 +21,8 @@
     ; The crawl, said whole, low and picked.
     (phrase theme (pulse "xxxxxxxxxxxxxxxx" (low (low way))))
     (phrase other-theme (pulse "xxxxxxxxxxxxxxxx" (low (low other-way))))
-    (phrase deep (roots (low (low (low way)))))
-    (phrase other-deep (roots (low (low (low other-way)))))
+    (phrase deep (pulse ,beat (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,beat (roots (low (low (low other-way))))))
     (phrase tape (reel song-bpm 0.6 (saw theme)))
     (phrase war-blast (reel song-bpm 0.4
       (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx" "x-xxx-xxx-xxx-xx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-" "-x-x-x-x-x-xx-x-")) (china "x---x---x---x---"))))

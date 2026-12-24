@@ -20,14 +20,16 @@
 (op gaze-cell () here (pick "----" "--x-" "x---" "-x--" "x-x-" "----"))
 (op themes () here
   (let way (gaze-way))
+  ; (The bass's own rhythm, two bars of it.)
+  (let beat (join "X-------" (pick "--------" "----x---" "------x-" "--x-----") "|" "X---" (pick "----" "--x-" "x---") (pick "x-------" "----x---" "--------")))
   (let other '(chords (,(pick 6 2) 2) (,(pick 4 5) 2) (,(pick 1 6) 2) (5 2 ,(pick 'major 'seven))))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
     (phrase theme ,(gaze-line))
     (phrase other-theme ,(gaze-line))
-    (phrase deep (roots (low (low way))))
-    (phrase other-deep (roots (low (low other-way))))
+    (phrase deep (pulse ,beat (roots (low (low way)))))
+    (phrase other-deep (pulse ,beat (roots (low (low other-way)))))
     (phrase tape (reel song-bpm 0.45 (lead theme)))
     (phrase gaze-blast (reel song-bpm 0.2
       (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-xxxx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "----X-------X---" "-x-x-x-x-x-xX---")) (ride "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------"))))
