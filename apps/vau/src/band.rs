@@ -60,9 +60,71 @@ impl Selection {
     }
 }
 
+/// Bounded cache for `(genre, number) -> style`, keeping `Station::next` from
+/// re-writing the same page repeatedly when scanning lookahead candidates.
+const STYLE_CACHE: usize = 64;
+
+struct StyleEntry {
+    genre: &'static str,
+    number: u64,
+    style: Option<String>,
+}
+
+static STYLES: std::sync::Mutex<Vec<StyleEntry>> = std::sync::Mutex::new(Vec::new());
+static STYLE_MISSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static STYLE_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Cache-miss lookups of `compose::vau::style` and their total microseconds.
+pub fn style_stats() -> (u64, u64) {
+    use std::sync::atomic::Ordering::Relaxed;
+    (STYLE_MISSES.load(Relaxed), STYLE_US.load(Relaxed))
+}
+
+/// Style name of `genre` song `number`, when the book exposes one.
+/// Only called on the conductor thread (never the audio or window threads).
+pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
+    if let Ok(cache) = STYLES.lock()
+        && let Some(hit) = cache
+            .iter()
+            .find(|e| e.genre == genre && e.number == number)
+    {
+        return hit.style.clone();
+    }
+    let began = Instant::now();
+    let found = compose::vau::style(genre, number);
+    let us = began.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+    STYLE_MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    STYLE_US.fetch_add(us, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut cache) = STYLES.lock()
+        && !cache.iter().any(|e| e.genre == genre && e.number == number)
+    {
+        if cache.len() >= STYLE_CACHE {
+            cache.remove(0);
+        }
+        cache.push(StyleEntry {
+            genre,
+            number,
+            style: found.clone(),
+        });
+    }
+    found
+}
+
+/// What `Station::next` tries not to repeat back-to-back:
+/// - on `Any`: the genre name (never evaluates styles),
+/// - on a fixed genre with styles: `(genre, style)`,
+/// - on a fixed genre without styles: the song number itself, so `Station::next`
+///   accepts `seed + 1` on the first probe instead of scanning all `LOOK` numbers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Genre(&'static str),
+    Style(&'static str, String),
+    Unique(u64),
+}
+
 impl radio::Band for Selection {
     type Tune = Tune;
-    type Kind = Tune;
+    type Kind = Kind;
 
     fn tune(self, number: u64) -> Tune {
         Selection::tune(self, number)
@@ -72,8 +134,14 @@ impl radio::Band for Selection {
         tune.number
     }
 
-    fn kind(self, tune: Tune) -> Tune {
-        tune
+    fn kind(self, tune: Tune) -> Self::Kind {
+        if self == Selection::Any {
+            Kind::Genre(tune.genre)
+        } else if let Some(s) = style(tune.genre, tune.number) {
+            Kind::Style(tune.genre, s)
+        } else {
+            Kind::Unique(tune.number)
+        }
     }
 
     fn said(tune: Tune) -> String {
@@ -82,10 +150,12 @@ impl radio::Band for Selection {
 }
 
 impl Tune {
-    /// The song: its piece, lowered for the engine, and its page laid out;
-    /// and how long each took (ms).
+    /// The song: its piece, its page laid out, and lowered for the engine
+    /// (with lock-free per-player peak meters when `scopes` is true); and how
+    /// long each phase took (ms).
     pub fn write(
         self,
+        scopes: bool,
         tapes: &mut compose::pattern::lower::Tapes,
     ) -> Result<radio::Written<Page>, String> {
         let mut clock = Instant::now();
@@ -96,14 +166,23 @@ impl Tune {
         };
         let piece = compose::vau::piece(self.genre, self.number)?;
         let wrote = took();
-        let (song, _) = compose::pattern::lower::lower_seen(&piece.score, None, tapes)
+        let page = Page::of(self, &piece);
+        let sheet_ms = took();
+        let slots = scopes.then(|| crate::meter::slots_for(&piece.score, &page.players));
+        let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
+            slots
+                .as_deref()
+                .map_or(sound, |sl| crate::meter::tap(sl, s, sound, k))
+        };
+        let tap_ref: Option<compose::pattern::lower::PartTap<'_>> =
+            scopes.then_some(&tap as compose::pattern::lower::PartTap<'_>);
+        let (song, _) = compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes)
             .map_err(|e| format!("{} {}: {e}", self.genre, self.number))?;
         let lowered = took();
-        let page = Page::of(self, &piece);
         Ok(radio::Written {
             song,
             sheet: page,
-            took: [wrote, lowered, took()],
+            took: [wrote, lowered, sheet_ms],
         })
     }
 }
