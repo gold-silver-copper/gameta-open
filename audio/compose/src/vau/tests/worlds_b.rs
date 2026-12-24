@@ -506,6 +506,13 @@ fn marks() -> (Vec<String>, Vec<String>) {
             recall_s.join(" ")
         ),
     );
+    let mut aside = Vec::new();
+    for (what, from, to) in [("rhythm", 0, 7), ("harmony", 7, 23), ("form", 23, 29)] {
+        let part: Vec<(usize, Vec<f64>)> = (rows.iter())
+            .map(|(k, f)| (*k, f.get(from..to).unwrap_or_default().to_vec()))
+            .collect();
+        aside.push(format!("     {what} alone {:.3}", told_apart(&part).0));
+    }
     let mut shuffled = Vec::new();
     for (k, _) in MINE.iter().enumerate() {
         for n in NUMBERS {
@@ -614,6 +621,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
         );
     }
 
+    said.extend(aside);
     (said, failed)
 }
 
