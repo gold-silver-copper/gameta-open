@@ -688,3 +688,41 @@ fn odd_meter_songs_land_and_count_real_bars() {
         );
     }
 }
+
+#[test]
+fn any_station_never_repeats_a_genre_and_fixed_stations_advance() {
+    use radio::route::{Ask, Route, Station};
+    let mut cur = Station::at(Selection::Any, 1);
+    for _ in 0..80 {
+        let next = cur.next(None, None);
+        assert_ne!(
+            cur.tune.genre, next.tune.genre,
+            "Any repeated genre {} -> {}",
+            cur.tune.number, next.tune.number
+        );
+        cur = next;
+    }
+    // Also through Route with committed/uncommitted double-Next.
+    for accepted in [false, true] {
+        let initial = Station::at(Selection::Any, 1);
+        let mut route = Route::new(initial);
+        route.commit(route.wanted().unwrap());
+        route.hear();
+        route.ask(Ask::Next);
+        let first = route.wanted().unwrap();
+        assert_ne!(first.station.tune.genre, initial.tune.genre);
+        if accepted {
+            route.commit(first);
+        }
+        route.ask(Ask::Next);
+        let second = route.wanted().unwrap();
+        assert_ne!(second.station.tune.genre, first.station.tune.genre);
+        assert_ne!(second.station.tune.genre, initial.tune.genre);
+    }
+    for &genre in GENRES.iter() {
+        let here = Station::at(Selection::Genre(genre), 1);
+        let next = here.next(None, None);
+        assert_eq!(next.tune.genre, genre);
+        assert!(next.tune.number > here.tune.number);
+    }
+}

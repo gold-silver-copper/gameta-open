@@ -60,9 +60,14 @@ impl Selection {
     }
 }
 
+/// Style name of `genre` song `number`, when the book exposes one.
+fn style(_genre: &'static str, _number: u64) -> Option<String> {
+    None
+}
+
 impl radio::Band for Selection {
     type Tune = Tune;
-    type Kind = Tune;
+    type Kind = (&'static str, Option<String>);
 
     fn tune(self, number: u64) -> Tune {
         Selection::tune(self, number)
@@ -72,8 +77,13 @@ impl radio::Band for Selection {
         tune.number
     }
 
-    fn kind(self, tune: Tune) -> Tune {
-        tune
+    fn kind(self, tune: Tune) -> Self::Kind {
+        let style = if self == Selection::Any {
+            None
+        } else {
+            style(tune.genre, tune.number)
+        };
+        (tune.genre, style)
     }
 
     fn said(tune: Tune) -> String {
