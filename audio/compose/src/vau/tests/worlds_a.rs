@@ -109,13 +109,19 @@ fn written(d: Draw, number: u64) -> Result<String, String> {
 struct Played {
     page: String,
     song: play::Song,
+    /// What the players could not do.
+    said: Vec<String>,
 }
 
 fn played(d: Draw, number: u64) -> Result<Played, String> {
     let page = written(d, number)?;
     let s = song("page", &page, shelf_for(d)).map_err(|e| format!("{number}: {e}"))?;
-    play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
-    Ok(Played { page, song: s })
+    let (_, said) = play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
+    Ok(Played {
+        page,
+        song: s,
+        said,
+    })
 }
 
 /// A time as a whole number of small ticks, to be sorted and grouped by.
@@ -667,8 +673,27 @@ fn variety(w: &'static str) -> Vec<String> {
         at.dedup();
         format!("{at:?}")
     });
+    let reach = |who: &str| {
+        let lines = all.iter().flat_map(|p| p.said.iter());
+        let out: Vec<&String> = lines
+            .filter(|l| l.contains(&format!(" {who} could not play")))
+            .collect();
+        format!("{} reports, e.g. {:?}", out.len(), out.first())
+    };
     vec![
         format!("  {w}: {} songs", all.len()),
+        format!(
+            "    bass notes out of reach (folded an octave) {}",
+            reach("bass")
+        ),
+        format!("    anyone's notes out of reach {}", {
+            let n = all
+                .iter()
+                .flat_map(|p| p.said.iter())
+                .filter(|l| l.contains("could not play"))
+                .count();
+            n
+        }),
         format!("    section kinds in order  {}", count(kinds.collect())),
         format!("    forms (kinds, bars)     {}", count(forms.collect())),
         format!("    kick bars written       {}", count(kicks)),
