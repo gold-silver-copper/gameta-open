@@ -716,16 +716,16 @@ fn draw_bottom_bar(ui: &mut Ui, snap: &MovieSnap, w: f32, h: f32) -> Rect {
     let rh = 32.;
     let mut lx = 20.;
     let step_btns: [(&str, f32, FilmAction, bool); 5] = [
-        ("⏮", 32., FilmAction::PrevSection, false),
+        ("|◀", 36., FilmAction::PrevSection, false),
         ("◀", 32., FilmAction::PrevShot, false),
         (
-            if snap.is_playing { "⏸" } else { "▶" },
+            if snap.is_playing { "||" } else { "▶" },
             38.,
             FilmAction::TogglePlay,
             snap.is_playing,
         ),
         ("▶", 32., FilmAction::NextShot, false),
-        ("⏭", 32., FilmAction::NextSection, false),
+        ("▶|", 36., FilmAction::NextSection, false),
     ];
     for (label, bw, act, lit) in step_btns {
         over_button(ui, Rect::new(lx, ry, bw, rh), label, Action::Film(act), lit, 14.);
