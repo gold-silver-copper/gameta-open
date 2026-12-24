@@ -7,6 +7,10 @@ use compose::pattern::{
     score::{Bpm, Chart, CutKick, Edit, Held, Part, Rigged, Role, Score, Tape, Voice, Voiced},
     time::Q,
 };
+use compose::vau::{
+    self,
+    read::{Form, Node, page, read},
+};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use synth::instruments::node::{self, Drum};
 
@@ -50,6 +54,14 @@ impl Hit {
 // Never keep recipe, velocity, take count or player identity as a feature.
 fn notes(v: &dyn Voice, id: usize) -> Result<Vec<Hit>> {
     let any = v.any();
+    if let Some(c) = any.downcast_ref::<pattern::tower::cello::PerformedCello>() {
+        return Ok(c
+            .placed()
+            .into_iter()
+            .zip(c.asks())
+            .map(|((at, len, _), ask)| Hit::new(at, len, ask.pitch.round() as i32, id))
+            .collect());
+    }
     if let Some(g) = any.downcast_ref::<Rigged>() {
         return Ok(g
             .notes
@@ -84,12 +96,14 @@ fn notes(v: &dyn Voice, id: usize) -> Result<Vec<Hit>> {
 #[derive(Default)]
 struct Trace {
     hits: Vec<Hit>,
+    recorded: Set<usize>,
     // A reel's actual path through its source, one grid slot at a time.
     reels: Vec<(i32, Vec<(i32, i32)>)>,
 }
 fn tape(trace: &mut Trace, t: &Tape, line: &mut usize) -> Result<()> {
     let mut src = Vec::new();
     for v in &t.take.players {
+        trace.recorded.insert(*line);
         src.extend(notes(v.as_ref(), *line)?);
         *line += 1;
     }
@@ -416,10 +430,12 @@ fn shuffle<T>(a: &mut [T], mut key: u64) {
 struct Sample {
     labels: Vec<String>,
     x: Vec<Vec<f64>>,
+    quality: Quality,
 }
 impl Sample {
     fn add(&mut self, s: &Score, label: String) -> Result<()> {
         let trace = extract(s.parts())?;
+        self.quality.observe(500 + self.x.len(), s, &trace);
         self.x.push(features(&s.chart, s.moves(), &trace.hits));
         self.labels.push(label);
         Ok(())
@@ -509,5 +525,482 @@ fn main() -> Result<()> {
         a.add(&s, name)?;
     }
     a.report("breakcore-a");
+    if std::env::args().nth(1).as_deref() == Some("calibration") {
+        return Ok(());
+    }
+    check_example()?;
+    let mut b = Sample::default();
+    let mut tests = Map::new();
+    for n in 500..560 {
+        let piece = vau::piece("breakcore", n)?;
+        let world = vau::style("breakcore", n).ok_or("no style on page")?;
+        b.add(&piece.score, world)?;
+        let result = probe(n, &piece.page)?;
+        *tests.entry(result).or_insert(0) += 1;
+    }
+    b.report("vau");
+    a.quality.compare(&b.quality);
+    println!("vau-only page interventions: {tests:?}; unused-phrase controls must have no changes");
     Ok(())
+}
+
+// Quality probes are not inputs to the classifier. Each returns a witness
+// position where possible; the counterexample changes the measured material.
+fn jobs(mut hard: Vec<(i32, [f64; 4])>, collapse: bool) -> Option<i32> {
+    let (_, first) = hard.first().copied()?;
+    if collapse {
+        for (_, x) in &mut hard {
+            *x = first;
+        }
+    }
+    for (i, (at, a)) in hard.iter().enumerate() {
+        for (_, b) in hard.iter().take(i) {
+            if a.iter()
+                .zip(b)
+                .filter(|(x, y)| x.max(**y) >= 1.75 * x.min(**y) + 1.)
+                .count()
+                >= 2
+            {
+                return Some(*at);
+            }
+        }
+    }
+    None
+}
+// Variation of local responses explained by edit kind, not causality. Only
+// live players count; a chopped snare is not a reply to its own edit.
+fn association(what: &[u8], responses: &[[f64; 3]]) -> f64 {
+    let mut means = Map::new();
+    for (k, r) in what.iter().zip(responses) {
+        let (n, sum) = means.entry(*k).or_insert((0., [0.; 3]));
+        *n += 1.;
+        for (s, v) in sum.iter_mut().zip(r) {
+            *s += v;
+        }
+    }
+    means
+        .values()
+        .map(|(n, s)| s.iter().map(|x| x * x / n).sum::<f64>())
+        .sum()
+}
+fn associated(cues: &[Cue], hits: &[Hit], plant: bool) -> bool {
+    let mut keys: Vec<_> = cues.iter().map(|c| kind(c.what)).collect();
+    if keys.len() < 12 || keys.iter().collect::<Set<_>>().len() < 2 {
+        return false;
+    }
+    let responses: Vec<_> = cues
+        .iter()
+        .map(|c| {
+            let at = tick(c.span.from());
+            let near = window(hits, at, at + 4);
+            [KICK, 0, 1].map(|r| near.iter().filter(|h| group(h.p) == r).count().min(4) as f64)
+        })
+        .collect();
+    if plant {
+        shuffle(&mut keys, 99)
+    }
+    let observed = association(&keys, &responses);
+    (1..40)
+        .filter(|n| {
+            shuffle(&mut keys, *n);
+            association(&keys, &responses) >= observed - 1e-8
+        })
+        .count()
+        <= 1
+}
+// A repeated two-bar signature in three registers, then the same nontrivial
+// operation on all three. Simultaneous arbitrary new material does not pass.
+fn developed(hits: &[Hit], end: i32, plant: bool) -> Option<i32> {
+    let mut history = Map::<[u32; 3], u32>::new();
+    for at in (0..=end - 32).step_by(32) {
+        let mut masks = [0u32; 3];
+        for h in window(hits, at, at + 32) {
+            let [beat, bass, top] = &mut masks;
+            let slot = if h.p < 0 {
+                beat
+            } else if h.p < LOW {
+                bass
+            } else {
+                top
+            };
+            *slot |= 1 << (h.at - at);
+        }
+        if plant {
+            let [_, b, _] = &mut masks;
+            *b = b.rotate_left(seed::mix(42, at as u64) as u32 % 32)
+        }
+        if masks.iter().any(|m| m.count_ones() < 3) {
+            continue;
+        }
+        for before in history.iter().filter_map(|(m, n)| (*n >= 2).then_some(m)) {
+            for after in [
+                before.map(u32::reverse_bits),
+                before.map(|v| v.rotate_left(16)),
+                before.map(|v| (v & 65535) * 65537),
+            ] {
+                if after == masks && after.iter().zip(before).all(|(a, b)| a != b) {
+                    return Some(at);
+                }
+            }
+        }
+        *history.entry(masks).or_default() += 1;
+    }
+    None
+}
+fn whole(trace: &Trace, truncate: bool) -> Option<i32> {
+    trace.reels.iter().find_map(|(len, path)| {
+        if *len < 32 {
+            return None;
+        }
+        let first = path.first()?.0;
+        let mut run = 0;
+        let mut prev = None;
+        for &(at, from) in path {
+            if truncate && from == len - 1 {
+                continue;
+            }
+            if from == 0 {
+                run = 1
+            } else if from == run && prev == Some(at - 1) {
+                run += 1
+            } else {
+                run = 0
+            }
+            if run == *len && at + 1 - len >= first + 16 {
+                return Some(at + 1 - len);
+            }
+            prev = Some(at);
+        }
+        None
+    })
+}
+fn tight(s: &Score, hits: &[Hit], reverse: bool) -> Option<i32> {
+    let sections = &s.chart.sections;
+    for (i, b) in sections
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.role == Role::Lift)
+    {
+        if !sections
+            .iter()
+            .skip(i + 1)
+            .find(|s| s.role != Role::Gap)
+            .is_some_and(|s| s.role == Role::Hard)
+        {
+            continue;
+        }
+        let start = tick(b.span.from());
+        let end = tick(b.span.to());
+        let mut counts = [0.; 4];
+        for (j, value) in counts.iter_mut().enumerate() {
+            let edge = |k| start + k * (end - start) / 4;
+            let a = edge(j as i32);
+            let z = edge(j as i32 + 1);
+            *value = window(hits, a, z).iter().filter(|h| h.p < 0).count() as f64;
+            for c in s
+                .moves()
+                .iter()
+                .filter(|c| (a..z).contains(&tick(c.span.from())))
+            {
+                *value += match c.what {
+                    Gesture::Roll { strokes } | Gesture::Stutter { strokes } => f64::from(strokes),
+                    _ => 4. / f64::from((tick(c.span.to()) - tick(c.span.from())).max(1)),
+                };
+            }
+        }
+        if reverse {
+            counts.reverse()
+        }
+        let [a, b, c, d] = counts;
+        if d >= 1.5 * a + 2. && [a < b, b < c, c < d].into_iter().filter(|x| *x).count() >= 2 {
+            return Some(start);
+        }
+    }
+    None
+}
+fn singable(line: &[Hit], flat: bool) -> Option<i32> {
+    for first in line.iter().filter(|h| h.p >= LOW) {
+        let a = window(line, first.at, first.at + 128);
+        if a.len() < 8 || !a.iter().any(|h| h.len >= 4) {
+            continue;
+        }
+        let pitch = |h: &Hit| if flat { first.p } else { h.p };
+        let peak = a.iter().map(pitch).max()?;
+        if a.iter().filter(|h| pitch(h) == peak).count() != 1 {
+            continue;
+        }
+        let mut contour = Vec::new();
+        for w in a.windows(2) {
+            if let [l, r] = w {
+                contour.push((pitch(r) - pitch(l), r.at - l.at))
+            }
+        }
+        if contour.iter().any(|(_, d)| *d == 0)
+            || share(&contour, |(d, _)| d.abs() == 1 || d.abs() == 2) < 0.5
+            || share(&contour, |(d, _)| d.abs() > 7) > 0.1
+        {
+            continue;
+        }
+        if contour
+            .windows(3)
+            .enumerate()
+            .any(|(i, m)| contour.windows(3).skip(i + 4).any(|n| n == m))
+        {
+            return Some(first.at);
+        }
+    }
+    None
+}
+
+fn texture(hits: &[Hit]) -> &'static str {
+    let drums = hits.iter().any(|h| h.p < 0);
+    let low = hits.iter().any(|h| (0..LOW).contains(&h.p));
+    let top = hits.iter().any(|h| h.p >= LOW);
+    match (drums, low, top) {
+        (false, false, false) => "space",
+        (true, false, false) => "drums",
+        (false, true, false) => "low",
+        (false, false, true) => "high",
+        (true, true, false) => "rhythm",
+        (false, true, true) => "pitched",
+        (true, false, true) => "no-low",
+        (true, true, true) => "full",
+    }
+}
+fn contrast(s: &Score, hits: &[Hit]) -> Option<i32> {
+    let mut peak = 0.;
+    for section in &s.chart.sections {
+        let a = tick(section.span.from());
+        let b = tick(section.span.to());
+        let rate = window(hits, a, b).iter().filter(|h| h.p < 0).count() as f64
+            / f64::from((b - a).max(1));
+        if section.role == Role::Hard {
+            peak = rate
+        } else if peak > 0. && b - a >= 64 && rate < peak * 0.5 {
+            return Some(a);
+        }
+    }
+    None
+}
+#[derive(Default)]
+struct Quality {
+    counts: Map<&'static str, (usize, usize, Option<(usize, i32)>)>,
+    edges: Map<&'static str, Map<&'static str, usize>>,
+    seconds: Vec<f64>,
+}
+impl Quality {
+    fn observe(&mut self, n: usize, s: &Score, t: &Trace) {
+        let hits = &t.hits;
+        let end = tick(s.chart.end);
+        let live: Vec<_> = hits
+            .iter()
+            .filter(|h| !t.recorded.contains(&h.line))
+            .copied()
+            .collect();
+        let by_line = lines(hits);
+        let hard: Vec<_> = s
+            .chart
+            .sections
+            .iter()
+            .filter(|r| r.role == Role::Hard)
+            .map(|r| {
+                let a = tick(r.span.from());
+                let b = tick(r.span.to());
+                let notes = window(hits, a, b);
+                (
+                    a,
+                    [KICK, SNARE, 0, 1].map(|k| {
+                        16. * notes.iter().filter(|h| group(h.p) == k).count() as f64
+                            / f64::from((b - a).max(1))
+                    }),
+                )
+            })
+            .collect();
+        for (name, region) in [
+            ("opening", window(hits, 0, 16)),
+            ("ending", window(hits, end - 16, end)),
+        ] {
+            *self
+                .edges
+                .entry(name)
+                .or_default()
+                .entry(texture(region))
+                .or_default() += 1;
+        }
+        let delay = |at: i32| f64::from(at) * 15. / s.chart.bpm.get();
+        if let Some(at) = contrast(s, hits) {
+            self.seconds.push(delay(at))
+        }
+        for plant in [false, true] {
+            let mut mark = |name, at: Option<i32>| {
+                let (ok, bad, witness) = self.counts.entry(name).or_default();
+                if let Some(pos) = at {
+                    if plant {
+                        *bad += 1
+                    } else {
+                        *ok += 1;
+                        if pos >= 0 {
+                            witness.get_or_insert((n, 1 + pos / 16));
+                        }
+                    }
+                }
+            };
+            mark("hard jobs", jobs(hard.clone(), plant));
+            mark(
+                "edit association",
+                associated(s.moves(), &live, plant).then_some(-1),
+            );
+            mark("shared development", developed(hits, end, plant));
+            mark("whole tonal return", whole(t, plant));
+            mark("tightening lift", tight(s, hits, plant));
+            mark(
+                "contrast by 80s",
+                contrast(s, if plant { &[] } else { hits }).filter(|a| delay(*a) <= 80.),
+            );
+            mark(
+                "singable candidate",
+                by_line.values().find_map(|x| singable(x, plant)),
+            );
+        }
+    }
+    fn compare(&self, other: &Self) {
+        println!(
+            "songs | actual / planted failure, example number:bar (4/4 equivalent) | breakcore-a | vau"
+        );
+        for key in self.counts.keys() {
+            let field = |q: &Self| {
+                let (ok, bad, case) = q.counts.get(key).copied().unwrap_or_default();
+                let seen = case.map_or_else(String::new, |(n, b)| format!(" {n}:{b}"));
+                format!("{ok}/{bad}{seen}")
+            };
+            println!("{key:21} {:15} {}", field(self), field(other));
+        }
+        for (writer, q) in [("breakcore-a", self), ("vau", other)] {
+            for (edge, counts) in &q.edges {
+                println!(
+                    "{writer} {edge}: {} textures (repeat-one control: {}): {counts:?}",
+                    counts.len(),
+                    counts.keys().take(1).count()
+                )
+            }
+            let mut secs = q.seconds.clone();
+            secs.sort_by(f64::total_cmp);
+            println!(
+                "{writer} first relief after a hard section: n={} median={:?} s (conditional on relief)",
+                secs.len(),
+                secs.get(secs.len() / 2)
+            );
+        }
+    }
+}
+
+// Names are used *only* here to follow the target of a page intervention,
+// not as classification features. No change to imported operators.
+fn rescore(text: &str) -> Result<Score> {
+    Ok(vau::score("page", text, vau::shelf)?.0)
+}
+fn changes(a: &Score, b: &Score) -> Result<Map<&'static str, Vec<Hit>>> {
+    let mut changed = Map::new();
+    let names: Set<_> = a.parts().iter().chain(b.parts()).map(|(k, _)| *k).collect();
+    for k in names {
+        let part = |s: &Score| -> Result<Set<_>> {
+            let mut all = Set::new();
+            for p in s.parts().iter().filter(|(key, _)| *key == k) {
+                all.extend(extract(std::slice::from_ref(p))?.hits)
+            }
+            Ok(all)
+        };
+        let before = part(a)?;
+        let after = part(b)?;
+        let delta: Vec<_> = before.symmetric_difference(&after).copied().collect();
+        if !delta.is_empty() {
+            changed.insert(k, delta);
+        }
+    }
+    Ok(changed)
+}
+fn check_example() -> Result<()> {
+    let a = rescore(include_str!("../songs/hand/razor-psalm.vau"))?;
+    let b = rescore(include_str!("../songs/edits/razor-psalm.vau"))?;
+    let change = changes(&a, &b)?;
+    let who: Vec<_> = change.keys().copied().collect();
+    println!("vau intervention positive control: razor-psalm changed {who:?}");
+    if who != ["break", "sub"] {
+        return Err("intervention missed the known response".into());
+    }
+    Ok(())
+}
+// Replace a single edit, keeping the input, location and duration fixed.
+// For a page with only an opaque mangle, intervene on its first beat.
+fn replace(nodes: &mut [Node], inside: bool, how: &str) -> Result<bool> {
+    for node in nodes {
+        let head = node.head();
+        let drum = inside || matches!(head, Some("drums" | "break"));
+        if drum && head == Some("mangle") {
+            let mut new = read("probe", &format!("(on 0 1/4 {how} {node})"))?;
+            *node = new.pop().ok_or("missing target")?;
+            return Ok(true);
+        }
+        if let Form::List(l) = &mut node.form {
+            let items = std::rc::Rc::make_mut(l);
+            if drum
+                && let [op, _, _, edit, _] = items
+                && op.word() == Some("on")
+            {
+                edit.form = Form::Word(how.into());
+                return Ok(true);
+            }
+            if replace(items, drum, how)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+fn probe(n: u64, text: &str) -> Result<&'static str> {
+    let xs = read("page", text)?;
+    let mut a = xs.clone();
+    let mut b = xs;
+    if !replace(&mut a, false, "brake")? || !replace(&mut b, false, "backwards")? {
+        return Ok("no target");
+    }
+    let original = rescore(text)?;
+    let unused = |how: &str| {
+        rescore(&format!(
+            "(phrase uncalled-control ({how} uncalled-source))\n{text}"
+        ))
+    };
+    if !changes(&unused("brake")?, &unused("backwards")?)?.is_empty() {
+        return Err("unused phrase changed the score".into());
+    }
+    let (Ok(brake), Ok(reverse)) = (rescore(&page(&a)), rescore(&page(&b))) else {
+        return Ok("edit refused");
+    };
+    let mut delta = changes(&brake, &reverse)?;
+    let source = |name: &str| matches!(name.split_whitespace().next(), Some("break" | "drums"));
+    let moved = delta.keys().any(|k| source(k));
+    delta.retain(|k, _| !source(k));
+    if !moved && brake.moves() == reverse.moves() {
+        return Ok("no source change");
+    }
+    if delta.is_empty() {
+        return Ok("no distinct reply");
+    }
+    for (who, events) in delta {
+        let count = |s: &Score| -> Result<usize> {
+            let mut sum = 0;
+            for p in s.parts().iter().filter(|(k, _)| *k == who) {
+                sum += extract(std::slice::from_ref(p))?.hits.len()
+            }
+            Ok(sum)
+        };
+        println!(
+            "vau {n} {who}: first changed sixteenth {:?}; attacks original/brake/reverse {}/{}/{}",
+            events.first().map(|h| h.at + 1),
+            count(&original)?,
+            count(&brake)?,
+            count(&reverse)?
+        );
+    }
+    Ok("different replies")
 }
