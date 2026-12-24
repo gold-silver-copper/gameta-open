@@ -21,22 +21,22 @@ const CONTROL: &str = "
   (let n (floor (the bars here)))
   (let whole (played m here))
   (let h (eval hand here))
-  (step '(seq ,@(each i n (over-moves (random-moves h i here) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i)))) here))
+  (step '(seq ,@(each i n (ed-over-moves (random-moves h i here) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
 (op random-moves (hand i there) here
   (let key (* 977 (floor (+ (the now there) i))))
   (let q (mod (- i 1) 4))
-  (let c (if (hot-role (the role there)) (floor (+ 1.3 (lot key))) (if (= q 3) 1 0)))
+  (let c (if (ed-hot-role (the role there)) (floor (+ 1.3 (ed-lot key))) (if (= q 3) 1 0)))
   (if (< c 1) '(moves)
     (if (< c 2) '(moves ,(at-random hand key i))
       '(moves ,(at-random hand key i) ,(at-random hand (+ key 500) i)))))
 (op at-random (hand key i) here
-  (let p (placed (of hand (lot (+ key 1))) 8 8 0 (+ key 2) (if (< 1 i) (- i 2) -1)))
-  (let len (+ 1 (floor (* 8 (lot (+ key 3))))))
-  '(mv ,(nth p 1) ,(floor (* (- 17 len) (lot (+ key 4)))) ,len ,(nth p 4) ,(nth p 5) ,(nth p 6)))
+  (let p (ed-placed (ed-of hand (ed-lot (+ key 1))) 8 8 0 (+ key 2) (if (< 1 i) (- i 2) -1)))
+  (let len (+ 1 (floor (* 8 (ed-lot (+ key 3))))))
+  '(mv ,(nth p 1) ,(floor (* (- 17 len) (ed-lot (+ key 4)))) ,len ,(nth p 4) ,(nth p 5) ,(nth p 6)))
 (op kick-blind ('who 'feel 'notes) here
   (eval (if (is feel 'gallop) '(pulse \"X--xX--xX--xX--x\" ,notes) '(pulse \"X---X---X---X---\" ,notes)) here))
 (op deaf ('who 'm) here (eval m here))
-(op stabs-blind ('who 'print) here (where \"x--x----x-x-----\" stab (eval print here)))
+(op stabs-blind ('who 'print) here (where \"x--x----x-x-----\" ed-stab (eval print here)))
 ";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -272,7 +272,7 @@ fn kind_of(how: &Node, len: f64) -> &'static str {
                 "loop"
             }
         }
-        "roll" | "tuned-roll" => "roll",
+        "roll" | "ed-tuned-roll" => "roll",
         "threes" => "threes",
         "backwards" => "backwards",
         "staircase" => "staircase",
@@ -281,10 +281,10 @@ fn kind_of(how: &Node, len: f64) -> &'static str {
         "brake" => "brake",
         "gate" => "gate",
         "crush" => "crush",
-        "cut-out" => "cut",
-        "clear" => "barrage",
-        "from-tape" => "swap",
-        "stairs-in-stairs" | "stutters-slowing" | "crushes-deepening" => "nest",
+        "ed-cut-out" => "cut",
+        "ed-clear" => "barrage",
+        "ed-from-tape" => "swap",
+        "ed-stairs-in-stairs" | "ed-stutters-slowing" | "ed-crushes-deepening" => "nest",
         _ => "other",
     }
 }
@@ -428,7 +428,7 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
 
 #[test]
 fn the_kick_is_silent_where_the_tape_stops_and_alone_where_it_is_cleared() {
-    let body = "(break (on 3/4 1 brake (on 0 1/2 clear (skip 1 (take 2 (loop amen))))))
+    let body = "(break (on 3/4 1 brake (on 0 1/2 ed-clear (skip 1 (take 2 (loop amen))))))
         (kick (kick-under break four (low (low (roots way)))))";
     let text = small("full", "full", 1, body);
     let s = song("page", &text, shelf).unwrap_or_else(|e| panic!("{e}"));
@@ -454,7 +454,7 @@ fn the_kick_is_silent_where_the_tape_stops_and_alone_where_it_is_cleared() {
 
 #[test]
 fn the_sub_falls_with_a_brake_and_is_out_where_the_tape_is_cut() {
-    let body = "(break (on 1/2 3/4 cut-out (on 3/4 1 brake (skip 1 (take 2 (loop amen))))))
+    let body = "(break (on 1/2 3/4 ed-cut-out (on 3/4 1 brake (skip 1 (take 2 (loop amen))))))
         (sub (sub-under break (hold 1)))";
     let s = song("page", &small("full", "full", 1, body), shelf).unwrap_or_else(|e| panic!("{e}"));
     let sub: Vec<_> = notes(&of_part(&s, "sub"))
@@ -695,7 +695,7 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     for m in &moves {
         k.lawful.add(broken(m).is_none());
         if m.kind == "roll" {
-            k.tuned.add(m.how.starts_with("(tuned-roll"));
+            k.tuned.add(m.how.starts_with("(ed-tuned-roll"));
         }
     }
     let mut hard_bars = 0;

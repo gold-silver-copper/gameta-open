@@ -7,6 +7,9 @@
 ; sum. A hand is a written list, `(ways roll roll stutter gate ...)`: each
 ; kind of edit as many times as this song likes it (`a-hand` draws one).
 ; A page that says any of these words begins (use "editor").
+; Words for others: a-hand, an-order, cuts, handing, tightening, teasing,
+; unwinding, cut-up, by-round, kick-under, sub-under, band-under, stabs,
+; developing. Every other word here begins `ed-`.
 ;
 ; The laws every cut keeps: a roll, a reverse and a brake end on a beat, a
 ; brake ends its bar; a gate, a crush, a loop and a clearing for the kick
@@ -16,80 +19,80 @@
 
 ; ---- Numbers a song draws while it plays ----
 ; 0 to 1, this song's own, the same wherever the same key is asked.
-(op lot (key) here (/ (+ 1 (drift key)) 2))
+(op ed-lot (key) here (/ (+ 1 (drift key)) 2))
 ; One of a written list `(ways a b c)` by a lot (0 the first), unplayed.
-(op of (l u) here (nth l (+ 1 (floor (* u (count l))))))
-(op num-of (l u) here (eval (of l u) here))
-(op field (mv k) here (eval (nth mv k) here))
-(op role-key (r) here
+(op ed-of (l u) here (nth l (+ 1 (floor (* u (count l))))))
+(op ed-num-of (l u) here (eval (ed-of l u) here))
+(op ed-field (mv k) here (eval (nth mv k) here))
+(op ed-role-key (r) here
   (if (is r 'open) 1 (if (is r 'quiet) 2 (if (is r 'rise) 3 (if (is r 'still) 4 (if (is r 'full) 5 (if (is r 'close) 6 7)))))))
-(op hot-role (r) here (if (is r 'full) 1 (is r 'rise)))
-(op cool-next (n) here (if (hot-role n) 0 1))
+(op ed-hot-role (r) here (if (is r 'full) 1 (is r 'rise)))
+(op ed-cool-next (n) here (if (ed-hot-role n) 0 1))
 
 ; ---- The song's hand, drawn when the page is written ----
 (op a-hand () here
   '(ways ,@(each k (pick 2 3 4) ''stutter) ,@(each k (pick 1 2 3 3) ''roll)
-         ,@(each k (pick 0 1 2 2) ''threes) ,@(each k (pick 0 1 1 2) ''loop)
-         ,@(each k (pick 0 1 1 2) ''backwards) ,@(each k (pick 0 1 1 2) ''staircase)
-         ,@(each k (pick 0 1 1 2) ''pitched) ,@(each k (pick 0 1 1 2) ''smear)
-         ,@(each k (pick 0 1 1 2) ''brake) ,@(each k (pick 0 1 1 2) ''gate)
-         ,@(each k (pick 0 1 1 2) ''crush) ,@(each k (pick 0 1 1 2) ''cut)
-         ,@(each k (pick 0 1 1 2) ''swap) ,@(each k (pick 0 1 1 2) ''barrage)))
+         ,@(each k (ed-some) ''threes) ,@(each k (ed-some) ''loop) ,@(each k (ed-some) ''backwards)
+         ,@(each k (ed-some) ''staircase) ,@(each k (ed-some) ''pitched) ,@(each k (ed-some) ''smear)
+         ,@(each k (ed-some) ''brake) ,@(each k (ed-some) ''gate) ,@(each k (ed-some) ''crush)
+         ,@(each k (ed-some) ''cut) ,@(each k (ed-some) ''swap) ,@(each k (ed-some) ''barrage)))
+; How much a song likes a kind of edit: now and then not at all.
+(op ed-some () here (pick 0 1 1 1 2 2 2 3))
 
 ; ---- Edits of its own ----
 ; The tape out for as long as there is.
-(op cut-out ('m) here (rest (* 4 (the bars here))))
+(op ed-cut-out ('m) here (rest (* 4 (the bars here))))
 ; The tape out so the kick can be heard alone.
-(op clear ('m) here (rest (* 4 (the bars here))))
+(op ed-clear ('m) here (rest (* 4 (the bars here))))
 ; Another stretch of tape in its place.
-(op from-tape ('other 'm) here (take (the bars here) (eval other here)))
+(op ed-from-tape ('other 'm) here (take (the bars here) (eval other here)))
 ; A staircase inside each of three laps, each lap so many semitones on.
-(op stairs-in-stairs (climb 'm) here
+(op ed-stairs-in-stairs (ed-climb 'm) here
   (let lap (/ (the bars here) 3))
   (let whole (played m here))
-  (step '(seq ,@(each k 3 '(within ,lap (transpose ,(* climb (- k 1)) (staircase (take ,lap ,whole)))))) here))
+  (step '(seq ,@(each k 3 '(within ,lap (transpose ,(* ed-climb (- k 1)) (staircase (take ,lap ,whole)))))) here))
 ; Four laps, each struck half as often as the one before: it slows to a hit.
-(op stutters-slowing ('m) here
+(op ed-stutters-slowing ('m) here
   (let lap (/ (the bars here) 4))
   (let whole (played m here))
-  (step '(seq ,@(each k 4 '(within ,lap (roll ,(num-of '(ways 8 4 2 1) (/ (- k 1) 4)) 1 0 (take ,lap ,whole))))) here))
+  (step '(seq ,@(each k 4 '(within ,lap (roll ,(ed-num-of '(ways 8 4 2 1) (/ (- k 1) 4)) 1 0 (take ,lap ,whole))))) here))
 ; Four laps of the first, each crushed deeper.
-(op crushes-deepening (bits 'm) here
+(op ed-crushes-deepening (bits 'm) here
   (let lap (/ (the bars here) 4))
   (let whole (played m here))
   (step '(seq ,@(each k 4 '(within ,lap (crush ,(- bits (* 2 (- k 1))) 4 (take ,lap ,whole))))) here))
 
 ; ---- A roll into the bass ----
 ; Equal temperament from E1, and the bass note of the key's own root.
-(op semis (k) here (num-of '(ways 1 1.05946 1.12246 1.18921 1.25992 1.33484 1.41421 1.49831 1.5874 1.68179 1.7818 1.88775) (/ (mod k 12) 12)))
-(op rd (x) here (/ (floor (* x 100000)) 100000))
-(op sq (x) here (rd (* x x)))
-(op pow (x n) here (if (< n 1) 1 (if (= (mod n 2) 0) (sq (pow x (/ n 2))) (rd (* x (pow x (- n 1)))))))
+(op ed-semis (k) here (ed-num-of '(ways 1 1.05946 1.12246 1.18921 1.25992 1.33484 1.41421 1.49831 1.5874 1.68179 1.7818 1.88775) (/ (mod k 12) 12)))
+(op ed-rd (x) here (/ (floor (* x 100000)) 100000))
+(op ed-sq (x) here (ed-rd (* x x)))
+(op ed-pow (x n) here (if (< n 1) 1 (if (= (mod n 2) 0) (ed-sq (ed-pow x (/ n 2))) (ed-rd (* x (ed-pow x (- n 1)))))))
 ; The last stroke of a roll of `len` sixteenths, in seconds.
-(op last-stroke (len n ratio) here
-  (/ (* len (/ 15 (the bpm here)) (- 1 ratio) (pow ratio (- n 1))) (- 1 (pow ratio n))))
+(op ed-last-stroke (len n ratio) here
+  (/ (* len (/ 15 (the bpm here)) (- 1 ratio) (ed-pow ratio (- n 1))) (- 1 (ed-pow ratio n))))
 ; A roll whose last strokes would be a pitch rather than a beat ends on the
 ; bass's own, over the key's root: its last sixteenth struck as often as
 ; the root vibrates.
-(op rolled (len n ratio climb there) here
-  (if (* (< 1 len) (* (= (the chord there) 1) (< (last-stroke len n ratio) 1/25)))
-    (tuned-code n ratio climb)
-    '(roll ,n ,ratio ,climb)))
-(op tuned-code (n ratio climb) here
-  (let hz (* 41.2034 (semis (- (the key here) 4))))
-  '(tuned-roll ,n ,ratio ,climb ,(rd (/ (the bpm here) (* 240 hz)))))
-(op tuned-roll (n ratio climb lap 'm) here
+(op ed-rolled (len n ratio ed-climb there) here
+  (if (* (< 1 len) (* (= (the chord there) 1) (< (ed-last-stroke len n ratio) 1/25)))
+    (ed-tuned-code n ratio ed-climb)
+    '(roll ,n ,ratio ,ed-climb)))
+(op ed-tuned-code (n ratio ed-climb) here
+  (let hz (* 41.2034 (ed-semis (- (the key here) 4))))
+  '(ed-tuned-roll ,n ,ratio ,ed-climb ,(ed-rd (/ (the bpm here) (* 240 hz)))))
+(op ed-tuned-roll (n ratio ed-climb lap 'm) here
   (let b (the bars here))
   (let whole (played m here))
-  (step '(seq (within ,(- b 1/16) (roll ,n ,ratio ,climb (take ,(- b 1/16) ,whole)))
+  (step '(seq (within ,(- b 1/16) (roll ,n ,ratio ,ed-climb (take ,(- b 1/16) ,whole)))
               (within 1/16 (again ,lap (skip ,(- b 1/16) ,whole)))) here))
 
 ; ---- Moves: (mv kind from len a b c), sixteenths of a bar ----
-(op how-of (mv whole there) here
-  (let k (nth mv 1)) (let from (field mv 2)) (let len (field mv 3))
-  (let a (field mv 4)) (let b (field mv 5)) (let c (field mv 6))
+(op ed-how-of (mv whole there) here
+  (let k (nth mv 1)) (let from (ed-field mv 2)) (let len (ed-field mv 3))
+  (let a (ed-field mv 4)) (let b (ed-field mv 5)) (let c (ed-field mv 6))
   (if (is k 'stutter) '(roll ,(* a (/ len 4)) 1 ,b)
-  (if (is k 'roll) (rolled len a b c there)
+  (if (is k 'roll) (ed-rolled len a b c there)
   (if (is k 'threes) 'threes
   (if (is k 'loop) '(roll ,a 1 ,b)
   (if (is k 'backwards) 'backwards
@@ -99,110 +102,110 @@
   (if (is k 'brake) 'brake
   (if (is k 'gate) '(gate ,a ,b)
   (if (is k 'crush) '(crush ,a ,b)
-  (if (is k 'cut) 'cut-out
-  (if (is k 'barrage) 'clear
-  (if (is k 'swap) '(from-tape (skip ,(+ a (/ from 16)) ,whole))
-  (if (is k 'stairs) '(stairs-in-stairs ,a)
-  (if (is k 'slowing) 'stutters-slowing
-    '(crushes-deepening ,a))))))))))))))))))
+  (if (is k 'cut) 'ed-cut-out
+  (if (is k 'barrage) 'ed-clear
+  (if (is k 'swap) '(ed-from-tape (skip ,(+ a (/ from 16)) ,whole))
+  (if (is k 'stairs) '(ed-stairs-in-stairs ,a)
+  (if (is k 'slowing) 'ed-stutters-slowing
+    '(ed-crushes-deepening ,a))))))))))))))))))
 ; A bar's moves as edits, the first outermost.
-(op over-moves (moves k base whole there) here
+(op ed-over-moves (moves k base whole there) here
   (if (< (count moves) k) base
-    (one-move (nth moves k) (over-moves moves (+ k 1) base whole there) whole there)))
-(op one-move (mv inner whole there) here
-  (let from (field mv 2))
-  '(on ,(/ from 16) ,(/ (+ from (field mv 3)) 16) ,(how-of mv whole there) ,inner))
+    (ed-one-move (nth moves k) (ed-over-moves moves (+ k 1) base whole there) whole there)))
+(op ed-one-move (mv inner whole there) here
+  (let from (ed-field mv 2))
+  '(on ,(/ from 16) ,(/ (+ from (ed-field mv 3)) 16) ,(ed-how-of mv whole there) ,inner))
 ; Bar `i` of a place's bars, as a place.
-(op bar-at (there i) here (under there (now (+ (the now there) (- i 1)))))
+(op ed-bar-at (there i) here (under there (now (+ (the now there) (- i 1)))))
 
 ; ---- Where a kind goes in a window of a bar ----
 ; A move of `kind` in sixteenths w0 .. w0 + room (room 4 or 8), drawn by
 ; `key`; at the window's end if `fill`. `src` is another bar to borrow.
-(op placed (kind w0 room fill key src) here
-  (let u (lot key)) (let v (lot (+ key 1))) (let end (+ w0 room))
-  (if (is kind 'roll) (end-at kind end (if (= room 4) (num-of '(ways 2 3 4 4) u) (num-of '(ways 4 6 8) u))
-                        (+ 4 (floor (* 8 v))) (num-of '(ways 4/5 5/6 7/8) (lot (+ key 2))) (num-of '(ways 0 1 -1 2) (lot (+ key 3))))
-  (if (is kind 'backwards) (end-at kind end (num-of '(ways 2 3 4) u) 0 0 0)
-  (if (is kind 'smear) (end-at kind end (num-of '(ways 2 3 4) u) 0 0 0)
-  (if (is kind 'cut) (end-at kind end 2 0 0 0)
-  (if (is kind 'brake) (if (= end 16) (end-at kind 16 (if (= room 8) (num-of '(ways 6 8) u) 4) 0 0 0) (placed 'stutter w0 room fill key src))
-  (if (is kind 'threes) (if (= room 8) '(mv threes ,(+ w0 2) 6 0 0 0) (placed 'stutter w0 room fill key src))
-  (if (is kind 'barrage) (if (= room 8) '(mv barrage ,w0 8 0 0 0) (placed 'stutter w0 room fill key src))
-  (if (is kind 'loop) '(mv loop ,w0 ,room ,(if (= room 4) 2 (num-of '(ways 2 4) u)) ,(num-of '(ways 0 1 2 -1) v) 0)
+(op ed-placed (kind w0 room fill key src) here
+  (let u (ed-lot key)) (let v (ed-lot (+ key 1))) (let end (+ w0 room))
+  (if (is kind 'roll) (ed-end-at kind end (if (= room 4) (ed-num-of '(ways 2 3 4 4) u) (ed-num-of '(ways 4 6 8) u))
+                        (+ 4 (floor (* 8 v))) (ed-num-of '(ways 4/5 5/6 7/8) (ed-lot (+ key 2))) (ed-num-of '(ways 0 1 -1 2) (ed-lot (+ key 3))))
+  (if (is kind 'backwards) (ed-end-at kind end (ed-num-of '(ways 2 3 4) u) 0 0 0)
+  (if (is kind 'smear) (ed-end-at kind end (ed-num-of '(ways 2 3 4) u) 0 0 0)
+  (if (is kind 'cut) (ed-end-at kind end 2 0 0 0)
+  (if (is kind 'brake) (if (= end 16) (ed-end-at kind 16 (if (= room 8) (ed-num-of '(ways 6 8) u) 4) 0 0 0) (ed-placed 'backwards w0 room fill key src))
+  (if (is kind 'threes) (if (= room 8) '(mv threes ,(+ w0 2) 6 0 0 0) (ed-placed 'loop w0 room fill key src))
+  (if (is kind 'barrage) (if (= room 8) '(mv barrage ,w0 8 0 0 0) (ed-placed 'cut w0 room fill key src))
+  (if (is kind 'loop) '(mv loop ,w0 ,room ,(if (= room 4) 2 (ed-num-of '(ways 2 4) u)) ,(ed-num-of '(ways 0 1 2 -1) v) 0)
   (if (is kind 'staircase) '(mv staircase ,w0 ,room 0 0 0)
-  (if (is kind 'gate) '(mv gate ,w0 ,room 8 ,(num-of '(ways 1/2 2/3 3/4) u) 0)
-  (if (is kind 'crush) '(mv crush ,w0 ,room ,(num-of '(ways 4 5 6 8) u) ,(num-of '(ways 2 4 8) v) 0)
-  (if (is kind 'pitched) (start-or-end w0 room fill '(mv pitched 0 ,(if (= room 4) (num-of '(ways 2 4) v) 8) ,(num-of '(ways -12 -7 -5 5 7 12) u) 0 0))
-  (if (is kind 'swap) (if (< src 0) (placed 'stutter w0 room fill key src) '(mv swap ,w0 ,room ,src 0 0))
+  (if (is kind 'gate) '(mv gate ,w0 ,room 8 ,(ed-num-of '(ways 1/2 2/3 3/4) u) 0)
+  (if (is kind 'crush) '(mv crush ,w0 ,room ,(ed-num-of '(ways 4 5 6 8) u) ,(ed-num-of '(ways 2 4 8) v) 0)
+  (if (is kind 'pitched) (ed-start-or-end w0 room fill '(mv pitched 0 ,(if (= room 4) (ed-num-of '(ways 2 4) v) 8) ,(ed-num-of '(ways -12 -7 -5 5 7 12) u) 0 0))
+  (if (is kind 'swap) (if (< src 0) (ed-placed 'pitched w0 room fill key src) '(mv swap ,w0 ,room ,src 0 0))
     ; A stutter: a beat at most, its strokes eight, twelve or sixteen a beat.
-    (start-or-end (if fill (- (+ w0 room) 4) w0) 4 fill '(mv stutter 0 ,(num-of '(ways 2 3 4 4) u) ,(num-of '(ways 8 12 16) v) ,(num-of '(ways 0 0 1 -1) (lot (+ key 2))) 0))))))))))))))))
-(op end-at (kind end len a b c) here '(mv ,kind ,(- end len) ,len ,a ,b ,c))
+    (ed-start-or-end (if fill (- (+ w0 room) 4) w0) 4 fill '(mv stutter 0 ,(ed-num-of '(ways 2 3 4 4) u) ,(ed-num-of '(ways 8 12 16) v) ,(ed-num-of '(ways 0 0 1 -1) (ed-lot (+ key 2))) 0))))))))))))))))
+(op ed-end-at (kind end len a b c) here '(mv ,kind ,(- end len) ,len ,a ,b ,c))
 ; A move put at the start of its window, or at its end where it is a fill.
-(op start-or-end (w0 room fill mv) here
-  (let len (field mv 3))
+(op ed-start-or-end (w0 room fill mv) here
+  (let len (ed-field mv 3))
   '(mv ,(nth mv 1) ,(if fill (- (+ w0 room) len) w0) ,len ,(nth mv 4) ,(nth mv 5) ,(nth mv 6)))
 
 ; One of the hand for slot `k` of a bar, other than `not`.
-(op kind-of (hand key not) here
-  (let first (of hand (lot key)))
-  (if (is first not) (of hand (lot (+ key 5))) first))
+(op ed-kind-of (hand key not) here
+  (let first (ed-of hand (ed-lot key)))
+  (if (is first not) (ed-of hand (ed-lot (+ key 5))) first))
 
 ; ---- A bar of the bars in between ----
 ; Bar `i` of `n`: a call (its first half its own), the answer, the call
 ; again to the letter, an ending; then the same from bar five. A full
 ; section's second bar is the song's cell; now and then its third is a nest.
-(op bar-moves (hand i n there) here
+(op ed-bar-moves (hand i n there) here
   (let role (the role there)) (let r (the round there))
   (let p (mod (- i 1) 8)) (let q (mod p 4))
   (let j (if (= q 2) (- p 2) p))
-  (let key (+ (* 100000 (role-key role)) (* 1000 j)))
+  (let key (+ (* 100000 (ed-role-key role)) (* 1000 j)))
   (let src (if (< 1 i) (- i 2) (if (< 1 n) 1 -1)))
-  (if (* (is role 'full) (= p 1)) (cell-moves r)
-    (if (* (is role 'full) (* (= p 2) (* (= (mod r 2) 0) (< 0 (nest-kind)))))
-      (nest-moves)
-      (developed-bar (drawn hand key q j (hot-role role) src) key r (+ (= j 0) (= j 4)) src))))
-(op drawn (hand key q j hot src) here
-  (let u (lot key))
+  (if (* (is role 'full) (= p 1)) (ed-cell-moves r)
+    (if (* (is role 'full) (* (= p 2) (* (= (mod r 2) 0) (< 0 (ed-nest-kind)))))
+      (ed-nest-moves)
+      (ed-developed-bar (ed-drawn hand key q j (ed-hot-role role) src) key r (+ (= j 0) (= j 4)) src))))
+(op ed-drawn (hand key q j hot src) here
+  (let u (ed-lot key))
   (let c (if hot (floor (+ 1.3 u)) (if (= q 3) 1 0)))
-  (let s (floor (* 4 (lot (+ key 2)))))
-  (let ext (< (lot (+ key 3)) 0.5))
-  (let k1 (kind-of hand (+ key 10) 'none))
-  (let k2 (kind-of hand (+ key 20) k1))
+  (let s (floor (* 4 (ed-lot (+ key 2)))))
+  (let ext (< (ed-lot (+ key 3)) 0.5))
+  (let k1 (ed-kind-of hand (+ key 10) 'none))
+  (let k2 (ed-kind-of hand (+ key 20) k1))
   (if (< c 1) '(moves)
   (if (= q 3)
-    (if (< c 2) '(moves ,(placed k1 (if ext 8 12) (if ext 8 4) 1 (+ key 30) src))
-      '(moves ,(placed k2 4 4 0 (+ key 40) src) ,(placed k1 (if ext 8 12) (if ext 8 4) 1 (+ key 30) src)))
+    (if (< c 2) '(moves ,(ed-placed k1 (if ext 8 12) (if ext 8 4) 1 (+ key 30) src))
+      '(moves ,(ed-placed k2 4 4 0 (+ key 40) src) ,(ed-placed k1 (if ext 8 12) (if ext 8 4) 1 (+ key 30) src)))
   (if (+ (= j 0) (= j 4))
-    '(moves ,(placed k1 (if (< s 2) 8 12) (if (* ext (< s 2)) 8 4) 0 (+ key 30) src))
+    '(moves ,(ed-placed k1 (if (< s 2) 8 12) (if (* ext (< s 2)) 8 4) 0 (+ key 30) src))
   ; (The first beat of a bar is the tape's own: moves begin from the second.)
   (if (< c 2)
-    '(moves ,(placed k1 (* 4 (+ 1 (mod s 3))) (if (* ext (< (mod s 3) 2)) 8 4) 0 (+ key 30) src))
+    '(moves ,(ed-placed k1 (* 4 (+ 1 (mod s 3))) (if (* ext (< (mod s 3) 2)) 8 4) 0 (+ key 30) src))
     (if (< s 2)
-      '(moves ,(placed k1 4 (if ext 8 4) 0 (+ key 30) src) ,(placed k2 12 4 0 (+ key 40) src))
-      '(moves ,(placed k1 4 4 0 (+ key 30) src) ,(placed k2 8 (if ext 8 4) 0 (+ key 40) src))))))))
+      '(moves ,(ed-placed k1 4 (if ext 8 4) 0 (+ key 30) src) ,(ed-placed k2 12 4 0 (+ key 40) src))
+      '(moves ,(ed-placed k1 4 4 0 (+ key 30) src) ,(ed-placed k2 8 (if ext 8 4) 0 (+ key 40) src))))))))
 ; Come round again, one thing more: a short move where a beat is free,
 ; else the first move taken further; each return one more.
-(op developed-bar (moves key r call src) here
+(op ed-developed-bar (moves key r call src) here
   (let d (- r 1))
-  (let open-beat (free-beat moves key))
+  (let open-beat (ed-free-beat moves key))
   (let room (* (< 0 d) (* (- 1 call) (< -1 open-beat))))
-  (let more (if room '(moves ,@(source-moves moves) ,(placed (of '(ways stutter pitched backwards cut) (lot (+ key 50))) (* 4 open-beat) 4 1 (+ key 60) src)) moves))
-  (further more (- d room)))
-(op source-moves (moves) here (each k (count moves) (nth moves k)))
+  (let more (if room '(moves ,@(ed-source-moves moves) ,(ed-placed (ed-of '(ways stutter pitched backwards cut) (ed-lot (+ key 50))) (* 4 open-beat) 4 1 (+ key 60) src)) moves))
+  (ed-further more (- d room)))
+(op ed-source-moves (moves) here (each k (count moves) (nth moves k)))
 ; The beat nobody uses in a bar of one move (or none), else -1.
-(op free-beat (moves key) here
-  (if (< (count moves) 1) (+ 1 (floor (* 3 (lot (+ key 7)))))
-    (if (< 1 (count moves)) -1 (opposite (floor (/ (field (nth moves 1) 2) 4))))))
-(op opposite (b) here (if (< b 2) 3 1))
-(op further (moves d) here
+(op ed-free-beat (moves key) here
+  (if (< (count moves) 1) (+ 1 (floor (* 3 (ed-lot (+ key 7)))))
+    (if (< 1 (count moves)) -1 (ed-opposite (floor (/ (ed-field (nth moves 1) 2) 4))))))
+(op ed-opposite (b) here (if (< b 2) 3 1))
+(op ed-further (moves d) here
   (if (< d 1) moves
     (if (< (count moves) 1) moves
-      '(moves ,(went (nth moves 1) (if (< 3 d) 3 d) (count moves)) ,@(each k (- (count moves) 1) (nth moves (+ k 1)))))))
+      '(moves ,(ed-went (nth moves 1) (if (< 3 d) 3 d) (count moves)) ,@(each k (- (count moves) 1) (nth moves (+ k 1)))))))
 ; A move taken `d` steps further its own way, inside the laws.
-(op went (mv d n) here
-  (let k (nth mv 1)) (let from (field mv 2)) (let len (field mv 3))
-  (let a (field mv 4)) (let b (field mv 5)) (let c (field mv 6))
-  (if (is k 'stutter) '(mv stutter ,from ,len ,(num-of '(ways 8 12 16 16 16 16 16 16) (/ (+ d (if (= a 8) 0 (if (= a 12) 1 2))) 8)) ,b ,c)
+(op ed-went (mv d n) here
+  (let k (nth mv 1)) (let from (ed-field mv 2)) (let len (ed-field mv 3))
+  (let a (ed-field mv 4)) (let b (ed-field mv 5)) (let c (ed-field mv 6))
+  (if (is k 'stutter) '(mv stutter ,from ,len ,(ed-num-of '(ways 8 12 16 16 16 16 16 16) (/ (+ d (if (= a 8) 0 (if (= a 12) 1 2))) 8)) ,b ,c)
   (if (is k 'roll) '(mv roll ,from ,len ,(if (< 12 (+ a (* 2 d))) 12 (+ a (* 2 d))) ,b ,(+ c (* d (if (< c 0) -1 1))))
   (if (is k 'loop) '(mv loop ,from ,len ,(if (< len (* a 2)) a (* a 2)) ,(+ b d) ,c)
   (if (is k 'pitched) '(mv pitched ,from ,len ,(if (< 0 a) (if (< 12 (+ a (* 2 d))) 12 (+ a (* 2 d))) (if (< (- a (* 2 d)) -12) -12 (- a (* 2 d)))) ,b ,c)
@@ -217,51 +220,51 @@
 ; Heard as it is twice, then each time once more turned: moved two
 ; sixteenths, run backwards in the bar, raised, cut to its first move,
 ; in the song's own order of those.
-(op cell-moves (r) here
-  (let k1 (if (< (lot 8801) 0.5) 'stutter 'pitched))
-  (let k2 (of '(ways stutter pitched smear cut) (lot 8802)))
-  (let b1 (floor (* 2 (lot 8803))))
-  (let b2 (+ 2 (floor (* 2 (lot 8804)))))
-  (let cell '(moves (mv ,k1 ,(+ (* 4 b1) 2) 2 ,(cell-a k1 8806) 0 0) (mv ,k2 ,(* 4 b2) 2 ,(cell-a k2 8807) 0 0)))
-  (turned cell (if (< r 3) 0 (+ 1 (mod (- r 3) 4))) 1))
-(op cell-a (k key) here (if (is k 'stutter) (num-of '(ways 8 12) (lot key)) (num-of '(ways 5 7 -5 -7) (lot key))))
-(op cell-op (k) here
-  (let start (floor (* 4 (lot 8808))))
-  (let dir (if (< (lot 8809) 0.5) 1 -1))
+(op ed-cell-moves (r) here
+  (let k1 (if (< (ed-lot 8801) 0.5) 'stutter 'pitched))
+  (let k2 (ed-of '(ways stutter pitched smear cut) (ed-lot 8802)))
+  (let b1 (floor (* 2 (ed-lot 8803))))
+  (let b2 (+ 2 (floor (* 2 (ed-lot 8804)))))
+  (let cell '(moves (mv ,k1 ,(+ (* 4 b1) 2) 2 ,(ed-cell-a k1 8806) 0 0) (mv ,k2 ,(* 4 b2) 2 ,(ed-cell-a k2 8807) 0 0)))
+  (ed-turned cell (if (< r 3) 0 (+ 1 (mod (- r 3) 4))) 1))
+(op ed-cell-a (k key) here (if (is k 'stutter) (ed-num-of '(ways 8 12) (ed-lot key)) (ed-num-of '(ways 5 7 -5 -7) (ed-lot key))))
+(op ed-cell-op (k) here
+  (let start (floor (* 4 (ed-lot 8808))))
+  (let dir (if (< (ed-lot 8809) 0.5) 1 -1))
   (nth '(ways displace retrograde sequence fragment) (+ 1 start (* dir (- k 1)))))
-(op turned (moves left k) here
-  (if (< left 1) moves (turned (cell-turn (cell-op k) moves) (- left 1) (+ k 1))))
-(op cell-turn (turn moves) here
-  (if (is turn 'fragment) '(moves ,(nth moves 1)) (cell-each turn moves (if (fits-late moves) 2 (if (fits-early moves) -2 0)))))
-(op cell-each (turn moves late) here
-  '(moves ,@(each k (count moves) (cell-move turn (nth moves k) late))))
-(op fits-late (moves) here
+(op ed-turned (moves left k) here
+  (if (< left 1) moves (ed-turned (ed-cell-turn (ed-cell-op k) moves) (- left 1) (+ k 1))))
+(op ed-cell-turn (turn moves) here
+  (if (is turn 'fragment) '(moves ,(nth moves 1)) (ed-cell-each turn moves (if (ed-fits-late moves) 2 (if (ed-fits-early moves) -2 0)))))
+(op ed-cell-each (turn moves late) here
+  '(moves ,@(each k (count moves) (ed-cell-move turn (nth moves k) late))))
+(op ed-fits-late (moves) here
   (if (< 1 (count moves))
-    (* (< (+ (field (nth moves 1) 2) (field (nth moves 1) 3)) 15) (< (+ (field (nth moves 2) 2) (field (nth moves 2) 3)) 15))
-    (< (+ (field (nth moves 1) 2) (field (nth moves 1) 3)) 15)))
-(op fits-early (moves) here
-  (if (< 1 (count moves)) (* (< 1 (field (nth moves 1) 2)) (< 1 (field (nth moves 2) 2))) (< 1 (field (nth moves 1) 2))))
-(op cell-move (turn mv late) here
-  (let k (nth mv 1)) (let from (field mv 2)) (let len (field mv 3)) (let a (field mv 4)) (let b (field mv 5))
+    (* (< (+ (ed-field (nth moves 1) 2) (ed-field (nth moves 1) 3)) 15) (< (+ (ed-field (nth moves 2) 2) (ed-field (nth moves 2) 3)) 15))
+    (< (+ (ed-field (nth moves 1) 2) (ed-field (nth moves 1) 3)) 15)))
+(op ed-fits-early (moves) here
+  (if (< 1 (count moves)) (* (< 1 (ed-field (nth moves 1) 2)) (< 1 (ed-field (nth moves 2) 2))) (< 1 (ed-field (nth moves 1) 2))))
+(op ed-cell-move (turn mv late) here
+  (let k (nth mv 1)) (let from (ed-field mv 2)) (let len (ed-field mv 3)) (let a (ed-field mv 4)) (let b (ed-field mv 5))
   (if (is turn 'displace) '(mv ,k ,(+ from late) ,len ,a ,b 0)
   (if (is turn 'retrograde) '(mv ,k ,(- 16 (+ from len)) ,len ,a ,b 0)
     '(mv ,k ,from ,len ,(if (is k 'pitched) (+ a 2) a) ,(if (is k 'stutter) (+ b 1) b) 0))))
 
 ; ---- Nests: an edit inside each lap of another ----
 ; About one song in six has one, in the third bar of its even full sections.
-(op nest-kind () here
-  (let u (lot 9101))
+(op ed-nest-kind () here
+  (let u (ed-lot 9101))
   (if (< u 0.06) 1 (if (< u 0.12) 2 (if (< u 0.18) 3 0))))
-(op nest-moves () here
-  (let n (nest-kind))
-  (if (= n 1) '(moves (mv stairs 4 12 ,(num-of '(ways 5 3 -5 -3) (lot 9102)) 0 0))
+(op ed-nest-moves () here
+  (let n (ed-nest-kind))
+  (if (= n 1) '(moves (mv stairs 4 12 ,(ed-num-of '(ways 5 3 -5 -3) (ed-lot 9102)) 0 0))
     (if (= n 2) '(moves (mv slowing 0 16 0 0 0)) '(moves (mv crushing 0 16 12 0 0)))))
 
 ; ---- The bars in between ----
 (op cuts (hand 'm) here
   (let n (floor (the bars here)))
   (let whole (played m here))
-  (step '(seq ,@(each i n (over-moves (bar-moves hand i n here) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i)))) here))
+  (step '(seq ,@(each i n (ed-over-moves (ed-bar-moves hand i n here) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
 
 ; ---- The last bar, by what comes next ----
 ; Into something cooler it falls away; from cool into hot it picks up;
@@ -270,44 +273,44 @@
 (op handing (hand 'm) here
   (let n (floor (the bars here)))
   (let whole (played m here))
-  (let ways (if (cool-next (the next here))
+  (let ways (if (ed-cool-next (the next here))
     '(ways (moves (mv brake 8 8 0 0 0)) (moves (mv roll 8 8 12 5/6 -1)) (moves (mv cut 8 4 0 0 0) (mv backwards 12 4 0 0 0))
            (moves (mv stutter 10 4 8 -1 0) (mv cut 14 2 0 0 0)) (moves (mv smear 12 4 0 0 0)))
-    (if (hot-role (the role here))
+    (if (ed-hot-role (the role here))
       '(ways (moves (mv roll 12 4 8 5/6 1)) (moves (mv threes 2 6 0 0 0) (mv roll 8 8 12 5/6 0))
              (moves (mv loop 0 8 2 0 0) (mv loop 8 4 2 1 0) (mv stutter 12 3 8 -1 0) (mv cut 15 1 0 0 0))
              (moves (mv barrage 8 8 0 0 0)) (moves (mv stutter 10 4 12 -1 0) (mv cut 14 2 0 0 0)) (moves (mv threes 10 6 0 0 0))
              (moves (mv staircase 4 8 0 0 0) (mv stutter 12 4 12 -1 0)))
       '(ways (moves (mv roll 8 8 12 7/8 1)) (moves (mv cut 10 2 0 0 0) (mv backwards 12 4 0 0 0)) (moves (mv barrage 8 8 0 0 0))
              (moves (mv cut 12 4 0 0 0)) (moves (mv loop 8 4 2 0 0) (mv stutter 12 4 16 1 0))))))
-  (let way (of ways (lot (+ 5000 (* 10 (role-key (the role here))) (role-key (the next here))))))
+  (let way (ed-of ways (ed-lot (+ 5000 (* 10 (ed-role-key (the role here))) (ed-role-key (the next here))))))
   (let d (if (< (the round here) 3) (- (the round here) 1) 2))
   ; (In a hot section the bar's first beat has a move of its own too.)
-  (let key (+ 5100 (* 10 (role-key (the role here)))))
-  (let roomy (* (hot-role (the role here)) (< 7 (- (field (nth way 1) 2) (* 2 d)))))
+  (let key (+ 5100 (* 10 (ed-role-key (the role here)))))
+  (let roomy (* (ed-hot-role (the role here)) (< 7 (- (ed-field (nth way 1) 2) (* 2 d)))))
   (let moves (if roomy
-    '(moves ,@(source-moves (longer way d)) ,(placed (of hand (lot key)) 4 4 0 (+ key 1) (if (< 1 n) (- n 2) -1)))
-    (longer way d)))
+    '(moves ,@(ed-source-moves (ed-longer way d)) ,(ed-placed (ed-of hand (ed-lot key)) 4 4 0 (+ key 1) (if (< 1 n) (- n 2) -1)))
+    (ed-longer way d)))
   (step '(seq ,@(each i n (if (= i n)
-      (over-moves moves 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i))
+      (ed-over-moves moves 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i))
       '(skip ,(- i 1) (take ,i ,whole))))) here))
 ; Its first move begun earlier, its end where it was.
-(op longer (moves d) here
-  (let mv (nth moves 1)) (let k (nth mv 1)) (let from (field mv 2))
+(op ed-longer (moves d) here
+  (let mv (nth moves 1)) (let k (nth mv 1)) (let from (ed-field mv 2))
   (let by (* 2 d))
   (let can (* (< (- by 1) from) (+ (is k 'brake) (+ (is k 'roll) (+ (is k 'cut) (is k 'smear))))))
-  (if can '(moves (mv ,k ,(- from by) ,(+ (field mv 3) by) ,(nth mv 4) ,(nth mv 5) ,(nth mv 6)) ,@(each k (- (count moves) 1) (nth moves (+ k 1))))
+  (if can '(moves (mv ,k ,(- from by) ,(+ (ed-field mv 3) by) ,(nth mv 4) ,(nth mv 5) ,(nth mv 6)) ,@(each k (- (count moves) 1) (nth moves (+ k 1))))
     moves))
 
 ; ---- A build: repeats shorter and shorter into the landing ----
 (op tightening (hand 'm) here
   (let n (floor (the bars here)))
   (let whole (played m here))
-  (let halving (< (lot 7001) 0.5))
+  (let halving (< (ed-lot 7001) 0.5))
   (let landing '(moves (mv loop 0 8 4 0 0) (mv stutter 8 4 8 1 0) (mv stutter 12 4 16 2 0)))
   (let before (if halving '(moves (mv loop 0 16 4 0 0)) '(moves (mv loop 0 8 2 0 0) (mv loop 8 8 4 1 0))))
   (step '(seq ,@(each i n
-    (over-moves (if (= i n) landing (if (= i (- n 1)) before '(moves))) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i)))) here))
+    (ed-over-moves (if (= i n) landing (if (= i (- n 1)) before '(moves))) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
 
 ; ---- The tease: the tape at half speed, an octave down ----
 (op teasing ('m) here (step '(take ,(the bars here) (stretch 2 ,(played m here))) here))
@@ -319,7 +322,7 @@
   (let ways '(ways (moves (mv loop 0 16 2 0 0)) (moves (mv loop 0 16 4 0 0))
                    (moves (mv loop 0 8 4 0 0) (mv stutter 8 4 8 -1 0) (mv brake 12 4 0 0 0))))
   (step '(seq ,@(each i n
-    (over-moves (if (< (- n 3) i) (nth ways (- i (- n 3))) '(moves)) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i)))) here))
+    (ed-over-moves (if (< (- n 3) i) (nth ways (- i (- n 3))) '(moves)) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
 
 ; ---- All of them, as the section asks ----
 (op cut-up ('hand 'm) here
@@ -340,18 +343,18 @@
 ; section after; the last full section the first again.
 (op by-round ('...decks) here
   (let r (the round here))
-  (let finale (if (is (the role here) 'full) (cool-next (the next here)) 0))
+  (let finale (if (is (the role here) 'full) (ed-cool-next (the next here)) 0))
   (let d (if (* (is (the role here) 'full) (- 1 finale)) (+ 1 (mod (- r 1) (count decks))) 1))
   (step '(loop ,(nth decks d)) here))
 
 ; ---- Listening ----
 ; Whether `tape` is no tape at all here.
-(op silent (tape) here (is (edited tape) (edited (rest (* 4 (the bars here))))))
+(op ed-silent (tape) here (is (edited tape) (edited (rest (* 4 (the bars here))))))
 ; The steps of the mode a kick climbs by.
-(op climb (k) here (num-of '(ways 0 0 5 5 7 7 12 12 12 12 12 12 12 12 12 12) (/ (mod (- k 1) 16) 16)))
+(op ed-climb (k) here (ed-num-of '(ways 0 0 5 5 7 7 12 12 12 12 12 12 12 12 12 12) (/ (mod (- k 1) 16) 16)))
 ; Sixteenths of `notes`, each a step higher.
-(op climbing (notes) here
-  (for k (floor (* 16 (the bars here))) (take 1/16 (transpose (climb k) (pulse "x" (eval notes here))))))
+(op ed-climbing (notes) here
+  (for k (floor (* 16 (the bars here))) (take 1/16 (transpose (ed-climb k) (pulse "x" (eval notes here))))))
 
 ; The kick, on the root: four on the floor, a gallop, or where the tape's
 ; own kicks are; silent where the tape stops or is cut short, alone in a
@@ -362,11 +365,11 @@
     '(pulse ,(if (is feel 'gallop) "X--xX--xX--xX--x" "X---X---X---X---") ,notes)))
   (let hole (vau ('m) there
     (if (< (the bars there) 1/2) (rest (* 4 (the bars there)))
-      (if (< 1 (the bars there)) (eval m there) (climbing notes)))))
-  (let rolls (vau ('m) there (if (< (the bars there) 1/4) (eval m there) (climbing notes))))
-  (if (silent tape) (eval base here)
+      (if (< 1 (the bars there)) (eval m there) (ed-climbing notes)))))
+  (let rolls (vau ('m) there (if (< (the bars there) 1/4) (eval m there) (ed-climbing notes))))
+  (if (ed-silent tape) (eval base here)
     (where (edits hole tape) hole
-      (where (edits brake tape) cut-out
+      (where (edits brake tape) ed-cut-out
         (where (edits roll tape) rolls (eval base here))))))
 
 ; The bass, by what was done: out where the tape is cut, falling an octave
@@ -378,8 +381,8 @@
   (let dive (vau ('x) there (bend -12 (eval x there))))
   (let up (vau ('x) there (transpose 12 (eval x there))))
   (let rolls (vau ('x) there
-    (if (* (< 3/16 (the bars there)) (< (lot (floor (* 16 (the now there)))) 0.35)) (bend -12 (eval x there)) (eval x there))))
-  (if (silent tape) (eval m here)
+    (if (* (< 3/16 (the bars there)) (< (ed-lot (floor (* 16 (the now there)))) 0.35)) (bend -12 (eval x there)) (eval x there))))
+  (if (ed-silent tape) (eval m here)
     (where (edits hole tape) hole
       (where (edits brake tape) dive
         (where (edits pitched tape) up
@@ -390,16 +393,16 @@
   (let tape (eval '(their ,who) here))
   (let hole (vau ('x) there
     (if (< (the bars there) 1/2) (eval x there) (if (< 1 (the bars there)) (eval x there) (rest (* 4 (the bars there)))))))
-  (if (silent tape) (eval m here)
-    (where (edits hole tape) hole (where (edits brake tape) cut-out (eval m here)))))
+  (if (ed-silent tape) (eval m here)
+    (where (edits hole tape) hole (where (edits brake tape) ed-cut-out (eval m here)))))
 
 ; A tune on tape struck where `who`'s kick or snare is heard: a sixteenth
 ; of it each time, the rest silence.
-(op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest 64))))
+(op ed-stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest 64))))
 (op stabs ('who 'print) here
   (let tape (eval '(their ,who) here))
-  (if (silent tape) (rest (* 4 (the bars here)))
-    (where (struck (kick snare) tape) stab (eval print here))))
+  (if (ed-silent tape) (rest (* 4 (the bars here)))
+    (where (struck (kick snare) tape) ed-stab (eval print here))))
 
 ; ---- One order of changes, for anything ----
 ; Drawn once, written on the page: `(phrase changing ',(an-order))` (`changes` is a word already).
@@ -416,17 +419,17 @@
 (op developing (order k scale 'm) here
   (become '(developing ',order ,(+ k 1) ,scale ,m))
   (let n (if (< k 3) 0 (+ 1 (mod (- k 3) (count order)))))
-  (if (< n 1) (eval m here) (step (changed-by order n 1 m scale) here)))
-(op changed-by (order n i code len) here
-  (if (< n i) code (changed-by order n (+ i 1) (change-of (nth order i) code len) len)))
-(op change-of (c code len) here
-  (if (is c 'displace) '(rotated ,len ,(/ len 8) ,code)
+  (if (< n 1) (eval m here) (step (ed-changed-by order n 1 m scale) here)))
+(op ed-changed-by (order n i code len) here
+  (if (< n i) code (ed-changed-by order n (+ i 1) (ed-change-of (nth order i) code len) len)))
+(op ed-change-of (c code len) here
+  (if (is c 'displace) '(ed-rotated ,len ,(/ len 8) ,code)
     (if (is c 'backwards) '(backwards ,code)
-      (if (is c 'raise) '(with (shift 1) ,code) '(halved-twice ,len ,code)))))
+      (if (is c 'raise) '(with (shift 1) ,code) '(ed-halved-twice ,len ,code)))))
 ; Its last `by` bars first.
-(op rotated (n by 'm) here
+(op ed-rotated (n by 'm) here
   (let whole (played m here))
   (step '(seq (skip ,(- n by) ,whole) (take ,(- n by) ,whole)) here))
-(op halved-twice (n 'm) here
+(op ed-halved-twice (n 'm) here
   (let whole (played m here))
   (step '(seq (take ,(/ n 2) ,whole) (take ,(/ n 2) ,whole)) here))
