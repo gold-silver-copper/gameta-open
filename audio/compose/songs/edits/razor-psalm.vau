@@ -1,0 +1,90 @@
+; Breakcore made with a razor. One break on one reel; what is played is what
+; was done to it. A figure (a stutter that ends bar two, a roll that ends bar
+; four) is said, added to, swallowed at half speed, and said backwards. The
+; sub is never told any of this: it listens to the cuts, gets out of their
+; way, and lands where the tape runs again.
+(phrase way (chords (1 2) (6 2) (4 2) (5 1 major) (7 1)))
+(phrase hook
+  (tune (5 3/2) (4 1/2) (3 1) (1 1) (5 3/2) (8 1/2) (7 2)
+        (6 3/2) (5 1/2) (4 1) (3 1) (8 3) (- 1)
+        (6 3/2) (5 1/2) (4 1) (6 1) (9 3/2) (8 1/2) (6 2)
+        (5 1) (7 1) (9 1) (8 1) (7 2) (- 2)))
+(phrase groove
+  (grid (kick "X-X-------xx----|X-X-------X--x--") (snare "----X--o-o--X--o|----X--o-o----X-")
+        (ride "x-x-x-x-x-x-x-x-")))
+(phrase heavy
+  (grid (kick "X-----X---X-----") (snare "--------X-----xx") (china "X---X---X---X---")))
+; The two reels.
+(phrase amen (reel 138 0.35 groove))
+(phrase stomp (reel 118 0.7 heavy))
+; Edits with names: tape sinking to half speed, a drum held till it is a pad,
+; a stop that starts again.
+(let sink (vau ('m) here (stretch 2 (take (/ (the bars here) 2) (eval m here)))))
+(let halo (vau ('m) here (smear (stretch 8 (take (/ (the bars here) 8) (eval m here))))))
+(let gasp (vau ('m) here
+  (let stop (brake (take (/ (the bars here) 2) (eval m here))))
+  (seq stop (backwards stop))))
+; The figure.
+(phrase cuts
+  (on 3/2 2 threes
+  (on 15/4 4 (roll 7 0.86 1.3)
+    amen)))
+; The figure, and between its halves threes against the four.
+(phrase more-cuts
+  (on 5/2 3 threes
+  (on 3/4 1 backwards
+    cuts)))
+; The figure taken over by the other reel, falling downstairs into its stop.
+(phrase torn
+  (on 7/2 4 brake
+  (on 3 7/2 staircase
+  (swap 2 5/2 stomp
+  (on 5/4 3/2 (gate 4 1/2)
+    cuts)))))
+; All of it at once.
+(phrase wreck
+  (on 7/2 4 sink
+  (on 11/4 3 (roll 9 0.8 -1.5)
+  (on 1 5/4 (crush 5 10)
+  (swap 1 3/2 stomp
+    more-cuts)))))
+(phrase deep (pulse "X--x--x---x-x---" (roots (low (low (low way))))))
+(phrase floor (bottom (low (low (low way)))))
+(song razor-psalm
+  (bpm 172) (key d minor) (swing 54) (seed 41) (hall 2.4 1.1) (press 3 0.4)
+  (world (varied 0.6) (loose 0.35) (moving 0.4))
+  (players
+    (break tight-kit (level 7) (room -18))
+    (sub long-808 (level 5))
+    (growl reese-bass (level 3) (cut 70) (room -20))
+    (lead viola (level 4) (room -10) (echo -18))
+    (upper violin (level 0) (pan 0.3) (room -8))
+    (held dark-pads (level 1) (room -7))
+    (keys epiano (level 2) (pan -0.25) (room -10))
+    (wind noise (level -8) (room -12)))
+  ; The tape alone, small and far, and the first cut anyone hears.
+  (section 8 open 0.3 (over way)
+    (keys (arp 1/2 way)) (at 5 (break (crush 7 12 cuts))))
+  (section 8 rise 0.5 (over way)
+    (break (loop cuts)) (keys (arp 1/2 way)) (held (low way)) (lead (far (take 6 hook)))
+    (wind (rise 8)))
+  (section 16 full 0.95 (over way)
+    (break (seq cuts more-cuts cuts torn))
+    (sub (dodge (seq cuts more-cuts cuts torn) (loop deep)))
+    (lead (loop hook)) (held (loop (low way))) (wind (fall 2)))
+  ; Its drums held until they are chords.
+  (section 8 quiet 0.45 (over way)
+    (break (on 0 2 halo (on 4 6 halo (on 7 8 gasp (loop amen)))))
+    (upper (far (high hook))) (held (low way)) (keys (arp 1 way)))
+  ; The same page of cuts at half the speed: the sub hears them there too.
+  (section 8 full 0.85 (over way)
+    (break (stretch 2 torn)) (sub (dodge (stretch 2 torn) floor))
+    (growl (pulse "X-----X---X-X---" (roots (low (low way))))) (held (low way)) (wind (fall 1)))
+  (section 16 full 1 (over way)
+    (break (seq more-cuts wreck (backwards cuts) wreck))
+    (sub (dodge (seq more-cuts wreck (backwards cuts) wreck) (loop deep)))
+    (growl (loop (pulse "X-----X---X-X---" (roots (low (low way))))))
+    (lead (loop (answered hook))) (upper (loop (after 2 (high hook)))) (held (loop (low way)))
+    (wind (fall 2)))
+  (section 8 close 0.25 (over way)
+    (break (on 2 4 brake (take 4 amen))) (keys (leave 4 (arp 1 way))) (lead (far hook))))

@@ -75,9 +75,9 @@ fn a_tape_backwards_is_heard_backwards() {
 
 // ---- The algebra -------------------------------------------------------
 
-use super::eval::Value;
-use super::music::Music;
-use super::tape::{Read, heads};
+use crate::vau::eval::Value;
+use crate::vau::music::Music;
+use crate::vau::tape::{Read, heads};
 
 /// A reel whose offbeats are late, four bars of it.
 const REEL: &str = "(reel 140 0.3 (grid (kick \"X--x----X-x-----\") (snare \"----X--x-x--X--x\") (hats \"xxxxxxxxxxxxxxxx\")))";
