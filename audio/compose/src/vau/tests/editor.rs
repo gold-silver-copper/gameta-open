@@ -603,9 +603,34 @@ struct Marks {
     downbeats: Count,
     tuned: Count,
     examples: Vec<String>,
+    own_hands: Vec<BTreeMap<&'static str, f64>>,
     kind_count: BTreeMap<&'static str, usize>,
     diffs: [usize; 4],
     sounds: Count,
+}
+
+/// The hand a page writes, as shares of its kinds.
+fn hand_of(page: &str) -> BTreeMap<&'static str, f64> {
+    let mut h = BTreeMap::new();
+    let Some(at) = page.find("(phrase cutting") else {
+        return h;
+    };
+    let Some(end) = page.get(at..).and_then(|s| s.find(')')) else {
+        return h;
+    };
+    let words: Vec<&str> = page[at..at + end].split_whitespace().collect();
+    let kinds: Vec<&'static str> = (words.iter())
+        .filter_map(|w| {
+            KINDS
+                .iter()
+                .find(|k| **k == w.trim_matches(|c| c == '(' || c == '\''))
+                .copied()
+        })
+        .collect();
+    for k in &kinds {
+        *h.entry(*k).or_insert(0.0) += 1.0 / kinds.len().max(1) as f64;
+    }
+    h
 }
 
 fn histogram(ms: &[&Move]) -> BTreeMap<&'static str, f64> {
@@ -691,6 +716,9 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     k.kinds.push(kinds.len());
     for m in &moves {
         *k.kind_count.entry(m.kind).or_default() += 1;
+        if m.kind == "other" && k.examples.len() < 3 {
+            k.examples.push(format!("{} other: {}", t.n, m.how));
+        }
     }
     for m in &moves {
         k.lawful.add(broken(m).is_none());
@@ -718,13 +746,23 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     // The hand: the song's, and its two halves.
     let all: Vec<&Move> = moves.iter().collect();
     k.hands.push(histogram(&all));
+    k.own_hands.push(hand_of(&t.page));
     let mid = t.song.music.len.0.to_f64() / 2.0;
     let (a, b): (Vec<&Move>, Vec<&Move>) = all.iter().partition(|m| (m.bar as f64) < mid);
     k.halves.push((histogram(&a), histogram(&b)));
     k.nests.add(kinds.contains("nest"));
     // Listening, on the tape as it was cut.
     let brakes = edits_of(&drums, "brake");
-    let holes = edits_of(&drums, "hole");
+    // (A hole is an edit where the editor cut there; elsewhere it is the
+    // section holding its breath, or no drums at all.)
+    let cut_at: BTreeSet<i64> = (moves.iter())
+        .filter(|m| matches!(m.kind, "cut" | "barrage" | "gate"))
+        .flat_map(|m| (m.bar * 16 + m.from)..(m.bar * 16 + m.to))
+        .collect();
+    let holes: Vec<(i64, i64)> = edits_of(&drums, "hole")
+        .into_iter()
+        .filter(|h| (h.0..h.1).all(|i| cut_at.contains(&i)))
+        .collect();
     let rolls = edits_of(&drums, "roll");
     let in_hard = |a: i64, b: i64| {
         t.secs
@@ -1061,13 +1099,35 @@ fn report(b: Book, k: &Marks) -> String {
     };
     let share =
         |x: (usize, usize)| format!("{:.3} ({}/{})", x.0 as f64 / x.1.max(1) as f64, x.0, x.1);
-    let pairs: Vec<bool> = (1..k.hands.len())
+    // (Each song's kinds, of the kinds a hand names, nearer its own hand
+    // than the next song's.)
+    let only = |h: &BTreeMap<&'static str, f64>| -> BTreeMap<&'static str, f64> {
+        let named = [
+            "stutter",
+            "roll",
+            "threes",
+            "loop",
+            "backwards",
+            "staircase",
+            "pitched",
+            "smear",
+            "brake",
+            "gate",
+            "crush",
+            "cut",
+            "swap",
+            "barrage",
+        ];
+        let total: f64 = h.iter().filter(|x| named.contains(x.0)).map(|x| x.1).sum();
+        (h.iter())
+            .filter(|x| named.contains(x.0))
+            .map(|(a, b)| (*a, b / total.max(1e-9)))
+            .collect()
+    };
+    let pairs: Vec<bool> = (1..k.hands.len().min(k.own_hands.len()))
         .map(|i| {
-            let between = l1(&k.hands[i - 1], &k.hands[i]);
-            let within = (l1(&k.halves[i - 1].0, &k.halves[i - 1].1)
-                + l1(&k.halves[i].0, &k.halves[i].1))
-                / 2.0;
-            between > within
+            let song = only(&k.hands[i]);
+            l1(&song, &k.own_hands[i]) < l1(&song, &k.own_hands[i - 1])
         })
         .collect();
     let hand = pairs.iter().filter(|x| **x).count() as f64 / pairs.len().max(1) as f64;

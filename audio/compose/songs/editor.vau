@@ -19,7 +19,7 @@
 
 ; ---- Numbers a song draws while it plays ----
 ; 0 to 1, this song's own, the same wherever the same key is asked.
-(op ed-lot (key) here (/ (+ 1 (drift key)) 2))
+(op ed-lot (key) here (* 0.4999 (+ 1 (drift key))))
 ; One of a written list `(ways a b c)` by a lot (0 the first), unplayed.
 (op ed-of (l u) here (nth l (+ 1 (floor (* u (count l))))))
 (op ed-num-of (l u) here (eval (ed-of l u) here))
@@ -31,11 +31,11 @@
 
 ; ---- The song's hand, drawn when the page is written ----
 (op a-hand () here
-  '(ways ,@(each k (pick 2 3 4) ''stutter) ,@(each k (pick 1 2 3 3) ''roll)
-         ,@(each k (ed-some) ''threes) ,@(each k (ed-some) ''loop) ,@(each k (ed-some) ''backwards)
-         ,@(each k (ed-some) ''staircase) ,@(each k (ed-some) ''pitched) ,@(each k (ed-some) ''smear)
-         ,@(each k (ed-some) ''brake) ,@(each k (ed-some) ''gate) ,@(each k (ed-some) ''crush)
-         ,@(each k (ed-some) ''cut) ,@(each k (ed-some) ''swap) ,@(each k (ed-some) ''barrage)))
+  '(ways ,@(each k (pick 2 3 4) 'stutter) ,@(each k (pick 1 2 3 3) 'roll)
+         ,@(each k (ed-some) 'threes) ,@(each k (ed-some) 'loop) ,@(each k (ed-some) 'backwards)
+         ,@(each k (ed-some) 'staircase) ,@(each k (ed-some) 'pitched) ,@(each k (ed-some) 'smear)
+         ,@(each k (ed-some) 'brake) ,@(each k (ed-some) 'gate) ,@(each k (ed-some) 'crush)
+         ,@(each k (ed-some) 'cut) ,@(each k (ed-some) 'swap) ,@(each k (ed-some) 'barrage)))
 ; How much a song likes a kind of edit: now and then not at all.
 (op ed-some () here (pick 0 1 1 1 2 2 2 3))
 
@@ -205,7 +205,7 @@
 (op ed-went (mv d n) here
   (let k (nth mv 1)) (let from (ed-field mv 2)) (let len (ed-field mv 3))
   (let a (ed-field mv 4)) (let b (ed-field mv 5)) (let c (ed-field mv 6))
-  (if (is k 'stutter) '(mv stutter ,from ,len ,(ed-num-of '(ways 8 12 16 16 16 16 16 16) (/ (+ d (if (= a 8) 0 (if (= a 12) 1 2))) 8)) ,b ,c)
+  (if (is k 'stutter) '(mv stutter ,from ,len ,(ed-num-of '(ways 8 12 16 16 16 16 16 16) (/ (+ d (if (= a 8) 0 (if (= a 12) 1 2))) 8)) ,(+ b (* d (if (< b 0) -1 1))) ,c)
   (if (is k 'roll) '(mv roll ,from ,len ,(if (< 12 (+ a (* 2 d))) 12 (+ a (* 2 d))) ,b ,(+ c (* d (if (< c 0) -1 1))))
   (if (is k 'loop) '(mv loop ,from ,len ,(if (< len (* a 2)) a (* a 2)) ,(+ b d) ,c)
   (if (is k 'pitched) '(mv pitched ,from ,len ,(if (< 0 a) (if (< 12 (+ a (* 2 d))) 12 (+ a (* 2 d))) (if (< (- a (* 2 d)) -12) -12 (- a (* 2 d)))) ,b ,c)
@@ -287,18 +287,18 @@
   (let d (if (< (the round here) 3) (- (the round here) 1) 2))
   ; (In a hot section the bar's first beat has a move of its own too.)
   (let key (+ 5100 (* 10 (ed-role-key (the role here)))))
-  (let roomy (* (ed-hot-role (the role here)) (< 7 (- (ed-field (nth way 1) 2) (* 2 d)))))
+  (let roomy (* (ed-hot-role (the role here)) (< 7 (ed-field (nth way 1) 2))))
   (let moves (if roomy
-    '(moves ,@(ed-source-moves (ed-longer way d)) ,(ed-placed (ed-of hand (ed-lot key)) 4 4 0 (+ key 1) (if (< 1 n) (- n 2) -1)))
-    (ed-longer way d)))
+    '(moves ,@(ed-source-moves (ed-longer way d (if roomy 8 0))) ,(ed-placed (ed-of hand (ed-lot key)) 4 4 0 (+ key 1) (if (< 1 n) (- n 2) -1)))
+    (ed-longer way d (if roomy 8 0))))
   (step '(seq ,@(each i n (if (= i n)
       (ed-over-moves moves 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i))
       '(skip ,(- i 1) (take ,i ,whole))))) here))
 ; Its first move begun earlier, its end where it was.
-(op ed-longer (moves d) here
+(op ed-longer (moves d least) here
   (let mv (nth moves 1)) (let k (nth mv 1)) (let from (ed-field mv 2))
-  (let by (* 2 d))
-  (let can (* (< (- by 1) from) (+ (is k 'brake) (+ (is k 'roll) (+ (is k 'cut) (is k 'smear))))))
+  (let by (if (< (- from least) (* 2 d)) (- from least) (* 2 d)))
+  (let can (* (< 0 by) (+ (is k 'brake) (+ (is k 'roll) (+ (is k 'cut) (is k 'smear))))))
   (if can '(moves (mv ,k ,(- from by) ,(+ (ed-field mv 3) by) ,(nth mv 4) ,(nth mv 5) ,(nth mv 6)) ,@(each k (- (count moves) 1) (nth moves (+ k 1))))
     moves))
 
@@ -343,7 +343,7 @@
 ; section after; the last full section the first again.
 (op by-round ('...decks) here
   (let r (the round here))
-  (let finale (if (is (the role here) 'full) (ed-cool-next (the next here)) 0))
+  (let finale (if (* (is (the role here) 'full) (< 2 r)) (ed-cool-next (the next here)) 0))
   (let d (if (* (is (the role here) 'full) (- 1 finale)) (+ 1 (mod (- r 1) (count decks))) 1))
   (step '(loop ,(nth decks d)) here))
 
