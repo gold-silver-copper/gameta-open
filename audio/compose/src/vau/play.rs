@@ -457,7 +457,7 @@ fn own_level(i: Instrument) -> f32 {
     let row = match i {
         Instrument::Kit(k) => k.name,
         Instrument::Gabber(g) => g.name,
-        Instrument::Noise => "noise riser",
+        Instrument::Noise | Instrument::Deck => "noise riser",
         Instrument::Brass(b) => b.name,
         Instrument::Sound(s) => match s {
             Sound::Tone(p) if p.name.starts_with("808") => "808 bass",
