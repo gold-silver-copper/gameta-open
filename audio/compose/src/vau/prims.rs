@@ -257,6 +257,23 @@ const PRIMS: &[(&str, Prim)] = &[
     ("recoil", recoil),
     ("reel", reel),
     ("chop", chop),
+    // How long stroke k of n is over the bars there are, each so much of the
+    // one before it.
+    ("shrinking", |ev, c, x, h| {
+        let [k, n, ratio] = x else {
+            return c.fault("(shrinking stroke strokes ratio)");
+        };
+        let (k, n) = (ev.whole(k, h)?, ev.whole(n, h)?);
+        let of = ev.num(ratio, h)?;
+        if !(1..=64).contains(&n) || !(1..=n).contains(&k) {
+            return c.fault("a roll has 1 to 64 strokes");
+        }
+        if of <= Q::ZERO || of > Q::bars(4) {
+            return ratio.fault("each stroke is some part of the one before it, or up to 4 of it");
+        }
+        let len = tape::stroke(h.world.bars, n, of, k - 1).map_err(|e| refused(c, e))?;
+        Ok(Value::Num(len))
+    }),
     ("brake", |ev, c, x, h| {
         let m = ev.in_turn(x, h)?;
         music(tape::braked(&m, &c.at).map_err(|e| refused(c, e))?)

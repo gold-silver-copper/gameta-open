@@ -329,14 +329,51 @@ pub fn spelt(word: &str, snare: i64, window: &dyn Fn(i64, Q) -> R<Music>, by: &A
 }
 
 /// How long stroke `k` of `n` is, over `len` in all, each `ratio` as long
-/// as the one before it.
-fn stroke(len: Q, n: i64, ratio: Q, k: i64) -> R<Q> {
+/// as the one before it. Where a stroke begins is found to a hair finer than
+/// anyone hears ([`TICK`]): worked out exactly, two rolls of a song came to
+/// times no whole numbers could hold.
+pub fn stroke(len: Q, n: i64, ratio: Q, k: i64) -> R<Q> {
     if ratio == Q::BAR {
         return len.over(Q::bars(n));
     }
-    let power = |k: i64| (0..k).try_fold(Q::BAR, |all, _| all.scale(ratio));
-    let first = Q::BAR.minus(ratio)?.over(Q::BAR.minus(power(n)?)?)?;
-    len.scale(first.scale(power(k)?)?)
+    let r = ratio.to_f64();
+    let begins = |k: i64| -> R<Q> {
+        if k >= n {
+            return Ok(len);
+        }
+        let part = (1.0 - r.powi(k as i32)) / (1.0 - r.powi(n as i32));
+        let ticks = (part * len.to_f64() * TICK as f64).round() as i64;
+        Q::bars(ticks).over(Q::bars(TICK))
+    };
+    begins(k + 1)?.minus(begins(k)?)
+}
+
+/// The parts of a bar a stroke may begin on: at any tempo less than a sample.
+const TICK: i64 = 11_520 * 16;
+
+/// What each of these strokes is of the one before it, if they shrink evenly
+/// to within what [`stroke`] rounds off; none if they do not.
+fn shrinks(lens: &[Q]) -> Option<f64> {
+    let (first, last) = (lens.first()?.to_f64(), lens.last()?.to_f64());
+    let n = lens.len() as i32;
+    if n < 3 || first <= 0.0 {
+        return None;
+    }
+    // (Said to a thousandth, as anyone would write it.)
+    let r = ((last / first).powf(1.0 / f64::from(n - 1)) * 1000.0).round() / 1000.0;
+    if !(0.3..1.0).contains(&r) {
+        return None;
+    }
+    let whole: f64 = lens.iter().map(|l| l.to_f64()).sum();
+    let mut at = 0.0;
+    for (k, l) in lens.iter().enumerate() {
+        let part = (1.0 - r.powi(k as i32)) / (1.0 - r.powi(n));
+        if (at - part * whole).abs() > 3.0 / TICK as f64 {
+            return None;
+        }
+        at += l.to_f64();
+    }
+    Some(r)
 }
 
 /// What the tape does over `m`, a letter a sixteenth: `=` it is running, `.`
@@ -604,9 +641,34 @@ fn pieces(events: &[Event], bar: Q) -> R<Vec<Piece>> {
             end = end.plus(next.1)?;
             n += 1;
         }
+        // (Strokes that shrink by a hair more or less are one roll still.)
+        let mut uneven = None;
+        if !whole {
+            let (mut lens, mut to) = (vec![*len], at.plus(*len)?);
+            let up = reads.get(i + 1).map_or(0, |x| x.2.cents - read.cents);
+            while let (Some(was), Some(next)) =
+                (reads.get(i + lens.len() - 1), reads.get(i + lens.len()))
+                && lens.len() < 64
+                && !(lens.len() > 1 && on_line(to, bar)?)
+                && next.0 == to
+                && next.2.cents - was.2.cents == up
+                && up.abs() <= 1_200
+                && same_head((read, *len), (&next.2, next.1))?
+                && (up == 0 || next.2.start(next.1)? == Q::ZERO)
+            {
+                lens.push(next.1);
+                to = to.plus(next.1)?;
+            }
+            if lens.len() > n
+                && let Some(r) = shrinks(&lens)
+            {
+                (n, end, climb) = (lens.len(), to, up);
+                uneven = Some(r as f32);
+            }
+        }
         let struck = (n > 1).then(|| {
             let r = (ratio != Q::BAR).then(|| ratio.to_f64() as f32);
-            (n as u16, r, climb as f32 / 100.0)
+            (n as u16, uneven.or(r), climb as f32 / 100.0)
         });
         out.push(Piece {
             at: *at,
@@ -684,11 +746,10 @@ impl Slices {
 
 /// `q` where a deck's clock can hold it (a sample is longer).
 fn fine(q: Q) -> R<Q> {
-    const MOST: i64 = 11_520 * 16;
-    if MOST % q.den() == 0 {
+    if TICK % q.den() == 0 {
         return Ok(q);
     }
-    Q::bars((q.to_f64() * MOST as f64).round() as i64).over(Q::bars(MOST))
+    Q::bars((q.to_f64() * TICK as f64).round() as i64).over(Q::bars(TICK))
 }
 
 impl Piece {
