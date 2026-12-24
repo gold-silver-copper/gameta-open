@@ -1339,6 +1339,15 @@ fn played(
             }
             Instrument::Gabber(g) => out.push((name, kicks(g, &notes, strip.clone())?)),
             Instrument::Sound(_) | Instrument::Brass(_) => {
+                // (A note out of reach is played an octave or more nearer,
+                // where the player can reach it, and nobody else's notes
+                // move: before the band seats them, which moves whole
+                // parts.)
+                if let Some(reach) = reach(bench(p.chair, strip.clone()), p.chair, plan)? {
+                    for n in &mut notes {
+                        n.v.pitch = reached(n.v.pitch, reach);
+                    }
+                }
                 // (A bowed string holds one line: each voice has a player.)
                 let voices = Line::pitched(p.chair, notes)?;
                 let bowed = matches!(
@@ -1440,6 +1449,56 @@ fn played(
         }
     }
     Ok(out)
+}
+
+/// The lowest and the highest note a player seated in `band` reaches, asked
+/// of it one sixteenth of a bar's quarter apart (none where the song is too
+/// short to ask in, or it reaches none).
+fn reach(band: Band, chair: Kind, plan: &Plan) -> Result<Option<(f32, f32)>, Refused> {
+    let step = Q::ratio::<1, 64>();
+    if plan.end < step.times(128)? {
+        return Ok(None);
+    }
+    let mut asked = Vec::new();
+    for k in 0..128i64 {
+        asked.push(Placed {
+            at: step.times(k)?,
+            len: step,
+            v: Note {
+                pitch: k as f32,
+                vel: Vel::new(0.75)?,
+                intent: Intent::default(),
+            },
+        });
+    }
+    let line = Line::pitched(chair, asked)?;
+    let reports = band
+        .perform(&Arrangement {
+            plan: plan.clone(),
+            tracks: vec![Track::new("reach", line)],
+        })?
+        .1;
+    let out: BTreeSet<usize> = (reports.iter().flat_map(|r| &r.missed))
+        .filter(|m| m.1 == Reason::Compass)
+        .map(|m| m.0)
+        .collect();
+    let mut reached = (0..128usize).filter(|k| !out.contains(k));
+    let lo = reached.next();
+    let hi = reached.last().or(lo);
+    Ok(lo.zip(hi).map(|(lo, hi)| (lo as f32, hi as f32)))
+}
+
+/// A pitch moved by whole octaves into `lo..=hi`, where it can be (as it
+/// is where it is already, or where no octave of it is).
+fn reached(pitch: f32, (lo, hi): (f32, f32)) -> f32 {
+    let mut p = pitch;
+    while p < lo && p + 12.0 <= hi {
+        p += 12.0;
+    }
+    while p > hi && p - 12.0 >= lo {
+        p -= 12.0;
+    }
+    if (lo..=hi).contains(&p) { p } else { pitch }
 }
 
 /// Moves the notes a player could not reach an octave towards those it

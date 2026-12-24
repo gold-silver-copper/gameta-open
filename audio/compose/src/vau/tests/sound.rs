@@ -798,3 +798,25 @@ fn a_band_on_a_stage_is_mastered_as_any_and_heard_from_where_it_stands() {
         .sum();
     assert!(apart > 0.0);
 }
+
+#[test]
+fn a_note_out_of_reach_moves_alone() {
+    let said = |line: &str| -> Vec<String> {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (sub long-808))
+(section 2 full (sub {line})))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let said = play::score(&song).unwrap().1;
+        (said.into_iter())
+            .filter(|s| s.contains("octave") || s.contains("could not"))
+            .collect()
+    };
+    let line = "(low (low (tune (1 1) (5 1) (1 1) (5 1))))";
+    let far = "(low (low (low (low (low (tune (1 1)))))))";
+    let alone = said(&format!("(seq {line} {line})"));
+    // One note five octaves under the rest: it is played where the sub can
+    // reach it, and no other note moves for it.
+    let with = said(&format!("(seq {line} {far})"));
+    assert_eq!(with, alone, "{with:?}");
+}
