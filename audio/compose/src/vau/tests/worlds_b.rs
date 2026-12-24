@@ -413,6 +413,82 @@ fn phrase_text(page_text: &str, name: &str) -> String {
         .unwrap_or_default()
 }
 
+fn role_sequence(page_text: &str) -> String {
+    let Ok(trees) = read("page", page_text) else {
+        return String::new();
+    };
+    let Some(song_node) = trees.iter().find(|t| t.head() == Some("song")) else {
+        return String::new();
+    };
+    song_node
+        .list()
+        .unwrap_or_default()
+        .iter()
+        .filter(|n| n.head() == Some("section"))
+        .map(|s| {
+            s.list()
+                .unwrap_or_default()
+                .get(2)
+                .map(ToString::to_string)
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn theme_rhythm(page_text: &str) -> String {
+    let Ok(trees) = read("page", page_text) else {
+        return String::new();
+    };
+    let Some(ph) = trees.iter().find(|t| {
+        t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some("theme")
+    }) else {
+        return String::new();
+    };
+    let Some(tune) = ph.list().and_then(|l| l.get(2)) else {
+        return String::new();
+    };
+    tune.list()
+        .unwrap_or_default()
+        .iter()
+        .skip(1)
+        .map(|n| match n.list() {
+            Some(l) => {
+                let kind = if l.first().and_then(Node::word) == Some("-") {
+                    "-"
+                } else {
+                    "N"
+                };
+                let len = l.get(1).map(ToString::to_string).unwrap_or_else(|| "1".into());
+                format!("{kind}:{len}")
+            }
+            None => "N:1".into(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn drum_phrases(page_text: &str) -> String {
+    let Ok(trees) = read("page", page_text) else {
+        return String::new();
+    };
+    trees
+        .iter()
+        .filter(|t| t.head() == Some("phrase") && t.to_string().contains("(grid"))
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+fn max_share(items: &[String]) -> (usize, f64) {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for x in items {
+        *counts.entry(x.as_str()).or_default() += 1;
+    }
+    let top = counts.values().copied().max().unwrap_or(0);
+    (counts.len(), top as f64 / items.len().max(1) as f64)
+}
+
 fn form_signature(page_text: &str) -> String {
     let Ok(trees) = read("page", page_text) else {
         return String::new();
@@ -612,6 +688,10 @@ fn marks() -> (Vec<String>, Vec<String>) {
             .map(|p| phrase_text(&p.page, "theme"))
             .collect();
         let forms: Vec<String> = of.played.iter().map(|p| form_signature(&p.page)).collect();
+        let roles: Vec<String> = of.played.iter().map(|p| role_sequence(&p.page)).collect();
+        let drums: Vec<String> = of.played.iter().map(|p| drum_phrases(&p.page)).collect();
+        let trhy: Vec<String> = of.played.iter().map(|p| theme_rhythm(&p.page)).collect();
+        let bass: Vec<String> = of.played.iter().map(|p| phrase_text(&p.page, "deep")).collect();
         let uniq = |v: &[String]| v.iter().collect::<BTreeSet<_>>().len();
         let diff = |v: &[String]| v.windows(2).filter(|w| w[0] != w[1]).count();
         let (uw, ut, uf) = (uniq(&ways), uniq(&themes), uniq(&forms));
@@ -623,6 +703,16 @@ fn marks() -> (Vec<String>, Vec<String>) {
                 MINE[*k]
             ),
         );
+        let (nf, sf) = max_share(&forms);
+        let (nr, sr) = max_share(&roles);
+        let (nd, sd) = max_share(&drums);
+        let (nw, sw) = max_share(&ways);
+        let (nt, st) = max_share(&trhy);
+        let (nb, sb) = max_share(&bass);
+        aside.push(format!(
+            "     DIV {:<9} forms={nf}({sf:.2}) roles={nr}({sr:.2}) drums={nd}({sd:.2}) chords={nw}({sw:.2}) theme_rhy={nt}({st:.2}) bass_rhy={nb}({sb:.2})",
+            MINE[*k]
+        ));
     }
 
     said.extend(aside);

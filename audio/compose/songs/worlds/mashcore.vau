@@ -11,59 +11,66 @@
   (pick "X.x..X..x.X..x.."
         "X..x.X...x.X.x.."
         "X.x...X.x..X..x."
-        "..X.x..X..x.X..."))
+        "..X.x..X..x.X..."
+        "X.X...x..X..x.x."
+        "x..X.x..x..X.x.."
+        (euclid (pick 5 6 7) 16 (pick 0 1 2 3))
+        (cells (pick 30 90 110) 16 1 (between 1 4000))))
 
 (op mashcore-organ-pat () here
   (pick "X.x..X..x.X..x.."
         "X..x..X.x...X.x."
         "..X.x...X.x..X.."
-        "X.X...x..X.X...x"))
+        "X.X...x..X.X...x"
+        "X..X..x..X..x.x."
+        "x.x..X..x.x..X.."
+        (euclid (pick 5 7 9) 16 (pick 0 1 3))))
 
 (op mashcore-break () here
   '(grid
     (kick ,(kicks (pick 4 5 6) 'back))
     (snare ,(snares 'back))
-    (clap ,(pick "----X-------X---|----X-----x-X-x-" "----X-----X-----|----X-------X-X-"))
-    (china ,(pick "X---x---X---x---|X-x-X---x-X-x---" "X-x-X-x-X-x-X-x-"))))
+    (clap ,(pick "----X-------X---|----X-----x-X-x-" "----X-----X-----|----X-------X-X-" "----X-------X-x-|----X---x---X---"))
+    (china ,(pick "X---x---X---x---|X-x-X---x-X-x---" "X-x-X-x-X-x-X-x-" "X---X-x-X---X-x-"))))
 
 (op mashcore-slam () here
   '(grid
     (kick ,(kicks (pick 4 5 6) 'half))
     (snare ,(snares 'half))
-    (tom2 ,(pick "----------x-xx--|------x---x-x---" "----x-x-------xx"))
-    (crash ,(pick "X-------X-------" "X---X---X---X---"))))
+    (tom2 ,(pick "----------x-xx--|------x---x-x---" "----x-x-------xx" "--------x-x---xx"))
+    (crash ,(pick "X-------X-------" "X---X---X---X---" "X-----X-----X---"))))
 
-; Angular impatient figure: choppy short bursts, sharp turns, repeated cell, sudden single apex.
-; Every 4-beat bar finishes on a note starting at beat 2 so 7/8 and 3/4 fitting preserve all cells.
+; Angular impatient figure: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
+; Every 4-beat bar finishes on a note starting at beat <= 2 so 7/8 and 3/4 fitting preserve all cells.
 (op mashcore-theme () here
   (let a (pick '(notes (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 2)
                        (5 1/2 short) (4 1/2 short) (3 1) (4 2))
-               '(notes (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 1/2 short) (5 2)
-                       (4 1/2 short) (3 1/2 short) (4 1) (3 2))
-               '(notes (1 1/2 short) (2 1/2 short) (1 1/2 short) (2 1/2 short) (4 2)
-                       (5 1/2 short) (4 1/2 short) (3 1) (4 2))
-               '(notes (4 1/2 short) (3 1/2 short) (4 1/2 short) (5 1/2 short) (4 2)
-                       (3 1/2 short) (4 1/2 short) (5 1) (4 2))
+               '(notes (5 1/2 short) (4 1/2 short) (3 1) (4 2)
+                       (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 1/2 short) (3 2))
+               '(notes (1 1) (2 1/2 short) (1 1/2 short) (2 2)
+                       (3 1/2 short) (4 1/2 short) (3 1) (4 2))
+               '(notes (4 1/2 short) (3 1) (4 1/2 short) (5 2)
+                       (4 1) (3 1/2 short) (4 1/2 short) (5 2))
                '(notes (5 1/2 short) (6 1/2 short) (5 1/2 short) (4 1/2 short) (3 2)
-                       (4 1/2 short) (5 1/2 short) (4 1) (3 2))))
+                       (4 1) (5 1) (4 2))))
   (let mid (pick 3 4 5))
   (let b (pick '(notes (3 1/2 short) (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 2)
                        (4 1/2 short) (5 1/2 short) (4 1) (,mid 2))
-               '(notes (4 1/2 short) (5 1/2 short) (6 1/2 short) (5 1/2 short) (4 2)
-                       (5 1/2 short) (4 1/2 short) (3 1) (,mid 2))
-               '(notes (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 1/2 short) (5 2)
-                       (4 1/2 short) (5 1/2 short) (4 1) (,mid 2))
-               '(notes (3 1/2 short) (4 1/2 short) (3 1/2 short) (4 1/2 short) (5 2)
-                       (4 1/2 short) (3 1/2 short) (4 1) (,mid 2))))
+               '(notes (4 1) (5 1/2 short) (4 1/2 short) (3 2)
+                       (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (,mid 2))
+               '(notes (5 1/2 short) (4 1) (3 1/2 short) (4 2)
+                       (5 1) (4 1) (,mid 2))
+               '(notes (3 1/2 short) (4 1/2 short) (3 1) (4 2)
+                       (5 1/2 short) (4 1/2 short) (3 1) (,mid 2))))
   (let end (pick 1 3 5))
   (let c (pick '(notes (4 1/2 short) (5 1/2 short) (6 1) (8 2 hard)
                        (6 1/2 short) (5 1/2 short) (4 1) (,end 2))
-               '(notes (5 1/2 short) (6 1/2 short) (5 1) (9 2 hard)
-                       (6 1/2 short) (5 1/2 short) (4 1) (,end 2))
-               '(notes (4 1/2 short) (5 1/2 short) (6 1) (7 2 hard)
-                       (6 1/2 short) (5 1/2 short) (4 1) (,end 2))
+               '(notes (5 1) (6 1/2 short) (5 1/2 short) (9 2 hard)
+                       (6 1) (5 1) (,end 2))
+               '(notes (4 1/2 short) (5 1) (6 1/2 short) (7 2 hard)
+                       (6 1/2 short) (5 1/2 short) (4 1/2 short) (5 1/2 short) (,end 2))
                '(notes (5 1/2 short) (4 1/2 short) (6 1) (8 2 hard)
-                       (5 1/2 short) (4 1/2 short) (3 1) (,end 2))))
+                       (5 1) (4 1/2 short) (3 1/2 short) (,end 2))))
   '(tune ,@a ,@b ,@a ,@c))
 
 (op themes () here
@@ -123,7 +130,7 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(mashcore-organ)) (pad (loop (pulse "X..x..X..x..X..." way))))
   (if (is kind 'switch)
-    '(lines (bass ,(mashcore-sub-dodge)) (lead ,(mashcore-angular)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
+    '(lines (bass ,(mashcore-sub-dodge)) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
   (if (is kind 'assault)
     '(lines (bass ,(mashcore-sub-track)) (keys ,(mashcore-organ)))
   (if (is kind 'relief)
@@ -142,48 +149,61 @@
   (if (is kind 'switch) (pick '(stutter 8) 'threes 'backwards '(again 1/16))
     (pick '(again 1/32) '(roll 6 0.8 0) 'backwards)))))
 
+; Compositional form: impatient, rapid-fire drawn arcs with frequent sharp scene jumps.
+(op mashcore-act1 () here
+  (pick
+    '(part (scene switch plain ,(between 9 11))
+           (scene build plain 6)
+           (scene assault plain ,(between 9 11)))
+    '(part (scene assault plain ,(between 9 11))
+           (scene ride plain ,(between 8 10))
+           (scene switch plain ,(between 9 11)))
+    '(part (scene switch plain ,(between 9 11))
+           (scene assault plain ,(between 9 11))
+           (scene relief plain 6)
+           (scene ride plain ,(between 8 10)))
+    '(part (scene ride plain ,(between 8 10))
+           (scene build plain 6)
+           (scene switch plain ,(between 9 11))
+           (scene assault plain ,(between 9 11)))))
+
+(op mashcore-mid () here
+  (pick
+    '(part (scene relief plain 6)
+           (scene assault plain ,(between 9 11)))
+    '(part (scene build plain 6)
+           (scene switch plain ,(between 9 11))
+           (scene relief plain 6))
+    '(part (scene build plain 6)
+           (scene assault plain ,(between 9 11))
+           (scene ride plain ,(between 8 10)))
+    '(part (scene relief plain 6))))
+
+(op mashcore-act2 () here
+  (pick
+    '(part (scene build plain 6)
+           (scene assault plain ,(between 10 12))
+           (scene finale plain ,(between 10 12)))
+    '(part (scene switch plain ,(between 9 11))
+           (scene build plain 6)
+           (scene assault plain ,(between 9 11))
+           (scene finale plain ,(between 10 12)))
+    '(part (scene assault plain ,(between 9 11))
+           (scene switch plain ,(between 9 11))
+           (scene finale plain ,(between 10 12)))
+    '(part (scene switch plain ,(between 9 11))
+           (scene relief plain 6)
+           (scene assault plain ,(between 10 12))
+           (scene finale plain ,(between 10 12)))))
+
 (op form () here
   (let open-how (pick 'cold 'cold 'alone))
   (let br-how (pick 'back 'gone 'back))
   (let end-how (pick 'cut 'cut 'tape))
-  (pick
-    '(scenes
-      (scene open ,open-how 6)
-      (scene switch plain ,(between 9 11))
-      (scene build plain 6)
-      (scene assault plain ,(between 9 11))
-      (scene ride plain ,(between 8 10))
-      (scene switch plain ,(between 9 11))
-      (scene relief plain 6)
-      (scene assault plain ,(between 10 12))
-      (scene bridge ,br-how ,(between 9 11))
-      (scene build plain 6)
-      (scene assault plain ,(between 10 12))
-      (scene finale plain ,(between 10 12))
-      (scene close ,end-how 6))
-    '(scenes
-      (scene open ,open-how 6)
-      (scene assault plain ,(between 9 11))
-      (scene ride plain ,(between 8 10))
-      (scene build plain 6)
-      (scene switch plain ,(between 10 12))
-      (scene assault plain ,(between 9 11))
-      (scene relief plain 6)
-      (scene bridge ,br-how ,(between 9 11))
-      (scene switch plain ,(between 10 12))
-      (scene build plain 6)
-      (scene finale plain ,(between 10 12))
-      (scene close ,end-how 6))
-    '(scenes
-      (scene open ,open-how 6)
-      (scene switch plain ,(between 10 12))
-      (scene assault plain ,(between 9 11))
-      (scene relief plain 6)
-      (scene ride plain ,(between 9 11))
-      (scene build plain 6)
-      (scene assault plain ,(between 10 12))
-      (scene bridge ,br-how ,(between 9 11))
-      (scene switch plain ,(between 10 12))
-      (scene assault plain ,(between 9 11))
-      (scene finale plain ,(between 10 12))
-      (scene close ,end-how 6))))
+  '(scenes
+    (scene open ,open-how ,(between 5 7))
+    ,@(mashcore-act1)
+    ,@(mashcore-mid)
+    (scene bridge ,br-how ,(between 9 11))
+    ,@(mashcore-act2)
+    (scene close ,end-how ,(between 5 7))))
