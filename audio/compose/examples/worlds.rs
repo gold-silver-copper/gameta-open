@@ -1130,10 +1130,24 @@ fn probe(n: u64, text: &str, original: &Score, trials: &mut Trials) -> Result<()
         let score = vau::play::score(&song)?.0;
         Ok((song, score))
     };
-    let applied = |s: &Score, kind_id| {
-        s.moves().iter().any(|m| {
-            kind(m.what) == kind_id && tick(m.span.from()) == at && tick(m.span.to()) == at + 4
-        })
+    // Reversing four consecutive slices can publish four reverse cues,
+    // not one. Require their union to cover the whole beat without a gap.
+    let applied = |s: &Score, gesture: Gesture| {
+        let mut from = Q::sixteenths(i64::from(at));
+        let end = Q::sixteenths(i64::from(at + 4));
+        let mut spans: Vec<_> = s
+            .moves()
+            .iter()
+            .filter(|m| m.what == gesture && m.span.from() >= from && m.span.to() <= end)
+            .map(|m| m.span)
+            .collect();
+        spans.sort_by_key(|span| span.from());
+        for span in spans {
+            if span.from() <= from {
+                from = from.max(span.to())
+            }
+        }
+        from == end
     };
     let (back, reverse) = variant("backwards")?;
     for (how, gesture) in [
@@ -1145,7 +1159,17 @@ fn probe(n: u64, text: &str, original: &Score, trials: &mut Trials) -> Result<()
             *counts.entry("refused").or_default() += 1;
             continue;
         };
-        if !applied(&score, kind(gesture)) || !applied(&reverse, kind(Gesture::Reverse)) {
+        if !applied(&score, gesture) || !applied(&reverse, Gesture::Reverse) {
+            if !counts.contains_key("span not confirmed") {
+                for (name, version) in [(how, &score), ("backwards", &reverse)] {
+                    let found: Vec<_> = version
+                        .moves()
+                        .iter()
+                        .filter(|c| tick(c.span.from()) < at + 4 && tick(c.span.to()) > at)
+                        .collect();
+                    println!("{n}: unconfirmed beat at {at} ({before}/16), {name}: {found:?}");
+                }
+            }
             *counts.entry("span not confirmed").or_default() += 1;
             continue;
         }
@@ -1166,6 +1190,9 @@ fn probe(n: u64, text: &str, original: &Score, trials: &mut Trials) -> Result<()
                 && gesture == Gesture::Stop
                 && p.chair == synth::instruments::Kind::Bass
             {
+                if trials.hush == 0 {
+                    println!("player hush witness: {n} {who}, sixteenth {}", at + 1);
+                }
                 hush = true;
             }
             if on_span && changed {
