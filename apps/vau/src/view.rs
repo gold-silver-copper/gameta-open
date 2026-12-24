@@ -53,6 +53,19 @@ pub mod ink {
             .unwrap_or(BAND)
     }
 
+    /// Quiet editorial ink for a section role on the form strip.
+    pub fn role(role: compose::pattern::score::Role) -> u32 {
+        use compose::pattern::score::Role;
+        match role {
+            Role::Open => 0x6FA8E0,
+            Role::Quiet => 0x5FC4B8,
+            Role::Lift => 0xE0A85A,
+            Role::Gap => 0xA58BE0,
+            Role::Hard => 0xE07A8C,
+            Role::Close => 0x77705F,
+        }
+    }
+
     /// `a`, `t` of the way to `b`.
     pub fn mix(a: u32, b: u32, t: f32) -> u32 {
         let t = t.clamp(0.0, 1.0);
@@ -109,6 +122,8 @@ pub struct View {
     pub volume: f32,
     /// The mix's level now (0..1).
     pub level: f32,
+    /// Real audio peak level per player (indexed by `page.players`).
+    pub player_levels: Vec<f32>,
     pub busy: String,
     pub note: String,
     pub asked: Vec<Ask>,
@@ -122,6 +137,9 @@ pub struct View {
     hits: Vec<(Rect, Act)>,
     /// The page's place on the screen when last drawn.
     pub body: Rect,
+    /// Where the quiet form timeline and per-player level ticks were drawn.
+    pub form_rect: Rect,
+    pub meters_rect: Rect,
 }
 
 impl View {
@@ -133,6 +151,7 @@ impl View {
             playing: true,
             volume: 0.8,
             level: 0.0,
+            player_levels: Vec::new(),
             busy: String::new(),
             note: String::new(),
             asked: Vec::new(),
@@ -144,6 +163,8 @@ impl View {
             lit: Vec::new(),
             hits: Vec::new(),
             body: Rect::default(),
+            form_rect: Rect::default(),
+            meters_rect: Rect::default(),
         }
     }
 
@@ -151,6 +172,7 @@ impl View {
     pub fn show(&mut self, page: Arc<Page>) {
         if !Arc::ptr_eq(&self.page, &page) {
             self.page = page;
+            self.player_levels.clear();
             self.settled = false;
         }
     }
@@ -394,8 +416,17 @@ impl View {
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
+        let stations: Vec<Selection> = Selection::all().collect();
+        self.draw_with_stations(frame, &stations);
+    }
+
+    /// Draw the screen with an explicit station list (used by tests to verify
+    /// narrow layouts with 7+ genres without altering the global genre list).
+    pub(crate) fn draw_with_stations(&mut self, frame: &mut Frame, stations: &[Selection]) {
         let area = frame.area();
         self.hits.clear();
+        self.form_rect = Rect::default();
+        self.meters_rect = Rect::default();
         let buf = frame.buffer_mut();
         for cell in buf.content.iter_mut() {
             cell.reset();
@@ -404,15 +435,33 @@ impl View {
         if area.width < 20 || area.height < 6 {
             return;
         }
+        let foot_h = foot_rows(stations, self.playing, self.volume, area.width)
+            .min(area.height.saturating_sub(3).max(1));
+        let top_h: u16 = if area.height >= 30 { 3 } else { 2 };
+        let bottom_gap: u16 = if area.height > top_h + foot_h + 2 {
+            1
+        } else {
+            0
+        };
         self.body = Rect::new(
             area.x,
-            area.y + 2,
+            area.y + top_h,
             area.width,
-            area.height.saturating_sub(4),
+            area.height.saturating_sub(top_h + foot_h + bottom_gap),
         );
         self.head(buf, Rect::new(area.x, area.y, area.width, 1));
+        self.strip(buf, Rect::new(area.x, area.y + 1, area.width, 1));
         crate::draw::page(self, buf, self.body);
-        self.foot(buf, Rect::new(area.x, area.bottom() - 1, area.width, 1));
+        self.foot(
+            buf,
+            Rect::new(
+                area.x,
+                area.bottom().saturating_sub(foot_h),
+                area.width,
+                foot_h,
+            ),
+            stations,
+        );
     }
 
     /// The song's name and where it is.
@@ -469,44 +518,172 @@ impl View {
         }
     }
 
-    /// The stations; pause, the volume and Next.
-    fn foot(&mut self, buf: &mut Buffer, r: Rect) {
-        let mut x = r.x + 2;
-        for s in Selection::all() {
-            let on = s == self.selection;
-            let c = if on { ink::TITLE } else { ink::QUIET };
-            let start = x;
-            x = put(buf, x, r.y, s.name(), c, on, r.right());
-            self.hits
-                .push((Rect::new(start, r.y, x - start, 1), Act::Pick(s)));
-            x += 2;
+    /// One quiet row under the head: elapsed/total clock, sounding chord,
+    /// form timeline with playhead, and small per-player audio level ticks.
+    fn strip(&mut self, buf: &mut Buffer, r: Rect) {
+        let page = &self.page;
+        if page.bars <= 0.0 || r.width < 24 {
+            return;
         }
-        let pause = if self.playing { "" } else { "paused" };
-        let vol = format!("vol {:.0}", self.volume * 100.0);
-        let parts: [(&str, u32, Option<Act>); 3] = [
-            (pause, ink::TITLE, Some(Act::Toggle)),
-            (&vol, ink::QUIET, None),
-            ("N next", ink::TITLE, Some(Act::Next)),
-        ];
-        let width: u16 = (parts.iter())
-            .map(|(t, ..)| t.chars().count() as u16 + 3)
-            .sum();
-        let mut x = r.right().saturating_sub(width).max(x + 1);
-        for (text, color, act) in parts {
-            if text.is_empty() {
-                continue;
-            }
-            let start = x;
-            x = put(buf, x, r.y, text, color, false, r.right());
-            if let Some(act) = act {
-                self.hits.push((Rect::new(start, r.y, x - start, 1), act));
-            }
-            x += 3;
+        let mut x = r.x + 2;
+        let time = format!(
+            "{} / {}",
+            clock(page.at_seconds(self.bar)),
+            clock(page.seconds())
+        );
+        x = put(buf, x, r.y, &time, ink::QUIET, false, r.right());
+        x += 2;
+        let chord_start = x;
+        if let Some(chord) = page.chord(self.bar) {
+            put(
+                buf,
+                chord_start,
+                r.y,
+                chord,
+                ink::SOUNDING,
+                false,
+                r.right(),
+            );
+        }
+        if !page.chords.is_empty() {
+            x = chord_start + 6;
+        }
+        let n_players = page.players.len().min(crate::meter::SLOTS) as u16;
+        let avail_right = r.right().saturating_sub(2);
+        let max_meters = avail_right.saturating_sub(x + 14) / 2;
+        let shown_players = n_players.min(max_meters);
+        let meters_w = shown_players * 2;
+        let meters_x = avail_right.saturating_sub(meters_w);
+        if meters_w > 0 {
+            self.meters_rect = Rect::new(meters_x, r.y, meters_w, 1);
+        }
+        let form_end = if meters_w > 0 {
+            meters_x.saturating_sub(2)
+        } else {
+            avail_right
+        };
+        if form_end > x + 6 {
+            self.form_rect = Rect::new(x, r.y, form_end - x, 1);
         }
     }
 
-    /// The mix's level: one quiet line under the page.
+    /// The stations; pause (clickable while playing), volume, and Next.
+    /// Wraps cleanly on narrow windows or with 7+ genres so nothing clips.
+    fn foot(&mut self, buf: &mut Buffer, r: Rect, stations: &[Selection]) {
+        if r.height == 0 || r.width < 10 {
+            return;
+        }
+        let right_lim = r.right().saturating_sub(2).max(r.x + 1);
+        let mut x = r.x + 2;
+        let mut row = 0u16;
+        for &s in stations {
+            let w = s.name().chars().count() as u16;
+            if x > r.x + 2 && x + w > right_lim && row + 1 < r.height {
+                row += 1;
+                x = r.x + 2;
+            }
+            let start = x;
+            let on = s == self.selection;
+            let c = if on { ink::TITLE } else { ink::QUIET };
+            x = put(buf, x, r.y + row, s.name(), c, on, right_lim);
+            if x > start {
+                self.hits
+                    .push((Rect::new(start, r.y + row, x - start, 1), Act::Pick(s)));
+            }
+            x += 2;
+        }
+        let pause = if self.playing { "pause" } else { "paused" };
+        let pause_color = if self.playing { ink::QUIET } else { ink::TITLE };
+        let vol = format!("vol {:.0}", self.volume * 100.0);
+        let parts: [(&str, u32, bool, Option<Act>); 3] = [
+            (pause, pause_color, !self.playing, Some(Act::Toggle)),
+            (&vol, ink::QUIET, false, None),
+            ("N next", ink::TITLE, true, Some(Act::Next)),
+        ];
+        let ctrl_w = controls_width(self.playing, self.volume);
+        let ctrl_row = if x + ctrl_w <= right_lim {
+            row
+        } else {
+            (row + 1).min(r.height - 1)
+        };
+        let mut cx = right_lim.saturating_sub(ctrl_w).max(r.x + 2);
+        for (i, (text, color, bold, act)) in parts.into_iter().enumerate() {
+            let start = cx;
+            cx = put(buf, cx, r.y + ctrl_row, text, color, bold, r.right());
+            if let Some(act) = act
+                && cx > start
+            {
+                self.hits
+                    .push((Rect::new(start, r.y + ctrl_row, cx - start, 1), act));
+            }
+            if i + 1 < parts.len() {
+                cx += 2;
+            }
+        }
+    }
+
+    /// Quiet GPU layer: form timeline with playhead, per-player level ticks,
+    /// and the mix's level line under the page.
     pub fn over(&self, px: &dyn Fn(Rect) -> gpu::Rect, paint: &mut gpu::Paint) {
+        if self.form_rect.width >= 4 && self.page.bars > 0.0 {
+            let r = px(self.form_rect);
+            let now = (self.bar / self.page.bars).clamp(0.0, 1.0) as f32;
+            let bar_h = (r.h * 0.22).clamp(2.0, 4.0);
+            let y = r.y + (r.h - bar_h) * 0.5;
+            for s in &self.page.sections {
+                let a = (s.from / self.page.bars).clamp(0.0, 1.0) as f32;
+                let b = (s.to / self.page.bars).clamp(0.0, 1.0) as f32;
+                let col = gpu::rgb(ink::role(s.role));
+                let sx = r.x + r.w * a;
+                let sw = (r.w * (b - a) - 1.5).max(1.0);
+                paint.rect(gpu::Rect::new(sx, y, sw, bar_h), col.with_alpha(0.32));
+                if now > a {
+                    let pw = (r.w * (b.min(now) - a) - 1.5).max(1.0).min(sw);
+                    paint.rect(gpu::Rect::new(sx, y, pw, bar_h), col.with_alpha(0.85));
+                }
+            }
+            let hx = r.x + r.w * now;
+            let hh = (r.h * 0.68).max(5.0);
+            paint.rect(
+                gpu::Rect::new(hx - 1.0, r.y + (r.h - hh) * 0.5, 2.0, hh),
+                gpu::rgb(ink::TITLE),
+            );
+        }
+        if self.meters_rect.width >= 2 {
+            let slots = usize::from(self.meters_rect.width / 2);
+            for k in 0..slots {
+                let cell = Rect::new(
+                    self.meters_rect.x + (k as u16) * 2,
+                    self.meters_rect.y,
+                    1,
+                    1,
+                );
+                let r = px(cell);
+                let col = gpu::rgb(ink::player(u8::try_from(k).ok()));
+                let base_h = 1.5f32;
+                let pad_x = (r.w * 0.22).max(1.0);
+                let w = (r.w - 2.0 * pad_x).max(2.0);
+                let bottom = r.y + r.h * 0.82;
+                paint.rect(
+                    gpu::Rect::new(r.x + pad_x, bottom - base_h, w, base_h),
+                    col.with_alpha(0.28),
+                );
+                let level = self
+                    .player_levels
+                    .get(k)
+                    .copied()
+                    .unwrap_or(0.0)
+                    .clamp(0.0, 1.0)
+                    .sqrt();
+                if level > 0.01 {
+                    let h = (r.h * 0.72 * level).max(base_h);
+                    paint.rect(
+                        gpu::Rect::new(r.x + pad_x, bottom - h, w, h),
+                        col.with_alpha(0.92),
+                    );
+                }
+            }
+        }
         let under = Rect::new(self.body.x, self.body.bottom(), self.body.width, 1);
         let r = px(under);
         let w = r.w * self.level.clamp(0.0, 1.0);
@@ -589,4 +766,33 @@ pub fn put(
         x += 1;
     }
     x
+}
+
+fn clock(seconds: f64) -> String {
+    let total = seconds.max(0.0).floor() as u64;
+    format!("{}:{:02}", total / 60, total % 60)
+}
+
+fn controls_width(playing: bool, volume: f32) -> u16 {
+    let pause = if playing { "pause" } else { "paused" };
+    let vol = format!("vol {:.0}", volume * 100.0);
+    (pause.len() + 2 + vol.len() + 2 + "N next".len()) as u16
+}
+
+fn foot_rows(stations: &[Selection], playing: bool, volume: f32, width: u16) -> u16 {
+    let right_lim = width.saturating_sub(2).max(1);
+    let mut x = 2u16;
+    let mut rows = 1u16;
+    for &s in stations {
+        let w = s.name().chars().count() as u16;
+        if x > 2 && x + w > right_lim {
+            rows += 1;
+            x = 2;
+        }
+        x += w + 2;
+    }
+    if x + controls_width(playing, volume) > right_lim {
+        rows += 1;
+    }
+    rows
 }

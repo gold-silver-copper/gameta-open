@@ -159,6 +159,15 @@ impl Shift {
     }
 }
 
+/// One section of a song on the form timeline (in real bars).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Section {
+    pub from: f64,
+    pub to: f64,
+    pub name: &'static str,
+    pub role: compose::pattern::score::Role,
+}
+
 /// A song's page and its timings: what the screen draws. All bar positions
 /// and lengths are in real musical bars (`meter` of a 4/4 whole bar).
 #[derive(Clone, Debug)]
@@ -174,8 +183,10 @@ pub struct Page {
     pub lits: Vec<Lit>,
     pub steps: Vec<Steps>,
     pub shifts: Vec<Shift>,
-    /// The song's sections: from, to (real bars) and name.
-    pub sections: Vec<(f64, f64, &'static str)>,
+    /// The song's sections, in real bars.
+    pub sections: Vec<Section>,
+    /// Sounding chords `(at_real_bar, symbol)`, sorted by time.
+    pub chords: Vec<(f64, String)>,
     /// The players, in the order they are first heard: an ink each.
     pub players: Vec<String>,
 }
@@ -193,6 +204,7 @@ impl Default for Page {
             steps: Vec::new(),
             shifts: Vec::new(),
             sections: Vec::new(),
+            chords: Vec::new(),
             players: Vec::new(),
         }
     }
@@ -261,14 +273,14 @@ impl Page {
         }
         let chart = &piece.score.chart;
         let sections = (chart.sections.iter())
-            .map(|s| {
-                (
-                    s.span.from().to_f64() / meter,
-                    s.span.to().to_f64() / meter,
-                    s.name,
-                )
+            .map(|s| Section {
+                from: s.span.from().to_f64() / meter,
+                to: s.span.to().to_f64() / meter,
+                name: s.name,
+                role: s.role,
             })
             .collect();
+        let chords = song_chords(&piece.page, meter);
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
@@ -280,6 +292,7 @@ impl Page {
             steps,
             shifts,
             sections,
+            chords,
             players,
         };
         page.lines = lines(chars, &read, &page.lits);
@@ -298,11 +311,28 @@ impl Page {
 
     /// The section bar `bar` is in.
     pub fn section(&self, bar: f64) -> Option<&'static str> {
-        let s = self
-            .sections
-            .iter()
-            .find(|(a, b, _)| (*a..*b).contains(&bar));
-        s.map(|s| s.2)
+        let s = self.sections.iter().find(|s| (s.from..s.to).contains(&bar));
+        s.map(|s| s.name)
+    }
+
+    /// The chord sounding at real bar `bar`, if the song publishes harmony.
+    pub fn chord(&self, bar: f64) -> Option<&str> {
+        let past = self.chords.partition_point(|(at, _)| *at <= bar + 1e-9);
+        self.chords
+            .get(past.checked_sub(1)?)
+            .map(|(_, symbol)| symbol.as_str())
+    }
+
+    /// Total duration of the song in seconds.
+    pub fn seconds(&self) -> f64 {
+        let rate = f64::from(compose::pattern::lower::RATE);
+        self.bars * radio::Sheet::frames_per_bar(self) / rate
+    }
+
+    /// Position `bar` (in real bars) in seconds.
+    pub fn at_seconds(&self, bar: f64) -> f64 {
+        let rate = f64::from(compose::pattern::lower::RATE);
+        bar.clamp(0.0, self.bars) * radio::Sheet::frames_per_bar(self) / rate
     }
 
     /// The step index inside a string of `len` cells at `into` real bars
@@ -604,4 +634,59 @@ pub fn wrap(row: &[char], width: usize) -> Vec<Vec<char>> {
     }
     out.push(rest);
     out
+}
+
+/// Sounding chords from `vau`'s own symbolic ground, converted to real bars.
+fn song_chords(text: &str, meter: f64) -> Vec<(f64, String)> {
+    let Ok(facts) = compose::vau::facts::facts("page", text, |_| None) else {
+        return Vec::new();
+    };
+    let mut raw: Vec<(f64, String)> = facts
+        .sections
+        .iter()
+        .flat_map(|s| s.chords.iter())
+        .map(|c| (c.at.to_f64() / meter, format_chord(*c)))
+        .filter(|(_, name)| !name.is_empty())
+        .collect();
+    raw.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<(f64, String)> = Vec::with_capacity(raw.len());
+    for (at, name) in raw {
+        if out
+            .last()
+            .is_some_and(|(prev_at, _)| (at - prev_at).abs() < 1e-6)
+        {
+            if let Some(last) = out.last_mut() {
+                last.1 = name;
+            }
+            continue;
+        }
+        if out.last().is_some_and(|(_, prev)| *prev == name) {
+            continue;
+        }
+        out.push((at, name));
+    }
+    out
+}
+
+fn format_chord(chord: compose::vau::ground::Chord) -> String {
+    const NAMES: [&str; 12] = [
+        "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+    ];
+    let root = usize::try_from(chord.root.rem_euclid(12)).unwrap_or(0);
+    let name = NAMES.get(root).copied().unwrap_or("");
+    let has = |up: i32| chord.has_class(chord.root + up);
+    let suffix = match (has(3), has(4), has(7), has(10), has(11)) {
+        (false, true, true, false, true) => "maj7",
+        (true, false, true, true, false) => "m7",
+        (false, true, true, true, false) => "7",
+        (false, true, true, _, _) => "",
+        (true, false, true, _, _) => "m",
+        (true, false, false, _, _) if has(6) => "dim",
+        (false, true, false, _, _) if has(8) => "aug",
+        (false, false, true, _, _) if has(5) => "sus4",
+        (false, false, true, _, _) if has(2) => "sus2",
+        (false, false, true, _, _) => "5",
+        _ => "",
+    };
+    format!("{name}{suffix}")
 }

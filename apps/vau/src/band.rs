@@ -92,10 +92,12 @@ impl radio::Band for Selection {
 }
 
 impl Tune {
-    /// The song: its piece, lowered for the engine, and its page laid out;
-    /// and how long each took (ms).
+    /// The song: its piece, its page laid out, and lowered for the engine
+    /// (with lock-free per-player peak meters when `scopes` is true); and how
+    /// long each phase took (ms).
     pub fn write(
         self,
+        scopes: bool,
         tapes: &mut compose::pattern::lower::Tapes,
     ) -> Result<radio::Written<Page>, String> {
         let mut clock = Instant::now();
@@ -106,14 +108,23 @@ impl Tune {
         };
         let piece = compose::vau::piece(self.genre, self.number)?;
         let wrote = took();
-        let (song, _) = compose::pattern::lower::lower_seen(&piece.score, None, tapes)
+        let page = Page::of(self, &piece);
+        let sheet_ms = took();
+        let slots = scopes.then(|| crate::meter::slots_for(&piece.score, &page.players));
+        let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
+            slots
+                .as_deref()
+                .map_or(sound, |sl| crate::meter::tap(sl, s, sound, k))
+        };
+        let tap_ref: Option<compose::pattern::lower::PartTap<'_>> =
+            scopes.then_some(&tap as compose::pattern::lower::PartTap<'_>);
+        let (song, _) = compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes)
             .map_err(|e| format!("{} {}: {e}", self.genre, self.number))?;
         let lowered = took();
-        let page = Page::of(self, &piece);
         Ok(radio::Written {
             song,
             sheet: page,
-            took: [wrote, lowered, took()],
+            took: [wrote, lowered, sheet_ms],
         })
     }
 }

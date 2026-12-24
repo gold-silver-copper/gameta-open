@@ -40,8 +40,9 @@ pub struct App {
 
 /// The radio started on `tune`, and its page waiting for the first song.
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
+    crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let write = move |tune: Tune| tune.write(&mut tapes);
+    let write = move |tune: Tune| tune.write(true, &mut tapes);
     let live = radio::live::start(tune, opening, device, ear, write)?;
     let mut view = View::new(opening.selection, Arc::new(Page::default()));
     view.volume = opening.gain;
@@ -55,7 +56,7 @@ pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, Stri
 
 /// The page of `tune` with no music behind it, `at` bars in.
 pub fn pictured(tune: Tune, at: f64) -> Result<App, String> {
-    let w = tune.write(&mut compose::pattern::lower::Tapes::default())?;
+    let w = tune.write(false, &mut compose::pattern::lower::Tapes::default())?;
     let mut view = View::new(Selection::Genre(tune.genre), Arc::new(w.sheet));
     view.bar = at;
     view.listen(0.0);
@@ -182,11 +183,21 @@ fn tick(live: &mut Live, v: &mut View, dt: f32) {
     });
     v.playing = !live.paused();
     v.volume = live.gain();
-    let peak = f32::from_bits(PEAK.swap(0, Ordering::Relaxed));
-    let fall = (-dt * 6.0).exp();
-    v.level = peak.max(v.level * fall);
     if let Some((page, bar)) = live.now() {
         v.show(page.clone());
         v.bar = bar.max(0.0);
+    }
+    let peak = f32::from_bits(PEAK.swap(0, Ordering::Relaxed));
+    let fall = (-dt * 6.0).exp();
+    v.level = if v.playing {
+        peak.max(v.level * fall)
+    } else {
+        0.0
+    };
+    let n = v.page.players.len().min(crate::meter::SLOTS);
+    v.player_levels.resize(n, 0.0);
+    for (k, level) in v.player_levels.iter_mut().enumerate() {
+        let p = crate::meter::take_peak(k);
+        *level = if v.playing { p.max(*level * fall) } else { 0.0 };
     }
 }

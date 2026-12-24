@@ -500,7 +500,10 @@ fn stations_name_every_genre_and_a_song_is_its_number() {
         assert!((0..50).any(|n| Selection::Any.tune(n).genre == genre));
         let t = Selection::Genre(genre).tune(3);
         let mut tapes = compose::pattern::lower::Tapes::default();
-        let (a, b) = (t.write(&mut tapes).unwrap(), t.write(&mut tapes).unwrap());
+        let (a, b) = (
+            t.write(false, &mut tapes).unwrap(),
+            t.write(false, &mut tapes).unwrap(),
+        );
         let piece = |t: Tune| compose::vau::piece(t.genre, t.number).unwrap();
         assert!(
             piece(t).score == piece(t).score,
@@ -522,8 +525,8 @@ fn the_audio_paths_allocate_nothing_across_a_song_change() {
     let begun = Arc::new(AtomicBool::new(true));
     let (mut feeder, mut tap) = split(deck, stats.clone(), rate, begun);
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let [a, b] =
-        [GENRES[0], GENRES[1]].map(|g| Selection::Genre(g).tune(1).write(&mut tapes).unwrap());
+    let [a, b] = [GENRES[0], GENRES[1]]
+        .map(|g| Selection::Genre(g).tune(1).write(true, &mut tapes).unwrap());
     host.seek_at(&a.song, EngineFrame(0), SongFrame(0)).unwrap();
     let bar = radio::Sheet::frames_per_bar(&a.sheet) as u64;
     host.seek_at(&b.song, EngineFrame(bar), SongFrame(0))
@@ -596,7 +599,7 @@ fn the_screen_as_text() {
     let bar: f64 = words[2].parse().unwrap();
     let (w, h) = words[3].split_once('x').unwrap();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let page = Arc::new(genre.write(&mut tapes).unwrap().sheet);
+    let page = Arc::new(genre.write(false, &mut tapes).unwrap().sheet);
     let mut view = View::new(Selection::Any, page);
     view.bar = bar;
     let mut terminal =
@@ -724,5 +727,143 @@ fn any_station_never_repeats_a_genre_and_fixed_stations_advance() {
         let next = here.next(None, None);
         assert_eq!(next.tune.genre, genre);
         assert!(next.tune.number > here.tune.number);
+    }
+}
+
+#[test]
+fn strip_shows_clock_chord_form_and_real_audio_player_levels() {
+    crate::meter::reset();
+    let tune = Selection::Genre(GENRES[0]).tune(1);
+    let w = tune
+        .write(true, &mut compose::pattern::lower::Tapes::default())
+        .unwrap();
+    let page = Arc::new(w.sheet);
+    assert!(page.seconds() > 10.0, "song has real duration");
+    assert!(!page.sections.is_empty(), "song has sections");
+    assert!(
+        !page.chords.is_empty(),
+        "song publishes symbolic chords from ground"
+    );
+    // Render real audio into the per-player peak meters.
+    let rate = compose::pattern::lower::RATE;
+    let (mut host, engine) = synth::mixer::Host::new(&radio::sound::engine_config(rate)).unwrap();
+    let stats = Stats::new(1.0);
+    let mut deck = Deck::new(engine, stats, rate, |_| {});
+    let fpb = radio::Sheet::frames_per_bar(page.as_ref());
+    let at_bar = 4.0f64.min(page.bars * 0.5);
+    let from = ((at_bar - 0.5).max(0.0) * fpb).round() as u64;
+    let land = 4 * synth::song::Q as u64;
+    host.seek_at(&w.song, EngineFrame(land), SongFrame(from))
+        .unwrap();
+    let frames = land as usize + w.song.latency() as usize + (0.5 * fpb).round() as usize;
+    let mut block = [0.0f32; 2 * synth::song::Q];
+    for _ in 0..frames.div_ceil(synth::song::Q) {
+        deck.fill(&mut block);
+        host.drain();
+    }
+    let levels: Vec<f32> = (0..page.players.len().min(crate::meter::SLOTS))
+        .map(crate::meter::take_peak)
+        .collect();
+    assert!(
+        levels.iter().any(|&l| l > 0.01),
+        "real audio drives at least one player level tick: {levels:?}"
+    );
+    let mut view = View::new(Selection::Genre(GENRES[0]), page.clone());
+    view.bar = at_bar;
+    view.player_levels = levels;
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let strip_line: String = (0..120u16)
+        .map(|x| {
+            terminal.backend().buffer()[(x, 1)]
+                .symbol()
+                .chars()
+                .next()
+                .unwrap_or(' ')
+        })
+        .collect();
+    assert!(
+        strip_line.contains('/') && strip_line.contains(':'),
+        "strip missing clock: {strip_line:?}"
+    );
+    if let Some(chord) = page.chord(at_bar) {
+        assert!(
+            !chord.contains('?') && strip_line.contains(chord),
+            "strip missing sounding chord {chord:?}: {strip_line:?}"
+        );
+    }
+    assert!(view.form_rect.width >= 10, "form strip laid out");
+    assert!(view.meters_rect.width >= 2, "player ticks laid out");
+    let px = |r: Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 10.0,
+            f32::from(r.y) * 20.0,
+            f32::from(r.width) * 10.0,
+            f32::from(r.height) * 20.0,
+        )
+    };
+    let mut paint = gpu::Paint::new(px(Rect::new(0, 0, 120, 36)), 1.0);
+    view.over(&px, &mut paint);
+    let has_in = |pr: gpu::Rect| {
+        paint.marks.iter().any(|m| {
+            m.corners().any(|[x, y]| {
+                x >= pr.x - 1.0
+                    && x <= pr.x + pr.w + 1.0
+                    && y >= pr.y - 1.0
+                    && y <= pr.y + pr.h + 1.0
+            })
+        })
+    };
+    assert!(has_in(px(view.form_rect)), "form timeline painted");
+    assert!(has_in(px(view.meters_rect)), "player level ticks painted");
+}
+
+#[test]
+fn narrow_window_with_seven_plus_genres_keeps_all_controls_clickable() {
+    let page = Arc::new(page(GENRES[0]));
+    let mut stations: Vec<Selection> = Selection::all().collect();
+    stations.push(Selection::Genre("baroque"));
+    stations.push(Selection::Genre("ambient"));
+    assert!(stations.len() >= 9, "any + 8 genres");
+    let mut view = View::new(Selection::Any, page);
+    view.playing = true;
+    view.bar = 2.0;
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|f| view.draw_with_stations(f, &stations))
+        .unwrap();
+    let screen = Rect::new(0, 0, 80, 24);
+    for (r, act) in view.hits() {
+        assert!(r.width > 0 && r.height > 0, "empty hit rect for {act:?}");
+        assert_eq!(
+            screen.intersection(*r),
+            *r,
+            "hit rect {r:?} for {act:?} clipped outside 80x24"
+        );
+    }
+    let picks: Vec<_> = view
+        .hits()
+        .iter()
+        .filter_map(|(_, a)| match a {
+            Act::Pick(s) => Some(*s),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(picks, stations, "every genre stays clickable at 80x24");
+    assert!(
+        view.hits().iter().any(|(_, a)| *a == Act::Next),
+        "Next stays clickable at 80x24"
+    );
+    assert!(
+        view.hits().iter().any(|(_, a)| *a == Act::Toggle),
+        "pause stays clickable while playing at 80x24"
+    );
+    for (i, (a, _)) in view.hits().iter().enumerate() {
+        for (b, _) in view.hits().iter().skip(i + 1) {
+            assert!(
+                a.intersection(*b).is_empty(),
+                "overlapping hit rects {a:?} and {b:?}"
+            );
+        }
     }
 }
