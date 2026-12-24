@@ -617,6 +617,29 @@ fn a_roll_too_fast_to_be_a_beat_lands_on_the_root() {
     assert!(found >= 5, "{found} buzzes");
 }
 
+/// A cool opening teases the break at half speed; one that starts hot
+/// states it and cuts it.
+#[test]
+fn only_a_cool_opening_is_teased() {
+    for (heat, teased) in [("0.4", true), ("0.8", false)] {
+        let text = format!(
+            "(use \"editor\")
+(phrase groove (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\")))
+(phrase amen (reel 150 0.3 groove))
+(phrase cutting '(ways stutter roll))
+(song t (bpm 170) (key d minor) (players (break tight-kit))
+  (section 4 open {heat} (break (cut-up cutting (loop amen)))))"
+        );
+        let (_, told) = told("page", &text, shelf, false).unwrap_or_else(|e| panic!("{e}"));
+        let tease = (told.iter()).any(|t| {
+            t.wrote
+                .as_ref()
+                .is_some_and(|w| w.0.starts_with("(teasing "))
+        });
+        assert_eq!(tease, teased, "heat {heat}");
+    }
+}
+
 #[test]
 fn the_trial_writes_its_songs() {
     for n in 500..503 {
