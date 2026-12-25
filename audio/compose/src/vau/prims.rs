@@ -2560,10 +2560,11 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         } else {
             Q::ZERO
         };
-        let last = last.plus(lost).map_err(fault)?;
-        held.len = e.len.minus(last).map_err(fault)?;
+        held.len = (e.len.minus(last).and_then(|l| l.minus(lost))).map_err(fault)?;
         step.at = e.at.plus(held.len).map_err(fault)?;
         step.len = last;
+        // (On its way: it is not to lean on the chord it leaves.)
+        step.pull = Pull::Free;
         if let What::Note {
             pitch, vel, accent, ..
         } = &mut step.what

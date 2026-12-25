@@ -1339,10 +1339,15 @@ fn a_bass_walks_in_three_as_in_four() {
         (s.music.events.iter())
             .filter(|e| matches!(e.what, What::Note { .. }))
             .filter(|e| (before(e.at.to_f64()) - (4.0 * keep - 1.0)).abs() < 1e-6)
-            .count()
+            .map(|e| match e.what {
+                What::Note { pitch, .. } => pitch.round() as i64,
+                _ => 0,
+            })
+            .collect::<Vec<_>>()
     };
     let four = steps("1", 1.0);
-    assert!(four >= 5, "{four}");
+    // (The same steps, whatever the metre: none is pulled back on its chord.)
+    assert!(four.len() >= 5, "{four:?}");
     assert_eq!(steps("3/4", 0.75), four);
     assert_eq!(steps("7/8", 0.875), four);
 }
