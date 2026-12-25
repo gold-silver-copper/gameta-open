@@ -743,3 +743,41 @@ fn a_song_does_not_fall_silent() {
     }
     assert!(silent.is_empty(), "{silent:#?}");
 }
+
+/// A build's last edit and an ending's stop are heard in any metre: neither
+/// is written where a shorter bar is over already.
+#[test]
+fn a_build_and_an_ending_are_whole_in_any_metre() {
+    for (meter, keep) in [("1", 16), ("7/8", 14), ("3/4", 12)] {
+        let text = format!(
+            "(use \"editor\") (use \"scene\")
+(phrase amen (reel 150 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\"))))
+(phrase cutting '(ways roll))
+(song t (bpm 150) (key d minor) (meter {meter}) (players (drums tight-kit) (lead cello))
+  (section 8 full (drums (develop build (stutter 2) (loop amen))))
+  (section 8 close (drums (unwinding (loop amen)))))"
+        );
+        let s = crate::vau::song("page", &text, books::shelf).unwrap_or_else(|e| panic!("{e}"));
+        let drums = crate::vau::music::Music {
+            len: s.music.len,
+            events: (s.music.events.iter())
+                .filter(|e| e.part.as_deref() == Some("drums"))
+                .cloned()
+                .collect(),
+            told: Vec::new(),
+        };
+        let bar = |k: i64| {
+            let own = drums.slice(Q::sixteenths(keep * k), Q::sixteenths(keep * (k + 1)));
+            own.unwrap()
+        };
+        let of = |kind: &str, k: i64| crate::vau::tape::edits(kind, &bar(k)).unwrap();
+        let end = keep as usize;
+        let build = of("stutter", 7) + &of("moved", 7);
+        let last = |t: &str| {
+            t.get(end - 4..end - 2)
+                .is_some_and(|x| x.contains(['x', '-']))
+        };
+        assert!(last(&build) || last(&build[end..]), "{meter}: {build}");
+        assert_eq!(of("brake", 15).get(end - 4..), Some("x---"), "{meter}");
+    }
+}

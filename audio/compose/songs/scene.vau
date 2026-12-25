@@ -88,12 +88,14 @@
 ; finale's only every eighth bar.
 (op develop ('kind 'how 'm) here
   (let n (the bars here))
+  ; (The last bar of a shorter metre is over before it is written to be.)
+  (let heard-end (- n (- 1 (the meter here))))
   (let eased-how '(eased ,how))
   (if (is kind 'build)
     (step '(on ,(- n 4) ,(- n 3) ,eased-how
             (on ,(- n 2) ,(- n 3/2) ,eased-how
             (on ,(- n 1) ,(- n 3/4) ,eased-how
-            (on ,(- n 1/4) ,(- n 1/8) ,eased-how ,m)))) here)
+            (on ,(- heard-end 1/4) ,(- heard-end 1/8) ,eased-how ,m)))) here)
   (if (is kind 'switch)
     (step '(on ,(- (scene-middle n) 1/2) ,(scene-middle n) ,eased-how
             (on ,(- n 1) ,n ,eased-how ,m)) here)
