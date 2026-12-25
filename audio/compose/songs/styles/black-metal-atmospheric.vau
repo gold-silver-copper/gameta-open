@@ -54,13 +54,13 @@
     (upper ,(hire 'violin 'viola 'clarinet 'flute) (level ,(between -1 2)) (pan ,(pick 0.2 -0.2 0)) (room -6))
     (held ,(hire 'pipe-pad 'choir-pads 'dark-pads 'air-pads 'trombone) (level ,(between -6 -2)) (room -4))))
 (op sections (bpm meter) here
-  (step '(unfold ,(floor (/ (pick 88 96 104) meter)) 8 16
+  (step '(unfold ,(floor (/ (pick 88 96 104) meter)) 4 8
     (walk ,@(pick '(m (1 0) (2 1)) '(m (2 0) (1 1)) '(m (3 0) (1 1)) '(m (1 0) (3 0)) '(m (2 0) (3 1)) '(m (0 1) (2 1))))
     (bridge (way other-way) (theme other-theme) (sung other-sung) (tremolo other-tremolo))
     (0.32 drums (loop atmo-blast) (loop atmo-roll) (half-time (loop atmo-blast)) (loop atmo-sway))
     (0.3 guitars (loop sung) (loop tremolo) (loop (seq (take 4 sung) (take 4 tremolo))) (moving 0.6 (loop tremolo)))
     (0.5 wall (loop (low tremolo)) (loop (low way)) (loop (pulse "X-------X-------" (low way))))
-    (0.42 bass (loop (roots (low (low way)))) (loop (pulse "X-------x-------" (roots (low (low way))))) (loop (bottom (low (low way)))))
+    (0.42 bass (loop (roots (low (low way)))) (loop (pulse "X-------x-------" (roots (low (low way))))) (loop (bottom (low way))))
     (0.22 bow (loop theme) (loop (tide theme)) (loop (half-time theme)))
     ; (The tune said again, high and a bar later, from further off.)
     (0.7 upper (loop (far (after 1 (high theme)))) (loop (far (high theme))) (loop (canon 1 12 (far theme))))

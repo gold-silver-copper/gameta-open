@@ -25,11 +25,11 @@
 (op rage-way () here
   (let up (pick 6 4 3))
   (let turn (pick 7 5 2))
-  (let last (pick 5 7 4))
-  (pick '(chords (1 2) (,up 1) (,turn 1) (1 2) (,up 1) (,last 1))
-        '(chords (1 1) (3 1) (6 1) (,last 1) (1 1) (3 1) (,up 1) (,turn 1))
-        '(chords (1 2) (,up 1) (,last 1) (1 2) (6 1) (5 1))
-        '(chords (6 2) (7 1) (1 1) (,up 2) (,last 2))))
+  (let turned (pick 5 7 4))
+  (pick '(chords (1 2) (,up 1) (,turn 1) (1 2) (,up 1) (,turned 1))
+        '(chords (1 1) (3 1) (6 1) (,turned 1) (1 1) (3 1) (,up 1) (,turn 1))
+        '(chords (1 2) (,up 1) (,turned 1) (1 2) (6 1) (5 1))
+        '(chords (6 2) (7 1) (1 1) (,up 2) (,turned 2))))
 
 ; Relentless fast 16th-note driving hats (highest drum strike density of all 5 trap styles).
 (op rage-hats () here

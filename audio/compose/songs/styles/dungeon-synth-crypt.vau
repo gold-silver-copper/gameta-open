@@ -4,7 +4,9 @@
 ; then the vault, where every room is heard at once; and a last room.
 ; Slow, low, in a dark mode; no drums.
 (op a-tempo () here (between 50 70))
-(op a-meter () here (pick 1 1 7/8))
+; (In four: eight bars of seven eighths, the fewest that come out whole, are
+; half a minute at this pace, and a room is not that long.)
+(op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'b 'e 'f) ,(pick 'phrygian 'harmonic 'locrian 'phrygian)))
 (op a-room () here '(s (hall ,(pick 5.5 6.5 7.5) ,(pick 1.7 2)) (press 1 0)))
 ; Drones: few chords, held long.
