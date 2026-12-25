@@ -645,5 +645,6 @@
        (scene bridge ,b-how ,br)
        (scene drop-2 plain ,d2)
        (scene relief plain 18)
+       (scene build plain 7)
        (scene finale plain ,d3)
        (scene close ,c-how ,c-s))))

@@ -647,7 +647,7 @@
   (let c-how (pick 'alone 'alone 'fade 'fade 'cut 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 14 16 18))
-  (let d1 (pick 16 24 28))
+  (let d1 (pick 24 28 30))
   (let d2 (pick 16 24 28))
   (let d3 (pick 24 28 36))
   (let br (pick 14 16 18))

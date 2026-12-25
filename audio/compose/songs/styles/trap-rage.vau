@@ -630,12 +630,12 @@
   (let o-how (pick 'alone 'alone 'fade 'fade 'cold 'cold))
   (let c-how (pick 'alone 'alone 'fade 'fade 'cut 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
-  (let o-s (pick 12 14 16))
-  (let d1 (pick 16 24 28))
+  (let o-s (pick 14 16 18))
+  (let d1 (pick 24 28 30))
   (let d2 (pick 16 24 28))
   (let d3 (pick 24 28 36))
-  (let br (pick 14 16 18))
-  (let c-s (pick 12 14 16))
+  (let br (pick 18 20 22))
+  (let c-s (pick 14 16 18))
   (pick
     '(scenes
        (scene open ,o-how ,o-s)
