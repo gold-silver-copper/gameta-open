@@ -2551,6 +2551,16 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             continue;
         };
         let (mut held, mut step) = (e.clone(), e.clone());
+        // (Before the end that is heard: a shorter metre cuts its bars there.)
+        let end = e.at.plus(e.len).map_err(fault)?;
+        let keep = ev.song.meter;
+        let whole = end == Q::bars(end.floor());
+        let lost = if whole && keep > Q::ZERO && keep < Q::BAR {
+            Q::BAR.minus(keep).map_err(fault)?
+        } else {
+            Q::ZERO
+        };
+        let last = last.plus(lost).map_err(fault)?;
         held.len = e.len.minus(last).map_err(fault)?;
         step.at = e.at.plus(held.len).map_err(fault)?;
         step.len = last;

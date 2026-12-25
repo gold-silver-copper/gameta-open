@@ -1325,6 +1325,28 @@ fn a_canon_comes_round_when_its_tune_does() {
     }
 }
 
+/// A bass walks into the next chord in any metre: in three as many of its
+/// steps are heard as in four, each a beat before the bar line.
+#[test]
+fn a_bass_walks_in_three_as_in_four() {
+    let steps = |meter: &str, keep: f64| {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (meter {meter}) (players (bass double-bass))
+  (section 64 quiet (bass (loop (bottom (low (chords (1 1) (4 1) (6 1) (5 1) (2 1) (7 1) (3 1) (5 1))))))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let before = |t: f64| (4.0 * t).rem_euclid(4.0 * keep);
+        (s.music.events.iter())
+            .filter(|e| matches!(e.what, What::Note { .. }))
+            .filter(|e| (before(e.at.to_f64()) - (4.0 * keep - 1.0)).abs() < 1e-6)
+            .count()
+    };
+    let four = steps("1", 1.0);
+    assert!(four >= 5, "{four}");
+    assert_eq!(steps("3/4", 0.75), four);
+    assert_eq!(steps("7/8", 0.875), four);
+}
+
 /// What comes nearer or goes away goes on as it does so: the same notes at
 /// the same times as if it stood still, only nearer or further.
 #[test]
