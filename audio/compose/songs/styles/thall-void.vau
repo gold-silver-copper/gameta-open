@@ -48,7 +48,7 @@
   (if (is kind 'riff) '(loop stomp)
   (if (is kind 'heavy) '(loop stomp)
   (if (is kind 'climb) '(build 4 (loop void-climb))
-  (if (is kind 'half) '(half-time (loop stomp))
+  (if (is kind 'half) '(loop ,(slowed 'stomp))
   (if (is kind 'again) '(loop ,(broken 'stomp))
   (if (is kind 'slab) '(loop slab-feet)
   (if (is kind 'crawl) '(half-time (loop slab-feet))
@@ -68,7 +68,7 @@
     '(lines (sub (loop (roots (low (low (low way)))))) (bass (loop (roots (low (low (low way)))))) (held (loop way)) (lead (loop (far line))))
   (if (is kind 'climb) '(lines (guitars (loop riff)) ,@floor-of (keys (loop (phase 5 16 0 way))))
   ; Half: the riff and its feet at half their pace.
-  (if (is kind 'half) '(lines (guitars (loop (half-time riff))) (bass (loop (half-time deep))) (sub (loop (half-time deep))) (lead (loop (half-time line))))
+  (if (is kind 'half) '(lines (guitars (loop ,(slowed 'riff))) (bass (loop ,(slowed 'deep))) (sub (loop ,(slowed 'deep))) (lead (loop (half-time line))))
   ; The last time the riff comes back it is broken.
   (if (is kind 'again) '(lines (guitars (loop ,(broken 'riff))) (bass (loop ,(broken 'deep))) (sub (loop ,(broken 'deep))) (lead (loop (free line))))
   ; The breakdown: a riff not heard before, the tune far off over it; and

@@ -79,7 +79,7 @@
   (if (is kind 'before) '(far (loop stomp))
   (if (is kind 'leaving) 0
   (if (is kind 'again) '(loop ,(broken 'stomp))
-  (if (is kind 'broad) '(half-time (loop stomp))
+  (if (is kind 'broad) '(loop ,(slowed 'stomp))
   (if (is kind 'lead-in) '(build 4 (loop stomp))
     '(loop stomp))))))))))
 (op plays (kind pos) here
@@ -98,7 +98,7 @@
   ; The solo: the tune at twice its pace, or chased by itself.
   (if (is kind 'solo) '(lines (guitars (loop riff)) ,@floor-of (lead ,(pick '(loop (double-time line)) '(canon 2 12 (loop line)))) (keys (loop (arp 1/4 way))))
   (if (is kind 'leaving) '(lines (guitars (leave 4 (loop riff))))
-  (if (is kind 'broad) '(lines (guitars (loop (half-time riff))) (bass (loop (half-time deep))) (sub (loop (half-time deep))) ,@twinned)
+  (if (is kind 'broad) '(lines (guitars (loop ,(slowed 'riff))) (bass (loop ,(slowed 'deep))) (sub (loop ,(slowed 'deep))) ,@twinned)
     '(lines (guitars (loop riff))))))))))))))
 ; Riff, verse, chorus, and again; away; and the chorus once more.
 (op form () here

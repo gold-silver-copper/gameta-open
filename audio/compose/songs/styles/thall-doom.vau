@@ -65,7 +65,7 @@
 (op walk (n) here '(places 0))
 (op kit (kind) here
   (if (is kind 'buried) '(loop stomp)
-  (if (is kind 'sinking) '(half-time (loop stomp))
+  (if (is kind 'sinking) '(loop ,(slowed 'stomp))
   (if (is kind 'again) '(loop ,(broken 'stomp))
   (if (is kind 'crushed) '(loop slab-feet) 0)))))
 (op plays (kind pos) here
@@ -79,7 +79,7 @@
   (if (is kind 'again)
     '(lines (guitars (loop ,(broken 'riff))) (bass (loop ,(broken 'deep))) (sub (loop ,(broken 'deep))) (held (loop (low way))) (lead (loop (free line))))
   (if (is kind 'sinking)
-    '(lines (guitars (loop (half-time riff))) (bass (loop (half-time deep))) (sub (loop (half-time deep))) (lead (loop (half-time line))))
+    '(lines (guitars (loop ,(slowed 'riff))) (bass (loop ,(slowed 'deep))) (sub (loop ,(slowed 'deep))) (lead (loop (half-time line))))
   ; Crushed: another riff, more hole than hit, and the wall behind it.
   (if (is kind 'crushed)
     '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)) (held (loop (low (low slab-grip)))))

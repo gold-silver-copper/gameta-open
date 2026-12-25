@@ -40,6 +40,10 @@
 (op broken (what) here
   '(seq (take 2 ,what) (stretch 2 (take 1 (skip 2 ,what)))
         (take 2 (skip 4 ,what)) (stretch 2 (take 1 (skip 6 ,what)))))
+; At half its pace, and still in step with the chords: every other bar of
+; it, each over two.
+(op slowed (what) here
+  '(seq (stretch 2 (take 1 ,what)) ,@(each k 3 '(stretch 2 (take 1 (skip ,(* 2 k) ,what))))))
 ; ---- Where the hand goes on the neck ----
 ; The riff's own chords: each of `way`, left for a beat `e` steps up and
 ; come back to, and at its end `f` steps up.
