@@ -243,7 +243,8 @@ fn stairs_at(all: &[(Q, Q, Read)], from: f64, to: f64) -> Option<(String, Vec<f6
 /// sixteenth before it.
 fn a_flight(stairs: &[f64]) -> bool {
     let by = |d: f64| (stairs.windows(2)).all(|w| (w[1] - w[0] - d).abs() < 0.01);
-    stairs.len() >= 3 && (by(1.0) || by(-1.0))
+    // (In a bar of three beats there is room for two.)
+    stairs.len() >= 2 && (by(1.0) || by(-1.0))
 }
 
 /// The hard sections' flights over the second half of a bar, as the editor
