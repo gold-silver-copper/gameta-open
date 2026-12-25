@@ -137,28 +137,43 @@
   (if (is kind 'ossuary) '(lines (monks (loop (low way))) (harp (loop own-harp)))
   (if (is kind 'well) '(lines (lead (loop (far theme))) (bass (loop (low (low ground)))))
   (if (is kind 'tomb) '(lines (second (loop (low theme))) (organ (loop way)))
-  ; The vault: every room at once.
+  ; An altar: the tune over the chanters alone; a cell: a harp and a voice.
+  (if (is kind 'altar) '(lines (monks (loop (low way))) (lead (loop theme)))
+  (if (is kind 'cell) '(lines (harp (loop own-harp)) (second (loop (low theme))))
+  ; The vault: every room at once, but for who is missing.
   (if (is kind 'vault)
     '(lines (organ (loop way)) (bass (loop (low (low ground)))) (lead (loop theme))
-            (monks (loop (low way))) ,@(pick '(lines (bell (loop toll))) '(lines (harp (loop own-harp))) '(lines (second (after 2 (loop (low theme)))))))
+            (monks (loop (low way))) ,@(pick '(lines (bell (loop toll))) '(lines (harp (loop own-harp))) '(lines (bell (loop toll)) (harp (loop own-harp))) '(lines (second (after 2 (loop (low theme)))))))
   ; And once more: another has the tune, or it is sung as it was, worn.
   (if (is kind 'risen)
     '(lines (organ (loop way)) (bass (loop (low (low ground)))) (bell (loop toll)) (harp (loop own-harp))
             ,@(pick '(lines (lead (loop sung)) (second (loop (transpose -7 theme))))
                     '(lines (second (loop theme)) (lead (after 4 (loop (transpose 5 theme)))))
                     '(lines (lead (loop theme)) (second (after 2 (loop (low theme)))))))
-    '(lines (lead (dynamics ((0 0) (4 -12)) (loop (far theme))))))))))))
-; Three or four rooms, in an order of the song's own; the vault; one more
-; room, on other chords or not; the vault again or the last room.
+    '(lines (lead (dynamics ((0 0) (4 -12)) (loop (far theme))))))))))))))
+; Two to four rooms, in an order of the song's own; the vault, once or
+; twice; other rooms, on other chords or not; the vault again or not; and a
+; last room, or none.
 (op form () here
   (let away (pick 'away 'away 'gone))
   (let rooms (pick '(s (scene stair open 0.22 4 home) (scene ossuary quiet 0.41 4 home) (scene well quiet 0.46 4 home))
                    '(s (scene well open 0.27 4 home) (scene tomb still 0.33 4 home) (scene stair quiet 0.43 4 home) (scene ossuary quiet 0.52 4 home))
                    '(s (scene ossuary open 0.3 4 home) (scene stair still 0.28 4 home) (scene tomb quiet 0.47 4 home))
-                   '(s (scene vault open 0.68 8 home) (scene stair still 0.24 4 home) (scene well quiet 0.42 4 home))))
+                   '(s (scene vault open 0.68 8 home) (scene stair still 0.24 4 home) (scene well quiet 0.42 4 home))
+                   '(s (scene vault open 0.67 8 home) (scene cell quiet 0.4 4 home) (scene altar quiet 0.52 4 home))
+                   '(s (scene altar open 0.29 4 home) (scene cell still 0.33 4 home) (scene ossuary quiet 0.47 4 home))
+                   '(s (scene tomb open 0.26 8 home) (scene altar quiet 0.44 4 home))
+                   '(s (scene stair open 0.24 4 home) (scene cell quiet 0.42 8 home))
+                   '(s (scene vault open 0.69 8 home) (scene ossuary still 0.31 4 home))))
   (let deeper (pick '(s (scene vault full 0.82 8 home) (scene tomb still 0.31 ,(pick 4 8) ,away))
-                    '(s (scene vault full 0.86 8 home) (scene well still 0.27 4 ,away) (scene ossuary quiet 0.47 4 ,away))))
+                    '(s (scene vault full 0.86 8 home) (scene well still 0.27 4 ,away) (scene ossuary quiet 0.47 4 ,away))
+                    '(s (scene vault full 0.84 8 home) (scene altar quiet 0.44 8 ,away))
+                    '(s (scene vault full 0.81 8 home) (scene cell still 0.29 4 ,away) (scene altar quiet 0.46 4 ,away))
+                    '(s (scene vault full 0.8 8 home) (scene stair still 0.23 4 home) (scene vault full 0.88 8 home) (scene cell still 0.32 4 ,away))))
   (let last-room (pick '(s (scene risen full 0.9 8 home) (scene leaving close 0.2 4 home))
                        '(s (scene risen close 0.76 8 home))
-                       '(s (scene stair close 0.21 4 home))))
+                       '(s (scene stair close 0.21 4 home))
+                       '(s (scene risen full 0.92 8 home) (scene altar close 0.28 4 home))
+                       '(s (scene risen full 0.91 8 home) (scene tomb still 0.3 4 home) (scene stair close 0.19 4 home))
+                       '(s (scene risen close 0.78 8 home))))
   '(scenes ,@rooms ,@deeper ,@last-room))
