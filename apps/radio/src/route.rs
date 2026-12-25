@@ -28,6 +28,18 @@ impl<B: Band> Station<B> {
         }
     }
 
+    /// Keep a genre change or retry on its number unless it would repeat
+    /// the song already on the way to the listener.
+    fn varied(self, previous: Option<B::Tune>) -> Self {
+        if let Some(tune) = previous
+            && self.selection.kind(tune) == self.selection.kind(self.tune)
+        {
+            self.next(None, None)
+        } else {
+            self
+        }
+    }
+
     /// Try the next numbers in order. Prefer a different variation from
     /// both the request cursor and what is or will be heard. If the small
     /// window can't satisfy all three, at least try to vary the audible song.
@@ -85,13 +97,14 @@ impl<B: Band> Target<B> {
         self.retry_at.is_none_or(|at| now >= at)
     }
 
-    fn failed(self, now: Instant) -> Self {
+    fn failed(self, now: Instant, previous: Option<B::Tune>) -> Self {
         let delay = Duration::from_millis(RETRY_MS << self.misses.min(MAX_BACKOFF));
         Self {
             station: Station::at(
                 self.station.selection,
                 B::seed(self.station.tune).wrapping_add(1),
-            ),
+            )
+            .varied(previous),
             misses: self.misses.saturating_add(1),
             retry_at: Some(now + delay),
             ..self
@@ -118,11 +131,20 @@ impl<B: Band> Route<B> {
         }
     }
 
+    fn playing(&self) -> Option<Station<B>> {
+        self.committed.map(|target| target.station).or(self.heard)
+    }
+
     fn latest(&self) -> Station<B> {
-        self.committed
-            .map(|target| target.station)
-            .or(self.heard)
-            .unwrap_or(self.initial)
+        self.playing().unwrap_or(self.initial)
+    }
+
+    /// The single press of G to prepare when no request needs the writer.
+    /// A change of station that keeps the very same song needs no work.
+    pub(crate) fn neighbor(&self) -> Option<B::Tune> {
+        let playing = self.playing()?;
+        let station = Station::at(playing.selection.neighbor()?, B::seed(playing.tune));
+        (station.tune != playing.tune).then_some(station.tune)
     }
 
     pub fn ask(&mut self, ask: Ask<B>) {
@@ -132,7 +154,14 @@ impl<B: Band> Route<B> {
             .or(self.heard)
             .unwrap_or(self.latest());
         let (station, reason) = match ask {
-            Ask::Genre(selection) => (Station::at(selection, B::seed(cursor.tune)), Reason::Genre),
+            Ask::Genre(selection) => {
+                let station = Station::at(selection, B::seed(cursor.tune));
+                let previous = self
+                    .playing()
+                    .map(|s| s.tune)
+                    .filter(|&t| t != station.tune);
+                (station.varied(previous), Reason::Genre)
+            }
             Ask::Next => {
                 let station = if self.requested.is_some() {
                     cursor.next(
@@ -245,15 +274,16 @@ impl<B: Band> Route<B> {
     /// Keep trying subsequent numbers with a capped backoff. A refused
     /// station change leaves the current station and its fallback in place.
     pub fn fail(&mut self, tune: B::Tune, now: Instant) -> Option<B> {
+        let previous = self.playing().map(|s| s.tune);
         if let Some(n) = self.successor.filter(|n| n.station.tune == tune) {
-            self.successor = Some(n.failed(now));
+            self.successor = Some(n.failed(now, previous));
         }
         if let Some(r) = self.wanted().filter(|r| r.station.tune == tune) {
             if r.reason == Reason::Genre && (self.heard.is_some() || self.committed.is_some()) {
                 self.requested = None;
                 return Some(self.latest().selection);
             }
-            self.requested = Some(r.failed(now));
+            self.requested = Some(r.failed(now, previous));
         }
         None
     }

@@ -196,7 +196,9 @@ fn failures_walk_forward_at_opening_and_through_an_ending() {
     manual.ask(Ask::Next);
     assert!(manual.wanted().unwrap().station.tune.seed > 3);
 
-    let mut opening = Route::new(Station::at(home().selection, 0));
+    // No styles on Plain: retries walk consecutive numbers. On styled
+    // stations they also have to avoid what is playing (separate law).
+    let mut opening = Route::new(Station::at(Selection::Fixed(Genre::Plain), 0));
     for seed in 0..4 {
         let wanted = opening.wanted().unwrap();
         assert_eq!(wanted.station.tune.seed, seed);

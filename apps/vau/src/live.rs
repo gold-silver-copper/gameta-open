@@ -42,11 +42,13 @@ pub struct App {
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
     if tune.number == 58999 && device == &Device::Null(None) {
         probe()?;
+        memory_probe()?;
     }
     crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let write = move |tune: Tune| {
-        let w = tune.write(true, &mut tapes)?;
+    let finish = move |plan: crate::band::Plan| {
+        let tune = plan.tune;
+        let w = plan.finish(true, &mut tapes)?;
         println!(
             "WRITE {} {} {:?} late {}",
             tune.genre,
@@ -56,7 +58,7 @@ pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, Stri
         );
         Ok(w)
     };
-    let live = radio::live::start(tune, opening, device, ear, write)?;
+    let live = radio::live::start_staged(tune, opening, device, ear, Tune::prepare, finish)?;
     let mut view = View::new(opening.selection, Arc::new(Page::default()));
     view.volume = opening.gain;
     view.playing = !opening.paused;
@@ -321,6 +323,52 @@ fn probe() -> Result<(), String> {
                 sleep(Duration::from_millis(16));
             }
             println!("DONE {} {seq} {}", selection.name(), a.report());
+        }
+    }
+    Ok(())
+}
+
+fn memory_probe() -> Result<(), String> {
+    use std::{thread::sleep, time::Duration};
+    use web_time::Instant;
+    let opening = Opening {
+        gain: 0.8,
+        paused: false,
+        selection: Selection::Any,
+    };
+    let mut a = start(opening.selection.tune(58100), &opening, &Device::Null(None))?;
+    let began = Instant::now();
+    let mut previous = None;
+    for i in 0..=250 {
+        if i > 0 {
+            a.view.key(tui::crossterm::event::KeyCode::Char('n'), false);
+        }
+        loop {
+            tui::App::frame(&mut a, 0.016);
+            if previous != a.view.page.tune
+                && a.live
+                    .as_ref()
+                    .unwrap()
+                    .now()
+                    .is_some_and(|(_, bar)| bar >= 0.03)
+            {
+                break;
+            }
+            if began.elapsed() > Duration::from_secs(165) {
+                return Err(format!("time cap {i} {}", a.report()));
+            }
+            sleep(Duration::from_millis(16));
+        }
+        if let (Some(old), Some(new)) = (previous, a.view.page.tune) {
+            assert_ne!(old.genre, new.genre);
+        }
+        previous = a.view.page.tune;
+        if i % 10 == 0 {
+            println!(
+                "MEM {i} {:.1}s {}",
+                began.elapsed().as_secs_f64(),
+                a.report()
+            );
         }
     }
     Ok(())

@@ -134,8 +134,13 @@ impl radio::Band for Selection {
         tune.number
     }
 
+    fn neighbor(self) -> Option<Self> {
+        Some(self.next())
+    }
+
     fn kind(self, tune: Tune) -> Self::Kind {
-        if self == Selection::Any {
+        // A song from another station cannot share a style with this one.
+        if self != Selection::Genre(tune.genre) {
             Kind::Genre(tune.genre)
         } else if let Some(s) = style(tune.genre, tune.number) {
             Kind::Style(tune.genre, s)
@@ -149,7 +154,23 @@ impl radio::Band for Selection {
     }
 }
 
+pub struct Plan {
+    pub tune: Tune,
+    piece: compose::vau::Piece,
+    wrote: u64,
+}
+
 impl Tune {
+    pub fn prepare(self) -> Result<Plan, String> {
+        let began = Instant::now();
+        let piece = compose::vau::piece(self.genre, self.number)?;
+        Ok(Plan {
+            tune: self,
+            piece,
+            wrote: began.elapsed().as_millis() as u64,
+        })
+    }
+
     /// The song: its piece, its page laid out, and lowered for the engine
     /// (with lock-free per-player peak meters when `scopes` is true); and how
     /// long each phase took (ms).
@@ -158,16 +179,21 @@ impl Tune {
         scopes: bool,
         tapes: &mut compose::pattern::lower::Tapes,
     ) -> Result<radio::Written<Page>, String> {
-        let mut clock = Instant::now();
-        let mut took = || {
-            let ms = clock.elapsed().as_millis() as u64;
-            clock = Instant::now();
-            ms
-        };
-        let piece = compose::vau::piece(self.genre, self.number)?;
-        let wrote = took();
-        let page = Page::of(self, &piece);
-        let sheet_ms = took();
+        self.prepare()?.finish(scopes, tapes)
+    }
+}
+
+impl Plan {
+    pub fn finish(
+        self,
+        scopes: bool,
+        tapes: &mut compose::pattern::lower::Tapes,
+    ) -> Result<radio::Written<Page>, String> {
+        let Self { tune, piece, wrote } = self;
+        let clock = Instant::now();
+        let page = Page::of(tune, &piece);
+        let sheet_ms = clock.elapsed().as_millis() as u64;
+        let clock = Instant::now();
         let slots = scopes.then(|| crate::meter::slots_for(&piece.score, &page.players));
         let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
             slots
@@ -177,8 +203,8 @@ impl Tune {
         let tap_ref: Option<compose::pattern::lower::PartTap<'_>> =
             scopes.then_some(&tap as compose::pattern::lower::PartTap<'_>);
         let (song, _) = compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes)
-            .map_err(|e| format!("{} {}: {e}", self.genre, self.number))?;
-        let lowered = took();
+            .map_err(|e| format!("{} {}: {e}", tune.genre, tune.number))?;
+        let lowered = clock.elapsed().as_millis() as u64;
         Ok(radio::Written {
             song,
             sheet: page,
