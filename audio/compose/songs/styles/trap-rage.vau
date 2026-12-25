@@ -596,7 +596,7 @@
     ; Close: strip-down dissolve or explosive beat-1 button slam.
     (if (is how 'alone)
       (pick '(lines (keys (leave 4 (loop (pulse comp-keys (low way))))))
-            '(lines (lead (leave 4 (far (half-time hook))))))
+            '(lines (lead (leave 4 (far (loop hook))))))
     (if (is how 'cut)
       '(lines
          (low808 (loop line))
