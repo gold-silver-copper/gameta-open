@@ -64,19 +64,6 @@ pub fn start<B: Band, S: Sheet>(
     ear: Ear,
     write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
 ) -> Result<Live<B, S>, String> {
-    start_staged(tune, opening, device, ear, Ok, write)
-}
-
-/// As [`start`], but give a superseded song a cancellation point between
-/// preparation and finishing (and a browser a turn to service its timers).
-pub fn start_staged<B: Band, S: Sheet, P: Send + 'static>(
-    tune: B::Tune,
-    opening: &Opening<B>,
-    device: &Device,
-    ear: Ear,
-    prepare: impl FnMut(B::Tune) -> Result<P, String> + Send + 'static,
-    finish: impl FnMut(P) -> Result<Written<S>, String> + Send + 'static,
-) -> Result<Live<B, S>, String> {
     let rate = compose::pattern::lower::RATE;
     let (host, engine) = synth::mixer::Host::new(&sound::engine_config(rate))
         .map_err(|e| format!("the engine: {e:?}"))?;
@@ -93,7 +80,7 @@ pub fn start_staged<B: Band, S: Sheet, P: Send + 'static>(
         asks: asked_rx,
         tell,
     };
-    let conductor = Conductor::staged(wired, opening.selection, tune, prepare, finish)?;
+    let conductor = Conductor::new(wired, opening.selection, tune, write)?;
     if !conductor.run() {
         return Err("the conductor's thread did not start".into());
     }

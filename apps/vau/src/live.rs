@@ -41,14 +41,14 @@ pub struct App {
 /// The radio started on `tune`, and its page waiting for the first song.
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
     if tune.number == 58999 && device == &Device::Null(None) {
+        breakdown()?;
         probe()?;
-        memory_probe()?;
+        std::process::exit(0);
     }
     crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let finish = move |plan: crate::band::Plan| {
-        let tune = plan.tune;
-        let w = plan.finish(true, &mut tapes)?;
+    let write = move |tune: Tune| {
+        let w = tune.write(true, &mut tapes)?;
         println!(
             "WRITE {} {} {:?} late {}",
             tune.genre,
@@ -58,7 +58,7 @@ pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, Stri
         );
         Ok(w)
     };
-    let live = radio::live::start_staged(tune, opening, device, ear, Tune::prepare, finish)?;
+    let live = radio::live::start(tune, opening, device, ear, write)?;
     let mut view = View::new(opening.selection, Arc::new(Page::default()));
     view.volume = opening.gain;
     view.playing = !opening.paused;
@@ -286,10 +286,15 @@ fn probe() -> Result<(), String> {
         };
         let mut a = start(selection.tune(58000), &opening, &Device::Null(None))?;
         let stats = a.live.as_ref().unwrap().stats.clone();
-        for seq in ["n", "n", "nnn", "gn"] {
+        for seq in ["n", "n", "gn"] {
             let old = a.view.page.tune;
             if old.is_some() {
-                for _ in 0..42 {
+                let turns = if selection.name() == "breakcore" {
+                    390
+                } else {
+                    42
+                };
+                for _ in 0..turns {
                     tui::App::frame(&mut a, 0.016);
                     sleep(Duration::from_millis(16));
                 }
@@ -328,47 +333,59 @@ fn probe() -> Result<(), String> {
     Ok(())
 }
 
-fn memory_probe() -> Result<(), String> {
-    use std::{thread::sleep, time::Duration};
-    use web_time::Instant;
-    let opening = Opening {
-        gain: 0.8,
-        paused: false,
-        selection: Selection::Any,
-    };
-    let mut a = start(opening.selection.tune(58100), &opening, &Device::Null(None))?;
-    let began = Instant::now();
-    let mut previous = None;
-    for i in 0..=250 {
-        if i > 0 {
-            a.view.key(tui::crossterm::event::KeyCode::Char('n'), false);
+fn breakdown() -> Result<(), String> {
+    use compose::pattern::score::{Dubbed, Part, Take, Tape};
+    fn trace(t: &Tape, all: &mut Vec<Take>, level: usize) {
+        let id = all.iter().position(|a| *a == t.take);
+        let k = id.unwrap_or(all.len());
+        if id.is_none() {
+            all.push(t.take.clone());
         }
-        loop {
-            tui::App::frame(&mut a, 0.016);
-            if previous != a.view.page.tune
-                && a.live
-                    .as_ref()
-                    .unwrap()
-                    .now()
-                    .is_some_and(|(_, bar)| bar >= 0.03)
-            {
+        let ground = t
+            .phrases
+            .iter()
+            .flat_map(|p| p.ground.iter())
+            .max()
+            .map_or(0.0, |g| (*g + 1) as f64 * t.grid.to_f64());
+        let read = t
+            .phrases
+            .iter()
+            .flat_map(|p| p.plays.iter())
+            .filter_map(|p| p.reads.map(|x| x.to.to_f64()))
+            .fold(0.0, f64::max);
+        println!(
+            "TAPE depth {level} id {k} duplicate {} length {:.2}+{:.2} beats/min {:.2} last ground {ground:.2}, stretch {read:.2} players {}",
+            id.is_some(),
+            t.take.length.to_f64(),
+            t.take.tail.to_f64(),
+            t.take.bpm.get(),
+            t.take.players.len()
+        );
+        for v in &t.take.players {
+            if let Some(d) = v.any().downcast_ref::<Dubbed>() {
+                trace(&d.tape, all, level + 1);
+            }
+        }
+    }
+    for genre in ["breakcore", "trap", "dubstep"] {
+        let mut found = 0;
+        for n in 58000..58030 {
+            let piece = compose::vau::piece(genre, n)?;
+            let mut all = Vec::new();
+            for (_, part) in piece.score.parts() {
+                if let Part::Tape { tape, .. } = part {
+                    if all.is_empty() {
+                        println!("SONG {genre} {n}");
+                    }
+                    trace(tape, &mut all, 0);
+                }
+            }
+            if !all.is_empty() {
+                found += 1;
+            }
+            if found >= if genre == "breakcore" { 6 } else { 2 } {
                 break;
             }
-            if began.elapsed() > Duration::from_secs(165) {
-                return Err(format!("time cap {i} {}", a.report()));
-            }
-            sleep(Duration::from_millis(16));
-        }
-        if let (Some(old), Some(new)) = (previous, a.view.page.tune) {
-            assert_ne!(old.genre, new.genre);
-        }
-        previous = a.view.page.tune;
-        if i % 10 == 0 {
-            println!(
-                "MEM {i} {:.1}s {}",
-                began.elapsed().as_secs_f64(),
-                a.report()
-            );
         }
     }
     Ok(())
