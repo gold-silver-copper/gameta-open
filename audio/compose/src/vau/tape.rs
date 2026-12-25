@@ -515,45 +515,21 @@ pub fn edited(m: &Music) -> R<String> {
 
 /// What one of [`KINDS`] does to a tape in `m`, or where any of them does: a
 /// letter a sixteenth, `x` where it begins, `-` while it goes on, `.` else.
+/// What was done to a copy before it was made is on it, and is told wherever
+/// a head only runs over it.
 pub fn edits(kind: &str, m: &Music) -> R<String> {
     let mut spans: Vec<(Q, Q)> = Vec::new();
-    let mut reels: Vec<Rc<str>> = Vec::new();
-    for e in &m.events {
-        if let What::Read(r) = &e.what
-            && !reels.contains(&r.reel.name)
-        {
-            reels.push(r.reel.name.clone());
-        }
-    }
-    for reel in reels {
-        let on = |e: &&Event| matches!(&e.what, What::Read(r) if r.reel.name == reel);
-        let own: Vec<Event> = m.events.iter().filter(on).cloned().collect();
-        for p in pieces(&own, Q::BAR)? {
-            let of = match p.gesture() {
-                _ if matches!(p.read.how, How::Moves(Speed::Bend(_))) => "scratch",
-                _ if matches!(p.read.how, How::Moves(_)) => "dive",
-                Some(Gesture::Stop) => "brake",
-                Some(Gesture::Roll { .. }) => "roll",
-                Some(Gesture::Stutter { .. }) => "stutter",
-                Some(Gesture::Smear) => "smear",
-                Some(Gesture::Reverse) => "backwards",
-                Some(Gesture::Repitch { .. }) => "pitched",
-                _ if p.read.crush.is_some() => "crush",
-                _ if !p.read.at_home(p.at, p.len)? => "moved",
-                _ => continue,
-            };
-            let crushed = kind == "crush" && p.read.crush.is_some();
-            if of == kind || kind == "any" || crushed {
-                spans.push((p.at, p.at.plus(p.len)?));
-            }
-        }
-    }
+    done(kind, &m.events, &mut spans)?;
     let steps = m.len.0.times(16)?.floor().max(0);
-    // (Where any head is on any tape.)
+    // (Where any head is on any tape, and there is something on it.)
     let mut taped = vec![false; steps as usize];
-    for e in m.events.iter().filter(|e| matches!(e.what, What::Read(_))) {
-        let to = e.at.plus(e.len)?.times(16)?;
-        let mut i = e.at.times(16)?.floor().max(0);
+    let mut there = Vec::new();
+    if matches!(kind, "hole" | "any") {
+        sounding(&m.events, &mut there)?;
+    }
+    for (from, to) in there {
+        let to = to.times(16)?;
+        let mut i = from.times(16)?.floor().max(0);
         while Q::bars(i) < to {
             if let Some(t) = taped.get_mut(i as usize) {
                 *t = true;
@@ -584,13 +560,153 @@ pub fn edits(kind: &str, m: &Music) -> R<String> {
     Ok(out)
 }
 
-/// What can be done to a tape, as [`edits`] calls it.
-pub const KINDS: [&str; 12] = [
+/// When `kind` is done to the tapes of `events`. Where a head does nothing of
+/// that kind and runs onward, what its reel was cut to is heard as it is.
+fn done(kind: &str, events: &[Event], spans: &mut Vec<(Q, Q)>) -> R<()> {
+    let mut reels: Vec<Rc<str>> = Vec::new();
+    for e in events {
+        if let What::Read(r) = &e.what
+            && !reels.contains(&r.reel.name)
+        {
+            reels.push(r.reel.name.clone());
+        }
+    }
+    for reel in reels {
+        let on = |e: &&Event| matches!(&e.what, What::Read(r) if r.reel.name == reel);
+        let own: Vec<Event> = events.iter().filter(on).cloned().collect();
+        // (What the reel was cut to, under each head that runs over it: one
+        // music, so that a gesture two heads share is one gesture.)
+        let mut under: Vec<Event> = Vec::new();
+        for p in pieces(&own, Q::BAR)? {
+            let of = match p.gesture() {
+                _ if matches!(p.read.how, How::Moves(Speed::Bend(_))) => "scratch",
+                _ if matches!(p.read.how, How::Moves(_)) => "dive",
+                Some(Gesture::Stop) => "brake",
+                Some(Gesture::Roll { .. }) => "roll",
+                Some(Gesture::Stutter { .. }) => "stutter",
+                Some(Gesture::Smear) => "smear",
+                Some(Gesture::Reverse) => "backwards",
+                Some(Gesture::Repitch { .. }) => "pitched",
+                _ if p.read.crush.is_some() => "crush",
+                _ if !p.read.at_home(p.at, p.len)? => "moved",
+                _ => "nothing",
+            };
+            let crushed = kind == "crush" && p.read.crush.is_some();
+            // (Smeared and slowed: it hangs where it was.)
+            let hangs = kind == "dust" && of == "smear" && size(p.read.speed)? < Q::BAR;
+            if of == kind || crushed || hangs || kind == "any" && of != "nothing" {
+                spans.push((p.at, p.at.plus(p.len)?));
+            } else if p.struck.is_none() && p.read.how == How::Runs && p.read.onward() {
+                under.extend(beneath(&p.read, p.at, p.len)?);
+            }
+        }
+        if !under.is_empty() {
+            done(kind, &under, spans)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether a reel is a copy of tape that was cut already.
+fn copied(reel: &Taken) -> bool {
+    let tape = |e: &Event| matches!(e.what, What::Read(_));
+    !reel.music.events.is_empty() && reel.music.events.iter().all(tape)
+}
+
+/// The heads that were on the tape `read` is a copy of, as they are heard
+/// under it over the `len` from `at`; none where its reel is no copy.
+fn beneath(read: &Read, at: Q, len: Q) -> R<Vec<Event>> {
+    if !copied(&read.reel) || len <= Q::ZERO {
+        return Ok(Vec::new());
+    }
+    let place = |t: Q| -> R<Q> {
+        let to = Q::sixteenths(read.cue).plus(read.reach(t)?)?;
+        // (A speed that is no fraction, to a hair no ear finds.)
+        if TICK % to.den() == 0 {
+            return Ok(to);
+        }
+        Q::bars((to.to_f64() * 768.0).round() as i64).over(Q::bars(768))
+    };
+    let (a, b) = (place(read.into)?, place(read.into.plus(len)?)?);
+    let (from, to) = (a.min(b), a.max(b));
+    let far = to.minus(from)?;
+    if far <= Q::ZERO {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for e in &read.reel.music.events {
+        let Some(e) = e.within(from, to)? else {
+            continue;
+        };
+        let scaled = |t: Q| -> R<Q> { t.scale(len)?.over(far) };
+        let (begins, lasts) = (scaled(e.at.minus(from)?)?, scaled(e.len)?);
+        let begins = if read.onward() {
+            begins
+        } else {
+            len.minus(begins)?.minus(lasts)?
+        };
+        let what = match &e.what {
+            What::Read(r) => {
+                let r = if far == len {
+                    (**r).clone()
+                } else {
+                    r.stretched(len.over(far)?)?
+                };
+                What::Read(Box::new(if read.onward() { r } else { r.turned() }))
+            }
+            what => what.clone(),
+        };
+        out.push(Event {
+            at: at.plus(begins)?,
+            len: lasts,
+            what,
+            ..e
+        });
+    }
+    out.sort_by_key(|e| e.at);
+    Ok(out)
+}
+
+/// When a head is on tape with something on it: a copy is as silent as what
+/// it was made of was where it was cut out.
+fn sounding(events: &[Event], out: &mut Vec<(Q, Q)>) -> R<()> {
+    for e in events {
+        let What::Read(r) = &e.what else { continue };
+        let whole = (e.at, e.at.plus(e.len)?);
+        if !copied(&r.reel) {
+            out.push(whole);
+        } else if matches!(r.how, How::Runs | How::Smears(_)) {
+            sounding(&beneath(r, e.at, e.len)?, out)?;
+        } else {
+            // (Moved by hand, or stopping: out only if all it goes over is.)
+            let mut over = (Q::sixteenths(r.cue).plus(r.start(e.len)?)?, Q::ZERO);
+            over.1 = over.0;
+            for k in 0..=16 {
+                let t = r.into.plus(e.len.scale(Q::sixteenths(k))?)?;
+                let at = Q::sixteenths(r.cue).plus(r.reach(t)?)?;
+                over = (over.0.min(at), over.1.max(at));
+            }
+            let mut any = false;
+            for x in &r.reel.music.events {
+                any |= x.at < over.1 && x.at.plus(x.len)? > over.0;
+            }
+            if any {
+                out.push(whole);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What can be done to a tape, as [`edits`] calls it. (`dust` is a smear that
+/// hangs in the air, slower than the tape ran: it is told as a smear too.)
+pub const KINDS: [&str; 13] = [
     "any",
     "brake",
     "roll",
     "stutter",
     "smear",
+    "dust",
     "scratch",
     "dive",
     "backwards",
