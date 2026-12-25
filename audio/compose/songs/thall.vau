@@ -65,8 +65,8 @@
 ; Four bars on the lowest string, few strokes and each left to ring: said,
 ; and said again to another end. (At half its pace a hole is twice as long.)
 (op a-slab () here
-  (let one (pick "X..X....X------." "X.....X.X------." "X..X..X---------" "XX......X..X----" "X.......X.X-----" "X--.....X--.X---"))
-  (join one (pick "X-----------...." "X..X--------...." "....X---X-------" "X.X.X-------...." "......X...X-----" "X---------......")
+  (let one (pick "X..X....X------." "X.....X.X------." "X..X..X---------" "XX----..X..X----" "X.......X.X-----" "X--.....X--.X---"))
+  (join one (pick "X-----------...." "X..X--------...." "....X---X-------" "X.X.X-------...." "....X.....X-----" "X-----X---------")
         one (pick "X---------------" "....XXXX....X---" "XXXXXXXX....X---" "X-------X-------" "....X-----------")))
 (op a-slab-hands () here
   '(hands (snare ,(pick "--------X-------" "--------X-------" "--------X-------|--------X---x---"))
