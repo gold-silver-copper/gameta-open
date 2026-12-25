@@ -693,3 +693,87 @@ impl Player for KitPlayer {
         ))
     }
 }
+
+#[test]
+fn a_filter_ride_stays_inside_each_players_sound() -> Result<(), Refused> {
+    use super::{
+        BarChord, PlannedSection, RoleMask, Scale,
+        genre::{BASSES, Sound},
+    };
+    use crate::pattern::{
+        score::{Bpm, Strip},
+        time::Span,
+    };
+    let plan = Plan::new(
+        Bpm::whole(140)?,
+        0,
+        Scale::Major,
+        Q::BAR,
+        vec![PlannedSection {
+            name: "drop",
+            role: SectionRole::Hard,
+            span: Span::new(Q::ZERO, Q::BAR)?,
+            energy: 1.,
+            active: RoleMask::ALL,
+        }],
+        vec![BarChord::default()],
+        vec![],
+    )?;
+    let mut ride = Strip::plain(synth::fx::desk::Track::LOW);
+    let half = Q::sixteenths(8);
+    ride.lowpass.to(half, 9000.)?;
+    ride.lowpass.to(Q::BAR, 18000.)?;
+    for name in ["deep-bass", "brostep-bass"] {
+        let (_, Sound::Formant(preset, v)) = *BASSES.iter().find(|(key, _)| *key == name).unwrap()
+        else {
+            panic!()
+        };
+        let player = WobblePlayer {
+            name,
+            role: Role::Bass,
+            preset: *preset,
+            vowel: Some((v, 0)),
+        };
+        let (Part::Wobble(w), _) = player.perform(
+            &Line::Notes(Role::Bass, vec![]),
+            &plan,
+            Out::Strip(ride.clone()),
+        )?
+        else {
+            panic!()
+        };
+        let Out::Strip(s) = w.out else { panic!() };
+        assert_eq!(s.track.width, v.width, "{name}");
+        assert_eq!(
+            s.lowpass.points(),
+            &[
+                (Q::ZERO, v.ceiling_hz * 0.5),
+                (half, v.ceiling_hz * 0.5),
+                (Q::BAR, v.ceiling_hz)
+            ],
+            "{name}"
+        );
+    }
+    let pad = PadPlayer {
+        name: "pad",
+        role: Role::Pad,
+        setting: node::pad::WARM.pad,
+    };
+    let (Part::Pads(p), _) =
+        pad.perform(&Line::Notes(Role::Pad, vec![]), &plan, Out::Strip(ride))?
+    else {
+        panic!()
+    };
+    let Out::Strip(s) = p.out else { panic!() };
+    let from = 0.6 * 6050.;
+    let to = 0.45 * 6050.;
+    assert_eq!(
+        s.lowpass.points(),
+        &[
+            (Q::ZERO, from * 0.5),
+            (half, (from + to) * 0.25),
+            (Q::BAR, to)
+        ]
+    );
+    Ok(())
+}
