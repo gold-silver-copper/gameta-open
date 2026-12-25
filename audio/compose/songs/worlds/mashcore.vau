@@ -126,12 +126,12 @@
 
 (op mashcore-angular () here
   (pick '(loop (seq (take 1 theme) (take 1 (mirror theme)) (take 1 (backwards theme)) (take 1 (high theme))))
-        '(gate 8 1/2 (loop (seq (take 2 (mirror theme)) (take 2 theme))))
+        '(loop (pulse "x.x.x.x.x.x.x.x." (seq (take 2 (mirror theme)) (take 2 theme))))
         '(loop (seq (take 1 (high theme)) (take 1 (mirror theme))))))
 
 (op mashcore-organ () here
   (pick '(loop (pulse ,(mashcore-organ-pat) (high way)))
-        '(gate 8 1/3 (loop (high way)))))
+        '(loop (pulse "x.x.x.x.x.x.x.x." (high way)))))
 
 (op plays (kind how) here
   (if (is kind 'open)

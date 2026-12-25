@@ -12,7 +12,7 @@
   (let steps-of (nth '(ways
     (n ,a ,(- a 1) ,(- a down) ,(+ (- a down) 1) ,(- a down) ,(- a down 1))
     (n ,(- a 2) ,(- a 1) ,a ,(- a 1) ,(- a down) ,(- a down 1))
-    (n ,(- a 1) ,a ,(- a 1) ,(- a 2) ,(- a 1) ,(- a down))) shape))
+    (n ,(- a 1) ,a ,(- a 1) ,(- a 2) ,(- a 1) ,(- a 2))) shape))
   '(tune ,@(each k 6 '(,(nth steps-of k) ,(nth r k))) (- 2)))
 ; A quarter of a bar of the feet, between their downbeats.
 (op witch-cell () here (pick "x---" "--x-" "x-x-" "----" "-x--"))
