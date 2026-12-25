@@ -40,9 +40,22 @@ pub struct App {
 
 /// The radio started on `tune`, and its page waiting for the first song.
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
+    if tune.number == 58999 && device == &Device::Null(None) {
+        probe()?;
+    }
     crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let write = move |tune: Tune| tune.write(true, &mut tapes);
+    let write = move |tune: Tune| {
+        let w = tune.write(true, &mut tapes)?;
+        println!(
+            "WRITE {} {} {:?} late {}",
+            tune.genre,
+            tune.number,
+            w.took,
+            w.song.latency()
+        );
+        Ok(w)
+    };
     let live = radio::live::start(tune, opening, device, ear, write)?;
     let mut view = View::new(opening.selection, Arc::new(Page::default()));
     view.volume = opening.gain;
@@ -258,4 +271,57 @@ fn tick(live: &mut Live, v: &mut View, dt: f32) {
         let p = crate::meter::take_peak(k);
         *level = if v.playing { p.max(*level * fall) } else { 0.0 };
     }
+}
+
+fn probe() -> Result<(), String> {
+    use std::{thread::sleep, time::Duration};
+    use web_time::Instant;
+    for selection in Selection::all() {
+        let opening = Opening {
+            gain: 0.8,
+            paused: false,
+            selection,
+        };
+        let mut a = start(selection.tune(58000), &opening, &Device::Null(None))?;
+        let stats = a.live.as_ref().unwrap().stats.clone();
+        for seq in ["n", "n", "nnn", "gn"] {
+            let old = a.view.page.tune;
+            if old.is_some() {
+                for _ in 0..42 {
+                    tui::App::frame(&mut a, 0.016);
+                    sleep(Duration::from_millis(16));
+                }
+            }
+            let now = Instant::now();
+            let stamp = now.duration_since(stats.clock).as_micros() as u64;
+            let mut page = None;
+            let mut keys = seq.chars();
+            for k in 0..700 {
+                if k % 2 == 0
+                    && let Some(c) = keys.next()
+                {
+                    a.view.key(tui::crossterm::event::KeyCode::Char(c), false);
+                }
+                tui::App::frame(&mut a, 0.016);
+                if a.view.page.tune != old && page.is_none() {
+                    page = Some(now.elapsed().as_millis());
+                }
+                let sig = stats.signal.load(Ordering::Acquire);
+                if page.is_some() && sig > stamp {
+                    println!(
+                        "PROBE {} {seq} {old:?} -> {:?}: signal {} page {} underruns {}",
+                        selection.name(),
+                        a.view.page.tune,
+                        (sig - stamp) / 1000,
+                        page.unwrap(),
+                        a.underruns()
+                    );
+                    break;
+                }
+                sleep(Duration::from_millis(16));
+            }
+            println!("DONE {} {seq} {}", selection.name(), a.report());
+        }
+    }
+    Ok(())
 }
