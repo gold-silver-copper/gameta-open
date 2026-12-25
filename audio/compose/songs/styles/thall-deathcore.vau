@@ -66,7 +66,8 @@
   (if (is kind 'breakdown) '(loop stomp)
   (if (is kind 'broken-down) '(loop (broken stomp))
   (if (is kind 'slam) '(loop slab-feet)
-  (if (is kind 'crawl) '(half-time (loop slab-feet))
+  ; (Over the crawl's holes, twice as long, a ride goes on.)
+  (if (is kind 'crawl) '(par (half-time (loop slab-feet)) (loop (grid (ride "X---X---X---X---"))))
   (if (is kind 'lead-in) '(far (loop (slowed stomp)))
     0))))))))
 (op plays (kind pos) here

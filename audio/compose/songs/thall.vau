@@ -62,12 +62,15 @@
   (if (< n 2) '(g (,d ,(- n 1/4) open) (,(+ d f) 1/4 open))
     '(g (,d 3/4 open) (,(+ d e) 1/4 open) (,d ,(- n 3/2) open) (,(+ d f) 1/2 open))))
 ; ---- The breakdown's own riff ----
-; Four bars on the lowest string, few strokes and each left to ring: said,
-; and said again to another end. (At half its pace a hole is twice as long.)
+; Four bars on the lowest string, more hole than hit: said, and said again
+; to another end. Most are choked dead between their strokes (the hands go
+; on over the hole); some ring.
 (op a-slab () here
-  (let one (pick "X..X....X------." "X.....X.X------." "X..X..X---------" "XX----..X..X----" "X.......X.X-----" "X--.....X--.X---"))
-  (join one (pick "X-----------...." "X..X--------...." "....X---X-------" "X.X.X-------...." "....X.....X-----" "X-----X---------")
-        one (pick "X---------------" "....XXXX....X---" "XXXXXXXX....X---" "X-------X-------" "....X-----------")))
+  (let one (pick "X..X....X......." "X.....X.X......." "X..X..X........." "XX......X..X...." "X.......X.X....." "X--.....X--.X..."
+                 "X..X..X---------" "X.....X.X------." "XX----..X..X----"))
+  (join one (pick "X..............." "X..X............" "........X--....." "X.X.X..........." "......X...X....." "X---------......"
+                  "X-----------...." "X..X--------...." "....X---X-------")
+        one (pick "X---------------" "....XXXX....X---" "XXXXXXXX....X---" "X-------X-------" "........X-------")))
 (op a-slab-hands () here
   '(hands (snare ,(pick "--------X-------" "--------X-------" "--------X-------|--------X---x---"))
     (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------" "X-------X-------|X---X---X---X---"))))

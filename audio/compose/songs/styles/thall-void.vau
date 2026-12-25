@@ -60,7 +60,8 @@
   (if (is kind 'half) '(loop (slowed stomp))
   (if (is kind 'again) '(loop (broken stomp))
   (if (is kind 'slab) '(loop slab-feet)
-  (if (is kind 'crawl) '(half-time (loop slab-feet))
+  ; (Over the crawl's holes, twice as long, a ride goes on.)
+  (if (is kind 'crawl) '(par (half-time (loop slab-feet)) (loop (grid (ride "X---X---X---X---"))))
     0)))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
