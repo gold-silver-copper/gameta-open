@@ -31,7 +31,7 @@
     (kick ,(kicks (pick 4 5 6) 'back))
     (snare ,(snares 'back))
     (clap ,(pick "----X-------X---|----X-----x-X-x-" "----X-----X-----|----X-------X-X-" "----X-------X-x-|----X---x---X---"))
-    (china ,(pick "X---x---X---x---|X-x-X---x-X-x---" "X-x-X-x-X-x-X-x-" "X---X-x-X---X-x-"))))
+    (china ,(pick "X-------X---x---|X-------X-----x-" "X-------X-------" "X-----x-X-------"))))
 
 (op mashcore-slam () here
   '(grid
@@ -78,7 +78,7 @@
   '(grid
     (kick ,(kicks (pick 7 8) 'back))
     (snare ,(pick "X-xxX-x-X-xxX-xx" "xxx-X-xxx-x-X-x-" "X---X-x-X-x-X-xx"))
-    (china "X-x-X-x-X-x-X-x-")))
+    (china "X---x---X---x---")))
 
 (op themes () here
   (let way (progress))
@@ -97,16 +97,18 @@
     (phrase mashcore-rush (reel ,(pick 146 154 160) 0.45 ,(mashcore-rush-pat)))
     (phrase mashcore-air (reel song-bpm 0.4 ,(some-air)))))
 
+; The tune and the organ stand either side of the middle, never far.
 (op a-band (bpm) here
+  (let side (pick 1 -1))
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -14)))
     (bass ,(hire 'long-808 '808-bass 'reese-bass) (level ,(between 4 6)) (room ,(between -24 -18)))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level 2) (room -26))
     (deck tape-deck (level 3) (room ,(between -18 -12)) (echo -18))
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 4)
-      (pan ,(pick 0.2 -0.2 0.35 -0.35)) (room -16) (echo -22))
+      (pan ,(* side 0.12)) (room -16) (echo -22))
     (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level 3)
-      (pan ,(pick -0.4 0.4 -0.25 0.25)) (room -14))
+      (pan ,(* side -0.15)) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'cello 'violin 'viola) (level ,(between -2 1)) (room -10))))
 
 ; The bass hears what is done to the drums' tape, and answers each kind of cut.
@@ -137,7 +139,7 @@
   (if (is kind 'open)
     (if (is how 'alone)
       '(lines (lead ,(mashcore-angular)))
-      '(lines (lead ,(mashcore-angular)) (keys ,(mashcore-organ)) (bass (loop deep))))
+      '(lines (lead (loud -4 ,(mashcore-angular))) (keys (far ,(mashcore-organ)))))
   (if (is kind 'ride)
     '(lines (bass (loop deep)) (lead ,(mashcore-angular)) (keys ,(mashcore-organ)))
   (if (is kind 'build)

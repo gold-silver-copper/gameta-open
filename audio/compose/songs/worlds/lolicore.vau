@@ -116,15 +116,11 @@
 (op lolicore-arp () here
   (pick '(loop figure) '(loop (seq (take 3 (loop figure)) (take 1 (mirror figure)))) '(loop figure)))
 
-(op lolicore-sparkle () here
-  (pick '(loop (far (mirror (high theme))))
-        '(loop (canon 1/2 12 (high theme)))))
-
 (op plays (kind how) here
   (if (is kind 'open)
     (if (is how 'alone)
-      '(lines (lead (loop (high theme))))
-      '(lines (lead (loop (high theme))) (keys ,(lolicore-arp)) (pad ,(lolicore-sparkle))))
+      '(lines (lead (far (loop (high theme)))))
+      '(lines (lead (loud -4 (loop (high theme)))) (keys (far ,(lolicore-arp)))))
   (if (is kind 'ride)
     '(lines (bass (loop deep)) (lead (loop (developed 8 theme))) (keys ,(lolicore-arp)))
   (if (is kind 'build)
@@ -134,7 +130,7 @@
   (if (is kind 'assault)
     '(lines (bass ,(lolicore-sub)) (kick (kick-under drums four (low (low (roots way))))) (lead (band-under drums (loop (double-time (high theme))))))
   (if (is kind 'relief)
-    '(lines (lead (loop (high theme))) (keys (loop (half-time figure))) (pad (loop way)))
+    '(lines (lead (far (loop (high theme)))) (keys (far (loop (half-time figure)))))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(lolicore-arp)) (pad (loop way)))
   (if (is kind 'finale)

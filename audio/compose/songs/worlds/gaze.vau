@@ -66,13 +66,13 @@
     (phrase gaze-float (reel song-bpm 0.3
       (grid (kick ,(pick "X---------------" "X---------x-----" "X-------------x-")) (snare ,(pick "--------X-------" "--------X------x")) (ride "x---x---x---x---"))))
     (phrase gaze-storm (reel song-bpm 0.2
-      (grid (kick "xxxxxxxxxxxxxxxx") (snare ,(pick "X---X---X---X---" "--x---x---x---x-" "x-x-x-x-x-x-x-x-")) (china "x-x-x-x-x-x-x-x-"))))))
+      (grid (kick "xxxxxxxxxxxxxxxx") (snare ,(pick "X---X---X---X---" "--x---x---x---x-" "x-x-x-x-x-x-x-x-")) (china "x---x---x---x---"))))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) (room ,(between -12 -6)))
     (wall ,(hire 'guitar 'scooped 'clean) (level ,(between 2 4)) (pan ,(pick -0.4 -0.55 -0.7)) (room ,(between -8 -3)))
     (sky ,(hire 'guitar 'clean 'scooped) (level ,(between 2 4)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
-    (bass bassgtr (level ,(between 3 5)) (room ,(between -20 -12)))
+    (bass bassgtr (level ,(between 7 8)) (room ,(between -20 -12)))
     (lead ,(hire 'violin 'lead-guitar 'flute 'viola) (level 4) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (held ,(hire 'air-pads 'pad 'tonewheels) (level ,(between -4 0)) (room -3))
     (deck tape-deck (level ,(between 0 2)) (room ,(between -8 -2)))))
@@ -84,7 +84,7 @@
   (if (is kind 'assault) '(loop gaze-storm)
   (if (is kind 'close) (if (is how 'fade) '(loop gaze-lift) 0)
     '(loop gaze-lift))))))))
-; The wall is the chords picked high and fast, wherever there are drums or
+; The wall is the chords picked fast, the sky the same an octave up, wherever there are drums or
 ; not; the line is said above it whole, or far off. Three hard jobs: a
 ; switch is the wall on the blast, its bass on the kick and the line said
 ; plainly; an assault is the wall in a storm, four bars with no
@@ -92,8 +92,9 @@
 ; ride's drums come home, the printed line above and the live one held half
 ; as fast under it.
 (op plays (kind how) here
-  (let wall '(loop (pulse "xxxxxxxxxxxxxxxx" (high way))))
-  (let sky '(loop (pulse "xxxxxxxxxxxxxxxx" (high (high way)))))
+  (let wall '(loop (pulse "xxxxxxxxxxxxxxxx" way)))
+  ; (The sky is behind it: softer, its top gone.)
+  (let sky '(loud -5 (dark 0.6 (loop (pulse "xxxxxxxxxxxxxxxx" (high way))))))
   (if (is kind 'open)
     (if (is how 'cold) '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (lead (loop theme)))
     (if (is how 'wall) '(lines (wall (build 4 ,wall)))
