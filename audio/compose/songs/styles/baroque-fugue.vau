@@ -181,11 +181,11 @@
 ; The fourth, the fifth and home; or home at once, and the fourth heard once
 ; more over the held tonic; or by way of the sixth.
 (op fg-end (plan hot) here
-  (let which (pick '(e (chords (4 1) (5 1 major) (1 2 major)) (tune (4 4) (5 4) (1 8)))
-                   '(e (chords (2 1/2) (5 1/2 major) (1 1) (4 1) (1 1 major)) (tune (4 2) (5 2) (1 12)))
-                   '(e (chords (6 1/2) (4 1/2) (1 1/2) (5 1/2 major) (1 2 major)) (tune (6 2) (4 2) (5 4) (1 8)))
-                   '(e (chords (4 1/2) (2 1/2) (5 1 major) (1 1) (4 1/2) (5 1/2 major) (1 1 major)) (tune (4 4) (5 4) (1 12)))))
-  '(stretch 4 close ,hot ,(nth which 1) (s)
+  (let which (pick '(e (chords (4 1) (5 1 major) (1 2 major)) (tune (4 4) (5 4) (1 8)) 4)
+                   '(e (chords (2 1/2) (5 1/2 major) (1 1) (4 1) (1 1 major)) (tune (4 2) (5 2) (1 12)) 4)
+                   '(e (chords (6 1/2) (4 1/2) (1 1/2) (5 1/2 major) (1 2 major)) (tune (6 2) (4 2) (5 4) (1 8)) 4)
+                   '(e (chords (4 1/2) (2 1/2) (5 1 major) (1 1) (4 1/2) (5 1/2 major) (1 1 major)) (tune (4 4) (5 4) (1 12)) 5)))
+  '(stretch ,(nth which 3) close ,hot ,(nth which 1) (s)
      (block ,@(fg-key plan 'home) ,(nth which 1)
        ,@(fg-parts (nth plan 4) 1 'bass '(given (free ,(nth which 2)) ,(nth which 2)) 'nobody 'free 'nobody))))
 ; Over the held fifth the first bar is tried on the tonic and on each step

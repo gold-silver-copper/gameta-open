@@ -950,7 +950,35 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 format!("Q4 {kind} parts moved by octaves in {moved:.2} {first:?}"),
             );
         }
+        if g.book == "baroque" {
+            // (A ground shorter than its section leaves it bare; one longer
+            // loses its last chord.)
+            let ends = share(&of.played, |p| {
+                let chords = p.song.music.events.iter().filter_map(|e| match e.what {
+                    What::Stands(c) => Some((e.at, c.root)),
+                    _ => None,
+                });
+                let last = chords.max_by_key(|c| c.0);
+                last.is_some_and(|c| (c.1 - p.song.key).rem_euclid(12) == 0)
+            });
+            check(
+                ends == 1.0,
+                format!("B6 {kind} stands on its tonic at the end {ends:.2}"),
+            );
+        }
         if kind == "concerto" {
+            let bare = share(&of.played, |p| {
+                let parts = parts(&p.song);
+                let keys = parts.get("keys").map_or(&[][..], |k| k);
+                sections_of(&p.song).iter().any(|(_, from, to)| {
+                    let late = to - (to - from) / 4.0;
+                    !(keys.iter()).any(|n| (late - 1e-6..*to).contains(&n.0.to_f64()))
+                })
+            });
+            check(
+                bare == 0.0,
+                format!("B7 concertos whose keys fall silent in a section {bare:.2}"),
+            );
             let home = share(&of.played, |p| {
                 let bass = parts(&p.song).get("bass").and_then(|b| b.last().copied());
                 bass.is_some_and(|b| (b.2.round() as i32 - p.song.key).rem_euclid(12) == 0)

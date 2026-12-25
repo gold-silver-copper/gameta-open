@@ -78,7 +78,9 @@
     (phrase way ,(nth plan 10))
     (phrase short-way ,(nth plan 12))
     (phrase fifth-way (with ,@(ct-fifth plan) way))
-    (phrase other-way (with ,@(ct-other plan) short-way))))
+    (phrase fifth-short-way (with ,@(ct-fifth plan) short-way))
+    (phrase other-way (with ,@(ct-other plan) way))
+    (phrase other-short-way (with ,@(ct-other plan) short-way))))
 (op a-band (plan) here
   '(players
     (solo ,(hire 'oboe 'trumpet 'flute 'clarinet 'violin) (level ,(between 2 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)))
@@ -97,7 +99,8 @@
   (let key-of (if (is spot 'fifth) '(k ,(mod (+ tonic 7) 12) ,(nth plan 2))
     (if (is spot 'other) '(k ,(mod (+ tonic (eval (nth plan 4) here)) 12) ,(nth plan 5)) '(k ,tonic ,(nth plan 2)))))
   '(stretch ,(if whole 8 4) ,role ,hot
-     ,(if (is spot 'fifth) 'fifth-way (if (is spot 'other) 'other-way (if whole 'way 'short-way)))
+     ,(if (is spot 'fifth) (if whole 'fifth-way 'fifth-short-way)
+        (if (is spot 'other) (if whole 'other-way 'other-short-way) (if whole 'way 'short-way)))
      (block ,@key-of ,(nth plan (if whole 10 12))
        (violins (given ,(if (is spot 'fifth) '(with ,@(ct-fifth plan) ,says) (if (is spot 'other) '(with ,@(ct-other plan) ,says) says)) ,notes))
        (violas free) (bass ,manner))))
