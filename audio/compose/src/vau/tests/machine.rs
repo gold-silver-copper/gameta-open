@@ -4,10 +4,10 @@
 //! the tape, and stairs. (The marks were fixed before any result:
 //! ~/code/notes/gameta-open/vau/better/machine.md.)
 
-use crate::vau::books;
 use crate::vau::music::{Event, What};
 use crate::vau::read::{Form, Node, read};
 use crate::vau::tape::{How, heads};
+use crate::vau::{books, told};
 use std::collections::{BTreeMap, BTreeSet};
 use synth::tape::Speed;
 
@@ -254,4 +254,35 @@ fn air_comes_soon_after_the_first_drop() {
         }
     }
     assert!(late.len() * 10 <= SONGS.count(), "{late:?}");
+}
+
+/// In a metre of less than four a bar's last edit is still at its end: the
+/// bar is shorter, not cut off.
+#[test]
+fn a_shorter_bar_keeps_the_edit_at_its_end() {
+    for (meter, end) in [("3/4", 12), ("7/8", 14)] {
+        let text = format!(
+            "(use \"editor\")
+(phrase amen (reel 150 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\"))))
+(phrase cutting '(ways roll))
+(song t (bpm 170) (key d minor) (meter {meter}) (players (drums tight-kit))
+  (section 8 rise (drums (cut-up cutting (loop amen))))
+  (section 8 full (drums (loop amen))))"
+        );
+        for seed in 1..12 {
+            let text = text.replace("(bpm 170)", &format!("(bpm 170) (seed {seed})"));
+            let (_, told) = told("page", &text, books::shelf, false).unwrap();
+            let ends: BTreeSet<i64> = (told.iter())
+                .filter_map(|t| t.wrote.as_ref())
+                .filter(|(said, _)| said.starts_with("(tightening "))
+                .flat_map(|(_, wrote)| placed(wrote))
+                .filter_map(|p| p.split_whitespace().nth(2).map(str::to_owned))
+                .map(|q| match q.split_once('/') {
+                    Some((a, b)) => 16 * a.parse::<i64>().unwrap() / b.parse::<i64>().unwrap(),
+                    None => 16 * q.parse::<i64>().unwrap(),
+                })
+                .collect();
+            assert_eq!(ends.last(), Some(&end), "{meter} {seed}: {ends:?}");
+        }
+    }
 }
