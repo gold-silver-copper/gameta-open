@@ -1244,6 +1244,40 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     assert!(forms.len() >= 5, "songs switch up in ways of their own");
 }
 
+/// What comes nearer or goes away goes on as it does so: the same notes at
+/// the same times as if it stood still, only nearer or further.
+#[test]
+fn what_comes_and_goes_does_not_begin_again() {
+    let played = |how: &str| -> Vec<(i64, i64)> {
+        let text = format!(
+            "(phrase line (tune (1 2) (2 2) (3 2) (4 2) (5 2) (4 2) (3 2) (2 2) (1 2) (3 2) (5 2) (6 2) (7 2) (5 2) (2 2) (1 2)))
+(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 8 quiet (lead {how}))
+  (section 4 quiet (lead (loop line))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let mut all: Vec<(i64, i64)> = (s.music.events.iter())
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } if e.at < Q::bars(8) => {
+                    Some(((e.at.to_f64() * 64.0).round() as i64, pitch.round() as i64))
+                }
+                _ => None,
+            })
+            .collect();
+        all.sort_unstable();
+        all
+    };
+    let still = played("(loop line)");
+    assert_eq!(still.len(), 16);
+    for how in [
+        "(build 4 (loop line))",
+        "(leave 4 (loop line))",
+        "(leave 2 line)",
+    ] {
+        assert_eq!(played(how), still, "{how}");
+    }
+}
+
 #[test]
 fn no_song_is_cut_short() {
     for genre in GENRES {
