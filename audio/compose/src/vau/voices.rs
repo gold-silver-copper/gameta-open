@@ -108,10 +108,25 @@ fn seat(who: &str) -> i32 {
     match who {
         "solo" => 79,
         "treble" | "violins" => 76,
-        "alto" | "violas" => 67,
+        "alto" => 67,
+        "violas" => 62,
         "tenor" | "cellos" => 57,
         "bass" => BASS,
         _ => 64,
+    }
+}
+
+/// What everyone who may be hired for such a seat can play: an alto may be
+/// an oboe or a clarinet, a second violin's part a horn's. (A part with a
+/// note out of reach is moved an octave whole, onto its neighbour.)
+fn within(seat: i32) -> (i32, i32) {
+    match seat {
+        76 => (60, 86),
+        67 => (58, 81),
+        62 => (50, 77),
+        57 => (43, 70),
+        BASS => (31, 57),
+        _ => (0, 127),
     }
 }
 
@@ -230,6 +245,10 @@ impl<'a> Desk<'a> {
         } else {
             0.05 * far as f32
         };
+        let (lowest, highest) = within(self.seat);
+        if !self.inverts && !(lowest..=highest).contains(&p) {
+            own += 25.0;
+        }
         let chord = self.under.chord.get(t).copied().unwrap_or(0xFFF);
         let third = self.under.third.get(t).copied().unwrap_or(0);
         if !has(chord, p) {

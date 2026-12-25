@@ -160,18 +160,24 @@ struct Played {
     page: String,
     song: play::Song,
     said: Vec<String>,
+    /// Whose part the engine had to move by octaves.
+    moved: Vec<String>,
     seconds: f64,
 }
 
 fn played(g: &'static Genre, d: Draw, number: u64) -> Result<Played, String> {
     let page = written(g, d, number)?;
     let s = song("page", &page, shelf_for(g, d)).map_err(|e| format!("{number}: {e}"))?;
+    play::MOVED.lock().unwrap().clear();
     let (score, said) = play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
+    let mut moved = std::mem::take(&mut *play::MOVED.lock().unwrap());
+    moved.retain(|m| m.contains("is played"));
     let seconds = score.chart.end.to_f64() * 240.0 / score.chart.bpm.get();
     Ok(Played {
         page,
         song: s,
         said,
+        moved,
         seconds,
     })
 }
@@ -934,6 +940,15 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 check(most <= 0.4, format!("V {kind} {what}: commonest {most:.2}"));
             }
             println!("V {kind} {what}: {n} different, commonest {most:.2}");
+        }
+        if g.book == "baroque" {
+            let moved = share(&of.played, |p| !p.moved.is_empty());
+            let first = of.played.iter().find_map(|p| p.moved.first());
+            // (A soloist's phrase may be; a voice among others crowds one.)
+            check(
+                kind == "concerto" || moved <= 0.05,
+                format!("Q4 {kind} parts moved by octaves in {moved:.2} {first:?}"),
+            );
         }
         if kind == "concerto" {
             let home = share(&of.played, |p| {
