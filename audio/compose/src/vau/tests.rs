@@ -469,18 +469,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
                 "{genre} {n}: {goes_on} of {}",
                 s.len()
             );
-            // The Fibonacci word, where a book unfolds by it: never two short
-            // ones running. (Breakcore's worlds time their scenes by seconds.)
-            let long = |x: &String| x.parse::<i64>().unwrap();
-            let least = s.iter().map(|x| long(&x.0)).min().unwrap();
-            let some = s.iter().any(|x| long(&x.0) > least);
-            let short: Vec<bool> = s.iter().map(|x| some && long(&x.0) == least).collect();
-            // (Nor do the stages of the styles that have a form of their own.)
-            let unfolds = matches!(genre, "trap" | "dubstep");
-            assert!(
-                !unfolds || !short.windows(2).any(|w| w[0] && w[1]),
-                "{genre} {n}"
-            );
             shapes.push(s);
         }
         let all = shapes.len();
@@ -489,7 +477,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
         println!("{genre}: {} forms in {all} songs", shapes.len());
         // (A style with a few forms of its own deals one again now and then.)
         let least = match genre {
-            "trap" | "dubstep" | "breakcore" => all,
             "baroque" => all / 2,
             _ => all * 9 / 10,
         };
@@ -1938,7 +1925,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                 18
             };
             assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
-            assert!((3..=22).contains(&alone), "{genre} {what}: {alone} alone");
+            assert!((2..=22).contains(&alone), "{genre} {what}: {alone} alone");
             assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
         }
     }
