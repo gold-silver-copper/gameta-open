@@ -124,7 +124,7 @@
   (if (is kind 'finale)
     (if (is how 'home)
       '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop (high other-theme))) (held (loop (low way))))
-      '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop (after 2 (mirror theme)))) (held (loop (low way)))))
+      '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (after 2 (loop (mirror theme)))) (held (loop (low way)))))
   (if (is kind 'open)
     (if (is how 'cold) '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff))
     (if (is how 'alone) '(lines (guitars (loop metal-alone)))

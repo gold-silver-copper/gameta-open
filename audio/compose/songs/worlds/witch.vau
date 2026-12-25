@@ -68,7 +68,7 @@
 ; the live one held half as fast, the answer under it.
 (op plays (kind how) here
   (let call '(lead (loop (far theme))))
-  (let answer '(answer (loop (after 2 (low (mirror theme))))))
+  (let answer '(answer (after 2 (loop (low (mirror theme))))))
   (if (is kind 'open)
     (if (is how 'cold) '(lines ,call (bass (loop deep)))
       (if (is how 'alone) '(lines (lead (far theme)))
