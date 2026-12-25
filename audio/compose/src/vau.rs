@@ -161,11 +161,14 @@ pub struct Beat {
     pub what: Sound,
 }
 
+/// From one bar to another, and who is silent there (none: everyone).
+type Silence = (f64, f64, Option<Rc<[Rc<str>]>>);
+
 /// Every stroke and note of a song in time, but those while everyone, or
 /// that player, is silent.
 fn sounds(song: &Song) -> Result<Vec<Beat>, crate::pattern::time::Refused> {
     use music::{Music, What};
-    let mut silent: Vec<(f64, f64, Option<Rc<[Rc<str>]>>)> = Vec::new();
+    let mut silent: Vec<Silence> = Vec::new();
     for e in &song.music.events {
         let who = match &e.what {
             What::Hush => None,
@@ -181,7 +184,7 @@ fn sounds(song: &Song) -> Result<Vec<Beat>, crate::pattern::time::Refused> {
         let events: Vec<music::Event> = song.music.events.iter().filter(own).cloned().collect();
         let stomps = matches!(p.instrument, play::Instrument::Gabber(_));
         let heard = |at: f64| {
-            let hush = |(a, b, who): &(f64, f64, Option<Rc<[Rc<str>]>>)| {
+            let hush = |(a, b, who): &Silence| {
                 *a <= at && at < *b && who.as_ref().is_none_or(|w| w.contains(&p.name))
             };
             !silent.iter().any(hush)
