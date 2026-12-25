@@ -967,6 +967,24 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 ends == 1.0,
                 format!("B6 {kind} stands on its tonic at the end {ends:.2}"),
             );
+            let held = share(&of.played, |p| {
+                let voices = [
+                    "treble", "alto", "tenor", "violins", "violas", "cellos", "bass",
+                ];
+                parts(&p.song)
+                    .iter()
+                    .filter(|(who, _)| voices.contains(&who.as_str()))
+                    .all(|(_, notes)| {
+                        notes.last().is_some_and(|n| {
+                            let on = (n.2.round() as i32 - p.song.key).rem_euclid(12);
+                            matches!(on, 0 | 3 | 4 | 7) && n.1 >= Q::ratio::<1, 2>()
+                        })
+                    })
+            });
+            check(
+                held == 1.0,
+                format!("B8 {kind} ends with every voice holding its tonic chord {held:.2}"),
+            );
         }
         if kind == "concerto" {
             let bare = share(&of.played, |p| {
