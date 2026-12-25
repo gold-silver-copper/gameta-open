@@ -241,10 +241,9 @@ fn swapping_two_quarters_at_five_hz_fails_even_at_constant_mean_light() {
     }
 }
 
-/// The busiest 20 consecutive seconds by real note and drum onsets, of ten
-/// songs per station. No dependence on the particular style or arrangement.
-fn densest(genre: &'static str) -> (Page, f64) {
-    (58000..58010)
+/// The busiest 20 consecutive seconds by real note and drum onsets.
+fn densest(genre: &'static str, numbers: impl Iterator<Item = u64>) -> (Page, f64) {
+    numbers
         .map(|number| {
             let piece = compose::vau::piece(genre, number)
                 .unwrap_or_else(|e| panic!("{genre} {number}: {e}"));
@@ -272,38 +271,55 @@ fn densest(genre: &'static str) -> (Page, f64) {
 
 #[test]
 fn dense_playback_does_not_flash_a_quarter_screen_more_than_three_times_a_second() {
+    for genre in GENRES {
+        let (page, at) = densest(genre, 58000..58010);
+        check_window(genre, page, at, false);
+    }
+}
+
+#[test]
+fn unfolded_breakcore_does_not_flash_a_quarter_screen() {
+    // Dense expansions where moving every row of code together crossed the limit.
+    for number in [
+        74009, 74048, 74025, 74015, 74052, 74039, 74055, 74028, 74031, 74013,
+    ] {
+        let (page, at) = densest("breakcore", std::iter::once(number));
+        check_window("breakcore", page, at, true);
+    }
+}
+
+fn check_window(genre: &'static str, page: Page, at: f64, unfolded: bool) {
     let mut terminal = Terminal::new(TestBackend::new(COLS as u16, ROWS as u16)).unwrap();
     let area = pixels(Rect::new(0, 0, COLS as u16, ROWS as u16));
     let [r, g, b, _] = gpu::rgb(ink::PAPER).encoded();
     let paper = lum([r, g, b]);
-    for genre in GENRES {
-        let (page, at) = densest(genre);
-        let mut view = View::new(Selection::Genre(genre), Arc::new(page));
-        let step = view.page.bars / (view.page.seconds() * FPS as f64);
-        let mut screen = Screen::new();
-        // Exercise the level-dependent decorations at full strength without
-        // synthesizing minutes of audio. The beats and scroll are real.
-        view.player_levels = vec![1.; view.page.players.len()];
-        view.level = 1.;
-        for f in 0..SECONDS * FPS {
-            view.bar = at + f as f64 * step;
-            view.listen(1. / FPS as f32);
-            let frame = terminal.draw(|fr| view.draw(fr)).unwrap();
-            let mut below = Paint::new(area, 1.);
-            let mut above = Paint::new(area, 1.);
-            view.under(&pixels, &mut below);
-            view.over(&pixels, &mut above);
-            screen.pixels.fill(paper);
-            screen.layer(&below);
-            screen.text(&view, frame.buffer);
-            screen.layer(&above);
-            let count = screen.flashing(f);
-            assert!(
-                count * 4 < AREA,
-                "{:?} bar {:.3}: {count}/{AREA} samples flashing",
-                view.page.tune,
-                view.bar
-            );
-        }
+
+    let mut view = View::new(Selection::Genre(genre), Arc::new(page));
+    view.unfolded = unfolded;
+    let step = view.page.bars / (view.page.seconds() * FPS as f64);
+    let mut screen = Screen::new();
+    // Exercise the level-dependent decorations at full strength without
+    // synthesizing minutes of audio. The beats and scroll are real.
+    view.player_levels = vec![1.; view.page.players.len()];
+    view.level = 1.;
+    for f in 0..SECONDS * FPS {
+        view.bar = at + f as f64 * step;
+        view.listen(1. / FPS as f32);
+        let frame = terminal.draw(|fr| view.draw(fr)).unwrap();
+        let mut below = Paint::new(area, 1.);
+        let mut above = Paint::new(area, 1.);
+        view.under(&pixels, &mut below);
+        view.over(&pixels, &mut above);
+        screen.pixels.fill(paper);
+        screen.layer(&below);
+        screen.text(&view, frame.buffer);
+        screen.layer(&above);
+        let count = screen.flashing(f);
+        assert!(
+            count * 4 < AREA,
+            "{:?} bar {:.3}: {count}/{AREA} samples flashing",
+            view.page.tune,
+            view.bar
+        );
     }
 }
