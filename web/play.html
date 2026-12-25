@@ -35,11 +35,15 @@
   // page make sound only after one.
   const by = (id) => document.getElementById(id);
   const say = (text) => { by('say').textContent = text; };
+  // Stamped by web/build.sh so game.js (cached longer by CDNs) and game_bg.wasm
+  // always load from the same build.
+  const ver = '__BUILD_HASH__';
+  const bust = ver.startsWith('__') ? '' : `?v=${ver}`;
   const folder = location.pathname.replace(/index\.html$/, '').split('/').filter(Boolean).pop();
   const args = location.search.replace(/^\?/, '').split('&').filter(Boolean).map(decodeURIComponent);
   const same = (p) => p.package === folder && (p.args ?? []).join(' ') === args.join(' ');
 
-  fetch('../programs.json').then((r) => r.json()).then((all) => {
+  fetch(`../programs.json${bust}`).then((r) => r.json()).then((all) => {
     const p = all.find(same) ?? all.find((p) => p.package === folder);
     if (!p) return;
     document.title = by('title').textContent = p.title;
@@ -75,7 +79,7 @@
   }, true);
 
   async function load() {
-    const answer = await fetch('./game_bg.wasm');
+    const answer = await fetch(`./game_bg.wasm${bust}`);
     if (!answer.ok) throw new Error(`the program did not load (${answer.status})`);
     const size = Number(answer.headers.get('content-length'));
     const packed = answer.headers.get('content-encoding');
@@ -97,7 +101,7 @@
       const draws = navigator.gpu || document.createElement('canvas').getContext('webgl2');
       if (!draws) throw new Error('This needs WebGL2 or WebGPU, and this browser offers neither.');
       say('Loading');
-      const { default: start } = await import('./game.js');
+      const { default: start } = await import(`./game.js${bust}`);
       const program = await load();
       by('game').focus();
       await start({ module_or_path: program });

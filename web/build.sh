@@ -32,6 +32,7 @@ for package in "$@"; do
     "target/wasm32-unknown-unknown/web/$bin.wasm"
   "$opt" -O3 --all-features -o "$out/game.opt" "$out/game_bg.wasm"
   mv "$out/game.opt" "$out/game_bg.wasm"
-  cp web/play.html "$out/index.html"
+  hash=$(sha256sum "$out/game.js" "$out/game_bg.wasm" | sha256sum | cut -c1-12)
+  sed "s/__BUILD_HASH__/$hash/g" web/play.html > "$out/index.html"
   ls -l "$out"
 done
