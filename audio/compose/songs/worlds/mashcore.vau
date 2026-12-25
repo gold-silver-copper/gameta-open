@@ -94,7 +94,8 @@
     (phrase other-deep (pulse ,jpat (roots (low (low (low other-way))))))
     (phrase mashcore-groove (reel ,(pick 150 156 162) 0.35 ,(mashcore-break)))
     (phrase mashcore-stomp (reel ,(pick 146 154 160) 0.45 ,(mashcore-slam)))
-    (phrase mashcore-rush (reel ,(pick 146 154 160) 0.45 ,(mashcore-rush-pat)))))
+    (phrase mashcore-rush (reel ,(pick 146 154 160) 0.45 ,(mashcore-rush-pat)))
+    (phrase mashcore-air (reel song-bpm 0.4 ,(some-air)))))
 
 (op a-band (bpm) here
   '(players
@@ -112,13 +113,14 @@
 (op mashcore-sub () here '(sub-under drums (loop deep)))
 
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
-; as fast; an assault a rush; the finale the first break home.
+; as fast; an assault a rush; the finale the first break home. In the air
+; after a drop there is hardly a drum.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop mashcore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop mashcore-groove))
   (if (is kind 'switch) '(loop mashcore-stomp)
   (if (is kind 'assault) '(loop mashcore-rush)
-  (if (is kind 'relief) '(half-time (loop mashcore-stomp))
+  (if (is kind 'relief) '(loop mashcore-air)
   (if (is kind 'bridge) '(loop mashcore-groove)
     '(loop mashcore-groove))))))))
 
@@ -141,7 +143,7 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(mashcore-organ)) (pad (loop (pulse "X..x..X..x..X..." way))))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
+    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
   (if (is kind 'assault)
     '(lines (bass ,(mashcore-sub)) (kick (kick-under drums gallop (low (low (roots way))))) (keys (band-under drums ,(mashcore-organ))))
   (if (is kind 'relief)

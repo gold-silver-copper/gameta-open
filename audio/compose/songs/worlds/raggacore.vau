@@ -88,7 +88,8 @@
     (phrase other-deep (pulse ,bpat (bottom (low (low (low other-way))))))
     (phrase raggacore-groove (reel ,(pick 134 138 142) 0.4 ,(raggacore-amen)))
     (phrase raggacore-stomp (reel ,(pick 130 134 138) 0.45 ,(raggacore-steppers)))
-    (phrase raggacore-rush (reel ,(pick 130 134 138) 0.45 ,(raggacore-rush-pat)))))
+    (phrase raggacore-rush (reel ,(pick 130 134 138) 0.45 ,(raggacore-rush-pat)))
+    (phrase raggacore-air (reel song-bpm 0.4 ,(some-air)))))
 
 (op a-band (bpm) here
   '(players
@@ -106,13 +107,14 @@
 (op raggacore-sub () here '(sub-under drums (loop deep)))
 
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
-; as fast; an assault a rush; the finale the first break home.
+; as fast; an assault a rush; the finale the first break home. In the air
+; after a drop there is hardly a drum.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop raggacore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop raggacore-groove))
   (if (is kind 'switch) '(loop raggacore-stomp)
   (if (is kind 'assault) '(loop raggacore-rush)
-  (if (is kind 'relief) '(half-time (loop raggacore-stomp))
+  (if (is kind 'relief) '(loop raggacore-air)
   (if (is kind 'bridge) '(loop raggacore-stomp)
     '(loop raggacore-groove))))))))
 
@@ -134,7 +136,7 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(raggacore-skank)) (pad (moving 0.6 (loop (low way)))))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (keys ,(raggacore-skank)) (lead (loop theme)))
+    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (keys ,(raggacore-skank)) (lead (loop theme)))
   (if (is kind 'assault)
     '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (pulse (struck snare (their drums)) (loop way)))))
   (if (is kind 'relief)

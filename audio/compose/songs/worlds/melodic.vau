@@ -90,7 +90,8 @@
                             '(pulse ,bpat (roots (low (low (low other-way))))))))))
     (phrase melodic-groove (reel ,(pick 140 146 152) 0.2 ,(melodic-break)))
     (phrase melodic-stomp (reel ,(pick 136 142 148) 0.2 ,(melodic-half)))
-    (phrase melodic-rush (reel ,(pick 136 142 148) 0.2 ,(melodic-rush-pat)))))
+    (phrase melodic-rush (reel ,(pick 136 142 148) 0.2 ,(melodic-rush-pat)))
+    (phrase melodic-air (reel song-bpm 0.4 ,(some-air)))))
 
 (op a-band (bpm) here
   '(players
@@ -108,13 +109,14 @@
 (op melodic-sub () here '(sub-under drums (loop deep)))
 
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
-; as fast; an assault a rush; the finale the first break home.
+; as fast; an assault a rush; the finale the first break home. In the air
+; after a drop there is hardly a drum.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop melodic-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop melodic-groove))
   (if (is kind 'switch) '(loop melodic-stomp)
   (if (is kind 'assault) '(loop melodic-rush)
-  (if (is kind 'relief) '(half-time (loop melodic-stomp))
+  (if (is kind 'relief) '(loop melodic-air)
   (if (is kind 'bridge) '(loop melodic-stomp)
     '(loop melodic-groove))))))))
 
@@ -138,7 +140,7 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (pad (moving 0.7 (loop way))) (keys ,(melodic-comp)))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (pad (loop (low way))) (lead ,(melodic-sing)))
+    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (pad (loop (low way))) (lead ,(melodic-sing)))
   (if (is kind 'assault)
     '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (loop (pulse "X-----x-----x---" way)))))
   (if (is kind 'relief)

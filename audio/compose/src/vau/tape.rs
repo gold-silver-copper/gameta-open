@@ -264,7 +264,7 @@ const BRAKE: f32 = 1.6;
 
 /// The tape under the start of `m`, braked to a stop over all of it.
 pub fn braked(m: &Music, by: &At) -> R<Music> {
-    held(m, How::Brakes(BRAKE), by)
+    moved(m, How::Brakes(BRAKE), by)
 }
 
 /// The most points a hand's way over a tape has: what a deck takes.
@@ -291,14 +291,14 @@ pub fn scratched(m: &Music, speeds: &[f32], by: &At) -> R<Music> {
     if (0..=64).any(|k| way.integral(f64::from(k) / 64.0) < -1e-6) {
         return refuse("a hand cannot pull tape back past where it was put down");
     }
-    moved(m, way, by)
+    moved(m, How::Moves(way), by)
 }
 
 /// The tape under the start of `m`, its pitch sliding through these
 /// semitones, evenly over all of it.
 pub fn slid(m: &Music, semis: &[f32], by: &At) -> R<Music> {
     match Glide::new(&spread(semis)) {
-        Ok(g) => moved(m, Speed::Glide(g), by),
+        Ok(g) => moved(m, How::Moves(Speed::Glide(g)), by),
         Err(_) => refuse(format!(
             "a slide goes through 2 to {POINTS} pitches, 48 either way"
         )),
@@ -307,13 +307,13 @@ pub fn slid(m: &Music, semis: &[f32], by: &At) -> R<Music> {
 
 /// A hand on the tape under the start of `m`: where there is none, only a
 /// silence, it moves nothing.
-fn moved(m: &Music, way: Speed, by: &At) -> R<Music> {
+fn moved(m: &Music, how: How, by: &At) -> R<Music> {
     let tape = |e: &Event| matches!(e.what, What::Read(_));
     let none = !m.events.iter().any(|e| tape(e) && e.at == Q::ZERO);
     if none && m.events.iter().all(tape) {
         return Ok(Music::rest(m.len.0));
     }
-    held(m, How::Moves(way), by)
+    held(m, how, by)
 }
 
 /// The tape under the start of `m`, one gesture over all of it.
@@ -549,19 +549,25 @@ pub fn edits(kind: &str, m: &Music) -> R<String> {
         }
     }
     let steps = m.len.0.times(16)?.floor().max(0);
+    // (Where any head is on any tape.)
+    let mut taped = vec![false; steps as usize];
+    for e in m.events.iter().filter(|e| matches!(e.what, What::Read(_))) {
+        let to = e.at.plus(e.len)?.times(16)?;
+        let mut i = e.at.times(16)?.floor().max(0);
+        while Q::bars(i) < to {
+            if let Some(t) = taped.get_mut(i as usize) {
+                *t = true;
+            }
+            i += 1;
+        }
+    }
     let mut out = String::new();
     let mut was = false;
     for i in 0..steps {
         let (a, b) = (Q::sixteenths(i), Q::sixteenths(i + 1));
         let any = |of: &[(Q, Q)]| of.iter().any(|s| s.0 < b && s.1 > a);
-        let hole = matches!(kind, "hole" | "any") && {
-            let there = |e: &Event| {
-                matches!(e.what, What::Read(_))
-                    && e.at < b
-                    && e.at.plus(e.len).is_ok_and(|end| end > a)
-            };
-            !m.events.iter().any(there)
-        };
+        let hole =
+            matches!(kind, "hole" | "any") && !taped.get(i as usize).copied().unwrap_or(false);
         let now = any(&spans) || hole;
         // (One begun where another ended is another.)
         let new = !was || spans.iter().any(|s| s.0 >= a && s.0 < b && a > Q::ZERO);
@@ -601,6 +607,9 @@ pub fn strokes(m: &Music) -> R<Vec<(f64, Drum, f32)>> {
     const FINE: f64 = 1.0 / 256.0;
     const HAIR: f64 = 1e-6;
     let mut out = Vec::new();
+    // (Each reel's own, on their slices' lines: that is where a head finds
+    // them.)
+    let mut reels: Vec<(Rc<Taken>, Vec<(f64, Drum, f32)>)> = Vec::new();
     for e in &m.events {
         let r = match &e.what {
             What::Hit { drum, vel, .. } => {
@@ -611,20 +620,25 @@ pub fn strokes(m: &Music) -> R<Vec<(f64, Drum, f32)>> {
             _ => continue,
         };
         let (at, len) = (e.at.to_f64(), e.len.to_f64());
-        // (On its slice's line: that is where a head finds it.)
-        let own = strokes(&r.reel.music)?;
-        let own = own
-            .iter()
-            .map(|(s, d, v)| ((16.0 * s + 0.01).floor() / 16.0, *d, *v));
+        let known = match reels.iter().position(|x| x.0.name == r.reel.name) {
+            Some(k) => k,
+            None => {
+                let line = |s: f64| (16.0 * s + 0.01).floor() / 16.0;
+                let own = strokes(&r.reel.music)?.into_iter();
+                let own = own.map(|(s, d, v)| (line(s), d, v)).collect();
+                reels.push((r.reel.clone(), own));
+                reels.len() - 1
+            }
+        };
+        let own = reels.get(known).map_or(&[][..], |x| x.1.as_slice());
         let cue = r.cue as f64 / 16.0;
         if let How::Moves(_) = r.how {
             let place = |t: f64| -> R<f64> {
                 let t = grained(if r.back { len - t } else { t })?;
                 Ok(cue + r.reach(r.into.plus(t)?)?.to_f64())
             };
-            let own: Vec<_> = own.collect();
             let mut was = place(0.0)?;
-            for (line, d, v) in &own {
+            for (line, d, v) in own {
                 if (line - was).abs() < HAIR {
                     out.push((at, *d, *v));
                 }
@@ -633,7 +647,7 @@ pub fn strokes(m: &Music) -> R<Vec<(f64, Drum, f32)>> {
             for k in 1..=n {
                 let t = (k as f64 * FINE).min(len);
                 let now = place(t)?;
-                for (line, d, v) in &own {
+                for (line, d, v) in own {
                     let onward = was + HAIR < *line && *line <= now + HAIR;
                     let back = now - HAIR <= *line && *line < was - HAIR;
                     if (onward || back) && t < len - HAIR {
@@ -654,7 +668,7 @@ pub fn strokes(m: &Music) -> R<Vec<(f64, Drum, f32)>> {
             };
             let when = way / speed.max(1e-6);
             if when > -HAIR && when < len - HAIR {
-                out.push((at + when.max(0.0), d, v));
+                out.push((at + when.max(0.0), *d, *v));
             }
         }
     }

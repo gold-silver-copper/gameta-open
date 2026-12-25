@@ -734,7 +734,7 @@ const HANDS: [&str; 7] = [
 fn a_hand_on_the_tape_can_be_cut_and_turned_like_any_read() {
     for (k, hand) in HANDS.iter().enumerate() {
         for from in ["0", "1/4", "5/16"] {
-            let text = hand.replace('X', &format!("(skip {from} {REEL})"));
+            let text = hand.replace('X', &format!("(take 1/2 (skip {from} {REEL}))"));
             let m = music(&format!("(within 1/2 {text})"));
             for n in 1..24 {
                 let at = m.len.0.times(n).unwrap().over(Q::bars(24)).unwrap();
@@ -757,19 +757,19 @@ fn a_hand_on_the_tape_can_be_cut_and_turned_like_any_read() {
 fn a_scratch_strikes_a_drum_on_the_way_there_and_on_the_way_back() {
     let snare = "(reel 120 0 (grid (snare \"-X--------------\")))";
     let struck = |how: &str| {
-        crate::vau::tape::strokes(&music(&format!("(within 1/2 ({how} {snare}))")))
+        crate::vau::tape::strokes(&music(&format!("(within 1/2 ({how} (take 1/2 {snare})))")))
             .unwrap()
             .len()
     };
     assert_eq!(struck("by-hand 0 2 0 -2 0"), 2);
     assert_eq!(struck("by-hand 0 2 0"), 1);
-    assert!(value(&format!("(within 1/2 (by-hand 0 -2 0 {REEL}))")).is_err());
+    assert!(value(&format!("(by-hand 0 -2 0 (take 1/2 {REEL}))")).is_err());
 }
 
 #[test]
 fn a_dive_goes_over_less_tape_than_a_tape_that_runs() {
     let far = |how: &str| {
-        let m = music(&format!("(within 1 ({how} {REEL}))"));
+        let m = music(&format!("(within 1 ({how} (take 1 {REEL})))"));
         crate::vau::tape::strokes(&m).unwrap().len()
     };
     let runs = music(&format!("(within 1 {REEL})"));
@@ -784,7 +784,7 @@ fn a_dive_goes_over_less_tape_than_a_tape_that_runs() {
 
 #[test]
 fn a_mask_is_open_where_it_says() {
-    let m = music(&format!("(within 1/2 (mask \"XX-xX--X\" {REEL}))"));
+    let m = music(&format!("(within 1/2 (mask \"XX-xX--X\" (take 1/2 {REEL})))"));
     let spans: Vec<(f64, f64)> = (heads(&m.events).unwrap().iter())
         .map(|(at, len, _)| (16.0 * at.to_f64(), 16.0 * len.to_f64()))
         .collect();
@@ -820,7 +820,7 @@ fn a_cut_tape_is_copied_cuts_and_all() {
 #[test]
 fn a_hand_on_the_tape_sounds() {
     for hand in HANDS {
-        let body = hand.replace('X', "amen");
+        let body = hand.replace('X', "(take 1/2 amen)");
         let body = format!("(drums (loop (seq (take 1/2 amen) (within 1/2 {body}))))");
         let before = format!("(phrase amen {REEL})");
         let (s, _) = score("t", &page(&before, 1, &body), books).unwrap();
