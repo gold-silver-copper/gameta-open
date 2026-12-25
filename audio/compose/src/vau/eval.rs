@@ -416,7 +416,9 @@ impl Eval {
                 let Some((head, operands)) = items.split_first() else {
                     return Ok(Value::Nothing);
                 };
-                match self.eval(head, here)? {
+                let what = self.eval(head, here)?;
+                let _clock = Clock::new(head.word().unwrap_or("?"));
+                match what {
                     Value::Op(op) => self.operate(&op, node, operands, here),
                     Value::Prim(p) => p(self, node, operands, here),
                     Value::Player(name) => prims::given(self, node, &name, operands, here),
@@ -688,4 +690,39 @@ pub fn distance(a: &str, b: &str) -> usize {
         row = next;
     }
     row.last().copied().unwrap_or(0)
+}
+
+type Spent = BTreeMap<String, (u64, f64, f64)>;
+thread_local! {
+    pub static SPENT: std::cell::RefCell<Spent> = const { std::cell::RefCell::new(BTreeMap::new()) };
+    static INSIDE: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+struct Clock(String, std::time::Instant);
+impl Clock {
+    fn new(w: &str) -> Self {
+        INSIDE.with_borrow_mut(|i| i.push(0.0));
+        Self(w.into(), std::time::Instant::now())
+    }
+}
+impl Drop for Clock {
+    fn drop(&mut self) {
+        let t = self.1.elapsed().as_secs_f64();
+        let inner = INSIDE.with_borrow_mut(|i| {
+            let mine = i.pop().unwrap_or(0.0);
+            if let Some(o) = i.last_mut() {
+                *o += t;
+            }
+            mine
+        });
+        SPENT.with_borrow_mut(|s| {
+            let e = s.entry(self.0.clone()).or_default();
+            e.0 += 1;
+            e.1 += t - inner;
+            e.2 += t;
+        });
+    }
+}
+/// What was spent since last asked.
+pub fn spent() -> Vec<(String, (u64, f64, f64))> {
+    SPENT.with_borrow_mut(|s| std::mem::take(s).into_iter().collect())
 }

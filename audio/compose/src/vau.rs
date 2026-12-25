@@ -141,6 +141,10 @@ pub struct Step {
     pub wrote: String,
 }
 
+pub fn spent() -> Vec<(String, (u64, f64, f64))> {
+    eval::spent()
+}
+
 /// A song of the radio: what the engine plays, its page, and what happens
 /// on the page while it plays.
 #[derive(Clone, Debug)]
