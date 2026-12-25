@@ -7,9 +7,9 @@
 ; A bar of its own shape and its own bow: up from the root, back, and a turn.
 (op dark-bowing (t u) here
   (let shape (nth '(shapes (n 1 ,t ,u ,t 1 ,t ,(pick 2 7 4) ,t) (n 1 ,t 2 ,u 1 ,u ,t 2)
-                   (n ,u ,t 1 ,t ,u ,t 2 ,t)) (scene-thrown 3 9303)))
+                   (n ,u ,t 1 ,t ,u ,t 2 ,t)) (pick 1 2 3)))
   (let bow (nth '(bows (b 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2) (b 3/4 3/4 1/2 3/4 3/4 1/2) (b 1 1/2 1/2 1 1/2 1/2)
-                 (b 1/2 1/4 1/4 1/2 1/2 1/2 1/4 1/4 1/2 1/2) (b 1 1/4 1/4 1/2 1/2 1/2 1/2 1/2)) (scene-thrown 5 9304)))
+                 (b 1/2 1/4 1/4 1/2 1/2 1/2 1/4 1/4 1/2 1/2) (b 1 1/4 1/4 1/2 1/2 1/2 1/2 1/2)) (pick 1 2 3 4 5)))
   '(tune ,@(each k (count bow) '(,(nth shape k) ,(nth bow k)))))
 ; The tune is made of the figure's own notes, `t` and `u`, held: it finds them
 ; one of four ways, eight bars each.
@@ -21,7 +21,7 @@
 (op dark-tune (t u) here
   (let a (scene-one-of (dark-rhythms)))
   (let b (scene-one-of (dark-rhythms)))
-  (let k (scene-thrown 4 9301))
+  (let k (pick 1 2 3 4))
   (if (= k 1) (dark-lament t a b) (if (= k 2) (dark-reaching t u a) (if (= k 3) (dark-sighs t u) (dark-circling t a b)))))
 (op dark-lament (t a b) here
   (let h (+ t (pick 2 3)))
@@ -127,10 +127,10 @@
 ; bridge in one of three orders, air soon after the first; and the finale.
 (op form () here
   (let hard (nth '(ways (s (scene build plain ,(between 8 12)) (scene assault plain ,(between 10 16)))
-                  (s (scene assault plain ,(between 12 16)))) (scene-thrown 2 9305)))
+                  (s (scene assault plain ,(between 12 16)))) (pick 1 2)))
   (let last-way (nth '(ways (s (scene build plain ,(between 7 11)))
                       (s (scene ride plain ,(between 12 16)) (scene build plain ,(between 7 10)))
-                      (s)) (scene-thrown 3 9306)))
+                      (s)) (pick 1 2 3)))
   (let ride '(scene ride plain ,(between 16 24)))
   (let roll-on '(scene switch plain ,(between 10 14)))
   (let air '(scene relief plain ,(between 10 16)))
@@ -141,6 +141,6 @@
     (scene open ,(pick 'alone 'bows 'cold 'fade) ,(between 8 14))
     ,@(nth '(orders (s ,ride ,roll-on ,air ,@hard ,far-off ,@last-way)
             (s (scene build plain ,(between 8 11)) (scene assault plain ,(between 10 14)) ,air ,ride ,roll-on ,far-off ,@last-way)
-            (s ,ride (scene assault plain ,(between 10 14)) ,far-off ,roll-on ,air ,@last-way)) (scene-thrown 3 9307))
+            (s ,ride (scene assault plain ,(between 10 14)) ,far-off ,roll-on ,air ,@last-way)) (pick 1 2 3))
     (scene finale plain ,(between 20 30))
     (scene close ,(pick 'tape 'alone 'cut 'toll) ,(between 8 12))))

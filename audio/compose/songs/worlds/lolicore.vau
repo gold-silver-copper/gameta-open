@@ -56,10 +56,23 @@
     (snare ,(pick "--x-X-x---x-X-xx" "x-x-X-x-x-x-X-x-" "xxxxX---xxxxX---"))
     (hats "xxxxxxxxxxxxxxxx")))
 
+; Eight bars of a break, not two: an answer to it in the fourth, and in the
+; eighth it turns over. This is the turn.
+(op lolicore-fill () here
+  '(grid (kick ,(pick "X-X-X-X---------" "X-x---X-x---x-x-" "X--X--X-X--X----")) (snare ,(pick "--x---x-xxxxXxXx" "x-x-X-x-X-xxXxxx" "----X---xxxxX-xx"))
+      (tom2 ,(pick "-x-x-x----------" "------x-x-------")) (tom3 ,(pick "---------x-x-x-x" "-------x---x---x")) (hats ,(pick "xxxxxxxx--------" "X---X---X---X---"))))
+; The bass runs between the chord's own notes; it does not hammer one.
+(op lolicore-run () here
+  (pick '(tune (^1 1/2) (^8 1/2) (^1 1/2) (^8 1/2) (^5 1/2) (^8 1/2) (^3 1/2) (^5 1/2))
+        '(tune (^1 1) (^5 1/2) (^8 1/2) (^5 1) (^3 1))
+        '(tune (^1 3/4) (^8 3/4) (^5 1/2) (^1 3/4) (^3 3/4) (^5 1/2))
+        '(tune (^1 1/2) (^1 1/2) (^8 1) (^3 1/2) (^5 1/2) (^8 1) (^8 1/2) (^5 1/2) (^3 1) (^1 1) (^5 1))
+        '(tune (^8 1/2) (^5 1/2) (^3 1/2) (^1 1/2) (^1 1) (^5 1))))
 (op themes () here
   (let way (progress))
   (let way2 (progress other))
   (let bpat (lolicore-bass-pat))
+  (let run (lolicore-run))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -67,12 +80,19 @@
     (phrase other-theme ,(lolicore-theme))
     (phrase figure ,(lolicore-figure))
     (phrase tape (reel song-bpm 0.15 (lead theme)))
-    (phrase deep (pulse ,bpat (bottom (low (low way)))))
-    (phrase other-deep (pulse ,bpat (bottom (low (low other-way)))))
-    (phrase lolicore-groove (reel ,(pick 154 160 166) 0.15 ,(lolicore-hyper-kit)))
-    (phrase lolicore-stomp (reel ,(pick 158 164 170) 0.2 ,(lolicore-drag-pat)))
-    (phrase lolicore-rush (reel ,(pick 158 164 170) 0.2 ,(lolicore-rush-pat)))
-    (phrase lolicore-air (reel song-bpm 0.4 ,(some-air)))))
+    (phrase deep (pulse ,bpat (low (low ,run))))
+    (phrase other-deep (pulse ,bpat (low (low ,run))))
+    (phrase lolicore-beat ,(lolicore-hyper-kit))
+    (phrase lolicore-answer ,(lolicore-hyper-kit))
+    (phrase lolicore-half-beat ,(lolicore-drag-pat))
+    (phrase lolicore-rushing ,(lolicore-rush-pat))
+    (phrase lolicore-far-kit ,(some-air))
+    (phrase lolicore-farther-kit ,(some-air))
+    (phrase lolicore-turn ,(lolicore-fill))
+    (phrase lolicore-groove (reel ,(pick 154 160 166) 0.15 (seq (take 3 lolicore-beat) (take 1 lolicore-answer) (take 3 lolicore-beat) lolicore-turn)))
+    (phrase lolicore-stomp (reel ,(pick 158 164 170) 0.2 (seq (take 3 lolicore-half-beat) (take 1 lolicore-beat) (take 3 lolicore-half-beat) lolicore-turn)))
+    (phrase lolicore-rush (reel ,(pick 158 164 170) 0.2 (seq (take 3 lolicore-rushing) lolicore-turn (take 2 lolicore-rushing) (take 2 lolicore-answer))))
+    (phrase lolicore-air (reel song-bpm 0.4 (seq (take 4 lolicore-far-kit) (take 3 lolicore-farther-kit) (take 1 lolicore-half-beat))))))
 
 (op a-band (bpm) here
   '(players
@@ -93,14 +113,18 @@
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
 ; as fast; an assault a rush; the finale the first break home. In the air
 ; after a drop there is hardly a drum.
+; The finale goes on from there: eight bars of the break home, half as fast
+; for four and home again, and then the rush, as whoever doubles the tune
+; comes in.
 (op kit (kind how) here
+  (if (is kind 'finale) '(loop (seq (take 8 lolicore-groove) (take 4 lolicore-stomp) (take 4 lolicore-groove) (take 8 lolicore-rush)))
   (if (is kind 'open) (if (is how 'alone) 0 '(dark 0.6 (loop lolicore-groove)))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'switch) '(loop lolicore-stomp)
   (if (is kind 'assault) '(loop lolicore-rush)
   (if (is kind 'relief) '(loop lolicore-air)
   (if (is kind 'bridge) '(loop lolicore-groove)
-    '(loop lolicore-groove))))))))
+    '(loop lolicore-groove)))))))))
 
 ; The song's own broken chord, a bar of it, under the hook and never over it:
 ; which way it turns, and where in the bar it leaves room.
@@ -119,7 +143,7 @@
 (op plays (kind how) here
   (if (is kind 'open)
     (if (is how 'alone)
-      '(lines (lead (far (loop (high theme)))))
+      '(lines (lead (far (loop (high ,(if (is how 'again) '(answered theme) 'theme))))))
       '(lines (lead (loud -4 (loop (high theme)))) (keys (far ,(lolicore-arp)))))
   (if (is kind 'ride)
     '(lines (bass (loop deep)) (lead (loop (developed 8 theme))) (keys ,(lolicore-arp)))
@@ -134,47 +158,52 @@
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(lolicore-arp)) (pad (loop way)))
   (if (is kind 'finale)
-    '(lines (kick (kick-under drums layer (low (low (roots way))))) (bass ,(lolicore-sub)) (lead (loop theme)) (keys ,(lolicore-arp)) (pad (loop (canon 1/2 12 (high theme)))))
+    '(lines (kick (kick-under drums layer (low (low (roots way))))) (bass ,(lolicore-sub)) (lead (loop theme)) (keys ,(lolicore-arp)) (pad (after 8 (loop (canon 1/2 12 (high theme))))))
     (if (is how 'alone)
       '(lines (lead (loop (high theme))))
-      '(lines (lead (loop (high theme))) (keys ,(lolicore-arp)))))))))))))
+      ; (A song cut off is in the last bar of its tune when it is.)
+      '(lines (lead ,(if (is how 'cut) '(seq (skip 1 (high theme)) (rest 4)) '(loop (high theme)))) (keys ,(lolicore-arp)))))))))))))
 
 (op lolicore-cut-of (key opts) here
   (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
   (nth opts (if (< (count opts) idx) (count opts) idx)))
 
+; (Never a flight of stairs in a drop: the song's own hand is at work in that bar.)
 (op cut (kind) here
   (if (is kind 'build) (lolicore-cut-of 11 '(ways (roll 8 0.85 0) (again 1/16) (stutter 8) (roll 6 0.82 0)))
   (if (is kind 'assault) (lolicore-cut-of 23 '(ways (roll 8 0.85 0) (stutter 8) staircase (again 1/16)))
-  (if (is kind 'switch) (lolicore-cut-of 37 '(ways staircase (again 1/16) (stutter 4) (roll 6 0.82 0)))
+  (if (is kind 'switch) (lolicore-cut-of 37 '(ways cycle (again 1/16) (stutter 4) (roll 6 0.82 0)))
     (lolicore-cut-of 53 '(ways (roll 6 0.85 0) cycle backwards (again 1/16)))))))
 
 ; Compositional form: the hook first, straight in.
 ; Soon a first drop, and air right after it; then the other kind of drop,
 ; one way or another, a bridge, and the break home.
+; A tune is eight bars, and so many seconds are eight of them at this pace,
+; or twice as many: it is not broken off where a scene ends. The finale has
+; the time for it three times over.
 (op lolicore-way-in () here
-  (pick '(part (scene ride plain ,(between 9 12)))
-        '(part (scene ride plain ,(between 9 12)) (scene build plain ,(between 6 8)))
-        '(part (scene build plain ,(between 6 8)))))
+  (pick '(part (scene ride plain 18.4))
+        '(part (scene ride plain 18.4) (scene build plain ,(between 6 8)))
+        '(part (scene ride plain 9.2) (scene build plain ,(between 6 8)))))
 
 (op form () here
   (let first (pick 'switch 'assault))
   (let second (if (is first 'switch) 'assault 'switch))
-  (let back-up (pick '(part (scene build plain ,(between 6 8)))
-                     '(part (scene ride plain ,(between 9 12)))
-                     '(part (scene ride plain ,(between 9 12)) (scene build plain ,(between 6 8)))))
+  (let back-up (pick '(part (scene ride plain 18.4) (scene build plain ,(between 6 8)))
+                     '(part (scene ride plain 18.4))
+                     '(part (scene ride plain 18.4) (scene build plain ,(between 6 8)))))
   (let last-way (pick '(part (scene build plain ,(between 6 8)))
-                      '(part (scene ,(pick 'switch 'assault) plain ,(between 14 18)))
-                      '(part (scene relief plain ,(between 9 12)) (scene build plain ,(between 6 8)))
+                      '(part (scene ,(pick 'switch 'assault) plain 18.4))
+                      '(part (scene relief again 9.2) (scene build plain ,(between 6 8)))
                       '(part)))
   '(scenes
-    (scene open ,(pick 'alone 'cold 'cold) ,(between 6 9))
+    (scene open ,(pick 'alone 'cold 'cold) 9.2)
     ,@(lolicore-way-in)
-    (scene ,first plain ,(between 13 17))
-    (scene relief plain ,(between 9 12))
+    (scene ,first plain 18.4)
+    (scene relief plain 9.2)
     ,@back-up
-    (scene ,second plain ,(between 14 18))
-    (scene bridge ,(pick 'back 'back 'gone) ,(between 11 15))
+    (scene ,second plain 18.4)
+    (scene bridge ,(pick 'back 'back 'gone)  18.4)
     ,@last-way
-    (scene finale plain ,(between 18 24))
-    (scene close ,(pick 'cut 'alone 'tape) ,(between 6 10))))
+    (scene finale plain 27.4)
+    (scene close ,(pick 'cut 'alone 'tape) 9.2)))

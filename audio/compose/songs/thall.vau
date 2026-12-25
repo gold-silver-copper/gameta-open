@@ -46,8 +46,10 @@
                     (stretch 2 (take 1 (skip (- (* 4 k) 2) (eval m here)))))))
     ; Every other bar of it, each over two.
     (op slowed ('m) here (for k 4 (stretch 2 (take 1 (skip (* 2 (- k 1)) (eval m here))))))
-    ; Held back: a bar of it and a bar where it is not.
-    (op gasped ('m) here (for k 4 (seq (take 1 (skip (* 2 (- k 1)) (eval m here))) (rest 4))))))
+    ; Held back: half a bar of it, and the other half let go over the rest of two.
+    (op gasped ('m) here
+      (for k 4 (seq (take 1/2 (skip (* 2 (- k 1)) (eval m here)))
+                    (stretch 3 (take 1/2 (skip (- (* 2 k) 3/2) (eval m here)))))))))
 ; ---- Where the hand goes on the neck ----
 ; The riff's own chords: each of `way`, left for a beat `e` steps up and
 ; come back to, and at its end `f` steps up.
@@ -61,13 +63,16 @@
     '(g (,d 3/4 open) (,(+ d e) 1/4 open) (,d ,(- n 3/2) open) (,(+ d f) 1/2 open))))
 ; ---- The breakdown's own riff ----
 ; Four bars on the lowest string, more hole than hit: said, and said again
-; to another end.
+; to another end. Most are choked dead between their strokes (the hands go
+; on over the hole); some ring.
 (op a-slab () here
-  (let one (pick "X..X....X......." "X.....X.X......." "X..X..X........." "XX......X..X...." "X.......X.X....." "X--.....X--.X..."))
-  (join one (pick "X..............." "X..X............" "........X--....." "X.X.X..........." "......X...X....." "X---------......")
+  (let one (pick "X..X....X......." "X.....X.X......." "X..X..X........." "XX......X..X...." "X.......X.X....." "X--.....X--.X..."
+                 "X..X..X---------" "X.....X.X------." "XX----..X..X----"))
+  (join one (pick "X..............." "X..X............" "........X--....." "X.X.X..........." "......X...X....." "X---------......"
+                  "X-----------...." "X..X--------...." "....X---X-------")
         one (pick "X---------------" "....XXXX....X---" "XXXXXXXX....X---" "X-------X-------" "........X-------")))
 (op a-slab-hands () here
-  '(hands (snare ,(pick "--------X-------" "--------X-------" "----------------|--------X-------"))
+  '(hands (snare ,(pick "--------X-------" "--------X-------" "--------X-------|--------X---x---"))
     (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------" "X-------X-------|X---X---X---X---"))))
 ; Its three phrases: the guitars', the low end's and the feet's.
 (op slab-phrases (slab-text by e) here
@@ -81,6 +86,14 @@
 ; steps from there (round again if they are fewer).
 (op sung-cell (d lengths steps) here
   '(n ,@(each i (count lengths) '(,(+ d (eval (nth steps i) here)) ,(eval (nth lengths i) here)))))
+; ---- The edge of a scene, where a bar is long ----
+; As the stage's, but that two beats of nothing are two seconds here: one,
+; and nobody who plays alone stops.
+(op slow-edge (climb drummed) here
+  (if (< 0.12 climb)
+    (if drummed (pick '(lines (out 2 drums)) '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 1 bass)) '(lines (breath 1)) '(lines) '(lines))
+      (pick '(lines (out 2 bass)) '(lines (out 1 bass)) '(lines) '(lines)))
+    '(lines)))
 (op a-name () here
   (title (rust pressure bone null slow grey fault marrow blind heavy iron)
          (machine ceiling orbit gate weight mirror spine tide room swarm column)))

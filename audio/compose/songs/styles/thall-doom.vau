@@ -14,12 +14,11 @@
 ; (Never a bar of nothing: at this pace, alone, that is a stop.)
 (op doom-end () here
   (pick "X---------------" "X-------........" "........X-------" "X---X---X---X---" "X-----------X---" "....X-----------"))
-(op doom-riff () here
-  (let a (pick "X-------X-------" "X-----X-X-------" "X---X-------X---" "X--X--X-----X---" "X-----------X-X-"))
+(op doom-riff (a) here
   (let b (doom-bar))
   (join a b a (doom-end) a b (doom-bar) (doom-end)))
 ; Its tune crawls: a fall said again from lower, one note turned about, a
-; reach and what comes of it, a word and a silence, or a climb by inches.
+; reach and what comes of it, a word and a low answer, or a climb by inches.
 (op doom-lengths () here
   (pick '(r 4 2 1 1) '(r 2 2 3 1) '(r 6 1 0.5 0.5) '(r 3 1 2 2) '(r 4 1 1 2) '(r 2 1 1 4)))
 (op doom-tune (p) here
@@ -29,12 +28,14 @@
     '(tune ,@(sung-cell (+ p 5) a '(w 0 -1 -2 -3)) ,@(sung-cell (+ p 3) a '(w 0 -1 -2 -3)) ,@(sung-cell (+ p 3) a '(w 0 -1 -2 -3)) ,@(sung-cell (+ p 1) b '(w 0 -1 -2 -1)))
     '(tune ,@(sung-cell p a '(w 0 0 1 0)) ,@(sung-cell p a '(w 0 0 -1 0)) ,@(sung-cell p a '(w 0 0 1 0)) ,@(sung-cell p b '(w 2 1 0 -1)))
     '(tune ,@(sung-cell p a '(w 0 4 3 2)) ,@(sung-cell p a '(w 0 4 3 2)) ,@(sung-cell p a '(w 0 5 4 3)) ,@(sung-cell p b '(w 2 1 0 0)))
-    '(tune ,@(sung-cell p a '(w 0 2 1 0)) (- 8) ,@(sung-cell p a '(w 0 2 1 0)) ,@(sung-cell p b '(w 3 1 0 -1)))
+    '(tune ,@(sung-cell p a '(w 0 2 1 0)) (,(- p 1) 4) (,p 2) (- 2) ,@(sung-cell p a '(w 0 2 1 0)) ,@(sung-cell p b '(w 3 1 0 -1)))
     '(tune ,@(sung-cell p a '(w 0 1 2 1)) ,@(sung-cell p a '(w 0 1 2 1)) ,@(sung-cell (+ p 2) a '(w 0 1 2 1)) ,@(sung-cell (+ p 4) b '(w 0 1 0 -1)))))
 (op themes () here
   (let way (progress slow open))
   (let other (progress slow open other))
-  (let chug (doom-riff))
+  (let first-bar (pick "X-------X-------" "X-----X-X-------" "X---X-------X---" "X--X--X-----X---" "X-----------X-X-"))
+  (let chug (doom-riff first-bar))
+  (let bare (join first-bar "X---------------" first-bar "X-------X-------"))
   (let e (pick 1 4 2 7))
   (let f (pick 1 4 2))
   (let by (pick -1 -2 -2))
@@ -50,6 +51,9 @@
     ; (The low end is the riff's own roots, an octave down.)
     (phrase deep (roots (low riff)))
     (phrase other-deep (roots (low other-riff)))
+    ; (The riff when nobody else plays: one string, and it never lets go.)
+    (phrase theme (roots (pulse ,bare (low (low way)))))
+    (phrase other-theme (roots (pulse ,bare (low (low other-way)))))
     ,@(slab-phrases (a-slab) (pick -2 -5) (pick 1 4))
     (phrase stomp (grid (kick ,(kicked chug 8))
                         (snare ,(pick "--------X-------" "--------X-------|----------------" "----------------|--------X-------"))
@@ -63,6 +67,8 @@
     (lead ,(hire 'lead-guitar 'cello 'horn 'trombone 'viola) (level ,(between 0 3)) (room ,(between -10 -4)) (echo ,(between -24 -14)))
     (held ,(hire 'pipes 'pipe-pad 'tonewheels 'dark-choir 'dark-pads) (level ,(between -6 -2)) (room -4))))
 (op sections (bpm meter) here (stage bpm meter))
+; (A breath of a beat, and none for whoever is alone: see `slow-edge`.)
+(op stage-edge (climb drummed) here (slow-edge climb drummed))
 (op walk (n) here '(places 0))
 (op kit (kind) here
   (if (is kind 'buried) '(loop stomp)
@@ -72,14 +78,14 @@
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   ; (Alone it is on one string, and far enough off to leave room.)
-  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop (roots riff))))))
-  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (slowed (roots riff)))))))
+  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop theme)))))
+  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (slowed theme))))))
   ; Buried: the riff under the kick, the floor, the wall, the tune over it.
   (if (is kind 'buried)
-    '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop (free line))))
+    '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop line)))
   ; Buried again, every other bar of it at half its pace.
   (if (is kind 'again)
-    '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) (held (loop (low way))) (lead (loop (free line))))
+    '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) (held (loop (low way))) (lead (loop line)))
   (if (is kind 'sinking)
     '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (lead (loop (half-time line))))
   ; Crushed: another riff, more hole than hit, and the wall behind it.

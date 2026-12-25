@@ -147,4 +147,4 @@
     ,@(pick '(s (scene lone close 0.25 8 home))
             '(s (scene mist close 0.22 8 home))
             '(s (scene drift close 0.5 8 home))
-            '(s (scene roll close 0.76 8 home)))))
+            '(s (scene roll close 0.54 8 home)))))

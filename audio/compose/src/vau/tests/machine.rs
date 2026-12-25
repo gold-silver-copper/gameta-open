@@ -114,7 +114,18 @@ fn strokes_stay_strokes() {
                 0
             };
             if run == 3 {
-                bad.push(format!("{} bar {:.2}", h.number, at.to_f64() + 1.0));
+                bad.push(format!(
+                    "{} bar {:.2}, {:.0} ms, {} {:?}",
+                    h.number,
+                    at.to_f64() + 1.0,
+                    1000.0 * secs,
+                    b.said(),
+                    (h.piece.steps.iter())
+                        .filter(|s| s.from <= at.to_f64() && at.to_f64() < s.to)
+                        .filter(|s| s.who.as_deref() == Some("drums"))
+                        .map(|s| s.said.chars().take(60).collect::<String>())
+                        .collect::<Vec<_>>()
+                ));
             }
             last = secs;
         }
@@ -302,8 +313,14 @@ fn a_flight_of_stairs_is_not_cut_over() {
             if stairs.as_ref().is_some_and(|s| a_flight(&s.1)) {
                 heard += 1;
             } else {
+                // (What was said there, for whoever has to find out.)
+                let said: Vec<String> = (h.piece.steps.iter())
+                    .filter(|s| s.who.as_deref() == Some("drums"))
+                    .filter(|s| s.from <= at + 1e-6 && at < s.to - 1e-6)
+                    .map(|s| s.said.chars().take(70).collect())
+                    .collect();
                 lost.push(format!(
-                    "{} bar {:.2}: {:?}",
+                    "{} bar {:.2}: {:?} {said:?}",
                     h.number,
                     from as f64 / 16.0 / h.song.meter.to_f64() + 1.0,
                     stairs.map(|s| s.1)
@@ -655,7 +672,15 @@ fn nobody_leaves_a_long_drop_early() {
                     continue;
                 }
                 lines += 1;
-                if begun(&h.song, &p.name, at + 0.75 * len, at + len) == 0 {
+                let from = at + 0.75 * len;
+                // (Or is still sounding there: a drone need not begin again.)
+                let rings = (h.song.music.events.iter())
+                    .filter(|e| e.part.as_deref() == Some(&*p.name))
+                    .any(|e| {
+                        let on = e.at.to_f64();
+                        on < from && on + e.len.to_f64() > from + 1e-6
+                    });
+                if !rings && begun(&h.song, &p.name, from, at + len) == 0 {
                     gone.push(format!("{} {} bar {:.0}", h.number, p.name, at / bar + 1.0));
                 }
             }
@@ -799,4 +824,84 @@ fn a_spliced_list_begins_with_a_word() {
         .unwrap_or_else(|e| panic!("{e}"));
     let e = crate::vau::song("page", &text("((a 1) (b 2))"), books::shelf).unwrap_err();
     assert!(e.said.contains("begins with a word"), "{e}");
+}
+
+/// A song saves its strength: nothing in it is as hot as its finale.
+#[test]
+fn the_finale_is_the_hottest() {
+    for h in heard_of(FLOWN) {
+        let mut finale = 0.0;
+        let mut others = 0.0f64;
+        for s in read("page", &h.piece.page).unwrap() {
+            for s in s.list().unwrap_or_default() {
+                let (Some("section"), Some(all)) = (s.head(), s.list()) else {
+                    continue;
+                };
+                let Some(Form::Num(heat, _)) = all.get(3).map(|n| &n.form) else {
+                    panic!("{}: {s}", h.number);
+                };
+                if s.to_string().contains("(develop finale ") {
+                    finale = heat.to_f64();
+                } else {
+                    others = others.max(heat.to_f64());
+                }
+            }
+        }
+        assert!(finale > others, "{}: {finale} after {others}", h.number);
+    }
+}
+
+/// A drop may stop dead on its last bar, now and then: not one in four does.
+#[test]
+fn a_drop_seldom_stops_for_its_last_bar() {
+    let (mut drops, mut stopped) = (0, Vec::new());
+    for h in heard_of(FLOWN) {
+        let bar = h.song.meter.to_f64();
+        for e in &h.song.music.events {
+            let What::Section { role, .. } = &e.what else {
+                continue;
+            };
+            if &**role != "full" {
+                continue;
+            }
+            drops += 1;
+            let to = e.at.to_f64() + e.len.to_f64();
+            let drums = begun(&h.song, "drums", to - bar, to);
+            if drums == 0 {
+                stopped.push(format!("{} bar {:.0}", h.number, to / bar));
+            }
+        }
+    }
+    assert!(
+        drops >= 60 && stopped.len() * 4 <= drops,
+        "{drops}: {stopped:?}"
+    );
+}
+
+/// A finale lands on one: there is a kick there.
+#[test]
+fn a_finale_begins_with_a_kick() {
+    let mut bare = Vec::new();
+    let songs = heard_of(FLOWN).into_iter().chain(heard_of(67_071..67_072));
+    for h in songs.chain(heard_of(67_086..67_087)) {
+        let finale = (h.piece.steps.iter()).find(|s| s.said.starts_with("(develop finale "));
+        let Some(at) = finale.map(|s| s.from) else {
+            continue;
+        };
+        let world = crate::vau::style("breakcore", h.number).unwrap_or_default();
+        // (These four draw grooves that may begin with a rest.)
+        if ["neurofunk", "melodic", "raggacore", "lolicore"].contains(&&*world) {
+            continue;
+        }
+        let lands = (h.piece.beats.iter())
+            .any(|b| matches!(b.what, crate::vau::Sound::Kick) && (b.at - at).abs() < 0.04);
+        if !lands {
+            bare.push(format!(
+                "{} {world:?} bar {:.1}",
+                h.number,
+                at / h.song.meter.to_f64() + 1.0
+            ));
+        }
+    }
+    assert!(bare.is_empty(), "{bare:?}");
 }
