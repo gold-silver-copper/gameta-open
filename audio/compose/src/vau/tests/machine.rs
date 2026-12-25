@@ -707,3 +707,39 @@ fn a_finale_stands_on_one_ground() {
         "{heard:?}"
     );
 }
+
+/// Nobody plays for no longer than a breath, but where a song has ended.
+#[test]
+fn a_song_does_not_fall_silent() {
+    let mut silent = Vec::new();
+    for h in heard_of(FLOWN).into_iter().chain(heard_of(59_100..59_120)) {
+        let bar = h.song.meter.to_f64();
+        let mut on: Vec<(f64, f64)> = (h.song.music.events.iter())
+            .filter(|e| {
+                matches!(
+                    e.what,
+                    What::Note { .. } | What::Read(_) | What::Hit { .. } | What::Sweep { .. }
+                )
+            })
+            .map(|e| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64()))
+            .collect();
+        on.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut to = 0.0f64;
+        for (a, b) in on {
+            if a - to > 1.5 * bar {
+                silent.push(format!(
+                    "{} bars {:.1} to {:.1}",
+                    h.number,
+                    to / bar + 1.0,
+                    a / bar + 1.0
+                ));
+            }
+            to = to.max(b);
+        }
+        let end = h.song.music.len.0.to_f64();
+        if end - to > 2.0 * bar {
+            silent.push(format!("{} after bar {:.1}", h.number, to / bar + 1.0));
+        }
+    }
+    assert!(silent.is_empty(), "{silent:#?}");
+}
