@@ -15,20 +15,35 @@
   ; (A turn is one bar, however long the pattern it is made from.)
   '(loop (seq (take 3 ,base) (take 1 ,t4) (take 3 ,base) (take 1 ,t8))))
 
+; 4-bar build risers: stroke density grows every bar (5 -> 11 -> 16 -> 22..32) even before a 1- or 2-beat gap.
+(op trap-build-clap () here
+  '(seq (grid (clap "--------X-------"))
+        (grid (clap "----X-------X---") (snare "--------o-------"))
+        (grid (clap "X---X---X---X---") (snare "----o-------o---"))
+        (grid (clap "X-x-X-x-X-x-----") (snare "xXxXxXxX--------"))))
+
+(op trap-build-hats () here
+  '(seq (grid (hats "x---x---x---x---"))
+        (grid (hats "x-x-x-x-x-x-x-x-"))
+        (grid (hats "x-x-x-2-x-x-x-2-"))
+        (grid (hats "2-2-3-3-4-4-----"))))
+
 ; Section bar counts aligned to phrase lengths:
 ; - `build`: 4 bars
 ; - `drop-1`, `drop-2`, `finale`: 8, 16, or 24 bars (never cuts an 8-bar phrase mid-phrase)
-; - `open`, `bridge`, `relief`, `close`: multiples of 4 bars (min 8; `cut` close is 8)
+; - `close`: 8 or 16 bars (never stops at bar 12 on a foreign chord)
+; - `open`, `bridge`, `relief`: multiples of 4 bars (min 8)
 (op trap-bars (kind how secs bpm) here
   (let e (floor (+ 1/2 (/ (* secs bpm) 1920))))
   (let d8 (* 8 (if (< e 1) 1 (if (< 3 e) 3 e))))
+  (let c8 (* 8 (if (< e 1) 1 (if (< 2 e) 2 e))))
   (let f (floor (+ 1/2 (/ (* secs bpm) 960))))
   (let s4 (* 4 (if (< f 2) 2 (if (< 4 f) 4 f))))
   (if (is kind 'build) 4
   (if (is kind 'drop-1) d8
   (if (is kind 'drop-2) d8
   (if (is kind 'finale) d8
-  (if (is kind 'close) (if (is how 'cut) 8 s4)
+  (if (is kind 'close) (if (is how 'cut) 8 c8)
     s4))))))
 
 (op trap-role (kind how) here

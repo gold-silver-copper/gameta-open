@@ -544,9 +544,12 @@
                       '(loop (turns hook-b (high hook-b)))))
   (if (is kind 'open)
     (if (is how 'alone)
-      (pick '(lines (keys (loop (pulse comp-keys (low way)))))
-            '(lines (held (build 4 (loop (low way)))))
-            '(lines (lead (far (loop hook)))))
+      (pick '(lines ,@(if climb (pick '(lines (out 2 keys)) '(lines (out 2 keys)) '(lines (breath 2))) '(lines))
+                    (keys (loop (pulse comp-keys (low way)))))
+            '(lines ,@(if climb (pick '(lines (out 2 held)) '(lines (out 2 held)) '(lines (breath 2))) '(lines))
+                    (held (build 4 (loop (low way)))))
+            '(lines ,@(if climb (pick '(lines (out 2 lead)) '(lines (out 2 lead)) '(lines (breath 2))) '(lines))
+                    (lead (far (loop hook)))))
     (if (is how 'cold)
       '(lines
          ,@(if climb (pick '(lines (out 2 hats)) '(lines (out 2 clap)) '(lines (breath 2))) '(lines))
@@ -560,10 +563,10 @@
          ,@(if (= (pick 0 1) 1) '(lines (other (far (loop answer)))) '(lines)))))
   (if (is kind 'build)
     '(lines
-       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 clap hats)) '(lines (out 2 hats)) '(lines (breath 2))) '(lines))
-       (clap atlanta-claps)
-       (hats hats-1)
-       (keys (loop (pulse comp-keys (low way)))))
+       ,@(if climb (pick '(lines (out 1 clap hats)) '(lines (out 2 clap hats)) '(lines (out 2 hats)) '(lines (breath 1))) '(lines))
+       (clap ,(trap-build-clap))
+       (hats ,(trap-build-hats))
+       (keys (build 4 (loop (pulse comp-keys (low way))))))
   (if (is kind 'drop-1)
     ; Job 1: 808 & phrase-turning rolling hats out front — hook GONE!
     '(lines
