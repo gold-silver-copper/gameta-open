@@ -263,6 +263,44 @@ impl Player for GuitarPlayer {
     }
 }
 
+/// A writer's filter ride is relative to an open strip (18 kHz). Multiply
+/// at both sets of knots so neither a short dip nor a section edge is lost.
+fn under_ride(ceiling: Curve, ride: &Curve) -> Result<Curve, Refused> {
+    if ride.is_empty() {
+        return Ok(ceiling);
+    }
+    if ceiling.is_empty() {
+        return Ok(ride.clone());
+    }
+    fn at(line: &Curve, t: Q) -> f32 {
+        let pts = line.points();
+        let i = pts.partition_point(|&(when, _)| when <= t);
+        if i == 0 {
+            return pts[0].1;
+        }
+        let (a, from) = pts[i - 1];
+        let Some(&(b, to)) = pts.get(i) else {
+            return from;
+        };
+        let f = (t.to_f64() - a.to_f64()) / (b.to_f64() - a.to_f64());
+        from + (to - from) * f as f32
+    }
+    let times = ceiling
+        .points()
+        .iter()
+        .chain(ride.points())
+        .map(|&(t, _)| t)
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut out = Curve::new();
+    for t in times {
+        out.to(
+            t,
+            at(&ceiling, t) * (at(ride, t) / 18_000.0).clamp(0.0, 1.0),
+        )?;
+    }
+    Ok(out)
+}
+
 pub struct PadPlayer {
     pub name: &'static str,
     pub role: Role,
@@ -280,12 +318,11 @@ impl Player for PadPlayer {
         node::Pad::with(self.setting).polyphony()
     }
     fn perform(&self, music: &Line, plan: &Plan, mut out: Out) -> Result<(Part, Report), Refused> {
-        // Do not erase a writer's filter ride on a reassigned part. In
-        // open space let the upper partials flower towards the hand-off.
+        // In open space let the upper partials flower towards the hand-off.
         if self.role == Role::Pad
             && let Out::Strip(strip) = &mut out
-            && strip.lowpass.is_empty()
         {
+            let mut ceiling = Curve::new();
             for s in &plan.sections {
                 let top = 1250.0 + 4800.0 * s.energy;
                 let (from, to) = match s.role {
@@ -294,11 +331,10 @@ impl Player for PadPlayer {
                     SectionRole::Hard => (0.6 * top, 0.45 * top),
                     SectionRole::Gap => (400.0, 400.0),
                 };
-                strip
-                    .lowpass
-                    .reach(s.span.from(), from, Q::ratio::<1, 2048>())?;
-                strip.lowpass.to(s.span.to(), to)?;
+                ceiling.reach(s.span.from(), from, Q::ratio::<1, 2048>())?;
+                ceiling.to(s.span.to(), to)?;
             }
+            strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
         }
         let mut report = Report::new(self.name, self.role);
         let mut notes = Vec::new();
@@ -497,21 +533,21 @@ impl Player for WobblePlayer {
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::new(self.name, self.role);
         let mut out = out;
-        if let Out::Strip(strip) = &mut out
-            && strip.lowpass.points().is_empty()
-        {
+        if let Out::Strip(strip) = &mut out {
             if let Some((v, _)) = self.vowel {
                 strip.track.width = v.width;
                 strip.track.crossover = 150.0;
                 strip.track.low_mono = true;
             }
             // Keep the formants, roll off the fold's upper partials.
+            let mut ceiling = Curve::new();
             for s in &plan.sections {
-                strip.lowpass.to(
+                ceiling.to(
                     s.span.from(),
                     1500.0 + (self.vowel.map_or(6000.0, |(v, _)| v.ceiling_hz) - 1500.0) * s.energy,
                 )?;
             }
+            strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
         }
         let hits = play(
             &node::Wobble::new(self.preset),
