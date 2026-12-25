@@ -1267,6 +1267,28 @@ fn a_breath_is_as_long_in_any_metre() {
     }
 }
 
+/// An edit of one stretch loses no note held into it or out of it.
+#[test]
+fn an_edit_of_a_stretch_keeps_what_is_held_there() {
+    let text = "(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 8 quiet (lead (on 3 4 (transpose 12) (tune (1 8) (5 8) (1 16))))))";
+    let s = song("t", text, books).unwrap();
+    let all: Vec<(f64, f64, f32)> = (s.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => Some((e.at.to_f64(), e.len.to_f64(), pitch)),
+            _ => None,
+        })
+        .collect();
+    // (Something sounds at every moment, and an octave up in the fourth bar.)
+    let at = |t: f64| all.iter().find(|n| n.0 <= t && t < n.0 + n.1).map(|n| n.2);
+    let low = at(2.5).unwrap();
+    assert_eq!(at(3.5), Some(low + 12.0), "{all:?}");
+    assert!(
+        (0..32).all(|k| at(f64::from(k) / 4.0 + 0.01).is_some()),
+        "{all:?}"
+    );
+}
+
 /// What comes nearer or goes away goes on as it does so: the same notes at
 /// the same times as if it stood still, only nearer or further.
 #[test]

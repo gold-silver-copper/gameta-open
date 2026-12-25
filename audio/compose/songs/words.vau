@@ -94,12 +94,13 @@
 ; its last operand: `backwards`, `(again 1/32)`, `(vau ('m) here ...)`.
 ; These bars and no more: whoever fills the bars there are fills these.
 (op within (n 'm) here (take n (eval m (under here (bars n)))))
-; An edit done to one stretch of it, from and to in bars, the rest as it was.
+; An edit done to one stretch of it, from and to in bars, the rest as it was
+; (a note held into the stretch, or out of it, is struck again there).
 (op on (from to 'how 'm) here
   (let whole (played m here))
   (step '(seq (take ,from ,whole)
-              (within ,(- to from) ,(handed how '(skip ,from (take ,to ,whole))))
-              (skip ,to ,whole)) here))
+              (within ,(- to from) ,(handed how '(through ,from ,to ,whole)))
+              (through ,to ,(the bars here) ,whole)) here))
 ; Its first so many bars, over and over.
 (op again (size 'm) here (step '(loop (take ,size ,(played m here))) here))
 (op stutter (n 'm) here (step '(again ,(/ (the bars here) n) ,(played m here)) here))

@@ -259,8 +259,13 @@ const PRIMS: &[(&str, Prim)] = &[
         };
         let (from, to) = (ev.num(from, h)?, ev.num(to, h)?);
         let m = ev.uncopied(x, h)?;
-        if from < Q::ZERO || to <= from || to > m.len.0 {
+        if from < Q::ZERO || to < from {
             return c.fault("from and to are bars of the music, in that order");
+        }
+        // (Past its end there is nothing.)
+        let to = to.min(m.len.0);
+        if to <= from {
+            return music(Music::default());
         }
         music(m.through(from, to).map_err(|e| refused(c, e))?)
     }),
