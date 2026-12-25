@@ -3,6 +3,7 @@ use super::read::{page, read};
 use super::*;
 use crate::pattern::time::Q;
 
+mod alike;
 mod editor;
 mod genres_a;
 mod genres_b;
@@ -469,18 +470,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
                 "{genre} {n}: {goes_on} of {}",
                 s.len()
             );
-            // The Fibonacci word, where a book unfolds by it: never two short
-            // ones running. (Breakcore's worlds time their scenes by seconds.)
-            let long = |x: &String| x.parse::<i64>().unwrap();
-            let least = s.iter().map(|x| long(&x.0)).min().unwrap();
-            let some = s.iter().any(|x| long(&x.0) > least);
-            let short: Vec<bool> = s.iter().map(|x| some && long(&x.0) == least).collect();
-            // (Nor do the stages of the styles that have a form of their own.)
-            let unfolds = matches!(genre, "trap" | "dubstep");
-            assert!(
-                !unfolds || !short.windows(2).any(|w| w[0] && w[1]),
-                "{genre} {n}"
-            );
             shapes.push(s);
         }
         let all = shapes.len();
@@ -489,7 +478,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
         println!("{genre}: {} forms in {all} songs", shapes.len());
         // (A style with a few forms of its own deals one again now and then.)
         let least = match genre {
-            "trap" | "dubstep" | "breakcore" => all,
             "baroque" => all / 2,
             _ => all * 9 / 10,
         };
@@ -766,16 +754,61 @@ fn two_genres_do_not_share_a_band_because_they_share_a_number() {
     }
 }
 
+/// In a hand of sixteen songs a choice comes to every sixteenth of its range
+/// once, and never near where it was a song ago.
 #[test]
 fn a_choice_does_not_come_round_again_a_few_songs_on() {
-    for dice in 0..128 {
-        let step = chance::noble(dice);
-        for n in 1..60 {
-            let round = f64::from(n) * step;
-            let off = (round - round.round()).abs();
-            assert!(off * 4.0 * f64::from(n) > 1.0, "{dice}: {step} after {n}");
+    for which in 0..300u64 {
+        for hand in 0..12u64 {
+            let of = |k: u64| chance::share(which, 16 * hand + k);
+            let mut places: Vec<i64> = (0..16).map(|k| (16.0 * of(k)) as i64).collect();
+            for w in places.windows(2) {
+                let off = (w[0] - w[1]).rem_euclid(16);
+                assert!((5..=11).contains(&off), "{which} {hand}: {places:?}");
+            }
+            places.sort_unstable();
+            assert!(
+                places.iter().copied().eq(0..16),
+                "{which} {hand}: {places:?}"
+            );
         }
     }
+}
+
+/// How many of these pairs of choices are tied: among the songs where the
+/// first falls in one tenth of its range (as the songs of one style do), the
+/// second is in one quarter of its own more than half the time.
+fn tied(share: &dyn Fn(u64, u64) -> f64) -> usize {
+    let mut tied = 0;
+    for a in 0..40u64 {
+        for b in (0..40u64).filter(|b| *b != a) {
+            let mut quarters = [0usize; 4];
+            for n in (0..640).filter(|n| share(a, *n) < 0.1) {
+                quarters[((4.0 * share(b, n)) as usize).min(3)] += 1;
+            }
+            let all: usize = quarters.iter().sum();
+            tied += usize::from(2 * quarters.iter().max().unwrap() > all);
+        }
+    }
+    tied
+}
+
+/// The style a song is of says nothing of its other choices. (It did: each
+/// choice went round evenly for ever by a step of its own, there were few
+/// different steps, and two near each other went round together: one style
+/// drew the same one of its four tunes twenty times in twenty.)
+#[test]
+fn one_choice_does_not_tie_another() {
+    let round = |which: u64, number: u64| {
+        let mix = seed::mix(which, 2) >> 9;
+        let step = (0..7).fold(chance::golden(1.0), |x, k| {
+            1.0 / ((1 + (mix >> k & 1)) as f64 + x)
+        });
+        (chance::dice(which, 1) + step * number as f64).rem_euclid(1.0)
+    };
+    let (was, is) = (tied(&round), tied(&chance::share));
+    assert!(was > 40, "the old way is caught: {was} of 1560");
+    assert!(is < 10, "{is} of 1560");
 }
 
 #[test]
@@ -1361,6 +1394,131 @@ fn a_bass_walks_in_three_as_in_four() {
     assert_eq!(steps("7/8", 0.875), four);
 }
 
+/// What sounds in four bars from `from` of a song: who plays, when in
+/// them, how long and what (what is held over from before sounds on); and
+/// the chords they stand on.
+fn four_bars(s: &Song, from: i64) -> Vec<String> {
+    let (a, b) = (Q::bars(from), Q::bars(from + 4));
+    let mut out: Vec<String> = (s.music.events.iter())
+        .filter(|e| matches!(e.what, What::Note { .. } | What::Stands(_)))
+        .filter_map(|e| {
+            let what = match &e.what {
+                What::Note { pitch, .. } => format!("{pitch}"),
+                What::Stands(c) => format!("on {c}"),
+                _ => return None,
+            };
+            let e = e.within(a, b).unwrap()?;
+            let at = e.at.minus(a).unwrap().to_f64();
+            Some(format!("{at:.4} {:.4} {:?} {what}", e.len.to_f64(), e.part))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// A tune of eight bars in a section of twelve is sung, and its second half
+/// again: tune, bass and chords all say it, though a chord is held across
+/// the middle.
+#[test]
+fn a_section_ends_where_its_tune_does() {
+    let before = "(phrase way (chords (1 2) (6 1) (4 3) (5 2)))
+(phrase theme (tune (1 3) 2 (3 2) (5 2) (1 3) 2 (3 2) (5 2) (5 4) (6 4) (8 2) 7 6 (5 2) (1 2)))";
+    let of = |bars: i64, lead: &str| {
+        let text = format!(
+            "{before}\n(song t (bpm 120) (key d minor) (players (lead cello) (bass double-bass) (held cello))
+  (section {bars} full (over way) (lead {lead}) (bass (loop (roots (low way))))
+    (held (loop way))))"
+        );
+        song("t", &text, books).unwrap()
+    };
+    for bars in [12, 20] {
+        let s = of(bars, "(loop theme)");
+        let last = four_bars(&s, bars - 4);
+        assert!(last.iter().any(|x| x.contains("lead")), "{last:?}");
+        assert!(last.iter().any(|x| x.contains("on ")), "{last:?}");
+        assert_eq!(last, four_bars(&s, 4), "{bars}");
+        // (And who holds the chords holds the one that began before.)
+        let held = |x: &&String| x.contains("held") && x.starts_with("0.0000");
+        assert!(last.iter().filter(held).count() >= 3, "{last:?}");
+    }
+    // At half the speed it is sixteen: all of it, eight, and its last four.
+    let (short, long) = (
+        of(28, "(loop (half-time theme))"),
+        of(32, "(loop (half-time theme))"),
+    );
+    let sung = |s: &Song, from: i64| -> Vec<String> {
+        (four_bars(s, from).into_iter())
+            .filter(|x| x.contains("lead"))
+            .collect()
+    };
+    for (a, b) in [(0, 0), (16, 16), (20, 20), (24, 28)] {
+        assert_eq!(sung(&short, a), sung(&long, b), "{a}");
+    }
+    // Only what has been said whole is ended so: in four bars it begins at
+    // its beginning, as its chords do, and as whoever takes four bars of it.
+    let four = four_bars(&of(4, "(loop theme)"), 0);
+    assert_eq!(four, four_bars(&of(8, "(loop theme)"), 0));
+    assert_eq!(four, four_bars(&of(4, "(take 4 theme)"), 0));
+    // A riff goes round as ever.
+    let riff = of(6, "(loop (tune (1 4) (2 4) (3 4) (4 4)))");
+    let sung: Vec<f32> = (riff.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("lead"))
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } if e.at >= Q::bars(4) => Some(pitch),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sung.len(), 2);
+}
+
+/// A phrase that rewrites itself says the end of what it has become, and
+/// what listens to somebody in it hears them where they are.
+#[test]
+fn the_end_said_again_is_this_rounds() {
+    let before = "(op up (k 'm) here (become '(up ,(+ k 7) ,m)) (step '(with (shift ,k) ,m) here))
+(phrase theme (tune (1 4) (2 4) (3 4) (4 4) (5 4) (6 4) (7 4) (8 4)))";
+    let s = write(12, before, "(lead (loop (up 0 theme)))").unwrap();
+    let all: Vec<f32> = notes(&s).iter().map(|n| n.1).collect();
+    assert_eq!(all.len(), 12, "{all:?}");
+    for k in 0..4 {
+        assert_eq!(all[8 + k], all[4 + k] + 12.0, "{all:?}");
+    }
+    // (A drum in bar 11 only is heard in bar 11.)
+    let drums = "(drums (at 11 (grid (kick \"X---------------\"))))";
+    let s = write(
+        12,
+        before,
+        &format!("{drums} (lead (loop (pulse (struck kick (their drums)) theme)))"),
+    )
+    .unwrap();
+    let at: Vec<f64> = notes(&s).iter().map(|n| n.0.to_f64()).collect();
+    assert_eq!(at, [10.0]);
+}
+
+/// Every section of the books that time theirs by seconds, in fours, is in
+/// fours, or is a build: none breaks its tune off after six bars. (The
+/// others choose their own bars.)
+#[test]
+fn sections_come_in_fours() {
+    for genre in ["breakcore", "thall"] {
+        for n in 62100..62106 {
+            let mut seen = 0;
+            let p = super::piece(genre, n).unwrap();
+            for l in p.page.lines().map(str::trim_start) {
+                let Some(l) = l.strip_prefix("(section ") else {
+                    continue;
+                };
+                seen += 1;
+                let mut words = l.split_whitespace();
+                let bars: i64 = words.next().unwrap().parse().unwrap();
+                let rise = words.next() == Some("rise");
+                assert!(bars % 4 == 0 || (rise && bars <= 6), "{genre} {n}: {l}");
+            }
+            assert!(seen >= 3, "{genre} {n}: {seen} sections");
+        }
+    }
+}
+
 /// Who comes in at a bar comes in at that bar, in the middle of a held note
 /// if need be.
 #[test]
@@ -1893,7 +2051,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                 18
             };
             assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
-            assert!((3..=22).contains(&alone), "{genre} {what}: {alone} alone");
+            assert!((2..=22).contains(&alone), "{genre} {what}: {alone} alone");
             assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
         }
     }

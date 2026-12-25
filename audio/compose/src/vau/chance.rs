@@ -135,10 +135,17 @@ pub fn infinity(n: u64) -> i64 {
     x
 }
 
-/// A step round the circle that comes near no simple fraction of it: its
-/// continued fraction is ones and twos, and ones for ever (a noble number).
-/// Songs a few apart, each this much further round, never land together:
-/// after n steps it is more than 1/(4n) from where it was.
-pub fn noble(dice: u64) -> f64 {
-    (0..7).fold(golden(1.0), |x, k| 1.0 / ((1 + (dice >> k & 1)) as f64 + x))
+/// What choice `which` comes to in song `number`, 0..1: songs are dealt in
+/// hands of sixteen, and in each hand every choice goes through the sixteenths
+/// of its range once, in an order of its own for that hand, five or more
+/// apart from one song to the next: neighbours are not alike. (The choices
+/// used to go round evenly for ever, each by its own step: two whose steps
+/// were near went round together, and within the songs of one style a choice
+/// tied to the style's could come out the same twenty times running.)
+pub fn share(which: u64, number: u64) -> f64 {
+    let (hand, k) = (number / 16, number % 16);
+    let deal = seed::mix(which, seed::mix(0x5EED, hand));
+    let stride = [5, 7, 9, 11].get((deal & 3) as usize).copied().unwrap_or(7);
+    let place = (k * stride + (deal >> 2)) % 16;
+    (place as f64 + dice(deal, k)) / 16.0
 }

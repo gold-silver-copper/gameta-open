@@ -253,6 +253,10 @@ impl<'a> Desk<'a> {
         let third = self.under.third.get(t).copied().unwrap_or(0);
         if !has(chord, p) {
             own += 3.0 * w;
+            // (What hangs into the last chord has a beat to fall.)
+            if t >= self.under.rest.saturating_add(2) {
+                own += 30.0;
+            }
         }
         let mut sour = 0.0;
         let mut there = 0u16;
@@ -639,6 +643,12 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                             if !resting && (!one || !held_there) && !manner.plays(figure)
                                 || held_there && !one
                             {
+                                continue;
+                            }
+                            // (It begins together: nothing else is tied into it,
+                            // and the bass never.)
+                            let lands = t == desk.under.rest && held;
+                            if lands && (!into || desk.seat <= BASS) {
                                 continue;
                             }
                             if resting && figure.notes.len() > 1 && !into {
