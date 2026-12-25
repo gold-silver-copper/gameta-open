@@ -977,7 +977,10 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                     let Some(n) = notes.last() else { continue };
                     let on = (n.2.round() as i32 - p.song.key).rem_euclid(12);
                     if !matches!(on, 0 | 3 | 4 | 7) || n.1 < Q::ratio::<1, 4>() {
-                        loose.push(format!("{song} {who} {on} for {}", n.1.to_f64()));
+                        let tail: Vec<(f64, f64, f32)> = (notes.iter().rev().take(4))
+                            .map(|n| (n.0.to_f64(), n.1.to_f64(), n.2))
+                            .collect();
+                        loose.push(format!("{song} {who} {on}: {tail:?}"));
                     }
                 }
             }
