@@ -10,12 +10,19 @@ default = ["pads"]
 pads = ["dep:gilrs"]
 
 [dependencies]
+web-time.workspace = true
 winit.workspace = true
 gilrs = { workspace = true, optional = true }
 
 # Quit signals (SIGTERM, SIGINT, SIGHUP) end the loop cleanly instead of killing a presenting game.
 [target.'cfg(unix)'.dependencies]
 signal-hook.workspace = true
+
+# The page a game runs in, in a browser.
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["console", "Document", "Element", "HtmlCanvasElement", "HtmlElement", "Location", "Window"] }
 
 [lints]
 workspace = true

@@ -63,7 +63,7 @@ pub struct Tune {
 
 impl Tune {
     pub fn write(self, scopes: bool, tapes: &mut Tapes) -> Result<Written, String> {
-        let mut began = std::time::Instant::now();
+        let mut began = web_time::Instant::now();
         let score = ::compose::pattern::write(self.genre, self.seed).map_err(|e| e.to_string())?;
         finish_written(
             self.genre.name(),
@@ -93,11 +93,11 @@ fn finish_written(
     score: &Score,
     scopes: bool,
     tapes: &mut Tapes,
-    c: &mut std::time::Instant,
+    c: &mut web_time::Instant,
 ) -> Result<Written, String> {
-    let ms = |c: &mut std::time::Instant| {
+    let ms = |c: &mut web_time::Instant| {
         let t = c.elapsed().as_millis() as u64;
-        *c = std::time::Instant::now();
+        *c = web_time::Instant::now();
         t
     };
     let scored = ms(c);

@@ -7,6 +7,7 @@ publish.workspace = true
 description = "Unified demoscene suite and launcher for all 49 worlds and SKYWATCH"
 
 [dependencies]
+web-time.workspace = true
 bytemuck.workspace = true
 culture = { path = "culture" }
 engine = { package = "stage", path = "../engine/stage" }

@@ -255,17 +255,25 @@ fn dropping_a_pool_never_waits_for_a_turn() {
     }
 }
 
-/// A pool with no thread loses every key at once rather than leaving it
-/// waiting for ever.
+/// A pool with no thread builds on the thread that takes: at least the
+/// nearest key each time, whatever it costs; a build that panics is lost and
+/// the rest are built all the same.
 #[test]
-fn a_pool_without_threads_loses_what_is_asked_at_once() {
-    let pool = Pool::new("empty", 0, Budget::of(1), |k: &u32| *k);
+fn a_pool_without_threads_builds_for_whoever_takes() {
+    let pool = Pool::new("empty", 0, Budget::of(1), |k: &u32| {
+        assert_ne!(*k, 9);
+        if *k == 7 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        *k
+    });
     assert_eq!(pool.threads(), 0);
-    pool.ask([7, 8]);
+    pool.ask([7, 9, 8]);
+    assert!(!pool.idle());
+    assert_eq!(sorted(&pool.take()), (vec![(7, 7)], vec![]));
+    assert_eq!(pool.waiting(), 2);
+    assert_eq!(sorted(&pool.finish()), (vec![(8, 8)], vec![9]));
     assert!(pool.idle());
-    let (built, lost) = sorted(&pool.finish());
-    assert!(built.is_empty());
-    assert_eq!(lost, [7, 8]);
 }
 
 /// With more threads than turns, threads wait for a turn before they take

@@ -26,7 +26,15 @@ pub struct Later<T> {
     thread: Option<JoinHandle<()>>,
 }
 
+type Make<T> = Box<dyn FnOnce() -> T + Send>;
+
 enum Now<T> {
+    /// No thread makes it (a browser): the one who asks does, the second
+    /// time, so the frame that says it is coming is seen first.
+    Mine {
+        make: Make<T>,
+        asked: bool,
+    },
     Coming(Receiver<T>),
     Here(T),
     /// The thread could not start, or panicked: it will never come.
@@ -36,6 +44,9 @@ enum Now<T> {
 impl<T: Send + 'static> Later<T> {
     /// Starts `make` on a thread called `name`.
     pub fn new(name: &str, make: impl FnOnce() -> T + Send + 'static) -> Later<T> {
+        if cfg!(target_family = "wasm") {
+            return Later::here_on_asking(make);
+        }
         let (send, coming) = std::sync::mpsc::channel();
         let started = std::thread::Builder::new()
             .name(crate::thread_name(name))
@@ -55,8 +66,35 @@ impl<T: Send + 'static> Later<T> {
         }
     }
 
-    /// The thing once made, None until then. Never waits.
+    /// Made with no thread, by whoever asks for it the second time.
+    fn here_on_asking(make: impl FnOnce() -> T + Send + 'static) -> Later<T> {
+        Later {
+            now: Now::Mine {
+                make: Box::new(make),
+                asked: false,
+            },
+            thread: None,
+        }
+    }
+
+    /// Makes it here if nobody else will.
+    fn make(&mut self) {
+        if matches!(self.now, Now::Mine { .. })
+            && let Now::Mine { make, .. } = std::mem::replace(&mut self.now, Now::Never)
+        {
+            self.now = Now::Here(make());
+        }
+    }
+
+    /// The thing once made, None until then. Never waits (where there are
+    /// threads).
     pub fn get(&mut self) -> Option<&mut T> {
+        if let Now::Mine { asked, .. } = &mut self.now {
+            if !std::mem::replace(asked, true) {
+                return None;
+            }
+            self.make();
+        }
         if let Now::Coming(coming) = &self.now {
             match coming.try_recv() {
                 Ok(thing) => self.now = Now::Here(thing),
@@ -69,6 +107,7 @@ impl<T: Send + 'static> Later<T> {
 
     /// The thing, waited for; None only when it will never come.
     pub fn wait(&mut self) -> Option<&mut T> {
+        self.make();
         if let Now::Coming(coming) = &self.now {
             self.now = coming.recv().map_or(Now::Never, Now::Here);
         }
@@ -83,6 +122,12 @@ impl<T: Send + 'static> Later<T> {
             Now::Here(thing) => Some(thing),
             _ => None,
         }
+    }
+
+    /// Lets go of it without waiting for its thread, which ends on its own
+    /// and drops what it made.
+    pub fn leave(mut self) {
+        drop(self.thread.take());
     }
 
     /// Making it failed (its thread panicked or could not start): the game
@@ -105,5 +150,21 @@ impl<T> Drop for Later<T> {
             // (A maker that panicked is what `failed` says.)
             let _ = thread.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Later;
+
+    /// With no thread, the first ask says it is coming and the next has it;
+    /// a wait has it at once.
+    #[test]
+    fn with_no_thread_the_one_who_asks_makes_it() {
+        let mut later = Later::here_on_asking(|| 7);
+        assert_eq!(later.get(), None);
+        assert!(!later.failed());
+        assert_eq!(later.get(), Some(&mut 7));
+        assert_eq!(Later::here_on_asking(|| 7).into_inner(), Some(7));
     }
 }

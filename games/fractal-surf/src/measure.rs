@@ -810,7 +810,7 @@ pub fn main(args: &[String]) -> Result<(), String> {
     let mut objects = Vec::new();
     for kit in kits {
         for &seed in &seeds {
-            let began = std::time::Instant::now();
+            let began = web_time::Instant::now();
             let chosen = Chosen { kit, grow };
             // A world with nowhere to stand round its start is said and
             // left out: the others are still measured.

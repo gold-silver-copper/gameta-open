@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+web-time.workspace = true
 bytemuck.workspace = true
 swash.workspace = true
 parley.workspace = true

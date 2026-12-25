@@ -140,7 +140,7 @@ pub struct App {
     settle: bool,
     /// Don't show the provisional continental mesh intersecting the pier.
     arriving: bool,
-    last_frame: std::time::Instant,
+    last_frame: web_time::Instant,
     /// Nodes drawn last frame, and nodes on the GPU.
     counts: (usize, usize),
     /// The air where the walker is, this frame.
@@ -183,7 +183,7 @@ pub struct App {
     pub cache_bytes: u64,
     /// Offset keeping the eye still when new terrain moves the feet,
     /// and the instant the corresponding meshes began to fade in.
-    lift: (f64, Option<std::time::Instant>),
+    lift: (f64, Option<web_time::Instant>),
 }
 
 const LIGHT_STEP_DEG: f64 = 0.4;
@@ -344,7 +344,7 @@ impl App {
             scripted: false,
             settle: false,
             arriving: false,
-            last_frame: std::time::Instant::now(),
+            last_frame: web_time::Instant::now(),
             counts: (0, 0),
             air: crate::weather::Air::default(),
             drift: crate::spindrift::Spindrift::new(),
@@ -510,7 +510,7 @@ impl App {
             // Rebase grounded feet here, not in the next movement step:
             // there is no such step while composing or reviewing a print.
             // Cancel precisely that change at the eye until the mesh fades.
-            let offset = self.lift_at(std::time::Instant::now());
+            let offset = self.lift_at(web_time::Instant::now());
             if self.traverse.is_none()
                 && self.vehicle.is_none()
                 && let Some(w) = self.walker.as_mut().filter(|w| w.on.grounded)
@@ -534,7 +534,7 @@ impl App {
         }
     }
 
-    fn lift_at(&self, at: std::time::Instant) -> f64 {
+    fn lift_at(&self, at: web_time::Instant) -> f64 {
         self.lift.0 * f64::from(1. - crate::render::fade(self.lift.1, at))
     }
 
@@ -1238,7 +1238,7 @@ impl App {
             (w.map_or(3000., |w| w.eye()), axes, lamp)
         };
         let axes = axes * glam::Mat3::from_rotation_z(-self.life.roll());
-        let sampled = std::time::Instant::now();
+        let sampled = web_time::Instant::now();
         let h = eye + self.lift_at(sampled);
         View {
             sampled,
@@ -2553,7 +2553,7 @@ impl Game for App {
     }
 
     fn render(&mut self, ctx: &mut Ctx, _blend: f32) -> Result<(), String> {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let elapsed = (now - self.last_frame).as_secs_f32();
         if !self.scripted {
             self.frame_dt = elapsed;
@@ -2697,7 +2697,7 @@ impl Game for App {
         let Some(builders) = &mut self.builders else {
             return Ok(());
         };
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let renderer = if scripted || self.arriving {
             g.renderer.wait()
         } else {
@@ -4015,7 +4015,7 @@ mod tests {
         a.stream_tick(0.5);
         assert!((a.view().h - eye).abs() < 0.05, "{}", a.view().h);
         // The land begins to fade in (Renderer::start_fades): so does the eye.
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         let duration = std::time::Duration::from_secs_f32(crate::render::FADE);
         a.lift.1 = Some(start);
         let standing = ground + crate::walker::EYE;

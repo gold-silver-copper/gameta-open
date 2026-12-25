@@ -6,6 +6,7 @@ edition.workspace = true
 # The game: the window, the fixed-step loop, headless pictures and the
 # simulation alone (`--sim`).
 [dependencies]
+web-time.workspace = true
 view.workspace = true
 gunfight-sim = { workspace = true }
 gunfight-draw = { workspace = true }

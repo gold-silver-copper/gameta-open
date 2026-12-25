@@ -620,7 +620,7 @@ mod patch_tests {
             .collect();
         builder.request(&after, |_| false);
         let mut order: Vec<Key> = Vec::new();
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         while !after.iter().all(|k| order.contains(k)) && start.elapsed().as_secs() < 120 {
             order.extend(builder.finished().into_iter().map(|b| b.key));
             std::thread::sleep(std::time::Duration::from_millis(2));

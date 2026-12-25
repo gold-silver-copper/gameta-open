@@ -330,38 +330,6 @@ pub fn sign(stage: &mut Stage, at: [f32; 2], size: f32, positive: bool, c: Rgb) 
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A rail of no length gives no setting (it would give NaN to its slider); a rail of some
-    /// length gives the setting under the pointer.
-    #[test]
-    fn a_rail_of_no_length_gives_no_setting() {
-        let none = Rail::new(0, [0.5, 0.5], 0.9, 0.8, (1., 3.));
-        assert_eq!(none.grab([0.5, 0.9]), None);
-        let some = Rail::new(0, [0.2, 0.6], 0.9, 0.8, (1., 3.));
-        let got = some
-            .grab([0.4, 0.9])
-            .map(|(i, v)| (i, (v - 2.).abs() < 1e-6));
-        assert_eq!(got, Some((0, true)));
-    }
-
-    #[test]
-    fn spread_points_stay_in_the_square_and_do_not_move_as_the_count_grows() {
-        for i in 0..2000 {
-            let [u, v] = spread(i);
-            assert!((0. ..1.).contains(&u) && (0. ..1.).contains(&v));
-        }
-        let mut a = Stage::default();
-        let mut b = Stage::default();
-        scatter(&mut a, [0., 0.], [1., 1.], 10, 0.01, ink::COOL, 0.);
-        scatter(&mut b, [0., 0.], [1., 1.], 20, 0.01, ink::COOL, 0.);
-        assert!(a.sprites.iter().zip(&b.sprites).all(|(x, y)| x == y));
-        assert_eq!(b.sprites.len(), 2 * a.sprites.len());
-    }
-}
-
 /// A slider drawn in the picture along a level line: a setting from `range.0` to `range.1` laid
 /// from `x[0]` to `x[1]` at height `y`, grabbed by the pointer anywhere below the height `from`.
 /// One value draws its knob and reads the pointer back, so the knob is grabbed where it is drawn.
@@ -407,5 +375,37 @@ impl Rail {
         let t = f64::from((p[0] - self.x[0]) / (self.x[1] - self.x[0]));
         let v = lo + (hi - lo) * t;
         (p[1] > self.from && v.is_finite()).then_some((self.param, v))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A rail of no length gives no setting (it would give NaN to its slider); a rail of some
+    /// length gives the setting under the pointer.
+    #[test]
+    fn a_rail_of_no_length_gives_no_setting() {
+        let none = Rail::new(0, [0.5, 0.5], 0.9, 0.8, (1., 3.));
+        assert_eq!(none.grab([0.5, 0.9]), None);
+        let some = Rail::new(0, [0.2, 0.6], 0.9, 0.8, (1., 3.));
+        let got = some
+            .grab([0.4, 0.9])
+            .map(|(i, v)| (i, (v - 2.).abs() < 1e-6));
+        assert_eq!(got, Some((0, true)));
+    }
+
+    #[test]
+    fn spread_points_stay_in_the_square_and_do_not_move_as_the_count_grows() {
+        for i in 0..2000 {
+            let [u, v] = spread(i);
+            assert!((0. ..1.).contains(&u) && (0. ..1.).contains(&v));
+        }
+        let mut a = Stage::default();
+        let mut b = Stage::default();
+        scatter(&mut a, [0., 0.], [1., 1.], 10, 0.01, ink::COOL, 0.);
+        scatter(&mut b, [0., 0.], [1., 1.], 20, 0.01, ink::COOL, 0.);
+        assert!(a.sprites.iter().zip(&b.sprites).all(|(x, y)| x == y));
+        assert_eq!(b.sprites.len(), 2 * a.sprites.len());
     }
 }

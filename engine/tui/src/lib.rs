@@ -92,6 +92,8 @@
 
 mod app;
 mod canvas;
+#[cfg(target_family = "wasm")]
+pub mod crossterm;
 mod events;
 pub mod flat;
 mod glyphs;
@@ -100,12 +102,13 @@ pub mod roles;
 
 pub use app::{App, Shell};
 pub use canvas::Canvas;
+#[cfg(not(target_family = "wasm"))]
 pub use crossterm;
 pub use glyphs::{CELL, MAX_DOT};
 pub use grid::Theme;
 pub use ratatui;
 
-use crossterm::event::Event;
+use crate::crossterm::event::Event;
 use glyphs::Atlas;
 use gpu::{Gpu, post, wgpu};
 use grid::Grid;

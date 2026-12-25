@@ -373,7 +373,7 @@ fn reach_segs(r: &Reach, pts: &[[f64; 2]], keep: &[usize]) -> Vec<Seg> {
 
 /// Reads one continent's zip.
 fn continent(code: &str) -> Result<Part, String> {
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let path = cache().path(&format!("HydroRIVERS_v10_{code}_shp.zip"), &url(code))?;
     let zip = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let entries = zip_entries(&zip)?;

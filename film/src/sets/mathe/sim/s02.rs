@@ -289,51 +289,6 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Fourier { t: 0.0, len: 20.0 })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::super::Sim;
-    use super::*;
-
-    #[test]
-    fn the_circles_converge_on_the_machine() {
-        let s = spectrum();
-        assert_eq!(s.outline.len(), M);
-        assert_eq!(s.terms.len(), 2 * K as usize);
-        // the outline is a closed curve: no jump between neighbours
-        let step = s.outline.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).fold(0.0, f64::max);
-        let close = (s.outline[0].0 - s.outline[M - 1].0).hypot(s.outline[0].1 - s.outline[M - 1].1);
-        assert!(step < 0.01 && close < 0.01, "{step} {close}");
-        // Parseval: the sum of the partial sum's squared error over the
-        // samples equals the energy left out, and it only falls
-        let n = 40;
-        let mut err = 0.0;
-        for (j, z) in s.outline.iter().enumerate() {
-            let p = *chain(n, TAU * j as f64 / M as f64).last().unwrap_or(&(0.0, 0.0));
-            err += (p.0 - z.0).powi(2) + (p.1 - z.1).powi(2);
-        }
-        let rel = (err / M as f64 / s.energy).sqrt();
-        assert!((rel - residual(n)).abs() < 1e-6, "{rel} {}", residual(n));
-        let mut last = 1.0;
-        for n in [1, 5, 20, 80, 300] {
-            let r = residual(n);
-            assert!(r <= last);
-            last = r;
-        }
-        assert!(residual(300) < 0.02, "{}", residual(300));
-        // the sim: terms grow and the loss falls; deterministic
-        let mut a = Fourier { t: 0.0, len: 20.0 };
-        a.step_to(3.0, 20.0);
-        let early = a.metrics();
-        a.step_to(18.0, 20.0);
-        let late = a.metrics();
-        assert!(late.step == TERMS as f32 && early.step >= 1.0 && early.step < 10.0, "{} {}", early.step, late.step);
-        assert!(late.loss < early.loss);
-        let mut b = Fourier { t: 0.0, len: 20.0 };
-        b.step_to(18.0, 20.0);
-        assert_eq!(b.metrics(), late);
-    }
-}
-
 // ---------- the GPU: the trace, the circles and the arms, splatted ----------
 //
 // gstate: [0..8) camera (eye xyz, fov, at xyz, 0); [8..16) terms, fade of
@@ -594,4 +549,49 @@ impl Compute for Epicycles {
 /// The circles turn on the GPU; the Sim above is the score's stand-in.
 pub fn compute() -> Option<Box<dyn Compute>> {
     Some(Box::new(Epicycles::default()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Sim;
+    use super::*;
+
+    #[test]
+    fn the_circles_converge_on_the_machine() {
+        let s = spectrum();
+        assert_eq!(s.outline.len(), M);
+        assert_eq!(s.terms.len(), 2 * K as usize);
+        // the outline is a closed curve: no jump between neighbours
+        let step = s.outline.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).fold(0.0, f64::max);
+        let close = (s.outline[0].0 - s.outline[M - 1].0).hypot(s.outline[0].1 - s.outline[M - 1].1);
+        assert!(step < 0.01 && close < 0.01, "{step} {close}");
+        // Parseval: the sum of the partial sum's squared error over the
+        // samples equals the energy left out, and it only falls
+        let n = 40;
+        let mut err = 0.0;
+        for (j, z) in s.outline.iter().enumerate() {
+            let p = *chain(n, TAU * j as f64 / M as f64).last().unwrap_or(&(0.0, 0.0));
+            err += (p.0 - z.0).powi(2) + (p.1 - z.1).powi(2);
+        }
+        let rel = (err / M as f64 / s.energy).sqrt();
+        assert!((rel - residual(n)).abs() < 1e-6, "{rel} {}", residual(n));
+        let mut last = 1.0;
+        for n in [1, 5, 20, 80, 300] {
+            let r = residual(n);
+            assert!(r <= last);
+            last = r;
+        }
+        assert!(residual(300) < 0.02, "{}", residual(300));
+        // the sim: terms grow and the loss falls; deterministic
+        let mut a = Fourier { t: 0.0, len: 20.0 };
+        a.step_to(3.0, 20.0);
+        let early = a.metrics();
+        a.step_to(18.0, 20.0);
+        let late = a.metrics();
+        assert!(late.step == TERMS as f32 && early.step >= 1.0 && early.step < 10.0, "{} {}", early.step, late.step);
+        assert!(late.loss < early.loss);
+        let mut b = Fourier { t: 0.0, len: 20.0 };
+        b.step_to(18.0, 20.0);
+        assert_eq!(b.metrics(), late);
+    }
 }

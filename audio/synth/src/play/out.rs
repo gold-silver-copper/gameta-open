@@ -35,7 +35,8 @@ use crate::play::device::{Output, State};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Effect voices sounding at once; a sound past them takes the quietest one's place.
 pub const VOICES: usize = 48;
@@ -838,7 +839,12 @@ struct Inner {
 }
 
 impl Inner {
-    fn new(mode: Mode, levels: Levels, stats: Arc<Stats>, clock: crate::play::time::Clock) -> Inner {
+    fn new(
+        mode: Mode,
+        levels: Levels,
+        stats: Arc<Stats>,
+        clock: crate::play::time::Clock,
+    ) -> Inner {
         Inner {
             mode,
             tracks: Mutex::new(Vec::new()),
@@ -1045,9 +1051,7 @@ impl Out {
     fn run(inner: Inner, feed: Option<Feed>, now: Now) -> Out {
         let inner = Arc::new(inner);
         let weak = Arc::downgrade(&inner);
-        let _ = std::thread::Builder::new()
-            .name("music".into())
-            .spawn(move || run_music(weak, feed, now));
+        work::again("music", run_music(weak, feed, now));
         Out { inner }
     }
 
@@ -1355,10 +1359,15 @@ struct Feed {
     trash: Consumer<Trash>,
 }
 
-/// The music thread: renders the decks into `feed`'s ring while its
+/// One pass of the music thread, made every [`NAP`] until it answers none
+/// (the output is gone): renders the decks into `feed`'s ring while its
 /// device plays, at the time `now` keeps in silence otherwise (no device,
 /// or it is away); drops what the callback let go.
-fn run_music(inner: Weak<Inner>, mut feed: Option<Feed>, now: Now) {
+fn run_music(
+    inner: Weak<Inner>,
+    mut feed: Option<Feed>,
+    now: Now,
+) -> impl FnMut() -> Option<Duration> + Send {
     let mut decks: Vec<Track> = Vec::new();
     // Logical frames rendered across playback, silence and reopen (monotonic),
     // and physical frames pushed into the ring.
@@ -1369,11 +1378,9 @@ fn run_music(inner: Weak<Inner>, mut feed: Option<Feed>, now: Now) {
     let mut clock: Option<(f64, u64)> = None;
     // When the last nap began.
     let mut napped: Option<f64> = None;
-    loop {
+    move || {
         let woke = now();
-        let Some(inner) = inner.upgrade() else {
-            return;
-        };
+        let inner = inner.upgrade()?;
         let mut playing = feed.as_mut().filter(|f| f.output.state() == State::Playing);
         let due = match &playing {
             Some(feed) => {
@@ -1449,7 +1456,7 @@ fn run_music(inner: Weak<Inner>, mut feed: Option<Feed>, now: Now) {
         decks.clear();
         drop(inner);
         napped = Some(now());
-        std::thread::sleep(NAP);
+        Some(NAP)
     }
 }
 

@@ -118,7 +118,7 @@ impl Demo for DeepTime {
     type Explore = timeline::Explore;
 
     fn load() -> Result<DeepTime, String> {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let (paleo, ice, sea, elevation, regions, flood, city) = std::thread::scope(|s| {
             let paleo = s.spawn(data::paleo);
             let ice = s.spawn(data::ice);

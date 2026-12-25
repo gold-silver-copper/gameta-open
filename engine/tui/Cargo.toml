@@ -8,13 +8,16 @@ edition.workspace = true
 window = { workspace = true, default-features = false }
 gpu.workspace = true
 ratatui.workspace = true
-# For its event types alone (KeyEvent, MouseEvent): ratatui code and widgets
-# written for a terminal take them as they are. No terminal is opened.
-crossterm.workspace = true
 # How many cells a character takes, as ratatui counts them (ratatui's own dependency).
 unicode-width.workspace = true
 # The cells as the bytes the GPU takes.
 bytemuck.workspace = true
+
+# For its event types alone (KeyEvent, MouseEvent): ratatui code and widgets
+# written for a terminal take them as they are. No terminal is opened. (It
+# does not compile for a browser: src/crossterm.rs has the same names there.)
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+crossterm.workspace = true
 
 [dev-dependencies]
 # A steady frame allocates nothing (tests/steady.rs).

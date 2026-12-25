@@ -73,7 +73,8 @@ impl Save {
     pub fn load(seed: u32) -> Save {
         match window::data_dir("fjell") {
             Some(dir) => Self::load_at(seed, dir.join("fjell.txt")),
-            None if window::scripted() => Self::fresh(seed),
+            // (A browser keeps no files: there is nothing to fix or move.)
+            None if window::scripted() || cfg!(target_family = "wasm") => Self::fresh(seed),
             None => Self::unreadable(seed),
         }
     }

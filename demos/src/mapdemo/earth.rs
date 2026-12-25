@@ -431,7 +431,7 @@ fn prop_f64(p: &serde_json::Value, keys: &[&str]) -> f64 {
 
 pub fn load() -> Result<Earth, String> {
     let cache = cache();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
 
     // Elevation: reproject the zoom-4 Mercator mosaic to plate carree.
     let n = (1u32 << WORLD_ZOOM) - 1;

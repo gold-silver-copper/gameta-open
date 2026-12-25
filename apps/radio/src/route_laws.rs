@@ -4,7 +4,8 @@
 
 use crate::Band;
 use crate::route::{Ask, Reason, Route, Station, Target};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Genre {

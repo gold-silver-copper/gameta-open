@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+web-time.workspace = true
 compose.workspace = true
 radio.workspace = true
 synth.workspace = true

@@ -3,7 +3,7 @@
 use std::io::{self, BufRead};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::SystemTime;
+use web_time::SystemTime;
 
 struct Tape {
     samples: Arc<[f32]>,

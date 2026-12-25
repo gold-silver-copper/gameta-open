@@ -34,7 +34,7 @@ impl engine::Demo for Metropolis {
     type Explore = timeline::Explore;
 
     fn load() -> Result<Metropolis, String> {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let cities = osm::load_all()?;
         eprintln!("cities built in {:.1}s", started.elapsed().as_secs_f32());
         Ok(Metropolis {

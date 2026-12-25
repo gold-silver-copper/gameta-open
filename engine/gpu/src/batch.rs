@@ -361,8 +361,8 @@ impl Paint {
         };
         let (op, ol) = rim(r, radius, steps);
         let (ip, il) = rim(r.shrink(inset), (radius - inset).max(0.0), steps);
-        for ((a, b), (c, d)) in around(op.get(..ol).unwrap_or_default())
-            .zip(around(ip.get(..il).unwrap_or_default()))
+        for ((a, b), (c, d)) in
+            around(op.get(..ol).unwrap_or_default()).zip(around(ip.get(..il).unwrap_or_default()))
         {
             self.quad([[a.0, a.1], [b.0, b.1], [d.0, d.1], [c.0, c.1]], color);
         }

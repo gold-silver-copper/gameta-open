@@ -61,19 +61,21 @@ struct Block {
     tile: Tile,
     active: bool,
     bounds: Bounds,
-    split: u64,
     count: u32,
     data: Dynamic,
+    indices: Dynamic,
 }
 
 struct Upload {
     block: Block,
     words: Vec<u32>,
+    indices: Vec<u32>,
 }
 
 // Use the full vertex as key: a water vertex above the bed, or a crease
 // with two normals, must not be welded. Regular blocks shrink from 2400
-// vertices to 441. Store vertex and index streams in one allocation.
+// vertices to 441. The two streams need a buffer each: WebGL never lets one
+// that held indices be read as vertices.
 fn build(r: Range, tile: Tile) -> Upload {
     let mut mesh = Mesh::default();
     mesh.outer_block(r, tile.corner.as_vec2(), tile.scale, tile.seam);
@@ -104,12 +106,15 @@ fn build(r: Range, tile: Tile) -> Upload {
             center: (low + high) * 0.5,
             half: (high - low) * 0.5 + vec3(1., 2200., 1.),
         },
-        split: (words.len() * 4) as u64,
         count: indices.len() as u32,
-        data: Dynamic::new("ridge", BufferUsages::VERTEX | BufferUsages::INDEX),
+        data: Dynamic::new("ridge", BufferUsages::VERTEX),
+        indices: Dynamic::new("ridge indices", BufferUsages::INDEX),
     };
-    words.extend(indices);
-    Upload { block, words }
+    Upload {
+        block,
+        words,
+        indices,
+    }
 }
 
 impl Bounds {
@@ -153,7 +158,7 @@ struct Batch {
 
 pub(super) struct Land {
     data: Dynamic,
-    split: u64,
+    indices: Dynamic,
     batches: Vec<Batch>,
 }
 
@@ -176,8 +181,8 @@ fn index(words: &mut Vec<u32>, cache: &mut [([u32; 7], u32)], v: [f32; 7]) -> u3
 impl Land {
     pub(super) fn new() -> Self {
         Self {
-            data: Dynamic::new("watershed", BufferUsages::VERTEX | BufferUsages::INDEX),
-            split: 0,
+            data: Dynamic::new("watershed", BufferUsages::VERTEX),
+            indices: Dynamic::new("watershed indices", BufferUsages::INDEX),
             batches: Vec::new(),
         }
     }
@@ -188,15 +193,18 @@ impl Land {
             land.data.write(gpu, bytemuck::cast_slice(&mesh.0));
             return land;
         };
-        let words = land.pack(mesh, center);
+        let (words, indices) = land.pack(mesh, center);
         land.data.write(gpu, bytemuck::cast_slice(&words));
+        land.indices.write(gpu, bytemuck::cast_slice(&indices));
         land
     }
 
-    fn pack(&mut self, mesh: Mesh, center: Vec2) -> Vec<u32> {
+    // The vertices, seven words each, and the indices into them.
+    fn pack(&mut self, mesh: Mesh, center: Vec2) -> (Vec<u32>, Vec<u32>) {
         let mut cells = HashMap::new();
         let mut cache = vec![([0; 7], u32::MAX); 4096];
-        let mut words = Vec::with_capacity(mesh.0.len() * 8);
+        let mut words = Vec::with_capacity(mesh.0.len() * 7);
+        let mut indices = Vec::with_capacity(mesh.0.len());
         for &[a, b, c] in mesh.0.as_chunks::<3>().0 {
             let [x, y, z, .., mat] = a;
             let [_, by, ..] = b;
@@ -239,7 +247,6 @@ impl Land {
             }
         }
         drop(mesh);
-        self.split = (words.len() * 4) as u64;
         let mut cells: Vec<_> = cells.into_iter().collect();
         cells.sort_unstable_by_key(|&(key, _)| key);
         let mut start = 0;
@@ -261,23 +268,22 @@ impl Land {
                 },
                 indices: start..end,
             });
-            words.extend(cell.indices);
+            indices.extend(cell.indices);
             start = end;
         }
-        words
+        (words, indices)
     }
 
     pub(super) fn draw(&self, pass: &mut RenderPass<'_>, clip: Mat4, show: impl Fn(Part) -> bool) {
         let Some(buffer) = self.data.buffer() else {
             return;
         };
-        if self.split == 0 {
-            pass.set_vertex_buffer(0, buffer.slice(..));
+        pass.set_vertex_buffer(0, buffer.slice(..));
+        let Some(indices) = self.indices.buffer() else {
             pass.draw(0..(self.data.len() / 28) as u32, 0..1);
             return;
-        }
-        pass.set_vertex_buffer(0, buffer.slice(..self.split));
-        pass.set_index_buffer(buffer.slice(self.split..), IndexFormat::Uint32);
+        };
+        pass.set_index_buffer(indices.slice(..), IndexFormat::Uint32);
         // Merge adjacent surviving cells. No frame allocations or sorting.
         let mut run = 0..0;
         for b in &self.batches {
@@ -365,14 +371,20 @@ impl Cache {
         }
         let mut bytes = 0;
         while let Some(next) = self.uploads.last() {
-            let size = next.words.len() * 4;
+            let size = (next.words.len() + next.indices.len()) * 4;
             if !cold && bytes > 0 && bytes + size > BUDGET {
                 break;
             }
-            let Some(Upload { mut block, words }) = self.uploads.pop() else {
+            let Some(Upload {
+                mut block,
+                words,
+                indices,
+            }) = self.uploads.pop()
+            else {
                 break;
             };
             block.data.write(gpu, bytemuck::cast_slice(&words));
+            block.indices.write(gpu, bytemuck::cast_slice(&indices));
             self.blocks.push(block);
             bytes += size;
         }
@@ -399,9 +411,9 @@ impl Cache {
             {
                 continue;
             }
-            if let Some(buffer) = block.data.buffer() {
-                pass.set_vertex_buffer(0, buffer.slice(..block.split));
-                pass.set_index_buffer(buffer.slice(block.split..), IndexFormat::Uint32);
+            if let (Some(buffer), Some(indices)) = (block.data.buffer(), block.indices.buffer()) {
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.set_index_buffer(indices.slice(..), IndexFormat::Uint32);
                 pass.draw_indexed(0..block.count, 0, 0..1);
             }
         }
@@ -482,8 +494,7 @@ mod tests {
             mesh.tri(p - Vec3::X * 32., p, p + Vec3::Y, Vec3::ONE, mat);
         }
         let mut land = Land::new();
-        let words = land.pack(mesh, vec2(-512., -256.));
-        let (vertices, indices) = words.split_at(land.split as usize / 4);
+        let (vertices, indices) = land.pack(mesh, vec2(-512., -256.));
         let clip = Mat4::from_translation(-p + Vec3::Z * 0.5);
         assert!(land.batches.iter().all(|b| b.bounds.visible(clip)));
         assert_eq!(indices.len(), 6);

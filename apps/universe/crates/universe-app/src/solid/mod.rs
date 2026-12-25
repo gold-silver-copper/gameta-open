@@ -272,19 +272,8 @@ pub struct Renderer {
     frame: u32,
     /// The share of the budgets marched, and the fastest frame time seen ([`next_pace`]).
     pace: (f32, f32),
-}
-
-fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Storage { read_only: true },
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
+    /// True once when [`Renderer::render`] compiles a new WGSL scene pipeline.
+    compiled_this_frame: bool,
 }
 
 fn buffer(gpu: &Gpu, label: &str, size: usize, usage: wgpu::BufferUsages) -> wgpu::Buffer {
@@ -314,7 +303,7 @@ impl Renderer {
         let layout = gpu::post::layout(
             &gpu.device,
             "solid",
-            &[gpu::post::uniform(0), storage_entry(1)],
+            &[gpu::post::uniform(0), gpu::post::uniform(1)],
         );
         let uniform = buffer(
             gpu,
@@ -322,7 +311,7 @@ impl Renderer {
             std::mem::size_of::<Uniform>(),
             B::UNIFORM | B::COPY_DST,
         );
-        let data = buffer(gpu, "solid state", DATA * 4, B::STORAGE | B::COPY_DST);
+        let data = buffer(gpu, "solid state", DATA * 4, B::UNIFORM | B::COPY_DST);
         let bind = gpu::post::bind(
             &gpu.device,
             "solid",
@@ -384,14 +373,22 @@ impl Renderer {
             gathered: 0,
             frame: 0,
             pace: (1., 1.),
+            compiled_this_frame: false,
         }
     }
 
-    /// Whether the picture is still gathering frames after a change (draw again).
+    /// Returns true once if [`Renderer::render`] compiled a new WGSL scene pipeline since the
+    /// last check, resetting the flag to false.
+    pub fn take_compiled(&mut self) -> bool {
+        std::mem::replace(&mut self.compiled_this_frame, false)
+    }
+
     /// A frame took `dt` seconds while the picture moved: march more or less next.
     pub fn pace(&mut self, dt: f32) {
         self.pace = next_pace(self.pace.0, self.pace.1, dt);
     }
+
+    /// Whether the picture is still gathering frames after a change (draw again).
     pub fn settling(&self) -> bool {
         self.last.is_some() && self.gathered < SETTLE
     }
@@ -432,6 +429,7 @@ impl Renderer {
                 "fs",
                 HIST.into(),
             ));
+            self.compiled_this_frame = true;
         }
         if self.pipelines.get(scene).is_none_or(Option::is_none) {
             return;

@@ -93,11 +93,12 @@ use hits::Hits;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use synth::mixer::{Config, Host};
 use synth::play::Out;
 use synth::play::time::Clock;
 use synth::song::{EngineFrame, SongFrame};
+use web_time::Instant;
 use write::{Asked, Written, fold};
 
 /// Tests count allocations inside `assert_no_alloc` scopes (the sound
@@ -355,21 +356,12 @@ impl Music {
         };
         let (jobs, todo) = channel::<Job>();
         let (done, made) = channel::<Made>();
-        let worker = std::thread::Builder::new()
-            .name("door".into())
-            .spawn(move || {
-                let mut tapes = crate::pattern::lower::Tapes::default();
-                while let Ok(job) = todo.recv() {
-                    let song = job.band.song(job.seed, &job.asked, &mut tapes);
-                    let made = Made {
-                        band: job.band,
-                        song,
-                    };
-                    if done.send(made).is_err() {
-                        break;
-                    }
-                }
-            });
+        let mut tapes = crate::pattern::lower::Tapes::default();
+        let worker = work::serve("door", todo, move |job: Job| {
+            let song = job.band.song(job.seed, &job.asked, &mut tapes);
+            let band = job.band;
+            done.send(Made { band, song }).is_ok()
+        });
         let glide = |now: f32| Glide {
             now,
             to: now,
@@ -382,7 +374,7 @@ impl Music {
             shared,
             _deck: deck,
             hits: Hits::new(out, band.players.map(|p| p.strikes)),
-            jobs: worker.is_ok().then_some(jobs),
+            jobs: worker.then_some(jobs),
             made,
             busy: false,
             failed: 0,

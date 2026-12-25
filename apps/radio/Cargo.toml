@@ -5,11 +5,16 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+web-time.workspace = true
 compose.workspace = true
 synth.workspace = true
 window = { workspace = true, default-features = false }
 tui.workspace = true
 rtrb.workspace = true
+work.workspace = true
+
+# A thread's own priority and time.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 rustix.workspace = true
 
 [lints]

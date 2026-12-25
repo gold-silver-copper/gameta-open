@@ -325,7 +325,7 @@ pub struct Prepare<'a> {
     pub cells: cells::Cells,
     /// Tiles a layer uploads past this moment wait for the next frame (it
     /// uploads one at least): the frame's share of upload time.
-    pub upload_until: std::time::Instant,
+    pub upload_until: web_time::Instant,
 }
 
 /// A layer of a geographic scene: drawn through the shared projection
@@ -469,7 +469,7 @@ impl GeoScene {
         let mut key = u;
         key.sun = [0.0; 4];
         key.time[0] = 0.0;
-        let upload_until = std::time::Instant::now() + UPLOAD_TIME;
+        let upload_until = web_time::Instant::now() + UPLOAD_TIME;
         let cells = match &self.cells {
             Some((k, size, c))
                 if bytemuck::bytes_of(k) == bytemuck::bytes_of(&key) && *size == frame.size =>
@@ -491,7 +491,7 @@ impl GeoScene {
             if *fade <= 0.0 {
                 continue;
             }
-            let t0 = std::time::Instant::now();
+            let t0 = web_time::Instant::now();
             let mut cx = Prepare {
                 gpu,
                 enc: &mut *enc,

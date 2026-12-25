@@ -11,7 +11,8 @@
 //!  "stages_ms": {"think": {...}, "hands": {...}, ...}}
 //! ```
 
-use std::{fmt::Write, path::Path, time::Instant};
+use std::{fmt::Write, path::Path};
+use web_time::Instant;
 
 use gunfight_sim::{Stage, world::Stopwatch};
 

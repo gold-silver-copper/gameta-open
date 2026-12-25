@@ -328,7 +328,7 @@ mod tests {
     use crate::pattern::tower::{
         Arrangement, BarChord, PlannedSection, RoleMask, Scale, Track as ArrTrack,
     };
-    use std::time::Instant;
+    use web_time::Instant;
 
     fn verify_chamber_cross(label: &str, arr: &Arrangement) {
         let band = chamber();

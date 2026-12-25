@@ -6,6 +6,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+web-time.workspace = true
 surf.workspace = true
 view.workspace = true
 window = { workspace = true, default-features = false, features = ["pads"] }

@@ -3,7 +3,7 @@
 
 use crate::page::Page;
 use compose::vau::GENRES;
-use std::time::Instant;
+use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Selection {

@@ -28,7 +28,7 @@ pub fn smoke<D: Demo>(size: [u32; 2]) -> Result<Vec<String>, String> {
     let pic = gpu::Picture::new(&raw, size);
     let size = pic.size();
     let mut r = Renderer::new(&gpu, pic.format(), D::LOOK);
-    if let Some(e) = gpu::block_on(scope.pop()) {
+    if let Some(e) = gpu::block_on(scope.pop())? {
         problems.push(format!("{}: building: {e}", D::NAME));
     }
     let tempo = D::SCORE.tempo();
@@ -43,7 +43,7 @@ pub fn smoke<D: Demo>(size: [u32; 2]) -> Result<Vec<String>, String> {
         let mut frame = demo.frame(tempo.clock(t), size, &music::offline_levels(D::SCORE, t));
         D::render(&mut r, &mut scene, &mut frame, size, &pic.view);
         let bytes = pic.pixels(&raw).map_err(|e| e.0)?;
-        if let Some(e) = gpu::block_on(scope.pop()) {
+        if let Some(e) = gpu::block_on(scope.pop())? {
             problems.push(format!("{} at {t:.1}s: {e}", D::NAME));
         }
         peak = peak.max(held());

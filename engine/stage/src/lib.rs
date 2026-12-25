@@ -24,3 +24,4 @@ pub mod world;
 
 pub use app::{AtEnd, Demo, Explore, Layer, Play, run, run_args, screen};
 pub use gpu;
+pub use window::args;

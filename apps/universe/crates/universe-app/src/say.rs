@@ -24,9 +24,15 @@ pub enum Work<T> {
 impl<T: Send + 'static> Work<T> {
     pub fn start(f: impl FnOnce() -> T + Send + 'static) -> Self {
         let (tx, rx) = channel();
-        std::thread::spawn(move || {
+        let job = move || {
             let _ = tx.send(f());
-        });
+        };
+        // (A browser has no threads: worked out here, holding up this frame.)
+        if cfg!(target_family = "wasm") {
+            job();
+        } else {
+            std::thread::spawn(job);
+        }
         Work::Running(rx)
     }
     /// Take the result if it has come; true when it just did.
@@ -162,6 +168,16 @@ pub const MEAN: f32 = 2.;
 const STAND: f32 = 0.4;
 
 impl Said {
+    /// Whether nothing was ever asked, started or kept (the movie works none of it out).
+    #[cfg(test)]
+    pub fn is_idle_empty(&self) -> bool {
+        self.change.is_none()
+            && self.changes.is_empty()
+            && self.seen.is_none()
+            && self.broken.is_empty()
+            && self.founds.is_empty()
+            && self.rows.is_none()
+    }
     /// Poll what runs, start what is wanted for `world` (its change once its settings have
     /// stood a moment); true while something runs.
     pub fn run(&mut self, world: &World, focus: usize, dt: f32) -> bool {
@@ -266,7 +282,7 @@ impl Said {
         let span = xs.last()?.0 - xs.first()?.0;
         let n = xs.len() as f64;
         let sum = xs.iter().fold((0., 0.), |a, x| (a.0 + x.1, a.1 + x.2));
-        (xs.len() >= 2).then(|| (sum.0 / n, sum.1 / n, span))
+        (xs.len() >= 2).then_some((sum.0 / n, sum.1 / n, span))
     }
     /// The change for `world` as it stands, if computed.
     pub fn change(&self, world: &World, focus: usize) -> Option<&Change> {

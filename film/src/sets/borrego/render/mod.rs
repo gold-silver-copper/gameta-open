@@ -20,7 +20,8 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use std::error::Error;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 use view::Eye;
 use wgpu::util::DeviceExt;
 

@@ -11,9 +11,9 @@
 
 use crate::door::sfx::BLOCK;
 use dsp::filter::Svf;
-use synth::play::{Knob, SR, Source};
 use seed::Rng;
 use std::f32::consts::PI;
+use synth::play::{Knob, SR, Source};
 
 /// Share of a cycle the blowdown takes to peak, and when the valves move.
 const BLOWDOWN: f32 = 0.035;

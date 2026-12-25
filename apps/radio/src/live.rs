@@ -11,7 +11,7 @@ use crate::{Band, Sheet, Written};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::Instant;
+use web_time::Instant;
 
 /// How a radio's music starts.
 pub struct Opening<B> {
@@ -81,10 +81,9 @@ pub fn start<B: Band, S: Sheet>(
         tell,
     };
     let conductor = Conductor::new(wired, opening.selection, tune, write)?;
-    std::thread::Builder::new()
-        .name("conductor".into())
-        .spawn(move || conductor.run())
-        .map_err(|e| format!("the conductor's thread: {e}"))?;
+    if !conductor.run() {
+        return Err("the conductor's thread did not start".into());
+    }
     let name = match device {
         Device::Default => "default".to_owned(),
         Device::Named(n) => n.clone(),

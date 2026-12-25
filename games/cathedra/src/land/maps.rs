@@ -408,7 +408,7 @@ fn maps() -> Result<(), String> {
             .filter(|(t, _)| !land.roads_about(*t, 0).is_empty())
             .min_by_key(|(t, s)| (s.place != Place::City, t.0.abs() + t.1.abs()));
         let Some(&(tile, town)) = pick else { continue };
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         write(
             &format!("seed{seed}-region.png"),
             &region(&land, tile).png()?,
@@ -463,30 +463,30 @@ fn costs() -> String {
         return String::new();
     };
     let land = Land::new(7);
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let _ = land.sites(tile);
     let _ = land.works(tile);
     let first = t0.elapsed();
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let _ = land.works((tile.0 + 1, tile.1));
     let next = t0.elapsed();
     let n = 200_000;
     let spot = |k: i32| {
         town.at - Vec2::splat(700.0) + Vec2::new((k % 500) as f32 * 2.8, (k / 500) as f32 * 3.5)
     };
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let mut sum = 0.0;
     for k in 0..n {
         let p = spot(k);
         sum += land.height(p.x, p.y);
     }
     let height = t0.elapsed();
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     for k in 0..n {
         sum += land.sample(spot(k), None).h;
     }
     let smooth = t0.elapsed();
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let mut tris = 0;
     let cell = (town.at / CELL).floor();
     for k in 0..64 {

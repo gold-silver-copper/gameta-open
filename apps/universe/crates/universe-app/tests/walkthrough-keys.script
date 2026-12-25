@@ -85,13 +85,12 @@ key tap Enter
 wait screen=lens
 frames 120
 shot k12-from-the-order.png
-# T: the film plays from here on up; it takes an ingredient away and puts it back; any key
-# takes the controls.
+# T: the film plays from here on up; E takes the controls.
 key tap KeyT
 wait tour=1
 frames 400
 shot k13-film.png
-key tap Escape
+key tap KeyE
 wait tour=0
 # / and a name: what holds every word, saying where; Enter opens the first.
 type /

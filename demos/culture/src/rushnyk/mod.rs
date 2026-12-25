@@ -40,7 +40,7 @@ impl Demo for Rushnyk {
     type Explore = timeline::Explore;
 
     fn load() -> Result<Rushnyk, String> {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let patterns = Patterns {
             kryvulka: weave::kryvulka_pattern(),
             wall_p2mm: weave::wallpaper_p2mm(),

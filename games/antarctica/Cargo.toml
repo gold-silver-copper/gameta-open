@@ -6,6 +6,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+web-time.workspace = true
 tiff.workspace = true
 miniz_oxide.workspace = true
 world.workspace = true

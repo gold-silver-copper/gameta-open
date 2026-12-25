@@ -2,8 +2,8 @@
 //! ([`Shell`]): what every such app would else write out again, its
 //! cells on a [`Canvas`].
 
+use crate::crossterm::event::Event;
 use crate::{Canvas, Theme};
-use crossterm::event::Event;
 use gpu::Paint;
 use ratatui::Frame;
 use ratatui::layout::Rect;

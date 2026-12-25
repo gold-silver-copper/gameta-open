@@ -20,7 +20,7 @@
 use crate::FrameClock;
 use std::collections::VecDeque;
 use std::fmt::Write;
-use std::time::Instant;
+use web_time::Instant;
 
 pub struct Times {
     window: usize,

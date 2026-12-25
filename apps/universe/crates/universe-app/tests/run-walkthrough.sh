@@ -1,8 +1,8 @@
 #!/bin/sh
-# Usage: sh run-walkthrough.sh /path/to/universe-app SHOT_DIR pointer|keys|first-keys|first-pointer|pointer-2x|film|home-a|home-b|home-c|first-run|all
+# Usage: sh run-walkthrough.sh /path/to/universe-app SHOT_DIR pointer|keys|first-keys|first-pointer|pointer-2x|film|movie|home-a|home-b|home-c|first-run|all
 set -eu
 if [ "$#" -ne 3 ]; then
-    echo 'Usage: sh run-walkthrough.sh /path/to/universe-app SHOT_DIR pointer|keys|first-keys|first-pointer|pointer-2x|film|home-a|home-b|home-c|first-run|all' >&2
+    echo 'Usage: sh run-walkthrough.sh /path/to/universe-app SHOT_DIR pointer|keys|first-keys|first-pointer|pointer-2x|film|movie|home-a|home-b|home-c|first-run|all' >&2
     exit 2
 fi
 scripts=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -12,9 +12,9 @@ case $1 in
 esac
 mkdir -p -- "$2"
 cd -- "$2"
-# Nothing is kept between runs unless a walkthrough asks (first-run): each starts on the way in.
+# Only first-run keeps a save. Explorer scripts start on the way in; movie uses the default.
 # A pointer script runs through walk.py, which turns `aim NAME` into where NAME is shown now.
-drive() { python3 "$scripts/walk.py" "$app" "$@"; }
+drive() { python3 "$scripts/walk.py" "$app" "$@" --mode way; }
 twice() {
     # A script at 1280 by 800, then at 2560 by 1600 at scale 2 (2x- shots).
     drive --script 1280x800 < "$1"
@@ -23,17 +23,18 @@ twice() {
 }
 case $3 in
     pointer) drive --script 1280x800 < "$scripts/walkthrough.script" ;;
-    keys) "$app" --script 1280x800 < "$scripts/walkthrough-keys.script" ;;
-    first-keys) "$app" --script 1280x800 < "$scripts/walkthrough-first-keys.script" ;;
+    keys) "$app" --script 1280x800 --mode way < "$scripts/walkthrough-keys.script" ;;
+    first-keys) "$app" --script 1280x800 --mode way < "$scripts/walkthrough-first-keys.script" ;;
     first-pointer) drive --script 1280x800 < "$scripts/walkthrough-first-pointer.script" ;;
-    film) "$app" --script 1280x800 < "$scripts/walkthrough-film.script" ;;
+    film) "$app" --script 1280x800 --reel full < "$scripts/walkthrough-film.script" ;;
+    movie) "$app" --script 1280x800 < "$scripts/walkthrough-movie.script" ;;
     # The way in by name, law, code and section; the order; the doors and the way back.
     home-a|home-b|home-c) twice "$scripts/walkthrough-$3.script" ;;
     first-run)
         # Nothing kept: the way in, the search focused; the second time, the lens as it was left.
         rm -rf first-run-save
-        UNIVERSE_SAVE=$PWD/first-run-save/assembled.txt "$app" --script 1280x800 < "$scripts/walkthrough-first-run.script"
-        UNIVERSE_SAVE=$PWD/first-run-save/assembled.txt "$app" --script 1280x800 < "$scripts/walkthrough-second-run.script" ;;
+        UNIVERSE_SAVE=$PWD/first-run-save/assembled.txt "$app" --script 1280x800 --mode explore < "$scripts/walkthrough-first-run.script"
+        UNIVERSE_SAVE=$PWD/first-run-save/assembled.txt "$app" --script 1280x800 --mode explore < "$scripts/walkthrough-second-run.script" ;;
     pointer-2x)
         awk '$1 == "cursor" { $2 *= 2; $3 *= 2 } { print }' "$scripts/walkthrough.script" |
             drive --script 2560x1600 --scale 2 ;;
@@ -77,6 +78,6 @@ case $3 in
                     print "frames 60"
                     print "shot L" sprintf("%03d", NR - 2) "-" $1 "-in.png"
                 }
-            }' | "$app" --script 1280x800 ;;
+            }' | "$app" --script 1280x800 --mode way ;;
     *) echo "Unknown walkthrough: $3" >&2; exit 2 ;;
 esac

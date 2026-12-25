@@ -321,6 +321,22 @@ fn read<T: DeserializeOwned>(dir: &Path, file: &str) -> Result<T, ContentError> 
     read_with(dir, file, &ron::Options::default())
 }
 
+/// `file`'s bytes: read from `dir`, or, in a browser, built in (build.rs).
+#[cfg(not(target_family = "wasm"))]
+fn bytes(dir: &Path, file: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(dir.join(file)).map_err(|e| e.to_string())
+}
+
+#[cfg(target_family = "wasm")]
+fn bytes(_: &Path, file: &str) -> Result<Vec<u8>, String> {
+    mod built {
+        include!(concat!(env!("OUT_DIR"), "/content.rs"));
+    }
+    let found = built::FILES.iter().find(|(name, _)| *name == file);
+    let (_, text) = found.ok_or("not built in")?;
+    Ok(text.as_bytes().to_vec())
+}
+
 /// Like [`read`], with caller-chosen RON options.
 fn read_with<T: DeserializeOwned>(
     dir: &Path,
@@ -331,7 +347,7 @@ fn read_with<T: DeserializeOwned>(
         file: file.to_owned(),
         message,
     };
-    let bytes = std::fs::read(dir.join(file)).map_err(|e| error(e.to_string()))?;
+    let bytes = bytes(dir, file).map_err(error)?;
     let refused = |e: ron::error::SpannedError| format!("{} ({})", e.code, e.span);
     let mut deserializer = ron::Deserializer::from_bytes_with_options(&bytes, options)
         .map_err(|e| error(refused(e)))?;

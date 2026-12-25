@@ -7,7 +7,8 @@ struct Motion { cue:vec4f, lens:vec4f }
 struct Design {
     triangles:array<vec4f,9>,
     houses:array<vec4f,27>,
-    pens:array<array<vec4f,48>,16>,
+    // (Sixteen glyphs of 48, in one row: WebGL2 has no arrays of arrays.)
+    pens:array<vec4f,768>,
 }
 @group(1) @binding(0) var<uniform> m:Motion;
 @group(1) @binding(1) var<uniform> design:Design;
@@ -101,12 +102,12 @@ fn bronze(uv:vec2f,t:f32,s:i32,u:f32)->vec3f {
 // travels along each stroke rather than wiping the whole character.
 fn pen(p:vec2f,id:i32,progress:f32)->f32 {
     if any(abs(p-0.5)>vec2f(0.62)) {return 1.0;}
-    let n=i32(design.pens[id][0].x);
+    let n=i32(design.pens[id*48].x);
     var d=1.0;
     for(var i=1;i<=n;i++){
         let k=sat(progress*f32(n)-f32(i-1));
         if k<=0.0 {break;}
-        let b=design.pens[id][i];
+        let b=design.pens[id*48+i];
         d=min(d,seg(p,b.xy,mix(b.xy,b.zw,k)));
     }
     return d;

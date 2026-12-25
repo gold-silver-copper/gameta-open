@@ -9,7 +9,7 @@ use crate::render::{Renderer, View};
 use crate::ui::{self, Action};
 use gpu::{Paint, Painter, Rect, Surface};
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 use window::winit::event::WindowEvent;
 use window::{Button, Capture, Ctx, Game, Input, KeyCode, MouseButton};
 use world_gen::content::BiomeKit;
@@ -252,8 +252,8 @@ impl App {
     fn enter_world(&mut self, kit: Option<world_gen::content::BiomeKit>) -> Result<(), String> {
         use world_gen::explore::{Chosen, WorldMap};
         let seed = self.asked.unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0x5EED, |d| seed::mix(0, d.as_nanos() as u64))
         });
         let lens = world_gen::explore::Lens {

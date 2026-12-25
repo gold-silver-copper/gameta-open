@@ -17,7 +17,7 @@
 //!
 //! `cargo run --release -p desk -- --cost`
 use gpu::{Gpu, Options, Picture, Rect};
-use std::time::Instant;
+use web_time::Instant;
 use tui::Theme;
 use tui::ratatui::backend::Backend as _;
 use tui::ratatui::buffer::Buffer;

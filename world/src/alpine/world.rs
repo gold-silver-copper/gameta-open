@@ -640,7 +640,7 @@ mod tests {
         crate::alpine::worlds::holds_on(&worlds, &RIVERS_ON_WALLS, |seed| {
             let t = Terrain::new(seed);
             let (mut on, mut steep) = (0, 0);
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             let mut n = 0;
             for j in -60..60 {
                 for i in -60..60 {

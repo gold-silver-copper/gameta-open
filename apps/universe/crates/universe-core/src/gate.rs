@@ -409,7 +409,7 @@ fn check(
 /// Two runs of a proof side by side, each on its own thread (what a law is asked wrong, and
 /// what it answered, are kept per thread); a run that panicked panics here.
 fn both<A: Send, B: Send>(a: impl FnOnce() -> A + Send, b: impl FnOnce() -> B + Send) -> (A, B) {
-    std::thread::scope(|scope| {
+    crate::threads::scope(|scope| {
         let b = scope.spawn(b);
         let a = a();
         (a, b.join().unwrap_or_else(|e| resume_unwind(e)))
@@ -1000,7 +1000,7 @@ fn judge_by(lens: &'static Lens, find: &(dyn Fn(&str) -> Option<&'static Lens> +
     // Every proof runs the lens afresh and alone, so they all run side by side: the switches,
     // the proofs inside, the part-node rule, and every part's law called (kept below only
     // where no passing switch already proves a part the lens holds).
-    let (switches, unread, calls) = std::thread::scope(|scope| {
+    let (switches, unread, calls) = crate::threads::scope(|scope| {
         let unread = scope.spawn(|| unread(lens, find));
         let calls: Vec<_> = lens
             .built_from
@@ -1117,7 +1117,7 @@ impl Unread {
 
 /// What a proof run on its own thread found; a proof that panicked panics here, as it would
 /// have run alone.
-fn joined(run: std::thread::ScopedJoinHandle<'_, Vec<String>>) -> Vec<String> {
+fn joined(run: crate::threads::ScopedJoinHandle<'_, Vec<String>>) -> Vec<String> {
     run.join().unwrap_or_else(|e| resume_unwind(e))
 }
 
@@ -1291,7 +1291,7 @@ pub fn unread(
         runs.push((key, at, takes, seconds));
     }
     let rows = &rows;
-    let read: Vec<(&'static str, bool, Vec<String>)> = std::thread::scope(|scope| {
+    let read: Vec<(&'static str, bool, Vec<String>)> = crate::threads::scope(|scope| {
         let runs: Vec<_> = runs
             .iter()
             .map(|(key, at, takes, seconds)| {
@@ -1392,7 +1392,7 @@ fn shared<T: Send>(part: usize, parts: usize, f: impl Fn(&'static Lens) -> T + S
         .clamp(1, 8);
     let mut out: Vec<Option<T>> = all.iter().map(|_| None).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
-    std::thread::scope(|scope| {
+    crate::threads::scope(|scope| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
                 let (all, next, f) = (&all, &next, &f);

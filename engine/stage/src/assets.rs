@@ -394,6 +394,10 @@ fn queue() -> &'static Queue {
 /// has moved on from. A burst of tiles costs the caller a push each, not
 /// a thread each.
 fn load(job: Job) {
+    // (A browser has no workers: the caller loads it.)
+    if cfg!(target_family = "wasm") {
+        return job();
+    }
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
         for i in 0..WORKERS {
@@ -467,8 +471,8 @@ fn retries() -> &'static Mutex<HashMap<String, Retry>> {
 
 /// Seconds since the first call (the retry clock).
 fn epoch() -> f64 {
-    static E: OnceLock<std::time::Instant> = OnceLock::new();
-    E.get_or_init(std::time::Instant::now)
+    static E: OnceLock<web_time::Instant> = OnceLock::new();
+    E.get_or_init(web_time::Instant::now)
         .elapsed()
         .as_secs_f64()
 }
@@ -604,28 +608,16 @@ impl<T: Send + Sync + 'static> Pyramid<T> {
             .flat_map(|y| (x0..x0 + nx).map(move |x| (x, y)))
             .collect();
         let chunk = jobs.len().div_ceil(8).max(1);
-        let parts: Vec<Result<Vec<Arc<T>>, String>> = std::thread::scope(|s| {
-            let handles: Vec<_> = jobs
-                .chunks(chunk)
-                .map(|c| {
-                    s.spawn(move || {
-                        c.iter()
-                            .map(|&(x, y)| self.tile(z, x, y))
-                            .collect::<Result<Vec<_>, _>>()
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| {
-                    h.join()
-                        .unwrap_or_else(|_| Err("tile thread failed".into()))
-                })
-                .collect()
+        let parts: Vec<&[(u32, u32)]> = jobs.chunks(chunk).collect();
+        // (Threads of their own: they wait on the network, not on cores.)
+        let parts = work::par_map(&parts, &work::Budget::of(8), |c| {
+            c.iter()
+                .map(|&(x, y)| self.tile(z, x, y))
+                .collect::<Result<Vec<_>, _>>()
         });
         let mut out = Vec::with_capacity(jobs.len());
         for p in parts {
-            out.extend(p?);
+            out.extend(p.map_err(|_| "tile thread failed")??);
         }
         Ok(out)
     }
