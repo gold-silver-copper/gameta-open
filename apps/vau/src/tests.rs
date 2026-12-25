@@ -138,7 +138,8 @@ fn every_genre_s_page_sounds_where_its_text_is() {
         }
         assert!(page.lits.windows(2).all(|w| w[0].from <= w[1].from));
         assert!(
-            !page.steps.is_empty(),
+            // (Nobody strikes anything in a fugue.)
+            genre == "baroque" || !page.steps.is_empty(),
             "{genre}: strings of steps are found"
         );
         assert!(page.bars > 0.0 && page.bpm > 0.0);

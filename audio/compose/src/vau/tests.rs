@@ -457,8 +457,13 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
             let same = s
                 .windows(2)
                 .filter(|w| w[0].1 == w[1].1 && !everyone(&w[0].1));
-            // (Thall is nearly all of its band nearly all of the time.)
-            let few = if genre == "thall" { 3 } else { 5 };
+            // (Thall and black metal are nearly all of the band nearly all of
+            // the time.)
+            let few = if matches!(genre, "thall" | "black metal") {
+                3
+            } else {
+                5
+            };
             assert!(same.count() * few <= s.len(), "{genre} {n}");
             // The Fibonacci word, where a book unfolds by it: never two short
             // ones running. (Breakcore's worlds time their scenes by seconds.)
@@ -1563,8 +1568,13 @@ fn songs_have_chords_of_their_own() {
                 of += 8;
             }
         }
-        // (Eight loops for every song made this 0.32; thall stays at home.)
-        let most = if genre == "thall" { 0.42 } else { 0.24 };
+        // (Eight loops for every song made this 0.32; thall stays at home, and
+        // trap goes back there every other bar.)
+        let most = match genre {
+            "thall" => 0.42,
+            "trap" => 0.29,
+            _ => 0.24,
+        };
         let share = f64::from(same as u32) / f64::from(of);
         println!("{genre}: {share:.3}, {} loops", all.len());
         assert!(share < most, "{genre}: {share:.3}");
@@ -1686,8 +1696,12 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                 "{genre} {what}: hot {hot}, alone {alone}, {} heats",
                 heats.len()
             );
-            // (A deathcore song ends in its slam.)
-            let most = if genre == "thall" { 26 } else { 18 };
+            // (A deathcore song ends in its slam, a concerto in its tutti.)
+            let most = if matches!(genre, "thall" | "baroque") {
+                26
+            } else {
+                18
+            };
             assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
             assert!((3..=22).contains(&alone), "{genre} {what}: {alone} alone");
             assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
