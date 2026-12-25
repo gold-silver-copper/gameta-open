@@ -19,17 +19,24 @@
         '(c (1 2 open) (,a 1 open) (,b 1 open) (1 2 open) (,c 2 open))
         '(c (1 3 open) (,a 1 open) (,b 3 open) (,c 1 open))))
 ; The howl: two bars that lean on the note above and fall back, said twice;
-; two that tear upwards; two that come down.
+; two that tear upwards; two that come down. Then all of it again, and it
+; tears higher.
+(op raw-down (r) here
+  (pick '(n (,(+ r 2) 2) (,(+ r 1) 2) (,r 4))
+        '(n (,(+ r 3) 1) (,(+ r 2) 1) (,(+ r 1) 2) (,(- r 1) 4))
+        '(n (,(+ r 1) 2) (,r 2) (,(- r 2) 4))))
 (op raw-howl (r) here
   (let lean (pick '(n (,r 2) (,(+ r 1) 1) (,r 1)) '(n (,r 1) (,(+ r 1) 1) (,r 2)) '(n (,(+ r 1) 1) (,r 3)) '(n (,r 1.5) (,(+ r 1) 0.5) (,r 2))))
   (let back (pick '(n (,(- r 1) 2) (,r 2)) '(n (,(- r 2) 2) (,(- r 1) 2)) '(n (,(- r 1) 3) (,(- r 2) 1))))
   '(tune ,@lean ,@back ,@lean ,@back
      ,@(pick '(n (,(+ r 2) 2) (,(+ r 3) 1) (,(+ r 2) 1) (,(+ r 4) 4))
-             '(n (,(+ r 2) 3) (,(+ r 1) 1) (,(+ r 3) 2) (,(+ r 4) 2))
-             '(n (,(+ r 3) 2) (,(+ r 2) 2) (,(+ r 5) 4)))
-     ,@(pick '(n (,(+ r 2) 2) (,(+ r 1) 2) (,r 4))
-             '(n (,(+ r 3) 1) (,(+ r 2) 1) (,(+ r 1) 2) (,(- r 1) 4))
-             '(n (,(+ r 1) 2) (,r 2) (,(- r 2) 4)))))
+             '(n (,(+ r 2) 3) (,(+ r 1) 1) (,(+ r 3) 2) (,(+ r 4) 2)))
+     ,@(raw-down r)
+     ,@lean ,@back ,@lean ,@back
+     ,@(pick '(n (,(+ r 3) 2) (,(+ r 2) 2) (,(+ r 5) 4))
+             '(n (,(+ r 2) 1) (,(+ r 3) 1) (,(+ r 4) 2) (,(+ r 5) 4))
+             '(n (,(+ r 4) 3) (,(+ r 3) 1) (,(+ r 6) 4)))
+     ,@(raw-down r)))
 ; The riff: a power chord and the one a semitone over it, wherever this mode
 ; has a semitone; the other two are where it goes at the end of its line.
 (op raw-power (k dark-mode) here
@@ -100,6 +107,8 @@
   (if (is kind 'crash) '(loop (seq (take 2 raw-punk) (take 5 raw-blast) (take 1 raw-turn)))
   (if (is kind 'return) '(loop (seq (take 4 raw-hammer) (take 3 raw-blast) (take 1 raw-turn)))
     0))))))
+; (Who howls the tune the guitars are picking howls it as they do, `free`,
+; not moved onto the chord beside them.)
 (op plays (kind pos) here
   (let singing (placed pos '(loop sung)))
   (let under-it (pick '(loop low-end) '(loop low-end-too) '(loop (seq (take 4 low-end) (take 4 low-end-too))) '(pulse (struck kick (their drums)) (loop low-end))))
@@ -107,7 +116,7 @@
   (if (is kind 'alone) '(lines (guitars ,(pick '(loop riff) singing)))
   (if (is kind 'storm)
     '(lines (guitars ,singing) (wall (loop low-wall)) (bass ,under-it)
-            ,@(pick '(lines (bow ,(placed pos '(loop theme)))) '(lines)))
+            ,@(pick '(lines (bow ,(placed pos '(loop (free theme))))) '(lines)))
   ; Punk, and the grind: both guitars and the bass on the one riff.
   (if (is kind 'punk) '(lines (guitars (loop riff)) (wall (loop riff)) (bass (loop (roots (low riff)))))
   (if (is kind 'grind) '(lines (guitars (loop riff)) (wall (loop riff)) (bass (loop (roots (low riff)))))
@@ -116,7 +125,7 @@
   (if (is kind 'howl) '(lines (guitars ,(placed pos '(loop tremolo))) (bow ,(placed pos '(loop theme))))
   ; The return: the tune on both guitars, an octave apart, and howled.
   (if (is kind 'return)
-    '(lines (guitars ,singing) (wall ,(placed pos '(loop (low sung)))) (bass ,under-it) (bow ,(placed pos '(loop theme))))
+    '(lines (guitars ,singing) (wall ,(placed pos '(loop (low sung)))) (bass ,under-it) (bow ,(placed pos '(loop (free theme)))))
     '(lines (guitars (leave 4 (loop riff))))))))))))
 ; Wide walks: out by one move and home by another, as far down as up, so
 ; that nobody ends at the top of their strings.
@@ -133,7 +142,7 @@
             '(s (scene punk open 0.78 16 home)))
     ,@(pick '(s (scene punk full 0.86 8 home) (scene storm full 0.95 16 home))
             '(s (scene grind full 0.8 16 home) (scene storm full 0.94 16 home))
-            '(s (scene storm full 0.95 16 home) (scene grind full 0.82 8 home)))
+            '(s (scene punk full 0.85 8 home) (scene grind full 0.8 8 home) (scene storm full 0.95 16 home)))
     ,@(pick '(s (scene alone still 0.33 4 ,away) (scene crash full 0.93 16 ,away))
             '(s (scene howl quiet 0.52 8 ,away) (scene storm full 0.95 16 ,away)))
     ,@(pick '(s (scene punk full 0.88 16 home) (scene crash full 0.93 16 home))

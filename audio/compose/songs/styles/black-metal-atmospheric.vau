@@ -119,7 +119,7 @@
   (if (is kind 'roll)
     '(lines (guitars ,(placed pos '(loop line))) (wall (loop low-wall)) (bass (loop low-end)) (bow ,told))
   ; The crest: the line on everything that sings, the one against it above.
-    '(lines (guitars ,singing) (wall (loop low-wall)) (bass (loop low-end)) (bow ,told) (upper ,(placed pos '(loop (high line)))) (held ,air)))))))))
+    '(lines (guitars ,singing) (wall (loop low-wall)) (bass (loop low-end)) (bow ,(placed pos '(loop (free theme)))) (upper ,(placed pos '(loop (high line)))) (held ,air)))))))))
 (op walk (n) here
   (stage-spread (pick '(p 0 2 -2 1 0) '(p 0 -2 2 -1 0) '(p 0 1 3 -1 0) '(p 0 -3 1 -1 0) '(p 0 3 1 -1 0) '(p 0 -1 -3 2 0)) n))
 ; Long scenes, so that an arc gets to its end: out of the mist, a wave; a
