@@ -587,12 +587,12 @@
     '(lines
        ,@(if climb (pick '(lines (out 2 held)) '(lines (out 3 held)) '(lines (breath 2))) '(lines))
        (held (moving 0.5 (loop (low way))))
-       (lead (far (half-time hook))))
+       (lead (far (loop hook))))
     ; Close: real strip-down, dissolve, or punchy beat-1 button slam.
     (if (is how 'alone)
       (pick '(lines (held (leave 4 (loop (low way)))))
             '(lines (lead (leave 4 (far (loop hook)))))
-            '(lines (lead (leave 4 (far (half-time hook))))))
+            '(lines (lead (leave 4 (far (loop hook-b))))))
     (if (is how 'cut)
       '(lines
          (low808 (loop line))
