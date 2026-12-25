@@ -668,7 +668,9 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
                 // As hot, as loud (a climb aside), among those that lead to the
                 // same hard section: under that they all stay.
                 let plain = |k: usize| form[k].0 != "full" && form[k].0 != "rise";
-                let next = |k: usize| hard.iter().find(|h| **h > k);
+                // (A rise that leads to none is taken for one.)
+                let peak = |h: &usize| matches!(form[*h].0, "full" | "rise");
+                let next = |k: usize| (k + 1..len).find(peak);
                 if plain(i) && plain(j) && next(i) == next(j) && heat(i) < heat(j) {
                     assert!(l.level.0 <= m.level.0, "{form:?} {i} {j}");
                 }
