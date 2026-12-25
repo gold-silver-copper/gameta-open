@@ -1,6 +1,7 @@
-; Void: thall as it began. One chugged riff in a length of its own, so it
-; leans on the bar somewhere new each time round, and the kick plays it
-; with the guitars. The song falls into a void (the riff gone, only the sub
+; Void: thall as it began. One chugged riff, a cell in a length of its own
+; that leans across the bars until the fourth cuts it off and the eighth
+; breaks it, and the kick plays it with the guitars. Its breakdown is
+; another riff, slower and emptier, on the lowest string. The song falls into a void (the riff gone, only the sub
 ; and the air, the tune far off) and climbs out of it, more than once; the
 ; lead sings over the riff where it is hottest.
 (op a-tempo () here (pick (between 80 104) (between 112 132)))
@@ -11,19 +12,25 @@
   (let way (progress slow open))
   (let other (progress slow open other))
   ; A riff in a length of its own, and the feet that go with it.
-  (let chug (own-riff))
+  (let chug (thall-riff (pick 7 11 13 15 17 19 21 23)))
+  (let e (pick 1 1 4 7))
+  (let f (pick 1 1 2 4))
+  (let by (pick -1 -2 -2 1))
   '(phrases
     (phrase way ,way)
     (phrase line ,(invent way (pick 'plain 'broad) chug))
     (phrase other-way ,other)
     (phrase other-line ,(invent other (pick 'plain 'broad)))
-    (phrase riff (pulse ,chug (low (low way))))
-    (phrase other-riff (pulse ,chug (low (low other-way))))
-    (phrase deep (pulse ,chug (roots (low (low (low way))))))
-    (phrase other-deep (pulse ,chug (roots (low (low (low other-way))))))
+    (phrase grip ,(the-grip way e f))
+    (phrase other-grip ,(the-grip other e f))
+    (phrase riff (free (bend ,by (pulse ,chug (low (low grip))))))
+    (phrase other-riff (free (bend ,by (pulse ,chug (low (low other-grip))))))
+    ; (The low end is the riff's own roots, an octave down.)
+    (phrase deep (roots (low riff)))
+    (phrase other-deep (roots (low other-riff)))
     (phrase stomp (grid (kick ,(kicked chug 8)) ,@(some-hands)))
-    (phrase void-drone (low (low way)))
-    (phrase void-climb (grid (kick ,(kicked chug 8)) (snare ,(pick "----X-------X---" "--------X-------")) (crash "X---------------|----------------")))))
+    ,@(slab-phrases (a-slab) (pick -2 -5 -12) (pick 1 1 4))
+    (phrase void-drone (low (low way)))))
 (op a-band () here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 9) ,(some-skins) (feet 2) (room ,(between -20 -12)))
@@ -36,15 +43,22 @@
 (op sections (bpm meter) here (stage bpm meter))
 (op walk (n) here '(places 0))
 (op kit (kind) here
-  (if (is kind 'riff) '(loop stomp)
+  ; (Nobody plays before the drop what is played in it: held back, slower.)
+  (if (is kind 'before) 0
+  (if (is kind 'gasps) '(loop (gasped stomp))
   (if (is kind 'heavy) '(loop stomp)
-  (if (is kind 'climb) '(build 4 (loop void-climb))
-  (if (is kind 'half) '(half-time (loop stomp))
-    0)))))
+  (if (is kind 'climb) '(loop (slowed stomp))
+  (if (is kind 'half) '(loop (slowed stomp))
+  (if (is kind 'again) '(loop (broken stomp))
+  (if (is kind 'slab) '(loop slab-feet)
+  (if (is kind 'crawl) '(half-time (loop slab-feet))
+    0)))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   (if (is kind 'drone) '(lines (guitars (loop (pulse "X---------------|----------------" void-drone))) (held (loop (low way))))
-  (if (is kind 'riff) '(lines (guitars (loop riff)) ,@floor-of)
+  ; Before it all: the riff through a wall, and nothing under it.
+  (if (is kind 'before) '(lines (guitars (far (loop (slowed riff)))) (held (far (loop (low way)))))
+  (if (is kind 'gasps) '(lines (guitars (loop (gasped riff))) (bass (loop (gasped deep))) (sub (loop (gasped deep))) (held (loop (low way))))
   ; Heavy: the riff, the floor, and the tune over it as it stands.
   (if (is kind 'heavy)
     '(lines (guitars (loop riff)) ,@floor-of (lead (loop (free line)))
@@ -52,25 +66,34 @@
   ; The void: the riff gone; the sub, the air, the tune from far off.
   (if (is kind 'void)
     '(lines (sub (loop (roots (low (low (low way)))))) (bass (loop (roots (low (low (low way)))))) (held (loop way)) (lead (loop (far line))))
-  (if (is kind 'climb) '(lines (guitars (loop riff)) ,@floor-of (keys (loop (phase 5 16 0 way))))
-  (if (is kind 'half) '(lines (guitars (loop riff)) ,@floor-of (lead (loop (half-time line))))
-    '(lines (guitars (leave 4 (loop riff))) (held (leave 4 (loop (low way))))))))))))
+  (if (is kind 'climb) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (keys (loop (phase 5 16 0 way))))
+  ; Half: the riff and its feet at half their pace.
+  (if (is kind 'half) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (lead (loop (half-time line))))
+  ; The last time the riff comes back it is broken.
+  (if (is kind 'again) '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) (lead (loop (free line))))
+  ; The breakdown: a riff not heard before, the tune far off over it; and
+  ; that slower again.
+  (if (is kind 'slab) '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)) ,@(pick '(lines (lead (loop (far (free line))))) '(lines)))
+  (if (is kind 'crawl) '(lines (guitars (loop (half-time slab))) (bass (loop (half-time slab-deep))) (sub (loop (half-time slab-deep))))
+    '(lines (guitars (leave 4 (loop riff))) (held (leave 4 (loop (low way))))))))))))))))
 ; Into the void and out of it, twice or three times; the last climb lands
-; on the tune.
+; on the tune, and what the tune was over gives way to the breakdown.
 (op form () here
   (let away (pick 'away 'away 'gone))
   (let start (pick '(s (scene drone open 0.3 ,(between 10 16) home))
-                   '(s (scene riff open 0.8 ,(between 10 16) home))
-                   '(s (scene drone open 0.27 ,(between 6 10) home) (scene riff quiet 0.58 ,(between 10 14) home))))
+                   '(s (scene before open 0.68 ,(between 10 16) home))
+                   '(s (scene drone open 0.27 ,(between 6 10) home) (scene gasps quiet 0.58 ,(between 10 14) home))))
   (let one (pick '(s (scene heavy full 0.9 ,(between 18 26) home) (scene void still 0.3 ,(between 12 18) home))
-                 '(s (scene riff quiet 0.56 ,(between 10 14) home) (scene heavy full 0.92 ,(between 16 22) home) (scene void still 0.28 ,(between 10 16) home))))
+                 '(s (scene climb rise 0.6 ,(between 7 10) home) (scene heavy full 0.92 ,(between 16 22) home) (scene void still 0.28 ,(between 10 16) home))))
   (let two (pick '(s (scene climb rise 0.66 ,(between 8 12) ,away) (scene heavy full 0.94 ,(between 16 22) ,away))
                  '(s (scene half full 0.86 ,(between 14 20) ,away) (scene void still 0.33 ,(between 8 12) ,away))
-                 '(s (scene climb rise 0.64 ,(between 8 12) ,away) (scene half full 0.88 ,(between 12 18) ,away))))
-  (let three (pick '(s (scene climb rise 0.68 ,(between 8 12) home) (scene heavy full 0.96 ,(between 16 24) home))
-                   '(s (scene void still 0.31 ,(between 8 12) home) (scene heavy full 0.95 ,(between 14 20) home))
-                   '(s (scene heavy full 0.97 ,(between 20 28) home))))
+                 '(s (scene gasps quiet 0.6 ,(between 8 12) ,away) (scene half full 0.88 ,(between 12 18) ,away))))
+  (let three (pick '(s (scene climb rise 0.68 ,(between 8 12) home) (scene again full 0.96 ,(between 16 24) home))
+                   '(s (scene void still 0.31 ,(between 8 12) home) (scene again full 0.95 ,(between 14 20) home))
+                   '(s (scene gasps quiet 0.55 ,(between 7 10) home) (scene again full 0.97 ,(between 18 24) home))))
+  (let fallen (pick '(s (scene slab full 0.98 ,(between 12 18) home))
+                 '(s (scene slab full 0.95 ,(between 8 12) home) (scene crawl full 1 ,(between 10 14) home))))
   (let ending (pick '(s (scene leaving close 0.24 ,(between 8 12) home))
-                 '(s (scene riff close 0.8 ,(between 6 10) home))
+                 '(s (scene crawl close 0.84 ,(between 8 12) home))
                  '(s (scene void close 0.22 ,(between 8 12) home))))
-  '(scenes ,@start ,@one ,@two ,@three ,@ending))
+  '(scenes ,@start ,@one ,@two ,@three ,@fallen ,@ending))

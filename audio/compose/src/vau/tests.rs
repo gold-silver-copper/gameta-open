@@ -1244,6 +1244,175 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     assert!(forms.len() >= 5, "songs switch up in ways of their own");
 }
 
+/// The last beats of a bar are the last that are heard, however short the
+/// metre's bars are.
+#[test]
+fn a_breath_is_as_long_in_any_metre() {
+    for (meter, keep) in [("1", 4.0), ("7/8", 3.5), ("3/4", 3.0)] {
+        for beats in [1.0, 2.0, 3.0, 4.0] {
+            for stop in [format!("(breath {beats})"), format!("(out {beats} lead)")] {
+                let text = format!(
+                    "(song t (bpm 120) (key d minor) (meter {meter}) (players (lead cello))
+  (section 8 quiet (lead (loop (tune (1 1/2)))) {stop})
+  (section 8 quiet (lead (loop (tune (1 1/2))))))"
+                );
+                let s = song("t", &text, books).unwrap();
+                // (A breath is there until the score is made; whoever is out
+                // is out already: a note every half beat, the last one before
+                // it, and the first after.)
+                let end = 8.0 * keep;
+                let hush = s.music.events.iter().find(|e| e.what == What::Hush);
+                let from = match hush {
+                    Some(e) => {
+                        let (at, len) = (4.0 * e.at.to_f64(), 4.0 * e.len.to_f64());
+                        assert!((at + len - end).abs() < 1e-6, "{meter} {stop}: {at} {len}");
+                        at
+                    }
+                    None => {
+                        let at = (s.music.events.iter())
+                            .filter(|e| matches!(e.what, What::Note { .. }))
+                            .map(|e| 4.0 * e.at.to_f64());
+                        0.5 + at.filter(|t| *t < end - 1e-6).fold(0.0, f64::max)
+                    }
+                };
+                assert_eq!(hush.is_some(), stop.starts_with("(breath"));
+                assert!(
+                    (from - (end - beats)).abs() < 1e-6,
+                    "{meter} {stop}: {from}"
+                );
+            }
+        }
+    }
+}
+
+/// An edit of one stretch loses no note held into it or out of it.
+#[test]
+fn an_edit_of_a_stretch_keeps_what_is_held_there() {
+    let text = "(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 8 quiet (lead (on 3 4 (transpose 12) (tune (1 8) (5 8) (1 16))))))";
+    let s = song("t", text, books).unwrap();
+    let all: Vec<(f64, f64, f32)> = (s.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => Some((e.at.to_f64(), e.len.to_f64(), pitch)),
+            _ => None,
+        })
+        .collect();
+    // (Something sounds at every moment, and an octave up in the fourth bar.)
+    let at = |t: f64| all.iter().find(|n| n.0 <= t && t < n.0 + n.1).map(|n| n.2);
+    let low = at(2.5).unwrap();
+    assert_eq!(at(3.5), Some(low + 12.0), "{all:?}");
+    assert!(
+        (0..32).all(|k| at(f64::from(k) / 4.0 + 0.01).is_some()),
+        "{all:?}"
+    );
+}
+
+/// A canon said round and round stays in time: its first voice is where the
+/// tune alone would be.
+#[test]
+fn a_canon_comes_round_when_its_tune_does() {
+    let played = |how: &str| -> Vec<(i64, i64)> {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 16 quiet (lead (loop {how}))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let note = |e: &super::music::Event| match e.what {
+            What::Note { pitch, .. } => {
+                Some(((e.at.to_f64() * 64.0).round() as i64, pitch.round() as i64))
+            }
+            _ => None,
+        };
+        s.music.events.iter().filter_map(note).collect()
+    };
+    let tune = "(tune (1 2) (2 2) (3 2) (5 2) (4 2) (3 2) (2 2) (1 2))";
+    let alone = played(tune);
+    for late in ["1/2", "1", "2"] {
+        let two = played(&format!("(canon {late} 12 {tune})"));
+        assert!(alone.iter().all(|n| two.contains(n)), "{late}: {two:?}");
+        assert!(two.len() * 4 > alone.len() * 5, "{late}");
+    }
+}
+
+/// A bass walks into the next chord in any metre: in three as many of its
+/// steps are heard as in four, each a beat before the bar line.
+#[test]
+fn a_bass_walks_in_three_as_in_four() {
+    let steps = |meter: &str, keep: f64| {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (meter {meter}) (players (bass double-bass))
+  (section 64 quiet (bass (loop (bottom (low (chords (1 1) (4 1) (6 1) (5 1) (2 1) (7 1) (3 1) (5 1))))))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let before = |t: f64| (4.0 * t).rem_euclid(4.0 * keep);
+        (s.music.events.iter())
+            .filter(|e| matches!(e.what, What::Note { .. }))
+            .filter(|e| (before(e.at.to_f64()) - (4.0 * keep - 1.0)).abs() < 1e-6)
+            .map(|e| match e.what {
+                What::Note { pitch, .. } => pitch.round() as i64,
+                _ => 0,
+            })
+            .collect::<Vec<_>>()
+    };
+    let four = steps("1", 1.0);
+    // (The same steps, whatever the metre: none is pulled back on its chord.)
+    assert!(four.len() >= 5, "{four:?}");
+    assert_eq!(steps("3/4", 0.75), four);
+    assert_eq!(steps("7/8", 0.875), four);
+}
+
+/// Who comes in at a bar comes in at that bar, in the middle of a held note
+/// if need be.
+#[test]
+fn whoever_enters_enters_then() {
+    for bar in [2, 3, 5, 6] {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (bass double-bass))
+  (section 8 quiet (bass (enters {bar} (loop (tune (1 8) (4 12) (5 12)))))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let first = (s.music.events.iter())
+            .filter(|e| matches!(e.what, What::Note { .. }))
+            .map(|e| e.at)
+            .min();
+        assert_eq!(first, Some(Q::bars(bar - 1)));
+    }
+}
+
+/// What comes nearer or goes away goes on as it does so: the same notes at
+/// the same times as if it stood still, only nearer or further.
+#[test]
+fn what_comes_and_goes_does_not_begin_again() {
+    let played = |how: &str| -> Vec<(i64, i64)> {
+        let text = format!(
+            "(phrase line (tune (1 2) (2 2) (3 2) (4 2) (5 2) (4 2) (3 2) (2 2) (1 2) (3 2) (5 2) (6 2) (7 2) (5 2) (2 2) (1 2)))
+(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 8 quiet (lead {how}))
+  (section 4 quiet (lead (loop line))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let mut all: Vec<(i64, i64)> = (s.music.events.iter())
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } if e.at < Q::bars(8) => {
+                    Some(((e.at.to_f64() * 64.0).round() as i64, pitch.round() as i64))
+                }
+                _ => None,
+            })
+            .collect();
+        all.sort_unstable();
+        all
+    };
+    let still = played("(loop line)");
+    assert_eq!(still.len(), 16);
+    for how in [
+        "(build 4 (loop line))",
+        "(leave 4 (loop line))",
+        "(leave 2 line)",
+    ] {
+        assert_eq!(played(how), still, "{how}");
+    }
+}
+
 #[test]
 fn no_song_is_cut_short() {
     for genre in GENRES {

@@ -2,7 +2,11 @@
 //! genre and a number, written as [`Page`] and the engine's song.
 
 use crate::page::Page;
+use compose::pattern::lower::{Recordings, Tapes};
 use compose::vau::GENRES;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::Poll;
+use std::time::Duration;
 use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +85,7 @@ pub fn style_stats() -> (u64, u64) {
 }
 
 /// Style name of `genre` song `number`, when the book exposes one.
-/// Only called on the conductor thread (never the audio or window threads).
+/// Called by the conductor, not by the audio callback or drawing code.
 pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
     if let Ok(cache) = STYLES.lock()
         && let Some(hit) = cache
@@ -134,8 +138,13 @@ impl radio::Band for Selection {
         tune.number
     }
 
+    fn neighbor(self) -> Option<Self> {
+        Some(self.next())
+    }
+
     fn kind(self, tune: Tune) -> Self::Kind {
-        if self == Selection::Any {
+        // A song from another station cannot share a style with this one.
+        if self != Selection::Genre(tune.genre) {
             Kind::Genre(tune.genre)
         } else if let Some(s) = style(tune.genre, tune.number) {
             Kind::Style(tune.genre, s)
@@ -149,25 +158,79 @@ impl radio::Band for Selection {
     }
 }
 
+/// A scored song on the writer. On a browser this survives across timer
+/// turns, so the window and audio need not wait for a whole capture.
+pub struct Plan {
+    tune: Tune,
+    piece: compose::vau::Piece,
+    layout: Option<(Page, u64)>,
+    wrote: u64,
+    takes: Option<Recordings>,
+    recording: Duration,
+}
+
 impl Tune {
+    pub fn prepare(self) -> Result<Plan, String> {
+        let began = Instant::now();
+        let piece = compose::vau::piece(self.genre, self.number)?;
+        Ok(Plan {
+            tune: self,
+            piece,
+            wrote: began.elapsed().as_millis() as u64,
+            layout: None,
+            takes: None,
+            recording: Duration::ZERO,
+        })
+    }
+
     /// The song: its piece, its page laid out, and lowered for the engine
     /// (with lock-free per-player peak meters when `scopes` is true); and how
     /// long each phase took (ms).
-    pub fn write(
-        self,
-        scopes: bool,
-        tapes: &mut compose::pattern::lower::Tapes,
-    ) -> Result<radio::Written<Page>, String> {
-        let mut clock = Instant::now();
-        let mut took = || {
-            let ms = clock.elapsed().as_millis() as u64;
-            clock = Instant::now();
-            ms
-        };
-        let piece = compose::vau::piece(self.genre, self.number)?;
-        let wrote = took();
-        let page = Page::of(self, &piece);
-        let sheet_ms = took();
+    pub fn write(self, scopes: bool, tapes: &mut Tapes) -> Result<radio::Written<Page>, String> {
+        self.prepare()?.finish(scopes, tapes)
+    }
+}
+
+impl Plan {
+    fn layout(&self) -> (Page, u64) {
+        let began = Instant::now();
+        let page = Page::of(self.tune, &self.piece);
+        (page, began.elapsed().as_millis() as u64)
+    }
+
+    pub fn advance(
+        &mut self,
+        tapes: &mut Tapes,
+        active: &AtomicBool,
+    ) -> Result<Poll<radio::Written<Page>>, String> {
+        // Layout is another whole-page pass. On a browser give input and
+        // audio a turn after it, before committing to any recording.
+        if cfg!(target_family = "wasm") && self.layout.is_none() {
+            self.layout = Some(self.layout());
+            return Ok(Poll::Pending);
+        }
+        let began = Instant::now();
+        let takes = self
+            .takes
+            .get_or_insert_with(|| tapes.prepare(&self.piece.score));
+        let ready = takes
+            .record_while(|| {
+                active.load(Ordering::Acquire)
+                    && (!cfg!(target_family = "wasm") || began.elapsed() < Duration::from_millis(5))
+            })
+            .map_err(|e| e.to_string())?;
+        self.recording += began.elapsed();
+        if !ready {
+            return Ok(Poll::Pending);
+        }
+        self.finish(true, tapes).map(Poll::Ready)
+    }
+
+    fn finish(&mut self, scopes: bool, tapes: &mut Tapes) -> Result<radio::Written<Page>, String> {
+        let tune = self.tune;
+        let piece = &self.piece;
+        let (page, sheet_ms) = self.layout.take().unwrap_or_else(|| self.layout());
+        let clock = Instant::now();
         let slots = scopes.then(|| crate::meter::slots_for(&piece.score, &page.players));
         let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
             slots
@@ -176,13 +239,60 @@ impl Tune {
         };
         let tap_ref: Option<compose::pattern::lower::PartTap<'_>> =
             scopes.then_some(&tap as compose::pattern::lower::PartTap<'_>);
-        let (song, _) = compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes)
-            .map_err(|e| format!("{} {}: {e}", self.genre, self.number))?;
-        let lowered = took();
+        let (song, _) = match self.takes.take() {
+            Some(ready) => ready.lower(&piece.score, tap_ref, tapes),
+            None => compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes),
+        }
+        .map_err(|e| format!("{} {}: {e}", tune.genre, tune.number))?;
+        let lowered = (clock.elapsed() + self.recording).as_millis() as u64;
         Ok(radio::Written {
             song,
             sheet: page,
-            took: [wrote, lowered, sheet_ms],
+            took: [self.wrote, lowered, sheet_ms],
         })
     }
+}
+
+#[cfg(test)]
+#[test]
+fn next_visits_the_whole_shelf_without_adjacent_repeats() {
+    use radio::Band;
+    use radio::route::Station;
+    for selection in Selection::all() {
+        let mut station = Station::at(selection, 58000);
+        let mut seen = Vec::new();
+        for _ in 0..64 {
+            let here = selection.kind(station.tune);
+            assert!(!matches!(here, Kind::Unique(_)), "{station:?}");
+            station = station.next(None, None);
+            assert_ne!(selection.kind(station.tune), here, "{station:?}");
+            if !seen.contains(&here) {
+                seen.push(here);
+            }
+        }
+        let count = match selection {
+            Selection::Any => GENRES.len(),
+            Selection::Genre("breakcore") => 10,
+            Selection::Genre("trap" | "dubstep") => 5,
+            Selection::Genre("thall") => 4,
+            Selection::Genre("black metal") => 3,
+            Selection::Genre("dungeon synth" | "baroque") => 2,
+            _ => panic!("add the new genre's styles: {selection:?}"),
+        };
+        assert_eq!(seen.len(), count, "{selection:?}: {seen:?}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn an_interrupted_capture_cannot_publish_a_partial_reel() {
+    let piece = compose::vau::piece("breakcore", 58001).unwrap();
+    let mut tapes = Tapes::default();
+    let mut batch = tapes.prepare(&piece.score);
+    // A page turn can end partway through the first take. Cancellation on
+    // the next turn must not finish it, or poison the next request.
+    assert!(!batch.advance().unwrap());
+    assert!(!batch.record_while(|| false).unwrap());
+    assert!(batch.lower(&piece.score, None, &mut tapes).is_err());
+    assert!(!tapes.prepare(&piece.score).advance().unwrap());
 }

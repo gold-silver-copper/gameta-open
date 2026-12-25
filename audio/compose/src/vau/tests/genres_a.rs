@@ -881,7 +881,9 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             );
             let size = |of: &Of| median(of.played.iter().map(|p| p.page.len() as f64).collect());
             check(
-                size(of) <= 1.5 * size(old),
+                // (Scenes that are not one another take writing: as long as a
+                // breakcore song's page at the most.)
+                size(of) <= (1.5 * size(old)).max(9_000.0),
                 format!(
                     "Q7 {kind} page {:.0} bytes (old {:.0})",
                     size(of),
