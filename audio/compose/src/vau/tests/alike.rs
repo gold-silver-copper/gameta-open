@@ -43,7 +43,13 @@ fn a_new_key_player_or_pace_is_not_a_new_tune() {
     assert_eq!(a.patterns[1], c.patterns[1], "{}", NAMES[1]);
     assert_ne!(a.patterns[1], b.patterns[1]);
     assert!(distance(&a, &b).unwrap() < 0.01);
-    assert!(distance(&a, &c).unwrap() > 0.5);
+    // c shares all the timing and six out of twelve contour windows
+    // (the first nine moves alternate), but no interval windows.
+    assert_eq!(distance(&a, &c), Some(0.5));
+    let separate = [0, 0, 4, 7, 7, 2, 1, 1, -3, -7, -7, 0, 2, 2, 6, 8];
+    let d = plant("flute", 60., 0., 1., &separate);
+    // A repeated note in every window: now only the rhythm matches.
+    assert!(distance(&a, &d).unwrap() > 0.65);
 }
 
 #[test]
