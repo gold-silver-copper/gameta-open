@@ -51,13 +51,13 @@
   (if (is kind 'close) (if (is how 'cut) '(loop war-blast) (if (is how 'tape) '(loop war-blast) 0))
     '(loop war-blast))))))))
 ; Everyone on the crawl; in a march the fifths are struck with the feet.
-; Three hard jobs: a switch strikes the crawl on its d-beat, the wall gone
-; and the bass on its kick; an assault hammers it with no bass at all; the finale is the first
+; Three hard jobs: a switch strikes the crawl with the hands of its d-beat,
+; the wall gone and the bass on its feet; an assault hammers it with no bass at all; the finale is the first
 ; blast again under the printed crawl, the saw holding its fifths.
 (op plays (kind how) here
   (let feet '(pulse (struck kick (their drums)) (loop (low (low way)))))
   (if (is kind 'relief)
-    '(lines (saw ,feet) (bass (pulse (struck kick (their drums)) (loop deep))) (drone (loop (low way))))
+    '(lines (saw (pulse (struck snare (their drums)) (loop (low (low way))))) (bass (pulse (struck kick (their drums)) (loop deep))) (drone (loop (low way))))
   (if (is kind 'bridge)
     '(lines (saw ,feet) (wall (loop (low way))) (bass (loop deep)) (drone (loop (low way))))
   (if (is kind 'open)

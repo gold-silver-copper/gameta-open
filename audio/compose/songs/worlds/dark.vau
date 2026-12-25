@@ -33,7 +33,7 @@
       (grid (kick ,(join "X-" (pick "x-" "--") (dark-cell) (pick "X-x-" "X---") (dark-cell))) (snare ,(pick "--x-X-x---x-X-xx" "x-x-X---x-x-X---" "-x--X-xx-x--X-xx")) (hats "xxxxxxxxxxxxxxxx") (crash "X---------------|----------------"))))
     (phrase dark-toll (grid (timpani "X---------------|----------------")))
     (phrase dark-stomp (reel song-bpm 0.35
-      (grid (kick ,(pick "X---X---X---X---" "X---X---X---X-x-")) (snare ,(pick "----X-------X---" "--x-X--x--x-X---")) (open "--x---x---x---x-") (crash "X---------------|----------------"))))))
+      (grid (kick ,(pick "X-x-X-x-X-x-X-x-" "X-xxX-x-X-xxX-x-")) (snare ,(pick "----X-------X---" "--x-X--x--x-X---")) (open "--x---x---x---x-") (crash "X---------------|----------------"))))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
