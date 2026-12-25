@@ -628,6 +628,7 @@ pub(super) fn scored(
             .cloned()
             .collect();
         hush(&mut own, &hushes)?;
+        stop_tape(&mut own, &hushes, song.bpm)?;
         if p.chair == Kind::Bass {
             hush(&mut own, &stops)?;
         }
@@ -756,6 +757,29 @@ fn stops(m: &Music) -> Result<Vec<Span>, Refused> {
         }
     }
     Ok(out)
+}
+
+/// Whether a stop is short enough to shut the hall as well.
+fn sharp(s: &Span, bpm: u32) -> bool {
+    (s.to().to_f64() - s.from().to_f64()) * 240.0 / f64::from(bpm.max(1)) <= SHARP
+}
+
+/// Tape cut out of the stops the desk is not shut on.
+fn stop_tape(events: &mut Vec<Event>, spans: &[Span], bpm: u32) -> Result<(), Refused> {
+    for s in spans.iter().filter(|s| !sharp(s, bpm)) {
+        let mut kept = Vec::with_capacity(events.len() + 1);
+        for e in events.drain(..) {
+            let end = e.at.plus(e.len)?;
+            if !matches!(e.what, What::Read(_)) || end <= s.from() || e.at >= s.to() {
+                kept.push(e);
+            } else {
+                kept.extend(e.within(e.at, s.from())?);
+                kept.extend(e.within(s.to(), end)?);
+            }
+        }
+        *events = kept;
+    }
+    Ok(())
 }
 
 /// What sounds in a hush gone, and what sounds into it stopped.
@@ -963,13 +987,10 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
     if song.stage {
         d.stage = Some(synth::fx::desk::Staged::live());
     }
-    let secs = |s: &Span| (s.to().to_f64() - s.from().to_f64()) * 240.0 / f64::from(song.bpm);
-    let sharp: Vec<Span> = hushes
-        .iter()
-        .filter(|s| secs(s) <= SHARP)
-        .copied()
+    let short: Vec<Span> = (hushes.iter().copied())
+        .filter(|s| sharp(s, song.bpm))
         .collect();
-    let hushes = sharp.as_slice();
+    let hushes = short.as_slice();
     let of = |f: &dyn Fn(&Lean) -> (f32, f32)| leans.iter().map(f).collect::<Vec<_>>();
     let level = |l: &Lean| (l.level.0 - HEADROOM, l.level.1 - HEADROOM);
     d.level = ridden(plan, hushes, -90.0, &of(&level))?;
@@ -2178,6 +2199,28 @@ mod attention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A long stop is one for the tape as well: nothing is read in it, and
+    /// what was cut is there again after it.
+    #[test]
+    fn a_long_stop_stops_the_tape() {
+        let text = "(phrase amen (reel 160 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\"))))
+(song t (bpm 160) (key d minor) (players (drums tight-kit))
+  (section 4 full (drums (loop amen)) (breath 4))
+  (section 4 full (drums (loop amen))))";
+        let song = crate::vau::song("t", text, crate::vau::shelf).unwrap();
+        let spans = hushes(&song.music).unwrap();
+        assert!(spans.iter().all(|s| !sharp(s, song.bpm)) && !spans.is_empty());
+        let mut own = song.music.events.clone();
+        own.retain(|e| matches!(e.what, What::Read(_)));
+        let whole = own.len();
+        stop_tape(&mut own, &spans, song.bpm).unwrap();
+        let ends = |e: &Event| e.at.plus(e.len).unwrap();
+        for s in &spans {
+            assert!(own.iter().all(|e| ends(e) <= s.from() || e.at >= s.to()));
+        }
+        assert!(own.len() < whole && own.iter().any(|e| e.at >= Q::bars(4)));
+    }
 
     /// A machine that swings plays the second of every two sixteenths late,
     /// never out of order, and on the beat what is on the beat.
