@@ -72,18 +72,19 @@
     (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) (room ,(between -12 -6)))
     (wall ,(hire 'guitar 'scooped 'clean) (level ,(between 1 2)) (pan ,(pick -0.3 -0.4 -0.5)) (room ,(between -8 -3)))
     (sky ,(hire 'guitar 'clean 'scooped) (level ,(between 1 2)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
-    (bass bassgtr (level ,(between 7 8)) (room ,(between -20 -12)))
+    (bass bassgtr (level ,(between 10 11)) (room ,(between -20 -12)))
     (lead ,(hire 'violin 'lead-guitar 'flute 'viola) (level 4) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (held ,(hire 'air-pads 'pad 'tonewheels) (level ,(between -4 0)) (room -3))
     (deck tape-deck (level ,(between 0 2)) (room ,(between -8 -2)))))
+; (Its cymbals' very top is off: they are a haze, not an edge.)
 (op kit (kind how) here
-  (if (is kind 'open) (if (is how 'cold) '(loop gaze-lift) 0)
-  (if (is kind 'relief) '(loop gaze-float)
-  (if (is kind 'bridge) '(loop gaze-float)
-  (if (is kind 'switch) '(loop gaze-blast)
-  (if (is kind 'assault) '(loop gaze-storm)
-  (if (is kind 'close) (if (is how 'fade) '(loop gaze-lift) 0)
-    '(loop gaze-lift))))))))
+  (if (is kind 'open) (if (is how 'cold) '(dark 0.3 (loop gaze-lift)) 0)
+  (if (is kind 'relief) '(dark 0.3 (loop gaze-float))
+  (if (is kind 'bridge) '(dark 0.3 (loop gaze-float))
+  (if (is kind 'switch) '(dark 0.3 (loop gaze-blast))
+  (if (is kind 'assault) '(dark 0.3 (loop gaze-storm))
+  (if (is kind 'close) (if (is how 'fade) '(dark 0.3 (loop gaze-lift)) 0)
+    '(dark 0.3 (loop gaze-lift)))))))))
 ; The wall is the chords picked fast, the sky the same an octave up, wherever there are drums or
 ; not; the line is said above it whole, or far off. Three hard jobs: a
 ; switch is the wall on the blast, its bass on the kick and the line said
@@ -92,7 +93,7 @@
 ; ride's drums come home, the printed line above and the live one held half
 ; as fast under it.
 (op plays (kind how) here
-  (let wall '(dark 0.4 (loop (pulse "xxxxxxxxxxxxxxxx" way))))
+  (let wall '(dark 0.55 (loop (pulse "xxxxxxxxxxxxxxxx" way))))
   ; (The sky is behind it: softer, its top gone.)
   (let sky '(loud -7 (dark 0.8 (loop (pulse "xxxxxxxxxxxxxxxx" (high way))))))
   (if (is kind 'open)
