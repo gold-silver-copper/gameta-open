@@ -145,6 +145,7 @@ pub fn shelf(name: &str) -> Option<String> {
         "living" => include_str!("../../songs/living.vau"),
         "rewriting" => include_str!("../../songs/rewriting.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
+        "splicing" => include_str!("../../songs/splicing.vau"),
         "editor" => include_str!("../../songs/editor.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
         "dungeon-synth" => include_str!("../../songs/dungeon-synth.vau"),
