@@ -122,7 +122,7 @@
     (bass ,(hire 'double-bass 'tuba 'cello) (level ,(between 3 5)) (room -12))
     (lead ,(hire 'oboe 'horn 'trumpet 'flute 'gaida 'clarinet 'violin) (level ,(between 3 5)) (pan ,(pick 0 0.2 -0.2)) (room ,(between -12 -4)))
     (second ,(hire 'trombone 'horn 'viola 'cello 'clarinet) (level ,(between -2 1)) (pan ,(pick -0.25 0.25 -0.45)) (room -8))
-    (monks ,(hire 'trombone 'monks 'dark-pads 'horn 'pipe-pad) (level ,(between -7 -3)) (room -5))
+    (monks ,(hire 'trombone 'monks 'dark-pads 'horn 'pipe-pad 'dark-pads 'trombone 'viola) (level ,(between -7 -3)) (room -5))
     (bell ,(hire 'bell 'temple-bell 'gong 'kenong) (level ,(between -2 2)) (room -4))
     (drums kit (level ,(between 4 6)) ,(some-skins) (room ,(between -8 -4)))))
 ; ---- Its scenes ----

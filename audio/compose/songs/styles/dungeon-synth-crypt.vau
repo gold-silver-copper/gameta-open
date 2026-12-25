@@ -117,7 +117,7 @@
     (lead ,(hire 'viola 'oboe 'violin 'horn 'ney 'bansuri 'clarinet) (level ,(between 3 5)) (pan ,(pick 0 0.2 -0.2)) (room ,(between -8 -2)))
     (second ,(hire 'cello 'trombone 'viola 'horn) (level ,(between -2 1)) (pan ,(pick -0.3 0.3)) (room -6))
     (harp ,(hire 'harpsichord 'oud 'kanun 'grand 'epiano) (level ,(between -4 0)) (pan ,(pick 0.3 -0.3 0.5)) (room -8))
-    (monks ,(hire 'dark-pads 'monks 'trombone 'horn 'pipe-pad) (level ,(between -7 -3)) (room -4))
+    (monks ,(hire 'dark-pads 'monks 'trombone 'horn 'pipe-pad 'trombone 'dark-pads 'cello) (level ,(between -7 -3)) (room -4))
     (bell ,(hire 'temple-bell 'bell 'gong 'bowl) (level ,(between -2 2)) (room -2))))
 ; ---- Its scenes ----
 ; A scene is so many bars, four or eight or sixteen, so that a tune begun is
