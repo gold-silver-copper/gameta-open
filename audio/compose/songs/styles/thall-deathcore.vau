@@ -60,7 +60,7 @@
   (if (is kind 'broken-down) '(loop (broken stomp))
   (if (is kind 'slam) '(loop slab-feet)
   (if (is kind 'crawl) '(half-time (loop slab-feet))
-  (if (is kind 'lead-in) '(loop (slowed stomp))
+  (if (is kind 'lead-in) '(far (loop (slowed stomp)))
     0))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
@@ -77,7 +77,7 @@
   (if (is kind 'broken-down) '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) ,@(pick '(lines (held (loop (low way)))) '(lines (lead (loop (half-time line))))))
   (if (is kind 'slam) '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)))
   (if (is kind 'crawl) '(lines (guitars (loop (half-time slab))) (bass (loop (half-time slab-deep))) (sub (loop (half-time slab-deep))))
-  (if (is kind 'lead-in) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))))
+  (if (is kind 'lead-in) '(lines (guitars (far (loop (slowed riff)))) (bass (loop (slowed deep))) (sub (loop (slowed deep))))
   (if (is kind 'hush) '(lines (held (loop way)) (lead (loop (far line))))
     '(lines (guitars (loop riff)))))))))))))
 ; Verse and breakdown in turn, a hush on other chords, the slam, dead stop.

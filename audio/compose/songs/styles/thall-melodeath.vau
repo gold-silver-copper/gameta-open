@@ -86,11 +86,11 @@
   (if (is kind 'blast) '(loop md-blast)
   (if (is kind 'before) '(far (loop (slowed stomp)))
   (if (is kind 'chorus) '(loop md-drive)
-  (if (is kind 'gasps) '(loop (gasped stomp))
+  (if (is kind 'gasps) '(far (loop (gasped stomp)))
   (if (is kind 'leaving) 0
   (if (is kind 'again) '(loop (broken stomp))
   (if (is kind 'broad) '(loop (slowed stomp))
-  (if (is kind 'lead-in) '(loop (slowed stomp))
+  (if (is kind 'lead-in) '(far (loop (slowed stomp)))
     '(loop stomp))))))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
@@ -100,8 +100,8 @@
   ; alone at half its pace.
   (if (is kind 'before) '(lines (guitars (far (loop (pulse "xxxxxxxxxxxxxxxx" (low (low way)))))) (lead (loop (far line))))
   (if (is kind 'alone) '(lines (guitars (far (loop (slowed riff)))))
-  (if (is kind 'lead-in) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))))
-  (if (is kind 'gasps) '(lines (guitars (loop (gasped riff))) (keys (loop (arp 1/2 way))))
+  (if (is kind 'lead-in) '(lines (guitars (far (loop (slowed riff)))) (bass (loop (slowed deep))) (sub (loop (slowed deep))))
+  (if (is kind 'gasps) '(lines (guitars (far (loop (gasped riff)))) (keys (loop (arp 1/2 way))))
   (if (is kind 'verse) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines) '(lines) '(lines (keys (loop (arp 1/2 way))))))
   ; The verse again: two bars of the riff, and one at half its pace.
   (if (is kind 'again) '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) ,@(pick '(lines) '(lines (keys (loop (arp 1/2 way))))))
@@ -115,7 +115,8 @@
   (if (is kind 'leaving) '(lines (guitars (leave 4 (loop riff))))
   (if (is kind 'broad) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) ,@twinned)
     '(lines (guitars (loop riff))))))))))))))))
-; Riff, verse, chorus, and again; away; and the chorus once more.
+; Riff, verse, chorus, and again; away, where it is calm once in every
+; song; and the chorus once more.
 (op form () here
   (let away (pick 'away 'away 'gone))
   (let opening (pick '(s (scene alone open 0.45 ,(between 9 13) home))
@@ -126,7 +127,7 @@
                       '(s (scene verse full 0.83 ,(between 20 26) home) (scene blast full 0.94 ,(between 11 14) home) (scene chorus full 0.9 ,(between 20 26) home))
                       '(s (scene chorus full 0.9 ,(between 11 14) home) (scene verse full 0.84 ,(between 20 26) home) (scene chorus full 0.95 ,(between 20 26) home))))
   (let middle (pick '(s (scene clean still 0.3 ,(between 11 14) ,away) (scene solo full 0.9 ,(between 20 26) ,away))
-                    '(s (scene solo full 0.88 ,(between 20 26) ,away) (scene broad full 0.96 ,(between 11 14) ,away))
+                    '(s (scene solo full 0.88 ,(between 11 14) ,away) (scene clean still 0.28 ,(between 11 14) ,away) (scene broad full 0.96 ,(between 11 14) ,away))
                     '(s (scene clean still 0.27 ,(between 11 14) ,away) (scene broad full 0.92 ,(between 11 14) ,away))))
   (let ending (pick '(s (scene chorus full 0.98 ,(between 20 26) home) (scene leaving close 0.4 ,(between 5 7) home))
                     '(s (scene blast full 0.97 ,(between 11 14) home) (scene chorus close 0.9 ,(between 11 14) home))

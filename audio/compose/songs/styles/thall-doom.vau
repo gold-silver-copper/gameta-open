@@ -10,9 +10,10 @@
 ; one was expected.
 (op doom-bar () here
   (pick "X-------X-------" "X-----X-X-------" "X---X-------X---" "X-------X---X-X-" "X--X--X-----X---" "....X-------X---" "X-----------X-X-" "X-------....X---"))
-; How it ends the fourth bar and the eighth: rung out, late, or not at all.
+; How it ends the fourth bar and the eighth: rung out, stopped, or late.
+; (Never a bar of nothing: at this pace, alone, that is a stop.)
 (op doom-end () here
-  (pick "X---------------" "X-------........" "........X-------" "X---X---X---X---" "................" "....X-----------"))
+  (pick "X---------------" "X-------........" "........X-------" "X---X---X---X---" "X-----------X---" "....X-----------"))
 (op doom-riff () here
   (let a (pick "X-------X-------" "X-----X-X-------" "X---X-------X---" "X--X--X-----X---" "X-----------X-X-"))
   (let b (doom-bar))
@@ -70,8 +71,9 @@
   (if (is kind 'crushed) '(loop slab-feet) 0)))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
-  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop riff)))))
-  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (half-time riff))))))
+  ; (Alone it is on one string, and far enough off to leave room.)
+  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop (roots riff))))))
+  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (slowed (roots riff)))))))
   ; Buried: the riff under the kick, the floor, the wall, the tune over it.
   (if (is kind 'buried)
     '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop (free line))))
