@@ -275,11 +275,11 @@ fn under_ride(ceiling: Curve, ride: &Curve) -> Result<Curve, Refused> {
     fn at(line: &Curve, t: Q) -> f32 {
         let pts = line.points();
         let i = pts.partition_point(|&(when, _)| when <= t);
-        if i == 0 {
-            return pts[0].1;
-        }
-        let (a, from) = pts[i - 1];
-        let Some(&(b, to)) = pts.get(i) else {
+        let (left, right) = pts.split_at(i);
+        let Some(&(a, from)) = left.last() else {
+            return right.first().map_or(18_000.0, |p| p.1);
+        };
+        let Some(&(b, to)) = right.first() else {
             return from;
         };
         let f = (t.to_f64() - a.to_f64()) / (b.to_f64() - a.to_f64());

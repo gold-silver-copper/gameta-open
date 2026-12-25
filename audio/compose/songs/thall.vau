@@ -35,19 +35,19 @@
   (let j (floor (/ 47 long)))
   (join (said-over k cell) (thall-gap (- 64 (* k long)))
         (said-over j cell) (thall-cell (- 48 (* j long))) (thall-turn)))
-; It comes back broken: two bars as they were, then one at half its pace,
-; wherever its eight bars have got to. (Its feet the same.)
-(op broken (what) here
-  '(seq (take 2 ,what) (stretch 2 (take 1 (skip 2 ,what)))
-        (take 2 (skip 4 ,what)) (stretch 2 (take 1 (skip 6 ,what)))))
-; At half its pace, and still in step with the chords: every other bar of
-; it, each over two.
-(op slowed (what) here
-  '(seq (stretch 2 (take 1 ,what)) ,@(each k 3 '(stretch 2 (take 1 (skip ,(* 2 k) ,what))))))
-; Held back: a bar of it and a bar where it is not, the holes that the
-; next scene fills.
-(op gasped (what) here
-  '(seq (take 1 ,what) (rest 4) ,@(each k 3 '(seq (take 1 (skip ,(* 2 k) ,what)) (rest 4)))))
+; Three ways the riff comes back, its low end and its feet the same way;
+; they are written on the page, which says them. Wherever its eight bars
+; have got to, all three are there: the chords stay in step.
+(op riff-words () here
+  '(words
+    ; Two bars as they were, then one at half its pace.
+    (op broken ('m) here
+      (for k 2 (seq (take 2 (skip (* 4 (- k 1)) (eval m here)))
+                    (stretch 2 (take 1 (skip (- (* 4 k) 2) (eval m here)))))))
+    ; Every other bar of it, each over two.
+    (op slowed ('m) here (for k 4 (stretch 2 (take 1 (skip (* 2 (- k 1)) (eval m here))))))
+    ; Held back: a bar of it and a bar where it is not.
+    (op gasped ('m) here (for k 4 (seq (take 1 (skip (* 2 (- k 1)) (eval m here))) (rest 4))))))
 ; ---- Where the hand goes on the neck ----
 ; The riff's own chords: each of `way`, left for a beat `e` steps up and
 ; come back to, and at its end `f` steps up.
@@ -89,6 +89,7 @@
   (let bpm (a-tempo))
   (let all (sections bpm meter))
   '(page
+    ,@(riff-words)
     ,@(themes)
     (song ,(a-name)
       (style ,style)

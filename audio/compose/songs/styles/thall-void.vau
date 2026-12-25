@@ -45,11 +45,11 @@
 (op kit (kind) here
   ; (Nobody plays before the drop what is played in it: held back, slower.)
   (if (is kind 'before) 0
-  (if (is kind 'gasps) '(loop ,(gasped 'stomp))
+  (if (is kind 'gasps) '(loop (gasped stomp))
   (if (is kind 'heavy) '(loop stomp)
-  (if (is kind 'climb) '(loop ,(slowed 'stomp))
-  (if (is kind 'half) '(loop ,(slowed 'stomp))
-  (if (is kind 'again) '(loop ,(broken 'stomp))
+  (if (is kind 'climb) '(loop (slowed stomp))
+  (if (is kind 'half) '(loop (slowed stomp))
+  (if (is kind 'again) '(loop (broken stomp))
   (if (is kind 'slab) '(loop slab-feet)
   (if (is kind 'crawl) '(half-time (loop slab-feet))
     0)))))))))
@@ -57,8 +57,8 @@
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   (if (is kind 'drone) '(lines (guitars (loop (pulse "X---------------|----------------" void-drone))) (held (loop (low way))))
   ; Before it all: the riff through a wall, and nothing under it.
-  (if (is kind 'before) '(lines (guitars (far (loop ,(slowed 'riff)))) (held (far (loop (low way)))))
-  (if (is kind 'gasps) '(lines (guitars (loop ,(gasped 'riff))) (bass (loop ,(gasped 'deep))) (sub (loop ,(gasped 'deep))) (held (loop (low way))))
+  (if (is kind 'before) '(lines (guitars (far (loop (slowed riff)))) (held (far (loop (low way)))))
+  (if (is kind 'gasps) '(lines (guitars (loop (gasped riff))) (bass (loop (gasped deep))) (sub (loop (gasped deep))) (held (loop (low way))))
   ; Heavy: the riff, the floor, and the tune over it as it stands.
   (if (is kind 'heavy)
     '(lines (guitars (loop riff)) ,@floor-of (lead (loop (free line)))
@@ -66,11 +66,11 @@
   ; The void: the riff gone; the sub, the air, the tune from far off.
   (if (is kind 'void)
     '(lines (sub (loop (roots (low (low (low way)))))) (bass (loop (roots (low (low (low way)))))) (held (loop way)) (lead (loop (far line))))
-  (if (is kind 'climb) '(lines (guitars (loop ,(slowed 'riff))) (bass (loop ,(slowed 'deep))) (sub (loop ,(slowed 'deep))) (keys (loop (phase 5 16 0 way))))
+  (if (is kind 'climb) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (keys (loop (phase 5 16 0 way))))
   ; Half: the riff and its feet at half their pace.
-  (if (is kind 'half) '(lines (guitars (loop ,(slowed 'riff))) (bass (loop ,(slowed 'deep))) (sub (loop ,(slowed 'deep))) (lead (loop (half-time line))))
+  (if (is kind 'half) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (lead (loop (half-time line))))
   ; The last time the riff comes back it is broken.
-  (if (is kind 'again) '(lines (guitars (loop ,(broken 'riff))) (bass (loop ,(broken 'deep))) (sub (loop ,(broken 'deep))) (lead (loop (free line))))
+  (if (is kind 'again) '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) (lead (loop (free line))))
   ; The breakdown: a riff not heard before, the tune far off over it; and
   ; that slower again.
   (if (is kind 'slab) '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)) ,@(pick '(lines (lead (loop (far (free line))))) '(lines)))
