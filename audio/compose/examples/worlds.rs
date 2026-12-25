@@ -148,6 +148,12 @@ impl Sample {
         );
     }
 }
+/// The first of the sixty songs: 500, or as asked (`from N`), for both.
+pub(crate) fn first() -> u64 {
+    let mut args = std::env::args().skip_while(|a| a != "from").skip(1);
+    args.next().and_then(|n| n.parse().ok()).unwrap_or(500)
+}
+
 fn main() -> Result<()> {
     let a = old::run()?;
     check_masks()?;
@@ -158,7 +164,7 @@ fn main() -> Result<()> {
     check_example()?;
     let mut b = Sample::default();
     let mut tests = Trials::default();
-    for n in 500..560 {
+    for n in first()..first() + 60 {
         let piece = vau::piece("breakcore", n)?;
         let world = vau::style("breakcore", n).ok_or("no style on page")?;
         b.add(&piece.score, world.clone())?;

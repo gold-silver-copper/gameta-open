@@ -55,7 +55,7 @@ fn impostors(s: &Score) -> Result<()> {
 pub(super) fn run() -> Result<Sample> {
     check_masks()?;
     let mut a = Sample::default();
-    for n in 500..560 {
+    for n in crate::first()..crate::first() + 60 {
         let s = pattern::write(Genre::Breakcore, n)?;
         if a.x.is_empty() {
             impostors(&s)?;
