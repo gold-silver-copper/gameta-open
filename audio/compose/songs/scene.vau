@@ -144,13 +144,15 @@
 ; The kinds of scene the world's own cut is placed in.
 (op scene-cut-here (kind) here
   (if (is kind 'switch) 1 (is kind 'finale)))
+; (A drop that was added to a short song has the printed theme whole.)
 (op scene-deck (kind how edit) here
+  (if (is how 'said) '(lines (deck (loop tape)))
   (if (is kind 'switch) '(lines (deck (scene-chopped tape)))
   (if (is kind 'assault) '(lines (deck (scene-stabbed tape)))
   (if (is kind 'finale) '(lines (deck (loop tape)))
   (if (is kind 'build) '(lines (deck (develop build ,edit (far (loop tape)))))
   (if (is kind 'close) (if (is how 'tape) '(lines (deck (scene-stops (loop tape)))) '(lines))
-    '(lines)))))))
+    '(lines))))))))
 ; Into a much hotter scene some of those who are playing drop out for its
 ; last beats, or everyone holds their breath (where there are three of them at
 ; least: one or two alone only seem to have stopped); now and then the drums go
@@ -273,7 +275,7 @@
 (op scene-filled-at (all d) here
   (if (< d 1) all
     (scene-filled '(scenes ,@(scene-take all d 1) (scene relief plain 9)
-      (scene ,(if (is (scene-kind all d) 'assault) 'switch 'assault) plain 13)
+      (scene ,(if (is (scene-kind all d) 'assault) 'switch 'assault) said 13)
       ,@(scene-take all (count all) (+ d 1))))))
 ; The last drop there is before the finale.
 (op scene-last-drop (all) here (scene-drop-before all (scene-finale-at all (count all))))
