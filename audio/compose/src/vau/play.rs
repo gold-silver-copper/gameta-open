@@ -1231,6 +1231,71 @@ fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<
     Ok(Some(Box::new(both)))
 }
 
+/// Where a player has no pitch port, spend the end of the note on the
+/// destination. Do it a voice at a time so a bow never joins the wrong
+/// string in a chord, and the new notes cannot move the line an octave.
+fn stepped(
+    instrument: Instrument,
+    music: &mut Line,
+    range: Option<(f32, f32)>,
+) -> Result<(), Refused> {
+    let (bow, keys) = match instrument {
+        Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright) => {
+            (true, false)
+        }
+        Instrument::Sound(Sound::Grand | Sound::Pipes | Sound::PipePad) => (false, true),
+        Instrument::Sound(Sound::Cloud(_)) => (false, false),
+        _ => return Ok(()),
+    };
+    let Line::Notes(_, voices) = music else {
+        return Ok(());
+    };
+    for voice in voices {
+        if !voice.iter().any(|n| n.v.intent.glide.is_some()) {
+            continue;
+        }
+        for mut note in std::mem::take(voice) {
+            let Some(glide) = note.v.intent.glide.take() else {
+                voice.push(note);
+                continue;
+            };
+            let by = glide.to();
+            if keys && by.abs() <= 2.0 {
+                voice.push(note);
+                continue;
+            }
+            let by = if bow { by } else { by.round() };
+            let pitch = reached(
+                note.v.pitch + by.clamp(-127.0, 127.0),
+                range.unwrap_or((0.0, 127.0)),
+            );
+            if pitch == note.v.pitch {
+                voice.push(note);
+                continue;
+            }
+            let half = note.len.over(Q::bars(2))?;
+            let len = if keys {
+                Q::ratio::<1, 32>().min(half)
+            } else {
+                half
+            };
+            note.len = note.len.minus(len)?;
+            note.v.intent.short = false;
+            let mut end = note.clone();
+            end.at = note.at.plus(note.len)?;
+            end.len = len;
+            end.v.pitch = pitch;
+            end.v.intent.accent = false;
+            end.v.intent.joined = bow;
+            if keys {
+                end.v.vel = Vel::new(0.7 * f64::from(note.v.vel.get()))?;
+            }
+            voice.extend([note, end]);
+        }
+    }
+    Ok(())
+}
+
 type Parts = Vec<(&'static str, Part)>;
 
 /// Notes and strokes, through the engine's own player of the instrument.
@@ -1391,7 +1456,8 @@ fn played(
                 // where the player can reach it, and nobody else's notes
                 // move: before the band seats them, which moves whole
                 // parts.)
-                if let Some(reach) = reach(bench(p.chair, strip.clone()), p.chair, plan)? {
+                let range = reach(bench(p.chair, strip.clone()), p.chair, plan)?;
+                if let Some(reach) = range {
                     let line: Vec<(Q, Q, f32)> =
                         notes.iter().map(|n| (n.at, n.len, n.v.pitch)).collect();
                     let low = p.chair == Kind::Bass;
@@ -1402,7 +1468,8 @@ fn played(
                 }
                 // (A bowed string holds one line: each voice has a player.)
                 let_go(&mut notes)?;
-                let voices = Line::pitched(p.chair, notes)?;
+                let mut voices = Line::pitched(p.chair, notes)?;
+                stepped(p.instrument, &mut voices, range)?;
                 let bowed = matches!(
                     p.instrument,
                     Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright)
@@ -2293,12 +2360,17 @@ mod tests {
         assert_eq!(asks.len(), 4);
         for (pair, by) in asks.chunks_exact(2).zip([-2.0, 7.0]) {
             assert_eq!(pair[1].pitch, pair[0].pitch + by);
-            assert_eq!(pair[0].len, 1.0);
+            assert_eq!((pair[0].len, pair[1].len), (1.0, 1.0));
             assert_eq!(pair[1].at, pair[0].at + pair[0].len);
             assert!(pair[1].slur);
             assert_eq!(pair[1].accent, 0.0);
         }
-        for name in ["grand", "pipes"] {
+        let Part::Pads(pad) = play("pad") else {
+            panic!()
+        };
+        assert_eq!(pad.notes.len(), 4);
+        assert_eq!(pad.notes[1].v.pitch.get(), pad.notes[0].v.pitch.get() - 2);
+        for name in ["grand", "pipes", "pipe-pad"] {
             let Part::Voiced { voice, .. } = play(name) else {
                 panic!()
             };
