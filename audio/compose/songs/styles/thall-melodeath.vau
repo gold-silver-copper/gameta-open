@@ -64,26 +64,31 @@
 (op a-band () here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level ,(between 7 9)) ,(some-skins) (feet 2) (room ,(between -20 -12)))
-    (guitars ,(hire 'scooped 'guitar 'baritone 'djent) (level ,(between 4 6)) (pan -0.4) (room -22))
+    (guitars ,(hire 'scooped 'guitar 'baritone 'djent) (level ,(between 4 6)) (room -22))
     (bass bassgtr (level ,(between 9 11)))
     (sub 808-bass (level ,(between 4 6)))
-    (lead ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (pan ,(pick 0.3 0.4)) (room ,(between -14 -8)) (echo ,(between -24 -16)))
-    (twin ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between -1 1)) (pan ,(pick -0.3 -0.4)) (room ,(between -14 -8)))
-    (keys ,(hire 'grand 'clean-keys 'tonewheels 'epiano) (level ,(between -3 1)) (pan ,(pick 0.3 -0.3)) (room -7))))
+    (lead ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (pan 0.2) (room ,(between -14 -8)) (echo ,(between -24 -16)))
+    (twin ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between -1 1)) (pan -0.2) (room ,(between -14 -8)))
+    (keys ,(hire 'grand 'clean-keys 'tonewheels 'epiano) (level ,(between -3 1)) (pan -0.1) (room -7))))
 (op sections (bpm meter) here (stage bpm meter))
 (op walk (n) here '(places 0))
 (op kit (kind) here
   (if (is kind 'clean) 0
+  (if (is kind 'alone) 0
   (if (is kind 'blast) '(loop md-blast)
+  (if (is kind 'before) '(far (loop stomp))
   (if (is kind 'leaving) 0
   (if (is kind 'again) '(loop ,(broken 'stomp))
   (if (is kind 'broad) '(half-time (loop stomp))
   (if (is kind 'lead-in) '(build 4 (loop stomp))
-    '(loop stomp))))))))
+    '(loop stomp))))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   (let twinned (pick '(lines (twin (loop (with (shift 2) line)))) '(lines (twin (after 1 (loop (with (shift 2) line))))) '(lines (twin (loop (mirror line))))))
   (if (is kind 'clean) '(lines (keys (loop ,(pick '(arp 1/4 way) '(arp 1/2 (high way)) '(phase 7 16 0 way)))) (lead (loop (far line))))
+  ; How it may begin: the riff, or the chords picked fast, through a wall.
+  (if (is kind 'before) '(lines (guitars (far (loop ,(pick 'riff '(pulse "xxxxxxxxxxxxxxxx" (low (low way))))))) (lead (loop (far line))))
+  (if (is kind 'alone) '(lines (guitars (far (loop riff))))
   (if (is kind 'verse) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines) '(lines) '(lines (keys (loop (arp 1/2 way))))))
   ; The verse again: two bars of the riff, and one at half its pace.
   (if (is kind 'again) '(lines (guitars (loop ,(broken 'riff))) (bass (loop ,(broken 'deep))) (sub (loop ,(broken 'deep))) ,@(pick '(lines) '(lines (keys (loop (arp 1/2 way))))))
@@ -94,13 +99,13 @@
   (if (is kind 'solo) '(lines (guitars (loop riff)) ,@floor-of (lead ,(pick '(loop (double-time line)) '(canon 2 12 (loop line)))) (keys (loop (arp 1/4 way))))
   (if (is kind 'leaving) '(lines (guitars (leave 4 (loop riff))))
   (if (is kind 'broad) '(lines (guitars (loop (half-time riff))) (bass (loop (half-time deep))) (sub (loop (half-time deep))) ,@twinned)
-    '(lines (guitars (loop riff))))))))))))
+    '(lines (guitars (loop riff))))))))))))))
 ; Riff, verse, chorus, and again; away; and the chorus once more.
 (op form () here
   (let away (pick 'away 'away 'gone))
-  (let opening (pick '(s (scene riff open 0.7 ,(between 9 13) home))
+  (let opening (pick '(s (scene alone open 0.45 ,(between 9 13) home))
                      '(s (scene clean open 0.3 ,(between 9 13) home) (scene lead-in rise 0.66 ,(between 5 7) home))
-                     '(s (scene blast open 0.86 ,(between 9 13) home))))
+                     '(s (scene before open 0.66 ,(between 9 13) home))))
   (let turns-of (pick '(s (scene verse full 0.84 ,(between 11 14) home) (scene chorus full 0.93 ,(between 20 26) home)
                           (scene riff quiet 0.58 ,(between 5 7) home) (scene again full 0.86 ,(between 11 14) home) (scene chorus full 0.95 ,(between 11 14) home))
                       '(s (scene verse full 0.83 ,(between 20 26) home) (scene blast full 0.94 ,(between 11 14) home) (scene chorus full 0.9 ,(between 20 26) home))

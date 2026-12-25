@@ -70,8 +70,8 @@
   (if (is kind 'crushed) '(loop slab-feet) 0)))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
-  (if (is kind 'exposed) '(lines (guitars (loop riff)))
-  (if (is kind 'slower) '(lines (guitars (loop (half-time riff))))
+  (if (is kind 'exposed) '(lines (guitars (loud -7 (loop riff))))
+  (if (is kind 'slower) '(lines (guitars (loud -7 (loop (half-time riff)))))
   ; Buried: the riff under the kick, the floor, the wall, the tune over it.
   (if (is kind 'buried)
     '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop (free line))))
