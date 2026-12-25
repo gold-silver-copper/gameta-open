@@ -5,7 +5,7 @@
 (op a-meter () here (pick 1 1 1 1 1 3/4))
 
 (op a-key () here
-  '(key ,(pick 'c 'g 'd 'f 'a 'eb 'bb) ,(pick 'major 'lydian 'major 'dorian 'lydian)))
+  '(key ,(pick 'e 'g 'ab 'f 'a 'b 'bb) ,(pick 'major 'lydian 'major 'dorian 'lydian)))
 
 (op melodic-comp-pat () here
   (pick "X--x--x---x-x---|--x---x-X---x---"

@@ -5,7 +5,7 @@
 (op a-meter () here 1)
 
 (op a-key () here
-  '(key ,(pick 'd 'e 'g 'a 'c 'f) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian)))
+  '(key ,(pick 'f# 'e 'g 'a 'b 'f) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian)))
 
 (op raggacore-skank-pat () here
   (pick "..X...x...X...x."

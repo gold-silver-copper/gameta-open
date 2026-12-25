@@ -5,7 +5,7 @@
 (op a-meter () here 1)
 
 (op a-key () here
-  '(key ,(pick 'e 'f 'f# 'd 'eb 'g 'c) ,(pick 'phrygian 'locrian 'minor 'phrygian 'harmonic)))
+  '(key ,(pick 'e 'f 'f# 'a 'ab 'g 'bb) ,(pick 'phrygian 'locrian 'minor 'phrygian 'harmonic)))
 
 (op neurofunk-bass-pat () here
   (pick "X-----x---x-----|X---------x-x---"
