@@ -1543,3 +1543,142 @@ fn a_cut_moves_its_line_by_its_kind() {
     assert!(!moves("> another bar of the tape"));
     assert!(dark("> cut to silence") && dark("> cleared for the kick"));
 }
+
+/// Sample `View::under`'s area-weighted brightness at 60 fps across active
+/// stretches of real songs (57000..57999) of every genre, including a 200+ bpm
+/// breakcore song. At most three large bright changes may occur in any second.
+#[test]
+fn under_flashes_at_most_three_times_per_second() {
+    use crate::view::{large_bright_changes, under_light};
+    const FPS: usize = 60;
+    const THRESHOLD: f32 = 0.003;
+    let [cols, rows] = [106u16, 36]; // 1280x800 at dot=2 (12x22 px cells)
+    let px = |r: Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 12.0,
+            f32::from(r.y) * 22.0,
+            f32::from(r.width) * 12.0,
+            f32::from(r.height) * 22.0,
+        )
+    };
+    let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
+
+    // Find a fast 200+ bpm breakcore song in 57000..57999.
+    let fast_breakcore = (57000..57100u64)
+        .find_map(|seed| {
+            let p = compose::vau::piece("breakcore", seed).ok()?;
+            let page = Page::of(
+                Tune {
+                    genre: "breakcore",
+                    number: seed,
+                },
+                &p,
+            );
+            (page.bpm >= 200.0).then_some((seed, page))
+        })
+        .expect("a 200+ bpm breakcore song in 57000..57100");
+
+    let mut cases: Vec<(&'static str, u64, Page)> =
+        vec![("breakcore (200+ bpm)", fast_breakcore.0, fast_breakcore.1)];
+    for (k, &genre) in GENRES.iter().enumerate() {
+        let seed = 57001 + (k as u64) * 10;
+        let p = compose::vau::piece(genre, seed).unwrap();
+        cases.push((
+            genre,
+            seed,
+            Page::of(
+                Tune {
+                    genre,
+                    number: seed,
+                },
+                &p,
+            ),
+        ));
+    }
+
+    let mut failures = Vec::new();
+    for (label, seed, page) in cases {
+        let page = Arc::new(page);
+        let mut view = View::new(Selection::Any, page.clone());
+        let bar_secs = (240.0 * page.meter / page.bpm.max(1.0)).max(0.01);
+        // Sample 16 seconds starting at the first Hard drop (or 30% in).
+        let start_bar = page
+            .sections
+            .iter()
+            .find(|s| s.role == compose::pattern::score::Role::Hard && s.from > 0.0)
+            .map_or(page.bars * 0.3, |s| (s.from - 0.5).max(0.0));
+        let total_frames = 16 * FPS;
+        let mut samples = Vec::with_capacity(total_frames);
+        let mut terminal = Terminal::new(TestBackend::new(cols, rows)).unwrap();
+        for f in 0..total_frames {
+            view.bar = start_bar + (f as f64 / FPS as f64) / bar_secs;
+            if view.bar >= page.bars {
+                break;
+            }
+            view.listen(1.0 / FPS as f32);
+            terminal.draw(|fr| view.draw(fr)).unwrap();
+            let mut paint = gpu::Paint::new(screen, 2.0);
+            view.under(&px, &mut paint);
+            samples.push(under_light(&paint, px(view.body)));
+        }
+        let (max_per_sec, max_step, peak) = large_bright_changes(&samples, FPS, THRESHOLD);
+        eprintln!(
+            "FLASH {label:<22} seed={seed} bpm={:.0} max_changes/s={max_per_sec} max_step={max_step:.5} peak={peak:.5}",
+            page.bpm
+        );
+        if max_per_sec > 3 {
+            failures.push(format!(
+                "{label} seed={seed} bpm={:.0}: {max_per_sec} large bright changes/s (> 3)",
+                page.bpm
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "flashing law violated:\n{}",
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn cli_parses_screenshot_contact_sheet_flags() {
+    let args = |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+    let shot = crate::parse(&args(
+        "--genre breakcore --bar 16 --frames 6 --every 0.5 --screenshot sheet.png",
+    ))
+    .unwrap();
+    assert_eq!(shot.job, crate::Job::Screenshot("sheet.png".into()));
+    assert_eq!(shot.frames, Some(6));
+    assert_eq!(shot.every, Some(0.5));
+    assert!(crate::parse(&args("--frames 0 --screenshot a.png")).is_err());
+    assert!(crate::parse(&args("--every 0 --screenshot a.png")).is_err());
+    assert!(crate::parse(&args("--frames 4 --headless 1")).is_err());
+}
+
+#[test]
+fn contact_sheet_composes_tiles_under_size_budget() {
+    let tile = |r: u8, g: u8, b: u8| -> (u32, u32, Vec<u8>) {
+        let mut rgba = Vec::with_capacity(640 * 400 * 4);
+        for _ in 0..640 * 400 {
+            rgba.extend_from_slice(&[r, g, b, 255]);
+        }
+        let png = window::png::encode(640, 400, &rgba).unwrap();
+        crate::decode_png(&png).unwrap()
+    };
+    let tiles = vec![
+        tile(200, 40, 40),
+        tile(40, 200, 40),
+        tile(40, 40, 200),
+        tile(200, 200, 40),
+        tile(200, 40, 200),
+        tile(40, 200, 200),
+    ];
+    let sheet_png = crate::compose_contact_sheet(&tiles).unwrap();
+    assert!(
+        sheet_png.len() < 3_800_000,
+        "contact sheet must stay under 3800 KB, got {} bytes",
+        sheet_png.len()
+    );
+    let (w, h, rgba) = crate::decode_png(&sheet_png).unwrap();
+    assert!(w > 0 && h > 0 && rgba.len() == w as usize * h as usize * 4);
+}

@@ -1138,3 +1138,184 @@ fn foot_rows(stations: &[Selection], playing: bool, volume: f32, width: u16) -> 
     }
     rows
 }
+
+/// Relative perceived brightness of an sRGB color weighted by its alpha,
+/// representing how much light a translucent mark adds over dark paper.
+fn mark_luma([r, g, b, a]: [f32; 4]) -> f32 {
+    let l = 0.2126 * r.clamp(0.0, 1.0) + 0.7152 * g.clamp(0.0, 1.0) + 0.0722 * b.clamp(0.0, 1.0);
+    l * a.clamp(0.0, 1.0)
+}
+
+/// Clips a convex polygon against one axis-aligned half-plane.
+fn clip_poly(
+    pts: &[[f32; 2]],
+    inside: impl Fn([f32; 2]) -> bool,
+    hit: impl Fn([f32; 2], [f32; 2]) -> [f32; 2],
+) -> Vec<[f32; 2]> {
+    let mut out = Vec::with_capacity(pts.len() + 1);
+    if pts.is_empty() {
+        return out;
+    }
+    let mut prev = *pts.last().unwrap_or(&[0.0, 0.0]);
+    let mut prev_in = inside(prev);
+    for &cur in pts {
+        let cur_in = inside(cur);
+        if cur_in != prev_in {
+            out.push(hit(prev, cur));
+        }
+        if cur_in {
+            out.push(cur);
+        }
+        prev = cur;
+        prev_in = cur_in;
+    }
+    out
+}
+
+/// Area of a triangle clipped to `clip`.
+fn clipped_tri_area(tri: [[f32; 2]; 3], clip: gpu::Rect) -> f32 {
+    if clip.w <= 0.0 || clip.h <= 0.0 {
+        return 0.0;
+    }
+    let (x0, y0, x1, y1) = (clip.x, clip.y, clip.right(), clip.bottom());
+    let lerp =
+        |a: [f32; 2], b: [f32; 2], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    let p = clip_poly(
+        &tri,
+        |q| q[0] >= x0,
+        |a, b| lerp(a, b, (x0 - a[0]) / (b[0] - a[0])),
+    );
+    let p = clip_poly(
+        &p,
+        |q| q[0] <= x1,
+        |a, b| lerp(a, b, (x1 - a[0]) / (b[0] - a[0])),
+    );
+    let p = clip_poly(
+        &p,
+        |q| q[1] >= y0,
+        |a, b| lerp(a, b, (y0 - a[1]) / (b[1] - a[1])),
+    );
+    let p = clip_poly(
+        &p,
+        |q| q[1] <= y1,
+        |a, b| lerp(a, b, (y1 - a[1]) / (b[1] - a[1])),
+    );
+    if p.len() < 3 {
+        return 0.0;
+    }
+    let mut area2 = 0.0f32;
+    for i in 0..p.len() {
+        let (Some(&a), Some(&b)) = (p.get(i), p.get((i + 1) % p.len())) else {
+            continue;
+        };
+        area2 += a[0] * b[1] - b[0] * a[1];
+    }
+    0.5 * area2.abs()
+}
+
+/// Area-weighted brightness added by [`View::under`] inside `body`:
+/// `sum(clipped_area * added_brightness) / area(body)`.
+pub fn under_light(paint: &gpu::Paint, body: gpu::Rect) -> f32 {
+    let body_area = body.w * body.h;
+    if body_area <= 0.0 {
+        return 0.0;
+    }
+    let mut total = 0.0f32;
+    for batch in &paint.batches {
+        let clip = batch.clip.intersect(&body);
+        if clip.w <= 0.0 || clip.h <= 0.0 {
+            continue;
+        }
+        for mark in paint.marks.get(batch.start..batch.end).unwrap_or_default() {
+            let (area, luma) = match mark.shape {
+                gpu::Shape::Rect([x0, y0, x1, y1]) => {
+                    let r = gpu::Rect::new(x0, y0, x1 - x0, y1 - y0).intersect(&clip);
+                    (r.w * r.h, mark_luma(mark.color))
+                }
+                gpu::Shape::Tri(tri) => (clipped_tri_area(tri, clip), mark_luma(mark.color)),
+                gpu::Shape::Shaded(tri, cols) => {
+                    let mean = (mark_luma(cols[0]) + mark_luma(cols[1]) + mark_luma(cols[2])) / 3.0;
+                    (clipped_tri_area(tri, clip), mean)
+                }
+            };
+            total += area * luma;
+        }
+    }
+    total / body_area
+}
+
+/// Counts the most large bright changes (hysteresis-tracked rises or falls of
+/// at least `threshold` in area-weighted brightness) occurring within any
+/// 1-second window of `samples` sampled at `fps` frames per second.
+/// Returns `(max_changes_in_any_second, max_single_frame_delta, peak_light)`.
+pub fn large_bright_changes(samples: &[f32], fps: usize, threshold: f32) -> (usize, f32, f32) {
+    let Some(&first) = samples.first() else {
+        return (0, 0.0, 0.0);
+    };
+    if fps == 0 {
+        return (0, 0.0, 0.0);
+    }
+    let mut max_step = 0.0f32;
+    let mut peak_light = first;
+    for w in samples.windows(2) {
+        if let [a, b] = *w {
+            max_step = max_step.max((b - a).abs());
+            peak_light = peak_light.max(b);
+        }
+    }
+    // Hysteresis extremum tracker: each reversal after moving by >= `threshold`
+    // records a large bright change (rise or fall) at the frame it completes.
+    let mut events: Vec<usize> = Vec::new();
+    let mut dir: i8 = 0; // 1 = rising, -1 = falling, 0 = undecided
+    let mut anchor = first;
+    let mut ext = first;
+    for (i, &v) in samples.iter().enumerate().skip(1) {
+        match dir {
+            0 => {
+                if v - anchor >= threshold {
+                    dir = 1;
+                    ext = v;
+                    events.push(i);
+                } else if anchor - v >= threshold {
+                    dir = -1;
+                    ext = v;
+                    events.push(i);
+                }
+            }
+            1 => {
+                if v >= ext {
+                    ext = v;
+                } else if ext - v >= threshold {
+                    dir = -1;
+                    anchor = ext;
+                    ext = v;
+                    events.push(i);
+                }
+            }
+            _ => {
+                if v <= ext {
+                    ext = v;
+                } else if v - ext >= threshold {
+                    dir = 1;
+                    anchor = ext;
+                    ext = v;
+                    events.push(i);
+                }
+            }
+        }
+    }
+    let _ = anchor;
+    // Sliding 1-second window over recorded change frames.
+    let mut best = 0usize;
+    let mut left = 0usize;
+    for (right, &ev_r) in events.iter().enumerate() {
+        while events
+            .get(left)
+            .is_some_and(|&ev_l| ev_r.saturating_sub(ev_l) >= fps)
+        {
+            left += 1;
+        }
+        best = best.max(right - left + 1);
+    }
+    (best, max_step, peak_light)
+}
