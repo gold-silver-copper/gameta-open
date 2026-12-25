@@ -1026,3 +1026,23 @@ fn what_belongs_together_moves_together() {
         "{folded:?}"
     );
 }
+
+/// Two notes too high in a line of eighty do not take the line down with
+/// them: they alone are played an octave lower.
+#[test]
+fn a_stray_note_does_not_move_the_line() {
+    let line: Vec<(Q, Q, f32)> = (0..80)
+        .map(|k| {
+            let high = k == 20 || k == 50;
+            (
+                Q::sixteenths(4 * k),
+                Q::sixteenths(4),
+                if high { 90.0 } else { 72.0 },
+            )
+        })
+        .collect();
+    let played = play::gathered(&line, (50.0, 86.0), false);
+    for (n, p) in line.iter().zip(&played) {
+        assert_eq!(*p, if n.2 > 86.0 { 78.0 } else { n.2 });
+    }
+}

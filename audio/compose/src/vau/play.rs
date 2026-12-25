@@ -1529,8 +1529,8 @@ fn heard_reach<W>(_: impl FnOnce() -> W) {}
 /// beat of rest between them) moves as one by the fewest octaves that bring
 /// all of it within reach; the whole part moves only where most of its
 /// phrases need the same move, so a few strays never carry the rest; and
-/// only a phrase wider than the reach has single notes folded, its
-/// outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
+/// only a phrase wider than the reach, or a long one with a stray note in
+/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
 pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
     let mut order: Vec<usize> = (0..line.len()).collect();
     order.sort_by(|a, b| {
@@ -1565,7 +1565,16 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
         let off = (mean + 12.0 * k as f32 - middle).abs();
         (k.abs(), if low { k } else { 0 }, (off * 16.0) as i64)
     };
+    // (A few strays in a long line do not carry the rest of it with them.)
+    let strays = |p: &[usize]| {
+        let out = p.iter().filter(|i| !(lo..=hi).contains(&pitch(**i)));
+        let n = out.count();
+        n > 0 && 12 * n <= p.len()
+    };
     let need = |p: &[usize]| {
+        if strays(p) {
+            return Some(0);
+        }
         (-10..=10)
             .filter(|k| fits(p, *k))
             .min_by_key(|k| rank(p, *k))
@@ -1588,7 +1597,7 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
             Some(k) => {
                 for i in p {
                     if let Some(o) = out.get_mut(*i) {
-                        *o = pitch(*i) + 12.0 * k as f32;
+                        *o = reached(pitch(*i) + 12.0 * k as f32, (lo, hi));
                     }
                 }
             }
