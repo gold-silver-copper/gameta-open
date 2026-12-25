@@ -576,7 +576,7 @@ fn done(kind: &str, events: &[Event], spans: &mut Vec<(Q, Q)>) -> R<()> {
         let own: Vec<Event> = events.iter().filter(on).cloned().collect();
         // (What the reel was cut to, under each head that runs over it: one
         // music, so that a gesture two heads share is one gesture.)
-        let mut under: Vec<Event> = Vec::new();
+        let mut over: Vec<(Q, Q, Read)> = Vec::new();
         for p in pieces(&own, Q::BAR)? {
             let of = match p.gesture() {
                 _ if matches!(p.read.how, How::Moves(Speed::Bend(_))) => "scratch",
@@ -597,8 +597,12 @@ fn done(kind: &str, events: &[Event], spans: &mut Vec<(Q, Q)>) -> R<()> {
             if of == kind || crushed || hangs || kind == "any" && of != "nothing" {
                 spans.push((p.at, p.at.plus(p.len)?));
             } else if p.struck.is_none() && p.read.how == How::Runs && p.read.onward() {
-                under.extend(beneath(&p.read, p.at, p.len)?);
+                run_on(&mut over, &p.read, p.at, p.len)?;
             }
+        }
+        let mut under: Vec<Event> = Vec::new();
+        for (at, len, read) in &over {
+            under.extend(beneath(read, *at, *len)?);
         }
         if !under.is_empty() {
             done(kind, &under, spans)?;
@@ -611,6 +615,31 @@ fn done(kind: &str, events: &[Event], spans: &mut Vec<(Q, Q)>) -> R<()> {
 fn copied(reel: &Taken) -> bool {
     let tape = |e: &Event| matches!(e.what, What::Read(_));
     !reel.music.events.is_empty() && reel.music.events.iter().all(tape)
+}
+
+/// `read` on a copy added to those before it: where it goes on over the tape
+/// where the last one ended, at the tape's own pace, they are one. (A reel
+/// that only runs is a head a sixteenth.)
+fn run_on(over: &mut Vec<(Q, Q, Read)>, read: &Read, at: Q, len: Q) -> R<()> {
+    if !copied(&read.reel) {
+        return Ok(());
+    }
+    let plain = |r: &Read| {
+        r.how == How::Runs && r.speed == Q::BAR && r.cents == 0 && r.crush.is_none() && !r.back
+    };
+    let place = |r: &Read, t: Q| Q::sixteenths(r.cue).plus(r.reach(r.into.plus(t)?)?);
+    if let Some((from, long, last)) = over.last_mut()
+        && plain(last)
+        && plain(read)
+        && last.reel.name == read.reel.name
+        && from.plus(*long)? == at
+        && place(last, *long)? == place(read, Q::ZERO)?
+    {
+        *long = long.plus(len)?;
+        return Ok(());
+    }
+    over.push((at, len, read.clone()));
+    Ok(())
 }
 
 /// The heads that were on the tape `read` is a copy of, as they are heard
@@ -670,13 +699,14 @@ fn beneath(read: &Read, at: Q, len: Q) -> R<Vec<Event>> {
 /// When a head is on tape with something on it: a copy is as silent as what
 /// it was made of was where it was cut out.
 fn sounding(events: &[Event], out: &mut Vec<(Q, Q)>) -> R<()> {
+    let mut over: Vec<(Q, Q, Read)> = Vec::new();
     for e in events {
         let What::Read(r) = &e.what else { continue };
         let whole = (e.at, e.at.plus(e.len)?);
         if !copied(&r.reel) {
             out.push(whole);
         } else if matches!(r.how, How::Runs | How::Smears(_)) {
-            sounding(&beneath(r, e.at, e.len)?, out)?;
+            run_on(&mut over, r, e.at, e.len)?;
         } else {
             // (Moved by hand, or stopping: out only if all it goes over is.)
             let mut over = (Q::sixteenths(r.cue).plus(r.start(e.len)?)?, Q::ZERO);
@@ -694,6 +724,9 @@ fn sounding(events: &[Event], out: &mut Vec<(Q, Q)>) -> R<()> {
                 out.push(whole);
             }
         }
+    }
+    for (at, len, read) in &over {
+        sounding(&beneath(read, *at, *len)?, out)?;
     }
     Ok(())
 }
