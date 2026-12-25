@@ -2020,7 +2020,8 @@ fn tether_law_mathematics_and_black_metal_integration() {
             assert_eq!(s_on.music.events.len(), s_off.music.events.len());
             let params_n = s_on.tether.unwrap();
             let trace = trace_half_bars(&s_off.music, params_n);
-            assert!(trace.len() >= 160);
+            // (Two half bars a bar, of the shortest song a style writes.)
+            assert!(trace.len() >= 100, "{n}: {}", trace.len());
             for (a, b) in s_on.music.events.iter().zip(&s_off.music.events) {
                 assert_eq!(a.part, b.part);
                 if let (

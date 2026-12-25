@@ -173,10 +173,9 @@ pub fn shelf(name: &str) -> Option<String> {
                 WORLDS.iter().find(|(key, _)| *key == world)?.1
             } else if let Some(style) = name.strip_prefix("style-dubstep-") {
                 DUBSTEP_STYLES.iter().find(|(key, _)| *key == style)?.1
-            } else if let Some(style) = name.strip_prefix("style-trap-") {
-                TRAP_STYLES.iter().find(|(key, _)| *key == style)?.1
             } else {
-                return None;
+                let style = name.strip_prefix("style-trap-")?;
+                TRAP_STYLES.iter().find(|(key, _)| *key == style)?.1
             }
         }
     };

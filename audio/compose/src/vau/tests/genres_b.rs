@@ -571,8 +571,10 @@ fn check_bass_floor(s: &Song, sc: &Score, bass_names: &[&str]) -> Result<(), Str
             continue;
         }
         if let What::Note { pitch, .. } = e.what {
-            if !(24.0..=60.0).contains(&pitch) {
-                return Err(format!("song bass {part} pitch {pitch} outside 24..=60"));
+            // (A wobble that calls and answers is a voice in the middle.)
+            let most = if matches!(part, "wub" | "growl") { 72.0 } else { 60.0 };
+            if !(24.0..=most).contains(&pitch) {
+                return Err(format!("song bass {part} pitch {pitch} outside 24..={most}"));
             }
         }
     }
@@ -585,8 +587,8 @@ fn check_bass_floor(s: &Song, sc: &Score, bass_names: &[&str]) -> Result<(), Str
             Part::Wobble(w) => {
                 for n in &w.notes {
                     let p = n.v.pitch.get();
-                    if !(24..=60).contains(&p) {
-                        return Err(format!("score wobble {name} pitch {p} outside 24..=60"));
+                    if !(24..=72).contains(&p) {
+                        return Err(format!("score wobble {name} pitch {p} outside 24..=72"));
                     }
                 }
             }

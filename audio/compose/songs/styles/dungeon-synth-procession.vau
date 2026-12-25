@@ -33,7 +33,7 @@
     (second ,(hire 'trombone 'horn 'viola 'cello 'clarinet) (level ,(between -2 1)) (pan ,(pick -0.25 0.25 -0.45)) (room -8))
     (monks ,(hire 'monks 'trombone 'dark-pads 'chant) (level ,(between -7 -3)) (room -5))
     (bell ,(hire 'bell 'temple-bell 'gong 'kenong) (level ,(between -2 2)) (room -4))
-    (drum kit (level ,(between 4 6)) ,(some-skins) (room ,(between -8 -4)))))
+    (drums kit (level ,(between 4 6)) ,(some-skins) (room ,(between -8 -4)))))
 (op sections (bpm meter) here (stage bpm meter))
 (op walk (n) here '(places 0))
 (op kit (kind) here

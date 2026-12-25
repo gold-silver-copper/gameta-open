@@ -64,9 +64,11 @@
 ; ---- The edges of a scene ----
 ; Into a much hotter scene some drop out for its last beats, or all hold
 ; their breath now and then, or it runs straight in.
-(op stage-edge (climb) here
+; (Drums are sent out only where they play.)
+(op stage-edge (climb drummed) here
   (if (< 0.12 climb)
-    (pick '(lines (out 2 drums)) '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 1 bass)) '(lines (breath 2)) '(lines) '(lines))
+    (if drummed (pick '(lines (out 2 drums)) '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 1 bass)) '(lines (breath 2)) '(lines) '(lines))
+      (pick '(lines (out 2 bass)) '(lines (out 1 bass)) '(lines (breath 2)) '(lines) '(lines)))
     '(lines)))
 ; ---- A scene, and the song's scenes in turn ----
 (op stage-section (one pos bpm meter climb ground) here
@@ -76,7 +78,7 @@
   (let bars (stage-bars (eval (nth one 4) here) bpm meter))
   (let drums (kit kind))
   (let lines (plays kind pos))
-  (let all '(lines ,@(if (is drums 0) '(lines) '(lines (drums ,drums))) ,@lines ,@(stage-edge climb)))
+  (let all '(lines ,@(if (is drums 0) '(lines) '(lines (drums ,drums))) ,@lines ,@(stage-edge climb (if (is drums 0) 0 1))))
   '(section ,bars ,role ,(warmth hot)
      (over ,(placed pos ground))
      ,@(if (is ground 'way) all
