@@ -17,7 +17,7 @@
   (let bpm (a-tempo))
   ; (The song's plan: '(plan TONIC MODE ...), its tonic a number, and
   ; whatever else of it the kind's material, band and sections share.)
-  (let plan (a-plan))
+  (let plan (a-plan meter))
   (let tonic (eval (nth plan 1) here))
   (let all (sections bpm meter plan))
   '(page
