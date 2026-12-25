@@ -14,14 +14,21 @@
 (op trap-8bar (base t4 t8) here
   '(loop (seq (take 3 ,base) ,t4 (take 3 ,base) ,t8)))
 
-; Base heats are multiples of 0.10 with non-multiple-of-5 hundredths jitter so
-; heat always prints as a decimal (never `1/2` or `3/4`).
+; Section bar counts aligned to phrase lengths:
+; - `build`: 4 bars
+; - `drop-1`, `drop-2`, `finale`: 8, 16, or 24 bars (never cuts an 8-bar phrase mid-phrase)
+; - `open`, `bridge`, `relief`, `close`: multiples of 4 bars (min 8; `cut` close is 8)
 (op trap-bars (kind how secs bpm) here
-  (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
-  (let min-s (if (is kind 'drop-1) 6 (if (is kind 'drop-2) 6 (if (is kind 'finale) 6 4))))
+  (let e (floor (+ 1/2 (/ (* secs bpm) 1920))))
+  (let d8 (* 8 (if (< e 1) 1 (if (< 3 e) 3 e))))
+  (let f (floor (+ 1/2 (/ (* secs bpm) 960))))
+  (let s4 (* 4 (if (< f 2) 2 (if (< 4 f) 4 f))))
   (if (is kind 'build) 4
-    (if (is kind 'close) (if (is how 'cut) 8 (* 2 (if (< steps min-s) min-s steps)))
-      (* 2 (if (< steps min-s) min-s steps)))))
+  (if (is kind 'drop-1) d8
+  (if (is kind 'drop-2) d8
+  (if (is kind 'finale) d8
+  (if (is kind 'close) (if (is how 'cut) 8 s4)
+    s4))))))
 
 (op trap-role (kind how) here
   (if (is kind 'open) 'open
@@ -31,13 +38,31 @@
   (if (is kind 'bridge) 'quiet
     'full))))))
 
+; Ranked drop heats: drop-1 (0.81..0.84) < drop-2 (0.86..0.89) < finale (0.94..0.98).
+; Cold opens (0.63..0.71) and cut closes (0.63..0.77) stay hot (>= 0.62) yet below drop-1.
 (op trap-heat (kind how) here
-  (if (is kind 'open) (if (is how 'cold) 0.5 0.4)
-  (if (is kind 'close) (if (is how 'cut) 0.8 0.3)
-  (if (is kind 'build) 0.6
-  (if (is kind 'relief) 0.3
-  (if (is kind 'bridge) 0.5
-    0.9))))))
+  (if (is kind 'open) (if (is how 'cold) 0.67 (if (is how 'alone) 0.30 0.40))
+  (if (is kind 'close) (if (is how 'cut) 0.70 (if (is how 'alone) 0.25 0.35))
+  (if (is kind 'build) 0.60
+  (if (is kind 'relief) 0.30
+  (if (is kind 'bridge) 0.50
+  (if (is kind 'drop-1) 0.82
+  (if (is kind 'drop-2) 0.88
+    0.96))))))))
+
+; Jitter stays strictly smaller than the gap between drop-1, drop-2, and finale,
+; and never lands on a multiple of 0.05 (so heat always prints as a decimal).
+(op trap-jitter (kind how) here
+  (if (is kind 'drop-1) (/ (pick -1 1 2) 100)
+  (if (is kind 'drop-2) (/ (pick -2 -1 1) 100)
+  (if (is kind 'finale) (/ (pick -2 1 2) 100)
+  (if (is kind 'open)
+    (if (is how 'cold) (/ (pick -4 -3 -1 1 2 4) 100)
+      (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100))
+  (if (is kind 'close)
+    (if (is how 'cut) (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100)
+      (/ (pick -4 -3 -2 -1 1 2 3 4) 100))
+    (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100)))))))
 
 (op trap-section (kind how secs on-chords bpm climb) here
   (let bars (trap-bars kind how secs bpm))
@@ -45,8 +70,7 @@
   ; Button ending on `cut`: beat 1 of the last bar hits, beats 2..4 ring out silent.
   (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 3)) '(lines)) '(lines)))
   (let all '(lines ,@raw ,@air))
-  (let jitter (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100))
-  (let warmth (+ (trap-heat kind how) jitter))
+  (let warmth (+ (trap-heat kind how) (trap-jitter kind how)))
   '(section ,bars ,(trap-role kind how) ,warmth (over ,on-chords)
      ,@(if (is on-chords 'way) all
          (reword all (way other-way) (hook other-hook) (hook-b other-hook-b)
