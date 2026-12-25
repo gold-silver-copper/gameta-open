@@ -262,11 +262,20 @@ fn run(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("bad count {}: {e}", args[0]))?;
     let mut refused = 0usize;
     for raw_genre in &args[1..] {
-        let genre = raw_genre.replace('-', " ");
+        let (raw_g, only_styles): (&str, Option<Vec<&str>>) = match raw_genre.split_once(':') {
+            Some((g, list)) => (g, Some(list.split(',').collect())),
+            None => (raw_genre.as_str(), None),
+        };
+        let genre = raw_g.replace('-', " ");
         let expected = expected_styles(&genre);
         let mut got: BTreeMap<String, usize> = BTreeMap::new();
         for s in expected {
-            got.insert((*s).to_owned(), 0);
+            if only_styles
+                .as_ref()
+                .is_none_or(|only| only.iter().any(|x| x == s))
+            {
+                got.insert((*s).to_owned(), 0);
+            }
         }
         for seed in 60000..=60999u64 {
             if !got.is_empty() && got.values().all(|&c| c >= count) {
@@ -277,6 +286,12 @@ fn run(args: &[String]) -> Result<(), String> {
                 refused += 1;
                 continue;
             };
+            if only_styles
+                .as_ref()
+                .is_some_and(|only| !only.iter().any(|x| *x == style.as_str()))
+            {
+                continue;
+            }
             let cur = got.get(&style).copied().unwrap_or(0);
             if cur >= count {
                 continue;
