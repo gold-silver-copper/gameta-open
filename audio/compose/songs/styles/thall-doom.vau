@@ -91,7 +91,7 @@
 (op form () here
   (let away (pick 'away 'away 'gone))
   (let first-time (pick '(s (scene exposed open 0.33 ,(between 12 20) home) (scene buried full 0.9 ,(between 24 34) home))
-                        '(s (scene exposed open 0.36 ,(between 10 14) home) (scene exposed quiet 0.54 ,(between 8 12) home) (scene buried full 0.88 ,(between 20 30) home))))
+                        '(s (scene slower open 0.36 ,(between 10 14) home) (scene exposed quiet 0.54 ,(between 8 12) home) (scene buried full 0.88 ,(between 20 30) home))))
   (let gone-time (pick '(s (scene gone-riff still 0.3 ,(between 14 22) ,away))
                        '(s (scene gone-riff still 0.27 ,(between 10 16) ,away) (scene sinking full 0.8 ,(between 14 20) ,away))))
   (let second-time (pick '(s (scene slower quiet 0.42 ,(between 12 18) home) (scene again full 0.94 ,(between 24 34) home) (scene crushed full 0.99 ,(between 14 18) home))

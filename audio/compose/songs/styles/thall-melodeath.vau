@@ -47,7 +47,10 @@
   (let way (progress))
   (let other (progress other))
   (let chug (md-riff))
-  (let rung (pick "X-----X-----X---" "X-------X---X---" "X---X-----X-X---" "X-----X-X-------|X-------X---X---"))
+  ; (The chorus's chords, their fourth bar pushed on into the next.)
+  (let rung (pick "X-----X-----X---" "X-------X---X---" "X---X-----X-X---" "X-----X-X-------"))
+  (let rung-out (join rung rung rung (pick "X---X---X-X-X-X-" "X-------X-X-X---" "X---------------" "X-X-X---X-X-X---")))
+  (let runs (pick "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-"))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
@@ -62,9 +65,9 @@
     (phrase other-deep (roots (low other-riff)))
     (phrase stomp (grid (kick ,(kicked chug 8)) (snare ,(pick "----X-------X---" "----X-------X--x")) (ride "x-x-x-x-x-x-x-x-")))
     ; (What the chorus stands on.)
-    (phrase theme (pulse ,rung (low (low way))))
-    (phrase other-theme (pulse ,rung (low (low other-way))))
-    (phrase md-drive (grid (kick ,(pick "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-")) (snare "----X-------X---") (crash "X-------X-------")))
+    (phrase theme (pulse ,rung-out (low (low way))))
+    (phrase other-theme (pulse ,rung-out (low (low other-way))))
+    (phrase md-drive (grid (kick ,runs) (snare ,(join "----X-------X---|----X-------X---|----X-------X---|" (pick "----X-------X-xx" "----X---X-X-XXXX" "----X---X---X-X-"))) (crash "X-------X-------")))
     (phrase md-blast (grid (kick "x-x-x-x-x-x-x-x-") (snare "-x-x-x-x-x-x-x-x") (crash "X-------X-------")))))
 (op a-band () here
   '(players
