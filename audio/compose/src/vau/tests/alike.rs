@@ -217,15 +217,15 @@ fn trial_print(genre: &str, n: u64, candidate: bool) -> Print {
 }
 #[test]
 fn compare_trap_hook_trial() {
-    for alt in [false, true] {
+    for (genre, alt, number) in [("trap", false, 5), ("trap", true, 5), ("thall", false, 4)] {
         let mut styles = BTreeMap::<_, Vec<(u64, Print)>>::new();
         for n in 61000..62000 {
-            let k = vau::style("trap", n).unwrap();
+            let k = vau::style(genre, n).unwrap();
             let samples = styles.entry(k).or_default();
             if samples.len() < 20 {
-                samples.push((n, trial_print("trap", n, alt)));
+                samples.push((n, trial_print(genre, n, alt)));
             }
-            if styles.len() == 5 && styles.values().all(|v| v.len() == 20) {
+            if styles.len() == number && styles.values().all(|v| v.len() == 20) {
                 break;
             }
         }
@@ -239,6 +239,9 @@ fn compare_trap_hook_trial() {
                     }
                 }
                 counts.push(seen.values().max().copied().unwrap_or(0));
+                if genre == "thall" && i == 5 {
+                    println!("thallbass {style} {seen:?}");
+                }
             }
             let arch = songs
                 .iter()
@@ -291,7 +294,7 @@ fn compare_trap_hook_trial() {
                 println!("pair {alt} {a} {b} {local:?}");
             }
         }
-        println!("allpairs {alt} {global:?}");
+        println!("allpairs {genre} {alt} {global:?}");
     }
     let threshold = 0.05 / (14 * vau::GENRES.len()) as f64;
     let mut significant = BTreeMap::<_, Vec<_>>::new();
