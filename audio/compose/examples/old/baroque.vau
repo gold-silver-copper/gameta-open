@@ -1,0 +1,35 @@
+; Baroque. A song is one of its kinds, drawn (a fugue, a concerto...): the
+; kind writes its subject or ritornello, its voices, the keys its
+; sections go to and the way home. What every kind keeps: lines that are
+; independent of each other, an idea that comes back in another voice or
+; another key, and an end at home that slows.
+(use "craft")
+(use "stage")
+(use "baroque-styles")
+(use (join 'baroque style))
+(op a-name () here
+  (title (little great chromatic dorian grave solemn bright sorrowing hunting cathedral pastoral)
+         (fugue ricercar fantasia canzona capriccio toccata chaconne passacaglia sinfonia invention lament)))
+; Pitch classes by number, written as the song writes them.
+(op tonic-word (k) here (nth '(names c c# d eb e f f# g ab a bb b) (+ 1 (mod k 12))))
+(op write () here
+  (let meter (a-meter))
+  (let bpm (a-tempo))
+  ; (The song's plan: '(plan TONIC MODE ...), its tonic a number, and
+  ; whatever else of it the kind's material, band and sections share.)
+  (let plan (a-plan))
+  (let tonic (eval (nth plan 1) here))
+  (let all (sections bpm meter plan))
+  '(page
+    ,@(themes plan)
+    (song ,(a-name)
+      (style ,style)
+      (bpm ,bpm)
+      (key ,(tonic-word tonic) ,(nth plan 2))
+      (seed ,(between 1 9999))
+      ,@(a-room)
+      (meter ,meter)
+      (slows 1)
+      (world (varied ,(pick 0.3 0.45 0.6)) (loose ,(pick 0.15 0.25 0.35)) (moving ,(pick 0.2 0.4)))
+      ,(a-band plan)
+      ,@all)))
