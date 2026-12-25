@@ -1,5 +1,7 @@
 //! Laws of the page, the view and the radio.
 
+mod flash;
+
 use crate::band::{Selection, Tune};
 use crate::page::{LEAD, OPENING, Page, Steps};
 use crate::read::{Class, Pos, Read};
