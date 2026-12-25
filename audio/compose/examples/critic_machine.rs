@@ -135,6 +135,23 @@ fn buzz_runs(times: &[f64], bar_secs: f64, root: f64, limit: f64) -> usize {
     runs
 }
 
+/// Where the runs `buzz_runs` counts begin: when, how many, the gap (ms).
+fn buzz_places(times: &[f64], bar_secs: f64, root: f64, limit: f64) -> Vec<(f64, usize, f64)> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < times.len() {
+        let mut j = i;
+        while j + 1 < times.len() && (times[j + 1] - times[j]) * bar_secs < limit {
+            j += 1;
+        }
+        if j - i >= 3 && buzz_runs(&times[i..=j], bar_secs, root, limit) > 0 {
+            out.push((times[i], j - i + 1, 1000.0 * bar_secs * (times[j] - times[i]) / (j - i) as f64));
+        }
+        i = j.max(i + 1);
+    }
+    out
+}
+
 fn stroke_times(m: &Music, drum: Drum) -> Vec<f64> {
     let mut t = Vec::new();
     if let Ok(all) = tape::strokes(m) {
@@ -1160,6 +1177,14 @@ fn scan(from: u64, to: u64) {
             for drum in [Drum::Kick, Drum::Snare, Drum::Hat, Drum::Ride, Drum::Clap] {
                 let times = stroke_times(&m, drum);
                 let times: Vec<f64> = times.into_iter().filter(|t| !in_hush(&hush, *t)).collect();
+                for (at, count, ms) in buzz_places(&times, bar, root, 0.040) {
+                    let by: Vec<String> = (piece.steps.iter())
+                        .filter(|t| t.from <= at + 1e-6 && t.to > at && t.to - t.from <= 1.01 && t.who.as_deref() == Some(who.as_str()))
+                        .map(|t| t.said.chars().take(70).collect())
+                        .collect();
+                    let role = secs.iter().find(|x| x.from <= at + 1e-6 && x.to > at).map(|x| x.name.clone());
+                    say(format!("BUZZ {n} {style} {} bpm bar {:.3} {role:?} {who} {drum:?} x{count} {ms:.1}ms {by:?}", song.bpm, at + 1.0));
+                }
                 if buzz_runs(&times, bar, root, 0.040) > 0 {
                     song_buzz = true;
                     buzz_runs_n += 1;
@@ -1254,6 +1279,7 @@ fn scan(from: u64, to: u64) {
                     let drum_there = duty(&part(&ev, kit_names.first().map(String::as_str).unwrap_or("drums")), a, b) > 0.2;
                     if !sounding && drum_there && !hole {
                         bass_silent_bars += 1;
+                        say(format!("NOBASS {n} {style} {} bar {:.0} of {:.0}", s.name, a - s.from + 1.0, s.to - s.from));
                         if bass_silent_ex.len() < 8 {
                             bass_silent_ex.push(format!("{n}:{:.0} {}", a + 1.0, s.name));
                         }
@@ -1286,6 +1312,12 @@ fn scan(from: u64, to: u64) {
                 }
                 if !in_key(pitch, song.key, song.mode) {
                     off_key += 1;
+                    let at = e.at.to_f64();
+                    let by: Vec<String> = (piece.steps.iter())
+                        .filter(|t| t.from <= at + 1e-6 && t.to > at && t.to - t.from <= 2.01)
+                        .map(|t| format!("{:?} {}", t.who, t.said.chars().take(60).collect::<String>()))
+                        .collect();
+                    say(format!("SOUR {n} {style} {:?} key {} bar {:.3} {} {:?} pitch {pitch:.1} line {} {by:?}", song.mode, song.key, at + 1.0, s.name, e.part, page_line(&piece.page, e.by.line)));
                     if off_ex.len() < 8 {
                         off_ex.push(format!(
                             "{n}:{:.2} {} pitch {pitch:.2} off {:.0}c {}",
