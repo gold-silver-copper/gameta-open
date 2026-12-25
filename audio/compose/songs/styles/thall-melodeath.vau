@@ -56,8 +56,9 @@
     (phrase other-grip (chords ,@(md-grip other 1)))
     (phrase riff (free (pulse ,chug (low (low grip)))))
     (phrase other-riff (free (pulse ,chug (low (low other-grip)))))
-    (phrase deep (free (pulse ,chug (roots (low (low (low grip)))))))
-    (phrase other-deep (free (pulse ,chug (roots (low (low (low other-grip)))))))
+    ; (The low end is the riff's own roots, an octave down.)
+    (phrase deep (roots (low riff)))
+    (phrase other-deep (roots (low other-riff)))
     (phrase stomp (grid (kick ,(kicked chug 8)) (snare ,(pick "----X-------X---" "----X-------X--x")) (ride "x-x-x-x-x-x-x-x-")))
     (phrase md-blast (grid (kick "x-x-x-x-x-x-x-x-") (snare "-x-x-x-x-x-x-x-x") (crash "X-------X-------")))))
 (op a-band () here
@@ -81,7 +82,7 @@
     '(loop stomp))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
-  (let twinned (pick '(lines (twin (loop (with (shift 2) line)))) '(lines (twin (loop (after 1 (with (shift 2) line))))) '(lines (twin (loop (mirror line))))))
+  (let twinned (pick '(lines (twin (loop (with (shift 2) line)))) '(lines (twin (after 1 (loop (with (shift 2) line))))) '(lines (twin (loop (mirror line))))))
   (if (is kind 'clean) '(lines (keys (loop ,(pick '(arp 1/4 way) '(arp 1/2 (high way)) '(phase 7 16 0 way)))) (lead (loop (far line))))
   (if (is kind 'verse) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines) '(lines) '(lines (keys (loop (arp 1/2 way))))))
   ; The verse again: two bars of the riff, and one at half its pace.
@@ -90,7 +91,7 @@
   ; The blast: the chords picked as fast as a wrist goes, the tune on top.
   (if (is kind 'blast) '(lines (guitars (loop (pulse "xxxxxxxxxxxxxxxx" (low (low way))))) (bass (loop (roots (low (low (low way)))))) (sub (loop (roots (low (low (low way)))))) (lead (loop line)))
   ; The solo: the tune at twice its pace, or chased by itself.
-  (if (is kind 'solo) '(lines (guitars (loop riff)) ,@floor-of (lead (loop ,(pick '(double-time line) '(canon 2 12 line)))) (keys (loop (arp 1/4 way))))
+  (if (is kind 'solo) '(lines (guitars (loop riff)) ,@floor-of (lead ,(pick '(loop (double-time line)) '(canon 2 12 (loop line)))) (keys (loop (arp 1/4 way))))
   (if (is kind 'leaving) '(lines (guitars (leave 4 (loop riff))))
   (if (is kind 'broad) '(lines (guitars (loop (half-time riff))) (bass (loop (half-time deep))) (sub (loop (half-time deep))) ,@twinned)
     '(lines (guitars (loop riff))))))))))))

@@ -36,8 +36,9 @@
     (phrase other-grip ,(the-grip other e f))
     (phrase riff (free (bend ,by (pulse ,chug (low (low grip))))))
     (phrase other-riff (free (bend ,by (pulse ,chug (low (low other-grip))))))
-    (phrase deep (free (bend ,by (pulse ,chug (roots (low (low (low grip))))))))
-    (phrase other-deep (free (bend ,by (pulse ,chug (roots (low (low (low other-grip))))))))
+    ; (The low end is the riff's own roots, an octave down.)
+    (phrase deep (roots (low riff)))
+    (phrase other-deep (roots (low other-riff)))
     ,@(slab-phrases (a-slab) (pick -5 -12 -2) (pick 1 4))
     ; The breakdown's feet are the riff's.
     (phrase stomp (grid (kick ,(kicked chug 8)) (snare "--------X-------") (china ,(pick "X-------X-------" "X---X---X---X---"))))
@@ -89,5 +90,5 @@
   (let ending (pick '(s (scene verse full 0.92 ,(between 12 16) home) (scene slam full 0.97 ,(between 8 12) home) (scene crawl close 0.86 ,(between 8 12) home))
                     '(s (scene slam full 0.97 ,(between 12 16) home) (scene crawl close 0.84 ,(between 10 14) home))
                     '(s (scene slam full 0.98 ,(between 10 14) home) (scene riff close 0.8 ,(between 6 8) home))
-                    '(s (scene slam full 0.96 ,(between 8 12) home) (scene crawl full 0.99 ,(between 8 12) home) (scene hush close 0.24 ,(between 8 12) home))))
+                    '(s (scene slam full 0.97 ,(between 12 18) home) (scene hush close 0.24 ,(between 8 12) home))))
   '(scenes ,@opening ,@turns-of ,@middle ,@ending))

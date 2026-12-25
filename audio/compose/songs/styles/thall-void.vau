@@ -25,8 +25,9 @@
     (phrase other-grip ,(the-grip other e f))
     (phrase riff (free (bend ,by (pulse ,chug (low (low grip))))))
     (phrase other-riff (free (bend ,by (pulse ,chug (low (low other-grip))))))
-    (phrase deep (free (bend ,by (pulse ,chug (roots (low (low (low grip))))))))
-    (phrase other-deep (free (bend ,by (pulse ,chug (roots (low (low (low other-grip))))))))
+    ; (The low end is the riff's own roots, an octave down.)
+    (phrase deep (roots (low riff)))
+    (phrase other-deep (roots (low other-riff)))
     (phrase stomp (grid (kick ,(kicked chug 8)) ,@(some-hands)))
     ,@(slab-phrases (a-slab) (pick -2 -5 -12) (pick 1 1 4))
     (phrase void-drone (low (low way)))
@@ -69,7 +70,7 @@
   (if (is kind 'again) '(lines (guitars (loop ,(broken 'riff))) (bass (loop ,(broken 'deep))) (sub (loop ,(broken 'deep))) (lead (loop (free line))))
   ; The breakdown: a riff not heard before, the tune far off over it; and
   ; that slower again.
-  (if (is kind 'slab) '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)) ,@(pick '(lines (lead (loop (far line)))) '(lines)))
+  (if (is kind 'slab) '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)) ,@(pick '(lines (lead (loop (far (free line))))) '(lines)))
   (if (is kind 'crawl) '(lines (guitars (loop (half-time slab))) (bass (loop (half-time slab-deep))) (sub (loop (half-time slab-deep))))
     '(lines (guitars (leave 4 (loop riff))) (held (leave 4 (loop (low way)))))))))))))))
 ; Into the void and out of it, twice or three times; the last climb lands
