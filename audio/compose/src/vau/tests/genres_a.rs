@@ -63,9 +63,9 @@ const GENRES: [Genre; 4] = [
         old: None,
         groups: &[
             &["a-tempo"],
-            &["a-meter"],
             &["a-room"],
-            &["a-plan", "themes", "a-band", "sections"],
+            // (What is written is written for its metre.)
+            &["a-meter", "a-plan", "themes", "a-band", "sections"],
         ],
     },
 ];

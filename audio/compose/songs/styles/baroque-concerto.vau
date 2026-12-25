@@ -124,7 +124,7 @@
   (if (is stroke 'plain) low-line
     (if ends '(seq (take 5 ,(ct-stroked low-line stroke)) (skip 5 ,low-line)) (ct-stroked low-line stroke))))
 (op ct-stroked (low-line stroke) here
-  (if (is stroke 'octaves) '(par (pulse "x---x---x---x---" ,low-line) (pulse "--x---x---x---x-" (high ,low-line)))
+  (if (is stroke 'octaves) '(par (pulse "x-------x-------" ,low-line) (pulse "----x-x-----x-x-" (high ,low-line)))
     '(pulse ,stroke ,low-line)))
 ; ---- The soloist ----
 ; The head in the key it is come from, two bars, then a bar on each chord
@@ -194,7 +194,7 @@
         '(form 9 (home 0) (fifth 0) (other 0) (home 1))
         '(form 11 (home 1) (other 1) (home 1))
         '(form 8 (home 0) (other 1) (fifth 0) (home 1))
-        '(form 7 (home 0) (other 0) (fifth 1) (other 0) (home 1))
+        '(form 7 (home 0) (fifth 1) (other 0) (fifth 0) (home 1))
         '(form 10 (home 1) (other 0) (home 1))))
 ; (The key of tutti k: an entry's own word.)
 (op ct-spot (form k) here (called (nth form (+ k 1))))
@@ -208,17 +208,27 @@
        ,(ct-solo plan (if (= k (- n 1)) 3 (if (= k 1) 1 2)) quick-way (ct-spot form k) (nth lengths k)
           (ct-dom plan (ct-spot form (+ k 1))) (eval (nth '(h 0.44 0.5 0.56 0.6) k) here) (if (= k (- n 1)) 'rise 'quiet) (ct-edge)))
     '(pair ,(nth played-by k))))
+; The bars of a form's tuttis, and of the solos between them.
+(op ct-sum (form drawn k n) here
+  (+ (if (eval (nth (nth form (+ k 1)) 1) here) 8 4) (if (< k n) (+ (nth drawn k) (ct-sum form drawn (+ k 1) n)) 0)))
 (op sections (bpm meter plan) here
   (let start (pick 0 0 1))
   (let form (ct-form))
   (let n (- (count form) 1))
   ; (How the bass goes in this song: as it finds its way, walking, running,
-  ; in repeated notes, a dotted French one, or in broken octaves.)
-  (let low-way (pick '(w free plain) '(w walking plain) '(w running plain) '(w broad "x-x-x-x-x-x-x-x-") '(w broad "x--xx--xx--xx--x") '(w broad octaves) '(w walking "x-x-x-x-x-x-x-x-")))
+  ; or on one note a half bar: repeated, dotted as the French do, a long and
+  ; two short, thumped with its octave after, or pushing into the beat.)
+  (let low-way (pick '(w free plain) '(w walking plain) '(w running plain) '(w broad "x-x-x-x-x-x-x-x-") '(w broad "x--xx--xx--xx--x")
+                     '(w broad octaves) '(w broad "x---x-x-x---x-x-") '(w walking "x-xxx-xxx-xxx-xx") '(w broad "x-----x-x-----x-") '(w free plain)))
   (let manner (nth low-way 1))
   (let quick-way (pick 'running 'twice 'leaning 'threes 'dotted))
-  (let more (if (= meter 1) 0 3))
-  (let lengths (each i 4 (+ (eval (nth form 1) here) (pick -1 0 1) more)))
+  (let more (if (= meter 1) 0 2))
+  (let drawn (each i 4 (+ (eval (nth form 1) here) (pick -1 0 1) more)))
+  ; (In three, four bars are three of the clock's: the last solo is as long
+  ; as makes them whole.)
+  (let bars-so-far (+ 6 (if (= start 1) 2 0) (ct-sum form drawn 1 n)))
+  (let left-over (if (= meter 1) 0 (mod (- 0 bars-so-far) 4)))
+  (let lengths (each i 4 (+ (nth drawn i) (if (= i (- n 1)) left-over 0))))
   (let bands '(all
     ,@(each k n (ct-tutti plan (ct-spot form k) (eval (nth (nth form (+ k 1)) 1) here)
         (if (= k n) 0.95 (nth '(h 0.82 0.8 0.78 0.84) k)) (if (= k 1) (if (= start 1) 'full 'open) 'full) manner))

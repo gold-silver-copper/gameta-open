@@ -436,7 +436,8 @@ impl State {
                 s.cost += match (begins, others, e.is_multiple_of(2)) {
                     (true, 0, true) => -1.2,
                     (true, 0, false) => -0.5,
-                    (true, _, false) => 0.3,
+                    // (All running together is no conversation.)
+                    (true, n, false) => 0.45 * n as f32,
                     (false, 0, true) => 0.9,
                     _ => 0.0,
                 };
