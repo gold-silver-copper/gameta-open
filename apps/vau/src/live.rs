@@ -45,6 +45,7 @@ pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, Stri
         std::process::exit(0);
     }
     if tune.number == 58997 && device == &Device::Null(None) {
+        reference()?;
         compare()?;
         std::process::exit(0);
     }
@@ -392,49 +393,103 @@ fn memory_probe() -> Result<(), String> {
 fn compare() -> Result<(), String> {
     use compose::pattern::lower::Tapes;
     use std::sync::atomic::AtomicBool;
-    for genre in ["breakcore", "trap", "dubstep"] {
-        for number in 58001..58030 {
-            let tune = Tune { genre, number };
-            let p = compose::vau::piece(genre, number)?;
-            if !p
-                .score
-                .parts()
-                .iter()
-                .any(|(_, part)| matches!(part, compose::pattern::score::Part::Tape { .. }))
-            {
-                continue;
+    for (genre, number) in [("breakcore", 58003), ("trap", 58004), ("dubstep", 58001)] {
+        let tune = Tune { genre, number };
+        println!("COMPARE {genre} {number}");
+        let old = tune.write(true, &mut Tapes::default())?;
+        let mut plan = tune.prepare()?;
+        let mut tapes = Tapes::default();
+        let new = loop {
+            if let std::task::Poll::Ready(w) = plan.advance(&mut tapes, &AtomicBool::new(true))? {
+                break w;
             }
-            println!("COMPARE {genre} {number}");
-            let old = tune.write(true, &mut Tapes::default())?;
-            let mut plan = tune.prepare()?;
-            let mut tapes = Tapes::default();
-            let new = loop {
-                if let std::task::Poll::Ready(w) =
-                    plan.advance(&mut tapes, &AtomicBool::new(true))?
-                {
-                    break w;
-                }
-            };
-            assert_eq!(old.song.latency(), new.song.latency());
-            let frames = ((old.sheet.seconds() + 2.0) * old.song.rate() as f64).round() as usize
-                + old.song.latency() as usize;
-            let a = synth::mixer::render(&old.song, frames, 2).map_err(|e| format!("{e:?}"))?;
-            let b = synth::mixer::render(&new.song, frames, 2).map_err(|e| format!("{e:?}"))?;
-            assert_eq!(a.len(), b.len());
-            assert!(a.iter().any(|x| x.abs() > 0.001));
-            if let Some(i) = a
-                .iter()
-                .zip(&b)
-                .position(|(x, y)| x.to_bits() != y.to_bits())
-            {
-                return Err(format!("mismatch {i}"));
-            }
+        };
+        assert_eq!(old.song.latency(), new.song.latency());
+        let frames = ((old.sheet.seconds() + 2.0) * old.song.rate() as f64).round() as usize
+            + old.song.latency() as usize;
+        let a = synth::mixer::render(&old.song, frames, 2).map_err(|e| format!("{e:?}"))?;
+        let b = synth::mixer::render(&new.song, frames, 2).map_err(|e| format!("{e:?}"))?;
+        assert_eq!(a.len(), b.len());
+        assert!(a.iter().any(|x| x.abs() > 0.001));
+        if let Some(i) = a
+            .iter()
+            .zip(&b)
+            .position(|(x, y)| x.to_bits() != y.to_bits())
+        {
+            return Err(format!("mismatch {i}"));
+        }
+        println!(
+            "EQUAL mixed {genre} {number} {} bars {frames} stereo frames",
+            old.sheet.bars
+        );
+    }
+    Ok(())
+}
+
+fn reference() -> Result<(), String> {
+    use std::{thread::sleep, time::Duration};
+    use web_time::Instant;
+    let selection = Selection::Genre("breakcore");
+    let opening = Opening {
+        gain: 0.8,
+        paused: false,
+        selection,
+    };
+    let mut tapes = compose::pattern::lower::Tapes::default();
+    let live = radio::live::reference(
+        selection.tune(58001),
+        &opening,
+        &Device::Null(None),
+        ear,
+        move |t| t.write(true, &mut tapes),
+    )?;
+    let stats = live.stats.clone();
+    let mut a = App {
+        view: View::new(selection, Arc::new(Page::default())),
+        live: Some(live),
+    };
+    let began = Instant::now();
+    while stats.signal.load(Ordering::Relaxed) == 0 {
+        if began.elapsed() > Duration::from_secs(30) {
+            return Err("no initial signal".into());
+        }
+        tui::App::frame(&mut a, 0.016);
+        sleep(Duration::from_millis(16));
+    }
+    for _ in 0..390 {
+        tui::App::frame(&mut a, 0.016);
+        sleep(Duration::from_millis(16));
+    }
+    while stats.writes.load(Ordering::Relaxed) < 2 {
+        if began.elapsed() > Duration::from_secs(45) {
+            return Err("unprepared reference".into());
+        }
+        tui::App::frame(&mut a, 0.016);
+        sleep(Duration::from_millis(16));
+    }
+    let now = Instant::now();
+    let stamp = now.duration_since(stats.clock).as_micros() as u64;
+    a.view.key(tui::crossterm::event::KeyCode::Char('n'), false);
+    let mut page = None;
+    loop {
+        tui::App::frame(&mut a, 0.016);
+        if a.view.page.tune == Some(selection.tune(58002)) && page.is_none() {
+            page = Some(now.elapsed().as_millis());
+        }
+        let sig = stats.signal.load(Ordering::Acquire);
+        if page.is_some() && sig > stamp {
             println!(
-                "EQUAL mixed {genre} {number} {} bars {frames} stereo frames",
-                old.sheet.bars
+                "OLDWARM breakcore 58002 signal {} page {} {}",
+                (sig - stamp) / 1000,
+                page.unwrap(),
+                a.report()
             );
             break;
         }
+        if now.elapsed() > Duration::from_secs(8) {
+            return Err(format!("no successor {}", a.report()));
+        }
+        sleep(Duration::from_millis(16));
     }
     Ok(())
 }

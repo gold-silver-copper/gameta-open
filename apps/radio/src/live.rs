@@ -261,3 +261,49 @@ impl<B: Band, S: Sheet> Live<B, S> {
         )
     }
 }
+
+pub fn reference<B: Band, S: Sheet>(
+    tune: B::Tune,
+    opening: &Opening<B>,
+    device: &Device,
+    ear: Ear,
+    write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
+) -> Result<Live<B, S>, String> {
+    let rate = compose::pattern::lower::RATE;
+    let (host, engine) = synth::mixer::Host::new(&sound::engine_config(rate))
+        .map_err(|e| format!("the engine: {e:?}"))?;
+    let stats = Stats::new(opening.gain);
+    stats.paused.store(opening.paused, Ordering::Relaxed);
+    let deck = Deck::new(engine, stats.clone(), rate, ear);
+    let output = sound::start(device, rate, deck, stats.clone())?;
+    let (asks, asked_rx) = mpsc::channel();
+    let (tell, told) = mpsc::channel();
+    let wired = Wired {
+        host,
+        stats: stats.clone(),
+        rate,
+        asks: asked_rx,
+        tell,
+    };
+    let conductor = crate::reference::Conductor::new(wired, opening.selection, tune, write)?;
+    if !conductor.run() {
+        return Err("the conductor's thread did not start".into());
+    }
+    let name = match device {
+        Device::Default => "default".to_owned(),
+        Device::Named(n) => n.clone(),
+        Device::Null(None) => "null".to_owned(),
+        Device::Null(Some(r)) => format!("null at {r} Hz"),
+    };
+    Ok(Live {
+        asks,
+        told,
+        stats,
+        output: Some(output),
+        device: name,
+        rate,
+        shown: None,
+        landing: Vec::new(),
+        to_heard: (0, 0, 0),
+    })
+}
