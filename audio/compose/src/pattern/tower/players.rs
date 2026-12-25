@@ -263,6 +263,44 @@ impl Player for GuitarPlayer {
     }
 }
 
+/// A writer's filter ride is relative to an open strip (18 kHz). Multiply
+/// at both sets of knots so neither a short dip nor a section edge is lost.
+fn under_ride(ceiling: Curve, ride: &Curve) -> Result<Curve, Refused> {
+    if ride.is_empty() {
+        return Ok(ceiling);
+    }
+    if ceiling.is_empty() {
+        return Ok(ride.clone());
+    }
+    fn at(line: &Curve, t: Q) -> f32 {
+        let pts = line.points();
+        let i = pts.partition_point(|&(when, _)| when <= t);
+        let (left, right) = pts.split_at(i);
+        let Some(&(a, from)) = left.last() else {
+            return right.first().map_or(18_000.0, |p| p.1);
+        };
+        let Some(&(b, to)) = right.first() else {
+            return from;
+        };
+        let f = (t.to_f64() - a.to_f64()) / (b.to_f64() - a.to_f64());
+        from + (to - from) * f as f32
+    }
+    let times = ceiling
+        .points()
+        .iter()
+        .chain(ride.points())
+        .map(|&(t, _)| t)
+        .collect::<std::collections::BTreeSet<_>>();
+    let mut out = Curve::new();
+    for t in times {
+        out.to(
+            t,
+            at(&ceiling, t) * (at(ride, t) / 18_000.0).clamp(0.0, 1.0),
+        )?;
+    }
+    Ok(out)
+}
+
 pub struct PadPlayer {
     pub name: &'static str,
     pub role: Role,
@@ -280,12 +318,11 @@ impl Player for PadPlayer {
         node::Pad::with(self.setting).polyphony()
     }
     fn perform(&self, music: &Line, plan: &Plan, mut out: Out) -> Result<(Part, Report), Refused> {
-        // Do not erase a writer's filter ride on a reassigned part. In
-        // open space let the upper partials flower towards the hand-off.
+        // In open space let the upper partials flower towards the hand-off.
         if self.role == Role::Pad
             && let Out::Strip(strip) = &mut out
-            && strip.lowpass.is_empty()
         {
+            let mut ceiling = Curve::new();
             for s in &plan.sections {
                 let top = 1250.0 + 4800.0 * s.energy;
                 let (from, to) = match s.role {
@@ -294,11 +331,10 @@ impl Player for PadPlayer {
                     SectionRole::Hard => (0.6 * top, 0.45 * top),
                     SectionRole::Gap => (400.0, 400.0),
                 };
-                strip
-                    .lowpass
-                    .reach(s.span.from(), from, Q::ratio::<1, 2048>())?;
-                strip.lowpass.to(s.span.to(), to)?;
+                ceiling.reach(s.span.from(), from, Q::ratio::<1, 2048>())?;
+                ceiling.to(s.span.to(), to)?;
             }
+            strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
         }
         let mut report = Report::new(self.name, self.role);
         let mut notes = Vec::new();
@@ -497,21 +533,21 @@ impl Player for WobblePlayer {
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::new(self.name, self.role);
         let mut out = out;
-        if let Out::Strip(strip) = &mut out
-            && strip.lowpass.points().is_empty()
-        {
+        if let Out::Strip(strip) = &mut out {
             if let Some((v, _)) = self.vowel {
                 strip.track.width = v.width;
                 strip.track.crossover = 150.0;
                 strip.track.low_mono = true;
             }
             // Keep the formants, roll off the fold's upper partials.
+            let mut ceiling = Curve::new();
             for s in &plan.sections {
-                strip.lowpass.to(
+                ceiling.to(
                     s.span.from(),
                     1500.0 + (self.vowel.map_or(6000.0, |(v, _)| v.ceiling_hz) - 1500.0) * s.energy,
                 )?;
             }
+            strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
         }
         let hits = play(
             &node::Wobble::new(self.preset),
@@ -692,4 +728,88 @@ impl Player for KitPlayer {
             report,
         ))
     }
+}
+
+#[test]
+fn a_filter_ride_stays_inside_each_players_sound() -> Result<(), Refused> {
+    use super::{
+        BarChord, PlannedSection, RoleMask, Scale,
+        genre::{BASSES, Sound},
+    };
+    use crate::pattern::{
+        score::{Bpm, Strip},
+        time::Span,
+    };
+    let plan = Plan::new(
+        Bpm::whole(140)?,
+        0,
+        Scale::Major,
+        Q::BAR,
+        vec![PlannedSection {
+            name: "drop",
+            role: SectionRole::Hard,
+            span: Span::new(Q::ZERO, Q::BAR)?,
+            energy: 1.,
+            active: RoleMask::ALL,
+        }],
+        vec![BarChord::default()],
+        vec![],
+    )?;
+    let mut ride = Strip::plain(synth::fx::desk::Track::LOW);
+    let half = Q::sixteenths(8);
+    ride.lowpass.to(half, 9000.)?;
+    ride.lowpass.to(Q::BAR, 18000.)?;
+    for name in ["deep-bass", "brostep-bass"] {
+        let (_, Sound::Formant(preset, v)) = *BASSES.iter().find(|(key, _)| *key == name).unwrap()
+        else {
+            panic!()
+        };
+        let player = WobblePlayer {
+            name,
+            role: Role::Bass,
+            preset: *preset,
+            vowel: Some((v, 0)),
+        };
+        let (Part::Wobble(w), _) = player.perform(
+            &Line::Notes(Role::Bass, vec![]),
+            &plan,
+            Out::Strip(ride.clone()),
+        )?
+        else {
+            panic!()
+        };
+        let Out::Strip(s) = w.out else { panic!() };
+        assert_eq!(s.track.width, v.width, "{name}");
+        assert_eq!(
+            s.lowpass.points(),
+            &[
+                (Q::ZERO, v.ceiling_hz * 0.5),
+                (half, v.ceiling_hz * 0.5),
+                (Q::BAR, v.ceiling_hz)
+            ],
+            "{name}"
+        );
+    }
+    let pad = PadPlayer {
+        name: "pad",
+        role: Role::Pad,
+        setting: node::pad::WARM.pad,
+    };
+    let (Part::Pads(p), _) =
+        pad.perform(&Line::Notes(Role::Pad, vec![]), &plan, Out::Strip(ride))?
+    else {
+        panic!()
+    };
+    let Out::Strip(s) = p.out else { panic!() };
+    let from = 0.6 * 6050.;
+    let to = 0.45 * 6050.;
+    assert_eq!(
+        s.lowpass.points(),
+        &[
+            (Q::ZERO, from * 0.5),
+            (half, (from + to) * 0.25),
+            (Q::BAR, to)
+        ]
+    );
+    Ok(())
 }

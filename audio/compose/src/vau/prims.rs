@@ -223,6 +223,7 @@ const PRIMS: &[(&str, Prim)] = &[
         music(Music::rest(bars(c, beats)?))
     }),
     ("silence", silence),
+    ("breath", breath),
     ("out", out),
     ("rise", |ev, c, x, h| sweep(ev, c, x, h, true)),
     ("fall", |ev, c, x, h| sweep(ev, c, x, h, false)),
@@ -248,9 +249,30 @@ const PRIMS: &[(&str, Prim)] = &[
     ("dynamics", dynamics),
     ("every", every),
     ("after", after),
+    // The second music, as long as the first.
+    ("as-long", |ev, c, x, h| {
+        let [first, second] = x else {
+            return c.fault("(as-long first second)");
+        };
+        let (first, second) = (ev.music(first, h)?, ev.music(second, h)?);
+        music(
+            second
+                .slice(Q::ZERO, first.len.0)
+                .map_err(|e| refused(c, e))?,
+        )
+    }),
     ("take", take),
     ("skip", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, n| m.slice(n.min(m.len.0), m.len.0))
+    }),
+    // From a bar of it to its end, what is sounding there struck again.
+    ("onward", |ev, c, x, h| {
+        cut_at(ev, c, x, h, |m, n| {
+            if n >= m.len.0 {
+                return Ok(Music::default());
+            }
+            m.through(n.max(Q::ZERO), m.len.0)
+        })
     }),
     // From one bar to another of it, what is sounding there struck again.
     ("through", |ev, c, x, h| {
@@ -259,8 +281,13 @@ const PRIMS: &[(&str, Prim)] = &[
         };
         let (from, to) = (ev.num(from, h)?, ev.num(to, h)?);
         let m = ev.uncopied(x, h)?;
-        if from < Q::ZERO || to <= from || to > m.len.0 {
+        if from < Q::ZERO || to < from {
             return c.fault("from and to are bars of the music, in that order");
+        }
+        // (Past its end there is nothing.)
+        let to = to.min(m.len.0);
+        if to <= from {
+            return music(Music::default());
         }
         music(m.through(from, to).map_err(|e| refused(c, e))?)
     }),
@@ -1930,13 +1957,52 @@ fn silence(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     single(call, bars(call, len)?, What::Hush)
 }
 
+/// How long before the end of bars written in four the last `len` (bars of
+/// four beats) of them begin that are heard, in a metre that keeps less.
+fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
+    let keep = ev.song.meter;
+    if keep <= Q::ZERO || keep >= Q::BAR {
+        return Ok(len);
+    }
+    let whole = Q::bars(len.over(keep)?.floor());
+    let rest = len.minus(keep.scale(whole)?)?;
+    if rest <= Q::ZERO {
+        return Ok(whole);
+    }
+    whole.plus(Q::BAR.minus(keep)?)?.plus(rest)
+}
+
+/// `(breath 2)`: the last two beats of these bars, everyone silent.
+fn breath(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let beats = one(ev, call, x, here)?;
+    let len = before_the_end(ev, bars(call, beats)?).map_err(|e| refused(call, e))?;
+    at_the_end(call, len, What::Hush, here)
+}
+
+/// `what` over the last `len` of these bars.
+fn at_the_end(call: &Node, len: Q, what: What, here: &Here) -> R<Value> {
+    let len = len.min(here.world.bars);
+    let mut m = Music::rest(here.world.bars);
+    m.events.push(Event {
+        at: here.world.bars.minus(len).map_err(|e| refused(call, e))?,
+        len,
+        part: None,
+        what,
+        by: call.at.clone(),
+        light: None,
+        line: None,
+        pull: Pull::Settles,
+    });
+    music(m)
+}
+
 /// `(out 4 drums bass)`: the last four beats without them.
 fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [n, who @ ..] = x else {
         return call.fault("(out beats players...)");
     };
     let n = ev.num(n, here)?;
-    let len = bars(call, n)?.min(here.world.bars);
+    let len = before_the_end(ev, bars(call, n)?).map_err(|e| refused(call, e))?;
     let mut names: Vec<Rc<str>> = Vec::new();
     for w in who {
         match w.word() {
@@ -1946,18 +2012,7 @@ fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             _ => return w.fault(format!("no such player {w}")),
         }
     }
-    let mut m = Music::rest(here.world.bars);
-    m.events.push(Event {
-        at: here.world.bars.minus(len).map_err(|e| refused(call, e))?,
-        len,
-        part: None,
-        what: What::Out(names.into()),
-        by: call.at.clone(),
-        light: None,
-        line: None,
-        pull: Pull::Settles,
-    });
-    music(m)
+    at_the_end(call, len, What::Out(names.into()), here)
 }
 
 /// `((0 1) (8 1/2))`: bars, none before the last, and what holds there.
@@ -2242,7 +2297,8 @@ fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     for e in m.events.drain(..) {
         if e.at >= from {
             kept.push(e);
-        } else if matches!(e.what, What::Read(_)) {
+        } else if matches!(e.what, What::Read(_) | What::Note { .. }) {
+            // (What is held as they come in, they come in on.)
             let end = e.at.plus(e.len).map_err(|x| refused(call, x))?;
             kept.extend(e.within(from, end).map_err(|x| refused(call, x))?);
         }
@@ -2506,9 +2562,20 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             continue;
         };
         let (mut held, mut step) = (e.clone(), e.clone());
-        held.len = e.len.minus(last).map_err(fault)?;
+        // (Before the end that is heard: a shorter metre cuts its bars there.)
+        let end = e.at.plus(e.len).map_err(fault)?;
+        let keep = ev.song.meter;
+        let whole = end == Q::bars(end.floor());
+        let lost = if whole && keep > Q::ZERO && keep < Q::BAR {
+            Q::BAR.minus(keep).map_err(fault)?
+        } else {
+            Q::ZERO
+        };
+        held.len = (e.len.minus(last).and_then(|l| l.minus(lost))).map_err(fault)?;
         step.at = e.at.plus(held.len).map_err(fault)?;
         step.len = last;
+        // (On its way: it is not to lean on the chord it leaves.)
+        step.pull = Pull::Free;
         if let What::Note {
             pitch, vel, accent, ..
         } = &mut step.what

@@ -5,8 +5,8 @@
 
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::score::{
-    Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play, Score,
-    Stretch, Strip, Take, Voiced,
+    Bpm, BusDecl, Chain, Chart, Dubbed, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play,
+    Score, Stretch, Strip, Take, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::lowend::Cure;
@@ -25,8 +25,8 @@ use synth::song::{
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
-    Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
-    TapeError,
+    Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Recording, Reel, Strokes, Tap,
+    TapeBeat, TapeError,
 };
 
 synth::fx::effect!(
@@ -341,11 +341,172 @@ pub struct Seen {
 /// Recent tape recordings, reused when another song uses the same take.
 #[derive(Default)]
 pub struct Tapes {
-    kept: Vec<(Take, Captured)>,
+    kept: Vec<(Take, Arc<Captured>)>,
 }
 
 /// The most takes [`Tapes`] keeps.
 const KEPT: usize = 6;
+
+impl Tapes {
+    fn find(&self, take: &Take) -> Option<&Arc<Captured>> {
+        self.kept.iter().find(|(t, _)| t == take).map(|(_, c)| c)
+    }
+
+    fn remember(&mut self, take: Take, captured: Arc<Captured>) {
+        if self.find(&take).is_none() {
+            if self.kept.len() >= KEPT {
+                self.kept.remove(0);
+            }
+            self.kept.push((take, captured));
+        }
+    }
+
+    /// The recordings needed by one score, in source-before-copy order.
+    /// A take copied onto several reels is captured once, including its tail.
+    pub fn prepare(&self, score: &Score) -> Recordings {
+        let mut batch = Recordings::default();
+        for (_, part) in score.parts() {
+            match part {
+                Part::Tape { tape, .. } => batch.need(self, &tape.take),
+                Part::Voiced { voice, .. } => {
+                    if let Some(dub) = voice.any().downcast_ref::<Dubbed>() {
+                        batch.need(self, &dub.tape.take);
+                    }
+                }
+                _ => {}
+            }
+        }
+        batch
+    }
+}
+
+/// Private to one score until [`Recordings::lower`]. Drop this to cancel,
+/// even in the middle of a take. No change to the shared cache on cancellation.
+#[derive(Default)]
+pub struct Recordings {
+    todo: Vec<Take>,
+    recording: Option<Recording>,
+    done: Tapes,
+}
+
+impl Recordings {
+    fn need(&mut self, cached: &Tapes, take: &Take) {
+        if self.done.find(take).is_some() || self.todo.contains(take) {
+            return;
+        }
+        if let Some(hit) = cached.find(take) {
+            self.done.kept.push((take.clone(), hit.clone()));
+            return;
+        }
+        for player in &take.players {
+            if let Some(dub) = player.any().downcast_ref::<Dubbed>() {
+                self.need(cached, &dub.tape.take);
+            }
+        }
+        self.todo.push(take.clone());
+    }
+
+    /// One slice of one take. True when all the reels are ready.
+    pub fn advance(&mut self) -> Result<bool, Refused> {
+        let Some(take) = self.todo.first() else {
+            return Ok(true);
+        };
+        let mut recording = match self.recording.take() {
+            Some(r) => r,
+            None => begin(take, &self.done)?,
+        };
+        if recording.advance() {
+            let reel = recording.finish().map_err(taped)?;
+            self.done.kept.push((self.todo.remove(0), Arc::new(reel)));
+        } else {
+            self.recording = Some(recording);
+        }
+        Ok(self.todo.is_empty())
+    }
+
+    /// Record while the caller still wants the score. Independent takes
+    /// can use one helper if the process has a spare core; a dub must wait
+    /// for all its sources. A browser advances only in single slices.
+    pub fn record_while(&mut self, active: impl Fn() -> bool + Sync) -> Result<bool, Refused> {
+        while active() {
+            #[cfg(not(target_family = "wasm"))]
+            if self.recording.is_none() && self.todo.len() > 1 {
+                let budget = work::Budget::process();
+                if budget.turns() > 1 && self.pair(&budget, &active)? {
+                    continue;
+                }
+            }
+            if self.advance()? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn pair(
+        &mut self,
+        budget: &work::Budget,
+        active: &(impl Fn() -> bool + Sync),
+    ) -> Result<bool, Refused> {
+        let done = &self.done;
+        let independent = |take: &Take| {
+            take.players.iter().all(|voice| {
+                voice
+                    .any()
+                    .downcast_ref::<Dubbed>()
+                    .is_none_or(|dub| done.find(&dub.tape.take).is_some())
+            })
+        };
+        let pair: Vec<_> = self
+            .todo
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| independent(t))
+            .take(2)
+            .collect();
+        if pair.len() < 2 {
+            return Ok(false);
+        }
+        let made = work::par_map(&pair, budget, |&(index, take)| {
+            let mut recording = begin(take, done)?;
+            while !recording.advance() {
+                if !active() {
+                    return Ok(None);
+                }
+            }
+            recording.finish().map(|r| Some((index, r))).map_err(taped)
+        });
+        // Remove later indices first. Even if the writer was cancelled,
+        // only whole recordings ever enter this score's table.
+        for result in made.into_iter().rev() {
+            if let Some((i, reel)) =
+                result.map_err(|_| Refused("recording worker stopped".into()))??
+            {
+                self.done.kept.push((self.todo.remove(i), Arc::new(reel)));
+            }
+        }
+        Ok(true)
+    }
+
+    /// Lower the score with its completed reels. Keep at most the last
+    /// [`KEPT`] takes between songs, however many this score needed.
+    pub fn lower(
+        mut self,
+        score: &Score,
+        tap: Option<PartTap<'_>>,
+        tapes: &mut Tapes,
+    ) -> Result<(Song, Vec<Seen>), Refused> {
+        if !self.todo.is_empty() {
+            return refuse("unfinished recording");
+        }
+        let lowered = lower_parts(score, tap, &mut self.done, None)?;
+        for (take, reel) in self.done.kept {
+            tapes.remember(take, reel);
+        }
+        Ok(lowered)
+    }
+}
 
 /// Live level words reserved for the game-music door's chair controls.
 pub(crate) const LEVELS: usize = 16;
@@ -559,7 +720,7 @@ fn lower_parts(
                 out(&mut s, &desk, sound, &w.out, &built, score, &kits)?;
             }
             Part::Voiced { voice, out: o } => {
-                let sound = voice.sound(&mut s)?;
+                let sound = play_voice(&mut s, voice.as_ref(), tapes)?;
                 let sound = level(&mut s, sound, door_silence.is_some(), tap, i);
                 let sound = match &meeting {
                     Some(m) if m.kick == i || m.sub == i => {
@@ -570,18 +731,11 @@ fn lower_parts(
                 out(&mut s, &desk, sound, o, &built, score, &kits)?;
             }
             Part::Tape { tape: tp, out: o } => {
-                let at = match tapes.kept.iter().position(|(t, _)| *t == tp.take) {
-                    Some(k) => k,
-                    None => {
-                        let taken = record(&tp.take)?;
-                        if tapes.kept.len() >= KEPT {
-                            tapes.kept.remove(0);
-                        }
-                        tapes.kept.push((tp.take.clone(), taken));
-                        tapes.kept.len() - 1
-                    }
-                };
-                let Some((_, taken)) = tapes.kept.get(at) else {
+                if tapes.find(&tp.take).is_none() {
+                    let taken = record(&tp.take)?;
+                    tapes.remember(tp.take.clone(), Arc::new(taken));
+                }
+                let Some(taken) = tapes.find(&tp.take) else {
                     return refuse("a take kept and gone");
                 };
                 let bpm = chart.bpm.get();
@@ -737,7 +891,20 @@ pub(crate) fn dubbed(
     d: &crate::pattern::score::Dubbed,
 ) -> Result<Pair, Refused> {
     let taken = record(&d.tape.take)?;
-    let (sound, _) = spooled(s, &taken, &d.tape, d.bpm.get())?;
+    copy(s, d, &taken)
+}
+
+fn play_voice(s: &mut SongBuilder, voice: &dyn Voice, tapes: &Tapes) -> Result<Pair, Refused> {
+    if let Some(dub) = voice.any().downcast_ref::<Dubbed>()
+        && let Some(taken) = tapes.find(&dub.tape.take)
+    {
+        return copy(s, dub, taken);
+    }
+    voice.sound(s)
+}
+
+fn copy(s: &mut SongBuilder, d: &Dubbed, taken: &Captured) -> Result<Pair, Refused> {
+    let (sound, _) = spooled(s, taken, &d.tape, d.bpm.get())?;
     crushed(s, sound, d.crush.as_deref())
 }
 
@@ -977,11 +1144,11 @@ fn blame(t: &Take, e: &impl std::fmt::Debug) -> String {
 /// A take as the song it is recorded from, and its sound there: its
 /// players at its own tempo through its chain. Refused where a player
 /// cannot play a note of it.
-fn staged(t: &Take) -> Result<(Song, Pair), Refused> {
+fn staged(t: &Take, tapes: &Tapes) -> Result<(Song, Pair), Refused> {
     let mut s = SongBuilder::new(map(t.bpm)?);
     let sum = s.add(Utility::new());
     for p in &t.players {
-        let sound = p.sound(&mut s)?;
+        let sound = play_voice(&mut s, p.as_ref(), tapes)?;
         s.wire(sound, sum.pair());
     }
     let out = chain(&mut s, sum.pair(), &t.chain);
@@ -995,7 +1162,7 @@ fn staged(t: &Take) -> Result<(Song, Pair), Refused> {
 pub fn takes_play(score: &Score) -> Result<(), Refused> {
     for (_, p) in score.parts() {
         if let Part::Tape { tape, .. } = p {
-            staged(&tape.take)?;
+            staged(&tape.take, &Tapes::default())?;
         }
     }
     Ok(())
@@ -1004,14 +1171,18 @@ pub fn takes_play(score: &Score) -> Result<(), Refused> {
 /// A take recorded: its players at its own tempo through its chain, the
 /// whole captured off the audio thread with its tail.
 fn record(t: &Take) -> Result<Captured, Refused> {
-    let (song, out) = staged(t)?;
+    begin(t, &Tapes::default())?.finish().map_err(taped)
+}
+
+fn begin(t: &Take, tapes: &Tapes) -> Result<Recording, Refused> {
+    let (song, out) = staged(t, tapes)?;
     let what = Capture {
         from: Beat::ZERO,
         to: beat(t.length)?,
         tail: beat(t.tail)?,
         tap: Tap::Node(out),
     };
-    synth::tape::capture(&song, what).map_err(taped)
+    Recording::new(&song, what).map_err(taped)
 }
 
 /// The way to tape as a chain declares it: the take and a send of it into
