@@ -243,7 +243,7 @@
     ,(ct-last plan (pick 0.7 0.48) manner)))
   (let filled (voices fill (nth plan 11) '(,(if (= meter 1) 'blocks 'threes) ,@(each i (+ n 1) (nth (nth bands i) 5)))))
   (let stroke (nth low-way 2))
-  (let chord-stroke (pick "x---x---x---x---" "x-------x---x---" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-x-x-" "x---------------" "--x---x---x---x-"))
+  (let chord-stroke (pick "x---x---x---x---" "x-------x---x---" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-x-x-" "x-------x-------" "--x---x---x---x-"))
   (let played-by (each i (+ n 1) (ct-play (nth bands i) (nth filled i) stroke chord-stroke)))
   '(sections
     ,@(if (= start 1) '(s (section 2 open ,(warmth 0.3) (over (chords (1 1) (5 1))) (solo ,(ct-sung (eval (nth plan 1) here) '(take 2 short-theme))) (keys (pulse "x---------------" (chords (1 1) (5 1)))))) '(s))
