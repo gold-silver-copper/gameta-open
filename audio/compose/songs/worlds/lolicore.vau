@@ -59,7 +59,7 @@
 ; Eight bars of a break, not two: an answer to it in the fourth, and in the
 ; eighth it turns over. This is the turn.
 (op lolicore-fill () here
-  '(grid (kick ,(pick "X-X-X-X---------" "X-x---X-x---x-x-" "X--X--X-X--X----")) (snare ,(pick "--x---x-xxxx2222" "x-x-X-x-X-xxXxxx" "----X---2222X-xx"))
+  '(grid (kick ,(pick "X-X-X-X---------" "X-x---X-x---x-x-" "X--X--X-X--X----")) (snare ,(pick "--x---x-xxxxXxXx" "x-x-X-x-X-xxXxxx" "----X---xxxxX-xx"))
       (tom2 ,(pick "-x-x-x----------" "------x-x-------")) (tom3 ,(pick "---------x-x-x-x" "-------x---x---x")) (hats ,(pick "xxxxxxxx--------" "X---X---X---X---"))))
 ; The bass runs between the chord's own notes; it does not hammer one.
 (op lolicore-run () here
