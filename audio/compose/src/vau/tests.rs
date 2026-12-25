@@ -1289,6 +1289,33 @@ fn an_edit_of_a_stretch_keeps_what_is_held_there() {
     );
 }
 
+/// A canon said round and round stays in time: its first voice is where the
+/// tune alone would be.
+#[test]
+fn a_canon_comes_round_when_its_tune_does() {
+    let played = |how: &str| -> Vec<(i64, i64)> {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 16 quiet (lead (loop {how}))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let note = |e: &super::music::Event| match e.what {
+            What::Note { pitch, .. } => {
+                Some(((e.at.to_f64() * 64.0).round() as i64, pitch.round() as i64))
+            }
+            _ => None,
+        };
+        s.music.events.iter().filter_map(note).collect()
+    };
+    let tune = "(tune (1 2) (2 2) (3 2) (5 2) (4 2) (3 2) (2 2) (1 2))";
+    let alone = played(tune);
+    for late in ["1/2", "1", "2"] {
+        let two = played(&format!("(canon {late} 12 {tune})"));
+        assert!(alone.iter().all(|n| two.contains(n)), "{late}: {two:?}");
+        assert!(two.len() > alone.len() * 3 / 2, "{late}");
+    }
+}
+
 /// What comes nearer or goes away goes on as it does so: the same notes at
 /// the same times as if it stood still, only nearer or further.
 #[test]

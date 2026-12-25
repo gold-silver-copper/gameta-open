@@ -46,9 +46,10 @@
        (answer-to (take 2 (skip 4 (take 8 (eval m here)))) (take 2 (skip 4 (take 8 (eval m (off-stage here))))))))
 (op answer-to (said again) here (seq said (mirror again)))
 (op off-stage (there) here (under there (room 8) (loud -3)))
-; A second voice, late and moved.
+; A second voice, late and moved; as long as the first, so that it comes
+; round when the others do.
 (op canon (late by 'm) here
-  (par (eval m here) (after late (transpose by (eval m here)))))
+  (as-long (eval m here) (par (eval m here) (after late (transpose by (eval m here))))))
 ; ---- In a loop, phrases that rewrite themselves ----
 ; Itself, then another way of saying it each time round, chosen by the
 ; golden ratio: never the same way twice running.

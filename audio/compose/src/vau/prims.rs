@@ -248,6 +248,14 @@ const PRIMS: &[(&str, Prim)] = &[
     ("dynamics", dynamics),
     ("every", every),
     ("after", after),
+    // The second music, as long as the first.
+    ("as-long", |ev, c, x, h| {
+        let [first, second] = x else {
+            return c.fault("(as-long first second)");
+        };
+        let (first, second) = (ev.music(first, h)?, ev.music(second, h)?);
+        music(second.slice(Q::ZERO, first.len.0).map_err(|e| refused(c, e))?)
+    }),
     ("take", take),
     ("skip", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, n| m.slice(n.min(m.len.0), m.len.0))
