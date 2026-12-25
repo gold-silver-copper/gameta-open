@@ -638,3 +638,50 @@ fn nobody_leaves_a_long_drop_early() {
     println!("{lines} lines, {} gone", gone.len());
     assert!(lines >= 100 && gone.is_empty(), "{lines}: {gone:#?}");
 }
+
+/// In a finale everyone stands on the same chords, whether the bridge before
+/// it came back from its own or not.
+#[test]
+fn a_finale_stands_on_one_ground() {
+    let mut heard = BTreeMap::new();
+    for (world, a, b) in [("gaze", "wall", "held"), ("war", "saw", "drone")] {
+        let own = (50_000..50_400)
+            .filter(|n| crate::vau::style("breakcore", *n).as_deref() == Some(world));
+        for n in own.take(10) {
+            let h = heard_of(n..n + 1).remove(0);
+            let last = (h.song.music.events.iter())
+                .filter(|e| matches!(&e.what, What::Section { role, .. } if &**role == "full"))
+                .max_by_key(|e| e.at)
+                .unwrap();
+            let classes = |who: &str, from: f64, to: f64| -> BTreeSet<i64> {
+                (h.song.music.events.iter())
+                    .filter(|e| e.part.as_deref() == Some(who))
+                    .filter(|e| e.at.to_f64() < to - 1e-6)
+                    .filter(|e| e.at.to_f64() + e.len.to_f64() > from + 1e-6)
+                    .filter_map(|e| match e.what {
+                        What::Note { pitch, .. } => Some((pitch.round() as i64).rem_euclid(12)),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let bar = h.song.meter.to_f64();
+            let bars = (last.len.to_f64() / bar).round() as i64;
+            for k in 0..bars {
+                let from = last.at.to_f64() + k as f64 * bar;
+                let (x, y) = (classes(a, from, from + bar), classes(b, from, from + bar));
+                if x.is_empty() || y.is_empty() {
+                    continue;
+                }
+                assert!(
+                    x.is_subset(&y) || y.is_subset(&x),
+                    "{world} {n} bar {k} of its finale: {x:?} {y:?}"
+                );
+                *heard.entry(world).or_insert(0) += 1;
+            }
+        }
+    }
+    assert!(
+        heard.len() == 2 && heard.values().all(|n| *n > 40),
+        "{heard:?}"
+    );
+}

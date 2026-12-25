@@ -241,11 +241,12 @@
 (op scene-walk (all k on-chords bpm meter bridged flight-at) here
   (if (< (count all) k) '(sections)
     (scene-next all k (nth all k) on-chords bpm meter bridged flight-at)))
-; (A finale after a bridge is told so: it comes `home`, and the world may
-; bring back what the bridge brought.)
+; (A finale that comes back to its own chords after a bridge is told so: it
+; comes `home`, and the world may bring back the bridge's tune, over home's
+; chords. After a bridge that is `gone` nobody is home.)
 (op scene-next (all k one on-chords bpm meter bridged flight-at) here
   (let kind (nth one 1))
-  (let how (if (* bridged (is (nth one 1) 'finale)) 'home (nth one 2)))
+  (let how (if (* bridged (is (nth one 1) 'finale) (is on-chords 'way)) 'home (nth one 2)))
   (let now-bridged (if (is kind 'bridge) 1 bridged))
   (let secs (eval (nth one 3) here))
   (let next (if (< k (count all)) (nth all (+ k 1)) '(scene close plain 0)))

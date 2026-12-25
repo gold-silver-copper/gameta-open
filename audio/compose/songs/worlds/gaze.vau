@@ -111,7 +111,7 @@
     '(lines (wall (band-under drums ,wall)) (sky (band-under drums ,sky)) (bass (enters 5 (loop (pulse "x-x-x-x-x-x-x-x-" (roots (low (low way))))))))
   (if (is kind 'finale)
     (if (is how 'home)
-      '(lines (wall ,wall) (sky ,sky) (bass (loop other-deep)) (held (loop other-way)) (lead (loop (high other-theme))))
+      '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop (high other-theme))))
       '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop (half-time theme)))))
   (if (is kind 'build)
     '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (far (loop theme))))

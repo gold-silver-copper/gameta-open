@@ -77,7 +77,7 @@
     '(lines (saw ,feet) (wall (loop (low way))) (bass (loop deep)))
   (if (is kind 'finale)
     (if (is how 'home)
-      '(lines (saw (loop (low (low way)))) (wall (loop other-theme)) (bass (sub-under drums (loop deep))) (drone (loop (low other-way))))
+      '(lines (saw (loop (low (low way)))) (wall (loop theme)) (bass (sub-under drums (loop deep))) (drone (loop (low way))))
       '(lines (saw (loop (low (low way)))) (wall ,(pick '(loop (low way)) '(loop (pulse "x-x-x-x-x-x-x-x-" (low (low way)))))) (bass (sub-under drums (loop deep))) (drone (loop (low way)))))
   (if (is kind 'build)
     '(lines (saw (loop theme)) (bass (develop build (stutter 4) (loop deep))) (drone (loop (low way))))
