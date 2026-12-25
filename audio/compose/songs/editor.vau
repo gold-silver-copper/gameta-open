@@ -485,8 +485,9 @@
   (step '(loop ,(nth decks d)) here))
 
 ; ---- Listening ----
-; Whether `tape` is no tape at all here.
-(op ed-silent (tape) here (is (edited tape) (edited (rest (* 4 (the bars here))))))
+; Whether `tape` is no tape at all here. (Not whether it runs: a break cut up
+; from end to end is there to be heard.)
+(op ed-silent (tape) here (is (edits hole tape) (edits hole (rest (* 4 (the bars here))))))
 ; The steps of the mode a kick climbs by.
 (op ed-climb (k) here (ed-num-of '(ways 0 0 5 5 7 7 12 12 12 12 12 12 12 12 12 12) (/ (mod (- k 1) 16) 16)))
 ; Sixteenths of `notes`, each a step higher.
@@ -528,7 +529,7 @@
   (through since (+ since (the bars there)) (eval (nth ladder (+ 1 (mod (floor (* 8 (the now there))) 4))) there)))
 ; (A stair is an eighth: where tape is pitched or turned round for just that
 ; long, it is a flight climbing, or falling.)
-(op ed-stair-or (ladder from down 'm) there
+(op ed-stair-or (ladder from down m) there
   (if (= (the bars there) 1/8)
     (through (- (the now there) from) (+ (- (the now there) from) 1/8)
       (eval (nth ladder (ed-stair-at down (mod (floor (* 8 (the now there))) 4))) there))

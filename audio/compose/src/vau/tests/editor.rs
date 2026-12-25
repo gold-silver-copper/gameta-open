@@ -459,6 +459,25 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
     assert!(kinds.len() >= 12, "{kinds:?}");
 }
 
+/// A break pitched from end to end is still there: whoever listens hears it
+/// cleared, whatever the kick follows otherwise.
+#[test]
+fn a_break_that_is_all_edit_is_still_listened_to() {
+    for feel in ["four", "layer"] {
+        let body = format!(
+            "(break (on 1/2 1 cleared (transpose 5 (take 1 amen))))
+        (kick (kick-under break {feel} (low (low (roots way)))))"
+        );
+        let s = song("page", &small("full", "full", 1, &body), shelf).unwrap();
+        let alone: BTreeSet<i64> = notes(&of_part(&s, "kick"))
+            .iter()
+            .map(|n| n.0 as i64 - 64)
+            .filter(|t| (8..16).contains(t))
+            .collect();
+        assert_eq!(alone.len(), 8, "{feel}: {alone:?}");
+    }
+}
+
 #[test]
 fn the_kick_is_silent_where_the_tape_stops_and_alone_where_it_is_cleared() {
     let body = "(break (on 3/4 1 brake (on 0 1/2 cleared (skip 1 (take 2 (loop amen))))))
@@ -1385,7 +1404,7 @@ fn the_editor_keeps_its_marks() {
             kinds.get(kinds.len() / 2).is_some_and(|x| *x >= 10),
         ),
         ("kick in stops", ratio(k.kick_in_stops) <= 0.02),
-        ("barrages", k.barrage.share() >= 0.75),
+        ("barrages", k.barrage.share() >= 0.9),
         ("kick under rolls", k.kick_rolls.share() >= 0.8),
         ("sub in cuts", ratio(k.sub_in_holes) <= 0.02),
         ("sub falls with brakes", k.sub_dives.share() >= 0.8),
