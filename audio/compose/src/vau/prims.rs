@@ -2296,7 +2296,8 @@ fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     for e in m.events.drain(..) {
         if e.at >= from {
             kept.push(e);
-        } else if matches!(e.what, What::Read(_)) {
+        } else if matches!(e.what, What::Read(_) | What::Note { .. }) {
+            // (What is held as they come in, they come in on.)
             let end = e.at.plus(e.len).map_err(|x| refused(call, x))?;
             kept.extend(e.within(from, end).map_err(|x| refused(call, x))?);
         }

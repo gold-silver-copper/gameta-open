@@ -1361,6 +1361,24 @@ fn a_bass_walks_in_three_as_in_four() {
     assert_eq!(steps("7/8", 0.875), four);
 }
 
+/// Who comes in at a bar comes in at that bar, in the middle of a held note
+/// if need be.
+#[test]
+fn whoever_enters_enters_then() {
+    for bar in [2, 3, 5, 6] {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (bass double-bass))
+  (section 8 quiet (bass (enters {bar} (loop (tune (1 8) (4 12) (5 12)))))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let first = (s.music.events.iter())
+            .filter(|e| matches!(e.what, What::Note { .. }))
+            .map(|e| e.at)
+            .min();
+        assert_eq!(first, Some(Q::bars(bar - 1)));
+    }
+}
+
 /// What comes nearer or goes away goes on as it does so: the same notes at
 /// the same times as if it stood still, only nearer or further.
 #[test]
