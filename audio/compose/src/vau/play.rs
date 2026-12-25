@@ -191,7 +191,14 @@ type Rounds = std::collections::BTreeMap<Rc<str>, i64>;
 
 /// What kind of section a line of a song is, and how many bars it says it
 /// has: written there, or in a phrase as it is now; of an `until`, its first.
-fn scene_of(l: &Node, here: &Here) -> Option<(Rc<str>, Option<Q>)> {
+type Scene = (Rc<str>, Option<Q>);
+
+fn scene_of(l: &Node, here: &Here) -> Option<Scene> {
+    // (Only one written here is followed, so no deeper than the page is.)
+    if let ("until", Some([_, _, _, lines @ ..])) = (l.head().unwrap_or_default(), l.list()) {
+        let first = lines.iter().find_map(|l| scene_of(l, here));
+        return first.map(|s| (s.0, None));
+    }
     let mut node = l.clone();
     let mut names = here.names.clone();
     for _ in 0..64 {
@@ -200,17 +207,80 @@ fn scene_of(l: &Node, here: &Here) -> Option<(Rc<str>, Option<Q>)> {
         };
         (node, names) = (p.0.clone(), p.1.clone());
     }
-    match (node.head()?, node.list()?) {
-        ("section", [_, bars, role, ..]) => {
-            let bars = match &bars.form {
-                Form::Num(q, _) => Some(*q),
-                _ => None,
-            };
-            Some((role.word()?.into(), bars))
-        }
-        ("until", [_, _, _, lines @ ..]) => lines.iter().find_map(|l| scene_of(l, here)),
+    let Some([_, bars, role, ..]) = node.list().filter(|_| node.head() == Some("section")) else {
+        return None;
+    };
+    let bars = match &bars.form {
+        Form::Num(q, _) => Some(*q),
         _ => None,
+    };
+    Some((role.word()?.into(), bars))
+}
+
+/// What is rewritten and may yet not have been.
+struct Tried {
+    was: Vec<(String, Value)>,
+    versions: usize,
+    between: usize,
+    drawn: BTreeMap<Rc<str>, u64>,
+}
+
+impl Tried {
+    fn from(ev: &Eval) -> Self {
+        Self {
+            was: Vec::new(),
+            versions: ev.song.versions.len(),
+            between: ev.between.len(),
+            drawn: ev.drawn.clone(),
+        }
     }
+
+    /// The rewriting `l` done, as at bar `now`.
+    fn rewrite(&mut self, ev: &mut Eval, l: &Node, there: &Here, now: Q) -> R<()> {
+        let named = l.list().and_then(|l| l.get(1)).and_then(Node::word);
+        if let Some((w, was)) = named.and_then(|w| Some((w, there.names.get(w)?))) {
+            self.was.push((w.to_owned(), was));
+        }
+        let here = changed(there, |w| w.now = now);
+        let told = super::prims::rewritten(ev, l, Q::ZERO, &here)?;
+        ev.between.extend(told);
+        Ok(())
+    }
+
+    /// All of it as it was.
+    fn undone(self, ev: &mut Eval, there: &Here) {
+        for (w, was) in self.was.into_iter().rev() {
+            there.names.change(&w, was);
+        }
+        ev.song.versions.truncate(self.versions);
+        ev.between.truncate(self.between);
+        ev.drawn = self.drawn;
+    }
+}
+
+/// The first section `lines` come to, from bar `now` on: as what is rewritten
+/// on the way there will have made it. Nothing is done yet.
+fn ahead<'a>(
+    ev: &mut Eval,
+    lines: impl Iterator<Item = &'a Node>,
+    there: &Here,
+    now: Q,
+) -> Option<Scene> {
+    let mut tried = Tried::from(ev);
+    let mut found = None;
+    for l in lines {
+        if l.head() == Some("rewrite") {
+            // (What is wrong with it is said where it is done.)
+            if tried.rewrite(ev, l, there, now).is_err() {
+                break;
+            }
+        } else if let Some(s) = scene_of(l, there) {
+            found = Some(s);
+            break;
+        }
+    }
+    tried.undone(ev, there);
+    found
 }
 
 /// A line of a song that sounds, or that rewrites what will. `next` is the
@@ -226,10 +296,7 @@ fn line(
     let from = music.len.0;
     match l.head() {
         Some("rewrite") => {
-            let here = changed(there, |w| w.now = from);
-            let told = super::prims::rewritten(ev, l, Q::ZERO, &here)?;
-            ev.between.extend(told);
-            return Ok(());
+            return Tried::from(ev).rewrite(ev, l, there, from);
         }
         Some("until") => return until(ev, l, next, there, music, rounds),
         _ => {}
@@ -247,7 +314,9 @@ fn line(
 
 /// `(until 150 seconds line...)`, `(until 96 bars line...)`: these lines of
 /// a song, sections and rewritings, one after another and round again until
-/// the song is that long, as near as its sections come. `(the along here)`
+/// the song is that long, as near as its sections come: each is measured as
+/// what is rewritten before it makes it, and if it is not said, nor is that
+/// done. `(the along here)`
 /// is how far it has got (0..1), `(the pass here)` how often round.
 fn until(
     ev: &mut Eval,
@@ -269,34 +338,44 @@ fn until(
     if !(0.0..=LONGEST as f64).contains(&end) {
         return n.fault(format!("a song of more than {LONGEST} bars"));
     }
-    let n = lines.len();
-    // (The first section among the lines from the k-th on, round and round.)
-    let coming =
-        |k: usize, here: &Here| (0..n).find_map(|i| scene_of(lines.get((k + i) % n.max(1))?, here));
     let over = |now: Q, bars: Option<Q>| {
         now.to_f64() + bars.map_or(0.0, |b| b.to_f64() / 2.0) >= end - 1e-9
     };
+    let at = |there: &mut Here, now: Q, pass: i64| {
+        *there = changed(there, |w| {
+            w.along = (now.to_f64() / end).clamp(0.0, 1.0);
+            w.pass = pass;
+        });
+    };
+    let mut tried = Tried::from(ev);
     for pass in 0.. {
         let from = music.len.0;
         for (k, l) in lines.iter().enumerate() {
             let now = music.len.0;
-            let scene = coming(k, there);
-            if over(now, scene.as_ref().and_then(|s| s.1)) {
+            at(there, now, pass);
+            if l.head() == Some("rewrite") {
+                tried.rewrite(ev, l, there, now)?;
+                continue;
+            }
+            let bars = scene_of(l, there).and_then(|s| s.1);
+            if over(now, bars) {
+                tried.undone(ev, there);
                 *there = changed(there, |w| (w.along, w.pass) = (1.0, 0));
                 return Ok(());
             }
-            *there = changed(there, |w| {
-                w.along = (now.to_f64() / end).clamp(0.0, 1.0);
-                w.pass = pass;
-            });
-            let then = match (scene_of(l, there), coming(k + 1, there)) {
-                (Some((_, Some(bars))), Some((role, long))) => {
-                    let done = now.plus(bars).map_err(|e| refused(l, e))?;
-                    if over(done, long) { next.clone() } else { role }
-                }
-                (_, following) => following.map(|s| s.0).unwrap_or_default(),
+            // (What comes after it, if it goes on.)
+            let done = now
+                .plus(bars.unwrap_or(Q::ZERO))
+                .map_err(|e| refused(l, e))?;
+            let mut later = there.clone();
+            at(&mut later, done, pass);
+            let round = lines.iter().cycle().skip(k + 1).take(lines.len());
+            let then = match ahead(ev, round, &later, done) {
+                Some((_, long)) if over(done, long) => next.clone(),
+                following => following.map(|s| s.0).unwrap_or_default(),
             };
             line(ev, l, &then, there, music, rounds)?;
+            tried = Tried::from(ev);
         }
         if music.len.0 <= from {
             return call.fault("this never gets any longer: it has no section");
@@ -378,7 +457,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             }
             _ => {
                 let rest = lines.iter().skip(k + 1);
-                let next = rest.filter_map(|l| scene_of(l, &there)).next();
+                let next = ahead(ev, rest, &there, music.len.0);
                 let next = next.map(|s| s.0).unwrap_or_default();
                 line(ev, l, &next, &mut there, &mut music, &mut rounds)?;
             }

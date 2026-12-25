@@ -8,9 +8,12 @@
 (op form-of (long kind hot m) here '(section ,long ,kind ,hot ,@(tail (tail (tail m)))))
 ; Whether `l` is a line of that player's, or a call of that name.
 (op form-says (l name) here (if (count l) (is (called l) name) 0))
-; How many such lines there are.
-(op form-has (m name) here
-  (- (count (item-by-item (vau (l k all) there (if (+ (< k 4) (form-says l name)) l '(none))) m)) 3))
+; How many of its lines are a player's, from beginning to end.
+(op form-goes-on (l) here
+  (if (+ (form-says l 'over) (form-says l 'rewrite) (form-says l 'at) (form-says l 'every)
+         (form-says l 'last) (form-says l 'out) (form-says l 'breath) (form-says l 'silence)) 0 1))
+(op form-players (m) here
+  (- (count (item-by-item (vau (l k all) there (if (+ (< k 4) (form-goes-on l)) l '(none))) m)) 3))
 ; ---- How long ----
 ; Twice as long, and half: 4, 8 or 16 bars, as loops are.
 (op longer (m) here
@@ -37,7 +40,7 @@
 ; Somebody leaves, if they are there and are not the last.
 (op left-by ('name m) here
   (let less (item-by-item (vau (l k all) there (if (form-says l name) '(none) l)) m))
-  (if (= (count less) (+ 3 (form-has less 'over))) m less))
+  (if (form-players less) less m))
 ; ---- At what pace ----
 ; Somebody's line at half its pace, and at its own again.
 (op half-paced ('name m) here

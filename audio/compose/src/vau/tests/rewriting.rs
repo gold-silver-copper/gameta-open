@@ -398,6 +398,11 @@ fn a_section_is_a_phrase_and_is_rewritten() {
     assert!(plays(&s, "drums", 0, 4) && !plays(&s, "drums", 4, 8));
     let s = song("(left-by drums) (left-by lead)");
     assert!(plays(&s, "lead", 4, 8), "somebody is left");
+    // (A line that rewrites is nobody.)
+    let s = song(
+        "(joined-by (rewrite theme fuller)) (joined-by (every 2 (rewrite theme fuller))) (left-by drums) (left-by lead)",
+    );
+    assert!(plays(&s, "lead", 4, 8), "somebody is left");
     let count = |edits: &str| pitches(&song(edits)).len();
     assert_eq!(count("(half-paced lead)"), 16 + 8);
     assert_eq!(count("(half-paced lead) (half-paced lead)"), 16 + 8);
@@ -444,6 +449,23 @@ fn a_song_goes_on_until_it_is_long_enough() {
     assert_eq!(bars("(until 16 bars drop)"), 16.0);
     assert_eq!(bars("(until 20 bars drop (rewrite drop longer))"), 12.0);
     assert_eq!(bars("drop (until 4 bars drop)"), 4.0);
+    // (Measured as it will be said, and rewritten only to be said.)
+    let eight = DROP.replace("(section 4", "(section 8");
+    let until = |before: &str, body: &str| {
+        write(before, &format!("{body} (section 1 close (lead theme))")).unwrap()
+    };
+    let s = until(&eight, "(until 4 bars (rewrite drop shorter) drop)");
+    assert_eq!((sections(&s)[0].0, sections(&s).len()), (4.0, 2));
+    let s = until(
+        DROP,
+        "(until 4 bars (rewrite drop longer) (rewrite theme turned-round) drop)",
+    );
+    assert_eq!(sections(&s).len(), 1);
+    assert!(s.versions.is_empty(), "rewritten, and never said");
+    assert_eq!(pitches(&s), [62.0, 64.0, 65.0, 67.0]);
+    // (And one written in terms of itself is refused, not followed for ever.)
+    let round = format!("{DROP} (phrase again-and-again (until 8 bars again-and-again))");
+    assert!(write(&round, "(until 8 bars again-and-again)").is_err());
     // (Its sections know what comes next, the last what comes after.)
     let next =
         "(op loud-before (kind 'm) here (if (is (the next here) kind) (eval m here) (rest 16)))
