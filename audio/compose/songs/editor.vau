@@ -33,12 +33,14 @@
 (op ed-cool-next (n) here (if (ed-hot-role n) 0 1))
 
 ; ---- The song's hand, drawn when the page is written ----
-(op a-hand () here
-  '(ways ,@(each k (pick 2 3 4) 'stutter) ,@(each k (pick 1 2 3 3) 'roll)
+; A world's lean, `(a-hand '(ways swap swap barrage))`, is added to it.
+(op a-hand ('...lean) here
+  '(ways ,@(ed-leaning lean) ,@(each k (pick 2 3 4) 'stutter) ,@(each k (pick 1 2 3 3) 'roll)
          ,@(each k (ed-some) 'threes) ,@(each k (ed-some) 'loop) ,@(each k (ed-some) 'backwards)
          ,@(each k (ed-some) 'staircase) ,@(each k (ed-some) 'pitched) ,@(each k (ed-some) 'smear)
          ,@(each k (ed-some) 'brake) ,@(each k (ed-some) 'gate) ,@(each k (ed-some) 'crush)
          ,@(each k (ed-some) 'cut) ,@(each k (ed-some) 'swap) ,@(each k (ed-some) 'barrage)))
+(op ed-leaning (lean) here (if (< (count lean) 1) '(ways) (eval (nth lean 1) here)))
 ; How much a song likes a kind of edit: now and then not at all.
 (op ed-some () here (pick 0 1 1 1 2 2 2 3))
 
@@ -174,10 +176,10 @@
   (if (* (is role 'full) (= p 1)) (ed-cell-moves r)
     (if (* (is role 'full) (* (= p 2) (* (= (mod r 2) 0) (< 0 (ed-nest-kind)))))
       (ed-nest-moves)
-      (ed-developed-bar (ed-drawn hand key q j (ed-hot-role role) src) key r (+ (= j 0) (= j 4)) src))))
-(op ed-drawn (hand key q j hot src) here
+      (ed-developed-bar (ed-drawn hand key q j (ed-hot-role role) src (the heat there)) key r (+ (= j 0) (= j 4)) src))))
+(op ed-drawn (hand key q j hot src heat) here
   (let u (ed-lot key))
-  (let c (if hot (floor (+ 1.3 u)) (if (= q 3) 1 0)))
+  (let c (if hot (floor (+ 1.3 u (if (< 0.98 heat) 0.5 0))) (if (= q 3) 1 0)))
   (let s (floor (* 4 (ed-lot (+ key 2)))))
   (let ext (< (ed-lot (+ key 3)) 0.5))
   (let k1 (ed-kind-of hand (+ key 10) 'none))
@@ -352,7 +354,8 @@
   (let end (if (is role 'close) (is (the next here) 'nothing) 0))
   (let behind (if end (if (< n 3) n 3) (if (is role 'rise) (if (< n 2) n 2) 1)))
   (let ahead (- n behind))
-  (let first (if (is role 'open) 'teasing '(cuts ,hand)))
+  ; (A cool opening teases; one that starts hot states the break and cuts it.)
+  (let first (if (* (is role 'open) (< (the heat here) 0.6)) 'teasing '(cuts ,hand)))
   (let ending (if end 'unwinding (if (is role 'rise) '(tightening ,hand) '(handing ,hand))))
   (step (if (< ahead 1) '(within ,n ,(handed ending whole))
     '(seq (within ,ahead ,(handed first '(take ,ahead ,whole)))
