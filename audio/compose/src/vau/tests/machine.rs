@@ -306,6 +306,141 @@ fn a_flight_of_stairs_is_not_cut_over() {
     );
 }
 
+/// In a song about stairs one flight can be followed: by the end of the first
+/// drop it is said plainly, nothing else cut in its bar, the bass a step up
+/// with every stair; and late in the song the very same tape comes back,
+/// climbing, falling or doubled, and the bass goes with that.
+#[test]
+fn one_flight_is_said_plainly_and_comes_back() {
+    let (mut about, mut ways, mut wrong) = (0, BTreeMap::new(), Vec::new());
+    for h in heard_of(FLOWN) {
+        let bar = h.song.meter.to_f64();
+        let ends = |which: &str| -> Option<f64> {
+            let open = format!("(flown {which} ");
+            let s = (h.piece.steps.iter()).find(|s| s.said.starts_with(&open))?;
+            Some(s.from + 4.0 * bar)
+        };
+        let (Some(first), Some(again)) = (ends("first"), ends("again")) else {
+            continue;
+        };
+        about += 1;
+        let all = drum_heads(&h);
+        // The stretch of tape under each stair, and which way it goes.
+        let stairs = |end: f64| -> Option<(String, Vec<(i64, bool, i32)>)> {
+            let (reel, starts) = stairs_at(&all, end - 0.5, end)?;
+            let at = |k: usize| end - 0.5 + k as f64 / 8.0;
+            let of = (starts.iter().enumerate())
+                .filter_map(|(k, s)| {
+                    let near = |x: &&(Q, Q, Read)| (x.0.to_f64() - at(k)).abs() < 1e-6;
+                    let (_, _, r) = all.iter().find(near)?;
+                    let low = if r.onward() { *s } else { s - 2.0 };
+                    Some((low.round() as i64, r.onward(), r.cents))
+                })
+                .collect();
+            Some((reel, of))
+        };
+        let bass = |end: f64| -> Vec<f32> {
+            let mut out: Vec<(f64, f32)> = (h.song.music.events.iter())
+                .filter(|e| e.part.as_deref() == Some("bass"))
+                .filter_map(|e| match e.what {
+                    What::Note { pitch, .. } => Some((e.at.to_f64(), pitch)),
+                    _ => None,
+                })
+                .filter(|n| n.0 > end - 0.5 - 1e-6 && n.0 < end - 1e-6)
+                .collect();
+            out.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut out: Vec<f32> = out.into_iter().map(|n| n.1).collect();
+            out.dedup();
+            out
+        };
+        let drums = crate::vau::music::Music {
+            len: h.song.music.len,
+            events: (h.song.music.events.iter())
+                .filter(|e| e.part.as_deref() == Some("drums"))
+                .cloned()
+                .collect(),
+            told: Vec::new(),
+        };
+        // (What is done to the bar before its flight.)
+        let before = |end: f64| -> String {
+            let q = |t: f64| Q::sixteenths((t * 16.0).round() as i64);
+            let own = drums.slice(q(end - bar), q(end - 0.5)).unwrap();
+            crate::vau::tape::edits("any", &own).unwrap()
+        };
+        let mut drop_ends = f64::MAX;
+        for e in &h.song.music.events {
+            if let What::Section { role, .. } = &e.what
+                && &**role == "full"
+            {
+                drop_ends = drop_ends.min(e.at.to_f64() + e.len.to_f64());
+            }
+        }
+        let (a, b) = (stairs(first), stairs(again));
+        let (Some((ra, a)), Some((rb, b))) = (a, b) else {
+            wrong.push(format!("{}: no flight", h.number));
+            continue;
+        };
+        let place = |v: &[(i64, bool, i32)]| v.iter().map(|x| x.0).collect::<Vec<_>>();
+        let mut back = place(&b);
+        let falls = b.iter().all(|x| !x.1);
+        if falls {
+            back.reverse();
+        }
+        let plain = a.iter().all(|x| x.1 && x.2 == 0) && a.windows(2).all(|w| w[1].0 == w[0].0 + 1);
+        let doubled = {
+            let n = |end: f64| {
+                let on =
+                    |x: &&(Q, Q, Read)| (end - 0.5..end - 1e-6).contains(&(x.0.to_f64() + 1e-7));
+                let of = all.iter().filter(on);
+                of.map(|x| (16.0 * x.2.start(x.1).unwrap().to_f64()) as i64 + x.2.cue)
+                    .collect::<Vec<_>>()
+            };
+            n(again).windows(2).filter(|w| w[0] == w[1]).count() == 4
+        };
+        let way = match () {
+            () if falls => "falling",
+            () if b.windows(2).all(|w| w[1].2 > w[0].2) => "climbing",
+            () if doubled => "doubled",
+            () => "plain",
+        };
+        *ways.entry(way).or_insert(0) += 1;
+        let (up, then) = (bass(first), bass(again));
+        let rises = |v: &[f32]| v.len() == 4 && v.windows(2).all(|w| w[1] > w[0]);
+        let sinks = |v: &[f32]| v.len() == 4 && v.windows(2).all(|w| w[1] < w[0]);
+        println!(
+            "{} {ra}: bar {:.0} tape {a:?} bass {up:?}; bar {:.0} of {:.0} {way} {b:?} bass {then:?}",
+            h.number,
+            first / bar,
+            again / bar,
+            h.song.music.len.0.to_f64() / bar
+        );
+        let late = again > 0.6 * h.song.music.len.0.to_f64();
+        for (ok, what) in [
+            (plain, "not plain"),
+            (first <= drop_ends + 1e-6, "after the first drop"),
+            (
+                !before(first).contains(['x', '-']),
+                "another cut in its bar",
+            ),
+            (rises(&up), "the bass does not climb"),
+            (late, "not late"),
+            (ra == rb && place(&a) == back, "other tape"),
+            (way != "plain", "the same again"),
+            (
+                if falls { sinks(&then) } else { rises(&then) },
+                "the bass stays",
+            ),
+        ] {
+            if !ok {
+                wrong.push(format!("{} {what}: {}", h.number, before(first)));
+            }
+        }
+    }
+    println!("{about} of {} songs, {ways:?}", FLOWN.count());
+    assert!(about >= 10 && ways.len() == 3, "{about} {ways:?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Each new thing done to tape is done in a good few songs.
 #[test]
 fn a_hand_is_on_the_tape() {

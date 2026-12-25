@@ -161,15 +161,33 @@
     (if (is who 'bass) '(bass (sub-under drums ,what)) '(,who (band-under drums ,what)))))
 (op scene-cut-hard (kind) here
   (if (is kind 'build) 1 (if (is kind 'switch) 1 (if (is kind 'assault) 1 (is kind 'finale)))))
+; ---- The one flight to follow ----
+; It is `first` in the first ride or drop there is room for it in, and comes
+; `again` in the finale, on the finale's own break both times (the editor's
+; `flown`), the bass going with it.
+(op scene-flown (flight lines) here
+  (if (+ (is flight 'none) (< (count lines) 1)) lines
+    '(lines (drums (flown ,flight ,(kit 'finale 'plain) ,(nth (nth lines 1) 1))))))
+(op scene-climbs (flight lines) here '(lines ,@(each k (count lines) (scene-climber flight (nth lines k)))))
+(op scene-climber (flight line) here
+  (if (is (called line) 'bass) '(bass (up-with-it ,flight ,(nth line 1))) line))
+; Which scene of a form has it first: 0 for none.
+(op scene-flight-at (all k bpm meter) here
+  (if (< (count all) k) 0
+    (if (scene-has-room (nth all k) bpm meter) k (scene-flight-at all (+ k 1) bpm meter))))
+(op scene-has-room (one bpm meter) here
+  (let kind (nth one 1))
+  (* (+ (is kind 'ride) (is kind 'switch) (is kind 'assault)) (< 4 (scene-bars kind (eval (nth one 3) here) bpm meter))))
 ; ---- A scene, and the song's scenes in turn ----
 ; (Over the other chords the world's lines are reworded; a finale still
 ; says the theme itself.)
-(op scene-section (kind how secs on-chords bpm meter edge) here
+(op scene-section (kind how secs on-chords bpm meter edge flight) here
   (let bars (scene-bars kind secs bpm meter))
   (let edit (cut kind))
-  (let drums (scene-drums kind how (kit kind how) edit))
+  (let drums (scene-flown flight (scene-drums kind how (kit kind how) edit)))
   (let deck (scene-deck kind how edit))
-  (let lines (if (scene-cut-hard kind) (scene-hears (plays kind how)) (plays kind how)))
+  (let heard (if (scene-cut-hard kind) (scene-hears (plays kind how)) (plays kind how)))
+  (let lines (if (is flight 'none) heard (scene-climbs flight heard)))
   (let all '(lines ,@drums ,@deck ,@lines ,@(scene-air kind how)))
   ; (No two songs' scenes of a kind quite as hot; never a round number, so
   ; it is written as a decimal.)
@@ -181,7 +199,9 @@
            (reword all (way other-way) (theme other-theme) (deep other-deep))))))
 ; The scenes of `(form)`: a bridge stands on the other chords, and after a
 ; bridge that is `gone` everything does.
-(op scenes (bpm meter) here (scene-walk (scene-enough (form)) 1 'way bpm meter 0))
+(op scenes (bpm meter) here
+  (let all (scene-enough (form)))
+  (scene-walk all 1 'way bpm meter 0 (scene-flight-at all 1 bpm meter)))
 ; A form that comes out short says more before its finale, a ride more,
 ; until it lasts some two and a half minutes.
 (op scene-total (all k) here
@@ -203,12 +223,12 @@
 ; Scenes `from` to `to` of a form, as a form.
 (op scene-take (all to from) here
   (if (< to from) '(scenes) '(scenes ,(nth all from) ,@(scene-take all to (+ from 1)))))
-(op scene-walk (all k on-chords bpm meter bridged) here
+(op scene-walk (all k on-chords bpm meter bridged flight-at) here
   (if (< (count all) k) '(sections)
-    (scene-next all k (nth all k) on-chords bpm meter bridged)))
+    (scene-next all k (nth all k) on-chords bpm meter bridged flight-at)))
 ; (A finale after a bridge is told so: it comes `home`, and the world may
 ; bring back what the bridge brought.)
-(op scene-next (all k one on-chords bpm meter bridged) here
+(op scene-next (all k one on-chords bpm meter bridged flight-at) here
   (let kind (nth one 1))
   (let how (if (* bridged (is (nth one 1) 'finale)) 'home (nth one 2)))
   (let now-bridged (if (is kind 'bridge) 1 bridged))
@@ -217,5 +237,6 @@
   (let climb (- (scene-heat (nth next 1) (nth next 2)) (scene-heat kind how)))
   (let now-on (if (is kind 'bridge) 'other-way on-chords))
   (let later-on (if (is how 'gone) 'other-way on-chords))
-  '(sections ,(scene-section kind how secs now-on bpm meter (< 0.12 climb))
-     ,@(scene-walk all (+ k 1) later-on bpm meter now-bridged)))
+  (let flight (if (= k flight-at) 'first (if (is kind 'finale) 'again 'none)))
+  '(sections ,(scene-section kind how secs now-on bpm meter (< 0.12 climb) flight)
+     ,@(scene-walk all (+ k 1) later-on bpm meter now-bridged flight-at)))

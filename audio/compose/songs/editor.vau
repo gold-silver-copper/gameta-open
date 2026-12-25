@@ -372,6 +372,45 @@
   (if (is kind 'stairs) '(moves (mv stairs 4 12 ,(ed-num-of '(ways 5 3 -5) v) 0 0))
     '(moves (mv ,kind ,(if whole 0 8) ,(if whole 16 8) ,(ed-num-of '(ways 1 2 3 -1) v) 0 0))))
 
+; ---- One flight to follow ----
+; In a song about stairs one flight is plain and alone in its bar, the
+; fourth of the first ride or drop, and the bass climbs with it; far into the
+; song the same stretch of tape comes back climbing, falling or doubled.
+; `tape` is where both are taken from (the end of its fourth bar), played as
+; hard each time, whatever else is running: `(flown first tape m)`,
+; `(flown again tape m)`. The bass has `(up-with-it first line)`.
+(op flown ('which 'tape 'm) here
+  (if (ed-has-flight here)
+    (step '(on ,(- (ed-flight-end here) 1/2) ,(ed-flight-end here)
+               (borrowed ,(ed-flown (ed-flown-as which) (played '(skip 7/2 (take 4 ,tape)) (under here (heat 0.8))))) ,m) here)
+    (eval m here)))
+(op up-with-it ('which 'line) here
+  (if (ed-has-flight here)
+    (step (ed-with-steps (ed-flown-as which) (played line here) here) here)
+    (eval line here)))
+(op ed-has-flight (there) here (* (ed-about-stairs) (< 4 (the bars there))))
+; (A shorter bar's flight ends with it.)
+(op ed-flight-end (there) here (+ 3 (the meter there)))
+(op ed-flown-as (which) here (if (is which 'first) 'plain (ed-of '(ways climbing falling doubled) (ed-lot 8911))))
+(op ed-flown (how piece) here
+  (if (is how 'climbing) '(stairs-climbing 2 ,piece)
+    (if (is how 'falling) '(stairs-falling ,piece)
+      (if (is how 'doubled) '(stairs-doubled ,piece) '(staircase ,piece)))))
+; A line with four steps of the scale in it, from the root of the bar's
+; chord, one with each stair.
+(op ed-with-steps (how line there) here
+  (let n (the bars there))
+  (let end (ed-flight-end there))
+  (let whole '(par (rest ,(* 4 n)) ,line))
+  (let root-of (the chord (ed-bar-at there 4)))
+  (let r (if (< 4 root-of) (- root-of 7) root-of))
+  '(seq (through 0 ,(- end 1/2) ,whole) (low (low (free ,(ed-steps-of how r)))) (rest ,(* 4 (- 4 end))) (through 4 ,n ,whole)))
+(op ed-steps-of (how r) here
+  (if (is how 'falling) '(tune (,(+ r 3) 1/2) (,(+ r 2) 1/2) (,(+ r 1) 1/2) (,r 1/2))
+    (if (is how 'doubled)
+      '(tune (,r 1/4) (,r 1/4) (,(+ r 1) 1/4) (,(+ r 1) 1/4) (,(+ r 2) 1/4) (,(+ r 2) 1/4) (,(+ r 3) 1/4) (,(+ r 3) 1/4))
+      '(tune (,r 1/2) (,(+ r 1) 1/2) (,(+ r 2) 1/2) (,(+ r 3) 1/2)))))
+
 ; ---- Nests: an edit inside each lap of another ----
 ; About one song in six has one, in the third bar of its even full sections.
 (op ed-nest-kind () here
