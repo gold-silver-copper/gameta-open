@@ -44,7 +44,7 @@
 (op some-air () here
   '(grid (kick ,(pick "X---------------" "X---------x-----" "X---------------|----------x-----"))
          (snare ,(pick "--------X-------" "----------------|--------X-------"))
-         (ride ,(pick "x-------x-------" "x---x---x---x---" "----x-------x---"))))
+         (ride ,(pick "x-------x-------" "x---------------" "----x-------x---"))))
 ; ---- What a scene is to the song ----
 (op scene-role (kind how) here
   (if (is kind 'open) 'open
@@ -138,6 +138,20 @@
 ; Everyone stops dead on the last bar of a cut ending.
 (op scene-air (kind how) here
   (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
+; ---- Everybody hears the drums ----
+; Where the tape is cut hard, a line that does not listen yet is made to:
+; the bass by `sub-under`, the others by `band-under`. What only holds a
+; chord in the background goes on holding it.
+(op scene-hears (lines) here '(lines ,@(each k (count lines) (scene-heard (nth lines k)))))
+(op scene-heard (line) here
+  (let who (called line))
+  (let what (nth line 1))
+  (let word (if (< (count what) 1) 'loop (called what)))
+  (if (+ (is who 'held) (is who 'pad) (is who 'drone) (is who 'kick) (is who 'deck)
+         (is word 'sub-under) (is word 'band-under) (is word 'where) (is word 'kick-under)) line
+    (if (is who 'bass) '(bass (sub-under drums ,what)) '(,who (band-under drums ,what)))))
+(op scene-cut-hard (kind) here
+  (if (is kind 'build) 1 (if (is kind 'switch) 1 (if (is kind 'assault) 1 (is kind 'finale)))))
 ; ---- A scene, and the song's scenes in turn ----
 ; (Over the other chords the world's lines are reworded; a finale still
 ; says the theme itself.)
@@ -146,7 +160,7 @@
   (let edit (cut kind))
   (let drums (scene-drums kind how (kit kind how) edit))
   (let deck (scene-deck kind how edit))
-  (let lines (plays kind how))
+  (let lines (if (scene-cut-hard kind) (scene-hears (plays kind how)) (plays kind how)))
   (let all '(lines ,@drums ,@deck ,@lines ,@(scene-air kind how)))
   ; (No two songs' scenes of a kind quite as hot; never a round number, so
   ; it is written as a decimal.)

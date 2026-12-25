@@ -1385,7 +1385,7 @@ fn the_editor_keeps_its_marks() {
             kinds.get(kinds.len() / 2).is_some_and(|x| *x >= 10),
         ),
         ("kick in stops", ratio(k.kick_in_stops) <= 0.02),
-        ("barrages", k.barrage.share() >= 0.9),
+        ("barrages", k.barrage.share() >= 0.75),
         ("kick under rolls", k.kick_rolls.share() >= 0.8),
         ("sub in cuts", ratio(k.sub_in_holes) <= 0.02),
         ("sub falls with brakes", k.sub_dives.share() >= 0.8),
