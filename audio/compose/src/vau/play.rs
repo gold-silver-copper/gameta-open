@@ -2339,6 +2339,33 @@ mod attention {
 mod tests {
     use super::*;
 
+    #[test]
+    fn one_singing_string_per_line_and_two_for_the_outside_notes() {
+        let play = |tune| {
+            let text = format!(
+                "(song t (bpm 120) (key d minor) (players (lead lead-guitar))
+                (section 2 full (lead (tune {tune}))))"
+            );
+            let song = crate::vau::song("t", &text, crate::vau::shelf).unwrap();
+            score(&song).unwrap().0
+        };
+        let solo = play("(d4 4) (e4 4)");
+        assert_eq!(solo.parts().len(), 1);
+        let duet = play("(d4+f4+a4 4) (e4 4)");
+        assert_eq!(duet.parts().len(), 2);
+        let mut first = Vec::new();
+        for (_, part) in duet.parts() {
+            let Part::Guitars(g) = part else { panic!() };
+            first.push(g.notes[0].v.pitch.get());
+            let Out::Strip(s) = &g.out else { panic!() };
+            let gain = s.gain.as_ref().unwrap();
+            assert!((sample_curve(gain, Q::ZERO, 0.) + 3.01).abs() < 0.01);
+            assert_eq!(sample_curve(gain, Q::BAR, 0.), 0.);
+        }
+        first.sort();
+        assert_eq!(first, [62, 69]);
+    }
+
     /// Read the player's requests, not the bends still written on the page.
     #[test]
     fn a_bend_under_one_bow_and_a_grace_on_the_keys() {
