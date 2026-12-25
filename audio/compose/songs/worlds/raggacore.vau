@@ -138,7 +138,7 @@
   (if (is kind 'switch)
     '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (keys ,(raggacore-skank)) (lead (loop theme)))
   (if (is kind 'assault)
-    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (pulse (struck snare (their drums)) (loop way)))))
+    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (loop (pulse "X---------------" way)))))
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (keys ,(raggacore-skank)) (pad (far (loop (low way)))))
   (if (is kind 'bridge)
