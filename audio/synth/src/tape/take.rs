@@ -227,8 +227,9 @@ impl Speed {
         }
     }
 
-    /// The factor's integral from 0 to `x` (in gestures).
-    pub(crate) fn integral(&self, x: f64) -> f64 {
+    /// The factor's integral from 0 to `x` (in gestures): how far the head
+    /// has gone.
+    pub fn integral(&self, x: f64) -> f64 {
         match self {
             Speed::Steady => x,
             Speed::Bend(b) => b.0.integral(x, |a, z, m, k| {
@@ -629,8 +630,8 @@ pub struct Cut {
     pub(crate) choke: Choke,
     /// Silent: it takes its group's gain and plays nothing (a cut to silence).
     pub(crate) mute: bool,
-    /// The part of a brake it is, from and to (0..1 of it): backwards, a
-    /// tape run up from its stop, where `to` comes first.
+    /// The part of its gesture it is, from and to (0..1 of it): backwards (a
+    /// tape run up from its stop) where `to` comes first.
     pub(crate) part: (f32, f32),
 }
 

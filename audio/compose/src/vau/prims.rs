@@ -175,6 +175,14 @@ const PRIMS: &[(&str, Prim)] = &[
     ("but-last", |ev, c, x, h| {
         part_of(ev, c, x, h, |l| l.get(..l.len().saturating_sub(1)))
     }),
+    // (A call's own word: `(called '(roll 4 1))` is `roll`.)
+    ("called", |ev, c, x, h| {
+        let list = items(ev, c, x, h)?;
+        match list.list().and_then(<[Node]>::first) {
+            Some(word) => Ok(Value::Code(word.clone())),
+            None => c.fault("nothing is called there"),
+        }
+    }),
     ("nth", nth),
     ("count", count),
     ("override", override_lines),
@@ -280,9 +288,28 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("smear", |ev, c, x, h| {
         let m = ev.in_turn(x, h)?;
-        music(tape::smeared(&m).map_err(|e| refused(c, e))?)
+        music(tape::smeared(&m, synth::tape::Cloud::SMEAR).map_err(|e| refused(c, e))?)
     }),
     ("crush", crush),
+    ("grains", grains),
+    ("by-hand", |ev, c, x, h| {
+        let (speeds, m) = way(ev, c, x, h)?;
+        music(tape::scratched(&m, &speeds, &c.at).map_err(|e| refused(c, e))?)
+    }),
+    ("slide", |ev, c, x, h| {
+        let (semis, m) = way(ev, c, x, h)?;
+        music(tape::slid(&m, &semis, &c.at).map_err(|e| refused(c, e))?)
+    }),
+    ("mask", |ev, c, x, h| {
+        let [cells, x @ ..] = x else {
+            return c.fault("(mask \"X-xX\" music)");
+        };
+        let Value::Text(cells) = ev.eval(cells, h)? else {
+            return cells.fault("a mask is a text: X open, x half open, - shut");
+        };
+        let m = ev.in_turn(x, h)?;
+        music(tape::masked(&m, &cells).map_err(|e| refused(c, e))?)
+    }),
     ("edited", |ev, c, x, h| {
         let m = ev.in_turn(x, h)?;
         let text = tape::edited(&m).map_err(|e| refused(c, e))?;
@@ -2491,14 +2518,8 @@ enum Source {
     Cut(Music),
 }
 
-/// The take an expression names: played once, cold, and kept.
-fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
-    match source_of(ev, node, here)? {
-        Source::Take(t) => Ok(t),
-        Source::Cut(_) => node.fault("this is on tape already"),
-    }
-}
-
+/// The take an expression names, played once, cold, and kept; or the tape
+/// it cuts.
 fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     // (Played as hard as the section asks: gently, well, or flat out. Each
     // is its own take, for a drum struck softly is not a loud one turned
@@ -2568,6 +2589,8 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
 
 /// `(reel 140 0.35 groove)`: drums played once onto a tape of their own, at
 /// 140 bpm and so worn (0..1), and that tape running, a sixteenth at a time.
+/// What is on tape already is copied, cuts and all: worn again, and one
+/// tape to cut.
 fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [bpm, worn, what] = x else {
         return call.fault("(reel bpm worn take)");
@@ -2579,7 +2602,25 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if !(0.0..=1.0).contains(&wear) {
         return worn.fault("a reel is worn from 0 to 1");
     }
-    let take = taken(ev, what, here)?;
+    let take = match source_of(ev, what, here)? {
+        Source::Take(t) => t,
+        // (Told by what is on it: the same words cut a tape otherwise in
+        // another section.)
+        Source::Cut(m) => {
+            let mut said = String::new();
+            for e in &m.events {
+                if let What::Read(r) = &e.what {
+                    said.push_str(&format!("{:?} {:?} {};", e.at, e.len, r.said()));
+                }
+            }
+            let name = format!("a copy, {:016x}", seed::from_text(&said));
+            Rc::new(Taken {
+                name: name.into(),
+                music: m,
+                reel: None,
+            })
+        }
+    };
     let name: Rc<str> = format!("{} on a reel at {speed} worn {wear}", take.name).into();
     let own = match ev.takes.get(&name) {
         Some(t) => t.clone(),
@@ -2622,6 +2663,38 @@ fn crush(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         })
     });
     music(m.map_err(|e| refused(call, e))?)
+}
+
+/// The numbers a hand goes through, and the music under it, said last:
+/// `(slide 0 -12 music)`.
+fn way(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<(Vec<f32>, Music)> {
+    let Some((m, points)) = x.split_last() else {
+        return call.fault("this takes numbers, then music");
+    };
+    if !(2..=tape::POINTS).contains(&points.len()) {
+        return call.fault(format!("a hand goes through 2 to {} places", tape::POINTS));
+    }
+    let mut out = Vec::new();
+    for p in points {
+        out.push(ev.num(p, here)?.to_f64() as f32);
+    }
+    Ok((out, (*ev.music(m, here)?).clone()))
+}
+
+/// `(grains 40 100 5 music)`: heard in grains of 40 ms, 100 a second, each
+/// from up to 5 ms either side of the head.
+fn grains(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [size, each, spray, x @ ..] = x else {
+        return call.fault("(grains ms a-second spray-ms music)");
+    };
+    let ms = |q: Q| q.to_f64() as f32 / 1000.0;
+    let (size, spray) = (ms(ev.num(size, here)?), ms(ev.num(spray, here)?));
+    let each = ev.num(each, here)?.to_f64() as f32;
+    let Ok(cloud) = synth::tape::Cloud::new(size, each, spray, 0.0, false) else {
+        return call.fault("grains last 5 to 500 ms, 1 to 400 a second, 48 at once, spray to 250 ms");
+    };
+    let m = ev.in_turn(x, here)?;
+    music(tape::smeared(&m, cloud).map_err(|e| refused(call, e))?)
 }
 
 /// Where a take's bar has its first snare (its second beat if it has none).

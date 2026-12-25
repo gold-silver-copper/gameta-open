@@ -2,8 +2,8 @@
 //! third of the way down; an expression that sounds is lit in its
 //! player's ink, the innermost brightest, fading as it ends; what has
 //! passed dims and what is to come is quiet. Lines are written a bar
-//! before they sound; a step's new expression is written under it and
-//! folds away when it is done; a string's letters light a sixteenth at a
+//! before they sound; what a step does is said under it in a short
+//! row (or, asked for, the code it wrote) and folds away when it is done; a string's letters light a sixteenth at a
 //! time as they are played. Around the page: the song, where it is, the
 //! stations and Next.
 
@@ -94,6 +94,8 @@ pub enum Ask {
 pub enum Act {
     Next,
     Toggle,
+    /// The code the steps wrote, or each in short.
+    Unfold,
     Pick(Selection),
 }
 
@@ -128,6 +130,8 @@ pub struct View {
     pub note: String,
     pub asked: Vec<Ask>,
     pub closed: bool,
+    /// Whether steps are shown as the code they wrote, not in short.
+    pub unfolded: bool,
     /// The first row shown, eased toward where it should be.
     scroll: f64,
     settled: bool,
@@ -156,6 +160,7 @@ impl View {
             note: String::new(),
             asked: Vec::new(),
             closed: false,
+            unfolded: false,
             scroll: 0.0,
             settled: false,
             rows: Vec::new(),
@@ -180,6 +185,15 @@ impl View {
     #[cfg(test)]
     pub fn hits(&self) -> &[(Rect, Act)] {
         &self.hits
+    }
+
+    /// The steps as they are shown: a row each, or the code.
+    pub fn shifts(&self) -> &[Shift] {
+        if self.unfolded {
+            &self.page.shifts
+        } else {
+            &self.page.captions
+        }
     }
 
     pub fn rows(&self) -> &[Row] {
@@ -230,13 +244,18 @@ impl View {
     /// as is written or not yet folded away.
     fn lay_rows(&mut self) {
         let (page, bar) = (&self.page, self.bar);
+        let shifts = if self.unfolded {
+            &page.shifts
+        } else {
+            &page.captions
+        };
         self.rows.clear();
         for (l, line) in page.lines.iter().enumerate() {
             if bar < line.written {
                 continue;
             }
             self.rows.push(Row::Line(l as u32));
-            for (k, s) in page.shifts.iter().enumerate() {
+            for (k, s) in shifts.iter().enumerate() {
                 if s.under as usize != l {
                     continue;
                 }
@@ -346,7 +365,12 @@ impl View {
                 self.lit.push((at, 0, lit.ink));
             }
         }
-        for (k, s) in page.shifts.iter().enumerate() {
+        let shifts = if self.unfolded {
+            &page.shifts
+        } else {
+            &page.captions
+        };
+        for (k, s) in shifts.iter().enumerate() {
             if !(s.from <= bar && bar < s.to) {
                 continue;
             }
@@ -384,6 +408,7 @@ impl View {
             _ if repeat => {}
             KeyCode::Char('n' | 'N') => self.asked.push(Ask::Next),
             KeyCode::Char(' ') => self.asked.push(Ask::Toggle),
+            KeyCode::Char('c' | 'C') => self.unfolded = !self.unfolded,
             KeyCode::Char('g' | 'G') => self.pick(self.selection.next()),
             KeyCode::Char(c @ '0'..='9') => {
                 let k = c as usize - '0' as usize;
@@ -410,6 +435,7 @@ impl View {
         match hit {
             Some(Act::Next) => self.asked.push(Ask::Next),
             Some(Act::Toggle) => self.asked.push(Ask::Toggle),
+            Some(Act::Unfold) => self.unfolded = !self.unfolded,
             Some(Act::Pick(s)) => self.pick(s),
             None => {}
         }
@@ -595,7 +621,13 @@ impl View {
         let pause = if self.playing { "pause" } else { "paused" };
         let pause_color = if self.playing { ink::QUIET } else { ink::TITLE };
         let vol = format!("vol {:.0}", self.volume * 100.0);
-        let parts: [(&str, u32, bool, Option<Act>); 3] = [
+        let code = if self.unfolded {
+            ink::TITLE
+        } else {
+            ink::QUIET
+        };
+        let parts: [(&str, u32, bool, Option<Act>); 4] = [
+            ("C code", code, self.unfolded, Some(Act::Unfold)),
             (pause, pause_color, !self.playing, Some(Act::Toggle)),
             (&vol, ink::QUIET, false, None),
             ("N next", ink::TITLE, true, Some(Act::Next)),
@@ -776,7 +808,7 @@ fn clock(seconds: f64) -> String {
 fn controls_width(playing: bool, volume: f32) -> u16 {
     let pause = if playing { "pause" } else { "paused" };
     let vol = format!("vol {:.0}", volume * 100.0);
-    (pause.len() + 2 + vol.len() + 2 + "N next".len()) as u16
+    ("C code".len() + 2 + pause.len() + 2 + vol.len() + 2 + "N next".len()) as u16
 }
 
 fn foot_rows(stations: &[Selection], playing: bool, volume: f32, width: u16) -> u16 {

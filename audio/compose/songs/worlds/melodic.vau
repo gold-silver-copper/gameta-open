@@ -60,6 +60,13 @@
                '(notes (4 1) (5 1) (6 2) (9 2 hard) (7 1) (,end 1))))
   '(tune ,@a ,@b ,@a ,@c))
 
+; Feet and hands all over the bar.
+(op melodic-rush-pat () here
+  '(grid
+    (kick ,(kicks (pick 5 6 7) 'back))
+    (snare ,(pick "----X--x-xx-X-xx" "--x-X--xX-x-X-x-" "x--xX--x--xxX--x"))
+    (ride ,(pick "x-x-x-x-x-x-x-x-" "xx-xxx-xxx-xxx-x"))))
+
 (op themes () here
   (let way (progress rich))
   (let way2 (progress rich other))
@@ -82,7 +89,8 @@
                           (if (is bstyle 'pulse) '(pulse ,bpat (bottom (low (low (low other-way)))))
                             '(pulse ,bpat (roots (low (low (low other-way))))))))))
     (phrase melodic-groove (reel ,(pick 140 146 152) 0.2 ,(melodic-break)))
-    (phrase melodic-stomp (reel ,(pick 136 142 148) 0.2 ,(melodic-half)))))
+    (phrase melodic-stomp (reel ,(pick 136 142 148) 0.2 ,(melodic-half)))
+    (phrase melodic-rush (reel ,(pick 136 142 148) 0.2 ,(melodic-rush-pat)))))
 
 (op a-band (bpm) here
   '(players
@@ -99,13 +107,16 @@
 ; The bass hears what is done to the drums' tape, and answers each kind of cut.
 (op melodic-sub () here '(sub-under drums (loop deep)))
 
+; Three hard jobs, three ways of drumming: a switch is another drummer, half
+; as fast; an assault a rush; the finale the first break home.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop melodic-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop melodic-groove))
-  (if (is kind 'assault) '(loop melodic-groove)
-  (if (is kind 'relief) '(loop melodic-stomp)
+  (if (is kind 'switch) '(loop melodic-stomp)
+  (if (is kind 'assault) '(loop melodic-rush)
+  (if (is kind 'relief) '(half-time (loop melodic-stomp))
   (if (is kind 'bridge) '(loop melodic-stomp)
-    '(loop melodic-groove)))))))
+    '(loop melodic-groove))))))))
 
 (op melodic-comp () here
   (pick '(loop (pulse ,(melodic-comp-pat) way))
@@ -123,15 +134,15 @@
       '(lines (pad (loop (low way))))
       '(lines (pad (loop (low way))) (keys ,(melodic-comp)) (lead (far (take 4 theme)))))
   (if (is kind 'ride)
-    '(lines (bass (loop deep)) (pad (moving 0.5 (loop (low way)))) (keys ,(melodic-comp)) (lead (loop (developing changing 1 8 theme))))
+    '(lines (bass (loop deep)) (pad (moving 0.5 (loop (low way)))) (keys ,(melodic-comp)) (lead (loop (developed 8 theme))))
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (pad (moving 0.7 (loop way))) (keys ,(melodic-comp)))
   (if (is kind 'switch)
-    '(lines (bass ,(melodic-sub)) (pad (loop (low way))) (lead ,(melodic-sing)))
+    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (pad (loop (low way))) (lead ,(melodic-sing)))
   (if (is kind 'assault)
-    '(lines (bass ,(melodic-sub)) (keys (band-under drums ,(melodic-comp))))
+    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (loop (pulse "X-----x-----x---" way)))))
   (if (is kind 'relief)
-    '(lines (pad (moving 0.6 (loop (low way)))) (keys ,(melodic-comp)) (lead (far theme)))
+    '(lines (pad (moving 0.6 (loop (low way)))) (lead (far theme)))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (pad (loop (low way))) (keys (loop (wander 1 (pulse ,(melodic-comp-pat) way)))) (lead (far theme)))
   (if (is kind 'finale)
@@ -150,58 +161,32 @@
   (if (is kind 'switch) (melodic-cut-of 37 '(ways cycle staircase backwards (again 1/8)))
     (melodic-cut-of 53 '(ways cycle backwards (again 1/8) staircase))))))
 
-; Compositional form: lush opening, breathing relief, bridge, lyrical climax.
-(op melodic-act1 () here
-  (pick
-    '(part (scene ride plain ,(between 16 22))
-           (scene build plain ,(between 7 9))
-           (scene switch plain ,(between 18 24)))
-    '(part (scene ride plain ,(between 18 22))
-           (scene relief plain ,(between 14 18))
-           (scene build plain ,(between 7 9))
-           (scene switch plain ,(between 18 22)))
-    '(part (scene ride plain ,(between 16 20))
-           (scene switch plain ,(between 18 24)))
-    '(part (scene build plain ,(between 7 9))
-           (scene switch plain ,(between 18 22))
-           (scene ride plain ,(between 16 20)))
-    '(part (scene switch plain ,(between 18 22))
-           (scene relief plain ,(between 14 18))
-           (scene ride plain ,(between 16 20)))))
-
-(op melodic-mid () here
-  (pick
-    '(part (scene relief plain ,(between 14 18)))
-    '(part (scene relief plain ,(between 13 17))
-           (scene assault plain ,(between 14 18)))
-    '(part (scene assault plain ,(between 14 18))
-           (scene relief plain ,(between 13 17)))
-    '(part (scene build plain ,(between 7 9))
-           (scene assault plain ,(between 14 18))
-           (scene relief plain ,(between 13 17)))))
-
-(op melodic-act2 () here
-  (pick
-    '(part (scene build plain ,(between 7 9))
-           (scene finale plain ,(between 20 26)))
-    '(part (scene assault plain ,(between 14 18))
-           (scene finale plain ,(between 20 24)))
-    '(part (scene switch plain ,(between 18 22))
-           (scene relief plain ,(between 12 16))
-           (scene finale plain ,(between 20 24)))
-    '(part (scene ride plain ,(between 15 19))
-           (scene build plain ,(between 7 9))
-           (scene finale plain ,(between 20 24)))
-    '(part (scene finale plain ,(between 22 26)))))
+; Compositional form: lush opening, a drop, breathing, a lyrical climax.
+; Soon a first drop, and air right after it; then the other kind of drop,
+; one way or another, a bridge, and the break home.
+(op melodic-way-in () here
+  (pick '(part (scene ride plain ,(between 14 18)))
+        '(part (scene ride plain ,(between 14 18)) (scene build plain ,(between 7 9)))
+        '(part (scene build plain ,(between 7 9)))))
 
 (op form () here
-  (let open-how (pick 'fade 'alone 'fade))
-  (let br-how (pick 'back 'back 'gone))
-  (let end-how (pick 'fade 'alone 'tape))
+  (let first (pick 'switch 'assault))
+  (let second (if (is first 'switch) 'assault 'switch))
+  (let back-up (pick '(part (scene build plain ,(between 7 9)))
+                     '(part (scene ride plain ,(between 14 18)))
+                     '(part (scene ride plain ,(between 14 18)) (scene build plain ,(between 7 9)))))
+  (let last-way (pick '(part (scene build plain ,(between 7 9)))
+                      '(part (scene ,(pick 'switch 'assault) plain ,(between 15 19)))
+                      '(part (scene relief plain ,(between 13 17)) (scene build plain ,(between 7 9)))
+                      '(part)))
   '(scenes
-    (scene open ,open-how ,(between 13 17))
-    ,@(melodic-act1)
-    ,@(melodic-mid)
-    (scene bridge ,br-how ,(between 16 22))
-    ,@(melodic-act2)
-    (scene close ,end-how ,(between 13 17))))
+    (scene open ,(pick 'fade 'alone 'fade) ,(between 11 15))
+    ,@(melodic-way-in)
+    (scene ,first plain ,(between 15 18))
+    (scene relief plain ,(between 13 17))
+    ,@back-up
+    (scene ,second plain ,(between 15 19))
+    (scene bridge ,(pick 'back 'back 'gone) ,(between 14 18))
+    ,@last-way
+    (scene finale plain ,(between 20 26))
+    (scene close ,(pick 'fade 'alone 'tape 'cut) ,(between 12 16))))

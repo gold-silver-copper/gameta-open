@@ -22,6 +22,7 @@ use crate::pattern::score::{Cuts, Edit, Mark, Play, Stretch, Take};
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use std::rc::Rc;
 use synth::instruments::node::Drum;
+use synth::tape::{Bends, Cloud, Glide, Speed};
 
 type R<T> = Result<T, Refused>;
 
@@ -32,8 +33,11 @@ pub enum How {
     Runs,
     /// Slower and slower to a stop at the gesture's end (the curve's power).
     Brakes(f32),
-    /// At one speed, heard in long grains that keep the tape's pitch.
-    Smears,
+    /// By hand: at a speed that turns through a few points over the gesture
+    /// (a scratch), or a pitch that slides through them (a dive).
+    Moves(Speed),
+    /// At one speed, heard in grains that keep the tape's pitch.
+    Smears(Cloud),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,8 +95,14 @@ impl Read {
     /// How far past its slice's stroke the gesture's head is after `t`, if
     /// it has not braked (bars of the reel).
     fn reach(&self, t: Q) -> R<Q> {
+        let t = match self.how {
+            How::Moves(by) if self.whole > Q::ZERO => {
+                grained(self.whole.to_f64() * by.integral(t.over(self.whole)?.to_f64()))?
+            }
+            _ => t,
+        };
         let far = self.speed.scale(t)?;
-        let far = if self.cents == 0 || self.how == How::Smears {
+        let far = if self.cents == 0 || matches!(self.how, How::Smears(_)) {
             far
         } else {
             grained(far.to_f64() * (f64::from(self.cents) / 1200.0).exp2())?
@@ -143,8 +153,10 @@ impl Read {
     /// The same sound as a gesture of its own, begun where this window
     /// begins. (A braking head has no such place to begin at speed.)
     fn anew(&self, len: Q) -> R<Read> {
-        if matches!(self.how, How::Brakes(_)) {
-            return refuse("this tape is stopping already");
+        match self.how {
+            How::Brakes(_) => return refuse("this tape is stopping already"),
+            How::Moves(_) => return refuse("a hand is on this tape already"),
+            _ => {}
         }
         Ok(Read {
             from: self.start(len)?,
@@ -167,7 +179,7 @@ impl Read {
             return Ok(self.clone());
         }
         let whole = self.into == Q::ZERO && self.from == Q::ZERO && !self.back;
-        let own = if whole || matches!(self.how, How::Brakes(_)) {
+        let own = if whole || matches!(self.how, How::Brakes(_) | How::Moves(_)) {
             self.clone()
         } else {
             self.anew(len)?
@@ -252,15 +264,58 @@ const BRAKE: f32 = 1.6;
 
 /// The tape under the start of `m`, braked to a stop over all of it.
 pub fn braked(m: &Music, by: &At) -> R<Music> {
+    held(m, How::Brakes(BRAKE), by)
+}
+
+/// The most points a hand's way over a tape has: what a deck takes.
+pub const POINTS: usize = synth::tape::take::MOST_BENDS;
+
+/// `values` evenly over a gesture, as a deck's breakpoints.
+fn spread(values: &[f32]) -> Vec<(f32, f32)> {
+    let last = values.len().saturating_sub(1).max(1) as f32;
+    (values.iter().enumerate())
+        .map(|(i, v)| (i as f32 / last, *v))
+        .collect()
+}
+
+/// The tape under the start of `m` moved by hand: the head's speed through
+/// these factors, evenly over all of it (below nothing it turns back, but
+/// never past where it was put down).
+pub fn scratched(m: &Music, speeds: &[f32], by: &At) -> R<Music> {
+    let Ok(bends) = Bends::new(&spread(speeds)) else {
+        return refuse(format!(
+            "a hand goes through 2 to {POINTS} speeds, each -8 to 8"
+        ));
+    };
+    let way = Speed::Bend(bends);
+    if (0..=64).any(|k| way.integral(f64::from(k) / 64.0) < -1e-6) {
+        return refuse("a hand cannot pull tape back past where it was put down");
+    }
+    held(m, How::Moves(way), by)
+}
+
+/// The tape under the start of `m`, its pitch sliding through these
+/// semitones, evenly over all of it.
+pub fn slid(m: &Music, semis: &[f32], by: &At) -> R<Music> {
+    match Glide::new(&spread(semis)) {
+        Ok(g) => held(m, How::Moves(Speed::Glide(g)), by),
+        Err(_) => refuse(format!(
+            "a slide goes through 2 to {POINTS} pitches, 48 either way"
+        )),
+    }
+}
+
+/// The tape under the start of `m`, one gesture over all of it.
+fn held(m: &Music, how: How, by: &At) -> R<Music> {
     let first = m.events.iter().find_map(|e| match &e.what {
         What::Read(r) if e.at == Q::ZERO => Some((r, e.len)),
         _ => None,
     });
     let Some((r, len)) = first else {
-        return refuse("a brake wants tape running where it begins");
+        return refuse("this wants tape running where it begins");
     };
     let read = Read {
-        how: How::Brakes(BRAKE),
+        how,
         whole: m.len.0,
         ..r.anew(len)?
     };
@@ -278,14 +333,46 @@ pub fn each(m: &Music, how: impl Fn(&Read, Q) -> R<Read>) -> R<Music> {
     Ok(out)
 }
 
-/// Every read of `m` heard in grains.
-pub fn smeared(m: &Music) -> R<Music> {
+/// Every read of `m` heard in grains of `cloud`.
+pub fn smeared(m: &Music, cloud: Cloud) -> R<Music> {
     each(m, |r, len| {
         Ok(Read {
-            how: How::Smears,
+            how: How::Smears(cloud),
             ..r.anew(len)?
         })
     })
+}
+
+/// `m` heard through a shutter of as many equal cells as `mask` has letters:
+/// `X` open, `x` open for its first half, anything else shut.
+pub fn masked(m: &Music, mask: &str) -> R<Music> {
+    let cells: Vec<char> = mask.chars().filter(|c| *c != '|').collect();
+    if cells.is_empty() || cells.len() > 256 {
+        return refuse("a mask has 1 to 256 cells");
+    }
+    let cell = m.len.0.over(Q::bars(cells.len() as i64))?;
+    let mut out = Music::default();
+    let mut i = 0;
+    while let Some(c) = cells.get(i) {
+        let from = cell.times(i as i64)?;
+        // (Cells open side by side are one stretch of tape.)
+        let n = match c {
+            'X' => cells.iter().skip(i).take_while(|c| **c == 'X').count(),
+            _ => 1,
+        };
+        let to = cell.times((i + n) as i64)?;
+        match c {
+            'X' => out.then(&m.slice(from, to)?)?,
+            'x' => {
+                let half = from.plus(cell.over(Q::bars(2))?)?;
+                out.then(&m.slice(from, half)?)?;
+                out.then(&Music::rest(to.minus(half)?))?;
+            }
+            _ => out.then(&Music::rest(to.minus(from)?))?,
+        }
+        i += n;
+    }
+    Ok(out)
 }
 
 // ---- Letters -----------------------------------------------------------
@@ -432,6 +519,8 @@ pub fn edits(kind: &str, m: &Music) -> R<String> {
         let own: Vec<Event> = m.events.iter().filter(on).cloned().collect();
         for p in pieces(&own, Q::BAR)? {
             let of = match p.gesture() {
+                _ if matches!(p.read.how, How::Moves(Speed::Bend(_))) => "scratch",
+                _ if matches!(p.read.how, How::Moves(_)) => "dive",
                 Some(Gesture::Stop) => "brake",
                 Some(Gesture::Roll { .. }) => "roll",
                 Some(Gesture::Stutter { .. }) => "stutter",
@@ -479,12 +568,14 @@ pub fn edits(kind: &str, m: &Music) -> R<String> {
 }
 
 /// What can be done to a tape, as [`edits`] calls it.
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 12] = [
     "any",
     "brake",
     "roll",
     "stutter",
     "smear",
+    "scratch",
+    "dive",
     "backwards",
     "pitched",
     "crush",
@@ -492,44 +583,87 @@ pub const KINDS: [&str; 10] = [
     "hole",
 ];
 
+/// Every drum struck in `m`, live or under a head on a tape (or on the tape
+/// that one was copied from): when (bars), and how hard.
+pub fn strokes(m: &Music) -> R<Vec<(f64, Drum, f32)>> {
+    // (How finely a hand's way over a tape is followed, and a line met.)
+    const FINE: f64 = 1.0 / 256.0;
+    const HAIR: f64 = 1e-6;
+    let mut out = Vec::new();
+    for e in &m.events {
+        let r = match &e.what {
+            What::Hit { drum, vel, .. } => {
+                out.push((e.at.to_f64(), *drum, *vel));
+                continue;
+            }
+            What::Read(r) if !matches!(r.how, How::Smears(_)) => r,
+            _ => continue,
+        };
+        let (at, len) = (e.at.to_f64(), e.len.to_f64());
+        // (On its slice's line: that is where a head finds it.)
+        let own = strokes(&r.reel.music)?;
+        let own = own
+            .iter()
+            .map(|(s, d, v)| ((16.0 * s + 0.01).floor() / 16.0, *d, *v));
+        let cue = r.cue as f64 / 16.0;
+        if let How::Moves(_) = r.how {
+            let place = |t: f64| -> R<f64> {
+                let t = grained(if r.back { len - t } else { t })?;
+                Ok(cue + r.reach(r.into.plus(t)?)?.to_f64())
+            };
+            let own: Vec<_> = own.collect();
+            let mut was = place(0.0)?;
+            for (line, d, v) in &own {
+                if (line - was).abs() < HAIR {
+                    out.push((at, *d, *v));
+                }
+            }
+            let n = (len / FINE).ceil().max(1.0) as i64;
+            for k in 1..=n {
+                let t = (k as f64 * FINE).min(len);
+                let now = place(t)?;
+                for (line, d, v) in &own {
+                    let onward = was + HAIR < *line && *line <= now + HAIR;
+                    let back = now - HAIR <= *line && *line < was - HAIR;
+                    if (onward || back) && t < len - HAIR {
+                        out.push((at + t, *d, *v));
+                    }
+                }
+                was = now;
+            }
+            continue;
+        }
+        let speed = r.speed.to_f64().abs() * (f64::from(r.cents) / 1200.0).exp2();
+        let start = Q::sixteenths(r.cue).plus(r.start(e.len)?)?.to_f64();
+        for (line, d, v) in own {
+            let way = if r.onward() {
+                line - start
+            } else {
+                start - line
+            };
+            let when = way / speed.max(1e-6);
+            if when > -HAIR && when < len - HAIR {
+                out.push((at + when.max(0.0), d, v));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Ok(out)
+}
+
 /// Where one of `drums` is struck in `m`, live or under a head on a tape: a
 /// letter a sixteenth, `X` hard, `x`, `-` not.
 pub fn struck(drums: &[Drum], m: &Music) -> R<String> {
     let steps = m.len.0.times(16)?.floor().max(0) as usize;
     let mut force = vec![0.0f32; steps];
-    let mut hit = |at: f64, vel: f32| {
+    for (at, drum, vel) in strokes(m)? {
         // (A swung stroke is its own sixteenth's.)
         let i = (16.0 * at + 0.01).floor();
-        if i >= 0.0
+        if drums.contains(&drum)
+            && i >= 0.0
             && let Some(f) = force.get_mut(i as usize)
         {
             *f = f.max(vel);
-        }
-    };
-    for e in &m.events {
-        match &e.what {
-            What::Hit { drum, vel, .. } if drums.contains(drum) => hit(e.at.to_f64(), *vel),
-            What::Read(r) if r.how != How::Smears => {
-                let speed = r.speed.to_f64().abs() * (f64::from(r.cents) / 1200.0).exp2();
-                let start = Q::sixteenths(r.cue).plus(r.start(e.len)?)?.to_f64();
-                for s in &r.reel.music.events {
-                    let What::Hit { drum, vel, .. } = &s.what else {
-                        continue;
-                    };
-                    // (On its slice's line: that is where a head finds it.)
-                    let line = (16.0 * s.at.to_f64() + 0.01).floor() / 16.0;
-                    let way = if r.onward() {
-                        line - start
-                    } else {
-                        start - line
-                    };
-                    let when = way / speed.max(1e-6);
-                    if drums.contains(drum) && when > -1e-6 && when < e.len.to_f64() - 1e-6 {
-                        hit(e.at.to_f64() + when, *vel);
-                    }
-                }
-            }
-            _ => {}
         }
     }
     let mut out = String::new();
@@ -756,7 +890,7 @@ fn fine(q: Q) -> R<Q> {
 impl Piece {
     fn semis(&self) -> f32 {
         let cents = self.read.cents as f32 / 100.0;
-        if self.read.how == How::Smears || self.read.speed == Q::BAR {
+        if matches!(self.read.how, How::Smears(_)) || self.read.speed == Q::BAR {
             return cents;
         }
         (12.0 * self.read.speed.to_f64().abs().log2()) as f32 + cents
@@ -775,6 +909,24 @@ impl Piece {
                 part = Some(if r.back { (y, x) } else { (x, y) });
             }
             (r.reach(Q::ZERO)?, r.reach(r.whole)?, r.speed > Q::ZERO)
+        } else if let How::Moves(_) = r.how {
+            let of = |t: Q| -> R<f32> { Ok(t.over(r.whole)?.to_f64() as f32) };
+            let (x, y) = (of(r.into)?, of(r.into.plus(self.len)?)?);
+            if (x, y) != (0.0, 1.0) || r.back {
+                part = Some(if r.back { (y, x) } else { (x, y) });
+            }
+            // (All the tape the hand goes over, the furthest it gets.)
+            let start = r.reach(Q::ZERO)?;
+            let mut far = start;
+            for k in 1..=64 {
+                let at = r.reach(r.whole.scale(Q::bars(k).over(Q::bars(64))?)?)?;
+                far = if r.speed > Q::ZERO {
+                    far.max(at)
+                } else {
+                    far.min(at)
+                };
+            }
+            (start, far, r.speed > Q::ZERO)
         } else {
             let far = size(r.reach(self.stroke)?.minus(r.reach(Q::ZERO)?)?)?;
             let end = if r.onward() {
@@ -784,7 +936,7 @@ impl Piece {
             };
             (start, end, r.onward())
         };
-        if r.how == How::Smears && size(r.speed)? != Q::BAR {
+        if matches!(r.how, How::Smears(_)) && size(r.speed)? != Q::BAR {
             cross = Some(size(r.speed)?.to_f64() as f32);
         }
         // (Slices as they were cut, played at their own speed: the deck
@@ -794,7 +946,12 @@ impl Piece {
         } else {
             b == Q::ZERO && self.struck.is_none() && a.times(16)?.den() == 1
         };
-        let own = on_grid && sliced && size(r.speed)? == Q::BAR && r.cents == 0 && part.is_none();
+        let own = on_grid
+            && sliced
+            && size(r.speed)? == Q::BAR
+            && r.cents == 0
+            && part.is_none()
+            && !matches!(r.how, How::Moves(_));
         let reads = if own {
             None
         } else {
@@ -821,7 +978,10 @@ impl Piece {
         }
         match r.how {
             How::Brakes(power) => edits.push(Edit::Brake(power)),
-            How::Smears => edits.push(Edit::Smear),
+            How::Moves(Speed::Bend(b)) => edits.push(Edit::Bend(b)),
+            How::Moves(Speed::Glide(g)) => edits.push(Edit::Slide(g)),
+            How::Moves(_) => {}
+            How::Smears(cloud) => edits.push(Edit::Smear(cloud)),
             How::Runs => {}
         }
         Ok(Some(Play {
@@ -839,7 +999,15 @@ impl Piece {
             (How::Brakes(_), _) if !r.back => Gesture::Stop,
             (_, Some((strokes, Some(_), _))) => Gesture::Roll { strokes },
             (_, Some((strokes, None, _))) => Gesture::Stutter { strokes },
-            (How::Smears, _) => Gesture::Smear,
+            // (A hand turning the tape back; a pitch, where it ends.)
+            (How::Moves(Speed::Bend(_)), _) => Gesture::Reverse,
+            (How::Moves(Speed::Glide(g)), _) => Gesture::Repitch {
+                by: (g.points().iter()).fold(
+                    0.0,
+                    |far: f32, p| if p.1.abs() > far.abs() { p.1 } else { far },
+                ),
+            },
+            (How::Smears(_), _) => Gesture::Smear,
             _ if !r.onward() => Gesture::Reverse,
             _ if self.semis() != 0.0 => Gesture::Repitch { by: self.semis() },
             _ => return None,

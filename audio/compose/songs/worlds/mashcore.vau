@@ -73,6 +73,13 @@
                        (5 1) (4 1/2 short) (3 1/2 short) (,end 2))))
   '(tune ,@a ,@b ,@a ,@c))
 
+; Feet and hands all over the bar.
+(op mashcore-rush-pat () here
+  '(grid
+    (kick ,(kicks (pick 7 8) 'back))
+    (snare ,(pick "X-xxX-x-X-xxX-xx" "xxx-X-xxx-x-X-x-" "X---X-x-X-x-X-xx"))
+    (china "X-x-X-x-X-x-X-x-")))
+
 (op themes () here
   (let way (progress))
   (let way2 (progress other))
@@ -86,7 +93,8 @@
     (phrase deep (pulse ,jpat (roots (low (low (low way))))))
     (phrase other-deep (pulse ,jpat (roots (low (low (low other-way))))))
     (phrase mashcore-groove (reel ,(pick 150 156 162) 0.35 ,(mashcore-break)))
-    (phrase mashcore-stomp (reel ,(pick 146 154 160) 0.45 ,(mashcore-slam)))))
+    (phrase mashcore-stomp (reel ,(pick 146 154 160) 0.45 ,(mashcore-slam)))
+    (phrase mashcore-rush (reel ,(pick 146 154 160) 0.45 ,(mashcore-rush-pat)))))
 
 (op a-band (bpm) here
   '(players
@@ -103,12 +111,16 @@
 ; The bass hears what is done to the drums' tape, and answers each kind of cut.
 (op mashcore-sub () here '(sub-under drums (loop deep)))
 
+; Three hard jobs, three ways of drumming: a switch is another drummer, half
+; as fast; an assault a rush; the finale the first break home.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop mashcore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop mashcore-groove))
-  (if (is kind 'assault) '(loop mashcore-stomp)
-  (if (is kind 'relief) '(loop mashcore-stomp)
-    '(loop mashcore-groove))))))
+  (if (is kind 'switch) '(loop mashcore-stomp)
+  (if (is kind 'assault) '(loop mashcore-rush)
+  (if (is kind 'relief) '(half-time (loop mashcore-stomp))
+  (if (is kind 'bridge) '(loop mashcore-groove)
+    '(loop mashcore-groove))))))))
 
 (op mashcore-angular () here
   (pick '(loop (seq (take 1 theme) (take 1 (mirror theme)) (take 1 (backwards theme)) (take 1 (high theme))))
@@ -129,11 +141,11 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(mashcore-organ)) (pad (loop (pulse "X..x..X..x..X..." way))))
   (if (is kind 'switch)
-    '(lines (bass ,(mashcore-sub)) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
+    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
   (if (is kind 'assault)
     '(lines (bass ,(mashcore-sub)) (kick (kick-under drums gallop (low (low (roots way))))) (keys (band-under drums ,(mashcore-organ))))
   (if (is kind 'relief)
-    '(lines (bass (loop (roots (low (low (low way)))))) (keys ,(mashcore-organ)))
+    '(lines (bass (loop (roots (low (low (low way)))))) (keys (far (loop (high way)))))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(mashcore-organ)))
   (if (is kind 'finale)
@@ -152,61 +164,32 @@
   (if (is kind 'switch) (mashcore-cut-of 37 '(ways (stutter 8) threes backwards (again 1/16)))
     (mashcore-cut-of 53 '(ways (again 1/32) (roll 6 0.82 0) backwards (stutter 8)))))))
 
-; Compositional form: impatient, rapid-fire drawn arcs with frequent sharp scene jumps.
-(op mashcore-act1 () here
-  (pick
-    '(part (scene switch plain ,(between 9 11))
-           (scene build plain 6)
-           (scene assault plain ,(between 9 11)))
-    '(part (scene assault plain ,(between 9 11))
-           (scene ride plain ,(between 8 10))
-           (scene switch plain ,(between 9 11)))
-    '(part (scene switch plain ,(between 9 11))
-           (scene assault plain ,(between 9 11))
-           (scene relief plain 6)
-           (scene ride plain ,(between 8 10)))
-    '(part (scene ride plain ,(between 8 10))
-           (scene build plain 6)
-           (scene switch plain ,(between 9 11))
-           (scene assault plain ,(between 9 11)))))
-
-(op mashcore-mid () here
-  (pick
-    '(part (scene relief plain 6)
-           (scene assault plain ,(between 9 11)))
-    '(part (scene build plain 6)
-           (scene switch plain ,(between 9 11))
-           (scene relief plain 6))
-    '(part (scene build plain 6)
-           (scene assault plain ,(between 9 11))
-           (scene ride plain ,(between 8 10)))
-    '(part (scene relief plain 6))))
-
-(op mashcore-act2 () here
-  (pick
-    '(part (scene build plain 6)
-           (scene assault plain ,(between 10 12))
-           (scene finale plain ,(between 10 12)))
-    '(part (scene switch plain ,(between 9 11))
-           (scene build plain 6)
-           (scene assault plain ,(between 9 11))
-           (scene finale plain ,(between 10 12)))
-    '(part (scene assault plain ,(between 9 11))
-           (scene switch plain ,(between 9 11))
-           (scene finale plain ,(between 10 12)))
-    '(part (scene switch plain ,(between 9 11))
-           (scene relief plain 6)
-           (scene assault plain ,(between 10 12))
-           (scene finale plain ,(between 10 12)))))
+; Compositional form: impatient, sharp jumps.
+; Soon a first drop, and air right after it; then the other kind of drop,
+; one way or another, a bridge, and the break home.
+(op mashcore-way-in () here
+  (pick '(part (scene ride plain ,(between 8 10)))
+        '(part (scene ride plain ,(between 8 10)) (scene build plain ,(between 6 8)))
+        '(part (scene build plain ,(between 6 8)))))
 
 (op form () here
-  (let open-how (pick 'cold 'cold 'alone))
-  (let br-how (pick 'back 'gone 'back))
-  (let end-how (pick 'cut 'cut 'tape))
+  (let first (pick 'switch 'assault))
+  (let second (if (is first 'switch) 'assault 'switch))
+  (let back-up (pick '(part (scene build plain ,(between 6 8)))
+                     '(part (scene ride plain ,(between 8 10)))
+                     '(part (scene ride plain ,(between 8 10)) (scene build plain ,(between 6 8)))))
+  (let last-way (pick '(part (scene build plain ,(between 6 8)))
+                      '(part (scene ,(pick 'switch 'assault) plain ,(between 10 14)))
+                      '(part (scene relief plain ,(between 8 10)) (scene build plain ,(between 6 8)))
+                      '(part)))
   '(scenes
-    (scene open ,open-how ,(between 5 7))
-    ,@(mashcore-act1)
-    ,@(mashcore-mid)
-    (scene bridge ,br-how ,(between 9 11))
-    ,@(mashcore-act2)
-    (scene close ,end-how ,(between 5 7))))
+    (scene open ,(pick 'cold 'cold 'alone) ,(between 5 8))
+    ,@(mashcore-way-in)
+    (scene ,first plain ,(between 10 13))
+    (scene relief plain ,(between 8 10))
+    ,@back-up
+    (scene ,second plain ,(between 10 14))
+    (scene bridge ,(pick 'back 'back 'gone) ,(between 9 12))
+    ,@last-way
+    (scene finale plain ,(between 12 17))
+    (scene close ,(pick 'cut 'cut 'tape 'alone) ,(between 5 8))))

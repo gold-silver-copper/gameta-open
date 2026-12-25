@@ -12,7 +12,7 @@ use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::lane::Cue;
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Desk, Fit, Glide, Mark, Out, Part, Rigged, Role, Score, Sounding, Strip,
+    Bpm, Chain, Desk, Dubbed, Fit, Glide, Mark, Out, Part, Rigged, Role, Score, Sounding, Strip,
     Struck as Hit, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
@@ -1694,15 +1694,7 @@ fn taped(
         )));
     }
     // (In the order they are first heard: a take added later moves none.)
-    let mut decks: Vec<(Rc<Taken>, Vec<Event>)> = Vec::new();
-    for e in events {
-        if let What::Read(r) = &e.what {
-            match decks.iter_mut().find(|d| d.0.name == r.reel.name) {
-                Some(deck) => deck.1.push(e.clone()),
-                None => decks.push((r.reel.clone(), vec![e.clone()])),
-            }
-        }
-    }
+    let decks = reels(events);
     let mut out = Parts::new();
     for (i, (take, reads)) in decks.iter().enumerate() {
         let mut strip = p.strip()?;
@@ -1737,6 +1729,20 @@ fn taped(
         ));
     }
     Ok(out)
+}
+
+/// The reads of each reel, in the order the reels are first heard.
+fn reels(events: &[Event]) -> Vec<(Rc<Taken>, Vec<Event>)> {
+    let mut decks: Vec<(Rc<Taken>, Vec<Event>)> = Vec::new();
+    for e in events {
+        if let What::Read(r) = &e.what {
+            match decks.iter_mut().find(|d| d.0.name == r.reel.name) {
+                Some(deck) => deck.1.push(e.clone()),
+                None => decks.push((r.reel.clone(), vec![e.clone()])),
+            }
+        }
+    }
+    decks
 }
 
 /// A deck's level for a reel: as loud as its players would be at their
@@ -1895,7 +1901,7 @@ fn record(
     let mut players: Vec<Box<dyn Voice>> = Vec::new();
     let mut marks = Vec::new();
     let own: Vec<Event> = (take.music.events.iter())
-        .filter(|e| e.part.is_none())
+        .filter(|e| e.part.is_none() && !matches!(e.what, What::Read(_)))
         .cloned()
         .collect();
     if !own.is_empty() {
@@ -1908,6 +1914,37 @@ fn record(
         let (voice, struck) = drummed(&closed, kit, &own, clock, seed)?;
         players.push(Box::new(voice));
         marks = struck;
+    }
+    // (A copy: each tape that was cut, on a deck beside the machine.)
+    let reads: Vec<Event> = (take.music.events.iter())
+        .filter(|e| matches!(e.what, What::Read(_)))
+        .cloned()
+        .collect();
+    if !reads.is_empty() {
+        let struck = tape::strokes(&take.music)?;
+        let struck: Vec<(Q, Drum, f32)> = (struck.into_iter())
+            .map(|(at, d, v)| Ok((Q::bars((at * 768.0).round() as i64).over(Q::bars(768))?, d, v)))
+            .collect::<Result<_, Refused>>()?;
+        marks.extend(struck.iter().map(|(at, d, _)| (*at, mark(*d))));
+        for (i, (inner, reads)) in reels(&reads).into_iter().enumerate() {
+            let speed = inner.reel.or(p.tape).unwrap_or((song.bpm, 0.2));
+            let first = record(song, p, &inner, speed, plan)?;
+            // (What a copy does is heard in the copy: the band answers what
+            // is done to that.)
+            let deck = tape::deck(&first, &reads, Q::BAR, &mut Vec::new())?;
+            players.push(Box::new(Dubbed {
+                tape: Tape {
+                    take: first,
+                    grid: Q::sixteenths(1),
+                    phrases: deck.phrases,
+                    fit: Fit::Record,
+                    inside: true,
+                },
+                bpm: Bpm::whole(bpm)?,
+                crush: deck.crush,
+                struck: if i == 0 { struck.clone() } else { Vec::new() },
+            }));
+        }
     }
     // (Whoever is named plays as they do in the song, into the machine.)
     for q in &song.players {

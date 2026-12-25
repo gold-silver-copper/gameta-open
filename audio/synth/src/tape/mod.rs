@@ -52,7 +52,7 @@ pub use capture::{Capture, Tap, capture};
 pub use cut::{Captured, Heard, Material, Move, Phrase, Reach, Scale, Slice, Sounded, TapeBeat};
 pub use deck::Deck;
 pub use reel::{Reel, Span, TapeFrame};
-pub use take::{Bends, Brake, Cloud, Edges, Gate, Glide, Reader, Strokes, Take};
+pub use take::{Bends, Brake, Cloud, Edges, Gate, Glide, Reader, Speed, Strokes, Take};
 
 use crate::song::TimeError;
 
