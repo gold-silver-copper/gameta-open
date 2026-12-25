@@ -127,9 +127,9 @@
     (phrase turn ,(pr-both side (pick "X-------X-X-X---" "X---X-X-X-------" "----X---X---X---" "X-----X-X-----X-")))
     (phrase drum-roll (grid (timpani ,(pick "X-------X-------" "X---------------" "X-----X---------")) (,side ,(pick "x---x-x-xxxxxxxx" "--x-x-xxxxxxX---" "x-xxx-xxxxxxxxxx"))))
     (phrase march (seq (take 3 tread) turn (take 3 tread) drum-roll))
-    (phrase parade (seq (take 3 heavy) drum-roll (take 3 heavy) turn (take 3 tread) turn (take 3 heavy) drum-roll))
+    (phrase parade (seq (take 3 heavy) turn (take 3 heavy) drum-roll (take 3 tread) turn (take 3 heavy) drum-roll))
     ; (On its return it stops for a bar, and the tune goes on alone.)
-    (phrase homeward (seq ,@(pick '(s (take 3 heavy) (rest 4) (take 3 heavy) drum-roll) '(s (take 3 heavy) turn (take 2 heavy) (rest 4) drum-roll)) (take 3 tread) drum-roll (take 3 heavy) turn))))
+    (phrase homeward (seq ,@(pick '(s (take 3 heavy) (rest 4) (take 3 heavy) drum-roll) '(s (take 3 heavy) turn (take 2 heavy) (rest 4) drum-roll)) (take 3 tread) turn (take 3 heavy) drum-roll))))
 (op a-band () here
   '(players
     (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'pipes) (level ,(between -5 -1)) (room -6))
