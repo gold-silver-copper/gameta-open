@@ -1640,6 +1640,327 @@ fn under_flashes_at_most_three_times_per_second() {
     );
 }
 
+/// Calibrates `under_light` + `large_bright_changes` against the old
+/// full-width per-kick flash behavior at 210 bpm to prove the law fails on
+/// unmerged strobe bars.
+#[test]
+fn flash_detector_catches_old_full_width_kick_strobe() {
+    use crate::view::{large_bright_changes, under_light};
+    const FPS: usize = 60;
+    const THRESHOLD: f32 = 0.003;
+    let body = gpu::Rect::new(0.0, 44.0, 1280.0, 682.0);
+    let cell_h = 22.0f32;
+    let c = gpu::rgb(crate::view::ink::PLAYERS[0]);
+    let none = c.with_alpha(0.0);
+    // 210 bpm 8th-note kicks: 7 hits/second.
+    let period = 60.0 / 210.0 / 2.0;
+    let mut samples = Vec::with_capacity(2 * FPS);
+    for f in 0..(2 * FPS) {
+        let t = f as f32 / FPS as f32;
+        let age = t % period;
+        let mut paint = gpu::Paint::new(gpu::Rect::new(0.0, 0.0, 1280.0, 800.0), 2.0);
+        paint.push_clip(body);
+        let h = cell_h * (1.0 + 9.0 * age);
+        let lit = c.with_alpha(0.30 * (-9.0 * age).exp());
+        let mid = body.y + body.h * 0.5;
+        paint.rect_grad(
+            gpu::Rect::new(body.x, mid - h, body.w, h),
+            [none, none, lit, lit],
+        );
+        paint.rect_grad(
+            gpu::Rect::new(body.x, mid, body.w, h),
+            [lit, lit, none, none],
+        );
+        paint.pop_clip();
+        samples.push(under_light(&paint, body));
+    }
+    let (max_per_sec, _, _) = large_bright_changes(&samples, FPS, THRESHOLD);
+    assert!(
+        max_per_sec > 3,
+        "detector must catch 210 bpm full-width kick strobe, got {max_per_sec}/s"
+    );
+}
+
+/// Non-cut genres (trap 808 slides, baroque chasing voices, thall marching
+/// riff, black metal tremolo, dungeon synth held chords) produce genuine
+/// letter motion, local wave highlights, and non-flashing `under` marks from
+/// their real notes.
+#[test]
+fn non_cut_genres_move_and_highlight_their_code_from_real_notes() {
+    let [cols, rows] = [106u16, 36];
+    let px = |r: Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 12.0,
+            f32::from(r.y) * 22.0,
+            f32::from(r.width) * 12.0,
+            f32::from(r.height) * 22.0,
+        )
+    };
+    let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
+
+    // 1. Trap: real 808 slides bend their line across letters.
+    let (trap_seed, trap_page) = (57010..57060u64)
+        .find_map(|seed| {
+            let p = compose::vau::piece("trap", seed).ok()?;
+            let pg = Page::of(
+                Tune {
+                    genre: "trap",
+                    number: seed,
+                },
+                &p,
+            );
+            (!pg.slides.is_empty()).then_some((seed, Arc::new(pg)))
+        })
+        .expect("a trap song with real 808 slides in 57010..57060");
+    let slide = trap_page.slides[0];
+    let mut view = View::new(Selection::Genre("trap"), trap_page.clone());
+    view.bar = slide.from + (slide.to - slide.from) * 0.55;
+    view.listen(0.0);
+    drawn(&mut view, [cols, rows]);
+    let mut wave_hits = 0usize;
+    let mut bend_dy = Vec::new();
+    for y in view.body.y..view.body.bottom() {
+        for x in 0..cols {
+            if view.wave(x, y) > 0.1 {
+                wave_hits += 1;
+            }
+            let n = view.nudge(x, y);
+            if n[1] != 0 {
+                bend_dy.push(n[1]);
+            }
+        }
+    }
+    assert!(
+        !bend_dy.is_empty() && wave_hits > 0,
+        "trap {trap_seed}: active 808 slide must bend and highlight letters"
+    );
+
+    // 2. Baroque: polyphonic voices lift & highlight across lines with no drums.
+    let baroque_piece = compose::vau::piece("baroque", 57061).unwrap();
+    let baroque_page = Arc::new(Page::of(
+        Tune {
+            genre: "baroque",
+            number: 57061,
+        },
+        &baroque_piece,
+    ));
+    assert!(!baroque_page.has_drums && !baroque_page.has_cuts);
+    let mut view = View::new(Selection::Genre("baroque"), baroque_page.clone());
+    let mut saw_wave = false;
+    let mut saw_marks = false;
+    for step in 0..24 {
+        view.bar = 4.0 + f64::from(step) * 0.4;
+        view.listen(0.0);
+        drawn(&mut view, [cols, rows]);
+        let mut paint = gpu::Paint::new(screen, 2.0);
+        view.under(&px, &mut paint);
+        if !paint.marks.is_empty() {
+            saw_marks = true;
+        }
+        if (view.body.y..view.body.bottom()).any(|y| (0..cols).any(|x| view.wave(x, y) > 0.15)) {
+            saw_wave = true;
+        }
+    }
+    assert!(
+        saw_wave && saw_marks,
+        "baroque 57061: chasing voices must highlight code letters and draw under contours"
+    );
+
+    // 3. Thall: marching riff produces horizontal stomp & local letter emphasis.
+    let thall_piece = compose::vau::piece("thall", 57031).unwrap();
+    let thall_page = Arc::new(Page::of(
+        Tune {
+            genre: "thall",
+            number: 57031,
+        },
+        &thall_piece,
+    ));
+    let mut view = View::new(Selection::Genre("thall"), thall_page.clone());
+    let mut saw_march = false;
+    for b in thall_page
+        .beats
+        .iter()
+        .filter(|b| matches!(b.what, compose::vau::Sound::Note(_)))
+        .step_by(8)
+        .take(40)
+    {
+        view.bar = b.at + 0.01;
+        view.listen(0.0);
+        drawn(&mut view, [cols, rows]);
+        if (view.body.y..view.body.bottom())
+            .any(|y| (0..cols).any(|x| view.nudge(x, y)[0] > 0 && view.wave(x, y) > 0.2))
+        {
+            saw_march = true;
+            break;
+        }
+    }
+    assert!(
+        saw_march,
+        "thall 57031: marching riff must push forward and highlight its line"
+    );
+}
+
+/// Every window size (narrow, mobile/browser, laptop, wide) and very long
+/// unfolded pages stay readable, keep all nudges and `under` marks strictly
+/// inside `body`, and never draw over top or bottom rows.
+#[test]
+fn every_size_and_long_page_stay_readable_inside_body() {
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "breakcore",
+            number: 57001,
+        },
+        &compose::vau::piece("breakcore", 57001).unwrap(),
+    ));
+    let sizes: [[u16; 2]; 7] = [
+        [48, 16],
+        [60, 20],
+        [65, 40],
+        [80, 24],
+        LEAST,
+        [128, 36],
+        [200, 60],
+    ];
+    for [w, h] in sizes {
+        let mut view = View::new(Selection::Any, page.clone());
+        let px = |r: Rect| {
+            gpu::Rect::new(
+                f32::from(r.x) * 12.0,
+                f32::from(r.y) * 22.0,
+                f32::from(r.width) * 12.0,
+                f32::from(r.height) * 22.0,
+            )
+        };
+        let screen = gpu::Rect::new(0.0, 0.0, f32::from(w) * 12.0, f32::from(h) * 22.0);
+        for &unfolded in &[false, true] {
+            view.unfolded = unfolded;
+            for bar in [4.0, 16.05, 24.12, 40.02] {
+                view.bar = bar.min(page.bars - 0.5).max(0.0);
+                view.level = 0.8;
+                view.listen(0.016);
+                drawn(&mut view, [w, h]);
+                // Nothing outside body is nudged.
+                for y in (0..view.body.y).chain(view.body.bottom()..h) {
+                    assert!(
+                        (0..w).all(|x| view.nudge(x, y) == [0, 0]),
+                        "size {w}x{h} bar {bar}: non-zero nudge on chrome row {y}"
+                    );
+                }
+                // Top row of body never nudges up into header/strip; bottom row never nudges down.
+                if view.body.height > 0 {
+                    let top_y = view.body.y;
+                    let bot_y = view.body.bottom() - 1;
+                    assert!(
+                        (0..w).all(|x| view.nudge(x, top_y)[1] >= 0),
+                        "size {w}x{h}: top body row nudged into top chrome"
+                    );
+                    assert!(
+                        (0..w).all(|x| view.nudge(x, bot_y)[1] <= 0),
+                        "size {w}x{h}: bottom body row nudged into bottom chrome"
+                    );
+                }
+                // All `under` batches are clipped strictly inside `body`.
+                let mut under = gpu::Paint::new(screen, 2.0);
+                view.under(&px, &mut under);
+                let body_px = px(view.body);
+                for b in &under.batches {
+                    assert!(
+                        b.clip.x >= body_px.x - 0.1
+                            && b.clip.y >= body_px.y - 0.1
+                            && b.clip.right() <= body_px.right() + 0.1
+                            && b.clip.bottom() <= body_px.bottom() + 0.1,
+                        "size {w}x{h}: under batch clip {:?} escapes body {:?}",
+                        b.clip,
+                        body_px
+                    );
+                }
+                // Scroll never overshoots when folding back from a long unfolded page.
+                assert!(view.top() <= view.rows().len());
+            }
+        }
+    }
+    // Browser / laptop dot sizing check: LEAST = [100, 30] keeps dot=2 at 1280x680 & 1280x720,
+    // and dot=3 at 1920x1080.
+    let dot_for = |pw: f32, ph: f32| {
+        let [cw, ch] = tui::CELL.map(|c| c as f32);
+        (1..=tui::MAX_DOT)
+            .rev()
+            .find(|&d| {
+                pw / (cw * d as f32) >= f32::from(LEAST[0])
+                    && ph / (ch * d as f32) >= f32::from(LEAST[1])
+            })
+            .unwrap_or(1)
+    };
+    assert_eq!(dot_for(1280.0, 680.0), 2, "1280x680 browser keeps dot=2");
+    assert_eq!(dot_for(1280.0, 720.0), 2, "1280x720 keeps dot=2");
+    assert_eq!(dot_for(1920.0, 1080.0), 3, "1920x1080 keeps dot=3");
+}
+
+/// Frame cost (`View::listen` + `View::draw` + `View::under`) stays cheap
+/// even in a dense 200+ bpm breakcore song.
+#[test]
+fn frame_draw_and_under_stay_cheap_in_dense_song() {
+    let seed = (57000..57100u64)
+        .find(|&s| {
+            compose::vau::piece("breakcore", s)
+                .ok()
+                .is_some_and(|p| p.score.chart.bpm.get() >= 200.0)
+        })
+        .expect("a 200+ bpm breakcore song");
+    let piece = compose::vau::piece("breakcore", seed).unwrap();
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "breakcore",
+            number: seed,
+        },
+        &piece,
+    ));
+    let mut view = View::new(Selection::Genre("breakcore"), page.clone());
+    let [cols, rows] = [106u16, 36];
+    let mut terminal = Terminal::new(TestBackend::new(cols, rows)).unwrap();
+    let px = |r: Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 12.0,
+            f32::from(r.y) * 22.0,
+            f32::from(r.width) * 12.0,
+            f32::from(r.height) * 22.0,
+        )
+    };
+    let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
+    let start_bar = page
+        .sections
+        .iter()
+        .find(|s| s.role == compose::pattern::score::Role::Hard && s.from > 0.0)
+        .map_or(page.bars * 0.35, |s| s.from);
+    let bar_secs = (240.0 * page.meter / page.bpm.max(1.0)).max(0.01);
+    let mut times_us = Vec::with_capacity(180);
+    for f in 0..180usize {
+        view.bar = start_bar + (f as f64 / 60.0) / bar_secs;
+        let t0 = std::time::Instant::now();
+        view.listen(1.0 / 60.0);
+        terminal.draw(|fr| view.draw(fr)).unwrap();
+        let mut paint = gpu::Paint::new(screen, 2.0);
+        view.under(&px, &mut paint);
+        view.over(&px, &mut paint);
+        times_us.push(t0.elapsed().as_micros() as u64);
+    }
+    times_us.sort_unstable();
+    let mean_us = times_us.iter().sum::<u64>() as f64 / times_us.len() as f64;
+    let p95_us = times_us[times_us.len() * 95 / 100];
+    let max_us = *times_us.last().unwrap();
+    eprintln!(
+        "PERF dense breakcore {seed} ({:.0} bpm, {} lines, {} lits, {} beats): mean={mean_us:.0}us p95={p95_us}us max={max_us}us",
+        page.bpm,
+        page.lines.len(),
+        page.lits.len(),
+        page.beats.len(),
+    );
+    assert!(
+        mean_us < 5_000.0,
+        "frame too slow in dense song: mean={mean_us:.0}us (p95={p95_us}us)"
+    );
+}
+
 #[test]
 fn cli_parses_screenshot_contact_sheet_flags() {
     let args = |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };

@@ -21,8 +21,8 @@ use tui::ratatui::layout::Rect;
 use tui::ratatui::style::Modifier;
 
 /// The fewest columns and rows the page is laid out for: the font is as
-/// large as still gives this many.
-pub const LEAST: [u16; 2] = [100, 34];
+/// large as still gives this many (keeps dot=2 at 1280x720/browser and dot=3 at 1920x1080).
+pub const LEAST: [u16; 2] = [100, 30];
 /// How long a sounding expression takes to fade when it ends, and a step
 /// to fold away (bars).
 pub const FADE: f64 = 0.5;
@@ -140,17 +140,22 @@ pub struct View {
     scroll: f64,
     settled: bool,
     rows: Vec<Row>,
+    active_lits: Vec<usize>,
     glow: Vec<Vec<Glow>>,
     lit: Vec<(Pos, u32, Option<u8>)>,
     hits: Vec<(Rect, Act)>,
     /// How far each cell of the screen last drawn is off its place, row by
     /// row, and how many columns it has.
     pushed: (Vec<[i32; 2]>, u16),
+    /// Local melodic/riff/slide wave emphasis (0..255) per screen cell.
+    wave: (Vec<u8>, u16),
     /// Where on the screen each player is playing from now (by ink): the row,
     /// and the columns of the line lit brightest in it.
     places: Vec<Option<Place>>,
     /// The page's place on the screen when last drawn.
     pub body: Rect,
+    /// First row of the footer when last drawn.
+    foot_top: u16,
     /// Where the quiet form timeline and per-player level ticks were drawn.
     pub form_rect: Rect,
     pub meters_rect: Rect,
@@ -174,12 +179,15 @@ impl View {
             scroll: 0.0,
             settled: false,
             rows: Vec::new(),
+            active_lits: Vec::new(),
             glow: Vec::new(),
             lit: Vec::new(),
             hits: Vec::new(),
             pushed: (Vec::new(), 0),
+            wave: (Vec::new(), 0),
             places: Vec::new(),
             body: Rect::default(),
+            foot_top: 0,
             form_rect: Rect::default(),
             meters_rect: Rect::default(),
         }
@@ -226,6 +234,22 @@ impl View {
         &self.lit
     }
 
+    /// Fast lookup for whether `at` is a lit step letter.
+    pub fn lit_letter_at(&self, at: Pos) -> Option<(Pos, u32, Option<u8>)> {
+        let i = self.lit.binary_search_by_key(&at, |(p, ..)| *p).ok()?;
+        self.lit.get(i).copied()
+    }
+
+    /// Local melodic/riff/slide wave highlight (`0..1`) at screen cell `(x, y)`.
+    pub fn wave(&self, x: u16, y: u16) -> f32 {
+        let (cells, across) = &self.wave;
+        if x >= *across {
+            return 0.0;
+        }
+        let at = usize::from(y) * usize::from(*across) + usize::from(x);
+        f32::from(cells.get(at).copied().unwrap_or(0)) / 255.0
+    }
+
     /// The first row shown now.
     pub fn top(&self) -> usize {
         self.scroll.round().max(0.0) as usize
@@ -241,13 +265,14 @@ impl View {
         } else {
             LEAST[1] - 4
         };
+        let most = (self.rows.len() as f64 - f64::from(height) * 0.75).max(0.0);
         let target = self.target(height);
         if !self.settled || dt <= 0.0 {
             self.scroll = target;
             self.settled = true;
         } else {
             let k = 1.0 - (-f64::from(dt) * 5.0).exp();
-            self.scroll += (target - self.scroll) * k;
+            self.scroll = (self.scroll + (target - self.scroll) * k).clamp(0.0, most);
         }
     }
 
@@ -256,10 +281,10 @@ impl View {
     /// as is written or not yet folded away.
     fn lay_rows(&mut self) {
         let (page, bar) = (&self.page, self.bar);
-        let shifts = if self.unfolded {
-            &page.shifts
+        let (shifts, by_line) = if self.unfolded {
+            (&page.shifts, &page.shifts_at)
         } else {
-            &page.captions
+            (&page.captions, &page.captions_at)
         };
         self.rows.clear();
         for (l, line) in page.lines.iter().enumerate() {
@@ -267,12 +292,14 @@ impl View {
                 continue;
             }
             self.rows.push(Row::Line(l as u32));
-            for (k, s) in shifts.iter().enumerate() {
-                if s.under as usize != l {
-                    continue;
-                }
-                for r in 0..shown_rows(s, bar) {
-                    self.rows.push(Row::Shift(k as u32, r as u32));
+            if let Some(indices) = by_line.get(l) {
+                for &k in indices {
+                    let Some(s) = shifts.get(k as usize) else {
+                        continue;
+                    };
+                    for r in 0..shown_rows(s, bar) {
+                        self.rows.push(Row::Shift(k, r as u32));
+                    }
                 }
             }
         }
@@ -284,7 +311,12 @@ impl View {
     fn target(&self, height: u16) -> f64 {
         let page = &self.page;
         let bar = self.bar;
-        let now = || (page.lits.iter()).filter(move |l| l.from <= bar && bar < l.to && l.depth > 0);
+        let now = || {
+            self.active_lits
+                .iter()
+                .filter_map(|&i| page.lits.get(i))
+                .filter(move |l| bar < l.to && l.depth > 0)
+        };
         let busy = |o: &crate::page::Lit| now().filter(|l| o.holds(l.start)).count();
         let focus = now().max_by(|a, b| {
             (busy(a), a.from)
@@ -311,10 +343,29 @@ impl View {
             g.clear();
             g.resize(line.chars.len(), Glow::default());
         }
-        let on = |l: &&crate::page::Lit| l.from <= bar && bar < l.to + FADE;
-        let sounding = page.lits.iter().filter(on).filter(|l| bar < l.to);
-        let (lo, hi) = sounding.fold((u16::MAX, 0), |(a, b), l| (a.min(l.depth), b.max(l.depth)));
-        for lit in page.lits.iter().filter(on) {
+        self.active_lits.clear();
+        let started = page.lits.partition_point(|l| l.from <= bar);
+        let mut lo = u16::MAX;
+        let mut hi = 0u16;
+        for (i, lit) in page
+            .lits
+            .get(..started)
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+        {
+            if bar < lit.to + FADE {
+                self.active_lits.push(i);
+                if bar < lit.to {
+                    lo = lo.min(lit.depth);
+                    hi = hi.max(lit.depth);
+                }
+            }
+        }
+        for &i in &self.active_lits {
+            let Some(lit) = page.lits.get(i) else {
+                continue;
+            };
             let fade = if bar < lit.to {
                 1.0
             } else {
@@ -364,11 +415,11 @@ impl View {
         self.lit.clear();
         for steps in &page.steps {
             let at = steps.pos();
-            let around = page
-                .lits
+            let around = self
+                .active_lits
                 .iter()
-                .filter(|l| l.from <= bar && bar < l.to && l.holds(at))
-                .filter(|l| Some(l.depth) == steps.depth);
+                .filter_map(|&i| page.lits.get(i))
+                .filter(|l| bar < l.to && l.holds(at) && Some(l.depth) == steps.depth);
             let Some(lit) = around.max_by_key(|l| l.depth) else {
                 continue;
             };
@@ -394,6 +445,7 @@ impl View {
                 }
             }
         }
+        self.lit.sort_by_key(|(p, ..)| *p);
     }
 
     pub fn event(&mut self, event: &Event) {
@@ -488,18 +540,14 @@ impl View {
             area.width,
             area.height.saturating_sub(top_h + foot_h + bottom_gap),
         );
+        self.foot_top = area.bottom().saturating_sub(foot_h);
         self.head(buf, Rect::new(area.x, area.y, area.width, 1));
         self.strip(buf, Rect::new(area.x, area.y + 1, area.width, 1));
-        crate::draw::page(self, buf, self.body);
         self.push(area);
+        crate::draw::page(self, buf, self.body);
         self.foot(
             buf,
-            Rect::new(
-                area.x,
-                area.bottom().saturating_sub(foot_h),
-                area.width,
-                foot_h,
-            ),
+            Rect::new(area.x, self.foot_top, area.width, foot_h),
             stations,
         );
     }
@@ -533,7 +581,10 @@ impl View {
     fn push(&mut self, area: Rect) {
         self.places = self.playing_from(area);
         let (cells, _) = std::mem::take(&mut self.pushed);
-        self.pushed = (self.pushes(area, cells), area.width);
+        let (wave, _) = std::mem::take(&mut self.wave);
+        let (cells, wave) = self.pushes(area, cells, wave);
+        self.pushed = (cells, area.width);
+        self.wave = (wave, area.width);
     }
 
     /// [`View::places`]: of the lines lit for a player the one with the
@@ -563,10 +614,13 @@ impl View {
         best.into_iter().map(|b| b.1).collect()
     }
 
-    /// Behind the text: what is being done to the tape in one word as wide
-    /// as the page, moving as the cut does; the light of the strokes, and a
-    /// spark for each note from where it is on its player's line.
+    /// Behind the text: a slow-breathing merged percussion glow (never
+    /// flashing), small crisp sparks for hits and notes, real-note accents
+    /// for non-cut genres (sliding 808 curves, chasing fugue contours,
+    /// marching riff markers, held chord breath), and the current cut or
+    /// drop written calm and large behind the code.
     pub fn under(&self, px: &dyn Fn(Rect) -> gpu::Rect, paint: &mut gpu::Paint) {
+        use compose::vau::Sound;
         let page = &self.page;
         if page.bars <= 0.0 || self.body.height < 4 {
             return;
@@ -574,48 +628,128 @@ impl View {
         let body = px(self.body);
         let cell = px(Rect::new(self.body.x, self.body.y, 1, 1));
         let now = moving::Now::new(page, self.bar);
+        let bar_secs = now.bar_secs();
         let ink_of = |k: u8| gpu::rgb(ink::player(Some(k)));
         let place = |k: u8| self.places.get(usize::from(k)).copied().flatten();
         let row_y = |y: u16| px(Rect::new(self.body.x, y, 1, 1)).y;
         paint.push_clip(body);
-        // The light under whoever is heard, as loud as they are.
+
+        // 1. Quiet per-player line glow driven by real audio peak levels.
         for (k, p) in self.places.iter().enumerate() {
             let (Some((y, a, b)), Some(level)) = (p, self.player_levels.get(k)) else {
                 continue;
             };
             let r = px(Rect::new(*a, *y, b.saturating_sub(*a).max(1), 1));
             let c = gpu::rgb(ink::player(u8::try_from(k).ok()));
-            let lit = c.with_alpha(0.16 * level.clamp(0.0, 1.0).sqrt());
+            let lit = c.with_alpha(0.14 * level.clamp(0.0, 1.0).sqrt());
             let none = c.with_alpha(0.0);
             paint.rect_grad(gpu::Rect::new(r.x, r.y, r.w, r.h), [lit, none, none, lit]);
         }
-        let mut jolt = 0.0f32;
+
+        // 2. Slow, merged percussion swell: smooth C^1 attack and slow decay
+        //    over a 2.4s lookback so rapid 200+ bpm hits merge into a warm
+        //    steady glow instead of strobing the screen.
+        const SWELL_WIN: f64 = 2.4;
+        let sw_first = page
+            .beats
+            .partition_point(|b| b.at < self.bar - SWELL_WIN / bar_secs);
+        let sw_last = page.beats.partition_point(|b| b.at <= self.bar);
+        let mut inv = 1.0f32;
+        let mut w_sum = 0.0f32;
+        let mut y_acc = 0.0f32;
+        let mut rgb_acc = [0.0f32; 3];
+        for b in page.beats.get(sw_first..sw_last).unwrap_or_default() {
+            let weight = match b.what {
+                Sound::Kick => 0.65,
+                Sound::Snare => 0.24,
+                _ => continue,
+            };
+            let age = ((self.bar - b.at) * bar_secs).max(0.0) as f32;
+            // C^1 smooth kernel: zero value & slope at age=0, peaks ~1.0 at 0.36s, slow decay.
+            let rise = 1.0 - (-age / 0.18).exp();
+            let k = (2.65 * rise * rise * (-age / 0.65).exp()).clamp(0.0, 1.0);
+            let contrib = (weight * k).clamp(0.0, 0.95);
+            if contrib < 0.002 {
+                continue;
+            }
+            inv *= 1.0 - contrib;
+            let by = place(b.ink).map_or(body.y + body.h * 0.5, |p| row_y(p.0));
+            let enc = ink_of(b.ink).encoded();
+            y_acc += by * contrib;
+            rgb_acc[0] += enc[0] * contrib;
+            rgb_acc[1] += enc[1] * contrib;
+            rgb_acc[2] += enc[2] * contrib;
+            w_sum += contrib;
+        }
+        let swell = (1.0 - inv).clamp(0.0, 1.0);
+        if swell > 0.01 && w_sum > 0.0 {
+            let mid = (y_acc / w_sum) + cell.h * 0.5;
+            let r = ((rgb_acc[0] / w_sum).clamp(0.0, 1.0) * 255.0).round() as u32;
+            let g = ((rgb_acc[1] / w_sum).clamp(0.0, 1.0) * 255.0).round() as u32;
+            let b = ((rgb_acc[2] / w_sum).clamp(0.0, 1.0) * 255.0).round() as u32;
+            let c = gpu::rgb((r << 16) | (g << 8) | b);
+            let h = cell.h * (2.0 + 2.2 * swell);
+            let lit = c.with_alpha(0.095 * swell);
+            let none = c.with_alpha(0.0);
+            paint.rect_grad(
+                gpu::Rect::new(body.x, mid - h, body.w, h),
+                [none, none, lit, lit],
+            );
+            paint.rect_grad(
+                gpu::Rect::new(body.x, mid, body.w, h),
+                [lit, lit, none, none],
+            );
+        }
+
+        // 3. Crisp small sparks for hits and notes (tiny area: punchy, zero flashing).
+        let mut spark_budget = 64usize;
         for (b, age) in now.felt() {
-            use compose::vau::Sound;
+            if spark_budget == 0 {
+                break;
+            }
             let own = place(b.ink);
             let c = ink_of(b.ink);
             let y = own.map_or(body.y + body.h * 0.5, |p| row_y(p.0));
             match b.what {
                 Sound::Kick => {
-                    jolt = jolt.max((-9.0 * age).exp());
-                    // A bar of light that opens and is gone.
-                    let h = cell.h * (1.0 + 9.0 * age);
-                    let lit = c.with_alpha(0.30 * (-9.0 * age).exp());
-                    let none = c.with_alpha(0.0);
-                    let mid = y + cell.h * 0.5;
-                    let up = gpu::Rect::new(body.x, mid - h, body.w, h);
-                    let down = gpu::Rect::new(body.x, mid, body.w, h);
-                    paint.rect_grad(up, [none, none, lit, lit]);
-                    paint.rect_grad(down, [lit, lit, none, none]);
+                    if age > 0.30 {
+                        continue;
+                    }
+                    let Some((_, from, to)) = own else { continue };
+                    let r = px(Rect::new(
+                        from,
+                        self.body.y,
+                        to.saturating_sub(from).max(1),
+                        1,
+                    ));
+                    let x = r.x + r.w * b.at.rem_euclid(1.0) as f32;
+                    let w = (cell.w * (3.5 - 5.0 * age)).max(cell.w * 0.8);
+                    let a = 0.60 * (-8.0 * age).exp();
+                    paint.rect(
+                        gpu::Rect::new((x - w * 0.5).max(r.x), y + cell.h * 0.85, w, 2.5),
+                        c.with_alpha(a),
+                    );
+                    spark_budget = spark_budget.saturating_sub(1);
                 }
                 Sound::Snare => {
-                    jolt = jolt.max(0.7 * (-9.0 * age).exp());
-                    // The front of the ripple, both ways.
-                    let away = moving::RUNS * age * cell.h;
-                    let line = c.with_alpha(0.55 * (-6.0 * age).exp());
-                    for y in [y - away, y + cell.h + away] {
-                        paint.rect(gpu::Rect::new(body.x, y, body.w, 2.0), line);
+                    if age > 0.45 {
+                        continue;
                     }
+                    let away = moving::RUNS * age * cell.h;
+                    let a = 0.55 * (-6.0 * age).exp();
+                    let span = own.map_or((body.x + body.w * 0.15, body.w * 0.7), |(_, f, t)| {
+                        let r = px(Rect::new(f, self.body.y, t.saturating_sub(f).max(1), 1));
+                        (r.x, r.w.max(cell.w * 8.0))
+                    });
+                    let dash_w = (cell.w * 2.4).min(span.1 * 0.18).max(4.0);
+                    for i in 0..4u32 {
+                        let frac = (i as f32 + 0.5) / 4.0;
+                        let sx = span.0 + span.1 * frac - dash_w * 0.5;
+                        for sy in [y - away, y + cell.h + away] {
+                            paint.rect(gpu::Rect::new(sx, sy, dash_w, 2.0), c.with_alpha(a));
+                        }
+                    }
+                    spark_budget = spark_budget.saturating_sub(1);
                 }
                 Sound::Drum => {}
                 Sound::Note(pitch) => {
@@ -633,63 +767,222 @@ impl View {
                     } else {
                         0.5
                     };
-                    let x = r.x + r.w * b.at.rem_euclid(1.0) as f32;
-                    let rise = (0.4 + 5.0 * age * (0.5 + up)) * cell.h;
-                    let long = cell.w * (2.2 - 2.0 * age).max(0.4);
+                    let cycle = if !page.has_drums { 2.0 } else { 1.0 };
+                    let x = r.x + r.w * (b.at.rem_euclid(cycle) / cycle) as f32;
+                    let rise = (0.35 + 4.2 * age * (0.5 + up)) * cell.h;
+                    let long = cell.w * (2.2 - 1.8 * age).max(0.5);
                     paint.rect(
-                        gpu::Rect::new(x, y - rise, long, (cell.h * 0.16).max(2.0)),
-                        c.with_alpha(0.85 * (-3.2 * age).exp()),
+                        gpu::Rect::new(x, y - rise, long, (cell.h * 0.15).max(2.0)),
+                        c.with_alpha(0.75 * (-3.2 * age).exp()),
                     );
+                    spark_budget = spark_budget.saturating_sub(1);
                 }
             }
         }
-        self.large(body, &now, jolt, paint);
+
+        // 4. Real-note accents for genres without tape cuts (small area, smooth, zero flashing).
+        // 4a. Real 808 / guitar slides: smooth segmented pitch-bend curve along the line.
+        for s in now.slides() {
+            let Some((py, from, to)) = place(s.ink) else {
+                continue;
+            };
+            let r = px(Rect::new(from, py, to.saturating_sub(from).max(1), 1));
+            let span = (s.to - s.from).max(1e-6);
+            let p = ((self.bar - s.from) / span).clamp(0.0, 1.0) as f32;
+            let fade = if self.bar <= s.to {
+                (p / 0.15).min(1.0)
+            } else {
+                let past = ((self.bar - s.to) * bar_secs) as f32;
+                (1.0 - past / 0.15).clamp(0.0, 1.0)
+            };
+            if fade <= 0.02 {
+                continue;
+            }
+            let c = ink_of(s.ink).with_alpha(0.48 * fade);
+            let norm = (s.semis / 12.0).clamp(-1.0, 1.0);
+            let segs = 10usize;
+            let seg_w = (r.w / segs as f32).max(2.0);
+            for i in 0..segs {
+                let x = (i as f32 + 0.5) / segs as f32;
+                let edge = ((x - p + 0.25) / 0.5).clamp(0.0, 1.0);
+                let s_curve = edge * edge * (3.0 - 2.0 * edge);
+                let dy = -norm * cell.h * 0.85 * (0.25 + 0.75 * p) * s_curve;
+                paint.rect(
+                    gpu::Rect::new(
+                        r.x + i as f32 * seg_w,
+                        r.y + cell.h * 0.5 + dy,
+                        seg_w - 1.0,
+                        2.0,
+                    ),
+                    c,
+                );
+            }
+        }
+
+        // 4b. Polyphonic voice-chasing contour & counterpoint ties (e.g. baroque fugue)
+        //     and sustained held-chord breath (e.g. dungeon synth).
+        if !page.has_cuts {
+            let mut voice_heads: Vec<(f64, u8, f32, f32)> = Vec::new();
+            let mut held_drawn = [false; 16];
+            for (b, age) in now.melody() {
+                let Sound::Note(pitch) = b.what else { continue };
+                let Some((py, from, to)) = place(b.ink) else {
+                    continue;
+                };
+                let r = px(Rect::new(from, py, to.saturating_sub(from).max(1), 1));
+                let c = ink_of(b.ink);
+                let dur_s = (f64::from(b.len) * bar_secs) as f32;
+                // Sustained held chord / drone glow tightly hugging its line.
+                if b.len >= 0.45 && age <= dur_s + 0.35 {
+                    let slot = usize::from(b.ink);
+                    if let Some(done) = held_drawn.get_mut(slot)
+                        && !*done
+                    {
+                        *done = true;
+                        let attack = (age / 0.22).min(1.0);
+                        let release = if age <= dur_s {
+                            1.0
+                        } else {
+                            (1.0 - (age - dur_s) / 0.35).clamp(0.0, 1.0)
+                        };
+                        let breath = 0.7 + 0.3 * (age * 1.3).sin();
+                        let a = 0.075 * attack * release * breath;
+                        let lit = c.with_alpha(a);
+                        let none = c.with_alpha(0.0);
+                        let h = cell.h * 0.9;
+                        paint.rect_grad(
+                            gpu::Rect::new(r.x, r.y + cell.h * 0.5 - h, r.w, h),
+                            [none, none, lit, lit],
+                        );
+                        paint.rect_grad(
+                            gpu::Rect::new(r.x, r.y + cell.h * 0.5, r.w, h),
+                            [lit, lit, none, none],
+                        );
+                    }
+                }
+                if !page.has_drums && age <= 1.8 {
+                    let (low, high) =
+                        (page.reach.get(usize::from(b.ink)).copied()).unwrap_or((0.0, 0.0));
+                    let up = if high > low {
+                        ((pitch - low) / (high - low)).clamp(0.0, 1.0)
+                    } else {
+                        0.5
+                    };
+                    let nx = (b.at.rem_euclid(2.0) / 2.0) as f32;
+                    let x = r.x + r.w * nx;
+                    let py_off = (0.5 - up) * cell.h * 0.7;
+                    let fade = (age / 0.10).min(1.0) * (-1.4 * age).exp();
+                    let w = (cell.w * 2.6).min(r.w * 0.25).max(4.0);
+                    paint.rect(
+                        gpu::Rect::new(x, r.y + cell.h * 0.5 + py_off, w, 2.0),
+                        c.with_alpha(0.36 * fade),
+                    );
+                    if age < 0.85 {
+                        voice_heads.push((b.at, b.ink, x, r.y + cell.h * 0.5));
+                    }
+                } else if page.has_drums && age < 0.32 {
+                    // Marching riff step marker under its player's line.
+                    let nx = b.at.rem_euclid(1.0) as f32;
+                    let x = r.x + r.w * nx;
+                    let w = (cell.w * 2.8).min(r.w * 0.22).max(4.0);
+                    let fade = (-6.5 * age).exp();
+                    paint.rect(
+                        gpu::Rect::new(x, r.y + cell.h - 2.0, w, 2.0),
+                        c.with_alpha(0.45 * fade),
+                    );
+                }
+            }
+            // Counterpoint ties connecting voices that answer each other across lines.
+            if voice_heads.len() >= 2 {
+                // Keep at most one latest head per voice.
+                let mut per_voice: Vec<(f64, u8, f32, f32)> = Vec::new();
+                for &(at, ink, x, y) in voice_heads.iter().rev() {
+                    if !per_voice.iter().any(|v| v.1 == ink) {
+                        per_voice.push((at, ink, x, y));
+                    }
+                }
+                per_voice.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for pair in per_voice.windows(2) {
+                    if let [(t0, _, x0, y0), (t1, ink1, x1, y1)] = *pair {
+                        let gap_s = ((t1 - t0) * bar_secs) as f32;
+                        if gap_s > 0.05 && gap_s < 1.2 && (y1 - y0).abs() > cell.h * 0.5 {
+                            let top = y0.min(y1);
+                            let h = (y1 - y0).abs();
+                            let mx = (x0 + x1) * 0.5;
+                            let a = 0.18 * (1.0 - gap_s / 1.2);
+                            paint.rect(gpu::Rect::new(mx, top, 1.5, h), ink_of(ink1).with_alpha(a));
+                        }
+                    }
+                }
+            }
+        }
+
+        self.large(body, &now, swell, paint);
         paint.pop_clip();
     }
 
     /// The word written large behind the page: a drop's as it lands, else
-    /// the latest cut's, each letter where the cut puts it.
-    fn large(&self, body: gpu::Rect, now: &moving::Now, jolt: f32, paint: &mut gpu::Paint) {
+    /// the latest cut's, each letter where the cut puts it. Smoothly faded
+    /// in and out with calm opacity so it never flashes even on rapid cuts.
+    fn large(&self, body: gpu::Rect, now: &moving::Now, swell: f32, paint: &mut gpu::Paint) {
+        let bar_secs = now.bar_secs();
+        let tail_bars = 0.35 / bar_secs;
         let latest = self
-            .cuts()
-            .map(|(_, s)| (said(s), s))
+            .page
+            .captions
+            .iter()
+            .filter(|s| s.from <= self.bar && self.bar < s.to + tail_bars)
+            .map(|s| (said(s), s))
             .filter(|(s, _)| !moving::word(s).is_empty())
             .max_by(|a, b| a.1.from.total_cmp(&b.1.from));
+        let smoothstep = |t: f32| {
+            let t = t.clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
         let (said, word, color, p, fade) = match (now.landed(), &latest) {
-            (Some(age), _) if age < 0.6 => {
+            (Some(age), _) if age < 1.1 => {
                 let name = self.page.section(self.bar).unwrap_or("");
                 let name = name.split(' ').next().unwrap_or("");
                 let c = gpu::rgb(ink::TITLE);
+                let fade_in = smoothstep(age / 0.22);
+                let fade_out = smoothstep((1.1 - age) / 0.65);
                 (
                     String::new(),
                     name.to_owned(),
                     c,
                     0.0,
-                    0.6 * (1.0 - age / 0.6),
+                    0.75 * fade_in * fade_out,
                 )
             }
             (_, Some((said, s))) => {
                 let p = ((self.bar - s.from) / (s.to - s.from).max(1e-6)).clamp(0.0, 1.0);
+                let into_s = ((self.bar - s.from) * bar_secs).max(0.0) as f32;
+                let past_s = ((self.bar - s.to) * bar_secs).max(0.0) as f32;
+                let fade_in = smoothstep(into_s / 0.20);
+                let fade_out = smoothstep(1.0 - past_s / 0.35);
                 let c = gpu::rgb(ink::player(s.ink));
                 (
                     said.clone(),
                     moving::word(said).to_owned(),
                     c,
                     p as f32,
-                    1.0,
+                    fade_in * fade_out,
                 )
             }
             _ => return,
         };
+        if fade <= 0.01 {
+            return;
+        }
         let (w, h) = paint.measure_styled(&word, 1.0, 0.0);
         if w <= 0.0 || h <= 0.0 {
             return;
         }
-        let scale = (body.w * 0.92 / w).min(body.h * 0.55 / h);
-        let scale = scale * (1.0 + 0.06 * jolt);
+        let scale = (body.w * 0.88 / w).min(body.h * 0.40 / h);
+        let scale = scale * (1.0 + 0.025 * swell);
         let mut x = body.x + (body.w - w * scale) * 0.5;
         let y = body.y + (body.h - h * scale) * 0.5;
-        let color = color.with_alpha((0.10 + 0.14 * jolt) * fade);
+        let color = color.with_alpha(0.085 * fade);
         let n = word.chars().count();
         let row = moving::Row {
             ink: None,
@@ -702,7 +995,7 @@ impl View {
             let [dx, dy] = moving::cut(&said, p, row, c);
             // (As far as in the text, in dots of its own, but no further
             // than keeps it on the page.)
-            let off = |v: f32| (v / 8.0 * scale * 0.35).clamp(-body.h * 0.25, body.h * 0.25);
+            let off = |v: f32| (v / 8.0 * scale * 0.32).clamp(-body.h * 0.22, body.h * 0.22);
             x = paint.text_styled(
                 (x + off(dx), y + off(dy)),
                 ch.encode_utf8(&mut one),
@@ -713,18 +1006,29 @@ impl View {
         }
     }
 
-    /// [`View::push`]'s cells, in the room of the last ones.
-    fn pushes(&self, area: Rect, mut cells: Vec<[i32; 2]>) -> Vec<[i32; 2]> {
+    /// [`View::push`]'s cells and local wave emphasis, in the room of the last ones.
+    fn pushes(
+        &self,
+        area: Rect,
+        mut cells: Vec<[i32; 2]>,
+        mut wave: Vec<u8>,
+    ) -> (Vec<[i32; 2]>, Vec<u8>) {
+        let total = usize::from(area.width) * usize::from(area.height);
         cells.clear();
-        cells.resize(usize::from(area.width) * usize::from(area.height), [0, 0]);
+        cells.resize(total, [0, 0]);
+        wave.clear();
+        wave.resize(total, 0);
         let page = &self.page;
         let now = moving::Now::new(page, self.bar);
         let cuts: Vec<(usize, String, &Shift)> =
             self.cuts().map(|(k, s)| (k, said(s), s)).collect();
         if page.lines.is_empty() || (now.still() && cuts.is_empty()) {
-            return cells;
+            return (cells, wave);
         }
         let r = self.body;
+        if r.height == 0 || r.width == 0 {
+            return (cells, wave);
+        }
         let text = usize::from(crate::draw::margin_at(page, r) + GUTTER - area.x);
         let seen = || (r.y..r.bottom()).zip(self.rows.iter().skip(self.top()));
         // Whose line each is: whoever is lit brightest on it.
@@ -738,6 +1042,13 @@ impl View {
             seen().find(|(_, row)| own(row)).map(|(y, _)| f32::from(y))
         });
         let middle = f32::from(r.y) + f32::from(r.height) * 0.5;
+        // Pre-filter active notes/slides once per player.
+        let row_notes: Vec<moving::RowNotes> = (0..page.players.len())
+            .map(|k| {
+                u8::try_from(k)
+                    .map_or_else(|_| moving::RowNotes::default(), |ink| now.row_notes(ink))
+            })
+            .collect();
         for (y, row) in seen() {
             let (ink, from, to) = match *row {
                 Row::Line(l) => {
@@ -766,47 +1077,69 @@ impl View {
                 Row::Shift(k, _) => !self.unfolded && cut.0 == k as usize,
             };
             let all = now.row(here, middle, snare);
-            // (Only the line it is played from lifts with a tune.)
+            // (Only the line it is played from lifts/marches/bends with a player's notes.)
             let sings = ink
                 .and_then(|k| self.places.get(usize::from(k)).copied().flatten())
                 .is_some_and(|p| p.0 == y);
+            let notes = if sings {
+                ink.and_then(|k| row_notes.get(usize::from(k)))
+            } else {
+                None
+            };
             let first = usize::from(y - area.y) * usize::from(area.width);
+            let is_top = y == r.y;
+            let is_bottom = y + 1 == r.bottom();
             for c in from..to {
                 let x = text + c;
                 if x >= usize::from(area.width) {
                     break;
                 }
-                let lift = if sings { now.letter(here, c) } else { 0.0 };
-                let mut by = [all[0], all[1] + lift];
+                let ([lx, ly], glow) = notes.map_or(([0.0, 0.0], 0.0), |n| n.letter(here, c));
+                let mut by = [all[0] + lx, all[1] + ly];
                 for cut in cuts.iter().filter(|c| own(c)) {
                     let (_, said, s) = cut;
                     let p = ((self.bar - s.from) / (s.to - s.from).max(1e-6)) as f32;
                     let [dx, dy] = moving::cut(said, p.clamp(0.0, 1.0), here, c);
                     by = [by[0] + dx, by[1] + dy];
                 }
+                // Keep letters readable (never crossing over adjacent lines) and
+                // strictly inside `self.body` (never over top or bottom chrome rows).
+                by[0] = by[0].clamp(-40.0, 40.0);
+                by[1] = by[1].clamp(-38.0, 42.0);
+                if is_top {
+                    by[1] = by[1].max(0.0);
+                }
+                if is_bottom {
+                    by[1] = by[1].min(0.0);
+                }
+                if x == 0 {
+                    by[0] = by[0].max(0.0);
+                }
+                if x + 1 == usize::from(area.width) {
+                    by[0] = by[0].min(0.0);
+                }
                 if let Some(cell) = cells.get_mut(first + x) {
                     *cell = by.map(|v| v.round() as i32);
                 }
+                if glow > 0.0
+                    && let Some(slot) = wave.get_mut(first + x)
+                {
+                    *slot = (glow * 255.0).round().clamp(0.0, 255.0) as u8;
+                }
             }
         }
-        cells
+        (cells, wave)
     }
 
     /// The song's name and where it is.
     fn head(&self, buf: &mut Buffer, r: Rect) {
         let page = &self.page;
-        let mut x = r.x + 2;
         let title = if page.name.is_empty() {
             "vau"
         } else {
             page.name.as_str()
         };
-        x = put(buf, x, r.y, title, ink::TITLE, true, r.right());
-        if let Some(t) = page.tune {
-            let said = format!("   {} · {}", t.genre, t.number);
-            x = put(buf, x, r.y, &said, ink::QUIET, false, r.right());
-        }
-        let right = match page.section(self.bar.max(0.0)) {
+        let right_full = match page.section(self.bar.max(0.0)) {
             Some(s) if page.bars > 0.0 => {
                 format!(
                     "{s}   bar {} of {}",
@@ -816,16 +1149,54 @@ impl View {
             }
             _ => String::new(),
         };
+        let right_short = if page.bars > 0.0 {
+            format!(
+                "bar {}/{}",
+                self.bar.max(0.0).floor() as u64 + 1,
+                page.bars.ceil() as u64
+            )
+        } else {
+            String::new()
+        };
+        let title_w = title.chars().count() as u16;
+        let tune_said = page
+            .tune
+            .map(|t| format!("   {} · {}", t.genre, t.number))
+            .unwrap_or_default();
+        let tune_w = tune_said.chars().count() as u16;
+        let avail = r.width.saturating_sub(4);
+        let full_w = right_full.chars().count() as u16;
+        let short_w = right_short.chars().count() as u16;
+        let (show_tune, right) = if title_w + tune_w + 3 + full_w <= avail {
+            (true, right_full)
+        } else if title_w + 3 + full_w <= avail {
+            (false, right_full)
+        } else if title_w + 3 + short_w <= avail {
+            (false, right_short)
+        } else {
+            (false, String::new())
+        };
+        let right_w = right.chars().count() as u16;
+        let right_x = if right.is_empty() {
+            r.right()
+        } else {
+            r.right().saturating_sub(right_w + 2)
+        };
+        let left_lim = right_x.saturating_sub(2).min(r.right());
+        let mut x = r.x + 2;
+        x = put(buf, x, r.y, title, ink::TITLE, true, left_lim);
+        if show_tune && !tune_said.is_empty() {
+            x = put(buf, x, r.y, &tune_said, ink::QUIET, false, left_lim);
+        }
         let status = if !self.busy.is_empty() {
             self.busy.as_str()
         } else {
             self.note.as_str()
         };
-        let right_w = right.chars().count() as u16;
         let status_w = status.chars().count() as u16;
         if !status.is_empty() {
             let mid_start = x + 3;
-            let mid_end = r.right().saturating_sub(right_w + 4);
+            let mid_end = right_x.saturating_sub(2);
             if right.is_empty() || mid_start + status_w > mid_end {
                 let sx = r.right().saturating_sub(status_w + 2).max(mid_start);
                 put(buf, sx, r.y, status, ink::ALERT, true, r.right());
@@ -833,16 +1204,8 @@ impl View {
             }
             put(buf, mid_start, r.y, status, ink::ALERT, true, mid_end);
         }
-        if !right.is_empty() {
-            put(
-                buf,
-                r.right().saturating_sub(right_w + 2),
-                r.y,
-                &right,
-                ink::QUIET,
-                false,
-                r.right(),
-            );
+        if !right.is_empty() && right_x >= x + 1 {
+            put(buf, right_x, r.y, &right, ink::QUIET, false, r.right());
         }
     }
 
@@ -1018,15 +1381,17 @@ impl View {
                 }
             }
         }
-        let under = Rect::new(self.body.x, self.body.bottom(), self.body.width, 1);
-        let r = px(under);
-        let w = r.w * self.level.clamp(0.0, 1.0);
-        let y = r.y + r.h * 0.5;
-        let quiet = gpu::rgb(ink::PASSED).with_alpha(0.6);
-        paint.rect(
-            gpu::Rect::new(r.x + (r.w - w) * 0.5, y, w, (r.h / 11.0).max(1.0)),
-            quiet,
-        );
+        if self.body.bottom() < self.foot_top {
+            let under = Rect::new(self.body.x, self.body.bottom(), self.body.width, 1);
+            let r = px(under);
+            let w = r.w * self.level.clamp(0.0, 1.0);
+            let y = r.y + r.h * 0.5;
+            let quiet = gpu::rgb(ink::PASSED).with_alpha(0.6);
+            paint.rect(
+                gpu::Rect::new(r.x + (r.w - w) * 0.5, y, w, (r.h / 11.0).max(1.0)),
+                quiet,
+            );
+        }
     }
 
     pub fn status(&self) -> String {

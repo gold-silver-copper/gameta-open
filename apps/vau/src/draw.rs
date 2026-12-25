@@ -96,7 +96,7 @@ fn line(view: &View, buf: &mut Buffer, l: u32, (x, y): (u16, u16), right: u16) {
             line: l,
             col: c as u32,
         };
-        let (fg, bg, bold) = letter(view, line, at);
+        let (fg, bg, bold) = letter(view, line, at, (cx, y));
         // (The tape is out: the line is there, unlit.)
         let (fg, bg, bold) = if dark {
             (ink::mix(ink::PAPER, fg, 0.3), None, false)
@@ -105,7 +105,7 @@ fn line(view: &View, buf: &mut Buffer, l: u32, (x, y): (u16, u16), right: u16) {
         };
         set(buf, (cx, y), *ch, fg, bg, bold);
     }
-    if shown < line.chars.len() && shown > 0 {
+    if shown < line.chars.len() && shown > 0 && x + (shown as u16) < right {
         let caret = ink::mix(ink::PAPER, ink::SOUNDING, 0.5);
         set(buf, (x + shown as u16, y), '▏', caret, None, false);
     }
@@ -113,7 +113,7 @@ fn line(view: &View, buf: &mut Buffer, l: u32, (x, y): (u16, u16), right: u16) {
 
 /// A character's ink, its ground if it is a letter played now, and
 /// whether it is bold.
-fn letter(view: &View, line: &Line, at: Pos) -> (u32, Option<u32>, bool) {
+fn letter(view: &View, line: &Line, at: Pos, cell_at: (u16, u16)) -> (u32, Option<u32>, bool) {
     let c = at.col as usize;
     let class = line.class.get(c).copied().unwrap_or(Class::Space);
     let bar = view.bar as f32;
@@ -129,19 +129,23 @@ fn letter(view: &View, line: &Line, at: Pos) -> (u32, Option<u32>, bool) {
         (_, Some(who)) => ink::mix(base, ink::player(Some(who)), 0.45),
         _ => base,
     };
-    if let Some((_, _, who)) = view.lit_letters().iter().find(|(p, ..)| *p == at) {
+    if let Some((_, _, who)) = view.lit_letter_at(at) {
         let ch = line.chars.get(c).copied().unwrap_or(' ');
-        return played(ch, ink::player(*who));
+        return played(ch, ink::player(who));
     }
     let g = view.glow(at);
     if g.heat <= 0.0 || class == Class::Remark {
         return (base, None, false);
     }
-    let lit = ink::mix(base, ink::player(g.ink), 0.25 + 0.75 * g.heat);
+    let wave = view.wave(cell_at.0, cell_at.1);
+    let mut lit = ink::mix(base, ink::player(g.ink), 0.25 + 0.75 * g.heat);
+    if wave > 0.15 && class != Class::Open && class != Class::Close {
+        lit = ink::mix(lit, ink::TITLE, 0.55 * wave);
+    }
     (
         lit,
         None,
-        g.heat > 0.85 && class != Class::Open && class != Class::Close,
+        (g.heat > 0.85 || wave > 0.45) && class != Class::Open && class != Class::Close,
     )
 }
 
@@ -158,6 +162,9 @@ fn shift(
     let bar = view.bar;
     let who = ink::player(s.ink);
     let x = x + s.indent as u16;
+    if x >= right {
+        return;
+    }
     let state = if bar < s.from {
         0.35
     } else if bar < s.to {
@@ -188,7 +195,7 @@ fn shift(
             line,
             col: c as u32,
         };
-        let played = view.lit_letters().iter().any(|(p, ..)| *p == at);
+        let played = view.lit_letter_at(at).is_some();
         let (fg, bg, bold) = match played {
             true => self::played(*ch, who),
             false => (ink::mix(ink::TO_COME, who, 0.2 + 0.8 * state), None, false),

@@ -711,8 +711,24 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
                     .is_empty()
             })
             .map(|c| c.from + (c.to - c.from) * 0.35);
-        // Sheet 1: 6-frame sequence across a drop/active section (every 0.35 bars).
-        let mut drop_bars: Vec<f64> = (0..6).map(|k| drop_bar + f64::from(k) * 0.35).collect();
+        let slide_bar = p
+            .slides
+            .iter()
+            .find(|s| s.from >= 4.0)
+            .map(|s| (s.from - 0.1).max(0.0));
+        // Sheet 1: 6-frame sequence across a drop/active section (every 0.35 bars;
+        // for trap/slide songs, start right before an active 808 slide).
+        let seq_start = if genre == "trap" {
+            slide_bar.unwrap_or(drop_bar)
+        } else {
+            drop_bar
+        };
+        let step = if genre == "trap" && slide_bar.is_some() {
+            0.2
+        } else {
+            0.35
+        };
+        let mut drop_bars: Vec<f64> = (0..6).map(|k| seq_start + f64::from(k) * step).collect();
         drop_bars.sort_by(f64::total_cmp);
         let out1 = dir.join(format!("{slug}-{seed}-drop.png"));
         film_sheet(asked, tune, &drop_bars, &out1)?;

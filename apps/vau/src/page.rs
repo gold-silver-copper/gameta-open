@@ -196,14 +196,35 @@ pub struct Page {
     pub beats: Vec<Beat>,
     /// The lowest and the highest note of each player.
     pub reach: Vec<(f32, f32)>,
+    /// Real pitch slides/bends (808 glides, guitar bends) in real bars.
+    pub slides: Vec<Slide>,
+    /// Shift indices (`shifts`) anchored under each line `l`.
+    pub shifts_at: Vec<Vec<u32>>,
+    /// Caption indices (`captions`) anchored under each line `l`.
+    pub captions_at: Vec<Vec<u32>>,
+    /// Whether the song has percussion (`Kick`/`Snare`).
+    pub has_drums: bool,
+    /// Whether the song has named tape cuts.
+    pub has_cuts: bool,
 }
 
-/// A stroke or a note of player `ink` at bar `at`.
+/// A stroke or a note of player `ink` at bar `at`, lasting `len` real bars.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Beat {
     pub at: f64,
+    pub len: f32,
     pub ink: u8,
     pub what: compose::vau::Sound,
+}
+
+/// A real pitch slide (e.g. 808 glide or guitar bend) on player `ink`,
+/// moving `semis` semitones over real bars `from..to`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slide {
+    pub from: f64,
+    pub to: f64,
+    pub ink: u8,
+    pub semis: f32,
 }
 
 impl Default for Page {
@@ -224,6 +245,11 @@ impl Default for Page {
             players: Vec::new(),
             beats: Vec::new(),
             reach: Vec::new(),
+            slides: Vec::new(),
+            shifts_at: Vec::new(),
+            captions_at: Vec::new(),
+            has_drums: false,
+            has_cuts: false,
         }
     }
 }
@@ -300,16 +326,37 @@ impl Page {
             })
             .collect();
         let chords = song_chords(&piece.page, meter);
+        let (slides, durations) = score_gestures(&piece.score, &players, meter);
         let beats: Vec<Beat> = (piece.beats.iter())
             .filter_map(|b| {
                 let ink = players.iter().position(|p| *p == b.who)?;
+                let at = b.at / meter;
+                let len = match b.what {
+                    compose::vau::Sound::Note(_) => note_duration(&durations, ink, at),
+                    _ => 0.125,
+                };
                 Some(Beat {
-                    at: b.at / meter,
+                    at,
+                    len,
                     ink: u8::try_from(ink).ok()?,
                     what: b.what,
                 })
             })
             .collect();
+        let has_drums = beats.iter().any(|b| {
+            matches!(
+                b.what,
+                compose::vau::Sound::Kick | compose::vau::Sound::Snare
+            )
+        });
+        let has_cuts = short.iter().any(|s| {
+            let line: String = s
+                .rows
+                .first()
+                .map(|r| r.iter().collect())
+                .unwrap_or_default();
+            !crate::moving::word(&line).is_empty()
+        });
         let mut reach = vec![(f32::MAX, f32::MIN); players.len()];
         for b in &beats {
             if let (compose::vau::Sound::Note(p), Some(r)) =
@@ -318,6 +365,9 @@ impl Page {
                 *r = (r.0.min(p), r.1.max(p));
             }
         }
+        let line_count = chars.len();
+        let shifts_at = index_shifts(&shifts, line_count);
+        let captions_at = index_shifts(&short, line_count);
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
@@ -334,6 +384,11 @@ impl Page {
             players,
             beats,
             reach,
+            slides,
+            shifts_at,
+            captions_at,
+            has_drums,
+            has_cuts,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {
@@ -863,4 +918,121 @@ fn format_chord(chord: compose::vau::ground::Chord) -> String {
         _ => "",
     };
     format!("{name}{suffix}")
+}
+
+/// Groups shift indices by the line `under` they sit beneath.
+fn index_shifts(shifts: &[Shift], line_count: usize) -> Vec<Vec<u32>> {
+    let mut out = vec![Vec::new(); line_count];
+    for (k, s) in shifts.iter().enumerate() {
+        if let (Some(slot), Ok(idx)) = (out.get_mut(s.under as usize), u32::try_from(k)) {
+            slot.push(idx);
+        }
+    }
+    out
+}
+
+/// Extracts real pitch slides (`Slide`) and per-player `(at, len)` note
+/// durations (in real bars) from `score`.
+fn score_gestures(
+    score: &compose::pattern::score::Score,
+    players: &[String],
+    meter: f64,
+) -> (Vec<Slide>, Vec<Vec<(f64, f32)>>) {
+    use compose::pattern::score::{Part, Voiced};
+    use synth::instruments::node::band::Band;
+    let slots = crate::meter::slots_for(score, players);
+    let mut slides = Vec::new();
+    let mut durations: Vec<Vec<(f64, f32)>> = vec![Vec::new(); players.len()];
+    let mut push_slide = |ink: u8, at: f64, len: f64, glide: compose::pattern::score::Glide| {
+        let semis = glide.to() - glide.from();
+        if semis.abs() < 0.5 || len <= 0.0 {
+            return;
+        }
+        let from = (at + len * glide.start().to_f64()) / meter;
+        let to = (at + len * glide.end().to_f64()) / meter;
+        if to > from {
+            slides.push(Slide {
+                from,
+                to,
+                ink,
+                semis,
+            });
+        }
+    };
+    for (pi, (_, part)) in score.parts().iter().enumerate() {
+        let Some(slot) = slots.get(pi).copied().flatten() else {
+            continue;
+        };
+        let Ok(ink) = u8::try_from(slot) else {
+            continue;
+        };
+        let dur_slot = durations.get_mut(usize::from(slot));
+        match part {
+            Part::Guitars(g) => {
+                for n in &g.notes {
+                    let (at, len) = (n.at.to_f64(), n.len.to_f64());
+                    if let Some(d) = dur_slot.as_deref_mut() {
+                        d.push((at / meter, (len / meter) as f32));
+                    }
+                    if let Some(glide) = n.v.glide {
+                        push_slide(ink, at, len, glide);
+                    }
+                }
+            }
+            Part::Pads(p) => {
+                for n in &p.notes {
+                    if let Some(d) = dur_slot.as_deref_mut() {
+                        d.push((n.at.to_f64() / meter, (n.len.to_f64() / meter) as f32));
+                    }
+                }
+            }
+            Part::Wobble(w) => {
+                for n in &w.notes {
+                    if let Some(d) = dur_slot.as_deref_mut() {
+                        d.push((n.at.to_f64() / meter, (n.len.to_f64() / meter) as f32));
+                    }
+                }
+            }
+            Part::Voiced { voice, .. } => {
+                if let Some(d) = dur_slot.as_deref_mut() {
+                    for (at, len, _) in voice.placed() {
+                        d.push((at.to_f64() / meter, (len.to_f64() / meter) as f32));
+                    }
+                }
+                if let Some(band) = voice.any().downcast_ref::<Voiced<Band>>() {
+                    for n in &band.notes {
+                        if let Some(glide) = n.v.glide {
+                            push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
+                        }
+                    }
+                }
+            }
+            Part::Kit(_) | Part::Tape { .. } => {}
+        }
+    }
+    slides.sort_by(|a, b| a.from.total_cmp(&b.from));
+    for d in &mut durations {
+        d.sort_by(|a, b| a.0.total_cmp(&b.0));
+    }
+    (slides, durations)
+}
+
+/// Looks up the real duration (bars) of a note of player `ink` starting at `at`.
+fn note_duration(durations: &[Vec<(f64, f32)>], ink: usize, at: f64) -> f32 {
+    let Some(list) = durations.get(ink) else {
+        return 0.25;
+    };
+    let i = list.partition_point(|(t, _)| *t < at - 0.03);
+    let mut best: Option<(f64, f32)> = None;
+    for &(t, len) in list.get(i..).unwrap_or_default().iter().take(6) {
+        let diff = (t - at).abs();
+        if diff <= 0.04 {
+            if best.is_none_or(|(bd, _)| diff < bd) {
+                best = Some((diff, len));
+            }
+        } else if t > at + 0.04 {
+            break;
+        }
+    }
+    best.map_or(0.25, |(_, len)| len.max(0.05))
 }
