@@ -55,7 +55,7 @@
     0)))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
-  (if (is kind 'drone) '(lines (guitars (loop (pulse "X---------------|----------------" void-drone))) (held (loop (low way))))
+  (if (is kind 'drone) '(lines (guitars (far (loud -5 (loop (pulse "X---------------|----------------" (roots void-drone)))))) (held (loop (low way))))
   ; Before it all: the riff through a wall, and nothing under it.
   (if (is kind 'before) '(lines (guitars (far (loop (slowed riff)))) (held (far (loop (low way)))))
   (if (is kind 'gasps) '(lines (guitars (far (loop (gasped riff)))) (bass (loop (gasped deep))) (sub (loop (gasped deep))) (held (loop way)))
@@ -81,7 +81,7 @@
 (op form () here
   (let away (pick 'away 'away 'gone))
   (let start (pick '(s (scene drone open 0.3 ,(between 10 16) home))
-                   '(s (scene before open 0.68 ,(between 10 16) home))
+                   '(s (scene before open 0.45 ,(between 10 16) home))
                    '(s (scene drone open 0.27 ,(between 6 10) home) (scene gasps quiet 0.58 ,(between 10 14) home))))
   (let one (pick '(s (scene heavy full 0.9 ,(between 18 26) home) (scene void still 0.3 ,(between 12 18) home))
                  '(s (scene climb rise 0.6 ,(between 7 10) home) (scene heavy full 0.92 ,(between 16 22) home) (scene void still 0.28 ,(between 10 16) home))))
