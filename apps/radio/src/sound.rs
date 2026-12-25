@@ -34,9 +34,6 @@ pub const BUCKETS: usize = 2_000;
 pub const NO_DUCK: u64 = u64::MAX;
 /// What the two threads tell the rest of the program, and are told.
 pub struct Stats {
-    pub clock: Instant,
-    pub signal: AtomicU64,
-    pub after: AtomicU64,
     /// Engine frames rendered (the engine's clock: it stands still while
     /// paused).
     pub frames: AtomicU64,
@@ -113,9 +110,6 @@ pub const DUCKS: usize = 4;
 impl Stats {
     pub fn new(gain: f32) -> Arc<Stats> {
         Arc::new(Stats {
-            clock: Instant::now(),
-            signal: AtomicU64::new(0),
-            after: AtomicU64::new(NO_DUCK),
             frames: AtomicU64::new(0),
             heard: AtomicU64::new(0),
             output_lag: AtomicU64::new(0),
@@ -194,7 +188,6 @@ impl Stats {
 
     /// Dip the sound around a song swap; the oldest scheduled dip gives way.
     pub fn duck(&self, at: u64) {
-        self.after.store(at, Ordering::Release);
         let k = self.duck_next.fetch_add(1, Ordering::Relaxed) as usize % DUCKS;
         if let Some(d) = self.ducks.get(k) {
             d.store(at, Ordering::Release);
@@ -426,25 +419,6 @@ impl Tap {
             }
         }
         if let Some(at) = at {
-            let after = s.after.load(Ordering::Acquire);
-            if at > after {
-                let from = at.saturating_sub(n as u64 / 2);
-                if let Some(i) = head.chunks_exact(2).enumerate().find_map(|(i, f)| {
-                    (from + i as u64 >= after && f.iter().any(|x| x.abs() >= 0.001)).then_some(i)
-                }) {
-                    s.signal.store(
-                        began.duration_since(s.clock).as_micros() as u64
-                            + (1e6 * i as f64 / self.rate) as u64,
-                        Ordering::Release,
-                    );
-                    let _ = s.after.compare_exchange(
-                        after,
-                        NO_DUCK,
-                        Ordering::AcqRel,
-                        Ordering::Relaxed,
-                    );
-                }
-            }
             s.heard.store(at, Ordering::Release);
         }
         if !tail.is_empty() {

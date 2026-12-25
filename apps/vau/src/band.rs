@@ -85,7 +85,7 @@ pub fn style_stats() -> (u64, u64) {
 }
 
 /// Style name of `genre` song `number`, when the book exposes one.
-/// Only called on the conductor thread (never the audio or window threads).
+/// Called by the conductor, not by the audio callback or drawing code.
 pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
     if let Ok(cache) = STYLES.lock()
         && let Some(hit) = cache
@@ -158,8 +158,10 @@ impl radio::Band for Selection {
     }
 }
 
+/// A scored song on the writer. On a browser this survives across timer
+/// turns, so the window and audio need not wait for a whole capture.
 pub struct Plan {
-    pub tune: Tune,
+    tune: Tune,
     piece: compose::vau::Piece,
     layout: Option<(Page, u64)>,
     wrote: u64,
@@ -184,11 +186,7 @@ impl Tune {
     /// The song: its piece, its page laid out, and lowered for the engine
     /// (with lock-free per-player peak meters when `scopes` is true); and how
     /// long each phase took (ms).
-    pub fn write(
-        self,
-        scopes: bool,
-        tapes: &mut compose::pattern::lower::Tapes,
-    ) -> Result<radio::Written<Page>, String> {
+    pub fn write(self, scopes: bool, tapes: &mut Tapes) -> Result<radio::Written<Page>, String> {
         self.prepare()?.finish(scopes, tapes)
     }
 }

@@ -40,32 +40,16 @@ pub struct App {
 
 /// The radio started on `tune`, and its page waiting for the first song.
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
-    if tune.number == 58999 && device == &Device::Null(None) {
-        probe()?;
-        std::process::exit(0);
-    }
-    if tune.number == 58998 && device == &Device::Null(None) {
-        memory_probe()?;
-        switching()?;
-        std::process::exit(0);
-    }
     crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let finish = move |plan: &mut crate::band::Plan, active: &std::sync::atomic::AtomicBool| {
-        let tune = plan.tune;
-        let std::task::Poll::Ready(w) = plan.advance(&mut tapes, active)? else {
-            return Ok(std::task::Poll::Pending);
-        };
-        println!(
-            "WRITE {} {} {:?} late {}",
-            tune.genre,
-            tune.number,
-            w.took,
-            w.song.latency()
-        );
-        Ok(std::task::Poll::Ready(w))
-    };
-    let live = radio::live::start_staged(tune, opening, device, ear, Tune::prepare, finish)?;
+    let live = radio::live::start_staged(
+        tune,
+        opening,
+        device,
+        ear,
+        Tune::prepare,
+        move |plan, active| plan.advance(&mut tapes, active),
+    )?;
     let mut view = View::new(opening.selection, Arc::new(Page::default()));
     view.volume = opening.gain;
     view.playing = !opening.paused;
@@ -280,160 +264,4 @@ fn tick(live: &mut Live, v: &mut View, dt: f32) {
         let p = crate::meter::take_peak(k);
         *level = if v.playing { p.max(*level * fall) } else { 0.0 };
     }
-}
-
-fn probe() -> Result<(), String> {
-    use std::{thread::sleep, time::Duration};
-    use web_time::Instant;
-    for selection in Selection::all() {
-        let opening = Opening {
-            gain: 0.8,
-            paused: false,
-            selection,
-        };
-        let mut a = start(selection.tune(58000), &opening, &Device::Null(None))?;
-        let stats = a.live.as_ref().unwrap().stats.clone();
-        for seq in ["n", "n", "nnn", "gn"] {
-            let old = a.view.page.tune;
-            if old.is_some() {
-                let turns = if selection.name() == "breakcore" {
-                    390
-                } else {
-                    42
-                };
-                for _ in 0..turns {
-                    tui::App::frame(&mut a, 0.016);
-                    sleep(Duration::from_millis(16));
-                }
-            }
-            let now = Instant::now();
-            let stamp = now.duration_since(stats.clock).as_micros() as u64;
-            let mut page = None;
-            let mut keys = seq.chars();
-            for k in 0..700 {
-                if k % 2 == 0
-                    && let Some(c) = keys.next()
-                {
-                    a.view.key(tui::crossterm::event::KeyCode::Char(c), false);
-                }
-                tui::App::frame(&mut a, 0.016);
-                if a.view.page.tune != old && page.is_none() {
-                    page = Some(now.elapsed().as_millis());
-                }
-                let sig = stats.signal.load(Ordering::Acquire);
-                if page.is_some() && sig > stamp {
-                    println!(
-                        "PROBE {} {seq} {old:?} -> {:?}: signal {} page {} underruns {}",
-                        selection.name(),
-                        a.view.page.tune,
-                        (sig - stamp) / 1000,
-                        page.unwrap(),
-                        a.underruns()
-                    );
-                    break;
-                }
-                sleep(Duration::from_millis(16));
-            }
-            println!("DONE {} {seq} {}", selection.name(), a.report());
-        }
-    }
-    Ok(())
-}
-
-fn memory_probe() -> Result<(), String> {
-    use std::{thread::sleep, time::Duration};
-    use web_time::Instant;
-    let opening = Opening {
-        gain: 0.8,
-        paused: false,
-        selection: Selection::Any,
-    };
-    let mut a = start(opening.selection.tune(58100), &opening, &Device::Null(None))?;
-    let began = Instant::now();
-    let mut previous = None;
-    for i in 0..=210 {
-        if i > 0 {
-            a.view.key(tui::crossterm::event::KeyCode::Char('n'), false);
-        }
-        loop {
-            tui::App::frame(&mut a, 0.016);
-            if previous != a.view.page.tune
-                && a.live
-                    .as_ref()
-                    .unwrap()
-                    .now()
-                    .is_some_and(|(_, bar)| bar >= 0.03)
-            {
-                break;
-            }
-            if began.elapsed() > Duration::from_secs(180) {
-                return Err(format!("time cap {i} {}", a.report()));
-            }
-            sleep(Duration::from_millis(16));
-        }
-        if let (Some(old), Some(new)) = (previous, a.view.page.tune) {
-            assert_ne!(old.genre, new.genre);
-        }
-        previous = a.view.page.tune;
-        if i % 10 == 0 {
-            println!(
-                "MEM {i} {:.1}s {}",
-                began.elapsed().as_secs_f64(),
-                a.report()
-            );
-        }
-    }
-    Ok(())
-}
-
-fn switching() -> Result<(), String> {
-    use std::{thread::sleep, time::Duration};
-    use web_time::Instant;
-    for selection in [Selection::Any, Selection::Genre("trap")] {
-        let opening = Opening {
-            gain: 0.8,
-            paused: false,
-            selection,
-        };
-        let mut a = start(selection.tune(58001), &opening, &Device::Null(None))?;
-        let stats = a.live.as_ref().unwrap().stats.clone();
-        let start_time = Instant::now();
-        while stats.writes.load(Ordering::Relaxed) < 3 || stats.signal.load(Ordering::Relaxed) == 0
-        {
-            tui::App::frame(&mut a, 0.016);
-            sleep(Duration::from_millis(16));
-            if start_time.elapsed() > Duration::from_secs(30) {
-                return Err(format!("warm-up timeout {}", a.report()));
-            }
-        }
-        for c in ['g', 'n'] {
-            let old = a.view.page.tune;
-            let now = Instant::now();
-            let stamp = now.duration_since(stats.clock).as_micros() as u64;
-            a.view.key(tui::crossterm::event::KeyCode::Char(c), false);
-            let mut page = None;
-            loop {
-                tui::App::frame(&mut a, 0.016);
-                let signal = stats.signal.load(Ordering::Relaxed);
-                if a.view.page.tune != old && page.is_none() {
-                    page = Some(now.elapsed().as_millis());
-                }
-                if page.is_some() && signal > stamp {
-                    println!(
-                        "SWITCH {c} {old:?} to {:?} signal {} page {} underruns {}",
-                        a.view.page.tune,
-                        (signal - stamp) / 1000,
-                        page.unwrap(),
-                        a.underruns()
-                    );
-                    break;
-                }
-                if now.elapsed() > Duration::from_secs(15) {
-                    return Err(format!("key timeout {}", a.report()));
-                }
-                sleep(Duration::from_millis(16));
-            }
-        }
-    }
-    Ok(())
 }

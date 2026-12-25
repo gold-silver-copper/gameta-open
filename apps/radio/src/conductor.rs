@@ -367,7 +367,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             + (MARGIN * f64::from(self.rate)) as u64
     }
 
-    fn next_bar(&self, soon: u64) -> u64 {
+    fn manual_at(&self, soon: u64) -> u64 {
         self.playing.as_ref().map_or(soon, |p| {
             // Take a nearby barline, but a skip is not a request to wait
             // another whole bar. The same dip protects a mid-bar seek.
@@ -395,7 +395,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             Some(end.saturating_sub(latency))
         });
         let paused = self.stats.paused.load(Ordering::Relaxed);
-        let manual_at = self.next_bar(soon);
+        let manual_at = self.manual_at(soon);
         let ending_at = when_ending.map(|at| at.max(soon));
         let commit_by = soon + u64::from(self.rate) / 50;
         if self.asked_at.is_some_and(|when| when.elapsed() < SETTLE)
@@ -480,6 +480,7 @@ pub fn next_bar_after(start: u64, soon: u64, frames_per_bar: f64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use synth::song::{Activity, Beat, Node, Run, Shape, SongBuilder, Tempo, TempoMap};
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct Channel(bool);
@@ -489,13 +490,13 @@ mod tests {
         type Kind = u64;
 
         fn tune(self, seed: u64) -> Self::Tune {
-            seed + if self.0 { 1000 } else { 0 }
+            seed + if self.0 { 500 } else { 0 }
         }
         fn neighbor(self) -> Option<Self> {
             Some(Self(!self.0))
         }
         fn seed(tune: Self::Tune) -> u64 {
-            58000 + tune % 1000
+            58000 + tune % 500
         }
         fn kind(self, tune: Self::Tune) -> Self::Kind {
             tune
@@ -548,13 +549,11 @@ mod tests {
         let c = conducting();
         for ms in 1..4000 {
             let soon = 48 * ms;
-            let at = c.next_bar(soon);
+            let at = c.manual_at(soon);
             assert!((soon..=soon + 48 * 50).contains(&at), "{soon} -> {at}");
         }
-        assert_eq!(c.next_bar(48 * 3990), 48 * 4000);
+        assert_eq!(c.manual_at(48 * 3990), 48 * 4000);
     }
-
-    use synth::song::{Activity, Beat, Node, Run, Shape, SongBuilder, Tempo, TempoMap};
 
     /// Opposite constant levels make a stray old sample or discontinuity
     /// visible even when a seek falls inside a render quantum.
@@ -619,7 +618,7 @@ mod tests {
     #[test]
     fn the_successor_then_one_neighbor_are_ready_and_a_burst_can_replace_them() {
         let mut c = conducting();
-        for tune in [58001, 59000] {
+        for tune in [58001, 58500] {
             c.refresh();
             assert_eq!(c.writing.as_ref().unwrap().tune, tune);
             let result = c.done.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -638,7 +637,32 @@ mod tests {
         c.refresh();
         assert_eq!(c.work.len(), 1);
         assert_eq!(c.work[0].tune, 58001);
-        assert_eq!(c.writing.as_ref().unwrap().tune, 59001);
+        assert_eq!(c.writing.as_ref().unwrap().tune, 58501);
+    }
+
+    #[test]
+    fn a_missed_prediction_does_not_spin_or_disable_an_explicit_request() {
+        let mut c = Conductor::new(wired(), Channel(false), 58000, |t| {
+            if t == 58500 {
+                Err("missing".into())
+            } else {
+                Ok(test_song(0.5))
+            }
+        })
+        .unwrap();
+        c.route.commit(c.route.wanted().unwrap());
+        c.route.hear();
+        for _ in 0..2 {
+            c.refresh();
+            let result = c.done.recv_timeout(Duration::from_secs(5)).unwrap();
+            c.finished(result);
+        }
+        c.refresh();
+        assert!(c.writing.is_none());
+        assert_eq!(c.work.len(), 1);
+        c.route.ask(Ask::Genre(Channel(true)));
+        c.refresh();
+        assert_eq!(c.writing.as_ref().unwrap().tune, 58500);
     }
 
     #[test]
