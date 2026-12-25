@@ -349,7 +349,9 @@ pub fn edit_code(e: &Edit) -> Option<(usize, String)> {
         Edit::Brake(_) => (3, "STOP".into()),
         Edit::Gate { .. } => (4, "GATE".into()),
         Edit::Rest => (5, "REST".into()),
-        Edit::Smear => (10, "SMR".into()),
+        Edit::Smear(_) => (10, "SMR".into()),
+        Edit::Bend(_) => (2, "SCR".into()),
+        Edit::Slide(_) => (9, "DIVE".into()),
         Edit::Pitch(_) | Edit::Velocity(_) => return None,
     })
 }
@@ -435,7 +437,9 @@ pub fn said(e: &Edit) -> Option<String> {
         Edit::Brake(_) => "tape stop".into(),
         Edit::Gate { .. } => "gated".into(),
         Edit::Rest => "silence".into(),
-        Edit::Smear => "smeared".into(),
+        Edit::Smear(_) => "smeared".into(),
+        Edit::Bend(_) => "scratched".into(),
+        Edit::Slide(_) => "slid".into(),
         Edit::Velocity(_) => return None,
     })
 }

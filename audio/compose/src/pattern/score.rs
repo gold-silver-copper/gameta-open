@@ -20,6 +20,7 @@ use synth::instruments::node::kit::{Drum, KitPreset};
 use synth::instruments::node::pad;
 use synth::instruments::node::wobble::WobblePreset;
 use synth::song::{Db, Kind, Pair, Port, Semitones, SongBuilder};
+use synth::tape::{Bends, Cloud, Glide as Slide};
 
 /// How hard, `0..=1`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -387,6 +388,43 @@ where
     }
 }
 
+/// A cut tape played onto another: its deck, and what is struck under the
+/// head when (bars, a sixteenth each), and how hard. Cut again, it carries
+/// the wear of both.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dubbed {
+    pub tape: Tape,
+    /// The tempo it is played at onto the other reel.
+    pub bpm: Bpm,
+    /// The crusher it goes through, its bits and its rate (Hz) ridden.
+    pub crush: Option<Box<(Line, Line)>>,
+    pub struck: Vec<(Q, Drum, f32)>,
+}
+
+impl Voice for Dubbed {
+    fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
+        crate::pattern::lower::dubbed(s, self)
+    }
+
+    fn cloned(&self) -> Box<dyn Voice> {
+        Box::new(self.clone())
+    }
+
+    fn any(&self) -> &dyn Any {
+        self
+    }
+
+    fn same(&self, o: &dyn Voice) -> bool {
+        o.any().downcast_ref::<Dubbed>() == Some(self)
+    }
+
+    fn placed(&self) -> Vec<(Q, Q, f32)> {
+        (self.struck.iter())
+            .map(|(at, _, vel)| (*at, Q::sixteenths(1), *vel))
+            .collect()
+    }
+}
+
 /// A guitar's part as another writer's tape takes it: the guitar, its
 /// takes spread apart, its notes (through its rig, as a guitar part is).
 #[derive(Clone, Debug, PartialEq)]
@@ -528,8 +566,12 @@ pub enum Edit {
     Rest,
     /// Played this hard (0..1).
     Velocity(f32),
-    /// Stretched in long grains, many, sprayed: smeared.
-    Smear,
+    /// Heard in grains of this cloud ([`Cloud::SMEAR`]: long, many, sprayed).
+    Smear(Cloud),
+    /// The head moved by hand, its speed through these factors: a scratch.
+    Bend(Bends),
+    /// The pitch slid through these semitones: a dive, a swoop.
+    Slide(Slide),
 }
 
 /// One play of a phrase: the play starting on step `step`, held for `steps`
@@ -549,8 +591,8 @@ pub struct Stretch {
     /// Bars of the take.
     pub from: Q,
     pub to: Q,
-    /// The part of a brake it is, where not the whole (0..1; run up from its
-    /// stop where the end comes first).
+    /// The part of a brake, a bend or a glide it is, where not the whole
+    /// (0..1; backwards where the end comes first).
     pub part: Option<(f32, f32)>,
     /// How fast a head heard in grains crosses it (none: as recorded).
     pub cross: Option<f32>,

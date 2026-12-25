@@ -403,13 +403,13 @@
 (op sub-under ('who 'm) here
   (let tape (eval '(their ,who) here))
   (let hole (vau ('x) there (if (< 1 (the bars there)) (eval x there) (rest (* 4 (the bars there))))))
-  (let dive (vau ('x) there (bend -2 (eval x there))))
+  (let falls (vau ('x) there (bend -2 (eval x there))))
   (let restruck (vau ('x) there (eval x there)))
   (let rolls (vau ('x) there
     (if (* (< 3/16 (the bars there)) (< (ed-lot (floor (* 16 (the now there)))) 0.35)) (bend -2 (eval x there)) (eval x there))))
   (if (ed-silent tape) (eval m here)
     (where (edits hole tape) hole
-      (where (edits brake tape) dive
+      (where (edits brake tape) falls
         (where (edits pitched tape) restruck
           (where (edits roll tape) rolls (eval m here)))))))
 

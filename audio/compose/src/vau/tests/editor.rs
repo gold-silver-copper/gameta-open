@@ -258,6 +258,9 @@ struct Move {
 }
 
 /// The kinds of edit, as a listener would name them.
+/// How much of a hand each kind of edit is.
+type Kinds = BTreeMap<&'static str, f64>;
+
 const KINDS: [&str; 15] = [
     "stutter",
     "roll",
@@ -705,7 +708,7 @@ struct Marks {
     decks_turn: Count,
     cell_turns: Count,
     hands: Vec<BTreeMap<&'static str, f64>>,
-    halves: Vec<(BTreeMap<&'static str, f64>, BTreeMap<&'static str, f64>)>,
+    halves: Vec<(Kinds, Kinds)>,
     nests: Count,
     builds: Count,
     unwinds: Count,
@@ -851,7 +854,6 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     k.edits_a_hard_bar.0 += hard_moves;
     k.edits_a_hard_bar.1 += hard_bars;
     // The hand: the song's, and its two halves.
-    let all: Vec<&Move> = moves.iter().collect();
     let owned: Vec<Move> = (steps(t, &["cuts", "cut-up-at-random"]).into_iter())
         .flat_map(|s| s.2.into_iter().flatten())
         .collect();
@@ -960,7 +962,11 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     for &(a, b) in &brakes {
         let into = sub.iter().any(|n| n.0 < a as f64 && n.1 > a as f64);
         if in_hard(a, b) && (into || sounds_in(&sub, a, a + 1)) {
-            let before = sub.iter().filter(|n| n.0 < a as f64).map(|n| n.2).last();
+            let before = sub
+                .iter()
+                .filter(|n| n.0 < a as f64)
+                .map(|n| n.2)
+                .next_back();
             let falls = sub.iter().any(|n| {
                 n.0 >= a as f64 && n.0 < b as f64 && (n.3 < 0.0 || before.is_some_and(|p| n.2 < p))
             });
@@ -1084,7 +1090,8 @@ fn song_marks(t: &Trial, k: &mut Marks) {
             .filter(|i| any.get((bar * 16 + i) as usize).is_some_and(|c| *c != '.'))
             .count()
     };
-    let mut ways: BTreeMap<(String, String), (BTreeSet<Vec<&str>>, usize)> = BTreeMap::new();
+    type Ways<'a> = (BTreeSet<Vec<&'a str>>, usize);
+    let mut ways: BTreeMap<(String, String), Ways> = BTreeMap::new();
     for s in t
         .secs
         .iter()
@@ -1172,7 +1179,7 @@ fn shortening(ms: &[&Move]) -> bool {
             laps.push((m.bar, m.from, (m.to - m.from) as f64 / strokes));
         }
     }
-    laps.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+    laps.sort_by_key(|a| (a.0, a.1));
     laps.len() >= 2
         && laps.windows(2).all(|w| w[1].2 <= w[0].2)
         && laps.last().map(|l| l.2) < laps.first().map(|l| l.2)

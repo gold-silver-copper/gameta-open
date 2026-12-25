@@ -1009,14 +1009,15 @@ impl<L: Copy> Phrase<L> {
         })
     }
 
-    /// The play on `step`, a brake of one stroke, only this part of it (from
-    /// and to, 0..1): what a tape stop sounds cut out of it, or run up from
-    /// its stop where `to` comes before `from`.
+    /// The play on `step`, a moving head of one stroke, only this part of its
+    /// gesture (from and to, 0..1): what a tape stop, a scratch or a dive
+    /// sounds cut out of it, or heard backwards (a tape run up from its stop)
+    /// where `to` comes before `from`.
     pub fn part(self, step: u32, from: f32, to: f32) -> Result<Phrase<L>, TapeError> {
         self.at(step, Move::Part { from, to }, |it| {
             let inside = |x: f32| (0.0..=1.0).contains(&x);
-            let brakes = matches!(it.cut.speed, Speed::Brake(_)) && it.cut.strokes.count() == 1;
-            if !brakes || !inside(from) || !inside(to) || from == to {
+            let moves = it.cut.speed != Speed::Steady && it.cut.strokes.count() == 1;
+            if !moves || !inside(from) || !inside(to) || from == to {
                 return Err(TapeError::BadSpeed);
             }
             it.cut.part = (from, to);

@@ -317,7 +317,7 @@ impl Act {
             // (One edit over the span.)
             (Op::Reverse, None, _) => self.one(Edit::Reverse),
             (Op::Pitch(by), None, _) => self.one(Edit::Pitch(by)),
-            (Op::Smear, None, _) => self.one(Edit::Smear),
+            (Op::Smear, None, _) => self.one(Edit::Smear(synth::tape::Cloud::SMEAR)),
             (Op::Stop { power }, None, _) => self.one(Edit::Brake(power)),
             (Op::Gate { cells, mask }, None, _) => self.one(Edit::Gate { cells, mask }),
             (Op::Rest, None, _) => self.one(Edit::Rest),

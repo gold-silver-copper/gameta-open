@@ -715,3 +715,122 @@ fn a_roll_of_any_ratio_fits_beside_another_and_is_one_strike() {
     let odd = text.replace("(key d minor)", "(key d minor) (meter 7/8)");
     assert!(song("t", &odd, books).is_ok());
 }
+
+// ---- A hand on the tape ------------------------------------------------
+
+/// Gestures of a hand, each over half a bar.
+const HANDS: [&str; 7] = [
+    "(by-hand 0 2 0 -2 0 X)",
+    "(by-hand 1 3 -1 1 X)",
+    "(slide 0 -12 X)",
+    "(slide 12 0 X)",
+    "(slide 0 -7 0 5 X)",
+    "(scratch 2 X)",
+    "(dive -24 X)",
+];
+
+#[test]
+fn a_hand_on_the_tape_can_be_cut_and_turned_like_any_read() {
+    for (k, hand) in HANDS.iter().enumerate() {
+        for from in ["0", "1/4", "5/16"] {
+            let text = hand.replace('X', &format!("(skip {from} {REEL})"));
+            let m = music(&format!("(within 1/2 {text})"));
+            for n in 1..24 {
+                let at = m.len.0.times(n).unwrap().over(Q::bars(24)).unwrap();
+                let (a, b) = (m.slice(Q::ZERO, at), m.slice(at, m.len.0));
+                let both = joined(&a.unwrap(), &b.unwrap());
+                assert_eq!(on_deck(&both), on_deck(&m), "{k} {text} at {at:?}");
+            }
+            let twice = m.backwards().unwrap().backwards().unwrap();
+            assert_eq!(reads(&twice), reads(&m), "{text}");
+            let there = m.stretch(Q::ratio::<7, 3>()).unwrap();
+            let back = there.stretch(Q::ratio::<3, 7>()).unwrap();
+            assert_eq!(reads(&back), reads(&m), "{text}");
+        }
+    }
+}
+
+/// A rub goes over the snare and back over it; a hand that stays there
+/// never comes back, and one that pulls too far is refused.
+#[test]
+fn a_scratch_strikes_a_drum_on_the_way_there_and_on_the_way_back() {
+    let snare = "(reel 120 0 (grid (snare \"-X--------------\")))";
+    let struck = |how: &str| {
+        crate::vau::tape::strokes(&music(&format!("(within 1/2 ({how} {snare}))")))
+            .unwrap()
+            .len()
+    };
+    assert_eq!(struck("by-hand 0 2 0 -2 0"), 2);
+    assert_eq!(struck("by-hand 0 2 0"), 1);
+    assert!(value(&format!("(within 1/2 (by-hand 0 -2 0 {REEL}))")).is_err());
+}
+
+#[test]
+fn a_dive_goes_over_less_tape_than_a_tape_that_runs() {
+    let far = |how: &str| {
+        let m = music(&format!("(within 1 ({how} {REEL}))"));
+        crate::vau::tape::strokes(&m).unwrap().len()
+    };
+    let runs = music(&format!("(within 1 {REEL})"));
+    let runs = crate::vau::tape::strokes(&runs).unwrap().len();
+    assert!(
+        far("slide 0 -24") < runs,
+        "{} of {runs}",
+        far("slide 0 -24")
+    );
+    assert!(far("slide 0 12") > runs, "{} of {runs}", far("slide 0 12"));
+}
+
+#[test]
+fn a_mask_is_open_where_it_says() {
+    let m = music(&format!("(within 1/2 (mask \"XX-xX--X\" {REEL}))"));
+    let spans: Vec<(f64, f64)> = (heads(&m.events).unwrap().iter())
+        .map(|(at, len, _)| (16.0 * at.to_f64(), 16.0 * len.to_f64()))
+        .collect();
+    let cell = |n: f64, l: f64| (n, l);
+    let whole: f64 = spans.iter().map(|s| s.1).sum();
+    assert_eq!(whole, 4.5);
+    assert_eq!(spans.last().copied(), Some(cell(7.0, 1.0)));
+}
+
+/// Copied, a cut tape is one tape: its drums where the cuts put them, and
+/// it can be cut again and copied again, and played.
+#[test]
+fn a_cut_tape_is_copied_cuts_and_all() {
+    let cut = format!("(on 1/4 1/2 (stutter 4) (on 3/4 1 (scratch 2) {REEL}))");
+    let copy = format!("(reel 120 0.6 {cut})");
+    let struck = |t: &str| {
+        crate::vau::tape::struck(&[Drum::Snare, Drum::Kick], &music(&format!("(take 1 {t})")))
+            .unwrap()
+    };
+    assert_eq!(struck(&copy), struck(&cut));
+    let twice = format!("(reel 90 0.8 (on 1/2 3/4 backwards {copy}))");
+    for how in [&copy, &twice] {
+        let body = format!("(drums (on 1/4 1/2 (dive -12) {how}))");
+        let (s, _) = score("t", &page("", 2, &body), books).unwrap();
+        crate::pattern::lower::takes_play(&s).unwrap();
+        crate::pattern::lower::lower(&s).unwrap();
+        assert_eq!(decks(&s).len(), 1);
+    }
+    assert_ne!(music(&copy), music(&twice));
+}
+
+/// What a hand does is heard, and never louder than a deck may be.
+#[test]
+fn a_hand_on_the_tape_sounds() {
+    for hand in HANDS {
+        let body = hand.replace('X', "amen");
+        let body = format!("(drums (loop (seq (take 1/2 amen) (within 1/2 {body}))))");
+        let before = format!("(phrase amen {REEL})");
+        let (s, _) = score("t", &page(&before, 1, &body), books).unwrap();
+        let audio = crate::pattern::measure::render(&s, 0.0).unwrap();
+        let half = audio.len() / 2;
+        let loud = |x: &[f32]| x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32;
+        let (plain, moved) = (loud(&audio[..half]), loud(&audio[half..]));
+        assert!(audio.iter().all(|x| x.is_finite()), "{hand}");
+        assert!(
+            moved > plain * 0.02 && moved < plain * 12.0,
+            "{hand}: {moved} of {plain}"
+        );
+    }
+}

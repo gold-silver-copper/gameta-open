@@ -649,7 +649,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
 
     // Q3: nobody named is silent.
     for (k, of) in &ours {
-        let quiet: Vec<String> = of.played.iter().flat_map(|p| silent(p)).collect();
+        let quiet: Vec<String> = of.played.iter().flat_map(silent).collect();
         check(
             quiet.is_empty(),
             format!(
