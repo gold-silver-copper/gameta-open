@@ -561,6 +561,7 @@ version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
  "dsp",
+ "reference",
  "seed",
  "synth",
  "web-time",
@@ -3320,6 +3321,16 @@ checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "reference"
+version = "0.1.0"
+dependencies = [
+ "assert_no_alloc",
+ "dsp",
+ "seed",
+ "synth",
 ]
 
 [[package]]

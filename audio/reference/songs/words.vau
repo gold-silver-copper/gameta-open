@@ -1,0 +1,131 @@
+; The word book. An operand marked ' arrives as it was written, unplayed;
+; any other is played first. `here` is where the word was said: its key,
+; heat, room, how many bars there are and which one this is.
+; `'(a ,b)` writes an expression, b filled in; `step` plays what was
+; just written.
+; ---- Air ----
+(op heat (n 'm) here (eval m (under here (heat n))))
+(op loud (n 'm) here (eval m (under here (loud (+ n (the loud here))))))
+(op dark (n 'm) here (eval m (under here (dark n))))
+(op moving (n 'm) here (eval m (under here (moving n))))
+; Heard from another room.
+(op far ('m) here
+  (eval m (under here (loud (- (the loud here) 4)) (room (+ (the room here) 10)) (echo (+ (the echo here) 8)) (dark 0.35))))
+; From nothing (0) to right here (1): the less, the cooler and darker.
+(op nearer (x 'm) here
+  (eval m (under here (heat x) (room (* 9 (- 1 x))) (dark (* 0.5 (- 1 x))))))
+(op high ('m) here (eval m (under here (octave (+ (the octave here) 1)))))
+(op low ('m) here (eval m (under here (octave (- (the octave here) 1)))))
+; As hot as the hour: a slow noise under it.
+(op tide ('m) here
+  (eval m (under here (heat (+ (the heat here) (* 0.25 (drift (/ (the now here) 6))))))))
+; ---- Time ----
+(op build (n 'm) here
+  (step '(share ,@(each k n '(nearer ,(/ k n) ,m))) here))
+(op leave (n 'm) here
+  (step '(share ,@(each k n '(nearer ,(- 1 (/ (- k 1) n)) ,m))) here))
+(op half-time ('m) here
+  (stretch 2 (eval m (under here (bars (/ (the bars here) 2))))))
+(op double-time ('m) here
+  (stretch 1/2 (eval m (under here (bars (* (the bars here) 2))))))
+; The last beats of these bars, everyone silent.
+(op breath (beats) here
+  (at (- (+ (the bars here) 1) (/ beats 4)) (silence beats)))
+; ---- Phrases, read before they are played ----
+; All of it but its end.
+(op tease ('m) here (step (but-last (source m here)) here))
+; A different one each time round.
+(op turns ('...ms) here (eval (nth ms (+ 1 (the pass here))) here))
+; A section said again with some of its lines changed.
+(op vary ('base '...lines) here (step (override (source base here) lines) here))
+; Two bars said, then answered upside down from further off; and the next
+; two. (An answer that waits for the end is one nobody hears.)
+(op answered ('m) here
+  (seq (answer-to (take 2 (eval m here)) (take 2 (eval m (off-stage here))))
+       (answer-to (take 2 (skip 4 (take 8 (eval m here)))) (take 2 (skip 4 (take 8 (eval m (off-stage here))))))))
+(op answer-to (said again) here (seq said (mirror again)))
+(op off-stage (there) here (under there (room 8) (loud -3)))
+; A second voice, late and moved.
+(op canon (late by 'm) here
+  (par (eval m here) (after late (transpose by (eval m here)))))
+; ---- In a loop, phrases that rewrite themselves ----
+; Itself, then another way of saying it each time round, chosen by the
+; golden ratio: never the same way twice running.
+(op wander (k 'm) here
+  (become '(wander ,(+ k 1) ,m))
+  (step (nth '(ways ,m (high ,m) (tide ,m) (canon 1/2 12 ,m) (far ,m)) (+ 1 (floor (* 5 (golden k))))) here))
+; The same strokes, turned a step further each time round: they phase
+; against anything that stands still.
+(op phase (k n turn 'm) here
+  (become '(phase ,k ,n ,(+ turn 1) ,m))
+  (step '(pulse ,(euclid k n turn) ,m) here))
+; Cut up as much as a chaotic orbit's next place says.
+(op unravel (k 'take) here
+  (become '(unravel ,(+ k 1) ,take))
+  (step '(mangle ,(orbit 3.8 k) ,take) (under here (bars 4))))
+; The break rung like bells: its eighths change places by the plain hunt,
+; four bars at a time, and no order comes back until all have been.
+(op ring (k 'take) here
+  (become '(ring ,(+ k 4) ,take))
+  (step '(chop ,take ,(changes k 4)) here))
+; The infinity series, on from where it was: it holds itself at every speed.
+(op dream (n beats) here
+  (become '(dream ,(+ n (/ 16 beats)) ,beats))
+  (step (infinity n (/ 16 beats) beats) here))
+; A cellular automaton strikes it: four generations, then the next four.
+(op alive (rule from 'm) here
+  (become '(alive ,rule ,(+ from 7) ,m))
+  (step '(pulse ,(cells rule 16 4 from) ,m) here))
+; The bottom of its chords, on its way from each to the next.
+(op bottom ('m) here (walked (roots (eval m here))))
+; ---- A living hand ----
+; Excitable readiness, fast recoil, slow satiation: alone it breathes in
+; waves; listening to a cue, it ducks on impact and answers in the pocket.
+(op hand (gain ease 'm) here
+  (recoil gain ease (rest 0) (eval m (under here (loose 0) (varied 0)))))
+(op pocket (gain ease 'cue 'm) here
+  (recoil gain ease
+    (eval cue (under here (loose 0) (varied 0)))
+    (eval m (under here (loose 0) (varied 0)))))
+; ---- Tape ----
+; A tape is music: `take`, `skip`, `seq` and `loop` cut it, `backwards` turns
+; it round, `stretch` slows it and sinks it. An edit is any call waiting for
+; its last operand: `backwards`, `(again 1/32)`, `(vau ('m) here ...)`.
+; These bars and no more: whoever fills the bars there are fills these.
+(op within (n 'm) here (take n (eval m (under here (bars n)))))
+; An edit done to one stretch of it, from and to in bars, the rest as it was.
+(op on (from to 'how 'm) here
+  (let whole (played m here))
+  (step '(seq (take ,from ,whole)
+              (within ,(- to from) ,(handed how '(skip ,from (take ,to ,whole))))
+              (skip ,to ,whole)) here))
+; Its first so many bars, over and over.
+(op again (size 'm) here (step '(loop (take ,size ,(played m here))) here))
+(op stutter (n 'm) here (step '(again ,(/ (the bars here) n) ,(played m here)) here))
+(op threes ('m) here (step '(again 3/16 ,(played m here)) here))
+(op cycle ('m) here (step '(again 1/4 ,(played m here)) here))
+; An eighth of it on every eighth, a sixteenth further in each time.
+(op staircase ('m) here
+  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (skip (* (- k 1) 1/16) ,(played m here)))) here))
+; So many cells, so much of each open; the tape runs on behind.
+(op gate (cells open 'm) here
+  (let cell (/ (the bars here) cells))
+  (step '(for k ,cells
+           (seq (take ,(* cell open) (skip (* (- k 1) ,cell) ,(played m here)))
+                (rest ,(* 4 cell (- 1 open))))) here))
+; The same bars of another tape.
+(op swap (from to 'other 'm) here
+  (let whole (played m here))
+  (step '(seq (take ,from ,whole) (skip ,from (take ,to ,other)) (skip ,to ,whole)) here))
+; Struck so many times, each stroke so much of the one before, each so many
+; semitones above it.
+(op roll (strokes ratio climb 'm) here
+  (step '(for k ,strokes
+           (take (shrinking k ,strokes ,ratio) (transpose (* ,climb (- k 1)) ,(played m here)))) here))
+(op power (x n) here (if (< n 1) 1 (* x (power x (- n 1)))))
+(op shrinking (k n ratio) here
+  (if (= ratio 1)
+    (/ (the bars here) n)
+    (/ (* (the bars here) (- 1 ratio) (power ratio (- k 1))) (- 1 (power ratio n)))))
+; Out of the way of the edits of a tape, and back in as it runs again.
+(op dodge ('tape 'm) here (step '(pulse ,(edited (eval tape here)) ,m) here))

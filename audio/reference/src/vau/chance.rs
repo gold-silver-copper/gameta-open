@@ -1,0 +1,144 @@
+//! Numbers that wander: the mathematics a song varies by. All of it is
+//! drawn from a seed, so the same song wanders the same way.
+
+use crate::pattern::time::Q;
+
+/// 0..1 from a seed and a place.
+pub fn dice(seed: u64, at: u64) -> f64 {
+    (seed::mix(seed, at) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// The fractional part of `k` steps of the golden ratio: each new one falls
+/// in the widest gap the ones before it left.
+pub fn golden(k: f64) -> f64 {
+    (k * 0.618_033_988_749_894_9).rem_euclid(1.0)
+}
+
+/// A slow noise, -1..1, smooth in `x`.
+pub fn drift(seed: u64, x: f64) -> f64 {
+    let (whole, part) = (x.floor(), x - x.floor());
+    let at = |k: f64| 2.0 * dice(seed, seed::mix(0xD21F, k as i64 as u64)) - 1.0;
+    let ease = part * part * (3.0 - 2.0 * part);
+    at(whole) + (at(whole + 1.0) - at(whole)) * ease
+}
+
+/// The `k`th place of a logistic orbit: near `r` = 3.5 it goes round a few
+/// places, near 4 it never comes back.
+pub fn orbit(seed: u64, r: f64, k: u32) -> f64 {
+    let mut x = 0.1 + 0.8 * dice(seed, 0x0B17);
+    for _ in 0..k.min(4096) + 16 {
+        x = (r.clamp(0.0, 4.0) * x * (1.0 - x)).clamp(1e-6, 1.0 - 1e-6);
+    }
+    x
+}
+
+/// `k` strokes spread over `n` steps as evenly as they go, turned by `turn`.
+pub fn euclid(k: i64, n: i64, turn: i64) -> String {
+    let n = n.clamp(1, 64);
+    let k = k.clamp(0, n);
+    // (A whole turn is none: only what is left of one can be multiplied.)
+    let turn = turn.rem_euclid(n);
+    (0..n)
+        .map(|i| {
+            if (k * (i + turn)).rem_euclid(n) < k {
+                'x'
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+/// To a hundredth, so that a page can be read.
+pub fn fine(x: f64) -> Q {
+    let n = Q::bars((x * 100.0).round() as i64);
+    n.over(Q::bars(100)).unwrap_or(Q::ZERO)
+}
+
+/// How a number is spelt: whole, a short decimal, or a fraction.
+pub fn spelt(q: Q) -> String {
+    if q.den() == 1 {
+        return q.num().to_string();
+    }
+    if 100 % q.den() == 0 && q.den() > 4 {
+        let s = format!("{:.2}", q.to_f64());
+        return s.trim_end_matches('0').to_owned();
+    }
+    format!("{}/{}", q.num(), q.den())
+}
+
+/// `rows` generations of an elementary cellular automaton on a ring of
+/// `steps` cells, from one living cell (or as `start`'s bits say), a pattern
+/// a bar: a cell alive with both neighbours is hard, alone a light one.
+pub fn cells(rule: u8, steps: usize, rows: usize, start: u64) -> String {
+    let steps = steps.clamp(3, 64);
+    let mut now: Vec<bool> = (0..steps).map(|i| start >> (i % 64) & 1 == 1).collect();
+    if !now.iter().any(|x| *x)
+        && let Some(c) = now.get_mut(steps / 2)
+    {
+        *c = true;
+    }
+    let at = |v: &[bool], i: usize| v.get(i % steps).copied().unwrap_or(false);
+    let around = |v: &[bool], i: usize| {
+        let three = [at(v, i + steps - 1), at(v, i), at(v, i + 1)];
+        three.iter().fold(0u8, |n, x| n << 1 | u8::from(*x))
+    };
+    let mut out = Vec::new();
+    for _ in 0..rows.clamp(1, 32) {
+        let row = (0..steps).map(|i| match (at(&now, i), around(&now, i)) {
+            (false, _) => '-',
+            (true, 7) => 'X',
+            (true, 2) => 'o',
+            _ => 'x',
+        });
+        out.push(row.collect::<String>());
+        now = (0..steps)
+            .map(|i| rule >> around(&now, i) & 1 == 1)
+            .collect();
+    }
+    out.join("|")
+}
+
+/// Change ringing on a bar of tape: its eight eighths are bells, and each
+/// bar rings the next row of the plain hunt, in which every bell moves one
+/// place at a time and no row comes twice before the first comes back. The
+/// first eighth stays: it is the downbeat.
+pub fn changes(from: usize, rows: usize) -> String {
+    let mut bells: Vec<usize> = (1..8).collect();
+    let mut out = Vec::new();
+    for k in 0..from % 14 + rows.clamp(1, 16) {
+        if k >= from % 14 {
+            let bar = std::iter::once(0).chain(bells.iter().copied());
+            let letters = bar.flat_map(|b| [2 * b, 2 * b + 1]);
+            out.push(
+                letters
+                    .map(|l| char::from(b'a' + l as u8))
+                    .collect::<String>(),
+            );
+        }
+        let first = k % 2;
+        for pair in (first..bells.len().saturating_sub(1)).step_by(2) {
+            bells.swap(pair, pair + 1);
+        }
+    }
+    out.join("|")
+}
+
+/// Per Nørgård's infinity series: a melody that holds itself at every speed
+/// (every second note of it is the whole of it upside down, every fourth
+/// the whole of it).
+pub fn infinity(n: u64) -> i64 {
+    let mut x = 0;
+    for k in (0..64 - n.leading_zeros()).rev() {
+        x = if n >> k & 1 == 1 { x + 1 } else { -x };
+    }
+    x
+}
+
+/// A step round the circle that comes near no simple fraction of it: its
+/// continued fraction is ones and twos, and ones for ever (a noble number).
+/// Songs a few apart, each this much further round, never land together:
+/// after n steps it is more than 1/(4n) from where it was.
+pub fn noble(dice: u64) -> f64 {
+    (0..7).fold(golden(1.0), |x, k| 1.0 / ((1 + (dice >> k & 1)) as f64 + x))
+}

@@ -1,0 +1,77 @@
+; The hymn as breakcore.
+(use "hymn")
+
+(phrase amen
+  (grid
+    (kick "X-X-------xx---- X-X-------X-----")
+    (snare "----X--,-,--X--, ----X--,-,---,X-")
+    (ride "x-x-x-x-x-x-x-x- x-x-x-x-x-x-x-x-")))
+
+(phrase stomp
+  (grid
+    (kick "X--x--X---x-X---")
+    (snare "----X-------X-,,")
+    (hats "xoxoxoxoxoxoxoxo")))
+
+(phrase drop
+  (section 16 full
+    (break (mangle 0.6 amen))
+    (sub
+      (loop (pulse "X--x--x---x-x---" (roots (low (low (low hymn-chords)))))))
+    (choir (loop (low hymn-chords)))
+    (lead (loop hymn))
+    (wind (fall 2))
+    (at 8.75 (silence 1))
+    (breath 1)))
+
+(song drowned-signal
+  (bpm 172)
+  (key d minor)
+  (swing 53)
+  (seed 7)
+  (hall 2.4 1)
+  (press 3 0.45)
+  (players
+    (break tight-kit (level 6) (room -17) (tape 140 0.35))
+    (other kit (level 5) (room -14) (tape 126 0.7))
+    (sub long-808 (level 5))
+    (growl reese-bass (level 2) (room -20))
+    (lead cello (level 3) (room -10) (echo -17))
+    (upper viola (level 4) (pan 0.3) (room -8))
+    (choir dark-choir (level -3) (room -7))
+    (keys grand (level 3) (pan -0.2) (room -10))
+    (wind noise (level -15) (room -12)))
+  (section 8 open
+    (keys (far (arp 1/2 hymn-chords)))
+    (at 5 (lead (far (take 3 hymn-reply))))
+    (last 4
+      (break
+        (far
+          (chop amen "abcdefghijklmnop|abcdefghijklmnop|abcdefghijklmnop|abcdefgh#___>___"))))
+    (breath 2))
+  drop
+  (section 8 quiet
+    (keys (arp 1 hymn-chords))
+    (lead (answered hymn-call))
+    (choir (far (low hymn-chords))))
+  (section 8 rise
+    (break (build 4 (mangle 1 amen)))
+    (keys (build 4 (arp 1/2 (take 2 hymn-chords))))
+    (sub (hold d1))
+    (wind (rise 8))
+    (breath 2))
+  (vary drop
+    (break (mangle 1/2 (half-time amen)))
+    (other (mangle 1/2 stomp))
+    (growl (loop (pulse "x-x-..x-x-..x-x-" (roots (low (low hymn-chords))))))
+    (lead (loop (low hymn)))
+    (at 1 (upper (loop (canon 1/2 -5 hymn)))))
+  (section 8 still (choir hymn-chords) (lead (far hymn)) (breath 1))
+  (vary drop
+    (upper (loop (high hymn)))
+    (keys (loop (arp 1/2 hymn-chords)))
+    (at 9 (other (mangle 1 stomp))))
+  (section 8 close
+    (break (leave 4 (mangle 1/2 amen)))
+    (choir (low hymn-chords))
+    (lead (far hymn-call))))

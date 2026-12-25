@@ -1,0 +1,11 @@
+; The hymn: eight bars, in whatever key and mode it finds itself.
+(phrase hymn-call
+  (tune (1 1.5) (2 1/2) (3 2) (5 3) 4 (3 1.5) (4 1/2) 3 2 (1 2) (0 2)))
+
+(phrase hymn-reply
+  (tune
+    (1 1.5) (2 1/2) (3 2) (5 2) (8 2 hard) (7 1.5) (6 1/2) 5 3 (2 2) (1 2)))
+
+(phrase hymn (seq hymn-call hymn-reply))
+
+(phrase hymn-chords (chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (5 1)))
