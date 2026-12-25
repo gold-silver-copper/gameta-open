@@ -107,7 +107,7 @@ pub fn score(
 }
 
 /// The genres there is a book for, as a listener reads them.
-pub const GENRES: [&str; 7] = [
+pub const GENRES: [&str; 8] = [
     "breakcore",
     "trap",
     "dubstep",
@@ -115,6 +115,7 @@ pub const GENRES: [&str; 7] = [
     "black metal",
     "dungeon synth",
     "baroque",
+    "living",
 ];
 
 /// An expression of a page that sounds: from its opening character (line
@@ -264,10 +265,9 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     piece_of(genre, number, books::write(genre, number)?)
 }
 
-/// The self-writing song `number`: its book is on the shelf and not yet on
-/// the radio.
+/// The self-writing song `number`.
 pub fn living(number: u64) -> Result<Piece, String> {
-    piece_of("living", number, books::write("living", number)?)
+    piece("living", number)
 }
 
 /// What a page is, played.

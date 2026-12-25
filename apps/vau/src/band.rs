@@ -117,7 +117,8 @@ pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
 /// What `Station::next` tries not to repeat back-to-back:
 /// - on `Any`: the genre name (never evaluates styles),
 /// - on a fixed genre with styles: `(genre, style)`,
-/// - on a fixed genre without styles: the song number itself, so `Station::next`
+/// - on a fixed genre without styles (or whose one style is itself, as
+///   `living` says it): the song number itself, so `Station::next`
 ///   accepts `seed + 1` on the first probe instead of scanning all `LOOK` numbers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -146,7 +147,7 @@ impl radio::Band for Selection {
         // A song from another station cannot share a style with this one.
         if self != Selection::Genre(tune.genre) {
             Kind::Genre(tune.genre)
-        } else if let Some(s) = style(tune.genre, tune.number) {
+        } else if let Some(s) = style(tune.genre, tune.number).filter(|s| s != tune.genre) {
             Kind::Style(tune.genre, s)
         } else {
             Kind::Unique(tune.number)
@@ -263,7 +264,8 @@ fn next_visits_the_whole_shelf_without_adjacent_repeats() {
         let mut seen = Vec::new();
         for _ in 0..64 {
             let here = selection.kind(station.tune);
-            assert!(!matches!(here, Kind::Unique(_)), "{station:?}");
+            let one = selection == Selection::Genre("living");
+            assert_eq!(matches!(here, Kind::Unique(_)), one, "{station:?}");
             station = station.next(None, None);
             assert_ne!(selection.kind(station.tune), here, "{station:?}");
             if !seen.contains(&here) {
@@ -277,6 +279,8 @@ fn next_visits_the_whole_shelf_without_adjacent_repeats() {
             Selection::Genre("thall") => 4,
             Selection::Genre("black metal") => 3,
             Selection::Genre("dungeon synth" | "baroque") => 2,
+            // (One style: each song is its own kind, and Next is the next number.)
+            Selection::Genre("living") => 64,
             _ => panic!("add the new genre's styles: {selection:?}"),
         };
         assert_eq!(seen.len(), count, "{selection:?}: {seen:?}");

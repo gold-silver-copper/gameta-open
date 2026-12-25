@@ -7,6 +7,7 @@ mod alike;
 mod editor;
 mod genres_a;
 mod genres_b;
+mod growing;
 mod machine;
 mod rewriting;
 mod sound;
@@ -434,8 +435,9 @@ fn shape(page: &str) -> Vec<(String, Vec<String>)> {
                 Some("at" | "enters") => x.list().unwrap()[2].head().unwrap_or("").to_owned(),
                 h => h.unwrap_or("").to_owned(),
             });
+            // (Nobody plays a rewriting.)
             let mut who: Vec<String> = who
-                .filter(|w| !matches!(&**w, "breath" | "silence" | "out" | "over"))
+                .filter(|w| !matches!(&**w, "breath" | "silence" | "out" | "over" | "rewrite"))
                 .collect();
             who.sort();
             (l[1].to_string(), who)
@@ -2028,6 +2030,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                     !text.starts_with("(breath")
                         && !text.starts_with("(out")
                         && !text.starts_with("(over")
+                        && !text.starts_with("(rewrite")
                         && !text.contains("(silence")
                 });
                 ((heat * 100.0) as i64, who.count())
@@ -2213,7 +2216,8 @@ fn a_bass_goes_somewhere_and_stays_in_its_key() {
 
 #[test]
 fn a_song_goes_somewhere_else_and_mostly_comes_back() {
-    for genre in GENRES {
+    // (It looks for the second way a page has ready; a living song has none.)
+    for genre in GENRES.into_iter().filter(|g| *g != "living") {
         let mut back = 0;
         for n in 0..40 {
             let page = piece(genre, n).unwrap().page;
@@ -3092,6 +3096,7 @@ fn a_rise_lands_and_nobody_leaves_the_room_empty() {
                     .filter(|l| {
                         !l.starts_with("(over")
                             && !l.starts_with("(out")
+                            && !l.starts_with("(rewrite")
                             && !l.starts_with("(breath")
                     })
                     .collect();
@@ -3155,8 +3160,13 @@ fn what_gave_them_all_away_no_longer_does() {
         }
         println!("{genre}: {} bands, B wins {b_wins}", bands.len());
         assert!(bands.len() >= 3, "{genre}: {} bands", bands.len());
-        // (A fugue and a concerto end at home.)
-        let least = if genre == "baroque" { 0 } else { 3 };
+        // (A fugue and a concerto end at home, and a living song has no
+        // second way ready to end on.)
+        let least = if matches!(genre, "baroque" | "living") {
+            0
+        } else {
+            3
+        };
         assert!((least..=20).contains(&b_wins), "{genre}: {b_wins}");
     }
     assert!(falls < 60, "{falls} of 240 tunes fall from the same top");
@@ -3302,7 +3312,7 @@ fn whoever_a_section_names_is_heard_in_it() {
                     .any(|l| l.starts_with("(out") || l.starts_with("(breath"));
                 for l in lines {
                     let heard = s.lines.iter().any(|h| l.contains(&h.said));
-                    let nobody = ["(over", "(out", "(breath", "(at"]
+                    let nobody = ["(over", "(out", "(breath", "(at", "(rewrite"]
                         .iter()
                         .any(|h| l.starts_with(h));
                     if !heard && !nobody && !(sent && l.contains("(rest ")) {
