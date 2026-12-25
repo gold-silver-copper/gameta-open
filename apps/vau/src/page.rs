@@ -606,7 +606,13 @@ fn captions(
             let (Some(a), Some(b)) = (number(a), number(b)) else {
                 continue;
             };
-            (s.from + a, (s.from + b).min(s.to), edit(how))
+            // `(on a b ..)` offsets are written in bars of four while `s.from`/`s.to`
+            // are already metered; fold each offset through the bar meter before clamping.
+            let keep = |t: f64| t.floor() * meter + (t - t.floor()).min(meter);
+            let r = s.from.rem_euclid(meter);
+            let from = (s.from - r + keep(r + a)).min(s.to);
+            let to = (s.from - r + keep(r + b)).min(s.to);
+            (from, to, edit(how))
         } else if PLACING.contains(&head) || edits.contains(&(s.line, s.col)) {
             continue;
         } else {

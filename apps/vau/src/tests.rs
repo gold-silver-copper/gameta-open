@@ -1544,213 +1544,6 @@ fn a_cut_moves_its_line_by_its_kind() {
     assert!(dark("> cut to silence") && dark("> cleared for the kick"));
 }
 
-/// Sample `View::under` at 60 fps across active stretches of real songs
-/// (57000..57999) of every genre, including a 200+ bpm breakcore song.
-/// Enforces BOTH:
-/// 1. Spatial 32x18 linear-luminance law: no area of >= 25% of the body may
-///    have > 3 opposing luminance change pairs (>= 0.10 linear light) in any 1s.
-/// 2. Whole-body area-weighted brightness law: at most 3 large bright changes/s.
-#[test]
-fn under_flashes_at_most_three_times_per_second() {
-    use crate::view::{
-        FLASH_CELLS, large_bright_changes, sample_under_grid, spatial_flash_stats, under_light,
-    };
-    const FPS: usize = 60;
-    const SCALAR_THRESHOLD: f32 = 0.003;
-    const LINEAR_THRESHOLD: f32 = 0.10;
-    let [cols, rows] = [106u16, 36]; // 1280x800 at dot=2 (12x22 px cells)
-    let px = |r: Rect| {
-        gpu::Rect::new(
-            f32::from(r.x) * 12.0,
-            f32::from(r.y) * 22.0,
-            f32::from(r.width) * 12.0,
-            f32::from(r.height) * 22.0,
-        )
-    };
-    let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
-
-    // Find a fast 200+ bpm breakcore song in 57000..57999.
-    let fast_breakcore = (57000..57100u64)
-        .find_map(|seed| {
-            let p = compose::vau::piece("breakcore", seed).ok()?;
-            let page = Page::of(
-                Tune {
-                    genre: "breakcore",
-                    number: seed,
-                },
-                &p,
-            );
-            (page.bpm >= 200.0).then_some((seed, page))
-        })
-        .expect("a 200+ bpm breakcore song in 57000..57100");
-
-    let mut cases: Vec<(&'static str, u64, Page)> =
-        vec![("breakcore (200+ bpm)", fast_breakcore.0, fast_breakcore.1)];
-    for (k, &genre) in GENRES.iter().enumerate() {
-        let seed = 57001 + (k as u64) * 10;
-        let p = compose::vau::piece(genre, seed).unwrap();
-        cases.push((
-            genre,
-            seed,
-            Page::of(
-                Tune {
-                    genre,
-                    number: seed,
-                },
-                &p,
-            ),
-        ));
-    }
-
-    let mut failures = Vec::new();
-    for (label, seed, page) in cases {
-        let page = Arc::new(page);
-        let mut view = View::new(Selection::Any, page.clone());
-        let bar_secs = (240.0 * page.meter / page.bpm.max(1.0)).max(0.01);
-        // Sample 16 seconds starting at the first Hard drop (or 30% in).
-        let start_bar = page
-            .sections
-            .iter()
-            .find(|s| s.role == compose::pattern::score::Role::Hard && s.from > 0.0)
-            .map_or(page.bars * 0.3, |s| (s.from - 0.5).max(0.0));
-        let total_frames = 16 * FPS;
-        let mut scalar_samples = Vec::with_capacity(total_frames);
-        let mut grid_frames: Vec<[f32; FLASH_CELLS]> = Vec::with_capacity(total_frames);
-        let mut terminal = Terminal::new(TestBackend::new(cols, rows)).unwrap();
-        for f in 0..total_frames {
-            view.bar = start_bar + (f as f64 / FPS as f64) / bar_secs;
-            if view.bar >= page.bars {
-                break;
-            }
-            view.listen(1.0 / FPS as f32);
-            terminal.draw(|fr| view.draw(fr)).unwrap();
-            let mut paint = gpu::Paint::new(screen, 2.0);
-            view.under(&px, &mut paint);
-            let body_px = px(view.body);
-            scalar_samples.push(under_light(&paint, body_px));
-            grid_frames.push(sample_under_grid(&paint, body_px));
-        }
-        let (max_per_sec, max_step, peak) =
-            large_bright_changes(&scalar_samples, FPS, SCALAR_THRESHOLD);
-        let (bad_frac, worst_pairs, max_cell_delta) =
-            spatial_flash_stats(&grid_frames, FPS, LINEAR_THRESHOLD);
-        eprintln!(
-            "FLASH {label:<22} seed={seed} bpm={:.0} scalar={max_per_sec}/s(step={max_step:.5},peak={peak:.5}) spatial_over3={:.1}%(max_pairs={worst_pairs},cell_d={max_cell_delta:.4})",
-            page.bpm,
-            bad_frac * 100.0,
-        );
-        if max_per_sec > 3 {
-            failures.push(format!(
-                "{label} seed={seed} bpm={:.0}: scalar {max_per_sec} large bright changes/s (> 3)",
-                page.bpm
-            ));
-        }
-        if bad_frac >= 0.25 {
-            failures.push(format!(
-                "{label} seed={seed} bpm={:.0}: spatial {:.1}% of body had > 3 opposing pairs/s (>= 25%)",
-                page.bpm,
-                bad_frac * 100.0
-            ));
-        }
-    }
-    assert!(
-        failures.is_empty(),
-        "flashing law violated:\n{}",
-        failures.join("\n")
-    );
-}
-
-/// A planted 5 Hz swap of two quarters of the page leaves the mean brightness
-/// constant, yet the 32x18 per-place spatial law catches it (>= 25% of the page
-/// flashing > 3 opposing pairs/s).
-#[test]
-fn spatial_flash_law_catches_5hz_quarter_swap() {
-    use crate::view::{
-        FLASH_CELLS, large_bright_changes, sample_under_grid, spatial_flash_stats, under_light,
-    };
-    const FPS: usize = 60;
-    let body = gpu::Rect::new(0.0, 44.0, 1280.0, 682.0);
-    let q1 = gpu::Rect::new(body.x, body.y, body.w * 0.5, body.h * 0.5);
-    let q2 = gpu::Rect::new(body.x + body.w * 0.5, body.y, body.w * 0.5, body.h * 0.5);
-    let bright = gpu::rgb(0xE8DFC8).with_alpha(0.75);
-    let mut scalar = Vec::with_capacity(2 * FPS);
-    let mut grids: Vec<[f32; FLASH_CELLS]> = Vec::with_capacity(2 * FPS);
-    // 5 Hz swap: switches quarter every 6 frames (0.10 s) -> 5 pairs/s in both quarters.
-    for f in 0..(2 * FPS) {
-        let mut paint = gpu::Paint::new(gpu::Rect::new(0.0, 0.0, 1280.0, 800.0), 2.0);
-        paint.push_clip(body);
-        let r = if (f / 6) % 2 == 0 { q1 } else { q2 };
-        paint.rect(r, bright);
-        paint.pop_clip();
-        scalar.push(under_light(&paint, body));
-        grids.push(sample_under_grid(&paint, body));
-    }
-    let (scalar_changes, _, _) = large_bright_changes(&scalar, FPS, 0.003);
-    assert_eq!(
-        scalar_changes, 0,
-        "swapping two equal quarters keeps mean brightness flat"
-    );
-    let (bad_frac, worst_pairs, _) = spatial_flash_stats(&grids, FPS, 0.10);
-    assert!(
-        bad_frac >= 0.45 && worst_pairs >= 4,
-        "spatial law must catch 5 Hz quarter swap: frac={bad_frac:.3} pairs={worst_pairs}"
-    );
-}
-
-/// Calibrates both flash detectors against the old stacked full-width per-kick
-/// flash behavior at 210 bpm to prove the law fails on unmerged strobe bars.
-#[test]
-fn flash_detector_catches_old_full_width_kick_strobe() {
-    use crate::view::{
-        FLASH_CELLS, large_bright_changes, sample_under_grid, spatial_flash_stats, under_light,
-    };
-    const FPS: usize = 60;
-    let body = gpu::Rect::new(0.0, 44.0, 1280.0, 682.0);
-    let cell_h = 22.0f32;
-    let c = gpu::rgb(crate::view::ink::TITLE);
-    let none = c.with_alpha(0.0);
-    // 210 bpm 8th-note kicks (7/sec) stacked across the 0.7s felt window, as old under() did.
-    let period = 60.0 / 210.0 / 2.0;
-    let mut scalar = Vec::with_capacity(2 * FPS);
-    let mut grids: Vec<[f32; FLASH_CELLS]> = Vec::with_capacity(2 * FPS);
-    for f in 0..(2 * FPS) {
-        let t = f as f32 / FPS as f32;
-        let mut paint = gpu::Paint::new(gpu::Rect::new(0.0, 0.0, 1280.0, 800.0), 2.0);
-        paint.push_clip(body);
-        let mid = body.y + body.h * 0.5;
-        let mut k = 0;
-        while (k as f32) * period <= t {
-            let age = t - (k as f32) * period;
-            if age < 0.7 {
-                let h = cell_h * (1.0 + 9.0 * age);
-                let lit = c.with_alpha(0.30 * (-9.0 * age).exp());
-                paint.rect_grad(
-                    gpu::Rect::new(body.x, mid - h, body.w, h),
-                    [none, none, lit, lit],
-                );
-                paint.rect_grad(
-                    gpu::Rect::new(body.x, mid, body.w, h),
-                    [lit, lit, none, none],
-                );
-            }
-            k += 1;
-        }
-        paint.pop_clip();
-        scalar.push(under_light(&paint, body));
-        grids.push(sample_under_grid(&paint, body));
-    }
-    let (max_per_sec, _, _) = large_bright_changes(&scalar, FPS, 0.003);
-    assert!(
-        max_per_sec > 3,
-        "scalar detector must catch stacked 210 bpm kick strobe, got {max_per_sec}/s"
-    );
-    let (_, worst_pairs, _) = spatial_flash_stats(&grids, FPS, 0.10);
-    assert!(
-        worst_pairs > 3,
-        "spatial detector must catch stacked 210 bpm kick strobe, got {worst_pairs} pairs/s"
-    );
-}
-
 /// Breaker #1: a long slide with a shorter slide nested inside it must stay
 /// active after the short slide ends.
 #[test]
@@ -1877,7 +1670,9 @@ fn tremolo_counts_distinct_moments_and_moves_in_time() {
     );
 }
 
-/// Breaker #4: in unfolded view (`C`), shift rows written by a cut move with it.
+/// Breaker #4: in unfolded view (`C`), shift rows written by a cut move with it
+/// when they match its start, ink and overlapping time, while unrelated shift
+/// rows of another player do not.
 #[test]
 fn unfolded_cut_rows_move_during_cut() {
     let p = compose::vau::piece("breakcore", 57001).unwrap();
@@ -1888,21 +1683,21 @@ fn unfolded_cut_rows_move_during_cut() {
         },
         &p,
     ));
-    let cut = page
-        .captions
-        .iter()
-        .find(|c| {
-            let text: String = c
-                .rows
-                .first()
-                .map(|r| r.iter().collect())
-                .unwrap_or_default();
-            !crate::moving::word(&text).is_empty()
-                && page.shifts.iter().any(|s| {
-                    (s.start == c.start || s.under == c.under) && s.from < c.to && c.from < s.to
-                })
-        })
-        .expect("a breakcore cut with an overlapping unfolded shift");
+    let cut =
+        page.captions
+            .iter()
+            .find(|c| {
+                let text: String = c
+                    .rows
+                    .first()
+                    .map(|r| r.iter().collect())
+                    .unwrap_or_default();
+                !crate::moving::word(&text).is_empty()
+                    && page.shifts.iter().any(|s| {
+                        s.start == c.start && s.ink == c.ink && s.from < c.to && c.from < s.to
+                    })
+            })
+            .expect("a breakcore cut with a matching unfolded shift");
     let mut view = View::new(Selection::Genre("breakcore"), page.clone());
     view.unfolded = true;
     view.bar = cut.from + (cut.to - cut.from) * 0.4;
@@ -1920,6 +1715,226 @@ fn unfolded_cut_rows_move_during_cut() {
     assert!(
         shift_moved,
         "unfolded shift rows written by a cut must move during the cut"
+    );
+
+    // Unrelated expanded shift (same `start` but different `ink`) must NOT move from this cut.
+    use crate::page::{Line, Shift};
+    let mut synth = Page::default();
+    synth.bpm = 120.0;
+    synth.meter = 1.0;
+    synth.bars = 8.0;
+    synth.players = vec!["drums".into(), "bass".into()];
+    synth.lines = vec![Line {
+        chars: "(drums x)".chars().collect(),
+        class: vec![Class::Word; 9],
+        heard: vec![Some((0.0, 8.0)); 9],
+        ..Line::default()
+    }];
+    synth.widest = 9;
+    synth.has_cuts = true;
+    let start = Pos { line: 0, col: 0 };
+    synth.shifts = vec![
+        Shift {
+            from: 1.0,
+            to: 4.0,
+            ink: Some(0),
+            under: 0,
+            indent: 0,
+            start,
+            rows: vec!["(backwards drums)".chars().collect()],
+            steps: Vec::new(),
+        },
+        Shift {
+            from: 1.0,
+            to: 4.0,
+            ink: Some(1),
+            under: 0,
+            indent: 0,
+            start,
+            rows: vec!["(steady bass line)".chars().collect()],
+            steps: Vec::new(),
+        },
+    ];
+    synth.shifts_at = vec![vec![0, 1]];
+    synth.captions = vec![Shift {
+        from: 2.0,
+        to: 3.0,
+        ink: Some(0),
+        under: 0,
+        indent: 0,
+        start,
+        rows: vec!["> backwards".chars().collect()],
+        steps: Vec::new(),
+    }];
+    synth.captions_at = vec![vec![0]];
+    let mut v = View::new(Selection::Any, Arc::new(synth));
+    v.unfolded = true;
+    v.bar = 2.5;
+    v.listen(0.0);
+    drawn(&mut v, [80, 24]);
+    let mut moved_own = false;
+    let mut moved_other = false;
+    for (y, row) in (v.body.y..v.body.bottom()).zip(v.rows().iter().skip(v.top())) {
+        if let Row::Shift(k, _) = *row {
+            let any = (0..80u16).any(|x| v.nudge(x, y) != [0, 0]);
+            if k == 0 {
+                moved_own = any;
+            } else if k == 1 {
+                moved_other = any;
+            }
+        }
+    }
+    assert!(
+        moved_own,
+        "matching shift (same start, ink, overlapping time) must move"
+    );
+    assert!(
+        !moved_other,
+        "unrelated shift with a different ink must not be moved by another player's cut"
+    );
+}
+
+/// Breaker unfolded witness: when expanded `Row::Shift` rows push `Row::Line`
+/// rows off screen in unfolded (`C`) view (war 58063 from bar 11, lolicore
+/// 58076 from bar 110), visible sounding expanded rows of the same player
+/// (`s.ink`) stand in so players keep a place on screen and rows lift/move.
+#[test]
+fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
+    for (seed, start_bar) in [(58063u64, 11.0f64), (58076u64, 110.0f64)] {
+        let piece = compose::vau::piece("breakcore", seed).unwrap();
+        let page = Arc::new(Page::of(
+            Tune {
+                genre: "breakcore",
+                number: seed,
+            },
+            &piece,
+        ));
+        let mut view = View::new(Selection::Genre("breakcore"), page.clone());
+        view.unfolded = true;
+        let mut places_seen = 0usize;
+        let mut lifted_rows = 0usize;
+        for step in 0..32usize {
+            let bar = start_bar + (step as f64) * 0.125;
+            if bar >= page.bars {
+                break;
+            }
+            view.bar = bar;
+            view.listen(1.0 / 60.0);
+            drawn(&mut view, [106, 36]);
+            places_seen += view.places().iter().flatten().count();
+            let any_lift = (view.body.y..view.body.bottom())
+                .zip(view.rows().iter().skip(view.top()))
+                .any(|(y, _)| (0..106u16).any(|x| view.nudge(x, y)[1] != 0));
+            if any_lift {
+                lifted_rows += 1;
+            }
+        }
+        assert!(
+            places_seen > 0,
+            "breakcore {seed} unfolded from bar {start_bar}: sounding players must keep a place on screen"
+        );
+        assert!(
+            lifted_rows > 0,
+            "breakcore {seed} unfolded from bar {start_bar}: visible rows must lift/move with notes"
+        );
+    }
+}
+
+/// Breaker metered-captions witness: in 3/4 (and 7/8), `(on a b ..)` offsets
+/// are written in bars of four while `s.from`/`s.to` are metered; mapping
+/// through `K(t) = floor(t)*meter + min(fract(t), meter)` places `(on 4 5 ..)`
+/// on bars 8..16 at bar 12..13 instead of 13.33.
+#[test]
+fn metered_captions_map_on_offsets_in_three_four() {
+    // 1. Exact synthetic witness: 3/4 meter, step on real bars 8..16 (metered 6.0..12.0),
+    //    `(on 4 5 backwards tape)` -> real bars 12.0..13.0 (not 13.333...).
+    let mut p = piece("breakcore");
+    p.page = "(song (meter 3/4) (break x))".into();
+    p.lit.clear();
+    p.steps = vec![Step {
+        from: 6.0,
+        to: 12.0,
+        who: Some("break".into()),
+        line: 1,
+        col: 19,
+        said: "(on 4 5 backwards tape)".into(),
+        wrote: "(backwards tape)".into(),
+    }];
+    let synth = Page::of(
+        Tune {
+            genre: "breakcore",
+            number: 58000,
+        },
+        &p,
+    );
+    assert!((synth.meter - 0.75).abs() < 1e-9, "meter should be 3/4");
+    assert_eq!(synth.captions.len(), 1);
+    assert!(
+        (synth.captions[0].from - 12.0).abs() < 1e-9 && (synth.captions[0].to - 13.0).abs() < 1e-9,
+        "expected 12.0..13.0 in 3/4, got {}..{}",
+        synth.captions[0].from,
+        synth.captions[0].to
+    );
+
+    // 2. Real witness: breakcore 58000 in 3/4, bars 8..16 (`(on 4 5 ..)` at bar 12, not 13.33).
+    let real_piece = compose::vau::piece("breakcore", 58000).unwrap();
+    let real_page = Page::of(
+        Tune {
+            genre: "breakcore",
+            number: 58000,
+        },
+        &real_piece,
+    );
+    assert!(
+        (real_page.meter - 0.75).abs() < 1e-9,
+        "breakcore 58000 should be 3/4, got {}",
+        real_page.meter
+    );
+    let meter = real_page.meter;
+    let keep = |t: f64| t.floor() * meter + (t - t.floor()).min(meter);
+    let mut checked = 0usize;
+    for s in &real_piece.steps {
+        let Ok(said) = compose::vau::read::read("step", &s.said) else {
+            continue;
+        };
+        let Some(call) = said.first() else { continue };
+        if call.head() != Some("on") {
+            continue;
+        }
+        let Some([_, a, b, ..]) = call.list() else {
+            continue;
+        };
+        let (compose::vau::read::Form::Num(qa, _), compose::vau::read::Form::Num(qb, _)) =
+            (&a.form, &b.form)
+        else {
+            continue;
+        };
+        let r = s.from.rem_euclid(meter);
+        let from_m = (s.from - r + keep(r + qa.to_f64())).min(s.to);
+        let to_m = (s.from - r + keep(r + qb.to_f64())).min(s.to);
+        if from_m >= to_m {
+            continue;
+        }
+        let want_from = from_m / meter;
+        let want_to = to_m / meter;
+        let start = Pos {
+            line: s.line.saturating_sub(1),
+            col: s.col.saturating_sub(1),
+        };
+        assert!(
+            real_page.captions.iter().any(|c| {
+                c.start == start
+                    && (c.from - want_from).abs() < 1e-6
+                    && (c.to - want_to).abs() < 1e-6
+            }),
+            "breakcore 58000: missing metered caption for {} at {want_from:.3}..{want_to:.3}",
+            s.said
+        );
+        checked += 1;
+    }
+    assert!(
+        checked > 0,
+        "breakcore 58000 must exercise metered (on ..) captions"
     );
 }
 

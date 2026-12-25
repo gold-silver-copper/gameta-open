@@ -197,7 +197,14 @@ fn shift(
         let played = view.lit_letter_at(at).is_some();
         let (fg, bg, bold) = match played {
             true => self::played(*ch, who),
-            false => (ink::mix(ink::TO_COME, who, 0.2 + 0.8 * state), None, false),
+            false => {
+                let wave = view.wave(cx, y);
+                let mut fg = ink::mix(ink::TO_COME, who, 0.2 + 0.8 * state);
+                if wave > 0.15 {
+                    fg = ink::mix(fg, ink::TITLE, 0.55 * wave);
+                }
+                (fg, None, wave > 0.45)
+            }
         };
         set(buf, (cx, y), *ch, fg, bg, bold);
     }

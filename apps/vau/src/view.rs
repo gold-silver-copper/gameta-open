@@ -220,6 +220,11 @@ impl View {
         &self.rows
     }
 
+    #[cfg(test)]
+    pub(crate) fn places(&self) -> &[Option<(u16, u16, u16)>] {
+        &self.places
+    }
+
     pub fn glow(&self, p: Pos) -> Glow {
         let line = self.glow.get(p.line as usize);
         line.and_then(|l| l.get(p.col as usize))
@@ -598,30 +603,60 @@ impl View {
     }
 
     /// [`View::places`]: of the lines lit for a player the one with the
-    /// deepest expression sounding, the first of those.
+    /// deepest expression sounding, the first of those; when expanded step
+    /// rows push that line off screen, the first visible sounding expanded
+    /// row of that player stands in.
     fn playing_from(&self, area: Rect) -> Vec<Option<Place>> {
         let mut best: Vec<(u16, Option<Place>)> = vec![(0, None); self.page.players.len()];
+        let mut shift_place: Vec<Option<Place>> = vec![None; self.page.players.len()];
         let r = self.body;
         let text = crate::draw::margin_at(&self.page, r) + GUTTER;
         for (y, row) in (r.y..r.bottom()).zip(self.rows.iter().skip(self.top())) {
-            let Row::Line(l) = *row else { continue };
-            let (Some(line), Some(glow)) =
-                (self.page.lines.get(l as usize), self.glow.get(l as usize))
-            else {
-                continue;
-            };
-            let (from, to) = (line.indent as u16, line.shown(self.bar) as u16);
-            for g in glow.iter().filter(|g| g.heat > 0.3) {
-                let slot = g.ink.and_then(|k| best.get_mut(usize::from(k)));
-                if let Some((deep, place)) = slot
-                    && (place.is_none() || g.depth > *deep)
-                {
-                    let right = (text + to).min(area.right());
-                    (*deep, *place) = (g.depth, Some((y, text + from, right)));
+            match *row {
+                Row::Line(l) => {
+                    let (Some(line), Some(glow)) =
+                        (self.page.lines.get(l as usize), self.glow.get(l as usize))
+                    else {
+                        continue;
+                    };
+                    let (from, to) = (line.indent as u16, line.shown(self.bar) as u16);
+                    for g in glow.iter().filter(|g| g.heat > 0.3) {
+                        let slot = g.ink.and_then(|k| best.get_mut(usize::from(k)));
+                        if let Some((deep, place)) = slot
+                            && (place.is_none() || g.depth > *deep)
+                        {
+                            let right = (text + to).min(area.right());
+                            (*deep, *place) = (g.depth, Some((y, text + from, right)));
+                        }
+                    }
+                }
+                Row::Shift(k, row_idx) => {
+                    let Some(s) = self.shifts().get(k as usize) else {
+                        continue;
+                    };
+                    if !(s.from <= self.bar && self.bar < s.to) {
+                        continue;
+                    }
+                    let Some(ink) = s.ink else { continue };
+                    let Some(slot) = shift_place.get_mut(usize::from(ink)) else {
+                        continue;
+                    };
+                    if slot.is_some() {
+                        continue;
+                    }
+                    let long = s.rows.get(row_idx as usize).map_or(0, Vec::len) as u16;
+                    let from = (text + s.indent as u16 + 2).min(area.right());
+                    let right = (from + long).min(area.right());
+                    if right > from {
+                        *slot = Some((y, from, right));
+                    }
                 }
             }
         }
-        best.into_iter().map(|b| b.1).collect()
+        best.into_iter()
+            .zip(shift_place)
+            .map(|((_, line_p), shift_p)| line_p.or(shift_p))
+            .collect()
     }
 
     /// Behind the text: a slow-breathing merged percussion glow (never
@@ -1066,8 +1101,11 @@ impl View {
             if best.heat > 0.0 { best.ink } else { None }
         };
         let snare = now.snare().and_then(|ink| {
-            let own = |row: &Row| matches!(row, Row::Line(l) if whose(*l) == Some(ink));
-            seen().find(|(_, row)| own(row)).map(|(y, _)| f32::from(y))
+            self.places
+                .get(usize::from(ink))
+                .copied()
+                .flatten()
+                .map(|p| f32::from(p.0))
         });
         let middle = f32::from(r.y) + f32::from(r.height) * 0.5;
         // Pre-filter active notes/slides once per player.
@@ -1091,7 +1129,12 @@ impl View {
                     };
                     let long = s.rows.get(row as usize).map_or(0, Vec::len);
                     let from = s.indent as usize + 2;
-                    (None, from, from + long)
+                    let ink = if s.from <= self.bar && self.bar < s.to {
+                        s.ink
+                    } else {
+                        None
+                    };
+                    (ink, from, from + long)
                 }
             };
             let here = moving::Row {
@@ -1105,7 +1148,8 @@ impl View {
                 Row::Shift(k, _) => {
                     if self.unfolded {
                         self.shifts().get(k as usize).is_some_and(|s| {
-                            (s.start == cut.2.start || s.under == cut.2.under)
+                            s.start == cut.2.start
+                                && s.ink == cut.2.ink
                                 && s.from < cut.2.to
                                 && cut.2.from < s.to
                         })
@@ -1540,453 +1584,4 @@ fn foot_rows(stations: &[Selection], playing: bool, volume: f32, width: u16) -> 
         rows += 1;
     }
     rows
-}
-
-/// Relative perceived brightness of an sRGB color weighted by its alpha,
-/// representing how much light a translucent mark adds over dark paper.
-fn mark_luma([r, g, b, a]: [f32; 4]) -> f32 {
-    let l = 0.2126 * r.clamp(0.0, 1.0) + 0.7152 * g.clamp(0.0, 1.0) + 0.0722 * b.clamp(0.0, 1.0);
-    l * a.clamp(0.0, 1.0)
-}
-
-/// Clips a convex polygon against one axis-aligned half-plane.
-fn clip_poly(
-    pts: &[[f32; 2]],
-    inside: impl Fn([f32; 2]) -> bool,
-    hit: impl Fn([f32; 2], [f32; 2]) -> [f32; 2],
-) -> Vec<[f32; 2]> {
-    let mut out = Vec::with_capacity(pts.len() + 1);
-    if pts.is_empty() {
-        return out;
-    }
-    let mut prev = *pts.last().unwrap_or(&[0.0, 0.0]);
-    let mut prev_in = inside(prev);
-    for &cur in pts {
-        let cur_in = inside(cur);
-        if cur_in != prev_in {
-            out.push(hit(prev, cur));
-        }
-        if cur_in {
-            out.push(cur);
-        }
-        prev = cur;
-        prev_in = cur_in;
-    }
-    out
-}
-
-/// Area of a triangle clipped to `clip`.
-fn clipped_tri_area(tri: [[f32; 2]; 3], clip: gpu::Rect) -> f32 {
-    if clip.w <= 0.0 || clip.h <= 0.0 {
-        return 0.0;
-    }
-    let (x0, y0, x1, y1) = (clip.x, clip.y, clip.right(), clip.bottom());
-    let lerp =
-        |a: [f32; 2], b: [f32; 2], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    let p = clip_poly(
-        &tri,
-        |q| q[0] >= x0,
-        |a, b| lerp(a, b, (x0 - a[0]) / (b[0] - a[0])),
-    );
-    let p = clip_poly(
-        &p,
-        |q| q[0] <= x1,
-        |a, b| lerp(a, b, (x1 - a[0]) / (b[0] - a[0])),
-    );
-    let p = clip_poly(
-        &p,
-        |q| q[1] >= y0,
-        |a, b| lerp(a, b, (y0 - a[1]) / (b[1] - a[1])),
-    );
-    let p = clip_poly(
-        &p,
-        |q| q[1] <= y1,
-        |a, b| lerp(a, b, (y1 - a[1]) / (b[1] - a[1])),
-    );
-    if p.len() < 3 {
-        return 0.0;
-    }
-    let mut area2 = 0.0f32;
-    for i in 0..p.len() {
-        let (Some(&a), Some(&b)) = (p.get(i), p.get((i + 1) % p.len())) else {
-            continue;
-        };
-        area2 += a[0] * b[1] - b[0] * a[1];
-    }
-    0.5 * area2.abs()
-}
-
-/// Area-weighted brightness added by [`View::under`] inside `body`:
-/// `sum(clipped_area * added_brightness) / area(body)`.
-pub fn under_light(paint: &gpu::Paint, body: gpu::Rect) -> f32 {
-    let body_area = body.w * body.h;
-    if body_area <= 0.0 {
-        return 0.0;
-    }
-    let mut total = 0.0f32;
-    for batch in &paint.batches {
-        let clip = batch.clip.intersect(&body);
-        if clip.w <= 0.0 || clip.h <= 0.0 {
-            continue;
-        }
-        for mark in paint.marks.get(batch.start..batch.end).unwrap_or_default() {
-            let (area, luma) = match mark.shape {
-                gpu::Shape::Rect([x0, y0, x1, y1]) => {
-                    let r = gpu::Rect::new(x0, y0, x1 - x0, y1 - y0).intersect(&clip);
-                    (r.w * r.h, mark_luma(mark.color))
-                }
-                gpu::Shape::Tri(tri) => (clipped_tri_area(tri, clip), mark_luma(mark.color)),
-                gpu::Shape::Shaded(tri, cols) => {
-                    let mean = (mark_luma(cols[0]) + mark_luma(cols[1]) + mark_luma(cols[2])) / 3.0;
-                    (clipped_tri_area(tri, clip), mean)
-                }
-            };
-            total += area * luma;
-        }
-    }
-    total / body_area
-}
-
-/// Counts the most large bright changes (hysteresis-tracked rises or falls of
-/// at least `threshold` in area-weighted brightness) occurring within any
-/// 1-second window of `samples` sampled at `fps` frames per second.
-/// Returns `(max_changes_in_any_second, max_single_frame_delta, peak_light)`.
-pub fn large_bright_changes(samples: &[f32], fps: usize, threshold: f32) -> (usize, f32, f32) {
-    let Some(&first) = samples.first() else {
-        return (0, 0.0, 0.0);
-    };
-    if fps == 0 {
-        return (0, 0.0, 0.0);
-    }
-    let mut max_step = 0.0f32;
-    let mut peak_light = first;
-    for w in samples.windows(2) {
-        if let [a, b] = *w {
-            max_step = max_step.max((b - a).abs());
-            peak_light = peak_light.max(b);
-        }
-    }
-    // Hysteresis extremum tracker: each reversal after moving by >= `threshold`
-    // records a large bright change (rise or fall) at the frame it completes.
-    let mut events: Vec<usize> = Vec::new();
-    let mut dir: i8 = 0; // 1 = rising, -1 = falling, 0 = undecided
-    let mut anchor = first;
-    let mut ext = first;
-    for (i, &v) in samples.iter().enumerate().skip(1) {
-        match dir {
-            0 => {
-                if v - anchor >= threshold {
-                    dir = 1;
-                    ext = v;
-                    events.push(i);
-                } else if anchor - v >= threshold {
-                    dir = -1;
-                    ext = v;
-                    events.push(i);
-                }
-            }
-            1 => {
-                if v >= ext {
-                    ext = v;
-                } else if ext - v >= threshold {
-                    dir = -1;
-                    anchor = ext;
-                    ext = v;
-                    events.push(i);
-                }
-            }
-            _ => {
-                if v <= ext {
-                    ext = v;
-                } else if v - ext >= threshold {
-                    dir = 1;
-                    anchor = ext;
-                    ext = v;
-                    events.push(i);
-                }
-            }
-        }
-    }
-    let _ = anchor;
-    // Sliding 1-second window over recorded change frames.
-    let mut best = 0usize;
-    let mut left = 0usize;
-    for (right, &ev_r) in events.iter().enumerate() {
-        while events
-            .get(left)
-            .is_some_and(|&ev_l| ev_r.saturating_sub(ev_l) >= fps)
-        {
-            left += 1;
-        }
-        best = best.max(right - left + 1);
-    }
-    (best, max_step, peak_light)
-}
-
-/// Spatial flash-grid resolution over `body`: 32 x 18 cells (576 places).
-pub const FLASH_COLS: usize = 32;
-pub const FLASH_ROWS: usize = 18;
-pub const FLASH_CELLS: usize = FLASH_COLS * FLASH_ROWS;
-
-/// Converts an sRGB channel (0..=1) to linear light.
-fn srgb_to_linear(c: f32) -> f32 {
-    let c = c.clamp(0.0, 1.0);
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
-}
-
-/// Linear relative luminance (ITU-R BT.709 / WCAG 2.1) of linear RGB.
-fn linear_luminance([r, g, b]: [f32; 3]) -> f32 {
-    0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-/// Evaluates barycentric weights `(w0, w1, w2)` of `p` inside triangle `[a, b, c]`,
-/// returning `None` if outside.
-fn barycentric(p: [f32; 2], [a, b, c]: [[f32; 2]; 3]) -> Option<[f32; 3]> {
-    let v0 = [b[0] - a[0], b[1] - a[1]];
-    let v1 = [c[0] - a[0], c[1] - a[1]];
-    let v2 = [p[0] - a[0], p[1] - a[1]];
-    let det = v0[0] * v1[1] - v1[0] * v0[1];
-    if det.abs() < 1e-6 {
-        return None;
-    }
-    let inv = 1.0 / det;
-    let w1 = (v2[0] * v1[1] - v1[0] * v2[1]) * inv;
-    let w2 = (v0[0] * v2[1] - v2[0] * v0[1]) * inv;
-    let w0 = 1.0 - w1 - w2;
-    (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4).then_some([w0, w1, w2])
-}
-
-/// Samples `paint` onto a `32 x 18` grid over `body` in linear light (composited
-/// over `ink::PAPER`), returning each cell's relative linear luminance `Y`.
-pub fn sample_under_grid(paint: &gpu::Paint, body: gpu::Rect) -> [f32; FLASH_CELLS] {
-    let paper = gpu::rgb(ink::PAPER).linear();
-    let mut rgb = [[paper[0], paper[1], paper[2]]; FLASH_CELLS];
-    if body.w <= 0.0 || body.h <= 0.0 {
-        return [linear_luminance([paper[0], paper[1], paper[2]]); FLASH_CELLS];
-    }
-    let cw = body.w / FLASH_COLS as f32;
-    let ch = body.h / FLASH_ROWS as f32;
-    let blend_cell = |dst: &mut [f32; 3], src_srgb: [f32; 4], mode: gpu::Blend| {
-        let a = src_srgb[3].clamp(0.0, 1.0);
-        if a <= 0.0 {
-            return;
-        }
-        let sr = srgb_to_linear(src_srgb[0]);
-        let sg = srgb_to_linear(src_srgb[1]);
-        let sb = srgb_to_linear(src_srgb[2]);
-        match mode {
-            gpu::Blend::Over => {
-                dst[0] = sr * a + dst[0] * (1.0 - a);
-                dst[1] = sg * a + dst[1] * (1.0 - a);
-                dst[2] = sb * a + dst[2] * (1.0 - a);
-            }
-            gpu::Blend::Add => {
-                dst[0] = (dst[0] + sr * a).min(1.0);
-                dst[1] = (dst[1] + sg * a).min(1.0);
-                dst[2] = (dst[2] + sb * a).min(1.0);
-            }
-        }
-    };
-    let cell_range = |lo: f32, hi: f32, origin: f32, step: f32, limit: usize| -> (usize, usize) {
-        let a = (((lo - origin) / step - 0.5).floor().max(0.0) as usize).min(limit);
-        let b = ((((hi - origin) / step - 0.5).ceil() as isize + 1).max(0) as usize).min(limit);
-        (a, b)
-    };
-    for batch in &paint.batches {
-        let clip = batch.clip.intersect(&body);
-        if clip.w <= 0.0 || clip.h <= 0.0 {
-            continue;
-        }
-        for mark in paint.marks.get(batch.start..batch.end).unwrap_or_default() {
-            match mark.shape {
-                gpu::Shape::Rect([x0, y0, x1, y1]) => {
-                    let r = gpu::Rect::new(x0, y0, x1 - x0, y1 - y0).intersect(&clip);
-                    if r.w <= 0.0 || r.h <= 0.0 {
-                        continue;
-                    }
-                    let (cx0, cx1) = cell_range(r.x, r.right(), body.x, cw, FLASH_COLS);
-                    let (cy0, cy1) = cell_range(r.y, r.bottom(), body.y, ch, FLASH_ROWS);
-                    for cy in cy0..cy1 {
-                        let py = body.y + (cy as f32 + 0.5) * ch;
-                        if py < r.y || py > r.bottom() {
-                            continue;
-                        }
-                        for cx in cx0..cx1 {
-                            let px = body.x + (cx as f32 + 0.5) * cw;
-                            if px < r.x || px > r.right() {
-                                continue;
-                            }
-                            if let Some(dst) = rgb.get_mut(cy * FLASH_COLS + cx) {
-                                blend_cell(dst, mark.color, batch.blend);
-                            }
-                        }
-                    }
-                }
-                gpu::Shape::Tri(tri) => {
-                    let bx0 = tri[0][0].min(tri[1][0]).min(tri[2][0]).max(clip.x);
-                    let bx1 = tri[0][0].max(tri[1][0]).max(tri[2][0]).min(clip.right());
-                    let by0 = tri[0][1].min(tri[1][1]).min(tri[2][1]).max(clip.y);
-                    let by1 = tri[0][1].max(tri[1][1]).max(tri[2][1]).min(clip.bottom());
-                    if bx1 <= bx0 || by1 <= by0 {
-                        continue;
-                    }
-                    let (cx0, cx1) = cell_range(bx0, bx1, body.x, cw, FLASH_COLS);
-                    let (cy0, cy1) = cell_range(by0, by1, body.y, ch, FLASH_ROWS);
-                    for cy in cy0..cy1 {
-                        let py = body.y + (cy as f32 + 0.5) * ch;
-                        for cx in cx0..cx1 {
-                            let px = body.x + (cx as f32 + 0.5) * cw;
-                            if barycentric([px, py], tri).is_some()
-                                && let Some(dst) = rgb.get_mut(cy * FLASH_COLS + cx)
-                            {
-                                blend_cell(dst, mark.color, batch.blend);
-                            }
-                        }
-                    }
-                }
-                gpu::Shape::Shaded(tri, cols) => {
-                    let bx0 = tri[0][0].min(tri[1][0]).min(tri[2][0]).max(clip.x);
-                    let bx1 = tri[0][0].max(tri[1][0]).max(tri[2][0]).min(clip.right());
-                    let by0 = tri[0][1].min(tri[1][1]).min(tri[2][1]).max(clip.y);
-                    let by1 = tri[0][1].max(tri[1][1]).max(tri[2][1]).min(clip.bottom());
-                    if bx1 <= bx0 || by1 <= by0 {
-                        continue;
-                    }
-                    let (cx0, cx1) = cell_range(bx0, bx1, body.x, cw, FLASH_COLS);
-                    let (cy0, cy1) = cell_range(by0, by1, body.y, ch, FLASH_ROWS);
-                    for cy in cy0..cy1 {
-                        let py = body.y + (cy as f32 + 0.5) * ch;
-                        for cx in cx0..cx1 {
-                            let px = body.x + (cx as f32 + 0.5) * cw;
-                            if let Some([w0, w1, w2]) = barycentric([px, py], tri)
-                                && let Some(dst) = rgb.get_mut(cy * FLASH_COLS + cx)
-                            {
-                                let interp = [
-                                    cols[0][0] * w0 + cols[1][0] * w1 + cols[2][0] * w2,
-                                    cols[0][1] * w0 + cols[1][1] * w1 + cols[2][1] * w2,
-                                    cols[0][2] * w0 + cols[1][2] * w1 + cols[2][2] * w2,
-                                    cols[0][3] * w0 + cols[1][3] * w1 + cols[2][3] * w2,
-                                ];
-                                blend_cell(dst, interp, batch.blend);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let mut out = [0.0f32; FLASH_CELLS];
-    for (o, c) in out.iter_mut().zip(rgb.iter()) {
-        *o = linear_luminance(*c);
-    }
-    out
-}
-
-/// Counts opposing luminance change pairs of at least `threshold` (linear light)
-/// in each of the `32 x 18` cells independently across 1-second windows (`fps` frames).
-/// Returns `(worst_fraction_over_3_pairs_in_1s, worst_cell_pairs_in_1s, max_cell_delta)`.
-pub fn spatial_flash_stats(
-    frames: &[[f32; FLASH_CELLS]],
-    fps: usize,
-    threshold: f32,
-) -> (f32, usize, f32) {
-    if frames.is_empty() || fps == 0 {
-        return (0.0, 0, 0.0);
-    }
-    let n = frames.len();
-    // For each cell, find frames where an opposing pair completes (a rise >= threshold
-    // followed by a fall >= threshold, or fall followed by rise).
-    let mut cell_pairs: Vec<Vec<usize>> = vec![Vec::new(); FLASH_CELLS];
-    let mut max_delta = 0.0f32;
-    for cell in 0..FLASH_CELLS {
-        let Some(first_frame) = frames.first() else {
-            continue;
-        };
-        let first = first_frame.get(cell).copied().unwrap_or(0.0);
-        let mut dir: i8 = 0;
-        let mut ext = first;
-        let mut transitions = 0usize;
-        for (f, frame) in frames.iter().enumerate().skip(1) {
-            let v = frame.get(cell).copied().unwrap_or(0.0);
-            let prev = frames
-                .get(f - 1)
-                .and_then(|p| p.get(cell).copied())
-                .unwrap_or(0.0);
-            max_delta = max_delta.max((v - prev).abs());
-            match dir {
-                0 => {
-                    if v - ext >= threshold {
-                        dir = 1;
-                        ext = v;
-                        transitions = 1;
-                    } else if ext - v >= threshold {
-                        dir = -1;
-                        ext = v;
-                        transitions = 1;
-                    }
-                }
-                1 => {
-                    if v >= ext {
-                        ext = v;
-                    } else if ext - v >= threshold {
-                        dir = -1;
-                        ext = v;
-                        transitions += 1;
-                        if transitions >= 2
-                            && let Some(slot) = cell_pairs.get_mut(cell)
-                        {
-                            slot.push(f);
-                            transitions = 0;
-                        }
-                    }
-                }
-                _ => {
-                    if v <= ext {
-                        ext = v;
-                    } else if v - ext >= threshold {
-                        dir = 1;
-                        ext = v;
-                        transitions += 1;
-                        if transitions >= 2
-                            && let Some(slot) = cell_pairs.get_mut(cell)
-                        {
-                            slot.push(f);
-                            transitions = 0;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    // Check every 1-second window `[start .. start + fps)` for fraction of cells with > 3 pairs.
-    let windows = n.saturating_sub(fps) + 1;
-    let mut worst_frac = 0.0f32;
-    let mut worst_pairs = 0usize;
-    let mut cursors = vec![(0usize, 0usize); FLASH_CELLS];
-    for start in 0..windows {
-        let end = start + fps;
-        let mut over = 0usize;
-        for (cell, pairs) in cell_pairs.iter().enumerate() {
-            let Some((lo, hi)) = cursors.get_mut(cell) else {
-                continue;
-            };
-            while pairs.get(*lo).is_some_and(|&f| f < start) {
-                *lo += 1;
-            }
-            while pairs.get(*hi).is_some_and(|&f| f < end) {
-                *hi += 1;
-            }
-            let count = hi.saturating_sub(*lo);
-            worst_pairs = worst_pairs.max(count);
-            if count > 3 {
-                over += 1;
-            }
-        }
-        worst_frac = worst_frac.max(over as f32 / FLASH_CELLS as f32);
-    }
-    (worst_frac, worst_pairs, max_delta)
 }

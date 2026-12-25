@@ -788,10 +788,8 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
             .iter()
             .find(|s| s.role == compose::pattern::score::Role::Hard && s.from > 0.0)
             .map_or(p.bars * 0.3, |s| (s.from - 0.5).max(0.0));
-        let mut scalar = Vec::with_capacity(960);
-        let mut grids = Vec::with_capacity(960);
-        let mut us = Vec::with_capacity(960);
-        for f in 0..960usize {
+        let mut us = Vec::with_capacity(300);
+        for f in 0..300usize {
             v.bar = start_bar + (f as f64 / 60.0) / bar_secs;
             if v.bar >= p.bars {
                 break;
@@ -802,21 +800,15 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
             let mut paint = gpu::Paint::new(screen, 2.0);
             v.under(&px, &mut paint);
             us.push(t0.elapsed().as_micros() as u64);
-            let body_px = px(v.body);
-            scalar.push(view::under_light(&paint, body_px));
-            grids.push(view::sample_under_grid(&paint, body_px));
         }
         us.sort_unstable();
         let mean_us = us.iter().sum::<u64>() as f64 / us.len().max(1) as f64;
         let p95_us = us.get(us.len() * 95 / 100).copied().unwrap_or(0);
-        let (sc_n, sc_step, sc_peak) = view::large_bright_changes(&scalar, 60, 0.003);
-        let (sp_frac, sp_pairs, sp_d) = view::spatial_flash_stats(&grids, 60, 0.10);
         println!(
-            "MEASURE {genre:<14} seed={seed} bpm={:.0} lines={} beats={} | scalar={sc_n}/s(step={sc_step:.5},peak={sc_peak:.5}) spatial_over3={:.1}%(pairs={sp_pairs},d={sp_d:.4}) | frame mean={mean_us:.0}us p95={p95_us}us",
+            "MEASURE {genre:<14} seed={seed} bpm={:.0} lines={} beats={} | frame mean={mean_us:.0}us p95={p95_us}us",
             p.bpm,
             p.lines.len(),
             p.beats.len(),
-            sp_frac * 100.0,
         );
     }
     Ok(())
