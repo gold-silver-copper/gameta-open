@@ -114,9 +114,9 @@
   (if (is kind 'crash) '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass ,under-it) (bow ,(placed pos '(loop theme))))
   ; Howl: the drums gone, the tune over one guitar's picking.
   (if (is kind 'howl) '(lines (guitars ,(placed pos '(loop tremolo))) (bow ,(placed pos '(loop theme))))
-  ; The return: the tune on both guitars, an octave apart, and howled above.
+  ; The return: the tune on both guitars, an octave apart, and howled.
   (if (is kind 'return)
-    '(lines (guitars ,singing) (wall ,(placed pos '(loop (low sung)))) (bass ,under-it) (bow ,(placed pos '(loop (high theme)))))
+    '(lines (guitars ,singing) (wall ,(placed pos '(loop (low sung)))) (bass ,under-it) (bow ,(placed pos '(loop theme))))
     '(lines (guitars (leave 4 (loop riff))))))))))))
 ; Wide walks: out by one move and home by another, as far down as up, so
 ; that nobody ends at the top of their strings.
