@@ -305,7 +305,8 @@ impl Page {
         let read = Read::of(&chars);
         let mut players = Vec::new();
         let mut lits = Vec::with_capacity(piece.lit.len());
-        for l in &piece.lit {
+        // (What sounds from a phrase's later version has its place in that.)
+        for l in piece.lit.iter().filter(|l| l.version.is_none()) {
             let start = Pos {
                 line: l.line.saturating_sub(1),
                 col: l.col.saturating_sub(1),
@@ -323,11 +324,15 @@ impl Page {
             });
         }
         let known: HashSet<&str> = piece.page.lines().map(str::trim).collect();
-        let mut shifts: Vec<Shift> = (piece.steps.iter())
+        let on_page: Vec<_> = (piece.steps.iter())
+            .filter(|s| s.version.is_none())
+            .cloned()
+            .collect();
+        let mut shifts: Vec<Shift> = (on_page.iter())
             .filter_map(|s| shift(&read, &mut players, &known, s, meter))
             .collect();
         nest(&mut shifts);
-        let short = captions(&read, &mut players, &piece.steps, meter);
+        let short = captions(&read, &mut players, &on_page, meter);
         let mut steps: Vec<Steps> = (read.strings().into_iter())
             .map(|(o, c)| Steps::of(&chars, &read, o, c))
             .filter(|s| !s.cells.is_empty())

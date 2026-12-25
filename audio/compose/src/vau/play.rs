@@ -141,6 +141,9 @@ pub struct Song {
     pub players: Vec<Player>,
     /// How much of each bar is left.
     pub meter: Q,
+    /// What it made of its own phrases, one after another: what stands in
+    /// the text of the k-th is written in a file `PAGE~k`.
+    pub versions: Vec<super::Version>,
     pub music: Music,
 }
 
@@ -161,6 +164,7 @@ impl Default for Song {
             tether_rides: None,
             players: Vec::new(),
             meter: Q::BAR,
+            versions: Vec::new(),
             music: Music::default(),
         }
     }

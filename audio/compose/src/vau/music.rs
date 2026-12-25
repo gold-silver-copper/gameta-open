@@ -133,6 +133,8 @@ pub struct Told {
     pub who: Option<Rc<str>>,
     /// What was said and what it was rewritten to, where it was.
     pub wrote: Option<(Rc<str>, Rc<str>)>,
+    /// Which of the song's versions that was, if it was one.
+    pub made: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -337,6 +339,7 @@ impl Music {
                 len: e.len,
                 who: l.who.clone(),
                 wrote: None,
+                made: None,
             });
         }
         out
