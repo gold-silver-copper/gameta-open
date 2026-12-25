@@ -620,6 +620,14 @@ impl Eval {
         Ok(all)
     }
 
+    /// The same to be read and not changed: one operand is not copied.
+    pub fn whole(&mut self, nodes: &[Node], here: &Here) -> R<Rc<Music>> {
+        match nodes {
+            [one] => self.music(one, here),
+            _ => Ok(Rc::new(self.in_turn(nodes, here)?)),
+        }
+    }
+
     /// Operands all at once.
     pub fn together(&mut self, nodes: &[Node], here: &Here) -> R<Music> {
         let mut all = Music::default();
