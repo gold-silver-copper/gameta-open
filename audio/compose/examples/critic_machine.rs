@@ -239,7 +239,7 @@ fn degree_of(pitch: f32, key: i32, mode: Scale) -> Option<i32> {
     Some(oct * n + idx)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum MoveKind {
     Scratch,
     Tear,
@@ -1304,12 +1304,12 @@ fn scan(from: u64, to: u64) {
                 .collect();
             onsets.sort_by(|a, b| a.total_cmp(b));
             onsets.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
-            let mut run = 0.0;
-            let mut last = None;
-            let mut streak = 0.0;
+            let mut run: f64 = 0.0;
+            let mut last: Option<f64> = None;
+            let mut streak: f64 = 0.0;
             for t in &onsets {
                 if let Some(p) = last {
-                    let dt = t - p;
+                    let dt = *t - p;
                     if (dt - 0.125).abs() < 0.02 || (dt - 1.0 / 16.0).abs() < 0.01 {
                         streak += dt;
                         run = run.max(streak);
