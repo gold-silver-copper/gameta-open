@@ -239,6 +239,10 @@ fn stairs_at(all: &[(Q, Q, Read)], from: f64, to: f64) -> Option<(String, Vec<f6
     on.map(|on| (on, out))
 }
 
+/// A stair: the sixteenth of the reel it is from, whether the tape runs
+/// onward there, and by how many cents it is raised.
+type Stair = (i64, bool, i32);
+
 /// Whether each stair is begun a sixteenth of tape past the last, or each a
 /// sixteenth before it.
 fn a_flight(stairs: &[f64]) -> bool {
@@ -334,7 +338,7 @@ fn one_flight_is_said_plainly_and_comes_back() {
         about += 1;
         let all = drum_heads(&h);
         // The stretch of tape under each stair, and which way it goes.
-        let stairs = |end: f64| -> Option<(String, Vec<(i64, bool, i32)>)> {
+        let stairs = |end: f64| -> Option<(String, Vec<Stair>)> {
             let (reel, starts) = stairs_at(&all, end - 0.5, end)?;
             let at = |k: usize| end - 0.5 + k as f64 / 8.0;
             let of = (starts.iter().enumerate())
@@ -388,7 +392,7 @@ fn one_flight_is_said_plainly_and_comes_back() {
             wrong.push(format!("{}: no flight", h.number));
             continue;
         };
-        let place = |v: &[(i64, bool, i32)]| v.iter().map(|x| x.0).collect::<Vec<_>>();
+        let place = |v: &[Stair]| v.iter().map(|x| x.0).collect::<Vec<_>>();
         let mut back = place(&b);
         let falls = b.iter().all(|x| !x.1);
         if falls {
