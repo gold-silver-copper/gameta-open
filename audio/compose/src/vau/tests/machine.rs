@@ -531,10 +531,40 @@ fn a_shorter_bar_keeps_the_edit_at_its_end() {
 fn a_spliced_list_begins_with_a_word() {
     let text = |list: &str| {
         format!(
-            "(op more () here '(ways ,@'{list}))\n(song t (players (lead cello)) (section 2 full (lead (hold (count (more))))))"
+            "(op two-of () here '(ways ,@'{list}))\n(song t (bpm 120) (key d minor) (players (lead cello)) (section 2 full (lead (hold (count (two-of))))))"
         )
     };
-    assert!(crate::vau::song("page", &text("(lines (a 1) (b 2))"), books::shelf).is_ok());
+    crate::vau::song("page", &text("(lines (a 1) (b 2))"), books::shelf)
+        .unwrap_or_else(|e| panic!("{e}"));
     let e = crate::vau::song("page", &text("((a 1) (b 2))"), books::shelf).unwrap_err();
     assert!(e.said.contains("begins with a word"), "{e}");
+}
+
+/// Whoever drops out before a hotter scene was playing in it.
+#[test]
+fn nobody_leaves_who_was_not_there() {
+    let mut edges = 0;
+    for h in heard_of(FLOWN) {
+        let trees = read("page", &h.piece.page).unwrap();
+        let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+        for s in song
+            .list()
+            .unwrap()
+            .iter()
+            .filter(|n| n.head() == Some("section"))
+        {
+            let lines = s.list().unwrap();
+            for out in lines.iter().filter(|l| l.head() == Some("out")) {
+                edges += 1;
+                for who in out.list().unwrap().iter().skip(2) {
+                    assert!(
+                        lines.iter().any(|l| l.head() == who.word()),
+                        "{}: {who} in {s}",
+                        h.number
+                    );
+                }
+            }
+        }
+    }
+    assert!(edges >= 10, "{edges}");
 }

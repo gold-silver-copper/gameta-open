@@ -90,7 +90,7 @@
             (on ,(- n 1) ,(- n 3/4) ,eased-how
             (on ,(- n 1/4) ,(- n 1/8) ,eased-how ,m)))) here)
   (if (is kind 'switch)
-    (step '(on ,(- (scene-middle n here) 1/2) ,(scene-middle n here) ,eased-how
+    (step '(on ,(- (scene-middle n) 1/2) ,(scene-middle n) ,eased-how
             (on ,(- n 1) ,n ,eased-how ,m)) here)
   (if (is kind 'finale)
     (step '(where ,(if (ed-about-stairs)
@@ -142,12 +142,23 @@
   (if (is kind 'build) '(lines (deck (develop build ,edit (far (loop tape)))))
   (if (is kind 'close) (if (is how 'tape) '(lines (deck (scene-stops (loop tape)))) '(lines))
     '(lines)))))))
-; Into a much hotter scene some of the band drop out for its last beats,
-; or now and then everyone holds their breath.
-(op scene-edge (edge) here
+; Into a much hotter scene some of those who are playing drop out for its
+; last beats, or everyone holds their breath; now and then the drums go
+; straight on.
+(op scene-edge (edge lines) here
+  (let d (scene-there 'drums lines 1))
+  (let b (scene-there 'bass lines 1))
+  (let t (scene-there 'deck lines 1))
   (if edge
-    (pick '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 2 drums)) '(lines (breath 2)) '(lines (out 1 bass deck)) '(lines))
+    (scene-one-of '(ways (lines (breath 2))
+      ,@(if d '(w (lines) (lines (out 2 drums))) '(w))
+      ,@(if b '(w (lines (out 2 bass))) '(w))
+      ,@(if (* d b) '(w (lines (out 4 drums bass))) '(w))
+      ,@(if (* t b) '(w (lines (out 1 bass deck))) '(w))))
     '(lines)))
+; Whether `who` has one of these lines.
+(op scene-there (who lines k) here
+  (if (< (count lines) k) 0 (if (is (called (nth lines k)) who) 1 (scene-there who lines (+ k 1)))))
 ; Everyone stops dead on the last bar of a cut ending.
 (op scene-air (kind how) here
   (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
@@ -197,7 +208,7 @@
   ; it is written as a decimal.)
   (let warmth (+ (scene-heat kind how) (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100)))
   '(section ,bars ,(scene-role kind how) ,(if (< 1 warmth) 1 warmth) (over ,on-chords)
-     ,@(scene-edge edge)
+     ,@(scene-edge edge all)
      ,@(if (is on-chords 'way) all
          (if (is kind 'finale) (reword all (way other-way) (deep other-deep))
            (reword all (way other-way) (theme other-theme) (deep other-deep))))))
