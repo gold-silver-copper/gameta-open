@@ -114,7 +114,18 @@ fn strokes_stay_strokes() {
                 0
             };
             if run == 3 {
-                bad.push(format!("{} bar {:.2}", h.number, at.to_f64() + 1.0));
+                bad.push(format!(
+                    "{} bar {:.2}, {:.0} ms, {} {:?}",
+                    h.number,
+                    at.to_f64() + 1.0,
+                    1000.0 * secs,
+                    b.said(),
+                    (h.piece.steps.iter())
+                        .filter(|s| s.from <= at.to_f64() && at.to_f64() < s.to)
+                        .filter(|s| s.who.as_deref() == Some("drums"))
+                        .map(|s| s.said.chars().take(60).collect::<String>())
+                        .collect::<Vec<_>>()
+                ));
             }
             last = secs;
         }
@@ -302,8 +313,14 @@ fn a_flight_of_stairs_is_not_cut_over() {
             if stairs.as_ref().is_some_and(|s| a_flight(&s.1)) {
                 heard += 1;
             } else {
+                // (What was said there, for whoever has to find out.)
+                let said: Vec<String> = (h.piece.steps.iter())
+                    .filter(|s| s.who.as_deref() == Some("drums"))
+                    .filter(|s| s.from <= at + 1e-6 && at < s.to - 1e-6)
+                    .map(|s| s.said.chars().take(70).collect())
+                    .collect();
                 lost.push(format!(
-                    "{} bar {:.2}: {:?}",
+                    "{} bar {:.2}: {:?} {said:?}",
                     h.number,
                     from as f64 / 16.0 / h.song.meter.to_f64() + 1.0,
                     stairs.map(|s| s.1)
@@ -655,7 +672,15 @@ fn nobody_leaves_a_long_drop_early() {
                     continue;
                 }
                 lines += 1;
-                if begun(&h.song, &p.name, at + 0.75 * len, at + len) == 0 {
+                // (Or is still sounding there: a drone need not begin again.)
+                let from = at + 0.75 * len;
+                let rings = (h.song.music.events.iter())
+                    .filter(|e| e.part.as_deref() == Some(&*p.name))
+                    .any(|e| {
+                        let on = e.at.to_f64();
+                        on < from && on + e.len.to_f64() > from + 1e-6
+                    });
+                if !rings && begun(&h.song, &p.name, from, at + len) == 0 {
                     gone.push(format!("{} {} bar {:.0}", h.number, p.name, at / bar + 1.0));
                 }
             }

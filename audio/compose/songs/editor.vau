@@ -426,12 +426,13 @@
   (let n (floor (the bars here)))
   (let whole (played m here))
   (step '(seq ,@(each i n (ed-over-moves (ed-bar-moves hand i n here) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
-; The same for a copy that is to be cut again: its bars of stairs are left
+; The same for a copy that is to be cut again. A copy is four bars, round and
+; round: the third and fourth, which the flights over it go up, are left
 ; plain, since a flight up a flight is no flight.
 (op cuts-printed (hand 'm) here
   (let n (floor (the bars here)))
   (let whole (played m here))
-  (step '(seq ,@(each i n (ed-over-moves (if (ed-flies i n here) '(moves) (ed-bar-moves hand i n here)) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
+  (step '(seq ,@(each i n (ed-over-moves (if (* (ed-about-stairs) (< 1 (mod (- i 1) 4))) '(moves) (ed-bar-moves hand i n here)) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
 
 ; ---- The last bar, by what comes next ----
 ; Into something cooler it falls away; from cool into hot it picks up;
