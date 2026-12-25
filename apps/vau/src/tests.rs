@@ -1549,26 +1549,28 @@ fn a_cut_moves_its_line_by_its_kind() {
 #[test]
 fn long_slide_wrapping_short_slide_stays_active() {
     use crate::page::Slide;
-    let mut p = Page::default();
-    p.bpm = 120.0;
-    p.meter = 1.0;
-    p.bars = 8.0;
-    p.players = vec!["bass".into(), "lead".into()];
-    p.slides = vec![
-        Slide {
-            from: 1.0,
-            to: 5.0,
-            ink: 0,
-            semis: 12.0,
-        },
-        Slide {
-            from: 1.5,
-            to: 2.0,
-            ink: 1,
-            semis: -7.0,
-        },
-    ];
-    p.max_slide_bars = 4.0;
+    let p = Page {
+        bpm: 120.0,
+        meter: 1.0,
+        bars: 8.0,
+        players: vec!["bass".into(), "lead".into()],
+        slides: vec![
+            Slide {
+                from: 1.0,
+                to: 5.0,
+                ink: 0,
+                semis: 12.0,
+            },
+            Slide {
+                from: 1.5,
+                to: 2.0,
+                ink: 1,
+                semis: -7.0,
+            },
+        ],
+        max_slide_bars: 4.0,
+        ..Page::default()
+    };
     let now = crate::moving::Now::new(&p, 3.5);
     assert!(
         now.active_slides().any(|s| s.ink == 0),
@@ -1583,25 +1585,27 @@ fn long_slide_wrapping_short_slide_stays_active() {
 #[test]
 fn snare_ripple_direction_does_not_flip_when_earlier_beat_expires() {
     use crate::page::Beat;
-    let mut p = Page::default();
-    p.bpm = 120.0; // 1 bar = 2.0 s, FELT = 0.7 s = 0.35 bars
-    p.meter = 1.0;
-    p.bars = 4.0;
-    p.players = vec!["drums".into()];
-    p.beats = vec![
-        Beat {
-            at: 1.00,
-            len: 0.125,
-            ink: 0,
-            what: compose::vau::Sound::Kick,
-        },
-        Beat {
-            at: 1.30,
-            len: 0.125,
-            ink: 0,
-            what: compose::vau::Sound::Snare,
-        },
-    ];
+    let p = Page {
+        bpm: 120.0, // 1 bar = 2.0 s, FELT = 0.7 s = 0.35 bars
+        meter: 1.0,
+        bars: 4.0,
+        players: vec!["drums".into()],
+        beats: vec![
+            Beat {
+                at: 1.00,
+                len: 0.125,
+                ink: 0,
+                what: compose::vau::Sound::Kick,
+            },
+            Beat {
+                at: 1.30,
+                len: 0.125,
+                ink: 0,
+                what: compose::vau::Sound::Snare,
+            },
+        ],
+        ..Page::default()
+    };
     let row = crate::moving::Row {
         ink: Some(0),
         from: 0,
@@ -1623,13 +1627,15 @@ fn snare_ripple_direction_does_not_flip_when_earlier_beat_expires() {
 #[test]
 fn tremolo_counts_distinct_moments_and_moves_in_time() {
     use crate::page::Beat;
-    let mut p = Page::default();
-    p.bpm = 120.0;
-    p.meter = 1.0;
-    p.bars = 4.0;
-    p.players = vec!["guitars".into()];
-    p.reach = vec![(40.0, 64.0)];
-    p.has_drums = true;
+    let mut p = Page {
+        bpm: 120.0,
+        meter: 1.0,
+        bars: 4.0,
+        players: vec!["guitars".into()],
+        reach: vec![(40.0, 64.0)],
+        has_drums: true,
+        ..Page::default()
+    };
     for pitch in [40.0, 47.0, 52.0, 55.0, 59.0, 64.0] {
         p.beats.push(Beat {
             at: 1.0,
@@ -1719,54 +1725,56 @@ fn unfolded_cut_rows_move_during_cut() {
 
     // Unrelated expanded shift (same `start` but different `ink`) must NOT move from this cut.
     use crate::page::{Line, Shift};
-    let mut synth = Page::default();
-    synth.bpm = 120.0;
-    synth.meter = 1.0;
-    synth.bars = 8.0;
-    synth.players = vec!["drums".into(), "bass".into()];
-    synth.lines = vec![Line {
-        chars: "(drums x)".chars().collect(),
-        class: vec![Class::Word; 9],
-        heard: vec![Some((0.0, 8.0)); 9],
-        ..Line::default()
-    }];
-    synth.widest = 9;
-    synth.has_cuts = true;
     let start = Pos { line: 0, col: 0 };
-    synth.shifts = vec![
-        Shift {
-            from: 1.0,
-            to: 4.0,
+    let synth = Page {
+        bpm: 120.0,
+        meter: 1.0,
+        bars: 8.0,
+        players: vec!["drums".into(), "bass".into()],
+        lines: vec![Line {
+            chars: "(drums x)".chars().collect(),
+            class: vec![Class::Word; 9],
+            heard: vec![Some((0.0, 8.0)); 9],
+            ..Line::default()
+        }],
+        widest: 9,
+        has_cuts: true,
+        shifts: vec![
+            Shift {
+                from: 1.0,
+                to: 4.0,
+                ink: Some(0),
+                under: 0,
+                indent: 0,
+                start,
+                rows: vec!["(backwards drums)".chars().collect()],
+                steps: Vec::new(),
+            },
+            Shift {
+                from: 1.0,
+                to: 4.0,
+                ink: Some(1),
+                under: 0,
+                indent: 0,
+                start,
+                rows: vec!["(steady bass line)".chars().collect()],
+                steps: Vec::new(),
+            },
+        ],
+        shifts_at: vec![vec![0, 1]],
+        captions: vec![Shift {
+            from: 2.0,
+            to: 3.0,
             ink: Some(0),
             under: 0,
             indent: 0,
             start,
-            rows: vec!["(backwards drums)".chars().collect()],
+            rows: vec!["> backwards".chars().collect()],
             steps: Vec::new(),
-        },
-        Shift {
-            from: 1.0,
-            to: 4.0,
-            ink: Some(1),
-            under: 0,
-            indent: 0,
-            start,
-            rows: vec!["(steady bass line)".chars().collect()],
-            steps: Vec::new(),
-        },
-    ];
-    synth.shifts_at = vec![vec![0, 1]];
-    synth.captions = vec![Shift {
-        from: 2.0,
-        to: 3.0,
-        ink: Some(0),
-        under: 0,
-        indent: 0,
-        start,
-        rows: vec!["> backwards".chars().collect()],
-        steps: Vec::new(),
-    }];
-    synth.captions_at = vec![vec![0]];
+        }],
+        captions_at: vec![vec![0]],
+        ..Page::default()
+    };
     let mut v = View::new(Selection::Any, Arc::new(synth));
     v.unfolded = true;
     v.bar = 2.5;
@@ -1935,6 +1943,43 @@ fn metered_captions_map_on_offsets_in_three_four() {
     assert!(
         checked > 0,
         "breakcore 58000 must exercise metered (on ..) captions"
+    );
+}
+
+/// Breaker tail-scroll witness: when nothing is lit any more at the end of a
+/// song (e.g. trap/rage 58028 tail), `View::target` keeps the scroll where it
+/// is (clamped to the existing rows) instead of rushing back to row 0.
+#[test]
+fn scroll_stays_put_at_song_tail_when_nothing_is_lit() {
+    let p = compose::vau::piece("trap", 58028).unwrap();
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "trap",
+            number: 58028,
+        },
+        &p,
+    ));
+    let mut view = View::new(Selection::Genre("trap"), page.clone());
+    // Settle near the end while lines are still lit.
+    view.bar = (page.bars - 2.0).max(0.0);
+    view.listen(0.0);
+    drawn(&mut view, [106, 36]);
+    let before = view.top();
+    assert!(
+        before > 10,
+        "expected scrolled down near song end, got {before}"
+    );
+    // Step past the last bar where nothing is lit any more, for half a second.
+    view.bar = page.bars + 2.0;
+    for _ in 0..30 {
+        view.listen(1.0 / 60.0);
+    }
+    let after = view.top();
+    let most = (view.rows().len() as f64 - f64::from(view.body.height) * 0.75).max(0.0);
+    let expected = (before as f64).min(most);
+    assert!(
+        (after as f64 - expected).abs() <= 1.5,
+        "scroll must stay put (within existing rows) at song tail: before={before} after={after} expected={expected:.1}"
     );
 }
 

@@ -539,8 +539,8 @@ pub(crate) fn compose_contact_sheet(tiles: &[(u32, u32, Vec<u8>)]) -> Result<Vec
     let sheet_h = rows * tile_h + (rows + 1) * gap;
     let mut sheet = vec![0u8; sheet_w as usize * sheet_h as usize * 4];
     // Subtle dark frame separating tiles (`0x1D1B18`).
-    for px in sheet.chunks_exact_mut(4) {
-        px.copy_from_slice(&[0x1D, 0x1B, 0x18, 0xFF]);
+    for px in sheet.as_chunks_mut::<4>().0 {
+        *px = [0x1D, 0x1B, 0x18, 0xFF];
     }
     for (i, (w, h, rgba)) in tiles.iter().enumerate() {
         let col = i as u32 % cols;
@@ -768,8 +768,8 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
         )
     };
     let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
-    let mut term = tui::ratatui::Terminal::new(tui::ratatui::backend::TestBackend::new(106, 36))
-        .map_err(|e| e.to_string())?;
+    let Ok(mut term) =
+        tui::ratatui::Terminal::new(tui::ratatui::backend::TestBackend::new(106, 36));
     let mut report_cases = vec![("breakcore", 57000u64)];
     report_cases.extend(seeds);
     for (genre, seed) in report_cases {

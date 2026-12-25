@@ -235,6 +235,7 @@ impl View {
     /// The letters of strings lit now: where, the step's index there, and
     /// whose. For a step's row the line is the page's line count plus its
     /// shift's place times a thousand, plus its row.
+    #[cfg(test)]
     pub fn lit_letters(&self) -> &[(Pos, u32, Option<u8>)] {
         &self.lit
     }
@@ -328,14 +329,16 @@ impl View {
                 .partial_cmp(&(busy(b), b.from))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        let line = focus.map_or(0, |l| l.start.line);
+        let most = (self.rows.len() as f64 - f64::from(height) * 0.75).max(0.0);
+        let Some(focus) = focus else {
+            return self.scroll.clamp(0.0, most);
+        };
         let row = self
             .rows
             .iter()
-            .position(|r| *r == Row::Line(line))
+            .position(|r| *r == Row::Line(focus.start.line))
             .unwrap_or(0);
         let third = f64::from(height) / 3.0;
-        let most = (self.rows.len() as f64 - f64::from(height) * 0.75).max(0.0);
         (row as f64 - third).clamp(0.0, most)
     }
 
@@ -1286,7 +1289,7 @@ impl View {
             }
             put(buf, mid_start, r.y, status, ink::ALERT, true, mid_end);
         }
-        if !right.is_empty() && right_x >= x + 1 {
+        if !right.is_empty() && right_x > x {
             put(buf, right_x, r.y, &right, ink::QUIET, false, r.right());
         }
     }

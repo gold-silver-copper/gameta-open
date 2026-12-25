@@ -1028,7 +1028,7 @@ fn score_gestures(
                 }
             }
             Part::Voiced { voice, .. } => {
-                if let Some(d) = dur_slot.as_deref_mut() {
+                if let Some(d) = dur_slot {
                     for (at, len, _) in voice.placed() {
                         d.push((at.to_f64() / meter, (len.to_f64() / meter) as f32));
                     }
