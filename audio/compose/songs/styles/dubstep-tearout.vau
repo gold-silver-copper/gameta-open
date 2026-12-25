@@ -155,7 +155,7 @@
       (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -8)) (echo ,(between -22 -14)))
     (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -6 -2)) (room ,(between -10 -6)))
     (keys ,(hire 'saw-pluck 'harpsichord 'tonewheels) (level ,(between -4 -1))
-      (pan ,(pick 0.35 -0.35)) (room ,(between -14 -8)))
+      (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
     (wind noise (level ,(between -6 -4)) (room ,(between -14 -8)))))
 
 ; Violent escalating 4-bar china+kick+snare tearout build into black silence or icy solo riser.

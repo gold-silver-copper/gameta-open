@@ -137,7 +137,7 @@
       (pan ,(pick 0 0.15 -0.15)) (room ,(between -12 -5)) (echo ,(between -18 -10)))
     (held ,(hire 'dark-pads 'darkpad 'air-pads 'pipe-pad 'pad) (level ,(between -5 -1)) (room ,(between -7 -3)))
     (keys ,(hire 'epiano 'clean-keys 'tonewheels 'vibes) (level ,(between -4 0))
-      (pan ,(pick 0.35 -0.35 0.45)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
+      (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
     (wind noise (level ,(between -8 -5)) (room ,(between -12 -6)))))
 
 ; Escalating spacious dub build (rolling rim/tom/snare swell into cavernous pre-drop void).

@@ -174,7 +174,7 @@
     (held ,(hire 'pad 'air-pads 'air-pads 'pad 'pad 'pipe-pad 'choir-pads) (level ,(between -5 -1))
       (room ,(between -8 -4)))
     (keys ,(hire 'vibes 'music-box 'glockenspiel 'saw-pluck 'epiano) (level ,(between -3 1))
-      (pan ,(pick 0.3 -0.3 0.4 -0.4)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
+      (pan ,(pick 0.15 -0.15 0.18 -0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
     (wind noise (level ,(between -8 -5)) (room ,(between -14 -8)))))
 
 ; Escalating uplifting 4-bar colorbass build into shimmering solo pad, solo keys, or crisp dead stop.

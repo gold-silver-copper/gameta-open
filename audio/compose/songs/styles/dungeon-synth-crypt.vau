@@ -115,8 +115,8 @@
     (organ ,(hire 'pipe-pad 'pipes 'tonewheels 'dark-pads) (level ,(between -5 -1)) (room -4))
     (bass ,(hire 'double-bass 'tuba 'cello) (level ,(between 3 5)) (room -10))
     (lead ,(hire 'viola 'oboe 'violin 'horn 'ney 'bansuri 'clarinet) (level ,(between 3 5)) (pan ,(pick 0 0.2 -0.2)) (room ,(between -8 -2)))
-    (second ,(hire 'cello 'trombone 'viola 'horn) (level ,(between -2 1)) (pan ,(pick -0.3 0.3)) (room -6))
-    (harp ,(hire 'harpsichord 'oud 'kanun 'grand 'epiano) (level ,(between -4 0)) (pan ,(pick 0.3 -0.3 0.5)) (room -8))
+    (second ,(hire 'cello 'trombone 'viola 'horn) (level ,(between -2 1)) (pan ,(pick -0.18 0.18)) (room -6))
+    (harp ,(hire 'harpsichord 'oud 'kanun 'grand 'epiano) (level ,(between -4 0)) (pan ,(pick 0.15 -0.15 0.18)) (room -8))
     (monks ,(hire 'dark-pads 'monks 'trombone 'horn 'pipe-pad 'trombone 'dark-pads 'cello) (level ,(between -7 -3)) (room -4))
     (bell ,(hire 'temple-bell 'bell 'gong 'bowl) (level ,(between -2 2)) (room -2))))
 ; ---- Its scenes ----
