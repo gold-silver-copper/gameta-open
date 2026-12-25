@@ -33,7 +33,7 @@
 
 (op neurofunk-stomp-pat () here
   '(grid
-    (kick ,(kicks (pick 2 3 4) 'half))
+    (kick ,(kicks 2 'half))
     (snare ,(snares 'half))
     (hats ,(pick "x-o-x-o-x-o-x-o-" "x---x---x---x---" "x-x-x---x-x-x---" (ticks)))
     (ride ,(pick "X-------x-------" "X---x---X---x---" "--x---x---x---x-"))))
@@ -60,7 +60,7 @@
 ; Feet and hands all over the bar.
 (op neurofunk-rush-pat () here
   '(grid
-    (kick ,(kicks (pick 5 6) 'back))
+    (kick ,(kicks (pick 7 8) 'back))
     (snare ,(pick "----X--xx-x-X-x-" "x---X-x---xxX--x" "--xxX---x-x-X-xx"))
     (hats "xxxxxxxxxxxxxxxx")))
 

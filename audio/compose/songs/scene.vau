@@ -101,9 +101,9 @@
   (let n (the bars here))
   (step '(on ,(- n 2) ,n brake ,m) here))
 ; ---- The lines a scene adds to the world's ----
-; The editor cuts the drums as the scene asks: in a build, a switch and a
-; finale the world's own gesture is placed over its ordinary cutting; an
-; assault is the editor's alone, since there the band answers each kind of
+; The editor cuts the drums as the scene asks: in a switch and a finale the
+; world's own gesture is placed over its ordinary cutting; a build closes in
+; as the song's builds do; an assault is the editor's alone, since there the band answers each kind of
 ; cut; a relief is let be; a tape ending unwinds. Two songs in three play an
 ; assault on a copy: the break as it was cut, printed on worse tape, and
 ; that cut again.
@@ -121,7 +121,7 @@
     '(lines (drums (cut-up cutting ,d))))))))))
 ; The kinds of scene the world's own cut is placed in.
 (op scene-cut-here (kind) here
-  (if (is kind 'build) 1 (if (is kind 'switch) 1 (is kind 'finale))))
+  (if (is kind 'switch) 1 (is kind 'finale)))
 (op scene-deck (kind how edit) here
   (if (is kind 'switch) '(lines (deck (scene-chopped tape)))
   (if (is kind 'assault) '(lines (deck (scene-stabbed tape)))

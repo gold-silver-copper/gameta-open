@@ -30,7 +30,7 @@
     (phrase dark-break (reel ,(pick 160 170 176) 0.45
       (grid (kick ,(join "X-" (pick "--" "x-") (dark-cell) "X-" (pick "--" "-x") (dark-cell) "|" "X-" (pick "--" "-x") (dark-cell) (pick "X---" "--X-" "x-X-") (dark-cell))) (snare ,(pick "----X-------X---|----X--x----X--x" "----X--x-x--X---|----X-------X-x-" "----X-------X--x|-x--X--x----X---" "----X---x---X---|----X-------Xx--")) (ghost "--x----x---x-x--") (ride "x-x-x-x-x-x-x-x-"))))
     (phrase dark-roll (reel song-bpm 0.3
-      (grid (kick ,(join "X-" (pick "x-" "--") (dark-cell) (pick "X-x-" "X---") (dark-cell))) (snare ,(pick "----X-------X-xx" "----X-------X---" "-x--X--x----X-x-")) (hats "xxxxxxxxxxxxxxxx") (crash "X---------------|----------------"))))
+      (grid (kick ,(join "X-" (pick "x-" "--") (dark-cell) (pick "X-x-" "X---") (dark-cell))) (snare ,(pick "--x-X-x---x-X-xx" "x-x-X---x-x-X---" "-x--X-xx-x--X-xx")) (hats "xxxxxxxxxxxxxxxx") (crash "X---------------|----------------"))))
     (phrase dark-toll (grid (timpani "X---------------|----------------")))
     (phrase dark-stomp (reel song-bpm 0.35
       (grid (kick ,(pick "X---X---X---X---" "X---X---X---X-x-")) (snare ,(pick "----X-------X---" "--x-X--x--x-X---")) (open "--x---x---x---x-") (crash "X---------------|----------------"))))))
