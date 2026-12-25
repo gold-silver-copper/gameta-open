@@ -192,7 +192,7 @@
   (if (< (count going) k) '(n)
     '(n ,@(if (= (mod k 2) 1) '(n (- 2) ,@(ct-on (nth going k) x beats)) '(n (- 4)))
         ,@(ct-comes going x beats (+ k 1)))))
-(op ct-edge () here (pick '(s (out 1 cellos)) '(s (breath 1)) '(s) '(s)))
+(op ct-edge () here (pick '(s (out 1 cellos)) '(s (out 2 cellos)) '(s (breath 1)) '(s)))
 ; ---- The plans ----
 ; '(form LONG (KEY WHOLE) ...): where the band comes back, and how much of the
 ; ritornello it says; between them solos of about LONG bars.
