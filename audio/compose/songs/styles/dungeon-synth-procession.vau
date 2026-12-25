@@ -115,7 +115,7 @@
     ; What the bass treads, and the bell's own few notes: the tune's first.
     (phrase feet (tune ,@(pick '(n (^1 2) (^5 2)) '(n (^1 1.5) (^1 0.5) (^5 2)) '(n (^1 4)) '(n (^8 2) (^5 2)) '(n (^1 1) (^3 1) (^5 2)) '(n (^5 2) (^1 2)))
                        ,@(pick '(n (^1 4)) '(n (^3 2) (^1 2)) '(n (^5 4)) '(n (^5 1) (^3 1) (^1 2)) '(n (^8 2) (^3 2)) '(n (^3 1) (^5 3)))))
-    (phrase own-bell ,(pick '(high (tune ,@(pr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 4) ,@(pick '(r (- 4)) '(r (- 4) (- 4)) '(r (- 4) (- 4) (- 4))))) '(tune (^8 4) (^5 4)) '(high (tune (^1 2) (^3 2) (^5 4) (- 4) (- 4)))
+    (phrase own-bell ,(pick '(high (tune ,@(pr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 4) (- 4) (- 4))) '(tune (^8 4) (^5 4)) '(high (tune (^1 2) (^3 2) (^5 4) (- 4) (- 4)))
                             '(high (tune (- 4) (^5 2) (^3 2) (^1 4) (- 4))) '(tune (^8 1) (^5 1) (^3 2) (^1 4)) '(high (tune (^5 4) (^5 2) (^1 2) (- 4) (- 4))) '(high (tune (^1 4) (- 4) (^5 4) (^3 4)))))
     ; The march: a stroke or two from far off; `tread` as it walks; `heavy`
     ; as it goes by; both drums on one figure to turn it, and a roll.
@@ -190,7 +190,8 @@
 ; of them in more ways than one.
 (op form (few) here
   (let many (* 2 few))
-  (let away (pick 'away 'away 'gone))
+  ; (It comes home from the chapel, always: the way back is the song.)
+  (let away 'away)
   (let coming (pick '(s (scene distant open 0.27 ,few home) (scene nearer quiet 0.55 8 home))
                     '(s (scene tolling open 0.22 4 home) (scene distant quiet 0.38 ,few home) (scene nearer quiet 0.57 8 home))
                     '(s (scene nearer open 0.48 8 home))
