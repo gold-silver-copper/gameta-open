@@ -600,16 +600,19 @@ pub const KINDS: [&str; 12] = [
     "hole",
 ];
 
+/// A drum struck: when (bars), and how hard.
+type Struck = (f64, Drum, f32);
+
 /// Every drum struck in `m`, live or under a head on a tape (or on the tape
 /// that one was copied from): when (bars), and how hard.
-pub fn strokes(m: &Music) -> R<Vec<(f64, Drum, f32)>> {
+pub fn strokes(m: &Music) -> R<Vec<Struck>> {
     // (How finely a hand's way over a tape is followed, and a line met.)
     const FINE: f64 = 1.0 / 256.0;
     const HAIR: f64 = 1e-6;
     let mut out = Vec::new();
     // (Each reel's own, on their slices' lines: that is where a head finds
     // them.)
-    let mut reels: Vec<(Rc<Taken>, Vec<(f64, Drum, f32)>)> = Vec::new();
+    let mut reels: Vec<(Rc<Taken>, Vec<Struck>)> = Vec::new();
     for e in &m.events {
         let r = match &e.what {
             What::Hit { drum, vel, .. } => {

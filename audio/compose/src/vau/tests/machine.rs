@@ -4,7 +4,6 @@
 //! the tape, and stairs. (The marks were fixed before any result:
 //! ~/code/notes/gameta-open/vau/better/machine.md.)
 
-use super::*;
 use crate::vau::books;
 use crate::vau::music::{Event, What};
 use crate::vau::read::{Form, Node, read};

@@ -516,8 +516,8 @@
   (if (is (edits moved tape) (edits moved (rest (* 4 (the bars here))))) '(ways ,m)
     '(ways ,(played m here) ,(played '(with (shift 1) ,m) here) ,(played '(with (shift 2) ,m) here) ,(played '(with (shift 3) ,m) here))))
 (op ed-on-the-stair (ladder from) there
-  (let at (- (the now there) from))
-  (through at (+ at (the bars there)) (eval (nth ladder (+ 1 (mod (floor (* 8 (the now there))) 4))) there)))
+  (let since (- (the now there) from))
+  (through since (+ since (the bars there)) (eval (nth ladder (+ 1 (mod (floor (* 8 (the now there))) 4))) there)))
 (op sub-under ('who 'm) here
   (let tape (eval '(their ,who) here))
   (let hole (vau ('x) there (if (< 1 (the bars there)) (eval x there) (rest (* 4 (the bars there))))))
