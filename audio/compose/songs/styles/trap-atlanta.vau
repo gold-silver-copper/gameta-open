@@ -98,86 +98,64 @@
         "..x-----X-------|------x-----x---"
         "X-----------x---|----x-------x---"))
 
-; ---- Combinatorial 8-bar hook (6 x 6 = 36 distinct contours & rhythms, 32 beats) ----
+; ---- Combinatorial 8-bar hook (6 motifs x 6 peak-bar arches = 36, 32 beats) ----
 (op atlanta-hook () here
   (let end (pick 1 3 5))
-  (let a
+  (let m
     (pick
-      ; A1: Early bar-2 peak, dotted-syncopated falling cascade (16 beats).
-      '(notes
-         (4 3/4) (5 3/4) (6 1/2) (- 2)
-         (7 1/2) (8 3/2 hard) (6 1/2) (5 1/2) (- 1)
-         (5 3/4) (4 3/4) (3 1) (- 3/2)
-         (- 1) (4 1/2) (3 1/2) (2 1) (- 1))
-      ; A2: Offbeat late-entry bounce cresting on bar 4 (16 beats).
-      '(notes
-         (- 1/2) (2 1/2) (3 1) (4 1/2) (- 3/2)
-         (3 1/2) (4 1/2) (5 1) (- 2)
-         (- 1) (5 1/2) (6 1/2) (7 1) (- 1)
-         (8 3/2 hard) (7 1/2) (6 1) (- 1))
-      ; A3: Sustained long-short pendulum building through bar 4 (16 beats).
-      '(notes
-         (3 3/2) (4 1/2) (5 1) (- 1)
-         (- 3/2) (4 1/2) (3 1) (- 1)
-         (2 1) (3 1/2) (2 1/2) (- 2)
-         (- 1) (3 1/2) (4 1/2) (5 1) (- 1))
-      ; A4: Bold bar-1 high cliff entry, grounded low syncopated reply (16 beats).
-      '(notes
-         (8 3/2 hard) (7 1/2) (6 1) (- 1)
-         (5 1/2) (4 1/2) (3 1) (- 2)
-         (- 1) (3 1/2) (2 1/2) (1 1) (- 1)
-         (2 3/4) (3 3/4) (2 1/2) (- 2))
-      ; A5: Patient 1/2-1-1/2 bounce holding low for a late peak (16 beats).
-      '(notes
-         (1 1/2) (2 1) (3 1/2) (- 2)
-         (4 1/2) (3 1/2) (2 1) (- 2)
-         (- 3/2) (3 1/2) (4 1) (5 1)
-         (- 3/2) (4 1/2) (3 1) (- 1))
-      ; A6: Bar-3 high stab after quiet opening breath (16 beats).
-      '(notes
-         (- 1) (3 1) (4 1/2) (5 1/2) (- 1)
-         (- 3/2) (5 1/2) (4 1) (- 1)
-         (7 1/2) (8 3/2 hard) (5 1) (- 1)
-         (- 1) (4 1/2) (3 1/2) (2 1) (- 1))))
-  (let b
-    (pick
-      ; B1: Gentle step-down to cadence (16 beats).
-      '(notes
-         (5 3/4) (4 3/4) (3 1) (- 3/2)
-         (- 1) (4 1/2) (3 1/2) (2 1) (- 1)
-         (- 1) (3 1/2) (2 1/2) (1 3/2) (- 1/2)
-         (- 1) (2 1/2) (3 1/2) (,end 1) (- 1))
-      ; B2: Bar-6 surge then calm resolution (16 beats).
-      '(notes
-         (5 3/2) (6 1/2) (7 1) (- 1)
-         (8 2 hard) (6 1/2) (5 1/2) (- 1)
-         (3 3/2) (4 1/2) (5 1) (- 1)
-         (- 3/2) (4 1/2) (,end 1) (- 1))
-      ; B3: Bar-7 climax with crisp falloff (16 beats).
-      '(notes
-         (1 1/2) (2 1) (3 1/2) (- 2)
-         (4 1/2) (3 1/2) (2 1) (- 2)
-         (- 1/2) (5 1/2) (6 1) (8 2 hard)
-         (6 1/2) (5 1/2) (,end 1) (- 2))
-      ; B4: Syncopated middle hover then low landing (16 beats).
-      '(notes
-         (- 1/2) (3 1/2) (4 1) (5 1) (- 1)
-         (4 1) (3 1) (- 2)
-         (- 1) (3 1/2) (2 1/2) (1 1) (- 1)
-         (2 3/4) (3 3/4) (,end 1/2) (- 2))
-      ; B5: Bar-5 lift and unhurried stepwise close (16 beats).
-      '(notes
-         (- 1/2) (6 1/2) (7 1) (6 1) (- 1)
-         (5 1) (4 1/2) (3 1/2) (- 2)
-         (- 3/2) (4 1/2) (3 1) (2 1)
-         (- 1) (2 1/2) (,end 3/2) (- 1))
-      ; B6: Delayed bar-6 echo and floating close (16 beats).
-      '(notes
-         (- 2) (4 1/2) (5 1/2) (6 1)
-         (- 1) (7 1) (6 1/2) (5 1/2) (- 1)
-         (4 3/4) (3 3/4) (2 1/2) (- 2)
-         (- 1/2) (3 1/2) (,end 1) (- 2))))
-  '(tune ,@a ,@b))
+      '(notes (5 3/4) (4 3/4) (3 1) (- 3/2) (- 1) (4 1/2) (3 1/2) (2 1) (- 1))
+      '(notes (- 1/2) (2 1/2) (3 1) (4 1/2) (- 3/2) (3 1/2) (4 1/2) (5 1) (- 2))
+      '(notes (3 3/2) (4 1/2) (5 1) (- 1) (- 3/2) (4 1/2) (3 1) (- 1))
+      '(notes (- 1) (3 1/2) (2 1/2) (1 1) (- 1) (2 3/4) (3 3/4) (2 1/2) (- 2))
+      '(notes (1 1/2) (2 1) (3 1/2) (- 2) (4 1/2) (3 1/2) (2 1) (- 2))
+      '(notes (- 1) (4 1/2) (5 1/2) (4 1) (- 1) (3 3/4) (2 3/4) (3 1/2) (- 2))))
+  (pick
+    ; Arch 1: Early peak on bar 2, falling cascade into motif.
+    '(tune
+       (4 3/4) (5 3/4) (6 1/2) (- 2)
+       (7 1/2) (8 3/2 hard) (6 1/2) (5 1/2) (- 1)
+       ,@m ,@m
+       (- 1) (3 1/2) (2 1/2) (1 3/2) (- 1/2)
+       (- 1) (2 1/2) (3 1/2) (,end 1) (- 1))
+    ; Arch 2: Mid-phrase crest on bar 4.
+    '(tune
+       ,@m
+       (- 1) (5 1/2) (6 1/2) (7 1) (- 1)
+       (8 3/2 hard) (7 1/2) (6 1) (- 1)
+       ,@m
+       (- 3/2) (5 1/2) (4 1) (3 1)
+       (- 1) (2 1) (,end 1) (- 1))
+    ; Arch 3: Pendulum peaking on bar 6.
+    '(tune
+       ,@m
+       (2 1) (3 1/2) (2 1/2) (- 2)
+       (- 1) (3 1/2) (4 1/2) (5 1) (- 1)
+       (5 3/2) (6 1/2) (7 1) (- 1)
+       (8 2 hard) (6 1/2) (5 1/2) (- 1)
+       ,@m)
+    ; Arch 4: Bold bar-1 high cliff entry, grounded low answer.
+    '(tune
+       (8 3/2 hard) (7 1/2) (6 1) (- 1)
+       (5 1/2) (4 1/2) (3 1) (- 2)
+       ,@m
+       (- 1/2) (3 1/2) (4 1) (5 1) (- 1)
+       (4 1) (3 1) (- 2)
+       ,@m)
+    ; Arch 5: Patient late climax on bar 7.
+    '(tune
+       ,@m
+       (- 3/2) (3 1/2) (4 1) (5 1)
+       (- 3/2) (4 1/2) (3 1) (- 1)
+       ,@m
+       (- 1/2) (5 1/2) (6 1) (8 2 hard)
+       (6 1/2) (5 1/2) (,end 1) (- 2))
+    ; Arch 6: Bar-3 high bloom then double motif refrain.
+    '(tune
+       (- 1) (3 1) (4 1/2) (5 1/2) (- 1)
+       (- 3/2) (5 1/2) (6 1) (- 1)
+       (7 1/2) (8 3/2 hard) (6 1) (- 1)
+       (- 1) (5 1/2) (4 1/2) (3 1) (- 1)
+       ,@m ,@m)))
 
 ; ---- Disjoint contrasting counter-hook for `hook-b` (6 x 6 = 36, never collides with `hook`) ----
 (op atlanta-hook-b () here
@@ -632,7 +610,7 @@
     ; Close: real strip-down, dissolve, or punchy beat-1 button ending.
     (if (is how 'alone)
       (pick '(lines (keys (leave 4 (loop (pulse comp-keys (low way))))))
-            '(lines (lead (leave 4 (far (half-time hook))))))
+            '(lines (lead (leave 4 (far (loop hook))))))
     (if (is how 'cut)
       '(lines
          (low808 (loop line))
