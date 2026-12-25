@@ -90,7 +90,7 @@
 (op ed-halved (n) here (if (= (mod n 2) 0) (/ n 2) (- n 1)))
 (op ed-wider (size least) here (if (< size least) (ed-wider (* 2 size) least) size))
 (op ed-slower (len n ratio there) here
-  (if (< n 4) n (if (< (if (= ratio 1) (/ (* len 15) (* n (the bpm there))) (ed-last-stroke len n ratio there)) (ed-nearest)) (ed-slower len (- n 1) ratio there) n)))
+  (if (< n 4) n (if (< (if (= ratio 1) (/ (* len 15) (* n (the bpm there))) (ed-last-stroke len n ratio)) (ed-nearest)) (ed-slower len (- n 1) ratio there) n)))
 
 ; ---- Stairs: a figure a song can be about ----
 ; An eighth of tape on every eighth, each begun a sixteenth further in

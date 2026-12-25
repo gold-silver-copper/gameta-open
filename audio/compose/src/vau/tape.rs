@@ -291,18 +291,29 @@ pub fn scratched(m: &Music, speeds: &[f32], by: &At) -> R<Music> {
     if (0..=64).any(|k| way.integral(f64::from(k) / 64.0) < -1e-6) {
         return refuse("a hand cannot pull tape back past where it was put down");
     }
-    held(m, How::Moves(way), by)
+    moved(m, way, by)
 }
 
 /// The tape under the start of `m`, its pitch sliding through these
 /// semitones, evenly over all of it.
 pub fn slid(m: &Music, semis: &[f32], by: &At) -> R<Music> {
     match Glide::new(&spread(semis)) {
-        Ok(g) => held(m, How::Moves(Speed::Glide(g)), by),
+        Ok(g) => moved(m, Speed::Glide(g), by),
         Err(_) => refuse(format!(
             "a slide goes through 2 to {POINTS} pitches, 48 either way"
         )),
     }
+}
+
+/// A hand on the tape under the start of `m`: where there is none, only a
+/// silence, it moves nothing.
+fn moved(m: &Music, way: Speed, by: &At) -> R<Music> {
+    let tape = |e: &Event| matches!(e.what, What::Read(_));
+    let none = !m.events.iter().any(|e| tape(e) && e.at == Q::ZERO);
+    if none && m.events.iter().all(tape) {
+        return Ok(Music::rest(m.len.0));
+    }
+    held(m, How::Moves(way), by)
 }
 
 /// The tape under the start of `m`, one gesture over all of it.
