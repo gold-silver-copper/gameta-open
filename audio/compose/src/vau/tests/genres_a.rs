@@ -77,6 +77,9 @@ enum Draw {
     Mixed(u64),
     /// The book before there were kinds.
     Old,
+    /// The concerto as it was at 1db271b: some keys struck once a bar, and
+    /// were silent under the second chord of a close.
+    Bare,
 }
 
 fn op_name(n: &Node) -> Option<&str> {
@@ -120,6 +123,11 @@ fn shelf_for(g: &'static Genre, d: Draw) -> impl Fn(&str) -> Option<String> + Cl
         Draw::Kind(k) if name == styles => Some(format!("(let style '{k})")),
         Draw::Mixed(_) if name == styles => Some("(let style 'mixed)".into()),
         Draw::Mixed(n) if name == mixed_name => Some(mixed(g, n)),
+        Draw::Bare if name == styles => Some("(let style 'concerto)".into()),
+        Draw::Bare if name == "baroque-concerto" => books::shelf(name).map(|t| {
+            let struck = |s: &str| format!("\"x-x-x-x-x-x-x-x-\" \"{s}\" \"--x---x---x---x-\"");
+            t.replace(&struck("x-------x-------"), &struck("x---------------"))
+        }),
         Draw::Old if name == g.book => g.old.map(str::to_owned),
         _ => books::shelf(name),
     }
@@ -310,6 +318,30 @@ fn features(s: &play::Song) -> Vec<f64> {
         s.meter.to_f64(),
     ]);
     out
+}
+
+/// The longest a player is silent within a section, in bars: what it struck
+/// rings on, and where everyone holds their breath is no silence of its own.
+fn silence_of(s: &play::Song, who: &str) -> f64 {
+    let sounding = |e: &&crate::vau::music::Event| match e.what {
+        What::Note { .. } => e.part.as_deref() == Some(who),
+        What::Hush => true,
+        _ => false,
+    };
+    let mut heard: Vec<(f64, f64)> = (s.music.events.iter().filter(sounding))
+        .map(|e| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64()))
+        .collect();
+    heard.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut longest = 0.0f64;
+    for (_, from, to) in sections_of(s) {
+        let mut upto = from;
+        for (at, end) in heard.iter().filter(|h| h.1 > from && h.0 < to) {
+            longest = longest.max(at - upto);
+            upto = upto.max(*end);
+        }
+        longest = longest.max(to - upto);
+    }
+    longest
 }
 
 /// Each section: its role, from and to (bars).
@@ -967,16 +999,19 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 ends == 1.0,
                 format!("B6 {kind} stands on its tonic at the end {ends:.2}"),
             );
+            const HALF: Q = Q::ratio::<1, 2>();
             let mut loose = Vec::new();
             for (p, song) in of.played.iter().zip(ALL) {
                 for (who, notes) in parts(&p.song) {
-                    // (Keys strike again, and a soloist has gone.)
-                    if matches!(&*who, "keys" | "solo") {
+                    // (The soloist is done before the last tutti.)
+                    if who == "solo" {
                         continue;
                     }
+                    // (Keys strike their last chord again and again.)
+                    let long = who == "keys" || notes.last().is_some_and(|n| n.1 >= HALF);
                     let Some(n) = notes.last() else { continue };
                     let on = (n.2.round() as i32 - p.song.key).rem_euclid(12);
-                    if !matches!(on, 0 | 3 | 4 | 7) || n.1 < Q::ratio::<1, 4>() {
+                    if !matches!(on, 0 | 3 | 4 | 7) || !long {
                         let tail: Vec<(f64, f64, f32)> = (notes.iter().rev().take(4))
                             .map(|n| (n.0.to_f64(), n.1.to_f64(), n.2))
                             .collect();
@@ -990,20 +1025,24 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             );
         }
         if kind == "concerto" {
-            let bare = share(&of.played, |p| {
-                let parts = parts(&p.song);
-                let keys = parts.get("keys").map_or(&[][..], |k| k);
-                sections_of(&p.song).iter().any(|(_, from, to)| {
-                    let late = to - (to - from) / 4.0;
-                    !(keys.iter()).any(|n| {
-                        let at = n.0.to_f64();
-                        at < *to && at + n.1.to_f64() > late + 1e-3
-                    })
-                })
-            });
+            // (A beat: the keys may come in after one, and no pattern of
+            // theirs leaves more.)
+            let bare = |of: &Of| -> Vec<String> {
+                (of.played.iter().zip(ALL))
+                    .map(|(p, n)| (n, silence_of(&p.song, "keys")))
+                    .filter(|(_, gap)| *gap > 0.25 + 1e-3)
+                    .map(|(n, gap)| format!("{n}: {gap:.2}"))
+                    .collect()
+            };
+            let now = bare(of);
             check(
-                bare == 0.0,
-                format!("B7 concertos whose keys fall silent in a section {bare:.2}"),
+                now.is_empty(),
+                format!("B7 concertos whose keys are silent over a beat: {now:?}"),
+            );
+            let was = bare(&all_of(g, Draw::Bare, ALL));
+            check(
+                !was.is_empty(),
+                format!("B7 the same law on the keys of 1db271b finds {was:?}"),
             );
             let home = share(&of.played, |p| {
                 let bass = parts(&p.song).get("bass").and_then(|b| b.last().copied());

@@ -58,9 +58,9 @@
         ,@(pick '(n (1 4)) '(n (3 0.5) (2 0.5) (1 3)) '(n (3 0.75) (2 0.25) (1 3))))))
   (let circling (each i 4 (ct-near (nth going i))))
   '(material ,x ,y
-     (tune ,@opening ,@(ct-circle circling x y r1 r2 turned four 1) ,@ending)
+     ,(voices turned '(tune ,@opening ,@(ct-circle circling x y r1 r2 turned four 1) ,@ending))
      (chords (1 1) (5 1) ,@(each i 4 (ct-ch (nth going i) 1 mode)) (4 1/2) (5 1/2 major) (1 1))
-     (tune ,@opening ,@ending)
+     ,(voices turned '(tune ,@opening ,@ending))
      (chords (1 1) (5 1) (4 1/2) (5 1/2 major) (1 1))
      ,r1))
 ; The bar that goes down the circle: one shape turned round, then the other.
@@ -122,8 +122,11 @@
      (violas ,(ct-line lines 'violas))
      (cellos (high ,low-line))
      (bass ,(ct-low low-line stroke (is (nth one 2) 'close)))
-     (keys (pulse ,chord-stroke ,(nth one 4)))))
-; Its strokes; the very last chord is held.
+     (keys ,(if (is (nth one 2) 'close)
+              '(seq (take 5 (pulse ,chord-stroke (low ,(nth one 4)))) (skip 5 (low ,(nth one 4))))
+              '(pulse ,chord-stroke (low ,(nth one 4)))))))
+; (The keys sit under the violins, and hold the very last chord with them.)
+; The bass's strokes; its last note is held too.
 (op ct-low (low-line stroke ends) here
   (if (is stroke 'plain) low-line
     (if ends '(seq (take 5 ,(ct-stroked low-line stroke)) (skip 5 ,low-line)) (ct-stroked low-line stroke))))
@@ -172,18 +175,18 @@
   (let round-way '(chords ,@(each i falls (ct-ch (nth going i) 1 mode)) (,(ct-deg dom) 1 ,@(if (= (ct-deg dom) 5) '(n major) '(n)))))
   (let ground '(seq ,(ct-in from '(chords (1 1) (5 1))) ,round-way))
   (let quote-of '(take 2 short-theme))
-  (let figures '(tune ,@(ct-bars going x y busy quick-way 1) ,@(ct-run (ct-near dom) busy)))
+  (let figures (voices turned '(tune ,@(ct-bars going x y busy quick-way 1) ,@(ct-run (ct-near dom) busy))))
   '(section ,m ,role ,(warmth hot)
      (over ,ground)
      (solo (seq ,(ct-sung (if (= (count from) 0) tonic (eval (nth (nth from 1) 1) here)) (ct-in from quote-of)) ,(ct-sung tonic figures)))
-     (keys (pulse ,(if (= busy 1) "x---------------" (if (= busy 2) "x-------x-------" "x---x---x---x---")) ,ground))
+     (keys (pulse ,(if (= busy 1) "x---------------" (if (= busy 2) "x-------x-------" "x---x---x---x---")) (low ,ground)))
      (cellos (pulse ,(if (= busy 1) "x-------x-------" (if (= busy 2) "x---x---x---x---" "x-x-x-x-x-x-x-x-")) (roots (low (low ,ground)))))
      ,@(if (< busy 2) '(n) '(n (violins (with (loud -5) ,(ct-answers going dom x (nth plan 13))))))
      ,@(if (< busy 3) '(n) '(n (violas (with (loud -4) (pulse "x-------x-------" (low ,ground))))
                                (bass (after ,(- m 3) (low (free (tune (,(- (ct-deg dom) 7) 12))))))))
      ,@edge))
-; (In the octave where everyone who may play it can: its tonic about f.)
-(op ct-sung (tonic m) here (if (< tonic 3) '(high ,m) m))
+; (In the octave where everyone who may play it can: from the g under it to the d over the staff.)
+(op ct-sung (tonic m) here (if (< tonic 1) '(high ,m) m))
 (op ct-in (from m) here (if (= (count from) 0) m '(with ,@from ,m)))
 ; Every other bar the violins put in the head's first half, as it was.
 (op ct-answers (going dom x beats) here
@@ -246,7 +249,7 @@
   (let chord-stroke (pick "x---x---x---x---" "x-------x---x---" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-x-x-" "x-------x-------" "--x---x---x---x-"))
   (let played-by (each i (+ n 1) (ct-play (nth bands i) (nth filled i) stroke chord-stroke)))
   '(sections
-    ,@(if (= start 1) '(s (section 2 open ,(warmth 0.3) (over (chords (1 1) (5 1))) (solo ,(ct-sung (eval (nth plan 1) here) '(take 2 short-theme))) (keys (pulse "x---------------" (chords (1 1) (5 1)))))) '(s))
+    ,@(if (= start 1) '(s (section 2 open ,(warmth 0.3) (over (chords (1 1) (5 1))) (solo ,(ct-sung (eval (nth plan 1) here) '(take 2 short-theme))) (keys (pulse "x---------------" (low (chords (1 1) (5 1))))))) '(s))
     ,@(ct-pairs plan form played-by lengths quick-way 1)
     ,(nth played-by (+ n 1))))
 (op ct-pairs (plan form played-by lengths quick-way k) here

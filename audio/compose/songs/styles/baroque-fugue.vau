@@ -194,11 +194,24 @@
   '(stretch ,(nth which 3) close ,hot ,(nth which 1) (s)
      (block ,@(fg-key plan 'home) ,(nth which 1)
        ,@(fg-parts (nth plan 4) 1 'bass '(given (free ,(nth which 2)) ,(nth which 2)) 'nobody 'free 'nobody))))
-; Over the held fifth the first bar is tried on the tonic and on each step
-; above it, the next voice close behind.
+; Over the held fifth the first bar is tried on the tonic and on steps above
+; it, the next voice close behind: on such steps as have no long sixth, which
+; grates on the fifth where it stands and not where it passes.
+(op fg-sixes (notes by k) here
+  (if (< (count notes) k) 0
+    (+ (fg-sixes notes by (+ k 1))
+       (if (= (fg-deg (+ by (eval (called (nth notes k)) here))) 6)
+         (if (< (eval (nth (nth notes k) 1) here) 1) 0 (eval (nth (nth notes k) 1) here)) 0))))
+(op fg-lift (notes by most best) here
+  (if (< most by) best
+    (fg-lift notes (+ by 1) most (if (< (fg-sixes notes by 1) (fg-sixes notes best 1)) by best))))
 (op fg-pedal (plan made hot) here
-  (let line '(tune ,@(fg-line (nth made 1) (each i 3 (- i 1)) 1)))
-  (let ground '(chords ,@(fg-under (eval (nth made 2) here) (eval (nth made 3) here) (each i 3 (- i 1)) (nth plan 2) 1)))
+  (let p1 (fg-lift (nth made 1) 0 1 0))
+  (let p2 (fg-lift (nth made 1) (+ p1 1) (+ p1 3) (+ p1 1)))
+  (let p3 (fg-lift (nth made 1) (+ p2 1) (+ p2 2) (+ p2 1)))
+  (let steps-up (each i 3 (eval (nth '(s ,p1 ,p2 ,p3) i) here)))
+  (let line '(tune ,@(fg-line (nth made 1) steps-up 1)))
+  (let ground '(chords ,@(fg-under (eval (nth made 2) here) (eval (nth made 3) here) steps-up (nth plan 2) 1)))
   (let held '(tune (5 12)))
   '(stretch 3 rise ,hot ,ground ,(pick '(s (breath 1)) '(s) '(s))
      (block ,@(fg-key plan 'home) ,ground
