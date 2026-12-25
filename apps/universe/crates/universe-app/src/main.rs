@@ -2978,7 +2978,7 @@ impl App {
             .as_ref()
             .filter(|_| self.screen == Screen::Lens)
             .map(|w| w.index);
-        let kind = self.bookmark.map_or(film::ReelKind::GrandTour, |b| b.reel);
+        let kind = self.bookmark.map_or(film::ReelKind::Full, |b| b.reel);
         let (reel, at) = self.reel_with_lens(kind, lens);
         self.start_movie_reel(
             reel,
@@ -3151,7 +3151,7 @@ impl App {
             None => {
                 let kind = self
                     .movie()
-                    .map_or(film::ReelKind::GrandTour, |m| m.reel.kind);
+                    .map_or(film::ReelKind::Full, |m| m.reel.kind);
                 let (reel, at) = self.reel_with_lens(kind, Some(lens));
                 self.start_movie_reel(
                     reel,
@@ -3724,7 +3724,7 @@ impl Default for LaunchOpts {
     fn default() -> Self {
         Self {
             mode: LaunchMode::Movie,
-            reel: film::ReelKind::GrandTour,
+            reel: film::ReelKind::Full,
             reel_given: false,
             chapter: None,
             section: None,
@@ -3739,7 +3739,7 @@ impl Default for LaunchOpts {
     }
 }
 
-const LAUNCH_USAGE: &str = "Usage: universe-app [--lenses | --catalogue | --counts | --gate | --proofs | --sliders | --rows [SECONDS]] [--mode movie|explore|way | --explore] [--reel tour|full|3d] [--chapter NAME|1-6] [--section SHELF] [--lens KEY] [--beat N] [--paused] [--speed 0.5|1|1.5|2] [--mute] [--fullscreen] [--script WxH [--scale K]] (each also as key=value, as a page's address gives them)";
+const LAUNCH_USAGE: &str = "Usage: universe-app [--lenses | --catalogue | --counts | --gate | --proofs | --sliders | --rows [SECONDS]] [--mode movie|explore|way | --explore] [--reel full|3d|tour] [--chapter NAME|1-6] [--section SHELF] [--lens KEY] [--beat N] [--paused] [--speed 0.5|1|1.5|2] [--mute] [--fullscreen] [--script WxH [--scale K]] (each also as key=value, as a page's address gives them)";
 
 /// The app's own arguments: `--flag value`, `--flag=value` or `key=value` (a page's address),
 /// and the switches bare (`--paused`, `paused`, `paused=1`). One that is not one, or a value
@@ -3866,25 +3866,6 @@ pub fn parse_launch_args(args: &[String], script: bool) -> Result<LaunchOpts, St
                         .ok_or_else(|| bad("--scale needs a positive finite number"))?,
                 );
             }
-        }
-    }
-    // A place the Grand Tour has not got, its reel not named: the full reel, which has all.
-    if !o.reel_given && o.reel == film::ReelKind::GrandTour {
-        let in_tour = |key: &str| film::GRAND_TOUR_KEYS.contains(&key);
-        let lens_out = o.lens.as_deref().is_some_and(|k| !in_tour(k));
-        let section_out = o.section.as_deref().is_some_and(|s| {
-            !film::GRAND_TOUR_KEYS.iter().any(|k| {
-                universe::lens(k)
-                    .is_some_and(|l| film::shelf_slug(universe::shelf(l)).eq_ignore_ascii_case(s))
-            })
-        });
-        let chapter_out = o.chapter.is_some_and(|c| {
-            !film::GRAND_TOUR_KEYS.iter().any(|k| {
-                universe::lens(k).is_some_and(|l| universe::Level::ALL.get(c) == Some(&l.level))
-            })
-        });
-        if lens_out || section_out || chapter_out {
-            o.reel = film::ReelKind::Full;
         }
     }
     Ok(o)
@@ -6820,7 +6801,7 @@ mod tests {
         let o = parse(&[], false)?;
         assert_eq!(
             (o.mode, o.reel, o.paused),
-            (LaunchMode::Movie, film::ReelKind::GrandTour, false)
+            (LaunchMode::Movie, film::ReelKind::Full, false)
         );
         assert_eq!(
             parse(&["--mode", "explore"], false)?.mode,
@@ -6828,6 +6809,10 @@ mod tests {
         );
         assert_eq!(parse(&["--explore"], false)?.mode, LaunchMode::Explore);
         assert_eq!(parse(&["mode=way"], false)?.mode, LaunchMode::Way);
+        assert_eq!(
+            parse(&["--reel", "tour"], false)?.reel,
+            film::ReelKind::GrandTour
+        );
         assert_eq!(
             parse(&["--reel", "full"], false)?.reel,
             film::ReelKind::Full
@@ -6847,11 +6832,11 @@ mod tests {
         assert_eq!(parse(&["--chapter", "3"], false)?.chapter, Some(2));
         assert_eq!(parse(&["chapter=biology"], false)?.chapter, Some(3));
         assert_eq!(parse(&["--scale", "2"], true)?.scale, Some(2.));
-        // A place in the Grand Tour keeps it; one not in it, its reel not named, is the full reel.
+        // Without --reel, any lens or section opens in Full Universe (all scenes).
         let o = parse(&["--lens", "nernst"], false)?;
         assert_eq!(
             (o.reel, o.lens.as_deref()),
-            (film::ReelKind::GrandTour, Some("nernst"))
+            (film::ReelKind::Full, Some("nernst"))
         );
         assert_eq!(parse(&["lens=pendulum"], false)?.reel, film::ReelKind::Full);
         assert_eq!(
@@ -6864,25 +6849,10 @@ mod tests {
         );
         assert_eq!(
             parse(&["section=chemistry"], false)?.reel,
-            film::ReelKind::GrandTour
+            film::ReelKind::Full
         );
-        let tour_shelves: Vec<usize> = film::GRAND_TOUR_KEYS
-            .iter()
-            .filter_map(|k| universe::lens(k))
-            .map(universe::shelf)
-            .collect();
-        if let Some(t) = (0..universe::shelves().len()).find(|t| !tour_shelves.contains(t)) {
-            let slug = film::shelf_slug(t);
-            let o = parse(&["--section", slug.as_str()], false)?;
-            assert_eq!(
-                (o.reel, o.reel_given),
-                (film::ReelKind::Full, false),
-                "{slug}"
-            );
-            let section = format!("section={slug}");
-            let o = parse(&["reel=tour", section.as_str()], false)?;
-            assert_eq!(o.reel, film::ReelKind::GrandTour);
-        }
+        let o = parse(&["reel=tour", "section=chemistry"], false)?;
+        assert_eq!((o.reel, o.reel_given), (film::ReelKind::GrandTour, true));
         // Refused, naming what is wrong.
         for (args, names) in [
             (&["--speed", "3"][..], "3"),
