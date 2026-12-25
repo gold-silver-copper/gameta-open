@@ -5,6 +5,7 @@ use crate::pattern::time::Q;
 
 mod editor;
 mod machine;
+mod genres_a;
 mod sound;
 mod tape;
 mod worlds;

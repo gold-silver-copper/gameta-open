@@ -1,0 +1,76 @@
+; Void: thall as it began. One chugged riff in a length of its own, so it
+; leans on the bar somewhere new each time round, and the kick plays it
+; with the guitars. The song falls into a void (the riff gone, only the sub
+; and the air, the tune far off) and climbs out of it, more than once; the
+; lead sings over the riff where it is hottest.
+(op a-tempo () here (pick (between 80 104) (between 112 132)))
+(op a-meter () here (pick 1 1 1 7/8))
+(op a-key () here '(key ,(pick 'd 'c 'eb 'b 'c# 'bb) ,(pick 'phrygian 'locrian 'minor 'hijaz)))
+(op a-room () here '(s (hall ,(pick 1.6 2.4 3.4) 1.2) (press ,(pick 3 2.0 3.5) ,(pick 0.3 0.15 0.42))))
+(op themes () here
+  (let way (progress slow open))
+  (let other (progress slow open other))
+  ; A riff in a length of its own, and the feet that go with it.
+  (let chug (own-riff))
+  '(phrases
+    (phrase way ,way)
+    (phrase line ,(invent way (pick 'plain 'broad) chug))
+    (phrase other-way ,other)
+    (phrase other-line ,(invent other (pick 'plain 'broad)))
+    (phrase riff (pulse ,chug (low (low way))))
+    (phrase other-riff (pulse ,chug (low (low other-way))))
+    (phrase deep (pulse ,chug (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,chug (roots (low (low (low other-way))))))
+    (phrase stomp (grid (kick ,(kicked chug 8)) ,@(some-hands)))
+    (phrase void-drone (low (low way)))
+    (phrase void-climb (grid (kick ,(kicked chug 8)) (snare ,(pick "----X-------X---" "--------X-------")) (crash "X---------------|----------------")))))
+(op a-band () here
+  '(players
+    (drums ,(pick 'tight-kit 'kit) (level 9) ,(some-skins) (feet 2) (room ,(between -20 -12)))
+    (guitars ,(hire 'thall 'djent 'eight-string 'sludge) (level ,(between 4 6)) (room -26))
+    (bass bassgtr (level ,(between 10 12)))
+    (sub 808-bass (level ,(between 6 8)))
+    (lead ,(hire 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level ,(between 0 2)) (pan ,(pick 0 0.15 -0.15 0.3)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
+    (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(between -7 -3)) (room -6))
+    (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -2 2)) (pan ,(pick 0.3 -0.3 0.5)) (room -7))))
+(op sections (bpm meter) here (stage bpm meter))
+(op walk (n) here '(places 0))
+(op kit (kind) here
+  (if (is kind 'riff) '(loop stomp)
+  (if (is kind 'heavy) '(loop stomp)
+  (if (is kind 'climb) '(build 4 (loop void-climb))
+  (if (is kind 'half) '(half-time (loop stomp))
+    0)))))
+(op plays (kind pos) here
+  (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
+  (if (is kind 'drone) '(lines (guitars (loop (pulse "X---------------|----------------" void-drone))) (held (loop (low way))))
+  (if (is kind 'riff) '(lines (guitars (loop riff)) ,@floor-of)
+  ; Heavy: the riff, the floor, and the tune over it as it stands.
+  (if (is kind 'heavy)
+    '(lines (guitars (loop riff)) ,@floor-of (lead (loop (free line)))
+            ,@(pick '(lines (held (loop (low way)))) '(lines (keys (loop (arp 1/2 way)))) '(lines)))
+  ; The void: the riff gone; the sub, the air, the tune from far off.
+  (if (is kind 'void)
+    '(lines (sub (loop (roots (low (low (low way)))))) (bass (loop (roots (low (low (low way)))))) (held (loop way)) (lead (loop (far line))))
+  (if (is kind 'climb) '(lines (guitars (loop riff)) ,@floor-of (keys (loop (phase 5 16 0 way))))
+  (if (is kind 'half) '(lines (guitars (loop riff)) ,@floor-of (lead (loop (half-time line))))
+    '(lines (guitars (leave 4 (loop riff))) (held (leave 4 (loop (low way))))))))))))
+; Into the void and out of it, twice or three times; the last climb lands
+; on the tune.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  (let start (pick '(s (scene drone open 0.3 ,(between 10 16) home))
+                   '(s (scene riff open 0.8 ,(between 10 16) home))
+                   '(s (scene drone open 0.27 ,(between 6 10) home) (scene riff quiet 0.58 ,(between 10 14) home))))
+  (let one (pick '(s (scene heavy full 0.9 ,(between 18 26) home) (scene void still 0.3 ,(between 12 18) home))
+                 '(s (scene riff quiet 0.56 ,(between 10 14) home) (scene heavy full 0.92 ,(between 16 22) home) (scene void still 0.28 ,(between 10 16) home))))
+  (let two (pick '(s (scene climb rise 0.66 ,(between 8 12) ,away) (scene heavy full 0.94 ,(between 16 22) ,away))
+                 '(s (scene half full 0.86 ,(between 14 20) ,away) (scene void still 0.33 ,(between 8 12) ,away))
+                 '(s (scene climb rise 0.64 ,(between 8 12) ,away) (scene half full 0.88 ,(between 12 18) ,away))))
+  (let three (pick '(s (scene climb rise 0.68 ,(between 8 12) home) (scene heavy full 0.96 ,(between 16 24) home))
+                   '(s (scene void still 0.31 ,(between 8 12) home) (scene heavy full 0.95 ,(between 14 20) home))
+                   '(s (scene heavy full 0.97 ,(between 20 28) home))))
+  (let ending (pick '(s (scene leaving close 0.24 ,(between 8 12) home))
+                 '(s (scene riff close 0.8 ,(between 6 10) home))
+                 '(s (scene void close 0.22 ,(between 8 12) home))))
+  '(scenes ,@start ,@one ,@two ,@three ,@ending))

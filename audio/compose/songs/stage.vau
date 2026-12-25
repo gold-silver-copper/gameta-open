@@ -1,0 +1,98 @@
+; The stage: a style's own order of scenes, made into sections. Shared by
+; the books whose styles each have a form of their own (thall, black metal,
+; dungeon synth). A style says:
+;   (form)       '(scenes (scene KIND ROLE HEAT SECONDS GROUND) ...)
+;                KIND is the style's own word for what the scene is; ROLE
+;                open quiet rise still full close; GROUND home, away (the
+;                other chords, and home again after) or gone (the other
+;                chords to the end).
+;   (kit KIND)   what the drums play in it, or 0 for none.
+;   (plays KIND POS) its other lines, '(lines (who music) ...). POS is where
+;                the song's walk of keys has got to: write each pitched line
+;                (who ,(placed pos '(music))). Every section stands on its
+;                chords, (over ...), turned the same way.
+;   (walk N)     '(places 0 ... 0): N places, one a scene, home at both ends
+;                and nowhere between (a closed walk; see walk.rs). A style
+;                that stays at home says '(places 0).
+; ---- Time measured in seconds ----
+; So many seconds at this tempo and metre, in whole steps of bars: pairs in
+; four, and in a shorter metre as many as make whole bars again.
+(op stage-bars (secs bpm meter) here
+  (let unit (if (= meter 1) 2 (if (= (* 4 meter) (floor (* 4 meter))) 4 8)))
+  (let steps (floor (+ 1/2 (/ (* secs bpm) (* 240 meter unit)))))
+  (* unit (if (< steps 1) 1 steps)))
+; ---- Where the walk of keys has got to ----
+; `n` places from a closed walk '(p 0 ... 0): home first and last, and the
+; scenes between spread over the places between, in order.
+(op stage-spread (w n) here
+  (let m (- (count w) 2))
+  '(places 0 ,@(each k (- n 2) (nth w (+ 2 (floor (/ (* (- k 1) m) (- n 2)))))) 0))
+(op placed (pos m) here (if (= pos 0) m '(with (shift ,pos) (flip 0) ,m)))
+; ---- A tune that can be sung ----
+; Eight bars: a cell of four notes said twice, a climb by steps to the one
+; top, `above` steps over the cell's highest, and down by four steps from it. `rhythms` is a written list of cells of four lengths
+; filling eight beats, `(rhythms (r 3 1 2 2) ...)`; `moves` the steps a
+; cell may take, `(w 1 -1 2)`. A style is told by its rhythms and moves.
+(op stage-one-of (l) here (nth l (between 1 (count l))))
+(op stage-higher (x y) here (if (< x y) y x))
+(op stage-tune (start rhythms moves above) here
+  (let a (stage-one-of rhythms))
+  (let b (stage-one-of rhythms))
+  (let c (stage-one-of rhythms))
+  (let n1 start)
+  (let n2 (+ n1 (eval (stage-one-of moves) here)))
+  (let n3 (+ n2 (eval (stage-one-of moves) here)))
+  (let n4 (+ n3 (eval (stage-one-of moves) here)))
+  (let p (+ above (stage-higher (stage-higher n1 n2) (stage-higher n3 n4))))
+  (let cell '(notes (,n1 ,(nth a 1)) (,n2 ,(nth a 2)) (,n3 ,(nth a 3)) (,n4 ,(nth a 4))))
+  '(tune ,@cell ,@cell
+         (,(- p 3) ,(nth b 1)) (,(- p 2) ,(nth b 2)) (,(- p 1) ,(nth b 3)) (,p ,(nth b 4))
+         (,(- p 1) ,(nth c 1)) (,(- p 2) ,(nth c 2)) (,(- p 3) ,(nth c 3)) (,(- p 4) ,(nth c 4))))
+; ---- Eight bars of chords, begun where this song begins them ----
+; `chords` is a written list of (degree bars) filling eight bars, home
+; among them; the loop is turned to start at one of them.
+(op stage-turned (all k) here
+  '(chords ,@(each i (count all) (nth all (+ i k)))))
+(op stage-loop (all) here (stage-turned all (between 0 (- (count all) 1))))
+; ---- How hot a scene is ----
+; No two songs' scenes of a kind quite as hot; and never a quarter, which
+; would be written 3/4, not as a decimal.
+(op warmth (hot) here
+  (let warm (+ hot (/ (pick -6 -4 -3 -2 -1 1 2 3 4 6) 100)))
+  (let warmer (if (< 1 warm) 1 (if (< warm 0.11) 0.11 warm)))
+  (if (< warmer 1) (if (= (* 4 warmer) (floor (* 4 warmer))) (+ warmer 1/100) warmer) warmer))
+; ---- The edges of a scene ----
+; Into a much hotter scene some drop out for its last beats, or all hold
+; their breath now and then, or it runs straight in.
+(op stage-edge (climb) here
+  (if (< 0.12 climb)
+    (pick '(lines (out 2 drums)) '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 1 bass)) '(lines (breath 2)) '(lines) '(lines))
+    '(lines)))
+; ---- A scene, and the song's scenes in turn ----
+(op stage-section (one pos bpm meter climb ground) here
+  (let kind (nth one 1))
+  (let role (nth one 2))
+  (let hot (eval (nth one 3) here))
+  (let bars (stage-bars (eval (nth one 4) here) bpm meter))
+  (let drums (kit kind))
+  (let lines (plays kind pos))
+  (let all '(lines ,@(if (is drums 0) '(lines) '(lines (drums ,drums))) ,@lines ,@(stage-edge climb)))
+  '(section ,bars ,role ,(warmth hot)
+     (over ,(placed pos ground))
+     ,@(if (is ground 'way) all
+         (reword all (way other-way) (theme other-theme) (deep other-deep) (sung other-sung) (tremolo other-tremolo) (line other-line) (riff other-riff)))))
+(op stage (bpm meter) here
+  (let all (form))
+  (let n (count all))
+  (stage-walk all (walk n) 1 n 'way bpm meter))
+(op stage-walk (all places k n ground bpm meter) here
+  (if (< n k) '(sections)
+    (stage-next all places k n (nth all k) ground bpm meter)))
+(op stage-next (all places k n one ground bpm meter) here
+  (let how (nth one 5))
+  (let next (if (< k n) (nth all (+ k 1)) one))
+  (let climb (- (eval (nth next 3) here) (eval (nth one 3) here)))
+  (let now-on (if (is how 'home) ground 'other-way))
+  (let later-on (if (is how 'gone) 'other-way ground))
+  '(sections ,(stage-section one (eval (nth places k) here) bpm meter climb now-on)
+     ,@(stage-walk all places (+ k 1) n later-on bpm meter)))

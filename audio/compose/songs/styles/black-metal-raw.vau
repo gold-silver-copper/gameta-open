@@ -1,0 +1,83 @@
+; Raw: fast, cold and bare. Power chords picked as fast as a wrist goes,
+; the bass on the same strokes, a drummer who swings between a blast and a
+; galloping punk beat, no pads, no strings: one lead guitar howling the
+; tune. It never rests for long: when it stops, one guitar goes on alone,
+; and the band crashes back in. Its walk of keys is wide.
+(op a-tempo () here (between 168 196))
+(op a-meter () here (pick 1 1 1 1 3/4))
+(op a-key () here '(key ,(pick 'e 'f 'f# 'd 'c#) ,(pick 'phrygian 'locrian 'harmonic 'minor)))
+(op a-room () here '(s (hall ,(pick 1.2 1.6 2.2) 0.8) (press ,(pick 3 3.5) ,(pick 0.42 0.56))))
+(op raw-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
+; Four chords a bar or two each, power chords, the loop turned.
+(op raw-chords () here
+  (let a (raw-not 1))
+  (let b (raw-not a))
+  (let c (raw-not b))
+  (pick '(c (1 2 open) (,a 2 open) (,b 2 open) (,c 2 open))
+        '(c (1 1 open) (,a 1 open) (1 1 open) (,b 1 open) (1 2 open) (,c 2 open))
+        '(c (1 2 open) (,a 1 open) (,b 1 open) (1 2 open) (,c 2 open))
+        '(c (1 3 open) (,a 1 open) (,b 3 open) (,c 1 open))))
+(op raw-rhythms () here
+  '(rhythms (r 1 1 2 4) (r 2 2 2 2) (r 2 1 1 4) (r 1.5 0.5 2 4) (r 1 1 1 5) (r 2 2 1 3)))
+(op themes () here
+  (let moves '(w 1 -1 -2 1 0 2))
+  '(phrases
+    (phrase way ,(stage-loop (raw-chords)))
+    (phrase other-way ,(stage-loop (raw-chords)))
+    (phrase theme ,(stage-tune (pick 3 5 1) (raw-rhythms) moves 2))
+    (phrase other-theme ,(stage-tune (pick 2 4) (raw-rhythms) moves 2))
+    (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
+    (phrase other-sung (pulse "xxxxxxxxxxxxxxxx" other-theme))
+    (phrase tremolo (pulse "xxxxxxxxxxxxxxxx" way))
+    (phrase other-tremolo (pulse "xxxxxxxxxxxxxxxx" other-way))
+    (phrase deep (pulse "x-x-x-x-x-x-x-x-" (roots (low (low way)))))
+    (phrase other-deep (pulse "x-x-x-x-x-x-x-x-" (roots (low (low other-way)))))
+    (phrase raw-blast (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx" "x-xxx-xxx-xxx-xx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-")) (,(pick 'ride 'hats 'crash) "x-x-x-x-x-x-x-x-")))
+    ; The punk beat: kick, snare, kick-kick, snare.
+    (phrase raw-punk (grid (kick ,(pick "x---x-x-x---x-x-" "x---xx--x---xx--" "x-x-x---x-x-x---")) (snare ,(pick "--x---x---x---x-" "----x-------x---")) (,(pick 'crash 'ride 'hats) "x-x-x-x-x-x-x-x-")))))
+(op a-band () here
+  (let wide (pick 0.5 0.7 0.85))
+  '(players
+    (drums kit (level ,(between 5 7)) ,(some-skins) (feet 2) (room ,(between -10 -4)))
+    (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 3 5)) (pan ,(- 0 wide)) (room ,(between -10 -6)))
+    (wall ,(hire 'scooped 'sludge 'guitar) (level ,(between 1 3)) (pan ,wide) (room -10))
+    (bass bassgtr (level ,(between 3 5)) (room ,(between -14 -8)))
+    (bow ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (room ,(between -10 -6)) (echo ,(between -22 -14)))))
+(op sections (bpm meter) here (stage bpm meter))
+(op kit (kind) here
+  (if (is kind 'storm) '(loop raw-blast)
+  (if (is kind 'punk) '(loop raw-punk)
+  (if (is kind 'crash) '(loop (seq (take 1 raw-punk) (take 3 raw-blast)))
+    0))))
+(op plays (kind pos) here
+  (let picking (placed pos '(loop tremolo)))
+  (let low-end (placed pos '(loop deep)))
+  ; One guitar alone.
+  (if (is kind 'alone) '(lines (guitars ,picking))
+  (if (is kind 'storm)
+    '(lines (guitars ,(placed pos '(loop sung))) (wall ,picking) (bass ,low-end) ,@(pick '(lines (bow ,(placed pos '(loop theme)))) '(lines (bow ,(placed pos '(loop theme)))) '(lines)))
+  (if (is kind 'punk) '(lines (guitars ,picking) (wall ,picking) (bass ,(placed pos '(pulse (struck kick (their drums)) (loop (roots (low (low way))))))))
+  (if (is kind 'crash) '(lines (guitars ,picking) (wall ,(placed pos '(loop sung))) (bass ,low-end) (bow ,(placed pos '(loop theme))))
+  ; Howl: the drums gone, the tune over one guitar's picking.
+  (if (is kind 'howl) '(lines (guitars ,picking) (bow ,(placed pos '(loop (half-time theme)))))
+    '(lines (guitars ,(placed pos '(leave 4 (loop tremolo)))))))))))
+; Wide walks: out by one move and home by another.
+(op walk (n) here
+  (stage-spread (pick '(p 0 3 6 2 0) '(p 0 4 1 5 2 0) '(p 0 2 4 6 0) '(p 0 1 3 4 6 0) '(p 0 -1 -2 -4 0)) n))
+; No rest: storm, punk, storm; a guitar alone; the crash back in; again.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  (let begin (pick '(s (scene alone open 0.3 ,(between 6 10) home) (scene crash full 0.92 ,(between 12 18) home))
+                   '(s (scene storm open 0.86 ,(between 12 18) home))
+                   '(s (scene punk open 0.78 ,(between 10 14) home))))
+  (let first-run (pick '(s (scene storm full 0.95 ,(between 16 24) home) (scene punk full 0.87 ,(between 12 18) home) (scene storm full 0.96 ,(between 14 20) home))
+                       '(s (scene punk full 0.84 ,(between 12 18) home) (scene storm full 0.94 ,(between 18 26) home))))
+  (let stop (pick '(s (scene alone still 0.33 ,(between 6 10) ,away) (scene crash full 0.93 ,(between 14 20) ,away))
+                  '(s (scene howl quiet 0.52 ,(between 10 16) ,away) (scene storm full 0.95 ,(between 14 20) ,away))))
+  (let second-run (pick '(s (scene punk full 0.86 ,(between 10 16) home) (scene storm full 0.97 ,(between 16 22) home))
+                        '(s (scene alone quiet 0.4 ,(between 6 10) home) (scene crash full 0.96 ,(between 16 24) home))
+                        '(s (scene storm full 0.98 ,(between 20 28) home))))
+  (let ending (pick '(s (scene leaving close 0.3 ,(between 6 10) home))
+                    '(s (scene storm close 0.86 ,(between 8 12) home))
+                    '(s (scene howl close 0.44 ,(between 10 14) home))))
+  '(scenes ,@begin ,@first-run ,@stop ,@second-run ,@ending))

@@ -106,13 +106,14 @@ pub fn score(
 }
 
 /// The genres there is a book for, as a listener reads them.
-pub const GENRES: [&str; 6] = [
+pub const GENRES: [&str; 7] = [
     "breakcore",
     "trap",
     "dubstep",
     "thall",
     "black metal",
     "dungeon synth",
+    "baroque",
 ];
 
 /// An expression of a page that sounds: from its opening character (line

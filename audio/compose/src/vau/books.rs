@@ -18,6 +18,74 @@ pub(super) const WORLDS: &[(&str, &str)] = &[
     ("raggacore", include_str!("../../songs/worlds/raggacore.vau")),
 ];
 
+/// The kinds of a genre a book draws from: (book, kind, text). A book says
+/// `(use "BOOK-styles")` to draw one, `style`, and `(use (join 'BOOK style))`
+/// to read it.
+pub(super) const STYLES: &[(&str, &str, &str)] = &[
+    (
+        "black-metal",
+        "depressive",
+        include_str!("../../songs/styles/black-metal-depressive.vau"),
+    ),
+    (
+        "black-metal",
+        "atmospheric",
+        include_str!("../../songs/styles/black-metal-atmospheric.vau"),
+    ),
+    (
+        "black-metal",
+        "raw",
+        include_str!("../../songs/styles/black-metal-raw.vau"),
+    ),
+    ("thall", "void", include_str!("../../songs/styles/thall-void.vau")),
+    ("thall", "doom", include_str!("../../songs/styles/thall-doom.vau")),
+    (
+        "thall",
+        "deathcore",
+        include_str!("../../songs/styles/thall-deathcore.vau"),
+    ),
+    (
+        "thall",
+        "melodeath",
+        include_str!("../../songs/styles/thall-melodeath.vau"),
+    ),
+    (
+        "dungeon-synth",
+        "procession",
+        include_str!("../../songs/styles/dungeon-synth-procession.vau"),
+    ),
+    (
+        "dungeon-synth",
+        "crypt",
+        include_str!("../../songs/styles/dungeon-synth-crypt.vau"),
+    ),
+    (
+        "baroque",
+        "fugue",
+        include_str!("../../songs/styles/baroque-fugue.vau"),
+    ),
+    (
+        "baroque",
+        "concerto",
+        include_str!("../../songs/styles/baroque-concerto.vau"),
+    ),
+];
+
+/// The draw of a book's kinds.
+fn styles_of(book: &str) -> Option<String> {
+    let kinds: Vec<&str> = (STYLES.iter())
+        .filter(|(b, ..)| *b == book)
+        .map(|(_, kind, _)| *kind)
+        .collect();
+    (!kinds.is_empty()).then(|| format!("(let style (pick '{}))", kinds.join(" '")))
+}
+
+/// Whether `name` is `BOOK-KIND` of this kind.
+fn kind_named((book, kind, _): &(&str, &str, &str), name: &str) -> bool {
+    let rest = name.strip_prefix(book).and_then(|r| r.strip_prefix('-'));
+    rest == Some(kind)
+}
+
 /// A book by its name.
 pub fn shelf(name: &str) -> Option<String> {
     let text = match name {
@@ -31,9 +99,15 @@ pub fn shelf(name: &str) -> Option<String> {
         "black-metal" => include_str!("../../songs/black-metal.vau"),
         "thall" => include_str!("../../songs/thall.vau"),
         "dubstep" => include_str!("../../songs/dubstep.vau"),
+        "baroque" => include_str!("../../songs/baroque.vau"),
+        "stage" => include_str!("../../songs/stage.vau"),
         "worlds" => {
             let names: Vec<_> = WORLDS.iter().map(|(name, _)| *name).collect();
             return Some(format!("(let dialect (pick '{}))", names.join(" '")));
+        }
+        _ if name.ends_with("-styles") => return styles_of(name.strip_suffix("-styles")?),
+        _ if STYLES.iter().any(|s| kind_named(s, name)) => {
+            STYLES.iter().find(|s| kind_named(s, name))?.2
         }
         _ => {
             let world = name.strip_prefix("world-")?;
@@ -44,7 +118,7 @@ pub fn shelf(name: &str) -> Option<String> {
 }
 
 /// A song without the players that never play in it.
-fn hired(song: &Node) -> Node {
+pub(super) fn hired(song: &Node) -> Node {
     let Some(lines) = song.list().filter(|_| song.head() == Some("song")) else {
         return song.clone();
     };

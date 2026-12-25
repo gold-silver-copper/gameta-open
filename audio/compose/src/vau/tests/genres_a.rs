@@ -1,0 +1,1027 @@
+//! The kinds of thall, black metal and dungeon synth, and baroque: each
+//! kind told from the others of its genre by what is played (rhythm,
+//! harmony, form; never names, instruments or tempo), and no worse played
+//! for it; a fugue's entries are its subject. The marks were fixed before
+//! any result was seen: ~/code/notes/gameta-open/vau/better/genres-a.md.
+
+use crate::pattern::time::Q;
+use crate::vau::eval::{Eval, Here, Names, Value, World};
+use crate::vau::music::What;
+use crate::vau::read::{Node, page, read};
+use crate::vau::{books, facts, play, song, tape};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::time::Instant;
+use synth::instruments::node::Drum;
+
+/// A genre: the book, its kinds, the phrase that is its tune, and the
+/// groups of a kind's words that are drawn together when they are shuffled.
+struct Genre {
+    book: &'static str,
+    kinds: &'static [&'static str],
+    tune: &'static str,
+    old: Option<&'static str>,
+    groups: &'static [&'static [&'static str]],
+}
+
+const METAL_GROUPS: &[&[&str]] = &[
+    &["a-tempo"],
+    &["a-meter"],
+    &["a-key"],
+    &["a-room"],
+    &[
+        "themes", "a-band", "sections", "form", "walk", "kit", "plays",
+    ],
+];
+
+const GENRES: [Genre; 4] = [
+    Genre {
+        book: "thall",
+        kinds: &["void", "doom", "deathcore", "melodeath"],
+        tune: "line",
+        old: Some(include_str!("genres_a/old-thall.vau")),
+        groups: METAL_GROUPS,
+    },
+    Genre {
+        book: "dungeon-synth",
+        kinds: &["procession", "crypt"],
+        tune: "theme",
+        old: Some(include_str!("genres_a/old-dungeon-synth.vau")),
+        groups: METAL_GROUPS,
+    },
+    Genre {
+        book: "black-metal",
+        kinds: &["depressive", "atmospheric", "raw"],
+        tune: "theme",
+        old: Some(include_str!("genres_a/old-black-metal.vau")),
+        groups: METAL_GROUPS,
+    },
+    Genre {
+        book: "baroque",
+        kinds: &["fugue", "concerto"],
+        tune: "subject",
+        old: None,
+        groups: &[
+            &["a-tempo"],
+            &["a-meter"],
+            &["a-room"],
+            &["a-plan", "themes", "a-band", "sections"],
+        ],
+    },
+];
+
+#[derive(Clone, Copy)]
+enum Draw {
+    Kind(&'static str),
+    /// Each group of words from a kind of its own, drawn by this number.
+    Mixed(u64),
+    /// The book before there were kinds.
+    Old,
+}
+
+fn op_name(n: &Node) -> Option<&str> {
+    (n.head() == Some("op")).then(|| n.list()?.get(1)?.word())?
+}
+
+fn kind_text(g: &Genre, kind: &str) -> String {
+    books::shelf(&format!("{}-{kind}", g.book)).unwrap_or_default()
+}
+
+/// A kind made of the others' words.
+fn mixed(g: &'static Genre, draw: u64) -> String {
+    let kinds: Vec<Vec<Node>> = (g.kinds.iter())
+        .map(|k| read(k, &kind_text(g, k)).unwrap())
+        .collect();
+    let contract: Vec<&str> = g.groups.iter().flat_map(|w| w.iter().copied()).collect();
+    let mut out = Vec::new();
+    for forms in &kinds {
+        for f in forms {
+            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
+                out.push(f.to_string());
+            }
+        }
+    }
+    for (k, words) in g.groups.iter().enumerate() {
+        let at = seed::mix(draw, k as u64) % kinds.len() as u64;
+        for f in &kinds[at as usize] {
+            if op_name(f).is_some_and(|n| words.contains(&n)) {
+                out.push(f.to_string());
+            }
+        }
+    }
+    out.join("\n")
+}
+
+/// The shelf with the kind drawn already.
+fn shelf_for(g: &'static Genre, d: Draw) -> impl Fn(&str) -> Option<String> + Clone + 'static {
+    let styles = format!("{}-styles", g.book);
+    let mixed_name = format!("{}-mixed", g.book);
+    move |name: &str| match d {
+        Draw::Kind(k) if name == styles => Some(format!("(let style '{k})")),
+        Draw::Mixed(_) if name == styles => Some("(let style 'mixed)".into()),
+        Draw::Mixed(n) if name == mixed_name => Some(mixed(g, n)),
+        Draw::Old if name == g.book => g.old.map(str::to_owned),
+        _ => books::shelf(name),
+    }
+}
+
+/// The page song `number` is when its kind is drawn so.
+fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
+    let shelf = shelf_for(g, d);
+    let text = shelf(g.book).ok_or("no book")?;
+    let genre = g.book.replace('-', " ");
+    let mut ev = Eval::new(Box::new(shelf));
+    ev.song.seed = seed::mix(seed::from_text(&genre), number);
+    ev.number = number;
+    ev.book = seed::from_text(&genre);
+    let here = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    let told = |f: crate::vau::read::Fault| format!("{number}: {f}");
+    ev.learn(crate::vau::WORDS, &here).map_err(told)?;
+    ev.text(g.book, &text, &here).map_err(told)?;
+    let call = read(g.book, "(write)").map_err(told)?;
+    match ev.eval(&call[0], &here).map_err(told)? {
+        Value::Code(c) => {
+            let all = c
+                .list()
+                .unwrap_or_default()
+                .iter()
+                .skip(1)
+                .map(books::hired);
+            Ok(page(&crate::vau::metre::fitted(all.collect())))
+        }
+        other => Err(format!("{number}: wrote {}", other.kind())),
+    }
+}
+
+struct Played {
+    page: String,
+    song: play::Song,
+    said: Vec<String>,
+    seconds: f64,
+}
+
+fn played(g: &'static Genre, d: Draw, number: u64) -> Result<Played, String> {
+    let page = written(g, d, number)?;
+    let s = song("page", &page, shelf_for(g, d)).map_err(|e| format!("{number}: {e}"))?;
+    let (score, said) = play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
+    let seconds = score.chart.end.to_f64() * 240.0 / score.chart.bpm.get();
+    Ok(Played {
+        page,
+        song: s,
+        said,
+        seconds,
+    })
+}
+
+fn tick(t: Q) -> i64 {
+    (t.to_f64() * 3840.0).round() as i64
+}
+
+// ---- What is heard, without names (as worlds_a) ---------------------------
+
+fn strikes(drums: &[Drum], m: &crate::vau::music::Music) -> Vec<usize> {
+    let text = tape::struck(drums, m).unwrap_or_default().replace('|', "");
+    (text.chars().enumerate())
+        .filter(|(_, c)| *c != '-')
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// The notes of each player: (start, length, pitch).
+fn parts(s: &play::Song) -> BTreeMap<String, Vec<(Q, Q, f32)>> {
+    let mut parts: BTreeMap<String, Vec<(Q, Q, f32)>> = BTreeMap::new();
+    for e in &s.music.events {
+        if let What::Note { pitch, .. } = e.what {
+            let who = e.part.as_deref().unwrap_or("").to_owned();
+            parts.entry(who).or_default().push((e.at, e.len, pitch));
+        }
+    }
+    for v in parts.values_mut() {
+        v.sort_by(|a, b| (tick(a.0), a.2).partial_cmp(&(tick(b.0), b.2)).unwrap());
+    }
+    parts
+}
+
+fn features(s: &play::Song) -> Vec<f64> {
+    let m = &s.music;
+    let bars = m.len.0.to_f64().max(1.0);
+    let kick = strikes(&[Drum::Kick], m);
+    let snare = strikes(&[Drum::Snare], m);
+    let all = strikes(
+        &[
+            Drum::Kick,
+            Drum::Snare,
+            Drum::Ghost,
+            Drum::Clap,
+            Drum::Hat,
+            Drum::OpenHat,
+            Drum::Ride,
+            Drum::Crash,
+            Drum::China,
+            Drum::HighTom,
+            Drum::MidTom,
+            Drum::FloorTom,
+            Drum::Timpani,
+        ],
+        m,
+    );
+    let at = |i: &usize, k: usize| i % 16 == k;
+    let on3 = snare.iter().filter(|i| at(i, 8)).count() as f64;
+    let on24 = snare.iter().filter(|i| at(i, 4) || at(i, 12)).count() as f64;
+    let odd = all.iter().filter(|i| *i % 2 == 1).count() as f64;
+    let mut out = vec![
+        kick.len() as f64 / bars,
+        snare.len() as f64 / bars,
+        all.len() as f64 / bars,
+        on3 / (on3 + on24 + 1.0),
+        odd / (all.len() as f64 + 1.0),
+    ];
+    let parts = parts(s);
+    let notes: Vec<(Q, Q, f32)> = parts.values().flatten().copied().collect();
+    let n = notes.len().max(1) as f64;
+    out.push(notes.len() as f64 / bars);
+    let mut lens: Vec<f64> = notes.iter().map(|x| x.1.to_f64()).collect();
+    lens.sort_by(f64::total_cmp);
+    out.push(lens.get(lens.len() / 2).copied().unwrap_or(0.0));
+    let mut classes = [0.0; 12];
+    for x in &notes {
+        let pc = (x.2.round() as i64 - i64::from(s.key)).rem_euclid(12);
+        classes[pc as usize] += 1.0 / n;
+    }
+    out.extend(classes);
+    out.push(notes.iter().filter(|x| x.2 < 48.0).count() as f64 / n);
+    let mut at_once: BTreeMap<i64, Vec<f32>> = BTreeMap::new();
+    for x in &notes {
+        at_once.entry(tick(x.0)).or_default().push(x.2);
+    }
+    let chords: Vec<&Vec<f32>> = at_once.values().filter(|p| p.len() > 1).collect();
+    let thirds = chords.iter().filter(|p| {
+        p.iter().any(|a| {
+            p.iter().any(|b| {
+                let ic = ((a - b).abs().round() as i64) % 12;
+                matches!(ic, 3 | 4 | 8 | 9)
+            })
+        })
+    });
+    out.push(thirds.count() as f64 / (chords.len() as f64 + 1.0));
+    let mean =
+        |v: &Vec<(Q, Q, f32)>| v.iter().map(|x| f64::from(x.2)).sum::<f64>() / v.len() as f64;
+    let top = (parts.values().filter(|v| v.len() >= 16)).max_by(|a, b| mean(a).total_cmp(&mean(b)));
+    let (steps, leaps) = top.map_or((0.0, 0.0), |v| {
+        let d: Vec<f32> = v.windows(2).map(|w| (w[1].2 - w[0].2).abs()).collect();
+        let k = d.len().max(1) as f64;
+        (
+            d.iter().filter(|x| **x <= 2.0).count() as f64 / k,
+            d.iter().filter(|x| **x > 7.0).count() as f64 / k,
+        )
+    });
+    out.push(steps);
+    out.push(leaps);
+    let sections = sections_of(s);
+    let share = |r: &str| {
+        sections
+            .iter()
+            .filter(|x| x.0 == r)
+            .map(|x| x.2 - x.1)
+            .sum::<f64>()
+            / bars
+    };
+    let mut roles: Vec<&str> = sections.iter().map(|x| &*x.0).collect();
+    roles.sort_unstable();
+    roles.dedup();
+    let first_full = (sections.iter())
+        .position(|x| x.0 == "full")
+        .map_or(1.0, |k| k as f64 / sections.len().max(1) as f64);
+    out.extend([
+        sections.len() as f64,
+        share("full"),
+        share("still") + share("quiet"),
+        roles.len() as f64,
+        first_full,
+        s.meter.to_f64(),
+    ]);
+    out
+}
+
+/// Each section: its role, from and to (bars).
+fn sections_of(s: &play::Song) -> Vec<(String, f64, f64)> {
+    (s.music.events.iter())
+        .filter_map(|e| match &e.what {
+            What::Section { role, .. } => Some((
+                role.to_string(),
+                e.at.to_f64(),
+                e.at.to_f64() + e.len.to_f64(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
+    let dims = rows.first().map_or(0, |r| r.1.len());
+    let n = rows.len() as f64;
+    let mut z: Vec<Vec<f64>> = rows.iter().map(|r| r.1.clone()).collect();
+    for d in 0..dims {
+        let mean = rows.iter().map(|r| r.1[d]).sum::<f64>() / n;
+        let sd = (rows.iter().map(|r| (r.1[d] - mean).powi(2)).sum::<f64>() / n).sqrt();
+        for row in &mut z {
+            row[d] = if sd > 1e-9 { (row[d] - mean) / sd } else { 0.0 };
+        }
+    }
+    let kinds = rows.iter().map(|r| r.0).max().map_or(0, |m| m + 1);
+    let (mut right, mut per, mut of) = (0usize, vec![0.0f64; kinds], vec![0.0f64; kinds]);
+    for (i, (label, _)) in rows.iter().enumerate() {
+        let mut near: Vec<(f64, usize)> = (rows.iter().enumerate())
+            .filter(|(j, _)| *j != i)
+            .map(|(j, r)| {
+                let d: f64 = (z[i].iter().zip(&z[j])).map(|(a, b)| (a - b).powi(2)).sum();
+                (d, r.0)
+            })
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut votes = vec![0usize; kinds];
+        for x in near.iter().take(3) {
+            votes[x.1] += 1;
+        }
+        let best = *votes.iter().max().unwrap();
+        let guess = near.iter().take(3).find(|x| votes[x.1] == best).unwrap().1;
+        of[*label] += 1.0;
+        if guess == *label {
+            right += 1;
+            per[*label] += 1.0;
+        }
+    }
+    let recall = per
+        .iter()
+        .zip(&of)
+        .map(|(r, o)| r / o.max(1.0_f64))
+        .collect();
+    (right as f64 / n, recall)
+}
+
+// ---- Quality ---------------------------------------------------------------
+
+/// A phrase of a page alone, one note at a time (the top of a chord).
+fn alone(p: &Played, g: &'static Genre, d: Draw, phrase: &str) -> Option<Vec<(Q, Q, f32)>> {
+    let start = p.page.find("(song ")?;
+    let key = p.page[start..].find("(key ")?;
+    let end = p.page[start + key..].find(')')?;
+    let key = &p.page[start + key..start + key + end + 1];
+    let text = format!(
+        "{}\n(song t (bpm 120) {key} (players (lead cello) (saw cello)) (section 16 full (lead {phrase})))",
+        &p.page[..start]
+    );
+    let s = song("t", &text, shelf_for(g, d)).ok()?;
+    let mut top: BTreeMap<i64, (Q, Q, f32)> = BTreeMap::new();
+    for e in &s.music.events {
+        if let What::Note { pitch, .. } = e.what {
+            let x = top.entry(tick(e.at)).or_insert((e.at, e.len, pitch));
+            if pitch > x.2 {
+                *x = (e.at, e.len, pitch);
+            }
+        }
+    }
+    Some(top.into_values().collect())
+}
+
+fn singable(t: &[(Q, Q, f32)]) -> Result<(), String> {
+    let d: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
+    let k = d.len().max(1) as f64;
+    let steps = d.iter().filter(|x| x.abs() <= 2.0).count() as f64 / k;
+    let leaps = d.iter().filter(|x| x.abs() > 7.0).count() as f64 / k;
+    let held = t.iter().any(|x| x.1 >= Q::ratio::<1, 4>());
+    let cells: Vec<String> = (0..t.len().saturating_sub(3))
+        .map(|i| {
+            let w = &t[i..i + 4];
+            let iv: Vec<String> = w
+                .windows(2)
+                .map(|p| format!("{}", p[1].2 - p[0].2))
+                .collect();
+            let ls: Vec<String> = w.iter().map(|x| format!("{}", x.1.to_f64())).collect();
+            format!("{iv:?}{ls:?}")
+        })
+        .collect();
+    let twice = cells
+        .iter()
+        .enumerate()
+        .any(|(i, c)| cells[i + 1..].contains(c));
+    let peak = t.iter().map(|x| x.2).fold(f32::MIN, f32::max);
+    let peaks = t.iter().filter(|x| x.2 == peak).count();
+    let mut no = Vec::new();
+    if steps < 0.5 {
+        no.push(format!("steps {steps:.2}"));
+    }
+    if leaps > 0.1 {
+        no.push(format!("leaps {leaps:.2}"));
+    }
+    if !held {
+        no.push("nothing held".into());
+    }
+    if !twice {
+        no.push("no idea said twice".into());
+    }
+    if peaks != 1 {
+        no.push(format!("{peaks} peaks"));
+    }
+    if no.is_empty() {
+        Ok(())
+    } else {
+        Err(no.join(", "))
+    }
+}
+
+fn song_sections(page: &str) -> Vec<Node> {
+    let trees = read("page", page).unwrap_or_default();
+    (trees.iter())
+        .filter(|t| t.head() == Some("song"))
+        .flat_map(|t| t.list().unwrap_or_default().to_vec())
+        .filter(|t| t.head() == Some("section"))
+        .collect()
+}
+
+/// The lines a section names that never sound, and the players that never
+/// play.
+fn silent(p: &Played) -> Vec<String> {
+    let players: Vec<&str> = p.song.players.iter().map(|x| &*x.name).collect();
+    let mut out = Vec::new();
+    for (k, s) in song_sections(&p.page).iter().enumerate() {
+        for l in s.list().unwrap_or_default() {
+            if !l.head().is_some_and(|h| players.contains(&h)) {
+                continue;
+            }
+            let heard = p.song.music.events.iter().any(|e| {
+                e.line.as_ref() == Some(&l.at)
+                    && matches!(e.what, What::Note { .. } | What::Hit { .. } | What::Read(_))
+            });
+            if !heard {
+                out.push(format!("section {} {}", k + 1, l.head().unwrap_or("")));
+            }
+        }
+    }
+    out.extend(p.said.iter().filter(|s| s.contains("never plays")).cloned());
+    out
+}
+
+fn leans_on_the_chord(p: &Played, g: &'static Genre, d: Draw) -> bool {
+    let Ok(f) = facts::facts("page", &p.page, shelf_for(g, d)) else {
+        return false;
+    };
+    let Ok(claims) = facts::judge(crate::vau::CLAIMS, f) else {
+        return false;
+    };
+    (claims.iter()).any(|c| c.said == "whoever leans, leans on the chord" && c.holds)
+}
+
+/// Notes out of reach, and where a pitched player's written notes lie.
+fn reach(p: &Played) -> Vec<String> {
+    let mut out: Vec<String> = (p.said.iter())
+        .filter(|s| s.contains("could not play"))
+        .cloned()
+        .collect();
+    for (who, notes) in parts(&p.song) {
+        let low = notes.iter().map(|n| n.2).fold(f32::MAX, f32::min);
+        let chair = p.song.players.iter().find(|x| *x.name == *who);
+        let bass = chair.is_some_and(|c| c.chair == synth::instruments::Kind::Bass);
+        if bass && low < 28.0 {
+            out.push(format!("{who} down to {low}"));
+        }
+    }
+    out
+}
+
+// ---- A fugue's own marks -------------------------------------------------
+
+/// The notes of one voice, its top note at each start.
+fn line_of(notes: &[(Q, Q, f32)]) -> Vec<(Q, Q, f32)> {
+    let mut top: BTreeMap<i64, (Q, Q, f32)> = BTreeMap::new();
+    for n in notes {
+        let x = top.entry(tick(n.0)).or_insert(*n);
+        if n.2 > x.2 {
+            *x = *n;
+        }
+    }
+    top.into_values().collect()
+}
+
+/// Where in `line` the subject's rhythm and its steps (each within a
+/// semitone) are said, not overlapping.
+fn entries(line: &[(Q, Q, f32)], subject: &[(Q, Q, f32)]) -> Vec<(Q, f32)> {
+    let n = subject.len();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while n > 1 && i + n <= line.len() {
+        let w = &line[i..i + n];
+        let rhythm = (0..n - 1).all(|k| {
+            let a = w[k + 1].0.to_f64() - w[k].0.to_f64();
+            let b = subject[k + 1].0.to_f64() - subject[k].0.to_f64();
+            (a - b).abs() < 1e-6
+        });
+        let steps = (0..n - 1).all(|k| {
+            let a = w[k + 1].2 - w[k].2;
+            let b = subject[k + 1].2 - subject[k].2;
+            (a - b).abs() <= 1.0
+        });
+        if rhythm && steps {
+            out.push((w[0].0, w[0].2));
+            i += n;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Each voice's sounding pitch at each beat.
+fn beats(voices: &[Vec<(Q, Q, f32)>], bars: f64) -> Vec<Vec<Option<f32>>> {
+    let n = (bars * 4.0) as usize;
+    (0..n)
+        .map(|b| {
+            let t = b as f64 / 4.0 + 1e-6;
+            (voices.iter())
+                .map(|v| {
+                    v.iter()
+                        .filter(|x| x.0.to_f64() <= t && x.0.to_f64() + x.1.to_f64() > t)
+                        .map(|x| x.2)
+                        .fold(None, |a: Option<f32>, p| Some(a.map_or(p, |a| a.max(p))))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Share of moving pairs of voices that move in parallel fifths or octaves,
+/// and share of pairs sounding a dissonance, beat by beat.
+fn motion(grid: &[Vec<Option<f32>>]) -> (f64, f64) {
+    let (mut par, mut moving, mut sour, mut pairs) = (0, 0, 0, 0);
+    for (k, now) in grid.iter().enumerate() {
+        for i in 0..now.len() {
+            for j in i + 1..now.len() {
+                let (Some(a), Some(b)) = (now[i], now[j]) else {
+                    continue;
+                };
+                pairs += 1;
+                let ic = ((a - b).abs().round() as i64) % 12;
+                sour += usize::from(matches!(ic, 1 | 2 | 6 | 10 | 11));
+                let Some(before) = k.checked_sub(1).and_then(|p| grid.get(p)) else {
+                    continue;
+                };
+                let (Some(x), Some(y)) = (before[i], before[j]) else {
+                    continue;
+                };
+                if x == a || y == b {
+                    continue;
+                }
+                moving += 1;
+                let was = ((x - y).abs().round() as i64) % 12;
+                let same_way = (a - x).signum() == (b - y).signum();
+                par += usize::from(same_way && was == ic && matches!(ic, 0 | 7));
+            }
+        }
+    }
+    (
+        par as f64 / f64::from(moving.max(1) as u32),
+        sour as f64 / f64::from(pairs.max(1) as u32),
+    )
+}
+
+/// The same voices, each one's pitches shuffled among its own notes.
+fn shuffled(voices: &[Vec<(Q, Q, f32)>], draw: u64) -> Vec<Vec<(Q, Q, f32)>> {
+    (voices.iter().enumerate())
+        .map(|(k, v)| {
+            let mut pitches: Vec<f32> = v.iter().map(|x| x.2).collect();
+            for i in (1..pitches.len()).rev() {
+                let j = (seed::mix(draw, (k * 100_000 + i) as u64) % (i as u64 + 1)) as usize;
+                pitches.swap(i, j);
+            }
+            v.iter().zip(pitches).map(|(x, p)| (x.0, x.1, p)).collect()
+        })
+        .collect()
+}
+
+struct Fugue {
+    expected: usize,
+    found: usize,
+    exposition_ok: bool,
+    parallels: f64,
+    parallels_control: f64,
+    sour: f64,
+    sour_control: f64,
+    home: bool,
+}
+
+fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
+    let subject = alone(p, g, d, "subject")?;
+    let voices: Vec<Vec<(Q, Q, f32)>> = (parts(&p.song).into_iter())
+        .filter(|(who, _)| matches!(&**who, "treble" | "alto" | "tenor" | "bass"))
+        .map(|(_, v)| line_of(&v))
+        .collect();
+    let expected = (song_sections(&p.page).iter())
+        .map(|s| {
+            let text = s.to_string();
+            text.matches("(free ").count()
+        })
+        .sum();
+    let mut all: Vec<(Q, f32)> = voices.iter().flat_map(|v| entries(v, &subject)).collect();
+    all.sort_by_key(|x| tick(x.0));
+    let found = all.len();
+    let voiced = voices
+        .iter()
+        .filter(|v| !entries(v, &subject).is_empty())
+        .count();
+    let fifth = all.get(1).zip(all.first()).is_some_and(|(b, a)| {
+        let ic = ((b.1 - a.1).round() as i64).rem_euclid(12);
+        matches!(ic, 5 | 7)
+    });
+    let bars = p.song.music.len.0.to_f64();
+    let (parallels, sour) = motion(&beats(&voices, bars));
+    let (parallels_control, sour_control) = motion(&beats(&shuffled(&voices, number), bars));
+    let sections = song_sections(&p.page);
+    let last = sections.last().map(ToString::to_string).unwrap_or_default();
+    let bass = parts(&p.song).get("bass").and_then(|b| b.last().copied());
+    let tonic = bass.is_some_and(|b| (b.2.round() as i32 - p.song.key).rem_euclid(12) == 0);
+    let away = sections
+        .iter()
+        .any(|s| s.to_string().contains("(with (key "));
+    Some(Fugue {
+        expected,
+        found,
+        exposition_ok: found >= 3 && voiced >= 2 && fifth,
+        parallels,
+        parallels_control,
+        sour,
+        sour_control,
+        home: !last.contains("(with (key ") && tonic && away,
+    })
+}
+
+// ---- The marks ---------------------------------------------------------------
+
+const NUMBERS: std::ops::Range<u64> = 500..540;
+const ALL: std::ops::Range<u64> = 500..560;
+
+struct Of {
+    played: Vec<Played>,
+    faults: Vec<String>,
+    secs: f64,
+}
+
+fn all_of(g: &'static Genre, d: Draw, numbers: impl Iterator<Item = u64>) -> Of {
+    let t = Instant::now();
+    let mut of = Of {
+        played: Vec::new(),
+        faults: Vec::new(),
+        secs: 0.0,
+    };
+    for n in numbers {
+        match played(g, d, n) {
+            Ok(p) => of.played.push(p),
+            Err(e) => of.faults.push(e),
+        }
+    }
+    of.secs = t.elapsed().as_secs_f64();
+    of
+}
+
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied().unwrap_or(0.0)
+}
+
+fn share<T>(of: &[T], ok: impl Fn(&T) -> bool) -> f64 {
+    of.iter().filter(|x| ok(x)).count() as f64 / of.len().max(1) as f64
+}
+
+/// How many different ones of each of a kind's songs there are, and how
+/// much of them the commonest is.
+fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(String, usize, f64)> {
+    let d = Draw::Kind(kind);
+    let count = |what: &str, of: Vec<String>| {
+        let n = of.len().max(1);
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        for x in of {
+            *tally.entry(x).or_default() += 1;
+        }
+        let most = tally.values().max().copied().unwrap_or(0);
+        (what.to_owned(), tally.len(), most as f64 / n as f64)
+    };
+    let forms = all.iter().map(|p| {
+        let s: Vec<String> = (song_sections(&p.page).iter())
+            .map(|t| {
+                let l = t.list().unwrap_or_default();
+                let at = |k: usize| l.get(k).map(ToString::to_string).unwrap_or_default();
+                format!("{} {}", at(2), at(1))
+            })
+            .collect();
+        s.join(" ")
+    });
+    let kicks = all.iter().map(|p| {
+        let head = p.page.split("(song ").next().unwrap_or_default().to_owned();
+        let k: Vec<String> = (head.split("(kick \"").skip(1))
+            .map(|x| x.split('"').next().unwrap_or_default().to_owned())
+            .collect();
+        k.join(" ")
+    });
+    let loops = all.iter().map(|p| {
+        let trees = read("page", &p.page).unwrap_or_default();
+        (trees.iter())
+            .find(|t| {
+                t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some("way")
+            })
+            .map(ToString::to_string)
+            .unwrap_or_default()
+    });
+    let rhythms = all.iter().map(|p| {
+        let t = alone(p, g, d, g.tune).unwrap_or_default();
+        let l: Vec<String> = t
+            .iter()
+            .map(|x| format!("{}", x.1.to_f64() * 4.0))
+            .collect();
+        l.join(" ")
+    });
+    let tunes = all.iter().map(|p| {
+        let t = alone(p, g, d, g.tune).unwrap_or_default();
+        let l: Vec<String> = t
+            .windows(2)
+            .map(|x| format!("{}", x[1].2 - x[0].2))
+            .collect();
+        l.join(" ")
+    });
+    let bass = all.iter().map(|p| {
+        let m = &p.song.music;
+        let full = m
+            .events
+            .iter()
+            .find(|e| matches!(&e.what, What::Section { role, .. } if &**role == "full"));
+        let from = full.map_or(0.0, |e| e.at.to_f64());
+        let mut at: Vec<i64> = (m.events.iter())
+            .filter(|e| e.part.as_deref() == Some("bass") && matches!(e.what, What::Note { .. }))
+            .map(|e| ((e.at.to_f64() - from) * 16.0).round() as i64)
+            .filter(|x| (0..32).contains(x))
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        format!("{at:?}")
+    });
+    vec![
+        count("forms", forms.collect()),
+        count("kick bars", kicks.collect()),
+        count("chord loops", loops.collect()),
+        count("tune rhythms", rhythms.collect()),
+        count("tune steps", tunes.collect()),
+        count("bass first full", bass.collect()),
+    ]
+}
+
+/// Every mark of a genre, as a table, and whether each holds.
+fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
+    let (mut said, mut failed) = (Vec::new(), Vec::new());
+    let mut check = |ok: bool, line: String| {
+        if !ok {
+            failed.push(line.clone());
+        }
+        said.push(format!(
+            "{} {} {line}",
+            if ok { "ok  " } else { "FAIL" },
+            g.book
+        ));
+    };
+    let ours: Vec<(usize, Of)> = (g.kinds.iter().enumerate())
+        .map(|(k, w)| (k, all_of(g, Draw::Kind(w), ALL)))
+        .collect();
+    for (k, of) in &ours {
+        check(
+            of.faults.is_empty(),
+            format!(
+                "P {} plays {}/60 {:?}",
+                g.kinds[*k],
+                of.played.len(),
+                of.faults.first()
+            ),
+        );
+    }
+    let drawn: Vec<String> = ALL
+        .filter_map(|n| crate::vau::piece(&g.book.replace('-', " "), n).err())
+        .collect();
+    check(
+        drawn.is_empty(),
+        format!("P drawn 60: {} faults {:?}", drawn.len(), drawn.first()),
+    );
+    if g.kinds.len() > 1 {
+        let rows: Vec<(usize, Vec<f64>)> = (ours.iter())
+            .flat_map(|(k, of)| (of.played.iter().take(40)).map(|p| (*k, features(&p.song))))
+            .collect();
+        let (acc, recall) = told_apart(&rows);
+        let chance = 1.0 / g.kinds.len() as f64;
+        let bar = if g.kinds.len() == 2 { 0.85 } else { 0.7 };
+        check(
+            acc >= bar && recall.iter().all(|r| *r >= 0.5),
+            format!("M told apart {acc:.3} (chance {chance:.2}), recall {recall:.2?}"),
+        );
+        let mut shuffled = Vec::new();
+        let mut refused = 0;
+        for (k, kind) in g.kinds.iter().enumerate() {
+            for n in NUMBERS {
+                let draw = seed::mix(seed::from_text(kind), n);
+                match played(g, Draw::Mixed(draw), n) {
+                    Ok(p) => shuffled.push((k, features(&p.song))),
+                    Err(_) => refused += 1,
+                }
+            }
+        }
+        let (control, _) = told_apart(&shuffled);
+        let most = if g.kinds.len() == 2 {
+            0.65
+        } else {
+            chance + 0.15
+        };
+        check(
+            control <= most && refused == 0,
+            format!(
+                "C shuffled words told apart {control:.3} of {} songs, {refused} refused",
+                shuffled.len()
+            ),
+        );
+    }
+    let old = g.old.map(|_| all_of(g, Draw::Old, NUMBERS));
+    for (k, of) in &ours {
+        let kind = g.kinds[*k];
+        let d = Draw::Kind(kind);
+        if of.played.is_empty() {
+            check(false, format!("{kind}: nothing played to mark"));
+            continue;
+        }
+        let fails: Vec<String> = (of.played.iter())
+            .filter_map(|p| match alone(p, g, d, g.tune) {
+                Some(t) => singable(&t).err(),
+                None => Some("no tune".into()),
+            })
+            .collect();
+        let sing = 1.0 - fails.len() as f64 / of.played.len().max(1) as f64;
+        let least = if g.book == "baroque" { 0.6 } else { 0.8 };
+        check(
+            sing >= least,
+            format!("Q1 {kind} singable {sing:.2} {:?}", fails.first()),
+        );
+        if let (Some(old), Some(_)) = (&old, g.old) {
+            let was = share(&old.played, |p| leans_on_the_chord(p, g, Draw::Old));
+            let now = share(&of.played, |p| leans_on_the_chord(p, g, d));
+            check(
+                now >= was - 0.05,
+                format!("Q2 {kind} leans on the chord {now:.2} (old {was:.2})"),
+            );
+            let size = |of: &Of| median(of.played.iter().map(|p| p.page.len() as f64).collect());
+            check(
+                size(of) <= 1.5 * size(old),
+                format!(
+                    "Q7 {kind} page {:.0} bytes (old {:.0})",
+                    size(of),
+                    size(old)
+                ),
+            );
+            let secs = of.secs * 40.0 / 60.0;
+            check(
+                secs <= 2.0 * old.secs,
+                format!("Q7 {kind} {secs:.2} s for 40 (old {:.2})", old.secs),
+            );
+            let slows = |of: &Of| share(&of.played, |p| p.page.contains("(slows 1)"));
+            check(
+                (slows(of) - slows(old)).abs() <= 0.1 || slows(of) > slows(old),
+                format!(
+                    "Q8 {kind} slows at the end {:.2} (old {:.2})",
+                    slows(of),
+                    slows(old)
+                ),
+            );
+        }
+        let quiet: Vec<String> = of.played.iter().flat_map(silent).collect();
+        check(
+            quiet.is_empty(),
+            format!("Q3 {kind} silent {} {:?}", quiet.len(), quiet.first()),
+        );
+        let far: Vec<String> = of.played.iter().flat_map(reach).collect();
+        check(
+            far.is_empty(),
+            format!("Q4 {kind} out of reach {} {:?}", far.len(), far.first()),
+        );
+        let lengths: Vec<f64> = of.played.iter().map(|p| p.seconds).collect();
+        let (lo, hi) = (
+            lengths.iter().copied().fold(f64::MAX, f64::min),
+            lengths.iter().copied().fold(0.0, f64::max),
+        );
+        check(
+            lo >= 105.0 && hi <= 210.0,
+            format!(
+                "Q5 {kind} {lo:.0}..{hi:.0} s, median {:.0}",
+                median(lengths)
+            ),
+        );
+        let table = sameness(g, kind, &of.played[..of.played.len().min(40)]);
+        for (what, n, most) in table {
+            check(
+                most <= 0.15,
+                format!("V {kind} {what}: {n} different, commonest {most:.2}"),
+            );
+        }
+        if g.book == "baroque" && kind == "fugue" {
+            let f: Vec<Fugue> = (of.played.iter().zip(ALL))
+                .filter_map(|(p, n)| fugue(p, g, d, n))
+                .collect();
+            let (e, x) = (
+                f.iter().map(|x| x.expected).sum::<usize>(),
+                f.iter().map(|x| x.found.min(x.expected)).sum::<usize>(),
+            );
+            check(
+                f.len() == of.played.len() && x as f64 >= 0.95 * e as f64,
+                format!(
+                    "B2 entries that are the subject {x} of {e} in {} fugues",
+                    f.len()
+                ),
+            );
+            check(
+                f.iter().all(|x| x.exposition_ok),
+                format!(
+                    "B2 exposition: 3 entries, 2 voices, answered at a fifth: {}/{}",
+                    f.iter().filter(|x| x.exposition_ok).count(),
+                    f.len()
+                ),
+            );
+            let mean = |v: Vec<f64>| v.iter().sum::<f64>() / v.len().max(1) as f64;
+            let (par, par_c) = (
+                mean(f.iter().map(|x| x.parallels).collect()),
+                mean(f.iter().map(|x| x.parallels_control).collect()),
+            );
+            check(
+                par <= par_c && par < 0.05,
+                format!("B3 parallel fifths/octaves {par:.3} (shuffled {par_c:.3})"),
+            );
+            check(
+                f.iter().all(|x| x.home),
+                format!(
+                    "B4 away and home, the bass ending on the tonic {}/{}",
+                    f.iter().filter(|x| x.home).count(),
+                    f.len()
+                ),
+            );
+            let (sour, sour_c) = (
+                mean(f.iter().map(|x| x.sour).collect()),
+                mean(f.iter().map(|x| x.sour_control).collect()),
+            );
+            check(
+                sour <= sour_c - 0.05,
+                format!("B5 dissonant pairs on the beat {sour:.3} (shuffled {sour_c:.3})"),
+            );
+        }
+    }
+    (said, failed)
+}
+
+#[test]
+fn thall_kinds_are_told_apart_and_lose_nothing() {
+    let (said, failed) = marks(&GENRES[0]);
+    assert!(failed.is_empty(), "{}", said.join("\n"));
+}
+
+#[test]
+fn dungeon_synth_kinds_are_told_apart_and_lose_nothing() {
+    let (said, failed) = marks(&GENRES[1]);
+    assert!(failed.is_empty(), "{}", said.join("\n"));
+}
+
+#[test]
+fn black_metal_kinds_are_told_apart_and_lose_nothing() {
+    let (said, failed) = marks(&GENRES[2]);
+    assert!(failed.is_empty(), "{}", said.join("\n"));
+}
+
+#[test]
+fn baroque_kinds_are_told_apart_and_a_fugue_is_one() {
+    let (said, failed) = marks(&GENRES[3]);
+    assert!(failed.is_empty(), "{}", said.join("\n"));
+}
+
+/// The marks and a page of each kind, for whoever is writing them.
+#[test]
+#[ignore = "a report, run by hand"]
+fn genres_a_report() {
+    let mut out = Vec::new();
+    for g in &GENRES {
+        for k in g.kinds {
+            for n in [500] {
+                match played(g, Draw::Kind(k), n) {
+                    Ok(p) => out.push(format!(
+                        "==== {} {k} {n} ({:.0} s) said {:?}\n{}",
+                        g.book, p.seconds, p.said, p.page
+                    )),
+                    Err(e) => out.push(format!("==== {} {k} {n}: {e}", g.book)),
+                }
+            }
+        }
+    }
+    for g in &GENRES {
+        out.extend(marks(g).0);
+    }
+    panic!("{}", out.join("\n"));
+}
