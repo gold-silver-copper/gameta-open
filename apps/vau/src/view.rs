@@ -143,6 +143,9 @@ pub struct View {
     /// How far each cell of the screen last drawn is off its place, row by
     /// row, and how many columns it has.
     pushed: (Vec<[i32; 2]>, u16),
+    /// Where on the screen each player is playing from now (by ink): the row,
+    /// and the columns of the line lit brightest in it.
+    places: Vec<Option<(u16, u16, u16)>>,
     /// The page's place on the screen when last drawn.
     pub body: Rect,
     /// Where the quiet form timeline and per-player level ticks were drawn.
@@ -172,6 +175,7 @@ impl View {
             lit: Vec::new(),
             hits: Vec::new(),
             pushed: (Vec::new(), 0),
+            places: Vec::new(),
             body: Rect::default(),
             form_rect: Rect::default(),
             meters_rect: Rect::default(),
@@ -524,8 +528,180 @@ impl View {
     /// Works out how far each letter of the page is off its place now
     /// ([`moving`]): the page alone moves, not what is round it.
     fn push(&mut self, area: Rect) {
+        self.places = self.playing_from(area);
         let (cells, _) = std::mem::take(&mut self.pushed);
         self.pushed = (self.pushes(area, cells), area.width);
+    }
+
+    /// [`View::places`]: of the lines lit for a player the one with the
+    /// deepest expression sounding, the first of those.
+    fn playing_from(&self, area: Rect) -> Vec<Option<(u16, u16, u16)>> {
+        let mut best: Vec<(u16, Option<(u16, u16, u16)>)> =
+            vec![(0, None); self.page.players.len()];
+        let r = self.body;
+        let text = crate::draw::margin_at(&self.page, r) + GUTTER;
+        for (y, row) in (r.y..r.bottom()).zip(self.rows.iter().skip(self.top())) {
+            let Row::Line(l) = *row else { continue };
+            let (Some(line), Some(glow)) =
+                (self.page.lines.get(l as usize), self.glow.get(l as usize))
+            else {
+                continue;
+            };
+            let (from, to) = (line.indent as u16, line.shown(self.bar) as u16);
+            for g in glow.iter().filter(|g| g.heat > 0.3) {
+                let slot = g.ink.and_then(|k| best.get_mut(usize::from(k)));
+                if let Some((deep, place)) = slot
+                    && (place.is_none() || g.depth > *deep)
+                {
+                    let right = (text + to).min(area.right());
+                    (*deep, *place) = (g.depth, Some((y, text + from, right)));
+                }
+            }
+        }
+        best.into_iter().map(|b| b.1).collect()
+    }
+
+    /// Behind the text: what is being done to the tape in one word as wide
+    /// as the page, moving as the cut does; the light of the strokes, and a
+    /// spark for each note from where it is on its player's line.
+    pub fn under(&self, px: &dyn Fn(Rect) -> gpu::Rect, paint: &mut gpu::Paint) {
+        let page = &self.page;
+        if page.bars <= 0.0 || self.body.height < 4 {
+            return;
+        }
+        let body = px(self.body);
+        let cell = px(Rect::new(self.body.x, self.body.y, 1, 1));
+        let now = moving::Now::new(page, self.bar);
+        let ink_of = |k: u8| gpu::rgb(ink::player(Some(k)));
+        let place = |k: u8| self.places.get(usize::from(k)).copied().flatten();
+        let row_y = |y: u16| px(Rect::new(self.body.x, y, 1, 1)).y;
+        paint.push_clip(body);
+        // The light under whoever is heard, as loud as they are.
+        for (k, p) in self.places.iter().enumerate() {
+            let (Some((y, a, b)), Some(level)) = (p, self.player_levels.get(k)) else {
+                continue;
+            };
+            let r = px(Rect::new(*a, *y, b.saturating_sub(*a).max(1), 1));
+            let c = gpu::rgb(ink::player(u8::try_from(k).ok()));
+            let lit = c.with_alpha(0.16 * level.clamp(0.0, 1.0).sqrt());
+            let none = c.with_alpha(0.0);
+            paint.rect_grad(gpu::Rect::new(r.x, r.y, r.w, r.h), [lit, none, none, lit]);
+        }
+        let mut jolt = 0.0f32;
+        for (b, age) in now.felt() {
+            use compose::vau::Sound;
+            let own = place(b.ink);
+            let c = ink_of(b.ink);
+            let y = own.map_or(body.y + body.h * 0.5, |p| row_y(p.0));
+            match b.what {
+                Sound::Kick => {
+                    jolt = jolt.max((-9.0 * age).exp());
+                    // A bar of light that opens and is gone.
+                    let h = cell.h * (1.0 + 9.0 * age);
+                    let lit = c.with_alpha(0.30 * (-9.0 * age).exp());
+                    let none = c.with_alpha(0.0);
+                    let mid = y + cell.h * 0.5;
+                    let up = gpu::Rect::new(body.x, mid - h, body.w, h);
+                    let down = gpu::Rect::new(body.x, mid, body.w, h);
+                    paint.rect_grad(up, [none, none, lit, lit]);
+                    paint.rect_grad(down, [lit, lit, none, none]);
+                }
+                Sound::Snare => {
+                    jolt = jolt.max(0.7 * (-9.0 * age).exp());
+                    // The front of the ripple, both ways.
+                    let away = moving::RUNS * age * cell.h;
+                    let line = c.with_alpha(0.55 * (-6.0 * age).exp());
+                    for y in [y - away, y + cell.h + away] {
+                        paint.rect(gpu::Rect::new(body.x, y, body.w, 2.0), line);
+                    }
+                }
+                Sound::Drum => {}
+                Sound::Note(pitch) => {
+                    let Some((_, from, to)) = own else { continue };
+                    let r = px(Rect::new(
+                        from,
+                        self.body.y,
+                        to.saturating_sub(from).max(1),
+                        1,
+                    ));
+                    let (low, high) =
+                        (page.reach.get(usize::from(b.ink)).copied()).unwrap_or((0.0, 0.0));
+                    let up = if high > low {
+                        (pitch - low) / (high - low)
+                    } else {
+                        0.5
+                    };
+                    let x = r.x + r.w * b.at.rem_euclid(1.0) as f32;
+                    let rise = (0.4 + 5.0 * age * (0.5 + up)) * cell.h;
+                    let long = cell.w * (2.2 - 2.0 * age).max(0.4);
+                    paint.rect(
+                        gpu::Rect::new(x, y - rise, long, (cell.h * 0.16).max(2.0)),
+                        c.with_alpha(0.85 * (-3.2 * age).exp()),
+                    );
+                }
+            }
+        }
+        self.large(body, &now, jolt, paint);
+        paint.pop_clip();
+    }
+
+    /// The word written large behind the page: a drop's as it lands, else
+    /// the latest cut's, each letter where the cut puts it.
+    fn large(&self, body: gpu::Rect, now: &moving::Now, jolt: f32, paint: &mut gpu::Paint) {
+        let latest = self
+            .cuts()
+            .map(|(_, s)| (said(s), s))
+            .filter(|(s, _)| !moving::word(s).is_empty())
+            .max_by(|a, b| a.1.from.total_cmp(&b.1.from));
+        let (said, word, color, p, fade) = match (now.landed(), &latest) {
+            (Some(age), _) if age < 0.6 => {
+                let name = self.page.section(self.bar).unwrap_or("");
+                let c = gpu::rgb(ink::TITLE);
+                (String::new(), name.to_owned(), c, 0.0, 1.0 - age / 0.6)
+            }
+            (_, Some((said, s))) => {
+                let p = ((self.bar - s.from) / (s.to - s.from).max(1e-6)).clamp(0.0, 1.0);
+                let c = gpu::rgb(ink::player(s.ink));
+                (
+                    said.clone(),
+                    moving::word(said).to_owned(),
+                    c,
+                    p as f32,
+                    1.0,
+                )
+            }
+            _ => return,
+        };
+        let (w, h) = paint.measure_styled(&word, 1.0, 0.0);
+        if w <= 0.0 || h <= 0.0 {
+            return;
+        }
+        let scale = (body.w * 0.92 / w).min(body.h * 0.55 / h);
+        let scale = scale * (1.0 + 0.06 * jolt);
+        let mut x = body.x + (body.w - w * scale) * 0.5;
+        let y = body.y + (body.h - h * scale) * 0.5;
+        let color = color.with_alpha((0.10 + 0.14 * jolt) * fade);
+        let n = word.chars().count();
+        let row = moving::Row {
+            ink: None,
+            from: 0,
+            to: n,
+            y: 0.0,
+        };
+        let mut one = [0u8; 4];
+        for (c, ch) in word.chars().enumerate() {
+            let [dx, dy] = moving::cut(&said, p, row, c);
+            // (As far as in the text, in dots of its own, but no further
+            // than keeps it on the page.)
+            let off = |v: f32| (v / 8.0 * scale * 0.35).clamp(-body.h * 0.25, body.h * 0.25);
+            x = paint.text_styled(
+                (x + off(dx), y + off(dy)),
+                ch.encode_utf8(&mut one),
+                scale,
+                color,
+                0.0,
+            ) - off(dx);
+        }
     }
 
     /// [`View::push`]'s cells, in the room of the last ones.
@@ -581,13 +757,18 @@ impl View {
                 Row::Shift(k, _) => !self.unfolded && cut.0 == k as usize,
             };
             let all = now.row(here, middle, snare);
+            // (Only the line it is played from lifts with a tune.)
+            let sings = ink
+                .and_then(|k| self.places.get(usize::from(k)).copied().flatten())
+                .is_some_and(|p| p.0 == y);
             let first = usize::from(y - area.y) * usize::from(area.width);
             for c in from..to {
                 let x = text + c;
                 if x >= usize::from(area.width) {
                     break;
                 }
-                let mut by = [all[0], all[1] + now.letter(here, c)];
+                let lift = if sings { now.letter(here, c) } else { 0.0 };
+                let mut by = [all[0], all[1] + lift];
                 for cut in cuts.iter().filter(|c| own(c)) {
                     let (_, said, s) = cut;
                     let p = ((self.bar - s.from) / (s.to - s.from).max(1e-6)) as f32;

@@ -18,7 +18,7 @@ const DOT: f32 = 8.0;
 /// How long a stroke or a note is felt (seconds).
 const FELT: f64 = 0.7;
 /// Rows a second a ripple runs.
-const RUNS: f32 = 70.0;
+pub const RUNS: f32 = 70.0;
 
 /// The page at one moment.
 pub struct Now<'a> {
@@ -65,6 +65,16 @@ impl<'a> Now<'a> {
         self.felt.is_empty() && self.landed.is_none()
     }
 
+    /// The strokes and notes still felt, and how long ago each was (s).
+    pub fn felt(&self) -> impl Iterator<Item = (&crate::page::Beat, f32)> {
+        self.felt.iter().map(|b| (b, self.age(b.at)))
+    }
+
+    /// Seconds since a drop began, if one just did.
+    pub fn landed(&self) -> Option<f32> {
+        self.landed
+    }
+
     /// Who struck the last snare still felt.
     pub fn snare(&self) -> Option<u8> {
         let last = self.felt.iter().rev().find(|b| b.what == Sound::Snare);
@@ -86,14 +96,14 @@ impl<'a> Now<'a> {
             let own = row.ink == Some(b.ink);
             match b.what {
                 Sound::Kick => {
-                    let far = if own { 4.0 } else { 1.5 };
+                    let far = if own { 6.0 } else { 3.0 };
                     drop = drop.max(far * DOT * (-11.0 * age).exp());
                 }
                 Sound::Snare => {
                     let away = (row.y - snare.unwrap_or(middle)).abs();
                     let since = age - away / RUNS;
                     if since >= 0.0 {
-                        let far = 3.5 * DOT * (-10.0 * since - away / 16.0).exp();
+                        let far = 5.0 * DOT * (-10.0 * since - away / 16.0).exp();
                         if far > ripple.abs() {
                             // (Every other row the other way, and the other
                             // way again at the next stroke.)
@@ -133,7 +143,7 @@ impl<'a> Now<'a> {
             let over = row.from as f32 + (b.at.rem_euclid(1.0) as f32) * long;
             let away = c as f32 - over;
             let near = (-away * away / 6.0).exp();
-            up = up.max(7.0 * DOT * height * near * (-4.5 * self.age(b.at)).exp());
+            up = up.max(5.0 * DOT * height * near * (-4.5 * self.age(b.at)).exp());
         }
         -up
     }
@@ -227,6 +237,21 @@ pub fn cut(said: &str, p: f32, row: Row, c: usize) -> Push {
             [0.0, if in_it < 0.5 { -1.5 * DOT } else { 1.5 * DOT }]
         }
         _ => [0.0, 0.0],
+    }
+}
+
+/// The one word a cut is called by, to be written large.
+pub fn word(said: &str) -> &str {
+    let said = said.trim_start_matches(['>', ' ']);
+    match said.split([' ', ',']).next().unwrap_or("") {
+        _ if dark(said) => "silence",
+        "another" => "swap",
+        "staircase" => "stairs",
+        "stairs-climbing" | "stairs-in-stairs" | "stairs-doubled" | "stairs-broken"
+        | "stairs-falling" => "stairs",
+        "stutters-slowing" => "stutter",
+        w if w.chars().all(|c| c.is_ascii_lowercase()) => w,
+        _ => "",
     }
 }
 

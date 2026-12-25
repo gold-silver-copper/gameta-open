@@ -190,6 +190,10 @@ impl tui::App for App {
         self.view.nudge(x, y)
     }
 
+    fn under(&self, px: &dyn Fn(Rect) -> gpu::Rect, paint: &mut gpu::Paint) {
+        self.view.under(px, paint);
+    }
+
     fn over(&self, px: &dyn Fn(Rect) -> gpu::Rect, paint: &mut gpu::Paint) {
         self.view.over(px, paint);
     }
