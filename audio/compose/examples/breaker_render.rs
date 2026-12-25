@@ -7,7 +7,10 @@
 
 use compose::pattern::measure;
 use compose::pattern::score::Part;
+use compose::pattern::tower::genre::Sound;
 use compose::vau;
+use compose::vau::music::What;
+use compose::vau::play::Instrument;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
@@ -15,6 +18,8 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Mutex;
 use std::thread;
+use synth::instruments::Kind;
+use synth::instruments::node::Drum;
 
 fn expected_styles(genre: &str) -> &'static [&'static str] {
     match genre {
@@ -235,9 +240,193 @@ fn render_one(genre: &str, style: &str, number: u64) -> Result<(), String> {
     Ok(())
 }
 
+fn inst_tag(inst: Instrument) -> (&'static str, bool) {
+    match inst {
+        Instrument::Kit(_) => ("kit", false),
+        Instrument::Gabber(_) => ("gabber", true),
+        Instrument::Brass(_) => ("brass", false),
+        Instrument::Noise => ("noise", false),
+        Instrument::Deck => ("deck", false),
+        Instrument::Sound(s) => match s {
+            Sound::Guitar(g) => {
+                if g.kind == Kind::Bass {
+                    ("bassgtr", false)
+                } else if g.patch.voicing.is_some() {
+                    ("guitar_dist", true)
+                } else {
+                    ("guitar_clean", false)
+                }
+            }
+            Sound::Kit(_) => ("kit", false),
+            Sound::Reel(_, _) => ("reel", false),
+            Sound::Tone(_) => ("tone", false),
+            Sound::Wub(_) => ("wub", false),
+            Sound::Formant(_, _) => ("formant", false),
+            Sound::Cloud(_) => ("cloud", false),
+            Sound::Lute(_) => ("lute", false),
+            Sound::Bars(_) => ("bars", false),
+            Sound::Choir(_) => ("choir", false),
+            Sound::Grand => ("grand", false),
+            Sound::Pipes => ("pipes", false),
+            Sound::PipePad => ("pipe_pad", false),
+            Sound::Wheels => ("wheels", false),
+            Sound::Acid => ("acid", false),
+            Sound::SawPad => ("saw_pad", false),
+            Sound::SawLead => ("saw_lead", false),
+            Sound::Koto => ("koto", false),
+            Sound::Wood(_) => ("wood", false),
+            Sound::Nylon => ("nylon", false),
+            Sound::Hand(_) => ("hand", false),
+            Sound::Sitar => ("sitar", false),
+            Sound::Pluck => ("pluck", false),
+            Sound::Violin => ("violin", false),
+            Sound::Viola => ("viola", false),
+            Sound::Cello => ("cello", false),
+            Sound::Upright => ("upright", false),
+        },
+    }
+}
+
+fn drum_code(d: Drum) -> i32 {
+    match d {
+        Drum::Kick => 0,
+        Drum::Snare | Drum::Clap => 1,
+        Drum::Ghost => 2,
+        Drum::HighTom | Drum::MidTom | Drum::FloorTom | Drum::Timpani => 3,
+        Drum::Hat | Drum::OpenHat => 4,
+        Drum::Ride | Drum::Crash | Drum::China => 5,
+        Drum::Cowbell | Drum::Agogo => 6,
+    }
+}
+
+fn dump_song(out: &mut impl Write, genre: &str, style: &str, number: u64) -> Result<(), String> {
+    let page = vau::page(genre, number)?;
+    let song = vau::song("page", &page, vau::shelf).map_err(|f| f.to_string())?;
+    let stem = format!("{}-{style}-{number}", genre.replace(' ', "-"));
+
+    // Extract sections identically to play::plan.
+    let mut secs: Vec<(f64, f64, String, f32)> = Vec::new();
+    let mut hushes: Vec<(f64, f64)> = Vec::new();
+    for e in &song.music.events {
+        let a = e.at.to_f64();
+        let b = a + e.len.to_f64();
+        match &e.what {
+            What::Section { role, heat } => secs.push((a, b, role.to_string(), *heat)),
+            What::Hush => hushes.push((a, b)),
+            _ => {}
+        }
+    }
+    secs.sort_by(|x, y| x.0.total_cmp(&y.0));
+
+    let pmap: BTreeMap<&str, usize> = song
+        .players
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (&*p.name, i))
+        .collect();
+
+    writeln!(out, "  {{").map_err(|e| e.to_string())?;
+    writeln!(out, "    \"stem\": {},", json_esc(&stem)).map_err(|e| e.to_string())?;
+    writeln!(out, "    \"genre\": {},", json_esc(genre)).map_err(|e| e.to_string())?;
+    writeln!(out, "    \"style\": {},", json_esc(style)).map_err(|e| e.to_string())?;
+    writeln!(out, "    \"seed\": {number},").map_err(|e| e.to_string())?;
+    writeln!(out, "    \"bpm\": {},", song.bpm).map_err(|e| e.to_string())?;
+    writeln!(
+        out,
+        "    \"press\": [{:.3}, {:.3}],",
+        song.press.0, song.press.1
+    )
+    .map_err(|e| e.to_string())?;
+    writeln!(out, "    \"weight\": {:.3},", song.weight).map_err(|e| e.to_string())?;
+    writeln!(out, "    \"stage\": {},", song.stage).map_err(|e| e.to_string())?;
+    writeln!(
+        out,
+        "    \"hall\": [{:.3}, {:.3}],",
+        song.hall.0, song.hall.1
+    )
+    .map_err(|e| e.to_string())?;
+
+    writeln!(out, "    \"players\": [").map_err(|e| e.to_string())?;
+    for (i, p) in song.players.iter().enumerate() {
+        let (tag, dist) = inst_tag(p.instrument);
+        let chair = format!("{:?}", p.chair);
+        let cut = p
+            .cut
+            .map_or_else(|| "null".to_string(), |c| format!("{c:.1}"));
+        let comma = if i + 1 < song.players.len() { "," } else { "" };
+        writeln!(
+            out,
+            "      {{\"name\": {}, \"chair\": {}, \"tag\": {}, \"dist\": {}, \"level\": {:.3}, \"cut\": {cut}, \"tape\": {}}}{comma}",
+            json_esc(&p.name),
+            json_esc(&chair),
+            json_esc(tag),
+            dist,
+            p.channel.level,
+            p.tape.is_some()
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    writeln!(out, "    ],").map_err(|e| e.to_string())?;
+
+    writeln!(out, "    \"sections\": [").map_err(|e| e.to_string())?;
+    for (i, (a, b, role, heat)) in secs.iter().enumerate() {
+        let comma = if i + 1 < secs.len() { "," } else { "" };
+        writeln!(
+            out,
+            "      {{\"from_bar\": {a:.4}, \"to_bar\": {b:.4}, \"role\": {}, \"energy\": {heat:.4}}}{comma}",
+            json_esc(role)
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    writeln!(out, "    ],").map_err(|e| e.to_string())?;
+
+    // Events: [sec_idx, player_idx, kind(0=Note,1=Hit,2=Read,3=Sweep), pitch_or_drum, vel, len_bars, air_dark, in_hush]
+    write!(out, "    \"events\": [").map_err(|e| e.to_string())?;
+    let mut first = true;
+    for e in &song.music.events {
+        let Some(pidx) = e.part.as_deref().and_then(|n| pmap.get(n)).copied() else {
+            continue;
+        };
+        let t = e.at.to_f64();
+        let Some(sidx) = secs.iter().position(|(a, b, _, _)| t >= *a && t < *b) else {
+            continue;
+        };
+        let (kind, pd, vel, dark) = match e.what {
+            What::Note {
+                pitch, vel, air, ..
+            } => (0, pitch, vel, air.dark),
+            What::Hit { drum, vel, air, .. } => (1, drum_code(drum) as f32, vel, air.dark),
+            What::Read(_) => (2, 0.0, 0.75, 0.0),
+            What::Sweep { up, vel } => (3, if up { 1.0 } else { 0.0 }, vel, 0.0),
+            _ => continue,
+        };
+        let len = e.len.to_f64();
+        let in_hush = usize::from(hushes.iter().any(|(a, b)| t >= *a && t < *b));
+        if !first {
+            write!(out, ",").map_err(|e| e.to_string())?;
+        }
+        first = false;
+        write!(
+            out,
+            "[{sidx},{pidx},{kind},{pd:.1},{vel:.3},{len:.4},{dark:.2},{in_hush}]"
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    writeln!(out, "]").map_err(|e| e.to_string())?;
+    write!(out, "  }}").map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     if args.is_empty() {
-        return Err("usage: breaker_render <count> <genre>... | --songs <genre> <seed>...".into());
+        return Err(
+            "usage: breaker_render [--dump] <count> <genre>... | --songs <genre> <seed>...".into(),
+        );
+    }
+    let dump_mode = args[0] == "--dump";
+    let args = if dump_mode { &args[1..] } else { args };
+    if args.is_empty() {
+        return Err("missing arguments".into());
     }
     if args[0] == "--songs" {
         let mut genre = String::new();
@@ -326,6 +515,27 @@ fn run(args: &[String]) -> Result<(), String> {
                 eprintln!("SHORT {genre} {style}: got {c}/{count}");
             }
         }
+    }
+
+    if dump_mode {
+        let mut f = fs::File::create("features.json").map_err(|e| e.to_string())?;
+        writeln!(f, "[").map_err(|e| e.to_string())?;
+        let mut wrote = 0usize;
+        for (genre, style, seed) in &jobs {
+            if wrote > 0 {
+                writeln!(f, ",").map_err(|e| e.to_string())?;
+            }
+            match dump_song(&mut f, genre, style, *seed) {
+                Ok(()) => wrote += 1,
+                Err(e) => {
+                    eprintln!("DUMP ERR {genre} ({style}) {seed}: {e}");
+                    refused += 1;
+                }
+            }
+        }
+        writeln!(f, "\n]").map_err(|e| e.to_string())?;
+        println!("dumped {wrote} songs to features.json");
+        return Ok(());
     }
 
     let next_idx = Mutex::new(0usize);
