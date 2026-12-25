@@ -791,7 +791,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         audit,
         "style\tsong\twho\twritten\twritten-under28\tseated\tseated-under28"
     )?;
-    for (genre, styles) in vau::GENRES.into_iter().zip([10, 5, 5, 4, 3, 2, 2]) {
+    for (genre, styles) in vau::GENRES.into_iter().zip([10]) {
         let mut summary = BTreeMap::<_, (usize, BTreeMap<_, usize>)>::new();
         let mut previous = Vec::new();
         for n in from..to {

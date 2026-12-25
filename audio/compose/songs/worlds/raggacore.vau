@@ -74,6 +74,11 @@
     (snare ,(pick "--x-X-xx--x-X-xx" "x--xX--xx--xX-x-" "xx--X-x-xx--X-xx"))
     (ride "x-xxx-xxx-xxx-xx")))
 
+; Eight bars of a break, not two: an answer to it in the fourth, and in the
+; eighth it turns over. This is the turn.
+(op raggacore-fill () here
+  '(grid (kick ,(pick "X-----x---x-----" "X--x------------" "X---------X-----")) (snare ,(pick "x--x--x-x--x--x-" "----X-xxx-xxx-xx" "x-x-xx-xx-xx-xxx"))
+      (tom2 ,(pick "--x--x----------" "-x-------x--x---")) (tom3 ,(pick "---------x--x--x" "----x------x---x")) (ride "x---x---x---x---")))
 (op themes () here
   (let way (progress))
   (let way2 (progress other))
@@ -86,10 +91,17 @@
     (phrase tape (reel song-bpm 0.35 (lead theme)))
     (phrase deep (pulse ,bpat (bottom (low (low (low way))))))
     (phrase other-deep (pulse ,bpat (bottom (low (low (low other-way))))))
-    (phrase raggacore-groove (reel ,(pick 134 138 142) 0.4 ,(raggacore-amen)))
-    (phrase raggacore-stomp (reel ,(pick 130 134 138) 0.45 ,(raggacore-steppers)))
-    (phrase raggacore-rush (reel ,(pick 130 134 138) 0.45 ,(raggacore-rush-pat)))
-    (phrase raggacore-air (reel song-bpm 0.4 ,(some-air)))))
+    (phrase raggacore-beat ,(raggacore-amen))
+    (phrase raggacore-answer ,(raggacore-amen))
+    (phrase raggacore-half-beat ,(raggacore-steppers))
+    (phrase raggacore-rushing ,(raggacore-rush-pat))
+    (phrase raggacore-far-kit ,(some-air))
+    (phrase raggacore-farther-kit ,(some-air))
+    (phrase raggacore-turn ,(raggacore-fill))
+    (phrase raggacore-groove (reel ,(pick 134 138 142) 0.4 (seq (take 3 raggacore-beat) (take 1 raggacore-answer) (take 3 raggacore-beat) raggacore-turn)))
+    (phrase raggacore-stomp (reel ,(pick 130 134 138) 0.45 (seq (take 3 raggacore-half-beat) (take 1 raggacore-beat) (take 3 raggacore-half-beat) raggacore-turn)))
+    (phrase raggacore-rush (reel ,(pick 130 134 138) 0.45 (seq (take 3 raggacore-rushing) raggacore-turn (take 2 raggacore-rushing) (take 2 raggacore-answer))))
+    (phrase raggacore-air (reel song-bpm 0.4 (seq (take 4 raggacore-far-kit) (take 3 raggacore-farther-kit) (take 1 raggacore-half-beat))))))
 
 (op a-band (bpm) here
   '(players
@@ -144,7 +156,7 @@
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (keys (loop (phase 5 16 2 way))) (lead (far (loop theme))) (pad (loop (pulse "..x-......x-...." way))))
   (if (is kind 'finale)
-    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)) (lead (loop theme)) (pad (loop (pulse "..x-..x-..x-...." way))))
+    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)) (lead (loop theme)) (pad (par (loop (pulse "..x-..x-..x-...." way)) (loop (transpose -4 theme)))))
     (if (is how 'alone)
       '(lines (keys ,(raggacore-skank)))
       '(lines (keys ,(raggacore-skank)) (bass (loop deep)))))))))))))
@@ -162,29 +174,32 @@
 ; Compositional form: a dub opening, a drop, dub again, a clash.
 ; Soon a first drop, and air right after it; then the other kind of drop,
 ; one way or another, a bridge, and the break home.
+; A tune is eight bars, and so many seconds are eight of them at this pace,
+; or twice as many: it is not broken off where a scene ends. The finale has
+; the time for it three times over.
 (op raggacore-way-in () here
-  (pick '(part (scene ride plain ,(between 13 16)))
-        '(part (scene ride plain ,(between 13 16)) (scene build plain ,(between 6 8)))
-        '(part (scene build plain ,(between 6 8)))))
+  (pick '(part (scene ride plain 20))
+        '(part (scene ride plain 20) (scene build plain ,(between 6 8)))
+        '(part (scene ride plain 10) (scene build plain ,(between 6 8)))))
 
 (op form () here
   (let first (pick 'switch 'assault))
   (let second (if (is first 'switch) 'assault 'switch))
-  (let back-up (pick '(part (scene build plain ,(between 6 8)))
-                     '(part (scene ride plain ,(between 13 16)))
-                     '(part (scene ride plain ,(between 13 16)) (scene build plain ,(between 6 8)))))
+  (let back-up (pick '(part (scene ride plain 10) (scene build plain ,(between 6 8)))
+                     '(part (scene ride plain 20))
+                     '(part (scene ride plain 20) (scene build plain ,(between 6 8)))))
   (let last-way (pick '(part (scene build plain ,(between 6 8)))
-                      '(part (scene ,(pick 'switch 'assault) plain ,(between 15 19)))
-                      '(part (scene relief plain ,(between 11 15)) (scene build plain ,(between 6 8)))
+                      '(part (scene ,(pick 'switch 'assault) plain 20))
+                      '(part (scene relief plain 10) (scene build plain ,(between 6 8)))
                       '(part)))
   '(scenes
-    (scene open ,(pick 'alone 'fade 'cold) ,(between 8 12))
+    (scene open ,(pick 'alone 'fade 'cold) 10)
     ,@(raggacore-way-in)
-    (scene ,first plain ,(between 14 18))
-    (scene relief plain ,(between 11 15))
+    (scene ,first plain 20)
+    (scene relief plain 10)
     ,@back-up
-    (scene ,second plain ,(between 15 19))
-    (scene bridge ,(pick 'back 'back 'gone) ,(between 13 17))
+    (scene ,second plain 20)
+    (scene bridge ,(pick 'back 'back 'gone)  20)
     ,@last-way
-    (scene finale plain ,(between 17 22))
-    (scene close ,(pick 'tape 'fade 'alone 'cut) ,(between 8 12))))
+    (scene finale plain 30)
+    (scene close ,(pick 'tape 'fade 'alone 'cut) 10)))
