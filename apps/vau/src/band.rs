@@ -186,3 +186,33 @@ impl Tune {
         })
     }
 }
+
+#[cfg(test)]
+#[test]
+fn next_visits_the_whole_shelf_without_adjacent_repeats() {
+    use radio::Band;
+    use radio::route::Station;
+    for selection in Selection::all() {
+        let mut station = Station::at(selection, 58000);
+        let mut seen = Vec::new();
+        for _ in 0..64 {
+            let here = selection.kind(station.tune);
+            assert!(!matches!(here, Kind::Unique(_)), "{station:?}");
+            station = station.next(None, None);
+            assert_ne!(selection.kind(station.tune), here, "{station:?}");
+            if !seen.contains(&here) {
+                seen.push(here);
+            }
+        }
+        let count = match selection {
+            Selection::Any => GENRES.len(),
+            Selection::Genre("breakcore") => 10,
+            Selection::Genre("trap" | "dubstep") => 5,
+            Selection::Genre("thall") => 4,
+            Selection::Genre("black metal") => 3,
+            Selection::Genre("dungeon synth" | "baroque") => 2,
+            _ => panic!("add the new genre's styles: {selection:?}"),
+        };
+        assert_eq!(seen.len(), count, "{selection:?}: {seen:?}");
+    }
+}

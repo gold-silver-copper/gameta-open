@@ -397,3 +397,76 @@ pub fn next_bar_after(start: u64, soon: u64, frames_per_bar: f64) -> u64 {
     let at = start + ((into / bar).ceil() * bar).round() as u64;
     at.max(soon)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct Channel;
+
+    impl Band for Channel {
+        type Tune = u64;
+        type Kind = u64;
+
+        fn tune(self, seed: u64) -> Self::Tune {
+            seed
+        }
+        fn seed(tune: Self::Tune) -> u64 {
+            tune
+        }
+        fn kind(self, tune: Self::Tune) -> Self::Kind {
+            tune
+        }
+        fn said(tune: Self::Tune) -> String {
+            tune.to_string()
+        }
+    }
+
+    struct SlowBar;
+
+    impl Sheet for SlowBar {
+        fn frames_per_bar(&self) -> f64 {
+            4.0 * f64::from(RATE)
+        }
+        fn bars(&self) -> f64 {
+            32.0
+        }
+    }
+
+    const RATE: u32 = 48_000;
+
+    fn conducting() -> Conductor<Channel, SlowBar> {
+        let (host, _) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+        let wired = Wired {
+            host,
+            stats: Stats::new(1.0),
+            rate: RATE,
+            asks: mpsc::channel().1,
+            tell: mpsc::channel().0,
+        };
+        let mut c =
+            Conductor::new(wired, Channel, 58000, |_| Err("not written".to_owned())).unwrap();
+        c.route.commit(c.route.wanted().unwrap());
+        c.route.hear();
+        c.playing = Some(Playing {
+            view: Arc::new(SlowBar),
+            start: 0,
+            zero: 0,
+            end: 128 * u64::from(RATE),
+            starved: false,
+        });
+        c
+    }
+
+    #[test]
+    fn manual_landing_does_not_wait_seconds_for_a_slow_bar() {
+        let c = conducting();
+        for ms in 1..4000 {
+            let soon = 48 * ms;
+            let at = c.next_bar(soon);
+            assert!((soon..=soon + 48 * 50).contains(&at), "{soon} -> {at}");
+        }
+        assert_eq!(c.next_bar(48 * 3990), 48 * 4000);
+    }
+}

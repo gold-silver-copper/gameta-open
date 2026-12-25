@@ -298,3 +298,32 @@ fn a_genre_without_styles_still_advances_on_next() {
         assert_eq!(next.seed, seed + 1);
     }
 }
+
+#[test]
+fn a_failed_successor_never_retries_the_audible_style_or_genre() {
+    for selection in [Selection::Any, Selection::Fixed(Genre::A)] {
+        let mut route = Route::new(Station::at(selection, 3));
+        route.commit(route.wanted().unwrap());
+        route.hear();
+        let heard = route.heard().unwrap().tune;
+        route.ask(Ask::Next);
+        for _ in 0..16 {
+            let tune = route.wanted().unwrap().station.tune;
+            assert_eq!(Some(tune), route.successor().map(|s| s.station.tune));
+            assert_ne!(selection.kind(tune), selection.kind(heard));
+            route.fail(tune, Instant::now());
+        }
+    }
+}
+
+#[test]
+fn a_burst_ending_with_a_station_change_does_not_repeat_the_heard_genre() {
+    let mut route = Route::new(Station::at(Selection::Fixed(Genre::B), 1));
+    route.commit(route.wanted().unwrap());
+    route.hear();
+    route.ask(Ask::Next);
+    route.ask(Ask::Genre(Selection::Any));
+    let next = route.wanted().unwrap().station;
+    assert_eq!(next.selection, Selection::Any);
+    assert_ne!(next.tune.genre, Genre::B);
+}
