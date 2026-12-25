@@ -489,14 +489,15 @@
 
 ; The kick, on the root: four on the floor, a gallop, or where the tape's
 ; own kicks are; silent where the tape stops or is cut short, alone in a
-; barrage where it is cleared for half a bar or more, climbing under a roll.
+; barrage where it is cleared for half a bar or more, four on the floor where
+; it is gone for longer than one, climbing under a roll.
 (op kick-under ('who 'feel 'notes) here
   (let tape (eval '(their ,who) here))
   (let base (if (is feel 'layer) '(pulse ,(struck kick tape) ,notes)
     '(pulse ,(if (is feel 'gallop) "X--xX--xX--xX--x" "X---X---X---X---") ,notes)))
   (let hole (vau ('m) there
     (if (< (the bars there) 1/2) (rest (* 4 (the bars there)))
-      (if (< 1 (the bars there)) (eval m there) (ed-climbing notes)))))
+      (if (< 1 (the bars there)) (pulse "X---X---X---X---" (eval notes there)) (ed-climbing notes)))))
   (let rolls (vau ('m) there (if (< (the bars there) 1/4) (eval m there) (ed-climbing notes))))
   (if (ed-silent tape) (eval base here)
     (where (edits hole tape) hole
