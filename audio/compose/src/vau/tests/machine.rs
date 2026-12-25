@@ -905,3 +905,52 @@ fn a_finale_begins_with_a_kick() {
     }
     assert!(bare.is_empty(), "{bare:?}");
 }
+
+/// Nobody waits long for the next drop, in any of the ten worlds: seconds
+/// without one, between a song's first and its last.
+#[test]
+fn the_next_drop_is_never_far() {
+    const MOST: f64 = 32.0;
+    let mut songs: BTreeMap<String, usize> = BTreeMap::new();
+    let mut far = Vec::new();
+    for n in 50_000..50_600 {
+        let world = crate::vau::style("breakcore", n).unwrap();
+        let had = songs.entry(world.clone()).or_default();
+        if *had >= 20 {
+            continue;
+        }
+        *had += 1;
+        let trees = read("page", &crate::vau::page("breakcore", n).unwrap()).unwrap();
+        let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+        let of = |n: &Node, k: usize| match n.list().and_then(|l| l.get(k)).map(|x| &x.form) {
+            Some(Form::Num(q, _)) => q.to_f64(),
+            other => panic!("{other:?}"),
+        };
+        let said = |head: &str| {
+            let all = song.list().unwrap();
+            of(all.iter().find(|x| x.head() == Some(head)).unwrap(), 1)
+        };
+        let bar = 240.0 * said("meter") / said("bpm");
+        let (mut gap, mut dropped) = (0.0, false);
+        for s in song
+            .list()
+            .unwrap()
+            .iter()
+            .filter(|x| x.head() == Some("section"))
+        {
+            if s.list().unwrap()[2].word() == Some("full") {
+                if dropped && gap > MOST {
+                    far.push(format!("{world} {n}: {gap:.0} s"));
+                }
+                (gap, dropped) = (0.0, true);
+            } else {
+                gap += of(s, 1) * bar;
+            }
+        }
+    }
+    assert!(
+        songs.len() == 10 && songs.values().all(|n| *n == 20),
+        "{songs:?}"
+    );
+    assert!(far.is_empty(), "{far:?}");
+}

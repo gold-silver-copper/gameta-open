@@ -228,24 +228,57 @@
 (op scenes (bpm meter) here
   (let all (scene-enough (form)))
   (scene-walk all 1 'way bpm meter 0 (scene-flight-at all 1 bpm meter)))
-; A form that comes out short says more before its finale, a ride more,
-; until it lasts some two and a half minutes.
+; Nobody waits long for the next drop. Between two of them there are two
+; scenes at the most (a ride goes first, then the relief where a bridge is
+; the air already), and no more than some 24 seconds.
+(op scene-kind (all k) here (nth (nth all k) 1))
+(op scene-secs (all k) here (eval (nth (nth all k) 3) here))
+(op scene-drops (kind) here (+ (is kind 'switch) (is kind 'assault) (is kind 'finale)))
+; The drop before scene `k`, and the one after it: 0 for none.
+(op scene-drop-before (all k) here
+  (if (< k 2) 0 (if (scene-drops (scene-kind all (- k 1))) (- k 1) (scene-drop-before all (- k 1)))))
+(op scene-drop-after (all k) here
+  (if (< (count all) (+ k 1)) 0 (if (scene-drops (scene-kind all (+ k 1))) (+ k 1) (scene-drop-after all (+ k 1)))))
+; How long it is between scenes `a` and `b`, and whether a `kind` is there.
+(op scene-between (all a b) here
+  (if (< (+ a 1) b) (+ (scene-secs all (+ a 1)) (scene-between all (+ a 1) b)) 0))
+(op scene-has (all a b kind) here
+  (if (< (+ a 1) b) (if (is (scene-kind all (+ a 1)) kind) 1 (scene-has all (+ a 1) b kind)) 0))
+(op scene-in-gap (all k) here
+  (if (scene-drops (scene-kind all k)) 0 (* (< 0 (scene-drop-before all k)) (< 0 (scene-drop-after all k)))))
+(op scene-too-many (all k) here
+  (if (scene-in-gap all k)
+    (scene-goes (scene-kind all k) all (scene-drop-before all k) (scene-drop-after all k)) 0))
+(op scene-goes (kind all a b) here
+  (if (< (- b a) 4) 0
+    (if (is kind 'ride) 1 (if (is kind 'relief) (scene-has all a b 'bridge) 0))))
+(op scene-thinned (all) here
+  '(scenes ,@(scene-kept all 1)))
+(op scene-kept (all k) here
+  (if (< (count all) k) '(scenes)
+    (if (scene-too-many all k) (scene-kept all (+ k 1)) '(scenes ,(nth all k) ,@(scene-kept all (+ k 1))))))
+(op scene-tight (all) here '(scenes ,@(each k (count all) (scene-tightened all k))))
+(op scene-tightened (all k) here
+  (let waited (if (scene-in-gap all k) (scene-between all (scene-drop-before all k) (scene-drop-after all k)) 0))
+  (if (< 24 waited)
+    '(scene ,(scene-kind all k) ,(nth (nth all k) 2) ,(floor (/ (* 24 (scene-secs all k)) waited)))
+    (nth all k)))
+; A form that comes out short has another drop, of the kind its last was not,
+; after a little air; never more waiting.
 (op scene-total (all k) here
-  (if (< (count all) k) 0 (+ (eval (nth (nth all k) 3) here) (scene-total all (+ k 1)))))
-(op scene-enough (all) here
-  (let short (- 145 (scene-total all 1)))
-  (if (< 0 short) (scene-enough-with all (scene-insert all 2 (if (< short 12) 12 (if (< 28 short) 28 short)))) all))
-; (A form with no finale to say more before stays as it is.)
-(op scene-enough-with (all more) here
-  (if (< (count all) (count more)) (scene-enough more) all))
-(op scene-insert (all k secs) here
-  (if (< (count all) k) all (scene-insert-at all k (nth all (- k 1)) (nth all k) secs)))
-(op scene-insert-at (all k before one secs) here
-  (if (is (nth one 1) 'finale)
-    '(scenes ,@(scene-take all (- k 1) 1)
-       (scene ,(if (is (nth before 1) 'ride) 'build 'ride) plain ,secs)
-       ,@(scene-take all (count all) k))
-    (scene-insert all (+ k 1) secs)))
+  (if (< (count all) k) 0 (+ (scene-secs all k) (scene-total all (+ k 1)))))
+(op scene-enough (all) here (scene-filled (scene-tight (scene-thinned all))))
+(op scene-filled (all) here
+  (if (< (scene-total all 1) 112) (scene-filled-at all (scene-last-drop all)) all))
+(op scene-filled-at (all d) here
+  (if (< d 1) all
+    (scene-filled '(scenes ,@(scene-take all d 1) (scene relief plain 9)
+      (scene ,(if (is (scene-kind all d) 'assault) 'switch 'assault) plain 13)
+      ,@(scene-take all (count all) (+ d 1))))))
+; The last drop there is before the finale.
+(op scene-last-drop (all) here (scene-drop-before all (scene-finale-at all (count all))))
+(op scene-finale-at (all k) here
+  (if (< k 1) 0 (if (is (scene-kind all k) 'finale) k (scene-finale-at all (- k 1)))))
 ; Scenes `from` to `to` of a form, as a form.
 (op scene-take (all to from) here
   (if (< to from) '(scenes) '(scenes ,(nth all from) ,@(scene-take all to (+ from 1)))))
