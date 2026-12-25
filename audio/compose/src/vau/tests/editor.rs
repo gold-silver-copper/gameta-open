@@ -581,6 +581,91 @@ fn the_sub_falls_with_a_brake_and_is_out_where_the_tape_is_cut() {
     assert!(sub.iter().any(|n| n.0 == 64.0 && n.3 < 0.0), "{sub:?}");
 }
 
+/// The one bar of a hard section as `kind` is told of its break.
+fn told_of(kind: &str, line: &str) -> String {
+    let body = format!("(break {line})");
+    let s = song("page", &small("full", "full", 1, &body), shelf).unwrap_or_else(|e| panic!("{e}"));
+    let drums = of_part(&s, "break");
+    let bar = drums.slice(Q::bars(4), Q::bars(5)).unwrap();
+    crate::vau::tape::edits(kind, &bar).unwrap()
+}
+
+/// A bar cut four ways, and a copy of it on worse tape.
+const CUT: &str = "(on 1/4 1/2 (roll 8 1 0) (on 1/2 3/4 taken-out (on 3/4 1 brake (within 1 (take 1 (skip 1 (take 2 (loop amen))))))))";
+
+/// What was done to a break before it was copied is on the copy: whoever
+/// listens is told of it, wherever the head that plays the copy lets it be
+/// heard, and only there.
+#[test]
+fn what_was_done_to_a_copy_is_heard() {
+    let copy = format!("(dub 0.7 {CUT})");
+    for kind in [
+        "brake",
+        "stutter",
+        "roll",
+        "backwards",
+        "pitched",
+        "hole",
+        "dust",
+        "moved",
+    ] {
+        assert_eq!(told_of(kind, &copy), told_of(kind, CUT), "{kind}");
+    }
+    assert_eq!(told_of("hole", &copy), "........x---....");
+    assert_eq!(told_of("brake", &copy), "............x---");
+    assert_eq!(told_of("stutter", &copy), "....xxxx........");
+    // A copy of the copy.
+    let twice = format!("(dub 0.4 {copy})");
+    assert_eq!(told_of("hole", &twice), "........x---....");
+    // Its second half played in place of its first: cut out there too, and
+    // stopped there too.
+    let moved = format!("(on 0 1/2 (borrowed (skip 1/2 {copy})) {copy})");
+    assert_eq!(told_of("hole", &moved), "x---....x---....");
+    assert_eq!(told_of("brake", &moved), "....x---....x---");
+    // Struck again and again on nothing, it is nothing; pitched, it still
+    // stops; a stop turned round is none; and what is cut away is not heard.
+    let struck = format!("(on 1/4 1/2 (borrowed (again 1/16 (skip 1/2 {copy}))) {copy})");
+    assert_eq!(told_of("hole", &struck), "....x-------....");
+    let pitched = format!("(on 3/4 1 (transpose -12) {copy})");
+    assert!(told_of("brake", &pitched).contains('x'));
+    let turned = format!("(on 3/4 1 backwards {copy})");
+    assert!(!told_of("brake", &turned).contains('x'));
+    assert_eq!(told_of("backwards", &turned), "............xxxx");
+    let gone = format!("(on 3/4 1 taken-out {copy})");
+    assert!(!told_of("brake", &gone).contains('x'));
+    assert_eq!(told_of("hole", &gone), "........x-------");
+    // And so the bass is out with the one and falls with the other.
+    let body = format!("(break {copy}) (sub (sub-under break (hold 1)))");
+    let s = song("page", &small("full", "full", 1, &body), shelf).unwrap_or_else(|e| panic!("{e}"));
+    let sub: Vec<_> = (notes(&of_part(&s, "sub")).into_iter())
+        .filter(|n| (64.0..80.0).contains(&n.0))
+        .collect();
+    assert!(sub.iter().all(|n| !(72.0..76.0).contains(&n.0)), "{sub:?}");
+    assert!(sub.iter().any(|n| n.0 == 76.0 && n.3 < 0.0), "{sub:?}");
+}
+
+/// Where the tape hangs in the air as dust or as a tone, so does the band:
+/// its first notes there last four times as long.
+#[test]
+fn the_band_hangs_in_the_air_with_the_tape() {
+    let strikes = |how: &str| -> Vec<(f64, f64)> {
+        let body = format!(
+            "(break (on 1/2 1 {how} (take 1 (loop amen)))) (lead (band-under break (loop (pulse \"x\" (hold 1)))))"
+        );
+        let s =
+            song("page", &small("full", "full", 1, &body), shelf).unwrap_or_else(|e| panic!("{e}"));
+        (notes(&of_part(&s, "lead")).into_iter())
+            .filter(|n| (72.0..80.0).contains(&n.0))
+            .map(|n| (n.0 - 72.0, n.1 - n.0))
+            .collect()
+    };
+    let hung = [(0.0, 4.0), (4.0, 4.0)];
+    assert_eq!(strikes("dust"), hung);
+    assert_eq!(strikes("freeze"), hung);
+    // (A smear goes on at the tape's own pace, and so do they.)
+    assert_eq!(strikes("smear").len(), 8);
+}
+
 #[test]
 fn a_return_is_the_same_cuts_with_one_thing_more() {
     let body = "(break (cuts cutting (loop amen)))";
