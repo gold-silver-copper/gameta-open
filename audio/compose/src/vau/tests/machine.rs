@@ -829,3 +829,28 @@ fn a_spliced_list_begins_with_a_word() {
     let e = crate::vau::song("page", &text("((a 1) (b 2))"), books::shelf).unwrap_err();
     assert!(e.said.contains("begins with a word"), "{e}");
 }
+
+/// A song saves its strength: nothing in it is as hot as its finale.
+#[test]
+fn the_finale_is_the_hottest() {
+    for h in heard_of(FLOWN) {
+        let mut finale = 0.0;
+        let mut others = 0.0f64;
+        for s in read("page", &h.piece.page).unwrap() {
+            for s in s.list().unwrap_or_default() {
+                let (Some("section"), Some(all)) = (s.head(), s.list()) else {
+                    continue;
+                };
+                let Some(Form::Num(heat, _)) = all.get(3).map(|n| &n.form) else {
+                    panic!("{}: {s}", h.number);
+                };
+                if s.to_string().contains("(develop finale ") {
+                    finale = heat.to_f64();
+                } else {
+                    others = others.max(heat.to_f64());
+                }
+            }
+        }
+        assert!(finale > others, "{}: {finale} after {others}", h.number);
+    }
+}

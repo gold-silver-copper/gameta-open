@@ -68,8 +68,8 @@
   (if (is kind 'ride) 0.6
   (if (is kind 'bridge) 0.5
   (if (is kind 'switch) 0.85
-  (if (is kind 'assault) 1
-    0.95)))))))))
+  (if (is kind 'assault) 0.87
+    0.97)))))))))
 ; ---- The printed tape, in the editor's words ----
 ; The printed theme cut by the song's own hand, and struck where the
 ; drums strike (the editor's words), round and round for as long as the scene.
@@ -209,8 +209,9 @@
   (let lines (if (is flight 'none) heard (scene-climbs flight heard)))
   (let all '(lines ,@drums ,@deck ,@lines ,@(scene-air kind how)))
   ; (No two songs' scenes of a kind quite as hot; never a round number, so
-  ; it is written as a decimal.)
-  (let warmth (+ (scene-heat kind how) (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100)))
+  ; it is written as a decimal. The finale is the hottest of them all, and
+  ; moves no further than that allows.)
+  (let warmth (+ (scene-heat kind how) (/ (if (is kind 'finale) (pick -1 0 1) (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7)) 100)))
   '(section ,bars ,(scene-role kind how) ,(if (< 1 warmth) 1 warmth) (over ,on-chords)
      ,@(scene-edge edge all)
      ,@(if (is on-chords 'way) all
