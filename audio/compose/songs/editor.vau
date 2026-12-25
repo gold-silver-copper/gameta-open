@@ -128,7 +128,8 @@
   (let n (ed-slower len wanted ratio there))
   (let ed-climb (ed-bounded up n))
   (if (* (< 1 len) (* tonic (< (ed-last-stroke len wanted ratio) 1/25)))
-    (ed-tuned-code n ratio ed-climb)
+    ; (The last sixteenth is the buzz's: the strokes before it have the rest.)
+    (ed-tuned-code (ed-slower (- len 1) wanted ratio there) ratio ed-climb)
     '(roll ,n ,ratio ,ed-climb)))
 (op ed-tuned-code (n ratio ed-climb) here
   (let hz (* 41.2034 (ed-semis (- (the key here) 4))))
