@@ -32,6 +32,9 @@
   (if (= layout 1) '(chords ,@idea ,(cr-chord a 2 bare) ,@idea ,(cr-chord b 2 bare))
                    '(chords ,@idea ,@idea ,(cr-chord a 2 bare) ,(cr-chord b 2 bare))))
 (op cr-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
+(op cr-third (p q) here
+  (let c (cr-not p))
+  (if (= c q) (cr-third p q) c))
 (op cr-turned (shape) here '(m ,@(each i (count shape) (- 0 (eval (nth shape i) here)))))
 ; Four ways to make one: a chant round one note, that leaves it once; a
 ; lament, sigh after sigh; a song of the well, a long fall and what comes
@@ -59,10 +62,10 @@
   (let x (if (= home-at 1) 1 (pick 4 6 7 3 5)))
   (let y (if (= 0 (between 0 5)) (cr-not x) x))
   (let a (if (= home-at 2) 1 (cr-not x)))
-  (let b (if (= home-at 3) 1 (cr-not a)))
+  (let b (if (= home-at 3) 1 (cr-third a x)))
   (let ox (pick 4 6 3 2))
   (let oa (cr-not ox))
-  (let ob (cr-not oa))
+  (let ob (cr-third oa ox))
   (let l3 (pick '(l 2 1 1) '(l 1 1 2) '(l 3 0.5 0.5) '(l 1 0.5 2.5) '(l 1.5 0.5 2) '(l 1 2 1)))
   (let l2 (pick '(l 3 1) '(l 2 2) '(l 1 3) '(l 0.5 3.5)))
   (let m (pick '(m 0 1 -1) '(m 0 -1 1) '(m 0 1 2) '(m 0 -2 -1) '(m 0 -1 0) '(m 0 3 2) '(m 0 1 0)))
@@ -78,9 +81,10 @@
     (phrase worn ,(cr-tune how layout l3 l2 m s far-off x y a b last-steps nb))
     ; Its relation: the same rhythms, and its shape upside down.
     (phrase other-theme ,(cr-tune (+ 1 (mod (+ how (between 0 2)) 4)) layout l3 l2 (cr-turned m) (pick 2 3 4) (- 0 far-off) ox ox oa ob last-steps 0))
-    (phrase ground ,(pick '(tune (^1 8)) '(tune (^8 4) (^5 4) (^3 4) (^1 4)) '(tune (^1 4) (^5 4)) '(tune (^1 6) (^5 2)) '(tune (^1 4) (^3 4) (^5 4) (^8 4))))
+    (phrase ground ,(pick '(tune (^1 8)) '(tune (^8 4) (^5 4) (^3 4) (^1 4)) '(tune (^1 4) (^5 4)) '(tune (^1 6) (^5 2)) '(tune (^1 4) (^3 4) (^5 4) (^8 4)) '(tune (^5 4) (^1 4)) '(tune (^1 2) (^3 2) (^5 4)) '(tune (^1 4) (^5 2) (^3 2) (^1 8))))
     ; The bell's and the harp's own.
-    (phrase toll (tune ,@(cr-bar l2 m 8 1 0) (,(+ 8 (eval (nth m 3) here)) ,(pick 4 8)) (- ,(pick 4 8 8 12))))
+    (phrase toll (high (tune ,@(pick '(t ,@(cr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) ,(pick 4 8)) (- ,(pick 4 8 8 12))) '(t (^8 8) (^5 8)) '(t (^1 4) (^3 4) (^5 4) (- 4))
+                                      '(t (- 4) (^5 2) (^3 2) (^1 8)) '(t (^8 2) (^5 2) (^3 2) (^1 6) (- 4)) '(t (^5 3) (^5 1) (^1 4) (- 8)) '(t (^1 8) (^3 4) (^1 4))))))
     (phrase own-harp (tune ,@(pick '(n (^1 1) (^5 1) (^3 2)) '(n (^1 0.5) (^3 0.5) (^5 1) (^8 2)) '(n (^8 1) (^5 0.5) (^3 0.5) (^1 2)) '(n (^5 1.5) (^3 0.5) (^1 2)) '(n (^3 1) (^1 1) (^5 1) (^1 1)))
                            ,@(pick '(n (^1 4)) '(n (^8 0.5) (^5 0.5) (^3 1) (^1 2)) '(n (^3 1) (^5 3)) '(n (^5 0.5) (^8 1.5) (^5 2)) '(n (^1 1) (^3 1) (^5 0.5) (^3 1.5)))))))
 (op a-band () here
@@ -108,7 +112,7 @@
 (op plays (kind pos) here
   (if (is kind 'stair) '(lines (bell (loop toll)) (organ (loop (low way))))
   (if (is kind 'ossuary) '(lines (monks (loop (low way))) (harp (loop own-harp)))
-  (if (is kind 'well) '(lines (lead (loop (far theme))) (bass (loop (roots (low (low way))))))
+  (if (is kind 'well) '(lines (lead (loop (far theme))) (bass (loop (low (low ground)))))
   (if (is kind 'tomb) '(lines (second (loop (low theme))) (organ (loop way)))
   ; The vault: every room at once.
   (if (is kind 'vault)
@@ -118,7 +122,7 @@
   (if (is kind 'risen)
     '(lines (organ (loop way)) (bass (loop (low (low ground)))) (bell (loop toll)) (harp (loop own-harp))
             ,@(pick '(lines (lead (loop worn)) (second (loop (transpose -7 theme))))
-                    '(lines (second (loop theme)) (lead (after 4 (loop (high theme)))))
+                    '(lines (second (loop theme)) (lead (after 4 (loop (transpose 5 theme)))))
                     '(lines (lead (loop theme)) (second (after 2 (loop (low theme)))))))
     '(lines (lead (dynamics ((0 0) (4 -12)) (loop (far theme))))))))))))
 ; Three or four rooms, in an order of the song's own; the vault; one more

@@ -31,6 +31,9 @@
   (if (= layout 1) '(chords ,@idea ,(pr-chord a 2 bare) ,@idea ,(pr-chord b 2 bare))
                    '(chords ,@idea ,@idea ,(pr-chord a 2 bare) ,(pr-chord b 2 bare))))
 (op pr-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
+(op pr-third (p q) here
+  (let c (pr-not p))
+  (if (= c q) (pr-third p q) c))
 (op pr-turned (shape) here '(m ,@(each i (count shape) (- 0 (eval (nth shape i) here)))))
 ; Four ways to make one: a walking song, that climbs and comes home; a call
 ; answered a fifth lower; a litany, whose every other bar says the same; a
@@ -60,10 +63,10 @@
   (let x (if (= home-at 1) 1 (pick 4 6 7 3 5)))
   (let y (if (= 0 (between 0 2)) (pr-not x) x))
   (let a (if (= home-at 2) 1 (pr-not x)))
-  (let b (if (= home-at 3) 1 (pr-not a)))
+  (let b (if (= home-at 3) 1 (pr-third a x)))
   (let ox (pick 4 6 3 2))
   (let oa (pr-not ox))
-  (let ob (pr-not oa))
+  (let ob (pr-third oa ox))
   ; (The last note of a bar is long: a bar of three loses none.)
   (let l3 (pick '(l 1 1 2) '(l 1.5 0.5 2) '(l 2 0.5 1.5) '(l 0.5 1.5 2) '(l 1 0.5 2.5) '(l 0.5 0.5 3)))
   (let l2 (pick '(l 2 2) '(l 1 3) '(l 2.5 1.5) '(l 0.5 3.5)))
@@ -83,8 +86,9 @@
     ; Its relation: the same shapes upside down, put together another way.
     (phrase other-theme ,(pr-tune (+ 1 (mod (+ how (between 0 2)) 4)) layout l3 l2 (pr-turned m) (pr-turned n) (pick 1 2 3) (- 0 far-off) ox ox oa ob last-steps 0))
     ; What the bass treads, and the bell's own few notes: the tune's first.
-    (phrase feet ,(pick '(tune (^1 2) (^5 2)) '(tune (^8 4) (^5 4) (^3 4) (^1 4)) '(tune (^1 1.5) (^1 0.5) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^5 2) (^3 2)) '(tune (^8 2) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^8 2) (^5 2))))
-    (phrase own-bell (tune ,@(pr-bar l2 m 8 1 0) (,(+ 8 (eval (nth m 3) here)) 4) (- ,(pick 4 8 8 12))))
+    (phrase feet ,(pick '(tune (^1 2) (^5 2)) '(tune (^8 4) (^5 4) (^3 4) (^1 4)) '(tune (^1 1.5) (^1 0.5) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^5 2) (^3 2)) '(tune (^8 2) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^8 2) (^5 2)) '(tune (^1 1) (^3 1) (^5 2)) '(tune (^5 2) (^1 2)) '(tune (^1 4) (^3 4) (^5 4) (^8 4))))
+    (phrase own-bell (high (tune ,@(pick '(t ,@(pr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 4) (- ,(pick 4 8 8 12))) '(t (^8 4) (^5 4)) '(t (^1 2) (^3 2) (^5 4) (- 8))
+                                          '(t (- 4) (^5 2) (^3 2) (^1 8)) '(t (^8 1) (^5 1) (^3 2) (^1 4)) '(t (^5 4) (^5 2) (^1 2) (- 8)) '(t (^1 8) (^5 4) (^3 4))))))
     (phrase march (grid (timpani ,(pick "X-------x-------" "X-----x-X-------" "X---x---X---x---"))
                         (,(pick 'snare 'tom3 'tom2) ,(pick "--x-x---x-x-x---" "----x-x-----x---" "x-xx--x-x-xx--x-" (euclid 5 16 2)))))))
 (op a-band () here
@@ -116,7 +120,7 @@
     '(loop march))))))
 (op plays (kind pos) here
   (if (is kind 'distant) '(lines (organ (far (loop way))) ,@(pick '(lines) '(lines (bell (far (loop own-bell))))))
-  (if (is kind 'nearer) '(lines (organ (loop way)) (bass (loop (bottom (low (low way))))) (lead (loop theme)))
+  (if (is kind 'nearer) '(lines (organ (loop way)) (bass (loop (half-time (low (low feet))))) (lead (loop theme)))
   ; Passing: everyone, the tune with a second voice (its answer two bars
   ; behind, or beside it a fifth or an octave under), the bell or the monks.
   (if (is kind 'passing)
@@ -130,7 +134,7 @@
   (if (is kind 'returning)
     '(lines (organ (loop way)) (bass (loop (low (low feet)))) (bell (loop own-bell)) (monks (loop (low way)))
             ,@(pick '(lines (lead (loop worn)) (second (loop (transpose -7 theme))))
-                    '(lines (lead (after 2 (loop (high theme)))) (second (loop theme)))
+                    '(lines (lead (after 2 (loop (transpose 5 theme)))) (second (loop theme)))
                     '(lines (lead (loop worn)) (second (after 4 (loop (low theme)))))))
   (if (is kind 'receding) '(lines (lead (dynamics ((0 0) (4 -12)) (loop (far theme)))) (organ (far (loop way))))
     '(lines (bell (loop own-bell)))))))))))
