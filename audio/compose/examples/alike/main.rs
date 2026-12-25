@@ -35,7 +35,7 @@ fn survey(genre: &'static str) -> Result<Vec<Song>, String> {
         }
         if *count < 20 {
             *count += 1;
-            let arch = answer(&print.line);
+            let arch = answer(&print.line, 3);
             println!(
                 "line {genre} {number} {style} {} {:?} {arch:?}",
                 print.player,
@@ -86,10 +86,15 @@ fn survey(genre: &'static str) -> Result<Vec<Song>, String> {
         }
         let arch: Vec<_> = sample
             .iter()
-            .filter(|s| answer(&s.print.line).as_deref() == Some(&[1, 1, 1, -1, -1, -1, -1]))
+            .filter(|s| answer(&s.print.line, 0).as_deref() == Some(&[1, 1, 1, -1, -1, -1, -1]))
             .map(|s| s.number)
             .collect();
-        println!("table {genre} {style} {shares:?} arch {arch:?}");
+        let peak: Vec<_> = sample
+            .iter()
+            .filter(|s| answer(&s.print.line, 3).map(ear::turns).as_deref() == Some(&[1, -1]))
+            .map(|s| s.number)
+            .collect();
+        println!("table {genre} {style} {shares:?} exact {arch:?} peak {peak:?}");
     }
     let mut seen = BTreeMap::new();
     songs.retain(|s| {

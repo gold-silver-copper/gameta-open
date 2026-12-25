@@ -34,8 +34,9 @@ fn a_new_key_player_or_pace_is_not_a_new_tune() {
     let c = plant("flute", 60., 0., 1., &other);
     assert_eq!(a.player, "flute");
     assert_eq!(b.player, "bow");
-    assert_eq!(answer(&a.line).unwrap(), [1, 1, 1, -1, -1, -1, -1]);
-    assert_eq!(answer(&c.line), None);
+    assert_eq!(answer(&a.line, 0).unwrap(), [1, 1, 1, -1, -1, -1, -1]);
+    assert_eq!(ear::turns(answer(&a.line, 3).unwrap()), [1, -1]);
+    assert_eq!(answer(&c.line, 3), None);
     assert_eq!(a.patterns[0], b.patterns[0], "{}", NAMES[0]);
     assert_ne!(a.patterns[0], c.patterns[0]);
     assert_eq!(a.patterns[1], c.patterns[1], "{}", NAMES[1]);

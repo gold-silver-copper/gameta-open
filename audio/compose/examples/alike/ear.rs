@@ -45,13 +45,26 @@ fn gaps(notes: &[(i32, i32)]) -> impl Iterator<Item = i32> + '_ {
 
 /// One vote per song: the answer to the first non-flat four-note cell
 /// stated twice. Decide which cell to use *before* looking at the answer.
-pub fn answer(line: &[(i32, i32)]) -> Option<Vec<i32>> {
+/// The ground can pull a note a minor third to its nearest chord tone.
+pub fn answer(line: &[(i32, i32)], tolerance: i32) -> Option<Vec<i32>> {
     line.windows(16).find_map(|w| {
         let (cell, rest) = w.split_at(4);
         let (again, tail) = rest.split_at(4);
-        (cell.iter().zip(again).all(|(a, b)| a.1 == b.1) && steps(cell).any(|d| d != 0))
-            .then(|| steps(tail).collect())
+        (cell
+            .iter()
+            .zip(again)
+            .all(|(a, b)| (a.1 - b.1).abs() <= tolerance)
+            && steps(cell).any(|d| d != 0))
+        .then(|| steps(tail).collect())
     })
+}
+
+/// A held pitch can turn a three-step climb into a two-step one. Ask
+/// which way the phrase turns, not how long it keeps going that way.
+pub fn turns(mut directions: Vec<i32>) -> Vec<i32> {
+    directions.retain(|&d| d != 0);
+    directions.dedup();
+    directions
 }
 
 pub const NAMES: [&str; 6] = ["contour", "rhythm", "chords", "form", "drums", "bass"];
