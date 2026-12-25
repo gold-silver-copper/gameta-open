@@ -47,7 +47,7 @@
   (if (is kind 'before) '(far (loop stomp))
   (if (is kind 'riff) '(loop stomp)
   (if (is kind 'heavy) '(loop stomp)
-  (if (is kind 'climb) '(build 4 (loop void-climb))
+  (if (is kind 'climb) '(loop void-climb)
   (if (is kind 'half) '(loop ,(slowed 'stomp))
   (if (is kind 'again) '(loop ,(broken 'stomp))
   (if (is kind 'slab) '(loop slab-feet)

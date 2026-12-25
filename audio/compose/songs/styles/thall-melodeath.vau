@@ -80,7 +80,7 @@
   (if (is kind 'leaving) 0
   (if (is kind 'again) '(loop ,(broken 'stomp))
   (if (is kind 'broad) '(loop ,(slowed 'stomp))
-  (if (is kind 'lead-in) '(build 4 (loop stomp))
+  (if (is kind 'lead-in) '(loop stomp)
     '(loop stomp))))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
