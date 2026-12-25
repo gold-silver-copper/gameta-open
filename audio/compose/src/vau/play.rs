@@ -1820,6 +1820,21 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
 /// A kit's part as it was played, and what was struck when.
 type Drummed = (Voiced<Kit>, Vec<(Q, Mark)>);
 
+/// Whether a drummer is in the middle of something at sixteenth `step`: the
+/// written strokes (`asked`, in order) on either side are less than two
+/// beats apart.
+fn goes_on(asked: &[i64], step: i64) -> bool {
+    let next = asked.partition_point(|s| *s < step);
+    let after = asked.get(next);
+    if after == Some(&step) {
+        return true;
+    }
+    match (next.checked_sub(1).and_then(|k| asked.get(k)), after) {
+        (Some(a), Some(b)) => b - a < 8,
+        _ => false,
+    }
+}
+
 /// Where a machine that swings strikes what is written `at` (bars): the
 /// first sixteenth of every two is so much longer than the second (50: none),
 /// and what is struck inside one keeps its place in it.
@@ -1878,7 +1893,13 @@ fn drummed(
             afterimage(&mut written, retain);
         }
         let sixteenth = clock.sixteenth();
+        // (What the drummer adds of their own is between strokes that are
+        // written: where nobody asked for drums they sit still.)
+        let asked: Vec<i64> = written.iter().map(|s| s.step).collect();
         for h in drummer.perform(&written, clock).played {
+            if h.from.is_none() && !goes_on(&asked, h.step) {
+                continue;
+            }
             // (Never before its sixteenth: a tape is cut there.)
             let step = h.step.max(0);
             let late = (h.at / sixteenth - step as f64).clamp(0.0, 0.9);
@@ -2199,6 +2220,37 @@ mod attention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where no drums are written none are played, whoever sits at the kit;
+    /// where they are, the drummer's own touches are still there.
+    #[test]
+    fn a_drummer_sits_still_where_nobody_drums() {
+        let (mut own, mut songs) = (0, 0);
+        for seed in 1..12 {
+            let text = format!(
+                "(phrase beat (grid (kick \"X-------X-------\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(song t (bpm 120) (key d minor) (seed {seed}) (players (drums kit) (lead cello))
+  (section 8 full (drums (loop beat)))
+  (section 8 still (lead (loop (tune (1 4) (3 4)))))
+  (section 8 full (drums (loop beat)) (breath 4)))"
+            );
+            let song = crate::vau::song("t", &text, crate::vau::shelf).unwrap();
+            let p = song.players.iter().find(|p| &*p.name == "drums").unwrap();
+            let Instrument::Kit(kit) = p.instrument else {
+                panic!("a kit");
+            };
+            let mut hits = song.music.events.clone();
+            hits.retain(|e| e.part.as_ref() == Some(&p.name));
+            hush(&mut hits, &hushes(&song.music).unwrap()).unwrap();
+            let clock = Clock::straight(120.0);
+            let (played, _) = drummed(p, kit, &hits, clock, song.seed).unwrap();
+            let still = |at: f64| (8.0..16.0).contains(&at) || at >= 23.0;
+            assert!(played.notes.iter().all(|n| !still(n.at.to_f64())), "{seed}");
+            own += played.notes.len().saturating_sub(hits.len());
+            songs += 1;
+        }
+        assert!(own > songs, "{own} touches in {songs} songs");
+    }
 
     /// A long stop is one for the tape as well: nothing is read in it, and
     /// what was cut is there again after it.
