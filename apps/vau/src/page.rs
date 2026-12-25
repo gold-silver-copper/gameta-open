@@ -198,10 +198,16 @@ pub struct Page {
     pub reach: Vec<(f32, f32)>,
     /// Real pitch slides/bends (808 glides, guitar bends) in real bars.
     pub slides: Vec<Slide>,
+    /// Longest duration (real bars) among `slides`, for safe `from`-based lookup.
+    pub max_slide_bars: f64,
     /// Shift indices (`shifts`) anchored under each line `l`.
     pub shifts_at: Vec<Vec<u32>>,
     /// Caption indices (`captions`) anchored under each line `l`.
     pub captions_at: Vec<Vec<u32>>,
+    /// Indices into `shifts` that contain step strings (`!s.steps.is_empty()`).
+    pub step_shifts: Vec<u32>,
+    /// Width (in chars) of the widest line on the page.
+    pub widest: u16,
     /// Whether the song has percussion (`Kick`/`Snare`).
     pub has_drums: bool,
     /// Whether the song has named tape cuts.
@@ -246,8 +252,11 @@ impl Default for Page {
             beats: Vec::new(),
             reach: Vec::new(),
             slides: Vec::new(),
+            max_slide_bars: 0.0,
             shifts_at: Vec::new(),
             captions_at: Vec::new(),
+            step_shifts: Vec::new(),
+            widest: 0,
             has_drums: false,
             has_cuts: false,
         }
@@ -366,8 +375,24 @@ impl Page {
             }
         }
         let line_count = chars.len();
+        let widest = chars
+            .iter()
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+            .min(usize::from(u16::MAX)) as u16;
+        let max_slide_bars = slides
+            .iter()
+            .map(|s| (s.to - s.from).max(0.0))
+            .fold(0.0f64, f64::max);
         let shifts_at = index_shifts(&shifts, line_count);
         let captions_at = index_shifts(&short, line_count);
+        let step_shifts: Vec<u32> = shifts
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.steps.is_empty())
+            .filter_map(|(k, _)| u32::try_from(k).ok())
+            .collect();
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
@@ -385,8 +410,11 @@ impl Page {
             beats,
             reach,
             slides,
+            max_slide_bars,
             shifts_at,
             captions_at,
+            step_shifts,
+            widest,
             has_drums,
             has_cuts,
         };

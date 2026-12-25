@@ -32,11 +32,13 @@ pub struct Now<'a> {
     bar: f64,
     /// Seconds a bar lasts.
     bar_secs: f64,
+    /// Song-wide index of `felt[0]`, so snare ripple parity never flips as older beats leave.
+    felt_first: usize,
     /// The strokes and notes still felt for crisp percussion.
     felt: &'a [Beat],
     /// Recent and still-held notes for melodic contours, riffs and drones.
     melody: &'a [Beat],
-    /// Active pitch slides (808 glides, guitar bends).
+    /// Candidate pitch slides sorted by `from` (filter by `to` via [`Now::active_slides`]).
     slides: &'a [Slide],
     /// Seconds since a drop began, if one just did.
     landed: Option<f32>,
@@ -60,6 +62,8 @@ pub struct RowNotes {
     pub slide: Option<(f32, f32, f32)>,
     /// Whether this player is currently playing fast tremolo picking.
     pub tremolo: bool,
+    /// Time-varying phase (radians) for tremolo shimmer.
+    pub tremolo_phase: f32,
     /// Whether this song is non-percussive polyphony (e.g. baroque fugue).
     pub polyphony: bool,
     /// Whether this player is marching a rhythmic riff (non-cut genre with drums).
@@ -142,11 +146,11 @@ impl RowNotes {
         dx += best_push_x;
         dy -= best_up;
 
-        // 3. Fast tremolo picking (black metal): crisp alternating micro-shimmer.
+        // 3. Fast tremolo picking (black metal): crisp alternating micro-shimmer moving in time.
         if self.tremolo {
+            let phase = (c as f32 * 0.7 + self.tremolo_phase).sin();
             let alt = if c % 2 == 0 { 1.0 } else { -1.0 };
-            let phase = (c as f32 * 0.7).sin();
-            dy += alt * 1.0 * DOT * (0.6 + 0.4 * phase);
+            dy += alt * 1.1 * DOT * phase;
         }
 
         ([dx, dy], glow.clamp(0.0, 1.0))
@@ -160,9 +164,12 @@ impl<'a> Now<'a> {
         let last = page.beats.partition_point(|b| b.at <= bar);
         let melody_span = (MELODY_FELT / bar_secs).max(HOLD_BARS);
         let mel_first = page.beats.partition_point(|b| b.at < bar - melody_span);
+        // `page.slides` is sorted by `from`, never by `to`: search by `from`
+        // back to `max_slide_bars + tail` and filter by `to` in `active_slides`.
+        let slide_lookback = page.max_slide_bars.max(4.0) + 0.15 / bar_secs;
         let slide_first = page
             .slides
-            .partition_point(|s| s.to < bar - 0.15 / bar_secs);
+            .partition_point(|s| s.from < bar - slide_lookback);
         let slide_last = page.slides.partition_point(|s| s.from <= bar);
         let landed = (page.sections.iter())
             .filter(|s| s.role == compose::pattern::score::Role::Hard && s.from > 0.0)
@@ -172,6 +179,7 @@ impl<'a> Now<'a> {
             page,
             bar,
             bar_secs,
+            felt_first: first,
             felt: page.beats.get(first..last).unwrap_or_default(),
             melody: page.beats.get(mel_first..last).unwrap_or_default(),
             slides: page.slides.get(slide_first..slide_last).unwrap_or_default(),
@@ -182,7 +190,7 @@ impl<'a> Now<'a> {
     /// Whether nothing at all is felt.
     pub fn still(&self) -> bool {
         self.felt.is_empty()
-            && self.slides.is_empty()
+            && self.active_slides().next().is_none()
             && self.landed.is_none()
             && !self.melody.iter().any(|b| {
                 matches!(b.what, Sound::Note(_))
@@ -205,9 +213,12 @@ impl<'a> Now<'a> {
         self.melody.iter().map(|b| (b, self.age(b.at)))
     }
 
-    /// Active pitch slides (808 glides, guitar bends).
-    pub fn slides(&self) -> &'a [Slide] {
+    /// Pitch slides still active (or inside their 0.15s release tail) at `bar`.
+    pub fn active_slides(&self) -> impl Iterator<Item = &Slide> {
+        let cutoff = self.bar - 0.15 / self.bar_secs;
         self.slides
+            .iter()
+            .filter(move |s| s.from <= self.bar && s.to > cutoff)
     }
 
     /// Seconds since a drop began, if one just did.
@@ -230,11 +241,13 @@ impl<'a> Now<'a> {
         let mut out = RowNotes {
             polyphony: !self.page.has_drums,
             marching: !self.page.has_cuts && self.page.has_drums,
+            tremolo_phase: ((self.bar * self.bar_secs) * 26.0) as f32,
             ..RowNotes::default()
         };
         // Active real slide for this player (latest if overlapping).
+        let cutoff = self.bar - 0.15 / self.bar_secs;
         for s in self.slides.iter().rev() {
-            if s.ink != ink {
+            if s.ink != ink || s.from > self.bar || s.to <= cutoff {
                 continue;
             }
             let span = (s.to - s.from).max(1e-6);
@@ -256,7 +269,9 @@ impl<'a> Now<'a> {
         let (low, high) = (self.page.reach.get(usize::from(ink)).copied())
             .filter(|r| r.0 <= r.1)
             .unwrap_or((0.0, 0.0));
-        let mut fast_count = 0usize;
+        // Count distinct onset moments (> 25 ms apart) so a 6-note chord counts as 1 strum, not tremolo.
+        let mut fast_moments = 0usize;
+        let mut last_moment: Option<f64> = None;
         for b in self.melody.iter().filter(|b| b.ink == ink) {
             let Sound::Note(pitch) = b.what else { continue };
             let age = self.age(b.at);
@@ -270,8 +285,9 @@ impl<'a> Now<'a> {
             if !still_held && age > max_age {
                 continue;
             }
-            if age < 0.55 {
-                fast_count += 1;
+            if age < 0.55 && last_moment.is_none_or(|prev| (b.at - prev) * self.bar_secs > 0.025) {
+                fast_moments += 1;
+                last_moment = Some(b.at);
             }
             let height = if high > low {
                 ((pitch - low) / (high - low)).clamp(0.0, 1.0)
@@ -305,7 +321,7 @@ impl<'a> Now<'a> {
             let drop = out.notes.len() - 14;
             out.notes.drain(..drop);
         }
-        out.tremolo = fast_count >= 6;
+        out.tremolo = fast_moments >= 6;
         out
     }
 
@@ -329,9 +345,10 @@ impl<'a> Now<'a> {
                     if since >= 0.0 {
                         let far = 4.2 * DOT * (-10.0 * since - away / 16.0).exp();
                         if far > ripple.abs() {
-                            // (Every other row the other way, and the other
-                            // way again at the next stroke.)
-                            let odd = (row.y as i64 + k as i64) % 2 == 0;
+                            // Use the beat's song-wide index so direction never flips
+                            // when an older unrelated beat leaves `felt`.
+                            let beat_idx = self.felt_first + k;
+                            let odd = (row.y as i64 + beat_idx as i64) % 2 == 0;
                             ripple = if odd { far } else { -far };
                         }
                     }

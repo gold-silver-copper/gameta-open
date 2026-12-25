@@ -1544,14 +1544,20 @@ fn a_cut_moves_its_line_by_its_kind() {
     assert!(dark("> cut to silence") && dark("> cleared for the kick"));
 }
 
-/// Sample `View::under`'s area-weighted brightness at 60 fps across active
-/// stretches of real songs (57000..57999) of every genre, including a 200+ bpm
-/// breakcore song. At most three large bright changes may occur in any second.
+/// Sample `View::under` at 60 fps across active stretches of real songs
+/// (57000..57999) of every genre, including a 200+ bpm breakcore song.
+/// Enforces BOTH:
+/// 1. Spatial 32x18 linear-luminance law: no area of >= 25% of the body may
+///    have > 3 opposing luminance change pairs (>= 0.10 linear light) in any 1s.
+/// 2. Whole-body area-weighted brightness law: at most 3 large bright changes/s.
 #[test]
 fn under_flashes_at_most_three_times_per_second() {
-    use crate::view::{large_bright_changes, under_light};
+    use crate::view::{
+        FLASH_CELLS, large_bright_changes, sample_under_grid, spatial_flash_stats, under_light,
+    };
     const FPS: usize = 60;
-    const THRESHOLD: f32 = 0.003;
+    const SCALAR_THRESHOLD: f32 = 0.003;
+    const LINEAR_THRESHOLD: f32 = 0.10;
     let [cols, rows] = [106u16, 36]; // 1280x800 at dot=2 (12x22 px cells)
     let px = |r: Rect| {
         gpu::Rect::new(
@@ -1608,7 +1614,8 @@ fn under_flashes_at_most_three_times_per_second() {
             .find(|s| s.role == compose::pattern::score::Role::Hard && s.from > 0.0)
             .map_or(page.bars * 0.3, |s| (s.from - 0.5).max(0.0));
         let total_frames = 16 * FPS;
-        let mut samples = Vec::with_capacity(total_frames);
+        let mut scalar_samples = Vec::with_capacity(total_frames);
+        let mut grid_frames: Vec<[f32; FLASH_CELLS]> = Vec::with_capacity(total_frames);
         let mut terminal = Terminal::new(TestBackend::new(cols, rows)).unwrap();
         for f in 0..total_frames {
             view.bar = start_bar + (f as f64 / FPS as f64) / bar_secs;
@@ -1619,17 +1626,30 @@ fn under_flashes_at_most_three_times_per_second() {
             terminal.draw(|fr| view.draw(fr)).unwrap();
             let mut paint = gpu::Paint::new(screen, 2.0);
             view.under(&px, &mut paint);
-            samples.push(under_light(&paint, px(view.body)));
+            let body_px = px(view.body);
+            scalar_samples.push(under_light(&paint, body_px));
+            grid_frames.push(sample_under_grid(&paint, body_px));
         }
-        let (max_per_sec, max_step, peak) = large_bright_changes(&samples, FPS, THRESHOLD);
+        let (max_per_sec, max_step, peak) =
+            large_bright_changes(&scalar_samples, FPS, SCALAR_THRESHOLD);
+        let (bad_frac, worst_pairs, max_cell_delta) =
+            spatial_flash_stats(&grid_frames, FPS, LINEAR_THRESHOLD);
         eprintln!(
-            "FLASH {label:<22} seed={seed} bpm={:.0} max_changes/s={max_per_sec} max_step={max_step:.5} peak={peak:.5}",
-            page.bpm
+            "FLASH {label:<22} seed={seed} bpm={:.0} scalar={max_per_sec}/s(step={max_step:.5},peak={peak:.5}) spatial_over3={:.1}%(max_pairs={worst_pairs},cell_d={max_cell_delta:.4})",
+            page.bpm,
+            bad_frac * 100.0,
         );
         if max_per_sec > 3 {
             failures.push(format!(
-                "{label} seed={seed} bpm={:.0}: {max_per_sec} large bright changes/s (> 3)",
+                "{label} seed={seed} bpm={:.0}: scalar {max_per_sec} large bright changes/s (> 3)",
                 page.bpm
+            ));
+        }
+        if bad_frac >= 0.25 {
+            failures.push(format!(
+                "{label} seed={seed} bpm={:.0}: spatial {:.1}% of body had > 3 opposing pairs/s (>= 25%)",
+                page.bpm,
+                bad_frac * 100.0
             ));
         }
     }
@@ -1640,44 +1660,266 @@ fn under_flashes_at_most_three_times_per_second() {
     );
 }
 
-/// Calibrates `under_light` + `large_bright_changes` against the old
-/// full-width per-kick flash behavior at 210 bpm to prove the law fails on
-/// unmerged strobe bars.
+/// A planted 5 Hz swap of two quarters of the page leaves the mean brightness
+/// constant, yet the 32x18 per-place spatial law catches it (>= 25% of the page
+/// flashing > 3 opposing pairs/s).
 #[test]
-fn flash_detector_catches_old_full_width_kick_strobe() {
-    use crate::view::{large_bright_changes, under_light};
+fn spatial_flash_law_catches_5hz_quarter_swap() {
+    use crate::view::{
+        FLASH_CELLS, large_bright_changes, sample_under_grid, spatial_flash_stats, under_light,
+    };
     const FPS: usize = 60;
-    const THRESHOLD: f32 = 0.003;
     let body = gpu::Rect::new(0.0, 44.0, 1280.0, 682.0);
-    let cell_h = 22.0f32;
-    let c = gpu::rgb(crate::view::ink::PLAYERS[0]);
-    let none = c.with_alpha(0.0);
-    // 210 bpm 8th-note kicks: 7 hits/second.
-    let period = 60.0 / 210.0 / 2.0;
-    let mut samples = Vec::with_capacity(2 * FPS);
+    let q1 = gpu::Rect::new(body.x, body.y, body.w * 0.5, body.h * 0.5);
+    let q2 = gpu::Rect::new(body.x + body.w * 0.5, body.y, body.w * 0.5, body.h * 0.5);
+    let bright = gpu::rgb(0xE8DFC8).with_alpha(0.75);
+    let mut scalar = Vec::with_capacity(2 * FPS);
+    let mut grids: Vec<[f32; FLASH_CELLS]> = Vec::with_capacity(2 * FPS);
+    // 5 Hz swap: switches quarter every 6 frames (0.10 s) -> 5 pairs/s in both quarters.
     for f in 0..(2 * FPS) {
-        let t = f as f32 / FPS as f32;
-        let age = t % period;
         let mut paint = gpu::Paint::new(gpu::Rect::new(0.0, 0.0, 1280.0, 800.0), 2.0);
         paint.push_clip(body);
-        let h = cell_h * (1.0 + 9.0 * age);
-        let lit = c.with_alpha(0.30 * (-9.0 * age).exp());
-        let mid = body.y + body.h * 0.5;
-        paint.rect_grad(
-            gpu::Rect::new(body.x, mid - h, body.w, h),
-            [none, none, lit, lit],
-        );
-        paint.rect_grad(
-            gpu::Rect::new(body.x, mid, body.w, h),
-            [lit, lit, none, none],
-        );
+        let r = if (f / 6) % 2 == 0 { q1 } else { q2 };
+        paint.rect(r, bright);
         paint.pop_clip();
-        samples.push(under_light(&paint, body));
+        scalar.push(under_light(&paint, body));
+        grids.push(sample_under_grid(&paint, body));
     }
-    let (max_per_sec, _, _) = large_bright_changes(&samples, FPS, THRESHOLD);
+    let (scalar_changes, _, _) = large_bright_changes(&scalar, FPS, 0.003);
+    assert_eq!(
+        scalar_changes, 0,
+        "swapping two equal quarters keeps mean brightness flat"
+    );
+    let (bad_frac, worst_pairs, _) = spatial_flash_stats(&grids, FPS, 0.10);
+    assert!(
+        bad_frac >= 0.45 && worst_pairs >= 4,
+        "spatial law must catch 5 Hz quarter swap: frac={bad_frac:.3} pairs={worst_pairs}"
+    );
+}
+
+/// Calibrates both flash detectors against the old stacked full-width per-kick
+/// flash behavior at 210 bpm to prove the law fails on unmerged strobe bars.
+#[test]
+fn flash_detector_catches_old_full_width_kick_strobe() {
+    use crate::view::{
+        FLASH_CELLS, large_bright_changes, sample_under_grid, spatial_flash_stats, under_light,
+    };
+    const FPS: usize = 60;
+    let body = gpu::Rect::new(0.0, 44.0, 1280.0, 682.0);
+    let cell_h = 22.0f32;
+    let c = gpu::rgb(crate::view::ink::TITLE);
+    let none = c.with_alpha(0.0);
+    // 210 bpm 8th-note kicks (7/sec) stacked across the 0.7s felt window, as old under() did.
+    let period = 60.0 / 210.0 / 2.0;
+    let mut scalar = Vec::with_capacity(2 * FPS);
+    let mut grids: Vec<[f32; FLASH_CELLS]> = Vec::with_capacity(2 * FPS);
+    for f in 0..(2 * FPS) {
+        let t = f as f32 / FPS as f32;
+        let mut paint = gpu::Paint::new(gpu::Rect::new(0.0, 0.0, 1280.0, 800.0), 2.0);
+        paint.push_clip(body);
+        let mid = body.y + body.h * 0.5;
+        let mut k = 0;
+        while (k as f32) * period <= t {
+            let age = t - (k as f32) * period;
+            if age < 0.7 {
+                let h = cell_h * (1.0 + 9.0 * age);
+                let lit = c.with_alpha(0.30 * (-9.0 * age).exp());
+                paint.rect_grad(
+                    gpu::Rect::new(body.x, mid - h, body.w, h),
+                    [none, none, lit, lit],
+                );
+                paint.rect_grad(
+                    gpu::Rect::new(body.x, mid, body.w, h),
+                    [lit, lit, none, none],
+                );
+            }
+            k += 1;
+        }
+        paint.pop_clip();
+        scalar.push(under_light(&paint, body));
+        grids.push(sample_under_grid(&paint, body));
+    }
+    let (max_per_sec, _, _) = large_bright_changes(&scalar, FPS, 0.003);
     assert!(
         max_per_sec > 3,
-        "detector must catch 210 bpm full-width kick strobe, got {max_per_sec}/s"
+        "scalar detector must catch stacked 210 bpm kick strobe, got {max_per_sec}/s"
+    );
+    let (_, worst_pairs, _) = spatial_flash_stats(&grids, FPS, 0.10);
+    assert!(
+        worst_pairs > 3,
+        "spatial detector must catch stacked 210 bpm kick strobe, got {worst_pairs} pairs/s"
+    );
+}
+
+/// Breaker #1: a long slide with a shorter slide nested inside it must stay
+/// active after the short slide ends.
+#[test]
+fn long_slide_wrapping_short_slide_stays_active() {
+    use crate::page::Slide;
+    let mut p = Page::default();
+    p.bpm = 120.0;
+    p.meter = 1.0;
+    p.bars = 8.0;
+    p.players = vec!["bass".into(), "lead".into()];
+    p.slides = vec![
+        Slide {
+            from: 1.0,
+            to: 5.0,
+            ink: 0,
+            semis: 12.0,
+        },
+        Slide {
+            from: 1.5,
+            to: 2.0,
+            ink: 1,
+            semis: -7.0,
+        },
+    ];
+    p.max_slide_bars = 4.0;
+    let now = crate::moving::Now::new(&p, 3.5);
+    assert!(
+        now.active_slides().any(|s| s.ink == 0),
+        "long outer slide must remain active at bar 3.5 after inner short slide ended at 2.0"
+    );
+    let rn = now.row_notes(0);
+    assert!(rn.slide.is_some(), "row_notes must see outer slide");
+}
+
+/// Breaker #2: a snare ripple's left/right sign must not flip mid-flight when
+/// an older unrelated beat ages out of `felt`.
+#[test]
+fn snare_ripple_direction_does_not_flip_when_earlier_beat_expires() {
+    use crate::page::Beat;
+    let mut p = Page::default();
+    p.bpm = 120.0; // 1 bar = 2.0 s, FELT = 0.7 s = 0.35 bars
+    p.meter = 1.0;
+    p.bars = 4.0;
+    p.players = vec!["drums".into()];
+    p.beats = vec![
+        Beat {
+            at: 1.00,
+            len: 0.125,
+            ink: 0,
+            what: compose::vau::Sound::Kick,
+        },
+        Beat {
+            at: 1.30,
+            len: 0.125,
+            ink: 0,
+            what: compose::vau::Sound::Snare,
+        },
+    ];
+    let row = crate::moving::Row {
+        ink: Some(0),
+        from: 0,
+        to: 30,
+        y: 12.0,
+    };
+    let before = crate::moving::Now::new(&p, 1.33).row(row, 15.0, Some(12.0))[0];
+    let after = crate::moving::Now::new(&p, 1.37).row(row, 15.0, Some(12.0))[0];
+    assert!(before.abs() > 1.0 && after.abs() > 1.0);
+    assert_eq!(
+        before.signum(),
+        after.signum(),
+        "snare ripple flipped sign ({before} -> {after}) when earlier kick expired"
+    );
+}
+
+/// Breaker #3: six simultaneous notes of a chord do not trigger tremolo, while
+/// rapid distinct picking moments do trigger tremolo that moves over time.
+#[test]
+fn tremolo_counts_distinct_moments_and_moves_in_time() {
+    use crate::page::Beat;
+    let mut p = Page::default();
+    p.bpm = 120.0;
+    p.meter = 1.0;
+    p.bars = 4.0;
+    p.players = vec!["guitars".into()];
+    p.reach = vec![(40.0, 64.0)];
+    p.has_drums = true;
+    for pitch in [40.0, 47.0, 52.0, 55.0, 59.0, 64.0] {
+        p.beats.push(Beat {
+            at: 1.0,
+            len: 0.5,
+            ink: 0,
+            what: compose::vau::Sound::Note(pitch),
+        });
+    }
+    let chord_rn = crate::moving::Now::new(&p, 1.05).row_notes(0);
+    assert!(!chord_rn.tremolo, "a single 6-note chord is not tremolo");
+
+    p.beats.clear();
+    for k in 0..8 {
+        p.beats.push(Beat {
+            at: 2.0 + f64::from(k) * 0.025,
+            len: 0.025,
+            ink: 0,
+            what: compose::vau::Sound::Note(52.0),
+        });
+    }
+    let row = crate::moving::Row {
+        ink: Some(0),
+        from: 0,
+        to: 30,
+        y: 10.0,
+    };
+    let rn1 = crate::moving::Now::new(&p, 2.20).row_notes(0);
+    let rn2 = crate::moving::Now::new(&p, 2.23).row_notes(0);
+    assert!(
+        rn1.tremolo && rn2.tremolo,
+        "rapid distinct picks trigger tremolo"
+    );
+    let dy1 = rn1.letter(row, 8).0[1];
+    let dy2 = rn2.letter(row, 8).0[1];
+    assert!(
+        (dy1 - dy2).abs() > 0.5,
+        "tremolo shimmer must move over time ({dy1} vs {dy2})"
+    );
+}
+
+/// Breaker #4: in unfolded view (`C`), shift rows written by a cut move with it.
+#[test]
+fn unfolded_cut_rows_move_during_cut() {
+    let p = compose::vau::piece("breakcore", 57001).unwrap();
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "breakcore",
+            number: 57001,
+        },
+        &p,
+    ));
+    let cut = page
+        .captions
+        .iter()
+        .find(|c| {
+            let text: String = c
+                .rows
+                .first()
+                .map(|r| r.iter().collect())
+                .unwrap_or_default();
+            !crate::moving::word(&text).is_empty()
+                && page.shifts.iter().any(|s| {
+                    (s.start == c.start || s.under == c.under) && s.from < c.to && c.from < s.to
+                })
+        })
+        .expect("a breakcore cut with an overlapping unfolded shift");
+    let mut view = View::new(Selection::Genre("breakcore"), page.clone());
+    view.unfolded = true;
+    view.bar = cut.from + (cut.to - cut.from) * 0.4;
+    view.listen(0.0);
+    drawn(&mut view, [106, 36]);
+    let shift_moved = (view.body.y..view.body.bottom())
+        .zip(view.rows().iter().skip(view.top()))
+        .any(|(y, row)| {
+            matches!(row, Row::Shift(..))
+                && (0..106u16).any(|x| {
+                    let n = view.nudge(x, y);
+                    n[0] != 0 || n[1] != 0
+                })
+        });
+    assert!(
+        shift_moved,
+        "unfolded shift rows written by a cut must move during the cut"
     );
 }
 

@@ -50,8 +50,7 @@ pub fn page(view: &View, buf: &mut Buffer, r: Rect) {
 
 /// The column of the page's margin in `r`.
 pub fn margin_at(page: &Page, r: Rect) -> u16 {
-    let widest = page.lines.iter().map(|l| l.chars.len()).max().unwrap_or(0) as u16;
-    let room = r.width.saturating_sub(GUTTER + widest);
+    let room = r.width.saturating_sub(GUTTER + page.widest);
     r.x + (room / 2).min(r.width / 6)
 }
 

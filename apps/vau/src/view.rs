@@ -413,39 +413,49 @@ impl View {
     fn light_letters(&mut self) {
         let (page, bar) = (&self.page, self.bar);
         self.lit.clear();
-        for steps in &page.steps {
-            let at = steps.pos();
-            let around = self
-                .active_lits
-                .iter()
-                .filter_map(|&i| page.lits.get(i))
-                .filter(|l| bar < l.to && l.holds(at) && Some(l.depth) == steps.depth);
-            let Some(lit) = around.max_by_key(|l| l.depth) else {
+        // `page.steps` is in document order (`open: Pos`), so each active lit
+        // only checks the narrow slice of steps inside `lit.start..=lit.end`.
+        for &i in &self.active_lits {
+            let Some(lit) = page.lits.get(i) else {
                 continue;
             };
-            let sixteenths = page.step_at(steps.cells.len(), bar - lit.from);
-            if let Some(at) = steps.at(sixteenths) {
-                self.lit.push((at, 0, lit.ink));
-            }
-        }
-        let shifts = if self.unfolded {
-            &page.shifts
-        } else {
-            &page.captions
-        };
-        for (k, s) in shifts.iter().enumerate() {
-            if !(s.from <= bar && bar < s.to) {
+            if bar >= lit.to {
                 continue;
             }
-            for steps in &s.steps {
-                let sixteenths = page.step_at(steps.cells.len(), bar - s.from);
+            let first = page.steps.partition_point(|s| s.open < lit.start);
+            for steps in page.steps.get(first..).unwrap_or_default() {
+                if steps.open > lit.end {
+                    break;
+                }
+                if Some(lit.depth) != steps.depth {
+                    continue;
+                }
+                let sixteenths = page.step_at(steps.cells.len(), bar - lit.from);
                 if let Some(at) = steps.at(sixteenths) {
-                    let line = page.lines.len() as u32 + 1000 * k as u32 + at.line;
-                    self.lit.push((Pos { line, col: at.col }, 0, s.ink));
+                    self.lit.push((at, 0, lit.ink));
+                }
+            }
+        }
+        // Only unfolded shifts hold step strings; captions never do.
+        if self.unfolded {
+            for &k in &page.step_shifts {
+                let Some(s) = page.shifts.get(k as usize) else {
+                    continue;
+                };
+                if !(s.from <= bar && bar < s.to) {
+                    continue;
+                }
+                for steps in &s.steps {
+                    let sixteenths = page.step_at(steps.cells.len(), bar - s.from);
+                    if let Some(at) = steps.at(sixteenths) {
+                        let line = page.lines.len() as u32 + 1000 * k + at.line;
+                        self.lit.push((Pos { line, col: at.col }, 0, s.ink));
+                    }
                 }
             }
         }
         self.lit.sort_by_key(|(p, ..)| *p);
+        self.lit.dedup_by_key(|(p, ..)| *p);
     }
 
     pub fn event(&mut self, event: &Event) {
@@ -782,7 +792,7 @@ impl View {
 
         // 4. Real-note accents for genres without tape cuts (small area, smooth, zero flashing).
         // 4a. Real 808 / guitar slides: smooth segmented pitch-bend curve along the line.
-        for s in now.slides() {
+        for s in now.active_slides() {
             let Some((py, from, to)) = place(s.ink) else {
                 continue;
             };
@@ -922,87 +932,105 @@ impl View {
     }
 
     /// The word written large behind the page: a drop's as it lands, else
-    /// the latest cut's, each letter where the cut puts it. Smoothly faded
-    /// in and out with calm opacity so it never flashes even on rapid cuts.
+    /// the latest cut's, each letter where the cut puts it. Smoothly
+    /// crossfaded across cut switches and drops with calm opacity so it
+    /// never flashes even on rapid 240+ bpm cuts.
     fn large(&self, body: gpu::Rect, now: &moving::Now, swell: f32, paint: &mut gpu::Paint) {
         let bar_secs = now.bar_secs();
-        let tail_bars = 0.35 / bar_secs;
-        let latest = self
+        let tail_s = 0.45f32;
+        let tail_bars = f64::from(tail_s) / bar_secs;
+        let smoothstep = |t: f32| {
+            let t = t.clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let mut draw_word = |said: &str, word: &str, color: gpu::Color, p: f32, fade: f32| {
+            if word.is_empty() || fade <= 0.01 {
+                return;
+            }
+            let (w, h) = paint.measure_styled(word, 1.0, 0.0);
+            if w <= 0.0 || h <= 0.0 {
+                return;
+            }
+            let scale = (body.w * 0.84 / w).min(body.h * 0.36 / h);
+            let scale = scale * (1.0 + 0.02 * swell);
+            let mut x = body.x + (body.w - w * scale) * 0.5;
+            let y = body.y + (body.h - h * scale) * 0.5;
+            let color = color.with_alpha(0.072 * fade);
+            let n = word.chars().count();
+            let row = moving::Row {
+                ink: None,
+                from: 0,
+                to: n,
+                y: 0.0,
+            };
+            let mut one = [0u8; 4];
+            for (c, ch) in word.chars().enumerate() {
+                let [dx, dy] = moving::cut(said, p, row, c);
+                let off = |v: f32| (v / 8.0 * scale * 0.32).clamp(-body.h * 0.20, body.h * 0.20);
+                x = paint.text_styled(
+                    (x + off(dx), y + off(dy)),
+                    ch.encode_utf8(&mut one),
+                    scale,
+                    color,
+                    0.0,
+                ) - off(dx);
+            }
+        };
+
+        // Drop landing name: smoothly fades in and out, crossfading over any cut.
+        let drop_fade = match now.landed() {
+            Some(age) if age < 1.1 => {
+                0.75 * smoothstep(age / 0.25) * smoothstep((1.1 - age) / 0.65)
+            }
+            _ => 0.0,
+        };
+        if drop_fade > 0.01 {
+            let name = self.page.section(self.bar).unwrap_or("");
+            let name = name.split(' ').next().unwrap_or("");
+            draw_word("", name, gpu::rgb(ink::TITLE), 0.0, drop_fade);
+        }
+
+        // Latest two cuts still active or within their 0.45s fade-out tail:
+        // crossfade between them so rapid cuts never dip to 0 for a frame.
+        let mut active: Vec<(String, &Shift)> = self
             .page
             .captions
             .iter()
             .filter(|s| s.from <= self.bar && self.bar < s.to + tail_bars)
             .map(|s| (said(s), s))
             .filter(|(s, _)| !moving::word(s).is_empty())
-            .max_by(|a, b| a.1.from.total_cmp(&b.1.from));
-        let smoothstep = |t: f32| {
-            let t = t.clamp(0.0, 1.0);
-            t * t * (3.0 - 2.0 * t)
-        };
-        let (said, word, color, p, fade) = match (now.landed(), &latest) {
-            (Some(age), _) if age < 1.1 => {
-                let name = self.page.section(self.bar).unwrap_or("");
-                let name = name.split(' ').next().unwrap_or("");
-                let c = gpu::rgb(ink::TITLE);
-                let fade_in = smoothstep(age / 0.22);
-                let fade_out = smoothstep((1.1 - age) / 0.65);
-                (
-                    String::new(),
-                    name.to_owned(),
-                    c,
-                    0.0,
-                    0.75 * fade_in * fade_out,
-                )
+            .collect();
+        active.sort_by(|a, b| b.1.from.total_cmp(&a.1.from));
+        let cut_scale = (1.0 - drop_fade).clamp(0.0, 1.0);
+        if let Some((new_said, new_s)) = active.first() {
+            let into_s = ((self.bar - new_s.from) * bar_secs).max(0.0) as f32;
+            let past_s = ((self.bar - new_s.to) * bar_secs).max(0.0) as f32;
+            let fade_in = smoothstep(into_s / 0.25);
+            let fade_out = smoothstep(1.0 - past_s / tail_s);
+            let new_p = ((self.bar - new_s.from) / (new_s.to - new_s.from).max(1e-6))
+                .clamp(0.0, 1.0) as f32;
+            if fade_in < 0.99
+                && let Some((prev_said, prev_s)) = active.get(1)
+            {
+                let prev_past = ((self.bar - prev_s.to) * bar_secs).max(0.0) as f32;
+                let prev_out = smoothstep(1.0 - prev_past / tail_s);
+                let prev_p = ((self.bar - prev_s.from) / (prev_s.to - prev_s.from).max(1e-6))
+                    .clamp(0.0, 1.0) as f32;
+                draw_word(
+                    prev_said,
+                    moving::word(prev_said),
+                    gpu::rgb(ink::player(prev_s.ink)),
+                    prev_p,
+                    (1.0 - fade_in) * prev_out * cut_scale,
+                );
             }
-            (_, Some((said, s))) => {
-                let p = ((self.bar - s.from) / (s.to - s.from).max(1e-6)).clamp(0.0, 1.0);
-                let into_s = ((self.bar - s.from) * bar_secs).max(0.0) as f32;
-                let past_s = ((self.bar - s.to) * bar_secs).max(0.0) as f32;
-                let fade_in = smoothstep(into_s / 0.20);
-                let fade_out = smoothstep(1.0 - past_s / 0.35);
-                let c = gpu::rgb(ink::player(s.ink));
-                (
-                    said.clone(),
-                    moving::word(said).to_owned(),
-                    c,
-                    p as f32,
-                    fade_in * fade_out,
-                )
-            }
-            _ => return,
-        };
-        if fade <= 0.01 {
-            return;
-        }
-        let (w, h) = paint.measure_styled(&word, 1.0, 0.0);
-        if w <= 0.0 || h <= 0.0 {
-            return;
-        }
-        let scale = (body.w * 0.88 / w).min(body.h * 0.40 / h);
-        let scale = scale * (1.0 + 0.025 * swell);
-        let mut x = body.x + (body.w - w * scale) * 0.5;
-        let y = body.y + (body.h - h * scale) * 0.5;
-        let color = color.with_alpha(0.085 * fade);
-        let n = word.chars().count();
-        let row = moving::Row {
-            ink: None,
-            from: 0,
-            to: n,
-            y: 0.0,
-        };
-        let mut one = [0u8; 4];
-        for (c, ch) in word.chars().enumerate() {
-            let [dx, dy] = moving::cut(&said, p, row, c);
-            // (As far as in the text, in dots of its own, but no further
-            // than keeps it on the page.)
-            let off = |v: f32| (v / 8.0 * scale * 0.32).clamp(-body.h * 0.22, body.h * 0.22);
-            x = paint.text_styled(
-                (x + off(dx), y + off(dy)),
-                ch.encode_utf8(&mut one),
-                scale,
-                color,
-                0.0,
-            ) - off(dx);
+            draw_word(
+                new_said,
+                moving::word(new_said),
+                gpu::rgb(ink::player(new_s.ink)),
+                new_p,
+                fade_in * fade_out * cut_scale,
+            );
         }
     }
 
@@ -1074,7 +1102,17 @@ impl View {
             };
             let own = |cut: &(usize, String, &Shift)| match *row {
                 Row::Line(l) => cut.2.start.line == l,
-                Row::Shift(k, _) => !self.unfolded && cut.0 == k as usize,
+                Row::Shift(k, _) => {
+                    if self.unfolded {
+                        self.shifts().get(k as usize).is_some_and(|s| {
+                            (s.start == cut.2.start || s.under == cut.2.under)
+                                && s.from < cut.2.to
+                                && cut.2.from < s.to
+                        })
+                    } else {
+                        cut.0 == k as usize
+                    }
+                }
             };
             let all = now.row(here, middle, snare);
             // (Only the line it is played from lifts/marches/bends with a player's notes.)
@@ -1683,4 +1721,272 @@ pub fn large_bright_changes(samples: &[f32], fps: usize, threshold: f32) -> (usi
         best = best.max(right - left + 1);
     }
     (best, max_step, peak_light)
+}
+
+/// Spatial flash-grid resolution over `body`: 32 x 18 cells (576 places).
+pub const FLASH_COLS: usize = 32;
+pub const FLASH_ROWS: usize = 18;
+pub const FLASH_CELLS: usize = FLASH_COLS * FLASH_ROWS;
+
+/// Converts an sRGB channel (0..=1) to linear light.
+fn srgb_to_linear(c: f32) -> f32 {
+    let c = c.clamp(0.0, 1.0);
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Linear relative luminance (ITU-R BT.709 / WCAG 2.1) of linear RGB.
+fn linear_luminance([r, g, b]: [f32; 3]) -> f32 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// Evaluates barycentric weights `(w0, w1, w2)` of `p` inside triangle `[a, b, c]`,
+/// returning `None` if outside.
+fn barycentric(p: [f32; 2], [a, b, c]: [[f32; 2]; 3]) -> Option<[f32; 3]> {
+    let v0 = [b[0] - a[0], b[1] - a[1]];
+    let v1 = [c[0] - a[0], c[1] - a[1]];
+    let v2 = [p[0] - a[0], p[1] - a[1]];
+    let det = v0[0] * v1[1] - v1[0] * v0[1];
+    if det.abs() < 1e-6 {
+        return None;
+    }
+    let inv = 1.0 / det;
+    let w1 = (v2[0] * v1[1] - v1[0] * v2[1]) * inv;
+    let w2 = (v0[0] * v2[1] - v2[0] * v0[1]) * inv;
+    let w0 = 1.0 - w1 - w2;
+    (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4).then_some([w0, w1, w2])
+}
+
+/// Samples `paint` onto a `32 x 18` grid over `body` in linear light (composited
+/// over `ink::PAPER`), returning each cell's relative linear luminance `Y`.
+pub fn sample_under_grid(paint: &gpu::Paint, body: gpu::Rect) -> [f32; FLASH_CELLS] {
+    let paper = gpu::rgb(ink::PAPER).linear();
+    let mut rgb = [[paper[0], paper[1], paper[2]]; FLASH_CELLS];
+    if body.w <= 0.0 || body.h <= 0.0 {
+        return [linear_luminance([paper[0], paper[1], paper[2]]); FLASH_CELLS];
+    }
+    let cw = body.w / FLASH_COLS as f32;
+    let ch = body.h / FLASH_ROWS as f32;
+    let blend_cell = |dst: &mut [f32; 3], src_srgb: [f32; 4], mode: gpu::Blend| {
+        let a = src_srgb[3].clamp(0.0, 1.0);
+        if a <= 0.0 {
+            return;
+        }
+        let sr = srgb_to_linear(src_srgb[0]);
+        let sg = srgb_to_linear(src_srgb[1]);
+        let sb = srgb_to_linear(src_srgb[2]);
+        match mode {
+            gpu::Blend::Over => {
+                dst[0] = sr * a + dst[0] * (1.0 - a);
+                dst[1] = sg * a + dst[1] * (1.0 - a);
+                dst[2] = sb * a + dst[2] * (1.0 - a);
+            }
+            gpu::Blend::Add => {
+                dst[0] = (dst[0] + sr * a).min(1.0);
+                dst[1] = (dst[1] + sg * a).min(1.0);
+                dst[2] = (dst[2] + sb * a).min(1.0);
+            }
+        }
+    };
+    let cell_range = |lo: f32, hi: f32, origin: f32, step: f32, limit: usize| -> (usize, usize) {
+        let a = (((lo - origin) / step - 0.5).floor().max(0.0) as usize).min(limit);
+        let b = ((((hi - origin) / step - 0.5).ceil() as isize + 1).max(0) as usize).min(limit);
+        (a, b)
+    };
+    for batch in &paint.batches {
+        let clip = batch.clip.intersect(&body);
+        if clip.w <= 0.0 || clip.h <= 0.0 {
+            continue;
+        }
+        for mark in paint.marks.get(batch.start..batch.end).unwrap_or_default() {
+            match mark.shape {
+                gpu::Shape::Rect([x0, y0, x1, y1]) => {
+                    let r = gpu::Rect::new(x0, y0, x1 - x0, y1 - y0).intersect(&clip);
+                    if r.w <= 0.0 || r.h <= 0.0 {
+                        continue;
+                    }
+                    let (cx0, cx1) = cell_range(r.x, r.right(), body.x, cw, FLASH_COLS);
+                    let (cy0, cy1) = cell_range(r.y, r.bottom(), body.y, ch, FLASH_ROWS);
+                    for cy in cy0..cy1 {
+                        let py = body.y + (cy as f32 + 0.5) * ch;
+                        if py < r.y || py > r.bottom() {
+                            continue;
+                        }
+                        for cx in cx0..cx1 {
+                            let px = body.x + (cx as f32 + 0.5) * cw;
+                            if px < r.x || px > r.right() {
+                                continue;
+                            }
+                            if let Some(dst) = rgb.get_mut(cy * FLASH_COLS + cx) {
+                                blend_cell(dst, mark.color, batch.blend);
+                            }
+                        }
+                    }
+                }
+                gpu::Shape::Tri(tri) => {
+                    let bx0 = tri[0][0].min(tri[1][0]).min(tri[2][0]).max(clip.x);
+                    let bx1 = tri[0][0].max(tri[1][0]).max(tri[2][0]).min(clip.right());
+                    let by0 = tri[0][1].min(tri[1][1]).min(tri[2][1]).max(clip.y);
+                    let by1 = tri[0][1].max(tri[1][1]).max(tri[2][1]).min(clip.bottom());
+                    if bx1 <= bx0 || by1 <= by0 {
+                        continue;
+                    }
+                    let (cx0, cx1) = cell_range(bx0, bx1, body.x, cw, FLASH_COLS);
+                    let (cy0, cy1) = cell_range(by0, by1, body.y, ch, FLASH_ROWS);
+                    for cy in cy0..cy1 {
+                        let py = body.y + (cy as f32 + 0.5) * ch;
+                        for cx in cx0..cx1 {
+                            let px = body.x + (cx as f32 + 0.5) * cw;
+                            if barycentric([px, py], tri).is_some()
+                                && let Some(dst) = rgb.get_mut(cy * FLASH_COLS + cx)
+                            {
+                                blend_cell(dst, mark.color, batch.blend);
+                            }
+                        }
+                    }
+                }
+                gpu::Shape::Shaded(tri, cols) => {
+                    let bx0 = tri[0][0].min(tri[1][0]).min(tri[2][0]).max(clip.x);
+                    let bx1 = tri[0][0].max(tri[1][0]).max(tri[2][0]).min(clip.right());
+                    let by0 = tri[0][1].min(tri[1][1]).min(tri[2][1]).max(clip.y);
+                    let by1 = tri[0][1].max(tri[1][1]).max(tri[2][1]).min(clip.bottom());
+                    if bx1 <= bx0 || by1 <= by0 {
+                        continue;
+                    }
+                    let (cx0, cx1) = cell_range(bx0, bx1, body.x, cw, FLASH_COLS);
+                    let (cy0, cy1) = cell_range(by0, by1, body.y, ch, FLASH_ROWS);
+                    for cy in cy0..cy1 {
+                        let py = body.y + (cy as f32 + 0.5) * ch;
+                        for cx in cx0..cx1 {
+                            let px = body.x + (cx as f32 + 0.5) * cw;
+                            if let Some([w0, w1, w2]) = barycentric([px, py], tri)
+                                && let Some(dst) = rgb.get_mut(cy * FLASH_COLS + cx)
+                            {
+                                let interp = [
+                                    cols[0][0] * w0 + cols[1][0] * w1 + cols[2][0] * w2,
+                                    cols[0][1] * w0 + cols[1][1] * w1 + cols[2][1] * w2,
+                                    cols[0][2] * w0 + cols[1][2] * w1 + cols[2][2] * w2,
+                                    cols[0][3] * w0 + cols[1][3] * w1 + cols[2][3] * w2,
+                                ];
+                                blend_cell(dst, interp, batch.blend);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut out = [0.0f32; FLASH_CELLS];
+    for (o, c) in out.iter_mut().zip(rgb.iter()) {
+        *o = linear_luminance(*c);
+    }
+    out
+}
+
+/// Counts opposing luminance change pairs of at least `threshold` (linear light)
+/// in each of the `32 x 18` cells independently across 1-second windows (`fps` frames).
+/// Returns `(worst_fraction_over_3_pairs_in_1s, worst_cell_pairs_in_1s, max_cell_delta)`.
+pub fn spatial_flash_stats(
+    frames: &[[f32; FLASH_CELLS]],
+    fps: usize,
+    threshold: f32,
+) -> (f32, usize, f32) {
+    if frames.is_empty() || fps == 0 {
+        return (0.0, 0, 0.0);
+    }
+    let n = frames.len();
+    // For each cell, find frames where an opposing pair completes (a rise >= threshold
+    // followed by a fall >= threshold, or fall followed by rise).
+    let mut cell_pairs: Vec<Vec<usize>> = vec![Vec::new(); FLASH_CELLS];
+    let mut max_delta = 0.0f32;
+    for cell in 0..FLASH_CELLS {
+        let Some(first_frame) = frames.first() else {
+            continue;
+        };
+        let first = first_frame.get(cell).copied().unwrap_or(0.0);
+        let mut dir: i8 = 0;
+        let mut ext = first;
+        let mut transitions = 0usize;
+        for (f, frame) in frames.iter().enumerate().skip(1) {
+            let v = frame.get(cell).copied().unwrap_or(0.0);
+            let prev = frames
+                .get(f - 1)
+                .and_then(|p| p.get(cell).copied())
+                .unwrap_or(0.0);
+            max_delta = max_delta.max((v - prev).abs());
+            match dir {
+                0 => {
+                    if v - ext >= threshold {
+                        dir = 1;
+                        ext = v;
+                        transitions = 1;
+                    } else if ext - v >= threshold {
+                        dir = -1;
+                        ext = v;
+                        transitions = 1;
+                    }
+                }
+                1 => {
+                    if v >= ext {
+                        ext = v;
+                    } else if ext - v >= threshold {
+                        dir = -1;
+                        ext = v;
+                        transitions += 1;
+                        if transitions >= 2
+                            && let Some(slot) = cell_pairs.get_mut(cell)
+                        {
+                            slot.push(f);
+                            transitions = 0;
+                        }
+                    }
+                }
+                _ => {
+                    if v <= ext {
+                        ext = v;
+                    } else if v - ext >= threshold {
+                        dir = 1;
+                        ext = v;
+                        transitions += 1;
+                        if transitions >= 2
+                            && let Some(slot) = cell_pairs.get_mut(cell)
+                        {
+                            slot.push(f);
+                            transitions = 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Check every 1-second window `[start .. start + fps)` for fraction of cells with > 3 pairs.
+    let windows = n.saturating_sub(fps) + 1;
+    let mut worst_frac = 0.0f32;
+    let mut worst_pairs = 0usize;
+    let mut cursors = vec![(0usize, 0usize); FLASH_CELLS];
+    for start in 0..windows {
+        let end = start + fps;
+        let mut over = 0usize;
+        for (cell, pairs) in cell_pairs.iter().enumerate() {
+            let Some((lo, hi)) = cursors.get_mut(cell) else {
+                continue;
+            };
+            while pairs.get(*lo).is_some_and(|&f| f < start) {
+                *lo += 1;
+            }
+            while pairs.get(*hi).is_some_and(|&f| f < end) {
+                *hi += 1;
+            }
+            let count = hi.saturating_sub(*lo);
+            worst_pairs = worst_pairs.max(count);
+            if count > 3 {
+                over += 1;
+            }
+        }
+        worst_frac = worst_frac.max(over as f32 / FLASH_CELLS as f32);
+    }
+    (worst_frac, worst_pairs, max_delta)
 }

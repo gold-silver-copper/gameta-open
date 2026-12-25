@@ -745,7 +745,7 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
         let out2 = dir.join(format!("{slug}-{seed}-scenes.png"));
         film_sheet(asked, tune, &mix, &out2)?;
     }
-    // Small window check (640x400) on breakcore and baroque.
+    // Small window check (640x400) on breakcore.
     let mut small = asked.clone();
     small.size = [640, 400];
     let bars = [8.0, 16.0, 24.0, 32.0];
@@ -758,6 +758,67 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
         &bars,
         &dir.join("small-640x400-breakcore.png"),
     )?;
+    // Print release-mode timing & 60fps flash metrics for dense 242 bpm breakcore + all 7 genres.
+    let px = |r: tui::ratatui::layout::Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 12.0,
+            f32::from(r.y) * 22.0,
+            f32::from(r.width) * 12.0,
+            f32::from(r.height) * 22.0,
+        )
+    };
+    let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
+    let mut term = tui::ratatui::Terminal::new(tui::ratatui::backend::TestBackend::new(106, 36))
+        .map_err(|e| e.to_string())?;
+    let mut report_cases = vec![("breakcore", 57000u64)];
+    report_cases.extend(seeds);
+    for (genre, seed) in report_cases {
+        let piece = compose::vau::piece(genre, seed)?;
+        let p = Arc::new(page::Page::of(
+            Tune {
+                genre,
+                number: seed,
+            },
+            &piece,
+        ));
+        let mut v = view::View::new(Selection::Genre(genre), p.clone());
+        let bar_secs = (240.0 * p.meter / p.bpm.max(1.0)).max(0.01);
+        let start_bar = p
+            .sections
+            .iter()
+            .find(|s| s.role == compose::pattern::score::Role::Hard && s.from > 0.0)
+            .map_or(p.bars * 0.3, |s| (s.from - 0.5).max(0.0));
+        let mut scalar = Vec::with_capacity(960);
+        let mut grids = Vec::with_capacity(960);
+        let mut us = Vec::with_capacity(960);
+        for f in 0..960usize {
+            v.bar = start_bar + (f as f64 / 60.0) / bar_secs;
+            if v.bar >= p.bars {
+                break;
+            }
+            let t0 = Instant::now();
+            v.listen(1.0 / 60.0);
+            let _ = term.draw(|fr| v.draw(fr));
+            let mut paint = gpu::Paint::new(screen, 2.0);
+            v.under(&px, &mut paint);
+            us.push(t0.elapsed().as_micros() as u64);
+            let body_px = px(v.body);
+            scalar.push(view::under_light(&paint, body_px));
+            grids.push(view::sample_under_grid(&paint, body_px));
+        }
+        us.sort_unstable();
+        let mean_us = us.iter().sum::<u64>() as f64 / us.len().max(1) as f64;
+        let p95_us = us.get(us.len() * 95 / 100).copied().unwrap_or(0);
+        let (sc_n, sc_step, sc_peak) = view::large_bright_changes(&scalar, 60, 0.003);
+        let (sp_frac, sp_pairs, sp_d) = view::spatial_flash_stats(&grids, 60, 0.10);
+        println!(
+            "MEASURE {genre:<14} seed={seed} bpm={:.0} lines={} beats={} | scalar={sc_n}/s(step={sc_step:.5},peak={sc_peak:.5}) spatial_over3={:.1}%(pairs={sp_pairs},d={sp_d:.4}) | frame mean={mean_us:.0}us p95={p95_us}us",
+            p.bpm,
+            p.lines.len(),
+            p.beats.len(),
+            sp_frac * 100.0,
+        );
+    }
     Ok(())
 }
 
