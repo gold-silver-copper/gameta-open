@@ -178,7 +178,8 @@
   ; Once more, and somebody else has the tune.
   (if (is kind 'again) '(lines (organ (loop way)) (bass (loop (low (low feet)))) (second (loop theme)) (bell (loop own-bell)))
   (if (is kind 'returning)
-    '(lines (organ (loop way)) (bass (loop (low (low feet)))) (bell (loop own-bell)) (monks (loop (low way)))
+    '(lines (organ (loop way)) (bass (loop (low (low feet))))
+            ,@(pick '(lines (bell (loop own-bell)) (monks (loop (low way)))) '(lines (bell (loop own-bell))) '(lines (monks (loop (low way)))))
             ,@(pick '(lines (lead (loop sung)) (second (loop (transpose -7 theme))))
                     '(lines (lead (after 2 (loop (transpose 5 theme)))) (second (loop theme)))
                     '(lines (lead (loop sung)) (second (after 4 (loop (low theme)))))))

@@ -143,10 +143,11 @@
   ; The vault: every room at once, but for who is missing.
   (if (is kind 'vault)
     '(lines (organ (loop way)) (bass (loop (low (low ground)))) (lead (loop theme))
-            (monks (loop (low way))) ,@(pick '(lines (bell (loop toll))) '(lines (harp (loop own-harp))) '(lines (bell (loop toll)) (harp (loop own-harp))) '(lines (second (after 2 (loop (low theme)))))))
+            ,@(pick '(lines (monks (loop (low way)))) '(lines (monks (loop (low way)))) '(lines)) ,@(pick '(lines (bell (loop toll))) '(lines (harp (loop own-harp))) '(lines (bell (loop toll)) (harp (loop own-harp))) '(lines (second (after 2 (loop (low theme)))))))
   ; And once more: another has the tune, or it is sung as it was, worn.
   (if (is kind 'risen)
-    '(lines (organ (loop way)) (bass (loop (low (low ground)))) (bell (loop toll)) (harp (loop own-harp))
+    '(lines (organ (loop way)) (bass (loop (low (low ground))))
+            ,@(pick '(lines (bell (loop toll)) (harp (loop own-harp))) '(lines (bell (loop toll)) (monks (loop (low way)))) '(lines (harp (loop own-harp)) (monks (loop (low way)))))
             ,@(pick '(lines (lead (loop sung)) (second (loop (transpose -7 theme))))
                     '(lines (second (loop theme)) (lead (after 4 (loop (transpose 5 theme)))))
                     '(lines (lead (loop theme)) (second (after 2 (loop (low theme)))))))
