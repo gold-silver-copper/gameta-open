@@ -806,6 +806,12 @@ const HEADROOM: f32 = 2.0;
 /// How far under the last hard section the first goes in (dB): a song
 /// climbs to its last.
 const CLIMB: f32 = 3.0;
+/// How far under a hard section whatever comes before it stays (dB), as it
+/// is played and leant together: a drop is louder than what it drops from.
+const DROP: f32 = 3.0;
+/// The longest stop that shuts the hall too (seconds): in a longer one what
+/// was played rings out, as it would in a hall.
+const SHARP: f64 = 1.0;
 
 /// Each section's lean, by its heat against the song's hottest: as loud
 /// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down),
@@ -828,20 +834,31 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
         Some(p) if loudest.is_finite() && p.is_finite() => (loudest - p).max(0.0),
         _ => FLOOR,
     };
+    let climb = |i: usize| match hard.iter().position(|h| *h == i) {
+        Some(k) if hard.len() > 1 => -CLIMB * (hard.len() - 1 - k) as f32 / (hard.len() - 1) as f32,
+        _ => 0.0,
+    };
+    // (The most a section may be leant on, for the hard one after it.)
+    let ceiling = |i: usize| -> f32 {
+        let next = hard.iter().find(|h| **h > i);
+        match (next.and_then(|h| played.get(*h)), played.get(i), next) {
+            (Some(drop), Some(here), Some(h)) if drop.is_finite() && here.is_finite() => {
+                (drop + climb(*h) - DROP - here).clamp(-DEEPEST, 0.0)
+            }
+            _ => 0.0,
+        }
+    };
     let own = |i: usize| -> f32 {
         let Some(x) = s.get(i) else { return 0.0 };
         let heat = DEPTH * 20.0 * (x.energy.max(0.01) / top).log10();
-        let climb = match hard.iter().position(|h| *h == i) {
-            Some(k) if hard.len() > 1 => {
-                -CLIMB * (hard.len() - 1 - k) as f32 / (hard.len() - 1) as f32
-            }
-            _ => 0.0,
-        };
         // (How hot each hard section is, is in how it is played: the desk
         // only climbs through them.)
         match x.role {
-            Role::Hard => climb,
-            _ => heat.clamp(-DEEPEST, 0.0).max(under(i) - FLOOR).min(0.0),
+            Role::Hard => climb(i),
+            _ => {
+                let own = heat.clamp(-DEEPEST, 0.0).max(under(i) - FLOOR).min(0.0);
+                own.min(ceiling(i))
+            }
         }
     };
     (s.iter().enumerate())
@@ -946,6 +963,13 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
     if song.stage {
         d.stage = Some(synth::fx::desk::Staged::live());
     }
+    let secs = |s: &Span| (s.to().to_f64() - s.from().to_f64()) * 240.0 / f64::from(song.bpm);
+    let sharp: Vec<Span> = hushes
+        .iter()
+        .filter(|s| secs(s) <= SHARP)
+        .copied()
+        .collect();
+    let hushes = sharp.as_slice();
     let of = |f: &dyn Fn(&Lean) -> (f32, f32)| leans.iter().map(f).collect::<Vec<_>>();
     let level = |l: &Lean| (l.level.0 - HEADROOM, l.level.1 - HEADROOM);
     d.level = ridden(plan, hushes, -90.0, &of(&level))?;
@@ -1945,7 +1969,13 @@ fn record(
     if !reads.is_empty() {
         let struck = tape::strokes(&take.music)?;
         let struck: Vec<(Q, Drum, f32)> = (struck.into_iter())
-            .map(|(at, d, v)| Ok((Q::bars((at * 768.0).round() as i64).over(Q::bars(768))?, d, v)))
+            .map(|(at, d, v)| {
+                Ok((
+                    Q::bars((at * 768.0).round() as i64).over(Q::bars(768))?,
+                    d,
+                    v,
+                ))
+            })
             .collect::<Result<_, Refused>>()?;
         marks.extend(struck.iter().map(|(at, d, _)| (*at, mark(*d))));
         for (i, (inner, reads)) in reels(&reads).into_iter().enumerate() {
