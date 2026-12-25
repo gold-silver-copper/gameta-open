@@ -2277,6 +2277,54 @@ mod attention {
 mod tests {
     use super::*;
 
+    /// Read the player's requests, not the bends still written on the page.
+    #[test]
+    fn a_bend_under_one_bow_and_a_grace_on_the_keys() {
+        use crate::pattern::tower::cello::PerformedCello;
+        let play = |instrument| {
+            let text = format!(
+                "(song t (bpm 120) (key d minor) (players (lead {instrument}))
+                (section 2 full (lead (tune (1 4 hard short (bend -2)) (1 4 (bend 7))))))"
+            );
+            let song = crate::vau::song("t", &text, crate::vau::shelf).unwrap();
+            let (score, _) = score(&song).unwrap();
+            assert_eq!(score.parts().len(), 1);
+            score.parts()[0].1.clone()
+        };
+        let Part::Voiced { voice, .. } = play("cello") else {
+            panic!()
+        };
+        let asks = voice.any().downcast_ref::<PerformedCello>().unwrap().asks();
+        assert_eq!(asks.len(), 4);
+        for (pair, by) in asks.chunks_exact(2).zip([-2.0, 7.0]) {
+            assert_eq!(pair[1].pitch, pair[0].pitch + by);
+            assert_eq!(pair[0].len, 1.0);
+            assert_eq!(pair[1].at, pair[0].at + pair[0].len);
+            assert!(pair[1].slur);
+            assert_eq!(pair[1].accent, 0.0);
+        }
+        for name in ["grand", "pipes"] {
+            let Part::Voiced { voice, .. } = play(name) else {
+                panic!()
+            };
+            let notes = voice.placed();
+            assert_eq!(notes.len(), 3, "{name}");
+            assert_eq!(notes[0].1, Q::BAR);
+            assert_eq!(notes[2].1, Q::ratio::<1, 32>());
+            assert_eq!(notes[2].0.plus(notes[2].1).unwrap(), Q::bars(2));
+            assert!(notes[2].2 < notes[1].2);
+        }
+        let Part::Voiced { voice, .. } = play("tonewheels") else {
+            panic!()
+        };
+        let organ = voice
+            .any()
+            .downcast_ref::<Voiced<node::Tonewheels>>()
+            .unwrap();
+        assert_eq!(organ.notes.len(), 2);
+        assert_eq!(organ.notes[0].v.glide.unwrap().to(), -2.0);
+    }
+
     /// Chords a hair early ask for no more hands than they have notes; one
     /// held well into the next is held.
     #[test]
