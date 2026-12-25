@@ -14,6 +14,10 @@
   ; A riff in a length of its own, and the feet that go with it.
   (let chug (thall-riff (pick 7 11 13 15 17 19 21 23)))
   (let e (pick 1 1 4 7))
+  (let floor-in (pick '(roots (low (low (low way))))
+                      '(free (roots (low (low (low grip)))))
+                      '(free (pulse ,(pick "X---------X-----|X---------------" "X-----------X-X-|X-------X-------") (roots (low (low (low grip))))))
+                      '(pulse ,(pick "X-----X---------" "X---------------|......X---------" "X-------------X-") (roots (low (low (low way)))))))
   (let f (pick 1 1 2 4))
   (let by (pick -1 -2 -2 1))
   '(phrases
@@ -30,6 +34,9 @@
     (phrase other-deep (roots (low other-riff)))
     (phrase stomp (grid (kick ,(kicked chug 8)) ,@(some-hands)))
     ,@(slab-phrases (a-slab) (pick -2 -5 -12) (pick 1 1 4))
+    ; What the void stands on: a note held, or one that goes and comes back.
+    (phrase theme ,floor-in)
+    (phrase other-theme ,(reword floor-in (way other-way) (grip other-grip)))
     (phrase void-drone (low (low way)))))
 (op a-band () here
   '(players
@@ -45,9 +52,9 @@
 (op kit (kind) here
   ; (Nobody plays before the drop what is played in it: held back, slower.)
   (if (is kind 'before) 0
-  (if (is kind 'gasps) '(loop (gasped stomp))
+  (if (is kind 'gasps) '(far (loop (gasped stomp)))
   (if (is kind 'heavy) '(loop stomp)
-  (if (is kind 'climb) '(loop (slowed stomp))
+  (if (is kind 'climb) '(far (loop (slowed stomp)))
   (if (is kind 'half) '(loop (slowed stomp))
   (if (is kind 'again) '(loop (broken stomp))
   (if (is kind 'slab) '(loop slab-feet)
@@ -55,18 +62,18 @@
     0)))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
-  (if (is kind 'drone) '(lines (guitars (loop (pulse "X---------------|----------------" void-drone))) (held (loop (low way))))
+  (if (is kind 'drone) '(lines (guitars (far (loud -5 (loop (pulse "X---------------|----------------" (roots void-drone)))))) (held (loop (low way))))
   ; Before it all: the riff through a wall, and nothing under it.
   (if (is kind 'before) '(lines (guitars (far (loop (slowed riff)))) (held (far (loop (low way)))))
-  (if (is kind 'gasps) '(lines (guitars (loop (gasped riff))) (bass (loop (gasped deep))) (sub (loop (gasped deep))) (held (loop (low way))))
+  (if (is kind 'gasps) '(lines (guitars (far (loop (gasped riff)))) (bass (loop (gasped deep))) (sub (loop (gasped deep))) (held (loop way)))
   ; Heavy: the riff, the floor, and the tune over it as it stands.
   (if (is kind 'heavy)
     '(lines (guitars (loop riff)) ,@floor-of (lead (loop (free line)))
             ,@(pick '(lines (held (loop (low way)))) '(lines (keys (loop (arp 1/2 way)))) '(lines)))
   ; The void: the riff gone; the sub, the air, the tune from far off.
   (if (is kind 'void)
-    '(lines (sub (loop (roots (low (low (low way)))))) (bass (loop (roots (low (low (low way)))))) (held (loop way)) (lead (loop (far line))))
-  (if (is kind 'climb) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (keys (loop (phase 5 16 0 way))))
+    '(lines (sub (loop theme)) (bass (loop theme)) (held (loop way)) (lead (loop (far line))))
+  (if (is kind 'climb) '(lines (guitars (far (loop (slowed riff)))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (keys (loop (phase 5 16 0 way))))
   ; Half: the riff and its feet at half their pace.
   (if (is kind 'half) '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (lead (loop (half-time line))))
   ; The last time the riff comes back it is broken.
@@ -81,7 +88,7 @@
 (op form () here
   (let away (pick 'away 'away 'gone))
   (let start (pick '(s (scene drone open 0.3 ,(between 10 16) home))
-                   '(s (scene before open 0.68 ,(between 10 16) home))
+                   '(s (scene before open 0.45 ,(between 10 16) home))
                    '(s (scene drone open 0.27 ,(between 6 10) home) (scene gasps quiet 0.58 ,(between 10 14) home))))
   (let one (pick '(s (scene heavy full 0.9 ,(between 18 26) home) (scene void still 0.3 ,(between 12 18) home))
                  '(s (scene climb rise 0.6 ,(between 7 10) home) (scene heavy full 0.92 ,(between 16 22) home) (scene void still 0.28 ,(between 10 16) home))))

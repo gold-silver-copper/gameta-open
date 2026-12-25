@@ -73,6 +73,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("title", title),
     ("invent", invent),
     ("progress", progress),
+    ("voices", super::voices::voices),
     ("kicks", |ev, c, x, h| match x {
         [n, f] => {
             let (n, f) = (ev.whole(n, h)?.clamp(1, 8), feel(ev, f, h)?);
@@ -622,7 +623,13 @@ fn filled(ev: &mut Eval, n: &Node, here: &Here) -> R<Node> {
                         out.push(written(x, v.clone())?);
                     }
                 }
-                // (What a written list has after its own word.)
+                // (What a written list has after its own word: with none there,
+                // its first item would be lost and nobody told.)
+                Value::Code(c)
+                    if (c.list().and_then(<[Node]>::first)).is_some_and(|n| n.list().is_some()) =>
+                {
+                    return x.fault("a spliced list begins with a word: (lines ..)");
+                }
                 Value::Code(c) if c.list().is_some() => {
                     out.extend(c.list().unwrap_or_default().iter().skip(1).cloned());
                 }
@@ -2185,7 +2192,58 @@ fn hold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     tune(ev, call, &[held], here)
 }
 
-/// `(loop music)`: played again, each time anew, until the bars are full.
+/// A phrase of so many bars or more is a tune: it has a way down to its end,
+/// and what is left over at the end of a section is not its beginning.
+const PHRASE: i64 = 8;
+
+/// How many of its last bars a tune `long` bars long is ended with, where
+/// only `left` bars are left for it: its second half, or half a tune of
+/// eight. None if it is no such tune, or no such end.
+fn tag(long: Q, left: Q) -> Option<Q> {
+    let bars = |q: Q| (q.den() == 1).then(|| q.num());
+    let (n, k) = (bars(long)?, bars(left)?);
+    if n < PHRASE || n % PHRASE != 0 || k >= n || k <= 0 {
+        return None;
+    }
+    if 2 * k == n {
+        return Some(left);
+    }
+    (k % PHRASE == PHRASE / 2).then(|| Q::bars(PHRASE / 2))
+}
+
+/// `m` from `from` on. What is held over from before is heard there too (a
+/// chord does not stop sounding because it began earlier).
+fn ending(m: &Music, from: Q) -> Result<Music, crate::pattern::time::Refused> {
+    let mut out = m.slice(from, m.len.0)?;
+    let mut held = Vec::new();
+    for e in &m.events {
+        let note = matches!(e.what, What::Note { .. });
+        if note
+            && e.at < from
+            && e.at.plus(e.len)? >= from.plus(Q::ratio::<1, 4>())?
+            && let Some(e) = e.within(from, m.len.0)?
+        {
+            held.push(Event { at: Q::ZERO, ..e });
+        }
+    }
+    out.events.splice(0..0, held);
+    // (So with a step it was rewritten by.)
+    let end = |t: &super::music::Told| t.at.plus(t.len);
+    for t in m.told.iter().filter(|t| t.wrote.is_some() && t.at < from) {
+        if end(t)? > from {
+            out.told.push(super::music::Told {
+                at: Q::ZERO,
+                len: end(t)?.minus(from)?,
+                ..t.clone()
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// `(loop music)`: played again, each time anew, until the bars are full. A
+/// tune (`PHRASE`) that has been said whole, and is not to be had whole any
+/// more, says its end again, as a band does, and does not break off.
 fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let full = here.world.bars;
     let mut all = Music::default();
@@ -2193,16 +2251,42 @@ fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut now: Vec<Node> = x.to_vec();
     let mut turned: Vec<(Node, Node)> = Vec::new();
     let outer = std::mem::take(&mut ev.became);
+    let mut long = Q::ZERO;
     while all.len.0 < full {
         let from = all.len.0;
         let left = full.minus(from).map_err(|e| refused(call, e))?;
-        let there = changed(&later(call, here, from)?, |w| {
+        // (Not the first time: what is said once begins at its beginning, as
+        // does whoever takes four bars of it.)
+        let again = |long: Q| tag(long, left).filter(|_| pass > 0);
+        // (Only its end is left to say: it is played as if it had begun as
+        // much sooner, so that all in it is where it will be heard.)
+        let sooner = match again(long) {
+            Some(end) if end == left => long.minus(left).map_err(|e| refused(call, e))?,
+            _ => Q::ZERO,
+        };
+        let began = from.minus(sooner).map_err(|e| refused(call, e))?;
+        let bars = left.plus(sooner).map_err(|e| refused(call, e))?;
+        let there = changed(&later(call, here, began)?, |w| {
             w.pass = pass;
-            w.bars = left;
+            w.bars = bars;
         });
         let mut m = ev.in_turn(&now, &there)?;
         if m.len.0 <= Q::ZERO {
             return call.fault("a loop of nothing never fills the bars");
+        }
+        long = m.len.0;
+        if sooner > Q::ZERO {
+            if long > sooner {
+                m = ending(&m, sooner).map_err(|e| refused(call, e))?;
+            }
+        } else if let Some(end) = again(long) {
+            // (A longer tune: as far as it goes in whole eights, and its end.)
+            let cut = left.minus(end).and_then(|head| {
+                let mut cut = m.slice(Q::ZERO, head)?;
+                cut.then(&ending(&m, long.minus(end)?)?)?;
+                Ok(cut)
+            });
+            m = cut.map_err(|e| refused(call, e))?;
         }
         for (was, is) in turned.drain(..).rev() {
             let told = ev.wrote(&was.to_string(), &is.to_string(), Q::ZERO, m.len.0, here);
