@@ -92,18 +92,21 @@
   (let far-off (pick -1 1 1))
   (let how (between 1 4))
   (let s (pick 2 3 4))
+  (let other-how (+ 1 (mod (+ how (between 0 2)) 4)))
+  (let other-s (pick 2 3 4))
   (let nb (pick 1 1 -1))
   '(phrases
     (phrase way ,(cr-way layout x y a b bare))
     (phrase other-way ,(cr-way layout ox ox oa ob bare))
     (phrase theme ,(cr-tune how layout l3 l2 m s far-off x y a b last-steps 0))
-    (phrase worn ,(cr-tune how layout l3 l2 m s far-off x y a b last-steps nb))
+    (phrase sung ,(cr-tune how layout l3 l2 m s far-off x y a b last-steps nb))
     ; Its relation: the same rhythms, and its shape upside down.
-    (phrase other-theme ,(cr-tune (+ 1 (mod (+ how (between 0 2)) 4)) layout l3 l2 (cr-turned m) (pick 2 3 4) (- 0 far-off) ox ox oa ob last-steps 0))
+    (phrase other-theme ,(cr-tune other-how layout l3 l2 (cr-turned m) other-s (- 0 far-off) ox ox oa ob last-steps 0))
+    (phrase other-sung ,(cr-tune other-how layout l3 l2 (cr-turned m) other-s (- 0 far-off) ox ox oa ob last-steps nb))
     (phrase ground ,(pick '(tune (^1 8)) '(tune (^8 4) (^5 4) (^3 4) (^1 4)) '(tune (^1 4) (^5 4)) '(tune (^1 6) (^5 2)) '(tune (^1 4) (^3 4) (^5 4) (^8 4)) '(tune (^5 4) (^1 4)) '(tune (^1 2) (^3 2) (^5 4)) '(tune (^1 4) (^5 2) (^3 2) (^1 8))))
     ; The bell's and the harp's own.
-    (phrase toll (high (tune ,@(pick '(t ,@(cr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) ,(pick 4 8)) (- ,(pick 4 8 8 12))) '(t (^8 8) (^5 8)) '(t (^1 4) (^3 4) (^5 4) (- 4))
-                                      '(t (- 4) (^5 2) (^3 2) (^1 8)) '(t (^8 2) (^5 2) (^3 2) (^1 6) (- 4)) '(t (^5 3) (^5 1) (^1 4) (- 8)) '(t (^1 8) (^3 4) (^1 4))))))
+    (phrase toll ,(pick '(high (tune ,@(cr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) ,(pick 4 8)) (- ,(pick 4 8 8 12)))) '(tune (^8 8) (^5 8)) '(high (tune (^1 4) (^3 4) (^5 4) (- 4)))
+                        '(high (tune (- 4) (^5 2) (^3 2) (^1 8))) '(tune (^8 2) (^5 2) (^3 2) (^1 6) (- 4)) '(high (tune (^5 3) (^5 1) (^1 4) (- 8))) '(high (tune (^1 8) (^3 4) (^1 4)))))
     (phrase own-harp (tune ,@(pick '(n (^1 1) (^5 1) (^3 2)) '(n (^1 0.5) (^3 0.5) (^5 1) (^8 2)) '(n (^8 1) (^5 0.5) (^3 0.5) (^1 2)) '(n (^5 1.5) (^3 0.5) (^1 2)) '(n (^3 1) (^1 1) (^5 1) (^1 1)))
                            ,@(pick '(n (^1 4)) '(n (^8 0.5) (^5 0.5) (^3 1) (^1 2)) '(n (^3 1) (^5 3)) '(n (^5 0.5) (^8 1.5) (^5 2)) '(n (^1 1) (^3 1) (^5 0.5) (^3 1.5)))))))
 (op a-band () here
@@ -140,7 +143,7 @@
   ; And once more: another has the tune, or it is sung as it was, worn.
   (if (is kind 'risen)
     '(lines (organ (loop way)) (bass (loop (low (low ground)))) (bell (loop toll)) (harp (loop own-harp))
-            ,@(pick '(lines (lead (loop worn)) (second (loop (transpose -7 theme))))
+            ,@(pick '(lines (lead (loop sung)) (second (loop (transpose -7 theme))))
                     '(lines (second (loop theme)) (lead (after 4 (loop (transpose 5 theme)))))
                     '(lines (lead (loop theme)) (second (after 2 (loop (low theme)))))))
     '(lines (lead (dynamics ((0 0) (4 -12)) (loop (far theme))))))))))))

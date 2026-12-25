@@ -97,19 +97,22 @@
   (let far-off (pick -1 1 1))
   (let how (between 1 4))
   (let s (pick 1 2 3))
+  (let other-how (+ 1 (mod (+ how (between 0 2)) 4)))
+  (let other-s (pick 1 2 3))
   (let nb (pick 1 -1 1))
   '(phrases
     (phrase way ,(pr-way layout x y a b bare))
     (phrase other-way ,(pr-way layout ox ox oa ob bare))
     (phrase theme ,(pr-tune how layout l3 l2 m n s far-off x y a b last-steps 0))
     ; The same, as whoever has sung it for years sings it.
-    (phrase worn ,(pr-tune how layout l3 l2 m n s far-off x y a b last-steps nb))
+    (phrase sung ,(pr-tune how layout l3 l2 m n s far-off x y a b last-steps nb))
     ; Its relation: the same shapes upside down, put together another way.
-    (phrase other-theme ,(pr-tune (+ 1 (mod (+ how (between 0 2)) 4)) layout l3 l2 (pr-turned m) (pr-turned n) (pick 1 2 3) (- 0 far-off) ox ox oa ob last-steps 0))
+    (phrase other-theme ,(pr-tune other-how layout l3 l2 (pr-turned m) (pr-turned n) other-s (- 0 far-off) ox ox oa ob last-steps 0))
+    (phrase other-sung ,(pr-tune other-how layout l3 l2 (pr-turned m) (pr-turned n) other-s (- 0 far-off) ox ox oa ob last-steps nb))
     ; What the bass treads, and the bell's own few notes: the tune's first.
     (phrase feet ,(pick '(tune (^1 2) (^5 2)) '(tune (^8 4) (^5 4) (^3 4) (^1 4)) '(tune (^1 1.5) (^1 0.5) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^5 2) (^3 2)) '(tune (^8 2) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^8 2) (^5 2)) '(tune (^1 1) (^3 1) (^5 2)) '(tune (^5 2) (^1 2)) '(tune (^1 4) (^3 4) (^5 4) (^8 4))))
-    (phrase own-bell (high (tune ,@(pick '(t ,@(pr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 4) ,@(pick '(r (- 4)) '(r (- 4) (- 4)) '(r (- 4) (- 4) (- 4)))) '(t (^8 4) (^5 4)) '(t (^1 2) (^3 2) (^5 4) (- 4) (- 4))
-                                          '(t (- 4) (^5 2) (^3 2) (^1 4) (- 4)) '(t (^8 1) (^5 1) (^3 2) (^1 4)) '(t (^5 4) (^5 2) (^1 2) (- 4) (- 4)) '(t (^1 4) (- 4) (^5 4) (^3 4))))))
+    (phrase own-bell ,(pick '(high (tune ,@(pr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 4) ,@(pick '(r (- 4)) '(r (- 4) (- 4)) '(r (- 4) (- 4) (- 4))))) '(tune (^8 4) (^5 4)) '(high (tune (^1 2) (^3 2) (^5 4) (- 4) (- 4)))
+                            '(high (tune (- 4) (^5 2) (^3 2) (^1 4) (- 4))) '(tune (^8 1) (^5 1) (^3 2) (^1 4)) '(high (tune (^5 4) (^5 2) (^1 2) (- 4) (- 4))) '(high (tune (^1 4) (- 4) (^5 4) (^3 4)))))
     (phrase march (grid (timpani ,(pick "X-------x-------" "X-----x-X-------" "X---x---X---x---"))
                         (,(pick 'snare 'tom3 'tom2) ,(pick "--x-x---x-x-x---" "----x-x-----x---" "x-xx--x-x-xx--x-" (euclid 5 16 2)))))))
 (op a-band () here
@@ -154,9 +157,9 @@
   (if (is kind 'again) '(lines (organ (loop way)) (bass (loop (low (low feet)))) (second (loop theme)) (bell (loop own-bell)))
   (if (is kind 'returning)
     '(lines (organ (loop way)) (bass (loop (low (low feet)))) (bell (loop own-bell)) (monks (loop (low way)))
-            ,@(pick '(lines (lead (loop worn)) (second (loop (transpose -7 theme))))
+            ,@(pick '(lines (lead (loop sung)) (second (loop (transpose -7 theme))))
                     '(lines (lead (after 2 (loop (transpose 5 theme)))) (second (loop theme)))
-                    '(lines (lead (loop worn)) (second (after 4 (loop (low theme)))))))
+                    '(lines (lead (loop sung)) (second (after 4 (loop (low theme)))))))
   (if (is kind 'receding) '(lines (lead (dynamics ((0 0) (4 -12)) (loop (far theme)))) (organ (far (loop way))))
     '(lines (bell (loop own-bell)))))))))))
 ; From far, nearer, passing; the chapel; again, and away.
