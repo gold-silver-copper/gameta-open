@@ -95,7 +95,7 @@ fn an_edit_that_cannot_be_is_refused_where_it_stands() {
     for (line, said) in [
         ("(rewrite nothing-there (lifted 1))", "no phrase"),
         ("(rewrite theme)", "(rewrite phrase edit...)"),
-        ("(rewrite theme (loop))", "gives back an expression"),
+        ("(rewrite theme count)", "gives back an expression"),
         ("(rewrite theme rule)", "without end"),
     ] {
         let before = format!("{TUNE} (phrase rule (then rule))");
@@ -112,7 +112,7 @@ fn living(n: u64) -> Piece {
 
 #[test]
 fn a_living_song_is_never_done_writing_itself() {
-    let mut last = std::collections::BTreeSet::new();
+    let (mut last, mut few) = (std::collections::BTreeSet::new(), Vec::new());
     for n in 0..40 {
         let p = living(n);
         assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
@@ -131,8 +131,17 @@ fn a_living_song_is_never_done_writing_itself() {
         for (what, beats) in theme.iter().map(|t| (t, beats(t))) {
             assert!((beats - 16.0).abs() < 1e-9, "{n}: {beats} beats: {what}");
         }
+        // (And goes on: a rule that undoes itself says two tunes in turn.)
+        let ways: std::collections::BTreeSet<&str> = theme.iter().copied().collect();
+        println!("{n} {}: {} tunes of 11", p.name, ways.len());
+        few.extend((ways.len() < 8).then_some((n, ways.len())));
+        // (The bass keeps the one it began on.)
+        for line in became("low-line") {
+            assert!(line.contains("(pulse \"X"), "{n}: {line}");
+        }
         last.insert(theme[10].to_owned());
     }
+    assert!(few.is_empty(), "songs that go round: {few:?}");
     assert!(last.len() >= 36, "{} ends in 40 songs", last.len());
 }
 

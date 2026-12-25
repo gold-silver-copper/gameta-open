@@ -7,10 +7,13 @@
 ; ---- A note ----
 (op note-rests (n) here (is (called n) '-))
 (op note-beats (n) here (eval (nth n 1) here))
+; (A tune is moved for ever and stays where it can be sung: past the top it
+; comes in again an octave lower, and past the bottom an octave higher.)
+(op folded (d) here (if (< 9 d) (folded (- d 7)) (if (< d -1) (folded (+ d 7)) d)))
 (op note-moved (n by) here
-  (if (note-rests n) n '(,(+ by (eval (called n) here)) ,@n)))
+  (if (note-rests n) n '(,(folded (+ by (eval (called n) here))) ,@n)))
 (op note-turned (n) here
-  (if (note-rests n) n '(,(- 6 (eval (called n) here)) ,@n)))
+  (if (note-rests n) n '(,(folded (- 6 (eval (called n) here))) ,@n)))
 (op note-split (n) here
   (let b (note-beats n))
   (if (+ (note-rests n) (< b 1)) n

@@ -11,11 +11,16 @@
   (pick '(c (1 3/2) (2 1/2) (3 2)) '(c (5 1) (3 1) (4 2)) '(c (3 2) (2 1) (1 1))
         '(c (1 1) (5 1) (- 1) (4 1)) '(c (6 1/2) (5 1/2) (3 1) (- 2))
         '(c (3 1) (- 1) (3 1) (2 1)) '(c (1 1) (3 1) (5 2)) '(c (5 3/2) (4 1/2) (1 2))))
-(op an-edit () here
-  (pick '(lifted 2) '(lifted 1) '(lifted -2) '(lifted 3) 'crowned 'mirrored 'fuller 'turned-round))
+; A rule moves the tune and changes what is moved. (Moving it and turning it
+; upside down undo each other the second time, and going round comes back too
+; soon: neither is a rule by itself, and each may join one later.)
+(op a-rule () here
+  (pick '(then (lifted 2) turned-round) '(then (lifted -2) turned-round) '(then (lifted 1) fuller)
+        '(then crowned turned-round) '(then turned-round (lifted 3)) '(then fuller (lifted -2))
+        '(then (lifted 1) turned-round crowned) '(then mirrored turned-round (lifted 2))))
 (op a-change () here
   (pick 'turned-round '(and-then fuller) '(and-then (lifted 2)) '(and-then mirrored)
-        '(and-then emptier) '(and-then turned-round)))
+        '(and-then crowned) '(and-then (lifted -1))))
 (op seeds () here
   (let feel (pick 'back 'half 'half))
   (let motif (a-cell))
@@ -27,7 +32,7 @@
     (phrase low-line
       (pulse ,(pick "X-----X---------" "X---------X-----" "X--X------X-----" "X-------X--X----") (roots (low (low (low way))))))
     (phrase sparks (pulse ,(pick "--x-----x-----x-" "x-----x-----x---" "----x-------x---") (high way)))
-    (phrase rule (then ,(an-edit) ,(an-edit)))))
+    (phrase rule ,(a-rule))))
 ; What a section rewrites before it is played: the rule every fourth time,
 ; the tune always, and one of the others in turn.
 (op edits-at (k) here

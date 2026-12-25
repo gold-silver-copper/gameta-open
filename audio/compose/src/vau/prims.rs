@@ -3272,10 +3272,10 @@ fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value>
 }
 
 /// `(restruck 'turn 3 "X--x--x-")`: a string of steps struck otherwise. `turn`
-/// moves every stroke so many steps on, bar by bar; `add` strikes so many
+/// moves the strokes so many steps on, bar by bar, round one on the first; `add` strikes so many
 /// empty steps of each bar, as far from the others as it can; `drop` leaves
 /// out so many, the soft ones first and never the first of all; `back` plays
-/// each bar from its end.
+/// each bar from its end, one on the first staying there.
 fn restruck(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [how, n, text] = x else {
         return call.fault("(restruck how n steps)");
@@ -3295,8 +3295,18 @@ fn restruck(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             continue;
         }
         match verb.word() {
-            Some("turn") => bar.rotate_right(n.rem_euclid(len as i64) as usize),
-            Some("back") => bar.reverse(),
+            // (Whoever is on the one stays there, and the rest goes round it.)
+            Some(way @ ("turn" | "back")) => {
+                let from = usize::from(bar.first().copied().is_some_and(struck));
+                let Some(rest) = bar.get_mut(from..).filter(|r| !r.is_empty()) else {
+                    continue;
+                };
+                if way == "back" {
+                    rest.reverse();
+                } else {
+                    rest.rotate_right(n.rem_euclid(rest.len() as i64) as usize);
+                }
+            }
             Some("add") => {
                 for _ in 0..n.clamp(0, 16) {
                     let far = |i: usize| {
