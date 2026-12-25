@@ -2117,6 +2117,12 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         ink: 1,
         what: Sound::Kick,
     });
+    knock_raw.knocks = crate::page::compute_knocks(
+        &knock_raw.beats,
+        knock_raw.bpm,
+        knock_raw.meter,
+        knock_raw.has_drums,
+    );
     let knock_page = Arc::new(knock_raw);
     let at_hit = bounds_and_alpha(&paint_at(&knock_page, 10.04)); // 0.08 s after hit
     let sprung = bounds_and_alpha(&paint_at(&knock_page, 10.40)); // 0.80 s after hit
@@ -2126,6 +2132,14 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         drop.0,
         at_hit.0,
         sprung.0
+    );
+
+    // Tail fade-out: after `page.bars`, the chord fades smoothly away instead of staying up forever.
+    let past_tail = bounds_and_alpha(&paint_at(&base_page, 17.0)); // 2.0 s after page.bars (16.0)
+    assert_eq!(
+        past_tail.4, 0.0,
+        "chord must fade out completely after song tail, got alpha {}",
+        past_tail.4
     );
 
     let mut slide_raw = (*base_page).clone();
@@ -2144,6 +2158,99 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         drop.3,
         mid_slide.3
     );
+
+    // Wave 2 Breaker #1: slide releases smoothly to 0 by `SLIDE_RELEASE` (0.15 s) with no snap-back.
+    let just_before_drop = bounds_and_alpha(&paint_at(
+        &slide_page,
+        11.0 + (crate::moving::SLIDE_RELEASE - 0.005) / 2.0,
+    ));
+    let just_after_drop = bounds_and_alpha(&paint_at(
+        &slide_page,
+        11.0 + (crate::moving::SLIDE_RELEASE + 0.005) / 2.0,
+    ));
+    assert!(
+        (just_before_drop.3 - just_after_drop.3).abs() < 3.0,
+        "chord slide release must reach 0 before active_slides drops it (no snap-back): before={} after={}",
+        just_before_drop.3,
+        just_after_drop.3
+    );
+
+    // Wave 2 Breaker #3: knock does NOT re-anchor or jump when an earlier hit expires past 0.44 s.
+    let mut reanchor_raw = (*base_page).clone();
+    // Hit A at t=0.0 s (bar 10.0), Hit B at t=0.10 s (bar 10.05) — closer than MIN_KNOCK_GAP_S.
+    reanchor_raw.beats.push(Beat {
+        at: 10.0,
+        len: 0.1,
+        ink: 0,
+        what: Sound::Kick,
+    });
+    reanchor_raw.beats.push(Beat {
+        at: 10.05,
+        len: 0.1,
+        ink: 0,
+        what: Sound::Kick,
+    });
+    reanchor_raw.knocks = crate::page::compute_knocks(
+        &reanchor_raw.beats,
+        reanchor_raw.bpm,
+        reanchor_raw.meter,
+        reanchor_raw.has_drums,
+    );
+    assert_eq!(
+        reanchor_raw.knocks.len(),
+        1,
+        "second hit inside MIN_KNOCK_GAP_S must be ignored song-wide"
+    );
+    let reanchor_page = Arc::new(reanchor_raw);
+    // At bar 10.215 (0.43 s after hit A) vs bar 10.235 (0.47 s after hit A, 0.37 s after hit B):
+    // Hit A expires without re-anchoring to Hit B, so x smoothly returns to rest (`drop.0`)!
+    let at_430ms = bounds_and_alpha(&paint_at(&reanchor_page, 10.215));
+    let at_470ms = bounds_and_alpha(&paint_at(&reanchor_page, 10.235));
+    assert!(
+        (at_470ms.0 - drop.0).abs() < 1.5 && (at_470ms.0 - at_430ms.0).abs() < 4.0,
+        "expiring first hit must not re-anchor to suppressed second hit: rest={} 430ms={} 470ms={}",
+        drop.0,
+        at_430ms.0,
+        at_470ms.0
+    );
+
+    // Wave 2 Breaker #4: strict minimum spacing guarantees <= 3 knocks in ANY 1-second window,
+    // including closely spaced hits straddling arbitrary 0.35 s bucket edges.
+    let bar_secs = 2.0; // 120 bpm, 4/4
+    let adversarial_secs = [
+        0.00, 0.34, 0.36, 0.69, 0.71, 0.72, 1.04, 1.06, 1.39, 1.41, 1.74, 1.76,
+    ];
+    let adv_beats: Vec<Beat> = adversarial_secs
+        .iter()
+        .map(|&s| Beat {
+            at: s / bar_secs,
+            len: 0.05,
+            ink: 0,
+            what: Sound::Kick,
+        })
+        .collect();
+    let adv_knocks = crate::page::compute_knocks(&adv_beats, 120.0, 1.0, true);
+    for w in adv_knocks.windows(2) {
+        let gap_s = (w[1].0 - w[0].0) * bar_secs;
+        assert!(
+            gap_s >= crate::page::MIN_KNOCK_GAP_S - 1e-6,
+            "knocks closer than MIN_KNOCK_GAP_S: gap={gap_s:.4}s"
+        );
+    }
+    for &(start_bar, _) in &adv_knocks {
+        let start_s = start_bar * bar_secs;
+        let in_sec = adv_knocks
+            .iter()
+            .filter(|&&(b, _)| {
+                let t = b * bar_secs;
+                t >= start_s - 1e-9 && t < start_s + 1.0 - 1e-9
+            })
+            .count();
+        assert!(
+            in_sec <= 3,
+            "1-second window starting at {start_s:.3}s had {in_sec} knocks (> 3)"
+        );
+    }
 
     // 3. Real non-cut genres (thall, trap, black metal, baroque) all draw huge chord marks.
     for (genre, seed) in [

@@ -841,7 +841,7 @@ impl View {
                 (p / 0.15).min(1.0)
             } else {
                 let past = ((self.bar - s.to) * bar_secs) as f32;
-                (1.0 - past / 0.15).clamp(0.0, 1.0)
+                (1.0 - past / moving::SLIDE_RELEASE as f32).clamp(0.0, 1.0)
             };
             if fade <= 0.02 {
                 continue;
@@ -1108,9 +1108,19 @@ impl View {
             t * t * (3.0 - 2.0 * t)
         };
 
-        // 1. Slow swell at every chord change (>= 0.65 s in, 0.55 s out): never flashes.
+        // 1. Slow swell at every chord change (>= 0.65 s in, 0.55 s out) and smooth
+        //    fade-out during the song's tail after `page.bars`: never flashes or lingers forever.
         let into_s = ((self.bar - cur_at) * bar_secs).max(0.0) as f32;
-        let cur_fade = smoothstep(into_s / 0.65);
+        let tail_fade = if self.bar <= page.bars {
+            1.0
+        } else {
+            let past_end = ((self.bar - page.bars) * bar_secs).max(0.0) as f32;
+            smoothstep(1.0 - past_end / 1.2)
+        };
+        if tail_fade <= 0.005 {
+            return;
+        }
+        let cur_fade = smoothstep(into_s / 0.65) * tail_fade;
 
         // 2. Section-role scale, height & opacity (smoothly interpolated over 0.65 s):
         //    larger and fuller in a drop (`Hard`), smaller and higher in a calm place.
@@ -1145,47 +1155,21 @@ impl View {
             (0.76, 0.56, 0.48, 0.105)
         };
 
-        // 3. Riff knock & spring-back: every stroke of the riff (guitars with bass or kick)
-        //    knocks the chord by a step and it springs back. Quantized to deterministic
-        //    0.35 s song-time buckets so 240 bpm blast beats stay <= 2.85 Hz (never flashing).
+        // 3. Riff knock & spring-back from song-wide precomputed `page.knocks`
+        //    (strict >= MIN_KNOCK_GAP_S spacing, independent of the current moment).
         let mut knocks: [(f32, f32); 2] = [(0.0, 0.0); 2];
         let mut knock_count = 0usize;
-        let mut seen_buckets: [i64; 2] = [i64::MIN; 2];
-        let felt_slice: Vec<(crate::page::Beat, f32)> =
-            now.felt().filter(|(_, age)| *age <= 0.44).collect();
-        for &(b, age) in felt_slice.iter().rev() {
-            let is_riff = matches!(b.what, Sound::Kick)
-                || (page.has_drums && matches!(b.what, Sound::Note(_)));
-            if !is_riff {
-                continue;
-            }
-            let bucket = (b.at * bar_secs / 0.35).floor() as i64;
-            if seen_buckets[..knock_count].contains(&bucket) {
-                continue;
-            }
-            // Pick the earliest strike in this 0.35 s bucket so the knock anchors to the attack.
-            let earliest = felt_slice
-                .iter()
-                .find(|(o, _)| {
-                    let ok = matches!(o.what, Sound::Kick)
-                        || (page.has_drums && matches!(o.what, Sound::Note(_)));
-                    ok && (o.at * bar_secs / 0.35).floor() as i64 == bucket
-                })
-                .copied()
-                .unwrap_or((b, age));
-            let unison = felt_slice.iter().any(|(o, _)| {
-                o.ink != earliest.0.ink && (o.at - earliest.0.at).abs() * bar_secs <= 0.045
-            });
-            let weight = if unison { 1.35 } else { 1.0 };
-            seen_buckets[knock_count] = bucket;
-            knocks[knock_count] = (earliest.1, weight);
-            knock_count += 1;
-            if knock_count == 2 {
-                break;
+        let hi = page.knocks.partition_point(|&(at, _)| at <= self.bar);
+        for &(at, weight) in page.knocks[hi.saturating_sub(2)..hi].iter().rev() {
+            let age = ((self.bar - at) * bar_secs).max(0.0) as f32;
+            if age <= 0.44 {
+                knocks[knock_count] = (age, weight);
+                knock_count += 1;
             }
         }
 
-        // 4. 808 or guitar slide: bends letters one after another as the note slides.
+        // 4. 808 or guitar slide: bends letters one after another as the note slides,
+        //    releasing to exact 0 over the same `moving::SLIDE_RELEASE` window `active_slides` uses.
         let active_slide = now
             .active_slides()
             .max_by(|a, b| a.semis.abs().total_cmp(&b.semis.abs()))
@@ -1196,7 +1180,7 @@ impl View {
                     smoothstep(p / 0.12)
                 } else {
                     let past = ((self.bar - s.to) * bar_secs).max(0.0) as f32;
-                    smoothstep(1.0 - past / 0.25)
+                    smoothstep(1.0 - past / moving::SLIDE_RELEASE as f32)
                 };
                 (fade > 0.01).then_some((p, s.semis, fade))
             });
@@ -1332,7 +1316,7 @@ impl View {
         if into_s < 0.55
             && let Some((_, prev_sym)) = cur_idx.checked_sub(1).and_then(|i| page.chords.get(i))
         {
-            let prev_fade = smoothstep(1.0 - into_s / 0.55) * 0.65;
+            let prev_fade = smoothstep(1.0 - into_s / 0.55) * 0.65 * tail_fade;
             draw_chord(
                 prev_sym,
                 carrier_color,
