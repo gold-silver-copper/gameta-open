@@ -311,6 +311,7 @@ pub fn unfold(
         let again = role == "full" && peaks > 0 && own(k, 3) < 0.35;
         peaks += usize::from(role == "full");
         let mut lines = Vec::new();
+        let mut waits = false;
         for (i, v) in voices.iter().enumerate() {
             if !plays.get(i).copied().unwrap_or(false) {
                 continue;
@@ -403,7 +404,12 @@ pub fn unfold(
                 && golden((k * 7 + i * 3) as f64 + turn) < 0.4
                 // (Nor where all that is left of it is its silence.)
                 && !way.contains("(rest ")
-                && v.name != "wind";
+                && v.name != "wind"
+                // (One: a peak without its drums, or with half its band
+                // still to come, is no peak.)
+                && !waits
+                && !(role == "full" && is_drums(&v.name));
+            waits |= late;
             lines.push(if late {
                 let half = n / 2 + 1;
                 together(&v.name, |name| format!("(enters {half} ({name} {way}))"))
