@@ -408,6 +408,8 @@ pub fn unfold(
                 // (One: a peak without its drums, or with half its band
                 // still to come, is no peak.)
                 && !waits
+                // (Nor who would leave the room empty, or all but.)
+                && plays.iter().filter(|p| **p).count() > 2
                 && !(role == "full" && is_drums(&v.name));
             waits |= late;
             lines.push(if late {
