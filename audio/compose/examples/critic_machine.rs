@@ -1310,7 +1310,14 @@ fn scan(from: u64, to: u64) {
                 if e.at.to_f64() < s.from || e.at.to_f64() >= s.to {
                     continue;
                 }
-                if !in_key(pitch, song.key, song.mode) {
+                // (A chord may hold a note its scale does not: a bass on a
+                // note another melodic player sounds there is in the harmony.)
+                let agreed = song.music.events.iter().any(|o| {
+                    o.part != e.part
+                        && overlaps(o, e.at.to_f64(), e.at.to_f64() + 1.0)
+                        && note_pitch(o).is_some_and(|(p, _)| (p - pitch).round() as i64 % 12 == 0)
+                });
+                if !in_key(pitch, song.key, song.mode) && !agreed {
                     off_key += 1;
                     let at = e.at.to_f64();
                     let by: Vec<String> = (piece.steps.iter())
