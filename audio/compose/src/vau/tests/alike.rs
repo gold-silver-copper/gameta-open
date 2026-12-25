@@ -364,3 +364,160 @@ fn heard_player_audit() {
     }
     panic!("audit");
 }
+
+#[test]
+#[ignore]
+fn heard_player_controls() {
+    use crate::pattern::{score::Part, tower::cello::PerformedCello};
+    use crate::vau::{music::What, play};
+    for genre in vau::GENRES {
+        for n in 61000..61040 {
+            let style = vau::style(genre, n).unwrap();
+            let tag = format!("{style} {n}");
+            let page = vau::page(genre, n).unwrap();
+            let song = vau::song("book", &page, vau::shelf).unwrap();
+            play::REACHED.lock().unwrap().clear();
+            let score = play::score(&song).unwrap().0;
+            let reached = std::mem::take(&mut *play::REACHED.lock().unwrap());
+            for (name, r, low, line) in reached {
+                let mut played = play::gathered(&line, r, low);
+                let mut notes = line
+                    .into_iter()
+                    .zip(played.drain(..))
+                    .map(|((at, len, p), q)| (at, len, p, q))
+                    .collect::<Vec<_>>();
+                notes.sort_by(|a, b| a.0.cmp(&b.0).then(a.3.total_cmp(&b.3)));
+                let mut ends = Vec::new();
+                let mut excess = Vec::new();
+                for &(at, len, p, q) in &notes {
+                    let j = ends.iter().position(|&end| end <= at).unwrap_or(ends.len());
+                    if j >= 6 {
+                        excess.push((at.to_f64(), p, q, j));
+                    }
+                    if j == ends.len() {
+                        ends.push(at.plus(len).unwrap());
+                    } else {
+                        ends[j] = at.plus(len).unwrap();
+                    }
+                }
+                let mut parts = Vec::new();
+                for (who, part) in score
+                    .parts()
+                    .iter()
+                    .filter(|(who, _)| who.split_whitespace().next() == Some(&*name))
+                {
+                    if let Part::Voiced { voice, .. } = part {
+                        parts.push((*who, voice.placed().len()));
+                    }
+                }
+                if !excess.is_empty() && parts.len() == 6 {
+                    let at = excess[0].0;
+                    let sounding = notes
+                        .iter()
+                        .filter(|x| x.0.to_f64() <= at && x.0.plus(x.1).unwrap().to_f64() > at)
+                        .map(|x| (x.0.to_f64(), x.1.to_f64(), x.3))
+                        .collect::<Vec<_>>();
+                    println!(
+                        "excess {tag} {name} n={} cut={} first={:?} sounding={sounding:?} {parts:?}",
+                        notes.len(),
+                        excess.len(),
+                        excess.first()
+                    );
+                }
+            }
+            let mut less = song.clone();
+            for e in &mut less.music.events {
+                if let What::Note { bend, .. } = &mut e.what {
+                    *bend = 0.;
+                }
+            }
+            let plain = play::score(&less).unwrap().0;
+            for ((who, a), (_, b)) in score.parts().iter().zip(plain.parts()) {
+                if let (Part::Voiced { voice: x, .. }, Part::Voiced { voice: y, .. }) = (a, b)
+                    && let (Some(x), Some(y)) = (
+                        x.any().downcast_ref::<PerformedCello>(),
+                        y.any().downcast_ref::<PerformedCello>(),
+                    )
+                    && x != y
+                {
+                    println!("bow {tag} {who} same={}", x.part() == y.part());
+                }
+            }
+            for (k, flag) in ["loose", "varied", "moving", "free"].iter().enumerate() {
+                let mut p = page.clone();
+                let mut count = 0;
+                let pat = format!("({flag} ");
+                while let Some(i) = p.find(&pat) {
+                    if k == 3 {
+                        p.replace_range(i..i + pat.len(), "(seq ");
+                    } else {
+                        let len = p[i + pat.len()..]
+                            .find(|c: char| c.is_whitespace() || c == ')')
+                            .unwrap();
+                        p.replace_range(i..i + pat.len() + len, &format!("({flag}\n0"));
+                    }
+                    count += 1;
+                }
+                if count == 0 {
+                    continue;
+                }
+                let changed = vau::song("book", &p, vau::shelf).unwrap();
+                let clean = play::score(&changed).unwrap().0;
+                let mut diffs = Vec::new();
+                for ((name, part), (_, other)) in score.parts().iter().zip(clean.parts()) {
+                    if part != other {
+                        diffs.push(*name);
+                    }
+                }
+                println!(
+                    "control {tag} {flag} occurrences={count} same={} {diffs:?}",
+                    score == clean
+                );
+            }
+            if n >= 61012 {
+                continue;
+            }
+            for flag in [
+                "hall", "press", "weight", "heat", "mics", "skins", "feet", "cut", "pan", "room",
+                "echo",
+            ] {
+                let mut copy = song.clone();
+                match flag {
+                    "hall" => copy.hall = (1., 0.6),
+                    "press" => copy.press = (0., 0.),
+                    "weight" => copy.weight = 5.,
+                    "heat" => {
+                        for e in &mut copy.music.events {
+                            if let What::Section { heat, .. } = &mut e.what {
+                                *heat = 0.5;
+                            }
+                        }
+                    }
+                    _ => {
+                        for p in &mut copy.players {
+                            match flag {
+                                "mics" => p.mics = [-30., 1.8, 6000., 0.1],
+                                "skins" => p.skins = [-5.; 4],
+                                "feet" => p.feet = if p.feet > 1 { 1 } else { 2 },
+                                "cut" => p.cut = None,
+                                "pan" => p.channel.pan = 0.,
+                                "room" => p.channel.room = None,
+                                "echo" => p.channel.echo = None,
+                                _ => (),
+                            }
+                        }
+                    }
+                }
+                let clean = play::score(&copy).unwrap().0;
+                let mut diffs = Vec::new();
+                for ((name, part), (_, other)) in score.parts().iter().zip(clean.parts()) {
+                    if part != other {
+                        diffs.push(*name);
+                    }
+                }
+                println!("setting {tag} {flag} same={} {diffs:?}", score == clean);
+            }
+        }
+    }
+    panic!("controls");
+}
