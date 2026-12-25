@@ -668,7 +668,9 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
                 // As hot, as loud (a climb aside), among those that lead to the
                 // same hard section: under that they all stay.
                 let plain = |k: usize| form[k].0 != "full" && form[k].0 != "rise";
-                let next = |k: usize| hard.iter().find(|h| **h > k);
+                // (A rise that leads to none is taken for one.)
+                let peak = |h: &usize| matches!(form[*h].0, "full" | "rise");
+                let next = |k: usize| (k + 1..len).find(peak);
                 if plain(i) && plain(j) && next(i) == next(j) && heat(i) < heat(j) {
                     assert!(l.level.0 <= m.level.0, "{form:?} {i} {j}");
                 }
@@ -1025,4 +1027,40 @@ fn what_belongs_together_moves_together() {
         folded.iter().all(|p| (28.0..=60.0).contains(p)),
         "{folded:?}"
     );
+}
+
+/// Three notes too high in a line of eighty do not take the line down with
+/// them: they alone are played an octave lower.
+#[test]
+fn a_stray_note_does_not_move_the_line() {
+    let line: Vec<(Q, Q, f32)> = (0..80)
+        .map(|k| {
+            // (One alone, and one struck twice.)
+            let high = matches!(k, 20 | 50 | 51);
+            (
+                Q::sixteenths(4 * k),
+                Q::sixteenths(4),
+                if high { 90.0 } else { 72.0 },
+            )
+        })
+        .collect();
+    let played = play::gathered(&line, (50.0, 86.0), false);
+    for (n, p) in line.iter().zip(&played) {
+        assert_eq!(*p, if n.2 > 86.0 { 78.0 } else { n.2 });
+    }
+}
+
+/// The top of a line that climbs to it is not folded under what leads up to
+/// it: the line moves, whole.
+#[test]
+fn a_line_keeps_the_top_it_climbs_to() {
+    let line: Vec<(Q, Q, f32)> = (0..24)
+        .map(|k| {
+            let up = if k <= 12 { k } else { 24 - k };
+            (Q::sixteenths(2 * k), Q::sixteenths(2), 75.0 + up as f32)
+        })
+        .collect();
+    let played = play::gathered(&line, (50.0, 86.0), false);
+    let by: Vec<f32> = line.iter().zip(&played).map(|(n, p)| p - n.2).collect();
+    assert!(by.iter().all(|b| *b == -12.0), "{by:?}");
 }
