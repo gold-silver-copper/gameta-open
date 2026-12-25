@@ -2020,15 +2020,15 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         let mut max_y = f32::NEG_INFINITY;
         let mut max_a = 0.0f32;
         for m in &paint.marks {
-            if let gpu::Mark::Rect { rect, color, .. } = *m {
-                let a = color[0].encoded()[3];
-                // Display lettering dots are uniform-alpha rects >= 8 px tall
-                // (excluding 2px sparks and gradient percussion swells).
-                if a > 0.0 && color[0] == color[2] && rect.h >= 8.0 {
-                    min_x = min_x.min(rect.x);
-                    max_x = max_x.max(rect.x + rect.w);
-                    min_y = min_y.min(rect.y);
-                    max_y = max_y.max(rect.y + rect.h);
+            if let gpu::Shape::Rect([x0, y0, x1, y1]) = m.shape {
+                let a = m.color[3];
+                // Display lettering dots are uniform-alpha `Shape::Rect` marks >= 8 px tall
+                // (excluding 2px sparks and `Shape::Shaded` gradient percussion swells).
+                if a > 0.0 && (y1 - y0) >= 8.0 {
+                    min_x = min_x.min(x0);
+                    max_x = max_x.max(x1);
+                    min_y = min_y.min(y0);
+                    max_y = max_y.max(y1);
                     max_a = max_a.max(a);
                 }
             }
