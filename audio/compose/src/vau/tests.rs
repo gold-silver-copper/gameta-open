@@ -3,6 +3,7 @@ use super::read::{page, read};
 use super::*;
 use crate::pattern::time::Q;
 
+mod alike;
 mod editor;
 mod genres_a;
 mod genres_b;

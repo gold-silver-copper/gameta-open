@@ -68,7 +68,7 @@ fn phrase(line: &Line, rhythm: bool) -> Vec<i32> {
     let size = line.len().clamp(2, 16);
     mode(
         line.windows(size)
-            .filter(|w| gaps(w).all(|g| g <= 2 * BAR))
+            .filter(|w| !rhythm || gaps(w).all(|g| g <= 2 * BAR))
             .map(|w| {
                 if rhythm {
                     gaps(w).collect()
@@ -173,7 +173,7 @@ pub fn hear(beats: &[Beat]) -> Print {
     let lead = parts
         .iter()
         .filter(|(_, l)| sings(l))
-        .max_by_key(|(_, l)| mean(l));
+        .max_by_key(|(_, l)| (mean(l), *l));
     let bass = parts
         .values()
         .filter(|l| l.len() >= 8)
@@ -233,7 +233,8 @@ fn overlap(a: &[i32], b: &[i32]) -> f64 {
 }
 
 /// Tune distance: compare every local contour, interval sequence and attack
-/// pattern rather than only their modes. Time is in bars, never seconds.
+/// pattern rather than only their modes. Relative gaps let the same tune
+/// count at half time as well as at another tempo or another starting bar.
 pub fn distance(a: &Print, b: &Print) -> Option<f64> {
     if a.line.is_empty() || b.line.is_empty() {
         return None;
@@ -242,7 +243,9 @@ pub fn distance(a: &Print, b: &Print) -> Option<f64> {
         [
             steps(l).collect(),
             l.array_windows().map(|[a, b]| b.1 - a.1).collect(),
-            gaps(l).collect(),
+            l.array_windows()
+                .map(|[a, b, c]| BAR * (b.0 - a.0) / (c.0 - a.0).max(1))
+                .collect(),
         ]
     };
     let matches: f64 = features(&a.line)
