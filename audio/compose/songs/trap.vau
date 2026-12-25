@@ -15,19 +15,6 @@
   ; (A turn is one bar, however long the pattern it is made from.)
   '(loop (seq (take 3 ,base) (take 1 ,t4) (take 3 ,base) (take 1 ,t8))))
 
-; 4-bar build risers: stroke density grows every bar (5 -> 11 -> 16 -> 22..32) even before a 1- or 2-beat gap.
-(op trap-build-clap () here
-  '(seq (grid (clap "--------X-------"))
-        (grid (clap "----X-------X---") (snare "--------o-------"))
-        (grid (clap "X---X---X---X---") (snare "----o-------o---"))
-        (grid (clap "X-x-X-x-X-x-----") (snare "xXxXxXxX--------"))))
-
-(op trap-build-hats () here
-  '(seq (grid (hats "x---x---x---x---"))
-        (grid (hats "x-x-x-x-x-x-x-x-"))
-        (grid (hats "x-x-x-2-x-x-x-2-"))
-        (grid (hats "2-2-3-3-4-4-----"))))
-
 ; Section bar counts aligned to phrase lengths:
 ; - `build`: 4 bars
 ; - `drop-1`, `drop-2`, `finale`: 8, 16, or 24 bars (never cuts an 8-bar phrase mid-phrase)

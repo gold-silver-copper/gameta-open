@@ -513,6 +513,37 @@
           '(lines (breath 2)))
     '(lines)))
 
+; Soft, snare-roll-free pluggnb builds: gentle clap/ghost stays light while hats & keys bloom.
+(op plugg-build-clap () here
+  (pick
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "--------X-------"))
+          (grid (clap "--------X-----o-"))
+          (grid (clap "----X-o---------")))
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "--------X-----o-"))
+          (grid (clap "--------X---o---"))
+          (grid (clap "----o-X---------")))
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "--------X-------"))
+          (grid (clap "------o-X-------"))
+          (grid (clap "--o-X-----------")))))
+
+(op plugg-build-hats () here
+  (pick
+    '(seq (grid (hats "x-------x-------"))
+          (grid (hats "x---x---x---x---"))
+          (grid (hats "x-x-x-x-x-x-x-x-"))
+          (grid (hats "2-2-3-3-2-2-----")))
+    '(seq (grid (hats "x-----------x---"))
+          (grid (hats "x---x---x---x-x-"))
+          (grid (hats "x-x-x-x-x-x-x-x-"))
+          (grid (hats "3-x-3-4-2-2-----")))
+    '(seq (grid (hats "x-----x-----x---"))
+          (grid (hats "x---x-x-x---x-x-"))
+          (grid (hats "x-x-x-2-x-x-x---"))
+          (grid (hats "3-2-3-4-3-2-----")))))
+
 (op plays (kind how climb bars) here
   (let ans-lead '(pocket 1.25 0.9 (their lead) (loop answer)))
   (let fin-lead (pick '(loop (turns hook-b (high hook)))
@@ -539,9 +570,10 @@
   (if (is kind 'build)
     '(lines
        ,@(if climb (pick '(lines (out 1 clap hats)) '(lines (out 2 clap hats)) '(lines (out 2 hats)) '(lines (breath 1))) '(lines))
-       (clap ,(trap-build-clap))
-       (hats ,(trap-build-hats))
-       (keys (build 4 (loop (pulse comp-keys (low way))))))
+       (clap ,(plugg-build-clap))
+       (hats ,(plugg-build-hats))
+       (keys (build 4 (loop (pulse comp-keys (low way)))))
+       (held (build 4 (loop (low way)))))
   (if (is kind 'drop-1)
     ; Job 1: lush R&B chord bed + warm 8-bar walking melodic 808 — hook GONE!
     '(lines

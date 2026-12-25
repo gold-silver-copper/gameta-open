@@ -521,6 +521,36 @@
           '(lines (breath 2)))
     '(lines)))
 
+(op phonk-build-clap () here
+  (pick
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "---o----X--o----"))
+          (grid (clap "X--o---oX--oX--o"))
+          (grid (clap "X-oX-oX---------") (snare "x-o-x-o---------")))
+    '(seq (grid (clap "-------o--------"))
+          (grid (clap "-------oX-------"))
+          (grid (clap "---oX--oX--o----") (snare "--------o-------"))
+          (grid (clap "X-o3-o3---------")))
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "-------oX-------"))
+          (grid (clap "---o----X--o---o"))
+          (grid (clap "X--oX--oX-------") (snare "---o-o-o--------")))))
+
+(op phonk-build-hats () here
+  (pick
+    '(seq (grid (hats "x--o----x--o----"))
+          (grid (hats "x--ox--ox--ox--o"))
+          (grid (hats "x--ox-2ox--ox-2o"))
+          (grid (hats "3-o3-o4-4-4-----")))
+    '(seq (grid (hats "x--o--------x---"))
+          (grid (hats "x--ox---x--ox--o"))
+          (grid (hats "x-2ox---x-2ox--o"))
+          (grid (hats "3-o4-o4-4-4-----")))
+    '(seq (grid (hats "x---x--o----x---"))
+          (grid (hats "x--ox--ox--ox--o"))
+          (grid (hats "x-2ox--ox-2ox-2o"))
+          (grid (hats "3-o4-3-4-4-4----")))))
+
 (op plays (kind how climb bars) here
   (let ans-lead '(pocket 1.25 0.85 (their lead) (loop answer)))
   (let fin-lead (pick '(loop (turns hook-b (high hook)))
@@ -545,8 +575,8 @@
   (if (is kind 'build)
     '(lines
        ,@(if climb (pick '(lines (out 1 clap hats)) '(lines (out 2 clap hats)) '(lines (out 2 hats)) '(lines (breath 1))) '(lines))
-       (clap ,(trap-build-clap))
-       (hats ,(trap-build-hats))
+       (clap ,(phonk-build-clap))
+       (hats ,(phonk-build-hats))
        (held (build 4 (loop (low way)))))
   (if (is kind 'drop-1)
     ; Job 1: tape break + heavy moving 8-bar bass-alt + phrase-turning drums — hook GONE!

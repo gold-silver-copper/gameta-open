@@ -539,6 +539,36 @@
           '(lines (breath 2)))
     '(lines)))
 
+(op drill-build-snare () here
+  (pick
+    '(seq (grid (snare "--------X-------"))
+          (grid (snare "--------X---X---"))
+          (grid (snare "----X---X--xX---"))
+          (grid (snare "X-x-X-x-X-x-----") (ghost "x-x-x-x---------")))
+    '(seq (grid (snare "------------X---"))
+          (grid (snare "------X-----X---"))
+          (grid (snare "----X---X---X-x-"))
+          (grid (snare "X--3-X-3--------")))
+    '(seq (grid (snare "--------X-------"))
+          (grid (snare "--------X-----o-"))
+          (grid (snare "------o-X---X-o-"))
+          (grid (snare "X-x-x-x-X-------") (ghost "---o-o-o--------")))))
+
+(op drill-build-hats () here
+  (pick
+    '(seq (grid (hats "x--x--x-----x---"))
+          (grid (hats "x--x--x-x--x-x-x"))
+          (grid (hats "x--x-2x--x-2x-x-"))
+          (grid (hats "3-3-3-3-4-4-----")))
+    '(seq (grid (hats "x--x--------x---"))
+          (grid (hats "x--x--x--x--x-x-"))
+          (grid (hats "x--2--x-x--2-x-2"))
+          (grid (hats "2-3-4-4-4-4-----")))
+    '(seq (grid (hats "x---x--x----x---"))
+          (grid (hats "x-x-x-x-x-x-x-x-"))
+          (grid (hats "x-2-x-x-x-2-x-2-"))
+          (grid (hats "3-3-4-4-6-4-----")))))
+
 (op plays (kind how climb bars) here
   (let ans-lead '(pocket 1.3 0.8 (their lead) (loop answer)))
   (let fin-lead (pick '(loop (turns hook-b (high hook)))
@@ -563,8 +593,8 @@
   (if (is kind 'build)
     '(lines
        ,@(if climb (pick '(lines (out 1 clap hats)) '(lines (out 2 clap hats)) '(lines (out 2 hats)) '(lines (breath 1))) '(lines))
-       (clap ,(trap-build-clap))
-       (hats ,(trap-build-hats))
+       (clap ,(drill-build-snare))
+       (hats ,(drill-build-hats))
        (held (build 4 (moving 0.8 (loop (low way))))))
   (if (is kind 'drop-1)
     ; Job 1: cold drill 808 + displaced snare + phrase-turning skippy hats — hook GONE!

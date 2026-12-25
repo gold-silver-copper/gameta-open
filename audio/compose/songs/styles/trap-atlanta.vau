@@ -536,6 +536,36 @@
           '(lines (breath 2)))
     '(lines)))
 
+(op atlanta-build-clap () here
+  (pick
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "----X-------X---") (snare "--------o-------"))
+          (grid (clap "X---X---X---X---") (snare "----o-------o---"))
+          (grid (clap "X-x-X-x-X-x-----") (snare "xXxXxX----------")))
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "--------X-----x-"))
+          (grid (clap "----X--x----X-x-") (snare "--------o-------"))
+          (grid (clap "----X---X-------") (snare "X--3X--3--------")))
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "------X-------x-"))
+          (grid (clap "---X--x---X--x--"))
+          (grid (clap "X-x-x-X-x-x-----") (snare "---o---o--------")))))
+
+(op atlanta-build-hats () here
+  (pick
+    '(seq (grid (hats "x---x---x---x---"))
+          (grid (hats "x-x-x-x-x-x-x-x-"))
+          (grid (hats "x-x-x-2-x-x-x-2-"))
+          (grid (hats "3-3-3-3-4-4-----")))
+    '(seq (grid (hats "x---x---x---x---"))
+          (grid (hats "x-x-x-x-x-x-x-x-"))
+          (grid (hats "x-x-2-x-x-2-x-2-"))
+          (grid (hats "2-3-3-4-4-4-----")))
+    '(seq (grid (hats "x-----x-----x---"))
+          (grid (hats "x-x-x---x-x-x-x-"))
+          (grid (hats "x-2-x-x-x-2-x-2-"))
+          (grid (hats "2-4-4-4-6-4-----")))))
+
 (op plays (kind how climb bars) here
   (let ans-lead '(pocket 1.25 0.85 (their lead) (loop answer)))
   (let ans-bass '(pocket 1.2 0.9 (their low808) (loop answer)))
@@ -564,8 +594,8 @@
   (if (is kind 'build)
     '(lines
        ,@(if climb (pick '(lines (out 1 clap hats)) '(lines (out 2 clap hats)) '(lines (out 2 hats)) '(lines (breath 1))) '(lines))
-       (clap ,(trap-build-clap))
-       (hats ,(trap-build-hats))
+       (clap ,(atlanta-build-clap))
+       (hats ,(atlanta-build-hats))
        (keys (build 4 (loop (pulse comp-keys (low way))))))
   (if (is kind 'drop-1)
     ; Job 1: 808 & phrase-turning rolling hats out front — hook GONE!
