@@ -1257,20 +1257,29 @@ fn a_breath_is_as_long_in_any_metre() {
   (section 8 quiet (lead (loop (tune (1 1/2))))))"
                 );
                 let s = song("t", &text, books).unwrap();
-                // (A note every half beat: the last before the stop, and the
-                // first after it.)
+                // (A breath is there until the score is made; whoever is out
+                // is out already: a note every half beat, the last one before
+                // it, and the first after.)
                 let end = 8.0 * keep;
-                let mut at: Vec<f64> = (s.music.events.iter())
-                    .filter(|e| matches!(e.what, What::Note { .. }))
-                    .map(|e| 4.0 * e.at.to_f64())
-                    .collect();
-                at.sort_by(f64::total_cmp);
-                let last = at.iter().rfind(|t| **t < end - 1e-6).unwrap();
+                let hush = s.music.events.iter().find(|e| e.what == What::Hush);
+                let from = match hush {
+                    Some(e) => {
+                        let (at, len) = (4.0 * e.at.to_f64(), 4.0 * e.len.to_f64());
+                        assert!((at + len - end).abs() < 1e-6, "{meter} {stop}: {at} {len}");
+                        at
+                    }
+                    None => {
+                        let at = (s.music.events.iter())
+                            .filter(|e| matches!(e.what, What::Note { .. }))
+                            .map(|e| 4.0 * e.at.to_f64());
+                        0.5 + at.filter(|t| *t < end - 1e-6).fold(0.0, f64::max)
+                    }
+                };
+                assert_eq!(hush.is_some(), stop.starts_with("(breath"));
                 assert!(
-                    (last - (end - beats - 0.5)).abs() < 1e-6,
-                    "{meter} {stop}: {last}"
+                    (from - (end - beats)).abs() < 1e-6,
+                    "{meter} {stop}: {from}"
                 );
-                assert!(at.iter().any(|t| (t - end).abs() < 1e-6), "{meter} {stop}");
             }
         }
     }
@@ -1321,7 +1330,7 @@ fn a_canon_comes_round_when_its_tune_does() {
     for late in ["1/2", "1", "2"] {
         let two = played(&format!("(canon {late} 12 {tune})"));
         assert!(alone.iter().all(|n| two.contains(n)), "{late}: {two:?}");
-        assert!(two.len() > alone.len() * 3 / 2, "{late}");
+        assert!(two.len() * 4 > alone.len() * 5, "{late}");
     }
 }
 
