@@ -52,7 +52,8 @@
     '(loop war-blast))))))))
 ; Everyone on the crawl; in a march the fifths are struck with the feet.
 ; Three hard jobs: a switch strikes the crawl with the hands of its d-beat,
-; the wall gone and the bass on its feet; an assault hammers it with no bass at all; the finale is the first
+; the wall gone and the bass on its feet; an assault hammers it four bars with no
+; bass, which then comes in and holds; the finale is the first
 ; blast again under the printed crawl, the saw holding its fifths.
 (op plays (kind how) here
   (let feet '(pulse (struck kick (their drums)) (loop (low (low way)))))
@@ -71,7 +72,7 @@
   (if (is kind 'switch)
     '(lines (saw ,feet) (bass (pulse (struck kick (their drums)) (loop deep))) (drone (loop (low way))))
   (if (is kind 'assault)
-    '(lines (saw (loop (developed 8 theme))) (wall (band-under drums (loop theme))) (drone (loop (low way))))
+    '(lines (saw (loop (developed 8 theme))) (wall (band-under drums (loop theme))) (bass (enters 5 (loop (roots (low (low (low way))))))) (drone (loop (low way))))
   (if (is kind 'ride)
     '(lines (saw ,feet) (wall (loop (low way))) (bass (loop deep)))
   (if (is kind 'finale)

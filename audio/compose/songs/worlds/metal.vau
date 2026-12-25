@@ -71,7 +71,7 @@
 ; The riff is wherever the kick is. Three hard jobs: a switch turns the riff
 ; to tremolo on the blast over a bass that holds, and the lead says the theme
 ; plainly over the chopped tape of it; an assault falls to half the speed, the
-; riff in its feet, no bass, and the theme only in stabs; the finale brings the first groove home under the
+; riff in its feet, no bass for four bars and then a slow one, the theme only in stabs; the finale brings the first groove home under the
 ; printed theme whole, the lead answering it upside down.
 (op plays (kind how) here
   (let riff '(pulse (struck kick (their drums)) (loop (low (low way)))))
@@ -88,7 +88,7 @@
   (if (is kind 'switch)
     '(lines (guitars ,riff) (twin ,riff) (bass (loop (pulse "X---------------" deep))) (lead (loop theme)))
   (if (is kind 'assault)
-    '(lines (guitars ,riff) (twin ,riff))
+    '(lines (guitars ,riff) (twin ,riff) (bass (enters 5 (loop (pulse "X-------------x-" deep)))))
   (if (is kind 'finale)
     (if (is how 'home)
       '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop (high other-theme))) (held (loop (low way))))

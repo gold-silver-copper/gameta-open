@@ -141,6 +141,8 @@
               (within ,buzz (again ,lap (skip ,(- b buzz) ,whole)))) here))
 
 ; ---- Moves: (mv kind from len a b c), sixteenths of a bar ----
+; (The tape is cleared for a kick only where one plays: elsewhere a barrage
+; is the break's own stroke, hammered.)
 (op ed-how-of (mv whole there) here
   (let k (nth mv 1)) (let from (ed-field mv 2)) (let len (ed-field mv 3))
   (let a (ed-field mv 4)) (let b (ed-field mv 5)) (let c (ed-field mv 6))
@@ -156,7 +158,7 @@
   (if (is k 'gate) '(gate ,a ,b)
   (if (is k 'crush) '(crush ,a ,b)
   (if (is k 'cut) 'taken-out
-  (if (is k 'barrage) 'cleared
+  (if (is k 'barrage) (if (playing kick) 'cleared '(again 1/8))
   (if (is k 'swap) '(borrowed (skip ,(+ a (/ from 16)) ,whole))
   (if (is k 'stairs) '(stairs-in-stairs ,a)
   (if (is k 'slowing) 'stutters-slowing
