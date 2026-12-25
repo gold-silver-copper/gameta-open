@@ -1,7 +1,7 @@
 ; Gaze: a wall of major chords picked as fast as a wrist goes, high up,
 ; and one long line above it that takes its time. The drums blast under a
-; sky that hardly moves; the line is said, said again, climbs once to its
-; peak and comes home.
+; sky that hardly moves; the line is a few held notes, and which way it
+; drifts is the song's own.
 (op a-tempo () here (between 160 180))
 (op a-meter () here (pick 1 1 1 1 7/8))
 (op a-key () here '(key ,(pick 'e 'f# 'a 'd 'b 'g) ,(pick 'major 'lydian 'major 'major)))
@@ -12,10 +12,38 @@
   (let c '(,(pick 6 2 4) 2))
   (let d '(,(pick 5 4 2) 2 ,(pick 'seven 'major)))
   (pick '(chords ,a ,b ,c ,d) '(chords ,b ,c ,d ,a) '(chords ,c ,d ,a ,b) '(chords ,d ,a ,b ,c)))
-; The long line: slow notes, mostly rising, the last of each cell held.
+; The long line: slow notes that hang while the chords go by under them. It
+; drifts one of four ways, eight bars each, by steps, and holds longer the
+; further it has got. `r` is where it rests.
+;   swell    each breath begins where the last one ended: it never comes down
+;   tide     out a little and back, then far out and back
+;   hanging  one high note said over moving chords, let go of at the end
+;   sinking  from the top, a breath lower each time, and a look up as it ends
 (op gaze-rhythms () here
   '(rhythms (r 3 1 2 2) (r 2 2 3 1) (r 4 1 1 2) (r 2 2 2 2) (r 2 1 1 4) (r 3 1 1 3)))
-(op gaze-line () here (scene-line (pick 3 5 3 1) (gaze-rhythms) '(w 1 1 -1 2 0 1)))
+(op gaze-held () here '(rhythms (r 3 1 4) (r 2 2 4) (r 4 2 2) (r 6 1 1) (r 3 3 2) (r 1 2 5)))
+(op gaze-line (key) here
+  (let r (pick 1 3 5))
+  (let a (scene-one-of (gaze-rhythms)))
+  (let b (scene-one-of (gaze-held)))
+  (let k (scene-thrown 4 key))
+  (if (= k 1) (gaze-swell r a b) (if (= k 2) (gaze-tide r a b) (if (= k 3) (gaze-hanging r a b) (gaze-sinking r a b)))))
+(op gaze-swell (r a b) here
+  (let s (pick 1 2))
+  '(tune ,@(scene-cell a r (+ r 1) (+ r s) (+ r 1)) ,@(scene-cell a r (+ r 1) (+ r s) (+ r 1))
+         ,@(scene-cell b (+ r s) (+ r s 1) (+ r s 2)) ,@(scene-cell b (+ r s 2) (+ r s 3) (+ r s 4))))
+(op gaze-tide (r a b) here
+  (let far-out (+ r (pick 5 6)))
+  '(tune ,@(scene-cell a r (+ r 1) (+ r 2) r) ,@(scene-cell a r (+ r 1) (+ r 2) r)
+         (,(+ r (pick 2 3)) 4) (,(- far-out 1) 2) (,far-out 2) ,@(scene-cell b (- far-out 1) (+ r (pick 3 2)) (+ r 1))))
+(op gaze-hanging (r a b) here
+  (let h (+ r 4))
+  '(tune ,@(scene-cell a h (- h 1) h (- h 2)) ,@(scene-cell a h (- h 1) h (- h 2))
+         (,h 3) (,(+ h 1) 1) (,h 4) ,@(scene-cell b (- h 1) (- h 2) (+ r (pick 0 1)))))
+(op gaze-sinking (r a b) here
+  (let h (+ r 6))
+  '(tune ,@(scene-cell a h (- h 1) (- h 2) (- h 1)) ,@(scene-cell a (- h 2) (- h 3) (- h 4) (- h 3))
+         ,@(scene-cell a (- h 2) (- h 3) (- h 4) (- h 3)) ,@(scene-cell b (- h 6) (- h 5) (- h (pick 4 3)))))
 ; A quarter of a bar of the feet.
 (op gaze-cell () here (pick "----" "--x-" "x---" "-x--" "x-x-" "----"))
 (op themes () here
@@ -26,8 +54,8 @@
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
-    (phrase theme ,(gaze-line))
-    (phrase other-theme ,(gaze-line))
+    (phrase theme ,(gaze-line 9301))
+    (phrase other-theme ,(gaze-line 9302))
     (phrase deep (pulse ,beat (roots (low (low way)))))
     (phrase other-deep (pulse ,beat (roots (low (low other-way)))))
     (phrase tape (reel song-bpm 0.45 (lead theme)))
@@ -38,13 +66,13 @@
     (phrase gaze-float (reel song-bpm 0.3
       (grid (kick ,(pick "X---------------" "X---------x-----" "X-------------x-")) (snare ,(pick "--------X-------" "--------X------x")) (ride "x---x---x---x---"))))
     (phrase gaze-storm (reel song-bpm 0.2
-      (grid (kick "xxxxxxxxxxxxxxxx") (snare ,(pick "X---X---X---X---" "--x---x---x---x-" "x-x-x-x-x-x-x-x-")) (china "x-x-x-x-x-x-x-x-"))))))
+      (grid (kick "xxxxxxxxxxxxxxxx") (snare ,(pick "X---X---X---X---" "--x---x---x---x-" "x-x-x-x-x-x-x-x-")) (china "x---x---x---x---"))))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) (room ,(between -12 -6)))
     (wall ,(hire 'guitar 'scooped 'clean) (level ,(between 2 4)) (pan ,(pick -0.4 -0.55 -0.7)) (room ,(between -8 -3)))
     (sky ,(hire 'guitar 'clean 'scooped) (level ,(between 2 4)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
-    (bass bassgtr (level ,(between 3 5)) (room ,(between -20 -12)))
+    (bass bassgtr (level ,(between 7 8)) (room ,(between -20 -12)))
     (lead ,(hire 'violin 'lead-guitar 'flute 'viola) (level 4) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (held ,(hire 'air-pads 'pad 'tonewheels) (level ,(between -4 0)) (room -3))
     (deck tape-deck (level ,(between 0 2)) (room ,(between -8 -2)))))
@@ -56,7 +84,7 @@
   (if (is kind 'assault) '(loop gaze-storm)
   (if (is kind 'close) (if (is how 'fade) '(loop gaze-lift) 0)
     '(loop gaze-lift))))))))
-; The wall is the chords picked high and fast, wherever there are drums or
+; The wall is the chords picked fast, the sky the same an octave up, wherever there are drums or
 ; not; the line is said above it whole, or far off. Three hard jobs: a
 ; switch is the wall on the blast, its bass on the kick and the line said
 ; plainly; an assault is the wall in a storm, four bars with no
@@ -64,12 +92,13 @@
 ; ride's drums come home, the printed line above and the live one held half
 ; as fast under it.
 (op plays (kind how) here
-  (let wall '(loop (pulse "xxxxxxxxxxxxxxxx" (high way))))
-  (let sky '(loop (pulse "xxxxxxxxxxxxxxxx" (high (high way)))))
+  (let wall '(loop (pulse "xxxxxxxxxxxxxxxx" way)))
+  ; (The sky is behind it: softer, its top gone.)
+  (let sky '(loud -5 (dark 0.6 (loop (pulse "xxxxxxxxxxxxxxxx" (high way))))))
   (if (is kind 'open)
     (if (is how 'cold) '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (lead (loop theme)))
     (if (is how 'wall) '(lines (wall (build 4 ,wall)))
-      (if (is how 'alone) '(lines (lead (far theme))) '(lines (held (build 4 (loop way))) (lead (far theme))))))
+      (if (is how 'alone) '(lines (lead (far (loop theme)))) '(lines (held (build 4 (loop way))) (lead (far (loop theme)))))))
   (if (is kind 'relief)
     '(lines (held (loop way)) (wall (far (loop (phase ,(pick 5 7) 16 0 (high way))))) (lead (far (half-time theme))))
   (if (is kind 'bridge)
@@ -77,14 +106,14 @@
   (if (is kind 'close)
     (if (is how 'alone) '(lines (lead (leave 4 (far (loop theme)))))
     (if (is how 'wall) '(lines (wall (leave 4 ,wall)) (sky (leave 4 ,sky)))
-      '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (leave 4 theme)))))
+      '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (leave 4 (loop theme))))))
   (if (is kind 'switch)
     '(lines (wall (band-under drums ,wall)) (sky ,sky) (bass (pulse (struck kick (their drums)) (loop deep))) (lead (loop theme)))
   (if (is kind 'assault)
     '(lines (wall (band-under drums ,wall)) (sky (band-under drums ,sky)) (bass (enters 5 (loop (pulse "x-x-x-x-x-x-x-x-" (roots (low (low way))))))))
   (if (is kind 'finale)
     (if (is how 'home)
-      '(lines (wall ,wall) (sky ,sky) (bass (loop other-deep)) (held (loop other-way)) (lead (loop (high other-theme))))
+      '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop (high other-theme))))
       '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop (half-time theme)))))
   (if (is kind 'build)
     '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (far (loop theme))))
