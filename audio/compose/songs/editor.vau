@@ -654,11 +654,14 @@
 ; A tune on tape struck where `who`'s kick or snare is heard: a sixteenth
 ; of it each time, the rest silence. (The print goes round for as long as the
 ; section is: it is only as long as its tune.)
-(op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest 64))))
+(op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest (* 4 (the bars here))))))
+; (A bar of silence goes before it, struck once and let go: so there is
+; nothing before the first stroke either, nor where there is none.)
 (op stabs ('who 'print) here
   (let tape (eval '(their ,who) here))
+  (let whole (played '(loop ,print) here))
   (if (ed-silent tape) (rest (* 4 (the bars here)))
-    (where (struck (kick snare) tape) stab (step '(loop ,print) here))))
+    (skip 1 (where (join "x---------------|" (struck (kick snare) tape)) stab (step '(seq (rest 4) ,whole) here)))))
 
 ; ---- One order of changes, for anything ----
 ; Drawn once, written on the page: `(phrase changing ',(an-order))` (`changes` is a word already).

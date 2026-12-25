@@ -601,6 +601,36 @@ fn whoever_listens_plays_to_the_end_of_a_long_section() {
     }
 }
 
+/// The stabs are where the drums strike and nowhere else: not before a first
+/// stroke that comes late, and not at all where nothing is struck.
+#[test]
+fn a_stab_waits_for_a_stroke() {
+    for (kick, first) in [
+        ("----------------|------X---------", Some(1.375)),
+        ("----------------", None),
+    ] {
+        let text = format!(
+            "(use \"editor\")
+(phrase hook (tune (1 4) (3 4) (5 4) (4 4)))
+(phrase tape (reel 170 0.3 (lead hook)))
+(song t (bpm 170) (key d minor) (players (drums tight-kit) (lead cello) (deck tape-deck))
+  (section 8 full
+    (drums (reel 150 0.3 (grid (kick \"{kick}\") (hats \"x-x-x-x-x-x-x-x-\"))))
+    (lead (loop hook))
+    (deck (stabs drums tape))))"
+        );
+        let s = crate::vau::song("page", &text, books::shelf).unwrap_or_else(|e| panic!("{e}"));
+        let mut at: Vec<f64> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("deck"))
+            .filter(|e| matches!(e.what, What::Read(_)))
+            .map(|e| e.at.to_f64())
+            .collect();
+        at.sort_by(f64::total_cmp);
+        assert_eq!(at.first().copied(), first, "{kick}: {at:?}");
+        assert!(at.iter().all(|t| t.rem_euclid(2.0) == 1.375), "{at:?}");
+    }
+}
+
 /// And in the songs: whoever has a line in a drop of twelve bars or more is
 /// not gone by its last quarter.
 #[test]
