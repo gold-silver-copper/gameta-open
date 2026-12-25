@@ -595,18 +595,24 @@ mod tests {
 
     #[test]
     fn a_mid_bar_skip_fades_without_a_gap_or_old_voice_after_the_seek() {
-        let (mut host, engine) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
-        let stats = Stats::new(1.0);
-        let mut deck = crate::sound::Deck::new(engine, stats.clone(), RATE, |_| {});
-        let at = 1237;
-        host.seek_at(&test_song(0.5).song, EngineFrame(0), SongFrame(0))
+        let (host, engine) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+        let mut c = conducting();
+        c.host = host;
+        let mut deck = crate::sound::Deck::new(engine, c.stats.clone(), RATE, |_| {});
+        c.host
+            .seek_at(&test_song(0.5).song, EngineFrame(0), SongFrame(0))
             .unwrap();
-        host.seek_at(&test_song(-0.5).song, EngineFrame(at), SongFrame(0))
-            .unwrap();
-        stats.duck(at);
-        let mut out = [0.0; 4096];
+        c.route.ask(Ask::Next);
+        c.work.push(Ready {
+            tune: c.route.wanted().unwrap().station.tune,
+            written: test_song(-0.5),
+        });
+        let at = c.soon();
+        assert!(!at.is_multiple_of(synth::song::Q as u64));
+        c.land_if_ready();
+        let mut out = [0.0; 8192];
         deck.fill(&mut out);
-        for (k, pair) in out.chunks_exact(2).enumerate().skip(600) {
+        for (k, pair) in out.as_chunks::<2>().0.iter().enumerate().skip(600) {
             let expected = (0.5 * (at as f32 - k as f32) / 480.0).clamp(-0.5, 0.5);
             assert!(
                 (pair[0] - expected).abs() < 0.0001,
