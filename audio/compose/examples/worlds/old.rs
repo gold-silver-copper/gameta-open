@@ -4,6 +4,9 @@ use super::{Map, Quality, Result, Sample, Set, recall, shuffle};
 use ::reference as compose;
 use ::reference::pattern::{Genre, score::Bpm};
 include!("measure.rs");
+fn copied(_: &dyn std::any::Any) -> Option<Vec<(Q, Drum)>> {
+    None
+}
 // One composition repeated under every label. Change actual kit recipes and
 // chart tempo, never the notes. No score leaves the measuring program.
 fn impostors(s: &Score) -> Result<()> {

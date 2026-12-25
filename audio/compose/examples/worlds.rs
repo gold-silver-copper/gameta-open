@@ -5,6 +5,10 @@
 mod old;
 use compose::pattern::score::Stretch;
 include!("worlds/measure.rs");
+fn copied(any: &dyn std::any::Any) -> Option<Vec<(Q, Drum)>> {
+    let d = any.downcast_ref::<compose::pattern::score::Dubbed>()?;
+    Some(d.struck.iter().map(|s| (s.0, s.1)).collect())
+}
 use compose::vau::{
     self,
     read::{Form, Node, page, read},
@@ -157,7 +161,10 @@ fn main() -> Result<()> {
     for n in 500..560 {
         let piece = vau::piece("breakcore", n)?;
         let world = vau::style("breakcore", n).ok_or("no style on page")?;
-        b.add(&piece.score, world)?;
+        b.add(&piece.score, world.clone())?;
+        if let Some(x) = said(&piece.score)? {
+            println!("DIAG {n} {world}: {x}");
+        }
         probe(n, &piece.page, &piece.score, &mut tests)?;
     }
     b.report("vau");
@@ -176,6 +183,30 @@ fn main() -> Result<()> {
     );
     println!("Exact-mask probe cannot certify shared development on different clocks.");
     Ok(())
+}
+
+/// What each section's drums, bass and top do a bar (kick, snare, all drums,
+/// low, high), to see why a mark is missed. Measures nothing.
+fn said(s: &Score) -> Result<Option<String>> {
+    let trace = extract(s.parts())?;
+    let mut out = String::new();
+    for r in &s.chart.sections {
+        let (a, b) = (tick(r.span.from()), tick(r.span.to()));
+        let w = window(&trace.hits, a, b);
+        let bars = f64::from(b - a) / 16.;
+        let n = |f: &dyn Fn(i32) -> bool| w.iter().filter(|h| f(h.p)).count() as f64 / bars;
+        out += &format!(
+            "{:?}@{:.0}s:{:.0}/{:.0}/{:.0}/{:.0}/{:.0} ",
+            r.role,
+            f64::from(a) * 15. / s.chart.bpm.get(),
+            n(&|p| p == KICK),
+            n(&|p| p == SNARE),
+            n(&|p| p < 0),
+            n(&|p| (0..LOW).contains(&p)),
+            n(&|p| p >= LOW)
+        );
+    }
+    Ok(Some(out))
 }
 
 #[derive(Default, Clone, Copy)]

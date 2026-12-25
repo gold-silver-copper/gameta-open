@@ -90,6 +90,14 @@ fn notes(v: &dyn Voice, id: usize) -> Result<Vec<Hit>> {
         Band, Supersaws, Strings, Bars, PipePads, PipePedal, Pipes, Brass, Woodwind, FmSynth,
         WaveSynth, AcidSynth, Chip, Grand, Lutes, Hands, Tonewheels, Modelled, Choirs, Wobble, Pad
     );
+    // (Added for a tape copied onto a tape, which the frozen judge had not
+    // met: what is struck on it, as a kit's strokes are read above.)
+    if let Some(struck) = copied(any) {
+        return Ok(struck
+            .into_iter()
+            .map(|(at, d)| Hit::new(at, Q::sixteenths(1), drum(d), id))
+            .collect());
+    }
     Err("pitch-erased voice not handled".into())
 }
 #[derive(Default)]
