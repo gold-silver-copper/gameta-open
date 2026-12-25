@@ -781,3 +781,18 @@ fn a_build_and_an_ending_are_whole_in_any_metre() {
         assert_eq!(of("brake", 15).get(end - 4..), Some("x---"), "{meter}");
     }
 }
+
+/// A written list spliced into another leaves its first word behind; one
+/// that begins with no word is refused, not robbed of its first line.
+#[test]
+fn a_spliced_list_begins_with_a_word() {
+    let text = |list: &str| {
+        format!(
+            "(op two-of () here '(ways ,@'{list}))\n(song t (bpm 120) (key d minor) (players (lead cello)) (section 2 full (lead (for k (count (two-of)) (hold 1))))))"
+        )
+    };
+    crate::vau::song("page", &text("(lines (a 1) (b 2))"), books::shelf)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let e = crate::vau::song("page", &text("((a 1) (b 2))"), books::shelf).unwrap_err();
+    assert!(e.said.contains("begins with a word"), "{e}");
+}
