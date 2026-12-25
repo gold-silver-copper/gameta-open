@@ -70,8 +70,8 @@
     0.95)))))))))
 ; ---- The printed tape, in the editor's words ----
 ; The printed theme cut by the song's own hand, and struck where the
-; drums strike (the editor's words).
-(op scene-chopped ('m) here (step '(cuts cutting ,m) here))
+; drums strike (the editor's words), round and round for as long as the scene.
+(op scene-chopped ('m) here (step '(cuts cutting (loop ,m)) here))
 (op scene-stabbed ('m) here (step '(stabs drums ,m) here))
 ; ---- Development: one edit, the same places, whoever it is done to ----
 ; In a build the edits close in on the landing: a bar of it four bars out,

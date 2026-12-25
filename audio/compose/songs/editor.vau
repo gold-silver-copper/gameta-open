@@ -652,12 +652,13 @@
               (where (edits pitched tape) climbs (where (edits backwards tape) sinks (where (edits moved tape) stair (eval m here))))))))))))
 
 ; A tune on tape struck where `who`'s kick or snare is heard: a sixteenth
-; of it each time, the rest silence.
+; of it each time, the rest silence. (The print goes round for as long as the
+; section is: it is only as long as its tune.)
 (op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest 64))))
 (op stabs ('who 'print) here
   (let tape (eval '(their ,who) here))
   (if (ed-silent tape) (rest (* 4 (the bars here)))
-    (where (struck (kick snare) tape) stab (eval print here))))
+    (where (struck (kick snare) tape) stab (step '(loop ,print) here))))
 
 ; ---- One order of changes, for anything ----
 ; Drawn once, written on the page: `(phrase changing ',(an-order))` (`changes` is a word already).

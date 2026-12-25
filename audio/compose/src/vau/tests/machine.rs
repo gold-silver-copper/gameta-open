@@ -568,3 +568,73 @@ fn nobody_leaves_who_was_not_there() {
     }
     assert!(edges >= 10, "{edges}");
 }
+
+/// How many of a part's notes and heads begin from bar `from` to bar `to`.
+fn begun(song: &crate::vau::play::Song, who: &str, from: f64, to: f64) -> usize {
+    (song.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some(who))
+        .filter(|e| matches!(e.what, What::Note { .. } | What::Read(_)))
+        .filter(|e| (from - 1e-6..to - 1e-6).contains(&e.at.to_f64()))
+        .count()
+}
+
+/// A tune on tape is eight bars and a section may be sixteen: whoever listens
+/// to the drums there still plays in its last quarter.
+#[test]
+fn whoever_listens_plays_to_the_end_of_a_long_section() {
+    let text = "(use \"editor\") (use \"scene\")
+(phrase cutting '(ways roll stutter))
+(phrase hook (tune (1 4) (3 4) (5 4) (4 4) (2 4) (3 4) (6 4) (5 4)))
+(phrase way (chords (1 2) (6 2) (4 2) (5 2)))
+(phrase tape (reel 170 0.3 (lead hook)))
+(phrase amen (reel 150 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\"))))
+(song t (bpm 170) (key d minor) (seed 7)
+  (players (drums tight-kit) (kick gabber-kick) (bass 808-bass) (lead cello) (deck tape-deck) (other tape-deck))
+  (section 16 full
+    (drums (loop amen))
+    (kick (kick-under drums four (low (low (roots way)))))
+    (bass (sub-under drums (loop (low (low (roots way))))))
+    (lead (band-under drums (loop hook)))
+    (deck (scene-stabbed tape))
+    (other (scene-chopped tape))))";
+    let s = crate::vau::song("page", text, books::shelf).unwrap_or_else(|e| panic!("{e}"));
+    for who in ["kick", "bass", "lead", "deck", "other"] {
+        for quarter in 0..4 {
+            let from = f64::from(4 * quarter);
+            assert!(
+                begun(&s, who, from, from + 4.0) > 0,
+                "{who} from bar {from}"
+            );
+        }
+    }
+}
+
+/// And in the songs: whoever has a line in a drop of twelve bars or more is
+/// not gone by its last quarter.
+#[test]
+fn nobody_leaves_a_long_drop_early() {
+    let (mut lines, mut gone) = (0, Vec::new());
+    for h in heard_of(FLOWN) {
+        let bar = h.song.meter.to_f64();
+        for e in &h.song.music.events {
+            let What::Section { role, .. } = &e.what else {
+                continue;
+            };
+            let (at, len) = (e.at.to_f64(), e.len.to_f64());
+            if &**role != "full" || len < 12.0 * bar - 1e-6 {
+                continue;
+            }
+            for p in &h.song.players {
+                if begun(&h.song, &p.name, at, at + len) == 0 {
+                    continue;
+                }
+                lines += 1;
+                if begun(&h.song, &p.name, at + 0.75 * len, at + len) == 0 {
+                    gone.push(format!("{} {} bar {:.0}", h.number, p.name, at / bar + 1.0));
+                }
+            }
+        }
+    }
+    println!("{lines} lines, {} gone", gone.len());
+    assert!(lines >= 100 && gone.is_empty(), "{lines}: {gone:#?}");
+}
