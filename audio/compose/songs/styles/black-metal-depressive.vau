@@ -87,11 +87,11 @@
   (let wide (pick 0.3 0.45 0.6))
   '(players
     (drums ,(pick 'kit 'tight-kit) (level ,(between 4 6)) ,(some-skins) (feet 2) (room ,(between -12 -6)))
-    (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 2 4)) (pan ,(- 0 wide)) (room ,(between -12 -8)))
-    (wall ,(hire 'sludge 'thall 'scooped) (level ,(between -3 0)) (pan ,wide) (room -14))
+    (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 2 4)) (room ,(between -12 -8)))
+    ,@(at-both-hands (between -5 -2) wide -14)
     (bass bassgtr (level ,(between 3 5)) (room ,(between -18 -12)))
     (bow ,(hire 'lead-guitar 'cello 'viola 'picked-lead) (level ,(between 2 4)) (room ,(between -8 -2)) (echo ,(between -20 -12)))
-    (upper ,(hire 'clean 'clean-keys 'grand 'clean) (level ,(between -2 1)) (pan ,(pick 0.25 -0.25 0.4)) (room ,(between -6 -2)))
+    (upper ,(hire 'clean 'clean-keys 'grand 'clean) (level ,(between -2 1)) (pan ,(pick 0 0.05 -0.05)) (room ,(between -6 -2)))
     (held ,(hire 'dark-pads 'pipe-pad 'darkpad 'air-pads) (level ,(between -7 -4)) (room -4))))
 (op sections (bpm meter) here (scenes-in-bars meter))
 (op kit (kind) here
@@ -118,10 +118,10 @@
   (if (is kind 'lament)
     '(lines (guitars ,(placed pos '(loop tremolo))) (upper ,arps) (bass ,(pick struck-low '(loop low-end))) (bow ,howl))
   (if (is kind 'fall)
-    '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass ,struck-low))
+    '(lines (guitars ,(placed pos '(loop tremolo))) ,@(both '(loop low-wall)) (bass ,struck-low))
   ; Grief: the tune picked fast over the wall, the bass on the kick.
   (if (is kind 'grief)
-    '(lines (guitars ,(placed pos '(loop sung))) (bass ,(pick on-the-kick struck-low struck-low)) (wall (loop low-wall))
+    '(lines (guitars ,(placed pos '(loop sung))) (bass ,(pick on-the-kick struck-low struck-low)) ,@(both '(loop low-wall))
             ,@(pick '(lines (bow ,(placed pos '(loop (free theme))))) '(lines (held ,(placed pos '(loop (low way))))) '(lines)))
   ; Bare: no tune at all, only the wall and the floor.
   (if (is kind 'bare) '(lines (guitars (loop low-wall)) (bass ,on-the-kick))
@@ -129,7 +129,7 @@
   ; a bar behind and an octave down, so that one of them is always falling;
   ; everybody else over them.
   (if (is kind 'drown)
-    '(lines (guitars ,(placed pos '(loop (skip 8 sung)))) (wall ,(placed pos '(after 1 (loop (low (skip 8 sung)))))) (bass ,on-the-kick)
+    '(lines (guitars ,(placed pos '(loop (skip 8 sung)))) ,@(both (placed pos '(after 1 (loop (low (skip 8 sung)))))) (bass ,on-the-kick)
             (bow ,(placed pos '(loop (free (skip 8 theme))))) (held ,(placed pos '(loop (low way)))))
   ; Hollow: the clean guitar, the air, and the howl from far off answering it.
   (if (is kind 'hollow)
@@ -148,7 +148,7 @@
     ,@(pick '(s (scene alone open 0.3 4 home) (scene lament quiet 0.5 4 home))
             '(s (scene mourn open 0.34 8 home))
             '(s (scene wither open 0.3 8 home))
-            '(s (scene grief open 0.82 8 home)))
+            '(s (scene grief open 0.7 8 home)))
     ,@(pick '(s (scene lament quiet 0.57 8 home) (scene grief full 0.93 8 home))
             '(s (scene fall rise 0.66 4 home) (scene grief full 0.93 12 home))
             '(s (scene lament quiet 0.52 4 home) (scene bare full 0.84 4 home) (scene grief full 0.92 8 home)))

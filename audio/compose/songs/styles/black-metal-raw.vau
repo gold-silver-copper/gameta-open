@@ -88,8 +88,8 @@
   (let wide (pick 0.5 0.7 0.85))
   '(players
     (drums kit (level ,(between 5 7)) ,(some-skins) (feet 2) (room ,(between -10 -4)))
-    (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 3 5)) (pan ,(- 0 wide)) (room ,(between -10 -6)))
-    (wall ,(hire 'scooped 'sludge 'guitar) (level ,(between 1 3)) (pan ,wide) (room -10))
+    (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 3 5)) (room ,(between -10 -6)))
+    ,@(at-both-hands (between -1 1) wide -10)
     (bass bassgtr (level ,(between 3 5)) (room ,(between -14 -8)))
     (bow ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (room ,(between -10 -6)) (echo ,(between -22 -14)))))
 (op sections (bpm meter) here (scenes-in-bars meter))
@@ -103,12 +103,14 @@
   (if (is kind 'punk)
     (pick '(loop (seq (take 3 raw-punk) (take 1 raw-turn)))
           '(loop (seq (take 4 raw-punk) (take 3 raw-hammer) (take 1 raw-turn))))
+  (if (is kind 'thin) '(loop (seq (take 7 raw-blast) (take 1 raw-turn)))
+  (if (is kind 'scout) '(loop (seq (take 3 raw-punk) (take 1 raw-turn)))
   (if (is kind 'grind)
     (pick '(loop (seq (take 3 raw-march) (take 1 raw-turn)))
           '(loop (seq (take 4 raw-march) (take 3 raw-punk) (take 1 raw-turn))))
   (if (is kind 'crash) '(loop (seq (take 2 raw-punk) (take 5 raw-blast) (take 1 raw-turn)))
   (if (is kind 'return) '(loop (seq (take 4 raw-hammer) (take 3 raw-blast) (take 1 raw-turn)))
-    0))))))
+    0))))))))
 ; (Who howls the tune the guitars are picking howls it as they do, `free`,
 ; not moved onto the chord beside them.)
 (op plays (kind pos) here
@@ -117,18 +119,22 @@
   ; One guitar alone.
   (if (is kind 'alone) '(lines (guitars ,(pick '(loop riff) singing)))
   (if (is kind 'storm)
-    '(lines (guitars ,singing) (wall (loop low-wall)) (bass ,under-it)
+    '(lines (guitars ,singing) ,@(both '(loop low-wall)) (bass ,under-it)
             ,@(pick '(lines (bow ,(placed pos '(loop (free theme))))) '(lines)))
+  ; Before the band is there: the tune against the drums, or the riff with
+  ; nobody at either hand.
+  (if (is kind 'thin) '(lines (guitars ,singing))
+  (if (is kind 'scout) '(lines (guitars (loop riff)) (bass (loop deep)))
   ; Punk, and the grind: both guitars and the bass on the one riff.
-  (if (is kind 'punk) '(lines (guitars (loop riff)) (wall (loop riff)) (bass (loop deep)))
-  (if (is kind 'grind) '(lines (guitars (loop riff)) (wall (loop riff)) (bass (loop deep)))
-  (if (is kind 'crash) '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass ,under-it) (bow ,(placed pos '(loop theme))))
+  (if (is kind 'punk) '(lines (guitars (loop riff)) ,@(both '(loop riff)) (bass (loop deep)))
+  (if (is kind 'grind) '(lines (guitars (loop riff)) ,@(both '(loop riff)) (bass (loop deep)))
+  (if (is kind 'crash) '(lines (guitars ,(placed pos '(loop tremolo))) ,@(both '(loop low-wall)) (bass ,under-it) (bow ,(placed pos '(loop theme))))
   ; Howl: the drums gone, the tune over one guitar's picking.
   (if (is kind 'howl) '(lines (guitars ,(placed pos '(loop tremolo))) (bow ,(placed pos '(loop theme))))
   ; The return: the tune on both guitars, an octave apart, and howled.
   (if (is kind 'return)
-    '(lines (guitars ,singing) (wall ,(placed pos '(loop (low sung)))) (bass ,under-it) (bow ,(placed pos '(loop (free theme)))))
-    '(lines (guitars (leave 4 (loop riff))))))))))))
+    '(lines (guitars ,singing) ,@(both (placed pos '(loop (low sung)))) (bass ,under-it) (bow ,(placed pos '(loop (free theme)))))
+    '(lines (guitars (leave 4 (loop riff))))))))))))))
 ; Wide walks: out by one move and home by another, as far down as up, so
 ; that nobody ends at the top of their strings.
 (op walk (n) here
@@ -139,9 +145,9 @@
   (let away (pick 'away 'away 'gone))
   '(scenes
     ,@(pick '(s (scene alone open 0.3 8 home) (scene crash full 0.92 16 home))
-            '(s (scene storm open 0.86 16 home))
-            '(s (scene grind open 0.55 8 home) (scene storm full 0.92 16 home))
-            '(s (scene punk open 0.78 16 home)))
+            '(s (scene thin open 0.68 8 home) (scene storm full 0.92 8 home))
+            '(s (scene scout open 0.5 8 home) (scene storm full 0.92 16 home))
+            '(s (scene scout open 0.64 8 home) (scene crash full 0.9 8 home)))
     ,@(pick '(s (scene punk full 0.86 8 home) (scene storm full 0.95 16 home))
             '(s (scene grind full 0.8 16 home) (scene storm full 0.94 16 home))
             '(s (scene punk full 0.85 8 home) (scene grind full 0.8 8 home) (scene storm full 0.95 16 home)))

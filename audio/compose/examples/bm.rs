@@ -31,8 +31,92 @@ fn runs(notes: &[(i64, i32)], slots: i64) -> String {
     all.join(" ")
 }
 
+/// How much more (dB) there is on the left, from bar to bar.
+fn lean(x: &[f32], bpm: f64, from: f64, to: f64) -> f64 {
+    let rate = compose::pattern::lower::RATE as f32;
+    let at = |b: f64| 2 * compose::pattern::measure::frame(b, bpm, rate);
+    let part = x.get(at(from)..at(to).min(x.len())).unwrap_or(&[]);
+    let side = |k: usize| -> f64 {
+        let own = part.iter().skip(k).step_by(2);
+        own.map(|v| f64::from(*v).powi(2)).sum::<f64>().max(1e-12)
+    };
+    10.0 * (side(0) / side(1)).log10()
+}
+
+/// Each amp hard left against one that is hard right, playing the same.
+fn amps() {
+    for (what, line) in [
+        ("wall", "(low (low (tune (1+5+8 4))))"),
+        ("riff", "(low (low (tune (1+5+8 3) (2+6+9 1))))"),
+        ("tune", "(low (tune (5 2) (6 1) (5 1) (3 4)))"),
+        ("high", "(tune (5 2) (6 1) (5 1) (3 4))"),
+    ] {
+        for key in ["e", "a", "c#"] {
+            for amp in ["scooped", "sludge", "guitar", "thall", "baritone", "djent"] {
+                let text = format!(
+                    "(phrase p (pulse \"XxxxXxxxXxxxXxxx\" {line}))
+(song t (bpm 170) (key {key} minor) (players (wall {amp} (level 0) (pan -1) (room -40)) (mate {} (level 0) (pan 1) (room -40)))
+(section 8 full 0.9 (wall (loop p)) (mate (loop p))))",
+                    if amp == "guitar" { "scooped" } else { "guitar" }
+                );
+                let made = vau::score("t", &text, vau::shelf);
+                let got = made
+                    .and_then(|s| compose::pattern::measure::render(&s.0, 1.0).map_err(|e| e.0));
+                match got {
+                    Ok(x) => println!("AMP {what} {key} {amp}: {:+.1}", lean(&x, 170.0, 0.0, 8.0)),
+                    Err(e) => println!("AMP {what} {key} {amp}: {e}"),
+                }
+            }
+        }
+    }
+}
+
+/// Songs rendered: each section's loudness, and how far it leans left.
+fn sides(numbers: &[String]) {
+    let rate = compose::pattern::lower::RATE as f32;
+    for n in numbers.iter().filter_map(|n| n.parse::<u64>().ok()) {
+        let Ok(p) = vau::piece("black metal", n) else {
+            println!("REFUSED {n}");
+            continue;
+        };
+        let Ok(x) = compose::pattern::measure::render(&p.score, 2.0) else {
+            continue;
+        };
+        let bpm = p.score.chart.bpm.get();
+        let style = vau::style("black metal", n).unwrap_or_default();
+        println!(
+            "SIDES {n} {style} {:.1} LUFS",
+            dsp::measure::loudness(&x, rate)
+        );
+        for s in &p.score.chart.sections {
+            let (a, b) = (s.span.from().to_f64(), s.span.to().to_f64());
+            let mut who: BTreeSet<&str> = BTreeSet::new();
+            who.extend(
+                p.beats
+                    .iter()
+                    .filter(|z| z.at >= a && z.at < b)
+                    .map(|z| z.who.as_str()),
+            );
+            let loud = compose::pattern::measure::loudness(&x, rate, bpm, (a, b));
+            let who: Vec<&str> = who.into_iter().collect();
+            println!(
+                "  {:<9} {a:>5} {loud:>6.1} L-R {:+.1}  {}",
+                s.name,
+                lean(&x, bpm, a, b),
+                who.join(" ")
+            );
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
+    if a.first().is_some_and(|x| x == "amps") {
+        return amps();
+    }
+    if a.first().is_some_and(|x| x == "sides") {
+        return sides(&a);
+    }
     let n = |k: usize, d: u64| a.get(k).and_then(|x| x.parse().ok()).unwrap_or(d);
     let full = a.get(2).is_some_and(|x| x == "full");
     for number in n(0, 1)..=n(1, 1) {
