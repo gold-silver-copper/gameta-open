@@ -36,7 +36,7 @@
 
 (op melodic-half () here
   '(grid
-    (kick ,(kicks (pick 2 3) 'half))
+    (kick ,(kicks 2 'half))
     (snare ,(snares 'half))
     (hats ,(pick "x---x---x---x---" "x-o-x-o-x-o-x-o-" "x-x-x---x-x-x---" (ticks)))))
 
@@ -63,7 +63,7 @@
 ; Feet and hands all over the bar.
 (op melodic-rush-pat () here
   '(grid
-    (kick ,(kicks (pick 5 6 7) 'back))
+    (kick ,(kicks (pick 7 8) 'back))
     (snare ,(pick "----X--x-xx-X-xx" "--x-X--xX-x-X-x-" "x--xX--x--xxX--x"))
     (ride ,(pick "x-x-x-x-x-x-x-x-" "xx-xxx-xxx-xxx-x"))))
 
@@ -142,7 +142,7 @@
   (if (is kind 'switch)
     '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (pad (loop (low way))) (lead ,(melodic-sing)))
   (if (is kind 'assault)
-    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (loop (pulse "X-----x-----x---" way)))))
+    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (loop (pulse "X---------------|--------X-------" way)))))
   (if (is kind 'relief)
     '(lines (pad (moving 0.6 (loop (low way)))) (lead (far theme)))
   (if (is kind 'bridge)

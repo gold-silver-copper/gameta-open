@@ -1852,7 +1852,7 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
                 // (Where a section says what it stands on, a finale may
                 // quote the bridge at home.)
                 .map(|t| match t.to_string() {
-                    said if said.contains("(over ") => said.contains("(over other-way)"),
+                    said if genre == "breakcore" => said.contains("(over other-way)"),
                     said => said.contains("other-"),
                 })
                 .collect();

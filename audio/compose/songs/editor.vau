@@ -123,9 +123,9 @@
   (if (< most up) most (if (< up (- 0 most)) (- 0 most) up)))
 (op ed-rolled (len wanted ratio up there) here
   (let tonic (= (the chord there) 1))
-  (let n (if tonic wanted (ed-slower len wanted ratio there)))
+  (let n (ed-slower len wanted ratio there))
   (let ed-climb (ed-bounded up n))
-  (if (* (< 1 len) (* (= (the chord there) 1) (< (ed-last-stroke len n ratio) 1/25)))
+  (if (* (< 1 len) (* tonic (< (ed-last-stroke len wanted ratio) 1/25)))
     (ed-tuned-code n ratio ed-climb)
     '(roll ,n ,ratio ,ed-climb)))
 (op ed-tuned-code (n ratio ed-climb) here

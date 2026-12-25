@@ -41,7 +41,7 @@
 
 (op raggacore-steppers () here
   '(grid
-    (kick ,(kicks (pick 3 4 5) 'half))
+    (kick ,(kicks (pick 2 3) 'half))
     (snare ,(snares 'half))
     (ghost ,(pick "-----o-o---o-o--|---o---o---o-o--"
                   "---o-----o-o---o|-----o-o-----o--"
@@ -70,7 +70,7 @@
 ; Feet and hands all over the bar.
 (op raggacore-rush-pat () here
   '(grid
-    (kick ,(kicks (pick 6 7) 'back))
+    (kick ,(kicks (pick 7 8) 'back))
     (snare ,(pick "--x-X-xx--x-X-xx" "x--xX--xx--xX-x-" "xx--X-x-xx--X-xx"))
     (ride "x-xxx-xxx-xxx-xx")))
 
