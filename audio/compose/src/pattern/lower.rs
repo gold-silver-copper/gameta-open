@@ -424,6 +424,71 @@ impl Recordings {
         Ok(self.todo.is_empty())
     }
 
+    /// Record while the caller still wants the score. Independent takes
+    /// can use one helper if the process has a spare core; a dub must wait
+    /// for all its sources. A browser advances only in single slices.
+    pub fn record_while(&mut self, active: impl Fn() -> bool + Sync) -> Result<bool, Refused> {
+        while active() {
+            #[cfg(not(target_family = "wasm"))]
+            if self.recording.is_none() && self.todo.len() > 1 {
+                let budget = work::Budget::process();
+                if budget.turns() > 1 && self.pair(&budget, &active)? {
+                    continue;
+                }
+            }
+            if self.advance()? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn pair(
+        &mut self,
+        budget: &work::Budget,
+        active: &(impl Fn() -> bool + Sync),
+    ) -> Result<bool, Refused> {
+        let done = &self.done;
+        let independent = |take: &&Take| {
+            take.players.iter().all(|voice| {
+                voice
+                    .any()
+                    .downcast_ref::<Dubbed>()
+                    .is_none_or(|dub| done.find(&dub.tape.take).is_some())
+            })
+        };
+        let pair: Vec<_> = self
+            .todo
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| independent(t))
+            .take(2)
+            .collect();
+        if pair.len() < 2 {
+            return Ok(false);
+        }
+        let made = work::par_map(&pair, budget, |&(index, take)| {
+            let mut recording = begin(take, done)?;
+            while !recording.advance() {
+                if !active() {
+                    return Ok(None);
+                }
+            }
+            recording.finish().map(|r| Some((index, r))).map_err(taped)
+        });
+        // Remove later indices first. Even if the writer was cancelled,
+        // only whole recordings ever enter this score's table.
+        for result in made.into_iter().rev() {
+            if let Some((i, reel)) =
+                result.map_err(|_| Refused("recording worker stopped".into()))??
+            {
+                self.done.kept.push((self.todo.remove(i), Arc::new(reel)));
+            }
+        }
+        Ok(true)
+    }
+
     /// Lower the score with its completed reels. Keep at most the last
     /// [`KEPT`] takes between songs, however many this score needed.
     pub fn lower(

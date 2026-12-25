@@ -329,3 +329,21 @@ fn a_burst_ending_with_a_station_change_does_not_repeat_the_heard_genre() {
     assert_eq!(next.selection, Selection::Any);
     assert_ne!(next.tune.genre, Genre::B);
 }
+
+#[test]
+fn a_burst_that_misses_the_song_end_varies_against_the_fallback() {
+    let mut route = playing();
+    let fallback = route.successor().unwrap();
+    for _ in 0..3 {
+        route.ask(Ask::Next);
+    }
+    let prior = fallback.station.tune;
+    let selection = route.selection();
+    let asked = route.wanted().unwrap().station.tune;
+    assert_ne!(prior, asked);
+    assert_eq!(selection.kind(asked), selection.kind(prior));
+    route.commit(fallback);
+    route.hear();
+    let actual = route.wanted().unwrap().station.tune;
+    assert_ne!(selection.kind(actual), selection.kind(prior));
+}

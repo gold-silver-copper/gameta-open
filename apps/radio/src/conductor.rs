@@ -433,8 +433,10 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         }
         // Point of no return: this seek is in the engine's FIFO. No further
         // plan can be sent until its first audio is heard.
-        self.route.commit(target);
+        // Announce the dip before looking up any more styles: committing
+        // the route can itself have to read the next song's book.
         self.stats.duck(at);
+        self.route.commit(target);
         let view = Arc::new(written.sheet);
         let zero = at + written.song.latency();
         let length = (view.bars() * view.frames_per_bar()).round() as u64;

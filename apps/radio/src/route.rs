@@ -264,6 +264,13 @@ impl<B: Band> Route<B> {
     /// The engine has accepted a plan. It can no longer be replaced.
     pub fn commit(&mut self, target: Target<B>) {
         self.committed = Some(target);
+        // A natural ending can win while a manual burst is still being
+        // written. Compare that request with what will really play first.
+        if let Some(request) = &mut self.requested
+            && request.station.tune != target.station.tune
+        {
+            request.station = request.station.varied(Some(target.station.tune));
+        }
         self.successor = Some(Target::new(target.station.next(None, None), Reason::Ending));
     }
 

@@ -161,6 +161,7 @@ impl radio::Band for Selection {
 pub struct Plan {
     pub tune: Tune,
     piece: compose::vau::Piece,
+    layout: Option<(Page, u64)>,
     wrote: u64,
     takes: Option<Recordings>,
     recording: Duration,
@@ -174,6 +175,7 @@ impl Tune {
             tune: self,
             piece,
             wrote: began.elapsed().as_millis() as u64,
+            layout: None,
             takes: None,
             recording: Duration::ZERO,
         })
@@ -192,33 +194,44 @@ impl Tune {
 }
 
 impl Plan {
+    fn layout(&self) -> (Page, u64) {
+        let began = Instant::now();
+        let page = Page::of(self.tune, &self.piece);
+        (page, began.elapsed().as_millis() as u64)
+    }
+
     pub fn advance(
         &mut self,
         tapes: &mut Tapes,
         active: &AtomicBool,
     ) -> Result<Poll<radio::Written<Page>>, String> {
+        // Layout is another whole-page pass. On a browser give input and
+        // audio a turn after it, before committing to any recording.
+        if cfg!(target_family = "wasm") && self.layout.is_none() {
+            self.layout = Some(self.layout());
+            return Ok(Poll::Pending);
+        }
         let began = Instant::now();
         let takes = self
             .takes
             .get_or_insert_with(|| tapes.prepare(&self.piece.score));
-        while !takes.advance().map_err(|e| e.to_string())? {
-            if !active.load(Ordering::Acquire)
-                || (cfg!(target_family = "wasm") && began.elapsed() >= Duration::from_millis(5))
-            {
-                self.recording += began.elapsed();
-                return Ok(Poll::Pending);
-            }
-        }
+        let ready = takes
+            .record_while(|| {
+                active.load(Ordering::Acquire)
+                    && (!cfg!(target_family = "wasm") || began.elapsed() < Duration::from_millis(5))
+            })
+            .map_err(|e| e.to_string())?;
         self.recording += began.elapsed();
+        if !ready {
+            return Ok(Poll::Pending);
+        }
         self.finish(true, tapes).map(Poll::Ready)
     }
 
     fn finish(&mut self, scopes: bool, tapes: &mut Tapes) -> Result<radio::Written<Page>, String> {
         let tune = self.tune;
         let piece = &self.piece;
-        let clock = Instant::now();
-        let page = Page::of(tune, piece);
-        let sheet_ms = clock.elapsed().as_millis() as u64;
+        let (page, sheet_ms) = self.layout.take().unwrap_or_else(|| self.layout());
         let clock = Instant::now();
         let slots = scopes.then(|| crate::meter::slots_for(&piece.score, &page.players));
         let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
@@ -270,4 +283,18 @@ fn next_visits_the_whole_shelf_without_adjacent_repeats() {
         };
         assert_eq!(seen.len(), count, "{selection:?}: {seen:?}");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_interrupted_capture_cannot_publish_a_partial_reel() {
+    let piece = compose::vau::piece("breakcore", 58001).unwrap();
+    let mut tapes = Tapes::default();
+    let mut batch = tapes.prepare(&piece.score);
+    // A page turn can end partway through the first take. Cancellation on
+    // the next turn must not finish it, or poison the next request.
+    assert!(!batch.advance().unwrap());
+    assert!(!batch.record_while(|| false).unwrap());
+    assert!(batch.lower(&piece.score, None, &mut tapes).is_err());
+    assert!(!tapes.prepare(&piece.score).advance().unwrap());
 }
