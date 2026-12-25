@@ -73,6 +73,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("title", title),
     ("invent", invent),
     ("progress", progress),
+    ("voices", super::voices::voices),
     ("kicks", |ev, c, x, h| match x {
         [n, f] => {
             let (n, f) = (ev.whole(n, h)?.clamp(1, 8), feel(ev, f, h)?);

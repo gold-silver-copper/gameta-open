@@ -94,7 +94,7 @@
 ; as fast; an assault a rush; the finale the first break home. In the air
 ; after a drop there is hardly a drum.
 (op kit (kind how) here
-  (if (is kind 'open) (if (is how 'alone) 0 '(loop lolicore-groove))
+  (if (is kind 'open) (if (is how 'alone) 0 '(dark 0.6 (loop lolicore-groove)))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'switch) '(loop lolicore-stomp)
   (if (is kind 'assault) '(loop lolicore-rush)
