@@ -53,6 +53,12 @@
 ; among them; the loop is turned to start at one of them.
 (op stage-turned (all k) here
   '(chords ,@(each i (count all) (nth all (+ i k)))))
+; The chords of somewhere else: never home, so never the loop at home.
+(op stage-elsewhere () here
+  (pick '(chords (4 2) (,(pick 6 2) 2) (4 2) (5 2))
+        '(chords (6 2) (3 2) (4 2) (5 2))
+        '(chords (6 4) (,(pick 4 2) 2) (5 2))
+        '(chords (4 2) (5 2) (6 2) (,(pick 2 3) 2))))
 (op stage-loop (all) here (stage-turned all (between 0 (- (count all) 1))))
 ; ---- How hot a scene is ----
 ; No two songs' scenes of a kind quite as hot; and never a quarter, which

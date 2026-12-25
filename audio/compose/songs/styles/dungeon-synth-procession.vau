@@ -19,10 +19,9 @@
 (op themes () here
   (let steps '(w 1 -1 1 2 -1 0))
   (let way (stage-loop (proc-chords)))
-  (let other (stage-loop (proc-chords)))
   '(phrases
     (phrase way ,way)
-    (phrase other-way ,(if (is other way) '(chords (4 2) (6 2) (4 2) (5 2)) other))
+    (phrase other-way ,(stage-elsewhere))
     (phrase theme ,(stage-tune (pick 1 3 5) (proc-rhythms) steps 2))
     (phrase other-theme ,(stage-tune (pick 3 5) (proc-rhythms) steps 2))
     (phrase march (grid (timpani ,(pick "X-------x-------" "X-----x-X-------" "X---x---X---x---"))
@@ -55,7 +54,7 @@
             ,@(pick '(lines (bell (loop (roots (high way))))) '(lines (monks (loop (low way)))) '(lines)))
   (if (is kind 'chapel) '(lines (monks (loop (low way))) (organ (loop way)) (second (loop (half-time theme))))
   (if (is kind 'receding) '(lines (lead (leave 4 (loop (far theme)))) (organ (leave 4 (loop way))))
-    '(lines (bell (loop (roots (high way)))) (organ (far (loop way))))))))))
+    '(lines (bell (loop (roots (high way)))))))))))
 ; From far, nearer, passing; the chapel; again, and away.
 (op form () here
   (let away (pick 'away 'away 'gone))

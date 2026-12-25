@@ -23,10 +23,9 @@
 (op themes () here
   (let climbs '(w 1 -1 2 1 0 -1))
   (let way (stage-loop (atmo-chords)))
-  (let other (stage-loop (atmo-chords)))
   '(phrases
     (phrase way ,way)
-    (phrase other-way ,(if (is other way) '(chords (4 2) (6 2) (4 2) (5 2)) other))
+    (phrase other-way ,(stage-elsewhere))
     (phrase theme ,(stage-tune (pick 1 3 5) (atmo-rhythms) climbs 2))
     (phrase other-theme ,(stage-tune (pick 2 4) (atmo-rhythms) climbs 2))
     (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
@@ -60,7 +59,7 @@
     (0.32 drums (loop atmo-blast) (loop atmo-roll) (half-time (loop atmo-blast)) (loop atmo-sway))
     (0.3 guitars (loop sung) (loop tremolo) (loop (seq (take 4 sung) (take 4 tremolo))) (moving 0.6 (loop tremolo)))
     (0.5 wall (loop (low tremolo)) (loop (low way)) (loop (pulse "X-------X-------" (low way))))
-    (0.42 bass (loop (roots (low (low way)))) (loop (pulse "X-------x-------" (roots (low (low way))))) (loop (bottom (low way))))
+    (0.42 bass (loop (bottom (low way))) (loop (pulse "X-------x-------" (bottom (low way)))) (loop (pulse "X---x---X---x---" (bottom (low way)))))
     (0.22 bow (loop theme) (loop (tide theme)) (loop (half-time theme)))
     ; (The tune said again, high and a bar later, from further off.)
     (0.7 upper (loop (far (after 1 (high theme)))) (loop (far (high theme))) (loop (canon 1 12 (far theme))))

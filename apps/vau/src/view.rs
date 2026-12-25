@@ -116,6 +116,9 @@ pub struct Glow {
     pub ink: Option<u8>,
 }
 
+/// A row of the screen, and from which column to which.
+type Place = (u16, u16, u16);
+
 pub struct View {
     pub page: Arc<Page>,
     /// Where the sound card is in the song (bars).
@@ -145,7 +148,7 @@ pub struct View {
     pushed: (Vec<[i32; 2]>, u16),
     /// Where on the screen each player is playing from now (by ink): the row,
     /// and the columns of the line lit brightest in it.
-    places: Vec<Option<(u16, u16, u16)>>,
+    places: Vec<Option<Place>>,
     /// The page's place on the screen when last drawn.
     pub body: Rect,
     /// Where the quiet form timeline and per-player level ticks were drawn.
@@ -535,9 +538,8 @@ impl View {
 
     /// [`View::places`]: of the lines lit for a player the one with the
     /// deepest expression sounding, the first of those.
-    fn playing_from(&self, area: Rect) -> Vec<Option<(u16, u16, u16)>> {
-        let mut best: Vec<(u16, Option<(u16, u16, u16)>)> =
-            vec![(0, None); self.page.players.len()];
+    fn playing_from(&self, area: Rect) -> Vec<Option<Place>> {
+        let mut best: Vec<(u16, Option<Place>)> = vec![(0, None); self.page.players.len()];
         let r = self.body;
         let text = crate::draw::margin_at(&self.page, r) + GUTTER;
         for (y, row) in (r.y..r.bottom()).zip(self.rows.iter().skip(self.top())) {
@@ -656,8 +658,15 @@ impl View {
         let (said, word, color, p, fade) = match (now.landed(), &latest) {
             (Some(age), _) if age < 0.6 => {
                 let name = self.page.section(self.bar).unwrap_or("");
+                let name = name.split(' ').next().unwrap_or("");
                 let c = gpu::rgb(ink::TITLE);
-                (String::new(), name.to_owned(), c, 0.0, 1.0 - age / 0.6)
+                (
+                    String::new(),
+                    name.to_owned(),
+                    c,
+                    0.0,
+                    0.6 * (1.0 - age / 0.6),
+                )
             }
             (_, Some((said, s))) => {
                 let p = ((self.bar - s.from) / (s.to - s.from).max(1e-6)).clamp(0.0, 1.0);

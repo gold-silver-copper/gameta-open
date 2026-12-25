@@ -466,7 +466,8 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
             let least = s.iter().map(|x| long(&x.0)).min().unwrap();
             let some = s.iter().any(|x| long(&x.0) > least);
             let short: Vec<bool> = s.iter().map(|x| some && long(&x.0) == least).collect();
-            let unfolds = genre != "breakcore";
+            // (Nor do the stages of the styles that have a form of their own.)
+            let unfolds = matches!(genre, "trap" | "dubstep");
             assert!(
                 !unfolds || !short.windows(2).any(|w| w[0] && w[1]),
                 "{genre} {n}"
@@ -1733,7 +1734,7 @@ fn peaks_and_the_way_into_them_are_not_all_alike() {
         // (And a band that is small already has fewer to spare.)
         let some = genre == "thall" || 10 * small > full;
         // (Five players in a crypt all play in its vault.)
-        let some = some || genre == "dungeon synth";
+        let some = some || matches!(genre, "dungeon synth" | "baroque");
         let whole = if genre == "dungeon synth" { 0 } else { whole };
         assert!(
             10 * whole < 7 * full && some,

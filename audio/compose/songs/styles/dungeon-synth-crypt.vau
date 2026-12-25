@@ -19,10 +19,9 @@
 (op themes () here
   (let steps '(w -1 1 -1 0 2 -2))
   (let way (stage-loop (crypt-chords)))
-  (let other (stage-loop (crypt-chords)))
   '(phrases
     (phrase way ,way)
-    (phrase other-way ,(if (is other way) '(chords (4 4) (5 4)) other))
+    (phrase other-way ,(stage-elsewhere))
     (phrase theme ,(stage-tune (pick 1 5 3) (crypt-rhythms) steps 2))
     (phrase other-theme ,(stage-tune (pick 3 2) (crypt-rhythms) steps 2))
     (phrase crypt-toll (pulse ,(pick "X---------------|----------------" "X-------------x-|----------------" "X---------------") (roots (high way))))))

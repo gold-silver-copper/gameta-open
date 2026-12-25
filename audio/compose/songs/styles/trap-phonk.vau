@@ -26,8 +26,8 @@
   (let turned (pick 5 7 6 2))
   (pick '(chords (1 2) (,away-to 2) (1 2) (,turned 2))
         '(chords (1 3) (,away-to 1) (1 3) (,turned 1))
-        '(chords (1 4) (,away-to 2) (,turned 2))
-        '(chords (1 2) (,away-to 2) (1 3) (,turned 1))))
+        '(chords (,away-to 2) (1 2) (,turned 2) (1 2))
+        '(chords (,away-to 2) (,turned 2) (1 4))))
 
 ; Gritty lower-density straight-8th / swung Memphis hats (much sparser than Atlanta/Rage).
 (op phonk-hats () here
