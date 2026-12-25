@@ -628,6 +628,7 @@ pub(super) fn scored(
             .cloned()
             .collect();
         hush(&mut own, &hushes)?;
+        stop_tape(&mut own, &hushes, song.bpm)?;
         if p.chair == Kind::Bass {
             hush(&mut own, &stops)?;
         }
@@ -756,6 +757,29 @@ fn stops(m: &Music) -> Result<Vec<Span>, Refused> {
         }
     }
     Ok(out)
+}
+
+/// Whether a stop is short enough to shut the hall as well.
+fn sharp(s: &Span, bpm: u32) -> bool {
+    (s.to().to_f64() - s.from().to_f64()) * 240.0 / f64::from(bpm.max(1)) <= SHARP
+}
+
+/// Tape cut out of the stops the desk is not shut on.
+fn stop_tape(events: &mut Vec<Event>, spans: &[Span], bpm: u32) -> Result<(), Refused> {
+    for s in spans.iter().filter(|s| !sharp(s, bpm)) {
+        let mut kept = Vec::with_capacity(events.len() + 1);
+        for e in events.drain(..) {
+            let end = e.at.plus(e.len)?;
+            if !matches!(e.what, What::Read(_)) || end <= s.from() || e.at >= s.to() {
+                kept.push(e);
+            } else {
+                kept.extend(e.within(e.at, s.from())?);
+                kept.extend(e.within(s.to(), end)?);
+            }
+        }
+        *events = kept;
+    }
+    Ok(())
 }
 
 /// What sounds in a hush gone, and what sounds into it stopped.
@@ -963,13 +987,10 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
     if song.stage {
         d.stage = Some(synth::fx::desk::Staged::live());
     }
-    let secs = |s: &Span| (s.to().to_f64() - s.from().to_f64()) * 240.0 / f64::from(song.bpm);
-    let sharp: Vec<Span> = hushes
-        .iter()
-        .filter(|s| secs(s) <= SHARP)
-        .copied()
+    let short: Vec<Span> = (hushes.iter().copied())
+        .filter(|s| sharp(s, song.bpm))
         .collect();
-    let hushes = sharp.as_slice();
+    let hushes = short.as_slice();
     let of = |f: &dyn Fn(&Lean) -> (f32, f32)| leans.iter().map(f).collect::<Vec<_>>();
     let level = |l: &Lean| (l.level.0 - HEADROOM, l.level.1 - HEADROOM);
     d.level = ridden(plan, hushes, -90.0, &of(&level))?;
@@ -1799,6 +1820,21 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
 /// A kit's part as it was played, and what was struck when.
 type Drummed = (Voiced<Kit>, Vec<(Q, Mark)>);
 
+/// Whether a drummer is in the middle of something at sixteenth `step`: the
+/// written strokes (`asked`, in order) on either side are less than two
+/// beats apart.
+fn goes_on(asked: &[i64], step: i64) -> bool {
+    let next = asked.partition_point(|s| *s < step);
+    let after = asked.get(next);
+    if after == Some(&step) {
+        return true;
+    }
+    match (next.checked_sub(1).and_then(|k| asked.get(k)), after) {
+        (Some(a), Some(b)) => b - a < 8,
+        _ => false,
+    }
+}
+
 /// Where a machine that swings strikes what is written `at` (bars): the
 /// first sixteenth of every two is so much longer than the second (50: none),
 /// and what is struck inside one keeps its place in it.
@@ -1857,7 +1893,16 @@ fn drummed(
             afterimage(&mut written, retain);
         }
         let sixteenth = clock.sixteenth();
+        // (What the drummer adds of their own is between strokes that are
+        // written: where nobody asked for drums they sit still.)
+        let asked: Vec<i64> = written.iter().map(|s| s.step).collect();
+        // (And who is there for the hats alone has no snare.)
+        let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
+        let snares = written.iter().any(|s| snare(s.piece));
         for h in drummer.perform(&written, clock).played {
+            if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
+                continue;
+            }
             // (Never before its sixteenth: a tape is cut there.)
             let step = h.step.max(0);
             let late = (h.at / sixteenth - step as f64).clamp(0.0, 0.9);
@@ -2178,6 +2223,59 @@ mod attention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Where no drums are written none are played, whoever sits at the kit;
+    /// where they are, the drummer's own touches are still there.
+    #[test]
+    fn a_drummer_sits_still_where_nobody_drums() {
+        let (mut own, mut songs) = (0, 0);
+        for seed in 1..12 {
+            let text = format!(
+                "(phrase beat (grid (kick \"X-------X-------\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(song t (bpm 120) (key d minor) (seed {seed}) (players (drums kit) (lead cello))
+  (section 8 full (drums (loop beat)))
+  (section 8 still (lead (loop (tune (1 4) (3 4)))))
+  (section 8 full (drums (loop beat)) (breath 4)))"
+            );
+            let song = crate::vau::song("t", &text, crate::vau::shelf).unwrap();
+            let p = song.players.iter().find(|p| &*p.name == "drums").unwrap();
+            let Instrument::Kit(kit) = p.instrument else {
+                panic!("a kit");
+            };
+            let mut hits = song.music.events.clone();
+            hits.retain(|e| e.part.as_ref() == Some(&p.name));
+            hush(&mut hits, &hushes(&song.music).unwrap()).unwrap();
+            let clock = Clock::straight(120.0);
+            let (played, _) = drummed(p, kit, &hits, clock, song.seed).unwrap();
+            let still = |at: f64| (8.0..16.0).contains(&at) || at >= 23.0;
+            assert!(played.notes.iter().all(|n| !still(n.at.to_f64())), "{seed}");
+            own += played.notes.len().saturating_sub(hits.len());
+            songs += 1;
+        }
+        assert!(own > songs, "{own} touches in {songs} songs");
+    }
+
+    /// A long stop is one for the tape as well: nothing is read in it, and
+    /// what was cut is there again after it.
+    #[test]
+    fn a_long_stop_stops_the_tape() {
+        let text = "(phrase amen (reel 160 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\"))))
+(song t (bpm 160) (key d minor) (players (drums tight-kit))
+  (section 4 full (drums (loop amen)) (breath 4))
+  (section 4 full (drums (loop amen))))";
+        let song = crate::vau::song("t", text, crate::vau::shelf).unwrap();
+        let spans = hushes(&song.music).unwrap();
+        assert!(spans.iter().all(|s| !sharp(s, song.bpm)) && !spans.is_empty());
+        let mut own = song.music.events.clone();
+        own.retain(|e| matches!(e.what, What::Read(_)));
+        let whole = own.len();
+        stop_tape(&mut own, &spans, song.bpm).unwrap();
+        let ends = |e: &Event| e.at.plus(e.len).unwrap();
+        for s in &spans {
+            assert!(own.iter().all(|e| ends(e) <= s.from() || e.at >= s.to()));
+        }
+        assert!(own.len() < whole && own.iter().any(|e| e.at >= Q::bars(4)));
+    }
 
     /// A machine that swings plays the second of every two sixteenths late,
     /// never out of order, and on the beat what is on the beat.

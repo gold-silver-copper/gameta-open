@@ -665,9 +665,11 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
                 if heat(i) < heat(j) {
                     assert!(l.room >= m.room && l.echo >= m.echo && l.tail >= m.tail);
                 }
-                // As hot, as loud (a climb aside).
+                // As hot, as loud (a climb aside), among those that lead to the
+                // same hard section: under that they all stay.
                 let plain = |k: usize| form[k].0 != "full" && form[k].0 != "rise";
-                if plain(i) && plain(j) && heat(i) < heat(j) {
+                let next = |k: usize| hard.iter().find(|h| **h > k);
+                if plain(i) && plain(j) && next(i) == next(j) && heat(i) < heat(j) {
                     assert!(l.level.0 <= m.level.0, "{form:?} {i} {j}");
                 }
             }
@@ -679,6 +681,26 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
         }
     }
     assert!(formed >= 250, "only {formed} forms");
+}
+
+/// A drop is louder than what it drops from, however hot that is and however
+/// much louder its few players play.
+#[test]
+fn a_drop_is_louder_than_what_it_drops_from() {
+    let form = [
+        ("open", Some(1.0)),
+        ("full", None),
+        ("quiet", Some(0.9)),
+        ("full", None),
+    ];
+    for loud in [0.0, 2.0, 5.0] {
+        let own = |i: usize| if i % 2 == 0 { loud } else { 0.0 };
+        let leans = leaned(&form, &own).unwrap();
+        for i in [0, 2] {
+            let (before, drop) = (leans[i].level.1 + loud, leans[i + 1].level.0);
+            assert!(drop - before > 2.9, "{loud} {i}: {leans:?}");
+        }
+    }
 }
 
 #[test]
