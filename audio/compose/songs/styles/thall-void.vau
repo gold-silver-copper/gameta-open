@@ -58,7 +58,7 @@
   (if (is kind 'drone) '(lines (guitars (loop (pulse "X---------------|----------------" void-drone))) (held (loop (low way))))
   ; Before it all: the riff through a wall, and nothing under it.
   (if (is kind 'before) '(lines (guitars (far (loop (slowed riff)))) (held (far (loop (low way)))))
-  (if (is kind 'gasps) '(lines (guitars (loop (gasped riff))) (bass (loop (gasped deep))) (sub (loop (gasped deep))) (held (loop (low way))))
+  (if (is kind 'gasps) '(lines (guitars (loop (gasped riff))) (bass (loop (gasped deep))) (sub (loop (gasped deep))) (held (loop way)))
   ; Heavy: the riff, the floor, and the tune over it as it stands.
   (if (is kind 'heavy)
     '(lines (guitars (loop riff)) ,@floor-of (lead (loop (free line)))
