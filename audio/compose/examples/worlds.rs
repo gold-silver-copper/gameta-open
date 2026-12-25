@@ -171,6 +171,10 @@ fn main() -> Result<()> {
         if let Some(x) = said(&piece.score)? {
             println!("DIAG {n} {world}: {x}");
         }
+        if whole(&extract(piece.score.parts())?, false).is_none() {
+            let meter = piece.page.lines().find(|l| l.contains("(meter "));
+            println!("DIAG-WHOLE {n} {world}: {}", meter.unwrap_or("four").trim());
+        }
         probe(n, &piece.page, &piece.score, &mut tests)?;
     }
     b.report("vau");
