@@ -622,7 +622,8 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
     let expected = (song_sections(&p.page).iter())
         .map(|s| {
             let text = s.to_string();
-            text.matches("(free ").count()
+            // (A voice written to go with it is free too, and no entry.)
+            text.matches("(free ").count() - text.matches("(free (tune").count()
         })
         .sum();
     let mut all: Vec<(Q, f32)> = voices.iter().flat_map(|v| entries(v, &subject)).collect();
