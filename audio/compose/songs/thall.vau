@@ -46,8 +46,10 @@
                     (stretch 2 (take 1 (skip (- (* 4 k) 2) (eval m here)))))))
     ; Every other bar of it, each over two.
     (op slowed ('m) here (for k 4 (stretch 2 (take 1 (skip (* 2 (- k 1)) (eval m here))))))
-    ; Held back: a bar of it and a bar where it is not.
-    (op gasped ('m) here (for k 4 (seq (take 1 (skip (* 2 (- k 1)) (eval m here))) (rest 4))))))
+    ; Held back: half a bar of it, and the other half let go over the rest of two.
+    (op gasped ('m) here
+      (for k 4 (seq (take 1/2 (skip (* 2 (- k 1)) (eval m here)))
+                    (stretch 3 (take 1/2 (skip (- (* 2 k) 3/2) (eval m here)))))))))
 ; ---- Where the hand goes on the neck ----
 ; The riff's own chords: each of `way`, left for a beat `e` steps up and
 ; come back to, and at its end `f` steps up.
@@ -60,14 +62,14 @@
   (if (< n 2) '(g (,d ,(- n 1/4) open) (,(+ d f) 1/4 open))
     '(g (,d 3/4 open) (,(+ d e) 1/4 open) (,d ,(- n 3/2) open) (,(+ d f) 1/2 open))))
 ; ---- The breakdown's own riff ----
-; Four bars on the lowest string, more hole than hit: said, and said again
-; to another end.
+; Four bars on the lowest string, few strokes and each left to ring: said,
+; and said again to another end. (At half its pace a hole is twice as long.)
 (op a-slab () here
-  (let one (pick "X..X....X......." "X.....X.X......." "X..X..X........." "XX......X..X...." "X.......X.X....." "X--.....X--.X..."))
-  (join one (pick "X..............." "X..X............" "........X--....." "X.X.X..........." "......X...X....." "X---------......")
-        one (pick "X---------------" "....XXXX....X---" "XXXXXXXX....X---" "X-------X-------" "........X-------")))
+  (let one (pick "X..X....X------." "X.....X.X------." "X..X..X---------" "XX......X..X----" "X.......X.X-----" "X--.....X--.X---"))
+  (join one (pick "X-----------...." "X..X--------...." "....X---X-------" "X.X.X-------...." "......X...X-----" "X---------......")
+        one (pick "X---------------" "....XXXX....X---" "XXXXXXXX....X---" "X-------X-------" "....X-----------")))
 (op a-slab-hands () here
-  '(hands (snare ,(pick "--------X-------" "--------X-------" "----------------|--------X-------"))
+  '(hands (snare ,(pick "--------X-------" "--------X-------" "--------X-------|--------X---x---"))
     (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------" "X-------X-------|X---X---X---X---"))))
 ; Its three phrases: the guitars', the low end's and the feet's.
 (op slab-phrases (slab-text by e) here
