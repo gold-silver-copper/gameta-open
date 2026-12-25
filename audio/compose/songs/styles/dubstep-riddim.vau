@@ -239,7 +239,7 @@
        (growl (loop (seq (rest 12) (pulse ,gpat1 ,(dub-a1 'answer))
                          (rest 12) (bend -12 (pulse ,gpat2 ,(dub-a2 'answer))))))
        (held (loop (low way)))
-       (lead (loop voice)))
+       (lead ,(dub-finale-lead)))
   (if (is kind 'bridge)
     '(lines
        ,@(if (= into-drop 1) '(lines (out 4 held)) '(lines))
@@ -276,9 +276,9 @@
   (let c-how (pick 'alone 'strip 'strip 'fade 'fade 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 14 16 18))
-  (let d1 (pick 26 30 34))
-  (let d2 (pick 24 28 32))
-  (let d3 (pick 26 30 34))
+  (let d1 (pick 26 30 36))
+  (let d2 (pick 24 26 28))
+  (let d3 (pick 26 32 36))
   (let br (pick 14 16 18))
   (let c-s (pick 14 16 18))
   (pick

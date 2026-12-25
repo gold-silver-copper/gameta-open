@@ -35,6 +35,10 @@
         "X--x--X-X---X-x-|X--x--X-X---X---"
         "X-x-X-x-X-------|X-x-X---X-x-X---"
         "X---X---X-x-X-x-|X---X-x-X---X---"
+        "X-x-..X-X---X-x-|X-x-..X-X-x-X---"
+        "X---X-x-..X-X---|X---X-x-X---..X-"
+        "X-x-X---..X-x-X-|X-x-X---X-x-..X-"
+        "X-----x-X-x-X---|X-----x-X---X-x-"
         (euclid (pick 7 9 11) 16 0)))
 
 (op tearout-gun-pat () here
@@ -238,17 +242,17 @@
                          (bend -12 (pulse ,gpat2 ,(dub-a1 'answer))))))
        (lead (loop voice)))
   (if (is kind 'finale)
-    ; Job 3: payoff — kick-locked + gun-burst wub/growl returns AGAINST lead + harsh keys stabs + tape.
+    ; Job 3: payoff — kick-locked + gun-burst wub/growl returns AGAINST lifted lead + harsh keys + beat-4 tape.
     '(lines
        (drums ,(dub-land 'china '(loop (seq (take 7 (loop beat)) ,(tearout-fill)))))
        (sub ,(dub-sub-8 'sub-line 'sub-alt))
        (wub ,(tearout-wub-8 gpat2 ha))
        (growl ,(tearout-growl-8 gpat1 hb))
-       (lead (loop voice))
+       (lead ,(dub-finale-lead))
        (keys (loop (pulse ,spat way)))
        ,@(if (= (pick 0 1 1) 1)
-           (pick '(lines (tape (loop (seq (rest 12) (mangle 0.95 groove)))))
-                 '(lines (tape (loop (seq (rest 12) (ring ,(between 1 9) groove))))))
+           (pick '(lines (tape (loop (seq (rest 15) (take 1/4 (mangle 0.95 groove))))))
+                 '(lines (tape (loop (seq (rest 15) (take 1/4 (ring ,(between 1 9) groove)))))))
            '(lines)))
   (if (is kind 'bridge)
     '(lines
@@ -287,9 +291,9 @@
   (let c-how (pick 'alone 'strip 'strip 'fade 'cut 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 14 16 18))
-  (let d1 (pick 18 20 22))
-  (let d2 (pick 18 20 22))
-  (let d3 (pick 20 22 24))
+  (let d1 (pick 20 22 24))
+  (let d2 (pick 16 20 22))
+  (let d3 (pick 22 24 26))
   (let br (pick 14 16 18))
   (let c-s (pick 14 16 18))
   (pick

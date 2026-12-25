@@ -42,6 +42,13 @@ struct StyleStats {
     drop2_vs_drop1_diff_drums: usize,
     drop2_vs_drop1_diff_cast: usize,
     drop2_pairs: usize,
+    drops_mult8: usize,
+    finale_hottest: usize,
+    finale_lead_diff: usize,
+    finale_tape_bars: usize,
+    finale_tape_snare3: usize,
+    wg_sub_clashes: usize,
+    wg_sub_pairs: usize,
 }
 
 fn extract_phrase(page: &str, name: &str) -> String {
@@ -209,6 +216,9 @@ fn inspect_range(start: u64, end: u64, detail_per_style: usize) -> Result<(), St
             if role == "full" {
                 full_secs.push((a, b));
                 st.drops_total += 1;
+                if (b - a) % 8 == 0 {
+                    st.drops_mult8 += 1;
+                }
                 // Check bar `a` beat 1 landing (within first sixteenth of bar `a`)
                 let b1_beats = by_bar.get(a).map_or(&[][..], Vec::as_slice);
                 let has_kick = b1_beats
@@ -242,6 +252,31 @@ fn inspect_range(start: u64, end: u64, detail_per_style: usize) -> Result<(), St
                         .collect();
                     st.drop_wg_step_overlap += w_steps.intersection(&g_steps).count();
                     st.drop_wg_total_steps += w_steps.union(&g_steps).count();
+                    // Check semitone clashes between wub/growl and sounding sub in this bar
+                    let sub_pcs: Vec<i32> = bs
+                        .iter()
+                        .filter_map(|x| {
+                            if x.who == "sub" {
+                                if let Sound::Note(p) = x.what {
+                                    return Some((p.round() as i32).rem_euclid(12));
+                                }
+                            }
+                            None
+                        })
+                        .collect();
+                    if let Some(&sp) = sub_pcs.first() {
+                        for x in bs {
+                            if x.who == "wub" || x.who == "growl" {
+                                if let Sound::Note(p) = x.what {
+                                    let d = ((p.round() as i32) - sp).rem_euclid(12);
+                                    st.wg_sub_pairs += 1;
+                                    if d == 1 || d == 11 {
+                                        st.wg_sub_clashes += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
                     match (w, g) {
                         (true, false) => st.drop_wub_only_bars += 1,
                         (false, true) => st.drop_growl_only_bars += 1,
@@ -404,6 +439,51 @@ fn inspect_range(start: u64, end: u64, detail_per_style: usize) -> Result<(), St
             let d2 = bar_signature(by_bar.get(a2).map_or(&[][..], Vec::as_slice), a2, "drums");
             if d1 != d2 {
                 st.drop2_vs_drop1_diff_drums += 1;
+            }
+        }
+        // Finale heat rank, finale lead != drop-2 lead, and tape snare-on-3 check
+        let full_heats: Vec<f32> = secs.iter().filter(|s| s.2 == "full").map(|s| s.3).collect();
+        if full_heats.len() >= 3 {
+            let fin_h = *full_heats.last().unwrap();
+            if full_heats[..full_heats.len() - 1]
+                .iter()
+                .all(|&h| fin_h > h)
+            {
+                st.finale_hottest += 1;
+            }
+        }
+        if full_secs.len() >= 3 {
+            let (a2, b2) = full_secs[1];
+            let (af, bf) = *full_secs.last().unwrap();
+            let lead_sig = |a: usize, b: usize| -> String {
+                (a..(a + 8).min(b))
+                    .map(|bar| {
+                        bar_signature(by_bar.get(bar).map_or(&[][..], Vec::as_slice), bar, "lead")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("|")
+            };
+            if lead_sig(a2, b2) != lead_sig(af, bf) {
+                st.finale_lead_diff += 1;
+            }
+            let has_tape = (af..bf).any(|bar| {
+                by_bar
+                    .get(bar)
+                    .is_some_and(|bs| bs.iter().any(|x| x.who == "tape"))
+            });
+            if has_tape {
+                for bar in af..bf {
+                    st.finale_tape_bars += 1;
+                    let has_s3 = by_bar.get(bar).is_some_and(|bs| {
+                        bs.iter().any(|x| {
+                            x.what == Sound::Snare
+                                && (step_of(x.at - bar as f64) as isize - 8).abs() <= 2
+                        })
+                    });
+                    if has_s3 {
+                        st.finale_tape_snare3 += 1;
+                    }
+                }
             }
         }
 
@@ -667,6 +747,18 @@ fn inspect_range(start: u64, end: u64, detail_per_style: usize) -> Result<(), St
             st.melody_range_sum / mc,
             100.0 * st.melody_rest_sum / mc,
             st.melody_peak_bar_hist
+        );
+        println!(
+            "    breaker: mult8={}/{} fin_hot={}/{} fin_lead_diff={}/{} tape_snare3={}/{} wg_sub_clash={:.1}%",
+            st.drops_mult8,
+            st.drops_total,
+            st.finale_hottest,
+            st.songs,
+            st.finale_lead_diff,
+            st.songs,
+            st.finale_tape_snare3,
+            st.finale_tape_bars,
+            100.0 * st.wg_sub_clashes as f64 / st.wg_sub_pairs.max(1) as f64,
         );
         println!("    endings: {:?}", st.close_kinds);
     }

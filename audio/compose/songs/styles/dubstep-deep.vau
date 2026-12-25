@@ -211,7 +211,7 @@
        (wub ,(deep-wub-8 wpat2 wpat1))
        (keys (loop (seq (take 4 (pulse ,skank1 way)) (take 4 (skip 4 (pulse ,skank2 way))))))
        (held (moving 0.5 (loop (low way))))
-       (lead (loop voice)))
+       (lead ,(dub-finale-lead)))
   (if (is kind 'bridge)
     '(lines
        ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
@@ -250,10 +250,10 @@
   (let c-how (pick 'alone 'strip 'strip 'fade 'fade 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 20 24 28))
-  (let d1 (pick 24 28 32))
-  (let d2 (pick 20 24 28))
-  (let d3 (pick 24 28 32))
-  (let br (pick 20 24 28))
+  (let d1 (pick 24 26 28))
+  (let d2 (pick 18 24 26))
+  (let d3 (pick 24 26 28))
+  (let br (pick 20 24 26))
   (let c-s (pick 16 18 20))
   (pick
     '(scenes

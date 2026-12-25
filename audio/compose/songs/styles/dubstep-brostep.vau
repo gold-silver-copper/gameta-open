@@ -228,17 +228,17 @@
        (wub ,(dub-reply-8 (dub-c1 'call) (dub-c2 'call) wpat1 wpat2 hb))
        (lead (loop voice)))
   (if (is kind 'finale)
-    ; Job 3: payoff — beat + fills + evolving sub + wub/growl duel AGAINST lead + keys + tape.
+    ; Job 3: payoff — beat + fills + evolving sub + wub/growl duel AGAINST lifted lead + keys + beat-4 tape fills.
     '(lines
        (drums ,(dub-land 'crash '(loop (seq (take 7 (loop beat)) ,(brostep-fill)))))
        (sub ,(dub-sub-8 'sub-line 'sub-alt))
        (wub ,(dub-lead-8 (dub-c1 'call) (dub-c2 'call) wpat2 wpat1 ha))
        (growl ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) gpat2 gpat1 hb))
-       (lead (loop voice))
+       (lead ,(dub-finale-lead))
        (keys (loop (pulse ,kpat way)))
        ,@(if (= (pick 0 1 1) 1)
-           (pick '(lines (tape (loop (seq (rest 12) (mangle 0.85 groove)))))
-                 '(lines (tape (loop (ring ,(between 1 11) groove)))))
+           (pick '(lines (tape (loop (seq (rest 15) (take 1/4 (mangle 0.85 groove))))))
+                 '(lines (tape (loop (seq (rest 15) (take 1/4 (ring ,(between 1 11) groove)))))))
            '(lines)))
   (if (is kind 'bridge)
     '(lines
@@ -280,9 +280,9 @@
   (let c-how (pick 'alone 'strip 'strip 'fade 'fade 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 14 16 18 20))
-  (let d1 (pick 18 22 26))
-  (let d2 (pick 18 22 24))
-  (let d3 (pick 20 24 28))
+  (let d1 (pick 18 24 26))
+  (let d2 (pick 22 24 26))
+  (let d3 (pick 24 26 28))
   (let br (pick 14 18 22))
   (let c-s (pick 14 16 18))
   (pick

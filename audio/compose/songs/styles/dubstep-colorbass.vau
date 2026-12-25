@@ -103,6 +103,14 @@
     (snare ,(snares 'half))
     (ride "X-x-X-x-X-x-X-x-")))
 
+; Bright driving finale kit (distinct kicks, snares, and open hats from drop-1).
+(op color-fin-beat () here
+  '(grid
+    (kick ,(kicks (pick 3 4) 'half))
+    (snare ,(snares 'half))
+    (open ,(pick "--x---x---x---x-" "X---x---X---x---" "----x---..x-x---"))
+    (hats ,(ticks))))
+
 (op color-fill () here
   (pick '(grid (kick "X---X---X-------") (snare "--------X---X-XX") (hats "x-x-x-x-x-x-x---"))
         '(grid (kick "X-----x-X-------") (snare "--------X-x-XXXX") (ride "X-x-X-x---------"))
@@ -141,6 +149,7 @@
     (phrase other-answer ,(low-riff answer other))
     (phrase beat ,(color-beat))
     (phrase groove ,(color-groove))
+    (phrase fin-beat ,(color-fin-beat))
     (phrase sub-line (pulse ,spat1 (roots (low (low (low way))))))
     (phrase other-sub-line (pulse ,spat1 (roots (low (low (low other-way))))))
     (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
@@ -238,15 +247,15 @@
        (keys ,(color-keys-line kpat1 kpat2))
        (lead (loop voice)))
   (if (is kind 'finale)
-    ; Job 3: payoff — harmonic wub + growl duel returns WITH lead + varied sparkling keys + lush held pad.
+    ; Job 3: payoff — distinct driving fin-beat, sub-alt->sub-walk, radiant high held, lifted lead, keys & duel.
     '(lines
-       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop beat)) ,(color-fill)))))
-       (sub ,(dub-sub-8 'sub-line 'sub-alt))
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop fin-beat)) ,(color-fill)))))
+       (sub ,(dub-sub-8 'sub-alt 'sub-walk))
        (wub ,(color-wub-duel wpat2 wpat1 ha))
        (growl ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) gpat2 gpat1 hb))
-       (held (moving 0.8 (loop way)))
+       (held (high (moving 0.8 (loop way))))
        (keys ,(color-keys-line kpat2 kpat1))
-       (lead (loop voice)))
+       (lead ,(dub-finale-lead)))
   (if (is kind 'bridge)
     '(lines
        ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
@@ -285,9 +294,9 @@
   (let c-how (pick 'alone 'strip 'strip 'fade 'fade 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 16 20 24))
-  (let d1 (pick 18 22 26))
-  (let d2 (pick 18 22 26))
-  (let d3 (pick 20 24 28))
+  (let d1 (pick 22 24 26))
+  (let d2 (pick 16 22 26))
+  (let d3 (pick 24 26 28))
   (let br (pick 16 20 24))
   (let c-s (pick 14 18 20))
   (pick
