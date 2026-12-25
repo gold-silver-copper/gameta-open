@@ -237,8 +237,8 @@
        (lead ,(dub-finale-lead))
        (keys (loop (pulse ,kpat way)))
        ,@(if (= (pick 0 1 1) 1)
-           (pick '(lines (tape (loop (seq (rest 15) (take 1/4 (mangle 0.85 groove))))))
-                 '(lines (tape (loop (seq (rest 15) (take 1/4 (ring ,(between 1 11) groove)))))))
+           (pick '(lines (tape (loop (seq (rest 4) (take 1/2 (mangle 0.85 groove)) (rest 2) (take 1/2 (mangle 0.85 groove)) (rest 2) (take 1/2 (mangle 0.85 groove)) (rest 18)))))
+                 '(lines (tape (loop (seq (rest 4) (take 1/2 (ring ,(between 1 11) groove)) (rest 2) (take 1/2 (ring ,(between 1 11) groove)) (rest 2) (take 1/2 (ring ,(between 1 11) groove)) (rest 18))))))
            '(lines)))
   (if (is kind 'bridge)
     '(lines
