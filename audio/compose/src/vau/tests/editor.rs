@@ -394,25 +394,33 @@ fn all_moves(t: &Trial) -> Vec<Move> {
         .collect()
 }
 
-/// The laws a move keeps, or why not.
-fn broken(m: &Move) -> Option<&'static str> {
+/// The laws a move keeps in a bar `short` sixteenths under four beats, or why
+/// not. (What is after the half of a shorter bar comes so much sooner.)
+fn broken(m: &Move, short: i64) -> Option<&'static str> {
     let (f, t, k) = (m.from, m.to, m.kind);
-    if t > 16 || f < 0 || t <= f {
+    let end = 16 - short;
+    let on_beat = |at: i64| at % 4 == 0 || (at > 8 && (at + short) % 4 == 0);
+    if t > end || f < 0 || t <= f {
         return Some("past its bar");
     }
-    if matches!(k, "roll" | "backwards" | "brake") && t % 4 != 0 {
+    if matches!(k, "roll" | "backwards" | "brake") && !on_beat(t) {
         return Some("ends off the beat");
     }
-    if k == "brake" && t != 16 {
+    if k == "brake" && t != end {
         return Some("a brake not at the bar's end");
     }
-    if matches!(k, "gate" | "crush" | "loop" | "barrage") && f % 4 != 0 {
+    if matches!(k, "gate" | "crush" | "loop" | "barrage") && !on_beat(f) {
         return Some("starts off the beat");
     }
     if k == "stutter" && t - f > 4 {
         return Some("flutter for more than a beat");
     }
     None
+}
+
+/// How many sixteenths a song's bars are short of four beats.
+fn short_of(s: &Song) -> i64 {
+    16 - (16.0 * s.meter.to_f64()).round() as i64
 }
 
 // ---- Laws on small pages -------------------------------------------------
@@ -451,12 +459,35 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
                 secs: Vec::new(),
             };
             for m in all_moves(&t) {
-                assert_eq!(broken(&m), None, "{role} {seed}: {m:?}");
+                assert_eq!(broken(&m, short_of(&t.song)), None, "{role} {seed}: {m:?}");
                 kinds.insert(m.kind);
             }
         }
     }
     assert!(kinds.len() >= 12, "{kinds:?}");
+}
+
+/// The chords are eight bars; the kick under a drop of sixteen plays to its
+/// end, each bar on the root there is.
+#[test]
+fn the_kick_does_not_leave_a_long_drop() {
+    for feel in ["four", "gallop", "layer"] {
+        let body =
+            format!("(break (loop amen)) (kick (kick-under break {feel} (low (low (roots way)))))");
+        let s = song("page", &small("full", "full", 16, &body), shelf).unwrap();
+        let kick = notes(&of_part(&s, "kick"));
+        let bar = |b: i64| -> Vec<i64> {
+            (kick.iter())
+                .filter(|n| (n.0 / 16.0).floor() as i64 == 4 + b)
+                .map(|n| n.2 as i64)
+                .collect()
+        };
+        for b in 0..8 {
+            assert!(!bar(b).is_empty(), "{feel}: bar {b}");
+            assert_eq!(bar(b), bar(b + 8), "{feel}: bar {b}");
+        }
+        assert_ne!(bar(0), bar(2), "{feel}: another chord");
+    }
 }
 
 /// The break is cleared for a kick that is there; with none it goes on.
@@ -892,7 +923,7 @@ fn song_marks(t: &Trial, k: &mut Marks) {
         }
     }
     for m in &moves {
-        k.lawful.add(broken(m).is_none());
+        k.lawful.add(broken(m, short_of(&t.song)).is_none());
     }
     let mut hard_bars = 0;
     for s in t

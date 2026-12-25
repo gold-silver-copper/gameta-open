@@ -492,22 +492,31 @@
 (op ed-silent (tape) here (is (edits hole tape) (edits hole (rest (* 4 (the bars here))))))
 ; The steps of the mode a kick climbs by.
 (op ed-climb (k) here (ed-num-of '(ways 0 0 5 5 7 7 12 12 12 12 12 12 12 12 12 12) (/ (mod (- k 1) 16) 16)))
-; Sixteenths of `notes`, each a step higher.
-(op ed-climbing (notes) here
-  (for k (floor (* 16 (the bars here))) (take 1/16 (transpose (ed-climb k) (pulse "x" (eval notes here))))))
+; What `under-it`, played from `from` on, has here.
+(op ed-here-of (under-it from) here
+  (let since (- (the now here) from))
+  (through since (+ since (the bars here)) (eval under-it here)))
+; Sixteenths of the chord there is, each a step higher.
+(op ed-climbing (under-it from) here
+  (let since (- (the now here) from))
+  (let rung (played '(through ,since ,(+ since (the bars here)) ,under-it) here))
+  (for k (floor (* 16 (the bars here))) (take 1/16 (transpose (ed-climb k) (pulse "x" (eval rung here))))))
 
-; The kick, on the root: four on the floor, a gallop, or where the tape's
-; own kicks are; silent where the tape stops or is cut short, alone in a
-; barrage where it is cleared for half a bar or more, four on the floor where
-; it is gone for longer than one, climbing under a roll.
+; The kick, on the root, for as long as the section is: four on the floor, a
+; gallop, or where the tape's own kicks are; silent where the tape stops or is
+; cut short, alone in a barrage where it is cleared for half a bar or more,
+; four on the floor where it is gone for longer than one, climbing under a
+; roll.
 (op kick-under ('who 'feel 'notes) here
   (let tape (eval '(their ,who) here))
-  (let base (if (is feel 'layer) '(pulse ,(struck kick tape) ,notes)
-    '(pulse ,(if (is feel 'gallop) "X--xX--xX--xX--x" "X---X---X---X---") ,notes)))
+  (let under-it (played '(loop ,notes) here))
+  (let from (the now here))
+  (let base (if (is feel 'layer) '(pulse ,(struck kick tape) ,under-it)
+    '(pulse ,(if (is feel 'gallop) "X--xX--xX--xX--x" "X---X---X---X---") ,under-it)))
   (let hole (vau ('m) there
     (if (< (the bars there) 1/2) (rest (* 4 (the bars there)))
-      (if (< 1 (the bars there)) (pulse "X---X---X---X---" (eval notes there)) (ed-climbing notes)))))
-  (let rolls (vau ('m) there (if (< (the bars there) 1/4) (eval m there) (ed-climbing notes))))
+      (if (< 1 (the bars there)) (pulse "X---X---X---X---" (ed-here-of under-it from)) (ed-climbing under-it from)))))
+  (let rolls (vau ('m) there (if (< (the bars there) 1/4) (eval m there) (ed-climbing under-it from))))
   (if (ed-silent tape) (eval base here)
     (where (edits hole tape) hole
       (where (edits brake tape) taken-out
