@@ -174,11 +174,12 @@
   (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
   (nth opts (if (< (count opts) idx) (count opts) idx)))
 
+; (Never a flight of stairs in a drop: the song's own hand is at work in that bar.)
 (op cut (kind) here
   (if (is kind 'build) (melodic-cut-of 11 '(ways staircase (again 1/8) (roll 5 0.85 0) (roll 6 0.8 0)))
   (if (is kind 'assault) (melodic-cut-of 23 '(ways staircase cycle (again 1/16) backwards))
-  (if (is kind 'switch) (melodic-cut-of 37 '(ways cycle staircase backwards (again 1/8)))
-    (melodic-cut-of 53 '(ways cycle backwards (again 1/8) staircase))))))
+  (if (is kind 'switch) (melodic-cut-of 37 '(ways cycle (again 1/16) backwards (again 1/8)))
+    (melodic-cut-of 53 '(ways cycle backwards (again 1/8) (roll 5 0.85 0)))))))
 
 ; Compositional form: lush opening, a drop, breathing, a lyrical climax.
 ; Soon a first drop, and air right after it; then the other kind of drop,

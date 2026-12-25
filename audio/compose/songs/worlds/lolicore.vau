@@ -168,10 +168,11 @@
   (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
   (nth opts (if (< (count opts) idx) (count opts) idx)))
 
+; (Never a flight of stairs in a drop: the song's own hand is at work in that bar.)
 (op cut (kind) here
   (if (is kind 'build) (lolicore-cut-of 11 '(ways (roll 8 0.85 0) (again 1/16) (stutter 8) (roll 6 0.82 0)))
   (if (is kind 'assault) (lolicore-cut-of 23 '(ways (roll 8 0.85 0) (stutter 8) staircase (again 1/16)))
-  (if (is kind 'switch) (lolicore-cut-of 37 '(ways staircase (again 1/16) (stutter 4) (roll 6 0.82 0)))
+  (if (is kind 'switch) (lolicore-cut-of 37 '(ways cycle (again 1/16) (stutter 4) (roll 6 0.82 0)))
     (lolicore-cut-of 53 '(ways (roll 6 0.85 0) cycle backwards (again 1/16)))))))
 
 ; Compositional form: the hook first, straight in.
