@@ -165,7 +165,7 @@ fn heard_player_audit() {
     use crate::vau::{music::What, play};
     use synth::instruments::node;
     for g in vau::GENRES {
-        for n in 61000..61040 {
+        for n in 61000..61100 {
             let style = vau::style(g, n).unwrap();
             let tag = format!("{style} {n}");
             let page = vau::page(g, n).unwrap();
@@ -182,7 +182,14 @@ fn heard_player_audit() {
             let get = |name: &str| {
                 let p = song.players.iter().find(|p| &*p.name == name).unwrap();
                 let line = page.lines().nth(p.at.line as usize - 1).unwrap();
-                let inst = line.split_whitespace().nth(1).unwrap_or("?");
+                let inst = line
+                    .split(&format!("({name} "))
+                    .nth(1)
+                    .unwrap_or(line)
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("?")
+                    .trim_end_matches(')');
                 format!("{tag} {name} {inst}")
             };
             for (name, r, low, line) in play::REACHED.lock().unwrap().iter() {
@@ -200,13 +207,14 @@ fn heard_player_audit() {
                 }
                 if !changed.is_empty() {
                     println!(
-                        "fold {} {r:?} n={} out={} changed={} {:?} {:?}",
+                        "fold {} {r:?} n={} out={} changed={} {:?} {:?} in={:?}",
                         get(name),
                         line.len(),
                         out.len(),
                         changed.len(),
                         out.first(),
-                        changed.first()
+                        changed.first(),
+                        changed.iter().find(|(_, p, _)| (r.0..=r.1).contains(p))
                     );
                 }
             }
@@ -284,13 +292,29 @@ fn heard_player_audit() {
                 }
                 notes.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let chord = notes.array_windows().find(|[a, b]| a.0 == b.0);
-                println!(
-                    "seat {tag} {} {:?} {parts:?} chord={chord:?} bend={} {:?}",
-                    notes.len(),
-                    notes.first(),
-                    bends.len(),
-                    bends.first()
-                );
+                let overlapping = notes
+                    .array_windows()
+                    .find(|[a, b]| a.0 < b.0 && a.0 + a.1 > b.0 + 1e-5);
+                if let Some(overlap) = overlapping {
+                    println!("overlap {tag} {overlap:?}");
+                }
+                if let Some([a, _]) = chord {
+                    let pitches = notes
+                        .iter()
+                        .filter(|x| x.0 == a.0)
+                        .map(|x| x.2)
+                        .collect::<Vec<_>>();
+                    println!("chord {tag} {} {pitches:?} {parts:?}", a.0);
+                }
+                if !bends.is_empty() || parts.iter().map(|(_, n)| n).sum::<usize>() != notes.len() {
+                    println!(
+                        "seat {tag} {} {:?} {parts:?} chord={chord:?} bend={} {:?}",
+                        notes.len(),
+                        notes.first(),
+                        bends.len(),
+                        bends.first()
+                    );
+                }
             }
             for (k, key) in ["bend", "accent", "short", "joined"].iter().enumerate() {
                 let mut erased = song.clone();
