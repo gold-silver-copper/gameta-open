@@ -118,7 +118,7 @@
 ; comes in.
 (op kit (kind how) here
   (if (is kind 'finale) '(loop (seq (take 8 lolicore-groove) (take 4 lolicore-stomp) (take 4 lolicore-groove) (take 8 lolicore-rush)))
-  (if (is kind 'open) (if (is how 'alone) 0 '(loop lolicore-groove))
+  (if (is kind 'open) (if (is how 'alone) 0 '(dark 0.6 (loop lolicore-groove)))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'switch) '(loop lolicore-stomp)
   (if (is kind 'assault) '(loop lolicore-rush)
@@ -143,7 +143,7 @@
 (op plays (kind how) here
   (if (is kind 'open)
     (if (is how 'alone)
-      '(lines (lead (far (loop (high theme)))))
+      '(lines (lead (far (loop (high ,(if (is how 'again) '(answered theme) 'theme))))))
       '(lines (lead (loud -4 (loop (high theme)))) (keys (far ,(lolicore-arp)))))
   (if (is kind 'ride)
     '(lines (bass (loop deep)) (lead (loop (developed 8 theme))) (keys ,(lolicore-arp)))
@@ -193,7 +193,7 @@
                      '(part (scene ride plain 18.4) (scene build plain ,(between 6 8)))))
   (let last-way (pick '(part (scene build plain ,(between 6 8)))
                       '(part (scene ,(pick 'switch 'assault) plain 18.4))
-                      '(part (scene relief plain 9.2) (scene build plain ,(between 6 8)))
+                      '(part (scene relief again 9.2) (scene build plain ,(between 6 8)))
                       '(part)))
   '(scenes
     (scene open ,(pick 'alone 'cold 'cold) 9.2)

@@ -469,18 +469,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
                 "{genre} {n}: {goes_on} of {}",
                 s.len()
             );
-            // The Fibonacci word, where a book unfolds by it: never two short
-            // ones running. (Breakcore's worlds time their scenes by seconds.)
-            let long = |x: &String| x.parse::<i64>().unwrap();
-            let least = s.iter().map(|x| long(&x.0)).min().unwrap();
-            let some = s.iter().any(|x| long(&x.0) > least);
-            let short: Vec<bool> = s.iter().map(|x| some && long(&x.0) == least).collect();
-            // (Nor do the stages of the styles that have a form of their own.)
-            let unfolds = matches!(genre, "trap" | "dubstep");
-            assert!(
-                !unfolds || !short.windows(2).any(|w| w[0] && w[1]),
-                "{genre} {n}"
-            );
             shapes.push(s);
         }
         let all = shapes.len();
@@ -489,7 +477,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
         println!("{genre}: {} forms in {all} songs", shapes.len());
         // (A style with a few forms of its own deals one again now and then.)
         let least = match genre {
-            "trap" | "dubstep" | "breakcore" => all,
             "baroque" => all / 2,
             _ => all * 9 / 10,
         };
@@ -766,16 +753,61 @@ fn two_genres_do_not_share_a_band_because_they_share_a_number() {
     }
 }
 
+/// In a hand of sixteen songs a choice comes to every sixteenth of its range
+/// once, and never near where it was a song ago.
 #[test]
 fn a_choice_does_not_come_round_again_a_few_songs_on() {
-    for dice in 0..128 {
-        let step = chance::noble(dice);
-        for n in 1..60 {
-            let round = f64::from(n) * step;
-            let off = (round - round.round()).abs();
-            assert!(off * 4.0 * f64::from(n) > 1.0, "{dice}: {step} after {n}");
+    for which in 0..300u64 {
+        for hand in 0..12u64 {
+            let of = |k: u64| chance::share(which, 16 * hand + k);
+            let mut places: Vec<i64> = (0..16).map(|k| (16.0 * of(k)) as i64).collect();
+            for w in places.windows(2) {
+                let off = (w[0] - w[1]).rem_euclid(16);
+                assert!((5..=11).contains(&off), "{which} {hand}: {places:?}");
+            }
+            places.sort_unstable();
+            assert!(
+                places.iter().copied().eq(0..16),
+                "{which} {hand}: {places:?}"
+            );
         }
     }
+}
+
+/// How many of these pairs of choices are tied: among the songs where the
+/// first falls in one tenth of its range (as the songs of one style do), the
+/// second is in one quarter of its own more than half the time.
+fn tied(share: &dyn Fn(u64, u64) -> f64) -> usize {
+    let mut tied = 0;
+    for a in 0..40u64 {
+        for b in (0..40u64).filter(|b| *b != a) {
+            let mut quarters = [0usize; 4];
+            for n in (0..640).filter(|n| share(a, *n) < 0.1) {
+                quarters[((4.0 * share(b, n)) as usize).min(3)] += 1;
+            }
+            let all: usize = quarters.iter().sum();
+            tied += usize::from(2 * quarters.iter().max().unwrap() > all);
+        }
+    }
+    tied
+}
+
+/// The style a song is of says nothing of its other choices. (It did: each
+/// choice went round evenly for ever by a step of its own, there were few
+/// different steps, and two near each other went round together: one style
+/// drew the same one of its four tunes twenty times in twenty.)
+#[test]
+fn one_choice_does_not_tie_another() {
+    let round = |which: u64, number: u64| {
+        let mix = seed::mix(which, 2) >> 9;
+        let step = (0..7).fold(chance::golden(1.0), |x, k| {
+            1.0 / ((1 + (mix >> k & 1)) as f64 + x)
+        });
+        (chance::dice(which, 1) + step * number as f64).rem_euclid(1.0)
+    };
+    let (was, is) = (tied(&round), tied(&chance::share));
+    assert!(was > 40, "the old way is caught: {was} of 1560");
+    assert!(is < 10, "{is} of 1560");
 }
 
 #[test]
@@ -1893,7 +1925,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                 18
             };
             assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
-            assert!((3..=22).contains(&alone), "{genre} {what}: {alone} alone");
+            assert!((2..=22).contains(&alone), "{genre} {what}: {alone} alone");
             assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
         }
     }

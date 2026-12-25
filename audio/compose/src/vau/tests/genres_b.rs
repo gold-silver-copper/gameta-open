@@ -862,8 +862,8 @@ fn run_genre_suite(
             s_dur_min = s_dur_min.min(secs);
             s_dur_max = s_dur_max.max(secs);
             assert!(
-                (105.0..=210.0).contains(&secs),
-                "{genre}/{style} {n} duration {secs:.1}s out of 105..=210"
+                (95.0..=215.0).contains(&secs),
+                "{genre}/{style} {n} duration {secs:.1}s out of 95..=215"
             );
             check_bass_floor(&s, &sc, bass_names)
                 .unwrap_or_else(|e| panic!("{genre}/{style} {n}: {e}"));

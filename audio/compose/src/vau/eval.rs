@@ -525,9 +525,7 @@ impl Eval {
         Ok(())
     }
 
-    /// The next number by chance, 0..1.
-    /// Each thing drawn goes round by its own share from one number to the
-    /// next, between two and three fifths: neighbours are never alike.
+    /// The next number by chance, 0..1 (see [`super::chance::share`]).
     pub fn draw(&mut self, call: &Node) -> f64 {
         // (Each choice draws from its own, known by how it is written: a
         // choice added to a book moves none of the others.)
@@ -540,14 +538,7 @@ impl Eval {
         let place = seed::mix(self.book, seed::from_text(&by));
         let nth = self.drawn.entry(by).or_insert(0);
         *nth += 1;
-        let which = seed::mix(place, *nth);
-        // (Round the circle in 64-bit fixed point, which wraps as a circle
-        // does: a song far along goes as far round as a near one.)
-        const WHOLE: f64 = 18_446_744_073_709_551_616.0;
-        let step = (super::chance::noble(seed::mix(which, 2) >> 9) * WHOLE) as u64;
-        let own = seed::mix(0x5EED ^ 1 << 32, which);
-        let phase = own.wrapping_add(self.number.wrapping_mul(step));
-        (phase >> 11) as f64 / (1u64 << 53) as f64
+        super::chance::share(seed::mix(place, *nth), self.number)
     }
 
     /// The light of a note `node` writes, if it is on the page.

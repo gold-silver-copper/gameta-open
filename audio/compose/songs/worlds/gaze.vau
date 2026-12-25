@@ -56,8 +56,8 @@
     (phrase other-way ,other)
     (phrase theme ,(gaze-line 9301))
     (phrase other-theme ,(gaze-line 9302))
-    (phrase deep (pulse ,beat (roots (low (low way)))))
-    (phrase other-deep (pulse ,beat (roots (low (low other-way)))))
+    (phrase deep (pulse ,beat (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,beat (roots (low (low (low other-way))))))
     (phrase tape (reel song-bpm 0.45 (lead theme)))
     (phrase gaze-blast (reel song-bpm 0.2
       (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-xxxx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "----X-------X---" "-x-x-x-x-x-xX---")) (ride "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------"))))
@@ -70,8 +70,8 @@
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) (room ,(between -12 -6)))
-    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between 2 4)) (pan ,(pick -0.4 -0.55 -0.7)) (room ,(between -8 -3)))
-    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between 2 4)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
+    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between 1 2)) (pan ,(pick -0.3 -0.4 -0.5)) (room ,(between -8 -3)))
+    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between 1 2)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
     (bass bassgtr (level ,(between 7 8)) (room ,(between -20 -12)))
     (lead ,(hire 'violin 'lead-guitar 'flute 'viola) (level 4) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (held ,(hire 'air-pads 'pad 'tonewheels) (level ,(between -4 0)) (room -3))
@@ -92,9 +92,9 @@
 ; ride's drums come home, the printed line above and the live one held half
 ; as fast under it.
 (op plays (kind how) here
-  (let wall '(loop (pulse "xxxxxxxxxxxxxxxx" way)))
+  (let wall '(dark 0.4 (loop (pulse "xxxxxxxxxxxxxxxx" way))))
   ; (The sky is behind it: softer, its top gone.)
-  (let sky '(loud -5 (dark 0.6 (loop (pulse "xxxxxxxxxxxxxxxx" (high way))))))
+  (let sky '(loud -7 (dark 0.8 (loop (pulse "xxxxxxxxxxxxxxxx" (high way))))))
   (if (is kind 'open)
     (if (is how 'cold) '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (lead (loop theme)))
     (if (is how 'wall) '(lines (wall (build 4 ,wall)))
@@ -110,7 +110,7 @@
   (if (is kind 'switch)
     '(lines (wall (band-under drums ,wall)) (sky ,sky) (bass (pulse (struck kick (their drums)) (loop deep))) (lead (loop theme)))
   (if (is kind 'assault)
-    '(lines (wall (band-under drums ,wall)) (sky (band-under drums ,sky)) (bass (enters 5 (loop (pulse "x-x-x-x-x-x-x-x-" (roots (low (low way))))))))
+    '(lines (wall (band-under drums ,wall)) (sky (band-under drums ,sky)) (bass (enters 5 (loop (pulse "x-x-x-x-x-x-x-x-" (roots (low (low (low way)))))))))
   (if (is kind 'finale)
     (if (is how 'home)
       '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop (high other-theme))))

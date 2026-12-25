@@ -105,7 +105,7 @@
     (bass ,(hire 'long-808 '808-bass 'reese-bass) (level ,(between 4 6)) (room ,(between -24 -18)))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level 2) (room -26))
     (deck tape-deck (level 3) (room ,(between -18 -12)) (echo -18))
-    (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 4)
+    (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
       (pan ,(* side 0.12)) (room -16) (echo -22))
     (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level 3)
       (pan ,(* side -0.15)) (room -14))
@@ -118,7 +118,7 @@
 ; as fast; an assault a rush; the finale the first break home. In the air
 ; after a drop there is hardly a drum.
 (op kit (kind how) here
-  (if (is kind 'open) (if (is how 'alone) 0 '(loop mashcore-groove))
+  (if (is kind 'open) (if (is how 'alone) 0 '(dark 0.6 (loop mashcore-groove)))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop mashcore-groove))
   (if (is kind 'switch) '(loop mashcore-stomp)
   (if (is kind 'assault) '(loop mashcore-rush)

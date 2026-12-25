@@ -160,7 +160,7 @@
   (if (is kind 'assault)
     '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (loop (pulse "X---------------|--------X-------" way)))))
   (if (is kind 'relief)
-    '(lines (pad (moving 0.6 (loop (low way)))) (lead (far (loop theme))))
+    '(lines (pad (moving 0.6 (loop (low way)))) (lead (far (loop ,(if (is how 'again) '(answered theme) 'theme)))))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (pad (loop (low way))) (keys (loop (wander 1 (pulse ,(melodic-comp-pat) way)))) (lead (far (loop theme))))
   (if (is kind 'finale)
@@ -199,7 +199,7 @@
                      '(part (scene ride plain 20) (scene build plain ,(between 7 9)))))
   (let last-way (pick '(part (scene build plain ,(between 7 9)))
                       '(part (scene ,(pick 'switch 'assault) plain 20))
-                      '(part (scene relief plain 10) (scene build plain ,(between 7 9)))
+                      '(part (scene relief again 10) (scene build plain ,(between 7 9)))
                       '(part)))
   '(scenes
     (scene open ,(pick 'fade 'alone 'fade) 10)
