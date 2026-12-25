@@ -40,6 +40,22 @@
   (let path (pick '(p 0 -1 -2 -3 -4 -5 -6) '(p 0 -1 -2 -4 -1 -2 -4) '(p 0 -2 -1 -3 -2 -4 -5) '(p 0 -1 -3 -4 -2 -3 -5) '(p 0 -2 -3 -5 -2 -4 -5)))
   '(tune ,@(dsbm-down path top one two 1) (,(- top 5) 4)
          ,@(dsbm-sigh one (- top 1)) ,@(dsbm-down path top one two 2) (,(- top 7) 4)))
+; The clean guitar: a bar of picking over the chord's own notes, and three
+; such bars to a song, the first between the others.
+(op dsbm-fingers () here
+  (pick '(n (^1 0.5) (^5 0.5) (^8 1) (^5 0.5) (^3 1.5))
+        '(n (^8 1) ^5 (^3 0.5) (^1 1.5))
+        '(n ^1 (^3 0.5) (^5 0.5) (^3 2))
+        '(n (^1 0.5) (^3 0.5) (^5 0.5) (^8 0.5) (^5 0.5) (^3 1.5))
+        '(n (^1 1.5) (^8 0.5) (^5 2))
+        '(n (^5 0.5) (^3 0.5) ^1 (^5 0.5) (^8 1.5))
+        '(n (^1+^5 1) (^8 0.5) (^3 0.5) (^5 2))
+        '(n (^1+^5+^8 4))))
+(op dsbm-picking (first) here '(n ,@first ,@(dsbm-fingers) ,@first ,@(dsbm-fingers)))
+; What the bass strikes of its chord, two bars of it.
+(op dsbm-strokes () here
+  (join (pick "X-------x-x-----" "X---------------" "X-----x---x-----" "X---x---x---x---" "X-----------x---" "x-x-x-x-x-x-x-x-")
+        (pick "X-------x-------" "X-----x-----x---" "X---x---x-x-x---" "X-----------x-x-" "X-------x---x---" "X---x-----x-----")))
 (op themes (home) here
   '(phrases
     (phrase way ,(stage-loop (dsbm-chords)))
@@ -52,7 +68,8 @@
     (phrase tremolo (pulse ,(picked) (low way)))
     (phrase other-tremolo (pulse ,(picked) (low other-way)))
     (phrase low-wall (pulse ,(picked) (low (low (tune (^1+^5+^8 4))))))
-    (phrase low-end ,(bass-floor home '(low (low (tune (^1 4) ,@(pick '(n (^1 4)) '(n (^1 3) ^3) '(n (^1 2) (^3 2))))))))
+    (phrase low-end ,(bass-floor home '(low (low (tune (^1 4) ,@(pick '(n (^1 4)) '(n (^1 3) ^3) '(n (^1 2) (^3 2)) '(n (^1 4) (^1 4) (^3 4))))))))
+    (phrase picking (tune ,@(dsbm-picking (dsbm-fingers))))
     (phrase dsbm-blast
       (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx" "x-x-x-x-x-xxx-x-" "x-xxx-xxx-xxx-xx" "xx-xxx-xxx-xxx-x" "x-x-xxx-x-x-xxx-" "x---x-x-x---x-x-"))
             (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-" "-x-x-x-x-x-x-xx-"))
@@ -89,7 +106,8 @@
   (if (is kind 'drown) '(loop (seq (take 4 dsbm-roll) (take 3 dsbm-blast) (take 1 dsbm-turn)))
     0))))))
 (op plays (kind pos) here
-  (let arps (placed pos '(loop (arp ,(pick 1/2 1/2 1/4 1) way))))
+  (let arps (pick '(loop picking) '(loop picking) (placed pos '(loop (arp ,(pick 1/2 1/4 1) way)))))
+  (let struck-low '(loop (pulse ,(dsbm-strokes) low-end)))
   (let howl (placed pos '(loop theme)))
   (let on-the-kick '(pulse (struck kick (their drums)) (loop low-end)))
   (if (is kind 'alone) '(lines (upper ,arps))
@@ -97,12 +115,12 @@
   (if (is kind 'wither) '(lines (guitars ,(placed pos '(loop sung))))
   (if (is kind 'mourn) '(lines (bow ,(placed pos '(loop (far theme)))))
   (if (is kind 'lament)
-    '(lines (guitars ,(placed pos '(loop tremolo))) (upper ,arps) (bass (loop low-end)) (bow ,howl))
+    '(lines (guitars ,(placed pos '(loop tremolo))) (upper ,arps) (bass ,(pick struck-low '(loop low-end))) (bow ,howl))
   (if (is kind 'fall)
-    '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass (loop low-end)))
+    '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass ,struck-low))
   ; Grief: the tune picked fast over the wall, the bass on the kick.
   (if (is kind 'grief)
-    '(lines (guitars ,(placed pos '(loop sung))) (bass ,(pick on-the-kick '(loop (pulse "X-------x-x-----" low-end)))) (wall (loop low-wall))
+    '(lines (guitars ,(placed pos '(loop sung))) (bass ,(pick on-the-kick struck-low struck-low)) (wall (loop low-wall))
             ,@(pick '(lines (bow ,howl)) '(lines (held ,(placed pos '(loop (low way))))) '(lines)))
   ; Bare: no tune at all, only the wall and the floor.
   (if (is kind 'bare) '(lines (guitars (loop low-wall)) (bass ,on-the-kick))
@@ -114,7 +132,7 @@
   (if (is kind 'hollow)
     '(lines (upper ,arps) (held ,(placed pos '(loop way))) (bow ,(placed pos '(far (after 1 theme)))))
   ; The last: the clean guitar alone, leaving.
-    '(lines (upper ,(placed pos '(leave 4 (loop (arp 1/2 way))))) (held ,(placed pos '(leave 4 (loop way)))))))))))))))
+    '(lines (upper (leave 4 (loop picking))) (held ,(placed pos '(leave 4 (loop way)))))))))))))))
 ; Seven steps down, one a scene, and the last home an octave below.
 (op walk (n) here
   '(places 0 ,@(each k (- n 2) (- 0 (if (< 6 k) 6 k))) -7))

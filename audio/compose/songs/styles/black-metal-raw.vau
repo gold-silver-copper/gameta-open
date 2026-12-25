@@ -44,6 +44,13 @@
      ,@(pick '(n (,root-one 2) (,under-it 2)) '(n (,over-it 2) (,under-it 2)) '(n (,root-one 1) (,over-it 1) (,under-it 2)))
      ,@lean
      ,@(pick '(n (,up 2) (,over-it 2)) '(n (,up 1) (,over-it 3)) '(n (,under-it 1) (,root-one 1) (,over-it 2)))))
+; The bass: a way to strike the chord for a bar, another for the next; and
+; where it steps to before it comes round. Two such in a song.
+(op raw-strokes () here
+  (join (pick "x-x-x-x-x-x-x-x-" "x-xxx-xxx-xxx-xx" "X--x--x-X--x--x-" "X---x-x-X---x-x-" "x-x-xxx-x-x-xxx-" "xxxxxxxxxxxxxxxx" "X-----x-x---x---")
+        (pick "x-x-x-x-x-x-x-x-" "x-x-x-x-xxxxxxxx" "X--x--x--x--x-x-" "X-------x-x-x-x-" "x-xxx-xxx-xxx-xx" "X---x---x-x-xxxx" "X-x-X-x-X-x-X-x-")))
+(op raw-steps () here
+  (pick '(n (^1 4) (^1 4)) '(n (^1 4) (^1 3) ^3) '(n (^1 4) (^1 2) (^3 2)) '(n (^1 3) ^3 (^1 4)) '(n (^1 4) (^1 4) (^1 4) (^3 2) (^1 2)) '(n (^1 2) (^3 1) ^1 (^1 4))))
 (op themes (home) here
   (let picking (pick "X-xxX-xxX-xxX-xx" "X-xxx-xxX-xxx-xx" "X--xX--xX-x-X-x-" "X-x-xxX-x-xxX-x-"))
   '(phrases
@@ -58,7 +65,8 @@
     (phrase riff (pulse ,picking (free (low (low ,(raw-riff home))))))
     (phrase other-riff (pulse ,picking (free (low (low ,(raw-riff home))))))
     (phrase low-wall (pulse ,(picked) (low (low (tune (^1+^5+^8 4))))))
-    (phrase low-end (pulse "x-x-x-x-x-x-x-x-" ,(bass-floor home '(low (low (tune (^1 4) ,@(pick '(n (^1 4)) '(n (^1 3) ^3) '(n (^1 2) (^3 2)))))))))
+    (phrase low-end (pulse ,(raw-strokes) ,(bass-floor home '(low (low (tune ,@(raw-steps)))))))
+    (phrase low-end-too (pulse ,(raw-strokes) ,(bass-floor home '(low (low (tune ,@(raw-steps)))))))
     (phrase raw-blast (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx" "x-xxx-xxx-xxx-xx")) (snare "-x-x-x-x-x-x-x-x") (,(pick 'ride 'hats) "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------")))
     ; Hands and feet at once.
     (phrase raw-hammer (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx")) (snare "x-x-x-x-x-x-x-x-") (,(pick 'crash 'china) ,(pick "X---X---X---X---" "X-------X-------"))))
@@ -93,20 +101,21 @@
     0))))))
 (op plays (kind pos) here
   (let singing (placed pos '(loop sung)))
+  (let under-it (pick '(loop low-end) '(loop low-end-too) '(loop (seq (take 4 low-end) (take 4 low-end-too))) '(pulse (struck kick (their drums)) (loop low-end))))
   ; One guitar alone.
   (if (is kind 'alone) '(lines (guitars ,(pick '(loop riff) singing)))
   (if (is kind 'storm)
-    '(lines (guitars ,singing) (wall (loop low-wall)) (bass (loop low-end))
+    '(lines (guitars ,singing) (wall (loop low-wall)) (bass ,under-it)
             ,@(pick '(lines (bow ,(placed pos '(loop theme)))) '(lines)))
   ; Punk, and the grind: both guitars and the bass on the one riff.
   (if (is kind 'punk) '(lines (guitars (loop riff)) (wall (loop riff)) (bass (loop (roots (low riff)))))
   (if (is kind 'grind) '(lines (guitars (loop riff)) (bass (loop (roots (low riff)))))
-  (if (is kind 'crash) '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass (loop low-end)) (bow ,(placed pos '(loop theme))))
+  (if (is kind 'crash) '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass ,under-it) (bow ,(placed pos '(loop theme))))
   ; Howl: the drums gone, the tune over one guitar's picking.
   (if (is kind 'howl) '(lines (guitars ,(placed pos '(loop tremolo))) (bow ,(placed pos '(loop theme))))
   ; The return: the tune on both guitars, an octave apart, and howled above.
   (if (is kind 'return)
-    '(lines (guitars ,singing) (wall ,(placed pos '(loop (low sung)))) (bass (loop low-end)) (bow ,(placed pos '(loop (high theme)))))
+    '(lines (guitars ,singing) (wall ,(placed pos '(loop (low sung)))) (bass ,under-it) (bow ,(placed pos '(loop (high theme)))))
     '(lines (guitars (leave 4 (loop riff))))))))))))
 ; Wide walks: out by one move and home by another, as far down as up, so
 ; that nobody ends at the top of their strings.
