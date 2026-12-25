@@ -10,9 +10,10 @@
 ; one was expected.
 (op doom-bar () here
   (pick "X-------X-------" "X-----X-X-------" "X---X-------X---" "X-------X---X-X-" "X--X--X-----X---" "....X-------X---" "X-----------X-X-" "X-------....X---"))
-; How it ends the fourth bar and the eighth: rung out, late, or not at all.
+; How it ends the fourth bar and the eighth: rung out, stopped, or late.
+; (Never a bar of nothing: at this pace, alone, that is a stop.)
 (op doom-end () here
-  (pick "X---------------" "X-------........" "........X-------" "X---X---X---X---" "................" "....X-----------"))
+  (pick "X---------------" "X-------........" "........X-------" "X---X---X---X---" "X-----------X---" "....X-----------"))
 (op doom-riff () here
   (let a (pick "X-------X-------" "X-----X-X-------" "X---X-------X---" "X--X--X-----X---" "X-----------X-X-"))
   (let b (doom-bar))
@@ -70,8 +71,9 @@
   (if (is kind 'crushed) '(loop slab-feet) 0)))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
-  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop riff)))))
-  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (half-time riff))))))
+  ; (Alone it is on one string, and far enough off to leave room.)
+  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop (roots riff))))))
+  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (slowed (roots riff)))))))
   ; Buried: the riff under the kick, the floor, the wall, the tune over it.
   (if (is kind 'buried)
     '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop (free line))))
@@ -91,7 +93,7 @@
 (op form () here
   (let away (pick 'away 'away 'gone))
   (let first-time (pick '(s (scene exposed open 0.33 ,(between 12 20) home) (scene buried full 0.9 ,(between 24 34) home))
-                        '(s (scene exposed open 0.36 ,(between 10 14) home) (scene exposed quiet 0.54 ,(between 8 12) home) (scene buried full 0.88 ,(between 20 30) home))))
+                        '(s (scene slower open 0.36 ,(between 10 14) home) (scene exposed quiet 0.54 ,(between 8 12) home) (scene buried full 0.88 ,(between 20 30) home))))
   (let gone-time (pick '(s (scene gone-riff still 0.3 ,(between 14 22) ,away))
                        '(s (scene gone-riff still 0.27 ,(between 10 16) ,away) (scene sinking full 0.8 ,(between 14 20) ,away))))
   (let second-time (pick '(s (scene slower quiet 0.42 ,(between 12 18) home) (scene again full 0.94 ,(between 24 34) home) (scene crushed full 0.99 ,(between 14 18) home))
