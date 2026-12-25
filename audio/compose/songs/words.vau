@@ -20,17 +20,18 @@
 (op tide ('m) here
   (eval m (under here (heat (+ (the heat here) (* 0.25 (drift (/ (the now here) 6))))))))
 ; ---- Time ----
+; Coming and going by `n` steps, the music itself going on all the while: it
+; is played whole as near as each step is, and each step heard of that.
 (op build (n 'm) here
-  (step '(share ,@(each k n '(nearer ,(/ k n) ,m))) here))
+  (let long (the bars here))
+  (step '(seq ,@(each k n '(through ,(* long (/ (- k 1) n)) ,(* long (/ k n)) ,(played '(take ,long (nearer ,(/ k n) ,m)) here)))) here))
 (op leave (n 'm) here
-  (step '(share ,@(each k n '(nearer ,(- 1 (/ (- k 1) n)) ,m))) here))
+  (let long (the bars here))
+  (step '(seq ,@(each k n '(through ,(* long (/ (- k 1) n)) ,(* long (/ k n)) ,(played '(take ,long (nearer ,(- 1 (/ (- k 1) n)) ,m)) here)))) here))
 (op half-time ('m) here
   (stretch 2 (eval m (under here (bars (/ (the bars here) 2))))))
 (op double-time ('m) here
   (stretch 1/2 (eval m (under here (bars (* (the bars here) 2))))))
-; The last beats of these bars, everyone silent.
-(op breath (beats) here
-  (at (- (+ (the bars here) 1) (/ beats 4)) (silence beats)))
 ; ---- Phrases, read before they are played ----
 ; All of it but its end.
 (op tease ('m) here (step (but-last (source m here)) here))

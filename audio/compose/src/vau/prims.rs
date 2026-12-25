@@ -222,6 +222,7 @@ const PRIMS: &[(&str, Prim)] = &[
         music(Music::rest(bars(c, beats)?))
     }),
     ("silence", silence),
+    ("breath", breath),
     ("out", out),
     ("rise", |ev, c, x, h| sweep(ev, c, x, h, true)),
     ("fall", |ev, c, x, h| sweep(ev, c, x, h, false)),
@@ -1935,13 +1936,52 @@ fn silence(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     single(call, bars(call, len)?, What::Hush)
 }
 
+/// How long before the end of bars written in four the last `len` (bars of
+/// four beats) of them begin that are heard, in a metre that keeps less.
+fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
+    let keep = ev.song.meter;
+    if keep <= Q::ZERO || keep >= Q::BAR {
+        return Ok(len);
+    }
+    let whole = Q::bars(len.over(keep)?.floor());
+    let rest = len.minus(keep.scale(whole)?)?;
+    if rest <= Q::ZERO {
+        return Ok(whole);
+    }
+    whole.plus(Q::BAR.minus(keep)?)?.plus(rest)
+}
+
+/// `(breath 2)`: the last two beats of these bars, everyone silent.
+fn breath(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let beats = one(ev, call, x, here)?;
+    let len = before_the_end(ev, bars(call, beats)?).map_err(|e| refused(call, e))?;
+    at_the_end(call, len, What::Hush, here)
+}
+
+/// `what` over the last `len` of these bars.
+fn at_the_end(call: &Node, len: Q, what: What, here: &Here) -> R<Value> {
+    let len = len.min(here.world.bars);
+    let mut m = Music::rest(here.world.bars);
+    m.events.push(Event {
+        at: here.world.bars.minus(len).map_err(|e| refused(call, e))?,
+        len,
+        part: None,
+        what,
+        by: call.at.clone(),
+        light: None,
+        line: None,
+        pull: Pull::Settles,
+    });
+    music(m)
+}
+
 /// `(out 4 drums bass)`: the last four beats without them.
 fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [n, who @ ..] = x else {
         return call.fault("(out beats players...)");
     };
     let n = ev.num(n, here)?;
-    let len = bars(call, n)?.min(here.world.bars);
+    let len = before_the_end(ev, bars(call, n)?).map_err(|e| refused(call, e))?;
     let mut names: Vec<Rc<str>> = Vec::new();
     for w in who {
         match w.word() {
@@ -1951,18 +1991,7 @@ fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             _ => return w.fault(format!("no such player {w}")),
         }
     }
-    let mut m = Music::rest(here.world.bars);
-    m.events.push(Event {
-        at: here.world.bars.minus(len).map_err(|e| refused(call, e))?,
-        len,
-        part: None,
-        what: What::Out(names.into()),
-        by: call.at.clone(),
-        light: None,
-        line: None,
-        pull: Pull::Settles,
-    });
-    music(m)
+    at_the_end(call, len, What::Out(names.into()), here)
 }
 
 /// `((0 1) (8 1/2))`: bars, none before the last, and what holds there.
