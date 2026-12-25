@@ -32,7 +32,7 @@ fn main() {
                 }
             }
         }
-        let form: Vec<&str> = (p.score.chart.sections.iter()).map(|s| s.name.as_ref()).collect();
+        let form: Vec<&str> = (p.score.chart.sections.iter()).map(|s| s.name).collect();
         *tally.entry((w, "form")).or_default().entry(form.join(" ")).or_default() += 1;
     }
     for ((w, what), all) in tally {

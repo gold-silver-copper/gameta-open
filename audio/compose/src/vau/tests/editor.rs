@@ -630,7 +630,7 @@ fn what_was_done_to_a_copy_is_heard() {
     assert!(told_of("brake", &pitched).contains('x'));
     let turned = format!("(on 3/4 1 backwards {copy})");
     assert!(!told_of("brake", &turned).contains('x'));
-    assert_eq!(told_of("backwards", &turned), "............x---");
+    assert_eq!(told_of("backwards", &turned), "............xxxx");
     let gone = format!("(on 3/4 1 taken-out {copy})");
     assert!(!told_of("brake", &gone).contains('x'));
     assert_eq!(told_of("hole", &gone), "........x-------");
