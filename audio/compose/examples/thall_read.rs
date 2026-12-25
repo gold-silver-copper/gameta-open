@@ -184,5 +184,46 @@ fn main() {
             "SUM {n} {style}: {} different guitar bars in {played}; nothing struck in {empty:?}",
             riffs.len()
         );
+        // Bars where drums and guitars both play and the snare does not blast.
+        let (mut kicks, mut locked, mut strokes, mut metal, mut late) = (0, 0, 0, 0, 0);
+        let mut seen = BTreeSet::new();
+        let mut leads = BTreeSet::new();
+        for b in 0..bars {
+            let (g, k, s) = (
+                line(b, "guitars", None),
+                line(b, "drums", Some(Sound::Kick)),
+                line(b, "drums", Some(Sound::Snare)),
+            );
+            if !g.contains('x') {
+                continue;
+            }
+            if seen.insert(g.clone()) && 2 * b >= bars {
+                late += 1;
+            }
+            if g.contains('-') {
+                metal += 1;
+                strokes += g.matches('x').count();
+            }
+            if s.matches('x').count() > 3 {
+                continue;
+            }
+            for (x, y) in g.chars().zip(k.chars()).filter(|p| p.1 == 'x') {
+                let _ = y;
+                kicks += 1;
+                locked += usize::from(x == 'x');
+            }
+        }
+        for e in &song.music.events {
+            if let (Some("lead"), What::Note { pitch, .. }) = (e.part.as_deref(), &e.what) {
+                leads.insert(pitch.round() as i32);
+            }
+        }
+        println!(
+            "MET {n} {style}: {:.2} different of guitar bars, {late} first heard in the second half, {:.1} strokes a riff bar, {:.2} of kicks on a guitar stroke, {} lead pitches",
+            riffs.len() as f64 / played.max(1) as f64,
+            strokes as f64 / metal.max(1) as f64,
+            locked as f64 / kicks.max(1) as f64,
+            leads.len()
+        );
     }
 }
