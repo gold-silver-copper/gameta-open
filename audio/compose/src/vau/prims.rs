@@ -264,6 +264,15 @@ const PRIMS: &[(&str, Prim)] = &[
     ("skip", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, n| m.slice(n.min(m.len.0), m.len.0))
     }),
+    // From a bar of it to its end, what is sounding there struck again.
+    ("onward", |ev, c, x, h| {
+        cut_at(ev, c, x, h, |m, n| {
+            if n >= m.len.0 {
+                return Ok(Music::default());
+            }
+            m.through(n.max(Q::ZERO), m.len.0)
+        })
+    }),
     // From one bar to another of it, what is sounding there struck again.
     ("through", |ev, c, x, h| {
         let [from, to, x @ ..] = x else {

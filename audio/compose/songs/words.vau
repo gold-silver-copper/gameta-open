@@ -101,7 +101,7 @@
   (let whole (played m here))
   (step '(seq (take ,from ,whole)
               (within ,(- to from) ,(handed how '(through ,from ,to ,whole)))
-              (through ,to ,(the bars here) ,whole)) here))
+              (onward ,to ,whole)) here))
 ; Its first so many bars, over and over.
 (op again (size 'm) here (step '(loop (take ,size ,(played m here))) here))
 (op stutter (n 'm) here (step '(again ,(/ (the bars here) n) ,(played m here)) here))
