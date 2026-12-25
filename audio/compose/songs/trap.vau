@@ -16,10 +16,12 @@
 
 ; Base heats are multiples of 0.10 with non-multiple-of-5 hundredths jitter so
 ; heat always prints as a decimal (never `1/2` or `3/4`).
-(op trap-bars (kind secs bpm) here
+(op trap-bars (kind how secs bpm) here
   (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
   (let min-s (if (is kind 'drop-1) 6 (if (is kind 'drop-2) 6 (if (is kind 'finale) 6 4))))
-  (if (is kind 'build) 4 (* 2 (if (< steps min-s) min-s steps))))
+  (if (is kind 'build) 4
+    (if (is kind 'close) (if (is how 'cut) 8 (* 2 (if (< steps min-s) min-s steps)))
+      (* 2 (if (< steps min-s) min-s steps)))))
 
 (op trap-role (kind how) here
   (if (is kind 'open) 'open
@@ -30,7 +32,7 @@
     'full))))))
 
 (op trap-heat (kind how) here
-  (if (is kind 'open) (if (is how 'cold) 0.7 0.4)
+  (if (is kind 'open) (if (is how 'cold) 0.5 0.4)
   (if (is kind 'close) (if (is how 'cut) 0.8 0.3)
   (if (is kind 'build) 0.6
   (if (is kind 'relief) 0.3
@@ -38,7 +40,7 @@
     0.9))))))
 
 (op trap-section (kind how secs on-chords bpm climb) here
-  (let bars (trap-bars kind secs bpm))
+  (let bars (trap-bars kind how secs bpm))
   (let raw (plays kind how climb))
   ; Button ending on `cut`: beat 1 of the last bar hits, beats 2..4 ring out silent.
   (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 3)) '(lines)) '(lines)))
@@ -47,7 +49,7 @@
   (let warmth (+ (trap-heat kind how) jitter))
   '(section ,bars ,(trap-role kind how) ,warmth (over ,on-chords)
      ,@(if (is on-chords 'way) all
-         (reword all (way other-way) (hook other-hook)
+         (reword all (way other-way) (hook other-hook) (hook-b other-hook-b)
                      (line other-line) (bass-alt other-bass-alt)
                      (answer other-answer)))))
 
