@@ -795,7 +795,9 @@ fn strip_shows_clock_chord_form_and_real_audio_player_levels() {
     let stats = Stats::new(1.0);
     let mut deck = Deck::new(engine, stats, rate, |_| {});
     let fpb = radio::Sheet::frames_per_bar(page.as_ref());
-    let at_bar = 4.0f64.min(page.bars * 0.5);
+    // (Just as somebody strikes, some bars in.)
+    let struck = page.beats.iter().find(|b| b.at >= 4.0);
+    let at_bar = struck.map_or(4.0, |b| b.at).min(page.bars * 0.5);
     let land = 4 * synth::song::Q as u64;
     host.seek_at(&w.song, EngineFrame(land), SongFrame(0))
         .unwrap();
@@ -1886,18 +1888,25 @@ fn metered_captions_map_on_offsets_in_three_four() {
         synth.captions[0].to
     );
 
-    // 2. Real witness: breakcore 58000 in 3/4, bars 8..16 (`(on 4 5 ..)` at bar 12, not 13.33).
-    let real_piece = compose::vau::piece("breakcore", 58000).unwrap();
+    // 2. Real witness: a breakcore song in 3/4 (`(on 4 5 ..)` of a step that
+    // begins at bar 8 is at bar 12, not 13.33).
+    let number = (58_000..58_400)
+        .find(|n| {
+            let page = compose::vau::page("breakcore", *n).unwrap();
+            page.contains("(meter 3/4)")
+        })
+        .unwrap();
+    let real_piece = compose::vau::piece("breakcore", number).unwrap();
     let real_page = Page::of(
         Tune {
             genre: "breakcore",
-            number: 58000,
+            number,
         },
         &real_piece,
     );
     assert!(
         (real_page.meter - 0.75).abs() < 1e-9,
-        "breakcore 58000 should be 3/4, got {}",
+        "breakcore {number} should be 3/4, got {}",
         real_page.meter
     );
     let meter = real_page.meter;
@@ -1937,14 +1946,14 @@ fn metered_captions_map_on_offsets_in_three_four() {
                     && (c.from - want_from).abs() < 1e-6
                     && (c.to - want_to).abs() < 1e-6
             }),
-            "breakcore 58000: missing metered caption for {} at {want_from:.3}..{want_to:.3}",
+            "breakcore {number}: missing metered caption for {} at {want_from:.3}..{want_to:.3}",
             s.said
         );
         checked += 1;
     }
     assert!(
         checked > 0,
-        "breakcore 58000 must exercise metered (on ..) captions"
+        "breakcore {number} must exercise metered (on ..) captions"
     );
 }
 
