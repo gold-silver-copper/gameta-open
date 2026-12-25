@@ -18,7 +18,7 @@
   (let b (doom-bar))
   (join a b a (doom-end) a b (doom-bar) (doom-end)))
 ; Its tune crawls: a fall said again from lower, one note turned about, a
-; reach and what comes of it, a word and a silence, or a climb by inches.
+; reach and what comes of it, a word and a low answer, or a climb by inches.
 (op doom-lengths () here
   (pick '(r 4 2 1 1) '(r 2 2 3 1) '(r 6 1 0.5 0.5) '(r 3 1 2 2) '(r 4 1 1 2) '(r 2 1 1 4)))
 (op doom-tune (p) here
@@ -28,7 +28,7 @@
     '(tune ,@(sung-cell (+ p 5) a '(w 0 -1 -2 -3)) ,@(sung-cell (+ p 3) a '(w 0 -1 -2 -3)) ,@(sung-cell (+ p 3) a '(w 0 -1 -2 -3)) ,@(sung-cell (+ p 1) b '(w 0 -1 -2 -1)))
     '(tune ,@(sung-cell p a '(w 0 0 1 0)) ,@(sung-cell p a '(w 0 0 -1 0)) ,@(sung-cell p a '(w 0 0 1 0)) ,@(sung-cell p b '(w 2 1 0 -1)))
     '(tune ,@(sung-cell p a '(w 0 4 3 2)) ,@(sung-cell p a '(w 0 4 3 2)) ,@(sung-cell p a '(w 0 5 4 3)) ,@(sung-cell p b '(w 2 1 0 0)))
-    '(tune ,@(sung-cell p a '(w 0 2 1 0)) (- 8) ,@(sung-cell p a '(w 0 2 1 0)) ,@(sung-cell p b '(w 3 1 0 -1)))
+    '(tune ,@(sung-cell p a '(w 0 2 1 0)) (,(- p 1) 4) (,p 2) (- 2) ,@(sung-cell p a '(w 0 2 1 0)) ,@(sung-cell p b '(w 3 1 0 -1)))
     '(tune ,@(sung-cell p a '(w 0 1 2 1)) ,@(sung-cell p a '(w 0 1 2 1)) ,@(sung-cell (+ p 2) a '(w 0 1 2 1)) ,@(sung-cell (+ p 4) b '(w 0 1 0 -1)))))
 (op themes () here
   (let way (progress slow open))
@@ -82,10 +82,10 @@
   (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (slowed theme))))))
   ; Buried: the riff under the kick, the floor, the wall, the tune over it.
   (if (is kind 'buried)
-    '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop (free line))))
+    '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop line)))
   ; Buried again, every other bar of it at half its pace.
   (if (is kind 'again)
-    '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) (held (loop (low way))) (lead (loop (free line))))
+    '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) (held (loop (low way))) (lead (loop line)))
   (if (is kind 'sinking)
     '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (lead (loop (half-time line))))
   ; Crushed: another riff, more hole than hit, and the wall behind it.

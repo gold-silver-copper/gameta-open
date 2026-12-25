@@ -75,7 +75,7 @@
   ; the riff at half its pace, with the feet and the tune or alone.
   (if (is kind 'before) '(lines (guitars (far (loop (slowed riff)))) (lead (loop (far line))))
   (if (is kind 'alone) '(lines (guitars (far (loop (slowed riff)))))
-  (if (is kind 'verse) '(lines (guitars (loop tremolo)) (bass (loop theme)) (sub (loop theme)) (lead (loop (free line))))
+  (if (is kind 'verse) '(lines (guitars (loop tremolo)) (bass (loop theme)) (sub (loop theme)) (lead (loop line)))
   (if (is kind 'breakdown) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines (held (loop (low way)))) '(lines (lead (loop (half-time line)))) '(lines)))
   ; The second time the riff is broken; the last is another riff.
   (if (is kind 'broken-down) '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) ,@(pick '(lines (held (loop (low way)))) '(lines (lead (loop (half-time line))))))
