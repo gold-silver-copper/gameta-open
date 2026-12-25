@@ -80,6 +80,11 @@
         "--------X-------|--------X-----x-"
         "--------X-------|--------X--x----"))
 
+(op atlanta-clap-fin-base () here
+  (pick "--------X-----x-|------x-X-------"
+        "--------X--x----|--------X-----x-"
+        "------x-X-------|--------X--x----"))
+
 (op atlanta-clap-t8 () here
   (pick "--------X---X-X-"
         "------X-X-----X-"
@@ -413,6 +418,55 @@
          (^1 1 hard) (- 1/2) (^5 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))))
   '(low (low (low (tune ,@a ,@b)))))
 
+; ---- Escalated finale 8-bar sliding 808 (4 x 4 = 16, disjoint from atlanta-808, 32 beats) ----
+(op atlanta-808-fin () here
+  (let sl (pick 12 7 12 5))
+  (let a
+    (pick
+      '(notes
+         (^1 1 hard) (^5 1/2 (bend ,sl)) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 3/2 hard) (- 1/2) (^3 1/2) (^5 1/2 (bend 7)) (^1 1)
+         (^1 1 hard) (^3 1/2) (^5 1/2) (^8 1 (bend ,sl)) (^5 1)
+         (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^8 1/2) (^5 1))
+      '(notes
+         (^1 3/4 hard) (^5 3/4 (bend 7)) (- 1/2) (^8 1 (bend ,sl)) (^5 1)
+         (^1 1 hard) (- 1/2) (^5 1/2) (^3 1) (^1 1)
+         (^1 3/4 hard) (^1 3/4) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^3 1)
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1/2) (^1 1))
+      '(notes
+         (^1 3/2 hard) (^5 1/2 (bend ,sl)) (^8 1/2) (^5 1/2) (^3 1)
+         (- 1/2) (^1 1 hard) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^1 1)
+         (- 1/2) (^1 1 hard) (^5 1/2) (^8 1 (bend 12)) (^5 1))
+      '(notes
+         (^1 1/2 hard) (^1 1) (^5 1/2 (bend ,sl)) (^8 1 (bend 12)) (^5 1)
+         (^1 3/2 hard) (- 1/2) (^8 1/2 (bend 7)) (^5 1/2) (^3 1)
+         (^1 1/2 hard) (^1 1) (^3 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1))))
+  (let b
+    (pick
+      '(notes
+         (^1 1 hard) (^5 1/2 (bend ,sl)) (^8 1/2) (- 1/2) (^5 1/2) (^3 1)
+         (^1 3/2 hard) (- 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (^5 1) (^3 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/4 hard) (^5 3/4 (bend ,sl)) (^8 1/2) (- 1) (^5 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+         (^1 3/4 hard) (^3 3/4) (^5 1/2 (bend 12)) (^8 1) (^5 1)
+         (^1 3/4 hard) (^5 3/4) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^8 1/2) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/2 hard) (^8 1/2 (bend ,sl)) (^5 1) (^3 1)
+         (- 1/2) (^1 1 hard) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^1 1)
+         (^1 3/2 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^3 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2 (bend 7)) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 1/2 hard) (^1 1) (^8 1/2 (bend ,sl)) (^5 1) (^3 1)
+         (^1 3/2 hard) (- 1/2) (^5 1 (bend 7)) (^1 1)
+         (^1 1/2 hard) (^1 1) (^5 1/2 (bend 12)) (^8 1) (^5 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12)))))
+  '(low (low (low (tune ,@a ,@b)))))
+
 (op themes (bpm) here
   (let way (progress rich))
   (let way2 (progress rich other))
@@ -423,6 +477,7 @@
   (let kt8 (atlanta-kick-t8))
   (let kft8 (atlanta-kick-fin-t8))
   (let cbase (atlanta-clap-base))
+  (let cbfin (atlanta-clap-fin-base))
   (let ct8 (atlanta-clap-t8))
   (let kpat (atlanta-keys-pat))
   (let hb (atlanta-hat-base))
@@ -441,6 +496,8 @@
     (phrase other-hook-b ,(atlanta-hook-b))
     (phrase line ,(atlanta-808))
     (phrase other-line ,(atlanta-808))
+    (phrase line-fin ,(atlanta-808-fin))
+    (phrase other-line-fin ,(atlanta-808-fin))
     (phrase bass-alt ,(atlanta-bass-alt))
     (phrase other-bass-alt ,(atlanta-bass-alt))
     (phrase answer ,(atlanta-answer))
@@ -459,8 +516,8 @@
     (phrase atlanta-claps ,(trap-8bar '(grid (clap ,cbase) (snare "--------o-------"))
                                       '(grid (clap ,cbase) (snare "--------o-----o-"))
                                       '(grid (clap ,ct8) (snare "--------o---o-o-"))))
-    (phrase atlanta-claps-fin ,(trap-8bar '(grid (clap ,cbase) (snare "--------X-----o-"))
-                                          '(grid (clap ,cbase) (snare "------o-X---o-o-"))
+    (phrase atlanta-claps-fin ,(trap-8bar '(grid (clap ,cbfin) (snare "--------X-----o-"))
+                                          '(grid (clap ,cbfin) (snare "------o-X---o-o-"))
                                           '(grid (clap ,ct8) (snare "------o-X-o-X-o-"))))))
 
 (op a-band (bpm) here
@@ -501,12 +558,12 @@
           '(lines (breath 2)))
     '(lines)))
 
-(op plays (kind how climb) here
+(op plays (kind how climb bars) here
   (let ans-lead '(pocket 1.25 0.85 (their lead) (loop answer)))
   (let ans-bass '(pocket 1.2 0.9 (their low808) (loop answer)))
-  (let fin-lead (pick '(loop (turns hook (high hook)))
-                      '(loop (turns hook hook-b))
-                      '(loop (turns hook-b (high hook)))))
+  (let fin-lead (pick '(loop (turns hook-b (high hook)))
+                      '(loop (turns (high hook) hook-b))
+                      '(loop (turns hook-b (high hook-b)))))
   (if (is kind 'open)
     (if (is how 'alone)
       (pick '(lines (keys (loop (pulse comp-keys (low way)))))
@@ -549,9 +606,9 @@
        (lead (loop hook))
        (other ,(if (= (pick 0 1) 1) '(enters 5 ,ans-lead) ans-lead)))
   (if (is kind 'finale)
-    ; Job 3: payoff — evolved lead + sliding line 808 + finale drums + escalated hats-fin + keys + held!
+    ; Job 3: payoff — evolved lead + escalated finale 808 + finale drums + escalated hats-fin + keys + held!
     '(lines
-       (low808 (loop line))
+       (low808 (loop line-fin))
        (kick feet-fin)
        (clap atlanta-claps-fin)
        (hats hats-fin)

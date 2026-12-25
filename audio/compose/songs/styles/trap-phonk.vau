@@ -90,6 +90,11 @@
         "--------X-------|--------X--o---o"
         "-------oX-------|------x-X-----o-"))
 
+(op phonk-clap-fin-base () here
+  (pick "-------oX-----x-|------x-X-----o-"
+        "--------X--x---o|-------oX--o---o"
+        "------x-X---o---|-------oX-----x-"))
+
 (op phonk-clap-t8 () here
   (pick "-------oX--ox--o"
         "------x-X--o---x"
@@ -407,6 +412,54 @@
          (^1 1 hard) (- 1/2) (^5 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))))
   '(low (low (low (tune ,@a ,@b)))))
 
+; ---- Escalated finale 8-bar Memphis 808 (4 x 4 = 16, disjoint from phonk-808, 32 beats) ----
+(op phonk-808-fin () here
+  (let a
+    (pick
+      '(notes
+         (^1 3/2 hard) (^5 1/2 (bend 7)) (^3 1) (^5 1)
+         (^1 2 hard) (^8 1/2 (bend 12)) (^5 1/2) (^3 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1 (bend 5)) (^1 1)
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1) (^3 1))
+      '(notes
+         (^1 3/4 hard) (^5 3/4 (bend 5)) (^3 1/2) (^5 1) (^1 1)
+         (^1 3/2 hard) (^5 1/2 (bend 7)) (^8 1/2) (^5 1/2) (^3 1)
+         (^1 3/4 hard) (^3 3/4) (^5 1/2 (bend 7)) (^8 1 (bend -5)) (^1 1)
+         (^1 1 hard) (^3 1/2) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1))
+      '(notes
+         (^1 1 hard) (^5 1/2 (bend 7)) (^3 1/2) (^5 1) (^1 1)
+         (^1 2 hard) (^3 1/2) (^5 1/2 (bend 12)) (^3 1)
+         (^1 1 hard) (^3 1/2) (^5 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 3/2 hard) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1))
+      '(notes
+         (^1 2 hard) (^5 1/2 (bend 12)) (^3 1/2) (^1 1)
+         (^1 3/2 hard) (^3 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 2 hard) (^3 1/2) (^5 1/2 (bend 7)) (^3 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1) (^8 1 (bend -5)))))
+  (let b
+    (pick
+      '(notes
+         (^1 3/2 hard) (^5 1/2 (bend 7)) (^8 1/2) (^5 1/2) (^3 1)
+         (^1 2 hard) (^3 1/2) (^5 1/2 (bend 7)) (^1 1)
+         (^1 3/2 hard) (^5 1/2 (bend 12)) (^3 1) (^5 1)
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/4 hard) (^5 3/4) (^8 1/2 (bend 12)) (^5 1) (^3 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1 (bend 7)) (^1 1)
+         (^1 3/4 hard) (^3 3/4) (^5 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 1 hard) (^3 1/2) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 1 hard) (^5 1/2 (bend 12)) (^3 1/2) (^5 1) (^3 1)
+         (^1 2 hard) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (^5 1) (^3 1)
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 2 hard) (^8 1/2 (bend 12)) (^5 1/2) (^3 1)
+         (^1 3/2 hard) (^5 1/2 (bend 7)) (^3 1) (^1 1)
+         (^1 2 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1)
+         (^1 1 hard) (^3 1/2) (^5 1/2 (bend 12)) (^8 1) (^8 1 (bend -12)))))
+  '(low (low (low (tune ,@a ,@b)))))
+
 (op themes (bpm) here
   (let way (phonk-way))
   (let way2 (progress other))
@@ -417,6 +470,7 @@
   (let kt8 (phonk-kick-t8))
   (let kft8 (phonk-kick-fin-t8))
   (let cb (phonk-clap-base))
+  (let cbfin (phonk-clap-fin-base))
   (let ct8 (phonk-clap-t8))
   (let hb (phonk-hat-base))
   (let hb2 (phonk-hat-base))
@@ -436,6 +490,8 @@
     (phrase other-hook-b ,(phonk-hook-b))
     (phrase line ,(phonk-808))
     (phrase other-line ,(phonk-808))
+    (phrase line-fin ,(phonk-808-fin))
+    (phrase other-line-fin ,(phonk-808-fin))
     (phrase bass-alt ,(phonk-bass-alt))
     (phrase other-bass-alt ,(phonk-bass-alt))
     (phrase answer ,(phonk-answer))
@@ -455,8 +511,8 @@
     (phrase phonk-claps ,(trap-8bar '(grid (clap ,cb) (snare "--------o-------"))
                                     '(grid (clap ,cb) (snare "--------o---o---"))
                                     '(grid (clap ,ct8) (snare "--------o-o-o---"))))
-    (phrase phonk-claps-fin ,(trap-8bar '(grid (clap ,cb) (snare "--------X--o----"))
-                                        '(grid (clap ,cb) (snare "------o-X--o-o--"))
+    (phrase phonk-claps-fin ,(trap-8bar '(grid (clap ,cbfin) (snare "--------X--o----"))
+                                        '(grid (clap ,cbfin) (snare "------o-X--o-o--"))
                                         '(grid (clap ,ct8) (snare "------o-X-o-X-o-"))))))
 
 (op a-band (bpm) here
@@ -481,11 +537,11 @@
           '(lines (breath 2)))
     '(lines)))
 
-(op plays (kind how climb) here
+(op plays (kind how climb bars) here
   (let ans-lead '(pocket 1.25 0.85 (their lead) (loop answer)))
-  (let fin-lead (pick '(loop (turns hook (high hook)))
-                      '(loop (turns hook hook-b))
-                      '(loop (turns hook-b (high hook)))))
+  (let fin-lead (pick '(loop (turns hook-b (high hook)))
+                      '(loop (turns (high hook) hook-b))
+                      '(loop (turns hook-b (high hook-b)))))
   (if (is kind 'open)
     (if (is how 'alone)
       (pick '(lines (held (build 4 (loop (low way)))))
@@ -526,9 +582,9 @@
        (lead (loop hook))
        (other ,(if (= (pick 0 1) 1) '(enters 5 ,ans-lead) ans-lead)))
   (if (is kind 'finale)
-    ; Job 3: payoff — mangled tape break returns AGAINST evolved lead + other + finale drums + sliding 808 + held haze!
+    ; Job 3: payoff — mangled tape break returns AGAINST evolved lead + other + finale drums + escalated finale 808 + held haze!
     '(lines
-       (low808 (loop line))
+       (low808 (loop line-fin))
        (kick feet-fin)
        (clap phonk-claps-fin)
        (hats hats-fin)
@@ -583,6 +639,7 @@
        (scene bridge ,b-how ,br)
        (scene drop-2 plain ,d2)
        (scene relief plain 16)
+       (scene build plain 7)
        (scene finale plain ,d3)
        (scene close ,c-how ,c-s))
     '(scenes

@@ -66,7 +66,7 @@
 
 (op trap-section (kind how secs on-chords bpm climb) here
   (let bars (trap-bars kind how secs bpm))
-  (let raw (plays kind how climb))
+  (let raw (plays kind how climb bars))
   ; Button ending on `cut`: beat 1 of the last bar hits, beats 2..4 ring out silent.
   (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 3)) '(lines)) '(lines)))
   (let all '(lines ,@raw ,@air))
@@ -74,8 +74,8 @@
   '(section ,bars ,(trap-role kind how) ,warmth (over ,on-chords)
      ,@(if (is on-chords 'way) all
          (reword all (way other-way) (hook other-hook) (hook-b other-hook-b)
-                     (line other-line) (bass-alt other-bass-alt)
-                     (answer other-answer)))))
+                     (line other-line) (line-fin other-line-fin)
+                     (bass-alt other-bass-alt) (answer other-answer)))))
 
 (op trap-walk (all k on-chords bpm) here
   (if (< (count all) k) '(sections)
