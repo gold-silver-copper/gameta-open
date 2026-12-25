@@ -200,12 +200,13 @@
   (let line '(tune ,@(fg-line (nth made 1) (each i 3 (- i 1)) 1)))
   (let ground '(chords ,@(fg-under (eval (nth made 2) here) (eval (nth made 3) here) (each i 3 (- i 1)) (nth plan 2) 1)))
   (let held '(tune (5 12)))
-  '(stretch 3 rise ,hot ,ground (s)
+  '(stretch 3 rise ,hot ,ground ,(pick '(s (breath 1)) '(s) '(s))
      (block ,@(fg-key plan 'home) ,ground
        (bass (given (free ,held) ,held))
        (treble (given (free ,line) ,line))
        (alto (echo ,line))
        ,@(if (fg-has (nth plan 4) 'tenor) '(l (tenor free)) '(l)))))
+; (The bass falls silent before it comes in again, or all of them breathe.)
 (op fg-edge () here (pick '(s (out 2 bass)) '(s (out 1 bass)) '(s (breath 2)) '(s) '(s)))
 (op fg-section (one lines) here
   '(section ,(nth one 1) ,(nth one 2) ,(warmth (eval (nth one 3) here))
@@ -232,7 +233,7 @@
     ,(fg-episode plan first-made m1 round-1 (nth pair 1) (nth pair 2) 'tenor 0.38 'still (fg-edge))
     ,(fg-said plan 'alto 'treble 'mid 0 0.76 '(s))
     ,(fg-said plan 'bass 'alto 'mid 1 0.83 '(s))
-    ,(fg-episode plan second-made m2 round-2 (nth low-pair 1) (nth low-pair 2) 'nobody 0.6 'quiet '(s))
+    ,(fg-episode plan second-made m2 round-2 (nth low-pair 1) (nth low-pair 2) 'nobody 0.6 'quiet (pick '(s (out 2 bass)) '(s (out 1 bass)) '(s)))
     ,(fg-said plan 'bass 'treble 'home 1 0.85 '(s))
     ,(fg-pedal plan first-made 0.72)
     ,(fg-said plan 'treble 'alto 'home 1 0.94 '(s))

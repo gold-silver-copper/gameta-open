@@ -645,6 +645,12 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                             {
                                 continue;
                             }
+                            // (It begins together: nothing else is tied into it,
+                            // and the bass never.)
+                            let lands = t == desk.under.rest && held;
+                            if lands && (!into || desk.seat <= BASS) {
+                                continue;
+                            }
                             if resting && figure.notes.len() > 1 && !into {
                                 continue;
                             }
