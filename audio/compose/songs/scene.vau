@@ -25,6 +25,10 @@
 ; `(w 1 -1 2)`. A world is told by its rhythms and moves.
 (op scene-one-of (l) here (nth l (between 1 (count l))))
 (op scene-higher (x y) here (if (< x y) y x))
+(op scene-lower (x y) here (if (< x y) x y))
+; These notes in the lengths of one of those rhythms, to be spliced.
+(op scene-cell (lengths '...notes) here
+  '(notes ,@(each k (count notes) '(,(eval (nth notes k) here) ,(nth lengths k)))))
 (op scene-line (start rhythms moves) here
   (let a (scene-one-of rhythms))
   (let b (scene-one-of rhythms))
