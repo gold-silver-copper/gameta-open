@@ -123,7 +123,8 @@
 ; as the song's builds do; an assault is the editor's alone, since there the
 ; band answers each kind of cut; a relief is let be; a tape ending unwinds.
 ; Two songs in three play an assault on a copy: the break as it was cut,
-; printed on worse tape, and that cut again.
+; printed on worse tape, and that cut again. (A copy is four bars: it goes
+; round, or there is nothing left to cut at the scene's end.)
 (op scene-drums (kind how d edit) here
   (if (is d 0) '(lines)
   (if (is kind 'open)
@@ -133,7 +134,7 @@
     (if (is how 'tape) '(lines (drums (unwinding ,d)))
       '(lines (drums (cut-up cutting ,d)))))
   (if (is kind 'relief) '(lines (drums ,d))
-  (if (is kind 'assault) '(lines (drums (cut-up cutting ,(pick d '(dub ,(pick 0.5 0.7 0.9) (cuts-printed cutting ,d)) '(dub ,(pick 0.6 0.8) (cuts-printed cutting ,d))))))
+  (if (is kind 'assault) '(lines (drums (cut-up cutting ,(pick d '(loop (dub ,(pick 0.5 0.7 0.9) (cuts-printed cutting ,d))) '(loop (dub ,(pick 0.6 0.8) (cuts-printed cutting ,d)))))))
   (if (scene-cut-here kind) '(lines (drums (develop ,kind ,edit (cuts cutting ,d))))
     '(lines (drums (cut-up cutting ,d))))))))))
 ; The kinds of scene the world's own cut is placed in.

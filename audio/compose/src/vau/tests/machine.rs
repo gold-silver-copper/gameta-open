@@ -854,3 +854,54 @@ fn the_finale_is_the_hottest() {
         assert!(finale > others, "{}: {finale} after {others}", h.number);
     }
 }
+
+/// A drop may stop dead on its last bar, now and then: not one in four does.
+#[test]
+fn a_drop_seldom_stops_for_its_last_bar() {
+    let (mut drops, mut stopped) = (0, Vec::new());
+    for h in heard_of(FLOWN) {
+        let bar = h.song.meter.to_f64();
+        for e in &h.song.music.events {
+            let What::Section { role, .. } = &e.what else {
+                continue;
+            };
+            if &**role != "full" {
+                continue;
+            }
+            drops += 1;
+            let to = e.at.to_f64() + e.len.to_f64();
+            let drums = begun(&h.song, "drums", to - bar, to);
+            if drums == 0 {
+                stopped.push(format!("{} bar {:.0}", h.number, to / bar));
+            }
+        }
+    }
+    assert!(
+        drops >= 60 && stopped.len() * 4 <= drops,
+        "{drops}: {stopped:?}"
+    );
+}
+
+/// A finale lands on one: there is a kick there.
+#[test]
+fn a_finale_begins_with_a_kick() {
+    let mut bare = Vec::new();
+    let songs = heard_of(FLOWN).into_iter().chain(heard_of(67_071..67_072));
+    for h in songs.chain(heard_of(67_086..67_087)) {
+        let finale = (h.piece.steps.iter()).find(|s| s.said.starts_with("(develop finale "));
+        let Some(at) = finale.map(|s| s.from) else {
+            continue;
+        };
+        let lands = (h.piece.beats.iter())
+            .any(|b| matches!(b.what, crate::vau::Sound::Kick) && (b.at - at).abs() < 0.04);
+        if !lands {
+            let world = crate::vau::style("breakcore", h.number);
+            bare.push(format!(
+                "{} {world:?} bar {:.1}",
+                h.number,
+                at / h.song.meter.to_f64() + 1.0
+            ));
+        }
+    }
+    assert!(bare.is_empty(), "{bare:?}");
+}
