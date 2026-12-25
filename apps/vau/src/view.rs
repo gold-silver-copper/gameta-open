@@ -1040,6 +1040,7 @@ impl View {
             .collect();
         active.sort_by(|a, b| b.1.from.total_cmp(&a.1.from));
         let cut_scale = (1.0 - drop_fade).clamp(0.0, 1.0);
+        let mut cut_presence = 0.0f32;
         if let Some((new_said, new_s)) = active.first() {
             let into_s = ((self.bar - new_s.from) * bar_secs).max(0.0) as f32;
             let past_s = ((self.bar - new_s.to) * bar_secs).max(0.0) as f32;
@@ -1047,6 +1048,8 @@ impl View {
             let fade_out = smoothstep(1.0 - past_s / tail_s);
             let new_p = ((self.bar - new_s.from) / (new_s.to - new_s.from).max(1e-6))
                 .clamp(0.0, 1.0) as f32;
+            let new_fade = fade_in * fade_out * cut_scale;
+            cut_presence = cut_presence.max(new_fade);
             if fade_in < 0.99
                 && let Some((prev_said, prev_s)) = active.get(1)
             {
@@ -1054,12 +1057,14 @@ impl View {
                 let prev_out = smoothstep(1.0 - prev_past / tail_s);
                 let prev_p = ((self.bar - prev_s.from) / (prev_s.to - prev_s.from).max(1e-6))
                     .clamp(0.0, 1.0) as f32;
+                let prev_fade = (1.0 - fade_in) * prev_out * cut_scale;
+                cut_presence = cut_presence.max(prev_fade);
                 draw_word(
                     prev_said,
                     moving::word(prev_said),
                     gpu::rgb(ink::player(prev_s.ink)),
                     prev_p,
-                    (1.0 - fade_in) * prev_out * cut_scale,
+                    prev_fade,
                 );
             }
             draw_word(
@@ -1067,7 +1072,313 @@ impl View {
                 moving::word(new_said),
                 gpu::rgb(ink::player(new_s.ink)),
                 new_p,
-                fade_in * fade_out * cut_scale,
+                new_fade,
+            );
+        }
+
+        // When no cut or drop name owns the space, write the sounding chord
+        // huge behind the code, swelling gently over >= 0.5 s and moving with
+        // the music (riff knocks, 808/bend letter slides, held-note lean,
+        // fugue chasing voices, larger in drops, smaller and higher in calm).
+        let chord_mask = ((1.0 - drop_fade) * (1.0 - cut_presence)).clamp(0.0, 1.0);
+        if chord_mask > 0.01 {
+            self.large_chord(body, now, chord_mask, paint);
+        }
+    }
+
+    /// Huge sounding chord behind the code when no cut sounds.
+    fn large_chord(&self, body: gpu::Rect, now: &moving::Now, mask: f32, paint: &mut gpu::Paint) {
+        use compose::pattern::score::Role;
+        use compose::vau::Sound;
+
+        let page = &self.page;
+        let past = page
+            .chords
+            .partition_point(|(at, _)| *at <= self.bar + 1e-9);
+        let Some(cur_idx) = past.checked_sub(1) else {
+            return;
+        };
+        let (cur_at, ref cur_sym) = page.chords[cur_idx];
+        if cur_sym.is_empty() {
+            return;
+        }
+        let bar_secs = now.bar_secs();
+        let smoothstep = |t: f32| {
+            let t = t.clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+
+        // 1. Slow swell at every chord change (>= 0.65 s in, 0.55 s out): never flashes.
+        let into_s = ((self.bar - cur_at) * bar_secs).max(0.0) as f32;
+        let cur_fade = smoothstep(into_s / 0.65);
+
+        // 2. Section-role scale, height & opacity (smoothly interpolated over 0.65 s):
+        //    larger and fuller in a drop (`Hard`), smaller and higher in a calm place.
+        let role_layout = |role: Role| -> (f32, f32, f32, f32) {
+            match role {
+                Role::Hard => (0.90, 0.72, 0.52, 0.125),
+                Role::Lift => (0.76, 0.54, 0.45, 0.105),
+                Role::Open | Role::Quiet | Role::Gap | Role::Close => (0.52, 0.36, 0.31, 0.088),
+            }
+        };
+        let (w_frac, h_frac, y_frac, base_alpha) = if let Some(si) = page
+            .sections
+            .iter()
+            .position(|s| (s.from..s.to).contains(&self.bar))
+            .or_else(|| page.sections.len().checked_sub(1))
+        {
+            let cur = role_layout(page.sections[si].role);
+            if si > 0 {
+                let into_sec = ((self.bar - page.sections[si].from) * bar_secs).max(0.0) as f32;
+                let k = smoothstep(into_sec / 0.65);
+                let prev = role_layout(page.sections[si - 1].role);
+                (
+                    prev.0 + (cur.0 - prev.0) * k,
+                    prev.1 + (cur.1 - prev.1) * k,
+                    prev.2 + (cur.2 - prev.2) * k,
+                    prev.3 + (cur.3 - prev.3) * k,
+                )
+            } else {
+                cur
+            }
+        } else {
+            (0.76, 0.56, 0.48, 0.105)
+        };
+
+        // 3. Riff knock & spring-back: every stroke of the riff (guitars with bass or kick)
+        //    knocks the chord by a step and it springs back. Quantized to deterministic
+        //    0.35 s song-time buckets so 240 bpm blast beats stay <= 2.85 Hz (never flashing).
+        let mut knocks: [(f32, f32); 2] = [(0.0, 0.0); 2];
+        let mut knock_count = 0usize;
+        let mut seen_buckets: [i64; 2] = [i64::MIN; 2];
+        let felt_slice: Vec<(crate::page::Beat, f32)> =
+            now.felt().filter(|(_, age)| *age <= 0.44).collect();
+        for &(b, age) in felt_slice.iter().rev() {
+            let is_riff = matches!(b.what, Sound::Kick)
+                || (page.has_drums && matches!(b.what, Sound::Note(_)));
+            if !is_riff {
+                continue;
+            }
+            let bucket = (b.at * bar_secs / 0.35).floor() as i64;
+            if seen_buckets[..knock_count].contains(&bucket) {
+                continue;
+            }
+            // Pick the earliest strike in this 0.35 s bucket so the knock anchors to the attack.
+            let earliest = felt_slice
+                .iter()
+                .find(|(o, _)| {
+                    let ok = matches!(o.what, Sound::Kick)
+                        || (page.has_drums && matches!(o.what, Sound::Note(_)));
+                    ok && (o.at * bar_secs / 0.35).floor() as i64 == bucket
+                })
+                .copied()
+                .unwrap_or((b, age));
+            let unison = felt_slice.iter().any(|(o, _)| {
+                o.ink != earliest.0.ink && (o.at - earliest.0.at).abs() * bar_secs <= 0.045
+            });
+            let weight = if unison { 1.35 } else { 1.0 };
+            seen_buckets[knock_count] = bucket;
+            knocks[knock_count] = (earliest.1, weight);
+            knock_count += 1;
+            if knock_count == 2 {
+                break;
+            }
+        }
+
+        // 4. 808 or guitar slide: bends letters one after another as the note slides.
+        let active_slide = now
+            .active_slides()
+            .max_by(|a, b| a.semis.abs().total_cmp(&b.semis.abs()))
+            .and_then(|s| {
+                let span = (s.to - s.from).max(1e-6);
+                let p = ((self.bar - s.from) / span).clamp(0.0, 1.0) as f32;
+                let fade = if self.bar <= s.to {
+                    smoothstep(p / 0.12)
+                } else {
+                    let past = ((self.bar - s.to) * bar_secs).max(0.0) as f32;
+                    smoothstep(1.0 - past / 0.25)
+                };
+                (fade > 0.01).then_some((p, s.semis, fade))
+            });
+
+        // 5. Held note lean + fast tremolo micro-shiver + fugue chasing voices.
+        let mut hold_env = 0.0f32;
+        let mut tremolo_moments = 0u32;
+        let mut last_moment = f64::NEG_INFINITY;
+        let mut voices: Vec<(f64, u8, f32)> = Vec::new();
+        let is_fugue = !page.has_drums && !page.has_cuts;
+        for (b, age) in now.melody() {
+            let Sound::Note(_) = b.what else { continue };
+            let dur_s = (f64::from(b.len) * bar_secs) as f32;
+            if b.len >= 0.45 && age <= dur_s + 0.35 {
+                let attack = smoothstep(age / 0.35);
+                let release = if age <= dur_s {
+                    1.0
+                } else {
+                    smoothstep(1.0 - (age - dur_s) / 0.35)
+                };
+                let breath = 0.82 + 0.18 * (age * 1.1).sin();
+                hold_env = hold_env.max(attack * release * breath);
+            }
+            if page.has_drums && !page.has_cuts && age <= 0.40 {
+                let t = b.at * bar_secs;
+                if t - last_moment >= 0.02 {
+                    tremolo_moments += 1;
+                    last_moment = t;
+                }
+            }
+            if is_fugue && age <= 2.4 {
+                if let Some(slot) = voices.iter_mut().find(|v| v.1 == b.ink) {
+                    if b.at > slot.0 {
+                        *slot = (b.at, b.ink, age);
+                    }
+                } else {
+                    voices.push((b.at, b.ink, age));
+                }
+            }
+        }
+        let tremolo = page.has_drums && !page.has_cuts && tremolo_moments >= 5;
+        let song_t = (self.bar * bar_secs) as f32;
+
+        // Helper to draw one huge chord copy with all musical motions applied per letter.
+        let mut draw_chord = |sym: &str,
+                              color: gpu::Color,
+                              alpha: f32,
+                              scale_mul: f32,
+                              shift_xy: (f32, f32),
+                              chase_age: Option<f32>| {
+            if sym.is_empty() || alpha <= 0.005 {
+                return;
+            }
+            let (raw_w, raw_h) = paint.measure_styled(sym, 1.0, 0.0);
+            if raw_w <= 0.0 || raw_h <= 0.0 {
+                return;
+            }
+            let scale =
+                ((body.w * w_frac / raw_w).min(body.h * h_frac / raw_h) * scale_mul).max(1.0);
+            let tracking = hold_env * scale * 0.24;
+            let (tw, th) = paint.measure_styled(sym, scale, tracking);
+            let lo_x = body.x - tw * 0.15;
+            let hi_x = (body.x + body.w - tw * 0.85).max(lo_x);
+            let base_x = (body.x + (body.w - tw) * 0.5 + shift_xy.0).clamp(lo_x, hi_x);
+            let lo_y = body.y + 4.0;
+            let hi_y = (body.y + body.h - th - 4.0).max(lo_y);
+            let base_y = (body.y + body.h * y_frac - th * 0.5 + shift_xy.1).clamp(lo_y, hi_y);
+            let ink_c = color.with_alpha(alpha.clamp(0.0, 0.14));
+            let n = sym.chars().count();
+            let mut pen = base_x;
+            let mut one = [0u8; 4];
+            for (c, ch) in sym.chars().enumerate() {
+                let u = if n <= 1 {
+                    0.5
+                } else {
+                    c as f32 / (n - 1) as f32
+                };
+                let mut dx = 0.0f32;
+                let mut dy = 0.0f32;
+
+                // Riff knock & spring-back (ripples slightly left-to-right across letters).
+                let mut knock = 0.0f32;
+                for &(k_age, weight) in &knocks[..knock_count] {
+                    let a = (k_age - c as f32 * 0.015).max(0.0);
+                    let spring =
+                        smoothstep(a / 0.03) * (-7.0 * a).exp() * (1.0 - 0.16 * (a * 14.0).sin());
+                    knock += spring * weight;
+                }
+                let knock = knock.clamp(0.0, 1.45);
+                dx += knock * scale * 0.55;
+                dy += knock * scale * 0.18;
+
+                // 808 or guitar slide: bends letters one after another as the note slides.
+                if let Some((p, semis, fade)) = active_slide {
+                    let dir = if semis < 0.0 { 1.0 } else { -1.0 };
+                    let amp = (semis.abs() / 12.0).clamp(0.45, 1.4) * body.h * 0.18 * fade;
+                    let lag = smoothstep((p - u * 0.50) / 0.50);
+                    dy += dir * amp * lag;
+                    dx += dir * scale * 0.24 * fade * lag;
+                }
+
+                // Held note lean: tilts and opens across the chord's letters.
+                if hold_env > 0.01 {
+                    dx += hold_env * scale * (0.42 + 0.30 * u);
+                    dy += -hold_env * scale * 0.28 * (u - 0.5);
+                }
+
+                // Black metal / rapid tremolo subtle vibration.
+                if tremolo {
+                    let alt = if c % 2 == 0 { 1.0 } else { -1.0 };
+                    dy += alt * scale * 0.055 * (song_t * 22.0 + c as f32 * 1.1).sin();
+                }
+
+                // Fugue voice entry chase wave.
+                if let Some(v_age) = chase_age {
+                    dy += (v_age * 2.6 - c as f32 * 0.9).sin() * scale * 0.22;
+                }
+
+                let dx = dx.clamp(-body.w * 0.10, body.w * 0.10);
+                let dy = dy.clamp(-body.h * 0.22, body.h * 0.22);
+                pen = paint.text_styled(
+                    (pen + dx, base_y + dy),
+                    ch.encode_utf8(&mut one),
+                    scale,
+                    ink_c,
+                    tracking,
+                ) - dx;
+            }
+        };
+
+        let carrier_color = gpu::rgb(ink::player(page.carrier));
+        // Fade out the previous chord smoothly over 0.55 s on a chord change.
+        if into_s < 0.55
+            && let Some((_, prev_sym)) = cur_idx.checked_sub(1).and_then(|i| page.chords.get(i))
+        {
+            let prev_fade = smoothstep(1.0 - into_s / 0.55) * 0.65;
+            draw_chord(
+                prev_sym,
+                carrier_color,
+                base_alpha * prev_fade * mask,
+                0.96,
+                (0.0, -body.h * 0.02 * (1.0 - prev_fade)),
+                None,
+            );
+        }
+
+        // Fugue / drumless polyphony: two or three trailing copies, one a voice, chasing the last.
+        if is_fugue && voices.len() >= 2 {
+            voices.sort_by(|a, b| b.0.total_cmp(&a.0));
+            voices.truncate(3);
+            let newest_at = voices[0].0;
+            for (vi, &(at, v_ink, v_age)) in voices.iter().enumerate().rev() {
+                let gap = ((newest_at - at) * bar_secs).clamp(0.0, 2.0) as f32;
+                let mul = 1.0 - 0.08 * vi as f32;
+                let weight = match vi {
+                    0 => 1.0,
+                    1 => 0.62,
+                    _ => 0.38,
+                };
+                let sx = -(vi as f32) * body.w * (0.055 + 0.025 * gap);
+                let sy = match vi {
+                    1 => -body.h * 0.055,
+                    2 => body.h * 0.06,
+                    _ => 0.0,
+                };
+                draw_chord(
+                    cur_sym,
+                    gpu::rgb(ink::player(Some(v_ink))),
+                    base_alpha * cur_fade * mask * weight,
+                    mul,
+                    (sx, sy),
+                    Some(v_age),
+                );
+            }
+        } else {
+            draw_chord(
+                cur_sym,
+                carrier_color,
+                base_alpha * cur_fade * mask,
+                1.0,
+                (0.0, 0.0),
+                None,
             );
         }
     }

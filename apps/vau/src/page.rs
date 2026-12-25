@@ -212,6 +212,8 @@ pub struct Page {
     pub has_drums: bool,
     /// Whether the song has named tape cuts.
     pub has_cuts: bool,
+    /// Player ink of whoever carries the song harmonically/melodically.
+    pub carrier: Option<u8>,
 }
 
 /// A stroke or a note of player `ink` at bar `at`, lasting `len` real bars.
@@ -259,6 +261,7 @@ impl Default for Page {
             widest: 0,
             has_drums: false,
             has_cuts: false,
+            carrier: None,
         }
     }
 }
@@ -393,6 +396,21 @@ impl Page {
             .filter(|(_, s)| !s.steps.is_empty())
             .filter_map(|(k, _)| u32::try_from(k).ok())
             .collect();
+        let mut melodic_weight = vec![0.0f64; players.len()];
+        for b in &beats {
+            if matches!(b.what, compose::vau::Sound::Note(_))
+                && let Some(slot) = melodic_weight.get_mut(usize::from(b.ink))
+            {
+                *slot += f64::from(b.len.max(0.05));
+            }
+        }
+        let carrier = melodic_weight
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| **w > 0.0)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .and_then(|(i, _)| u8::try_from(i).ok())
+            .or_else(|| (!players.is_empty()).then_some(0));
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
@@ -417,6 +435,7 @@ impl Page {
             widest,
             has_drums,
             has_cuts,
+            carrier,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {
