@@ -665,9 +665,13 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
                 if heat(i) < heat(j) {
                     assert!(l.room >= m.room && l.echo >= m.echo && l.tail >= m.tail);
                 }
-                // As hot, as loud (a climb aside).
+                // As hot, as loud (a climb aside), among those that lead to the
+                // same hard section: under that they all stay.
                 let plain = |k: usize| form[k].0 != "full" && form[k].0 != "rise";
-                if plain(i) && plain(j) && heat(i) < heat(j) {
+                // (A rise that leads to none is taken for one.)
+                let peak = |h: &usize| matches!(form[*h].0, "full" | "rise");
+                let next = |k: usize| (k + 1..len).find(peak);
+                if plain(i) && plain(j) && next(i) == next(j) && heat(i) < heat(j) {
                     assert!(l.level.0 <= m.level.0, "{form:?} {i} {j}");
                 }
             }
@@ -679,6 +683,39 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
         }
     }
     assert!(formed >= 250, "only {formed} forms");
+}
+
+/// A drop is louder than what it drops from, however hot that is and though
+/// its few players play a good deal louder.
+#[test]
+fn a_drop_is_louder_than_what_it_drops_from() {
+    let form = [
+        ("open", Some(1.0)),
+        ("full", None),
+        ("quiet", Some(0.9)),
+        ("full", None),
+    ];
+    // (A rise swells toward its drop, and stops short of it.)
+    let rises = [
+        ("rise", Some(1.0)),
+        ("full", None),
+        ("rise", Some(0.8)),
+        ("full", None),
+    ];
+    for loud in [0.0, 2.0, 5.0] {
+        let leans = leaned(&rises, &|i| if i % 2 == 0 { loud } else { 0.0 }).unwrap();
+        for i in [0, 2] {
+            let (before, drop) = (leans[i].level.1 + loud, leans[i + 1].level.0);
+            assert!(drop - before > 1.4, "{loud} {i}: {leans:?}");
+            assert!(leans[i].level.1 >= leans[i].level.0, "{leans:?}");
+        }
+        let own = |i: usize| if i % 2 == 0 { loud } else { 0.0 };
+        let leans = leaned(&form, &own).unwrap();
+        for i in [0, 2] {
+            let (before, drop) = (leans[i].level.1 + loud, leans[i + 1].level.0);
+            assert!(drop - before > 2.9, "{loud} {i}: {leans:?}");
+        }
+    }
 }
 
 #[test]
@@ -990,4 +1027,40 @@ fn what_belongs_together_moves_together() {
         folded.iter().all(|p| (28.0..=60.0).contains(p)),
         "{folded:?}"
     );
+}
+
+/// Three notes too high in a line of eighty do not take the line down with
+/// them: they alone are played an octave lower.
+#[test]
+fn a_stray_note_does_not_move_the_line() {
+    let line: Vec<(Q, Q, f32)> = (0..80)
+        .map(|k| {
+            // (One alone, and one struck twice.)
+            let high = matches!(k, 20 | 50 | 51);
+            (
+                Q::sixteenths(4 * k),
+                Q::sixteenths(4),
+                if high { 90.0 } else { 72.0 },
+            )
+        })
+        .collect();
+    let played = play::gathered(&line, (50.0, 86.0), false);
+    for (n, p) in line.iter().zip(&played) {
+        assert_eq!(*p, if n.2 > 86.0 { 78.0 } else { n.2 });
+    }
+}
+
+/// The top of a line that climbs to it is not folded under what leads up to
+/// it: the line moves, whole.
+#[test]
+fn a_line_keeps_the_top_it_climbs_to() {
+    let line: Vec<(Q, Q, f32)> = (0..24)
+        .map(|k| {
+            let up = if k <= 12 { k } else { 24 - k };
+            (Q::sixteenths(2 * k), Q::sixteenths(2), 75.0 + up as f32)
+        })
+        .collect();
+    let played = play::gathered(&line, (50.0, 86.0), false);
+    let by: Vec<f32> = line.iter().zip(&played).map(|(n, p)| p - n.2).collect();
+    assert!(by.iter().all(|b| *b == -12.0), "{by:?}");
 }
