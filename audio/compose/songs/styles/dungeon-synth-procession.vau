@@ -110,7 +110,8 @@
     (phrase other-theme ,(pr-tune other-how layout l3 l2 (pr-turned m) (pr-turned n) other-s (- 0 far-off) ox ox oa ob last-steps 0))
     (phrase other-sung ,(pr-tune other-how layout l3 l2 (pr-turned m) (pr-turned n) other-s (- 0 far-off) ox ox oa ob last-steps nb))
     ; What the bass treads, and the bell's own few notes: the tune's first.
-    (phrase feet ,(pick '(tune (^1 2) (^5 2)) '(tune (^8 4) (^5 4) (^3 4) (^1 4)) '(tune (^1 1.5) (^1 0.5) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^5 2) (^3 2)) '(tune (^8 2) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^8 2) (^5 2)) '(tune (^1 1) (^3 1) (^5 2)) '(tune (^5 2) (^1 2)) '(tune (^1 4) (^3 4) (^5 4) (^8 4))))
+    (phrase feet (tune ,@(pick '(n (^1 2) (^5 2)) '(n (^1 1.5) (^1 0.5) (^5 2)) '(n (^1 4)) '(n (^8 2) (^5 2)) '(n (^1 1) (^3 1) (^5 2)) '(n (^5 2) (^1 2)))
+                       ,@(pick '(n (^1 4)) '(n (^3 2) (^1 2)) '(n (^5 4)) '(n (^5 1) (^3 1) (^1 2)) '(n (^8 2) (^3 2)) '(n (^3 1) (^5 3)))))
     (phrase own-bell ,(pick '(high (tune ,@(pr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 4) ,@(pick '(r (- 4)) '(r (- 4) (- 4)) '(r (- 4) (- 4) (- 4))))) '(tune (^8 4) (^5 4)) '(high (tune (^1 2) (^3 2) (^5 4) (- 4) (- 4)))
                             '(high (tune (- 4) (^5 2) (^3 2) (^1 4) (- 4))) '(tune (^8 1) (^5 1) (^3 2) (^1 4)) '(high (tune (^5 4) (^5 2) (^1 2) (- 4) (- 4))) '(high (tune (^1 4) (- 4) (^5 4) (^3 4)))))
     (phrase march (grid (timpani ,(pick "X-------x-------" "X-----x-X-------" "X---x---X---x---"))
