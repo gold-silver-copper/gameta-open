@@ -25,10 +25,10 @@
 ;   down     from the top of the neck, a sigh said twice, home at the bottom
 ;   up       a lick low down, said again, and a run that stays up there
 ;   question a call that hangs in the air, the call again, and its fall
-(op metal-lead (r key) here
+(op metal-lead (r) here
   (let a (scene-one-of (metal-rhythms)))
   (let b (scene-one-of (metal-rhythms)))
-  (let k (scene-thrown 4 key))
+  (let k (pick 1 2 3 4))
   (if (= k 1) (metal-pedal r a b) (if (= k 2) (metal-down r a b) (if (= k 3) (metal-up r a b) (metal-question r a b)))))
 ; (The turn is quick and the home note is the one held.)
 (op metal-pedal (r a b) here
@@ -63,8 +63,8 @@
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
-    (phrase theme ,(metal-lead (pick 1 3 5) 9301))
-    (phrase other-theme ,(metal-lead (pick 2 4) 9302))
+    (phrase theme ,(metal-lead (pick 1 3 5)))
+    (phrase other-theme ,(metal-lead (pick 2 4)))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))
     (phrase tape (reel song-bpm 0.3 (lead theme)))
