@@ -20,17 +20,18 @@
 (op tide ('m) here
   (eval m (under here (heat (+ (the heat here) (* 0.25 (drift (/ (the now here) 6))))))))
 ; ---- Time ----
+; Coming and going by `n` steps, the music itself going on all the while: it
+; is played whole as near as each step is, and each step heard of that.
 (op build (n 'm) here
-  (step '(share ,@(each k n '(nearer ,(/ k n) ,m))) here))
+  (let long (the bars here))
+  (step '(seq ,@(each k n '(through ,(* long (/ (- k 1) n)) ,(* long (/ k n)) ,(played '(take ,long (nearer ,(/ k n) ,m)) here)))) here))
 (op leave (n 'm) here
-  (step '(share ,@(each k n '(nearer ,(- 1 (/ (- k 1) n)) ,m))) here))
+  (let long (the bars here))
+  (step '(seq ,@(each k n '(through ,(* long (/ (- k 1) n)) ,(* long (/ k n)) ,(played '(take ,long (nearer ,(- 1 (/ (- k 1) n)) ,m)) here)))) here))
 (op half-time ('m) here
   (stretch 2 (eval m (under here (bars (/ (the bars here) 2))))))
 (op double-time ('m) here
   (stretch 1/2 (eval m (under here (bars (* (the bars here) 2))))))
-; The last beats of these bars, everyone silent.
-(op breath (beats) here
-  (at (- (+ (the bars here) 1) (/ beats 4)) (silence beats)))
 ; ---- Phrases, read before they are played ----
 ; All of it but its end.
 (op tease ('m) here (step (but-last (source m here)) here))
@@ -45,9 +46,10 @@
        (answer-to (take 2 (skip 4 (take 8 (eval m here)))) (take 2 (skip 4 (take 8 (eval m (off-stage here))))))))
 (op answer-to (said again) here (seq said (mirror again)))
 (op off-stage (there) here (under there (room 8) (loud -3)))
-; A second voice, late and moved.
+; A second voice, late and moved; as long as the first, so that it comes
+; round when the others do.
 (op canon (late by 'm) here
-  (par (eval m here) (after late (transpose by (eval m here)))))
+  (as-long (eval m here) (par (eval m here) (after late (transpose by (eval m here))))))
 ; ---- In a loop, phrases that rewrite themselves ----
 ; Itself, then another way of saying it each time round, chosen by the
 ; golden ratio: never the same way twice running.
@@ -93,12 +95,13 @@
 ; its last operand: `backwards`, `(again 1/32)`, `(vau ('m) here ...)`.
 ; These bars and no more: whoever fills the bars there are fills these.
 (op within (n 'm) here (take n (eval m (under here (bars n)))))
-; An edit done to one stretch of it, from and to in bars, the rest as it was.
+; An edit done to one stretch of it, from and to in bars, the rest as it was
+; (a note held into the stretch, or out of it, is struck again there).
 (op on (from to 'how 'm) here
   (let whole (played m here))
   (step '(seq (take ,from ,whole)
-              (within ,(- to from) ,(handed how '(skip ,from (take ,to ,whole))))
-              (skip ,to ,whole)) here))
+              (within ,(- to from) ,(handed how '(through ,from ,to ,whole)))
+              (onward ,to ,whole)) here))
 ; Its first so many bars, over and over.
 (op again (size 'm) here (step '(loop (take ,size ,(played m here))) here))
 (op stutter (n 'm) here (step '(again ,(/ (the bars here) n) ,(played m here)) here))
