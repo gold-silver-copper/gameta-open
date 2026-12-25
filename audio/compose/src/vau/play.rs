@@ -1565,10 +1565,23 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
         let off = (mean + 12.0 * k as f32 - middle).abs();
         (k.abs(), if low { k } else { 0 }, (off * 16.0) as i64)
     };
-    // (A few strays in a long line do not carry the rest of it with them.)
+    // (A few strays in a long line do not carry the rest of it with them: not
+    // where they are leapt to, and folded are no further from their
+    // neighbours. The top of a line that climbs to it is no stray.)
     let strays = |p: &[usize]| {
-        let out = p.iter().filter(|i| !(lo..=hi).contains(&pitch(**i)));
-        let n = out.count();
+        let inside = |i: usize| (lo..=hi).contains(&pitch(i));
+        let mut n = 0;
+        for (k, i) in p.iter().enumerate().filter(|(_, i)| !inside(**i)) {
+            n += 1;
+            let folded = reached(pitch(*i), (lo, hi));
+            let beside = [k.checked_sub(1), Some(k + 1)];
+            let leapt = (beside.into_iter().flatten())
+                .filter_map(|b| p.get(b))
+                .all(|b| (folded - pitch(*b)).abs() <= (pitch(*i) - pitch(*b)).abs());
+            if !leapt {
+                return false;
+            }
+        }
         n > 0 && 12 * n <= p.len()
     };
     let need = |p: &[usize]| {

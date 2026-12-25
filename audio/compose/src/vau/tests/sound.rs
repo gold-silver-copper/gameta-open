@@ -1046,3 +1046,18 @@ fn a_stray_note_does_not_move_the_line() {
         assert_eq!(*p, if n.2 > 86.0 { 78.0 } else { n.2 });
     }
 }
+
+/// The top of a line that climbs to it is not folded under what leads up to
+/// it: the line moves, whole.
+#[test]
+fn a_line_keeps_the_top_it_climbs_to() {
+    let line: Vec<(Q, Q, f32)> = (0..24)
+        .map(|k| {
+            let up = if k <= 12 { k } else { 24 - k };
+            (Q::sixteenths(2 * k), Q::sixteenths(2), 75.0 + up as f32)
+        })
+        .collect();
+    let played = play::gathered(&line, (50.0, 86.0), false);
+    let by: Vec<f32> = line.iter().zip(&played).map(|(n, p)| p - n.2).collect();
+    assert!(by.iter().all(|b| *b == -12.0), "{by:?}");
+}
