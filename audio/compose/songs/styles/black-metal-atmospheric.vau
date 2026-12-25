@@ -1,9 +1,7 @@
-; Atmospheric: long tremolo chords that change every two bars, a wall of
-; them held under the picking, and a tune high and far off over a blast
-; that rolls rather than hammers. Its form is the unfolded one: waves of
-; heat that never line up again, the right shape for something that
-; drifts; the band comes and goes by the heat, and the walk of keys goes
-; out by two moves and home.
+; Atmospheric: chords that change every two bars, and over them a line that
+; takes eight to go up and come down, and eight more to go higher; the other
+; guitar goes down where it goes up. A blast that rolls rather than hammers.
+; Few scenes and long ones, one of them a single guitar's.
 (op a-tempo () here (between 152 178))
 (op a-meter () here (pick 1 1 1 3/4))
 (op a-key () here '(key ,(pick 'e 'd 'f# 'g 'c# 'a) ,(pick 'minor 'dorian 'minor 'phrygian)))
@@ -18,49 +16,135 @@
         '(c (1 4) (,a 2) (,b 2))
         '(c (1 2) (,a 2) (1 2) (,b 2))
         '(c (1 2) (,a 4) (,b 2))))
-(op atmo-rhythms () here
-  '(rhythms (r 2 2 2 2) (r 1 1 2 4) (r 2 2 1 3) (r 1.5 0.5 2 4) (r 4 1 1 2) (r 2 0.5 1.5 4)))
-(op themes () here
-  (let climbs '(w 1 -1 2 1 0 -1))
-  (let way (stage-loop (atmo-chords)))
+; Where a line of eight bars stands in each of them: one long rise and what
+; comes after it, or a valley first; one top in all.
+(op atmo-arc () here
+  (pick '(p 0 1 3 2 4 6 4 2) '(p 0 2 3 1 3 5 7 4) '(p 5 3 1 0 1 3 6 4) '(p 0 2 4 2 1 3 6 3) '(p 0 3 5 4 6 5 3 1) '(p 4 2 0 1 3 5 3 1)))
+(op atmo-peak (arc k) here
+  (if (< 7 k) (eval (nth arc k) here)
+    (stage-higher (eval (nth arc k) here) (atmo-peak arc (+ k 1)))))
+; Bar k of it (its top so much higher), and how that bar gets to the next.
+(op atmo-place (arc k peak more) here
+  (let stands (eval (nth arc k) here))
+  (if (= stands peak) (+ stands more) stands))
+(op atmo-bar (kind x y) here
+  (let half (floor (/ (+ x y) 2)))
+  (if (= kind 1) '(n (,x 3) (,half 1))
+  (if (= kind 2) '(n (,x 2) (,half 2))
+  (if (= kind 3) '(n (,x 2) (,(- x 1) 1) (,half 1))
+    '(n (,x 4))))))
+(op atmo-bars (arc peak more from one two k) here
+  (if (< 8 k) '(n)
+    '(n ,@(atmo-bar (if (= (mod k 2) 1) one two) (+ from (atmo-place arc k peak more)) (+ from (atmo-place arc (+ k 1) peak more)))
+        ,@(atmo-bars arc peak more from one two (+ k 1)))))
+; The other guitar: down where the first goes up, moving where it holds.
+(op atmo-against (arc peak more from k) here
+  (if (< 8 k) '(n)
+    '(n ,@(if (= (mod k 2) 1) '(n (,(- from (atmo-place arc k peak more)) 4))
+            '(n (,(- from (atmo-place arc k peak more)) 2) (,(- from (atmo-place arc (+ k 1) peak more)) 2)))
+        ,@(atmo-against arc peak more from (+ k 1)))))
+; A line and the one against it: the arc, and then again with its top higher.
+(op atmo-pair (name against from) here
+  (let arc (atmo-arc))
+  (let peak (atmo-peak arc 1))
+  (let more (pick 1 2))
+  (let one (between 1 4))
+  (let two (between 1 3))
   '(phrases
-    (phrase way ,way)
+    (phrase ,name (tune ,@(atmo-bars arc peak 0 from one two 1) ,@(atmo-bars arc peak more from one two 1)))
+    (phrase ,against (tune ,@(atmo-against arc peak 0 (+ from 2) 1) ,@(atmo-against arc peak more (+ from 2) 1)))))
+(op themes (home) here
+  '(phrases
+    (phrase way ,(stage-loop (atmo-chords)))
     (phrase other-way ,(stage-elsewhere))
-    (phrase theme ,(stage-tune (pick 1 3 5) (atmo-rhythms) climbs 2))
-    (phrase other-theme ,(stage-tune (pick 2 4) (atmo-rhythms) climbs 2))
+    ,@(atmo-pair 'theme 'line (pick -1 0 1 2))
+    ,@(atmo-pair 'other-theme 'other-line (pick -2 0 1 3))
     (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
     (phrase other-sung (pulse "xxxxxxxxxxxxxxxx" other-theme))
-    (phrase tremolo (pulse ,(picked) way))
-    (phrase other-tremolo (pulse ,(picked) other-way))
+    (phrase tremolo (pulse ,(picked) (low way)))
+    (phrase other-tremolo (pulse ,(picked) (low other-way)))
+    (phrase low-wall (pulse ,(picked) (low (low (tune (^1+^5+^8 4))))))
+    (phrase low-end (pulse ,(join (pick "X-------X-------" "X-------x---x---" "X---x---X---x---" "x-x-x-x-x-x-x-x-" "X-----x-X-----x-") (pick "X-------X---x---" "X---------------" "X-----x---x-----" "x-x-x-x-x-x-x-x-" "X---x-x-X---x-x-")) ,(bass-floor home '(low (low (tune (^1 4) ,@(pick '(n (^1 4)) '(n (^1 3) ^3) '(n (^1 2) (^3 2)))))))))
     (phrase atmo-blast
       (grid (kick ,(pick "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-"))
-            (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-" "x-x-x-x-x-x-x-x-"))
+            (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-"))
             (,(pick 'ride 'crash 'ride) ,(pick "X---x---X---x---" "x-x-x-x-x-x-x-x-" "X-------X-------"))
             (crash "X---------------|----------------|----------------|----------------")))
     ; Both feet rolling under a snare on two and four.
     (phrase atmo-roll
       (grid (kick "xxxxxxxxxxxxxxxx") (snare ,(pick "----X-------X---" "----X-------X--x")) (ride ,(pick "x-x-x-x-x-x-x-x-" "X---X---X---X---"))))
     (phrase atmo-sway
-      (grid (kick ,(pick "X-------x-------" "X-----x---x-----")) (snare "--------X-------") (ride "x---x---x---x---")))))
+      (grid (kick ,(pick "X-------x-------" "X-----x---x-----")) (snare "--------X-------") (ride "x---x---x---x---")))
+    (phrase atmo-turn
+      (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "X-------x-------")) (snare ,(pick "----x-------xxxx" "x---x---x-x-x-x-")) (tom2 ,(pick "------x-x-------" "--x---x---------")) (tom3 ,(pick "----------x---xx" "---------x-x----"))))))
 (op a-band () here
   (let wide (pick 0.4 0.55 0.7))
   '(players
     (drums ,(pick 'kit 'tight-kit) (level ,(between 4 6)) ,(some-skins) (feet 2) (room ,(between -12 -6)))
-    (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 2 4)) (pan ,(- 0 wide)) (room ,(between -12 -8)))
-    (wall ,(hire 'thall 'sludge 'scooped) (level ,(between -2 1)) (pan ,wide) (room -14))
+    (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 2 4)) (room ,(between -12 -8)))
+    ,@(at-both-hands (hire 'scooped 'sludge 'guitar) (hire 'scooped 'sludge 'guitar) (between -4 -1) wide -14)
     (bass bassgtr (level ,(between 3 5)))
     (bow ,(hire 'cello 'viola 'horn 'lead-guitar) (level ,(between 1 4)) (room ,(between -12 -4)))
-    (upper ,(hire 'violin 'viola 'clarinet 'flute) (level ,(between -1 2)) (pan ,(pick 0.2 -0.2 0)) (room -6))
+    (upper ,(hire 'violin 'viola 'clarinet 'flute) (level ,(between -1 2)) (pan ,(pick 0 0.05 -0.05)) (room -6))
     (held ,(hire 'pipe-pad 'choir-pads 'dark-pads 'air-pads 'trombone) (level ,(between -6 -2)) (room -4))))
-(op sections (bpm meter) here
-  (step '(unfold ,(floor (/ (pick 88 96 104) meter)) 4 8
-    (walk ,@(pick '(m (1 0) (2 1)) '(m (2 0) (1 1)) '(m (3 0) (1 1)) '(m (1 0) (3 0)) '(m (2 0) (3 1)) '(m (0 1) (2 1))))
-    (bridge (way other-way) (theme other-theme) (sung other-sung) (tremolo other-tremolo))
-    (0.32 drums (loop atmo-blast) (loop atmo-roll) (half-time (loop atmo-blast)) (loop atmo-sway))
-    (0.3 guitars (loop sung) (loop tremolo) (loop (seq (take 4 sung) (take 4 tremolo))) (moving 0.6 (loop tremolo)))
-    (0.5 wall (loop (low tremolo)) (loop (low way)) (loop (pulse "X-------X-------" (low way))))
-    (0.42 bass (loop (bottom (low way))) (loop (pulse "X-------x-------" (bottom (low way)))) (loop (pulse "X---x---X---x---" (bottom (low way)))))
-    (0.22 bow (loop theme) (loop (tide theme)) (loop (half-time theme)))
-    ; (The tune said again, high and a bar later, from further off.)
-    (0.7 upper (loop (far (after 1 (high theme)))) (loop (far (high theme))) (loop (canon 1 12 (far theme))))
-    (0.16 held (loop way) (loop (low way)) (moving 0.6 (loop (low way))))) here))
+(op sections (bpm meter) here (scenes-in-bars meter))
+(op kit (kind) here
+  (if (is kind 'drift) '(loop (seq (take 7 atmo-sway) (take 1 atmo-turn)))
+  (if (is kind 'gather) (pick '(build 4 (loop atmo-roll)) '(build 4 (loop (seq (take 3 atmo-sway) (take 1 atmo-turn)))))
+  ; The hands change where the line turns, half way through each arc.
+  (if (is kind 'wave)
+    (pick '(loop (seq (take 7 atmo-blast) (take 1 atmo-turn)))
+          '(loop (seq (take 4 atmo-blast) (take 3 atmo-roll) (take 1 atmo-turn)))
+          '(loop (seq (take 4 atmo-roll) (take 4 atmo-blast))))
+  (if (is kind 'roll)
+    (pick '(loop (seq (take 7 atmo-roll) (take 1 atmo-turn)))
+          '(loop (seq (take 4 atmo-sway) (take 3 atmo-roll) (take 1 atmo-turn))))
+  (if (is kind 'crest) '(loop (seq (take 4 atmo-roll) (take 3 atmo-blast) (take 1 atmo-turn)))
+    0))))))
+(op plays (kind pos) here
+  (let singing (placed pos '(loop sung)))
+  (let told (placed pos '(loop theme)))
+  (let against (placed pos '(loop (pulse "xxxxxxxxxxxxxxxx" line))))
+  (let air (placed pos '(loop (low way))))
+  ; One guitar left, with the whole of the line.
+  (if (is kind 'lone) '(lines (guitars ,singing))
+  (if (is kind 'mist)
+    '(lines (held ,air) ,@(pick '(lines (upper ,(placed pos '(loop (far theme))))) '(lines (upper ,(placed pos '(loop (arp 1/2 way)))) (bow ,(placed pos '(loop (far theme)))))))
+  (if (is kind 'drift)
+    '(lines (guitars ,(placed pos '(loop tremolo))) (bass (loop low-end)) (bow ,told))
+  (if (is kind 'gather)
+    '(lines (guitars ,(placed pos '(loop tremolo))) ,@(both '(loop low-wall)) (bass (loop low-end)))
+  ; The wave: two guitars against each other over the floor.
+  (if (is kind 'wave)
+    '(lines (guitars ,singing) ,@(both against) (bass (loop low-end)) ,@(pick '(lines (held ,air)) '(lines)))
+  (if (is kind 'roll)
+    '(lines (guitars ,against) ,@(both '(loop low-wall)) (bass (loop low-end)) (bow ,told))
+  ; The crest: the line on everything that sings, the one against it above.
+    '(lines (guitars ,singing) ,@(both '(loop low-wall)) (bass (loop low-end)) (bow ,(placed pos '(loop (free theme)))) (upper ,(placed pos '(loop (high line)))) (held ,air)))))))))
+(op walk (n) here
+  (stage-spread (pick '(p 0 2 -2 1 0) '(p 0 -2 2 -1 0) '(p 0 1 3 -1 0) '(p 0 -3 1 -1 0) '(p 0 3 1 -1 0) '(p 0 -1 -3 2 0)) n))
+; Long scenes, so that an arc gets to its end: out of the mist, a wave; a
+; guitar alone; other chords; and the crest, with everybody.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  '(scenes
+    ,@(pick '(s (scene lone open 0.3 8 home))
+            '(s (scene mist open 0.27 8 home))
+            '(s (scene drift open 0.5 8 home))
+            '(s (scene wave open 0.68 16 home)))
+    ,@(pick '(s (scene drift quiet 0.55 8 home) (scene wave full 0.9 16 home))
+            '(s (scene gather rise 0.6 8 home) (scene wave full 0.91 16 home))
+            '(s (scene roll full 0.82 16 home) (scene wave full 0.9 16 home)))
+    ,@(pick '(s (scene mist still 0.29 8 home))
+            '(s (scene lone still 0.3 8 home))
+            '(s (scene mist still 0.27 8 home) (scene lone still 0.31 8 home)))
+    ,@(pick '(s (scene drift quiet 0.52 8 ,away) (scene roll full 0.86 16 ,away))
+            '(s (scene gather rise 0.62 8 ,away) (scene wave full 0.88 16 ,away))
+            '(s (scene roll full 0.84 16 ,away) (scene drift quiet 0.5 8 ,away)))
+    ,@(pick '(s (scene lone still 0.32 8 home) (scene crest full 0.98 16 home))
+            '(s (scene gather rise 0.6 8 home) (scene crest full 0.98 16 home))
+            '(s (scene lone still 0.3 4 home) (scene gather rise 0.62 4 home) (scene crest full 0.98 16 home)))
+    ,@(pick '(s (scene lone close 0.25 8 home))
+            '(s (scene mist close 0.22 8 home))
+            '(s (scene drift close 0.5 8 home))
+            '(s (scene roll close 0.54 8 home)))))

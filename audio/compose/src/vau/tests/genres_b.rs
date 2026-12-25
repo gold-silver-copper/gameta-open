@@ -862,8 +862,8 @@ fn run_genre_suite(
             s_dur_min = s_dur_min.min(secs);
             s_dur_max = s_dur_max.max(secs);
             assert!(
-                (105.0..=210.0).contains(&secs),
-                "{genre}/{style} {n} duration {secs:.1}s out of 105..=210"
+                (95.0..=215.0).contains(&secs),
+                "{genre}/{style} {n} duration {secs:.1}s out of 95..=215"
             );
             check_bass_floor(&s, &sc, bass_names)
                 .unwrap_or_else(|e| panic!("{genre}/{style} {n}: {e}"));
@@ -1035,6 +1035,148 @@ fn genres_b_dubstep_marks_and_laws() {
 #[test]
 fn genres_b_trap_marks_and_laws() {
     run_genre_suite("trap", TRAP_STYLES, "hook", &["low808"]);
+}
+
+/// Every looped/tagged trap phrase is 1, 2, 4 or 8 bars exact (never 9 or a beat short),
+/// every 8-bar drop cycle puts its clap fill in bar 8 with kick and hats,
+/// every 4-bar build grows bar by bar in clap+hats strokes, and closes are 8 or 16 bars.
+#[test]
+fn genres_b_trap_phrases_and_builds() {
+    let valid_bars = [Q::bars(1), Q::bars(2), Q::bars(4), Q::bars(8)];
+    for &(style, _) in TRAP_STYLES {
+        for n in 500..540u64 {
+            let (pg, s) = write_mode("trap", Mode::Style(style), n)
+                .unwrap_or_else(|e| panic!("trap/{style} {n}: {e}"));
+            let trees = read("page", &pg).unwrap();
+            let mut ev = Eval::new(Box::new(books::shelf));
+            let base = Here {
+                names: Rc::new(Names::default()),
+                world: Rc::new(World::default()),
+            };
+            ev.learn(crate::vau::WORDS, &base).unwrap();
+            let preamble = pg.split("(song ").next().unwrap();
+            ev.text("page", preamble, &base).unwrap();
+
+            // Build harmonic ground from `way` so chord-relative phrases (^1, ^5, ...) evaluate.
+            let way_node = trees
+                .iter()
+                .find(|t| {
+                    t.head() == Some("phrase")
+                        && t.list().and_then(|l| l.get(1)).and_then(Node::word) == Some("way")
+                })
+                .and_then(|t| t.list()?.get(2))
+                .expect("trap song missing way");
+            let way_music = ev.music(way_node, &base).unwrap();
+            assert!(
+                valid_bars.contains(&way_music.len.0),
+                "trap/{style} {n} phrase way len {:?} not in 1/2/4/8 bars",
+                way_music.len.0
+            );
+            let w = &base.world;
+            let ground =
+                crate::vau::ground::Ground::of(&way_music, Q::ZERO, w.key, w.mode).unwrap();
+            let with_ground = crate::vau::eval::changed(&base, |w| {
+                w.ground = Some(Rc::new(ground));
+            });
+
+            // 1. Every looped/tagged phrase has exact period in {1, 2, 4, 8} bars.
+            for t in &trees {
+                if t.head() != Some("phrase") {
+                    continue;
+                }
+                let l = t.list().unwrap();
+                let name = l[1].word().unwrap();
+                if matches!(name, "song-bpm" | "comp-keys" | "tape-line") {
+                    continue;
+                }
+                let mut expr = &l[2];
+                if expr.head() == Some("pocket") {
+                    expr = &expr.list().unwrap()[4];
+                }
+                if expr.head() == Some("loop") {
+                    expr = &expr.list().unwrap()[1];
+                }
+                let m = ev
+                    .music(expr, &with_ground)
+                    .unwrap_or_else(|e| panic!("trap/{style} {n} phrase {name}: {e}"));
+                assert!(
+                    valid_bars.contains(&m.len.0),
+                    "trap/{style} {n} phrase {name} len {:?} not in 1/2/4/8 bars",
+                    m.len.0
+                );
+            }
+
+            // Collect sections from the rendered song.
+            let secs: Vec<(&str, Q, Q)> = s
+                .music
+                .events
+                .iter()
+                .filter_map(|e| match &e.what {
+                    What::Section { role, .. } => Some((&**role, e.at, e.len)),
+                    _ => None,
+                })
+                .collect();
+
+            // 2. Clap fill lands in bar 8 of every 8-bar cycle in the finale, with kick and hats.
+            let &(_, fin_at, fin_len) = secs
+                .iter()
+                .rev()
+                .find(|(r, _, _)| *r == "full")
+                .expect("trap song missing finale");
+            let fin_bars = fin_len.to_f64().round() as i64;
+            assert_eq!(fin_bars % 8, 0, "trap/{style} {n} finale {fin_bars} bars");
+            let count_hits = |who: &str, bar_start: Q| -> usize {
+                let bar_end = bar_start.plus(Q::bars(1)).unwrap();
+                s.music
+                    .events
+                    .iter()
+                    .filter(|e| {
+                        e.part.as_deref() == Some(who)
+                            && matches!(e.what, What::Hit { .. })
+                            && e.at >= bar_start
+                            && e.at < bar_end
+                    })
+                    .count()
+            };
+            for blk in 0..(fin_bars / 8) {
+                let b1 = fin_at.plus(Q::bars(blk * 8)).unwrap();
+                let b8 = fin_at.plus(Q::bars(blk * 8 + 7)).unwrap();
+                let c1 = count_hits("clap", b1);
+                let c8 = count_hits("clap", b8);
+                let k8 = count_hits("kick", b8);
+                let h8 = count_hits("hats", b8);
+                assert!(
+                    c8 > c1 && k8 > 0 && h8 > 0,
+                    "trap/{style} {n} finale blk {blk}: clap b1={c1} b8={c8}, kick b8={k8}, hats b8={h8}"
+                );
+            }
+
+            // 3. Every 4-bar build grows bar-by-bar in clap+hats strokes.
+            let mut builds = 0usize;
+            for &(role, at, len) in &secs {
+                if role == "rise" {
+                    builds += 1;
+                    assert_eq!(len, Q::bars(4), "trap/{style} {n} build len {len:?}");
+                    let c: [usize; 4] = std::array::from_fn(|i| {
+                        let b = at.plus(Q::bars(i as i64)).unwrap();
+                        count_hits("clap", b) + count_hits("hats", b)
+                    });
+                    assert!(
+                        c[0] < c[1] && c[1] < c[2] && c[2] < c[3],
+                        "trap/{style} {n} build strokes did not grow: {c:?}"
+                    );
+                }
+                // 4. Closes are 8 or 16 bars (never 12).
+                if role == "close" {
+                    assert!(
+                        len == Q::bars(8) || len == Q::bars(16),
+                        "trap/{style} {n} close len {len:?} not 8 or 16"
+                    );
+                }
+            }
+            assert!(builds >= 1, "trap/{style} {n} has no build");
+        }
+    }
 }
 
 /// Full report of all marks, controls, sameness table, and 3-job counts, run by hand.

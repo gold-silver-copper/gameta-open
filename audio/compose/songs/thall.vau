@@ -8,6 +8,92 @@
 (use "stage")
 (use "thall-styles")
 (use (join 'thall style))
+; ---- A riff: eight bars that turn ----
+; A text said so many times.
+(op said-over (n t) here (if (< n 1) "" (join t (said-over (- n 1) t))))
+; So many sixteenths of a right hand: struck hard, and as often let go.
+(op thall-hand (n) here
+  (if (= n 1) "X"
+  (if (= n 2) (pick "X." "X." "XX")
+  (if (= n 3) (pick "X.." "X.X" "XX." "X-.")
+  (if (= n 4) (pick "X..." "X.XX" "X.x." "X--.")
+    (pick "XX..X" "X.X.." "X-..x" "X...."))))))
+(op thall-cell (n) here (if (< n 6) (thall-hand n) (thall-more n (pick 3 3 4 5))))
+(op thall-more (n go) here (join (thall-hand go) (thall-cell (- n go))))
+; What is left before the bar line: held breath, a burst, or more riff.
+(op thall-gap (n) here
+  (if (< 8 n) (join (thall-cell (- n 8)) (thall-gap 8))
+    (pick (said-over n ".") (said-over n "X") (thall-cell n))))
+; The last bar: no hit where one is owed, a slower one, or a stop.
+(op thall-turn () here
+  (pick "....X---..X-----" "X...........X---" "X-------X-------" "X-----.........." "X.XX..XX.X..X---" "........X-------" "X..X..X..X..X---"))
+; A cell in a length of its own leans across four bars and is cut off at
+; the line; it sets out again, and the eighth bar breaks it.
+(op thall-riff (long) here
+  (let cell (thall-cell long))
+  (let k (floor (/ 60 long)))
+  (let j (floor (/ 47 long)))
+  (join (said-over k cell) (thall-gap (- 64 (* k long)))
+        (said-over j cell) (thall-cell (- 48 (* j long))) (thall-turn)))
+; Three ways the riff comes back, its low end and its feet the same way;
+; they are written on the page, which says them. Wherever its eight bars
+; have got to, all three are there: the chords stay in step.
+(op riff-words () here
+  '(words
+    ; Two bars as they were, then one at half its pace.
+    (op broken ('m) here
+      (for k 2 (seq (take 2 (skip (* 4 (- k 1)) (eval m here)))
+                    (stretch 2 (take 1 (skip (- (* 4 k) 2) (eval m here)))))))
+    ; Every other bar of it, each over two.
+    (op slowed ('m) here (for k 4 (stretch 2 (take 1 (skip (* 2 (- k 1)) (eval m here))))))
+    ; Held back: half a bar of it, and the other half let go over the rest of two.
+    (op gasped ('m) here
+      (for k 4 (seq (take 1/2 (skip (* 2 (- k 1)) (eval m here)))
+                    (stretch 3 (take 1/2 (skip (- (* 2 k) 3/2) (eval m here)))))))))
+; ---- Where the hand goes on the neck ----
+; The riff's own chords: each of `way`, left for a beat `e` steps up and
+; come back to, and at its end `f` steps up.
+(op the-grip (way e f) here '(chords ,@(grip-on way 1 e f)))
+(op grip-on (way k e f) here
+  (if (< (count way) k) '(g) '(g ,@(grip-of (nth way k) e f) ,@(grip-on way (+ k 1) e f))))
+(op grip-of (one e f) here
+  (let d (eval (called one) here))
+  (let n (eval (nth one 1) here))
+  (if (< n 2) '(g (,d ,(- n 1/4) open) (,(+ d f) 1/4 open))
+    '(g (,d 3/4 open) (,(+ d e) 1/4 open) (,d ,(- n 3/2) open) (,(+ d f) 1/2 open))))
+; ---- The breakdown's own riff ----
+; Four bars on the lowest string, more hole than hit: said, and said again
+; to another end. Most are choked dead between their strokes (the hands go
+; on over the hole); some ring.
+(op a-slab () here
+  (let one (pick "X..X....X......." "X.....X.X......." "X..X..X........." "XX......X..X...." "X.......X.X....." "X--.....X--.X..."
+                 "X..X..X---------" "X.....X.X------." "XX----..X..X----"))
+  (join one (pick "X..............." "X..X............" "........X--....." "X.X.X..........." "......X...X....." "X---------......"
+                  "X-----------...." "X..X--------...." "....X---X-------")
+        one (pick "X---------------" "....XXXX....X---" "XXXXXXXX....X---" "X-------X-------" "........X-------")))
+(op a-slab-hands () here
+  '(hands (snare ,(pick "--------X-------" "--------X-------" "--------X-------|--------X---x---"))
+    (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------" "X-------X-------|X---X---X---X---"))))
+; Its three phrases: the guitars', the low end's and the feet's.
+(op slab-phrases (slab-text by e) here
+  '(phrases
+    (phrase slab-grip (chords (1 7/4 open) (,(+ 1 e) 1/4 open) (1 2 open)))
+    (phrase slab (free (bend ,by (pulse ,slab-text (low (low slab-grip))))))
+    (phrase slab-deep (roots (low slab)))
+    (phrase slab-feet (grid (kick ,(kicked slab-text 4)) ,@(a-slab-hands)))))
+; ---- A tune's cell ----
+; `beats` a written list of lengths filling two bars, from degree `d`, its
+; steps from there (round again if they are fewer).
+(op sung-cell (d lengths steps) here
+  '(n ,@(each i (count lengths) '(,(+ d (eval (nth steps i) here)) ,(eval (nth lengths i) here)))))
+; ---- The edge of a scene, where a bar is long ----
+; As the stage's, but that two beats of nothing are two seconds here: one,
+; and nobody who plays alone stops.
+(op slow-edge (climb drummed) here
+  (if (< 0.12 climb)
+    (if drummed (pick '(lines (out 2 drums)) '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 1 bass)) '(lines (breath 1)) '(lines) '(lines))
+      (pick '(lines (out 2 bass)) '(lines (out 1 bass)) '(lines) '(lines)))
+    '(lines)))
 (op a-name () here
   (title (rust pressure bone null slow grey fault marrow blind heavy iron)
          (machine ceiling orbit gate weight mirror spine tide room swarm column)))
@@ -16,6 +102,7 @@
   (let bpm (a-tempo))
   (let all (sections bpm meter))
   '(page
+    ,@(riff-words)
     ,@(themes)
     (song ,(a-name)
       (style ,style)

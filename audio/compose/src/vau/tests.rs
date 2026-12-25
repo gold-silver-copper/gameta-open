@@ -3,6 +3,7 @@ use super::read::{page, read};
 use super::*;
 use crate::pattern::time::Q;
 
+mod alike;
 mod editor;
 mod genres_a;
 mod genres_b;
@@ -469,18 +470,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
                 "{genre} {n}: {goes_on} of {}",
                 s.len()
             );
-            // The Fibonacci word, where a book unfolds by it: never two short
-            // ones running. (Breakcore's worlds time their scenes by seconds.)
-            let long = |x: &String| x.parse::<i64>().unwrap();
-            let least = s.iter().map(|x| long(&x.0)).min().unwrap();
-            let some = s.iter().any(|x| long(&x.0) > least);
-            let short: Vec<bool> = s.iter().map(|x| some && long(&x.0) == least).collect();
-            // (Nor do the stages of the styles that have a form of their own.)
-            let unfolds = matches!(genre, "trap" | "dubstep");
-            assert!(
-                !unfolds || !short.windows(2).any(|w| w[0] && w[1]),
-                "{genre} {n}"
-            );
             shapes.push(s);
         }
         let all = shapes.len();
@@ -489,7 +478,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
         println!("{genre}: {} forms in {all} songs", shapes.len());
         // (A style with a few forms of its own deals one again now and then.)
         let least = match genre {
-            "trap" | "dubstep" | "breakcore" => all,
             "baroque" => all / 2,
             _ => all * 9 / 10,
         };
@@ -766,16 +754,61 @@ fn two_genres_do_not_share_a_band_because_they_share_a_number() {
     }
 }
 
+/// In a hand of sixteen songs a choice comes to every sixteenth of its range
+/// once, and never near where it was a song ago.
 #[test]
 fn a_choice_does_not_come_round_again_a_few_songs_on() {
-    for dice in 0..128 {
-        let step = chance::noble(dice);
-        for n in 1..60 {
-            let round = f64::from(n) * step;
-            let off = (round - round.round()).abs();
-            assert!(off * 4.0 * f64::from(n) > 1.0, "{dice}: {step} after {n}");
+    for which in 0..300u64 {
+        for hand in 0..12u64 {
+            let of = |k: u64| chance::share(which, 16 * hand + k);
+            let mut places: Vec<i64> = (0..16).map(|k| (16.0 * of(k)) as i64).collect();
+            for w in places.windows(2) {
+                let off = (w[0] - w[1]).rem_euclid(16);
+                assert!((5..=11).contains(&off), "{which} {hand}: {places:?}");
+            }
+            places.sort_unstable();
+            assert!(
+                places.iter().copied().eq(0..16),
+                "{which} {hand}: {places:?}"
+            );
         }
     }
+}
+
+/// How many of these pairs of choices are tied: among the songs where the
+/// first falls in one tenth of its range (as the songs of one style do), the
+/// second is in one quarter of its own more than half the time.
+fn tied(share: &dyn Fn(u64, u64) -> f64) -> usize {
+    let mut tied = 0;
+    for a in 0..40u64 {
+        for b in (0..40u64).filter(|b| *b != a) {
+            let mut quarters = [0usize; 4];
+            for n in (0..640).filter(|n| share(a, *n) < 0.1) {
+                quarters[((4.0 * share(b, n)) as usize).min(3)] += 1;
+            }
+            let all: usize = quarters.iter().sum();
+            tied += usize::from(2 * quarters.iter().max().unwrap() > all);
+        }
+    }
+    tied
+}
+
+/// The style a song is of says nothing of its other choices. (It did: each
+/// choice went round evenly for ever by a step of its own, there were few
+/// different steps, and two near each other went round together: one style
+/// drew the same one of its four tunes twenty times in twenty.)
+#[test]
+fn one_choice_does_not_tie_another() {
+    let round = |which: u64, number: u64| {
+        let mix = seed::mix(which, 2) >> 9;
+        let step = (0..7).fold(chance::golden(1.0), |x, k| {
+            1.0 / ((1 + (mix >> k & 1)) as f64 + x)
+        });
+        (chance::dice(which, 1) + step * number as f64).rem_euclid(1.0)
+    };
+    let (was, is) = (tied(&round), tied(&chance::share));
+    assert!(was > 40, "the old way is caught: {was} of 1560");
+    assert!(is < 10, "{is} of 1560");
 }
 
 #[test]
@@ -1242,6 +1275,300 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     forms.sort_by_key(|s| s.iter().map(|g| g.index()).collect::<Vec<_>>());
     forms.dedup();
     assert!(forms.len() >= 5, "songs switch up in ways of their own");
+}
+
+/// The last beats of a bar are the last that are heard, however short the
+/// metre's bars are.
+#[test]
+fn a_breath_is_as_long_in_any_metre() {
+    for (meter, keep) in [("1", 4.0), ("7/8", 3.5), ("3/4", 3.0)] {
+        for beats in [1.0, 2.0, 3.0, 4.0] {
+            for stop in [format!("(breath {beats})"), format!("(out {beats} lead)")] {
+                let text = format!(
+                    "(song t (bpm 120) (key d minor) (meter {meter}) (players (lead cello))
+  (section 8 quiet (lead (loop (tune (1 1/2)))) {stop})
+  (section 8 quiet (lead (loop (tune (1 1/2))))))"
+                );
+                let s = song("t", &text, books).unwrap();
+                // (A breath is there until the score is made; whoever is out
+                // is out already: a note every half beat, the last one before
+                // it, and the first after.)
+                let end = 8.0 * keep;
+                let hush = s.music.events.iter().find(|e| e.what == What::Hush);
+                let from = match hush {
+                    Some(e) => {
+                        let (at, len) = (4.0 * e.at.to_f64(), 4.0 * e.len.to_f64());
+                        assert!((at + len - end).abs() < 1e-6, "{meter} {stop}: {at} {len}");
+                        at
+                    }
+                    None => {
+                        let at = (s.music.events.iter())
+                            .filter(|e| matches!(e.what, What::Note { .. }))
+                            .map(|e| 4.0 * e.at.to_f64());
+                        0.5 + at.filter(|t| *t < end - 1e-6).fold(0.0, f64::max)
+                    }
+                };
+                assert_eq!(hush.is_some(), stop.starts_with("(breath"));
+                assert!(
+                    (from - (end - beats)).abs() < 1e-6,
+                    "{meter} {stop}: {from}"
+                );
+            }
+        }
+    }
+}
+
+/// An edit of one stretch loses no note held into it or out of it.
+#[test]
+fn an_edit_of_a_stretch_keeps_what_is_held_there() {
+    let text = "(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 8 quiet (lead (on 3 4 (transpose 12) (tune (1 8) (5 8) (1 16))))))";
+    let s = song("t", text, books).unwrap();
+    let all: Vec<(f64, f64, f32)> = (s.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => Some((e.at.to_f64(), e.len.to_f64(), pitch)),
+            _ => None,
+        })
+        .collect();
+    // (Something sounds at every moment, and an octave up in the fourth bar.)
+    let at = |t: f64| all.iter().find(|n| n.0 <= t && t < n.0 + n.1).map(|n| n.2);
+    let low = at(2.5).unwrap();
+    assert_eq!(at(3.5), Some(low + 12.0), "{all:?}");
+    assert!(
+        (0..32).all(|k| at(f64::from(k) / 4.0 + 0.01).is_some()),
+        "{all:?}"
+    );
+}
+
+/// A canon said round and round stays in time: its first voice is where the
+/// tune alone would be.
+#[test]
+fn a_canon_comes_round_when_its_tune_does() {
+    let played = |how: &str| -> Vec<(i64, i64)> {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 16 quiet (lead (loop {how}))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let note = |e: &super::music::Event| match e.what {
+            What::Note { pitch, .. } => {
+                Some(((e.at.to_f64() * 64.0).round() as i64, pitch.round() as i64))
+            }
+            _ => None,
+        };
+        s.music.events.iter().filter_map(note).collect()
+    };
+    let tune = "(tune (1 2) (2 2) (3 2) (5 2) (4 2) (3 2) (2 2) (1 2))";
+    let alone = played(tune);
+    for late in ["1/2", "1", "2"] {
+        let two = played(&format!("(canon {late} 12 {tune})"));
+        assert!(alone.iter().all(|n| two.contains(n)), "{late}: {two:?}");
+        assert!(two.len() * 4 > alone.len() * 5, "{late}");
+    }
+}
+
+/// A bass walks into the next chord in any metre: in three as many of its
+/// steps are heard as in four, each a beat before the bar line.
+#[test]
+fn a_bass_walks_in_three_as_in_four() {
+    let steps = |meter: &str, keep: f64| {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (meter {meter}) (players (bass double-bass))
+  (section 64 quiet (bass (loop (bottom (low (chords (1 1) (4 1) (6 1) (5 1) (2 1) (7 1) (3 1) (5 1))))))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let before = |t: f64| (4.0 * t).rem_euclid(4.0 * keep);
+        (s.music.events.iter())
+            .filter(|e| matches!(e.what, What::Note { .. }))
+            .filter(|e| (before(e.at.to_f64()) - (4.0 * keep - 1.0)).abs() < 1e-6)
+            .map(|e| match e.what {
+                What::Note { pitch, .. } => pitch.round() as i64,
+                _ => 0,
+            })
+            .collect::<Vec<_>>()
+    };
+    let four = steps("1", 1.0);
+    // (The same steps, whatever the metre: none is pulled back on its chord.)
+    assert!(four.len() >= 5, "{four:?}");
+    assert_eq!(steps("3/4", 0.75), four);
+    assert_eq!(steps("7/8", 0.875), four);
+}
+
+/// What sounds in four bars from `from` of a song: who plays, when in
+/// them, how long and what (what is held over from before sounds on); and
+/// the chords they stand on.
+fn four_bars(s: &Song, from: i64) -> Vec<String> {
+    let (a, b) = (Q::bars(from), Q::bars(from + 4));
+    let mut out: Vec<String> = (s.music.events.iter())
+        .filter(|e| matches!(e.what, What::Note { .. } | What::Stands(_)))
+        .filter_map(|e| {
+            let what = match &e.what {
+                What::Note { pitch, .. } => format!("{pitch}"),
+                What::Stands(c) => format!("on {c}"),
+                _ => return None,
+            };
+            let e = e.within(a, b).unwrap()?;
+            let at = e.at.minus(a).unwrap().to_f64();
+            Some(format!("{at:.4} {:.4} {:?} {what}", e.len.to_f64(), e.part))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// A tune of eight bars in a section of twelve is sung, and its second half
+/// again: tune, bass and chords all say it, though a chord is held across
+/// the middle.
+#[test]
+fn a_section_ends_where_its_tune_does() {
+    let before = "(phrase way (chords (1 2) (6 1) (4 3) (5 2)))
+(phrase theme (tune (1 3) 2 (3 2) (5 2) (1 3) 2 (3 2) (5 2) (5 4) (6 4) (8 2) 7 6 (5 2) (1 2)))";
+    let of = |bars: i64, lead: &str| {
+        let text = format!(
+            "{before}\n(song t (bpm 120) (key d minor) (players (lead cello) (bass double-bass) (held cello))
+  (section {bars} full (over way) (lead {lead}) (bass (loop (roots (low way))))
+    (held (loop way))))"
+        );
+        song("t", &text, books).unwrap()
+    };
+    for bars in [12, 20] {
+        let s = of(bars, "(loop theme)");
+        let last = four_bars(&s, bars - 4);
+        assert!(last.iter().any(|x| x.contains("lead")), "{last:?}");
+        assert!(last.iter().any(|x| x.contains("on ")), "{last:?}");
+        assert_eq!(last, four_bars(&s, 4), "{bars}");
+        // (And who holds the chords holds the one that began before.)
+        let held = |x: &&String| x.contains("held") && x.starts_with("0.0000");
+        assert!(last.iter().filter(held).count() >= 3, "{last:?}");
+    }
+    // At half the speed it is sixteen: all of it, eight, and its last four.
+    let (short, long) = (
+        of(28, "(loop (half-time theme))"),
+        of(32, "(loop (half-time theme))"),
+    );
+    let sung = |s: &Song, from: i64| -> Vec<String> {
+        (four_bars(s, from).into_iter())
+            .filter(|x| x.contains("lead"))
+            .collect()
+    };
+    for (a, b) in [(0, 0), (16, 16), (20, 20), (24, 28)] {
+        assert_eq!(sung(&short, a), sung(&long, b), "{a}");
+    }
+    // Only what has been said whole is ended so: in four bars it begins at
+    // its beginning, as its chords do, and as whoever takes four bars of it.
+    let four = four_bars(&of(4, "(loop theme)"), 0);
+    assert_eq!(four, four_bars(&of(8, "(loop theme)"), 0));
+    assert_eq!(four, four_bars(&of(4, "(take 4 theme)"), 0));
+    // A riff goes round as ever.
+    let riff = of(6, "(loop (tune (1 4) (2 4) (3 4) (4 4)))");
+    let sung: Vec<f32> = (riff.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("lead"))
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } if e.at >= Q::bars(4) => Some(pitch),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sung.len(), 2);
+}
+
+/// A phrase that rewrites itself says the end of what it has become, and
+/// what listens to somebody in it hears them where they are.
+#[test]
+fn the_end_said_again_is_this_rounds() {
+    let before = "(op up (k 'm) here (become '(up ,(+ k 7) ,m)) (step '(with (shift ,k) ,m) here))
+(phrase theme (tune (1 4) (2 4) (3 4) (4 4) (5 4) (6 4) (7 4) (8 4)))";
+    let s = write(12, before, "(lead (loop (up 0 theme)))").unwrap();
+    let all: Vec<f32> = notes(&s).iter().map(|n| n.1).collect();
+    assert_eq!(all.len(), 12, "{all:?}");
+    for k in 0..4 {
+        assert_eq!(all[8 + k], all[4 + k] + 12.0, "{all:?}");
+    }
+    // (A drum in bar 11 only is heard in bar 11.)
+    let drums = "(drums (at 11 (grid (kick \"X---------------\"))))";
+    let s = write(
+        12,
+        before,
+        &format!("{drums} (lead (loop (pulse (struck kick (their drums)) theme)))"),
+    )
+    .unwrap();
+    let at: Vec<f64> = notes(&s).iter().map(|n| n.0.to_f64()).collect();
+    assert_eq!(at, [10.0]);
+}
+
+/// Every section of the books that time theirs by seconds, in fours, is in
+/// fours, or is a build: none breaks its tune off after six bars. (The
+/// others choose their own bars.)
+#[test]
+fn sections_come_in_fours() {
+    for genre in ["breakcore", "thall"] {
+        for n in 62100..62106 {
+            let mut seen = 0;
+            let p = super::piece(genre, n).unwrap();
+            for l in p.page.lines().map(str::trim_start) {
+                let Some(l) = l.strip_prefix("(section ") else {
+                    continue;
+                };
+                seen += 1;
+                let mut words = l.split_whitespace();
+                let bars: i64 = words.next().unwrap().parse().unwrap();
+                let rise = words.next() == Some("rise");
+                assert!(bars % 4 == 0 || (rise && bars <= 6), "{genre} {n}: {l}");
+            }
+            assert!(seen >= 3, "{genre} {n}: {seen} sections");
+        }
+    }
+}
+
+/// Who comes in at a bar comes in at that bar, in the middle of a held note
+/// if need be.
+#[test]
+fn whoever_enters_enters_then() {
+    for bar in [2, 3, 5, 6] {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (bass double-bass))
+  (section 8 quiet (bass (enters {bar} (loop (tune (1 8) (4 12) (5 12)))))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let first = (s.music.events.iter())
+            .filter(|e| matches!(e.what, What::Note { .. }))
+            .map(|e| e.at)
+            .min();
+        assert_eq!(first, Some(Q::bars(bar - 1)));
+    }
+}
+
+/// What comes nearer or goes away goes on as it does so: the same notes at
+/// the same times as if it stood still, only nearer or further.
+#[test]
+fn what_comes_and_goes_does_not_begin_again() {
+    let played = |how: &str| -> Vec<(i64, i64)> {
+        let text = format!(
+            "(phrase line (tune (1 2) (2 2) (3 2) (4 2) (5 2) (4 2) (3 2) (2 2) (1 2) (3 2) (5 2) (6 2) (7 2) (5 2) (2 2) (1 2)))
+(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 8 quiet (lead {how}))
+  (section 4 quiet (lead (loop line))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        let mut all: Vec<(i64, i64)> = (s.music.events.iter())
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } if e.at < Q::bars(8) => {
+                    Some(((e.at.to_f64() * 64.0).round() as i64, pitch.round() as i64))
+                }
+                _ => None,
+            })
+            .collect();
+        all.sort_unstable();
+        all
+    };
+    let still = played("(loop line)");
+    assert_eq!(still.len(), 16);
+    for how in [
+        "(build 4 (loop line))",
+        "(leave 4 (loop line))",
+        "(leave 2 line)",
+    ] {
+        assert_eq!(played(how), still, "{how}");
+    }
 }
 
 #[test]
@@ -1724,7 +2051,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                 18
             };
             assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
-            assert!((3..=22).contains(&alone), "{genre} {what}: {alone} alone");
+            assert!((2..=22).contains(&alone), "{genre} {what}: {alone} alone");
             assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
         }
     }

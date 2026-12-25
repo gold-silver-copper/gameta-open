@@ -31,7 +31,7 @@
     (kick ,(kicks (pick 4 5 6) 'back))
     (snare ,(snares 'back))
     (clap ,(pick "----X-------X---|----X-----x-X-x-" "----X-----X-----|----X-------X-X-" "----X-------X-x-|----X---x---X---"))
-    (china ,(pick "X---x---X---x---|X-x-X---x-X-x---" "X-x-X-x-X-x-X-x-" "X---X-x-X---X-x-"))))
+    (china ,(pick "X-------X---x---|X-------X-----x-" "X-------X-------" "X-----x-X-------"))))
 
 (op mashcore-slam () here
   '(grid
@@ -78,7 +78,7 @@
   '(grid
     (kick ,(kicks (pick 7 8) 'back))
     (snare ,(pick "X-xxX-x-X-xxX-xx" "xxx-X-xxx-x-X-x-" "X---X-x-X-x-X-xx"))
-    (china "X-x-X-x-X-x-X-x-")))
+    (china "X---x---X---x---")))
 
 (op themes () here
   (let way (progress))
@@ -97,16 +97,19 @@
     (phrase mashcore-rush (reel ,(pick 146 154 160) 0.45 ,(mashcore-rush-pat)))
     (phrase mashcore-air (reel song-bpm 0.4 ,(some-air)))))
 
+; The tune stands a little to one side; the organ in the middle, since it may
+; be the last to play.
 (op a-band (bpm) here
+  (let side (pick 1 -1))
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -14)))
     (bass ,(hire 'long-808 '808-bass 'reese-bass) (level ,(between 4 6)) (room ,(between -24 -18)))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level 2) (room -26))
-    (deck tape-deck (level 3) (room ,(between -18 -12)) (echo -18))
-    (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 4)
-      (pan ,(pick 0.2 -0.2 0.35 -0.35)) (room -16) (echo -22))
+    (deck tape-deck (level 1) (room ,(between -18 -12)) (echo -18))
+    (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
+      (pan ,(* side 0.12)) (room -16) (echo -22))
     (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level 3)
-      (pan ,(pick -0.4 0.4 -0.25 0.25)) (room -14))
+      (pan 0) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'cello 'violin 'viola) (level ,(between -2 1)) (room -10))))
 
 ; The bass hears what is done to the drums' tape, and answers each kind of cut.
@@ -115,46 +118,51 @@
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
 ; as fast; an assault a rush; the finale the first break home. In the air
 ; after a drop there is hardly a drum.
+; (The tapes ran fast onto the reel and come off it bright: their top is cut.)
 (op kit (kind how) here
-  (if (is kind 'open) (if (is how 'alone) 0 '(loop mashcore-groove))
-  (if (is kind 'close) (if (is how 'alone) 0 '(loop mashcore-groove))
-  (if (is kind 'switch) '(loop mashcore-stomp)
-  (if (is kind 'assault) '(loop mashcore-rush)
-  (if (is kind 'relief) '(loop mashcore-air)
-  (if (is kind 'bridge) '(loop mashcore-groove)
-    '(loop mashcore-groove))))))))
+  (if (is kind 'open) (if (is how 'alone) 0 '(dark 0.6 (loop mashcore-groove)))
+  (if (is kind 'close) (if (is how 'alone) 0 '(dark 0.35 (loop mashcore-groove)))
+  (if (is kind 'switch) '(dark 0.35 (loop mashcore-stomp))
+  (if (is kind 'assault) '(dark 0.35 (loop mashcore-rush))
+  (if (is kind 'relief) '(dark 0.35 (loop mashcore-air))
+  (if (is kind 'bridge) '(dark 0.35 (loop mashcore-groove))
+    '(dark 0.35 (loop mashcore-groove)))))))))
 
+; How a held line is chopped: one of several, or strokes drawn for the song.
+(op mashcore-chops () here
+  (pick "x.x.xx.x.x.x.xx." "x..x..x.x..x..x." "xx.xx.xx.xx.xx.x" "x.xx..x.x.xx..x." "..x.x.x...x.xxx."
+        "x...x.x.xx..x..." "x..xx..xx..xx.x." (join (mashcore-organ-pat) "|" (mashcore-organ-pat))))
 (op mashcore-angular () here
   (pick '(loop (seq (take 1 theme) (take 1 (mirror theme)) (take 1 (backwards theme)) (take 1 (high theme))))
-        '(gate 8 1/2 (loop (seq (take 2 (mirror theme)) (take 2 theme))))
+        '(loop (pulse ,(mashcore-chops) (seq (take 2 (mirror theme)) (take 2 theme))))
         '(loop (seq (take 1 (high theme)) (take 1 (mirror theme))))))
 
 (op mashcore-organ () here
   (pick '(loop (pulse ,(mashcore-organ-pat) (high way)))
-        '(gate 8 1/3 (loop (high way)))))
+        '(loop (pulse ,(mashcore-chops) (high way)))))
 
 (op plays (kind how) here
   (if (is kind 'open)
     (if (is how 'alone)
-      '(lines (lead ,(mashcore-angular)))
-      '(lines (lead ,(mashcore-angular)) (keys ,(mashcore-organ)) (bass (loop deep))))
+      '(lines (lead (dark 0.45 ,(mashcore-angular))))
+      '(lines (lead (loud -4 (dark 0.5 ,(mashcore-angular)))) (keys (far ,(mashcore-organ)))))
   (if (is kind 'ride)
-    '(lines (bass (loop deep)) (lead ,(mashcore-angular)) (keys ,(mashcore-organ)))
+    '(lines (bass (loop deep)) (lead (dark 0.45 ,(mashcore-angular))) (keys (dark 0.45 ,(mashcore-organ))))
   (if (is kind 'build)
-    '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(mashcore-organ)) (pad (loop (pulse "X..x..X..x..X..." way))))
+    '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys (dark 0.45 ,(mashcore-organ))) (pad (loop (pulse "X..x..X..x..X..." way))))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
+    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (lead (dark 0.45 (loop theme))) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
   (if (is kind 'assault)
     '(lines (bass ,(mashcore-sub)) (kick (kick-under drums gallop (low (low (roots way))))) (keys (band-under drums ,(mashcore-organ))))
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (keys (far (loop (high way)))))
   (if (is kind 'bridge)
-    '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(mashcore-organ)))
+    '(lines (bass (loop deep)) (lead (dark 0.45 (loop (wander 1 theme)))) (keys (dark 0.45 ,(mashcore-organ))))
   (if (is kind 'finale)
-    '(lines (kick (kick-under drums four (low (low (roots way))))) (bass ,(mashcore-sub)) (lead (loop theme)) (keys ,(mashcore-organ)) (pad (loop (pulse "X.x.X.x.X.x.X.x." way))))
+    '(lines (kick (kick-under drums four (low (low (roots way))))) (bass ,(mashcore-sub)) (lead (dark 0.45 (loop theme))) (keys (dark 0.45 ,(mashcore-organ))) (pad (loop (pulse "X.x.X.x.X.x.X.x." way))))
     (if (is how 'alone)
-      '(lines (keys ,(mashcore-organ)))
-      '(lines (bass (loop deep)) (lead ,(mashcore-angular)))))))))))))
+      '(lines (keys (dark 0.45 ,(mashcore-organ))))
+      '(lines (bass (loop deep)) (lead (dark 0.45 ,(mashcore-angular))))))))))))))
 
 (op mashcore-cut-of (key opts) here
   (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))

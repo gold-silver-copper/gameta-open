@@ -1,6 +1,6 @@
 [package]
 name = "radio"
-description = "A radio that never stops, shared by the music apps: songs written off the audio threads, landed on bars, played through a lock-free ring."
+description = "A radio that never stops, shared by the music apps: songs written off the audio threads, landed on request, played through a lock-free ring."
 version.workspace = true
 edition.workspace = true
 

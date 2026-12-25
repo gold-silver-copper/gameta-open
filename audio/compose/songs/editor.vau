@@ -9,7 +9,7 @@
 ; A page that says any of these words begins (use "editor").
 ; Words for others: a-hand, an-order, cuts, handing, tightening, teasing,
 ; unwinding, cut-up, by-round, kick-under, sub-under, band-under, stabs,
-; developing; and the edits they write on the page: taken-out, cleared,
+; developing, cuts-printed, flown, up-with-it; and the edits they write on the page: taken-out, cleared,
 ; borrowed, tuned-roll, stairs-in-stairs, stutters-slowing,
 ; crushes-deepening, stab, rotated, halved-twice. Every other word here
 ; begins `ed-`.
@@ -101,7 +101,7 @@
 ; some of the stairs gone; nested, a flight on each of three landings
 ; (`stairs-in-stairs`).
 (op stairs-climbing (up 'm) here
-  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (skip (* (- k 1) 1/16) (transpose (* ,up (- k 1)) ,(played m here))))) here))
+  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (transpose (* ,up (- k 1)) (skip (* (- k 1) 1/16) ,(played m here))))) here))
 (op stairs-falling ('m) here (step '(backwards (staircase ,m)) here))
 (op stairs-doubled ('m) here
   (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (again 1/16 (skip (* (- k 1) 1/16) ,(played m here))))) here))
@@ -128,7 +128,8 @@
   (let n (ed-slower len wanted ratio there))
   (let ed-climb (ed-bounded up n))
   (if (* (< 1 len) (* tonic (< (ed-last-stroke len wanted ratio) 1/25)))
-    (ed-tuned-code n ratio ed-climb)
+    ; (The last sixteenth is the buzz's: the strokes before it have the rest.)
+    (ed-tuned-code (ed-slower (- len 1) wanted ratio there) ratio ed-climb)
     '(roll ,n ,ratio ,ed-climb)))
 (op ed-tuned-code (n ratio ed-climb) here
   (let hz (* 41.2034 (ed-semis (- (the key here) 4))))
@@ -212,7 +213,8 @@
   (if (is kind 'threes) (if (= room 8) '(mv threes ,(+ w0 2) 6 0 0 0) (ed-placed 'loop w0 room fill key src))
   (if (is kind 'barrage) (if (= room 8) '(mv barrage ,w0 8 0 0 0) (ed-placed 'cut w0 room fill key src))
   (if (is kind 'loop) '(mv loop ,w0 ,room ,(if (= room 4) 2 (ed-num-of '(ways 2 4) u)) ,(ed-num-of '(ways 0 1 2 -1) v) 0)
-  (if (is kind 'staircase) '(mv staircase ,w0 ,room 0 0 0)
+  ; (Not at a fourth bar's end: a drop's own cut falls there, and over a flight.)
+  (if (is kind 'staircase) (if fill (ed-placed 'threes w0 room fill key src) '(mv staircase ,w0 ,room 0 0 0))
   (if (is kind 'scratch) '(mv scratch ,w0 ,room ,(if (= room 4) (ed-num-of '(ways 1 1 2) u) (ed-num-of '(ways 1 2 3 4) u)) 0 0)
   (if (is kind 'tear) (ed-end-at kind end 4 0 0 0)
   (if (is kind 'dive) (ed-end-at kind end (if (= room 4) 4 (ed-num-of '(ways 4 6 8) u)) (ed-num-of '(ways -12 -24 -7 -12) v) 0 0)
@@ -253,9 +255,14 @@
   (if (* (is role 'full) (= p 1)) (ed-cell-moves r)
     (if (* (is role 'full) (* (= p 2) (* (= (mod r 2) 0) (< 0 (ed-nest-kind)))))
       (ed-nest-moves)
-      (if (* (ed-about-stairs) (+ (= p 3) (= p 6)) (< i n) (+ (is role 'full) (* (is role 'quiet) (= r 1) (= i 4))))
+      (if (ed-flies i n there)
         (ed-flight (if (is role 'full) (+ (* 2 (- r 1)) (= p 6)) 0) (ed-lot (+ key 60)))
         (ed-developed-bar (ed-drawn hand key q j (ed-hot-role role) src (the heat there)) key (+ r (floor (/ (- i 1) 8))) (+ (= j 0) (= j 4)) src)))))
+; Whether bar `i` of `n` is a flight of stairs, and nothing else.
+(op ed-flies (i n there) here
+  (let p (mod (- i 1) 8))
+  (* (ed-about-stairs) (+ (= p 3) (= p 6)) (< i n)
+     (+ (is (the role there) 'full) (* (is (the role there) 'quiet) (= (the round there) 1) (= i 4)))))
 (op ed-drawn (hand key q j hot src heat) here
   (let u (ed-lot key))
   (let c (if hot (floor (+ 1.3 u (if (< 0.98 heat) 0.5 0))) (if (= q 3) 1 0)))
@@ -367,6 +374,45 @@
   (if (is kind 'stairs) '(moves (mv stairs 4 12 ,(ed-num-of '(ways 5 3 -5) v) 0 0))
     '(moves (mv ,kind ,(if whole 0 8) ,(if whole 16 8) ,(ed-num-of '(ways 1 2 3 -1) v) 0 0))))
 
+; ---- One flight to follow ----
+; In a song about stairs one flight is plain and alone in its bar, the
+; fourth of the first ride or drop, and the bass climbs with it; far into the
+; song the same stretch of tape comes back climbing, falling or doubled.
+; `tape` is where both are taken from (the end of its fourth bar), played as
+; hard each time, whatever else is running: `(flown first tape m)`,
+; `(flown again tape m)`. The bass has `(up-with-it first line)`.
+(op flown ('which 'tape 'm) here
+  (if (ed-has-flight here)
+    (step '(on ,(- (ed-flight-end here) 1/2) ,(ed-flight-end here)
+               (borrowed ,(ed-flown (ed-flown-as which) (played '(skip 7/2 (take 4 ,tape)) (under here (heat 0.8))))) ,m) here)
+    (eval m here)))
+(op up-with-it ('which 'line) here
+  (if (ed-has-flight here)
+    (step (ed-with-steps (ed-flown-as which) (played line here) here) here)
+    (eval line here)))
+(op ed-has-flight (there) here (* (ed-about-stairs) (< 4 (the bars there))))
+; (A shorter bar's flight ends with it.)
+(op ed-flight-end (there) here (+ 3 (the meter there)))
+(op ed-flown-as (which) here (if (is which 'first) 'plain (ed-of '(ways climbing falling doubled) (ed-lot 8911))))
+(op ed-flown (how piece) here
+  (if (is how 'climbing) '(stairs-climbing 2 ,piece)
+    (if (is how 'falling) '(stairs-falling ,piece)
+      (if (is how 'doubled) '(stairs-doubled ,piece) '(staircase ,piece)))))
+; A line with four steps of the scale in it, from the root of the bar's
+; chord, one with each stair.
+(op ed-with-steps (how line there) here
+  (let n (the bars there))
+  (let end (ed-flight-end there))
+  (let whole '(par (rest ,(* 4 n)) ,line))
+  (let root-of (the chord (ed-bar-at there 4)))
+  (let r (if (< 4 root-of) (- root-of 7) root-of))
+  '(seq (through 0 ,(- end 1/2) ,whole) (low (low (free ,(ed-steps-of how r)))) (rest ,(* 4 (- 4 end))) (through 4 ,n ,whole)))
+(op ed-steps-of (how r) here
+  (if (is how 'falling) '(tune (,(+ r 3) 1/2) (,(+ r 2) 1/2) (,(+ r 1) 1/2) (,r 1/2))
+    (if (is how 'doubled)
+      '(tune (,r 1/4) (,r 1/4) (,(+ r 1) 1/4) (,(+ r 1) 1/4) (,(+ r 2) 1/4) (,(+ r 2) 1/4) (,(+ r 3) 1/4) (,(+ r 3) 1/4))
+      '(tune (,r 1/2) (,(+ r 1) 1/2) (,(+ r 2) 1/2) (,(+ r 3) 1/2)))))
+
 ; ---- Nests: an edit inside each lap of another ----
 ; About one song in six has one, in the third bar of its even full sections.
 (op ed-nest-kind () here
@@ -382,6 +428,13 @@
   (let n (floor (the bars here)))
   (let whole (played m here))
   (step '(seq ,@(each i n (ed-over-moves (ed-bar-moves hand i n here) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
+; The same for a copy that is to be cut again. A copy is four bars, round and
+; round: the third and fourth, which the flights over it go up, are left
+; plain, since a flight up a flight is no flight.
+(op cuts-printed (hand 'm) here
+  (let n (floor (the bars here)))
+  (let whole (played m here))
+  (step '(seq ,@(each i n (ed-over-moves (if (* (ed-about-stairs) (< 1 (mod (- i 1) 4))) '(moves) (ed-bar-moves hand i n here)) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
 
 ; ---- The last bar, by what comes next ----
 ; Into something cooler it falls away; from cool into hot it picks up;
@@ -577,7 +630,8 @@
                   (where (edits roll tape) rolls (eval m here))))))))))))
 
 ; Anyone else: out with a brake, out of the kick's way in a barrage, hung in
-; the air with the dust; struck with a stutter, pulled about by a hand on
+; the air with the dust (what they had begun there, four times as slow, as
+; the tape is); struck with a stutter, pulled about by a hand on
 ; the tape, and up the stairs with it.
 (op band-under ('who 'm) here
   (let tape (eval '(their ,who) here))
@@ -585,6 +639,7 @@
     (if (< (the bars there) 1/2) (eval x there) (if (< 1 (the bars there)) (eval x there) (rest (* 4 (the bars there)))))))
   (let struck-with (vau ('x) there (pulse "x" (eval x there))))
   (let pulled (vau ('x) there (bend -2 (eval x there))))
+  (let hung (vau ('x) there (stretch 4 (take (/ (the bars there) 4) (eval x there)))))
   (let ladder (ed-ladder tape m))
   (let from (the now here))
   (let stair (vau ('x) there (ed-on-the-stair ladder from)))
@@ -594,17 +649,22 @@
     (where (edits hole tape) hole
       (where (edits brake tape) taken-out
         (where (edits stutter tape) struck-with
+        (where (edits dust tape) hung
           (where (edits scratch tape) pulled
             (where (edits dive tape) pulled
-              (where (edits pitched tape) climbs (where (edits backwards tape) sinks (where (edits moved tape) stair (eval m here)))))))))))
+              (where (edits pitched tape) climbs (where (edits backwards tape) sinks (where (edits moved tape) stair (eval m here))))))))))))
 
 ; A tune on tape struck where `who`'s kick or snare is heard: a sixteenth
-; of it each time, the rest silence.
-(op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest 64))))
+; of it each time, the rest silence. (The print goes round for as long as the
+; section is: it is only as long as its tune.)
+(op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest (* 4 (the bars here))))))
+; (A bar of silence goes before it, struck once and let go: so there is
+; nothing before the first stroke either, nor where there is none.)
 (op stabs ('who 'print) here
   (let tape (eval '(their ,who) here))
+  (let whole (played '(loop ,print) here))
   (if (ed-silent tape) (rest (* 4 (the bars here)))
-    (where (struck (kick snare) tape) stab (eval print here))))
+    (skip 1 (where (join "x---------------|" (struck (kick snare) tape)) stab (step '(seq (rest 4) ,whole) here)))))
 
 ; ---- One order of changes, for anything ----
 ; Drawn once, written on the page: `(phrase changing ',(an-order))` (`changes` is a word already).

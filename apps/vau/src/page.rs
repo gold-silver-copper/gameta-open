@@ -196,14 +196,50 @@ pub struct Page {
     pub beats: Vec<Beat>,
     /// The lowest and the highest note of each player.
     pub reach: Vec<(f32, f32)>,
+    /// Real pitch slides/bends (808 glides, guitar bends) in real bars.
+    pub slides: Vec<Slide>,
+    /// Longest duration (real bars) among `slides`, for safe `from`-based lookup.
+    pub max_slide_bars: f64,
+    /// Shift indices (`shifts`) anchored under each line `l`.
+    pub shifts_at: Vec<Vec<u32>>,
+    /// Caption indices (`captions`) anchored under each line `l`.
+    pub captions_at: Vec<Vec<u32>>,
+    /// Indices into `shifts` that contain step strings (`!s.steps.is_empty()`).
+    pub step_shifts: Vec<u32>,
+    /// Width (in chars) of the widest line on the page.
+    pub widest: u16,
+    /// Whether the song has percussion (`Kick`/`Snare`).
+    pub has_drums: bool,
+    /// Whether the song has named tape cuts.
+    pub has_cuts: bool,
+    /// Player ink of whoever carries the song harmonically/melodically.
+    pub carrier: Option<u8>,
+    /// Song-wide chord knock schedule `(at_real_bar, weight)` with a strict
+    /// minimum gap of [`MIN_KNOCK_GAP_S`] seconds between accepted knocks.
+    pub knocks: Vec<(f64, f32)>,
 }
 
-/// A stroke or a note of player `ink` at bar `at`.
+/// Minimum spacing (seconds) between consecutive chord knocks so any 1-second
+/// window holds at most 3 knocks, independent of the current playhead moment.
+pub const MIN_KNOCK_GAP_S: f64 = 0.36;
+
+/// A stroke or a note of player `ink` at bar `at`, lasting `len` real bars.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Beat {
     pub at: f64,
+    pub len: f32,
     pub ink: u8,
     pub what: compose::vau::Sound,
+}
+
+/// A real pitch slide (e.g. 808 glide or guitar bend) on player `ink`,
+/// moving `semis` semitones over real bars `from..to`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slide {
+    pub from: f64,
+    pub to: f64,
+    pub ink: u8,
+    pub semis: f32,
 }
 
 impl Default for Page {
@@ -224,6 +260,16 @@ impl Default for Page {
             players: Vec::new(),
             beats: Vec::new(),
             reach: Vec::new(),
+            slides: Vec::new(),
+            max_slide_bars: 0.0,
+            shifts_at: Vec::new(),
+            captions_at: Vec::new(),
+            step_shifts: Vec::new(),
+            widest: 0,
+            has_drums: false,
+            has_cuts: false,
+            carrier: None,
+            knocks: Vec::new(),
         }
     }
 }
@@ -300,16 +346,37 @@ impl Page {
             })
             .collect();
         let chords = song_chords(&piece.page, meter);
+        let (slides, durations) = score_gestures(&piece.score, &players, meter);
         let beats: Vec<Beat> = (piece.beats.iter())
             .filter_map(|b| {
                 let ink = players.iter().position(|p| *p == b.who)?;
+                let at = b.at / meter;
+                let len = match b.what {
+                    compose::vau::Sound::Note(_) => note_duration(&durations, ink, at),
+                    _ => 0.125,
+                };
                 Some(Beat {
-                    at: b.at / meter,
+                    at,
+                    len,
                     ink: u8::try_from(ink).ok()?,
                     what: b.what,
                 })
             })
             .collect();
+        let has_drums = beats.iter().any(|b| {
+            matches!(
+                b.what,
+                compose::vau::Sound::Kick | compose::vau::Sound::Snare
+            )
+        });
+        let has_cuts = short.iter().any(|s| {
+            let line: String = s
+                .rows
+                .first()
+                .map(|r| r.iter().collect())
+                .unwrap_or_default();
+            !crate::moving::word(&line).is_empty()
+        });
         let mut reach = vec![(f32::MAX, f32::MIN); players.len()];
         for b in &beats {
             if let (compose::vau::Sound::Note(p), Some(r)) =
@@ -318,6 +385,41 @@ impl Page {
                 *r = (r.0.min(p), r.1.max(p));
             }
         }
+        let line_count = chars.len();
+        let widest = chars
+            .iter()
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+            .min(usize::from(u16::MAX)) as u16;
+        let max_slide_bars = slides
+            .iter()
+            .map(|s| (s.to - s.from).max(0.0))
+            .fold(0.0f64, f64::max);
+        let shifts_at = index_shifts(&shifts, line_count);
+        let captions_at = index_shifts(&short, line_count);
+        let step_shifts: Vec<u32> = shifts
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.steps.is_empty())
+            .filter_map(|(k, _)| u32::try_from(k).ok())
+            .collect();
+        let mut melodic_weight = vec![0.0f64; players.len()];
+        for b in &beats {
+            if matches!(b.what, compose::vau::Sound::Note(_))
+                && let Some(slot) = melodic_weight.get_mut(usize::from(b.ink))
+            {
+                *slot += f64::from(b.len.max(0.05));
+            }
+        }
+        let carrier = melodic_weight
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| **w > 0.0)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .and_then(|(i, _)| u8::try_from(i).ok())
+            .or_else(|| (!players.is_empty()).then_some(0));
+        let knocks = compute_knocks(&beats, chart.bpm.get(), meter, has_drums);
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
@@ -334,6 +436,16 @@ impl Page {
             players,
             beats,
             reach,
+            slides,
+            max_slide_bars,
+            shifts_at,
+            captions_at,
+            step_shifts,
+            widest,
+            has_drums,
+            has_cuts,
+            carrier,
+            knocks,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {
@@ -523,7 +635,13 @@ fn captions(
             let (Some(a), Some(b)) = (number(a), number(b)) else {
                 continue;
             };
-            (s.from + a, (s.from + b).min(s.to), edit(how))
+            // `(on a b ..)` offsets are written in bars of four while `s.from`/`s.to`
+            // are already metered; fold each offset through the bar meter before clamping.
+            let keep = |t: f64| t.floor() * meter + (t - t.floor()).min(meter);
+            let r = s.from.rem_euclid(meter);
+            let from = (s.from - r + keep(r + a)).min(s.to);
+            let to = (s.from - r + keep(r + b)).min(s.to);
+            (from, to, edit(how))
         } else if PLACING.contains(&head) || edits.contains(&(s.line, s.col)) {
             continue;
         } else {
@@ -810,6 +928,57 @@ pub fn wrap(row: &[char], width: usize) -> Vec<Vec<char>> {
     out
 }
 
+/// Song-wide riff/kick knock schedule `(at_real_bar, weight)` with a strict
+/// minimum gap of [`MIN_KNOCK_GAP_S`] seconds between accepted hits.
+pub(crate) fn compute_knocks(
+    beats: &[Beat],
+    bpm: f64,
+    meter: f64,
+    has_drums: bool,
+) -> Vec<(f64, f32)> {
+    use compose::vau::Sound;
+    let bar_secs = (240.0 * meter / bpm.max(1.0)).max(0.01);
+    let min_gap_bars = MIN_KNOCK_GAP_S / bar_secs;
+    let unison_bars = 0.045 / bar_secs;
+    let mut out: Vec<(f64, f32)> = Vec::new();
+    for (i, b) in beats.iter().enumerate() {
+        let is_riff =
+            matches!(b.what, Sound::Kick) || (has_drums && matches!(b.what, Sound::Note(_)));
+        if !is_riff {
+            continue;
+        }
+        if out
+            .last()
+            .is_some_and(|&(prev_at, _)| b.at - prev_at < min_gap_bars - 1e-9)
+        {
+            continue;
+        }
+        let mut unison = false;
+        for o in beats.get(..i).unwrap_or_default().iter().rev() {
+            if b.at - o.at > unison_bars {
+                break;
+            }
+            if o.ink != b.ink {
+                unison = true;
+                break;
+            }
+        }
+        if !unison {
+            for o in beats.get(i + 1..).unwrap_or_default() {
+                if o.at - b.at > unison_bars {
+                    break;
+                }
+                if o.ink != b.ink {
+                    unison = true;
+                    break;
+                }
+            }
+        }
+        out.push((b.at, if unison { 1.35 } else { 1.0 }));
+    }
+    out
+}
+
 /// Sounding chords from `vau`'s own symbolic ground, converted to real bars.
 pub(crate) fn song_chords(text: &str, meter: f64) -> Vec<(f64, String)> {
     let Ok(facts) = compose::vau::facts::facts("page", text, compose::vau::shelf) else {
@@ -863,4 +1032,121 @@ fn format_chord(chord: compose::vau::ground::Chord) -> String {
         _ => "",
     };
     format!("{name}{suffix}")
+}
+
+/// Groups shift indices by the line `under` they sit beneath.
+fn index_shifts(shifts: &[Shift], line_count: usize) -> Vec<Vec<u32>> {
+    let mut out = vec![Vec::new(); line_count];
+    for (k, s) in shifts.iter().enumerate() {
+        if let (Some(slot), Ok(idx)) = (out.get_mut(s.under as usize), u32::try_from(k)) {
+            slot.push(idx);
+        }
+    }
+    out
+}
+
+/// Extracts real pitch slides (`Slide`) and per-player `(at, len)` note
+/// durations (in real bars) from `score`.
+fn score_gestures(
+    score: &compose::pattern::score::Score,
+    players: &[String],
+    meter: f64,
+) -> (Vec<Slide>, Vec<Vec<(f64, f32)>>) {
+    use compose::pattern::score::{Part, Voiced};
+    use synth::instruments::node::band::Band;
+    let slots = crate::meter::slots_for(score, players);
+    let mut slides = Vec::new();
+    let mut durations: Vec<Vec<(f64, f32)>> = vec![Vec::new(); players.len()];
+    let mut push_slide = |ink: u8, at: f64, len: f64, glide: compose::pattern::score::Glide| {
+        let semis = glide.to() - glide.from();
+        if semis.abs() < 0.5 || len <= 0.0 {
+            return;
+        }
+        let from = (at + len * glide.start().to_f64()) / meter;
+        let to = (at + len * glide.end().to_f64()) / meter;
+        if to > from {
+            slides.push(Slide {
+                from,
+                to,
+                ink,
+                semis,
+            });
+        }
+    };
+    for (pi, (_, part)) in score.parts().iter().enumerate() {
+        let Some(slot) = slots.get(pi).copied().flatten() else {
+            continue;
+        };
+        let Ok(ink) = u8::try_from(slot) else {
+            continue;
+        };
+        let mut dur_slot = durations.get_mut(usize::from(slot));
+        match part {
+            Part::Guitars(g) => {
+                for n in &g.notes {
+                    let (at, len) = (n.at.to_f64(), n.len.to_f64());
+                    if let Some(d) = dur_slot.as_deref_mut() {
+                        d.push((at / meter, (len / meter) as f32));
+                    }
+                    if let Some(glide) = n.v.glide {
+                        push_slide(ink, at, len, glide);
+                    }
+                }
+            }
+            Part::Pads(p) => {
+                for n in &p.notes {
+                    if let Some(d) = dur_slot.as_deref_mut() {
+                        d.push((n.at.to_f64() / meter, (n.len.to_f64() / meter) as f32));
+                    }
+                }
+            }
+            Part::Wobble(w) => {
+                for n in &w.notes {
+                    if let Some(d) = dur_slot.as_deref_mut() {
+                        d.push((n.at.to_f64() / meter, (n.len.to_f64() / meter) as f32));
+                    }
+                }
+            }
+            Part::Voiced { voice, .. } => {
+                if let Some(d) = dur_slot {
+                    for (at, len, _) in voice.placed() {
+                        d.push((at.to_f64() / meter, (len.to_f64() / meter) as f32));
+                    }
+                }
+                if let Some(band) = voice.any().downcast_ref::<Voiced<Band>>() {
+                    for n in &band.notes {
+                        if let Some(glide) = n.v.glide {
+                            push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
+                        }
+                    }
+                }
+            }
+            Part::Kit(_) | Part::Tape { .. } => {}
+        }
+    }
+    slides.sort_by(|a, b| a.from.total_cmp(&b.from));
+    for d in &mut durations {
+        d.sort_by(|a, b| a.0.total_cmp(&b.0));
+    }
+    (slides, durations)
+}
+
+/// Looks up the real duration (bars) of a note of player `ink` starting at `at`.
+fn note_duration(durations: &[Vec<(f64, f32)>], ink: usize, at: f64) -> f32 {
+    let Some(list) = durations.get(ink) else {
+        return 0.25;
+    };
+    let i = list.partition_point(|(t, _)| *t < at - 0.03);
+    let mut best: Option<(f64, f32)> = None;
+    for &(t, len) in list.get(i..).unwrap_or_default().iter().take(6) {
+        let diff = (t - at).abs();
+        if diff <= 0.04 {
+            if best.is_none_or(|(bd, _)| diff < bd) {
+                best = Some((diff, len));
+            }
+        } else if t > at + 0.04 {
+            break;
+        }
+    }
+    best.map_or(0.25, |(_, len)| len.max(0.05))
 }

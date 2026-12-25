@@ -73,6 +73,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("title", title),
     ("invent", invent),
     ("progress", progress),
+    ("voices", super::voices::voices),
     ("kicks", |ev, c, x, h| match x {
         [n, f] => {
             let (n, f) = (ev.whole(n, h)?.clamp(1, 8), feel(ev, f, h)?);
@@ -222,6 +223,7 @@ const PRIMS: &[(&str, Prim)] = &[
         music(Music::rest(bars(c, beats)?))
     }),
     ("silence", silence),
+    ("breath", breath),
     ("out", out),
     ("rise", |ev, c, x, h| sweep(ev, c, x, h, true)),
     ("fall", |ev, c, x, h| sweep(ev, c, x, h, false)),
@@ -247,9 +249,30 @@ const PRIMS: &[(&str, Prim)] = &[
     ("dynamics", dynamics),
     ("every", every),
     ("after", after),
+    // The second music, as long as the first.
+    ("as-long", |ev, c, x, h| {
+        let [first, second] = x else {
+            return c.fault("(as-long first second)");
+        };
+        let (first, second) = (ev.music(first, h)?, ev.music(second, h)?);
+        music(
+            second
+                .slice(Q::ZERO, first.len.0)
+                .map_err(|e| refused(c, e))?,
+        )
+    }),
     ("take", take),
     ("skip", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, n| m.slice(n.min(m.len.0), m.len.0))
+    }),
+    // From a bar of it to its end, what is sounding there struck again.
+    ("onward", |ev, c, x, h| {
+        cut_at(ev, c, x, h, |m, n| {
+            if n >= m.len.0 {
+                return Ok(Music::default());
+            }
+            m.through(n.max(Q::ZERO), m.len.0)
+        })
     }),
     // From one bar to another of it, what is sounding there struck again.
     ("through", |ev, c, x, h| {
@@ -258,8 +281,13 @@ const PRIMS: &[(&str, Prim)] = &[
         };
         let (from, to) = (ev.num(from, h)?, ev.num(to, h)?);
         let m = ev.uncopied(x, h)?;
-        if from < Q::ZERO || to <= from || to > m.len.0 {
+        if from < Q::ZERO || to < from {
             return c.fault("from and to are bars of the music, in that order");
+        }
+        // (Past its end there is nothing.)
+        let to = to.min(m.len.0);
+        if to <= from {
+            return music(Music::default());
         }
         music(m.through(from, to).map_err(|e| refused(c, e))?)
     }),
@@ -595,7 +623,13 @@ fn filled(ev: &mut Eval, n: &Node, here: &Here) -> R<Node> {
                         out.push(written(x, v.clone())?);
                     }
                 }
-                // (What a written list has after its own word.)
+                // (What a written list has after its own word: with none there,
+                // its first item would be lost and nobody told.)
+                Value::Code(c)
+                    if (c.list().and_then(<[Node]>::first)).is_some_and(|n| n.list().is_some()) =>
+                {
+                    return x.fault("a spliced list begins with a word: (lines ..)");
+                }
                 Value::Code(c) if c.list().is_some() => {
                     out.extend(c.list().unwrap_or_default().iter().skip(1).cloned());
                 }
@@ -1929,13 +1963,52 @@ fn silence(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     single(call, bars(call, len)?, What::Hush)
 }
 
+/// How long before the end of bars written in four the last `len` (bars of
+/// four beats) of them begin that are heard, in a metre that keeps less.
+fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
+    let keep = ev.song.meter;
+    if keep <= Q::ZERO || keep >= Q::BAR {
+        return Ok(len);
+    }
+    let whole = Q::bars(len.over(keep)?.floor());
+    let rest = len.minus(keep.scale(whole)?)?;
+    if rest <= Q::ZERO {
+        return Ok(whole);
+    }
+    whole.plus(Q::BAR.minus(keep)?)?.plus(rest)
+}
+
+/// `(breath 2)`: the last two beats of these bars, everyone silent.
+fn breath(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let beats = one(ev, call, x, here)?;
+    let len = before_the_end(ev, bars(call, beats)?).map_err(|e| refused(call, e))?;
+    at_the_end(call, len, What::Hush, here)
+}
+
+/// `what` over the last `len` of these bars.
+fn at_the_end(call: &Node, len: Q, what: What, here: &Here) -> R<Value> {
+    let len = len.min(here.world.bars);
+    let mut m = Music::rest(here.world.bars);
+    m.events.push(Event {
+        at: here.world.bars.minus(len).map_err(|e| refused(call, e))?,
+        len,
+        part: None,
+        what,
+        by: call.at.clone(),
+        light: None,
+        line: None,
+        pull: Pull::Settles,
+    });
+    music(m)
+}
+
 /// `(out 4 drums bass)`: the last four beats without them.
 fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [n, who @ ..] = x else {
         return call.fault("(out beats players...)");
     };
     let n = ev.num(n, here)?;
-    let len = bars(call, n)?.min(here.world.bars);
+    let len = before_the_end(ev, bars(call, n)?).map_err(|e| refused(call, e))?;
     let mut names: Vec<Rc<str>> = Vec::new();
     for w in who {
         match w.word() {
@@ -1945,18 +2018,7 @@ fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             _ => return w.fault(format!("no such player {w}")),
         }
     }
-    let mut m = Music::rest(here.world.bars);
-    m.events.push(Event {
-        at: here.world.bars.minus(len).map_err(|e| refused(call, e))?,
-        len,
-        part: None,
-        what: What::Out(names.into()),
-        by: call.at.clone(),
-        light: None,
-        line: None,
-        pull: Pull::Settles,
-    });
-    music(m)
+    at_the_end(call, len, What::Out(names.into()), here)
 }
 
 /// `((0 1) (8 1/2))`: bars, none before the last, and what holds there.
@@ -2130,7 +2192,58 @@ fn hold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     tune(ev, call, &[held], here)
 }
 
-/// `(loop music)`: played again, each time anew, until the bars are full.
+/// A phrase of so many bars or more is a tune: it has a way down to its end,
+/// and what is left over at the end of a section is not its beginning.
+const PHRASE: i64 = 8;
+
+/// How many of its last bars a tune `long` bars long is ended with, where
+/// only `left` bars are left for it: its second half, or half a tune of
+/// eight. None if it is no such tune, or no such end.
+fn tag(long: Q, left: Q) -> Option<Q> {
+    let bars = |q: Q| (q.den() == 1).then(|| q.num());
+    let (n, k) = (bars(long)?, bars(left)?);
+    if n < PHRASE || n % PHRASE != 0 || k >= n || k <= 0 {
+        return None;
+    }
+    if 2 * k == n {
+        return Some(left);
+    }
+    (k % PHRASE == PHRASE / 2).then(|| Q::bars(PHRASE / 2))
+}
+
+/// `m` from `from` on. What is held over from before is heard there too (a
+/// chord does not stop sounding because it began earlier).
+fn ending(m: &Music, from: Q) -> Result<Music, crate::pattern::time::Refused> {
+    let mut out = m.slice(from, m.len.0)?;
+    let mut held = Vec::new();
+    for e in &m.events {
+        let note = matches!(e.what, What::Note { .. });
+        if note
+            && e.at < from
+            && e.at.plus(e.len)? >= from.plus(Q::ratio::<1, 4>())?
+            && let Some(e) = e.within(from, m.len.0)?
+        {
+            held.push(Event { at: Q::ZERO, ..e });
+        }
+    }
+    out.events.splice(0..0, held);
+    // (So with a step it was rewritten by.)
+    let end = |t: &super::music::Told| t.at.plus(t.len);
+    for t in m.told.iter().filter(|t| t.wrote.is_some() && t.at < from) {
+        if end(t)? > from {
+            out.told.push(super::music::Told {
+                at: Q::ZERO,
+                len: end(t)?.minus(from)?,
+                ..t.clone()
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// `(loop music)`: played again, each time anew, until the bars are full. A
+/// tune (`PHRASE`) that has been said whole, and is not to be had whole any
+/// more, says its end again, as a band does, and does not break off.
 fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let full = here.world.bars;
     let mut all = Music::default();
@@ -2138,16 +2251,42 @@ fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut now: Vec<Node> = x.to_vec();
     let mut turned: Vec<(Node, Node)> = Vec::new();
     let outer = std::mem::take(&mut ev.became);
+    let mut long = Q::ZERO;
     while all.len.0 < full {
         let from = all.len.0;
         let left = full.minus(from).map_err(|e| refused(call, e))?;
-        let there = changed(&later(call, here, from)?, |w| {
+        // (Not the first time: what is said once begins at its beginning, as
+        // does whoever takes four bars of it.)
+        let again = |long: Q| tag(long, left).filter(|_| pass > 0);
+        // (Only its end is left to say: it is played as if it had begun as
+        // much sooner, so that all in it is where it will be heard.)
+        let sooner = match again(long) {
+            Some(end) if end == left => long.minus(left).map_err(|e| refused(call, e))?,
+            _ => Q::ZERO,
+        };
+        let began = from.minus(sooner).map_err(|e| refused(call, e))?;
+        let bars = left.plus(sooner).map_err(|e| refused(call, e))?;
+        let there = changed(&later(call, here, began)?, |w| {
             w.pass = pass;
-            w.bars = left;
+            w.bars = bars;
         });
         let mut m = ev.in_turn(&now, &there)?;
         if m.len.0 <= Q::ZERO {
             return call.fault("a loop of nothing never fills the bars");
+        }
+        long = m.len.0;
+        if sooner > Q::ZERO {
+            if long > sooner {
+                m = ending(&m, sooner).map_err(|e| refused(call, e))?;
+            }
+        } else if let Some(end) = again(long) {
+            // (A longer tune: as far as it goes in whole eights, and its end.)
+            let cut = left.minus(end).and_then(|head| {
+                let mut cut = m.slice(Q::ZERO, head)?;
+                cut.then(&ending(&m, long.minus(end)?)?)?;
+                Ok(cut)
+            });
+            m = cut.map_err(|e| refused(call, e))?;
         }
         for (was, is) in turned.drain(..).rev() {
             let told = ev.wrote(&was.to_string(), &is.to_string(), Q::ZERO, m.len.0, here);
@@ -2241,7 +2380,8 @@ fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     for e in m.events.drain(..) {
         if e.at >= from {
             kept.push(e);
-        } else if matches!(e.what, What::Read(_)) {
+        } else if matches!(e.what, What::Read(_) | What::Note { .. }) {
+            // (What is held as they come in, they come in on.)
             let end = e.at.plus(e.len).map_err(|x| refused(call, x))?;
             kept.extend(e.within(from, end).map_err(|x| refused(call, x))?);
         }
@@ -2505,9 +2645,20 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             continue;
         };
         let (mut held, mut step) = (e.clone(), e.clone());
-        held.len = e.len.minus(last).map_err(fault)?;
+        // (Before the end that is heard: a shorter metre cuts its bars there.)
+        let end = e.at.plus(e.len).map_err(fault)?;
+        let keep = ev.song.meter;
+        let whole = end == Q::bars(end.floor());
+        let lost = if whole && keep > Q::ZERO && keep < Q::BAR {
+            Q::BAR.minus(keep).map_err(fault)?
+        } else {
+            Q::ZERO
+        };
+        held.len = (e.len.minus(last).and_then(|l| l.minus(lost))).map_err(fault)?;
         step.at = e.at.plus(held.len).map_err(fault)?;
         step.len = last;
+        // (On its way: it is not to lean on the chord it leaves.)
+        step.pull = Pull::Free;
         if let What::Note {
             pitch, vel, accent, ..
         } = &mut step.what
