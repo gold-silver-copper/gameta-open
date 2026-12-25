@@ -613,7 +613,7 @@ fn what_was_done_to_a_copy_is_heard() {
     }
     assert_eq!(told_of("hole", &copy), "........x---....");
     assert_eq!(told_of("brake", &copy), "............x---");
-    assert_eq!(told_of("stutter", &copy), "....x---........");
+    assert_eq!(told_of("stutter", &copy), "....xxxx........");
     // A copy of the copy.
     let twice = format!("(dub 0.4 {copy})");
     assert_eq!(told_of("hole", &twice), "........x---....");

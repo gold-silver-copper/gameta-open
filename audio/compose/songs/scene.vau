@@ -23,6 +23,11 @@
 ; written list of rhythms, each four lengths filling eight beats,
 ; `(rhythms (r 3 1 2 2) ...)`; `moves` the steps a cell may take,
 ; `(w 1 -1 2)`. A world is told by its rhythms and moves.
+; Which of `n` ways this song goes, for a choice known by `key`. (A `pick`
+; steps evenly from song to song, and so does the draw of the world: in the
+; songs of one world a pick can come out the same twenty times running. This
+; one is thrown for each song by itself.)
+(op scene-thrown (n key) here (+ 1 (floor (* n (ed-lot key)))))
 (op scene-one-of (l) here (nth l (between 1 (count l))))
 (op scene-higher (x y) here (if (< x y) y x))
 (op scene-lower (x y) here (if (< x y) x y))

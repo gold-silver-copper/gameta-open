@@ -22,11 +22,12 @@
 (op gaze-rhythms () here
   '(rhythms (r 3 1 2 2) (r 2 2 3 1) (r 4 1 1 2) (r 2 2 2 2) (r 2 1 1 4) (r 3 1 1 3)))
 (op gaze-held () here '(rhythms (r 3 1 4) (r 2 2 4) (r 4 2 2) (r 6 1 1) (r 3 3 2) (r 1 2 5)))
-(op gaze-line () here
+(op gaze-line (key) here
   (let r (pick 1 3 5))
   (let a (scene-one-of (gaze-rhythms)))
   (let b (scene-one-of (gaze-held)))
-  (pick (gaze-swell r a b) (gaze-tide r a b) (gaze-hanging r a b) (gaze-sinking r a b)))
+  (let k (scene-thrown 4 key))
+  (if (= k 1) (gaze-swell r a b) (if (= k 2) (gaze-tide r a b) (if (= k 3) (gaze-hanging r a b) (gaze-sinking r a b)))))
 (op gaze-swell (r a b) here
   (let s (pick 1 2))
   '(tune ,@(scene-cell a r (+ r 1) (+ r s) (+ r 1)) ,@(scene-cell a r (+ r 1) (+ r s) (+ r 1))
@@ -53,8 +54,8 @@
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
-    (phrase theme ,(gaze-line))
-    (phrase other-theme ,(gaze-line))
+    (phrase theme ,(gaze-line 9301))
+    (phrase other-theme ,(gaze-line 9302))
     (phrase deep (pulse ,beat (roots (low (low way)))))
     (phrase other-deep (pulse ,beat (roots (low (low other-way)))))
     (phrase tape (reel song-bpm 0.45 (lead theme)))

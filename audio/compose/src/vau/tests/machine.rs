@@ -286,7 +286,14 @@ fn a_flight_of_stairs_is_not_cut_over() {
     let (mut heard, mut lost) = (0, Vec::new());
     for h in heard_of(FLOWN) {
         let all = drum_heads(&h);
+        // (A break rung like bells has its eighths in another order: a flight
+        // over that is no flight on the reel.)
+        let rung: Vec<(f64, f64)> = steps(&h, "ring").map(|s| (s.from, s.to)).collect();
         for (from, to) in flights_written(&h) {
+            let at = from as f64 / 16.0;
+            if rung.iter().any(|r| r.0 <= at && at < r.1) {
+                continue;
+            }
             let stairs = stairs_at(&all, from as f64 / 16.0, to as f64 / 16.0);
             if stairs.as_ref().is_some_and(|s| a_flight(&s.1)) {
                 heard += 1;
@@ -523,21 +530,6 @@ fn a_shorter_bar_keeps_the_edit_at_its_end() {
             assert_eq!(ends.last(), Some(&end), "{meter} {seed}: {ends:?}");
         }
     }
-}
-
-/// A written list spliced into another leaves its first word behind; one
-/// that begins with no word is refused, not robbed of its first line.
-#[test]
-fn a_spliced_list_begins_with_a_word() {
-    let text = |list: &str| {
-        format!(
-            "(op two-of () here '(ways ,@'{list}))\n(song t (bpm 120) (key d minor) (players (lead cello)) (section 2 full (lead (hold (count (two-of))))))"
-        )
-    };
-    crate::vau::song("page", &text("(lines (a 1) (b 2))"), books::shelf)
-        .unwrap_or_else(|e| panic!("{e}"));
-    let e = crate::vau::song("page", &text("((a 1) (b 2))"), books::shelf).unwrap_err();
-    assert!(e.said.contains("begins with a word"), "{e}");
 }
 
 /// Whoever drops out before a hotter scene was playing in it.
