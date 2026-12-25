@@ -23,6 +23,8 @@ const FELT: f64 = 0.7;
 const MELODY_FELT: f64 = 1.8;
 /// Maximum real-bar lookback for long sustained chords/drones.
 const HOLD_BARS: f64 = 4.0;
+/// How long a pitch slide eases back to rest after `s.to` (seconds).
+pub const SLIDE_RELEASE: f64 = 0.15;
 /// Rows a second a ripple runs.
 pub const RUNS: f32 = 70.0;
 
@@ -166,7 +168,7 @@ impl<'a> Now<'a> {
         let mel_first = page.beats.partition_point(|b| b.at < bar - melody_span);
         // `page.slides` is sorted by `from`, never by `to`: search by `from`
         // back to `max_slide_bars + tail` and filter by `to` in `active_slides`.
-        let slide_lookback = page.max_slide_bars.max(4.0) + 0.15 / bar_secs;
+        let slide_lookback = page.max_slide_bars.max(4.0) + SLIDE_RELEASE / bar_secs;
         let slide_first = page
             .slides
             .partition_point(|s| s.from < bar - slide_lookback);
@@ -213,9 +215,9 @@ impl<'a> Now<'a> {
         self.melody.iter().map(|b| (b, self.age(b.at)))
     }
 
-    /// Pitch slides still active (or inside their 0.15s release tail) at `bar`.
+    /// Pitch slides still active (or inside their [`SLIDE_RELEASE`] tail) at `bar`.
     pub fn active_slides(&self) -> impl Iterator<Item = &Slide> {
-        let cutoff = self.bar - 0.15 / self.bar_secs;
+        let cutoff = self.bar - SLIDE_RELEASE / self.bar_secs;
         self.slides
             .iter()
             .filter(move |s| s.from <= self.bar && s.to > cutoff)
@@ -245,7 +247,8 @@ impl<'a> Now<'a> {
             ..RowNotes::default()
         };
         // Active real slide for this player (latest if overlapping).
-        let cutoff = self.bar - 0.15 / self.bar_secs;
+        let cutoff = self.bar - SLIDE_RELEASE / self.bar_secs;
+        let release_s = SLIDE_RELEASE as f32;
         for s in self.slides.iter().rev() {
             if s.ink != ink || s.from > self.bar || s.to <= cutoff {
                 continue;
@@ -258,8 +261,8 @@ impl<'a> Now<'a> {
                 break;
             } else {
                 let past = ((self.bar - s.to) * self.bar_secs) as f32;
-                if past < 0.15 {
-                    let fade = (1.0 - past / 0.15).clamp(0.0, 1.0);
+                if past < release_s {
+                    let fade = (1.0 - past / release_s).clamp(0.0, 1.0);
                     out.slide = Some((1.0, s.semis, fade));
                     break;
                 }

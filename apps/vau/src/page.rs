@@ -212,7 +212,16 @@ pub struct Page {
     pub has_drums: bool,
     /// Whether the song has named tape cuts.
     pub has_cuts: bool,
+    /// Player ink of whoever carries the song harmonically/melodically.
+    pub carrier: Option<u8>,
+    /// Song-wide chord knock schedule `(at_real_bar, weight)` with a strict
+    /// minimum gap of [`MIN_KNOCK_GAP_S`] seconds between accepted knocks.
+    pub knocks: Vec<(f64, f32)>,
 }
+
+/// Minimum spacing (seconds) between consecutive chord knocks so any 1-second
+/// window holds at most 3 knocks, independent of the current playhead moment.
+pub const MIN_KNOCK_GAP_S: f64 = 0.36;
 
 /// A stroke or a note of player `ink` at bar `at`, lasting `len` real bars.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -259,6 +268,8 @@ impl Default for Page {
             widest: 0,
             has_drums: false,
             has_cuts: false,
+            carrier: None,
+            knocks: Vec::new(),
         }
     }
 }
@@ -393,6 +404,22 @@ impl Page {
             .filter(|(_, s)| !s.steps.is_empty())
             .filter_map(|(k, _)| u32::try_from(k).ok())
             .collect();
+        let mut melodic_weight = vec![0.0f64; players.len()];
+        for b in &beats {
+            if matches!(b.what, compose::vau::Sound::Note(_))
+                && let Some(slot) = melodic_weight.get_mut(usize::from(b.ink))
+            {
+                *slot += f64::from(b.len.max(0.05));
+            }
+        }
+        let carrier = melodic_weight
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| **w > 0.0)
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .and_then(|(i, _)| u8::try_from(i).ok())
+            .or_else(|| (!players.is_empty()).then_some(0));
+        let knocks = compute_knocks(&beats, chart.bpm.get(), meter, has_drums);
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
@@ -417,6 +444,8 @@ impl Page {
             widest,
             has_drums,
             has_cuts,
+            carrier,
+            knocks,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {
@@ -896,6 +925,57 @@ pub fn wrap(row: &[char], width: usize) -> Vec<Vec<char>> {
             .collect();
     }
     out.push(rest);
+    out
+}
+
+/// Song-wide riff/kick knock schedule `(at_real_bar, weight)` with a strict
+/// minimum gap of [`MIN_KNOCK_GAP_S`] seconds between accepted hits.
+pub(crate) fn compute_knocks(
+    beats: &[Beat],
+    bpm: f64,
+    meter: f64,
+    has_drums: bool,
+) -> Vec<(f64, f32)> {
+    use compose::vau::Sound;
+    let bar_secs = (240.0 * meter / bpm.max(1.0)).max(0.01);
+    let min_gap_bars = MIN_KNOCK_GAP_S / bar_secs;
+    let unison_bars = 0.045 / bar_secs;
+    let mut out: Vec<(f64, f32)> = Vec::new();
+    for (i, b) in beats.iter().enumerate() {
+        let is_riff =
+            matches!(b.what, Sound::Kick) || (has_drums && matches!(b.what, Sound::Note(_)));
+        if !is_riff {
+            continue;
+        }
+        if out
+            .last()
+            .is_some_and(|&(prev_at, _)| b.at - prev_at < min_gap_bars - 1e-9)
+        {
+            continue;
+        }
+        let mut unison = false;
+        for o in beats.get(..i).unwrap_or_default().iter().rev() {
+            if b.at - o.at > unison_bars {
+                break;
+            }
+            if o.ink != b.ink {
+                unison = true;
+                break;
+            }
+        }
+        if !unison {
+            for o in beats.get(i + 1..).unwrap_or_default() {
+                if o.at - b.at > unison_bars {
+                    break;
+                }
+                if o.ink != b.ink {
+                    unison = true;
+                    break;
+                }
+            }
+        }
+        out.push((b.at, if unison { 1.35 } else { 1.0 }));
+    }
     out
 }
 
