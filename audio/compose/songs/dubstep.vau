@@ -18,6 +18,11 @@
   (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
   (if (is kind 'build) 4 (* 2 (if (< steps 4) 4 steps))))
 
+(op dub-close-bars (how) here
+  (if (is how 'cut) (pick 4 6)
+  (if (is how 'alone) (pick 6 8)
+    8)))
+
 (op dub-role (kind how) here
   (if (is kind 'open) 'open
   (if (is kind 'close) 'close
@@ -28,14 +33,14 @@
 
 (op dub-heat (kind how) here
   (if (is kind 'open) (if (is how 'cold) 0.7 0.4)
-  (if (is kind 'close) (if (is how 'cut) 0.8 0.3)
+  (if (is kind 'close) (if (is how 'cut) 0.8 (if (is how 'strip) 0.4 0.3))
   (if (is kind 'build) 0.5
   (if (is kind 'relief) 0.3
   (if (is kind 'bridge) 0.4
     0.9))))))
 
 (op dub-section (kind how secs on-chords bpm into-drop) here
-  (let bars (dub-bars kind secs bpm))
+  (let bars (if (is kind 'close) (dub-close-bars how) (dub-bars kind secs bpm)))
   (let raw (plays kind how into-drop))
   (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
   (let all '(lines ,@raw ,@air))
@@ -45,7 +50,53 @@
      ,@(if (is on-chords 'way) all
          (reword all (way other-way) (voice other-voice)
                      (call other-call) (answer other-answer)
-                     (sub-line other-sub-line) (sub-walk other-sub-walk)))))
+                     (sub-line other-sub-line) (sub-alt other-sub-alt)
+                     (sub-walk other-sub-walk)))))
+
+; ---- Shared dubstep musical builders ----
+; Active 1-bar slices of `call` and `answer` (skipping `answer`'s leading rest bar).
+(op dub-c1 (c) here '(take 1 (free (low (low ,c)))))
+(op dub-c2 (c) here '(take 1 (skip 2 (take 4 (free (low (low ,c)))))))
+(op dub-a1 (a) here '(take 1 (skip 1 (free (low (low ,a))))))
+(op dub-a2 (a) here '(take 1 (skip 3 (take 4 (free (low (low ,a)))))))
+
+(op dub-say (pat src) here
+  (if (is pat 'raw) src '(pulse ,pat ,src)))
+
+; Evolving 8-bar call-and-answer bass duel:
+;   bars 1-4: clean 1-bar alternating call & answer (zero overlap)
+;   bars 5-6: rapid half-bar trades (beats 1-2 vs beats 3-4)
+;   bar 7:    leader variation push
+;   bar 8:    responder pitch-dive turnaround
+(op dub-lead-8 (b1 b2 pat1 pat2 half-a) here
+  '(loop (seq ,(dub-say pat1 b1) (rest 4)
+              ,(dub-say pat1 b2) (rest 4)
+              (pulse ,half-a ,b1) (pulse ,half-a ,b2)
+              ,(dub-say pat2 b1) (rest 4))))
+
+(op dub-reply-8 (b1 b2 pat1 pat2 half-b) here
+  '(loop (seq (rest 4) ,(dub-say pat1 b1)
+              (rest 4) ,(dub-say pat1 b2)
+              (pulse ,half-b ,b1) (pulse ,half-b ,b2)
+              (rest 4) (bend -12 ,(dub-say pat2 b2)))))
+
+; Evolving 8-bar sub: bars 1-4 use first rhythm, bars 5-8 stay chord-aligned on second.
+(op dub-sub-8 (s1 s2) here
+  '(loop (seq (take 4 ,s1) (take 4 (skip 4 ,s2)))))
+
+; Guarantee beat-1 kick + optional cymbal impact on bar 1 of a drop without duplicating step 0.
+(op dub-land (cym body) here
+  (if (is cym 'none)
+    '(seq (take 1/16 (grid (kick "X---------------"))) (skip 1/16 ,body))
+    '(seq (take 1/16 (grid (kick "X---------------") (,cym "X---------------"))) (skip 1/16 ,body))))
+
+; Escalating 4-bar build-up drums (velocity ramp + density escalation + crisp pre-drop cut).
+(op dub-build-kit (src b2 b3 b4 cut-beats) here
+  (if (= cut-beats 4)
+    '(dynamics ((0 -7) (3 0))
+       (seq (take 1 ,src) ,b2 ,b3 (rest 4)))
+    '(dynamics ((0 -7) (3 0))
+       (seq (take 1 ,src) ,b2 ,b3 (take 1/2 ,b4) (rest 2)))))
 
 (op dub-walk (all k on-chords bpm) here
   (if (< (count all) k) '(sections)

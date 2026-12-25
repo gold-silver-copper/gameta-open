@@ -26,6 +26,9 @@ struct StyleStats {
     drop_growl_only_bars: usize,
     drop_both_wg_bars: usize,
     drop_neither_wg_bars: usize,
+    drop_wg_step_overlap: usize,
+    drop_wg_total_steps: usize,
+    sub_drop_pats: BTreeSet<String>,
     drop_riff_uniq_sum: f64,
     drop_riff_count: usize,
     build_bar_hits: [f64; 4],
@@ -42,8 +45,10 @@ struct StyleStats {
 }
 
 fn extract_phrase(page: &str, name: &str) -> String {
-    let key = format!("(phrase {name} ");
-    let Some(start) = page.find(&key) else {
+    let key_sp = format!("(phrase {name} ");
+    let key_nl = format!("(phrase {name}\n");
+    let start = page.find(&key_sp).or_else(|| page.find(&key_nl));
+    let Some(start) = start else {
         return String::new();
     };
     let rest = &page[start..];
@@ -225,6 +230,18 @@ fn inspect_range(start: u64, end: u64, detail_per_style: usize) -> Result<(), St
                     let bs = by_bar.get(bar).map_or(&[][..], Vec::as_slice);
                     let w = bs.iter().any(|x| x.who == "wub");
                     let g = bs.iter().any(|x| x.who == "growl");
+                    let w_steps: BTreeSet<usize> = bs
+                        .iter()
+                        .filter(|x| x.who == "wub")
+                        .map(|x| step_of(x.at - bar as f64))
+                        .collect();
+                    let g_steps: BTreeSet<usize> = bs
+                        .iter()
+                        .filter(|x| x.who == "growl")
+                        .map(|x| step_of(x.at - bar as f64))
+                        .collect();
+                    st.drop_wg_step_overlap += w_steps.intersection(&g_steps).count();
+                    st.drop_wg_total_steps += w_steps.union(&g_steps).count();
                     match (w, g) {
                         (true, false) => st.drop_wub_only_bars += 1,
                         (false, true) => st.drop_growl_only_bars += 1,
@@ -351,7 +368,20 @@ fn inspect_range(start: u64, end: u64, detail_per_style: usize) -> Result<(), St
             }
         }
 
-        // Drop-1 vs Drop-2 comparison
+        // Drop-1 vs Drop-2 comparison & sub drop-1 rhythm uniqueness
+        if let Some(&(a1, b1)) = full_secs.first() {
+            let mut sub_sig = Vec::new();
+            for bar in a1..(a1 + 8).min(b1) {
+                let bs = by_bar.get(bar).map_or(&[][..], Vec::as_slice);
+                let steps: Vec<String> = bs
+                    .iter()
+                    .filter(|x| x.who == "sub")
+                    .map(|x| step_of(x.at - bar as f64).to_string())
+                    .collect();
+                sub_sig.push(steps.join(","));
+            }
+            st.sub_drop_pats.insert(sub_sig.join("|"));
+        }
         if full_secs.len() >= 2 {
             st.drop2_pairs += 1;
             let (a1, b1) = full_secs[0];
@@ -584,12 +614,13 @@ fn inspect_range(start: u64, end: u64, detail_per_style: usize) -> Result<(), St
         let mc = st.melody_count.max(1) as f64;
         println!("\n  [{style}] n={}", st.songs);
         println!(
-            "    uniq: ways={} voices={} calls={} answers={} forms={}",
+            "    uniq: ways={} voices={} calls={} answers={} forms={} sub_rhy={}",
             st.ways.len(),
             st.voices.len(),
             st.calls.len(),
             st.answers.len(),
-            st.forms.len()
+            st.forms.len(),
+            st.sub_drop_pats.len(),
         );
         println!(
             "    pre-drop gaps ({}): zero_players={} one_quiet={} BROKEN={} avg_quiet_beats={:.2}",
@@ -606,11 +637,12 @@ fn inspect_range(start: u64, end: u64, detail_per_style: usize) -> Result<(), St
             100.0 * st.drop_lands_b1 as f64 / st.drops_total.max(1) as f64
         );
         println!(
-            "    wub/growl drop bars: wub_only={:.0}% growl_only={:.0}% both={:.0}% neither={:.0}% | avg_uniq_2bar_patterns_per_drop={:.2}",
+            "    wub/growl drop bars: wub_only={:.0}% growl_only={:.0}% both={:.0}% neither={:.0}% | step_overlap={:.1}% | avg_uniq_2bar_patterns_per_drop={:.2}",
             100.0 * st.drop_wub_only_bars as f64 / wg_tot,
             100.0 * st.drop_growl_only_bars as f64 / wg_tot,
             100.0 * st.drop_both_wg_bars as f64 / wg_tot,
             100.0 * st.drop_neither_wg_bars as f64 / wg_tot,
+            100.0 * st.drop_wg_step_overlap as f64 / st.drop_wg_total_steps.max(1) as f64,
             avg_riff_uniq
         );
         println!(
