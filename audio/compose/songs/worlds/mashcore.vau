@@ -108,7 +108,7 @@
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
       (pan ,(* side 0.12)) (room -16) (echo -22))
     (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level 3)
-      (pan ,(* side -0.15)) (room -14))
+      (pan 0) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'cello 'violin 'viola) (level ,(between -2 1)) (room -10))))
 
 ; The bass hears what is done to the drums' tape, and answers each kind of cut.
