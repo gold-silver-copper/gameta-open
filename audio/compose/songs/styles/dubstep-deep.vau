@@ -143,22 +143,21 @@
     '(lines
        (breath 4)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-walk)))
+       (sub (loud -6 (take 2 sub-walk)))
        (held (moving 0.6 (loop (low way))))
-       (wind (rise 4)))
+       (wind (last 4 (rise 4))))
   (if (is gap 'held)
     '(lines
-       (out 4 drums sub)
+       (out 4 drums)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-walk)))
-       (held (moving 0.5 (loop (low way))))
-       (wind (rise 3)))
+       (sub (loud -6 (take 2 sub-walk)))
+       (held (moving 0.5 (loop (low way)))))
     '(lines
-       (out 4 drums sub held)
+       (out 4 drums held)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-walk)))
+       (sub (loud -6 (take 2 sub-walk)))
        (held (loop (low way)))
-       (wind (rise 4))))))
+       (wind (last 4 (rise 4)))))))
 
 (op plays (kind how into-drop) here
   (let skank1 (deep-skank-pat))
@@ -216,10 +215,10 @@
     '(lines
        ,@(if (= into-drop 1) '(lines (out 4 held)) '(lines))
        (held (moving 0.4 (loop (low way))))
-       (lead (far (half-time voice))))
+       (lead (far (loop (half-time voice)))))
     (if (is how 'alone)
       (pick '(lines (held (leave 4 (loop (low way)))))
-            '(lines (lead (far (take 8 voice)))))
+            '(lines (lead (leave 4 (far (loop voice))))))
     (if (is how 'cut)
       '(lines
          (drums ,(dub-land 'none '(loop beat)))
@@ -235,7 +234,7 @@
          (held (leave 4 (loop (low way)))))
       '(lines
          (held (leave 4 (loop (low way))))
-         (lead (far voice))
+         (lead (leave 4 (far (loop voice))))
          (wind (last 4 (fall 4)))))))))))))))
 
 ; Spacious meditative dub architecture: long open, cavernous drops, generous still/quiet dub space.

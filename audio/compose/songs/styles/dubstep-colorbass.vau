@@ -22,7 +22,7 @@
         "X---x-------x---|X-------x-------"
         "X-----------x---|X-----x---x-----"
         "X-------x---x---|X-----------x---"
-        (euclid (pick 4 5 6) 16 (pick 0 2))))
+        (euclid (pick 4 5 6) 16 0)))
 
 (op color-wub-pat () here
   (pick "X---x-x-X---x---|X---x-x-X---x-x-"
@@ -169,21 +169,17 @@
     '(lines
        (breath ,cutb)
        (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
        (held (moving 0.8 (loop way)))
-       (wind (rise 4)))
+       (wind (last 4 (rise 4))))
   (if (is gap 'keys)
     '(lines
-       (out 4 drums sub)
+       (out 4 drums held)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
-       (wind (rise 3))
+       (held (build 4 (loop way)))
        (keys (at 4 (take 1 (arp 1/4 (high way))))))
     '(lines
-       (out 4 drums sub)
+       (out 4 drums)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
-       (wind (rise 3))
        (held (moving 0.9 (loop way)))))))
 
 (op plays (kind how into-drop) here
@@ -252,10 +248,10 @@
        ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
        (held (moving 0.5 (loop way)))
        (keys (loop (pulse ,kpat2 (high way))))
-       (lead (far (half-time voice))))
+       (lead (far (loop (half-time voice)))))
     (if (is how 'alone)
       (pick '(lines (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way)))))))
-            '(lines (lead (far (take 8 voice)))))
+            '(lines (lead (leave 4 (far (loop voice))))))
     (if (is how 'cut)
       '(lines
          (drums ,(dub-land 'crash '(loop beat)))
@@ -272,7 +268,7 @@
       '(lines
          (held (leave 4 (loop way)))
          (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way))))))
-         (lead (far voice))))))))))))))
+         (lead (leave 4 (far (loop voice)))))))))))))))
 
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))

@@ -150,28 +150,27 @@
 (op tearout-build () here
   (let gap (pick 'dead 'dead 'wind 'held))
   (let cutb (pick 2 4))
-  (let b2 '(grid (kick "X---X---X---X---") (snare "----X-------X---") (china "X---X---X---X---")))
+  (let b2 '(grid (kick "X-x-X-x-X-x-X-x-") (snare "X---X---X---X---") (china "X---X---X---X---") (hats "xoxoxoxoxoxoxoxo")))
   (let b3 '(grid (kick "X-x-X-x-XxXxXXXX") (snare "X-x-X-x-XxXxXXXX") (china "X-x-X-x-X-x-X-x-")))
   (let b4 '(grid (kick "XXXXXXXXXXXXXXXX") (snare "XXXXXXXXXXXXXXXX") (china "X-x-X-x---------")))
   (if (is gap 'dead)
     '(lines
        (breath ,cutb)
        (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
-       (wind (rise 4)))
+       (sub (loud -6 (take 2 sub-line)))
+       (wind (last 4 (rise 4))))
   (if (is gap 'held)
     '(lines
-       (out 4 drums sub)
+       (out 4 drums)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
-       (held (loop (low way)))
-       (wind (rise 3)))
+       (sub (loud -6 (take 2 sub-line)))
+       (held (loop (low way))))
     '(lines
-       (out ,cutb drums sub held)
+       (out ,cutb drums held)
        (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
+       (sub (loud -6 (take 2 sub-line)))
        (held (moving 0.9 (loop way)))
-       (wind (rise 4))))))
+       (wind (last 4 (rise 4)))))))
 
 ; Evolving 8-bar tearout gun-bass: bars 1-4 kick-locked call/answer,
 ; bars 5-8 rapid half-bar gun trades + violent bar-8 dive.
@@ -252,9 +251,9 @@
     '(lines
        ,@(if (= into-drop 1) '(lines (out 3 held)) '(lines))
        (held (moving 0.7 (loop (low way))))
-       (lead (far (half-time voice))))
+       (lead (far (loop (half-time voice)))))
     (if (is how 'alone)
-      (pick '(lines (lead (far (take 8 voice))))
+      (pick '(lines (lead (leave 4 (far (loop voice)))))
             '(lines (held (leave 4 (loop (low way))))))
     (if (is how 'cut)
       '(lines
@@ -268,10 +267,10 @@
          (drums (loop beat))
          (sub (loop sub-line))
          (held (leave 4 (loop (low way))))
-         (lead (far voice)))
+         (lead (leave 4 (far (loop voice)))))
       '(lines
          (held (leave 4 (loop (low way))))
-         (lead (far voice))
+         (lead (leave 4 (far (loop voice))))
          (wind (last 4 (fall 4)))))))))))))))
 
 ; Rapid-fire 3-drop violent assault (more, shorter sections).
@@ -279,12 +278,12 @@
   (let o-how (pick 'alone 'alone 'fade 'fade 'cold 'cold))
   (let c-how (pick 'alone 'strip 'strip 'fade 'cut 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
-  (let o-s (pick 12 14 16))
-  (let d1 (pick 16 18 20))
-  (let d2 (pick 16 18 20))
-  (let d3 (pick 18 20 22))
-  (let br (pick 12 14 16))
-  (let c-s (pick 12 14 16))
+  (let o-s (pick 14 16 18))
+  (let d1 (pick 18 20 22))
+  (let d2 (pick 18 20 22))
+  (let d3 (pick 20 22 24))
+  (let br (pick 14 16 18))
+  (let c-s (pick 14 16 18))
   (pick
     '(scenes
        (scene open ,o-how ,o-s)

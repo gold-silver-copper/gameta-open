@@ -23,7 +23,7 @@
         "X---x-----------|X-------..x-----"
         "X-----x-----x---|X-------x-------"
         "X-------..x-----|X---x-------x---"
-        (euclid (pick 3 4 5) 32 (pick 0 2 4))))
+        (euclid (pick 3 4 5) 32 0)))
 
 (op brostep-wub-pat () here
   (pick 'raw
@@ -148,36 +148,34 @@
 (op brostep-build () here
   (let gap (pick 'dead 'held 'held 'wind 'tag))
   (let cutb (pick 2 4))
-  (let b2 '(grid (kick "X---X---X---X---") (snare "----x-------X---") (hats "x-x-x-x-x-x-x-x-")))
-  (let b3 '(grid (kick "X---X---X-x-X-x-") (snare "X-x-X-x-XxXxXXXX") (hats "x-x-x-x-x-x-x-x-")))
+  (let b2 '(grid (kick "X---X---X---X---") (snare "----X-------X---") (hats "xoxoxoxoxoxoxoxo")))
+  (let b3 '(grid (kick "X---X---X-x-X-x-") (snare "X-x-X-x-XxXxXXXX") (hats "xoxoxoxoxoxoxoxo")))
   (let b4 '(grid (kick "X-x-X-x---------") (snare "XXXXXXXXXXXXXXXX")))
   (if (is gap 'dead)
     '(lines
        (breath ,cutb)
        (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
+       (sub (loud -6 (take 2 sub-line)))
        (held (moving 0.8 (loop way)))
-       (wind (rise 4)))
+       (wind (last 4 (rise 4))))
   (if (is gap 'held)
     '(lines
-       (out 4 drums sub)
+       (out 4 drums)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
-       (held (loop (low way)))
-       (wind (rise 3)))
+       (sub (loud -6 (take 2 sub-line)))
+       (held (loop (low way))))
   (if (is gap 'tag)
     '(lines
-       (out 4 drums sub)
+       (out 4 drums)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
-       (wind (rise 3))
+       (sub (loud -6 (take 2 sub-line)))
        (lead (at 4 (far (take 1 voice)))))
     '(lines
-       (out ,cutb drums sub held)
+       (out ,cutb drums held)
        (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
+       (sub (loud -6 (take 2 sub-line)))
        (held (moving 0.7 (loop way)))
-       (wind (rise 4)))))))
+       (wind (last 4 (rise 4))))))))
 
 (op plays (kind how into-drop) here
   (let kpat (brostep-keys-pat))
@@ -242,11 +240,11 @@
     '(lines
        ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
        (held (moving 0.6 (loop (low way))))
-       (lead (far (half-time voice)))
+       (lead (far (loop (half-time voice))))
        ,@(if (= (pick 0 1) 1) '(lines (keys (loop (arp 1 way)))) '(lines)))
     ; close: intentional endings (cut slam, strip-down outro, dub fade, or solo epilogue).
     (if (is how 'alone)
-      (pick '(lines (lead (far (take 8 voice))))
+      (pick '(lines (lead (leave 4 (far (loop voice)))))
             '(lines (held (leave 4 (loop (low way)))))
             '(lines (keys (leave 4 (loop (arp 1 way))))))
     (if (is how 'cut)
@@ -261,10 +259,10 @@
          (drums (loop beat))
          (sub (loop sub-line))
          (held (leave 4 (loop (low way))))
-         (lead (far voice)))
+         (lead (leave 4 (far (loop voice)))))
       '(lines
          (held (leave 4 (loop (low way))))
-         (lead (far voice))
+         (lead (leave 4 (far (loop voice))))
          (wind (last 4 (fall 4)))))))))))))))
 
 (op form () here

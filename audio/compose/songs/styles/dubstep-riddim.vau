@@ -117,6 +117,17 @@
               (pulse ,pat1 ,(dub-c1 'call))
               (bend -12 (pulse ,pat2 ,(dub-c2 'call))))))
 
+; Finale riddim wub bounce: steps cleanly aside on bars 4 & 8 for growl turnarounds (0% collision).
+(op riddim-bounce-fin (pat1 pat2) here
+  '(loop (seq (pulse ,pat1 ,(dub-c1 'call))
+              (pulse ,pat1 ,(dub-c2 'call))
+              (pulse ,pat1 ,(dub-c1 'call))
+              (rest 4)
+              (pulse ,pat2 ,(dub-c1 'call))
+              (pulse ,pat2 ,(dub-c2 'call))
+              (pulse ,pat1 ,(dub-c1 'call))
+              (rest 4))))
+
 (op themes (bpm) here
   (let way (riddim-way))
   (let way2 (progress other))
@@ -165,21 +176,20 @@
     '(lines
        (breath ,cutb)
        (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
-       (wind (rise 4)))
+       (sub (loud -6 (take 2 sub-line)))
+       (wind (last 4 (rise 4))))
   (if (is gap 'tag)
     '(lines
-       (out 4 drums sub)
+       (out 4 drums)
        (drums ,(dub-build-kit 'beat b2 b3 b4 4))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
-       (wind (rise 3))
+       (sub (loud -6 (take 2 sub-line)))
        (lead (at 4 (far (take 1 voice)))))
     '(lines
-       (out ,cutb drums sub held)
+       (out ,cutb drums held)
        (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
-       (sub (dynamics ((0 -6) (3 0)) (loop sub-line)))
+       (sub (loud -6 (take 2 sub-line)))
        (held (loop (low way)))
-       (wind (rise 4))))))
+       (wind (last 4 (rise 4)))))))
 
 (op plays (kind how into-drop) here
   (let wpat1 (riddim-wub-pat))
@@ -221,7 +231,7 @@
     '(lines
        (drums ,(dub-land 'open '(loop (seq (take 7 (loop beat)) ,(riddim-fill)))))
        (sub ,(dub-sub-8 'sub-line 'sub-alt))
-       (wub ,(riddim-bounce-8 wpat2 wpat1))
+       (wub ,(riddim-bounce-fin wpat2 wpat1))
        (growl (loop (seq (rest 12) (pulse ,gpat1 ,(dub-a1 'answer))
                          (rest 12) (bend -12 (pulse ,gpat2 ,(dub-a2 'answer))))))
        (held (loop (low way)))
@@ -235,9 +245,9 @@
     '(lines
        ,@(if (= into-drop 1) '(lines (out 4 held)) '(lines))
        (held (moving 0.5 (loop (low way))))
-       (lead (far (half-time voice))))
+       (lead (far (loop (half-time voice)))))
     (if (is how 'alone)
-      (pick '(lines (lead (far (take 8 voice))))
+      (pick '(lines (lead (leave 4 (far (loop voice)))))
             '(lines (held (leave 4 (loop (low way))))))
     (if (is how 'cut)
       '(lines
@@ -250,10 +260,10 @@
          (drums (loop beat))
          (sub (loop sub-line))
          (held (leave 4 (loop (low way))))
-         (lead (far voice)))
+         (lead (leave 4 (far (loop voice)))))
       '(lines
          (held (leave 4 (loop (low way))))
-         (lead (far voice))
+         (lead (leave 4 (far (loop voice))))
          (wind (last 4 (fall 4)))))))))))))))
 
 ; Long hypnotic locked drops, minimal relief.
