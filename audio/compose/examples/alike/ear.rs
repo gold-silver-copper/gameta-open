@@ -35,6 +35,23 @@ fn sings(line: &Line) -> bool {
     }
 }
 
+// A chord may be broken rather than struck: repeated, evenly spaced
+// stacks of thirds. Do not use the names of players to decide this.
+fn broken_chords(line: &Line) -> bool {
+    let stacks = line
+        .array_windows()
+        .filter(|[a, b, c]| {
+            let x = b.1 - a.1;
+            let y = c.1 - b.1;
+            b.0 - a.0 == c.0 - b.0
+                && x.signum() == y.signum()
+                && (3..=5).contains(&x.abs())
+                && (3..=5).contains(&y.abs())
+        })
+        .count();
+    5 * stacks >= line.len()
+}
+
 fn steps(notes: &[(i32, i32)]) -> impl Iterator<Item = i32> + '_ {
     notes.array_windows().map(|[a, b]| (b.1 - a.1).signum())
 }
@@ -67,17 +84,28 @@ pub fn turns(mut directions: Vec<i32>) -> Vec<i32> {
     directions
 }
 
-pub const NAMES: [&str; 6] = ["contour", "rhythm", "chords", "form", "drums", "bass"];
+pub const NAMES: [&str; 10] = [
+    "contour",
+    "rhythm",
+    "chords",
+    "form",
+    "drums",
+    "bass",
+    "named-contour",
+    "named-rhythm",
+    "sung-contour",
+    "sung-rhythm",
+];
 
 pub struct Print {
     pub player: String,
     pub line: Line,
-    pub patterns: [Vec<i32>; 6],
+    pub patterns: [Vec<i32>; NAMES.len()],
 }
 
 // For each song use the most frequent complete 16-note phrase, independently
 // for contour and timing. Slide a note at a time; do not assume a bar phase.
-fn phrase(line: &Line, rhythm: bool) -> Vec<i32> {
+fn phrase(line: &[(i32, i32)], rhythm: bool) -> Vec<i32> {
     let size = line.len().clamp(2, 16);
     mode(
         line.windows(size)
@@ -183,10 +211,19 @@ pub fn hear(beats: &[Beat]) -> Print {
             }
         }
     }
-    let lead = parts
-        .iter()
-        .filter(|(_, l)| sings(l))
+    let voices = parts.iter().filter(|(_, l)| sings(l));
+    let highest = voices.clone().max_by_key(|(_, l)| (mean(l), *l));
+    let high = highest.map_or(&[][..], |(_, l)| l.as_slice());
+    let lead = voices
+        .filter(|(_, l)| !broken_chords(l))
         .max_by_key(|(_, l)| (mean(l), *l));
+    // Book names are a separate control, never used in the distance or law.
+    let named = [
+        "lead", "hook", "voice", "line", "theme", "bow", "treble", "violins",
+    ]
+    .iter()
+    .find_map(|&name| parts.get(name))
+    .map_or(&[][..], Vec::as_slice);
     let bass = parts
         .values()
         .filter(|l| l.len() >= 8)
@@ -208,12 +245,16 @@ pub fn hear(beats: &[Beat]) -> Print {
     let (player, line) =
         lead.map_or_else(Default::default, |(&name, l)| (name.to_owned(), l.clone()));
     let patterns = [
-        phrase(&line, false),
-        phrase(&line, true),
+        phrase(high, false),
+        phrase(high, true),
         chords.map_or_else(Vec::new, harmony),
         form,
         mode(drums.into_values()).unwrap_or_default(),
         bass.map_or_else(Vec::new, low),
+        phrase(named, false),
+        phrase(named, true),
+        phrase(&line, false),
+        phrase(&line, true),
     ];
     Print {
         player,

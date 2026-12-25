@@ -1,5 +1,9 @@
-//! cargo run --release -p compose --example alike
-//! First 20 songs of each style from 61000; also 199 consecutive pairs per genre.
+//! cargo run --release -p compose --example alike -- 61000 61999
+//! Up to 20 songs per style in this inclusive range, and all adjacent
+//! pairs among its first 200 songs. Table entries: modal counts among n
+//! songs. The raw top voice includes arpeggios, the named player is a
+//! control, and the singing player excludes broken chords. A zero means
+//! no usable sample; missing patterns never count as matches.
 
 use compose::vau;
 use ear::{NAMES, Print, answer, distance, hear};
@@ -14,20 +18,20 @@ struct Song {
     print: Print,
 }
 
-fn survey(genre: &'static str) -> Result<Vec<Song>, String> {
+fn survey(genre: &'static str, from: u64, to: u64) -> Result<Vec<Song>, String> {
     let mut songs = Vec::new();
     let mut counts = BTreeMap::new();
     let mut nearest = Vec::new();
     let mut previous: Option<Song> = None;
-    for number in 61000..62000 {
+    for number in from..=to {
         let style =
             vau::style(genre, number).ok_or_else(|| format!("{genre} {number}: no style"))?;
         let count = counts.entry(style.clone()).or_insert(0);
-        if number >= 61200 && *count >= 20 {
+        if number - from >= 200 && *count >= 20 {
             continue;
         }
         let print = hear(&vau::piece(genre, number)?.beats);
-        if number < 61200
+        if number - from < 200
             && let Some(last) = &previous
             && let Some(d) = distance(&last.print, &print)
         {
@@ -62,9 +66,6 @@ fn survey(genre: &'static str) -> Result<Vec<Song>, String> {
         nearest.iter().take(3).collect::<Vec<_>>()
     );
     for (style, count) in counts {
-        if count < 20 {
-            return Err(format!("{genre} {style}: only {count} songs"));
-        }
         let sample: Vec<_> = songs.iter().filter(|s| s.style == style).take(20).collect();
         let mut shares = Vec::new();
         for (i, name) in NAMES.iter().enumerate() {
@@ -94,7 +95,7 @@ fn survey(genre: &'static str) -> Result<Vec<Song>, String> {
             .filter(|s| answer(&s.print.line, 3).map(ear::turns).as_deref() == Some(&[1, -1]))
             .map(|s| s.number)
             .collect();
-        println!("table {genre} {style} {shares:?} exact {arch:?} peak {peak:?}");
+        println!("table {genre} {style} n={count} {shares:?} exact {arch:?} peak {peak:?}");
     }
     let mut seen = BTreeMap::new();
     songs.retain(|s| {
@@ -107,8 +108,8 @@ fn survey(genre: &'static str) -> Result<Vec<Song>, String> {
 
 #[derive(Default)]
 struct Pairs {
-    available: [usize; 6],
-    same: [usize; 6],
+    available: [usize; NAMES.len()],
+    same: [usize; NAMES.len()],
 }
 
 impl Pairs {
@@ -131,10 +132,20 @@ impl Pairs {
 }
 
 fn main() -> Result<(), String> {
-    println!("modal counts of 20: {NAMES:?}; 0 = no pattern");
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let usage = "usage: alike [FROM TO] (inclusive)";
+    let (from, to) = match args.as_slice() {
+        [] => (61000, 61999),
+        [a, b] => (a.parse().map_err(|_| usage)?, b.parse().map_err(|_| usage)?),
+        _ => return Err(usage.into()),
+    };
+    if from > to {
+        return Err(usage.into());
+    }
+    println!("modal counts {from}..={to}: {NAMES:?}; 0 = no pattern");
     let mut songs = Vec::new();
     for genre in vau::GENRES {
-        songs.extend(survey(genre)?);
+        songs.extend(survey(genre, from, to)?);
     }
     let mut within = Pairs::default();
     let mut cousins = Pairs::default();
