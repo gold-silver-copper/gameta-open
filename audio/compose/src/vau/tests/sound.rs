@@ -683,8 +683,8 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
     assert!(formed >= 250, "only {formed} forms");
 }
 
-/// A drop is louder than what it drops from, however hot that is and however
-/// much louder its few players play.
+/// A drop is louder than what it drops from, however hot that is and though
+/// its few players play a good deal louder.
 #[test]
 fn a_drop_is_louder_than_what_it_drops_from() {
     let form = [
@@ -693,7 +693,20 @@ fn a_drop_is_louder_than_what_it_drops_from() {
         ("quiet", Some(0.9)),
         ("full", None),
     ];
+    // (A rise swells toward its drop, and stops short of it.)
+    let rises = [
+        ("rise", Some(1.0)),
+        ("full", None),
+        ("rise", Some(0.8)),
+        ("full", None),
+    ];
     for loud in [0.0, 2.0, 5.0] {
+        let leans = leaned(&rises, &|i| if i % 2 == 0 { loud } else { 0.0 }).unwrap();
+        for i in [0, 2] {
+            let (before, drop) = (leans[i].level.1 + loud, leans[i + 1].level.0);
+            assert!(drop - before > 1.4, "{loud} {i}: {leans:?}");
+            assert!(leans[i].level.1 >= leans[i].level.0, "{leans:?}");
+        }
         let own = |i: usize| if i % 2 == 0 { loud } else { 0.0 };
         let leans = leaned(&form, &own).unwrap();
         for i in [0, 2] {

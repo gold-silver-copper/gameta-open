@@ -889,7 +889,11 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
         .map(|(i, x)| {
             let from = own(i);
             let to = match (x.role, s.get(i + 1)) {
-                (Role::Lift, Some(_)) => (0.5 * (from + own(i + 1))).max(from),
+                // (It swells, and still leaves the drop something to do.)
+                (Role::Lift, Some(_)) => {
+                    let most = ceiling(i) + 0.5 * DROP;
+                    (0.5 * (from + own(i + 1))).min(most.min(0.0)).max(from)
+                }
                 _ => from,
             };
             let c = cool(x);
