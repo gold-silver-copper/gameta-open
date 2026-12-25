@@ -157,3 +157,65 @@ fn different_genres_do_not_all_answer_a_repeated_cell_the_same_way() {
         "same turns after a repeated cell (genre, chance, songs): {excess:?}"
     );
 }
+
+#[test]
+#[ignore]
+fn seats_after_the_last_book_change() {
+    use crate::pattern::score::Part;
+    use crate::vau::play;
+    use std::collections::BTreeMap;
+    let mut lost = Vec::new();
+    let mut inspected = 0;
+    for g in vau::GENRES {
+        for n in 61000..61100 {
+            let page = vau::page(g, n).unwrap();
+            let song = vau::song("book", &page, vau::shelf).unwrap();
+            play::REACHED.lock().unwrap().clear();
+            let (score, said) = play::score(&song).unwrap();
+            let mut by = BTreeMap::new();
+            for (name, _, _, notes) in play::REACHED.lock().unwrap().iter() {
+                let max = by.entry(name.clone()).or_insert(0);
+                *max = (*max).max(notes.len());
+            }
+            for (name, asked) in by {
+                let Some(player) = song.players.iter().find(|p| &*p.name == name) else {
+                    continue;
+                };
+                let line = page.lines().nth(player.at.line as usize - 1).unwrap_or("");
+                let what = line
+                    .split(&format!("({name} "))
+                    .nth(1)
+                    .unwrap_or(line)
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("?")
+                    .trim_end_matches(')');
+                let mut counts = Vec::new();
+                for (who, p) in score.parts() {
+                    if who.split_whitespace().next() != Some(name.as_str()) {
+                        continue;
+                    }
+                    let count = match p {
+                        Part::Guitars(x) => x.notes.len(),
+                        Part::Wobble(x) => x.notes.len(),
+                        Part::Pads(x) => x.notes.len(),
+                        Part::Voiced { voice, .. } => voice.placed().len(),
+                        _ => continue,
+                    };
+                    counts.push(count);
+                }
+                if counts.is_empty() {
+                    continue;
+                }
+                inspected += 1;
+                let got = counts.iter().sum::<usize>();
+                if got < asked && what != "lead-guitar" {
+                    lost.push(format!(
+                        "{g} {n} {name} {what} {asked}->{got} {counts:?} {said:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(inspected > 2500 && lost.is_empty(), "{inspected} {lost:?}");
+}
