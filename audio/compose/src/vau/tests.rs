@@ -1257,11 +1257,20 @@ fn a_breath_is_as_long_in_any_metre() {
   (section 8 quiet (lead (loop (tune (1 1/2))))))"
                 );
                 let s = song("t", &text, books).unwrap();
-                let hush = |e: &&super::music::Event| matches!(e.what, What::Hush | What::Out(_));
-                let e = s.music.events.iter().find(hush).unwrap();
-                let (at, len) = (4.0 * e.at.to_f64(), 4.0 * e.len.to_f64());
-                assert!((len - beats).abs() < 1e-6, "{meter} {stop}: {len}");
-                assert!((at + len - 8.0 * keep).abs() < 1e-6, "{meter} {stop}: {at}");
+                // (A note every half beat: the last before the stop, and the
+                // first after it.)
+                let end = 8.0 * keep;
+                let mut at: Vec<f64> = (s.music.events.iter())
+                    .filter(|e| matches!(e.what, What::Note { .. }))
+                    .map(|e| 4.0 * e.at.to_f64())
+                    .collect();
+                at.sort_by(f64::total_cmp);
+                let last = at.iter().rfind(|t| **t < end - 1e-6).unwrap();
+                assert!(
+                    (last - (end - beats - 0.5)).abs() < 1e-6,
+                    "{meter} {stop}: {last}"
+                );
+                assert!(at.iter().any(|t| (t - end).abs() < 1e-6), "{meter} {stop}");
             }
         }
     }
