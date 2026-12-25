@@ -12,7 +12,8 @@
 ; `bridge`, `relief`, `close`.
 ; Build an 8-bar phrasing grid (bars 1..3 base, bar 4 turn, bars 5..7 base, bar 8 turn).
 (op trap-8bar (base t4 t8) here
-  '(loop (seq (take 3 ,base) ,t4 (take 3 ,base) ,t8)))
+  ; (A turn is one bar, however long the pattern it is made from.)
+  '(loop (seq (take 3 ,base) (take 1 ,t4) (take 3 ,base) (take 1 ,t8))))
 
 ; Section bar counts aligned to phrase lengths:
 ; - `build`: 4 bars
