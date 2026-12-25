@@ -1849,7 +1849,12 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
             let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
             let away: Vec<bool> = (song.list().unwrap().iter())
                 .filter(|t| t.head() == Some("section"))
-                .map(|t| t.to_string().contains("(over other-way)"))
+                // (Where a section says what it stands on, a finale may
+                // quote the bridge at home.)
+                .map(|t| match t.to_string() {
+                    said if said.contains("(over ") => said.contains("(over other-way)"),
+                    said => said.contains("other-"),
+                })
                 .collect();
             let first = away.iter().position(|x| *x);
             let last = away.iter().rposition(|x| *x);
