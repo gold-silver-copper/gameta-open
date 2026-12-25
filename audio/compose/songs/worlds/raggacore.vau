@@ -124,7 +124,7 @@
 (op raggacore-chant () here
   (pick '(loop (seq (rest 4) (take 2 theme) (rest 4)))
         '(loop (answered theme))
-        '(loop (seq (take 2 theme) (rest 4) (take 2 (far theme))))))
+        '(loop (seq (take 2 theme) (rest 4) (take 1 (far theme))))))
 
 (op plays (kind how) here
   (if (is kind 'open)
