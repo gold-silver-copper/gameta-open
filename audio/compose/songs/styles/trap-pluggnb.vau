@@ -74,6 +74,11 @@
         "--------X-------|--------X-----o-"
         "--------X-----o-|--------X-------"))
 
+(op plugg-clap-fin-base () here
+  (pick "--------X-----x-|------x-X-------"
+        "--------X--x----|--------X-----x-"
+        "------x-X-------|--------X--x----"))
+
 (op plugg-clap-t8 () here
   (pick "--------X---o-x-"
         "------o-X-----o-"
@@ -399,6 +404,54 @@
          (^1 3/2) (- 1/2) (^7 1 (bend 5)) (^5 1))))
   '(low (low (low (tune ,@a ,@b)))))
 
+; ---- Escalated finale 8-bar melodic R&B 808 (4 x 4 = 16, disjoint from plugg-808, 32 beats) ----
+(op plugg-808-fin () here
+  (let a
+    (pick
+      '(notes
+         (^1 3/2) (^3 1/2) (^5 1/2 (bend 5)) (^7 1/2) (^5 1)
+         (^1 2) (^5 1/2 (bend 7)) (^7 1/2) (^3 1)
+         (^1 3/2) (^5 1/2) (^7 1/2 (bend 5)) (^5 1/2) (^3 1)
+         (^1 1) (^3 1/2) (^5 1/2 (bend 7)) (^7 1) (^8 1 (bend -5)))
+      '(notes
+         (^1 3/4) (^3 3/4) (^5 1/2) (- 1/2) (^7 1/2 (bend 5)) (^5 1)
+         (^1 3/2) (- 1/2) (^7 1/2 (bend 7)) (^5 1/2) (^3 1)
+         (^1 3/4) (^5 3/4) (^3 1/2) (- 1/2) (^5 1/2) (^7 1)
+         (^1 1) (^5 1/2 (bend 5)) (^7 1/2) (^8 1 (bend -5)) (^5 1))
+      '(notes
+         (^1 1) (^5 1/2) (^7 1/2 (bend 5)) (- 1) (^3 1)
+         (- 1/2) (^1 3/2) (^5 1/2 (bend 7)) (^7 1/2) (^5 1)
+         (^1 1) (^3 1/2) (^5 1/2) (- 1/2) (^7 1/2 (bend 5)) (^5 1)
+         (- 1/2) (^1 1) (^5 1/2) (^7 1 (bend 5)) (^8 1 (bend -7)))
+      '(notes
+         (^1 2) (^7 1/2 (bend 5)) (^5 1/2) (^3 1)
+         (^1 3/2) (^3 1/2) (^5 1 (bend 7)) (^7 1)
+         (^1 2) (^5 1/2 (bend 5)) (^7 1/2) (^5 1)
+         (^1 3/2) (^5 1/2) (^7 1 (bend 5)) (^8 1 (bend -5)))))
+  (let b
+    (pick
+      '(notes
+         (^1 3/2) (^3 1/2) (^7 1/2 (bend 5)) (^5 1/2) (^3 1)
+         (^1 2) (^3 1/2) (^5 1/2 (bend 7)) (^7 1)
+         (^1 3/2) (^5 1/2) (^7 1 (bend 5)) (^5 1)
+         (^1 1) (^3 1/2) (^5 1/2 (bend 7)) (^7 1/2) (^8 1 (bend -12)) (^5 1/2))
+      '(notes
+         (^1 3/4) (^5 3/4) (^7 1/2 (bend 5)) (- 1/2) (^5 1/2) (^3 1)
+         (^1 3/2) (- 1/2) (^5 1/2 (bend 7)) (^7 1/2) (^5 1)
+         (^1 3/4) (^3 3/4) (^5 1/2) (^7 1 (bend 5)) (^5 1)
+         (^1 1) (^5 1/2) (^7 1/2 (bend 7)) (^8 1 (bend 5)) (^5 1))
+      '(notes
+         (^1 1) (^3 1/2) (^7 1/2 (bend 5)) (- 1/2) (^5 1/2) (^3 1)
+         (- 1/2) (^1 3/2) (^3 1/2) (^5 1/2 (bend 7)) (^7 1)
+         (^1 1) (^5 1/2) (^7 1/2) (- 1/2) (^5 1/2 (bend 5)) (^3 1)
+         (^1 1) (^3 1/2) (^5 1/2 (bend 5)) (^7 1/2) (^8 1 (bend -5)) (^5 1/2))
+      '(notes
+         (^1 2) (^5 1/2 (bend 7)) (^7 1/2) (^5 1)
+         (^1 3/2) (^5 1/2) (^7 1 (bend 5)) (^3 1)
+         (^1 2) (^7 1/2 (bend 5)) (^5 1/2) (^3 1)
+         (^1 1) (^5 1/2 (bend 7)) (^7 1/2) (^8 1 (bend -5)) (^5 1))))
+  '(low (low (low (tune ,@a ,@b)))))
+
 (op themes (bpm) here
   (let way (progress rich))
   (let way2 (progress rich other))
@@ -409,6 +462,7 @@
   (let kt8 (plugg-kick-t8))
   (let kft8 (plugg-kick-fin-t8))
   (let cb (plugg-clap-base))
+  (let cbfin (plugg-clap-fin-base))
   (let ct8 (plugg-clap-t8))
   (let kpat (plugg-keys-pat))
   (let hb (plugg-hat-base))
@@ -427,6 +481,8 @@
     (phrase other-hook-b ,(plugg-hook-b))
     (phrase line ,(plugg-808))
     (phrase other-line ,(plugg-808))
+    (phrase line-fin ,(plugg-808-fin))
+    (phrase other-line-fin ,(plugg-808-fin))
     (phrase bass-alt ,(plugg-bass-alt))
     (phrase other-bass-alt ,(plugg-bass-alt))
     (phrase answer ,(plugg-answer))
@@ -445,8 +501,8 @@
     (phrase plugg-claps ,(trap-8bar '(grid (clap ,cb) (ghost "------------o---"))
                                     '(grid (clap ,cb) (ghost "------o-----o---"))
                                     '(grid (clap ,ct8) (ghost "----o-------o-o-"))))
-    (phrase plugg-claps-fin ,(trap-8bar '(grid (clap ,cb) (ghost "----o-------o---"))
-                                        '(grid (clap ,cb) (ghost "----o-o-----o---"))
+    (phrase plugg-claps-fin ,(trap-8bar '(grid (clap ,cbfin) (ghost "----o-------o---"))
+                                        '(grid (clap ,cbfin) (ghost "----o-o-----o---"))
                                         '(grid (clap ,ct8) (ghost "----o-o---o-o-o-"))))))
 
 (op a-band (bpm) here
@@ -473,11 +529,11 @@
           '(lines (breath 2)))
     '(lines)))
 
-(op plays (kind how climb) here
+(op plays (kind how climb bars) here
   (let ans-lead '(pocket 1.25 0.9 (their lead) (loop answer)))
-  (let fin-lead (pick '(loop (turns hook hook-b))
-                      '(loop (turns hook (high hook)))
-                      '(loop (turns hook-b (high hook)))))
+  (let fin-lead (pick '(loop (turns hook-b (high hook)))
+                      '(loop (turns (high hook) hook-b))
+                      '(loop (turns hook-b (high hook-b)))))
   (if (is kind 'open)
     (if (is how 'alone)
       (pick '(lines (keys (loop (pulse comp-keys (low way)))))
@@ -520,9 +576,9 @@
        (lead (loop hook))
        (other ,(if (= (pick 0 1) 1) '(enters 5 ,ans-lead) ans-lead)))
   (if (is kind 'finale)
-    ; Job 3: payoff — lush keys comping + walking sliding 808 + finale drums return UNDER evolved lead + other + warm held!
+    ; Job 3: payoff — lush keys comping + escalated finale 808 + finale drums return UNDER evolved lead + other + warm held!
     '(lines
-       (low808 (loop line))
+       (low808 (loop line-fin))
        (kick feet-fin)
        (clap plugg-claps-fin)
        (hats hats-fin)
