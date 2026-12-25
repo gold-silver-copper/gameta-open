@@ -1,15 +1,13 @@
 ; Dark: low strings bowing the same figure over and over while the chords
-; move under it, or taking it with them, and a bell that tolls the bar. The break runs fast under
+; move under it, and a bell that tolls the bar. The break runs fast under
 ; them; the tune is a few long notes the figure has already hinted at.
 (op a-tempo () here (between 185 205))
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'e 'f 'g 'a) ,(pick 'minor 'harmonic 'minor 'dorian)))
 ; A bar of its own shape and its own bow: up from the root, back, and a turn.
-; Half the songs hold it still over the chords; in the others it is made of
-; the chord's own notes and goes where they go.
 (op dark-bowing (t u) here
   (let shape (pick '(n 1 ,t ,u ,t 1 ,t ,(pick 2 7 4) ,t) '(n 1 ,t 2 ,u 1 ,u ,t 2)
-                   '(n ^1 ^5 ^8 ^5 ^1 ^5 ^3 ^5) '(n ^8 ^5 ^3 ^1 ^3 ^5 ^3 ^1)))
+                   '(n ,u ,t 1 ,t ,u ,t 2 ,t)))
   (let bow (pick '(b 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2) '(b 3/4 3/4 1/2 3/4 3/4 1/2) '(b 1 1/2 1/2 1 1/2 1/2)
                  '(b 1/2 1/4 1/4 1/2 1/2 1/2 1/4 1/4 1/2 1/2) '(b 1 1/4 1/4 1/2 1/2 1/2 1/2 1/2)))
   '(tune ,@(each k (count bow) '(,(nth shape k) ,(nth bow k)))))
@@ -56,11 +54,7 @@
   (let c '(,(pick 4 7 3) 2))
   (let d '(5 2 ,(pick 'major 'minor)))
   '(phrases
-    ; Four chords in turn, begun anywhere; or home held twice as long; or home
-    ; and one other; or four steps down.
-    (phrase way ,(pick '(chords (1 2) ,b ,c ,d) '(chords ,b ,c ,d (1 2)) '(chords ,c ,d (1 2) ,b) '(chords ,d (1 2) ,b ,c)
-                       '(chords (1 4) ,b ,d) '(chords (1 4) ,c ,b) '(chords (1 3) (,(pick 2 7) 1) ,b ,c)
-                       '(chords (1 4) (,(pick 6 2 4) 4)) '(chords (1 2) (7 2) (6 2) (5 2 major)) '(chords (6 2) (7 2) (1 4))))
+    (phrase way ,(pick '(chords (1 2) ,b ,c ,d) '(chords ,b ,c ,d (1 2)) '(chords ,c ,d (1 2) ,b) '(chords ,d (1 2) ,b ,c)))
     (phrase other-way (chords (,(pick 6 3) 2) (,(pick 7 2) 2) (,(pick 4 6) 2) (5 2 major)))
     (phrase dark-figure ,figure)
     (phrase theme ,(dark-tune t u))
