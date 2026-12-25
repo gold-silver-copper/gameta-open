@@ -158,64 +158,175 @@ fn different_genres_do_not_all_answer_a_repeated_cell_the_same_way() {
     );
 }
 
+fn trial_shelf(name: &str) -> Option<String> {
+    Some(
+        match name {
+            "style-trap-atlanta" => include_str!("../../../examples/alike/atlanta.txt"),
+            "style-trap-ukdrill" => include_str!("../../../examples/alike/ukdrill.txt"),
+            "style-trap-rage" => include_str!("../../../examples/alike/rage.txt"),
+            "style-trap-phonk" => include_str!("../../../examples/alike/phonk.txt"),
+            "style-trap-pluggnb" => include_str!("../../../examples/alike/pluggnb.txt"),
+            _ => return vau::shelf(name),
+        }
+        .to_owned(),
+    )
+}
+fn trial_page(genre: &str, number: u64) -> Result<String, String> {
+    use crate::vau::{
+        books::hired,
+        eval::{Eval, Here, Names, Value, World},
+        read::{Fault, Node, page, read},
+        shelf,
+    };
+    use std::rc::Rc;
+    let book = genre.replace(' ', "-");
+    let text = shelf(&book).ok_or_else(|| format!("no book of {genre}"))?;
+    let told = |f: Fault| format!("{genre} {number}: {f}");
+    let mut ev = Eval::new(Box::new(trial_shelf));
+    ev.song.seed = seed::mix(seed::from_text(genre), number);
+    ev.number = number;
+    ev.book = seed::from_text(genre);
+    let here = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    ev.learn(vau::WORDS, &here).map_err(told)?;
+    ev.text(&book, &text, &here).map_err(told)?;
+    let call: Vec<Node> = read(&book, "(write)").map_err(told)?;
+    let Some(call) = call.first() else {
+        return Err("no call to write".into());
+    };
+    match ev.eval(call, &here).map_err(told)? {
+        Value::Code(c) => {
+            let all: Vec<Node> = (c.list().unwrap_or_default().iter().skip(1))
+                .map(hired)
+                .collect();
+            Ok(page(&vau::metre::fitted(all)))
+        }
+        other => Err(format!("{genre} {number}: its book wrote {}", other.kind())),
+    }
+}
+fn trial_print(genre: &str, n: u64, candidate: bool) -> Print {
+    if genre != "trap" || !candidate {
+        return hear(&vau::piece(genre, n).unwrap().beats);
+    }
+    let page = trial_page(genre, n).unwrap();
+    let song = vau::song("page", &page, vau::shelf).unwrap();
+    let _ = vau::play::score(&song).unwrap();
+    hear(&vau::sounds(&song).unwrap())
+}
 #[test]
-#[ignore]
-fn seats_after_the_last_book_change() {
-    use crate::pattern::score::Part;
-    use crate::vau::play;
-    use std::collections::BTreeMap;
-    let mut lost = Vec::new();
-    let mut inspected = 0;
-    for g in vau::GENRES {
-        for n in 61000..61100 {
-            let page = vau::page(g, n).unwrap();
-            let song = vau::song("book", &page, vau::shelf).unwrap();
-            play::REACHED.lock().unwrap().clear();
-            let (score, said) = play::score(&song).unwrap();
-            let mut by = BTreeMap::new();
-            for (name, _, _, notes) in play::REACHED.lock().unwrap().iter() {
-                let max = by.entry(name.clone()).or_insert(0);
-                *max = (*max).max(notes.len());
+fn compare_trap_hook_trial() {
+    for alt in [false, true] {
+        let mut styles = BTreeMap::<_, Vec<(u64, Print)>>::new();
+        for n in 61000..62000 {
+            let k = vau::style("trap", n).unwrap();
+            let samples = styles.entry(k).or_default();
+            if samples.len() < 20 {
+                samples.push((n, trial_print("trap", n, alt)));
             }
-            for (name, asked) in by {
-                let Some(player) = song.players.iter().find(|p| &*p.name == name) else {
-                    continue;
-                };
-                let line = page.lines().nth(player.at.line as usize - 1).unwrap_or("");
-                let what = line
-                    .split(&format!("({name} "))
-                    .nth(1)
-                    .unwrap_or(line)
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("?")
-                    .trim_end_matches(')');
-                let mut counts = Vec::new();
-                for (who, p) in score.parts() {
-                    if who.split_whitespace().next() != Some(name.as_str()) {
-                        continue;
+            if styles.len() == 5 && styles.values().all(|v| v.len() == 20) {
+                break;
+            }
+        }
+        for (style, songs) in &styles {
+            let mut counts = Vec::new();
+            for i in [8, 9, 5] {
+                let mut seen = BTreeMap::new();
+                for (_, x) in songs {
+                    if !x.patterns[i].is_empty() {
+                        *seen.entry(&x.patterns[i]).or_insert(0) += 1;
                     }
-                    let count = match p {
-                        Part::Guitars(x) => x.notes.len(),
-                        Part::Wobble(x) => x.notes.len(),
-                        Part::Pads(x) => x.notes.len(),
-                        Part::Voiced { voice, .. } => voice.placed().len(),
-                        _ => continue,
-                    };
-                    counts.push(count);
                 }
-                if counts.is_empty() {
+                counts.push(seen.values().max().copied().unwrap_or(0));
+            }
+            let arch = songs
+                .iter()
+                .filter(|(_, p)| answer(&p.line, 3).map(turns).as_deref() == Some(&[1, -1]))
+                .count();
+            println!("compare {alt} {style} {counts:?} {arch}");
+        }
+        let mut global = [0; 8];
+        for (a, first) in &styles {
+            for (b, second) in &styles {
+                if a >= b {
                     continue;
                 }
-                inspected += 1;
-                let got = counts.iter().sum::<usize>();
-                if got < asked && what != "lead-guitar" {
-                    lost.push(format!(
-                        "{g} {n} {name} {what} {asked}->{got} {counts:?} {said:?}"
-                    ));
+                let mut local = [0; 8];
+                for (na, x) in first {
+                    for (nb, y) in second {
+                        let same =
+                            |i: usize| !x.patterns[i].is_empty() && x.patterns[i] == y.patterns[i];
+                        let song = |x: &Print| {
+                            x.line
+                                .windows(2)
+                                .map(|w| (w[1].0 - w[0].0, w[1].1 - w[0].1))
+                                .take(15)
+                                .collect::<Vec<_>>()
+                        };
+                        let exact = x.line.len() >= 16 && song(x) == song(y);
+                        for (k, ok) in [
+                            same(8),
+                            same(9),
+                            same(8) && same(9),
+                            same(6),
+                            same(7),
+                            same(6) && same(7),
+                            exact,
+                            same(5),
+                        ]
+                        .into_iter()
+                        .enumerate()
+                        {
+                            if ok {
+                                local[k] += 1;
+                                global[k] += 1;
+                            }
+                        }
+                        if exact || (same(8) && same(9)) {
+                            println!("joint {alt} {a} {na} {b} {nb} exact={exact}");
+                        }
+                    }
+                }
+                println!("pair {alt} {a} {b} {local:?}");
+            }
+        }
+        println!("allpairs {alt} {global:?}");
+    }
+    let threshold = 0.05 / (14 * vau::GENRES.len()) as f64;
+    let mut significant = BTreeMap::<_, Vec<_>>::new();
+    for genre in vau::GENRES {
+        for alt in [false, true] {
+            if !alt && genre != "trap" {
+                continue;
+            }
+            let mut songs = BTreeMap::<_, Vec<_>>::new();
+            let mut draws = Vec::new();
+            for n in 61500..61564 {
+                let p = trial_print(genre, n, alt);
+                if let Some(reply) = answer(&p.line, 3) {
+                    draws.push(shuffled(&reply));
+                    songs.entry(turns(reply)).or_default().push(n);
+                }
+            }
+            for (shape, ids) in songs {
+                let prob = at_least(
+                    ids.len(),
+                    draws.iter().map(|d| d.get(&shape).copied().unwrap_or(0.)),
+                );
+                if genre == "trap" {
+                    println!("heldtrap {alt} {shape:?} k={} p={prob}", ids.len());
+                }
+                if alt && prob < threshold {
+                    significant
+                        .entry(shape)
+                        .or_default()
+                        .push((genre, prob, ids));
                 }
             }
         }
     }
-    assert!(inspected > 2500 && lost.is_empty(), "{inspected} {lost:?}");
+    significant.retain(|_, v| v.len() >= 2);
+    println!("significant {significant:?}");
+    panic!("report");
 }
