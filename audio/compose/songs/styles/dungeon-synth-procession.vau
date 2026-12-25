@@ -162,7 +162,8 @@
                     '(lines (lead (after 2 (loop (transpose 5 theme)))) (second (loop theme)))
                     '(lines (lead (loop sung)) (second (after 4 (loop (low theme)))))))
   (if (is kind 'receding) '(lines (lead (dynamics ((0 0) (4 -12)) (loop (far theme)))) (organ (far (loop way))))
-    '(lines (bell (loop own-bell)))))))))))
+    ; (Alone it tolls: a figure with bars of rest in it would leave nobody.)
+    '(lines (bell (loop (pulse "X-------x-------" (roots (high way))))))))))))))
 ; From far, nearer, passing; the chapel; again, and away.
 (op form (few) here
   (let many (* 2 few))
