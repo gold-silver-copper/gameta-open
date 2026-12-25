@@ -254,7 +254,11 @@ const PRIMS: &[(&str, Prim)] = &[
             return c.fault("(as-long first second)");
         };
         let (first, second) = (ev.music(first, h)?, ev.music(second, h)?);
-        music(second.slice(Q::ZERO, first.len.0).map_err(|e| refused(c, e))?)
+        music(
+            second
+                .slice(Q::ZERO, first.len.0)
+                .map_err(|e| refused(c, e))?,
+        )
     }),
     ("take", take),
     ("skip", |ev, c, x, h| {
