@@ -4,9 +4,10 @@
 //! the tape, and stairs. (The marks were fixed before any result:
 //! ~/code/notes/gameta-open/vau/better/machine.md.)
 
+use crate::pattern::time::Q;
 use crate::vau::music::{Event, What};
 use crate::vau::read::{Form, Node, read};
-use crate::vau::tape::{How, heads};
+use crate::vau::tape::{How, Read, heads};
 use crate::vau::{books, told};
 use std::collections::{BTreeMap, BTreeSet};
 use synth::tape::Speed;
@@ -20,8 +21,15 @@ struct Heard {
     song: crate::vau::play::Song,
 }
 
+/// Songs for the stairs, which are followed on the tape itself.
+const FLOWN: std::ops::Range<u64> = 50_000..50_024;
+
 fn heard() -> Vec<Heard> {
-    SONGS
+    heard_of(SONGS)
+}
+
+fn heard_of(songs: std::ops::Range<u64>) -> Vec<Heard> {
+    songs
         .map(|number| {
             let piece = crate::vau::piece("breakcore", number)
                 .unwrap_or_else(|e| panic!("breakcore {number}: {e}"));
@@ -202,6 +210,100 @@ fn some_songs_are_about_a_staircase() {
     }
     let n = SONGS.count();
     assert!(about.len() * 5 >= n * 2, "{about:?} of {n}");
+}
+
+/// The drums' heads, each on the tape from when to when (bars).
+fn drum_heads(h: &Heard) -> Vec<(Q, Q, Read)> {
+    let reads: Vec<Event> = (h.song.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("drums"))
+        .cloned()
+        .collect();
+    heads(&reads).unwrap()
+}
+
+/// The reel, and where on it (sixteenths) the head put down at each eighth
+/// from `from` to `to` begins; none where no head is put down there.
+fn stairs_at(all: &[(Q, Q, Read)], from: f64, to: f64) -> Option<(String, Vec<f64>)> {
+    let n = ((to - from) * 8.0).round() as i64;
+    let mut on = None;
+    let mut out = Vec::new();
+    for k in 0..n {
+        let at = from + k as f64 / 8.0;
+        let (_, len, r) = (all.iter()).find(|x| (x.0.to_f64() - at).abs() < 1e-6)?;
+        let reel = r.reel.name.to_string();
+        if on.get_or_insert_with(|| reel.clone()) != &reel {
+            return None;
+        }
+        out.push(r.cue as f64 + 16.0 * r.start(*len).unwrap().to_f64());
+    }
+    on.map(|on| (on, out))
+}
+
+/// Whether each stair is begun a sixteenth of tape past the last, or each a
+/// sixteenth before it.
+fn a_flight(stairs: &[f64]) -> bool {
+    let by = |d: f64| (stairs.windows(2)).all(|w| (w[1] - w[0] - d).abs() < 0.01);
+    stairs.len() >= 3 && (by(1.0) || by(-1.0))
+}
+
+/// The hard sections' flights over the second half of a bar, as the editor
+/// wrote them: from when to when.
+fn flights_written(h: &Heard) -> BTreeSet<(i64, i64)> {
+    let full = |at: f64| {
+        (h.song.music.events.iter()).any(|e| {
+            matches!(&e.what, What::Section { role, .. } if &**role == "full")
+                && e.at.to_f64() <= at
+                && at < e.at.to_f64() + e.len.to_f64()
+        })
+    };
+    let mut out = BTreeSet::new();
+    for s in steps(h, "on") {
+        let on = read("step", &s.said).unwrap();
+        let Some([_, a, b, how, _]) = on.first().and_then(|n| n.list()) else {
+            continue;
+        };
+        let word = how.head().or(how.word()).unwrap_or("");
+        let whole = matches!(
+            word,
+            "staircase" | "stairs-climbing" | "stairs-falling" | "stairs-doubled"
+        );
+        let (Form::Num(a, _), Form::Num(b, _)) = (&a.form, &b.form) else {
+            continue;
+        };
+        if whole && a.to_f64() == 0.5 && full(s.from) {
+            let at = |q: &Q| ((s.from + q.to_f64()) * 16.0).round() as i64;
+            out.insert((at(a), at(b)));
+        }
+    }
+    out
+}
+
+/// A flight that is written is heard: nothing is laid over it, in no kind of
+/// drop. (Told by where the heads are put down, not by the page.)
+#[test]
+fn a_flight_of_stairs_is_not_cut_over() {
+    let (mut heard, mut lost) = (0, Vec::new());
+    for h in heard_of(FLOWN) {
+        let all = drum_heads(&h);
+        for (from, to) in flights_written(&h) {
+            let stairs = stairs_at(&all, from as f64 / 16.0, to as f64 / 16.0);
+            if stairs.as_ref().is_some_and(|s| a_flight(&s.1)) {
+                heard += 1;
+            } else {
+                lost.push(format!(
+                    "{} bar {:.2}: {:?}",
+                    h.number,
+                    from as f64 / 16.0 / h.song.meter.to_f64() + 1.0,
+                    stairs.map(|s| s.1)
+                ));
+            }
+        }
+    }
+    println!("{heard} flights heard, {} lost", lost.len());
+    assert!(
+        heard >= 40 && lost.is_empty(),
+        "{heard} heard, lost {lost:#?}"
+    );
 }
 
 /// Each new thing done to tape is done in a good few songs.

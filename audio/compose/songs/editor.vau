@@ -101,7 +101,7 @@
 ; some of the stairs gone; nested, a flight on each of three landings
 ; (`stairs-in-stairs`).
 (op stairs-climbing (up 'm) here
-  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (skip (* (- k 1) 1/16) (transpose (* ,up (- k 1)) ,(played m here))))) here))
+  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (transpose (* ,up (- k 1)) (skip (* (- k 1) 1/16) ,(played m here))))) here))
 (op stairs-falling ('m) here (step '(backwards (staircase ,m)) here))
 (op stairs-doubled ('m) here
   (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (again 1/16 (skip (* (- k 1) 1/16) ,(played m here))))) here))
