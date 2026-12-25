@@ -10,14 +10,17 @@
 (op barred (m) here (is (called m) 'seq))
 ; ---- A note ----
 (op note-rests (n) here (is (called n) '-))
+; (A rest, a note of the chord, `^5`, or one by its name, `eb5`: a word and no
+; degree of the scale, it is where it is.)
+(op note-stays (n) here (is (join (called n)) (called n)))
 (op note-beats (n) here (eval (nth n 1) here))
 ; (A tune is moved for ever and stays where it can be sung: past the top it
 ; comes in again an octave lower, and past the bottom an octave higher.)
 (op folded (d) here (if (< 9 d) (folded (- d 7)) (if (< d -1) (folded (+ d 7)) d)))
 (op note-moved (n by) here
-  (if (note-rests n) n '(,(folded (+ by (eval (called n) here))) ,@n)))
+  (if (note-stays n) n '(,(folded (+ by (eval (called n) here))) ,@n)))
 (op note-turned (n) here
-  (if (note-rests n) n '(,(folded (- 6 (eval (called n) here))) ,@n)))
+  (if (note-stays n) n '(,(folded (- 6 (eval (called n) here))) ,@n)))
 (op note-split (n) here
   (let b (note-beats n))
   (if (+ (note-rests n) (< b 1)) n
@@ -26,7 +29,7 @@
 ; The highest of them (`side` 1), or the lowest upside down (-1).
 (op furthest (m k side) here
   (if (< (count m) k) -99
-    (the-larger (if (note-rests (nth m k)) -99 (* side (eval (called (nth m k)) here)))
+    (the-larger (if (note-stays (nth m k)) -99 (* side (eval (called (nth m k)) here)))
                 (furthest m (+ k 1) side))))
 (op the-larger (x y) here (if (< x y) y x))
 ; ---- Strokes ----
@@ -64,7 +67,7 @@
     (strokes-by 'turn by m))))
 (op moved-by (by m) here
   (item-by-item (vau (n k all) there
-      (if (note-rests n) n '(,(+ by (eval (called n) here)) ,@n))) m))
+      (if (note-stays n) n '(,(+ by (eval (called n) here)) ,@n))) m))
 ; Whether its bars are sung or struck.
 (op sung-in (m there) here (tuneful (source (nth m 1) there)))
 ; Its end the highest thing in it.
