@@ -196,7 +196,9 @@ fn failures_walk_forward_at_opening_and_through_an_ending() {
     manual.ask(Ask::Next);
     assert!(manual.wanted().unwrap().station.tune.seed > 3);
 
-    let mut opening = Route::new(Station::at(home().selection, 0));
+    // No styles on Plain: retries walk consecutive numbers. On styled
+    // stations they also have to avoid what is playing (separate law).
+    let mut opening = Route::new(Station::at(Selection::Fixed(Genre::Plain), 0));
     for seed in 0..4 {
         let wanted = opening.wanted().unwrap();
         assert_eq!(wanted.station.tune.seed, seed);
@@ -297,4 +299,51 @@ fn a_genre_without_styles_still_advances_on_next() {
         assert_eq!(next.genre, Genre::Plain);
         assert_eq!(next.seed, seed + 1);
     }
+}
+
+#[test]
+fn a_failed_successor_never_retries_the_audible_style_or_genre() {
+    for selection in [Selection::Any, Selection::Fixed(Genre::A)] {
+        let mut route = Route::new(Station::at(selection, 3));
+        route.commit(route.wanted().unwrap());
+        route.hear();
+        let heard = route.heard().unwrap().tune;
+        route.ask(Ask::Next);
+        for _ in 0..16 {
+            let tune = route.wanted().unwrap().station.tune;
+            assert_eq!(Some(tune), route.successor().map(|s| s.station.tune));
+            assert_ne!(selection.kind(tune), selection.kind(heard));
+            route.fail(tune, Instant::now());
+        }
+    }
+}
+
+#[test]
+fn a_burst_ending_with_a_station_change_does_not_repeat_the_heard_genre() {
+    let mut route = Route::new(Station::at(Selection::Fixed(Genre::B), 1));
+    route.commit(route.wanted().unwrap());
+    route.hear();
+    route.ask(Ask::Next);
+    route.ask(Ask::Genre(Selection::Any));
+    let next = route.wanted().unwrap().station;
+    assert_eq!(next.selection, Selection::Any);
+    assert_ne!(next.tune.genre, Genre::B);
+}
+
+#[test]
+fn a_burst_that_misses_the_song_end_varies_against_the_fallback() {
+    let mut route = playing();
+    let fallback = route.successor().unwrap();
+    for _ in 0..3 {
+        route.ask(Ask::Next);
+    }
+    let prior = fallback.station.tune;
+    let selection = route.selection();
+    let asked = route.wanted().unwrap().station.tune;
+    assert_ne!(prior, asked);
+    assert_eq!(selection.kind(asked), selection.kind(prior));
+    route.commit(fallback);
+    route.hear();
+    let actual = route.wanted().unwrap().station.tune;
+    assert_ne!(selection.kind(actual), selection.kind(prior));
 }

@@ -628,6 +628,7 @@ pub(super) fn scored(
             .cloned()
             .collect();
         hush(&mut own, &hushes)?;
+        stop_tape(&mut own, &hushes, song.bpm)?;
         if p.chair == Kind::Bass {
             hush(&mut own, &stops)?;
         }
@@ -758,6 +759,29 @@ fn stops(m: &Music) -> Result<Vec<Span>, Refused> {
     Ok(out)
 }
 
+/// Whether a stop is short enough to shut the hall as well.
+fn sharp(s: &Span, bpm: u32) -> bool {
+    (s.to().to_f64() - s.from().to_f64()) * 240.0 / f64::from(bpm.max(1)) <= SHARP
+}
+
+/// Tape cut out of the stops the desk is not shut on.
+fn stop_tape(events: &mut Vec<Event>, spans: &[Span], bpm: u32) -> Result<(), Refused> {
+    for s in spans.iter().filter(|s| !sharp(s, bpm)) {
+        let mut kept = Vec::with_capacity(events.len() + 1);
+        for e in events.drain(..) {
+            let end = e.at.plus(e.len)?;
+            if !matches!(e.what, What::Read(_)) || end <= s.from() || e.at >= s.to() {
+                kept.push(e);
+            } else {
+                kept.extend(e.within(e.at, s.from())?);
+                kept.extend(e.within(s.to(), end)?);
+            }
+        }
+        *events = kept;
+    }
+    Ok(())
+}
+
 /// What sounds in a hush gone, and what sounds into it stopped.
 fn hush(events: &mut Vec<Event>, spans: &[Span]) -> Result<(), Refused> {
     for s in spans {
@@ -806,6 +830,12 @@ const HEADROOM: f32 = 2.0;
 /// How far under the last hard section the first goes in (dB): a song
 /// climbs to its last.
 const CLIMB: f32 = 3.0;
+/// How far under a hard section whatever comes before it stays (dB), as it
+/// is played and leant together: a drop is louder than what it drops from.
+const DROP: f32 = 3.0;
+/// The longest stop that shuts the hall too (seconds): in a longer one what
+/// was played rings out, as it would in a hall.
+const SHARP: f64 = 1.0;
 
 /// Each section's lean, by its heat against the song's hottest: as loud
 /// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down),
@@ -828,27 +858,42 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
         Some(p) if loudest.is_finite() && p.is_finite() => (loudest - p).max(0.0),
         _ => FLOOR,
     };
+    let climb = |i: usize| match hard.iter().position(|h| *h == i) {
+        Some(k) if hard.len() > 1 => -CLIMB * (hard.len() - 1 - k) as f32 / (hard.len() - 1) as f32,
+        _ => 0.0,
+    };
+    // (The most a section may be leant on, for the hard one after it.)
+    let ceiling = |i: usize| -> f32 {
+        let next = hard.iter().find(|h| **h > i);
+        match (next.and_then(|h| played.get(*h)), played.get(i), next) {
+            (Some(drop), Some(here), Some(h)) if drop.is_finite() && here.is_finite() => {
+                (drop + climb(*h) - DROP - here).clamp(-DEEPEST, 0.0)
+            }
+            _ => 0.0,
+        }
+    };
     let own = |i: usize| -> f32 {
         let Some(x) = s.get(i) else { return 0.0 };
         let heat = DEPTH * 20.0 * (x.energy.max(0.01) / top).log10();
-        let climb = match hard.iter().position(|h| *h == i) {
-            Some(k) if hard.len() > 1 => {
-                -CLIMB * (hard.len() - 1 - k) as f32 / (hard.len() - 1) as f32
-            }
-            _ => 0.0,
-        };
         // (How hot each hard section is, is in how it is played: the desk
         // only climbs through them.)
         match x.role {
-            Role::Hard => climb,
-            _ => heat.clamp(-DEEPEST, 0.0).max(under(i) - FLOOR).min(0.0),
+            Role::Hard => climb(i),
+            _ => {
+                let own = heat.clamp(-DEEPEST, 0.0).max(under(i) - FLOOR).min(0.0);
+                own.min(ceiling(i))
+            }
         }
     };
     (s.iter().enumerate())
         .map(|(i, x)| {
             let from = own(i);
             let to = match (x.role, s.get(i + 1)) {
-                (Role::Lift, Some(_)) => (0.5 * (from + own(i + 1))).max(from),
+                // (It swells, and still leaves the drop something to do.)
+                (Role::Lift, Some(_)) => {
+                    let most = ceiling(i) + 0.5 * DROP;
+                    (0.5 * (from + own(i + 1))).min(most.min(0.0)).max(from)
+                }
                 _ => from,
             };
             let c = cool(x);
@@ -946,6 +991,10 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
     if song.stage {
         d.stage = Some(synth::fx::desk::Staged::live());
     }
+    let short: Vec<Span> = (hushes.iter().copied())
+        .filter(|s| sharp(s, song.bpm))
+        .collect();
+    let hushes = short.as_slice();
     let of = |f: &dyn Fn(&Lean) -> (f32, f32)| leans.iter().map(f).collect::<Vec<_>>();
     let level = |l: &Lean| (l.level.0 - HEADROOM, l.level.1 - HEADROOM);
     d.level = ridden(plan, hushes, -90.0, &of(&level))?;
@@ -1352,6 +1401,7 @@ fn played(
                     }
                 }
                 // (A bowed string holds one line: each voice has a player.)
+                let_go(&mut notes)?;
                 let voices = Line::pitched(p.chair, notes)?;
                 let bowed = matches!(
                     p.instrument,
@@ -1480,8 +1530,8 @@ fn heard_reach<W>(_: impl FnOnce() -> W) {}
 /// beat of rest between them) moves as one by the fewest octaves that bring
 /// all of it within reach; the whole part moves only where most of its
 /// phrases need the same move, so a few strays never carry the rest; and
-/// only a phrase wider than the reach has single notes folded, its
-/// outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
+/// only a phrase wider than the reach, or a long one with a stray note in
+/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
 pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
     let mut order: Vec<usize> = (0..line.len()).collect();
     order.sort_by(|a, b| {
@@ -1516,7 +1566,32 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
         let off = (mean + 12.0 * k as f32 - middle).abs();
         (k.abs(), if low { k } else { 0 }, (off * 16.0) as i64)
     };
+    // (A few strays in a long line do not carry the rest of it with them: not
+    // where they are leapt to, and folded are no further from their
+    // neighbours. The top of a line that climbs to it is no stray.)
+    let strays = |p: &[usize]| {
+        let inside = |i: usize| (lo..=hi).contains(&pitch(i));
+        let mut n = 0;
+        for (k, i) in p.iter().enumerate().filter(|(_, i)| !inside(**i)) {
+            n += 1;
+            let folded = reached(pitch(*i), (lo, hi));
+            let beside = [k.checked_sub(1), Some(k + 1)];
+            let leapt = (beside.into_iter().flatten())
+                .filter_map(|b| p.get(b))
+                .all(|b| {
+                    let there = reached(pitch(*b), (lo, hi));
+                    (folded - there).abs() <= (pitch(*i) - pitch(*b)).abs()
+                });
+            if !leapt {
+                return false;
+            }
+        }
+        n > 0 && 12 * n <= p.len()
+    };
     let need = |p: &[usize]| {
+        if strays(p) {
+            return Some(0);
+        }
         (-10..=10)
             .filter(|k| fits(p, *k))
             .min_by_key(|k| rank(p, *k))
@@ -1539,7 +1614,7 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
             Some(k) => {
                 for i in p {
                     if let Some(o) = out.get_mut(*i) {
-                        *o = pitch(*i) + 12.0 * k as f32;
+                        *o = reached(pitch(*i) + 12.0 * k as f32, (lo, hi));
                     }
                 }
             }
@@ -1775,6 +1850,59 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
 /// A kit's part as it was played, and what was struck when.
 type Drummed = (Voiced<Kit>, Vec<(Q, Mark)>);
 
+/// A note that rings a hair into the next one is let go as that begins: a
+/// hand a little early asks for no second player.
+fn let_go(notes: &mut [Placed<Note>]) -> Result<(), Refused> {
+    let hair = Q::ratio::<1, 32>();
+    let mut starts: Vec<Q> = notes.iter().map(|n| n.at).collect();
+    starts.sort();
+    starts.dedup();
+    for n in notes.iter_mut() {
+        let end = n.at.plus(n.len)?;
+        let from = end.minus(hair)?.max(n.at);
+        let next = starts.get(starts.partition_point(|s| *s <= from));
+        if let Some(next) = next.filter(|s| **s < end && **s > n.at) {
+            n.len = next.minus(n.at)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether a drummer is in the middle of something at sixteenth `step`: the
+/// written strokes (`asked`, in order) on either side are less than two
+/// beats apart.
+fn goes_on(asked: &[i64], step: i64) -> bool {
+    let next = asked.partition_point(|s| *s < step);
+    let after = asked.get(next);
+    if after == Some(&step) {
+        return true;
+    }
+    match (next.checked_sub(1).and_then(|k| asked.get(k)), after) {
+        (Some(a), Some(b)) => b - a < 8,
+        _ => false,
+    }
+}
+
+/// Where a machine that swings strikes what is written `at` (bars): the
+/// first sixteenth of every two is so much longer than the second (50: none),
+/// and what is struck inside one keeps its place in it.
+fn swung(at: Q, swing: f64) -> Result<Q, Refused> {
+    let late = (2.0 * (swing - 50.0) / 100.0).clamp(0.0, 0.9);
+    if late <= 0.0 {
+        return Ok(at);
+    }
+    let sixteenths = at.times(16)?;
+    let pair = 2 * sixteenths.floor().div_euclid(2);
+    let into = sixteenths.minus(Q::bars(pair))?.to_f64();
+    let into = if into < 1.0 {
+        into * (1.0 + late)
+    } else {
+        1.0 + late + (into - 1.0) * (1.0 - late)
+    };
+    let fine = Q::sixteenths((into * 256.0).round() as i64).over(Q::bars(256))?;
+    Q::sixteenths(pair).plus(fine)
+}
+
 /// Strokes as they are really played, in bars: by a drummer with two arms
 /// and two feet where the kit has skins, by a machine where it has none.
 fn drummed(
@@ -1813,7 +1941,16 @@ fn drummed(
             afterimage(&mut written, retain);
         }
         let sixteenth = clock.sixteenth();
+        // (What the drummer adds of their own is between strokes that are
+        // written: where nobody asked for drums they sit still.)
+        let asked: Vec<i64> = written.iter().map(|s| s.step).collect();
+        // (And who is there for the hats alone has no snare.)
+        let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
+        let snares = written.iter().any(|s| snare(s.piece));
         for h in drummer.perform(&written, clock).played {
+            if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
+                continue;
+            }
             // (Never before its sixteenth: a tape is cut there.)
             let step = h.step.max(0);
             let late = (h.at / sixteenth - step as f64).clamp(0.0, 0.9);
@@ -1860,6 +1997,7 @@ fn drummed(
             }
         }
         for (at, drum, vel, tune) in hits {
+            let at = swung(at, clock.swing)?;
             notes.push(Placed {
                 at,
                 len: Q::sixteenths(1),
@@ -1924,7 +2062,13 @@ fn record(
     if !reads.is_empty() {
         let struck = tape::strokes(&take.music)?;
         let struck: Vec<(Q, Drum, f32)> = (struck.into_iter())
-            .map(|(at, d, v)| Ok((Q::bars((at * 768.0).round() as i64).over(Q::bars(768))?, d, v)))
+            .map(|(at, d, v)| {
+                Ok((
+                    Q::bars((at * 768.0).round() as i64).over(Q::bars(768))?,
+                    d,
+                    v,
+                ))
+            })
             .collect::<Result<_, Refused>>()?;
         marks.extend(struck.iter().map(|(at, d, _)| (*at, mark(*d))));
         for (i, (inner, reads)) in reels(&reads).into_iter().enumerate() {
@@ -2127,6 +2271,102 @@ mod attention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chords a hair early ask for no more hands than they have notes; one
+    /// held well into the next is held.
+    #[test]
+    fn a_chord_a_hair_early_lets_the_last_one_go() {
+        let note = |at: Q, len: Q| Placed {
+            at,
+            len,
+            v: Note {
+                pitch: 60.0,
+                vel: Vel::new(0.8).unwrap(),
+                intent: Intent::default(),
+            },
+        };
+        let early = Q::bars(1).minus(Q::ratio::<1, 200>()).unwrap();
+        let mut notes = vec![
+            note(Q::ZERO, Q::BAR),
+            note(early, Q::bars(2)),
+            note(Q::bars(2), Q::BAR),
+        ];
+        let_go(&mut notes).unwrap();
+        assert_eq!(notes[0].len, early);
+        assert_eq!(notes[1].len, Q::bars(2), "held into the third");
+        assert_eq!(notes[2].len, Q::BAR);
+    }
+
+    /// Where no drums are written none are played, whoever sits at the kit;
+    /// where they are, the drummer's own touches are still there.
+    #[test]
+    fn a_drummer_sits_still_where_nobody_drums() {
+        let (mut own, mut songs) = (0, 0);
+        for seed in 1..12 {
+            let text = format!(
+                "(phrase beat (grid (kick \"X-------X-------\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(song t (bpm 120) (key d minor) (seed {seed}) (players (drums kit) (lead cello))
+  (section 8 full (drums (loop beat)))
+  (section 8 still (lead (loop (tune (1 4) (3 4)))))
+  (section 8 full (drums (loop beat)) (breath 4)))"
+            );
+            let song = crate::vau::song("t", &text, crate::vau::shelf).unwrap();
+            let p = song.players.iter().find(|p| &*p.name == "drums").unwrap();
+            let Instrument::Kit(kit) = p.instrument else {
+                panic!("a kit");
+            };
+            let mut hits = song.music.events.clone();
+            hits.retain(|e| e.part.as_ref() == Some(&p.name));
+            hush(&mut hits, &hushes(&song.music).unwrap()).unwrap();
+            let clock = Clock::straight(120.0);
+            let (played, _) = drummed(p, kit, &hits, clock, song.seed).unwrap();
+            let still = |at: f64| (8.0..16.0).contains(&at) || at >= 23.0;
+            assert!(played.notes.iter().all(|n| !still(n.at.to_f64())), "{seed}");
+            own += played.notes.len().saturating_sub(hits.len());
+            songs += 1;
+        }
+        assert!(own > songs, "{own} touches in {songs} songs");
+    }
+
+    /// A long stop is one for the tape as well: nothing is read in it, and
+    /// what was cut is there again after it.
+    #[test]
+    fn a_long_stop_stops_the_tape() {
+        let text = "(phrase amen (reel 160 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\"))))
+(song t (bpm 160) (key d minor) (players (drums tight-kit))
+  (section 4 full (drums (loop amen)) (breath 4))
+  (section 4 full (drums (loop amen))))";
+        let song = crate::vau::song("t", text, crate::vau::shelf).unwrap();
+        let spans = hushes(&song.music).unwrap();
+        assert!(spans.iter().all(|s| !sharp(s, song.bpm)) && !spans.is_empty());
+        let mut own = song.music.events.clone();
+        own.retain(|e| matches!(e.what, What::Read(_)));
+        let whole = own.len();
+        stop_tape(&mut own, &spans, song.bpm).unwrap();
+        let ends = |e: &Event| e.at.plus(e.len).unwrap();
+        for s in &spans {
+            assert!(own.iter().all(|e| ends(e) <= s.from() || e.at >= s.to()));
+        }
+        assert!(own.len() < whole && own.iter().any(|e| e.at >= Q::bars(4)));
+    }
+
+    /// A machine that swings plays the second of every two sixteenths late,
+    /// never out of order, and on the beat what is on the beat.
+    #[test]
+    fn a_machine_swings_its_off_beats() {
+        let at = |k: i64, swing: f64| swung(Q::sixteenths(k), swing).unwrap().to_f64() * 16.0;
+        for k in 0..32 {
+            assert!((at(k, 50.0) - k as f64).abs() < 1e-9);
+            let late = at(k, 62.0) - k as f64;
+            let due = if k % 2 == 1 { 0.24 } else { 0.0 };
+            assert!((late - due).abs() < 0.01, "{k}: {late}");
+        }
+        let finer: Vec<f64> = (0..64)
+            .map(|k| swung(Q::sixteenths(k).over(Q::bars(4)).unwrap(), 62.0).unwrap())
+            .map(Q::to_f64)
+            .collect();
+        assert!(finer.windows(2).all(|w| w[0] < w[1]), "{finer:?}");
+    }
 
     #[test]
     fn a_wrist_going_on_is_a_tremolo_and_a_chug_is_not() {

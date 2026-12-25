@@ -9,8 +9,9 @@ use crate::route::Ask;
 use crate::sound::{self, Deck, Device, Ear, Stats};
 use crate::{Band, Sheet, Written};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::task::Poll;
 use web_time::Instant;
 
 /// How a radio's music starts.
@@ -62,7 +63,23 @@ pub fn start<B: Band, S: Sheet>(
     opening: &Opening<B>,
     device: &Device,
     ear: Ear,
-    write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
+    mut write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
+) -> Result<Live<B, S>, String> {
+    start_staged(tune, opening, device, ear, Ok, move |t, _| {
+        write(*t).map(Poll::Ready)
+    })
+}
+
+/// As [`start`], but a writer can yield between preparation and finishing,
+/// or partway through a long recording. `finish` may stop when its flag
+/// goes false. Returning `Pending` on a browser yields to the event loop.
+pub fn start_staged<B: Band, S: Sheet, P: Send + 'static>(
+    tune: B::Tune,
+    opening: &Opening<B>,
+    device: &Device,
+    ear: Ear,
+    prepare: impl FnMut(B::Tune) -> Result<P, String> + Send + 'static,
+    finish: impl FnMut(&mut P, &AtomicBool) -> Result<Poll<Written<S>>, String> + Send + 'static,
 ) -> Result<Live<B, S>, String> {
     let rate = compose::pattern::lower::RATE;
     let (host, engine) = synth::mixer::Host::new(&sound::engine_config(rate))
@@ -80,7 +97,7 @@ pub fn start<B: Band, S: Sheet>(
         asks: asked_rx,
         tell,
     };
-    let conductor = Conductor::new(wired, opening.selection, tune, write)?;
+    let conductor = Conductor::staged(wired, opening.selection, tune, prepare, finish)?;
     if !conductor.run() {
         return Err("the conductor's thread did not start".into());
     }
