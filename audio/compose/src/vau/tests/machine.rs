@@ -673,24 +673,14 @@ fn nobody_leaves_a_long_drop_early() {
                 }
                 lines += 1;
                 let from = at + 0.75 * len;
-                // (Or is still sounding there: a drone need not begin again.
-                // And one of two who take turns may be silent for as long as
-                // it was between two turns before, and no longer.)
-                let mut own: Vec<(f64, f64)> = (h.song.music.events.iter())
+                // (Or is still sounding there: a drone need not begin again.)
+                let rings = (h.song.music.events.iter())
                     .filter(|e| e.part.as_deref() == Some(&*p.name))
-                    .map(|e| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64()))
-                    .filter(|e| e.0 >= at - 1e-6 && e.0 < at + len - 1e-6)
-                    .collect();
-                own.sort_by(|a, b| a.0.total_cmp(&b.0));
-                let (mut to, mut pause) = (at, 0.0f64);
-                for (a, b) in &own {
-                    if to > at {
-                        pause = pause.max(a - to);
-                    }
-                    to = to.max(*b);
-                }
-                let left = at + len - to;
-                if to <= from + 1e-6 && left > pause + 1e-6 {
+                    .any(|e| {
+                        let on = e.at.to_f64();
+                        on < from && on + e.len.to_f64() > from + 1e-6
+                    });
+                if !rings && begun(&h.song, &p.name, from, at + len) == 0 {
                     gone.push(format!("{} {} bar {:.0}", h.number, p.name, at / bar + 1.0));
                 }
             }
