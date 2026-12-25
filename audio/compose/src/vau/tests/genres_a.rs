@@ -928,8 +928,22 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
         );
         let table = sameness(g, kind, &of.played[..of.played.len().min(40)]);
         for (what, n, most) in table {
-            // (Told, not asked: a style may be made of one rhythm.)
+            // (Told, not asked: a style may be made of one rhythm. But half
+            // of all concertos had one bass and one form.)
+            if kind == "concerto" && matches!(&*what, "forms" | "bass first full") {
+                check(most <= 0.4, format!("V {kind} {what}: commonest {most:.2}"));
+            }
             println!("V {kind} {what}: {n} different, commonest {most:.2}");
+        }
+        if kind == "concerto" {
+            let home = share(&of.played, |p| {
+                let bass = parts(&p.song).get("bass").and_then(|b| b.last().copied());
+                bass.is_some_and(|b| (b.2.round() as i32 - p.song.key).rem_euclid(12) == 0)
+            });
+            check(
+                home == 1.0,
+                format!("B6 a concerto's last bass note is home {home:.2}"),
+            );
         }
         if g.book == "baroque" && kind == "fugue" {
             let f: Vec<Fugue> = (of.played.iter().zip(ALL))
@@ -960,7 +974,9 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 mean(f.iter().map(|x| x.parallels_control).collect()),
             );
             check(
-                par < 0.15,
+                // (Voices written against each other: 0.001 in twenty; 0.112
+                // when each was given a phrase of its own.)
+                par < 0.01,
                 format!("B3 parallel fifths/octaves {par:.3} (shuffled {par_c:.3})"),
             );
             check(

@@ -47,6 +47,7 @@ struct Figure {
 struct Under {
     chord: Vec<u16>,
     third: Vec<i32>,
+    root: Vec<i32>,
     scale: Vec<u16>,
     /// A block begins here: nothing is held over into it.
     fresh: Vec<bool>,
@@ -99,6 +100,9 @@ impl Line {
     }
 }
 
+/// Where a bass sits.
+const BASS: i32 = 44;
+
 /// How a voice is seated: about where it sings.
 fn seat(who: &str) -> i32 {
     match who {
@@ -106,7 +110,7 @@ fn seat(who: &str) -> i32 {
         "treble" | "violins" => 76,
         "alto" | "violas" => 67,
         "tenor" | "cellos" => 57,
-        "bass" => 44,
+        "bass" => BASS,
         _ => 64,
     }
 }
@@ -255,6 +259,21 @@ impl<'a> Desk<'a> {
             let crossed = (*seat > self.seat && p >= q) || (*seat < self.seat && p <= q);
             if crossed && !self.inverts {
                 own += 2.5 + 0.2 * (p - q).abs() as f32;
+            }
+        }
+        // (The bass gives a chord its root more often than not, and the last
+        // one always; on a fifth it would hang.)
+        if self.seat <= BASS && !self.inverts {
+            let root = self.under.root.get(t).copied().unwrap_or(0);
+            let on = (p - root).rem_euclid(12);
+            own += match on {
+                0 => -1.0 * w,
+                7 => 1.5 * w,
+                _ if t >= self.under.rest => 30.0,
+                _ => 0.0,
+            };
+            if on == 7 && t >= self.under.rest {
+                own += 30.0;
             }
         }
         if t.is_multiple_of(2) && has(chord, p) {
@@ -700,7 +719,7 @@ impl Key {
         let Some(scale) = mode(word) else {
             return named.fault(format!("no mode `{named}`"));
         };
-        let steps: Vec<i32> = scale.steps().iter().copied().collect();
+        let steps: Vec<i32> = scale.steps().to_vec();
         if steps.len() != 7 {
             return named.fault("voices move in a key of seven notes");
         }
@@ -777,6 +796,7 @@ fn lay(under: &mut Under, node: &Node, key: &Key) -> R<usize> {
         for k in 0..len {
             under.chord.push(tones);
             under.third.push(third.rem_euclid(12));
+            under.root.push(root.rem_euclid(12));
             under.scale.push(scale | tones);
             under.fresh.push(k == 0 && all == 0);
         }

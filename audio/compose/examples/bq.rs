@@ -62,7 +62,7 @@ fn main() {
                 _ => {}
             }
         }
-        let end = song.music.len.0.to_f64().ceil() as i64;
+        let end = bars.keys().map(|k| k.0 + 1).max().unwrap_or(0);
         for b in 0..end {
             println!(
                 "bar {} {}",

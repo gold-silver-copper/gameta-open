@@ -117,9 +117,15 @@
      (violins ,(ct-line lines 'violins))
      (violas ,(ct-line lines 'violas))
      (cellos (high ,low-line))
-     (bass ,(if (is stroke 'octaves) '(par (pulse "x---x---x---x---" ,low-line) (pulse "--x---x---x---x-" (high ,low-line)))
-              (if (is stroke 'plain) low-line '(pulse ,stroke ,low-line))))
+     (bass ,(ct-low low-line stroke (is (nth one 2) 'close)))
      (keys (pulse ,chord-stroke ,(nth one 4)))))
+; Its strokes; the very last chord is held.
+(op ct-low (low-line stroke ends) here
+  (if (is stroke 'plain) low-line
+    (if ends '(seq (take 5 ,(ct-stroked low-line stroke)) (skip 5 ,low-line)) (ct-stroked low-line stroke))))
+(op ct-stroked (low-line stroke) here
+  (if (is stroke 'octaves) '(par (pulse "x---x---x---x---" ,low-line) (pulse "--x---x---x---x-" (high ,low-line)))
+    '(pulse ,stroke ,low-line)))
 ; ---- The soloist ----
 ; The head in the key it is come from, two bars, then a bar on each chord
 ; round the circle to `dom`. `busy` is which solo it is, 1 to 3: eighths;
@@ -168,7 +174,7 @@
      (cellos (pulse ,(if (= busy 1) "x-------x-------" (if (= busy 2) "x---x---x---x---" "x-x-x-x-x-x-x-x-")) (roots (low (low ,ground)))))
      ,@(if (< busy 2) '(n) '(n (violins (with (loud -5) ,(ct-answers going dom x (nth plan 13))))))
      ,@(if (< busy 3) '(n) '(n (violas (with (loud -4) (pulse "x-------x-------" ,ground)))
-                               (bass (after ,(- m 3) (low (low (tune (,(ct-deg dom) 12))))))))
+                               (bass (after ,(- m 3) (low (free (tune (,(- (ct-deg dom) 7) 12))))))))
      ,@edge))
 (op ct-in (from m) here (if (= (count from) 0) m '(with ,@from ,m)))
 ; Every other bar the violins put in the head's first half, as it was.
