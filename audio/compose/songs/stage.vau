@@ -15,10 +15,11 @@
 ;                and nowhere between (a closed walk; see walk.rs). A style
 ;                that stays at home says '(places 0).
 ; ---- Time measured in seconds ----
-; So many seconds at this tempo and metre, in whole steps of bars: pairs in
-; four, and in a shorter metre as many as make whole bars again.
+; So many seconds at this tempo and metre, in fours of bars (a tune is eight:
+; what is left over is half of it, which `loop` ends it with), and in seven
+; eighths in eights, which make whole bars again.
 (op stage-bars (secs bpm meter) here
-  (let unit (if (= meter 1) 2 (if (= (* 4 meter) (floor (* 4 meter))) 4 8)))
+  (let unit (if (= (* 4 meter) (floor (* 4 meter))) 4 8))
   (let steps (floor (+ 1/2 (/ (* secs bpm) (* 240 meter unit)))))
   (* unit (if (< steps 1) 1 steps)))
 ; ---- Where the walk of keys has got to ----

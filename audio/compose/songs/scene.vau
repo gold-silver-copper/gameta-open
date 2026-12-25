@@ -9,14 +9,18 @@
 ;   bridge  back | gone (the rest of the song stays on the other chords)
 ;   ride build switch assault relief finale   plain
 ; ---- Time measured in seconds ----
-; So many seconds at this tempo and metre, in whole steps of bars: pairs
-; in four, and in a shorter metre as many as make whole bars again (four of
-; 3/4, eight of 7/8). A build has room for its edits to close in.
+; So many seconds at this tempo and metre, in whole steps of bars: fours (a
+; tune is eight: what is left over is half of it, which `loop` ends it
+; with), and eights of 7/8, which make whole bars again. A build may be six:
+; room for its edits to close in. An assault is eight or more: its bass
+; comes in at the fifth.
 (op scene-bars (kind secs bpm meter) here
-  (let unit (if (= meter 1) 2 (if (= (* 4 meter) (floor (* 4 meter))) 4 8)))
-  (let steps (floor (+ 1/2 (/ (* secs bpm) (* 240 meter unit)))))
-  (let least (if (is kind 'build) (if (= unit 2) 3 1) 1))
-  (* unit (if (< steps least) least steps)))
+  (let unit (if (= (* 4 meter) (floor (* 4 meter))) 4 8))
+  (let long (/ (* secs bpm) (* 240 meter)))
+  (let steps (floor (+ 1/2 (/ long unit))))
+  (if (* (= meter 1) (is kind 'build) (< long 7)) 6
+    (if (* (= unit 4) (is kind 'assault) (< steps 2)) 8
+      (* unit (if (< steps 1) 1 steps)))))
 ; ---- A tune that can be sung, from a world's own rhythms and moves ----
 ; Eight bars: a cell of four notes said twice, a climb by steps to the one
 ; peak, two above the cell's highest, and down by steps. `rhythms` is a
