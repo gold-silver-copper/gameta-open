@@ -1,5 +1,5 @@
 //! A radio that never stops: songs written off the playback threads, each
-//! landed on a bar of the one before or where it ends, played through a
+//! landed on request or where the last one ends, played through a
 //! lock-free ring to the sound card. What the songs are is the app's: a
 //! [`Band`] names them, a writer (`FnMut(tune) -> Written`) writes them,
 //! and a [`Sheet`] is what the app's screen shows of one.
@@ -27,6 +27,10 @@ pub trait Band: Copy + Eq + std::fmt::Debug + Send + 'static {
     fn tune(self, seed: u64) -> Self::Tune;
     fn seed(tune: Self::Tune) -> u64;
     fn kind(self, tune: Self::Tune) -> Self::Kind;
+    /// The station a single genre key would select, if there is one.
+    fn neighbor(self) -> Option<Self> {
+        None
+    }
     /// A song, as a listener is told of it (`breakcore 12`).
     fn said(tune: Self::Tune) -> String;
 }
