@@ -251,8 +251,8 @@
        (lead ,(dub-finale-lead))
        (keys (loop (pulse ,spat way)))
        ,@(if (= (pick 0 1 1) 1)
-           (pick '(lines (tape (loop (seq (rest 12) (take 1/2 (mangle 0.95 groove)) (rest 18)))))
-                 '(lines (tape (loop (seq (rest 12) (take 1/2 (ring ,(between 1 9) groove)) (rest 18))))))
+           (pick '(lines (tape (loop (seq (rest 4) (take 1/2 (mangle 0.95 groove)) (rest 2) (take 1/2 (mangle 0.95 groove)) (rest 2) (take 1/2 (mangle 0.95 groove)) (rest 18)))))
+                 '(lines (tape (loop (seq (rest 4) (take 1/2 (ring ,(between 1 9) groove)) (rest 2) (take 1/2 (ring ,(between 1 9) groove)) (rest 2) (take 1/2 (ring ,(between 1 9) groove)) (rest 18))))))
            '(lines)))
   (if (is kind 'bridge)
     '(lines
