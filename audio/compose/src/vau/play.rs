@@ -1859,7 +1859,7 @@ fn let_go(notes: &mut [Placed<Note>]) -> Result<(), Refused> {
     starts.dedup();
     for n in notes.iter_mut() {
         let end = n.at.plus(n.len)?;
-        let from = end.minus(hair)?;
+        let from = end.minus(hair)?.max(n.at);
         let next = starts.get(starts.partition_point(|s| *s <= from));
         if let Some(next) = next.filter(|s| **s < end && **s > n.at) {
             n.len = next.minus(n.at)?;
