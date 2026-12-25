@@ -1,12 +1,13 @@
 ; Dubstep — brostep: dramatic call-and-response wub vs growl battle over
-; spacious half-time drums and sub weight.
+; spacious half-time drums, evolving bass drops, and heavy sub weight.
 ;
 ; Hard-section jobs:
-;   drop-1: wub calls and growl answers over `beat` + `sub-line`; `lead` missing.
+;   drop-1: evolving 8-bar wub/growl duel (bars 1-4 call/answer, 5-6 half-bar trade,
+;           bar 7 push, bar 8 dive turnaround) over `beat` + alternating sub; `lead` missing.
 ;   drop-2: turnover — drums switch to `groove`, `sub` walks (`sub-walk`),
-;           `growl` leads bar 1 while `wub` answers bar 2, and `lead` (`voice`) enters.
-;   finale: payoff — original `beat` + `sub-line` return with the wub/growl duel
-;           now playing against full `lead (loop voice)`, `keys` stabs, and `tape`.
+;           `growl` leads bar 1 while `wub` answers bar 2 (evolving 8-bar swap), `lead` enters.
+;   finale: payoff — `beat` + bar-8 fills + evolving sub + full wub/growl duel
+;           AGAINST `lead (loop voice)`, `keys` stabs, and mangled `tape`.
 
 (op a-tempo () here (between 140 148))
 
@@ -20,13 +21,36 @@
         "X-------x-------|X---------x-----"
         "X---------x-----|----x---X-------"
         "X---x-----------|X-------..x-----"
-        (euclid (pick 3 4 5) 32 (pick 0 2 4))))
+        "X-----x-----x---|X-------x-------"
+        "X-------..x-----|X---x-------x---"
+        (euclid (pick 3 4 5) 32 0)))
+
+(op brostep-wub-pat () here
+  (pick 'raw
+        "X---x-x-X---x---"
+        "X--x--x-X---x-x-"
+        "X-x-..X-X---x---"
+        "X---X-x-..X-x---"
+        "X-x-X---..x-X---"))
+
+(op brostep-half-a () here
+  (pick "X-x-X-x-........"
+        "X--xX-x-........"
+        "X---X-x-........"
+        "X-x-..X-........"))
+
+(op brostep-half-b () here
+  (pick "........X-x-X-x-"
+        "........X--xX-x-"
+        "........X-x-..X-"
+        "........X---X-x-"))
 
 (op brostep-keys-pat () here
   (pick "X-------x-------|X-------x-------"
         "X-----x---x-----|X---------x-----"
         "X-----------x---|----x---X-------"
         "..x---x-X-------|..x---x-X---x---"
+        "----X-------x---|----X-----x-----"
         (euclid (pick 3 5 7) 16 (pick 0 1 2))))
 
 ; Soft, rare half-time ghosts that preserve the half-time space.
@@ -37,24 +61,30 @@
         "------o---------|----------o-----"
         "----o-------o---|----------------"))
 
-; Fierce, singable dark minor voice: 5 a x 4 b x 4 c = 80 shapes (8 bars).
+; Fierce, breathing dark minor voice with varied contour shapes (peak in bar 2, 4, 6, or 8).
 (op brostep-voice () here
-  (let a (pick '(notes (1 2) (2 1) (3 1) (2 2) (1 2))
-               '(notes (3 3/2) (2 1/2) (1 2) (2 1) (3 1) (2 2))
-               '(notes (5 1) (4 1) (3 2) (2 1) (3 1) (1 2))
-               '(notes (1 1) (2 1/2) (3 1/2) (4 2) (3 2) (2 2))
-               '(notes (3 2) (4 1) (3 1) (2 2) (1 1) (2 1))))
+  (let a (pick '(notes (1 2) (2 1) (3 1) (2 2) (- 1) (1 1))
+               '(notes (3 3/2) (2 1/2) (1 2) (- 1) (2 1) (3 1) (2 1))
+               '(notes (5 1) (4 1) (3 2) (- 1) (2 1) (3 1) (1 1))
+               '(notes (1 1) (2 1/2) (3 1/2) (4 2) (3 1) (- 1) (2 2))
+               '(notes (3 2) (4 1) (3 1) (2 2) (- 1) (2 1))
+               '(notes (2 1) (3 1) (4 1) (3 1) (2 2) (1 1) (- 1))))
   (let mid (pick 2 3 4))
-  (let b (pick '(notes (3 1) (4 1) (5 2) (4 2) (,mid 2))
-               '(notes (2 3/2) (3 1/2) (4 2) (3 1) (2 1) (,mid 2))
-               '(notes (4 2) (3 1) (2 1) (1 2) (,mid 2))
-               '(notes (5 1) (4 1/2) (3 1/2) (2 2) (3 2) (,mid 2))))
-  (let end (pick 1 3 5))
-  (let c (pick '(notes (5 1) (6 1) (7 2) (9 2 hard) (6 2))
-               '(notes (4 1) (5 1) (6 2) (8 2 hard) (5 1) (,end 1))
-               '(notes (5 3/2) (6 1/2) (7 2) (10 2 hard) (6 1) (,end 1))
-               '(notes (4 2) (6 2) (8 2 hard) (5 1) (,end 1))))
-  '(tune ,@a ,@b ,@a ,@c))
+  (let b (pick '(notes (3 1) (4 1) (5 2) (4 1) (- 1) (,mid 2))
+               '(notes (2 3/2) (3 1/2) (4 2) (3 1) (2 1) (- 1) (,mid 1))
+               '(notes (4 2) (3 1) (2 1) (- 1) (1 1) (,mid 2))
+               '(notes (5 1) (4 1/2) (3 1/2) (2 2) (- 1) (3 1) (,mid 2))
+               '(notes (1 1) (2 1) (3 2) (4 1) (3 1) (,mid 2))))
+  (let fin (pick 1 3 5))
+  (let c (pick '(notes (4 1) (5 1) (6 1) (8 2 hard) (6 1) (5 1) (- 1))
+               '(notes (3 1) (4 1) (5 1) (7 2 hard) (5 1) (,fin 2))
+               '(notes (5 1) (6 1) (8 2 hard) (6 1) (5 1) (- 1) (,fin 1))
+               '(notes (4 3/2) (5 1/2) (6 1) (8 2 hard) (6 1) (5 1) (,fin 1))
+               '(notes (3 1) (5 1) (6 1) (7 1) (9 2 hard) (6 1) (,fin 1))))
+  (pick '(tune ,@a ,@b ,@a ,@c)
+        '(tune ,@a ,@b ,@c ,@a)
+        '(tune ,@a ,@c ,@a ,@b)
+        '(tune ,@c ,@a ,@b ,@a)))
 
 (op brostep-beat () here
   '(grid
@@ -69,10 +99,22 @@
     (snare ,(snares 'half))
     (ride ,(pick "X---x---X---x---" "--x---x---x---x-" "X-x-x---x-x-X-x-"))))
 
+(op brostep-fill () here
+  (pick '(grid (kick "X---X-----x-----") (snare "--------X---X-XX") (hats "x-x-x-x-x-x-x---"))
+        '(grid (kick "X-------X-x-----") (snare "--------X-x-XXXX") (tom2 "------------x-x-"))
+        '(grid (kick "X-----x---------") (snare "--------X---XxXX") (hats "x-x-x-x---------"))))
+
 (op themes (bpm) here
   (let way (progress))
   (let way2 (progress other))
-  (let spat (brostep-sub-pat))
+  (let spat1 (brostep-sub-pat))
+  (let spat2 (brostep-sub-pat))
+  (let w1 (brostep-wub-pat))
+  (let w2 (brostep-wub-pat))
+  (let g1 (brostep-wub-pat))
+  (let g2 (brostep-wub-pat))
+  (let ha (brostep-half-a))
+  (let hb (brostep-half-b))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -84,10 +126,16 @@
     (phrase other-answer ,(low-riff answer other))
     (phrase beat ,(brostep-beat))
     (phrase groove ,(brostep-groove))
-    (phrase sub-line (pulse ,spat (roots (low (low (low way))))))
-    (phrase other-sub-line (pulse ,spat (roots (low (low (low other-way))))))
+    (phrase sub-line (pulse ,spat1 (roots (low (low (low way))))))
+    (phrase other-sub-line (pulse ,spat1 (roots (low (low (low other-way))))))
+    (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
+    (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
     (phrase sub-walk (bottom (low (low (low way)))))
-    (phrase other-sub-walk (bottom (low (low (low other-way)))))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(dub-lead-8 (dub-c1 'call) (dub-c2 'call) w1 w2 ha))
+    (phrase other-wub-1 ,(dub-lead-8 (dub-c1 'other-call) (dub-c2 'other-call) w1 w2 ha))
+    (phrase growl-1 ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) g1 g2 hb))
+    (phrase other-growl-1 ,(dub-reply-8 (dub-a1 'other-answer) (dub-a2 'other-answer) g1 g2 hb))))
 
 (op a-band (bpm) here
   '(players
@@ -105,38 +153,48 @@
       (pan ,(pick 0.3 -0.3 0.45 -0.45)) (room ,(between -12 -7)) (echo ,(between -18 -12)))
     (wind noise (level ,(between -7 -5)) (room ,(between -15 -10)))))
 
-; Pre-drop gaps: full-bar dead stop (~20%), solo held pad note (~30%),
-; solo wind riser (~25%), or solo 3-beat lead tag (~25%).
+; Escalating 4-bar brostep build with crisp pre-drop gaps:
+; dead stop (2 or 4 beats), solo held pad, solo bar-4 lead tag, or solo wind riser.
 (op brostep-build () here
   (let gap (pick 'dead 'held 'held 'wind 'tag))
+  (let cutb (pick 2 4))
+  (let b2 '(grid (kick "X---X---X---X---") (snare "----X-------X---") (hats "xoxoxoxoxoxoxoxo")))
+  (let b3 '(grid (kick "X---X---X-x-X-x-") (snare "X-x-X-x-XxXxXXXX") (hats "xoxoxoxoxoxoxoxo")))
+  (let b4 '(grid (kick "X-x-X-x---------") (snare "XXXXXXXXXXXXXXXX")))
   (if (is gap 'dead)
     '(lines
-       (breath ,(pick 2 4))
-       (drums (on 2 3 (again 1/16) (loop beat)))
-       (sub (loop sub-line))
+       (breath ,cutb)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
+       (sub (loud -6 (take 2 sub-line)))
        (held (moving 0.8 (loop way)))
        (wind (last 4 (rise 4))))
   (if (is gap 'held)
     '(lines
-       (out 4 drums sub)
-       (drums (on 2 3 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
+       (out 4 drums)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 4))
+       (sub (loud -6 (take 2 sub-line)))
        (held (loop (low way))))
   (if (is gap 'tag)
     '(lines
-       (out 3 drums sub)
-       (drums (on 2 3 (again 1/16) (loop beat)))
-       (sub (loop sub-line))
-       (lead (far (take 4 voice))))
+       (out 4 drums)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 4))
+       (sub (loud -6 (take 2 sub-line)))
+       (lead (at 4 (far (take 1 voice)))))
     '(lines
-       (out ,(pick 2 4) drums sub held)
-       (drums (on 2 3 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
+       (out ,cutb drums held)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
+       (sub (loud -6 (take 2 sub-line)))
        (held (moving 0.7 (loop way)))
        (wind (last 4 (rise 4))))))))
 
 (op plays (kind how into-drop) here
   (let kpat (brostep-keys-pat))
+  (let wpat1 (brostep-wub-pat))
+  (let wpat2 (brostep-wub-pat))
+  (let gpat1 (brostep-wub-pat))
+  (let gpat2 (brostep-wub-pat))
+  (let ha (brostep-half-a))
+  (let hb (brostep-half-b))
   (if (is kind 'open)
     (if (is how 'alone)
       (pick '(lines (lead (far (loop voice))))
@@ -144,78 +202,87 @@
             '(lines (keys (loop (arp 1 way)))))
     (if (is how 'cold)
       '(lines
-         (drums (loop beat))
+         (drums ,(dub-land 'crash '(loop beat)))
          (sub (loop sub-line))
-         (wub (loop (free (low (low call)))))
+         (wub ,(dub-lead-8 (dub-c1 'call) (dub-c2 'call) wpat1 wpat2 ha))
          (lead (loop voice)))
       '(lines
          (held (build 4 (loop (low way))))
          (lead (far (loop voice)))
-         ,@(if (= (pick 0 1) 1) '((keys (loop (arp 1/2 way)))) '()))))
+         ,@(if (= (pick 0 1) 1) '(lines (keys (loop (arp 1/2 way)))) '(lines)))))
   (if (is kind 'build)
     (brostep-build)
   (if (is kind 'drop-1)
-    ; Job 1: wub calls, growl answers over beat + sub-line; lead missing.
+    ; Job 1: evolving 8-bar wub/growl call-and-answer duel over beat + alternating sub; lead missing.
     '(lines
-       (drums (loop beat))
-       (sub (loop sub-line))
-       (wub (loop (free (low (low call)))))
-       (growl (loop (free (low (low answer))))))
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop beat)) ,(brostep-fill)))))
+       (sub ,(dub-sub-8 'sub-line 'sub-alt))
+       (wub wub-1)
+       (growl growl-1))
   (if (is kind 'drop-2)
-    ; Job 2: turnover — drums switch to groove, sub walks, growl leads & wub answers, lead enters.
+    ; Job 2: turnover — groove drums, sub walks, growl leads bar 1 & wub answers bar 2, lead enters.
     '(lines
-       (drums (on 3 4 (again 1/8) (loop groove)))
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop groove)) ,(brostep-fill)))))
        (sub (loop sub-walk))
-       (growl (loop (free (low (low call)))))
-       (wub (loop (pulse "x-x-x-x-x-x-x-x-" (free (low (low (wander 1 answer)))))))
+       (growl ,(dub-lead-8 (dub-a1 'answer) (dub-a2 'answer) gpat1 gpat2 ha))
+       (wub ,(dub-reply-8 (dub-c1 'call) (dub-c2 'call) wpat1 wpat2 hb))
        (lead (loop voice)))
   (if (is kind 'finale)
-    ; Job 3: payoff — original beat + sub-line + wub/growl duel AGAINST lead + keys + tape.
+    ; Job 3: payoff — beat + fills + evolving sub + wub/growl duel AGAINST lifted lead + keys + beat-4 tape fills.
     '(lines
-       (drums (on 3 4 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
-       (wub (loop (free (low (low call)))))
-       (growl (loop (free (low (low (wander 1 answer))))))
-       (lead (loop voice))
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop beat)) ,(brostep-fill)))))
+       (sub ,(dub-sub-8 'sub-line 'sub-alt))
+       (wub ,(dub-lead-8 (dub-c1 'call) (dub-c2 'call) wpat2 wpat1 ha))
+       (growl ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) gpat2 gpat1 hb))
+       (lead ,(dub-finale-lead))
        (keys (loop (pulse ,kpat way)))
        ,@(if (= (pick 0 1 1) 1)
-           (pick '((tape (loop (seq (rest 12) (mangle 0.85 groove)))))
-                 '((tape (loop (ring ,(between 1 11) groove)))))
-           '()))
+           (pick '(lines (tape (loop (seq (rest 15) (take 1/4 (mangle 0.85 groove))))))
+                 '(lines (tape (loop (seq (rest 15) (take 1/4 (ring ,(between 1 11) groove)))))))
+           '(lines)))
   (if (is kind 'bridge)
     '(lines
-       ,@(if (= into-drop 1) '((out 4 held)) '())
+       ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
        (held (loop (low way)))
        (lead (loop (answered voice)))
-       ,@(if (= (pick 0 1) 1) '((keys (loop (phase ,(pick 5 7) 16 0 way)))) '()))
+       ,@(if (= (pick 0 1) 1) '(lines (keys (loop (phase ,(pick 5 7) 16 0 way)))) '(lines)))
   (if (is kind 'relief)
     '(lines
-       ,@(if (= into-drop 1) '((out 4 held)) '())
+       ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
        (held (moving 0.6 (loop (low way))))
-       (lead (far (half-time voice)))
-       ,@(if (= (pick 0 1) 1) '((keys (loop (arp 1 way)))) '()))
+       (lead (far (loop (half-time voice))))
+       ,@(if (= (pick 0 1) 1) '(lines (keys (loop (arp 1 way)))) '(lines)))
+    ; close: intentional endings (cut slam, strip-down outro, dub fade, or solo epilogue).
     (if (is how 'alone)
-      (pick '(lines (lead (far voice)))
-            '(lines (held (leave 4 (loop (low way))))))
+      (pick '(lines (lead (leave 4 (far (loop voice)))))
+            '(lines (held (leave 4 (loop (low way)))))
+            '(lines (keys (leave 4 (loop (arp 1 way))))))
     (if (is how 'cut)
       '(lines
+         (drums ,(dub-land 'crash '(loop beat)))
+         (sub (loop sub-line))
+         (wub ,(dub-lead-8 (dub-c1 'call) (dub-c2 'call) wpat1 wpat2 ha))
+         (growl ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) gpat1 gpat2 hb)))
+    (if (is how 'strip)
+      '(lines
+         (out 16 drums sub)
          (drums (loop beat))
          (sub (loop sub-line))
-         (wub (loop (free (low (low call)))))
-         (lead (loop voice)))
+         (held (leave 4 (loop (low way))))
+         (lead (leave 4 (far (loop voice)))))
       '(lines
          (held (leave 4 (loop (low way))))
-         (lead (far voice))
-         (wind (fall 4)))))))))))))
+         (lead (leave 4 (far (loop voice))))
+         (wind (last 4 (fall 4)))))))))))))))
 
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
-  (let c-how (pick 'alone 'alone 'fade 'fade 'fade 'cut))
+  (let c-how (pick 'alone 'strip 'strip 'fade 'fade 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 14 16 18 20))
-  (let d1 (pick 18 22 26))
-  (let d2 (pick 18 22 24))
-  (let d3 (pick 20 24 28))
+  (let d1 (pick 18 24 26))
+  (let d2 (pick 22 24 26))
+  (let d3 (pick 24 26 28))
   (let br (pick 14 18 22))
   (let c-s (pick 14 16 18))
   (pick

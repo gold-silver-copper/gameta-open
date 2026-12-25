@@ -1,61 +1,91 @@
 ; Dubstep — riddim: hypnotic quarter-note/offbeat-gated bass bounce over a
-; stark 1-to-2-chord modal vamp and stripped beat-3 clap+snare pocket.
+; stark dark modal vamp and stripped beat-3 clap+snare pocket.
 ;
 ; Hard-section jobs:
-;   drop-1: locked quarter-note gated `wub` bounce over bare `beat` + `sub-line`;
-;           `growl` and `lead` missing — pure hypnotic pocket.
-;   drop-2: turnover — drums switch to swung `groove`, `sub` holds out for 4 bars
-;           (`enters 5`) while `growl` takes foreground with choppy offbeat stabs
-;           and `wub` drops to sparse bar-2 answers.
-;   finale: payoff — original quarter-note `wub` lock + `beat` + full `sub` return
-;           with `growl` bar-4 turnarounds and `lead (loop voice)` on top.
+;   drop-1: continuous locked riddim `wub` bounce (evolving bars 1-4 -> 5-8, zero dead even bars)
+;           over bare beat-3 clap+snare `beat` + evolving sub; `growl` and `lead` missing.
+;   drop-2: turnover — drums switch to swung `groove`, `sub` lands immediately on bar 1,
+;           `growl` leads bar 1 with choppy offbeat stabs while `wub` answers bar 2 (evolving
+;           8-bar trade), and `lead (loop voice)` enters.
+;   finale: payoff — original locked `wub` bounce + `beat` + evolving sub return with
+;           `growl` bar-4 & bar-8 turnarounds, `held` pad, and `lead (loop voice)` on top.
 
 (op a-tempo () here (between 140 144))
 
 (op a-key () here
   '(key ,(pick 'e 'f 'f# 'g 'd 'eb) ,(pick 'phrygian 'locrian 'phrygian 'minor)))
 
-; Stark 1-to-2-chord hypnotic modal vamp.
+; Generative stark dark modal vamp (dozens of unique loops anchored on tonic 1).
 (op riddim-way () here
-  (pick '(chords (1 4) (1 2) (2 2))
-        '(chords (1 4) (7 4))
-        '(chords (1 3) (2 1) (1 3) (7 1))
-        '(chords (1 2) (1 2) (2 2) (1 2))
-        '(chords (1 4) (6 2) (7 2))
-        '(chords (1 3) (7 1) (1 2) (2 2))))
+  (let c1 (pick 2 7 6 5 4 3))
+  (let c2 (pick 2 7 6 5 4 1))
+  (let c3 (pick 2 7 6 5 3))
+  (pick '(chords (1 4) (,c1 2) (,c2 2))
+        '(chords (1 4) (,c1 4))
+        '(chords (1 3) (,c1 1) (1 3) (,c3 1))
+        '(chords (1 2) (,c1 2) (1 2) (,c3 2))
+        '(chords (1 3) (,c1 1) (1 2) (,c2 2))
+        '(chords (1 2) (1 2) (,c1 2) (,c3 2))
+        '(chords (1 5) (,c1 1) (,c3 2))
+        '(chords (1 2) (,c1 1) (1 1) (1 2) (,c3 2))
+        '(chords (1 3) (,c1 2) (1 2) (,c3 1))
+        '(chords (1 4) (1 2) (,c1 1) (,c3 1))))
 
 (op riddim-wub-pat () here
   (pick "X---X---X---X---|X---X-x-X---X---"
         "X---X---X---X---|X-x-X---X---X---"
-        "--X---X---X---X-|--X---X---X-x-X-"
         "X--X--X-X---X---|X--X--X-X---X---"
         "X---X---..X-X---|X---X---X---..X-"
+        "X.x.X.x.X.x.X.x.|X.x.X.x.X---X---"
+        "X---..X-X---X---|X---..X-X-x-X---"
+        "X-x-X---X-x-X---|X-x-X---..X-X---"
         (euclid (pick 5 7 9) 16 0)))
+
+(op riddim-half-a () here
+  (pick "X---X---........"
+        "X-x-X---........"
+        "X--X--X........."
+        "X.x.X.x........."))
+
+(op riddim-half-b () here
+  (pick "........X---X---"
+        "........X-x-X---"
+        "........X--X--X-"
+        "........X.x.X.x."))
 
 (op riddim-sub-pat () here
   (pick "X---X---X---X---|X---X---X-------"
         "X-------X-------|X-------X---x---"
         "X---x---X-------|X---x---X---x---"
-        "X-------..x-----|X-------X-------"))
+        "X-------..x-----|X-------X-------"
+        "X-----x-X-------|X-----x-X---x---"
+        "X---X---..x-----|X---X---X-------"
+        "X-------X---..x-|X-------X---x---"))
 
-; Hypnotic sparse dark chant-like voice (8 bars, repeated 4-note cell, single peak).
+; Hypnotic sparse dark chant-like voice with varied peak placement (bar 2, 4, 6, or 8).
 (op riddim-voice () here
   (let a (pick '(notes (1 2) (2 1) (1 1) (- 2) (2 1) (1 1))
                '(notes (1 1) (2 1) (3 2) (- 2) (2 1) (1 1))
                '(notes (2 1) (1 2) (2 1) (- 2) (1 2))
                '(notes (3 1) (2 1) (1 2) (- 1) (2 1) (1 2))
-               '(notes (1 3/2) (2 1/2) (1 2) (- 2) (3 1) (2 1))))
+               '(notes (1 3/2) (2 1/2) (1 2) (- 2) (3 1) (2 1))
+               '(notes (2 1) (3 1) (2 1) (1 1) (- 2) (2 2))))
   (let mid (pick 1 2 3))
   (let b (pick '(notes (2 2) (3 1) (2 1) (- 2) (,mid 2))
                '(notes (3 1) (4 1) (3 2) (- 2) (2 1) (,mid 1))
                '(notes (1 1) (2 1) (3 1) (2 1) (- 2) (,mid 2))
-               '(notes (4 2) (3 1) (2 1) (- 2) (,mid 2))))
-  (let end (pick 1 2 3))
-  (let c (pick '(notes (3 1) (4 1) (5 2) (7 2 hard) (3 1) (,end 1))
-               '(notes (2 1) (3 1) (4 2) (6 2 hard) (3 1) (,end 1))
-               '(notes (3 2) (5 2) (7 2 hard) (4 1) (,end 1))
-               '(notes (4 1) (5 1) (7 2 hard) (4 2) (,end 2))))
-  '(tune ,@a ,@b ,@a ,@c))
+               '(notes (4 2) (3 1) (2 1) (- 2) (,mid 2))
+               '(notes (2 1) (3 1) (4 1) (3 1) (- 2) (,mid 2))))
+  (let fin (pick 1 2 3))
+  (let c (pick '(notes (3 1) (4 1) (5 1) (7 2 hard) (4 1) (- 1) (,fin 1))
+               '(notes (2 1) (3 1) (4 1) (6 2 hard) (3 1) (- 1) (,fin 1))
+               '(notes (3 1) (4 1) (6 2 hard) (4 1) (3 1) (,fin 2))
+               '(notes (4 1) (5 1) (7 2 hard) (5 1) (3 1) (,fin 2))
+               '(notes (2 1) (4 1) (5 1) (7 2 hard) (4 1) (- 1) (,fin 1))))
+  (pick '(tune ,@a ,@b ,@a ,@c)
+        '(tune ,@a ,@b ,@c ,@a)
+        '(tune ,@a ,@c ,@a ,@b)
+        '(tune ,@c ,@a ,@b ,@a)))
 
 (op riddim-beat () here
   '(grid
@@ -71,10 +101,40 @@
     (clap "--------X-------|--------X-----x-")
     (open "--x---x---x---x-")))
 
+(op riddim-fill () here
+  (pick '(grid (kick "X-------X-------") (snare "--------X---X-X-") (clap "--------X---X-X-"))
+        '(grid (kick "X---X-----------") (snare "--------X-x-XXXX") (clap "--------X---X---"))
+        '(grid (kick "X-------..x-----") (snare "--------X---X-XX") (open "--x---x---------"))))
+
+; Continuous 8-bar hypnotic riddim wub bounce (no dead even bars; evolves in bars 5-8).
+(op riddim-bounce-8 (pat1 pat2) here
+  '(loop (seq (pulse ,pat1 ,(dub-c1 'call))
+              (pulse ,pat1 ,(dub-c2 'call))
+              (pulse ,pat1 ,(dub-c1 'call))
+              (bend -5 (pulse ,pat2 ,(dub-c2 'call)))
+              (pulse ,pat2 ,(dub-c1 'call))
+              (pulse ,pat2 ,(dub-c2 'call))
+              (pulse ,pat1 ,(dub-c1 'call))
+              (bend -12 (pulse ,pat2 ,(dub-c2 'call))))))
+
+; Finale riddim wub bounce: steps cleanly aside on bars 4 & 8 for growl turnarounds (0% collision).
+(op riddim-bounce-fin (pat1 pat2) here
+  '(loop (seq (pulse ,pat1 ,(dub-c1 'call))
+              (pulse ,pat1 ,(dub-c2 'call))
+              (pulse ,pat1 ,(dub-c1 'call))
+              (rest 4)
+              (pulse ,pat2 ,(dub-c1 'call))
+              (pulse ,pat2 ,(dub-c2 'call))
+              (pulse ,pat1 ,(dub-c1 'call))
+              (rest 4))))
+
 (op themes (bpm) here
   (let way (riddim-way))
   (let way2 (progress other))
-  (let spat (riddim-sub-pat))
+  (let spat1 (riddim-sub-pat))
+  (let spat2 (riddim-sub-pat))
+  (let w1 (riddim-wub-pat))
+  (let w2 (riddim-wub-pat))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -86,10 +146,14 @@
     (phrase other-answer ,(low-riff answer other))
     (phrase beat ,(riddim-beat))
     (phrase groove ,(riddim-groove))
-    (phrase sub-line (pulse ,spat (roots (low (low (low way))))))
-    (phrase other-sub-line (pulse ,spat (roots (low (low (low other-way))))))
-    (phrase sub-walk (roots (low (low (low way)))))
-    (phrase other-sub-walk (roots (low (low (low other-way)))))))
+    (phrase sub-line (pulse ,spat1 (roots (low (low (low way))))))
+    (phrase other-sub-line (pulse ,spat1 (roots (low (low (low other-way))))))
+    (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
+    (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
+    (phrase sub-walk (bottom (low (low (low way)))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(riddim-bounce-8 w1 w2))
+    (phrase other-wub-1 ,(reword (riddim-bounce-8 w1 w2) (call other-call)))))
 
 (op a-band (bpm) here
   '(players
@@ -104,99 +168,117 @@
     (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -7 -3)) (room ,(between -10 -6)))
     (wind noise (level ,(between -8 -5)) (room ,(between -16 -10)))))
 
-; Pre-drop gaps: stark dead stop (~28%), solo teaser lead (~42%), or solo wind (~30%).
+; Escalating 4-bar riddim clap+snare build into stark pre-drop gap:
+; dead stop, solo bar-4 lead chant tag, or icy solo wind riser.
 (op riddim-build () here
   (let gap (pick 'dead 'tag 'tag 'wind))
+  (let cutb (pick 2 4))
+  (let b2 '(grid (kick "X---X---X---X---") (clap "----X-------X---") (snare "--------X-------") (hats "--x---x---x---x-")))
+  (let b3 '(grid (kick "X---X---X-x-X-x-") (clap "X-x-X-x-XxXxXXXX") (snare "X-x-X-x-X-x-XXXX")))
+  (let b4 '(grid (kick "X-x-X-x---------") (clap "XXXXXXXXXXXXXXXX") (snare "XXXXXXXXXXXXXXXX")))
   (if (is gap 'dead)
     '(lines
-       (breath 4)
-       (drums (on 2 3 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
+       (breath ,cutb)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
+       (sub (loud -6 (take 2 sub-line)))
        (wind (last 4 (rise 4))))
   (if (is gap 'tag)
     '(lines
-       (out 4 drums sub)
-       (drums (on 2 3 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
-       (lead (far (take 4 voice))))
+       (out 4 drums)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 4))
+       (sub (loud -6 (take 2 sub-line)))
+       (lead (at 4 (far (take 1 voice)))))
     '(lines
-       (out 4 drums sub held)
-       (drums (on 2 3 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
+       (out ,cutb drums held)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
+       (sub (loud -6 (take 2 sub-line)))
        (held (loop (low way)))
        (wind (last 4 (rise 4)))))))
 
 (op plays (kind how into-drop) here
-  (let wpat (riddim-wub-pat))
+  (let wpat1 (riddim-wub-pat))
+  (let wpat2 (riddim-wub-pat))
+  (let gpat1 (riddim-wub-pat))
+  (let gpat2 (riddim-wub-pat))
+  (let ha (riddim-half-a))
+  (let hb (riddim-half-b))
   (if (is kind 'open)
     (if (is how 'alone)
       (pick '(lines (lead (far (loop voice))))
             '(lines (held (build 4 (loop (low way))))))
     (if (is how 'cold)
       '(lines
-         (drums (loop beat))
+         (drums ,(dub-land 'open '(loop beat)))
          (sub (loop sub-line))
-         (wub (loop (pulse ,wpat (low (low way))))))
+         (wub ,(riddim-bounce-8 wpat1 wpat2)))
       '(lines
          (held (build 4 (loop (low way))))
          (lead (far (loop voice))))))
   (if (is kind 'build)
     (riddim-build)
   (if (is kind 'drop-1)
-    ; Job 1: locked quarter-note gated wub bounce over bare beat + sub; growl & lead missing.
+    ; Job 1: continuous locked hypnotic wub bounce over beat + evolving sub; growl & lead missing.
     '(lines
-       (drums (loop beat))
-       (sub (loop sub-line))
-       (wub (loop (pulse "x.x.x.x.x.x.x.x." (free (low (low call)))))))
+       (drums ,(dub-land 'open '(loop (seq (take 7 (loop beat)) ,(riddim-fill)))))
+       (sub ,(dub-sub-8 'sub-line 'sub-alt))
+       (wub wub-1))
   (if (is kind 'drop-2)
-    ; Job 2: turnover — groove drums, sub enters late at bar 5, growl leads choppy stabs, wub sparse.
+    ; Job 2: turnover — groove drums, sub lands bar 1, growl leads bar 1 & wub answers bar 2, lead enters.
     '(lines
-       (drums (loop groove))
-       (enters 5 (sub (loop sub-walk)))
-       (growl (loop (pulse ,wpat (free (low (low answer))))))
-       (wub (loop (seq (rest 8) (take 2 (free (low (low call)))))))
+       (drums ,(dub-land 'open '(loop (seq (take 7 (loop groove)) ,(riddim-fill)))))
+       (sub (loop sub-walk))
+       (growl ,(dub-lead-8 (dub-a1 'answer) (dub-a2 'answer) gpat1 gpat2 ha))
+       (wub ,(dub-reply-8 (dub-c1 'call) (dub-c2 'call) wpat1 wpat2 hb))
        (lead (loop voice)))
   (if (is kind 'finale)
-    ; Job 3: payoff — original beat + locked quarter-note wub + full sub + growl bar-4 fills + lead + held.
+    ; Job 3: payoff — beat + evolving sub + continuous wub bounce + growl bar-4 & bar-8 fills + held + lead.
     '(lines
-       (drums (loop beat))
-       (sub (loop sub-line))
-       (wub (loop (pulse ,wpat (free (low (low call))))))
-       (growl (loop (seq (rest 12) (take 1 (skip 1 (free (low (low answer))))))))
+       (drums ,(dub-land 'open '(loop (seq (take 7 (loop beat)) ,(riddim-fill)))))
+       (sub ,(dub-sub-8 'sub-line 'sub-alt))
+       (wub ,(riddim-bounce-fin wpat2 wpat1))
+       (growl (loop (seq (rest 12) (pulse ,gpat1 ,(dub-a1 'answer))
+                         (rest 12) (bend -12 (pulse ,gpat2 ,(dub-a2 'answer))))))
        (held (loop (low way)))
-       (lead (loop voice)))
+       (lead ,(dub-finale-lead)))
   (if (is kind 'bridge)
     '(lines
-       ,@(if (= into-drop 1) '((out 4 held)) '())
+       ,@(if (= into-drop 1) '(lines (out 4 held)) '(lines))
        (held (loop (low way)))
        (lead (loop (answered voice))))
   (if (is kind 'relief)
     '(lines
-       ,@(if (= into-drop 1) '((out 4 held)) '())
+       ,@(if (= into-drop 1) '(lines (out 4 held)) '(lines))
        (held (moving 0.5 (loop (low way))))
-       (lead (far (half-time voice))))
+       (lead (far (loop (half-time voice)))))
     (if (is how 'alone)
-      (pick '(lines (lead (far voice)))
+      (pick '(lines (lead (leave 4 (far (loop voice)))))
             '(lines (held (leave 4 (loop (low way))))))
     (if (is how 'cut)
       '(lines
+         (drums ,(dub-land 'open '(loop beat)))
+         (sub (loop sub-line))
+         (wub ,(riddim-bounce-8 wpat1 wpat2)))
+    (if (is how 'strip)
+      '(lines
+         (out 16 drums sub)
          (drums (loop beat))
          (sub (loop sub-line))
-         (wub (loop (pulse ,wpat (low (low way))))))
+         (held (leave 4 (loop (low way))))
+         (lead (leave 4 (far (loop voice)))))
       '(lines
          (held (leave 4 (loop (low way))))
-         (lead (far voice))
-         (wind (fall 4)))))))))))))
+         (lead (leave 4 (far (loop voice))))
+         (wind (last 4 (fall 4)))))))))))))))
 
 ; Long hypnotic locked drops, minimal relief.
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
-  (let c-how (pick 'alone 'alone 'fade 'fade 'fade 'cut))
+  (let c-how (pick 'alone 'strip 'strip 'fade 'fade 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 14 16 18))
-  (let d1 (pick 26 30 34))
-  (let d2 (pick 24 28 32))
-  (let d3 (pick 26 30 34))
+  (let d1 (pick 26 30 36))
+  (let d2 (pick 24 26 28))
+  (let d3 (pick 26 32 36))
   (let br (pick 14 16 18))
   (let c-s (pick 14 16 18))
   (pick

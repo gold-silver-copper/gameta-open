@@ -623,7 +623,13 @@ fn filled(ev: &mut Eval, n: &Node, here: &Here) -> R<Node> {
                         out.push(written(x, v.clone())?);
                     }
                 }
-                // (What a written list has after its own word.)
+                // (What a written list has after its own word: with none there,
+                // its first item would be lost and nobody told.)
+                Value::Code(c)
+                    if (c.list().and_then(<[Node]>::first)).is_some_and(|n| n.list().is_some()) =>
+                {
+                    return x.fault("a spliced list begins with a word: (lines ..)");
+                }
                 Value::Code(c) if c.list().is_some() => {
                     out.extend(c.list().unwrap_or_default().iter().skip(1).cloned());
                 }

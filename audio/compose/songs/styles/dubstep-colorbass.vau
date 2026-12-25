@@ -1,44 +1,95 @@
 ; Dubstep — colorbass: radiant major/lydian rich 7th chords, melodic harmonic
-; arpeggiated bass, shimmering upper arps, and uplifting pads inside the drop.
+; arpeggiated bass, varied shimmering upper keys, and uplifting pads inside the drop.
 ;
 ; Hard-section jobs:
-;   drop-1: harmonic bass showcase — melodic chord-following `wub` + `growl`
-;           arpeggiated bass over `beat` + `sub-line` + lush `held`; `lead` & `keys` missing.
-;   drop-2: upper-shimmer turnover — `growl` drops out, drums flip to bright ride
-;           `groove`, `lead (loop voice)` + sparkling 16th `keys` arps take foreground
-;           over warm walking `sub-walk` and gentle gated `wub`.
-;   finale: payoff — full harmonic `wub` + `growl` bass returns TOGETHER with
-;           `lead (loop voice)` + sparkling `keys` arps + lush `held` pads.
+;   drop-1: harmonic bass showcase — evolving call-and-answer between melodic chord-following
+;           `wub` and `growl` over `beat` + rhythmic sub + lush `held`; `lead` & `keys` missing.
+;   drop-2: upper-shimmer turnover — `growl` drops out, bright ride `groove`, `lead (loop voice)`
+;           + varied sparkling `keys` textures over warm rhythmic `sub` and bouncing `wub`
+;           landing immediately on bar 1.
+;   finale: payoff — full evolving harmonic `wub` + `growl` returns TOGETHER with
+;           `lead (loop voice)` + varied `keys` shimmer + lush `held` pads.
 
 (op a-tempo () here (between 144 150))
 
 (op a-key () here
   '(key ,(pick 'd 'eb 'e 'f 'f# 'g 'a) ,(pick 'major 'lydian 'major 'dorian)))
 
+(op color-sub-pat () here
+  (pick "X-------x-------|X-----x---------"
+        "X-----x---------|X-------x---x---"
+        "X-------..x-----|X-----x---------"
+        "X---x-------x---|X-------x-------"
+        "X-----------x---|X-----x---x-----"
+        "X-------x---x---|X-----------x---"
+        (euclid (pick 4 5 6) 16 0)))
+
 (op color-wub-pat () here
   (pick "X---x-x-X---x---|X---x-x-X---x-x-"
         "X--x--x-X--x--x-|X---x---X--x--x-"
         "X---X---x-x-X---|X---X---x-x-x-x-"
+        "X-x-..X-X---x-x-|X-x-..X-X-x-X---"
+        "X---x---X-x-..X-|X---x-x-X---x---"
+        "X--x-x--X---x-x-|X--x-x--X-x-X---"
         (euclid (pick 7 9 11) 16 0)))
 
-; Radiant uplifting singable melody (8 bars, repeated 4-note cell, soaring single peak).
+(op color-half-a () here
+  (pick "X---x-x-........"
+        "X--x--x........."
+        "X-x-X---........"
+        "X---X-x........."))
+
+(op color-half-b () here
+  (pick "........X---x-x-"
+        "........X--x--x-"
+        "........X-x-X---"
+        "........X---X-x-"))
+
+; Varied shimmering upper keys rhythms (breaks the 20/20 nonstop 16th-arp wall).
+(op color-keys-pat () here
+  (pick "X---x-x-..X-x---|X---x-x-X---x---"
+        "X--x--x-X--x----|X--x--x-X---x-x-"
+        "----X-x-..X---x-|----X-x-X-x-x---"
+        "X-x-..x-X-x-..x-|X-x-x-x-X---x---"
+        "X-----x---x---x-|X-----x-X-x-x---"
+        (euclid (pick 5 7 9) 16 (pick 0 1 2))))
+
+(op color-keys-line (kpat1 kpat2) here
+  (pick '(loop (seq (take 4 (pulse ,kpat1 (arp 1/2 (high way))))
+                    (take 4 (skip 4 (pulse ,kpat2 (arp 1/2 (high way)))))))
+        '(loop (seq (take 4 (pulse ,kpat1 (high way)))
+                    (take 4 (skip 4 (pulse ,kpat2 (arp 1/2 (high way)))))))
+        '(loop (seq (take 3 (pulse ,kpat1 (arp 1/2 (high way))))
+                    (take 1 (skip 3 (arp 1/4 (high way))))
+                    (take 3 (skip 4 (pulse ,kpat2 (arp 1/2 (high way)))))
+                    (take 1 (skip 7 (arp 1/4 (high way))))))
+        '(loop (seq (take 4 (pulse ,kpat1 (arp 1/2 (high way))))
+                    (take 4 (skip 4 (pulse ,kpat2 (high way))))))))
+
+; Radiant uplifting breathing melody with varied contour shapes (peak in bar 2, 4, 6, or 8).
 (op color-voice () here
-  (let a (pick '(notes (1 1) (2 1) (3 2) (5 2) (4 1) (3 1))
-               '(notes (3 1) (4 1) (5 2) (3 1) (4 1) (5 2))
-               '(notes (5 3/2) (4 1/2) (3 1) (5 1) (6 2) (5 2))
-               '(notes (1 1) (3 1) (4 1) (5 1) (4 2) (3 2))
-               '(notes (3 2) (5 1) (6 1) (5 2) (4 1) (3 1))))
+  (let a (pick '(notes (1 1) (2 1) (3 2) (- 1) (5 1) (4 1) (3 1))
+               '(notes (3 1) (4 1) (5 2) (- 1) (3 1) (4 1) (5 1))
+               '(notes (5 3/2) (4 1/2) (3 1) (5 1) (6 2) (- 1) (5 1))
+               '(notes (1 1) (3 1) (4 1) (5 1) (- 1) (4 1) (3 2))
+               '(notes (3 2) (5 1) (6 1) (5 1) (- 1) (4 1) (3 1))
+               '(notes (2 1) (3 1) (5 2) (4 1) (3 1) (- 1) (2 1))))
   (let mid (pick 3 4 5))
-  (let b (pick '(notes (5 1) (6 1) (5 1) (4 1) (3 2) (,mid 2))
-               '(notes (3 1) (4 1) (5 2) (6 2) (,mid 2))
-               '(notes (4 1) (5 1) (6 2) (5 2) (,mid 2))
-               '(notes (6 2) (5 1) (4 1) (3 2) (,mid 2))))
-  (let end (pick 1 3 5))
-  (let c (pick '(notes (5 1) (6 1) (7 2) (9 2 hard) (7 1) (,end 1))
-               '(notes (5 1) (7 1) (8 2) (10 2 hard) (7 1) (,end 1))
-               '(notes (6 1) (7 1) (8 2) (10 2 hard) (8 1) (,end 1))
-               '(notes (5 2) (7 2) (9 2 hard) (6 1) (,end 1))))
-  '(tune ,@a ,@b ,@a ,@c))
+  (let b (pick '(notes (5 1) (6 1) (5 1) (4 1) (- 1) (3 1) (,mid 2))
+               '(notes (3 1) (4 1) (5 2) (6 1) (- 1) (,mid 2))
+               '(notes (4 1) (5 1) (6 2) (5 1) (- 1) (,mid 2))
+               '(notes (6 2) (5 1) (4 1) (3 2) (,mid 2))
+               '(notes (4 1) (3 1) (5 2) (4 1) (- 1) (,mid 2))))
+  (let fin (pick 1 3 5))
+  (let c (pick '(notes (5 1) (6 1) (7 1) (9 2 hard) (7 1) (- 1) (,fin 1))
+               '(notes (5 1) (6 1) (8 2 hard) (7 1) (6 1) (,fin 2))
+               '(notes (6 1) (7 1) (8 1) (10 2 hard) (8 1) (6 1) (,fin 1))
+               '(notes (5 2) (7 1) (9 2 hard) (7 1) (6 1) (,fin 1))
+               '(notes (4 1) (6 1) (7 1) (9 2 hard) (6 1) (- 1) (,fin 1))))
+  (pick '(tune ,@a ,@b ,@a ,@c)
+        '(tune ,@a ,@b ,@c ,@a)
+        '(tune ,@a ,@c ,@a ,@b)
+        '(tune ,@c ,@a ,@b ,@a)))
 
 (op color-beat () here
   '(grid
@@ -52,9 +103,41 @@
     (snare ,(snares 'half))
     (ride "X-x-X-x-X-x-X-x-")))
 
+; Bright driving finale kit (distinct kicks, snares, and open hats from drop-1).
+(op color-fin-beat () here
+  '(grid
+    (kick ,(kicks (pick 3 4) 'half))
+    (snare ,(snares 'half))
+    (open ,(pick "--x---x---x---x-" "X---x---X---x---" "----x---..x-x---"))
+    (hats ,(ticks))))
+
+(op color-fill () here
+  (pick '(grid (kick "X---X---X-------") (snare "--------X---X-XX") (hats "x-x-x-x-x-x-x---"))
+        '(grid (kick "X-----x-X-------") (snare "--------X-x-XXXX") (ride "X-x-X-x---------"))
+        '(grid (kick "X---X-----x-----") (snare "--------X---XxXX") (hats "x-x-x-x---------"))))
+
+; Evolving 8-bar harmonic colorbass wub (chord-arp call on bars 1 & 3, half-bar trade 5-6, push 7).
+(op color-wub-duel (wpat1 wpat2 ha) here
+  '(loop (seq (take 1 (pulse ,wpat1 (arp 1/2 (low (low way)))))
+              (rest 4)
+              (take 1 (skip 2 (pulse ,wpat1 (arp 1/2 (low (low way))))))
+              (rest 4)
+              (take 1 (skip 4 (pulse ,ha (arp 1/2 (low (low way))))))
+              (take 1 (skip 5 (pulse ,ha (arp 1/2 (low (low way))))))
+              (take 1 (skip 6 (pulse ,wpat2 (arp 1/2 (low (low way))))))
+              (rest 4))))
+
 (op themes (bpm) here
   (let way (progress rich))
   (let way2 (progress rich other))
+  (let spat1 (color-sub-pat))
+  (let spat2 (color-sub-pat))
+  (let w1 (color-wub-pat))
+  (let w2 (color-wub-pat))
+  (let g1 (color-wub-pat))
+  (let g2 (color-wub-pat))
+  (let ha (color-half-a))
+  (let hb (color-half-b))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -66,10 +149,17 @@
     (phrase other-answer ,(low-riff answer other))
     (phrase beat ,(color-beat))
     (phrase groove ,(color-groove))
-    (phrase sub-line (roots (low (low (low way)))))
-    (phrase other-sub-line (roots (low (low (low other-way)))))
+    (phrase fin-beat ,(color-fin-beat))
+    (phrase sub-line (pulse ,spat1 (roots (low (low (low way))))))
+    (phrase other-sub-line (pulse ,spat1 (roots (low (low (low other-way))))))
+    (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
+    (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
     (phrase sub-walk (bottom (low (low (low way)))))
-    (phrase other-sub-walk (bottom (low (low (low other-way)))))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(color-wub-duel w1 w2 ha))
+    (phrase other-wub-1 ,(reword (color-wub-duel w1 w2 ha) (way other-way)))
+    (phrase growl-1 ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) g1 g2 hb))
+    (phrase other-growl-1 ,(dub-reply-8 (dub-a1 'other-answer) (dub-a2 'other-answer) g1 g2 hb))))
 
 (op a-band (bpm) here
   '(players
@@ -87,107 +177,126 @@
       (pan ,(pick 0.3 -0.3 0.4 -0.4)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
     (wind noise (level ,(between -8 -5)) (room ,(between -14 -8)))))
 
-; Pre-drop gaps: shimmering solo held swell (~45%), sparkling solo keys arp (~35%), or crisp stop (~20%).
+; Escalating uplifting 4-bar colorbass build into shimmering solo pad, solo keys, or crisp dead stop.
 (op color-build () here
   (let gap (pick 'held 'held 'keys 'keys 'dead))
+  (let cutb (pick 2 4))
+  (let b2 '(grid (kick "X---X---X---X---") (snare "----X-------X---") (hats "x-x-x-x-x-x-x-x-")))
+  (let b3 '(grid (kick "X---X---X-x-X-x-") (snare "X-x-X-x-XxXxXXXX") (hats "x-x-x-x-x-x-x-x-")))
+  (let b4 '(grid (kick "X-x-X-x---------") (snare "XXXXXXXXXXXXXXXX")))
   (if (is gap 'dead)
     '(lines
-       (breath 2)
-       (drums (on 2 3 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
+       (breath ,cutb)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
        (held (moving 0.8 (loop way)))
        (wind (last 4 (rise 4))))
   (if (is gap 'keys)
     '(lines
-       (out 4 drums sub)
-       (drums (on 2 3 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
-       (keys (loop (arp 1/4 (high way)))))
+       (out 4 drums held)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 4))
+       (held (build 4 (loop way)))
+       (keys (at 4 (take 1 (arp 1/4 (high way))))))
     '(lines
-       (out 4 drums sub)
-       (drums (on 2 3 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
+       (out 4 drums)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 4))
        (held (moving 0.9 (loop way)))))))
 
 (op plays (kind how into-drop) here
-  (let wpat (color-wub-pat))
+  (let wpat1 (color-wub-pat))
+  (let wpat2 (color-wub-pat))
+  (let gpat1 (color-wub-pat))
+  (let gpat2 (color-wub-pat))
+  (let kpat1 (color-keys-pat))
+  (let kpat2 (color-keys-pat))
+  (let ha (color-half-a))
+  (let hb (color-half-b))
   (if (is kind 'open)
     (if (is how 'alone)
-      (pick '(lines (keys (loop (arp 1/2 (high way)))))
+      (pick '(lines (keys (loop (pulse ,kpat1 (arp 1/2 (high way))))))
             '(lines (held (build 4 (loop way))))
             '(lines (lead (far (loop voice)))))
     (if (is how 'cold)
       '(lines
-         (drums (loop beat))
+         (drums ,(dub-land 'crash '(loop beat)))
          (sub (loop sub-line))
-         (wub (loop (pulse ,wpat (arp 1/2 (low (low way))))))
-         (keys (loop (arp 1/2 (high way)))))
+         (wub ,(color-wub-duel wpat1 wpat2 ha))
+         (keys (loop (pulse ,kpat1 (arp 1/2 (high way))))))
       '(lines
          (held (build 4 (loop way)))
-         (keys (loop (arp 1/2 (high way))))
+         (keys (loop (pulse ,kpat1 (arp 1/2 (high way)))))
          (lead (far (loop voice))))))
   (if (is kind 'build)
     (color-build)
   (if (is kind 'drop-1)
-    ; Job 1: harmonic bass showcase — melodic chord-following wub + growl arps + held; lead & keys missing.
+    ; Job 1: harmonic bass showcase — evolving wub/growl call-and-answer + held; lead & keys missing.
     '(lines
-       (drums (loop beat))
-       (sub (loop sub-line))
-       (wub (loop (pulse ,wpat (arp 1/2 (low (low way))))))
-       (growl (loop (pulse "x-x-x-x-x-x-x-x-" (low (low call)))))
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop beat)) ,(color-fill)))))
+       (sub ,(dub-sub-8 'sub-line 'sub-alt))
+       (wub wub-1)
+       (growl growl-1)
        (held (moving 0.7 (loop way))))
   (if (is kind 'drop-2)
-    ; Job 2: upper-shimmer turnover — growl out, ride groove, lead + sparkling 16th keys arps over sub-walk.
+    ; Job 2: upper-shimmer turnover — growl out, ride groove, bouncing wub lands bar 1 + varied keys + lead.
     '(lines
-       (drums (loop groove))
-       (sub (loop sub-walk))
-       (wub (loop (pulse "x.x.x.x.x.x.x.x." (low (low answer)))))
-       (keys (loop (arp 1/4 (high way))))
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop groove)) ,(color-fill)))))
+       (sub ,(dub-sub-8 'sub-alt 'sub-walk))
+       (wub (loop (seq (pulse ,wpat1 ,(dub-c1 'call))
+                       (pulse ,wpat1 ,(dub-a1 'answer))
+                       (pulse ,wpat2 ,(dub-c2 'call))
+                       (bend -5 (pulse ,wpat2 ,(dub-a2 'answer))))))
+       (keys ,(color-keys-line kpat1 kpat2))
        (lead (loop voice)))
   (if (is kind 'finale)
-    ; Job 3: payoff — melodic wub + growl bass return WITH lead + sparkling keys arps + lush held pad.
+    ; Job 3: payoff — distinct driving fin-beat, sub-alt->sub-walk, radiant high held, lifted lead, keys & duel.
     '(lines
-       (drums (on 3 4 (again 1/8) (loop beat)))
-       (sub (loop sub-line))
-       (wub (loop (pulse ,wpat (arp 1/2 (low (low way))))))
-       (growl (loop (pulse "x-x-x-x-x-x-x-x-" (low (low answer)))))
-       (held (moving 0.8 (loop way)))
-       (keys (loop (arp 1/4 (high way))))
-       (lead (loop voice)))
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop fin-beat)) ,(color-fill)))))
+       (sub ,(dub-sub-8 'sub-alt 'sub-walk))
+       (wub ,(color-wub-duel wpat2 wpat1 ha))
+       (growl ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) gpat2 gpat1 hb))
+       (held (high (moving 0.8 (loop way))))
+       (keys ,(color-keys-line kpat2 kpat1))
+       (lead ,(dub-finale-lead)))
   (if (is kind 'bridge)
     '(lines
-       ,@(if (= into-drop 1) '((out 4 held)) '())
+       ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
        (held (loop way))
-       (keys (loop (arp 1/2 (high way))))
+       (keys (loop (pulse ,kpat1 (arp 1/2 (high way)))))
        (lead (loop (answered voice))))
   (if (is kind 'relief)
     '(lines
-       ,@(if (= into-drop 1) '((out 4 held)) '())
+       ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
        (held (moving 0.5 (loop way)))
-       (keys (loop (arp 1 (high way))))
-       (lead (far (half-time voice))))
+       (keys (loop (pulse ,kpat2 (high way))))
+       (lead (far (loop (half-time voice)))))
     (if (is how 'alone)
-      (pick '(lines (keys (leave 4 (loop (arp 1/2 (high way))))))
-            '(lines (lead (far voice))))
+      (pick '(lines (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way)))))))
+            '(lines (lead (leave 4 (far (loop voice))))))
     (if (is how 'cut)
       '(lines
+         (drums ,(dub-land 'crash '(loop beat)))
+         (sub (loop sub-line))
+         (wub ,(color-wub-duel wpat1 wpat2 ha))
+         (keys (loop (pulse ,kpat1 (arp 1/2 (high way))))))
+    (if (is how 'strip)
+      '(lines
+         (out 16 drums sub)
          (drums (loop beat))
          (sub (loop sub-line))
-         (keys (loop (arp 1/4 (high way))))
-         (lead (loop voice)))
+         (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way))))))
+         (held (leave 4 (loop way))))
       '(lines
          (held (leave 4 (loop way)))
-         (keys (leave 4 (loop (arp 1/2 (high way)))))
-         (lead (far voice)))))))))))))
+         (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way))))))
+         (lead (leave 4 (far (loop voice))))))))))))))))
 
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
-  (let c-how (pick 'alone 'alone 'fade 'fade 'fade 'cut))
+  (let c-how (pick 'alone 'strip 'strip 'fade 'fade 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 16 20 24))
-  (let d1 (pick 18 22 26))
-  (let d2 (pick 18 22 26))
-  (let d3 (pick 20 24 28))
+  (let d1 (pick 22 24 26))
+  (let d2 (pick 16 22 26))
+  (let d3 (pick 24 26 28))
   (let br (pick 16 20 24))
   (let c-s (pick 14 18 20))
   (pick
