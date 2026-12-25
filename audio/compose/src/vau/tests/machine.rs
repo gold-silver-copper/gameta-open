@@ -388,3 +388,17 @@ fn a_shorter_bar_keeps_the_edit_at_its_end() {
         }
     }
 }
+
+/// A written list spliced into another leaves its first word behind; one
+/// that begins with no word is refused, not robbed of its first line.
+#[test]
+fn a_spliced_list_begins_with_a_word() {
+    let text = |list: &str| {
+        format!(
+            "(op more () here '(ways ,@'{list}))\n(song t (players (lead cello)) (section 2 full (lead (hold (count (more))))))"
+        )
+    };
+    assert!(crate::vau::song("page", &text("(lines (a 1) (b 2))"), books::shelf).is_ok());
+    let e = crate::vau::song("page", &text("((a 1) (b 2))"), books::shelf).unwrap_err();
+    assert!(e.said.contains("begins with a word"), "{e}");
+}
