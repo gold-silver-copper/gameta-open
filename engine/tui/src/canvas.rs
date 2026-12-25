@@ -140,6 +140,19 @@ impl Canvas {
         };
     }
 
+    /// Each cell pushed off its place by what `push` says of its column and
+    /// row ([`Tui::nudge`](crate::Tui::nudge)).
+    pub fn nudge(&mut self, push: impl Fn(u16, u16) -> [i32; 2]) {
+        let Gfx::Gpu(gfx) = &mut self.gfx else { return };
+        let tui = gfx.3.backend_mut();
+        let [cols, rows] = tui.grid.size();
+        for y in 0..rows {
+            for x in 0..cols {
+                tui.nudge(x, y, push(x, y));
+            }
+        }
+    }
+
     /// The frame laid out ([`Canvas::cells`]) is shown. With a GPU,
     /// `paint` first draws in pixels under and over the text (given the
     /// pixels of any area of cells, and the two paints, the one under

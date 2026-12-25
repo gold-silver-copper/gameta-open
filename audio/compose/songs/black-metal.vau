@@ -1,57 +1,31 @@
-; Black metal.
+; Black metal. A song is one of its kinds, drawn: the kind writes its
+; tempo, metre, key, chords, tune and riffs, its band, what each of them
+; plays in each of its scenes and who listens to whom, and the order of the
+; scenes (its own, or unfolded). What every kind keeps: the tune picked as
+; fast as a wrist goes (`sung`, `tremolo`) against drums that alternate,
+; guitars wherever it is hottest, and a closed walk of keys.
 (use "craft")
+(use "stage")
+(use "black-metal-styles")
+(use (join 'black-metal style))
 (op a-name () here
   (title (frost night wolf ember pale northern starless grave funeral raven tarn)
          (cathedral winds moon forest throne ashes hymn mountain dawn oath mere)))
-(op a-blast () here
-  '(grid (kick ,(pick "x-x-x-x-x-x-x-x-" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-xxx-xx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-")) (,(pick 'ride 'china 'hats) ,(pick "X-o-x-o-X-o-x-o-" "X---x---X---x---")) (crash "X---------------|----------------|----------------|----------------")))
 (op write () here
-  (let way (progress))
-  (let meter (pick 1 1 1 3/4))
-  (let way2 (progress other))
-  (let size 4)
-  (let bpm (pick (between 150 172) (between 172 192)))
-  (let wide (pick 0.25 0.4 0.55 0.7))
+  (let meter (a-meter))
+  (let bpm (a-tempo))
+  (let all (sections bpm meter))
   '(page
-    (phrase way ,way)
-    (phrase theme ,(invent way (pick 'plain 'broad)))
-    (phrase other-way ,way2)
-    (phrase other-theme ,(invent way2 (pick 'plain 'broad)))
-    (phrase blast ,(a-blast))
-    (phrase march ,(a-stomp))
-    (phrase groove ,(a-groove))
-    ; The tune itself, picked as fast as a wrist goes.
-    (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
-    (phrase other-sung (pulse "xxxxxxxxxxxxxxxx" other-theme))
-    (phrase tremolo (pulse ,(picked) way))
-    (phrase other-tremolo (pulse ,(picked) other-way))
+    ,@(themes)
     (song ,(a-name)
+      (style ,style)
       (bpm ,bpm)
-      (key ,(pick 'e 'f 'd 'f# 'g 'c#) ,(pick 'minor 'harmonic 'phrygian 'dorian))
+      ,(a-key)
       (seed ,(between 1 9999))
-      (hall ,(pick 2.6 3.5 4.5 5.5) 1.6)
-      (press ,(pick 2 1.0 2.5) ,(pick 0.3 0.15 0.42))
+      ,@(a-room)
       (tether ,(/ (between 48 100) 100) ,(/ (between 12 28) 100))
       (meter ,meter)
       (slows ,(pick 0 0 1))
       ,(a-world)
-      (players
-        (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (feet 2) (room ,(between -14 -7)))
-        (guitars ,(hire 'scooped 'guitar 'baritone) (level 4) (pan ,(- 0 wide)) (room -11))
-        (wall ,(hire 'thall 'sludge 'scooped) (level ,(between -3 1)) (pan ,wide) (room -14))
-        (bass bassgtr (level 4))
-        (bow ,(hire 'cello 'viola 'cello 'horn 'violin) (level 3) (pan ,(pick 0 0 0.2 -0.2)) (room ,(between -15 -3)))
-        (upper ,(hire 'violin 'viola 'lead-guitar 'clarinet) (level ,(between -1 3)) (pan ,(pick 0.2 -0.2 0)) (room -7))
-        (held ,(hire 'pipe-pad 'horn 'trombone 'choir-pads 'viola 'dark-pads 'pipes) (level ,(between -6 -2)) (room -6)))
-      ,@(unfold (floor (/ (pick 88 96 104) meter)) size (* 2 size)
-        ; Two different ways to move, so that every song switches in its own.
-        (walk ,@(pick '(moves (1 0) (2 1)) '(moves (2 0) (1 1)) '(moves (3 0) (1 1)) '(moves (0 1) (3 1)) '(moves (1 0) (3 0))
-                      '(moves (2 0) (3 1)) '(moves (0 1) (2 1)) '(moves (2 0) (3 0)) '(moves (1 0) (3 1)) '(moves (3 0) (2 1)) '(moves (1 0) (2 0))))
-        (bridge (way other-way) (theme other-theme) (sung other-sung) (tremolo other-tremolo))
-        (0.34 drums (loop blast) (loop march) (half-time (loop blast)) (loop groove) (loop (seq (take 3 blast) (take 1 march))))
-        (0.3 guitars (loop sung) (loop (par sung (pulse "X-x-x-x-X-x-x-x-" (low (roots way))))) (loop (seq (take 4 sung) (take 4 tremolo))) (loop tremolo) (loop (arp 1/2 way)) (loop (arp 1/4 way)) (loop (high tremolo)) (loop (seq (take 2 tremolo) (take 2 (high tremolo)))) (loop (canon 1 7 (arp 1/2 way))) (loop (pulse ,(euclid (pick 9 11 13) 16 0) way)) (loop (phase ,(pick 11 13) 16 0 way)) (moving 0.6 (loop tremolo)))
-        (0.55 wall (loop (low tremolo)) (loop (low sung)) (loop (seq (rest 8) (take 2 (skip 2 sung)))) (loop (pulse "X---------------" (low way))) (loop (pulse ,(euclid 5 16 0) (low way))) (loop (pulse "X-----x-X---x-x-" (low way))) (loop (low way)) (loop (pulse ,(euclid (pick 3 7 9) 16 0) (low way))) (loop (phase ,(pick 5 7) 16 0 (low way))) (loop (low tremolo)))
-        (0.45 bass (loop (pulse "x-x-x-x-x-x-x-x-" (roots (low (low way))))) (loop (bottom (low (low way)))) (loop (pulse ,(euclid (pick 5 7 9 11) 16 0) (roots (low (low way))))) (loop (pulse ,(pick "X-xxX-xxX-xxX-xx" "X---x-x-X---x-x-" "X-----x-----x---") (roots (low (low way))))) (loop (alive ,(pick 90 150) ,(between 1 900) (roots (low (low way))))))
-        (0.2 bow (loop theme) (loop (seq (take 4 theme) (rest 16))) (loop (low theme)) (loop (canon ,(pick 1/2 1 3/2) ,(pick -12 12) theme)) (loop (wander ,(pick 1 2 3) theme)) (loop (pulse ,(euclid (pick 5 7 9 11) 16 0) theme)) (loop (tide theme)) (loop (par theme (after ,(pick 2 4) (far theme)))) (loop (mirror theme)) (loop (backwards theme)) (loop (half-time theme)) (loop (canon ,(pick 1 3/2 2) ,(pick -5 7) theme)) (loop (answered theme)))
-        (0.76 upper (loop (high theme)) (loop (far (high theme))) (loop (canon ,(pick 1/2 1 3/2) ,(pick -12 12) (high theme))) (loop (wander ,(pick 1 2 3) (high theme))) (loop (pulse ,(euclid (pick 5 7 9 11) 16 0) (high theme))) (loop (tide (high theme))) (loop (par (high theme) (after ,(pick 2 4) (far (high theme))))) (loop (mirror (high theme))) (loop (backwards (high theme))) (loop (half-time (high theme))) (loop (canon ,(pick 1 3/2 2) ,(pick -5 7) (high theme))) (loop (answered (high theme))))
-        (0.24 held (loop way) (loop (low way)) (moving 0.6 (loop (low way))) (loop way) (moving ,(pick 0.3 0.5 0.9) (loop (low way))) (loop (pulse ,(euclid (pick 3 4 5 6 7 9) 16 (pick 0 0 1 2)) (low way))) (loop (pulse ,(pick "X---------------|--------X-------" "X-------X---X---" "X-----------X---") way)) (loop (phase ,(pick 3 7 9) 16 0 (low way))))))))
+      ,(a-band)
+      ,@all)))

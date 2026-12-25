@@ -192,6 +192,18 @@ pub struct Page {
     pub chords: Vec<(f64, String)>,
     /// The players, in the order they are first heard: an ink each.
     pub players: Vec<String>,
+    /// What is struck and sung, in time, and by whom.
+    pub beats: Vec<Beat>,
+    /// The lowest and the highest note of each player.
+    pub reach: Vec<(f32, f32)>,
+}
+
+/// A stroke or a note of player `ink` at bar `at`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Beat {
+    pub at: f64,
+    pub ink: u8,
+    pub what: compose::vau::Sound,
 }
 
 impl Default for Page {
@@ -210,6 +222,8 @@ impl Default for Page {
             sections: Vec::new(),
             chords: Vec::new(),
             players: Vec::new(),
+            beats: Vec::new(),
+            reach: Vec::new(),
         }
     }
 }
@@ -286,6 +300,24 @@ impl Page {
             })
             .collect();
         let chords = song_chords(&piece.page, meter);
+        let beats: Vec<Beat> = (piece.beats.iter())
+            .filter_map(|b| {
+                let ink = players.iter().position(|p| *p == b.who)?;
+                Some(Beat {
+                    at: b.at / meter,
+                    ink: u8::try_from(ink).ok()?,
+                    what: b.what,
+                })
+            })
+            .collect();
+        let mut reach = vec![(f32::MAX, f32::MIN); players.len()];
+        for b in &beats {
+            if let (compose::vau::Sound::Note(p), Some(r)) =
+                (b.what, reach.get_mut(usize::from(b.ink)))
+            {
+                *r = (r.0.min(p), r.1.max(p));
+            }
+        }
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
@@ -300,6 +332,8 @@ impl Page {
             sections,
             chords,
             players,
+            beats,
+            reach,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {

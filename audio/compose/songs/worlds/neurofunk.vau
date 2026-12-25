@@ -129,7 +129,7 @@
   (if (is kind 'assault)
     '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (pulse (struck snare (their drums)) (loop (roots (low (low way))))))))
   (if (is kind 'relief)
-    '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))) (lead (far (take 4 theme))))
+    '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))) (lead (loop (far theme))))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (keys (loop (phase 3 16 0 (roots (low (low way)))))) (pad (loop (low way))) (lead (far theme)))
   (if (is kind 'finale)

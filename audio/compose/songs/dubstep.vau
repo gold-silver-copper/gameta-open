@@ -1,50 +1,84 @@
 ; Dubstep.
 (use "craft")
+(use "dubstep-styles")
+(use (join 'style-dubstep dialect))
 (op a-name () here
   (title (deep sub iron dread low heavy dark concrete midnight sunken blunt)
          (pressure tongue engine council ritual levels jaw cavern warning current treaty)))
+
+; ---- Shared dubstep form walker ----
+; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
+; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,
+; `bridge`, `relief`, `close`.
+; Every drop (`drop-1`, `drop-2`, `finale`) preceded by a non-drop section gets
+; a real pre-drop gap (`>= 2` beats with 0 players or 1 quiet non-drum/non-bass
+; player). Base heats are multiples of 0.10 with non-multiple-of-5 hundredths
+; jitter so heat always prints as a decimal (never `1/2` or `3/4`).
+(op dub-bars (kind secs bpm) here
+  (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
+  (if (is kind 'build) 4 (* 2 (if (< steps 4) 4 steps))))
+
+(op dub-role (kind how) here
+  (if (is kind 'open) 'open
+  (if (is kind 'close) 'close
+  (if (is kind 'build) 'rise
+  (if (is kind 'relief) 'still
+  (if (is kind 'bridge) 'quiet
+    'full))))))
+
+(op dub-heat (kind how) here
+  (if (is kind 'open) (if (is how 'cold) 0.7 0.4)
+  (if (is kind 'close) (if (is how 'cut) 0.8 0.3)
+  (if (is kind 'build) 0.5
+  (if (is kind 'relief) 0.3
+  (if (is kind 'bridge) 0.4
+    0.9))))))
+
+(op dub-section (kind how secs on-chords bpm into-drop) here
+  (let bars (dub-bars kind secs bpm))
+  (let raw (plays kind how into-drop))
+  (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
+  (let all '(lines ,@raw ,@air))
+  (let jitter (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100))
+  (let warmth (+ (dub-heat kind how) jitter))
+  '(section ,bars ,(dub-role kind how) ,warmth (over ,on-chords)
+     ,@(if (is on-chords 'way) all
+         (reword all (way other-way) (voice other-voice)
+                     (call other-call) (answer other-answer)
+                     (sub-line other-sub-line) (sub-walk other-sub-walk)))))
+
+(op dub-walk (all k on-chords bpm) here
+  (if (< (count all) k) '(sections)
+    (dub-next all k (nth all k) on-chords bpm)))
+
+(op dub-next (all k one on-chords bpm) here
+  (let kind (nth one 1))
+  (let how (nth one 2))
+  (let secs (eval (nth one 3) here))
+  (let next-kind (if (< k (count all)) (nth (nth all (+ k 1)) 1) 'close))
+  (let next-drop (if (is next-kind 'drop-1) 1 (if (is next-kind 'drop-2) 1 (if (is next-kind 'finale) 1 0))))
+  (let cur-drop (if (is kind 'drop-1) 1 (if (is kind 'drop-2) 1 (if (is kind 'finale) 1 0))))
+  (let into-drop (if (= cur-drop 0) next-drop 0))
+  (let now-on (if (is kind 'bridge) 'other-way on-chords))
+  (let later-on (if (is how 'gone) 'other-way on-chords))
+  '(sections ,(dub-section kind how secs now-on bpm into-drop)
+     ,@(dub-walk all (+ k 1) later-on bpm)))
+
+(op dub-scenes (bpm) here (dub-walk (form) 1 'way bpm))
+
 (op write () here
-  (let way (progress))
-  (let way2 (progress other))
-  (let size (pick 4 4 4 8))
-  (let bpm (between 136 150))
+  (let bpm (a-tempo))
   '(page
-    (phrase way ,way)
-    (phrase voice ,(invent way (pick 'plain 'broad)))
-    (phrase other-way ,way2)
-    (phrase other-voice ,(invent way2 (pick 'plain 'quick 'broad)))
-    (phrase beat (grid (kick ,(kicks (pick 2 2 3) 'half)) (snare ,(snares 'half)) (ghost ,(cells 18 16 2 (between 1 900))) (hats ,(ticks))))
-    (phrase groove ,(groove-of 'half))
-    (phrase call ,(low-riff call))
-    (phrase answer ,(low-riff answer))
-    (phrase other-call ,(low-riff call other))
-    (phrase other-answer ,(low-riff answer other))
+    (phrase song-bpm ,bpm)
+    ,@(themes bpm)
     (song ,(a-name)
+      (style ,dialect)
       (bpm ,bpm)
-      (key ,(pick 'f 'e 'g 'd 'eb 'f#) ,(pick 'minor 'phrygian 'harmonic 'dorian))
+      ,(a-key)
       (seed ,(between 1 9999))
       (hall ,(pick 1.8 2.6 3.4 4.2) 1.2)
       (press ,(pick 3 2.0 3.5) ,(pick 0.35 0.17 0.49))
       (slows ,(pick 0 0 0 1))
       ,(a-world)
-      (players
-        (drums ,(pick 'tight-kit 'kit 'tr909) (level 12) (afterimage ,(/ (between 38 94) 100)) ,(some-skins) (room -16))
-        ,(a-drummer tape bpm -5)
-        (sub long-808 (level 6))
-        (wub ,(pick 'deep-bass 'wobble 'riddim-bass) (level 9) (cut 80))
-        (growl ,(pick 'tearout-bass 'brostep-bass 'colorbass-bass) (level 7) (cut 100) (room -22))
-        (lead ,(hire 'picked-lead 'cello 'lead-guitar 'clean 'epiano 'violin 'viola) (level 1) (pan ,(pick 0 0 0.15 -0.15 0.3 -0.3)) (room ,(between -16 -4)) (echo ,(between -28 -12)))
-        (held ,(hire 'dark-pads 'darkpad 'pad 'air-pads 'pipe-pad 'tonewheels 'cello) (level ,(between -6 -2)) (room -7))
-        (keys ,(hire 'tonewheels 'pipes 'grand 'clean-keys) (level ,(between -5 -1)) (pan ,(pick 0.25 -0.25 0.5 -0.45)) (room -9) (echo -14))
-        (wind noise (level -6) (room -12)))
-      ,@(unfold (pick 72 80 88) size (* 2 size)
-        (bridge (way other-way) (voice other-voice) (call other-call) (answer other-answer))
-        (0.4 drums (loop beat) (loop (seq (take 2 beat) (take 2 groove))) (loop (ring ,(between 0 13) beat)) (loop (grid (kick ,(euclid (pick 3 5 7) 32 0)) (snare "--------X-------") (hats ,(euclid (pick 5 7 9 11) 16 (between 0 3))))))
-        (0.72 tape (loop (ring ,(between 0 13) groove)) (loop (seq (rest 12) (mangle 1 groove))) (mangle 0.7 groove))
-        (0.5 sub (loop (bottom (low (low (low way))))) (loop (pulse ,(pick "X-----------x---|X---------------" "X-----x---------|X-----------x---" "X---------------|--------X-----x-") (roots (low (low (low way)))))) (loop (pulse ,(euclid (pick 3 5) 32 0) (roots (low (low (low way)))))) (loop (bend ,(pick -12 -5 7) (roots (low (low (low way)))))))
-        (0.58 wub (loop (free (low (low (low call))))) (loop (free (low (low (low (seq (take 1 (phase ,(pick 3 5 7 9 11) 16 ,(between 0 7) (tune (1 4)))) (rest 4))))))) (loop (free (low (low (low (seq (take 1 (alive ,(pick 90 110) ,(between 1 900) (tune (1 ,(pick 2 3)) (2 2)))) (rest 4))))))))
-        (0.64 growl (loop (free (low (low answer)))) (loop (free (low (low (wander 1 answer))))) (loop (free (low (low (seq (skip 1 answer) (rest 4)))))))
-        (0.2 lead (loop voice) (loop (seq (take 4 voice) (rest 16))) (loop (far voice)) (loop (canon ,(pick 1/2 1 3/2) ,(pick -12 12) voice)) (loop (wander ,(pick 1 2 3) voice)) (loop (pulse ,(euclid (pick 5 7 9 11) 16 0) voice)) (loop (tide voice)) (loop (par voice (after ,(pick 2 4) (far voice)))) (loop (mirror voice)) (loop (backwards voice)) (loop (half-time voice)) (loop (canon ,(pick 1 3/2 2) ,(pick -5 7) voice)) (loop (answered voice)))
-        (0.22 held (loop (low way)) (moving 0.7 (loop way)) (loop way) (moving ,(pick 0.3 0.5 0.9) (loop (low way))) (loop (pulse ,(euclid (pick 3 4 5 6 7 9) 16 (pick 0 0 1 2)) (low way))) (loop (pulse ,(pick "X---------------|--------X-------" "X-------X---X---" "X-----------X---") way)) (loop (phase ,(pick 3 7 9) 16 0 (low way))))
-        (0.3 keys (loop (arp 1/2 way)) (loop (arp 1 way)) (loop (phase 3 16 0 way)) (loop (arp ,(pick 1/4 3/4 3/2 2) way)) (loop (phase ,(pick 7 9 11) 16 0 way)) (loop (pulse ,(euclid (pick 3 4 5 6 7 9) 16 (pick 0 0 1 2)) way)) (loop (high (arp 1/2 way))) (loop (canon ,(pick 1/2 1 3/4) 12 (arp 1 way))))
-        (0.6 wind (last 4 (rise 4)) (last 2 (rise 2)) (fall ,(pick 1 2 4)))))))
+      ,(a-band bpm)
+      ,@(dub-scenes bpm))))

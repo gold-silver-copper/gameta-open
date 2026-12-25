@@ -32,6 +32,12 @@ pub trait App {
     /// The screen, drawn in cells.
     fn draw(&mut self, frame: &mut Frame);
 
+    /// How far the cell in this column and row is drawn off its place this
+    /// frame, in eighths of a dot, across and down.
+    fn nudge(&self, _x: u16, _y: u16) -> [i32; 2] {
+        [0, 0]
+    }
+
     /// What it draws in pixels under the text and over it; `px` is the
     /// pixel rect of cells.
     fn under(&self, _px: &dyn Fn(Rect) -> gpu::Rect, _paint: &mut Paint) {}
@@ -90,6 +96,7 @@ impl<A: App> Game for Shell<A> {
         let app = &mut self.app;
         self.canvas.cells(|f| app.draw(f));
         let app = &self.app;
+        self.canvas.nudge(|x, y| app.nudge(x, y));
         self.canvas.present(ctx, |px, under, over| {
             app.under(px, under);
             app.over(px, over);

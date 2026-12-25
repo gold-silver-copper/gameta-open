@@ -78,7 +78,8 @@ fn dim(fg: u32, bg: u32) -> u32 {
 }
 
 /// A cell on the GPU: its glyph's slot (low 16 bits) and marks, its text
-/// colour, its background, and a spare word.
+/// colour, its background, and how far it is pushed off its place (see
+/// [`Grid::nudge`]: the low byte across, the next down).
 pub type Word = [u32; 4];
 pub const UNDERLINED: u32 = 1 << 16;
 pub const CROSSED_OUT: u32 = 1 << 17;
@@ -127,6 +128,21 @@ pub struct Grid {
     dirty: Vec<[u16; 2]>,
     /// The rows that may have changed cells: first and one past the last.
     touched: [u16; 2],
+    /// How many cells are pushed off their places.
+    pushed: usize,
+}
+
+/// The furthest a cell is pushed, across and down, in eighths of a dot: its
+/// own size, so what reaches a pixel is in a cell beside it at the most.
+pub const FURTHEST: [i32; 2] = [CELL[0] as i32 * 8, CELL[1] as i32 * 8];
+
+/// A push as a cell holds it.
+fn push_word(by: [i32; 2]) -> u32 {
+    let [x, y] = [
+        by[0].clamp(-FURTHEST[0], FURTHEST[0]) as i8,
+        by[1].clamp(-FURTHEST[1], FURTHEST[1]) as i8,
+    ];
+    u32::from_le_bytes([x.to_le_bytes()[0], y.to_le_bytes()[0], 0, 0])
 }
 
 impl Grid {
@@ -142,6 +158,7 @@ impl Grid {
             words: Vec::new(),
             dirty: Vec::new(),
             touched: [0; 2],
+            pushed: 0,
         }
     }
 
@@ -197,6 +214,7 @@ impl Grid {
             self.words.clear();
             self.words
                 .resize(usize::from(cols) * usize::from(rows), self.blank());
+            self.pushed = 0;
             self.dirty.resize(usize::from(rows), [0; 2]);
             self.touch_all();
         }
@@ -263,7 +281,38 @@ impl Grid {
         }
     }
 
-    fn set(&mut self, x: u16, y: u16, word: Word) {
+    /// Draws cell (`x`, `y`), its letter and its background, `by` eighths
+    /// of a dot off its place, across and down (no further than
+    /// [`FURTHEST`]), until it is pushed elsewhere: what is written in it
+    /// next is drawn there too. A cell already there is not sent again.
+    pub fn nudge(&mut self, x: u16, y: u16, by: [i32; 2]) {
+        if x >= self.cols || y >= self.rows {
+            return;
+        }
+        let at = usize::from(y) * usize::from(self.cols) + usize::from(x);
+        let (Some(&[glyph, fg, bg, was]), to) = (self.words.get(at), push_word(by)) else {
+            return;
+        };
+        if was == to {
+            return;
+        }
+        self.pushed = self.pushed.saturating_sub(usize::from(was != 0)) + usize::from(to != 0);
+        self.put_word(x, y, [glyph, fg, bg, to]);
+    }
+
+    /// Whether any cell is off its place.
+    pub fn moving(&self) -> bool {
+        self.pushed > 0
+    }
+
+    /// `word` in its cell, wherever the cell is pushed to.
+    fn set(&mut self, x: u16, y: u16, [glyph, fg, bg, _]: Word) {
+        let at = usize::from(y) * usize::from(self.cols) + usize::from(x);
+        let to = self.words.get(at).map_or(0, |w| w[3]);
+        self.put_word(x, y, [glyph, fg, bg, to]);
+    }
+
+    fn put_word(&mut self, x: u16, y: u16, word: Word) {
         if x >= self.cols || y >= self.rows {
             return;
         }
@@ -351,6 +400,7 @@ impl Grid {
     pub fn clear(&mut self) {
         let blank = self.blank();
         self.words.fill(blank);
+        self.pushed = 0;
         self.touch_all();
     }
 
@@ -393,5 +443,46 @@ impl Grid {
             + usize::from(span.x)
             + usize::from(span.w);
         self.words.get(first..last).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grid() -> Grid {
+        let mut g = Grid::new(Theme::default());
+        g.fit(gpu::Rect::new(0.0, 0.0, 60.0, 44.0), 1);
+        while g.sent().is_some() {}
+        g
+    }
+
+    /// A push stays with its cell whatever is written there, is sent once,
+    /// and goes no further than a cell; put back, nothing is moving.
+    #[test]
+    fn a_pushed_cell_stays_pushed_until_it_is_put_back() {
+        let (mut g, mut atlas) = (grid(), Atlas::new(1));
+        assert!(!g.moving());
+        g.nudge(3, 2, [-9, 1_000]);
+        assert!(g.moving());
+        let span = g.sent().unwrap();
+        assert_eq!((span.x, span.y, span.w, span.h), (3, 2, 1, 1));
+        let [x, y, ..] = g.words(span)[0][3].to_le_bytes();
+        assert_eq!(i8::from_le_bytes([x]), -9);
+        assert_eq!(i32::from(i8::from_le_bytes([y])), FURTHEST[1]);
+        g.nudge(3, 2, [-9, 1_000]);
+        assert!(g.sent().is_none(), "nothing changed");
+        let mut cell = Cell::default();
+        cell.set_char('a');
+        g.put(3, 2, &cell, &mut atlas);
+        let span = g.sent().unwrap();
+        assert_ne!(g.words(span)[0][3], 0);
+        g.nudge(3, 2, [0, 0]);
+        assert!(!g.moving());
+        g.nudge(1, 1, [4, 0]);
+        g.clear();
+        assert!(!g.moving());
+        g.nudge(200, 200, [4, 4]);
+        assert!(!g.moving(), "off the grid is no cell");
     }
 }

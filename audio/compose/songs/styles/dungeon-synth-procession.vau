@@ -1,0 +1,73 @@
+; Procession: it is heard from far off, comes nearer, passes by at its
+; fullest and goes on away, the drum's march first and last. The tune is
+; sung by one and taken up two bars later a fifth below by another, a
+; bell tolls where the chords change, and in the middle it stops at a
+; chapel on other chords. Often in three.
+(op a-tempo () here (between 60 84))
+(op a-meter () here (pick 3/4 3/4 1 1))
+(op a-key () here '(key ,(pick 'd 'e 'c 'g 'a 'f) ,(pick 'dorian 'minor 'dorian 'harmonic)))
+(op a-room () here '(s (hall ,(pick 4.5 5.5 6.5) ,(pick 1.4 1.7 2)) (press 3 0.1)))
+(op proc-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
+(op proc-chords () here
+  (let a (proc-not 1))
+  (let b (proc-not a))
+  (let c (proc-not b))
+  (pick '(c (1 2) (,a 2) (,b 2) (,c 2)) '(c (1 2) (,a 1) (,b 1) (1 2) (,c 2)) '(c (1 4) (,a 2) (,b 2)) '(c (1 2) (,a 2) (1 2) (,b 1) (,c 1))))
+; (Every note begins inside three beats of four: a bar of three loses none.)
+(op proc-rhythms () here
+  '(rhythms (r 2 2 2 2) (r 1 1 2 4) (r 2 2 1 3) (r 1.5 0.5 2 4) (r 4 1 1 2) (r 4 0.5 1.5 2)))
+(op themes () here
+  (let steps '(w 1 -1 1 2 -1 0))
+  (let way (stage-loop (proc-chords)))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,(stage-elsewhere))
+    (phrase theme ,(stage-tune (pick 1 3 5) (proc-rhythms) steps 2))
+    (phrase other-theme ,(stage-tune (pick 3 5) (proc-rhythms) steps 2))
+    (phrase march (grid (timpani ,(pick "X-------x-------" "X-----x-X-------" "X---x---X---x---"))
+                        (,(pick 'snare 'tom3 'tom2) ,(pick "--x-x---x-x-x---" "----x-x-----x---" "x-xx--x-x-xx--x-" (euclid 5 16 2)))))))
+(op a-band () here
+  '(players
+    (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'pipes) (level ,(between -5 -1)) (room -6))
+    (bass ,(hire 'double-bass 'tuba 'cello) (level ,(between 3 5)) (room -12))
+    (lead ,(hire 'oboe 'horn 'trumpet 'flute 'gaida 'clarinet 'violin) (level ,(between 3 5)) (pan ,(pick 0 0.2 -0.2)) (room ,(between -12 -4)))
+    (second ,(hire 'trombone 'horn 'viola 'cello 'clarinet) (level ,(between -2 1)) (pan ,(pick -0.25 0.25 -0.45)) (room -8))
+    (monks ,(hire 'trombone 'monks 'dark-pads 'horn 'pipe-pad) (level ,(between -7 -3)) (room -5))
+    (bell ,(hire 'bell 'temple-bell 'gong 'kenong) (level ,(between -2 2)) (room -4))
+    (drums kit (level ,(between 4 6)) ,(some-skins) (room ,(between -8 -4)))))
+(op sections (bpm meter) here (stage bpm meter))
+(op walk (n) here '(places 0))
+(op kit (kind) here
+  (if (is kind 'distant) '(far (loop march))
+  (if (is kind 'nearer) '(loop march)
+  (if (is kind 'passing) '(loop march)
+  (if (is kind 'receding) '(leave 4 (loop march))
+    0)))))
+(op plays (kind pos) here
+  (if (is kind 'distant) '(lines (organ (far (loop way))))
+  (if (is kind 'nearer) '(lines (organ (loop way)) (bass (loop (bottom (low (low way))))) (lead (loop theme)))
+  ; Passing: everyone, the tune and its answer a fifth below, the bell on
+  ; every change of chord.
+  (if (is kind 'passing)
+    '(lines (organ (loop way)) (bass (loop (bottom (low (low way))))) (lead (loop theme))
+            (second (loop (after 2 (transpose -7 theme))))
+            ,@(pick '(lines (bell (loop (roots (high way))))) '(lines (monks (loop (low way)))) '(lines)))
+  (if (is kind 'chapel) '(lines (monks (loop (low way))) (organ (loop way)) (second (loop (half-time theme))))
+  (if (is kind 'receding) '(lines (lead (leave 4 (loop (far theme)))) (organ (leave 4 (loop way))))
+    '(lines (bell (loop (roots (high way)))))))))))
+; From far, nearer, passing; the chapel; again, and away.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  (let coming (pick '(s (scene distant open 0.27 ,(between 10 16) home) (scene nearer quiet 0.55 ,(between 16 24) home))
+                    '(s (scene tolling open 0.22 ,(between 8 12) home) (scene distant quiet 0.38 ,(between 10 14) home) (scene nearer quiet 0.57 ,(between 12 18) home))
+                    '(s (scene nearer open 0.48 ,(between 14 20) home))))
+  (let by (pick '(s (scene passing full 0.86 ,(between 20 30) home))
+                '(s (scene passing full 0.84 ,(between 14 20) home) (scene nearer quiet 0.6 ,(between 10 14) home) (scene passing full 0.92 ,(between 14 20) home))))
+  (let stop (pick '(s (scene chapel still 0.31 ,(between 14 22) ,away))
+                  '(s (scene chapel still 0.29 ,(between 10 14) ,away) (scene tolling still 0.2 ,(between 6 10) ,away))))
+  (let once-more (pick '(s (scene nearer quiet 0.58 ,(between 10 16) home) (scene passing full 0.94 ,(between 16 24) home))
+                   '(s (scene passing full 0.96 ,(between 20 28) home))))
+  (let going (pick '(s (scene receding close 0.33 ,(between 12 18) home))
+                   '(s (scene distant close 0.24 ,(between 10 16) home))
+                   '(s (scene passing close 0.7 ,(between 18 22) home))))
+  '(scenes ,@coming ,@by ,@stop ,@once-more ,@going))

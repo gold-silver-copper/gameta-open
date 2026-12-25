@@ -1,0 +1,221 @@
+; Trap — pluggnb: lush radiant major/lydian R&B 7th chords, airy ultra-sparse
+; bounce drums, smooth walking melodic 808, and lyrical upper-register hook.
+;
+; 808–kick law: smooth walking melodic `low808` (^1 -> ^3 -> ^5 -> ^7) gently
+; answers sparse kicks and glides warmly inside `hook`'s breathing pauses.
+;
+; Hard-section jobs:
+;   drop-1: lush R&B chord bed + warm walking melodic 808 — `hook` GONE! `keys`
+;           (epiano/vibes) + `held` + walking `low808` + airy sparse bounce drums.
+;   drop-2: lyrical `hook` + counterpoint `other` take foreground — `keys` drops
+;           back so `lead (loop hook)` sings cleanly in the upper register while
+;           `other` (flute/music-box) weaves answers in `(their lead)` rests.
+;   finale: payoff — lush `keys` chord bed + walking melodic `line` 808 return
+;           UNDER `lead (loop hook)` + answering `other` + warm `held` pad!
+
+(op a-tempo () here (between 132 144))
+
+(op a-swing () here (pick 52 53 54 55))
+
+(op a-key () here
+  '(key ,(pick 'd 'eb 'e 'f 'f# 'g 'a) ,(pick 'major 'lydian 'major 'dorian)))
+
+; Airy, ultra-sparse bounce hats (half the density of Atlanta/Rage).
+(op plugg-hats () here
+  (pick "x---x---x---x---|--x---x---x-----"
+        "x-----x---x-----|x---x-----x-2---"
+        "x---x-----x-----|x-----x---x---x-"
+        "x-----x-x---x---|----x-----x-x---"))
+
+(op plugg-kick () here
+  (pick "X-------------x-|----------x-----"
+        "X---------x-----|------------x---"
+        "X-----------x---|------x---------"
+        "X-------x-------|----------x-----"))
+
+(op plugg-clap () here
+  (pick "--------X-------"
+        "--------X-------|--------X-----o-"
+        "--------X-----o-|--------X-------"))
+
+; Lyrical, graceful R&B upper-register hook with generous rests (~40% open air, 8 bars).
+(op plugg-hook () here
+  (let a (pick '(notes (3 1/2) (4 1/2) (5 1) (6 1/2) (- 3/2) (- 1) (5 1) (3 1) (- 1))
+               '(notes (5 1) (6 1/2) (5 1/2) (4 1/2) (- 3/2) (- 1) (3 1) (5 1) (- 1))
+               '(notes (1 1/2) (2 1/2) (3 1) (5 1/2) (- 3/2) (- 1) (4 1) (3 1) (- 1))
+               '(notes (5 1/2) (4 1/2) (3 1) (4 1/2) (- 3/2) (- 1) (5 1) (6 1) (- 1))
+               '(notes (3 1) (5 1/2) (4 1/2) (3 1/2) (- 3/2) (- 1) (2 1) (3 1) (- 1))))
+  (let mid (pick 3 4 5))
+  (let b (pick '(notes (- 3/2) (5 1/2) (6 1) (5 1) (- 2) (4 1) (,mid 1))
+               '(notes (- 1) (4 1/2) (5 1/2) (6 1) (- 2) (5 1) (,mid 1) (- 1))
+               '(notes (- 3/2) (6 1/2) (5 1/2) (4 1/2) (- 2) (3 1) (,mid 1))
+               '(notes (- 1) (3 1/2) (4 1/2) (5 1) (- 2) (6 1) (,mid 1) (- 1))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (- 1) (5 1/2) (7 1/2) (9 2 hard) (- 1) (7 1) (,end 1) (- 1))
+               '(notes (- 1) (6 1/2) (7 1/2) (8 1) (10 2 hard) (- 1) (6 1) (,end 1))
+               '(notes (- 3/2) (5 1/2) (7 1) (9 2 hard) (- 1) (6 1) (,end 1))
+               '(notes (- 1) (5 1/2) (6 1/2) (8 2 hard) (- 1) (6 1) (,end 1) (- 1))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+; Smooth walking melodic R&B 808 (^1 -> ^3 -> ^5 -> ^7) gliding warmly inside hook's rests.
+(op plugg-808 () here
+  (let m1 (pick '(notes (^1 2) (- 1/2) (^3 1/2) (^5 1))
+                '(notes (^1 3/2) (- 1) (^5 1/2) (^3 1/2) (^5 1/2))
+                '(notes (^1 2) (^3 1/2) (^5 1/2) (^7 1))))
+  (let m2 (pick '(notes (^1 3/2) (^5 1) (- 1/2) (^3 1))
+                '(notes (^1 2) (^7 1/2) (^5 1/2) (- 1))
+                '(notes (^1 1) (^3 1) (^5 1) (- 1))))
+  (let m3 (pick '(notes (^1 2) (- 1/2) (^5 1/2) (^3 1))
+                '(notes (^1 3/2) (- 1/2) (^3 1) (^5 1))))
+  (let m4 (pick '(notes (^1 3/2) (^3 1/2) (^5 1) (^7 1/2 (bend 5)) (^5 1/2))
+                '(notes (^1 2) (^5 1/2) (^7 1/2) (^8 1 (bend 5)))))
+  '(low (low (low (tune ,@m1 ,@m2 ,@m3 ,@m4)))))
+
+(op themes (bpm) here
+  (let way (progress rich))
+  (let way2 (progress rich other))
+  (let kp (plugg-kick))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase hook ,(plugg-hook))
+    (phrase other-hook ,(plugg-hook))
+    (phrase line ,(plugg-808))
+    (phrase other-line ,(plugg-808))
+    (phrase bass-alt (bottom (low (low (low way)))))
+    (phrase other-bass-alt (bottom (low (low (low other-way)))))
+    (phrase feet (loop (grid (kick ,kp))))
+    (phrase plugg-claps (loop (grid (clap ,(plugg-clap)) (ghost "------------o---"))))))
+
+(op a-band (bpm) here
+  '(players
+    (low808 long-808 (level ,(between 4 6)) (room ,(between -24 -16)))
+    ,(a-machine kick (between 9 11))
+    ,(a-machine clap (between 7 9))
+    (hats ,(pick 'tr808 'tight-kit 'tr808) (level ,(between 7 9))
+      (afterimage ,(/ (between 42 90) 100)) ,(some-skins)
+      (pan ,(pick 0.2 -0.2 0.3)) (room ,(between -22 -14)))
+    (lead ,(hire 'epiano 'vibes 'flute 'music-box 'clean-keys) (level ,(between 2 4))
+      (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -5)) (echo ,(between -16 -9)))
+    (other ,(hire 'flute 'music-box 'glockenspiel 'vibes 'clean) (level ,(between 0 2))
+      (pan ,(pick 0.4 -0.4 0.5)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
+    (held ,(hire 'air-pads 'pad 'air-pads 'pad 'pad 'pipe-pad 'choir-pads) (level ,(between -5 -1))
+      (room ,(between -7 -3)))
+    (keys ,(hire 'epiano 'grand 'vibes 'clean-keys) (level ,(between -3 1))
+      (pan ,(pick -0.35 0.35)) (room ,(between -10 -5)) (echo ,(between -16 -10)))))
+
+(op plays (kind how climb) here
+  (let gain (pick 0.85 0.95 1.05))
+  (let ease (pick 1.0 1.15 1.3))
+  (let hpat (plugg-hats))
+  (let hline '(pocket ,gain ,ease feet (loop (grid (hats ,hpat)))))
+  (let ans-lead
+    (pick '(pocket 1.2 0.95 (their lead) (loop (high (arp 1/2 way))))
+          '(pocket 1.25 0.9 (their lead) (loop (pulse "..x---x---..x---" (high way))))))
+  (if (is kind 'open)
+    (if (is how 'alone)
+      (pick '(lines (keys (loop (arp 1/2 way))))
+            '(lines (held (build 4 (loop way))))
+            '(lines (lead (far (loop hook)))))
+    (if (is how 'cold)
+      '(lines
+         (low808 (loop line))
+         (kick feet)
+         (clap plugg-claps)
+         (keys (loop way)))
+      '(lines
+         ,@(if climb (pick '(lines (out 2 keys)) '(lines (out 4 keys)) '(lines (breath 2))) '(lines))
+         (held (build 4 (loop way)))
+         (keys (loop (arp 1/2 way))))))
+  (if (is kind 'build)
+    '(lines
+       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 hats)) '(lines (out 2 clap)) '(lines (breath 2))) '(lines))
+       (clap plugg-claps)
+       (hats ,hline)
+       (keys (loop (arp 1/2 way))))
+  (if (is kind 'drop-1)
+    ; Job 1: lush R&B chord bed + warm walking melodic 808 — hook GONE!
+    '(lines
+       (low808 (loop line))
+       (kick feet)
+       (clap plugg-claps)
+       (hats ,hline)
+       (keys (loop way))
+       (held (moving 0.5 (loop way))))
+  (if (is kind 'drop-2)
+    ; Job 2: lyrical hook + counterpoint other take foreground — keys drops back!
+    '(lines
+       (low808 (loop bass-alt))
+       (kick feet)
+       (clap plugg-claps)
+       (hats ,hline)
+       (lead (loop hook))
+       (other ,ans-lead))
+  (if (is kind 'finale)
+    ; Job 3: payoff — lush keys chord bed + walking melodic 808 return UNDER hook + other + held!
+    '(lines
+       (low808 (loop line))
+       (kick feet)
+       (clap plugg-claps)
+       (hats ,hline)
+       (keys (loop (arp 1/2 way)))
+       (held (moving 0.6 (loop way)))
+       (lead (loop hook))
+       (other ,ans-lead))
+  (if (is kind 'bridge)
+    '(lines
+       ,@(if climb (pick '(lines (out 2 keys)) '(lines (out 4 keys)) '(lines (breath 2))) '(lines))
+       (held (loop way))
+       (keys (loop (arp 1/2 way)))
+       (lead (loop (far hook)))
+       (other ,ans-lead))
+  (if (is kind 'relief)
+    '(lines
+       ,@(if climb (pick '(lines (out 2 held)) '(lines (out 4 held)) '(lines (breath 2))) '(lines))
+       (held (moving 0.4 (loop way)))
+       (keys (loop (arp 1 way))))
+    (if (is how 'alone)
+      (pick '(lines (keys (leave 4 (loop (arp 1/2 way)))))
+            '(lines (held (leave 4 (loop way)))))
+    (if (is how 'cut)
+      '(lines
+         (low808 (loop line))
+         (kick feet)
+         (clap plugg-claps)
+         (lead (loop hook))
+         (keys (loop way)))
+      '(lines
+         (held (leave 4 (loop way)))
+         (keys (leave 4 (loop (arp 1/2 way))))
+         (lead (leave 4 (far (loop hook)))))))))))))))
+
+; Dreamy extended open, lush bridge & relief (highest still+quiet share).
+(op form () here
+  (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
+  (let c-how (pick 'alone 'alone 'fade 'fade 'fade 'cut))
+  (let b-how (pick 'back 'back 'back 'gone))
+  (let o-s (pick 18 22 26))
+  (let d1 (pick 20 24 28))
+  (let d2 (pick 20 24 26))
+  (let d3 (pick 22 26 28))
+  (let br (pick 18 22 26))
+  (let c-s (pick 16 20 24))
+  (pick
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 7)
+       (scene drop-1 plain ,d1)
+       (scene relief plain 18)
+       (scene drop-2 plain ,d2)
+       (scene bridge ,b-how ,br)
+       (scene build plain 7)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene drop-1 plain ,d1)
+       (scene bridge ,b-how ,br)
+       (scene drop-2 plain ,d2)
+       (scene relief plain 18)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))))

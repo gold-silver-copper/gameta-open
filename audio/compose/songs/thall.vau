@@ -1,51 +1,30 @@
-; Thall.
+; Thall. A song is one of its kinds, drawn: the kind writes its riff and
+; the feet that go with it, its tune, its band, what each plays in each of
+; its scenes, and their order. What every kind keeps: one riff, in a length
+; of its own, that is the guitars' and the kick's at once (`riff`,
+; `stomp`), a low end of one mind (bass and sub play the same), and the
+; tune over it.
 (use "craft")
+(use "stage")
+(use "thall-styles")
+(use (join 'thall style))
 (op a-name () here
   (title (rust pressure bone null slow grey fault marrow blind heavy iron)
          (machine ceiling orbit gate weight mirror spine tide room swarm column)))
 (op write () here
-  (let way (progress slow open))
-  ; In four, or in seven.
-  (let meter (pick 1 1 1 7/8))
-  (let way2 (progress slow open other))
-  (let bpm (pick (between 80 104) (between 112 132)))
-  ; A riff in a length of its own, and the feet that go with it.
-  (let chug (own-riff))
-  ; The drummer's hands: how easily they are roused, how soon rested.
-  (let gain (pick 0.85 0.95 1.05 1.15 1.25))
-  (let ease (pick 0.75 0.9 1.05 1.2 1.35))
+  (let meter (a-meter))
+  (let bpm (a-tempo))
+  (let all (sections bpm meter))
   '(page
-    (phrase way ,way)
-    (phrase line ,(invent way (pick 'plain 'broad) chug))
-    (phrase other-way ,way2)
-    (phrase other-line ,(invent way2 (pick 'plain 'broad)))
-    (phrase riff (pulse ,chug (low (low way))))
-    (phrase other-riff (pulse ,chug (low (low other-way))))
-    (phrase deep (pulse ,chug (roots (low (low (low way))))))
-    (phrase other-deep (pulse ,chug (roots (low (low (low other-way))))))
-    (phrase stomp (grid (kick ,(kicked chug 8)) ,@(some-hands)))
-    (phrase groove ,(a-groove))
+    ,@(themes)
     (song ,(a-name)
+      (style ,style)
       (bpm ,bpm)
-      (key ,(pick 'd 'c 'eb 'b 'c# 'bb) ,(pick 'phrygian 'locrian 'minor 'hijaz))
+      ,(a-key)
       (seed ,(between 1 9999))
-      (hall ,(pick 1.6 2.4 3.4) 1.2)
-      (press ,(pick 3 2.0 3.5) ,(pick 0.3 0.15 0.42))
+      ,@(a-room)
       (meter ,meter)
+      (slows ,(pick 0 0 1))
       ,(a-world)
-      (players
-        (drums ,(pick 'tight-kit 'kit) (level 9) ,(some-skins) (feet 2) (room ,(between -20 -12)))
-        (guitars ,(hire 'thall 'djent 'eight-string 'sludge) (level 5) (room -26))
-        (bass bassgtr (level 11))
-        (sub 808-bass (level 7))
-        (lead ,(hire 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level 1) (pan ,(pick 0 0 0.15 -0.15 0.3 -0.3)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
-        (held ,(a-bed) (level ,(between -7 -3)) (room -6))
-        (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'guitar) (level ,(between -2 2)) (pan ,(pick 0.3 -0.3 0.5 -0.15)) (room -7)))
-      ,@(unfold (if (= meter 1) (pick 48 56 64) (pick 64 72)) (if (= meter 1) 4 8) 8
-        (bridge (way other-way) (line other-line) (riff other-riff) (deep other-deep))
-        (0.36 drums (hand ,gain ,ease (loop stomp)) (hand ,gain ,ease (half-time (loop stomp))) (hand ,gain ,ease (loop groove)) (hand ,gain ,ease (loop (seq (take 3 stomp) (grid (kick ,(euclid 13 16 0)) (snare "--------X-------"))))))
-        (0.44 guitars (loop riff) (loop (phase 7 16 0 (low (low way)))) (loop (seq (take 3 riff) (rest 4))) (loop (alive ,(pick 30 110) ,(between 1 900) (low (low way)))))
-        (0.46 bass+sub (loop deep) (loop (roots (low (low (low way))))) (loop (bend -12 deep)) (loop (seq (take 3 deep) (rest 4))) (loop (pulse ,(euclid (pick 5 7) 16 0) (roots (low (low (low way)))))))
-        (0.55 lead (loop (free line)) (loop (seq (take 4 line) (rest 16))) (loop (far line)) (loop (canon ,(pick 1/2 1 3/2) ,(pick -12 12) line)) (loop (wander ,(pick 1 2 3) line)) (loop (pulse ,(euclid (pick 5 7 9 11) 16 0) line)) (loop (tide line)) (loop (par line (after ,(pick 2 4) (far line)))) (loop (mirror line)) (loop (backwards line)) (loop (half-time line)) (loop (canon ,(pick 1 3/2 2) ,(pick -5 7) line)) (loop (answered line)))
-        (0.18 held (loop (low way)) (moving 0.7 (loop way)) (loop way) (moving ,(pick 0.3 0.5 0.9) (loop (low way))) (loop (pulse ,(euclid (pick 3 4 5 6 7 9) 16 (pick 0 0 1 2)) (low way))) (loop (pulse ,(pick "X---------------|--------X-------" "X-------X---X---" "X-----------X---") way)) (loop (phase ,(pick 3 7 9) 16 0 (low way))))
-        (0.22 keys (loop (arp 1/2 way)) (loop (phase 5 16 0 way)) (loop (arp ,(pick 1/4 3/4 3/2 2) way)) (loop (phase ,(pick 7 9 11) 16 0 way)) (loop (pulse ,(euclid (pick 3 4 5 6 7 9) 16 (pick 0 0 1 2)) way)) (loop (high (arp 1/2 way))) (loop (canon ,(pick 1/2 1 3/4) 12 (arp 1 way))))))))
+      ,(a-band)
+      ,@all)))

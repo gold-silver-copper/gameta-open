@@ -106,13 +106,14 @@ pub fn score(
 }
 
 /// The genres there is a book for, as a listener reads them.
-pub const GENRES: [&str; 6] = [
+pub const GENRES: [&str; 7] = [
     "breakcore",
     "trap",
     "dubstep",
     "thall",
     "black metal",
     "dungeon synth",
+    "baroque",
 ];
 
 /// An expression of a page that sounds: from its opening character (line
@@ -141,6 +142,88 @@ pub struct Step {
     pub wrote: String,
 }
 
+/// What is heard of a player at one moment, whoever or whatever makes it:
+/// a drum, live or on a tape however it is cut, or a note.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sound {
+    Kick,
+    Snare,
+    Drum,
+    /// Its pitch (MIDI).
+    Note(f32),
+}
+
+/// A stroke or a note, `at` a bar of the song.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Beat {
+    pub at: f64,
+    pub who: String,
+    pub what: Sound,
+}
+
+/// From one bar to another, and who is silent there (none: everyone).
+type Silence = (f64, f64, Option<Rc<[Rc<str>]>>);
+
+/// Every stroke and note of a song in time, but those while everyone, or
+/// that player, is silent.
+fn sounds(song: &Song) -> Result<Vec<Beat>, crate::pattern::time::Refused> {
+    use music::{Music, What};
+    let mut silent: Vec<Silence> = Vec::new();
+    for e in &song.music.events {
+        let who = match &e.what {
+            What::Hush => None,
+            What::Out(who) => Some(who.clone()),
+            _ => continue,
+        };
+        let at = e.at.to_f64();
+        silent.push((at, at + e.len.to_f64(), who));
+    }
+    let mut out = Vec::new();
+    for p in &song.players {
+        let own = |e: &&music::Event| e.part.as_ref() == Some(&p.name);
+        let events: Vec<music::Event> = song.music.events.iter().filter(own).cloned().collect();
+        let stomps = matches!(p.instrument, play::Instrument::Gabber(_));
+        let heard = |at: f64| {
+            let hush = |(a, b, who): &Silence| {
+                *a <= at && at < *b && who.as_ref().is_none_or(|w| w.contains(&p.name))
+            };
+            !silent.iter().any(hush)
+        };
+        let mut say = |at: f64, what: Sound| {
+            if heard(at) {
+                let who = p.name.to_string();
+                out.push(Beat { at, who, what });
+            }
+        };
+        for e in &events {
+            if let What::Note { pitch, .. } = e.what {
+                let what = if stomps {
+                    Sound::Kick
+                } else {
+                    Sound::Note(pitch)
+                };
+                say(e.at.to_f64(), what);
+            }
+        }
+        let own = Music {
+            len: song.music.len,
+            events,
+            told: Vec::new(),
+        };
+        for (at, drum, _) in tape::strokes(&own)? {
+            use synth::instruments::node::Drum;
+            let what = match drum {
+                Drum::Kick => Sound::Kick,
+                Drum::Snare | Drum::Clap => Sound::Snare,
+                _ => Sound::Drum,
+            };
+            say(at, what);
+        }
+    }
+    out.sort_by(|a, b| a.at.total_cmp(&b.at));
+    Ok(out)
+}
+
 /// A song of the radio: what the engine plays, its page, and what happens
 /// on the page while it plays.
 #[derive(Clone, Debug)]
@@ -154,6 +237,8 @@ pub struct Piece {
     /// In the order they start, an outer expression before its inner ones.
     pub lit: Vec<Lit>,
     pub steps: Vec<Step>,
+    /// What is struck and sung, in time.
+    pub beats: Vec<Beat>,
 }
 
 /// The page of a genre's song by its number.
@@ -179,6 +264,7 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     let (song, told) =
         told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
     let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
+    let beats = sounds(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
     let mut lit = Vec::new();
     let mut steps = Vec::new();
     for t in told {
@@ -215,6 +301,7 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
         page,
         lit,
         steps,
+        beats,
     })
 }
 

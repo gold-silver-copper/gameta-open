@@ -1,0 +1,216 @@
+; Dubstep — deep: cavernous sustained sub weight, sparse echoing dub-space wub
+; swells leaving 60%+ empty air, offbeat dub chord skanks, and spacious drums.
+;
+; Hard-section jobs:
+;   drop-1: pure dub sub-space — deep sustained walking `sub`, sparse echoing `wub`
+;           swells (`seq (take 1 ...) (rest 12)`), offbeat dub `keys` skanks over
+;           minimal `beat`; `lead` missing.
+;   drop-2: melodic dub turnover — `keys` skanks drop out, drums flip to rim-driven
+;           `groove`, `lead (loop voice)` floats over cavernous `held` pad + `sub`,
+;           with `wub` answering softly only once every 4 bars.
+;   finale: payoff — dub `keys` skanks + sparse `wub` swells + walking `sub` return
+;           under `lead (loop voice)` and cavernous `held` pad together.
+
+(op a-tempo () here (between 134 139))
+
+(op a-key () here
+  '(key ,(pick 'd 'eb 'e 'f 'f# 'g) ,(pick 'minor 'dorian 'phrygian 'dorian)))
+
+(op deep-skank-pat () here
+  (pick "----x-------x---|----x-----------"
+        "----x-----------|----x-------x---"
+        "--------x-------|----x-----------"
+        "----x-------..x-|----x-----------"))
+
+; Broad, meditative, cavernous melody (8 bars, long sustained tones, single peak).
+(op deep-voice () here
+  (let a (pick '(notes (1 3) (2 1) (3 2) (- 2))
+               '(notes (3 2) (2 2) (1 2) (- 2))
+               '(notes (5 2) (4 1) (3 3) (- 2))
+               '(notes (1 2) (2 2) (3 2) (2 2))
+               '(notes (3 3) (2 1) (1 2) (- 2))))
+  (let mid (pick 1 2 3))
+  (let b (pick '(notes (3 2) (4 2) (3 2) (,mid 2))
+               '(notes (2 2) (3 2) (4 2) (,mid 2))
+               '(notes (4 3) (3 1) (2 2) (,mid 2))
+               '(notes (5 2) (4 2) (3 2) (,mid 2))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (5 2) (6 2) (8 2 hard) (,end 2))
+               '(notes (4 2) (5 2) (7 2 hard) (,end 2))
+               '(notes (5 2) (7 2) (9 2 hard) (,end 2))
+               '(notes (3 2) (5 2) (8 2 hard) (,end 2))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+; Ultra-spacious dub percussion (lowest drum density of all 5 dubstep styles).
+(op deep-beat () here
+  '(grid
+    (kick ,(kicks 2 'half))
+    (snare ,(snares 'half))
+    (ghost ,(pick "------------o---|----------------"
+                  "----o-----------|----------------"
+                  "----------------|----------o-----"))
+    (hats ,(pick "x-------x-------" "----x-------x---" "x-----x---------"))))
+
+(op deep-groove () here
+  '(grid
+    (kick ,(kicks 2 'half))
+    (snare ,(snares 'half))
+    (ghost "----o-----------|----------o-----")
+    (ride "x---------------")))
+
+(op themes (bpm) here
+  (let way (progress slow open))
+  (let way2 (progress slow open other))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase voice ,(deep-voice))
+    (phrase other-voice ,(deep-voice))
+    (phrase call ,(low-riff call))
+    (phrase answer ,(low-riff answer))
+    (phrase other-call ,(low-riff call other))
+    (phrase other-answer ,(low-riff answer other))
+    (phrase beat ,(deep-beat))
+    (phrase groove ,(deep-groove))
+    (phrase sub-line (bottom (low (low (low way)))))
+    (phrase other-sub-line (bottom (low (low (low other-way)))))
+    (phrase sub-walk (roots (low (low (low way)))))
+    (phrase other-sub-walk (roots (low (low (low other-way)))))))
+
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'kit 'tight-kit 'tr808) (level ,(between 10 12))
+      (afterimage ,(/ (between 45 92) 100)) ,(some-skins) (room ,(between -14 -8)))
+    (sub long-808 (level ,(between 6 8)) (room ,(between -26 -18)))
+    (wub ,(hire 'deep-bass 'wobble 'deep-bass) (level ,(between 7 9)) (cut ,(pick 60 70 80)))
+    (lead ,(hire 'cello 'viola 'flute 'clarinet 'epiano) (level ,(between 1 3))
+      (pan ,(pick 0 0.15 -0.15)) (room ,(between -12 -5)) (echo ,(between -18 -10)))
+    (held ,(hire 'dark-pads 'darkpad 'air-pads 'pipe-pad 'pad) (level ,(between -5 -1)) (room ,(between -7 -3)))
+    (keys ,(hire 'epiano 'clean-keys 'tonewheels 'vibes) (level ,(between -4 0))
+      (pan ,(pick 0.35 -0.35 0.45)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
+    (wind noise (level ,(between -8 -5)) (room ,(between -12 -6)))))
+
+; Pre-drop gaps: cavernous single held pad note (~55%), hushed dead air (~25%), or wind (~20%).
+(op deep-build () here
+  (let gap (pick 'held 'held 'dead 'wind))
+  (if (is gap 'dead)
+    '(lines
+       (breath 4)
+       (drums (loop beat))
+       (sub (loop sub-walk))
+       (held (moving 0.6 (loop (low way))))
+       (wind (last 4 (rise 4))))
+  (if (is gap 'held)
+    '(lines
+       (out 4 drums sub)
+       (drums (loop beat))
+       (sub (loop sub-walk))
+       (held (moving 0.5 (loop (low way)))))
+    '(lines
+       (out 4 drums sub held)
+       (drums (loop beat))
+       (sub (loop sub-walk))
+       (held (loop (low way)))
+       (wind (last 4 (rise 4)))))))
+
+(op plays (kind how into-drop) here
+  (let skank (deep-skank-pat))
+  (if (is kind 'open)
+    (if (is how 'alone)
+      (pick '(lines (held (build 4 (loop (low way)))))
+            '(lines (lead (far (loop voice)))))
+    (if (is how 'cold)
+      '(lines
+         (drums (loop beat))
+         (sub (loop sub-line))
+         (keys (loop (pulse ,skank way)))
+         (held (loop (low way))))
+      '(lines
+         (held (build 4 (loop (low way))))
+         (keys (loop (pulse ,skank way)))
+         ,@(if (= (pick 0 1) 1) '((lead (far (loop voice)))) '()))))
+  (if (is kind 'build)
+    (deep-build)
+  (if (is kind 'drop-1)
+    ; Job 1: sub-weight & dub space — deep walking sub, sparse echoing wub swells, dub skanks; lead missing.
+    '(lines
+       (drums (loop beat))
+       (sub (loop sub-line))
+       (wub (loop (seq (take 1 (free (low (low call)))) (rest 12))))
+       (keys (loop (pulse ,skank way))))
+  (if (is kind 'drop-2)
+    ; Job 2: melodic dub turnover — skanks out, rim groove, lead floats over cavernous held + sub + rare wub.
+    '(lines
+       (drums (loop groove))
+       (sub (loop sub-walk))
+       (wub (loop (seq (rest 12) (take 1 (skip 1 (free (low (low answer))))))))
+       (held (moving 0.6 (loop (low way))))
+       (lead (loop voice)))
+  (if (is kind 'finale)
+    ; Job 3: payoff — dub skanks + sparse wub swells + walking sub return under lead + held pad.
+    '(lines
+       (drums (loop beat))
+       (sub (loop sub-line))
+       (wub (loop (seq (take 1 (free (low (low call)))) (rest 12))))
+       (keys (loop (pulse ,skank way)))
+       (held (moving 0.5 (loop (low way))))
+       (lead (loop voice)))
+  (if (is kind 'bridge)
+    '(lines
+       ,@(if (= into-drop 1) '((out 4 held)) '())
+       (held (loop (low way)))
+       (keys (loop (pulse ,skank way)))
+       (lead (far (loop voice))))
+  (if (is kind 'relief)
+    '(lines
+       ,@(if (= into-drop 1) '((out 4 held)) '())
+       (held (moving 0.4 (loop (low way))))
+       (lead (far (half-time voice))))
+    (if (is how 'alone)
+      (pick '(lines (held (leave 4 (loop (low way)))))
+            '(lines (lead (far voice))))
+    (if (is how 'cut)
+      '(lines
+         (drums (loop beat))
+         (sub (loop sub-line))
+         (held (loop (low way)))
+         (lead (loop voice)))
+      '(lines
+         (held (leave 4 (loop (low way))))
+         (lead (far voice))
+         (wind (fall 4)))))))))))))
+
+; Spacious meditative dub architecture: long open, cavernous drops, generous still/quiet dub space.
+(op form () here
+  (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
+  (let c-how (pick 'alone 'alone 'fade 'fade 'fade 'cut))
+  (let b-how (pick 'back 'back 'back 'gone))
+  (let o-s (pick 20 24 28))
+  (let d1 (pick 24 28 32))
+  (let d2 (pick 20 24 28))
+  (let d3 (pick 24 28 32))
+  (let br (pick 20 24 28))
+  (let c-s (pick 16 18 20))
+  (pick
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 7)
+       (scene drop-1 plain ,d1)
+       (scene relief plain 22)
+       (scene build plain 7)
+       (scene drop-2 plain ,d2)
+       (scene bridge ,b-how ,br)
+       (scene build plain 7)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 7)
+       (scene drop-1 plain ,d1)
+       (scene bridge ,b-how ,br)
+       (scene build plain 7)
+       (scene drop-2 plain ,d2)
+       (scene relief plain 20)
+       (scene build plain 7)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))))

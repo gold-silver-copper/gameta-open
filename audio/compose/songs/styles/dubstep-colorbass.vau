@@ -1,0 +1,213 @@
+; Dubstep — colorbass: radiant major/lydian rich 7th chords, melodic harmonic
+; arpeggiated bass, shimmering upper arps, and uplifting pads inside the drop.
+;
+; Hard-section jobs:
+;   drop-1: harmonic bass showcase — melodic chord-following `wub` + `growl`
+;           arpeggiated bass over `beat` + `sub-line` + lush `held`; `lead` & `keys` missing.
+;   drop-2: upper-shimmer turnover — `growl` drops out, drums flip to bright ride
+;           `groove`, `lead (loop voice)` + sparkling 16th `keys` arps take foreground
+;           over warm walking `sub-walk` and gentle gated `wub`.
+;   finale: payoff — full harmonic `wub` + `growl` bass returns TOGETHER with
+;           `lead (loop voice)` + sparkling `keys` arps + lush `held` pads.
+
+(op a-tempo () here (between 144 150))
+
+(op a-key () here
+  '(key ,(pick 'd 'eb 'e 'f 'f# 'g 'a) ,(pick 'major 'lydian 'major 'dorian)))
+
+(op color-wub-pat () here
+  (pick "X---x-x-X---x---|X---x-x-X---x-x-"
+        "X--x--x-X--x--x-|X---x---X--x--x-"
+        "X---X---x-x-X---|X---X---x-x-x-x-"
+        (euclid (pick 7 9 11) 16 0)))
+
+; Radiant uplifting singable melody (8 bars, repeated 4-note cell, soaring single peak).
+(op color-voice () here
+  (let a (pick '(notes (1 1) (2 1) (3 2) (5 2) (4 1) (3 1))
+               '(notes (3 1) (4 1) (5 2) (3 1) (4 1) (5 2))
+               '(notes (5 3/2) (4 1/2) (3 1) (5 1) (6 2) (5 2))
+               '(notes (1 1) (3 1) (4 1) (5 1) (4 2) (3 2))
+               '(notes (3 2) (5 1) (6 1) (5 2) (4 1) (3 1))))
+  (let mid (pick 3 4 5))
+  (let b (pick '(notes (5 1) (6 1) (5 1) (4 1) (3 2) (,mid 2))
+               '(notes (3 1) (4 1) (5 2) (6 2) (,mid 2))
+               '(notes (4 1) (5 1) (6 2) (5 2) (,mid 2))
+               '(notes (6 2) (5 1) (4 1) (3 2) (,mid 2))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (5 1) (6 1) (7 2) (9 2 hard) (7 1) (,end 1))
+               '(notes (5 1) (7 1) (8 2) (10 2 hard) (7 1) (,end 1))
+               '(notes (6 1) (7 1) (8 2) (10 2 hard) (8 1) (,end 1))
+               '(notes (5 2) (7 2) (9 2 hard) (6 1) (,end 1))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+(op color-beat () here
+  '(grid
+    (kick ,(kicks 3 'half))
+    (snare ,(snares 'half))
+    (hats ,(pick "x-x-x-x-x-x-x-x-" "x-x-x-o-x-x-x-o-" (ticks)))))
+
+(op color-groove () here
+  '(grid
+    (kick ,(kicks (pick 2 3) 'half))
+    (snare ,(snares 'half))
+    (ride "X-x-X-x-X-x-X-x-")))
+
+(op themes (bpm) here
+  (let way (progress rich))
+  (let way2 (progress rich other))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase voice ,(color-voice))
+    (phrase other-voice ,(color-voice))
+    (phrase call ,(low-riff call))
+    (phrase answer ,(low-riff answer))
+    (phrase other-call ,(low-riff call other))
+    (phrase other-answer ,(low-riff answer other))
+    (phrase beat ,(color-beat))
+    (phrase groove ,(color-groove))
+    (phrase sub-line (roots (low (low (low way)))))
+    (phrase other-sub-line (roots (low (low (low other-way)))))
+    (phrase sub-walk (bottom (low (low (low way)))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))))
+
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'tight-kit 'tr909 'kit) (level ,(between 11 13))
+      (afterimage ,(/ (between 38 88) 100)) ,(some-skins) (room ,(between -16 -10)))
+    (sub long-808 (level ,(between 5 7)) (room ,(between -28 -20)))
+    (wub ,(hire 'colorbass-bass 'wobble 'colorbass-bass) (level ,(between 8 10)) (cut ,(pick 90 110 130)))
+    (growl ,(hire 'colorbass-bass 'brostep-bass) (level ,(between 6 8))
+      (cut ,(pick 110 130 150)) (room ,(between -20 -14)))
+    (lead ,(hire 'saw-lead 'violin 'picked-lead 'vibes 'epiano) (level ,(between 2 4))
+      (pan ,(pick 0 0.12 -0.12)) (room ,(between -14 -6)) (echo ,(between -20 -12)))
+    (held ,(hire 'pad 'air-pads 'air-pads 'pad 'pad 'pipe-pad 'choir-pads) (level ,(between -5 -1))
+      (room ,(between -8 -4)))
+    (keys ,(hire 'vibes 'music-box 'glockenspiel 'saw-pluck 'epiano) (level ,(between -3 1))
+      (pan ,(pick 0.3 -0.3 0.4 -0.4)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
+    (wind noise (level ,(between -8 -5)) (room ,(between -14 -8)))))
+
+; Pre-drop gaps: shimmering solo held swell (~45%), sparkling solo keys arp (~35%), or crisp stop (~20%).
+(op color-build () here
+  (let gap (pick 'held 'held 'keys 'keys 'dead))
+  (if (is gap 'dead)
+    '(lines
+       (breath 2)
+       (drums (on 2 3 (again 1/8) (loop beat)))
+       (sub (loop sub-line))
+       (held (moving 0.8 (loop way)))
+       (wind (last 4 (rise 4))))
+  (if (is gap 'keys)
+    '(lines
+       (out 4 drums sub)
+       (drums (on 2 3 (again 1/8) (loop beat)))
+       (sub (loop sub-line))
+       (keys (loop (arp 1/4 (high way)))))
+    '(lines
+       (out 4 drums sub)
+       (drums (on 2 3 (again 1/8) (loop beat)))
+       (sub (loop sub-line))
+       (held (moving 0.9 (loop way)))))))
+
+(op plays (kind how into-drop) here
+  (let wpat (color-wub-pat))
+  (if (is kind 'open)
+    (if (is how 'alone)
+      (pick '(lines (keys (loop (arp 1/2 (high way)))))
+            '(lines (held (build 4 (loop way))))
+            '(lines (lead (far (loop voice)))))
+    (if (is how 'cold)
+      '(lines
+         (drums (loop beat))
+         (sub (loop sub-line))
+         (wub (loop (pulse ,wpat (arp 1/2 (low (low way))))))
+         (keys (loop (arp 1/2 (high way)))))
+      '(lines
+         (held (build 4 (loop way)))
+         (keys (loop (arp 1/2 (high way))))
+         (lead (far (loop voice))))))
+  (if (is kind 'build)
+    (color-build)
+  (if (is kind 'drop-1)
+    ; Job 1: harmonic bass showcase — melodic chord-following wub + growl arps + held; lead & keys missing.
+    '(lines
+       (drums (loop beat))
+       (sub (loop sub-line))
+       (wub (loop (pulse ,wpat (arp 1/2 (low (low way))))))
+       (growl (loop (pulse "x-x-x-x-x-x-x-x-" (low (low call)))))
+       (held (moving 0.7 (loop way))))
+  (if (is kind 'drop-2)
+    ; Job 2: upper-shimmer turnover — growl out, ride groove, lead + sparkling 16th keys arps over sub-walk.
+    '(lines
+       (drums (loop groove))
+       (sub (loop sub-walk))
+       (wub (loop (pulse "x.x.x.x.x.x.x.x." (low (low answer)))))
+       (keys (loop (arp 1/4 (high way))))
+       (lead (loop voice)))
+  (if (is kind 'finale)
+    ; Job 3: payoff — melodic wub + growl bass return WITH lead + sparkling keys arps + lush held pad.
+    '(lines
+       (drums (on 3 4 (again 1/8) (loop beat)))
+       (sub (loop sub-line))
+       (wub (loop (pulse ,wpat (arp 1/2 (low (low way))))))
+       (growl (loop (pulse "x-x-x-x-x-x-x-x-" (low (low answer)))))
+       (held (moving 0.8 (loop way)))
+       (keys (loop (arp 1/4 (high way))))
+       (lead (loop voice)))
+  (if (is kind 'bridge)
+    '(lines
+       ,@(if (= into-drop 1) '((out 4 held)) '())
+       (held (loop way))
+       (keys (loop (arp 1/2 (high way))))
+       (lead (loop (answered voice))))
+  (if (is kind 'relief)
+    '(lines
+       ,@(if (= into-drop 1) '((out 4 held)) '())
+       (held (moving 0.5 (loop way)))
+       (keys (loop (arp 1 (high way))))
+       (lead (far (half-time voice))))
+    (if (is how 'alone)
+      (pick '(lines (keys (leave 4 (loop (arp 1/2 (high way))))))
+            '(lines (lead (far voice))))
+    (if (is how 'cut)
+      '(lines
+         (drums (loop beat))
+         (sub (loop sub-line))
+         (keys (loop (arp 1/4 (high way))))
+         (lead (loop voice)))
+      '(lines
+         (held (leave 4 (loop way)))
+         (keys (leave 4 (loop (arp 1/2 (high way)))))
+         (lead (far voice)))))))))))))
+
+(op form () here
+  (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
+  (let c-how (pick 'alone 'alone 'fade 'fade 'fade 'cut))
+  (let b-how (pick 'back 'back 'back 'gone))
+  (let o-s (pick 16 20 24))
+  (let d1 (pick 18 22 26))
+  (let d2 (pick 18 22 26))
+  (let d3 (pick 20 24 28))
+  (let br (pick 16 20 24))
+  (let c-s (pick 14 18 20))
+  (pick
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 7)
+       (scene drop-1 plain ,d1)
+       (scene relief plain 16)
+       (scene build plain 7)
+       (scene drop-2 plain ,d2)
+       (scene bridge ,b-how ,br)
+       (scene build plain 7)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 7)
+       (scene drop-1 plain ,d1)
+       (scene bridge ,b-how ,br)
+       (scene build plain 7)
+       (scene drop-2 plain ,d2)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))))
