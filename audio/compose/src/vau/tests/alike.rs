@@ -157,3 +157,56 @@ fn different_genres_do_not_all_answer_a_repeated_cell_the_same_way() {
         "same turns after a repeated cell (genre, chance, songs): {excess:?}"
     );
 }
+
+#[test]
+#[ignore]
+fn desk_placements_survive_seating() {
+    use crate::pattern::score::{Out, Part};
+    use crate::vau::play;
+    let mut counts = [0; 5];
+    for g in vau::GENRES {
+        for n in 61000..61050 {
+            let page = vau::page(g, n).unwrap();
+            let song = vau::song("book", &page, vau::shelf).unwrap();
+            let (score, _) = play::score(&song).unwrap();
+            for (who, part) in score.parts() {
+                let Some(player) = song
+                    .players
+                    .iter()
+                    .find(|p| Some(&*p.name) == who.split_whitespace().next())
+                else {
+                    continue;
+                };
+                let out = match part {
+                    Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
+                    Part::Pads(p) => &p.out,
+                    Part::Wobble(p) => &p.out,
+                    Part::Guitars(p) => &p.out,
+                    Part::Kit(_) => continue,
+                };
+                let Out::Strip(s) = out else {
+                    continue;
+                };
+                counts[0] += 1;
+                assert_eq!(s.track.pan, player.channel.pan, "{g} {n} {who}");
+                counts[1] += i32::from(player.channel.pan != 0.);
+                if let Some(hz) = player.cut {
+                    assert_eq!(s.highpass.points().first().unwrap().1, hz, "{g} {n} {who}");
+                    counts[2] += 1;
+                }
+                if player.channel.echo.is_some() {
+                    assert_eq!(s.track.echo, player.channel.echo, "{g} {n} {who}");
+                    counts[3] += 1;
+                }
+                if player.channel.room.is_some() {
+                    assert_eq!(s.track.room, player.channel.room, "{g} {n} {who}");
+                    counts[4] += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        counts[0] > 2000 && counts[1] > 100 && counts[2] > 25 && counts[3] > 100 && counts[4] > 100,
+        "{counts:?}"
+    );
+}
