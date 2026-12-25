@@ -112,6 +112,10 @@
   (let way2 (progress other))
   (let spat1 (tearout-sub-pat))
   (let spat2 (tearout-sub-pat))
+  (let g1 (tearout-gun-pat))
+  (let g2 (tearout-gun-pat))
+  (let ha (tearout-half-a))
+  (let hb (tearout-half-b))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -128,7 +132,11 @@
     (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
     (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
     (phrase sub-walk (bottom (low (low (low way)))))
-    (phrase other-sub-walk (bottom (low (low (low other-way)))))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(tearout-wub-8 g1 ha))
+    (phrase other-wub-1 ,(reword (tearout-wub-8 g1 ha) (call other-call)))
+    (phrase growl-1 ,(tearout-growl-8 g2 hb))
+    (phrase other-growl-1 ,(reword (tearout-growl-8 g2 hb) (answer other-answer)))))
 
 (op a-band (bpm) here
   '(players
@@ -151,7 +159,7 @@
   (let gap (pick 'dead 'dead 'wind 'held))
   (let cutb (pick 2 4))
   (let b2 '(grid (kick "X-x-X-x-X-x-X-x-") (snare "X---X---X---X---") (china "X---X---X---X---") (hats "xoxoxoxoxoxoxoxo")))
-  (let b3 '(grid (kick "X-x-X-x-XxXxXXXX") (snare "X-x-X-x-XxXxXXXX") (china "X-x-X-x-X-x-X-x-")))
+  (let b3 '(grid (kick "X-x-X-x-XxXxXXXX") (snare "X-x-X-x-XxXxXXXX") (china "X-x-X-x-X-x-X-x-") (hats "xoxoxoxoxoxoxoxo")))
   (let b4 '(grid (kick "XXXXXXXXXXXXXXXX") (snare "XXXXXXXXXXXXXXXX") (china "X-x-X-x---------")))
   (if (is gap 'dead)
     '(lines
@@ -216,8 +224,8 @@
        (drums ,(dub-land 'china '(loop (seq (take 7 (loop beat)) ,(tearout-fill)))))
        (sub (loop (seq (take 4 (pulse (struck kick (their drums)) (loop sub-line)))
                        (take 4 (skip 4 sub-alt)))))
-       (wub ,(tearout-wub-8 gpat1 ha))
-       (growl ,(tearout-growl-8 gpat2 hb)))
+       (wub wub-1)
+       (growl growl-1))
   (if (is kind 'drop-2)
     ; Job 2: half-speed crush — wub gone, groove drums, rhythmic sub, slow crushing growl LANDS bar 1 + lead.
     '(lines

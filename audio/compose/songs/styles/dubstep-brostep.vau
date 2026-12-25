@@ -109,6 +109,12 @@
   (let way2 (progress other))
   (let spat1 (brostep-sub-pat))
   (let spat2 (brostep-sub-pat))
+  (let w1 (brostep-wub-pat))
+  (let w2 (brostep-wub-pat))
+  (let g1 (brostep-wub-pat))
+  (let g2 (brostep-wub-pat))
+  (let ha (brostep-half-a))
+  (let hb (brostep-half-b))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -125,7 +131,11 @@
     (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
     (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
     (phrase sub-walk (bottom (low (low (low way)))))
-    (phrase other-sub-walk (bottom (low (low (low other-way)))))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(dub-lead-8 (dub-c1 'call) (dub-c2 'call) w1 w2 ha))
+    (phrase other-wub-1 ,(dub-lead-8 (dub-c1 'other-call) (dub-c2 'other-call) w1 w2 ha))
+    (phrase growl-1 ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) g1 g2 hb))
+    (phrase other-growl-1 ,(dub-reply-8 (dub-a1 'other-answer) (dub-a2 'other-answer) g1 g2 hb))))
 
 (op a-band (bpm) here
   '(players
@@ -207,8 +217,8 @@
     '(lines
        (drums ,(dub-land 'crash '(loop (seq (take 7 (loop beat)) ,(brostep-fill)))))
        (sub ,(dub-sub-8 'sub-line 'sub-alt))
-       (wub ,(dub-lead-8 (dub-c1 'call) (dub-c2 'call) wpat1 wpat2 ha))
-       (growl ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) gpat1 gpat2 hb)))
+       (wub wub-1)
+       (growl growl-1))
   (if (is kind 'drop-2)
     ; Job 2: turnover — groove drums, sub walks, growl leads bar 1 & wub answers bar 2, lead enters.
     '(lines

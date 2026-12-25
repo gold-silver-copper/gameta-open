@@ -133,6 +133,8 @@
   (let way2 (progress other))
   (let spat1 (riddim-sub-pat))
   (let spat2 (riddim-sub-pat))
+  (let w1 (riddim-wub-pat))
+  (let w2 (riddim-wub-pat))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -149,7 +151,9 @@
     (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
     (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
     (phrase sub-walk (bottom (low (low (low way)))))
-    (phrase other-sub-walk (bottom (low (low (low other-way)))))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(riddim-bounce-8 w1 w2))
+    (phrase other-wub-1 ,(reword (riddim-bounce-8 w1 w2) (call other-call)))))
 
 (op a-band (bpm) here
   '(players
@@ -217,7 +221,7 @@
     '(lines
        (drums ,(dub-land 'open '(loop (seq (take 7 (loop beat)) ,(riddim-fill)))))
        (sub ,(dub-sub-8 'sub-line 'sub-alt))
-       (wub ,(riddim-bounce-8 wpat1 wpat2)))
+       (wub wub-1))
   (if (is kind 'drop-2)
     ; Job 2: turnover — groove drums, sub lands bar 1, growl leads bar 1 & wub answers bar 2, lead enters.
     '(lines

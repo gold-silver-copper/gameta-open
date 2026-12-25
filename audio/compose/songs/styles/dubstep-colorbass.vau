@@ -124,6 +124,12 @@
   (let way2 (progress rich other))
   (let spat1 (color-sub-pat))
   (let spat2 (color-sub-pat))
+  (let w1 (color-wub-pat))
+  (let w2 (color-wub-pat))
+  (let g1 (color-wub-pat))
+  (let g2 (color-wub-pat))
+  (let ha (color-half-a))
+  (let hb (color-half-b))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -140,7 +146,11 @@
     (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
     (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
     (phrase sub-walk (bottom (low (low (low way)))))
-    (phrase other-sub-walk (bottom (low (low (low other-way)))))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(color-wub-duel w1 w2 ha))
+    (phrase other-wub-1 ,(reword (color-wub-duel w1 w2 ha) (way other-way)))
+    (phrase growl-1 ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) g1 g2 hb))
+    (phrase other-growl-1 ,(dub-reply-8 (dub-a1 'other-answer) (dub-a2 'other-answer) g1 g2 hb))))
 
 (op a-band (bpm) here
   '(players
@@ -213,8 +223,8 @@
     '(lines
        (drums ,(dub-land 'crash '(loop (seq (take 7 (loop beat)) ,(color-fill)))))
        (sub ,(dub-sub-8 'sub-line 'sub-alt))
-       (wub ,(color-wub-duel wpat1 wpat2 ha))
-       (growl ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) gpat1 gpat2 hb))
+       (wub wub-1)
+       (growl growl-1)
        (held (moving 0.7 (loop way))))
   (if (is kind 'drop-2)
     ; Job 2: upper-shimmer turnover — growl out, ride groove, bouncing wub lands bar 1 + varied keys + lead.

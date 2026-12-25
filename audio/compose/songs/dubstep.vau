@@ -51,7 +51,8 @@
          (reword all (way other-way) (voice other-voice)
                      (call other-call) (answer other-answer)
                      (sub-line other-sub-line) (sub-alt other-sub-alt)
-                     (sub-walk other-sub-walk)))))
+                     (sub-walk other-sub-walk) (sub-drop1 other-sub-drop1)
+                     (wub-1 other-wub-1) (growl-1 other-growl-1)))))
 
 ; ---- Shared dubstep musical builders ----
 ; Active 1-bar slices of `call` and `answer` (skipping `answer`'s leading rest bar).

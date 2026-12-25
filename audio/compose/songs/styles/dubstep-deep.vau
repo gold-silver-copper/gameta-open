@@ -39,26 +39,26 @@
         "X-------x-------|X---------------"
         "X---------------|--------x-------"))
 
-; Broad, meditative, cavernous melody with varied contour shapes (peak in bar 2, 4, 6, or 8).
+; Broad, meditative, cavernous melody with smooth motion and varied peak bar (2, 4, 6, or 8).
 (op deep-voice () here
-  (let a (pick '(notes (1 3) (2 1) (3 2) (- 2))
-               '(notes (3 2) (2 2) (1 2) (- 2))
-               '(notes (5 2) (4 1) (3 3) (- 2))
-               '(notes (1 2) (2 2) (3 2) (- 1) (2 1))
-               '(notes (3 3) (2 1) (1 2) (- 2))
-               '(notes (2 2) (3 2) (2 2) (- 2))))
-  (let mid (pick 1 2 3))
-  (let b (pick '(notes (3 2) (4 2) (3 1) (- 1) (,mid 2))
-               '(notes (2 2) (3 2) (4 2) (,mid 2))
-               '(notes (4 3) (3 1) (2 2) (,mid 2))
-               '(notes (5 2) (4 2) (3 1) (- 1) (,mid 2))
-               '(notes (2 2) (3 1) (4 1) (3 2) (,mid 2))))
-  (let fin (pick 1 3 5))
-  (let c (pick '(notes (4 2) (5 2) (8 2 hard) (5 1) (,fin 1))
-               '(notes (4 2) (5 1) (7 2 hard) (5 1) (,fin 2))
-               '(notes (5 2) (6 2) (9 2 hard) (6 1) (,fin 1))
-               '(notes (3 2) (5 2) (8 2 hard) (5 1) (- 1))
-               '(notes (4 1) (5 1) (6 2) (8 2 hard) (,fin 2))))
+  (let a (pick '(notes (1 2) (2 1) (3 1) (2 2) (- 2))
+               '(notes (3 2) (2 1) (1 1) (2 2) (- 2))
+               '(notes (4 2) (3 1) (2 1) (3 2) (- 2))
+               '(notes (1 1) (2 1) (3 2) (2 2) (- 2))
+               '(notes (3 2) (4 1) (3 1) (2 2) (- 2))
+               '(notes (2 2) (3 1) (4 1) (3 2) (- 2))))
+  (let mid (pick 2 3 4))
+  (let b (pick '(notes (3 2) (4 1) (5 1) (4 2) (,mid 2))
+               '(notes (2 2) (3 1) (4 1) (3 2) (,mid 2))
+               '(notes (4 2) (3 1) (2 1) (3 2) (,mid 2))
+               '(notes (4 1) (5 1) (4 2) (3 2) (,mid 2))
+               '(notes (2 1) (3 1) (4 2) (3 2) (,mid 2))))
+  (let fin (pick 2 3 4))
+  (let c (pick '(notes (4 1) (5 1) (6 1) (8 2 hard) (6 1) (5 1) (,fin 1))
+               '(notes (3 1) (4 1) (5 1) (7 2 hard) (5 1) (4 1) (,fin 1))
+               '(notes (4 1) (5 1) (7 2 hard) (5 1) (4 1) (- 1) (,fin 1))
+               '(notes (3 1) (5 1) (6 1) (8 2 hard) (6 1) (4 1) (,fin 1))
+               '(notes (4 2) (6 1) (8 2 hard) (6 1) (5 1) (,fin 1))))
   (pick '(tune ,@a ,@b ,@a ,@c)
         '(tune ,@a ,@b ,@c ,@a)
         '(tune ,@a ,@c ,@a ,@b)
@@ -102,6 +102,9 @@
   (let way (progress slow open))
   (let way2 (progress slow open other))
   (let spat (deep-sub-alt-pat))
+  (let w1 (deep-wub-pat))
+  (let w2 (deep-wub-pat))
+  (let pure (pick 1 1 0))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -118,7 +121,11 @@
     (phrase sub-alt (pulse ,spat (roots (low (low (low way))))))
     (phrase other-sub-alt (pulse ,spat (roots (low (low (low other-way))))))
     (phrase sub-walk (roots (low (low (low way)))))
-    (phrase other-sub-walk (roots (low (low (low other-way)))))))
+    (phrase other-sub-walk (roots (low (low (low other-way)))))
+    (phrase sub-drop1 ,(if (= pure 1) '(loop sub-line) (dub-sub-8 'sub-line 'sub-alt)))
+    (phrase other-sub-drop1 ,(if (= pure 1) '(loop other-sub-line) (dub-sub-8 'other-sub-line 'other-sub-alt)))
+    (phrase wub-1 ,(deep-wub-8 w1 w2))
+    (phrase other-wub-1 ,(reword (deep-wub-8 w1 w2) (call other-call) (answer other-answer)))))
 
 (op a-band (bpm) here
   '(players
@@ -185,8 +192,8 @@
     ; Job 1: sub-weight & dub space — sustained/walking sub, sparse echoing wub swells, dub skanks; lead missing.
     '(lines
        (drums ,(dub-land 'none '(loop (seq (take 7 (loop beat)) ,(deep-fill)))))
-       (sub ,(if (is sub-choice 'pure) '(loop sub-line) (dub-sub-8 'sub-line 'sub-alt)))
-       (wub ,(deep-wub-8 wpat1 wpat2))
+       (sub sub-drop1)
+       (wub wub-1)
        (keys (loop (seq (take 4 (pulse ,skank1 way)) (take 4 (skip 4 (pulse ,skank2 way)))))))
   (if (is kind 'drop-2)
     ; Job 2: melodic dub turnover — skanks out, rim groove, lead floats over cavernous held + sub + soft wub.
