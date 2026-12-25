@@ -5,17 +5,18 @@ use super::eval::{Eval, Here, R, Value, changed, refused};
 use super::music::{Air, Event, Music, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Node};
+use super::tape::{self, How};
 use crate::pattern::band::Reason;
 use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
-use crate::pattern::lane::{Cue, Gesture};
+use crate::pattern::lane::Cue;
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Cuts, Desk, Edit, Fit, Glide, Mark, Out, Part, Play, Role, Score, Sounding, Strip,
-    Struck as Hit, Take, Tape, Vel, Voiced,
+    Bpm, Chain, Desk, Dubbed, Fit, Glide, Mark, Out, Part, Rigged, Role, Score, Sounding, Strip,
+    Struck as Hit, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
-use crate::pattern::tower::genre::Sound;
+use crate::pattern::tower::genre::{BASSES, Sound};
 use crate::pattern::tower::{
     Arrangement, Band, BarChord, ListedPlayer, Plan, PlannedSection, RoleMask, Scale, Track,
     plain_desk,
@@ -112,6 +113,8 @@ pub enum Instrument {
     Brass(node::BrassPreset),
     /// Wind alone: it plays rises and falls.
     Noise,
+    /// A deck alone: it plays what others put on tape.
+    Deck,
 }
 
 #[derive(Clone, Debug)]
@@ -126,6 +129,11 @@ pub struct Song {
     pub hall: (f32, f32),
     /// dB of make-up into the master, and how hard it is driven (0..1).
     pub press: (f32, f32),
+    /// dB more (or less) of the bottom under 90 Hz, out of the master.
+    pub weight: f32,
+    /// Whether the players stand in a live room, its walls heard from
+    /// where each stands, rather than in the hall alone.
+    pub stage: bool,
     /// Coupled picking-hand tethering (`coupling`, `lock`), if enabled.
     pub tether: Option<super::tether::Params>,
     /// Continuous post-amp strip rides produced by `tether`.
@@ -147,6 +155,8 @@ impl Default for Song {
             mode: Scale::Aeolian,
             hall: (2.2, 1.0),
             press: (0.0, 0.0),
+            weight: 0.0,
+            stage: false,
             tether: None,
             tether_rides: None,
             players: Vec::new(),
@@ -181,7 +191,22 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut there = here.clone();
     let mut music = Music::default();
     let (mut meter, mut slows) = (Q::BAR, false);
-    for l in lines {
+    let kinds: Vec<Option<&str>> = (lines.iter())
+        .map(|l| match l.list() {
+            Some([_, _, role, ..]) if l.head() == Some("section") => role.word(),
+            _ => None,
+        })
+        .collect();
+    for (k, l) in lines.iter().enumerate() {
+        if let Some(role) = kinds.get(k).copied().flatten() {
+            let of = |x: &Option<&str>| *x == Some(role);
+            let round = kinds.iter().take(k + 1).filter(|x| of(x)).count() as i64;
+            let next = kinds.iter().skip(k + 1).flatten().next();
+            there = changed(&there, |w| {
+                (w.role, w.round) = (role.into(), round);
+                w.next = next.copied().unwrap_or_default().into();
+            });
+        }
         let known = l.list().and_then(|i| Some((l.head()?, i.get(1..)?)));
         match known {
             Some(("bpm", [n])) => {
@@ -207,6 +232,10 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 let (a, b) = (ev.num(db, &there)?, ev.num(drive, &there)?);
                 ev.song.press = (a.to_f64() as f32, b.to_f64() as f32);
             }
+            Some(("weight", [db])) => {
+                ev.song.weight = (ev.num(db, &there)?.to_f64() as f32).clamp(-6.0, 6.0);
+            }
+            Some(("stage", [])) => ev.song.stage = true,
             Some(("tether", [coupling, lock])) => {
                 let (c, l) = (ev.num(coupling, &there)?, ev.num(lock, &there)?);
                 ev.song.tether = Some(super::tether::Params {
@@ -219,7 +248,11 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 if meter <= Q::ZERO || meter > Q::BAR || 16 % meter.den() != 0 {
                     return keep.fault("of a bar some whole sixteenths are kept");
                 }
+                ev.song.meter = meter;
             }
+            // (What kind of its genre it is, for whoever picks the next: see
+            // `vau::style`.)
+            Some(("style", [n])) if n.word().is_some() => {}
             Some(("slows", [how])) => slows = ev.whole(how, &there)? > 0,
             Some(("world", settings)) => {
                 there = super::prims::settled(ev, settings, &there, &there)?;
@@ -251,11 +284,21 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         music = music.metered(meter).map_err(|e| refused(call, e))?;
     }
     ev.song.meter = meter;
-    // (A tape cannot be played slower and slower: it is cut in sixteenths.)
+    if ev.song.stage {
+        for p in &mut ev.song.players {
+            let c = &mut p.channel;
+            c.place = c.place.or(Some(stood(p.chair, c.pan)));
+            // (Whoever stands in the room is heard in it, unless the page
+            // keeps it out.)
+            c.room = c.room.or(Some(STAGED_ROOM));
+        }
+    }
+    // (A tape played slower and slower would sink with it: a song that ends
+    // on one stays at its pace.)
     let end = music.len.0;
     let taped = music.events.iter().any(|e| {
-        let late = e.at.plus(Q::bars(3)).is_ok_and(|t| t > end);
-        late && matches!(e.what, What::Cut { .. })
+        let late = (e.at.plus(e.len).and_then(|t| t.plus(Q::bars(2)))).is_ok_and(|t| t > end);
+        late && matches!(e.what, What::Read(_))
     });
     if slows && !taped && end > Q::bars(4) && !ev.as_written {
         music = music.slowed().map_err(|e| refused(call, e))?;
@@ -284,6 +327,25 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     Ok(Value::Nothing)
 }
 
+/// How much of a player standing on a stage reaches its room (dB) unless
+/// it says: the plain hall's own default send.
+const STAGED_ROOM: f32 = -22.0;
+
+/// Where a player stands in a live room unless it says: across as it is
+/// panned, the lead nearest the pair, the band behind it, the drums and the
+/// pads at the back (the pair at 3, 1, 1.6).
+fn stood(chair: Kind, pan: f32) -> [f32; 3] {
+    let (away, up) = match chair {
+        Kind::Lead => (2.2, 1.4),
+        Kind::Bass => (3.0, 0.8),
+        Kind::Chords => (3.2, 1.2),
+        Kind::Colour => (3.4, 1.4),
+        Kind::Drums => (3.6, 1.0),
+        _ => (4.4, 1.6),
+    };
+    [3.0 + 2.2 * pan.clamp(-1.0, 1.0), away, up]
+}
+
 /// `(lead cello (level -4) (room -10))`
 fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
     let Some([name, what, settings @ ..]) = p.list() else {
@@ -301,7 +363,8 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         chair,
         channel: Channel {
             level: own_level(instrument),
-            low_mono: matches!(chair, Kind::Bass),
+            // (Nothing has a side under the crossover: the bottom is one.)
+            low_mono: true,
             width: if matches!(chair, Kind::Pad) { 1.3 } else { 1.0 },
             ..Channel::PLAIN
         },
@@ -328,6 +391,11 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("wide", [x]) => c.width = x.clamp(0.0, 2.0),
             ("room", [db]) => c.room = Some(*db),
             ("echo", [db]) => c.echo = Some(*db),
+            // (Metres across a live room six wide, away from the wall the
+            // pair hears it by, and up.)
+            ("place", [x, y, z]) => {
+                c.place = Some([x.clamp(0.3, 5.7), y.clamp(1.3, 4.7), z.clamp(0.3, 2.7)]);
+            }
             ("skins", [k, s, t, m]) => {
                 out.skins = [*k, *s, *t, *m].map(|x| x.clamp(-12.0, 12.0));
             }
@@ -345,7 +413,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
             _ => {
                 return s.fault(format!(
-                    "a player has no setting {s}; there are level, pan, wide, room, echo, cut, tape, skins, mics, feet, afterimage"
+                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, skins, mics, feet, afterimage"
                 ));
             }
         }
@@ -358,6 +426,9 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
     use node::{band, blown, gabber, guitar, kit, pad, struck, sung};
+    if word == "tape-deck" {
+        return Some((I::Deck, Kind::Colour));
+    }
     if word == "noise" {
         return Some((I::Noise, Kind::Colour));
     }
@@ -378,6 +449,7 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
+        "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
         "long-808" => Some((Sound::Tone(band::split_808(5200, 420, 80)), Kind::Bass)),
         _ => None,
     };
@@ -385,13 +457,8 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         return Some((I::Sound(s), k));
     }
     let sound = |s, k| Some((I::Sound(s), k));
-    // (The dubstep styles' own basses: `riddim-bass`, `tearout-bass`...)
-    if let Some(style) = word.strip_suffix("-bass")
-        && let Some(entry) = crate::pattern::tower::styles::genre_entry("dubstep")
-        && let Some(lens) = entry.styles.iter().find(|l| l.name == style)
-        && let Some(bass) = lens.palette.and_then(|p| p.bass.first().copied())
-    {
-        return sound(bass, Kind::Bass);
+    if let Some((_, bass)) = BASSES.iter().find(|(name, _)| *name == word) {
+        return sound(*bass, Kind::Bass);
     }
     if let Some(b) = blown::BRASS_PRESETS.iter().find(|b| is(b.name)) {
         return Some((I::Brass(*b), Kind::Lead));
@@ -435,7 +502,7 @@ fn own_level(i: Instrument) -> f32 {
     let row = match i {
         Instrument::Kit(k) => k.name,
         Instrument::Gabber(g) => g.name,
-        Instrument::Noise => "noise riser",
+        Instrument::Noise | Instrument::Deck => "noise riser",
         Instrument::Brass(b) => b.name,
         Instrument::Sound(s) => match s {
             Sound::Tone(p) if p.name.starts_with("808") => "808 bass",
@@ -486,11 +553,11 @@ pub fn instruments() -> Vec<String> {
         "tonewheels",
         "long-808",
         "noise",
+        "tape-deck",
         "wobble",
     ];
     let mut all: Vec<String> = fixed.map(str::to_owned).to_vec();
-    let styles = ["brostep", "riddim", "tearout", "deep", "colorbass"];
-    all.extend(styles.map(|s| format!("{s}-bass")));
+    all.extend(BASSES.iter().map(|(name, _)| (*name).to_owned()));
     let mut add = |names: Vec<&str>| all.extend(names.iter().map(|n| n.replace(' ', "-")));
     add(kit::PRESETS
         .iter()
@@ -539,10 +606,20 @@ fn lasting(name: &str) -> &'static str {
 
 /// The song as the engine plays it, and what its players could not do.
 pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
+    scored(song, &|l: Vec<Lean>| l)
+}
+
+/// The song as the engine plays it, its leans as `lean` makes them of the
+/// song's own.
+pub(super) fn scored(
+    song: &Song,
+    lean: &dyn Fn(Vec<Lean>) -> Vec<Lean>,
+) -> Result<(Score, Vec<String>), Refused> {
     let hushes = hushes(&song.music)?;
     let stops = stops(&song.music)?;
     let plan = plan(song)?;
-    let mut score = Score::new(plan.chart(desk(song, &plan, &hushes)?));
+    let leans = lean(leans(&plan, &as_played(song, &plan)));
+    let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
     let mut moves = Vec::new();
     for p in &song.players {
@@ -561,9 +638,9 @@ pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
         }
         let name = lasting(&p.name);
         let (tape, live): (Vec<Event>, Vec<Event>) =
-            (own.into_iter()).partition(|e| matches!(e.what, What::Cut { .. }));
+            (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
-            for (part, t) in taped(song, p, name, &tape, &mut moves)? {
+            for (part, t) in taped(song, p, name, &tape, &plan, &mut moves)? {
                 score.push::<Part>(part, t)?;
             }
         }
@@ -583,7 +660,7 @@ pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
     Ok((score, said))
 }
 
-fn plan(song: &Song) -> Result<Plan, Refused> {
+pub(super) fn plan(song: &Song) -> Result<Plan, Refused> {
     let pitched = [
         Kind::Bass,
         Kind::Chords,
@@ -671,35 +748,23 @@ fn hushes(m: &Music) -> Result<Vec<Span>, Refused> {
 fn stops(m: &Music) -> Result<Vec<Span>, Refused> {
     let mut out = Vec::new();
     for e in &m.events {
-        let What::Cut { word, .. } = &e.what else {
-            continue;
-        };
-        let word = heard(e, word)?;
-        for (i, _) in word.iter().enumerate().filter(|c| *c.1 == '>') {
-            let held = 1 + word.iter().skip(i + 1).take_while(|c| **c == '_').count();
-            let from = e.at.plus(Q::sixteenths(i as i64))?;
-            out.push(Span::new(from, from.plus(Q::sixteenths(held as i64))?)?);
+        if let What::Read(r) = &e.what
+            && matches!(r.how, How::Brakes(_))
+            && !r.back
+        {
+            out.push(Span::new(e.at, e.at.plus(e.len)?)?);
         }
     }
     Ok(out)
 }
 
-/// A cut bar's sixteen letters as they are heard: none past where it was
-/// cut short.
-fn heard(e: &Event, word: &str) -> Result<Vec<char>, Refused> {
-    let whole = e.len.times(16)?.floor().clamp(0, 16) as usize;
-    let mut letters: Vec<char> = word.chars().take(whole).collect();
-    letters.resize(16, '-');
-    Ok(letters)
-}
-
 /// What sounds in a hush gone, and what sounds into it stopped.
 fn hush(events: &mut Vec<Event>, spans: &[Span]) -> Result<(), Refused> {
     for s in spans {
-        // (A bar of tape is cut inside, by its letters.)
-        events.retain(|e| !s.holds(e.at) || matches!(e.what, What::Cut { .. }));
+        // (A tape runs on: the desk is shut on it.)
+        events.retain(|e| !s.holds(e.at) || matches!(e.what, What::Read(_)));
         for e in events.iter_mut() {
-            if matches!(e.what, What::Cut { .. }) {
+            if matches!(e.what, What::Read(_)) {
                 continue;
             }
             if e.at < s.from() && e.at.plus(e.len)? > s.from() {
@@ -712,69 +777,195 @@ fn hush(events: &mut Vec<Event>, spans: &[Span]) -> Result<(), Refused> {
 
 const EDGE: Q = Q::ratio::<1, 256>();
 
-/// The hall, the master, each section's own level into it, and the hushes:
+/// What the desk does through a section, read from what the song says of
+/// it: its level into the master (dB) at its start and at its end, the
+/// room's and the echo's returns (dB) and how long the room rings (times
+/// the hall's own tail).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Lean {
+    pub level: (f32, f32),
+    pub room: f32,
+    pub echo: f32,
+    pub tail: f32,
+}
+
+/// How far under the hottest section the coolest goes into the master (dB).
+const DEEPEST: f32 = 12.0;
+/// dB of level a section loses for each decibel by which its heat is under
+/// the hottest's (heat taken as an amplitude): more than one, for the
+/// master's glue gives back some of what is taken off before it.
+const DEPTH: f32 = 1.2;
+/// How far under the hard sections, all told, the desk takes a section
+/// (dB): what its players already play under them counts, so a section
+/// quiet in itself is not buried.
+pub(super) const FLOOR: f32 = 13.0;
+/// How far under where they met the master before the hard sections meet
+/// it now (dB): its glue holds them rather than flattening them, and what
+/// lies under them stays under.
+const HEADROOM: f32 = 2.0;
+/// How far under the last hard section the first goes in (dB): a song
+/// climbs to its last.
+const CLIMB: f32 = 3.0;
+
+/// Each section's lean, by its heat against the song's hottest: as loud
+/// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down),
+/// but never more than `FLOOR` under the hard sections with what it plays
+/// (`played`: each section's own level as its players play it, dB) counted;
+/// the hard sections climbing to the last, a rise swelling half the way to
+/// what follows it, and the cooler a section the more of the room and the
+/// echo come back and the longer the room rings.
+pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
+    let s = &plan.sections;
+    let top = s.iter().map(|x| x.energy).fold(0.0f32, f32::max).max(0.05);
+    let cool = |x: &PlannedSection| (1.0 - x.energy.max(0.0) / top).clamp(0.0, 1.0);
+    let hard: Vec<usize> = (0..s.len())
+        .filter(|i| s.get(*i).is_some_and(|x| x.role == Role::Hard))
+        .collect();
+    let loudest = (hard.iter().filter_map(|i| played.get(*i)))
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
+    let under = |i: usize| match played.get(i) {
+        Some(p) if loudest.is_finite() && p.is_finite() => (loudest - p).max(0.0),
+        _ => FLOOR,
+    };
+    let own = |i: usize| -> f32 {
+        let Some(x) = s.get(i) else { return 0.0 };
+        let heat = DEPTH * 20.0 * (x.energy.max(0.01) / top).log10();
+        let climb = match hard.iter().position(|h| *h == i) {
+            Some(k) if hard.len() > 1 => {
+                -CLIMB * (hard.len() - 1 - k) as f32 / (hard.len() - 1) as f32
+            }
+            _ => 0.0,
+        };
+        // (How hot each hard section is, is in how it is played: the desk
+        // only climbs through them.)
+        match x.role {
+            Role::Hard => climb,
+            _ => heat.clamp(-DEEPEST, 0.0).max(under(i) - FLOOR).min(0.0),
+        }
+    };
+    (s.iter().enumerate())
+        .map(|(i, x)| {
+            let from = own(i);
+            let to = match (x.role, s.get(i + 1)) {
+                (Role::Lift, Some(_)) => (0.5 * (from + own(i + 1))).max(from),
+                _ => from,
+            };
+            let c = cool(x);
+            Lean {
+                level: (from, to.max(from)),
+                room: -3.0 + 9.0 * c,
+                echo: -6.0 + 10.0 * c,
+                tail: 0.8 + 0.7 * c,
+            }
+        })
+        .collect()
+}
+
+/// Each section's level as its players play it (dB, against nothing in
+/// particular): how hard each stroke and note is, at each player's level,
+/// for as long as it is struck (a beat at most), over the section's bars.
+fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
+    let level: BTreeMap<&str, f32> = (song.players.iter())
+        .map(|p| (&*p.name, p.channel.level))
+        .collect();
+    let mut power = vec![0.0f64; plan.sections.len()];
+    for e in &song.music.events {
+        let (Some(who), Some(at)) = (
+            e.part.as_deref().and_then(|p| level.get(p)),
+            (plan.sections.iter()).position(|s| s.span.holds(e.at)),
+        ) else {
+            continue;
+        };
+        let vel = match e.what {
+            What::Note { vel, .. } | What::Hit { vel, .. } => f64::from(vel),
+            What::Read(_) => 0.75,
+            _ => continue,
+        };
+        let held = e.len.min(Q::ratio::<1, 4>()).to_f64();
+        if let Some(p) = power.get_mut(at) {
+            *p += 10f64.powf(f64::from(*who) / 10.0) * vel * vel * held;
+        }
+    }
+    (power.iter().zip(&plan.sections))
+        .map(|(p, s)| {
+            let bars = (s.span.to().to_f64() - s.span.from().to_f64()).max(1e-9);
+            (10.0 * (p / bars).log10()) as f32
+        })
+        .collect()
+}
+
+/// A line over the song: each section's value from its start to its end,
+/// `shut` through each hush, stepping at each edge (a drop lands at its
+/// own level, not on the way).
+fn ridden(plan: &Plan, hushes: &[Span], shut: f32, of: &[(f32, f32)]) -> Result<Curve, Refused> {
+    let value = |t: Q| -> f32 {
+        if hushes.iter().any(|h| h.holds(t)) {
+            return shut;
+        }
+        let at = (plan.sections.iter()).rposition(|s| s.span.from() <= t);
+        let (Some(s), Some((a, b))) = (
+            at.and_then(|i| plan.sections.get(i)),
+            at.and_then(|i| of.get(i)),
+        ) else {
+            return of.first().map_or(0.0, |v| v.0);
+        };
+        let len = s.span.to().to_f64() - s.span.from().to_f64();
+        let u = ((t.to_f64() - s.span.from().to_f64()) / len.max(1e-9)).clamp(0.0, 1.0);
+        a + (b - a) * u as f32
+    };
+    let mut times = vec![Q::ZERO];
+    let mut edges: Vec<Q> = plan.sections.iter().map(|s| s.span.from()).collect();
+    edges.extend(plan.sections.iter().map(|s| s.span.to()));
+    edges.extend(hushes.iter().flat_map(|h| [h.from(), h.to()]));
+    for t in edges {
+        times.push(t);
+        if t > EDGE {
+            times.push(t.minus(EDGE)?);
+        }
+    }
+    times.sort();
+    times.dedup();
+    let mut line = Curve::new();
+    for t in times {
+        line.to(t, value(t))?;
+    }
+    Ok(line)
+}
+
+/// The hall, the master, each section's own lean into it, and the hushes:
 /// the whole desk shut, tails and all.
-fn desk(song: &Song, plan: &Plan, hushes: &[Span]) -> Result<Desk, Refused> {
+fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Desk, Refused> {
     let mut d = plain_desk();
     (d.space.decay, d.space.size) = song.hall;
     d.space.echo = (45.0 / f64::from(song.bpm)) as f32;
     d.master.glue_db = -13.0;
     d.master.ratio = 2.2;
     (d.master.makeup_db, d.master.drive) = song.press;
-    let level = |s: &PlannedSection| match s.role {
-        Role::Hard => 0.0,
-        Role::Lift => -1.5,
-        _ => -2.0,
-    };
-    let mut points: Vec<(Q, f32)> = Vec::new();
-    for s in &plan.sections {
-        points.push((s.span.from(), level(s)));
+    d.master.shelf_db = song.weight;
+    if song.stage {
+        d.stage = Some(synth::fx::desk::Staged::live());
     }
-    let after = |t: Q| {
-        let last = plan.sections.iter().rfind(|s| s.span.from() <= t);
-        last.map_or(0.0, level)
-    };
-    points.retain(|(t, _)| !hushes.iter().any(|h| h.holds(*t)));
-    for h in hushes {
-        points.push((h.from(), -90.0));
-        points.push((h.to(), after(h.to())));
-    }
-    points.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
-    points.dedup_by_key(|p| p.0);
-    let mut line = Curve::new();
-    let mut was = None;
-    for (t, v) in points {
-        // (There by `t`: a drop lands at its own level, not on the way.)
-        if let Some(was) = was
-            && t > EDGE
-        {
-            line.to(t.minus(EDGE)?, was)?;
-        }
-        line.to(t, v)?;
-        was = Some(v);
-    }
-    d.level = line;
+    let of = |f: &dyn Fn(&Lean) -> (f32, f32)| leans.iter().map(f).collect::<Vec<_>>();
+    let level = |l: &Lean| (l.level.0 - HEADROOM, l.level.1 - HEADROOM);
+    d.level = ridden(plan, hushes, -90.0, &of(&level))?;
+    d.room_return = ridden(plan, hushes, -96.0, &of(&|l| (l.room, l.room)))?;
+    d.echo_return = ridden(plan, hushes, -96.0, &of(&|l| (l.echo, l.echo)))?;
+    let tail = |l: &Lean| (song.hall.0 * l.tail).clamp(0.3, 8.0);
+    d.room_decay = ridden(plan, hushes, song.hall.0, &of(&|l| (tail(l), tail(l))))?;
     Ok(d)
 }
 
 /// The rides a player's notes ask for: each setting held from the note that
 /// brought it to the one that changes it.
-fn rides(strip: &mut Strip, events: &[Event]) -> Result<(), Refused> {
-    let airs: Vec<(Q, Air)> = (events.iter())
-        .filter_map(|e| match e.what {
-            What::Note { air, .. } | What::Hit { air, .. } | What::Cut { air, .. } => {
-                Some((e.at, air))
-            }
-            _ => None,
-        })
-        .collect();
+fn rides(strip: &mut Strip, airs: &[(Q, Air)]) -> Result<(), Refused> {
     let line = |of: &dyn Fn(Air) -> f32| -> Result<Option<Curve>, Refused> {
         if airs.iter().all(|a| of(a.1) == 0.0) {
             return Ok(None);
         }
         let mut out = Curve::new();
         let mut was: Option<(Q, f32)> = None;
-        for (t, a) in &airs {
+        for (t, a) in airs {
             let v = of(*a);
             match was {
                 None => out.to(Q::ZERO, v)?,
@@ -1003,7 +1194,13 @@ fn played(
     said: &mut Vec<String>,
 ) -> Result<Parts, Refused> {
     let mut strip = p.strip()?;
-    rides(&mut strip, events)?;
+    let airs: Vec<(Q, Air)> = (events.iter())
+        .filter_map(|e| match e.what {
+            What::Note { air, .. } | What::Hit { air, .. } => Some((e.at, air)),
+            _ => None,
+        })
+        .collect();
+    rides(&mut strip, &airs)?;
     if let Some(pts) = song.tether_rides.as_ref().and_then(|r| r.for_part(&p.name))
         && !pts.is_empty()
     {
@@ -1066,11 +1263,7 @@ fn played(
                     vel: Vel::new(f64::from(*vel))?,
                 },
             }),
-            What::Cut { .. }
-            | What::Hush
-            | What::Out(_)
-            | What::Section { .. }
-            | What::Stands(_) => {}
+            What::Read(_) | What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_) => {}
         }
     }
     if let Instrument::Sound(Sound::Guitar(g)) = p.instrument {
@@ -1092,7 +1285,7 @@ fn played(
                 },
                 strip,
             ),
-            Instrument::Gabber(_) | Instrument::Noise => band,
+            Instrument::Gabber(_) | Instrument::Noise | Instrument::Deck => band,
         }
     };
     let mut out = Parts::new();
@@ -1131,6 +1324,12 @@ fn played(
                     p.at, p.name
                 )));
             }
+            Instrument::Deck => {
+                return Err(Refused(format!(
+                    "{}: {} is a tape deck and is given notes: put them on a reel",
+                    p.at, p.name
+                )));
+            }
             Instrument::Noise => {
                 return Err(Refused(format!(
                     "{}: {} is wind and is given notes",
@@ -1139,6 +1338,19 @@ fn played(
             }
             Instrument::Gabber(g) => out.push((name, kicks(g, &notes, strip.clone())?)),
             Instrument::Sound(_) | Instrument::Brass(_) => {
+                // (A note out of reach is played an octave or more nearer,
+                // where the player can reach it, and nobody else's notes
+                // move: before the band seats them, which moves whole
+                // parts.)
+                if let Some(reach) = reach(bench(p.chair, strip.clone()), p.chair, plan)? {
+                    let line: Vec<(Q, Q, f32)> =
+                        notes.iter().map(|n| (n.at, n.len, n.v.pitch)).collect();
+                    let low = p.chair == Kind::Bass;
+                    heard_reach(|| (p.name.to_string(), reach, low, line.clone()));
+                    for (n, to) in notes.iter_mut().zip(gathered(&line, reach, low)) {
+                        n.v.pitch = to;
+                    }
+                }
                 // (A bowed string holds one line: each voice has a player.)
                 let voices = Line::pitched(p.chair, notes)?;
                 let bowed = matches!(
@@ -1218,6 +1430,14 @@ fn played(
                     r.given
                 ));
             }
+            for v in r.voices.iter().flatten().filter(|v| v.octaves != 0) {
+                let (n, way) = (
+                    v.octaves.unsigned_abs(),
+                    if v.octaves > 0 { "up" } else { "down" },
+                );
+                let s = if n == 1 { "" } else { "s" };
+                heard_moved(|| format!("{}: {} is played {n} octave{s} {way}", p.at, p.name));
+            }
         }
         for (k, (n, part)) in made.parts().iter().enumerate() {
             let n = if k == 0 {
@@ -1229,6 +1449,178 @@ fn played(
         }
     }
     Ok(out)
+}
+
+/// What the players moved from where it is written, kept for the
+/// instruments that read it (a song says nothing of it: the engine plays
+/// what it can).
+#[cfg(test)]
+pub(super) static MOVED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// A player's notes as written (when, how long, pitch), with its reach and
+/// whether it keeps low: for the instruments that compare ways of reaching.
+#[cfg(test)]
+pub(super) type Written = (String, (f32, f32), bool, Vec<(Q, Q, f32)>);
+#[cfg(test)]
+pub(super) static REACHED: Mutex<Vec<Written>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn heard_reach(written: impl FnOnce() -> Written) {
+    REACHED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(written());
+}
+
+#[cfg(not(test))]
+fn heard_reach<W>(_: impl FnOnce() -> W) {}
+
+/// Where a player plays each note of a line within its reach `lo..=hi`:
+/// what belongs together moves together. A phrase (notes with less than a
+/// beat of rest between them) moves as one by the fewest octaves that bring
+/// all of it within reach; the whole part moves only where most of its
+/// phrases need the same move, so a few strays never carry the rest; and
+/// only a phrase wider than the reach has single notes folded, its
+/// outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
+pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
+    let mut order: Vec<usize> = (0..line.len()).collect();
+    order.sort_by(|a, b| {
+        let at = |i: &usize| line.get(*i).map(|n| n.0).unwrap_or(Q::ZERO);
+        at(a).cmp(&at(b))
+    });
+    let rest = Q::ratio::<1, 4>();
+    let mut phrases: Vec<Vec<usize>> = Vec::new();
+    let mut end: Option<Q> = None;
+    for i in order {
+        let Some(&(at, len, _)) = line.get(i) else {
+            continue;
+        };
+        let joined = end.is_some_and(|e| e.plus(rest).is_ok_and(|e| at < e));
+        match phrases.last_mut() {
+            Some(p) if joined => p.push(i),
+            _ => phrases.push(vec![i]),
+        }
+        let to = at.plus(len).unwrap_or(at);
+        end = Some(end.map_or(to, |e| e.max(to)));
+    }
+    let pitch = |i: usize| line.get(i).map_or(0.0, |n| n.2);
+    let fits = |p: &[usize], k: i32| {
+        p.iter()
+            .all(|i| (lo..=hi).contains(&(pitch(*i) + 12.0 * k as f32)))
+    };
+    // (The fewest octaves; between as few up and down, the lower for a part
+    // that keeps low, else the one that sits nearer the middle of the reach.)
+    let middle = 0.5 * (lo + hi);
+    let rank = |p: &[usize], k: i32| {
+        let mean = p.iter().map(|i| pitch(*i)).sum::<f32>() / p.len().max(1) as f32;
+        let off = (mean + 12.0 * k as f32 - middle).abs();
+        (k.abs(), if low { k } else { 0 }, (off * 16.0) as i64)
+    };
+    let need = |p: &[usize]| {
+        (-10..=10)
+            .filter(|k| fits(p, *k))
+            .min_by_key(|k| rank(p, *k))
+    };
+    let needs: Vec<Option<i32>> = phrases.iter().map(|p| need(p)).collect();
+    let mut votes: BTreeMap<i32, usize> = BTreeMap::new();
+    for k in needs.iter().flatten() {
+        *votes.entry(*k).or_default() += 1;
+    }
+    let whole = (votes.iter())
+        .find(|(k, n)| **k != 0 && 2 * **n > phrases.len())
+        .map(|(k, _)| *k);
+    let mut out: Vec<f32> = line.iter().map(|n| n.2).collect();
+    for (p, own) in phrases.iter().zip(&needs) {
+        let k = match (whole, own) {
+            (Some(w), _) if fits(p, w) => Some(w),
+            (_, own) => *own,
+        };
+        match k {
+            Some(k) => {
+                for i in p {
+                    if let Some(o) = out.get_mut(*i) {
+                        *o = pitch(*i) + 12.0 * k as f32;
+                    }
+                }
+            }
+            // (Wider than the reach: where most of it is reached, and the
+            // outliers folded alone.)
+            None => {
+                let count = |k: i32| {
+                    let fit = p
+                        .iter()
+                        .filter(|i| (lo..=hi).contains(&(pitch(**i) + 12.0 * k as f32)));
+                    fit.count()
+                };
+                let best = (-10..=10)
+                    .max_by_key(|k| (count(*k), std::cmp::Reverse(rank(p, *k))))
+                    .unwrap_or(0);
+                for i in p {
+                    if let Some(o) = out.get_mut(*i) {
+                        *o = reached(pitch(*i) + 12.0 * best as f32, (lo, hi));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn heard_moved(line: impl FnOnce() -> String) {
+    #[cfg(test)]
+    MOVED.lock().unwrap_or_else(|e| e.into_inner()).push(line());
+    #[cfg(not(test))]
+    let _ = line;
+}
+
+/// The lowest and the highest note a player seated in `band` reaches, asked
+/// of it one sixteenth of a bar's quarter apart (none where the song is too
+/// short to ask in, or it reaches none).
+fn reach(band: Band, chair: Kind, plan: &Plan) -> Result<Option<(f32, f32)>, Refused> {
+    let step = Q::ratio::<1, 64>();
+    if plan.end < step.times(128)? {
+        return Ok(None);
+    }
+    let mut asked = Vec::new();
+    for k in 0..128i64 {
+        asked.push(Placed {
+            at: step.times(k)?,
+            len: step,
+            v: Note {
+                pitch: k as f32,
+                vel: Vel::new(0.75)?,
+                intent: Intent::default(),
+            },
+        });
+    }
+    let line = Line::pitched(chair, asked)?;
+    let reports = band
+        .perform(&Arrangement {
+            plan: plan.clone(),
+            tracks: vec![Track::new("reach", line)],
+        })?
+        .1;
+    let out: BTreeSet<usize> = (reports.iter().flat_map(|r| &r.missed))
+        .filter(|m| m.1 == Reason::Compass)
+        .map(|m| m.0)
+        .collect();
+    let mut reached = (0..128usize).filter(|k| !out.contains(k));
+    let lo = reached.next();
+    let hi = reached.next_back().or(lo);
+    Ok(lo.zip(hi).map(|(lo, hi)| (lo as f32, hi as f32)))
+}
+
+/// A pitch moved by whole octaves into `lo..=hi`, where it can be (as it
+/// is where it is already, or where no octave of it is).
+pub(super) fn reached(pitch: f32, (lo, hi): (f32, f32)) -> f32 {
+    let mut p = pitch;
+    while p < lo && p + 12.0 <= hi {
+        p += 12.0;
+    }
+    while p > hi && p - 12.0 >= lo {
+        p -= 12.0;
+    }
+    if (lo..=hi).contains(&p) { p } else { pitch }
 }
 
 /// Moves the notes a player could not reach an octave towards those it
@@ -1287,39 +1679,40 @@ fn kicks(g: node::GabberPreset, notes: &[Placed<Note>], strip: Strip) -> Result<
     })
 }
 
-/// A player's bars of tape: a deck for each take.
+/// A player's tapes: a deck for each take.
 fn taped(
     song: &Song,
     p: &Player,
     name: &'static str,
     events: &[Event],
+    plan: &Plan,
     moves: &mut Vec<Cue>,
 ) -> Result<Parts, Refused> {
-    let Instrument::Kit(kit) = p.instrument else {
+    if !matches!(p.instrument, Instrument::Kit(_) | Instrument::Deck) {
         return Err(Refused(format!(
-            "{}: {} cuts tape and is no kit",
+            "{}: {} cuts tape and is no kit and no tape-deck",
             p.at, p.name
         )));
-    };
-    // (In the order they are first heard: a take added later moves none.)
-    let mut decks: Vec<(Rc<Taken>, Vec<Event>)> = Vec::new();
-    for e in events {
-        if let What::Cut { take, .. } = &e.what {
-            match decks.iter_mut().find(|d| d.0.name == take.name) {
-                Some(deck) => deck.1.push(e.clone()),
-                None => decks.push((take.clone(), vec![e.clone()])),
-            }
-        }
     }
+    // (In the order they are first heard: a take added later moves none.)
+    let decks = reels(events);
     let mut out = Parts::new();
-    for (i, (take, bars)) in decks.iter().enumerate() {
+    for (i, (take, reads)) in decks.iter().enumerate() {
         let mut strip = p.strip()?;
-        rides(&mut strip, bars)?;
-        let (bpm, worn) = p.tape.unwrap_or((song.bpm, 0.2));
+        let (bpm, worn) = take.reel.or(p.tape).unwrap_or((song.bpm, 0.2));
+        let recorded = record(song, p, take, (bpm, worn), plan)?;
+        // (What the deck's own compressor makes up is taken back at its
+        // fader: the players come off it as loud as they went on.)
+        if matches!(p.instrument, Instrument::Deck) {
+            strip.track.level = deck_level(song, p, take) - recorded.chain.makeup;
+        }
+        let deck = tape::deck(&recorded, reads, song.meter, moves)?;
+        rides(&mut strip, &deck.airs)?;
+        strip.crush = deck.crush;
         let tape = Tape {
-            take: record(song, p, kit, take, bpm, worn)?,
+            take: recorded,
             grid: Q::sixteenths(1),
-            phrases: phrases(bars, moves)?,
+            phrases: deck.phrases,
             fit: Fit::Record,
             inside: true,
         };
@@ -1337,6 +1730,46 @@ fn taped(
         ));
     }
     Ok(out)
+}
+
+/// The reads of each reel, in the order the reels are first heard.
+fn reels(events: &[Event]) -> Vec<(Rc<Taken>, Vec<Event>)> {
+    let mut decks: Vec<(Rc<Taken>, Vec<Event>)> = Vec::new();
+    for e in events {
+        if let What::Read(r) = &e.what {
+            match decks.iter_mut().find(|d| d.0.name == r.reel.name) {
+                Some(deck) => deck.1.push(e.clone()),
+                None => decks.push((r.reel.clone(), vec![e.clone()])),
+            }
+        }
+    }
+    decks
+}
+
+/// A deck's level for a reel: as loud as its players would be at their
+/// own levels played live (on the reel each plays as its instrument comes,
+/// the catalogue's level not yet on it), and the deck's own word on top.
+fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
+    let on: BTreeSet<&Rc<str>> = take
+        .music
+        .events
+        .iter()
+        .filter_map(|e| e.part.as_ref())
+        .collect();
+    let sum = |each: &dyn Fn(&Player) -> f32| -> Option<f32> {
+        let power: f32 = (song.players.iter())
+            .filter(|q| on.contains(&q.name))
+            .map(|q| 10f32.powf(each(q) / 10.0))
+            .sum();
+        (power > 0.0).then(|| 10.0 * power.log10())
+    };
+    let said = p.channel.level - own_level(p.instrument);
+    let live = sum(&|q| q.channel.level - own_level(q.instrument));
+    let raw = sum(&|q| -own_level(q.instrument));
+    match (live, raw) {
+        (Some(live), Some(raw)) => said + live - raw,
+        _ => p.channel.level,
+    }
 }
 
 /// A kit's part as it was played, and what was struck when.
@@ -1452,10 +1885,9 @@ fn drummed(
 fn record(
     song: &Song,
     p: &Player,
-    kit: KitPreset,
     take: &Taken,
-    bpm: u32,
-    worn: f32,
+    (bpm, worn): (u32, f32),
+    plan: &Plan,
 ) -> Result<Take, Refused> {
     let clock = Clock {
         bpm: f64::from(bpm),
@@ -1467,12 +1899,93 @@ fn record(
         afterimage: None,
         ..p.clone()
     };
-    let (voice, marks) = drummed(&closed, kit, &take.music.events, clock, seed)?;
+    let mut players: Vec<Box<dyn Voice>> = Vec::new();
+    let mut marks = Vec::new();
+    let own: Vec<Event> = (take.music.events.iter())
+        .filter(|e| e.part.is_none() && !matches!(e.what, What::Read(_)))
+        .cloned()
+        .collect();
+    if !own.is_empty() {
+        let Instrument::Kit(kit) = p.instrument else {
+            return Err(Refused(format!(
+                "{}: {} is no kit: say who plays the drums on this reel",
+                p.at, p.name
+            )));
+        };
+        let (voice, struck) = drummed(&closed, kit, &own, clock, seed)?;
+        players.push(Box::new(voice));
+        marks = struck;
+    }
+    // (A copy: each tape that was cut, on a deck beside the machine.)
+    let reads: Vec<Event> = (take.music.events.iter())
+        .filter(|e| matches!(e.what, What::Read(_)))
+        .cloned()
+        .collect();
+    if !reads.is_empty() {
+        let struck = tape::strokes(&take.music)?;
+        let struck: Vec<(Q, Drum, f32)> = (struck.into_iter())
+            .map(|(at, d, v)| Ok((Q::bars((at * 768.0).round() as i64).over(Q::bars(768))?, d, v)))
+            .collect::<Result<_, Refused>>()?;
+        marks.extend(struck.iter().map(|(at, d, _)| (*at, mark(*d))));
+        for (i, (inner, reads)) in reels(&reads).into_iter().enumerate() {
+            let speed = inner.reel.or(p.tape).unwrap_or((song.bpm, 0.2));
+            let first = record(song, p, &inner, speed, plan)?;
+            // (What a copy does is heard in the copy: the band answers what
+            // is done to that.)
+            let deck = tape::deck(&first, &reads, Q::BAR, &mut Vec::new())?;
+            players.push(Box::new(Dubbed {
+                tape: Tape {
+                    take: first,
+                    grid: Q::sixteenths(1),
+                    phrases: deck.phrases,
+                    fit: Fit::Record,
+                    inside: true,
+                },
+                bpm: Bpm::whole(bpm)?,
+                crush: deck.crush,
+                struck: if i == 0 { struck.clone() } else { Vec::new() },
+            }));
+        }
+    }
+    // (Whoever is named plays as they do in the song, into the machine.)
+    for q in &song.players {
+        let theirs = |e: &&Event| e.part.as_ref() == Some(&q.name);
+        let events: Vec<Event> = take.music.events.iter().filter(theirs).cloned().collect();
+        if events.is_empty() {
+            continue;
+        }
+        for e in &events {
+            let struck = match &e.what {
+                What::Hit { drum, .. } => mark(*drum),
+                _ => Mark::Tone,
+            };
+            marks.push((e.at, struck));
+        }
+        let mut said = Vec::new();
+        for (_, part) in played(song, q, lasting(&q.name), &events, plan, &mut said)? {
+            players.push(match part {
+                Part::Voiced { voice, .. } => voice,
+                Part::Guitars(g) => Box::new(Rigged {
+                    guitar: g.guitar,
+                    takes: g.takes,
+                    spread: 1.0,
+                    notes: g.notes,
+                }),
+                _ => {
+                    return Err(Refused(format!(
+                        "{}: {} cannot be put on tape",
+                        q.at, q.name
+                    )));
+                }
+            });
+        }
+    }
+    marks.sort_by_key(|m: &(Q, Mark)| m.0);
     let worn = worn.clamp(0.0, 1.0);
     let [room, tail, top, press] = p.mics;
     Ok(Take {
         bpm: Bpm::whole(bpm)?,
-        players: vec![Box::new(voice)],
+        players,
         chain: Chain {
             room,
             decay: tail,
@@ -1498,106 +2011,6 @@ fn mark(d: Drum) -> Mark {
         Drum::HighTom | Drum::MidTom | Drum::FloorTom | Drum::Timpani => Mark::Tom,
         _ => Mark::Hat,
     }
-}
-
-/// Where a take's bar has its first snare (its second beat if it has none).
-fn snare(take: &Taken, bar: usize) -> Result<usize, Refused> {
-    for e in &take.music.events {
-        let snare = matches!(
-            e.what,
-            What::Hit {
-                drum: Drum::Snare | Drum::Clap,
-                vel,
-                ..
-            } if vel > 0.5
-        );
-        let step = e.at.times(16)?.floor();
-        if snare && step.div_euclid(16) == bar as i64 {
-            return Ok(step.rem_euclid(16) as usize);
-        }
-    }
-    Ok(4)
-}
-
-/// Sixteen letters a bar as the tape's own plays.
-fn phrases(bars: &[Event], moves: &mut Vec<Cue>) -> Result<Vec<Cuts>, Refused> {
-    let mut out = Vec::new();
-    for e in bars {
-        let What::Cut {
-            word, bar, take, ..
-        } = &e.what
-        else {
-            continue;
-        };
-        let base = 16 * bar;
-        // (A bar cut short is silent from there.)
-        let letters = heard(e, word)?;
-        let snare = snare(take, *bar)?;
-        let mut ground: Vec<usize> = (0..16).map(|i| base + i).collect();
-        let mut plays = Vec::new();
-        for (i, c) in letters.iter().enumerate() {
-            if *c == '_' {
-                continue;
-            }
-            let held = 1 + letters
-                .iter()
-                .skip(i + 1)
-                .take_while(|c| **c == '_')
-                .count();
-            let (slice, edits) = match c {
-                'a'..='p' => (*c as usize - 'a' as usize, vec![]),
-                'A'..='P' => (*c as usize - 'A' as usize, vec![Edit::Reverse]),
-                '!' => (
-                    snare,
-                    vec![Edit::Strike {
-                        n: 2,
-                        ratio: None,
-                        fall: 0.0,
-                    }],
-                ),
-                '#' => (
-                    snare,
-                    vec![Edit::Strike {
-                        n: 7,
-                        ratio: Some(0.86),
-                        fall: 1.3,
-                    }],
-                ),
-                '>' => (0, vec![Edit::Brake(1.6)]),
-                _ => (i, vec![Edit::Rest]),
-            };
-            // (What is held runs on through the reel from its slice.)
-            for k in 0..held {
-                if let Some(g) = ground.get_mut(i + k) {
-                    *g = base + (slice + k).min(15);
-                }
-            }
-            let from = e.at.plus(Q::sixteenths(i as i64))?;
-            let span = Span::new(from, from.plus(Q::sixteenths(held as i64))?)?;
-            let what = match c {
-                '#' => Some(Gesture::Roll { strokes: 7 }),
-                '>' => Some(Gesture::Stop),
-                '!' => Some(Gesture::Stutter { strokes: 2 }),
-                'A'..='P' => Some(Gesture::Reverse),
-                _ => None,
-            };
-            moves.extend(what.map(|what| Cue { span, what }));
-            if held > 1 || !edits.is_empty() {
-                plays.push(Play {
-                    step: i as u32,
-                    steps: held as u32,
-                    edits,
-                });
-            }
-        }
-        out.push(Cuts {
-            at: e.at,
-            step: Q::sixteenths(1),
-            ground,
-            plays,
-        });
-    }
-    Ok(out)
 }
 
 /// Inhibition of return. Read a bar ahead, after all the cuts and loops

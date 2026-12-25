@@ -744,6 +744,11 @@ pub enum Move {
     },
     /// Braked to a stop: silence at its end.
     Stop(Brake),
+    /// Only so much of a brake.
+    Part {
+        from: f32,
+        to: f32,
+    },
     Bend(Bends),
     Glide(Glide),
     Grains(Cloud),
@@ -1000,6 +1005,37 @@ impl<L: Copy> Phrase<L> {
     pub fn brake(self, step: u32, brake: Brake) -> Result<Phrase<L>, TapeError> {
         self.at(step, Move::Stop(brake), |it| {
             it.cut.speed = Speed::Brake(brake);
+            Ok(())
+        })
+    }
+
+    /// The play on `step`, a moving head of one stroke, only this part of its
+    /// gesture (from and to, 0..1): what a tape stop, a scratch or a dive
+    /// sounds cut out of it, or heard backwards (a tape run up from its stop)
+    /// where `to` comes before `from`.
+    pub fn part(self, step: u32, from: f32, to: f32) -> Result<Phrase<L>, TapeError> {
+        self.at(step, Move::Part { from, to }, |it| {
+            let inside = |x: f32| (0.0..=1.0).contains(&x);
+            let moves = it.cut.speed != Speed::Steady && it.cut.strokes.count() == 1;
+            if !moves || !inside(from) || !inside(to) || from == to {
+                return Err(TapeError::BadSpeed);
+            }
+            it.cut.part = (from, to);
+            Ok(())
+        })
+    }
+
+    /// The play on `step` reads `slice` of its material, not the ground's,
+    /// however many steps it lasts.
+    pub fn read(mut self, step: u32, slice: Slice<L>) -> Result<Phrase<L>, TapeError> {
+        if slice.of != self.of {
+            return Err(TapeError::OtherReel);
+        }
+        let own = self.ground.len();
+        self.ground.push(slice);
+        self.at(step, Move::Take { slice: own }, |it| {
+            it.slice = own;
+            it.reach = Reach::Slices(NonZeroU32::MIN);
             Ok(())
         })
     }

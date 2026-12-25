@@ -2,9 +2,12 @@
 //! operator returns is one of these, so operators nest.
 
 use super::read::At;
+use super::tape::Read as Tape;
 use crate::pattern::time::{Q, Refused, refuse};
 use std::rc::Rc;
 use synth::instruments::node::Drum;
+
+type R<T> = Result<T, Refused>;
 
 /// The air a note is heard through, taken from the world it was played in.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -35,14 +38,8 @@ pub enum What {
         tune: f32,
         air: Air,
     },
-    /// A bar of a take on tape, cut as its sixteen letters say.
-    Cut {
-        take: Rc<Taken>,
-        /// Which of the take's bars its letters are of.
-        bar: usize,
-        word: Rc<str>,
-        air: Air,
-    },
+    /// A head on a tape.
+    Read(Box<Tape>),
     /// Noise swept up or down.
     Sweep { up: bool, vel: f32 },
     /// Everyone stops.
@@ -60,6 +57,8 @@ pub enum What {
 pub struct Taken {
     pub name: Rc<str>,
     pub music: Music,
+    /// Its own speed (bpm) and wear, if it is not its player's.
+    pub reel: Option<(u32, f32)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +77,30 @@ pub struct Event {
     /// The call that gave it to its player.
     pub line: Option<At>,
     pub pull: Pull,
+}
+
+impl Event {
+    /// What of it is in `from..to`, a tape cut there; none if nothing is.
+    pub fn within(&self, from: Q, to: Q) -> R<Option<Event>> {
+        let end = self.at.plus(self.len)?;
+        let (a, b) = (self.at.max(from), end.min(to));
+        if a >= b {
+            return Ok(None);
+        }
+        let what = match &self.what {
+            What::Read(r) => {
+                let r = r.window(self.len, a.minus(self.at)?, b.minus(self.at)?)?;
+                What::Read(Box::new(r))
+            }
+            what => what.clone(),
+        };
+        Ok(Some(Event {
+            at: a,
+            len: b.minus(a)?,
+            what,
+            ..self.clone()
+        }))
+    }
 }
 
 /// What a note asks of the chord it is heard over, once that is known.
@@ -131,8 +154,6 @@ impl Default for Length {
     }
 }
 
-type R<T> = Result<T, Refused>;
-
 impl Music {
     pub fn rest(len: Q) -> Self {
         Self {
@@ -169,17 +190,41 @@ impl Music {
     }
 
     /// The time of every event `to` says, starts and ends both; what starts
-    /// where there is no time left is gone.
-    fn retimed(&self, to: impl Fn(Q) -> R<(Q, bool)>) -> R<Music> {
+    /// where there is no time left is gone. A tape runs as fast as its time
+    /// goes: where that changes (`turns`, in order) it is two.
+    fn retimed(&self, turns: &[Q], to: impl Fn(Q) -> R<(Q, bool)>) -> R<Music> {
         let mut out = Music::rest(to(self.len.0)?.0);
+        let mut events = Vec::with_capacity(self.events.len());
         for e in &self.events {
+            let mut e = e.clone();
+            if matches!(e.what, What::Read(_)) {
+                let end = e.at.plus(e.len)?;
+                let first = turns.partition_point(|t| *t <= e.at);
+                for t in turns.iter().skip(first).take_while(|t| **t < end) {
+                    events.extend(e.within(e.at, *t)?);
+                    if let Some(rest) = e.within(*t, end)? {
+                        e = rest;
+                    }
+                }
+            }
+            events.push(e);
+        }
+        for e in &events {
             let ((at, there), end) = (to(e.at)?, to(e.at.plus(e.len)?)?.0);
             // (A chord come where there is no time left is the next bar's.)
             let marks = matches!(e.what, What::Section { .. } | What::Stands(_));
             if (there && end > at) || marks {
+                let len = end.minus(at)?;
+                let what = match &e.what {
+                    What::Read(r) if len != e.len => {
+                        What::Read(Box::new(r.stretched(len.over(e.len)?)?))
+                    }
+                    what => what.clone(),
+                };
                 out.events.push(Event {
                     at,
-                    len: end.minus(at)?,
+                    len,
+                    what,
                     ..e.clone()
                 });
             }
@@ -200,7 +245,11 @@ impl Music {
     /// Every bar without its end: `keep` of it is left (3/4 makes a waltz of
     /// it, 7/8 a limp).
     pub fn metered(&self, keep: Q) -> R<Music> {
-        self.retimed(|t| {
+        let mut turns = Vec::new();
+        for bar in 0..self.len.0.floor().max(0) + 1 {
+            turns.extend([Q::bars(bar), Q::bars(bar).plus(keep)?]);
+        }
+        self.retimed(&turns, |t| {
             let bar = t.floor();
             let within = t.minus(Q::bars(bar))?;
             let at = keep.scale(Q::bars(bar))?.plus(within.min(keep))?;
@@ -211,7 +260,7 @@ impl Music {
     /// The last two bars take three, slower and slower.
     pub fn slowed(&self) -> R<Music> {
         let from = self.len.0.minus(Q::bars(2))?;
-        self.retimed(|t| {
+        self.retimed(&[from], |t| {
             if t <= from {
                 return Ok((t, true));
             }
@@ -239,7 +288,8 @@ impl Music {
             let here = grain(there.plus(at.minus(from)?.over(now)?)?)?;
             marks.push((*at, here, *speed));
         }
-        self.retimed(|t| {
+        let turns: Vec<Q> = points.iter().map(|p| p.0).collect();
+        self.retimed(&turns, |t| {
             let past = marks.partition_point(|m| m.0 <= t).saturating_sub(1);
             let (from, there, now) = marks
                 .get(past)
@@ -297,6 +347,16 @@ impl Music {
     pub fn slice(&self, from: Q, to: Q) -> R<Music> {
         let mut out = Music::rest(to.minus(from)?);
         for e in &self.events {
+            // (A tape is anywhere in it what it is.)
+            if matches!(e.what, What::Read(_)) {
+                if let Some(e) = e.within(from, to)? {
+                    out.events.push(Event {
+                        at: e.at.minus(from)?,
+                        ..e
+                    });
+                }
+                continue;
+            }
             if e.at < from || e.at >= to {
                 continue;
             }
@@ -321,11 +381,26 @@ impl Music {
         Ok(out)
     }
 
-    /// Every time in it `by` times as long.
-    pub fn stretch(&self, by: Q) -> R<Music> {
-        if (self.events.iter()).any(|e| matches!(e.what, What::Cut { .. })) {
-            return refuse("a cut tape cannot be stretched: stretch what is played onto it");
+    /// Bars `from..to`, a note that is sounding as they begin struck again
+    /// there: what is left of it.
+    pub fn through(&self, from: Q, to: Q) -> R<Music> {
+        let mut out = self.slice(from, to)?;
+        for e in self.events.iter().filter(|e| e.at < from) {
+            if matches!(e.what, What::Note { .. })
+                && let Some(e) = e.within(from, to)?
+            {
+                out.events.push(Event {
+                    at: e.at.minus(from)?,
+                    ..e
+                });
+            }
         }
+        out.events.sort_by_key(|e| e.at);
+        Ok(out)
+    }
+
+    /// Every time in it `by` times as long (a tape so much slower, and lower).
+    pub fn stretch(&self, by: Q) -> R<Music> {
         if by <= Q::ZERO {
             return refuse("time stretched to nothing, or backwards");
         }
@@ -334,6 +409,10 @@ impl Music {
             out.events.push(Event {
                 at: e.at.scale(by)?,
                 len: e.len.scale(by)?,
+                what: match &e.what {
+                    What::Read(r) => What::Read(Box::new(r.stretched(by)?)),
+                    what => what.clone(),
+                },
                 ..e.clone()
             });
         }
@@ -347,13 +426,17 @@ impl Music {
         Ok(out)
     }
 
-    /// Last note first.
+    /// Last note first, and a tape heard from its end.
     pub fn backwards(&self) -> R<Music> {
         let mut out = Music::rest(self.len.0);
         for e in &self.events {
             let end = e.at.plus(e.len)?.min(self.len.0);
             out.events.push(Event {
                 at: self.len.0.minus(end)?,
+                what: match &e.what {
+                    What::Read(r) => What::Read(Box::new(r.turned())),
+                    what => what.clone(),
+                },
                 ..e.clone()
             });
         }

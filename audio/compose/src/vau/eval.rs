@@ -47,6 +47,11 @@ pub struct World {
     pub bars: Q,
     pub now: Q,
     pub pass: i64,
+    /// What kind of section this is, how many of the kind there have been
+    /// (this one among them), and what kind comes after it, if one does.
+    pub role: Rc<str>,
+    pub round: i64,
+    pub next: Rc<str>,
     /// The player being given this, if one is.
     pub who: Option<Rc<str>>,
     /// The chords this is heard over, if the section says.
@@ -72,6 +77,9 @@ impl Default for World {
             bars: Q::BAR,
             now: Q::ZERO,
             pass: 0,
+            role: "".into(),
+            round: 0,
+            next: "".into(),
             who: None,
             ground: None,
         }
@@ -213,12 +221,29 @@ pub struct Op {
     pub names: Rc<Names>,
 }
 
-/// The most expressions one song may evaluate, and how deep.
-const MOST: u32 = 400_000;
+/// The most expressions one song may evaluate, and how deep. (A long song cut
+/// up in every bar takes some 400,000, in a tenth of a second: this is for
+/// one that never ends.)
+const MOST: u32 = 2_000_000;
 const DEEPEST: u32 = 160;
 /// The most one song may write out by going round: copies of events, bars
 /// of tape, steps of a pattern or an arpeggio.
 const MOST_MADE: u64 = 1_000_000;
+
+/// A section's lines and the place they are played in.
+pub struct Section {
+    pub lines: Vec<Node>,
+    pub place: Here,
+    /// What each player listened to plays in it.
+    pub heard: BTreeMap<Rc<str>, Rc<Music>>,
+    /// Who is being listened to just now.
+    pub asked: Vec<Rc<str>>,
+    /// What was heard of whom, from which bar, for how many: everyone who
+    /// listens there hears the same.
+    pub windows: Vec<(Rc<str>, Q, Q, Rc<Music>)>,
+    /// What `edits` said of one of those, by kind.
+    pub read_off: Vec<(Rc<Music>, Rc<str>, Rc<str>)>,
+}
 
 /// Finds the text a `(use "name")` names.
 pub type Books = Box<dyn Fn(&str) -> Option<String>>;
@@ -244,6 +269,11 @@ pub struct Eval {
     pub defined: Vec<Rc<Names>>,
     /// The calls being evaluated, as they were said.
     pub said: Vec<String>,
+    /// What each of them has played to cut up, told once however many
+    /// pieces of it there are.
+    pub aside: Vec<Vec<Told>>,
+    /// The section being played: its lines, for whoever listens to another.
+    pub section: Option<Section>,
     /// Which of its book's songs is being written.
     pub number: u64,
     /// Which book is writing: no two draw alike.
@@ -290,6 +320,8 @@ impl Eval {
             words: Default::default(),
             defined: Vec::new(),
             said: Vec::new(),
+            aside: Vec::new(),
+            section: None,
             number: 0,
             book: 0,
             hired: Vec::new(),
@@ -360,6 +392,7 @@ impl Eval {
             Form::Remark(_) => Ok(Value::Nothing),
             Form::Num(n, _) => Ok(Value::Num(*n)),
             Form::Text(t) => Ok(Value::Text(t.clone())),
+            Form::Played(m, _) => Ok(Value::Music(m.clone())),
             Form::Word(w) => match self.lookup(w, here) {
                 Some(Value::Phrase(p)) => self.eval(
                     &p.0,
@@ -446,6 +479,7 @@ impl Eval {
         };
         self.said.push(call.to_string());
         self.calls.push(call.clone());
+        self.aside.push(Vec::new());
         let mut last = Ok(Value::Nothing);
         for b in &op.body {
             last = self.eval(b, &inside);
@@ -455,7 +489,22 @@ impl Eval {
         }
         self.said.pop();
         self.calls.pop();
-        last
+        let aside = self.aside.pop().unwrap_or_default();
+        match last? {
+            Value::Music(mut m) if !aside.is_empty() => {
+                let whole = Music {
+                    len: m.len,
+                    events: Vec::new(),
+                    told: aside,
+                };
+                let heard = whole
+                    .slice(Q::ZERO, m.len.0)
+                    .map_err(|e| refused(call, e))?;
+                Rc::make_mut(&mut m).told.extend(heard.told);
+                Ok(Value::Music(m))
+            }
+            v => Ok(v),
+        }
     }
 
     /// The word book, its words from now on taken.
@@ -567,6 +616,14 @@ impl Eval {
             all.then(&m).map_err(|e| refused(n, e))?;
         }
         Ok(all)
+    }
+
+    /// The same to be read and not changed: one operand is not copied.
+    pub fn uncopied(&mut self, nodes: &[Node], here: &Here) -> R<Rc<Music>> {
+        match nodes {
+            [one] => self.music(one, here),
+            _ => Ok(Rc::new(self.in_turn(nodes, here)?)),
+        }
     }
 
     /// Operands all at once.

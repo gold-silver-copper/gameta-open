@@ -2,6 +2,8 @@
 //!
 //! ```text
 //! cargo run --release -p compose --example vau -- SONG.vau OUT.wav
+//! cargo run --release -p compose --example vau -- --render GENRE N.. [GENRE N..].. ; GENRE-N.wav each
+//! cargo run --release -p compose --example vau -- --render-old GENRE N.. ; the writer before vau's
 //! cargo run --release -p compose --example vau -- --page SONG.vau    ; laid out
 //! cargo run --release -p compose --example vau -- --facts SONG.vau   ; what happens in it
 //! cargo run --release -p compose --example vau -- --notes SONG.vau.. ; every note: who, bar, bars, pitch
@@ -78,7 +80,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut all: Vec<(String, Vec<u64>, u64)> = Vec::new();
             for n in whole(from)?..=whole(to)? {
                 let page = vau::page(genre, n)?;
-                let facts = vau::facts::facts("page", &page, |_| None)?;
+                let facts = vau::facts::facts("page", &page, vau::shelf)?;
                 for c in vau::facts::judge(vau::CLAIMS, facts)? {
                     let at = all.iter().position(|a| a.0 == c.said);
                     let at = at.unwrap_or_else(|| {
@@ -110,7 +112,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 if before.len() >= 20 {
                     each.push(vau::weigh::known(&page, last.unwrap_or_default()));
                 }
-                let facts = vau::facts::facts("page", &page, |_| None)?;
+                let facts = vau::facts::facts("page", &page, vau::shelf)?;
                 let own: std::collections::BTreeSet<String> = (facts.sections.into_iter())
                     .flat_map(|s| s.lines)
                     .map(|l| l.said)
@@ -136,7 +138,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut all: std::collections::BTreeMap<String, (u32, u32, u32, String)> =
                 Default::default();
             for n in whole(from)?..=whole(to)? {
-                for w in vau::weigh::worth(&vau::page(genre, n)?, |_| None)? {
+                for w in vau::weigh::worth(&vau::page(genre, n)?, vau::shelf)? {
                     let a = all.entry(w.head).or_default();
                     a.0 += 1;
                     if w.touch == 0.0 {
@@ -182,34 +184,80 @@ fn run(args: &[String]) -> Result<(), String> {
                 println!("{:<8}{}", p.name, each.join(""));
             }
         }
+        [render, genre, numbers @ ..]
+            if (render == "--render" || render == "--render-old") && !numbers.is_empty() =>
+        {
+            // (`--render-old`: the same songs by the writer before vau.)
+            let old = render == "--render-old";
+            let (mut refused, mut genre) = (0, genre);
+            for number in numbers {
+                // (A word that is no number is the next genre.)
+                let Ok(n) = number.parse::<u64>() else {
+                    genre = number;
+                    continue;
+                };
+                let made = made(old, genre, n);
+                let side = if old { "a-" } else { "" };
+                let out = format!("{side}{}-{number}.wav", genre.replace(' ', "-"));
+                println!("{out}");
+                if let Err(e) = made.and_then(|score| sounded(&score, &[], &out)) {
+                    refused += 1;
+                    println!("  refused: {e}");
+                }
+            }
+            if refused > 0 {
+                return Err(format!("{refused} songs refused"));
+            }
+        }
         [file, out] => {
             let (score, said) = vau::score(file, &read(file)?, shelf(file))?;
-            for s in said {
-                println!("  {s}");
-            }
-            let audio = measure::render(&score, 5.0).map_err(|e| e.0)?;
-            let rate = compose::pattern::lower::RATE as f32;
-            let bpm = score.chart.bpm.get();
-            let peak = 20.0 * dsp::measure::true_peak(&audio).max(1e-9).log10();
-            println!(
-                "{:.1} s, {:.1} LUFS, {peak:.1} dBTP",
-                audio.len() as f32 / 2.0 / rate,
-                dsp::measure::loudness(&audio, rate)
-            );
-            for s in &score.chart.sections {
-                let (a, b) = (s.span.from().to_f64(), s.span.to().to_f64());
-                let loud = measure::loudness(&audio, rate, bpm, (a, b));
-                println!("  {:<9} {a:>4}..{b:<4} {loud:>6.1}", s.name);
-            }
-            let path = Path::new(out);
-            let mut w = synth::play::wav::Writer::create_new(path).map_err(|e| e.to_string())?;
-            w.push(&audio)
-                .and_then(|()| w.finish())
-                .map_err(|e| e.to_string())?;
+            sounded(&score, &said, out)?;
         }
-        _ => return Err("vau SONG.vau OUT.wav | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --notes SONG.vau.. | --judge GENRE FROM TO | --same GENRE FROM TO | --idle GENRE FROM TO | --who".into()),
+        _ => return Err("vau SONG.vau OUT.wav | --render GENRE N.. [GENRE N..].. | --render-old GENRE N.. | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --notes SONG.vau.. | --judge GENRE FROM TO | --same GENRE FROM TO | --idle GENRE FROM TO | --who".into()),
     }
     Ok(())
+}
+
+/// Song `n` of a genre (written `-` for a space), by vau or (`old`) by the
+/// writer before it.
+fn made(old: bool, genre: &str, n: u64) -> Result<compose::pattern::score::Score, String> {
+    if old {
+        let g = compose::pattern::Genre::named(genre).ok_or_else(|| format!("no genre {genre}"))?;
+        compose::pattern::write(g, n).map_err(|e| e.0)
+    } else {
+        vau::piece(&genre.replace('-', " "), n).map(|p| p.score)
+    }
+}
+
+/// A song rendered to `out`, with what it measures and what its players
+/// said: its length, loudness and true peak, and each section's loudness.
+fn sounded(
+    score: &compose::pattern::score::Score,
+    said: &[String],
+    out: &str,
+) -> Result<(), String> {
+    for s in said {
+        println!("  {s}");
+    }
+    let audio = measure::render(score, 5.0).map_err(|e| e.0)?;
+    let rate = compose::pattern::lower::RATE as f32;
+    let bpm = score.chart.bpm.get();
+    let peak = 20.0 * dsp::measure::true_peak(&audio).max(1e-9).log10();
+    println!(
+        "{:.1} s, {:.1} LUFS, {peak:.1} dBTP",
+        audio.len() as f32 / 2.0 / rate,
+        dsp::measure::loudness(&audio, rate)
+    );
+    for s in &score.chart.sections {
+        let (a, b) = (s.span.from().to_f64(), s.span.to().to_f64());
+        let loud = measure::loudness(&audio, rate, bpm, (a, b));
+        println!("  {:<9} {a:>4}..{b:<4} {loud:>6.1}", s.name);
+    }
+    let path = Path::new(out);
+    let mut w = synth::play::wav::Writer::create_new(path).map_err(|e| e.to_string())?;
+    w.push(&audio)
+        .and_then(|()| w.finish())
+        .map_err(|e| e.to_string())
 }
 
 fn main() -> ExitCode {

@@ -4,18 +4,41 @@ use super::eval::{Eval, Here, Names, Value, World};
 use super::read::{Fault, Form, Node, page, read};
 use std::rc::Rc;
 
+/// The draw and the books it can name come from one shelf.
+pub(super) const WORLDS: &[(&str, &str)] = &[
+    ("metal", include_str!("../../songs/worlds/metal.vau")),
+    ("gaze", include_str!("../../songs/worlds/gaze.vau")),
+    ("war", include_str!("../../songs/worlds/war.vau")),
+    ("witch", include_str!("../../songs/worlds/witch.vau")),
+    ("dark", include_str!("../../songs/worlds/dark.vau")),
+    ("melodic", include_str!("../../songs/worlds/melodic.vau")),
+    ("mashcore", include_str!("../../songs/worlds/mashcore.vau")),
+    ("lolicore", include_str!("../../songs/worlds/lolicore.vau")),
+    ("neurofunk", include_str!("../../songs/worlds/neurofunk.vau")),
+    ("raggacore", include_str!("../../songs/worlds/raggacore.vau")),
+];
+
 /// A book by its name.
 pub fn shelf(name: &str) -> Option<String> {
     let text = match name {
         "hymn" => include_str!("../../songs/hymn.vau"),
         "craft" => include_str!("../../songs/craft.vau"),
+        "scene" => include_str!("../../songs/scene.vau"),
+        "editor" => include_str!("../../songs/editor.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
         "dungeon-synth" => include_str!("../../songs/dungeon-synth.vau"),
         "trap" => include_str!("../../songs/trap.vau"),
         "black-metal" => include_str!("../../songs/black-metal.vau"),
         "thall" => include_str!("../../songs/thall.vau"),
         "dubstep" => include_str!("../../songs/dubstep.vau"),
-        _ => return None,
+        "worlds" => {
+            let names: Vec<_> = WORLDS.iter().map(|(name, _)| *name).collect();
+            return Some(format!("(let dialect (pick '{}))", names.join(" '")));
+        }
+        _ => {
+            let world = name.strip_prefix("world-")?;
+            WORLDS.iter().find(|(key, _)| *key == world)?.1
+        }
     };
     Some(text.to_owned())
 }

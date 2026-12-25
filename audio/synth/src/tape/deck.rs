@@ -490,7 +490,7 @@ impl Head {
         let mut over = weight == 0.0;
         if let Speed::Brake(_) = cut.speed {
             w *= rise((1.0 - x) / 0.35);
-            over |= x >= 1.0;
+            over |= x >= 1.0 && !self.path.starts_up();
         }
         let out = match self.life {
             Life::Held => 1.0,

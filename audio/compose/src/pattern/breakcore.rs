@@ -2978,7 +2978,12 @@ fn phrase(at: Q, ground: Bar, plays: Vec<Play>) -> Cuts {
 }
 
 fn play(step: u32, steps: u32, edits: Vec<Edit>) -> Play {
-    Play { step, steps, edits }
+    Play {
+        step,
+        steps,
+        edits,
+        reads: None,
+    }
 }
 
 /// The take straight, its bar `bar` (round its bars).

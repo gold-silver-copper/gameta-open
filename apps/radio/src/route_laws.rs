@@ -1,26 +1,98 @@
-//! The radio's walk and its asks, over breakcore-a's genres.
+//! Radio routing laws: Next, pause, genre fallback, failure backoff, and
+//! anti-repeat walks for both `Any` (distinct genres) and fixed stations
+//! (distinct `Option<String>` styles).
 
-use crate::genre::{Genre, Selection, Tune};
-use radio::route::{Ask, Reason};
+use crate::Band;
+use crate::route::{Ask, Reason, Route, Station, Target};
 use std::time::Duration;
 use web_time::Instant;
 
-type Route = radio::route::Route<Selection>;
-type Station = radio::route::Station<Selection>;
-type Target = radio::route::Target<Selection>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Genre {
+    A,
+    B,
+    C,
+    Plain,
+}
 
-fn pick(route: &Route, paused: bool, ending: bool, ready: impl Fn(Tune) -> bool) -> Option<Target> {
+impl Genre {
+    const ALL: [Genre; 4] = [Genre::A, Genre::B, Genre::C, Genre::Plain];
+
+    fn style(self, seed: u64) -> Option<String> {
+        const STYLES: [&str; 3] = ["dark", "bright", "heavy"];
+        match self {
+            Genre::Plain => None,
+            _ => {
+                // Intentionally clusters consecutive seeds so anti-repeat must skip ahead.
+                let idx = ((seed / 2) % STYLES.len() as u64) as usize;
+                Some(STYLES[idx].to_owned())
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Selection {
+    Any,
+    Fixed(Genre),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Tune {
+    genre: Genre,
+    seed: u64,
+}
+
+impl Band for Selection {
+    type Tune = Tune;
+    type Kind = (Genre, Option<String>);
+
+    fn tune(self, seed: u64) -> Tune {
+        let genre = match self {
+            Selection::Fixed(g) => g,
+            Selection::Any => {
+                // Clusters pairs of seeds onto the same genre to prove Station::next skips repeats.
+                let idx = ((seed / 2) % Genre::ALL.len() as u64) as usize;
+                Genre::ALL[idx]
+            }
+        };
+        Tune { genre, seed }
+    }
+
+    fn seed(tune: Tune) -> u64 {
+        tune.seed
+    }
+
+    fn kind(self, tune: Tune) -> Self::Kind {
+        let style = if self == Selection::Any {
+            None
+        } else {
+            tune.genre.style(tune.seed)
+        };
+        (tune.genre, style)
+    }
+
+    fn said(tune: Tune) -> String {
+        format!("{:?} {}", tune.genre, tune.seed)
+    }
+}
+
+type R = Route<Selection>;
+type S = Station<Selection>;
+type T = Target<Selection>;
+
+fn pick(route: &R, paused: bool, ending: bool, ready: impl Fn(Tune) -> bool) -> Option<T> {
     route
         .choose(paused, 10, ending.then_some(20), 100, ready)
         .map(|(t, _)| t)
 }
 
-fn trap() -> Station {
-    Station::at(Selection::Genre(Genre::Trap), 3)
+fn home() -> S {
+    Station::at(Selection::Fixed(Genre::A), 3)
 }
 
-fn playing() -> Route {
-    let mut route = Route::new(trap());
+fn playing() -> R {
+    let mut route = Route::new(home());
     route.commit(route.wanted().unwrap());
     route.hear();
     route
@@ -38,9 +110,9 @@ fn double_next_advances_twice_whether_the_first_was_committed_or_not() {
         route.ask(Ask::Next);
         assert_eq!(
             route.wanted().unwrap().station,
-            trap().next(None, None).next(None, None)
+            home().next(None, None).next(None, None)
         );
-        assert_eq!(route.heard(), Some(trap()));
+        assert_eq!(route.heard(), Some(home()));
         if accepted {
             assert!(pick(&route, false, true, |_| true).is_none());
             route.hear();
@@ -70,8 +142,8 @@ fn paused_requests_keep_advancing_without_committing_any_song() {
     route.ask(Ask::Next);
     assert!(pick(&route, true, false, |_| true).is_none());
     let next = pick(&route, false, false, |_| true).unwrap();
-    assert_eq!(next.station, trap().next(None, None).next(None, None));
-    assert_eq!(route.heard(), Some(trap()));
+    assert_eq!(next.station, home().next(None, None).next(None, None));
+    assert_eq!(route.heard(), Some(home()));
 }
 
 #[test]
@@ -90,9 +162,9 @@ fn late_next_keeps_the_earlier_natural_boundary() {
 fn a_genre_request_never_discards_a_good_fallback_and_stale_results_do_not_win() {
     let mut route = playing();
     let fallback = route.successor().unwrap();
-    route.ask(Ask::Genre(Selection::Genre(Genre::Baroque)));
+    route.ask(Ask::Genre(Selection::Fixed(Genre::B)));
     let stale = route.wanted().unwrap();
-    route.ask(Ask::Genre(Selection::Genre(Genre::Thall)));
+    route.ask(Ask::Genre(Selection::Fixed(Genre::C)));
     let current = route.wanted().unwrap();
     assert!(pick(&route, false, false, |t| t == stale.station.tune).is_none());
     assert_eq!(
@@ -106,7 +178,7 @@ fn a_genre_request_never_discards_a_good_fallback_and_stale_results_do_not_win()
     );
     assert_eq!(
         route.fail(current.station.tune, Instant::now()),
-        Some(trap().selection)
+        Some(home().selection)
     );
     assert_eq!(route.successor(), Some(fallback));
 }
@@ -114,7 +186,7 @@ fn a_genre_request_never_discards_a_good_fallback_and_stale_results_do_not_win()
 #[test]
 fn failures_walk_forward_at_opening_and_through_an_ending() {
     let mut now = Instant::now();
-    let initial = Station::at(trap().selection, 0);
+    let initial = Station::at(home().selection, 0);
     let mut manual = Route::new(initial);
     for seed in 0..3 {
         let wanted = manual.wanted().unwrap();
@@ -122,9 +194,9 @@ fn failures_walk_forward_at_opening_and_through_an_ending() {
         manual.fail(wanted.station.tune, now);
     }
     manual.ask(Ask::Next);
-    assert_eq!(manual.wanted().unwrap().station.tune.seed, 4);
+    assert!(manual.wanted().unwrap().station.tune.seed > 3);
 
-    let mut opening = Route::new(Station::at(trap().selection, 0));
+    let mut opening = Route::new(Station::at(home().selection, 0));
     for seed in 0..4 {
         let wanted = opening.wanted().unwrap();
         assert_eq!(wanted.station.tune.seed, seed);
@@ -171,7 +243,7 @@ fn failures_walk_forward_at_opening_and_through_an_ending() {
 
 #[test]
 fn repeated_next_keeps_its_cursor_but_avoids_the_audible_style() {
-    let initial = Station::at(Selection::Genre(Genre::Dubstep), 0);
+    let initial = Station::at(Selection::Fixed(Genre::A), 0);
     for accepted in [false, true] {
         let mut route = Route::new(initial);
         route.commit(route.wanted().unwrap());
@@ -185,19 +257,24 @@ fn repeated_next_keeps_its_cursor_but_avoids_the_audible_style() {
         let next = route.wanted().unwrap().station.tune;
         assert!(next.seed > first.station.tune.seed);
         assert_ne!(
-            next.genre.variation(next.seed),
-            initial.tune.genre.variation(initial.tune.seed)
+            next.genre.style(next.seed),
+            initial.tune.genre.style(initial.tune.seed)
         );
         assert_ne!(
-            next.genre.variation(next.seed),
-            first.station.tune.genre.variation(first.station.tune.seed)
+            next.genre.style(next.seed),
+            first.station.tune.genre.style(first.station.tune.seed)
         );
     }
 }
 
 #[test]
 fn the_radio_walk_distinguishes_fixed_styles_and_any_genres() {
-    for selection in Selection::all() {
+    for selection in [
+        Selection::Any,
+        Selection::Fixed(Genre::A),
+        Selection::Fixed(Genre::B),
+        Selection::Fixed(Genre::C),
+    ] {
         for seed in 0..20 {
             let here = Station::at(selection, seed);
             let next = here.next(None, None).tune;
@@ -206,11 +283,18 @@ fn the_radio_walk_distinguishes_fixed_styles_and_any_genres() {
                 assert_ne!(prior.genre, next.genre);
             } else {
                 assert_eq!(prior.genre, next.genre);
-                assert_ne!(
-                    prior.genre.variation(prior.seed),
-                    next.genre.variation(next.seed)
-                );
+                assert_ne!(prior.genre.style(prior.seed), next.genre.style(next.seed));
             }
         }
+    }
+}
+
+#[test]
+fn a_genre_without_styles_still_advances_on_next() {
+    for seed in 0..10 {
+        let here = Station::at(Selection::Fixed(Genre::Plain), seed);
+        let next = here.next(None, None).tune;
+        assert_eq!(next.genre, Genre::Plain);
+        assert_eq!(next.seed, seed + 1);
     }
 }

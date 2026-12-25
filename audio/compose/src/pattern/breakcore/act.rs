@@ -236,6 +236,7 @@ impl Act {
                             *g = slice;
                         }
                         plays.push(Play {
+                            reads: None,
                             step: ki,
                             steps: inner.lap.min(end - ki),
                             edits: pitched(e.pitch * j as f32 + inner.pitch * i as f32),
@@ -261,6 +262,7 @@ impl Act {
                         false => Vec::new(),
                     };
                     Play {
+                        reads: None,
                         step: k,
                         steps: e.lap.min(to - k),
                         edits,
@@ -275,6 +277,7 @@ impl Act {
                         *g = first;
                     }
                     Play {
+                        reads: None,
                         step: k,
                         steps: e.lap.min(to - k),
                         edits: Vec::new(),
@@ -297,6 +300,7 @@ impl Act {
                         false => vec![Edit::Pitch(pitch)],
                     };
                     Play {
+                        reads: None,
                         step: k,
                         steps: e.lap.min(to - k),
                         edits,
@@ -305,6 +309,7 @@ impl Act {
                 .collect(),
             // (Struck once over the span: a stutter or a roll.)
             (Op::Strike { n, ratio, fall }, None, _) => vec![Play {
+                reads: None,
                 step: from,
                 steps: self.len,
                 edits: vec![Edit::Strike { n, ratio, fall }],
@@ -312,7 +317,7 @@ impl Act {
             // (One edit over the span.)
             (Op::Reverse, None, _) => self.one(Edit::Reverse),
             (Op::Pitch(by), None, _) => self.one(Edit::Pitch(by)),
-            (Op::Smear, None, _) => self.one(Edit::Smear),
+            (Op::Smear, None, _) => self.one(Edit::Smear(synth::tape::Cloud::SMEAR)),
             (Op::Stop { power }, None, _) => self.one(Edit::Brake(power)),
             (Op::Gate { cells, mask }, None, _) => self.one(Edit::Gate { cells, mask }),
             (Op::Rest, None, _) => self.one(Edit::Rest),
@@ -335,6 +340,7 @@ impl Act {
     /// One play of the span with `edit`.
     fn one(&self, edit: Edit) -> Vec<Play> {
         vec![Play {
+            reads: None,
             step: self.from,
             steps: self.len,
             edits: vec![edit],

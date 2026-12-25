@@ -87,3 +87,61 @@
   (recoil gain ease
     (eval cue (under here (loose 0) (varied 0)))
     (eval m (under here (loose 0) (varied 0)))))
+; ---- Tape ----
+; A tape is music: `take`, `skip`, `seq` and `loop` cut it, `backwards` turns
+; it round, `stretch` slows it and sinks it. An edit is any call waiting for
+; its last operand: `backwards`, `(again 1/32)`, `(vau ('m) here ...)`.
+; These bars and no more: whoever fills the bars there are fills these.
+(op within (n 'm) here (take n (eval m (under here (bars n)))))
+; An edit done to one stretch of it, from and to in bars, the rest as it was.
+(op on (from to 'how 'm) here
+  (let whole (played m here))
+  (step '(seq (take ,from ,whole)
+              (within ,(- to from) ,(handed how '(skip ,from (take ,to ,whole))))
+              (skip ,to ,whole)) here))
+; Its first so many bars, over and over.
+(op again (size 'm) here (step '(loop (take ,size ,(played m here))) here))
+(op stutter (n 'm) here (step '(again ,(/ (the bars here) n) ,(played m here)) here))
+(op threes ('m) here (step '(again 3/16 ,(played m here)) here))
+(op cycle ('m) here (step '(again 1/4 ,(played m here)) here))
+; An eighth of it on every eighth, a sixteenth further in each time.
+(op staircase ('m) here
+  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (skip (* (- k 1) 1/16) ,(played m here)))) here))
+; So many cells, so much of each open; the tape runs on behind.
+(op gate (cells open 'm) here
+  (let cell (/ (the bars here) cells))
+  (step '(for k ,cells
+           (seq (take ,(* cell open) (skip (* (- k 1) ,cell) ,(played m here)))
+                (rest ,(* 4 cell (- 1 open))))) here))
+; The same bars of another tape.
+(op swap (from to 'other 'm) here
+  (let whole (played m here))
+  (step '(seq (take ,from ,whole) (skip ,from (take ,to ,other)) (skip ,to ,whole)) here))
+; Struck so many times, each stroke so much of the one before, each so many
+; semitones above it.
+(op roll (strokes ratio climb 'm) here
+  (step '(for k ,strokes
+           (take (shrinking k ,strokes ,ratio) (transpose (* ,climb (- k 1)) ,(played m here)))) here))
+(op power (x n) here (if (< n 1) 1 (* x (power x (- n 1)))))
+; ---- A hand on it ----
+; A hand puts the head down once: `(by-hand 0 2 0 -2 0 m)` is its speed as it
+; goes, `(slide 0 -12 m)` its pitch, over all these bars.
+; There and back, so many times.
+(op rub (fast 'm) here (by-hand 0 fast 0 (- 0 fast) 0 (take (the bars here) (eval m here))))
+(op scratch (n 'm) here
+  (let lap (/ (the bars here) n))
+  (step '(for k ,n (within ,lap (rub 3 ,(played m here)))) here))
+; Pushed there in two, dragged back in one.
+(op tear ('m) here (by-hand 0 3 1/2 3 0 -3 0 (take (the bars here) (eval m here))))
+; Falling so far (below nothing), and falling into its own pitch from there.
+(op dive (semis 'm) here (slide 0 semis (take (the bars here) (eval m here))))
+(op swoop (semis 'm) here (slide semis 0 (take (the bars here) (eval m here))))
+; Down and up again.
+(op dip (semis 'm) here (slide 0 semis 0 (take (the bars here) (eval m here))))
+; Hung in the air as dust, and as a tone.
+(op dust ('m) here (grains 30 45 60 (stretch 4 (take (/ (the bars here) 4) (eval m here)))))
+(op freeze ('m) here (grains 90 80 4 (stretch 16 (take (/ (the bars here) 16) (eval m here)))))
+; Copied onto worse tape as it is, cuts and all: `(dub 0.7 m)`, one tape now.
+(op dub (worn 'm) here (step '(reel ,(the bpm here) ,worn ,m) here))
+; Out of the way of the edits of a tape, and back in as it runs again.
+(op dodge ('tape 'm) here (step '(pulse ,(edited (eval tape here)) ,m) here))

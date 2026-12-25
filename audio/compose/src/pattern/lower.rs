@@ -6,7 +6,7 @@
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::score::{
     Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play, Score,
-    Strip, Take, Voiced,
+    Stretch, Strip, Take, Voiced,
 };
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::lowend::Cure;
@@ -23,7 +23,7 @@ use synth::song::{
     Beat, Curve, Edge, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder,
     SongFrame, Source, Tempo, TempoMap, Unit, Wave,
 };
-use synth::tape::take::{Dir, Motion, Speed};
+use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
     Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
     TapeError,
@@ -182,19 +182,7 @@ fn strip(
         }
         None => sound,
     };
-    let sound = match st.crush.as_deref() {
-        Some((bits, rate)) => {
-            let c = s.add(Both::<Crush>::new());
-            if let Some(b) = curve(bits)? {
-                s.bind(c, Both::port(Crush::BITS), b);
-            }
-            if let Some(r) = curve(rate)? {
-                s.bind(c, Both::port(Crush::RATE), r);
-            }
-            s.chain(sound, c)
-        }
-        None => sound,
-    };
+    let sound = crushed(s, sound, st.crush.as_deref())?;
     let mut made: DeskStrip = match st.pump {
         Some(p) => {
             let Some(Some(k)) = kits.get(score.kit_index(p.by)?).copied() else {
@@ -596,90 +584,14 @@ fn lower_parts(
                 let Some((_, taken)) = tapes.kept.get(at) else {
                     return refuse("a take kept and gone");
                 };
-                let marks = (tp.take.marks.iter())
-                    .map(|(q, m)| Ok((TapeBeat::new(beat(*q)?), *m)))
-                    .collect::<Result<Vec<_>, Refused>>()?;
-                let mut m = Material::captured(&mut s, taken, marks).map_err(taped)?;
-                let grid = m.grid(TapeBeat::new(beat(tp.grid)?)).map_err(taped)?;
+                let bpm = chart.bpm.get();
+                let (deck, slices) = spooled(&mut s, taken, tp, bpm)?;
                 seen.push(Seen {
                     part: i,
                     reel: taken.reel().clone(),
-                    slices: (grid.iter())
-                        .map(|g| (g.span.from().0, g.span.to().0, g.label))
-                        .collect(),
+                    slices,
                 });
-                // (Each phrase's notes named from its bar: a phrase two songs
-                // write alike keeps its names whatever comes before it, 256
-                // a bar from the second (the recording's are first); where
-                // a phrase is off the bar, two share one, or the tape runs
-                // past 4094 bars, all are numbered in order.)
-                let bars: Option<Vec<u32>> = (tp.phrases.iter())
-                    .map(|c| {
-                        let b = c.at.floor();
-                        (Q::bars(b) == c.at && (0..4094).contains(&b)).then_some(b as u32)
-                    })
-                    .collect();
-                // (Two phrases on one bar would share their names.)
-                let bars = bars.filter(|b| {
-                    let mut each = b.clone();
-                    each.sort_unstable();
-                    each.dedup();
-                    each.len() == b.len()
-                });
-                for (k, c) in tp.phrases.iter().enumerate() {
-                    if let Some(b) = bars.as_ref().and_then(|b| b.get(k)) {
-                        s.notes_from((1 + b) << 8);
-                    }
-                    let ground = (c.ground.iter())
-                        .map(|i| {
-                            grid.get(*i)
-                                .cloned()
-                                .ok_or_else(|| Refused(format!("no slice {i} on the take's grid")))
-                        })
-                        .collect::<Result<Vec<_>, Refused>>()?;
-                    let mut p = m.straight(&ground, Reach::Span).map_err(taped)?;
-                    for play in &c.plays {
-                        p = cut(p, play).map_err(taped)?;
-                    }
-                    // (Fitted in grains: every play but a stop, whose pitch
-                    // falls with the tape, sounds the fit's semitones over
-                    // the take at the song's tempo.)
-                    if let Fit::Hybrid { semis } = tp.fit {
-                        // (Short aligned grains, 35 ms, four over each
-                        // other and sprayed by 4 ms: two of 30 ms buzzed at
-                        // their 67 Hz rate. Short, so a cut after a play in
-                        // grains is not filled by its last ones. Struck: a
-                        // grain comes in under its window, and the drum at
-                        // a slice's head, 26 ms of swell in its place, was
-                        // never heard; the first grain of a stroke is open.)
-                        let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, semis, true)
-                            .map_err(taped)?
-                            .struck();
-                        let mut fit = Vec::new();
-                        for play in m.cuts(&p) {
-                            let (at, _, cut) = play.map_err(taped)?;
-                            if cut.motion() == Motion::Tape && cut.speed() == Speed::Steady {
-                                fit.push(at);
-                            }
-                        }
-                        for at in fit {
-                            p = p.grains(at, cloud).map_err(taped)?;
-                        }
-                    }
-                    if tp.inside {
-                        // (Reel frames a step of the phrase crosses at the
-                        // take's own speed, and the share of a step the
-                        // next play takes to take the gain: a millisecond.)
-                        let crossed = m.frame(TapeBeat::new(beat(c.step)?)).map_err(taped)?.0;
-                        let step = beat(c.step)?;
-                        let handed = 0.001 * chart.bpm.get() / 60.0 / step.to_f64().max(1e-9);
-                        let how = (crossed as f64, step, handed);
-                        p = inside(p, (c, tp.phrases.get(k + 1)), &m, how)?;
-                    }
-                    m.write(&mut s, beat(c.at)?, beat(c.step)?, &p)
-                        .map_err(taped)?;
-                }
-                let sound = level(&mut s, m.deck().pair(), door_silence.is_some(), tap, i);
+                let sound = level(&mut s, deck, door_silence.is_some(), tap, i);
                 out(&mut s, &desk, sound, o, &built, score, &kits)?;
             }
             Part::Pads(p) => {
@@ -707,6 +619,126 @@ fn lower_parts(
     }
     let song = s.build().map_err(|e| Refused(format!("{e:?}")))?;
     Ok((song, seen))
+}
+
+/// A sound through a bit-crusher, its bits and its rate ridden, if it has one.
+fn crushed(s: &mut SongBuilder, sound: Pair, how: Option<&(Line, Line)>) -> Result<Pair, Refused> {
+    let Some((bits, rate)) = how else {
+        return Ok(sound);
+    };
+    let c = s.add(Both::<Crush>::new());
+    if let Some(b) = curve(bits)? {
+        s.bind(c, Both::port(Crush::BITS), b);
+    }
+    if let Some(r) = curve(rate)? {
+        s.bind(c, Both::port(Crush::RATE), r);
+    }
+    Ok(s.chain(sound, c))
+}
+
+/// A tape's slices, as [`Seen`] shows them.
+type Slices = Vec<(u64, u64, Option<Mark>)>;
+
+/// A tape on a deck of its own, its phrases written into a song at `bpm`:
+/// the deck's sound, and the slices of its grid.
+fn spooled(
+    s: &mut SongBuilder,
+    taken: &Captured,
+    tp: &crate::pattern::score::Tape,
+    bpm: f64,
+) -> Result<(Pair, Slices), Refused> {
+    let marks = (tp.take.marks.iter())
+        .map(|(q, m)| Ok((TapeBeat::new(beat(*q)?), *m)))
+        .collect::<Result<Vec<_>, Refused>>()?;
+    let mut m = Material::captured(s, taken, marks).map_err(taped)?;
+    let grid = m.grid(TapeBeat::new(beat(tp.grid)?)).map_err(taped)?;
+    let slices = (grid.iter())
+        .map(|g| (g.span.from().0, g.span.to().0, g.label))
+        .collect();
+    // (Each phrase's notes named from its bar: a phrase two songs
+    // write alike keeps its names whatever comes before it, 256
+    // a bar from the second (the recording's are first); where
+    // a phrase is off the bar, two share one, or the tape runs
+    // past 4094 bars, all are numbered in order.)
+    let bars: Option<Vec<u32>> = (tp.phrases.iter())
+        .map(|c| {
+            let b = c.at.floor();
+            (Q::bars(b) == c.at && (0..4094).contains(&b)).then_some(b as u32)
+        })
+        .collect();
+    // (Two phrases on one bar would share their names.)
+    let bars = bars.filter(|b| {
+        let mut each = b.clone();
+        each.sort_unstable();
+        each.dedup();
+        each.len() == b.len()
+    });
+    for (k, c) in tp.phrases.iter().enumerate() {
+        if let Some(b) = bars.as_ref().and_then(|b| b.get(k)) {
+            s.notes_from((1 + b) << 8);
+        }
+        let ground = (c.ground.iter())
+            .map(|i| {
+                grid.get(*i)
+                    .cloned()
+                    .ok_or_else(|| Refused(format!("no slice {i} on the take's grid")))
+            })
+            .collect::<Result<Vec<_>, Refused>>()?;
+        let mut p = m.straight(&ground, Reach::Span).map_err(taped)?;
+        for play in &c.plays {
+            p = cut(p, play).map_err(taped)?;
+            if let Some(x) = &play.reads {
+                p = read(p, play.step, x, &m)?;
+            }
+        }
+        // (Fitted in grains: every play but a stop, whose pitch
+        // falls with the tape, sounds the fit's semitones over
+        // the take at the song's tempo.)
+        if let Fit::Hybrid { semis } = tp.fit {
+            // (Short aligned grains, 35 ms, four over each
+            // other and sprayed by 4 ms: two of 30 ms buzzed at
+            // their 67 Hz rate. Short, so a cut after a play in
+            // grains is not filled by its last ones. Struck: a
+            // grain comes in under its window, and the drum at
+            // a slice's head, 26 ms of swell in its place, was
+            // never heard; the first grain of a stroke is open.)
+            let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, semis, true)
+                .map_err(taped)?
+                .struck();
+            let mut fit = Vec::new();
+            for play in m.cuts(&p) {
+                let (at, _, cut) = play.map_err(taped)?;
+                if cut.motion() == Motion::Tape && cut.speed() == Speed::Steady {
+                    fit.push(at);
+                }
+            }
+            for at in fit {
+                p = p.grains(at, cloud).map_err(taped)?;
+            }
+        }
+        if tp.inside {
+            // (Reel frames a step of the phrase crosses at the
+            // take's own speed, and the share of a step the
+            // next play takes to take the gain: a millisecond.)
+            let crossed = m.frame(TapeBeat::new(beat(c.step)?)).map_err(taped)?.0;
+            let step = beat(c.step)?;
+            let handed = 0.001 * bpm / 60.0 / step.to_f64().max(1e-9);
+            let how = (crossed as f64, step, handed);
+            p = inside(p, (c, tp.phrases.get(k + 1)), &m, how)?;
+        }
+        m.write(s, beat(c.at)?, beat(c.step)?, &p).map_err(taped)?;
+    }
+    Ok((m.deck().pair(), slices))
+}
+
+/// A cut tape in the song it is copied from: its take recorded first.
+pub(crate) fn dubbed(
+    s: &mut SongBuilder,
+    d: &crate::pattern::score::Dubbed,
+) -> Result<Pair, Refused> {
+    let taken = record(&d.tape.take)?;
+    let (sound, _) = spooled(s, &taken, &d.tape, d.bpm.get())?;
+    crushed(s, sound, d.crush.as_deref())
 }
 
 /// Part `k`'s live word, if `live` and it has one.
@@ -1045,8 +1077,30 @@ fn cut(p: Phrase<Mark>, play: &Play) -> Result<Phrase<Mark>, TapeError> {
             Edit::Gate { cells, mask } => p.gate(at, synth::tape::Gate::cells(cells, mask)?)?,
             Edit::Rest => p.rest(at)?,
             Edit::Velocity(v) => p.velocity(at, v)?,
-            Edit::Smear => p.grains(at, Cloud::SMEAR)?,
+            Edit::Smear(cloud) => p.grains(at, cloud)?,
+            Edit::Bend(bends) => p.bend(at, bends)?,
+            Edit::Slide(slide) => p.glide(at, slide)?,
         };
+    }
+    Ok(p)
+}
+
+/// The play on `step` reading a stretch of its own.
+fn read(
+    p: Phrase<Mark>,
+    step: u32,
+    x: &Stretch,
+    material: &Material<Mark>,
+) -> Result<Phrase<Mark>, Refused> {
+    let (from, to) = (TapeBeat::new(beat(x.from)?), TapeBeat::new(beat(x.to)?));
+    let slice = material.slice(from, to).map_err(taped)?;
+    let mut p = p.read(step, slice).map_err(taped)?;
+    if let Some((from, to)) = x.part {
+        p = p.part(step, from, to).map_err(taped)?;
+    }
+    if let Some(speed) = x.cross {
+        let bends = Bends::new(&[(0.0, speed)]).map_err(taped)?;
+        p = p.bend(step, bends).map_err(taped)?;
     }
     Ok(p)
 }
@@ -1088,7 +1142,7 @@ fn inside(
     let plain = |of: &crate::pattern::score::Cuts, at: u32| {
         (of.plays.iter())
             .filter(|pl| pl.step == at)
-            .all(|pl| pl.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
+            .all(|pl| pl.reads.is_none() && pl.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
     };
     // (The slice of the take's grid the play after step `to` reads, where
     // it is plain.)
@@ -1137,7 +1191,14 @@ fn inside(
             };
             // The share of the play the head takes to cross its stretch.
             let room = cut.span().frames() as f64 / (whole * (up / 12.0).exp2());
+            // (A head moved by hand is given all the tape it goes over.)
+            let by_hand = matches!(cut.speed(), Speed::Bend(_) | Speed::Glide(_))
+                && cut.motion() == Motion::Tape;
             let leaves = match stop {
+                _ if by_hand => 2.0,
+                // (A part of a brake is given all the tape the whole would
+                // cross.)
+                Some(_) if cut.part() != (0.0, 1.0) => 2.0,
                 // (A braked head is `(1 - (1 - x)^(p + 1)) / (p + 1)` of
                 // the way by `x` of its play.)
                 Some(power) => {
@@ -1161,12 +1222,16 @@ fn inside(
                 // half sounding, then follow head speed relative to the
                 // midpoint, sampling each halving of the time left.
                 if let Some(power) = stop.filter(|_| steps < 8) {
+                    let mut line = vec![(0.0, 0.0)];
                     for half in 1..=4 {
                         let db = -20.0 * f64::from(half - 1) * power * std::f64::consts::LOG10_2;
                         let x = PARTS - (PARTS >> half);
-                        point(i64::from(x), (db as f32).max(SHUT));
+                        line.push((f64::from(x) / parts, (db as f32).max(SHUT)));
                     }
-                    point(i64::from(PARTS), SHUT);
+                    line.push((1.0, SHUT));
+                    for (x, v) in within(&line, cut.part()) {
+                        point((x * parts).round() as i64, v);
+                    }
                 }
                 // Only the last forward stroke can spill across a join.
                 if k + 1 < strokes.count()
@@ -1206,6 +1271,28 @@ fn inside(
         p = p.gain(at, gain).map_err(taped)?;
     }
     Ok(p)
+}
+
+/// What a line over a whole gesture is over the part of it `from..to`, its
+/// places in that part (from its end back, where `to` comes first).
+fn within(line: &[(f64, f32)], (from, to): (f32, f32)) -> Vec<(f64, f32)> {
+    let (from, to) = (f64::from(from), f64::from(to));
+    let value = |x: f64| {
+        let after = line.partition_point(|p| p.0 <= x);
+        match (line.get(after.saturating_sub(1)), line.get(after)) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((x - a.0) / (b.0 - a.0)) as f32,
+            (Some(a), None) => a.1,
+            (None, _) => 0.0,
+        }
+    };
+    let inside = |x: &f64| *x > from.min(to) && *x < from.max(to);
+    let mut at: Vec<f64> = line.iter().map(|p| p.0).filter(inside).collect();
+    at.extend([from, to]);
+    let mut out: Vec<(f64, f32)> = (at.into_iter())
+        .map(|x| ((x - from) / (to - from), value(x)))
+        .collect();
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
 }
 
 /// A guitar's part in a song: each take its own rigged guitar (its seed the
@@ -1272,6 +1359,7 @@ mod tests {
         let straight = m.straight(&ground, Reach::Span).unwrap();
         let how = (m.frame(step).unwrap().0 as f64, step.beat(), 0.008);
         let play = |edits| Play {
+            reads: None,
             step: 0,
             steps: 1,
             edits,

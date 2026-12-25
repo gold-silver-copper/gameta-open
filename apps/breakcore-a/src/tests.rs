@@ -554,3 +554,23 @@ fn all_seven_genres_have_reproducible_names_and_any_spans_them() {
         assert!((0..100).any(|seed| Selection::Any.tune(seed).genre == genre));
     }
 }
+
+#[test]
+fn the_radio_walk_distinguishes_fixed_styles_and_any_genres() {
+    for selection in Selection::all() {
+        for seed in 0..20 {
+            let here = radio::route::Station::at(selection, seed);
+            let next = here.next(None, None).tune;
+            let prior = here.tune;
+            if selection == Selection::Any {
+                assert_ne!(prior.genre, next.genre);
+            } else {
+                assert_eq!(prior.genre, next.genre);
+                assert_ne!(
+                    prior.genre.variation(prior.seed),
+                    next.genre.variation(next.seed)
+                );
+            }
+        }
+    }
+}

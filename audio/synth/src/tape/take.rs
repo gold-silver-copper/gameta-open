@@ -227,8 +227,9 @@ impl Speed {
         }
     }
 
-    /// The factor's integral from 0 to `x` (in gestures).
-    pub(crate) fn integral(&self, x: f64) -> f64 {
+    /// The factor's integral from 0 to `x` (in gestures): how far the head
+    /// has gone.
+    pub fn integral(&self, x: f64) -> f64 {
         match self {
             Speed::Steady => x,
             Speed::Bend(b) => b.0.integral(x, |a, z, m, k| {
@@ -629,7 +630,13 @@ pub struct Cut {
     pub(crate) choke: Choke,
     /// Silent: it takes its group's gain and plays nothing (a cut to silence).
     pub(crate) mute: bool,
+    /// The part of its gesture it is, from and to (0..1 of it): backwards (a
+    /// tape run up from its stop) where `to` comes first.
+    pub(crate) part: (f32, f32),
 }
+
+/// A brake whole.
+pub(crate) const WHOLE: (f32, f32) = (0.0, 1.0);
 
 impl Cut {
     pub(crate) fn of(span: Span) -> Cut {
@@ -646,6 +653,7 @@ impl Cut {
             reader: Reader::Sinc,
             choke: Choke::Group(0),
             mute: false,
+            part: WHOLE,
         }
     }
 
@@ -695,6 +703,10 @@ impl Cut {
 
     pub fn mute(&self) -> bool {
         self.mute
+    }
+
+    pub fn part(&self) -> (f32, f32) {
+        self.part
     }
 
     /// The most semitones any of its strokes is pitched (its own pitch and
