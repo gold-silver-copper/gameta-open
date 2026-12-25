@@ -44,6 +44,10 @@
 ; it, each over two.
 (op slowed (what) here
   '(seq (stretch 2 (take 1 ,what)) ,@(each k 3 '(stretch 2 (take 1 (skip ,(* 2 k) ,what))))))
+; Held back: a bar of it and a bar where it is not, the holes that the
+; next scene fills.
+(op gasped (what) here
+  '(seq (take 1 ,what) (rest 4) ,@(each k 3 '(seq (take 1 (skip ,(* 2 k) ,what)) (rest 4)))))
 ; ---- Where the hand goes on the neck ----
 ; The riff's own chords: each of `way`, left for a beat `e` steps up and
 ; come back to, and at its end `f` steps up.

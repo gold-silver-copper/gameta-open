@@ -213,6 +213,42 @@ fn main() {
                 locked += usize::from(x == 'x');
             }
         }
+        // How much of a full section, bar for bar, is what was just played.
+        let rows = |k: usize| -> BTreeSet<(i64, String, i64)> {
+            let a = starts[k].0 as f64 * meter;
+            let b = starts.get(k + 1).map_or(bars as f64, |s| s.0 as f64) * meter;
+            let before = |x: &&vau::Beat| x.at >= a - 1e-3 && x.at < b - 1e-3;
+            (piece.beats.iter().filter(before))
+                .map(|x| {
+                    let what = match x.what {
+                        Sound::Kick => -1,
+                        Sound::Snare => -2,
+                        Sound::Drum => -3,
+                        Sound::Note(p) => p.round() as i64,
+                    };
+                    (
+                        ((x.at - a) * 48.0 + 0.3).floor() as i64,
+                        x.who.clone(),
+                        what,
+                    )
+                })
+                .collect()
+        };
+        for k in 1..starts.len() {
+            if !starts[k].1.starts_with("full") {
+                continue;
+            }
+            let end = |k: usize| starts.get(k + 1).map_or(bars, |s| s.0) - starts[k].0;
+            let most = (end(k).min(end(k - 1)) as f64 * meter * 48.0) as i64;
+            let cut = |s: BTreeSet<(i64, String, i64)>| {
+                s.into_iter()
+                    .filter(|x| x.0 < most)
+                    .collect::<BTreeSet<_>>()
+            };
+            let (x, y) = (cut(rows(k)), cut(rows(k - 1)));
+            let same = 200 * x.intersection(&y).count() / (x.len() + y.len()).max(1);
+            println!("DROP {n} {style} bar {} {same}", starts[k].0 + 1);
+        }
         for e in &song.music.events {
             if let (Some("lead"), What::Note { pitch, .. }) = (e.part.as_deref(), &e.what) {
                 leads.insert(pitch.round() as i32);

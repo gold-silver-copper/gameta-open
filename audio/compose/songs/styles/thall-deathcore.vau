@@ -54,7 +54,7 @@
 (op sections (bpm meter) here (stage bpm meter))
 (op walk (n) here '(places 0))
 (op kit (kind) here
-  (if (is kind 'before) '(far (loop core-blast))
+  (if (is kind 'before) '(far (loop ,(slowed 'stomp)))
   (if (is kind 'verse) '(loop core-blast)
   (if (is kind 'breakdown) '(loop stomp)
   (if (is kind 'broken-down) '(loop ,(broken 'stomp))
@@ -67,9 +67,10 @@
   ; The verse: the chords picked as fast as a wrist goes, the low end with it.
   (let low-of '(pulse "x-x-x-x-x-x-x-x-" (roots (low (low (low way))))))
   (let picked-of '(lines (guitars (loop (pulse "xxxxxxxxxxxxxxxx" (low (low way))))) (bass (loop ,low-of)) (sub (loop ,low-of))))
-  ; How it may begin: the verse, or the riff alone, through a wall.
-  (if (is kind 'before) '(lines (guitars (far (loop (pulse "xxxxxxxxxxxxxxxx" (low (low way)))))) (lead (loop (far line))))
-  (if (is kind 'alone) '(lines (guitars (far (loop riff))))
+  ; How it may begin, through a wall and never as fast as what it leads to:
+  ; the riff at half its pace, with the feet and the tune or alone.
+  (if (is kind 'before) '(lines (guitars (far (loop ,(slowed 'riff)))) (lead (loop (far line))))
+  (if (is kind 'alone) '(lines (guitars (far (loop ,(slowed 'riff)))))
   (if (is kind 'verse) '(lines ,@picked-of (lead (loop (free line))))
   (if (is kind 'breakdown) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines (held (loop (low way)))) '(lines (lead (loop (half-time line)))) '(lines)))
   ; The second time the riff is broken; the last is another riff.

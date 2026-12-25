@@ -30,8 +30,7 @@
     (phrase other-deep (roots (low other-riff)))
     (phrase stomp (grid (kick ,(kicked chug 8)) ,@(some-hands)))
     ,@(slab-phrases (a-slab) (pick -2 -5 -12) (pick 1 1 4))
-    (phrase void-drone (low (low way)))
-    (phrase void-climb (grid (kick ,(kicked chug 8)) (snare ,(pick "----X-------X---" "--------X-------")) (crash "X---------------|----------------")))))
+    (phrase void-drone (low (low way)))))
 (op a-band () here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 9) ,(some-skins) (feet 2) (room ,(between -20 -12)))
@@ -44,10 +43,11 @@
 (op sections (bpm meter) here (stage bpm meter))
 (op walk (n) here '(places 0))
 (op kit (kind) here
-  (if (is kind 'before) '(far (loop stomp))
-  (if (is kind 'riff) '(loop stomp)
+  ; (Nobody plays before the drop what is played in it: held back, slower.)
+  (if (is kind 'before) 0
+  (if (is kind 'gasps) '(loop ,(gasped 'stomp))
   (if (is kind 'heavy) '(loop stomp)
-  (if (is kind 'climb) '(loop void-climb)
+  (if (is kind 'climb) '(loop ,(slowed 'stomp))
   (if (is kind 'half) '(loop ,(slowed 'stomp))
   (if (is kind 'again) '(loop ,(broken 'stomp))
   (if (is kind 'slab) '(loop slab-feet)
@@ -57,8 +57,8 @@
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   (if (is kind 'drone) '(lines (guitars (loop (pulse "X---------------|----------------" void-drone))) (held (loop (low way))))
   ; Before it all: the riff through a wall, and nothing under it.
-  (if (is kind 'before) '(lines (guitars (far (loop riff))))
-  (if (is kind 'riff) '(lines (guitars (loop riff)) ,@floor-of)
+  (if (is kind 'before) '(lines (guitars (far (loop ,(slowed 'riff)))) (held (far (loop (low way)))))
+  (if (is kind 'gasps) '(lines (guitars (loop ,(gasped 'riff))) (bass (loop ,(gasped 'deep))) (sub (loop ,(gasped 'deep))) (held (loop (low way))))
   ; Heavy: the riff, the floor, and the tune over it as it stands.
   (if (is kind 'heavy)
     '(lines (guitars (loop riff)) ,@floor-of (lead (loop (free line)))
@@ -66,7 +66,7 @@
   ; The void: the riff gone; the sub, the air, the tune from far off.
   (if (is kind 'void)
     '(lines (sub (loop (roots (low (low (low way)))))) (bass (loop (roots (low (low (low way)))))) (held (loop way)) (lead (loop (far line))))
-  (if (is kind 'climb) '(lines (guitars (loop riff)) ,@floor-of (keys (loop (phase 5 16 0 way))))
+  (if (is kind 'climb) '(lines (guitars (loop ,(slowed 'riff))) (bass (loop ,(slowed 'deep))) (sub (loop ,(slowed 'deep))) (keys (loop (phase 5 16 0 way))))
   ; Half: the riff and its feet at half their pace.
   (if (is kind 'half) '(lines (guitars (loop ,(slowed 'riff))) (bass (loop ,(slowed 'deep))) (sub (loop ,(slowed 'deep))) (lead (loop (half-time line))))
   ; The last time the riff comes back it is broken.
@@ -82,15 +82,15 @@
   (let away (pick 'away 'away 'gone))
   (let start (pick '(s (scene drone open 0.3 ,(between 10 16) home))
                    '(s (scene before open 0.68 ,(between 10 16) home))
-                   '(s (scene drone open 0.27 ,(between 6 10) home) (scene riff quiet 0.58 ,(between 10 14) home))))
+                   '(s (scene drone open 0.27 ,(between 6 10) home) (scene gasps quiet 0.58 ,(between 10 14) home))))
   (let one (pick '(s (scene heavy full 0.9 ,(between 18 26) home) (scene void still 0.3 ,(between 12 18) home))
-                 '(s (scene riff quiet 0.56 ,(between 10 14) home) (scene heavy full 0.92 ,(between 16 22) home) (scene void still 0.28 ,(between 10 16) home))))
+                 '(s (scene climb rise 0.6 ,(between 7 10) home) (scene heavy full 0.92 ,(between 16 22) home) (scene void still 0.28 ,(between 10 16) home))))
   (let two (pick '(s (scene climb rise 0.66 ,(between 8 12) ,away) (scene heavy full 0.94 ,(between 16 22) ,away))
                  '(s (scene half full 0.86 ,(between 14 20) ,away) (scene void still 0.33 ,(between 8 12) ,away))
-                 '(s (scene climb rise 0.64 ,(between 8 12) ,away) (scene half full 0.88 ,(between 12 18) ,away))))
+                 '(s (scene gasps quiet 0.6 ,(between 8 12) ,away) (scene half full 0.88 ,(between 12 18) ,away))))
   (let three (pick '(s (scene climb rise 0.68 ,(between 8 12) home) (scene again full 0.96 ,(between 16 24) home))
                    '(s (scene void still 0.31 ,(between 8 12) home) (scene again full 0.95 ,(between 14 20) home))
-                   '(s (scene again full 0.97 ,(between 20 28) home))))
+                   '(s (scene gasps quiet 0.55 ,(between 7 10) home) (scene again full 0.97 ,(between 18 24) home))))
   (let fallen (pick '(s (scene slab full 0.98 ,(between 12 18) home))
                  '(s (scene slab full 0.95 ,(between 8 12) home) (scene crawl full 1 ,(between 10 14) home))))
   (let ending (pick '(s (scene leaving close 0.24 ,(between 8 12) home))
