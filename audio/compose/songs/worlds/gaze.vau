@@ -70,8 +70,8 @@
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) (room ,(between -12 -6)))
-    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between 1 2)) (pan ,(pick -0.3 -0.4 -0.5)) (room ,(between -8 -3)))
-    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between 1 2)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
+    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between -2 -1)) (pan ,(pick -0.3 -0.4 -0.5)) (room ,(between -8 -3)))
+    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between -2 -1)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
     (bass bassgtr (level ,(between 10 11)) (room ,(between -20 -12)))
     (lead ,(hire 'violin 'lead-guitar 'flute 'viola) (level 4) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (held ,(hire 'air-pads 'pad 'tonewheels) (level ,(between -4 0)) (room -3))
@@ -93,7 +93,7 @@
 ; ride's drums come home, the printed line above and the live one held half
 ; as fast under it.
 (op plays (kind how) here
-  (let wall '(dark 0.55 (loop (pulse "xxxxxxxxxxxxxxxx" way))))
+  (let wall '(dark 0.65 (loop (pulse "xxxxxxxxxxxxxxxx" way))))
   ; (The sky is behind it: softer, its top gone.)
   (let sky '(loud -7 (dark 0.8 (loop (pulse "xxxxxxxxxxxxxxxx" (high way))))))
   (if (is kind 'open)
