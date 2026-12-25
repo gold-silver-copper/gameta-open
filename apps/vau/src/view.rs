@@ -8,6 +8,7 @@
 //! stations and Next.
 
 use crate::band::Selection;
+use crate::moving;
 use crate::page::{Page, Shift};
 use crate::read::Pos;
 use std::sync::Arc;
@@ -139,6 +140,9 @@ pub struct View {
     glow: Vec<Vec<Glow>>,
     lit: Vec<(Pos, u32, Option<u8>)>,
     hits: Vec<(Rect, Act)>,
+    /// How far each cell of the screen last drawn is off its place, row by
+    /// row, and how many columns it has.
+    pushed: (Vec<[i32; 2]>, u16),
     /// The page's place on the screen when last drawn.
     pub body: Rect,
     /// Where the quiet form timeline and per-player level ticks were drawn.
@@ -167,6 +171,7 @@ impl View {
             glow: Vec::new(),
             lit: Vec::new(),
             hits: Vec::new(),
+            pushed: (Vec::new(), 0),
             body: Rect::default(),
             form_rect: Rect::default(),
             meters_rect: Rect::default(),
@@ -455,8 +460,9 @@ impl View {
         self.meters_rect = Rect::default();
         let buf = frame.buffer_mut();
         for cell in buf.content.iter_mut() {
+            // (No ground of its own: the paper is under it all, and a
+            // letter off its place is not covered by its neighbour's.)
             cell.reset();
-            cell.set_bg(ink::cell(ink::PAPER));
         }
         if area.width < 20 || area.height < 6 {
             return;
@@ -478,6 +484,7 @@ impl View {
         self.head(buf, Rect::new(area.x, area.y, area.width, 1));
         self.strip(buf, Rect::new(area.x, area.y + 1, area.width, 1));
         crate::draw::page(self, buf, self.body);
+        self.push(area);
         self.foot(
             buf,
             Rect::new(
@@ -488,6 +495,111 @@ impl View {
             ),
             stations,
         );
+    }
+
+    /// How far the cell in column `x` of row `y` is off its place now, in
+    /// eighths of a dot.
+    pub fn nudge(&self, x: u16, y: u16) -> [i32; 2] {
+        let (cells, across) = &self.pushed;
+        if x >= *across {
+            return [0, 0];
+        }
+        let at = usize::from(y) * usize::from(*across) + usize::from(x);
+        cells.get(at).copied().unwrap_or([0, 0])
+    }
+
+    /// The cuts sounding now.
+    fn cuts(&self) -> impl Iterator<Item = (usize, &Shift)> {
+        let bar = self.bar;
+        let on = move |s: &Shift| s.from <= bar && bar < s.to;
+        (self.page.captions.iter().enumerate()).filter(move |(_, s)| on(s))
+    }
+
+    /// Whether line `l` is that of a tape that is taken away just now.
+    pub fn is_dark(&self, l: u32) -> bool {
+        self.cuts()
+            .any(|(_, s)| s.start.line == l && moving::dark(&said(s)))
+    }
+
+    /// Works out how far each letter of the page is off its place now
+    /// ([`moving`]): the page alone moves, not what is round it.
+    fn push(&mut self, area: Rect) {
+        let (cells, _) = std::mem::take(&mut self.pushed);
+        self.pushed = (self.pushes(area, cells), area.width);
+    }
+
+    /// [`View::push`]'s cells, in the room of the last ones.
+    fn pushes(&self, area: Rect, mut cells: Vec<[i32; 2]>) -> Vec<[i32; 2]> {
+        cells.clear();
+        cells.resize(usize::from(area.width) * usize::from(area.height), [0, 0]);
+        let page = &self.page;
+        let now = moving::Now::new(page, self.bar);
+        let cuts: Vec<(usize, String, &Shift)> =
+            self.cuts().map(|(k, s)| (k, said(s), s)).collect();
+        if page.lines.is_empty() || (now.still() && cuts.is_empty()) {
+            return cells;
+        }
+        let r = self.body;
+        let text = usize::from(crate::draw::margin_at(page, r) + GUTTER - area.x);
+        let seen = || (r.y..r.bottom()).zip(self.rows.iter().skip(self.top()));
+        // Whose line each is: whoever is lit brightest on it.
+        let whose = |l: u32| {
+            let glow = self.glow.get(l as usize)?;
+            let best = glow.iter().max_by(|a, b| a.heat.total_cmp(&b.heat))?;
+            if best.heat > 0.0 { best.ink } else { None }
+        };
+        let snare = now.snare().and_then(|ink| {
+            let own = |row: &Row| matches!(row, Row::Line(l) if whose(*l) == Some(ink));
+            seen().find(|(_, row)| own(row)).map(|(y, _)| f32::from(y))
+        });
+        let middle = f32::from(r.y) + f32::from(r.height) * 0.5;
+        for (y, row) in seen() {
+            let (ink, from, to) = match *row {
+                Row::Line(l) => {
+                    let Some(line) = page.lines.get(l as usize) else {
+                        continue;
+                    };
+                    (whose(l), line.indent, line.shown(self.bar))
+                }
+                Row::Shift(k, row) => {
+                    let Some(s) = self.shifts().get(k as usize) else {
+                        continue;
+                    };
+                    let long = s.rows.get(row as usize).map_or(0, Vec::len);
+                    let from = s.indent as usize + 2;
+                    (None, from, from + long)
+                }
+            };
+            let here = moving::Row {
+                ink,
+                from,
+                to,
+                y: f32::from(y),
+            };
+            let own = |cut: &(usize, String, &Shift)| match *row {
+                Row::Line(l) => cut.2.start.line == l,
+                Row::Shift(k, _) => !self.unfolded && cut.0 == k as usize,
+            };
+            let all = now.row(here, middle, snare);
+            let first = usize::from(y - area.y) * usize::from(area.width);
+            for c in from..to {
+                let x = text + c;
+                if x >= usize::from(area.width) {
+                    break;
+                }
+                let mut by = [all[0], all[1] + now.letter(here, c)];
+                for cut in cuts.iter().filter(|c| own(c)) {
+                    let (_, said, s) = cut;
+                    let p = ((self.bar - s.from) / (s.to - s.from).max(1e-6)) as f32;
+                    let [dx, dy] = moving::cut(said, p.clamp(0.0, 1.0), here, c);
+                    by = [by[0] + dx, by[1] + dy];
+                }
+                if let Some(cell) = cells.get_mut(first + x) {
+                    *cell = by.map(|v| v.round() as i32);
+                }
+            }
+        }
+        cells
     }
 
     /// The song's name and where it is.
@@ -742,6 +854,14 @@ impl View {
             self.note
         )
     }
+}
+
+/// What a step's short row says.
+fn said(s: &Shift) -> String {
+    s.rows
+        .first()
+        .map(|r| r.iter().collect())
+        .unwrap_or_default()
 }
 
 /// How many rows of what a step wrote show at `bar`: as many as are

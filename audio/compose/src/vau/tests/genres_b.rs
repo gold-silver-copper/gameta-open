@@ -63,7 +63,7 @@ fn mixed_style(genre: &str, draw: u64) -> String {
     let (styles, groups): (&[(&str, &str)], &[&[&str]]) = match genre {
         "dubstep" => (DUBSTEP_STYLES, &DUBSTEP_GROUPS),
         "trap" => (TRAP_STYLES, &TRAP_GROUPS),
-        _ => unreachable!(),
+        _ => panic!("no styles of {genre}"),
     };
     let parsed: Vec<(&str, Vec<Node>)> = styles
         .iter()
@@ -102,7 +102,7 @@ fn mixed_style(genre: &str, draw: u64) -> String {
             &["form"],
             &["a-band", "themes", "plays"],
         ],
-        _ => unreachable!(),
+        _ => panic!("no styles of {genre}"),
     };
     for (g, words) in safe_groups.iter().enumerate() {
         let k = seed::mix(draw, g as u64) % parsed.len() as u64;
@@ -122,7 +122,7 @@ fn shuffled_jobs_style(genre: &str, style: &str, draw: u64) -> String {
     let styles = match genre {
         "dubstep" => DUBSTEP_STYLES,
         "trap" => TRAP_STYLES,
-        _ => unreachable!(),
+        _ => panic!("no styles of {genre}"),
     };
     let text = styles.iter().find(|(k, _)| *k == style).unwrap().1;
     const PERMS: [[&str; 3]; 6] = [
@@ -146,7 +146,7 @@ fn flat_jobs_style(genre: &str, style: &str) -> String {
     let styles = match genre {
         "dubstep" => DUBSTEP_STYLES,
         "trap" => TRAP_STYLES,
-        _ => unreachable!(),
+        _ => panic!("no styles of {genre}"),
     };
     let text = styles.iter().find(|(k, _)| *k == style).unwrap().1;
     text.replace("(scene drop-2 ", "(scene drop-1 ")
@@ -572,9 +572,15 @@ fn check_bass_floor(s: &Song, sc: &Score, bass_names: &[&str]) -> Result<(), Str
         }
         if let What::Note { pitch, .. } = e.what {
             // (A wobble that calls and answers is a voice in the middle.)
-            let most = if matches!(part, "wub" | "growl") { 72.0 } else { 60.0 };
+            let most = if matches!(part, "wub" | "growl") {
+                72.0
+            } else {
+                60.0
+            };
             if !(24.0..=most).contains(&pitch) {
-                return Err(format!("song bass {part} pitch {pitch} outside 24..={most}"));
+                return Err(format!(
+                    "song bass {part} pitch {pitch} outside 24..={most}"
+                ));
             }
         }
     }

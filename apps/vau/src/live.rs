@@ -186,6 +186,10 @@ impl tui::App for App {
         self.view.draw(frame);
     }
 
+    fn nudge(&self, x: u16, y: u16) -> [i32; 2] {
+        self.view.nudge(x, y)
+    }
+
     fn over(&self, px: &dyn Fn(Rect) -> gpu::Rect, paint: &mut gpu::Paint) {
         self.view.over(px, paint);
     }

@@ -363,6 +363,14 @@ impl Tui {
         self.events.hovered(&self.grid)
     }
 
+    /// Draws the cell in column `x` of row `y` `by` eighths of a dot off
+    /// its place, across and down, at the most its own size, until it is
+    /// told otherwise; the cells it covers show round it. Clicks land
+    /// where the cell belongs.
+    pub fn nudge(&mut self, x: u16, y: u16, by: [i32; 2]) {
+        self.grid.nudge(x, y, by);
+    }
+
     /// Every byte sent to the GPU so far (cells, glyphs, the grid's place).
     pub fn uploaded(&self) -> u64 {
         self.uploaded
@@ -436,7 +444,7 @@ impl Tui {
             cursor[0],
             cursor[1],
             self.grid.dot(),
-            u32::from(self.srgb),
+            u32::from(self.srgb) | (u32::from(self.grid.moving()) << 1),
         ];
         if words != self.sent {
             self.sent = words;

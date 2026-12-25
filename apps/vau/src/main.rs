@@ -12,6 +12,7 @@ mod band;
 mod draw;
 mod live;
 mod meter;
+mod moving;
 mod page;
 mod read;
 mod view;

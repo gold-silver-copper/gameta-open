@@ -1009,14 +1009,13 @@ fn genres_a_report() {
     let mut out = Vec::new();
     for g in &GENRES {
         for k in g.kinds {
-            for n in [500] {
-                match played(g, Draw::Kind(k), n) {
-                    Ok(p) => out.push(format!(
-                        "==== {} {k} {n} ({:.0} s) said {:?}\n{}",
-                        g.book, p.seconds, p.said, p.page
-                    )),
-                    Err(e) => out.push(format!("==== {} {k} {n}: {e}", g.book)),
-                }
+            let n = 500;
+            match played(g, Draw::Kind(k), n) {
+                Ok(p) => out.push(format!(
+                    "==== {} {k} {n} ({:.0} s) said {:?}\n{}",
+                    g.book, p.seconds, p.said, p.page
+                )),
+                Err(e) => out.push(format!("==== {} {k} {n}: {e}", g.book)),
             }
         }
     }

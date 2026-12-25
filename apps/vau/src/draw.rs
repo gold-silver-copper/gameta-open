@@ -31,9 +31,7 @@ pub fn page(view: &View, buf: &mut Buffer, r: Rect) {
         );
         return;
     }
-    let widest = page.lines.iter().map(|l| l.chars.len()).max().unwrap_or(0) as u16;
-    let room = r.width.saturating_sub(GUTTER + widest);
-    let left = r.x + (room / 2).min(r.width / 6);
+    let left = margin_at(page, r);
     let text = left + GUTTER;
     for (y, row) in (r.y..r.bottom()).zip(view.rows().iter().skip(view.top())) {
         match *row {
@@ -48,6 +46,13 @@ pub fn page(view: &View, buf: &mut Buffer, r: Rect) {
             margin(page, buf, l, view.bar, (left, y));
         }
     }
+}
+
+/// The column of the page's margin in `r`.
+pub fn margin_at(page: &Page, r: Rect) -> u16 {
+    let widest = page.lines.iter().map(|l| l.chars.len()).max().unwrap_or(0) as u16;
+    let room = r.width.saturating_sub(GUTTER + widest);
+    r.x + (room / 2).min(r.width / 6)
 }
 
 /// The bar a line first sounds, in the margin, where it differs from
@@ -81,6 +86,7 @@ fn line(view: &View, buf: &mut Buffer, l: u32, (x, y): (u16, u16), right: u16) {
         return;
     };
     let shown = line.shown(view.bar);
+    let dark = view.is_dark(l);
     for (c, ch) in line.chars.iter().enumerate().take(shown) {
         let cx = x + c as u16;
         if cx >= right {
@@ -91,6 +97,12 @@ fn line(view: &View, buf: &mut Buffer, l: u32, (x, y): (u16, u16), right: u16) {
             col: c as u32,
         };
         let (fg, bg, bold) = letter(view, line, at);
+        // (The tape is out: the line is there, unlit.)
+        let (fg, bg, bold) = if dark {
+            (ink::mix(ink::PAPER, fg, 0.3), None, false)
+        } else {
+            (fg, bg, bold)
+        };
         set(buf, (cx, y), *ch, fg, bg, bold);
     }
     if shown < line.chars.len() && shown > 0 {
