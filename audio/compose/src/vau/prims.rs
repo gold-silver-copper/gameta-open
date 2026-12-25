@@ -202,6 +202,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("reword", reword),
     ("item-by-item", item_by_item),
     ("restruck", restruck),
+    ("fittest", super::grow::fittest),
     ("rewrite", |_, c, _, _| {
         c.fault(
             "(rewrite phrase edit...) changes a phrase from here on, and is a line of a section",
@@ -514,7 +515,7 @@ fn handed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `what` as the last operand of the call `how` is waiting to be.
-fn given_last(how: &Node, what: Node) -> Node {
+pub(super) fn given_last(how: &Node, what: Node) -> Node {
     let mut all = match how.list() {
         Some(l) if how.head().is_some_and(|h| h != "vau") => l.to_vec(),
         _ => vec![how.clone()],
@@ -3227,7 +3228,7 @@ fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>> {
 }
 
 /// The edits an expression names, in order.
-fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
+pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
     if deep > 16 || out.len() > 64 {
         return e.fault("a rule of rules without end");
     }
@@ -3245,7 +3246,7 @@ fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
     Ok(())
 }
 
-fn size(n: &Node) -> u64 {
+pub(super) fn size(n: &Node) -> u64 {
     1 + n.list().map_or(0, |l| l.iter().map(size).sum())
 }
 

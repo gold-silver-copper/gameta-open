@@ -1,0 +1,490 @@
+//! What happens when a rule is applied again and again? Look at the
+//! writing only. A filter for short, bounded developments, **not** a
+//! measure of musical quality.
+
+use super::eval::{Eval, Here, R, Value};
+use super::prims::{edits_in, given_last, size};
+use super::read::{Form, Node};
+use crate::pattern::time::Q;
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+#[derive(Debug)]
+pub struct Growth {
+    pub distinct: usize,
+    /// First observed recurrence consistent with the rest of the row.
+    /// Includes a cycle reached after a transient. None if not yet seen.
+    pub period: Option<usize>,
+    /// Includes the original, at zero distance from itself.
+    pub versions: Vec<Version>,
+    pub near_home: bool,
+}
+
+#[derive(Debug)]
+pub struct Version {
+    pub from_last: f64,
+    pub from_first: f64,
+    /// Fraction of original attacks still at the same time, of the same
+    /// duration and degree (or on the same drum with the same accent).
+    pub kept: f64,
+    pub range: Option<(i64, i64)>,
+    pub per_bar: f64,
+    pub longest_run: usize,
+    bounded: bool,
+}
+
+#[derive(PartialEq)]
+struct Attack {
+    degree: Option<i64>,
+    len: Q,
+    contour: Ordering,
+    stroke: char,
+}
+
+#[derive(PartialEq)]
+struct Phrase {
+    bars: Q,
+    // Absolute time and lane: turning a rhythm, even by one step, matters.
+    attacks: BTreeMap<(Q, Rc<str>), Attack>,
+    longest_run: usize,
+    // In a grid, do not let a thin line hide a crowded one.
+    busiest: f64,
+}
+
+fn notes(n: &Node, out: &mut Phrase, run: &mut usize, last: &mut Option<i64>) -> Option<()> {
+    let lane: Rc<str> = "tune".into();
+    for item in n.list()?.iter().skip(1) {
+        let [what, beats, ..] = item.list()? else {
+            return None;
+        };
+        let Form::Num(b, _) = beats.form else {
+            return None;
+        };
+        let len = b.over(Q::bars(4)).ok().filter(|l| *l > Q::ZERO)?;
+        if what.word() == Some("-") {
+            *run = 0;
+        } else {
+            let Form::Num(d, _) = what.form else {
+                return None;
+            };
+            if d.den() != 1 {
+                return None;
+            }
+            let d = d.num();
+            let contour = d.cmp(&last.unwrap_or(d));
+            *run = if *last == Some(d) { *run + 1 } else { 1 };
+            out.longest_run = out.longest_run.max(*run);
+            *last = Some(d);
+            out.attacks.insert(
+                (out.bars, lane.clone()),
+                Attack {
+                    degree: Some(d),
+                    len,
+                    contour,
+                    stroke: ' ',
+                },
+            );
+        }
+        out.bars = out.bars.plus(len).ok()?;
+    }
+    Some(())
+}
+
+fn steps(text: &Node) -> Option<Vec<char>> {
+    let Form::Text(t) = &text.form else {
+        return None;
+    };
+    let steps: Vec<_> = t
+        .chars()
+        .filter(|c| !matches!(c, '|' | ' ' | '\n'))
+        .collect();
+    (!steps.is_empty()).then_some(steps)
+}
+
+fn strokes(lines: Vec<(Rc<str>, Vec<char>)>, out: &mut Phrase) -> Option<()> {
+    let n = lines.iter().map(|(_, l)| l.len()).max()?;
+    // Short lines repeat to fill the longest. Bound expansion on user text.
+    if n.checked_mul(lines.len())? > 4096 {
+        return None;
+    }
+    out.bars = Q::sixteenths(n as i64);
+    for (lane, pattern) in lines {
+        let mut hits = 0;
+        for (k, &stroke) in pattern.iter().cycle().take(n).enumerate() {
+            let count = match stroke {
+                '-' | '.' => continue,
+                'o' | 'x' | 'X' | ',' => 1,
+                '2'..='8' => stroke.to_digit(10)?,
+                _ => return None,
+            };
+            hits += count;
+            let len = Q::sixteenths(1).over(Q::bars(count.into())).ok()?;
+            for j in 0..count {
+                let at = Q::sixteenths(k as i64)
+                    .plus(len.times(j.into()).ok()?)
+                    .ok()?;
+                out.attacks.insert(
+                    (at, lane.clone()),
+                    Attack {
+                        degree: None,
+                        len,
+                        contour: Ordering::Equal,
+                        stroke,
+                    },
+                );
+            }
+        }
+        out.busiest = out.busiest.max(hits as f64 / out.bars.to_f64());
+    }
+    Some(())
+}
+
+fn phrase(n: &Node) -> Option<Phrase> {
+    let mut out = Phrase {
+        bars: Q::ZERO,
+        attacks: BTreeMap::new(),
+        longest_run: 0,
+        busiest: 0.0,
+    };
+    let parts = n.list()?.iter().skip(1);
+    match n.head()? {
+        "tune" => notes(n, &mut out, &mut 0, &mut None)?,
+        "seq" => {
+            let (mut run, mut last) = (0, None);
+            for item in parts {
+                if item.head() != Some("tune") {
+                    return None;
+                }
+                notes(item, &mut out, &mut run, &mut last)?;
+            }
+        }
+        "pulse" => strokes(vec![("pulse".into(), steps(n.list()?.get(1)?)?)], &mut out)?,
+        "grid" => {
+            let mut lines = Vec::new();
+            for item in parts {
+                let [drum, text] = item.list()? else {
+                    return None;
+                };
+                lines.push((drum.word()?.into(), steps(text)?));
+            }
+            strokes(lines, &mut out)?;
+        }
+        _ => return None,
+    }
+    (out.bars > Q::ZERO).then_some(out)
+}
+
+fn flag(yes: bool) -> f64 {
+    f64::from(u8::from(yes))
+}
+
+/// One unmatched attack costs one. At a matched onset, a changed length
+/// costs 1/4, changed direction 1/4 and absolute pitch up to 1/2 (four
+/// scale steps). Thus a small transposition is cheaper than changing the
+/// contour, and an extra attack does not misalign the whole suffix.
+fn compare(a: &Phrase, b: &Phrase) -> (f64, f64) {
+    let mut credit = 0.0;
+    let mut same = 0;
+    for (key, x) in &a.attacks {
+        let Some(y) = b.attacks.get(key) else {
+            continue;
+        };
+        if x.degree == y.degree && x.len == y.len && x.stroke == y.stroke {
+            same += 1;
+        }
+        let pitch = match (x.degree, y.degree) {
+            (Some(d), Some(e)) => d.abs_diff(e).min(4) as f64 / 4.0,
+            _ => flag(x.stroke != y.stroke),
+        };
+        credit +=
+            1.0 - 0.5 * pitch - 0.25 * flag(x.len != y.len) - 0.25 * flag(x.contour != y.contour);
+    }
+    let total = a.attacks.len().max(b.attacks.len());
+    let span = a.bars.min(b.bars).to_f64() / a.bars.max(b.bars).to_f64();
+    let distance = if total == 0 {
+        1.0 - span
+    } else {
+        1.0 - span * credit / total as f64
+    };
+    (distance, same as f64 / a.attacks.len().max(1) as f64)
+}
+
+/// A nonempty row of literal `(tune (degree beats) ...)`, `(seq (tune ...)
+/// ...)`, `(grid (drum "...") ...)` or `(pulse "..." music)`. Four beats
+/// per bar. Compare written attacks, not spelling, expression marks, rests
+/// subdivided into shorter rests, bar grouping, or the music under a pulse.
+/// Ghosts count even when cool players would omit them. No evaluation.
+pub fn describe(row: &[Node]) -> Option<Growth> {
+    let phrases: Vec<_> = row.iter().map(phrase).collect::<Option<_>>()?;
+    let first = phrases.first()?;
+    let mut last = first;
+    let mut versions = Vec::new();
+    let mut distinct = 0;
+    let mut period = None;
+    for (i, p) in phrases.iter().enumerate() {
+        let earlier = phrases.iter().take(i).position(|q| q == p);
+        if let Some(j) = earlier {
+            if period.is_none()
+                && phrases
+                    .iter()
+                    .skip(i)
+                    .zip(phrases.iter().skip(j))
+                    .all(|(a, b)| a == b)
+            {
+                period = Some(i - j);
+            }
+        } else {
+            distinct += 1;
+        }
+        let degrees = p.attacks.values().filter_map(|a| a.degree);
+        let range = degrees.clone().min().zip(degrees.max());
+        let per_bar = p.attacks.len() as f64 / p.bars.to_f64();
+        let bounded = match range {
+            Some((lo, hi)) => {
+                lo >= -1 && hi <= 9 && (1.0..=6.0).contains(&per_bar) && p.longest_run <= 4
+            }
+            None => per_bar >= 2.0 && p.busiest <= 12.0,
+        };
+        let (from_first, kept) = compare(first, p);
+        versions.push(Version {
+            from_last: compare(last, p).0,
+            from_first,
+            kept,
+            range,
+            per_bar,
+            longest_run: p.longest_run,
+            bounded,
+        });
+        last = p;
+    }
+    let near_home = versions.last()?.from_first <= 0.25;
+    Some(Growth {
+        distinct,
+        period,
+        versions,
+        near_home,
+    })
+}
+
+impl Growth {
+    // Non-overlapping bands: prefer bounded motion, then no repeats.
+    // Within a band, reward keeping the opening throughout, a short way
+    // home at the end and modest but audible changes on every step.
+    fn fitness(&self) -> f64 {
+        let mut kept = 0.0;
+        let mut worst: f64 = 0.0;
+        let mut home = 0.0;
+        let mut bounded = true;
+        for v in self.versions.iter().skip(1) {
+            bounded &= v.bounded;
+            kept += v.kept;
+            worst = worst.max((v.from_last - 0.18).abs());
+            home = v.from_first;
+        }
+        let n = self.versions.len().saturating_sub(1).max(1) as f64;
+        4.0 * flag(bounded)
+            + 1.5 * flag(self.distinct == self.versions.len())
+            + self.distinct.saturating_sub(1) as f64 / n
+            + 0.4 * kept / n
+            - 0.3 * home
+            - 0.3 * worst
+    }
+}
+
+/// `(fittest 6 motif '(rules (then (lifted 2)) (then crowned fuller)))`.
+/// Like `rewrite`, each deterministic edit gets the written phrase quoted.
+/// No installation or playing of a phrase, just one draw among the near
+/// winners. If none stay in bounds, still give back the best available.
+pub(super) fn fittest(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [n, seed, rules] = x else {
+        return call.fault("(fittest steps written rules)");
+    };
+    let steps = ev.whole(n, here)?;
+    if !(1..=16).contains(&steps) {
+        return n.fault("try a rule for 1 to 16 steps");
+    }
+    let (Value::Code(start), Value::Code(list)) = (ev.eval(seed, here)?, ev.eval(rules, here)?)
+    else {
+        return call.fault("fittest takes a written phrase and written rules");
+    };
+    let Some([_, choices @ ..]) = list.list().filter(|_| list.head() == Some("rules")) else {
+        return rules.fault("expected '(rules rule ...)");
+    };
+    if !(1..=32).contains(&choices.len()) {
+        return rules.fault("try 1 to 32 rules");
+    }
+    let quote = Node {
+        at: call.at.clone(),
+        form: Form::Word("quote".into()),
+    };
+    let mut scores = Vec::new();
+    let mut best = f64::NEG_INFINITY;
+    for rule in choices {
+        let mut edits = Vec::new();
+        edits_in(rule, here, 0, &mut edits)?;
+        let mut now = start.clone();
+        let mut row = vec![now.clone()];
+        for _ in 0..steps {
+            for edit in &edits {
+                let asked = given_last(edit, given_last(&quote, now));
+                let Value::Code(next) = ev.eval(&asked, here)? else {
+                    return edit.fault("an edit gives back an expression");
+                };
+                ev.making(call, size(&next))?;
+                now = next;
+            }
+            row.push(now.clone());
+        }
+        let Some(growth) = describe(&row) else {
+            return rule.fault("expected written tunes, a grid or a pulse throughout");
+        };
+        let score = growth.fitness();
+        best = best.max(score);
+        scores.push((rule, score));
+    }
+    // Linear weights fall to zero a quarter point below the best.
+    let weight = |s: f64| (0.25 - (best - s)).max(0.0);
+    let mut pick = ev.draw(call) * scores.iter().map(|(_, s)| weight(*s)).sum::<f64>();
+    for (rule, s) in scores {
+        pick -= weight(s);
+        if pick < 0.0 {
+            return Ok(Value::Code(rule.clone()));
+        }
+    }
+    call.fault("no rule to choose from")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{WORDS, read::read, shelf};
+    use super::*;
+
+    fn study(text: &str) -> Growth {
+        describe(&read("trial", text).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn periods_after_a_transient_and_notes_across_bar_lines() {
+        let start = "(seq (tune (3 2) (1 2)) (tune (1 2) (1 1) (5 1)))";
+        let one = "(tune (3 2) (1 2) (1 2) (1 1) (5 1))";
+        let two = "(tune (3 2) (1 2) (1 2) (- 1) (6 1))";
+        let g = study(&format!("{start} {one} {two} {one}"));
+        assert_eq!((g.distinct, g.period), (2, Some(2)));
+        assert!(g.near_home);
+        let v = &g.versions[2];
+        assert_eq!(v.range, Some((1, 6)));
+        assert_eq!(v.per_bar, 2.0);
+        assert_eq!(v.kept, 0.6);
+        assert_eq!(v.longest_run, 2);
+        assert_eq!(g.versions[0].longest_run, 3);
+        assert_eq!(v.from_first, g.versions[3].from_last);
+        assert_eq!(g.versions[3].from_first, 0.0);
+        assert_eq!(study(&format!("{one} {two} {two}")).period, Some(1));
+    }
+
+    #[test]
+    fn contour_duration_and_position_all_count() {
+        let from = "(tune (2 1) (3 1) (4 1) (- 1))";
+        let distance = |to: &str| study(&format!("{from} {to}")).versions[1].from_first;
+        let raised = distance("(tune (3 1) (4 1) (5 1) (- 1))");
+        let bent = distance("(tune (3 1) (2 1) (5 1) (- 1))");
+        let short = distance("(tune (2 1) (3 1) (4 1/2) (- 3/2))");
+        let late = distance("(tune (2 1) (3 1) (- 1) (4 1))");
+        assert!(0.0 < raised && raised < bent);
+        assert!(0.0 < short && short < late);
+        assert_eq!(distance("(tune (2 2/2) (3 1) (4 1) (- 1))"), 0.0);
+    }
+
+    #[test]
+    fn drum_lines_repeat_and_rolls_count_each_stroke() {
+        let g = study(
+            r#"(grid (kick "X---") (snare "----3---"))
+                       (grid (kick "X---|X---") (snare "----3---"))
+                       (grid (kick "x---|x---") (snare "----3---"))"#,
+        );
+        assert_eq!(g.distinct, 2);
+        assert_eq!(g.versions[0].per_bar, 10.0);
+        assert_eq!(g.versions[2].kept, 0.6);
+        assert!(!study(r#"(pulse "X---x---" unheard) (pulse "-X---x--" unheard)"#).near_home);
+    }
+
+    const OPENING: &str = "(tune (1 1) (3 1) (2 1) (5 1) (1 1) (3 1) (2 1) (4 1))";
+
+    fn choose(n: u64, call: &str) -> String {
+        let here = Here {
+            names: Default::default(),
+            world: Default::default(),
+        };
+        let mut ev = Eval::new(Box::new(shelf));
+        ev.number = n;
+        ev.learn(WORDS, &here).unwrap();
+        ev.text("writer", "(use \"rewriting\")", &here).unwrap();
+        let asked = read("trial", call).unwrap();
+        let Value::Code(won) = ev.eval(&asked[0], &here).unwrap() else {
+            panic!()
+        };
+        assert!(ev.song.versions.is_empty());
+        assert!(ev.song.music.events.is_empty());
+        assert_eq!(ev.drawn.values().sum::<u64>(), 1);
+        won.to_string()
+    }
+
+    #[test]
+    fn dull_rules_lose_but_the_winner_is_not_always_the_same() {
+        let call = format!(
+            "(fittest 6 '{OPENING} '(rules (then mirrored) (then (lifted 0)) (then emptier) (then fuller) (then (lifted 1)) (then (lifted -1))))"
+        );
+        let winners: std::collections::BTreeSet<_> =
+            (83008..83024).map(|n| choose(n, &call)).collect();
+        assert_eq!(
+            winners,
+            std::collections::BTreeSet::from([
+                "(then (lifted 1))".to_owned(),
+                "(then (lifted -1))".to_owned()
+            ])
+        );
+        assert_eq!(choose(83000, &call), choose(83000, &call));
+    }
+
+    #[test]
+    fn a_pulse_need_not_even_name_playable_music() {
+        assert_eq!(
+            choose(
+                83000,
+                r#"(fittest 6 '(pulse "X-------x-------" missing) '(rules mirrored (lifted 1) crowned))"#
+            ),
+            "(lifted 1)"
+        );
+    }
+
+    #[test]
+    fn even_bounded_random_walks_lose_to_a_changing_ending() {
+        let mut theme = OPENING.to_string();
+        for d in [5, 6, 7, 8, 9, 3] {
+            theme.push_str(&OPENING.replace("(4 1)", &format!("({d} 1)")));
+        }
+        let good = study(&theme).fitness();
+        for n in 83000..83050 {
+            let mut walk = OPENING.to_string();
+            let mut pitches = [1_i64, 3, 2, 5, 1, 3, 2, 4];
+            let mut dice = n;
+            for _ in 0..6 {
+                walk.push_str("(tune");
+                for pitch in &mut pitches {
+                    dice = seed::mix(dice, n);
+                    // Move every note one degree either way; reflect at the walls.
+                    *pitch += if *pitch == -1 || (*pitch < 9 && dice & 1 == 0) {
+                        1
+                    } else {
+                        -1
+                    };
+                    walk.push_str(&format!(" ({pitch} 1)"));
+                }
+                walk.push(')');
+            }
+            let bad = study(&walk);
+            assert!(bad.fitness() + 0.25 < good, "{n}: {bad:?}");
+        }
+    }
+}
