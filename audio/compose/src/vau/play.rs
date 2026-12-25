@@ -630,7 +630,12 @@ pub(super) fn scored(
         hush(&mut own, &hushes)?;
         stop_tape(&mut own, &hushes, song.bpm)?;
         if p.chair == Kind::Bass {
-            hush(&mut own, &stops)?;
+            // (But who falls with the tape is heard falling.)
+            let falls = |e: &Event| matches!(e.what, What::Note { bend, .. } if bend < 0.0);
+            let (falling, mut still): (Vec<Event>, Vec<Event>) = own.into_iter().partition(falls);
+            hush(&mut still, &stops)?;
+            still.extend(falling);
+            own = still;
         }
         own.sort_by_key(|e| e.at);
         if own.is_empty() {
