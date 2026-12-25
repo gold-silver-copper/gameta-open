@@ -6,7 +6,7 @@
 (op a-tempo () here (between 60 84))
 (op a-meter () here (pick 3/4 3/4 1 1))
 (op a-key () here '(key ,(pick 'd 'e 'c 'g 'a 'f) ,(pick 'dorian 'minor 'dorian 'harmonic)))
-(op a-room () here '(s (hall ,(pick 4.5 5.5 6.5) ,(pick 1.4 1.7 2)) (press 1 0)))
+(op a-room () here '(s (hall ,(pick 4.5 5.5 6.5) ,(pick 1.4 1.7 2)) (press 3 0.1)))
 (op proc-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
 (op proc-chords () here
   (let a (proc-not 1))

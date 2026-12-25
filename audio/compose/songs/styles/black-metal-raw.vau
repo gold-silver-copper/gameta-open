@@ -6,7 +6,7 @@
 (op a-tempo () here (between 168 196))
 (op a-meter () here (pick 1 1 1 1 3/4))
 (op a-key () here '(key ,(pick 'e 'f 'f# 'd 'c#) ,(pick 'phrygian 'locrian 'harmonic 'minor)))
-(op a-room () here '(s (hall ,(pick 1.2 1.6 2.2) 0.8) (press ,(pick 3 3.5) ,(pick 0.42 0.56))))
+(op a-room () here '(s (hall ,(pick 1.2 1.6 2.2) 0.8) (press ,(pick 0.5 1) ,(pick 0.3 0.42))))
 (op raw-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
 ; Four chords a bar or two each, power chords, the loop turned.
 (op raw-chords () here

@@ -20,7 +20,7 @@
             '(o alto treble bass) '(o bass alto treble) '(o tenor treble bass alto))
      ,@(if (= minorish 1) (pick '(m 3 major 3) '(m 7 minor 5) '(m 5 minor 4))
                           (pick '(m 7 major 5) '(m 9 minor 6) '(m 5 major 4)))))
-(op a-room () here '(s (hall ,(pick 1.6 2.4 3.2) ,(pick 1 1.3)) (press 1 0)))
+(op a-room () here '(s (hall ,(pick 1.6 2.4 3.2) ,(pick 1 1.3)) (press 4 0.1)))
 ; ---- The subject ----
 ; Notes of a figure begun on degree `start`: '(u (n step beats) ...).
 (op fg-notes (start shape) here

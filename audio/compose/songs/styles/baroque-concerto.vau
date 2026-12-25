@@ -13,7 +13,7 @@
   '(plan ,(between 0 11) ,mode 7
      ,@(if (is mode 'major) (pick '(m 9 minor 6) '(m 2 minor 2) '(m 4 minor 3))
                             (pick '(m 3 major 3) '(m 5 minor 4) '(m 8 major 6)))))
-(op a-room () here '(s (hall ,(pick 1.6 2.0 2.6) ,(pick 0.9 1.1)) (press 1.5 0.15)))
+(op a-room () here '(s (hall ,(pick 1.6 2.0 2.6) ,(pick 0.9 1.1)) (press 4 0.15)))
 (op ct-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
 (op themes (plan) here
   (let tonic (eval (nth plan 1) here))

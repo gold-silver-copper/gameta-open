@@ -8,7 +8,7 @@
 ; half a minute at this pace, and a room is not that long.)
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'b 'e 'f) ,(pick 'phrygian 'harmonic 'locrian 'phrygian)))
-(op a-room () here '(s (hall ,(pick 5.5 6.5 7.5) ,(pick 1.7 2)) (press 1 0)))
+(op a-room () here '(s (hall ,(pick 5.5 6.5 7.5) ,(pick 1.7 2)) (press 3 0.1)))
 ; Drones: few chords, held long.
 (op crypt-chords () here
   (let a (pick 2 6 7 4 5))
