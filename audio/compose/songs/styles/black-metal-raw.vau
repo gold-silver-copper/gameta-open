@@ -89,7 +89,7 @@
   '(players
     (drums kit (level ,(between 5 7)) ,(some-skins) (feet 2) (room ,(between -10 -4)))
     (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 3 5)) (room ,(between -10 -6)))
-    ,@(at-both-hands (between -1 1) wide -10)
+    ,@(at-both-hands (hire 'scooped 'sludge 'thall 'guitar) (hire 'scooped 'sludge 'thall 'guitar) (between -1 1) wide -10)
     (bass bassgtr (level ,(between 3 5)) (room ,(between -14 -8)))
     (bow ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (room ,(between -10 -6)) (echo ,(between -22 -14)))))
 (op sections (bpm meter) here (scenes-in-bars meter))

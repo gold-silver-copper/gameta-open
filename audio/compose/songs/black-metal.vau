@@ -23,12 +23,11 @@
 ; Who may be left alone stands in the middle; the wall is two, one at either
 ; hand, as loud as each other and always together.
 (op both (m) here '(lines (wall ,m) (mate ,m)))
-(op at-both-hands (level wide room) here
-  (let one (hire 'scooped 'sludge 'thall 'guitar))
-  (let two (hire 'scooped 'sludge 'thall 'guitar 'baritone))
+(op at-both-hands (one two level wide room) here
   '(lines (wall ,one (level ,(+ level (amp-trim one))) (pan ,wide) (room ,room)) (mate ,two (level ,(+ level (amp-trim two))) (pan ,(- 0 wide)) (room ,room))))
-; How far an amp has to be turned up to be as loud as the others.
-(op amp-trim (amp) here 0)
+; How far an amp has to be turned up to be as loud as the others (measured;
+; a baritone falls away on high notes, and is never one of the two).
+(op amp-trim (amp) here (if (is amp 'thall) 1 0))
 ; ---- Scenes written in bars ----
 ; (scene KIND ROLE HEAT BARS GROUND): a line is eight bars or sixteen, and a
 ; scene lasts until it has got where it was going.

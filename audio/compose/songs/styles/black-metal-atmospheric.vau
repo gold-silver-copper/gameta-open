@@ -82,7 +82,7 @@
   '(players
     (drums ,(pick 'kit 'tight-kit) (level ,(between 4 6)) ,(some-skins) (feet 2) (room ,(between -12 -6)))
     (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 2 4)) (room ,(between -12 -8)))
-    ,@(at-both-hands (between -4 -1) wide -14)
+    ,@(at-both-hands (hire 'scooped 'sludge 'guitar) (hire 'scooped 'sludge 'guitar) (between -4 -1) wide -14)
     (bass bassgtr (level ,(between 3 5)))
     (bow ,(hire 'cello 'viola 'horn 'lead-guitar) (level ,(between 1 4)) (room ,(between -12 -4)))
     (upper ,(hire 'violin 'viola 'clarinet 'flute) (level ,(between -1 2)) (pan ,(pick 0 0.05 -0.05)) (room -6))
