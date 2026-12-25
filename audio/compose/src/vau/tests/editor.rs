@@ -467,6 +467,29 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
     assert!(kinds.len() >= 12, "{kinds:?}");
 }
 
+/// The chords are eight bars; the kick under a drop of sixteen plays to its
+/// end, each bar on the root there is.
+#[test]
+fn the_kick_does_not_leave_a_long_drop() {
+    for feel in ["four", "gallop", "layer"] {
+        let body =
+            format!("(break (loop amen)) (kick (kick-under break {feel} (low (low (roots way)))))");
+        let s = song("page", &small("full", "full", 16, &body), shelf).unwrap();
+        let kick = notes(&of_part(&s, "kick"));
+        let bar = |b: i64| -> Vec<i64> {
+            (kick.iter())
+                .filter(|n| (n.0 / 16.0).floor() as i64 == 4 + b)
+                .map(|n| n.2 as i64)
+                .collect()
+        };
+        for b in 0..8 {
+            assert!(!bar(b).is_empty(), "{feel}: bar {b}");
+            assert_eq!(bar(b), bar(b + 8), "{feel}: bar {b}");
+        }
+        assert_ne!(bar(0), bar(2), "{feel}: another chord");
+    }
+}
+
 /// The break is cleared for a kick that is there; with none it goes on.
 #[test]
 fn nothing_is_cleared_for_a_kick_nobody_plays() {
