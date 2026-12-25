@@ -97,7 +97,8 @@
     (phrase mashcore-rush (reel ,(pick 146 154 160) 0.45 ,(mashcore-rush-pat)))
     (phrase mashcore-air (reel song-bpm 0.4 ,(some-air)))))
 
-; The tune and the organ stand either side of the middle, never far.
+; The tune stands a little to one side; the organ in the middle, since it may
+; be the last to play.
 (op a-band (bpm) here
   (let side (pick 1 -1))
   '(players
