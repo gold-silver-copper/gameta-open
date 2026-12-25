@@ -42,8 +42,14 @@ pub struct App {
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
     crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let write = move |tune: Tune| tune.write(true, &mut tapes);
-    let live = radio::live::start(tune, opening, device, ear, write)?;
+    let live = radio::live::start_staged(
+        tune,
+        opening,
+        device,
+        ear,
+        Tune::prepare,
+        move |plan, active| plan.advance(&mut tapes, active),
+    )?;
     let mut view = View::new(opening.selection, Arc::new(Page::default()));
     view.volume = opening.gain;
     view.playing = !opening.paused;
