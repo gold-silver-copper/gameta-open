@@ -1219,11 +1219,6 @@ fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<
     let (Some(ride), was) = (follow(FLATTENED, hardest)?, gain.unwrap_or_default()) else {
         return Ok(None);
     };
-    together(&ride, &was)
-}
-
-/// Two simultaneous fader moves, in dB.
-fn together(ride: &Curve, was: &Curve) -> Result<Option<Box<Curve>>, Refused> {
     let mut at: Vec<Q> = (ride.points().iter().chain(was.points()))
         .map(|p| p.0)
         .collect();
@@ -1231,58 +1226,9 @@ fn together(ride: &Curve, was: &Curve) -> Result<Option<Box<Curve>>, Refused> {
     at.dedup();
     let mut both = Curve::new();
     for t in at {
-        both.to(t, sample_curve(ride, t, 0.0) + sample_curve(was, t, 0.0))?;
+        both.to(t, sample_curve(&ride, t, 0.0) + sample_curve(&was, t, 0.0))?;
     }
     Ok(Some(Box::new(both)))
-}
-
-/// Two singing strings at most. When a third enters, the inside one lets
-/// go (or never starts). A pair shares the power of one only while paired.
-fn duet(notes: &mut Vec<Placed<Note>>, strip: &mut Strip) -> Result<(), Refused> {
-    notes.sort_by_key(|n| n.at);
-    let mut held = Vec::<(usize, Q, f32)>::new();
-    let mut stops = Vec::new();
-    for (i, n) in notes.iter().enumerate() {
-        held.retain(|(_, end, _)| *end > n.at);
-        held.push((i, n.at.plus(n.len)?, n.v.pitch));
-        if held.len() > 2 {
-            held.sort_by(|a, b| a.2.total_cmp(&b.2));
-            stops.push((held.remove(1).0, n.at));
-        }
-    }
-    for (i, at) in stops {
-        if let Some(n) = notes.get_mut(i) {
-            n.len = at.minus(n.at)?;
-        }
-    }
-    notes.retain(|n| n.len > Q::ZERO);
-    let mut changes = BTreeMap::new();
-    for n in notes {
-        *changes.entry(n.at).or_insert(0) += 1;
-        *changes.entry(n.at.plus(n.len)?).or_insert(0) -= 1;
-    }
-    let mut ride = Curve::new();
-    let mut sounding = 0;
-    for (at, change) in changes {
-        let paired = sounding == 2;
-        sounding += change;
-        if paired == (sounding == 2) {
-            continue;
-        }
-        let before = at.minus(EDGE)?;
-        if let Some(&(last, db)) = ride.points().last()
-            && last < before
-        {
-            ride.to(before, db)?;
-        } else if ride.is_empty() && before > Q::ZERO {
-            ride.to(before, 0.0)?;
-        }
-        ride.to(at, if paired { 0.0 } else { -3.01 })?;
-    }
-    if !ride.is_empty() {
-        strip.gain = together(&ride, &strip.gain.take().unwrap_or_default())?;
-    }
-    Ok(())
 }
 
 /// Where a player has no pitch port, spend the end of the note on the
@@ -1520,13 +1466,8 @@ fn played(
                         n.v.pitch = to;
                     }
                 }
-                // (A bow or a single singing string holds one line.)
+                // (A bowed string holds one line: each voice has a player.)
                 let_go(&mut notes)?;
-                let single =
-                    matches!(p.instrument, Instrument::Sound(Sound::Guitar(g)) if g.patch.single);
-                if single {
-                    duet(&mut notes, &mut strip)?;
-                }
                 let mut voices = Line::pitched(p.chair, notes)?;
                 stepped(p.instrument, &mut voices, range)?;
                 let bowed = matches!(
@@ -1534,7 +1475,7 @@ fn played(
                     Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright)
                 );
                 match voices {
-                    Line::Notes(role, voices) if bowed || single => {
+                    Line::Notes(role, voices) if bowed => {
                         for v in voices {
                             let line = Line::Notes(role, vec![v]);
                             lines.push((bench(p.chair, strip.clone()), line));

@@ -530,13 +530,8 @@ pub(crate) fn lower_for_door(
     lower_parts(score, None, tapes, Some(silent)).map(|(song, _)| song)
 }
 
-/// The score carries a patch, not a name. Restore the catalogue's
-/// restrike for an exact match; a custom patch keeps independent voices.
 fn played_pad(setting: pad::Setting) -> Pad {
-    pad::PRESETS
-        .iter()
-        .find(|p| p.pad == setting)
-        .map_or_else(|| Pad::with(setting), |p| Pad::of(*p))
+    Pad::with(setting)
 }
 
 fn lower_parts(
