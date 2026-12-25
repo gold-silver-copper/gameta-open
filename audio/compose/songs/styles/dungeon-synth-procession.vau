@@ -35,26 +35,47 @@
   (let c (pr-not p))
   (if (= c q) (pr-third p q) c))
 (op pr-turned (shape) here '(m ,@(each i (count shape) (- 0 (eval (nth shape i) here)))))
+; The highest of a shape's first `k` steps; how high a bar of it goes; and
+; where it ends. (The top of a tune is over all else in it, on its chord.)
+(op pr-step (shape k) here (eval (nth shape k) here))
+(op pr-peak (shape k) here
+  (let most (stage-higher (pr-step shape 1) (pr-step shape 2)))
+  (if (< k 3) most (stage-higher most (pr-step shape 3))))
+(op pr-up (shape k base foot) here (+ (pr-peak shape k) (- (pr-near (+ base (pr-step shape 1)) foot) (pr-step shape 1))))
+(op pr-down (shape base foot) here (+ (pr-step shape 3) (- (pr-near (+ base (pr-step shape 1)) foot) (pr-step shape 1))))
 ; Four ways to make one: a walking song, that climbs and comes home; a call
-; answered a fifth lower; a litany, whose every other bar says the same; a
+; answered lower, twice; a litany, whose every other bar says the same; a
 ; horn's call, which leaps and comes down by steps. `m` and `n` are the
 ; song's two shapes, `s` where it stands.
 (op pr-tune (how layout l3 l2 m n s far-off x y a b last-steps nb) here
+  (let ending '(i ,@(pr-bar l3 last-steps 1 b nb) (,(pr-near 1 b) 4)))
+  (let over-end (pr-up last-steps 3 1 b))
   (if (= how 1)
-    (pr-laid layout '(i ,@(pr-bar l3 m s x 0) ,@(pr-bar l2 n (+ s far-off) y 0))
-                    '(i ,@(pr-bar l3 m (+ s 3) a nb) (,(pr-near (+ s 2) a) 4))
-                    '(i ,@(pr-bar l3 last-steps 1 b nb) (,(pr-near 1 b) 4)))
+    (pr-walking layout l3 l2 m n s (- (+ (pr-down m s x) far-off) (pr-step n 1)) x y a nb over-end ending)
   (if (= how 2)
-    (pr-laid layout '(i ,@(pr-bar l3 m (+ s 4) x 0) ,@(pr-bar l2 n (+ s 4) y 0))
-                    '(i ,@(pr-bar l3 m s a nb) ,@(pr-bar l2 n s a 0))
-                    '(i ,@(pr-bar l3 '(m 0 -1 -3) (+ s 7) b nb) (,(pr-near 1 b) 4)))
+    (pr-calling l3 l2 m n s far-off x y a b nb)
   (if (= how 3)
-    (pr-laid layout '(i ,@(pr-bar l3 m (+ s 1) x 0) ,@(pr-bar l2 '(m 1 0) s y 0))
-                    '(i ,@(pr-bar l3 m (+ s 4) a nb) ,@(pr-bar l2 '(m 1 0) s a 0))
-                    '(i ,@(pr-bar l3 last-steps 1 b nb) (,(pr-near 1 b) 4)))
-    (pr-laid layout '(i ,@(pr-bar l2 '(m 0 4) 1 x 0) ,@(pr-bar l3 m 5 y 0))
-                    '(i ,@(pr-bar l2 '(m 0 7) 1 a 0) ,@(pr-bar l3 '(m 0 -1 -2) 7 a nb))
-                    '(i ,@(pr-bar l3 last-steps 1 b nb) (,(pr-near 1 b) 4)))))))
+    (pr-litany layout l3 l2 m s x y a nb over-end ending)
+    (pr-horn layout l3 l2 m x y a nb over-end ending)))))
+(op pr-walking (layout l3 l2 m n s z x y a nb over-end ending) here
+  (let top (+ 2 (stage-higher over-end (stage-higher (pr-up m 3 s x) (pr-up n 2 z y)))))
+  (pr-laid layout '(i ,@(pr-bar l3 m s x 0) ,@(pr-bar l2 n z y 0))
+                  '(i ,@(pr-bar l3 m (- top (pr-peak m 3)) a nb) (,(pr-near (- top 2) a) 4)) ending))
+(op pr-calling (l3 l2 m n s far-off x y a b nb) here
+  (let z (- (+ (pr-down m (+ s 3) x) far-off) (pr-step n 1)))
+  (let below (- (+ (pr-down m s a) far-off) (pr-step n 1)))
+  (let top (+ 2 (stage-higher (pr-up m 3 (+ s 3) x) (pr-up n 2 z y))))
+  (pr-laid 1 '(i ,@(pr-bar l3 m (+ s 3) x 0) ,@(pr-bar l2 n z y 0))
+             '(i ,@(pr-bar l3 m s a nb) ,@(pr-bar l2 n below a 0))
+             '(i ,@(pr-bar l3 '(m 0 -1 -2) top b nb) (,(pr-near (- top 4) b) 4))))
+(op pr-litany (layout l3 l2 m s x y a nb over-end ending) here
+  (let top (+ 2 (stage-higher over-end (stage-higher (pr-up m 3 (+ s 1) x) (pr-up '(m 1 0) 2 s y)))))
+  (pr-laid layout '(i ,@(pr-bar l3 m (+ s 1) x 0) ,@(pr-bar l2 '(m 1 0) s y 0))
+                  '(i ,@(pr-bar l3 m (- top (pr-peak m 3)) a nb) ,@(pr-bar l2 '(m 1 0) s a 0)) ending))
+(op pr-horn (layout l3 l2 m x y a nb over-end ending) here
+  (let top (+ 2 (stage-higher over-end (stage-higher (+ 4 (pr-near 1 x)) (pr-up m 3 4 y)))))
+  (pr-laid layout '(i ,@(pr-bar l2 '(m 0 4) 1 x 0) ,@(pr-bar l3 m 4 y 0))
+                  '(i ,@(pr-bar l2 '(m 0 3) (- top 3) a 0) ,@(pr-bar l3 '(m 0 -1 -2) (- top 3) a nb)) ending))
 (op themes () here
   ; Home is under the idea, the answer or the close.
   (let layout (pick 1 1 2))
@@ -70,10 +91,10 @@
   ; (The last note of a bar is long: a bar of three loses none.)
   (let l3 (pick '(l 1 1 2) '(l 1.5 0.5 2) '(l 2 0.5 1.5) '(l 0.5 1.5 2) '(l 1 0.5 2.5) '(l 0.5 0.5 3)))
   (let l2 (pick '(l 2 2) '(l 1 3) '(l 2.5 1.5) '(l 0.5 3.5)))
-  (let m (pick '(m 0 1 2) '(m 0 -1 1) '(m 0 2 1) '(m 0 1 -1) '(m 0 -2 -1) '(m 0 1 0) '(m 0 0 2) '(m 0 -1 -3)))
-  (let n (pick '(m 1 0 -1) '(m 0 -1 -2) '(m 2 0 1) '(m 0 1 -1) '(m -1 0 0)))
-  (let last-steps (pick '(m 3 2 1) '(m 2 1 -1) '(m 4 2 1) '(m 1 2 -1) '(m 3 1 1)))
-  (let far-off (pick -1 1 2))
+  (let m (pick '(m 0 1 2) '(m 0 -1 1) '(m 0 2 1) '(m 0 1 -1) '(m 0 -2 -1) '(m 0 1 0) '(m 0 0 1) '(m 0 -1 -2)))
+  (let n (pick '(m 1 0 -1) '(m 0 -1 -2) '(m 1 2 0) '(m 0 1 -1) '(m -1 0 0)))
+  (let last-steps (pick '(m 3 2 1) '(m 2 1 -1) '(m 2 1 0) '(m 1 2 0) '(m 3 1 1)))
+  (let far-off (pick -1 1 1))
   (let how (between 1 4))
   (let s (pick 1 2 3))
   (let nb (pick 1 -1 1))
@@ -87,8 +108,8 @@
     (phrase other-theme ,(pr-tune (+ 1 (mod (+ how (between 0 2)) 4)) layout l3 l2 (pr-turned m) (pr-turned n) (pick 1 2 3) (- 0 far-off) ox ox oa ob last-steps 0))
     ; What the bass treads, and the bell's own few notes: the tune's first.
     (phrase feet ,(pick '(tune (^1 2) (^5 2)) '(tune (^8 4) (^5 4) (^3 4) (^1 4)) '(tune (^1 1.5) (^1 0.5) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^5 2) (^3 2)) '(tune (^8 2) (^5 2) (^3 2) (^1 2)) '(tune (^1 4) (^8 2) (^5 2)) '(tune (^1 1) (^3 1) (^5 2)) '(tune (^5 2) (^1 2)) '(tune (^1 4) (^3 4) (^5 4) (^8 4))))
-    (phrase own-bell (high (tune ,@(pick '(t ,@(pr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 4) (- ,(pick 4 8 8 12))) '(t (^8 4) (^5 4)) '(t (^1 2) (^3 2) (^5 4) (- 8))
-                                          '(t (- 4) (^5 2) (^3 2) (^1 8)) '(t (^8 1) (^5 1) (^3 2) (^1 4)) '(t (^5 4) (^5 2) (^1 2) (- 8)) '(t (^1 8) (^5 4) (^3 4))))))
+    (phrase own-bell (high (tune ,@(pick '(t ,@(pr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 4) ,@(pick '(r (- 4)) '(r (- 4) (- 4)) '(r (- 4) (- 4) (- 4)))) '(t (^8 4) (^5 4)) '(t (^1 2) (^3 2) (^5 4) (- 4) (- 4))
+                                          '(t (- 4) (^5 2) (^3 2) (^1 4) (- 4)) '(t (^8 1) (^5 1) (^3 2) (^1 4)) '(t (^5 4) (^5 2) (^1 2) (- 4) (- 4)) '(t (^1 4) (- 4) (^5 4) (^3 4))))))
     (phrase march (grid (timpani ,(pick "X-------x-------" "X-----x-X-------" "X---x---X---x---"))
                         (,(pick 'snare 'tom3 'tom2) ,(pick "--x-x---x-x-x---" "----x-x-----x---" "x-xx--x-x-xx--x-" (euclid 5 16 2)))))))
 (op a-band () here
@@ -105,7 +126,7 @@
 ; a tune ended (a scene of so many seconds cut it off before its top); a
 ; form too long or too short for its tempo is drawn again.
 (op sections (bpm meter) here
-  (let all (pr-fits bpm meter 12))
+  (let all (pr-fits bpm meter 40))
   (stage-walk all (walk (count all)) 1 (count all) 'way (* 240 meter) meter))
 (op pr-fits (bpm meter tries) here
   (let all (form (if (= meter 1) 4 8)))
@@ -146,7 +167,7 @@
                     '(s (scene tolling open 0.22 4 home) (scene distant quiet 0.38 ,few home) (scene nearer quiet 0.57 8 home))
                     '(s (scene nearer open 0.48 8 home))))
   (let by (pick '(s (scene passing full 0.86 ,many home))
-                '(s (scene passing full 0.84 ,many home) (scene nearer quiet 0.6 8 home) (scene passing full 0.92 ,many home))))
+                '(s (scene passing full 0.84 8 home) (scene nearer quiet 0.6 8 home) (scene passing full 0.92 ,many home))))
   (let stop (pick '(s (scene chapel still 0.31 8 ,away))
                   '(s (scene chapel still 0.29 8 ,away) (scene tolling still 0.2 4 ,away))))
   (let once-more (pick '(s (scene again quiet 0.58 8 home) (scene returning full 0.94 ,many home))

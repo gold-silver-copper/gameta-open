@@ -36,24 +36,43 @@
   (let c (cr-not p))
   (if (= c q) (cr-third p q) c))
 (op cr-turned (shape) here '(m ,@(each i (count shape) (- 0 (eval (nth shape i) here)))))
+; The highest of a shape's first `k` steps; how high a bar of it goes; and
+; where it ends. (The top of a tune is over all else in it, on its chord.)
+(op cr-step (shape k) here (eval (nth shape k) here))
+(op cr-peak (shape k) here
+  (let most (stage-higher (cr-step shape 1) (cr-step shape 2)))
+  (if (< k 3) most (stage-higher most (cr-step shape 3))))
+(op cr-up (shape k base foot) here (+ (cr-peak shape k) (- (cr-near (+ base (cr-step shape 1)) foot) (cr-step shape 1))))
+(op cr-down (shape base foot) here (+ (cr-step shape 3) (- (cr-near (+ base (cr-step shape 1)) foot) (cr-step shape 1))))
 ; Four ways to make one: a chant round one note, that leaves it once; a
-; lament, sigh after sigh; a song of the well, a long fall and what comes
-; back up; one that turns on the spot and then climbs. `m` is the song's
-; shape, `s` where it stands.
+; lament, sigh after sigh, each lifted a little at its end; a song of the
+; well, a long fall and what comes back up; one that turns on the spot and
+; then climbs. `m` is the song's shape, `s` where it stands.
 (op cr-tune (how layout l3 l2 m s far-off x y a b last-steps nb) here
   (let ending '(i ,@(cr-bar l3 last-steps 1 b nb) (,(cr-near 1 b) 4)))
+  (let over-end (cr-up last-steps 3 1 b))
   (if (= how 1)
-    (cr-laid layout '(i ,@(cr-bar l3 '(m 0 0 0) s x 0) ,@(cr-bar l2 '(m 1 0) s y 0))
-                    '(i ,@(cr-bar l3 m (+ s 3) a nb) (,(cr-near s a) 4)) ending)
+    (cr-chant layout l3 l2 m s x y a nb over-end ending)
   (if (= how 2)
-    (cr-laid layout '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ s 3) x 0) (,(cr-near s y) 4))
-                    '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ s 1) a nb) (,(cr-near (- s 2) a) 4))
-                    '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ s 5) b nb) (,(cr-near 1 b) 4)))
+    (cr-laid 1 '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ s 2) x 0) (,(cr-near (+ s 1) y) 4))
+               '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ s 1) a nb) (,(cr-near (- s 1) a) 4))
+               '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ 2 (cr-near (+ s 2) x)) b nb) (,(cr-near (- s 1) b) 4)))
   (if (= how 3)
-    (cr-laid layout '(i ,@(cr-bar l2 '(m 0 -4) (+ s 3) x 0) ,@(cr-bar l3 m (- s 1) y 0))
-                    '(i ,@(cr-bar l2 '(m 0 -3) (+ s 6) a nb) ,@(cr-bar l3 m s a 0)) ending)
-    (cr-laid layout '(i ,@(cr-bar l3 m s x 0) (,(cr-near (+ s far-off) y) 4))
-                    '(i ,@(cr-bar l3 m (+ s 2) a 0) ,@(cr-bar l3 m (+ s 4) a nb)) ending)))))
+    (cr-well layout l3 l2 m s x y a nb over-end ending)
+    (cr-turning layout l3 m s (+ (cr-down m s x) far-off) x y a nb over-end ending)))))
+(op cr-chant (layout l3 l2 m s x y a nb over-end ending) here
+  (let top (+ 2 (stage-higher over-end (stage-higher (cr-near s x) (cr-up '(m 1 0) 2 s y)))))
+  (cr-laid layout '(i ,@(cr-bar l3 '(m 0 0 0) s x 0) ,@(cr-bar l2 '(m 1 0) s y 0))
+                  '(i ,@(cr-bar l3 m (- top (cr-peak m 3)) a nb) (,(cr-near s a) 4)) ending))
+(op cr-well (layout l3 l2 m s x y a nb over-end ending) here
+  (let top (+ 2 (stage-higher over-end (stage-higher (cr-near (+ s 3) x) (cr-up '(m 0 1 2) 3 (- s 1) y)))))
+  (cr-laid layout '(i ,@(cr-bar l2 '(m 0 -4) (+ s 3) x 0) ,@(cr-bar l3 '(m 0 1 2) (- s 1) y 0))
+                  '(i ,@(cr-bar l2 '(m 0 -3) top a nb) ,@(cr-bar l3 m s a 0)) ending))
+(op cr-turning (layout l3 m s z x y a nb over-end ending) here
+  (let turn (stage-higher (cr-up m 3 s x) (cr-near z y)))
+  (let top (+ 2 (stage-higher over-end (stage-higher turn (cr-up m 3 (+ s 1) a)))))
+  (cr-laid layout '(i ,@(cr-bar l3 m s x 0) (,(cr-near z y) 4))
+                  '(i ,@(cr-bar l3 m (+ s 1) a 0) ,@(cr-bar l3 m (- top (cr-peak m 3)) a nb)) ending))
 (op themes () here
   ; Home is under the idea, the answer or the close.
   (let layout (pick 1 1 2))
@@ -68,9 +87,9 @@
   (let ob (cr-third oa ox))
   (let l3 (pick '(l 2 1 1) '(l 1 1 2) '(l 3 0.5 0.5) '(l 1 0.5 2.5) '(l 1.5 0.5 2) '(l 1 2 1)))
   (let l2 (pick '(l 3 1) '(l 2 2) '(l 1 3) '(l 0.5 3.5)))
-  (let m (pick '(m 0 1 -1) '(m 0 -1 1) '(m 0 1 2) '(m 0 -2 -1) '(m 0 -1 0) '(m 0 3 2) '(m 0 1 0)))
-  (let last-steps (pick '(m 2 1 1) '(m 1 1 -1) '(m 3 2 1) '(m 2 0 -1) '(m -2 -1 1)))
-  (let far-off (pick -1 1 2))
+  (let m (pick '(m 0 1 -1) '(m 0 -1 1) '(m 0 1 2) '(m 0 -2 -1) '(m 0 -1 -2) '(m 0 2 1) '(m 0 1 0)))
+  (let last-steps (pick '(m 2 1 1) '(m 1 1 0) '(m 3 2 1) '(m 2 0 -1) '(m -1 0 1)))
+  (let far-off (pick -1 1 1))
   (let how (between 1 4))
   (let s (pick 2 3 4))
   (let nb (pick 1 1 -1))
@@ -101,7 +120,7 @@
 ; a tune ended (a scene of so many seconds cut it off before its top); a
 ; form too long or too short for its tempo is drawn again.
 (op sections (bpm meter) here
-  (let all (cr-fits bpm meter 12))
+  (let all (cr-fits bpm meter 40))
   (stage-walk all (walk (count all)) 1 (count all) 'way (* 240 meter) meter))
 (op cr-fits (bpm meter tries) here
   (let all (form))
