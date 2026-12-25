@@ -239,6 +239,18 @@ const PRIMS: &[(&str, Prim)] = &[
     ("skip", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, n| m.slice(n.min(m.len.0), m.len.0))
     }),
+    // From one bar to another of it, what is sounding there struck again.
+    ("through", |ev, c, x, h| {
+        let [from, to, x @ ..] = x else {
+            return c.fault("(through from to music)");
+        };
+        let (from, to) = (ev.num(from, h)?, ev.num(to, h)?);
+        let m = ev.in_turn(x, h)?;
+        if from < Q::ZERO || to <= from || to > m.len.0 {
+            return c.fault("from and to are bars of the music, in that order");
+        }
+        music(m.through(from, to).map_err(|e| refused(c, e))?)
+    }),
     ("stretch", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, by| m.stretch(by))
     }),
@@ -2691,7 +2703,8 @@ fn grains(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let (size, spray) = (ms(ev.num(size, here)?), ms(ev.num(spray, here)?));
     let each = ev.num(each, here)?.to_f64() as f32;
     let Ok(cloud) = synth::tape::Cloud::new(size, each, spray, 0.0, false) else {
-        return call.fault("grains last 5 to 500 ms, 1 to 400 a second, 48 at once, spray to 250 ms");
+        return call
+            .fault("grains last 5 to 500 ms, 1 to 400 a second, 48 at once, spray to 250 ms");
     };
     let m = ev.in_turn(x, here)?;
     music(tape::smeared(&m, cloud).map_err(|e| refused(call, e))?)

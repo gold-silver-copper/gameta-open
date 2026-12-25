@@ -34,6 +34,7 @@
     (phrase tape (reel song-bpm 0.6 (lead theme)))
     (phrase witch-step (reel song-bpm 0.35
       (grid (kick ,(join "X-----" (witch-cell) "X-----" "|" "X-----" (witch-cell) (witch-cell) "--")) (snare ,(pick "--------X-------" "--------X------x" "--------X---x---" "--------X-----x-")) (hats "x-x-x-x-x-x-x3x-|x-x-x-x-x3x-x-x-"))))
+    (phrase witch-air (reel song-bpm 0.5 ,(some-air)))
     (phrase witch-hurry (reel song-bpm 0.3
       (grid (kick ,(join "X-" (witch-cell) "--" (witch-cell) (witch-cell))) (snare ,(pick "----X-------X--x" "----X-------X---" "----X--x----X---")) (hats "xxxxxxxxxxxxxxxx"))))
     (phrase witch-rush (reel song-bpm 0.3
@@ -50,7 +51,7 @@
     (deck tape-deck (level ,(between 1 3)) (room ,(between -6 0)))))
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'cold) '(loop witch-step) 0)
-  (if (is kind 'relief) '(half-time (loop witch-step))
+  (if (is kind 'relief) '(loop witch-air)
   (if (is kind 'switch) '(loop witch-hurry)
   (if (is kind 'assault) '(loop witch-rush)
   (if (is kind 'close) (if (is how 'alone) 0 (if (is how 'bells) 0 '(loop witch-step)))

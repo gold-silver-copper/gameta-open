@@ -570,7 +570,8 @@ fn an_idea_is_said_twice_and_then_changed_one_more_way_each_time() {
 }
 
 /// Who answers the drums plays the notes they would have played, struck
-/// otherwise: none out of where the line was.
+/// otherwise, or on a staircase those of the scale a few steps above:
+/// none out of the key, or far from where the line was.
 #[test]
 fn an_answer_is_in_the_notes_of_the_line() {
     for n in 500..506 {
@@ -584,8 +585,11 @@ fn an_answer_is_in_the_notes_of_the_line() {
                 .map(|x| x.2 as i64)
                 .collect();
             for x in notes(&of_part(&a.song, who)) {
+                let scale = a.song.mode.pitch_classes(a.song.key);
+                let near = |p: &i64| (0..=6).contains(&(x.2 as i64 - p));
+                let stepped = scale & 1 << (x.2 as i64).rem_euclid(12) != 0;
                 assert!(
-                    plain.contains(&(x.2 as i64)),
+                    plain.contains(&(x.2 as i64)) || stepped && plain.iter().any(near),
                     "{n} {who}: {x:?} is none of {plain:?}"
                 );
                 assert!(x.3 >= -2.0, "{n} {who}: {x:?} falls too far");
@@ -1065,6 +1069,16 @@ fn song_marks(t: &Trial, k: &mut Marks) {
                         bar_heads(&drums, s.from / 16 + i),
                     );
                     // (Where the tape is not there at all, there is nothing to compare.)
+                    // (Nor where the song's staircase is: that is another flight
+                    // each time, all of it.)
+                    let stairs = |bar: i64| {
+                        (moves.iter()).any(|m| {
+                            m.bar == bar && (m.kind == "staircase" || m.how.contains("stairs"))
+                        })
+                    };
+                    if stairs(f.from / 16 + i) || stairs(s.from / 16 + i) {
+                        continue;
+                    }
                     let empty =
                         |v: &Vec<BTreeSet<String>>| v.iter().filter(|s| s.is_empty()).count();
                     if empty(&x) >= 8 || empty(&y) >= 8 {
@@ -1115,10 +1129,12 @@ fn song_marks(t: &Trial, k: &mut Marks) {
         k.handover_busier
             .add(bars.last().copied().unwrap_or(0) > median);
         let last = s.to / 16 - 1;
-        let fill: Vec<&str> = moves
-            .iter()
+        // (What a way out ends on: the rest of its bar is another each time.)
+        let fill: Vec<&str> = (moves.iter())
             .filter(|m| m.bar == last)
+            .max_by_key(|m| (m.to, -m.from))
             .map(|m| m.kind)
+            .into_iter()
             .collect();
         let w = ways.entry((s.role.clone(), s.next.clone())).or_default();
         w.0.insert(fill);
@@ -1161,7 +1177,7 @@ fn song_marks(t: &Trial, k: &mut Marks) {
             .iter()
             .filter(|m| m.bar * 16 >= s.to - 32 && m.bar * 16 < s.to)
             .collect();
-        k.builds.add(shortening(&ms));
+        k.builds.add(closing(&ms, s.to / 16 - 1));
     }
     for s in t
         .secs
@@ -1176,6 +1192,14 @@ fn song_marks(t: &Trial, k: &mut Marks) {
         k.unwinds
             .add(stops && shortening(&ms[..ms.len().saturating_sub(1)]));
     }
+}
+
+/// More is done in the bar that lands than in the one before it, and more
+/// often.
+fn closing(ms: &[&Move], last: i64) -> bool {
+    let of = |bar: i64| ms.iter().filter(move |m| m.bar == bar);
+    let done = |bar: i64| of(bar).map(|m| m.to - m.from).sum::<i64>();
+    of(last).count() > of(last - 1).count() && done(last) >= done(last - 1).min(12)
 }
 
 /// The laps of the repeats among `ms`, in time, never longer and shorter
@@ -1367,7 +1391,8 @@ fn the_editor_keeps_its_marks() {
         ("same way into the same", k.handover_same.share() >= 0.9),
         ("decks turn", k.decks_turn.share() >= 0.9),
         ("cells", k.cell_turns.share() >= 0.9),
-        ("nests", (0.05..=0.3).contains(&k.nests.share())),
+        // (A song about a staircase has one on each landing of another.)
+        ("nests", (0.05..=0.7).contains(&k.nests.share())),
         ("builds", k.builds.share() >= 0.6),
         ("unwinds", k.unwinds.share() >= 0.6),
         ("downbeats", k.downbeats.share() >= 0.85),

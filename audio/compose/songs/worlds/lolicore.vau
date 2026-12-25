@@ -70,7 +70,8 @@
     (phrase other-deep (pulse ,bpat (bottom (low (low other-way)))))
     (phrase lolicore-groove (reel ,(pick 154 160 166) 0.15 ,(lolicore-hyper-kit)))
     (phrase lolicore-stomp (reel ,(pick 158 164 170) 0.2 ,(lolicore-drag-pat)))
-    (phrase lolicore-rush (reel ,(pick 158 164 170) 0.2 ,(lolicore-rush-pat)))))
+    (phrase lolicore-rush (reel ,(pick 158 164 170) 0.2 ,(lolicore-rush-pat)))
+    (phrase lolicore-air (reel song-bpm 0.4 ,(some-air)))))
 
 (op a-band (bpm) here
   '(players
@@ -89,13 +90,14 @@
 (op lolicore-sub () here '(sub-under drums (loop deep)))
 
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
-; as fast; an assault a rush; the finale the first break home.
+; as fast; an assault a rush; the finale the first break home. In the air
+; after a drop there is hardly a drum.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'switch) '(loop lolicore-stomp)
   (if (is kind 'assault) '(loop lolicore-rush)
-  (if (is kind 'relief) '(half-time (loop lolicore-stomp))
+  (if (is kind 'relief) '(loop lolicore-air)
   (if (is kind 'bridge) '(loop lolicore-groove)
     '(loop lolicore-groove))))))))
 
@@ -118,7 +120,7 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(lolicore-arp)) (pad (moving 0.6 (loop (high way)))))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (lead (loop theme)) (keys (band-under drums ,(lolicore-arp))))
+    '(lines (bass (sub-under drums (loop (roots (low (low way)))))) (lead (loop theme)) (keys (band-under drums ,(lolicore-arp))))
   (if (is kind 'assault)
     '(lines (bass ,(lolicore-sub)) (kick (kick-under drums four (low (low (roots way))))) (lead (band-under drums (loop (double-time (high theme))))))
   (if (is kind 'relief)

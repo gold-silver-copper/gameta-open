@@ -38,6 +38,13 @@
   '(tune ,@cell ,@cell
          (,(- p 3) ,(nth b 1)) (,(- p 2) ,(nth b 2)) (,(- p 1) ,(nth b 3)) (,p ,(nth b 4))
          (,(- p 1) ,(nth c 1)) (,(- p 2) ,(nth c 2)) (,(- p 3) ,(nth c 3)) (,(- p 4) ,(nth c 4))))
+; ---- Hardly a drum ----
+; What is left of a break in the air after a drop: a foot, a hand, and a
+; cymbal far apart.
+(op some-air () here
+  '(grid (kick ,(pick "X---------------" "X---------x-----" "X---------------|----------x-----"))
+         (snare ,(pick "--------X-------" "----------------|--------X-------"))
+         (ride ,(pick "x-------x-------" "x---x---x---x---" "----x-------x---"))))
 ; ---- What a scene is to the song ----
 (op scene-role (kind how) here
   (if (is kind 'open) 'open

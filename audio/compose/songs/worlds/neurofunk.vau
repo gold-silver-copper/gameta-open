@@ -78,7 +78,8 @@
     (phrase other-deep (bend ,(pick -12 -7 -5) (pulse ,bpat (roots (low (low (low other-way)))))))
     (phrase neurofunk-groove (reel song-bpm 0.15 ,(neurofunk-kit-pat)))
     (phrase neurofunk-stomp (reel song-bpm 0.2 ,(neurofunk-stomp-pat)))
-    (phrase neurofunk-rush (reel song-bpm 0.2 ,(neurofunk-rush-pat)))))
+    (phrase neurofunk-rush (reel song-bpm 0.2 ,(neurofunk-rush-pat)))
+    (phrase neurofunk-air (reel song-bpm 0.4 ,(some-air)))))
 
 (op a-band (bpm) here
   '(players
@@ -95,13 +96,14 @@
 (op neurofunk-sub () here '(sub-under drums (loop deep)))
 
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
-; as fast; an assault a rush; the finale the first break home.
+; as fast; an assault a rush; the finale the first break home. In the air
+; after a drop there is hardly a drum.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop neurofunk-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop neurofunk-groove))
   (if (is kind 'switch) '(loop neurofunk-stomp)
   (if (is kind 'assault) '(loop neurofunk-rush)
-  (if (is kind 'relief) '(half-time (loop neurofunk-stomp))
+  (if (is kind 'relief) '(loop neurofunk-air)
   (if (is kind 'bridge) '(loop neurofunk-stomp)
     '(loop neurofunk-groove))))))))
 
@@ -123,7 +125,7 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(neurofunk-reese)) (pad (moving 0.5 (loop (low way)))))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (keys (band-under drums (bend -5 ,(neurofunk-reese)))) (lead ,(neurofunk-sparse-call)))
+    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (keys (band-under drums (bend -5 ,(neurofunk-reese)))) (lead ,(neurofunk-sparse-call)))
   (if (is kind 'assault)
     '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (pulse (struck snare (their drums)) (loop (roots (low (low way))))))))
   (if (is kind 'relief)
