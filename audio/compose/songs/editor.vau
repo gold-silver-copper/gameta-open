@@ -63,7 +63,8 @@
 ; Four laps, each struck half as often as the one before: it slows to a hit.
 (op stutters-slowing ('m) here
   (let lap (/ (the bars here) 4))
-  (let most (if (< (/ (* 60 (the bars here)) (* 8 (the bpm here))) (ed-nearest)) 6 8))
+  (let fit (/ (* 60 (the bars here)) (* (the bpm here) (ed-nearest))))
+  (let most (if (< fit 6) 4 (if (< fit 8) 6 8)))
   (let whole (played m here))
   (step '(seq ,@(each k 4 '(within ,lap (roll ,(if (= k 1) most (ed-num-of '(ways 8 4 2 1) (/ (- k 1) 4))) 1 0 (take ,lap ,whole))))) here))
 ; Four laps of the first, each crushed deeper.
@@ -74,7 +75,8 @@
 
 ; ---- Strokes that stay strokes ----
 ; An edit eased until its strokes are 42 ms apart at the least: closer than
-; that they are no rhythm but a buzz. Three strokes or fewer are let be.
+; that they are no rhythm but a buzz. (Two strokes are let be: with the next
+; they are a flam.)
 (op ed-nearest () here 0.042)
 (op ed-secs (there) here (/ (* 240 (the bars there)) (the bpm there)))
 (op eased ('how 'm) here (step (handed (ed-ease how here) m) here))
@@ -90,7 +92,7 @@
 (op ed-halved (n) here (if (= (mod n 2) 0) (/ n 2) (- n 1)))
 (op ed-wider (size least) here (if (< size least) (ed-wider (* 2 size) least) size))
 (op ed-slower (len n ratio there) here
-  (if (< n 4) n (if (< (if (= ratio 1) (/ (* len 15) (* n (the bpm there))) (ed-last-stroke len n ratio)) (ed-nearest)) (ed-slower len (- n 1) ratio there) n)))
+  (if (< n 3) n (if (< (if (= ratio 1) (/ (* len 15) (* n (the bpm there))) (ed-last-stroke len n ratio)) (ed-nearest)) (ed-slower len (- n 1) ratio there) n)))
 
 ; ---- Stairs: a figure a song can be about ----
 ; An eighth of tape on every eighth, each begun a sixteenth further in
@@ -152,7 +154,7 @@
   (if (is k 'loop) '(roll ,a 1 ,(ed-bounded b a))
   (if (is k 'backwards) 'backwards
   (if (is k 'staircase) 'staircase
-  (if (is k 'pitched) '(transpose ,a)
+  (if (is k 'pitched) '(transpose ,(ed-pitch-for a there))
   (if (is k 'smear) 'smear
   (if (is k 'brake) 'brake
   (if (is k 'gate) '(gate ,a ,b)
@@ -174,6 +176,11 @@
   (if (is k 'doubled) 'stairs-doubled
   (if (is k 'broken) 'stairs-broken
     '(crushes-deepening ,a)))))))))))))))))))))))))))))
+; (Tape pitched up runs faster: where its sixteenths would buzz it is the same
+; note from below.)
+(op ed-pitch-for (a there) here
+  (if (< a 1) a
+    (if (< (/ 15 (* (the bpm there) (if (< a 12) (ed-semis a) 2))) (ed-nearest)) (if (< a 11) (- a 12) -12) a)))
 (op ed-stuttered (n up) here '(roll ,n 1 ,(ed-bounded up n)))
 ; A bar's moves as edits, the first outermost.
 (op ed-over-moves (moves k base whole there) here
@@ -492,22 +499,31 @@
 (op ed-silent (tape) here (is (edits hole tape) (edits hole (rest (* 4 (the bars here))))))
 ; The steps of the mode a kick climbs by.
 (op ed-climb (k) here (ed-num-of '(ways 0 0 5 5 7 7 12 12 12 12 12 12 12 12 12 12) (/ (mod (- k 1) 16) 16)))
-; Sixteenths of `notes`, each a step higher.
-(op ed-climbing (notes) here
-  (for k (floor (* 16 (the bars here))) (take 1/16 (transpose (ed-climb k) (pulse "x" (eval notes here))))))
+; What `under-it`, played from `from` on, has here.
+(op ed-here-of (under-it from) here
+  (let since (- (the now here) from))
+  (through since (+ since (the bars here)) (eval under-it here)))
+; Sixteenths of the chord there is, each a step higher.
+(op ed-climbing (under-it from) here
+  (let since (- (the now here) from))
+  (let rung (played '(through ,since ,(+ since (the bars here)) ,under-it) here))
+  (for k (floor (* 16 (the bars here))) (take 1/16 (transpose (ed-climb k) (pulse "x" (eval rung here))))))
 
-; The kick, on the root: four on the floor, a gallop, or where the tape's
-; own kicks are; silent where the tape stops or is cut short, alone in a
-; barrage where it is cleared for half a bar or more, four on the floor where
-; it is gone for longer than one, climbing under a roll.
+; The kick, on the root, for as long as the section is: four on the floor, a
+; gallop, or where the tape's own kicks are; silent where the tape stops or is
+; cut short, alone in a barrage where it is cleared for half a bar or more,
+; four on the floor where it is gone for longer than one, climbing under a
+; roll.
 (op kick-under ('who 'feel 'notes) here
   (let tape (eval '(their ,who) here))
-  (let base (if (is feel 'layer) '(pulse ,(struck kick tape) ,notes)
-    '(pulse ,(if (is feel 'gallop) "X--xX--xX--xX--x" "X---X---X---X---") ,notes)))
+  (let under-it (played '(loop ,notes) here))
+  (let from (the now here))
+  (let base (if (is feel 'layer) '(pulse ,(struck kick tape) ,under-it)
+    '(pulse ,(if (is feel 'gallop) "X--xX--xX--xX--x" "X---X---X---X---") ,under-it)))
   (let hole (vau ('m) there
     (if (< (the bars there) 1/2) (rest (* 4 (the bars there)))
-      (if (< 1 (the bars there)) (pulse "X---X---X---X---" (eval notes there)) (ed-climbing notes)))))
-  (let rolls (vau ('m) there (if (< (the bars there) 1/4) (eval m there) (ed-climbing notes))))
+      (if (< 1 (the bars there)) (pulse "X---X---X---X---" (ed-here-of under-it from)) (ed-climbing under-it from)))))
+  (let rolls (vau ('m) there (if (< (the bars there) 1/4) (eval m there) (ed-climbing under-it from))))
   (if (ed-silent tape) (eval base here)
     (where (edits hole tape) hole
       (where (edits brake tape) taken-out
