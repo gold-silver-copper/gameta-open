@@ -19,6 +19,8 @@ fn main() {
             let song = vau::piece(g, n).unwrap();
             let score = &song.score;
             let style = vau::style(g, n).unwrap();
+            let measure = g == "breakcore" && matches!(n, 61047 | 61059 | 61066 | 61021 | 61022);
+            let mut guitars = Score::new(score.chart.clone());
             for (who, p) in score.parts() {
                 let tag = format!("{style} {n} {who}");
                 let overlaps = |notes: Vec<_>, reason: &str| {
@@ -71,9 +73,9 @@ fn main() {
                             adds.len(),
                             adds.first()
                         );
-                        if !args.is_empty() {
+                        if measure {
                             let mut solo = Score::new(score.chart.clone());
-                            solo.push::<Part>(*who, p.clone()).unwrap();
+                            solo.pads(who, x.clone()).unwrap();
                             let r = render(&solo, 5.).unwrap();
                             println!(
                                 "solo {tag} {:.4} {:.4}",
@@ -90,6 +92,8 @@ fn main() {
                             .collect::<Vec<_>>();
                         if !x.guitar.patch.single {
                             notes.dedup_by(|a, b| a.0 == b.0);
+                        } else if measure {
+                            guitars.guitars(who, x.clone()).unwrap();
                         }
                         overlaps(
                             notes,
@@ -131,7 +135,15 @@ fn main() {
                     _ => (),
                 }
             }
-            if !args.is_empty() {
+            if measure {
+                if !guitars.parts().is_empty() {
+                    let r = render(&guitars, 5.).unwrap();
+                    println!(
+                        "strings {style} {n} {:.4} {:.4}",
+                        loudness(&r, RATE as f32),
+                        db(power(&r))
+                    );
+                }
                 let r = render(score, 5.).unwrap();
                 println!(
                     "mix {style} {n} {:.4} {:.4}",
