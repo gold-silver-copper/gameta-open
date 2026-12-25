@@ -1834,7 +1834,7 @@ fn every_size_and_long_page_stay_readable_inside_body() {
         let screen = gpu::Rect::new(0.0, 0.0, f32::from(w) * 12.0, f32::from(h) * 22.0);
         for &unfolded in &[false, true] {
             view.unfolded = unfolded;
-            for bar in [4.0, 16.05, 24.12, 40.02] {
+            for bar in [4.0f64, 16.05, 24.12, 40.02] {
                 view.bar = bar.min(page.bars - 0.5).max(0.0);
                 view.level = 0.8;
                 view.listen(0.016);

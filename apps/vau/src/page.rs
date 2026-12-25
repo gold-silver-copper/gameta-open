@@ -966,7 +966,7 @@ fn score_gestures(
         let Ok(ink) = u8::try_from(slot) else {
             continue;
         };
-        let dur_slot = durations.get_mut(usize::from(slot));
+        let mut dur_slot = durations.get_mut(usize::from(slot));
         match part {
             Part::Guitars(g) => {
                 for n in &g.notes {
