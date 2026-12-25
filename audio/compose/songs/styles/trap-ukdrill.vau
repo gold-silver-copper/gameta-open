@@ -611,7 +611,7 @@
     ; Close: real unwinding/strip-down or cold beat-1 button slam.
     (if (is how 'alone)
       (pick '(lines (lead (leave 4 (far (loop hook)))))
-            '(lines (lead (leave 4 (far (half-time hook)))))
+            '(lines (lead (leave 4 (far (loop hook-b)))))
             '(lines (held (leave 4 (loop (low way))))))
     (if (is how 'cut)
       '(lines
