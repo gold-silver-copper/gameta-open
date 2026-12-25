@@ -46,7 +46,7 @@ fn main() {
         for s in said {
             println!("SAID {s}");
         }
-        let verbose = n < from + full;
+        let verbose = n - from < full;
         if verbose {
             println!("{}", page.split("(song ").next().unwrap());
         }
