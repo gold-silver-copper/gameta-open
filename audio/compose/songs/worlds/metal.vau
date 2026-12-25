@@ -10,7 +10,8 @@
 ; Two bars: a cell, another, the first again and a third; then the same
 ; start and a turn of its own.
 (op metal-strokes () here
-  (let a (metal-cell))
+  ; (The first is struck on one, wherever else the riff goes.)
+  (let a (pick "x.x." "x.xx" "xxx." "x-x." "x..." "xx.x" "x.x-" "xx.."))
   (let b (metal-cell))
   (let c (metal-cell))
   (let d (metal-cell))
