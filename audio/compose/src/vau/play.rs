@@ -1896,8 +1896,11 @@ fn drummed(
         // (What the drummer adds of their own is between strokes that are
         // written: where nobody asked for drums they sit still.)
         let asked: Vec<i64> = written.iter().map(|s| s.step).collect();
+        // (And who is there for the hats alone has no snare.)
+        let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
+        let snares = written.iter().any(|s| snare(s.piece));
         for h in drummer.perform(&written, clock).played {
-            if h.from.is_none() && !goes_on(&asked, h.step) {
+            if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
                 continue;
             }
             // (Never before its sixteenth: a tape is cut there.)
