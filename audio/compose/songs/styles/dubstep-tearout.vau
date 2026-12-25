@@ -1,28 +1,65 @@
 ; Dubstep — tearout: violent metallic machine-gun bass locked onto double-kick
-; and china drums over bleak semitone/tritone 1-bar hammers.
+; and china drums over bleak generative 1-bar dissonant hammers.
 ;
 ; Hard-section jobs:
-;   drop-1: kick-locked metallic assault — `wub` and `growl` literally gated by
-;           `(struck kick (their drums))` over dense double-kick/china `beat`;
-;           `lead` and `keys` missing.
-;   drop-2: half-speed crush turnover — `wub` drops out, drums flip to `groove`,
-;           `sub` holds heavy roots while exposed slow `growl` bends trade against
-;           cutting `lead (loop voice)`.
-;   finale: payoff — kick-locked `wub` + `growl` machine-gun returns AGAINST
-;           `lead (loop voice)` + harsh `keys` stabs + mangled `tape` bursts.
+;   drop-1: metallic assault — bars 1-4 kick-locked `wub`/`growl` call-and-answer,
+;           bars 5-8 evolve into rapid gun-bass half-bar trades + dive turnaround
+;           over dense double-kick/china `beat` + rhythmic sub; `lead` & `keys` missing.
+;   drop-2: half-speed crush turnover — `wub` drops out, `groove` drums, heavy rhythmic
+;           `sub`, slow crushing `growl` LANDING IMMEDIATELY on bar 1 against `lead`.
+;   finale: payoff — kick-locked + gun-burst `wub`/`growl` returns AGAINST `lead`,
+;           harsh `keys` stabs, and mangled `tape` bursts.
 
 (op a-tempo () here (between 150 156))
 
 (op a-key () here
   '(key ,(pick 'e 'f 'f# 'd 'eb 'g) ,(pick 'locrian 'phrygian 'harmonic 'phrygian)))
 
-; Bleak rapid 1-bar dissonant chord hammers.
+; Generative bleak 1-bar dissonant chord hammers (hundreds of brutal anvil loops).
 (op tearout-way () here
-  (pick '(chords (1 1) (2 1) (1 1) (5 1) (1 1) (2 1) (6 1) (5 1))
-        '(chords (1 1) (2 1) (6 1) (5 1) (1 1) (2 1) (1 1) (7 1))
-        '(chords (1 1) (5 1) (2 1) (1 1) (1 1) (6 1) (2 1) (5 1))
-        '(chords (1 1) (2 1) (1 1) (2 1) (6 1) (5 1) (2 1) (1 1))
-        '(chords (1 1) (7 1) (2 1) (1 1) (5 1) (2 1) (6 1) (5 1))))
+  (let a (pick 2 7 6 5))
+  (let b (pick 5 6 2 7 3))
+  (let c (pick 2 6 5 4 7))
+  (let d (pick 5 7 2 6))
+  (pick '(chords (1 1) (,a 1) (1 1) (,b 1) (1 1) (,c 1) (,b 1) (,d 1))
+        '(chords (1 1) (,a 1) (,b 1) (1 1) (1 1) (,c 1) (1 1) (,d 1))
+        '(chords (1 1) (,a 1) (1 1) (,c 1) (,b 1) (,a 1) (,c 1) (,d 1))
+        '(chords (1 1) (,b 1) (,a 1) (1 1) (1 1) (,c 1) (,a 1) (,d 1))
+        '(chords (1 1) (,a 1) (1 1) (,a 1) (,b 1) (,c 1) (,a 1) (,d 1))
+        '(chords (1 1) (,c 1) (,a 1) (,b 1) (1 1) (,a 1) (,c 1) (,d 1))))
+
+(op tearout-sub-pat () here
+  (pick "X-x-X---X-x-X---|X-x-X---X---X---"
+        "X---X-x-X---X---|X-x-X---X-x-X---"
+        "X-x---X-X-x---X-|X---X-x-X---X---"
+        "X--x--X-X---X-x-|X--x--X-X---X---"
+        "X-x-X-x-X-------|X-x-X---X-x-X---"
+        "X---X---X-x-X-x-|X---X-x-X---X---"
+        "X-x-..X-X---X-x-|X-x-..X-X-x-X---"
+        "X---X-x-..X-X---|X---X-x-X---..X-"
+        "X-x-X---..X-x-X-|X-x-X---X-x-..X-"
+        "X-----x-X-x-X---|X-----x-X---X-x-"
+        (euclid (pick 7 9 11) 16 0)))
+
+(op tearout-gun-pat () here
+  (pick "X-x-X-x-X---X-x-"
+        "X-x---X-X-x-X-x-"
+        "X--x--X-X-x-X---"
+        "XxX-..X-XxX-X---"
+        "X-x-X---XxX-X-x-"
+        (euclid (pick 9 11 13) 16 0)))
+
+(op tearout-half-a () here
+  (pick "XxX-X-x-........"
+        "X-x-XxX........."
+        "X-x-X-x-........"
+        "X--xXxX........."))
+
+(op tearout-half-b () here
+  (pick "........XxX-X-x-"
+        "........X-x-XxX-"
+        "........X-x-X-x-"
+        "........X--xXxX-"))
 
 (op tearout-stab-pat () here
   (pick "X-x-X---X-x-X---|X-x-X---X-x-X-x-"
@@ -30,24 +67,30 @@
         "X-x---X-X-x---X-|X-x---X-X-x-X-x-"
         (euclid (pick 9 11 13) 16 0)))
 
-; Jagged, intense dark minor voice (8 bars, singable stepwise core, sharp peak).
+; Jagged, intense dark minor voice with stark rests and varied peak bar (2, 4, 6, or 7-8).
 (op tearout-voice () here
-  (let a (pick '(notes (1 1) (2 1/2) (1 1/2) (2 1) (3 2) (2 1) (1 2))
-               '(notes (2 1) (1 1) (2 1/2) (3 1/2) (4 2) (3 1) (2 2))
-               '(notes (5 1) (4 1/2) (3 1/2) (2 2) (1 1) (2 1) (1 2))
-               '(notes (1 1/2) (2 1/2) (3 1) (2 1) (1 2) (2 1) (3 2))
-               '(notes (3 1) (2 1/2) (1 1/2) (2 2) (3 1) (2 1) (1 2))))
+  (let a (pick '(notes (1 1) (2 1/2) (1 1/2) (2 1) (3 2) (- 1) (1 2))
+               '(notes (2 1) (1 1) (2 1/2) (3 1/2) (4 2) (- 1) (2 2))
+               '(notes (5 1) (4 1/2) (3 1/2) (2 2) (- 1) (1 1) (2 2))
+               '(notes (1 1/2) (2 1/2) (3 1) (2 1) (- 1) (1 2) (2 2))
+               '(notes (3 1) (2 1/2) (1 1/2) (2 2) (3 1) (- 1) (2 2))
+               '(notes (1 1) (3 1) (2 1) (1 1) (- 1) (2 1) (3 2))))
   (let mid (pick 1 2 3))
-  (let b (pick '(notes (3 1) (2 1) (3 1) (4 1) (3 2) (,mid 2))
-               '(notes (2 1/2) (3 1/2) (4 1) (3 1) (2 2) (1 1) (,mid 2))
-               '(notes (4 1) (3 1) (2 1) (3 1) (2 2) (,mid 2))
-               '(notes (5 1) (4 1) (3 2) (2 2) (,mid 2))))
-  (let end (pick 1 2 5))
-  (let c (pick '(notes (5 1) (6 1) (8 2 hard) (6 1) (5 1) (,end 2))
-               '(notes (4 1) (5 1) (7 2 hard) (5 1) (4 1) (,end 2))
-               '(notes (5 1/2) (6 1/2) (7 1) (9 2 hard) (6 1) (5 1) (,end 2))
-               '(notes (4 1) (6 1) (8 2 hard) (5 2) (,end 2))))
-  '(tune ,@a ,@b ,@a ,@c))
+  (let b (pick '(notes (3 1) (2 1) (3 1) (4 1) (- 1) (3 1) (,mid 2))
+               '(notes (2 1/2) (3 1/2) (4 1) (3 1) (2 2) (- 1) (,mid 2))
+               '(notes (4 1) (3 1) (2 1) (3 1) (- 1) (2 1) (,mid 2))
+               '(notes (5 1) (4 1) (3 2) (- 1) (2 1) (,mid 2))
+               '(notes (3 1) (4 1) (3 1) (2 1) (- 1) (3 1) (,mid 2))))
+  (let fin (pick 1 2 5))
+  (let c (pick '(notes (4 1) (5 1) (7 2 hard) (5 1) (4 1) (- 1) (,fin 1))
+               '(notes (5 1) (6 1) (8 2 hard) (6 1) (5 1) (- 1) (,fin 1))
+               '(notes (4 1/2) (5 1/2) (6 1) (8 2 hard) (6 1) (5 1) (,fin 2))
+               '(notes (3 1) (5 1) (7 2 hard) (5 1) (4 1) (,fin 2))
+               '(notes (4 1) (6 1) (8 2 hard) (5 1) (- 1) (,fin 2))))
+  (pick '(tune ,@a ,@b ,@a ,@c)
+        '(tune ,@a ,@b ,@c ,@a)
+        '(tune ,@a ,@c ,@a ,@b)
+        '(tune ,@c ,@a ,@b ,@a)))
 
 (op tearout-beat () here
   '(grid
@@ -63,9 +106,20 @@
     (open "X-------X-------|X-------X---X---")
     (tom2 "--------------x-|----------x-xx--")))
 
+(op tearout-fill () here
+  (pick '(grid (kick "X-x-X-x-X-x-X-x-") (snare "--------X---XXXX") (china "X---X---X-------"))
+        '(grid (kick "X---X-x-X---X-x-") (snare "--------X-x-XXXX") (tom2 "------------x-x-"))
+        '(grid (kick "X-x-X---X-x-X-x-") (snare "--------X---XxXX") (china "X-------X---X---"))))
+
 (op themes (bpm) here
   (let way (tearout-way))
   (let way2 (progress other))
+  (let spat1 (tearout-sub-pat))
+  (let spat2 (tearout-sub-pat))
+  (let g1 (tearout-gun-pat))
+  (let g2 (tearout-gun-pat))
+  (let ha (tearout-half-a))
+  (let hb (tearout-half-b))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -77,10 +131,16 @@
     (phrase other-answer ,(low-riff answer other))
     (phrase beat ,(tearout-beat))
     (phrase groove ,(tearout-groove))
-    (phrase sub-line (roots (low (low (low way)))))
-    (phrase other-sub-line (roots (low (low (low other-way)))))
+    (phrase sub-line (pulse ,spat1 (roots (low (low (low way))))))
+    (phrase other-sub-line (pulse ,spat1 (roots (low (low (low other-way))))))
+    (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
+    (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
     (phrase sub-walk (bottom (low (low (low way)))))
-    (phrase other-sub-walk (bottom (low (low (low other-way)))))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(tearout-wub-8 g1 ha))
+    (phrase other-wub-1 ,(reword (tearout-wub-8 g1 ha) (call other-call)))
+    (phrase growl-1 ,(tearout-growl-8 g2 hb))
+    (phrase other-growl-1 ,(reword (tearout-growl-8 g2 hb) (answer other-answer)))))
 
 (op a-band (bpm) here
   '(players
@@ -98,105 +158,144 @@
       (pan ,(pick 0.35 -0.35)) (room ,(between -14 -8)))
     (wind noise (level ,(between -6 -4)) (room ,(between -14 -8)))))
 
-; Pre-drop gaps: violent 1/16 roll into black silence (~30%) or icy solo wind (~70%).
+; Violent escalating 4-bar china+kick+snare tearout build into black silence or icy solo riser.
 (op tearout-build () here
-  (let gap (pick 'dead 'wind 'wind 'held))
+  (let gap (pick 'dead 'dead 'wind 'held))
+  (let cutb (pick 2 4))
+  (let b2 '(grid (kick "X-x-X-x-X-x-X-x-") (snare "X---X---X---X---") (china "X---X---X---X---") (hats "xoxoxoxoxoxoxoxo")))
+  (let b3 '(grid (kick "X-x-X-x-XxXxXXXX") (snare "X-x-X-x-XxXxXXXX") (china "X-x-X-x-X-x-X-x-") (hats "xoxoxoxoxoxoxoxo")))
+  (let b4 '(grid (kick "XXXXXXXXXXXXXXXX") (snare "XXXXXXXXXXXXXXXX") (china "X-x-X-x---------")))
   (if (is gap 'dead)
     '(lines
-       (breath ,(pick 2 4))
-       (drums (on 2 3 (again 1/16) (loop beat)))
-       (sub (loop sub-line))
+       (breath ,cutb)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
+       (sub (loud -6 (take 2 sub-line)))
        (wind (last 4 (rise 4))))
   (if (is gap 'held)
     '(lines
-       (out 3 drums sub)
-       (drums (on 2 3 (again 1/16) (loop beat)))
-       (sub (loop sub-line))
+       (out 4 drums)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 4))
+       (sub (loud -6 (take 2 sub-line)))
        (held (loop (low way))))
     '(lines
-       (out ,(pick 2 4) drums sub held)
-       (drums (on 2 3 (again 1/16) (loop beat)))
-       (sub (loop sub-line))
+       (out ,cutb drums held)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
+       (sub (loud -6 (take 2 sub-line)))
        (held (moving 0.9 (loop way)))
        (wind (last 4 (rise 4)))))))
 
+; Evolving 8-bar tearout gun-bass: bars 1-4 kick-locked call/answer,
+; bars 5-8 rapid half-bar gun trades + violent bar-8 dive.
+(op tearout-wub-8 (gpat ha) here
+  '(loop (seq (pulse (struck kick (their drums)) ,(dub-c1 'call)) (rest 4)
+              (pulse (struck kick (their drums)) ,(dub-c2 'call)) (rest 4)
+              (pulse ,ha ,(dub-c1 'call))
+              (pulse ,ha ,(dub-c2 'call))
+              (pulse ,gpat ,(dub-c1 'call)) (rest 4))))
+
+(op tearout-growl-8 (gpat hb) here
+  '(loop (seq (rest 4) (pulse (struck kick (their drums)) ,(dub-a1 'answer))
+              (rest 4) (pulse (struck kick (their drums)) ,(dub-a2 'answer))
+              (pulse ,hb ,(dub-a1 'answer))
+              (pulse ,hb ,(dub-a2 'answer))
+              (rest 4) (bend -12 (pulse ,gpat ,(dub-a2 'answer))))))
+
 (op plays (kind how into-drop) here
   (let spat (tearout-stab-pat))
+  (let gpat1 (tearout-gun-pat))
+  (let gpat2 (tearout-gun-pat))
+  (let ha (tearout-half-a))
+  (let hb (tearout-half-b))
   (if (is kind 'open)
     (if (is how 'alone)
       (pick '(lines (lead (far (loop voice))))
             '(lines (held (build 4 (loop (low way))))))
     (if (is how 'cold)
       '(lines
-         (drums (loop beat))
+         (drums ,(dub-land 'china '(loop beat)))
          (sub (loop sub-line))
          (wub (pulse (struck kick (their drums)) (loop (low (low way)))))
          (lead (loop voice)))
       '(lines
          (held (build 4 (loop (low way))))
          (lead (far (loop voice)))
-         ,@(if (= (pick 0 1) 1) '((keys (loop (pulse ,spat way)))) '()))))
+         ,@(if (= (pick 0 1) 1) '(lines (keys (loop (pulse ,spat way)))) '(lines)))))
   (if (is kind 'build)
     (tearout-build)
   (if (is kind 'drop-1)
-    ; Job 1: kick-locked metallic assault — wub & growl gated by (struck kick (their drums)); lead missing.
+    ; Job 1: kick-locked + gun-burst metallic assault; lead & keys missing.
     '(lines
-       (drums (loop beat))
-       (sub (pulse (struck kick (their drums)) (loop sub-line)))
-       (wub (pulse (struck kick (their drums)) (loop (free (low (low call))))))
-       (growl (pulse (struck kick (their drums)) (loop (free (low (low answer)))))))
+       (drums ,(dub-land 'china '(loop (seq (take 7 (loop beat)) ,(tearout-fill)))))
+       (sub (loop (seq (take 4 (pulse (struck kick (their drums)) (loop sub-line)))
+                       (take 4 (skip 4 sub-alt)))))
+       (wub wub-1)
+       (growl growl-1))
   (if (is kind 'drop-2)
-    ; Job 2: half-speed crush — wub gone, groove drums, heavy sub-walk, exposed slow growl + lead.
+    ; Job 2: half-speed crush — wub gone, groove drums, rhythmic sub, slow crushing growl LANDS bar 1 + lead.
     '(lines
-       (drums (loop groove))
-       (sub (loop sub-walk))
-       (growl (loop (free (low (low (half-time answer))))))
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop groove)) ,(tearout-fill)))))
+       (sub ,(dub-sub-8 'sub-alt 'sub-walk))
+       (growl (loop (seq (take 2 (half-time ,(dub-a1 'answer)))
+                         (bend -12 (take 2 (half-time ,(dub-c1 'call))))
+                         (pulse ,gpat1 ,(dub-a2 'answer))
+                         (bend -5 (take 2 (half-time ,(dub-c2 'call))))
+                         (bend -12 (pulse ,gpat2 ,(dub-a1 'answer))))))
        (lead (loop voice)))
   (if (is kind 'finale)
-    ; Job 3: payoff — kick-locked wub + growl return AGAINST lead + harsh keys stabs + tape.
+    ; Job 3: payoff — kick-locked + gun-burst wub/growl returns AGAINST lifted lead + harsh keys + beat-4 tape.
     '(lines
-       (drums (on 3 4 (again 1/16) (loop beat)))
-       (sub (pulse (struck kick (their drums)) (loop sub-line)))
-       (wub (pulse (struck kick (their drums)) (loop (free (low (low call))))))
-       (growl (pulse (struck kick (their drums)) (loop (free (low (low (wander 1 answer)))))))
-       (lead (loop voice))
+       (drums ,(dub-land 'china '(loop (seq (take 7 (loop beat)) ,(tearout-fill)))))
+       (sub ,(dub-sub-8 'sub-line 'sub-alt))
+       (wub ,(tearout-wub-8 gpat2 ha))
+       (growl ,(tearout-growl-8 gpat1 hb))
+       (lead ,(dub-finale-lead))
        (keys (loop (pulse ,spat way)))
-       ,@(if (= (pick 0 1 1) 1) '((tape (loop (seq (rest 12) (mangle 0.95 groove))))) '()))
+       ,@(if (= (pick 0 1 1) 1)
+           (pick '(lines (tape (loop (seq (rest 15) (take 1/4 (mangle 0.95 groove))))))
+                 '(lines (tape (loop (seq (rest 15) (take 1/4 (ring ,(between 1 9) groove)))))))
+           '(lines)))
   (if (is kind 'bridge)
     '(lines
-       ,@(if (= into-drop 1) '((out 3 held)) '())
+       ,@(if (= into-drop 1) '(lines (out 3 held)) '(lines))
        (held (loop (low way)))
        (lead (loop (answered voice))))
   (if (is kind 'relief)
     '(lines
-       ,@(if (= into-drop 1) '((out 3 held)) '())
+       ,@(if (= into-drop 1) '(lines (out 3 held)) '(lines))
        (held (moving 0.7 (loop (low way))))
-       (lead (far (half-time voice))))
+       (lead (far (loop (half-time voice)))))
     (if (is how 'alone)
-      (pick '(lines (lead (far voice)))
+      (pick '(lines (lead (leave 4 (far (loop voice)))))
             '(lines (held (leave 4 (loop (low way))))))
     (if (is how 'cut)
       '(lines
+         (drums ,(dub-land 'china '(loop beat)))
+         (sub (loop sub-line))
+         (wub ,(tearout-wub-8 gpat1 ha))
+         (growl ,(tearout-growl-8 gpat2 hb)))
+    (if (is how 'strip)
+      '(lines
+         (out 16 drums sub)
          (drums (loop beat))
          (sub (loop sub-line))
-         (wub (pulse (struck kick (their drums)) (loop (low (low way)))))
-         (lead (loop voice)))
+         (held (leave 4 (loop (low way))))
+         (lead (leave 4 (far (loop voice)))))
       '(lines
          (held (leave 4 (loop (low way))))
-         (lead (far voice))
-         (wind (fall 4)))))))))))))
+         (lead (leave 4 (far (loop voice))))
+         (wind (last 4 (fall 4)))))))))))))))
 
 ; Rapid-fire 3-drop violent assault (more, shorter sections).
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'cold 'cold))
-  (let c-how (pick 'alone 'alone 'fade 'fade 'cut 'cut))
+  (let c-how (pick 'alone 'strip 'strip 'fade 'cut 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
-  (let o-s (pick 12 14 16))
-  (let d1 (pick 16 18 20))
-  (let d2 (pick 16 18 20))
-  (let d3 (pick 18 20 22))
-  (let br (pick 12 14 16))
-  (let c-s (pick 12 14 16))
+  (let o-s (pick 14 16 18))
+  (let d1 (pick 20 22 24))
+  (let d2 (pick 16 20 22))
+  (let d3 (pick 22 24 26))
+  (let br (pick 14 16 18))
+  (let c-s (pick 14 16 18))
   (pick
     '(scenes
        (scene open ,o-how ,o-s)
