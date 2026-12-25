@@ -147,14 +147,15 @@
   (if (is kind 'close) (if (is how 'tape) '(lines (deck (scene-stops (loop tape)))) '(lines))
     '(lines)))))))
 ; Into a much hotter scene some of those who are playing drop out for its
-; last beats, or everyone holds their breath; now and then the drums go
+; last beats, or everyone holds their breath (where there are three of them at
+; least: one or two alone only seem to have stopped); now and then the drums go
 ; straight on.
 (op scene-edge (edge lines) here
   (let d (scene-there 'drums lines 1))
   (let b (scene-there 'bass lines 1))
   (let t (scene-there 'deck lines 1))
   (if edge
-    (scene-one-of '(ways (lines (breath 2))
+    (scene-one-of '(ways ,(if (< 2 (count lines)) '(lines (breath 2)) '(lines))
       ,@(if d '(w (lines) (lines (out 2 drums))) '(w))
       ,@(if b '(w (lines (out 2 bass))) '(w))
       ,@(if (* d b) '(w (lines (out 4 drums bass))) '(w))
