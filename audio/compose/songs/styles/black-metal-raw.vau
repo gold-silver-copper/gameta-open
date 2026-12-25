@@ -1,8 +1,9 @@
 ; Raw: fast, cold and bare. Power chords picked as fast as a wrist goes,
 ; the bass on the same strokes, a drummer who swings between a blast and a
 ; galloping punk beat, no pads, no strings: one lead guitar howling the
-; tune, and under it a riff of two chords that lean on a semitone. It never rests for long: when it stops, one guitar goes on alone,
-; and the band crashes back in. Its walk of keys is wide.
+; tune, and between the storms a riff of two chords that lean on a
+; semitone. It never rests for long: when it stops, one guitar goes on
+; alone, and the band crashes back in. Its walk of keys is wide.
 (op a-tempo () here (between 168 196))
 (op a-meter () here (pick 1 1 1 1 3/4))
 (op a-key () here '(key ,(pick 'e 'f 'f# 'd 'c#) ,(pick 'phrygian 'locrian 'harmonic 'minor)))
@@ -109,7 +110,7 @@
             ,@(pick '(lines (bow ,(placed pos '(loop theme)))) '(lines)))
   ; Punk, and the grind: both guitars and the bass on the one riff.
   (if (is kind 'punk) '(lines (guitars (loop riff)) (wall (loop riff)) (bass (loop (roots (low riff)))))
-  (if (is kind 'grind) '(lines (guitars (loop riff)) (bass (loop (roots (low riff)))))
+  (if (is kind 'grind) '(lines (guitars (loop riff)) (wall (loop riff)) (bass (loop (roots (low riff)))))
   (if (is kind 'crash) '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass ,under-it) (bow ,(placed pos '(loop theme))))
   ; Howl: the drums gone, the tune over one guitar's picking.
   (if (is kind 'howl) '(lines (guitars ,(placed pos '(loop tremolo))) (bow ,(placed pos '(loop theme))))
