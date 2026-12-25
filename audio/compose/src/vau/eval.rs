@@ -238,6 +238,11 @@ pub struct Section {
     pub heard: BTreeMap<Rc<str>, Rc<Music>>,
     /// Who is being listened to just now.
     pub asked: Vec<Rc<str>>,
+    /// What was heard of whom, from which bar, for how many: everyone who
+    /// listens there hears the same.
+    pub windows: Vec<(Rc<str>, Q, Q, Rc<Music>)>,
+    /// What `edits` said of one of those, by kind.
+    pub read_off: Vec<(Rc<Music>, Rc<str>, Rc<str>)>,
 }
 
 /// Finds the text a `(use "name")` names.

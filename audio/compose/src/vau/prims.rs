@@ -167,9 +167,23 @@ const PRIMS: &[(&str, Prim)] = &[
         let Some(k) = known else {
             return kind.fault(format!("an edit is one of {}", tape::KINDS.join(", ")));
         };
-        let m = ev.in_turn(x, h)?;
-        let text = tape::edits(k, &m).map_err(|e| refused(c, e))?;
-        Ok(Value::Text(text.into()))
+        let m = match x {
+            [one] => ev.music(one, h)?,
+            _ => Rc::new(ev.in_turn(x, h)?),
+        };
+        // (Everyone who listens to a tape asks the same of it.)
+        let known = (ev.section.iter().flat_map(|s| &s.read_off))
+            .find(|(of, kind, _)| Rc::ptr_eq(of, &m) && &**kind == k);
+        if let Some((_, _, text)) = known {
+            return Ok(Value::Text(text.clone()));
+        }
+        let text: Rc<str> = tape::edits(k, &m).map_err(|e| refused(c, e))?.into();
+        if let Some(s) = &mut ev.section
+            && s.windows.iter().any(|w| Rc::ptr_eq(&w.3, &m))
+        {
+            s.read_off.push((m, k.into(), text.clone()));
+        }
+        Ok(Value::Text(text))
     }),
     ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
     ("tail", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(1..))),
@@ -1201,9 +1215,19 @@ fn their(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault("nobody to listen to");
     };
     // (From where whoever listens is in the section.)
-    let from = here.world.now.minus(place.world.now);
-    let window = from.and_then(|from| m.slice(from, from.plus(here.world.bars)?));
-    music(window.map_err(|e| refused(call, e))?)
+    let from = (here.world.now.minus(place.world.now)).map_err(|e| refused(call, e))?;
+    let long = here.world.bars;
+    let known = (ev.section.iter().flat_map(|s| &s.windows))
+        .find(|w| w.0 == name && w.1 == from && w.2 == long);
+    if let Some(w) = known {
+        return Ok(Value::Music(w.3.clone()));
+    }
+    let window = from.plus(long).and_then(|to| m.slice(from, to));
+    let window = Rc::new(window.map_err(|e| refused(call, e))?);
+    if let Some(s) = &mut ev.section {
+        s.windows.push((name, from, long, window.clone()));
+    }
+    Ok(Value::Music(window))
 }
 
 /// `(playing kick)`: 1 if that player has a line in this section, else 0.
@@ -2989,6 +3013,8 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         place: there.clone(),
         heard: Default::default(),
         asked: Vec::new(),
+        windows: Vec::new(),
+        read_off: Vec::new(),
     });
     let played = ev.together(lines, &there);
     ev.section = outer;
