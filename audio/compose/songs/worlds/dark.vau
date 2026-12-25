@@ -4,15 +4,52 @@
 (op a-tempo () here (between 185 205))
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'e 'f 'g 'a) ,(pick 'minor 'harmonic 'minor 'dorian)))
-; A bar of eighths, its own shape: up from the root, back, and a turn.
-(op dark-bowing () here
-  (let t (pick 3 5))
-  (let u (pick 6 5 4))
-  '(tune (1 1/2) (,t 1/2) (,u 1/2) (,t 1/2) (1 1/2) (,t 1/2) (,(pick 2 7 4) 1/2) (,t 1/2)))
+; A bar of its own shape and its own bow: up from the root, back, and a turn.
+(op dark-bowing (t u) here
+  (let shape (nth '(shapes (n 1 ,t ,u ,t 1 ,t ,(pick 2 7 4) ,t) (n 1 ,t 2 ,u 1 ,u ,t 2)
+                   (n ,u ,t 1 ,t ,u ,t 2 ,t)) (scene-thrown 3 9303)))
+  (let bow (nth '(bows (b 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2) (b 3/4 3/4 1/2 3/4 3/4 1/2) (b 1 1/2 1/2 1 1/2 1/2)
+                 (b 1/2 1/4 1/4 1/2 1/2 1/2 1/4 1/4 1/2 1/2) (b 1 1/4 1/4 1/2 1/2 1/2 1/2 1/2)) (scene-thrown 5 9304)))
+  '(tune ,@(each k (count bow) '(,(nth shape k) ,(nth bow k)))))
+; The tune is made of the figure's own notes, `t` and `u`, held: it finds them
+; one of four ways, eight bars each.
+;   lament   four steps down, again, again from higher, and home
+;   reaching from the root to one of the figure's notes, each time a further one
+;   sighs    a note leant on and let go, each pair lower
+;   circling round `t` by its neighbours, never far, and one way out at the end
+(op dark-rhythms () here '(rhythms (r 3 1 2 2) (r 2 1 1 4) (r 3 1 3 1) (r 1 1 2 4) (r 2 2 1 3)))
+(op dark-tune (t u) here
+  (let a (scene-one-of (dark-rhythms)))
+  (let b (scene-one-of (dark-rhythms)))
+  (let k (scene-thrown 4 9301))
+  (if (= k 1) (dark-lament t a b) (if (= k 2) (dark-reaching t u a) (if (= k 3) (dark-sighs t u) (dark-circling t a b)))))
+(op dark-lament (t a b) here
+  (let h (+ t (pick 2 3)))
+  '(tune ,@(scene-cell a t (- t 1) (- t 2) (- t 3)) ,@(scene-cell a t (- t 1) (- t 2) (- t 3))
+         ,@(scene-cell b h (- h 1) (- h 2) (- h 3)) ,@(scene-cell b 3 2 (pick 0 3) 1)))
+(op dark-reaching (t u a) here
+  (let near (scene-lower t u))
+  (let further (+ 1 (scene-higher t u)))
+  '(tune (1 2) (2 1) (,near 4) (2 1) (1 2) (2 1) (,near 4) (2 1)
+         (,(- further 2) 2) (,(- further 1) 1) (,further 5) ,@(scene-cell a (- further 1) (pick 4 3) 2 1)))
+(op dark-sighs (t u) here
+  (let h (+ 2 (scene-higher t u)))
+  (let long (pick 3 2.5))
+  (let rest-of (- 4 long))
+  '(tune (,h ,long) (,(- h 1) ,rest-of) (,(- h 2) ,long) (,(- h 3) ,rest-of)
+         (,(- h 2) ,long) (,(- h 3) ,rest-of) (,(- h 3) ,long) (,(- h 4) ,rest-of)
+         (,(- h 2) ,long) (,(- h 3) ,rest-of) (,(- h 3) ,long) (,(- h 4) ,rest-of)
+         (3 ,long) (2 ,rest-of) (1 4)))
+(op dark-circling (t a b) here
+  (let s (pick 1 -1))
+  '(tune ,@(scene-cell a t (+ t s) t (- t s)) ,@(scene-cell a t (+ t s) t (- t s))
+         ,@(scene-cell b (- t 1) t (+ t 1) t) (,(+ t 2) 3) (,(+ t 1) 1) (,(pick 2 1) 4)))
 ; A quarter of a bar of the feet, clear of the snare.
 (op dark-cell () here (pick "----" "--X-" "-x--" "--x-" "---x"))
 (op themes () here
-  (let figure (dark-bowing))
+  (let t (pick 3 5))
+  (let u (pick 6 5 4))
+  (let figure (dark-bowing t u))
   (let beat (join "X-" (dark-cell) "--" (dark-cell) (dark-cell) "|" "X-----" (dark-cell) (dark-cell) "--"))
   (let b '(,(pick 6 4) 2))
   (let c '(,(pick 4 7 3) 2))
@@ -21,8 +58,7 @@
     (phrase way ,(pick '(chords (1 2) ,b ,c ,d) '(chords ,b ,c ,d (1 2)) '(chords ,c ,d (1 2) ,b) '(chords ,d (1 2) ,b ,c)))
     (phrase other-way (chords (,(pick 6 3) 2) (,(pick 7 2) 2) (,(pick 4 6) 2) (5 2 major)))
     (phrase dark-figure ,figure)
-    ; A turn said twice, a climb to its one peak, and down.
-    (phrase theme ,(scene-line (pick 5 3 5) '(rhythms (r 3 1 2 2) (r 2 1 1 4) (r 3 1 3 1) (r 1 1 2 4) (r 2 2 1 3)) '(w -1 1 0 -2 1 -1)))
+    (phrase theme ,(dark-tune t u))
     (phrase other-theme (mirror theme))
     (phrase deep (pulse ,beat (roots (low (low (low way))))))
     (phrase other-deep (pulse ,beat (roots (low (low (low other-way))))))
@@ -65,13 +101,13 @@
       (if (is how 'bows) '(lines (bows (build 4 (loop (low dark-figure)))))
         '(lines ,toll (bows (build 4 (loop (low dark-figure))))))))
   (if (is kind 'relief)
-    '(lines ,toll (upper (loop (high dark-figure))) (lead (far theme)))
+    '(lines ,toll (upper (loop (high dark-figure))) (lead (far (loop theme))))
   (if (is kind 'bridge)
     '(lines ,bows (upper (loop (wander 1 dark-figure))) (bass (loop deep)) (lead (loop (half-time theme))))
   (if (is kind 'close)
     (if (is how 'alone) '(lines (bows (leave 4 (loop (low dark-figure)))))
     (if (is how 'toll) '(lines ,toll)
-      '(lines ,bows ,toll (bass (loop deep)) (lead (far theme)))))
+      '(lines ,bows ,toll (bass (loop deep)) (lead (far (loop theme))))))
   (if (is kind 'switch)
     '(lines ,bows (bass (pulse (struck kick (their drums)) (loop deep))) (lead (loop theme)))
   (if (is kind 'assault)
@@ -87,21 +123,24 @@
   (if (is kind 'build) '(roll 4 0.8 0)
   (if (is kind 'assault) (pick '(roll 7 0.85 -1) '(stutter 4) 'backwards)
     '(again 1/8))))
-; The figure first, then the break under it; a switch soon answered by the
-; relief, one or two ways into the stomp, a bridge, and the finale.
+; The figure first, then the break under it; two drops of two kinds and a
+; bridge in one of three orders, air soon after the first; and the finale.
 (op form () here
-  (let hard (pick '(s (scene build plain ,(between 8 12)) (scene assault plain ,(between 10 16)))
-                  '(s (scene assault plain ,(between 12 16)))))
-  (let last-way (pick '(s (scene build plain ,(between 7 11)))
-                      '(s (scene ride plain ,(between 12 16)) (scene build plain ,(between 7 10)))
-                      '(s)))
+  (let hard (nth '(ways (s (scene build plain ,(between 8 12)) (scene assault plain ,(between 10 16)))
+                  (s (scene assault plain ,(between 12 16)))) (scene-thrown 2 9305)))
+  (let last-way (nth '(ways (s (scene build plain ,(between 7 11)))
+                      (s (scene ride plain ,(between 12 16)) (scene build plain ,(between 7 10)))
+                      (s)) (scene-thrown 3 9306)))
+  (let ride '(scene ride plain ,(between 16 24)))
+  (let roll-on '(scene switch plain ,(between 10 14)))
+  (let air '(scene relief plain ,(between 10 16)))
+  (let far-off '(scene bridge ,(pick 'back 'gone 'back) ,(between 12 16)))
+  ; The roll first; or straight into the stomp; or the stomp out of the ride,
+  ; and the other chords for its air.
   '(scenes
     (scene open ,(pick 'alone 'bows 'cold 'fade) ,(between 8 14))
-    (scene ride plain ,(between 16 24))
-    (scene switch plain ,(between 10 14))
-    (scene relief plain ,(between 10 16))
-    ,@hard
-    (scene bridge ,(pick 'back 'gone 'back) ,(between 12 16))
-    ,@last-way
+    ,@(nth '(orders (s ,ride ,roll-on ,air ,@hard ,far-off ,@last-way)
+            (s (scene build plain ,(between 8 11)) (scene assault plain ,(between 10 14)) ,air ,ride ,roll-on ,far-off ,@last-way)
+            (s ,ride (scene assault plain ,(between 10 14)) ,far-off ,roll-on ,air ,@last-way)) (scene-thrown 3 9307))
     (scene finale plain ,(between 20 30))
     (scene close ,(pick 'tape 'alone 'cut 'toll) ,(between 8 12))))

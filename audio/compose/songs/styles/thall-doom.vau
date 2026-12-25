@@ -65,24 +65,24 @@
 (op walk (n) here '(places 0))
 (op kit (kind) here
   (if (is kind 'buried) '(loop stomp)
-  (if (is kind 'sinking) '(loop ,(slowed 'stomp))
-  (if (is kind 'again) '(loop ,(broken 'stomp))
+  (if (is kind 'sinking) '(loop (slowed stomp))
+  (if (is kind 'again) '(loop (broken stomp))
   (if (is kind 'crushed) '(loop slab-feet) 0)))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
-  (if (is kind 'exposed) '(lines (guitars (loud -7 (loop riff))))
-  (if (is kind 'slower) '(lines (guitars (loud -7 (loop (half-time riff)))))
+  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop riff)))))
+  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (half-time riff))))))
   ; Buried: the riff under the kick, the floor, the wall, the tune over it.
   (if (is kind 'buried)
     '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop (free line))))
   ; Buried again, every other bar of it at half its pace.
   (if (is kind 'again)
-    '(lines (guitars (loop ,(broken 'riff))) (bass (loop ,(broken 'deep))) (sub (loop ,(broken 'deep))) (held (loop (low way))) (lead (loop (free line))))
+    '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) (held (loop (low way))) (lead (loop (free line))))
   (if (is kind 'sinking)
-    '(lines (guitars (loop ,(slowed 'riff))) (bass (loop ,(slowed 'deep))) (sub (loop ,(slowed 'deep))) (lead (loop (half-time line))))
+    '(lines (guitars (loop (slowed riff))) (bass (loop (slowed deep))) (sub (loop (slowed deep))) (lead (loop (half-time line))))
   ; Crushed: another riff, more hole than hit, and the wall behind it.
   (if (is kind 'crushed)
-    '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)) (held (loop (low (low slab-grip)))))
+    '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)) (held (loop (low slab-grip))))
   ; Gone: the riff is not there; the wall and the tune from far off.
   (if (is kind 'gone-riff) '(lines (held (loop way)) (lead (loop (far line))))
     '(lines (guitars (leave 4 (loop riff))) (held (leave 4 (loop (low way)))))))))))))
