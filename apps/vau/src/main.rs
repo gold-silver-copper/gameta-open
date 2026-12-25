@@ -415,8 +415,7 @@ pub(crate) fn decode_png(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let mut z = 2usize;
     let mut raw = Vec::new();
     while z + 5 <= idat.len().saturating_sub(4) {
-        let Some(&[header, l0, l1, n0, n1]) = idat.get(z..z + 5).and_then(|s| s.try_into().ok())
-        else {
+        let Some(&[header, l0, l1, n0, n1]) = idat.get(z..z + 5) else {
             break;
         };
         let btype = (header >> 1) & 0b11;
@@ -490,7 +489,7 @@ fn blit_scaled(
                 let row = sy as usize * src_w as usize * 4;
                 for sx in sx0..sx1 {
                     let i = row + sx as usize * 4;
-                    if let Some(&[r, g, b, a]) = src.get(i..i + 4).and_then(|s| s.try_into().ok()) {
+                    if let Some(&[r, g, b, a]) = src.get(i..i + 4) {
                         sum[0] += u64::from(r);
                         sum[1] += u64::from(g);
                         sum[2] += u64::from(b);
@@ -590,8 +589,7 @@ fn film_sheet(asked: &Asked, tune: Tune, bars: &[f64], path: &Path) -> Result<()
     let mut tiles = Vec::with_capacity(bars.len());
     for i in 0..bars.len() {
         step.store(i, Ordering::Relaxed);
-        let tmp =
-            std::env::temp_dir().join(format!("vau-tile-{}-{stamp}-{i}.png", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("vau-tile-{stamp}-{i}.png"));
         let res = (|| -> Result<(u32, u32, Vec<u8>), String> {
             for line in ["frames 2".to_owned(), format!("shot {}", tmp.display())] {
                 if let Some(answer) = run.command(&line, &|| false)?
