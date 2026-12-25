@@ -71,9 +71,10 @@
 (op plays (kind how) here
   (let call '(lead (loop (far theme))))
   (let answer '(answer (after 2 (loop (low (mirror theme))))))
-  ; (Four bars each, turn about: neither sings over the other.)
-  (let calling '(lead (loop (seq witch-said (rest 16) witch-risen (rest 16)))))
-  (let answering '(answer (loop (seq (rest 16) (low (mirror witch-said))))))
+  ; (Four bars each, turn about, neither over the other; the second answer is
+  ; cut short by the call, which has the last word.)
+  (let calling '(lead (loop (seq witch-said (rest 16) witch-risen (rest 8) (take 2 witch-said)))))
+  (let answering '(answer (loop (seq (rest 16) (low (mirror witch-said)) (rest 16) (take 2 (low (mirror witch-said))) (rest 8)))))
   (if (is kind 'open)
     (if (is how 'cold) '(lines ,call (bass (loop deep)))
       (if (is how 'alone) '(lines ,call)
