@@ -1775,6 +1775,26 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
 /// A kit's part as it was played, and what was struck when.
 type Drummed = (Voiced<Kit>, Vec<(Q, Mark)>);
 
+/// Where a machine that swings strikes what is written `at` (bars): the
+/// first sixteenth of every two is so much longer than the second (50: none),
+/// and what is struck inside one keeps its place in it.
+fn swung(at: Q, swing: f64) -> Result<Q, Refused> {
+    let late = (2.0 * (swing - 50.0) / 100.0).clamp(0.0, 0.9);
+    if late <= 0.0 {
+        return Ok(at);
+    }
+    let sixteenths = at.times(16)?;
+    let pair = 2 * sixteenths.floor().div_euclid(2);
+    let into = sixteenths.minus(Q::bars(pair))?.to_f64();
+    let into = if into < 1.0 {
+        into * (1.0 + late)
+    } else {
+        1.0 + late + (into - 1.0) * (1.0 - late)
+    };
+    let fine = Q::sixteenths((into * 256.0).round() as i64).over(Q::bars(256))?;
+    Q::sixteenths(pair).plus(fine)
+}
+
 /// Strokes as they are really played, in bars: by a drummer with two arms
 /// and two feet where the kit has skins, by a machine where it has none.
 fn drummed(
@@ -1860,6 +1880,7 @@ fn drummed(
             }
         }
         for (at, drum, vel, tune) in hits {
+            let at = swung(at, clock.swing)?;
             notes.push(Placed {
                 at,
                 len: Q::sixteenths(1),
@@ -2127,6 +2148,24 @@ mod attention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A machine that swings plays the second of every two sixteenths late,
+    /// never out of order, and on the beat what is on the beat.
+    #[test]
+    fn a_machine_swings_its_off_beats() {
+        let at = |k: i64, swing: f64| swung(Q::sixteenths(k), swing).unwrap().to_f64() * 16.0;
+        for k in 0..32 {
+            assert!((at(k, 50.0) - k as f64).abs() < 1e-9);
+            let late = at(k, 62.0) - k as f64;
+            let due = if k % 2 == 1 { 0.24 } else { 0.0 };
+            assert!((late - due).abs() < 0.01, "{k}: {late}");
+        }
+        let finer: Vec<f64> = (0..64)
+            .map(|k| swung(Q::sixteenths(k).over(Q::bars(4)).unwrap(), 62.0).unwrap())
+            .map(Q::to_f64)
+            .collect();
+        assert!(finer.windows(2).all(|w| w[0] < w[1]), "{finer:?}");
+    }
 
     #[test]
     fn a_wrist_going_on_is_a_tremolo_and_a_chug_is_not() {
