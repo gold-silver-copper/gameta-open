@@ -1098,7 +1098,9 @@ impl View {
         let Some(cur_idx) = past.checked_sub(1) else {
             return;
         };
-        let (cur_at, ref cur_sym) = page.chords[cur_idx];
+        let Some((cur_at, cur_sym)) = page.chords.get(cur_idx) else {
+            return;
+        };
         if cur_sym.is_empty() {
             return;
         }
@@ -1131,17 +1133,22 @@ impl View {
                 Role::Open | Role::Quiet | Role::Gap | Role::Close => (0.52, 0.36, 0.31, 0.088),
             }
         };
-        let (w_frac, h_frac, y_frac, base_alpha) = if let Some(si) = page
+        let (w_frac, h_frac, y_frac, base_alpha) = if let Some((si, sec)) = page
             .sections
             .iter()
-            .position(|s| (s.from..s.to).contains(&self.bar))
-            .or_else(|| page.sections.len().checked_sub(1))
-        {
-            let cur = role_layout(page.sections[si].role);
-            if si > 0 {
-                let into_sec = ((self.bar - page.sections[si].from) * bar_secs).max(0.0) as f32;
+            .enumerate()
+            .find(|(_, s)| (s.from..s.to).contains(&self.bar))
+            .or_else(|| {
+                page.sections
+                    .len()
+                    .checked_sub(1)
+                    .and_then(|i| Some((i, page.sections.get(i)?)))
+            }) {
+            let cur = role_layout(sec.role);
+            if let Some(prev_sec) = si.checked_sub(1).and_then(|i| page.sections.get(i)) {
+                let into_sec = ((self.bar - sec.from) * bar_secs).max(0.0) as f32;
                 let k = smoothstep(into_sec / 0.65);
-                let prev = role_layout(page.sections[si - 1].role);
+                let prev = role_layout(prev_sec.role);
                 (
                     prev.0 + (cur.0 - prev.0) * k,
                     prev.1 + (cur.1 - prev.1) * k,
@@ -1160,10 +1167,18 @@ impl View {
         let mut knocks: [(f32, f32); 2] = [(0.0, 0.0); 2];
         let mut knock_count = 0usize;
         let hi = page.knocks.partition_point(|&(at, _)| at <= self.bar);
-        for &(at, weight) in page.knocks[hi.saturating_sub(2)..hi].iter().rev() {
+        for &(at, weight) in page
+            .knocks
+            .get(hi.saturating_sub(2)..hi)
+            .unwrap_or_default()
+            .iter()
+            .rev()
+        {
             let age = ((self.bar - at) * bar_secs).max(0.0) as f32;
-            if age <= 0.44 {
-                knocks[knock_count] = (age, weight);
+            if age <= 0.44
+                && let Some(slot) = knocks.get_mut(knock_count)
+            {
+                *slot = (age, weight);
                 knock_count += 1;
             }
         }
@@ -1263,7 +1278,7 @@ impl View {
 
                 // Riff knock & spring-back (ripples slightly left-to-right across letters).
                 let mut knock = 0.0f32;
-                for &(k_age, weight) in &knocks[..knock_count] {
+                for &(k_age, weight) in knocks.iter().take(knock_count) {
                     let a = (k_age - c as f32 * 0.015).max(0.0);
                     let spring =
                         smoothstep(a / 0.03) * (-7.0 * a).exp() * (1.0 - 0.16 * (a * 14.0).sin());
@@ -1331,7 +1346,7 @@ impl View {
         if is_fugue && voices.len() >= 2 {
             voices.sort_by(|a, b| b.0.total_cmp(&a.0));
             voices.truncate(3);
-            let newest_at = voices[0].0;
+            let newest_at = voices.first().map_or(0.0, |v| v.0);
             for (vi, &(at, v_ink, v_age)) in voices.iter().enumerate().rev() {
                 let gap = ((newest_at - at) * bar_secs).clamp(0.0, 2.0) as f32;
                 let mul = 1.0 - 0.08 * vi as f32;

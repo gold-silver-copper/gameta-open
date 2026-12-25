@@ -954,7 +954,7 @@ pub(crate) fn compute_knocks(
             continue;
         }
         let mut unison = false;
-        for o in beats[..i].iter().rev() {
+        for o in beats.get(..i).unwrap_or_default().iter().rev() {
             if b.at - o.at > unison_bars {
                 break;
             }
@@ -964,7 +964,7 @@ pub(crate) fn compute_knocks(
             }
         }
         if !unison {
-            for o in &beats[i + 1..] {
+            for o in beats.get(i + 1..).unwrap_or_default() {
                 if o.at - b.at > unison_bars {
                     break;
                 }
