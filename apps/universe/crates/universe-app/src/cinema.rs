@@ -551,9 +551,9 @@ fn draw_top_bar(ui: &mut Ui, snap: &MovieSnap, display_lens: Option<&'static Len
     // Top-left: Reel quick-switcher pills + clickable chapter/section breadcrumb pill.
     let mut lx = 16.;
     let reel_pills: [(ReelKind, &str); 3] = [
-        (ReelKind::GrandTour, "Grand Tour"),
         (ReelKind::Full, "Full"),
         (ReelKind::Solid3D, "3D"),
+        (ReelKind::GrandTour, "Tour"),
     ];
     for (kind, label) in reel_pills {
         let bw = ui.width(label, 12.5) + 18.;

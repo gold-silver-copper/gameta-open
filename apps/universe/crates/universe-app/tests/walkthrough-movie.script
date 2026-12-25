@@ -1,9 +1,9 @@
-# No launch options: the Grand Tour is already playing.
+# No launch options: Full Universe (all scenes) is already playing.
 frames 2
 wait mode=movie
 wait playing=1
 wait tour=1
-wait reel=tour
+wait reel=full
 wait lens=counting
 wait cue=1.1
 wait beat=run
@@ -26,17 +26,16 @@ wait lens=addition 30
 wait seeking=0
 key tap ArrowRight
 wait film=3 20
-wait lens=coin 30
+wait lens=multiplication 30
 wait seeking=0
 frames 30
-shot m03-3d-coin.png
+shot m03-multiplication.png
 # Still within the first 1.5 seconds: go back, not restart.
 key tap ArrowLeft
 wait lens=addition 30
 wait film=2
 key tap PageDown
-wait lens=coin 30
-wait film=3
+wait seeking=0 30
 key tap PageUp
 wait lens=counting 30
 wait film=1

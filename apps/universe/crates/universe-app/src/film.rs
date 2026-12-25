@@ -88,7 +88,7 @@ pub enum ReelKind {
 }
 
 impl ReelKind {
-    pub const ALL: [Self; 3] = [Self::GrandTour, Self::Full, Self::Solid3D];
+    pub const ALL: [Self; 3] = [Self::Full, Self::Solid3D, Self::GrandTour];
 
     pub fn slug(self) -> &'static str {
         match self {

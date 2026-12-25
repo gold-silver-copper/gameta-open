@@ -176,14 +176,14 @@ pub(crate) fn draw(ui: &mut Ui) {
     };
     let tab_specs: [(ReelKind, String); 3] = [
         (
-            ReelKind::GrandTour,
-            format!("{} ({tour_count})", ReelKind::GrandTour.label()),
-        ),
-        (
             ReelKind::Full,
             format!("{} ({full_count})", ReelKind::Full.label()),
         ),
         (ReelKind::Solid3D, solid_label),
+        (
+            ReelKind::GrandTour,
+            format!("{} ({tour_count})", ReelKind::GrandTour.label()),
+        ),
     ];
 
     let mut tx = modal.x + 16.;
