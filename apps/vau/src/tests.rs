@@ -1994,6 +1994,304 @@ fn scroll_stays_put_at_song_tail_when_nothing_is_lit() {
     );
 }
 
+/// Wave 2: when no cut sounds, `View::large` writes the sounding chord huge
+/// behind the code, swelling smoothly over >= 0.5 s (never > 0.14 alpha),
+/// larger in drops and smaller/higher in calm sections, knocked by riff
+/// strokes, bent letter-by-letter by 808 slides, leaned by held notes, and
+/// chased by multiple voice copies in fugues.
+#[test]
+fn large_chord_backdrop_swells_moves_and_scales_with_music() {
+    use crate::page::{Beat, Line, Section, Slide};
+    use compose::pattern::score::Role;
+    use compose::vau::Sound;
+
+    let [cols, rows] = [106u16, 36];
+    let px = |r: Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 12.0,
+            f32::from(r.y) * 22.0,
+            f32::from(r.width) * 12.0,
+            f32::from(r.height) * 22.0,
+        )
+    };
+    let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
+    let paint_at = |page: &Arc<Page>, bar: f64| -> gpu::Paint {
+        let mut v = View::new(Selection::Any, page.clone());
+        v.bar = bar;
+        v.listen(0.0);
+        drawn(&mut v, [cols, rows]);
+        let mut paint = gpu::Paint::new(screen, 2.0);
+        v.under(&px, &mut paint);
+        paint
+    };
+    let bounds_and_alpha = |paint: &gpu::Paint| -> (f32, f32, f32, f32, f32) {
+        let mut min_x = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        let mut max_a = 0.0f32;
+        for m in &paint.marks {
+            if let gpu::Shape::Rect([x0, y0, x1, y1]) = m.shape {
+                let a = m.color[3];
+                // Display lettering dots are uniform-alpha `Shape::Rect` marks >= 8 px tall
+                // (excluding 2px sparks and `Shape::Shaded` gradient percussion swells).
+                if a > 0.0 && (y1 - y0) >= 8.0 {
+                    min_x = min_x.min(x0);
+                    max_x = max_x.max(x1);
+                    min_y = min_y.min(y0);
+                    max_y = max_y.max(y1);
+                    max_a = max_a.max(a);
+                }
+            }
+        }
+        (min_x, max_x, min_y, max_y, max_a)
+    };
+
+    // 1. Slow swell >= 0.5 s, faint <= 0.14 alpha, larger in drop than calm, calm higher.
+    let base_page = Arc::new(Page {
+        bpm: 120.0, // 1 bar = 2.0 s
+        meter: 1.0,
+        bars: 16.0,
+        players: vec!["guitars".into(), "bass".into()],
+        carrier: Some(0),
+        has_drums: true,
+        lines: vec![Line {
+            chars: "(guitars riff)".chars().collect(),
+            class: vec![Class::Word; 14],
+            heard: vec![Some((0.0, 16.0)); 14],
+            ..Line::default()
+        }],
+        widest: 14,
+        sections: vec![
+            Section {
+                from: 0.0,
+                to: 8.0,
+                name: "quiet",
+                role: Role::Quiet,
+            },
+            Section {
+                from: 8.0,
+                to: 16.0,
+                name: "drop",
+                role: Role::Hard,
+            },
+        ],
+        chords: vec![(0.0, "F#m".into()), (8.0, "Cm".into())],
+        ..Page::default()
+    });
+    // Right at chord onset (0.05 s in): very faint (slow swell).
+    let early = bounds_and_alpha(&paint_at(&base_page, 0.025));
+    // Well after 0.65 s swell in calm section: fuller, still faint (<= 0.14).
+    let calm = bounds_and_alpha(&paint_at(&base_page, 2.0));
+    // Well into Hard drop: larger height and lower center than calm, still <= 0.14.
+    let drop = bounds_and_alpha(&paint_at(&base_page, 10.0));
+    assert!(
+        early.4 < calm.4 * 0.5,
+        "chord must swell slowly: early={} calm={}",
+        early.4,
+        calm.4
+    );
+    assert!(
+        calm.4 >= 0.07 && calm.4 <= 0.14,
+        "calm alpha out of faint range: {}",
+        calm.4
+    );
+    assert!(
+        drop.4 >= 0.10 && drop.4 <= 0.14,
+        "drop alpha out of faint range: {}",
+        drop.4
+    );
+    let calm_h = calm.3 - calm.2;
+    let drop_h = drop.3 - drop.2;
+    let calm_mid = (calm.2 + calm.3) * 0.5;
+    let drop_mid = (drop.2 + drop.3) * 0.5;
+    assert!(
+        drop_h > calm_h * 1.4,
+        "drop chord ({drop_h}) must be larger than calm ({calm_h})"
+    );
+    assert!(
+        calm_mid < drop_mid,
+        "calm chord ({calm_mid}) must sit higher than drop ({drop_mid})"
+    );
+
+    // 2. Riff knock shifts chord right and springs back; 808 slide bends letters down one by one.
+    let mut knock_raw = (*base_page).clone();
+    knock_raw.beats.push(Beat {
+        at: 10.0,
+        len: 0.25,
+        ink: 0,
+        what: Sound::Note(45.0),
+    });
+    knock_raw.beats.push(Beat {
+        at: 10.0,
+        len: 0.25,
+        ink: 1,
+        what: Sound::Kick,
+    });
+    knock_raw.knocks = crate::page::compute_knocks(
+        &knock_raw.beats,
+        knock_raw.bpm,
+        knock_raw.meter,
+        knock_raw.has_drums,
+    );
+    let knock_page = Arc::new(knock_raw);
+    let at_hit = bounds_and_alpha(&paint_at(&knock_page, 10.04)); // 0.08 s after hit
+    let sprung = bounds_and_alpha(&paint_at(&knock_page, 10.40)); // 0.80 s after hit
+    assert!(
+        at_hit.0 > drop.0 + 4.0 && (sprung.0 - drop.0).abs() < 2.0,
+        "riff stroke must knock chord right and spring back: rest={} hit={} sprung={}",
+        drop.0,
+        at_hit.0,
+        sprung.0
+    );
+
+    // Tail fade-out: after `page.bars`, the chord fades smoothly away instead of staying up forever.
+    let past_tail = bounds_and_alpha(&paint_at(&base_page, 17.0)); // 2.0 s after page.bars (16.0)
+    assert_eq!(
+        past_tail.4, 0.0,
+        "chord must fade out completely after song tail, got alpha {}",
+        past_tail.4
+    );
+
+    let mut slide_raw = (*base_page).clone();
+    slide_raw.slides.push(Slide {
+        from: 10.0,
+        to: 11.0,
+        ink: 1,
+        semis: -12.0,
+    });
+    slide_raw.max_slide_bars = 1.0;
+    let slide_page = Arc::new(slide_raw);
+    let mid_slide = bounds_and_alpha(&paint_at(&slide_page, 10.6));
+    assert!(
+        mid_slide.3 > drop.3 + 20.0,
+        "downward 808 slide must bend chord letters down: rest_bot={} slide_bot={}",
+        drop.3,
+        mid_slide.3
+    );
+
+    // Wave 2 Breaker #1: slide releases smoothly to 0 by `SLIDE_RELEASE` (0.15 s) with no snap-back.
+    let just_before_drop = bounds_and_alpha(&paint_at(
+        &slide_page,
+        11.0 + (crate::moving::SLIDE_RELEASE - 0.005) / 2.0,
+    ));
+    let just_after_drop = bounds_and_alpha(&paint_at(
+        &slide_page,
+        11.0 + (crate::moving::SLIDE_RELEASE + 0.005) / 2.0,
+    ));
+    assert!(
+        (just_before_drop.3 - just_after_drop.3).abs() < 3.0,
+        "chord slide release must reach 0 before active_slides drops it (no snap-back): before={} after={}",
+        just_before_drop.3,
+        just_after_drop.3
+    );
+
+    // Wave 2 Breaker #3: knock does NOT re-anchor or jump when an earlier hit expires past 0.44 s.
+    let mut reanchor_raw = (*base_page).clone();
+    // Hit A at t=0.0 s (bar 10.0), Hit B at t=0.10 s (bar 10.05) — closer than MIN_KNOCK_GAP_S.
+    reanchor_raw.beats.push(Beat {
+        at: 10.0,
+        len: 0.1,
+        ink: 0,
+        what: Sound::Kick,
+    });
+    reanchor_raw.beats.push(Beat {
+        at: 10.05,
+        len: 0.1,
+        ink: 0,
+        what: Sound::Kick,
+    });
+    reanchor_raw.knocks = crate::page::compute_knocks(
+        &reanchor_raw.beats,
+        reanchor_raw.bpm,
+        reanchor_raw.meter,
+        reanchor_raw.has_drums,
+    );
+    assert_eq!(
+        reanchor_raw.knocks.len(),
+        1,
+        "second hit inside MIN_KNOCK_GAP_S must be ignored song-wide"
+    );
+    let reanchor_page = Arc::new(reanchor_raw);
+    // At bar 10.215 (0.43 s after hit A) vs bar 10.235 (0.47 s after hit A, 0.37 s after hit B):
+    // Hit A expires without re-anchoring to Hit B, so x smoothly returns to rest (`drop.0`)!
+    let at_430ms = bounds_and_alpha(&paint_at(&reanchor_page, 10.215));
+    let at_470ms = bounds_and_alpha(&paint_at(&reanchor_page, 10.235));
+    assert!(
+        (at_470ms.0 - drop.0).abs() < 1.5 && (at_470ms.0 - at_430ms.0).abs() < 4.0,
+        "expiring first hit must not re-anchor to suppressed second hit: rest={} 430ms={} 470ms={}",
+        drop.0,
+        at_430ms.0,
+        at_470ms.0
+    );
+
+    // Wave 2 Breaker #4: strict minimum spacing guarantees <= 3 knocks in ANY 1-second window,
+    // including closely spaced hits straddling arbitrary 0.35 s bucket edges.
+    let bar_secs = 2.0; // 120 bpm, 4/4
+    let adversarial_secs = [
+        0.00, 0.34, 0.36, 0.69, 0.71, 0.72, 1.04, 1.06, 1.39, 1.41, 1.74, 1.76,
+    ];
+    let adv_beats: Vec<Beat> = adversarial_secs
+        .iter()
+        .map(|&s| Beat {
+            at: s / bar_secs,
+            len: 0.05,
+            ink: 0,
+            what: Sound::Kick,
+        })
+        .collect();
+    let adv_knocks = crate::page::compute_knocks(&adv_beats, 120.0, 1.0, true);
+    for w in adv_knocks.windows(2) {
+        let gap_s = (w[1].0 - w[0].0) * bar_secs;
+        assert!(
+            gap_s >= crate::page::MIN_KNOCK_GAP_S - 1e-6,
+            "knocks closer than MIN_KNOCK_GAP_S: gap={gap_s:.4}s"
+        );
+    }
+    for &(start_bar, _) in &adv_knocks {
+        let start_s = start_bar * bar_secs;
+        let in_sec = adv_knocks
+            .iter()
+            .filter(|&&(b, _)| {
+                let t = b * bar_secs;
+                t >= start_s - 1e-9 && t < start_s + 1.0 - 1e-9
+            })
+            .count();
+        assert!(
+            in_sec <= 3,
+            "1-second window starting at {start_s:.3}s had {in_sec} knocks (> 3)"
+        );
+    }
+
+    // 3. Real non-cut genres (thall, trap, black metal, baroque) all draw huge chord marks.
+    for (genre, seed) in [
+        ("thall", 57031u64),
+        ("trap", 57011),
+        ("black metal", 57041),
+        ("baroque", 57061),
+    ] {
+        let piece = compose::vau::piece(genre, seed).unwrap();
+        let page = Arc::new(Page::of(
+            Tune {
+                genre,
+                number: seed,
+            },
+            &piece,
+        ));
+        assert!(
+            !page.chords.is_empty(),
+            "{genre} {seed} must publish chords for large()"
+        );
+        let p = paint_at(&page, (page.bars * 0.45).max(2.0));
+        let (_, _, min_y, max_y, _) = bounds_and_alpha(&p);
+        assert!(
+            max_y - min_y > 120.0,
+            "{genre} {seed}: expected huge chord backdrop in under(), got span {:.1}px",
+            max_y - min_y
+        );
+    }
+}
+
 /// Non-cut genres (trap 808 slides, baroque chasing voices, thall marching
 /// riff, black metal tremolo, dungeon synth held chords) produce genuine
 /// letter motion, local wave highlights, and non-flashing `under` marks from
