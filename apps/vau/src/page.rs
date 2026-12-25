@@ -183,6 +183,9 @@ pub struct Page {
     pub lits: Vec<Lit>,
     pub steps: Vec<Steps>,
     pub shifts: Vec<Shift>,
+    /// The same in short: a row for each edit done to a tape while it is
+    /// heard, and a row for any other step.
+    pub captions: Vec<Shift>,
     /// The song's sections, in real bars.
     pub sections: Vec<Section>,
     /// Sounding chords `(at_real_bar, symbol)`, sorted by time.
@@ -203,6 +206,7 @@ impl Default for Page {
             lits: Vec::new(),
             steps: Vec::new(),
             shifts: Vec::new(),
+            captions: Vec::new(),
             sections: Vec::new(),
             chords: Vec::new(),
             players: Vec::new(),
@@ -263,6 +267,7 @@ impl Page {
             .filter_map(|s| shift(&read, &mut players, &known, s, meter))
             .collect();
         nest(&mut shifts);
+        let short = captions(&read, &mut players, &piece.steps, meter);
         let mut steps: Vec<Steps> = (read.strings().into_iter())
             .map(|(o, c)| Steps::of(&chars, &read, o, c))
             .filter(|s| !s.cells.is_empty())
@@ -291,6 +296,7 @@ impl Page {
             lits,
             steps,
             shifts,
+            captions: short,
             sections,
             chords,
             players,
@@ -420,6 +426,139 @@ fn shift(
         rows,
         steps,
     })
+}
+
+/// The longest a caption is, its mark and all.
+pub const CAPTION: usize = 48;
+
+/// Words that only put edits where they go: what they place is said of each.
+const PLACING: [&str; 22] = [
+    "on",
+    "within",
+    "where",
+    "cuts",
+    "cut-up",
+    "handing",
+    "tightening",
+    "unwinding",
+    "teasing",
+    "by-round",
+    "develop",
+    "eased",
+    "scene-chopped",
+    "scene-stabbed",
+    "scene-stops",
+    "stabs",
+    "dub",
+    "for",
+    "seq",
+    "again",
+    "roll",
+    "stutter",
+];
+
+/// A step in short: for an edit put on a stretch of tape (`on`), what is
+/// done there, for as long as it is; for a step that is no edit, what it
+/// turned into. Each in one row.
+fn captions(
+    read: &Read,
+    players: &mut Vec<String>,
+    steps: &[compose::vau::Step],
+    meter: f64,
+) -> Vec<Shift> {
+    use compose::vau::read::{Form, Node};
+    let number = |n: &Node| match n.form {
+        Form::Num(q, _) => Some(q.to_f64()),
+        _ => None,
+    };
+    let edits: HashSet<(u32, u32)> = (steps.iter())
+        .filter(|s| s.said.starts_with("(on "))
+        .map(|s| (s.line, s.col))
+        .collect();
+    let mut out: Vec<Shift> = Vec::new();
+    for s in steps {
+        let Ok(said) = compose::vau::read::read("step", &s.said) else {
+            continue;
+        };
+        let Some(call) = said.first() else { continue };
+        let head = call.head().unwrap_or("");
+        let (from, to, text) = if head == "on" {
+            let Some([_, a, b, how, ..]) = call.list() else {
+                continue;
+            };
+            let (Some(a), Some(b)) = (number(a), number(b)) else {
+                continue;
+            };
+            (s.from + a, (s.from + b).min(s.to), edit(how))
+        } else if PLACING.contains(&head) || edits.contains(&(s.line, s.col)) {
+            continue;
+        } else {
+            let wrote = s.wrote.split_whitespace().collect::<Vec<_>>().join(" ");
+            (s.from, s.to, wrote)
+        };
+        if from >= to {
+            continue;
+        }
+        let start = Pos {
+            line: s.line.saturating_sub(1),
+            col: s.col.saturating_sub(1),
+        };
+        let mut row: Vec<char> = format!("↳ {text}").chars().collect();
+        if row.len() > CAPTION {
+            row.truncate(CAPTION - 1);
+            row.push('…');
+        }
+        let shift = Shift {
+            from: from / meter,
+            to: to / meter,
+            ink: ink(players, s.who.as_ref()),
+            under: read.end(start).unwrap_or(start).line,
+            indent: start.col,
+            start,
+            rows: vec![row],
+            steps: Vec::new(),
+        };
+        if !out.contains(&shift) {
+            out.push(shift);
+        }
+    }
+    out.sort_by(|a, b| a.from.total_cmp(&b.from));
+    out
+}
+
+/// What an edit is called on the page's margin: its own word and what it is
+/// given, a roll by how it sounds.
+fn edit(how: &compose::vau::read::Node) -> String {
+    let Some(list) = how.list() else {
+        return match how.word() {
+            Some("taken-out") => "cut to silence".into(),
+            Some("cleared") => "cleared for the kick".into(),
+            _ => how.to_string(),
+        };
+    };
+    let part = |k: usize| list.get(k).map(ToString::to_string).unwrap_or_default();
+    match how.head() {
+        Some("eased") => list.get(1).map(edit).unwrap_or_default(),
+        Some("roll") if part(2) == "1" => climbs(format!("stutter ×{}", part(1)), &part(3)),
+        Some("roll" | "tuned-roll") => climbs(format!("roll ×{}", part(1)), &part(3)),
+        Some("stutter" | "scratch") => format!("{} ×{}", part(0), part(1)),
+        Some("again") => format!("loop of {} bar", part(1)),
+        Some("transpose") => format!("pitched {}", part(1)),
+        Some("borrowed") => "another bar of the tape".into(),
+        Some("vau") => "an edit of its own".into(),
+        _ => (list.iter().map(ToString::to_string))
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace('"', ""),
+    }
+}
+
+fn climbs(said: String, by: &str) -> String {
+    match by {
+        "" | "0" => said,
+        by if by.starts_with('-') => format!("{said}, falling"),
+        _ => format!("{said}, climbing"),
+    }
 }
 
 /// The lines laid out in time: what sounds where, and when each is

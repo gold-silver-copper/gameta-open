@@ -4,6 +4,7 @@ use super::*;
 use crate::pattern::time::Q;
 
 mod editor;
+mod machine;
 mod sound;
 mod tape;
 mod worlds;

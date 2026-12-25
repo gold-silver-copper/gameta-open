@@ -4,7 +4,7 @@
   {"package": "fjell", "title": "Fjell", "pitch": "Mountaineering and skiing in endless Norwegian mountains, to black metal that follows the climb.", "kind": "game", "keys": "Click to hold the mouse, Esc lets it go. "},
   {"package": "gunfight", "title": "Gunfight", "pitch": "A top-down fight in a building where walls, doors and people are matter that breaks.", "kind": "game", "keys": "Click to hold the mouse, Esc lets it go. ", "needs": "webgpu"},
   {"package": "wingwild", "title": "Wingwild", "pitch": "Fly as a bird over a generated living country.", "kind": "game", "keys": "Click to hold the mouse, Esc lets it go. "},
-  {"package": "vau", "title": "Vau", "pitch": "A radio of songs written as s-expressions. The screen is the song's own text, lit as it sounds.", "kind": "app", "keys": "N next song, Space pause, G genre."},
+  {"package": "vau", "title": "Vau", "pitch": "A radio of songs written as s-expressions. The screen is the song's own text, lit as it sounds.", "kind": "app", "keys": "N next song, Space pause, G genre, C code."},
   {"package": "breakcore-a", "title": "Breakcore-A", "pitch": "A sampler's face on procedural genres: breaks taped, sliced and played live.", "kind": "app"},
   {"package": "wardrobe", "title": "Wardrobe", "pitch": "Dress a medieval character, craft what it wears, then try every tool in a stone yard.", "kind": "app"},
   {"package": "universe-app", "title": "Atlas Universe", "pitch": "A movie of connected scientific models from counting to societies — pause any scene to explore it live.", "kind": "app", "bin": "universe-app", "keys": "Space pauses, ← → change scene, C sections, E explores."},

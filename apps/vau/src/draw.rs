@@ -39,7 +39,7 @@ pub fn page(view: &View, buf: &mut Buffer, r: Rect) {
         match *row {
             Row::Line(l) => line(view, buf, l, (text, y), r.right()),
             Row::Shift(k, row) => {
-                if let Some(s) = page.shifts.get(k as usize) {
+                if let Some(s) = view.shifts().get(k as usize) {
                     shift(view, buf, (k, s, row), (text, y), r.right());
                 }
             }

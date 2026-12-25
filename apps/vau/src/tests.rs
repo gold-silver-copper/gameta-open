@@ -304,6 +304,7 @@ fn steps_are_written_under_their_expression_and_fold_away() {
         assert_eq!(shown_rows(s, s.to + FOLD), 0, "folded away");
     }
     let mut view = View::new(Selection::Any, Arc::new(page));
+    view.unfolded = true;
     view.bar = view.page.shifts[0].from + 0.5;
     view.listen(0.0);
     let rows = view.rows();
@@ -359,6 +360,35 @@ fn every_genre_s_steps_are_shown_under_their_place() {
         }
     }
     assert!(any > 0, "the books write steps");
+}
+
+/// Unasked, a step is one short row; asked, its code is there, and gone
+/// again when asked again.
+#[test]
+fn an_edit_is_a_short_row_and_its_code_is_a_key_away() {
+    let mut seen = 0;
+    for number in 1..=4 {
+        let p = compose::vau::piece("breakcore", number).unwrap();
+        let tune = Tune {
+            genre: "breakcore",
+            number,
+        };
+        let page = Arc::new(Page::of(tune, &p));
+        for s in &page.captions {
+            assert_eq!(s.rows.len(), 1);
+            assert!(s.rows[0].len() <= crate::page::CAPTION, "{:?}", s.rows);
+            assert!(s.from < s.to, "{s:?}");
+        }
+        seen += page.captions.len();
+        let mut view = View::new(Selection::Any, page.clone());
+        let code = |view: &View| view.shifts().len() == page.shifts.len();
+        assert!(!code(&view));
+        view.key(KeyCode::Char('c'), false);
+        assert!(code(&view));
+        view.key(KeyCode::Char('c'), false);
+        assert!(!code(&view));
+    }
+    assert!(seen > 40, "{seen}");
 }
 
 fn drawn(view: &mut View, [w, h]: [u16; 2]) {
@@ -570,6 +600,7 @@ fn a_picture_of_steps() {
     let make = move || {
         let mut view = View::new(Selection::Genre(GENRES[0]), page.clone());
         view.bar = bar;
+        view.unfolded = true;
         view.listen(0.0);
         Ok(crate::live::Window::new(crate::live::App::of(view)))
     };
