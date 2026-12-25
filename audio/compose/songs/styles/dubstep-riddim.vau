@@ -159,7 +159,7 @@
   '(players
     (drums ,(pick 'tr909 'tight-kit 'tr808) (level ,(between 11 13))
       (afterimage ,(/ (between 35 80) 100)) ,(some-skins) (room ,(between -22 -16)))
-    (sub long-808 (level ,(between 5 7)) (room ,(between -28 -22)))
+    (sub long-808 (level ,(between 3 5)) (room ,(between -28 -22)))
     (wub ,(hire 'riddim-bass 'wobble 'riddim-bass) (level ,(between 9 11)) (cut ,(pick 80 90 110)))
     (growl ,(hire 'riddim-bass 'brostep-bass 'tearout-bass) (level ,(between 6 8))
       (cut ,(pick 100 120 140)) (room ,(between -24 -18)))

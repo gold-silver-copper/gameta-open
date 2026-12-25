@@ -27,9 +27,8 @@
     (* 2 (if (< steps 4) 4 steps)))))))
 
 (op dub-close-bars (how) here
-  (if (is how 'cut) (pick 6 8)
-  (if (is how 'alone) (pick 6 8)
-    8)))
+  ; (Whoever says goodbye alone says all of it.)
+  (if (is how 'cut) (pick 6 8) 8))
 
 (op dub-role (kind how) here
   (if (is kind 'open) 'open

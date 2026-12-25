@@ -1,5 +1,7 @@
 //! Laws of the page, the view and the radio.
 
+mod flash;
+
 use crate::band::{Selection, Tune};
 use crate::page::{LEAD, OPENING, Page, Steps};
 use crate::read::{Class, Pos, Read};
@@ -793,7 +795,9 @@ fn strip_shows_clock_chord_form_and_real_audio_player_levels() {
     let stats = Stats::new(1.0);
     let mut deck = Deck::new(engine, stats, rate, |_| {});
     let fpb = radio::Sheet::frames_per_bar(page.as_ref());
-    let at_bar = 4.0f64.min(page.bars * 0.5);
+    // (Just as somebody strikes, some bars in.)
+    let struck = page.beats.iter().find(|b| b.at >= 4.0);
+    let at_bar = struck.map_or(4.0, |b| b.at).min(page.bars * 0.5);
     let land = 4 * synth::song::Q as u64;
     host.seek_at(&w.song, EngineFrame(land), SongFrame(0))
         .unwrap();
@@ -1542,4 +1546,773 @@ fn a_cut_moves_its_line_by_its_kind() {
     }
     assert!(!moves("> another bar of the tape"));
     assert!(dark("> cut to silence") && dark("> cleared for the kick"));
+}
+
+/// Breaker #1: a long slide with a shorter slide nested inside it must stay
+/// active after the short slide ends.
+#[test]
+fn long_slide_wrapping_short_slide_stays_active() {
+    use crate::page::Slide;
+    let p = Page {
+        bpm: 120.0,
+        meter: 1.0,
+        bars: 8.0,
+        players: vec!["bass".into(), "lead".into()],
+        slides: vec![
+            Slide {
+                from: 1.0,
+                to: 5.0,
+                ink: 0,
+                semis: 12.0,
+            },
+            Slide {
+                from: 1.5,
+                to: 2.0,
+                ink: 1,
+                semis: -7.0,
+            },
+        ],
+        max_slide_bars: 4.0,
+        ..Page::default()
+    };
+    let now = crate::moving::Now::new(&p, 3.5);
+    assert!(
+        now.active_slides().any(|s| s.ink == 0),
+        "long outer slide must remain active at bar 3.5 after inner short slide ended at 2.0"
+    );
+    let rn = now.row_notes(0);
+    assert!(rn.slide.is_some(), "row_notes must see outer slide");
+}
+
+/// Breaker #2: a snare ripple's left/right sign must not flip mid-flight when
+/// an older unrelated beat ages out of `felt`.
+#[test]
+fn snare_ripple_direction_does_not_flip_when_earlier_beat_expires() {
+    use crate::page::Beat;
+    let p = Page {
+        bpm: 120.0, // 1 bar = 2.0 s, FELT = 0.7 s = 0.35 bars
+        meter: 1.0,
+        bars: 4.0,
+        players: vec!["drums".into()],
+        beats: vec![
+            Beat {
+                at: 1.00,
+                len: 0.125,
+                ink: 0,
+                what: compose::vau::Sound::Kick,
+            },
+            Beat {
+                at: 1.30,
+                len: 0.125,
+                ink: 0,
+                what: compose::vau::Sound::Snare,
+            },
+        ],
+        ..Page::default()
+    };
+    let row = crate::moving::Row {
+        ink: Some(0),
+        from: 0,
+        to: 30,
+        y: 12.0,
+    };
+    let before = crate::moving::Now::new(&p, 1.33).row(row, 15.0, Some(12.0))[0];
+    let after = crate::moving::Now::new(&p, 1.37).row(row, 15.0, Some(12.0))[0];
+    assert!(before.abs() > 1.0 && after.abs() > 1.0);
+    assert_eq!(
+        before.signum(),
+        after.signum(),
+        "snare ripple flipped sign ({before} -> {after}) when earlier kick expired"
+    );
+}
+
+/// Breaker #3: six simultaneous notes of a chord do not trigger tremolo, while
+/// rapid distinct picking moments do trigger tremolo that moves over time.
+#[test]
+fn tremolo_counts_distinct_moments_and_moves_in_time() {
+    use crate::page::Beat;
+    let mut p = Page {
+        bpm: 120.0,
+        meter: 1.0,
+        bars: 4.0,
+        players: vec!["guitars".into()],
+        reach: vec![(40.0, 64.0)],
+        has_drums: true,
+        ..Page::default()
+    };
+    for pitch in [40.0, 47.0, 52.0, 55.0, 59.0, 64.0] {
+        p.beats.push(Beat {
+            at: 1.0,
+            len: 0.5,
+            ink: 0,
+            what: compose::vau::Sound::Note(pitch),
+        });
+    }
+    let chord_rn = crate::moving::Now::new(&p, 1.05).row_notes(0);
+    assert!(!chord_rn.tremolo, "a single 6-note chord is not tremolo");
+
+    p.beats.clear();
+    for k in 0..8 {
+        p.beats.push(Beat {
+            at: 2.0 + f64::from(k) * 0.025,
+            len: 0.025,
+            ink: 0,
+            what: compose::vau::Sound::Note(52.0),
+        });
+    }
+    let row = crate::moving::Row {
+        ink: Some(0),
+        from: 0,
+        to: 30,
+        y: 10.0,
+    };
+    let rn1 = crate::moving::Now::new(&p, 2.20).row_notes(0);
+    let rn2 = crate::moving::Now::new(&p, 2.23).row_notes(0);
+    assert!(
+        rn1.tremolo && rn2.tremolo,
+        "rapid distinct picks trigger tremolo"
+    );
+    let dy1 = rn1.letter(row, 8).0[1];
+    let dy2 = rn2.letter(row, 8).0[1];
+    assert!(
+        (dy1 - dy2).abs() > 0.5,
+        "tremolo shimmer must move over time ({dy1} vs {dy2})"
+    );
+}
+
+/// Breaker #4: in unfolded view (`C`), shift rows written by a cut move with it
+/// when they match its start, ink and overlapping time, while unrelated shift
+/// rows of another player do not.
+#[test]
+fn unfolded_cut_rows_move_during_cut() {
+    let p = compose::vau::piece("breakcore", 57001).unwrap();
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "breakcore",
+            number: 57001,
+        },
+        &p,
+    ));
+    let cut =
+        page.captions
+            .iter()
+            .find(|c| {
+                let text: String = c
+                    .rows
+                    .first()
+                    .map(|r| r.iter().collect())
+                    .unwrap_or_default();
+                !crate::moving::word(&text).is_empty()
+                    && page.shifts.iter().any(|s| {
+                        s.start == c.start && s.ink == c.ink && s.from < c.to && c.from < s.to
+                    })
+            })
+            .expect("a breakcore cut with a matching unfolded shift");
+    let mut view = View::new(Selection::Genre("breakcore"), page.clone());
+    view.unfolded = true;
+    view.bar = cut.from + (cut.to - cut.from) * 0.4;
+    view.listen(0.0);
+    drawn(&mut view, [106, 36]);
+    let shift_moved = (view.body.y..view.body.bottom())
+        .zip(view.rows().iter().skip(view.top()))
+        .any(|(y, row)| {
+            matches!(row, Row::Shift(..))
+                && (0..106u16).any(|x| {
+                    let n = view.nudge(x, y);
+                    n[0] != 0 || n[1] != 0
+                })
+        });
+    assert!(
+        shift_moved,
+        "unfolded shift rows written by a cut must move during the cut"
+    );
+
+    // Unrelated expanded shift (same `start` but different `ink`) must NOT move from this cut.
+    use crate::page::{Line, Shift};
+    let start = Pos { line: 0, col: 0 };
+    let synth = Page {
+        bpm: 120.0,
+        meter: 1.0,
+        bars: 8.0,
+        players: vec!["drums".into(), "bass".into()],
+        lines: vec![Line {
+            chars: "(drums x)".chars().collect(),
+            class: vec![Class::Word; 9],
+            heard: vec![Some((0.0, 8.0)); 9],
+            ..Line::default()
+        }],
+        widest: 9,
+        has_cuts: true,
+        shifts: vec![
+            Shift {
+                from: 1.0,
+                to: 4.0,
+                ink: Some(0),
+                under: 0,
+                indent: 0,
+                start,
+                rows: vec!["(backwards drums)".chars().collect()],
+                steps: Vec::new(),
+            },
+            Shift {
+                from: 1.0,
+                to: 4.0,
+                ink: Some(1),
+                under: 0,
+                indent: 0,
+                start,
+                rows: vec!["(steady bass line)".chars().collect()],
+                steps: Vec::new(),
+            },
+        ],
+        shifts_at: vec![vec![0, 1]],
+        captions: vec![Shift {
+            from: 2.0,
+            to: 3.0,
+            ink: Some(0),
+            under: 0,
+            indent: 0,
+            start,
+            rows: vec!["> backwards".chars().collect()],
+            steps: Vec::new(),
+        }],
+        captions_at: vec![vec![0]],
+        ..Page::default()
+    };
+    let mut v = View::new(Selection::Any, Arc::new(synth));
+    v.unfolded = true;
+    v.bar = 2.5;
+    v.listen(0.0);
+    drawn(&mut v, [80, 24]);
+    let mut moved_own = false;
+    let mut moved_other = false;
+    for (y, row) in (v.body.y..v.body.bottom()).zip(v.rows().iter().skip(v.top())) {
+        if let Row::Shift(k, _) = *row {
+            let any = (0..80u16).any(|x| v.nudge(x, y) != [0, 0]);
+            if k == 0 {
+                moved_own = any;
+            } else if k == 1 {
+                moved_other = any;
+            }
+        }
+    }
+    assert!(
+        moved_own,
+        "matching shift (same start, ink, overlapping time) must move"
+    );
+    assert!(
+        !moved_other,
+        "unrelated shift with a different ink must not be moved by another player's cut"
+    );
+}
+
+/// Breaker unfolded witness: when expanded `Row::Shift` rows push `Row::Line`
+/// rows off screen in unfolded (`C`) view (war 58063 from bar 11, lolicore
+/// 58076 from bar 110), visible sounding expanded rows of the same player
+/// (`s.ink`) stand in so players keep a place on screen and rows lift/move.
+#[test]
+fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
+    for (seed, start_bar) in [(58063u64, 11.0f64), (58076u64, 110.0f64)] {
+        let piece = compose::vau::piece("breakcore", seed).unwrap();
+        let page = Arc::new(Page::of(
+            Tune {
+                genre: "breakcore",
+                number: seed,
+            },
+            &piece,
+        ));
+        let mut view = View::new(Selection::Genre("breakcore"), page.clone());
+        view.unfolded = true;
+        let mut places_seen = 0usize;
+        let mut lifted_rows = 0usize;
+        for step in 0..32usize {
+            let bar = start_bar + (step as f64) * 0.125;
+            if bar >= page.bars {
+                break;
+            }
+            view.bar = bar;
+            view.listen(1.0 / 60.0);
+            drawn(&mut view, [106, 36]);
+            places_seen += view.places().iter().flatten().count();
+            let any_lift = (view.body.y..view.body.bottom())
+                .zip(view.rows().iter().skip(view.top()))
+                .any(|(y, _)| (0..106u16).any(|x| view.nudge(x, y)[1] != 0));
+            if any_lift {
+                lifted_rows += 1;
+            }
+        }
+        assert!(
+            places_seen > 0,
+            "breakcore {seed} unfolded from bar {start_bar}: sounding players must keep a place on screen"
+        );
+        assert!(
+            lifted_rows > 0,
+            "breakcore {seed} unfolded from bar {start_bar}: visible rows must lift/move with notes"
+        );
+    }
+}
+
+/// Breaker metered-captions witness: in 3/4 (and 7/8), `(on a b ..)` offsets
+/// are written in bars of four while `s.from`/`s.to` are metered; mapping
+/// through `K(t) = floor(t)*meter + min(fract(t), meter)` places `(on 4 5 ..)`
+/// on bars 8..16 at bar 12..13 instead of 13.33.
+#[test]
+fn metered_captions_map_on_offsets_in_three_four() {
+    // 1. Exact synthetic witness: 3/4 meter, step on real bars 8..16 (metered 6.0..12.0),
+    //    `(on 4 5 backwards tape)` -> real bars 12.0..13.0 (not 13.333...).
+    let mut p = piece("breakcore");
+    p.page = "(song (meter 3/4) (break x))".into();
+    p.lit.clear();
+    p.steps = vec![Step {
+        from: 6.0,
+        to: 12.0,
+        who: Some("break".into()),
+        line: 1,
+        col: 19,
+        said: "(on 4 5 backwards tape)".into(),
+        wrote: "(backwards tape)".into(),
+    }];
+    let synth = Page::of(
+        Tune {
+            genre: "breakcore",
+            number: 58000,
+        },
+        &p,
+    );
+    assert!((synth.meter - 0.75).abs() < 1e-9, "meter should be 3/4");
+    assert_eq!(synth.captions.len(), 1);
+    assert!(
+        (synth.captions[0].from - 12.0).abs() < 1e-9 && (synth.captions[0].to - 13.0).abs() < 1e-9,
+        "expected 12.0..13.0 in 3/4, got {}..{}",
+        synth.captions[0].from,
+        synth.captions[0].to
+    );
+
+    // 2. Real witness: a breakcore song in 3/4 (`(on 4 5 ..)` of a step that
+    // begins at bar 8 is at bar 12, not 13.33).
+    let number = (58_000..58_400)
+        .find(|n| {
+            let page = compose::vau::page("breakcore", *n).unwrap();
+            page.contains("(meter 3/4)")
+        })
+        .unwrap();
+    let real_piece = compose::vau::piece("breakcore", number).unwrap();
+    let real_page = Page::of(
+        Tune {
+            genre: "breakcore",
+            number,
+        },
+        &real_piece,
+    );
+    assert!(
+        (real_page.meter - 0.75).abs() < 1e-9,
+        "breakcore {number} should be 3/4, got {}",
+        real_page.meter
+    );
+    let meter = real_page.meter;
+    let keep = |t: f64| t.floor() * meter + (t - t.floor()).min(meter);
+    let mut checked = 0usize;
+    for s in &real_piece.steps {
+        let Ok(said) = compose::vau::read::read("step", &s.said) else {
+            continue;
+        };
+        let Some(call) = said.first() else { continue };
+        if call.head() != Some("on") {
+            continue;
+        }
+        let Some([_, a, b, ..]) = call.list() else {
+            continue;
+        };
+        let (compose::vau::read::Form::Num(qa, _), compose::vau::read::Form::Num(qb, _)) =
+            (&a.form, &b.form)
+        else {
+            continue;
+        };
+        let r = s.from.rem_euclid(meter);
+        let from_m = (s.from - r + keep(r + qa.to_f64())).min(s.to);
+        let to_m = (s.from - r + keep(r + qb.to_f64())).min(s.to);
+        if from_m >= to_m {
+            continue;
+        }
+        let want_from = from_m / meter;
+        let want_to = to_m / meter;
+        let start = Pos {
+            line: s.line.saturating_sub(1),
+            col: s.col.saturating_sub(1),
+        };
+        assert!(
+            real_page.captions.iter().any(|c| {
+                c.start == start
+                    && (c.from - want_from).abs() < 1e-6
+                    && (c.to - want_to).abs() < 1e-6
+            }),
+            "breakcore {number}: missing metered caption for {} at {want_from:.3}..{want_to:.3}",
+            s.said
+        );
+        checked += 1;
+    }
+    assert!(
+        checked > 0,
+        "breakcore {number} must exercise metered (on ..) captions"
+    );
+}
+
+/// Breaker tail-scroll witness: when nothing is lit any more at the end of a
+/// song (e.g. trap/rage 58028 tail), `View::target` keeps the scroll where it
+/// is (clamped to the existing rows) instead of rushing back to row 0.
+#[test]
+fn scroll_stays_put_at_song_tail_when_nothing_is_lit() {
+    let p = compose::vau::piece("trap", 58028).unwrap();
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "trap",
+            number: 58028,
+        },
+        &p,
+    ));
+    let mut view = View::new(Selection::Genre("trap"), page.clone());
+    // Settle near the end while lines are still lit.
+    view.bar = (page.bars - 2.0).max(0.0);
+    view.listen(0.0);
+    drawn(&mut view, [106, 36]);
+    let before = view.top();
+    assert!(
+        before > 10,
+        "expected scrolled down near song end, got {before}"
+    );
+    // Step past the last bar where nothing is lit any more, for half a second.
+    view.bar = page.bars + 2.0;
+    for _ in 0..30 {
+        view.listen(1.0 / 60.0);
+    }
+    let after = view.top();
+    let most = (view.rows().len() as f64 - f64::from(view.body.height) * 0.75).max(0.0);
+    let expected = (before as f64).min(most);
+    assert!(
+        (after as f64 - expected).abs() <= 1.5,
+        "scroll must stay put (within existing rows) at song tail: before={before} after={after} expected={expected:.1}"
+    );
+}
+
+/// Non-cut genres (trap 808 slides, baroque chasing voices, thall marching
+/// riff, black metal tremolo, dungeon synth held chords) produce genuine
+/// letter motion, local wave highlights, and non-flashing `under` marks from
+/// their real notes.
+#[test]
+fn non_cut_genres_move_and_highlight_their_code_from_real_notes() {
+    let [cols, rows] = [106u16, 36];
+    let px = |r: Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 12.0,
+            f32::from(r.y) * 22.0,
+            f32::from(r.width) * 12.0,
+            f32::from(r.height) * 22.0,
+        )
+    };
+    let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
+
+    // 1. Trap: real 808 slides bend their line across letters.
+    let (trap_seed, trap_page) = (57010..57060u64)
+        .find_map(|seed| {
+            let p = compose::vau::piece("trap", seed).ok()?;
+            let pg = Page::of(
+                Tune {
+                    genre: "trap",
+                    number: seed,
+                },
+                &p,
+            );
+            (!pg.slides.is_empty()).then_some((seed, Arc::new(pg)))
+        })
+        .expect("a trap song with real 808 slides in 57010..57060");
+    let slide = trap_page.slides[0];
+    let mut view = View::new(Selection::Genre("trap"), trap_page.clone());
+    view.bar = slide.from + (slide.to - slide.from) * 0.55;
+    view.listen(0.0);
+    drawn(&mut view, [cols, rows]);
+    let mut wave_hits = 0usize;
+    let mut bend_dy = Vec::new();
+    for y in view.body.y..view.body.bottom() {
+        for x in 0..cols {
+            if view.wave(x, y) > 0.1 {
+                wave_hits += 1;
+            }
+            let n = view.nudge(x, y);
+            if n[1] != 0 {
+                bend_dy.push(n[1]);
+            }
+        }
+    }
+    assert!(
+        !bend_dy.is_empty() && wave_hits > 0,
+        "trap {trap_seed}: active 808 slide must bend and highlight letters"
+    );
+
+    // 2. Baroque: polyphonic voices lift & highlight across lines with no drums.
+    let baroque_piece = compose::vau::piece("baroque", 57061).unwrap();
+    let baroque_page = Arc::new(Page::of(
+        Tune {
+            genre: "baroque",
+            number: 57061,
+        },
+        &baroque_piece,
+    ));
+    assert!(!baroque_page.has_drums && !baroque_page.has_cuts);
+    let mut view = View::new(Selection::Genre("baroque"), baroque_page.clone());
+    let mut saw_wave = false;
+    let mut saw_marks = false;
+    for step in 0..24 {
+        view.bar = 4.0 + f64::from(step) * 0.4;
+        view.listen(0.0);
+        drawn(&mut view, [cols, rows]);
+        let mut paint = gpu::Paint::new(screen, 2.0);
+        view.under(&px, &mut paint);
+        if !paint.marks.is_empty() {
+            saw_marks = true;
+        }
+        if (view.body.y..view.body.bottom()).any(|y| (0..cols).any(|x| view.wave(x, y) > 0.15)) {
+            saw_wave = true;
+        }
+    }
+    assert!(
+        saw_wave && saw_marks,
+        "baroque 57061: chasing voices must highlight code letters and draw under contours"
+    );
+
+    // 3. Thall: marching riff produces horizontal stomp & local letter emphasis.
+    let thall_piece = compose::vau::piece("thall", 57031).unwrap();
+    let thall_page = Arc::new(Page::of(
+        Tune {
+            genre: "thall",
+            number: 57031,
+        },
+        &thall_piece,
+    ));
+    let mut view = View::new(Selection::Genre("thall"), thall_page.clone());
+    let mut saw_march = false;
+    for b in thall_page
+        .beats
+        .iter()
+        .filter(|b| matches!(b.what, compose::vau::Sound::Note(_)))
+        .step_by(8)
+        .take(40)
+    {
+        view.bar = b.at + 0.01;
+        view.listen(0.0);
+        drawn(&mut view, [cols, rows]);
+        if (view.body.y..view.body.bottom())
+            .any(|y| (0..cols).any(|x| view.nudge(x, y)[0] > 0 && view.wave(x, y) > 0.2))
+        {
+            saw_march = true;
+            break;
+        }
+    }
+    assert!(
+        saw_march,
+        "thall 57031: marching riff must push forward and highlight its line"
+    );
+}
+
+/// Every window size (narrow, mobile/browser, laptop, wide) and very long
+/// unfolded pages stay readable, keep all nudges and `under` marks strictly
+/// inside `body`, and never draw over top or bottom rows.
+#[test]
+fn every_size_and_long_page_stay_readable_inside_body() {
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "breakcore",
+            number: 57001,
+        },
+        &compose::vau::piece("breakcore", 57001).unwrap(),
+    ));
+    let sizes: [[u16; 2]; 7] = [
+        [48, 16],
+        [60, 20],
+        [65, 40],
+        [80, 24],
+        LEAST,
+        [128, 36],
+        [200, 60],
+    ];
+    for [w, h] in sizes {
+        let mut view = View::new(Selection::Any, page.clone());
+        let px = |r: Rect| {
+            gpu::Rect::new(
+                f32::from(r.x) * 12.0,
+                f32::from(r.y) * 22.0,
+                f32::from(r.width) * 12.0,
+                f32::from(r.height) * 22.0,
+            )
+        };
+        let screen = gpu::Rect::new(0.0, 0.0, f32::from(w) * 12.0, f32::from(h) * 22.0);
+        for &unfolded in &[false, true] {
+            view.unfolded = unfolded;
+            for bar in [4.0f64, 16.05, 24.12, 40.02] {
+                view.bar = bar.min(page.bars - 0.5).max(0.0);
+                view.level = 0.8;
+                view.listen(0.016);
+                drawn(&mut view, [w, h]);
+                // Nothing outside body is nudged.
+                for y in (0..view.body.y).chain(view.body.bottom()..h) {
+                    assert!(
+                        (0..w).all(|x| view.nudge(x, y) == [0, 0]),
+                        "size {w}x{h} bar {bar}: non-zero nudge on chrome row {y}"
+                    );
+                }
+                // Top row of body never nudges up into header/strip; bottom row never nudges down.
+                if view.body.height > 0 {
+                    let top_y = view.body.y;
+                    let bot_y = view.body.bottom() - 1;
+                    assert!(
+                        (0..w).all(|x| view.nudge(x, top_y)[1] >= 0),
+                        "size {w}x{h}: top body row nudged into top chrome"
+                    );
+                    assert!(
+                        (0..w).all(|x| view.nudge(x, bot_y)[1] <= 0),
+                        "size {w}x{h}: bottom body row nudged into bottom chrome"
+                    );
+                }
+                // All `under` batches are clipped strictly inside `body`.
+                let mut under = gpu::Paint::new(screen, 2.0);
+                view.under(&px, &mut under);
+                let body_px = px(view.body);
+                for b in &under.batches {
+                    assert!(
+                        b.clip.x >= body_px.x - 0.1
+                            && b.clip.y >= body_px.y - 0.1
+                            && b.clip.right() <= body_px.right() + 0.1
+                            && b.clip.bottom() <= body_px.bottom() + 0.1,
+                        "size {w}x{h}: under batch clip {:?} escapes body {:?}",
+                        b.clip,
+                        body_px
+                    );
+                }
+                // Scroll never overshoots when folding back from a long unfolded page.
+                assert!(view.top() <= view.rows().len());
+            }
+        }
+    }
+    // Browser / laptop dot sizing check: LEAST = [100, 30] keeps dot=2 at 1280x680 & 1280x720,
+    // and dot=3 at 1920x1080.
+    let dot_for = |pw: f32, ph: f32| {
+        let [cw, ch] = tui::CELL.map(|c| c as f32);
+        (1..=tui::MAX_DOT)
+            .rev()
+            .find(|&d| {
+                pw / (cw * d as f32) >= f32::from(LEAST[0])
+                    && ph / (ch * d as f32) >= f32::from(LEAST[1])
+            })
+            .unwrap_or(1)
+    };
+    assert_eq!(dot_for(1280.0, 680.0), 2, "1280x680 browser keeps dot=2");
+    assert_eq!(dot_for(1280.0, 720.0), 2, "1280x720 keeps dot=2");
+    assert_eq!(dot_for(1920.0, 1080.0), 3, "1920x1080 keeps dot=3");
+}
+
+/// Frame cost (`View::listen` + `View::draw` + `View::under`) stays cheap
+/// even in a dense 200+ bpm breakcore song.
+#[test]
+fn frame_draw_and_under_stay_cheap_in_dense_song() {
+    let seed = (57000..57100u64)
+        .find(|&s| {
+            compose::vau::piece("breakcore", s)
+                .ok()
+                .is_some_and(|p| p.score.chart.bpm.get() >= 200.0)
+        })
+        .expect("a 200+ bpm breakcore song");
+    let piece = compose::vau::piece("breakcore", seed).unwrap();
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "breakcore",
+            number: seed,
+        },
+        &piece,
+    ));
+    let mut view = View::new(Selection::Genre("breakcore"), page.clone());
+    let [cols, rows] = [106u16, 36];
+    let mut terminal = Terminal::new(TestBackend::new(cols, rows)).unwrap();
+    let px = |r: Rect| {
+        gpu::Rect::new(
+            f32::from(r.x) * 12.0,
+            f32::from(r.y) * 22.0,
+            f32::from(r.width) * 12.0,
+            f32::from(r.height) * 22.0,
+        )
+    };
+    let screen = gpu::Rect::new(0.0, 0.0, 1280.0, 800.0);
+    let start_bar = page
+        .sections
+        .iter()
+        .find(|s| s.role == compose::pattern::score::Role::Hard && s.from > 0.0)
+        .map_or(page.bars * 0.35, |s| s.from);
+    let bar_secs = (240.0 * page.meter / page.bpm.max(1.0)).max(0.01);
+    let mut times_us = Vec::with_capacity(180);
+    for f in 0..180usize {
+        view.bar = start_bar + (f as f64 / 60.0) / bar_secs;
+        let t0 = std::time::Instant::now();
+        view.listen(1.0 / 60.0);
+        terminal.draw(|fr| view.draw(fr)).unwrap();
+        let mut paint = gpu::Paint::new(screen, 2.0);
+        view.under(&px, &mut paint);
+        view.over(&px, &mut paint);
+        times_us.push(t0.elapsed().as_micros() as u64);
+    }
+    times_us.sort_unstable();
+    let mean_us = times_us.iter().sum::<u64>() as f64 / times_us.len() as f64;
+    let p95_us = times_us[times_us.len() * 95 / 100];
+    let max_us = *times_us.last().unwrap();
+    eprintln!(
+        "PERF dense breakcore {seed} ({:.0} bpm, {} lines, {} lits, {} beats): mean={mean_us:.0}us p95={p95_us}us max={max_us}us",
+        page.bpm,
+        page.lines.len(),
+        page.lits.len(),
+        page.beats.len(),
+    );
+    assert!(
+        mean_us < 5_000.0,
+        "frame too slow in dense song: mean={mean_us:.0}us (p95={p95_us}us)"
+    );
+}
+
+#[test]
+fn cli_parses_screenshot_contact_sheet_flags() {
+    let args = |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+    let shot = crate::parse(&args(
+        "--genre breakcore --bar 16 --frames 6 --every 0.5 --screenshot sheet.png",
+    ))
+    .unwrap();
+    assert_eq!(shot.job, crate::Job::Screenshot("sheet.png".into()));
+    assert_eq!(shot.frames, Some(6));
+    assert_eq!(shot.every, Some(0.5));
+    assert!(crate::parse(&args("--frames 0 --screenshot a.png")).is_err());
+    assert!(crate::parse(&args("--every 0 --screenshot a.png")).is_err());
+    assert!(crate::parse(&args("--frames 4 --headless 1")).is_err());
+}
+
+#[test]
+fn contact_sheet_composes_tiles_under_size_budget() {
+    let tile = |r: u8, g: u8, b: u8| -> (u32, u32, Vec<u8>) {
+        let mut rgba = Vec::with_capacity(640 * 400 * 4);
+        for _ in 0..640 * 400 {
+            rgba.extend_from_slice(&[r, g, b, 255]);
+        }
+        let png = window::png::encode(640, 400, &rgba).unwrap();
+        crate::decode_png(&png).unwrap()
+    };
+    let tiles = vec![
+        tile(200, 40, 40),
+        tile(40, 200, 40),
+        tile(40, 40, 200),
+        tile(200, 200, 40),
+        tile(200, 40, 200),
+        tile(40, 200, 200),
+    ];
+    let sheet_png = crate::compose_contact_sheet(&tiles).unwrap();
+    assert!(
+        sheet_png.len() < 3_800_000,
+        "contact sheet must stay under 3800 KB, got {} bytes",
+        sheet_png.len()
+    );
+    let (w, h, rgba) = crate::decode_png(&sheet_png).unwrap();
+    assert!(w > 0 && h > 0 && rgba.len() == w as usize * h as usize * 4);
 }
