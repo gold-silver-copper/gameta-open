@@ -69,18 +69,19 @@
 ; its own way each time round. Elsewhere it is left as it is.
 (op develop ('kind 'how 'm) here
   (let n (the bars here))
+  (let eased-how '(eased ,how))
   (if (is kind 'build)
-    (step '(on ,(- n 4) ,(- n 3) ,how
-            (on ,(- n 2) ,(- n 3/2) ,how
-            (on ,(- n 1) ,(- n 3/4) ,how
-            (on ,(- n 1/4) ,(- n 1/8) ,how ,m)))) here)
+    (step '(on ,(- n 4) ,(- n 3) ,eased-how
+            (on ,(- n 2) ,(- n 3/2) ,eased-how
+            (on ,(- n 1) ,(- n 3/4) ,eased-how
+            (on ,(- n 1/4) ,(- n 1/8) ,eased-how ,m)))) here)
   (if (is kind 'switch)
-    (step '(on ,(- (floor (/ n 2)) 1/2) ,(floor (/ n 2)) ,how
-            (on ,(- n 1) ,n ,how ,m)) here)
+    (step '(on ,(- (floor (/ n 2)) 1/2) ,(floor (/ n 2)) ,eased-how
+            (on ,(- n 1) ,n ,eased-how ,m)) here)
   (if (is kind 'finale)
-    (step '(where "................|................|................|........x-------" ,how ,m) here)
+    (step '(where "................|................|................|........x-------" ,eased-how ,m) here)
   (if (is kind 'assault)
-    (step '(where ,(pick "x---....x-..x-x-|....x---..x-x---" "..x-x-....x---..|x-x-..x-....x-x-" "x-..x-..x-..x---|........x-x-x-x-") ,how ,m) here)
+    (step '(where ,(pick "x---....x-..x-x-|....x---..x-x---" "..x-x-....x---..|x-x-..x-....x-x-" "x-..x-..x-..x---|........x-x-x-x-") ,eased-how ,m) here)
     (eval m here))))))
 ; The hearing of `m` as far into the song as this is: plainly the first
 ; two times, then by the song's order of changes (the editor's
@@ -96,7 +97,9 @@
 ; The editor cuts the drums as the scene asks: in a build, a switch and a
 ; finale the world's own gesture is placed over its ordinary cutting; an
 ; assault is the editor's alone, since there the band answers each kind of
-; cut; a relief is let be; a tape ending unwinds.
+; cut; a relief is let be; a tape ending unwinds. Two songs in three play an
+; assault on a copy: the break as it was cut, printed on worse tape, and
+; that cut again.
 (op scene-drums (kind how d edit) here
   (if (is d 0) '(lines)
   (if (is kind 'open)
@@ -106,8 +109,9 @@
     (if (is how 'tape) '(lines (drums (unwinding ,d)))
       '(lines (drums (cut-up cutting ,d)))))
   (if (is kind 'relief) '(lines (drums ,d))
+  (if (is kind 'assault) '(lines (drums (cut-up cutting ,(pick d '(dub ,(pick 0.5 0.7 0.9) (cuts cutting ,d)) '(dub ,(pick 0.6 0.8) (cuts cutting ,d))))))
   (if (scene-cut-here kind) '(lines (drums (develop ,kind ,edit (cuts cutting ,d))))
-    '(lines (drums (cut-up cutting ,d)))))))))
+    '(lines (drums (cut-up cutting ,d))))))))))
 ; The kinds of scene the world's own cut is placed in.
 (op scene-cut-here (kind) here
   (if (is kind 'build) 1 (if (is kind 'switch) 1 (is kind 'finale))))

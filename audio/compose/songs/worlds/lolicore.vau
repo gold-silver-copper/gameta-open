@@ -23,13 +23,6 @@
     (hats ,(pick "xxxxxxxxxxxxxxxx" "X-x-X-x-X-x-X-x-|xxxxxxxxxxxxxxxx" "x-xx-xx-x-xx-xx-" "X-xxX-xxX-xxX-xx"))
     (open ,(pick "--x---x---x---x-" "------x-------x-" "--x-------x-----"))))
 
-(op lolicore-hyper-stomp () here
-  '(grid
-    (kick ,(kicks (pick 5 6) 'back))
-    (snare ,(snares 'back))
-    (clap ,(pick "----X-------X---" "----X-------X-x-"))
-    (hats ,(pick "xxxxxxxxxxxxxxxx" "x-xx-xx-x-xx-xx-"))))
-
 ; Rapid bright hook: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
 (op lolicore-theme () here
   (let a (pick '(notes (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1/2) (4 1/2) (5 1) (6 1) (5 1) (4 2))
@@ -49,6 +42,20 @@
                '(notes (4 1/2) (5 1/2) (6 1/2) (7 1/2) (9 2 hard) (7 1/2) (6 1/2) (5 1) (,end 2))))
   '(tune ,@a ,@b ,@a ,@c))
 
+; Dragging half as fast under the same hats.
+(op lolicore-drag-pat () here
+  '(grid
+    (kick ,(kicks (pick 2 3) 'half))
+    (snare ,(snares 'half))
+    (hats "x-x-x-x-x-x-x-x-")))
+
+; Feet and hands all over the bar.
+(op lolicore-rush-pat () here
+  '(grid
+    (kick ,(kicks (pick 7 8) 'back))
+    (snare ,(pick "--x-X-x---x-X-xx" "x-x-X-x-x-x-X-x-" "xxxxX---xxxxX---"))
+    (hats "xxxxxxxxxxxxxxxx")))
+
 (op themes () here
   (let way (progress))
   (let way2 (progress other))
@@ -62,7 +69,8 @@
     (phrase deep (pulse ,bpat (bottom (low (low way)))))
     (phrase other-deep (pulse ,bpat (bottom (low (low other-way)))))
     (phrase lolicore-groove (reel ,(pick 154 160 166) 0.15 ,(lolicore-hyper-kit)))
-    (phrase lolicore-stomp (reel ,(pick 158 164 170) 0.2 ,(lolicore-hyper-stomp)))))
+    (phrase lolicore-stomp (reel ,(pick 158 164 170) 0.2 ,(lolicore-drag-pat)))
+    (phrase lolicore-rush (reel ,(pick 158 164 170) 0.2 ,(lolicore-rush-pat)))))
 
 (op a-band (bpm) here
   '(players
@@ -80,11 +88,16 @@
 ; The bass hears what is done to the drums' tape, and answers each kind of cut.
 (op lolicore-sub () here '(sub-under drums (loop deep)))
 
+; Three hard jobs, three ways of drumming: a switch is another drummer, half
+; as fast; an assault a rush; the finale the first break home.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
-  (if (is kind 'assault) '(loop lolicore-stomp)
-    '(loop lolicore-groove)))))
+  (if (is kind 'switch) '(loop lolicore-stomp)
+  (if (is kind 'assault) '(loop lolicore-rush)
+  (if (is kind 'relief) '(half-time (loop lolicore-stomp))
+  (if (is kind 'bridge) '(loop lolicore-groove)
+    '(loop lolicore-groove))))))))
 
 (op lolicore-arp () here
   (pick '(loop (arp 1/4 way))
@@ -101,11 +114,11 @@
       '(lines (lead (loop (high theme))))
       '(lines (lead (loop (high theme))) (keys ,(lolicore-arp)) (pad ,(lolicore-sparkle))))
   (if (is kind 'ride)
-    '(lines (bass (loop deep)) (lead (loop (developing changing 1 8 theme))) (keys ,(lolicore-arp)))
+    '(lines (bass (loop deep)) (lead (loop (developed 8 theme))) (keys ,(lolicore-arp)))
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(lolicore-arp)) (pad (moving 0.6 (loop (high way)))))
   (if (is kind 'switch)
-    '(lines (bass ,(lolicore-sub)) (lead (loop theme)) (keys ,(lolicore-arp)))
+    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (lead (loop theme)) (keys (band-under drums ,(lolicore-arp))))
   (if (is kind 'assault)
     '(lines (bass ,(lolicore-sub)) (kick (kick-under drums four (low (low (roots way))))) (lead (band-under drums (loop (double-time (high theme))))))
   (if (is kind 'relief)
@@ -128,49 +141,32 @@
   (if (is kind 'switch) (lolicore-cut-of 37 '(ways staircase (again 1/16) (stutter 4) (roll 6 0.82 0)))
     (lolicore-cut-of 53 '(ways (roll 6 0.85 0) cycle backwards (again 1/16)))))))
 
-; Compositional form: hook first straight into high energy, drawn middle and climax arcs.
-(op lolicore-act1 () here
-  (pick
-    '(part (scene switch plain ,(between 14 18))
-           (scene ride plain ,(between 11 15))
-           (scene build plain ,(between 6 8)))
-    '(part (scene switch plain ,(between 14 18))
-           (scene assault plain ,(between 15 19)))
-    '(part (scene switch plain ,(between 14 18))
-           (scene build plain ,(between 6 8))
-           (scene assault plain ,(between 15 19)))
-    '(part (scene ride plain ,(between 11 15))
-           (scene switch plain ,(between 14 18)))))
-
-(op lolicore-mid () here
-  (pick
-    '(part (scene relief plain ,(between 8 11)))
-    '(part (scene ride plain ,(between 11 14))
-           (scene relief plain ,(between 8 11)))
-    '(part (scene relief plain ,(between 8 11))
-           (scene ride plain ,(between 11 15)))
-    '(part)))
-
-(op lolicore-act2 () here
-  (pick
-    '(part (scene build plain ,(between 6 8))
-           (scene finale plain ,(between 16 22)))
-    '(part (scene ride plain ,(between 11 14))
-           (scene finale plain ,(between 16 22)))
-    '(part (scene assault plain ,(between 14 18))
-           (scene finale plain ,(between 16 22)))
-    '(part (scene switch plain ,(between 14 18))
-           (scene build plain ,(between 6 8))
-           (scene finale plain ,(between 16 22)))))
+; Compositional form: the hook first, straight in.
+; Soon a first drop, and air right after it; then the other kind of drop,
+; one way or another, a bridge, and the break home.
+(op lolicore-way-in () here
+  (pick '(part (scene ride plain ,(between 9 12)))
+        '(part (scene ride plain ,(between 9 12)) (scene build plain ,(between 6 8)))
+        '(part (scene build plain ,(between 6 8)))))
 
 (op form () here
-  (let open-how (pick 'alone 'cold 'cold))
-  (let br-how (pick 'back 'back 'gone))
-  (let end-how (pick 'cut 'alone 'tape))
+  (let first (pick 'switch 'assault))
+  (let second (if (is first 'switch) 'assault 'switch))
+  (let back-up (pick '(part (scene build plain ,(between 6 8)))
+                     '(part (scene ride plain ,(between 9 12)))
+                     '(part (scene ride plain ,(between 9 12)) (scene build plain ,(between 6 8)))))
+  (let last-way (pick '(part (scene build plain ,(between 6 8)))
+                      '(part (scene ,(pick 'switch 'assault) plain ,(between 14 18)))
+                      '(part (scene relief plain ,(between 9 12)) (scene build plain ,(between 6 8)))
+                      '(part)))
   '(scenes
-    (scene open ,open-how ,(between 7 10))
-    ,@(lolicore-act1)
-    ,@(lolicore-mid)
-    (scene bridge ,br-how ,(between 12 16))
-    ,@(lolicore-act2)
-    (scene close ,end-how ,(between 7 10))))
+    (scene open ,(pick 'alone 'cold 'cold) ,(between 6 9))
+    ,@(lolicore-way-in)
+    (scene ,first plain ,(between 13 17))
+    (scene relief plain ,(between 9 12))
+    ,@back-up
+    (scene ,second plain ,(between 14 18))
+    (scene bridge ,(pick 'back 'back 'gone) ,(between 11 15))
+    ,@last-way
+    (scene finale plain ,(between 18 24))
+    (scene close ,(pick 'cut 'alone 'tape) ,(between 6 10))))

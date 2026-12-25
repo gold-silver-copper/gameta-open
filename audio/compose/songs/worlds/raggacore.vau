@@ -67,6 +67,13 @@
                '(notes (4 1) (5 1) (6 1/2) (7 1/2) (8 2 hard) (5 1) (,end 2))))
   '(tune ,@a ,@b ,@a ,@c))
 
+; Feet and hands all over the bar.
+(op raggacore-rush-pat () here
+  '(grid
+    (kick ,(kicks (pick 6 7) 'back))
+    (snare ,(pick "--x-X-xx--x-X-xx" "x--xX--xx--xX-x-" "xx--X-x-xx--X-xx"))
+    (ride "x-xxx-xxx-xxx-xx")))
+
 (op themes () here
   (let way (progress))
   (let way2 (progress other))
@@ -80,7 +87,8 @@
     (phrase deep (pulse ,bpat (bottom (low (low (low way))))))
     (phrase other-deep (pulse ,bpat (bottom (low (low (low other-way))))))
     (phrase raggacore-groove (reel ,(pick 134 138 142) 0.4 ,(raggacore-amen)))
-    (phrase raggacore-stomp (reel ,(pick 130 134 138) 0.45 ,(raggacore-steppers)))))
+    (phrase raggacore-stomp (reel ,(pick 130 134 138) 0.45 ,(raggacore-steppers)))
+    (phrase raggacore-rush (reel ,(pick 130 134 138) 0.45 ,(raggacore-rush-pat)))))
 
 (op a-band (bpm) here
   '(players
@@ -97,13 +105,16 @@
 ; The bass hears what is done to the drums' tape, and answers each kind of cut.
 (op raggacore-sub () here '(sub-under drums (loop deep)))
 
+; Three hard jobs, three ways of drumming: a switch is another drummer, half
+; as fast; an assault a rush; the finale the first break home.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop raggacore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop raggacore-groove))
-  (if (is kind 'assault) '(loop raggacore-groove)
-  (if (is kind 'relief) '(loop raggacore-stomp)
+  (if (is kind 'switch) '(loop raggacore-stomp)
+  (if (is kind 'assault) '(loop raggacore-rush)
+  (if (is kind 'relief) '(half-time (loop raggacore-stomp))
   (if (is kind 'bridge) '(loop raggacore-stomp)
-    '(loop raggacore-groove)))))))
+    '(loop raggacore-groove))))))))
 
 (op raggacore-skank () here
   '(loop (pulse ,(raggacore-skank-pat) way)))
@@ -123,9 +134,9 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(raggacore-skank)) (pad (moving 0.6 (loop (low way)))))
   (if (is kind 'switch)
-    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)) (lead (loop theme)))
+    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (keys ,(raggacore-skank)) (lead (loop theme)))
   (if (is kind 'assault)
-    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)))
+    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (pulse (struck snare (their drums)) (loop way)))))
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (keys ,(raggacore-skank)) (pad (far (loop (low way)))))
   (if (is kind 'bridge)
@@ -146,50 +157,32 @@
   (if (is kind 'switch) (raggacore-cut-of 37 '(ways threes (again 3/16) backwards (stutter 6)))
     (raggacore-cut-of 53 '(ways threes (roll 6 0.82 0) backwards (again 3/16)))))))
 
-; Compositional form: drawn dub-core opening, dub relief drop, bridge, and second-act clash.
-(op raggacore-act1 () here
-  (pick
-    '(part (scene ride plain ,(between 14 18))
-           (scene build plain ,(between 6 8))
-           (scene switch plain ,(between 16 20)))
-    '(part (scene ride plain ,(between 14 18))
-           (scene switch plain ,(between 16 20)))
-    '(part (scene ride plain ,(between 14 18))
-           (scene build plain ,(between 6 8))
-           (scene assault plain ,(between 16 20)))
-    '(part (scene switch plain ,(between 14 18))
-           (scene ride plain ,(between 14 18)))))
-
-(op raggacore-mid () here
-  (pick
-    '(part (scene relief plain ,(between 11 15))
-           (scene assault plain ,(between 15 19)))
-    '(part (scene relief plain ,(between 11 15))
-           (scene build plain ,(between 6 8))
-           (scene assault plain ,(between 15 19)))
-    '(part (scene relief plain ,(between 12 16)))))
-
-(op raggacore-act2 () here
-  (pick
-    '(part (scene build plain ,(between 6 8))
-           (scene finale plain ,(between 16 20)))
-    '(part (scene switch plain ,(between 15 19))
-           (scene finale plain ,(between 16 20)))
-    '(part (scene assault plain ,(between 15 19))
-           (scene relief plain ,(between 10 13))
-           (scene finale plain ,(between 16 20)))
-    '(part (scene build plain ,(between 6 8))
-           (scene assault plain ,(between 14 18))
-           (scene finale plain ,(between 16 20)))))
+; Compositional form: a dub opening, a drop, dub again, a clash.
+; Soon a first drop, and air right after it; then the other kind of drop,
+; one way or another, a bridge, and the break home.
+(op raggacore-way-in () here
+  (pick '(part (scene ride plain ,(between 13 16)))
+        '(part (scene ride plain ,(between 13 16)) (scene build plain ,(between 6 8)))
+        '(part (scene build plain ,(between 6 8)))))
 
 (op form () here
-  (let open-how (pick 'alone 'fade 'cold))
-  (let br-how (pick 'back 'back 'gone))
-  (let end-how (pick 'tape 'fade 'alone))
+  (let first (pick 'switch 'assault))
+  (let second (if (is first 'switch) 'assault 'switch))
+  (let back-up (pick '(part (scene build plain ,(between 6 8)))
+                     '(part (scene ride plain ,(between 13 16)))
+                     '(part (scene ride plain ,(between 13 16)) (scene build plain ,(between 6 8)))))
+  (let last-way (pick '(part (scene build plain ,(between 6 8)))
+                      '(part (scene ,(pick 'switch 'assault) plain ,(between 15 19)))
+                      '(part (scene relief plain ,(between 11 15)) (scene build plain ,(between 6 8)))
+                      '(part)))
   '(scenes
-    (scene open ,open-how ,(between 9 12))
-    ,@(raggacore-act1)
-    ,@(raggacore-mid)
-    (scene bridge ,br-how ,(between 14 18))
-    ,@(raggacore-act2)
-    (scene close ,end-how ,(between 9 12))))
+    (scene open ,(pick 'alone 'fade 'cold) ,(between 8 12))
+    ,@(raggacore-way-in)
+    (scene ,first plain ,(between 14 18))
+    (scene relief plain ,(between 11 15))
+    ,@back-up
+    (scene ,second plain ,(between 15 19))
+    (scene bridge ,(pick 'back 'back 'gone) ,(between 13 17))
+    ,@last-way
+    (scene finale plain ,(between 17 22))
+    (scene close ,(pick 'tape 'fade 'alone 'cut) ,(between 8 12))))

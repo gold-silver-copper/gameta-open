@@ -57,6 +57,13 @@
                '(notes (3 1/2) (4 1/2) (5 1) (7 2 hard) (5 2) (,end 2))))
   '(tune ,@a ,@b ,@a ,@c))
 
+; Feet and hands all over the bar.
+(op neurofunk-rush-pat () here
+  '(grid
+    (kick ,(kicks (pick 5 6) 'back))
+    (snare ,(pick "----X--xx-x-X-x-" "x---X-x---xxX--x" "--xxX---x-x-X-xx"))
+    (hats "xxxxxxxxxxxxxxxx")))
+
 (op themes () here
   (let way (progress slow open))
   (let way2 (progress slow open other))
@@ -70,7 +77,8 @@
     (phrase deep (bend ,(pick -12 -7 -5) (pulse ,bpat (roots (low (low (low way)))))))
     (phrase other-deep (bend ,(pick -12 -7 -5) (pulse ,bpat (roots (low (low (low other-way)))))))
     (phrase neurofunk-groove (reel song-bpm 0.15 ,(neurofunk-kit-pat)))
-    (phrase neurofunk-stomp (reel song-bpm 0.2 ,(neurofunk-stomp-pat)))))
+    (phrase neurofunk-stomp (reel song-bpm 0.2 ,(neurofunk-stomp-pat)))
+    (phrase neurofunk-rush (reel song-bpm 0.2 ,(neurofunk-rush-pat)))))
 
 (op a-band (bpm) here
   '(players
@@ -86,12 +94,16 @@
 ; The bass hears what is done to the drums' tape, and answers each kind of cut.
 (op neurofunk-sub () here '(sub-under drums (loop deep)))
 
+; Three hard jobs, three ways of drumming: a switch is another drummer, half
+; as fast; an assault a rush; the finale the first break home.
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop neurofunk-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop neurofunk-groove))
-  (if (is kind 'assault) '(loop neurofunk-stomp)
-  (if (is kind 'relief) '(loop neurofunk-stomp)
-    '(loop neurofunk-groove))))))
+  (if (is kind 'switch) '(loop neurofunk-stomp)
+  (if (is kind 'assault) '(loop neurofunk-rush)
+  (if (is kind 'relief) '(half-time (loop neurofunk-stomp))
+  (if (is kind 'bridge) '(loop neurofunk-stomp)
+    '(loop neurofunk-groove))))))))
 
 (op neurofunk-reese () here
   '(loop (pulse ,(neurofunk-reese-pat) (roots (low (low way))))))
@@ -111,9 +123,9 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(neurofunk-reese)) (pad (moving 0.5 (loop (low way)))))
   (if (is kind 'switch)
-    '(lines (bass ,(neurofunk-sub)) (keys (bend -5 ,(neurofunk-reese))) (lead ,(neurofunk-sparse-call)))
+    '(lines (bass (sub-under drums (loop (pulse "X---------------" deep)))) (keys (band-under drums (bend -5 ,(neurofunk-reese)))) (lead ,(neurofunk-sparse-call)))
   (if (is kind 'assault)
-    '(lines (bass ,(neurofunk-sub)) (keys (bend -12 ,(neurofunk-reese))))
+    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (pulse (struck snare (their drums)) (loop (roots (low (low way))))))))
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))) (lead (far (take 4 theme))))
   (if (is kind 'bridge)
@@ -134,51 +146,32 @@
   (if (is kind 'switch) (neurofunk-cut-of 37 '(ways (again 1/16) (gate 4 1/2) backwards (stutter 4)))
     (neurofunk-cut-of 53 '(ways (again 1/8) backwards (stutter 4) (again 1/16)))))))
 
-; Compositional form: drawn opening arc, optional breather, bridge, drawn second-act escalation.
-(op neurofunk-act1 () here
-  (pick
-    '(part (scene ride plain ,(between 16 22))
-           (scene build plain ,(between 9 11))
-           (scene switch plain ,(between 20 26)))
-    '(part (scene ride plain ,(between 18 24))
-           (scene build plain ,(between 9 11))
-           (scene assault plain ,(between 20 26)))
-    '(part (scene build plain ,(between 9 11))
-           (scene switch plain ,(between 20 24))
-           (scene ride plain ,(between 16 20)))
-    '(part (scene ride plain ,(between 18 22))
-           (scene switch plain ,(between 22 26)))))
-
-(op neurofunk-mid () here
-  (pick
-    '(part (scene relief plain ,(between 13 17)))
-    '(part (scene relief plain ,(between 12 15)) (scene ride plain ,(between 14 18)))
-    '(part)))
-
-(op neurofunk-act2 () here
-  (pick
-    '(part (scene build plain ,(between 9 11))
-           (scene assault plain ,(between 22 26))
-           (scene finale plain ,(between 18 22)))
-    '(part (scene assault plain ,(between 22 26))
-           (scene relief plain ,(between 12 16))
-           (scene finale plain ,(between 20 24)))
-    '(part (scene switch plain ,(between 20 24))
-           (scene assault plain ,(between 20 24))
-           (scene finale plain ,(between 18 22)))
-    '(part (scene build plain ,(between 9 11))
-           (scene switch plain ,(between 20 24))
-           (scene assault plain ,(between 18 22))
-           (scene finale plain ,(between 18 22)))))
+; Compositional form: the bass first, exact.
+; Soon a first drop, and air right after it; then the other kind of drop,
+; one way or another, a bridge, and the break home.
+(op neurofunk-way-in () here
+  (pick '(part (scene ride plain ,(between 14 17)))
+        '(part (scene ride plain ,(between 14 17)) (scene build plain ,(between 8 10)))
+        '(part (scene build plain ,(between 8 10)))))
 
 (op form () here
-  (let open-how (pick 'alone 'fade 'fade))
-  (let br-how (pick 'back 'back 'gone))
-  (let end-how (pick 'fade 'tape 'alone))
+  (let first (pick 'switch 'assault))
+  (let second (if (is first 'switch) 'assault 'switch))
+  (let back-up (pick '(part (scene build plain ,(between 8 10)))
+                     '(part (scene ride plain ,(between 14 17)))
+                     '(part (scene ride plain ,(between 14 17)) (scene build plain ,(between 8 10)))))
+  (let last-way (pick '(part (scene build plain ,(between 8 10)))
+                      '(part (scene ,(pick 'switch 'assault) plain ,(between 18 22)))
+                      '(part (scene relief plain ,(between 12 15)) (scene build plain ,(between 8 10)))
+                      '(part)))
   '(scenes
-    (scene open ,open-how ,(between 12 16))
-    ,@(neurofunk-act1)
-    ,@(neurofunk-mid)
-    (scene bridge ,br-how ,(between 16 22))
-    ,@(neurofunk-act2)
-    (scene close ,end-how ,(between 12 15))))
+    (scene open ,(pick 'alone 'fade 'fade) ,(between 10 14))
+    ,@(neurofunk-way-in)
+    (scene ,first plain ,(between 16 20))
+    (scene relief plain ,(between 12 15))
+    ,@back-up
+    (scene ,second plain ,(between 18 22))
+    (scene bridge ,(pick 'back 'back 'gone) ,(between 14 18))
+    ,@last-way
+    (scene finale plain ,(between 18 24))
+    (scene close ,(pick 'fade 'tape 'alone 'cut) ,(between 11 14))))

@@ -175,6 +175,14 @@ const PRIMS: &[(&str, Prim)] = &[
     ("but-last", |ev, c, x, h| {
         part_of(ev, c, x, h, |l| l.get(..l.len().saturating_sub(1)))
     }),
+    // (A call's own word: `(called '(roll 4 1))` is `roll`.)
+    ("called", |ev, c, x, h| {
+        let list = items(ev, c, x, h)?;
+        match list.list().and_then(<[Node]>::first) {
+            Some(word) => Ok(Value::Code(word.clone())),
+            None => c.fault("nothing is called there"),
+        }
+    }),
     ("nth", nth),
     ("count", count),
     ("override", override_lines),
@@ -2510,14 +2518,8 @@ enum Source {
     Cut(Music),
 }
 
-/// The take an expression names: played once, cold, and kept.
-fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
-    match source_of(ev, node, here)? {
-        Source::Take(t) => Ok(t),
-        Source::Cut(_) => node.fault("this is on tape already"),
-    }
-}
-
+/// The take an expression names, played once, cold, and kept; or the tape
+/// it cuts.
 fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     // (Played as hard as the section asks: gently, well, or flat out. Each
     // is its own take, for a drum struck softly is not a loud one turned
