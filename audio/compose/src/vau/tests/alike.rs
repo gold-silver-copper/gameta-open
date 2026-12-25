@@ -157,3 +157,186 @@ fn different_genres_do_not_all_answer_a_repeated_cell_the_same_way() {
         "same turns after a repeated cell (genre, chance, songs): {excess:?}"
     );
 }
+
+#[test]
+#[ignore]
+fn heard_player_audit() {
+    use crate::pattern::score::{Part, Voiced};
+    use crate::vau::{music::What, play};
+    use synth::instruments::node;
+    for g in vau::GENRES {
+        for n in 61000..61040 {
+            let style = vau::style(g, n).unwrap();
+            let tag = format!("{style} {n}");
+            let page = vau::page(g, n).unwrap();
+            let song = vau::song("book", &page, vau::shelf).unwrap();
+            play::REACHED.lock().unwrap().clear();
+            play::MOVED.lock().unwrap().clear();
+            let (score, said) = play::score(&song).unwrap();
+            if !said.is_empty() {
+                println!("said {tag} {said:?}");
+            }
+            for x in play::MOVED.lock().unwrap().iter() {
+                println!("moved {tag} {x}");
+            }
+            let get = |name: &str| {
+                let p = song.players.iter().find(|p| &*p.name == name).unwrap();
+                let line = page.lines().nth(p.at.line as usize - 1).unwrap();
+                let inst = line.split_whitespace().nth(1).unwrap_or("?");
+                format!("{tag} {name} {inst}")
+            };
+            for (name, r, low, line) in play::REACHED.lock().unwrap().iter() {
+                let played = play::gathered(line, *r, *low);
+                let mut changed = Vec::new();
+                let mut out = Vec::new();
+                for (&(at, _, p), to) in line.iter().zip(played) {
+                    let item = (at.to_f64(), p, to);
+                    if p < r.0 || p > r.1 {
+                        out.push(item);
+                    }
+                    if p != to {
+                        changed.push(item);
+                    }
+                }
+                if !changed.is_empty() {
+                    println!(
+                        "fold {} {r:?} n={} out={} changed={} {:?} {:?}",
+                        get(name),
+                        line.len(),
+                        out.len(),
+                        changed.len(),
+                        out.first(),
+                        changed.first()
+                    );
+                }
+            }
+            for p in &song.players {
+                let tag = get(&p.name);
+                let mut notes = Vec::new();
+                let mut tape = Vec::new();
+                for e in song
+                    .music
+                    .events
+                    .iter()
+                    .filter(|e| e.part.as_ref() == Some(&p.name))
+                {
+                    match &e.what {
+                        What::Note { pitch, .. } => {
+                            notes.push((e.at.to_f64(), e.len.to_f64(), *pitch))
+                        }
+                        What::Read(r) => {
+                            if tape.is_empty() {
+                                tape.push((e.at.to_f64(), r.reel.name.to_string()));
+                            }
+                        }
+                        _ => (),
+                    }
+                }
+                if !tape.is_empty() {
+                    println!(
+                        "tape {tag} {} {}",
+                        tape[0].0,
+                        tape[0].1.chars().take(55).collect::<String>()
+                    );
+                }
+                if notes.is_empty() {
+                    continue;
+                }
+                let mut parts = Vec::new();
+                let mut bends = Vec::new();
+                for (name, part) in score
+                    .parts()
+                    .iter()
+                    .filter(|(name, _)| name.split_whitespace().next() == Some(&*p.name))
+                {
+                    let mut count = 0;
+                    match part {
+                        Part::Voiced { voice, .. } => {
+                            count = voice.placed().len();
+                            if let Some(b) = voice.any().downcast_ref::<Voiced<node::Band>>() {
+                                for x in &b.notes {
+                                    if let Some(gl) = x.v.glide {
+                                        bends.push((x.at.to_f64(), x.len.to_f64(), gl.to()));
+                                    }
+                                }
+                            }
+                        }
+                        Part::Guitars(b) => {
+                            count = b.notes.len();
+                            for x in &b.notes {
+                                if let Some(gl) = x.v.glide {
+                                    bends.push((x.at.to_f64(), x.len.to_f64(), gl.to()));
+                                }
+                            }
+                        }
+                        Part::Wobble(b) => {
+                            count = b.notes.len();
+                            for x in &b.notes {
+                                if let Some(gl) = x.v.glide {
+                                    bends.push((x.at.to_f64(), x.len.to_f64(), gl.to()));
+                                }
+                            }
+                        }
+                        Part::Pads(b) => count = b.notes.len(),
+                        _ => (),
+                    }
+                    parts.push((*name, count));
+                }
+                notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let chord = notes.array_windows().find(|[a, b]| a.0 == b.0);
+                println!(
+                    "seat {tag} {} {:?} {parts:?} chord={chord:?} bend={} {:?}",
+                    notes.len(),
+                    notes.first(),
+                    bends.len(),
+                    bends.first()
+                );
+            }
+            for (k, key) in ["bend", "accent", "short", "joined"].iter().enumerate() {
+                let mut erased = song.clone();
+                let mut seen = BTreeMap::<_, Vec<_>>::new();
+                for e in &mut erased.music.events {
+                    if let What::Note {
+                        pitch,
+                        bend,
+                        accent,
+                        short,
+                        joined,
+                        ..
+                    } = &mut e.what
+                    {
+                        let on = match k {
+                            0 => std::mem::take(bend) != 0.,
+                            1 => std::mem::take(accent),
+                            2 => std::mem::take(short),
+                            _ => std::mem::take(joined),
+                        };
+                        if on && let Some(name) = &e.part {
+                            seen.entry(name.clone())
+                                .or_default()
+                                .push((e.at.to_f64(), *pitch));
+                        }
+                    }
+                }
+                if seen.is_empty() {
+                    continue;
+                }
+                let clean = play::score(&erased).unwrap().0;
+                for (name, notes) in seen {
+                    let different = score
+                        .parts()
+                        .iter()
+                        .zip(clean.parts())
+                        .any(|(a, b)| a.0.split_whitespace().next() == Some(&*name) && a != b);
+                    println!(
+                        "gesture {} {key} {} {:?} changed={different}",
+                        get(&name),
+                        notes.len(),
+                        notes.first()
+                    );
+                }
+            }
+        }
+    }
+    panic!("audit");
+}
