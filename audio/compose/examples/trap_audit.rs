@@ -12,8 +12,9 @@ use synth::instruments::node::Drum;
 const STYLES: [&str; 5] = ["atlanta", "ukdrill", "phonk", "pluggnb", "rage"];
 
 fn phrase_line(page: &str, name: &str) -> String {
-    let key = format!("(phrase {name} ");
-    let Some(i) = page.find(&key) else {
+    let key1 = format!("(phrase {name} ");
+    let key2 = format!("(phrase {name}\n");
+    let Some(i) = page.find(&key1).or_else(|| page.find(&key2)) else {
         return "-".into();
     };
     let rest = &page[i..];
@@ -287,6 +288,11 @@ struct StyleStats {
     close_fade: usize,
     lead_rest_sum: f64,
     lead_rest_min: f64,
+    hook_rhythms: BTreeMap<String, usize>,
+    bass_rhythms: BTreeMap<String, usize>,
+    bass_min_pitch: i32,
+    bass_max_pitch: i32,
+    odd_drum_hits_sum: usize,
 }
 
 fn parse_way_chords(way: &str) -> Vec<i64> {
@@ -389,6 +395,7 @@ fn summary(from: u64, to: u64) -> Result<(), String> {
     for st in STYLES {
         let mut ss = StyleStats::default();
         ss.lead_rest_min = 1.0;
+        ss.bass_min_pitch = 127;
         by_style.insert(st.to_owned(), ss);
     }
     let mut refused = 0usize;
@@ -435,6 +442,50 @@ fn summary(from: u64, to: u64) -> Result<(), String> {
         st.hook_shapes.insert(shape);
         *st.peak_bars.entry(pk).or_default() += 1;
 
+        // Capture first 4 bars of lead rhythm & low808 rhythm in full sections (uniqueness audit).
+        let mut got_lead_r = false;
+        let mut got_bass_r = false;
+        for e in &s.music.events {
+            let What::Section { role, .. } = &e.what else {
+                continue;
+            };
+            if &**role != "full" {
+                continue;
+            }
+            let a = e.at.floor() as usize;
+            let b = (e.at.plus(e.len).map(|q| q.floor() as usize).unwrap_or(a)).min(a + 4);
+            if !got_lead_r {
+                let sig: Vec<String> = (a..b)
+                    .map(|bar| {
+                        notes_in_bar(&s, bar, "lead")
+                            .iter()
+                            .map(|&(bt, _, d, _)| format!("{}:{}", fmt_q(bt), fmt_q(d)))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .collect();
+                if sig.iter().any(|x| !x.is_empty()) {
+                    *st.hook_rhythms.entry(sig.join("|")).or_default() += 1;
+                    got_lead_r = true;
+                }
+            }
+            if !got_bass_r {
+                let sig: Vec<String> = (a..b)
+                    .map(|bar| {
+                        notes_in_bar(&s, bar, "low808")
+                            .iter()
+                            .map(|&(bt, _, d, _)| format!("{}:{}", fmt_q(bt), fmt_q(d)))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .collect();
+                if sig.iter().any(|x| !x.is_empty()) {
+                    *st.bass_rhythms.entry(sig.join("|")).or_default() += 1;
+                    got_bass_r = true;
+                }
+            }
+        }
+
         // Collect sections
         let mut secs: Vec<(usize, usize, String)> = Vec::new();
         for e in &s.music.events {
@@ -459,11 +510,35 @@ fn summary(from: u64, to: u64) -> Result<(), String> {
             let len = b - a;
             for bar in a..b {
                 for &(_, p, _, bend) in &notes_in_bar(&s, bar, "low808") {
-                    bass_pitches.insert(p.round() as i32);
+                    let pi = p.round() as i32;
+                    bass_pitches.insert(pi);
+                    if pi < st.bass_min_pitch {
+                        st.bass_min_pitch = pi;
+                    }
+                    if pi > st.bass_max_pitch {
+                        st.bass_max_pitch = pi;
+                    }
                     if bend.abs() >= 0.5 {
                         song_bends += 1;
                     }
                 }
+                let hg = drum_grid_for_bar(
+                    &s,
+                    bar,
+                    &[
+                        Drum::Hat,
+                        Drum::OpenHat,
+                        Drum::Kick,
+                        Drum::Snare,
+                        Drum::Clap,
+                    ],
+                    true,
+                );
+                st.odd_drum_hits_sum += hg
+                    .chars()
+                    .enumerate()
+                    .filter(|&(i, c)| i % 2 == 1 && c != '-')
+                    .count();
             }
             if len >= 4 {
                 let b1 = notes_in_bar(&s, a, "low808");
@@ -623,16 +698,24 @@ fn summary(from: u64, to: u64) -> Result<(), String> {
         };
         let n = st.n.max(1);
         let f = st.full_sections.max(1);
+        let top_hook_r = st.hook_rhythms.values().copied().max().unwrap_or(0);
+        let top_bass_r = st.bass_rhythms.values().copied().max().unwrap_or(0);
         println!(
-            "{st_name:<8} n={:>2} | c1={:.2} altHome={:>2}/{:>2} | hookShapes={:>2} peaks={:?} | 808bends/song={:.1} 808pitches={:.1} b4turn={}/{} | hat4={}/{} hat8={}/{} kick4={}/{} kick8={}/{} | d2Hook={}/{} d2Drums={}/{} finRhy={}/{} | opt(finHeld={} finKeys={} brHeld={} opOth={}) | close(fade={},cut={}) | leadRest={:.2}(min {:.2})",
+            "{st_name:<8} n={:>2} | c1={:.2} altHome={:>2}/{:>2} | hookShapes={:>2} peaks={:?} | maxSameRhy(hook={}/{},808={}/{}) | 808bends/song={:.1} 808pitches={:.1} range={}..{} b4turn={}/{} | hat4={}/{} hat8={}/{} kick4={}/{} kick8={}/{} | d2Hook={}/{} d2Drums={}/{} finRhy={}/{} | opt(finHeld={} finKeys={} brHeld={} opOth={}) | close(fade={},cut={}) | leadRest={:.2}(min {:.2}) odd16={}",
             st.n,
             st.chord1_bars as f64 / st.total_way_bars.max(1) as f64,
             st.alt_home_songs,
             st.n,
             st.hook_shapes.len(),
             st.peak_bars,
+            top_hook_r,
+            st.n,
+            top_bass_r,
+            st.n,
             st.bass_bends as f64 / n as f64,
             st.bass_distinct_pitches_sum as f64 / n as f64,
+            st.bass_min_pitch,
+            st.bass_max_pitch,
             st.bass_bar4_turns,
             st.n,
             st.hat_bar4_turns,
@@ -657,6 +740,7 @@ fn summary(from: u64, to: u64) -> Result<(), String> {
             st.close_cut,
             st.lead_rest_sum / n as f64,
             st.lead_rest_min,
+            st.odd_drum_hits_sum / f,
         );
     }
     if refused > 0 {

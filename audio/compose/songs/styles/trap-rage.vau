@@ -1,18 +1,16 @@
-; Trap — rage: straight mechanical 16th-note driving hats, buzzing supersaw
-; chord wall, stomping octave-jumping 808, and staccato synth hook + pluck duel.
-;
-; 808–kick law: heavy stomping `low808` locks directly to dense kicks on beat 1
-; and slams octave jumps (`^1 -> ^8`) right into every 1-to-2-beat gap of the
-; staccato `hook`.
+; Trap — rage: straight mechanical 16th-note driving hats with bar-4/8 bursts,
+; buzzing supersaw chord wall, anthemic 8-bar power progressions (no alternating
+; chord 1), stomping 8-bar octave-jumping 808s, and 5 staccato synth hook contours.
 ;
 ; Hard-section jobs:
-;   drop-1: buzzing synth wall + stomping 808 + relentless 16th hats — `hook` GONE!
-;           `keys` chord stabs + `held` supersaw wall + `low808` explode out front.
-;   drop-2: staccato `hook` + saw-pluck `other` duel — the heavy `held` wall strips
-;           away to expose sharp `lead (loop hook)` bursts trading every rest with
-;           `other` saw-pluck stabs via `(pocket ... (their lead) ...)`.
-;   finale: payoff — the full buzzing `keys` + `held` wall SLAMS BACK IN behind
-;           `lead (loop hook)` + `other` duel + stomping `low808` + 16th hats!
+;   drop-1: buzzing synth wall + stomping 8-bar `bass-alt` + relentless 16th hats
+;           — `hook` GONE! `keys` wall + `held` + phrase-turning drums out front.
+;   drop-2: staccato `hook` + sharp saw-pluck `other` duel — `held` & `keys` strip
+;           away while `lead (loop hook)` trades rests with `other` over `feet-2`,
+;           `hats-2`, and octave-jumping `line` 808.
+;   finale: payoff — full buzzing `keys` + `held` wall SLAMS BACK behind evolved
+;           `lead` (`turns` into octave lift or `other-hook`) + `other` duel +
+;           stomping `line` 808 + tearing `hats-fin`!
 
 (op a-tempo () here (between 144 156))
 
@@ -21,69 +19,239 @@
 (op a-key () here
   '(key ,(pick 'd 'eb 'e 'f 'f# 'g 'a) ,(pick 'minor 'phrygian 'minor 'harmonic)))
 
-; Anthemic driving power progressions.
+; ---- Anthemic 8-bar driving power progressions (no alternating chord 1, zero duplicate chords) ----
 (op rage-way () here
-  (let up (pick 6 4 3))
-  (let turn (pick 7 5 2))
-  (let turned (pick 5 7 4))
-  (pick '(chords (1 2) (,up 1) (,turn 1) (1 2) (,up 1) (,turned 1))
-        '(chords (1 1) (3 1) (6 1) (,turned 1) (1 1) (3 1) (,up 1) (,turn 1))
-        '(chords (,up 1) (,turned 1) (1 2) (6 1) (5 1) (1 2))
-        '(chords (6 2) (7 1) (1 1) (,up 2) (,turned 2))))
+  (let a (pick 6 4))
+  (let b (pick 7 5))
+  (let c (pick 3 2))
+  (pick '(chords (,a 2) (,b 2) (,c 2) (1 2))
+        '(chords (1 2) (,c 2) (,a 2) (,b 2))
+        '(chords (,a 1) (,b 1) (1 2) (,c 2) (,a 1) (,b 1))
+        '(chords (,c 2) (,a 2) (,b 2) (1 2))
+        '(chords (1 2) (,a 2) (,b 1) (,c 2) (,b 1))
+        '(chords (,a 2) (,c 2) (,b 1) (1 2) (,b 1))
+        '(chords (1 1) (,c 1) (,a 2) (,b 2) (,c 1) (,b 1))
+        '(chords (,b 2) (,a 2) (,c 2) (1 2))))
 
-; Relentless fast 16th-note driving hats (highest drum strike density of all 5 trap styles).
-(op rage-hats () here
+; ---- Relentless fast 16th driving hats with bar-4 & bar-8 bursts (highest drum density of all 5 styles) ----
+(op rage-hat-base () here
   (pick "x-x-x-x-x-x-x-x-|x-x-x-2-x-x-x-x-"
         "x-x-x-x-x-x-2-x-|x-x-x-x-x-x-3-x-"
         "x-x-2-x-x-x-x-x-|x-x-x-x-2-x-x-x-"
-        "x-x-x-x-x-x-x-x-|x-x-4-x-x-x-2-x-"))
+        "x-x-x-x-x-x-x-x-|x-x-4-x-x-x-2-x-"
+        "x-x-x-x-2-x-x-x-|x-x-x-x-x-2-x-x-"))
 
-(op rage-kick () here
+(op rage-hat-t4 () here
+  (pick "x-x-x-x-x-3-4-x-"
+        "x-x-2-x-x-x-4-4-"
+        "x-x-x-3-x-x-3-4-"
+        "x-x-x-x-3-4-x-3-"))
+
+(op rage-hat-t8 () here
+  (pick "x-x-4-x-4-6-x-4-"
+        "x-3-x-4-6-x-4-4-"
+        "x-x-4-4-6-4-3-x-"
+        "x-4-x-3-x-6-4-3-"))
+
+(op rage-hat-fin-t8 () here
+  (pick "x-4-4-x-6-6-4-3-"
+        "x-3-4-4-6-4-6-4-"
+        "x-4-3-4-6-6-x-4-"))
+
+; ---- Heavy stomping rage kicks with bar-4 & bar-8 stomp fills ----
+(op rage-kick-base () here
   (pick "X---x-----x-----|X---x---x---x---"
         "X-----x---x-----|X---x-----x-x---"
         "X---x-------x---|X-----x-x---x---"
-        "X-------x-x-----|X---x---x-----x-"))
+        "X-------x-x-----|X---x---x-----x-"
+        "X---x---x-------|X-----x---x---x-"))
+
+(op rage-kick-t4 () here
+  (pick "X---x---x-x-x---"
+        "X-----x-x---x-x-"
+        "X---x-x---x---x-"
+        "X-------x-x-x-x-"))
+
+(op rage-kick-t8 () here
+  (pick "X---x-x-x-x-x-x-"
+        "X-x-x---x-x-x-x-"
+        "X---x---x-x-x-x-"
+        "X-x---x-x-x-x---"))
+
+(op rage-clap-base () here
+  (pick "--------X-------|--------X---X---"
+        "--------X-------|--------X--X----"
+        "--------X-----X-|--------X-------"))
+
+(op rage-clap-t8 () here
+  (pick "--------X-X-X-X-"
+        "------X-X---X-X-"
+        "--------X---X-X-"))
 
 (op rage-wall-pat () here
   (pick "X---X---..X-X---|X---X---..X-X-x-"
         "X---..X-X---X---|X---..X-X-x-X---"
-        "X-x-X---X---X---|X-x-X---..X-X---"))
+        "X-x-X---X---X---|X-x-X---..X-X---"
+        "X-----X-X---X---|X---X---X---..X-"))
 
-; Short, sharp staccato synth hook with crisp 1-to-2-beat gaps (8 bars, single peak).
+; ---- Five genuinely distinct staccato rage synth hook contours & rhythms (32 beats, crisp 2-beat gaps) ----
 (op rage-hook () here
-  (let a (pick '(notes (1 1/2) (2 1/2) (3 1/2) (- 1/2) (- 2) (3 1/2) (2 1/2) (1 1) (- 2))
-               '(notes (5 1/2) (4 1/2) (3 1/2) (- 1/2) (- 2) (2 1/2) (3 1/2) (1 1) (- 2))
-               '(notes (3 1/2) (4 1/2) (5 1/2) (- 1/2) (- 2) (4 1/2) (3 1/2) (2 1) (- 2))
-               '(notes (1 1/2) (3 1/2) (2 1/2) (- 1/2) (- 2) (2 1/2) (3 1/2) (4 1) (- 2))
-               '(notes (3 1/2) (2 1/2) (1 1/2) (- 1/2) (- 2) (3 1/2) (4 1/2) (3 1) (- 2))))
-  (let mid (pick 2 3 4))
-  (let b (pick '(notes (4 1/2) (5 1/2) (4 1) (- 2) (3 1/2) (2 1/2) (,mid 1) (- 2))
-               '(notes (3 1/2) (4 1/2) (5 1) (- 2) (4 1/2) (3 1/2) (,mid 1) (- 2))
-               '(notes (5 1/2) (4 1/2) (3 1) (- 2) (2 1/2) (3 1/2) (,mid 1) (- 2))
-               '(notes (2 1/2) (3 1/2) (4 1) (- 2) (3 1/2) (2 1/2) (,mid 1) (- 2))))
   (let end (pick 1 3 5))
-  (let c (pick '(notes (5 1/2) (6 1/2) (8 1 hard) (- 2) (6 1/2) (5 1/2) (,end 1) (- 2))
-               '(notes (4 1/2) (5 1/2) (7 1 hard) (- 2) (5 1/2) (4 1/2) (,end 1) (- 2))
-               '(notes (5 1/2) (7 1/2) (9 1 hard) (- 2) (6 1/2) (5 1/2) (,end 1) (- 2))
-               '(notes (4 1/2) (6 1/2) (8 1 hard) (- 2) (5 1/2) (4 1/2) (,end 1) (- 2))))
-  '(tune ,@a ,@b ,@a ,@c))
+  (let m1 '(notes (5 1/2) (4 1/2) (3 1) (- 2) (4 1/2) (3 1/2) (2 1) (- 2)))
+  (let m2 '(notes (1 3/4) (2 3/4) (3 1/2) (- 2) (4 3/4) (3 3/4) (2 1/2) (- 2)))
+  (let m3 '(notes (- 1/2) (2 1/2) (3 1/2) (4 1/2) (- 2) (- 1/2) (3 1/2) (2 1) (- 2)))
+  (let m4 '(notes (3 1/2) (2 1/2) (1 1/2) (- 5/2) (2 1/2) (3 1/2) (2 1) (- 2)))
+  (let m5 '(notes (1 1) (2 1/2) (3 1/2) (- 2) (3 1) (2 1/2) (1 1/2) (- 2)))
+  (pick
+    ; Contour 1: Bar-2 peak, sharp staccato eighth bursts + falling drive.
+    '(tune
+       (5 1/2) (6 1/2) (7 1/2) (- 5/2)
+       (8 1 hard) (7 1/2) (6 1/2) (- 2)
+       ,@m1 ,@m1
+       (3 1/2) (2 1/2) (1 1) (- 2)
+       (2 1/2) (3 1/2) (,end 1) (- 2))
+    ; Contour 2: Bar-4 anthem crest, dotted 3/4-3/4-1/2 stomp rhythm.
+    '(tune
+       ,@m2
+       (4 3/4) (5 3/4) (6 1/2) (- 2)
+       (8 1 hard) (6 1/2) (5 1/2) (- 2)
+       ,@m2
+       (4 1/2) (3 1/2) (2 1) (- 2)
+       (3 1/2) (2 1/2) (,end 1) (- 2))
+    ; Contour 3: Bar-6 pendulum peak, offbeat late-entry synth jabs.
+    '(tune
+       ,@m3
+       (- 1) (4 1/2) (5 1/2) (- 2)
+       (- 1/2) (4 1/2) (3 1) (- 2)
+       (- 1/2) (5 1/2) (6 1) (- 2)
+       (8 3/2 hard) (6 1/2) (- 2)
+       ,@m3)
+    ; Contour 4: Bold bar-1 high synth slam + relentless low chug riff.
+    '(tune
+       (8 3/2 hard) (7 1/2) (- 2)
+       (6 1/2) (5 1/2) (4 1) (- 2)
+       ,@m4
+       (4 1/2) (5 1/2) (4 1) (- 2)
+       (3 1/2) (2 1/2) (- 3)
+       ,@m4)
+    ; Contour 5: Patient bar-7 climax, quarter-and-eighth syncopated climber.
+    '(tune
+       ,@m5
+       (3 1) (4 1/2) (5 1/2) (- 2)
+       (4 1) (3 1) (- 2)
+       ,@m5
+       (5 1/2) (6 1/2) (8 1 hard) (- 2)
+       (6 1/2) (5 1/2) (,end 1) (- 2))))
 
-; Stomping octave-jumping rage 808 slamming right into hook's 2-beat gaps.
+; ---- Sharp syncopated saw-pluck duel counter-line for `other` (8 bars, 32 beats, NO 24-note chord spam!) ----
+(op rage-answer () here
+  (pick
+    '(tune
+       (- 2) (5 1/2) (6 1/2) (8 1/2) (- 1/2) (- 2) (6 1/2) (5 1/2) (3 1)
+       (- 2) (4 1/2) (5 1/2) (6 1/2) (- 1/2) (- 2) (5 1/2) (3 1/2) (- 1)
+       (- 2) (5 1/2) (7 1/2) (8 1/2) (- 1/2) (- 2) (6 1/2) (5 1/2) (4 1)
+       (- 2) (6 1/2) (7 1/2) (8 1) (- 2) (5 1/2) (3 1/2) (- 1))
+    '(tune
+       (- 2) (8 1/2) (6 1/2) (5 1) (- 5/2) (5 1/2) (3 1)
+       (- 2) (7 1/2) (5 1/2) (4 1) (- 5/2) (4 1/2) (2 1)
+       (- 2) (8 1/2) (7 1/2) (5 1) (- 5/2) (6 1/2) (5 1)
+       (- 2) (7 1/2) (6 1/2) (5 1) (- 2) (3 1/2) (1 1/2) (- 1))
+    '(tune
+       (- 5/2) (5 1/2) (8 1/2) (- 1/2) (- 2) (6 1/2) (5 1/2) (- 1)
+       (- 5/2) (4 1/2) (6 1/2) (- 1/2) (- 2) (5 1/2) (3 1/2) (- 1)
+       (- 5/2) (5 1/2) (7 1/2) (- 1/2) (- 2) (6 1/2) (4 1/2) (- 1)
+       (- 2) (5 1/2) (6 1/2) (8 1) (- 2) (5 1) (- 1))
+    '(tune
+       (- 2) (6 1/2) (- 1/2) (5 1/2) (3 1/2) (- 2) (5 1/2) (6 1/2) (- 1)
+       (- 2) (5 1/2) (- 1/2) (4 1/2) (2 1/2) (- 2) (4 1/2) (5 1/2) (- 1)
+       (- 2) (7 1/2) (- 1/2) (6 1/2) (5 1/2) (- 2) (6 1/2) (8 1/2) (- 1)
+       (- 2) (5 1/2) (6 1/2) (5 1) (- 2) (3 1/2) (1 1/2) (- 1))))
+
+; ---- Five distinct 8-bar stomping octave-jumping rage 808 lines (32 beats, bar-4/8 turns) ----
 (op rage-808 () here
-  (let m1 (pick '(notes (^1 1 hard) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1))
-                '(notes (^1 3/2 hard) (^5 1/2) (^8 1/2 (bend 12)) (^1 1/2) (^5 1))))
-  (let m2 (pick '(notes (^1 1 hard) (^1 1) (^5 1/2) (^8 1/2 (bend 12)) (^5 1))
-                '(notes (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1 (bend 12)) (^5 1))))
-  (let m3 (pick '(notes (^1 1 hard) (^1 1) (^8 1/2) (^5 1/2) (^1 1))
-                '(notes (^1 3/2 hard) (^3 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^1 1))))
-  (let m4 (pick '(notes (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend 12)))
-                '(notes (^1 1 hard) (^1 1) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1/2))))
-  '(low (low (low (tune ,@m1 ,@m2 ,@m3 ,@m4)))))
+  (pick
+    ; Classic octave-slamming rage stomp filling hook's 2-beat gaps.
+    '(low (low (low (tune
+       (^1 1 hard) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+       (^1 1 hard) (^1 1) (^5 1/2) (^8 1/2 (bend 12)) (^5 1)
+       (^1 1 hard) (^1 1) (^8 1/2) (^5 1/2) (^1 1)
+       (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend 12))
+       (^1 1 hard) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^3 1)
+       (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+       (^1 3/2 hard) (^3 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^1 1)
+       (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12))))))
+    ; Dotted 3-3-2 stomping rage bounce + leaping fifths.
+    '(low (low (low (tune
+       (^1 3/4 hard) (^1 3/4) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+       (^1 3/2 hard) (^5 1/2) (^8 1/2 (bend 12)) (^1 1/2) (^5 1)
+       (^1 3/4 hard) (^1 3/4) (^3 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+       (^1 1 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend -12))
+       (^1 3/4 hard) (^1 3/4) (^5 1/2) (^8 1 (bend 12)) (^5 1)
+       (^1 3/2 hard) (^3 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+       (^1 3/4 hard) (^5 3/4) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+       (^1 3/4 hard) (^1 3/4) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend -12))))))
+    ; Relentless eighth-note chug + octave rips on beats 3..4.
+    '(low (low (low (tune
+       (^1 1/2 hard) (^1 1/2) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+       (^1 1/2 hard) (^1 1) (^5 1/2) (^8 1 (bend 12)) (^5 1)
+       (^1 1/2 hard) (^1 1/2) (^3 1) (^5 1/2) (^8 1/2 (bend 12)) (^1 1)
+       (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1/2) (^8 1 (bend -12))
+       (^1 1/2 hard) (^1 1/2) (^1 1) (^5 1/2 (bend 7)) (^8 1/2) (^5 1)
+       (^1 1/2 hard) (^1 1) (^3 1/2) (^8 1 (bend 12)) (^1 1)
+       (^1 1/2 hard) (^1 1/2) (^5 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+       (^1 1/2 hard) (^1 1/2) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend 12))))))
+    ; Heavy half-bar punch + syncopated octave-slide answer.
+    '(low (low (low (tune
+       (^1 3/2 hard) (- 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+       (^1 1 hard) (^1 1) (- 1/2) (^5 1/2) (^8 1 (bend 12))
+       (^1 3/2 hard) (- 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^3 1)
+       (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (- 1/2) (^5 1/2) (^8 1 (bend -12))
+       (^1 3/2 hard) (- 1/2) (^8 1 (bend 12)) (^5 1)
+       (^1 1 hard) (^1 1) (- 1/2) (^8 1/2 (bend 12)) (^5 1)
+       (^1 3/2 hard) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+       (^1 1 hard) (^1 1/2) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend -12))))))
+    ; Driving syncopated bassline with aggressive double bends.
+    '(low (low (low (tune
+       (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+       (^1 3/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1)
+       (^1 1 hard) (^3 1/2) (^1 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+       (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12))
+       (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+       (^1 3/2 hard) (^3 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^1 1)
+       (^1 1 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^3 1)
+       (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^8 1/2) (^8 1 (bend -12))))))))
+
+; ---- Stomping grounded 8-bar bass-alt for drop-1 wall assault (moves & slides!) ----
+(op rage-bass-alt () here
+  (pick
+    '(low (low (low (tune
+       (^1 3/2 hard) (^1 1) (^5 1/2) (^1 1)
+       (^1 1 hard) (^1 1) (^1 1) (^5 1)
+       (^1 3/2 hard) (^1 1) (^3 1/2) (^1 1)
+       (^1 1 hard) (^1 1) (^5 1/2) (^8 1/2 (bend 12)) (^5 1)
+       (^1 3/2 hard) (^1 1) (^5 1/2) (^1 1)
+       (^1 1 hard) (^1 1) (^3 1) (^5 1)
+       (^1 3/2 hard) (^1 1) (^5 1/2) (^3 1)
+       (^1 1 hard) (^1 1/2) (^5 1/2) (^8 1 (bend 12)) (^8 1 (bend -12))))))
+    '(low (low (low (tune
+       (^1 1 hard) (^1 3/2) (^5 1/2) (^1 1)
+       (^1 3/2 hard) (^1 1) (^3 1/2) (^5 1)
+       (^1 1 hard) (^1 3/2) (^3 1/2) (^1 1)
+       (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+       (^1 1 hard) (^1 3/2) (^5 1/2) (^1 1)
+       (^1 3/2 hard) (^1 1) (^5 1/2) (^3 1)
+       (^1 1 hard) (^1 1) (^5 1) (^3 1)
+       (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1) (^8 1 (bend -12))))))))
 
 (op themes (bpm) here
   (let way (rage-way))
   (let way2 (progress other))
-  (let kp (rage-kick))
+  (let kb (rage-kick-base))
+  (let kb2 (rage-kick-base))
+  (let kt4 (rage-kick-t4))
+  (let kt8 (rage-kick-t8))
+  (let cb (rage-clap-base))
+  (let ct8 (rage-clap-t8))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,way2)
@@ -91,10 +259,15 @@
     (phrase other-hook ,(rage-hook))
     (phrase line ,(rage-808))
     (phrase other-line ,(rage-808))
-    (phrase bass-alt (pulse ,kp (bottom (low (low (low way))))))
-    (phrase other-bass-alt (pulse ,kp (bottom (low (low (low other-way))))))
-    (phrase feet (loop (grid (kick ,kp))))
-    (phrase rage-claps (loop (grid (clap "--------X-------|--------X---X---") (snare "--------X-------"))))))
+    (phrase bass-alt ,(rage-bass-alt))
+    (phrase other-bass-alt ,(rage-bass-alt))
+    (phrase answer ,(rage-answer))
+    (phrase other-answer ,(rage-answer))
+    (phrase feet ,(trap-8bar '(grid (kick ,kb)) '(grid (kick ,kt4)) '(grid (kick ,kt8))))
+    (phrase feet-2 ,(trap-8bar '(grid (kick ,kb2)) '(grid (kick ,(rage-kick-t4))) '(grid (kick ,(rage-kick-t8)))))
+    (phrase rage-claps ,(trap-8bar '(grid (clap ,cb) (snare "--------X-------"))
+                                   '(grid (clap ,cb) (snare "--------X---o---"))
+                                   '(grid (clap ,ct8) (snare "--------X-o-X---"))))))
 
 (op a-band (bpm) here
   '(players
@@ -112,94 +285,118 @@
     (keys ,(hire 'saw-pluck 'tonewheels 'harpsichord) (level ,(between -2 1))
       (pan ,(pick -0.35 0.35)) (room ,(between -14 -8)))))
 
+(op rage-drop-edge (climb) here
+  (if climb
+    (pick '(lines (out 2 kick hats))
+          '(lines (out 2 clap hats))
+          '(lines (breath 2)))
+    '(lines)))
+
 (op plays (kind how climb) here
   (let gain (pick 1.05 1.15 1.25))
   (let ease (pick 0.75 0.85 0.95))
-  (let hpat (rage-hats))
+  (let hb (rage-hat-base))
+  (let hb2 (rage-hat-base))
+  (let ht4 (rage-hat-t4))
+  (let ht8 (rage-hat-t8))
+  (let hft8 (rage-hat-fin-t8))
   (let wpat (rage-wall-pat))
-  (let hline '(pocket ,gain ,ease feet (loop (grid (hats ,hpat)))))
-  (let ans-lead '(pocket 1.3 0.8 (their lead) (loop (pulse "x-x-x-x-x-x-x-x-" (high way)))))
+  (let hline '(pocket ,gain ,ease feet ,(trap-8bar '(grid (hats ,hb)) '(grid (hats ,ht4)) '(grid (hats ,ht8)))))
+  (let hline2 '(pocket ,gain ,ease feet-2 ,(trap-8bar '(grid (hats ,hb2) (open "----o-----------"))
+                                                     '(grid (hats ,(rage-hat-t4)) (open "------------o---"))
+                                                     '(grid (hats ,(rage-hat-t8)) (open "----o-------o---")))))
+  (let hfin '(pocket ,gain ,ease feet ,(trap-8bar '(grid (hats ,hb) (open "----o-------o---"))
+                                                  '(grid (hats ,ht4) (open "------------o---"))
+                                                  '(grid (hats ,hft8) (open "----o---------o-")))))
+  (let ans-lead '(pocket 1.3 0.8 (their lead) (loop answer)))
+  (let fin-lead (pick '(loop (turns hook (high hook)))
+                      '(loop (turns hook other-hook))
+                      '(loop (turns other-hook (high hook)))))
   (if (is kind 'open)
     (if (is how 'alone)
-      (pick '(lines (keys (loop (pulse ,wpat way))))
-            '(lines (held (build 4 (loop way)))))
+      (pick '(lines (keys (loop (pulse ,wpat (low way)))))
+            '(lines (held (build 4 (loop (low way))))))
     (if (is how 'cold)
       '(lines
          (low808 (loop line))
          (kick feet)
          (clap rage-claps)
          (hats ,hline)
-         (keys (loop (pulse ,wpat way))))
+         (keys (loop (pulse ,wpat (low way)))))
       '(lines
          ,@(if climb (pick '(lines (out 2 keys)) '(lines (out 3 keys)) '(lines (breath 2))) '(lines))
-         (held (build 4 (loop way)))
-         (keys (loop (pulse ,wpat way))))))
+         (held (build 4 (loop (low way))))
+         (keys (loop (pulse ,wpat (low way)))))))
   (if (is kind 'build)
     '(lines
-       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 clap hats)) '(lines (out 2 hats)) '(lines (out 2 clap)) '(lines (breath 2))) '(lines))
+       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 clap hats)) '(lines (out 2 hats)) '(lines (breath 2))) '(lines))
        (clap rage-claps)
        (hats ,hline)
-       (keys (loop (pulse ,wpat way))))
+       (keys (loop (pulse ,wpat (low way)))))
   (if (is kind 'drop-1)
-    ; Job 1: buzzing synth wall + stomping 808 + relentless 16th hats — hook GONE!
+    ; Job 1: buzzing synth wall + stomping 8-bar bass-alt + phrase-turning 16th hats — hook GONE!
     '(lines
+       ,@(rage-drop-edge climb)
        (low808 (loop bass-alt))
        (kick feet)
        (clap rage-claps)
        (hats ,hline)
-       (keys (loop (pulse ,wpat way)))
-       (held (moving 0.9 (loop way))))
+       (keys (loop (pulse ,wpat (low way))))
+       (held (moving 0.9 (loop (low way)))))
   (if (is kind 'drop-2)
-    ; Job 2: staccato hook + saw-pluck other duel — held wall strips away!
+    ; Job 2: staccato hook + sharp saw-pluck other duel — wall strips away, feet-2 + hats-2 + octave line!
     '(lines
+       ,@(rage-drop-edge climb)
        (low808 (loop line))
-       (kick feet)
+       (kick feet-2)
        (clap rage-claps)
-       (hats ,hline)
+       (hats ,hline2)
        (lead (loop hook))
-       (other ,ans-lead))
+       (other ,(if (= (pick 0 1) 1) '(enters 5 ,ans-lead) ans-lead)))
   (if (is kind 'finale)
-    ; Job 3: payoff — full buzzing keys + held wall SLAMS BACK behind hook + other duel + stomping 808!
+    ; Job 3: payoff — buzzing keys + held wall SLAMS BACK behind evolved lead + other duel + octave 808 + hats-fin!
     '(lines
        (low808 (loop line))
        (kick feet)
        (clap rage-claps)
-       (hats ,hline)
-       (keys (loop (pulse ,wpat way)))
-       (held (moving 0.9 (loop way)))
-       (lead (loop hook))
+       (hats ,hfin)
+       (keys (loop (pulse ,wpat (low way))))
+       (held (moving 0.9 (loop (low way))))
+       (lead ,fin-lead)
        (other ,ans-lead))
   (if (is kind 'bridge)
     '(lines
        ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 hats)) '(lines (out 2 clap)) '(lines (breath 2))) '(lines))
        (clap rage-claps)
-       (hats ,hline)
+       (hats ,hline2)
        (lead (loop (far hook)))
        (other ,ans-lead))
   (if (is kind 'relief)
     '(lines
        ,@(if climb (pick '(lines (out 2 held)) '(lines (out 3 held)) '(lines (breath 2))) '(lines))
-       (held (moving 0.6 (loop way)))
-       (keys (loop (arp 1/2 way))))
+       (held (moving 0.6 (loop (low way))))
+       (keys (loop (pulse ,wpat (low way)))))
+    ; Close: strip-down dissolve or explosive beat-1 button slam.
     (if (is how 'alone)
-      (pick '(lines (keys (leave 4 (loop (pulse ,wpat way)))))
-            '(lines (lead (far (loop hook)))))
+      (pick '(lines (keys (leave 4 (loop (pulse ,wpat (low way))))))
+            '(lines (lead (leave 4 (far (half-time hook))))))
     (if (is how 'cut)
       '(lines
          (low808 (loop line))
          (kick feet)
          (clap rage-claps)
-         (hats ,hline)
+         (hats (take 4 ,hline))
          (lead (loop hook)))
       '(lines
-         (held (leave 4 (loop way)))
-         (keys (leave 4 (loop (pulse ,wpat way)))))))))))))))
+         (low808 (take 4 (loop bass-alt)))
+         (held (leave 4 (loop (low way))))
+         (keys (leave 4 (loop (pulse ,wpat (low way))))))))))))))))
 
 ; Explosive high-energy short opens, relentless high full share.
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'cold 'cold))
   (let c-how (pick 'alone 'alone 'fade 'fade 'cut 'cut))
-  (let b-how (pick 'back 'back 'back 'gone))
+  (let b-how (pick 'back 'back 'gone 'gone))
   (let o-s (pick 12 14 16))
   (let d1 (pick 24 28 32))
   (let d2 (pick 22 26 30))

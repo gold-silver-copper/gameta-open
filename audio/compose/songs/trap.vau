@@ -10,6 +10,10 @@
 ; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
 ; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,
 ; `bridge`, `relief`, `close`.
+; Build an 8-bar phrasing grid (bars 1..3 base, bar 4 turn, bars 5..7 base, bar 8 turn).
+(op trap-8bar (base t4 t8) here
+  '(loop (seq (take 3 ,base) ,t4 (take 3 ,base) ,t8)))
+
 ; Base heats are multiples of 0.10 with non-multiple-of-5 hundredths jitter so
 ; heat always prints as a decimal (never `1/2` or `3/4`).
 (op trap-bars (kind secs bpm) here
@@ -36,14 +40,16 @@
 (op trap-section (kind how secs on-chords bpm climb) here
   (let bars (trap-bars kind secs bpm))
   (let raw (plays kind how climb))
-  (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
+  ; Button ending on `cut`: beat 1 of the last bar hits, beats 2..4 ring out silent.
+  (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 3)) '(lines)) '(lines)))
   (let all '(lines ,@raw ,@air))
   (let jitter (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100))
   (let warmth (+ (trap-heat kind how) jitter))
   '(section ,bars ,(trap-role kind how) ,warmth (over ,on-chords)
      ,@(if (is on-chords 'way) all
          (reword all (way other-way) (hook other-hook)
-                     (line other-line) (bass-alt other-bass-alt)))))
+                     (line other-line) (bass-alt other-bass-alt)
+                     (answer other-answer)))))
 
 (op trap-walk (all k on-chords bpm) here
   (if (< (count all) k) '(sections)
@@ -55,7 +61,11 @@
   (let secs (eval (nth one 3) here))
   (let next-kind (if (< k (count all)) (nth (nth all (+ k 1)) 1) 'close))
   (let next-how (if (< k (count all)) (nth (nth all (+ k 1)) 2) 'fade))
-  (let climb (< 0.12 (- (trap-heat next-kind next-how) (trap-heat kind how))))
+  (let climb
+    (if (< 0.12 (- (trap-heat next-kind next-how) (trap-heat kind how)))
+      (< 0 1)
+      (if (is kind 'drop-1) (is next-kind 'drop-2)
+        (if (is kind 'drop-2) (is next-kind 'finale) (< 1 0)))))
   (let now-on (if (is kind 'bridge) 'other-way on-chords))
   (let later-on (if (is how 'gone) 'other-way on-chords))
   '(sections ,(trap-section kind how secs now-on bpm climb)
