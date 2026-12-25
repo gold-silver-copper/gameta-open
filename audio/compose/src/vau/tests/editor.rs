@@ -644,6 +644,28 @@ fn what_was_done_to_a_copy_is_heard() {
     assert!(sub.iter().any(|n| n.0 == 76.0 && n.3 < 0.0), "{sub:?}");
 }
 
+/// Where the tape hangs in the air as dust or as a tone, so does the band:
+/// its first notes there last four times as long.
+#[test]
+fn the_band_hangs_in_the_air_with_the_tape() {
+    let strikes = |how: &str| -> Vec<(f64, f64)> {
+        let body = format!(
+            "(break (on 1/2 1 {how} (take 1 (loop amen)))) (lead (band-under break (loop (pulse \"x\" (hold 1)))))"
+        );
+        let s =
+            song("page", &small("full", "full", 1, &body), shelf).unwrap_or_else(|e| panic!("{e}"));
+        (notes(&of_part(&s, "lead")).into_iter())
+            .filter(|n| (72.0..80.0).contains(&n.0))
+            .map(|n| (n.0 - 72.0, n.1 - n.0))
+            .collect()
+    };
+    let hung = [(0.0, 4.0), (4.0, 4.0)];
+    assert_eq!(strikes("dust"), hung);
+    assert_eq!(strikes("freeze"), hung);
+    // (A smear goes on at the tape's own pace, and so do they.)
+    assert_eq!(strikes("smear").len(), 8);
+}
+
 #[test]
 fn a_return_is_the_same_cuts_with_one_thing_more() {
     let body = "(break (cuts cutting (loop amen)))";

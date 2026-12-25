@@ -588,7 +588,8 @@
                   (where (edits roll tape) rolls (eval m here))))))))))))
 
 ; Anyone else: out with a brake, out of the kick's way in a barrage, hung in
-; the air with the dust; struck with a stutter, pulled about by a hand on
+; the air with the dust (what they had begun there, four times as slow, as
+; the tape is); struck with a stutter, pulled about by a hand on
 ; the tape, and up the stairs with it.
 (op band-under ('who 'm) here
   (let tape (eval '(their ,who) here))
@@ -596,6 +597,7 @@
     (if (< (the bars there) 1/2) (eval x there) (if (< 1 (the bars there)) (eval x there) (rest (* 4 (the bars there)))))))
   (let struck-with (vau ('x) there (pulse "x" (eval x there))))
   (let pulled (vau ('x) there (bend -2 (eval x there))))
+  (let hung (vau ('x) there (stretch 4 (take (/ (the bars there) 4) (eval x there)))))
   (let ladder (ed-ladder tape m))
   (let from (the now here))
   (let stair (vau ('x) there (ed-on-the-stair ladder from)))
@@ -605,9 +607,10 @@
     (where (edits hole tape) hole
       (where (edits brake tape) taken-out
         (where (edits stutter tape) struck-with
+        (where (edits dust tape) hung
           (where (edits scratch tape) pulled
             (where (edits dive tape) pulled
-              (where (edits pitched tape) climbs (where (edits backwards tape) sinks (where (edits moved tape) stair (eval m here)))))))))))
+              (where (edits pitched tape) climbs (where (edits backwards tape) sinks (where (edits moved tape) stair (eval m here))))))))))))
 
 ; A tune on tape struck where `who`'s kick or snare is heard: a sixteenth
 ; of it each time, the rest silence.
