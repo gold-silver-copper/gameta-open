@@ -200,7 +200,7 @@
   (if (< k n)
     '(pair ,(nth played-by k)
        ,(ct-solo plan (if (= k (- n 1)) 3 (if (= k 1) 1 2)) quick-way (ct-spot form k) (nth lengths k)
-          (ct-dom plan (ct-spot form (+ k 1))) (nth '(h 0.44 0.5 0.56 0.6) k) (if (= k (- n 1)) 'rise 'quiet) (ct-edge)))
+          (ct-dom plan (ct-spot form (+ k 1))) (eval (nth '(h 0.44 0.5 0.56 0.6) k) here) (if (= k (- n 1)) 'rise 'quiet) (ct-edge)))
     '(pair ,(nth played-by k))))
 (op sections (bpm meter plan) here
   (let start (pick 0 0 1))

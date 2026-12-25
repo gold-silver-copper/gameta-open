@@ -157,7 +157,7 @@
 ; says it after, and the others go on under and over them.
 (op fg-shift (d) here (let s (- (fg-deg d) 1)) (if (< 3 s) (- s 7) s))
 (op fg-moved (notes by) here
-  '(notes ,@(each i (count notes) '(,(+ by (eval (nth (nth notes i) 1) here)) ,(nth (nth notes i) 2)))))
+  '(notes ,@(each i (count notes) '(,(+ by (eval (called (nth notes i)) here)) ,(nth (nth notes i) 1)))))
 (op fg-line (bar shifts k) here
   (if (< (count shifts) k) '(notes)
     '(notes ,@(fg-moved bar (nth shifts k)) ,@(fg-line bar shifts (+ k 1)))))

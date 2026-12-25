@@ -30,6 +30,10 @@ type Sung = (Option<i32>, usize, bool);
 type Slot = Vec<Sung>;
 /// What is given, or echoed: how many octaves off, how late, how many steps up.
 type Way = (i32, usize, i64);
+/// Who has a line, and what is written there.
+type Given = (Rc<str>, Node);
+/// A figure as listed: held on, its cost, its notes.
+type Plain = (bool, f32, &'static [(usize, i32)]);
 /// A figure: whether its first note is the last one held on, and each
 /// note's sixteenths and its steps from the note before it.
 struct Figure {
@@ -433,7 +437,7 @@ impl State {
 
 /// The figures any voice knows, and `cells`, the song's own.
 fn figures(cells: &[Vec<(usize, i32)>]) -> Vec<Figure> {
-    let plain: [(bool, f32, &[(usize, i32)]); 26] = [
+    let plain: [Plain; 26] = [
         (false, 0.6, &[(8, 0)]),
         (true, 1.6, &[(8, 0)]),
         (false, 0.0, &[(4, 0), (4, 1)]),
@@ -696,7 +700,7 @@ impl Key {
         let Some(scale) = mode(word) else {
             return named.fault(format!("no mode `{named}`"));
         };
-        let steps: Vec<i32> = scale.steps().iter().map(|s| *s).collect();
+        let steps: Vec<i32> = scale.steps().iter().copied().collect();
         if steps.len() != 7 {
             return named.fault("voices move in a key of seven notes");
         }
@@ -972,7 +976,7 @@ fn fill(call: &Node, cell: &Node, blocks: &Node, own: u64) -> R<Node> {
         three: blocks.head() == Some("threes"),
         ..Under::default()
     };
-    let mut read: Vec<(Block, Vec<(Rc<str>, Node)>)> = Vec::new();
+    let mut read: Vec<(Block, Vec<Given>)> = Vec::new();
     for b in blocks.list().unwrap_or_default().iter().skip(1) {
         let Some([_, tonic, mode, chords, lines @ ..]) = b.list() else {
             return b.fault("(block key mode chords (who part)...)");
@@ -1006,7 +1010,7 @@ fn fill(call: &Node, cell: &Node, blocks: &Node, own: u64) -> R<Node> {
     }
     voices.sort_by_key(|v| v.seat);
     // What is given, where it lies best; then what echoes it.
-    let mut said: Vec<Vec<(Rc<str>, Node)>> = read.iter().map(|_| Vec::new()).collect();
+    let mut said: Vec<Vec<Given>> = read.iter().map(|_| Vec::new()).collect();
     for echoes in [false, true] {
         for ((block, lines), out) in read.iter().zip(&mut said) {
             for (who, part) in lines {
