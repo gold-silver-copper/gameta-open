@@ -264,6 +264,15 @@ const PRIMS: &[(&str, Prim)] = &[
     ("skip", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, n| m.slice(n.min(m.len.0), m.len.0))
     }),
+    // From a bar of it to its end, what is sounding there struck again.
+    ("onward", |ev, c, x, h| {
+        cut_at(ev, c, x, h, |m, n| {
+            if n >= m.len.0 {
+                return Ok(Music::default());
+            }
+            m.through(n.max(Q::ZERO), m.len.0)
+        })
+    }),
     // From one bar to another of it, what is sounding there struck again.
     ("through", |ev, c, x, h| {
         let [from, to, x @ ..] = x else {
@@ -2287,7 +2296,8 @@ fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     for e in m.events.drain(..) {
         if e.at >= from {
             kept.push(e);
-        } else if matches!(e.what, What::Read(_)) {
+        } else if matches!(e.what, What::Read(_) | What::Note { .. }) {
+            // (What is held as they come in, they come in on.)
             let end = e.at.plus(e.len).map_err(|x| refused(call, x))?;
             kept.extend(e.within(from, end).map_err(|x| refused(call, x))?);
         }
@@ -2560,10 +2570,11 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         } else {
             Q::ZERO
         };
-        let last = last.plus(lost).map_err(fault)?;
-        held.len = e.len.minus(last).map_err(fault)?;
+        held.len = (e.len.minus(last).and_then(|l| l.minus(lost))).map_err(fault)?;
         step.at = e.at.plus(held.len).map_err(fault)?;
         step.len = last;
+        // (On its way: it is not to lean on the chord it leaves.)
+        step.pull = Pull::Free;
         if let What::Note {
             pitch, vel, accent, ..
         } = &mut step.what
