@@ -108,13 +108,19 @@
 ; Whether `w` is one of the voices.
 (op fg-has (order w) here
   (if (is (nth order 1) w) 1 (if (is (nth order 2) w) 1 (if (is (nth order 3) w) 1 (if (< (count order) 4) 0 (is (nth order 4) w))))))
+; (One seating for the song: treble and alto across from each other, a tenor
+; beside whichever of them is the softer, the bass in the middle.)
 (op a-band (plan) here
   (let order (nth plan 4))
+  (let side (pick 1 -1))
+  (let wide (pick 0.15 0.18 0.2))
+  (let treble-level (between 0 3))
+  (let alto-level (between 0 3))
   '(players
-    ,@(if (fg-has order 'treble) '(s (treble ,(hire 'violin 'flute 'oboe 'violin) (level ,(between 0 3)) (pan ,(pick -0.4 -0.3 0.3)) (room ,(between -14 -8)))) '(s))
-    ,@(if (fg-has order 'alto) '(s (alto ,(hire 'viola 'clarinet 'viola) (level ,(between 0 3)) (pan ,(pick 0.35 -0.15 0.2)) (room ,(between -14 -8)))) '(s))
-    ,@(if (fg-has order 'tenor) '(s (tenor ,(hire 'cello 'horn 'trombone 'cello) (level ,(between 0 3)) (pan ,(pick -0.2 0.1 0.25)) (room ,(between -14 -8)))) '(s))
-    (bass ,(hire 'double-bass 'tuba 'double-bass) (level ,(between 2 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -9)))))
+    ,@(if (fg-has order 'treble) '(s (treble ,(hire 'violin 'flute 'oboe 'violin) (level ,treble-level) (pan ,(* side wide)) (room ,(between -14 -8)))) '(s))
+    ,@(if (fg-has order 'alto) '(s (alto ,(hire 'viola 'clarinet 'viola) (level ,alto-level) (pan ,(* side -1 wide)) (room ,(between -14 -8)))) '(s))
+    ,@(if (fg-has order 'tenor) '(s (tenor ,(hire 'cello 'horn 'trombone 'cello) (level ,(between 0 3)) (pan ,(* side (if (< alto-level treble-level) -0.1 0.1))) (room ,(between -14 -8)))) '(s))
+    (bass ,(hire 'double-bass 'tuba 'double-bass) (level ,(between 2 5)) (pan 0) (room ,(between -14 -9)))))
 ; ---- A stretch of it ----
 ; '(stretch BARS ROLE HEAT GROUND EDGE BLOCK): the block is what `voices`
 ; writes the free voices of.
@@ -203,7 +209,9 @@
 (op fg-edge () here (pick '(s (out 2 bass)) '(s (out 1 bass)) '(s (breath 2)) '(s) '(s)))
 (op fg-section (one lines) here
   '(section ,(nth one 1) ,(nth one 2) ,(warmth (eval (nth one 3) here))
-     (over ,(nth one 4)) ,@lines ,@(nth one 5)))
+     (over ,(nth one 4)) ,@(if (is (nth one 2) 'full) lines (if (is (nth one 2) 'close) lines (each j (count lines) (fg-soft (nth lines j))))) ,@(nth one 5)))
+; (What is not yet full is held back, so that what is full is fuller.)
+(op fg-soft (one) here '(,(called one) (with (loud -2) ,(nth one 1))))
 (op sections (bpm meter plan) here
   (let order (nth plan 4))
   (let n (count order))
@@ -219,8 +227,8 @@
   (let pair (pick '(p treble alto) '(p alto treble)))
   (let low-pair (pick '(p bass treble) '(p bass alto) '(p treble bass) '(p alto bass)))
   (let all '(all
-    ,@(each k n (fg-entry plan k (eval (nth '(h 0.3 0.42 0.53 0.61) k) here) (if (= k 1) 'open 'quiet)))
-    ,@(pick '(s) '(s ,(fg-said plan (nth order 1) (nth order n) 'home 1 0.7 '(s))))
+    ,@(each k n (fg-entry plan k (eval (nth '(h 0.27 0.35 0.43 0.5) k) here) (if (= k 1) 'open 'quiet)))
+    ,@(pick '(s) '(s ,(fg-said plan (nth order 1) (nth order n) 'home 1 0.82 '(s))))
     ,(fg-episode plan first-made m1 round-1 (nth pair 1) (nth pair 2) 'tenor 0.38 'still (fg-edge))
     ,(fg-said plan 'alto 'treble 'mid 0 0.76 '(s))
     ,(fg-said plan 'bass 'alto 'mid 1 0.83 '(s))
