@@ -4,8 +4,9 @@ use super::*;
 use crate::pattern::time::Q;
 
 mod editor;
-mod machine;
 mod genres_a;
+mod genres_b;
+mod machine;
 mod sound;
 mod tape;
 mod worlds;
@@ -2308,12 +2309,17 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             };
             let anyone = |l: &String| {
                 let who = l.strip_prefix('(').and_then(|l| l.split_once(' '));
-                world && who.is_some_and(|(_, what)| {
-                    matches!(
-                        what,
-                        "(loop theme))" | "(loop other-theme))" | "(loop tape))" | "theme)" | "tape)"
-                    )
-                })
+                world
+                    && who.is_some_and(|(_, what)| {
+                        matches!(
+                            what,
+                            "(loop theme))"
+                                | "(loop other-theme))"
+                                | "(loop tape))"
+                                | "theme)"
+                                | "tape)"
+                        )
+                    })
             };
             let heard = (full.iter()).filter(|s| {
                 (s.1.iter())

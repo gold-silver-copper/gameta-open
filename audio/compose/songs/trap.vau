@@ -1,66 +1,81 @@
 ; Trap.
 (use "craft")
+(use "trap-styles")
+(use (join 'style-trap dialect))
 (op a-name () here
   (title (cold night chrome velvet ghost lowlight black silent wet north spare)
          (concrete signal money window station mirror water flowers hours engine tax)))
-; Hats: an even spread, an automaton, or a hand that rolls.
-(op some-hats () here
-  (pick (euclid 11 16 0) "x-x-x-x-x-x-x-2-|x-x-3-x-x-x-x-x-|x-x-x-x-x-2-x-x-|x-x-4-4-6---x-x-"
-        (cells 150 16 4 (between 1 900)) "x--x--x-x--x--2-|x--x--x-x-3-x---|x--x--x-x--x--x-|x--x--x-4-6-8---"
-        (euclid 13 24 0) (cells 105 16 4 (between 1 900)) "x---x-2-x---x-3-|x---x---x-2-x-6-"))
-(op some-falls () here
-  (pick "X---------x-----|--x-----x-------|X---------x---x-|....x-----x-x---"
-        "X-----x---------|....x-----------|X--x--x---------|X-----------x-x-"
-        "X-------------x-|X---------------|X-----x-----x---|--x-------x-x-x-"
-        (euclid 5 32 0) (euclid 7 64 0) (euclid 11 64 0)
-        (kicks 2 'half) (kicks 2 'half) (kicks 3 'half) (kicks 3 'half) (kicks 1 'half) (kicks 4 'half)))
-; Where it is looked for, and now and then a word more.
-(op some-claps () here
-  (pick "--------X-------" "--------X-------|--------X-----X-" "--------X-------|--------X--X----"
-        "--------X-------|--------X-------|--------X-------|------X-X-------" "--------X-------|--------X-------|--------X-------|--------X---X-X-"))
+
+; ---- Shared trap form walker ----
+; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
+; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,
+; `bridge`, `relief`, `close`.
+; Base heats are multiples of 0.10 with non-multiple-of-5 hundredths jitter so
+; heat always prints as a decimal (never `1/2` or `3/4`).
+(op trap-bars (kind secs bpm) here
+  (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
+  (let min-s (if (is kind 'drop-1) 6 (if (is kind 'drop-2) 6 (if (is kind 'finale) 6 4))))
+  (if (is kind 'build) 4 (* 2 (if (< steps min-s) min-s steps))))
+
+(op trap-role (kind how) here
+  (if (is kind 'open) 'open
+  (if (is kind 'close) 'close
+  (if (is kind 'build) 'rise
+  (if (is kind 'relief) 'still
+  (if (is kind 'bridge) 'quiet
+    'full))))))
+
+(op trap-heat (kind how) here
+  (if (is kind 'open) (if (is how 'cold) 0.7 0.4)
+  (if (is kind 'close) (if (is how 'cut) 0.8 0.3)
+  (if (is kind 'build) 0.6
+  (if (is kind 'relief) 0.3
+  (if (is kind 'bridge) 0.5
+    0.9))))))
+
+(op trap-section (kind how secs on-chords bpm climb) here
+  (let bars (trap-bars kind secs bpm))
+  (let raw (plays kind how climb))
+  (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
+  (let all '(lines ,@raw ,@air))
+  (let jitter (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100))
+  (let warmth (+ (trap-heat kind how) jitter))
+  '(section ,bars ,(trap-role kind how) ,warmth (over ,on-chords)
+     ,@(if (is on-chords 'way) all
+         (reword all (way other-way) (hook other-hook)
+                     (line other-line) (bass-alt other-bass-alt)))))
+
+(op trap-walk (all k on-chords bpm) here
+  (if (< (count all) k) '(sections)
+    (trap-next all k (nth all k) on-chords bpm)))
+
+(op trap-next (all k one on-chords bpm) here
+  (let kind (nth one 1))
+  (let how (nth one 2))
+  (let secs (eval (nth one 3) here))
+  (let next-kind (if (< k (count all)) (nth (nth all (+ k 1)) 1) 'close))
+  (let next-how (if (< k (count all)) (nth (nth all (+ k 1)) 2) 'fade))
+  (let climb (< 0.12 (- (trap-heat next-kind next-how) (trap-heat kind how))))
+  (let now-on (if (is kind 'bridge) 'other-way on-chords))
+  (let later-on (if (is how 'gone) 'other-way on-chords))
+  '(sections ,(trap-section kind how secs now-on bpm climb)
+     ,@(trap-walk all (+ k 1) later-on bpm)))
+
+(op trap-scenes (bpm) here (trap-walk (form) 1 'way bpm))
+
 (op write () here
-  (let way (progress rich))
-  (let way2 (progress rich other))
-  (let size (pick 4 4 4 8))
-  (let bpm (between 124 152))
-  (let falls (some-falls))
-  ; The hands on the hats: how easily they are roused, how soon rested.
-  (let gain (pick 0.85 0.95 1.05 1.15 1.25))
-  (let ease (pick 0.75 0.9 1.05 1.2 1.35))
+  (let bpm (a-tempo))
   '(page
-    (phrase way ,way)
-    (phrase hook ,(invent way (pick 'plain 'quick) falls))
-    (phrase other-way ,way2)
-    (phrase other-hook ,(invent way2 (pick 'broad 'quick 'plain)))
-    (phrase line (bend ,(pick -12 12 -12 7) (pulse ,falls (roots (low (low (low way)))))))
-    (phrase other-line (bend ,(pick -12 12 -12 7) (pulse ,falls (roots (low (low (low other-way)))))))
-    (phrase groove ,(groove-of 'half))
-    (phrase feet (loop (grid (kick ,falls))))
+    (phrase song-bpm ,bpm)
+    ,@(themes bpm)
     (song ,(a-name)
+      (style ,dialect)
       (bpm ,bpm)
-      (key ,(pick 'e 'f 'd 'eb 'g 'c 'a 'f#) ,(pick 'minor 'phrygian 'harmonic 'dorian 'minor))
+      ,(a-key)
+      (swing ,(a-swing))
       (seed ,(between 1 9999))
       (hall ,(pick 1.8 2.6 3.4 4.2) 1.2)
       (press ,(pick 3 2.0 3.5) ,(pick 0.35 0.17 0.49))
       ,(a-world)
-      (players
-        (low808 long-808 (level 5))
-        ,(a-machine kick 11)
-        ,(a-machine clap 9)
-        (hats ,(pick 'tr808 'tr909 'tight-kit) (level 10) (afterimage ,(/ (between 38 94) 100)) ,(some-skins) (pan ,(pick 0.15 -0.15 0.3)) (room -24))
-        ,(a-drummer tape bpm -7)
-        (lead ,(hire 'epiano 'clean 'clean-keys 'picked-lead 'guitar 'flute 'cello) (level 2) (pan ,(pick 0 0 0.15 -0.15 0.3 -0.3)) (room ,(between -18 -4)) (echo ,(between -30 -12)))
-        (other ,(hire 'clean 'viola 'epiano 'picked-lead 'air-pads 'guitar) (level ,(between -2 2)) (pan ,(pick 0.3 -0.3 0.5)) (room -9))
-        (held ,(hire 'dark-pads 'darkpad 'pad 'air-pads 'tonewheels 'pipe-pad 'viola) (level ,(between -6 -2)) (room -7))
-        (keys ,(hire 'epiano 'clean 'clean-keys 'guitar 'grand) (level ,(between -6 -2)) (pan ,(pick -0.3 0.3 -0.5)) (room -9)))
-      ,@(unfold (pick 64 72 80) size (* 2 size)
-        (bridge (way other-way) (hook other-hook) (line other-line))
-        (0.42 low808 (loop line) (loop (roots (low (low (low way))))) (loop (pulse ,(euclid (pick 3 5 7) 32 0) (roots (low (low (low way)))))) (loop (bend ,(pick -12 7 12) line)))
-        (0.44 kick (loop (grid (kick ,falls))) (loop (grid (kick ,(euclid (pick 3 5 7) (pick 16 32) 0)))) (loop (grid (kick ,(some-falls)))) (loop (grid (kick ,falls))))
-        (0.4 clap (loop (grid (clap ,(some-claps)) (snare "--------o-------"))) (loop (grid (snare "--------X-------|--------X-----x-|--------X-------|--------X---2-3-"))) (loop (grid (clap ,(some-claps)))))
-        (0.52 hats (pocket ,gain ,ease feet (loop (grid (hats ,(some-hats))))) (pocket ,gain ,ease feet (loop (grid (hats ,(some-hats))))) (pocket ,gain ,ease feet (loop (grid (hats ,(some-hats)) (open ,(euclid 3 32 5))))))
-        (0.7 tape (mangle 0.7 groove) (loop (ring ,(between 0 13) groove)) (loop (seq (rest 12) (mangle 1 groove))))
-        (0.2 lead (loop hook) (loop (seq (take 4 hook) (rest 16))) (loop (far hook)) (loop (canon ,(pick 1/2 1 3/2) ,(pick -12 12) hook)) (loop (wander ,(pick 1 2 3) hook)) (loop (pulse ,(euclid (pick 5 7 9 11) 16 0) hook)) (loop (tide hook)) (loop (par hook (after ,(pick 2 4) (far hook)))) (loop (mirror hook)) (loop (backwards hook)) (loop (half-time hook)) (loop (canon ,(pick 1 3/2 2) ,(pick -5 7) hook)) (loop (answered hook)))
-        (0.66 other (loop (high hook)) (loop (far (high hook))) (loop (canon ,(pick 1/2 1 3/2) ,(pick -12 12) (high hook))) (loop (wander ,(pick 1 2 3) (high hook))) (loop (pulse ,(euclid (pick 5 7 9 11) 16 0) (high hook))) (loop (tide (high hook))) (loop (par (high hook) (after ,(pick 2 4) (far (high hook))))) (loop (mirror (high hook))) (loop (backwards (high hook))) (loop (half-time (high hook))) (loop (canon ,(pick 1 3/2 2) ,(pick -5 7) (high hook))) (loop (answered (high hook))))
-        (0.25 held (loop (low way)) (moving 0.7 (loop (low way))) (loop (pulse "X---------x-----" (low way))) (loop way) (moving ,(pick 0.3 0.5 0.9) (loop (low way))) (loop (pulse ,(euclid (pick 3 4 5 6 7 9) 16 (pick 0 0 1 2)) (low way))) (loop (pulse ,(pick "X---------------|--------X-------" "X-------X---X---" "X-----------X---") way)) (loop (phase ,(pick 3 7 9) 16 0 (low way))))
-        (0.33 keys (loop (arp 1/2 way)) (loop (phase 5 16 0 way)) (loop (arp 3/2 way)) (loop (arp ,(pick 1/4 3/4 3/2 2) way)) (loop (phase ,(pick 7 9 11) 16 0 way)) (loop (pulse ,(euclid (pick 3 4 5 6 7 9) 16 (pick 0 0 1 2)) way)) (loop (high (arp 1/2 way))) (loop (canon ,(pick 1/2 1 3/4) 12 (arp 1 way))))))))
+      ,(a-band bpm)
+      ,@(trap-scenes bpm))))

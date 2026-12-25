@@ -1,0 +1,222 @@
+; Trap — phonk: heavy swung Memphis pocket (swing 58..62), dark 2-chord vamp,
+; mangled tape drum breaks, gritty 8th-note hats, and loping sub 808.
+;
+; 808–kick law: thick grounded `low808` locks to `(struck kick (their kick))` on
+; heavy downbeats and walks (`^1 -> ^5 -> ^3`) through `hook`'s 2-beat gaps.
+;
+; Hard-section jobs:
+;   drop-1: tape break + thick loping sub 808 out front — `hook` GONE! `tape`
+;           chops `groove` over heavy `kick` + `clap` + walking `low808`.
+;   drop-2: dark loping `hook` takes foreground — `tape` drops out cleanly while
+;           `lead (loop hook)` states its low-register riff with 2-beat gaps,
+;           `other` chimes in `(their lead)` rests, and `low808` walks underneath.
+;   finale: payoff — mangled `tape` break returns AGAINST full `lead (loop hook)`
+;           + `other` answers + thick `low808` + `held` haze for the first time.
+
+(op a-tempo () here (between 120 132))
+
+(op a-swing () here (between 58 62))
+
+(op a-key () here
+  '(key ,(pick 'd 'eb 'e 'f 'f# 'g) ,(pick 'phrygian 'minor 'phrygian 'harmonic)))
+
+; Gritty dark 2-chord Memphis vamp.
+(op phonk-way () here
+  (pick '(chords (1 2) (6 2) (1 2) (6 2))
+        '(chords (1 2) (2 2) (1 2) (5 2))
+        '(chords (1 2) (6 2) (1 2) (5 2))
+        '(chords (1 3) (2 1) (1 3) (6 1))))
+
+; Gritty lower-density straight-8th / swung Memphis hats (much sparser than Atlanta/Rage).
+(op phonk-hats () here
+  (pick "x---x---x---x---|x---x---x-x-x---"
+        "x---x-x-x---x---|x---x---x---x-x-"
+        "x---x---x---x-x-|x---x---x---x---"
+        "x-x-x---x---x---|x---x-x-x---x---"))
+
+(op phonk-kick () here
+  (pick "X---------x-----|X-------x-------"
+        "X-----x---------|X---------x-----"
+        "X---------x-----|----x---X-------"
+        "X-------x-------|X-----x---------"))
+
+(op phonk-clap () here
+  (pick "--------X-------"
+        "--------X-------|--------X---x---"
+        "--------X-------|------x-X-------"))
+
+; Hypnotic dark loping Memphis hook with bold 2-beat gaps (8 bars, single peak).
+(op phonk-hook () here
+  (let a (pick '(notes (1 1) (2 1/2) (1 1/2) (- 2) (3 1) (2 1) (- 2))
+               '(notes (3 1) (2 1/2) (1 1/2) (- 2) (2 1) (1 1) (- 2))
+               '(notes (5 1) (4 1/2) (3 1/2) (- 2) (2 1) (1 1) (- 2))
+               '(notes (1 1/2) (2 1/2) (3 1) (- 2) (2 1) (1 1) (- 2))
+               '(notes (2 1) (1 1) (- 2) (3 1/2) (2 1/2) (1 1) (- 2))))
+  (let mid (pick 1 2 3))
+  (let b (pick '(notes (3 1) (4 1) (- 2) (3 1) (,mid 1) (- 2))
+               '(notes (2 1) (3 1/2) (4 1/2) (- 2) (3 1) (,mid 1) (- 2))
+               '(notes (4 1) (3 1) (- 2) (2 1) (,mid 1) (- 2))
+               '(notes (5 1) (4 1) (- 2) (3 1) (,mid 1) (- 2))))
+  (let end (pick 1 2 5))
+  (let c (pick '(notes (4 1) (5 1) (7 2 hard) (- 2) (4 1) (,end 1))
+               '(notes (5 1) (6 1) (8 2 hard) (- 2) (5 1) (,end 1))
+               '(notes (4 1) (6 1) (8 2 hard) (- 2) (5 1) (,end 1))
+               '(notes (3 1) (5 1) (7 2 hard) (- 2) (4 1) (,end 1))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+; Thick loping Memphis 808 filling hook's 2-beat rests (^1 -> ^5 -> ^3).
+(op phonk-808 () here
+  (let m1 (pick '(notes (^1 2 hard) (^5 1) (^3 1))
+                '(notes (^1 3/2 hard) (- 1/2) (^5 1) (^1 1))
+                '(notes (^1 2 hard) (^3 1) (^5 1))))
+  (let m2 (pick '(notes (^1 2 hard) (^5 1/2) (^8 1/2 (bend 5)) (^5 1))
+                '(notes (^1 2 hard) (^3 1) (^1 1))
+                '(notes (^1 3/2 hard) (- 1/2) (^5 1) (^3 1))))
+  (let m3 (pick '(notes (^1 2 hard) (^5 1) (^3 1))
+                '(notes (^1 2 hard) (^1 1) (^5 1))))
+  (let m4 (pick '(notes (^1 3/2 hard) (- 1/2) (^5 1/2) (^8 1/2 (bend 7)) (^5 1))
+                '(notes (^1 2 hard) (^3 1/2) (^5 1/2) (^1 1))))
+  '(low (low (low (tune ,@m1 ,@m2 ,@m3 ,@m4)))))
+
+(op themes (bpm) here
+  (let way (phonk-way))
+  (let way2 (progress other))
+  (let kp (phonk-kick))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase hook ,(phonk-hook))
+    (phrase other-hook ,(phonk-hook))
+    (phrase line ,(phonk-808))
+    (phrase other-line ,(phonk-808))
+    (phrase bass-alt (pulse ,kp (bottom (low (low (low way))))))
+    (phrase other-bass-alt (pulse ,kp (bottom (low (low (low other-way))))))
+    (phrase feet (loop (grid (kick ,kp))))
+    (phrase groove ,(groove-of 'half))
+    (phrase phonk-claps (loop (grid (clap ,(phonk-clap)) (snare "--------o-------"))))))
+
+(op a-band (bpm) here
+  '(players
+    (low808 long-808 (level ,(between 6 8)) (room ,(between -26 -18)))
+    ,(a-machine kick (between 10 12))
+    ,(a-machine clap (between 8 10))
+    (hats ,(pick 'tr808 'tight-kit 'tr909) (level ,(between 8 10))
+      (afterimage ,(/ (between 40 85) 100)) ,(some-skins)
+      (pan ,(pick 0.15 -0.15)) (room ,(between -22 -16)))
+    ,(a-drummer tape bpm (between -5 -3))
+    (lead ,(hire 'epiano 'tonewheels 'clean-keys 'square-lead 'vibes) (level ,(between 2 4))
+      (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -6)) (echo ,(between -18 -10)))
+    (other ,(hire 'vibes 'glockenspiel 'music-box 'picked-lead) (level ,(between 0 2))
+      (pan ,(pick 0.35 -0.35)) (room ,(between -12 -6)) (echo ,(between -16 -10)))
+    (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (level ,(between -6 -2)) (room ,(between -8 -4)))))
+
+(op plays (kind how climb) here
+  (let gain (pick 0.85 0.95 1.05 1.15))
+  (let ease (pick 0.9 1.05 1.2))
+  (let hpat (phonk-hats))
+  (let hline '(pocket ,gain ,ease feet (loop (grid (hats ,hpat)))))
+  (let ans-lead '(pocket 1.25 0.85 (their lead) (loop (pulse "----x---..x---x-" (high way)))))
+  (let tline (pick '(loop (mangle 0.7 groove))
+                   '(loop (ring ,(between 1 9) groove))))
+  (if (is kind 'open)
+    (if (is how 'alone)
+      (pick '(lines (held (build 4 (loop (low way)))))
+            '(lines (lead (far (loop hook)))))
+    (if (is how 'cold)
+      '(lines
+         (low808 (loop line))
+         (kick feet)
+         (clap phonk-claps)
+         (tape ,tline))
+      '(lines
+         ,@(if climb (pick '(lines (out 2 held)) '(lines (out 4 held)) '(lines (breath 2))) '(lines))
+         (held (build 4 (loop (low way))))
+         (tape (far ,tline)))))
+  (if (is kind 'build)
+    '(lines
+       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 clap hats)) '(lines (out 2 hats)) '(lines (breath 2))) '(lines))
+       (clap phonk-claps)
+       (hats ,hline)
+       (held (loop (low way))))
+  (if (is kind 'drop-1)
+    ; Job 1: tape break + thick loping sub 808 out front — hook GONE!
+    '(lines
+       (low808 (loop bass-alt))
+       (kick feet)
+       (clap phonk-claps)
+       (hats ,hline)
+       (tape ,tline))
+  (if (is kind 'drop-2)
+    ; Job 2: dark loping hook takes foreground — tape DROPS OUT, other & walking 808 fill 2-beat rests!
+    '(lines
+       (low808 (loop line))
+       (kick feet)
+       (clap phonk-claps)
+       (hats ,hline)
+       (lead (loop hook))
+       (other ,ans-lead))
+  (if (is kind 'finale)
+    ; Job 3: payoff — mangled tape break returns AGAINST full hook + other + loping 808 + held haze!
+    '(lines
+       (low808 (loop line))
+       (kick feet)
+       (clap phonk-claps)
+       (hats ,hline)
+       (tape ,tline)
+       (lead (loop hook))
+       (other ,ans-lead)
+       ,@(if (= (pick 0 1 1) 1) '((held (moving 0.5 (loop (low way))))) '()))
+  (if (is kind 'bridge)
+    '(lines
+       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 hats)) '(lines (out 2 clap)) '(lines (breath 2))) '(lines))
+       (clap phonk-claps)
+       (hats ,hline)
+       (lead (loop (far hook)))
+       (held (loop (low way))))
+  (if (is kind 'relief)
+    '(lines
+       ,@(if climb (pick '(lines (out 2 held)) '(lines (out 3 held)) '(lines (breath 2))) '(lines))
+       (held (moving 0.5 (loop (low way))))
+       (lead (far (half-time hook))))
+    (if (is how 'alone)
+      (pick '(lines (held (leave 4 (loop (low way)))))
+            '(lines (lead (far (loop hook)))))
+    (if (is how 'cut)
+      '(lines
+         (low808 (loop line))
+         (kick feet)
+         (clap phonk-claps)
+         (tape ,tline)
+         (lead (loop hook)))
+      '(lines
+         (held (leave 4 (loop (low way))))
+         (lead (leave 4 (far (loop hook)))))))))))))))
+
+; Hypnotic loping loop architecture (fewer builds, long steady verses).
+(op form () here
+  (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
+  (let c-how (pick 'alone 'alone 'fade 'fade 'fade 'cut))
+  (let b-how (pick 'back 'back 'back 'gone))
+  (let o-s (pick 16 20 24))
+  (let d1 (pick 26 30 34))
+  (let d2 (pick 26 30 34))
+  (let d3 (pick 26 30 34))
+  (let br (pick 16 20 24))
+  (let c-s (pick 16 20 22))
+  (pick
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene drop-1 plain ,d1)
+       (scene bridge ,b-how ,br)
+       (scene drop-2 plain ,d2)
+       (scene relief plain 16)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 7)
+       (scene drop-1 plain ,d1)
+       (scene drop-2 plain ,d2)
+       (scene bridge ,b-how ,br)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))))

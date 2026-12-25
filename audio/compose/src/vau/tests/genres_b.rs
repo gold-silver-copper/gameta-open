@@ -1,0 +1,1046 @@
+//! Development marks, 3-job hard-section audit, and structural laws for
+//! dubstep & trap styles (genres-b). Pre-registered in
+//! `~/code/notes/gameta-open/vau/better/genres-b.md` before results.
+
+use crate::pattern::score::{Part, Score};
+use crate::pattern::time::Q;
+use crate::vau::books::{self, DUBSTEP_STYLES, TRAP_STYLES};
+use crate::vau::eval::{Eval, Here, Names, Value, World};
+use crate::vau::music::What;
+use crate::vau::read::{Form, Node, page, read};
+use crate::vau::{CLAIMS, Song, facts, play, song, tape};
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use synth::instruments::node::{Drum, sung};
+
+const DUBSTEP_GROUPS: [&[&str]; 5] = [
+    &["a-tempo"],
+    &["a-key"],
+    &["form"],
+    &["a-band"],
+    &["themes", "plays"],
+];
+
+const TRAP_GROUPS: [&[&str]; 5] = [
+    &["a-tempo", "a-swing"],
+    &["a-key"],
+    &["form"],
+    &["a-band"],
+    &["themes", "plays"],
+];
+
+fn op_name(n: &Node) -> Option<&str> {
+    (n.head() == Some("op")).then(|| n.list()?.get(1)?.word())?
+}
+
+fn hired(s: &Node) -> Node {
+    let Some(lines) = s.list().filter(|_| s.head() == Some("song")) else {
+        return s.clone();
+    };
+    fn says(n: &Node, who: &str) -> bool {
+        n.word() == Some(who) || n.list().is_some_and(|l| l.iter().any(|x| says(x, who)))
+    }
+    let plays = |p: &Node| {
+        let sections = lines.iter().filter(|l| l.head() == Some("section"));
+        p.head()
+            .is_none_or(|who| sections.clone().any(|s| says(s, who)))
+    };
+    let with = |n: &Node, l: Vec<Node>| Node {
+        at: n.at.clone(),
+        form: Form::List(l.into()),
+    };
+    let kept = |l: &Node| match l.list() {
+        Some(all) if l.head() == Some("players") => {
+            with(l, all.iter().filter(|p| plays(p)).cloned().collect())
+        }
+        _ => l.clone(),
+    };
+    with(s, lines.iter().map(kept).collect())
+}
+
+/// Build a shuffled-contract style book for control testing.
+fn mixed_style(genre: &str, draw: u64) -> String {
+    let (styles, groups): (&[(&str, &str)], &[&[&str]]) = match genre {
+        "dubstep" => (DUBSTEP_STYLES, &DUBSTEP_GROUPS),
+        "trap" => (TRAP_STYLES, &TRAP_GROUPS),
+        _ => unreachable!(),
+    };
+    let parsed: Vec<(&str, Vec<Node>)> = styles
+        .iter()
+        .map(|(name, text)| (*name, read(name, text).unwrap()))
+        .collect();
+    let contract: Vec<&str> = groups.iter().flat_map(|g| g.iter().copied()).collect();
+    let mut out = Vec::new();
+    // Keep non-contract helpers from every style (they have style-prefixed names).
+    for (_, forms) in &parsed {
+        for f in forms {
+            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
+                out.push(f.to_string());
+            }
+        }
+    }
+    // Keep a-band + themes + plays coupled ONLY if needed? No — wait:
+    // Every style's `plays` uses players declared in `a-band` and phrases in `themes`.
+    // Wait: `a-band` differs across styles (e.g., deep has no `growl`, phonk has `tape`).
+    // To keep control 100% runnable (zero missing-player refusals), shuffle the 4
+    // independent groups (`a-tempo`(+`a-swing`), `a-key`, `form`, `a-band`+`themes`+`plays`),
+    // plus a 5th split inside `form` vs `themes`! Wait: check `a-band` union:
+    // If we pair `a-band` with `themes`+`plays` (just like worlds_b.rs does!),
+    // let's check our 5 groups:
+    // In worlds_b.rs: `["a-tempo"], ["a-meter"], ["a-key"], ["form"], ["themes", "a-band", "kit", "plays", "cut"]`!
+    // Every single song in worlds_b control is 100% runnable because `a-band`+`themes`+`plays` stay together!
+    let safe_groups: [&[&str]; 4] = match genre {
+        "dubstep" => [
+            &["a-tempo"],
+            &["a-key"],
+            &["form"],
+            &["a-band", "themes", "plays"],
+        ],
+        "trap" => [
+            &["a-tempo", "a-swing"],
+            &["a-key"],
+            &["form"],
+            &["a-band", "themes", "plays"],
+        ],
+        _ => unreachable!(),
+    };
+    for (g, words) in safe_groups.iter().enumerate() {
+        let k = seed::mix(draw, g as u64) % parsed.len() as u64;
+        let (_, forms) = &parsed[k as usize];
+        for f in forms {
+            if op_name(f).is_some_and(|n| words.contains(&n)) {
+                out.push(f.to_string());
+            }
+        }
+    }
+    out.join("\n")
+}
+
+/// Build a job-shuffled control style where `(drop-1, drop-2, finale)` are
+/// permuted randomly by `draw`, plus a flat-jobs control where all 3 repeat `drop-1`.
+fn shuffled_jobs_style(genre: &str, style: &str, draw: u64) -> String {
+    let styles = match genre {
+        "dubstep" => DUBSTEP_STYLES,
+        "trap" => TRAP_STYLES,
+        _ => unreachable!(),
+    };
+    let text = styles.iter().find(|(k, _)| *k == style).unwrap().1;
+    const PERMS: [[&str; 3]; 6] = [
+        ["drop-1", "drop-2", "finale"],
+        ["drop-1", "finale", "drop-2"],
+        ["drop-2", "drop-1", "finale"],
+        ["drop-2", "finale", "drop-1"],
+        ["finale", "drop-1", "drop-2"],
+        ["finale", "drop-2", "drop-1"],
+    ];
+    let p = PERMS[(seed::mix(draw, 0x70B5) % 6) as usize];
+    text.replace("(scene drop-1 ", "(scene __D1__ ")
+        .replace("(scene drop-2 ", "(scene __D2__ ")
+        .replace("(scene finale ", "(scene __D3__ ")
+        .replace("(scene __D1__ ", &format!("(scene {} ", p[0]))
+        .replace("(scene __D2__ ", &format!("(scene {} ", p[1]))
+        .replace("(scene __D3__ ", &format!("(scene {} ", p[2]))
+}
+
+fn flat_jobs_style(genre: &str, style: &str) -> String {
+    let styles = match genre {
+        "dubstep" => DUBSTEP_STYLES,
+        "trap" => TRAP_STYLES,
+        _ => unreachable!(),
+    };
+    let text = styles.iter().find(|(k, _)| *k == style).unwrap().1;
+    text.replace("(scene drop-2 ", "(scene drop-1 ")
+        .replace("(scene finale ", "(scene drop-1 ")
+}
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Style(&'static str),
+    Mixed(u64),
+    FlatJobs(&'static str),
+    ShuffledJobs(&'static str, u64),
+}
+
+fn shelf_for(genre: &'static str, mode: Mode) -> impl Fn(&str) -> Option<String> + Clone + 'static {
+    move |name: &str| {
+        let styles_key = match genre {
+            "dubstep" => "dubstep-styles",
+            "trap" => "trap-styles",
+            _ => "",
+        };
+        let prefix = match genre {
+            "dubstep" => "style-dubstep-",
+            "trap" => "style-trap-",
+            _ => "",
+        };
+        if name == styles_key {
+            return Some(match mode {
+                Mode::Style(s) => format!("(let dialect '{s})"),
+                Mode::Mixed(_) => "(let dialect 'mixed)".into(),
+                Mode::FlatJobs(_) => "(let dialect 'flat)".into(),
+                Mode::ShuffledJobs(_, _) => "(let dialect 'shufjobs)".into(),
+            });
+        }
+        if name == format!("{prefix}mixed")
+            && let Mode::Mixed(draw) = mode
+        {
+            return Some(mixed_style(genre, draw));
+        }
+        if name == format!("{prefix}flat")
+            && let Mode::FlatJobs(s) = mode
+        {
+            return Some(flat_jobs_style(genre, s));
+        }
+        if name == format!("{prefix}shufjobs")
+            && let Mode::ShuffledJobs(s, draw) = mode
+        {
+            return Some(shuffled_jobs_style(genre, s, draw));
+        }
+        books::shelf(name)
+    }
+}
+
+fn write_mode(genre: &'static str, mode: Mode, number: u64) -> Result<(String, Song), String> {
+    let shelf = shelf_for(genre, mode);
+    let text = shelf(genre).ok_or_else(|| format!("no book {genre}"))?;
+    let mut ev = Eval::new(Box::new(shelf.clone()));
+    ev.song.seed = seed::mix(seed::from_text(genre), number);
+    ev.number = number;
+    ev.book = seed::from_text(genre);
+    let here = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    ev.learn(crate::vau::WORDS, &here)
+        .map_err(|f| format!("{genre} {number}: {f}"))?;
+    ev.text(genre, &text, &here)
+        .map_err(|f| format!("{genre} {number}: {f}"))?;
+    let call = read(genre, "(write)").map_err(|f| format!("{f}"))?;
+    let pg = match ev
+        .eval(&call[0], &here)
+        .map_err(|f| format!("{genre} {number}: {f}"))?
+    {
+        Value::Code(c) => {
+            let all: Vec<Node> = c
+                .list()
+                .unwrap_or_default()
+                .iter()
+                .skip(1)
+                .map(hired)
+                .collect();
+            page(&crate::vau::metre::fitted(all))
+        }
+        other => return Err(format!("wrote {}", other.kind())),
+    };
+    let s = song("page", &pg, shelf).map_err(|f| format!("{genre} {number} eval: {f}\n{pg}"))?;
+    Ok((pg, s))
+}
+
+fn tick(t: Q) -> i64 {
+    (t.to_f64() * 16.0).round() as i64
+}
+
+fn duration_secs(s: &Song) -> f64 {
+    s.music.len.0.to_f64() * 4.0 * 60.0 / f64::from(s.bpm)
+}
+
+/// Blinded 29-feature vector (rhythm 7, harmony 16, form 6) — identical family to worlds_b.
+fn features(s: &Song) -> Vec<f64> {
+    let m = &s.music;
+    let bars = m.len.0.to_f64().max(1.0);
+    let mut kick = BTreeSet::new();
+    let mut snare = BTreeSet::new();
+    let mut all = BTreeSet::new();
+    for e in &m.events {
+        match &e.what {
+            What::Hit { drum, .. } => {
+                let t = tick(e.at);
+                all.insert(t);
+                if *drum == Drum::Kick {
+                    kick.insert(t);
+                }
+                if matches!(drum, Drum::Snare | Drum::Clap) {
+                    snare.insert(t);
+                }
+            }
+            What::Read(_) => {
+                let mut one = crate::vau::music::Music::rest(m.len.0);
+                one.events.push(e.clone());
+                let mark = |d: &[Drum], dst: &mut BTreeSet<i64>| {
+                    if let Ok(pat) = tape::struck(d, &one) {
+                        for (i, c) in pat.chars().filter(|c| *c != '|').enumerate() {
+                            if c != '-' && c != '.' {
+                                dst.insert(i as i64);
+                            }
+                        }
+                    }
+                };
+                mark(&[Drum::Kick], &mut kick);
+                mark(&[Drum::Snare, Drum::Clap], &mut snare);
+                mark(
+                    &[
+                        Drum::Kick,
+                        Drum::Snare,
+                        Drum::Clap,
+                        Drum::Hat,
+                        Drum::OpenHat,
+                        Drum::Ride,
+                        Drum::Crash,
+                        Drum::China,
+                    ],
+                    &mut all,
+                );
+            }
+            _ => {}
+        }
+    }
+    let at = |i: &&i64, step: i64| i.rem_euclid(16) == step;
+    let on3 = snare.iter().filter(|i| at(i, 8)).count() as f64;
+    let on24 = snare.iter().filter(|i| at(i, 4) || at(i, 12)).count() as f64;
+    let odd = all.iter().filter(|i| *i % 2 == 1).count() as f64;
+    let mut out = vec![
+        kick.len() as f64 / bars,
+        snare.len() as f64 / bars,
+        all.len() as f64 / bars,
+        on3 / (on3 + on24 + 1.0),
+        odd / (all.len() as f64 + 1.0),
+    ];
+    let mut parts: BTreeMap<String, Vec<(Q, Q, f32)>> = BTreeMap::new();
+    for e in &m.events {
+        if let What::Note { pitch, .. } = e.what {
+            let who = e.part.as_deref().unwrap_or("").to_owned();
+            parts.entry(who).or_default().push((e.at, e.len, pitch));
+        }
+    }
+    let notes: Vec<(Q, Q, f32)> = parts.values().flatten().copied().collect();
+    let n = notes.len().max(1) as f64;
+    out.push(notes.len() as f64 / bars);
+    let mut lens: Vec<f64> = notes.iter().map(|x| x.1.to_f64()).collect();
+    lens.sort_by(f64::total_cmp);
+    out.push(lens.get(lens.len() / 2).copied().unwrap_or(0.0));
+    let mut classes = [0.0; 12];
+    for x in &notes {
+        let pc = (x.2.round() as i64 - i64::from(s.key)).rem_euclid(12);
+        classes[pc as usize] += 1.0 / n;
+    }
+    out.extend(classes);
+    out.push(notes.iter().filter(|x| x.2 < 48.0).count() as f64 / n);
+    let mut at_once: BTreeMap<i64, Vec<f32>> = BTreeMap::new();
+    for x in &notes {
+        at_once.entry(tick(x.0)).or_default().push(x.2);
+    }
+    let chords: Vec<&Vec<f32>> = at_once.values().filter(|p| p.len() > 1).collect();
+    let thirds = chords.iter().filter(|p| {
+        p.iter().any(|a| {
+            p.iter().any(|b| {
+                let ic = ((a - b).abs().round() as i64) % 12;
+                matches!(ic, 3 | 4 | 8 | 9)
+            })
+        })
+    });
+    out.push(thirds.count() as f64 / (chords.len() as f64 + 1.0));
+    let mean =
+        |v: &Vec<(Q, Q, f32)>| v.iter().map(|x| f64::from(x.2)).sum::<f64>() / v.len() as f64;
+    let top = (parts.values().filter(|v| v.len() >= 16)).max_by(|a, b| mean(a).total_cmp(&mean(b)));
+    let (steps, leaps) = top.map_or((0.0, 0.0), |v| {
+        let mut v = v.clone();
+        v.sort_by_key(|x| tick(x.0));
+        let d: Vec<f32> = v.windows(2).map(|w| (w[1].2 - w[0].2).abs()).collect();
+        let k = d.len().max(1) as f64;
+        (
+            d.iter().filter(|x| **x <= 2.0).count() as f64 / k,
+            d.iter().filter(|x| **x > 7.0).count() as f64 / k,
+        )
+    });
+    out.push(steps);
+    out.push(leaps);
+    let sections: Vec<(&str, f64)> = (m.events.iter())
+        .filter_map(|e| match &e.what {
+            What::Section { role, .. } => Some((&**role, e.len.to_f64())),
+            _ => None,
+        })
+        .collect();
+    let share = |r: &str| {
+        sections
+            .iter()
+            .filter(|x| x.0 == r)
+            .map(|x| x.1)
+            .sum::<f64>()
+            / bars
+    };
+    let mut roles: Vec<&str> = sections.iter().map(|x| x.0).collect();
+    roles.sort_unstable();
+    roles.dedup();
+    let first_full = (sections.iter())
+        .position(|x| x.0 == "full")
+        .map_or(1.0, |k| k as f64 / sections.len().max(1) as f64);
+    out.extend([
+        sections.len() as f64,
+        share("full"),
+        share("still") + share("quiet"),
+        roles.len() as f64,
+        first_full,
+        s.meter.to_f64(),
+    ]);
+    out
+}
+
+fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
+    let dims = rows.first().map_or(0, |r| r.1.len());
+    let n = rows.len() as f64;
+    let mut z: Vec<Vec<f64>> = rows.iter().map(|r| r.1.clone()).collect();
+    for d in 0..dims {
+        let mean = rows.iter().map(|r| r.1[d]).sum::<f64>() / n;
+        let sd = (rows.iter().map(|r| (r.1[d] - mean).powi(2)).sum::<f64>() / n).sqrt();
+        for row in &mut z {
+            row[d] = if sd > 1e-9 { (row[d] - mean) / sd } else { 0.0 };
+        }
+    }
+    let classes = rows.iter().map(|r| r.0).max().map_or(0, |m| m + 1);
+    let (mut right, mut per, mut of) = (0usize, vec![0.0_f64; classes], vec![0.0_f64; classes]);
+    for (i, (label, _)) in rows.iter().enumerate() {
+        let mut near: Vec<(f64, usize)> = (rows.iter().enumerate())
+            .filter(|(j, _)| *j != i)
+            .map(|(j, r)| {
+                let d: f64 = (z[i].iter().zip(&z[j])).map(|(a, b)| (a - b).powi(2)).sum();
+                (d, r.0)
+            })
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut votes = vec![0usize; classes];
+        for x in near.iter().take(3) {
+            votes[x.1] += 1;
+        }
+        let best = *votes.iter().max().unwrap();
+        let guess = near.iter().take(3).find(|x| votes[x.1] == best).unwrap().1;
+        of[*label] += 1.0;
+        if guess == *label {
+            right += 1;
+            per[*label] += 1.0;
+        }
+    }
+    let recall = per
+        .iter()
+        .zip(&of)
+        .map(|(r, o)| r / o.max(1.0_f64))
+        .collect();
+    (right as f64 / n, recall)
+}
+
+/// Evaluate the named main tune (`voice` or `hook`) in isolation and test Q1 singability.
+fn main_tune_singable(pg: &str, tune_name: &str) -> bool {
+    let Some(start) = pg.find("(song ") else {
+        return false;
+    };
+    let Some(key_i) = pg[start..].find("(key ") else {
+        return false;
+    };
+    let Some(key_end) = pg[start + key_i..].find(')') else {
+        return false;
+    };
+    let key = &pg[start + key_i..start + key_i + key_end + 1];
+    let text = format!(
+        "{}\n(song t (bpm 120) {key} (players (lead cello)) (section 16 full (lead {tune_name})))",
+        &pg[..start]
+    );
+    let Ok(s) = song("t", &text, books::shelf) else {
+        return false;
+    };
+    let mut top: BTreeMap<i64, (Q, Q, f32)> = BTreeMap::new();
+    for e in &s.music.events {
+        if let What::Note { pitch, .. } = e.what {
+            let x = top.entry(tick(e.at)).or_insert((e.at, e.len, pitch));
+            if pitch > x.2 {
+                *x = (e.at, e.len, pitch);
+            }
+        }
+    }
+    let t: Vec<(Q, Q, f32)> = top.into_values().collect();
+    if t.len() < 8 {
+        return false;
+    }
+    let d: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
+    let k = d.len().max(1) as f64;
+    let steps = d.iter().filter(|x| x.abs() <= 2.0).count() as f64 / k;
+    let leaps = d.iter().filter(|x| x.abs() > 7.0).count() as f64 / k;
+    let long = t.iter().any(|x| x.1 >= Q::ratio::<1, 4>());
+    let mut cells: BTreeMap<Vec<(i32, i64)>, usize> = BTreeMap::new();
+    for w in t.windows(4) {
+        let cell: Vec<(i32, i64)> = w
+            .windows(2)
+            .map(|p| {
+                (
+                    (p[1].2 - p[0].2).round() as i32,
+                    (p[0].1.to_f64() * 16.0).round() as i64,
+                )
+            })
+            .collect();
+        *cells.entry(cell).or_default() += 1;
+    }
+    let repeats = cells.values().any(|&c| c >= 2);
+    let peak = t.iter().map(|x| x.2).fold(f32::NEG_INFINITY, f32::max);
+    let peaks = t.iter().filter(|x| (x.2 - peak).abs() < 0.01).count();
+    steps >= 0.50 && leaps <= 0.10 && long && repeats && peaks == 1
+}
+
+/// Hard-section job signature from `Song` events: active cast + drum density bucket +
+/// foreground highest pitched player + bass onset count bucket.
+fn hard_section_jobs(s: &Song) -> Vec<(Vec<String>, Option<String>, usize, usize)> {
+    let mut jobs = Vec::new();
+    for sec in &s.music.events {
+        let What::Section { role, .. } = &sec.what else {
+            continue;
+        };
+        if &**role != "full" {
+            continue;
+        }
+        let from = sec.at;
+        let to = sec.at.plus(sec.len).unwrap();
+        let bars = sec.len.to_f64().max(1.0);
+        let mut active: BTreeSet<String> = BTreeSet::new();
+        let mut pitched_sum: BTreeMap<String, (f64, usize)> = BTreeMap::new();
+        let mut drum_hits = 0usize;
+        let mut bass_hits = 0usize;
+        for e in &s.music.events {
+            let Some(part) = e.part.as_deref() else {
+                continue;
+            };
+            if e.at < from || e.at >= to {
+                continue;
+            }
+            match e.what {
+                What::Note { pitch, .. } => {
+                    active.insert(part.to_owned());
+                    let entry = pitched_sum.entry(part.to_owned()).or_default();
+                    entry.0 += f64::from(pitch);
+                    entry.1 += 1;
+                    if matches!(part, "sub" | "wub" | "growl" | "low808") {
+                        bass_hits += 1;
+                    }
+                }
+                What::Hit { .. } | What::Read(_) => {
+                    active.insert(part.to_owned());
+                    drum_hits += 1;
+                }
+                _ => {}
+            }
+        }
+        let fg = pitched_sum
+            .into_iter()
+            .filter(|(_, (_, c))| *c >= 4)
+            .max_by(|a, b| (a.1.0 / a.1.1 as f64).total_cmp(&(b.1.0 / b.1.1 as f64)))
+            .map(|(k, _)| k);
+        let drum_bucket = ((drum_hits as f64 / bars) / 4.0).round() as usize;
+        let bass_bucket = ((bass_hits as f64 / bars) / 2.0).round() as usize;
+        jobs.push((active.into_iter().collect(), fg, drum_bucket, bass_bucket));
+    }
+    jobs
+}
+
+/// True if a song has at least 3 `full` sections with 3 pairwise distinct jobs
+/// AND payoff arc order (drop 1 missing `lead`, drop 2 bringing `lead`, and
+/// last drop having strictly more players than drop 1 or uniting `lead` with the fuller band).
+fn has_three_different_jobs_and_arc(s: &Song) -> (bool, bool) {
+    let jobs = hard_section_jobs(s);
+    let distinct = {
+        let unique: BTreeSet<_> = jobs.iter().cloned().collect();
+        unique.len() >= 3
+    };
+    let arc = if jobs.len() >= 3 {
+        let first = &jobs[0].0;
+        let second = &jobs[1].0;
+        let last = &jobs[jobs.len() - 1].0;
+        !first.iter().any(|p| p == "lead")
+            && second.iter().any(|p| p == "lead")
+            && last.iter().any(|p| p == "lead")
+            && last.len() >= second.len()
+            && last.len() > first.len()
+    } else {
+        false
+    };
+    (distinct, arc)
+}
+
+/// L2: check bass notes in BOTH raw `Song` AND compiled `Score` stay in 24..=60.
+fn check_bass_floor(s: &Song, sc: &Score, bass_names: &[&str]) -> Result<(), String> {
+    for e in &s.music.events {
+        let Some(part) = e.part.as_deref() else {
+            continue;
+        };
+        if !bass_names.contains(&part) {
+            continue;
+        }
+        if let What::Note { pitch, .. } = e.what {
+            if !(24.0..=60.0).contains(&pitch) {
+                return Err(format!("song bass {part} pitch {pitch} outside 24..=60"));
+            }
+        }
+    }
+    for (name, part) in sc.parts() {
+        let base = name.split(' ').next().unwrap_or(*name);
+        if !bass_names.contains(&base) {
+            continue;
+        }
+        match part {
+            Part::Wobble(w) => {
+                for n in &w.notes {
+                    let p = n.v.pitch.get();
+                    if !(24..=60).contains(&p) {
+                        return Err(format!("score wobble {name} pitch {p} outside 24..=60"));
+                    }
+                }
+            }
+            Part::Voiced { .. } => {}
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// L1: check if song hires any preset from `sung::PRESETS`.
+fn uses_sung_voice(pg: &str) -> bool {
+    let voices: Vec<String> = sung::PRESETS
+        .iter()
+        .map(|p| p.name.replace(' ', "-"))
+        .collect();
+    let Some(start) = pg.find("(players") else {
+        return false;
+    };
+    let Some(end) = pg[start..].find("(section ") else {
+        return false;
+    };
+    let block = &pg[start..start + end];
+    voices.iter().any(|v| block.contains(&format!(" {v}")))
+}
+
+/// L4: dubstep drop-gap law (100% of drops preceded by >= 0.5 bar with <= 1 quiet player).
+fn dubstep_drop_gap_ok(s: &Song) -> Result<(usize, usize), String> {
+    let mut secs: Vec<(Q, Q, String)> = Vec::new();
+    for e in &s.music.events {
+        if let What::Section { role, .. } = &e.what {
+            secs.push((e.at, e.at.plus(e.len).unwrap(), role.to_string()));
+        }
+    }
+    let mut hushes: Vec<(Q, Q)> = Vec::new();
+    for e in &s.music.events {
+        if e.what == What::Hush {
+            hushes.push((e.at, e.at.plus(e.len).unwrap()));
+        }
+    }
+    let half_bar = Q::ratio::<1, 2>();
+    let mut drops = 0usize;
+    let mut with_gap = 0usize;
+    for w in secs.windows(2) {
+        let (prev_from, prev_to, prev_role) = &w[0];
+        let (_, _, next_role) = &w[1];
+        if next_role != "full" || prev_role == "full" {
+            continue;
+        }
+        drops += 1;
+        let gap_start = prev_to.minus(half_bar).unwrap().max(*prev_from);
+        if hushes
+            .iter()
+            .any(|(a, b)| *a <= gap_start && *b >= *prev_to)
+        {
+            with_gap += 1;
+            continue;
+        }
+        let mut active: BTreeSet<&str> = BTreeSet::new();
+        for e in &s.music.events {
+            let Some(part) = e.part.as_deref() else {
+                continue;
+            };
+            if !matches!(
+                e.what,
+                What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. }
+            ) {
+                continue;
+            }
+            let end = e.at.plus(e.len).unwrap();
+            if e.at < *prev_to && end > gap_start {
+                active.insert(part);
+            }
+        }
+        let loud = active
+            .iter()
+            .any(|p| matches!(*p, "drums" | "sub" | "wub" | "growl" | "tape"));
+        if active.len() <= 1 && !loud {
+            with_gap += 1;
+        } else {
+            return Err(format!(
+                "drop at {:?} after {prev_role} active in last 1/2 bar: {active:?}",
+                prev_to
+            ));
+        }
+    }
+    Ok((drops, with_gap))
+}
+
+/// L5: trap hook-rest conversation law (`lead` rests >= 20%, `low808` moves in rests,
+/// `other`/`keys` fill rests, AND `lead` leaves at least one section so it can return!).
+fn trap_conversation_stats(s: &Song) -> (f64, bool, bool, bool) {
+    let mut full_spans: Vec<(Q, Q)> = Vec::new();
+    let mut all_spans: Vec<(Q, Q)> = Vec::new();
+    for e in &s.music.events {
+        if let What::Section { role, .. } = &e.what {
+            let sp = (e.at, e.at.plus(e.len).unwrap());
+            all_spans.push(sp);
+            if &**role == "full" {
+                full_spans.push(sp);
+            }
+        }
+    }
+    let mut sections_without_lead = 0usize;
+    for &(from, to) in &all_spans {
+        let has_lead = s.music.events.iter().any(|e| {
+            e.part.as_deref() == Some("lead")
+                && matches!(e.what, What::Note { .. })
+                && e.at >= from
+                && e.at < to
+        });
+        if !has_lead {
+            sections_without_lead += 1;
+        }
+    }
+
+    let mut total_slots = 0usize;
+    let mut rest_slots = 0usize;
+    let mut bass_rest_pitches: BTreeSet<i32> = BTreeSet::new();
+    let mut bass_rest_attacks = 0usize;
+    let mut other_rest_notes = 0usize;
+
+    for (from, to) in full_spans {
+        let n_slots = ((to.minus(from).unwrap()).to_f64() * 16.0).round() as usize;
+        if n_slots == 0 {
+            continue;
+        }
+        let mut lead_on = vec![false; n_slots];
+        let mut any_lead = false;
+        for e in &s.music.events {
+            if e.part.as_deref() != Some("lead") || !matches!(e.what, What::Note { .. }) {
+                continue;
+            }
+            let end = e.at.plus(e.len).unwrap();
+            if end <= from || e.at >= to {
+                continue;
+            }
+            any_lead = true;
+            let a = (((e.at.max(from).minus(from).unwrap()).to_f64() * 16.0).floor() as usize)
+                .min(n_slots);
+            let b =
+                (((end.min(to).minus(from).unwrap()).to_f64() * 16.0).ceil() as usize).min(n_slots);
+            for slot in &mut lead_on[a..b] {
+                *slot = true;
+            }
+        }
+        if !any_lead {
+            continue;
+        }
+        total_slots += n_slots;
+        rest_slots += lead_on.iter().filter(|&&on| !on).count();
+        for e in &s.music.events {
+            let Some(part) = e.part.as_deref() else {
+                continue;
+            };
+            let What::Note { pitch, .. } = e.what else {
+                continue;
+            };
+            if e.at < from || e.at >= to {
+                continue;
+            }
+            let slot =
+                (((e.at.minus(from).unwrap()).to_f64() * 16.0).floor() as usize).min(n_slots - 1);
+            if !lead_on[slot] {
+                if part == "low808" {
+                    bass_rest_attacks += 1;
+                    bass_rest_pitches.insert(pitch.round() as i32);
+                } else if matches!(part, "other" | "keys") {
+                    other_rest_notes += 1;
+                }
+            }
+        }
+    }
+    let rest_share = if total_slots == 0 {
+        0.0
+    } else {
+        rest_slots as f64 / total_slots as f64
+    };
+    let bass_moves = bass_rest_attacks >= 4 && bass_rest_pitches.len() >= 2;
+    let other_fills = other_rest_notes >= 4;
+    let hook_leaves = sections_without_lead >= 1;
+    (rest_share, bass_moves, other_fills, hook_leaves)
+}
+
+fn phrase_text(pg: &str, name: &str) -> String {
+    let key = format!("(phrase {name} ");
+    let Some(i) = pg.find(&key) else {
+        return String::new();
+    };
+    let rest = &pg[i..];
+    rest.split("\n\n").next().unwrap_or("").to_owned()
+}
+
+fn form_sig(pg: &str) -> String {
+    let Ok(trees) = read("page", pg) else {
+        return String::new();
+    };
+    let Some(s) = trees.iter().find(|t| t.head() == Some("song")) else {
+        return String::new();
+    };
+    s.list()
+        .unwrap_or_default()
+        .iter()
+        .filter(|t| t.head() == Some("section"))
+        .map(|t| {
+            let l = t.list().unwrap();
+            let mut who: Vec<String> = l[4..]
+                .iter()
+                .filter_map(|x| x.head().map(str::to_owned))
+                .filter(|h| !matches!(h.as_str(), "over" | "out" | "breath" | "at"))
+                .collect();
+            who.sort();
+            format!("{}:{}:{}", l[1], l[2], who.join(","))
+        })
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+fn run_genre_suite(
+    genre: &'static str,
+    styles: &'static [(&'static str, &'static str)],
+    tune_name: &str,
+    bass_names: &[&str],
+) -> String {
+    let mut log = String::new();
+    let mut rows: Vec<(usize, Vec<f64>)> = Vec::new();
+    let mut ctrl_rows: Vec<(usize, Vec<f64>)> = Vec::new();
+    let mut singable_ok = 0usize;
+    let mut lean_ok = 0usize;
+    let mut sung_count = 0usize;
+    let mut three_jobs_ok = 0usize;
+    let mut arc_ok = 0usize;
+    let mut flat_jobs_ok = 0usize;
+    let mut shuf_arc_ok = 0usize;
+    let mut drops_total = 0usize;
+    let mut drops_gapped = 0usize;
+    let mut trap_bass_ok = 0usize;
+    let mut trap_other_ok = 0usize;
+    let mut trap_leaves_ok = 0usize;
+    let mut min_dur = f64::INFINITY;
+    let mut max_dur = 0.0f64;
+
+    for (idx, &(style, _)) in styles.iter().enumerate() {
+        let mut ways: BTreeMap<String, usize> = BTreeMap::new();
+        let mut tunes: BTreeMap<String, usize> = BTreeMap::new();
+        let mut forms: BTreeMap<String, usize> = BTreeMap::new();
+        let mut s_three = 0usize;
+        let mut s_arc = 0usize;
+        let mut s_sing = 0usize;
+        let mut s_dur_min = f64::INFINITY;
+        let mut s_dur_max = 0.0f64;
+
+        for n in 500..560u64 {
+            let (pg, s) = write_mode(genre, Mode::Style(style), n)
+                .unwrap_or_else(|e| panic!("{genre}/{style} {n}: {e}"));
+            let (sc, said) =
+                play::score(&s).unwrap_or_else(|e| panic!("{genre}/{style} {n} score: {e:?}"));
+            assert!(
+                said.is_empty(),
+                "{genre}/{style} {n} score warnings: {said:?}"
+            );
+            let secs = duration_secs(&s);
+            min_dur = min_dur.min(secs);
+            max_dur = max_dur.max(secs);
+            s_dur_min = s_dur_min.min(secs);
+            s_dur_max = s_dur_max.max(secs);
+            assert!(
+                (105.0..=210.0).contains(&secs),
+                "{genre}/{style} {n} duration {secs:.1}s out of 105..=210"
+            );
+            check_bass_floor(&s, &sc, bass_names)
+                .unwrap_or_else(|e| panic!("{genre}/{style} {n}: {e}"));
+
+            if n < 540 {
+                rows.push((idx, features(&s)));
+                if main_tune_singable(&pg, tune_name) {
+                    singable_ok += 1;
+                    s_sing += 1;
+                }
+                if uses_sung_voice(&pg) {
+                    sung_count += 1;
+                }
+                let f = facts::facts("page", &pg, books::shelf).unwrap();
+                let judged = facts::judge(CLAIMS, f).unwrap();
+                if judged
+                    .iter()
+                    .find(|c| c.said == "whoever leans, leans on the chord")
+                    .is_some_and(|c| c.holds)
+                {
+                    lean_ok += 1;
+                }
+                let (d3, a3) = has_three_different_jobs_and_arc(&s);
+                if d3 {
+                    three_jobs_ok += 1;
+                    s_three += 1;
+                }
+                if a3 {
+                    arc_ok += 1;
+                    s_arc += 1;
+                }
+                // Job controls (first 10 per style = 50 per genre).
+                if n < 510 {
+                    let (_, sf) = write_mode(genre, Mode::FlatJobs(style), n).unwrap();
+                    if has_three_different_jobs_and_arc(&sf).0 {
+                        flat_jobs_ok += 1;
+                    }
+                    let (_, sh) =
+                        write_mode(genre, Mode::ShuffledJobs(style, (idx as u64) * 100 + n), n)
+                            .unwrap();
+                    if has_three_different_jobs_and_arc(&sh).1 {
+                        shuf_arc_ok += 1;
+                    }
+                }
+                if genre == "dubstep" {
+                    let (d, g) = dubstep_drop_gap_ok(&s)
+                        .unwrap_or_else(|e| panic!("dubstep/{style} {n}: {e}"));
+                    drops_total += d;
+                    drops_gapped += g;
+                } else {
+                    let (rest, bm, of, leaves) = trap_conversation_stats(&s);
+                    assert!(
+                        rest >= 0.20,
+                        "trap/{style} {n} lead rest share {rest:.2} < 0.20"
+                    );
+                    if bm {
+                        trap_bass_ok += 1;
+                    }
+                    if of {
+                        trap_other_ok += 1;
+                    }
+                    if leaves {
+                        trap_leaves_ok += 1;
+                    }
+                }
+                *ways.entry(phrase_text(&pg, "way")).or_default() += 1;
+                *tunes.entry(phrase_text(&pg, tune_name)).or_default() += 1;
+                *forms.entry(form_sig(&pg)).or_default() += 1;
+
+                // Shuffled-contract control song.
+                let draw = (idx as u64) * 1000 + n;
+                let (_, sc_ctrl) = write_mode(genre, Mode::Mixed(draw), n)
+                    .unwrap_or_else(|e| panic!("{genre} ctrl {draw}: {e}"));
+                ctrl_rows.push((idx, features(&sc_ctrl)));
+            }
+        }
+        let max_share =
+            |m: &BTreeMap<String, usize>| m.values().copied().max().unwrap_or(0) as f64 / 40.0;
+        log.push_str(&format!(
+            "  {style:<10} sing={s_sing:>2}/40 3jobs={s_three:>2}/40 arc={s_arc:>2}/40 dur={s_dur_min:.0}..{s_dur_max:.0}s uniq(way={}/{:.2},tune={}/{:.2},form={}/{:.2})\n",
+            ways.len(),
+            max_share(&ways),
+            tunes.len(),
+            max_share(&tunes),
+            forms.len(),
+            max_share(&forms),
+        ));
+    }
+
+    let (acc, recalls) = told_apart(&rows);
+    let (ctrl_acc, _) = told_apart(&ctrl_rows);
+    let rec_str: Vec<String> = styles
+        .iter()
+        .zip(&recalls)
+        .map(|((name, _), r)| format!("{name}={r:.2}"))
+        .collect();
+    log.push_str(&format!(
+        "{genre} SUMMARY: acc={acc:.3} [{}] ctrl_acc={ctrl_acc:.3} sing={singable_ok}/200 lean={lean_ok}/200 sung={sung_count}/200 3jobs={three_jobs_ok}/200 arc={arc_ok}/200 (flat_ctrl={flat_jobs_ok}/50, shuf_arc_ctrl={shuf_arc_ok}/50) dur={min_dur:.1}..{max_dur:.1}s\n",
+        rec_str.join(", ")
+    ));
+    if genre == "dubstep" {
+        log.push_str(&format!(
+            "  dubstep drop-gaps: {drops_gapped}/{drops_total}\n"
+        ));
+    } else {
+        log.push_str(&format!(
+            "  trap conv: bass_moves={trap_bass_ok}/200 other_fills={trap_other_ok}/200 hook_leaves={trap_leaves_ok}/200\n"
+        ));
+    }
+    println!("{log}");
+
+    // Assertions (pre-registered marks in genres-b.md):
+    assert!(acc >= 0.70, "{genre} acc {acc:.3} < 0.70\n{log}");
+    for ((name, _), &r) in styles.iter().zip(&recalls) {
+        assert!(r >= 0.50, "{genre}/{name} recall {r:.3} < 0.50\n{log}");
+    }
+    assert!(
+        ctrl_acc <= 0.35,
+        "{genre} ctrl_acc {ctrl_acc:.3} > 0.35\n{log}"
+    );
+    assert!(
+        singable_ok >= 160,
+        "{genre} singable {singable_ok}/200 < 160\n{log}"
+    );
+    assert!(
+        sung_count <= 33,
+        "{genre} sung {sung_count}/200 > 33\n{log}"
+    );
+    assert!(
+        three_jobs_ok >= 180,
+        "{genre} 3-jobs {three_jobs_ok}/200 < 180\n{log}"
+    );
+    assert!(
+        arc_ok >= 180,
+        "{genre} payoff-arc {arc_ok}/200 < 180\n{log}"
+    );
+    assert!(
+        flat_jobs_ok == 0,
+        "{genre} flat-jobs control {flat_jobs_ok}/50 != 0\n{log}"
+    );
+    assert!(
+        shuf_arc_ok <= 20,
+        "{genre} shuf-arc control {shuf_arc_ok}/50 > 20\n{log}"
+    );
+    if genre == "dubstep" {
+        assert!(drops_total > 0 && drops_gapped == drops_total, "{log}");
+    } else {
+        assert!(
+            trap_bass_ok >= 180,
+            "trap bass_moves {trap_bass_ok}/200\n{log}"
+        );
+        assert!(
+            trap_other_ok >= 180,
+            "trap other_fills {trap_other_ok}/200\n{log}"
+        );
+        assert!(
+            trap_leaves_ok == 200,
+            "trap hook_leaves {trap_leaves_ok}/200\n{log}"
+        );
+    }
+    log
+}
+
+#[test]
+fn genres_b_dubstep_marks_and_laws() {
+    run_genre_suite("dubstep", DUBSTEP_STYLES, "voice", &["sub", "wub", "growl"]);
+}
+
+#[test]
+fn genres_b_trap_marks_and_laws() {
+    run_genre_suite("trap", TRAP_STYLES, "hook", &["low808"]);
+}
+
+/// Full report of all marks, controls, sameness table, and 3-job counts, run by hand.
+#[test]
+#[ignore = "a report, run by hand"]
+fn genres_b_report() {
+    let mut out = String::new();
+    out.push_str(&run_genre_suite(
+        "dubstep",
+        DUBSTEP_STYLES,
+        "voice",
+        &["sub", "wub", "growl"],
+    ));
+    out.push('\n');
+    out.push_str(&run_genre_suite("trap", TRAP_STYLES, "hook", &["low808"]));
+    panic!("{out}");
+}
