@@ -257,11 +257,11 @@ struct Move {
     how: String,
 }
 
-/// The kinds of edit, as a listener would name them.
 /// How much of a hand each kind of edit is.
 type Kinds = BTreeMap<&'static str, f64>;
 
-const KINDS: [&str; 15] = [
+/// The kinds of edit, as a listener would name them.
+const KINDS: [&str; 19] = [
     "stutter",
     "roll",
     "threes",
@@ -277,6 +277,10 @@ const KINDS: [&str; 15] = [
     "swap",
     "barrage",
     "nest",
+    "scratch",
+    "slide",
+    "grains",
+    "mask",
 ];
 
 fn kind_of(how: &Node, len: f64) -> &'static str {
@@ -296,7 +300,13 @@ fn kind_of(how: &Node, len: f64) -> &'static str {
         "roll" | "tuned-roll" => "roll",
         "threes" => "threes",
         "backwards" => "backwards",
-        "staircase" => "staircase",
+        "staircase" | "stairs-climbing" | "stairs-falling" | "stairs-doubled" | "stairs-broken" => {
+            "staircase"
+        }
+        "scratch" | "tear" => "scratch",
+        "dive" | "swoop" => "slide",
+        "dust" | "freeze" => "grains",
+        "mask" => "mask",
         "transpose" => "pitched",
         "smear" => "smear",
         "brake" => "brake",
@@ -413,7 +423,8 @@ fn small(role: &str, next: &str, bars: i64, body: &str) -> String {
         "(use \"editor\")
 (phrase groove (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
 (phrase amen (reel 150 0.3 groove))
-(phrase cutting '(ways stutter roll threes loop backwards staircase pitched smear brake gate crush cut swap barrage))
+(phrase cutting '(ways stutter roll threes loop backwards staircase pitched smear brake gate crush cut swap barrage
+  scratch tear dive swoop dust freeze mask))
 (phrase way (chords (1 2) (6 2) (4 2) (5 2)))
 (song t (bpm 170) (key d minor) (seed 7)
   (players (break tight-kit) (kick gabber-kick) (sub 808-bass) (lead cello) (deck tape-deck))
