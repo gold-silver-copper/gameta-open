@@ -648,7 +648,11 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                             // (It begins together: nothing else is tied into it,
                             // and the bass never.)
                             let lands = t == desk.under.rest && held;
-                            if lands && (!into || desk.seat <= BASS) {
+                            // (Only a fourth or a ninth falls into it well: a
+                            // sixth of a minor key grates on a major chord.)
+                            let root = desk.under.root.get(t).copied().unwrap_or(0);
+                            let sweet = matches!((first - root).rem_euclid(12), 2 | 5);
+                            if lands && (!into || !sweet || desk.seat <= BASS) {
                                 continue;
                             }
                             if resting && figure.notes.len() > 1 && !into {
@@ -941,7 +945,8 @@ fn slots(notes: &[(Option<i32>, usize)], n: usize) -> Vec<Slot> {
 /// `say` it, in the octave that suits; or `(echo tune)`, that tune after
 /// half a bar or a bar, on the step where it goes best. A bass may be
 /// `walking`, `running` or `broad`; `(threes ...)` for `(blocks ...)` is for
-/// a song in three. What comes of it is
+/// a song in three. `(voices turned tune)` is that tune with what leaps
+/// more than an octave, or climbs past the ninth, an octave nearer. What comes of it is
 /// `(lines (who music)...)` for each block.
 pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((what, rest)) = x.split_first() else {
@@ -963,6 +968,7 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         (Some("against"), [subject, chords, tonic, mode]) => {
             against(call, subject, chords, &Key::read(tonic, mode)?, own)?
         }
+        (Some("turned"), [line]) => turned(line)?,
         (Some("fill"), [cell, blocks]) => {
             let bars = blocks.list().map_or(0, <[Node]>::len) as u64;
             ev.making(call, 64 * bars)?;
@@ -974,6 +980,51 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     };
     Ok(Value::Code(made))
+}
+
+/// The highest degree a line is written to: the ninth.
+const NINTH: i64 = 9;
+
+fn turned(line: &Node) -> R<Node> {
+    let Some([head, notes @ ..]) = line.list().filter(|_| line.head() == Some("tune")) else {
+        return line.fault("(voices turned (tune ...))");
+    };
+    let mut out = vec![head.clone()];
+    let mut last: Option<i64> = None;
+    for n in notes {
+        let what = n.list().and_then(<[Node]>::first).unwrap_or(n);
+        let Form::Num(q, _) = &what.form else {
+            out.push(n.clone());
+            continue;
+        };
+        let mut d = q.num();
+        if d > NINTH {
+            d -= 7;
+        }
+        if let Some(l) = last {
+            d += match d - l {
+                8.. => -7,
+                ..=-8 => 7,
+                _ => 0,
+            };
+        }
+        last = Some(d);
+        let what = Node {
+            at: what.at.clone(),
+            form: Form::Num(Q::bars(d), d.to_string().into()),
+        };
+        out.push(match n.list() {
+            Some([_, more @ ..]) => Node {
+                at: n.at.clone(),
+                form: Form::List(std::iter::once(what).chain(more.iter().cloned()).collect()),
+            },
+            _ => what,
+        });
+    }
+    Ok(Node {
+        at: line.at.clone(),
+        form: Form::List(out.into()),
+    })
 }
 
 fn against(call: &Node, subject: &Node, chords: &Node, key: &Key, own: u64) -> R<Node> {
