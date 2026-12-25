@@ -286,7 +286,7 @@ impl<'a> Desk<'a> {
             let root = self.under.root.get(t).copied().unwrap_or(0);
             let on = (p - root).rem_euclid(12);
             own += match on {
-                0 => -1.0 * w,
+                0 => -w,
                 7 => 1.5 * w,
                 _ if t >= self.under.rest => 30.0,
                 _ => 0.0,
