@@ -143,7 +143,7 @@
     '(lines
        (drums (loop groove))
        (sub (loop sub-walk))
-       (wub (loop (seq (rest 12) (take 1 (free (low (low answer)))))))
+       (wub (loop (seq (rest 12) (take 1 (skip 1 (free (low (low answer))))))))
        (held (moving 0.6 (loop (low way))))
        (lead (loop voice)))
   (if (is kind 'finale)
@@ -190,7 +190,7 @@
   (let d2 (pick 20 24 28))
   (let d3 (pick 24 28 32))
   (let br (pick 20 24 28))
-  (let c-s (pick 18 22 26))
+  (let c-s (pick 16 18 20))
   (pick
     '(scenes
        (scene open ,o-how ,o-s)

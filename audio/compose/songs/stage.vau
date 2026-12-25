@@ -83,10 +83,15 @@
      (over ,(placed pos ground))
      ,@(if (is ground 'way) all
          (reword all (way other-way) (theme other-theme) (deep other-deep) (sung other-sung) (tremolo other-tremolo) (line other-line) (riff other-riff)))))
+; What a style's scenes add up to is a song: two minutes to a little over
+; three, each scene as much longer or shorter as makes it so.
+(op stage-secs (all k) here
+  (if (< (count all) k) 0 (+ (eval (nth (nth all k) 4) here) (stage-secs all (+ k 1)))))
+(op stage-fit (secs) here (if (< secs 120) (/ 120 secs) (if (< 190 secs) (/ 190 secs) 1)))
 (op stage (bpm meter) here
   (let all (form))
   (let n (count all))
-  (stage-walk all (walk n) 1 n 'way bpm meter))
+  (stage-walk all (walk n) 1 n 'way (* bpm (stage-fit (stage-secs all 1))) meter))
 (op stage-walk (all places k n ground bpm meter) here
   (if (< n k) '(sections)
     (stage-next all places k n (nth all k) ground bpm meter)))

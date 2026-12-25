@@ -22,10 +22,12 @@
 
 ; Gritty dark 2-chord Memphis vamp.
 (op phonk-way () here
-  (pick '(chords (1 2) (6 2) (1 2) (6 2))
-        '(chords (1 2) (2 2) (1 2) (5 2))
-        '(chords (1 2) (6 2) (1 2) (5 2))
-        '(chords (1 3) (2 1) (1 3) (6 1))))
+  (let dark (pick 6 2 4 3))
+  (let last (pick 5 7 6 2))
+  (pick '(chords (1 2) (,dark 2) (1 2) (,last 2))
+        '(chords (1 3) (,dark 1) (1 3) (,last 1))
+        '(chords (1 4) (,dark 2) (,last 2))
+        '(chords (1 2) (,dark 2) (1 3) (,last 1))))
 
 ; Gritty lower-density straight-8th / swung Memphis hats (much sparser than Atlanta/Rage).
 (op phonk-hats () here

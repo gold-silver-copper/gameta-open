@@ -167,7 +167,7 @@
        (drums (on 3 4 (again 1/8) (loop groove)))
        (sub (loop sub-walk))
        (growl (loop (free (low (low call)))))
-       (wub (loop (gate 8 3/4 (free (low (low (wander 1 answer)))))))
+       (wub (loop (pulse "x-x-x-x-x-x-x-x-" (free (low (low (wander 1 answer)))))))
        (lead (loop voice)))
   (if (is kind 'finale)
     ; Job 3: payoff — original beat + sub-line + wub/growl duel AGAINST lead + keys + tape.

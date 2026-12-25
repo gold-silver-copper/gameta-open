@@ -147,7 +147,7 @@
     '(lines
        (drums (loop beat))
        (sub (loop sub-line))
-       (wub (loop (gate 16 1/2 (free (low (low call)))))))
+       (wub (loop (pulse "x.x.x.x.x.x.x.x." (free (low (low call)))))))
   (if (is kind 'drop-2)
     ; Job 2: turnover — groove drums, sub enters late at bar 5, growl leads choppy stabs, wub sparse.
     '(lines
@@ -162,7 +162,7 @@
        (drums (loop beat))
        (sub (loop sub-line))
        (wub (loop (pulse ,wpat (free (low (low call))))))
-       (growl (loop (seq (rest 12) (take 1 (free (low (low answer)))))))
+       (growl (loop (seq (rest 12) (take 1 (skip 1 (free (low (low answer))))))))
        (held (loop (low way)))
        (lead (loop voice)))
   (if (is kind 'bridge)
