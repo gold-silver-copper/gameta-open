@@ -32,9 +32,6 @@
   (stretch 2 (eval m (under here (bars (/ (the bars here) 2))))))
 (op double-time ('m) here
   (stretch 1/2 (eval m (under here (bars (* (the bars here) 2))))))
-; The last beats of these bars, everyone silent.
-(op breath (beats) here
-  (at (- (+ (the bars here) 1) (/ beats 4)) (silence beats)))
 ; ---- Phrases, read before they are played ----
 ; All of it but its end.
 (op tease ('m) here (step (but-last (source m here)) here))
