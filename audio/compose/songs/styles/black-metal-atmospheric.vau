@@ -52,7 +52,7 @@
   (let two (between 1 3))
   '(phrases
     (phrase ,name (tune ,@(atmo-bars arc peak 0 from one two 1) ,@(atmo-bars arc peak more from one two 1)))
-    (phrase ,against (pulse "xxxxxxxxxxxxxxxx" (tune ,@(atmo-against arc peak 0 (+ from 2) 1) ,@(atmo-against arc peak more (+ from 2) 1))))))
+    (phrase ,against (tune ,@(atmo-against arc peak 0 (+ from 2) 1) ,@(atmo-against arc peak more (+ from 2) 1)))))
 (op themes (home) here
   '(phrases
     (phrase way ,(stage-loop (atmo-chords)))
@@ -104,6 +104,7 @@
 (op plays (kind pos) here
   (let singing (placed pos '(loop sung)))
   (let told (placed pos '(loop theme)))
+  (let against (placed pos '(loop (pulse "xxxxxxxxxxxxxxxx" line))))
   (let air (placed pos '(loop (low way))))
   ; One guitar left, with the whole of the line.
   (if (is kind 'lone) '(lines (guitars ,singing))
@@ -115,9 +116,9 @@
     '(lines (guitars ,(placed pos '(loop tremolo))) (wall (loop low-wall)) (bass (loop low-end)))
   ; The wave: two guitars against each other over the floor.
   (if (is kind 'wave)
-    '(lines (guitars ,singing) (wall ,(placed pos '(loop line))) (bass (loop low-end)) ,@(pick '(lines (held ,air)) '(lines)))
+    '(lines (guitars ,singing) (wall ,against) (bass (loop low-end)) ,@(pick '(lines (held ,air)) '(lines)))
   (if (is kind 'roll)
-    '(lines (guitars ,(placed pos '(loop line))) (wall (loop low-wall)) (bass (loop low-end)) (bow ,told))
+    '(lines (guitars ,against) (wall (loop low-wall)) (bass (loop low-end)) (bow ,told))
   ; The crest: the line on everything that sings, the one against it above.
     '(lines (guitars ,singing) (wall (loop low-wall)) (bass (loop low-end)) (bow ,(placed pos '(loop (free theme)))) (upper ,(placed pos '(loop (high line)))) (held ,air)))))))))
 (op walk (n) here

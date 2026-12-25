@@ -30,6 +30,9 @@
   (let meter (a-meter))
   (let bpm (a-tempo))
   (let home (a-key))
+  ; One song in three has nobody who only holds. (A line that may not be
+  ; there is put there first, to be taken out.)
+  (let without (each k (pick 0 0 2) (nth '(l (held 0) (no held)) k)))
   (let all (sections bpm meter))
   '(page
     ,@(themes home)
@@ -43,5 +46,5 @@
       (meter ,meter)
       (slows ,(pick 0 0 1))
       ,(a-world)
-      ,(a-band)
-      ,@all)))
+      ,(override (a-band) without)
+      ,@(each k (count all) (override (nth all k) without)))))
