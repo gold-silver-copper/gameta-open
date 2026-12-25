@@ -1027,13 +1027,14 @@ fn what_belongs_together_moves_together() {
     );
 }
 
-/// Two notes too high in a line of eighty do not take the line down with
+/// Three notes too high in a line of eighty do not take the line down with
 /// them: they alone are played an octave lower.
 #[test]
 fn a_stray_note_does_not_move_the_line() {
     let line: Vec<(Q, Q, f32)> = (0..80)
         .map(|k| {
-            let high = k == 20 || k == 50;
+            // (One alone, and one struck twice.)
+            let high = matches!(k, 20 | 50 | 51);
             (
                 Q::sixteenths(4 * k),
                 Q::sixteenths(4),

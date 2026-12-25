@@ -1577,7 +1577,10 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
             let beside = [k.checked_sub(1), Some(k + 1)];
             let leapt = (beside.into_iter().flatten())
                 .filter_map(|b| p.get(b))
-                .all(|b| (folded - pitch(*b)).abs() <= (pitch(*i) - pitch(*b)).abs());
+                .all(|b| {
+                    let there = reached(pitch(*b), (lo, hi));
+                    (folded - there).abs() <= (pitch(*i) - pitch(*b)).abs()
+                });
             if !leapt {
                 return false;
             }
