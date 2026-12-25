@@ -9,7 +9,7 @@
 ; A page that says any of these words begins (use "editor").
 ; Words for others: a-hand, an-order, cuts, handing, tightening, teasing,
 ; unwinding, cut-up, by-round, kick-under, sub-under, band-under, stabs,
-; developing; and the edits they write on the page: taken-out, cleared,
+; developing, cuts-printed, flown, up-with-it; and the edits they write on the page: taken-out, cleared,
 ; borrowed, tuned-roll, stairs-in-stairs, stutters-slowing,
 ; crushes-deepening, stab, rotated, halved-twice. Every other word here
 ; begins `ed-`.
@@ -253,9 +253,14 @@
   (if (* (is role 'full) (= p 1)) (ed-cell-moves r)
     (if (* (is role 'full) (* (= p 2) (* (= (mod r 2) 0) (< 0 (ed-nest-kind)))))
       (ed-nest-moves)
-      (if (* (ed-about-stairs) (+ (= p 3) (= p 6)) (< i n) (+ (is role 'full) (* (is role 'quiet) (= r 1) (= i 4))))
+      (if (ed-flies i n there)
         (ed-flight (if (is role 'full) (+ (* 2 (- r 1)) (= p 6)) 0) (ed-lot (+ key 60)))
         (ed-developed-bar (ed-drawn hand key q j (ed-hot-role role) src (the heat there)) key (+ r (floor (/ (- i 1) 8))) (+ (= j 0) (= j 4)) src)))))
+; Whether bar `i` of `n` is a flight of stairs, and nothing else.
+(op ed-flies (i n there) here
+  (let p (mod (- i 1) 8))
+  (* (ed-about-stairs) (+ (= p 3) (= p 6)) (< i n)
+     (+ (is (the role there) 'full) (* (is (the role there) 'quiet) (= (the round there) 1) (= i 4)))))
 (op ed-drawn (hand key q j hot src heat) here
   (let u (ed-lot key))
   (let c (if hot (floor (+ 1.3 u (if (< 0.98 heat) 0.5 0))) (if (= q 3) 1 0)))
@@ -382,6 +387,12 @@
   (let n (floor (the bars here)))
   (let whole (played m here))
   (step '(seq ,@(each i n (ed-over-moves (ed-bar-moves hand i n here) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
+; The same for a copy that is to be cut again: its bars of stairs are left
+; plain, since a flight up a flight is no flight.
+(op cuts-printed (hand 'm) here
+  (let n (floor (the bars here)))
+  (let whole (played m here))
+  (step '(seq ,@(each i n (ed-over-moves (if (ed-flies i n here) '(moves) (ed-bar-moves hand i n here)) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (ed-bar-at here i)))) here))
 
 ; ---- The last bar, by what comes next ----
 ; Into something cooler it falls away; from cool into hot it picks up;

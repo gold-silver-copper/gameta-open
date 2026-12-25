@@ -74,6 +74,9 @@
 ; half a bar two out, a quarter, an eighth. A switch is cut at its middle
 ; and its end; a finale at the end of every fourth bar; an assault all over,
 ; its own way each time round. Elsewhere it is left as it is.
+; Where the song's own flight of stairs is (every eight bars the fourth and
+; the seventh) the edit gives way: a switch's middle comes a bar later, a
+; finale's only every eighth bar.
 (op develop ('kind 'how 'm) here
   (let n (the bars here))
   (let eased-how '(eased ,how))
@@ -83,13 +86,19 @@
             (on ,(- n 1) ,(- n 3/4) ,eased-how
             (on ,(- n 1/4) ,(- n 1/8) ,eased-how ,m)))) here)
   (if (is kind 'switch)
-    (step '(on ,(- (floor (/ n 2)) 1/2) ,(floor (/ n 2)) ,eased-how
+    (step '(on ,(- (scene-middle n here) 1/2) ,(scene-middle n here) ,eased-how
             (on ,(- n 1) ,n ,eased-how ,m)) here)
   (if (is kind 'finale)
-    (step '(where "................|................|................|........x-------" ,eased-how ,m) here)
+    (step '(where ,(if (ed-about-stairs)
+                     "................|................|................|................|................|................|................|........x-------"
+                     "................|................|................|........x-------") ,eased-how ,m) here)
   (if (is kind 'assault)
     (step '(where ,(pick "x---....x-..x-x-|....x---..x-x---" "..x-x-....x---..|x-x-..x-....x-x-" "x-..x-..x-..x---|........x-x-x-x-") ,eased-how ,m) here)
     (eval m here))))))
+; Where the middle of `n` bars ends: a bar later if a flight ends there.
+(op scene-middle (n) here
+  (let half (floor (/ n 2)))
+  (+ half (ed-flies half n here)))
 ; The hearing of `m` as far into the song as this is: plainly the first
 ; two times, then by the song's order of changes (the editor's
 ; `developing`), counted on across the scenes by where the song has got to,
@@ -116,7 +125,7 @@
     (if (is how 'tape) '(lines (drums (unwinding ,d)))
       '(lines (drums (cut-up cutting ,d)))))
   (if (is kind 'relief) '(lines (drums ,d))
-  (if (is kind 'assault) '(lines (drums (cut-up cutting ,(pick d '(dub ,(pick 0.5 0.7 0.9) (cuts cutting ,d)) '(dub ,(pick 0.6 0.8) (cuts cutting ,d))))))
+  (if (is kind 'assault) '(lines (drums (cut-up cutting ,(pick d '(dub ,(pick 0.5 0.7 0.9) (cuts-printed cutting ,d)) '(dub ,(pick 0.6 0.8) (cuts-printed cutting ,d))))))
   (if (scene-cut-here kind) '(lines (drums (develop ,kind ,edit (cuts cutting ,d))))
     '(lines (drums (cut-up cutting ,d))))))))))
 ; The kinds of scene the world's own cut is placed in.
