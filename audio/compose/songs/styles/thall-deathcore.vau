@@ -24,6 +24,7 @@
   (let way (progress slow open))
   (let other (progress slow open other))
   (let chug (thall-riff (pick 5 7 9 11 13 15 19 23)))
+  (let under-it (pick chug chug chug "X--X--X-X--X--X-" "X---X-X-X---X-XX|X---X-X-X-X-X---" (join (thall-cell 16) (thall-cell 16))))
   (let e (pick 1 4 7 8))
   (let f (pick 1 1 4))
   (let by (pick -1 -2 -5))
@@ -42,6 +43,12 @@
     ,@(slab-phrases (a-slab) (pick -5 -12 -2) (pick 1 4))
     ; The breakdown's feet are the riff's.
     (phrase stomp (grid (kick ,(kicked chug 8)) (snare "--------X-------") (china ,(pick "X-------X-------" "X---X---X---X---"))))
+    ; The verse: the riff's chords picked as fast as a wrist goes, and under
+    ; them a low end that keeps the riff's strokes, or its own.
+    (phrase tremolo (free (pulse "xxxxxxxxxxxxxxxx" (low (low grip)))))
+    (phrase other-tremolo (free (pulse "xxxxxxxxxxxxxxxx" (low (low other-grip)))))
+    (phrase theme (free (pulse ,under-it (roots (low (low (low grip)))))))
+    (phrase other-theme (free (pulse ,under-it (roots (low (low (low other-grip)))))))
     (phrase core-blast (grid (kick ,(pick "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-")) (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-")) (,(pick 'china 'ride 'hats) "x-x-x-x-x-x-x-x-")))))
 (op a-band () here
   '(players
@@ -60,24 +67,21 @@
   (if (is kind 'broken-down) '(loop (broken stomp))
   (if (is kind 'slam) '(loop slab-feet)
   (if (is kind 'crawl) '(half-time (loop slab-feet))
-  (if (is kind 'lead-in) '(build 4 (loop core-blast))
+  (if (is kind 'lead-in) '(far (loop (slowed stomp)))
     0))))))))
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
-  ; The verse: the chords picked as fast as a wrist goes, the low end with it.
-  (let low-of '(pulse "x-x-x-x-x-x-x-x-" (roots (low (low (low way))))))
-  (let picked-of '(lines (guitars (loop (pulse "xxxxxxxxxxxxxxxx" (low (low way))))) (bass (loop ,low-of)) (sub (loop ,low-of))))
   ; How it may begin, through a wall and never as fast as what it leads to:
   ; the riff at half its pace, with the feet and the tune or alone.
   (if (is kind 'before) '(lines (guitars (far (loop (slowed riff)))) (lead (loop (far line))))
   (if (is kind 'alone) '(lines (guitars (far (loop (slowed riff)))))
-  (if (is kind 'verse) '(lines ,@picked-of (lead (loop (free line))))
+  (if (is kind 'verse) '(lines (guitars (loop tremolo)) (bass (loop theme)) (sub (loop theme)) (lead (loop (free line))))
   (if (is kind 'breakdown) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines (held (loop (low way)))) '(lines (lead (loop (half-time line)))) '(lines)))
   ; The second time the riff is broken; the last is another riff.
   (if (is kind 'broken-down) '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) ,@(pick '(lines (held (loop (low way)))) '(lines (lead (loop (half-time line))))))
   (if (is kind 'slam) '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)))
   (if (is kind 'crawl) '(lines (guitars (loop (half-time slab))) (bass (loop (half-time slab-deep))) (sub (loop (half-time slab-deep))))
-  (if (is kind 'lead-in) picked-of
+  (if (is kind 'lead-in) '(lines (guitars (far (loop (slowed riff)))) (bass (loop (slowed deep))) (sub (loop (slowed deep))))
   (if (is kind 'hush) '(lines (held (loop way)) (lead (loop (far line))))
     '(lines (guitars (loop riff)))))))))))))
 ; Verse and breakdown in turn, a hush on other chords, the slam, dead stop.

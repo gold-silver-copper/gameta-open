@@ -30,6 +30,7 @@ pub mod tape;
 pub mod tether;
 mod tunes;
 mod unfold;
+mod voices;
 mod walk;
 pub mod weigh;
 

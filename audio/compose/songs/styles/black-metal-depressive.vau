@@ -133,7 +133,7 @@
             (bow ,(placed pos '(loop (free (skip 8 theme))))) (held ,(placed pos '(loop (low way)))))
   ; Hollow: the clean guitar, the air, and the howl from far off answering it.
   (if (is kind 'hollow)
-    '(lines (upper ,arps) (held ,(placed pos '(loop way))) (bow ,(placed pos '(far (after 1 theme)))))
+    '(lines (upper (loud -5 ,arps)) (held ,(placed pos '(loud -5 (loop way)))) (bow ,(placed pos '(far (after 1 theme)))))
   ; The last: the clean guitar alone, leaving.
     '(lines (upper (leave 4 (loop picking))) (held ,(placed pos '(leave 4 (loop way)))))))))))))))
 ; Seven steps down, one a scene, and the last home an octave below.
