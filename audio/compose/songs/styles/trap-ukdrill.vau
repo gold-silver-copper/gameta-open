@@ -66,6 +66,12 @@
         "--------X-------|------------X-x-"
         "--------X-----x-|----------X-----"))
 
+(op drill-snare-fin-base () here
+  (pick "--------X----x--|------x-----X---"
+        "--------X-----x-|------x---X-----"
+        "--------X---x---|--------x---X-x-"
+        "------x-X-------|------------X-x-"))
+
 (op drill-snare-t4 () here
   (pick "------o-----X---"
         "----------X---o-"
@@ -100,7 +106,7 @@
   (pick "X---------------|------x---------"
         "X-----------x---|------------x---"
         "X---------------|--------x---x---"
-        "X---------x-----|----------------"
+        "X---------x-----|------x---------"
         "X---------------|----x-------x---"))
 
 (op drill-kick-fin-t8 () here
@@ -428,6 +434,54 @@
          (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))))
   '(low (low (low (tune ,@a ,@b)))))
 
+; ---- Escalated finale 8-bar gliding drill 808 (4 x 4 = 16, disjoint from drill-808, 32 beats) ----
+(op drill-808-fin () here
+  (let a
+    (pick
+      '(notes
+         (^1 1/2 hard) (^5 1/2 (bend 12)) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^3 1)
+         (- 1/2) (^1 1 hard) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1)
+         (^1 1/2 hard) (^1 1) (- 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^5 1)
+         (- 1/2) (^1 1 hard) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1))
+      '(notes
+         (^1 3/4 hard) (^5 3/4 (bend 7)) (^8 1/2 (bend 12)) (- 1) (^5 1)
+         (^1 1 hard) (- 1/2) (^8 1/2 (bend 12)) (^5 1/2 (bend -5)) (^1 1/2) (^3 1)
+         (^1 3/4 hard) (^1 3/4) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (- 1)
+         (- 1/2) (^1 1 hard) (^5 1/2 (bend 12)) (^8 1 (bend 12)) (^8 1 (bend -5)))
+      '(notes
+         (^1 3/2 hard) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^3 1/2) (^1 1)
+         (- 1/2) (^1 1 hard) (- 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^5 1)
+         (^1 3/2 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2 (bend -5)) (^1 1)
+         (- 1/2) (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^8 1 (bend 12)))
+      '(notes
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (- 1/2) (^5 1/2) (^3 1)
+         (^1 3/2 hard) (- 1/2) (^8 1 (bend 12)) (^5 1 (bend -5))
+         (^1 1 hard) (^3 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^1 1)
+         (^1 1 hard) (- 1/2) (^5 1/2 (bend 12)) (^8 1 (bend 12)) (^5 1))))
+  (let b
+    (pick
+      '(notes
+         (^1 1/2 hard) (^5 1/2 (bend 12)) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (- 1/2) (^1 1 hard) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^8 1/2) (^5 1)
+         (^1 1/2 hard) (^1 1) (^5 1/2 (bend 12)) (^8 1 (bend -5)) (^3 1)
+         (^1 1/2 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/4 hard) (^5 3/4 (bend 12)) (- 1/2) (^8 1/2) (^5 1/2) (^3 1)
+         (- 1/2) (^1 1 hard) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1)
+         (^1 3/4 hard) (^3 3/4) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^1 1)
+         (^1 3/4 hard) (^5 3/4 (bend 12)) (^8 1/2) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/2 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^3 1)
+         (- 1/2) (^1 1 hard) (^8 1 (bend 12)) (^5 1/2 (bend -5)) (^1 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^5 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2 (bend 7)) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 1 hard) (^8 1/2 (bend 12)) (^5 1/2) (- 1/2) (^5 1/2 (bend 7)) (^3 1)
+         (^1 3/2 hard) (^5 1/2 (bend 12)) (^8 1 (bend 12)) (^5 1)
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1) (^1 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))))
+  '(low (low (low (tune ,@a ,@b)))))
+
 (op themes (bpm) here
   (let way (drill-way))
   (let way2 (progress other))
@@ -438,6 +492,7 @@
   (let kt8 (drill-kick-t8))
   (let kft8 (drill-kick-fin-t8))
   (let sb (drill-snare-base))
+  (let sbfin (drill-snare-fin-base))
   (let st4 (drill-snare-t4))
   (let st8 (drill-snare-t8))
   (let kpat (drill-keys-pat))
@@ -457,6 +512,8 @@
     (phrase other-hook-b ,(drill-hook-b))
     (phrase line ,(drill-808))
     (phrase other-line ,(drill-808))
+    (phrase line-fin ,(drill-808-fin))
+    (phrase other-line-fin ,(drill-808-fin))
     (phrase bass-alt ,(drill-bass-alt))
     (phrase other-bass-alt ,(drill-bass-alt))
     (phrase answer ,(drill-answer))
@@ -466,7 +523,7 @@
     (phrase feet-2 ,(trap-8bar '(grid (kick ,kb2)) '(grid (kick ,(drill-kick-t4))) '(grid (kick ,(drill-kick-t8)))))
     (phrase feet-fin ,(trap-8bar '(grid (kick ,kbfin)) '(grid (kick ,(drill-kick-t4))) '(grid (kick ,kft8))))
     (phrase drill-snares ,(trap-8bar '(grid (snare ,sb)) '(grid (snare ,st4)) '(grid (snare ,st8))))
-    (phrase drill-snares-fin ,(trap-8bar '(grid (snare ,sb) (ghost "----o-----------"))
+    (phrase drill-snares-fin ,(trap-8bar '(grid (snare ,sbfin) (ghost "----o-----------"))
                                          '(grid (snare ,st4) (ghost "----o-----o-----"))
                                          '(grid (snare ,st8) (ghost "----o-o---o-----"))))
     (phrase hats-1 (pocket ,gain ,ease feet ,(trap-8bar '(grid (hats ,hb)) '(grid (hats ,ht4)) '(grid (hats ,ht8)))))
@@ -498,11 +555,11 @@
           '(lines (breath 2)))
     '(lines)))
 
-(op plays (kind how climb) here
+(op plays (kind how climb bars) here
   (let ans-lead '(pocket 1.3 0.8 (their lead) (loop answer)))
-  (let fin-lead (pick '(loop (turns hook (high hook)))
-                      '(loop (turns hook hook-b))
-                      '(loop (turns hook-b (high hook)))))
+  (let fin-lead (pick '(loop (turns hook-b (high hook)))
+                      '(loop (turns (high hook) hook-b))
+                      '(loop (turns hook-b (high hook-b)))))
   (if (is kind 'open)
     (if (is how 'alone)
       (pick '(lines (lead (far (loop hook))))
@@ -533,19 +590,21 @@
        (hats hats-1)
        (held (loop (low way))))
   (if (is kind 'drop-2)
-    ; Job 2: menacing hook foreground — sparser kick enters at bar 5 (or from bar 1) over floating bass-alt + hats-2!
+    ; Job 2: menacing hook foreground — sparser kick enters at bar 3 (8-bar) or bar 5 (16-bar), or from bar 1!
     '(lines
        ,@(drill-drop-edge climb)
        (low808 (loop bass-alt))
-       (kick ,(if (= (pick 0 1 1) 1) '(enters 5 feet-2) 'feet-2))
+       (kick ,(if (< bars 12)
+                (if (= (pick 0 1 1) 1) '(enters 3 feet-2) 'feet-2)
+                (if (= (pick 0 1 1) 1) '(enters 5 feet-2) 'feet-2)))
        (clap drill-snares)
        (hats hats-2)
        (lead (loop hook))
        (other ,(if (= (pick 0 1) 1) '(enters 5 ,ans-lead) ans-lead)))
   (if (is kind 'finale)
-    ; Job 3: payoff — pounding finale kick & snares + gliding drill 808 SLAM BACK UNDER evolved lead + other + held + dark low keys!
+    ; Job 3: payoff — pounding finale kick & snares + escalated finale 808 SLAM BACK UNDER evolved lead + other + held + dark low keys!
     '(lines
-       (low808 (loop line))
+       (low808 (loop line-fin))
        (kick feet-fin)
        (clap drill-snares-fin)
        (hats hats-fin)
@@ -588,7 +647,7 @@
   (let c-how (pick 'alone 'alone 'fade 'fade 'cut 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 14 16 18))
-  (let d1 (pick 16 24 28))
+  (let d1 (pick 24 28 30))
   (let d2 (pick 16 24 28))
   (let d3 (pick 24 28 36))
   (let br (pick 14 16 18))

@@ -131,7 +131,7 @@
   '(players
     (drums ,(pick 'kit 'tight-kit 'tr808) (level ,(between 10 12))
       (afterimage ,(/ (between 45 92) 100)) ,(some-skins) (room ,(between -14 -8)))
-    (sub long-808 (level ,(between 6 8)) (room ,(between -26 -18)))
+    (sub long-808 (level ,(between 4 6)) (room ,(between -26 -18)))
     (wub ,(hire 'deep-bass 'wobble 'deep-bass) (level ,(between 7 9)) (cut ,(pick 60 70 80)))
     (lead ,(hire 'cello 'viola 'flute 'clarinet 'epiano) (level ,(between 1 3))
       (pan ,(pick 0 0.15 -0.15)) (room ,(between -12 -5)) (echo ,(between -18 -10)))

@@ -530,6 +530,15 @@ pub(crate) fn lower_for_door(
     lower_parts(score, None, tapes, Some(silent)).map(|(song, _)| song)
 }
 
+/// The score carries a patch, not a name. Restore the catalogue's
+/// restrike for an exact match; a custom patch keeps independent voices.
+fn played_pad(setting: pad::Setting) -> Pad {
+    pad::PRESETS
+        .iter()
+        .find(|p| p.pad == setting)
+        .map_or_else(|| Pad::with(setting), |p| Pad::of(*p))
+}
+
 fn lower_parts(
     score: &Score,
     tap: Option<PartTap<'_>>,
@@ -749,7 +758,7 @@ fn lower_parts(
                 out(&mut s, &desk, sound, o, &built, score, &kits)?;
             }
             Part::Pads(p) => {
-                let (node, chorus) = pad::ensembled(&mut s, Pad::with(p.setting));
+                let (node, chorus) = pad::ensembled(&mut s, played_pad(p.setting));
                 s.voices(node, VOICES);
                 let keys: Vec<(Q, u32)> = (p.notes.iter())
                     .map(|n| (n.at, n.v.pitch.get() as u32))
@@ -1518,6 +1527,18 @@ pub(crate) fn guitars(
 mod tests {
     use super::*;
     use crate::pattern::score::Cuts;
+
+    #[test]
+    fn cloud_pads_keep_the_swell_on_a_shared_tone() {
+        for &preset in pad::PRESETS {
+            assert_eq!(played_pad(preset.pad), Pad::of(preset), "{}", preset.name);
+        }
+        let custom = pad::Setting {
+            bright: 0.73,
+            ..pad::DARK_PADS.pad
+        };
+        assert_eq!(played_pad(custom), Pad::with(custom));
+    }
 
     #[test]
     fn containing_a_play_does_not_depend_on_how_its_edits_are_grouped() {
