@@ -889,7 +889,11 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
         .map(|(i, x)| {
             let from = own(i);
             let to = match (x.role, s.get(i + 1)) {
-                (Role::Lift, Some(_)) => (0.5 * (from + own(i + 1))).max(from),
+                // (It swells, and still leaves the drop something to do.)
+                (Role::Lift, Some(_)) => {
+                    let most = ceiling(i) + 0.5 * DROP;
+                    (0.5 * (from + own(i + 1))).min(most.min(0.0)).max(from)
+                }
                 _ => from,
             };
             let c = cool(x);
@@ -1397,6 +1401,7 @@ fn played(
                     }
                 }
                 // (A bowed string holds one line: each voice has a player.)
+                let_go(&mut notes)?;
                 let voices = Line::pitched(p.chair, notes)?;
                 let bowed = matches!(
                     p.instrument,
@@ -1525,8 +1530,8 @@ fn heard_reach<W>(_: impl FnOnce() -> W) {}
 /// beat of rest between them) moves as one by the fewest octaves that bring
 /// all of it within reach; the whole part moves only where most of its
 /// phrases need the same move, so a few strays never carry the rest; and
-/// only a phrase wider than the reach has single notes folded, its
-/// outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
+/// only a phrase wider than the reach, or a long one with a stray note in
+/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
 pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
     let mut order: Vec<usize> = (0..line.len()).collect();
     order.sort_by(|a, b| {
@@ -1561,7 +1566,32 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
         let off = (mean + 12.0 * k as f32 - middle).abs();
         (k.abs(), if low { k } else { 0 }, (off * 16.0) as i64)
     };
+    // (A few strays in a long line do not carry the rest of it with them: not
+    // where they are leapt to, and folded are no further from their
+    // neighbours. The top of a line that climbs to it is no stray.)
+    let strays = |p: &[usize]| {
+        let inside = |i: usize| (lo..=hi).contains(&pitch(i));
+        let mut n = 0;
+        for (k, i) in p.iter().enumerate().filter(|(_, i)| !inside(**i)) {
+            n += 1;
+            let folded = reached(pitch(*i), (lo, hi));
+            let beside = [k.checked_sub(1), Some(k + 1)];
+            let leapt = (beside.into_iter().flatten())
+                .filter_map(|b| p.get(b))
+                .all(|b| {
+                    let there = reached(pitch(*b), (lo, hi));
+                    (folded - there).abs() <= (pitch(*i) - pitch(*b)).abs()
+                });
+            if !leapt {
+                return false;
+            }
+        }
+        n > 0 && 12 * n <= p.len()
+    };
     let need = |p: &[usize]| {
+        if strays(p) {
+            return Some(0);
+        }
         (-10..=10)
             .filter(|k| fits(p, *k))
             .min_by_key(|k| rank(p, *k))
@@ -1584,7 +1614,7 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
             Some(k) => {
                 for i in p {
                     if let Some(o) = out.get_mut(*i) {
-                        *o = pitch(*i) + 12.0 * k as f32;
+                        *o = reached(pitch(*i) + 12.0 * k as f32, (lo, hi));
                     }
                 }
             }
@@ -1819,6 +1849,24 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
 
 /// A kit's part as it was played, and what was struck when.
 type Drummed = (Voiced<Kit>, Vec<(Q, Mark)>);
+
+/// A note that rings a hair into the next one is let go as that begins: a
+/// hand a little early asks for no second player.
+fn let_go(notes: &mut [Placed<Note>]) -> Result<(), Refused> {
+    let hair = Q::ratio::<1, 32>();
+    let mut starts: Vec<Q> = notes.iter().map(|n| n.at).collect();
+    starts.sort();
+    starts.dedup();
+    for n in notes.iter_mut() {
+        let end = n.at.plus(n.len)?;
+        let from = end.minus(hair)?.max(n.at);
+        let next = starts.get(starts.partition_point(|s| *s <= from));
+        if let Some(next) = next.filter(|s| **s < end && **s > n.at) {
+            n.len = next.minus(n.at)?;
+        }
+    }
+    Ok(())
+}
 
 /// Whether a drummer is in the middle of something at sixteenth `step`: the
 /// written strokes (`asked`, in order) on either side are less than two
@@ -2223,6 +2271,31 @@ mod attention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chords a hair early ask for no more hands than they have notes; one
+    /// held well into the next is held.
+    #[test]
+    fn a_chord_a_hair_early_lets_the_last_one_go() {
+        let note = |at: Q, len: Q| Placed {
+            at,
+            len,
+            v: Note {
+                pitch: 60.0,
+                vel: Vel::new(0.8).unwrap(),
+                intent: Intent::default(),
+            },
+        };
+        let early = Q::bars(1).minus(Q::ratio::<1, 200>()).unwrap();
+        let mut notes = vec![
+            note(Q::ZERO, Q::BAR),
+            note(early, Q::bars(2)),
+            note(Q::bars(2), Q::BAR),
+        ];
+        let_go(&mut notes).unwrap();
+        assert_eq!(notes[0].len, early);
+        assert_eq!(notes[1].len, Q::bars(2), "held into the third");
+        assert_eq!(notes[2].len, Q::BAR);
+    }
 
     /// Where no drums are written none are played, whoever sits at the kit;
     /// where they are, the drummer's own touches are still there.
