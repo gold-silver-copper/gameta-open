@@ -253,6 +253,10 @@ impl<'a> Desk<'a> {
         let third = self.under.third.get(t).copied().unwrap_or(0);
         if !has(chord, p) {
             own += 3.0 * w;
+            // (What hangs into the last chord has a beat to fall.)
+            if t >= self.under.rest.saturating_add(2) {
+                own += 30.0;
+            }
         }
         let mut sour = 0.0;
         let mut there = 0u16;

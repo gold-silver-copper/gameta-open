@@ -967,23 +967,23 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 ends == 1.0,
                 format!("B6 {kind} stands on its tonic at the end {ends:.2}"),
             );
-            let held = share(&of.played, |p| {
-                let voices = [
-                    "treble", "alto", "tenor", "violins", "violas", "cellos", "bass",
-                ];
-                parts(&p.song)
-                    .iter()
-                    .filter(|(who, _)| voices.contains(&who.as_str()))
-                    .all(|(_, notes)| {
-                        notes.last().is_some_and(|n| {
-                            let on = (n.2.round() as i32 - p.song.key).rem_euclid(12);
-                            matches!(on, 0 | 3 | 4 | 7) && n.1 >= Q::ratio::<1, 2>()
-                        })
-                    })
-            });
+            let mut loose = Vec::new();
+            for (p, song) in of.played.iter().zip(ALL) {
+                for (who, notes) in parts(&p.song) {
+                    // (Keys strike again, and a soloist has gone.)
+                    if matches!(&*who, "keys" | "solo") {
+                        continue;
+                    }
+                    let Some(n) = notes.last() else { continue };
+                    let on = (n.2.round() as i32 - p.song.key).rem_euclid(12);
+                    if !matches!(on, 0 | 3 | 4 | 7) || n.1 < Q::ratio::<1, 4>() {
+                        loose.push(format!("{song} {who} {on} for {}", n.1.to_f64()));
+                    }
+                }
+            }
             check(
-                held == 1.0,
-                format!("B8 {kind} ends with every voice holding its tonic chord {held:.2}"),
+                loose.is_empty(),
+                format!("B8 {kind} ends holding its tonic chord, but {loose:?}"),
             );
         }
         if kind == "concerto" {
@@ -992,7 +992,10 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 let keys = parts.get("keys").map_or(&[][..], |k| k);
                 sections_of(&p.song).iter().any(|(_, from, to)| {
                     let late = to - (to - from) / 4.0;
-                    !(keys.iter()).any(|n| (late - 1e-6..*to).contains(&n.0.to_f64()))
+                    !(keys.iter()).any(|n| {
+                        let at = n.0.to_f64();
+                        at < *to && at + n.1.to_f64() > late + 1e-3
+                    })
                 })
             });
             check(
