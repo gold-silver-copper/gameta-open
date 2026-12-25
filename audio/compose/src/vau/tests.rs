@@ -8,6 +8,7 @@ mod editor;
 mod genres_a;
 mod genres_b;
 mod machine;
+mod rewriting;
 mod sound;
 mod tape;
 mod worlds;

@@ -1,0 +1,65 @@
+; Edits: operators from source to source. `(rewrite theme (lifted 2))`, a line
+; of a section, hands an edit the phrase as it is written; what it gives back
+; is the phrase from there on. One vocabulary for a tune, a beat and a bass
+; line, each doing it in its own way; and a song's rule, `(then edit ...)`, is
+; a phrase like any other, so that it can be rewritten too.
+(op tuneful (m) here (is (called m) 'tune))
+; ---- A note ----
+(op note-rests (n) here (is (called n) '-))
+(op note-beats (n) here (eval (nth n 1) here))
+(op note-moved (n by) here
+  (if (note-rests n) n '(,(+ by (eval (called n) here)) ,@n)))
+(op note-turned (n) here
+  (if (note-rests n) n '(,(- 6 (eval (called n) here)) ,@n)))
+(op note-split (n) here
+  (let b (note-beats n))
+  (if (+ (note-rests n) (< b 1)) n
+    '(several (,(called n) ,(/ b 2)) (,(called n) ,(/ b 2)))))
+(op note-gone (n) here '(- ,(note-beats n)))
+; ---- Strokes ----
+; Every drum of a grid, or the one string of a pulse. The snare stays where
+; it is, and nobody moves a kick: they are what the rest is heard against.
+(op strokes-by (how n m) here
+  (if (is (called m) 'grid)
+    (item-by-item (vau (d k all) there (drum-by how n d)) m)
+    (if (is (called m) 'pulse)
+      '(pulse ,(restruck how n (eval (nth m 1) here)) ,(nth m 2))
+      m)))
+(op drum-by (how n d) here
+  (let still (+ (is (called d) 'snare)
+                (* (is (called d) 'kick) (+ (is how 'turn) (is how 'back)))))
+  (if still d '(,(called d) ,(restruck how n (eval (nth d 1) here)))))
+; ---- The edits ----
+; The second half further up the scale; strokes as many steps later.
+(op lifted (by m) here
+  (if (tuneful m)
+    (item-by-item (vau (n k all) there (if (< (/ all 2) k) (note-moved n by) n)) m)
+    (strokes-by 'turn by m)))
+; Its end the highest thing in it.
+(op crowned (m) here
+  (if (tuneful m)
+    (item-by-item (vau (n k all) there (if (< (* 3/4 all) k) (note-moved n 3) n)) m)
+    (strokes-by 'add 2 m)))
+; Upside down; strokes from the bar's end.
+(op mirrored (m) here
+  (if (tuneful m)
+    (item-by-item (vau (n k all) there (note-turned n)) m)
+    (strokes-by 'back 0 m)))
+; Every third note said twice; a stroke more in each bar.
+(op fuller (m) here
+  (if (tuneful m)
+    (item-by-item (vau (n k all) there (if (= (mod k 3) 1) (note-split n) n)) m)
+    (strokes-by 'add 1 m)))
+; Every fourth note left out; a stroke less in each bar.
+(op emptier (m) here
+  (if (tuneful m)
+    (item-by-item (vau (n k all) there (if (= (mod k 4) 0) (note-gone n) n)) m)
+    (strokes-by 'drop 1 m)))
+; Begun one further on, and so with a rule's own edits.
+(op turned-round (m) here
+  (if (+ (tuneful m) (is (called m) 'then))
+    '(,(called m) ,@(tail m) ,(nth m 1))
+    (strokes-by 'turn 3 m)))
+; ---- What is done to a rule ----
+; One edit more at its end.
+(op and-then ('more m) here '(then ,@m ,more))

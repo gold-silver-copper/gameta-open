@@ -164,6 +164,16 @@ impl Names {
         self.own.borrow_mut().insert(name, v);
     }
 
+    /// Changes what a name means where it was defined: everyone who says it
+    /// from now on says the new thing. Whether there is such a name.
+    pub fn change(&self, name: &str, v: Value) -> bool {
+        if let Some(old) = self.own.borrow_mut().get_mut(name) {
+            *old = v;
+            return true;
+        }
+        self.up.as_ref().is_some_and(|up| up.change(name, v))
+    }
+
     fn all(&self, out: &mut Vec<Rc<str>>) {
         out.extend(self.own.borrow().keys().cloned());
         if let Some(up) = &self.up {
@@ -260,6 +270,8 @@ pub struct Eval {
     pub site: Option<At>,
     /// The calls that are something else next time round, and what.
     pub became: Vec<(Node, Node)>,
+    /// How many times the song has rewritten a phrase of its own.
+    pub rewrites: u32,
     /// The calls being evaluated.
     pub calls: Vec<Node>,
     /// The word book's words: a song may not call something else by one.
@@ -316,6 +328,7 @@ impl Eval {
             page: "".into(),
             site: None,
             became: Vec::new(),
+            rewrites: 0,
             calls: Vec::new(),
             words: Default::default(),
             defined: Vec::new(),

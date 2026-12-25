@@ -261,7 +261,17 @@ pub fn style(genre: &str, number: u64) -> Option<String> {
 pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     let known = GENRES.iter().find(|g| **g == genre);
     let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
-    let page = books::write(genre, number)?;
+    piece_of(genre, number, books::write(genre, number)?)
+}
+
+/// The self-writing song `number`: its book is on the shelf and not yet on
+/// the radio.
+pub fn living(number: u64) -> Result<Piece, String> {
+    piece_of("living", number, books::write("living", number)?)
+}
+
+/// What a page is, played.
+fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, String> {
     let (song, told) =
         told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
     let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
