@@ -318,3 +318,17 @@ fn beats(tune: &str) -> f64 {
         })
         .sum()
 }
+
+#[test]
+fn a_style_by_its_name_is_the_one_drawn() {
+    use super::super::{page, page_as, style};
+    for genre in super::super::GENRES {
+        for n in 0..6 {
+            // (Whoever is drawn, asked for by name, writes the same song.)
+            let drawn = style(genre, n).unwrap_or_else(|| panic!("{genre} {n}: no style said"));
+            let (drawn, named) = (page(genre, n), page_as(genre, &drawn, n));
+            assert_eq!(drawn, named, "{genre} {n}");
+        }
+        assert!(page_as(genre, "nobody's", 0).is_err(), "{genre}");
+    }
+}
