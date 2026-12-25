@@ -60,7 +60,7 @@
 ; not; the line is said above it whole, or far off. Three hard jobs: a
 ; switch is the wall on the blast, its bass on the kick and the line said
 ; plainly; an assault is the wall in a storm, four bars with no
-; bass and then one that only holds; the finale is the
+; bass and then one in eighths; the finale is the
 ; ride's drums come home, the printed line above and the live one held half
 ; as fast under it.
 (op plays (kind how) here
@@ -81,7 +81,7 @@
   (if (is kind 'switch)
     '(lines (wall (band-under drums ,wall)) (sky ,sky) (bass (pulse (struck kick (their drums)) (loop deep))) (lead (loop theme)))
   (if (is kind 'assault)
-    '(lines (wall (band-under drums ,wall)) (sky (band-under drums ,sky)) (bass (enters 5 (loop (roots (low (low way)))))))
+    '(lines (wall (band-under drums ,wall)) (sky (band-under drums ,sky)) (bass (enters 5 (loop (pulse "x-x-x-x-x-x-x-x-" (roots (low (low way))))))))
   (if (is kind 'finale)
     (if (is how 'home)
       '(lines (wall ,wall) (sky ,sky) (bass (loop other-deep)) (held (loop other-way)) (lead (loop (high other-theme))))
