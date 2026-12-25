@@ -2,7 +2,11 @@
 //! genre and a number, written as [`Page`] and the engine's song.
 
 use crate::page::Page;
+use compose::pattern::lower::{Recordings, Tapes};
 use compose::vau::GENRES;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::Poll;
+use std::time::Duration;
 use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +162,8 @@ pub struct Plan {
     pub tune: Tune,
     piece: compose::vau::Piece,
     wrote: u64,
+    takes: Option<Recordings>,
+    recording: Duration,
 }
 
 impl Tune {
@@ -168,6 +174,8 @@ impl Tune {
             tune: self,
             piece,
             wrote: began.elapsed().as_millis() as u64,
+            takes: None,
+            recording: Duration::ZERO,
         })
     }
 
@@ -184,14 +192,32 @@ impl Tune {
 }
 
 impl Plan {
-    pub fn finish(
-        self,
-        scopes: bool,
-        tapes: &mut compose::pattern::lower::Tapes,
-    ) -> Result<radio::Written<Page>, String> {
-        let Self { tune, piece, wrote } = self;
+    pub fn advance(
+        &mut self,
+        tapes: &mut Tapes,
+        active: &AtomicBool,
+    ) -> Result<Poll<radio::Written<Page>>, String> {
+        let began = Instant::now();
+        let takes = self
+            .takes
+            .get_or_insert_with(|| tapes.prepare(&self.piece.score));
+        while !takes.advance().map_err(|e| e.to_string())? {
+            if !active.load(Ordering::Acquire)
+                || (cfg!(target_family = "wasm") && began.elapsed() >= Duration::from_millis(5))
+            {
+                self.recording += began.elapsed();
+                return Ok(Poll::Pending);
+            }
+        }
+        self.recording += began.elapsed();
+        self.finish(true, tapes).map(Poll::Ready)
+    }
+
+    fn finish(&mut self, scopes: bool, tapes: &mut Tapes) -> Result<radio::Written<Page>, String> {
+        let tune = self.tune;
+        let piece = &self.piece;
         let clock = Instant::now();
-        let page = Page::of(tune, &piece);
+        let page = Page::of(tune, piece);
         let sheet_ms = clock.elapsed().as_millis() as u64;
         let clock = Instant::now();
         let slots = scopes.then(|| crate::meter::slots_for(&piece.score, &page.players));
@@ -202,13 +228,16 @@ impl Plan {
         };
         let tap_ref: Option<compose::pattern::lower::PartTap<'_>> =
             scopes.then_some(&tap as compose::pattern::lower::PartTap<'_>);
-        let (song, _) = compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes)
-            .map_err(|e| format!("{} {}: {e}", tune.genre, tune.number))?;
-        let lowered = clock.elapsed().as_millis() as u64;
+        let (song, _) = match self.takes.take() {
+            Some(ready) => ready.lower(&piece.score, tap_ref, tapes),
+            None => compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes),
+        }
+        .map_err(|e| format!("{} {}: {e}", tune.genre, tune.number))?;
+        let lowered = (clock.elapsed() + self.recording).as_millis() as u64;
         Ok(radio::Written {
             song,
             sheet: page,
-            took: [wrote, lowered, sheet_ms],
+            took: [self.wrote, lowered, sheet_ms],
         })
     }
 }

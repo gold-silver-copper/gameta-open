@@ -34,10 +34,13 @@ impl<B: Band> Station<B> {
         if let Some(tune) = previous
             && self.selection.kind(tune) == self.selection.kind(self.tune)
         {
-            self.next(None, None)
-        } else {
-            self
+            let next = self.next(None, None);
+            if self.selection.kind(next.tune) != self.selection.kind(tune) {
+                return next;
+            }
         }
+        // A station with no variations still walks consecutive numbers.
+        self
     }
 
     /// Try the next numbers in order. Prefer a different variation from

@@ -1,5 +1,5 @@
-//! Writes songs off the playback threads and schedules them at bar boundaries.
-//! The successor is written ahead, for both Next and natural song endings.
+//! Writes the successor off the playback threads for Next and natural song
+//! endings. Only when that is ready may the writer prepare a station change.
 
 use crate::route::{Ask, Reason, Route, Station, Target};
 use crate::sound::Stats;
@@ -7,13 +7,18 @@ use crate::{Band, Sheet, Written};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::task::Poll;
 use std::time::Duration;
 use synth::mixer::Host;
 use synth::song::{EngineFrame, SongFrame};
 use web_time::Instant;
 
-/// Leave room for the engine, device and a little scheduling jitter.
-const MARGIN: f64 = 0.15;
+/// The producer is already a ring ahead of the device. Allow the host time
+/// to build its seek plan, plus the ten millisecond dip before the seek.
+const MARGIN: f64 = 0.05;
+/// Let a burst replace even an already prepared request before sending the
+/// engine a seek it cannot take back. Writing proceeds during this wait.
+const SETTLE: Duration = Duration::from_millis(70);
 /// Let the last hit and room finish; do not commit the automatic change
 /// until it is about to land, since an accepted engine plan can't be recalled.
 const TAIL: f64 = 2.5;
@@ -30,29 +35,13 @@ pub enum Told<B, S> {
 }
 
 struct Job<T> {
-    rev: u64,
     tune: T,
     active: Arc<AtomicBool>,
 }
 
-impl<T: Copy> Clone for Job<T> {
-    fn clone(&self) -> Self {
-        Job {
-            rev: self.rev,
-            tune: self.tune,
-            active: self.active.clone(),
-        }
-    }
-}
-
-struct Done<T, S> {
-    job: Job<T>,
-    written: Result<Written<S>, String>,
-}
-
-struct Work<T, S> {
-    job: Job<T>,
-    ready: Option<Written<S>>,
+struct Ready<T, S> {
+    tune: T,
+    written: Written<S>,
 }
 
 struct Playing<S> {
@@ -70,9 +59,10 @@ pub struct Conductor<B: Band, S> {
     asks: Receiver<Ask<B>>,
     tell: Sender<Told<B, S>>,
     jobs: Sender<Job<B::Tune>>,
-    done: Receiver<Done<B::Tune, S>>,
-    rev: u64,
-    work: Vec<Work<B::Tune, S>>,
+    done: Receiver<Result<Written<S>, String>>,
+    writing: Option<Job<B::Tune>>,
+    work: Vec<Ready<B::Tune, S>>,
+    missed: Option<B::Tune>,
     route: Route<B>,
     playing: Option<Playing<S>>,
     asked_at: Option<Instant>,
@@ -99,6 +89,18 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         initial: B::Tune,
         mut write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
     ) -> Result<Self, String> {
+        Self::staged(wired, selection, initial, Ok, move |t, _| {
+            write(*t).map(Poll::Ready)
+        })
+    }
+
+    pub(crate) fn staged<P: Send + 'static>(
+        wired: Wired<B, S>,
+        selection: B,
+        initial: B::Tune,
+        mut prepare: impl FnMut(B::Tune) -> Result<P, String> + Send + 'static,
+        mut finish: impl FnMut(&mut P, &AtomicBool) -> Result<Poll<Written<S>>, String> + Send + 'static,
+    ) -> Result<Self, String> {
         let Wired {
             host,
             stats,
@@ -107,18 +109,56 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             tell,
         } = wired;
         let (jobs, todo) = mpsc::channel::<Job<B::Tune>>();
-        let (finished, done) = mpsc::channel::<Done<B::Tune, S>>();
+        let (finished, done) = mpsc::channel();
         let timed = stats.clone();
         let mut yielded = false;
-        let started = work::serve("writer", todo, move |job: Job<B::Tune>| {
+        let mut pending = None;
+        let started = work::again("writer", move || {
             if !std::mem::replace(&mut yielded, true) {
                 yields();
             }
-            if !job.active.load(Ordering::Acquire) {
-                return true;
-            }
-            let began = Instant::now();
-            let written = write(job.tune);
+            // The browser shares a timer thread with input and playback.
+            // Give it a turn between scoring and lowering. Native writers
+            // block on their own channel and never block the conductor.
+            const TURN: Duration = Duration::from_millis(16);
+            let (job, began, plan) = if let Some(pending) = pending.take() {
+                pending
+            } else {
+                let job = if cfg!(target_family = "wasm") {
+                    match todo.try_recv() {
+                        Ok(job) => job,
+                        Err(TryRecvError::Empty) => return Some(TURN),
+                        Err(TryRecvError::Disconnected) => return None,
+                    }
+                } else {
+                    todo.recv().ok()?
+                };
+                let began = Instant::now();
+                let plan = job
+                    .active
+                    .load(Ordering::Acquire)
+                    .then(|| prepare(job.tune));
+                if cfg!(target_family = "wasm") && matches!(plan, Some(Ok(_))) {
+                    pending = Some((job, began, plan));
+                    return Some(TURN);
+                }
+                (job, began, plan)
+            };
+            let Some(plan) = plan.filter(|_| job.active.load(Ordering::Acquire)) else {
+                finished.send(Err("cancelled".into())).ok()?;
+                return Some(Duration::ZERO);
+            };
+            let written = match plan {
+                Err(why) => Err(why),
+                Ok(mut plan) => match finish(&mut plan, &job.active) {
+                    Ok(Poll::Pending) => {
+                        pending = Some((job, began, Some(Ok(plan))));
+                        return Some(Duration::ZERO);
+                    }
+                    Ok(Poll::Ready(written)) => Ok(written),
+                    Err(why) => Err(why),
+                },
+            };
             let ms = began.elapsed().as_millis() as u64;
             timed.writes.fetch_add(1, Ordering::Relaxed);
             timed.write_worst_ms.fetch_max(ms, Ordering::Relaxed);
@@ -128,7 +168,8 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                     sum.fetch_add(t, Ordering::Relaxed);
                 }
             }
-            finished.send(Done { job, written }).is_ok()
+            finished.send(written).ok()?;
+            Some(Duration::ZERO)
         });
         if !started {
             return Err("the writer's thread did not start".into());
@@ -141,7 +182,8 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             tell,
             jobs,
             done,
-            rev: 0,
+            writing: None,
+            missed: None,
             work: Vec::with_capacity(2),
             route: Route::new(Station {
                 selection,
@@ -171,6 +213,9 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                 Ok(ask) => Some(ask),
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => {
+                    if let Some(job) = &self.writing {
+                        job.active.store(false, Ordering::Release);
+                    }
                     self.stats.stop.store(true, Ordering::Relaxed);
                     return None;
                 }
@@ -193,10 +238,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                 if let Some(target) = self.route.wanted() {
                     let tune = target.station.tune;
                     if self.stats.paused.load(Ordering::Relaxed)
-                        && self
-                            .work
-                            .iter()
-                            .any(|w| w.job.tune == tune && w.ready.is_some())
+                        && self.work.iter().any(|w| w.tune == tune)
                     {
                         self.ready(tune);
                     } else {
@@ -221,36 +263,57 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let _ = self.tell.send(t);
     }
 
-    /// Retain at most one work item per identity, shared by a manual ask
-    /// and the fallback. Cancel queued work before handing out new jobs.
+    /// A single outstanding write, even if the keys arrive faster than the
+    /// writer runs. The current route *is* the queue. Cancel work that fell
+    /// off it, and only dispatch again once the writer has answered.
     fn refresh(&mut self) {
         let [asked, ahead] = self.route.jobs(Instant::now());
-        self.work.retain(|work| {
-            let keep = Some(work.job.tune) == asked || Some(work.job.tune) == ahead;
-            if !keep {
-                work.job.active.store(false, Ordering::Release);
+        // Never spend a browser frame on an unrequested genre.
+        let neighbor =
+            if cfg!(target_family = "wasm") || self.route.wanted().is_some() || ahead.is_none() {
+                None
+            } else {
+                self.route.neighbor()
+            };
+        if self.missed != neighbor {
+            self.missed = None;
+        }
+        // Keep a completed fallback, but do not make an explicit skip wait
+        // behind a recording we are about to discard. Preserve the fallback
+        // job if there is less than one long take left in the current song.
+        let urgent = self
+            .playing
+            .as_ref()
+            .is_some_and(|p| self.stats.frame() + 8 * u64::from(self.rate) >= p.end);
+        let fallback = ahead.filter(|_| asked.is_none() || urgent);
+        let wanted = [
+            asked,
+            fallback,
+            neighbor.filter(|n| Some(*n) != self.missed),
+        ];
+        self.work
+            .retain(|w| Some(w.tune) == ahead || wanted.contains(&Some(w.tune)));
+        if let Some(job) = &self.writing {
+            if !wanted.contains(&Some(job.tune)) {
+                job.active.store(false, Ordering::Release);
             }
-            keep
-        });
-        for tune in [asked, ahead].into_iter().flatten() {
-            if self.work.iter().any(|work| work.job.tune == tune) {
+            return;
+        }
+        for tune in wanted.into_iter().flatten() {
+            if self.work.iter().any(|w| w.tune == tune) {
                 continue;
             }
-            self.rev += 1;
+            let active = Arc::new(AtomicBool::new(true));
             let job = Job {
-                rev: self.rev,
                 tune,
-                active: Arc::new(AtomicBool::new(true)),
-            };
-            let work = Work {
-                job: job.clone(),
-                ready: None,
+                active: active.clone(),
             };
             if self.jobs.send(job).is_err() {
                 self.say(Told::Said("the writer has stopped".into()));
-                break;
+            } else {
+                self.writing = Some(Job { tune, active });
             }
-            self.work.push(work);
+            break;
         }
     }
 
@@ -261,14 +324,17 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         )));
     }
 
-    fn finished(&mut self, done: Done<B::Tune, S>) {
-        let Some(work) = self.work.iter_mut().find(|w| w.job.rev == done.job.rev) else {
+    fn finished(&mut self, result: Result<Written<S>, String>) {
+        let Some(job) = self.writing.take() else {
             return;
         };
-        let tune = done.job.tune;
-        match done.written {
+        if !job.active.load(Ordering::Acquire) {
+            return;
+        }
+        let tune = job.tune;
+        match result {
             Ok(written) => {
-                work.ready = Some(written);
+                self.work.push(Ready { tune, written });
                 if self.stats.paused.load(Ordering::Relaxed)
                     && self
                         .route
@@ -278,12 +344,15 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                     self.ready(tune);
                 }
             }
+            // A speculative miss is silent. Retry it only on a real ask.
+            Err(_) if !self.route.jobs(Instant::now()).contains(&Some(tune)) => {
+                self.missed = Some(tune);
+            }
             Err(why) => self.failed(tune, why),
         }
     }
 
     fn failed(&mut self, tune: B::Tune, why: String) {
-        self.work.retain(|w| w.job.tune != tune);
         if let Some(fallback) = self.route.fail(tune, Instant::now()) {
             self.asked_at = None;
             self.say(Told::Selection(fallback));
@@ -300,7 +369,14 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
 
     fn next_bar(&self, soon: u64) -> u64 {
         self.playing.as_ref().map_or(soon, |p| {
-            next_bar_after(p.start, soon, p.view.frames_per_bar())
+            // Take a nearby barline, but a skip is not a request to wait
+            // another whole bar. The same dip protects a mid-bar seek.
+            let bar = next_bar_after(p.start, soon, p.view.frames_per_bar());
+            if bar - soon <= u64::from(self.rate) / 20 {
+                bar
+            } else {
+                soon
+            }
         })
     }
 
@@ -309,8 +385,8 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let ready = |tune| {
             self.work
                 .iter()
-                .find(|w| w.job.tune == tune)
-                .and_then(|w| w.ready.as_ref())
+                .find(|w| w.tune == tune)
+                .map(|w| &w.written)
         };
         let when_ending = self.playing.as_ref().and_then(|p| {
             let successor = self.route.successor()?;
@@ -322,18 +398,19 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let manual_at = self.next_bar(soon);
         let ending_at = when_ending.map(|at| at.max(soon));
         let commit_by = soon + u64::from(self.rate) / 50;
+        if self.asked_at.is_some_and(|when| when.elapsed() < SETTLE)
+            && ending_at.is_none_or(|at| at > commit_by)
+        {
+            return;
+        }
         if let Some((target, at)) =
             self.route
                 .choose(paused, manual_at, ending_at, commit_by, |tune| {
                     ready(tune).is_some()
                 })
         {
-            if let Some(w) = self
-                .work
-                .iter_mut()
-                .find(|w| w.job.tune == target.station.tune)
-                && let Some(written) = w.ready.take()
-            {
+            if let Some(k) = self.work.iter().position(|w| w.tune == target.station.tune) {
+                let written = self.work.swap_remove(k).written;
                 self.land(target, written, at);
             }
         } else if let Some(p) = &mut self.playing
@@ -396,4 +473,207 @@ pub fn next_bar_after(start: u64, soon: u64, frames_per_bar: f64) -> u64 {
     let into = soon.saturating_sub(start) as f64;
     let at = start + ((into / bar).ceil() * bar).round() as u64;
     at.max(soon)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct Channel(bool);
+
+    impl Band for Channel {
+        type Tune = u64;
+        type Kind = u64;
+
+        fn tune(self, seed: u64) -> Self::Tune {
+            seed + if self.0 { 1000 } else { 0 }
+        }
+        fn neighbor(self) -> Option<Self> {
+            Some(Self(!self.0))
+        }
+        fn seed(tune: Self::Tune) -> u64 {
+            58000 + tune % 1000
+        }
+        fn kind(self, tune: Self::Tune) -> Self::Kind {
+            tune
+        }
+        fn said(tune: Self::Tune) -> String {
+            tune.to_string()
+        }
+    }
+
+    struct SlowBar;
+
+    impl Sheet for SlowBar {
+        fn frames_per_bar(&self) -> f64 {
+            4.0 * f64::from(RATE)
+        }
+        fn bars(&self) -> f64 {
+            32.0
+        }
+    }
+
+    const RATE: u32 = 48_000;
+
+    fn wired() -> Wired<Channel, SlowBar> {
+        let (host, _) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+        Wired {
+            host,
+            stats: Stats::new(1.0),
+            rate: RATE,
+            asks: mpsc::channel().1,
+            tell: mpsc::channel().0,
+        }
+    }
+
+    fn conducting() -> Conductor<Channel, SlowBar> {
+        let mut c = Conductor::new(wired(), Channel(false), 58000, |_| Ok(test_song(0.5))).unwrap();
+        c.route.commit(c.route.wanted().unwrap());
+        c.route.hear();
+        c.playing = Some(Playing {
+            view: Arc::new(SlowBar),
+            start: 0,
+            zero: 0,
+            end: 128 * u64::from(RATE),
+            starved: false,
+        });
+        c
+    }
+
+    #[test]
+    fn manual_landing_does_not_wait_seconds_for_a_slow_bar() {
+        let c = conducting();
+        for ms in 1..4000 {
+            let soon = 48 * ms;
+            let at = c.next_bar(soon);
+            assert!((soon..=soon + 48 * 50).contains(&at), "{soon} -> {at}");
+        }
+        assert_eq!(c.next_bar(48 * 3990), 48 * 4000);
+    }
+
+    use synth::song::{Activity, Beat, Node, Run, Shape, SongBuilder, Tempo, TempoMap};
+
+    /// Opposite constant levels make a stray old sample or discontinuity
+    /// visible even when a seek falls inside a render quantum.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct Level(f32);
+
+    synth::song::kind!(Level {
+        hit: (),
+        ports: {},
+        shape: |_| Shape {
+            audio_out: 1,
+            ..Shape::default()
+        },
+        make: |k, _| *k,
+        playable: |_| false,
+    });
+
+    impl Node for Level {
+        fn reset(&mut self) {}
+        fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+            cx.output(0).fill(self.0);
+            Activity::Advance
+        }
+    }
+
+    fn test_song(level: f32) -> Written<SlowBar> {
+        let tempo = Tempo::hold(120_000).unwrap();
+        let map =
+            TempoMap::anchored(RATE, (Beat::ZERO, SongFrame(0)), &[(Beat::ZERO, tempo)]).unwrap();
+        let mut s = SongBuilder::new(map);
+        let node = s.add(Level(level));
+        s.output(node, 0, 0);
+        Written {
+            song: s.build().unwrap(),
+            sheet: SlowBar,
+            took: [0; 3],
+        }
+    }
+
+    #[test]
+    fn a_mid_bar_skip_fades_without_a_gap_or_old_voice_after_the_seek() {
+        let (mut host, engine) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+        let stats = Stats::new(1.0);
+        let mut deck = crate::sound::Deck::new(engine, stats.clone(), RATE, |_| {});
+        let at = 1237;
+        host.seek_at(&test_song(0.5).song, EngineFrame(0), SongFrame(0))
+            .unwrap();
+        host.seek_at(&test_song(-0.5).song, EngineFrame(at), SongFrame(0))
+            .unwrap();
+        stats.duck(at);
+        let mut out = [0.0; 4096];
+        deck.fill(&mut out);
+        for (k, pair) in out.chunks_exact(2).enumerate().skip(600) {
+            let expected = (0.5 * (at as f32 - k as f32) / 480.0).clamp(-0.5, 0.5);
+            assert!(
+                (pair[0] - expected).abs() < 0.0001,
+                "{k}: {pair:?} != {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_successor_then_one_neighbor_are_ready_and_a_burst_can_replace_them() {
+        let mut c = conducting();
+        for tune in [58001, 59000] {
+            c.refresh();
+            assert_eq!(c.writing.as_ref().unwrap().tune, tune);
+            let result = c.done.recv_timeout(Duration::from_secs(5)).unwrap();
+            c.finished(result);
+        }
+        c.refresh();
+        assert_eq!(c.work.len(), 2);
+        assert!(c.writing.is_none());
+        c.route.ask(Ask::Genre(Channel(true)));
+        c.refresh();
+        assert!(c.writing.is_none());
+        c.asked_at = Some(Instant::now());
+        c.land_if_ready();
+        assert_eq!(c.stats.duck_next.load(Ordering::Relaxed), 0);
+        c.route.ask(Ask::Next);
+        c.refresh();
+        assert_eq!(c.work.len(), 1);
+        assert_eq!(c.work[0].tune, 58001);
+        assert_eq!(c.writing.as_ref().unwrap().tune, 59001);
+    }
+
+    #[test]
+    fn a_burst_during_scoring_drops_the_stale_lowering_and_writes_only_the_last_request() {
+        let (scored, wait) = mpsc::channel();
+        let (resume, gate) = mpsc::channel();
+        let (lowered, writes) = mpsc::channel();
+        let mut c = Conductor::staged(
+            wired(),
+            Channel(false),
+            58000,
+            move |tune| {
+                scored.send(tune).unwrap();
+                gate.recv_timeout(Duration::from_secs(5)).unwrap();
+                Ok(tune)
+            },
+            move |tune, _| {
+                lowered.send(*tune).unwrap();
+                Ok(Poll::Ready(test_song(0.25)))
+            },
+        )
+        .unwrap();
+        c.refresh();
+        assert_eq!(wait.recv_timeout(Duration::from_secs(5)).unwrap(), 58000);
+        for _ in 0..300 {
+            c.route.ask(Ask::Next);
+            c.refresh();
+        }
+        resume.send(()).unwrap();
+        let done = c.done.recv_timeout(Duration::from_secs(5)).unwrap();
+        c.finished(done);
+        assert!(c.work.is_empty());
+        c.refresh();
+        assert_eq!(wait.recv_timeout(Duration::from_secs(5)).unwrap(), 58300);
+        resume.send(()).unwrap();
+        let done = c.done.recv_timeout(Duration::from_secs(5)).unwrap();
+        c.finished(done);
+        assert_eq!(writes.try_iter().collect::<Vec<_>>(), [58300]);
+    }
 }
