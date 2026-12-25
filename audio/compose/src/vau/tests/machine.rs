@@ -265,15 +265,11 @@ fn a_flight(stairs: &[f64]) -> bool {
 /// The hard sections' flights over the second half of a bar, as the editor
 /// wrote them: from when to when.
 fn flights_written(h: &Heard) -> BTreeSet<(i64, i64)> {
-    // (The song's own flights are in the fourth and the seventh of every eight
-    // bars. A staircase of the hand's elsewhere may give way like any edit.)
     let full = |at: f64| {
         (h.song.music.events.iter()).any(|e| {
-            let bar = ((at - e.at.to_f64()) / h.song.meter.to_f64()).round() as i64;
             matches!(&e.what, What::Section { role, .. } if &**role == "full")
-                && e.at.to_f64() <= at + 1e-6
-                && at < e.at.to_f64() + e.len.to_f64() - 1e-6
-                && matches!(bar.rem_euclid(8), 3 | 6)
+                && e.at.to_f64() <= at
+                && at < e.at.to_f64() + e.len.to_f64()
         })
     };
     let mut out = BTreeSet::new();
