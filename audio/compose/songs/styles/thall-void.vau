@@ -7,7 +7,7 @@
 (op a-tempo () here (pick (between 80 104) (between 112 132)))
 (op a-meter () here (pick 1 1 1 7/8))
 (op a-key () here '(key ,(pick 'd 'c 'eb 'b 'c# 'bb) ,(pick 'phrygian 'locrian 'minor 'hijaz)))
-(op a-room () here '(s (hall ,(pick 1.6 2.4 3.4) 1.2) (press ,(pick 3 2.0 3.5) ,(pick 0.3 0.15 0.42))))
+(op a-room () here '(s (hall ,(pick 1.6 2.4 3.4) 1.2) (press ,(pick 4.5 5.0 5.5) ,(pick 0.25 0.15 0.3))))
 (op themes () here
   (let way (progress slow open))
   (let other (progress slow open other))

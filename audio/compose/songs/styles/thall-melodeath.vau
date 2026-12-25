@@ -5,7 +5,7 @@
 (op a-tempo () here (between 150 176))
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'e 'd 'a 'b 'f#) ,(pick 'minor 'harmonic 'minor 'dorian)))
-(op a-room () here '(s (hall ,(pick 1.6 2.2 2.8) 1.0) (press ,(pick 2.5 3) ,(pick 0.3 0.42))))
+(op a-room () here '(s (hall ,(pick 1.6 2.2 2.8) 1.0) (press ,(pick 0.5 1) ,(pick 0.3 0.42))))
 ; A quarter of a bar of a gallop.
 (op md-piece () here (pick "x-xx" "x-xx" "x.xx" "X-xx" "xxx." "x-x-" "X-x-"))
 (op md-bar () here (join (md-piece) (md-piece) (md-piece) (md-piece)))
