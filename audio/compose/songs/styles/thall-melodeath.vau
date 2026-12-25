@@ -1,18 +1,48 @@
 ; Melodic death: quick, in minor, its riff a gallop (the kick gallops with
 ; it), its chords moving, and its tune played twice at once, a third
-; apart, by two guitars. Its form is unfolded: the waves of heat suit a
-; band that is always nearly at full tilt.
+; apart, by two guitars. Verse and chorus take turns; away from home the
+; clean keys, then the solo, and once the riff at half its pace.
 (op a-tempo () here (between 150 176))
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'e 'd 'a 'b 'f#) ,(pick 'minor 'harmonic 'minor 'dorian)))
 (op a-room () here '(s (hall ,(pick 1.6 2.2 2.8) 1.0) (press ,(pick 2.5 3) ,(pick 0.3 0.42))))
 ; A quarter of a bar of a gallop.
 (op md-piece () here (pick "x-xx" "x-xx" "x.xx" "X-xx" "xxx." "x-x-" "X-x-"))
-; Three, five or six of them: it comes round where the bar does not.
+(op md-bar () here (join (md-piece) (md-piece) (md-piece) (md-piece)))
+; Eight bars: a bar answered, said again to another end, and stopped short,
+; opened out or run up to the line.
 (op md-riff () here
-  (let a (md-piece))
-  (let b (md-piece))
-  (pick (join "X-xx" a b) (join "X-xx" a "X-xx" b "x-x-") (join "X-xx" a b "X-xx" a "xxx.")))
+  (let a (join "X-xx" (md-piece) (md-piece) (md-piece)))
+  (let b (md-bar))
+  (join a b a (pick "X-xxX-xxX---X---" "X-xxxxxxX-xxxxxx" "X-xxX---X-------" (md-bar))
+        a b (md-bar) (pick "X-------X-------" "X---X---X---X---" "X-xxX-------...." "....X-xxX-xxX---" "XxxxXxxxXxxxXxxx" "X--X--X--X--X---")))
+; Where the hand goes: each chord left for the notes above it and come back
+; to, twice in two bars.
+(op md-grip (way k) here (if (< (count way) k) '(g) '(g ,@(md-moves (nth way k)) ,@(md-grip way (+ k 1)))))
+(op md-moves (one) here
+  (let d (eval (called one) here))
+  (let n (eval (nth one 1) here))
+  '(g ,@(md-move d (pick 1 2 4)) ,@(md-more d (- n 1))))
+(op md-more (d n) here (if (< n 1) '(g) '(g ,@(md-move d (pick 1 2 4)) ,@(md-more d (- n 1)))))
+(op md-move (d up) here
+  (pick '(g (,d 1/2 open) (,(+ d up) 1/4 open) (,(+ d 1) 1/4 open)) '(g (,d 3/4 open) (,(+ d up) 1/4 open)) '(g (,d 1/2 open) (,(+ d up) 1/2 open))))
+; Its tune runs: a figure carried down the scale or up it, a question and
+; its answer, a leap and the way back, or a long arch.
+(op md-lengths () here
+  (pick '(r 1 1 1 1 4) '(r 0.5 0.5 1 1 1 4) '(r 1 0.5 0.5 2 4) '(r 1.5 0.5 1 1 2 2) '(r 1 1 2 1 1 2) '(r 0.5 0.5 0.5 0.5 2 4)))
+(op md-steps () here
+  (pick '(w 0 1 2 1 0 -1) '(w 0 2 1 0 -1 0) '(w 0 -1 0 2 1 0) '(w 2 1 0 1 -1 0) '(w 0 -1 1 0 2 1)))
+(op md-tune (p) here
+  (let a (md-lengths))
+  (let b (md-lengths))
+  (let s (md-steps))
+  (pick
+    '(tune ,@(sung-cell (+ p 4) a s) ,@(sung-cell (+ p 3) a s) ,@(sung-cell (+ p 2) a s) ,@(sung-cell p b '(w 2 1 0 1 0 0)))
+    '(tune ,@(sung-cell p a s) ,@(sung-cell p a s) ,@(sung-cell (+ p 2) a s) ,@(sung-cell (+ p 1) b '(w 2 1 0 -1 0 -1)))
+    '(tune ,@(sung-cell p a s) ,@(sung-cell (+ p 2) b '(w 0 1 2 3 2)) ,@(sung-cell p a s) ,@(sung-cell p b '(w 2 1 0 -1 0)))
+    '(tune ,@(sung-cell p a '(w 0 4 3 2 1 2)) ,@(sung-cell p b '(w 1 0 -1 0 1)) ,@(sung-cell p a '(w 0 4 3 2 1 2)) ,@(sung-cell (+ p 2) b '(w 3 2 1 0 -1 -2)))
+    '(tune ,@(sung-cell p a s) (,(+ p 3) 4) (,(+ p 2) 4) ,@(sung-cell p a s) (,(+ p 5) 4) (,(+ p 1) 4))
+    '(tune ,@(sung-cell p a s) ,@(sung-cell p a s) ,@(sung-cell p b '(w 0 1 2 3 4 5)) ,@(sung-cell p a s))))
 (op themes () here
   (let way (progress))
   (let other (progress other))
@@ -20,12 +50,14 @@
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
-    (phrase line ,(stage-tune (pick 1 3 5) '(rhythms (r 1 1 2 4) (r 1.5 0.5 2 4) (r 2 1 1 4) (r 1 1 1 5) (r 0.5 0.5 1 6)) '(w 1 -1 2 -1 1) 2))
-    (phrase other-line ,(stage-tune (pick 2 4) '(rhythms (r 1 1 2 4) (r 1.5 0.5 2 4) (r 2 1 1 4)) '(w 1 -1 2 -1) 2))
-    (phrase riff (pulse ,chug (low (low way))))
-    (phrase other-riff (pulse ,chug (low (low other-way))))
-    (phrase deep (pulse ,chug (roots (low (low (low way))))))
-    (phrase other-deep (pulse ,chug (roots (low (low (low other-way))))))
+    (phrase line ,(md-tune (pick 1 2 3 5)))
+    (phrase other-line ,(md-tune (pick 2 4)))
+    (phrase grip (chords ,@(md-grip way 1)))
+    (phrase other-grip (chords ,@(md-grip other 1)))
+    (phrase riff (free (pulse ,chug (low (low grip)))))
+    (phrase other-riff (free (pulse ,chug (low (low other-grip)))))
+    (phrase deep (free (pulse ,chug (roots (low (low (low grip)))))))
+    (phrase other-deep (free (pulse ,chug (roots (low (low (low other-grip)))))))
     (phrase stomp (grid (kick ,(kicked chug 8)) (snare ,(pick "----X-------X---" "----X-------X--x")) (ride "x-x-x-x-x-x-x-x-")))
     (phrase md-blast (grid (kick "x-x-x-x-x-x-x-x-") (snare "-x-x-x-x-x-x-x-x") (crash "X-------X-------")))))
 (op a-band () here
@@ -37,13 +69,46 @@
     (lead ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (pan ,(pick 0.3 0.4)) (room ,(between -14 -8)) (echo ,(between -24 -16)))
     (twin ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between -1 1)) (pan ,(pick -0.3 -0.4)) (room ,(between -14 -8)))
     (keys ,(hire 'grand 'clean-keys 'tonewheels 'epiano) (level ,(between -3 1)) (pan ,(pick 0.3 -0.3)) (room -7))))
-(op sections (bpm meter) here
-  (step '(unfold ,(pick 80 88 96) 8 (pick 8 12 16)
-    (bridge (way other-way) (line other-line) (riff other-riff) (deep other-deep))
-    (0.3 drums (loop stomp) (loop md-blast) (loop (seq (take 3 stomp) (take 1 md-blast))) (half-time (loop stomp)))
-    (0.32 guitars (loop riff) (loop (seq (take 3 riff) (take 1 (pulse "xxxxxxxxxxxxxxxx" (low (low way)))))))
-    (0.4 bass+sub (loop deep) (loop (roots (low (low (low way))))))
-    (0.4 lead (loop line) (loop (tide line)) (loop (canon 2 12 line)))
-    ; (The second guitar a third above the first, or answering it.)
-    (0.55 twin (loop (with (shift 2) line)) (loop (after 1 (with (shift 2) line))) (loop (mirror line)))
-    (0.6 keys (loop (arp 1/4 way)) (loop (arp 1/2 (high way))) (loop (phase 7 16 0 way)))) here))
+(op sections (bpm meter) here (stage bpm meter))
+(op walk (n) here '(places 0))
+(op kit (kind) here
+  (if (is kind 'clean) 0
+  (if (is kind 'blast) '(loop md-blast)
+  (if (is kind 'leaving) 0
+  (if (is kind 'again) '(loop ,(broken 'stomp))
+  (if (is kind 'broad) '(half-time (loop stomp))
+  (if (is kind 'lead-in) '(build 4 (loop stomp))
+    '(loop stomp))))))))
+(op plays (kind pos) here
+  (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
+  (let twinned (pick '(lines (twin (loop (with (shift 2) line)))) '(lines (twin (loop (after 1 (with (shift 2) line))))) '(lines (twin (loop (mirror line))))))
+  (if (is kind 'clean) '(lines (keys (loop ,(pick '(arp 1/4 way) '(arp 1/2 (high way)) '(phase 7 16 0 way)))) (lead (loop (far line))))
+  (if (is kind 'verse) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines) '(lines) '(lines (keys (loop (arp 1/2 way))))))
+  ; The verse again: two bars of the riff, and one at half its pace.
+  (if (is kind 'again) '(lines (guitars (loop ,(broken 'riff))) (bass (loop ,(broken 'deep))) (sub (loop ,(broken 'deep))) ,@(pick '(lines) '(lines (keys (loop (arp 1/2 way))))))
+  (if (is kind 'chorus) '(lines (guitars (loop riff)) ,@floor-of (lead (loop line)) ,@twinned)
+  ; The blast: the chords picked as fast as a wrist goes, the tune on top.
+  (if (is kind 'blast) '(lines (guitars (loop (pulse "xxxxxxxxxxxxxxxx" (low (low way))))) (bass (loop (roots (low (low (low way)))))) (sub (loop (roots (low (low (low way)))))) (lead (loop line)))
+  ; The solo: the tune at twice its pace, or chased by itself.
+  (if (is kind 'solo) '(lines (guitars (loop riff)) ,@floor-of (lead (loop ,(pick '(double-time line) '(canon 2 12 line)))) (keys (loop (arp 1/4 way))))
+  (if (is kind 'leaving) '(lines (guitars (leave 4 (loop riff))))
+  (if (is kind 'broad) '(lines (guitars (loop (half-time riff))) (bass (loop (half-time deep))) (sub (loop (half-time deep))) ,@twinned)
+    '(lines (guitars (loop riff))))))))))))
+; Riff, verse, chorus, and again; away; and the chorus once more.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  (let opening (pick '(s (scene riff open 0.7 ,(between 9 13) home))
+                     '(s (scene clean open 0.3 ,(between 9 13) home) (scene lead-in rise 0.66 ,(between 5 7) home))
+                     '(s (scene blast open 0.86 ,(between 9 13) home))))
+  (let turns-of (pick '(s (scene verse full 0.84 ,(between 11 14) home) (scene chorus full 0.93 ,(between 20 26) home)
+                          (scene riff quiet 0.58 ,(between 5 7) home) (scene again full 0.86 ,(between 11 14) home) (scene chorus full 0.95 ,(between 11 14) home))
+                      '(s (scene verse full 0.83 ,(between 20 26) home) (scene blast full 0.94 ,(between 11 14) home) (scene chorus full 0.9 ,(between 20 26) home))
+                      '(s (scene chorus full 0.9 ,(between 11 14) home) (scene verse full 0.84 ,(between 20 26) home) (scene chorus full 0.95 ,(between 20 26) home))))
+  (let middle (pick '(s (scene clean still 0.3 ,(between 11 14) ,away) (scene solo full 0.9 ,(between 20 26) ,away))
+                    '(s (scene solo full 0.88 ,(between 20 26) ,away) (scene broad full 0.96 ,(between 11 14) ,away))
+                    '(s (scene clean still 0.27 ,(between 11 14) ,away) (scene broad full 0.92 ,(between 11 14) ,away) (scene lead-in rise 0.7 ,(between 5 7) ,away))))
+  (let ending (pick '(s (scene chorus full 0.98 ,(between 20 26) home) (scene leaving close 0.4 ,(between 5 7) home))
+                    '(s (scene blast full 0.97 ,(between 11 14) home) (scene chorus close 0.9 ,(between 11 14) home))
+                    '(s (scene chorus full 0.99 ,(between 20 26) home) (scene broad close 0.84 ,(between 11 14) home))
+                    '(s (scene chorus full 0.97 ,(between 20 26) home) (scene clean close 0.24 ,(between 9 13) home))))
+  '(scenes ,@opening ,@turns-of ,@middle ,@ending))
