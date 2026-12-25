@@ -14,8 +14,7 @@
 ; (Never a bar of nothing: at this pace, alone, that is a stop.)
 (op doom-end () here
   (pick "X---------------" "X-------........" "........X-------" "X---X---X---X---" "X-----------X---" "....X-----------"))
-(op doom-riff () here
-  (let a (pick "X-------X-------" "X-----X-X-------" "X---X-------X---" "X--X--X-----X---" "X-----------X-X-"))
+(op doom-riff (a) here
   (let b (doom-bar))
   (join a b a (doom-end) a b (doom-bar) (doom-end)))
 ; Its tune crawls: a fall said again from lower, one note turned about, a
@@ -34,7 +33,9 @@
 (op themes () here
   (let way (progress slow open))
   (let other (progress slow open other))
-  (let chug (doom-riff))
+  (let first-bar (pick "X-------X-------" "X-----X-X-------" "X---X-------X---" "X--X--X-----X---" "X-----------X-X-"))
+  (let chug (doom-riff first-bar))
+  (let bare (join first-bar "X---------------" first-bar "X-------X-------"))
   (let e (pick 1 4 2 7))
   (let f (pick 1 4 2))
   (let by (pick -1 -2 -2))
@@ -50,6 +51,9 @@
     ; (The low end is the riff's own roots, an octave down.)
     (phrase deep (roots (low riff)))
     (phrase other-deep (roots (low other-riff)))
+    ; (The riff when nobody else plays: one string, and it never lets go.)
+    (phrase theme (roots (pulse ,bare (low (low way)))))
+    (phrase other-theme (roots (pulse ,bare (low (low other-way)))))
     ,@(slab-phrases (a-slab) (pick -2 -5) (pick 1 4))
     (phrase stomp (grid (kick ,(kicked chug 8))
                         (snare ,(pick "--------X-------" "--------X-------|----------------" "----------------|--------X-------"))
@@ -63,6 +67,8 @@
     (lead ,(hire 'lead-guitar 'cello 'horn 'trombone 'viola) (level ,(between 0 3)) (room ,(between -10 -4)) (echo ,(between -24 -14)))
     (held ,(hire 'pipes 'pipe-pad 'tonewheels 'dark-choir 'dark-pads) (level ,(between -6 -2)) (room -4))))
 (op sections (bpm meter) here (stage bpm meter))
+; (A breath of a beat, and none for whoever is alone: see `slow-edge`.)
+(op stage-edge (climb drummed) here (slow-edge climb drummed))
 (op walk (n) here '(places 0))
 (op kit (kind) here
   (if (is kind 'buried) '(loop stomp)
@@ -72,8 +78,8 @@
 (op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   ; (Alone it is on one string, and far enough off to leave room.)
-  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop (roots riff))))))
-  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (slowed (roots riff)))))))
+  (if (is kind 'exposed) '(lines (guitars (far (loud -5 (loop theme)))))
+  (if (is kind 'slower) '(lines (guitars (far (loud -5 (loop (slowed theme))))))
   ; Buried: the riff under the kick, the floor, the wall, the tune over it.
   (if (is kind 'buried)
     '(lines (guitars (loop riff)) ,@floor-of (held (loop (low way))) (lead (loop (free line))))

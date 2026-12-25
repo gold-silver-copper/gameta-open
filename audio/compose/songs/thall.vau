@@ -81,6 +81,14 @@
 ; steps from there (round again if they are fewer).
 (op sung-cell (d lengths steps) here
   '(n ,@(each i (count lengths) '(,(+ d (eval (nth steps i) here)) ,(eval (nth lengths i) here)))))
+; ---- The edge of a scene, where a bar is long ----
+; As the stage's, but that two beats of nothing are two seconds here: one,
+; and nobody who plays alone stops.
+(op slow-edge (climb drummed) here
+  (if (< 0.12 climb)
+    (if drummed (pick '(lines (out 2 drums)) '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 1 bass)) '(lines (breath 1)) '(lines) '(lines))
+      (pick '(lines (out 2 bass)) '(lines (out 1 bass)) '(lines) '(lines)))
+    '(lines)))
 (op a-name () here
   (title (rust pressure bone null slow grey fault marrow blind heavy iron)
          (machine ceiling orbit gate weight mirror spine tide room swarm column)))

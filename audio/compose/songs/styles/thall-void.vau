@@ -48,6 +48,8 @@
     (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(between -7 -3)) (room -6))
     (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -2 2)) (pan ,(pick 0.3 -0.3 0.5)) (room -7))))
 (op sections (bpm meter) here (stage bpm meter))
+; (A breath of a beat, and none for whoever is alone: see `slow-edge`.)
+(op stage-edge (climb drummed) here (slow-edge climb drummed))
 (op walk (n) here '(places 0))
 (op kit (kind) here
   ; (Nobody plays before the drop what is played in it: held back, slower.)
