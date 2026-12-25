@@ -139,6 +139,8 @@ pub struct View {
     /// The first row shown, eased toward where it should be.
     scroll: f64,
     settled: bool,
+    /// Seconds since laying out expanded code; absent in the folded view.
+    expanded_age: Option<f32>,
     rows: Vec<Row>,
     active_lits: Vec<usize>,
     glow: Vec<Vec<Glow>>,
@@ -178,6 +180,7 @@ impl View {
             unfolded: false,
             scroll: 0.0,
             settled: false,
+            expanded_age: None,
             rows: Vec::new(),
             active_lits: Vec::new(),
             glow: Vec::new(),
@@ -264,8 +267,27 @@ impl View {
     /// A frame's time goes by: everything that depends on the bar worked
     /// out, the scroll eased toward its place (`dt` seconds).
     pub fn listen(&mut self, dt: f32) {
-        self.lay_rows();
         self.light();
+        // Inserting and collapsing many rows can replace the whole screen
+        // several times per beat. Allow at most five such changes per second
+        // during playback. Notes, cuts and letter highlights still run live.
+        let mut dt = dt;
+        if self.unfolded {
+            if self.settled
+                && dt > 0.0
+                && let Some(age) = self.expanded_age
+            {
+                dt += age;
+                if dt < 0.2 {
+                    self.expanded_age = Some(dt);
+                    return;
+                }
+            }
+            self.expanded_age = Some(0.0);
+        } else {
+            self.expanded_age = None;
+        }
+        self.lay_rows();
         let height = if self.body.height > 0 {
             self.body.height
         } else {
@@ -1471,11 +1493,18 @@ impl View {
                     }
                 }
             };
-            let all = now.row(here, middle, snare);
             // (Only the line it is played from lifts/marches/bends with a player's notes.)
             let sings = ink
                 .and_then(|k| self.places.get(usize::from(k)).copied().flatten())
                 .is_some_and(|p| p.0 == y);
+            // A single expansion can fill the screen. Moving all its bright
+            // letters on every kick flashes the whole block against the paper.
+            // Move each expansion's first visible row and the players' own
+            // sounding rows, leaving the rest of the code still at full ink.
+            if self.unfolded && !sings && !matches!(row, Row::Shift(_, 0)) && y != r.y {
+                continue;
+            }
+            let all = now.row(here, middle, snare);
             let notes = if sings {
                 ink.and_then(|k| row_notes.get(usize::from(k)))
             } else {
