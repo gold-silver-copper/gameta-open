@@ -439,8 +439,8 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
     let mut kinds = BTreeSet::new();
     for seed in 1..40 {
         for role in ["full", "rise", "quiet"] {
-            let text = small(role, "full", 8, "(break (cut-up cutting amen))")
-                .replace("(seed 7)", &format!("(seed {seed})"));
+            let body = "(break (cut-up cutting amen)) (kick (loop (low (roots way))))";
+            let text = small(role, "full", 8, body).replace("(seed 7)", &format!("(seed {seed})"));
             let (s, told) = told("page", &text, shelf, false).unwrap_or_else(|e| panic!("{e}"));
             let t = Trial {
                 took: (0.0, 0.0),
@@ -457,6 +457,49 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
         }
     }
     assert!(kinds.len() >= 12, "{kinds:?}");
+}
+
+/// The break is cleared for a kick that is there; with none it goes on.
+#[test]
+fn nothing_is_cleared_for_a_kick_nobody_plays() {
+    for (kick, clears) in [("", false), ("(kick (loop (low (roots way))))", true)] {
+        let mut cleared = 0;
+        for seed in 1..12 {
+            let body = format!(
+                "(break (cut-up cutting (loop amen))) (sub (pulse (struck kick (their break)) (roots (low way)))) {kick}"
+            );
+            let text = small("full", "full", 8, &body)
+                .replace("(seed 7)", &format!("(seed {seed})"))
+                .replace(
+                    "'(ways stutter roll",
+                    "'(ways barrage barrage barrage barrage stutter roll",
+                );
+            let (_, told) = told("page", &text, shelf, false).unwrap_or_else(|e| panic!("{e}"));
+            cleared += (told.iter().filter_map(|t| t.wrote.as_ref()))
+                .filter(|(_, wrote)| wrote.contains("cleared"))
+                .count();
+        }
+        assert_eq!(cleared > 0, clears, "{kick}: {cleared}");
+    }
+}
+
+/// A break pitched from end to end is still there: whoever listens hears it
+/// cleared, whatever the kick follows otherwise.
+#[test]
+fn a_break_that_is_all_edit_is_still_listened_to() {
+    for feel in ["four", "layer"] {
+        let body = format!(
+            "(break (on 1/2 1 cleared (transpose 5 (take 1 amen))))
+        (kick (kick-under break {feel} (low (low (roots way)))))"
+        );
+        let s = song("page", &small("full", "full", 1, &body), shelf).unwrap();
+        let alone: BTreeSet<i64> = notes(&of_part(&s, "kick"))
+            .iter()
+            .map(|n| n.0 as i64 - 64)
+            .filter(|t| (8..16).contains(t))
+            .collect();
+        assert_eq!(alone.len(), 8, "{feel}: {alone:?}");
+    }
 }
 
 #[test]
@@ -909,7 +952,8 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     let kick_here = |a: i64, b: i64| {
         t.secs
             .iter()
-            .any(|s| a >= s.from && b <= s.to && sounds_in(&kick, s.from, s.to))
+            // (Who comes in halfway through is not silent before that.)
+            .any(|s| a >= s.from && b <= s.to && sounds_in(&kick, s.from, a.max(s.from + 1)))
     };
     for &(a, b) in brakes.iter().chain(holes.iter().filter(|h| h.1 - h.0 < 8)) {
         if in_hard(a, b) && kick_here(a, b) {
@@ -1385,7 +1429,7 @@ fn the_editor_keeps_its_marks() {
             kinds.get(kinds.len() / 2).is_some_and(|x| *x >= 10),
         ),
         ("kick in stops", ratio(k.kick_in_stops) <= 0.02),
-        ("barrages", k.barrage.share() >= 0.75),
+        ("barrages", k.barrage.share() >= 0.9),
         ("kick under rolls", k.kick_rolls.share() >= 0.8),
         ("sub in cuts", ratio(k.sub_in_holes) <= 0.02),
         ("sub falls with brakes", k.sub_dives.share() >= 0.8),

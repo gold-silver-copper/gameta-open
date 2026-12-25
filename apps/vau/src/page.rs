@@ -503,7 +503,7 @@ fn captions(
             line: s.line.saturating_sub(1),
             col: s.col.saturating_sub(1),
         };
-        let mut row: Vec<char> = format!("↳ {text}").chars().collect();
+        let mut row: Vec<char> = format!("> {text}").chars().collect();
         if row.len() > CAPTION {
             row.truncate(CAPTION - 1);
             row.push('…');
@@ -539,9 +539,9 @@ fn edit(how: &compose::vau::read::Node) -> String {
     let part = |k: usize| list.get(k).map(ToString::to_string).unwrap_or_default();
     match how.head() {
         Some("eased") => list.get(1).map(edit).unwrap_or_default(),
-        Some("roll") if part(2) == "1" => climbs(format!("stutter ×{}", part(1)), &part(3)),
-        Some("roll" | "tuned-roll") => climbs(format!("roll ×{}", part(1)), &part(3)),
-        Some("stutter" | "scratch") => format!("{} ×{}", part(0), part(1)),
+        Some("roll") if part(2) == "1" => climbs(format!("stutter x{}", part(1)), &part(3)),
+        Some("roll" | "tuned-roll") => climbs(format!("roll x{}", part(1)), &part(3)),
+        Some("stutter" | "scratch") => format!("{} x{}", part(0), part(1)),
         Some("again") => format!("loop of {} bar", part(1)),
         Some("transpose") => format!("pitched {}", part(1)),
         Some("borrowed") => "another bar of the tape".into(),

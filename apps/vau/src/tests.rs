@@ -378,6 +378,9 @@ fn an_edit_is_a_short_row_and_its_code_is_a_key_away() {
             assert_eq!(s.rows.len(), 1);
             assert!(s.rows[0].len() <= crate::page::CAPTION, "{:?}", s.rows);
             assert!(s.from < s.to, "{s:?}");
+            // (The font has these, and the mark of what is left out.)
+            let has = |c: &char| c.is_ascii_graphic() || matches!(c, ' ' | '…');
+            assert!(s.rows[0].iter().all(has), "{:?}", s.rows);
         }
         seen += page.captions.len();
         let mut view = View::new(Selection::Any, page.clone());

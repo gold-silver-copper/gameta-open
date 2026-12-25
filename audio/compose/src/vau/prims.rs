@@ -142,6 +142,7 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     // One player listening to another.
     ("their", their),
+    ("playing", playing),
     ("where", where_),
     ("struck", |ev, c, x, h| {
         let [which, x @ ..] = x else {
@@ -1133,6 +1134,8 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("now") => w.now,
         // (Beats a minute: what tells a rhythm from a pitch.)
         Some("bpm") => Q::bars(i64::from(ev.song.bpm)),
+        // (How much of a bar this song keeps of four beats.)
+        Some("meter") => ev.song.meter,
         Some("round") => Q::bars(w.round),
         Some("role") => return Ok(word(call, &w.role)),
         Some("next") => return Ok(word(call, &w.next)),
@@ -1201,6 +1204,31 @@ fn their(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let from = here.world.now.minus(place.world.now);
     let window = from.and_then(|from| m.slice(from, from.plus(here.world.bars)?));
     music(window.map_err(|e| refused(call, e))?)
+}
+
+/// `(playing kick)`: 1 if that player has a line in this section, else 0.
+/// Nobody is listened to for it, so whoever they listen to can ask.
+fn playing(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
+    let [who] = x else {
+        return call.fault("(playing player)");
+    };
+    let Some(name) = who.word() else {
+        return who.fault("a player is a name");
+    };
+    let players = &ev.song.players;
+    let lines = ev.section.as_ref().map_or(&[][..], |s| &s.lines);
+    let has = lines.iter().any(|l| has_line(l, name, players));
+    Ok(Value::Num(Q::bars(i64::from(has))))
+}
+
+/// Whether `l` is a line of `who`'s, or holds one; what is inside another
+/// player's line is not a line.
+fn has_line(l: &Node, who: &str, players: &[super::play::Player]) -> bool {
+    match l.head() {
+        Some(h) if h == who => true,
+        Some(h) if players.iter().any(|p| &*p.name == h) => false,
+        _ => (l.list()).is_some_and(|x| x.iter().any(|y| has_line(y, who, players))),
+    }
 }
 
 /// Whether a line gives anything to `who`.

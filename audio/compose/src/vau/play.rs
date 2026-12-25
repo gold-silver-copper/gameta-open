@@ -248,6 +248,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 if meter <= Q::ZERO || meter > Q::BAR || 16 % meter.den() != 0 {
                     return keep.fault("of a bar some whole sixteenths are kept");
                 }
+                ev.song.meter = meter;
             }
             // (What kind of its genre it is, for whoever picks the next: see
             // `vau::style`.)
