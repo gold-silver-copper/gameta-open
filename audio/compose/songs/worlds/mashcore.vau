@@ -127,14 +127,18 @@
   (if (is kind 'bridge) '(dark 0.35 (loop mashcore-groove))
     '(dark 0.35 (loop mashcore-groove)))))))))
 
+; How a held line is chopped: one of several, or strokes drawn for the song.
+(op mashcore-chops () here
+  (pick "x.x.xx.x.x.x.xx." "x..x..x.x..x..x." "xx.xx.xx.xx.xx.x" "x.xx..x.x.xx..x." "..x.x.x...x.xxx."
+        "x...x.x.xx..x..." "x..xx..xx..xx.x." (join (mashcore-organ-pat) "|" (mashcore-organ-pat))))
 (op mashcore-angular () here
   (pick '(loop (seq (take 1 theme) (take 1 (mirror theme)) (take 1 (backwards theme)) (take 1 (high theme))))
-        '(loop (pulse "x.x.x.x.x.x.x.x." (seq (take 2 (mirror theme)) (take 2 theme))))
+        '(loop (pulse ,(mashcore-chops) (seq (take 2 (mirror theme)) (take 2 theme))))
         '(loop (seq (take 1 (high theme)) (take 1 (mirror theme))))))
 
 (op mashcore-organ () here
   (pick '(loop (pulse ,(mashcore-organ-pat) (high way)))
-        '(loop (pulse "x.x.x.x.x.x.x.x." (high way)))))
+        '(loop (pulse ,(mashcore-chops) (high way)))))
 
 (op plays (kind how) here
   (if (is kind 'open)
