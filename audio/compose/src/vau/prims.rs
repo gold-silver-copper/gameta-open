@@ -167,7 +167,7 @@ const PRIMS: &[(&str, Prim)] = &[
         let Some(k) = known else {
             return kind.fault(format!("an edit is one of {}", tape::KINDS.join(", ")));
         };
-        let m = ev.whole(x, h)?;
+        let m = ev.uncopied(x, h)?;
         // (Everyone who listens to a tape asks the same of it.)
         let known = (ev.section.iter().flat_map(|s| &s.read_off))
             .find(|(of, kind, _)| Rc::ptr_eq(of, &m) && &**kind == k);
@@ -257,7 +257,7 @@ const PRIMS: &[(&str, Prim)] = &[
             return c.fault("(through from to music)");
         };
         let (from, to) = (ev.num(from, h)?, ev.num(to, h)?);
-        let m = ev.whole(x, h)?;
+        let m = ev.uncopied(x, h)?;
         if from < Q::ZERO || to <= from || to > m.len.0 {
             return c.fault("from and to are bars of the music, in that order");
         }
@@ -2308,7 +2308,7 @@ fn take(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault("a number, then music");
     };
     let n = ev.num(n, here)?;
-    let m = ev.whole(x, here)?;
+    let m = ev.uncopied(x, here)?;
     let rounds = m.rounds(n).map_err(|e| refused(call, e))?;
     let each = (m.events.len() + m.told.len()).max(1) as u64;
     ev.making(call, rounds.unsigned_abs().saturating_mul(each))?;
@@ -2337,7 +2337,7 @@ fn cut_at(
         return call.fault("a number, then music");
     };
     let n = ev.num(n, here)?;
-    let m = ev.whole(x, here)?;
+    let m = ev.uncopied(x, here)?;
     music(how(&m, n).map_err(|e| refused(call, e))?)
 }
 

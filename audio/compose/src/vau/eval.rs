@@ -621,7 +621,7 @@ impl Eval {
     }
 
     /// The same to be read and not changed: one operand is not copied.
-    pub fn whole(&mut self, nodes: &[Node], here: &Here) -> R<Rc<Music>> {
+    pub fn uncopied(&mut self, nodes: &[Node], here: &Here) -> R<Rc<Music>> {
         match nodes {
             [one] => self.music(one, here),
             _ => Ok(Rc::new(self.in_turn(nodes, here)?)),
