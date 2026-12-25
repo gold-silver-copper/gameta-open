@@ -450,7 +450,7 @@ impl Recordings {
         active: &(impl Fn() -> bool + Sync),
     ) -> Result<bool, Refused> {
         let done = &self.done;
-        let independent = |take: &&Take| {
+        let independent = |take: &Take| {
             take.players.iter().all(|voice| {
                 voice
                     .any()
