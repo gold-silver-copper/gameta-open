@@ -1617,8 +1617,8 @@ fn scan(from: u64, to: u64) {
                 }
             }
         }
-        for name in song_moves {
-            *move_heard.entry(name).or_insert(0) += 1;
+        for name in &song_moves {
+            *move_heard.entry(*name).or_insert(0) += 1;
         }
         if song_dub {
             dub_songs += 1;
