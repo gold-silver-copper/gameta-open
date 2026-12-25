@@ -485,8 +485,9 @@
   (step '(loop ,(nth decks d)) here))
 
 ; ---- Listening ----
-; Whether `tape` is no tape at all here.
-(op ed-silent (tape) here (is (edited tape) (edited (rest (* 4 (the bars here))))))
+; Whether `tape` is no tape at all here. (Not whether it runs: a break cut up
+; from end to end is there to be heard.)
+(op ed-silent (tape) here (is (edits hole tape) (edits hole (rest (* 4 (the bars here))))))
 ; The steps of the mode a kick climbs by.
 (op ed-climb (k) here (ed-num-of '(ways 0 0 5 5 7 7 12 12 12 12 12 12 12 12 12 12) (/ (mod (- k 1) 16) 16)))
 ; Sixteenths of `notes`, each a step higher.
