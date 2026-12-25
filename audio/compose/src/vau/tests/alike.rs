@@ -147,6 +147,20 @@ fn different_genres_do_not_all_answer_a_repeated_cell_the_same_way() {
                     .map(|draw| draw.get(&shape).copied().unwrap_or(0.)),
             );
             if p < threshold {
+                for &n in &ids {
+                    let song = vau::piece(genre, n).unwrap();
+                    let print = hear(&song.beats);
+                    let cell = print
+                        .line
+                        .windows(16)
+                        .find(|w| answer(w, 3).is_some())
+                        .unwrap();
+                    let style = vau::style(genre, n).unwrap();
+                    println!(
+                        "held {genre} {style} {n} {} {shape:?} {cell:?}",
+                        print.player
+                    );
+                }
                 excess.entry(shape).or_default().push((genre, p, ids));
             }
         }
