@@ -1401,6 +1401,7 @@ fn played(
                     }
                 }
                 // (A bowed string holds one line: each voice has a player.)
+                let_go(&mut notes)?;
                 let voices = Line::pitched(p.chair, notes)?;
                 let bowed = matches!(
                     p.instrument,
@@ -1849,6 +1850,24 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
 /// A kit's part as it was played, and what was struck when.
 type Drummed = (Voiced<Kit>, Vec<(Q, Mark)>);
 
+/// A note that rings a hair into the next one is let go as that begins: a
+/// hand a little early asks for no second player.
+fn let_go(notes: &mut [Placed<Note>]) -> Result<(), Refused> {
+    let hair = Q::ratio::<1, 32>();
+    let mut starts: Vec<Q> = notes.iter().map(|n| n.at).collect();
+    starts.sort();
+    starts.dedup();
+    for n in notes.iter_mut() {
+        let end = n.at.plus(n.len)?;
+        let from = end.minus(hair)?;
+        let next = starts.get(starts.partition_point(|s| *s <= from));
+        if let Some(next) = next.filter(|s| **s < end && **s > n.at) {
+            n.len = next.minus(n.at)?;
+        }
+    }
+    Ok(())
+}
+
 /// Whether a drummer is in the middle of something at sixteenth `step`: the
 /// written strokes (`asked`, in order) on either side are less than two
 /// beats apart.
@@ -2252,6 +2271,31 @@ mod attention {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chords a hair early ask for no more hands than they have notes; one
+    /// held well into the next is held.
+    #[test]
+    fn a_chord_a_hair_early_lets_the_last_one_go() {
+        let note = |at: Q, len: Q| Placed {
+            at,
+            len,
+            v: Note {
+                pitch: 60.0,
+                vel: Vel::new(0.8).unwrap(),
+                intent: Intent::default(),
+            },
+        };
+        let early = Q::bars(1).minus(Q::ratio::<1, 200>()).unwrap();
+        let mut notes = vec![
+            note(Q::ZERO, Q::BAR),
+            note(early, Q::bars(2)),
+            note(Q::bars(2), Q::BAR),
+        ];
+        let_go(&mut notes).unwrap();
+        assert_eq!(notes[0].len, early);
+        assert_eq!(notes[1].len, Q::bars(2), "held into the third");
+        assert_eq!(notes[2].len, Q::BAR);
+    }
 
     /// Where no drums are written none are played, whoever sits at the kit;
     /// where they are, the drummer's own touches are still there.
