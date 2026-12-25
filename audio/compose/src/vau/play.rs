@@ -2363,7 +2363,7 @@ mod tests {
         };
         let asks = voice.any().downcast_ref::<PerformedCello>().unwrap().asks();
         assert_eq!(asks.len(), 4);
-        for (pair, by) in asks.chunks_exact(2).zip([-2.0, 7.0]) {
+        for (pair, by) in asks.as_chunks::<2>().0.iter().zip([-2.0, 7.0]) {
             assert_eq!(pair[1].pitch, pair[0].pitch + by);
             assert_eq!((pair[0].len, pair[1].len), (1.0, 1.0));
             assert_eq!(pair[1].at, pair[0].at + pair[0].len);
