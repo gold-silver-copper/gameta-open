@@ -1,1 +1,92 @@
-; Edits that break a riff: from source to source, for good.
+; Breaking a riff. It is written stroke by stroke, each saying where the hand
+; is on the neck and how many sixteenths go by until the next, a bar to a
+; line; and the edits here take such a riff and give back a worse one.
+; ---- What it is written in ----
+; Struck and choked at once; struck and left to ring; a hole.
+(op hit (fret n) here (free (pulse (if (< n 2) "x" "X...............") (chords (fret (/ n 16) open)))))
+(op rung (fret n) here (free (pulse "X---------------" (chords (fret (/ n 16) open)))))
+(op hole (n) here (rest (/ n 4)))
+(op bar ('...strokes) here (eval '(seq ,@strokes) here))
+; The feet have no part of their own: they read the riff, whatever it has
+; become, and a stroke of the hand is one of theirs.
+(op foot (fret n) here (take (/ n 16) (grid (kick (if (< n 2) "x---------------" "X---------------")))))
+(op stomped ('m) here (eval (reword (source m here) (hit foot) (rung foot)) here))
+; ---- Reading a bar ----
+(op struck-there (one) here (if (is (called one) 'hole) 0 1))
+(op long-of (one) here (eval (nth one (if (struck-there one) 2 1)) here))
+(op strokes-from (b k) here
+  (if (< (count b) k) 0 (+ (struck-there (nth b k)) (strokes-from b (+ k 1)))))
+(op as-long-as (one n) here
+  (if (struck-there one) '(,(called one) ,(nth one 1) ,n) '(hole ,n)))
+; So many sixteenths of it from its k-th stroke on, holes that touch made one.
+(op tidied (b k left gap) here
+  (if (+ (= left 0) (< (count b) k))
+    (if (= 0 (+ left gap)) '(b) '(b (hole ,(+ left gap))))
+    (tidied-on b k left gap (nth b k))))
+(op tidied-on (b k left gap one) here
+  (let n (if (< left (long-of one)) left (long-of one)))
+  (if (struck-there one)
+    '(b ,@(if (= gap 0) '(b) '(b (hole ,gap))) ,(as-long-as one n) ,@(tidied b (+ k 1) (- left n) 0))
+    (tidied b (+ k 1) (- left n) (+ gap n))))
+(op whole-bar (b) here '(bar ,@(tidied b 1 16 0)))
+; ---- Which bar, and which stroke of it ----
+; Every so many-th bar, by the first number of an edit: 1 is all of them, 2
+; the second and the fourth, 4 the last. No bar is ever left with nothing.
+(op bars-of (nth-bars m how) here
+  (item-by-item (vau (b k all) there (if (= 0 (mod k nth-bars)) (or-as-it-was (how b k) b) b)) (source m here)))
+(op or-as-it-was (new old) here (if (strokes-from new 1) new old))
+(op stroke-gone (b i) here
+  (if (< (strokes-from b 1) 2) b
+    (whole-bar (item-by-item (vau (one k all) there (if (= k i) '(hole ,(long-of one)) one)) b))))
+; The stroke nearest beat three, where the snare is.
+(op middlemost (b k at-now best near-by) here
+  (if (< (count b) k) best
+    (middle-on b k at-now best near-by (if (struck-there (nth b k)) (if (< at-now 8) (- 8 at-now) (- at-now 8)) 99))))
+(op middle-on (b k at-now best near-by d) here
+  (if (< d near-by)
+    (middlemost b (+ k 1) (+ at-now (long-of (nth b k))) k d)
+    (middlemost b (+ k 1) (+ at-now (long-of (nth b k))) best near-by)))
+(op last-stroke (b k) here (if (< k 2) 1 (if (struck-there (nth b k)) k (last-stroke b (- k 1)))))
+(op widest (b k best most) here
+  (if (< (count b) k) best
+    (if (< most (long-of (nth b k))) (widest b (+ k 1) k (long-of (nth b k))) (widest b (+ k 1) best most))))
+(op long-from (b k) here (if (< (count b) k) 0 (+ (long-of (nth b k)) (long-from b (+ k 1)))))
+; ---- The edits ----
+; The hole opens round the snare: the stroke nearest it is not struck.
+(op hollow (nth-bars m) here (bars-of nth-bars m (vau (b k) there (stroke-gone b (middlemost b 1 0 1 99)))))
+; It stops sooner.
+(op cut-short (nth-bars m) here (bars-of nth-bars m (vau (b k) there (stroke-gone b (last-stroke b (count b))))))
+; What was widest gapes wider, and all after it comes later; what no longer
+; fits before the line is lost.
+(op widened (nth-bars more m) here
+  (bars-of nth-bars m (vau (b k) there
+    (whole-bar (item-by-item (vau (one i all) there (if (= i (widest b 1 1 0)) (as-long-as one (+ more (long-of one))) one)) b)))))
+; Late against the bar (never the first: somebody has to be on the one).
+(op shoved (nth-bars more m) here
+  (bars-of nth-bars m (vau (b k) there (if (= k 1) b (whole-bar '(bar (hole ,more) ,@b))))))
+; Half of the bar, at half its pace.
+(op half-paced (nth-bars m) here
+  (bars-of nth-bars m (vau (b k) there
+    (item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one)))) '(bar ,@(tidied b 1 8 0))))))
+; The last stroke of it is not choked but let go.
+(op rung-out (m) here
+  (bars-of 4 m (vau (b k) there (let-go b (last-stroke b (count b))))))
+(op let-go (b i) here
+  (item-by-item (vau (one k all) there
+    (if (< k i) one (if (= k i) '(rung ,(nth one 1) ,(long-from b i)) '(none)))) b))
+; So many steps up the neck; and chords as many.
+(op carried (by m) here
+  (item-by-item (vau (b k all) there
+    (if (is (called b) 'bar)
+      (item-by-item (vau (one i n) there
+        (if (struck-there one) '(,(called one) ,(+ by (eval (nth one 1) there)) ,(nth one 2)) one)) b)
+      '(,(+ by (eval (called b) there)) ,@b))) (source m here)))
+; As it was before anything was done to it; or so but for its end, which
+; stays as it is.
+(op healed ('was m) here (source was here))
+(op scarred ('was m) here
+  (let now-is (source m here))
+  (item-by-item (vau (b k all) there (if (= k all) (nth now-is k) b)) (source was here)))
+; The hands keep the clock: only what they keep it on is another.
+(op kept-on ('metal steps m) here
+  (item-by-item (vau (d k all) there (if (is (called d) 'snare) d '(,metal ,steps))) (source m here)))
