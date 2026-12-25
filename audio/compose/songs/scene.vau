@@ -259,9 +259,9 @@
     (if (scene-too-many all k) (scene-kept all (+ k 1)) '(scenes ,(nth all k) ,@(scene-kept all (+ k 1))))))
 (op scene-tight (all) here '(scenes ,@(each k (count all) (scene-tightened all k))))
 (op scene-tightened (all k) here
-  (let far (if (scene-in-gap all k) (scene-between all (scene-drop-before all k) (scene-drop-after all k)) 0))
-  (if (< 24 far)
-    '(scene ,(scene-kind all k) ,(nth (nth all k) 2) ,(floor (/ (* 24 (scene-secs all k)) far)))
+  (let waited (if (scene-in-gap all k) (scene-between all (scene-drop-before all k) (scene-drop-after all k)) 0))
+  (if (< 24 waited)
+    '(scene ,(scene-kind all k) ,(nth (nth all k) 2) ,(floor (/ (* 24 (scene-secs all k)) waited)))
     (nth all k)))
 ; A form that comes out short has another drop, of the kind its last was not,
 ; after a little air; never more waiting.
