@@ -34,7 +34,8 @@
 ; A degree of the key, from three under the tonic to three over it.
 (op ct-deg (d) here (+ 1 (mod (- d 1) 7)))
 (op ct-near (d) here (let s (ct-deg d)) (if (< 4 s) (- s 7) s))
-; (The third of a harmonic key's own scale is no chord to stand on.)
+; (Only a close raises the third of its fifth: the head sings the mode's own.
+; The third of a harmonic key's own scale is no chord to stand on.)
 (op ct-ch (d long mode) here
   (if (is mode 'harmonic) (if (= (ct-deg d) 3) '(3 ,long major) '(,(ct-deg d) ,long)) '(,(ct-deg d) ,long)))
 ; (In three the second half of a bar is one note: written two beats long, it
@@ -58,9 +59,9 @@
   (let circling (each i 4 (ct-near (nth going i))))
   '(material ,x ,y
      (tune ,@opening ,@(ct-circle circling x y r1 r2 turned four 1) ,@ending)
-     (chords (1 1) (5 1 major) ,@(each i 4 (ct-ch (nth going i) 1 mode)) (4 1/2) (5 1/2 major) (1 1))
+     (chords (1 1) (5 1) ,@(each i 4 (ct-ch (nth going i) 1 mode)) (4 1/2) (5 1/2 major) (1 1))
      (tune ,@opening ,@ending)
-     (chords (1 1) (5 1 major) (4 1/2) (5 1/2 major) (1 1))
+     (chords (1 1) (5 1) (4 1/2) (5 1/2 major) (1 1))
      ,r1))
 ; The bar that goes down the circle: one shape turned round, then the other.
 (op ct-circle (going x y r1 r2 turned four k) here
@@ -166,7 +167,7 @@
   (let falls (- m 3))
   (let going (each i falls (ct-near (- dom (* 3 (- (+ falls 1) i))))))
   (let round-way '(chords ,@(each i falls (ct-ch (nth going i) 1 mode)) (,(ct-deg dom) 1 ,@(if (= (ct-deg dom) 5) '(n major) '(n)))))
-  (let ground '(seq ,(ct-in from '(chords (1 1) (5 1 major))) ,round-way))
+  (let ground '(seq ,(ct-in from '(chords (1 1) (5 1))) ,round-way))
   (let quote-of '(take 2 short-theme))
   (let figures '(tune ,@(ct-bars going x y busy quick-way 1) ,@(ct-run (ct-near dom) busy)))
   '(section ,m ,role ,(warmth hot)
@@ -175,7 +176,7 @@
      (keys (pulse ,(if (= busy 1) "x---------------" (if (= busy 2) "x-------x-------" "x---x---x---x---")) ,ground))
      (cellos (pulse ,(if (= busy 1) "x-------x-------" (if (= busy 2) "x---x---x---x---" "x-x-x-x-x-x-x-x-")) (roots (low (low ,ground)))))
      ,@(if (< busy 2) '(n) '(n (violins (with (loud -5) ,(ct-answers going dom x (nth plan 13))))))
-     ,@(if (< busy 3) '(n) '(n (violas (with (loud -4) (pulse "x-------x-------" ,ground)))
+     ,@(if (< busy 3) '(n) '(n (violas (with (loud -4) (pulse "x-------x-------" (low ,ground))))
                                (bass (after ,(- m 3) (low (free (tune (,(- (ct-deg dom) 7) 12))))))))
      ,@edge))
 ; (In the octave where everyone who may play it can: its tonic about f.)
@@ -242,7 +243,7 @@
   (let chord-stroke (pick "x---x---x---x---" "x-------x---x---" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-x-x-" "x---------------" "--x---x---x---x-"))
   (let played-by (each i (+ n 1) (ct-play (nth bands i) (nth filled i) stroke chord-stroke)))
   '(sections
-    ,@(if (= start 1) '(s (section 2 open ,(warmth 0.3) (over (chords (1 1) (5 1 major))) (solo ,(ct-sung (eval (nth plan 1) here) '(take 2 short-theme))) (keys (pulse "x---------------" (chords (1 1) (5 1 major)))))) '(s))
+    ,@(if (= start 1) '(s (section 2 open ,(warmth 0.3) (over (chords (1 1) (5 1))) (solo ,(ct-sung (eval (nth plan 1) here) '(take 2 short-theme))) (keys (pulse "x---------------" (chords (1 1) (5 1)))))) '(s))
     ,@(ct-pairs plan form played-by lengths quick-way 1)
     ,(nth played-by (+ n 1))))
 (op ct-pairs (plan form played-by lengths quick-way k) here

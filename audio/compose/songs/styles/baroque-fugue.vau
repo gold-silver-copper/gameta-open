@@ -112,7 +112,7 @@
   (let order (nth plan 4))
   '(players
     ,@(if (fg-has order 'treble) '(s (treble ,(hire 'violin 'flute 'oboe 'violin) (level ,(between 0 3)) (pan ,(pick -0.4 -0.3 0.3)) (room ,(between -14 -8)))) '(s))
-    ,@(if (fg-has order 'alto) '(s (alto ,(hire 'viola 'clarinet 'oboe 'viola) (level ,(between 0 3)) (pan ,(pick 0.35 -0.15 0.2)) (room ,(between -14 -8)))) '(s))
+    ,@(if (fg-has order 'alto) '(s (alto ,(hire 'viola 'clarinet 'viola) (level ,(between 0 3)) (pan ,(pick 0.35 -0.15 0.2)) (room ,(between -14 -8)))) '(s))
     ,@(if (fg-has order 'tenor) '(s (tenor ,(hire 'cello 'horn 'trombone 'cello) (level ,(between 0 3)) (pan ,(pick -0.2 0.1 0.25)) (room ,(between -14 -8)))) '(s))
     (bass ,(hire 'double-bass 'tuba 'double-bass) (level ,(between 2 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -9)))))
 ; ---- A stretch of it ----

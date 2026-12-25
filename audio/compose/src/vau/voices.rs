@@ -117,12 +117,12 @@ fn seat(who: &str) -> i32 {
 }
 
 /// What everyone who may be hired for such a seat can play: an alto may be
-/// an oboe or a clarinet, a second violin's part a horn's. (A part with a
+/// a viola or a clarinet, the violas' part a horn's. (A part with a
 /// note out of reach is moved an octave whole, onto its neighbour.)
 fn within(seat: i32) -> (i32, i32) {
     match seat {
         76 => (60, 86),
-        67 => (58, 81),
+        67 => (52, 81),
         62 => (50, 77),
         57 => (43, 70),
         BASS => (31, 57),
@@ -970,6 +970,10 @@ fn against(call: &Node, subject: &Node, chords: &Node, key: &Key, own: u64) -> R
     let mut under = Under::default();
     let len = lay(&mut under, chords, key)?;
     under.rest = usize::MAX;
+    // (It goes wherever the subject does: a note raised for one chord has a
+    // name, and stays where it is.)
+    let own_key = (1..=7).fold(0u16, |k, d| k | 1 << key.pitch(d).rem_euclid(12));
+    under.scale.fill(own_key);
     let sung = tune(subject)?;
     let notes: Vec<(Option<i32>, usize)> = (sung.iter())
         .map(|n| (n.0.map(|d| key.pitch(d)), n.1))
