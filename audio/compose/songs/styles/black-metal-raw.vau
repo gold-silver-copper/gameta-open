@@ -160,4 +160,5 @@
             '(s (scene howl quiet 0.48 8 home) (scene return full 0.98 16 home)))
     ,@(pick '(s (scene leaving close 0.3 8 home))
             '(s (scene grind close 0.8 8 home))
-            '(s (scene howl close 0.44 8 home)))))
+            '(s (scene howl close 0.44 8 home))
+            '(s (scene howl close 0.3 8 home)))))

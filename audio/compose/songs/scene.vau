@@ -27,10 +27,7 @@
 ; written list of rhythms, each four lengths filling eight beats,
 ; `(rhythms (r 3 1 2 2) ...)`; `moves` the steps a cell may take,
 ; `(w 1 -1 2)`. A world is told by its rhythms and moves.
-; Which of `n` ways this song goes, for a choice known by `key`. (A `pick`
-; steps evenly from song to song, and so does the draw of the world: in the
-; songs of one world a pick can come out the same twenty times running. This
-; one is thrown for each song by itself.)
+; One of `n` ways, thrown from the song's own seed: `key` names the choice.
 (op scene-thrown (n key) here (+ 1 (floor (* n (ed-lot key)))))
 (op scene-one-of (l) here (nth l (between 1 (count l))))
 (op scene-higher (x y) here (if (< x y) y x))
@@ -75,8 +72,8 @@
   (if (is kind 'ride) 0.6
   (if (is kind 'bridge) 0.5
   (if (is kind 'switch) 0.85
-  (if (is kind 'assault) 1
-    0.95)))))))))
+  (if (is kind 'assault) 0.87
+    0.97)))))))))
 ; ---- The printed tape, in the editor's words ----
 ; The printed theme cut by the song's own hand, and struck where the
 ; drums strike (the editor's words), round and round for as long as the scene.
@@ -130,7 +127,8 @@
 ; as the song's builds do; an assault is the editor's alone, since there the
 ; band answers each kind of cut; a relief is let be; a tape ending unwinds.
 ; Two songs in three play an assault on a copy: the break as it was cut,
-; printed on worse tape, and that cut again.
+; printed on worse tape, and that cut again. (A copy is four bars: it goes
+; round, or there is nothing left to cut at the scene's end.)
 (op scene-drums (kind how d edit) here
   (if (is d 0) '(lines)
   (if (is kind 'open)
@@ -140,7 +138,7 @@
     (if (is how 'tape) '(lines (drums (unwinding ,d)))
       '(lines (drums (cut-up cutting ,d)))))
   (if (is kind 'relief) '(lines (drums ,d))
-  (if (is kind 'assault) '(lines (drums (cut-up cutting ,(pick d '(dub ,(pick 0.5 0.7 0.9) (cuts-printed cutting ,d)) '(dub ,(pick 0.6 0.8) (cuts-printed cutting ,d))))))
+  (if (is kind 'assault) '(lines (drums (cut-up cutting ,(pick d '(loop (dub ,(pick 0.5 0.7 0.9) (cuts-printed cutting ,d))) '(loop (dub ,(pick 0.6 0.8) (cuts-printed cutting ,d)))))))
   (if (scene-cut-here kind) '(lines (drums (develop ,kind ,edit (cuts cutting ,d))))
     '(lines (drums (cut-up cutting ,d))))))))))
 ; The kinds of scene the world's own cut is placed in.
@@ -154,14 +152,15 @@
   (if (is kind 'close) (if (is how 'tape) '(lines (deck (scene-stops (loop tape)))) '(lines))
     '(lines)))))))
 ; Into a much hotter scene some of those who are playing drop out for its
-; last beats, or everyone holds their breath; now and then the drums go
+; last beats, or everyone holds their breath (where there are three of them at
+; least: one or two alone only seem to have stopped); now and then the drums go
 ; straight on.
 (op scene-edge (edge lines) here
   (let d (scene-there 'drums lines 1))
   (let b (scene-there 'bass lines 1))
   (let t (scene-there 'deck lines 1))
   (if edge
-    (scene-one-of '(ways (lines (breath 2))
+    (scene-one-of '(ways ,(if (< 2 (count lines)) '(lines (breath 2)) '(lines))
       ,@(if d '(w (lines) (lines (out 2 drums))) '(w))
       ,@(if b '(w (lines (out 2 bass))) '(w))
       ,@(if (* d b) '(w (lines (out 4 drums bass))) '(w))
@@ -216,8 +215,9 @@
   (let lines (if (is flight 'none) heard (scene-climbs flight heard)))
   (let all '(lines ,@drums ,@deck ,@lines ,@(scene-air kind how)))
   ; (No two songs' scenes of a kind quite as hot; never a round number, so
-  ; it is written as a decimal.)
-  (let warmth (+ (scene-heat kind how) (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100)))
+  ; it is written as a decimal. The finale is the hottest of them all, and
+  ; moves no further than that allows.)
+  (let warmth (+ (scene-heat kind how) (/ (if (is kind 'finale) (pick -1 0 1) (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7)) 100)))
   '(section ,bars ,(scene-role kind how) ,(if (< 1 warmth) 1 warmth) (over ,on-chords)
      ,@(scene-edge edge all)
      ,@(if (is on-chords 'way) all
