@@ -912,35 +912,166 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
         .collect()
 }
 
-/// Each section's level as its players play it (dB, against nothing in
-/// particular): how hard each stroke and note is, at each player's level,
-/// for as long as it is struck (a beat at most), over the section's bars.
+/// Smooth hinge: `0` well below `0`, `x` well above `0`, knee width `k`.
+fn softplus(x: f64, k: f64) -> f64 {
+    let z = x / k;
+    if z > 40.0 {
+        x
+    } else if z < -40.0 {
+        0.0
+    } else {
+        k * z.exp().ln_1p()
+    }
+}
+
+/// K-weighting approximation by MIDI pitch: low roll-off under ~45 Hz and a
+/// presence shelf above ~1.5 kHz, returned as `(low_db, high_db)`.
+fn register_weight(pitch: f32) -> (f64, f64) {
+    let hz = (440.0 * 2.0f64.powf((f64::from(pitch) - 69.0) / 12.0)).max(15.0);
+    let low = -10.0 * (1.0 + (45.0 / hz).powi(2)).log10();
+    let high = 2.1 / (1.0 + (1500.0 / hz).powi(2));
+    (low, high)
+}
+
+/// Master glue and drive soft-limit on a section's pre-master level (dB).
+fn master_press(raw_db: f64, (makeup, drive): (f32, f32)) -> f32 {
+    let x = raw_db - f64::from(HEADROOM);
+    let glued = x - 0.25 * softplus(x + 12.625, 3.0);
+    let driven = glued + f64::from(makeup);
+    let ceil = -1.0 - 7.0 * f64::from(drive);
+    (ceil - softplus(ceil - driven, 6.4)) as f32
+}
+
+/// Each section's loudness as its players play it (LUFS, through the master):
+/// calibrated by each instrument's own catalogue level, K-weighted by register,
+/// with amp compression on distorted guitars, ring length by instrument class,
+/// and the master's glue and drive as a soft limit.
 fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
-    let level: BTreeMap<&str, f32> = (song.players.iter())
-        .map(|p| (&*p.name, p.channel.level))
+    const BASE: f64 = -12.5;
+    const GDIST_OFF: f64 = -2.4;
+    const GDIST_VEL: f64 = 0.34;
+    const BASS_OFF: f64 = -1.0;
+    const WUB_OFF: f64 = 0.8;
+    const KIT_OFF: f64 = 0.05;
+    const DECK_OFF: f64 = -1.05;
+    const SUST_OFF: f64 = -0.8;
+    const PLUCK_OFF: f64 = 1.85;
+    const PLUCK_TAU: f64 = 0.34;
+
+    let players: BTreeMap<&str, (&Player, f64)> = (song.players.iter())
+        .map(|p| {
+            (
+                &*p.name,
+                (p, f64::from(p.channel.level - own_level(p.instrument))),
+            )
+        })
         .collect();
+    let hushed = hushes(&song.music).unwrap_or_default();
+    let bar_sec = 240.0 / f64::from(song.bpm.max(1));
     let mut power = vec![0.0f64; plan.sections.len()];
+
     for e in &song.music.events {
-        let (Some(who), Some(at)) = (
-            e.part.as_deref().and_then(|p| level.get(p)),
+        if hushed.iter().any(|h| h.holds(e.at)) {
+            continue;
+        }
+        let (Some(&(pl, said)), Some(at)) = (
+            e.part.as_deref().and_then(|n| players.get(n)),
             (plan.sections.iter()).position(|s| s.span.holds(e.at)),
         ) else {
             continue;
         };
-        let vel = match e.what {
-            What::Note { vel, .. } | What::Hit { vel, .. } => f64::from(vel),
-            What::Read(_) => 0.75,
+        let dur = e.len.to_f64() * bar_sec;
+        let vel_db = |v: f32| 20.0 * f64::from(v).max(1e-3).log10();
+
+        let (db, eff_sec) = match e.what {
+            What::Read(_) => (BASE + DECK_OFF + said, dur),
+            What::Sweep { vel, .. } => (BASE + SUST_OFF + said + vel_db(vel), dur),
+            What::Hit { drum, vel, .. } => match pl.instrument {
+                Instrument::Gabber(_) => (
+                    BASE + BASS_OFF - 4.0 + said + GDIST_VEL * vel_db(vel),
+                    dur.min(0.14),
+                ),
+                _ => {
+                    let (kd, hit_s) = match drum {
+                        Drum::Kick => (-1.0, 0.11),
+                        Drum::Snare
+                        | Drum::Clap
+                        | Drum::HighTom
+                        | Drum::MidTom
+                        | Drum::FloorTom
+                        | Drum::Timpani => (0.0, 0.10),
+                        Drum::Ghost => (-6.0, 0.06),
+                        _ => (-3.0, 0.07),
+                    };
+                    (BASE + KIT_OFF + kd + said + vel_db(vel), hit_s)
+                }
+            },
+            What::Note { pitch, vel, .. } => {
+                let (low, high) = register_weight(pitch);
+                let vdb = vel_db(vel);
+                match pl.instrument {
+                    Instrument::Sound(Sound::Guitar(g))
+                        if g.patch.voicing.is_some() && g.kind != Kind::Bass =>
+                    {
+                        (
+                            BASE + GDIST_OFF + said + GDIST_VEL * vdb + low + high,
+                            dur.min(3.0),
+                        )
+                    }
+                    Instrument::Sound(Sound::Wub(_) | Sound::Formant(_, _)) => {
+                        (BASE + WUB_OFF + said + vdb + 0.35 * low + high, dur)
+                    }
+                    Instrument::Gabber(_) => (
+                        BASE + BASS_OFF - 4.0 + said + GDIST_VEL * vdb,
+                        dur.min(0.14),
+                    ),
+                    _ if pl.chair == Kind::Bass
+                        || matches!(pl.instrument, Instrument::Sound(Sound::Upright)) =>
+                    {
+                        (BASE + BASS_OFF + said + vdb + low + high, dur.min(1.5))
+                    }
+                    Instrument::Brass(_)
+                    | Instrument::Noise
+                    | Instrument::Sound(
+                        Sound::Cloud(_)
+                        | Sound::Choir(_)
+                        | Sound::Pipes
+                        | Sound::PipePad
+                        | Sound::Wheels
+                        | Sound::SawPad
+                        | Sound::SawLead
+                        | Sound::Wood(_)
+                        | Sound::Violin
+                        | Sound::Viola
+                        | Sound::Cello
+                        | Sound::Acid,
+                    ) => (BASE + SUST_OFF + said + vdb + low + high, dur),
+                    Instrument::Sound(Sound::Tone(_))
+                        if matches!(pl.chair, Kind::Lead | Kind::Pad) =>
+                    {
+                        (BASE + SUST_OFF + said + vdb + low + high, dur)
+                    }
+                    _ => {
+                        let ring = PLUCK_TAU * (1.0 - (-dur / PLUCK_TAU).exp());
+                        (BASE + PLUCK_OFF + said + vdb + low + high, ring)
+                    }
+                }
+            }
             _ => continue,
         };
-        let held = e.len.min(Q::ratio::<1, 4>()).to_f64();
-        if let Some(p) = power.get_mut(at) {
-            *p += 10f64.powf(f64::from(*who) / 10.0) * vel * vel * held;
+        if let Some(slot) = power.get_mut(at) {
+            *slot += 10f64.powf(db / 10.0) * eff_sec;
         }
     }
+
     (power.iter().zip(&plan.sections))
         .map(|(p, s)| {
-            let bars = (s.span.to().to_f64() - s.span.from().to_f64()).max(1e-9);
-            (10.0 * (p / bars).log10()) as f32
+            let sec_sec = ((s.span.to().to_f64() - s.span.from().to_f64()) * bar_sec).max(1e-6);
+            if *p <= 0.0 {
+                f32::NEG_INFINITY
+            } else {
+                master_press(10.0 * (*p / sec_sec).log10(), song.press)
+            }
         })
         .collect()
 }
