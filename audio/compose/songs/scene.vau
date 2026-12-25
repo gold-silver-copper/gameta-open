@@ -82,6 +82,12 @@
   (if (is kind 'assault)
     (step '(where ,(pick "x---....x-..x-x-|....x---..x-x---" "..x-x-....x---..|x-x-..x-....x-x-" "x-..x-..x-..x---|........x-x-x-x-") ,how ,m) here)
     (eval m here))))))
+; The hearing of `m` as far into the song as this is: plainly the first
+; two times, then by the song's order of changes (the editor's
+; `developing`), counted on across the scenes by where the song has got to,
+; one hearing every two of its lengths.
+(op developed (scale 'm) here
+  (step '(developing changing ,(+ 1 (floor (/ (the now here) (* 2 scale)))) ,scale ,m) here))
 ; Its last two bars running down to a stop.
 (op scene-stops ('m) here
   (let n (the bars here))
@@ -141,10 +147,9 @@
            (reword all (way other-way) (theme other-theme) (deep other-deep))))))
 ; The scenes of `(form)`: a bridge stands on the other chords, and after a
 ; bridge that is `gone` everything does.
-(op scenes (bpm meter) here (scene-walk (scene-enough (form)) 1 'way bpm meter))
-; A form that comes out short says more before its finale: a switch, or a
-; ride where a switch was just heard, until it lasts some two and a half
-; minutes.
+(op scenes (bpm meter) here (scene-walk (scene-enough (form)) 1 'way bpm meter 0))
+; A form that comes out short says more before its finale, a ride more,
+; until it lasts some two and a half minutes.
 (op scene-total (all k) here
   (if (< (count all) k) 0 (+ (eval (nth (nth all k) 3) here) (scene-total all (+ k 1)))))
 (op scene-enough (all) here
@@ -158,22 +163,25 @@
 (op scene-insert-at (all k before one secs) here
   (if (is (nth one 1) 'finale)
     '(scenes ,@(scene-take all (- k 1) 1)
-       (scene ,(if (is (nth before 1) 'switch) 'ride 'switch) plain ,secs)
+       (scene ,(if (is (nth before 1) 'ride) 'build 'ride) plain ,secs)
        ,@(scene-take all (count all) k))
     (scene-insert all (+ k 1) secs)))
 ; Scenes `from` to `to` of a form, as a form.
 (op scene-take (all to from) here
   (if (< to from) '(scenes) '(scenes ,(nth all from) ,@(scene-take all to (+ from 1)))))
-(op scene-walk (all k on-chords bpm meter) here
+(op scene-walk (all k on-chords bpm meter bridged) here
   (if (< (count all) k) '(sections)
-    (scene-next all k (nth all k) on-chords bpm meter)))
-(op scene-next (all k one on-chords bpm meter) here
+    (scene-next all k (nth all k) on-chords bpm meter bridged)))
+; (A finale after a bridge is told so: it comes `home`, and the world may
+; bring back what the bridge brought.)
+(op scene-next (all k one on-chords bpm meter bridged) here
   (let kind (nth one 1))
-  (let how (nth one 2))
+  (let how (if (* bridged (is (nth one 1) 'finale)) 'home (nth one 2)))
+  (let now-bridged (if (is kind 'bridge) 1 bridged))
   (let secs (eval (nth one 3) here))
   (let next (if (< k (count all)) (nth all (+ k 1)) '(scene close plain 0)))
   (let climb (- (scene-heat (nth next 1) (nth next 2)) (scene-heat kind how)))
   (let now-on (if (is kind 'bridge) 'other-way on-chords))
   (let later-on (if (is how 'gone) 'other-way on-chords))
   '(sections ,(scene-section kind how secs now-on bpm meter (< 0.12 climb))
-     ,@(scene-walk all (+ k 1) later-on bpm meter)))
+     ,@(scene-walk all (+ k 1) later-on bpm meter now-bridged)))
