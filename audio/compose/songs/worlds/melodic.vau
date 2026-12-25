@@ -123,14 +123,18 @@
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
 ; as fast; an assault a rush; the finale the first break home. In the air
 ; after a drop there is hardly a drum.
+; The finale goes on from there: eight bars of the break home, half as fast
+; for four and home again, and then the rush, as whoever doubles the tune
+; comes in.
 (op kit (kind how) here
+  (if (is kind 'finale) '(loop (seq (take 8 melodic-groove) (take 4 melodic-stomp) (take 4 melodic-groove) (take 8 melodic-rush)))
   (if (is kind 'open) (if (is how 'alone) 0 '(loop melodic-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop melodic-groove))
   (if (is kind 'switch) '(loop melodic-stomp)
   (if (is kind 'assault) '(loop melodic-rush)
   (if (is kind 'relief) '(loop melodic-air)
   (if (is kind 'bridge) '(loop melodic-stomp)
-    '(loop melodic-groove))))))))
+    '(loop melodic-groove)))))))))
 
 (op melodic-comp () here
   (pick '(loop (pulse ,(melodic-comp-pat) way))
@@ -160,7 +164,7 @@
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (pad (loop (low way))) (keys (loop (wander 1 (pulse ,(melodic-comp-pat) way)))) (lead (far (loop theme))))
   (if (is kind 'finale)
-    '(lines (bass ,(melodic-sub)) (pad (loop (low way))) (keys (par ,(melodic-comp) (loop (low theme)))) (lead (loop theme)))
+    '(lines (bass ,(melodic-sub)) (pad (loop (low way))) (keys (par ,(melodic-comp) (after 16 (loop (low theme))))) (lead (loop theme)))
     (if (is how 'alone)
       '(lines (pad (loop (low way))))
       ; (A song cut off is in the last bar of its tune when it is.)

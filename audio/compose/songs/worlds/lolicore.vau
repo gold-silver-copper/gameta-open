@@ -113,14 +113,18 @@
 ; Three hard jobs, three ways of drumming: a switch is another drummer, half
 ; as fast; an assault a rush; the finale the first break home. In the air
 ; after a drop there is hardly a drum.
+; The finale goes on from there: eight bars of the break home, half as fast
+; for four and home again, and then the rush, as whoever doubles the tune
+; comes in.
 (op kit (kind how) here
+  (if (is kind 'finale) '(loop (seq (take 8 lolicore-groove) (take 4 lolicore-stomp) (take 4 lolicore-groove) (take 8 lolicore-rush)))
   (if (is kind 'open) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'switch) '(loop lolicore-stomp)
   (if (is kind 'assault) '(loop lolicore-rush)
   (if (is kind 'relief) '(loop lolicore-air)
   (if (is kind 'bridge) '(loop lolicore-groove)
-    '(loop lolicore-groove))))))))
+    '(loop lolicore-groove)))))))))
 
 ; The song's own broken chord, a bar of it, under the hook and never over it:
 ; which way it turns, and where in the bar it leaves room.
@@ -154,7 +158,7 @@
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(lolicore-arp)) (pad (loop way)))
   (if (is kind 'finale)
-    '(lines (kick (kick-under drums layer (low (low (roots way))))) (bass ,(lolicore-sub)) (lead (loop theme)) (keys ,(lolicore-arp)) (pad (loop (canon 1/2 12 (high theme)))))
+    '(lines (kick (kick-under drums layer (low (low (roots way))))) (bass ,(lolicore-sub)) (lead (loop theme)) (keys ,(lolicore-arp)) (pad (after 8 (loop (canon 1/2 12 (high theme))))))
     (if (is how 'alone)
       '(lines (lead (loop (high theme))))
       ; (A song cut off is in the last bar of its tune when it is.)
