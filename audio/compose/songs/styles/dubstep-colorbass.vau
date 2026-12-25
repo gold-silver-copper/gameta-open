@@ -268,7 +268,7 @@
       '(lines
          (held (leave 4 (loop way)))
          (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way))))))
-         (lead (leave 4 (far (loop voice)))))))))))))))
+         (lead (leave 4 (far (loop voice))))))))))))))))
 
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
