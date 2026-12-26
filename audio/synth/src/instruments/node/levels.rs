@@ -175,7 +175,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("picked lead", -9.2),
     ("lead guitar", -9.3),
     ("clean", -9.9),
-    ("bassgtr", -10.2),
+    ("bassgtr", -10.7),
     ("darkpad", -2.7),
     ("pad", -0.3),
     ("wobble bass", -12.7),
