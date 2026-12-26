@@ -138,7 +138,7 @@
     (rewrite sway as-written ,(nth sways 2)) (rewrite drop (hotter 0.03) (left-by lead) (left-by wub) ,stabs) drop))
   (let all-the-wubs '(l (rewrite riff as-written (taking 2 1) (taking 2 2) (taking 2 3) (taking 2 4) (taking 4 1) (taking 4 2) (taking 4 3) (taking 4 4) (re-rooted way))
     (rewrite sway as-written ,(nth sways 2)) (rewrite drop (hotter 0.03) (left-by lead) (left-by growl) ,stabs) drop))
-  (let hushed '(section 4 still ,(nearly 0.27) (over way) (lead (loop (far (free theme)))) (breath 2)))
+  (let hushed '(section 4 still ,(nearly 0.27) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) (breath 2)))
   ; Its second half goes one of four ways: every bar shared by halves, before
   ; the calm or after it; or one of them has it all, and gives it back.
   (let route (pick 1 2 3 4))

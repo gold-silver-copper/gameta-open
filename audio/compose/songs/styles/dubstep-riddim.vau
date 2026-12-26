@@ -135,10 +135,10 @@
   ; wildest first, and home straight out of the calm; or out of the calm at half its pace.
   (let route (pick 1 2 3))
   (let way-out (if (= route 1) '(l ,@further ,@to-the-last ,@wildest)
-    (if (= route 2) '(l ,@wildest ,@further ,@(pick '(l ,lone) '(l ,wide-and-down)))
+    (if (= route 2) '(l ,@wildest ,@further ,@(pick '(l ,short) '(l ,wide-and-down)))
     '(l ,@further ,wide-and-down ,@halved))))
   (let way-out-from (if (= route 1) '(l ,@to-the-last ,@wildest)
-    (if (= route 2) '(l ,@wildest ,@(pick '(l ,lone) '(l ,wide-and-down)))
+    (if (= route 2) '(l ,@wildest ,@(pick '(l ,short) '(l ,wide-and-down)))
     '(l ,wide-and-down ,@halved))))
   (let late-way-out (if (= route 1) '(l ,@further ,@to-the-last ,@wildest)
     (if (= route 2) '(l ,@further ,wide-and-down ,@halved)

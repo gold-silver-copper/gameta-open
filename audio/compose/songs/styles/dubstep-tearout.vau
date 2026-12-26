@@ -163,7 +163,7 @@
   (let sung-hit '(l ,@hit-it (rewrite sway ,(nth sways 1)) ,singing drop))
   (let sung-crush '(l ,crush-it (rewrite sway ,(nth sways 1)) ,singing drop))
   ; (The last calm, and what is between it and the last drop: a build or nothing.)
-  (let to-the-last (pick '(l ,wide up) '(l ,lone up) '(l ,wide-and-down) '(l ,lone)))
+  (let to-the-last (pick '(l ,wide up) '(l ,lone up) '(l ,wide-and-down) '(l ,short)))
   ; (Every blow at once, and the bar cut in two: half against half.)
   (let halves '(l (rewrite riff as-written blows (re-rooted way) (by-halves way))
     (rewrite sway as-written ,(nth sways 2))
