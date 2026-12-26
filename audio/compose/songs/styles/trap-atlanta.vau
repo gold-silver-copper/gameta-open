@@ -71,9 +71,10 @@
 ; ---- From one scene to the next ----
 ; The 808 is what one waits for: it comes a beat too soon and is cut off, or a
 ; hole is left for it; it goes by ringing on alone under what follows. Hats and
-; clap close in with what they will play. Whoever has the hook ends it, always.
+; clap close in with what they will play. Whoever has the hook ends it, always;
+; and before the finale there is a beat of nobody else.
 (op atlanta-ways (last-one from to nth-of all turn) here
-  (if (= nth-of (- all 1)) '(w (leans 2 2 held keys) (closing-in 2 hats) (stop-short 1/2 lead held keys))
+  (if (= nth-of (- all 1)) '(w (leans 4 2 held keys) (stop-short 1 lead))
   (if (is to 'leaving) (if (line-from last-one 'low808 1) '(w (hinge 4 other held)) (by-turn turn '(w (lands 6 low808 growl kick) (hinge 4 other)) '(w (stays-on 1 clap kick) (hinge 8 low808 growl))))
   (if (is to 'air) (if (is from 'alone) '(w (hinge 8 low808)) (by-turn turn '(w (lands 4 low808 growl kick)) '(w (hinge 6 low808 growl))))
   (if (is to 'climb) (if (is from 'air) (by-turn turn '(w (stays-on 4 held) (hinge 4 other lead)) '(w (hinge 4 lead)))
