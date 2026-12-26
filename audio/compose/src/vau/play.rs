@@ -2472,21 +2472,6 @@ fn played(
                     heard_reach(|| (p.name.to_string(), reach, low, line.clone()));
                     let cuts: Vec<Q> = plan.sections.iter().map(|s| s.span.from()).collect();
                     let (seats, wide) = seated(&line, &free, &cuts, reach, low);
-                    said.push(format!(
-                        "REACH {} {} {} {}",
-                        p.name,
-                        reach.0,
-                        reach.1,
-                        line.len()
-                    ));
-                    for ((a, _, x), y) in line.iter().zip(&seats) {
-                        if *x < reach.0 || *x > reach.1 || *y < reach.0 || *y > reach.1 {
-                            said.push(format!("OUT {} {} {} {}", p.name, a.to_f64(), x, y));
-                        }
-                        if p.name.as_ref() == "low808" {
-                            said.push(format!("PITCH {} {}", a.to_f64(), y));
-                        }
-                    }
                     for (n, to) in notes.iter_mut().zip(seats) {
                         n.v.pitch = to;
                     }
@@ -3338,7 +3323,7 @@ fn odd_swing_ms(song: &Song) -> f64 {
 /// exact-sixteenth bass strike on an odd sixteenth. Tape-only worlds and
 /// tiny-lean fast breaks (<= 6 ms with no odd kick+bass pair, such as
 /// neurofunk) stay untouched.
-pub fn band_swings(song: &Song) -> bool {
+fn band_swings(song: &Song) -> bool {
     if song.swing <= 50.0 {
         return false;
     }
@@ -3424,7 +3409,7 @@ pub fn band_swings(song: &Song) -> bool {
 /// Maps `[at, at + len)` monotonically through [`swung`] so notes starting on
 /// an odd sixteenth end on the next even place without overlapping the next
 /// note, and touching/sliding notes keep their exact meeting point.
-pub fn swung_span(at: Q, len: Q, swing: f64) -> Result<(Q, Q), Refused> {
+fn swung_span(at: Q, len: Q, swing: f64) -> Result<(Q, Q), Refused> {
     let s_at = swung(at, swing)?;
     let s_end = swung(at.plus(len)?, swing)?;
     let s_len = if s_end > s_at {
