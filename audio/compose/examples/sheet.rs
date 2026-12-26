@@ -6,6 +6,12 @@ const NAMES: [&str; 12] = [
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (first, count): (u64, u64) = (args[1].parse().unwrap(), args[2].parse().unwrap());
+    if args.get(3).is_some_and(|a| a == "sound") {
+        for n in first..first + count {
+            heard(&args[0], n);
+        }
+        return;
+    }
     let mut times = Vec::new();
     for world in args[0].split(',') {
         for n in first..first + count {
@@ -91,5 +97,64 @@ fn main() {
             "TIMES {} songs: mean {mean:.3} median {mid:.3} worst {worst:.3}",
             times.len()
         );
+    }
+}
+
+/// The end of a song as it sounds: the kit's strokes in ms from the beat, and the
+/// level of the drums alone and of everybody, beat by beat over the close.
+fn heard(world: &str, n: u64) {
+    use compose::pattern::score::{Part, Voiced};
+    let p = styled("breakcore", world, n).unwrap();
+    let song = compose::vau::song("page", &p.page, compose::vau::shelf).unwrap();
+    let bpm = p.score.chart.bpm.get();
+    let last = p.score.chart.sections.last().unwrap();
+    let (a, b) = (last.span.from().to_f64(), last.span.to().to_f64());
+    println!("==== sound {world} {n}: close {a}..{b} at {bpm}");
+    for (name, part) in p.score.parts() {
+        if let Part::Voiced { voice, .. } = part
+            && let Some(kit) = (voice.any()).downcast_ref::<Voiced<synth::instruments::node::Kit>>()
+        {
+            for x in kit.notes.iter().filter(|x| x.at.to_f64() > b - 2.5) {
+                let at = x.at.to_f64();
+                let ms = (at - at.round()) * 240_000.0 / bpm;
+                println!(
+                    "{name} {:?} bar {} {ms:+.2} ms vel {:.2}",
+                    x.v.hit.drum,
+                    at.round() + 1.0,
+                    x.v.vel.get()
+                );
+            }
+        }
+    }
+    let mut alone = song.clone();
+    alone
+        .music
+        .events
+        .retain(|e| e.part.as_deref().is_none_or(|w| w == "drums"));
+    alone.press = (0.0, 0.0);
+    let drums = compose::vau::play::score(&alone).unwrap().0;
+    let rate = compose::pattern::lower::RATE as f64;
+    for (what, score) in [("drums", &drums), ("all", &p.score)] {
+        let audio = compose::pattern::measure::render(score, 3.0).unwrap();
+        let level = |from: f64, to: f64| {
+            let k = |x: f64| 2 * (x * 240.0 / bpm * rate) as usize;
+            let part = audio.get(k(from)..k(to).min(audio.len())).unwrap_or(&[]);
+            let power = part.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            10.0 * (power / part.len().max(1) as f64).max(1e-12).log10()
+        };
+        for bar in a as usize..b as usize + 1 {
+            let beats: Vec<String> = (0..8)
+                .map(|k| bar as f64 + f64::from(k) / 8.0)
+                .map(|t| format!("{:6.1}", level(t, t + 0.125)))
+                .collect();
+            println!("{what} bar {}: {}", bar + 1, beats.join(" "));
+        }
+        if what == "all" && b - a == 9.0 {
+            let near: Vec<String> = (-4..12)
+                .map(|k| b - 2.0 + f64::from(k) * 0.01 * bpm / 240.0)
+                .map(|t| format!("{:5.1}", level(t, t + 0.01 * bpm / 240.0)))
+                .collect();
+            println!("10 ms steps from -40 ms: {}", near.join(" "));
+        }
     }
 }
