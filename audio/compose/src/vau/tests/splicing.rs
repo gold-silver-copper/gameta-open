@@ -104,11 +104,11 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
     }
     let worn = became("1", "break", "(worn-by 0.15)");
     assert!(worn.starts_with("(spliced (reel 150 0.45 "), "{worn}");
+    // (A copy is a tape nobody has cut, and need not say its bars.)
     let copy = became("1", "break", "(cut-half 1 backwards) (dubbed 0.6)");
     assert_eq!(
         copy,
-        "(spliced (dub 0.6 (spliced amen (bar 1 2 (backwards 3) (backwards 4)) (bar 1 2 3 4))) \
-         (bar 1 2 3 4) (bar 1 2 3 4))"
+        "(spliced (dub 0.6 (spliced amen (bar 1 2 (backwards 3) (backwards 4)) (bar 1 2 3 4))))"
     );
     // (There is no fourth beat in three: the second and the third are cut.)
     let three = became("3/4", "break", "(cut-half 1 backwards)");
@@ -406,6 +406,24 @@ fn no_edit_writes_what_was_there() {
         }
     }
     assert!(idle.is_empty(), "{} of {edits}: {idle:#?}", idle.len());
+}
+
+/// Nor does the break ever become again what it once was.
+#[test]
+fn a_break_is_never_what_it_has_been() {
+    let mut again = Vec::new();
+    for n in 93_040..93_080 {
+        let p = super::super::styled("breakcore", "mashcore", n).unwrap();
+        let mut been = std::collections::BTreeSet::new();
+        for v in p.versions.iter().filter(|v| v.phrase == "break") {
+            let text = read("version", &v.text).unwrap().remove(0).to_string();
+            if !been.insert(text) {
+                again.push(format!("{n} bar {}: {}", v.from, v.said));
+            }
+        }
+        assert!(been.len() >= 6, "{n}: {}", been.len());
+    }
+    assert!(again.is_empty(), "{again:#?}");
 }
 
 /// Who begins what, and when, before anyone's hands are in it.
