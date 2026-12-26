@@ -618,11 +618,20 @@ fn of_sines(rate: f32, back: &[f32], out: &[f32], top: f32) -> Vec<[f32; 4]> {
 /// gets), and how much of it goes out.
 type Sines = Vec<(f32, f32, f32)>;
 
+/// What is let out where there is so much of each way.
+fn lets_mixed(ways: &[Out], mix: &[f32; WAYS]) -> Lets {
+    std::array::from_fn(|k| {
+        let of = |(way, share): (&Out, &f32)| share * way.lets.get(k).copied().unwrap_or(0.0);
+        let power: f32 = ways.iter().zip(mix).map(|w| of(w).powi(2)).sum();
+        power.sqrt()
+    })
+}
+
 /// How much nearer a listener goes to a note of which the bell lets out
 /// `heard` where the player's own lets out `own`: half of the loss in dB, as
 /// to a soft one, so that a mute mutes and is still there.
 fn nearer(own: f32, heard: f32) -> f32 {
-    (own / heard.max(1e-9)).sqrt().clamp(0.5, 12.0)
+    (own / heard.max(1e-9)).sqrt().clamp(1.0, 12.0)
 }
 
 /// The way there is most of. What comes back up the tube is this one's alone:
@@ -660,6 +669,45 @@ const WAYS: usize = HANDS + 2 * MUTES.len();
 /// The samples a moving hand's wave takes from one mix of ways to the next.
 const MOVE: u32 = 64;
 
+/// How much a way lets out of a sine at each of these places, so many an
+/// octave from [`LETS_FROM`] Hz up.
+type Lets = [f32; 32];
+const LETS_FROM: f32 = 40.0;
+const LETS_OCTAVE: f32 = 4.0;
+
+/// Where those of a way are, given what it lets out for a click.
+fn lets_of(rate: f32, gone: &[f32]) -> Lets {
+    std::array::from_fn(|k| {
+        let hz = LETS_FROM * 2f32.powf(k as f32 / LETS_OCTAVE);
+        if hz > 0.45 * rate {
+            return 0.0;
+        }
+        let (sin, cos) = (TAU * hz / rate).sin_cos();
+        let (mut re, mut im, mut c, mut s) = (0.0f32, 0.0f32, 1.0f32, 0.0f32);
+        for tap in gone {
+            re += tap * c;
+            im -= tap * s;
+            (c, s) = (c * cos - s * sin, s * cos + c * sin);
+        }
+        re.hypot(im)
+    })
+}
+
+/// How much of a note of `hz`, all of its harmonics, is let out: each half
+/// as strong in the tube as one an octave under it.
+fn let_out(lets: &Lets, hz: f32) -> f32 {
+    let power: f32 = (1..=16)
+        .map(|k| {
+            let at = LETS_OCTAVE * (hz * k as f32 / LETS_FROM).max(1.0).log2();
+            let under = (at as usize).min(lets.len() - 2);
+            let of = |k: usize| lets.get(k).copied().unwrap_or(0.0);
+            let part = (at - under as f32).min(1.0);
+            ((of(under) + (of(under + 1) - of(under)) * part) / k as f32).powi(2)
+        })
+        .sum();
+    power.sqrt()
+}
+
 /// One way out, worked out: what it sends back and lets out for a click,
 /// oldest first (as the rings' windows are dotted with them), and of sines.
 #[derive(Clone)]
@@ -667,8 +715,14 @@ struct Out {
     back: Vec<f32>,
     gone: Vec<f32>,
     sines: Vec<[f32; 4]>,
+    lets: Lets,
 }
-crate::restore_fields!(Out { back, gone, sines });
+crate::restore_fields!(Out {
+    back,
+    gone,
+    sines,
+    lets
+});
 
 /// The bell as it is now: a mix of ways, and the mix it is moving to.
 #[derive(Clone)]
@@ -685,6 +739,9 @@ struct Bell {
     sines: Sines,
     /// Those of the bell as the player has it who asks for nothing.
     own: Sines,
+    /// What it lets out at so many places now, and as the player has it.
+    lets: Lets,
+    own_lets: Lets,
 }
 crate::restore_fields!(Bell {
     ways,
@@ -694,7 +751,9 @@ crate::restore_fields!(Bell {
     at,
     own_hand,
     sines,
-    own
+    own,
+    lets,
+    own_lets
 });
 
 /// How much of each way a hand (0 out, 1 stopped; `own` where the player has
@@ -737,9 +796,15 @@ impl Bell {
                 };
                 let (mut back, mut gone) = bell(rate, &Way::new(*patch, mute, hand), taps);
                 let sines = of_sines(rate, &back, &gone, top);
+                let lets = lets_of(rate, &gone);
                 back.reverse();
                 gone.reverse();
-                Out { back, gone, sines }
+                Out {
+                    back,
+                    gone,
+                    sines,
+                    lets,
+                }
             })
             .collect();
         let count = ways.first().map_or(0, |w| w.sines.len());
@@ -752,13 +817,29 @@ impl Bell {
             at: [patch.hand, 0.0, 0.0, 0.0],
             sines: vec![(1.0, PI, 0.0); count],
             own: vec![(1.0, PI, 0.0); count],
+            lets: [0.0; 32],
+            own_lets: [0.0; 32],
         };
         let mix = mixed(patch.hand, bell.at);
         bell.mix(&mix);
         bell.now.clone_from(&bell.to);
         sines_of(&bell.ways, &mix, &mut bell.sines);
         bell.own.clone_from(&bell.sines);
+        bell.lets = lets_mixed(&bell.ways, &mix);
+        bell.own_lets = bell.lets;
         bell
+    }
+
+    /// What it does with sines, as the hand and the mutes are now.
+    fn settle(&mut self) {
+        let mix = mixed(self.own_hand, self.at);
+        sines_of(&self.ways, &mix, &mut self.sines);
+        self.lets = lets_mixed(&self.ways, &mix);
+    }
+
+    /// How much nearer a listener goes to a note of `hz` as it is now.
+    fn nearer(&self, hz: f32) -> f32 {
+        nearer(let_out(&self.own_lets, hz), let_out(&self.lets, hz))
     }
 
     /// What it is moving to: so much of each way let out, and the nearest
@@ -1641,11 +1722,8 @@ impl Brass {
         let (patch, horn, clock) = (self.patch, self.horn, self.clock);
         let rate = horn.rate;
         // (What the bell does with the note as the hand and the mutes are.)
-        sines_of(
-            &self.bell.ways,
-            &mixed(self.bell.own_hand, self.bell.at),
-            &mut self.bell.sines,
-        );
+        self.bell.settle();
+        let comes = self.bell.nearer(hz);
         let (j1, j2) = (self.jitter.sample(), self.jitter.sample());
         // (A slur is taken from a note still held, or let go no longer
         // ago than a breath is still in the tube.)
@@ -1706,7 +1784,7 @@ impl Brass {
         // bell lets little of a low note out: the player blows a line
         // even, and the microphone is where it sounds even).
         let nearer = (3000.0 / p.press).powf(0.5);
-        p.near_to = self::nearer(lets_out, tube.heard);
+        p.near_to = comes;
         p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0);
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
@@ -1849,8 +1927,7 @@ impl Brass {
     /// keeps the tube as long as its note asks of the bell as it is now, and
     /// the lips as stiff against it as they were.
     fn follow(&mut self) {
-        let mix = mixed(self.bell.own_hand, self.bell.at);
-        sines_of(&self.bell.ways, &mix, &mut self.bell.sines);
+        self.bell.settle();
         for k in 0..self.players.len() {
             let Some((note, mode)) = (self.players.get(k))
                 .filter(|p| p.sounds())
@@ -1859,9 +1936,9 @@ impl Brass {
                 continue;
             };
             let tube = self.tube(note, mode);
-            let lets_out = self.tube_at(note, mode, &self.bell.own).heard;
+            let comes = self.bell.nearer(note);
             if let Some(p) = self.players.get_mut(k) {
-                p.near_to = nearer(lets_out, tube.heard);
+                p.near_to = comes;
                 let harder = tube.against / p.tube.against.max(1.0);
                 p.stiff *= harder;
                 p.apart /= harder.max(1e-3);
