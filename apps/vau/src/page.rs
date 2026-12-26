@@ -248,6 +248,16 @@ pub struct PhraseVersion {
     pub diff: Option<VersionDiff>,
 }
 
+/// Musical role of a living phrase, used to prioritize what stays pinned when
+/// vertical room is tight: tune first, then edited last, then drums, low end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhraseRole {
+    Tune,
+    Drums,
+    LowEnd,
+    Other,
+}
+
 /// A phrase on a self-writing page that rewrites in place and/or stays pinned.
 #[derive(Clone, Debug)]
 pub struct Phrase {
@@ -259,10 +269,22 @@ pub struct Phrase {
     pub is_rule: bool,
     /// Whether this phrase belongs in the pinned top block (false for section phrases).
     pub pinned: bool,
+    /// Musical role for tight-window pinning priority.
+    pub role: PhraseRole,
     /// Primary player ink associated with this phrase.
     pub ink: Option<u8>,
     /// Chronological versions (`versions[0]` initial, `versions[1..]` rewrites).
     pub versions: Vec<PhraseVersion>,
+}
+
+/// Line span and timing of an inline `(section ...)` on a living page (used to
+/// keep at most one already-played scene visible above the playing scene).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SectionSpan {
+    pub start_line: u32,
+    pub end_line: u32,
+    pub from: f64,
+    pub to: f64,
 }
 
 /// One section of a song on the form timeline (in real bars).
@@ -327,6 +349,8 @@ pub struct Page {
     pub phrases: Vec<Phrase>,
     /// For each original page line `l`, `Some(phrase_idx)` if owned by a `Phrase`.
     pub line_phrase: Vec<Option<u32>>,
+    /// Inline `(section ...)` line spans on living pages (empty on classic pages).
+    pub section_spans: Vec<SectionSpan>,
 }
 
 /// Minimum spacing (seconds) between consecutive chord knocks so any 1-second
@@ -382,6 +406,7 @@ impl Default for Page {
             knocks: Vec::new(),
             phrases: Vec::new(),
             line_phrase: Vec::new(),
+            section_spans: Vec::new(),
         }
     }
 }
@@ -525,6 +550,11 @@ impl Page {
         } else {
             (Vec::new(), vec![None; line_count])
         };
+        let section_spans = if has_versions {
+            scan_section_spans(&chars, &read, &lits, &line_phrase)
+        } else {
+            Vec::new()
+        };
         let phrase_widest = phrases
             .iter()
             .flat_map(|p| p.versions.iter())
@@ -596,6 +626,7 @@ impl Page {
             knocks,
             phrases,
             line_phrase,
+            section_spans,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {
@@ -2004,12 +2035,14 @@ fn build_phrases(
             .iter()
             .flat_map(|v| v.lits.iter())
             .find_map(|l| l.ink);
+        let role = classify_phrase_role(&d.name, &versions);
         phrases.push(Phrase {
             #[cfg(test)]
             name: d.name.clone(),
             page_span: d.page_span,
             is_rule: d.is_rule,
             pinned: d.pinned,
+            role,
             ink: primary_ink,
             versions,
         });
@@ -2124,6 +2157,90 @@ fn build_phrases(
     }
 
     (phrases, line_phrase)
+}
+
+/// Classifies a living phrase's musical role for tight-window pinning priority.
+fn classify_phrase_role(name: &str, versions: &[PhraseVersion]) -> PhraseRole {
+    let mut has_tune = false;
+    let mut has_drums = false;
+    let mut has_pulse = false;
+    for pv in versions {
+        for row in &pv.rows {
+            let s: String = row.iter().collect();
+            if s.contains("(tune ") {
+                has_tune = true;
+            }
+            if s.contains("(grid ") || s.contains("(razor ") || s.contains("(chop ") {
+                has_drums = true;
+            }
+            if s.contains("(pulse ") || s.contains("(roots ") {
+                has_pulse = true;
+            }
+        }
+    }
+    if has_tune || matches!(name, "theme" | "motif" | "shadow" | "lead" | "figure") {
+        PhraseRole::Tune
+    } else if has_drums
+        || matches!(
+            name,
+            "beat" | "groove" | "cuts" | "run" | "stomp" | "feet" | "hat-bars" | "drums"
+        )
+    {
+        PhraseRole::Drums
+    } else if has_pulse || matches!(name, "low-line" | "bass" | "sub" | "picking" | "deep") {
+        PhraseRole::LowEnd
+    } else {
+        PhraseRole::Other
+    }
+}
+
+/// Scans inline `(section ...)` forms in the song body (outside `(phrase ...)`),
+/// pairing each with its `[from, to)` bar span from `page_lits`.
+fn scan_section_spans(
+    chars: &[Vec<char>],
+    read: &Read,
+    page_lits: &[Lit],
+    line_phrase: &[Option<u32>],
+) -> Vec<SectionSpan> {
+    let mut spans = Vec::new();
+    for (l, row) in chars.iter().enumerate() {
+        if line_phrase.get(l).copied().flatten().is_some() {
+            continue;
+        }
+        for (c, _) in row.iter().enumerate() {
+            let open = Pos {
+                line: l as u32,
+                col: c as u32,
+            };
+            if read.class(open) != Some(Class::Open) {
+                continue;
+            }
+            if word_at(chars, open.line, open.col + 1) != Some("section") {
+                continue;
+            }
+            let Some(close) = read.end(open) else {
+                continue;
+            };
+            let mut from = f64::INFINITY;
+            let mut to = f64::NEG_INFINITY;
+            for lit in page_lits {
+                if lit.start >= open && lit.end <= close {
+                    from = from.min(lit.from);
+                    to = to.max(lit.to);
+                }
+            }
+            if from.is_finite() && to > from {
+                spans.push(SectionSpan {
+                    start_line: open.line,
+                    end_line: close.line,
+                    from,
+                    to,
+                });
+            }
+        }
+    }
+    spans.sort_by(|a, b| a.from.total_cmp(&b.from));
+    spans
 }
 
 /// Tokenizes rendered phrase rows into s-expression tokens: `(`, `)`, quoted

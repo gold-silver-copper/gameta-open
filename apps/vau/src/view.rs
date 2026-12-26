@@ -9,7 +9,7 @@
 
 use crate::band::Selection;
 use crate::moving;
-use crate::page::{Page, RewriteSite, Shift, VersionDiff};
+use crate::page::{Page, PhraseRole, RewriteSite, Shift, VersionDiff};
 use crate::read::{Class, Pos};
 use std::sync::Arc;
 use tui::crossterm::event::{
@@ -158,6 +158,19 @@ pub(crate) struct MorphCell {
     pub nudge: [f32; 2],
 }
 
+/// One visual line of a wrapped living phrase row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WrapLine {
+    /// Logical row index inside `pv.rows` (or `VersionDiff`).
+    pub src_row: u32,
+    /// First logical char column included on this visual line.
+    pub col_start: u16,
+    /// Exclusive end logical char column on this visual line.
+    pub col_end: u16,
+    /// Visual left indentation (spaces) on wrapped continuation lines.
+    pub indent: u16,
+}
+
 /// One active `(rewrite ...)` line being highlighted.
 #[derive(Clone, Copy, Debug)]
 struct ActiveRewrite {
@@ -205,6 +218,8 @@ pub struct View {
     lit: Vec<(Pos, u32, Option<u8>)>,
     /// Live state per living phrase (`page.phrases`).
     phrase_state: Vec<PhraseState>,
+    /// Visual wrapped lines per living phrase (`Row::Phrase(p, vrow)` indexes `phrase_wraps[p][vrow]`).
+    phrase_wraps: Vec<Vec<WrapLine>>,
     /// Per-phrase, per-row, per-col glow for the phrase's active version.
     phrase_glow: Vec<Vec<Vec<Glow>>>,
     /// Sorted list of lit step characters inside living phrases `(phrase_idx, pos, ink)`.
@@ -256,6 +271,7 @@ impl View {
             glow: Vec::new(),
             lit: Vec::new(),
             phrase_state: Vec::new(),
+            phrase_wraps: Vec::new(),
             phrase_glow: Vec::new(),
             phrase_lit: Vec::new(),
             active_rewrites: Vec::new(),
@@ -311,6 +327,13 @@ impl View {
 
     pub fn phrase_state(&self, p: u32) -> Option<PhraseState> {
         self.phrase_state.get(p as usize).copied()
+    }
+
+    pub(crate) fn phrase_wrap(&self, p: u32, vrow: u32) -> Option<WrapLine> {
+        self.phrase_wraps
+            .get(p as usize)
+            .and_then(|w| w.get(vrow as usize))
+            .copied()
     }
 
     pub fn phrase_glow(&self, p: u32, at: Pos) -> Glow {
@@ -379,7 +402,14 @@ impl View {
     /// A frame's time goes by: everything that depends on the bar worked
     /// out, the scroll eased toward its place (`dt` seconds).
     pub fn listen(&mut self, dt: f32) {
-        self.update_phrases();
+        let body_r = if self.body.width > 0 && self.body.height > 0 {
+            self.body
+        } else {
+            Rect::new(0, 0, LEAST[0], LEAST[1] - 4)
+        };
+        let text_x = crate::draw::margin_at(&self.page, body_r) + GUTTER;
+        let avail_cols = usize::from(body_r.right().saturating_sub(text_x)).max(24);
+        self.update_phrases(avail_cols);
         self.light();
         // Inserting and collapsing many rows can replace the whole screen
         // several times per beat. Allow at most five such changes per second
@@ -439,24 +469,26 @@ impl View {
         }
     }
 
-    /// Updates each living phrase's active version, rewrite morph progress,
-    /// smooth height slide offset, active `(rewrite ...)` callouts, and active
-    /// rule edit highlights.
-    fn update_phrases(&mut self) {
+    /// Updates each living phrase's active version, visual wrapped lines,
+    /// rewrite morph progress, smooth height slide offset, active
+    /// `(rewrite ...)` callouts, and active rule edit highlights.
+    fn update_phrases(&mut self, avail_cols: usize) {
         let page = &self.page;
         self.active_rewrites.clear();
         if page.phrases.is_empty() {
             self.phrase_state.clear();
+            self.phrase_wraps.clear();
             return;
         }
         let bar = self.bar;
         self.phrase_state
             .resize(page.phrases.len(), PhraseState::default());
+        self.phrase_wraps.resize(page.phrases.len(), Vec::new());
         let smoothstep = |x: f32| {
             let x = x.clamp(0.0, 1.0);
             x * x * (3.0 - 2.0 * x)
         };
-        // First pass: per-phrase version, morph progress, row count & slide offset.
+        // First pass: per-phrase version, wrapped lines, morph progress, row count & slide offset.
         let mut rule_hits: Vec<(usize, Option<u8>, f32, f32)> = Vec::new();
         for (pi, phrase) in page.phrases.iter().enumerate() {
             let mut vi = 0usize;
@@ -470,6 +502,7 @@ impl View {
             let Some(pv) = phrase.versions.get(vi) else {
                 continue;
             };
+            let mut wraps = wrap_rows(&pv.rows, avail_cols);
             let morphing = vi > 0 && pv.anim_end > pv.anim_start && bar < pv.anim_end;
             let (morph, fresh, rows, below_dy) = if morphing {
                 let t =
@@ -483,11 +516,19 @@ impl View {
                 {
                     prev_i -= 1;
                 }
-                let old_h = phrase
+                let prev_wraps = phrase
                     .versions
                     .get(prev_i)
-                    .map_or(0, |v| v.rows.len() as u16);
-                let new_h = pv.rows.len() as u16;
+                    .map(|v| wrap_rows(&v.rows, avail_cols))
+                    .unwrap_or_default();
+                let old_h = prev_wraps.len() as u16;
+                let new_h = wraps.len() as u16;
+                if old_h > new_h {
+                    // Keep fading tail rows present until removed tokens finish fading.
+                    for extra in prev_wraps.into_iter().skip(usize::from(new_h)) {
+                        wraps.push(extra);
+                    }
+                }
                 let (rows, below_dy) = if new_h > old_h {
                     // Open vertical room FIRST (0.0..0.42) before new lines type in (0.42..0.96)
                     // so growing text never collides with lines below.
@@ -507,8 +548,11 @@ impl View {
                 } else {
                     0.0
                 };
-                (None, fresh, pv.rows.len() as u16, 0.0)
+                (None, fresh, wraps.len() as u16, 0.0)
             };
+            if let Some(w_slot) = self.phrase_wraps.get_mut(pi) {
+                *w_slot = wraps;
+            }
             if let Some(slot) = self.phrase_state.get_mut(pi) {
                 *slot = PhraseState {
                     ver: vi,
@@ -562,8 +606,10 @@ impl View {
         }
     }
 
-    /// Lays out the fixed top phrase block on a living page, keeping the
-    /// active/rewriting phrases and any rule in view above the current section.
+    /// Lays out the fixed top phrase block on a living page: pins only phrases
+    /// sounding in this scene or being rewritten in it (plus any rule). When
+    /// vertical room is tight, prioritizes: tune first, then edited last, then
+    /// drums, then low end.
     fn lay_pinned(&mut self, body_h: u16) {
         let page = &self.page;
         let bar = self.bar;
@@ -582,13 +628,53 @@ impl View {
             self.pinned_h = 0;
             return;
         }
-        let candidates: Vec<usize> = page
+        let (sec_from, sec_to) = page
+            .sections
+            .iter()
+            .find(|s| (s.from..s.to).contains(&bar))
+            .or_else(|| {
+                page.sections
+                    .iter()
+                    .rev()
+                    .find(|s| s.from <= bar)
+                    .or_else(|| page.sections.first())
+            })
+            .map_or((bar - 4.0, bar + 4.0), |s| (s.from, s.to));
+        let all_pinned: Vec<usize> = page
             .phrases
             .iter()
             .enumerate()
             .filter(|(pi, p)| p.pinned && self.phrase_state.get(*pi).is_some_and(|st| st.rows > 0))
             .map(|(pi, _)| pi)
             .collect();
+        let active_in_scene = |pi: usize| -> bool {
+            let Some(p) = page.phrases.get(pi) else {
+                return false;
+            };
+            let Some(st) = self.phrase_state.get(pi).copied() else {
+                return false;
+            };
+            if p.is_rule || st.morph.is_some() {
+                return true;
+            }
+            p.versions.get(st.ver).is_some_and(|v| {
+                (st.ver > 0 && v.from >= sec_from - 0.1 && v.from <= sec_to + 0.1)
+                    || v.lits
+                        .iter()
+                        .any(|l| l.from < sec_to + 0.05 && l.to > sec_from - 0.05)
+            })
+        };
+        let mut candidates: Vec<usize> = all_pinned
+            .iter()
+            .copied()
+            .filter(|&pi| active_in_scene(pi))
+            .collect();
+        if candidates
+            .iter()
+            .all(|&pi| page.phrases.get(pi).is_some_and(|p| p.is_rule))
+        {
+            candidates = all_pinned;
+        }
         let total_rows: usize = candidates
             .iter()
             .map(|&pi| {
@@ -606,15 +692,14 @@ impl View {
                 })
                 .collect()
         } else {
-            // 1. Always reserve any rule phrase first so simultaneous morphs
-            //    can never push the rule out of view.
+            // 1. Reserve any rule phrase (capped cleanly) when budget allows room for both rule and tune.
             let mut picked: Vec<(usize, u16)> = Vec::new();
             let mut used = 0usize;
             let mut rest: Vec<usize> = Vec::new();
             let rule_cap_max = (budget / 3).max(1);
             for pi in candidates {
                 let is_rule = page.phrases.get(pi).is_some_and(|p| p.is_rule);
-                if is_rule {
+                if is_rule && budget >= 4 {
                     let h = self
                         .phrase_state
                         .get(pi)
@@ -628,32 +713,41 @@ impl View {
                     rest.push(pi);
                 }
             }
-            // 2. Prioritize morphing > sounding/recent > already rewritten > idle.
-            let priority = |pi: usize| -> u8 {
-                let Some(st) = self.phrase_state.get(pi).copied() else {
-                    return 0;
-                };
+            // 2. Priority when room is tight: tune first, then edited last, then drums, then low end.
+            let rank = |pi: usize| -> (u8, u8, i64, usize) {
+                let st = self.phrase_state.get(pi).copied().unwrap_or_default();
                 let Some(p) = page.phrases.get(pi) else {
-                    return 0;
+                    return (0, 0, 0, 0);
                 };
-                if st.morph.is_some() {
-                    return 3;
-                }
-                let recent_or_sounding = p.versions.get(st.ver).is_some_and(|v| {
-                    (st.ver > 0 && bar < v.from + 4.0)
-                        || v.lits
-                            .iter()
-                            .any(|l| l.from <= bar + 1.0 && bar < l.to + 4.0)
-                });
-                if recent_or_sounding {
-                    2
+                let pv = p.versions.get(st.ver);
+                let edited_at = if st.morph.is_some() {
+                    i64::MAX
                 } else if st.ver > 0 {
-                    1
+                    pv.map_or(0, |v| (v.from * 1000.0) as i64)
                 } else {
-                    0
-                }
+                    -1
+                };
+                let edited_this_scene = st.morph.is_some()
+                    || (st.ver > 0 && pv.is_some_and(|v| v.from >= sec_from - 0.1));
+                let tier = if p.role == PhraseRole::Tune {
+                    5
+                } else if edited_this_scene {
+                    4
+                } else if p.role == PhraseRole::Drums {
+                    3
+                } else if p.role == PhraseRole::LowEnd {
+                    2
+                } else {
+                    1
+                };
+                (
+                    tier,
+                    u8::from(st.morph.is_some()),
+                    edited_at,
+                    usize::MAX - pi,
+                )
             };
-            rest.sort_by(|&a, &b| priority(b).cmp(&priority(a)).then_with(|| a.cmp(&b)));
+            rest.sort_by(|&a, &b| rank(b).cmp(&rank(a)));
             let mut picked_non_rule = false;
             for &pi in &rest {
                 let h = self
@@ -703,7 +797,8 @@ impl View {
 
     /// The rows in order: each line begun to be written (the page grows
     /// as it is written), then what steps wrote under it, as much of each
-    /// as is written or not yet folded away.
+    /// as is written or not yet folded away. On long self-writing pages, keeps
+    /// at most one already-played scene above the playing scene.
     fn lay_rows(&mut self) {
         let (page, bar) = (&self.page, self.bar);
         let (shifts, by_line) = if self.unfolded {
@@ -713,12 +808,34 @@ impl View {
         };
         self.rows.clear();
         let has_phrases = !page.phrases.is_empty();
+        // On long living pages with inline sections, drop completed scenes older
+        // than the immediately preceding scene so dim history does not crowd out
+        // the pinned source and the playing scene.
+        let min_line: usize = if has_phrases && self.pinned_h > 0 && page.section_spans.len() >= 2 {
+            let cur_idx = page
+                .section_spans
+                .iter()
+                .position(|s| s.from <= bar && bar < s.to)
+                .or_else(|| page.section_spans.iter().rposition(|s| s.from <= bar));
+            match cur_idx {
+                Some(k) if k >= 1 => page
+                    .section_spans
+                    .get(k - 1)
+                    .map_or(0, |prev| prev.start_line as usize),
+                _ => 0,
+            }
+        } else {
+            0
+        };
         let mut emitted_phrase = if has_phrases {
             vec![false; page.phrases.len()]
         } else {
             Vec::new()
         };
         for (l, line) in page.lines.iter().enumerate() {
+            if l < min_line {
+                continue;
+            }
             if has_phrases && let Some(&Some(p_idx)) = page.line_phrase.get(l) {
                 let p_usize = p_idx as usize;
                 if self.pinned_set.get(p_usize).copied().unwrap_or(false) {
@@ -859,7 +976,7 @@ impl View {
             return self.scroll.clamp(0.0, most);
         };
         let pad = if self.pinned_h > 0 {
-            (f64::from(height) / 4.0).min(3.0)
+            1.0
         } else {
             f64::from(height) / 3.0
         };
@@ -1368,29 +1485,25 @@ impl View {
                         }
                     }
                 }
-                Row::Phrase(p, row_idx) => {
-                    let Some(phrase) = self.page.phrases.get(p as usize) else {
+                Row::Phrase(p, vrow) => {
+                    let Some(wl) = self.phrase_wrap(p, vrow) else {
                         continue;
                     };
-                    let st = self
-                        .phrase_state
+                    let Some(glow) = self
+                        .phrase_glow
                         .get(p as usize)
-                        .copied()
-                        .unwrap_or_default();
-                    let Some(pv) = phrase.versions.get(st.ver) else {
+                        .and_then(|rows| rows.get(wl.src_row as usize))
+                    else {
                         continue;
                     };
-                    let (Some(chars), Some(glow)) = (
-                        pv.rows.get(row_idx as usize),
-                        self.phrase_glow
-                            .get(p as usize)
-                            .and_then(|rows| rows.get(row_idx as usize)),
-                    ) else {
-                        continue;
-                    };
-                    let from = chars.iter().take_while(|c| c.is_whitespace()).count() as u16;
-                    let to = chars.len() as u16;
-                    for g in glow.iter().filter(|g| g.heat > 0.3) {
+                    let from = wl.indent;
+                    let to = wl.indent + wl.col_end.saturating_sub(wl.col_start);
+                    for g in glow
+                        .get(usize::from(wl.col_start)..usize::from(wl.col_end).min(glow.len()))
+                        .unwrap_or_default()
+                        .iter()
+                        .filter(|g| g.heat > 0.3)
+                    {
                         let slot = g.ink.and_then(|k| best.get_mut(usize::from(k)));
                         // Prefer the phrase source row where the notes actually stand.
                         if let Some((deep, place)) = slot
@@ -1639,7 +1752,13 @@ impl View {
                     if age > 0.30 {
                         continue;
                     }
-                    let Some((_, from, to)) = own else { continue };
+                    let Some((own_y, from, to)) = own else {
+                        continue;
+                    };
+                    // Never draw kick underline sparks across tightly stacked pinned source rows.
+                    if self.pinned_h > 0 && own_y < self.body.y + self.pinned_h {
+                        continue;
+                    }
                     let r = px(Rect::new(
                         from,
                         self.body.y,
@@ -1841,7 +1960,7 @@ impl View {
             }
         }
 
-        self.large(body, &now, swell, paint);
+        self.large(scene, &now, swell, paint);
         paint.pop_clip();
     }
 
@@ -1849,15 +1968,14 @@ impl View {
     /// the latest cut's, each letter where the cut puts it. Smoothly
     /// crossfaded across cut switches and drops with calm opacity so it
     /// never flashes even on rapid 240+ bpm cuts.
-    fn large(&self, body: gpu::Rect, now: &moving::Now, swell: f32, paint: &mut gpu::Paint) {
+    fn large(&self, backdrop: gpu::Rect, now: &moving::Now, swell: f32, paint: &mut gpu::Paint) {
         let bar_secs = now.bar_secs();
         let tail_s = 0.45f32;
         let tail_bars = f64::from(tail_s) / bar_secs;
         // 5. Cut / drop backdrop and huge chord: on living pages with a pinned
-        //    source block, keep these strictly behind the scrolling scene so
-        //    the pinned source code stays crisp and easy to read.
-        paint.push_clip(scene);
-        let backdrop = scene;
+        //    source block, `backdrop` is strictly the scrolling scene so the
+        //    pinned source code stays crisp and easy to read.
+        paint.push_clip(backdrop);
         let smoothstep = |t: f32| {
             let t = t.clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t)
@@ -1963,7 +2081,11 @@ impl View {
         // the music (riff knocks, 808/bend letter slides, held-note lean,
         // fugue chasing voices, larger in drops, smaller and higher in calm).
         let chord_mask = ((1.0 - drop_fade) * (1.0 - cut_presence)).clamp(0.0, 1.0);
-        let chord_scale = if self.pinned_h > 0 { 0.72 } else { 1.0 };
+        let chord_scale = if !self.page.phrases.is_empty() {
+            0.50
+        } else {
+            1.0
+        };
         if chord_mask > 0.01 {
             self.large_chord(backdrop, now, chord_mask * chord_scale, paint);
         }
@@ -2360,7 +2482,8 @@ impl View {
                 continue;
             }
 
-            if let Row::Phrase(p, row_idx) = *row
+            if let Row::Phrase(p, vrow) = *row
+                && let Some(wl) = self.phrase_wrap(p, vrow)
                 && let Some(st) = self.phrase_state.get(p as usize)
                 && let Some(t) = st.morph
                 && let Some(diff) = page
@@ -2369,11 +2492,17 @@ impl View {
                     .and_then(|ph| ph.versions.get(st.ver))
                     .and_then(|pv| pv.diff.as_ref())
             {
-                let max_cols = usize::from(area.width).saturating_sub(text);
+                let max_logical = usize::from(wl.col_end)
+                    .max(usize::from(area.width).saturating_sub(text))
+                    .min(256);
                 morph_buf.clear();
-                morph_row_cells(diff, row_idx, t, max_cols, &mut morph_buf);
+                morph_row_cells(diff, wl.src_row, t, max_logical, &mut morph_buf);
                 for mc in &morph_buf {
-                    let x = text + usize::from(mc.col);
+                    if mc.col < wl.col_start || mc.col >= wl.col_end {
+                        continue;
+                    }
+                    let vis_col = usize::from(wl.indent) + usize::from(mc.col - wl.col_start);
+                    let x = text + vis_col;
                     if x >= usize::from(area.width) {
                         continue;
                     }
@@ -2399,24 +2528,13 @@ impl View {
                     };
                     (whose(l), line.indent, line.shown(self.bar))
                 }
-                Row::Phrase(p, row_idx) => {
-                    let Some(phrase) = page.phrases.get(p as usize) else {
+                Row::Phrase(p, vrow) => {
+                    let Some(wl) = self.phrase_wrap(p, vrow) else {
                         continue;
                     };
-                    let st = self
-                        .phrase_state
-                        .get(p as usize)
-                        .copied()
-                        .unwrap_or_default();
-                    let Some(chars) = phrase
-                        .versions
-                        .get(st.ver)
-                        .and_then(|pv| pv.rows.get(row_idx as usize))
-                    else {
-                        continue;
-                    };
-                    let indent = chars.iter().take_while(|c| c.is_whitespace()).count();
-                    (whose_phrase(p, row_idx), indent, chars.len())
+                    let from = usize::from(wl.indent);
+                    let to = from + usize::from(wl.col_end.saturating_sub(wl.col_start));
+                    (whose_phrase(p, wl.src_row), from, to)
                 }
                 Row::Shift(k, row) => {
                     let Some(s) = self.shifts().get(k as usize) else {
@@ -2494,8 +2612,15 @@ impl View {
                 }
                 // Keep musical motion readable (never crossing over adjacent lines),
                 // then apply any lockstep vertical slide from a phrase growing above.
-                by[0] = by[0].clamp(-40.0, 40.0);
-                by[1] = by[1].clamp(-38.0, 42.0);
+                // Settled living phrase rows stay tightly bounded so stacked source
+                // lines never overlap one another at rest.
+                if matches!(*row, Row::Phrase(_, _)) {
+                    by[0] = by[0].clamp(-14.0, 14.0);
+                    by[1] = by[1].clamp(-10.0, 10.0);
+                } else {
+                    by[0] = by[0].clamp(-40.0, 40.0);
+                    by[1] = by[1].clamp(-38.0, 42.0);
+                }
                 if cum_below_dy.abs() > 0.1 {
                     by[1] = (by[1] + cum_below_dy).clamp(min_dy, max_dy);
                 }
@@ -2895,6 +3020,77 @@ fn foot_rows(stations: &[Selection], playing: bool, volume: f32, width: u16) -> 
         rows += 1;
     }
     rows
+}
+
+/// Visually wraps logical phrase rows to `avail` columns, indenting
+/// continuation lines cleanly and preferring form boundaries (` (`) so notes
+/// are never cut off at the right edge of any window.
+fn wrap_rows(rows: &[Vec<char>], avail: usize) -> Vec<WrapLine> {
+    let avail = avail.max(20);
+    let mut out = Vec::with_capacity(rows.len());
+    for (r_idx, row) in rows.iter().enumerate() {
+        let len = row.len();
+        if len <= avail {
+            out.push(WrapLine {
+                src_row: r_idx as u32,
+                col_start: 0,
+                col_end: len as u16,
+                indent: 0,
+            });
+            continue;
+        }
+        let base_indent = row.iter().take_while(|c| c.is_whitespace()).count();
+        let cont_indent = (base_indent + 2).min(avail / 3);
+        let mut pos = 0usize;
+        let mut first = true;
+        while pos < len {
+            if !first {
+                while pos < len && row.get(pos).is_some_and(|c| c.is_whitespace()) {
+                    pos += 1;
+                }
+                if pos >= len {
+                    break;
+                }
+            }
+            let indent = if first { 0 } else { cont_indent };
+            let max_w = avail.saturating_sub(indent).max(12);
+            let remain = len - pos;
+            let end = if remain <= max_w {
+                len
+            } else {
+                let limit = pos + max_w;
+                let pref_min = pos + max_w / 3;
+                // Prefer breaking on whitespace right before `(` so note tuples stay intact.
+                let form_break = (pref_min..limit)
+                    .rev()
+                    .find(|&k| {
+                        row.get(k).is_some_and(|c| c.is_whitespace())
+                            && row.get(k + 1) == Some(&'(')
+                    })
+                    .map(|k| k + 1);
+                let space_break = form_break.or_else(|| {
+                    (pos + 4..=limit)
+                        .rev()
+                        .find(|&k| row.get(k).is_some_and(|c| c.is_whitespace()))
+                        .map(|k| k + 1)
+                });
+                space_break.unwrap_or(limit)
+            };
+            let mut trim_end = end;
+            while trim_end > pos && row.get(trim_end - 1).is_some_and(|c| c.is_whitespace()) {
+                trim_end -= 1;
+            }
+            out.push(WrapLine {
+                src_row: r_idx as u32,
+                col_start: pos as u16,
+                col_end: trim_end as u16,
+                indent: indent as u16,
+            });
+            pos = end;
+            first = false;
+        }
+    }
+    out
 }
 
 /// Computes the exact visible cells and sub-cell nudges for row `row` of a

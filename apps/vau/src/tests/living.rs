@@ -100,6 +100,10 @@ fn token_diff_matches_by_token_never_by_letter() {
     assert_eq!(add_s, "x");
 }
 
+fn collapse_ws(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[test]
 fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
     let (_, page) = living_page(81000);
@@ -133,15 +137,17 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
     // Before animation starts: previous version settled, no morph.
     view.bar = (pv.anim_start - 0.1).max(0.0);
     view.listen(0.0);
+    let _ = term.draw(|fr| view.draw(fr)).unwrap();
+    view.listen(0.0);
     let st_before = view.phrase_state(theme_idx as u32).unwrap();
     assert_eq!(st_before.ver, target_v - 1);
     assert!(st_before.morph.is_none());
     let old_first: String = prev.rows[0].iter().collect();
     let frame = term.draw(|fr| view.draw(fr)).unwrap();
-    let lines = render_text(frame.buffer, frame.area);
+    let joined_before = collapse_ws(&render_text(frame.buffer, frame.area).join(" "));
     assert!(
-        lines.iter().any(|l| l.contains(old_first.trim())),
-        "old theme text visible before rewrite"
+        joined_before.contains(&collapse_ws(&old_first)),
+        "old theme text visible (unclipped, even when wrapped) before rewrite"
     );
 
     // Mid-morph: actively morphing in place.
@@ -153,19 +159,37 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
     assert!((0.1..0.9).contains(&t));
     let _ = term.draw(|fr| view.draw(fr)).unwrap();
 
-    // Exactly on `v.from`: animation is finished and new version stands cleanly.
+    // Exactly on `v.from`: animation is finished and new version stands cleanly
+    // with ZERO right-edge clipping and ZERO vertical overlap at rest.
     view.bar = pv.from;
+    view.listen(0.0);
+    let _ = term.draw(|fr| view.draw(fr)).unwrap();
     view.listen(0.0);
     let st_at = view.phrase_state(theme_idx as u32).unwrap();
     assert_eq!(st_at.ver, target_v);
     assert!(st_at.morph.is_none(), "rewrite must finish by `v.from`");
-    let new_first: String = pv.rows[0].iter().collect();
+    let new_all: String = pv
+        .rows
+        .iter()
+        .map(|r| r.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join(" ");
     let frame = term.draw(|fr| view.draw(fr)).unwrap();
-    let lines = render_text(frame.buffer, frame.area);
+    let joined_after = collapse_ws(&render_text(frame.buffer, frame.area).join(" "));
     assert!(
-        lines.iter().any(|l| l.contains(new_first.trim())),
-        "new theme text stands in place on `v.from`"
+        joined_after.contains(&collapse_ws(&new_all)),
+        "entire rewritten theme (including trailing notes) must stand visible without right-edge clipping"
     );
+    // Settled pinned phrase rows must never have large vertical nudges that overlap adjacent rows.
+    for y in view.body.y..view.body.y + view.pinned_height() {
+        for x in 0..106u16 {
+            let [_, dy] = view.nudge(x, y);
+            assert!(
+                dy.abs() <= 10,
+                "settled pinned row y={y} x={x} vertical nudge {dy} too large"
+            );
+        }
+    }
 }
 
 #[test]

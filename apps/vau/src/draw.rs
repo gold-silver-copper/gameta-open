@@ -202,13 +202,13 @@ fn phrase_margin(view: &View, buf: &mut Buffer, p: u32, (x, y): (u16, u16)) {
     put(buf, x, y, &badge, color, st.morph.is_some(), x + GUTTER - 1);
 }
 
-/// One row of a living phrase: either smoothly morphing in place from the
-/// previous version into the new one, or settled and lit note-by-note /
-/// stroke-by-stroke as it sounds.
+/// One visual row of a living phrase (possibly wrapped onto continuation lines):
+/// either smoothly morphing in place from the previous version into the new one,
+/// or settled and lit note-by-note / stroke-by-stroke as it sounds.
 fn phrase(
     view: &View,
     buf: &mut Buffer,
-    (p, row): (u32, u32),
+    (p, vrow): (u32, u32),
     (x, y): (u16, u16),
     right: u16,
     morph_buf: &mut Vec<MorphCell>,
@@ -222,14 +222,23 @@ fn phrase(
     let Some(pv) = ph.versions.get(st.ver) else {
         return;
     };
+    let Some(wl) = view.phrase_wrap(p, vrow) else {
+        return;
+    };
     if let Some(t) = st.morph
         && let Some(diff) = pv.diff.as_ref()
     {
-        let max_cols = usize::from(right.saturating_sub(x));
-        morph_row_cells(diff, row, t, max_cols, morph_buf);
+        let max_logical = usize::from(wl.col_end)
+            .max(usize::from(right.saturating_sub(x)))
+            .min(256);
+        morph_row_cells(diff, wl.src_row, t, max_logical, morph_buf);
         let who = ph.ink.map_or(ink::ALERT, |k| ink::player(Some(k)));
         for mc in morph_buf.iter() {
-            let cx = x + mc.col;
+            let is_caret_at_end = matches!(mc.kind, MorphKind::Caret) && mc.col == wl.col_end;
+            if mc.col < wl.col_start || (mc.col >= wl.col_end && !is_caret_at_end) {
+                continue;
+            }
+            let cx = x + wl.indent + (mc.col - wl.col_start);
             if cx >= right {
                 continue;
             }
@@ -266,19 +275,24 @@ fn phrase(
         return;
     }
 
-    let Some(chars) = pv.rows.get(row as usize) else {
+    let Some(chars) = pv.rows.get(wl.src_row as usize) else {
         return;
     };
-    let classes = pv.class.get(row as usize);
-    let row_names = pv.names.get(row as usize);
+    let classes = pv.class.get(wl.src_row as usize);
+    let row_names = pv.names.get(wl.src_row as usize);
     let fresh = st.fresh;
-    for (c, &ch) in chars.iter().enumerate() {
-        let cx = x + c as u16;
+    let c_start = usize::from(wl.col_start);
+    let c_end = usize::from(wl.col_end).min(chars.len());
+    for c in c_start..c_end {
+        let Some(&ch) = chars.get(c) else {
+            continue;
+        };
+        let cx = x + wl.indent + (c - c_start) as u16;
         if cx >= right {
             break;
         }
         let at = Pos {
-            line: row,
+            line: wl.src_row,
             col: c as u32,
         };
         let (fg, bg, bold) = phrase_letter(
