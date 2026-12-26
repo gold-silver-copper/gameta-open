@@ -154,7 +154,8 @@ fn an_aged_piano_is_out_of_tune_and_a_new_one_is_not() {
 
 #[test]
 fn every_knob_from_end_to_end_is_sound() {
-    let ends: [(f32, f32, fn(&mut Setup, f32)); 13] = [
+    type Knob = (f32, f32, fn(&mut Setup, f32));
+    let ends: [Knob; 13] = [
         (0.25, 4.0, |s, v| s.hammer = v),
         (PLACES.0, PLACES.1, |s, v| s.strike = v),
         (0.2, 3.0, |s, v| s.close = v),
