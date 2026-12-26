@@ -104,11 +104,12 @@
   (if (sung-in m here)
     (item-by-item (vau (b k all) there (fuller b)) m)
     (strokes-by 'add 1 m))))
-; Every fourth note left out; a stroke less in each bar.
+; Every fourth note left out, and the last of a bar that has not so many; a
+; stroke less in each bar.
 (op emptier (m) here
   (let m (source m here))
   (if (tuneful m)
-    (item-by-item (vau (n k all) there (if (= (mod k 4) 0) (note-gone n) n)) m)
+    (item-by-item (vau (n k all) there (if (+ (= (mod k 4) 0) (* (< 1 all) (< all 4) (= k all))) (note-gone n) n)) m)
   (if (sung-in m here)
     (item-by-item (vau (b k all) there (emptier b)) m)
     (strokes-by 'drop 1 m))))
@@ -163,7 +164,7 @@
 ; every note in it of a beat or more, another than the bar before if there is
 ; one; `turn` is where among the chords there are each bar begins to look.
 ; Under its end stands a chord near home, and home itself only when it is
-; `brought-home`.
+; `brought-home`; where home would not fit it, one that is not the first bar's.
 (op harmonised ('what turn m) here
   (let sung (source what here))
   (let one (long-in (source (nth sung 1) here)))
@@ -177,7 +178,7 @@
   (let c5 (fit-but one (* 4 turn) 1 c4 c4))
   (let c6 (fit-but two (* 5 turn) 1 c5 c5))
   (let c7 (fit-but three (* 6 turn) 1 c6 c6))
-  '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but four 1 1 c4 1) 1)))
+  '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but four 1 1 c4 (if (all-in four 1 1) 1 c1)) 1)))
 ; One that is neither `not-this` nor `nor-this`; or one of them after all.
 (op fit-but (bar from j not-this nor-this) here
   (if (< 7 j) (fit-from bar from 1)
@@ -315,3 +316,90 @@
 (op given-to ('who 'other m) here
   (item-by-item (vau (l k all) there
       (if (if (count l) (is (called l) who) 0) '(,other ,@l) l)) (source m here)))
+; ---- What a tune's craftsmen do to it ----
+; Its notes between two of its beats, one that goes over an edge cut there.
+(op window (from to m) here '(tune ,@(window-on (source m here) 1 0 from to)))
+(op window-on (bar k at-beat from to) here
+  (if (< (count bar) k) '(w)
+    (window-note (nth bar k) at-beat from to (window-on bar (+ k 1) (+ at-beat (note-beats (nth bar k))) from to))))
+(op window-note (n at-beat from to rest-of-it) here
+  (let starts (if (< at-beat from) from at-beat))
+  (let ends (if (< to (+ at-beat (note-beats n))) to (+ at-beat (note-beats n))))
+  (if (< starts ends) '(w (,(called n) ,(- ends starts)) ,@rest-of-it) rest-of-it))
+(op paced (by m) here
+  (item-by-item (vau (n k all) there '(,(called n) ,(* by (note-beats n)))) m))
+(op two-in-one (one two) here '(tune ,@one ,@two))
+; Twice as slow: its first half over all of its bars. Twice as fast: all of it
+; in half of them, and again.
+(op augmented (m) here
+  (let m (source m here))
+  '(seq ,@(each k (count m)
+    (paced 2 (window (* 2 (mod (- k 1) 2)) (+ 2 (* 2 (mod (- k 1) 2))) (nth m (floor (/ (+ k 1) 2))))))))
+(op diminished (m) here
+  (let m (source m here))
+  '(seq ,@(each k (count m)
+    (two-in-one (paced 1/2 (source (nth m (- (* 2 k) 1)) here)) (paced 1/2 (source (nth m (* 2 k)) here))))))
+; Upside down about its first note, every step of it as wide as it was, where
+; it can be sung.
+(op inverted (m) here
+  (let m (source m here))
+  (let axis (eval (first-degree m here) here))
+  (if (tuneful m) (moved 0 (turned-about axis m))
+  (if (sung-in m here)
+    (moved 0 (item-by-item (vau (b k all) there (turned-about axis (source b here))) m))
+    (strokes-by 'back 0 m))))
+(op turned-about (axis m) here
+  (item-by-item (vau (n k all) there
+      (if (note-stays n) n '(,(- (* 2 axis) (eval (called n) here)) ,@n))) m))
+(op first-degree (m there) here
+  (first-of (if (tuneful m) m (source (nth m 1) there)) 1))
+(op first-of (bar k) here
+  (if (< (count bar) k) 1 (if (note-stays (nth bar k)) (first-of bar (+ k 1)) (called (nth bar k)))))
+; Last note first, bar by bar from the last.
+(op retrograde (m) here
+  (let m (source m here))
+  (if (tuneful m) (last-first m)
+  (if (sung-in m here)
+    (last-first (item-by-item (vau (b k all) there (last-first (source b here))) m))
+    (strokes-by 'back 0 m))))
+(op last-first (m) here
+  (let n (count m))
+  '(,(called m) ,@(each k n (nth m (- (+ n 1) k)))))
+; So many beats late, and as long: said by another, it is a stretto.
+(op late-by (beats m) here
+  (let m (source m here))
+  '(seq ,@(each k (count m)
+    (two-in-one (if (= k 1) '(tune (- ,beats)) (window (- 4 beats) 4 (nth m (- k 1))))
+                (window 0 (- 4 beats) (nth m k))))))
+; ---- A riff and its chords ----
+; Each bar of it from the root of the chord under it: a riff written over
+; home, wherever its chords go. (`chords` of a bar each, round and round.)
+(op on-roots ('chords-of m) here
+  (let m (source m here))
+  (let roots-of (source chords-of here))
+  (item-by-item (vau (b k all) there
+      (moved (- (eval (called (nth roots-of k)) here) 1) (source b here))) m))
+; Another riff out of a riff's strokes: struck where that is not, but on the
+; one, and let be where it is.
+(op holes (m) here
+  (let all (letters (eval (source m here) here)))
+  (eval '(join ,@(item-by-item (vau (c k n) there
+      (if (= k 1) "X" (if (+ (is c "X") (is c "x")) "." (if (is c "|") c (if (= (mod k 2) 1) "x" "."))))) all)) here))
+; ---- What has been ----
+; The first of these edits that makes of a phrase what it never was: a rule
+; that reads its own past goes round no circle. `(rewrite theme (anew mirrored
+; (moved 2) turned-round))`; if all of it has been, the last is done.
+(op anew ('...tries) here
+  (anew-from tries 1 (eval (nth tries (count tries)) here) (past) here))
+(op anew-from (tries k m been there) here
+  (let made (eval (handed (nth tries k) '(quote ,m)) there))
+  (if (< k (- (count tries) 1))
+    (if (has-been made been) (anew-from tries (+ k 1) m been there) made)
+    made))
+(op has-been (it been) here
+  (eval '(+ 0 ,@(each k (count been) (is it (nth been k)))) here))
+; As it was so many versions ago (1 the one before this).
+(op as-before (ago m) here
+  (let been (past))
+  (let at-that (- (count been) ago))
+  (nth been (if (< at-that 1) 1 at-that)))
