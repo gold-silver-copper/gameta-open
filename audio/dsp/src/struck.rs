@@ -758,7 +758,7 @@ impl Idiophone {
         range: (36.0, 108.0),
         stops: false,
         damped: 0.25,
-        gain: (0.855, 0.28),
+        gain: (0.81, -0.06),
         pickup: None,
     };
 
@@ -774,7 +774,7 @@ impl Idiophone {
             loss: 0.0,
         },
         range: (36.0, 84.0),
-        gain: (1.32, -0.2),
+        gain: (1.28, -0.44),
         ..Idiophone::BELL
     };
 
@@ -823,7 +823,7 @@ impl Idiophone {
         range: (48.0, 84.0),
         stops: false,
         damped: 0.2,
-        gain: (0.383, -1.09),
+        gain: (0.36, -1.29),
         pickup: None,
     };
 
