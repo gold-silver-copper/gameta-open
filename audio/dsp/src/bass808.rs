@@ -46,6 +46,9 @@ pub struct Tone808 {
     pub punch: f32,
     pub sigh: f32,
     pub click: f32,
+    /// The blow heard past the clip, which swallows the pulse: 1 a knock as
+    /// loud as the note.
+    pub knock: f32,
     /// dB into the clip; 0 a round one, 1 a hard one; how much further it
     /// goes one way (0..1); how long the dirt lasts (0 it dies before the
     /// note, 1 with it).
@@ -74,6 +77,7 @@ impl Tone808 {
         punch: 1.0,
         sigh: 1.0,
         click: 0.3,
+        knock: 0.0,
         drive: 8.0,
         knee: 0.0,
         bias: 0.1,
@@ -97,6 +101,7 @@ impl Tone808 {
             punch: within(self.punch, 0.0, 1.0),
             sigh: within(self.sigh, 0.0, 2.0),
             click: within(self.click, 0.0, 2.0),
+            knock: within(self.knock, 0.0, 1.0),
             drive: within(self.drive, 0.0, 40.0),
             knee: within(self.knee, 0.0, 1.0),
             bias: within(self.bias, 0.0, 1.0),
@@ -123,6 +128,10 @@ const PUSHED: f32 = 0.000_7;
 const LET_DOWN: f32 = 0.001_2;
 /// Seconds a note let go and joined at once takes back what it lost.
 const REOPENED: f32 = 0.004;
+/// Where the knock is cut (Hz), and what makes the pulse, a fifteenth of a
+/// millisecond long, as loud under it as the note.
+const KNOCK_HZ: f32 = 300.0;
+const KNOCK: f32 = 8.7;
 /// How far the ring is a sixtieth of a second in, against its peak: where a
 /// note come in on late starts from.
 const SETTLED: f32 = 0.93;
@@ -173,6 +182,8 @@ pub struct Bass808 {
     rest: f32,
     out: f32,
     top: [OnePole; 2],
+    /// The knock's own low-pass.
+    thump: OnePole,
     warm: Biquad,
     floor: Biquad,
 }
@@ -221,6 +232,7 @@ impl Bass808 {
             rest: 0.0,
             out: 1.0,
             top: [OnePole::new(rate, tone.tone); 2],
+            thump: OnePole::new(rate, KNOCK_HZ),
             warm: Biquad::lowshelf(rate, 90.0, 0.707, tone.weight),
             floor: Biquad::highpass(rate, 18.0, 0.707),
         };
@@ -371,6 +383,8 @@ impl Bass808 {
         if t.octave > 0.0 {
             y += t.octave * 2.0 * x * quarter / high.max(1e-6);
         }
+        // (Run at none too, so that turning it up does not click.)
+        y += KNOCK * t.knock * self.thump.run(rung.pulse * level);
         for f in &mut self.top {
             y = f.run(y);
         }
