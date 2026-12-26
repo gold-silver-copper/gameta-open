@@ -75,8 +75,8 @@
      ,@(thall-last 8 way)))
 (op whole-song () here
   (let motif-is (md-tune))
-  (let six (first-ways motif-is))
-  (let turn (turn-for six (between 1 6) '(ways) 18 1))
+  (let six (ways-under motif-is))
+  (let turn (turn-for six (between 1 3) '(ways) 9 1))
   (let way (nth six turn))
   (let said (thall-moves motif-is way turn (new-end) (journey) 1))
   (let goes (with-rests (md-ways said) '(hard verse chorus) 2 (pick 'gap 'gap 'calm)))
