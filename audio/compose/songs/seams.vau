@@ -88,9 +88,10 @@
   (if (count those) '(leading-in ,beats (dynamics ((0 -9) (,(/ beats 4) 0)) (broken-off ,beats (only-for ,new ,@those)))) '(par)))
 (op broken-off (beats m) here
   (seq (take (/ beats 8) m) (take (/ beats 16) m) (take (/ beats 32) m) (take (/ beats 32) m)))
-; What they will begin with, out of nothing, louder and louder until they do.
+; What those who come will begin with, out of nothing, louder and louder until
+; they do. (Who plays already goes on: a swell is not made out of a hole.)
 (op swells ('old 'new beats '...who) here
-  (let those (those-in new who 1 here))
+  (let those (who-comes old new who here))
   (if (count those) '(growing-in ,beats (take ,(/ beats 4) (only-for ,new ,@those))) '(par)))
 ; Their tape, or their drums, slower and lower to a stop.
 (op winds-down ('old 'new beats 'who) here
