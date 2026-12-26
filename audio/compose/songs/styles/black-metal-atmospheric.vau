@@ -115,7 +115,12 @@
   (let the-other (if (is singer 'bow) 'upper 'bow))
   (let singer-says (if (is singer 'bow) bow-says upper-says))
   (let other-says (if (is singer 'bow) upper-says bow-says))
-  (let quiet-lines '(l (held (loop (low way))) ,@(pick '(l) '(l (guitars (loop (arp 1/2 (low way))))) '(l)) (,singer (loop (far ,singer-says)))))
+  (let lines-of-air '(l (held (loop (low way))) ,@(pick '(l) '(l (guitars (loop (arp 1/2 (low way))))) '(l)) (,singer (loop (far ,singer-says)))))
+  ; Who has it first has it where it is heard again when it comes home: not an
+  ; octave under everybody who brings it back. (Nobody holds a chord then: with
+  ; one it would be how some songs end.)
+  (let too-deep (* (is singer 'upper) (is (called upper-says) 'low) (- 1 (is (called bow-says) 'low))))
+  (let quiet-lines (if too-deep '(l (guitars (loop (arp 1/2 (low way)))) (bow (loop (far ,bow-says)))) lines-of-air))
   ; (Its chords may stop short of home: they get there as it leaves.)
   (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
   '(page
@@ -141,7 +146,7 @@
         ,@(if (= drift-bars 16) '(l (at 9 (rewrite way (carried-on theme ,turn 0)))) '(l))))
     (phrase air
       (section 8 still ,(warmth 0.29) (over way)
-        ,@quiet-lines))
+        ,@lines-of-air))
     (song ,(a-name)
       (style ,style)
       (bpm ,(if (< meter 1) (between 152 166) (a-tempo)))
