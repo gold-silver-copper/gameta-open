@@ -1172,6 +1172,16 @@ fn genres_a_report() {
 const WRITING: &[&str] = &["procession", "crypt"];
 const FORTY: std::ops::Range<u64> = 93_100..93_140;
 
+/// The share of a song's bars in which that player begins a note.
+fn bars_with(p: &crate::vau::Piece, who: &str) -> f64 {
+    let three = p.page.contains("(meter 3/4)");
+    let keep = if three { 0.75 } else { 1.0 };
+    let bar = |at: f64| (at / keep + 1e-6).floor() as i64;
+    let of = p.beats.iter().filter(|b| b.who == who).map(|b| bar(b.at));
+    let bars: std::collections::BTreeSet<i64> = of.collect();
+    bars.len() as f64 / (p.score.chart.end.to_f64() / keep).max(1.0)
+}
+
 /// The sound of the genre: the old players are all in every song, from early
 /// on, and nobody sings alone for long; the march gathers weight, and leaves.
 fn wrong_band(
@@ -1404,6 +1414,7 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
     let mut wrong = Vec::new();
     for style in WRITING {
         let mut forms = std::collections::BTreeSet::new();
+        let mut there: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
         for n in FORTY {
             let p = match crate::vau::styled("dungeon synth", style, n) {
                 Ok(p) => p,
@@ -1413,6 +1424,9 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
                 }
             };
             forms.insert(format!("{:?}", super::shape(&p.page)));
+            for who in ["organ", "bell", "monks", "harp", "lead", "second", "bass"] {
+                there.entry(who).or_default().push(bars_with(&p, who));
+            }
             wrong.extend(
                 not_itself(&p)
                     .into_iter()
@@ -1420,6 +1434,11 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
             );
         }
         println!("{style}: {} forms of 40", forms.len());
+        for (who, of) in &there {
+            let songs = of.iter().filter(|x| **x > 0.0).count();
+            let bars = 100.0 * of.iter().sum::<f64>() / of.len().max(1) as f64;
+            println!("{style}: {who} in {songs} songs, a stroke in {bars:.0} % of their bars");
+        }
         if forms.len() < 36 {
             wrong.push(format!("{style}: {} forms of 40", forms.len()));
         }
