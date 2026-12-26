@@ -65,9 +65,9 @@
   (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 (op a-key ('...modes) here
   '(key ,(pick 'c 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
-; Whoever holds the chords, and how loud: pipes fill a room by themselves; and
-; whoever has the tune, vibes ringing on where others stop.
-(op a-pad (who db far-off) here '(held ,who (level ,(if (is who 'pipe-pad) (- db 9) db)) (room ,far-off)))
+; Whoever holds the chords, and how loud; and whoever has the tune: vibes ring on
+; where others stop.
+(op a-pad (who db far-off) here '(held ,who (level ,db) (room ,far-off)))
 (op by-ring (who db) here (if (is who 'vibes) (- db 4) db))
 ; (No lower than a bass guitar goes.)
 (op a-low-key ('...modes) here
