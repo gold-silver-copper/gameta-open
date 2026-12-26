@@ -55,7 +55,7 @@ fn main() {
                     continue;
                 };
                 let (from, len) = (e.at.to_f64(), e.len.to_f64());
-                let long = len.round() as usize;
+                let long = len.ceil() as usize;
                 let roots: Vec<&str> = (0..long)
                     .map(|b| NAMES[under(from + b as f64) as usize])
                     .collect();
@@ -70,7 +70,7 @@ fn main() {
                 let mut strokes: BTreeMap<&str, BTreeSet<i64>> = BTreeMap::new();
                 for b in &p.beats {
                     let six = ((b.at - from) * 16.0 - 0.02).round() as i64;
-                    if six < 0 || six >= 16 * long as i64 {
+                    if six < 0 || six as f64 >= 16.0 * len {
                         continue;
                     }
                     let (bar, pos) = ((six / 16) as usize, six % 16);
