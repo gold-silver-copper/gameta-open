@@ -466,6 +466,19 @@ fn sound(specs: &[String]) -> Result<(), Fail> {
             let bpm = score.chart.bpm.get();
             let bar = s.meter.to_f64();
             let loud = |from: f64, to: f64| measure::loudness(&audio, rate, bpm, (from, to));
+            // (A beat is too short for loudness: its power, a little high-passed.)
+            let power = |from: f64, to: f64| {
+                let at = |b: f64| (2 * measure::frame(b, bpm, rate)).min(audio.len());
+                let x = audio.get(at(from)..at(to)).unwrap_or_default();
+                let (mut low, mut sum) = ([0.0f32; 2], 0.0f64);
+                for f in x.chunks(2) {
+                    for (l, v) in low.iter_mut().zip(f) {
+                        *l += 0.012 * (v - *l);
+                        sum += f64::from(v - *l).powi(2);
+                    }
+                }
+                10.0 * (sum / (x.len().max(1) as f64) + 1e-12).log10()
+            };
             let all = scenes(&s);
             for w in all.windows(2) {
                 let [x, y] = w else { continue };
@@ -473,7 +486,7 @@ fn sound(specs: &[String]) -> Result<(), Fail> {
                 let beats: Vec<String> = (-8..4)
                     .map(|k| {
                         let f = t + f64::from(k) * bar / 4.0;
-                        format!("{:>5.0}", loud(f, f + bar / 4.0))
+                        format!("{:>6.1}", power(f, f + bar / 4.0))
                     })
                     .collect();
                 println!(
