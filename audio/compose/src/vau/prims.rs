@@ -916,7 +916,7 @@ fn title(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
     };
     let golden = (all as f64 / std::f64::consts::GOLDEN_RATIO) as u64;
     let step = (golden.max(1)..=all).find(|k| coprime(*k)).unwrap_or(1);
-    let from = seed::from_text(&call.to_string()) % all;
+    let from = seed::from_text(&super::eval::old_names(call.to_string())) % all;
     let k = ((from + ev.number % all * step) % all) as usize;
     match (first.get(k % first.len()), second.get(k / first.len())) {
         (Some(a), Some(b)) => Ok(Value::Code(Node {
@@ -989,7 +989,7 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         // end and the tune, and stays.)
         let keeps = usize::from(super::unfold::has_a_name_to_keep(&name.to_string()));
         while said.len() > WAYS {
-            let draw = ev.draw_as(&name.to_string());
+            let draw = ev.draw_as(&super::eval::old_names(name.to_string()));
             let k = keeps + (draw * (said.len() - keeps) as f64) as usize;
             said.remove(k.min(said.len() - 1));
         }

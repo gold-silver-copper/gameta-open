@@ -636,25 +636,7 @@ impl Eval {
     pub fn draw(&mut self, call: &Node) -> f64 {
         // (Each choice draws from its own, known by how it is written: a
         // choice added to a book moves none of the others.)
-        // (Scratch: a choice is known by the names its words had.)
-        let mut said = call.to_string();
-        for (new, old) in [
-            ("closing-blow", "a-last-blow"),
-            ("answering-with", "answering"),
-            ("gapped", "opened"),
-            ("half-pace", "dragged"),
-            ("dragged-down", "dragged"),
-            ("four-times", "four-of"),
-            ("sunk-tape", "sunken"),
-            ("gloom", "dread"),
-            ("half-steps-up", "steps-up"),
-            ("every-other-gone", "let-go"),
-            ("chorded-twice", "chorded"),
-            ("busy-from", "paced"),
-            ("next-door", "beside"),
-        ] {
-            said = said.replace(new, old);
-        }
+        let said = old_names(call.to_string());
         self.draw_as(&said)
     }
 
@@ -871,4 +853,26 @@ pub fn distance(a: &str, b: &str) -> usize {
         row = next;
     }
     row.last().copied().unwrap_or(0)
+}
+
+pub fn old_names(mut said: String) -> String {
+    // (Scratch: a choice is known by the names its words had.)
+    for (new, old) in [
+        ("closing-blow", "a-last-blow"),
+        ("answering-with", "answering"),
+        ("gapped", "opened"),
+        ("half-pace", "dragged"),
+        ("dragged-down", "dragged"),
+        ("four-times", "four-of"),
+        ("sunk-tape", "sunken"),
+        ("gloom", "dread"),
+        ("half-steps-up", "steps-up"),
+        ("every-other-gone", "let-go"),
+        ("chorded-twice", "chorded"),
+        ("busy-from", "paced"),
+        ("next-door", "beside"),
+    ] {
+        said = said.replace(new, old);
+    }
+    said
 }
