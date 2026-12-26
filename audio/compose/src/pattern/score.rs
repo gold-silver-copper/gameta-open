@@ -144,6 +144,7 @@ pub struct Swelled {
 
 /// Where a part goes: its own strip, or into a shared bus.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Out {
     Strip(Strip),
     Bus {
@@ -174,6 +175,8 @@ pub struct Strip {
     /// A bit-crusher before it, its bits and its rate (Hz) ridden (none:
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
+    /// Live room-mic chain `[room_db, tail_s, top_hz, press]` before the fader.
+    pub mics: Option<Box<[f32; 4]>>,
 }
 
 impl Strip {
@@ -187,6 +190,7 @@ impl Strip {
             highpass: Line::new(),
             gain: None,
             crush: None,
+            mics: None,
         }
     }
 }
