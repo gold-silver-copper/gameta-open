@@ -565,27 +565,62 @@ fn every_note_stroke_and_pulse_lights_in_new_versions() {
     );
 }
 
+/// A page that rewrites nothing shows as pages did before any could: no
+/// phrases of its own kept at the top, no place held for them. (One is made of
+/// each genre's: what stands on its page, and nothing it becomes.)
 #[test]
-fn classic_pages_without_versions_are_unchanged() {
+fn a_page_that_rewrites_nothing_shows_as_it_did() {
     for genre in GENRES {
-        let piece = compose::vau::piece(genre, 1).unwrap();
-        let page = Page::of(Tune { genre, number: 1 }, &piece);
-        let mut view = View::new(Selection::Genre(genre), Arc::new(page));
-        view.bar = 8.0;
-        view.listen(0.0);
-        if genre == "living" {
-            assert!(!piece.versions.is_empty(), "living has versions");
-            assert!(!view.page.phrases.is_empty(), "living builds phrases");
-        } else {
-            assert!(piece.versions.is_empty(), "{genre} has no versions");
-            assert!(
-                view.page.phrases.is_empty(),
-                "{genre}: phrases must be empty"
-            );
-            assert!(view.pinned().is_empty());
-            assert_eq!(view.pinned_height(), 0);
+        let whole = compose::vau::piece(genre, 1).unwrap();
+        let view = |piece: &Piece| {
+            let page = Page::of(Tune { genre, number: 1 }, piece);
+            let mut view = View::new(Selection::Genre(genre), Arc::new(page));
+            view.bar = 8.0;
+            view.listen(0.0);
+            view
+        };
+        let mut still = whole.clone();
+        still.versions.clear();
+        still.lit.retain(|l| l.version.is_none());
+        still.steps.retain(|s| s.version.is_none());
+        let shown = view(&still);
+        assert!(shown.page.phrases.is_empty(), "{genre}");
+        assert!(shown.pinned().is_empty() && shown.pinned_height() == 0);
+        // (And one that does has them.)
+        let phrases = !view(&whole).page.phrases.is_empty();
+        assert_eq!(phrases, !whole.versions.is_empty(), "{genre}");
+    }
+}
+
+/// Pages set short phrases side by side: each is shown without the others,
+/// from its first version to its last, and none that stood there is lost.
+#[test]
+fn a_phrase_is_shown_without_what_stands_beside_it() {
+    let mut beside = 0;
+    for genre in GENRES {
+        for (style, number) in super::styles(genre) {
+            let piece = compose::vau::piece(genre, number).unwrap();
+            let page = Page::of(Tune { genre, number }, &piece);
+            for p in &page.phrases {
+                for v in p.versions.iter().filter(|v| !v.rows.is_empty()) {
+                    let text: Vec<String> = v.rows.iter().map(|r| r.iter().collect()).collect();
+                    let text = text.join("\n");
+                    let opens = text.matches("(phrase ").count();
+                    assert_eq!(opens, 1, "{genre} {style} {number}:\n{text}");
+                    for l in &v.lits {
+                        let row = &v.rows[l.start.line as usize];
+                        let c = row.get(l.start.col as usize);
+                        assert!(c.is_some_and(|c| !c.is_whitespace()), "{text}\n{l:?}");
+                    }
+                }
+            }
+            beside += (piece.page.lines())
+                .filter(|l| l.matches("(phrase ").count() > 1)
+                .count();
         }
     }
+    println!("{beside} lines with more than one phrase");
+    assert!(beside > 0);
 }
 
 #[test]
