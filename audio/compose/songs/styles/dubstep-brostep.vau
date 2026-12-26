@@ -115,7 +115,7 @@
       '(some (w (asks 4 growl)) (w (insists 4 wub)) (w (leads-in 2 lead)) (w (stop-short 2 wind)) (w (insists 4 growl)))
       (if at-last '(some (w (stop-short 4))) '(some (w (stop-short 2)) (w (stop-short 3))))))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 2 drums)) (w (stays-on 4 held keys)) (w (swells 4 drums)) (w (hinge 2 lead) (already 1 sub)))
-  (if (is to 'leaving) '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (runs-down 8 growl wub) (lands 4 drums)) (w (stop-short 1)) (w (closing-in 2 drums)))
+  (if (is to 'leaving) '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (runs-down 8 growl wub) (lands 4 drums)) (w (stop-short 1)))
     '(some (w (runs-down 4 growl wub)) (w (runs-down 4 growl wub) (lands 4 drums)) (w (lands 8 drums sub)) (w (runs-down 8 growl wub) (stays-on 1 drums)) (w (runs-down 4 wub growl) (stays-on 2 drums)))))))
 
 (op whole-song () here
@@ -205,9 +205,10 @@
     (phrase crash-in (grid (crash "X---------------")))
     ; (Where there is no build, none is written.)
     ,@(if (ups-before plan (+ 1 (count plan))) '(l
-    (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (hats "X-------X-------")))
+    ; (It closes in twice, and is there in its third bar: the last can be a question.)
+    (phrase tap (grid (kick "X---X---X---X---") (snare "X---X---X---X---") (hats "X-------X-------")))
     (phrase climb
-      (section 4 rise ,(nearly 0.53) (over way) (every 1 (rewrite tap twice-as-fast))
+      (section 4 rise ,(nearly 0.53) (over way) (at 2 (rewrite tap twice-as-fast)) (at 3 (rewrite tap twice-as-fast))
         (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
       '(l))
     (phrase drop

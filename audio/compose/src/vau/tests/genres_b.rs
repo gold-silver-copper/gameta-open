@@ -1084,12 +1084,14 @@ fn a_question_before_a_drop_is_asked_alone() {
         let text = crate::vau::page_as("dubstep", "brostep", n).unwrap();
         let of = |text: &str| song("page", text, books::shelf).unwrap();
         assert!(dubstep_drop_gap_ok(&of(&text), &text).is_ok(), "{n}");
-        if !text.contains("(asks 4 growl)") {
+        // (After a build: between two drops nobody has to be quiet.)
+        let question = "(seam climb drop (asks 4 growl)";
+        if !text.contains(question) {
             continue;
         }
         asked += 1;
         let bare = super::seams::without(&text, None).0;
-        let company = text.replace("(asks 4 growl)", "(already 4 growl)");
+        let company = text.replace(question, "(seam climb drop (already 4 growl)");
         for wrong in [bare, company] {
             assert!(
                 dubstep_drop_gap_ok(&of(&wrong), &wrong).is_err(),
