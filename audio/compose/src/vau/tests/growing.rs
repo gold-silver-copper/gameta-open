@@ -2077,3 +2077,244 @@ converted! {
     deep: ("dubstep", "deep", "riff", "sub"),
     colorbass: ("dubstep", "colorbass", "way", "held"),
 }
+
+#[test]
+fn anew_scratch() {
+    let mut bad = Vec::new();
+    for (name, page) in [("four", r##"; night: one bounce under a tune with holes in it
+(use "rewriting") (use "forms")
+
+(phrase way (chords (2 1) (2 1) (3 1) (1 1) (2 1) (2 1) (3 1) (6 1)))
+(phrase motif (seq (tune (4 1/2) (6 1/2) (- 1) (9 1) (6 1))
+  (tune (4 1/2) (6 1/2) (- 1) (9 1) (6 1)) (tune (0 1/2) (- 1) (3 1) (0 1) (-2 1/2))
+  (tune (3 1/2) (2 1/2) (1 3))))
+(phrase theme motif) (phrase shadow motif)
+
+; One bounce, and the kick and the 808 both in it.
+(phrase first-bounce (join "X-----x---X-----"))
+(phrase bounce first-bounce) (phrase feet (grid (kick bounce)))
+(phrase clap-bar (grid (clap "--------X-------")))
+(phrase claps (seq clap-bar (grid (clap "--------X------o")) clap-bar clap-bar clap-bar
+  clap-bar clap-bar (grid (clap "--------X--oX-oX"))))
+(phrase tick (grid (hats (join "x-xx" "--x-" "x--x" "x-o-"))))
+(phrase hat-bars (seq tick tick tick tick))
+(phrase low-line (pulse bounce (roots (low (low (low way))))))
+(phrase climb (section 4 rise 0.53 (over way)
+  (hats (loop hat-bars))
+  (held (build 4 (loop (low way))))
+  (wind (last 4 (rise 4)))))
+(phrase drop (section 8 full 0.76 (over way)
+  (kick (loop feet))
+  (clap (loop claps))
+  (hats (loop hat-bars))
+  (low808 (loop low-line))
+  (lead (loop (free theme)))))
+(phrase calm (section 4 still 0.33 (over way)
+  (lead (loop (far (free theme))))
+  (held (loop way))
+  (breath 1)))
+
+(song self-theorem
+  (style night) (bpm 128) (key d phrygian) (swing 54) (seed 645) (hall 2.6 1.2)
+  (press 2 0.35) (world (varied 1/2) (loose 0.2) (moving 0.2))
+  (players (low808 808-screw (level 0) (room -24))
+    (kick tr808 (level 6) (skins -4 -4 -5 0) (room -25))
+    (clap tr808 (level 8) (skins -5 2 0 -3) (room -20))
+    (hats tr909 (level 9) (pan 0.08) (room -20))
+    (lead square-lead (level 8) (room -10) (echo -14))
+    (upper saw-pluck (level 4) (pan -0.18) (room -8) (echo -14))
+    (held air-pads (level -2) (room -7)) (wind noise (level -8) (room -12)))
+  (section 4 open 0.35 (over way)
+    (lead (loop (free theme)))
+    (hats (far (loop hat-bars))))
+  (rewrite hat-bars (in-bar 3 (in-line hats (rolled 4)))) climb drop
+  (rewrite theme (then (in-bar 4 (moved 1)) (in-bar 3 fuller)) (in-bar 2 (moved 3)))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1)
+      (harmonised theme 2)))
+  (rewrite bounce fuller fuller)
+  (rewrite drop (hotter 0.04) (joined-by (held (loop (low way))))) drop
+  (rewrite theme bare) calm (rewrite theme (back-to motif) (then mirrored (climbing 1)))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1)
+      (harmonised theme 2)))
+  (rewrite bounce (the-rhythm-of motif))
+  (rewrite drop (hotter 0.03) (given-to lead upper)) drop
+  (rewrite theme (in-bar 2 mirrored))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1)
+      (harmonised theme 2)))
+  (rewrite calm (as-a quiet) (hotter 0.12) (given-to lead upper)
+    (joined-by (low808 (loop low-line))))
+  calm (rewrite hat-bars (in-bar 2 (in-line hats (rolled 3)))) (rewrite bounce fuller)
+  drop (rewrite theme (back-to motif)) (rewrite way (harmonised theme 5))
+  (rewrite calm (as-a still) (cooler 0.06) (given-to upper lead) (left-by low808)
+    (joined-by (held (loop (low way)))))
+  calm (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4)))) climb
+  (rewrite bounce (back-to first-bounce)) (rewrite way brought-home)
+  (rewrite shadow (back-to motif) (in-bar 1 turned-round) (in-bar 2 turned-round)
+    (in-bar 3 turned-round))
+  (rewrite drop the-finale (given-to upper lead)
+    (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
+  drop
+  (section 8 close 0.37 (over way)
+    (held (leave 4 (loop (low way))))
+    (upper (leave 4 (loop (far (free theme)))))))"##), ("six", r##"; night: one bounce under a tune with holes in it
+(use "rewriting") (use "forms")
+
+(phrase way (chords (2 1) (2 1) (3 1) (1 1) (2 1) (2 1) (3 1) (6 1)))
+(phrase motif (seq (tune (4 1/2) (6 1/2) (- 1) (9 1) (6 1))
+  (tune (4 1/2) (6 1/2) (- 1) (9 1) (6 1)) (tune (0 1/2) (- 1) (3 1) (0 1) (-2 1/2))
+  (tune (3 1/2) (2 1/2) (1 3))))
+(phrase theme motif) (phrase shadow motif)
+
+; One bounce, and the kick and the 808 both in it.
+(phrase first-bounce (join "X-----x---X-----"))
+(phrase bounce first-bounce) (phrase feet (grid (kick bounce)))
+(phrase clap-bar (grid (clap "--------X-------")))
+(phrase claps (seq clap-bar (grid (clap "--------X------o")) clap-bar clap-bar clap-bar
+  clap-bar clap-bar (grid (clap "--------X--oX-oX"))))
+(phrase tick (grid (hats (join "x-xx" "--x-" "x--x" "x-o-"))))
+(phrase hat-bars (seq tick tick tick tick))
+(phrase low-line (pulse bounce (roots (low (low (low way))))))
+(phrase climb (section 4 rise 0.53 (over way)
+  (hats (loop hat-bars))
+  (held (build 4 (loop (low way))))
+  (wind (last 4 (rise 4)))))
+(phrase drop (section 8 full 0.76 (over way)
+  (kick (loop feet))
+  (clap (loop claps))
+  (hats (loop hat-bars))
+  (low808 (loop low-line))
+  (lead (loop (free theme)))))
+(phrase calm (section 4 still 0.33 (over way)
+  (lead (loop (far (free theme))))
+  (held (loop way))
+  (breath 1)))
+
+(song self-theorem
+  (style night) (bpm 128) (key d phrygian) (swing 54) (seed 645) (hall 2.6 1.2)
+  (press 2 0.35) (world (varied 1/2) (loose 0.2) (moving 0.2))
+  (players (low808 808-screw (level 0) (room -24))
+    (kick tr808 (level 6) (skins -4 -4 -5 0) (room -25))
+    (clap tr808 (level 8) (skins -5 2 0 -3) (room -20))
+    (hats tr909 (level 9) (pan 0.08) (room -20))
+    (lead square-lead (level 8) (room -10) (echo -14))
+    (upper saw-pluck (level 4) (pan -0.18) (room -8) (echo -14))
+    (held air-pads (level -2) (room -7)) (wind noise (level -8) (room -12)))
+  (section 4 open 0.35 (over way)
+    (lead (loop (free theme)))
+    (hats (far (loop hat-bars))))
+  (rewrite hat-bars (in-bar 3 (in-line hats (rolled 4)))) climb drop
+  (rewrite theme (then (in-bar 4 (moved 1)) (in-bar 3 fuller)) (in-bar 2 (moved 3)))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1) (harmonised theme 2) (harmonised theme 3) (harmonised theme 4)))
+  (rewrite bounce fuller fuller)
+  (rewrite drop (hotter 0.04) (joined-by (held (loop (low way))))) drop
+  (rewrite theme bare) calm (rewrite theme (back-to motif) (then mirrored (climbing 1)))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1) (harmonised theme 2) (harmonised theme 3) (harmonised theme 4)))
+  (rewrite bounce (the-rhythm-of motif))
+  (rewrite drop (hotter 0.03) (given-to lead upper)) drop
+  (rewrite theme (in-bar 2 mirrored))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1) (harmonised theme 2) (harmonised theme 3) (harmonised theme 4)))
+  (rewrite calm (as-a quiet) (hotter 0.12) (given-to lead upper)
+    (joined-by (low808 (loop low-line))))
+  calm (rewrite hat-bars (in-bar 2 (in-line hats (rolled 3)))) (rewrite bounce fuller)
+  drop (rewrite theme (back-to motif)) (rewrite way (harmonised theme 5))
+  (rewrite calm (as-a still) (cooler 0.06) (given-to upper lead) (left-by low808)
+    (joined-by (held (loop (low way)))))
+  calm (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4)))) climb
+  (rewrite bounce (back-to first-bounce)) (rewrite way brought-home)
+  (rewrite shadow (back-to motif) (in-bar 1 turned-round) (in-bar 2 turned-round)
+    (in-bar 3 turned-round))
+  (rewrite drop the-finale (given-to upper lead)
+    (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
+  drop
+  (section 8 close 0.37 (over way)
+    (held (leave 4 (loop (low way))))
+    (upper (leave 4 (loop (far (free theme)))))))"##), ("seven", r##"; night: one bounce under a tune with holes in it
+(use "rewriting") (use "forms")
+
+(phrase way (chords (2 1) (2 1) (3 1) (1 1) (2 1) (2 1) (3 1) (6 1)))
+(phrase motif (seq (tune (4 1/2) (6 1/2) (- 1) (9 1) (6 1))
+  (tune (4 1/2) (6 1/2) (- 1) (9 1) (6 1)) (tune (0 1/2) (- 1) (3 1) (0 1) (-2 1/2))
+  (tune (3 1/2) (2 1/2) (1 3))))
+(phrase theme motif) (phrase shadow motif)
+
+; One bounce, and the kick and the 808 both in it.
+(phrase first-bounce (join "X-----x---X-----"))
+(phrase bounce first-bounce) (phrase feet (grid (kick bounce)))
+(phrase clap-bar (grid (clap "--------X-------")))
+(phrase claps (seq clap-bar (grid (clap "--------X------o")) clap-bar clap-bar clap-bar
+  clap-bar clap-bar (grid (clap "--------X--oX-oX"))))
+(phrase tick (grid (hats (join "x-xx" "--x-" "x--x" "x-o-"))))
+(phrase hat-bars (seq tick tick tick tick))
+(phrase low-line (pulse bounce (roots (low (low (low way))))))
+(phrase climb (section 4 rise 0.53 (over way)
+  (hats (loop hat-bars))
+  (held (build 4 (loop (low way))))
+  (wind (last 4 (rise 4)))))
+(phrase drop (section 8 full 0.76 (over way)
+  (kick (loop feet))
+  (clap (loop claps))
+  (hats (loop hat-bars))
+  (low808 (loop low-line))
+  (lead (loop (free theme)))))
+(phrase calm (section 4 still 0.33 (over way)
+  (lead (loop (far (free theme))))
+  (held (loop way))
+  (breath 1)))
+
+(song self-theorem
+  (style night) (bpm 128) (key d phrygian) (swing 54) (seed 645) (hall 2.6 1.2)
+  (press 2 0.35) (world (varied 1/2) (loose 0.2) (moving 0.2))
+  (players (low808 808-screw (level 0) (room -24))
+    (kick tr808 (level 6) (skins -4 -4 -5 0) (room -25))
+    (clap tr808 (level 8) (skins -5 2 0 -3) (room -20))
+    (hats tr909 (level 9) (pan 0.08) (room -20))
+    (lead square-lead (level 8) (room -10) (echo -14))
+    (upper saw-pluck (level 4) (pan -0.18) (room -8) (echo -14))
+    (held air-pads (level -2) (room -7)) (wind noise (level -8) (room -12)))
+  (section 4 open 0.35 (over way)
+    (lead (loop (free theme)))
+    (hats (far (loop hat-bars))))
+  (rewrite hat-bars (in-bar 3 (in-line hats (rolled 4)))) climb drop
+  (rewrite theme (then (in-bar 4 (moved 1)) (in-bar 3 fuller)) (in-bar 2 (moved 3)))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1) (harmonised theme 2) (harmonised theme 3) (harmonised theme 4) (harmonised-closely theme 5)))
+  (rewrite bounce fuller fuller)
+  (rewrite drop (hotter 0.04) (joined-by (held (loop (low way))))) drop
+  (rewrite theme bare) calm (rewrite theme (back-to motif) (then mirrored (climbing 1)))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1) (harmonised theme 2) (harmonised theme 3) (harmonised theme 4) (harmonised-closely theme 5)))
+  (rewrite bounce (the-rhythm-of motif))
+  (rewrite drop (hotter 0.03) (given-to lead upper)) drop
+  (rewrite theme (in-bar 2 mirrored))
+  (rewrite way
+    (anew (harmonised theme 5) (harmonised theme 6) (harmonised theme 1) (harmonised theme 2) (harmonised theme 3) (harmonised theme 4) (harmonised-closely theme 5)))
+  (rewrite calm (as-a quiet) (hotter 0.12) (given-to lead upper)
+    (joined-by (low808 (loop low-line))))
+  calm (rewrite hat-bars (in-bar 2 (in-line hats (rolled 3)))) (rewrite bounce fuller)
+  drop (rewrite theme (back-to motif)) (rewrite way (harmonised theme 5))
+  (rewrite calm (as-a still) (cooler 0.06) (given-to upper lead) (left-by low808)
+    (joined-by (held (loop (low way)))))
+  calm (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4)))) climb
+  (rewrite bounce (back-to first-bounce)) (rewrite way brought-home)
+  (rewrite shadow (back-to motif) (in-bar 1 turned-round) (in-bar 2 turned-round)
+    (in-bar 3 turned-round))
+  (rewrite drop the-finale (given-to upper lead)
+    (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
+  drop
+  (section 8 close 0.37 (over way)
+    (held (leave 4 (loop (low way))))
+    (upper (leave 4 (loop (far (free theme)))))))"##)] {
+        let p = piece_of("living", 0, page.into()).unwrap();
+        for v in p.versions.iter().filter(|v| v.phrase == "way") { eprintln!("WAY {name} bar {} {}", v.from + 1., v.text.split_whitespace().collect::<Vec<_>>().join(" ")); }
+        let w = no_version_follows_itself(&p);
+        eprintln!("RESULT {name}: {w:?}");
+        bad.push(format!("{name}: {w:?} WAYS {}", p.versions.iter().filter(|v| v.phrase == "way").map(|v| format!("[{} {}]", v.from + 1., v.text.split_whitespace().collect::<Vec<_>>().join(" "))).collect::<String>()));
+    }
+    panic!("SHOWN {}", bad.join("\nSHOWN "));
+}
