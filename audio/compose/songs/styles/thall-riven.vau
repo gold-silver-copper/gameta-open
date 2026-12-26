@@ -53,6 +53,9 @@
 ; ---- The rule that breaks it, and what is done to the rule ----
 (op a-breaking () here
   (pick '(then (hollow 2)) '(then (cut-short 2)) '(then (hollow 1) (cut-short 1)) '(then (cut-short 1) (shoved 2 1)) '(then (hollow 1) (widened 2 1))))
+; (A riff with fewer strokes is broken more slowly: there is less to miss.)
+(op a-crack () here (pick '(then (hollow 1)) '(then (cut-short 1)) '(then (hollow 1) (shoved 4 1)) '(then (cut-short 1) (widened 4 1))))
+(op riff-strokes (m k) here (if (< (count m) k) 0 (+ (strokes-from (nth m k) 1) (riff-strokes m (+ k 1)))))
 (op a-worse () here (pick '(and-then (shoved 2 1)) '(and-then (hollow 1)) '(and-then (widened 4 2)) '(and-then (widened 2 1))))
 (op the-worst () here (pick '(and-then (widened 1 2)) '(and-then (hollow 1)) '(and-then (widened 1 1))))
 ; (Every note with its length, so that an edit finds one.)
@@ -61,10 +64,11 @@
   (let way (pick '(chords (1 4 open) (6 2 open) (7 2 open)) '(chords (1 4 open) (4 2 open) (6 2 open))
                  '(chords (1 2 open) (6 2 open) (1 2 open) (4 2 open)) '(chords (1 4 open) (3 2 open) (4 2 open))
                  '(chords (1 2 open) (3 2 open) (6 2 open) (4 2 open))))
+  (let played-first (a-riff))
   '(phrases
-    (phrase first-riff ,(a-riff))
+    (phrase first-riff ,played-first)
     (phrase riff first-riff)
-    (phrase rule ,(a-breaking))
+    (phrase rule ,(if (< (riff-strokes played-first 1) 22) (a-crack) (a-breaking)))
     (phrase wall (bend ,(pick -1 -2 -2 1) (low (low riff))))
     ; (The low end is the riff's own roots, an octave down.)
     (phrase deep (roots (low wall)))
@@ -85,57 +89,49 @@
     (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(between -7 -3)) (room -6))
     (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -2 2)) (pan ,(pick 0.3 -0.3 0.2)) (room -7))))
 ; ---- Scenes ----
-; The riff is four bars and what is sung over it eight: `half` 2 is the
-; second half of that.
-(op half-of (half m) here (if (= half 2) '(skip 4 ,m) m))
-(op riven-plays (kind half) here
-  (let sung (half-of half 'line))
-  (let bed (half-of half 'way))
+(op riven-plays (kind) here
   (let all-in '(l (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep))))
-  (if (is kind 'alone) '(l (guitars (far (loop wall))) (held (far (loop (low ,bed)))))
-  (if (is kind 'heavy) '(l ,@all-in)
-  (if (is kind 'sung) '(l ,@all-in (held (loop (low ,bed))) (lead (loop ,sung)))
-  (if (is kind 'void) '(l (bass (loop drone)) (sub (loop drone)) (held (loop ,bed)) (keys (loop (arp 1/2 ,bed))) (lead (loop (far ,sung))))
-  (if (is kind 'climb) '(l (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop ,bed)) (keys (loop (arp 1/4 ,bed))))
-  (if (is kind 'bare) '(l (guitars (loud -3 (loop wall))) (keys (loop (arp 1/2 ,bed))) (held (loop (low ,bed))))
-  (if (is kind 'risen) '(l ,@all-in (held (loop (low ,bed))) (keys (loop (arp 1/4 ,bed))) (lead (loop ,sung)))
-  (if (is kind 'ruin) '(l ,@all-in (lead (loop (far ,sung))))
-    '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low ,bed))))))))))))))
-(op scene (kind role hot bars half made-of-it) here
-  '(section ,bars ,role ,hot (over ,(half-of half 'way)) ,@made-of-it ,@(riven-plays kind half)))
-(op with-edge (one edge) here '(,(called one) ,@one ,@edge))
-(op an-edge () here (pick '(l (out 2 drums)) '(l (breath 1)) '(l)))
+  (if (is kind 'alone) '(l (guitars (far (loop wall))) (held (far (loop (low way)))))
+  (if (is kind 'heavy) all-in
+  (if (is kind 'sung) '(l ,@all-in (held (loop (low way))) (lead (loop line)))
+  (if (is kind 'void) '(l (bass (loop drone)) (sub (loop drone)) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (far line))))
+  (if (is kind 'climb) '(l (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop way)) (keys (loop (arp 1/4 way))))
+  (if (is kind 'bare) '(l (guitars (loud -3 (loop wall))) (keys (loop (arp 1/2 way))) (held (loop (low way))))
+  (if (is kind 'risen) '(l ,@all-in (held (loop (low way))) (keys (loop (arp 1/4 way))) (lead (loop line)))
+  (if (is kind 'ruin) '(l ,@all-in (lead (loop (far line))))
+    '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))))))))))))
+; `becoming`: what is rewritten before it is played, or while it is.
+(op scene (kind role hot bars becoming) here
+  '(section ,bars ,role ,hot (over way) ,@becoming ,@(riven-plays kind)))
+(op an-edge () here (pick '(out 2 drums) '(breath 1) '(out 2 guitars)))
 ; ---- Its life ----
 ; Heard whole; broken scene by scene, now up the neck, now home; ruined; and
 ; there again.
-(op broken-more () here '(e (rewrite riff rule)))
-(op riven-shown (quick) here
-  (pick '(all ,(scene 'alone 'open 0.36 4 1 '(e)) ,(scene 'heavy 'full 0.86 8 1 '(e)))
-        '(all ,(scene 'void 'open 0.31 4 1 '(e)) ,(scene 'heavy 'full 0.85 8 1 '(e)))
-        '(all ,(scene 'heavy 'full 0.84 4 1 '(e)) ,(scene 'sung 'full 0.86 8 1 '(e)))))
-(op riven-away (up quick) here
-  '(all ,(scene 'sung 'full 0.9 4 1 '(e (rewrite way (carried ,up)) (rewrite riff (carried ,up) rule)))
-        ,(scene 'sung 'full 0.91 4 2 (broken-more))
-        ,@(if quick '(all ,(scene 'bare 'quiet 0.46 4 1 '(e (rewrite way (carried ,(- 0 up))) (rewrite riff (carried ,(- 0 up)) rule)))
-                          ,(scene 'heavy 'full 0.92 4 2 '(e (rewrite rule ,(a-worse)) (rewrite riff rule))))
-            '(all ,(scene 'heavy 'full 0.92 4 1 '(e (rewrite way (carried ,(- 0 up))) (rewrite riff (carried ,(- 0 up))) (rewrite rule ,(a-worse)) (rewrite riff rule)))))))
+(op riven-shown () here
+  (pick '(all ,(scene 'alone 'open 0.36 4 '(e)) ,(scene 'heavy 'full 0.86 8 '(e)))
+        '(all ,(scene 'void 'open 0.31 4 '(e)) ,(scene 'heavy 'full 0.85 8 '(e)))
+        '(all ,(scene 'heavy 'full 0.84 4 '(e)) ,(scene 'sung 'full 0.86 8 '(e)))))
+(op riven-home (up quick) here
+  (if quick
+    '(all ,(scene 'bare 'quiet 0.46 4 '(e (rewrite way (carried ,(- 0 up))) (rewrite riff (carried ,(- 0 up)) rule)))
+          ,(scene 'heavy 'full 0.92 4 '(e (rewrite rule ,(a-worse)) (rewrite riff rule))))
+    '(all ,(scene 'heavy 'full 0.92 4 '(e (rewrite way (carried ,(- 0 up))) (rewrite rule ,(a-worse)) (rewrite riff (carried ,(- 0 up)) rule))))))
 (op riven-fall () here
-  (pick '(all) '(all ,(scene 'void 'still 0.28 4 1 '(e (rewrite line (lifted 2)))))))
+  (pick '(all) '(all ,(scene 'void 'still 0.28 4 '(e (rewrite line (lifted 2)))))))
 (op sections (bpm meter) here
   (let quick (< 106 bpm))
   (let up (pick 3 3 4 2))
-  '(all ,@(riven-shown quick)
-        ,(scene 'sung 'full 0.87 4 1 (broken-more))
-        ,(scene 'sung 'full 0.88 4 2 (broken-more))
-        ,(scene 'void 'still 0.3 8 1 '(e (rewrite line (lifted ,(pick 2 -2)))))
-        ,(with-edge (scene 'climb 'rise 0.62 4 1 (broken-more)) (an-edge))
-        ,@(riven-away up quick)
+  '(all ,@(riven-shown)
+        ,(scene 'sung 'full 0.88 8 '(e (rewrite riff rule) (at 5 (rewrite riff rule))))
+        ,(scene 'void 'still 0.3 8 '(e (rewrite line (lifted ,(pick 2 -2)))))
+        ,(scene 'climb 'rise 0.62 4 '(e (rewrite riff rule) ,(an-edge)))
+        ,(scene 'sung 'full 0.91 8 '(e (rewrite way (carried ,up)) (rewrite riff (carried ,up) rule) (at 5 (rewrite riff rule))))
+        ,@(riven-home up quick)
         ,@(riven-fall)
-        ,(scene 'heavy 'full 0.95 4 1 '(e (rewrite hands (kept-on ,(pick 'china 'crash) "X---X---X---X---")) (rewrite rule ,(the-worst)) (rewrite riff (half-paced 4) rule)))
-        ,(scene 'ruin 'full 0.96 4 1 '(e (rewrite riff rule rung-out)))
-        ,(with-edge (scene 'ruin 'full 0.97 4 2 (broken-more)) '(l (breath 1)))
-        ,(scene 'risen 'full 0.99 8 1 '(e (rewrite line crowned) (rewrite riff (,(pick 'healed 'healed 'scarred) first-riff))))
-        ,(scene 'leaving 'close 0.24 4 1 '(e))))
+        ,(scene 'heavy 'full 0.95 4 '(e (rewrite hands (kept-on ,(pick 'china 'crash) "X---X---X---X---")) (rewrite rule ,(the-worst)) (rewrite riff (dragged 4) rule)))
+        ,(scene 'ruin 'full 0.97 8 '(e (rewrite riff rule rung-out) (at 5 (rewrite riff rule)) (breath 1)))
+        ,(scene 'risen 'full 0.99 8 '(e (rewrite line crowned) (rewrite riff (,(pick 'healed 'healed 'scarred) first-riff))))
+        ,(scene 'leaving 'close 0.24 4 '(e))))
 (op write () here
   (let bpm (a-tempo))
   '(page

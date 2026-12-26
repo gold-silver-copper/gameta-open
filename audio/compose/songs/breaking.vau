@@ -14,6 +14,7 @@
 ; ---- Reading a bar ----
 (op struck-there (one) here (if (is (called one) 'hole) 0 1))
 (op long-of (one) here (eval (nth one (if (struck-there one) 2 1)) here))
+(op fret-of (one) here (eval (nth one 1) here))
 (op strokes-from (b k) here
   (if (< (count b) k) 0 (+ (struck-there (nth b k)) (strokes-from b (+ k 1)))))
 (op as-long-as (one n) here
@@ -50,14 +51,17 @@
 (op stroke-gone (b i) here
   (if (< (strokes-from b 1) 2) b
     (whole-bar (item-by-item (vau (one k all) there (if (= k i) '(hole ,(long-of one)) one)) b))))
-; The stroke nearest beat three, where the snare is.
-(op middlemost (b k at-now best near-by) here
+; The stroke nearest beat three, where the snare is: but one anywhere else than
+; on the string the riff is at `home` on is longer kept, being what it is known by.
+(op middlemost (b k at-now best near-by home) here
   (if (< (count b) k) best
-    (middle-on b k at-now best near-by (if (struck-there (nth b k)) (if (< at-now 8) (- 8 at-now) (- at-now 8)) 99))))
-(op middle-on (b k at-now best near-by d) here
+    (middle-on b k at-now best near-by home (if (struck-there (nth b k)) (from-three (nth b k) at-now home) 99))))
+(op from-three (one at-now home) here
+  (+ (if (< at-now 8) (- 8 at-now) (- at-now 8)) (if (= home (fret-of one)) 0 5)))
+(op middle-on (b k at-now best near-by home d) here
   (if (< d near-by)
-    (middlemost b (+ k 1) (+ at-now (long-of (nth b k))) k d)
-    (middlemost b (+ k 1) (+ at-now (long-of (nth b k))) best near-by)))
+    (middlemost b (+ k 1) (+ at-now (long-of (nth b k))) k d home)
+    (middlemost b (+ k 1) (+ at-now (long-of (nth b k))) best near-by home)))
 (op last-stroke (b k) here (if (< k 2) 1 (if (struck-there (nth b k)) k (last-stroke b (- k 1)))))
 (op widest (b k best most) here
   (if (< (count b) k) best
@@ -66,7 +70,10 @@
 ; ---- The edits ----
 ; So many strokes fewer. The hole opens round the snare: what is nearest it is
 ; not struck.
-(op hollow (n m) here (out-of-fullest n (source m here) (vau (b) there (middlemost b 1 0 1 99))))
+(op hollow (n m) here
+  (let now-is (source m here))
+  (let home (fret-of (nth (nth now-is 1) 1)))
+  (out-of-fullest n now-is (vau (b) there (middlemost b 1 0 1 99 home))))
 ; It stops sooner.
 (op cut-short (n m) here (out-of-fullest n (source m here) (vau (b) there (last-stroke b (count b)))))
 ; What was widest gapes wider, and all after it comes later; what no longer
@@ -78,7 +85,7 @@
 (op shoved (nth-bars more m) here
   (bars-of nth-bars m (vau (b k) there (if (= k 1) b (whole-bar '(bar (hole ,more) ,@b))))))
 ; Half of the bar, at half its pace.
-(op half-paced (nth-bars m) here
+(op dragged (nth-bars m) here
   (bars-of nth-bars m (vau (b k) there
     (item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one)))) '(bar ,@(tidied b 1 8 0))))))
 ; The last stroke of it is not choked but let go.
