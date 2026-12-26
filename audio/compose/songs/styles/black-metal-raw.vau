@@ -10,7 +10,7 @@
 ; ---- The howl ----
 ; A bar that stands on `x`, leans on the note above and falls back.
 (op a-lean (kind x meter) here
-  (if (= kind 1) (if (< meter 1) '(tune (,x 3/2) (,(+ x 1) 1/2) (,x 2)) '(tune (,x 2) (,(+ x 1) 1) (,x 1)))
+  (if (= kind 1) (if (< meter 1) '(tune (,x 5/2) (,(+ x 1) 3/2)) '(tune (,x 2) (,(+ x 1) 1) (,x 1)))
   (if (= kind 2) '(tune (,x 3) (,(+ x 1) 1))
   (if (= kind 3) '(tune (,x 3/2) (,(+ x 1) 1/2) (,x 2))
     '(tune (,x 2) (,(+ x 1) 2))))))
@@ -19,12 +19,12 @@
   (let path (pick '(p 3 5 4 6 8) '(p 5 3 6 4 8) '(p 1 3 2 4 8) '(p 3 1 2 5 8) '(p 1 5 4 2 8) '(p 5 2 3 1 8) '(p 6 4 3 5 8) '(p 2 4 3 6 8)
                   '(p 4 6 5 3 8) '(p 4 1 2 5 8) '(p 3 1 0 2 5) '(p 1 3 0 2 5) '(p 2 0 3 1 5) '(p 6 3 4 1 8) '(p 5 1 3 6 8) '(p 3 6 5 2 8)))
   (let at-bar (vau (k) there (eval (nth path k) here)))
-  (let one (pick 1 2 3 4))
-  (let two (pick 3 1 4 2))
+  (let kinds (four-kinds (pick '(k 1 2 3) '(k 3 4 2) '(k 4 1 3) '(k 1 3 4) '(k 3 2 1) '(k 4 3 2))))
+  (let bar-of (vau (k) there (a-lean (eval (nth kinds k) here) (at-bar k) meter)))
   (let top (at-bar 5))
-  (let first (a-lean one (at-bar 1) meter))
-  (let second (a-lean two (at-bar 2) meter))
-  '(seq ,first ,second ,(a-lean one (at-bar 3) meter) ,(a-lean two (at-bar 4) meter) ,first ,second
+  (let first (bar-of 1))
+  (let second (bar-of 2))
+  '(seq ,first ,second ,(bar-of 3) ,(bar-of 4) ,first ,second
         ,(if (< meter 1) '(tune (,top 3/2) (,(- top 1) 1/2) (,(- top 3) 2)) (pick '(tune (,top 2) (,(- top 1) 1) (,(- top 3) 1)) '(tune (,top 3) (,(- top 3) 1))))
         (tune (1 4))))
 ; ---- The riff ----

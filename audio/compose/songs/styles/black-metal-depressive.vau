@@ -11,12 +11,12 @@
 ; A bar that stands on `x` and sighs. (In three only its first three beats
 ; are heard: what sighs, sighs before that.)
 (op a-sigh (kind x meter) here
-  (if (= kind 1) '(tune (,x 3) (,(- x 1) 1))
+  (if (= kind 1) (if (< meter 1) '(tune (,x 3/2) (,(- x 1) 5/2)) '(tune (,x 3) (,(- x 1) 1)))
   (if (= kind 2) '(tune (,x 2) (,(- x 1) 2))
   (if (= kind 3) (turning-bar x (+ x 1) meter)
-  (if (= kind 4) '(tune (,x 3) (,(- x 1) 1/2) (,(- x 2) 1/2))
-    '(tune (,x 5/2) (,(- x 1) 1/2) (,(- x 2) 1)))))))
-; It falls, sighing in two ways by turns; its second and third bars are where
+  (if (= kind 4) '(tune (,x ,(if (< meter 1) 2 3)) (,(- x 1) 1/2) (,(- x 2) ,(if (< meter 1) 3/2 1/2)))
+    (if (< meter 1) '(tune (,x 5/2) (,(- x 1) 3/2)) '(tune (,x 5/2) (,(- x 1) 1/2) (,(- x 2) 1))))))))
+; It falls, sighing in two ways or three; its second and third bars are where
 ; it falls from again, and that time it gets to the bottom.
 (op a-lament (meter) here
   (let path (pick '(p 8 6 4 2 3) '(p 8 6 4 6 3) '(p 8 5 3 5 5) '(p 7 5 3 5 3) '(p 9 7 5 3 3) '(p 9 7 5 2 3) '(p 8 6 3 5 5) '(p 8 5 2 4 3)
@@ -24,12 +24,12 @@
   ; (Where it falls from is the song's own; where it ends is home.)
   (let higher (pick 0 0 1 -1))
   (let at-bar (vau (k) there (+ (eval (nth path k) here) (if (< k 5) higher 0))))
-  (let one (pick 1 2 3 4 5))
-  (let two (pick 3 4 1 2 5))
-  (let second (a-sigh two (at-bar 2) meter))
-  (let third (a-sigh one (at-bar 3) meter))
-  '(seq ,(a-sigh one (at-bar 1) meter) ,second ,third ,(a-sigh two (at-bar 4) meter)
-        ,second ,third ,(a-sigh two (at-bar 5) meter) (tune (1 4))))
+  (let kinds (four-kinds (pick '(k 1 3 2) '(k 2 4 1) '(k 3 1 5) '(k 4 2 3) '(k 5 1 3) '(k 2 5 3) '(k 1 5 4))))
+  (let bar-of (vau (k x) there (a-sigh (eval (nth kinds k) here) x meter)))
+  (let second (bar-of 2 (at-bar 2)))
+  (let third (bar-of 3 (at-bar 3)))
+  '(seq ,(bar-of 1 (at-bar 1)) ,second ,third ,(bar-of 4 (at-bar 4))
+        ,second ,third ,(bar-of 4 (at-bar 5)) (tune (1 4))))
 ; ---- Forgetting ----
 ; A bar with only the note it stands on; and every other bar gone, the one
 ; before it held.

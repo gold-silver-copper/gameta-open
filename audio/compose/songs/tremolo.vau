@@ -53,6 +53,11 @@
 ; (In three the turn is quicker: there are only three beats of it.)
 (op turning-bar (x near-it meter) here
   (if (< meter 1) '(tune (,x 3/2) (,near-it 1/2) (,x 2)) '(tune (,x 1) (,near-it 1) (,x 2))))
+; What kind each of the first four bars is: of three kinds, in an order that
+; is the song's own (two by turns are only one way of it).
+(op four-kinds (kinds) here
+  (let order (pick '(o 1 2 1 2) '(o 1 1 2 1) '(o 1 2 1 3) '(o 1 1 1 2) '(o 1 2 2 3) '(o 1 2 3 1) '(o 1 1 2 3) '(o 1 2 3 2)))
+  '(k ,@(each k 4 (eval (nth kinds (eval (nth order k) here)) here))))
 ; Its second half further up, all of it together; where it is at the top
 ; already, down instead.
 (op raised (by m) here

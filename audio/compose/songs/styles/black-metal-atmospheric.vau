@@ -9,11 +9,13 @@
 ; is picked faster and slower, and the blast with it.
 (use "tremolo")
 ; ---- The tune ----
+; (In three only its first three beats are heard.)
 (op a-long-bar (kind x y top meter) here
   (if (= kind 1) '(tune (,x 4))
-  (if (= kind 2) '(tune (,x 3) (,(beside x y) 1))
+  (if (= kind 2) (if (< meter 1) '(tune (,x 2) (,(beside x y) 2)) '(tune (,x 3) (,(beside x y) 1)))
   (if (< kind 5) (turning-bar x (if (= kind 4) (- x 1) (if (< (+ x 1) top) (+ x 1) (- x 1))) meter)
-    '(tune (,x 3) (,(beside x y) 1/2) (,(if (= (beside x y) y) x (beside (beside x y) y)) 1/2))))))
+    (if (< meter 1) '(tune (,x 5/2) (,(beside x y) 3/2))
+      '(tune (,x 3) (,(beside x y) 1/2) (,(if (= (beside x y) y) x (beside (beside x y) y)) 1/2)))))))
 ; Four bars that ask; the first two again, the one top, and home. (Two bars
 ; that share a chord stand on notes that share one.)
 (op a-long-tune (meter) here
@@ -21,13 +23,12 @@
                  '(p 3 6 5 2 8) '(p 3 5 7 4 8) '(p 1 4 3 5 8) '(p 2 4 5 3 8) '(p 6 4 3 5 8) '(p 1 3 6 4 8) '(p 3 1 4 6 8) '(p 5 2 3 6 8)
                  '(p 1 3 4 2 5) '(p 3 1 2 4 5) '(p 1 3 2 4 5) '(p 2 4 3 1 5) '(p 0 2 1 3 5) '(p 4 2 3 1 5)))
   (let at-bar (vau (k) there (eval (nth arc k) here)))
-  ; (In three there is room for another note only after a long one.)
-  (let one (if (< meter 1) 1 (pick 1 2 3 4 2)))
-  (let two (pick 3 4 5 3))
+  (let kinds (four-kinds (pick '(k 2 3 1) '(k 3 5 2) '(k 5 4 2) '(k 4 1 5) '(k 3 2 5) '(k 2 5 4) '(k 5 2 3))))
+  (let bar-of (vau (k y) there (a-long-bar (eval (nth kinds k) here) (at-bar k) (at-bar y) top meter)))
   (let top (at-bar 5))
-  (let first (a-long-bar one (at-bar 1) (at-bar 2) top meter))
-  (let second (a-long-bar two (at-bar 2) (at-bar 3) top meter))
-  '(seq ,first ,second ,(a-long-bar one (at-bar 3) (at-bar 4) top meter) ,(a-long-bar two (at-bar 4) (at-bar 1) top meter)
+  (let first (bar-of 1 2))
+  (let second (bar-of 2 3))
+  '(seq ,first ,second ,(bar-of 3 4) ,(bar-of 4 1)
         ,first ,second ,(pick '(tune (,top 3) (,(- top 3) 1)) (if (< meter 1) '(tune (,top 3/2) (,(- top 1) 1/2) (,(- top 3) 2)) '(tune (,top 2) (,(- top 1) 1) (,(- top 3) 1)))) (tune (1 4))))
 ; ---- What becomes of it ----
 ; On its way: what is held at the end of a bar steps towards the next; where
@@ -69,7 +70,7 @@
     (bass bassgtr (level ,(between 3 5)))
     (bow ,low-voice (level ,(between 1 4)) (room ,(between -12 -4)))
     (upper ,high-voice (level ,(between -1 2)) (pan ,(pick 0 0.05 -0.05)) (room -6))
-    ,(a-pad (hire 'pipe-pad 'trombone 'dark-pads 'air-pads 'choir-pads 'darkpad) (between -6 -2))))
+    ,(a-pad (hire 'pipe-pad 'trombone 'dark-pads 'air-pads 'choir-pads 'darkpad 'trombone) (between -6 -2))))
 ; Somewhere else, all of it: under itself, its end first, or lower.
 (op a-far-shore () here
   (pick '(l turned-under) '(l halves-traded (moved-by -2)) '(l (moved-by -3)) '(l turned-under halves-traded) '(l halves-traded) '(l (moved-by -2))))
@@ -161,7 +162,7 @@
           drifting
           (rewrite wrist quickened) ,blasting
           wave
-          (rewrite theme worn (moved-by 1)) ,refit (rewrite wrist slackened)
+          (rewrite theme worn (moved-by -4)) ,refit (rewrite wrist slackened)
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it
           ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.05) (joined-by ,bowed))
@@ -177,7 +178,7 @@
           drifting
           ,blasting ,across-it (rewrite swell (and-then grown)) (rewrite wave (hotter 0.03) (joined-by ,bowed))
           wave
-          (rewrite theme worn (moved-by 2)) ,refit
+          (rewrite theme worn (moved-by -4)) ,refit
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit
           ,swaying-on drifting
@@ -204,7 +205,7 @@
           wave
           (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it ,blasting (rewrite swell (and-then grown)) (rewrite wave (hotter 0.03) (joined-by ,bowed))
           wave
-          (rewrite theme (back-to motif) worn (moved-by 2)) ,refit (rewrite wrist slackened)
+          (rewrite theme (back-to motif) worn (moved-by -4)) ,refit (rewrite wrist slackened)
           air
           ,@under-home ,swaying-on
           drifting
@@ -217,7 +218,7 @@
           (rewrite theme (back-to motif) grown) ,refit (rewrite wrist quickened) ,blasting
           ,gathering
           wave
-          (rewrite theme worn (moved-by 2)) ,refit
+          (rewrite theme worn (moved-by -4)) ,refit
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.04) (joined-by ,bowed))
           wave
