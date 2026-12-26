@@ -943,6 +943,63 @@ fn cmd_compare(ref_path: &str, ours_path: &str) {
     );
 }
 
+/// Scratch: each guitar part of the songs as its strings give it and as its rig
+/// does, 10 s from the first hard section, one take, mono f32.
+fn cmd_parts() {
+    use compose::pattern::score::Part;
+    for (genre, style, n) in [
+        ("thall", "void", 1), ("thall", "doom", 1), ("thall", "deathcore", 1), ("thall", "deathcore", 2),
+        ("thall", "melodeath", 1), ("black metal", "raw", 1), ("black metal", "atmospheric", 1),
+        ("black metal", "depressive", 1), ("black metal", "raw", 2), ("black metal", "atmospheric", 2),
+        ("thall", "melodeath", 2), ("thall", "doom", 2),
+    ] {
+        let page = vau::page_as(genre, style, n).expect("page_as");
+        let song = vau::song("song", &page, vau::shelf).expect("song");
+        let score = vau::play::score(&song).expect("score").0;
+        let hard = (score.chart.sections.iter()).find(|s| s.role == ScoreRole::Hard).map_or(0.0, |s| s.span.from().to_f64());
+        let bpm = score.chart.bpm.get();
+        let from = frame(hard, bpm, RATE_F);
+        for (k, (name, part)) in score.parts().iter().enumerate() {
+            let Part::Guitars(g) = part else { continue };
+            let kind = song.players.iter().find(|p| *p.name == **name).map_or("", |p| match p.instrument {
+                vau::play::Instrument::Sound(compose::pattern::tower::genre::Sound::Guitar(g)) => g.name, _ => "" });
+            let pool = g.guitar.strings.map_or(16, usize::from);
+            let d = dsp::Guitar::for_node(RATE_F, g.guitar.patch, g.guitar.lowest, g.guitar.seed, pool);
+            let mut d = if g.guitar.strings.is_none() { d.as_keys() } else { d };
+            let mut rig = g.guitar.patch.voicing.map(|v| dsp::guitar::rig(RATE_F, v));
+            let mut ev: Vec<(usize, u64, bool)> = Vec::new();
+            for (i, x) in g.notes.iter().enumerate() {
+                let (a, b) = (frame(x.at.to_f64(), bpm, RATE_F), frame(x.at.to_f64() + x.len.to_f64(), bpm, RATE_F));
+                if a + 1000 >= from && a < from + 10 * RATE as usize { ev.push((a, i as u64, true)); ev.push((b, i as u64, false)); }
+            }
+            if ev.len() < 12 { continue }
+            ev.sort_by_key(|e| (e.0, e.2));
+            let (mut dry, mut amp, mut next) = (Vec::new(), Vec::new(), 0);
+            for t in from.saturating_sub(1000)..from + 10 * RATE as usize {
+                while let Some(&(at, i, on)) = ev.get(next).filter(|e| e.0 <= t) {
+                    let _ = at;
+                    if on {
+                        let x = &g.notes[i as usize];
+                        let hold = ((x.len.to_f64()) * 240.0 / bpm * f64::from(RATE)) as u64;
+                        d.start(i + 1, x.v.touch, (dsp::hz(x.v.pitch.get() as f32), x.v.vel.get()), hold.max(1), false, 0);
+                    } else { d.release(i + 1); }
+                    next += 1;
+                }
+                let x = d.run_takes()[0];
+                dry.push(x);
+                amp.push(rig.as_mut().map_or(x, |r| r.run(x)));
+            }
+            let tag = format!("{}-{style}-{n}_{k}_{}", genre.replace(' ', "-"), kind.replace(' ', "-"));
+            for (what, x) in [("dry", &dry), ("amp", &amp)] {
+                let bytes: Vec<u8> = x.iter().flat_map(|v| v.to_le_bytes()).collect();
+                std::fs::write(format!("{tag}_{what}.f32"), bytes).unwrap();
+            }
+            let trem = g.notes.iter().filter(|x| x.v.touch == dsp::Touch::Tremolo).count();
+            println!("PART {tag} notes {} tremolo {trem} contact {}", g.notes.len(), g.guitar.patch.contact);
+        }
+    }
+}
+
 /// Scratch: every guitar reviewed, songs whole, and their guitars alone.
 fn cmd_guitars() {
     for name in [
@@ -1022,6 +1079,7 @@ fn main() {
     match pos.as_slice() {
         ["list"] => cmd_list(),
         ["guitars"] => cmd_guitars(),
+        ["parts"] => cmd_parts(),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
             let n: u64 = n.parse().expect("song number");
