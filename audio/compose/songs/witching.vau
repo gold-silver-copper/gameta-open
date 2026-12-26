@@ -49,6 +49,19 @@
   (let sung (written-out what here))
   (item-by-item (vau (b k all) there (if (= k which) (nth sung k) b)) (written-out m here)))
 (op hushed (m) here '(tune (- 4)))
+; Whether nothing of it is left to take off.
+(op bare-already (m) here
+  (let m (written-out m here))
+  (is (bare m) (item-by-item (vau (b k all) there (written-out b here)) m)))
+; An 808 three octaves down, and some who sing a tune one down, end at the C
+; under home: so many half steps under it as the key lies over C. A bar that goes
+; further is an octave up, all of it. (Two steps under home are `two` half steps:
+; five, but six in locrian.)
+(op over-its-floor (two m) here
+  (item-by-item (vau (b k all) there (if (< (the key here) (goes-under b two here)) (moved-by 7 b) b)) (written-out m here)))
+(op goes-under (bar two there) here
+  (let steps (reaches '(seq ,bar) -1 there))
+  (if (< steps 0) 0 (eval (nth '(half-steps 2 4 ,two 7 9 11 12) (+ steps 1)) here)))
 ; The feet are wherever that line strikes, but where the clap is.
 (op under-feet ('line) here
   (let m (written-out line here))

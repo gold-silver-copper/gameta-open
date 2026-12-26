@@ -122,7 +122,7 @@
       ,@(chords-if (sung-in-it (nth order 3)) at-home shade)
       (rewrite toll (back-to first-toll))
       (rewrite slab sunk-tape)
-      (rewrite shadow (against way) (moved 0))
+      (rewrite shadow (against way) (moved 0) (over-its-floor 6))
       (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))))
       (rewrite slam the-finale ,@coming-home (joined-by (upper (loop (low (free shadow))))) (joined-by (hats (loop hat-bars))) ,@(pick '(l) '(l (stopping drums))))
       slam

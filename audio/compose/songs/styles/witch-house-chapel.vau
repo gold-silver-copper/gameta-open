@@ -49,6 +49,8 @@
   ; Whether its chords are others, in the bars that are heard of it.
   (let moving-there '(m ,@(each i 4 (if (sung-there i) (< (alike at-home (way-of '(e ,(aside-at i))) long) long) 0))))
   (let moves (vau (i) there (eval (nth moving-there i) here)))
+  ; (A hymn that is bare already is held.)
+  (let at-last (if (bare-already hymn) 'droned 'bare))
   (let gap (vau (i) there
     (if (sung-there i) '(l (rewrite theme (back-to motif) ,(aside-at i)) ,@(if (moves i) '(l (rewrite way (gloom theme ,shade))) '(l)) crypt-room)
       (if (is-gap gaps i) '(l toll-room) '(l)))))
@@ -61,7 +63,7 @@
     '(l ,@(gap k)
         ,@(if (= (lost-at k) 4) '(l) '(l (rewrite theme (back-to motif) ,@(gone (lost-at k)))))
         ,@(mended k)
-        (rewrite buried ,@(if (= (lost-at k) 4) '(l (back-to motif)) '(l (back-to grave) ,@(each i (lost-at k) '(taking motif ,(nth order i))))))
+        (rewrite buried ,@(if (= (lost-at k) 4) '(l (back-to motif) (over-its-floor 5)) '(l (back-to grave) ,@(each i (lost-at k) '(taking motif ,(nth order i))) (over-its-floor 5))))
         (rewrite nave (hotter 0.03)
           ,@(if (= (lost-at k) 4) '(l (left-by lead) (left-by alto) (left-by upper))
               (if (= k 1) (pick '(l) '(l (joined-by ,first-guest)))
@@ -114,14 +116,14 @@
       ; It is whole, and against itself.
       (rewrite theme (back-to motif)) ,@(mended 4)
       (rewrite shadow (against way) (moved 0))
-      (rewrite buried (back-to grave) (taking motif 1))
+      (rewrite buried (back-to grave) (taking motif 1) (over-its-floor 5))
       (rewrite nave the-finale (left-by out) ,@(if (= (lost-at 3) 4) (each k 2 '(joined-by ,(nth choir k))) '(l)) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bell-line))
       nave
       (rewrite way grounded)
       ,@(pick
-        '(l (rewrite theme bare) (section 8 close ,(about 0.29) (over way) (organ (leave 4 (loop (low way)))) (lead (leave 4 (loop (low (free theme)))))))
+        '(l (rewrite theme ,at-last) (section 8 close ,(about 0.29) (over way) (organ (leave 4 (loop (low way)))) (lead (leave 4 (loop (low (free theme)))))))
         '(l (section 4 close ,(about 0.36) (over way) ,organ-line ,bell-line ,@choir))
         '(l (section 4 close ,(about 0.68) (over way) ,organ-line ,@blow ,@choir))
         '(l (section 4 close ,(about 0.22) (over way) (organ (leave 4 (loop (low way))))))
-        '(l (rewrite theme bare) (section 4 close ,(about 0.33) (over way) ,organ-line (low808 (take 1 (low (low (low (free grave)))))) (lead (leave 4 (loop (low (free theme)))))))
-        '(l (rewrite theme bare) (section 8 close ,(about 0.39) (over way) ,organ-line ,bell-line (alto (leave 4 (loop (transpose -5 (low (free theme)))))) (lead (leave 4 (loop (low (free theme)))))))))))
+        '(l (rewrite theme ,at-last) (section 4 close ,(about 0.33) (over way) ,organ-line (low808 (take 1 (low (low (low (free grave)))))) (lead (leave 4 (loop (low (free theme)))))))
+        '(l (rewrite theme ,at-last) (section 8 close ,(about 0.39) (over way) ,organ-line ,bell-line (alto (leave 4 (loop (transpose -5 (low (free theme)))))) (lead (leave 4 (loop (low (free theme)))))))))))

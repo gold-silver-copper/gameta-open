@@ -114,7 +114,7 @@
       ,@(chords-if (way-of (nth order 3)) at-home shade)
       (rewrite gaps (back-to first-gaps))
       (rewrite tape (back-to (crush 12 1 (reel ,bpm 0.3 (lead (low (free theme)))))))
-      (rewrite shadow (against way) (moved 0))
+      (rewrite shadow (against way) (moved 0) (over-its-floor 6))
       (rewrite wreck the-finale (left-by out) ,@(if (is (nth order 3) 'blows) '(l (joined-by ,tape-line)) (if (is (nth order 3) 'stray) '(l (given-to upper lead)) '(l))) (joined-by (upper (loop (low (free shadow))))))
       wreck
       (rewrite way grounded)
