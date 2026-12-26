@@ -58,14 +58,23 @@ pub enum What {
     Out(Rc<[Rc<str>]>),
     /// Between two sections: what these struck last is held on.
     Over(Rc<[Rc<str>]>),
-    /// Its player comes out of nothing, louder and louder.
-    Grows,
-    /// Its player is still in the section before.
-    Lingers,
+    /// While this lasts its player joins two sections.
+    Joins(Joint),
     /// A section of the song, `heat` its energy.
     Section { role: Rc<str>, heat: f32 },
     /// The chord a section stands on from here (its own time is not used).
     Stands(super::ground::Chord),
+}
+
+/// How a player joins two sections.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joint {
+    /// There before the line already.
+    Early,
+    /// The same, out of nothing, louder and louder.
+    Grown,
+    /// Still in the section before.
+    Late,
 }
 
 /// What is on a reel: told from another by its own text.

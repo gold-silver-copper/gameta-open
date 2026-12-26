@@ -2,7 +2,7 @@
 //! plays.
 
 use super::eval::{Eval, Here, R, Value, changed, refused};
-use super::music::{Air, Event, Music, Taken, What};
+use super::music::{Air, Event, Joint, Music, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Form, Node};
 use super::tape::{self, How};
@@ -1018,8 +1018,7 @@ pub(super) fn scored(
         }
         own.sort_by_key(|e| e.at);
         let marks: Vec<Event>;
-        (marks, own) =
-            (own.into_iter()).partition(|e| matches!(e.what, What::Grows | What::Lingers));
+        (marks, own) = (own.into_iter()).partition(|e| matches!(e.what, What::Joins(_)));
         if own.is_empty() {
             said.push(format!("{}: {} never plays", p.at, p.name));
             continue;
@@ -1383,8 +1382,17 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
     let bar_sec = 240.0 / f64::from(song.bpm.max(1));
     let mut power = vec![0.0f64; plan.sections.len()];
 
+    // (Who only joins it to the next is no measure of how loud a section is.)
+    let joins: Vec<(&Event, Q)> = (song.music.events.iter())
+        .filter(|e| matches!(e.what, What::Joins(_)))
+        .filter_map(|e| Some((e, e.at.plus(e.len).ok()?)))
+        .collect();
+    let joining = |e: &Event| {
+        let own = |j: &(&Event, Q)| j.0.part == e.part && j.0.at <= e.at && e.at < j.1;
+        joins.iter().any(own)
+    };
     for e in &song.music.events {
-        if hushed.iter().any(|h| h.holds(e.at)) {
+        if hushed.iter().any(|h| h.holds(e.at)) || joining(e) {
             continue;
         }
         let (Some(&(pl, said)), Some(at)) = (
@@ -1555,7 +1563,7 @@ impl Ride {
     ) -> Result<Ride, Refused> {
         let s = &plan.sections;
         let mut lingers = Vec::new();
-        for m in marks.iter().filter(|m| m.what == What::Lingers) {
+        for m in marks.iter().filter(|m| m.what == What::Joins(Joint::Late)) {
             lingers.push(Span::new(m.at, m.at.plus(m.len)?)?);
         }
         // Where they first play in each section they play in.
@@ -1638,7 +1646,7 @@ impl Ride {
             stopped.to(h.to(), 0.0);
             level = both(&level, &stopped.line()?, |a, b| a + b)?;
         }
-        for m in marks.iter().filter(|m| m.what == What::Grows) {
+        for m in marks.iter().filter(|m| m.what == What::Joins(Joint::Grown)) {
             let mut grown = Knots::default();
             if m.at > Q::ZERO {
                 grown.to(m.at.minus(EDGE.min(m.at))?, 0.0);
@@ -2362,8 +2370,7 @@ fn played(
             | What::Hush
             | What::Out(_)
             | What::Over(_)
-            | What::Grows
-            | What::Lingers
+            | What::Joins(_)
             | What::Section { .. }
             | What::Stands(_) => {}
         }

@@ -8,7 +8,7 @@
 
 use super::eval::{Eval, Here, R, Value, changed, disowned, refused, version_of};
 use super::ground::Chord;
-use super::music::{Event, Music, Pull, What};
+use super::music::{Event, Joint, Music, Pull, What};
 use super::prims::{bars, before_the_end};
 use super::read::Node;
 use crate::pattern::time::{Q, Refused};
@@ -112,11 +112,10 @@ pub(super) fn leading_in(
         let mut out = Music::default();
         out.over(&piece, from)?;
         out.len = Default::default();
-        if grows {
-            for (who, _) in given(&out.events)? {
-                out.events
-                    .push(mark(call, Some(who), from, back, What::Grows));
-            }
+        let how = if grows { Joint::Grown } else { Joint::Early };
+        for (who, _) in given(&out.events)? {
+            out.events
+                .push(mark(call, Some(who), from, back, What::Joins(how)));
         }
         Ok(out)
     };
@@ -135,7 +134,7 @@ pub(super) fn overhanging(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -
         out.events.retain(|e| sounds(e) || turns(e));
         for (who, (_, to)) in given(&out.events)? {
             out.events
-                .push(mark(call, Some(who), Q::ZERO, to, What::Lingers));
+                .push(mark(call, Some(who), Q::ZERO, to, What::Joins(Joint::Late)));
         }
         out.len = Default::default();
         Ok(out)

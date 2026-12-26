@@ -250,8 +250,7 @@ pub fn perform(
             | What::Turn { .. }
             | What::Out(_)
             | What::Over(_)
-            | What::Grows
-            | What::Lingers => {}
+            | What::Joins(_) => {}
         }
     }
 

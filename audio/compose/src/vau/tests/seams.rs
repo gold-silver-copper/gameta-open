@@ -41,7 +41,7 @@ fn heard(s: &play::Song) -> std::collections::BTreeSet<(i64, String, String)> {
         let who = e.part.as_deref().unwrap_or("-").to_owned();
         let end = e.at.plus(e.len).unwrap();
         let what = match &e.what {
-            What::Section { .. } | What::Stands(_) | What::Grows | What::Lingers => continue,
+            What::Section { .. } | What::Stands(_) | What::Joins(_) => continue,
             What::Note { pitch, .. } => {
                 all.insert((step(e.at), who.clone(), "struck".to_owned()));
                 format!("{pitch}")

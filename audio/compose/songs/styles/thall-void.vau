@@ -169,7 +169,7 @@
   (let first-scene (void-opens))
   (let goes (with-rests (void-ways (if (* quick (is (called (nth first-scene 5)) (quote keys))) '(s opening climb) '(s opening)) figure said way-out quick) '(hard peak ruin) (if (< bpm 100) 1 2) (pick 'air 'near)))
   ; (The close that is the homecoming has all of the riff before its last blow.)
-  (let long (if (= meter 1) 8 (if (odd-fours goes '(fours climb near missing feet-alone ,@(if (= air-long 4) '(f air) '(f)))) (if (= figure 4) 12 4) 8)))
+  (let long (if (= meter 1) 8 (if (odd-fours goes '(fours opening climb near missing feet-alone ,@(if (= air-long 4) '(f air) '(f)))) (if (= figure 4) 12 4) 8)))
   '(page
     ; void: a riff that is broken, and what was missing
     ,@(in-its-octave who '(p

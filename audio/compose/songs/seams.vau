@@ -50,18 +50,26 @@
        ,(upbeat-of (line-of new singer here) (sung-word (line-of new singer here) '(all theme shadow reply motif) 1) beats here)))
     '(par)))
 (op upbeat-of (line-said word beats there) here
-  (let sung (sung-first (source word there) there))
-  (put-for word '(tune ,@(if (count sung) (backwards-into sung (* 2 beats)) '(none (- ,beats)))) line-said))
+  (let bars-of (written-out (source word there) there))
+  (let sung (sung-from bars-of 1 there))
+  (put-for word (wrapped-as (nth bars-of 1) '(tune ,@(if (count sung) (backwards-into sung (* 2 beats)) '(none (- ,beats)))) there) line-said))
+; A bar can stand in something that is done to it, `(fallen (tune ...))`: the
+; tune in it, and another in its place.
+(op tune-in (bar there) here
+  (let bar (written-out bar there))
+  (if (is (called bar) 'tune) bar (tune-in (nth bar 1) there)))
+(op wrapped-as (bar new there) here
+  (let bar (written-out bar there))
+  (if (is (called bar) 'tune) new '(,(called bar) ,(wrapped-as (nth bar 1) new there))))
 ; Which of these words is said in a line.
 (op sung-word (m words k) here
   (if (< k (count words)) (if (says-it m (nth words k)) (nth words k) (sung-word m words (+ k 1))) (nth words k)))
 (op says-it (m word) here
   (if (count m) (eval '(+ 0 ,@(each k (count m) (says-it (nth m k) word))) here) (is m word)))
 ; All it sings, without the rests.
-(op sung-first (m there) here (sung-from (written-out m there) 1 there))
 (op sung-from (bars-of k there) here
   (if (< (count bars-of) k) '(sung)
-    '(sung ,@(only-from (written-out (nth bars-of k) there) 1) ,@(sung-from bars-of (+ k 1) there))))
+    '(sung ,@(only-from (tune-in (nth bars-of k) there) 1) ,@(sung-from bars-of (+ k 1) there))))
 (op only-from (bar k) here
   (if (< (count bar) k) '(sung) (if (note-rests (nth bar k)) (only-from bar (+ k 1)) '(sung ,(nth bar k) ,@(only-from bar (+ k 1))))))
 (op backwards-into (sung many) here
