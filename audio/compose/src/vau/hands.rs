@@ -63,7 +63,7 @@ impl Manner {
                 S::Pipes
                 | S::PipePad
                 | S::Choir(_)
-                | S::Bowed(_)
+                | S::BowedLow
                 | S::Violin
                 | S::Viola
                 | S::Cello
