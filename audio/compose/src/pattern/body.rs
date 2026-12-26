@@ -337,12 +337,12 @@ fn sane(loud: f64) -> f64 {
 }
 
 /// What a kick on the one of a bar is worth over its own loudness: it is
-/// kept before its neighbours are, in any metre.
-pub const DOWNBEAT: u64 = 100_000;
+/// kept before its neighbours (including mid-bar band chugs), in any metre.
+pub const DOWNBEAT: u64 = 1_000_000;
 
-/// What a kick at a scene entrance or band slam is worth over its own
-/// loudness: the last kick to go, beside the backbeat.
-pub const ANCHOR: u64 = 1_000_000;
+/// What a kick at a scene entrance or band slam is worth on top of its own
+/// loudness (and on top of [`DOWNBEAT`] when it falls on the one).
+pub const ANCHOR: u64 = 100_000;
 
 /// What a stroke is worth to a bar of `bar` sixteenths: what is lost when it
 /// is left out. It goes as the stroke's energy, so the softest goes first; a
