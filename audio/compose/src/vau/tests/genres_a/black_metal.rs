@@ -564,3 +564,56 @@ fn a_lament_that_only_the_page_forgets_is_caught() {
         assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
     }
 }
+
+/// Every time what is forgotten moves on, it is heard before it moves again:
+/// how often it does in a song, and where nobody hears of it.
+fn forgets_aloud(p: &Piece) -> (usize, Vec<String>) {
+    const FURTHER: &str = "(rewrite loss further)";
+    let mut at: Vec<f64> = (p.versions.iter())
+        .filter(|v| v.phrase == "loss")
+        .map(|v| v.from)
+        .collect();
+    at.push(p.score.chart.end.to_f64());
+    let (mut of, mut unheard) = (0, Vec::new());
+    for (from, _) in p.page.match_indices(FURTHER) {
+        let mut less = p.page.clone();
+        less.replace_range(from..from + FURTHER.len(), "");
+        let less = piece_of("black metal", 0, less).unwrap();
+        let there = |p: &Piece| -> Vec<Beat> {
+            let on = |b: &&Beat| b.at >= at[of] - 0.05 && b.at < at[of + 1] - 0.05;
+            p.beats.iter().filter(on).cloned().collect()
+        };
+        if there(p) == there(&less) {
+            unheard.push(format!("bar {}: {FURTHER}", at[of] + 1.0));
+        }
+        of += 1;
+    }
+    assert_eq!(of + 1, at.len(), "an edit of `loss` that is not `further`");
+    (of, unheard)
+}
+
+#[test]
+fn a_lament_is_heard_to_forget_each_time() {
+    // (Both had one that only the page knew of.)
+    let mut wrong = Vec::new();
+    for n in [93_062, 93_068].into_iter().chain(FORTY) {
+        let page = page_as("black metal", "depressive", n).unwrap();
+        let (of, unheard) = forgets_aloud(&piece_of("black metal", 0, page).unwrap());
+        println!("{n}: {of} times further, {} unheard", unheard.len());
+        assert!(of > 0, "{n}: it never moves on");
+        wrong.extend(unheard.into_iter().map(|w| format!("{n}: {w}")));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // One cut to four bars where what is forgotten lies past them is caught.
+    let deaf = (FORTY.map(|n| page_as("black metal", "depressive", n).unwrap())).any(|page| {
+        let other = page.replacen(
+            "(rewrite loss further)",
+            "(rewrite loss further) (rewrite loss further)",
+            1,
+        );
+        !forgets_aloud(&piece_of("black metal", 0, other).unwrap())
+            .1
+            .is_empty()
+    });
+    assert!(deaf, "an edit undone at once is not noticed");
+}
