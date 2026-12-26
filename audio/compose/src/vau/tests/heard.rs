@@ -33,7 +33,7 @@ impl Heard {
         Self::read(super::super::page(genre, n).unwrap())
     }
 
-    fn read(page: String) -> Self {
+    pub fn read(page: String) -> Self {
         let song = as_written("page", &page, shelf).unwrap_or_else(|f| panic!("{f}"));
         Self {
             scenes: scenes_of(&song, &page),
@@ -236,6 +236,28 @@ impl Heard {
 }
 
 impl Heard {
+    /// How many of its scenes go on just as the one before: the same players,
+    /// notes and strokes, for as long as both last.
+    pub fn goes_on(&self) -> usize {
+        let played = |s: &Scene, bars: f64| -> Vec<(i64, &str, String)> {
+            let (from, _) = self.span(s);
+            let mut all: Vec<_> = (self.beats.iter())
+                .filter(|b| from <= b.at && b.at < from + bars * self.keep())
+                .map(|b| {
+                    let at = ((b.at - from) * BAR).round() as i64;
+                    (at, b.who.as_str(), format!("{:?}", b.what))
+                })
+                .collect();
+            all.sort();
+            all
+        };
+        let same = |w: &&[Scene]| {
+            let bars = w[0].bars.min(w[1].bars);
+            played(&w[0], bars) == played(&w[1], bars)
+        };
+        self.scenes.windows(2).filter(same).count()
+    }
+
     /// Whether it goes anywhere but home, in its chords or its tune, and
     /// whether it is home again after.
     pub fn goes(&self) -> (bool, bool) {
