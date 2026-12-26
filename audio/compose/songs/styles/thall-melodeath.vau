@@ -85,7 +85,7 @@
     (phrase figure ,(pick '(arp 1/4 way) '(arp 1/2 way) '(phase 7 16 0 way)))
     (phrase verse (section 8 full ,(about 0.82) (over way) (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) ,@(maybe (keys (loop figure))) (at 5 (rewrite riff rule))))
     (phrase chorus (section 8 full ,(about 0.88) (over way) (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (twin (loop (free harmony)))))
-    (phrase calm (section 8 still ,(about 0.3) (over way) (keys (loop figure)) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way)))))))))
+    (phrase calm (section 8 still ,(about 0.3) (over way) (keys (loop figure)) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way))))))) ,@(thall-edge keys)))
     (song ,(a-name)
       (style ,style)
       (bpm ,(a-tempo))

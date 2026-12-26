@@ -90,7 +90,7 @@
     (phrase stomp (par (loop (stomped riff)) (loop hands)))
     (phrase weight (section 8 full ,(about 0.85) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) ,@(maybe (held (loop (low way)))) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
     ,@(if (said-in goes 'alone) '(p (phrase alone (section 4 quiet ,(about 0.42) (over way) (guitars (loud -4 (loop wall))) ,@(maybe (held (far (loop (low way)))))))) '(p))
-    (phrase still (section 4 still ,(about 0.28) (over way) (held (loop ,(pick 'way '(low way)))) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way)))))))))
+    (phrase still (section 4 still ,(about 0.28) (over way) (held (loop ,(pick 'way '(low way)))) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way))))))) ,@(thall-edge held)))
     (song ,(a-name)
       (style ,style)
       (bpm ,(a-tempo))
