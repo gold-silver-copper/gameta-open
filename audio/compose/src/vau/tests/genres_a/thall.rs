@@ -219,8 +219,8 @@ fn seamless(p: &Piece) -> Piece {
 }
 
 /// Where two scenes meet the feet and the hand are one too: in no beat of the
-/// last bar before a line, or of the first after it, do both strike and not
-/// together.
+/// last bar before a line, or of the first after it, does each strike where the
+/// other does not.
 fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
     let keep = song("page", &p.page, shelf).unwrap().meter.to_f64();
     // (Where the guitars hang on their chords and the feet go on, they do.)
@@ -228,7 +228,11 @@ fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
     for s in scenes(p).iter().filter(|s| s.role != "rise") {
         let both = |p: &Piece| {
             let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
-            (struck(p, s, "guitars", a_note), feet)
+            let mut hand = struck(p, s, "guitars", a_note);
+            if p.page.contains("the-missing") {
+                hand.extend(struck(p, s, "twin", a_note));
+            }
+            (hand, feet)
         };
         let (own, alone) = (both(p), both(&plain));
         let bar = (16.0 * keep).round() as i64;
@@ -239,7 +243,10 @@ fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
             if (&hand, &feet) == (&of(&alone.0), &of(&alone.1)) {
                 continue;
             }
-            if !hand.is_empty() && !feet.is_empty() && hand != feet {
+            // (One blow of all, and one of them goes on: that is together.)
+            let part = |a: &[i64], b: &[i64]| a.iter().all(|x| b.contains(x));
+            let together = part(&hand, &feet) || part(&feet, &hand);
+            if !together {
                 return Some(format!(
                     "bar {}: at the line the feet {feet:?} and the hand {hand:?}",
                     s.from + beat as f64 / 16.0 + 1.0

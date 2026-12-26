@@ -67,7 +67,7 @@ fn glanced(ev: &mut Eval, call: &Node, lines: &[Node], here: &Here) -> R<Music> 
     // so the seam is lit, and nothing in the scenes.)
     m.told.clear();
     for e in &mut m.events {
-        (e.by, e.light) = (call.at.clone(), None);
+        e.light = None;
     }
     Ok(m)
 }
