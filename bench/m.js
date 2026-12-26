@@ -87,3 +87,13 @@ if (location.hash.startsWith('#starts=')) (async () => {
 })();
 // On a machine nobody sits at: starts by itself.
 if (location.hash.includes('auto')) st(() => document.getElementById('play').click(), 3000);
+// One song, listened to from its start.
+if (location.hash.startsWith('#listen=')) (async () => {
+  const [tag, secs] = location.hash.slice(8).split(','); const bins = {}, writes = {}, old = M.spend;
+  M.spend = (who, t, d, left) => { old(who, t, d, left); if (who === '1') { const k = Math.floor((t - t0) / 1000); bins[k] = (bins[k] ?? 0) + d; } if (who === '0' || who === '4') { const k = Math.floor((t - t0) / 1000); writes[k] = (writes[k] ?? 0) + d; } };
+  let t0 = now(); await wait(2500); document.getElementById('play').click(); const pressed = now();
+  while (!M.audio.length) await wait(20);
+  t0 = now(); M.holes.length = 0; M.spent = {};
+  await wait(+secs * 1000);
+  send({ listen: tag, secs: +secs, first: Math.round(t0 - pressed), writing: writes, holes: M.holes.filter((h) => h[1] > 0).map((h) => [Math.round(h[0] - t0), h[1]]), making: bins, spent: M.spent, froze: Math.round(M.raf.filter((x) => x[0] >= t0 && x[1] > 50).reduce((a, x) => a + x[1], 0)) });
+})();
