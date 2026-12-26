@@ -105,11 +105,19 @@
 (op chord-kinds (m) here (eval '(+ 0 ,@(each k (count m) (new-in m k))) here))
 (op new-in (m k) here (= 0 (eval '(+ 0 ,@(each j (- k 1) (is (called (nth m j)) (called (nth m k))))) here)))
 ; The chords after the tune; and the tune gone somewhere, and they with it.
-; (Never chords there have been: from the next turn, then. Home has its own again.)
+; (Never chords there have been: from the next turn, then, all six of them; and if
+; the tune has changed and none of its chords can, the short notes are asked as
+; well, `harmonised-closely`. Home has its own again.)
 (op the-chords (turn) here
-  '(rewrite way (anew ,@(each k 4 '(harmonised theme ,(+ 1 (mod (+ turn k -2) 6)))))))
+  '(rewrite way (anew ,@(each k 6 '(harmonised theme ,(+ 1 (mod (+ turn k -2) 6)))) (harmonised-closely theme ,turn))))
 (op gone-far (turn) here '(s (rewrite theme (back-to motif) ,(a-journey)) ,(the-chords turn)))
 (op come-home (turn) here '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))))
+; And home for good, its last chord as well: nobody would hear them one by one.
+(op come-home-for-good (turn) here '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home)))
+; Whether these lines leave a scene twice as long as it was, and what is done
+; about it the next time it is rewritten, not before.
+(op left-long (scene lines) here
+  (if (eval '(+ 0 ,@(each k (count lines) (if (< 2 (count (nth lines k))) (* (is (nth (nth lines k) 1) scene) (is (nth (nth lines k) 2) 'longer)) 0))) here) '(l shorter (left-by at)) '(l)))
 (op an-edge ('who) here
   (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 (op a-key ('...modes) here
@@ -327,18 +335,18 @@
 ; one with long notes alone, or a round: each of its bars begun a note further on.
 (op a-second-voice () here (pick '(l (against way)) '(l (in-bar 1 turned-round) (in-bar 2 turned-round) (in-bar 3 turned-round)) '(l (against way) bare)))
 ; The tune and the other voice at once, over all there is.
-(op both-at-once (scene beds) here
-  '(s (rewrite ,scene the-finale (given-to upper lead) (joined-by (upper (loop (free shadow)))) ,@beds) ,scene))
+(op both-at-once (scene trim beds) here
+  '(s (rewrite ,scene ,@trim the-finale (given-to upper lead) (joined-by (upper (loop (free shadow)))) ,@beds) ,scene))
 ; How a song's two loud scenes at home are cast: the other voice first, and then
 ; the tune over it; the tune down in the low end, and then up where it was as well;
 ; or both at once, and then a ruin of it. (`in-between` is what is done between the two,
 ; `ruin` before the last, and who is `gone` from it.)
-(op the-last-scenes (scene above first in-between low-sung beds ruin gone) here
-  (let other-first '(s ,@first ,@above (rewrite ,scene (hotter 0.03) (left-by lead) (joined-by (upper (loop (free shadow))))) ,scene
+(op the-last-scenes (scene trim above first in-between low-sung beds ruin gone) here
+  (let other-first '(s ,@first ,@above (rewrite ,scene ,@trim (hotter 0.03) (left-by lead) (joined-by (upper (loop (free shadow))))) ,scene
     ,@in-between (rewrite ,scene the-finale (joined-by (lead (loop (free theme)))) ,@beds) ,scene))
-  (let from-below '(s ,@first ,@above (rewrite ,scene (hotter 0.03) (left-by upper) (left-by lead) (joined-by ,low-sung)) ,scene
+  (let from-below '(s ,@first ,@above (rewrite ,scene ,@trim (hotter 0.03) (left-by upper) (left-by lead) (joined-by ,low-sung)) ,scene
     ,@in-between (rewrite ,scene the-finale (joined-by (lead (loop (free theme)))) (joined-by (upper (loop (free shadow)))) ,@beds) ,scene))
-  (let ruined '(s ,@first ,@above ,@(both-at-once scene beds)
+  (let ruined '(s ,@first ,@above ,@(both-at-once scene trim beds)
     ,@ruin (rewrite ,scene (cooler 0.08) (left-by upper) ,@gone) ,scene))
   (if (count low-sung) (pick other-first from-below ruined) (pick other-first ruined)))
 ; Where a song of `night` goes after its first drop: out and down and over a
@@ -372,7 +380,7 @@
     '(s ,@first-end (rewrite calm ,@on-the-808) calm
       ,rolls climb
       ,@(gone-far turn) ,sung (rewrite drop longer (hotter 0.06) (given-to lead upper) (joined-by (at 9 (rewrite bounce fuller)))) drop
-      (rewrite theme bare) (rewrite calm (as-a still) (cooler 0.12) (left-by low808)) (rewrite drop shorter (left-by at)) calm)
+      (rewrite theme bare) (rewrite calm (as-a still) (cooler 0.12) (left-by low808)) calm)
     '(s ,@first-end ,@second-drop
       (rewrite theme bare) calm
       ,@(gone-far turn) ,sung ,@handed-on
@@ -381,18 +389,18 @@
 ; And home: over a climb or at once, in two scenes; or over one straight into both
 ; at once, said softly before it if it was not `rested`: two hushes are a hole.
 ; Or both for sixteen bars. (The 808 sings only a tune that begins `deep` enough.)
-(op a-nights-home (turn rested deep) here
-  (let above '(s (rewrite way brought-home) (rewrite shadow (back-to motif) ,@(a-second-voice))))
+(op a-nights-home (turn rested deep trim) here
+  (let above '(s (rewrite shadow (back-to motif) ,@(a-second-voice))))
   (let beds '(l (joined-by (held (loop (low way))))))
   (let rolls '(rewrite hat-bars (in-bar 1 (in-line hats (rolled 4)))))
   (let back-again '(s (rewrite bounce (back-to first-bounce))))
-  (let last-two (the-last-scenes 'drop above back-again '(s (rewrite bounce fuller)) (if deep '(low808 (loop (low (low (free theme))))) '(l)) beds
+  (let last-two (the-last-scenes 'drop trim above back-again '(s (rewrite bounce fuller)) (if deep '(low808 (loop (low (low (free theme))))) '(l)) beds
     '(s (rewrite bounce (the-rhythm-of motif))) '(l (left-by hats))))
   (let softly '(s ,@(come-home turn) (rewrite calm (as-a still) (cooler 0.06) (given-to upper lead) (left-by low808) (joined-by (held (loop (low way))))) calm
-    ,rolls climb ,@back-again ,@above ,@(both-at-once 'drop beds)))
-  (let over-it '(s ,rolls climb ,@(come-home turn) ,@last-two))
-  (let at-once '(s ,rolls ,@(come-home turn) ,@last-two))
-  (let for-long '(s ,rolls ,@back-again ,@(come-home turn) ,@above (rewrite drop longer the-finale (given-to upper lead) (joined-by (upper (loop (free shadow)))) ,@beds (joined-by (every 8 (rewrite bounce fuller)))) drop))
+    ,rolls climb ,@back-again (rewrite way brought-home) ,@above ,@(both-at-once 'drop trim beds)))
+  (let over-it '(s ,rolls climb ,@(come-home-for-good turn) ,@last-two))
+  (let at-once '(s ,rolls ,@(come-home-for-good turn) ,@last-two))
+  (let for-long '(s ,rolls ,@back-again ,@(come-home-for-good turn) ,@above (rewrite drop ,@trim longer the-finale (given-to upper lead) (joined-by (upper (loop (free shadow)))) ,@beds (joined-by (every 8 (rewrite bounce fuller)))) drop))
   (if rested (pick over-it at-once for-long) (pick over-it at-once for-long softly softly)))
 ; Trap: the kick and the 808 read one pattern, whatever becomes of it.
 (op a-night () here
@@ -412,7 +420,7 @@
     '(s (section 8 open ,(about 0.36) (over way) (lead (loop (free theme))) (low808 (loop (roots (low (low (low way))))))) ,rolls)
     '(s (section 4 open ,(about 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme))))) ,rolls)))
   (let way-out (a-nights-way turn long air))
-  (let goes '(s ,@way-out ,@(a-nights-home turn (is (nth way-out (count way-out)) 'calm) (< (eval (first-degree the-tune here) here) 5))))
+  (let goes '(s ,@way-out ,@(a-nights-home turn (is (nth way-out (count way-out)) 'calm) (< (eval (first-degree the-tune here) here) 5) (left-long 'drop way-out))))
   '(page
     ; night: one bounce under a tune with holes in it
     (use "rewriting")
@@ -484,20 +492,20 @@
     '(s ,@near verse
       (rewrite beat fuller) climb
       ,@far-out (rewrite verse longer (as-a full) (hotter 0.36) ,@with-drums (joined-by (at 9 (rewrite beat fuller)))) verse
-      (rewrite verse shorter (left-by at)) (rewrite theme bare) air)))
+      (rewrite theme bare) air)))
 ; And found again, its first bar last: by all of them, and then it is whole; or
 ; over a climb, and whole for sixteen bars; or, where it was loud just before, by
 ; hardly anybody.
-(op a-tides-home (turn rested) here
+(op a-tides-home (turn rested trim) here
   (let finding '(s (rewrite theme (back-to motif) (in-bar 1 bare)) (rewrite way (harmonised motif ,turn)) (rewrite figure (struck-like motif))))
   (let found '(s (rewrite theme (back-to motif)) (rewrite figure (back-to (arp 3/4 way))) (rewrite beat (kicked-like (grid (kick "X-----x-------x-")))) (rewrite low-line (struck-like beat))
       (rewrite way brought-home) (rewrite shadow (back-to motif) (against way))))
   (let all-of-them '(s (joined-by (lead (loop (free theme)))) (joined-by (upper (loop (high (free shadow))))) (joined-by (held (loop (low way))))))
-  (let by-all '(s ,@finding (rewrite beat (kicked-like motif)) verse
+  (let by-all '(s ,@finding (rewrite beat (kicked-like motif)) ,@(if (count trim) '(s (rewrite verse ,@trim)) '(s)) verse
       ,@found (rewrite verse the-finale ,@all-of-them) verse))
   (let over-it '(s ,@finding (rewrite beat (kicked-like motif)) climb
-      ,@found (rewrite verse longer the-finale ,@all-of-them (joined-by (every 8 (rewrite beat fuller)))) verse))
-  (let softly '(s ,@finding (rewrite verse (as-a quiet) (cooler 0.34) (left-by drums) (left-by sub)) verse
+      ,@found (rewrite verse ,@trim longer the-finale ,@all-of-them (joined-by (every 8 (rewrite beat fuller)))) verse))
+  (let softly '(s ,@finding (rewrite verse ,@trim (as-a quiet) (cooler 0.34) (left-by drums) (left-by sub)) verse
       ,@found (rewrite verse the-finale (joined-by (drums (loop beat))) (joined-by (sub (loop (low low-line)))) ,@all-of-them) verse))
   (pick by-all over-it (if rested (pick by-all over-it) softly)))
 ; Strings and keys: the tune is said, goes out, is worn to its bones, and is
@@ -511,7 +519,7 @@
     '(s (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (free theme)))))
     '(s (section 8 open ,(about 0.33) (over way) (contra (loop low-line)) (held (build 4 (loop (low way)))) (lead (loop (free theme)))))))
   (let way-out (a-tides-way turn))
-  (let goes '(s ,@way-out ,@(a-tides-home turn (is (nth way-out (count way-out)) 'air))))
+  (let goes '(s ,@way-out ,@(a-tides-home turn (is (nth way-out (count way-out)) 'air) (left-long 'verse way-out))))
   '(page
     ; tide: a tune that is worn to its bones and found again
     (use "rewriting")
@@ -587,15 +595,15 @@
 ; And home: over a climb or at once, in two scenes; or over one straight into both
 ; at once, said softly before it if it was not `rested`: two hushes are a hole.
 (op an-irons-home (turn rested) here
-  (let above '(s (rewrite way brought-home) (rewrite shadow (back-to motif) ,@(a-second-voice))))
+  (let above '(s (rewrite shadow (back-to motif) (against way))))
   (let beds '(l (joined-by (held (loop (low way))))))
   (let another-cut '(s (rewrite habit moved-on)))
-  (let last-two (the-last-scenes 'drop above another-cut '(s (rewrite groove fuller) (rewrite habit moved-on)) '(bass (loop (low (low (free theme))))) beds
+  (let last-two (the-last-scenes 'drop '(l) above another-cut '(s (rewrite groove fuller) (rewrite habit moved-on)) '(bass (loop (low (low (free theme))))) beds
     '(s (rewrite groove half-timed (kicked-like motif)) (rewrite habit moved-on)) '(l (left-by held))))
   (let softly '(s ,@(come-home turn) (rewrite air (as-a quiet) (hotter 0.05) (left-by lead) (joined-by (upper (loop (free theme)))) (joined-by (held (loop way)))) air
-    climb ,@another-cut ,@above ,@(both-at-once 'drop beds)))
-  (let over-it '(s climb ,@(come-home turn) ,@last-two))
-  (let at-once '(s ,@(come-home turn) ,@last-two))
+    climb ,@another-cut (rewrite way brought-home) ,@above ,@(both-at-once 'drop '(l) beds)))
+  (let over-it '(s climb ,@(come-home-for-good turn) ,@last-two))
+  (let at-once '(s ,@(come-home-for-good turn) ,@last-two))
   (if rested (pick over-it at-once) (pick over-it at-once softly softly)))
 ; Metal over a cut break: the riff is wherever the kick is, so that a cut of
 ; the tape is a cut of the guitars and the bass; and where it breaks down the
