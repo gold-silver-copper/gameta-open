@@ -660,20 +660,23 @@ fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Generates contact sheets for all seven genres (drop, calm, cut, dense) plus
-/// a small-window sheet into `dir`, using songs in 57000..57999.
+/// The song of each genre the contact suite draws.
+const CONTACT: [(&str, u64); compose::vau::GENRES.len()] = [
+    ("breakcore", 57001),
+    ("trap", 57011),
+    ("dubstep", 57021),
+    ("thall", 57031),
+    ("black metal", 57041),
+    ("dungeon synth", 57051),
+    ("baroque", 57061),
+    ("living", 80501),
+];
+
+/// Generates contact sheets for every genre (drop, calm, cut, dense) plus
+/// a small-window sheet into `dir`, using the songs of [`CONTACT`].
 fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let seeds: [(&'static str, u64); 7] = [
-        ("breakcore", 57001),
-        ("trap", 57011),
-        ("dubstep", 57021),
-        ("thall", 57031),
-        ("black metal", 57041),
-        ("dungeon synth", 57051),
-        ("baroque", 57061),
-    ];
-    for (genre, seed) in seeds {
+    for (genre, seed) in CONTACT {
         let tune = Tune {
             genre,
             number: seed,
@@ -758,7 +761,7 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
         &bars,
         &dir.join("small-640x400-breakcore.png"),
     )?;
-    // Print release-mode timing & 60fps flash metrics for dense 242 bpm breakcore + all 7 genres.
+    // Print release-mode timing & 60fps flash metrics for dense 242 bpm breakcore + every genre.
     let px = |r: tui::ratatui::layout::Rect| {
         gpu::Rect::new(
             f32::from(r.x) * 12.0,
@@ -771,7 +774,7 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
     let Ok(mut term) =
         tui::ratatui::Terminal::new(tui::ratatui::backend::TestBackend::new(106, 36));
     let mut report_cases = vec![("breakcore", 57000u64)];
-    report_cases.extend(seeds);
+    report_cases.extend(CONTACT);
     for (genre, seed) in report_cases {
         let piece = compose::vau::piece(genre, seed)?;
         let p = Arc::new(page::Page::of(
