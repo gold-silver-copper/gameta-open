@@ -72,7 +72,7 @@ pub const WORN_KEYS: TinesPreset = TinesPreset {
         treble: -9.0,
         rate: 2.8,
         depth: 0.35,
-        level: 10.2,
+        level: 9.8,
         ..Setup::STAGE
     },
 };
