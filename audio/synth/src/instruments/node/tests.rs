@@ -593,7 +593,7 @@ fn acoustic_kits_are_distinct_and_expressive_ports_work() {
                 note(3, 24_000, 2_000, Stroke::of(Drum::Crash)).velocity(0.9),
             );
         });
-        let audio = play(&song, (1.5 * RATE) as usize);
+        let audio = play(&song, (3 * RATE as usize) / 2);
         assert!(audio.iter().all(|v| v.is_finite()), "{} non-finite", p.name);
         assert!(rms(&audio) > 1e-3, "{} silent", p.name);
         renders.push((p.name, audio));
