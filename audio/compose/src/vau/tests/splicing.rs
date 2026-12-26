@@ -443,3 +443,38 @@ fn no_edit_is_without_effect() {
     println!("{edits} edits, {} idle", idle.len());
     assert!(idle.is_empty(), "{} of {edits}: {idle:#?}", idle.len());
 }
+
+/// The tune is heard as it is written: its chords are written from it, and
+/// nothing in it has to move to agree with them.
+#[test]
+fn the_tune_is_heard_as_it_is_written() {
+    let sung = |page: &str| -> Vec<(f64, f32)> {
+        let s = super::super::as_written("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
+        let mut all: Vec<_> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("lead"))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some((e.at.to_f64(), pitch)),
+                _ => None,
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        all
+    };
+    let (mut notes, mut moved) = (0, 0);
+    for n in SONGS {
+        let page = super::super::page_as("breakcore", "splicecore", n).unwrap();
+        let free = (page.replace("(loop singing)", "(loop (free singing))"))
+            .replace("(loop theme)", "(loop (free theme))");
+        assert_ne!(page, free);
+        let (is, was) = (sung(&page), sung(&free));
+        assert_eq!(is.len(), was.len(), "{n}");
+        notes += is.len();
+        let other = is.iter().zip(&was).filter(|(a, b)| a != b).count();
+        if other * 20 > is.len() {
+            println!("{n}: {other} of {}", is.len());
+        }
+        moved += other;
+    }
+    println!("{moved} of {notes} notes are moved");
+    assert!(moved * 50 <= notes, "{moved} of {notes} notes are moved");
+}

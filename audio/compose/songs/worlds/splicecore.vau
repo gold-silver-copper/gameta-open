@@ -51,7 +51,7 @@
     (tom2 ,(pick "--------x-------" "---------x--x---"))
     (china "X-------X-------")))
 
-; Angular impatient figure, eight bars.
+; Angular impatient figure, eight bars: four cells of two.
 (op splicecore-theme () here
   (let a (pick '(notes (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 2)
                        (5 1/2 short) (4 1/2 short) (3 1) (4 2))
@@ -81,7 +81,35 @@
                        (6 1/2 short) (5 1/2 short) (4 1/2 short) (5 1/2 short) (,end 2))
                '(notes (5 1/2 short) (4 1/2 short) (6 1) (8 2 hard)
                        (5 1) (4 1/2 short) (3 1/2 short) (,end 2))))
-  '(tune ,@a ,@b ,@a ,@c))
+  '(fours ,a ,b ,a ,c))
+
+(op splicecore-said (fours) here '(tune ,@(nth fours 1) ,@(nth fours 2) ,@(nth fours 3) ,@(nth fours 4)))
+; The chords come from the tune, so that it is heard as it is written: under
+; each bar a triad with the notes it leans on, those of a beat or more on its
+; first beat and its third; or, where no triad has both, one for each half.
+(op splicecore-chords (fours turn) here
+  '(chords ,@(splicecore-under (nth fours 1) 1 turn) ,@(splicecore-under (nth fours 2) 3 turn)
+           ,@(splicecore-under (nth fours 3) 5 turn) ,@(splicecore-under (nth fours 4) 7 turn)))
+(op splicecore-under (cell k turn) here
+  '(c ,@(splicecore-bar (splicecore-leant cell 0 1 0) (splicecore-leant cell 2 1 0) k (+ turn k))
+      ,@(splicecore-bar (splicecore-leant cell 4 1 0) (splicecore-leant cell 6 1 0) (+ k 1) (+ turn k 1))))
+; The step of the note begun on a beat, if it is a beat long: none is 99.
+(op splicecore-leant (cell beat k from) here
+  (if (< (count cell) k) 99
+    (if (= from beat) (if (< (eval (nth (nth cell k) 1) here) 1) 99 (eval (called (nth cell k)) here))
+      (splicecore-leant cell beat (+ k 1) (+ from (eval (nth (nth cell k) 1) here))))))
+(op splicecore-has (d x) here
+  (if (= x 99) 1 (+ (= (mod (- x d) 7) 0) (= (mod (- x d) 7) 2) (= (mod (- x d) 7) 4))))
+(op splicecore-step (d) here (+ 1 (mod (- d 1) 7)))
+; (Home first under the first bar and the last, if it will do.)
+(op splicecore-bar (x y k from) here
+  (let held (if (= y 99) (if (= x 99) 1 x) y))
+  (let d (if (* (+ (= k 1) (= k 8)) (splicecore-has 1 x) (splicecore-has 1 y)) 1 (splicecore-fit x y held from 0)))
+  (if (< d 1) '(c (,(splicecore-step (- x 2)) 1/2) (,(splicecore-step y) 1/2)) '(c (,d 1))))
+(op splicecore-fit (x y held from j) here
+  (if (< 2 j) 0
+    (if (* (splicecore-has (- held (* 2 (mod (+ from j) 3))) x) (splicecore-has (- held (* 2 (mod (+ from j) 3))) y))
+      (splicecore-step (- held (* 2 (mod (+ from j) 3)))) (splicecore-fit x y held from (+ j 1)))))
 
 ; Feet and hands all over the bar: the other tape, let in later.
 (op splicecore-rush-pat () here
@@ -127,18 +155,18 @@
     (at 5 (rewrite blade (then (moved-on 2 0) (cut-by ,(splicecore-how)))))))
 
 (op themes () here
-  (let way (progress))
-  (let way2 (progress other))
+  (let sung (splicecore-theme))
+  (let other-sung (splicecore-theme))
   (let low-strokes (splicecore-bass-pat))
   (let organ-strokes (splicecore-organ-pat))
   (let plain '(b ,@(each k 8 '(bar 1 2 3 4))))
   '(phrases
     (use "rewriting")
     (use "splicing")
-    (phrase way ,way)
-    (phrase other-way ,way2)
-    (phrase theme ,(splicecore-theme))
-    (phrase other-theme ,(splicecore-theme))
+    (phrase way ,(splicecore-chords sung (pick 0 1 2)))
+    (phrase other-way ,(splicecore-chords other-sung (pick 1 2 0)))
+    (phrase theme ,(splicecore-said sung))
+    (phrase other-theme ,(splicecore-said other-sung))
     (phrase deep (pulse ,low-strokes (roots (low (low (low way))))))
     (phrase other-deep (pulse ,low-strokes (roots (low (low (low other-way))))))
     (phrase organ (pulse ,organ-strokes (high way)))
