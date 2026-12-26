@@ -1059,10 +1059,7 @@ fn cmd_guitars() {
         }
         println!("{line}");
     }
-    for name in [
-        "guitar", "thall", "eight string", "baritone", "djent", "sludge", "scooped", "lead",
-        "picked lead", "lead guitar", "clean", "bassgtr",
-    ] {
+     for name in ["bassgtr"] {
         cmd_review(name, false, None);
     }
     for (genre, style, n) in [
@@ -1075,7 +1072,7 @@ fn cmd_guitars() {
         let page = vau::page_as(genre, style, n).expect("page_as");
         let song = vau::song("song", &page, vau::shelf).expect("song");
         let guitars: Vec<_> = (song.players.iter())
-            .filter(|p| matches!(p.instrument, vau::play::Instrument::Sound(compose::pattern::tower::genre::Sound::Guitar(g)) if g.patch.voicing.is_some() && g.name != "bassgtr"))
+            .filter(|p| matches!(p.instrument, vau::play::Instrument::Sound(compose::pattern::tower::genre::Sound::Guitar(g)) if g.patch.voicing.is_some() && g.name == "bassgtr"))
             .cloned()
             .collect();
         let whole = vau::play::score(&song).expect("score").0;
