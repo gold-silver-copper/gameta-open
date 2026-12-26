@@ -1918,4 +1918,5 @@ converted! {
     tearout: ("dubstep", "tearout", "riff", "growl"),
     brostep: ("dubstep", "brostep", "riff", "wub"),
     deep: ("dubstep", "deep", "riff", "sub"),
+    colorbass: ("dubstep", "colorbass", "way", "held"),
 }
