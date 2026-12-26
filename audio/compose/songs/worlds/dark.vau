@@ -125,8 +125,9 @@
 ; Its end, half the time, is the height of it: the rave goes on, the first break
 ; whole, and all of it stops on one blow, nobody late for it; and over that hang
 ; the voice, at home, and the bell, a bar longer than anybody expects. Or it goes
-; out: the break runs down like a tape under the bows; or one bow is alone at last,
-; thinner and thinner.
+; out: the break runs down like a tape under the bows; or one bow is left with the
+; voice and the bell, thinner and thinner; or somebody is left alone: that bow, or
+; the singer over nothing.
 (op dark-ending (cut) here
   (let one-blow '(tune (^1 1/2 hard) (- 15/2)))
   (let goes-out '(e (rewrite theme every-other-gone) (rewrite way brought-home)))
@@ -141,7 +142,9 @@
       rave)
   (pick
     '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave) scene)
-    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene))))
+    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene)
+    '(s (rewrite way brought-home) (rewrite scene as-written (so 8 close ,(dark-hot 0.29)) (but upper) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene)
+    '(s (rewrite theme every-other-gone) (rewrite scene as-written (so 8 close ,(dark-hot 0.28)) (but bows upper) (given (lead (loop (low (free theme))))) all-leave) scene))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
