@@ -4008,3 +4008,33 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+/// Scratch: how many chord places songs of black metal have, by the engine.
+fn count_places(style: &str) {
+    let mut of: std::collections::BTreeMap<usize, Vec<u64>> = Default::default();
+    for n in 95_000..95_250 {
+        let page = super::page_as("black metal", style, n).unwrap();
+        let (places, _) = heard::places(&Heard::read(page));
+        of.entry(places).or_default().push(n);
+    }
+    for (places, songs) in &of {
+        let few: Vec<_> = songs.iter().take(12).collect();
+        println!(
+            "COUNT {style}: {places} places in {} of 250: {few:?}",
+            songs.len()
+        );
+    }
+    panic!("counted");
+}
+#[test]
+fn count_places_atmospheric() {
+    count_places("atmospheric");
+}
+#[test]
+fn count_places_raw() {
+    count_places("raw");
+}
+#[test]
+fn count_places_depressive() {
+    count_places("depressive");
+}
