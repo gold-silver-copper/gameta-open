@@ -173,10 +173,13 @@
     (phrase beats (seq beat beat beat beat))
     ; (Eight bars of tape; what is cut is cut in its text.)
     (phrase break (spliced (reel ,bpm 0.12 (drums beats))))
+    ; (Where there is no build, none is written.)
+    ,@(if (ups-before plan (+ 1 (count plan))) '(l
     (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (hats "X---X---X---X---")))
     (phrase climb
       (section 4 rise ,(nearly 0.54) (over way) (every 1 (rewrite tap twice-as-fast))
-        (drums (loop tap)) (bass (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge)))
+        (drums (loop tap)) (bass (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
+      '(l))
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
         (drums (loop break)) (bass (loop deep)) (growl (loop (wobbled sway (low (low (free snarl))))))))
