@@ -71,8 +71,8 @@ fn the_registers_are_drawn_one_by_one() {
         assert!(at(stops, 1.0) > at(four, 1.0) + 25.0);
     }
     assert!(at(four, 2.0) > at(four, 1.0) + 25.0);
-    // (The second, plucked further from the end, is the rounder.)
-    assert!(at(second, 7.0) - at(second, 1.0) < at(eight, 7.0) - at(eight, 1.0));
+    // (The second, plucked a fifth of the way along, has little of its fifth.)
+    assert!(at(second, 5.0) - at(second, 1.0) < at(eight, 5.0) - at(eight, 1.0) - 10.0);
     let none = plucked(with(NONE), 57.0, 0.8, (0.5, 1.0));
     let one = plucked(with(eight), 57.0, 0.8, (0.5, 1.0));
     assert!(rms(part(&none, 0.1, 0.5)) < 0.05 * rms(part(&one, 0.1, 0.5)));
