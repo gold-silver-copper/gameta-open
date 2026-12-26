@@ -2346,6 +2346,9 @@ fn songs_begin_and_end_in_ways_of_their_own() {
             };
             first.push(end(&of[0]));
             last.push(end(&of[of.len() - 1]));
+            if genre == "breakcore" {
+                println!("END {n} {} {:?}", super::style("breakcore", n).unwrap_or_default(), last.last());
+            }
         }
         for (what, ends) in [("begin", first), ("end", last)] {
             let hot = ends.iter().filter(|e| e.0 >= 62).count();
