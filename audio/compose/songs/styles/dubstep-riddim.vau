@@ -67,10 +67,11 @@
         '(l (at 4 (lead (loop (far (free theme))))) (out 2 drums sub))
         '(l (held (loop (low way))) (at 4 (lead (loop (far (free theme))))) (out 2 drums sub held))
         '(l (held (loop (low way))) (wind (last 4 (rise 4))) (breath 2))))
+; (The loop is there within twenty seconds, if only from far off.)
 (op an-opening () here
-  (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))))
+  (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))) (at 5 (wub (loop (far (low (low (free riff))))))))
         '(section 4 open ,(nearly 0.29) (over way) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
+        '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (at 5 (wub (loop (far (low (low (free riff))))))))
         '(section 4 open ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.68) (over way) (drums (loop beats)) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.7) (over way) (wub (loop (low (low (free riff))))) (lead (loop (free theme))))))
