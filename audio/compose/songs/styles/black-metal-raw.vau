@@ -6,7 +6,7 @@
 ; tears higher; the chords are written from that, so the riff goes with it.
 ;   Guitars, bass and feet are on one string, `wrist`, and when a beat of it
 ; is broken off everybody stumbles there.
-(use "black-metal-atmospheric")
+(use "tremolo")
 ; ---- The howl ----
 ; A bar that stands on `x`, leans on the note above and falls back.
 (op a-lean (kind x meter) here

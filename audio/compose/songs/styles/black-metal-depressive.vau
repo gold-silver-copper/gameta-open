@@ -6,7 +6,7 @@
 ;   What it forgets next is a rule on the page, `loss`, that moves on through
 ; the bars; the picking hand's string, `wrist`, grows thin and full with it;
 ; a clean guitar goes over each chord in one figure, begun elsewhere each time.
-(use "black-metal-atmospheric")
+(use "tremolo")
 ; ---- The lament ----
 ; A bar that stands on `x` and sighs. (In three only its first three beats
 ; are heard: what sighs, sighs before that.)
