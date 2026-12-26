@@ -18,7 +18,7 @@
   '(tune ,@(each k (count bow) '(,(nth outline k) ,(nth bow k)))))
 ; ---- The voice: four bars of long notes, home at the end ----
 (op dark-bar (x y z w how) here '(tune (,x ,(nth how 1)) (,y ,(nth how 2)) (,z ,(nth how 3)) (,w ,(nth how 4))))
-(op dark-hold (x y) here (pick '(tune (,x 3) (,y 1)) '(tune (,x 2) (,y 2)) '(tune (,x 5/2) (,y 3/2))))
+(op dark-hold (x) here (pick '(tune (,x 2) (,(- x 1) 1) (,(- x 2) 1)) '(tune (,x 2) (,(- x 1) 3/2) (,(- x 2) 1/2)) '(tune (,x 3) (,(- x 1) 1/2) (,(- x 2) 1/2))))
 ; Eight ways to build it, as many of each; the last says nothing twice, one line
 ; of four bars. What comes again is four notes, a long one first; its top is
 ; touched once.
@@ -31,15 +31,15 @@
   (let going-home (pick '(tune (2 1) (1 3)) '(tune (3 1) (2 1) (1 2)) '(tune (2 2) (1 2)) '(tune (1 4))))
   (pick
     ; Leant on, from higher, and leant on again.
-    '(seq ,leaning ,(dark-hold (+ t 1) t) ,leaning ,going-home)
+    '(seq ,leaning ,(dark-hold (+ t 1)) ,leaning ,going-home)
     ; Twice at once, then from higher.
-    '(seq ,leaning ,leaning ,(dark-hold (+ t 1) t) ,going-home)
+    '(seq ,leaning ,leaning ,(dark-hold (+ t 1)) ,going-home)
     ; From the top, and what is under it twice.
-    '(seq ,(dark-hold (+ t 3) (+ t 2)) ,turning ,turning ,going-home)
+    '(seq ,(dark-hold (+ t 3)) ,turning ,turning ,going-home)
     ; Three times the same question.
     '(seq ,(dark-bar 2 3 2 1 how) ,(dark-bar 2 3 2 1 how) ,(dark-bar 2 3 2 1 how) (tune (4 1) (3 1) (1 2)))
     ; A sigh, away from it, and the sigh.
-    '(seq ,sighing ,turning ,(dark-hold (+ t 2) (+ t 1)) ,sighing)
+    '(seq ,sighing ,turning ,(dark-hold (+ t 2)) ,sighing)
     ; Down a stair, a bar to a step; and up one.
     '(seq ,(dark-bar 6 5 4 5 how) ,(dark-bar 5 4 3 4 how) ,(dark-bar 4 3 2 3 how) ,going-home)
     '(seq ,(dark-bar 1 2 1 0 how) ,(dark-bar 2 3 2 1 how) ,(dark-bar 3 4 3 2 how) (tune (2 1) (1 3)))
