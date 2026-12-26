@@ -408,3 +408,7 @@ mod tests;
 #[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
+
+pub fn steps_seen() -> u32 {
+    eval::STEPS_SEEN.swap(0, std::sync::atomic::Ordering::Relaxed)
+}

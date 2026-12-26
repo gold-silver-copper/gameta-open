@@ -269,7 +269,8 @@ pub struct Op {
 /// The most expressions one song may evaluate, and how deep. (A long song cut
 /// up in every bar takes some 400,000, in a tenth of a second: this is for
 /// one that never ends.)
-const MOST: u32 = 2_000_000;
+const MOST: u32 = 20_000_000;
+pub static STEPS_SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 const DEEPEST: u32 = 160;
 /// The most one song may write out by going round: copies of events, bars
 /// of tape, steps of a pattern or an arpeggio.
@@ -449,6 +450,7 @@ impl Eval {
 
     pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
         self.steps += 1;
+        STEPS_SEEN.fetch_max(self.steps, std::sync::atomic::Ordering::Relaxed);
         if self.steps > MOST {
             return node.fault(format!(
                 "still going after {MOST} steps: does this ever end?"
