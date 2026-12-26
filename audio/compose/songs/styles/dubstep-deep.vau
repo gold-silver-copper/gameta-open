@@ -112,7 +112,7 @@
   (let wide '(section 8 quiet ,(nearly 0.41) (over way) (held (loop (low way))) (keys (loop skank)) (lead (loop (free theme)))))
   (let wide-and-down '(section 8 quiet ,(nearly 0.4) (over way) (held (loop (low way))) (keys (loop skank)) (lead (loop (free theme))) (out ,(pick 2 4) held keys)))
   (let rested '(section 4 still ,(nearly 0.29) (over way) (held (loop way))))
-  (let turning '(l (rewrite skank turned-round) (rewrite sway fuller)))
+  (let turning '(l (rewrite skank turned-round) (rewrite sway retrograde)))
   (let first-air '(l (rewrite beats (in-bar 4 (snared ,(pick "--------X-----o-" "--------X---o---" "----o---X-------")))) ,let-go-of (rewrite drop (hotter 0.02)) drop))
   (let sung-air '(l ,let-go-of ,singing drop))
   (let one-air '(l ,let-go-of drop))
