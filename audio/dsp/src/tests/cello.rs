@@ -593,6 +593,67 @@ fn a_harder_bow_is_brighter_and_a_light_one_keeps_the_note(of: &Of) {
     }
 }
 
+/// A string is as stiff as what is left of it is short: its partial near 2 kHz
+/// lies as far over its place as a stiff string's does (n f sqrt(1 + B n^2),
+/// B as one over the length squared), open and stopped up to two octaves,
+/// within a quarter and a cent.
+fn a_stopped_string_is_as_stiff_as_its_length_makes_it(of: &Of) {
+    let cello = of.cello(1);
+    for (string, made) in of.size.strings.iter().enumerate() {
+        for up in [0.0f32, 7.0, 12.0, 19.0, 24.0] {
+            let hz = of.size.hz(string) * 2f32.powf(up / 12.0);
+            let k = (2000.0 / hz).round().clamp(3.0, 24.0);
+            let b = made.stiff * 2f32.powf(up / 6.0);
+            let want = 1200.0 * ((1.0 + b * k * k) / (1.0 + b)).sqrt().log2();
+            let got = 1200.0 * cello.stretched(string, hz, k).log2();
+            assert!(
+                (got - want).abs() < 0.25 * want + 1.0,
+                "string {string} +{up}, partial {k}: {got} cents over for {want}"
+            );
+        }
+    }
+}
+
+/// Of a player's separate notes, every third semitone up two strings, plain
+/// and loud, nine in ten or more let go of the hair once a period: which
+/// they sing with, and do not whistle an octave up.
+fn a_players_notes_are_well_bowed(of: &Of) {
+    let (mut clean, mut all) = (0, 0);
+    let mut bad = Vec::new();
+    for string in [1usize, 3] {
+        let ups = (0..=of.size.player.up.min(18)).step_by(3);
+        let asks: Vec<Ask> = ups
+            .flat_map(|up| [0.0f32, 4.0].map(|loud| (up, loud)))
+            .enumerate()
+            .map(|(i, (up, loud))| Ask {
+                loud,
+                string: Some(string as u8),
+                ..Ask::new(0.1 + 1.0 * i as f64, 0.8, of.size.midi(string) + f32::from(up))
+            })
+            .collect();
+        let mut player = Cellist::of(&of.size, R, 1, &asks);
+        let mut slid = vec![Vec::new(); asks.len()];
+        for i in 0..(player.ends() * f64::from(R)) as usize {
+            player.run();
+            let t = i as f64 / f64::from(R) - 0.1;
+            if (0.45..0.76).contains(&t.rem_euclid(1.0)) && t > 0.0 {
+                slid[t as usize].push(player.cello().felt(string).1 != 0.0);
+            }
+        }
+        for (a, s) in asks.iter().zip(&slid) {
+            let goes = lettings_go(s, R / crate::hz(a.pitch));
+            all += 1;
+            if (goes - 1.0).abs() < 0.12 {
+                clean += 1;
+            } else {
+                bad.push((a.pitch, a.loud, goes));
+            }
+        }
+    }
+    let share = if of.settles { 0.9 } else { 0.75 };
+    assert!(f64::from(clean) >= share * f64::from(all), "{clean} of {all}; {bad:?}");
+}
+
 /// A mute is weight on the bridge: the heavier, the less comes through above
 /// the bridge's resonance (a heavy one a third or less of the level that
 /// came through without), while what is far under it goes on as it was.
@@ -639,6 +700,8 @@ macro_rules! laws {
                 a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune,
                 a_string_set_singing_goes_on_as_it_was_set,
                 a_mute_takes_the_top_off,
+                a_stopped_string_is_as_stiff_as_its_length_makes_it,
+                a_players_notes_are_well_bowed,
                 a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
             ];)*
         }

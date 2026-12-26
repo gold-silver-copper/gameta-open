@@ -171,6 +171,12 @@ impl Cello {
             .map_or(0.0, |s| s.length(hz).min(s.open()))
     }
 
+    /// How far from `k` times the note partial `k` of `string` lies by itself,
+    /// stopped to sound `hz` ([`Str::stretched`]).
+    pub fn stretched(&self, string: usize, hz: f32, k: f32) -> f32 {
+        self.strings.get(string).map_or(1.0, |s| s.stretched(hz, k))
+    }
+
     /// A peg turned: `string` tuned `cents` from where it was made.
     pub fn retune(&mut self, string: usize, cents: f32) {
         let made = self.size.hz(string);

@@ -30,6 +30,9 @@ use std::f32::consts::TAU;
 
 /// The allpasses that make the string stiff.
 const STIFF: usize = 4;
+/// How many lengths, evenly from the bridge to the nut, its stiffness is
+/// worked out for.
+const BENDS: usize = 65;
 /// Fingers a string may have on it at once (one landing as one lifts).
 pub const STOPS: usize = 2;
 /// What a nut gives back of a wave.
@@ -208,8 +211,13 @@ pub struct Str {
     /// Its top ([`Strung::top`]): two more low-passes, their coefficient and states.
     a2: f32,
     lp2: (f32, f32),
-    /// Its stiffness: the allpasses' coefficient and state.
+    /// Its stiffness: the allpasses' coefficient now and their state, and
+    /// the coefficient for each length that may be left sounding
+    /// ([`Str::stiffness`]).
     ap: f32,
+    bends: [f32; BENDS],
+    /// How fast the coefficient follows a finger, a sample.
+    ap_a: f32,
     turned: [(f32, f32); STIFF],
     /// The twist's two sides (to the bridge and back, to the finger and
     /// back).
@@ -281,7 +289,14 @@ impl Str {
         let gain = (low / lowpass_gain(a, w0)).min(1.0);
         // Its stiffness: the allpasses that let a partial near 2 kHz round
         // sooner than the note by as much as the string's B stretches it.
-        let ap = stiffen(made.stiff, w0, rate);
+        // (A string stopped at a share u of its length is as stiff for 1/u
+        // times the note: B goes as 1 / length squared. One coefficient for
+        // every length made a stopped string's partials up to four times as
+        // sharp as a string's are, and it let go of the hair twice a period.)
+        let bends = std::array::from_fn(|k| {
+            let u = shares(k);
+            stiffen(made.stiff / (u * u), w0 / u, rate)
+        });
         let mut s = Str {
             plus: Line::new(len),
             minus: Line::new(len),
@@ -293,7 +308,9 @@ impl Str {
             lp: 0.0,
             a2: 1.0 - (-TAU * made.top.min(0.45 * rate) / rate).exp(),
             lp2: (0.0, 0.0),
-            ap,
+            ap: bends.last().copied().unwrap_or(0.0),
+            bends,
+            ap_a: 1.0 - (-1.0 / (0.003 * rate)).exp(),
             turned: [(0.0, 0.0); STIFF],
             twist_bridge: Line::new(len),
             twist_far: Line::new(len),
@@ -318,8 +335,40 @@ impl Str {
     pub fn length(&self, hz: f32) -> f32 {
         let hz = hz.clamp(20.0, 0.2 * self.rate);
         let w = TAU * hz / self.rate;
-        let held = lowpass_delay(self.a, w) + 2.0 * lowpass_delay(self.a2, w) + STIFF as f32 * allpass_delay(self.ap, w);
-        (0.5 * (self.rate / hz - held)).max(4.0)
+        let losses = lowpass_delay(self.a, w) + 2.0 * lowpass_delay(self.a2, w);
+        // (The stiffness is the length's own, which it shortens: a few turns
+        // of the one into the other.)
+        let mut at = 0.5 * self.rate / hz;
+        for _ in 0..6 {
+            let held = losses + STIFF as f32 * allpass_delay(self.stiffness(at), w);
+            at = (0.5 * (self.rate / hz - held)).max(4.0);
+        }
+        at
+    }
+
+    /// The allpasses' coefficient for a string that sounds `at` samples of
+    /// travel of its length.
+    fn stiffness(&self, at: f32) -> f32 {
+        let u = (at / self.nut.max(1.0)).clamp(0.0, 1.0);
+        let x = u * (BENDS - 1) as f32;
+        let k = (x.floor() as usize).min(BENDS - 2);
+        let near = self.bends.get(k).copied().unwrap_or(0.0);
+        let next = self.bends.get(k + 1).copied().unwrap_or(near);
+        near + (next - near) * (x - k as f32)
+    }
+
+    /// How far from `k` times its note (`hz`) the string's own partial `k`
+    /// lies (a ratio), when it is stopped to sound `hz`: what its stiffness
+    /// does, by the delays of the loop as it runs.
+    pub fn stretched(&self, hz: f32, k: f32) -> f32 {
+        let ap = self.stiffness(self.length(hz));
+        let held = |f: f32| STIFF as f32 * allpass_delay(ap, TAU * f / self.rate);
+        let rest = self.rate / hz - held(hz);
+        let mut f = k * hz;
+        for _ in 0..100 {
+            f = 0.5 * f + 0.5 * k * self.rate / (rest + held(f));
+        }
+        f / (k * hz)
     }
 
     /// The string tuned (at its peg) so that it would sound `hz` open by
@@ -428,6 +477,7 @@ impl Str {
                 }
             }
         }
+        self.ap += self.ap_a * (self.stiffness(far) - self.ap);
         match hair {
             Some(h) if h.force > 1e-5 => self.bow(h, far),
             _ => {
@@ -559,6 +609,11 @@ impl Str {
     }
 }
 
+/// The share of the whole length that entry `k` of a string's `bends` is for.
+fn shares(k: usize) -> f32 {
+    (k as f32 / (BENDS - 1) as f32).max(0.02)
+}
+
 /// The coefficient of [`STIFF`] allpasses that make a string of stiffness
 /// `b` (its partial n at n f sqrt(1 + B n²)) at `w` radians a sample: a
 /// partial near 2 kHz goes round sooner than the note by as much as that
@@ -567,7 +622,7 @@ fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
     if b.is_nan() || b <= 0.0 || b.is_infinite() || w.is_nan() || w <= 0.0 {
         return 0.0;
     }
-    let k = (2000.0 * TAU / (w * rate)).round().clamp(3.0, 24.0);
+    let k = (2000.0 * TAU / (w * rate)).clamp(3.0, 24.0);
     let stretch = (1.0 + b * k * k).sqrt();
     let high = w * k * stretch;
     if high > 0.8 * std::f32::consts::PI {
@@ -605,6 +660,8 @@ crate::restore_fields!(Str {
     a2,
     lp2,
     ap,
+    bends,
+    ap_a,
     turned,
     twist_bridge,
     twist_far,
