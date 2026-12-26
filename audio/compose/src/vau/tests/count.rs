@@ -10,6 +10,8 @@ pub struct Tone {
     pub end: f64,
     pub pitch: i32,
     pub chord: bool,
+    /// Which scene of its song it begins in.
+    pub scene: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -51,6 +53,9 @@ pub struct Count {
     pub rooted: usize,
     pub first: usize,
     pub first_rooted: usize,
+    /// Strikes on another note than the root with nobody at all under it: a
+    /// chord turned round, whoever is thought to be the bass.
+    pub turned: usize,
 }
 
 type Hand = Vec<i32>;
@@ -107,6 +112,7 @@ impl Count {
         self.rooted += o.rooted;
         self.first += o.first;
         self.first_rooted += o.first_rooted;
+        self.turned += o.turned;
     }
 
     /// The hands of `who` in a song whose bars are `bar` long, `page` the same
@@ -152,8 +158,15 @@ impl Count {
         let tune: Vec<&Tone> = all.iter().filter(|t| t.who != who && !t.chord).collect();
         let full = strikes.iter().filter(|s| s.2.len() >= 3);
         let full: Vec<_> = full.collect();
-        let low = low_ones(page, hands, who);
-        let low: Vec<&Tone> = all.iter().filter(|t| low.contains(&t.who)).collect();
+        let scene = |at: f64| own.iter().find(|t| t.at == at).map_or(0, |t| t.scene);
+        let mut lows: std::collections::BTreeMap<usize, Vec<&Tone>> = Default::default();
+        for s in &full {
+            lows.entry(scene(s.0)).or_insert_with_key(|k| {
+                let low = low_ones(page, *k, hands, who);
+                all.iter().filter(|t| low.contains(&t.who)).collect()
+            });
+        }
+        let others: Vec<&Tone> = all.iter().filter(|t| t.who != who).collect();
         let root = |at: f64| {
             let there = page
                 .iter()
@@ -162,7 +175,9 @@ impl Count {
         };
         let mut alone = Vec::with_capacity(full.len());
         for (k, s) in full.iter().enumerate() {
-            let over: Vec<&&Tone> = (low.iter()).filter(|t| t.at < s.1 && t.end > s.0).collect();
+            let over: Vec<&&Tone> = (lows[&scene(s.0)].iter())
+                .filter(|t| t.at < s.1 && t.end > s.0)
+                .collect();
             let mut cuts: Vec<f64> = over.iter().flat_map(|t| [t.at, t.end]).collect();
             cuts.retain(|c| *c > s.0 && *c < s.1);
             cuts.extend([s.0, s.1]);
@@ -178,6 +193,8 @@ impl Count {
             out.based += based;
             out.under += under;
             let stands = s.2[0].rem_euclid(12) == root(s.0);
+            let below = |t: &&Tone| t.at < s.1 && t.end > s.0 && t.pitch < s.2[0];
+            out.turned += usize::from(!stands && !others.iter().any(below));
             alone.push(based < 0.5 * (s.1 - s.0));
             if based < 0.5 * (s.1 - s.0) {
                 out.bare += 1;
@@ -218,12 +235,17 @@ impl Count {
     }
 }
 
-/// Who plays under g on the whole, and lower than `own`, and is no chord hand:
+/// Who plays under g in a scene, and lower than `own`, and is no chord hand:
 /// a bass, a guitar on its low fifths, a tuba on the roots of the chords.
-fn low_ones(page: &[Tone], hands: &[String], own: &str) -> std::collections::BTreeSet<String> {
+fn low_ones(
+    page: &[Tone],
+    scene: usize,
+    hands: &[String],
+    own: &str,
+) -> std::collections::BTreeSet<String> {
     let mut all: std::collections::BTreeMap<&str, (f64, f64)> = Default::default();
     let mut struck: std::collections::BTreeMap<(&str, u64), usize> = Default::default();
-    for t in page {
+    for t in page.iter().filter(|t| t.scene == scene) {
         let (sum, time) = all.entry(&t.who).or_default();
         *sum += f64::from(t.pitch) * (t.end - t.at);
         *time += t.end - t.at;
@@ -245,7 +267,7 @@ impl std::fmt::Display for Count {
         let per = |n, of| 100.0 * share(n, of);
         write!(
             f,
-            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} ({:.1}) | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} % | at {:.1} | under the bass {:.1} % | no bass {:4}: on its root {:3.0} % | begins so {} of {}",
+            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} ({:.1}) | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} % | at {:.1} | under the bass {:.1} % | no bass {:4}: on its root {:3.0} % | begins so {} of {} | turned round {:.1} %",
             self.lines,
             per(self.lines_one_way, self.lines),
             per(self.lines_root, self.lines),
@@ -266,6 +288,7 @@ impl std::fmt::Display for Count {
             per(self.rooted, self.bare),
             self.first_rooted,
             self.first,
+            per(self.turned, self.strikes),
         )
     }
 }

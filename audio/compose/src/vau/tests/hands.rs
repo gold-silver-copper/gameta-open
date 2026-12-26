@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const SONGS: std::ops::Range<u64> = 98100..98112;
 
 fn tones(m: &Music) -> Vec<Tone> {
+    let lines = lines(m);
     let note = |e: &Event| match (&e.what, &e.part) {
         (What::Note { pitch, .. }, Some(who)) => Some(Tone {
             who: who.to_string(),
@@ -22,6 +23,7 @@ fn tones(m: &Music) -> Vec<Tone> {
             end: e.at.plus(e.len).unwrap().to_f64(),
             pitch: pitch.round() as i32,
             chord: e.pull == Pull::Chord,
+            scene: lines.partition_point(|l| *l <= e.at),
         }),
         _ => None,
     };
@@ -111,6 +113,7 @@ fn falls(c: &Count) -> bool {
     (c.based > 8.0 && c.under > 0.02 * c.based)
         || (c.bare > 8 && share(c.rooted, c.bare) < 0.9)
         || c.first_rooted < c.first
+        || share(c.turned, c.strikes) > 0.02
 }
 
 fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
@@ -328,6 +331,7 @@ fn a_hand_on_the_tune_covers_it() {
         end: 16.0,
         pitch,
         chord,
+        scene: 0,
     };
     let song = |hand: [i32; 3]| {
         let mut all = vec![tone("lead", 67, false)];
