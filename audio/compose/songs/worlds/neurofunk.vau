@@ -14,11 +14,15 @@
   '(key ,(pick 'e 'f 'f# 'g 'eb 'd) ,(pick 'harmonic 'locrian 'harmonic 'phrygian)))
 
 ; ---- What its pages say, of a bar of the bass and of the break ----
-; Every stroke of it in two; its second half, or its last beat, chattered on
-; its root.
+; Every stroke of it broken into halves of a beat, and a short one into two;
+; its second half, or its last beat, chattered on its root.
 (op split (m) here
-  (item-by-item (vau (n k all) there
-    (if (+ (note-rests n) (< (note-beats n) 1/2)) n '(several (,(called n) ,(/ (note-beats n) 2)) (,(called n) ,(/ (note-beats n) 2))))) (source m here)))
+  (item-by-item (vau (n k all) there (if (+ (note-rests n) (< (note-beats n) 1/2)) n '(several ,@(broken (called n) (note-beats n))))) (source m here)))
+(op broken (d left) here
+  (if (= left 1/2) '(l (,d 1/4) (,d 1/4)) (in-halves-of d left)))
+(op in-halves-of (d left) here
+  (if (< 1/2 left) '(l (,d 1/2) ,@(in-halves-of d (- left 1/2))) (if (< 0 left) '(l (,d ,left)) '(l))))
+(op split-through (m) here (item-by-item (vau (b k all) there (split b)) (source m here)))
 (op chattered (beats m) here
   (let low-one (called (nth (source m here) 1)))
   '(tune ,@(window 0 (- 4 beats) m) ,@(each k beats '(several (,low-one 1/4) (,low-one 1/4) (,low-one 1/2)))))
@@ -47,13 +51,12 @@
   (let one (a-word))
   (let long (a-long-word))
   (pick '(seq ,one ,long ,one ,(a-long-word)) '(seq ,long ,one ,long ,(a-word)) '(seq ,one ,one ,long ,(a-word)) '(seq ,one ,long ,(a-word) ,long)))
-; Three for the drops; all of them are what it snaps to.
+; Three for the drops, a bar of it at a time. (What it snaps to is all of it.)
 (op some-turns () here
-  (pick '(then (in-bar 4 (chattered 2)) (in-bar 2 split) (in-odd split))
-        '(then (in-bar 2 (chattered 2)) (in-bar 4 split) (in-odd split))
-        '(then (in-bar 4 (chattered 1)) (in-odd split) (in-bar 2 (chattered 2)))
-        '(then (in-bar 3 (chattered 1)) (in-bar 4 split) (in-bar 2 split))
-        '(then (in-bar 2 (chattered 1)) (in-odd split) (in-bar 4 (chattered 2)))))
+  (pick '(then (in-bar 4 split) (in-bar 2 split) (in-bar 3 (chattered 2)))
+        '(then (in-bar 2 (chattered 2)) (in-bar 4 split) (in-bar 1 split))
+        '(then (in-bar 4 (chattered 2)) (in-odd split) (in-bar 2 (chattered 1)))
+        '(then (in-bar 2 split) (in-bar 4 (chattered 2)) (in-odd split))))
 (op a-sway () here '(rates ,@(pick '(l 1 2 2 4) '(l 2 2 4 2) '(l 1/2 1/2 2 4) '(l 1 1 2 3) '(l 3 3 2 2) '(l 2 1 4 2))
                           ,@(pick '(l 2 2 3 3) '(l 1 2 4 4) '(l 4 2 1 1) '(l 1/2 1/2 4 4) '(l 2 4 2 3) '(l 3 1 2 4))))
 
@@ -97,8 +100,8 @@
 
 (op a-band (bpm) here
   '(players
-    (drums ,(pick 'tight-kit 'kit 'tr909) (level ,(between 9 11)) ,(some-skins) ,(some-mics) (room ,(between -26 -18)))
-    (bass ,(hire 'long-808 '808-bass) (level ,(between 4 6)) (room ,(between -28 -22)))
+    (drums ,(pick 'tight-kit 'kit 'tr909) (level ,(between 10 12)) ,(some-skins) ,(some-mics) (room ,(between -26 -18)))
+    (bass long-808 (level ,(between 2 4)) (room ,(between -28 -22)))
     (growl ,(hire 'smooth-growl 'smooth-growl 'smooth-wobble) (level ,(between 9 11)) (cut ,(pick 100 120 140)) (room ,(between -24 -16)))
     (lead ,(hire 'saw-lead 'viola 'clarinet 'square-lead 'picked-lead) (level ,(between -2 1))
       (pan ,(pick 0.15 -0.15 0)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
@@ -132,10 +135,10 @@
   (let tightened '(l ,turn-it (rewrite sway ,moved-sway) (rewrite beats (in-bar 2 (snared ,(pick "----X--x----X-x-" "----X----x--X--x"))) (feet-from snarl))
     (rewrite break (cut-half 8 ,(pick '(roll 4 0.85 0) '(again 1/8) 'backwards))) (rewrite drop (hotter 0.03) (joined-by (lead (loop (free theme))))) drop))
   (let bare-turn '(l ,turn-it (rewrite beats (feet-from snarl) (in-bar 4 (snared "----X-------XxXx"))) (rewrite drop (left-by keys) (left-by lead)) drop))
-  (let snapped '(l (rewrite snarl as-written twists (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (accident drums snare "----X-------X---")) (rewrite beats as-written (in-bar 2 (snared ,runs)) (feet-from snarl))
-    (rewrite break as-written (cut-half 4 ,(pick '(roll 3 1 0) '(again 1/8)))) (rewrite drop (hotter 0.03) (left-by lead)) drop))
+  (let snapped '(l (rewrite snarl as-written split-through (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (accident drums snare "----X-------X---")) (rewrite beats as-written (in-bar 2 (snared ,runs)) (feet-from snarl))
+    (rewrite break as-written (cut-half 2 ,(pick '(roll 3 1 0) '(again 1/8)))) (rewrite drop (hotter 0.03) (left-by lead)) drop))
   (let halved '(l (rewrite snarl as-written augmented (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (struck-so "--------X-------")) (rewrite beats as-written (feet-from snarl))
-    (rewrite break as-written (cut-half 8 backwards)) (rewrite drop (left-by lead)) drop))
+    (rewrite break as-written (cut-half 6 backwards)) (rewrite drop (left-by lead)) drop))
   ; It snaps out of a calm; or it snaps and is gone, and comes home out of the
   ; calm; or it is half as fast before the end.
   (let route (pick 1 2 3))
@@ -163,7 +166,7 @@
     (phrase stabs (pulse ,(pick "--------------X-|------X---------" "------X---------|--X-------X-----" "---X------------|---X------X-----" "----------X-----|--------------X-") way))
     (phrase hands "----X-------X---")
     (phrase beat
-      (grid (kick ,(pick "X---------X-----" "X-X-------X-----" "X---------X---X-" "X-----X---X-----" "X-X-----------X-"))
+      (grid (kick ,(pick "X---------X-----" "X-----X---------" "X-------------X-" "X-X-------X-----" "X---------X---X-"))
             (snare hands)
             (ghost ,(pick "-------o--------" "-------o-o------" "---------o-----o" "--o------o------"))
             (hats ,(pick "x-x-x-x-x-x-x-x-" "x-o-x-o-x-o-x-o-" "x---x-x-x---x-x-" "x-x---x-x-x---x-"))))
