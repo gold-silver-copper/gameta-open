@@ -336,6 +336,13 @@ const TINE: [Partial; 3] = [
     p(17.55, 0.5, 0.3, 0.05, 0.0),
 ];
 
+/// Worn electric piano tines: softer felt hammer, gentle beating on the
+/// fundamental, and no brittle upper ping.
+const WORN_TINE: [Partial; 2] = [
+    p(1.0, 1.0, 1.0, 3.0, 0.0020),
+    p(6.267, 0.40, 0.22, 0.10, 0.0),
+];
+
 /// A music box's tooth: a steel cantilever, its modes at the squares of
 /// 1.875, 4.694, 7.855 and 10.996 (1 : 6.27 : 17.55 : 34.39, nearly the
 /// squares of the odd numbers), the first ringing long and glassy, the
@@ -745,6 +752,32 @@ impl Idiophone {
         pickup: Some(Pickup {
             reach: 2.2,
             offset: 0.45,
+        }),
+    };
+
+    /// Worn electric piano tines: soft felt hammer, warmer pickup, gentle
+    /// beating, no upper chime. E1 to C7.
+    pub const WORN_KEYS: Idiophone = Idiophone {
+        modes: Modes::Shell {
+            partials: &WORN_TINE,
+            scale: 0.5,
+        },
+        mallet: Mallet {
+            mass: (0.025, 0.0),
+            contact: (0.0028, -0.3),
+            power: 2.2,
+        },
+        tube: None,
+        sheet: None,
+        pair: 0.0,
+        mass: (0.1, -0.5),
+        range: (28.0, 96.0),
+        stops: true,
+        damped: 0.14,
+        gain: (0.68, -0.2),
+        pickup: Some(Pickup {
+            reach: 2.6,
+            offset: 0.65,
         }),
     };
 

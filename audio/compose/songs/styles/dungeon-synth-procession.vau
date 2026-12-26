@@ -150,6 +150,9 @@
   (let bass-line '(bass (pulse (feet-of march) (loop ,(ds-seated bass-is (- tonic 24) 0 18 '(low (low ground)))))))
   (let by-lead (vau (m) there '(lead (loop ,(ds-seated lead-is tonic -5 12 m)))))
   (let by-second (vau (m) there '(second (loop ,(ds-seated second-is tonic -5 12 m)))))
+  ; (Who has it at the very end: the second, unless they sit two octaves under
+  ; the first, where nobody would know it again.)
+  (let by-last (if (< 1 (- (ds-octave lead-is tonic -5 12) (ds-octave second-is tonic -5 12))) by-lead by-second))
   (let beside-it '(second (loop ,(ds-seated second-is tonic -11 19 '(free shadow)))))
   (let from-far (vau (l) there '(,(called l) (far (seq ,@l)))))
   (let leaving (vau (l) there '(,(called l) (leave 4 (seq ,@l)))))
@@ -270,7 +273,7 @@
       ; And away.
       (rewrite theme (back-to motif))
       (rewrite way (chorded theme ,turn) brought-home)
-      ,(pr-going far-drum full-beat (going (by-lead '(free theme))) (going (by-second '(free theme))) (from-far (by-lead '(free theme))) (going bass-line) (from-far organ-line) (from-far monks-line) bell-line
+      ,(pr-going far-drum full-beat (going (by-lead '(free theme))) (going (by-second '(free theme))) (going (by-last '(free theme))) (from-far (by-lead '(free theme))) (going bass-line) (from-far organ-line) (from-far monks-line) bell-line
         '(l ,(leaving '(drums (loop parade))) ,(leaving bass-line) ,(leaving (by-lead '(free theme))) ,(leaving organ-line) ,(leaving monks-line))))))
 ; Far off: drum, organ and bell; organ and bell alone, and nobody marches yet;
 ; the hymn already, over them; or somewhere in the middle of it.
@@ -287,12 +290,12 @@
     '(l (section 4 open ,(warmth 0.25) (over way) ,monks-far ,bell-line ,far-drum))))
 ; Away: the march loses a beat, and another; with it one or another
 ; going, or all of them from where they are.
-(op pr-going (far-drum full-beat lead-goes second-goes lead-far bass-goes organ-far monks-far bell-line all-leaving) here
+(op pr-going (far-drum full-beat lead-goes second-goes last-goes lead-far bass-goes organ-far monks-far bell-line all-leaving) here
   (let thinner '(l (at 3 (rewrite march (left-out ,full-beat))) (at 5 (rewrite march (left-out ,(- 5 full-beat))))))
   (pick
     '(section 8 close ,(warmth 0.35) (over way) ,far-drum ,lead-goes ,organ-far ,bell-line ,@thinner)
-    '(section 8 close ,(warmth 0.32) (over way) ,far-drum ,bass-goes ,second-goes ,monks-far ,bell-line ,@thinner)
+    '(section 8 close ,(warmth 0.32) (over way) ,far-drum ,bass-goes ,last-goes ,monks-far ,bell-line ,@thinner)
     '(section 8 close ,(warmth 0.29) (over way) ,far-drum ,lead-far ,second-goes ,organ-far ,@thinner)
-    '(section 8 close ,(warmth 0.26) (over way) ,far-drum ,second-goes ,monks-far ,organ-far ,bell-line ,@thinner)
+    '(section 8 close ,(warmth 0.26) (over way) ,far-drum ,last-goes ,monks-far ,organ-far ,bell-line ,@thinner)
     '(section 8 close ,(warmth 0.68) (over way) ,@all-leaving ,bell-line
        (at 3 (rewrite march (left-out ,full-beat))) (at 5 (rewrite march (left-out ,(- 5 full-beat))) (rewrite stride bare-skinned)) (at 7 (rewrite corner (back-to stride))))))
