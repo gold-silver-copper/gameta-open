@@ -266,7 +266,7 @@ fn every_note_an_edit_makes_is_heard_in_any_metre() {
     let tunes = |of: &str| of.contains("(tune") && !of.contains("section");
     for meter in ["1", "3/4", "7/8"] {
         for (edit, of) in EDITS.iter().filter(|e| tunes(e.1)) {
-            let text = page_of(&format!("{edit}"), of, meter, "(free it)");
+            let text = page_of(edit, of, meter, "(free it)");
             let trees = fitted(read("page", &text).unwrap());
             let p = match piece_of("test", 0, page(&trees)) {
                 Ok(p) => p,
