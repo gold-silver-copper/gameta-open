@@ -81,7 +81,7 @@
   (if (is how 'bones) '(e (rewrite theme bare))
   (if (is how 'against) '(e (rewrite theme (back-to motif)) ,home-chords ,@(if (= cast 1) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 4 3) (rewrite break (stairs-at ,(if odd 4 3) staircase))))
   (if (is how 'whole) '(e ,@(if (= cast 3) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-  (if (is kind 'close) '(e (rewrite theme let-go))
+  (if (is kind 'close) '(e (rewrite theme every-other-gone))
     '(e)))))))))))))
 ; ---- Who plays what ----
 ; (`cast` is who has the tune when it is home, before everybody has it: the bells
