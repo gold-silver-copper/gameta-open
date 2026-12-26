@@ -48,7 +48,7 @@ mod path;
 mod reel;
 pub mod take;
 
-pub use capture::{Capture, Recording, Tap, capture};
+pub use capture::{Capture, Recording, Tap, awaited, capture};
 pub use cut::{Captured, Heard, Material, Move, Phrase, Reach, Scale, Slice, Sounded, TapeBeat};
 pub use deck::Deck;
 pub use reel::{Reel, Span, TapeFrame};

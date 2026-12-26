@@ -27,13 +27,15 @@ const MOST: f32 = 1.0;
 /// recorded first. (Never from its middle: who bows or blows has a part that
 /// is only right from its beginning, and the app does not do it either.)
 fn played(score: &Score, seconds: f64) -> Result<Vec<f32>, String> {
-    let mut tapes = Tapes::default();
-    let mut takes = tapes.prepare(score);
+    let tapes = Tapes::default();
+    let mut takes = tapes
+        .prepare(score)
+        .map_err(|e| format!("its takes: {e}"))?;
     let done = takes.record_while(|| true);
     if !done.map_err(|e| format!("its takes: {e}"))? {
         return Err("its takes were not recorded".into());
     }
-    let lowered = takes.lower(score, None, &mut tapes);
+    let lowered = takes.lower(score, None);
     let (song, _) = lowered.map_err(|e| format!("it cannot be lowered: {e}"))?;
     let config = Config {
         rate: RATE,
@@ -318,4 +320,88 @@ fn a_line_that_goes_wrong_in_the_middle_of_a_song_is_caught() {
     }
     let why = off_the_fader(&levels(&ridden(40.0))).unwrap_err();
     assert_eq!(why, "the desk rides to 40 dB in bar 9");
+}
+
+/// What an engine plays of a score whose takes are recorded while it plays,
+/// `pace` seconds a recorded frame, to a second past the last one's first
+/// play; begun as soon as the recordings say it may, or at once. How long that
+/// took, what was heard, and whether a take was read before it was there.
+fn while_recorded(score: &Score, pace: f64, at_once: bool) -> (f64, Vec<f32>, bool) {
+    let mut takes = Tapes::default().prepare(score).unwrap();
+    let last = takes.missing().iter().map(|m| m.1).max().unwrap_or(0);
+    // Seconds of recording it takes to have the next one.
+    let next = |takes: &crate::pattern::lower::Recordings| {
+        let first = takes.missing().first().map(|m| m.0 as f64 * pace);
+        first.unwrap_or(f64::INFINITY)
+    };
+    let record = |takes: &mut crate::pattern::lower::Recordings| {
+        let left = takes.missing().len();
+        while takes.missing().len() == left {
+            takes.advance().unwrap();
+        }
+    };
+    let mut waited = 0.0;
+    while !at_once && !takes.starts_at(pace) {
+        waited += next(&takes);
+        record(&mut takes);
+    }
+    let (song, _) = takes.lower(score, None).unwrap();
+    let config = Config {
+        rate: RATE,
+        channels: 2,
+        plans: 16,
+        garbage: 4096,
+        live: 0,
+        ..Config::default()
+    };
+    let (mut host, engine) = Host::new(&config).unwrap();
+    host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
+    let mut render = Render::new(engine);
+    let mut out = Vec::new();
+    let (mut played, mut there) = (0u64, next(&takes));
+    let mut block = vec![0.0; 2 * 1024];
+    while played < last + song.latency() + u64::from(RATE) {
+        while played as f64 / f64::from(RATE) >= there {
+            record(&mut takes);
+            there += next(&takes);
+        }
+        render.pull(&mut block, 2);
+        out.extend_from_slice(&block);
+        played += 1024;
+    }
+    (waited, out, takes.missed())
+}
+
+/// A song that begins before all its takes are recorded sounds as it does
+/// recorded whole, on a slow recorder too: that one only begins later. Begun
+/// at once on the same slow one it reads takes that are not there (which shows
+/// that this would hear it).
+#[test]
+fn a_song_may_begin_before_its_tapes_are_done_and_never_lacks_one() {
+    // (One with takes that are due well apart, whatever its number is.)
+    let found = (58_000..58_200).find_map(|n| {
+        let song = super::super::piece("breakcore", n).ok()?.score;
+        let takes = Tapes::default().prepare(&song).ok()?.missing();
+        let dues = takes.iter().map(|t| t.1);
+        let apart = dues.clone().max()? - dues.min()?;
+        let small = takes.iter().map(|t| t.0).sum::<u64>() < 90 * u64::from(RATE);
+        (takes.len() >= 3 && small && apart > 20 * u64::from(RATE)).then_some((n, song))
+    });
+    let (number, score) = found.expect("a song with takes that are due well apart");
+    let (_, whole, _) = while_recorded(&score, 0.0, false);
+    let mut before = 0.0;
+    for speed in [20.0, 2.0] {
+        let pace = 1.0 / speed / f64::from(RATE);
+        let (waited, heard, missed) = while_recorded(&score, pace, false);
+        println!("breakcore {number} at {speed} times: begins after {waited:.1} s");
+        assert!(!missed, "a take was read before it was there");
+        assert!(heard == whole, "it sounds otherwise");
+        assert!(waited >= before, "the slower recorder began earlier");
+        before = waited;
+    }
+    let (_, _, missed) = while_recorded(&score, 0.5 / f64::from(RATE), true);
+    assert!(
+        missed,
+        "begun at once on a slow recorder, nothing was missed"
+    );
 }

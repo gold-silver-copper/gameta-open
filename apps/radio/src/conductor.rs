@@ -3,11 +3,10 @@
 
 use crate::route::{Ask, Reason, Route, Station, Target};
 use crate::sound::Stats;
-use crate::{Band, Sheet, Written};
+use crate::{Band, Due, Sheet, Turn, WHOLE, Written};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::task::Poll;
 use std::time::Duration;
 use synth::mixer::Host;
 use synth::song::{EngineFrame, SongFrame};
@@ -22,6 +21,9 @@ const SETTLE: Duration = Duration::from_millis(70);
 /// Let the last hit and room finish; do not commit the automatic change
 /// until it is about to land, since an accepted engine plan can't be recalled.
 const TAIL: f64 = 2.5;
+/// Seconds before a song plays something it still lacks that the writer has to
+/// be at that, whatever else is asked of it.
+const PRESSING: u64 = 8;
 /// Seconds of a song before the next one is written, unless it is asked for:
 /// in a browser that holds the picture up, and not just as a song comes in.
 const BREATH: u64 = if cfg!(target_family = "wasm") { 2 } else { 0 };
@@ -42,12 +44,16 @@ struct Job<T> {
     active: Arc<AtomicBool>,
 }
 
+/// A song written, and what it still lacks if it came early.
+type Answer<S> = (Written<S>, Option<Due>);
+
 struct Ready<T, S> {
     tune: T,
     written: Written<S>,
 }
 
-struct Playing<S> {
+struct Playing<T, S> {
+    tune: T,
     view: Arc<S>,
     start: u64,
     zero: u64,
@@ -62,12 +68,14 @@ pub struct Conductor<B: Band, S> {
     asks: Receiver<Ask<B>>,
     tell: Sender<Told<B, S>>,
     jobs: Sender<Job<B::Tune>>,
-    done: Receiver<Result<Written<S>, String>>,
+    done: Receiver<Result<Answer<S>, String>>,
     writing: Option<Job<B::Tune>>,
+    /// The song that came early, and what it lacks still being written.
+    rest: Option<(Job<B::Tune>, Due)>,
     work: Vec<Ready<B::Tune, S>>,
     missed: Option<B::Tune>,
     route: Route<B>,
-    playing: Option<Playing<S>>,
+    playing: Option<Playing<B::Tune, S>>,
     asked_at: Option<Instant>,
 }
 
@@ -93,7 +101,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         mut write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
     ) -> Result<Self, String> {
         Self::staged(wired, selection, initial, Ok, move |t, _| {
-            write(*t).map(Poll::Ready)
+            write(*t).map(Turn::Whole)
         })
     }
 
@@ -102,7 +110,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         selection: B,
         initial: B::Tune,
         mut prepare: impl FnMut(B::Tune) -> Result<P, String> + Send + 'static,
-        mut finish: impl FnMut(&mut P, &AtomicBool) -> Result<Poll<Written<S>>, String> + Send + 'static,
+        mut finish: impl FnMut(&mut P, &AtomicBool) -> Result<Turn<S>, String> + Send + 'static,
     ) -> Result<Self, String> {
         let Wired {
             host,
@@ -116,6 +124,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let timed = stats.clone();
         let mut yielded = false;
         let mut pending = None;
+        let mut rest: Option<(Job<B::Tune>, P)> = None;
         let started = work::again("writer", move || {
             if !std::mem::replace(&mut yielded, true) {
                 yields();
@@ -127,10 +136,21 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             let (job, began, plan) = if let Some(pending) = pending.take() {
                 pending
             } else {
-                let job = if cfg!(target_family = "wasm") {
+                // (A song asked for goes before the rest of an early one: the
+                // conductor asks only while that can wait.)
+                let job = if cfg!(target_family = "wasm") || rest.is_some() {
                     match todo.try_recv() {
                         Ok(job) => job,
-                        Err(TryRecvError::Empty) => return Some(TURN),
+                        Err(TryRecvError::Empty) => {
+                            let (job, mut plan) = match rest.take() {
+                                Some(early) => early,
+                                None => return Some(TURN),
+                            };
+                            let more = job.active.load(Ordering::Acquire)
+                                && matches!(finish(&mut plan, &job.active), Ok(Turn::Pending));
+                            rest = more.then_some((job, plan));
+                            return Some(Duration::ZERO);
+                        }
                         Err(TryRecvError::Disconnected) => return None,
                     }
                 } else {
@@ -154,11 +174,16 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             let written = match plan {
                 Err(why) => Err(why),
                 Ok(mut plan) => match finish(&mut plan, &job.active) {
-                    Ok(Poll::Pending) => {
+                    Ok(Turn::Pending) => {
                         pending = Some((job, began, Some(Ok(plan))));
                         return Some(Duration::ZERO);
                     }
-                    Ok(Poll::Ready(written)) => Ok(written),
+                    Ok(Turn::Whole(written)) => Ok((written, None)),
+                    Ok(Turn::Early(written, due)) => {
+                        rest = Some((job, plan));
+                        Ok((written, Some(due)))
+                    }
+                    Ok(Turn::Kept) => Err("nothing was written".into()),
                     Err(why) => Err(why),
                 },
             };
@@ -166,7 +191,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             timed.writes.fetch_add(1, Ordering::Relaxed);
             timed.write_worst_ms.fetch_max(ms, Ordering::Relaxed);
             timed.write_total_ms.fetch_add(ms, Ordering::Relaxed);
-            if let Ok(written) = &written {
+            if let Ok((written, _)) = &written {
                 for (sum, t) in timed.write_phase_ms.iter().zip(written.took) {
                     sum.fetch_add(t, Ordering::Relaxed);
                 }
@@ -186,6 +211,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             jobs,
             done,
             writing: None,
+            rest: None,
             missed: None,
             work: Vec::with_capacity(2),
             route: Route::new(Station {
@@ -216,7 +242,8 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                 Ok(ask) => Some(ask),
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => {
-                    if let Some(job) = &self.writing {
+                    let rest = self.rest.as_ref().map(|(job, _)| job);
+                    for job in self.writing.iter().chain(rest) {
                         job.active.store(false, Ordering::Release);
                     }
                     self.stats.stop.store(true, Ordering::Relaxed);
@@ -299,6 +326,15 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         ];
         self.work
             .retain(|w| Some(w.tune) == ahead || wanted.contains(&Some(w.tune)));
+        // The rest of a song that is neither played nor to be: let go of it.
+        if let Some((job, due)) = &self.rest {
+            let played = self.playing.as_ref().is_some_and(|p| p.tune == job.tune);
+            let kept = due.load(Ordering::Acquire) == WHOLE;
+            if kept || !(played || self.work.iter().any(|w| w.tune == job.tune)) {
+                job.active.store(false, Ordering::Release);
+                self.rest = None;
+            }
+        }
         if let Some(job) = &self.writing {
             if !wanted.contains(&Some(job.tune)) {
                 job.active.store(false, Ordering::Release);
@@ -308,6 +344,16 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         for tune in wanted.into_iter().flatten() {
             if self.work.iter().any(|w| w.tune == tune) {
                 continue;
+            }
+            // (What was asked for goes before the rest of the song that plays,
+            // unless that is needed soon; nothing else does.)
+            if let Some((_, due)) = &self.rest {
+                let at = (self.playing.as_ref())
+                    .map_or(0, |p| self.stats.frame().saturating_sub(p.zero));
+                let waits = due.load(Ordering::Acquire) > at + PRESSING * u64::from(self.rate);
+                if Some(tune) != asked || !waits {
+                    break;
+                }
             }
             let active = Arc::new(AtomicBool::new(true));
             let job = Job {
@@ -330,7 +376,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         )));
     }
 
-    fn finished(&mut self, result: Result<Written<S>, String>) {
+    fn finished(&mut self, result: Result<Answer<S>, String>) {
         let Some(job) = self.writing.take() else {
             return;
         };
@@ -339,8 +385,13 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         }
         let tune = job.tune;
         match result {
-            Ok(written) => {
+            Ok((written, due)) => {
                 self.work.push(Ready { tune, written });
+                if let Some(due) = due
+                    && let Some((old, _)) = self.rest.replace((job, due))
+                {
+                    old.active.store(false, Ordering::Release);
+                }
                 if self.stats.paused.load(Ordering::Relaxed)
                     && self
                         .route
@@ -450,6 +501,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let zero = at + written.song.latency();
         let length = (view.bars() * view.frames_per_bar()).round() as u64;
         self.playing = Some(Playing {
+            tune,
             view: view.clone(),
             start: at,
             zero,
@@ -544,6 +596,7 @@ mod tests {
         c.route.commit(c.route.wanted().unwrap());
         c.route.hear();
         c.playing = Some(Playing {
+            tune: 58000,
             view: Arc::new(SlowBar),
             start: 0,
             zero: 0,
@@ -751,7 +804,7 @@ mod tests {
             },
             move |tune, _| {
                 lowered.send(*tune).unwrap();
-                Ok(Poll::Ready(test_song(0.25)))
+                Ok(Turn::Whole(test_song(0.25)))
             },
         )
         .unwrap();

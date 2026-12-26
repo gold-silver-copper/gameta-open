@@ -799,6 +799,9 @@ impl DeckNode {
             ..
         } = self;
         let rate = *rate;
+        if let (Tape::Given(reel), false) = (&*tape, heads.is_empty()) {
+            reel.read();
+        }
         for i in a..b {
             let mut sum = [0.0f32; 2];
             handoff(heads, ghosts, rate, weights);

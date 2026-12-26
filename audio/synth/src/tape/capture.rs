@@ -41,9 +41,34 @@ pub struct Recording {
     skip: usize,
     remaining: usize,
     kept: Vec<f32>,
-    clock: TempoMap,
-    origin: Beat,
-    length: u64,
+    captured: Captured,
+}
+
+/// The frames of `from..to` and `tail` on `map`: from, to, and to its end.
+fn frames(map: &TempoMap, what: Capture) -> Result<(u64, u64, u64), TapeError> {
+    let end = what.to.checked_add(what.tail)?;
+    let (a, b, z) = (
+        map.frame(what.from)?.0,
+        map.frame(what.to)?.0,
+        map.frame(end)?.0,
+    );
+    if b <= a || what.tail < Beat::ZERO {
+        return Err(TapeError::BadClock);
+    }
+    Ok((a, b, z))
+}
+
+/// What `capture` of a song on `map` will be, before a frame of it is
+/// rendered: all but its sound, which arrives when a [`Recording`] of it is
+/// finished ([`Recording::onto`]).
+pub fn awaited(map: &TempoMap, capture: Capture) -> Result<Captured, TapeError> {
+    let (a, b, z) = frames(map, capture)?;
+    Ok(Captured {
+        reel: Arc::new(Reel::awaited(map.rate(), z - a)),
+        clock: map.clone(),
+        origin: capture.from,
+        length: b - a,
+    })
 }
 
 /// `capture` of `song`, as a reel at its rate with its clock (the song's own
@@ -60,18 +85,10 @@ pub fn capture(song: &Song, capture: Capture) -> Result<Captured, TapeError> {
 impl Recording {
     /// Prepare the off-line engine without rendering any samples yet.
     pub fn new(song: &Song, capture: Capture) -> Result<Self, TapeError> {
-        let Capture {
-            from,
-            to,
-            tail,
-            tap,
-        } = capture;
+        let tap = capture.tap;
         let map = song.map();
-        let end = to.checked_add(tail)?;
-        let (a, b, z) = (map.frame(from)?.0, map.frame(to)?.0, map.frame(end)?.0);
-        if b <= a || tail < Beat::ZERO {
-            return Err(TapeError::BadClock);
-        }
+        let (a, _, z) = frames(map, capture)?;
+        let captured = awaited(map, capture)?;
         let channels = usize::from(song.channels()).max(2);
         // (Its score straight through, its loop left out: what a capture's clock
         // says is what it holds. A node's outputs on two channels of their own,
@@ -108,10 +125,14 @@ impl Recording {
             skip,
             remaining: keep,
             kept: Vec::with_capacity(room),
-            clock: map.clone(),
-            origin: from,
-            length: b - a,
+            captured,
         })
+    }
+
+    /// Records onto the reel of `captured`, which a song may be playing.
+    pub fn onto(mut self, captured: Captured) -> Self {
+        self.captured = captured;
+        self
     }
 
     /// Run at most sixteen engine quanta. True once the full span and tail
@@ -141,12 +162,7 @@ impl Recording {
     /// Complete the capture if necessary, then publish its reel and clock.
     pub fn finish(mut self) -> Result<Captured, TapeError> {
         while !self.advance() {}
-        let reel = Reel::stereo(self.clock.rate(), &self.kept)?;
-        Ok(Captured {
-            reel: Arc::new(reel),
-            clock: self.clock,
-            origin: self.origin,
-            length: self.length,
-        })
+        self.captured.reel.arrive(&self.kept)?;
+        Ok(self.captured)
     }
 }

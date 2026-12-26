@@ -4,8 +4,8 @@
 use crate::page::Page;
 use compose::pattern::lower::{Recordings, Tapes};
 use compose::vau::GENRES;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::Poll;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use web_time::Instant;
 
@@ -167,6 +167,8 @@ pub struct Plan {
     wrote: u64,
     takes: Option<Recordings>,
     recording: Duration,
+    /// The song is out, and lacks takes it plays later: from when.
+    early: Option<radio::Due>,
 }
 
 impl Tune {
@@ -180,6 +182,7 @@ impl Tune {
             layout: None,
             takes: None,
             recording: Duration::ZERO,
+            early: None,
         })
     }
 
@@ -202,28 +205,61 @@ impl Plan {
         &mut self,
         tapes: &mut Tapes,
         active: &AtomicBool,
-    ) -> Result<Poll<radio::Written<Page>>, String> {
+    ) -> Result<radio::Turn<Page>, String> {
+        const SLICE: Duration = Duration::from_millis(5);
         // Layout is another whole-page pass. On a browser give input and
         // audio a turn after it, before committing to any recording.
-        if cfg!(target_family = "wasm") && self.layout.is_none() {
+        if cfg!(target_family = "wasm") && self.layout.is_none() && self.early.is_none() {
             self.layout = Some(self.layout());
-            return Ok(Poll::Pending);
+            return Ok(radio::Turn::Pending);
         }
         let began = Instant::now();
-        let takes = self
-            .takes
-            .get_or_insert_with(|| tapes.prepare(&self.piece.score));
+        if let (Some(due), Some(takes)) = (&self.early, &mut self.takes) {
+            // (In slices everywhere: a song asked for goes first.)
+            let mut all = false;
+            while !all && active.load(Ordering::Acquire) && began.elapsed() < SLICE {
+                all = takes.advance().map_err(|e| e.to_string())?;
+            }
+            due.store(takes.due().unwrap_or(radio::WHOLE), Ordering::Release);
+            if !all {
+                return Ok(radio::Turn::Pending);
+            }
+            if let Some(takes) = self.takes.take() {
+                takes.keep(tapes).map_err(|e| e.to_string())?;
+            }
+            return Ok(radio::Turn::Kept);
+        }
+        if self.takes.is_none() {
+            let takes = tapes.prepare(&self.piece.score);
+            self.takes = Some(takes.map_err(|e| e.to_string())?);
+        }
+        let Some(takes) = &mut self.takes else {
+            return Ok(radio::Turn::Pending);
+        };
         let ready = takes
-            .record_while(|| {
+            .start_while(|| {
                 active.load(Ordering::Acquire)
-                    && (!cfg!(target_family = "wasm") || began.elapsed() < Duration::from_millis(5))
+                    && (!cfg!(target_family = "wasm") || began.elapsed() < SLICE)
             })
             .map_err(|e| e.to_string())?;
         self.recording += began.elapsed();
         if !ready {
-            return Ok(Poll::Pending);
+            return Ok(radio::Turn::Pending);
         }
-        self.finish(true, tapes).map(Poll::Ready)
+        let written = self.finish(true, tapes)?;
+        match self.takes.take() {
+            Some(takes) if takes.due().is_some() => {
+                let due = Arc::new(AtomicU64::new(takes.due().unwrap_or(radio::WHOLE)));
+                self.takes = Some(takes);
+                self.early = Some(due.clone());
+                Ok(radio::Turn::Early(written, due))
+            }
+            Some(takes) => {
+                takes.keep(tapes).map_err(|e| e.to_string())?;
+                Ok(radio::Turn::Whole(written))
+            }
+            None => Ok(radio::Turn::Whole(written)),
+        }
     }
 
     fn finish(&mut self, scopes: bool, tapes: &mut Tapes) -> Result<radio::Written<Page>, String> {
@@ -239,8 +275,8 @@ impl Plan {
         };
         let tap_ref: Option<compose::pattern::lower::PartTap<'_>> =
             scopes.then_some(&tap as compose::pattern::lower::PartTap<'_>);
-        let (song, _) = match self.takes.take() {
-            Some(ready) => ready.lower(&piece.score, tap_ref, tapes),
+        let (song, _) = match &self.takes {
+            Some(takes) => takes.lower(&piece.score, tap_ref),
             None => compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes),
         }
         .map_err(|e| format!("{} {}: {e}", tune.genre, tune.number))?;
@@ -285,11 +321,11 @@ fn next_visits_the_whole_shelf_without_adjacent_repeats() {
 fn an_interrupted_capture_cannot_publish_a_partial_reel() {
     let piece = compose::vau::piece("breakcore", 58001).unwrap();
     let mut tapes = Tapes::default();
-    let mut batch = tapes.prepare(&piece.score);
+    let mut batch = tapes.prepare(&piece.score).unwrap();
     // A page turn can end partway through the first take. Cancellation on
     // the next turn must not finish it, or poison the next request.
     assert!(!batch.advance().unwrap());
     assert!(!batch.record_while(|| false).unwrap());
-    assert!(batch.lower(&piece.score, None, &mut tapes).is_err());
-    assert!(!tapes.prepare(&piece.score).advance().unwrap());
+    assert!(batch.keep(&mut tapes).is_err());
+    assert!(!tapes.prepare(&piece.score).unwrap().advance().unwrap());
 }

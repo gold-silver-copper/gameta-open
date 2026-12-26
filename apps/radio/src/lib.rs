@@ -52,6 +52,24 @@ pub struct Written<S> {
     pub took: [u64; 3],
 }
 
+/// What a turn of the writer came to.
+pub enum Turn<S> {
+    /// It is not done: it is to be called again.
+    Pending,
+    /// The song, whole.
+    Whole(Written<S>),
+    /// The song may start, and lacks something it plays later: the writer is to
+    /// be called again until that is [there](Turn::Kept).
+    Early(Written<S>, Due),
+    /// What an early song lacked is there.
+    Kept,
+}
+
+/// The song frame an early song plays the first thing it still lacks at
+/// ([`WHOLE`]: it lacks nothing).
+pub type Due = std::sync::Arc<std::sync::atomic::AtomicU64>;
+pub const WHOLE: u64 = u64::MAX;
+
 /// The window's wrapper: an app's cells in a window, F11 for borderless
 /// fullscreen.
 pub struct Window<A>(pub tui::Shell<A>);

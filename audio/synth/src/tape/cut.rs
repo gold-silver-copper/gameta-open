@@ -153,7 +153,8 @@ pub struct Slice<L> {
 
 /// What a song made by a capture holds: the reel, its clock (the captured
 /// song's own map, the reel's frame 0 at its beat `origin`), and its frames
-/// of material (past them, its tail).
+/// of material (past them, its tail). (A copy is of the same reel.)
+#[derive(Clone)]
 pub struct Captured {
     pub(crate) reel: Arc<Reel>,
     pub(crate) clock: TempoMap,
