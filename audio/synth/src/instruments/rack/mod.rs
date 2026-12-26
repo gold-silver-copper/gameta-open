@@ -49,6 +49,14 @@ impl Adsr {
     }
 }
 
+/// An envelope let go where the next note is joined to it opens again, from
+/// where it is; any other goes on as it was.
+pub fn reopen(env: &mut dsp::Adsr) {
+    if env.stage() == dsp::env::Stage::Release {
+        env.gate(true);
+    }
+}
+
 /// An envelope at rest, for a voice to [`Adsr::start`].
 pub fn envelope(rate: f32) -> dsp::Adsr {
     dsp::Adsr::new(rate, 0.0, 0.0, 0.0, 0.0).exponential()

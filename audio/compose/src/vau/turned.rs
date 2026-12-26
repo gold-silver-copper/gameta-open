@@ -1,0 +1,373 @@
+//! What a player turns while playing: `(bow-force 1.4)` of a player, of a note,
+//! and as a gesture over music, `(shaped bow-force bowing music)`. The words,
+//! their bounds and what they do stand on the instruments' own ports
+//! ([`synth::instruments::words`]): here they are said, and put on a line.
+
+use super::eval::{Eval, Here, R, Value, refused};
+use super::music::{Event, Pull, What};
+use super::play::{Instrument, Player};
+use super::read::{Form, Node};
+use crate::pattern::form::Line;
+use crate::pattern::score::Turned;
+use crate::pattern::time::{Q, Refused};
+use crate::pattern::tower::genre::Sound;
+use std::collections::BTreeSet;
+use synth::instruments::{node, words};
+use synth::song::{Kind, PortSpec};
+
+/// What a player can turn on an instrument, in the order its maker says it.
+pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
+    fn of<K: Kind>() -> Vec<&'static PortSpec> {
+        let all = K::PORTS.iter().chain(K::PLANNED);
+        all.filter(|p| !p.word.is_empty()).collect()
+    }
+    match i {
+        Instrument::Kit(_) => of::<node::Kit>(),
+        Instrument::Gabber(_) => of::<node::Gabber>(),
+        Instrument::Brass(_) => of::<node::Brass>(),
+        Instrument::Noise => of::<node::Riser>(),
+        Instrument::Deck => Vec::new(),
+        Instrument::Sound(s) => match s {
+            Sound::Kit(_) | Sound::Reel(..) => of::<node::Kit>(),
+            Sound::Wub(_) | Sound::Formant(..) => of::<node::Wobble>(),
+            Sound::Guitar(_) => of::<node::Guitar>(),
+            Sound::Cloud(_) => of::<node::Pad>(),
+            Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright => {
+                of::<node::CellistPart>()
+            }
+            Sound::Lute(_) => of::<node::Lutes>(),
+            Sound::Bars(_) => of::<node::Bars>(),
+            Sound::Bowed(_) => of::<node::Strings>(),
+            Sound::Choir(_) => of::<node::Choirs>(),
+            Sound::Tone(_) => of::<node::Band>(),
+            Sound::Grand => of::<node::Grand>(),
+            Sound::Pipes => of::<node::Pipes>(),
+            Sound::PipePad => of::<node::PipePads>(),
+            Sound::Wheels => of::<node::Tonewheels>(),
+            Sound::Acid => of::<node::AcidSynth>(),
+            Sound::SawPad | Sound::SawLead => of::<node::Supersaws>(),
+            Sound::Koto | Sound::Hand(_) => of::<node::Hands>(),
+            Sound::Wood(_) => of::<node::Woodwind>(),
+            Sound::Nylon => of::<node::Nylon>(),
+            Sound::Sitar | Sound::Pluck => of::<node::FmSynth>(),
+        },
+    }
+}
+
+/// The list a writer asks for: each word, from where to where, where it is by
+/// itself, and what it does.
+pub fn listed(i: Instrument) -> Vec<String> {
+    (knobs(i).iter())
+        .map(|p| {
+            let own = match p.habit {
+                "" => p.default.to_string(),
+                habit => format!("({habit})"),
+            };
+            format!(
+                "{:<14} {:>6} to {:<6} own {own:<6} {}",
+                p.word,
+                p.least,
+                p.hi,
+                words::says(p)
+            )
+        })
+        .collect()
+}
+
+/// The words there are, for who asked for another.
+pub fn there_are(i: Instrument) -> String {
+    let all: Vec<&str> = knobs(i).iter().map(|p| p.word).collect();
+    match all.is_empty() {
+        true => "nothing on it is turned".into(),
+        false => format!("there are {}", all.join(", ")),
+    }
+}
+
+/// `(phrase bowing (shape 0.6 1 (1.6 0.6)))` said and not turned on anything.
+pub fn shape(_: &mut Eval, call: &Node, _: &[Node], _: &Here) -> R<Value> {
+    call.fault(format!(
+        "{call} is how something is turned, a beat at a time: (shaped bow-force {call} music)"
+    ))
+}
+
+/// Where an item has it: held, or from one place to another.
+fn place(ev: &mut Eval, n: &Node, here: &Here) -> R<(f32, f32)> {
+    let one = |ev: &mut Eval, n: &Node| Ok(ev.num(n, here)?.to_f64() as f32);
+    match n.list() {
+        Some([a, b]) if matches!(a.form, Form::Num(..)) => Ok((one(ev, a)?, one(ev, b)?)),
+        _ => one(ev, n).map(|x| (x, x)),
+    }
+}
+
+/// `(shaped bow-force bowing music)`: what a player turns, turned as `bowing`
+/// says while the music lasts, a phrase or a list `(shape 0.6 1 - (1.6 0.6))`:
+/// where it is in each beat, from the one place to the other, or `-`, as if
+/// nothing were said; round and round. `(shaped (bow-force 4) bowing music)`:
+/// each for four beats. Each is lit while it lasts.
+pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [what, how, x @ ..] = x else {
+        return call.fault("(shaped bow-force (shape 0.6 1 1.6) music)");
+    };
+    let (word, beats) = match what.list() {
+        None => (what.word(), Q::bars(1)),
+        Some([w, long]) => (w.word(), ev.num(long, here)?),
+        Some(_) => (None, Q::bars(1)),
+    };
+    let Some(word) = word else {
+        return what.fault("what is turned is a word, or (word beats)");
+    };
+    if beats < Q::ratio::<1, 8>() || beats > Q::bars(64) {
+        return what.fault("each lasts from 1/8 of a beat to 64 beats");
+    }
+    let (list, names) = super::prims::said_as(how, here);
+    let there = Here {
+        names,
+        world: here.world.clone(),
+    };
+    // (A mouth has a hand of its own, which swings it.)
+    if word == "mouth" && list.head() == Some("rates") {
+        if beats != Q::bars(1) {
+            return what.fault("a mouth is swung a beat at a time");
+        }
+        return super::prims::wobbled(ev, call, &[std::slice::from_ref(how), x].concat(), here);
+    }
+    let items: Vec<Node> = match list.list() {
+        Some([_, all @ ..]) if list.head() == Some("shape") && !all.is_empty() => (all.iter())
+            .filter(|n| !matches!(n.form, Form::Remark(_)))
+            .cloned()
+            .collect(),
+        Some(_) if list.head() == Some("rates") => {
+            return how.fault(format!("only a mouth is swung, and `{word}` is none"));
+        }
+        Some(_) if list.head() == Some("following") => {
+            return how.fault("nothing follows somebody else yet");
+        }
+        _ => return how.fault(format!("{how} is no shape: (shape 0.6 1 1.6)")),
+    };
+    let mut m = ev.in_turn(x, here)?;
+    let mut each = Vec::new();
+    for n in &items {
+        let to = match n.word() {
+            Some("-") => None,
+            _ => Some(place(ev, n, &there)?),
+        };
+        if word == "mouth" && to.is_some_and(|(a, b)| a != b || !(0.0..=1.0).contains(&a)) {
+            return n.fault("a mouth is held open from 0 to 1");
+        }
+        each.push((n, to));
+    }
+    let long = beats.over(Q::bars(4)).map_err(|e| refused(call, e))?;
+    let mut at = Q::ZERO;
+    let mut turn = each.iter().cycle();
+    while at < m.len.0 {
+        let Some((n, to)) = turn.next() else {
+            break;
+        };
+        ev.making(call, 1)?;
+        let end = at.plus(long).map_err(|e| refused(call, e))?.min(m.len.0);
+        let what = match to {
+            to if word == "mouth" => What::Sway {
+                period: Q::ZERO,
+                depth: to.map_or(0.0, |t| t.0),
+            },
+            to => What::Turn {
+                word: word.into(),
+                to: *to,
+                note: false,
+            },
+        };
+        m.events.push(Event {
+            at,
+            len: end.minus(at).map_err(|e| refused(call, e))?,
+            part: None,
+            what,
+            by: n.at.clone(),
+            light: ev.light(n, here),
+            line: None,
+            pull: Pull::Free,
+        });
+        at = end;
+    }
+    super::prims::music(m)
+}
+
+/// `(5 1 (vibrato 2))`: a note's own, while it lasts; none if `mark` is no such
+/// thing.
+pub fn mark(ev: &mut Eval, mark: &Node, at: Q, len: Q, here: &Here) -> R<Option<Event>> {
+    let Some([word, how]) = mark.list() else {
+        return Ok(None);
+    };
+    let Some(word) = word.word() else {
+        return Ok(None);
+    };
+    Ok(Some(Event {
+        at,
+        len,
+        part: None,
+        what: What::Turn {
+            word: word.into(),
+            to: Some(place(ev, how, here)?),
+            note: true,
+        },
+        by: mark.at.clone(),
+        light: ev.light(mark, here),
+        line: None,
+        pull: Pull::Free,
+    }))
+}
+
+/// `(cello (bow-force 1.4))`: a player's, for the whole song; none if there is no
+/// such thing on the instrument.
+pub fn setting(i: Instrument, called: &str, s: &Node, v: &[f32]) -> R<Option<(&'static str, f32)>> {
+    let (Some(word), [x]) = (s.head(), v) else {
+        return Ok(None);
+    };
+    let Some(p) = knobs(i).into_iter().find(|p| p.word == word) else {
+        return Ok(None);
+    };
+    let at = s.list().and_then(|l| l.get(1)).unwrap_or(s);
+    if !(p.least..=p.hi).contains(x) {
+        return at.fault(format!(
+            "{called}'s {word} goes from {} to {}, not {x}",
+            p.least, p.hi
+        ));
+    }
+    Ok(Some((p.word, *x)))
+}
+
+/// A while in which it is turned: from when to when, where it is at both, and
+/// whether a note says so.
+#[derive(Clone, Copy)]
+struct While {
+    at: Q,
+    end: Q,
+    from: f32,
+    to: f32,
+    note: bool,
+}
+
+impl While {
+    fn value(&self, t: Q) -> f32 {
+        let long = (self.end.to_f64() - self.at.to_f64()).max(1e-9);
+        let along = ((t.to_f64() - self.at.to_f64()) / long).clamp(0.0, 1.0) as f32;
+        self.from + (self.to - self.from) * along
+    }
+}
+
+/// All that a player turns in a song, each on its line: the note's own before
+/// the gesture's, that before the player's setting, and else as it is by
+/// itself. (Nothing said: nothing.)
+pub fn lines(p: &Player, events: &[Event]) -> Result<Vec<Turned>, Refused> {
+    let knobs = knobs(p.instrument);
+    let mut said: Vec<(&'static PortSpec, Vec<While>)> = Vec::new();
+    for e in events {
+        let What::Turn { word, to, note } = &e.what else {
+            continue;
+        };
+        let Some(knob) = knobs.iter().find(|k| k.word == &**word) else {
+            return Err(Refused(format!(
+                "{}: {} has no `{word}` to turn: {}",
+                e.by,
+                p.name,
+                there_are(p.instrument)
+            )));
+        };
+        let own = p.own(knob);
+        let (from, to) = to.unwrap_or((own, own));
+        // (What an edit made goes as far as the instrument does, as a hand would;
+        // what is written on the page is refused.)
+        let made = super::eval::version_of(&e.by).is_some();
+        let reach = |x: f32| -> Result<f32, Refused> {
+            if (knob.least..=knob.hi).contains(&x) || x == own {
+                return Ok(x);
+            }
+            if made {
+                return Ok(x.clamp(knob.least, knob.hi));
+            }
+            Err(Refused(format!(
+                "{}: {}'s {word} goes from {} to {}, not {x}",
+                e.by, p.name, knob.least, knob.hi
+            )))
+        };
+        let (from, to) = (reach(from)?, reach(to)?);
+        let (at, end, note) = (e.at, e.at.plus(e.len)?, *note);
+        let new = While {
+            at,
+            end,
+            from,
+            to,
+            note,
+        };
+        match said.iter_mut().find(|s| s.0.word == knob.word) {
+            Some(s) => s.1.push(new),
+            None => said.push((knob, vec![new])),
+        }
+    }
+    let mut out = Vec::new();
+    for knob in &knobs {
+        let own = p.own(knob);
+        let all = said.iter().find(|s| s.0.word == knob.word);
+        if all.is_none() && own == knob.default {
+            continue;
+        }
+        let line = drawn(all.map_or(&[], |s| &s.1), own, knob.least)?;
+        out.push(Turned {
+            word: knob.word,
+            line,
+        });
+    }
+    Ok(out)
+}
+
+/// The line through all of these, `own` between them. From one to the next it
+/// goes in a sixty-fourth of a bar, and is there as the next begins; but from
+/// habit (under `least`) and back at once: there is no way between.
+fn drawn(all: &[While], own: f32, least: f32) -> Result<Line, Refused> {
+    let mut cuts: BTreeSet<Q> = all.iter().flat_map(|w| [w.at, w.end]).collect();
+    cuts.insert(Q::ZERO);
+    let cuts: Vec<Q> = cuts.into_iter().filter(|q| *q >= Q::ZERO).collect();
+    // (Of several at once the note's; of those the one begun last.)
+    let on = |t: Q| {
+        let on = all.iter().filter(|w| w.at <= t && t < w.end);
+        on.max_by_key(|w| (w.note, w.at))
+    };
+    let mut line = Line::new();
+    let mut go = |t: Q, v: f32| -> Result<(), Refused> {
+        match line.points().last().copied() {
+            Some((last, was)) if last == t && was == v => Ok(()),
+            Some((last, _)) if last >= t => Ok(()),
+            _ => line.to(t, v),
+        }
+    };
+    let ends = |k: usize| -> (f32, f32, Q) {
+        let from = cuts.get(k).copied().unwrap_or(Q::ZERO);
+        let to = cuts.get(k + 1).copied().unwrap_or(from);
+        match on(from) {
+            Some(w) => (w.value(from), w.value(to), to),
+            None => (own, own, to),
+        }
+    };
+    for (k, from) in cuts.iter().enumerate() {
+        let (a, b, to) = ends(k);
+        go(*from, a)?;
+        if to <= *from {
+            break;
+        }
+        let next = ends(k + 1).0;
+        if next == b {
+            if a != b {
+                go(to, b)?;
+            }
+            continue;
+        }
+        let long = to.minus(*from)?;
+        let way = match (next < least) == (b < least) {
+            true => Q::ratio::<1, 64>(),
+            false => Q::ratio::<1, 2048>(),
+        };
+        let slope = way.min(long.scale(Q::ratio::<1, 4>())?);
+        let share = (slope.to_f64() / long.to_f64()) as f32;
+        go(to.minus(slope)?, b + (a - b) * share)?;
+    }
+    Ok(line)
+}

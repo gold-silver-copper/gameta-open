@@ -343,6 +343,14 @@ impl Bass {
         true
     }
 
+    /// Held on: a note let go where the next is joined to it does not fade
+    /// (one held already is as loud as it is).
+    pub fn hold(&mut self, vel: f32) {
+        if self.target == 0.0 && vel.is_finite() {
+            self.target = vel.clamp(0.0, 1.0);
+        }
+    }
+
     /// Lets go: held basses fade, a picked one is stopped by the hand.
     pub fn release(&mut self) {
         self.target = 0.0;
@@ -712,6 +720,13 @@ impl Plate {
                 Biquad::allpass(rate, 5200.0, 0.7),
             ],
         })
+    }
+
+    /// A machine plate: no per-stroke human variation.
+    fn steady(rate: f32, plate: u32, seed: u32, tone: MetalTone) -> Box<Plate> {
+        let mut p = Plate::new(rate, plate, seed, tone);
+        p.metal = p.metal.steady();
+        p
     }
 
     fn run(&mut self, pan: f32) -> (f32, f32) {
@@ -1422,14 +1437,14 @@ impl Kit {
             ..MetalTone::CRASH.sized(0.9)
         };
         kit.crashes = Pieces::new(rate, 0.6, CRASHES, |i| {
-            Piece::Metal(Plate::new(rate, s(50 + i), s(50 + i), crash))
+            Piece::Metal(Plate::steady(rate, s(50 + i), s(50 + i), crash))
         });
         let china = MetalTone {
             ring: 0.6,
             ..MetalTone::CHINA
         };
         kit.chinas = Pieces::new(rate, 0.6, CHINAS, |i| {
-            Piece::Metal(Plate::new(rate, s(55 + i), s(55 + i), china))
+            Piece::Metal(Plate::steady(rate, s(55 + i), s(55 + i), china))
         });
         kit.claps = Pieces::new(rate, 1.0, CLAPS, |i| {
             Piece::Clap909(Clap909::new(rate, s(60 + i)))
@@ -1489,10 +1504,10 @@ impl Kit {
         let mut kit = Kit::tr808(rate, seed);
         let rate = kit.rate;
         kit.hats = Pieces::new(rate, 0.75, HATS, |i| {
-            Piece::Metal(Plate::new(rate, s(30), s(30 + i), DULL_HAT))
+            Piece::Metal(Plate::steady(rate, s(30), s(30 + i), DULL_HAT))
         });
         kit.open = Pieces::new(rate, 0.75, HATS, |i| {
-            Piece::Metal(Plate::new(rate, s(30), s(35 + i), DULL_OPEN))
+            Piece::Metal(Plate::steady(rate, s(30), s(35 + i), DULL_OPEN))
         });
         kit
     }
