@@ -179,6 +179,9 @@ fn a_riven_tune_agrees_with_its_chords() {
                 _ => None,
             })
             .collect();
+        // (And the last blow falls on the chord the song is at home on.)
+        let last = chords.iter().max_by_key(|c| c.0).unwrap().1;
+        assert_eq!((last.root - s.key).rem_euclid(12), 0, "{n}: ends away");
         for e in s
             .music
             .events

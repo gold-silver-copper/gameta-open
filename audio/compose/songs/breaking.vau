@@ -118,6 +118,8 @@
   (let home (nth (nth (nth now-is 1) 1) 1))
   (bars-of 4 now-is (vau (b k) there
     (if (= 16 (long-from b (last-stroke b (count b)))) '(bar (hit ,home 16)) '(bar (rung ,home 16))))))
+; And under it the chord the song began on, and no other.
+(op stood-home (m) here '(chords (,(called (nth (source m here) 1)) 8)))
 ; So many steps up the neck; and chords as many, in the octave they are in.
 (op carried (by m) here
   (item-by-item (vau (b k all) there

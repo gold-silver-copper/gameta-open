@@ -105,8 +105,8 @@
     (guitars ,(hire 'thall 'djent 'eight-string 'sludge) (level ,(between 4 6)) (room -26))
     (bass bassgtr (level ,(between 10 12)))
     (sub 808-bass (level ,(between 5 7)))
-    (lead ,(hire 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level ,(between 0 2)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
-    (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(between -7 -3)) (room -6))
+    (lead ,(hire 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level ,(+ 4 (between 0 2))) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
+    (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(- (between -7 -3) 9)) (room -6))
     (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -10 -6)) (pan ,(pick 0.3 -0.3 0.2)) (room -7))))
 ; ---- Scenes ----
 (op riven-plays (kind) here
@@ -162,7 +162,7 @@
         ,(last-fall hot '(e))))
 ; How it comes home: with everyone; close by first; or the song first and then
 ; everyone. And it fades to one blow.
-(op fades () here (scene (pick 'leaving 'alone) 'close 0.24 4 '(e (at 4 (rewrite riff ended)))))
+(op fades () here (scene (pick 'leaving 'alone) 'close 0.24 4 '(e (at 4 (rewrite riff ended)) (at 4 (rewrite way stood-home)))))
 (op comes-home () here
   (pick '(all ,(scene 'risen 'full 0.99 8 (mended)) ,(fades))
         '(all ,(scene 'bare 'quiet 0.43 4 (mended)) ,(scene 'risen 'full 0.99 8 '(e)) ,(fades))
@@ -210,7 +210,7 @@
 (op way-late (quick up still-long) here
   '(all ,@(opens) ,(scene 'sung 'full 0.87 8 (cracks)) ,(calm still-long) ,(up-there up)
         ,(scene 'close 'quiet 0.45 4 (both-home up)) ,(scene 'heavy 'full 0.92 4 (worse-now)) ,(scene (pick 'sung 'heavy) 'full 0.93 8 (cracks))
-        ,@(ruined 0.99) ,(scene 'alone 'close 0.27 8 '(e ,@(mended) (at 8 (rewrite riff ended))))))
+        ,@(ruined 0.99) ,(scene 'alone 'close 0.27 8 '(e ,@(mended) (at 8 (rewrite riff ended)) (at 8 (rewrite way stood-home))))))
 ; Down at once; a calm and a climb as if it were over; and down again.
 (op way-false (quick up still-long) here
   '(all ,@(opens) ,(first-fall) ,(calm still-long) ,(scene 'climb 'rise 0.54 4 '(e ,(an-edge))) ,(up-there up) ,(home-hard up)
