@@ -104,7 +104,7 @@ vau -- --turns cello`); and the laws.
 `synth/src/instruments/words.rs` has the words more than one instrument uses,
 each with one unit and one meaning: vibrato, vibrato-speed, slide, breath, air,
 embouchure, growl, mute, damp, ring, bright, bite, opens, drive, tune, attack, release, spread,
-unsteady, away, pedal, hammer (or mallet, or stick), knock, age, tremolo,
+unsteady, away, pedal, hammer (or mallet, or stick), strike, knock, age, tremolo,
 tremolo-speed. (A word of one family's instruments alone need not be there; it
 says the same sentence on each of them.) An instrument that has one
 says the word and no more (`as "vibrato"`). A second meaning, or another unit, is
