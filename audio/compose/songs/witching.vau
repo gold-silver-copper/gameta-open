@@ -28,8 +28,8 @@
   (item-by-item (vau (c k all) there
       (darker (written-out (nth sung k) here) (eval (called c) here) (nth c 1))) (chords-from (harmony sung turn 0))))
 (op darker (bar d long) here
-  ; (Home and the fourth are minor in the keys it is in, or darker.)
-  '(,d ,long ,@(if (sings bar (+ d 3) 1) '(c) (if (sings bar (+ d 1) 1) '(c open) (if (+ (= d 1) (= d 4)) '(c) '(c minor))))))
+  ; (Home, the fourth and the seventh are minor in its keys, or darker.)
+  '(,d ,long ,@(if (sings bar (+ d 3) 1) '(c) (if (sings bar (+ d 1) 1) '(c open) (if (+ (= d 1) (= d 4) (= d 7)) '(c) '(c minor))))))
 ; Home, a bare fifth, and nowhere else: what a song ends on.
 (op grounded (m) here '(chords (1 8 open)))
 ; Whether it has that step of the key (home is 0), high or low.
