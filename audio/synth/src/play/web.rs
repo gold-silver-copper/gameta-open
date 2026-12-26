@@ -19,6 +19,8 @@ const BLOCK: usize = 1024;
 /// Seconds what is taken back takes to fall silent, and a pause or another
 /// loudness to come about.
 const FADE: f64 = 0.015;
+/// Blocks a first one waits for (85 ms: less than the ring is kept at).
+const FIRST_BLOCKS: u64 = 4;
 /// Seconds before a first block sounds: it has to be there in time.
 const FIRST: f64 = 0.02;
 /// How often it looks after the sound.
@@ -170,7 +172,10 @@ impl Playing {
         let block = BLOCK as f64 / f64::from(self.rate);
         for _ in 0..(AHEAD / block).ceil() as usize {
             let left = self.until.map(|until| until - now);
-            let ready = self.ahead.stock.load(Ordering::Relaxed) >= BLOCK as u64;
+            // (The first only with some more behind it: the page may be at
+            // something else when the second is due.)
+            let blocks = if left.is_some() { 1 } else { FIRST_BLOCKS };
+            let ready = self.ahead.stock.load(Ordering::Relaxed) >= blocks * BLOCK as u64;
             // (Short, and the sound about to end: what there is, faded out.)
             let must = left.is_some_and(|left| (0.0..block).contains(&left));
             if left.is_some_and(|left| left >= AHEAD) || !(ready || must) {
