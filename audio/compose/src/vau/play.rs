@@ -2460,7 +2460,14 @@ fn played(
                 )));
             }
             Instrument::Gabber(g) => {
-                let own = events.iter().flat_map(super::turned::own).collect();
+                let mut own = Vec::new();
+                for (n, e) in notes.iter().zip(events.iter().filter(sung)) {
+                    for mut m in super::turned::own(e) {
+                        m.at = n.at;
+                        m.len = n.len;
+                        own.push(m);
+                    }
+                }
                 out.push((name, kicks(g, &notes, strip.clone())?, own));
             }
             Instrument::Sound(_) | Instrument::Brass(_) => {
@@ -2514,7 +2521,7 @@ fn played(
                     };
                     for e in &mut own {
                         e.at = n.at;
-                        e.len = e.len.min(n.len);
+                        e.len = n.len;
                     }
                     marked.entry(key(n)).or_default().push(own);
                 }
@@ -3314,11 +3321,13 @@ fn odd_swing_ms(song: &Song) -> f64 {
 }
 
 /// Whether a song's `(swing n)` leans the pitched band (all non-`Pad` players)
-/// alongside its live drum machines: true whenever live drum machines swing
-/// (`swing > 50`) and either the odd-sixteenth lean exceeds 6 ms or a live
-/// machine kick coincides with an exact-sixteenth bass strike on an odd
-/// sixteenth. Tape-drum worlds (no live machine kit) and tiny-lean fast breaks
-/// (<= 6 ms with no odd kick+bass pair, such as neurofunk) stay untouched.
+/// alongside its live drum machines: true whenever at least one hired live drum
+/// machine actually plays non-hushed live hits in the song (`What::Hit`, not
+/// merely hired to record a reel) with `swing > 50`, and either the
+/// odd-sixteenth lean exceeds 6 ms or a live machine kick coincides with an
+/// exact-sixteenth bass strike on an odd sixteenth. Tape-only worlds and
+/// tiny-lean fast breaks (<= 6 ms with no odd kick+bass pair, such as
+/// neurofunk) stay untouched.
 fn band_swings(song: &Song) -> bool {
     if song.swing <= 50.0 {
         return false;
@@ -3334,6 +3343,26 @@ fn band_swings(song: &Song) -> bool {
     if machines.is_empty() {
         return false;
     }
+    let hushed = hushes(&song.music).unwrap_or_default();
+    let live_machines: BTreeSet<&str> = song
+        .music
+        .events
+        .iter()
+        .filter_map(|e| {
+            if matches!(e.what, What::Hit { .. })
+                && !hushed.iter().any(|h| h.holds(e.at))
+                && let Some(who) = e.part.as_deref()
+                && machines.contains(who)
+            {
+                Some(who)
+            } else {
+                None
+            }
+        })
+        .collect();
+    if live_machines.is_empty() {
+        return false;
+    }
     if odd_swing_ms(song) > 6.0 {
         return true;
     }
@@ -3346,7 +3375,6 @@ fn band_swings(song: &Song) -> bool {
     if basses.is_empty() {
         return false;
     }
-    let hushed = hushes(&song.music).unwrap_or_default();
     let mut odd_bass: BTreeSet<i64> = BTreeSet::new();
     let mut odd_kick: BTreeSet<i64> = BTreeSet::new();
     for e in &song.music.events {
@@ -3367,7 +3395,7 @@ fn band_swings(song: &Song) -> bool {
             }
             What::Hit {
                 drum: Drum::Kick, ..
-            } if machines.contains(who) => {
+            } if live_machines.contains(who) => {
                 if let Ok(st) = e.at.times(16) {
                     let sf = st.floor();
                     if sf.rem_euclid(2) == 1
@@ -5891,14 +5919,18 @@ mod tests {
             }
         }
 
-        // Scope guard: tape-drum breakcore worlds and tiny-lean neurofunk (<= 6 ms)
-        // must stay un-swung.
+        // Scope guard: tape-drum breakcore worlds (including breakcore/witch
+        // where a tr808/tr909 is hired only to record a reel) and tiny-lean
+        // neurofunk (<= 6 ms) must stay un-swung.
         for (genre, style, seed) in [
             ("breakcore", "neurofunk", 93042u64),
             ("breakcore", "lolicore", 93040),
             ("breakcore", "mashcore", 93040),
             ("breakcore", "melodic", 93040),
             ("breakcore", "gaze", 93040),
+            ("breakcore", "witch", 93043),
+            ("breakcore", "witch", 93046),
+            ("breakcore", "witch", 93049),
         ] {
             let page = crate::vau::page_as(genre, style, seed).unwrap();
             let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
@@ -5980,5 +6012,184 @@ mod tests {
                 "planted broken slide seam in drag 93048 was missed"
             );
         }
+    }
+
+    /// Targeted edge-case laws for whole-band swing:
+    /// 1. A hired machine that only records a tape reel (`What::Read`, zero
+    ///    live hits) at `swing 60` must leave the pitched band straight.
+    /// 2. A marked note starting on an even sixteenth that lengthens under
+    ///    swing (`1/16 -> 1.2/16`) keeps its per-note mark all the way to its
+    ///    swung end (no clamp to the un-swung written length), and the odd
+    ///    marked note begins at its swung start.
+    /// 3. A 32nd-note run and a 16th-triplet run under `swing 60` stay strictly
+    ///    ordered, follow `swung()`, touch cleanly, and never overlap.
+    ///
+    /// Includes planted faults for every case.
+    #[test]
+    fn swung_band_gates_on_live_hits_preserves_lengthened_marks_and_sub_sixteenths() {
+        let placed_of = |sc: &Score, who: &str| -> Vec<(f64, f64)> {
+            let mut out = Vec::new();
+            for (name, part) in sc.parts() {
+                if name.split_whitespace().next() == Some(who)
+                    && let Part::Voiced { voice, .. } = part
+                {
+                    for (at, len, _) in voice.placed() {
+                        out.push((at.to_f64(), len.to_f64()));
+                    }
+                }
+            }
+            out.sort_by(|a, b| a.0.total_cmp(&b.0));
+            out
+        };
+
+        // 1. Reel-only hired machine at swing 60 must stay straight; adding a
+        //    live machine hit flips `band_swings` on and swings odd sixteenths.
+        let reel_only = r#"(use "forms")
+(phrase break (reel 150 0.3 (grid (kick "X---X---X---X---") (hats "x-x-x-x-x-x-x-x-"))))
+(song t (bpm 120) (key d minor) (swing 60) (seed 1)
+  (players (drums tr808) (bass 808-zay) (lead dark-bell))
+  (section 2 full
+    (drums (loop break))
+    (bass (loop (tune (1 1/4) (2 1/4) (3 1/4) (4 1/4))))
+    (lead (loop (tune (1 1/4) (2 1/4) (3 1/4) (4 1/4))))))"#;
+        let song = crate::vau::song("page", reel_only, crate::vau::shelf).unwrap();
+        assert!(
+            !band_swings(&song),
+            "reel-only hired tr808 must not trigger band_swings"
+        );
+        let (sc, _) = score(&song).unwrap();
+        let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+        for who in ["bass", "lead"] {
+            let notes = placed_of(&sc, who);
+            assert!(notes.len() >= 4, "{who} notes missing");
+            let odd = notes[1].0;
+            assert!(
+                (odd - 1.0 / 16.0).abs() * ms_per_bar < 0.1,
+                "{who} odd sixteenth moved on reel-only machine: {odd}"
+            );
+        }
+        // Contrast plant: the exact same song with live machine hits swings.
+        let with_live = reel_only.replace(
+            "(drums (loop break))",
+            "(drums (loop (grid (kick \"X---X---X---X---\"))))",
+        );
+        let live_song = crate::vau::song("page", &with_live, crate::vau::shelf).unwrap();
+        assert!(
+            band_swings(&live_song),
+            "live tr808 hits at swing 60 must trigger band_swings"
+        );
+        let (live_sc, _) = score(&live_song).unwrap();
+        let live_odd = placed_of(&live_sc, "bass")[1].0;
+        assert!(
+            (live_odd - 1.2 / 16.0).abs() * ms_per_bar < 0.5,
+            "live tr808 bass odd sixteenth did not swing: {live_odd}"
+        );
+
+        // 2. Marked note on even sixteenth that lengthens under swing 60
+        //    (written [0, 1/16) -> swung [0, 1.2/16)) keeps bow-force=1.6 past
+        //    1.0/16 (at 1.10/16), switches to 0.6 on swung odd note (1.50/16),
+        //    and returns to default 1.0 at 2.20/16.
+        let marked_page = r#"(use "forms")
+(song t (bpm 120) (key d minor) (swing 60) (seed 1)
+  (players (kick tr808) (lead cello (bow-force 1.0)))
+  (section 2 full
+    (kick (loop (grid (kick "X---X---X---X---"))))
+    (lead (loop (tune (1 1/4 (bow-force 1.6)) (2 1/4 (bow-force 0.6)) (3 1/2))))))"#;
+        let m_song = crate::vau::song("page", marked_page, crate::vau::shelf).unwrap();
+        assert!(band_swings(&m_song));
+        let (m_sc, _) = score(&m_song).unwrap();
+        let line = (0..m_sc.parts().len())
+            .flat_map(|k| m_sc.turned(k))
+            .find(|t| t.word == "bow-force")
+            .expect("bow-force curve on cello");
+        let q_of = |num: i64, den: i64| Q::bars(num).over(Q::bars(den)).unwrap();
+        let check_marks = |at_110: f32, at_150: f32, at_220: f32| -> bool {
+            (at_110 - 1.6).abs() < 0.05
+                && (at_150 - 0.6).abs() < 0.05
+                && (at_220 - 1.0).abs() < 0.05
+        };
+        let v_110 = line.at(q_of(11, 160)).unwrap();
+        let v_150 = line.at(q_of(15, 160)).unwrap();
+        let v_220 = line.at(q_of(22, 160)).unwrap();
+        assert!(
+            check_marks(v_110, v_150, v_220),
+            "lengthened even-to-odd mark failed: at 1.10/16={v_110}, 1.50/16={v_150}, 2.20/16={v_220}"
+        );
+        // Planted fault: clamping the mark to un-swung 1.0/16 drops at 1.10/16 to 1.0.
+        assert!(
+            !check_marks(1.0, v_150, v_220),
+            "planted early mark release at 1.10/16 was missed"
+        );
+
+        // 3. Sub-sixteenth runs (32nd notes and 16th triplets) under swing 60:
+        //    strictly increasing, match `swung()`, touch cleanly, zero overlap.
+        let sub_page = r#"(use "forms")
+(song t (bpm 120) (key d minor) (swing 60) (seed 1)
+  (players (kick tr808) (lead dark-bell) (other dark-bell))
+  (section 2 full
+    (kick (loop (grid (kick "X---X---X---X---"))))
+    (lead (loop (tune (1 1/8) (2 1/8) (3 1/8) (4 1/8) (5 1/2) (6 1) (5 2))))
+    (other (loop (tune (1 1/6) (2 1/6) (3 1/6) (4 1/2) (5 1) (4 2))))))"#;
+        let s_song = crate::vau::song("page", sub_page, crate::vau::shelf).unwrap();
+        assert!(band_swings(&s_song));
+        let (s_sc, _) = score(&s_song).unwrap();
+        let s_ms = 240_000.0 / f64::from(s_song.bpm);
+
+        let check_run = |notes: &[(f64, f64)], written_starts: &[f64]| -> Vec<String> {
+            let mut errs = Vec::new();
+            for (i, &w) in written_starts.iter().enumerate() {
+                let Some(&(at, len)) = notes.get(i) else {
+                    errs.push(format!("missing note {i}"));
+                    continue;
+                };
+                let w_q = Q::bars((w * 768.0).round() as i64)
+                    .over(Q::bars(768))
+                    .unwrap();
+                let exp = swung(w_q, 60.0).unwrap().to_f64();
+                let err_ms = (at - exp).abs() * s_ms;
+                if err_ms > 0.3 {
+                    errs.push(format!("note {i} off swung target by {err_ms:.2} ms"));
+                }
+                if i + 1 < written_starts.len()
+                    && let Some(&(next_at, _)) = notes.get(i + 1)
+                {
+                    if next_at <= at {
+                        errs.push(format!("note {i} not strictly ordered"));
+                    }
+                    let seam_ms = ((at + len) - next_at).abs() * s_ms;
+                    if seam_ms > 0.3 {
+                        errs.push(format!("note {i}->{i}+1 seam off by {seam_ms:.2} ms"));
+                    }
+                }
+            }
+            errs
+        };
+
+        let run_32 = placed_of(&s_sc, "lead");
+        let w_32 = [0.0, 1.0 / 32.0, 2.0 / 32.0, 3.0 / 32.0, 4.0 / 32.0];
+        let e32 = check_run(&run_32, &w_32);
+        assert!(e32.is_empty(), "32nd run under swing 60 failed: {e32:?}");
+
+        let run_trip = placed_of(&s_sc, "other");
+        let w_trip = [0.0, 1.0 / 24.0, 2.0 / 24.0, 3.0 / 24.0];
+        let etrip = check_run(&run_trip, &w_trip);
+        assert!(
+            etrip.is_empty(),
+            "triplet run under swing 60 failed: {etrip:?}"
+        );
+
+        // Planted faults: un-swung 32nd or triplet note and +5 ms overlap must fail.
+        let mut bad_32 = run_32.clone();
+        bad_32[1].0 = 1.0 / 32.0;
+        assert!(
+            !check_run(&bad_32, &w_32).is_empty(),
+            "planted un-swung 32nd note was missed"
+        );
+        let mut bad_trip = run_trip.clone();
+        bad_trip[1].1 += 5.0 / s_ms;
+        assert!(
+            !check_run(&bad_trip, &w_trip).is_empty(),
+            "planted triplet overlap was missed"
+        );
     }
 }
