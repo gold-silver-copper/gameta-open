@@ -3299,8 +3299,12 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
         } = e.what
             && let Some(who) = e.part.as_deref()
         {
-            if basses.contains(who) && !hushed.iter().any(|h| h.holds(e.at)) {
-                let sf = (e.at.to_f64() * 16.0).floor() as i64;
+            if basses.contains(who)
+                && !hushed.iter().any(|h| h.holds(e.at))
+                && let Ok(step) = e.at.times(16)
+                && step.den() == 1
+            {
+                let sf = step.num();
                 bass.entry(sf)
                     .and_modify(|t| *t = (*t).min(e.at))
                     .or_insert(e.at);
@@ -3596,11 +3600,15 @@ fn drummed(
             })
             .collect();
         hits.sort_by_key(|h| h.0);
-        // On a live drum machine, `behind(loose)` must not push a kick off
-        // the beat at a section entrance, band slam, or solo low-end strike
-        // (`Kind::Bass`, e.g. 808/sub): the kick follows the low end (never
-        // the other way) while hats, snares, ghosts, and unlocked kicks keep
-        // their looseness and swing.
+        // On a live drum machine, `behind(loose)` (<= 1/48 bar = 1/3 sixteenth)
+        // must not push a kick off the beat at a section entrance, band slam,
+        // or solo low-end strike (`Kind::Bass` written on that exact sixteenth,
+        // `step.den() == 1`, never a 1/32 subdivision like a delayed wub): the
+        // kick follows the low end (never the other way) while hats, snares,
+        // ghosts, and unlocked kicks keep their looseness and swing.
+        // Note: if a page later introduces an intentional kick-drag primitive
+        // distinct from `behind(loose)`, it should carry an explicit event flag
+        // so `locks.bass` preserves its written lateness.
         if let Some((_, locks)) = live {
             let mut first_kick: BTreeMap<i64, Q> = BTreeMap::new();
             for &(at, drum, _, _, _) in &hits {
@@ -4829,5 +4837,100 @@ mod tests {
         let lagged: Vec<f64> = kicks.iter().map(|t| t + 8.0 / ms_per_bar).collect();
         let (_, pf) = check_bass(&song, &lagged);
         assert!(!pf.is_empty(), "planted +8 ms kick lag was missed");
+    }
+
+    /// A delayed low-end subdivision inside the same sixteenth (e.g. a wub at
+    /// +1/32 bar, as in `dubstep/riddim` 93059 at 58.15625) must never pull an
+    /// on-grid machine kick at 58.125 late onto it. Includes a planted fault.
+    #[test]
+    fn machine_kick_never_pulls_late_onto_subdivision_bass() {
+        let check_no_pull = |song: &Song, kick_times: &[f64]| -> Vec<String> {
+            let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+            let hushed = hushes(&song.music).unwrap();
+            let mach_names: BTreeSet<&str> = song
+                .players
+                .iter()
+                .filter(|p| matches!(p.instrument, Instrument::Kit(_)) && !p.sits_at_a_kit())
+                .map(|p| &*p.name)
+                .collect();
+            let mut faults = Vec::new();
+            for e in &song.music.events {
+                if matches!(
+                    e.what,
+                    What::Hit {
+                        drum: Drum::Kick,
+                        ..
+                    }
+                ) && let Some(who) = e.part.as_deref()
+                    && mach_names.contains(who)
+                    && !hushed.iter().any(|h| h.holds(e.at))
+                {
+                    let w = e.at.to_f64();
+                    let sf = (w * 16.0).floor() as i64;
+                    if (w * 16.0 - sf as f64) >= 0.5 {
+                        continue;
+                    }
+                    let near = kick_times
+                        .iter()
+                        .copied()
+                        .min_by(|x, y| (x - w).abs().total_cmp(&(y - w).abs()));
+                    if let Some(p) = near
+                        && (p - w) * ms_per_bar > 5.0
+                    {
+                        faults.push(format!(
+                            "kick written at {w:.5} pulled {:+.2} ms late to {p:.5}",
+                            (p - w) * ms_per_bar
+                        ));
+                    }
+                }
+            }
+            faults
+        };
+
+        let mut planted: Option<(Song, Vec<f64>)> = None;
+        for seed in [93053u64, 93059, 93062, 93065, 93074] {
+            let page = crate::vau::page_as("dubstep", "riddim", seed).unwrap();
+            let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+            let (sc, _) = score(&song).unwrap();
+            let mut kicks = Vec::new();
+            for (name, part) in sc.parts() {
+                let is_mach = song.players.iter().any(|p| {
+                    &*p.name == *name
+                        && matches!(p.instrument, Instrument::Kit(_))
+                        && !p.sits_at_a_kit()
+                });
+                if is_mach
+                    && let Part::Voiced { voice, .. } = part
+                    && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                {
+                    for n in &kv.notes {
+                        if n.v.hit.drum == Drum::Kick {
+                            kicks.push(n.at.to_f64());
+                        }
+                    }
+                }
+            }
+            let faults = check_no_pull(&song, &kicks);
+            assert!(faults.is_empty(), "riddim {seed}: {faults:?}");
+            if seed == 93059 {
+                planted = Some((song, kicks));
+            }
+        }
+
+        // Planted fault: pulling the kick at 58.125 by +1/32 (to 58.15625) must fail.
+        let (song, mut kicks) = planted.expect("riddim 93059");
+        let pulled = kicks.iter_mut().find(|t| (**t - 58.125).abs() < 0.005);
+        assert!(
+            pulled.is_some(),
+            "expected kick near 58.125 in riddim 93059"
+        );
+        if let Some(t) = pulled {
+            *t = 58.15625;
+        }
+        let pf = check_no_pull(&song, &kicks);
+        assert!(
+            !pf.is_empty(),
+            "planted +1/32 pull of riddim 93059 kick at 58.125 was missed"
+        );
     }
 }
