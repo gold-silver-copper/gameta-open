@@ -185,7 +185,9 @@
 (op fg-run () here
   (pick '(u (n 0 0.25) (n -1 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.25) (n -1 0.25) (n -2 0.25) (n -1 0.25))
         '(u (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25))
-        '(u (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25))))
+        '(u (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25))
+        '(u (n 0 0.25) (n 1 0.25) (n 2 0.25) (n 1 0.25) (n 0 0.25) (n 1 0.25) (n 2 0.25) (n 1 0.25))
+        '(u (n 0 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.25) (n 0 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.25))))
 (op fg-close () here (pick '(u (n 0 2)) '(u (n 0 1) (n -1 1)) '(u (n 1 1) (n 0 1))))
 ; Whether degree `d` is in the triad on `root`.
 (op fg-in (root d) here
@@ -200,8 +202,8 @@
       (fg-chord d was liked (+ k 1)))))
 ; ---- How a subject is built, a half bar at a time: '(half START FIGURE) ----
 ; After its face a cell, and again (a step lower, or as it was); the face's
-; first half a step off, and a cell; a run, and a sigh; down by steps, and a run;
-; a run, and the face's first half again; or a cell, and down by steps.
+; first half a step off, and a cell or a run; a run, and a close; down by steps,
+; and a run; or a run, and the face's first half again.
 (op fg-more (x y) here (if (< x y) y x))
 (op fg-highest (shape k) here
   (if (< (count shape) k) -99 (fg-more (eval (nth (nth shape k) 1) here) (fg-highest shape (+ k 1)))))
@@ -214,7 +216,7 @@
   (let under-top (- (fg-more (fg-highest head-of 1) (fg-highest then-of 1)) 2))
   ; (From under where it was left, and under its top.)
   (let near-by (if (< (- last-of 1) under-top) (- last-of 1) under-top))
-  (let on-from (+ s0 (if (< near-by -1) 0 near-by)))
+  (let on-from (+ s0 (if (< near-by 0) 0 (- near-by (pick 0 0 1)))))
   (let cell (fg-cell))
   (let runs (fg-run))
   (let steps-down '(u (n 0 1) (n -1 0.5) (n -2 0.5)))
@@ -222,10 +224,10 @@
   (pick '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 1 0)) ,cell))
         '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 0 1)) ,cell))
         '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,cell))
-        '(built ,@face-of (half ,on-from ,runs) (half ,(- on-from 2) (u (n 0 1) (n -1 1))))
+        '(built ,@face-of (half ,on-from ,runs) (half ,(- on-from 2) ,(pick '(u (n 0 1) (n -1 1)) '(u (n 0 1.5) (n 1 0.5)) '(u (n 0 2)))))
         '(built ,@face-of (half ,on-from ,steps-down) (half ,(- on-from 2) ,runs))
         '(built ,@face-of (half ,on-from ,runs) (half ,(+ s0 (pick 0 -1)) ,head-of))
-        '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from 1) ,steps-down))))
+        '(built ,@face-of (half ,(+ s0 (pick 1 -1)) ,head-of) (half ,on-from ,runs))))
 (op fg-start (halves k) here (eval (nth (nth halves k) 1) here))
 (op fg-sung (halves k) here (fg-notes (fg-start halves k) (nth (nth halves k) 2)))
 (op fg-material (tonic mode bars) here
