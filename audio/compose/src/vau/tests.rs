@@ -7,6 +7,7 @@ mod alike;
 mod editor;
 mod engine;
 mod engines;
+mod forms;
 mod genres_a;
 mod genres_b;
 mod growing;
