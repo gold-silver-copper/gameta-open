@@ -96,7 +96,7 @@
 ; this pace more of them would be a tone. No scratch and no brake: a build or a
 ; way out may put its own on this tape, and a tape has one hand on it at a time.)
 (op splicecore-how () here
-  (pick '(roll 4 0.85 0) 'backwards '(roll 3 1 0) '(again 1/8) 'staircase 'threes))
+  (pick '(roll 4 0.85 0) 'backwards '(roll 3 1 0) '(again 1/8) '(roll 4 1 0)))
 ; What drop `d` rewrites, one thing at a time, each a half bar in two of the
 ; eight. It lands on the break as the last drop left it, cut once by the rule;
 ; then the other tape is let in. In its second half the tune comes in, cut by
