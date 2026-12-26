@@ -160,18 +160,32 @@
 (op fg-notes (start shape) here
   '(notes ,@(each i (count shape)
       '(,(+ start (eval (nth (nth shape i) 1) here)) ,(nth (nth shape i) 2)))))
-; How it begins (its highest step first): a leap, a rising third...
-(op fg-head () here
-  (pick '(u 4 (n 0 1) (n 4 1)) '(u 4 (n 0 0.5) (n 0 0.5) (n 4 1)) '(u 4 (n 0 1) (n 2 0.5) (n 4 0.5)) '(u 4 (n 0 1.5) (n 4 0.5))
-        '(u 2 (n 0 1) (n 1 0.5) (n 2 0.5)) '(u 2 (n 0 0.5) (n 2 1.5)) '(u 3 (n 0 1) (n 3 1)) '(u 4 (n 0 0.5) (n 2 0.5) (n 4 1))))
-; Its one top, a step above, held or fallen from.
-(op fg-top () here
-  (pick '(u (n 0 2)) '(u (n 0 1) (n -1 1)) '(u (n 0 1.5) (n -1 0.5)) '(u (n 0 1) (n -1 0.5) (n -2 0.5)) '(u (n 0 1.5) (n -2 0.5))))
-; A cell of quick notes, said again a step lower each time.
+; ---- Its face: the first bar ----
+; What it is known by in any voice, with three others going: it begins on the
+; first degree or the fifth, has a leap of a fourth or more or climbs the triad,
+; and a rhythm of its own. (Nothing is shorter than half a beat: it may go twice
+; as fast.) '(face WHERE FIRST-HALF SECOND-HALF): a leap and a step over it; the
+; triad to the sixth, and a seventh down; a sigh, and a leap; notes that knock;
+; a fall of a fifth; long notes; the leap at once, and the scale back.
+(op fg-face () here
+  (let either (pick 1 5))
+  (pick '(face ,either (u (n 0 1) (n 4 1)) (u (n 5 1.5) (n 4 0.5))) '(face 1 (u (n 0 1) (n 4 1)) (u (n 5 1) (n 4 0.5) (n 3 0.5)))
+        '(face 1 (u (n 0 1) (n 2 0.5) (n 4 0.5)) (u (n 5 1.5) (n 4 0.5))) '(face 1 (u (n 0 1) (n 2 0.5) (n 4 0.5)) (u (n 5 1) (n -1 1)))
+        '(face ,either (u (n 0 1.5) (n -1 0.5)) (u (n 2 2))) '(face ,either (u (n 0 1) (n 3 1)) (u (n 4 1.5) (n 3 0.5)))
+        '(face ,either (u (n 0 0.5) (n 0 0.5) (n 4 1)) (u (n 5 1.5) (n 3 0.5))) '(face ,either (u (n 0 1) (n 0 0.5) (n 0 0.5)) (u (n 4 1) (n 3 0.5) (n 2 0.5)))
+        '(face 5 (u (n 0 1) (n -4 1)) (u (n 1 1.5) (n 0 0.5))) '(face 1 (u (n 0 2)) (u (n 4 1.5) (n 3 0.5)))
+        '(face 1 (u (n 0 0.5) (n 4 1.5)) (u (n 3 0.5) (n 2 0.5) (n 1 1))) '(face 1 (u (n 0 1.5) (n -3 0.5)) (u (n 0 1) (n 2 1)))))
+; ---- And how it goes on ----
+; A cell; a run that turns on itself, the same twice; a step down, and another.
 (op fg-cell () here
   (pick '(u (n 0 0.5) (n 1 0.5) (n 0 0.5) (n -1 0.5)) '(u (n 0 0.5) (n -1 0.5) (n 0 0.5) (n 1 0.5))
         '(u (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 1)) '(u (n 0 0.5) (n -1 0.5) (n -2 0.5) (n 0 0.5))
-        '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5)) '(u (n 0 0.5) (n -1 0.25) (n 0 0.25) (n 1 0.5) (n -1 0.5))))
+        '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5)) '(u (n 0 0.5) (n -1 0.25) (n 0 0.25) (n 1 0.5) (n -1 0.5))
+        '(u (n 0 0.25) (n -1 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.5) (n 1 0.5))))
+(op fg-run () here
+  (pick '(u (n 0 0.25) (n -1 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.25) (n -1 0.25) (n -2 0.25) (n -1 0.25))
+        '(u (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25))
+        '(u (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25))))
 (op fg-close () here (pick '(u (n 0 2)) '(u (n 0 1) (n -1 1)) '(u (n 1 1) (n 0 1))))
 ; Whether degree `d` is in the triad on `root`.
 (op fg-in (root d) here
@@ -184,41 +198,38 @@
     (if (fg-in (eval (nth liked k) here) d)
       (if (= (eval (nth liked k) here) was) (fg-chord d was liked (+ k 1)) (eval (nth liked k) here))
       (fg-chord d was liked (+ k 1)))))
-; A cell without its quickest notes: for a first bar, which may go twice as fast.
-(op fg-plain-cell () here
-  (pick '(u (n 0 0.5) (n 1 0.5) (n 0 0.5) (n -1 0.5)) '(u (n 0 0.5) (n -1 0.5) (n -2 0.5) (n 0 0.5)) '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5))
-        '(u (n 0 0.5) (n -1 0.5) (n 0 0.5) (n 1 0.5)) '(u (n 0 0.5) (n 1 0.5) (n 2 0.5) (n 1 0.5)) '(u (n 0 1) (n 1 0.5) (n 0 0.5)) '(u (n 0 0.5) (n -1 0.5) (n 0 1))))
 ; ---- How a subject is built, a half bar at a time: '(half START FIGURE) ----
-; (In the first bar there is nothing shorter than half a beat: it may go twice as
-; fast.) Whatever the way, one cell comes twice, or it is not remembered, and one note
-; is the highest. A head, its top, and a cell in sequence; a cell, the same
-; again, a leap, and on; two questions with one answer; two long notes that
-; break into motion; a head, a cell in sequence, and the top's figure to close;
-; or a sigh from above, a cell in sequence, and the sigh again.
-(op fg-built (s0) here
-  (let opening (fg-head))
-  (let head-of (tail opening))
-  (let top (+ s0 1 (eval (nth opening 1) here)))
-  (let quick (fg-cell))
-  (let plain-one (fg-plain-cell))
-  (let its-top (fg-top))
-  (let held-one (pick '(u (n 0 2)) '(u (n 0 1.5) (n 0 0.5)) '(u (n 0 1.5) (n -1 0.5))))
-  (let sigh (pick '(u (n 0 1.5) (n -1 0.5)) '(u (n 0 1) (n -1 1)) '(u (n 0 1) (n -1 0.5) (n -2 0.5))))
-  (let off (pick 1 -1))
-  (let under-it (- top (if (< 0 off) 3 4)))
-  (let leap (pick 2 3 4))
-  (let lower (pick 1 0))
-  (let hardly-lower (pick 1 0 0))
-  (pick '(built (half ,s0 ,head-of) (half ,top ,its-top) (half ,(- top 3) ,quick) (half ,(- top 3 lower) ,quick))
-        '(built (half ,s0 ,plain-one) (half ,s0 ,plain-one) (half ,(+ s0 4) ,its-top) (half ,(+ s0 1) ,quick))
-        '(built (half ,s0 ,head-of) (half ,under-it ,plain-one) (half ,(+ s0 off) ,head-of) (half ,under-it ,plain-one))
-        '(built (half ,s0 ,held-one) (half ,(+ s0 leap) (u (n 0 2))) (half ,(+ s0 leap -3) ,quick) (half ,(+ s0 leap -3 (- 0 hardly-lower)) ,quick))
-        '(built (half ,s0 ,head-of) (half ,(- top 4) ,plain-one) (half ,(- top 4 hardly-lower) ,plain-one) (half ,(- top 4) ,its-top))
-        '(built (half ,(+ s0 5) ,sigh) (half ,(+ s0 2) ,plain-one) (half ,(+ s0 2 (- 0 hardly-lower)) ,plain-one) (half ,(+ s0 1) ,sigh))))
+; After its face a cell, and again (a step lower, or as it was); the face's
+; first half a step off, and a cell; a run, and a sigh; down by steps, and a run;
+; a run, and the face's first half again; or a cell, and down by steps.
+(op fg-more (x y) here (if (< x y) y x))
+(op fg-highest (shape k) here
+  (if (< (count shape) k) -99 (fg-more (eval (nth (nth shape k) 1) here) (fg-highest shape (+ k 1)))))
+(op fg-built () here
+  (let face (fg-face))
+  (let s0 (eval (nth face 1) here))
+  (let head-of (nth face 2))
+  (let then-of (nth face 3))
+  (let last-of (eval (nth (nth then-of (count then-of)) 1) here))
+  (let under-top (- (fg-more (fg-highest head-of 1) (fg-highest then-of 1)) 2))
+  ; (From under where it was left, and under its top.)
+  (let near-by (if (< (- last-of 1) under-top) (- last-of 1) under-top))
+  (let on-from (+ s0 (if (< near-by -1) 0 near-by)))
+  (let cell (fg-cell))
+  (let runs (fg-run))
+  (let steps-down '(u (n 0 1) (n -1 0.5) (n -2 0.5)))
+  (let face-of '(l (half ,s0 ,head-of) (half ,s0 ,then-of)))
+  (pick '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 1 0)) ,cell))
+        '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 0 1)) ,cell))
+        '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,cell))
+        '(built ,@face-of (half ,on-from ,runs) (half ,(- on-from 2) (u (n 0 1) (n -1 1))))
+        '(built ,@face-of (half ,on-from ,steps-down) (half ,(- on-from 2) ,runs))
+        '(built ,@face-of (half ,on-from ,runs) (half ,(+ s0 (pick 0 -1)) ,head-of))
+        '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from 1) ,steps-down))))
 (op fg-start (halves k) here (eval (nth (nth halves k) 1) here))
 (op fg-sung (halves k) here (fg-notes (fg-start halves k) (nth (nth halves k) 2)))
 (op fg-material (tonic mode bars) here
-  (let first-two (fg-built (pick 1 3 5 1)))
+  (let first-two (fg-built))
   (let on-from (fg-start first-two 4))
   ; (Of three bars, the third goes on down, and closes.)
   (let halves (if (= bars 2) first-two '(built ,@first-two (half ,(- on-from 1) ,(fg-cell)) (half ,(- on-from 2) ,(fg-close)))))

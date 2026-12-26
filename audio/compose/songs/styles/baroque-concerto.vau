@@ -206,8 +206,8 @@
      ,@(ct-material mode (= meter 1))))
 ; Four steps over the root of a chord (0 the root, 7 its octave)...
 (op ct-shape () here
-  (pick '(u 0 2 4 2) '(u 0 4 2 4) '(u 4 2 0 2) '(u 7 4 2 0) '(u 0 2 4 7) '(u 0 0 2 4) '(u 4 4 2 0)
-        '(u 0 1 2 4) '(u 4 3 2 0) '(u 0 4 7 4) '(u 7 7 4 2) '(u 0 1 0 2) '(u 4 7 4 2) '(u 2 0 4 2)))
+  (pick '(u 0 2 4 2) '(u 4 2 0 2) '(u 7 4 2 0) '(u 0 2 4 7) '(u 0 0 2 4) '(u 4 4 2 0)
+        '(u 0 1 2 4) '(u 4 3 2 0) '(u 0 4 7 4) '(u 7 7 4 2) '(u 0 1 0 2) '(u 4 7 4 2)))
 ; ... and the time four notes take, two beats: the k-th way of it.
 (op ct-beats (k) here
   (nth '(ways (b 0.5 0.5 0.5 0.5) (b 0.5 0.25 0.25 1) (b 1 0.5 0.25 0.25) (b 0.75 0.25 0.5 0.5) (b 0.25 0.25 0.5 1) (b 0.5 0.5 0.75 0.25)) k))
@@ -236,10 +236,16 @@
         '(b (c 1 2) (c 3 1) (c 2 3) (c 1 0) (c 2 3) (c 1 0))
         '(b (c 1 0) (c 2 3) (c 2 3) (c 1 0) (c 2 3) (c 1 0))
         '(b (c 1 2) (c 1 2) (c 1 2) (c 3 0) (c 1 2) (c 3 0))))
-; Cell `which` on degree `d`, there or back.
+; Cell `which` on degree `d` (of the first seven), there or back. One that would
+; go over the ninth is no cell any more when its notes are brought down one by
+; one: it goes by step there, in the same time.
 (op ct-cell (which d there-is all) here
-  (if (= which 0) '(n (,d 2))
-    (if there-is (ct-on d (nth (nth all which) 1) (nth (nth all which) 2)) (ct-back d (nth (nth all which) 1) (nth (nth all which) 2)))))
+  (let on-it (ct-deg d))
+  (if (= which 0) '(n (,on-it 2)) (ct-cell-on (nth all which) on-it there-is)))
+(op ct-cell-on (one d there-is) here
+  (let shape (if (< 9 (+ d (ct-top (nth one 1) 1))) '(u 2 1 0 2) (nth one 1)))
+  (if there-is (ct-on d shape (nth one 2)) (ct-back d shape (nth one 2))))
+(op ct-top (shape k) here (if (< (count shape) k) 0 (fg-more (eval (nth shape k) here) (ct-top shape (+ k 1)))))
 (op ct-bar-of (bars k d second-on turned all) here
   '(n ,@(ct-cell (eval (nth (nth bars k) 1) here) d (- 1 turned) all) ,@(ct-cell (eval (nth (nth bars k) 2) here) second-on 0 all)))
 (op ct-material (mode four) here
