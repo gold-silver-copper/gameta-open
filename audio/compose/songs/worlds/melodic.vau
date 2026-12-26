@@ -29,10 +29,10 @@
                '(two (tune (4 1) (5 1) (6 2)) (tune (9 2 hard) (7 1) (,end 1)))))
   '(seq ,@a ,@b ,@a ,@c))
 ; ---- Who can play it where ----
-; A glockenspiel has the tune an octave or two higher than it is written, a music
-; box one; a harpsichord has high chords an octave lower.
-(op melodic-seat (who tonic m) here
-  (if (is who 'glockenspiel) (if (+ (is tonic 'bb) (is tonic 'b)) '(high ,m) '(high (high ,m)))
+; A glockenspiel has the tune two octaves higher than it is written, a music box
+; one; a harpsichord has high chords an octave lower.
+(op melodic-seat (who m) here
+  (if (is who 'glockenspiel) '(high (high ,m))
   (if (is who 'music-box) '(high ,m) m)))
 (op melodic-chords-for (who tonic) here
   (if (* (is who 'harpsichord) (+ (is tonic 'g) (is tonic 'ab) (is tonic 'a) (is tonic 'bb) (is tonic 'b))) '(low way) 'way))
@@ -55,7 +55,7 @@
   (if (+ (is how 'lands) (is how 'at-once)) '(e ,@(if (is kind 'switch) '(e) '(e (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(melodic-how first (* 2 d)))))) (at 5 (rewrite deep ,(if (= d 1) '(struck-like beat) '(anew turned-round fuller emptier)))))
   (if (is how 'leaves) '(e (rewrite theme (anew (in-bar 2 fuller) (in-bar 6 mirrored) (in-bar 3 fuller) (in-bar 7 fuller))) ,new-chords (rewrite shadow (back-to theme) (against way)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(melodic-how first (+ 1 (* 2 d)))))) ,@(if (is kind 'assault) '(e (at ,(if odd 7 8) (rewrite break (let-in rush ,(if odd 7 8))))) '(e)))
   (if (is kind 'bridge) '(e (rewrite theme ,(melodic-journey)) ,new-chords)
-  (if (is how 'bones) '(e (rewrite theme bare) ,new-chords)
+  (if (is how 'bones) '(e (rewrite theme bare))
   (if (is kind 'relief) '(e (at 3 (rewrite comp (anew emptier turned-round fuller))))
   (if (is how 'against) '(e (rewrite theme (back-to motif)) ,home-chords ,@(if (= cast 1) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.85 0)))))
   (if (is how 'whole) '(e ,@(if (= cast 2) '(e (rewrite shadow (back-to theme) (late-by 2))) '(e)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
@@ -64,10 +64,10 @@
 ; ---- Who plays what ----
 ; (`cast` is who has the tune when it is home, before everybody has it: the first
 ; mallet and one against it, the second, or the keys an octave down.)
-(op melodic-lines-of (cast lead-is tonic) here
+(op melodic-lines-of (cast lead-is) here
   (vau (kind how) there
     (let now-is '(drums (loop break)))
-    (let sung (melodic-seat lead-is tonic '(free theme)))
+    (let sung (melodic-seat lead-is '(free theme)))
     (let sings '(lead (loop ,sung)))
     (let picks '(keys (loop comp)))
     (let low-end '(bass (loop deep)))
@@ -102,8 +102,10 @@
       '(f ,opens (scene ride plain ,(pick 10 20)) (scene ,one-way plain 20) (scene relief plain ,(pick 5 10)) ,@maybe-climbs (scene ,other-one plain 20) (scene bridge back ,(pick 10 20)) ,climbs)
       '(f ,opens (scene ride plain 10) ,climbs (scene ,one-way plain ,(pick 10 20)) (scene ride plain 10) (scene ,other-one plain 20) (scene bridge back 10) (scene relief plain ,(pick 5 10)) ,@maybe-climbs)
       '(f (scene open alone 5) (scene ride plain 20) (scene ,one-way plain 10) (scene relief plain ,(pick 5 10)) (scene ride plain 10) (scene ,other-one plain 20) (scene bridge back 10) ,climbs)
-      '(f ,opens (scene ride plain 10) (scene ,one-way plain 20) (scene bridge back 10) ,@maybe-climbs (scene ,other-one plain 20) (scene ride plain 10) ,@maybe-climbs (scene ,one-way plain 10) (scene relief plain ,(pick 5 10))))
-    (scene finale plain 20) (scene close ,(pick 'fade 'alone) 10)))
+      '(f ,opens (scene ride plain 10) (scene ,one-way plain 20) (scene bridge back 10) ,@maybe-climbs (scene ,other-one plain 20) (scene ride plain 10) ,@maybe-climbs (scene ,one-way plain 10) (scene relief plain ,(pick 5 10)))
+      '(f ,opens (scene ride plain 10) (scene ,one-way plain ,(pick 10 20)) (scene relief plain ,(pick 5 10)) (scene ride plain 10) (scene bridge back 10) ,climbs (scene ,other-one plain ,(pick 10 20)) ,@maybe-climbs)
+      '(f ,opens ,climbs (scene ,one-way plain 10) (scene relief plain ,(pick 5 10)) (scene ride plain ,(pick 10 20)) (scene ,other-one plain ,(pick 10 20)) (scene bridge back ,(pick 10 20)) (scene relief plain 5)))
+    (scene finale plain ,(pick 20 20 30)) (scene close ,(pick 'fade 'alone) 10)))
 (op a-band (bpm lead-is keys-is) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 5) ,(some-skins) ,(some-mics) (room ,(between -20 -12)))
@@ -117,11 +119,11 @@
   (let bpm (a-tempo))
   (let key-of (a-key))
   (let tonic (nth key-of 1))
-  ; (In A it would go off the glockenspiel's end.)
-  (let lead-is (if (is tonic 'a) (hire 'vibes 'marimba 'music-box) (hire 'vibes 'marimba 'glockenspiel 'music-box)))
+  ; (From A on up it would go off the glockenspiel's end.)
+  (let lead-is (if (+ (is tonic 'a) (is tonic 'bb) (is tonic 'b)) (hire 'vibes 'marimba 'music-box) (hire 'vibes 'marimba 'glockenspiel 'music-box)))
   (let keys-is (hire 'epiano 'clean-keys 'grand 'harpsichord))
-  (let sung (melodic-seat lead-is tonic '(free theme)))
-  (let picked (melodic-chords-for keys-is tonic))
+  (let sung (melodic-seat lead-is '(free theme)))
+  (let chords-on (melodic-chords-for keys-is tonic))
   (let the-tune (melodic-theme))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2))
@@ -138,7 +140,7 @@
     (phrase theme motif)
     (phrase shadow motif)
     ; The keys: chords picked in a pattern of their own, until they know the tune.
-    (phrase comp ,(pick '(pulse "X--x--x---x-x---" ,picked) '(pulse "X-----x---x-----" ,picked) '(pulse "X---x---x---x-x-" ,picked) '(arp 1 ,picked) '(arp 1/2 ,picked) '(arp 3/2 ,picked)))
+    (phrase comp ,(pick '(pulse "X--x--x---x-x---" ,chords-on) '(pulse "X-----x---x-----" ,chords-on) '(pulse "X---x---x---x-x-" ,chords-on) '(arp 1 ,chords-on) '(arp 1/2 ,chords-on) '(arp 3/2 ,chords-on)))
     (phrase deep (pulse ,(pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---") (bottom (low (low (low way))))))
     (phrase beat
       (grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "----" "--x-") "|" "X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
@@ -159,4 +161,4 @@
       (style ,dialect) (bpm ,bpm) ,key-of (swing ,(between 50 56)) (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
       (meter 1) ,(a-world) ,(a-band bpm lead-is keys-is)
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (melodic-spree sung) (if (is (nth one 1) 'relief) (melodic-hush) (melodic-scene sung)))) (melodic-lines-of cast lead-is tonic) (melodic-edits-of turn first cast)))))
+      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (melodic-spree sung) (if (is (nth one 1) 'relief) (melodic-hush) (melodic-scene sung)))) (melodic-lines-of cast lead-is) (melodic-edits-of turn first cast)))))
