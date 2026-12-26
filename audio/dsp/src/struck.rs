@@ -173,8 +173,9 @@ pub enum Modes {
     /// losses: a mode at `f` Hz rings 1 / (loss.0 + loss.1 f + cord c² f²)
     /// seconds, `c` how far the mode moves where the bar lies on its cords
     /// (at the lowest mode's nodes: that one alone does not feel them).
-    /// `over` is how much better than the lowest a mode is heard: the
-    /// first number times its ratio to the power of the second.
+    /// `over` is how much better than the lowest its second and third are
+    /// heard: the first number times the mode's ratio to the power of the
+    /// second. (Those above them are faint, [`FAINTER`].)
     Bar {
         second: f32,
         third: f32,
@@ -454,9 +455,9 @@ impl Idiophone {
             loss: 0.2,
         },
         tube: Some(Tube {
-            tie: 0.008,
+            tie: 0.0087,
             q: 20.0,
-            heard: 27.5,
+            heard: 25.3,
             ..NO_TUBE
         }),
         sheet: None,
@@ -479,7 +480,7 @@ impl Idiophone {
             at: 0.488,
             loss: (0.05, 0.00002),
             cord: 2e-7,
-            over: (1.6, 0.88),
+            over: (1.6, 0.65),
         },
         mallet: Mallet {
             mass: (0.03, 0.0),
@@ -1135,6 +1136,8 @@ const BEAM: [f64; 5] = [
     17.278_759_657_399_48,
 ];
 
+/// How much of a bar's fourth and fifth modes is heard.
+const FAINTER: f64 = 0.3;
 /// Where a bar lies on its cords: the free beam's lowest nodes, this share
 /// of its length from each end.
 const CORDS: f64 = 0.2242;
@@ -1899,10 +1902,10 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
                 ];
                 for (n, ratio) in ratios.into_iter().enumerate() {
                     let fm = (f + shift) * ratio;
-                    let heard = if n == 0 {
-                        1.0
-                    } else {
-                        f64::from(over.0) * ratio.powf(f64::from(over.1))
+                    let heard = match n {
+                        0 => 1.0,
+                        1 | 2 => f64::from(over.0) * ratio.powf(f64::from(over.1)),
+                        _ => FAINTER,
                     };
                     let rub = f64::from(cord) * (beam(n, CORDS) * fm).powi(2);
                     let ring = 1.0 / (f64::from(loss.0) + f64::from(loss.1) * fm + rub);
