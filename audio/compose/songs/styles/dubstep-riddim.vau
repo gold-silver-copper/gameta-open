@@ -123,17 +123,20 @@
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
          (if (if (comes-into x) (says x 'comes-near) 0)
-           (if (+ (near-before lines (- k 1)) (< 1 (nears-till lines (- k 1)))) (not-near x) x) x)) lines)))
+           (if (too-near (into-before lines k)) (not-near x) x) x)) lines)))
 (op not-near (x) here
   (item-by-item (vau (w k all) there
     (if (is w '(comes-near 4 wub)) (if (is (nth x 1) 'climb) '(leads-in 2 lead) '(stop-short 3 lead)) (if (if (count w) (is (called w) 'stop-short) 0) '(none) w))) x))
 ; A line that is a seam into a drop, and out of no other.
 (op comes-into (x) here
   (if (count x) (if (is (called x) 'seam) (* (is (nth x 2) 'drop) (- 1 (is (nth x 1) 'drop))) 0) 0))
-(op near-before (lines k) here
-  (if (< k 1) 0 (if (comes-into (nth lines k)) (says (nth lines k) 'comes-near) (near-before lines (- k 1)))))
-(op nears-till (lines k) here
-  (if (< k 1) 0 (+ (if (comes-into (nth lines k)) (says (nth lines k) 'comes-near) 0) (nears-till lines (- k 1)))))
+; Those before line `k`; and whether it came near in the last of them, or in two.
+(op into-before (lines k) here
+  (item-by-item (vau (y j all) there
+      (if (= j 1) y (if (if (< (- j 1) k) (comes-into y) 0) y '(none)))) '(l nobody ,@lines)))
+(op too-near (seams) here
+  (let near (item-by-item (vau (y j all) there (if (if (= j 1) 1 (says y 'comes-near)) y '(none))) seams))
+  (if (< (count seams) 2) 0 (+ (says (nth seams (count seams)) 'comes-near) (< 2 (count near)))))
 
 (op whole-song () here
   (let the-sway (a-sway))
