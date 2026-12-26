@@ -34,7 +34,7 @@
   (let one '(tune ,@(core-cell)))
   (let two (moved (pick 1 2 3) '(tune ,@(core-cell))))
   (let way-home '(tune ,@(pick '(c (3 1/2) (2 1/2) (1 3)) '(c (4 1/2) (3 1/2) (2 1/2) (1 5/2)) '(c (3 1) (2 1/2) (1 5/2)) '(c (2 1/2) (1 7/2)))))
-  (pick (tune-asks one two way-home) (tune-waits one two way-home) (tune-loses one two way-home) (tune-climbs one two way-home) (tune-opens one two way-home)))
+  (pick (tune-cries one two way-home) (tune-waits one two way-home) (tune-loses one two way-home) (tune-climbs one two way-home)))
 (op new-end () here (pick '(in-bar 4 (moved 1)) '(in-bar 4 (moved 2)) '(then (in-bar 4 (moved -1)) (in-bar 3 (moved 1)))))
 (op journey () here
   (pick '(then mirrored (in-bar 4 (moved 2))) '(then (moved -3) (in-bar 3 (moved 2))) '(then inverted (in-bar 4 (moved 1))) '(then retrograde (in-bar 4 (moved 1))) '(then (climbing -1) (moved 2))))
@@ -131,7 +131,7 @@
       (slows ,(if dead 0 (pick 0 0 1)))
       ,(a-world)
       (players
-        (drums tight-kit (level ,(between 8 10)) ,(some-skins) ,(some-mics) (feet 2) (room ,(between -22 -14)))
+        ,(a-thall-drummer (between 8 10) 2 -22 -14)
         (guitars ,(hire 'djent 'eight-string 'thall 'baritone) (level ,(between 4 6)) (pan -0.15) (room -26))
         (twin ,(hire 'scooped 'baritone 'djent) (level ,(between 3 5)) (pan 0.4) (room -22))
         (bass bassgtr (level ,(between 10 12)))
