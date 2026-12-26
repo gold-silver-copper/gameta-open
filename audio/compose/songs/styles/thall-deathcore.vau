@@ -143,7 +143,7 @@
         (bass bassgtr (level ,(between 10 12)))
         (sub 808-bass (level ,(between 6 8)))
         (lead ,who (level ,(sings-at who)) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-        (held ,(hire 'darkpad 'dark-pads 'pipe-pad 'pipes 'viola 'dark-choir) (level ,(between -12 -8)) (room -6))
+        (held ,(hire 'darkpad 'dark-pads 'pipe-pad 'pipes 'viola 'cello) (level ,(between -12 -8)) (room -6))
         (keys ,(hire 'clean 'grand 'clean-keys) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
       ,(core-end-of-it way dead
