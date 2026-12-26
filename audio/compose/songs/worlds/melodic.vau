@@ -29,11 +29,10 @@
                '(two (tune (4 1) (5 1) (6 2)) (tune (9 2 hard) (7 1) (,end 1)))))
   '(seq ,@a ,@b ,@a ,@c))
 ; ---- Who can play it where ----
-; A glockenspiel has the tune two octaves higher than it is written, a music box
-; one.
-(op melodic-seat (who m) here
-  (if (is who 'glockenspiel) '(high (high ,m))
-  (if (is who 'music-box) '(high ,m) m)))
+; A music box has the tune an octave higher where that is not shrill: in E and F.
+; (No glockenspiel sings it: it has no two octaves but the ones that squeak.)
+(op melodic-seat (who tonic m) here
+  (if (* (is who 'music-box) (+ (is tonic 'e) (is tonic 'f))) '(high ,m) m))
 ; ---- What is done, and to what ----
 (op melodic-how (first k) here (way-of '(ways (roll 3 1 0) (again 1/8) (roll 4 1 0)) first k))
 ; Variations: more notes, or another middle; and then it goes away.
@@ -65,7 +64,7 @@
 (op melodic-lines-of (cast lead-is tonic) here
   (vau (kind how) there
     (let now-is '(drums (loop break)))
-    (let sung (melodic-seat lead-is '(free theme)))
+    (let sung (melodic-seat lead-is tonic '(free theme)))
     (let sings '(lead (loop ,sung)))
     ; (From A on up the other mallet is an octave lower.)
     (let other (vau (m) there (if (+ (is tonic 'a) (is tonic 'bb) (is tonic 'b)) '(second (loop (low ,m))) '(second (loop ,m)))))
@@ -119,10 +118,9 @@
   (let bpm (a-tempo))
   (let key-of (a-key))
   (let tonic (nth key-of 1))
-  ; (From A on up it would go off the glockenspiel's end.)
-  (let lead-is (if (+ (is tonic 'a) (is tonic 'bb) (is tonic 'b)) (hire 'vibes 'marimba 'music-box) (hire 'vibes 'marimba 'glockenspiel 'music-box)))
+  (let lead-is (hire 'vibes 'marimba 'music-box))
   (let keys-is (hire 'epiano 'clean-keys 'grand 'harpsichord))
-  (let sung (melodic-seat lead-is '(free theme)))
+  (let sung (melodic-seat lead-is tonic '(free theme)))
   (let the-tune (melodic-theme))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2))
