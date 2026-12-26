@@ -46,6 +46,11 @@
 (op hard-of (m) here '(join ,@(each k (count m) (strokes-but (only-hard (nth m k)) 1 0 1))))
 (op only-hard (bar) here
   (item-by-item (vau (n k all) there (if (is (nth n 2) 'hard) '(1 ,(nth n 1)) (note-gone n))) bar))
+; Its strokes with none of its leaps: what growls over it stays on the root.
+(op rooted ('line) here (eval (roots-under (source line here)) here))
+(op roots-under (m) here
+  (item-by-item (vau (b k all) there
+    (item-by-item (vau (n j many) there (if (note-rests n) '(- ,(nth n 1)) '(^1 ,(nth n 1)))) b)) m))
 ; Its answers said twice as often: a note of a beat that is not struck hard is
 ; two.
 (op talkative (m) here
@@ -86,8 +91,8 @@
   (item-by-item (vau (n k all) there
       (if (* (note-rests n) (< 3/4 (note-beats n))) (gap-filled about (note-beats n) chord) '(- ,(note-beats n)))) bar))
 (op gap-filled (d long chord) here
-  ; (About a low note, an octave over it.)
-  (let up (near-in (+ d (if (< d 1) 9 2)) chord))
+  ; (About a high note, under it.)
+  (let up (near-in (+ d (if (< 4 d) -5 2)) chord))
   (let down (near-in (- up 1) chord))
   (if (< long 2) '(several (,up 1/2) (,down ,(- long 1/2)))
     (if (< long 5/2) '(several (- 1/2) (,up 1/2) (,(+ up 1) 1/2) (,down ,(- long 3/2)))
