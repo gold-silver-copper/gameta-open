@@ -116,6 +116,9 @@
         '(seq ,bar ,bar ,over-it ,(homing bar))
         '(seq ,bar ,over-it ,bar ,(homing over-it))
         '(seq ,(half-said bar) ,bar ,over-it ,end)))
+; How a close stands: a line seven bars long, and in the eighth what it is at
+; home.
+(op till-home ('line 'at-home) here (step '(seq (take 7 (loop ,line)) (free ,at-home)) here))
 ; ---- A bar of half-time drums ----
 ; A kick on the one and some more, none under the snare; the snare on three,
 ; and what a hand does before and after it. (Put together of small pieces: a
