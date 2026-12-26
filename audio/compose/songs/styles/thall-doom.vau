@@ -90,7 +90,7 @@
   (let longer (if (< 69 bpm) (pick 0 2 3) (if (< 66 bpm) (pick 0 3) 0)))
   (let room (floor (/ (* 205 bpm) 240)))
   (let who (hire 'cello 'trombone 'horn 'lead-guitar 'clarinet))
-  (let goes (with-rests (doom-ways figure said over-it) '(hard weight) 1 (pick 'still 'alone 'march)))
+  (let goes (with-rests (doom-ways figure said over-it) '(hard weight) 1 (pick 'still 'alone 'still 'alone 'march)))
   (let bars (bars-in goes '(hard weight)))
   '(page
     ; doom: a riff that takes longer and longer
