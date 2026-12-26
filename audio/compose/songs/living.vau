@@ -98,6 +98,12 @@
 (op about (hot) here
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; From which turn a tune's chords are looked for: from this one on, the first that
+; gives it three different ones, or it stands still.
+(op a-turn-for (sung from tries) here
+  (if (+ (< tries 1) (< 2 (chord-kinds (eval '(harmonised ,sung ,from 0) here)))) from (a-turn-for sung (+ 1 (mod from 6)) (- tries 1))))
+(op chord-kinds (m) here (eval '(+ 0 ,@(each k (count m) (new-in m k))) here))
+(op new-in (m k) here (= 0 (eval '(+ 0 ,@(each j (- k 1) (is (called (nth m j)) (called (nth m k))))) here)))
 ; The chords after the tune; and the tune gone somewhere, and they with it.
 ; (Never chords there have been: from the next turn, then. Home has its own again.)
 (op the-chords (turn) here
@@ -372,7 +378,7 @@
 ; Trap: the kick and the 808 read one pattern, whatever becomes of it.
 (op a-night () here
   (let the-tune (a-varied-motif (a-holed-bar) (an-end)))
-  (let turn (between 1 6))
+  (let turn (a-turn-for the-tune (between 1 6) 5))
   (let beat-of '(l (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) (low808 (loop low-line))))
   (let air (maybe (held (loop (low way)))))
   (let who (hire 'epiano 'vibes 'square-lead 'worn-keys 'viola 'clarinet))
@@ -479,7 +485,7 @@
 ; found again, the first bar last.
 (op a-tide () here
   (let the-tune (a-flowing-motif (a-bar) (an-end)))
-  (let turn (between 1 6))
+  (let turn (a-turn-for the-tune (between 1 6) 5))
   (let opening (pick
     '(s (section 4 open ,(about 0.28) (over way) (figures (loop figure)) (lead (loop (free theme)))))
     '(s (section 4 open ,(about 0.23) (over way) (lead (loop (free theme)))))
@@ -577,7 +583,7 @@
 ; kick has the tune's own rhythm, and so has everyone.
 (op an-iron () here
   (let the-tune (a-varied-motif (a-bar) (an-end)))
-  (let turn (between 1 6))
+  (let turn (a-turn-for the-tune (between 1 6) 5))
   (let wall '(l (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low)))
   (let opening (pick
     '(s (section 4 open ,(about 0.33) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(an-edge held)))
