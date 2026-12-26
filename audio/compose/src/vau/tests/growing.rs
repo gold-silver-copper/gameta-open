@@ -2018,7 +2018,13 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             },
             matches!(
                 style,
-                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
+                "melodic"
+                    | "lolicore"
+                    | "mashcore"
+                    | "procession"
+                    | "crypt"
+                    | "atmospheric"
+                    | "drag"
             )
             .then(|| more_than_one_chord(&p))
             .flatten(),
@@ -2060,12 +2066,10 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    melodic: ("breakcore", "melodic", "theme", "lead"),
+    lolicore: ("breakcore", "lolicore", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
-    void: ("thall", "void", "riff", "guitars"),
-    doom: ("thall", "doom", "riff", "guitars"),
-    deathcore: ("thall", "deathcore", "riff", "guitars"),
-    melodeath: ("thall", "melodeath", "riff", "guitars"),
 }

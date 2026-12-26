@@ -1420,85 +1420,6 @@ fn planted() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn onsets(p: &Piece, song: &vau::play::Song, style: &str) {
-    let ms = 240000.0 / p.score.chart.bpm.get();
-    let mut guitar = Vec::new();
-    let mut kicks = Vec::new();
-    for (name, part) in p.score.parts() {
-        if *name == "guitars" {
-            guitar.extend(seated_notes(part).unwrap().into_iter().map(|n| n.0));
-        }
-        if let Part::Voiced { voice, .. } = part
-            && let Some(k) = voice.any().downcast_ref::<Voiced<node::Kit>>()
-        {
-            kicks.extend(
-                k.notes
-                    .iter()
-                    .filter(|n| n.v.hit.drum == node::Drum::Kick)
-                    .map(|n| n.at.to_f64()),
-            );
-        }
-    }
-    assert!(!kicks.is_empty() && !guitar.is_empty());
-    kicks.sort_by(f64::total_cmp);
-    guitar.sort_by(f64::total_cmp);
-    let close = |v: &[f64], a: f64| {
-        let i = v.partition_point(|&x| x < a);
-        v[i.saturating_sub(1)..(i + 1).min(v.len())]
-            .iter()
-            .copied()
-            .min_by(|x, y| (x - a).abs().total_cmp(&(y - a).abs()))
-            .unwrap()
-    };
-    let mut band = BTreeMap::new();
-    let mut feet = BTreeMap::new();
-    let mut starts = BTreeMap::new();
-    for e in &song.music.events {
-        match &e.what {
-            What::Section { role, .. } => {
-                starts.insert(e.at, (role.to_string(), e.by.line));
-            }
-            What::Hit {
-                drum: node::Drum::Kick,
-                vel,
-                ..
-            } => {
-                feet.insert(e.at, *vel);
-            }
-            What::Note { .. } => {
-                if let Some(who) = e.part.as_deref() {
-                    band.entry(e.at).or_insert_with(BTreeSet::new).insert(who);
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut at: BTreeSet<_> = starts.keys().copied().collect();
-    at.extend(feet.keys().copied().filter(|a| {
-        band.get(a)
-            .is_some_and(|w| w.contains("guitars") && w.len() >= 3)
-    }));
-    for t in at {
-        let a = t.to_f64();
-        let g = close(&guitar, a);
-        let k = close(&kicks, g);
-        let (role, line) = starts
-            .get(&t)
-            .map_or(("inside", 0), |(r, l)| (r.as_str(), *l));
-        let who = band.get(&t);
-        let written_g = who.is_some_and(|w| w.contains("guitars"));
-        let first = (a / song.meter.to_f64() + 1e-8).floor() as usize + 1;
-        println!(
-            "ONSET {style} {} {first} {role} {line} {written_g} {} {:.9} {:.9} {:.9}",
-            p.number,
-            feet.get(&t).copied().unwrap_or(-1.),
-            (g - a) * ms,
-            (k - a) * ms,
-            (k - g) * ms
-        );
-    }
-}
-
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let from: u64 = args.next().ok_or("hunt FROM TO [genre...]")?.parse()?;
@@ -1547,10 +1468,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .map(|(s, _)| s)
                 })
                 .unwrap_or("?");
-            onsets(&p, &song, style);
-            if matches!(style, "doom" | "melodeath") {
-                continue;
-            }
             if let Err(e) = contour::run(&p.page, n, style, &mut contours) {
                 println!("CONTERR {input} {n} {e}");
             }
