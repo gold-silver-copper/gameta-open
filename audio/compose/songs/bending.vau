@@ -22,9 +22,11 @@
 (op in-odd ('how m) here
   (item-by-item (vau (b k all) there
     (if (= (mod k 2) 1) (eval (handed how '(quote ,b)) here) b)) (source m here)))
-; A line written above a root, on the root of the chord of each bar.
+; A line written above a root, on the root of the chord of each bar: down to
+; it from home where that is nearer.
 (op walking (line under-it) here
-  '(seq ,@(item-by-item (vau (c k all) there (moved (- (eval (called c) there) 1) (nth line k))) under-it)))
+  '(seq ,@(item-by-item (vau (c k all) there (moved (root-step (eval (called c) there)) (nth line k))) under-it)))
+(op root-step (d) here (if (< 4 d) (- d 8) (- d 1)))
 (op bass-of ('line) here
   (step '(low (low (free ,(walking (source line here) (source 'way here))))) here))
 ; Chords that are home in every bar where the tune they were written from can

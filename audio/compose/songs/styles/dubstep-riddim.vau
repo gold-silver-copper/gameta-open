@@ -136,7 +136,7 @@
         (wub ,(hire 'riddim-bass 'wobble 'riddim-bass) (level ,(between 12 14)) (cut ,(pick 80 90 110)))
         (growl ,(hire 'brostep-bass 'tearout-bass 'riddim-bass) (level ,(between 11 13))
           (cut ,(pick 100 120 140)) (room ,(between -24 -18)))
-        (lead ,(hire 'square-lead 'picked-lead 'clean-keys 'viola) (level ,(between -7 -4))
+        (lead ,(hire 'square-lead 'picked-lead 'clean-keys 'viola) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
         (wind noise (level ,(between -8 -5)) (room ,(between -16 -10))))
@@ -153,7 +153,6 @@
             ,@bend-it ,growling drop ,@bend-it drop
             ,@further ,wide ,@once-more
             ,@bend-it ,@singing drop
-            (rewrite theme (in-bar 1 mirrored)) ,follow
             (section 4 still ,(nearly 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme)))))
             ,@once-more)
         '(l ,@bend-it ,growling drop ,@bend-it drop
@@ -164,9 +163,10 @@
       (rewrite bark ,(pick 'turned-round '(moved -2)))
       (rewrite beats (kicked-with riff))
       (rewrite theme as-written)
-      (rewrite way (harmonised theme ,turn) (homely theme) brought-home)
+      (rewrite way (harmonised theme ,(+ turn 2)) (homely theme) brought-home)
       (rewrite drop (hotter 0.03) (joined-by (held (loud -8 (loop (low way))))))
       drop
+      (rewrite bends turned-round)
       (rewrite riff bends)
       (rewrite beats (kicked-with riff))
       (rewrite drop the-finale)
