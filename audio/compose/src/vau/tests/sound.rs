@@ -2080,15 +2080,15 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
     fn hz_to_erb(hz: f64) -> f64 {
         21.4 * (0.004_37 * hz + 1.0).log10()
     }
-    fn erb_to_hz(e: f64) -> f64 {
-        (10.0f64.powf(e / 21.4) - 1.0) / 0.004_37
-    }
 
     #[derive(Clone)]
     struct BusFeat {
         erb_db: [f64; 24],
+        band_sub60: f64,
+        band_mid: f64,
         band_2_6k: f64,
         band_hi6k: f64,
+        hi4_12k_pow: f64,
         t20_ms: f64,
     }
 
@@ -2114,39 +2114,40 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
         for v in &mut avg {
             *v *= inv;
         }
-        let e0 = hz_to_erb(35.0);
-        let e1 = hz_to_erb(12_000.0);
+        let e0 = hz_to_erb(30.0);
+        let e1 = hz_to_erb(14_000.0);
         let mut erb_e = [0.0f64; 24];
         let mut tot = 0.0f64;
+        let mut esub = 0.0f64;
+        let mut emid = 0.0f64;
         let mut e26 = 0.0f64;
         let mut e6p = 0.0f64;
+        let mut e4_12 = 0.0f64;
         for (k, &p) in avg.iter().enumerate().skip(1) {
             let hz = k as f64 * bin_hz;
             tot += p;
-            if (2000.0..6000.0).contains(&hz) {
+            if (4000.0..12_000.0).contains(&hz) {
+                e4_12 += p;
+            }
+            if hz < 60.0 {
+                esub += p;
+            } else if (400.0..2000.0).contains(&hz) {
+                emid += p;
+            } else if (2000.0..6000.0).contains(&hz) {
                 e26 += p;
             } else if hz >= 6000.0 {
                 e6p += p;
             }
-            if (35.0..=12_000.0).contains(&hz) {
+            if (30.0..14_000.0).contains(&hz) {
                 let idx = (((hz_to_erb(hz) - e0) / (e1 - e0)) * 24.0).floor() as usize;
                 erb_e[idx.min(23)] += p;
             }
         }
         let tot = tot.max(1e-24);
+        let erb_tot: f64 = erb_e.iter().sum::<f64>().max(1e-24);
         let mut erb_db = [0.0f64; 24];
-        let mut mean_db = 0.0;
         for i in 0..24 {
-            let lo = erb_to_hz(e0 + (e1 - e0) * (i as f64) / 24.0);
-            let hi = erb_to_hz(e0 + (e1 - e0) * ((i + 1) as f64) / 24.0);
-            let bw = (hi - lo).max(1.0);
-            let d = 10.0 * (erb_e[i] / (tot * bw) + 1e-18).log10();
-            erb_db[i] = d;
-            mean_db += d;
-        }
-        mean_db /= 24.0;
-        for d in &mut erb_db {
-            *d -= mean_db;
+            erb_db[i] = 10.0 * (erb_e[i] / erb_tot).max(1e-8).log10();
         }
 
         let win = (0.005 * f64::from(RATE_F)) as usize;
@@ -2177,8 +2178,11 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
 
         BusFeat {
             erb_db,
+            band_sub60: 100.0 * esub / tot,
+            band_mid: 100.0 * emid / tot,
             band_2_6k: 100.0 * e26 / tot,
             band_hi6k: 100.0 * e6p / tot,
+            hi4_12k_pow: e4_12,
             t20_ms,
         }
     };
@@ -2227,29 +2231,33 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
             Some(who) => keep.iter().any(|k| k == who),
         });
         let mut sc = play::score(&song).unwrap().0;
-        cut(&mut sc, start + 4);
+        cut(&mut sc, start + 8);
         let audio = render(&sc, 0.2).unwrap();
         let (i, j) = frames(
             &audio,
             f64::from(song.bpm),
-            (start as f64, (start + 4) as f64),
+            (start as f64, (start + 8) as f64),
         );
         analyze(&audio[2 * i..2 * j])
     };
 
-    // Bounds from pre-palette baseline on 5b147efa (`2–6 kHz` no higher than
-    // today per style; `rage` allowed slightly sharper).
-    let specs: [(&str, f64, f64); 5] = [
-        ("atlanta", 3.36, 2.78),
-        ("ukdrill", 2.67, 2.20),
-        ("pluggnb", 2.06, 1.57),
-        ("phonk", 7.32, 0.55),
-        ("rage", 3.50, 1.85),
+    // Two-sided per-style drum-bus spectral bounds:
+    // (style, min_400_2k, min_2_6k, max_2_6k, min_hi6k, max_hi6k)
+    // Upper bounds keep trap dark (pluggnb opened for small clear hats & airy
+    // 3 kHz clap without harshness); lower bounds ensure hats and clap stay
+    // clearly audible above the floor in every style.
+    let specs: [(&str, f64, f64, f64, f64, f64); 5] = [
+        ("atlanta", 3.0, 1.20, 3.36, 0.60, 2.78),
+        ("ukdrill", 8.0, 1.20, 2.67, 0.65, 2.20),
+        ("pluggnb", 2.5, 1.20, 2.80, 0.85, 2.40),
+        ("phonk", 8.0, 3.00, 7.32, 0.15, 0.70),
+        ("rage", 3.5, 1.00, 2.20, 0.45, 1.65),
     ];
     let mut all_feats: Vec<(&str, BusFeat)> = Vec::new();
     let mut atlanta_songs: Vec<Song> = Vec::new();
+    let mut faults: Vec<String> = Vec::new();
 
-    for &(st, max_26k, max_6p) in &specs {
+    for &(st, min_mid, min_26k, max_26k, min_6p, max_6p) in &specs {
         let mut feats = Vec::new();
         for seed in 93040..93046u64 {
             let page = crate::vau::page_as("trap", st, seed).unwrap();
@@ -2265,17 +2273,19 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
                 let Instrument::Kit(k) = p.instrument else {
                     panic!("trap/{st} #{seed}: {chair} is not a kit");
                 };
-                assert!(
-                    !k.is_acoustic(),
-                    "trap/{st} #{seed}: {chair} must stay a drum machine, not acoustic"
-                );
+                if k.is_acoustic() {
+                    faults.push(format!(
+                        "trap/{st} #{seed}: {chair} must stay a drum machine, not acoustic"
+                    ));
+                }
                 let has_mid_turn = song.music.events.iter().any(|e| {
                     e.part.as_deref() == Some(chair) && matches!(e.what, What::Turn { .. })
                 });
-                assert!(
-                    !has_mid_turn,
-                    "trap/{st} #{seed}: {chair} must stay one machine through the song"
-                );
+                if has_mid_turn {
+                    faults.push(format!(
+                        "trap/{st} #{seed}: {chair} must stay one machine through the song"
+                    ));
+                }
             }
             if st == "atlanta" {
                 atlanta_songs.push(song.clone());
@@ -2287,20 +2297,35 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
 
         let consec: Vec<f64> = feats.windows(2).map(|w| erb_dist(&w[0], &w[1])).collect();
         let mean_consec = avg(&consec);
-        assert!(
-            mean_consec >= 2.5,
-            "trap/{st}: consecutive drum-bus ERB dist {mean_consec:.2} dB < 2.5 dB ({consec:?})"
-        );
+        let min_consec = consec.iter().copied().fold(f64::INFINITY, f64::min);
+        let mean_mid = avg(&feats.iter().map(|f| f.band_mid).collect::<Vec<_>>());
         let mean_26k = avg(&feats.iter().map(|f| f.band_2_6k).collect::<Vec<_>>());
         let mean_6p = avg(&feats.iter().map(|f| f.band_hi6k).collect::<Vec<_>>());
-        assert!(
-            mean_26k <= max_26k,
-            "trap/{st}: mean 2-6k share {mean_26k:.2}% exceeds dark bound {max_26k:.2}%"
-        );
-        assert!(
-            mean_6p <= max_6p,
-            "trap/{st}: mean >6k share {mean_6p:.2}% exceeds dark bound {max_6p:.2}%"
-        );
+        if mean_consec < 2.5 {
+            faults.push(format!(
+                "trap/{st}: consecutive drum-bus ERB dist {mean_consec:.2} dB < 2.5 dB ({consec:?})"
+            ));
+        }
+        if min_consec < 1.2 {
+            faults.push(format!(
+                "trap/{st}: closest consecutive drum-bus pair {min_consec:.2} dB < 1.2 dB ({consec:?})"
+            ));
+        }
+        if mean_mid < min_mid {
+            faults.push(format!(
+                "trap/{st}: mean 400-2k clap body {mean_mid:.2}% below floor {min_mid:.2}%"
+            ));
+        }
+        if mean_26k < min_26k || mean_26k > max_26k {
+            faults.push(format!(
+                "trap/{st}: mean 2-6k share {mean_26k:.2}% outside [{min_26k:.2}%, {max_26k:.2}%]"
+            ));
+        }
+        if mean_6p < min_6p || mean_6p > max_6p {
+            faults.push(format!(
+                "trap/{st}: mean >6k hat air {mean_6p:.2}% outside [{min_6p:.2}%, {max_6p:.2}%]"
+            ));
+        }
     }
 
     let cross = |items: &[(&str, BusFeat)]| -> (f64, f64) {
@@ -2319,24 +2344,28 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
     };
 
     let (within_all, between_all) = cross(&all_feats);
-    assert!(
-        between_all > within_all + 0.4,
-        "trap 5-style between ({between_all:.2} dB) must exceed within ({within_all:.2} dB)"
-    );
+    if between_all <= within_all + 0.4 {
+        faults.push(format!(
+            "trap 5-style between ({between_all:.2} dB) must exceed within ({within_all:.2} dB)"
+        ));
+    }
     let non_phonk: Vec<(&str, BusFeat)> = all_feats
         .iter()
         .filter(|(s, _)| *s != "phonk")
         .cloned()
         .collect();
     let (within_np, between_np) = cross(&non_phonk);
-    assert!(
-        between_np > within_np + 0.3,
-        "trap 4-style (no phonk) between ({between_np:.2} dB) must exceed within ({within_np:.2} dB)"
-    );
+    if between_np <= within_np + 0.3 {
+        faults.push(format!(
+            "trap 4-style (no phonk) between ({between_np:.2} dB) must exceed within ({within_np:.2} dB)"
+        ));
+    }
 
-    // Kick & 808 one instrument: ukdrill kicks stay tight under 808-glide.
-    for seed in 93040..93046u64 {
-        let page = crate::vau::page_as("trap", "ukdrill", seed).unwrap();
+    // Kick & 808 one instrument:
+    // - ukdrill kicks stay tight (T20 <= 80 ms) under 808-glide.
+    // - atlanta and rage kicks keep heavy weight below 60 Hz (>= 25% of lone kick).
+    let lone_kick_feat = |st: &str, seed: u64| -> BusFeat {
+        let page = crate::vau::page_as("trap", st, seed).unwrap();
         let mut song = crate::vau::song("k", &page, crate::vau::books::shelf).unwrap();
         let kick = song
             .players
@@ -2359,12 +2388,25 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
         cut(&mut sc, 1);
         let audio = render(&sc, 0.2).unwrap();
         let cap = (RATE as usize * 7 / 10 * 2).min(audio.len());
-        let kf = analyze(&audio[..cap]);
-        assert!(
-            kf.t20_ms <= 80.0,
-            "ukdrill #{seed} kick T20 {:.0} ms > 80 ms (muddies 808-glide)",
-            kf.t20_ms
-        );
+        analyze(&audio[..cap])
+    };
+    for seed in 93040..93046u64 {
+        let kf = lone_kick_feat("ukdrill", seed);
+        if kf.t20_ms > 80.0 {
+            faults.push(format!(
+                "ukdrill #{seed} kick T20 {:.0} ms > 80 ms (muddies 808-glide)",
+                kf.t20_ms
+            ));
+        }
+        for heavy in ["atlanta", "rage"] {
+            let hf = lone_kick_feat(heavy, seed);
+            if hf.band_sub60 < 25.0 {
+                faults.push(format!(
+                    "{heavy} #{seed} kick <60 Hz weight {:.1}% < 25% (thin/clicky kick)",
+                    hf.band_sub60
+                ));
+            }
+        }
     }
 
     // Plant 1: forcing all consecutive atlanta songs onto one fixed machine
@@ -2398,20 +2440,22 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
         .windows(2)
         .map(|w| erb_dist(&w[0], &w[1]))
         .collect::<Vec<_>>());
-    assert!(
-        frozen_consec < 2.5,
-        "plant failed: identical frozen machine still cleared 2.5 dB ({frozen_consec:.2} dB)"
-    );
+    if frozen_consec >= 2.5 {
+        faults.push(format!(
+            "plant failed: identical frozen machine still cleared 2.5 dB ({frozen_consec:.2} dB)"
+        ));
+    }
 
-    // Plant 2: brightening the drum machine on a fixed page must FAIL the dark
-    // 2–6 kHz bound, while our dark machine passes it.
-    let fixed_page = |hat: &str, clap_cfg: &str, hat_cfg: &str| -> BusFeat {
+    // Plant 2 (too bright -> RED) and Plant 3 (buried hats -> RED) on a fixed
+    // page, while our healthy dark machine clears both ceiling and hats-lift
+    // audibility floor (4–12 kHz lift of hats over the rest of the drum bus).
+    let fixed_page = |hat: &str, hat_level: i32, clap_cfg: &str, hat_cfg: &str| -> BusFeat {
         let txt = format!(
             r#"(song t (bpm 128) (key d minor) (swing 52) (seed 7)
   (players
-    (kick tr808 (level 9) (skins -5 0 0 0) (ring 0.78) (damp 0.22) (hammer 0.60) (room -24))
+    (kick tr808 (level 9) (skins -5 0 0 0) (ring 0.78) (damp 0.22) (hammer 0.56) (room -24))
     (clap low-clap (level 8) {clap_cfg} (wide 1.6) (room -12))
-    (hats {hat} (level 5) {hat_cfg} (room -22)))
+    (hats {hat} (level {hat_level}) {hat_cfg} (room -22)))
   (section 4 full
     (kick (loop (grid (kick "X---------X-----"))))
     (clap (loop (grid (clap "--------X-------") (snare "--------X-------"))))
@@ -2423,24 +2467,71 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
         let audio = render(&sc, 0.2).unwrap();
         analyze(&audio)
     };
+    let dark_clap = "(skins 0 -6 0 0) (ring 0.75) (damp 0.36) (hammer 0.68) (wires 0.44)";
+    let no_hats_ref = fixed_page("dull-hat", -60, dark_clap, "(skins 0 0 0 0)");
     let dark_ref = fixed_page(
         "dull-hat",
-        "(skins 0 -6 0 0) (ring 0.75) (damp 0.36) (hammer 0.66) (wires 0.42)",
-        "(skins 0 0 0 -4) (ring 0.85) (damp 0.35) (hammer 0.58)",
+        7,
+        dark_clap,
+        "(skins 0 0 0 1) (ring 1.05) (damp 0.05) (hammer 1.15)",
     );
     let bright_plant = fixed_page(
         "tr909",
+        6,
         "(skins 0 4 0 0) (hammer 2.2) (wires 1.8)",
         "(skins 0 0 0 4) (hammer 2.2)",
     );
-    assert!(
-        dark_ref.band_2_6k <= 3.36,
-        "fixed dark machine should stay under 3.36% 2-6k (got {:.2}%)",
-        dark_ref.band_2_6k
+    let buried_hats_plant = fixed_page(
+        "dull-hat",
+        -18,
+        dark_clap,
+        "(skins 0 0 0 -10) (ring 0.35) (damp 0.85) (hammer 0.50)",
     );
+    let lift_db = |f: &BusFeat, base: &BusFeat| -> f64 {
+        10.0 * (f.hi4_12k_pow.max(1e-20) / base.hi4_12k_pow.max(1e-20)).log10()
+    };
+    let ref_lift = lift_db(&dark_ref, &no_hats_ref);
+    let buried_lift = lift_db(&buried_hats_plant, &no_hats_ref);
+    if dark_ref.band_2_6k > 3.36 || ref_lift < 2.0 {
+        faults.push(format!(
+            "fixed dark machine should stay <= 3.36% 2-6k and lift 4-12k by >= 2.0 dB (got 2-6k={:.2}%, lift={ref_lift:.2} dB)",
+            dark_ref.band_2_6k
+        ));
+    }
+    if bright_plant.band_2_6k <= 3.36 {
+        faults.push(format!(
+            "plant failed: bright tr909/hammer machine stayed under 3.36% 2-6k ({:.2}%)",
+            bright_plant.band_2_6k
+        ));
+    }
+    if buried_lift >= 2.0 {
+        faults.push(format!(
+            "plant failed: buried hats still lifted 4-12k by {buried_lift:.2} dB (>= 2.0 dB)"
+        ));
+    }
+    // Also verify real generated pluggnb & ukdrill songs have audible hats
+    // (>= +2.0 dB 4-12 kHz lift above the rest of the drum bus).
+    for st in ["pluggnb", "ukdrill"] {
+        let page = crate::vau::page_as("trap", st, 93040).unwrap();
+        let with_hats = crate::vau::song("w", &page, crate::vau::books::shelf).unwrap();
+        let mut without_hats = with_hats.clone();
+        without_hats.players.retain(|p| &*p.name != "hats");
+        without_hats
+            .music
+            .events
+            .retain(|e| e.part.as_deref() != Some("hats"));
+        let fw = bus_of(with_hats);
+        let fwo = bus_of(without_hats);
+        let lift = lift_db(&fw, &fwo);
+        if lift < 2.0 {
+            faults.push(format!(
+                "trap/{st} #93040 hats 4-12k lift {lift:.2} dB < 2.0 dB (hats buried in mix)"
+            ));
+        }
+    }
     assert!(
-        bright_plant.band_2_6k > 3.36,
-        "plant failed: bright tr909/hammer machine stayed under 3.36% 2-6k ({:.2}%)",
-        bright_plant.band_2_6k
+        faults.is_empty(),
+        "trap drum machine law faults:\n{}",
+        faults.join("\n")
     );
 }
