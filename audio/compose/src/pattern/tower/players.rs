@@ -248,6 +248,7 @@ impl Player for GuitarPlayer {
                     vel: n.v.vel,
                     touch,
                     glide: n.v.glide,
+                    joined: ask.joined && matches!(touch, dsp::Touch::Up),
                 },
             });
         }

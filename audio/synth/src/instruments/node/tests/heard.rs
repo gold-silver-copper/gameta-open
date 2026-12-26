@@ -254,6 +254,71 @@ fn the_drums_are_heard_as_drums() {
     assert!(choked >= 8, "{choked} chokes heard");
 }
 
+/// Struck once and bent down an octave ([`pitched_rows_are_heard_as_said`]).
+fn dives<F: Listed>(row: F, name: &str) {
+    let pitch = F::PORTS.iter().position(|p| p.name == "PITCH").unwrap() as u16;
+    let tone = row.hits(45.0)[0].1;
+    let mut b = Bench::new(row.clone(), 1, vec![tone]).at(0, Ev::On(1, 0, 0.9, 48_000));
+    let (half, slide) = (SECOND / 2, SECOND / 8);
+    for k in 0..=slide / Q {
+        let at = (half + k * Q) as u64;
+        b.notes
+            .push((1, pitch, -12.0 * (k * Q) as f32 / slide as f32, at));
+    }
+    let x = side(&b.hear(SECOND, false).out, 0, SECOND);
+    let window = SECOND / 50;
+    let before = rms(&x[half - window..half]);
+    for w in 0..4 {
+        let at = half + w * window;
+        let now = rms(&x[at..at + window]);
+        assert!(
+            now <= 1.1 * before,
+            "{name}: {now} after the bend, {before} before"
+        );
+    }
+    // (Its octave and its note in the last third: the note's
+    // fundamental, an octave down, is where its power is.)
+    let f = dsp::hz(45.0);
+    let octaves = |x: &[f32]| {
+        let near = |h: f32| (h - 8.0, h + 8.0);
+        let db = bands(&x[SECOND * 2 / 3..], &[near(0.5 * f), near(f)]);
+        db[0] - db[1]
+    };
+    let held = Bench::new(row, 1, vec![tone]).at(0, Ev::On(1, 0, 0.9, 48_000));
+    let held = side(&held.hear(SECOND, false).out, 0, SECOND);
+    let (was, now) = (octaves(&held), octaves(&x));
+    assert!(
+        was < -12.0 && now > 0.0,
+        "{name}: an octave under, {was} dB held, {now} dived"
+    );
+}
+
+/// An 808 is struck, not blown up: each of them is within 10 ms as loud as
+/// half of what it is 50 ms on (recorded machines peak in 1 to 20 ms), and
+/// its attack has a knock over the note: what of it is over 1 kHz is loudest
+/// in its first 10 ms.
+#[test]
+fn an_808_is_struck() {
+    use crate::instruments::node::{Eights, eight};
+    for row in eight::PRESETS {
+        let tone = Eights::new(*row).hits(36.0)[0].1;
+        let x = Bench::new(Eights::new(*row), 1, vec![tone])
+            .at(0, Ev::On(1, 0, 1.0, 48_000))
+            .hear(SECOND / 2, false)
+            .out;
+        let x = side(&x, 0, SECOND / 2);
+        let top = |x: &[f32]| x.iter().fold(0.0f32, |t, v| t.max(v.abs()));
+        let (soon, on) = (top(&x[..480]), top(&x[2_400..4_800]));
+        assert!(soon >= 0.5 * on, "{}: {soon} in 10 ms, then {on}", row.name);
+        let mut over = [dsp::Biquad::highpass(RATE as f32, 1_000.0, 0.7); 2];
+        let knock: Vec<f32> = (x.iter())
+            .map(|v| over.iter_mut().fold(*v, |y, f| dsp::Part::run(f, y)))
+            .collect();
+        let (first, after) = (top(&knock[..480]), top(&knock[2_400..]));
+        assert!(first > after, "{}: a knock of {first}, {after} after", row.name);
+    }
+}
+
 /// A pitched row is what it promises its listener:
 /// - the 808 and the reese dive an octave with one attack: struck once and
 ///   bent down 12 semitones, no 20 ms of it after the bend is louder than a
@@ -274,45 +339,9 @@ fn the_drums_are_heard_as_drums() {
 #[test]
 fn pitched_rows_are_heard_as_said() {
     // The dive.
-    for name in ["808 bass", "reese bass"] {
-        let row = crate::instruments::node::Band::named(name).unwrap();
-        let ports = <crate::instruments::node::Band as crate::song::Kind>::PORTS;
-        let pitch = ports.iter().position(|p| p.name == "PITCH").unwrap() as u16;
-        let tone = row.hits(45.0)[0].1;
-        let mut b = Bench::new(row, 1, vec![tone]).at(0, Ev::On(1, 0, 0.9, 48_000));
-        let (half, slide) = (SECOND / 2, SECOND / 8);
-        for k in 0..=slide / Q {
-            let at = (half + k * Q) as u64;
-            b.notes
-                .push((1, pitch, -12.0 * (k * Q) as f32 / slide as f32, at));
-        }
-        let x = side(&b.hear(SECOND, false).out, 0, SECOND);
-        let window = SECOND / 50;
-        let before = rms(&x[half - window..half]);
-        for w in 0..4 {
-            let at = half + w * window;
-            let now = rms(&x[at..at + window]);
-            assert!(
-                now <= 1.1 * before,
-                "{name}: {now} after the bend, {before} before"
-            );
-        }
-        // (Its octave and its note in the last third: the note's
-        // fundamental, an octave down, is where its power is.)
-        let f = dsp::hz(45.0);
-        let octaves = |x: &[f32]| {
-            let near = |h: f32| (h - 8.0, h + 8.0);
-            let db = bands(&x[SECOND * 2 / 3..], &[near(0.5 * f), near(f)]);
-            db[0] - db[1]
-        };
-        let held = Bench::new(row, 1, vec![tone]).at(0, Ev::On(1, 0, 0.9, 48_000));
-        let held = side(&held.hear(SECOND, false).out, 0, SECOND);
-        let (was, now) = (octaves(&held), octaves(&x));
-        assert!(
-            was < -12.0 && now > 0.0,
-            "{name}: an octave under, {was} dB held, {now} dived"
-        );
-    }
+    use crate::instruments::node::{Band, Eights};
+    dives(Eights::named("808 bass").unwrap(), "808 bass");
+    dives(Band::named("reese bass").unwrap(), "reese bass");
     // The reese's width.
     let reese = crate::instruments::node::Band::named("reese bass").unwrap();
     let tone = reese.hits(33.0)[0].1;
