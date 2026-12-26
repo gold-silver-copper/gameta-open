@@ -103,6 +103,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("temple bell", -2.5),
     ("bowl", -5.7),
     ("epiano", -6.6),
+    ("worn keys", -6.6),
     ("music box", -10.0),
     ("steel pan", 3.6),
     ("tubular bells", 1.7),

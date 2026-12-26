@@ -20,8 +20,8 @@ use ::synth::instruments::node::struck::{self, Bars, Struck, StruckPreset};
 use ::synth::instruments::node::sung::{self, ChoirPreset};
 use ::synth::instruments::node::synth;
 use ::synth::instruments::node::{
-    Choirs, Grand, Hands, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tone, WaveSynth,
-    band, pad,
+    Choirs, Grand, Hands, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tines,
+    TinesPreset, Tone, WaveSynth, band, pad, tines,
 };
 use dsp::{Bowing, Touch};
 
@@ -1083,6 +1083,25 @@ fn seated<T>(notes: &mut [(Q, u32, i32, f64, T)], centre: i32, compass: (i32, i3
     }
 }
 
+/// An electric piano's notes, each held as written.
+fn keyed(preset: TinesPreset, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voice>, Refused> {
+    let notes = (notes.iter())
+        .map(|(at, len, p, l, ())| {
+            let key = Keyed {
+                pitch: *p as f32,
+                touch: dsp::Keystroke::Note,
+            };
+            sounding(*at, *len, key, *l)
+        })
+        .collect::<Result<Vec<_>, Refused>>()?;
+    Ok(Box::new(Voiced {
+        recipe: Tines::new(preset),
+        notes,
+        pitch: Some(Tines::PITCH),
+        levels: Vec::new(),
+    }))
+}
+
 /// A voice of tones (a synth's, a theremin's, a harpsichord's) from notes.
 fn toned<K>(
     recipe: K,
@@ -1111,8 +1130,8 @@ fn chord_compass(voice: Chords) -> (i32, i32) {
         Chords::ChoirPads => range(&Choirs::new(sung::CHOIR_PADS)),
         Chords::Organ => range(&Pipes::new()),
         Chords::Strings => range(&WaveSynth::new(synth::STRINGS)),
-        Chords::CleanKeys => range(&band::Band::new(band::CLEAN_KEYS)),
-        Chords::Epiano => range(&Bars::new(struck::EPIANO)),
+        Chords::CleanKeys => range(&Tines::new(tines::CLEAN_KEYS)),
+        Chords::Epiano => range(&Tines::new(tines::EPIANO)),
         Chords::Grand => range(&Grand::new()),
     }
 }
@@ -1146,12 +1165,8 @@ fn chords(voice: Chords, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voi
             }))
         }
         Chords::Strings => toned(WaveSynth::new(synth::STRINGS), WaveSynth::PITCH, notes),
-        Chords::CleanKeys => toned(band::Band::new(band::CLEAN_KEYS), band::Band::PITCH, notes),
-        Chords::Epiano => {
-            let struck: Vec<(Q, u32, i32, f64)> =
-                notes.iter().map(|n| (n.0, n.1, n.2, n.3)).collect();
-            rung(struck::EPIANO, &struck)
-        }
+        Chords::CleanKeys => keyed(tines::CLEAN_KEYS, notes),
+        Chords::Epiano => keyed(tines::EPIANO, notes),
         Chords::Grand => {
             let notes = (notes.iter())
                 .map(|(at, len, p, l, ())| {
@@ -1251,12 +1266,19 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
                 }
                 toned(hands, Hands::PITCH, &notes)?
             }
-            Lead::MusicBox | Lead::Vibes | Lead::Epiano | Lead::Glockenspiel => {
+            Lead::Epiano => {
+                let compass = range(&Tines::new(tines::EPIANO));
+                seated(&mut notes, 72, compass);
+                if !shifted(&mut notes, shift, compass) {
+                    return Ok(None);
+                }
+                keyed(tines::EPIANO, &notes)?
+            }
+            Lead::MusicBox | Lead::Vibes | Lead::Glockenspiel => {
                 let (preset, centre) = match who {
                     Lead::MusicBox => (struck::MUSIC_BOX, 79),
-                    Lead::Vibes => (struck::VIBES, 72),
                     Lead::Glockenspiel => (struck::GLOCKENSPIEL, 84),
-                    _ => (struck::EPIANO, 72),
+                    _ => (struck::VIBES, 72),
                 };
                 let compass = range(&Bars::new(preset));
                 seated(&mut notes, centre, compass);
@@ -1393,7 +1415,7 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         Figure::Kenong => (70, range(&Bars::new(struck::KENONG))),
         Figure::MusicBox => (79, range(&Bars::new(struck::MUSIC_BOX))),
         Figure::Marimba => (67, range(&Bars::new(struck::MARIMBA))),
-        Figure::CleanKeys => (67, range(&band::Band::new(band::CLEAN_KEYS))),
+        Figure::CleanKeys => (67, range(&Tines::new(tines::CLEAN_KEYS))),
         Figure::Harpsichord => (70, range(&band::Band::new(band::HARPSICHORD))),
     };
     seated(&mut fig, centre, compass);
@@ -1409,7 +1431,7 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         Figure::Kenong => rung(struck::KENONG, &struck_fig)?,
         Figure::MusicBox => rung(struck::MUSIC_BOX, &struck_fig)?,
         Figure::Marimba => rung(struck::MARIMBA, &struck_fig)?,
-        Figure::CleanKeys => toned(band::Band::new(band::CLEAN_KEYS), band::Band::PITCH, &fig)?,
+        Figure::CleanKeys => keyed(tines::CLEAN_KEYS, &fig)?,
         Figure::Harpsichord => toned(band::Band::new(band::HARPSICHORD), band::Band::PITCH, &fig)?,
     });
 
