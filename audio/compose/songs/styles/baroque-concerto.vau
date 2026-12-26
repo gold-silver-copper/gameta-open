@@ -102,8 +102,11 @@
   (let quoted (in-pieces (bars 1 2) (source what here)))
   (let at-first (nth (eval '(past ,what) here) 1))
   (let kinds (source rules here))
-  (let spinnings '(spinnings ,@(each k (count kinds) (fg-done (nth kinds k) at-first here))))
-  (ct-flight quoted spinnings (source last-bar here) (ct-first-of steps-by here) many (ct-lowest (fg-key-now quoted here))))
+  (let shifts (ct-first-of steps-by here))
+  ; (No more of them than there are bars for.)
+  (let wanted (if (= many 1) (- (count shifts) 1) (+ 2 (* 2 (floor (/ (- (count shifts) 2) 4))))))
+  (let spinnings '(spinnings ,@(each k (if (< (count kinds) wanted) (count kinds) wanted) (fg-done (nth kinds k) at-first here))))
+  (ct-flight quoted spinnings (source last-bar here) shifts many (ct-lowest (fg-key-now quoted here))))
 (op ct-flight (quoted spinnings last-bar shifts many low-edge) here
   (let line-of (fg-plain quoted))
   (let one (ct-reached (ct-seated '(tune ,@(fg-between line-of 0 4 1 (count line-of) 0)) low-edge) low-edge (+ low-edge 12)))
@@ -124,12 +127,13 @@
 ; it, in whichever octave it fits and is nearest: a run is not to be broken.
 (op ct-runs (last-bar by was low-edge) here
   (let one (fg-stepped last-bar by))
-  (ct-reached (ct-fittest '(all ,@(each i 6 (fg-stepped one (eval (nth '(by 0 7 -7 2 -2 -5) i) here)))) was low-edge 2 one (ct-misfit one was low-edge))
-    low-edge (+ low-edge 12)))
-(op ct-fittest (all was low-edge k best least) here
-  (if (< (count all) k) best (ct-fitter all was low-edge k best least (ct-misfit (nth all k) was low-edge))))
-(op ct-fitter (all was low-edge k best least now-is) here
-  (if (< now-is least) (ct-fittest all was low-edge (+ k 1) (nth all k) now-is) (ct-fittest all was low-edge (+ k 1) best least)))
+  (ct-reached (ct-fittest one was low-edge 1 one (ct-misfit one was low-edge)) low-edge (+ low-edge 12)))
+(op ct-fittest (one was low-edge k best least) here
+  (if (+ (= least 0) (< 5 k)) best
+    (ct-fitter one was low-edge k best least (fg-stepped one (eval (nth '(by 7 -7 2 -2 -5) k) here)))))
+(op ct-fitter (one was low-edge k best least other) here
+  (let now-is (ct-misfit other was low-edge))
+  (if (< now-is least) (ct-fittest one was low-edge (+ k 1) other now-is) (ct-fittest one was low-edge (+ k 1) best least)))
 (op ct-over (d most) here (if (< most d) (- d most) 0))
 (op ct-misfit (piece was low-edge) here
   (let far-off (- (ct-degree (nth piece 1)) was))
