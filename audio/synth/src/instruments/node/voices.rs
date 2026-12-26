@@ -136,10 +136,6 @@ pub trait Player: Send + 'static {
 
     /// Put back exactly as `made` is, allocating nothing.
     fn restore(&mut self, made: &Self);
-
-    /// Told, just before it starts a note, how many other notes are held
-    /// (an organ's percussion sounds only on a key struck alone).
-    fn joins(&mut self, _held: usize) {}
 }
 
 /// What all of a family's voices sound through, summed: an instrument's
@@ -149,9 +145,8 @@ pub trait Room: Send + 'static {
     /// whenever the room is put back as made.
     fn set(&mut self, settings: &[f32]);
 
-    /// The next sample of it, given its voices' sum and how many notes are
-    /// held (a Leslie that speeds up under held chords).
-    fn run(&mut self, x: [f32; 2], held: usize) -> [f32; 2];
+    /// The next sample of it, given its voices' sum.
+    fn run(&mut self, x: [f32; 2]) -> [f32; 2];
 
     /// Put back exactly as `made` is, allocating nothing.
     fn restore(&mut self, made: &Self);
@@ -160,7 +155,7 @@ pub trait Room: Send + 'static {
 impl Room for () {
     fn set(&mut self, _settings: &[f32]) {}
 
-    fn run(&mut self, x: [f32; 2], _held: usize) -> [f32; 2] {
+    fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
         x
     }
 
@@ -462,9 +457,6 @@ impl<F: Family> Voices<F> {
             }
         };
         let clock = self.clock;
-        let others = (self.slots.iter().enumerate())
-            .filter(|(k, s)| *k != i && s.held)
-            .count();
         let (given, count) = (self.given(), self.setting_count);
         if let Some(s) = self.slots.get_mut(i) {
             if handoff {
@@ -475,7 +467,6 @@ impl<F: Family> Voices<F> {
                     s.player.restore(&s.made);
                     s.player.set(given.get(..count).unwrap_or(&[]));
                 }
-                s.player.joins(others);
                 s.player.start(hit, vel, span, elapsed);
             }
             (s.owner, s.held, s.since, s.gain) = (Some(e.occ), true, clock, 1.0);
@@ -526,8 +517,7 @@ impl<F: Family> Voices<F> {
             return x;
         }
         self.room_settled = false;
-        let held = self.slots.iter().filter(|s| s.held).count();
-        let y = self.room.run(x, held);
+        let y = self.room.run(x);
         let under = |v: [f32; 2]| v.iter().all(|s| s.abs() < SETTLE_LEVEL);
         let quiet = under(x) && under(y) && free;
         self.room_silent = if quiet {

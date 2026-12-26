@@ -88,7 +88,7 @@ fn d1_a_constant_node_port_survives_a_rest() {
         s.bind(n, Tonewheels::BAR_16, Curve::constant(0.0))
     });
     rest_keeps("leslie", Tonewheels::new(), Tone::at(60.0), |s, n| {
-        s.bind(n, Tonewheels::LESLIE, Curve::constant(1.0))
+        s.bind(n, Tonewheels::SPIN, Curve::constant(1.0))
     });
 }
 

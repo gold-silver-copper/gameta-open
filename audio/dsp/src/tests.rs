@@ -28,6 +28,7 @@ mod space;
 mod struck;
 mod sung;
 mod tines;
+mod tonewheels;
 mod wind;
 mod wobble;
 
@@ -323,6 +324,7 @@ fn no_block_allocates_while_it_processes() {
     );
     let mut harpsichord = Harpsichord::new(r, 9);
     let mut organ = Organ::new(r, Registration::ORGAN);
+    let mut wheels = Tonewheels::new(r, 9);
     let mut pad = Pad::new(r, 10);
     let mut ensemble = Ensemble::new(r);
     let mut supersaw = Supersaw::pad(r, 10);
@@ -366,6 +368,12 @@ fn no_block_allocates_while_it_processes() {
         hat.hit(0.9);
         harpsichord.play(60.0, 0.8, true, None, HarpsichordPluck::PLAIN);
         organ.play(Press::Note, 130.8, 3000);
+        wheels.play(48.0, 0.8, 1, false);
+        wheels.draw(Drawbars {
+            chorus: 1.0,
+            spin: 1.0,
+            ..Drawbars::JAZZ
+        });
         choir.play(Sing::Note, 196.0, 0.7, 3000);
         choir.play(Sing::Legato, 220.0, 0.7, 3000);
         for (k, pluck) in [Pluck::Note, Pluck::Slide, Pluck::Tremolo, Pluck::Muted]
@@ -508,7 +516,8 @@ fn no_block_allocates_while_it_processes() {
             let (pl, pr) = pad.run();
             let (sl, sr) = supersaw.run_stereo();
             let [el, er] = ensemble.run([pl + sl, pr + sr]);
-            sum += harpsichord.run() + organ.run() + choir.run() + el + er;
+            let (wl, wr) = wheels.run();
+            sum += harpsichord.run() + organ.run() + choir.run() + el + er + wl + wr;
             sum += oud.run() + kanun.run() + nylon.run();
             sum += vibes.run() + tam_tam.run();
             let (pl, pr) = piano.run();

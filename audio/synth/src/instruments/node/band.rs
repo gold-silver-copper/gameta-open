@@ -377,7 +377,7 @@ pub struct Ensembled(Option<dsp::Ensemble>);
 impl super::voices::Room for Ensembled {
     fn set(&mut self, _settings: &[f32]) {}
 
-    fn run(&mut self, x: [f32; 2], _held: usize) -> [f32; 2] {
+    fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
         match &mut self.0 {
             Some(e) => e.run(x),
             None => x,

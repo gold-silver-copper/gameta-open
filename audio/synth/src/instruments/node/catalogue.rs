@@ -19,7 +19,6 @@ use super::{
     played, struck, sung, synth, tines, wobble,
 };
 use crate::instruments::Kind as Role;
-use crate::instruments::Played;
 use crate::fx::desk::{Desk, Track};
 use crate::song::{Beat, Kind, Note, Pair, PortSpec, SongBuilder};
 
@@ -509,8 +508,8 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     all.extend(rows(&played::HANDS, "Hands", |p| {
         (Hands::new(*p), p.name(), p.says(), p.kind())
     }));
-    all.extend(rows(&[Played::Hammond], "Tonewheels", |p| {
-        (Tonewheels::new(), p.name(), p.says(), p.kind())
+    all.extend(rows([Tonewheels::new()], "Tonewheels", |t| {
+        (t, Tonewheels::NAME, Tonewheels::SAYS, Tonewheels::ROLE)
     }));
     all.extend(rows(&modelled::PITCHED, "Modelled", |m| {
         let row = Modelled::new(*m);
