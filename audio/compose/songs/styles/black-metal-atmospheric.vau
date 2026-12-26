@@ -91,6 +91,8 @@
   (let blasting '(rewrite beat (played-by kick steady) (played-by snare blasted)))
   (let rolling '(rewrite beat (played-by snare halving)))
   (let swaying-on '(rewrite beat (played-by kick heavy) (played-by snare swaying)))
+  ; (So long that the same tune is heard over other chords too, whatever they are.)
+  (let drift-bars (pick 8 8 16))
   ; (A bar of three is shorter: there is time for one scene more.)
   (let one-more (if (< meter 1) 1 (pick 0 0 1)))
   (let bowed '(bow (loop (free theme))))
@@ -121,13 +123,14 @@
       (section 16 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(both '(loop shade)) (bass (loop low-end)) ,@bed
         (at 9 (rewrite theme swell) ,refit ,below-it)))
     (phrase drifting
-      (section 8 quiet ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
+      (section ,drift-bars quiet ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))
+        ,@(if (= drift-bars 16) '(l (at 9 (rewrite way (carried theme ,turn 0)))) '(l))))
     (phrase air
       (section 8 still ,(warmth 0.29) (over way)
         ,@quiet-lines))
     (song ,(a-name)
       (style ,style)
-      (bpm ,(a-tempo))
+      (bpm ,(if (< meter 1) (between 152 166) (a-tempo)))
       ,key-line
       (seed ,(between 1 9999))
       ,@(a-room)
@@ -182,7 +185,34 @@
           (rewrite theme (back-to motif)) ,refit ,across-it (rewrite wrist quickened) ,blasting (rewrite swell (and-then grown)) (rewrite wave (hotter 0.04) (joined-by ,bowed))
           wave
           (rewrite theme worn (moved-by -1)) ,refit
-          air))
+          air)
+        ; Two waves on end, the second of them elsewhere; then all of it calm.
+        '(l
+          ,@(if one-more '(l drifting) '(l))
+          (rewrite wrist quickened) (rewrite beat (played-by kick steady) (played-by snare halving))
+          wave
+          (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it ,blasting (rewrite swell (and-then grown)) (rewrite wave (hotter 0.03) (joined-by ,bowed))
+          wave
+          (rewrite theme worn) (rewrite wrist slackened)
+          air
+          ,@under-home ,swaying-on
+          drifting
+          ,blasting)
+        ; Its bones first; it is given its notes on the way up.
+        '(l
+          drifting
+          (rewrite theme worn)
+          ,lone
+          (rewrite theme (back-to motif) grown) ,refit (rewrite wrist quickened) ,blasting
+          ,gathering
+          wave
+          (rewrite theme worn)
+          air
+          (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.04) (joined-by ,bowed))
+          wave
+          ,@under-home ,swaying-on
+          drifting
+          ,blasting))
       ; Home, with everybody.
       (rewrite theme (back-to motif)) (rewrite way as-written) ,above-it
       (rewrite wrist quickened)
@@ -193,4 +223,4 @@
         '(l ,@homing (rewrite air (as-a close) (cooler 0.05) (given-to ,singer ,the-other) let-go) air)
         ; (The drums go first, and slower.)
         '(l ,@homing ,swaying-on (rewrite wrist slackened) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (bass (leave 4 (loop low-end))) (guitars (leave 4 (loop sung)))))
-        '(l ,@homing (rewrite wrist slackened) (section 8 close ,(warmth 0.36) (over way) (bass (leave 4 (loop low-end))) (held (leave 4 (loop (low way)))) (,singer (leave 4 (loop (free theme))))))))))
+        '(l ,@homing (section 8 close ,(warmth 0.36) (over way) (bass (leave 4 (loop low-end))) (held (leave 4 (loop (low way)))) (,singer (leave 4 (loop (free theme))))))))))
