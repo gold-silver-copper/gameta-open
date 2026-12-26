@@ -452,8 +452,8 @@ fn a_living_song_goes_somewhere_and_comes_home() {
             at += long;
         }
         journeys.insert(theme.concat());
-        let style = p.page.split("(style ").nth(1).unwrap();
-        kinds.insert(style.split(')').next().unwrap().to_owned());
+        // (Its page begins with what kind it is.)
+        kinds.insert(p.page.split(':').next().unwrap().to_owned());
         let (edits, idle) = unheard(&p);
         assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
         assert!(edits >= 5, "{n}: {edits} edits are heard");
