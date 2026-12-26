@@ -219,7 +219,7 @@ impl Patch {
         cylinder: 1.0,
         hand_in: false,
         hand: 0.0,
-        gain: 1.06e-3,
+        gain: 8.2e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
     /// four: of some thousand settings each, among those that speak at once,
@@ -272,7 +272,7 @@ impl Patch {
         // Hz, as Dell and others 2010 measured them. On one of the places
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
-        gain: 2.4e-3,
+        gain: 2.27e-3,
     };
     /// A tuba in B flat.
     pub const TUBA: Patch = Patch {
@@ -295,7 +295,7 @@ impl Patch {
         cylinder: 0.14,
         hand_in: false,
         hand: 0.0,
-        gain: 6.1e-3,
+        gain: 4.4e-3,
     };
 
     /// The lowest and the highest note it plays (MIDI): the second
@@ -1142,6 +1142,9 @@ struct Horn {
     wait: u32,
     /// The samples a short note is blown, at the least.
     short: u64,
+    /// The samples a tongue shuts off a breath that goes on: longer on a
+    /// longer tube, which rings longer.
+    shut: u32,
     /// How fast a listener goes nearer to a muted bell, a sample.
     nearer: f32,
     /// How fast a tongue shuts the breath off, a sample.
@@ -1662,6 +1665,7 @@ impl Brass {
                 swell: coef(rate, 0.2),
                 wait: (0.25 * rate) as u32,
                 short: (0.09 * size.powf(-0.3) * rate) as u64,
+                shut: (0.012 * size.powf(-0.4) * rate) as u32,
                 nearer: coef(rate, 0.02),
                 quick: coef(rate, 0.002),
                 ear: 0.15,
@@ -1984,9 +1988,9 @@ impl Brass {
         };
         p.v += struck * horn.turns.tongue * p.apart * TAU * set;
         // A note tongued on lips that are still blowing: the tongue
-        // shuts the breath off first, for a hundredth of a second.
+        // shuts the breath off first, for a hundredth of a second or two.
         if p.mouth > 1.0 {
-            p.shut = (0.012 * rate) as u32;
+            p.shut = horn.shut;
         }
         match breath {
             Breath::Rip => {
