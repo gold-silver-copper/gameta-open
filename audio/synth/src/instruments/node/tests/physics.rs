@@ -449,6 +449,41 @@ fn choirs_conserve_headcount_and_voice_lead() {
     );
 }
 
+/// A chant's notes that touch in the score are one breath through the node
+/// too, where a note ends by its `Off` (which comes before the next `On` of
+/// the same frame): the sound dips far less at the join than a choir's that
+/// begins every note anew. (Were an `Off` taken for a hush, both would dip
+/// some 20 dB.) A written rest is a breath.
+#[test]
+fn a_chant_carries_its_breath_over_notes_that_touch() {
+    let dip = |row: ChoirPreset, rest: i64| {
+        let song = solo(Choirs::new(row), |s, n| {
+            s.note(n, note(1, 0, 48_000 - rest, Sung::at(48.0)));
+            s.note(n, note(2, 48_000, 48_000, Sung::at(53.0)));
+        });
+        let x = mono_left(&play_no_alloc(&song, 96_000));
+        let level = |from: usize, len: usize| 20.0 * rms(&x[from..from + len]).max(1e-9).log10();
+        let least = (0..30)
+            .map(|k| level(45_600 + k * 480, 1_440))
+            .fold(f32::MAX, f32::min);
+        least - level(33_600, 9_600)
+    };
+    let anew = dip(sung::DARK_CHOIR, 0);
+    for row in [sung::CHANT, sung::MONKS] {
+        let (touching, parted) = (dip(row, 0), dip(row, 1_920));
+        assert!(
+            touching > anew + 8.0,
+            "{}: notes that touch dip {touching} dB, begun anew {anew}",
+            row.name
+        );
+        assert!(
+            parted < touching - 12.0,
+            "{}: a rest dips {parted} dB, notes that touch {touching}",
+            row.name
+        );
+    }
+}
+
 /// The coupled `Cello` family (`VIOLIN`, `VIOLA`, `CELLO`, `BASS`) exhibits
 /// open-string sympathetic resonance through the shared bridge, slurred bow
 /// continuity, and zero audio-thread allocations across both the note-driven
