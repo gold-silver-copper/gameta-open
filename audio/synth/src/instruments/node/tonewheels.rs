@@ -120,7 +120,7 @@ pub struct Wheels {
 
 impl Wheels {
     fn new(t: &Tonewheels, prep: Prepare) -> Wheels {
-        let organ = dsp::Tonewheels::new(prep.rate as f32, t.seed);
+        let organ = dsp::Tonewheels::keyed(prep.rate as f32, t.seed, prep.pool);
         Wheels {
             made: organ.clone(),
             organ,

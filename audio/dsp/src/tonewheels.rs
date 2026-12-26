@@ -93,13 +93,11 @@ const DRUM_REACH: f32 = 0.12;
 const MICS: [(f32, f32); 2] = [(-0.45, 0.55), (0.45, 0.55)];
 const BACK: f32 = -0.33;
 const SIDE: f32 = 0.38;
-/// What the walls give back.
-const WALLS: f32 = 0.4;
 /// Samples between two looks at where the speaker has turned to.
 const LOOKS: u32 = 16;
 const SOUND: f32 = 343.0;
 
-const GAIN: f32 = 0.1;
+const GAIN: f32 = 0.039;
 
 /// Wheel `n`'s pitch (Hz), 1 to 91. The last seven have 192 teeth, and the
 /// gears of the notes a fourth over theirs.
@@ -202,6 +200,8 @@ struct Contact {
     opens: u32,
     sharp: f32,
     gentle: f32,
+    /// Samples its wheel has turned unheard since `phase`.
+    unheard: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -239,6 +239,7 @@ impl Key {
             opens: 0,
             sharp: 0.0,
             gentle: 0.0,
+            unheard: 0,
         }; BARS],
         swell: 1.0,
         asked: 0.0,
@@ -281,8 +282,10 @@ struct Build {
     takes: (f32, f32),
     /// Which way round it goes.
     way: f32,
-    /// What is heard of it from behind.
+    /// What is heard of it from behind, and off a wall (scattered: a wall that
+    /// gave back more would put a pure tone out altogether as it turns).
     behind: f32,
+    walls: f32,
 }
 
 const HORN_BUILD: Build = Build {
@@ -290,14 +293,16 @@ const HORN_BUILD: Build = Build {
     speeds: HORN,
     takes: HORN_TAKES,
     way: 1.0,
-    behind: 0.3,
+    behind: 0.5,
+    walls: 0.16,
 };
 const DRUM_BUILD: Build = Build {
     reach: DRUM_REACH,
     speeds: DRUM,
     takes: DRUM_TAKES,
     way: -1.0,
-    behind: 0.6,
+    behind: 0.7,
+    walls: 0.2,
 };
 
 impl Rotor {
@@ -342,8 +347,8 @@ impl Rotor {
             // the back, and the side nearer this microphone.)
             let images = [
                 (at, (cos, sin), 1.0),
-                ((at.0, 2.0 * BACK - at.1), (cos, -sin), WALLS),
-                ((2.0 * side - at.0, at.1), (-cos, sin), WALLS),
+                ((at.0, 2.0 * BACK - at.1), (cos, -sin), build.walls),
+                ((2.0 * side - at.0, at.1), (-cos, sin), build.walls),
             ];
             for (path, (from, faces, gives)) in ways.iter_mut().zip(images) {
                 let (x, y) = (mic.0 - from.0, mic.1 - from.1);
@@ -387,6 +392,8 @@ pub struct Tonewheels {
     /// Samples its motor has turned.
     clock: u64,
     keys: [Key; KEYS],
+    /// How many of them it may hold.
+    hands: usize,
     pressed: u64,
     steals: usize,
     drawn: Drawn,
@@ -434,6 +441,11 @@ pub struct Tonewheels {
 
 impl Tonewheels {
     pub fn new(rate: f32, seed: u32) -> Tonewheels {
+        Tonewheels::keyed(rate, seed, KEYS)
+    }
+
+    /// One that holds `keys` at once (1 to [`KEYS`]).
+    pub fn keyed(rate: f32, seed: u32, keys: usize) -> Tonewheels {
         let rate = tube::rate(rate);
         let half = std::f32::consts::FRAC_1_SQRT_2;
         let leaks = LEAKY.map(|n| (own(seed, n as u32, 3), (wheel(n) / f64::from(rate)) as f32));
@@ -442,6 +454,7 @@ impl Tonewheels {
             seed,
             clock: 0,
             keys: [Key::STILL; KEYS],
+            hands: keys.clamp(1, KEYS),
             pressed: 0,
             steals: 0,
             drawn: Drawn::JAZZ,
@@ -515,9 +528,10 @@ impl Tonewheels {
         }
         self.fresh = false;
         self.pressed += 1;
-        let quiet = self.keys.iter().position(|k| !k.sounds());
+        let hands = self.hands;
+        let quiet = self.keys.iter().take(hands).position(|k| !k.sounds());
         let oldest = || {
-            let all = self.keys.iter().enumerate();
+            let all = self.keys.iter().take(hands).enumerate();
             all.min_by_key(|(_, k)| (k.held, k.age)).map(|(k, _)| k)
         };
         let Some(at) = quiet.or_else(oldest) else {
@@ -569,6 +583,7 @@ impl Tonewheels {
                 opens: (OPENS * rate * own(seed, place, 5)) as u32,
                 sharp: already,
                 gentle: already,
+                unheard: 0,
             };
         }
         self.rob();
@@ -689,6 +704,8 @@ impl Tonewheels {
             (BOUNCE.0 * rate) as u32,
             ((BOUNCE.0 + BOUNCE.1 * worn) * rate) as u32,
         );
+        let settled = ((APART.0 + BOUNCE.0 + BOUNCE.1 + 8.0 * GENTLE) * rate) as u32;
+        let pinged = PING.0 * self.ping;
         let mut sum = 0.0;
         for k in &mut self.keys {
             if !k.held && k.owner.is_none() {
@@ -696,26 +713,30 @@ impl Tonewheels {
             }
             let mut y = 0.0;
             let mut left = false;
+            // (Its contacts have long been closed.)
+            let closed = k.held && k.since > settled;
             for (bar, (c, bar_loud)) in k.contacts.iter_mut().zip(self.bars).enumerate() {
-                let on = if k.held {
-                    let since = k.since.wrapping_sub(c.closes);
-                    k.since >= c.closes && !(bounces.0..bounces.1).contains(&since)
+                if closed {
+                    (c.sharp, c.gentle) = (1.0, 1.0);
                 } else {
-                    k.since < c.opens
-                };
-                let to = if on { 1.0 } else { 0.0 };
-                c.sharp += through * (to - c.sharp);
-                c.gentle += gentle * (to - c.gentle);
-                left |= c.gentle > 1e-5;
-                c.phase += c.turns * k.bend;
-                c.phase -= c.phase.floor();
-                let of = bar_loud * c.left
-                    + if bar == PING_BAR {
-                        PING.0 * self.ping
+                    let on = if k.held {
+                        let since = k.since.wrapping_sub(c.closes);
+                        k.since >= c.closes && !(bounces.0..bounces.1).contains(&since)
                     } else {
-                        0.0
+                        k.since < c.opens
                     };
+                    let to = if on { 1.0 } else { 0.0 };
+                    c.sharp += through * (to - c.sharp);
+                    c.gentle += gentle * (to - c.gentle);
+                    left |= c.gentle > 1e-5;
+                }
+                let ping = if bar == PING_BAR { pinged } else { 0.0 };
+                let of = bar_loud * c.left + ping;
+                c.unheard = c.unheard.saturating_add(1);
                 if of > 1e-5 {
+                    c.phase += c.unheard as f32 * c.turns * k.bend;
+                    c.phase -= c.phase.floor();
+                    c.unheard = 0;
                     let s = sin_turns(c.phase);
                     let shaped = s * (1.0 + c.bent * s * (0.4 + s));
                     let on = c.gentle + knock * (c.sharp - c.gentle);
@@ -814,6 +835,7 @@ crate::restore_fields!(Tonewheels {
     seed,
     clock,
     keys,
+    hands,
     pressed,
     steals,
     drawn,

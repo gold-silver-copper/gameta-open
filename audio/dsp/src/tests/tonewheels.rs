@@ -59,14 +59,23 @@ fn a_drawbar_with_no_wheel_folds_back_an_octave() {
     }
 }
 
+/// How loud `hz` is in `x`, as its power over moments too short for the
+/// speaker to turn far in: what turns moves a tone's phase and its level.
+fn passing(x: &[f32], hz: f32) -> f32 {
+    let moments = x.chunks_exact((0.05 * CD_RATE) as usize);
+    let n = moments.len().max(1) as f32;
+    let powers = moments.map(|m| tone(m, CD_RATE, hz).powi(2));
+    (powers.sum::<f32>() / n).sqrt()
+}
+
 #[test]
 fn each_drawbar_is_its_own_harmonic_in_steps_of_three_decibels() {
     for bar in 0..BARS {
         let hz = wheel(wired(60, bar)) as f32;
         let x = held(only(bar), &[60.0], 1.5);
-        let part = |x: &[f32]| db_floor(tone(span(x, 0.2, 1.45), CD_RATE, hz));
+        let part = |x: &[f32]| db_floor(passing(span(x, 0.2, 1.45), hz));
         let all = db_floor((2.0 * crate::measure::power(span(&x, 0.2, 1.45))).sqrt());
-        assert!(part(&x) > all - 6.0, "bar {bar}: {} of {all}", part(&x));
+        assert!(part(&x) > all - 1.5, "bar {bar}: {} of {all}", part(&x));
         let mut less = only(bar);
         less.bars[bar] = 7.0 / 8.0;
         let step = part(&x) - part(&held(less, &[60.0], 1.5));
@@ -85,7 +94,7 @@ fn the_percussion_waits_for_every_key_to_come_up() {
         ping: 1.0,
         ..only(2)
     };
-    let third = |x: &[f32]| tone(x, CD_RATE, wheel(wired(72, 4)) as f32);
+    let third = |x: &[f32]| passing(x, wheel(wired(72, 4)) as f32);
     let mut o = organ(drawn);
     assert!(o.play(72.0, 0.8, 1, false));
     let alone = third(&heard(&mut o, 0.15));
@@ -128,7 +137,7 @@ fn keys_that_share_a_wheel_rob_each_other() {
     drawn.bars[3] = 1.0;
     assert_eq!(wired(60, 2), wired(48, 3));
     let hz = wheel(wired(60, 2)) as f32;
-    let of = |notes: &[f32]| tone(span(&held(drawn, notes, 1.2), 0.2, 1.2), CD_RATE, hz);
+    let of = |notes: &[f32]| passing(span(&held(drawn, notes, 1.2), 0.2, 1.2), hz);
     let (high, low, both) = (of(&[60.0]), of(&[48.0]), of(&[48.0, 60.0]));
     let most = high + low;
     assert!((0.6..0.93).contains(&(both / most)), "{both} of {most}");
@@ -155,6 +164,42 @@ fn the_horn_is_up_to_speed_long_before_the_drum() {
     heard(&mut o, 8.0);
     let (horn, drum) = o.speeds();
     assert!(horn > 6.6 && drum > 5.5, "{horn} {drum} after nine");
+}
+
+/// As it turns a note swells and fades, and is never put out.
+#[test]
+fn the_speaker_swells_and_does_not_silence() {
+    for (bar, least, most) in [(2, 1.5, 14.0), (5, 3.0, 24.0)] {
+        let x = held(only(bar), &[60.0], 3.0);
+        let of = |m: &[f32]| span_level(m, 0.0, 1.0);
+        let all: Vec<f32> = span(&x, 0.3, 3.0).chunks_exact(882).map(of).collect();
+        let (low, high) =
+            (all.iter()).fold((f32::MAX, f32::MIN), |(a, b), l| (a.min(*l), b.max(*l)));
+        assert!(
+            (least..=most).contains(&(high - low)),
+            "bar {bar}: {}",
+            high - low
+        );
+    }
+}
+
+/// A drawbar drawn while a key is down finds its wheel where it would have
+/// been.
+#[test]
+fn a_wheel_turns_unheard() {
+    let mut late = organ(only(2));
+    let mut both = only(2);
+    both.bars[3] = 1.0;
+    let mut soon = organ(both);
+    assert!(late.play(60.0, 0.8, 1, false) && soon.play(60.0, 0.8, 1, false));
+    heard(&mut late, 0.5);
+    heard(&mut soon, 0.5);
+    late.draw(both);
+    heard(&mut late, 0.5);
+    heard(&mut soon, 0.5);
+    let (a, b) = (heard(&mut late, 0.2), heard(&mut soon, 0.2));
+    let off: Vec<f32> = a.iter().zip(&b).map(|(a, b)| a - b).collect();
+    assert!(rms(&off) < 0.02 * rms(&b), "{} of {}", rms(&off), rms(&b));
 }
 
 /// Set fast before a note of it has been heard, it has long been turning.
