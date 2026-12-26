@@ -3592,7 +3592,12 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     // (What an edit made is played in the metre the page is.)
     let keep = ev.song.meter.to_f64();
     let now = match super::metre::refitted(&now, &first, keep) {
-        Ok(now) => now,
+        Ok(new) => {
+            if new.to_string() != now.to_string() {
+                println!("REFIT {word} keep {keep} by {line}: {now} NOW {new}");
+            }
+            new
+        }
         Err(note) => {
             return line.fault(format!(
                 "in this metre there is no time for {note}: it begins after its bar has ended, in {now}"
