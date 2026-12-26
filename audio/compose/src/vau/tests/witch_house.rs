@@ -2,6 +2,7 @@
 //! of a style, and of a song it was broken in on purpose.
 
 use super::music::What;
+use super::turned::own;
 use super::{Piece, Sound, books, song, styled};
 use std::collections::BTreeSet;
 use synth::instruments::node::EightPreset;
@@ -38,7 +39,7 @@ fn slides(p: &Piece) -> Vec<Slide> {
         })
         .collect();
     let says = |at: f64| {
-        played.music.events.iter().find_map(|e| match &e.what {
+        (played.music.events.iter().flat_map(own)).find_map(|e| match &e.what {
             What::Turn { word, to, .. }
                 if &**word == "slide"
                     && e.part.as_deref() == Some("low808")

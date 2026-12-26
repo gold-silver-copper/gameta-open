@@ -2,6 +2,7 @@
 //! its scale, its chords and how fast it slides.
 
 use super::music::What;
+use super::turned::own;
 use super::{books, song};
 
 const BPM: f64 = 140.0;
@@ -42,7 +43,7 @@ fn low(scale: &str, seconds: f64, onto: usize, way: &str) -> Result<Vec<Low>, St
                 to: e.at.to_f64() + e.len.to_f64(),
                 pitch,
                 joined,
-                slow: events.iter().find_map(|t| match &t.what {
+                slow: (events.iter().flat_map(own)).find_map(|t| match &t.what {
                     What::Turn { word, to, .. } if &**word == "slide" && t.at == e.at => {
                         to.map(|t| t.0)
                     }
