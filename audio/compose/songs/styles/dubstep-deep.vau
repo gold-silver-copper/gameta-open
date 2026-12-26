@@ -88,10 +88,10 @@
         '(section 4 open ,(nearly 0.44) (over way) (keys (loop skank)) (lead (loop (free theme))) (out 2 keys))))
 (op a-parting () here
   (pick
-    '(l (section 8 close ,(nearly 0.28) (over way) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
-    '(l (section 8 close ,(nearly 0.25) (over way) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (section 8 close ,(nearly 0.33) (over way) (keys (leave 4 (till-home skank (chords (1 1))))) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (section 8 close ,(nearly 0.48) (over way) (keys (leave 4 (till-home skank (chords (1 1)))))
+    '(l (section 8 close ,(nearly 0.28) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
+    '(l (section 8 close ,(nearly 0.25) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
+    '(l (section 8 close ,(nearly 0.33) (over (seq (take 7 (loop way)) (chords (1 1)))) (keys (leave 4 (till-home skank (chords (1 1))))) (lead (leave 4 (loop (far (free theme)))))))
+    '(l (section 8 close ,(nearly 0.48) (over (seq (take 7 (loop way)) (chords (1 1)))) (keys (leave 4 (till-home skank (chords (1 1)))))
           (drums (seq (take 7 (loop beats)) (grid (kick "X---------------"))))
           (sub (seq (take 7 (loop (low (low (low (free riff)))))) (low (low (low (free (tune (1 4)))))))))))
 )

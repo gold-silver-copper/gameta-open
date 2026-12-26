@@ -126,7 +126,7 @@
 ; of it; and then everybody strikes once, at home, and it rings out with its
 ; mouth still moving.
 (op a-last-blow ('...lines) here
-  '(l (section 8 close ,(nearly 0.7) (over way) ,@lines
+  '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
         (sub (seq (rest 24) (low (low (low (free (tune (1 8 hard)))))))))))
 ; ---- A bar of half-time drums ----
