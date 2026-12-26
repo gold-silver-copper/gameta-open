@@ -65,7 +65,7 @@
     ,(if (a-voice)
       '(held ,(pick 'choir-pads 'choir) (cut 400) (pump 0.5 0.1) (level -3) (room -4))
       '(held ,(hire 'dark-pads 'darkpad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -5 -2)) (room ,(between -6 -3))))
-    (keys ,(hire 'pipes 'tonewheels 'clean-keys) (cut 400) (pump 0.5 0.1) (level ,(between -4 -1))
+    (keys ,(hire 'harpsichord 'tonewheels 'clean-keys 'grand 'pipes) (cut 400) (pump 0.5 0.1) (level ,(between -4 -1))
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -10 -6)))
     (toll gong (level ,(between -2 1)) (room -6))))
 ; ---- The song ----
@@ -208,4 +208,4 @@
         '(section 8 close ,(warmish 0.28) (over way) (keys (leave 4 (loop comping))) (lead (leave 4 (loop (free theme)))))
         '(section 8 close ,(warmish 0.24) (over way) (lead (leave 4 (loop (far (free theme))))))
         '(section 8 close ,(warmish 0.32) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))) (hats (leave 4 (loop hat-line))))
-        '(section 8 close ,(warmish 0.5) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (out 3 low808 kick clap))))))
+        '(section 8 close ,(warmish 0.4) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (out 3 low808 kick clap))))))
