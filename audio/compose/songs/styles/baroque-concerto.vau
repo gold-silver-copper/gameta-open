@@ -40,11 +40,10 @@
 (op ct-nearer (piece was) here
   (let far-off (- (ct-degree (nth piece 1)) was))
   (if (< 7 far-off) (fg-stepped piece -7) (if (< far-off -7) (fg-stepped piece 7) piece)))
-; And more after it, as it is written.
-(op and-then-home ('more m) here
-  (let m (written-out m here))
-  (let line-of (fg-plain m))
-  (fg-kept m '(,(called line-of) ,@line-of ,@more)))
+; Its head and its close, and `more` after them, as it is written: the end.
+(op closing ('more m) here
+  (let short-one (in-pieces (bars 1 2 7 8) m))
+  '(,(called short-one) ,@short-one ,@more))
 ; ---- What a soloist does to four notes ----
 ; (In three the last note lasts on into the beat that is not played.)
 (op ct-extra (there) here (* 4 (- 1 (the meter there))))
@@ -268,6 +267,12 @@
   (eval '(phrase ritornello ,(nth plan 9)) here)
   (eval '(with (key ,(nth plan 1)) (mode ,(nth plan 2))
       (voices weave (quote ,strings) (quote ,(nth plan 10)) (quote (par)) ,meter)) here))
+; A player's own tune in it; and all of it, that tune by its name.
+(op ct-tune-in (x) here (if (is (called x) 'tune) x (ct-tune-in (nth x 1))))
+(op ct-named-in (x name) here (if (is (called x) 'tune) name '(,(called x) ,(ct-named-in (nth x 1) name))))
+(op ct-with-names (woven-first) here
+  (item-by-item (vau (l k all) there
+    (if (is (called l) 'violas) (ct-named-in l 'middle) (if (is (called l) 'bass) (ct-named-in l 'lower) l))) woven-first))
 ; Tutti `k` of a form: its key, and how much of the ritornello.
 (op ct-spot (form k) here (called (nth form (+ k 1))))
 (op ct-much (form k) here (nth (nth form (+ k 1)) 1))
@@ -331,6 +336,7 @@
   (let low-way (pick '(w free plain) '(w walking plain) '(w running plain) '(w broad "x-x-x-x-x-x-x-x-") '(w broad "x--xx--xx--xx--x")
                      '(w broad octaves) '(w broad "x---x-x-x---x-x-") '(w walking "x-xxx-xxx-xxx-xx") '(w broad "x-----x-x-----x-") '(w free plain)))
   (let strings '(cast (violins ritornello) (violas free) (bass ,(nth low-way 1))))
+  (let woven-first (ct-first plan strings meter))
   (let octaves (is (nth low-way 2) 'octaves))
   (let stroke (if octaves "x-------x-------" (nth low-way 2)))
   (let chord-stroke (pick "x---x---x---x---" "x-------x---x---" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-x-x-" "x-------x-------" "--x---x---x---x-"))
@@ -349,14 +355,16 @@
     (use "baroque-concerto")
     (phrase ritornello ,(nth plan 9))
     (phrase ground ,(nth plan 10))
-    ; What the band makes of it: the violins have it, the others go with them.
+    ; The violins have it, the others go with them: `middle` and `lower` at first.
     (phrase strings ,strings)
-    (phrase weave ,(ct-first plan strings meter))
+    (phrase middle ,(ct-tune-in (ct-part woven-first 'violas 1)))
+    (phrase lower ,(ct-tune-in (ct-part woven-first 'bass 1)))
+    (phrase weave ,(ct-with-names woven-first))
     (phrase tutti
       (section 8 ,(if (= start 1) 'full 'open) ,(pick 0.82 0.8 0.78 0.81) (over ground)
         (violins (sung-by violins weave)) (violas (sung-by violas weave)) (cellos ,(if octaves '(struck-by "----x-x-----x-x-" (high (sung-by bass weave))) '(high (sung-by bass weave))))
         (bass (struck-by ,stroke (sung-by bass weave))) (keys (pulse ,chord-stroke (low ground)))))
-    ; In which keys it is said, and how much of it; and by which steps from each to the next.
+    ; How much of it is said and in which keys; the steps from each to the next.
     (phrase plan (then ,@(each k (- n 1) (ct-becomes plan form k))))
     (phrase courses (then ,@(each k (- n 1) (ct-steps plan form k drawn))))
     ; What the soloist does with it, and who goes along.
@@ -388,7 +396,6 @@
         (rewrite plan turned-round)
         (rewrite ritornello as-written (as-planned plan)) (rewrite ground as-written (as-planned plan))
         (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground)))))
-      ; (The last solo, each bar another way, over the held fifth; and whole again.)
       (rewrite flight (spun-from ritornello ways courses flourish 1)) (rewrite way (along ground courses))
       (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (violins (with (loud -5) (knocks ritornello courses))))
         (joined-by (violas (with (loud -4) (pulse "x-------x-------" (low way)))))
@@ -396,8 +403,8 @@
       solo-scene
       (rewrite ritornello as-written) (rewrite ground as-written)
       (rewrite tutti (as-long-as ground) (hotter 0.12)) tutti
-      (rewrite ritornello (in-pieces (bars 1 2 7 8)) (and-then-home (tune (6 1) (4 1) (2 2) (1 4))))
-      (rewrite ground (in-pieces (bars 1 2 7 8)) (and-then-home (chords (4 1/2) (5 1/2 major) (1 1 major))))
+      (rewrite ritornello (closing (tune (6 1) (4 1) (2 2) (1 4))))
+      (rewrite ground (closing (chords (4 1/2) (5 1/2 major) (1 1 major))))
       (rewrite tutti (as-a close) (as-long-as ground) (cooler ,(pick 0.24 0.46 0.3)) last-chord-held)
       tutti)))
 (op ct-edge () here (pick '(s (out 1 cellos)) '(s (out 2 cellos)) '(s (breath 1)) '(s)))

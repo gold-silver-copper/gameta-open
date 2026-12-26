@@ -722,7 +722,8 @@ fn sung_as_written(who: &[(Q, Q, f32)], from: f64, keep: f64, line: &[InKey]) ->
         let mut before: Option<(i64, f32)> = None;
         for (d, beats) in tune {
             let (bar, beat) = ((at / 4.0 + 1e-9_f64).floor(), at.rem_euclid(4.0));
-            at += beats;
+            // (Three thirds of a beat are a beat.)
+            at = ((at + beats) * 48.0).round() / 48.0;
             if beat > 4.0 * keep - 1e-6 && beat < 4.0 - 1e-6 {
                 continue;
             }
