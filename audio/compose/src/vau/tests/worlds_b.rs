@@ -956,3 +956,28 @@ fn scratch_mash_ends() {
     }
     panic!("{}", out.join("\n"));
 }
+
+#[test]
+fn scratch_where_they_part() {
+    let mut out = Vec::new();
+    for n in 93040..93080u64 {
+        let p = crate::vau::styled("breakcore", "mashcore", n).unwrap();
+        let text = |l: &crate::vau::Lit| -> String {
+            let t = match l.version { None => &p.page, Some(v) => &p.versions[v as usize].text };
+            t.lines().nth(l.line as usize - 1).unwrap_or("").chars().skip(l.col as usize - 1).collect()
+        };
+        let drums: Vec<_> = p.lit.iter().filter(|l| l.who.as_deref() == Some("drums")).collect();
+        let first = drums.iter().find(|l| text(l).starts_with("break)")).unwrap();
+        let end = p.score.chart.end.to_f64();
+        let last = drums.iter().rfind(|l| text(l).starts_with("(loop first-break)") && l.to < end - 1e-6);
+        let Some(last) = last else { out.push(format!("PART {n} no whole break before the close")); continue };
+        let of = |from: f64, to: f64| -> Vec<(i64, String)> {
+            p.beats.iter().filter(|b| b.who == "drums" && b.at >= from && b.at < to)
+                .map(|b| (((b.at - from) * 960.0).round() as i64, format!("{:?}", b.what))).collect()
+        };
+        let (a, b) = (of(first.from, first.to), of(last.from, last.to));
+        let k = a.iter().zip(&b).position(|(x, y)| x != y);
+        out.push(format!("PART {n} first {:.2}..{:.2} {} strokes, last {:.2}..{:.2} {} strokes; part at {k:?}: {:?} / {:?}; its next {:?}", first.from, first.to, a.len(), last.from, last.to, b.len(), k.map(|k| &a[k.saturating_sub(1)..(k + 3).min(a.len())]), k.map(|k| &b[k.saturating_sub(1)..(k + 3).min(b.len())]), text(first).chars().take(20).collect::<String>()));
+    }
+    panic!("{}", out.join("\n"));
+}
