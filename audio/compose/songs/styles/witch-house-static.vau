@@ -43,7 +43,7 @@
   (let turn-of (vau (k) there
     '(l ,@(gap k) (rewrite theme (back-to motif) ,@(edits-of (nth order k)))
         ,@(chords-if (way-of (before k)) (way-of (nth order k)) shade)
-        ,@(loses (nth '(n 0 1 3) k) (nth '(n 1 2 2) k))
+        ,@(loses (eval (nth '(n 0 1 3) k) here) (eval (nth '(n 1 2 2) k) here))
         ,@(if (is (nth order k) 'blows) '(l) '(l (rewrite tape ruined)))
         (rewrite wreck (hotter 0.03) ,@(with-it (nth order k) k))
         wreck)))
@@ -106,7 +106,7 @@
       (rewrite way grounded)
       ,@(pick
         '(l (section 4 close ,(about 0.69) (over way) ,haze (drums (loop beat)) (low808 (loop low-line)) (growl (loop grind)) ,voice))
-        '(l (rewrite theme bare) (section 8 close ,(about 0.31) (over way) (held (leave 4 (loop (low way)))) (low808 (leave 4 (loop low-line))) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (rewrite theme (anew bare droned)) (section 8 close ,(about 0.31) (over way) (held (leave 4 (loop (low way)))) (low808 (leave 4 (loop low-line))) (lead (leave 4 (loop (far (low (free theme))))))))
         '(l (section ,(pick 4 8) close ,(about 0.38) (over way) ,haze (deck (leave 4 (loop tape))) (low808 (take 1 low-line))))
         '(l (section 4 close ,(about 0.23) (over way) (held (leave 4 (loop (low way))))))
-        '(l (rewrite theme bare) (section 4 close ,(about 0.34) (over way) (wind (fall 4)) ,haze (lead (leave 4 (loop (low (free theme)))))))))))
+        '(l (rewrite theme (anew bare droned)) (section 4 close ,(about 0.34) (over way) (wind (fall 4)) ,haze (lead (leave 4 (loop (low (free theme)))))))))))

@@ -121,8 +121,8 @@
       (rewrite way grounded)
       ,@(pick
         '(l (section 4 close ,(about 0.69) (over way) ,haze (drums (on 2 4 brake (loop slab))) (low808 (loop low-line)) ,voice))
-        '(l (rewrite theme bare) (section 8 close ,(about 0.29) (over way) (held (leave 4 (loop (low way)))) (low808 (take 1 low-line)) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (rewrite theme (anew bare droned)) (section 8 close ,(about 0.29) (over way) (held (leave 4 (loop (low way)))) (low808 (take 1 low-line)) (lead (leave 4 (loop (far (low (free theme))))))))
         '(l (section 4 close ,(about 0.24) (over way) (held (leave 4 (loop (low way))))))
-        '(l (rewrite theme bare) (section 4 close ,(about 0.36) (over way) ,haze (low808 (loop low-line)) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (rewrite theme (anew bare droned)) (section 4 close ,(about 0.36) (over way) ,haze (low808 (loop low-line)) (lead (leave 4 (loop (far (low (free theme))))))))
         '(l (section 4 close ,(about 0.41) (over way) ,haze (drums (on 1 4 brake (loop slab))) (low808 (take 1 low-line))))
-        '(l (rewrite theme bare) (section 4 close ,(about 0.33) (over way) ,haze ,(if tolls bell-line '(low808 (loop low-line))) (lead (leave 4 (loop (low (free theme)))))))))))
+        '(l (rewrite theme (anew bare droned)) (section 4 close ,(about 0.33) (over way) ,haze ,(if tolls bell-line '(low808 (loop low-line))) (lead (leave 4 (loop (low (free theme)))))))))))

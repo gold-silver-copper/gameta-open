@@ -39,7 +39,7 @@
     (if (sung-there i) '(l (rewrite theme (back-to motif) ,(nth asides i)) ,@(chords-if at-home (way-of '(e ,(nth asides i))) shade) crypt-room)
       (if (is-gap gaps i) '(l toll-room) '(l)))))
   ; Home again after it, if it was away; but for the bars that are gone.
-  (let mended (vau (i) there (if (sung-there i) (chords-if (way-of '(e ,(nth asides i))) at-home shade) '(l))))
+  (let mended (vau (i) there (if (sung-there i) (if (is (way-of '(e ,(nth asides i))) at-home) '(l) '(l (rewrite way (dread motif ,shade)))) '(l))))
   (let first-guest (pick bell-line '(upper (after 2 (loop (low (free theme)))))))
   '(page
     ; chapel: a hymn that an 808 buries, a bar at a time
