@@ -3725,9 +3725,10 @@ fn drummed(
         // never a +1/32 subdivision like a delayed wub); and every machine
         // piece struck on that same step (same kit or separate `hats`/`clap`
         // player) moves together with the kick so kits never tear apart.
-        // On odd sixteenths of a swung song (`swing > 50`), no lock fires so
-        // kicks, hats, and snares keep one uniform swing lean rather than
-        // snapping straight against an un-swung bass.
+        // On odd sixteenths of a swung song (`swing > 50`), keep the exact
+        // prior rule (only a kick on `locks.all` snaps before `swung()`) so no
+        // seated machine stroke moves relative to the live page and swung hats
+        // keep one uniform lean until bass swings too.
         // Note: if a page later introduces an intentional kick-drag primitive
         // distinct from `behind(loose)`, it should carry an explicit event flag
         // so `locks.bass` preserves its written lateness.
@@ -3749,8 +3750,15 @@ fn drummed(
                 let sf = step.floor();
                 let frac = step.minus(Q::bars(sf))?.to_f64();
                 let swung_odd = clock.swing > 50.0 && sf.rem_euclid(2) == 1;
-                if !swung_odd
-                    && frac < 0.5
+                if swung_odd {
+                    if *drum == Drum::Kick
+                        && frac < 0.5
+                        && locks.all.contains(&sf)
+                        && first_by_drum.get(&(sf, *drum as u8)).copied() == Some(*at)
+                    {
+                        *at = Q::sixteenths(sf);
+                    }
+                } else if frac < 0.5
                     && (*drum == Drum::Kick || locks.machine_kicks.contains(&sf))
                     && first_by_drum.get(&(sf, *drum as u8)).copied() == Some(*at)
                 {
@@ -5103,6 +5111,9 @@ mod tests {
             let mut checked = 0usize;
             let mut faults = Vec::new();
             for (sf, drum, w_o) in w_others {
+                if song.swing > 50.0 && sf.rem_euclid(2) == 1 {
+                    continue;
+                }
                 let Some(&w_k) = w_kicks.get(&sf) else {
                     continue;
                 };
@@ -5306,6 +5317,217 @@ mod tests {
         assert!(
             !check_uniform_hats(&song, &hats).is_empty(),
             "planted straightened hats on odd 808 steps was missed"
+        );
+    }
+
+    /// On odd sixteenths of swung songs, every seated live machine stroke stays
+    /// identical to the prior rule (kick snaps on `locks.all` before `swung()`,
+    /// other strokes keep `swung(e.at)`), and no kick+bass pair anywhere stands
+    /// farther apart than before. Includes a planted fault on `atlanta 93046`
+    /// step 243 (skipping `locks.all` on a swung odd sixteenth).
+    #[test]
+    fn swung_odd_steps_match_prior_rule_and_no_kick_bass_pair_gets_farther() {
+        type PlayedByPart = BTreeMap<String, Vec<(Drum, f64)>>;
+        let check_song = |song: &Song,
+                          played_by_part: &PlayedByPart|
+         -> (Vec<String>, Vec<String>) {
+            let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+            let hushed = hushes(&song.music).unwrap();
+            let p_plan = plan(song).unwrap();
+            let basses: BTreeSet<&str> = song
+                .players
+                .iter()
+                .filter(|p| p.chair == Kind::Bass)
+                .map(|p| &*p.name)
+                .collect();
+            let mut bass_grid: BTreeMap<i64, f64> = BTreeMap::new();
+            for e in &song.music.events {
+                if matches!(e.what, What::Note { .. })
+                    && let Some(who) = e.part.as_deref()
+                    && basses.contains(who)
+                    && !hushed.iter().any(|h| h.holds(e.at))
+                    && let Ok(st) = e.at.times(16)
+                    && st.den() == 1
+                {
+                    bass_grid.insert(st.num(), e.at.to_f64());
+                }
+            }
+
+            let mut odd_faults = Vec::new();
+            let mut farther_faults = Vec::new();
+            for p in &song.players {
+                if p.tape.is_some()
+                    || !matches!(p.instrument, Instrument::Kit(_))
+                    || p.sits_at_a_kit()
+                {
+                    continue;
+                }
+                let mut own: Vec<Event> = song
+                    .music
+                    .events
+                    .iter()
+                    .filter(|e| e.part.as_ref() == Some(&p.name))
+                    .cloned()
+                    .collect();
+                hush(&mut own, &hushed).unwrap();
+                own.retain(|e| matches!(e.what, What::Hit { .. }));
+                if own.is_empty() {
+                    continue;
+                }
+                let locks = slam_locks(song, p, &p_plan, &own);
+                let mut first_kick: BTreeMap<i64, Q> = BTreeMap::new();
+                for e in &own {
+                    if matches!(
+                        e.what,
+                        What::Hit {
+                            drum: Drum::Kick,
+                            ..
+                        }
+                    ) {
+                        let st = e.at.times(16).unwrap();
+                        let sf = st.floor();
+                        if st.minus(Q::bars(sf)).unwrap().to_f64() < 0.5 {
+                            first_kick
+                                .entry(sf)
+                                .and_modify(|t| *t = (*t).min(e.at))
+                                .or_insert(e.at);
+                        }
+                    }
+                }
+                let played = played_by_part
+                    .get(&*p.name)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+
+                for e in &own {
+                    let What::Hit { drum, .. } = e.what else {
+                        continue;
+                    };
+                    let st = e.at.times(16).unwrap();
+                    let sf = st.floor();
+                    let frac = st.minus(Q::bars(sf)).unwrap().to_f64();
+                    let old_pre = if drum == Drum::Kick
+                        && frac < 0.5
+                        && locks.all.contains(&sf)
+                        && first_kick.get(&sf).copied() == Some(e.at)
+                    {
+                        Q::sixteenths(sf)
+                    } else {
+                        e.at
+                    };
+                    let old_t = swung(old_pre, song.swing).unwrap().to_f64();
+
+                    if song.swing > 50.0 && sf.rem_euclid(2) == 1 {
+                        let best_ms = played
+                            .iter()
+                            .filter(|(d, _)| {
+                                *d == drum
+                                    || (matches!(drum, Drum::Hat | Drum::OpenHat)
+                                        && matches!(*d, Drum::Hat | Drum::OpenHat))
+                            })
+                            .map(|(_, t)| (*t - old_t).abs() * ms_per_bar)
+                            .fold(f64::INFINITY, f64::min);
+                        if best_ms > 0.05 {
+                            odd_faults.push(format!(
+                                "{} step {sf} {drum:?} moved {best_ms:.2} ms from prior rule",
+                                p.name
+                            ));
+                        }
+                    }
+                    if drum == Drum::Kick
+                        && frac < 0.5
+                        && first_kick.get(&sf).copied() == Some(e.at)
+                        && let Some(&b_t) = bass_grid.get(&sf)
+                    {
+                        let old_gap = (old_t - b_t).abs() * ms_per_bar;
+                        let now_t = played
+                            .iter()
+                            .filter(|(d, _)| *d == Drum::Kick)
+                            .map(|(_, t)| *t)
+                            .min_by(|a, b| (*a - old_t).abs().total_cmp(&(*b - old_t).abs()))
+                            .expect("seated kick");
+                        let now_gap = (now_t - b_t).abs() * ms_per_bar;
+                        if now_gap > old_gap + 0.05 {
+                            farther_faults.push(format!(
+                                "{} step {sf} kick+bass grew from {old_gap:.2} ms to {now_gap:.2} ms",
+                                p.name
+                            ));
+                        }
+                    }
+                }
+            }
+            (odd_faults, farther_faults)
+        };
+
+        let collect = |song: &Song, sc: &Score| -> PlayedByPart {
+            let mut map: PlayedByPart = BTreeMap::new();
+            for (name, part) in sc.parts() {
+                let base = name.split_whitespace().next().unwrap_or(*name);
+                let is_mach = song.players.iter().any(|p| {
+                    &*p.name == base
+                        && p.tape.is_none()
+                        && matches!(p.instrument, Instrument::Kit(_))
+                        && !p.sits_at_a_kit()
+                });
+                if is_mach
+                    && let Part::Voiced { voice, .. } = part
+                    && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                {
+                    let entry = map.entry(base.to_string()).or_default();
+                    for n in &kv.notes {
+                        entry.push((n.v.hit.drum, n.at.to_f64()));
+                    }
+                }
+            }
+            map
+        };
+
+        let mut planted: Option<(Song, PlayedByPart)> = None;
+        for (genre, style, seed) in [
+            ("trap", "atlanta", 93046u64),
+            ("trap", "atlanta", 93048),
+            ("trap", "atlanta", 93077),
+            ("trap", "phonk", 93052),
+            ("trap", "phonk", 93056),
+            ("trap", "phonk", 93075),
+            ("living", "", 93046),
+        ] {
+            let page = if style.is_empty() {
+                crate::vau::piece(genre, seed).unwrap().page
+            } else {
+                crate::vau::page_as(genre, style, seed).unwrap()
+            };
+            let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+            let (sc, _) = score(&song).unwrap();
+            let by_part = collect(&song, &sc);
+            let (odd_f, far_f) = check_song(&song, &by_part);
+            assert!(odd_f.is_empty(), "{genre}/{style} {seed} odd: {odd_f:?}");
+            assert!(
+                far_f.is_empty(),
+                "{genre}/{style} {seed} farther: {far_f:?}"
+            );
+            if genre == "trap" && style == "atlanta" && seed == 93046 {
+                planted = Some((song, by_part));
+            }
+        }
+
+        // Planted fault: leaving atlanta 93046 step 243's kick un-snapped
+        // (15.18872 -> 15.20020, 2.5 ms -> 26.3 ms) must fail both laws.
+        let (song, mut by_part) = planted.expect("atlanta 93046");
+        let kicks = by_part.get_mut("kick").expect("kick part");
+        let target = kicks
+            .iter_mut()
+            .find(|(d, t)| *d == Drum::Kick && (*t - 15.188720703125).abs() < 0.002)
+            .expect("step 243 kick in atlanta 93046");
+        target.1 = 15.2001953125;
+        let (odd_f, far_f) = check_song(&song, &by_part);
+        assert!(
+            !odd_f.is_empty(),
+            "planted swung-odd kick drift on atlanta 93046 step 243 was missed"
+        );
+        assert!(
+            !far_f.is_empty(),
+            "planted farther kick+bass gap on atlanta 93046 step 243 was missed"
         );
     }
 }
