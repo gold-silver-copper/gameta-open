@@ -72,7 +72,7 @@
       (grid (kick (kicked picking 8)) (snare "--------X-------") (,(pick 'china 'crash 'ride 'open) ,(pick "X---" "X-------" "--X-"))))
     (phrase pit
       (section 8 full ,(about 0.79) (over way) ,feet-only (guitars (loop riff)) ,deep-line
-        ,@(pick '(l (at 5 (rewrite picking turned-round))) '(l (at 7 (rewrite picking turned-round))) '(l))))
+        (at ,(pick 5 7) (rewrite picking turned-round))))
     (phrase air ,(a-hush singer 8))
     (song ,(a-name)
       (style hammer)
