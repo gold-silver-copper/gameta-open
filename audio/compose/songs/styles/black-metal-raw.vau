@@ -1,89 +1,77 @@
-; Raw: fast, cold and bare. Power chords picked as fast as a wrist goes,
-; the bass on the same strokes, a drummer who swings between a blast and a
-; galloping punk beat, no pads, no strings: one lead guitar howling the
-; tune, and between the storms a riff of two chords that lean on a
-; semitone. It never rests for long: when it stops, one guitar goes on
-; alone, and the band crashes back in. Its walk of keys is wide.
+; Raw: fast, cold and bare, and nobody but guitars: no pad, no keys. Two bars
+; of riff, power chords that lean on the step above them, are laid on the root
+; of every chord, and hacked at while they run: a bar said twice in half the
+; time, the bars the other way about, one of them pushed a step up: `hacks`
+; is the list, gone through in turn. Over it one howl of a tune, that
+; tears higher; the chords are written from that, so the riff goes with it.
+;   Guitars, bass and feet are on one string, `wrist`, and when a beat of it
+; is broken off everybody stumbles there.
+(use "tremolo")
+; ---- The howl ----
+; A bar that stands on `x`, leans on the note above and falls back.
+(op a-lean (kind x meter) here
+  (if (= kind 1) (if (< meter 1) '(tune (,x 5/2) (,(+ x 1) 3/2)) '(tune (,x 2) (,(+ x 1) 1) (,x 1)))
+  (if (= kind 2) '(tune (,x 3) (,(+ x 1) 1))
+  (if (= kind 3) '(tune (,x 3/2) (,(+ x 1) 1/2) (,x 2))
+    '(tune (,x 2) (,(+ x 1) 2))))))
+; Said, and gone on from; said again, and torn up to the one top of it.
+(op a-howl (meter) here
+  (let path (pick '(p 3 5 4 6 8) '(p 5 3 6 4 8) '(p 1 3 2 4 8) '(p 3 1 2 5 8) '(p 1 5 4 2 8) '(p 5 2 3 1 8) '(p 6 4 3 5 8) '(p 2 4 3 6 8)
+                  '(p 4 6 5 3 8) '(p 4 1 2 5 8) '(p 3 1 0 2 5) '(p 1 3 0 2 5) '(p 2 0 3 1 5) '(p 6 3 4 1 8) '(p 5 1 3 6 8) '(p 3 6 5 2 8)))
+  (let at-bar (vau (k) there (eval (nth path k) here)))
+  (let kinds (four-kinds (pick '(k 1 2 3) '(k 3 4 2) '(k 4 1 3) '(k 1 3 4) '(k 3 2 1) '(k 4 3 2))))
+  (let bar-of (vau (k) there (a-lean (eval (nth kinds k) here) (at-bar k) meter)))
+  (let top (at-bar 5))
+  (let first (bar-of 1))
+  (let second (bar-of 2))
+  '(seq ,first ,second ,(bar-of 3) ,(bar-of 4) ,first ,second
+        ,(if (< meter 1) '(tune (,top 3/2) (,(- top 1) 1/2) (,(- top 3) 2)) (pick '(tune (,top 2) (,(- top 1) 1) (,(- top 3) 1)) '(tune (,top 3) (,(- top 3) 1))))
+        (tune (1 4))))
+; ---- The riff ----
+; Two bars, as over home: one that leans, and one that goes somewhere (not
+; under home in the lowest keys: no bass is there).
+(op a-hard-lean () here
+  (pick '(tune (1 3) (2 1)) '(tune (1 3/2) (2 1/2) (1 2)) '(tune (2 3/2) (1 5/2)) '(tune (1 3/2) (2 3/2) (1 1)) '(tune (1 2) (2 2)) '(tune (1 5/2) (2 3/2))))
+(op a-hard-turn (from-the-floor) here
+  (if from-the-floor
+    (pick '(tune (1 2) (3 2)) '(tune (2 2) (4 2)) '(tune (1 3/2) (3 1/2) (2 2)) '(tune (4 2) (2 2)) '(tune (3 3/2) (2 1/2) (1 2)) '(tune (4 3/2) (1 5/2)) '(tune (1 1/2) (2 1/2) (4 3)))
+    (pick '(tune (1 2) (0 2)) '(tune (2 2) (0 2)) '(tune (1 3/2) (3 1/2) (2 2)) '(tune (4 2) (2 2)) '(tune (3 3/2) (2 1/2) (1 2)) '(tune (0 3/2) (1 5/2)) '(tune (1 1/2) (2 1/2) (4 3)))))
+; It is laid on the root of the chord there is, bar by bar.
+(op laid ('what 'chords-of) here
+  (let r (source what here))
+  (let c (source chords-of here))
+  (step '(seq ,@(each k 8 (moved-by (- (chord-at c k) 1) (nth r k)))) here))
+; ---- What it is hacked with ----
+; A bar in half its time, twice.
+(op doubled-up (m) here
+  (let quick (item-by-item (vau (n k all) there '(,(called n) ,(/ (note-beats n) 2))) m))
+  '(tune ,@quick ,@quick))
+; Of a list of hacks the next: as many as there have been are gone by.
+(op hacked ('with-what m) here
+  (let cut (eval (handed (nth (source with-what here) (count (past))) '(quote ,m)) here))
+  (item-by-item (vau (b k all) there (as-heard b)) cut))
+; In three a note that would begin after the bar is over is not written: the
+; one before it is held.
+(op as-heard (b) here
+  (let over-at (* 4 (the meter here)))
+  (item-by-item (vau (n k all) there (heard-until n (beats-to b k) (if (= k all) 4 (beats-to b (+ k 1))) over-at)) b))
+(op beats-to (b k) here (if (< k 2) 0 (+ (note-beats (nth b (- k 1))) (beats-to b (- k 1)))))
+(op heard-until (n from-beat next-one over-at) here
+  (if (< from-beat over-at) (if (< next-one over-at) n '(,(called n) ,(- 4 from-beat))) '(none)))
+; One beat of the string another.
+(op in-beat (which new m) here
+  (item-by-item (vau (c k all) there (if (= k which) '(several ,new) c)) (source m here)))
+; The chords, all of them so many steps on: where the riff walks to.
+(op walked-on (by m) here
+  (item-by-item (vau (c k all) there '(,(+ 1 (mod (+ by (- (eval (called c) here) 1)) 7)) ,(nth c 1))) (source m here)))
+; ---- The hands ----
+; Hands and feet at once, on every eighth.
+(op hammered ('w) here "x-x-x-x-x-x-x-x-")
+; ---- A song ----
 (op a-tempo () here (between 168 196))
 (op a-meter () here (pick 1 1 1 1 3/4))
 (op a-key () here '(key ,(pick 'e 'f 'f# 'd 'c#) ,(pick 'phrygian 'locrian 'harmonic 'minor)))
 (op a-room () here '(s (hall ,(pick 1.2 1.6 2.2) 0.8) (press ,(pick 0.5 1) ,(pick 0.3 0.42))))
-(op raw-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
-; Four chords a bar or two each, power chords, the loop turned.
-(op raw-chords () here
-  (let a (raw-not 1))
-  (let b (raw-not a))
-  (let c (raw-not b))
-  (pick '(c (1 2 open) (,a 2 open) (,b 2 open) (,c 2 open))
-        '(c (1 1 open) (,a 1 open) (1 1 open) (,b 1 open) (1 2 open) (,c 2 open))
-        '(c (1 2 open) (,a 1 open) (,b 1 open) (1 2 open) (,c 2 open))
-        '(c (1 3 open) (,a 1 open) (,b 3 open) (,c 1 open))))
-; The howl: two bars that lean on the note above and fall back, said twice;
-; two that tear upwards; two that come down. Then all of it again, and it
-; tears higher.
-(op raw-down (r) here
-  (pick '(n (,(+ r 2) 2) (,(+ r 1) 2) (,r 4))
-        '(n (,(+ r 3) 1) (,(+ r 2) 1) (,(+ r 1) 2) (,(- r 1) 4))
-        '(n (,(+ r 1) 2) (,r 2) (,(- r 2) 4))))
-(op raw-howl (r) here
-  (let lean (pick '(n (,r 2) (,(+ r 1) 1) (,r 1)) '(n (,r 1) (,(+ r 1) 1) (,r 2)) '(n (,(+ r 1) 1) (,r 3)) '(n (,r 1.5) (,(+ r 1) 0.5) (,r 2))))
-  (let back (pick '(n (,(- r 1) 2) (,r 2)) '(n (,(- r 2) 2) (,(- r 1) 2)) '(n (,(- r 1) 3) (,(- r 2) 1))))
-  '(tune ,@lean ,@back ,@lean ,@back
-     ,@(pick '(n (,(+ r 2) 2) (,(+ r 3) 1) (,(+ r 2) 1) (,(+ r 4) 4))
-             '(n (,(+ r 2) 3) (,(+ r 1) 1) (,(+ r 3) 2) (,(+ r 4) 2)))
-     ,@(raw-down r)
-     ,@lean ,@back ,@lean ,@back
-     ,@(pick '(n (,(+ r 3) 2) (,(+ r 2) 2) (,(+ r 5) 4))
-             '(n (,(+ r 2) 1) (,(+ r 3) 1) (,(+ r 4) 2) (,(+ r 5) 4))
-             '(n (,(+ r 4) 3) (,(+ r 3) 1) (,(+ r 6) 4)))
-     ,@(raw-down r)))
-; The riff: a power chord and the one a semitone over it, wherever this mode
-; has a semitone; the other two are where it goes at the end of its line.
-(op raw-power (k dark-mode) here
-  (nth (if dark-mode '(p 1+5+8 2+6+9 0+4+7 4+8+11) '(p 5+9+12 6+10+13 4+8+11 8+12+15)) k))
-(op raw-riff (home) here
-  (let m (if (is (nth home 2) 'phrygian) 1 (if (is (nth home 2) 'locrian) 1 0)))
-  (let root-one (raw-power 1 m))
-  (let over-it (raw-power 2 m))
-  (let under-it (raw-power 3 m))
-  (let up (raw-power 4 m))
-  (let lean (pick '(n (,root-one 3) (,over-it 1)) '(n (,root-one 2) (,over-it 1) (,root-one 1)) '(n (,over-it 1) (,root-one 3)) '(n (,root-one 1.5) (,over-it 1.5) (,root-one 1))))
-  '(tune ,@lean
-     ,@(pick '(n (,root-one 2) (,under-it 2)) '(n (,over-it 2) (,under-it 2)) '(n (,root-one 1) (,over-it 1) (,under-it 2)))
-     ,@lean
-     ,@(pick '(n (,up 2) (,over-it 2)) '(n (,up 1) (,over-it 3)) '(n (,under-it 1) (,root-one 1) (,over-it 2)))))
-; The bass: a way to strike the chord for a bar, another for the next; and
-; where it steps to before it comes round. Two such in a song.
-(op raw-strokes () here
-  (join (pick "x-x-x-x-x-x-x-x-" "x-xxx-xxx-xxx-xx" "X--x--x-X--x--x-" "X---x-x-X---x-x-" "x-x-xxx-x-x-xxx-" "xxxxxxxxxxxxxxxx" "X-----x-x---x---")
-        (pick "x-x-x-x-x-x-x-x-" "x-x-x-x-xxxxxxxx" "X--x--x--x--x-x-" "X-------x-x-x-x-" "x-xxx-xxx-xxx-xx" "X---x---x-x-xxxx" "X-x-X-x-X-x-X-x-")))
-(op raw-steps () here
-  (pick '(n (^1 4) (^1 4)) '(n (^1 4) (^1 3) ^3) '(n (^1 4) (^1 2) (^3 2)) '(n (^1 3) ^3 (^1 4)) '(n (^1 4) (^1 4) (^1 4) (^3 2) (^1 2)) '(n (^1 2) (^3 1) ^1 (^1 4))))
-(op themes (home) here
-  (let picking (pick "X-xxX-xxX-xxX-xx" "X-xxx-xxX-xxx-xx" "X--xX--xX-x-X-x-" "X-x-xxX-x-xxX-x-"))
-  '(phrases
-    (phrase way ,(stage-loop (raw-chords)))
-    (phrase other-way ,(stage-loop (raw-chords)))
-    (phrase theme ,(raw-howl (pick 1 2 3 5)))
-    (phrase other-theme ,(raw-howl (pick 0 4 6)))
-    (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
-    (phrase other-sung (pulse "xxxxxxxxxxxxxxxx" other-theme))
-    (phrase tremolo (pulse ,(picked) (low way)))
-    (phrase other-tremolo (pulse ,(picked) (low other-way)))
-    (phrase riff (pulse ,picking (free (low (low ,(raw-riff home))))))
-    (phrase other-riff (pulse ,picking (free (low (low ,(raw-riff home))))))
-    (phrase deep (roots ,(bass-floor home 'riff)))
-    (phrase other-deep (roots ,(bass-floor home 'other-riff)))
-    (phrase low-wall (pulse ,(picked) (low (low (tune (^1+^5+^8 4))))))
-    (phrase low-end (pulse ,(raw-strokes) ,(bass-floor home '(low (low (tune ,@(raw-steps)))))))
-    (phrase low-end-too (pulse ,(raw-strokes) ,(bass-floor home '(low (low (tune ,@(raw-steps)))))))
-    (phrase raw-blast (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx" "x-xxx-xxx-xxx-xx")) (snare "-x-x-x-x-x-x-x-x") (,(pick 'ride 'hats) "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------")))
-    ; Hands and feet at once.
-    (phrase raw-hammer (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx")) (snare "x-x-x-x-x-x-x-x-") (,(pick 'crash 'china) ,(pick "X---X---X---X---" "X-------X-------"))))
-    ; The punk beat: kick, snare, kick-kick, snare.
-    (phrase raw-punk (grid (kick ,(pick "x---x-x-x---x-x-" "x---xx--x---xx--" "x-x-x---x-x-x---")) (snare ,(pick "--x---x---x---x-" "----x-------x---")) (,(pick 'crash 'ride 'hats) "x-x-x-x-x-x-x-x-")))
-    (phrase raw-march (grid (kick ,(pick "X-xxx-xxx-xxx-xx" "X--xX--x--xxX-x-" "X-x---x-x-x---xx")) (snare "--------X-------") (,(pick 'china 'crash 'ride) "X---x---X---x---")))
-    (phrase raw-turn (grid (kick ,(pick "x-x-x-x-x---x---" "X-------x-x-x-x-")) (snare ,(pick "x--x--x-x-x-xxxx" "----x-x-xxxx----" "xx--xx--x-x-xxxx")) (tom2 ,(pick "------------xx--" "--x---x---------")) (tom3 ,(pick "--------------xx" "---x---x------xx"))))))
 (op a-band () here
   (let wide (pick 0.5 0.7 0.85))
   '(players
@@ -92,73 +80,129 @@
     ,@(at-both-hands (hire 'scooped 'sludge 'thall 'guitar) (hire 'scooped 'sludge 'thall 'guitar) (between -1 1) wide -10)
     (bass bassgtr (level ,(between 3 5)) (room ,(between -14 -8)))
     (bow ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (room ,(between -10 -6)) (echo ,(between -22 -14)))))
-(op sections (bpm meter) here (scenes-in-bars meter))
-; No beat goes on to the end of a scene as it began: it turns over, and in
-; the long ones the hands change.
-(op kit (kind) here
-  (if (is kind 'storm)
-    (pick '(loop (seq (take 7 raw-blast) (take 1 raw-turn)))
-          '(loop (seq (take 4 raw-blast) (take 3 raw-hammer) (take 1 raw-turn)))
-          '(loop (seq (take 3 raw-hammer) (take 1 raw-turn) (take 4 raw-blast))))
-  (if (is kind 'punk)
-    (pick '(loop (seq (take 3 raw-punk) (take 1 raw-turn)))
-          '(loop (seq (take 4 raw-punk) (take 3 raw-hammer) (take 1 raw-turn))))
-  (if (is kind 'thin) '(loop (seq (take 7 raw-blast) (take 1 raw-turn)))
-  (if (is kind 'scout) '(loop (seq (take 3 raw-punk) (take 1 raw-turn)))
-  (if (is kind 'grind)
-    (pick '(loop (seq (take 3 raw-march) (take 1 raw-turn)))
-          '(loop (seq (take 4 raw-march) (take 3 raw-punk) (take 1 raw-turn))))
-  (if (is kind 'crash) '(loop (seq (take 2 raw-punk) (take 5 raw-blast) (take 1 raw-turn)))
-  (if (is kind 'return) '(loop (seq (take 4 raw-hammer) (take 3 raw-blast) (take 1 raw-turn)))
-    0))))))))
-; (Who howls the tune the guitars are picking howls it as they do, `free`,
-; not moved onto the chord beside them.)
-(op plays (kind pos) here
-  (let singing (placed pos '(loop sung)))
-  (let under-it (pick '(loop low-end) '(loop low-end-too) '(loop (seq (take 4 low-end) (take 4 low-end-too))) '(pulse (struck kick (their drums)) (loop low-end))))
-  ; One guitar alone, from another room.
-  (if (is kind 'alone) '(lines (guitars ,(pick '(loop (far riff)) (placed pos '(loop (far sung))))))
-  (if (is kind 'storm)
-    '(lines (guitars ,singing) ,@(both '(loop low-wall)) (bass ,under-it)
-            ,@(pick '(lines (bow ,(placed pos '(loop (free theme))))) '(lines)))
-  ; Before the band is there: the tune against the drums, or the riff with
-  ; nobody at either hand.
-  (if (is kind 'thin) '(lines (guitars ,singing))
-  (if (is kind 'scout) '(lines (guitars (loop riff)) (bass (loop deep)))
-  ; Punk, and the grind: both guitars and the bass on the one riff.
-  (if (is kind 'punk) '(lines (guitars (loop riff)) ,@(both '(loop riff)) (bass (loop deep)))
-  (if (is kind 'grind) '(lines (guitars (loop riff)) ,@(both '(loop riff)) (bass (loop deep)))
-  (if (is kind 'crash) '(lines (guitars ,(placed pos '(loop tremolo))) ,@(both '(loop low-wall)) (bass ,under-it) (bow ,(placed pos '(loop theme))))
-  ; Howl: the drums gone, the tune over one guitar's picking.
-  (if (is kind 'howl) '(lines (guitars ,(placed pos '(loop tremolo))) (bow ,(placed pos '(loop theme))))
-  ; The return: the tune on both guitars, an octave apart, and howled.
-  (if (is kind 'return)
-    '(lines (guitars ,singing) ,@(both (placed pos '(loop (low sung)))) (bass ,under-it) (bow ,(placed pos '(loop (free theme)))))
-    '(lines (guitars (leave 4 (loop riff))))))))))))))
-; Wide walks: out by one move and home by another, as far down as up, so
-; that nobody ends at the top of their strings.
-(op walk (n) here
-  (stage-spread (pick '(p 0 3 -1 2 0) '(p 0 -3 1 -2 2 0) '(p 0 2 -3 -1 0) '(p 0 1 3 -3 -1 0) '(p 0 -1 -2 -4 0)) n))
-; No rest: storm, riff, storm; a guitar alone; the crash back in; and the
-; last time the band comes back it is with the tune on everything.
-(op form () here
-  (let away (pick 'away 'away 'gone))
-  '(scenes
-    ,@(pick '(s (scene alone open 0.3 8 home) (scene crash full 0.92 16 home))
-            '(s (scene thin open 0.68 8 home) (scene storm full 0.92 8 home))
-            '(s (scene scout open 0.5 8 home) (scene storm full 0.92 16 home))
-            '(s (scene scout open 0.64 8 home) (scene crash full 0.9 8 home)))
-    ,@(pick '(s (scene punk full 0.86 8 home) (scene storm full 0.95 16 home))
-            '(s (scene grind full 0.8 16 home) (scene storm full 0.94 16 home))
-            '(s (scene punk full 0.85 8 home) (scene grind full 0.8 8 home) (scene storm full 0.95 16 home)))
-    ,@(pick '(s (scene alone still 0.33 4 ,away) (scene crash full 0.93 16 ,away))
-            '(s (scene howl quiet 0.52 8 ,away) (scene storm full 0.95 16 ,away)))
-    ,@(pick '(s (scene punk full 0.88 16 home) (scene crash full 0.93 16 home))
-            '(s (scene grind full 0.8 8 home) (scene punk full 0.9 8 home) (scene storm full 0.94 16 home))
-            '(s (scene grind full 0.84 16 home)))
-    ,@(pick '(s (scene alone quiet 0.4 4 home) (scene return full 0.98 16 home))
-            '(s (scene howl quiet 0.48 8 home) (scene return full 0.98 16 home)))
-    ,@(pick '(s (scene leaving close 0.3 8 home))
-            '(s (scene grind close 0.8 8 home))
-            '(s (scene howl close 0.44 8 home))
-            '(s (scene howl close 0.3 8 home)))))
+(op whole-song () here
+  (let meter (a-meter))
+  (let key-line (a-key))
+  (let sour 0)
+  (let the-howl (a-howl meter))
+  (let turn (between 1 6))
+  (let at-first (first-chords the-howl turn sour))
+  (let refit '(rewrite way (carried theme ,turn ,sour)))
+  (let hacking '(rewrite riff (hacked hacks)))
+  ; Half way through a storm the howl is torn too, and the riff goes with it.
+  (let torn-by (vau (how) there '(joined-by (at 9 (rewrite theme ,how) ,refit))))
+  ; Up the neck with all of it, or down: never to a place it has been.
+  (let walking (vau (by) there '(rewrite way (walked-on ,by))))
+  (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
+  (let howled '(bow (loop (free theme))))
+  (let struck-by (vau (feet hands) there '(rewrite beat (played-by kick ,feet) (played-by snare ,hands))))
+  (let punk (struck-by 'heavy 'swaying))
+  ; (One foot and the snare by turns, or both feet running under it.)
+  (let blast (pick (struck-by 'stepping 'alternating) (struck-by 'treading 'blasted)))
+  (let march (struck-by 'steady 'halving))
+  (let hammer (struck-by 'treading 'hammered))
+  ; (Where the howl has no notes between its strokes: not in the second, nor
+  ; in three in the last, but for one that strikes there.)
+  (let break-off '(rewrite wrist (in-beat ,(if (< meter 1) 3 (pick 3 4)) ,(if (< meter 1) "X-x-" (pick "X---" "x---" "X-x-")))))
+  (let stretched (if (< meter 1) '(l longer) (pick '(l longer) '(l) '(l longer))))
+  ; (Three of them, and nobody at either hand.)
+  (let thinly '(rewrite grind (left-by wall) (left-by mate)))
+  (let one-left (vau (role hot) there '(section ,(if (< meter 1) 8 (pick 4 4 8)) ,role ,(warmth hot) (over way) (guitars (loop axe)))))
+  '(page
+    ; raw: two bars of riff, hacked at while they run
+    (use "black-metal-raw")
+    (phrase motif ,the-howl)
+    (phrase theme motif)
+    (phrase way ,at-first)
+    (phrase first-riff (seq ,(a-hard-lean) ,(a-hard-turn (+ (is (nth key-line 1) 'd) (is (nth key-line 1) 'c#)))))
+    (phrase riff first-riff)
+    (phrase hacks (then ,@(pick
+      '(l (in-bar 2 doubled-up) turned-round (in-bar 1 (moved-by 1)) (in-bar 1 doubled-up) (in-bar 2 turned-round))
+      '(l (in-bar 1 turned-round) (in-bar 2 doubled-up) (in-bar 2 (moved-by 1)) turned-round (in-bar 2 doubled-up))
+      '(l turned-round (in-bar 1 doubled-up) (in-bar 2 (moved-by 2)) (in-bar 2 turned-round) (in-bar 2 doubled-up))
+      '(l (in-bar 1 (moved-by 1)) (in-bar 1 doubled-up) (in-bar 2 turned-round) turned-round (in-bar 1 doubled-up)))))
+    (phrase wrist (join ,(pick "Xxxx" "X-xx") ,(pick "xxxx" "Xxxx" "x-xx" "X-xx") ,(pick "Xxxx" "X-xx" "xxxx" "x-xx") ,(pick "xxxx" "X-xx" "Xxxx" "x-xx")))
+    (phrase axe (pulse wrist (free (fifths (low (low (laid riff way)))))))
+    (phrase axe-low (pulse wrist (free (low (low (low (laid riff way)))))))
+    (phrase sung (pulse wrist (free theme)))
+    (phrase beat (grid (kick (heavy wrist)) (snare (swaying wrist)) (,(pick 'ride 'hats 'crash) "x-x-")))
+    (phrase spill (grid (snare ,(pick "x--x--x-x-x-xxxx" "----x-x-xxxx----" "xx--xx--x-x-xxxx" "--------xxxxxxxx")) (tom2 ,(pick "------------xx--" "--x---x---------")) (tom3 ,(pick "--------------xx" "---x---x------xx"))))
+    (phrase storm
+      (section 16 full ,(warmth 0.9) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(both '(loop axe)) (bass (loop axe-low))
+        (at 9 ,hacking)))
+    (phrase grind
+      (section 8 full ,(warmth 0.82) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low))
+        (at 5 ,hacking)))
+    (phrase howl
+      ,(pick '(section 8 quiet ,(warmth 0.5) (over way) (guitars (loop axe)) ,howled ,@(pick '(l) '(l (bass (loop axe-low)))))
+             '(section 4 quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (out 2 guitars bass))
+             '(section 4 rise ,(warmth 0.6) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop axe)) (out 2 drums))))
+    (song ,(a-name)
+      (style ,style)
+      (bpm ,(if (< meter 1) (between 166 180) (a-tempo)))
+      ,key-line
+      (seed ,(between 1 9999))
+      ,@(a-room)
+      (tether ,(/ (between 48 100) 100) ,(/ (between 12 28) 100))
+      (meter ,meter)
+      (slows ,(pick 0 0 1))
+      ,(a-world)
+      ,(a-band)
+      ,@(pick
+        '(l (section ,(if (< meter 1) 8 (pick 4 8)) open ,(warmth 0.31) (over way) (guitars (far (loop axe)))))
+        '(l (section 8 open ,(warmth 0.67) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(pick '(l) '(l (bass (loop axe-low))))))
+        '(l (section 8 open ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) (bass (loop axe-low)) ,@(pick '(l) '(l ,howled))))
+        '(l (section 8 open ,(warmth 0.4) (over way) (guitars (loop sung)) (bass (loop axe-low)))))
+      ,@(pick
+        '(l
+          ,blast
+          storm
+          ,punk ,(walking 3)
+          grind
+          (rewrite theme (moved-by 2)) ,refit
+          howl
+          ,hammer (rewrite theme (back-to motif) (moved-by 1)) ,refit (rewrite storm (hotter 0.02) (joined-by ,howled) ,(torn-by 'halves-traded))
+          storm
+          ,hacking ,(walking -4)
+          ,(one-left 'still 0.34)
+          ,march ,break-off ,(walking 2) ,@(if (< 0 (count stretched)) '(l (rewrite grind longer)) '(l))
+          grind)
+        '(l
+          ,@(pick '(l ,thinly) '(l))
+          grind
+          ,blast
+          storm
+          (rewrite theme turned-under) ,refit
+          howl
+          ,punk ,(walking 3) (rewrite grind ,@stretched (hotter 0.04) (joined-by (wall (loop axe))) (joined-by (mate (loop axe))))
+          grind
+          ,hacking ,(walking -1)
+          ,(one-left 'still 0.38)
+          ,break-off ,blast (rewrite theme (moved-by -1)) ,refit (rewrite storm (joined-by ,howled) ,(torn-by 'halves-traded))
+          storm
+          ,march)
+        '(l
+          ,blast
+          storm
+          (rewrite theme halves-traded) ,refit ,hacking
+          ,(one-left 'still 0.36)
+          ,march ,(walking 3) ,@(pick '(l) '(l (rewrite grind longer)))
+          grind
+          ,hammer ,break-off (rewrite theme (moved-by 1)) ,refit (rewrite storm (cooler 0.03) (joined-by ,howled) ,(torn-by 'turned-under))
+          storm
+          ,punk ,(walking -2) ,@(pick '(l ,thinly) '(l))
+          grind
+          ,march))
+      ; It stops; and all of it is back as it was, the riff too, at half the pace of
+      ; the hands; which then break loose under it.
+      (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite riff (back-to first-riff)) (rewrite wrist as-written)
+      howl
+      (rewrite storm the-finale (left-by at) (joined-by ,howled) (joined-by (at 9 ,(pick blast hammer))))
+      storm
+      ; (Where it stops dead, the room rings on.)
+      ,@(pick
+        '(l ,@homing (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe))) (bass (leave 4 (loop axe-low)))))
+        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
+        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
+        '(l ,@homing (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
+        '(l (section 8 close ,(warmth 0.27) (over way) (guitars (leave 4 (far (loop sung))))))))))
