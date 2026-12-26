@@ -186,29 +186,35 @@
       (fg-chord d was liked (+ k 1)))))
 ; A cell without its quickest notes: for a first bar, which may go twice as fast.
 (op fg-plain-cell () here
-  (pick '(u (n 0 0.5) (n 1 0.5) (n 0 0.5) (n -1 0.5)) '(u (n 0 0.5) (n -1 0.5) (n -2 0.5) (n 0 0.5)) '(u (n 0 1) (n 1 0.5) (n 0 0.5))
-        '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5)) '(u (n 0 1) (n -1 0.5) (n -2 0.5)) '(u (n 0 0.5) (n -1 0.5) (n 0 1))))
+  (pick '(u (n 0 0.5) (n 1 0.5) (n 0 0.5) (n -1 0.5)) '(u (n 0 0.5) (n -1 0.5) (n -2 0.5) (n 0 0.5)) '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5))
+        '(u (n 0 0.5) (n -1 0.5) (n 0 0.5) (n 1 0.5)) '(u (n 0 0.5) (n 1 0.5) (n 2 0.5) (n 1 0.5)) '(u (n 0 1) (n 1 0.5) (n 0 0.5)) '(u (n 0 0.5) (n -1 0.5) (n 0 1))))
 ; ---- How a subject is built, a half bar at a time: '(half START FIGURE) ----
-; A head, its top, and a cell in sequence; a cell that climbs, and a leap; what
-; is asked, answered, and both again a step off; two long notes that break into
-; motion; one line that never says a thing twice; or down by steps from the top.
+; (In the first bar there is nothing shorter than half a beat: it may go twice as
+; fast.) Whatever the way, one cell comes twice, or it is not remembered, and one note
+; is the highest. A head, its top, and a cell in sequence; a cell, the same
+; again, a leap, and on; two questions with one answer; two long notes that
+; break into motion; a head, a cell in sequence, and the top's figure to close;
+; or a sigh from above, a cell in sequence, and the sigh again.
 (op fg-built (s0) here
   (let opening (fg-head))
   (let head-of (tail opening))
   (let top (+ s0 1 (eval (nth opening 1) here)))
   (let quick (fg-cell))
   (let plain-one (fg-plain-cell))
+  (let its-top (fg-top))
   (let held-one '(u (n 0 2)))
+  (let sigh '(u (n 0 1.5) (n -1 0.5)))
   (let off (pick 1 -1))
-  (let up (pick 1 2))
+  (let under-it (- top (if (< 0 off) 3 4)))
   (let leap (pick 2 3 4))
-  (let still-there (pick 1 0))
-  (pick '(built (half ,s0 ,head-of) (half ,top ,(fg-top)) (half ,(- top 3) ,quick) (half ,(- top 3 still-there) ,quick))
-        '(built (half ,s0 ,plain-one) (half ,(+ s0 up) ,plain-one) (half ,(+ s0 up 3) ,(fg-top)) (half ,(+ s0 up) ,quick))
-        '(built (half ,s0 ,head-of) (half ,(- top 1) ,plain-one) (half ,(+ s0 off) ,head-of) (half ,(+ top -1 off) ,plain-one))
-        '(built (half ,s0 ,held-one) (half ,(+ s0 leap) ,held-one) (half ,(+ s0 leap 1) ,quick) (half ,(+ s0 leap) ,quick))
-        '(built (half ,s0 ,head-of) (half ,(- top 1) ,plain-one) (half ,(- top 2) ,quick) (half ,(- top 4) ,(fg-top)))
-        '(built (half ,(+ s0 4) (u (n 0 1.5) (n -1 0.5))) (half ,(+ s0 3) (u (n 0 1.5) (n -1 0.5))) (half ,(+ s0 2) ,quick) (half ,s0 ,plain-one))))
+  (let lower (pick 1 0))
+  (let hardly-lower (pick 1 0 0))
+  (pick '(built (half ,s0 ,head-of) (half ,top ,its-top) (half ,(- top 3) ,quick) (half ,(- top 3 lower) ,quick))
+        '(built (half ,s0 ,plain-one) (half ,s0 ,plain-one) (half ,(+ s0 4) ,its-top) (half ,(+ s0 1) ,quick))
+        '(built (half ,s0 ,head-of) (half ,under-it ,plain-one) (half ,(+ s0 off) ,head-of) (half ,under-it ,plain-one))
+        '(built (half ,s0 ,held-one) (half ,(+ s0 leap) ,held-one) (half ,(+ s0 leap -3) ,quick) (half ,(+ s0 leap -3 (- 0 hardly-lower)) ,quick))
+        '(built (half ,s0 ,head-of) (half ,(- top 4) ,plain-one) (half ,(- top 4 hardly-lower) ,plain-one) (half ,(- top 4) ,its-top))
+        '(built (half ,(+ s0 5) ,sigh) (half ,(+ s0 2) ,plain-one) (half ,(+ s0 2 (- 0 hardly-lower)) ,plain-one) (half ,(+ s0 1) ,sigh))))
 (op fg-start (halves k) here (eval (nth (nth halves k) 1) here))
 (op fg-sung (halves k) here (fg-notes (fg-start halves k) (nth (nth halves k) 2)))
 (op fg-material (tonic mode bars) here
