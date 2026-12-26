@@ -66,9 +66,9 @@ const TONE: (f32, f32) = (260.0, 2_200.0);
 const LOWEST: f32 = 45.0;
 const LEAN: f32 = 0.15;
 const PUSH: f32 = 0.7;
-const EVENS: f32 = 0.35;
+const EVENS: f32 = 0.2;
 const STILL: f32 = 1e-4;
-const GAIN: f32 = 0.08;
+const GAIN: f32 = 0.047;
 
 /// How a key is struck.
 #[derive(Clone, Copy, Debug, PartialEq)]
