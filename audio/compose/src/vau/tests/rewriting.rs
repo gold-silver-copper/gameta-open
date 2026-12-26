@@ -297,7 +297,8 @@ fn one_edit_does_for_a_tune_a_beat_and_a_line() {
     assert_eq!(
         versions_of(&p, "line"),
         [
-            "(pulse \"X-x-x---\" theme)",
+            // (Of the places as far from the others, the last.)
+            "(pulse \"X---x-x-\" theme)",
             "(pulse \"X-X-X---X---X-X-\" theme)"
         ]
     );
