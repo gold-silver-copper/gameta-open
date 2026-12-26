@@ -105,9 +105,11 @@
 (op chord-kinds (m) here (eval '(+ 0 ,@(each k (count m) (new-in m k))) here))
 (op new-in (m k) here (= 0 (eval '(+ 0 ,@(each j (- k 1) (is (called (nth m j)) (called (nth m k))))) here)))
 ; The chords after the tune; and the tune gone somewhere, and they with it.
-; (Never chords there have been: from the next turn, then. Home has its own again.)
+; (Never chords there have been: from the next turn, then, all six of them; and if
+; the tune has changed and none of its chords can, the short notes are asked as
+; well, `harmonised-closely`. Home has its own again.)
 (op the-chords (turn) here
-  '(rewrite way (anew ,@(each k 4 '(harmonised theme ,(+ 1 (mod (+ turn k -2) 6)))))))
+  '(rewrite way (anew ,@(each k 6 '(harmonised theme ,(+ 1 (mod (+ turn k -2) 6)))) (harmonised-closely theme ,turn))))
 (op gone-far (turn) here '(s (rewrite theme (back-to motif) ,(a-journey)) ,(the-chords turn)))
 (op come-home (turn) here '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))))
 (op an-edge ('who) here
