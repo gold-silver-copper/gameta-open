@@ -87,7 +87,7 @@
   (let below-it '(rewrite line (back-to theme) (,first-voice way)))
   (let across-it '(rewrite line (back-to theme) crossing))
   (let above-it '(rewrite line (back-to theme) (,last-voice way)))
-  (let bed (pick '(l (held (loop (low way)))) '(l)))
+  (let bed (pick '(l (held (loop (low way)))) '(l) '(l (upper (loop (far (free theme)))))))
   (let blasting '(rewrite beat (played-by kick steady) (played-by snare blasted)))
   (let rolling '(rewrite beat (played-by snare halving)))
   (let swaying-on '(rewrite beat (played-by kick heavy) (played-by snare swaying)))
