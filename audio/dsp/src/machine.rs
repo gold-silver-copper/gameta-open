@@ -490,6 +490,8 @@ pub struct Tom808 {
     drum: Bridged,
     life: Life,
     gain: f32,
+    /// A high tom is mixed a little over a low one.
+    level: f32,
     pub tune: f32,
     pub decay: f32,
     pub attack: f32,
@@ -502,6 +504,7 @@ impl Tom808 {
             drum: Bridged::new(rate),
             life: Life::new(rate),
             gain: 0.0,
+            level: 1.0,
             tune: 120.0,
             decay: 0.4,
             attack: 0.35,
@@ -513,6 +516,7 @@ impl Tom808 {
         self.gain = gain;
         self.drum.tune(self.tune, self.decay);
         self.drum.fire(height, self.attack, 0.3);
+        self.level = 1.116 * (within(self.tune, 40.0, 400.0) / 85.0).powf(0.293);
         self.life.start();
     }
 
@@ -526,7 +530,7 @@ impl Tom808 {
         }
         let rung = self.drum.run();
         let y = rung.out - 0.8 * rung.pulse;
-        self.life.hears(soft(y * self.gain * 1.7))
+        self.life.hears(soft(y * self.gain * 1.7) * self.level)
     }
 }
 
