@@ -1330,3 +1330,19 @@ converted! {
 converted! {
     witch_hex: ("witch house", "hex", "theme", "lead|upper"),
 }
+
+#[test]
+fn witch_shares() {
+    for style in ["drag", "chapel", "static", "hex"] {
+        let mut all = Vec::new();
+        for n in 93040..93080 {
+            let Ok(p) = styled("witch house", style, n) else { continue };
+            let s = song("page", &p.page, shelf).unwrap();
+            let (_, _, either, total) = after_one_minute(&p, &s);
+            all.push(100 * either / total.max(1));
+        }
+        all.sort();
+        println!("SHARE {style}: least {:?}, middle {:?} % of {} songs", all.first(), all.get(all.len() / 2), all.len());
+    }
+    panic!("(so that it is printed)");
+}

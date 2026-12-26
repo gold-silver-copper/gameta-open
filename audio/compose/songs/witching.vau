@@ -29,6 +29,8 @@
       (darker (written-out (nth sung k) here) (eval (called c) here) (nth c 1))) (chords-from (harmony sung turn 0))))
 (op darker (bar d long) here
   '(,d ,long ,@(if (sings bar (+ d 3) 1) '(c) (if (sings bar (+ d 1) 1) '(c open) '(c minor)))))
+; Home, a bare fifth, and nowhere else: what a song ends on.
+(op grounded (m) here '(chords (1 8 open)))
 ; Whether it has that step of the key (home is 0), high or low.
 (op sings (bar d k) here
   (if (< (count bar) k) 0
