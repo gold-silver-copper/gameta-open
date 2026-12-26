@@ -121,3 +121,15 @@
   (let b (played '(loop ,other) here))
   (step '(seq ,@(each k (floor (/ (the bars here) 2))
     '(through ,(* 2 (- k 1)) ,(* 2 k) ,(if (= (mod k 2) 1) a b)))) here))
+; Every second bar of a tape, where it is: over another it is what is not in
+; that one.
+(op in-between ('tape) here
+  (let whole (played '(loop ,tape) here))
+  (step '(seq ,@(each k (floor (the bars here)) (if (= (mod k 2) 1) '(rest 4) '(through ,(- k 1) ,k ,whole)))) here))
+; ---- The end of a tune ----
+; Every fourth note let go of, and the last of them home. (A note of one beat
+; may be written without its beats.)
+(op let-go (m) here
+  (item-by-item (vau (n k all) there
+    (if (= k all) (if (< (count n) 1) '(1 1) '(1 ,@n))
+      (if (= (mod k 4) 0) (if (< (count n) 1) '(- 1) '(- ,(nth n 1))) n))) (source m here)))

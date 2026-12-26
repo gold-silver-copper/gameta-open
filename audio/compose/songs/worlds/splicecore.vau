@@ -104,8 +104,9 @@
 ; (Home first under the first bar and the last, if it will do.)
 (op splicecore-bar (x y k from) here
   (let held (if (= y 99) (if (= x 99) 1 x) y))
-  (let d (if (* (+ (= k 1) (= k 8)) (splicecore-has 1 x) (splicecore-has 1 y)) 1 (splicecore-fit x y held from 0)))
-  (if (< d 1) '(c (,(splicecore-step (- x 2)) 1/2) (,(splicecore-step y) 1/2)) '(c (,d 1))))
+  ; (The last half bar is home whatever is before it.)
+  (let d (if (* (+ (= k 1) (= k 8)) (splicecore-has 1 x) (splicecore-has 1 y)) 1 (if (= k 8) 0 (splicecore-fit x y held from 0))))
+  (if (< d 1) '(c (,(splicecore-step (- x 2)) 1/2) (,(if (= k 8) 1 (splicecore-step y)) 1/2)) '(c (,d 1))))
 (op splicecore-fit (x y held from j) here
   (if (< 2 j) 0
     (if (* (splicecore-has (- held (* 2 (mod (+ from j) 3))) x) (splicecore-has (- held (* 2 (mod (+ from j) 3))) y))
@@ -125,34 +126,39 @@
 ; way out may put its own on this tape, and a tape has one hand on it at a time.)
 (op splicecore-how () here
   (pick '(roll 4 0.85 0) 'backwards '(roll 3 1 0) '(again 1/8) '(roll 4 1 0)))
-; What drop `d` rewrites, one thing at a time, each a half bar in two of the
-; eight. It lands on the break as the last drop left it, cut once by the rule;
-; then the other tape is let in. In its second half the tune comes in, cut by
-; the same rule, and the blade cuts the bars the rule did not. From the third
-; on a drop begins by copying the break, cuts and all, and cuts the copy: at
-; half its speed, once, where there is a kick of its own under it. The bass has
-; a stroke more there; in a shorter bar, where that might fall past the end,
-; its strokes are turned round.
+; What drop `d` rewrites, a thing or two at a time, each cut a half bar in two
+; of the eight. It lands on the break as the last drop left it, cut by the rule,
+; and the bass changes under it (a stroke more; in a shorter bar, where that
+; might fall past the end, turned round). In its second half the tune comes in,
+; cut by the same rule, the blade cuts the bars the rule did not, and the other
+; tape is let in. From the third on a drop begins by copying the break, cuts and
+; all, onto worse tape, and cuts the copy: at half its speed, once, where there
+; is a kick of its own under it. Rule and blade have changed places by then, and
+; cut another way.
+(op splicecore-turned (what) here '(rewrite ,what (then (moved-on 2 0) (cut-by ,(splicecore-how)))))
 (op splicecore-edits (d kind how meter) here
   (if (is how 'leaves)
     '(edits
       (rewrite singing rule)
+      ,@(if (< d 3) '(e) '(e (at 3 ,(splicecore-turned 'blade))))
       (at 3 (rewrite break blade))
       (at 7 (rewrite break (let-in rush 8))))
   (if (< d 2)
     '(edits
       (rewrite break rule)
-      (at 5 (rewrite break (let-in rush 6))))
+      (at 5 (rewrite deep ,(if (= meter 1) 'fuller 'turned-round))))
     '(edits
       (rewrite break ,(if (* (= d 3) (= meter 1) (is kind 'assault)) '(slowed 0.55) (if (= d 3) '(dubbed 0.55) '(dubbed 0.75))))
+      (at 3 ,(splicecore-turned 'rule))
       (at 3 (rewrite break rule))
       (at 5 (rewrite deep ,(if (= meter 1) 'fuller 'turned-round)))))))
-; And in the air before a drop, where nobody is cutting, how it will be cut:
-; the rule and the blade change places, and cut another way.
-(op splicecore-plans () here
-  '(edits
-    (at 3 (rewrite rule (then (moved-on 2 0) (cut-by ,(splicecore-how)))))
-    (at 5 (rewrite blade (then (moved-on 2 0) (cut-by ,(splicecore-how)))))))
+; It is cut to the last: twice more in the finale, where it is heard against the
+; first; and the tune is let go of as the song ends.
+(op splicecore-last-edits (kind how) here
+  (if (is kind 'finale)
+    (if (is how 'against) '(edits (at 3 (rewrite break (cut-half 4 ,(pick '(roll 4 0.8 1) '(roll 3 0.8 0))))))
+      '(edits (at 5 (rewrite break (let-in rush 8)))))
+    (if (is kind 'close) '(edits (rewrite theme let-go)) '(edits))))
 
 (op themes () here
   (let sung (splicecore-theme))
@@ -169,8 +175,8 @@
     (phrase other-theme ,(splicecore-said other-sung))
     (phrase deep (pulse ,low-strokes (roots (low (low (low way))))))
     (phrase other-deep (pulse ,low-strokes (roots (low (low (low other-way))))))
-    (phrase organ (pulse ,organ-strokes (high way)))
-    (phrase other-organ (pulse ,organ-strokes (high other-way)))
+    (phrase organ (pulse ,organ-strokes (low way)))
+    (phrase other-organ (pulse ,organ-strokes (low other-way)))
     (phrase beat ,(splicecore-break))
     (phrase turn ,(splicecore-turn))
     (phrase rush (reel ,(pick 146 154 160) 0.45 (drums ,(splicecore-rush-pat))))
@@ -190,7 +196,7 @@
     (deck tape-deck (level 0) (room ,(between -18 -12)))
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
       (pan ,(* side 0.12)) (room -16) (echo -22))
-    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level 3)
+    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level -7)
       (pan 0) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'cello 'violin 'viola) (level ,(between -2 1)) (room -10))))
 
@@ -205,14 +211,16 @@
   (if (is kind 'ride) (if (is how 'first) '(lines (drums (flown first (dark 0.35 first-break) ,now-is))) '(lines (drums ,now-is)))
   (if (is kind 'finale)
     (if (is how 'against) '(lines (drums (flown again (dark 0.35 first-break) (dark 0.35 (against first-break break)))))
-      '(lines (drums (dark 0.35 (loop first-break))) (deck (dark 0.5 (loop break)))))
+      '(lines (drums (dark 0.35 (loop first-break))) (deck (dark 0.5 (in-between break)))))
   (if (is kind 'close)
-    (if (is how 'alone) '(lines) (if (is how 'tape) '(lines (drums (unwinding (dark 0.35 (loop first-break))))) '(lines (drums (dark 0.35 (loop first-break))))))
+    (if (is how 'alone) '(lines) '(lines (drums (unwinding (dark 0.35 (loop first-break))))))
   (if (is how 'leaves) '(lines (drums (handing cutting ,now-is))) '(lines (drums ,now-is))))))))))
 (op splicecore-plays (kind how) here
   (let sung '(lead (dark 0.45 (loop singing))))
   (let whole '(lead (dark 0.45 (loop theme))))
-  (let sung-there (if (is how 'leaves) '(l ,sung) '(l)))
+  ; (A drop lands without the tune and without the organ: what is new is the
+  ; break.)
+  (let in-later (if (is how 'leaves) '(l ,sung (keys (band-under drums (loop organ)))) '(l)))
   (let organ-on '(keys (dark 0.45 (loop organ))))
   ; (Whoever held the chords sings the tune too, over everybody.)
   (let doubled '(pad (loop (high theme))))
@@ -223,9 +231,9 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(splicecore-cut 11) (loop deep))) ,organ-on (pad (loop (pulse "X..x..X..x..X..." way))))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop deep))) ,@sung-there (keys (band-under drums (loop organ))))
+    '(lines (bass (sub-under drums (loop deep))) ,@(if (is how 'leaves) '(l) '(l (pad (loop way)))) ,@in-later)
   (if (is kind 'assault)
-    '(lines (bass (sub-under drums (loop deep))) (kick (kick-under drums gallop (low (low (roots way))))) ,@sung-there (keys (band-under drums (loop organ))))
+    '(lines (bass (sub-under drums (loop deep))) (kick (kick-under drums gallop (low (low (roots way))))) ,@in-later)
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ))))
   (if (is kind 'bridge)
@@ -234,8 +242,9 @@
     (if (is how 'against)
       '(lines (kick (kick-under drums four (low (low (roots way))))) (bass (up-with-it again (sub-under drums (loop deep)))) ,whole (keys (band-under drums (loop organ))))
       '(lines (kick (kick-under drums four (low (low (roots way))))) (bass (sub-under drums (loop deep))) ,whole ,organ-on ,doubled))
-  (if (is how 'alone) '(lines ,organ-on)
-    '(lines (bass (loop deep)) ,whole ,organ-on)))))))))))
+  ; (Everybody goes as the tape runs down, and the tune is home at the end.)
+  (if (is how 'alone) '(lines (keys (leave 4 (loop organ))) (lead (leave 4 (dark 0.45 (loop theme)))))
+    '(lines (bass (leave 4 (loop deep))) (lead (leave 4 (dark 0.45 (loop theme)))) (keys (leave 4 (loop organ))))))))))))))
 (op splicecore-cut (key) here
   (ed-of '(ways (stutter 8) (roll 7 0.78 0) (again 1/32) (roll 8 0.82 0)) (ed-lot key)))
 
@@ -259,7 +268,7 @@
     (s bridge plain)
     ,@(pick '(f (s build plain)) '(f (s relief plain) (s build plain)))
     (s finale against) (s finale whole)
-    (s close ,(pick 'cut 'cut 'tape 'alone))))
+    (s close ,(pick 'tape 'tape 'alone))))
 (op splicecore-drop (one) here (+ (is (nth one 1) 'switch) (is (nth one 1) 'assault)))
 ; How many drops there have been, scene `k` among them.
 (op splicecore-dropped (all k) here
@@ -268,7 +277,9 @@
 (op splicecore-heat (kind how d) here
   (if (+ (is kind 'switch) (is kind 'assault)) (/ (+ 79 (* 2 d) (pick 0 1)) 100)
   (if (is kind 'finale) (if (is how 'against) 0.95 0.99)
-    (+ (scene-heat kind how) (/ (pick -4 -3 -2 -1 1 2 3 4) 100)))))
+    ; (A build is hotter than the ride before it, and the end is cool.)
+    (+ (if (is kind 'ride) 0.52 (if (is kind 'build) 0.62 (if (is kind 'close) 0.35 (scene-heat kind how))))
+       (/ (pick -4 -3 -2 -1 1 2 3 4) 100)))))
 (op scenes (bpm meter) here
   (let all (splicecore-form (/ (* 240 meter) bpm)))
   '(sections ,@(each k (count all) (splicecore-scene all k meter))))
@@ -283,6 +294,6 @@
   '(section ,(if short 4 8) ,(scene-role kind how) ,(splicecore-heat kind how d)
      (over ,(if (is kind 'bridge) 'other-way 'way))
      ,@(if (splicecore-drop one) (splicecore-edits d kind how meter)
-         (if (* (is kind 'relief) (< d (splicecore-dropped all (count all)))) (splicecore-plans) '(e)))
+         (splicecore-last-edits kind how))
      ,@(scene-edge lands lines)
      ,@lines))

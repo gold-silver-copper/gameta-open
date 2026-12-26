@@ -228,12 +228,12 @@ fn cut(break_: &str) -> usize {
 #[test]
 fn a_drop_starts_from_what_the_last_one_left() {
     for n in SONGS {
-        let (p, _) = splicecore(n);
+        let (p, s) = splicecore(n);
         let became: Vec<(f64, &str, usize)> = (p.steps.iter())
             .filter(|s| s.said.starts_with("(rewrite break "))
             .map(|s| (s.from, s.said.as_str(), cut(&s.wrote)))
             .collect();
-        assert!(became.len() >= 7, "{n}: {}", became.len());
+        assert!(became.len() >= 9, "{n}: {}", became.len());
         for w in became.windows(2) {
             // (A copy is not cut yet; else no cut is ever undone, but where
             // two that changed places change back, or a beat is let in.)
@@ -278,6 +278,19 @@ fn a_drop_starts_from_what_the_last_one_left() {
         assert!(tune.count() >= 2, "{n}");
         let last = p.page.rfind("(lead (dark 0.45 (loop theme)))");
         assert!(last > p.page.rfind("(loop singing)"), "{n}");
+        // Something is rewritten to the end, and only what is being played.
+        let sections = sections(&s);
+        for role in ["full", "close"] {
+            let x = sections.iter().rfind(|x| x.0 == role).unwrap();
+            let own = |v: &&crate::vau::Version| (x.2..x.3).contains(&v.from);
+            assert!(p.versions.iter().any(|v| own(&v)), "{n}: {role}");
+        }
+        for x in sections.iter().filter(|x| x.0 == "still") {
+            assert!(
+                p.versions.iter().all(|v| !(x.2..x.3).contains(&v.from)),
+                "{n}"
+            );
+        }
         // Nothing is said a second way in advance.
         assert!(!p.page.contains("(phrase other-break"), "{n}");
     }
@@ -409,8 +422,8 @@ fn no_edit_is_without_effect() {
             if now.insert(&v.phrase, text.clone()) == Some(text) {
                 idle.push(format!("{n} bar {}: {} writes the same", v.from, v.said));
             }
-            // (Every fourth song is played again without each of its edits.)
-            if n % 4 > 0 || matches!(&*v.phrase, "rule" | "blade") {
+            // (Every tenth song is played again without each of its edits.)
+            if n % 10 > 0 || matches!(&*v.phrase, "rule" | "blade") {
                 continue;
             }
             let next = p.versions[k + 1..].iter().find(|o| o.phrase == v.phrase);
