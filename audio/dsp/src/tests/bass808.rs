@@ -299,7 +299,7 @@ fn every_number_at_both_its_ends_is_sound() {
                         24_000 => bass.release(),
                         _ => {}
                     }
-                    y.push(bass.run(), 1.0);
+                    y.push(bass.run());
                 }
                 assert_finite(&y);
                 let loud = peak(&y);
