@@ -595,8 +595,8 @@ fn drawn(p: &Piece) -> (String, Vec<String>) {
     if bowed != (slurred > 0) {
         wrong.push(format!("a {who} slurs {slurred} notes"));
     }
-    let both = ["bow-force", "vibrato"].iter().all(|w| turned.contains(*w));
-    if bowed && !both || !bowed && !turned.is_empty() {
+    let all = (["bow-force", "vibrato", "slide"].iter()).all(|w| turned.contains(*w));
+    if bowed && !all || !bowed && !turned.is_empty() {
         wrong.push(format!("a {who} turns {turned:?}"));
     }
     (who, wrong)
