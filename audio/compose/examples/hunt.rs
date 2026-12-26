@@ -1442,19 +1442,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut loops = 0;
         let mut sections = 0;
         let mut passed = 0;
-        let living = genre.strip_prefix("living/");
-        let mut drawn = 0;
-        for n in from..if living.is_some() { from + 1200 } else { to } {
-            if let Some(kind) = living {
-                if drawn == to - from {
-                    break;
-                }
-                if vau::style("living", n).as_deref() != Some(kind) {
-                    continue;
-                }
-                drawn += 1;
-            }
-            let result = if genre == "living" || living.is_some() {
+        for n in from..to {
+            let result = if genre == "living" {
                 vau::living(n)
             } else if let Some((genre, style)) = genre.split_once('/') {
                 vau::styled(genre, style, n)
@@ -1525,7 +1514,124 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     why: format!("{prev:?}"),
                 });
             }
-            if deep
+            let end = c.sections.last().unwrap().to;
+            let start = (end - 2) * BAR;
+            let finale = c.sections.iter().rfind(|s| s.role == "full").unwrap();
+            let trip = p.versions.iter().rfind(|v| v.phrase == "trip").unwrap();
+            let want: BTreeSet<_> = trip
+                .text
+                .trim_matches('"')
+                .chars()
+                .enumerate()
+                .filter_map(|(i, c)| matches!(c, 'X' | 'x').then_some(i))
+                .collect();
+            let heard: Vec<_> = (0..finale.to)
+                .map(|bar| {
+                    c.hits
+                        .iter()
+                        .filter(|h| {
+                            h.at / BAR == bar && h.who == "drums" && h.voice == Voice::Snare
+                        })
+                        .map(|h| (h.at % BAR + 3) / 6)
+                        .collect::<BTreeSet<_>>()
+                })
+                .collect();
+            let kept: Vec<_> = heard
+                .iter()
+                .enumerate()
+                .filter_map(|(i, x)| (*x == want).then_some(i + 1))
+                .collect();
+            println!(
+                "TRIP {n} {} {} {} {kept:?}",
+                finale.from + 1,
+                finale.to,
+                trip.text
+            );
+            let ending: Vec<_> = c
+                .hits
+                .iter()
+                .filter(|h| h.end > (end - 1) * BAR)
+                .filter_map(|h| {
+                    Some((
+                        h.who,
+                        h.at % BAR,
+                        (h.pitch()? - song.key).rem_euclid(12),
+                        h.chord,
+                    ))
+                })
+                .collect();
+            println!("CLOSE {n} {} {ending:?}", song.key);
+            let final_at = c
+                .hits
+                .iter()
+                .filter(|h| h.pitch().is_some())
+                .map(|h| h.at)
+                .max()
+                .unwrap();
+            let final_notes: Vec<_> = c
+                .hits
+                .iter()
+                .filter(|h| h.at == final_at)
+                .filter_map(|h| Some((h.who, h.at % BAR, (h.pitch()? - song.key).rem_euclid(12))))
+                .collect();
+            println!("ENDING {style} {n} {} {final_notes:?}", song.key);
+            let heat = song
+                .music
+                .events
+                .iter()
+                .filter_map(|e| {
+                    if let What::Section { heat, .. } = &e.what {
+                        Some(*heat)
+                    } else {
+                        None
+                    }
+                })
+                .next_back()
+                .unwrap();
+            let harmony: Vec<_> = song
+                .music
+                .events
+                .iter()
+                .filter_map(|e| {
+                    if let What::Stands(ch) = &e.what {
+                        Some((e.at.to_f64(), (ch.root - song.key).rem_euclid(12), ch.tones))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let mut roots = Vec::new();
+            for b in end - 2..end {
+                roots.push(
+                    harmony
+                        .iter()
+                        .filter(|(a, _, _)| *a <= b as f64)
+                        .max_by(|a, b| a.0.total_cmp(&b.0))
+                        .map_or(-1, |v| v.1),
+                );
+            }
+            let tail: Vec<_> = c
+                .hits
+                .iter()
+                .filter(|h| h.end > start)
+                .map(|h| {
+                    (
+                        h.who,
+                        h.at as i64 - start as i64,
+                        h.end - start,
+                        h.pitch().map_or(-1, |x| (x - song.key).rem_euclid(12)),
+                        format!("{:?}", h.voice),
+                    )
+                })
+                .collect();
+            println!(
+                "RING {style} {n} {heat} {} {} {} {tail:?}",
+                roots[0],
+                roots[1],
+                p.score.chart.end.to_f64() - end as f64
+            );
+            if genre.starts_with("dubstep")
+                || deep
                 || n < from + 2
                 || flags.iter().any(|f| {
                     matches!(
@@ -2593,7 +2699,6 @@ mod shared {
                     "procession" | "crypt" => "lead|second",
                     "drag" | "void" | "doom" | "deathcore" | "melodeath" => "lead",
                     "atmospheric" => "guitars",
-                    "weight" | "iron" | "tide" | "razor" | "night" => "lead|upper",
                     _ => "lead|bow|second|upper",
                 },
             ),
