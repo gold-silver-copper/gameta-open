@@ -1258,8 +1258,9 @@ fn the_chords_of_a_tune_have_every_note_it_rests_on() {
     ];
     let mut seen = std::collections::BTreeMap::<usize, usize>::new();
     for n in 0..300 {
-        // (Every other time in triads alone.)
-        let plain = n % 2 == 1;
+        // (By turns with sevenths where they must be, in triads alone, and closely.)
+        let how = ["harmonised", "harmonised-in-triads", "harmonised-closely"][n % 3];
+        let (plain, close) = (n % 3 == 1, n % 3 == 2);
         let mut bars = Vec::new();
         for _ in 0..4 {
             let long = LONG[roll(9) as usize];
@@ -1275,15 +1276,7 @@ fn the_chords_of_a_tune_have_every_note_it_rests_on() {
                 format!("(tune {})", notes.join(" "))
             })
             .collect();
-        let edit = format!(
-            "({} theme {})",
-            if plain {
-                "harmonised-in-triads"
-            } else {
-                "harmonised"
-            },
-            1 + n / 2 % 6
-        );
+        let edit = format!("({how} theme {})", 1 + n / 3 % 6);
         let page = format!(
             "(use \"rewriting\") (phrase theme (seq {})) (phrase way (chords (1 8)))
              (song t (bpm 120) (key d minor) (players (lead cello))
@@ -1304,11 +1297,16 @@ fn the_chords_of_a_tune_have_every_note_it_rests_on() {
             from += long;
         }
         assert_eq!(from, 32.0, "{way}");
+        // (Home is where it is brought, and not before.)
+        // (But for half a bar, in triads.)
+        let last = under.last().unwrap();
+        assert!(plain || last.2 != 1, "{way}");
         for k in 0..8 {
             let mut at = 0.0;
             for (d, long) in &bars[k % 4] {
                 let held = at < 2.0 && at + long >= 3.0;
-                if at == 0.0 || at == 2.0 || held {
+                // (A short one has to be there only if it was asked for closely.)
+                if (at == 0.0 || at == 2.0 || held) && (close || *long >= 1.0) {
                     // (One held over the third beat is rested on there.)
                     let heard = 4.0 * k as f64 + if at == 0.0 { at } else { 2.0 };
                     let c = under.iter().find(|c| c.0 <= heard && heard < c.1).unwrap();
