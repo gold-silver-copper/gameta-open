@@ -249,15 +249,65 @@ fn an_edit_is_heard_where_it_was_made_and_nowhere_before() {
     assert_eq!(heard(&a, second.from()), heard(&b, second.from()));
     assert_ne!(heard(&a, second.to()), heard(&b, second.to()));
     // What is written after it is the same too (a cellist who has just
-    // played something else may bow it otherwise).
-    let after = |text: &str| -> Vec<_> {
-        let events = song(name, text, books).unwrap().music.events;
-        (events.into_iter())
-            .filter(|e| e.at >= second.to())
-            .map(|e| (e.at, e.len, e.part, e.what))
-            .collect()
+    // played something else may bow it otherwise): every note of everybody;
+    // but hands that have just held another chord may come to the next ones
+    // from there. Those are the same chords, struck when they were and for as
+    // long, on whatever octaves; and by the end of the next scene they are the
+    // same hands.
+    let next = (a.chart.sections.iter()).find(|s| s.span.from() == second.to());
+    let next = next.unwrap().span.to();
+    type Same = (
+        Vec<music::Event>,
+        BTreeMap<(Q, Q, String), std::collections::BTreeSet<i32>>,
+    );
+    let after = |text: &str| -> Same {
+        let s = song(name, text, books).unwrap();
+        let by_hand = |e: &music::Event| {
+            let own = |p: &&play::Player| e.part.as_ref() == Some(&p.name);
+            let hands = s.players.iter().find(own).map(|p| p.hands);
+            e.pull == music::Pull::Chord && hands.is_some_and(|h| h != super::hands::Manner::Block)
+        };
+        let mut chords = Same::default().1;
+        let mut rest = Vec::new();
+        for e in s.music.events.iter().filter(|e| e.at >= second.to()) {
+            match e.what {
+                What::Note { pitch, .. } if by_hand(e) && e.at < next => {
+                    let who = e.part.as_deref().unwrap_or_default().to_owned();
+                    let struck = chords.entry((e.at, e.len, who)).or_default();
+                    struck.insert((pitch as i32).rem_euclid(12));
+                }
+                // (Where it is written is another line of another page.)
+                _ => rest.push(music::Event {
+                    by: s.players[0].at.clone(),
+                    light: None,
+                    line: None,
+                    ..e.clone()
+                }),
+            }
+        }
+        (rest, chords)
     };
-    assert!(after(text) == after(edit));
+    let same = |a: &str, b: &str| after(a) == after(b);
+    assert!(same(text, edit));
+    // (One chord changed after it is caught, in the next scene and later; and
+    // so is one octave of anybody's who holds none.)
+    for (was, is) in [
+        (
+            "still (choir hymn-chords)",
+            "still (choir (chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (4 1)))",
+        ),
+        (
+            "(choir (low hymn-chords))",
+            "(choir (low (chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (4 1))))",
+        ),
+        (
+            "(lead (far hymn)) (breath 1)",
+            "(lead (far (high hymn))) (breath 1)",
+        ),
+    ] {
+        assert_eq!(edit.matches(was).count(), 1, "{was}");
+        assert!(!same(text, &edit.replace(was, is)), "{is}");
+    }
 }
 
 #[test]

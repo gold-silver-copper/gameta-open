@@ -632,3 +632,94 @@ fn the_harpsichord_is_over_the_cello_and_the_organ_begins_on_its_root() {
         }
     }
 }
+
+/// Whoever holds no chords plays the scene in the middle of a song an octave
+/// lower: nobody holds a chord otherwise in a scene before it.
+#[test]
+fn an_edit_moves_no_chord_before_it() {
+    let (mut wrong, mut asked) = (Vec::new(), 0);
+    for genre in super::super::GENRES {
+        for n in 0..40 {
+            let page = super::super::page(genre, n).unwrap();
+            let s = as_written("page", &page, shelf).unwrap_or_else(|f| panic!("{f}"));
+            let (hands, lines) = (with_hands(&s), lines(&s.music));
+            let (from, to) = match &lines[..] {
+                l if l.len() < 3 => continue,
+                l => (l[l.len() / 2], l.get(l.len() / 2 + 1).copied()),
+            };
+            let mut edit = s.music.clone();
+            for e in &mut edit.events {
+                let there = e.at >= from && to.is_none_or(|t| e.at < t);
+                let holds = e
+                    .part
+                    .as_deref()
+                    .is_some_and(|w| hands.iter().any(|h| h == w));
+                if let What::Note { pitch, .. } = &mut e.what
+                    && there
+                    && !holds
+                    && *pitch >= 24.0
+                {
+                    *pitch -= 12.0;
+                }
+            }
+            if edit == s.music {
+                continue;
+            }
+            asked += 1;
+            let before = |m: &Music| -> Vec<(Q, String, i32)> {
+                let mut m = m.clone();
+                held(&mut m, &s).unwrap();
+                let own = |e: &Event| match (&e.what, &e.part) {
+                    (What::Note { pitch, .. }, Some(w)) => {
+                        Some((e.at, w.to_string(), *pitch as i32))
+                    }
+                    _ => None,
+                };
+                (m.events.iter().filter(|e| e.at < from))
+                    .filter_map(own)
+                    .collect()
+            };
+            if before(&s.music) != before(&edit) {
+                wrong.push(format!("{genre} {n}"));
+            }
+        }
+    }
+    assert!(asked > 300, "{asked}");
+    assert!(wrong.is_empty(), "{} of {asked}: {wrong:?}", wrong.len());
+}
+
+/// Where the sections of a song begin.
+fn lines(m: &Music) -> Vec<Q> {
+    let begins = |e: &&Event| matches!(e.what, What::Section { .. });
+    m.events.iter().filter(begins).map(|e| e.at).collect()
+}
+
+/// Somebody who holds chords in one scene and has the bottom in another is
+/// the bass there, whatever he does elsewhere; and one who is low in one scene
+/// is not the bass of all of them.
+#[test]
+fn who_is_the_bass_is_asked_scene_by_scene() {
+    let page = |second: &str| {
+        format!(
+            "(phrase way (chords (1 1) (6 1) (4 1) (5 1)))
+             (song t (bpm 90) (key d minor) (players (organ pipes) (lead cello))
+               (section 4 full (over way) (organ way) (lead (tune (8 8) (7 8))))
+               (section 12 full (over way) (organ (loop way)) (lead {second})))"
+        )
+    };
+    let first = |second: &str| -> Vec<(f64, i32)> {
+        let all = tones(&song("t", &page(second), shelf).unwrap().music);
+        let own = all.iter().filter(|t| t.who == "organ" && t.at < 4.0);
+        own.map(|t| (t.at, t.pitch)).collect()
+    };
+    // (A cello that goes down to the roots later on.)
+    let deep = "(loop (roots (low (low way))))";
+    assert_eq!(first("(loop (tune (8 8) (7 8)))"), first(deep));
+    let s = song("t", &page(deep), shelf).unwrap();
+    let all = tones(&s.music);
+    for t in all.iter().filter(|t| t.who == "organ" && t.at >= 4.0) {
+        let bass = |b: &&Tone| b.who == "lead" && b.at <= t.at && b.end > t.at;
+        let under = all.iter().find(bass).unwrap();
+        assert!(t.pitch > under.pitch, "{t:?} is under {under:?}");
+    }
+}
