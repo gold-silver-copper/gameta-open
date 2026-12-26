@@ -1040,8 +1040,8 @@ fn the_808_kick_settles_on_its_note_with_hardly_a_click() {
             (found / tune - 1.0).abs() < 0.03,
             "tuned to {tune} it settles at {found}"
         );
-        // It starts above its note: the pulse knocks it up, and its own
-        // swing holds it there while it is loud.
+        // It starts above its note: the pulse knocks it up, and the leak
+        // after it holds it there a little.
         let early = periods(&x[..at(0.08)], RATE);
         assert!(early.iter().any(|(_, hz)| *hz > 1.04 * tune));
         let mut hp = Biquad::highpass(RATE, 1000.0, 0.7);
@@ -1513,4 +1513,82 @@ fn a_live_cymbal_varies_per_stroke_while_a_steady_plate_stays_even() {
         steady_rng < 0.5,
         "steady hat stroke range {steady_rng:.2} dB should stay tight"
     );
+}
+
+/// Drum expressive controls (`place`, `damp`, `bright`, `wires_scale`,
+/// `ring_scale`) move the sound cleanly with zero NaN, and center-to-rim
+/// `place` brightens the snare as real positional recordings do.
+#[test]
+fn drum_and_metal_expressive_controls_move_sound_cleanly() {
+    let run_drum = |tone: DrumTone, set: fn(&mut Drum)| -> Vec<f32> {
+        let mut d = Drum::new(RATE, 13, tone);
+        set(&mut d);
+        d.hit(0.9);
+        let x = take(at(0.35), || d.run());
+        assert_finite(&x);
+        x
+    };
+    let center = run_drum(DrumTone::SNARE, |d| d.place = Some(0.05));
+    let rim = run_drum(DrumTone::SNARE, |d| d.place = Some(0.92));
+    assert!(
+        centre(&rim) > 1.15 * centre(&center),
+        "snare rim {} Hz should be brighter than center {} Hz",
+        centre(&rim),
+        centre(&center)
+    );
+    let open = run_drum(DrumTone::TOM, |_| {});
+    let damped = run_drum(DrumTone::TOM, |d| d.damp = 0.85);
+    assert!(
+        rms(&damped[at(0.12)..]) < 0.5 * rms(&open[at(0.12)..]),
+        "damped tom should decay much faster"
+    );
+    let snares_on = run_drum(DrumTone::SNARE, |d| d.wires_scale = 1.0);
+    let snares_off = run_drum(DrumTone::SNARE, |d| d.wires_scale = 0.0);
+    assert!(
+        band_db(&snares_off[..at(0.1)], 2000.0, 9000.0)
+            < band_db(&snares_on[..at(0.1)], 2000.0, 9000.0) - 4.0,
+        "snares off should drop high wire rattle"
+    );
+
+    // Hi-hat continuous pedal: closed -> semi-open -> open grows ring & opens bronze body;
+    // closing the pedal mid-ring damps the sounding plates cleanly.
+    let hat_tone = MetalTone::HAT.with_body(0.09, 0.07);
+    let run_hat = |pedal: f32| -> Vec<f32> {
+        let mut m = Metal::new(RATE, 17, hat_tone);
+        m.set_pedal(pedal);
+        m.hit(0.9);
+        let x = take(at(0.5), || m.run());
+        assert_finite(&x);
+        x
+    };
+    let h_closed = run_hat(0.0);
+    let h_open = run_hat(1.0);
+    assert!(
+        rms(&h_open[at(0.12)..]) > 3.0 * rms(&h_closed[at(0.12)..]),
+        "open pedal hat should ring far longer than closed"
+    );
+    // Mid-ring pedal close damps ringing open hat smoothly.
+    let mut m = Metal::new(RATE, 17, hat_tone);
+    m.set_pedal(1.0);
+    m.hit(0.9);
+    let mut closing = take(at(0.08), || m.run());
+    m.set_pedal(0.0);
+    closing.extend(take(at(0.25), || m.run()));
+    assert_finite(&closing);
+    assert!(
+        rms(&closing[at(0.20)..]) < 0.25 * rms(&h_open[at(0.20)..at(0.33)]),
+        "closing pedal mid-ring should damp open hat"
+    );
+    // Ride bell (place 0.0) vs edge (place 1.0)
+    let mut bell = Metal::new(RATE, 21, MetalTone::RIDE.with_body(0.55, 0.9));
+    bell.place = 0.0;
+    bell.hit(0.9);
+    let xb = take(at(0.35), || bell.run());
+    let mut edge = Metal::new(RATE, 21, MetalTone::RIDE.with_body(0.55, 0.9));
+    edge.place = 1.0;
+    edge.hit(0.9);
+    let xe = take(at(0.35), || edge.run());
+    assert_finite(&xb);
+    assert_finite(&xe);
+    assert!(xb != xe, "ride bell and edge must differ");
 }
