@@ -1153,6 +1153,22 @@ fn nobody_sits_in_two_chairs() {
     }
 }
 
+/// Dungeon synth sends for another where one cannot reach: he is hired too.
+#[test]
+fn who_stands_in_for_another_has_no_other_chair() {
+    let mut twice = Vec::new();
+    for n in 0..800 {
+        let mut who: Vec<String> = (instruments_of("dungeon synth", n).into_iter())
+            .map(|p| p.1)
+            .collect();
+        who.sort();
+        if who.windows(2).any(|w| w[0] == w[1]) {
+            twice.push(format!("{n}: {who:?}"));
+        }
+    }
+    assert!(twice.is_empty(), "{} of 800: {twice:#?}", twice.len());
+}
+
 #[test]
 fn a_take_longer_than_the_phrase_goes_round_again() {
     let s = write(4, "", "(lead (take 3 (tune (1 4))))").unwrap();
