@@ -411,6 +411,14 @@ fn until(
     Ok(())
 }
 
+/// What the engine has no more of is refused where it stands.
+pub(super) fn within(at: &Node, x: f64, (lo, hi): (f64, f64), what: &str, of: &str) -> R<()> {
+    if (lo..=hi).contains(&x) {
+        return Ok(());
+    }
+    at.fault(format!("{what} {lo} to {hi} {of}, not {x}"))
+}
+
 /// `(song name settings... music...)`
 pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((name, lines)) = x.split_first() else {
@@ -425,7 +433,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let known = l.list().and_then(|i| Some((l.head()?, i.get(1..)?)));
         match known {
             Some(("bpm", [n])) => {
-                ev.song.bpm = u32::try_from(ev.whole(n, &there)?).unwrap_or(0);
+                let bpm = ev.whole(n, &there)?;
+                within(n, bpm as f64, (20.0, 400.0), "a tempo is", "beats a minute")?;
+                ev.song.bpm = u32::try_from(bpm).unwrap_or(0);
             }
             Some(("swing", [n])) => ev.song.swing = ev.num(n, &there)?.to_f64(),
             Some(("seed", [n])) => ev.song.seed = ev.whole(n, &there)?.unsigned_abs(),
@@ -439,23 +449,27 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 (ev.song.key, ev.song.mode) = (key.rem_euclid(12), m);
                 there = changed(&there, |w| (w.key, w.mode) = (key.rem_euclid(12), m));
             }
-            Some(("hall", [secs, size])) => {
-                let (a, b) = (ev.num(secs, &there)?, ev.num(size, &there)?);
-                ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
-                ev.song.hall_damp = None;
-            }
-            Some(("hall", [secs, size, damp])) => {
-                let (a, b, c) = (
-                    ev.num(secs, &there)?,
-                    ev.num(size, &there)?,
-                    ev.num(damp, &there)?,
+            Some(("hall", [secs, size, damp @ ..])) if damp.len() < 2 => {
+                let (a, b) = (
+                    ev.num(secs, &there)?.to_f64(),
+                    ev.num(size, &there)?.to_f64(),
                 );
-                ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
-                ev.song.hall_damp = Some((c.to_f64() as f32).clamp(0.0, 1.0));
+                within(secs, a, (0.1, 30.0), "a hall dies away in", "seconds")?;
+                within(size, b, (0.1, 2.0), "a hall is", "times the usual size")?;
+                ev.song.hall = (a as f32, b as f32);
+                ev.song.hall_damp = match damp.first() {
+                    Some(c) => Some((ev.num(c, &there)?.to_f64() as f32).clamp(0.0, 1.0)),
+                    None => None,
+                };
             }
             Some(("press", [db, drive])) => {
-                let (a, b) = (ev.num(db, &there)?, ev.num(drive, &there)?);
-                ev.song.press = (a.to_f64() as f32, b.to_f64() as f32);
+                let (a, b) = (
+                    ev.num(db, &there)?.to_f64(),
+                    ev.num(drive, &there)?.to_f64(),
+                );
+                within(db, a, (-24.0, 24.0), "a song is pressed by", "dB")?;
+                within(drive, b, (0.0, 1.0), "a song is driven", "of the way")?;
+                ev.song.press = (a as f32, b as f32);
             }
             Some(("weight", [db])) => {
                 ev.song.weight = (ev.num(db, &there)?.to_f64() as f32).clamp(-6.0, 6.0);
@@ -617,8 +631,26 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         for x in values {
             v.push(ev.num(x, here)?.to_f64() as f32);
         }
+        // (What the desk has: its faders go from -96 dB to 24.)
+        let said = word.word().unwrap_or("");
+        if let (Some(at), Some(db), "level" | "room" | "echo") = (values.first(), v.first(), said) {
+            // (A level is counted from the instrument's own, whole dB in.)
+            let own = f64::from(if said == "level" {
+                out.channel.level
+            } else {
+                0.0
+            });
+            let ends = ((-96.0 - own).ceil(), (24.0 - own).floor());
+            within(
+                at,
+                f64::from(*db),
+                ends,
+                &format!("{called}'s {said} is"),
+                "dB",
+            )?;
+        }
         let c = &mut out.channel;
-        match (word.word().unwrap_or(""), &v[..]) {
+        match (said, &v[..]) {
             ("level", [db]) => c.level += *db,
             ("pan", [x]) => c.pan = x.clamp(-1.0, 1.0),
             ("wide", [x]) => c.width = x.clamp(0.0, 2.0),
@@ -746,6 +778,18 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     }
     let p = blown::WOOD_PRESETS.iter().find(|p| is(p.name))?;
     sound(Sound::Wood(*p), Kind::Lead)
+}
+
+/// How many half steps an instrument can bend a note, up or down: what its
+/// own pitch has room for.
+fn bend_reach(i: Instrument) -> f32 {
+    match i {
+        Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
+        Instrument::Sound(
+            Sound::Bars(_) | Sound::Choir(_) | Sound::Lute(_) | Sound::Nylon | Sound::Cello,
+        ) => 12.0,
+        _ => 24.0,
+    }
 }
 
 /// The catalogue's measured level of an instrument, by its own row: at a
@@ -1431,7 +1475,10 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
             d.room_low_cut = Some(240.0 + 160.0 * u);
         }
     }
-    d.space.echo = (45.0 / f64::from(song.bpm)) as f32;
+    // (Three quarters of a beat; under 23 a minute, where the engine has no
+    // echo so long, half of that.)
+    let echo = 45.0 / f64::from(song.bpm);
+    d.space.echo = if echo > 2.0 { echo / 2.0 } else { echo } as f32;
     d.master.glue_db = -13.0;
     d.master.ratio = 2.2;
     (d.master.makeup_db, d.master.drive) = song.press;
@@ -1984,6 +2031,14 @@ fn played(
         match &e.what {
             What::Note { pitch, .. } if !(0.0..128.0).contains(pitch) => {
                 return Err(Refused(format!("{}: no such note as {pitch}", e.by)));
+            }
+            What::Note { bend, .. } if bend.abs() > bend_reach(p.instrument) => {
+                return Err(Refused(format!(
+                    "{}: {} bends a note by {} half steps at most, not {bend}",
+                    e.by,
+                    p.name,
+                    bend_reach(p.instrument)
+                )));
             }
             What::Note {
                 pitch,
