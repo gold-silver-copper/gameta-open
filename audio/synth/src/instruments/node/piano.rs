@@ -60,7 +60,7 @@ crate::song::kind!(Grand {
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "pedal",
         HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "hammer",
-        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike": "where the hammer lands: -1 by the root or the end, thin, 1 further in, round",
+        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
         MUTE: Ratio = Strike(0.0, 1.0, 0.0) [Timbre] as "mute",
         SPREAD: Ratio = Strike(0.0, 8.0, 1.0) [Timbre] as "spread",
         AGE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "age",
