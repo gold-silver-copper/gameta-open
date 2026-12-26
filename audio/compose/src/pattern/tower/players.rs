@@ -580,8 +580,6 @@ impl Player for WobblePlayer {
                 mouth: (!rides.periods.is_empty()).then_some(Mouth {
                     periods: rides.periods,
                     depth: rides.depth,
-                    open: Curve::new(),
-                    struck: Vec::new(),
                 }),
                 fold: rides.fold,
                 throat: rides.throat,

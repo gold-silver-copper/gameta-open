@@ -1,88 +1,128 @@
-; Metal: one picked riff of two bars. It is written once, as the kick's
-; strokes; the guitars and the bass strike where they hear the kick, so
-; whatever is done to the drums is done to the riff.
+; Metal: one picked riff, written as cells of four sixteenths. The feet play
+; it, and the two guitars and the bass strike where they hear the feet: so an
+; edit of a cell, or of the tape the drums are on, is an edit of the wall. In
+; the breakdown the riff is taken apart: a cell goes every four bars, so that it
+; comes round sooner and sooner against a snare that does not move, till hardly
+; a riff is left; then it grows back, cell by cell, out of its own past. The
+; chords are written from the lead's tune, and the riff stands on them.
+(use "rewriting")
+(use "splicing")
 (op a-tempo () here (between 125 145))
 (op a-meter () here (pick 1 1 1 1 7/8))
 (op a-key () here
   '(key ,(pick 'e 'd 'c# 'b 'c 'f) ,(pick 'phrygian 'minor 'locrian 'phrygian 'harmonic)))
-; Four sixteenths of a picking hand.
-(op metal-cell () here (pick "x.x." "x.xx" "xxx." "x-x." "x..." "xx.x" ".xx." "x.x-" "xx.."))
-; Two bars: a cell, another, the first again and a third; then the same
-; start and a turn of its own.
-(op metal-strokes () here
-  ; (The first is struck on one, wherever else the riff goes.)
-  (let a (pick "x.x." "x.xx" "xxx." "x-x." "x..." "xx.x" "x.x-" "xx.."))
+; Four sixteenths of a picking hand, always from the first: a cell can stand
+; anywhere, and the riff still lands on one.
+(op metal-cell () here (pick "x.x." "x.xx" "xxx." "x-x." "x..." "xx.x" "x.x-" "xx.." "x..x"))
+; Two bars: a cell, another, the first again and a third; then the same start
+; and a turn of its own.
+(op metal-cells () here
+  (let a (metal-cell))
   (let b (metal-cell))
-  (let c (metal-cell))
-  (let d (metal-cell))
-  (let e (metal-cell))
-  (join a b a c "|" a b d e))
-; The lead's rhythms: quick pickups into held notes.
-(op metal-rhythms () here
-  '(rhythms (r 1.5 0.5 2 4) (r 1 1 2 4) (r 1.5 0.5 3 3) (r 2 1 1 4) (r 0.5 0.5 3 4) (r 1 0.5 0.5 6)))
-; A lead is made from where the hand is, and there are four ways it goes. `r`
-; is home, eight bars each.
-;   pedal    a note rung over and over, turns above it that climb
-;   down     from the top of the neck, a sigh said twice, home at the bottom
-;   up       a lick low down, said again, and a run that stays up there
-;   question a call that hangs in the air, the call again, and its fall
-(op metal-lead (r) here
-  (let a (scene-one-of (metal-rhythms)))
-  (let b (scene-one-of (metal-rhythms)))
-  (let k (pick 1 2 3 4))
-  (if (= k 1) (metal-pedal r a b) (if (= k 2) (metal-down r a b) (if (= k 3) (metal-up r a b) (metal-question r a b)))))
-; (The turn is quick and the home note is the one held.)
-(op metal-pedal (r a b) here
-  (let t (+ r (pick 1 2)))
-  '(tune ,@(scene-cell a t (+ t 1) t r) ,@(scene-cell a t (+ t 1) t r)
-         ,@(scene-cell b (+ t 2) (+ t 3) (+ t 2) (+ r (pick 1 2))) ,@(scene-cell a t (+ t 1) (+ r 1) r)))
-(op metal-down (r a b) here
-  (let p (+ r (pick 7 8)))
-  (let x (pick 0 1))
-  '(tune ,@(scene-cell b p (- p 1) (- p 2) (- p (pick 3 1)))
-         ,@(scene-cell a (- p 3) (- p 2) (- p (+ 3 x)) (- p 4)) ,@(scene-cell a (- p 3) (- p 2) (- p (+ 3 x)) (- p 4))
-         ,@(scene-cell b (+ r 2) (+ r 1) (+ r (pick 2 3)) r)))
-(op metal-up (r a b) here
+  '(join ,a ,b ,a ,(metal-cell) ,a ,b ,(metal-cell) ,(metal-cell)))
+; ---- The lead: four bars, long notes and quick pickups into them ----
+(op metal-bar (x y z) here
+  (let r (pick '(r 3/2 1/2 2) '(r 1 1 2) '(r 1/2 1/2 3) '(r 2 1 1) '(r 1 1/2 5/2)))
+  '(tune (,x ,(nth r 1)) (,y ,(nth r 2)) (,z ,(nth r 3))))
+(op metal-hold (x y) here (pick '(tune (,x 4)) '(tune (,x 3) (,y 1)) '(tune (,x 5/2) (,y 3/2))))
+; `r` is home. Four ways the hand goes: a note rung with turns above it; down
+; from the top of the neck; a lick that climbs, and ends higher still; a call
+; that hangs, and its fall. The second bar goes higher than the first.
+(op metal-lead () here
+  (let r (pick 1 1 3 5))
   (let x (pick 1 2))
-  (let y (pick 0 1 -1))
-  '(tune ,@(scene-cell a r (+ r x) (+ r 1) (+ r y)) ,@(scene-cell a r (+ r x) (+ r 1) (+ r y))
-         ,@(scene-cell b (+ r 2) (+ r 3) (+ r 4) (+ r (pick 2 5))) ,@(scene-cell b (+ r 4) (+ r 5) (+ r 6) (+ r 7))))
-(op metal-question (r a b) here
-  (let q (+ r (pick 4 5)))
-  (let x (pick 1 2))
-  '(tune ,@(scene-cell a r (+ r x) (+ r (+ x 1)) q) ,@(scene-cell b (- q 1) (- q 2) (- q 3) r)
-         ,@(scene-cell a r (+ r x) (+ r (+ x 1)) q) ,@(scene-cell b (+ q 1) (- q 1) (- q 2) (+ r (pick 0 1)))))
-(op themes () here
-  (let riff (metal-strokes))
-  (let a '(1 2 open))
-  (let b '(,(pick 2 6 7) 2 open))
-  (let c '(,(pick 5 6 3 7) 1 open))
-  (let d '(,(pick 2 4 7) 1 open))
-  ; (Home twice in the loop, and the loop begun where this song begins it.)
-  (let way (pick '(chords ,a ,b ,a ,c ,d) '(chords ,b ,a ,c ,d ,a) '(chords ,c ,d ,a ,b ,a)))
-  (let other '(chords (,(pick 6 4) 2 open) (,(pick 7 5) 2 open) (,(pick 3 6) 2 open) (,(pick 2 5 7) 2 open)))
-  '(phrases
-    (phrase way ,way)
-    (phrase other-way ,other)
-    (phrase theme ,(metal-lead (pick 1 3 5)))
-    (phrase other-theme ,(metal-lead (pick 2 4)))
-    (phrase deep (roots (low (low (low way)))))
-    (phrase other-deep (roots (low (low (low other-way)))))
-    (phrase tape (reel song-bpm 0.3 (lead theme)))
-    (phrase metal-alone (pulse ,riff (low (low way))))
-    ; The riff is in the feet; the hands go round it.
-    (phrase metal-groove (reel song-bpm 0.15
-      (grid (kick ,riff) (snare ,(pick "----X-------X---" "----X-------X--x" "----X--x----X---" "----X-------Xx--" "----X-----x-X---")) (hats "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------"))))
-    (phrase metal-half (reel song-bpm 0.2
-      (grid (kick ,riff) (snare ,(pick "--------X-------" "--------X------x" "--------X--x----")) (ride "x---x---x---x---"))))
-    (phrase metal-air (reel song-bpm 0.4 ,(some-air)))
-    (phrase metal-feet (reel song-bpm 0.2 (grid (kick ,riff))))
-    ; Both feet as fast as they go: the riff becomes a tremolo.
-    (phrase metal-blast (reel song-bpm 0.1
-      (grid (kick "xxxxxxxxxxxxxxxx") (snare "--X---X---X---X-") (china "X---X---X---X---"))))
-    ; Half as fast and twice as heavy, with holes to fall into.
-    (phrase metal-fall (reel song-bpm 0.35
-      (grid (kick ,(pick "X--X------X-----|X--X----X-----x-" "X-----X-X-------|X-----X----X----" "X-X-------X--X--|X-X---------X---")) (snare "--------X-------") (china "X---X---X---X---"))))))
+  (pick
+    (metal-four (metal-bar (+ r x) (+ r x 1) (+ r x)) (metal-hold (+ r x 2) (+ r x 1)) '(tune (,(+ r 1) 1) (,r 3)))
+    (metal-four (metal-bar (+ r 6) (+ r 5) (+ r 4)) (metal-hold (+ r 7) (+ r 6)) '(tune (,(+ r 1) 1) (,r 3)))
+    (metal-four (metal-bar r (+ r 1) (+ r 2)) (metal-hold (+ r 4) (+ r 3)) '(tune (,(+ r 4) 1) (,(+ r 7) 3)))
+    (metal-four (metal-bar (+ r 2) (+ r 3) (+ r 4)) (metal-hold (+ r 5) (+ r 4)) '(tune (,(+ r 1) 1) (,r 3)))))
+; What it says first it says again before it comes home.
+(op metal-four (one two end) here '(seq ,one ,two ,one ,end))
+; ---- What is done, and to what ----
+; To the riff: cells change places, or one is another's; the first stays, and
+; the riff is never again what it was till it comes home.
+(op metal-riffed () here
+  (pick '(anew (traded 2 4) (traded 3 6) (both (without 4) (said-twice 6))) '(anew (both (traded 2 7) (traded 4 5)) (traded 2 6) (traded 3 8)) '(anew (both (without 7) (said-twice 2)) (traded 3 5) (traded 2 8)) '(anew (both (without 2) (said-twice 5)) (traded 4 7) (traded 2 3))))
+; Every cell full: the riff is a tremolo and the feet are a blast.
+(op tremolo (m) here (item-by-item (vau (c k all) there "xxxx") (source m here)))
+; Its last cell gone.
+(op shorn (m) here
+  (let m (source m here))
+  (if (< (count m) 4) m (but-last m)))
+(op metal-how (first k) here (way-of '(ways (again 1/8) (roll 4 1 0) backwards (roll 3 1 0) (roll 4 0.85 0)) first k))
+(op metal-turned () here
+  (pick '(then (in-bar 2 (moved 1)) (in-bar 4 (moved 2))) '(then (in-bar 3 mirrored) (in-bar 4 (moved -2))) '(then (in-bar 2 fuller) (in-bar 3 (moved 2)))))
+(op metal-journey () here
+  (pick '(climbing 1) '(climbing -1) '(then mirrored (moved 2)) '(then replied (moved -1)) '(then (moved 3) (in-bar 3 mirrored))))
+; ---- Scenes: each is what the one scene is told to be, and then it is said ----
+; (Never the same heat twice, nor a quarter, which would be written so.)
+(op metal-hot (hot) here
+  (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+(op metal-chords (turn) here '(rewrite way (harmonised-anew theme ,turn)))
+; (Where a bar is cut short by an eighth only eights are whole bars.)
+; How it begins: the riff alone, or the feet and the tune, or all of the wall.
+(op metal-opening (long) here
+  '(s ,(pick '(rewrite scene (so ,long open ,(metal-hot 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone))))
+             '(rewrite scene (so ,long open ,(metal-hot 0.4)) (but guitars twin bass) (given (lead (loop (free theme)))))
+             '(rewrite scene (so ,long open ,(metal-hot 0.68)))) scene))
+; A verse: one guitar rings while the other picks, and the tune is said.
+(op metal-verse (nth-time long turn how) here
+  '(s ,@(if (= nth-time 1) '(e) '(e (rewrite theme (back-to motif) ,(metal-turned)) ,(metal-chords turn)))
+      (rewrite scene as-written (so ,long quiet ,(metal-hot 0.6)) (given (twin (loop rung)) (lead (loop (free theme))))
+        (doing (at 4 (rewrite break (cut-half 4 ,how))) (at 5 (rewrite picking ,(metal-riffed)))))
+      scene))
+; A blast: every cell full for four bars, and the riff slammed back in.
+(op metal-blast (hot how) here
+  '(s (rewrite scene as-written (so 8 full ,(metal-hot hot)) (given (held (loop (low way))))
+        (doing (rewrite picking tremolo) (at 2 (rewrite break (cut-half 2 ,how))) (at 5 (rewrite picking (as-before 1)))))
+      scene
+      ,@(if (= (pick 0 1 2) 1) '(s) '(s
+        (rewrite scene ,@(pick '(l) '(l longer)) (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
+        scene))))
+; The breakdown, at half the pace, and what is left of the riff by its end; and
+; the riff grown back. (A cell came off three times: it goes back by the same
+; road, `as-before`.)
+(op metal-breakdown (hands) here
+  '(s (rewrite groove (snared ,(nth hands 2)))
+      (rewrite scene as-written (so 16 full ,(metal-hot 0.88)) (doing (every 4 (rewrite picking shorn)) (breath 2)))
+      scene
+      (rewrite groove (snared ,(nth hands 1)))
+      (rewrite scene as-written (so 8 rise ,(metal-hot 0.63)) (but twin) (given (held (build 4 (loop (low way)))))
+        (doing (at 3 (rewrite picking (as-before 1))) (at 5 (rewrite picking (as-before 3))) (at 7 (rewrite picking (as-before 5)))))
+      scene))
+; Air: the guitars let ring, brass between them, the tune's bones.
+(op metal-air (long turn) here
+  '(s (rewrite theme bare) ,(metal-chords turn)
+      (rewrite scene as-written (so ,long still ,(metal-hot 0.33)) (but drums)
+        (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (held (loop (low way))) (lead (loop (free theme)))))
+      scene))
+; Two leads, a third apart, a long way from home.
+(op metal-solo (turn) here
+  '(s (rewrite theme (back-to motif) ,(metal-journey)) ,(metal-chords turn)
+      (rewrite scene as-written (so 8 quiet ,(metal-hot 0.57)) (given (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))
+        (doing (at 5 (rewrite picking ,(metal-riffed)))))
+      scene))
+; Home, in one of three ways: twice, the second lead with it the second time;
+; in one long go, both leads from the start; or slammed down to half the pace.
+(op metal-finale (turn how hands) here
+  (let two-leads '(given (lead (loop (free theme))) (held (loop (low way))) (second (loop (with (shift 2) (free theme))))))
+  (let one-lead '(given (lead (loop (free theme))) (held (loop (low way)))))
+  (let riff-home '(at 3 (rewrite picking (back-to first-picking))))
+  '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
+      ,@(pick
+        '(s (rewrite scene as-written (so 8 full 0.95) ,one-lead (doing ,riff-home (at 5 (rewrite break along)))) scene
+            (rewrite scene (so ,(pick 8 16) full 0.99) ,two-leads (doing (at 5 (rewrite break (cut-half 6 ,how))))) scene)
+        '(s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (cut-half 2 ,how))))) scene)
+        '(s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break along)))) scene
+            (rewrite groove (snared ,(nth hands 2)))
+            (rewrite scene (so ,(pick 8 16) full 0.99) (but second) (doing (at 5 (rewrite break (cut-half 6 ,how))))) scene))))
+; Its end: the riff thins out under the tune, or the guitars are left ringing.
+(op metal-ending () here
+  '(s (rewrite theme let-go)
+      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking shorn))) all-leave)
+             '(rewrite scene as-written (so 8 close ,(metal-hot 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
+      scene))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -22 -14)))
@@ -90,70 +130,66 @@
     (twin ,(hire 'scooped 'baritone 'djent 'sludge) (level ,(between 3 5)) (pan ,(pick 0.4 0.5 0.6)) (room ,(between -24 -18)))
     (bass bassgtr (level ,(between 5 7)) (room ,(between -24 -16)))
     (lead ,(hire 'lead-guitar 'picked-lead) (level 3) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-    (held ,(hire 'pipe-pad 'dark-pads 'darkpad 'trombone) (level ,(between -6 -2)) (room -6))
-    (deck tape-deck (level ,(between 1 3)) (room ,(between -12 -6)))))
-(op kit (kind how) here
-  (if (is kind 'open) (if (is how 'cold) '(loop metal-groove) (if (is how 'alone) 0 '(loop metal-feet)))
-  (if (is kind 'close) (if (is how 'ring) 0 (if (is how 'alone) 0 '(loop metal-groove)))
-  ; (A switch's blast rung like bells: its eighths change places each four bars.)
-  (if (is kind 'switch) '(loop (ring ,(between 0 9) metal-blast))
-  (if (is kind 'assault) '(loop metal-fall)
-  (if (is kind 'relief) '(loop metal-air)
-  (if (is kind 'bridge) '(loop metal-half)
-    '(loop metal-groove))))))))
-; The riff is wherever the kick is. Three hard jobs: a switch turns the riff
-; to tremolo on the blast over a bass that holds, and the lead says the theme
-; plainly over the chopped tape of it; an assault falls to half the speed, the
-; riff in its feet, no bass for four bars and then a slow one, the theme only in stabs; the finale brings the first groove home under the
-; printed theme whole, the lead answering it upside down.
-(op plays (kind how) here
-  (let riff '(pulse (struck kick (their drums)) (loop (low (low way)))))
-  (let under-riff '(pulse (struck kick (their drums)) (loop deep)))
-  (if (is kind 'relief)
-    '(lines (guitars (loop (pulse "X---------------|----------------" (low (low way)))))
-            (twin (loop (pulse "X---------------|----------------" (low (low way)))))
-            (bass (loop (pulse "X-------X-------" deep)))
-            (held (loop (low way)))
-            (lead (far (half-time theme))))
-  (if (is kind 'bridge)
-    '(lines (guitars ,riff) (twin ,riff) (bass (pulse (struck snare (their drums)) (loop deep))) (lead (loop (canon 1 -12 (half-time theme)))))
-  (if (is kind 'ride)
-    '(lines (guitars ,riff) (twin (loop (pulse "X---------------|--------X-------" (low (low way))))) (bass ,under-riff) (lead (loop (developed 8 theme))))
-  (if (is kind 'switch)
-    '(lines (guitars ,riff) (twin ,riff) (bass (loop (pulse "X---------------" deep))) (lead (loop theme)))
-  (if (is kind 'assault)
-    '(lines (guitars ,riff) (twin ,riff) (bass (enters 5 (loop (pulse "X-------------x-" deep)))))
-  (if (is kind 'finale)
-    (if (is how 'home)
-      '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop (high other-theme))) (held (loop (low way))))
-      '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (after 2 (loop (mirror theme)))) (held (loop (low way)))))
-  (if (is kind 'open)
-    (if (is how 'cold) '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff))
-    (if (is how 'alone) '(lines (guitars (loop metal-alone)) (twin (loop metal-alone)))
-    (if (is how 'feet) '(lines) '(lines (guitars ,riff) (twin ,riff)))))
-  (if (is kind 'close)
-    (if (is how 'alone) '(lines (guitars (leave 4 (loop metal-alone))) (twin (leave 4 (loop metal-alone))))
-    (if (is how 'ring) '(lines (guitars (low (low (hold 1)))) (twin (low (hold 5))))
-      '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (far (loop theme))))))
-    '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff)))))))))))
-(op cut (kind) here
-  (if (is kind 'build) '(again 1/16)
-  (if (is kind 'assault) (pick '(stutter 4) '(roll 6 0.8 0) 'backwards)
-  (if (is kind 'finale) '(again 1/8)
-    '(stutter 2)))))
-; A verse, its first switch and the relief that answers it soon; one way or
-; another to the assault, a bridge, and the theme standing over the finale.
-(op form () here
-  (let middle (pick '(s (scene ride plain ,(between 12 18)) (scene build plain ,(between 6 9)) (scene assault plain ,(between 10 14)))
-                    '(s (scene build plain ,(between 6 9)) (scene assault plain ,(between 10 14)))
-                    '(s (scene assault plain ,(between 10 14)) (scene ride plain ,(between 10 14)))))
-  '(scenes
-    (scene open ,(pick 'cold 'fade 'alone 'feet) ,(between 8 12))
-    (scene ride plain ,(between 14 20))
-    (scene switch plain ,(between 8 12))
-    (scene relief plain ,(between 10 14))
-    ,@middle
-    (scene bridge ,(pick 'back 'back 'gone) ,(between 10 14))
-    ,@(pick '(s (scene build plain ,(between 6 9))) '(s))
-    (scene finale plain ,(between 20 28))
-    (scene close ,(pick 'cut 'tape 'alone 'ring) ,(between 6 10))))
+    (second ,(hire 'lead-guitar 'picked-lead) (level 0) (pan 0.18) (room ,(between -14 -8)) (echo ,(between -26 -16)))
+    (held ,(hire 'pipe-pad 'dark-pads 'darkpad 'trombone) (level ,(between -5 -2)) (room -6))))
+(op whole-song () here
+  (let meter (a-meter))
+  (let bpm (a-tempo))
+  (let the-tune (metal-lead))
+  (let turn (pick 0 1 2))
+  (let short (if (= meter 7/8) 8 4))
+  (let first (pick 0 1 2 3 4))
+  (let climb-up '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene))
+  (let climbs (pick '(s) climb-up))
+  ; What the left hand plays, and what at half the pace.
+  (let hands (pick '(two "----X--x-x--X--x" "--x----xX--x--x-") '(two "----X-x--x--X-xx" "--x--x--X-x---xx")
+                   '(two "--x-X--x--x-X--x" "---x--x-X--x-x--") '(two "----X--xx---X-x-|--x-X--x-x--X-xx" "--x-----X--x-x-x")))
+  (let opens (pick short 8))
+  ; (Room for a climb before the first drop, if it began with four.)
+  (let sooner (if (= opens 4) climbs '(s)))
+  (let airs (pick '(s) (metal-air short turn) (metal-air 8 turn)))
+  (let blast (metal-blast 0.83 (metal-how first 2)))
+  (let verse (metal-verse 1 8 turn (metal-how first 1)))
+  (let verse-two (metal-verse 2 8 turn (metal-how first 3)))
+  ; (The first drop comes within sixteen bars, half a minute, and no more than
+  ; sixteen lie between two.)
+  ; One breakdown a song, and where it stands: late; as the first thing that
+  ; happens; or after the leads have been away.
+  (let middle (pick
+    '(s ,@verse ,@sooner ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown hands))
+    '(s ,@verse ,@sooner ,@(metal-breakdown hands) ,@blast ,@(metal-solo turn) ,@(pick airs climbs))
+    '(s ,@climbs ,@blast ,@verse ,@(pick (metal-solo turn) airs) ,@(metal-breakdown hands))
+    '(s ,@verse ,@sooner ,@blast ,@(metal-solo turn) ,@airs ,@(metal-breakdown hands))
+    '(s ,@climbs ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown hands) ,@(metal-solo turn))
+    '(s ,@verse ,@(metal-breakdown hands) ,@(metal-solo turn) ,@blast ,@airs)
+    '(s ,@climbs ,@blast ,@(metal-breakdown hands) ,@verse-two ,@(metal-blast 0.86 (metal-how first 4)))))
+  '(page
+    (use "scene")
+    (use "editor")
+    (use "rewriting")
+    (use "splicing")
+    (use "world-metal")
+    (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
+    (phrase motif ,the-tune)
+    (phrase theme motif)
+    ; The riff, a cell at a time. The feet play it; the guitars and the bass
+    ; are wherever the feet are heard.
+    (phrase first-picking ,(metal-cells))
+    (phrase picking first-picking)
+    (phrase groove
+      (grid (kick picking) (snare ,(nth hands 1))
+        (,(pick 'hats 'ride 'china) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "--x---x---x---x-")) (crash "X---------------|----------------|----------------|----------------")))
+    (phrase riff (pulse (struck kick (their drums)) (loop (fifths (low (low way))))))
+    (phrase riff-below (pulse (struck kick (their drums)) (loop (roots (low (low (low way)))))))
+    (phrase riff-alone (build 4 (pulse picking (fifths (low (low way))))))
+    (phrase rung (pulse "X---------------" (fifths (low (low way)))))
+    (phrase break (spliced (reel ,bpm 0.15 (drums groove)) ,@(scene-uncut)))
+    (phrase climb (closing (laps 1 1/2 1/4) break))
+    ; The one scene of this song.
+    (phrase scene (section 8 quiet 0.6 (over way) (drums (loop break)) (guitars (loop riff)) (twin (loop riff)) (bass (loop riff-below))))
+    (song ,(a-name)
+      ,@(scene-setting bpm meter (between 50 54))
+      ,@(metal-opening opens)
+      ,@middle
+      ,@(metal-finale turn (metal-how first 5) hands)
+      ,@(metal-ending))))

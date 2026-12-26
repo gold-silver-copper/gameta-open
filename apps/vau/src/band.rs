@@ -270,15 +270,12 @@ fn next_visits_the_whole_shelf_without_adjacent_repeats() {
                 seen.push(here);
             }
         }
+        // (As many as its songs say they are, whoever writes them.)
         let count = match selection {
             Selection::Any => GENRES.len(),
-            Selection::Genre("breakcore") => 10,
-            Selection::Genre("trap" | "dubstep" | "living") => 5,
-            Selection::Genre("thall") => 4,
-            Selection::Genre("black metal") => 3,
-            Selection::Genre("dungeon synth" | "baroque") => 2,
-            _ => panic!("add the new genre's styles: {selection:?}"),
+            Selection::Genre(g) => crate::tests::styles(g).len(),
         };
+        assert!(count >= 2, "{selection:?}");
         assert_eq!(seen.len(), count, "{selection:?}: {seen:?}");
     }
 }

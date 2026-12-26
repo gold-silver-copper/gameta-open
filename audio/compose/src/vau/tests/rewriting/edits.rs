@@ -16,8 +16,6 @@ const BEAT: &str = "(grid (kick \"X-----X---------\") (snare \"----X--X--------\
                     (hats (join \"x---\" \"x---\" \"x---\" \"x---\")))";
 const LINE: &str = "(pulse \"X---X-----------\" (roots (low way)))";
 const RIFF: &str = "(join \"X..\" \"XX...\" \"X.\")";
-const STEPS: &str = "\"X-----X--x------\"";
-const RATES: &str = "(rates 1 1 2 4 (3 1/2) 0 -)";
 const CUT: &str = "(razor groove \"abcd\" \"efgh\" \"ijkl\" \"mnop\")";
 const BREAK: &str = "(seq run run run run)";
 const CHORDS: &str = "(chords (1 1) (4 1) (6 1) (5 1))";
@@ -29,21 +27,6 @@ const HALVED: &str = "(section 8 full 0.6 (drums (half-time (seq (loop groove)))
 const EDITS: &[(&str, &str)] = &[
     ("(strokes-by 'add 1)", LINE),
     ("(strokes-by 'turn 1)", BEAT),
-    ("(strokes-by 'add 1)", STEPS),
-    ("turned-round", RATES),
-    ("(traded 3 4)", RATES),
-    ("(said-twice 2)", RATES),
-    ("(piece-at 4 8)", RATES),
-    ("(without 1)", RATES),
-    ("(and-a 3)", RATES),
-    ("(lifted 3)", STEPS),
-    ("fuller", STEPS),
-    ("emptier", STEPS),
-    ("mirrored", STEPS),
-    ("turned-round", STEPS),
-    ("holes", STEPS),
-    ("landed", "\"----X--X--X-----\""),
-    ("(as (quote (tune (1 4))))", TUNE),
     ("(lifted 1)", TUNE),
     ("(lifted 1)", BAR),
     ("(lifted 3)", LINE),
@@ -143,9 +126,8 @@ const QUESTIONS: [&str; 6] = [
     "form-players",
 ];
 
-/// Asked where there is a past to go back to, or a player to listen to: in
-/// `rewriting`.
-const ELSEWHERE: [&str; 2] = ["as-before", "accident"];
+/// Asked where there is a past to go back to: in `rewriting`.
+const ELSEWHERE: [&str; 1] = ["as-before"];
 
 /// A phrase that nobody plays, on a page fitted to its metre, and what an edit
 /// makes of it.

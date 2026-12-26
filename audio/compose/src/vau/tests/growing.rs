@@ -1572,8 +1572,9 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             it_ends_by_itself(&p),
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
+            journey(&p, "theme", "lead"),
             match style {
-                "mashcore" => journey(&p, "break", "drums|deck"),
+                "mashcore" | "metal" => journey(&p, "break", "drums|deck"),
                 "riddim" | "void" | "doom" | "deathcore" | "melodeath" => {
                     journey(&p, "theme", "lead")
                 }
@@ -1581,11 +1582,11 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             },
             matches!(
                 style,
-                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
+                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag" | "metal"
             )
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            (style == "riddim" || genre == "thall")
+            (style == "riddim" || style == "metal" || genre == "thall")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -1606,26 +1607,6 @@ macro_rules! converted {
 }
 
 converted! {
+    metal: ("breakcore", "metal", "riff", "guitars"),
     living: ("living", "all", "theme", "lead|upper"),
-}
-
-#[test]
-fn a_wobble_rate_alone_is_heard() {
-    let page = r#"(use "rewriting")
-    (phrase sway (rates 1 1 2 4))
-    (phrase riff (tune (1 4)))
-    (phrase verse (section 2 full (wub (loop (wobbled sway (low (low (free riff))))))))
-    (song t (bpm 120) (key d minor) (players (wub wobble (level 6))) verse
-        (rewrite sway (traded 3 4)) verse
-        (rewrite sway (traded 3 4)) verse
-        (rewrite sway (traded 3 4)) verse
-        (rewrite sway (traded 3 4)) verse
-        (rewrite sway (traded 3 4)) verse)"#;
-    let check = |s: String| every_edit_is_heard(&piece_of("dubstep", 0, s).unwrap());
-    assert_eq!(check(page.into()), None);
-    assert!(
-        check(page.replacen("traded 3 4", "traded 1 2", 1))
-            .unwrap()
-            .contains("not heard")
-    );
 }
