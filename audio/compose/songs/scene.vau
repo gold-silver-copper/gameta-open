@@ -347,3 +347,14 @@
   (let lands (if (= k (count parts)) 0 (* (- 1 (scene-hot one)) (scene-hot (nth parts (+ k 1))))))
   '(section ,(nth one 3) ,(scene-role kind how) ,(scene-warmth kind how d) (over way)
      ,@(edits-of kind how d (scene-nth parts k kind)) ,@(scene-edge lands lines) ,@lines))
+; A form that comes out short has another ride and another drop before its
+; bridge (or its finale), of the kind its first was not.
+(op scene-grown (parts bar-secs) here
+  (if (< (* bar-secs (scene-all-bars parts 1)) 100) (scene-grown (scene-longer parts (scene-before parts 1)) bar-secs) parts))
+(op scene-all-bars (parts k) here (if (< (count parts) k) 0 (+ (eval (nth (nth parts k) 3) here) (scene-all-bars parts (+ k 1)))))
+(op scene-before (parts k) here (if (+ (is (nth (nth parts k) 1) 'bridge) (is (nth (nth parts k) 1) 'finale)) k (scene-before parts (+ k 1))))
+(op scene-longer (parts from) here
+  (item-by-item (vau (one k n) there
+    (if (= k from) '(several (s ride again 8) (s ,(if (scene-first-is parts 1 'switch) 'assault 'switch) at-once 8) ,one) one)) parts))
+(op scene-first-is (parts k kind) here
+  (if (scene-hard (nth parts k)) (is (nth (nth parts k) 1) kind) (scene-first-is parts (+ k 1) kind)))
