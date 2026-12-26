@@ -221,7 +221,7 @@ const WOOD: [(f32, f32, f32); 26] = [
     (2_130.0, 0.11, 16.79),
 ];
 /// How hard the hammers knock the wood.
-const WOODEN: f32 = 0.0072;
+const WOODEN: f32 = 0.0100;
 /// And by the note, against its strings: a small hammer knocks less.
 const KNOCKS: [(f32, f32); 5] = [
     (36.0, 1.6),
@@ -246,8 +246,8 @@ const RINGS: [(f32, f32); 8] = [
     (108.0, 2.5),
 ];
 const PROMPT: [(f32, f32); 8] = [
-    (21.0, 3.6),
-    (36.0, 3.8),
+    (21.0, 2.6),
+    (36.0, 2.9),
     (48.0, 5.2),
     (60.0, 4.2),
     (72.0, 3.4),
@@ -271,7 +271,7 @@ const DIRECT: (f32, f32) = (3.2, 6500.0);
 const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
 const VOICED: [(f32, f32); 8] = [
-    (24.0, 3.7),
+    (24.0, 2.8),
     (36.0, 2.5),
     (48.0, 1.35),
     (60.0, 0.95),
@@ -284,7 +284,7 @@ const VOICED: [(f32, f32); 8] = [
 /// (Hz), how fast it dies (seconds).
 const THUMP: (f32, f32, f32) = (4.5, 220.0, 0.012);
 /// The whole instrument's loudness.
-const GAIN: f32 = 0.0140;
+const GAIN: f32 = 0.0106;
 
 /// What a key asked of [`Piano::play`] came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -737,7 +737,7 @@ impl Piano {
         let apart = blow.spread * (1.0 + 0.7 * blow.age.min(0.0));
         let spread = match one {
             true => 0.3,
-            false => 0.3 + 0.8 * own(id, 0, 11),
+            false => 0.15 + 0.4 * own(id, 0, 11),
         } * apart
             + WORN.1 * worn * own(id, 2, 11);
         let open = along(&RINGS, note) as f32;
@@ -747,7 +747,7 @@ impl Piano {
         for j in 0..count {
             let place = j as f32 - 0.5 * (count as f32 - 1.0);
             let cents = place * spread / (count as f32 - 1.0).max(1.0)
-                + 0.15 * apart * (own(id, j as u32, 5) - 0.5);
+                + 0.08 * apart * (own(id, j as u32, 5) - 0.5);
             let freq = f * (cents / 1200.0).exp2();
             if let (Some(string), Some(slot)) = (key.strings.get_mut(j), key.freq.get_mut(j)) {
                 *slot = freq;
