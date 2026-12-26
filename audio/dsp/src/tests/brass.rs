@@ -35,6 +35,18 @@ fn cents(x: &[f32], near: f32) -> f32 {
     super::cents_within(x, near, 0.75, 1.33)
 }
 
+/// A held note of a player whose breath and lips never drift: what is left
+/// is the instrument's own.
+fn still(patch: BrassPatch, n: f32, vel: f32, seconds: f32) -> Vec<f32> {
+    let mut b = Brass::new(R, patch, 7);
+    b.turn(BrassTurns {
+        unsteady: 0.0,
+        ..BrassTurns::default()
+    });
+    b.play(Breath::Long, hz(n), vel, (seconds * R) as u64);
+    take((seconds * R) as usize, || b.run())
+}
+
 /// The notes of a patch's range, every `step`th.
 fn notes(patch: &BrassPatch, step: usize) -> impl Iterator<Item = f32> {
     let (low, top) = patch.range();
@@ -197,21 +209,18 @@ fn a_note_is_its_tubes_harmonics() {
     for (name, patch) in FAMILY {
         let (low, top) = patch.range();
         for n in [low + 3.0, (low + top) / 2.0, top - 3.0] {
-            let x = note(patch, Breath::Long, n.round(), 0.7, 1.0, 1.0);
+            let x = still(patch, n.round(), 0.7, 1.0);
             let s = span(&x, 0.5, 1.0);
             let f = loudest(s, R, hz(n.round()) * 0.97, hz(n.round()) * 1.03);
-            // All but a tenth of it at the most (the hiss of the breath, and
-            // that no player is still) is at whole multiples of the note.
+            // Played dead still, all but a hundredth of it (the hiss of the
+            // breath) is at whole multiples of the note.
             let count = ((0.45 * R / f) as usize).min(60);
             let harmonics: f32 = (1..=count)
                 .map(|k| 0.5 * tone(s, R, f * k as f32).powi(2))
                 .sum();
             let whole = rms(s).powi(2);
-            // (By this same sum the recorded notes of Iowa's horn and
-            // trombone from C3 up hold 0.80 to 0.97 at the median: a player
-            // breathes and is never quite still. Ours was asked for 0.97.)
             assert!(
-                harmonics > 0.9 * whole && harmonics < 0.9999 * whole,
+                harmonics > 0.97 * whole,
                 "{name} note {n}: {} of it is harmonics",
                 harmonics / whole
             );
@@ -616,7 +625,7 @@ fn what_is_heard_is_what_the_bell_lets_out() {
     for (name, patch) in FAMILY {
         let low = patch.range().0;
         for (n, vel) in [(low + 1.0, 1.0), (low + 12.0, 1.0), (low + 12.0, 0.3)] {
-            let x = note(patch, Breath::Long, n, vel, 1.5, 1.5);
+            let x = still(patch, n, vel, 1.5);
             let s = span(&x, 0.5, 1.5);
             let f = loudest(s, R, hz(n) * 0.97, hz(n) * 1.03);
             let whole = rms(s);
@@ -630,7 +639,7 @@ fn what_is_heard_is_what_the_bell_lets_out() {
                 .map(|k| 0.5 * tone(s, R, f * k as f32).powi(2))
                 .sum();
             assert!(
-                harmonics > 0.9 * whole * whole,
+                harmonics > 0.97 * whole * whole,
                 "{name} note {n} at {vel}: {} of it is harmonics",
                 harmonics / (whole * whole)
             );
@@ -996,6 +1005,24 @@ fn vibrato_asked_for_rocks_a_plain_note() {
             "{name}: half as quick again, {} cents at 7.5 a second, {} at 5",
             near(&quick, 7.5),
             near(&quick, 5.0)
+        );
+    }
+}
+
+/// As recorded (Iowa's horn, mf and ff, some thirty notes at each): a horn
+/// played middling has one to five hundredths of its power over 1 kHz, and
+/// blown hard several times that.
+#[test]
+fn a_horn_is_dark_until_it_is_blown_hard() {
+    for n in [50.0, 58.0, 65.0] {
+        let over = |vel: f32| {
+            let x = note(BrassPatch::HORN, Breath::Long, n, vel, 1.5, 1.5);
+            spectrum(span(&x, 0.5, 1.25), R, 1000.0).1
+        };
+        let (middling, hard) = (over(0.5), over(1.0));
+        assert!(
+            middling > 0.003 && middling < 0.1 && hard > 0.03 && hard > 2.0 * middling,
+            "note {n}: {middling} of it over 1 kHz, {hard} blown hard"
         );
     }
 }

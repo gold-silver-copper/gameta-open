@@ -150,6 +150,9 @@ pub struct Patch {
     /// How late in its loudness it brightens: the power of a note's force
     /// that its lips' freedom goes by (1 evenly; 3 hardly before forte).
     pub late: f32,
+    /// How hard the tongue's stroke sets the lips going, as a share of what
+    /// swings them as wide as they are held apart: what a note speaks by.
+    pub struck: f32,
     /// How exactly the lips are held: the sharpness of their resonance
     /// on the tube's first resonance (on the fourth, twice that).
     pub exact: f32,
@@ -190,6 +193,7 @@ impl Patch {
         throat: (0.001_83, 0.0117),
         lips: (0.012, (6.0, 9.0), 1.5),
         late: 1.0,
+        struck: 0.7,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9000.0),
@@ -212,6 +216,7 @@ impl Patch {
         throat: (0.0033, 0.02),
         lips: (0.018, (2.9, 23.6), 1.26),
         late: 1.0,
+        struck: 0.7,
         exact: 11.0,
         over: 0.4,
         breath: (1000.0, 11400.0),
@@ -232,6 +237,7 @@ impl Patch {
         throat: (0.0023, 0.0112),
         lips: (0.011, (4.0, 6.7), 1.94),
         late: 2.56,
+        struck: 0.7,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9300.0),
@@ -255,6 +261,7 @@ impl Patch {
         throat: (0.0041, 0.0233),
         lips: (0.028, (6.0, 9.0), 1.5),
         late: 1.0,
+        struck: 0.7,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9000.0),
@@ -1704,7 +1711,11 @@ impl Brass {
         (p.sliding, p.mode, p.round) = (0, mode, tube.round);
         // (The tongue's stroke sets the lips going, as hard as it is.)
         // (A rip is let slip in, not struck.)
-        let struck = if breath == Breath::Rip { 0.0 } else { 0.7 };
+        let struck = if breath == Breath::Rip {
+            0.0
+        } else {
+            patch.struck
+        };
         p.v += struck * horn.turns.tongue * p.apart * TAU * set;
         // A note tongued on lips that are still blowing: the tongue
         // shuts the breath off first, for a hundredth of a second.
