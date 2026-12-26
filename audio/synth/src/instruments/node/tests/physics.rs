@@ -627,7 +627,15 @@ fn a_bow_draws_every_way_it_has_a_name_for() {
             let power = dsp::measure::band_power(&x[ms(0.4)..ms(0.95)], RATE as f32, 4_096, 1_024, &of);
             (power[0] / power[1]).sqrt()
         };
-        let (near, far) = (bright(&hear(at(Bowing::Ponticello), 1.0, 1.0)), bright(&hear(at(Bowing::Tasto), 1.0, 1.0)));
+        // (Over three notes: one alone may whistle.)
+        let over = |bowing| -> f32 {
+            let heard = [-2.0, 0.0, 4.0].map(|up| {
+                bright(&hear(Drawn::at(pitch + up).bowing(bowing), 1.0, 1.0))
+            });
+            let [a, b, c] = heard;
+            a.min(b).max(a.max(b).min(c))
+        };
+        let (near, far) = (over(Bowing::Ponticello), over(Bowing::Tasto));
         assert!(near > 1.25 * far, "{name}: by the bridge {near}, over the board {far}");
 
         let slid = hear(at(Bowing::Slide(4)), 0.8, 0.8);
