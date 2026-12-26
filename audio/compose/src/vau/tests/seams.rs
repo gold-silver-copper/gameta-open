@@ -455,6 +455,47 @@ fn a_seam_is_a_phrase_and_can_be_rewritten() {
     assert!(early("drums", 16.0) == 0 && early("bass", 16.0) > 0);
 }
 
+/// What goes round `until` it is long enough has a seam at its end, to its own
+/// beginning: when it goes round no more, that seam and what was rewritten for
+/// the scene that is not said are not done either.
+#[test]
+fn a_seam_to_a_scene_that_is_not_said_is_not_there() {
+    let of = |last: &str| {
+        let round = format!("(until 24 bars drop calm (rewrite theme (moved 1)) {last})");
+        let text = page("", "").replace("\n calm)", &format!("\n calm {round} drop)"));
+        sung(&text)
+    };
+    let (plain, with) = (of(""), of("(seam calm drop (already 2 drums))"));
+    assert_eq!(plain.versions, with.versions);
+    assert_eq!(edges(&plain), edges(&with));
+    // It is heard at the end of each round but the last.
+    let early = |s: &play::Song| -> Vec<bool> {
+        let drums = |t: &f64| {
+            let own = |e: &&Event| e.part.as_deref() == Some("drums");
+            let mut at = s.music.events.iter().filter(own).map(|e| e.at.to_f64());
+            at.any(|x| x >= t - 0.55 && x < t - 0.01)
+        };
+        let lines = edges(s);
+        let calm = |k: &usize| lines[k + 1] - lines[*k] == 4.0;
+        ((0..lines.len() - 1).filter(calm))
+            .map(|k| drums(&lines[k + 1]))
+            .collect()
+    };
+    assert!(early(&plain).iter().all(|x| !x), "{:?}", early(&plain));
+    let heard = early(&with);
+    assert!(heard.contains(&true), "{heard:?}");
+    assert_eq!(heard.last(), Some(&false), "{heard:?}");
+    // One that stands before it goes to its first scene, if that is said or not.
+    let before = |n: u32| {
+        let round = format!("(seam calm drop (already 2 drums)) (until {n} bars drop calm) drop)");
+        sung(&page("", "").replace("\n calm)", &format!("\n calm {round}")))
+    };
+    assert!(before(24).music.len.0 > before(1).music.len.0);
+    for n in [1, 24] {
+        assert_eq!(early(&before(n)).get(1), Some(&true), "{n}");
+    }
+}
+
 #[test]
 fn a_seam_after_the_last_scene_is_refused() {
     let text = page("", "").replace("\n calm)", "\n calm (seam calm drop (stop-short 1)))");
@@ -532,18 +573,32 @@ fn lines(text: &str) -> Vec<String> {
     let trees = read::read("page", text).unwrap();
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
     let own = song.list().unwrap().iter().skip(2);
-    own.map(ToString::to_string).collect()
+    // (Of what goes round, once round.)
+    let round = |l: &read::Node| match (l.head(), l.list()) {
+        (Some("until"), Some([_, _, _, lines @ ..])) => lines.to_vec(),
+        _ => vec![l.clone()],
+    };
+    own.flat_map(round).map(|l| l.to_string()).collect()
 }
 
 /// Its seams, each by its ways alone, and the empty text where two scenes have
-/// none between them.
+/// none between them. (A bar of nobody is between two scenes, and says so.)
 fn ways(text: &str) -> Vec<String> {
     let (mut out, mut seam, mut scenes) = (Vec::new(), String::new(), 0);
+    let mut hung = false;
     for l in lines(text) {
         if l.starts_with("(seam ") {
+            // (One at the end of what goes round goes to its beginning.)
+            if !seam.is_empty() {
+                out.push(std::mem::take(&mut seam));
+            }
             seam = l.splitn(4, ' ').nth(3).unwrap_or_default().to_owned();
+        } else if l == "hanging" {
+            hung = true;
         } else if !l.starts_with('(') {
-            if scenes > 0 {
+            if std::mem::take(&mut hung) {
+                out.push(format!("(nobody before {l})"));
+            } else if scenes > 0 {
                 out.push(std::mem::take(&mut seam));
             }
             scenes += 1;
@@ -646,32 +701,28 @@ fn each_is_heard(text: &str) -> Result<(), String> {
             break;
         };
         let mut others = vec![(other, said.clone())];
-        let inner = &said[1..said.len() - 1];
-        let ways = lists(inner);
-        if ways.len() > 1 {
-            // (And each of its ways by itself: the seam as it is, but for that.)
-            let seams: Vec<&str> = lists(text)
-                .into_iter()
-                .find(|l| l.starts_with("(song "))
-                .map(|song| lists(&song[1..song.len() - 1]))
-                .unwrap_or_default();
-            let mut seams = seams.into_iter().filter(|l| l.starts_with("(seam "));
-            let whole = seams.nth(k).unwrap_or_default();
-            for way in lists(&whole[1..whole.len() - 1]) {
-                let less = whole.replacen(way, "", 1);
-                others.push((text.replacen(whole, &less, 1), format!("{way} in {said}")));
-            }
+        // (And each of its ways by itself: the seam as it is, but for that.)
+        let at = text.match_indices("(seam ").nth(k).unwrap().0;
+        let whole = lists(&text[at..])[0];
+        let ways = lists(&whole[1..whole.len() - 1]);
+        for way in ways.iter().filter(|_| ways.len() > 1) {
+            let less = text[at..].replacen(way, "", 1);
+            others.push((format!("{}{less}", &text[..at]), format!("{way} in {said}")));
         }
         for (other, said) in others {
             let plain = written(&other).map_err(|e| e.to_string())?;
-            let Some((a, b)) = apart(&plain, &s) else {
+            if apart(&plain, &s).is_none() {
                 wrong.push(format!("{said} is not heard"));
                 continue;
-            };
-            let near =
-                |t: &&f64| a >= **t - 2.1 && a <= **t + 0.05 && b >= **t - 1.1 && b <= **t + 2.1;
-            if !lines.iter().any(|t| near(&t)) {
-                wrong.push(format!("{said} is heard from {a} to {b}"));
+            }
+            // (One that goes round is heard at a line each time.)
+            let (with, bare) = (heard(&s), heard(&plain));
+            let near = |at: f64| (lines.iter()).any(|t| at >= t - 2.1 && at <= t + 2.1);
+            let far = (with.symmetric_difference(&bare))
+                .map(|x| x.0 as f64 / 768.0)
+                .find(|at| !near(*at));
+            if let Some(at) = far {
+                wrong.push(format!("{said} is heard at {at}"));
             }
         }
     }
@@ -818,6 +869,12 @@ macro_rules! joined {
 joined! {
     iron: ("living", "iron"),
     night: ("living", "night"),
+    razor: ("living", "razor"),
+    weight: ("living", "weight"),
+    tide: ("living", "tide"),
+    hammer: ("living", "hammer"),
+    engine: ("living", "engine"),
+    stumble: ("living", "stumble"),
     atlanta: ("trap", "atlanta"),
     ukdrill: ("trap", "ukdrill"),
     phonk: ("trap", "phonk"),

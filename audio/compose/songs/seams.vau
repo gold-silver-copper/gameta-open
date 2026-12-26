@@ -150,11 +150,16 @@
      ,(item-by-item (vau (x k all) there
          (let i (place-of k found 1))
          (if (< i 2) x (seam-to i found scenes lines ways-for (+ from-where i)))) lines)))
-; Its phrases that are sections, after one that is nobody's.
+; Its phrases that are sections, or another name of one, after one that is
+; nobody's.
 (op the-scenes (page) here
   (item-by-item (vau (p k all) there
       (if (= k 1) '(phrase nobody (section 1 still))
-        (if (if (count p) (is (called p) 'phrase) 0) (if (is (called-if (nth p 2)) 'section) p '(none)) '(none)))) '(scenes first ,@page)))
+        (if (if (count p) (is (called p) 'phrase) 0) (if (is (called-if (nth p 2)) 'section) p (named-again p page)) '(none)))) '(scenes first ,@page)))
+(op named-again (p page) here
+  (item-by-item (vau (q k all) there
+      (if (if (= k 1) 0 (if (count q) (* (is (called q) 'phrase) (is (nth q 1) (nth p 2)) (is (called-if (nth q 2)) 'section)) 0))
+        '(phrase ,(nth p 1) ,(nth q 2)) '(none))) '(several first ,@page)))
 (op called-if (x) here (if (count x) (called x) x))
 (op scene-is (x scenes k) here
   (if (count x) 0 (if (< (count scenes) k) 0 (if (is (nth (nth scenes k) 1) x) k (scene-is x scenes (+ k 1))))))

@@ -374,7 +374,7 @@ fn line(
 /// a song, sections and rewritings, one after another and round again until
 /// the song is that long, as near as its sections come: each is measured as
 /// what is rewritten before it makes it, and if it is not said, nor is that
-/// done. `(the along here)`
+/// done, and no seam goes to it. `(the along here)`
 /// is how far it has got (0..1), `(the pass here)` how often round.
 fn until(
     ev: &mut Eval,
@@ -406,6 +406,8 @@ fn until(
         });
     };
     let mut tried = Tried::default();
+    // (What stands between the last section said and the next, and goes with it.)
+    let mut seam = ev.seam.clone();
     for pass in 0.. {
         let from = music.len.0;
         for (k, l) in lines.iter().enumerate() {
@@ -418,6 +420,7 @@ fn until(
             let bars = scene_of(l, there).and_then(|s| s.1);
             if over(now, bars) {
                 tried.undone(ev, there);
+                ev.seam = seam;
                 *there = changed(there, |w| (w.along, w.pass) = (1.0, 0));
                 return Ok(());
             }
@@ -431,7 +434,9 @@ fn until(
                 following => following.map(|s| s.0).unwrap_or_default(),
             };
             line(ev, l, &then, there, music, rounds)?;
-            tried = Tried::default();
+            if music.len.0 > now {
+                (tried, seam) = (Tried::default(), None);
+            }
         }
         if music.len.0 <= from {
             return call.fault("this never gets any longer: it has no section");

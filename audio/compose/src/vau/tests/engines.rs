@@ -73,7 +73,9 @@ fn a_page_of_forty_lines_is_a_whole_song() {
     for kind in KINDS {
         let (mut most, mut all, mut long) = (0, 0, Vec::new());
         for (n, p) in each(kind) {
-            let lines = p.page.lines().filter(|l| !l.is_empty()).count();
+            // (And a line more for every seam.)
+            let own = |l: &&str| !l.is_empty() && !l.trim_start().starts_with("(seam ");
+            let lines = p.page.lines().filter(own).count();
             (most, all) = (most.max(lines), all + lines);
             let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
             long.push(seconds as i64);
