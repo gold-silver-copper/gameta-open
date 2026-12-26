@@ -80,7 +80,7 @@ pub const GUITAR: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "distorted strings, tight and bright: the plain riff sound",
     patch: GuitarPatch {
-        touch: 31.0,
+        touch: 38.0,
         bright: 0.55,
         ring: 8.0,
         palm: 0.2,
@@ -118,7 +118,7 @@ pub const EIGHT_STRING: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "low and huge, double-tracked left and right, chugs stop dead",
     patch: GuitarPatch {
-        touch: 38.0,
+        touch: 42.0,
         bright: 0.55,
         ring: 9.0,
         palm: 0.22,
@@ -291,8 +291,10 @@ pub const BASSGTR: GuitarPreset = GuitarPreset {
     says: "a picked electric bass, full, its amp growling when dug in",
     patch: GuitarPatch {
         bright: 0.5,
-        // (A bass's pickup: well up from the bridge.)
-        place: 0.16,
+        // (Not held against a real bass yet: its pick and its pickup's
+        // place as they were.)
+        place: 0.14,
+        slip: 0.0,
         ring: 2.2,
         palm: 0.15,
         mute: 1200.0,

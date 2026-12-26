@@ -422,14 +422,22 @@ impl KsString {
     /// slides off it in a time, 60 us off a hard tip, twice that for every
     /// 0.35 of hardness less, and what is quicker than that is rounded off
     /// the wave (12 dB an octave from some 1.3 kHz for a middling pick).
+    /// `slow` is times that (1: a guitar pick; 0: at once).
     /// `lain`: the pick has lain on the string first ([`KsString::brush`]),
     /// so what it left of the old wave rings on under the new one.
     /// (The times are fitted. At 2 to 4 kHz a string let go at once has 14
     /// dB less than the whole; low mutes of three players' electrics, on
     /// the direct signal, 38 to 51; a mixed bag of playing 15 to 50.)
-    pub fn plectrum(&mut self, amp: f32, position: f32, hardness: f32, lain: bool) {
+    pub fn plectrum(
+        &mut self,
+        amp: f32,
+        position: f32,
+        hardness: f32,
+        slow: f32,
+        lain: bool,
+    ) {
         let hard = crate::unit(hardness);
-        let slip = 60e-6 * 2f32.powf((1.0 - hard) / 0.35);
+        let slip = slow * 60e-6 * 2f32.powf((1.0 - hard) / 0.35);
         let keep = if lain { 1.0 } else { dragged(hard) };
         self.let_go(amp, position, hardness, slip, keep);
     }
@@ -499,7 +507,10 @@ impl KsString {
         let start = (self.whole - n) / 2;
         for i in 0..n {
             let ago = start + i;
-            let wave = (TAU * (i as f32 + 0.5) / n as f32).sin();
+            // (Flesh: it comes on and off as softly as it moves. 1.54 gives
+            // back the peak that takes.)
+            let at = (i as f32 + 0.5) / n as f32;
+            let wave = 1.54 * (TAU * at).sin() * (PI * at).sin().powi(2);
             self.ring.put(ago, self.ring.back(ago) + amplitude * wave);
         }
         self.follow = self.follow.max(amplitude.abs());

@@ -958,12 +958,12 @@ fn a_plectrum_slips_off_and_a_soft_one_slower() {
         };
         let pulse = tops(&|s| s.pulse(1.0, 0.1, 0.9));
         let [hard, soft] =
-            [0.9, 0.4].map(|h| tops(&move |s: &mut KsString| s.plectrum(1.0, 0.1, h, false)));
+            [0.9, 0.4].map(|h| tops(&move |s: &mut KsString| s.plectrum(1.0, 0.1, h, 1.0, false)));
         assert!(hard < 0.8 * pulse && soft < 0.6 * hard, "{pulse} {hard} {soft}");
     }
     // Nonsense is no NaN.
     let mut string = KsString::new(RATE, 40.0, 100.0, 1.0, 0.5, 1);
-    string.plectrum(1.0, f32::NAN, f32::NAN, false);
+    string.plectrum(1.0, f32::NAN, f32::NAN, 1.0, false);
     assert_finite(&take(1000, || string.run(0.0)));
 }
 
@@ -1252,7 +1252,9 @@ fn a_hard_note_on_a_leads_hand_rises_into_it() {
             }
         }
         let (l, _) = play(&mut guitar, 1_200);
-        loudest(&l, RATE, 700.0, 2_000.0)
+        // (Not its second partial, but an octave up when it is pushed one.)
+        let high = if push > 0.0 { 2_000.0 } else { 1_200.0 };
+        loudest(&l, RATE, 700.0, high)
     };
     let at = early(28_800, false, 0.0);
     assert!(at > under(0.5), "entered late, scooped again: {at}");
@@ -2272,7 +2274,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
     for grip in [0.3, 0.6] {
         let part = |brushed: bool, n: f32| {
             let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
-            string.plectrum(0.5, 0.21, 0.8, true);
+            string.plectrum(0.5, 0.21, 0.8, 1.0, true);
             for _ in 0..4_800 {
                 string.run(0.0);
                 if brushed {
@@ -2303,7 +2305,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
         }
     }
     let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
-    string.plectrum(0.5, 0.21, 0.8, true);
+    string.plectrum(0.5, 0.21, 0.8, 1.0, true);
     let mut heard = |n: usize| -> Vec<f32> {
         let one = |_| {
             let y = string.run(0.0);

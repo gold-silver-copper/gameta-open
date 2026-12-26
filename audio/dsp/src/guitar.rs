@@ -249,6 +249,9 @@ pub struct Patch {
     /// hearing the string's speed over it ([`KsString::pickup`]). A guitar
     /// into an amp, or one with `pickup`, is heard so.
     pub place: f32,
+    /// How slowly the pick lets the string go, against a guitar's plectrum
+    /// ([`KsString::plectrum`]); 0: at once.
+    pub slip: f32,
     /// Seconds an open note rings.
     pub ring: f32,
     /// Notes held shorter than this many seconds are palm-muted: picked as
@@ -326,6 +329,7 @@ impl Patch {
         bright: 0.8,
         stiff: 1e-4,
         place: 0.065,
+        slip: 1.0,
         ring: 3.0,
         palm: 0.2,
         mute: 400.0,
@@ -491,6 +495,7 @@ impl Patch {
             touch: held(self.touch, LOUDEST_TOUCH),
             hand: held(self.hand, 1.0),
             contact: held(self.contact, LONGEST_CONTACT),
+            slip: held(self.slip, 4.0),
             octave: if self.single { 0.0 } else { self.octave },
             double: if self.single { 0.0 } else { self.double },
             ..self
@@ -707,7 +712,10 @@ const PALM_SHARP_T: f32 = 0.025;
 const DEAD_RING: f32 = 0.05;
 /// Where the pick lands, as a part of the string from the bridge, and how
 /// far that moves from one stroke to the next.
-const PICK_AT: f32 = 0.1;
+const PICK_AT: f32 = 0.12;
+/// The same on an electric: a little nearer (fitted to one player's open
+/// strings, which are as full at 500 to 1000 Hz as under it).
+const PLECTRUM_AT: f32 = 0.1;
 const PICK_MOVES: f32 = 0.02;
 /// How hard an upstroke lands against a downstroke of the same note.
 pub const UP_FORCE: f32 = 0.8;
@@ -1633,13 +1641,17 @@ impl Guitar {
         // on the string, the way it is going.
         let mut pick = |s: &mut Slot, vel: f32, bright: f32| {
             let hardness = (0.3 + 0.65 * bright) * (0.15 + 0.85 * vel.clamp(0.0, 1.0));
+            let place = if pickup { PLECTRUM_AT } else { PICK_AT };
             let (force, at, hardness) = match s.way {
-                Way::Down => (s.force, PICK_AT, hardness),
-                Way::Up => (-UP_FORCE * s.force, PICK_AT, hardness + UP_TIP),
+                Way::Down => (s.force, place, hardness),
+                Way::Up => (-UP_FORCE * s.force, place, hardness + UP_TIP),
                 // (As far aside as a pick: the wave is as much lower
                 // as it is wider.)
                 Way::Finger => {
-                    let force = s.force * PICK_AT / FINGER_AT;
+                    // (A pickup hears a rounded wave weaker for its width:
+                    // less is taken off.)
+                    let wider = if pickup { 0.6 } else { PICK_AT / FINGER_AT };
+                    let force = s.force * wider;
                     (force, FINGER_AT, hardness * FINGER_SOFT)
                 }
             };
@@ -1652,7 +1664,7 @@ impl Guitar {
                 // after it: as a player's hand eases off, and the amp with
                 // it, as a volume knob rolled back does.)
                 let amp = stroke(vel, p.touch) * force;
-                s.ks.plectrum(amp, at, hardness, s.brushed);
+                s.ks.plectrum(amp, at, hardness, p.slip, s.brushed);
             } else {
                 // (Off a body the burst has no way round: an upstroke is
                 // the softer one. A higher note gives up more of itself to
@@ -1788,7 +1800,7 @@ impl Guitar {
                 && let Some(left) = s.wait.or(s.again).map(|n| n as f32)
                 && left < contact
             {
-                s.ks.brush(PICK_AT, GRIP * (1.0 - left / contact));
+                s.ks.brush(PLECTRUM_AT, GRIP * (1.0 - left / contact));
             }
             let y = if self.magnetic {
                 0.5 * (s.ks.pickup(p.place - COILS) + s.ks.pickup(p.place + COILS))
