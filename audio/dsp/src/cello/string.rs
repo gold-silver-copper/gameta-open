@@ -208,9 +208,8 @@ pub struct Str {
     gain: f32,
     a: f32,
     lp: f32,
-    /// Its top ([`Strung::top`]): two more low-passes, their coefficient and states.
-    a2: f32,
-    lp2: (f32, f32),
+    /// Its top ([`Strung::top`]).
+    top: Corner,
     /// Its stiffness: the allpasses' coefficient now and their state, and
     /// the coefficient for each length that may be left sounding
     /// ([`Str::stiffness`]).
@@ -306,8 +305,7 @@ impl Str {
             gain,
             a,
             lp: 0.0,
-            a2: 1.0 - (-TAU * made.top.min(0.45 * rate) / rate).exp(),
-            lp2: (0.0, 0.0),
+            top: Corner::new(made.top, rate),
             ap: bends.last().copied().unwrap_or(0.0),
             bends,
             ap_a: 1.0 - (-1.0 / (0.003 * rate)).exp(),
@@ -335,7 +333,7 @@ impl Str {
     pub fn length(&self, hz: f32) -> f32 {
         let hz = hz.clamp(20.0, 0.2 * self.rate);
         let w = TAU * hz / self.rate;
-        let losses = lowpass_delay(self.a, w) + 2.0 * lowpass_delay(self.a2, w);
+        let losses = lowpass_delay(self.a, w) + self.top.delay(w);
         // (The stiffness is the length's own, which it shortens: a few turns
         // of the one into the other.)
         let mut at = 0.5 * self.rate / hz;
@@ -442,7 +440,8 @@ impl Str {
             Tap::at(back).spread(&mut self.minus, -saw(k as f32));
         }
         let arriving = -saw(0.0);
-        (self.lp, self.lp2) = (arriving, (arriving, arriving));
+        self.lp = arriving;
+        self.top.settle(arriving);
         self.follow = arriving.abs().max(1e-3);
     }
 
@@ -489,9 +488,7 @@ impl Str {
         }
         // What a string loses going its length and back, then its stiffness.
         self.lp += self.a * (back - self.lp);
-        self.lp2.0 += self.a2 * (self.lp - self.lp2.0);
-        self.lp2.1 += self.a2 * (self.lp2.0 - self.lp2.1);
-        let mut x = self.gain * self.lp2.1;
+        let mut x = self.gain * self.top.run(self.lp);
         if self.ap != 0.0 {
             let c = self.ap;
             for (x1, y1) in &mut self.turned {
@@ -503,7 +500,7 @@ impl Str {
         if !x.is_finite() {
             x = 0.0;
             self.lp = 0.0;
-            self.lp2 = (0.0, 0.0);
+            self.top.settle(0.0);
             self.turned = [(0.0, 0.0); STIFF];
         }
         self.arrived = x;
@@ -603,9 +600,64 @@ impl Str {
         self.turned = [(0.0, 0.0); STIFF];
         self.twist_lp = (0.0, 0.0);
         (self.lp, self.from_nut, self.arrived, self.follow) = (0.0, 0.0, 0.0, 0.0);
-        self.lp2 = (0.0, 0.0);
+        self.top.settle(0.0);
         (self.pull, self.slip) = (0.0, 0.0);
         (self.stuck, self.held) = ([true; HAIRS], [0.0; HAIRS]);
+    }
+}
+
+/// What a string rubs away of its top each time round: a low-pass of two poles
+/// together (Butterworth's), so that what is lost grows as the fourth power
+/// of the frequency and not as its square. A string's own losses come of its
+/// bending, and grow as the third (Valette's model; for a cello's D string
+/// measured, 0.56 s to -60 dB at 2 kHz, 0.053 at 5: this gives 0.51 and 0.049).
+/// It matters to the bow: what a stiff string's top partials, sharp of their
+/// places, do to the corner that runs round it, their losses undo.
+#[derive(Clone, Copy)]
+struct Corner {
+    b: f32,
+    a1: f32,
+    a2: f32,
+    z: (f32, f32),
+}
+
+impl Corner {
+    fn new(hz: f32, rate: f32) -> Corner {
+        let w = TAU * hz.min(0.45 * rate) / rate;
+        let alpha = w.sin() * std::f32::consts::FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        // (1 - cos w, without the loss of a small difference.)
+        let half = (0.5 * w).sin();
+        Corner {
+            b: half * half / a0,
+            a1: -2.0 * w.cos() / a0,
+            a2: (1.0 - alpha) / a0,
+            z: (0.0, 0.0),
+        }
+    }
+
+    fn run(&mut self, x: f32) -> f32 {
+        let y = self.b * x + self.z.0;
+        self.z = (
+            2.0 * self.b * x - self.a1 * y + self.z.1,
+            self.b * x - self.a2 * y,
+        );
+        y
+    }
+
+    /// As it is after `x` has been put in for a long time.
+    fn settle(&mut self, x: f32) {
+        self.z = ((1.0 - self.b) * x, (self.b - self.a2) * x);
+    }
+
+    /// Its phase delay at `w` radians a sample, in samples.
+    fn delay(&self, w: f32) -> f32 {
+        let w = w.max(1e-6);
+        // (1 + z^-1)^2 holds everything back a sample.
+        let (s, c) = w.sin_cos();
+        let (s2, c2) = (2.0 * w).sin_cos();
+        let (re, im) = (1.0 + self.a1 * c + self.a2 * c2, -self.a1 * s - self.a2 * s2);
+        1.0 + im.atan2(re) / w
     }
 }
 
@@ -647,6 +699,7 @@ fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
 
 crate::restore_fields!(Line { buf, mask, at });
 crate::restore_copy!(Strung);
+crate::restore_copy!(Corner);
 crate::restore_copy!(Stop);
 crate::restore_fields!(Str {
     plus,
@@ -657,8 +710,7 @@ crate::restore_fields!(Str {
     gain,
     a,
     lp,
-    a2,
-    lp2,
+    top,
     ap,
     bends,
     ap_a,
