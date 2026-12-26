@@ -98,7 +98,7 @@
 ; its cuts a bar on; or on a copy of it at half its speed, where there is a kick
 ; of its own under it. Then the rule, which has moved on too. In its second half
 ; the tune comes in, cut by the rule, the blade cuts the bars the rule did not,
-; and the other tape is let in. (Drops that are odd cut the even bars, and drops
+; and the other tape is let in, hands all over the bar, twice. (Drops that are odd cut the even bars, and drops
 ; that are even the odd ones.)
 (op mashcore-edits-of (stairs meter turn) here
   (vau (kind how d n) there
@@ -117,7 +117,7 @@
     (if (is how 'leaves)
       '(e ,@(if (= d 1) '(e) '(e (rewrite singing along))) (rewrite singing rule)
           ,@(if (= d 1) '(e) '(e (at 3 ,(mashcore-again 'blade)))) (at 3 (rewrite break blade))
-          (at 7 (rewrite break (let-in rush ,(if odd 8 7)))))
+          (at 5 (rewrite break (let-in rush ,(if odd 6 5)))) (at 7 (rewrite break (let-in rush ,(if odd 8 7)))))
     (if (is kind 'bridge)
       '(e (rewrite theme ,(mashcore-journey)) (rewrite way (chorded theme ,turn)) (at 5 (rewrite organ turned-round)))
     (if (is how 'bones) '(e (rewrite theme bare) (rewrite way (chorded theme ,turn)))
@@ -130,15 +130,16 @@
 
 ; ---- Who plays what ----
 ; (A drop lands without the tune and without the organ: what is new is the
-; break. The reels say who drums on them: at the end a tape-deck plays one.)
-(op mashcore-lines (kind how) here
+; break. Then the organ is struck with its hands. The reels say who drums on them: at the end a tape-deck plays one.)
+(op mashcore-lines-of (feel) here (vau (kind how) there (mashcore-lines kind how feel)))
+(op mashcore-lines (kind how feel) here
   (let now-is '(drums (dark 0.35 (loop break))))
   (let sung '(lead (dark 0.45 (loop (free singing)))))
   (let whole '(lead (dark 0.45 (loop (free theme)))))
   (let organ-on '(keys (dark 0.45 (loop organ))))
   (let low-end '(bass (sub-under drums (loop deep))))
   (let four '(kick (kick-under drums four (low (low (roots way))))))
-  (let later '(l ,sung (keys (band-under drums (loop organ)))))
+  (let later '(l ,sung (keys stabs)))
   (if (is kind 'open)
     (if (is how 'alone) '(lines ,whole (keys (far (loop organ))))
       '(lines (drums (dark 0.6 (loop break))) (lead (loud -4 (dark 0.5 (loop (free theme))))) (keys (far (loop organ)))))
@@ -148,13 +149,13 @@
   (if (is kind 'switch)
     '(lines ,now-is ,low-end ,@(if (is how 'leaves) '(l) '(l (pad (loop way)))) ,@(if (is how 'lands) '(l) later))
   (if (is kind 'assault)
-    '(lines ,now-is ,low-end (kick (kick-under drums gallop (low (low (roots way))))) ,@(if (is how 'lands) '(l) later))
+    '(lines ,now-is ,low-end (kick (kick-under drums ,feel (low (low (roots way))))) ,@(if (is how 'lands) '(l) later))
   (if (is kind 'relief)
     (if (is how 'bones) '(lines (pad (loop way)) (lead (far (loop (free theme)))) (bass (loop (roots (low (low (low way)))))))
       '(lines (drums (dark 0.35 (loop air))) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
   (if (is kind 'bridge) '(lines ,now-is ,low-end ,whole ,organ-on)
   (if (is how 'against)
-    '(lines (drums (dark 0.35 (by-turns first-break break))) ,four ,low-end ,whole (keys (band-under drums (loop organ))))
+    '(lines (drums (dark 0.35 (by-turns first-break break))) ,four ,low-end ,whole (keys stabs))
   ; (Whoever held the chords sings the tune too, over everybody.)
   (if (is how 'whole)
     '(lines (drums (dark 0.35 (loop first-break))) (deck (dark 0.5 (only-cut break))) ,four ,low-end ,whole ,organ-on (pad (loop (high (free theme)))))
@@ -195,7 +196,7 @@
     (deck tape-deck (level 0) (room ,(between -18 -12)))
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
       (pan ,(* side 0.12)) (room -16) (echo -22))
-    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level -7)
+    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level -3)
       (pan 0) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'cello 'violin 'viola) (level ,(between -2 1)) (room -10))))
 
@@ -219,7 +220,8 @@
     (phrase theme motif)
     (phrase singing (spliced theme ,@plain))
     (phrase deep (pulse ,(mashcore-bass-pat) (roots (low (low (low way))))))
-    (phrase organ (pulse ,(mashcore-organ-pat) (low way)))
+    (phrase organ (pulse ,(mashcore-organ-pat) way))
+    (phrase stabs (pulse (struck (kick snare) (their drums)) (loop way)))
     (phrase beat ,(mashcore-break))
     (phrase first-break
       (spliced (reel ,(pick 150 156 162) 0.35 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-X-xx" "----X-----xxx-xx" "----X--x-xx-xxxx") beat))))) ,@plain))
@@ -241,4 +243,4 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band bpm)
-      ,@(scene-sections parts mashcore-lines (mashcore-edits-of stairs meter turn)))))
+      ,@(scene-sections parts (mashcore-lines-of (pick 'four 'four 'gallop)) (mashcore-edits-of stairs meter turn)))))

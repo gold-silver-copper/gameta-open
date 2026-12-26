@@ -16,7 +16,7 @@
   (if (spl-whole one) '(skip ,(- i 1) (take ,i ,whole))
     (if (= (count one) 3) '(on 1/2 1 ,(nth (nth one 3) 1) ,(spl-bar-to one 2 i whole))
       (spl-bar-to one b i whole))))
-(op spl-whole (one) here (* (is (nth one 1) '1) (is (nth one 2) '2) (is (nth one 3) '3) (is (nth one 4) '4)))
+(op spl-whole (one) here (is one '(bar 1 2 3 4)))
 ; What is written of beat `b` (a half that is one gesture is made of its own).
 (op spl-beat-of (one b) here (if (* (= (count one) 3) (< 2 b)) (nth '(own 1 2 3 4) b) (nth one b)))
 ; And up to beat `b`.
@@ -51,17 +51,11 @@
 (op cut-half (line 'how m) here (spl-half line how (spl-heard here) (source m here) 4))
 (op spl-half (line how heard src left) here
   (let last-of (spl-beat-of (nth src (+ line 1)) heard))
-  (if (* (< 1 left) (spl-same last-of (spl-said how last-of)))
+  (if (* (< 1 left) (is last-of (spl-said how last-of)))
     (spl-half (+ 1 (mod (+ line 1) 8)) how heard src (- left 1))
     (spl-lines (vau (one i) there
       (if (= (mod i 4) (mod line 4))
         '(bar ,@(each b 4 (if (+ (= b heard) (= b (- heard 1))) (spl-said how (spl-beat-of one b)) (spl-beat-of one b)))) one)) src)))
-; Whether two things are written alike, part by part.
-(op spl-same (a b) here
-  (if (= (count a) (count b))
-    (if (< (count a) 1) (is a b) (if (is (called a) (called b)) (spl-same-from a b 1) 0)) 0))
-(op spl-same-from (a b k) here
-  (if (< (count a) k) 1 (if (spl-same (nth a k) (nth b k)) (spl-same-from a b (+ k 1)) 0)))
 ; A flight of stairs up the second half of a bar, said as one gesture; the
 ; bass that listens goes up it a step a stair.
 (op stairs-at (line 'how m) here
@@ -76,7 +70,7 @@
 ; it, if that one has.
 (op let-in ('other line m) here (spl-let other line (source m here) 8))
 (op spl-let (other line src left) here
-  (if (* (< 1 left) (spl-same (nth (nth src (+ line 1)) 3) '(from ,other 3)) (spl-same (nth (nth src (+ line 1)) 4) '(from ,other 4)))
+  (if (* (< 1 left) (is (nth (nth src (+ line 1)) 3) '(from ,other 3)) (is (nth (nth src (+ line 1)) 4) '(from ,other 4)))
     (spl-let other (+ 1 (mod line (- (count src) 1))) src (- left 1))
     (spl-lines (vau (one i) there
       (if (= i line) '(bar ,(nth one 1) ,(nth one 2) (from ,other 3) (from ,other 4)) one)) src)))
