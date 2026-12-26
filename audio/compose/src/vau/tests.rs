@@ -15,6 +15,7 @@ mod machine;
 mod rewriting;
 mod sound;
 mod splicing;
+mod sung;
 mod tape;
 mod worlds;
 mod worlds_a;
