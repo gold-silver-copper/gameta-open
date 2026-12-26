@@ -263,8 +263,9 @@ fn ways(asked: &Asked, hand: &Hand, place: (bool, bool), found: &mut Found) -> V
     let least = asked.notes.max(tones.count_ones() as usize).max(3);
     let n = if four { least.max(4) } else { least };
     let mut out = held_in(n, asked, hand, place, found);
-    // (Over a bass the fourth part can be his.)
-    if least < n && !asked.bare {
+    // (Over a bass the fourth part can be his; and a tuba has not the room for
+    // four on every root.)
+    if least < n {
         let fewer = held_in(least, asked, hand, place, found).into_iter();
         out.extend(fewer.map(|w| Way {
             cost: w.cost + 1.5,
