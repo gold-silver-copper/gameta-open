@@ -6,6 +6,8 @@
 ;   A tune, a beat or a break of more bars than one is written a bar at a
 ; time, `(seq (tune ...) (tune ...))` or `(seq groove groove groove fill)`:
 ; so an edit can be done to one bar of it, `(in-bar 4 crowned)`.
+; (`(written-out m here)` is its source, each note in a list with its beats: `5`
+; is `(5 1)`. An edit reads it so; home is what the page says, as it says it.)
 (op tuneful (m) here (is (called m) 'tune))
 (op barred (m) here (is (called m) 'seq))
 ; ---- A note ----
@@ -36,7 +38,7 @@
 ; Every drum of a grid, or the one string of a pulse. The snare stays where
 ; it is, and nobody moves a kick: they are what the rest is heard against.
 (op strokes-by (how n m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (barred m)
     (item-by-item (vau (b k all) there (strokes-by how n b)) m)
   (if (is (called m) 'grid)
@@ -52,7 +54,7 @@
 ; ---- The edits: all of it ----
 ; The second half further up the scale; strokes as many steps later.
 (op lifted (by m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (if (< (/ all 2) k) (note-moved n by) n)) m)
   (if (sung-in m here)
@@ -60,7 +62,7 @@
     (strokes-by 'turn by m))))
 ; Moved as it is, each bar in the octave where all of it can be sung.
 (op moved (by m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m) (moved-by (fitting by m here) m)
   (if (sung-in m here)
     (item-by-item (vau (b k all) there (moved by b)) m)
@@ -72,17 +74,17 @@
   (if (tuneful m) (furthest m 1 side) (furthest-bar m 1 side there)))
 (op furthest-bar (m k side there) here
   (if (< (count m) k) -99
-    (the-larger (furthest (source (nth m k) there) 1 side) (furthest-bar m (+ k 1) side there))))
+    (the-larger (furthest (written-out (nth m k) there) 1 side) (furthest-bar m (+ k 1) side there))))
 (op moved-by (by m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (item-by-item (vau (n k all) there
       (if (barred m) (moved-by by n)
         (if (note-stays n) n '(,(+ by (eval (called n) here)) ,@n)))) m))
 ; Whether it is of bars, and they are sung.
-(op sung-in (m there) here (if (barred m) (tuneful (source (nth m 1) there)) 0))
+(op sung-in (m there) here (if (barred m) (tuneful (written-out (nth m 1) there)) 0))
 ; Its end the highest thing in it.
 (op crowned (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (if (< (* 3/4 all) k) (note-moved n 3) n)) m)
   (if (sung-in m here)
@@ -90,7 +92,7 @@
     (strokes-by 'add 2 m))))
 ; Upside down; strokes from the bar's end.
 (op mirrored (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m)
     (moved 0 (item-by-item (vau (n k all) there (note-turned n)) m))
   (if (sung-in m here)
@@ -98,7 +100,7 @@
     (strokes-by 'back 0 m))))
 ; Every third note said twice; a stroke more in each bar.
 (op fuller (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (if (= (mod k 3) 1) (note-split n) n)) m)
   (if (sung-in m here)
@@ -106,7 +108,7 @@
     (strokes-by 'add 1 m))))
 ; Every fourth note left out; a stroke less in each bar.
 (op emptier (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (if (= (mod k 4) 0) (note-gone n) n)) m)
   (if (sung-in m here)
@@ -114,13 +116,13 @@
     (strokes-by 'drop 1 m))))
 ; Begun one further on, and so with a rule's own edits, a riff's cells, bars.
 (op turned-round (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join))
     '(,(called m) ,@(tail m) ,(nth m 1))
     (strokes-by 'turn 3 m)))
 ; Its bones: of each bar the first note of a beat or more, and the last.
 (op bare (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m)
     (boned m (long-note m 1 1) (long-note m (count m) -1))
     (item-by-item (vau (b k all) there (bare b)) m)))
@@ -132,32 +134,32 @@
     (if (+ (note-rests (nth m k)) (< (note-beats (nth m k)) 1)) (long-note m (+ k by) by) k)))
 ; Broken chords twice as fast.
 (op quicker (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   '(arp ,(/ (eval (nth m 1) here) 2) ,(nth m 2)))
 ; ---- One bar of it, or one bar as another ----
 (op in-bar (which 'how m) here
   (item-by-item (vau (b k all) there
-      (if (= k which) (eval (handed how '(quote ,b)) here) b)) (source m here)))
+      (if (= k which) (eval (handed how '(quote ,b)) here) b)) (written-out m here)))
 ; What the first bar says, a step further each time, and the last bar's end;
 ; the other way where there is no room for it to be sung.
 (op climbing (by m) here
-  (let m (source m here))
-  (let bar (source (nth m 1) here))
+  (let m (written-out m here))
+  (let bar (written-out (nth m 1) here))
   (let far-on (* by (- (count m) 2)))
   (let go (if (= (fitting far-on bar here) far-on) by (- 0 by)))
   (item-by-item (vau (b k all) there
       (if (< k all) (moved (* go (- k 1)) bar) b)) m))
 ; Every other bar the one before it, upside down.
 (op replied (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (item-by-item (vau (b k all) there
       (if (= (mod k 2) 0) (mirrored (nth m (- k 1))) b)) m))
 ; ---- Home ----
 ; As `what` has it, all of it or that bar.
 (op back-to ('what m) here (source what here))
 (op home-in (which 'what m) here
-  (let first (source what here))
-  (item-by-item (vau (b k all) there (if (= k which) (nth first k) b)) (source m here)))
+  (let first (written-out what here))
+  (item-by-item (vau (b k all) there (if (= k which) (nth first k) b)) (written-out m here)))
 ; ---- The chords come from the tune ----
 ; Eight bars of chords for the four of `what`: under each a triad that has
 ; every note in it of a beat or more, another than the bar before if there is
@@ -165,11 +167,11 @@
 ; Under its end stands a chord near home, and home itself only when it is
 ; `brought-home`; where home would not fit it, one that is not the first bar's.
 (op harmonised ('what turn m) here
-  (let sung (source what here))
-  (let one (long-in (source (nth sung 1) here)))
-  (let two (long-in (source (nth sung 2) here)))
-  (let three (long-in (source (nth sung 3) here)))
-  (let four (long-in (source (nth sung 4) here)))
+  (let sung (written-out what here))
+  (let one (long-in (written-out (nth sung 1) here)))
+  (let two (long-in (written-out (nth sung 2) here)))
+  (let three (long-in (written-out (nth sung 3) here)))
+  (let four (long-in (written-out (nth sung 4) here)))
   (let c1 (fit-but one 0 1 0 0))
   (let c2 (fit-but two turn 1 c1 c1))
   (let c3 (fit-but three (* 2 turn) 1 c2 c2))
@@ -201,9 +203,9 @@
 ; Another voice to it: each bar upside down within its own chord, down where
 ; the tune goes up and home when it is.
 (op against ('chords-of m) here
-  (let m (source m here))
-  (let under-it (source chords-of here))
-  '(seq ,@(each k 8 (turned-in (source (nth m k) here) (eval (called (nth under-it k)) here)))))
+  (let m (written-out m here))
+  (let under-it (written-out chords-of here))
+  '(seq ,@(each k 8 (turned-in (written-out (nth m k) here) (eval (called (nth under-it k)) here)))))
 (op turned-in (bar d) here
   (let turned (item-by-item (vau (n k all) there
       (if (note-stays n) n '(,(- (+ d d 4) (eval (called n) here)) ,@n))) bar))
@@ -215,7 +217,7 @@
 ; ---- One hears another ----
 ; When a tune, a beat or a line strikes, as steps.
 (op strokes-of (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m)
     (eval '(join ,@(each k (count m) (note-strokes (nth m k)))) here)
   (if (barred m)
@@ -229,17 +231,17 @@
         (eval (nth '(some "" "-" "--" "---" "----" "-----" "------" "-------" "--------" "---------" "----------" "-----------" "------------" "-------------" "--------------" "---------------") long) here)))
 ; A line struck when `what` is; and a beat whose kick is.
 (op struck-like ('what m) here
-  (let m (source m here))
+  (let m (written-out m here))
   '(pulse ,(strokes-of what) ,(nth m 2)))
 (op kicked-like ('what m) here
-  (let m (source m here))
-  (let whole (source what here))
+  (let m (written-out m here))
+  (let whole (written-out what here))
   (item-by-item (vau (d k all) there
-      (if (barred m) (kicked-as (source (nth whole k) here) (source d here))
+      (if (barred m) (kicked-as (written-out (nth whole k) here) (written-out d here))
         (if (is (called d) 'kick) '(kick ,(kicks-of whole (is (eval (nth (nth m 2) 1) here) "--------X-------") here)) d))) m))
 (op kicks-of (whole half there) here
   (if (barred whole)
-    (eval '(join ,@(each k (count whole) (strokes-but (source (nth whole k) there) 1 0 half))) here)
+    (eval '(join ,@(each k (count whole) (strokes-but (written-out (nth whole k) there) 1 0 half))) here)
     (strokes-of whole)))
 (op kicked-as (bar m) here
   (let half (is (eval (nth (nth m 2) 1) here) "--------X-------"))
@@ -253,11 +255,11 @@
 ; What is written of one drum, edited: `(in-line hats (rolled 4))`.
 (op in-line ('drum 'how m) here
   (item-by-item (vau (d k all) there
-      (if (is (called d) drum) '(,drum ,(eval (handed how '(quote ,(nth d 1))) here)) d)) (source m here)))
+      (if (is (called d) drum) '(,drum ,(eval (handed how '(quote ,(nth d 1))) here)) d)) (written-out m here)))
 ; A pattern that several read, become the rhythm of `what`.
 (op the-rhythm-of ('what m) here
-  (let sung (source what here))
-  '(join ,@(each k (count sung) (strokes-but (source (nth sung k) here) 1 0 1))))
+  (let sung (written-out what here))
+  '(join ,@(each k (count sung) (strokes-but (written-out (nth sung k) here) 1 0 1))))
 ; ---- Beats ----
 ; The backbeat once in a bar, or twice.
 (op half-timed (m) here (snared "--------X-------" m))
@@ -266,7 +268,7 @@
 (op filled (which m) here
   (snared (nth '(some "----X--x--X-xxXX" "----X-x-X-X-XXXX" "--------X-X-xxXX" "----X-----X-3-33") which) m))
 (op snared (steps m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (item-by-item (vau (d k all) there
     (if (barred m) (snared steps d)
     (if (+ (is (called d) 'snare) (is (called d) 'clap)) '(,(called d) ,steps) d))) m))
@@ -275,27 +277,27 @@
 ; of `chop`): `(razor groove "abcd" "efgh" "ijkl" "mnop")` is as it was.
 (op razor ('groove '...pieces) here (step '(chop ,groove (join ,@pieces)) here))
 (op piece-at (which new m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (let at-piece (+ which (is (called m) 'razor)))
   (item-by-item (vau (p k all) there (if (= k at-piece) '(several ,new) p)) m))
 (op stuttered (which m) here (piece-at which (nth '(some "aaaa" "eeee" "iiii" "mmmm") which) m))
 (op flipped (which m) here (piece-at which (nth '(some "DCBA" "HGFE" "LKJI" "PONM") which) m))
 (op hiccuped (which m) here (piece-at which (nth '(some "a-a!" "e-e!" "i-i!" "m-m!") which) m))
-(op rolled (which m) here (piece-at which (if (is (called (source m here)) 'razor) "#___" "x-33") m))
+(op rolled (which m) here (piece-at which (if (is (called (written-out m here)) 'razor) "#___" "x-33") m))
 (op stopped (which m) here (piece-at which ">___" m))
 ; Two of them change places.
 (op traded (one other m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (let off (is (called m) 'razor))
   (item-by-item (vau (p k all) there
     (if (= k (+ off one)) (nth m (+ off other)) (if (= k (+ off other)) (nth m (+ off one)) p))) m))
 ; One of them twice, or not at all, or another after them: where the pieces
 ; are a riff's cells it comes round sooner or later than it did.
 (op said-twice (which m) here
-  (item-by-item (vau (p k all) there (if (= k which) '(several ,p ,p) p)) (source m here)))
+  (item-by-item (vau (p k all) there (if (= k which) '(several ,p ,p) p)) (written-out m here)))
 (op without (which m) here
-  (item-by-item (vau (p k all) there (if (= k which) '(none) p)) (source m here)))
-(op and-a (new m) here '(,(called (source m here)) ,@(source m here) ,new))
+  (item-by-item (vau (p k all) there (if (= k which) '(none) p)) (written-out m here)))
+(op and-a (new m) here '(,(called (written-out m here)) ,@(written-out m here) ,new))
 ; ---- What is done to a rule ----
 ; One edit more at its end.
 (op and-then ('more m) here '(then ,@m ,more))
@@ -314,10 +316,10 @@
 ; One player's line another's.
 (op given-to ('who 'other m) here
   (item-by-item (vau (l k all) there
-      (if (if (count l) (is (called l) who) 0) '(,other ,@l) l)) (source m here)))
+      (if (if (count l) (is (called l) who) 0) '(,other ,@l) l)) (written-out m here)))
 ; ---- What a tune's craftsmen do to it ----
 ; Its notes between two of its beats, one that goes over an edge cut there.
-(op window (from to m) here '(tune ,@(window-on (source m here) 1 0 from to)))
+(op window (from to m) here '(tune ,@(window-on (written-out m here) 1 0 from to)))
 (op window-on (bar k at-beat from to) here
   (if (< (count bar) k) '(w)
     (window-note (nth bar k) at-beat from to (window-on bar (+ k 1) (+ at-beat (note-beats (nth bar k))) from to))))
@@ -331,42 +333,42 @@
 ; Twice as slow: its first half over all of its bars. Twice as fast: all of it
 ; in half of them, and again.
 (op augmented (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   '(seq ,@(each k (count m)
     (paced 2 (window (* 2 (mod (- k 1) 2)) (+ 2 (* 2 (mod (- k 1) 2))) (nth m (floor (/ (+ k 1) 2))))))))
 (op diminished (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   '(seq ,@(each k (count m)
-    (two-in-one (paced 1/2 (source (nth m (- (* 2 k) 1)) here)) (paced 1/2 (source (nth m (* 2 k)) here))))))
+    (two-in-one (paced 1/2 (written-out (nth m (- (* 2 k) 1)) here)) (paced 1/2 (written-out (nth m (* 2 k)) here))))))
 ; Upside down about its first note, every step of it as wide as it was, where
 ; it can be sung.
 (op inverted (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (let axis (eval (first-degree m here) here))
   (if (tuneful m) (moved 0 (turned-about axis m))
   (if (sung-in m here)
-    (moved 0 (item-by-item (vau (b k all) there (turned-about axis (source b here))) m))
+    (moved 0 (item-by-item (vau (b k all) there (turned-about axis (written-out b here))) m))
     (strokes-by 'back 0 m))))
 (op turned-about (axis m) here
   (item-by-item (vau (n k all) there
       (if (note-stays n) n '(,(- (* 2 axis) (eval (called n) here)) ,@n))) m))
 (op first-degree (m there) here
-  (first-of (if (tuneful m) m (source (nth m 1) there)) 1))
+  (first-of (if (tuneful m) m (written-out (nth m 1) there)) 1))
 (op first-of (bar k) here
   (if (< (count bar) k) 1 (if (note-stays (nth bar k)) (first-of bar (+ k 1)) (called (nth bar k)))))
 ; Last note first, bar by bar from the last.
 (op retrograde (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (if (tuneful m) (last-first m)
   (if (sung-in m here)
-    (last-first (item-by-item (vau (b k all) there (last-first (source b here))) m))
+    (last-first (item-by-item (vau (b k all) there (last-first (written-out b here))) m))
     (strokes-by 'back 0 m))))
 (op last-first (m) here
   (let n (count m))
   '(,(called m) ,@(each k n (nth m (- (+ n 1) k)))))
 ; So many beats late, and as long: said by another, it is a stretto.
 (op late-by (beats m) here
-  (let m (source m here))
+  (let m (written-out m here))
   '(seq ,@(each k (count m)
     (two-in-one (if (= k 1) '(tune (- ,beats)) (window (- 4 beats) 4 (nth m (- k 1))))
                 (window 0 (- 4 beats) (nth m k))))))
@@ -374,14 +376,14 @@
 ; Each bar of it from the root of the chord under it: a riff written over
 ; home, wherever its chords go. (`chords` of a bar each, round and round.)
 (op on-roots ('chords-of m) here
-  (let m (source m here))
-  (let roots-of (source chords-of here))
+  (let m (written-out m here))
+  (let roots-of (written-out chords-of here))
   (item-by-item (vau (b k all) there
-      (moved (- (eval (called (nth roots-of k)) here) 1) (source b here))) m))
+      (moved (- (eval (called (nth roots-of k)) here) 1) (written-out b here))) m))
 ; Another riff out of a riff's strokes: struck where that is not, but on the
 ; one, and let be where it is.
 (op holes (m) here
-  (let all (letters (eval (source m here) here)))
+  (let all (letters (eval (written-out m here) here)))
   (eval '(join ,@(item-by-item (vau (c k n) there
       (if (= k 1) "X" (if (+ (is c "X") (is c "x")) "." (if (is c "|") c (if (= (mod k 2) 1) "x" "."))))) all)) here))
 ; ---- What has been ----

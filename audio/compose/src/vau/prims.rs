@@ -127,6 +127,12 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     // Expressions, taken apart unplayed.
     ("source", source),
+    ("written-out", |ev, c, x, h| {
+        Ok(match source(ev, c, x, h)? {
+            Value::Code(n) => Value::Code(written_out(&n)),
+            v => v,
+        })
+    }),
     ("played", played_once),
     ("handed", handed),
     ("is", |ev, c, x, h| {
@@ -1470,6 +1476,50 @@ fn source(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         (node, names) = (p.0.clone(), p.1.clone());
     }
     Ok(Value::Code(node))
+}
+
+/// The same, every note of its tunes in a list with its beats: a note alone,
+/// `5`, lasts one, and is `(5 1)`, as `(5 hard)` is `(5 1 hard)`.
+pub fn written_out(n: &Node) -> Node {
+    let Some(items) = n.list() else {
+        return n.clone();
+    };
+    let list = |l: Vec<Node>| Node {
+        at: n.at.clone(),
+        form: Form::List(l.into()),
+    };
+    if n.head() != Some("tune") {
+        return list(items.iter().map(written_out).collect());
+    }
+    let note = |x: &Node| {
+        let (what, more) = match x.list() {
+            None => (x, &[][..]),
+            Some([what, more @ ..]) => (what, more),
+            Some([]) => return x.clone(),
+        };
+        // (Its beats come next, if it has them: a mark is a word or a bend.)
+        let long = (more.first()).is_some_and(|b| b.word().is_none() && b.head() != Some("bend"));
+        // (What is no note, a remark or a list spliced in, is let be.)
+        let is_one = matches!(what.form, Form::Word(_) | Form::Num(..));
+        if long || !is_one || matches!(x.head(), Some("splice" | "unquote" | "quote")) {
+            return x.clone();
+        }
+        let beat = Node {
+            at: what.at.clone(),
+            form: Form::Num(Q::BAR, "1".into()),
+        };
+        Node {
+            at: x.at.clone(),
+            form: Form::List(
+                [what.clone(), beat]
+                    .into_iter()
+                    .chain(more.iter().cloned())
+                    .collect(),
+            ),
+        }
+    };
+    let (head, notes) = items.split_at(1);
+    list(head.iter().cloned().chain(notes.iter().map(note)).collect())
 }
 
 fn items(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Node> {
@@ -3234,13 +3284,15 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         .and_then(|v| ev.firsts.get(&v).cloned())
         .unwrap_or_else(|| old.0.clone());
     let mut now = old.0.clone();
+    let a_text = matches!(now.form, Form::Text(_)) || now.head() == Some("join");
+    let a_number = matches!(now.form, Form::Num(..));
     for edit in &all {
         // (Home, wherever it has been since.)
         if edit.word() == Some("as-written") {
             now = first.clone();
             continue;
         }
-        // (Quoted: it is handed over as it is written.)
+        // (Quoted: it is handed over as it is written, its notes written out.)
         let quoted = Node {
             at: line.at.clone(),
             form: Form::List(
@@ -3249,7 +3301,7 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
                         at: line.at.clone(),
                         form: Form::Word("quote".into()),
                     },
-                    now,
+                    written_out(&now),
                 ]
                 .into(),
             ),
@@ -3259,8 +3311,9 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         ev.rewriting = outer;
         now = match made? {
             Value::Code(n) => n,
-            // (A phrase can be a text or a number, and so can what it becomes.)
-            v @ (Value::Text(_) | Value::Num(_)) => written(line, v)?,
+            // (A text becomes a text, and a number a number; a tune does not.)
+            v @ Value::Text(_) if a_text => written(line, v)?,
+            v @ Value::Num(_) if a_number => written(line, v)?,
             other => {
                 return edit.fault(format!(
                     "an edit gives back an expression, and this gave {}",
@@ -3393,7 +3446,7 @@ fn followed(n: &Node, names: &Rc<Names>) -> Node {
         };
         (node, names) = (p.0.clone(), p.1.clone());
     }
-    node
+    written_out(&node)
 }
 
 /// `(letters "X.x")`: a text taken apart, `(letters "X" "." "x")`; `join` puts
