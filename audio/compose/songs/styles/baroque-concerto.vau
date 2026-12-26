@@ -373,8 +373,8 @@
     (phrase flight ritornello)
     (phrase way ground)
     (phrase tread (pulse "x-------x-------" (roots (low (low way)))))
-    (phrase harmony (pulse ,(if (= meter 1) "x---------------" "x-------x-------") (low way)))
-    (phrase solo-scene (section 8 quiet ,(pick 0.38 0.4 0.42) (over way) (solo (free flight)) (keys harmony) (cellos tread) ,@(ct-edge)))
+    (phrase continuo (pulse ,(if (= meter 1) "x---------------" "x-------x-------") (low way)))
+    (phrase solo-scene (section 8 quiet ,(pick 0.38 0.4 0.42) (over way) (solo (free flight)) (keys continuo) (cellos tread) ,@(ct-edge)))
     (song ,(a-name)
       (style ,style)
       (bpm ,(if (< quickest bpm) quickest bpm))
@@ -385,14 +385,14 @@
       (slows 1)
       (world (varied ,(pick 0.3 0.45 0.6)) (loose ,(pick 0.15 0.25 0.35)) (moving ,(pick 0.2 0.4)))
       ,(a-band plan)
-      ,@(if (= start 1) '(s (section 2 open 0.3 (over way) (solo (take 2 (free flight))) (keys (take 2 harmony)))) '(s))
+      ,@(if (= start 1) '(s (section 2 open 0.3 (over way) (solo (take 2 (free flight))) (keys (take 2 continuo)))) '(s))
       (until ,(+ (if (= start 1) 2 0) (- (ct-sum form drawn 1 n) (ct-long (ct-much form n)) (eval (nth drawn (- n 1)) here))) bars
         tutti
         (rewrite flight (spun-from ritornello ways courses flourish 2)) (rewrite way (along ground courses))
         (rewrite solo-scene (as-long-as way) (hotter ,(pick 0.03 0.04 0.05)) (joined-later (violins (with (loud -5) (knocks ritornello courses)))))
         solo-scene
         (rewrite courses turned-round) (rewrite ways turned-round turned-round) (rewrite flourish in-mirror)
-        (rewrite tread fuller fuller) ,@(if (= meter 1) '(l (rewrite harmony fuller)) '(l))
+        (rewrite tread fuller fuller) ,@(if (= meter 1) '(l (rewrite continuo fuller)) '(l))
         (rewrite plan turned-round)
         (rewrite ritornello as-written (as-planned plan)) (rewrite ground as-written (as-planned plan))
         (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground)))))
