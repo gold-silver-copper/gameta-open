@@ -44,13 +44,14 @@
   (let the-tune (a-motif (a-broad-bar) (an-end)))
   (let turn (between 1 6))
   (let singer (pick 'lead 'upper))
-  ; (The list is turned before anybody comes in: the second of it is first,
-  ; and has the tune, for the band has none of its own.)
+  ; (The list is turned before it is read: the second comes in first, and it
+  ; is one who sings, so that no change of the tune goes unheard.)
   (let coming (pick
-    '(l (held (loop (low way))) (lead (loop (free theme))) (upper (loop (free theme))))
+    '(l (held (loop (low way))) (upper (loop (free theme))) (lead (loop (free theme))))
     '(l (held (loop (low way))) (lead (loop (free theme))) (keys (loop (arp 1/2 way))))
     '(l (keys (loop (arp 1 way))) (upper (loop (free theme))) (held (loop (low way))))
     '(l (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (held (loop (low way))))))
+  ; (Said where a scene that has the riff comes next, or nobody hears it.)
   (let growing-on '(rewrite picking ,(a-growth)))
   (let joining '(several (rewrite guests turned-round) (rewrite pit (welcoming guests) (hotter-with-time 0.83 0.95))))
   (let follow '(rewrite way (harmonised theme ,turn)))
@@ -94,7 +95,7 @@
         '(l (section 8 open ,(about 0.28) (over way) (,singer (loop (free theme))))))
       ,(pick
         '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,@step-on pit air ,@stride-on)
-        '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,@step-on air ,@stride-on))
+        '(until ,(between 110 125) seconds pit ,@step-on air ,growing-on ,@joining ,@stride-on))
       ,@(pick '(l)
         '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop stomp))) ,@(an-edge drums)))
         '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars))))
@@ -107,7 +108,8 @@
 ; ---- Engine ----
 ; What is done to a bar of the break, and to no other but the one before.
 (op a-swap () here (pick '(traded 2 3) '(traded 2 4) '(traded 3 4) '(traded 1 2)))
-(op a-cut () here (pick '(stopped 4) '(hiccuped 2) '(flipped 4) '(rolled 2)))
+; (None of these is among `some-cuts`.)
+(op more-cuts () here (pick '(c (stopped 4) (hiccuped 2) (flipped 4)) '(c (rolled 2) (stopped 4) (hiccuped 2)) '(c (flipped 4) (rolled 2) (stopped 4)) '(c (hiccuped 2) (flipped 4) (rolled 2))))
 (op some-cuts () here
   (pick '(l (rolled 4) (stuttered 2) (flipped 3) (hiccuped 3)) '(l (stuttered 3) (hiccuped 4) (rolled 4) (flipped 2)) '(l (flipped 3) (rolled 4) (stuttered 3))
         '(l (hiccuped 3) (flipped 2) (stuttered 4) (rolled 3)) '(l (stuttered 2) (rolled 4) (hiccuped 4)) '(l (rolled 3) (flipped 2) (stuttered 3) (hiccuped 3))))
@@ -124,7 +126,7 @@
   (let floor-line '(sub (loop (pulse ,(pick "X--X------X-----" "X-----X---------" "X---------X--X--" "X-----X-----X---" "X-X-------X-----") (roots (low (low (low way))))))))
   (let joining '(several (rewrite guests turned-round) (rewrite rush (welcoming guests) (hotter-with-time 0.81 0.95))))
   (let how-often (pick 4 4 2))
-  (let new-blade '(rewrite blades (and-then ,(a-cut)) turned-round turned-round))
+  (let new-blade '(rewrite blades (and-another ,(more-cuts)) turned-round))
   (let follow '(rewrite way (harmonised theme ,turn)))
   (let step-on '(several (rewrite theme ,(a-side-step)) ,follow))
   (let stride-on '(several (rewrite theme ,(a-stride)) ,follow))
