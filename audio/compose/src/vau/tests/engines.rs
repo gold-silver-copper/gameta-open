@@ -497,3 +497,11 @@ fn a_stumble_is_on_no_page_and_its_song_is_made_of_it() {
     );
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
 }
+
+#[test]
+fn zz_print_two_engines() {
+    for n in [80221, 80237] {
+        println!("==== {n}\n{}", written("an-engine", n));
+    }
+    panic!("printed");
+}
