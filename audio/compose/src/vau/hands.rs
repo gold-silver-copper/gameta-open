@@ -123,26 +123,17 @@ pub struct Asked {
 }
 
 impl Asked {
-    /// What all of it has to be over: the bass's highest note, but for one
-    /// that is gone at once.
-    fn floor(&self) -> i32 {
-        let mut above = 0.0;
-        let mut high = self.bottom.iter().rev();
-        let floor = high.find(|b| {
-            above += b.1;
-            above > 0.01
-        });
-        floor.map_or(i32::MIN, |b| b.0)
+    /// How much of its time these notes would be under the bass, or on him.
+    fn under(&self, notes: &[i32]) -> f32 {
+        let low = notes.first().copied().unwrap_or(i32::MAX);
+        (self.bottom.iter().filter(|b| b.0 >= low))
+            .map(|b| b.1)
+            .sum()
     }
 
-    /// Whether these notes stand where they have to: over the bass, and on the
-    /// root where there is none or the song begins.
-    fn stands(&self, notes: &[i32], opens: bool) -> (bool, bool) {
-        let Some(low) = notes.first() else {
-            return (true, true);
-        };
-        let root = (low - self.chord.root).rem_euclid(12) == 0;
-        (*low > self.floor(), root || !(self.bare || opens))
+    /// Whether these notes stand on the root.
+    fn rooted(&self, notes: &[i32]) -> bool {
+        (notes.first()).is_none_or(|low| (low - self.chord.root).rem_euclid(12) == 0)
     }
 }
 
@@ -280,13 +271,14 @@ fn ways(asked: &Asked, hand: &Hand, place: (bool, bool), found: &mut Found) -> V
             ..w
         }));
     }
-    // (Under the bass, or on no root without one, only where there is no other
-    // way.)
-    if out.iter().any(|w| asked.stands(&w.notes, place.0).0) {
-        out.retain(|w| asked.stands(&w.notes, place.0).0);
-    }
-    if out.iter().any(|w| asked.stands(&w.notes, place.0).1) {
-        out.retain(|w| asked.stands(&w.notes, place.0).1);
+    // (Under the bass no longer than there is no way round, a hair aside; and
+    // on another note than the root, where he is not or as a song begins, only
+    // where there is no other way.)
+    let least = out.iter().map(|w| asked.under(&w.notes));
+    let least = least.fold(f32::INFINITY, f32::min);
+    out.retain(|w| asked.under(&w.notes) <= least + 0.01);
+    if (asked.bare || place.0) && out.iter().any(|w| asked.rooted(&w.notes)) {
+        out.retain(|w| asked.rooted(&w.notes));
     }
     out.sort_by(|a, b| a.cost.total_cmp(&b.cost));
     out.truncate(WAYS);
@@ -614,16 +606,22 @@ pub fn lay(music: &mut Music, players: &[Player], key: i32) {
         })
         .collect();
     sung.sort_by(|a, b| a.at.total_cmp(&b.at));
-    let low = low_ones(&sung, players);
+    // (A tuba that plays the roots of the chords holds none.)
+    let hands: Vec<(&Player, Vec<Vec<Strike>>)> = (players.iter())
+        .map(|p| (p, strikes(music, &p.name, &lines)))
+        .filter(|h| !h.1.is_empty())
+        .collect();
+    let holds: BTreeSet<&str> = hands.iter().map(|h| &*h.0.name).collect();
+    let low = low_ones(&sung, &holds);
     for s in &mut sung {
         s.low = s.who.is_some_and(|w| low.contains(w));
     }
     // (Which note each event of a chord is now, and those there are besides.)
     let mut now: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
-    for p in players {
+    for (p, lines_of) in &hands {
         let others: Vec<&Sung> = sung.iter().filter(|s| s.who != Some(&*p.name)).collect();
-        for chords in strikes(music, &p.name, &lines) {
-            hold(&chords, &others, p, key, &mut now, music);
+        for chords in lines_of {
+            hold(chords, &others, p, key, &mut now, music);
         }
     }
     if now.is_empty() {
@@ -663,10 +661,10 @@ const LOW: f64 = 55.0;
 
 /// Who has the bottom of a song: a bass by whatever name, and nobody who
 /// holds its chords.
-fn low_ones<'a>(sung: &[Sung<'a>], players: &[Player]) -> BTreeSet<&'a str> {
+fn low_ones<'a>(sung: &[Sung<'a>], holds: &BTreeSet<&str>) -> BTreeSet<&'a str> {
     let mut all: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
     for s in sung {
-        if let Some(who) = s.who.filter(|w| players.iter().all(|p| &*p.name != *w)) {
+        if let Some(who) = s.who.filter(|w| !holds.contains(w)) {
             let (sum, time) = all.entry(who).or_default();
             *sum += f64::from(s.pitch) * (s.end - s.at);
             *time += s.end - s.at;

@@ -26,6 +26,9 @@ pub struct Count {
     pub changes: usize,
     pub one_way: usize,
     pub far: Vec<f64>,
+    /// The same without the lowest voice where nobody plays a bass: that is
+    /// one then, and goes as they do.
+    pub led: Vec<f64>,
     /// Strikes, and those with mud in them.
     pub strikes: usize,
     pub mud: usize,
@@ -90,6 +93,7 @@ impl Count {
         self.changes += o.changes;
         self.one_way += o.one_way;
         self.far.extend(&o.far);
+        self.led.extend(&o.led);
         self.strikes += o.strikes;
         self.mud += o.mud;
         self.height.extend(&o.height);
@@ -155,6 +159,7 @@ impl Count {
                 .filter(|t| t.who == who && t.chord && t.at == at);
             there.map(|t| t.pitch).min().unwrap_or(0).rem_euclid(12)
         };
+        let mut alone = Vec::with_capacity(full.len());
         for (k, s) in full.iter().enumerate() {
             let over: Vec<&&Tone> = (low.iter()).filter(|t| t.at < s.1 && t.end > s.0).collect();
             let mut cuts: Vec<f64> = over.iter().flat_map(|t| [t.at, t.end]).collect();
@@ -172,6 +177,7 @@ impl Count {
             out.based += based;
             out.under += under;
             let stands = s.2[0].rem_euclid(12) == root(s.0);
+            alone.push(based < 0.5 * (s.1 - s.0));
             if based < 0.5 * (s.1 - s.0) {
                 out.bare += 1;
                 out.rooted += usize::from(stands);
@@ -197,11 +203,14 @@ impl Count {
                 .push(f64::from(s.2.iter().sum::<i32>()) / s.2.len() as f64);
             out.mud += usize::from(s.2.windows(2).any(|w| w[1] - w[0] < 5 && w[0] < 48));
         }
-        for w in full.windows(2) {
+        for (w, bare) in full.windows(2).zip(alone.iter().skip(1)) {
             if classes(&w[0].2) != classes(&w[1].2) && w[1].0 - w[0].1 <= bar {
                 out.changes += 1;
                 out.one_way += usize::from(one_way(&w[0].2, &w[1].2));
                 out.far.extend(far(&w[0].2, &w[1].2));
+                let over = usize::from(*bare);
+                out.led
+                    .extend(far(&w[0].2[over..].to_vec(), &w[1].2[over..].to_vec()));
             }
         }
         out
@@ -236,7 +245,7 @@ impl std::fmt::Display for Count {
         let per = |n, of| 100.0 * share(n, of);
         write!(
             f,
-            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} % | at {:.1} | under the bass {:.1} % | no bass {:4}: on its root {:3.0} % | begins so {} of {}",
+            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} ({:.1}) | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} % | at {:.1} | under the bass {:.1} % | no bass {:4}: on its root {:3.0} % | begins so {} of {}",
             self.lines,
             per(self.lines_one_way, self.lines),
             per(self.lines_root, self.lines),
@@ -245,6 +254,7 @@ impl std::fmt::Display for Count {
             self.changes,
             per(self.one_way, self.changes),
             mean(&self.far),
+            mean(&self.led),
             self.strikes,
             per(self.mud, self.strikes),
             100.0 * self.doubled / self.sung.max(1e-9),
