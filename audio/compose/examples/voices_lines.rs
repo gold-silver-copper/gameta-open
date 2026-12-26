@@ -943,6 +943,34 @@ fn cmd_compare(ref_path: &str, ours_path: &str) {
     );
 }
 
+/// The same line from `the-toll-road` by each voice: chords and tune for
+/// those who are many, the tune for those who are one.
+fn cmd_voices(tag: &str) {
+    for (name, many, key) in [
+        ("choir", true, "low way"), ("choir-pads", true, "low way"), ("dark-choir", true, "low (low way)"),
+        ("monks", true, "low (low way)"), ("chant", false, "low (low theme)"), ("dub-vocal", true, "low (high way)"),
+        ("witch-voice", false, "low (low theme)"), ("howl", false, "low (low theme)"), ("deejay", false, "low theme"),
+        ("diva", false, "low (high theme)"),
+    ] {
+        cmd_review(name, false, None);
+        let _ = many;
+        let page = format!(
+            "(phrase way (chords (1 2) (7 2) (4 2) (1 1) (5 1)))
+(phrase theme (tune (1 1.5) (2 0.5) (3 2) (5 3) 3 (2 1.5) (4 0.5) (7 2) (4 4) (6 1.5) (5 0.5) (4 2) (8 3) 6 (5 2) (3 2) (2 4)))
+(song a-line (bpm 84) (key g dorian) (seed 67) (hall 2.6 1.2) (press 4 0.08)
+  (players (it {name} (room -9)))
+  (section 8 full 0.7 (over way) (it ({key}))))");
+        match vau_render(&page, false, 2.0) {
+            Ok((_, x, cost)) => {
+                let (raw, eq) = write_wav_equal_lufs(&format!("{name}-{tag}.wav"), &x, RATE, -18.0);
+                let c = click_metrics(&x);
+                println!("LINE {name}: raw {raw:.2} LUFS, written {eq:.2}, p99 {:.0} us, non-finite {}, step {:.4}", cost.p99_us, c.non_finite, c.max_step);
+            }
+            Err(e) => println!("LINE {name}: REFUSED {e}"),
+        }
+    }
+}
+
 fn usage() {
     eprintln!(
         "Usage:
@@ -982,6 +1010,7 @@ fn main() {
     }
     match pos.as_slice() {
         ["list"] => cmd_list(),
+        ["voices", tag] => cmd_voices(tag),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
             let n: u64 = n.parse().expect("song number");
