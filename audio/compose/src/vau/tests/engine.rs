@@ -13,7 +13,6 @@ use crate::pattern::measure::frame;
 use crate::pattern::score::Score;
 use crate::pattern::time::Q;
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 use synth::mixer::{Config, Host, Render};
 use synth::song::{EngineFrame, SongFrame};
 
@@ -109,9 +108,9 @@ fn goes_all_the_way(page: &str) -> Result<(), String> {
     unsound(&what, second, 0.03)
 }
 
-#[test]
-fn every_style_goes_all_the_way_to_the_engine() {
-    let mut todo = Vec::new();
+/// The first songs of every style there is.
+fn some_of_every_style() -> Vec<(&'static str, String, u64)> {
+    let mut all = Vec::new();
     for genre in GENRES {
         // (A style is whatever its songs say they are.)
         let mut styles: BTreeMap<String, usize> = BTreeMap::new();
@@ -120,35 +119,51 @@ fn every_style_goes_all_the_way_to_the_engine() {
             let have = styles.entry(said.clone()).or_default();
             if *have < EACH {
                 *have += 1;
-                todo.push((genre, said, n));
+                all.push((genre, said, n));
             }
         }
     }
-    let count = todo.len();
-    let (todo, wrong) = (Mutex::new(todo), Mutex::new(Vec::new()));
-    std::thread::scope(|s| {
-        for _ in 0..4 {
-            s.spawn(|| {
-                loop {
-                    let next = todo.lock().unwrap().pop();
-                    let Some((genre, style, n)) = next else { break };
-                    let went = page(genre, n).and_then(|p| goes_all_the_way(&p));
-                    if let Err(why) = went {
-                        let said = format!("{genre} {style} {n}: {why}");
-                        wrong.lock().unwrap().push(said);
-                    }
-                }
-            });
-        }
-    });
-    let mut wrong = wrong.into_inner().unwrap();
-    wrong.sort();
+    all
+}
+
+/// How many tests they are dealt out to, one song at a time: together too
+/// long for one.
+const PARTS: usize = 8;
+
+fn part(k: usize) {
+    let all = some_of_every_style();
+    let mine: Vec<_> = all.iter().skip(k).step_by(PARTS).collect();
+    assert!(!mine.is_empty());
+    let wrong: Vec<String> = (mine.iter())
+        .filter_map(|(genre, style, n)| {
+            let went = page(genre, *n).and_then(|p| goes_all_the_way(&p));
+            went.err().map(|why| format!("{genre} {style} {n}: {why}"))
+        })
+        .collect();
     assert!(
         wrong.is_empty(),
-        "{} of {count} songs:\n{}",
+        "{} of {} songs:\n{}",
         wrong.len(),
+        mine.len(),
         wrong.join("\n")
     );
+}
+
+macro_rules! every_style_goes_all_the_way_to_the_engine {
+    ($($name:ident $k:literal;)*) => {
+        $(#[test] fn $name() { part($k); })*
+
+        #[test]
+        fn no_part_of_them_is_left_out() {
+            let asked = [$($k),*];
+            assert!(asked.into_iter().eq(0..PARTS), "{asked:?} of {PARTS}");
+        }
+    };
+}
+
+every_style_goes_all_the_way_to_the_engine! {
+    every_style_1 0; every_style_2 1; every_style_3 2; every_style_4 3;
+    every_style_5 4; every_style_6 5; every_style_7 6; every_style_8 7;
 }
 
 #[test]
