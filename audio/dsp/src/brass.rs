@@ -169,6 +169,8 @@ pub struct Patch {
     /// How hard the tongue's stroke sets the lips going, as a share of what
     /// swings them as wide as they are held apart: what a note speaks by.
     pub struck: f32,
+    /// How far the player's lips wander, against a trombone's.
+    pub wanders: f32,
     /// How exactly the lips are held: the sharpness of their resonance
     /// on the tube's first resonance (on the fourth, twice that).
     pub exact: f32,
@@ -211,6 +213,7 @@ impl Patch {
         late: 1.0,
         opens: (0.65, 0.06),
         struck: 0.7,
+        wanders: 3.0,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9000.0),
@@ -236,6 +239,7 @@ impl Patch {
         // (A recorded trombone's top opens in a tenth of a second and more.)
         opens: (0.5, 0.12),
         struck: 2.9,
+        wanders: 1.0,
         exact: 11.0,
         over: 0.4,
         breath: (1600.0, 12400.0),
@@ -258,6 +262,7 @@ impl Patch {
         late: 2.08,
         opens: (0.65, 0.06),
         struck: 2.24,
+        wanders: 1.0,
         exact: 11.0,
         over: 0.4,
         breath: (1000.0, 9300.0),
@@ -283,6 +288,7 @@ impl Patch {
         late: 1.0,
         opens: (0.65, 0.06),
         struck: 0.7,
+        wanders: 1.5,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9000.0),
@@ -1188,6 +1194,8 @@ struct Player {
     /// they are apart (1 as a slit, 2 as a diamond).
     roll: [f32; 3],
     grows: f32,
+    /// How far its lips wander.
+    wanders: f32,
     /// How many times a second this note is rocked, vibrato asked.
     rocks: f32,
     lp: f32,
@@ -1289,6 +1297,7 @@ impl Player {
             drift: [0.0; 2],
             roll: [0.0; 3],
             grows: 1.0,
+            wanders: 1.0,
             rocks: VIBRATO.1,
             lp: 0.0,
             note: 440.0,
@@ -1510,7 +1519,7 @@ impl Player {
         let [wavers, slips] = self.drift.map(|d| d * horn.turns.unsteady);
         let far = 0.5 * self.round;
         let reach = far - (x + self.lean + horn.expression.set - self.pulled) * self.round;
-        let slip = DRIFT[1].0 * slips;
+        let slip = DRIFT[1].0 * self.wanders * slips;
         self.lip = (self.hz * self.bend * (1.0 + self.lean + horn.expression.set + slip))
             .clamp(5.0, 0.2 * horn.rate);
         self.shut = self.shut.saturating_sub(1);
@@ -1876,6 +1885,7 @@ impl Brass {
         let high = (hz / crate::hz(patch.pedal + 24.0)).sqrt();
         p.note = hz;
         p.tube = tube;
+        p.wanders = patch.wanders;
         // Measured on a trombone's players: the area goes as the height to
         // the power of one (low and loud) to over two (high and soft).
         let over = (12.0 * (hz / crate::hz(patch.pedal)).log2() / 31.0).clamp(0.0, 1.3);
@@ -2161,6 +2171,7 @@ crate::restore_fields!(Player {
     drift,
     roll,
     grows,
+    wanders,
     rocks,
     lp,
     note,
