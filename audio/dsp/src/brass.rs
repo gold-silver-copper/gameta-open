@@ -399,6 +399,15 @@ impl Way {
             Mute::Harmon if inside => disc(0.2 * bell),
             Mute::Harmon => disc(wall),
         };
+        if self.patch.hand_in && self.mute != Mute::Open {
+            // (In a horn it is laid over the mute's end.)
+            let over = left < 0.1 * bell;
+            return if over {
+                open.min(disc(self.room))
+            } else {
+                open
+            };
+        }
         let held = if self.patch.hand_in {
             // The hand: from a bell's radius before the rim to a third of
             // one, where the bell is still narrow enough to be closed.
@@ -540,6 +549,16 @@ fn bell(rate: f32, way: &Way, taps: usize) -> (Vec<f32>, Vec<f32>) {
     for tap in &mut back {
         *tap -= short;
     }
+    // (Nothing in a bell sends back more than reaches it. A narrow way out
+    // rings longer than the taps go, and what is cut off can leave a pitch
+    // a little over all of itself: then all of it is taken down to that.)
+    let most = of_sines(rate, &back, &[], 2000.0)
+        .iter()
+        .map(|[re, im, ..]| re.hypot(*im))
+        .fold(1.0, f32::max);
+    for tap in &mut back {
+        *tap /= most;
+    }
     let mut gone = halved(&gone);
     let left = gone.iter().sum::<f32>() / taps.max(1) as f32;
     for tap in &mut gone {
@@ -559,7 +578,8 @@ fn of_sines(rate: f32, back: &[f32], out: &[f32], top: f32) -> Vec<[f32; 4]> {
             let (sin, cos) = w.sin_cos();
             let mut sums = [0.0f32; 4];
             let (mut c, mut s) = (1.0f32, 0.0f32);
-            for (tap, gone) in back.iter().zip(out) {
+            for (i, tap) in back.iter().enumerate() {
+                let gone = out.get(i).copied().unwrap_or(0.0);
                 sums[0] += tap * c;
                 sums[1] -= tap * s;
                 sums[2] += gone * c;
@@ -595,9 +615,11 @@ fn sines_of(ways: &[Out], mix: &[f32; WAYS], sines: &mut Sines) {
     }
 }
 
-/// The mutes a bell is worked out for, each at every place of the hand.
-const MUTES: [Mute; 4] = [Mute::Open, Mute::Straight, Mute::Cup, Mute::Harmon];
-const WAYS: usize = MUTES.len() * HANDS;
+/// The mutes a bell is worked out for, each with nothing before it and shut
+/// (a horn player's hand is not in the bell with a mute); then the ways out
+/// of a bell with no mute, one for each place of the hand.
+const MUTES: [Mute; 3] = [Mute::Straight, Mute::Cup, Mute::Harmon];
+const WAYS: usize = HANDS + 2 * MUTES.len();
 /// The samples a moving hand's wave takes from one mix of ways to the next.
 const MOVE: u32 = 64;
 
@@ -622,6 +644,7 @@ struct Bell {
     /// mutes are.
     left: u32,
     at: [f32; 4],
+    own_hand: f32,
     sines: Sines,
     /// Those of the bell as the player has it who asks for nothing.
     own: Sines,
@@ -632,43 +655,49 @@ crate::restore_fields!(Bell {
     to,
     left,
     at,
+    own_hand,
     sines,
     own
 });
 
-/// How much of each way a hand (0 out, 1 stopped) and so much of each mute
-/// make.
-fn mixed([hand, mutes @ ..]: [f32; 4]) -> [f32; WAYS] {
+/// How much of each way a hand (0 out, 1 stopped; `own` where the player has
+/// it) and so much of each mute make.
+fn mixed(own: f32, [hand, mutes @ ..]: [f32; 4]) -> [f32; WAYS] {
     let sum: f32 = mutes.iter().sum();
     let most = sum.max(1.0);
-    let shares = [
-        1.0 - sum / most,
-        mutes[0] / most,
-        mutes[1] / most,
-        mutes[2] / most,
-    ];
     let place = hand.clamp(0.0, 1.0) * (HANDS - 1) as f32;
     let under = (place as usize).min(HANDS - 2);
     let part = place - under as f32;
+    let shut = ((hand - own) / (1.0 - own).max(0.1)).clamp(0.0, 1.0);
     let mut mix = [0.0; WAYS];
-    for (mute, share) in shares.iter().enumerate() {
-        for (k, near) in [(under, 1.0 - part), (under + 1, part)] {
-            if let Some(m) = mix.get_mut(mute * HANDS + k) {
-                *m = share * near;
-            }
+    let mut put = |way: usize, share: f32| {
+        if let Some(m) = mix.get_mut(way) {
+            *m = share;
         }
+    };
+    let open = 1.0 - sum / most;
+    put(under, open * (1.0 - part));
+    put(under + 1, open * part);
+    for (k, share) in mutes.iter().enumerate() {
+        put(HANDS + 2 * k, share / most * (1.0 - shut));
+        put(HANDS + 2 * k + 1, share / most * shut);
     }
     mix
 }
 
 impl Bell {
     fn new(rate: f32, patch: &Patch, top: f32) -> Bell {
-        // (As long as a mute's hollow body rings.)
-        let taps = ((2.0 * patch.flare / C + 0.004) * rate) as usize + 32;
+        // (As long as a mute's hollow body rings, or all but.)
+        let taps = ((4.0 * patch.flare / C + 0.008) * rate) as usize + 64;
         let ways: Vec<Out> = (0..WAYS)
             .map(|k| {
-                let mute = MUTES.get(k / HANDS).copied().unwrap_or_default();
-                let hand = (k % HANDS) as f32 / (HANDS - 1) as f32;
+                let (mute, hand) = match k.checked_sub(HANDS) {
+                    None => (Mute::Open, k as f32 / (HANDS - 1) as f32),
+                    Some(k) => (
+                        MUTES.get(k / 2).copied().unwrap_or_default(),
+                        (k % 2) as f32,
+                    ),
+                };
                 let (mut back, mut gone) = bell(rate, &Way::new(*patch, mute, hand), taps);
                 let sines = of_sines(rate, &back, &gone, top);
                 back.reverse();
@@ -682,11 +711,12 @@ impl Bell {
             now: [vec![0.0; taps], vec![0.0; taps]],
             to: [vec![0.0; taps], vec![0.0; taps]],
             left: 0,
+            own_hand: patch.hand,
             at: [patch.hand, 0.0, 0.0, 0.0],
             sines: vec![(1.0, PI, 0.0); count],
             own: vec![(1.0, PI, 0.0); count],
         };
-        let mix = mixed(bell.at);
+        let mix = mixed(patch.hand, bell.at);
         bell.mix(&mix);
         bell.now.clone_from(&bell.to);
         sines_of(&bell.ways, &mix, &mut bell.sines);
@@ -727,7 +757,7 @@ impl Bell {
         for (at, to) in self.at.iter_mut().zip(to) {
             *at += (to - *at).clamp(-far, far);
         }
-        let mix = mixed(self.at);
+        let mix = mixed(self.own_hand, self.at);
         self.mix(&mix);
         self.left = MOVE;
     }
@@ -1554,7 +1584,11 @@ impl Brass {
         let (patch, horn, clock) = (self.patch, self.horn, self.clock);
         let rate = horn.rate;
         // (What the bell does with the note as the hand and the mutes are.)
-        sines_of(&self.bell.ways, &mixed(self.bell.at), &mut self.bell.sines);
+        sines_of(
+            &self.bell.ways,
+            &mixed(self.bell.own_hand, self.bell.at),
+            &mut self.bell.sines,
+        );
         let (j1, j2) = (self.jitter.sample(), self.jitter.sample());
         // (A slur is taken from a note still held, or let go no longer
         // ago than a breath is still in the tube.)
@@ -1667,7 +1701,9 @@ impl Brass {
         p.lean = 0.0;
         (p.sliding, p.mode, p.round) = (0, mode, tube.round);
         // (The tongue's stroke sets the lips going, as hard as it is.)
-        p.v += 0.7 * horn.turns.tongue * p.apart * TAU * set;
+        // (A rip is let slip in, not struck.)
+        let struck = if breath == Breath::Rip { 0.0 } else { 0.7 };
+        p.v += struck * horn.turns.tongue * p.apart * TAU * set;
         // A note tongued on lips that are still blowing: the tongue
         // shuts the breath off first, for a hundredth of a second.
         if p.mouth > 1.0 {
@@ -1703,7 +1739,8 @@ impl Brass {
             return Vec::new();
         };
         (p.tube, p.round, p.note, p.width, p.cup) = (tube, tube.round, hz, 0.0, 1000.0);
-        p.hold = samples as u64;
+        // (Nobody holds it, so no ear trims what rings.)
+        p.hold = 0;
         (0..samples)
             .map(|_| {
                 p.run(&horn, bell);

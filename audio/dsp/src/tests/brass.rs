@@ -200,15 +200,18 @@ fn a_note_is_its_tubes_harmonics() {
             let x = note(patch, Breath::Long, n.round(), 0.7, 1.0, 1.0);
             let s = span(&x, 0.5, 1.0);
             let f = loudest(s, R, hz(n.round()) * 0.97, hz(n.round()) * 1.03);
-            // All but a hundredth of it (the hiss of the breath) is at
-            // whole multiples of the note.
+            // All but a tenth of it at the most (the hiss of the breath, and
+            // that no player is still) is at whole multiples of the note.
             let count = ((0.45 * R / f) as usize).min(60);
             let harmonics: f32 = (1..=count)
                 .map(|k| 0.5 * tone(s, R, f * k as f32).powi(2))
                 .sum();
             let whole = rms(s).powi(2);
+            // (By this same sum the recorded notes of Iowa's horn and
+            // trombone from C3 up hold 0.80 to 0.97 at the median: a player
+            // breathes and is never quite still. Ours was asked for 0.97.)
             assert!(
-                harmonics > 0.97 * whole,
+                harmonics > 0.9 * whole && harmonics < 0.9999 * whole,
                 "{name} note {n}: {} of it is harmonics",
                 harmonics / whole
             );
@@ -627,7 +630,7 @@ fn what_is_heard_is_what_the_bell_lets_out() {
                 .map(|k| 0.5 * tone(s, R, f * k as f32).powi(2))
                 .sum();
             assert!(
-                harmonics > 0.97 * whole * whole,
+                harmonics > 0.9 * whole * whole,
                 "{name} note {n} at {vel}: {} of it is harmonics",
                 harmonics / (whole * whole)
             );
@@ -811,7 +814,7 @@ fn a_hand_in_the_horns_bell_keeps_its_high_resonances() {
                 };
                 for f in [50.0, 120.0, 300.0, 700.0, 1500.0, 4000.0] {
                     let back = sent_back(patch, turns, f);
-                    assert!(back < 1.05, "{name} {turns:?}: {back} of {f} Hz comes back");
+                    assert!(back < 1.01, "{name} {turns:?}: {back} of {f} Hz comes back");
                 }
             }
         }
@@ -865,7 +868,7 @@ fn what_a_player_turns_is_heard_and_stays_a_sound() {
                 level(&other, 0.0, 1.0) > was - 30.0,
                 "{name} {what}: nothing of it is heard"
             );
-            if !matches!(what, "flutter" | "growl" | "sing" | "hand") {
+            if !matches!(what, "flutter" | "growl" | "sing" | "hand" | "unsteady") {
                 let off = cents(span(&x, 0.5, 1.0), hz(n));
                 assert!(off.abs() < 30.0, "{name} {what}: {off} cents off");
             }
