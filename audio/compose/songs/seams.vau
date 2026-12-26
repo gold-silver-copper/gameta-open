@@ -96,12 +96,14 @@
   (let those (those-in new who 1 here))
   (if (count those) '(leading-in ,beats ,(ahead-of new those here)) '(par)))
 ; What they will begin with, broken off sooner each time: so much of it as half
-; of these beats, a quarter, and twice an eighth; softly first.
+; of these beats, a quarter, and twice an eighth; softly first. (Of one beat a
+; half and two quarters: no foot goes faster than sixteenths.)
 (op closing-in ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
   (if (count those) '(leading-in ,beats (dynamics ((0 -9) (,(/ beats 4) 0)) (broken-off ,beats ,(ahead-of new those here)))) '(par)))
 (op broken-off (beats m) here
-  (seq (take (/ beats 8) m) (take (/ beats 16) m) (take (/ beats 32) m) (take (/ beats 32) m)))
+  (if (< beats 2) (seq (take (/ beats 8) m) (take (/ beats 16) m) (take (/ beats 16) m))
+    (seq (take (/ beats 8) m) (take (/ beats 16) m) (take (/ beats 32) m) (take (/ beats 32) m))))
 ; What those who come will begin with, out of nothing, louder and louder until
 ; they do. (Who plays already goes on: a swell is not made out of a hole.)
 (op swells ('old 'new beats '...who) here

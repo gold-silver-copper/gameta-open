@@ -221,9 +221,9 @@ fn seamless(p: &Piece) -> Piece {
 }
 
 /// Where two scenes meet the feet and the hand are one too: from where both are
-/// there, in the last bar before a line or in the first after it, until one of
+/// there in the last bar before a line, and in the first after it until one of
 /// them goes, each strikes where the other does. Either may come first, or stay,
-/// or strike a single blow.
+/// or strike a single blow that rings.
 fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
     let keep = song("page", &p.page, shelf).unwrap().meter.to_f64();
     // (Where the guitars hang on their chords and the feet go on, they do.)
@@ -251,14 +251,23 @@ fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
             if hand.is_empty() || feet.is_empty() || (hand.clone(), feet.clone()) == of(&plain) {
                 continue;
             }
+            // (Before a line whoever has come stays until there; after it one of
+            // them may go before the other, or strike a single blow.)
+            let before = from > 0;
             let one = |a: &BTreeSet<i64>, b: &BTreeSet<i64>| a.len() == 1 && a.is_subset(b);
-            if one(&hand, &feet) || one(&feet, &hand) {
+            if !before && (one(&hand, &feet) || one(&feet, &hand)) {
                 continue;
             }
             let both_from = hand.first().max(feet.first());
             let both_to = hand.last().min(feet.last());
             let alone: Vec<_> = (hand.symmetric_difference(&feet))
-                .filter(|x| Some(*x) >= both_from && Some(*x) <= both_to)
+                .filter(|x| {
+                    if before {
+                        Some(*x) >= both_from
+                    } else {
+                        Some(*x) <= both_to
+                    }
+                })
                 .collect();
             if !alone.is_empty() {
                 return Some(format!(
