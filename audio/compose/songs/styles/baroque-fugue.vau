@@ -114,6 +114,8 @@
 (op said-by ('who 'then-who m) here
   (item-by-item (vau (l k all) there
     '(,(called l) ,(if (is (called l) who) 'subject (if (is (called l) then-who) 'counter 'free)))) m))
+(op going ('who 'how m) here
+  (item-by-item (vau (l k all) there (if (is (called l) who) '(,who ,how) l)) m))
 (op over-a-pedal (m) here (fg-bass 'pedal m))
 (op on-the-roots (m) here
   (fg-bass 'roots (item-by-item (vau (l k all) there '(,(called l) free)) m)))
@@ -224,7 +226,7 @@
 (op fg-near (d) here (let s (- (fg-deg d) 1)) (if (< 3 s) (- s 7) s))
 (op fg-round (m there c) here
   '(steps ,@(each i m (fg-near (- (+ (- there (* 3 (- m i))) 1) c)))))
-; Over the held fifth the first bar is tried on the tonic and on steps above
+; Over the held fifth the first bar is tried about the tonic and on steps above
 ; it: on such as have no long sixth, which grates on the fifth where it stands
 ; and not where it passes.
 (op fg-sixes (notes by k) here
@@ -275,9 +277,9 @@
   (let becoming '(d ,@(each k (count order) (if (= (mod k 2) 1) '(i ,long at-home) '(i ,long at-the-fifth))) ,@(fg-development plan)))
   (let turning (fg-bars becoming 1))
   ; (Over the held fifth: three bars, each higher than the one before.)
-  (let p1 (fg-lift bar-one 0 1 0))
+  (let p1 (fg-lift bar-one -1 1 0))
   (let p2 (fg-lift bar-one (+ p1 1) (+ p1 3) (+ p1 1)))
-  (let p3 (fg-lift bar-one (+ p2 1) (+ p2 2) (+ p2 1)))
+  (let p3 (fg-lift bar-one (+ p2 1) (+ p2 3) (+ p2 1)))
   (let climb '(in-sequence (steps ,p1 ,p2 ,p3)))
   (let low-pair (pick '(p alto treble) '(p treble alto) '(p bass alto) '(p bass treble)))
   (let pair (pick '(p treble alto) '(p alto treble)))
@@ -290,13 +292,15 @@
       (rewrite counter (climbing-behind subject ground))
       (rewrite cast (said-by ,@pair) over-a-pedal) (rewrite entry (as-a rise) (as-long-as ground) (cooler ,(pick 0.12 0.16 0.2)))
       entry))
+  ; (Under the last entry the bass runs, unless it goes with the subject.)
+  (let at-the-end (pick '(l (said-by treble alto) (going bass running)) '(l (said-by treble alto) (going bass running)) '(l (said-by treble bass))))
   (let at-last '(l
       (rewrite subject as-written) (rewrite counter as-written) (rewrite ground as-written)
-      (rewrite cast (said-by treble ,(pick 'alto 'bass))) (rewrite entry (as-a full) (as-long-as ground) (hotter 0.3))
+      (rewrite cast ,@at-the-end) (rewrite entry (as-a full) (as-long-as ground) (hotter 0.3))
       entry))
   (let at-last-close '(l
       (rewrite subject as-written) (rewrite counter (chasing subject)) (rewrite ground (under-both subject counter))
-      (rewrite cast (said-by treble ,(pick 'alto 'bass))) (rewrite entry (as-a full) (as-long-as ground) (hotter 0.3))
+      (rewrite cast ,@at-the-end) (rewrite entry (as-a full) (as-long-as ground) (hotter 0.3))
       entry))
   (let last-way (pick '(l ,(+ long 1 3 long) ,@on-its-heels ,@over-the-fifth ,@at-last)
                       '(l ,(+ 3 long) ,@over-the-fifth ,@at-last)
