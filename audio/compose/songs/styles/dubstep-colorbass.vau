@@ -112,7 +112,7 @@
   (let coloured '(l ,filling ,colour-it (rewrite drop (hotter 0.02) (joined-by (growl (loop (replies-of leap bark))))) drop))
   (let sung '(l ,colour-it (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))) drop))
   (let one-more '(l ,colour-it drop))
-  (let sparkled '(l ,colour-it (rewrite drop (left-by growl) (joined-by (keys (loop (arp 1/4 way))))) drop))
+  (let sparkled '(l ,colour-it (rewrite drop (hotter 0.01) (joined-by (keys (loop (arp 1/4 way))))) drop))
   (let plan (pick
     '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,sparkling up ,@sung ,@one-more ,@further ,lush up)
     '(l ,(an-opening) up drop ,@elsewhere ,lush up ,@coloured ,@sparkled ,@further ,short up ,@sung ,sparkling up)
@@ -156,8 +156,8 @@
       (players
         (drums ,(pick 'tight-kit 'tr909 'kit) (level ,(between 10 12)) ,(some-skins) (room ,(between -16 -10)))
         (sub long-808 (level ,(between 4 6)) (room ,(between -28 -20)))
-        (wub ,(hire 'colorbass-bass 'wobble) (level ,(between 12 14)) (cut ,(pick 90 110 130)))
-        (growl ,(hire 'colorbass-bass 'brostep-bass) (level ,(between 11 13)) (cut ,(pick 110 130 150)) (room ,(between -20 -14)))
+        (wub colorbass-bass (level ,(between 12 14)) (cut ,(pick 90 110 130)))
+        (growl wobble (level ,(between 11 13)) (cut ,(pick 110 130 150)) (room ,(between -20 -14)))
         (lead ,(hire 'saw-lead 'violin 'picked-lead 'epiano) (level ,(between 0 3))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -14 -6)) (echo ,(between -20 -12)))
         (held ,(hire 'pad 'air-pads 'pipe-pad 'choir-pads) (level ,(between -7 -4)) (room ,(between -8 -4)))

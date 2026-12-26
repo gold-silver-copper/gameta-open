@@ -158,8 +158,8 @@
       (players
         (drums ,(pick 'tr909 'tight-kit 'tr808) (level ,(between 11 13)) ,(some-skins) (room ,(between -22 -16)))
         (sub long-808 (level ,(between 3 5)) (room ,(between -28 -22)))
-        (wub ,(hire 'riddim-bass 'wobble 'riddim-bass) (level ,(between 12 14)) (cut ,(pick 80 90 110)))
-        (growl ,(hire 'brostep-bass 'tearout-bass 'riddim-bass) (level ,(between 11 13))
+        (wub wobble (level ,(between 12 14)) (cut ,(pick 80 90 110)))
+        (growl colorbass-bass (level ,(between 11 13))
           (cut ,(pick 100 120 140)) (room ,(between -24 -18)))
         (lead ,(hire 'square-lead 'picked-lead 'clean-keys 'viola) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))

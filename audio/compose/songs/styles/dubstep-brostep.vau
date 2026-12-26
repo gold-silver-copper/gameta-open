@@ -36,9 +36,9 @@
         '(tune (1 3/4) (1 3/4) (1 1/2) (4 1) (5 1)) '(tune (1 1) (3 1/2) (4 1/2) (5 1) (1 1))
         '(tune (1 1/2) (3 1/2) (1 1) (4 3/2) (3 1/2)) '(tune (1 1) (1 1) (8 1/2) (5 1/2) (3 1))))
 (op an-answer () here
-  (pick '(tune (8 1/2) (8 1/2) (5 1/2) (8 1/2) (7 1) (5 1)) '(tune (8 1/4) (8 1/4) (8 1/2) (6 1) (5 1/2) (5 1/2) (8 1))
+  (pick '(tune (8 1/2) (8 1/2) (5 1/2) (8 1/2) (7 1) (5 1)) '(tune (8 1/4) (8 1/4) (8 1/2) (5 1) (3 1/2) (5 1/2) (8 1))
         '(tune (8 3/4) (8 1/4) (7 1) (8 1/2) (5 1/2) (4 1)) '(tune (8 1/2) (5 1/2) (8 1) (8 1/4) (8 1/4) (8 1/2) (3 1))
-        '(tune (8 1/2) (8 1/4) (8 1/4) (5 1) (6 1/2) (7 1/2) (8 1)) '(tune (8 1) (7 1/2) (5 1/2) (8 1/2) (8 1/2) (4 1))))
+        '(tune (8 1/2) (8 1/4) (8 1/4) (5 1) (5 1/2) (7 1/2) (8 1)) '(tune (8 1) (7 1/2) (5 1/2) (8 1/2) (8 1/2) (4 1))))
 (op a-riff () here '(seq ,(a-call) (tune (- 4)) ,(a-call) (tune (- 4))))
 (op a-reply () here '(seq (tune (- 4)) ,(an-answer) (tune (- 4)) ,(an-answer)))
 
@@ -160,8 +160,8 @@
       (players
         (drums ,(pick 'tight-kit 'kit 'tr909) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -13)))
         (sub long-808 (level ,(between 4 6)) (room ,(between -28 -20)))
-        (wub ,(hire 'wobble 'riddim-bass) (level ,(between 13 15)) (cut ,(pick 70 80 90)))
-        (growl ,(hire 'brostep-bass 'tearout-bass) (level ,(between 12 14)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
+        (wub wobble (level ,(between 13 15)) (cut ,(pick 70 80 90)))
+        (growl colorbass-bass (level ,(between 12 14)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
         (lead ,(hire 'picked-lead 'lead-guitar 'viola 'square-lead) (level ,(between -2 1))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -16 -6)) (echo ,(between -24 -12)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (level ,(between -9 -6)) (room ,(between -9 -5)))
