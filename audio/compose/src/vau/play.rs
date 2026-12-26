@@ -1032,8 +1032,28 @@ pub(super) fn scored(
                 lasting(&format!("{name} live"))
             };
             let ride = Ride::of(song, &plan, &short, &leans, &live)?;
+            let swing_turns = !matches!(p.chair, Kind::Pad) && band_swings(song);
+            let live_turns: Vec<Event> = if swing_turns {
+                live.iter()
+                    .map(|e| {
+                        if matches!(e.what, What::Turn { .. }) {
+                            let (at, len) = swung_span(e.at, e.len, song.swing)?;
+                            Ok(Event {
+                                at,
+                                len,
+                                ..e.clone()
+                            })
+                        } else {
+                            Ok(e.clone())
+                        }
+                    })
+                    .collect::<Result<Vec<_>, Refused>>()?
+            } else {
+                Vec::new()
+            };
+            let turn_src = if swing_turns { &live_turns } else { &live };
             for (part, mut t, own) in played(song, p, name, &live, &plan, true, &mut said)? {
-                let turned = super::turned::lines(p, &live, &own)?;
+                let turned = super::turned::lines(p, turn_src, &own)?;
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
@@ -2356,12 +2376,19 @@ fn played(
                 },
             }),
             What::Turn { .. } => {}
-            What::Sway { period, depth } => sways.push(Sway {
-                at: e.at,
-                end: e.at.plus(e.len)?,
-                period: *period,
-                depth: *depth,
-            }),
+            What::Sway { period, depth } => {
+                let (at, len) = if swing_band {
+                    swung_span(e.at, e.len, song.swing)?
+                } else {
+                    (e.at, e.len)
+                };
+                sways.push(Sway {
+                    at,
+                    end: at.plus(len)?,
+                    period: *period,
+                    depth: *depth,
+                });
+            }
             What::Read(_) | What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_) => {}
         }
     }
@@ -6196,6 +6223,116 @@ mod tests {
         assert!(
             !check_run(&bad_trip, &w_trip).is_empty(),
             "planted triplet overlap was missed"
+        );
+    }
+
+    /// Phrase gestures (`What::Turn`, e.g. `(shaped (bow-force 1/4) ...)`) and
+    /// wobble mouth shapes (`What::Sway`, e.g. `(shaped (mouth 1/4) ...)`) on
+    /// non-`Pad` players swing through `swung()` with their player, while
+    /// `Kind::Pad` gestures stay on the straight bar clock. Includes plants.
+    #[test]
+    fn swung_band_swings_phrase_gestures_and_wobbles_not_pads() {
+        let page = r#"(use "forms")
+(song t (bpm 120) (key d minor) (swing 60) (seed 1)
+  (players
+    (kick tr808)
+    (lead cello (bow-force 1.0))
+    (bed cello (bow-force 1.0))
+    (wub wobble))
+  (section 2 full
+    (kick (loop (grid (kick "X---X---X---X---"))))
+    (lead (loop (shaped (bow-force 1/4) (shape 0.6 1.6 0.6 1.6) (tune (1 1/4) (2 1/4) (3 1/4) (4 1/4)))))
+    (bed (loop (shaped (bow-force 1/4) (shape 0.6 1.6 0.6 1.6) (tune (1 1)))))
+    (wub (loop (shaped (mouth 1/4) (shape 0.2 0.9 0.2 0.9) (tune (1 1)))))))"#;
+        let mut song = crate::vau::song("page", page, crate::vau::shelf).unwrap();
+        // Give `bed` the `Kind::Pad` chair to verify pads stay un-swung even
+        // when carrying a timed gesture.
+        song.players
+            .iter_mut()
+            .find(|p| &*p.name == "bed")
+            .expect("bed player")
+            .chair = Kind::Pad;
+        assert!(band_swings(&song));
+        let (sc, _) = score(&song).unwrap();
+        let q_of = |num: i64, den: i64| Q::bars(num).over(Q::bars(den)).unwrap();
+
+        let curve_of = |who: &str| {
+            let idx = sc
+                .parts()
+                .iter()
+                .position(|(n, _)| n.split_whitespace().next() == Some(who))
+                .unwrap_or_else(|| panic!("missing part {who}"));
+            sc.turned(idx)
+                .iter()
+                .find(|t| t.word == "bow-force")
+                .unwrap_or_else(|| panic!("missing bow-force on {who}"))
+                .clone()
+        };
+
+        // 1. Non-Pad gesture (`lead` cello): written step 1 moves from 1.0/16
+        //    to 1.2/16 (ramp [0.95/16, 1.20/16]). At 0.90/16 still 0.6; at
+        //    1.05/16 still <1.15; at 1.50/16 reached 1.6.
+        let lead_c = curve_of("lead");
+        let check_swung_gesture = |v_090: f32, v_105: f32, v_150: f32| -> bool {
+            (v_090 - 0.6).abs() < 0.05 && v_105 < 1.15 && (v_150 - 1.6).abs() < 0.05
+        };
+        let l090 = lead_c.at(q_of(9, 160)).unwrap();
+        let l105 = lead_c.at(q_of(105, 1600)).unwrap();
+        let l150 = lead_c.at(q_of(15, 160)).unwrap();
+        assert!(
+            check_swung_gesture(l090, l105, l150),
+            "swung cello gesture drifted: 0.90/16={l090}, 1.05/16={l105}, 1.50/16={l150}"
+        );
+
+        // 2. Pad gesture (`bed` bowed-low): stays straight on 1.0/16, so at
+        //    1.05/16 it is already at 1.6 (also serves as the un-swung plant
+        //    that `check_swung_gesture` must reject!).
+        let pad_c = curve_of("bed");
+        let p090 = pad_c.at(q_of(9, 160)).unwrap();
+        let p105 = pad_c.at(q_of(105, 1600)).unwrap();
+        let p150 = pad_c.at(q_of(15, 160)).unwrap();
+        assert!(
+            (p105 - 1.6).abs() < 0.05,
+            "pad gesture should stay straight (1.6 at 1.05/16), got {p105}"
+        );
+        assert!(
+            !check_swung_gesture(p090, p105, p150),
+            "un-swung gesture (pad values) was not caught by swung-gesture law"
+        );
+
+        // 3. Wobble mouth (`wub`): written step 1 moves from 1.0/16 to 1.2/16.
+        //    Inspect `mouth.open` points directly: at 1.05/16 still 0.2 (not
+        //    jumped early to 0.9 at 1.0/16), at 1.50/16 reached 0.9.
+        let mouth = sc
+            .parts()
+            .iter()
+            .find_map(|(_, part)| match part {
+                Part::Wobble(w) => w.mouth.clone(),
+                _ => None,
+            })
+            .expect("wobble mouth");
+        let eval_open = |t: Q| -> f32 {
+            let tf = t.to_f64();
+            let pts = mouth.open.points();
+            let k = pts.partition_point(|p| p.0.to_f64() <= tf);
+            if k == 0 {
+                return pts[0].1;
+            }
+            let (a, b) = (pts[k - 1], pts.get(k).copied().unwrap_or(pts[k - 1]));
+            let span = (b.0.to_f64() - a.0.to_f64()).max(1e-9);
+            a.1 + (b.1 - a.1) * ((tf - a.0.to_f64()) / span).min(1.0) as f32
+        };
+        let check_wobble = |w_105: f32, w_150: f32| -> bool { w_105 < 0.4 && w_150 > 0.8 };
+        let w105 = eval_open(q_of(105, 1600));
+        let w150 = eval_open(q_of(15, 160));
+        assert!(
+            check_wobble(w105, w150),
+            "wobble mouth did not swing: at 1.05/16={w105}, 1.50/16={w150}"
+        );
+        // Planted fault: an un-swung wobble already reaches 0.9 at 1.05/16.
+        assert!(
+            !check_wobble(0.9, w150),
+            "planted un-swung wobble mouth was missed"
         );
     }
 }
