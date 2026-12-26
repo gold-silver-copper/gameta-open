@@ -546,6 +546,32 @@ pub fn lower_seen(
     lower_parts(score, tap, tapes, None)
 }
 
+/// A score lowered whole with nothing recorded: every take is set up as it
+/// would be, and an empty reel of its length stands in for it. The builder
+/// sees each note and each knot of every line, to the last bar, for next to no
+/// time; what comes out is not to be heard.
+#[cfg(test)]
+pub(crate) fn lower_unrecorded(score: &Score) -> Result<Song, Refused> {
+    let mut batch = Tapes::default().prepare(score);
+    for take in std::mem::take(&mut batch.todo) {
+        staged(&take, &batch.done)?;
+        let mut s = SongBuilder::new(map(take.bpm)?);
+        let empty = s.add(Utility::new());
+        let song = s.build().map_err(|e| Refused(format!("{e:?}")))?;
+        let what = Capture {
+            from: Beat::ZERO,
+            to: beat(take.length)?,
+            tail: beat(take.tail)?,
+            tap: Tap::Node(empty.pair()),
+        };
+        let reel = Recording::new(&song, what).and_then(Recording::finish);
+        let reel = Arc::new(reel.map_err(taped)?);
+        batch.done.kept.push((take, reel));
+    }
+    let lowered = batch.lower(score, None, &mut Tapes::default());
+    lowered.map(|(song, _)| song)
+}
+
 /// Games use per-part live words for their chair controls. A part of a
 /// chair absent from the current game arrangement can be skipped entirely.
 pub(crate) fn lower_for_door(
