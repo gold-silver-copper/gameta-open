@@ -72,10 +72,10 @@
 (op phonk-ways (from to nth-of all) here
   (if (= nth-of (- all 1)) '(some (w (spins-back 2 tape) (stop-short 1/2 lead)) (w (winds-down 4 tape) (upbeat 2 lead)) (w (closing-in 4 tape) (stop-short 1/2 lead)) (w (swells 4 low808 growl) (stop-short 1/2 lead)) (w (stop-short 2 tape)))
   (if (is to 'leaving) '(some (w (lands 6 low808 growl kick) (hinge 4 other held)) (w (hinge 8 growl low808)) (w (stays-on 1 clap hats) (hinge 4 other held)))
-  (if (is to 'syrup) '(some (w (winds-down 4 tape) (lands 4 growl kick clap)) (w (winds-down 2 tape) (hinge 6 growl)) (w (lands 4 kick clap) (hinge 4 lead other held keys)) (w (stays-on 2 hats)))
-  (if (is to 'climb) '(some (w (hinge 4 lead other held keys)) (w (spins-back 1 tape)) (w (hinge 6 low808 held lead)) (w (stays-on 2 low808)))
+  (if (is to 'syrup) '(some (w (winds-down 4 tape) (lands 4 growl kick clap)) (w (winds-down 2 tape) (hinge 6 growl)) (w (lands 4 kick clap) (hinge 4 lead other held keys low808)) (w (stays-on 2 hats)))
+  (if (is to 'climb) '(some (w (hinge 4 lead other held keys low808)) (w (spins-back 1 tape)) (w (hinge 6 low808 held lead)) (w (stays-on 2 low808)))
   (if (is from 'climb) '(some (w (spins-back 1 tape)) (w (stop-short 1 tape)) (w (swells 2 low808 growl) (stop-short 1/2 tape)) (w (upbeat 2 lead other) (stop-short 1 lead other)) (w (closing-in 4 tape) (stop-short 1/2)))
-  (if (is to 'alone) '(some (w (winds-down 2 tape)) (w (stop-short 1 low808 growl)) (w (lands 4 kick clap) (hinge 4 lead other held keys)))
+  (if (is to 'alone) '(some (w (winds-down 2 tape)) (w (stop-short 1 low808 growl)) (w (lands 4 kick clap) (hinge 4 lead other held keys low808)))
   (if (is from 'feint) '(some (w (stop-short 2 lead)) (w (already 1 tape) (stop-short 1/2 tape)) (w (already 2 tape)))
   (if (is from 'drop) '(some (w (spins-back 1 tape)) (w (stop-short 1 lead tape)) (w (closing-in 2 tape hats)) (w (stop-short 1/2 tape low808)))
     '(some (w (closing-in 4 hats)) (w (spins-back 2 tape)) (w (swells 4 growl) (stop-short 1/2 tape lead)) (w (already 2 kick clap)) (w (winds-down 2 tape) (already 1 low808))))))))))))
