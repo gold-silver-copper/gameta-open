@@ -1,197 +1,52 @@
-; Fugue: one subject, and all the rest made of it by rule. It enters alone;
-; each voice in turn takes it up while the one before goes on in what always
-; goes with it. The page has the subject, its countersubject and the chords
-; under them, once; a `plan`, a phrase as any other, says what is done to all
-; three, scene after scene: answered in the key of the fifth, a bar of it in
-; sequence round the circle of fifths, said in another key, upside down, twice
-; as slow, twice as fast. Then it follows on its own heels, climbs over a held
-; fifth, is said a last time at home, and the voices settle into the tonic.
-;   `order` is who speaks next, `cast` what each is at, and `weave` what they
-; sing: whoever is free is written, note against note, to go with the subject
-; as it has become (`voices`: contrary motion, thirds and sixths, and what is
-; held over falls to its resolution), from where it was left.
+; Fugue: a subject of two or three bars enters alone, and each voice in
+; turn takes it up, the answer a fifth higher, while the one before goes
+; on in a countersubject that comes back wherever the subject does. Episodes
+; go round the circle of fifths on a bar of it, one voice after another, to
+; another key, where it is heard again twice; another comes home, over a held
+; fifth it is tried higher and higher, it is said a last time at the top, and
+; the voices settle into the tonic one after another, slowing.
+; Every entry stands on its own feet (`free`): it is the subject, note for
+; note. What is free against it is written by `voices`: contrary motion,
+; thirds and sixths, and what is held over falls to its resolution.
 (op a-tempo () here (between 54 68))
 (op a-meter () here 1)
-(op a-room () here '(s (hall ,(pick 1.6 2.4 3.2) ,(pick 1 1.3)) (press 4 0.1)))
-; ==== What is done to a subject, and to all that goes with it ====
-; Each edit takes a tune or its chords, so that the two stay together. In
-; another key it is `(with (key g) ...)`, and what is done to it is done inside.
-(op fg-plain (m) here (if (is (called m) 'with) (nth m (count m)) m))
-(op fg-kept (m new) here (if (is (called m) 'with) '(with ,@(but-last m) ,new) new))
-(op fg-stands (line-of) here (is (called line-of) 'chords))
-(op fg-deg (d) here (+ 1 (mod (- d 1) 7)))
-; ---- Where it is said ----
-(op at-home (m) here (source m here))
-(op abroad ('its-key 'its-mode m) here '(with (key ,its-key) (mode ,its-mode) ,(source m here)))
-; The answer: the same, in the key of the fifth of where it is.
-(op at-the-fifth (m) here
-  (let m (written-out m here))
-  (let up '(key ,(fg-key-name (+ 7 (fg-key-now m here)))))
-  (if (is (called m) 'with) '(with ,up ,@(tail m)) '(with ,up ,m)))
-(op fg-key-name (k) here (nth '(names c c# d eb e f f# g ab a bb b) (+ 1 (mod k 12))))
-(op fg-key-now (m there) here (if (is (called m) 'with) (fg-key-number (nth (nth m 1) 1) 1) (the key there)))
-(op fg-key-number (its-key k) here (if (is its-key (fg-key-name (- k 1))) (- k 1) (fg-key-number its-key (+ k 1))))
-; ---- Upside down: 1 for 5, 2 for 4, and each chord for the one that has those ----
-(op in-mirror (m) here
-  (let m (written-out m here))
-  (let line-of (fg-plain m))
-  (fg-kept m (item-by-item
-    (if (fg-stands line-of) (vau (c k all) there '(,(fg-deg (- 2 (eval (called c) here))) ,@c))
-      (vau (n k all) there (if (is (called n) '-) n '(,(- 6 (eval (called n) here)) ,@n)))) line-of)))
-; ---- Twice as slow, twice as fast ----
-(op broadened (m) here (fg-paced 2 (written-out m here)))
-(op quickened (m) here (fg-paced 1/2 (written-out m here)))
-(op fg-paced (by m) here
-  (fg-kept m (item-by-item (vau (n k all) there '(,(called n) ,(* by (eval (nth n 1) here)))) (fg-plain m))))
-; ---- One bar of it, and that on one step after another (`-`: a bar of rest) ----
-(op only-bar (which m) here
-  (let m (written-out m here))
-  (let line-of (fg-plain m))
-  (let size (if (fg-stands line-of) 1 4))
-  (fg-kept m '(,(called line-of) ,@(fg-between line-of (* size (- which 1)) (* size which) 1 (count line-of) 0))))
-; Notes `a` to `b` of a line, the first of them at `from`: what of them is
-; between two edges. (By halves: a line may be long.)
-(op fg-between (line-of low-edge high-edge a b from) here
-  (if (+ (= from high-edge) (< high-edge from)) '(none)
-    (if (= a b) (fg-cut-note (nth line-of a) low-edge high-edge from (+ from (eval (nth (nth line-of a) 1) here)))
-      (fg-both-halves line-of low-edge high-edge a (floor (/ (+ a b) 2)) b from))))
-(op fg-both-halves (line-of low-edge high-edge a mid b from) here
-  (let half-way (+ from (fg-span line-of a mid)))
-  '(all ,@(if (< low-edge half-way) (fg-between line-of low-edge high-edge a mid from) '(none))
-    ,@(if (< half-way high-edge) (fg-between line-of low-edge high-edge (+ mid 1) b half-way) '(none))))
-(op fg-span (line-of a b) here
-  (if (= a b) (eval (nth (nth line-of a) 1) here)
-    (+ (fg-span line-of a (floor (/ (+ a b) 2))) (fg-span line-of (+ 1 (floor (/ (+ a b) 2))) b))))
-(op fg-cut-note (n low-edge high-edge from to) here
-  (let starts (if (< from low-edge) low-edge from))
-  (let ends (if (< high-edge to) high-edge to))
-  (if (< starts ends) '(one (,(called n) ,(- ends starts) ,@(if (< (count n) 2) '(none) (tail n)))) '(none)))
-(op in-sequence ('shifts m) here
-  (let m (written-out m here))
-  (let line-of (fg-plain m))
-  (fg-kept m '(,(called line-of) ,@(fg-on-steps line-of shifts 1))))
-(op fg-on-steps (line-of shifts k) here
-  (if (< (count shifts) k) '(none)
-    '(all ,@(if (is (nth shifts k) '-) '(tune (- 4)) (fg-stepped line-of (eval (nth shifts k) here))) ,@(fg-on-steps line-of shifts (+ k 1)))))
-(op fg-stepped (line-of by) here
-  (if (fg-stands line-of)
-    (item-by-item (vau (c k all) there '(,(fg-deg (+ by (eval (called c) here))) ,@c)) line-of)
-    (item-by-item (vau (n k all) there (if (is (called n) '-) n '(,(+ by (eval (called n) here)) ,@n))) line-of)))
-; ---- What goes with it ----
-; The subject itself, close behind, on the step where it goes best (over a
-; held fifth, on one that is not a half tone over it for long); and the
-; chords that hold them both.
-(op chasing ('leader m) here (voices chase leader))
-(op climbing-behind ('leader 'beneath m) here (voices chase leader beneath 'pedal))
-(op under-both ('leader 'other m) here (voices stand leader other))
-; ---- The plan ----
-; What it says first is done now; `turned-round`, the next comes first.
-(op as-planned ('rules m) here (fg-done (nth (source rules here) 1) m here))
-(op fg-many (how) here (if (count how) (is (called how) 'then) 0))
-(op fg-done (how m there) here
-  (if (fg-many how) (fg-done-each how 1 m there) (eval (handed how '(quote ,m)) there)))
-(op fg-done-each (how k m there) here
-  (if (< (count how) k) m (fg-done-each how (+ k 1) (fg-done (nth how k) m there) there)))
-; An episode is a bar of the subject in sequence: what goes with it then is not
-; the countersubject but another voice that has the same, a little later.
-(op fg-episodic (how) here (if (fg-many how) (if (count (nth how 1)) (is (called (nth how 1)) 'only-bar) 0) 0))
-(op beside ('leader 'beneath 'rules m) here
-  (if (fg-episodic (nth (source rules here) 1)) (voices chase leader beneath)
-    (fg-done (nth (source rules here) 1) m here)))
-; ---- Who does what ----
-; The next in order has the subject; who had it goes on with what goes with
-; it, and the others are free. In an episode who was longest without it rests,
-; before coming in with it; and while all goes upside down or twice as slow, that
-; one runs.
-(op passed-on ('who-next 'rules m) here
-  (let who (nth (source who-next here) 1))
-  (let others (item-by-item (vau (l k all) there
-      (if (is (called l) who) '(none) '(,(called l) ,(if (is (nth l 1) 'subject) 'counter 'free)))) m))
-  (let now-done (nth (source rules here) 1))
-  (let last-does (if (fg-episodic now-done) 'rests (if (+ (fg-says now-done 'broadened 1) (fg-says now-done 'in-mirror 1)) 'running 'free)))
-  '(cast (,who subject)
-    ,@(item-by-item (vau (l k all) there (if (* (= k all) (< 1 all)) '(,(called l) ,last-does) l)) others)))
-(op fg-says (how what k) here
-  (if (count how) (if (< (count how) k) 0 (+ (fg-says (nth how k) what 1) (fg-says how what (+ k 1)))) (is how what)))
-(op said-by ('who 'then-who m) here
-  (item-by-item (vau (l k all) there
-    '(,(called l) ,(if (is (called l) who) 'subject (if (is (called l) then-who) 'counter 'free)))) m))
-(op going ('who 'how m) here
-  (item-by-item (vau (l k all) there (if (is (called l) who) '(,who ,how) l)) m))
-(op over-a-pedal (m) here (fg-bass 'pedal m))
-(op on-the-roots (m) here
-  (fg-bass 'roots (item-by-item (vau (l k all) there '(,(called l) free)) m)))
-(op fg-bass (does m) here
-  (item-by-item (vau (l k all) there (if (is (called l) 'bass) '(bass ,does) l)) m))
-(op woven ('who-does 'beneath m) here (voices weave (source who-does here) beneath m))
-; (Where each was left, an eighth and a quarter before the end: it goes on from there.)
-(op left ('...where-from) here (seq))
-; ---- The scene ----
-(op fg-long (beneath k) here
-  (if (< (count beneath) k) 0 (+ (eval (nth (nth beneath k) 1) here) (fg-long beneath (+ k 1)))))
-(op fg-length (m) here (if (is (called m) 'seq) (fg-lengths m 1) (fg-long (fg-plain m) 1)))
-(op fg-lengths (m k) here (if (< (count m) k) 0 (+ (fg-length (nth m k)) (fg-lengths m (+ k 1)))))
-(op as-long-as ('beneath m) here
-  (form-of (fg-length (source beneath here)) (nth m 2) (nth m 3) m))
-(op staged ('beneath 'rules from to m) here
-  (let resting (fg-episodic (nth (source rules here) 1)))
-  (let warm (+ from (* (- to from) (the along here))))
-  (form-heated (/ (floor (* 100 (if resting (- warm 0.12) warm))) 100)
-    (form-of (fg-length (source beneath here)) (if resting 'still (if (< warm 0.55) 'quiet 'full)) 0.5 m)))
-; ==== Writing one ====
 ; The plan: tonic, mode, the subject's bars, the order the voices enter,
 ; the other key (semitones from home, its mode, its degree here), and what
 ; the song is made of: subject, its chords, its countersubject, and its first
-; and second bar with the degree each begins its chords on. (The other key is
-; not that of the fifth: the answer has been there.)
+; and second bar with the degree each begins its chords on.
 (op a-plan (meter) here
   (let mode (pick 'harmonic 'harmonic 'minor 'major 'major 'dorian))
   (let tonic (between 0 11))
   (let bars (pick 2 2 3))
+  (let made (fg-material tonic mode bars))
   '(plan ,tonic ,mode ,bars
      ,(pick '(o treble alto tenor bass) '(o alto treble bass tenor) '(o tenor alto treble bass)
             '(o bass tenor alto treble) '(o alto tenor treble bass) '(o treble alto bass)
             '(o alto treble bass) '(o bass alto treble) '(o tenor treble bass alto))
-     ,@(if (is mode 'major) (pick '(m 9 harmonic 6) '(m 5 major 4) '(m 2 harmonic 2) '(m 4 harmonic 3))
-                            (pick '(m 3 major 3) '(m 5 harmonic 4) '(m 8 major 6)))
-     ,@(fg-material tonic mode bars)))
+     ,@(if (is mode 'major) (pick '(m 7 major 5) '(m 9 harmonic 6) '(m 5 major 4))
+                            (pick '(m 3 major 3) '(m 7 harmonic 5) '(m 5 harmonic 4)))
+     ,@made))
+(op a-room () here '(s (hall ,(pick 1.6 2.4 3.2) ,(pick 1 1.3)) (press 4 0.1)))
 ; ---- The subject ----
 ; Notes of a figure begun on degree `start`: '(u (n step beats) ...).
 (op fg-notes (start shape) here
   '(notes ,@(each i (count shape)
       '(,(+ start (eval (nth (nth shape i) 1) here)) ,(nth (nth shape i) 2)))))
-; ---- Its face: the first bar ----
-; What it is known by in any voice, with three others going: it begins on the
-; first degree or the fifth, has a leap of a fourth or more or climbs the triad,
-; and a rhythm of its own. (Nothing is shorter than half a beat: it may go twice
-; as fast.) '(face WHERE FIRST-HALF SECOND-HALF): a leap and a step over it; the
-; triad to the sixth, and a seventh down; a sigh, and a leap; notes that knock;
-; a fall of a fifth; long notes; the leap at once, and the scale back.
-; (Sixteen: a choice goes round the sixteenths of its range before it is anywhere
-; again, so sixteen songs running have a face each.)
-(op fg-face () here
-  (pick '(face 1 (u (n 0 1) (n 4 1)) (u (n 5 1.5) (n 4 0.5))) '(face 5 (u (n 0 1) (n -4 1)) (u (n 1 1.5) (n 0 0.5)))
-        '(face 1 (u (n 0 1) (n 2 0.5) (n 4 0.5)) (u (n 5 1.5) (n 4 0.5))) '(face 5 (u (n 0 1.5) (n -1 0.5)) (u (n 2 2)))
-        '(face 1 (u (n 0 0.5) (n 0 0.5) (n 4 1)) (u (n 5 1.5) (n 3 0.5))) '(face 1 (u (n 0 1.5) (n -3 0.5)) (u (n 0 1) (n 2 1)))
-        '(face 5 (u (n 0 1) (n 0 0.5) (n 0 0.5)) (u (n 4 1) (n 3 0.5) (n 2 0.5))) '(face 1 (u (n 0 1) (n 3 1)) (u (n 4 1.5) (n 3 0.5)))
-        '(face 1 (u (n 0 1) (n 2 0.5) (n 4 0.5)) (u (n 5 1) (n -1 1))) '(face 5 (u (n 0 1) (n 4 1)) (u (n 5 1.5) (n 4 0.5)))
-        '(face 1 (u (n 0 2)) (u (n 4 1.5) (n 3 0.5))) '(face 1 (u (n 0 0.5) (n 4 1.5)) (u (n 3 0.5) (n 2 0.5) (n 1 1)))
-        '(face 5 (u (n 0 0.5) (n 0 0.5) (n 4 1)) (u (n 5 1.5) (n 3 0.5))) '(face 1 (u (n 0 1.5) (n -1 0.5)) (u (n 2 2)))
-        '(face 1 (u (n 0 1) (n 4 1)) (u (n 5 1) (n 4 0.5) (n 3 0.5))) '(face 1 (u (n 0 1) (n 0 0.5) (n 0 0.5)) (u (n 4 1) (n 3 0.5) (n 2 0.5)))))
-; ---- And how it goes on ----
-; A cell; a run that turns on itself, the same twice; a step down, and another.
+; How it begins (its highest step first): a leap, a rising third...
+(op fg-head () here
+  (pick '(u 4 (n 0 1) (n 4 1)) '(u 4 (n 0 0.5) (n 0 0.5) (n 4 1)) '(u 4 (n 0 1) (n 2 0.5) (n 4 0.5)) '(u 4 (n 0 1.5) (n 4 0.5))
+        '(u 2 (n 0 1) (n 1 0.5) (n 2 0.5)) '(u 2 (n 0 0.5) (n 2 1.5)) '(u 3 (n 0 1) (n 3 1)) '(u 4 (n 0 0.5) (n 2 0.5) (n 4 1))))
+; Its one top, a step above, held or fallen from.
+(op fg-top () here
+  (pick '(u (n 0 2)) '(u (n 0 1) (n -1 1)) '(u (n 0 1.5) (n -1 0.5)) '(u (n 0 1) (n -1 0.5) (n -2 0.5)) '(u (n 0 1.5) (n -2 0.5))))
+; A cell of quick notes, said again a step lower each time.
 (op fg-cell () here
   (pick '(u (n 0 0.5) (n 1 0.5) (n 0 0.5) (n -1 0.5)) '(u (n 0 0.5) (n -1 0.5) (n 0 0.5) (n 1 0.5))
         '(u (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 1)) '(u (n 0 0.5) (n -1 0.5) (n -2 0.5) (n 0 0.5))
-        '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5)) '(u (n 0 0.5) (n -1 0.25) (n 0 0.25) (n 1 0.5) (n -1 0.5))
-        '(u (n 0 0.25) (n -1 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.5) (n 1 0.5))))
-(op fg-run () here
-  (pick '(u (n 0 0.25) (n -1 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.25) (n -1 0.25) (n -2 0.25) (n -1 0.25))
-        '(u (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25))
-        '(u (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 0.25) (n 1 0.25))
-        '(u (n 0 0.25) (n 1 0.25) (n 2 0.25) (n 1 0.25) (n 0 0.25) (n 1 0.25) (n 2 0.25) (n 1 0.25))
-        '(u (n 0 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.25) (n 0 0.25) (n -2 0.25) (n -1 0.25) (n 0 0.25))))
+        '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5)) '(u (n 0 0.5) (n -1 0.25) (n 0 0.25) (n 1 0.5) (n -1 0.5))))
 (op fg-close () here (pick '(u (n 0 2)) '(u (n 0 1) (n -1 1)) '(u (n 1 1) (n 0 1))))
+; A degree of the mode, 1 to 7.
+(op fg-deg (d) here (+ 1 (mod (- d 1) 7)))
 ; Whether degree `d` is in the triad on `root`.
 (op fg-in (root d) here
   (let x (mod (- d root) 7))
@@ -203,58 +58,53 @@
     (if (fg-in (eval (nth liked k) here) d)
       (if (= (eval (nth liked k) here) was) (fg-chord d was liked (+ k 1)) (eval (nth liked k) here))
       (fg-chord d was liked (+ k 1)))))
-; ---- How a subject is built, a half bar at a time: '(half START FIGURE) ----
-; After its face a cell, and again (a step lower, or as it was); the face's
-; first half a step off, and a cell or a run; a run, and a close; down by steps,
-; and a run; or a cell or a run, and the face's first half again.
-(op fg-more (x y) here (if (< x y) y x))
-(op fg-highest (shape k) here
-  (if (< (count shape) k) -99 (fg-more (eval (nth (nth shape k) 1) here) (fg-highest shape (+ k 1)))))
-(op fg-built () here
-  (let face (fg-face))
-  (let s0 (eval (nth face 1) here))
-  (let head-of (nth face 2))
-  (let then-of (nth face 3))
-  (let last-of (eval (nth (nth then-of (count then-of)) 1) here))
-  (let under-top (- (fg-more (fg-highest head-of 1) (fg-highest then-of 1)) 2))
-  ; (From under where it was left, and under its top; but all of it within eight
-  ; steps, or there are keys where a voice has it in no octave.)
-  (let near-by (if (< (- last-of 1) under-top) (- last-of 1) under-top))
-  (let on-from (+ s0 (fg-more (- under-top 2) (if (< near-by 0) 0 (- near-by (pick 0 0 1))))))
-  (let cell (fg-cell))
-  (let runs (fg-run))
-  (let steps-down '(u (n 0 1) (n -1 0.5) (n -2 0.5)))
-  (let face-of '(l (half ,s0 ,head-of) (half ,s0 ,then-of)))
-  (pick '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 1 0)) ,cell))
-        '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 0 1)) ,cell))
-        '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,cell))
-        '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,runs))
-        '(built ,@face-of (half ,on-from ,cell) (half ,(+ s0 (pick 0 -1)) ,head-of))
-        '(built ,@face-of (half ,on-from ,runs) (half ,(- on-from 2) ,(pick '(u (n 0 1) (n -1 1)) '(u (n 0 1.5) (n 1 0.5)) '(u (n 0 2)))))
-        '(built ,@face-of (half ,on-from ,steps-down) (half ,(- on-from 2) ,runs))
-        '(built ,@face-of (half ,on-from ,runs) (half ,(+ s0 (pick 0 -1)) ,head-of))))
-(op fg-start (halves k) here (eval (nth (nth halves k) 1) here))
-(op fg-sung (halves k) here (fg-notes (fg-start halves k) (nth (nth halves k) 2)))
+; A chord of `long` bars on degree `d`: the third of a harmonic key's own
+; scale is no chord to stand on, and is given its plain fifth.
+(op fg-ch (d long mode) here
+  (if (is mode 'harmonic) (if (= (fg-deg d) 3) '(3 ,long major) '(,(fg-deg d) ,long)) '(,(fg-deg d) ,long)))
 (op fg-material (tonic mode bars) here
-  (let first-two (fg-built))
-  (let on-from (fg-start first-two 4))
-  ; (Of three bars, the third goes on down, and closes: not so far down that no
-  ; voice has all of it.)
-  (let floor-of (- (+ (fg-start first-two 1) (fg-more (fg-highest (nth (nth first-two 1) 2) 1) (fg-highest (nth (nth first-two 2) 2) 1))) 5))
-  (let third-from (fg-more (- on-from 1) floor-of))
-  (let halves (if (= bars 2) first-two '(built ,@first-two (half ,third-from ,(fg-cell)) (half ,(- third-from 1) ,(fg-close)))))
+  (let s0 (pick 1 3 5 1))
+  (let opening (fg-head))
+  (let top (+ s0 1 (eval (nth opening 1) here)))
+  (let cell (fg-cell))
+  (let from (- top 3))
+  ; (Its cell said again a step lower, or as it was.)
+  (let then (- from (pick 1 0)))
   (let liked (pick '(l 5 4 6 2 1) '(l 4 5 2 6 1) '(l 6 4 5 2 3) '(l 2 5 4 6 1)))
-  (let c1 (fg-chord (fg-start halves 1) 0 '(l 1 6 4) 1))
-  (let c2 (fg-chord (fg-start halves 2) c1 liked 1))
-  (let c3 (fg-chord (fg-start halves 3) c2 liked 1))
-  (let c4 (fg-chord (fg-start halves 4) c3 (if (= bars 2) '(l 5 4 2 1) liked) 1))
-  (let c5 (if (= bars 2) 0 (fg-chord (fg-start halves 5) c4 liked 1)))
-  (let c6 (if (= bars 2) 0 (fg-chord (fg-start halves 6) c5 '(l 5 1 4 2) 1)))
-  (let first-bar '(tune ,@(fg-sung halves 1) ,@(fg-sung halves 2)))
-  (let second-bar '(tune ,@(fg-sung halves 3) ,@(fg-sung halves 4)))
-  (let subject '(tune ,@first-bar ,@second-bar ,@(if (= bars 2) '(none) '(all ,@(fg-sung halves 5) ,@(fg-sung halves 6)))))
-  (let beneath '(chords (,c1 1/2) (,c2 1/2) (,c3 1/2) (,c4 1/2) ,@(if (= bars 2) '(none) '(all (,c5 1/2) (,c6 1/2)))))
+  (let c1 (fg-chord s0 0 '(l 1 6 4) 1))
+  (let c2 (fg-chord top c1 liked 1))
+  (let c3 (fg-chord from c2 liked 1))
+  (let c4 (fg-chord then c3 (if (= bars 2) '(l 5 4 2 1) liked) 1))
+  (let c5 (fg-chord (- then 1) c4 liked 1))
+  (let c6 (fg-chord (- then 2) c5 '(l 5 1 4 2) 1))
+  (let first-bar '(tune ,@(fg-notes s0 (tail opening)) ,@(fg-notes top (fg-top))))
+  (let second-bar '(tune ,@(fg-notes from cell) ,@(fg-notes then cell)))
+  (let subject '(tune ,@first-bar ,@second-bar
+    ,@(if (= bars 2) '(notes) '(notes ,@(fg-notes (- then 1) cell) ,@(fg-notes (- then 2) (fg-close))))))
+  (let beneath '(chords ,(fg-ch c1 1/2 mode) ,(fg-ch c2 1/2 mode) ,(fg-ch c3 1/2 mode) ,(fg-ch c4 1/2 mode)
+    ,@(if (= bars 2) '(notes) '(notes ,(fg-ch c5 1/2 mode) ,(fg-ch c6 1/2 mode)))))
   '(material ,subject ,beneath ,(voices against subject beneath tonic mode) ,first-bar ,c1 ,c2 ,second-bar ,c3 ,c4))
+(op themes (plan) here
+  (let bars (eval (nth plan 3) here))
+  (let tonic (eval (nth plan 1) here))
+  (let mode (nth plan 2))
+  (let mid '(m (key ,(mod (+ tonic (eval (nth plan 5) here)) 12)) (mode ,(nth plan 6))))
+  ; (The answer is real: the subject a fifth up, in the key of the fifth.)
+  (let fifth '(m (key ,(mod (+ tonic 7) 12))))
+  (let d1 (eval (nth plan 12) here))
+  (let d3 (eval (nth plan 15) here))
+  '(phrases
+    (phrase subject ,(nth plan 8))
+    (phrase answer (with ,@fifth subject))
+    ; What always goes with it, over it or under it.
+    (phrase counter (free ,(nth plan 10)))
+    (phrase answer-counter (with ,@fifth counter))
+    ; (What the subject stands on, and the answer: a chord a half bar.)
+    (phrase subject-ground ,(nth plan 9))
+    (phrase answer-ground (with ,@fifth subject-ground))
+    ; Subject, answer, subject, answer: the exposition's chords bar by bar.
+    (phrase way (chords ,@(each i 4 '(,(fg-deg (if (= (mod i 2) 0) (+ d1 4) d1)) 1)) ,@(each i 4 '(,(fg-deg (if (= (mod i 2) 0) (+ d3 4) d3)) 1))))
+    (phrase other-way (with ,@mid subject-ground))))
 ; Whether `w` is one of the voices.
 (op fg-has (order w) here
   (if (is (nth order 1) w) 1 (if (is (nth order 2) w) 1 (if (is (nth order 3) w) 1 (if (< (count order) 4) 0 (is (nth order 4) w))))))
@@ -271,20 +121,82 @@
     ,@(if (fg-has order 'alto) '(s (alto ,(hire 'viola 'clarinet 'viola) (level ,alto-level) (pan ,(* side -1 wide)) (room ,(between -14 -8)))) '(s))
     ,@(if (fg-has order 'tenor) '(s (tenor ,(hire 'cello 'horn 'trombone 'cello) (level ,(between 0 3)) (pan ,(* side (if (< alto-level treble-level) -0.1 0.1))) (room ,(between -14 -8)))) '(s))
     (bass ,(hire 'double-bass 'tuba 'double-bass) (level ,(between 2 5)) (pan 0) (room ,(between -14 -9)))))
-; ---- Round the circle of fifths ----
-; The steps a bar beginning on chord `c` is said on, `m` bars, to come to the
-; chord on `there`.
-(op fg-near (d) here (let s (- (fg-deg d) 1)) (if (< 3 s) (- s 7) s))
-(op fg-round (m there c) here
-  (let begun (fg-near (- (+ (- there (* 3 (- m 1))) 1) c)))
-  '(steps ,@(each i m (+ begun (fg-turn i (if (< 0 begun) -4 3))))))
-; (Up three and down four by turns, or down four and up three: the same chords,
-; and so near each other that one voice has all of it.)
-(op fg-turn (i first-way) here
-  (if (= (mod i 2) 0) (- (+ first-way 1) (/ i 2)) (/ (- 1 i) 2)))
-; Over the held fifth the first bar is tried about the tonic and on steps above
-; it: on such as have no long sixth, which grates on the fifth where it stands
-; and not where it passes.
+; ---- A stretch of it ----
+; '(stretch BARS ROLE HEAT GROUND EDGE BLOCK): the block is what `voices`
+; writes the free voices of.
+(op fg-key (plan which) here
+  (let tonic (eval (nth plan 1) here))
+  (if (is which 'fifth) '(k ,(mod (+ tonic 7) 12) ,(nth plan 2))
+    (if (is which 'mid) '(k ,(mod (+ tonic (eval (nth plan 5) here)) 12) ,(nth plan 6)) '(k ,tonic ,(nth plan 2)))))
+; ---- The exposition: one voice more each time ----
+; Voice j of the first k: the one coming in has the subject or the answer,
+; the one before the countersubject against it, the rest are free.
+(op fg-entry (plan k hot role) here
+  (let order (nth plan 4))
+  (let answers (= (mod k 2) 0))
+  '(stretch ,(nth plan 3) ,role ,hot ,(if answers 'answer-ground 'subject-ground) (s)
+     (block ,@(fg-key plan (if answers 'fifth 'home)) ,(nth plan 9)
+       ,@(each j k '(,(nth order j)
+           ,(if (= j k) '(given (free ,(if answers 'answer 'subject)) ,(nth plan 8))
+              (if (= j (- k 1)) '(given ,(if answers 'answer-counter 'counter) ,(nth plan 10)) 'free)))))))
+; ---- The subject in one voice and its countersubject in another ----
+; The bass and whoever else is called go on freely (`with-all`: everyone).
+(op fg-said (plan who other key-of with-all hot edge) here
+  (let order (nth plan 4))
+  (let away (is key-of 'mid))
+  (let mid '(m (key ,(nth (fg-key plan 'mid) 1)) (mode ,(nth plan 6))))
+  '(stretch ,(nth plan 3) full ,hot ,(if away 'other-way 'subject-ground) ,edge
+     (block ,@(fg-key plan key-of) ,(nth plan 9)
+       ,@(fg-lines order 1 who other with-all
+           (if away '(given (free (with ,@mid subject)) ,(nth plan 8)) '(given (free subject) ,(nth plan 8)))
+           (if away '(given (with ,@mid counter) ,(nth plan 10)) '(given counter ,(nth plan 10)))))))
+(op fg-lines (order j who other with-all says counters) here
+  (if (< (count order) j) '(lines)
+    '(lines ,@(fg-one (nth order j) who other with-all says counters)
+       ,@(fg-lines order (+ j 1) who other with-all says counters))))
+(op fg-one (me who other with-all says counters) here
+  (if (is me who) '(l (,me ,says)) (if (is me other) '(l (,me ,counters))
+    (if with-all '(l (,me free)) (if (is me 'bass) '(l (,me free)) '(l))))))
+; ---- An episode: round the circle of fifths to `dom` ----
+; A bar of the subject (`made`: its notes, and the chords of its halves) goes
+; with chords that fall a fifth a bar, or climb a step a bar; another voice
+; says it after, and the others go on under and over them.
+(op fg-shift (d) here (let s (- (fg-deg d) 1)) (if (< 3 s) (- s 7) s))
+(op fg-moved (notes by) here
+  '(notes ,@(each i (count notes) '(,(+ by (eval (called (nth notes i)) here)) ,(nth (nth notes i) 1)))))
+(op fg-line (bar shifts k) here
+  (if (< (count shifts) k) '(notes)
+    '(notes ,@(fg-moved bar (nth shifts k)) ,@(fg-line bar shifts (+ k 1)))))
+(op fg-under (c1 c2 shifts mode k) here
+  (if (< (count shifts) k) '(notes)
+    '(notes ,(fg-ch (+ c1 (nth shifts k)) 1/2 mode) ,(fg-ch (+ c2 (nth shifts k)) 1/2 mode)
+       ,@(fg-under c1 c2 shifts mode (+ k 1)))))
+(op fg-episode (plan made m shifts lead follow silent hot role edge) here
+  (let line '(tune ,@(fg-line (nth made 1) shifts 1)))
+  (let ground '(chords ,@(fg-under (eval (nth made 2) here) (eval (nth made 3) here) shifts (nth plan 2) 1)))
+  '(stretch ,m ,role ,hot ,ground ,edge
+     (block ,@(fg-key plan 'home) ,ground
+       ,@(fg-parts (nth plan 4) 1 lead '(given (free ,line) ,line) follow '(echo ,line) silent))))
+(op fg-parts (order j lead says follow answers silent) here
+  (if (< (count order) j) '(lines)
+    '(lines ,@(fg-part (nth order j) lead says follow answers silent)
+       ,@(fg-parts order (+ j 1) lead says follow answers silent))))
+(op fg-part (me lead says follow answers silent) here
+  (if (is me lead) '(l (,me ,says)) (if (is me follow) '(l (,me ,answers)) (if (is me silent) '(l) '(l (,me free))))))
+; ---- The last bars ----
+; The fourth, the fifth and home; or home at once, and the fourth heard once
+; more over the held tonic; or by way of the sixth.
+(op fg-end (plan hot) here
+  (let which (pick '(e (chords (4 1) (5 1 major) (1 2 major)) (tune (4 4) (5 4) (1 8)) 4)
+                   '(e (chords (2 1/2) (5 1/2 major) (1 1) (4 1) (1 1 major)) (tune (4 2) (5 2) (1 12)) 4)
+                   '(e (chords (6 1/2) (4 1/2) (1 1/2) (5 1/2 major) (1 2 major)) (tune (6 2) (4 2) (5 4) (1 8)) 4)
+                   '(e (chords (4 1/2) (2 1/2) (5 1 major) (1 1) (4 1/2) (5 1/2 major) (1 1 major)) (tune (4 4) (5 4) (1 12)) 5)))
+  '(stretch ,(nth which 3) close ,hot ,(nth which 1) (s)
+     (block ,@(fg-key plan 'home) ,(nth which 1)
+       ,@(fg-parts (nth plan 4) 1 'bass '(given (free ,(nth which 2)) ,(nth which 2)) 'nobody 'free 'nobody))))
+; Over the held fifth the first bar is tried on the tonic and on steps above
+; it, the next voice close behind: on such steps as have no long sixth, which
+; grates on the fifth where it stands and not where it passes.
 (op fg-sixes (notes by k) here
   (if (< (count notes) k) 0
     (+ (fg-sixes notes by (+ k 1))
@@ -293,130 +205,51 @@
 (op fg-lift (notes by most best) here
   (if (< most by) best
     (fg-lift notes (+ by 1) most (if (< (fg-sixes notes by 1) (fg-sixes notes best 1)) by best))))
-; ---- What becomes of it ----
-; Items of a plan, `(i BARS EDIT)`: the exposition, then a development.
-(op fg-development (plan) here
-  (let long (eval (nth plan 3) here))
-  (let m (pick 3 4))
-  (let n (pick 3 4))
-  (let out-way '(i ,m (then (only-bar 1) (in-sequence ,(fg-round m (+ (eval (nth plan 7) here) 4) (eval (nth plan 12) here))))))
-  (let back '(i ,n (then (only-bar 2) (in-sequence ,(fg-round n 5 (eval (nth plan 15) here))))))
-  ; (Not so long before all of it goes twice as slow.)
-  (let short-back '(i 3 (then (only-bar 2) (in-sequence ,(fg-round 3 5 (eval (nth plan 15) here))))))
-  (let there '(abroad ,(fg-key-name (+ (eval (nth plan 1) here) (eval (nth plan 5) here))) ,(nth plan 6)))
-  (let entry-there '(i ,long ,there))
-  (let mirrored-there '(i ,long (then ,there in-mirror)))
-  (let answer-there '(i ,long (then ,there at-the-fifth)))
-  (let mirror-here '(i ,long in-mirror))
-  (let mirror-answered '(i ,long (then in-mirror at-the-fifth)))
-  (let quick '(i 2 (then (only-bar 1) quickened (in-sequence ,(pick '(steps 3 2 1 0) '(steps 0 1 2 3) '(steps 2 0 1 -1))))))
-  (let slow (if (= long 2) '(i 4 broadened) mirror-here))
-  (let slow-answer (if (= long 2) '(i 4 (then broadened at-the-fifth)) mirror-answered))
-  ; (Upside down or twice as slow, or both, in every one.)
-  (if (= long 2)
-    (pick '(d ,out-way ,entry-there ,answer-there ,short-back ,slow)
-          '(d ,out-way ,entry-there ,mirrored-there ,short-back ,slow)
-          '(d ,mirror-here ,mirror-answered ,out-way ,entry-there ,answer-there ,quick)
-          '(d ,quick ,mirror-here ,out-way ,entry-there ,short-back ,slow)
-          '(d ,out-way ,entry-there ,quick ,mirror-here ,mirror-answered)
-          '(d ,mirror-here ,out-way ,entry-there ,short-back ,slow-answer)
-          '(d ,out-way ,entry-there ,answer-there ,back ,mirror-here)
-          '(d ,out-way ,mirrored-there ,entry-there ,short-back ,slow ,quick)
-          '(d ,out-way ,entry-there ,mirror-here ,quick ,slow))
-    (pick '(d ,out-way ,entry-there ,back ,mirror-here)
-          '(d ,mirror-here ,out-way ,entry-there ,quick)
-          '(d ,out-way ,entry-there ,mirrored-there ,quick)
-          '(d ,quick ,entry-there ,mirrored-there ,back))))
-(op fg-bars (items k) here
-  (if (< (count items) k) 0 (+ (eval (nth (nth items k) 1) here) (fg-bars items (+ k 1)))))
-; ---- The song ----
-; The subject alone, in the octave where that voice has it: woven as all that
-; comes after is, so that nothing is written again before it is sung.
-(op fg-alone (who plan) here
-  (eval '(phrase subject ,(nth plan 8)) here)
-  (eval '(with (key ,(nth plan 1)) (mode ,(nth plan 2))
-      (voices weave (quote (cast (,who subject))) (quote ,(nth plan 9)) (quote (par)))) here))
-(op whole-song () here
-  (let plan (a-plan 1))
+(op fg-pedal (plan made hot) here
+  (let p1 (fg-lift (nth made 1) 0 1 0))
+  (let p2 (fg-lift (nth made 1) (+ p1 1) (+ p1 3) (+ p1 1)))
+  (let p3 (fg-lift (nth made 1) (+ p2 1) (+ p2 2) (+ p2 1)))
+  (let steps-up (each i 3 (eval (nth '(s ,p1 ,p2 ,p3) i) here)))
+  (let line '(tune ,@(fg-line (nth made 1) steps-up 1)))
+  (let ground '(chords ,@(fg-under (eval (nth made 2) here) (eval (nth made 3) here) steps-up (nth plan 2) 1)))
+  (let held '(tune (5 12)))
+  '(stretch 3 rise ,hot ,ground ,(pick '(s (breath 1)) '(s) '(s))
+     (block ,@(fg-key plan 'home) ,ground
+       (bass (given (free ,held) ,held))
+       (treble (given (free ,line) ,line))
+       (alto (echo ,line))
+       ,@(if (fg-has (nth plan 4) 'tenor) '(l (tenor free)) '(l)))))
+; (The bass falls silent before it comes in again, or all of them breathe.)
+(op fg-edge () here (pick '(s (out 2 bass)) '(s (out 1 bass)) '(s (breath 2)) '(s) '(s)))
+(op fg-section (one lines) here
+  '(section ,(nth one 1) ,(nth one 2) ,(warmth (eval (nth one 3) here))
+     (over ,(nth one 4)) ,@(if (is (nth one 2) 'full) lines (if (is (nth one 2) 'close) lines (each j (count lines) (fg-soft (nth lines j))))) ,@(nth one 5)))
+; (What is not yet full is held back, so that what is full is fuller.)
+(op fg-soft (one) here '(,(called one) (with (loud -1) ,(nth one 1))))
+(op sections (bpm meter plan) here
   (let order (nth plan 4))
-  (let long (eval (nth plan 3) here))
-  (let bar-one (nth plan 11))
-  (let becoming '(d ,@(each k (count order) (if (= (mod k 2) 1) '(i ,long at-home) '(i ,long at-the-fifth))) ,@(fg-development plan)))
-  (let turning (fg-bars becoming 1))
-  ; (Over the held fifth: three bars, each higher than the one before.)
-  (let p1 (fg-lift bar-one -1 1 0))
-  (let p2 (fg-lift bar-one (+ p1 1) (+ p1 3) (+ p1 1)))
-  (let p3 (fg-lift bar-one (+ p2 1) (+ p2 3) (+ p2 1)))
-  (let climb '(in-sequence (steps ,p1 ,p2 ,p3)))
-  (let low-pair (pick '(p alto treble) '(p treble alto) '(p bass alto) '(p bass treble)))
+  (let n (count order))
+  (let subject (nth plan 8))
+  (let first-made '(m ,(nth plan 11) ,(nth plan 12) ,(nth plan 13)))
+  (let second-made '(m ,(nth plan 14) ,(nth plan 15) ,(nth plan 16)))
+  ; (Round the circle to the fifth of where it is going.)
+  (let there (+ (eval (nth plan 7) here) 4))
+  (let m1 (pick 3 4))
+  (let m2 (pick 3 4))
+  (let round-1 (each i m1 (fg-shift (- (+ (- there (* 3 (- m1 i))) 1) (eval (nth first-made 2) here)))))
+  (let round-2 (each i m2 (fg-shift (- (+ (- 5 (* 3 (- m2 i))) 1) (eval (nth second-made 2) here)))))
   (let pair (pick '(p treble alto) '(p alto treble)))
-  (let on-its-heels '(l
-      (rewrite subject as-written) (rewrite counter (chasing subject)) (rewrite ground (under-both subject counter))
-      (rewrite cast (said-by ,@low-pair)) (rewrite entry (as-a full) (as-long-as ground) (hotter ,(pick 0.02 0.03 0.04)))
-      entry))
-  (let over-the-fifth '(l
-      (rewrite subject as-written (only-bar 1) ,climb) (rewrite ground as-written (only-bar 1) ,climb)
-      (rewrite counter (climbing-behind subject ground))
-      (rewrite cast (said-by ,@pair) over-a-pedal) (rewrite entry (as-a rise) (as-long-as ground) (cooler ,(pick 0.12 0.16 0.2)))
-      entry))
-  ; (Under the last entry the bass runs, unless it goes with the subject.)
-  (let at-the-end (pick '(l (said-by treble alto) (going bass running)) '(l (said-by treble alto) (going bass running)) '(l (said-by treble bass))))
-  (let at-last '(l
-      (rewrite subject as-written) (rewrite counter as-written) (rewrite ground as-written)
-      (rewrite cast ,@at-the-end) (rewrite entry (as-a full) (as-long-as ground) (hotter 0.3))
-      entry))
-  (let at-last-close '(l
-      (rewrite subject as-written) (rewrite counter (chasing subject)) (rewrite ground (under-both subject counter))
-      (rewrite cast ,@at-the-end) (rewrite entry (as-a full) (as-long-as ground) (hotter 0.3))
-      entry))
-  (let last-way (pick '(l ,(+ long 1 3 long) ,@on-its-heels ,@over-the-fifth ,@at-last)
-                      '(l ,(+ 3 long) ,@over-the-fifth ,@at-last)
-                      '(l ,(+ 3 long 1) ,@over-the-fifth ,@at-last-close)))
-  ; (The fourth, the fifth and home; or home at once, and the fourth heard
-  ; once more over it; or by way of the sixth.)
-  (let settling (pick '(chords (4 1) (5 1 major) (1 2 major))
-                      '(chords (2 1/2) (5 1/2 major) (1 1) (4 1) (1 1 major))
-                      '(chords (6 1/2) (4 1/2) (1 1/2) (5 1/2 major) (1 2 major))
-                      '(chords (4 1/2) (2 1/2) (5 1 major) (1 1) (4 1/2) (5 1/2 major) (1 1 major))))
-  ; (No longer than three minutes and a half, however long its subject, and no
-  ; shorter than one and a half.)
-  (let slowest (floor (/ (* 240 (+ turning 5 (eval (nth last-way 1) here))) 200)))
-  (let quickest (floor (/ (* 240 (+ turning 4 (eval (nth last-way 1) here))) 96)))
-  (let bpm (a-tempo))
-  '(page
-    ; fugue: one subject, and all the rest is made of it
-    (use "forms")
-    (use "baroque-fugue")
-    (phrase subject ,(nth plan 8))
-    ; What always goes with it, over it or under it, and what both stand on.
-    (phrase counter ,(nth plan 10))
-    (phrase ground ,(nth plan 9))
-    ; What becomes of all three, one after another; and who says it.
-    (phrase plan (then ,@(each k (count becoming) (nth (nth becoming k) 2))))
-    (phrase order (then ,@order))
-    (phrase cast (cast (,(nth order 1) subject)))
-    (phrase weave ,(fg-alone (nth order 1) plan))
-    (phrase entry (section ,long open ,(pick 0.3 0.32 0.35 0.28) (over ground) weave))
-    (song ,(a-name)
-      (style ,style)
-      (bpm ,(if (< bpm slowest) (+ slowest 1) (if (< quickest bpm) quickest bpm)))
-      (key ,(fg-key-name (eval (nth plan 1) here)) ,(nth plan 2))
-      (seed ,(between 1 9999))
-      ,@(a-room)
-      (slows 1)
-      (world (varied ,(pick 0.3 0.45 0.6)) (loose ,(pick 0.15 0.25 0.35)) (moving ,(pick 0.2 0.4)))
-      ,(a-band plan)
-      (until ,turning bars
-        entry
-        (rewrite plan turned-round) (rewrite order turned-round)
-        (rewrite subject as-written (as-planned plan))
-        (rewrite ground as-written (as-planned plan))
-        (rewrite counter as-written (beside subject ground plan))
-        (rewrite cast (passed-on order plan))
-        (rewrite entry (staged ground plan ,(pick 0.36 0.4 0.33) ,(pick 0.86 0.9 0.82))
-          (joined-by (rewrite weave (woven cast ground)))))
-      ,@(tail last-way)
-      (rewrite ground (back-to ,settling))
-      (rewrite cast on-the-roots)
-      (rewrite entry (as-a close) (as-long-as ground) (cooler ,(pick 0.28 0.46 0.23)))
-      entry)))
+  (let low-pair (pick '(p bass treble) '(p bass alto) '(p treble bass) '(p alto bass)))
+  (let all '(all
+    ,@(each k n (fg-entry plan k (eval (nth '(h 0.32 0.4 0.47 0.54) k) here) (if (= k 1) 'open 'quiet)))
+    ,@(pick '(s) '(s ,(fg-said plan (nth order 1) (nth order n) 'home 1 0.82 '(s))))
+    ,(fg-episode plan first-made m1 round-1 (nth pair 1) (nth pair 2) 'tenor 0.38 'still (fg-edge))
+    ,(fg-said plan 'alto 'treble 'mid 0 0.76 '(s))
+    ,(fg-said plan 'bass 'alto 'mid 1 0.83 '(s))
+    ,(fg-episode plan second-made m2 round-2 (nth low-pair 1) (nth low-pair 2) 'nobody 0.6 'quiet (pick '(s (out 2 bass)) '(s (out 1 bass)) '(s)))
+    ,(fg-said plan 'bass 'treble 'home 1 0.85 '(s))
+    ,(fg-pedal plan first-made 0.72)
+    ,(fg-said plan 'treble 'alto 'home 1 0.94 '(s))
+    ,(fg-end plan (pick 0.66 0.48 0.71))))
+  (let filled (voices fill subject '(blocks ,@(each i (count all) (nth (nth all i) 6)))))
+  '(sections ,@(each i (count all) (fg-section (nth all i) (nth filled i)))))

@@ -171,44 +171,19 @@ fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
     n as f64 / tune.len().max(line.len()).max(1) as f64
 }
 
-/// Of these lines, the one most of the others are like, the first of them.
-fn commonest(all: &[(String, Tune)]) -> Option<(String, Tune)> {
+/// What a song sings most: the line most of its other lines are like, the
+/// first of them.
+fn tune_of(h: &Heard) -> Option<(String, Tune)> {
+    let all: Vec<_> = h.scenes.iter().flat_map(|s| h.sung(s)).collect();
     let count = |t: &Tune| all.iter().filter(|(_, l)| likeness(t, l) >= 0.8).count();
     let (mut best, mut most) = (None, 0);
-    for x in all {
+    for x in &all {
         let n = count(&x.1);
         if n > most {
             (best, most) = (Some(x), n);
         }
     }
     best.cloned()
-}
-
-/// What a song sings most, that is no riff.
-fn tune_of(h: &Heard) -> Option<(String, Tune)> {
-    // (What two of the wall play together is their riff, wherever else it is
-    // said.)
-    let wall = h.guitars();
-    let scenes: Vec<Vec<(String, Tune)>> = h.scenes.iter().map(|s| h.sung(s)).collect();
-    let mut riffs: Vec<&Tune> = Vec::new();
-    for all in &scenes {
-        let theirs: Vec<&Tune> = (all.iter())
-            .filter(|(who, _)| wall.contains(&who.as_str()))
-            .map(|(_, l)| l)
-            .collect();
-        for (k, l) in theirs.iter().enumerate() {
-            if theirs[..k].iter().any(|o| likeness(o, l) >= 0.8) {
-                riffs.push(l);
-            }
-        }
-    }
-    let is_riff = |l: &Tune| riffs.iter().any(|r| likeness(r, l) >= 0.8);
-    let some = scenes.iter().flatten().any(|(_, l)| !is_riff(l));
-    let all: Vec<(String, Tune)> = (scenes.iter().flatten())
-        .filter(|(_, l)| !some || !is_riff(l))
-        .cloned()
-        .collect();
-    commonest(&all)
 }
 
 impl Heard {
@@ -281,31 +256,29 @@ impl Heard {
         self.scenes.windows(2).filter(same).count()
     }
 
-    /// Whether it goes anywhere but home, in its chords, its tune or whatever
-    /// it says most (which may be a riff), and whether it is home again after.
+    /// Whether it goes anywhere but home, in its chords or its tune, and
+    /// whether it is home again after.
     pub fn goes(&self) -> (bool, bool) {
         let home = self.home();
         let chords = self.scenes.iter().map(|s| {
             let c = self.chords(s);
             !c.iter().zip(&home).all(|(a, b)| a == b)
         });
-        let lines: Vec<Vec<(String, Tune)>> = self.scenes.iter().map(|s| self.sung(s)).collect();
-        let sung = |tune: &Tune| -> Vec<bool> {
-            let best = |all: &Vec<(String, Tune)>| {
-                let like = all.iter().map(|(_, l)| likeness(tune, l));
-                like.max_by(f64::total_cmp).map(|most| most < 0.5)
-            };
-            lines.iter().filter_map(best).collect()
-        };
+        let tune = tune_of(self).map(|t| t.1).unwrap_or_default();
+        let sung = self.scenes.iter().filter_map(|s| {
+            let all = self.sung(s);
+            let most = all
+                .iter()
+                .map(|(_, l)| likeness(&tune, l))
+                .max_by(f64::total_cmp)?;
+            Some(most < 0.5)
+        });
         let of = |away: Vec<bool>| {
             let last = away.iter().rposition(|x| *x);
             (last.is_some(), last.is_some_and(|k| k + 1 < away.len()))
         };
-        let mut all = vec![of(chords.collect())];
-        for line in [tune_of(self), commonest(&lines.concat())] {
-            all.extend(line.map(|(_, t)| of(sung(&t))));
-        }
-        (all.iter().any(|x| x.0), all.iter().any(|x| x.1))
+        let (a, b) = (of(chords.collect()), of(sung.collect()));
+        (a.0 || b.0, a.1 || b.1)
     }
 }
 
@@ -564,22 +537,6 @@ fn a_faulty_song_is_told_from_a_sound_one() {
         let said = says_its_tune(&small(&line, &tune.repeat(2)));
         assert_eq!(said, [0, says, 1], "{notes}");
     }
-    // Nor is a riff that two guitars play together the tune, however often.
-    let two = "(guitars (loop (free theme))) (twin (loop (free theme)))";
-    let page = |line: &str| {
-        format!(
-            "(phrase way (chords (1 2) (6 2) (4 2) (5 2)))
-(phrase theme (tune (1 2) (2 2) (3 2) (5 2) (4 2) (2 2) (1 2) (3 2)))
-(phrase song-of (tune (8 1) (7 1) (5 2) (6 1) (4 1) (3 2) (5 1) (6 1) (8 2) (7 4)))
-(song t (bpm 120) (key d minor)
-(players (lead cello) (guitars djent) (twin sludge))
-(section 8 full 0.8 (over way) {two}) (section 8 full 0.8 (over way) {two})
-(section 8 full 0.9 (over way) {two} {line}))"
-        )
-    };
-    let bowed = Heard::read(page("(lead (loop (free song-of)))"));
-    assert_eq!(tune_of(&bowed).unwrap().0, "lead");
-    assert_eq!(says_its_tune(&bowed), [1, 1, 3]);
     assert_eq!(walls(&sound), (1, 1));
     assert_eq!(walls(&small("(drums (loop stomp))", "")), (0, 1));
 }

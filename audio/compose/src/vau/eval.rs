@@ -147,8 +147,6 @@ pub struct Here {
 #[derive(Default)]
 pub struct Names {
     own: RefCell<BTreeMap<Rc<str>, Value>>,
-    /// Operators whose names mean something else besides by now.
-    hidden: RefCell<BTreeMap<Rc<str>, Value>>,
     up: Option<Rc<Names>>,
 }
 
@@ -156,7 +154,6 @@ impl Names {
     pub fn under(up: &Rc<Names>) -> Rc<Names> {
         Rc::new(Names {
             own: RefCell::default(),
-            hidden: RefCell::default(),
             up: Some(up.clone()),
         })
     }
@@ -167,36 +164,7 @@ impl Names {
     }
 
     pub fn set(&self, name: Rc<str>, v: Value) {
-        let op = matches!(v, Value::Op(_));
-        let old = self.own.borrow_mut().insert(name.clone(), v);
-        if let (Some(old @ Value::Op(_)), false) = (old, op) {
-            self.hidden.borrow_mut().insert(name, old);
-        }
-    }
-
-    /// The operator under a name that means something else, a page's phrase
-    /// say: before operands only an operator can stand, so a book that calls
-    /// it still has it. None if the name is an operator's as it is.
-    pub fn under_it(&self, name: &str) -> Option<Value> {
-        if let Some(op) = self.hidden.borrow().get(name) {
-            let shown = self.own.borrow().get(name).cloned();
-            return (!matches!(shown, Some(Value::Op(_)))).then(|| op.clone());
-        }
-        match self.own.borrow().get(name) {
-            // (A phrase can be another name for an operator.)
-            Some(Value::Op(_) | Value::Prim(_) | Value::Player(_) | Value::Phrase(_)) => None,
-            Some(_) => self.up.as_ref()?.operator(name),
-            None => self.up.as_ref()?.under_it(name),
-        }
-    }
-
-    /// The operator a name is somewhere from here on up.
-    fn operator(&self, name: &str) -> Option<Value> {
-        if let Some(op @ Value::Op(_)) = self.own.borrow().get(name) {
-            return Some(op.clone());
-        }
-        let hidden = self.hidden.borrow().get(name).cloned();
-        hidden.or_else(|| self.up.as_ref()?.operator(name))
+        self.own.borrow_mut().insert(name, v);
     }
 
     /// Changes what a name means where it was defined: everyone who says it
@@ -303,19 +271,6 @@ impl Section {
     }
 }
 
-/// What a section's lines played over some of its bars, before anyone's hands
-/// or breath were in it, for whoever asks what was just heard.
-pub struct Stretch {
-    /// Bars of the song, as they are written: these, of a section begun there.
-    pub from: Q,
-    pub to: Q,
-    pub begun: Q,
-    pub lines: Vec<Rc<Music>>,
-}
-
-/// How many of those are kept.
-const KEPT: usize = 32;
-
 /// Finds the text a `(use "name")` names.
 pub type Books = Box<dyn Fn(&str) -> Option<String>>;
 
@@ -352,8 +307,6 @@ pub struct Eval {
     /// Each version itself, and the phrase being rewritten, if one is.
     pub made_of: BTreeMap<usize, Node>,
     pub rewriting: Option<Rc<str>>,
-    /// What was played last, the latest at the end.
-    pub stretches: Vec<Stretch>,
     /// What was rewritten since the last section: told with the next.
     pub between: Vec<Told>,
     /// Which of its book's songs is being written.
@@ -375,7 +328,6 @@ impl Drop for Eval {
     fn drop(&mut self) {
         for names in &self.defined {
             names.own.borrow_mut().clear();
-            names.hidden.borrow_mut().clear();
         }
     }
 }
@@ -406,7 +358,6 @@ impl Eval {
             said: Vec::new(),
             aside: Vec::new(),
             section: None,
-            stretches: Vec::new(),
             between: Vec::new(),
             firsts: BTreeMap::new(),
             made_of: BTreeMap::new(),
@@ -506,12 +457,7 @@ impl Eval {
                 let Some((head, operands)) = items.split_first() else {
                     return Ok(Value::Nothing);
                 };
-                let under = head.word().and_then(|w| here.names.under_it(w));
-                let head_is = match under {
-                    Some(op) => op,
-                    None => self.eval(head, here)?,
-                };
-                match head_is {
+                match self.eval(head, here)? {
                     Value::Op(op) => self.operate(&op, node, operands, here),
                     Value::Prim(p) => p(self, node, operands, here),
                     Value::Player(name) => prims::given(self, node, &name, operands, here),
@@ -653,14 +599,6 @@ impl Eval {
             wrote: Some((said.into(), wrote.into())),
             made: None,
         })
-    }
-
-    /// That this was played, for whoever asks later.
-    pub fn keep(&mut self, played: Stretch) {
-        if self.stretches.len() >= KEPT {
-            self.stretches.remove(0);
-        }
-        self.stretches.push(played);
     }
 
     /// Whether that is written on the page, or in what the page became.

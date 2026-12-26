@@ -29,8 +29,8 @@
 
 use super::voices::{Family, Player, Tilt, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{Class, Db, Ratio, Semitones, Shape};
 use dsp::{BowedPatch, Bowing, Restore, Tag};
+use crate::song::{Class, Db, Ratio, Semitones, Shape};
 
 /// A bowed row: its name, band role, description and instrument.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,22 +70,6 @@ pub const FIDDLE: BowedPreset = BowedPreset {
     kind: Role::Lead,
     says: "a folk violin: bright, no vibrato, scooping up into notes",
     patch: BowedPatch::FIDDLE,
-};
-pub const BOWED_LOW: BowedPreset = BowedPreset {
-    name: "bowed low",
-    kind: Role::Pad,
-    says: "dark sul-tasto low cellos and basses: deep, warm, no rosin bite",
-    patch: BowedPatch {
-        strings: [28.0, 35.0, 42.0, 49.0],
-        body: 0.21,
-        place: 0.22,
-        press: 0.56,
-        vibrato: 0.14,
-        bright: 2.8,
-        stiff: 8.0e-6,
-        gain: 0.16,
-        ..BowedPatch::CELLO
-    },
 };
 
 pub const PRESETS: &[BowedPreset] = &[VIOLIN, VIOLA, CELLO, DOUBLE_BASS, FIDDLE];
@@ -208,10 +192,10 @@ impl Family for Strings {
         hit.slur && hit.bowing == Bowing::Long
     }
 
-    /// The string a note is played on: a solo instrument's string sounds one
-    /// note at a time, while a section pad lets every chord tone ring together.
+    /// The string a note is played on: a string sounds one note, so a note
+    /// on a string takes over whatever still sounds on it.
     fn string(&self, hit: &Bow) -> Option<i32> {
-        (self.preset.kind != Role::Pad).then(|| self.preset.patch.string_of(hit.pitch) as i32)
+        Some(self.preset.patch.string_of(hit.pitch) as i32)
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Bow)> {
