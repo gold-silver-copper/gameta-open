@@ -61,10 +61,11 @@
 (op the-worst () here (pick '(and-then (hollow 1)) '(and-then (cut-short 1))))
 ; (Every note with its length, so that an edit finds one.)
 (op spelt-out (m) here (item-by-item (vau (n k all) there (if (= 0 (count n)) '(,n 1) n)) m))
-(op themes () here
-  (let way (pick '(chords (1 4 open) (6 2 open) (7 2 open)) '(chords (1 4 open) (4 2 open) (6 2 open))
-                 '(chords (1 2 open) (6 2 open) (1 2 open) (4 2 open)) '(chords (1 4 open) (3 2 open) (4 2 open))
-                 '(chords (1 2 open) (3 2 open) (6 2 open) (4 2 open))))
+(op a-way () here
+  (pick '(chords (1 4 open) (6 2 open) (7 2 open)) '(chords (1 4 open) (4 2 open) (6 2 open))
+        '(chords (1 2 open) (6 2 open) (1 2 open) (4 2 open)) '(chords (1 4 open) (3 2 open) (4 2 open))
+        '(chords (1 2 open) (3 2 open) (6 2 open) (4 2 open))))
+(op themes (sung way) here
   (let played-first (a-riff))
   '(phrases
     (phrase first-riff ,played-first)
@@ -78,7 +79,7 @@
     ; (Up to the edge of what falls next.)
     (phrase run-up (grid (tom3 ,(pick "X-------X-------|X---X---X---X---|X---X---X---X---|X-X-X-X-X-X-XXXX" "X---------------|X-------X-------|X---X---X---X---|X-X-X-X-XXXXXXXX")) (tom2 ,(pick "----------------|------------X---|--X-----------X-|---X---X---X----" "----------------|--------------X-|------X-------X-|---X---X--------"))))
     (phrase way ,way)
-    (phrase line ,(spelt-out (invent way (pick 'plain 'broad))))
+    (phrase line ,sung)
     (phrase drone (roots (pulse ,(pick "X-----------X-X-|X-------X-------" "X---------------|......X---------" "X---------X-----|X---------------") (low (low (low way))))))))
 (op a-band () here
   '(players
@@ -117,28 +118,39 @@
     '(all ,(scene 'bare 'quiet 0.46 4 '(e (rewrite way (carried ,(- 0 up))) (rewrite riff (carried ,(- 0 up)) rule)))
           ,(scene 'heavy 'full 0.92 4 '(e (rewrite rule ,(a-worse)) (rewrite riff rule))))
     '(all ,(scene 'heavy 'full 0.92 4 '(e (rewrite way (carried ,(- 0 up))) (rewrite rule ,(a-worse)) (rewrite riff (carried ,(- 0 up)) rule))))))
-(op riven-fall () here
-  (pick '(all) '(all ,(scene 'void 'still 0.28 4 '(e (rewrite line (lifted 2)))))))
-(op sections (bpm meter) here
+(op riven-fall () here (pick '(all) '(all ,(scene 'void 'still 0.28 4 '(e)))))
+; The tune is moved once, if every note of it can be, and comes home when the
+; riff does: it is what one still knows while the riff falls apart.
+(op strays (one by) here
+  (if (is (called one) '-) 0 (strays-on (eval (called one) here) by)))
+(op strays-on (d by) here (+ (< d -1) (< 9 d) (< (+ d by) -1) (< 9 (+ d by))))
+(op can-move (m by) here (= 0 (eval '(+ 0 ,@(each k (count m) (strays (nth m k) by))) here)))
+(op tune-moves (m) here
+  (if (can-move m 2) '(e (lifted 2) (lifted -2)) (if (can-move m -2) '(e (lifted -2) (lifted 2)) '(e))))
+(op line-edit (moves k) here (if (count moves) '(e (rewrite line ,(nth moves k))) '(e)))
+(op sections (bpm meter sung) here
+  (let moves (tune-moves sung))
   (let quick (< 106 bpm))
   (let up (pick 3 3 4 2))
   '(all ,@(riven-shown)
         ,(scene 'sung 'full 0.88 8 '(e (rewrite riff rule) (at 5 (rewrite riff rule))))
-        ,(scene 'void 'still 0.3 8 '(e (rewrite line (lifted ,(pick 2 -2)))))
+        ,(scene 'void 'still 0.3 8 (line-edit moves 1))
         ,(scene 'climb 'rise 0.62 4 '(e (rewrite riff rule) ,(an-edge)))
         ,(scene 'sung 'full 0.91 8 '(e (rewrite way (carried ,up)) (rewrite riff (carried ,up) rule) (at 5 (rewrite riff rule))))
         ,@(riven-home up quick)
         ,@(riven-fall)
         ,(scene 'heavy 'full 0.95 4 '(e (rewrite hands (kept-on ,(pick 'china 'crash) "X---X---X---X---")) (rewrite rule ,(the-worst)) (rewrite riff (dragged 4) rule)))
         ,(scene 'ruin 'full 0.97 8 '(e (rewrite riff rule rung-out) (at 5 (rewrite riff rule)) (breath 1)))
-        ,(scene 'risen 'full 0.99 8 '(e (rewrite line crowned) (rewrite riff (,(pick 'healed 'healed 'scarred) first-riff))))
+        ,(scene 'risen 'full 0.99 8 '(e ,@(line-edit moves 2) (rewrite riff (,(pick 'healed 'healed 'scarred) first-riff))))
         ,(scene 'leaving 'close 0.24 4 '(e))))
 (op write () here
   (let bpm (a-tempo))
+  (let way (a-way))
+  (let sung (spelt-out (invent way (pick 'plain 'broad))))
   '(page
     (use "rewriting")
     (use "breaking")
-    ,@(themes)
+    ,@(themes sung way)
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
@@ -148,4 +160,4 @@
       (slows ,(pick 0 0 1))
       ,(a-world)
       ,(a-band)
-      ,@(sections bpm 1))))
+      ,@(sections bpm 1 sung))))

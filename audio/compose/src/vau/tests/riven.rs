@@ -31,9 +31,9 @@ fn bars(riff: &Node) -> Vec<(Vec<(i64, i64)>, i64)> {
     riff.list().unwrap().iter().skip(1).map(one).collect()
 }
 
-fn first_riff(p: &Piece) -> Node {
+fn phrase(p: &Piece, name: &str) -> Node {
     let trees = read("page", &p.page).unwrap();
-    let named = |t: &&Node| t.list().is_some_and(|l| l[1].word() == Some("first-riff"));
+    let named = |t: &&Node| t.list().is_some_and(|l| l[1].word() == Some(name));
     trees.iter().find(named).unwrap().list().unwrap()[2].clone()
 }
 
@@ -49,7 +49,7 @@ fn a_riven_song_breaks_one_riff_and_ends_with_it() {
     let mut said = Vec::new();
     for n in ALL {
         let p = song(n);
-        let first = bars(&first_riff(&p));
+        let first = bars(&phrase(&p, "first-riff"));
         assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
         let became: Vec<_> = (p.versions.iter())
             .filter(|v| v.phrase == "riff")
@@ -82,6 +82,13 @@ fn a_riven_song_breaks_one_riff_and_ends_with_it() {
         );
         assert_eq!(whole[..3], first[..3], "{n}: it does not come back");
         said.push(whole[3] == first[3]);
+        // (The tune is moved once at the most, and comes home with the riff.)
+        let line: Vec<_> = p.versions.iter().filter(|v| v.phrase == "line").collect();
+        assert!(matches!(line.len(), 0 | 2), "{n}: {}", line.len());
+        if let Some(v) = line.last() {
+            let home = read("v", &v.text).unwrap()[0].to_string();
+            assert_eq!(home, phrase(&p, "line").to_string(), "{n}");
+        }
     }
     // (Some come back whole and some with the scar.)
     assert!(said.contains(&true) && said.contains(&false));
