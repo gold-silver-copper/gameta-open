@@ -48,7 +48,6 @@
     '(l (upper (loop (free theme))) (keys (loop (arp 1 way))) (held (loop (low way))))
     '(l (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (held (loop (low way))))))
   (let growing-on '(rewrite picking ,(a-growth)))
-  (let turning-on '(rewrite picking ,(pick 'turned-round '(and-a "X..") '(and-a "XX."))))
   (let joining '(several (rewrite guests turned-round) (rewrite pit (welcoming guests) (hotter-with-time 0.83 0.95))))
   (let follow '(rewrite way (harmonised theme ,turn)))
   (let step-on '(several (rewrite theme ,(a-side-step)) ,follow))
@@ -79,7 +78,7 @@
       ,(a-world)
       (players
         (drums tight-kit (level ,(between 8 10)) ,(some-skins) (feet 2) (room -18))
-        (guitars ,(pick 'thall 'djent 'eight-string 'baritone) (level ,(between 4 6)) (room ,(between -28 -20)))
+        (guitars ,(pick 'thall 'djent 'eight-string 'baritone) (level ,(between 4 6)))
         (bass bassgtr (level ,(between 8 11)))
         (lead ,(hire 'lead-guitar 'viola 'picked-lead 'clarinet) (level ,(between 2 4)) (echo ,(between -18 -14)))
         (upper ,(hire 'clean 'viola 'epiano) (level ,(between 0 2)) (pan 0.18))
@@ -90,7 +89,7 @@
         '(l (section 4 open ,(about 0.7) (over way) (guitars (loop riff)) (,singer (loop (free theme)))))
         '(l (section 8 open ,(about 0.28) (over way) (,singer (loop (free theme))))))
       ,(pick
-        '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,@step-on pit air ,turning-on ,@stride-on)
+        '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,@step-on pit air ,@stride-on)
         '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,@step-on air ,@stride-on))
       ,@(pick '(l)
         '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop stomp))) ,@(an-edge drums)))
