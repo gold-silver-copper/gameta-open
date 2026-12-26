@@ -116,7 +116,7 @@
 ; The first blow of who has the low end, come to from so far off (-5: from five
 ; semitones under it), and sliding home as the scene begins.
 (op slides ('old 'new beats from 'who) here
-  (if (line-of new who here) '(leading-in ,beats (bend ,(- 0 from) (transpose ,from (one-blow (only-for ,new ,who))))) '(par)))
+  (if (line-of new who here) '(leading-in ,beats (free (bend ,(- 0 from) (transpose ,from (one-blow (only-for ,new ,who)))))) '(par)))
 ; Whoever sings next calls the first of it from far off.
 (op calls ('old 'new beats '...who) here
   (let coming (who-comes old new who here))
@@ -149,20 +149,19 @@
 ; with a seam before every scene of its song but the first. `ways-for` is asked
 ; what may stand there, handed the two names, which scene it is and how many
 ; there are, and says several things: `(some (w (upbeat 2 lead) (stop-short 1))
-; (w (closing-in 4 hats)))`. A song goes round them from a place of its own, so
-; that no two for the same scenes come one after another; and it takes the first
-; that somebody there can do: a way names only who is there to go it, and if
-; there is nobody it is not on the page.
+; (w (closing-in 4 hats)))`. Of those that somebody there can do a song takes any
+; that it has not taken yet, and never the same twice running; a way names only
+; who is there to go it, and if there is nobody it is not on the page.
 (op seamed (page ways-for) here
   (let scenes (the-scenes page))
   (let lines (nth page (count page)))
   (let found (item-by-item (vau (x k all) there
       (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) lines))
-  (let from-where (between 0 11))
+  (let ways (ways-along 2 found scenes lines ways-for '(ways first)))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
          (let i (place-of k found 1))
-         (if (< i 2) x (seam-to i found scenes lines ways-for (+ from-where i)))) lines)))
+         (if (< i 2) x (seam-to x (nth (nth found (- i 1)) 1) (nth ways i)))) lines)))
 ; Its phrases that are sections, or another name of one, after one that is
 ; nobody's.
 (op the-scenes (page) here
@@ -178,18 +177,28 @@
   (if (count x) 0 (if (< (count scenes) k) 0 (if (is (nth (nth scenes k) 1) x) k (scene-is x scenes (+ k 1))))))
 (op place-of (k found i) here
   (if (< (count found) i) 0 (if (= (eval (nth (nth found i) 2) here) k) i (place-of k found (+ i 1)))))
-(op seam-to (i found scenes lines ways-for turn) here
-  (let was (nth found (- i 1)))
-  (let is-now (nth found i))
-  (let some-ways (ways-for (nth was 1) (nth is-now 1) i (count found)))
-  (let ways (first-that-fits some-ways turn 1
-      (cast-of (nth was 1) scenes lines (nth was 2)) (cast-of (nth is-now 1) scenes lines (nth is-now 2))))
-  (if (count ways) '(several (seam ,(nth was 1) ,(nth is-now 1) ,@ways) ,(nth is-now 1)) (nth is-now 1)))
-(op first-that-fits (some-ways turn tries old-cast new-cast) here
-  (if (< (count some-ways) tries) '(w)
-    (first-or some-ways turn tries old-cast new-cast (fitted-ways (nth some-ways turn) old-cast new-cast))))
-(op first-or (some-ways turn tries old-cast new-cast ways) here
-  (if (count ways) ways (first-that-fits some-ways (+ turn 1) (+ tries 1) old-cast new-cast)))
+(op seam-to (is-now was ways) here
+  (if (count ways) '(several (seam ,was ,is-now ,@ways) ,is-now) is-now))
+(op ways-along (i found scenes lines ways-for so-far) here
+  (if (< (count found) i) so-far
+    (ways-along (+ i 1) found scenes lines ways-for
+      '(ways ,@so-far ,(ways-between (nth found (- i 1)) (nth found i) i (count found) scenes lines ways-for so-far)))))
+(op ways-between (was is-now i all scenes lines ways-for so-far) here
+  (let old-cast (cast-of (nth was 1) scenes lines (nth was 2)))
+  (let new-cast (cast-of (nth is-now 1) scenes lines (nth is-now 2)))
+  (let can (item-by-item (vau (one k n) there (if (= k 1) one (if-any (fitted-ways one old-cast new-cast))))
+      '(can first ,@(ways-for (nth was 1) (nth is-now 1) i all))))
+  (if (< (count can) 2) '(w) (not-yet-said can so-far (between 0 11) 0)))
+(op if-any (ways) here (if (count ways) ways '(none)))
+(op not-yet-said (can so-far turn k) here
+  (let many (- (count can) 1))
+  (let one (nth can (+ 2 (mod (+ turn k) many))))
+  (if (= k many) (not-just-said can (nth so-far (count so-far)) turn 0)
+    (if (in-cast so-far one 1) (not-yet-said can so-far turn (+ k 1)) one)))
+(op not-just-said (can last-one turn k) here
+  (let many (- (count can) 1))
+  (let one (nth can (+ 2 (mod (+ turn k) many))))
+  (if (if (= k many) 0 (is one last-one)) (not-just-said can last-one turn (+ k 1)) one))
 ; Who plays in a scene when the song says it at line `at-line`: who has a line in
 ; it, and who was joined to it, taken out of it or given another's line since.
 (op cast-of (name scenes lines at-line) here
