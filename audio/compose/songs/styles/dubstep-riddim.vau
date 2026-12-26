@@ -160,7 +160,7 @@
             ,@bend-it ,@singing drop
             ,@further ,lone ,@once-more))
       (rewrite riff as-written)
-      (rewrite bark ,(pick 'turned-round '(moved -2)))
+      (rewrite bark ,(pick 'turned-round 'retrograde))
       (rewrite beats (kicked-with riff))
       (rewrite theme as-written)
       (rewrite way (harmonised theme ,(+ turn 2)) (homely theme) brought-home)
