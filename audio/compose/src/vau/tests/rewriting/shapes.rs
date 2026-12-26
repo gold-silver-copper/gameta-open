@@ -411,7 +411,7 @@ fn a_gesture_that_is_cut_goes_on_as_it_went() {
     }
     let turned = of(
         2,
-        &format!("(lead {long}) (at 2 (rewrite theme (tune (3 8))))"),
+        &format!("(lead {long}) (at 2 (rewrite theme (as (quote (tune (3 8))))))"),
     );
     let got = at_odd(&turned, 4);
     assert!(near(&got, &whole), "rewritten: {got:?}");
