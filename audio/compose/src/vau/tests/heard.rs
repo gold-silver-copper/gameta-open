@@ -739,3 +739,53 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+fn homes(k: usize) {
+    let genre = super::super::GENRES[k];
+    let mut all = [0; 2];
+    for n in 0..100 {
+        let h = Heard::of(genre, n);
+        all[0] += usize::from(h.goes().0);
+        all[1] += usize::from(h.goes().1);
+        if n == 39 || n == 99 {
+            println!("COUNT {genre} of {}: gone and home {all:?}", n + 1);
+        }
+    }
+    panic!("counted");
+}
+#[test]
+fn homes_0() {
+    homes(0);
+}
+#[test]
+fn homes_1() {
+    homes(1);
+}
+#[test]
+fn homes_2() {
+    homes(2);
+}
+#[test]
+fn homes_3() {
+    homes(3);
+}
+#[test]
+fn homes_4() {
+    homes(4);
+}
+#[test]
+fn homes_5() {
+    homes(5);
+}
+#[test]
+fn homes_6() {
+    homes(6);
+}
+#[test]
+fn homes_7() {
+    homes(7);
+}
+#[test]
+fn homes_8() {
+    homes(8);
+}
