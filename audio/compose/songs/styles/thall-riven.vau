@@ -43,7 +43,7 @@
   (pick '(bar (hit 1 6) (hit ,e 4) (hit ,f 6))
         '(bar (hole 4) (hit 1 4) (hit 1 3) (rung ,f 5))
         '(bar (hit 1 3) (hit 1 3) (hit 1 3) (hit 1 3) (hit ,e 4))
-        '(bar (hit 1 2) (hit 1 2) (hit ,e 4) (rung ,f 4))
+        '(bar (hit 1 2) (hit 1 2) (hit 1 4) (hit ,e 4) (rung ,f 4))
         '(bar (hit 1 4) (hole 4) (hit ,e 4) (rung ,f 4))
         '(bar (hit ,f 3) (hit 1 3) (hit ,e 3) (hit 1 3) (hit 1 1) (hit 1 1) (hit 1 2))))
 (op a-riff () here
