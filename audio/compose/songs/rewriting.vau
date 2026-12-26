@@ -54,14 +54,14 @@
   (let m (source m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (if (< (/ all 2) k) (note-moved n by) n)) m)
-  (if (* (barred m) (sung-in m here))
+  (if (sung-in m here)
     (item-by-item (vau (b k all) there (if (< (/ all 2) k) (moved by b) b)) m)
     (strokes-by 'turn by m))))
 ; Moved as it is, in the octave where all of it can be sung.
 (op moved (by m) here
   (let m (source m here))
   (if (tuneful m) (moved-by (fitting by m here) m)
-  (if (* (barred m) (sung-in m here))
+  (if (sung-in m here)
     (moved-by (fitting by m here) m)
     (strokes-by 'turn by m))))
 (op fitting (by m there) here
@@ -77,14 +77,14 @@
   (item-by-item (vau (n k all) there
       (if (barred m) (moved-by by n)
         (if (note-stays n) n '(,(+ by (eval (called n) here)) ,@n)))) m))
-; Whether its bars are sung or struck.
-(op sung-in (m there) here (tuneful (source (nth m 1) there)))
+; Whether it is of bars, and they are sung.
+(op sung-in (m there) here (if (barred m) (tuneful (source (nth m 1) there)) 0))
 ; Its end the highest thing in it.
 (op crowned (m) here
   (let m (source m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (if (< (* 3/4 all) k) (note-moved n 3) n)) m)
-  (if (* (barred m) (sung-in m here))
+  (if (sung-in m here)
     (item-by-item (vau (b k all) there (if (= k all) (crowned b) b)) m)
     (strokes-by 'add 2 m))))
 ; Upside down; strokes from the bar's end.
@@ -92,7 +92,7 @@
   (let m (source m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (note-turned n)) m)
-  (if (* (barred m) (sung-in m here))
+  (if (sung-in m here)
     (item-by-item (vau (b k all) there (mirrored b)) m)
     (strokes-by 'back 0 m))))
 ; Every third note said twice; a stroke more in each bar.
@@ -100,7 +100,7 @@
   (let m (source m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (if (= (mod k 3) 1) (note-split n) n)) m)
-  (if (* (barred m) (sung-in m here))
+  (if (sung-in m here)
     (item-by-item (vau (b k all) there (fuller b)) m)
     (strokes-by 'add 1 m))))
 ; Every fourth note left out; a stroke less in each bar.
@@ -108,7 +108,7 @@
   (let m (source m here))
   (if (tuneful m)
     (item-by-item (vau (n k all) there (if (= (mod k 4) 0) (note-gone n) n)) m)
-  (if (* (barred m) (sung-in m here))
+  (if (sung-in m here)
     (item-by-item (vau (b k all) there (emptier b)) m)
     (strokes-by 'drop 1 m))))
 ; Begun one further on, and so with a rule's own edits, a riff's cells, bars.
@@ -117,11 +117,12 @@
   (if (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join))
     '(,(called m) ,@(tail m) ,(nth m 1))
     (strokes-by 'turn 3 m)))
-; Its bones: of each bar the first note and the last.
+; Its bones: of each bar the first note and the last, and of two the first.
 (op bare (m) here
   (let m (source m here))
   (if (tuneful m)
-    '(tune (,(called (nth m 1)) 2) (,(called (nth m (count m))) 2))
+    (if (< (count m) 3) '(tune (,(called (nth m 1)) 4))
+    '(tune (,(called (nth m 1)) 2) (,(called (nth m (count m))) 2)))
     (item-by-item (vau (b k all) there (bare b)) m)))
 ; Broken chords twice as fast.
 (op quicker (m) here

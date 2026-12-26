@@ -286,6 +286,24 @@ fn a_note_that_is_no_degree_stays_where_it_is() {
     );
 }
 
+#[test]
+fn one_edit_does_for_a_tune_a_beat_and_a_line() {
+    let p = shown(
+        "(phrase theme (tune (1 1) (2 1) (3 1) (4 1))) (phrase line (pulse \"X---x---\" theme))
+         (phrase beat (seq (grid (kick \"X---X---\")) (grid (kick \"X-------\"))))",
+        "(section 1 full (rewrite theme fuller) (rewrite line fuller) (rewrite beat fuller)
+          (rewrite line (struck-like theme)) (lead line) (drums beat))",
+    );
+    assert_eq!(
+        versions_of(&p, "line"),
+        [
+            "(pulse \"X-x-x---\" theme)",
+            "(pulse \"X-X-X---X---X-X-\" theme)"
+        ]
+    );
+    assert_eq!(versions_of(&p, "beat").len(), 1);
+}
+
 /// What a tune's versions do that no song may: say the same twice running,
 /// or come back to what it was, but for the last coming home to where it set
 /// out from. (Two edits that undo each other swing between two tunes.)

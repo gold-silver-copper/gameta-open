@@ -360,7 +360,8 @@
         '(section 8 close ,(about 0.25) (over way) (figures (leave 4 (loop figure))) (lead (leave 4 (loop theme))))
         (an-end-of (drums (loop beat)) (contra (loop low-line)))))))
 ; Metal over a cut break: the riff is wherever the kick is, so that a cut of
-; the tape is a cut of the guitars and the bass.
+; the tape is a cut of the guitars and the bass; and where it breaks down the
+; kick has the tune's own rhythm, and so has everyone.
 (op an-iron () here
   (let wall '(l (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low)))
   '(page
@@ -369,10 +370,11 @@
     (phrase motif ,(a-motif (pick (a-bar) (a-broad-bar)) (an-end)))
     (phrase theme motif)
     (phrase shadow motif)
-    (phrase groove
+    (phrase riff-one
       (grid (kick ,(pick "X-X-X-XXX-X-X---" "X-XXX-X-X-XXX---" "XXX-X-X-XX--X-X-" "X--X--X-X-XX--X-" "X-XX--X-XXX---X-"))
             (snare "----X-------X---")
             (,(pick 'hats 'ride) "x-x-x-x-x-x-x-x-")))
+    (phrase groove riff-one)
     (phrase run (razor groove "abcd" "efgh" "ijkl" "mnop"))
     (phrase cuts (seq run run run run))
     (phrase axe (free (pulse (struck kick (their break)) (loop (low (low way))))))
@@ -409,7 +411,7 @@
         (rewrite theme (back-to motif) ,(a-journey))
         (upper (loop theme)) ,@(maybe (held (loop (low way)))) (bass (loop (pulse ,(pick "X-----X---------" "X---------------") (roots (low (low (low way))))))) ,@(an-edge bass))
       (section 8 full ,(about 0.92) (over way)
-        (rewrite groove half-timed emptier emptier)
+        (rewrite groove half-timed (kicked-like motif))
         (rewrite cuts (back-to (seq run run run run)) (in-bar 4 (stopped 4)))
         ,@wall ,@(maybe (held (loop (low way)))))
       ,@(pick '(s)
@@ -417,7 +419,7 @@
           (rewrite theme bare)
           (lead (loop (far theme))) (held (loop way)))))
       (section ,(pick 4 8) rise ,(about 0.62) (over way)
-        (rewrite groove full-timed fuller)
+        (rewrite groove (back-to riff-one) fuller)
         (rewrite theme (back-to motif) ,(pick '(in-bar 2 mirrored) '(in-bar 3 mirrored)))
         (break (build 4 (loop cuts))) (upper (loop theme)) ,@(maybe (guitars (far axe))) ,@(an-edge break))
       (section 8 full 0.97 (over way)
