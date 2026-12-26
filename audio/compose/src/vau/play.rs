@@ -1599,9 +1599,9 @@ impl Ride {
 }
 
 /// How long the hall rings (seconds) over the song: each section's own, gone
-/// over to in half a bar; and in a short stop no longer than that lasts, so
-/// that what was played rings into silence and nothing of it is left when it
-/// is over.
+/// over to in half a bar; and in a short stop before a hard section no longer
+/// than that lasts, so that what was played rings into silence and nothing of
+/// it is left as the blow falls. (Before any other it rings on over the line.)
 fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Curve, Refused> {
     let tail = |k: usize| {
         let by = leans.get(k).map_or(1.0, |l| l.tail);
@@ -1609,7 +1609,11 @@ fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<
     };
     let mut out = Knots::default();
     out.to(Q::ZERO, tail(0))?;
-    let mut stops = hushes.iter().peekable();
+    let falls = |h: &&Span| {
+        let hard = |s: &&PlannedSection| s.role == Role::Hard;
+        (plan.sections.iter().filter(hard)).any(|s| s.span.from() == h.to())
+    };
+    let mut stops = hushes.iter().filter(falls).peekable();
     let mut now = tail(0);
     let mut stop = |out: &mut Knots, until: Option<Q>, now: f32| -> Result<(), Refused> {
         while let Some(h) = stops.next_if(|h| until.is_none_or(|t| h.from() < t)) {
