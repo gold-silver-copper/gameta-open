@@ -69,8 +69,8 @@
 ; What is held under a tune: its chords, but in a bar where the tune stands on a
 ; chord's root for a beat the seventh is left out: it would lie a half step under
 ; it. (The keys have it an octave down, and there it is sweet.)
-(op melodic-held ('under 'chords-of) here
-  (let tune-is (written-out under here))
+(op melodic-held ('sung-by 'chords-of) here
+  (let tune-is (written-out sung-by here))
   (let all (source chords-of here))
   (eval '(chords ,@(each k (count all) (if (< (count tune-is) k) (nth all k) (melodic-let-go (nth all k) (written-out (nth tune-is k) here) 1)))) here))
 (op melodic-let-go (chord bar k) here
