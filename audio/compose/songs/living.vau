@@ -14,10 +14,11 @@
   (title (self growing second waking feral mutant open restless living green)
          (source cell engine root graft theorem hand mirror seed branch loop)))
 ; ---- A tune of four bars ----
-; A bar, the same bar moved, the bar again, and a way home.
+; A bar, from any step; the bar again higher or lower; the first, or on from
+; there; and a way home.
 (op a-motif (bar way-home) here
-  (let one '(tune ,@bar))
-  '(seq ,one ,(moved (pick -2 -1 1) one) ,one (tune ,@way-home)))
+  (let one (moved (pick 0 1 2 3 0 -1 -2 -3) '(tune ,@bar)))
+  '(seq ,one ,(moved (pick -2 -1 1 2 3 -3) one) ,(moved (pick 0 0 -1 2) one) (tune ,@way-home)))
 (op a-bar () here
   (pick '(c (1 3/2) (3 1/2) (5 2)) '(c (5 1) (3 1) (1 2)) '(c (3 3/2) (4 1/2) (5 2))
         '(c (5 1) (6 1/2) (5 1/2) (3 2)) '(c (1 1/2) (2 1/2) (3 1) (5 2)) '(c (8 3/2) (7 1/2) (5 2))
@@ -38,20 +39,19 @@
         '(c (3 3) (5 1)) '(c (6 2) (3 2)) '(c (5 3/2) (4 1/2) (3 2))
         '(c (1 5/2) (2 1/2) (3 1)) '(c (6 3) (8 1)) '(c (5 5/2) (6 1/2) (8 1))))
 (op an-end () here
-  (pick '(c (3 1/2) (2 1/2) (1 3)) '(c (5 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(c (3 1) (5 1) (1 2))
-        '(c (8 1/2) (7 1/2) (5 1) (1 2)) '(c (1 1/2) (2 1/2) (1 3)) '(c (3 3/2) (2 1/2) (1 2))
-        '(c (5 1) (3 1/2) (2 1/2) (1 2)) '(c (1 1/2) (0 1/2) (1 3))))
+  (pick '(c (3 1/2) (2 1/2) (1 3)) '(c (5 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(c (1 1/2) (2 1/2) (1 3)) '(c (3 3/4) (2 3/4) (1 5/2))
+        '(c (1 1/2) (0 1/2) (1 3)) '(c (8 1/2) (7 1/2) (5 1/2) (3 1/2) (1 2)) '(c (3 1/2) (5 1/2) (3 1/2) (2 1/2) (1 2)) '(c (5 1/2) (3 1/2) (1 3))))
 ; (Only what passes in less than a beat may be foreign to a bar's chord: the
 ; chords are written from the tune, `harmonised`, each time it has changed.)
 ; ---- What may happen to a tune, and it is still the tune ----
 ; It is said as it is before anything is done to it. First its end changes;
 ; then its middle too; then all of it goes somewhere else, its first bar as
 ; well: so that coming home is heard at once.
-(op a-new-end () here (pick '(in-bar 4 (moved 1)) '(in-bar 4 (moved 3)) '(in-bar 4 (moved -1))))
+(op a-new-end () here (pick '(in-bar 4 (moved 1)) '(then (in-bar 4 (moved 1)) (in-bar 3 fuller)) '(in-bar 4 (moved -1))))
 (op a-new-middle () here (pick '(in-bar 2 mirrored) '(in-bar 2 (moved 3)) '(in-bar 3 (moved 3)) '(in-bar 3 (moved -3))))
 (op a-journey () here
   (pick '(then (climbing 1) (moved -3)) '(then (climbing -1) (moved 1)) '(then replied (moved 1)) '(then (moved -3) (climbing 2))
-        '(then mirrored (climbing 1)) '(then (moved -2) (climbing 1))))
+        '(then mirrored (climbing 1)) '(then (moved -1) (climbing 1))))
 ; ---- What differs from song to song, whatever its kind ----
 ; A line some songs have; how hot a scene is, never quite alike (and never a
 ; quarter, which would be written 3/4); how the way into a hotter one ends.
@@ -125,24 +125,44 @@
         '(s (section 4 open ,(about 0.45) (over way) (break (far (loop cuts))) (lead (loop (free theme))))))
       ,@(if (= (pick 0 1) 1) '(s climb) '(s))
       drop
-      (rewrite theme ,(a-new-end))
-      (rewrite way (harmonised theme ,turn))
-      (rewrite groove (in-line kick (traded 2 3)))
-      (rewrite habit moved-on)
-      (rewrite low-line (struck-like groove) fuller)
-      (rewrite drop (hotter 0.04) (joined-by ,(pick low-bed '(growl (loop low-line)))))
-      drop
-      (rewrite theme bare)
-      air
-      (rewrite groove half-timed)
-      climb
-      (rewrite theme (back-to motif) ,(a-journey))
-      (rewrite way (harmonised theme ,turn))
-      (rewrite low-line (struck-like motif))
-      ,@(if (= (count ringing) 0) '(s) '(s (rewrite figure (struck-like motif))))
-      (rewrite habit moved-on)
-      (rewrite drop (hotter 0.03) (given-to lead upper))
-      drop
+      ,@(pick
+        '(s
+          (rewrite theme ,(a-new-end))
+          (rewrite way (harmonised theme ,turn))
+          (rewrite groove (in-line kick (traded 2 3)))
+          (rewrite habit moved-on)
+          (rewrite low-line (struck-like groove) fuller)
+          (rewrite drop (hotter 0.04) (joined-by ,(pick low-bed '(growl (loop low-line)))))
+          drop
+          (rewrite theme bare)
+          air
+          (rewrite groove half-timed)
+          climb
+          (rewrite theme (back-to motif) ,(a-journey))
+          (rewrite way (harmonised theme ,turn))
+          (rewrite low-line (struck-like motif))
+          ,@(if (= (count ringing) 0) '(s) '(s (rewrite figure (struck-like motif))))
+          (rewrite habit moved-on)
+          (rewrite drop (hotter 0.03) (given-to lead upper))
+          drop)
+        '(s
+          (rewrite groove half-timed)
+          (rewrite theme ,(a-journey))
+          (rewrite way (harmonised theme ,turn))
+          (rewrite low-line (struck-like motif))
+          (rewrite habit moved-on)
+          (rewrite drop (hotter 0.04) (given-to lead upper))
+          drop
+          (rewrite theme bare)
+          air
+          (rewrite groove full-timed (in-line kick (traded 2 3)))
+          climb
+          (rewrite theme (back-to motif) (in-bar 1 fuller) ,(a-new-end))
+          (rewrite way (harmonised theme ,turn))
+          ,@(if (= (count ringing) 0) '(s) '(s (rewrite figure (struck-like motif))))
+          (rewrite habit moved-on)
+          (rewrite drop (hotter 0.03) (given-to upper lead) (joined-by ,(pick low-bed '(growl (loop low-line)))))
+          drop))
       ,@(pick '(s) '(s (rewrite air (as-a quiet) (hotter 0.1) (given-to lead upper)) air))
       (rewrite groove full-timed fuller)
       climb
@@ -153,6 +173,7 @@
       (rewrite drop (hotter 0.03) (given-to upper lead) (joined-by (at 5 (rewrite habit moved-on))) (joined-by (at 5 (rewrite cuts (back-to uncut) habit))))
       drop
       (rewrite habit moved-on)
+      (rewrite way brought-home)
       (rewrite shadow (back-to motif) (against way))
       (rewrite drop the-finale (joined-by (upper (loop (free shadow)))) (joined-by ,low-bed) (joined-by (keys (loop figure))))
       drop
@@ -238,6 +259,7 @@
       (rewrite hit (hotter 0.03) (joined-by (lead (loop (free theme)))))
       hit
       (rewrite picking (without 3))
+      (rewrite way brought-home)
       (rewrite shadow (back-to motif) (against way))
       (rewrite hit the-finale (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
       hit
@@ -318,12 +340,13 @@
       (rewrite drop (hotter 0.03) (given-to upper lead))
       drop
       (rewrite bounce fuller)
+      (rewrite way brought-home)
       (rewrite shadow (back-to motif) (against way))
       (rewrite drop the-finale (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
       drop
       ,(an-end-of (kick (loop feet)) (low808 (loop low-line))))))
 ; Strings and keys: the tune is said, goes out, is worn to its bones, and is
-; found again a bar at a time, the first bar last.
+; found again, the first bar last.
 (op a-tide () here
   (let the-tune (a-motif (a-bar) (an-end)))
   (let turn (between 1 6))
@@ -354,7 +377,7 @@
         (drums kit (level 4) ,(some-skins) (room -14))
         (contra double-bass (level 6) (room -18))
         (sub deep-bass (level 3) (room -24))
-        (figures ,(hire 'grand 'vibes 'epiano 'clean) (level 2) (pan -0.15) (room -10))
+        (figures ,(hire 'grand 'epiano 'clean-keys) (level 2) (pan -0.15) (room -10))
         (lead ,(hire 'viola 'clarinet) (level 4) (room -8) (echo -20))
         (upper violin (level 1) (pan 0.18) (room -7))
         (held ,(hire 'air-pads 'pipe-pad 'pad) (level -2) (room -7)))
@@ -369,25 +392,23 @@
       (rewrite way (harmonised theme ,turn))
       (rewrite figure quicker)
       (rewrite low-line (struck-like motif))
-      (rewrite verse (as-a full) (hotter 0.36) (joined-by (drums (loop beat))) (joined-by (sub (loop (low low-line)))))
+      (rewrite verse (as-a full) (hotter 0.365) (joined-by (drums (loop beat))) (joined-by (sub (loop (low low-line)))))
       verse
       (rewrite theme bare)
       air
-      (rewrite theme (home-in 4 motif))
-      (rewrite way (harmonised theme ,turn))
       (rewrite beat fuller)
       climb
-      (rewrite theme (home-in 2 motif) (home-in 3 motif))
-      (rewrite way (harmonised theme ,turn))
+      (rewrite theme (back-to motif) (in-bar 1 bare))
+      (rewrite way (harmonised motif ,turn))
       (rewrite figure (struck-like motif))
       (rewrite beat (kicked-like motif))
       (rewrite verse (hotter 0.08) (joined-by (sub (loop (low low-line)))) (joined-by (held (loop (low way)))))
       verse
       (rewrite theme (back-to motif))
-      (rewrite way (harmonised theme ,turn))
       (rewrite figure (back-to (arp 1/2 (high way))))
       (rewrite beat (kicked-like (grid (kick "X---x---X---x-x-"))))
       (rewrite low-line (struck-like beat))
+      (rewrite way brought-home)
       (rewrite shadow (back-to motif) (against way))
       (rewrite verse the-finale (joined-by (lead (loop (free theme)))) (joined-by (upper (loop (high (free shadow))))) (joined-by (held (loop (low way)))))
       verse
@@ -459,7 +480,7 @@
       (rewrite drop (hotter 0.03) (left-by lead) ,@(maybe (left-by held)))
       drop
       (rewrite theme bare)
-      (rewrite air (as-a still) (cooler 0.12) ,(pick 'shorter '(left-by bass)))
+      (rewrite air (as-a still) (cooler 0.125) ,(pick 'shorter '(left-by bass)))
       air
       (rewrite groove (back-to riff-one) fuller)
       climb
@@ -470,6 +491,7 @@
       drop
       (rewrite groove fuller)
       (rewrite habit moved-on)
+      (rewrite way brought-home)
       (rewrite shadow (back-to motif) (against way))
       (rewrite drop the-finale (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
       drop

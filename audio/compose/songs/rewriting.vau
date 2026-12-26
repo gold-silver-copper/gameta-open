@@ -58,12 +58,12 @@
   (if (sung-in m here)
     (item-by-item (vau (b k all) there (if (< (/ all 2) k) (moved by b) b)) m)
     (strokes-by 'turn by m))))
-; Moved as it is, in the octave where all of it can be sung.
+; Moved as it is, each bar in the octave where all of it can be sung.
 (op moved (by m) here
   (let m (source m here))
   (if (tuneful m) (moved-by (fitting by m here) m)
   (if (sung-in m here)
-    (moved-by (fitting by m here) m)
+    (item-by-item (vau (b k all) there (moved by b)) m)
     (strokes-by 'turn by m))))
 (op fitting (by m there) here
   (if (< 9 (+ by (reaches m 1 there))) (- by 7) (if (< 3 (- (reaches m -1 there) by)) (+ by 7) by)))
@@ -141,7 +141,7 @@
   (let far-on (* by (- (count m) 2)))
   (let go (if (= (fitting far-on bar here) far-on) by (- 0 by)))
   (item-by-item (vau (b k all) there
-      (if (< k all) (moved-by (* go (- k 1)) bar) b)) m))
+      (if (< k all) (moved (* go (- k 1)) bar) b)) m))
 ; Every other bar the one before it, upside down.
 (op replied (m) here
   (let m (source m here))
@@ -155,11 +155,13 @@
   (item-by-item (vau (b k all) there (if (= k which) (nth first k) b)) (source m here)))
 ; ---- The chords come from the tune ----
 ; Eight bars of chords for the four of `what`: under each a triad that has
-; every note in it of a beat or more, home under its end the second time;
-; `turn` is where among the chords there are each bar begins to look.
+; every note in it of a beat or more; `turn` is where among the chords there
+; are each bar begins to look. Under its end stands a chord near home, and
+; home itself only when it is `brought-home`.
 (op harmonised ('what turn m) here
   (let sung (source what here))
-  '(chords ,@(each k 8 '(,(fit-from (source (nth sung k) here) (if (= k 8) 0 (if (= k 4) 1 (* turn (- k 1)))) 1) 1))))
+  '(chords ,@(each k 8 '(,(fit-from (source (nth sung k) here) (if (= k 8) (+ 1 (mod turn 2)) (if (= k 4) (mod turn 3) (* turn (- k 1)))) 1) 1))))
+(op brought-home (m) here (item-by-item (vau (c k all) there (if (= k all) '(1 ,(nth c 1)) c)) m))
 (op fit-from (bar from j) here
   (if (< 7 j) 1 (fit-at bar (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here) from j)))
 (op fit-at (bar d from j) here (if (all-in bar d 1) d (fit-from bar from (+ j 1))))
