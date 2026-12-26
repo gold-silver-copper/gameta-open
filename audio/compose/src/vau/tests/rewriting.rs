@@ -463,6 +463,36 @@ fn a_song_goes_on_until_it_is_long_enough() {
     assert_eq!(sections(&s).len(), 1);
     assert!(s.versions.is_empty(), "rewritten, and never said");
     assert_eq!(pitches(&s), [62.0, 64.0, 65.0, 67.0]);
+    // (And leaves no tape behind for a later one to find.)
+    let tape = "(phrase tape (reel 120 0.2 (lead theme))) (phrase heard (seq (rest 0)))
+        (op recorded (m) here (count (each k 1 (eval 'tape here))) m)";
+    let of = |body: &str| {
+        let s = write(&format!("{DROP} {tape}"), body).unwrap();
+        let on = s.music.events.iter().filter_map(|e| match &e.what {
+            What::Read(r) => Some(r.reel.music.clone()),
+            _ => None,
+        });
+        on.collect::<Vec<_>>()
+    };
+    let end = "(rewrite theme turned-round) (section 4 full (deck tape))";
+    let tried = of(&format!(
+        "(until 4 bars drop (rewrite theme (lifted 1)) (rewrite heard recorded)) {end}"
+    ));
+    assert!(!tried.is_empty());
+    assert_eq!(tried, of(&format!("drop {end}")));
+    // What an edit asks of the clock is foreseen as it will be.
+    let late = "(op by-time (m) here (if (< (the now here) 4) (as-a quiet m) (as-a still m)))
+        (op last-round (m) here (if (is (the pass here) 1) (as-a still m) m))
+        (op loud-before (kind 'm) here (if (is (the next here) kind) (eval m here) (rest 16)))
+        (phrase one (section 4 full 0.7 (lead (loud-before 'still (loop theme)))))";
+    for body in [
+        "one (rewrite drop by-time) drop",
+        "(until 8 bars (rewrite one last-round) one)",
+    ] {
+        let s = write(&format!("{DROP} {late}"), body).unwrap();
+        assert_eq!(sections(&s)[1].1, "still", "{body}");
+        assert!(plays(&s, "lead", 0, 4), "{body}: it knew what came next");
+    }
     // (And one written in terms of itself is refused, not followed for ever.)
     let round = format!("{DROP} (phrase again-and-again (until 8 bars again-and-again))");
     assert!(write(&round, "(until 8 bars again-and-again)").is_err());
