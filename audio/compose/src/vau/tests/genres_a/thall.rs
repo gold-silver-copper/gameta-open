@@ -195,6 +195,23 @@ fn a_riff_is_sung(p: &Piece) -> Wrong {
     (struck != notes).then(|| format!("bar {}: {struck:?}, not {notes:?}", v.from + 1.0))
 }
 
+/// The strokes of the riff as it was at first, over the bars of a scene.
+fn whole(p: &Piece, s: &Scene) -> BTreeSet<i64> {
+    let (first, _) = lives(p);
+    let long: i64 = first.iter().map(|b| b.2).sum();
+    let mut one = Vec::new();
+    let mut from = 0;
+    for b in &first {
+        one.extend(b.1.iter().map(|x| from + x));
+        from += b.2;
+    }
+    let end = ((s.to - s.from) * 16.0).round() as i64;
+    (0..=end / long)
+        .flat_map(|k| one.iter().map(move |x| k * long + x))
+        .filter(|x| *x < end)
+        .collect()
+}
+
 /// Wherever the feet play the riff they strike what the guitars do, no more
 /// and no less, and the bass strikes nothing they do not.
 fn one_string_moves_the_band(p: &Piece) -> Wrong {
@@ -208,6 +225,11 @@ fn one_string_moves_the_band(p: &Piece) -> Wrong {
         let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
         let low = struck(p, s, "bass", a_note);
         if feet.is_empty() || hand.is_empty() {
+            continue;
+        }
+        // (Where the guitars hang on their chords and the feet alone remember
+        // the riff, they remember all of it.)
+        if p.page.contains("(stomped first-riff)") && feet == whole(p, s) {
             continue;
         }
         if feet != hand || !low.is_subset(&hand) {
@@ -255,14 +277,32 @@ fn the_riff_walks_with_the_chords(p: &Piece) -> Wrong {
     (all < 8 || 10 * on < 8 * all).then(|| format!("{on} of {all} bars on their chord"))
 }
 
+/// How a void gets out of its breakdown: two guitars, one of them, a bar at a
+/// time, or the feet.
+fn way_out(p: &Piece) -> Option<usize> {
+    let said = [
+        "(rewrite stomp (with-also",
+        "(phrase missing",
+        "(home-in 3 first-riff)",
+        "(phrase feet-alone",
+    ]
+    .map(|w| p.page.contains(w));
+    let mut on = (0..4).filter(|k| said[*k]);
+    on.next().filter(|_| on.next().is_none())
+}
+
 /// Out of the breakdown, between them, the two guitars strike all that the
-/// first riff did.
+/// first riff did, where that is the way out.
 fn two_guitars_make_it_whole(p: &Piece) -> Wrong {
     let (first, _) = lives(p);
-    let v = (p.versions.iter()).find(|v| v.said.contains("the-missing"));
-    let Some(v) = v else {
-        return Some("nobody plays what is missing".into());
+    let Some(way) = way_out(p) else {
+        return Some("no way out, or two".into());
     };
+    if way != 0 {
+        return None;
+    }
+    let v = (p.versions.iter()).find(|v| v.said.contains("the-missing"));
+    let v = v.unwrap();
     let all = scenes(p);
     let s = all.iter().find(|s| (s.from - v.from).abs() < 0.01).unwrap();
     let left = struck(p, s, "guitars", a_note);
@@ -341,6 +381,11 @@ fn void_is_one_string_on_its_chords() {
 #[test]
 fn void_is_made_whole_by_two() {
     hold("void", two_guitars_make_it_whole);
+    let mut ways = [0; 4];
+    for n in SONGS {
+        ways[way_out(&styled("thall", "void", n).unwrap()).unwrap()] += 1;
+    }
+    assert!(ways.iter().all(|w| *w >= 5), "ways out: {ways:?}");
 }
 
 #[test]

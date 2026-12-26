@@ -189,10 +189,13 @@
 (op run-at (by n) here (free (pulse "x" (chords ((+ 1 by) (/ n 16) open)))))
 (op foot-run (n) here (foot-run-at 0 n))
 (op foot-run-at (by n) here (take (/ n 16) (grid (kick "xxxxxxxxxxxxxxxx"))))
-; Every run is one blow, as long as it was: the same riff, slammed.
-(op slammed (m) here
+; Every run is one blow, as long as it was: the same riff, slammed; or every
+; other bar of it, and it runs between.
+(op slammed (m) here (slammed-in 1 m))
+(op slammed-in (which m) here
   (item-by-item (vau (b k all) there
-    (item-by-item (vau (one i n) w (if (= i 1) one (if (is (called one) 'run) '(hit ,(long-of one)) one))) b)) (source m here)))
+    (if (= 0 (mod k which))
+      (item-by-item (vau (one i n) w (if (= i 1) one (if (is (called one) 'run) '(hit ,(long-of one)) one))) b) b)) (source m here)))
 ; The longest run of a bar stops for so many sixteenths in its middle, and
 ; goes on.
 (op stops (which more m) here
@@ -208,6 +211,10 @@
 (op run-in-two (n more) here
   (let first-part (floor (/ (- n more) 2)))
   '(several (run ,first-part) (hole ,more) (run ,(- n (+ first-part more)))))
+; A tune shared out: its odd bars (1) or its even ones (0), and a rest for the
+; other's.
+(op bars-only (which m) here
+  (item-by-item (vau (b k all) there (if (= (mod k 2) which) b '(tune (- 4)))) (source m here)))
 ; Struck when the tune is sung, and nowhere else.
 (op sung-with ('what m) here
   (let sung (source what here))
