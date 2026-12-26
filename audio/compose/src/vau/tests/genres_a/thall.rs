@@ -458,6 +458,50 @@ fn doom_keeps_its_riff_until_it_slows() {
     hold("doom", a_riff_comes_home);
 }
 
+/// However deep it was buried it comes home once with everyone there: its last
+/// full scene has the riff as it was at first, the feet and the hands under it.
+fn it_comes_home_in_full(p: &Piece) -> Wrong {
+    let all = scenes(p);
+    let Some(last) = all.iter().rfind(|s| s.role == "full") else {
+        return Some("nothing full in it".into());
+    };
+    let (first, became) = lives(p);
+    let now = became.iter().rfind(|b| b.0.from < last.from + 0.01);
+    let at = last.from + 1.0;
+    if now.is_some_and(|b| b.1 != first) {
+        return Some(format!("bar {at}: the last full scene is not home"));
+    }
+    if became
+        .iter()
+        .any(|b| b.0.from > last.from + 0.01 && b.0.from < last.to - 0.01)
+    {
+        return Some(format!("bar {at}: it does not stay as it was"));
+    }
+    let played = |who, what: fn(&Sound) -> bool| struck(p, last, who, what).len();
+    let band = [
+        played("drums", |s| *s == Sound::Kick),
+        played("drums", |s| *s == Sound::Snare),
+        played("guitars", a_note),
+        played("bass", a_note),
+    ];
+    band.contains(&0)
+        .then(|| format!("bar {at}: somebody is missing: {band:?}"))
+}
+
+#[test]
+fn doom_comes_home_in_full() {
+    hold("doom", it_comes_home_in_full);
+    // (The fault as it was: from where it was buried straight into the close.)
+    for n in SONGS.take(10) {
+        let page = styled("thall", "doom", n).unwrap().page;
+        let close = page.rfind("(section").unwrap();
+        let home = page[..close].rfind("weight").unwrap();
+        let without = format!("{}{}", &page[..home], &page[home + "weight".len()..]);
+        let buried = piece_of("thall", n, without).unwrap();
+        assert!(it_comes_home_in_full(&buried).is_some(), "{n}");
+    }
+}
+
 #[test]
 fn doom_is_one_string_on_its_chords() {
     hold("doom", one_string_moves_the_band);
