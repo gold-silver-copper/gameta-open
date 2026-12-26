@@ -2071,3 +2071,6 @@ converted! {
 converted! {
     witch_drag: ("witch house", "drag", "theme", "lead|upper"),
 }
+converted! {
+    witch_chapel: ("witch house", "chapel", "theme", "lead|upper"),
+}
