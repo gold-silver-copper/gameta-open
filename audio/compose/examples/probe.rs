@@ -571,7 +571,7 @@ fn cmd_review(name: &str, force_vau: bool, wav_out: Option<&str>) {
         .then(|| catalogue::named(name).or_else(|| catalogue::named(&cat_name)))
         .flatten();
 
-    if let Some(e) = entry {
+    if let Some(ref e) = entry {
         let beat = Tempo::hold(120_000).unwrap();
         let map =
             TempoMap::anchored(RATE, (Beat::ZERO, SongFrame(0)), &[(Beat::ZERO, beat)]).unwrap();
