@@ -49,6 +49,8 @@
 (op under-feet ('line) here
   (let m (written-out line here))
   (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (strokes-but (written-out (nth m k) here) 1 0 1)))) here))
+; The last 808 of every four bars slides so far as it dies away.
+(op bent (by m) here '(bend ,by ,(nth (source m here) 2)))
 ; ---- Hats, and what is hung over the beat ----
 (op thinned (n m) here (strokes-by 'drop n m))
 (op low-words (long said) here
