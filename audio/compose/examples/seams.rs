@@ -603,7 +603,7 @@ fn main() -> std::process::ExitCode {
     match done {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
+            println!("FAILED: {e}");
             std::process::ExitCode::FAILURE
         }
     }
