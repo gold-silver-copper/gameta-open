@@ -1211,7 +1211,8 @@ fn style_lookup_matches_compose_and_caches_next_lookahead() {
 
 #[test]
 fn silent_players_read_zero_while_active_players_move_across_every_genre() {
-    use compose::pattern::score::Part;
+    use compose::pattern::score::{Part, Voiced};
+    use synth::instruments::node::Bars;
 
     struct Measured {
         piece: compose::vau::Piece,
@@ -1407,6 +1408,21 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
     }
 
     const TAIL_SECS: f64 = 4.5;
+    // A bell or a gong that no damper stops rings on after its stroke: it is
+    // past its tail this long after (and must die away all the while).
+    const RINGS_SECS: f64 = 30.0;
+    let tail_of = |piece: &compose::vau::Piece, slots: &[Option<u16>], slot: usize| {
+        let mut parts = piece.score.parts().iter().enumerate();
+        let rings = parts.any(|(pi, (_, part))| {
+            let Part::Voiced { voice, .. } = part else {
+                return false;
+            };
+            slots.get(pi).copied().flatten() == Some(slot as u16)
+                && (voice.any().downcast_ref::<Voiced<Bars>>())
+                    .is_some_and(|v| !v.recipe.preset.body.stops())
+        });
+        if rings { RINGS_SECS } else { TAIL_SECS }
+    };
     let mut checked_genres = 0usize;
     let mut played_earlier_checks = 0usize;
     let mut pictured_voiced: Option<BarCase> = None;
@@ -1445,7 +1461,8 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                         active.push(k);
                     } else if !lit_around {
                         let last = last_end_bar(&piece, &slots, k, b + 1.2, page.meter);
-                        if last.is_none_or(|end| (b - end) * bar_secs >= TAIL_SECS) {
+                        if last.is_none_or(|end| (b - end) * bar_secs >= tail_of(&piece, &slots, k))
+                        {
                             if last.is_some() {
                                 had_played_earlier = true;
                                 if has_voiced_opening(&piece, &slots, k, page.meter) {
@@ -1550,7 +1567,7 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
             {
                 let dt_later = (bar + 1.0 - end) * bar_secs;
                 assert!(
-                    p1 <= p0 + 1e-4 && (dt_later < TAIL_SECS || p1 < 0.005),
+                    p1 <= p0 + 1e-4 && (dt_later < tail_of(&m.piece, &m.slots, k) || p1 < 0.005),
                     "{genre} {} @ bar {bar}: player {} ({:?}) tail failed to decay: p({bar})={p0:.5} -> p({})={p1:.5}, last={last:?}",
                     tune.number,
                     k,

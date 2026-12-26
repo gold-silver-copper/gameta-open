@@ -108,7 +108,7 @@
         (growl ,(pick '808-zay '808-spinz '808-screw) (level ,(between 2 4)) (cut 90) (room -24))
         (lead ,singer (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
         (upper ,second-voice (level ,(between -2 0)) (pump 0.45 0.35) (cut 220) (pan ,(pick -0.16 0.16)) (room -6))
-        (held ,(hire 'darkpad 'dark-pads 'tonewheels 'pipe-pad 'air-pads) (level ,(between -3 0)) (pump 0.74 0.45) (cut 260) (room -5))
+        (held ,(hire 'darkpad 'dark-pads 'tonewheels 'pipe-pad 'air-pads) (hands close) (level ,(between -3 0)) (pump 0.74 0.45) (cut 260) (room -5))
         (wind noise (level -9) (room -8)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick

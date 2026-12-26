@@ -1,5 +1,6 @@
 ; What witch house does to a tune, its drums, its tape and its chords: edits
 ; from source to source. (The page has `rewriting` too.)
+(use "slides")
 ; ---- A tune ----
 ; A syllable that sticks: the bar gets as far as its note `which`, and says
 ; that until the bar is over.
@@ -40,8 +41,8 @@
 ; ---- The string that the kick and the 808 read ----
 ; A stroke of each bar goes, and what is left comes down as hard as it can.
 (op heavier (m) here
-  (let fewer (restruck 'drop 1 (eval (written-out m here) here)))
-  '(join ,(eval '(join ,@(item-by-item (vau (c k all) there (if (is c "x") "X" (if (is c "o") "-" c))) (letters fewer))) here)))
+  (let all (item-by-item (vau (c k all) there (if (is c "|") '(none) (if (is c "x") "X" c))) (letters (eval (written-out m here) here))))
+  '(join ,@(each b (/ (count all) 16) (restruck 'drop 1 (eval '(join ,@(each i 16 (nth all (+ i (* 16 (- b 1)))))) here)))))
 ; ---- What the low end takes from a tune ----
 ; Bar `which` of the tune, sung by the 808 where it had a note as long as the
 ; bar; and that bar of the tune, silent.
@@ -65,13 +66,33 @@
 ; The feet are wherever that line strikes, but where the clap is.
 (op under-feet ('line) here
   (let m (written-out line here))
-  (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (strokes-but (written-out (nth m k) here) 1 0 1)))) here))
+  (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (feet-of (written-out (nth m k) here))))) here))
+; (A bar that is one slide has them where it arrives.)
+(op feet-of (bar) here (if (is-slid bar) "--------X-------" (strokes-but bar 1 0 1)))
+(op is-slid (bar) here (is (nth (nth bar 1) 2) 'joined))
+; ---- A slide in a written line ----
+; One bar of it, on one root, is slid into: from the bar before as that ends;
+; or from an octave over it, down; or up an octave. Where it was before, it is
+; struck again: a line has one slide.
+(op slid-into (which m) here (bar-slid '(^1 4 joined) which 0 m))
+(op slid-down (which m) here (bar-slid '(^1 4 joined) which 1 m))
+(op slid-up (which m) here (bar-slid '(^8 4 joined) which 0 m))
+(op bar-slid (note which from-over m) here
+  (item-by-item (vau (b k all) there (if (= k which) '(tune ,note) (if (* from-over (= (+ k 1) which)) (ends-over b) b)))
+    (all-struck (written-out m here))))
+(op all-struck (m) here
+  (item-by-item (vau (b k all) there (if (is-slid b) '(tune (^1 4))
+      (item-by-item (vau (n j many) here (if (is (called n) '^8) '(^1 ,(nth n 1)) n)) b))) (written-out m here)))
+(op ends-over (bar) here (item-by-item (vau (n k all) there (if (= k all) '(^8 ,(nth n 1)) n)) bar))
+; What growls does not slide: it is silent there, and strikes at the arrival.
+(op growling ('line) here
+  (step '(free ,(item-by-item (vau (b k all) there (if (is-slid b) '(tune (- 2) (^1 2)) b)) (growls-under (written-out line here)))) here))
+(op growls-under (m) here
+  (item-by-item (vau (b k all) there (if (is-slid b) b (item-by-item (vau (n j many) here (if (is (called n) '^8) '(^1 ,(nth n 1)) n)) b))) m))
 ; And it comes down on the one of every bar, whatever the tune does there.
 (op on-every-one (m) here
   (item-by-item (vau (b k all) there
       (eval '(join "X" ,@(tail (letters b))) here)) (written-out m here)))
-; The last 808 of every four bars slides so far as it dies away.
-(op bent (by m) here '(bend ,by ,(nth (source m here) 2)))
 ; ---- Hats, and what is hung over the beat ----
 (op low-words (long said) here
   (let first-word (+ 2 (mod said 3)))

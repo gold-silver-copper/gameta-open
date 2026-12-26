@@ -9,7 +9,11 @@ const R: f32 = 44_100.0;
 /// One rank drawn at a pitch, on the manual's keys (C2 to C7), or from
 /// C1 for the pedal's.
 fn alone(rank: Rank, feet: f32) -> Registration {
-    let stops: &'static [Stop] = Box::leak(Box::new([Stop { rank, feet }]));
+    let stops: &'static [Stop] = Box::leak(Box::new([Stop {
+        rank,
+        feet,
+        drawn: 1.0,
+    }]));
     Registration {
         stops,
         low: 24.0,
@@ -21,9 +25,21 @@ fn alone(rank: Rank, feet: f32) -> Registration {
 /// The flue ranks, flute to string, and the reed.
 const FLUES: [Rank; 4] = [Rank::GEDACKT, Rank::SUBBASS, Rank::PRINCIPAL, Rank::STRING];
 
+/// An organ's pipes themselves, without the key's action, the trunks' wind and
+/// its wandering.
+fn still(registration: Registration) -> Organ {
+    let mut organ = Organ::new(R, registration);
+    organ.loft(Loft {
+        knock: 0.0,
+        air: 0.0,
+        ..Loft::PLAIN
+    });
+    organ
+}
+
 /// `seconds` of a key of MIDI `note` held `held` seconds.
 fn note(registration: Registration, press: Press, note: f32, held: f32, seconds: f32) -> Vec<f32> {
-    let mut organ = Organ::new(R, registration);
+    let mut organ = still(registration);
     organ.play(press, hz(note), (held * R) as u64);
     take((seconds * R) as usize, || organ.run())
 }
@@ -32,7 +48,9 @@ use super::span;
 
 use super::span_level as level;
 
-fn cents(x: &[f32], f: f32) -> f32 { super::cents_within(x, f, 0.8, 1.25) }
+fn cents(x: &[f32], f: f32) -> f32 {
+    super::cents_within(x, f, 0.8, 1.25)
+}
 
 use super::harmonic_bright as bright;
 
@@ -87,6 +105,29 @@ fn a_pipe_speaks_is_in_tune_and_holds_dead_steady() {
             assert!(drift.abs() < 0.2, "{which}: key {n} drifts {drift} dB");
         }
     }
+}
+
+/// A bellows' wind is not quite steady: a held pipe wavers, by the mean of a
+/// twentieth to half a decibel (recorded ones: 0.1 to 0.4), and does not where
+/// no air is asked for.
+#[test]
+fn a_held_pipe_wavers_a_little_on_its_wind() {
+    let wavers = |mut organ: Organ| {
+        organ.play(Press::Note, hz(60.0), (4.0 * R) as u64);
+        let x = take((4.0 * R) as usize, || organ.run());
+        let l: Vec<f32> = (10..38)
+            .map(|k| level(&x, k as f32 * 0.1, k as f32 * 0.1 + 0.05))
+            .collect();
+        let mean = l.iter().sum::<f32>() / l.len() as f32;
+        (l.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / l.len() as f32).sqrt()
+    };
+    let registration = alone(Rank::PRINCIPAL, 8.0);
+    let (own, none) = (
+        wavers(Organ::new(R, registration)),
+        wavers(still(registration)),
+    );
+    assert!((0.05..=0.5).contains(&own), "{own} dB");
+    assert!(none < 0.5 * own, "{none} dB with no air, {own} with");
 }
 
 /// A stopped pipe has the odd harmonics (its even ones 25 dB under its
@@ -505,7 +546,10 @@ fn every_rank_is_in_tune_to_its_top_at_every_rate() {
             for stop in registration.stops {
                 for n in [registration.top, registration.top - 7.0, registration.low] {
                     let want = crate::organ::pitch(hz(n) * 8.0 / stop.feet, stop.rank.kind, rate);
-                    let only: &'static [Stop] = Box::leak(Box::new([*stop]));
+                    let only: &'static [Stop] = Box::leak(Box::new([Stop {
+                        drawn: 1.0,
+                        ..*stop
+                    }]));
                     let one = Registration {
                         stops: only,
                         gain: 1.0,
@@ -677,7 +721,7 @@ fn a_held_key_keeps_its_pipes() {
     // the held note has no dip in it (read every hundredth of a second
     // from before the second press to the note's end) and ends when
     // the long note does.
-    let mut organ = Organ::new(R, alone(Rank::PRINCIPAL, 8.0));
+    let mut organ = still(alone(Rank::PRINCIPAL, 8.0));
     organ.play(Press::Note, hz(60.0), (4.0 * R) as u64);
     let mut x = take(R as usize, || organ.run());
     organ.play(Press::Note, hz(60.0), (0.25 * R) as u64);
@@ -772,7 +816,7 @@ fn the_swell_box_moves_at_a_shutters_speed() {
     assert!(level(&take((0.2 * R) as usize, || organ.run()), 0.0, 0.2) < held - 3.0);
     // A swell left by a hush.
     let plain = note(Registration::PADS, Press::Note, 60.0, 1.0, 1.0);
-    let mut organ = Organ::new(R, Registration::PADS);
+    let mut organ = still(Registration::PADS);
     organ.play(Press::Swell, hz(67.0), (4.0 * R) as u64);
     take((0.1 * R) as usize, || organ.run());
     organ.choke();
@@ -855,5 +899,71 @@ fn a_flue_pipe_chiffs_for_its_first_tens_of_milliseconds() {
             chiff > steady + 20.0 && chiff > later + 10.0,
             "{which}: {chiff} dB in its chiff, {later} at a tenth of a second, {steady} steady"
         );
+    }
+}
+
+/// A stop that is in gives nothing, and speaks when it is drawn under a key
+/// held down.
+#[test]
+fn a_stop_drawn_under_a_held_key_speaks() {
+    let mut organ = Organ::new(R, Registration::ORGAN);
+    organ.draw(&[0.0; crate::organ::STOPS]);
+    organ.play(Press::Note, hz(48.0), 10 * R as u64);
+    let none = take(R as usize, || organ.run());
+    // (The flute alone, the sixth.)
+    let mut levels = [0.0; crate::organ::STOPS];
+    levels[5] = 1.0;
+    organ.draw(&levels);
+    let flute = take(R as usize, || organ.run());
+    let steady = &flute[R as usize / 2..];
+    assert!(rms(steady) > 20.0 * rms(&none[R as usize / 2..]));
+    assert!(cents(steady, hz(48.0)).abs() < 4.0);
+}
+
+/// What is set for the whole organ is heard: the box shut is softer and
+/// duller, the tremulant rocks, and nothing makes what is no number.
+#[test]
+fn the_loft_is_heard() {
+    let with = |loft: Loft| {
+        let mut organ = Organ::new(R, Registration::PADS);
+        organ.loft(loft);
+        organ.play(Press::Note, hz(60.0), 3 * R as u64);
+        let x = take(2 * R as usize, || organ.run());
+        super::assert_finite(&x);
+        x
+    };
+    let plain = with(Loft::PLAIN);
+    let shut = with(Loft {
+        swell: 0.0,
+        ..Loft::PLAIN
+    });
+    assert!(level(&shut, 1.0, 1.9) < level(&plain, 1.0, 1.9) - 8.0);
+    let rocks = with(Loft {
+        tremulant: 1.0,
+        ..Loft::PLAIN
+    });
+    let sway = |x: &[f32]| {
+        let each: Vec<f32> = (0..36)
+            .map(|k| level(x, 1.0 + 0.025 * k as f32, 1.025 + 0.025 * k as f32))
+            .collect();
+        each.iter().copied().fold(f32::MIN, f32::max)
+            - each.iter().copied().fold(f32::MAX, f32::min)
+    };
+    assert!(
+        sway(&rocks) > sway(&plain) + 1.5,
+        "{} {}",
+        sway(&rocks),
+        sway(&plain)
+    );
+    for end in [0.0, 100.0, f32::NAN] {
+        let _ = with(Loft {
+            swell: end,
+            tremulant: end,
+            speed: end,
+            chiff: end,
+            sag: end,
+            air: end,
+            knock: end,
+        });
     }
 }

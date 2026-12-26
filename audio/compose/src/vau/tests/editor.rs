@@ -754,11 +754,14 @@ fn an_answer_is_in_the_notes_of_the_line() {
     assert!(!is_struck_again(&held, (1168.0, 1174.0, 51.0, 0.0), on_ab));
     assert!(!is_struck_again(&held, (1176.0, 1178.0, 56.0, 0.0), on_ab));
     for n in 500..506 {
-        let (a, b) = (
-            trial_song(Book::Editor, n).unwrap(),
-            trial_song(Book::Plain, n).unwrap(),
-        );
-        let chords: Vec<(f64, f64, u16)> = (a.song.music.events.iter())
+        // (As the page has them: hands hold a chord otherwise under another
+        // tune.)
+        let written = |b: Book| {
+            let page = page_of(&trial(b), n).unwrap();
+            as_written("page", &page, shelf).unwrap()
+        };
+        let (a, b) = (written(Book::Editor), written(Book::Plain));
+        let chords: Vec<(f64, f64, u16)> = (a.music.events.iter())
             .filter_map(|e| match &e.what {
                 What::Stands(c) => {
                     let from = e.at.to_f64() * 16.0;
@@ -768,10 +771,10 @@ fn an_answer_is_in_the_notes_of_the_line() {
             })
             .collect();
         for who in ["sub", "growl", "lead", "upper", "held", "keys"] {
-            let line = notes(&of_part(&b.song, who));
+            let line = notes(&of_part(&b, who));
             let plain: BTreeSet<i64> = line.iter().map(|x| x.2 as i64).collect();
-            for x in notes(&of_part(&a.song, who)) {
-                let scale = a.song.mode.pitch_classes(a.song.key);
+            for x in notes(&of_part(&a, who)) {
+                let scale = a.mode.pitch_classes(a.key);
                 let near = |p: &i64| (0..=6).contains(&(x.2 as i64 - p));
                 let nearly = |p: &i64| x.2 as i64 - p == 7;
                 let stepped = scale & 1 << (x.2 as i64).rem_euclid(12) != 0;
