@@ -160,3 +160,46 @@ fn a_third_of_the_riddims_stop_dead_at_home() {
     let said = not_one_stroke(&ragged);
     assert!(said.iter().any(|w| w.contains("goes on")), "{said:?}");
 }
+
+/// Whoever has the tune can sing all of it, and whoever answers: the reach of
+/// each as its instrument has it (MIDI).
+#[test]
+fn nobody_is_sent_out_of_reach() {
+    let reach = |who: &str| match who {
+        "deejay" => (48.0, 69.0),
+        "trumpet" => (52.0, 84.0),
+        "horn" => (35.0, 77.0),
+        "trombone" => (40.0, 74.0),
+        "tonewheels" => (24.0, 108.0),
+        _ => panic!("nobody has said how far {who} reaches"),
+    };
+    let out = |who: &str, notes: &[f32]| -> usize {
+        let (least, most) = reach(who);
+        let far = |x: &&f32| **x < least || **x > most;
+        notes.iter().filter(far).count()
+    };
+    assert_eq!(out("trumpet", &[84.0, 85.0]), 1);
+    let mut wrong = Vec::new();
+    for n in 93_000..93_300 {
+        let p = styled("breakcore", "raggacore", n).unwrap_or_else(|e| panic!("{e}"));
+        for role in ["lead", "answer"] {
+            let hired = p.page.split(&format!("({role} ")).find_map(|x| {
+                let (who, rest) = x.split_once(' ')?;
+                rest.starts_with("(level").then(|| who.to_owned())
+            });
+            let who = hired.unwrap_or_else(|| panic!("{n}: no {role}"));
+            let notes: Vec<f32> = (p.beats.iter())
+                .filter(|b| b.who == role)
+                .filter_map(|b| match b.what {
+                    Sound::Note(x) => Some(x),
+                    _ => None,
+                })
+                .collect();
+            let far = out(&who, &notes);
+            if far > 0 {
+                wrong.push(format!("{n}: {far} of {} for {who}", notes.len()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
