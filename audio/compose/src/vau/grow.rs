@@ -292,7 +292,20 @@ pub fn describe(row: &[Node]) -> Option<Growth> {
 }
 
 impl Growth {
-    // Non-overlapping bands: prefer bounded motion, then no repeats.
+    // A recognisable quarter must remain even in the worst version.
+    // Take no step losing more than half the attack credit, including
+    // the final jump back to the original.
+    fn passes(&self) -> bool {
+        self.distinct == self.versions.len()
+            && self
+                .versions
+                .iter()
+                .skip(1)
+                .all(|v| v.bounded && v.kept >= 0.25 && v.from_last <= 0.5)
+            && self.versions.last().is_some_and(|v| v.from_first <= 0.5)
+    }
+
+    // Fallback only. Non-overlapping bands: prefer bounded motion, then no repeats.
     // Within a band, reward keeping the opening throughout, a short way
     // home at the end and modest but audible changes on every step.
     fn fitness(&self) -> f64 {
@@ -323,8 +336,9 @@ impl Growth {
 
 /// `(fittest 6 motif '(rules (then (lifted 2)) (then crowned fuller)))`.
 /// Like `rewrite`, each deterministic edit gets the written phrase quoted.
-/// No installation or playing of a phrase, just one draw among the near
-/// winners. If none stay in bounds, still give back the best available.
+/// No installation or playing of a phrase. Draw uniformly among all that
+/// pass; do not turn a preference for small changes into the same ending
+/// for every song. If none pass, still give back the best available.
 pub(super) fn fittest(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [n, seed, rules] = x else {
         return call.fault("(fittest steps written rules)");
@@ -347,7 +361,8 @@ pub(super) fn fittest(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
         at: call.at.clone(),
         form: Form::Word("quote".into()),
     };
-    let mut scores = Vec::new();
+    let mut passed = Vec::new();
+    let mut fallback = Vec::new();
     let mut best = f64::NEG_INFINITY;
     for rule in choices {
         let mut edits = Vec::new();
@@ -368,20 +383,34 @@ pub(super) fn fittest(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
         let Some(growth) = describe(&row) else {
             return rule.fault("expected written tunes, a grid or a pulse throughout");
         };
-        let score = growth.fitness();
-        best = best.max(score);
-        scores.push((rule, score));
-    }
-    // Linear weights fall to zero a quarter point below the best.
-    let weight = |s: f64| (0.25 - (best - s)).max(0.0);
-    let mut pick = ev.draw(call) * scores.iter().map(|(_, s)| weight(*s)).sum::<f64>();
-    for (rule, s) in scores {
-        pick -= weight(s);
-        if pick < 0.0 {
-            return Ok(Value::Code(rule.clone()));
+        if growth.passes() {
+            passed.push(rule);
+        } else if passed.is_empty() {
+            let score = growth.fitness();
+            if score > best {
+                best = score;
+                fallback.clear();
+            }
+            if score == best {
+                fallback.push(rule);
+            }
         }
     }
-    call.fault("no rule to choose from")
+    println!(
+        "PASS {} {}",
+        ev.number,
+        passed
+            .iter()
+            .map(|r| r.to_string())
+            .collect::<Vec<_>>()
+            .join(";")
+    );
+    let pool = if passed.is_empty() { fallback } else { passed };
+    let pick = (ev.draw(call) * pool.len() as f64) as usize;
+    match pool.get(pick) {
+        Some(&rule) => Ok(Value::Code(rule.clone())),
+        None => call.fault("no rule to choose from"),
+    }
 }
 
 #[cfg(test)]
@@ -524,6 +553,7 @@ mod tests {
         for d in [5, 6, 7, 8, 9, 3] {
             theme.push_str(&OPENING.replace("(4 1)", &format!("({d} 1)")));
         }
+        assert!(study(&theme).passes());
         let good = study(&theme).fitness();
         for n in 83000..83050 {
             let mut walk = OPENING.to_string();
@@ -544,6 +574,7 @@ mod tests {
                 walk.push(')');
             }
             let bad = study(&walk);
+            assert!(!bad.passes());
             assert!(bad.fitness() + 0.25 < good, "{n}: {bad:?}");
         }
     }
