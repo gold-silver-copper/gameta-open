@@ -4647,11 +4647,7 @@ mod tests {
                     if let Part::Tape { tape, .. } = part {
                         takes_checked += 1;
                         check_take(&tape.take, &format!("{world}/{seed}/{name}"), &mut faults);
-                        if planted_sample.is_none()
-                            && world == "neurofunk"
-                            && seed == 93044
-                            && !tape.take.marks.is_empty()
-                        {
+                        if planted_sample.is_none() && !tape.take.marks.is_empty() {
                             planted_sample = Some(tape.take.clone());
                         }
                     }
@@ -4749,7 +4745,6 @@ mod tests {
 
         let mut machine_songs = 0usize;
         let mut loose_other = 0usize;
-        let mut planted: Option<(Song, Score, Vec<f64>)> = None;
         for (genre, style, seeds) in [
             ("dubstep", "brostep", 93040..93055u64),
             ("dubstep", "riddim", 93040..93050u64),
@@ -4794,9 +4789,6 @@ mod tests {
                 let faults = check(&song, &sc, &kicks);
                 assert!(faults.is_empty(), "{genre}/{style} seed {seed}: {faults:?}");
                 machine_songs += 1;
-                if planted.is_none() && style == "brostep" && !kicks.is_empty() {
-                    planted = Some((song, sc, kicks));
-                }
             }
         }
         assert!(
@@ -4808,8 +4800,31 @@ mod tests {
             "expected non-kick machine pieces under loose to keep their looseness"
         );
 
-        // Planted fault: shifting drop kicks +14.65 ms (brostep 93043 bar 21) must fail.
-        let (song, sc, kicks) = planted.expect("brostep machine sample");
+        // Planted fault on a fixed hand-written page (immune to dice changes):
+        // shifting drop kicks +14.65 ms must fail.
+        let plant_page = r#"(use "forms")
+(song t (bpm 140) (key d minor) (swing 50) (seed 1) (world (loose 0.4))
+  (players (drums tr909) (bass 808-zay) (lead dark-bell))
+  (section 2 full
+    (drums (loop (grid (kick "X---X---X---X---") (snare "----X-------X---"))))
+    (bass (loop (tune (1 1) (1 1) (1 1) (1 1))))
+    (lead (loop (tune (1 1) (2 1) (3 1) (1 1))))))"#;
+        let song = crate::vau::song("page", plant_page, crate::vau::shelf).unwrap();
+        let (sc, _) = score(&song).unwrap();
+        let mut kicks = Vec::new();
+        for (name, part) in sc.parts() {
+            if *name == "drums"
+                && let Part::Voiced { voice, .. } = part
+                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+            {
+                for n in &kv.notes {
+                    if n.v.hit.drum == Drum::Kick {
+                        kicks.push(n.at.to_f64());
+                    }
+                }
+            }
+        }
+        assert!(check(&song, &sc, &kicks).is_empty(), "plant page failed");
         let ms_per_bar = 240_000.0 / f64::from(song.bpm);
         let shifted: Vec<f64> = kicks.iter().map(|t| t + 14.65 / ms_per_bar).collect();
         let pf = check(&song, &sc, &shifted);
@@ -4900,7 +4915,6 @@ mod tests {
 
         let mut total_pairs = 0usize;
         let mut phonk_swung_hits = 0usize;
-        let mut planted: Option<(Song, Vec<f64>)> = None;
         for (genre, style, seeds) in [
             ("trap", "atlanta", 93040..93048u64),
             ("trap", "ukdrill", 93040..93048u64),
@@ -4951,9 +4965,6 @@ mod tests {
                 let (pairs, faults) = check_bass(&song, &kicks);
                 assert!(faults.is_empty(), "{genre}/{style} seed {seed}: {faults:?}");
                 total_pairs += pairs;
-                if planted.is_none() && style == "atlanta" && pairs > 0 {
-                    planted = Some((song, kicks));
-                }
             }
         }
         assert!(
@@ -4965,8 +4976,34 @@ mod tests {
             "phonk must retain swung odd-sixteenth machine hits"
         );
 
-        // Planted fault: +8 ms lag on kicks trips the solo-bass law.
-        let (song, kicks) = planted.expect("atlanta sample");
+        // Planted fault on a fixed hand-written page: +8 ms lag on kicks trips
+        // the solo-bass law.
+        let plant_page = r#"(use "forms")
+(song t (bpm 130) (key d minor) (swing 50) (seed 1) (world (loose 0.4))
+  (players (kick tr808) (low808 808-zay))
+  (section 2 full
+    (kick (loop (grid (kick "X-----X---X-----"))))
+    (low808 (loop (tune (1 3/2) (1 1) (1 3/2))))))"#;
+        let song = crate::vau::song("page", plant_page, crate::vau::shelf).unwrap();
+        let (sc, _) = score(&song).unwrap();
+        let mut kicks = Vec::new();
+        for (name, part) in sc.parts() {
+            if *name == "kick"
+                && let Part::Voiced { voice, .. } = part
+                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+            {
+                for n in &kv.notes {
+                    if n.v.hit.drum == Drum::Kick {
+                        kicks.push(n.at.to_f64());
+                    }
+                }
+            }
+        }
+        let (p_pairs, p_ok) = check_bass(&song, &kicks);
+        assert!(
+            p_pairs > 0 && p_ok.is_empty(),
+            "plant page failed: {p_ok:?}"
+        );
         let ms_per_bar = 240_000.0 / f64::from(song.bpm);
         let lagged: Vec<f64> = kicks.iter().map(|t| t + 8.0 / ms_per_bar).collect();
         let (_, pf) = check_bass(&song, &lagged);
@@ -5021,7 +5058,6 @@ mod tests {
             faults
         };
 
-        let mut planted: Option<(Song, Vec<f64>)> = None;
         for seed in [93053u64, 93059, 93062, 93065, 93074] {
             let page = crate::vau::page_as("dubstep", "riddim", seed).unwrap();
             let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
@@ -5047,25 +5083,45 @@ mod tests {
             }
             let faults = check_no_pull(&song, &kicks);
             assert!(faults.is_empty(), "riddim {seed}: {faults:?}");
-            if seed == 93059 {
-                planted = Some((song, kicks));
-            }
         }
 
-        // Planted fault: pulling the kick at 58.125 by +1/32 (to 58.15625) must fail.
-        let (song, mut kicks) = planted.expect("riddim 93059");
-        let pulled = kicks.iter_mut().find(|t| (**t - 58.125).abs() < 0.005);
+        // Planted fault on a fixed hand-written page (immune to dice changes):
+        // kick on step 0 (0.0) with a delayed +1/32 bass note (1/8 beat = 0.03125)
+        // in the same sixteenth must stay at 0.0; pulling it to 0.03125 must fail.
+        let plant_page = r#"(use "forms")
+(song t (bpm 140) (key d minor) (swing 50) (seed 1)
+  (players (drums tr909) (bass 808-zay))
+  (section 2 full
+    (drums (loop (grid (kick "X---X---X---X---"))))
+    (bass (loop (tune (- 1/8) (1 3/8) (- 1/2) (1 1) (- 2))))))"#;
+        let song = crate::vau::song("page", plant_page, crate::vau::shelf).unwrap();
+        let (sc, _) = score(&song).unwrap();
+        let mut kicks = Vec::new();
+        for (name, part) in sc.parts() {
+            if *name == "drums"
+                && let Part::Voiced { voice, .. } = part
+                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+            {
+                for n in &kv.notes {
+                    if n.v.hit.drum == Drum::Kick {
+                        kicks.push(n.at.to_f64());
+                    }
+                }
+            }
+        }
         assert!(
-            pulled.is_some(),
-            "expected kick near 58.125 in riddim 93059"
+            check_no_pull(&song, &kicks).is_empty(),
+            "hand-written +1/32 bass page pulled the on-grid kick late"
         );
+        let pulled = kicks.iter_mut().find(|t| (**t - 0.0).abs() < 0.005);
+        assert!(pulled.is_some(), "expected kick at bar 0.0 on plant page");
         if let Some(t) = pulled {
-            *t = 58.15625;
+            *t = 0.03125;
         }
         let pf = check_no_pull(&song, &kicks);
         assert!(
             !pf.is_empty(),
-            "planted +1/32 pull of riddim 93059 kick at 58.125 was missed"
+            "planted +1/32 pull of on-grid kick was missed"
         );
     }
 
@@ -5174,8 +5230,6 @@ mod tests {
         };
 
         let mut total_checked = 0usize;
-        let mut snare_plant: Option<(Song, Vec<(Drum, f64)>)> = None;
-        let mut hat_plant: Option<(Song, Vec<(Drum, f64)>)> = None;
         for (genre, style, seed) in [
             ("dubstep", "colorbass", 93053u64),
             ("dubstep", "riddim", 93059),
@@ -5199,37 +5253,46 @@ mod tests {
             let (n, faults) = check_together(&song, &played);
             assert!(faults.is_empty(), "{genre}/{style} {seed}: {faults:?}");
             total_checked += n;
-            if genre == "dubstep" && style == "colorbass" && seed == 93053 {
-                snare_plant = Some((song, played));
-            } else if genre == "trap" && style == "atlanta" && seed == 93077 {
-                hat_plant = Some((song, played));
-            }
         }
         assert!(total_checked >= 50, "checked only {total_checked} pairs");
 
-        // Planted fault 1: +10 ms snare tear on colorbass 93053 must fail.
-        let (song, mut played) = snare_plant.expect("colorbass 93053");
-        let ms_per_bar = 240_000.0 / f64::from(song.bpm);
-        for (d, t) in &mut played {
+        // Planted faults 1 & 2 on a fixed hand-written page (immune to dice):
+        // same-kit kick+snare and cross-player kick+hat lock together under
+        // loose; tearing snare or hat by +10 ms must fail.
+        let step_page = r#"(use "forms")
+(song t (bpm 140) (key d minor) (swing 50) (seed 1)
+  (players (drums tr909) (hats tr808) (bass 808-zay))
+  (section 2 full
+    (drums (loop (grid (kick "X---X---X---X---") (snare "X-------X-------"))))
+    (hats (loop (grid (hats "x-x-x-x-x-x-x-x-"))))
+    (bass (loop (tune (1 1) (1 1) (1 1) (1 1))))))"#;
+        let step_song = crate::vau::song("page", step_page, crate::vau::shelf).unwrap();
+        let (step_sc, _) = score(&step_song).unwrap();
+        let step_played = collect_played(&step_song, &step_sc);
+        let (step_n, step_ok) = check_together(&step_song, &step_played);
+        assert!(
+            step_n >= 8 && step_ok.is_empty(),
+            "step plant page failed: n={step_n} {step_ok:?}"
+        );
+        let ms_per_bar = 240_000.0 / f64::from(step_song.bpm);
+        let mut torn_snare = step_played.clone();
+        for (d, t) in &mut torn_snare {
             if *d == Drum::Snare {
                 *t += 10.0 / ms_per_bar;
             }
         }
         assert!(
-            !check_together(&song, &played).1.is_empty(),
+            !check_together(&step_song, &torn_snare).1.is_empty(),
             "planted +10 ms snare tear was missed"
         );
-
-        // Planted fault 2: +10 ms cross-player hat tear on atlanta 93077 must fail.
-        let (song, mut played) = hat_plant.expect("atlanta 93077");
-        let ms_per_bar = 240_000.0 / f64::from(song.bpm);
-        for (d, t) in &mut played {
+        let mut torn_hat = step_played;
+        for (d, t) in &mut torn_hat {
             if matches!(*d, Drum::Hat | Drum::OpenHat) {
                 *t += 10.0 / ms_per_bar;
             }
         }
         assert!(
-            !check_together(&song, &played).1.is_empty(),
+            !check_together(&step_song, &torn_hat).1.is_empty(),
             "planted +10 ms hat tear was missed"
         );
 
@@ -5277,7 +5340,6 @@ mod tests {
             faults
         };
 
-        let mut phonk_plant: Option<(Song, Vec<f64>, BTreeSet<i64>)> = None;
         for seed in [93049u64, 93052, 93063] {
             let page = crate::vau::page_as("trap", "phonk", seed).unwrap();
             let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
@@ -5289,22 +5351,37 @@ mod tests {
                 .collect();
             let faults = check_uniform_hats(&song, &hats);
             assert!(faults.is_empty(), "phonk {seed}: {faults:?}");
-            if seed == 93052 {
-                let bass_odd: BTreeSet<i64> = song
-                    .music
-                    .events
-                    .iter()
-                    .filter(|e| {
-                        matches!(e.what, What::Note { .. }) && e.part.as_deref() == Some("low808")
-                    })
-                    .map(|e| (e.at.to_f64() * 16.0).floor() as i64)
-                    .filter(|sf| sf.rem_euclid(2) == 1)
-                    .collect();
-                phonk_plant = Some((song, hats, bass_odd));
-            }
         }
-        let (song, mut hats, bass_odd) = phonk_plant.expect("phonk 93052");
-        assert!(!bass_odd.is_empty(), "phonk 93052 must have odd-16th 808s");
+
+        // Planted fault 3 on a fixed hand-written swung page: straightening
+        // hats on odd 808 steps (steps 3 & 11) must fail.
+        let swing_hat_page = r#"(use "forms")
+(song t (bpm 118) (key d minor) (swing 60) (seed 1)
+  (players (kick tr808) (hats dull-hat) (low808 808-zay))
+  (section 2 full
+    (kick (loop (grid (kick "X--X----X--X----"))))
+    (hats (loop (grid (hats "x-xx-x-xx-xx-x-x"))))
+    (low808 (loop (tune (1 3/4) (1 5/4) (1 3/4) (1 5/4))))))"#;
+        let song = crate::vau::song("page", swing_hat_page, crate::vau::shelf).unwrap();
+        let (sc, _) = score(&song).unwrap();
+        let mut hats: Vec<f64> = collect_played(&song, &sc)
+            .into_iter()
+            .filter(|(d, _)| matches!(*d, Drum::Hat | Drum::OpenHat))
+            .map(|(_, t)| t)
+            .collect();
+        assert!(
+            check_uniform_hats(&song, &hats).is_empty(),
+            "swing hat plant page failed"
+        );
+        let bass_odd: BTreeSet<i64> = song
+            .music
+            .events
+            .iter()
+            .filter(|e| matches!(e.what, What::Note { .. }) && e.part.as_deref() == Some("low808"))
+            .map(|e| (e.at.to_f64() * 16.0).floor() as i64)
+            .filter(|sf| sf.rem_euclid(2) == 1)
+            .collect();
+        assert!(!bass_odd.is_empty(), "plant page must have odd-16th 808s");
         let mut straightened = 0usize;
         for t in &mut hats {
             let sf = (*t * 16.0).floor() as i64;
@@ -5482,7 +5559,6 @@ mod tests {
             map
         };
 
-        let mut planted: Option<(Song, PlayedByPart)> = None;
         for (genre, style, seed) in [
             ("trap", "atlanta", 93046u64),
             ("trap", "atlanta", 93048),
@@ -5506,28 +5582,43 @@ mod tests {
                 far_f.is_empty(),
                 "{genre}/{style} {seed} farther: {far_f:?}"
             );
-            if genre == "trap" && style == "atlanta" && seed == 93046 {
-                planted = Some((song, by_part));
-            }
         }
 
-        // Planted fault: leaving atlanta 93046 step 243's kick un-snapped
-        // (15.18872 -> 15.20020, 2.5 ms -> 26.3 ms) must fail both laws.
-        let (song, mut by_part) = planted.expect("atlanta 93046");
+        // Planted fault on a fixed hand-written page (immune to dice changes):
+        // a swung band slam on odd sixteenth 3 (0.1875) snaps the loose kick
+        // to swung(3/16, 54); drifting that kick +20 ms late must fail both laws.
+        let plant_page = r#"(use "forms")
+(song t (bpm 120) (key d minor) (swing 54) (seed 1) (world (loose 0.5))
+  (players (kick tr808) (low808 808-zay) (growl 808-blown) (lead dark-bell))
+  (section 2 full
+    (kick (loop (grid (kick "X--X----X--X----"))))
+    (low808 (loop (tune (1 3/4) (1 5/4) (1 3/4) (1 5/4))))
+    (growl (loop (tune (1 3/4) (1 5/4) (1 3/4) (1 5/4))))
+    (lead (loop (tune (1 3/4) (1 5/4) (1 3/4) (1 5/4))))))"#;
+        let song = crate::vau::song("page", plant_page, crate::vau::shelf).unwrap();
+        let (sc, _) = score(&song).unwrap();
+        let mut by_part = collect(&song, &sc);
+        let (ok_odd, ok_far) = check_song(&song, &by_part);
+        assert!(
+            ok_odd.is_empty() && ok_far.is_empty(),
+            "plant page failed: odd={ok_odd:?} far={ok_far:?}"
+        );
+        let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+        let exp_step3 = swung(Q::sixteenths(3), song.swing).unwrap().to_f64();
         let kicks = by_part.get_mut("kick").expect("kick part");
         let target = kicks
             .iter_mut()
-            .find(|(d, t)| *d == Drum::Kick && (*t - 15.188720703125).abs() < 0.002)
-            .expect("step 243 kick in atlanta 93046");
-        target.1 = 15.2001953125;
+            .find(|(d, t)| *d == Drum::Kick && (*t - exp_step3).abs() < 0.002)
+            .expect("step 3 kick on plant page");
+        target.1 += 20.0 / ms_per_bar;
         let (odd_f, far_f) = check_song(&song, &by_part);
         assert!(
             !odd_f.is_empty(),
-            "planted swung-odd kick drift on atlanta 93046 step 243 was missed"
+            "planted swung-odd kick drift on step 3 was missed"
         );
         assert!(
             !far_f.is_empty(),
-            "planted farther kick+bass gap on atlanta 93046 step 243 was missed"
+            "planted farther kick+bass gap on step 3 was missed"
         );
     }
 }
