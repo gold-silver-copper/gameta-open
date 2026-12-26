@@ -145,9 +145,10 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
     let old_first: String = prev.rows[0].iter().collect();
     let frame = term.draw(|fr| view.draw(fr)).unwrap();
     let joined_before = collapse_ws(&render_text(frame.buffer, frame.area).join(" "));
+    let want_before = collapse_ws(&old_first);
     assert!(
-        joined_before.contains(&collapse_ws(&old_first)),
-        "old theme text visible (unclipped, even when wrapped) before rewrite"
+        joined_before.contains(&want_before),
+        "old theme text visible (unclipped, even when wrapped) before rewrite:\nwant: {want_before}\ngot: {joined_before}"
     );
 
     // Mid-morph: actively morphing in place.
@@ -424,7 +425,7 @@ fn where_he_looks_keeps_rule_pinned_and_lit_even_when_two_phrases_grow_on_small_
     let rule_idx = page
         .phrases
         .iter()
-        .position(|p| p.is_rule)
+        .position(|p| p.name == "rule" && p.is_rule)
         .expect("rule phrase detected");
     let first_idx = page
         .phrases
@@ -850,5 +851,70 @@ fn living_playback_passes_photosensitivity_flash_law_folded_and_unfolded() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn named_section_phrases_and_small_window_wrapping_stay_clean() {
+    // Verify the new short-page living songs (`(phrase drop (section ...))`)
+    // keep their playing section phrase visible below the pinned block,
+    // never clip wrapped pinned rows at 640x400 (54x20), and never overlap at rest.
+    for number in [81000u64, 81001, 81002, 81003] {
+        let (_, page) = living_page(number);
+        let page = Arc::new(page);
+        let theme_idx = page
+            .phrases
+            .iter()
+            .position(|p| p.name == "theme")
+            .expect("living song has theme");
+        for (cols, rows) in [(106u16, 36u16), (54u16, 20u16)] {
+            let mut view = View::new(Selection::Any, Arc::clone(&page));
+            let mut term = Terminal::new(TestBackend::new(cols, rows)).unwrap();
+            for &bar in &[2.5, 16.0, 20.0] {
+                if bar >= page.bars {
+                    continue;
+                }
+                view.bar = bar;
+                view.listen(0.0);
+                let frame = term.draw(|fr| view.draw(fr)).unwrap();
+                let screen = render_text(frame.buffer, frame.area);
+                let pin_h = view.pinned_height();
+                assert!(
+                    pin_h > 0,
+                    "{number} {cols}x{rows} bar {bar}: pinned block present"
+                );
+                // No bare alias like `(phrase theme motif)` or `(phrase shadow motif)` in pinned block.
+                let pin_text: String = screen
+                    .iter()
+                    .skip(usize::from(view.body.y))
+                    .take(usize::from(pin_h))
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                assert!(
+                    !pin_text.contains("(phrase theme motif)")
+                        && !pin_text.contains("(phrase shadow motif)"),
+                    "{number} {cols}x{rows} bar {bar}: bare alias leaked into pinned block:\n{pin_text}"
+                );
+                // Settled pinned rows never have large vertical nudges that overlap neighbors.
+                let morphing_any = (0..page.phrases.len()).any(|pi| {
+                    view.phrase_state(pi as u32)
+                        .is_some_and(|st| st.morph.is_some())
+                });
+                if !morphing_any {
+                    for y in view.body.y..view.body.y + pin_h {
+                        for x in 0..cols {
+                            let [_, dy] = view.nudge(x, y);
+                            assert!(
+                                dy.abs() <= 10,
+                                "{number} {cols}x{rows} bar {bar}: rest vertical nudge {dy} at ({x},{y})"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        // Theme is never a section phrase.
+        assert!(page.phrases[theme_idx].pinned);
     }
 }

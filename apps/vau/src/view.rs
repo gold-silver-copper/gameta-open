@@ -399,16 +399,21 @@ impl View {
         self.scroll.round().max(0.0) as usize
     }
 
-    /// A frame's time goes by: everything that depends on the bar worked
-    /// out, the scroll eased toward its place (`dt` seconds).
-    pub fn listen(&mut self, dt: f32) {
-        let body_r = if self.body.width > 0 && self.body.height > 0 {
-            self.body
+    /// Available text columns for wrapping living phrases inside `body`.
+    fn phrase_avail_cols(&self, body: Rect) -> usize {
+        let body_r = if body.width > 0 && body.height > 0 {
+            body
         } else {
             Rect::new(0, 0, LEAST[0], LEAST[1] - 4)
         };
         let text_x = crate::draw::margin_at(&self.page, body_r) + GUTTER;
-        let avail_cols = usize::from(body_r.right().saturating_sub(text_x)).max(24);
+        usize::from(body_r.right().saturating_sub(text_x)).max(24)
+    }
+
+    /// A frame's time goes by: everything that depends on the bar worked
+    /// out, the scroll eased toward its place (`dt` seconds).
+    pub fn listen(&mut self, dt: f32) {
+        let avail_cols = self.phrase_avail_cols(self.body);
         self.update_phrases(avail_cols);
         self.light();
         // Inserting and collapsing many rows can replace the whole screen
@@ -662,7 +667,10 @@ impl View {
                     || v.lits
                         .iter()
                         .any(|l| l.from < sec_to + 0.05 && l.to > sec_from - 0.05)
-            })
+            }) || p
+                .versions
+                .get(st.ver + 1)
+                .is_some_and(|nv| nv.anim_start <= bar + 1.0 && nv.from <= sec_to + 0.5)
         };
         let mut candidates: Vec<usize> = all_pinned
             .iter()
@@ -810,13 +818,34 @@ impl View {
         let has_phrases = !page.phrases.is_empty();
         // On long living pages with inline sections, drop completed scenes older
         // than the immediately preceding scene so dim history does not crowd out
-        // the pinned source and the playing scene.
-        let min_line: usize = if has_phrases && self.pinned_h > 0 && page.section_spans.len() >= 2 {
+        // the pinned source and the playing scene. Never hide non-pinned section
+        // phrases (`(phrase drop (section ...))`) while they are sounding or morphing.
+        let has_section_phrases = page.phrases.iter().any(|p| !p.pinned);
+        let active_section_phrase = has_section_phrases
+            && page.phrases.iter().enumerate().any(|(pi, ph)| {
+                !ph.pinned
+                    && self.phrase_state.get(pi).is_some_and(|st| {
+                        st.morph.is_some()
+                            || ph
+                                .versions
+                                .get(st.ver)
+                                .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
+                    })
+            });
+        let min_line: usize = if has_phrases
+            && self.pinned_h > 0
+            && page.section_spans.len() >= 2
+            && !active_section_phrase
+        {
             let cur_idx = page
                 .section_spans
                 .iter()
                 .position(|s| s.from <= bar && bar < s.to)
-                .or_else(|| page.section_spans.iter().rposition(|s| s.from <= bar));
+                .or_else(|| {
+                    (!has_section_phrases)
+                        .then(|| page.section_spans.iter().rposition(|s| s.from <= bar))
+                        .flatten()
+                });
             match cur_idx {
                 Some(k) if k >= 1 => page
                     .section_spans
@@ -1401,12 +1430,24 @@ impl View {
         } else {
             0
         };
+        let prev_body = self.body;
         self.body = Rect::new(
             area.x,
             area.y + top_h,
             area.width,
             area.height.saturating_sub(top_h + foot_h + bottom_gap),
         );
+        if !self.page.phrases.is_empty() && (self.body != prev_body || self.phrase_wraps.is_empty())
+        {
+            let avail_cols = self.phrase_avail_cols(self.body);
+            self.update_phrases(avail_cols);
+            self.lay_pinned(self.body.height);
+            self.lay_rows();
+            if prev_body.width == 0 {
+                let scroll_h = self.body.height.saturating_sub(self.pinned_h).max(1);
+                self.scroll = self.target(self.body.height, scroll_h);
+            }
+        }
         self.foot_top = area.bottom().saturating_sub(foot_h);
         self.head(buf, Rect::new(area.x, area.y, area.width, 1));
         self.strip(buf, Rect::new(area.x, area.y + 1, area.width, 1));
@@ -1736,9 +1777,9 @@ impl View {
                 [lit, lit, none, none],
             );
         }
-        paint.pop_clip();
 
-        // 3. Crisp small sparks for hits and notes (tiny area: punchy, zero flashing).
+        // 3. Crisp small sparks for hits and notes (tiny area: punchy, zero flashing;
+        //    clipped to `scene` so sparks and underlines never bleed across pinned rows).
         let mut spark_budget = 64usize;
         for (b, age) in now.felt() {
             if spark_budget == 0 {
@@ -1961,6 +2002,7 @@ impl View {
         }
 
         self.large(scene, &now, swell, paint);
+        paint.pop_clip();
         paint.pop_clip();
     }
 
