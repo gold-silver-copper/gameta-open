@@ -18,7 +18,7 @@
 ; One bar, from any step, and what comes of it, in six ways: said again
 ; higher or lower; answered; taken up or down a step at a time; said twice and
 ; then otherwise; held; begun, begun again, and only then said. And a way home.
-(op a-motif (bar way-home) here
+(op a-varied-motif (bar way-home) here
   (let one (moved (pick 0 1 2 3 0 -1 -2 -3) '(tune ,@bar)))
   (let far-off (pick -2 -1 1 2 3 -3))
   (let up (pick 1 -1))
@@ -32,8 +32,8 @@
     '(seq ,one ,one ,elsewhere (tune ,@way-home))
     '(seq ,one ,(held-on one up) ,(moved far-off one) (tune ,@way-home))
     '(seq ,begun ,(moved up begun) ,one (tune ,@way-home))))
-; The first of these ways and no other, for `razor` and `weight`.
-(op a-plain-motif (bar way-home) here
+; The first of these ways and no other, for every kind but `iron`, `night` and `tide`.
+(op a-motif (bar way-home) here
   (let one (moved (pick 0 1 2 3 0 -1 -2 -3) '(tune ,@bar)))
   '(seq ,one ,(moved (pick -2 -1 1 2 3 -3) one) ,(moved (pick 0 0 -1 2) one) (tune ,@way-home)))
 ; The ways in which no bar stands on one note or breaks off, for `tide`; and one
@@ -120,7 +120,7 @@
   (pick (a-razor) (a-weight) (a-night) (a-tide) (an-iron) (a-hammer) (an-engine) (a-stumble)))
 ; Breakcore: the hand that cuts the break is what changes.
 (op a-razor () here
-  (let the-tune (a-plain-motif (a-bar) (an-end)))
+  (let the-tune (a-motif (a-bar) (an-end)))
   (let turn (between 1 6))
   (let bpm (between 164 178))
   (let low-bed '(held (loop (low way))))
@@ -243,7 +243,7 @@
   (pick '(join "X..X.." "X..X.." "X.X.") '(join "X..X." "X.X" "XX...") '(join "X.X.." "X..X.." "X.") '(join "XX..X" "X..." "X..X..")
         '(join "X..." "X.X.X.." "X..X.") '(join "X.XX.." "X..X.." "X....") '(join "X....X" "X..X.X" "X..")))
 (op a-weight () here
-  (let the-tune (a-plain-motif (a-broad-bar) (an-end)))
+  (let the-tune (a-motif (a-broad-bar) (an-end)))
   (let turn (between 1 6))
   (let wall '(l (drums (loop stomp)) (guitars (loop riff)) (bass (loop deep)) (sub (loop deep))))
   (let floor-of '(sub (loop (pulse ,(pick "X---------------" "X-----X---------" "X---------X-----") (roots (low (low (low way))))))))
@@ -371,7 +371,7 @@
     (if rested (pick over-it at-once) softly)))
 ; Trap: the kick and the 808 read one pattern, whatever becomes of it.
 (op a-night () here
-  (let the-tune (a-motif (a-holed-bar) (an-end)))
+  (let the-tune (a-varied-motif (a-holed-bar) (an-end)))
   (let turn (between 1 6))
   (let beat-of '(l (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) (low808 (loop low-line))))
   (let air (maybe (held (loop (low way)))))
@@ -576,7 +576,7 @@
 ; the tape is a cut of the guitars and the bass; and where it breaks down the
 ; kick has the tune's own rhythm, and so has everyone.
 (op an-iron () here
-  (let the-tune (a-motif (a-bar) (an-end)))
+  (let the-tune (a-varied-motif (a-bar) (an-end)))
   (let turn (between 1 6))
   (let wall '(l (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low)))
   (let opening (pick
