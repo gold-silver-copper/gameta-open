@@ -6,7 +6,7 @@ use super::super::books::shelf;
 use super::super::music::What;
 use super::super::play::{Instrument, Song};
 use super::super::{Beat, Sound, as_written, sounds};
-use super::{Scene, scenes};
+use super::{Scene, scenes_of};
 use crate::pattern::tower::genre::Sound as Voice;
 use std::collections::BTreeSet;
 use synth::instruments::Kind;
@@ -15,7 +15,6 @@ use synth::instruments::Kind;
 const BAR: f64 = 96.0;
 
 pub struct Heard {
-    pub page: String,
     scenes: Vec<Scene>,
     beats: Vec<Beat>,
     song: Song,
@@ -34,10 +33,9 @@ impl Heard {
     fn read(page: String) -> Self {
         let song = as_written("page", &page, shelf).unwrap_or_else(|f| panic!("{f}"));
         Self {
-            scenes: scenes(&page),
+            scenes: scenes_of(&song, &page),
             beats: sounds(&song).unwrap(),
             song,
-            page,
         }
     }
 
@@ -414,13 +412,6 @@ pub fn places(h: &Heard) -> (usize, bool) {
     (different(all.iter().copied()), all.first() == all.last())
 }
 
-/// Whether it ends on other chords than home's.
-pub fn ends_away(h: &Heard) -> bool {
-    let home = h.home();
-    let last = h.scenes.last().map(|s| h.chords(s)).unwrap_or_default();
-    last.iter().zip(&home).any(|(a, b)| a != b)
-}
-
 // ---- That they tell a faulty song from a sound one ----------------------
 
 /// A small song: `lines` in a big scene, `more` after it.
@@ -482,7 +473,7 @@ fn whether_a_song_goes_anywhere_is_heard() {
     );
     let stays = small(BAND, &tune(home).repeat(3));
     assert_eq!(stays.goes(), (false, false));
-    assert_eq!((places(&stays), ends_away(&stays)), ((1, true), false));
+    assert_eq!(places(&stays), (1, true));
     // On other chords, or with another tune over the same ones; and home.
     for away in [
         format!("{over} (lead (loop (free theme)))"),
@@ -495,5 +486,5 @@ fn whether_a_song_goes_anywhere_is_heard() {
         assert_eq!(back.goes(), (true, true), "{away}");
     }
     let ends = small(BAND, &tune(over));
-    assert_eq!((places(&ends), ends_away(&ends)), ((2, false), true));
+    assert_eq!(places(&ends), (2, false));
 }
