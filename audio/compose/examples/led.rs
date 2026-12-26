@@ -194,7 +194,7 @@ fn by_genre(n: u64) {
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("who") {
-        return who_is("dungeon synth", 1);
+        return who_is("dungeon synth", 31);
     }
     if std::env::args().nth(1).as_deref() == Some("genres") {
         return by_genre(40);
@@ -334,7 +334,7 @@ fn who_is(g: &str, k: u64) {
     let mut at: Vec<f64> = b.iter().filter(|t| t.chord).map(|t| t.at).collect();
     at.sort_by(f64::total_cmp);
     at.dedup();
-    for t in at.iter().take(90) {
+    for t in at.iter().take(2000) {
         let mut line = format!("AT {t:.2}");
         for p in &s.players {
             let now: Vec<i32> = b
