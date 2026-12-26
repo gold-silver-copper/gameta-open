@@ -186,14 +186,11 @@ impl Playing {
         }
         // (While it waits for a first block, what is heard stands still.)
         if let Some(until) = self.until {
-            let delay = |name: &str| {
-                let delay = js_sys::Reflect::get(&self.context, &name.into()).ok();
-                delay
-                    .and_then(|d| d.as_f64())
-                    .filter(|d| d.is_finite())
-                    .unwrap_or(0.0)
-            };
-            let left = (until - now).max(0.0) + delay("baseLatency") + delay("outputLatency");
+            // (Not `outputLatency`: Firefox stops the page's one thread until its
+            // process for the sound answers, on a busy machine for ever.)
+            let base = js_sys::Reflect::get(&self.context, &"baseLatency".into()).ok();
+            let base = base.and_then(|d| d.as_f64()).filter(|d| d.is_finite());
+            let left = (until - now).max(0.0) + base.unwrap_or(0.0);
             let nanos = (left.max(0.0) * 1e9) as u64;
             self.shared.latency.store(nanos.max(1), Ordering::Relaxed);
         }
