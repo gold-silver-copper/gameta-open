@@ -413,6 +413,35 @@ fn what_the_engine_cannot_play_is_refused_on_the_page() {
             .unwrap();
         assert!(there.starts_with(at), "{said_so}: {there}");
     }
+    // An instrument bends as far as it can, and is refused by name beyond.
+    for (who, far) in [
+        ("horn", 2),
+        ("flute", 2),
+        ("vibes", 12),
+        ("choir", 12),
+        ("oud", 12),
+        ("viola", 24),
+    ] {
+        for by in [far, -far, far + 1, -far - 1] {
+            let line = format!("(lead (loop (tune (1 4 (bend {by})))))");
+            let text = page_with(set, "", &line).replace("(lead viola )", &format!("(lead {who})"));
+            assert!(text.contains(who), "{text}");
+            match piece_of("test", 0, text) {
+                Ok(p) => {
+                    assert!(by.abs() <= far, "{who} bends by {by}");
+                    crate::pattern::lower::lower(&p.score)
+                        .unwrap_or_else(|e| panic!("{who} {by}: {e}"));
+                }
+                Err(e) => {
+                    assert!(
+                        by.abs() > far && e.contains("half steps"),
+                        "{who} {by}: {e}"
+                    );
+                    assert!(e.contains("page:"), "{e}");
+                }
+            }
+        }
+    }
     for text in [
         page_with("(bpm 120) (hall 30 2) (press 24 1)", "", line),
         page_with("(bpm 400) (hall 0.1 0.1)", "(room 24) (echo -96)", line),
