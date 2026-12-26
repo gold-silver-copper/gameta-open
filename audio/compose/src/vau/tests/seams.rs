@@ -57,7 +57,8 @@ fn a_seam_that_adds_nothing_leaves_the_song_as_it_was() {
     // (It has looked at both scenes, one that rewrites its tune among them.)
     let looked =
         "(seam calm drop (hinge 2 lead) (already 2 held) (swells 2 held) (stays-on 2 lead))";
-    let after = "(seam drop calm (upbeat 2 lead) (closing-in 4 lead) (hinge 2 held) (stays-on 4 held))";
+    let after =
+        "(seam drop calm (upbeat 2 lead) (closing-in 4 lead) (hinge 2 held) (stays-on 4 held))";
     let s = sung(&page(looked, after));
     assert_eq!(apart(&plain, &s), None);
     assert_eq!(plain.versions, s.versions);
@@ -333,4 +334,210 @@ fn a_cymbal_rings_on_into_a_quiet_scene() {
         .map(|(i, v)| if i < line { *v } else { 0.35 * v })
         .collect();
     assert!((apart(&cut, (2.0, 2.06)) - before).abs() > 6.0);
+}
+
+// ---- The pages that have seams ----------------------------------------
+
+/// Pages of a style whose scenes are joined by seams.
+fn pages(genre: &str, style: &str, many: usize) -> Vec<(u64, String)> {
+    let own = |n: &u64| genre != "living" || super::style(genre, *n).as_deref() == Some(style);
+    (97_000..)
+        .filter(own)
+        .take(many)
+        .map(|n| (n, page_as(genre, style, n).unwrap()))
+        .collect()
+}
+
+/// The lines of a page's song.
+fn lines(text: &str) -> Vec<String> {
+    let trees = read::read("page", text).unwrap();
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    let own = song.list().unwrap().iter().skip(2);
+    own.map(ToString::to_string).collect()
+}
+
+/// Its seams, each by its ways alone, and the empty text where two scenes have
+/// none between them.
+fn ways(text: &str) -> Vec<String> {
+    let (mut out, mut seam, mut scenes) = (Vec::new(), String::new(), 0);
+    for l in lines(text) {
+        if l.starts_with("(seam ") {
+            seam = l.splitn(4, ' ').nth(3).unwrap_or_default().to_owned();
+        } else if !l.starts_with('(') {
+            if scenes > 0 {
+                out.push(std::mem::take(&mut seam));
+            }
+            scenes += 1;
+        }
+    }
+    out
+}
+
+/// What is wrong with how a song goes from scene to scene, by its page.
+fn told_apart(ways: &[String]) -> Result<(), String> {
+    if let Some(k) = ways.windows(2).position(|w| w[0] == w[1]) {
+        return Err(format!("{} twice running", ways[k]));
+    }
+    let bare = ways.iter().filter(|w| w.is_empty()).count();
+    if 4 * bare > ways.len() {
+        return Err(format!("{bare} of {} have nothing", ways.len()));
+    }
+    let mut kinds = ways.to_vec();
+    kinds.sort();
+    kinds.dedup();
+    if 2 * kinds.len() < ways.len() {
+        return Err(format!("{} ways for {} seams", kinds.len(), ways.len()));
+    }
+    Ok(())
+}
+
+/// The page without its `k`-th seam (all of them: none).
+fn without(text: &str, k: Option<usize>) -> (String, bool) {
+    let mut out = String::new();
+    let mut rest = text;
+    let mut nth = 0;
+    let mut found = false;
+    while let Some(at) = rest.find("(seam ") {
+        let mut deep = 0;
+        let end = (rest[at..].char_indices())
+            .find(|(_, c)| {
+                deep += i32::from(*c == '(') - i32::from(*c == ')');
+                deep == 0
+            })
+            .map_or(rest.len(), |(i, _)| at + i + 1);
+        out.push_str(&rest[..at]);
+        if k.is_none_or(|k| k == nth) {
+            found = true;
+        } else {
+            out.push_str(&rest[at..end]);
+        }
+        rest = &rest[end..];
+        nth += 1;
+    }
+    out.push_str(rest);
+    (out, found)
+}
+
+/// Where the song's sections begin.
+fn edges(s: &play::Song) -> Vec<f64> {
+    let sections = |e: &&Event| matches!(e.what, What::Section { .. });
+    (s.music.events.iter().filter(sections))
+        .map(|e| e.at.to_f64())
+        .collect()
+}
+
+/// Every seam is heard, each at a line of its own and nowhere else.
+fn each_is_heard(text: &str) -> Result<(), String> {
+    let s = song("page", text, shelf).map_err(|e| e.to_string())?;
+    let lines = edges(&s);
+    for k in 0.. {
+        let (other, found) = without(text, Some(k));
+        if !found {
+            return Ok(());
+        }
+        let plain = song("page", &other, shelf).map_err(|e| e.to_string())?;
+        let (a, b) = apart(&plain, &s).ok_or_else(|| format!("seam {k} is not heard"))?;
+        let near = |t: &&f64| a >= **t - 2.1 && a <= **t + 0.01 && b >= **t - 0.6 && b <= **t + 2.1;
+        if !lines.iter().any(|t| near(&t)) {
+            return Err(format!("seam {k} is heard from {a} to {b}"));
+        }
+    }
+    Ok(())
+}
+
+const SINGERS: [&str; 3] = ["lead", "upper", "other"];
+
+/// Nobody's tune loses its last note to a seam, nor its first.
+fn tunes_are_whole(text: &str) -> Result<(), String> {
+    let s = song("page", text, shelf).map_err(|e| e.to_string())?;
+    let plain = song("page", &without(text, None).0, shelf).map_err(|e| e.to_string())?;
+    let notes = |s: &play::Song| -> Vec<(String, f64, f64, f32)> {
+        (s.music.events.iter())
+            .filter_map(|e| match (&e.what, e.part.as_deref()) {
+                (What::Note { pitch, .. }, Some(who)) if SINGERS.contains(&who) => {
+                    Some((who.to_owned(), e.at.to_f64(), e.len.to_f64(), *pitch))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let have = notes(&s);
+    for n in notes(&plain) {
+        let same = |m: &&(String, f64, f64, f32)| {
+            m.0 == n.0 && (m.1 - n.1).abs() < 1e-6 && m.3 == n.3 && m.2 >= n.2 - 0.02
+        };
+        if !have.iter().any(|m| same(&m)) {
+            return Err(format!("{} loses {} at bar {:.2}", n.0, n.3, n.1 + 1.0));
+        }
+    }
+    Ok(())
+}
+
+macro_rules! joined {
+    ($($name:ident: ($genre:literal, $style:literal)),* $(,)?) => {
+        $(mod $name {
+            use super::*;
+
+            #[test]
+            fn its_seams_are_told_apart() {
+                for (n, text) in pages($genre, $style, 40) {
+                    let own = ways(&text);
+                    assert_eq!(told_apart(&own), Ok(()), "{n}: {own:#?}");
+                }
+            }
+
+            #[test]
+            fn its_seams_are_heard_where_they_stand() {
+                for (n, text) in pages($genre, $style, 6) {
+                    assert_eq!(each_is_heard(&text), Ok(()), "{n}\n{text}");
+                }
+            }
+
+            #[test]
+            fn its_seams_leave_the_tune_whole() {
+                for (n, text) in pages($genre, $style, 16) {
+                    assert_eq!(tunes_are_whole(&text), Ok(()), "{n}\n{text}");
+                }
+            }
+        })*
+    };
+}
+
+joined! {
+    iron: ("living", "iron"),
+    night: ("living", "night"),
+    atlanta: ("trap", "atlanta"),
+    void: ("thall", "void"),
+}
+
+#[test]
+fn a_faulty_seam_is_caught() {
+    let all = |w: &[&str]| w.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+    let four = all(&[
+        "(stop-short 1)",
+        "",
+        "(upbeat 2 lead)",
+        "(hinge 4 held)",
+        "(lands 4 drums)",
+    ]);
+    assert_eq!(told_apart(&four), Ok(()));
+    for bad in [
+        all(&["(stop-short 1)", "(stop-short 1)", "(upbeat 2 lead)"]),
+        all(&["", "(stop-short 1)", "", "(upbeat 2 lead)", ""]),
+        all(&["a", "b", "a", "b", "a"]),
+    ] {
+        assert!(told_apart(&bad).is_err(), "{bad:?}");
+    }
+    assert_eq!(
+        each_is_heard(&page("(seam calm drop (already 1 drums))", "")),
+        Ok(())
+    );
+    let nobody = each_is_heard(&page("(seam calm drop (hinge 4 lead))", ""));
+    assert!(nobody.unwrap_err().contains("not heard"));
+    let late = page("", "").replace(" drop ", " drop (seam drop calm (stop-short 1)) ");
+    assert_eq!(
+        tunes_are_whole(&page("", "(seam drop calm (stop-short 1 lead))")),
+        Ok(())
+    );
+    assert!(tunes_are_whole(&late).is_err());
 }
