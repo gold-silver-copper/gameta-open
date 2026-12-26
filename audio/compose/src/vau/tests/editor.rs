@@ -1617,3 +1617,33 @@ fn scratch_five_o_two() {
     out.push(page);
     panic!("{}", out.join("\n"));
 }
+
+#[test]
+fn scratch_five_o_five() {
+    let mut out = Vec::new();
+    for n in 500..540u64 {
+        let (a, b) = (trial_song(Book::Editor, n).unwrap(), trial_song(Book::Plain, n).unwrap());
+        let chords: Vec<(f64, f64, i32, u16)> = (a.song.music.events.iter())
+            .filter_map(|e| match &e.what {
+                What::Stands(c) => { let f = e.at.to_f64() * 16.0; Some((f, f + e.len.to_f64() * 16.0, c.root, c.tones)) }
+                _ => None,
+            }).collect();
+        for who in ["sub", "growl", "lead", "upper", "held", "keys"] {
+            let line = notes(&of_part(&b.song, who));
+            let plain: BTreeSet<i64> = line.iter().map(|x| x.2 as i64).collect();
+            let scale = a.song.mode.pitch_classes(a.song.key);
+            for x in notes(&of_part(&a.song, who)) {
+                let p = x.2 as i64;
+                let near = plain.iter().any(|q| (0..=6).contains(&(p - q)));
+                let stepped = scale & 1 << p.rem_euclid(12) != 0;
+                if plain.contains(&p) || stepped && near { continue; }
+                let c = chords.iter().find(|c| c.0 <= x.0 && x.0 < c.1);
+                let around: Vec<_> = line.iter().filter(|l| l.0 < x.1 + 8.0 && l.1 > x.0 - 8.0).map(|l| (l.0, l.1, l.2)).collect();
+                let reads: Vec<String> = (a.song.music.events.iter()).filter(|e| e.part.as_deref() == Some("break") && e.at.to_f64() * 16.0 <= x.0 && (e.at.to_f64() + e.len.to_f64()) * 16.0 > x.0)
+                    .filter_map(|e| match &e.what { What::Read(r) => Some(r.said().chars().take(90).collect()), _ => None }).collect();
+                out.push(format!("FAR {n} {who} {x:?} key {} {:?} chord {c:?} plain near {around:?} line {plain:?} tape {reads:?}", a.song.key, a.song.mode));
+            }
+        }
+    }
+    panic!("{}", out.join("\n"));
+}
