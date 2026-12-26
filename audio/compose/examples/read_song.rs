@@ -1317,6 +1317,48 @@ fn print_song_report(
             .sum()
     });
 
+    println!("---- LAST 6 BARS EXACT TIMING (ms & beats, incl. 2ms early strokes) ----");
+    let win_start_q = ((total_bars.saturating_sub(6)) as f64) * meter - 0.05;
+    for (k, vk) in &kits {
+        for n in &vk.notes {
+            let at = n.at.to_f64();
+            if at >= win_start_q {
+                let bar_f = at / meter + 1.0;
+                let nearest_bar = bar_f.round() as i64;
+                let off_ms = (bar_f - nearest_bar as f64) * meter * secs_per_q * 1000.0;
+                println!(
+                    "  PLAYED_KIT {k:<6} at_bar={bar_f:7.4} (off B{nearest_bar:03} {off_ms:+6.2}ms) drum={:?} vel={:.2}",
+                    n.v.hit.drum, n.v.vel.0
+                );
+            }
+        }
+    }
+    for e in &song.music.events {
+        let at = e.at.to_f64();
+        if at < win_start_q {
+            continue;
+        }
+        let len = e.len.to_f64();
+        let part = e.part.as_deref().unwrap_or("-");
+        let bar_f = at / meter + 1.0;
+        let len_b = len / meter;
+        let len_s = len * secs_per_q;
+        match &e.what {
+            What::Note { pitch, vel, .. } => {
+                println!(
+                    "  EV_NOTE {part:<7} B{bar_f:6.3} len={len_b:4.2}b({len_s:4.2}s) {} vel={vel:.2}",
+                    ground::name(pitch.round() as i32)
+                );
+            }
+            What::Hit { drum, vel, .. } => {
+                println!("  EV_HIT  {part:<7} B{bar_f:6.3} drum={drum:?} vel={vel:.2}");
+            }
+            What::Hush => println!("  EV_HUSH B{bar_f:6.3} len={len_b:4.2}b({len_s:4.2}s)"),
+            What::Out(w) => println!("  EV_OUT  {w:?} B{bar_f:6.3} len={len_b:4.2}b({len_s:4.2}s)"),
+            _ => {}
+        }
+    }
+
     println!("---- SUMMARY: {label} ----");
     println!(
         "  bars={total_bars} dur={} silent_bars={silent_bars:?} longest_silent_run={} (B{}..B{}) max_mid_gap={:.2}b ({:.2}s @B{:.1}..B{:.1}) tail_silence={:.2}b ({:.2}s) rewrites={} off_leans={total_off}",

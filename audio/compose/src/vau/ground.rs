@@ -185,7 +185,7 @@ impl Ground {
 
 /// The note of `tones` nearest `was`; of two as near, the one that goes the
 /// way the tune did.
-pub(super) fn nearest(was: f32, tones: u16, last: Option<(f32, f32)>) -> f32 {
+fn nearest(was: f32, tones: u16, last: Option<(f32, f32)>) -> f32 {
     let up = last.is_none_or(|(before, _)| was >= before);
     let from = last.map_or(was, |l| l.1);
     // (It may be there already; and there is no note under 0 or over 127.)
