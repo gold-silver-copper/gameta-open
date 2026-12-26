@@ -325,9 +325,7 @@ pub fn breathe(events: &mut Vec<Event>, who: &str, air: f64, bpm: u32) -> Result
             let Some(mut again) = whole.within(*start, to)? else {
                 continue;
             };
-            if let What::Note { joined, .. } = &mut again.what {
-                *joined = false;
-            }
+            again.what.struck();
             events.push(again);
         }
     }
@@ -338,8 +336,8 @@ pub fn breathe(events: &mut Vec<Event>, who: &str, air: f64, bpm: u32) -> Result
         }
     }
     for id in fresh {
-        if let Some(What::Note { joined, .. }) = events.get_mut(id).map(|e| &mut e.what) {
-            *joined = false;
+        if let Some(e) = events.get_mut(id) {
+            e.what.struck();
         }
     }
     Ok(())
