@@ -179,6 +179,8 @@
   (let blast-two (metal-blast 0.86 (metal-how first 4) turn 1))
   (let verse (metal-verse 1 8 turn (metal-how first 1)))
   (let verse-two (metal-verse 2 8 turn (metal-how first 3)))
+  ; What the left hand plays.
+  (let hands (pick "----X--x-x--X--x" "----X-x--x--X-xx" "--x-X--x--x-X--x" "----X--xx---X-x-|--x-X--x-x--X-xx"))
   ; (Room for a climb before the first drop, if it began with four.)
   (let opens (pick short 8))
   (let sooner (if (= opens 4) climbs '(s)))
