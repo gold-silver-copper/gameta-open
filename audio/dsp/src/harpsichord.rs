@@ -130,11 +130,22 @@ const HUSHED: f32 = 0.01;
 const SHORT: f32 = 0.05;
 /// Under this a key is over.
 const STILL: f32 = 1e-4;
-const GAIN: f32 = 0.3;
+const GAIN: f32 = 0.17;
 /// How little a wire loses its top, and how much more a thin board gives of
 /// what lies over 2 kHz (fitted to the first 40 ms measured).
-const BRIGHT: f32 = 0.97;
-const CRISP: f32 = 1.4;
+const BRIGHT: f32 = 0.93;
+const CRISP: f32 = 1.2;
+/// Over what pitch the board gives less, and how much (Hz, a share).
+const EASES: (f32, f32) = (600.0, 0.5);
+/// Where a low string loses its top as it rings (Hz, by the note; none from C5
+/// up): partial 8 rings 2 to 7 s at C3, 1.5 to 4 at C4.
+const WOUND: [(f32, f32); 5] = [
+    (29.0, 2_400.0),
+    (36.0, 3_100.0),
+    (48.0, 8_300.0),
+    (60.0, 17_000.0),
+    (72.0, 22_000.0),
+];
 
 /// Which registers sound, each from 0 (in) to 1 (drawn), and the buff stop.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -246,6 +257,7 @@ impl Wire {
         let open = along(&RINGS, pitch) as f32 * (1.0 + 0.15 * own(2));
         let mut string = KsString::new(rate, freq * 0.45, freq, open, BRIGHT, seed ^ choir as u32);
         string.stiffen(along(&STIFF, pitch) as f32);
+        string.palm((pitch < 72.0).then(|| along(&WOUND, pitch) as f32));
         let pass = |t60: f64| 0.001f64.powf(1.0 / (t60 * f64::from(freq)));
         let takes = pass(along(&RINGS, pitch)) - pass(along(&PROMPT, pitch));
         let place = PLACES.get(choir).copied().unwrap_or(0.13);
@@ -328,6 +340,8 @@ pub struct Harpsichord {
     falls: f32,
     act: f32,
     crisp: f32,
+    eased: f32,
+    eases: f32,
     top: (f32, f32),
     air: (f32, f32),
     poles: (f32, f32, f32),
@@ -383,6 +397,8 @@ impl Harpsichord {
             falls: 0.0,
             act: 0.0,
             crisp: 0.0,
+            eased: 0.0,
+            eases: pole(rate, EASES.0),
             top: (0.0, 0.0),
             air: (0.0, 0.0),
             poles: (pole(rate, AIR.0), pole(rate, AIR.1), pole(rate, 2_200.0)),
@@ -569,6 +585,8 @@ impl Harpsichord {
         any |= self.wood.level() > 1e-5;
         // The board's own reach: neither the lowest nor the highest.
         let y = out + wood;
+        self.eased += self.eases * (y - self.eased);
+        let y = self.eased + EASES.1 * (y - self.eased);
         self.crisp += self.poles.2 * (y - self.crisp);
         let y = y + CRISP * (y - self.crisp);
         self.top.0 += self.poles.1 * (y - self.top.0);
@@ -587,7 +605,7 @@ impl Harpsichord {
             }
             self.wood.silence();
             (self.top, self.air) = ((0.0, 0.0), (0.0, 0.0));
-            (self.act, self.crisp) = (0.0, 0.0);
+            (self.act, self.crisp, self.eased) = (0.0, 0.0, 0.0);
             self.silent = true;
             return 0.0;
         }
@@ -658,6 +676,8 @@ crate::restore_fields!(Harpsichord {
     falls,
     act,
     crisp,
+    eased,
+    eases,
     top,
     air,
     poles,
