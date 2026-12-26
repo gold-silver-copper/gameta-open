@@ -145,3 +145,5 @@
 ; They keep the clock: only what they keep it on is another.
 (op kept-on ('metal steps m) here
   (item-by-item (vau (d k all) there (if (is (called d) 'snare) d '(,metal ,steps))) (source m here)))
+; And somebody else at the same time.
+(op with-also ('new m) here '(,(called (source m here)) ,@(source m here) ,new))
