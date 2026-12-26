@@ -127,7 +127,7 @@
   (let joining '(several (rewrite guests turned-round) (rewrite rush (welcoming guests) (hotter-with-time 0.81 0.95))))
   (let how-often (pick 4 4 2))
   (let new-blade '(rewrite blades (and-another ,(more-cuts)) turned-round))
-  (let follow '(rewrite way (harmonised theme ,turn)))
+  (let follow '(rewrite way under-it))
   (let step-on '(several (rewrite theme ,(a-side-step)) ,follow))
   (let stride-on '(several (rewrite theme ,(a-stride)) ,follow))
   '(page
@@ -137,6 +137,7 @@
     (phrase motif ,the-tune)
     (phrase theme motif)
     (phrase shadow motif)
+    (phrase under-it (harmonised theme ,turn))
     (phrase cuts (seq run run run run))
     (phrase guests (then ,@coming))
     (phrase groove
@@ -176,7 +177,7 @@
       ,@(pick '(l)
         '(l (section 4 rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) ,@(an-edge break)))
         '(l (section 8 rise ,(about 0.57) (over way) (break (build 4 (loop cuts))) (out 1 break))))
-      (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home)
+      (rewrite theme (back-to motif)) (rewrite way under-it brought-home)
       (rewrite shadow (against way))
       (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))))
       rush
