@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 const SONGS: std::ops::Range<u64> = 80_200..80_240;
-const KINDS: [&str; 2] = ["a-hammer", "an-engine"];
+const KINDS: [&str; 3] = ["a-hammer", "an-engine", "a-stumble"];
 
 /// The page of song `number` of a kind, as its op writes it.
 fn written(kind: &str, number: u64) -> String {
@@ -82,7 +82,9 @@ fn a_page_of_forty_lines_is_a_whole_song() {
                     wrong.push(format!("{kind} {n}: {what}"));
                 }
             };
-            say(lines <= 40, format!("{lines} lines"));
+            // (Forty was asked of the first two.)
+            let page = if kind == "a-stumble" { 56 } else { 40 };
+            say(lines <= page, format!("{lines} lines"));
             say((90.0..=225.0).contains(&seconds), format!("{seconds:.0} s"));
             // One finale, the hottest, and something after it.
             let heats: Vec<f64> = (scenes(&p.page).iter()).map(|s| s.heat).collect();
@@ -142,6 +144,13 @@ fn a_page_of_forty_lines_is_a_whole_song() {
                 let whole = now.split(' ').filter(|w| w.trim_end_matches(')') == "run");
                 say(whole.count() >= 2, format!("bar {from}: all cut: {now}"));
             }
+            // Of its big scenes one at most is without the tune: the first.
+            let bare: Vec<usize> = (scenes(&p.page).iter().enumerate())
+                .filter(|(_, s)| s.role == "full")
+                .filter(|(_, s)| !s.written.to_string().contains("(free theme)"))
+                .map(|(k, _)| k)
+                .collect();
+            say(bare.len() <= 1, format!("no tune in scenes {bare:?}"));
             // In the finale there is another voice to the tune, on its chords.
             let shadow = became(&p, "shadow");
             let said = scenes(&p.page)[heats.len() - 2].written.to_string();
@@ -173,6 +182,7 @@ fn no_two_of_a_kind_are_alike() {
         let tunes = unlike(&|p| first(p, "theme"));
         let strings = match kind {
             "a-hammer" => unlike(&|p| first(p, "picking")),
+            "a-stumble" => unlike(&|p| became(p, "stumble")[0].1.clone()),
             _ => unlike(&|p| first(p, "groove") + &first(p, "blades")),
         };
         let edits = unlike(&|p| {
@@ -191,7 +201,7 @@ fn no_two_of_a_kind_are_alike() {
 /// Every note of a tune that is played is the degree that is lit for it, in
 /// one octave or another, and one after another they go up where the text does
 /// and down where it does. (Settled onto a chord they need not.)
-fn contour(p: &Piece) -> (usize, Vec<String>) {
+pub(super) fn contour(p: &Piece) -> (usize, Vec<String>) {
     let trees = read("page", &p.page).unwrap();
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
     let line = |head: &str| {
@@ -360,4 +370,36 @@ fn a_style_of_any_genre_may_write_its_songs_wholly_itself() {
         }
     }
     assert_eq!(given, 21);
+}
+
+#[test]
+fn a_stumble_is_on_no_page_and_its_song_is_made_of_it() {
+    let (mut found, mut wrong) = (BTreeSet::new(), Vec::new());
+    for (n, p) in each("a-stumble") {
+        let all = became(&p, "stumble");
+        let (from, figure) = &all[0];
+        // (What the break fell over is not written anywhere before.)
+        if p.page.contains(figure.as_str()) {
+            wrong.push(format!("{n}: {figure} is on the page"));
+        }
+        // It was played, by the break, in one of the eight bars before.
+        let struck = |bar: f64| -> String {
+            let at = |b: &&super::super::Beat| {
+                b.who == "break" && b.at >= bar - 1e-6 && b.at < bar + 1.0 - 1e-6
+            };
+            let mut steps = ['-'; 16];
+            for b in p.beats.iter().filter(at).filter(|b| b.what == Sound::Snare) {
+                steps[(((b.at - bar) * 16.0 + 0.01).floor() as usize).min(15)] = 'x';
+            }
+            steps.iter().collect()
+        };
+        let plain = figure.trim_matches('"').to_lowercase();
+        if !(1..=8).any(|k| struck(from - f64::from(k)) == plain) {
+            wrong.push(format!("{n}: nobody played {figure} before bar {from}"));
+        }
+        found.insert(plain);
+    }
+    println!("{} stumbles of 40", found.len());
+    assert!(found.len() >= 24, "{} of 40: {found:?}", found.len());
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
 }

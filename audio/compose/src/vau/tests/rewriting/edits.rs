@@ -2,8 +2,10 @@
 //! that silently does nothing is named here, and so is a new one nobody asks.
 
 use super::super::super::books::shelf;
+use super::super::super::metre::fitted;
 use super::super::super::piece_of;
-use super::super::super::read::{Node, read};
+use super::super::super::prims::written_out;
+use super::super::super::read::{Node, page, read};
 use std::collections::BTreeSet;
 
 /// What there is to edit.
@@ -14,6 +16,8 @@ const BEAT: &str = "(grid (kick \"X-----X---------\") (snare \"----X--X--------\
                     (hats (join \"x---\" \"x---\" \"x---\" \"x---\")))";
 const LINE: &str = "(pulse \"X---X-----------\" (roots (low way)))";
 const RIFF: &str = "(join \"X..\" \"XX...\" \"X.\")";
+const STEPS: &str = "\"X-----X--x------\"";
+const RATES: &str = "(rates 1 1 2 4 (3 1/2) 0 -)";
 const CUT: &str = "(razor groove \"abcd\" \"efgh\" \"ijkl\" \"mnop\")";
 const BREAK: &str = "(seq run run run run)";
 const CHORDS: &str = "(chords (1 1) (4 1) (6 1) (5 1))";
@@ -25,6 +29,21 @@ const HALVED: &str = "(section 8 full 0.6 (drums (half-time (seq (loop groove)))
 const EDITS: &[(&str, &str)] = &[
     ("(strokes-by 'add 1)", LINE),
     ("(strokes-by 'turn 1)", BEAT),
+    ("(strokes-by 'add 1)", STEPS),
+    ("turned-round", RATES),
+    ("(traded 3 4)", RATES),
+    ("(said-twice 2)", RATES),
+    ("(piece-at 4 8)", RATES),
+    ("(without 1)", RATES),
+    ("(and-a 3)", RATES),
+    ("(lifted 3)", STEPS),
+    ("fuller", STEPS),
+    ("emptier", STEPS),
+    ("mirrored", STEPS),
+    ("turned-round", STEPS),
+    ("holes", STEPS),
+    ("landed", "\"----X--X--X-----\""),
+    ("(as (quote (tune (1 4))))", TUNE),
     ("(lifted 1)", TUNE),
     ("(lifted 1)", BAR),
     ("(lifted 3)", LINE),
@@ -51,6 +70,8 @@ const EDITS: &[(&str, &str)] = &[
     ("(back-to other)", TUNE),
     ("(home-in 2 other)", TUNE),
     ("(harmonised theme 2)", CHORDS),
+    ("(harmonised-in-triads theme 2)", CHORDS),
+    ("(harmonised-closely theme 2)", CHORDS),
     ("brought-home", CHORDS),
     ("homeward", CHORDS),
     ("(against way)", TUNE),
@@ -106,6 +127,10 @@ const EDITS: &[(&str, &str)] = &[
     ("(welcoming guests)", SCENE),
     ("let-go", SCENE),
     ("(recut blades)", BREAK),
+    (
+        "(and-another (these (in-bar 2 (stuttered 2)) (flipped 2)))",
+        RULE,
+    ),
 ];
 
 /// What takes an expression last and is no edit: a question about it.
@@ -118,12 +143,14 @@ const QUESTIONS: [&str; 6] = [
     "form-players",
 ];
 
-/// Asked where there is a past to go back to: in `rewriting`.
-const ELSEWHERE: [&str; 1] = ["as-before"];
+/// Asked where there is a past to go back to, or a player to listen to: in
+/// `rewriting`.
+const ELSEWHERE: [&str; 2] = ["as-before", "accident"];
 
-/// What an edit makes of a phrase that nobody plays.
-fn made(edit: &str, of: &str) -> Result<String, String> {
-    let page = format!(
+/// A phrase that nobody plays, on a page fitted to its metre, and what an edit
+/// makes of it.
+fn made(edit: &str, of: &str, meter: &str) -> Result<(String, String), String> {
+    let text = format!(
         "(use \"forms\")
          (phrase way (chords (1 1) (4 1) (6 1) (5 1)))
          (phrase theme (seq (tune (1 2) (3 2)) (tune (5 4)) (tune (4 1) (2 3)) (tune (1 4))))
@@ -133,12 +160,15 @@ fn made(edit: &str, of: &str) -> Result<String, String> {
          (phrase blades (then (stuttered 2) (rolled 4)))
          (phrase guests (then (keys (loop (arp 1 way)))))
          (phrase it {of})
-         (song t (bpm 120) (key d minor) (players (lead cello))
-           (section 4 full (lead (rest 16)) (rewrite it {edit})))"
+         (song t (bpm 120) (meter {meter}) (key d minor) (players (lead cello))
+           (section 8 full (lead (rest 32)) (rewrite it {edit})))"
     );
-    let p = piece_of("test", 0, page)?;
+    let trees = fitted(read("page", &text).unwrap());
+    let it = |t: &&Node| t.list().unwrap()[1].word() == Some("it");
+    let was = written_out(&trees.iter().find(it).unwrap().list().unwrap()[2]).to_string();
+    let p = piece_of("test", 0, page(&trees))?;
     let step = p.steps.iter().find(|s| s.said.starts_with("(rewrite it"));
-    step.map(|s| s.wrote.clone())
+    step.map(|s| (was, s.wrote.clone()))
         .ok_or_else(|| "the page is not told".into())
 }
 
@@ -157,17 +187,47 @@ fn taking_one(book: &str) -> Vec<String> {
 #[test]
 fn every_edit_changes_what_it_is_done_to() {
     let mut wrong = Vec::new();
-    for (edit, of) in EDITS {
-        let was = read("t", of).unwrap()[0].to_string();
-        match made(edit, of) {
-            Ok(now) if now == was => wrong.push(format!("{edit} does nothing to {of}")),
-            Ok(_) => {}
-            Err(e) => wrong.push(format!("{edit} of {of}: {e}")),
+    // (A bar of three or of seven eighths is fitted, and has notes with no
+    // length written; a page may have them in four as well.)
+    let short = |of: &str| {
+        of.replace(" 1)", ")")
+            .replace("(3)", "3")
+            .replace("(-)", "-")
+    };
+    for meter in ["1", "3/4", "7/8"] {
+        for (edit, of) in EDITS {
+            let mut all = vec![(*of).to_owned()];
+            if of.contains("(tune") {
+                all.push(short(of));
+            }
+            for of in all {
+                match made(edit, &of, meter) {
+                    Ok((was, now)) if now == was => {
+                        wrong.push(format!("in {meter}, {edit} does nothing to {of}"));
+                    }
+                    Ok(_) => {}
+                    Err(e) => wrong.push(format!("in {meter}, {edit} of {of}: {e}")),
+                }
+            }
         }
     }
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
     // (And one that does nothing is seen to.)
-    assert_eq!(made("(moved 0)", BAR).unwrap(), BAR);
+    let (was, now) = made("(moved 0)", "(tune 1 2 (3 1) 5)", "1").unwrap();
+    assert_eq!((was.as_str(), now.as_str()), (BAR, BAR));
+}
+
+/// What is said of it bare is what is said of it written out, and home is what
+/// the page says.
+#[test]
+fn a_note_alone_lasts_a_beat_for_an_edit_too() {
+    let bare = "(tune 1 (2) (3 hard) - (5 2) 4)";
+    let out = "(tune (1 1) (2 1) (3 1 hard) (- 1) (5 2) (4 1))";
+    for (edit, _) in EDITS.iter().filter(|e| e.1 == BAR) {
+        assert_eq!(made(edit, bare, "1"), made(edit, out, "1"), "{edit}");
+    }
+    let (_, home) = made("(moved 1) as-written", bare, "1").unwrap();
+    assert_eq!(home, bare);
 }
 
 #[test]

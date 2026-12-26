@@ -1975,6 +1975,11 @@ fn played(
     let mut notes = Vec::new();
     let mut hits = Vec::new();
     let mut sweeps = Vec::new();
+    let mut sways: Vec<Sway> = Vec::new();
+    let sung = |e: &&Event| matches!(e.what, What::Note { .. });
+    let free: Vec<bool> = (events.iter().filter(sung))
+        .map(|e| e.pull == super::music::Pull::Free)
+        .collect();
     for e in events {
         match &e.what {
             What::Note { pitch, .. } if !(0.0..128.0).contains(pitch) => {
@@ -2025,6 +2030,12 @@ fn played(
                     to_hz: if *up { 9_000.0 } else { 250.0 },
                     vel: Vel::new(f64::from(*vel))?,
                 },
+            }),
+            What::Sway { period, depth } => sways.push(Sway {
+                at: e.at,
+                end: e.at.plus(e.len)?,
+                period: *period,
+                depth: *depth,
             }),
             What::Read(_) | What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_) => {}
         }
@@ -2114,8 +2125,22 @@ fn played(
                         notes.iter().map(|n| (n.at, n.len, n.v.pitch)).collect();
                     let low = p.chair == Kind::Bass;
                     heard_reach(|| (p.name.to_string(), reach, low, line.clone()));
-                    for (n, to) in notes.iter_mut().zip(gathered(&line, reach, low)) {
+                    let cuts: Vec<Q> = plan.sections.iter().map(|s| s.span.from()).collect();
+                    let (seats, wide) = seated(&line, &free, &cuts, reach, low);
+                    for (n, to) in notes.iter_mut().zip(seats) {
                         n.v.pitch = to;
+                    }
+                    for (at, from, to) in wide {
+                        let by = events.iter().filter(sung).find(|e| e.at == at);
+                        said.push(format!(
+                            "{}: {} has no octave for this tune: it goes from {from} to {to}, \
+                             and {} to {} is in reach (bar {:.2})",
+                            by.map_or(&p.at, |e| &e.by),
+                            p.name,
+                            reach.0,
+                            reach.1,
+                            at.to_f64() + 1.0
+                        ));
                     }
                 }
                 // (A bow or a single singing string holds one line.)
@@ -2219,10 +2244,203 @@ fn played(
             } else {
                 lasting(&format!("{name} {n} {k}"))
             };
-            out.push((n, part.clone()));
+            let mut part = part.clone();
+            if let Part::Wobble(w) = &mut part {
+                w.mouth = swayed(w, &sways)?;
+            }
+            out.push((n, part));
         }
     }
+    if let Some(first) = events.iter().find(|e| matches!(e.what, What::Sway { .. }))
+        && !out.iter().any(|(_, p)| matches!(p, Part::Wobble(_)))
+    {
+        return Err(Refused(format!(
+            "{}: {} has no mouth to open and shut: only a bass that wobbles is wobbled",
+            first.by, p.name
+        )));
+    }
     Ok(out)
+}
+
+/// How a mouth moves from one time to another, as the page says.
+struct Sway {
+    at: Q,
+    end: Q,
+    period: Q,
+    depth: f32,
+}
+
+/// What a mouth does for a while: swing, begun at `since`, or be held.
+#[derive(Clone, Copy, PartialEq)]
+enum Going {
+    Swing { since: Q, period: Q, depth: f32 },
+    Held(f32),
+}
+
+/// The beats of a page's mouth cut at every stroke, none over the one before,
+/// and when it starts anew. A swing longer than its own beat goes on in the
+/// next, if that is one of the same and nothing is struck there.
+fn goings(sways: &[&Sway], strokes: &[Q]) -> Result<Vec<(Q, Q, Going)>, Refused> {
+    let mut out: Vec<(Q, Q, Going)> = Vec::new();
+    let mut done = Q::ZERO;
+    for s in sways {
+        let from = s.at.max(done);
+        if from >= s.end {
+            continue;
+        }
+        done = s.end;
+        if s.period <= Q::ZERO {
+            out.push((from, s.end, Going::Held(s.depth)));
+            continue;
+        }
+        let swing = |since: Q| Going::Swing {
+            since,
+            period: s.period,
+            depth: s.depth,
+        };
+        let mut since = from;
+        if s.period > s.end.minus(s.at)?
+            && !strokes.contains(&from)
+            && let Some((_, end, Going::Swing { since: was, .. })) = out.last()
+            && *end == from
+            && out.last().is_some_and(|l| l.2 == swing(*was))
+        {
+            since = *was;
+        }
+        let mut at = from;
+        for n in strokes.iter().filter(|n| from < **n && **n < s.end) {
+            out.push((at, *n, swing(since)));
+            (at, since) = (*n, *n);
+        }
+        out.push((at, s.end, swing(since)));
+    }
+    Ok(out)
+}
+
+/// A wobble's mouth as its page writes it, where it does, and elsewhere as its
+/// player moves it. It starts shut at each new beat, and at each note struck;
+/// what is still open then shuts just before, no quicker than the ear lets
+/// pass.
+fn swayed(
+    w: &crate::pattern::score::Wobble,
+    sways: &[Sway],
+) -> Result<Option<crate::pattern::score::Mouth>, Refused> {
+    let (Some(own), false) = (&w.mouth, sways.is_empty()) else {
+        return Ok(w.mouth.clone());
+    };
+    let mut sways: Vec<&Sway> = sways.iter().filter(|s| s.end > s.at).collect();
+    sways.sort_by_key(|s| s.at);
+    let mut strokes: Vec<Q> = w.notes.iter().map(|n| n.at).collect();
+    strokes.sort();
+    strokes.dedup();
+    let goings = goings(&sways, &strokes)?;
+    let written = |t: Q| goings.iter().any(|g| g.0 <= t && t < g.1);
+    let theirs = |t: Q| (own.periods.iter()).rfind(|p| p.0 <= t).map(|p| p.1);
+    let mut periods: BTreeMap<Q, Q> = (own.periods.iter())
+        .filter(|p| !written(p.0))
+        .copied()
+        .collect();
+    let mut struck = Vec::new();
+    let mut depth = Curve::new();
+    let mut open = Curve::new();
+    // (A step a two-thousandth of a bar long, while the mouth is shut.)
+    let edge = Q::ratio::<1, 2048>();
+    let go = |line: &mut Curve, t: Q, v: f32| match line.points().last().copied() {
+        Some((last, was)) if last >= t => match was == v {
+            true => Ok(()),
+            false => line.to(last.plus(edge)?, v),
+        },
+        _ => line.to(t, v),
+    };
+    // (And how long an open one takes to shut, or a shut one to be open.)
+    let slope = |from: Q, to: Q| -> Result<Q, Refused> {
+        let quarter = to.minus(from)?.scale(Q::ratio::<1, 4>())?;
+        Ok(quarter.min(Q::ratio::<1, 64>()))
+    };
+    let sampled = |t: Q| sample_curve(&own.depth, t, 1.0);
+    let as_theirs = |line: &mut Curve, from: Q, to: Option<Q>| -> Result<(), Refused> {
+        let shut = match to {
+            Some(to) => Some(to.minus(slope(from, to)?)?),
+            None => None,
+        };
+        go(line, from, sampled(from))?;
+        for (t, v) in own.depth.points() {
+            if *t > from.plus(edge)? && shut.is_none_or(|shut| *t < shut) {
+                line.to(*t, *v)?;
+            }
+        }
+        if let (Some(shut), Some(to)) = (shut, to) {
+            go(line, shut, sampled(shut))?;
+            go(line, to, 0.0)?;
+        }
+        Ok(())
+    };
+    let mut done = Q::ZERO;
+    for (k, &(from, to, going)) in goings.iter().enumerate() {
+        if from > done {
+            as_theirs(&mut depth, done, Some(from))?;
+            go(&mut open, done, 0.0)?;
+            go(&mut open, from, 0.0)?;
+        }
+        let next = goings.get(k + 1).filter(|n| n.0 == to).map(|n| n.2);
+        let before = k.checked_sub(1).and_then(|k| goings.get(k));
+        let before = before.filter(|b| b.1 == from).map(|b| b.2);
+        let slope = slope(from, to)?;
+        match going {
+            Going::Held(v) => {
+                go(&mut depth, from, 0.0)?;
+                go(&mut depth, to, 0.0)?;
+                if before != Some(going) {
+                    go(&mut open, from, 0.0)?;
+                    go(&mut open, from.plus(slope)?, v)?;
+                }
+                if next == Some(going) {
+                    go(&mut open, to, v)?;
+                } else {
+                    go(&mut open, to.minus(slope)?, v)?;
+                    go(&mut open, to, 0.0)?;
+                }
+            }
+            Going::Swing {
+                since,
+                period,
+                depth: deep,
+            } => {
+                go(&mut open, from, 0.0)?;
+                go(&mut open, to, 0.0)?;
+                go(&mut depth, from, deep)?;
+                // (After whole swings it is shut of itself.)
+                if next == Some(going) || to.minus(since)?.over(period)?.den() == 1 {
+                    go(&mut depth, to, deep)?;
+                } else {
+                    go(&mut depth, to.minus(slope)?, deep)?;
+                    go(&mut depth, to, 0.0)?;
+                }
+                if since == from {
+                    periods.insert(from, period);
+                    struck.push(from);
+                }
+            }
+        }
+        if !written(to)
+            && let Some(p) = theirs(to)
+        {
+            periods.entry(to).or_insert(p);
+            struck.push(to);
+        }
+        done = to;
+    }
+    as_theirs(&mut depth, done, None)?;
+    go(&mut open, done, 0.0)?;
+    if open.points().iter().all(|p| p.1 == 0.0) {
+        open = Curve::new();
+    }
+    Ok(Some(crate::pattern::score::Mouth {
+        periods: periods.into_iter().collect(),
+        depth,
+        open,
+        struck,
+    }))
 }
 
 /// What the players moved from where it is written, kept for the
@@ -2249,14 +2467,8 @@ fn heard_reach(written: impl FnOnce() -> Written) {
 #[cfg(not(test))]
 fn heard_reach<W>(_: impl FnOnce() -> W) {}
 
-/// Where a player plays each note of a line within its reach `lo..=hi`:
-/// what belongs together moves together. A phrase (notes with less than a
-/// beat of rest between them) moves as one by the fewest octaves that bring
-/// all of it within reach; the whole part moves only where most of its
-/// phrases need the same move, so a few strays never carry the rest; and
-/// only a phrase wider than the reach, or a long one with a stray note in
-/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
-pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
+/// The phrases of a line: notes with less than a beat of rest between them.
+fn phrases(line: &[(Q, Q, f32)]) -> Vec<Vec<usize>> {
     let mut order: Vec<usize> = (0..line.len()).collect();
     order.sort_by(|a, b| {
         let at = |i: &usize| line.get(*i).map(|n| n.0).unwrap_or(Q::ZERO);
@@ -2277,6 +2489,100 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
         let to = at.plus(len).unwrap_or(at);
         end = Some(end.map_or(to, |e| e.max(to)));
     }
+    phrases
+}
+
+/// Where a tune that is `free` lies wider than its player reaches: from when,
+/// and between which notes.
+pub(super) type Wide = (Q, f32, f32);
+
+/// As [`gathered`], but no note of a `free` phrase is moved without the rest:
+/// what is said note for note as it is written goes up where it is written up.
+/// It is seated whole, in the octave nearest where it is written that has all
+/// of it; if none has, each scene of it (they begin at `cuts`), or eight bars
+/// of one, or four. Four bars wider than the player are named.
+pub(super) fn seated(
+    line: &[(Q, Q, f32)],
+    free: &[bool],
+    cuts: &[Q],
+    reach: (f32, f32),
+    low: bool,
+) -> (Vec<f32>, Vec<Wide>) {
+    let mut out = gathered(line, reach, low);
+    let mut wide = Vec::new();
+    let pitch = |i: usize| line.get(i).map_or(0.0, |n| n.2);
+    let octave = |p: &[usize]| {
+        let fits = |k: i32| {
+            let there = |i: &usize| pitch(*i) + 12.0 * k as f32;
+            p.iter().all(|i| (reach.0..=reach.1).contains(&there(i)))
+        };
+        // (Between as far up and down, a part that keeps low goes down.)
+        (-10..=10)
+            .filter(|k| fits(*k))
+            .min_by_key(|k| (k.abs(), if low { *k } else { -*k }))
+    };
+    // (Which scene a note is in, and which eight or four bars of it.)
+    let part = |i: usize, bars: i64| {
+        let at = line.get(i).map_or(Q::ZERO, |n| n.0);
+        let scene = cuts.partition_point(|c| *c <= at);
+        let from = (scene.checked_sub(1).and_then(|s| cuts.get(s))).map_or(0.0, |c| c.to_f64());
+        let nth = match bars {
+            0 => 0,
+            n => ((at.to_f64() - from + 1e-6) / n as f64).floor() as i64,
+        };
+        (scene, nth)
+    };
+    for p in phrases(line) {
+        let moved = |i: usize| out.get(i).map_or(0.0, |o| o - pitch(i));
+        let one = p.first().map_or(0.0, |i| moved(*i));
+        if !p.iter().all(|i| free.get(*i) == Some(&true)) || p.iter().all(|i| moved(*i) == one) {
+            continue;
+        }
+        let mut todo = vec![(p, -1i64)];
+        while let Some((p, bars)) = todo.pop() {
+            if let Some(k) = octave(&p) {
+                for i in &p {
+                    if let Some(o) = out.get_mut(*i) {
+                        *o = pitch(*i) + 12.0 * k as f32;
+                    }
+                }
+                continue;
+            }
+            let less = match bars {
+                -1 => 0,
+                0 => 8,
+                8 => 4,
+                _ => {
+                    let all = || p.iter().map(|i| pitch(*i));
+                    let from = p
+                        .first()
+                        .and_then(|i| line.get(*i))
+                        .map_or(Q::ZERO, |n| n.0);
+                    let lowest = all().fold(f32::INFINITY, f32::min);
+                    let highest = all().fold(f32::NEG_INFINITY, f32::max);
+                    wide.push((from, lowest, highest));
+                    continue;
+                }
+            };
+            todo.extend(
+                p.chunk_by(|a, b| part(*a, less) == part(*b, less))
+                    .map(|c| (c.to_vec(), less)),
+            );
+        }
+    }
+    wide.sort_by_key(|w| w.0);
+    (out, wide)
+}
+
+/// Where a player plays each note of a line within its reach `lo..=hi`:
+/// what belongs together moves together. A phrase (notes with less than a
+/// beat of rest between them) moves as one by the fewest octaves that bring
+/// all of it within reach; the whole part moves only where most of its
+/// phrases need the same move, so a few strays never carry the rest; and
+/// only a phrase wider than the reach, or a long one with a stray note in
+/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
+pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
+    let phrases = phrases(line);
     let pitch = |i: usize| line.get(i).map_or(0.0, |n| n.2);
     let fits = |p: &[usize], k: i32| {
         p.iter()
