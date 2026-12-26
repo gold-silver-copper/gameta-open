@@ -217,26 +217,42 @@ fn scene_of(l: &Node, here: &Here) -> Option<Scene> {
     Some((role.word()?.into(), bars))
 }
 
+/// The place as it is once line `l`, begun at bar `now`, is over, and when
+/// that is.
+fn past(l: &Node, there: &Here, now: Q, rounds: &Rounds) -> R<(Here, Q)> {
+    let Some((role, bars)) = scene_of(l, there) else {
+        return Ok((there.clone(), now));
+    };
+    let end = now.plus(bars.unwrap_or(Q::ZERO));
+    let round = rounds.get(&role).copied().unwrap_or_default() + 1;
+    let then = changed(there, |w| (w.role, w.round) = (role, round));
+    Ok((then, end.map_err(|e| refused(l, e))?))
+}
+
 /// What is rewritten and may yet not have been.
+#[derive(Default)]
 struct Tried {
     was: Vec<(String, Value)>,
+    /// All else a rewriting leaves, as it was before the first.
+    before: Option<Before>,
+}
+
+struct Before {
     versions: usize,
     between: usize,
     drawn: BTreeMap<Rc<str>, u64>,
+    takes: BTreeMap<Rc<str>, Rc<Taken>>,
 }
 
 impl Tried {
-    fn from(ev: &Eval) -> Self {
-        Self {
-            was: Vec::new(),
+    /// The rewriting `l` done, as at bar `now`.
+    fn rewrite(&mut self, ev: &mut Eval, l: &Node, there: &Here, now: Q) -> R<()> {
+        self.before.get_or_insert_with(|| Before {
             versions: ev.song.versions.len(),
             between: ev.between.len(),
             drawn: ev.drawn.clone(),
-        }
-    }
-
-    /// The rewriting `l` done, as at bar `now`.
-    fn rewrite(&mut self, ev: &mut Eval, l: &Node, there: &Here, now: Q) -> R<()> {
+            takes: ev.takes.clone(),
+        });
         let named = l.list().and_then(|l| l.get(1)).and_then(Node::word);
         if let Some((w, was)) = named.and_then(|w| Some((w, there.names.get(w)?))) {
             self.was.push((w.to_owned(), was));
@@ -252,26 +268,32 @@ impl Tried {
         for (w, was) in self.was.into_iter().rev() {
             there.names.change(&w, was);
         }
-        ev.song.versions.truncate(self.versions);
-        ev.between.truncate(self.between);
-        ev.drawn = self.drawn;
+        if let Some(before) = self.before {
+            ev.song.versions.truncate(before.versions);
+            ev.between.truncate(before.between);
+            ev.drawn = before.drawn;
+            // (A take is known by how often the song was rewritten.)
+            ev.takes = before.takes;
+        }
     }
 }
 
 /// The first section `lines` come to, from bar `now` on: as what is rewritten
-/// on the way there will have made it. Nothing is done yet.
+/// on the way there will have made it. Each line has how often round it is
+/// said. Nothing is done yet.
 fn ahead<'a>(
     ev: &mut Eval,
-    lines: impl Iterator<Item = &'a Node>,
+    lines: impl Iterator<Item = (&'a Node, i64)>,
     there: &Here,
     now: Q,
 ) -> Option<Scene> {
-    let mut tried = Tried::from(ev);
+    let mut tried = Tried::default();
     let mut found = None;
-    for l in lines {
+    for (l, pass) in lines {
         if l.head() == Some("rewrite") {
+            let there = changed(there, |w| w.pass = pass);
             // (What is wrong with it is said where it is done.)
-            if tried.rewrite(ev, l, there, now).is_err() {
+            if tried.rewrite(ev, l, &there, now).is_err() {
                 break;
             }
         } else if let Some(s) = scene_of(l, there) {
@@ -296,7 +318,7 @@ fn line(
     let from = music.len.0;
     match l.head() {
         Some("rewrite") => {
-            return Tried::from(ev).rewrite(ev, l, there, from);
+            return Tried::default().rewrite(ev, l, there, from);
         }
         Some("until") => return until(ev, l, next, there, music, rounds),
         _ => {}
@@ -347,7 +369,7 @@ fn until(
             w.pass = pass;
         });
     };
-    let mut tried = Tried::from(ev);
+    let mut tried = Tried::default();
     for pass in 0.. {
         let from = music.len.0;
         for (k, l) in lines.iter().enumerate() {
@@ -364,18 +386,16 @@ fn until(
                 return Ok(());
             }
             // (What comes after it, if it goes on.)
-            let done = now
-                .plus(bars.unwrap_or(Q::ZERO))
-                .map_err(|e| refused(l, e))?;
-            let mut later = there.clone();
+            let (mut later, done) = past(l, there, now, rounds)?;
             at(&mut later, done, pass);
-            let round = lines.iter().cycle().skip(k + 1).take(lines.len());
+            let on = lines.iter().skip(k + 1).map(|l| (l, pass));
+            let round = on.chain(lines.iter().take(k + 1).map(|l| (l, pass + 1)));
             let then = match ahead(ev, round, &later, done) {
                 Some((_, long)) if over(done, long) => next.clone(),
                 following => following.map(|s| s.0).unwrap_or_default(),
             };
             line(ev, l, &then, there, music, rounds)?;
-            tried = Tried::from(ev);
+            tried = Tried::default();
         }
         if music.len.0 <= from {
             return call.fault("this never gets any longer: it has no section");
@@ -456,8 +476,14 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 }
             }
             _ => {
-                let rest = lines.iter().skip(k + 1);
-                let next = ahead(ev, rest, &there, music.len.0);
+                // (A rewriting is not asked what comes after it.)
+                let next = if l.head() == Some("rewrite") {
+                    None
+                } else {
+                    let (then, end) = past(l, &there, music.len.0, &rounds)?;
+                    let rest = lines.iter().skip(k + 1).map(|l| (l, 0));
+                    ahead(ev, rest, &then, end)
+                };
                 let next = next.map(|s| s.0).unwrap_or_default();
                 line(ev, l, &next, &mut there, &mut music, &mut rounds)?;
             }
