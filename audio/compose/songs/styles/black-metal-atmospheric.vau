@@ -89,7 +89,7 @@
   (let far-off (a-far-shore))
   (let first-voice (pick 'beneath 'countering 'beneath))
   (let last-voice (if (is first-voice 'beneath) 'countering 'beneath))
-  (let refit '(rewrite way (carried theme ,turn ,sour)))
+  (let refit '(rewrite way (carried-on theme ,turn ,sour)))
   ; (A step under home, all of it, before it is home: no chord of the one is one
   ; of the other.)
   (let under-home '(l (rewrite theme (back-to motif) (moved-by -1)) ,refit))
@@ -135,7 +135,7 @@
         (at 9 (rewrite theme swell) ,refit ,below-it)))
     (phrase drifting
       (section ,drift-bars quiet ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))
-        ,@(if (= drift-bars 16) '(l (at 9 (rewrite way (carried theme ,turn 0)))) '(l))))
+        ,@(if (= drift-bars 16) '(l (at 9 (rewrite way (carried-on theme ,turn 0)))) '(l))))
     (phrase air
       (section 8 still ,(warmth 0.29) (over way)
         ,@quiet-lines))
@@ -161,7 +161,7 @@
           drifting
           (rewrite wrist quickened) ,blasting
           wave
-          (rewrite theme worn (moved-by -2)) ,refit (rewrite wrist slackened)
+          (rewrite theme worn (moved-by 1)) ,refit (rewrite wrist slackened)
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it
           ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.05) (joined-by ,bowed))
@@ -173,11 +173,11 @@
         '(l
           (rewrite wrist quickened) (rewrite beat (played-by kick treading) (played-by snare halving))
           wave
-          (rewrite theme (back-to motif)) (rewrite way (carried theme ,turn 0)) ,swaying-on
+          (rewrite theme (back-to motif)) (rewrite way (carried-on theme ,turn 0)) ,swaying-on
           drifting
           ,blasting ,across-it (rewrite swell (and-then grown)) (rewrite wave (hotter 0.03) (joined-by ,bowed))
           wave
-          (rewrite theme worn (moved-by -2)) ,refit
+          (rewrite theme worn (moved-by 2)) ,refit
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit
           ,swaying-on drifting
@@ -217,7 +217,7 @@
           (rewrite theme (back-to motif) grown) ,refit (rewrite wrist quickened) ,blasting
           ,gathering
           wave
-          (rewrite theme worn (moved-by -2)) ,refit
+          (rewrite theme worn (moved-by 2)) ,refit
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.04) (joined-by ,bowed))
           wave

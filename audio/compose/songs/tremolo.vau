@@ -75,32 +75,38 @@
 (op sour-in (key-line) here
   (let mode-of (nth key-line 2))
   (if (is mode-of 'dorian) 6 (if (is mode-of 'phrygian) 5 2)))
-(op carried ('what turn sour m) here (triads-to what turn sour (source m here) (nth (past) 1) here))
+(op carried ('what turn sour m) here (triads-to what turn sour (source m here) (nth (past) 1) '() here))
+; The same, and not the chords of any of the three before it either, if it can.
+(op carried-on ('what turn sour m) here
+  (let been (past))
+  (let ago (vau (k) there (nth been (if (< k (count been)) (- (count been) k) 1))))
+  (triads-to what turn sour (source m here) (nth been 1) '(,(ago 1) ,(ago 2) ,(ago 3)) here))
 ; `was` is what the chords are, `at-first` what they were on the page, which is
 ; kept for coming home.
-(op triads-to (what turn sour was at-first there) here
+(op triads-to (what turn sour was at-first olds there) here
   (let sung (source what there))
   (let two-bars (vau (k) there '(tune (,(called (nth (nth sung k) 1)) 4) (,(called (nth (nth sung (+ k 1)) 1)) 4))))
   (let had (vau (k) there (eval (called (nth was k)) here)))
   (let once (vau (k) there (eval (called (nth at-first k)) here)))
+  (let old (vau (j) there (each k (count olds) (eval (called (nth (nth olds k) j)) here))))
   (let c4 (triad-under (two-bars 7) (mod turn 3) '(but ,sour ,(had 4) ,(once 4))))
-  (let c1 (triad-under (two-bars 1) turn '(but ,sour ,c4 ,(had 1) ,(once 1))))
-  (let c2 (triad-under (two-bars 3) (* 2 turn) '(but ,sour ,c1 ,(had 2) ,(once 2) ,c4)))
+  (let c1 (triad-under (two-bars 1) turn '(but ,sour ,c4 ,(had 1) ,(once 1) ,@(old 1))))
+  (let c2 (triad-under (two-bars 3) (* 2 turn) '(but ,sour ,c1 ,(had 2) ,(once 2) ,c4 ,@(old 2))))
   '(chords (,c1 2) (,c2 2) (,(triad-under (two-bars 5) (* 3 turn) '(but ,sour ,c2 ,c4 ,(had 3) ,(once 3) ,c1)) 2) (,c4 2)))
 ; The first of them, for a page: nothing has been before.
 (op first-chords (sung turn sour) here
   (let none-yet '(chords (0 2) (0 2) (0 2) (0 2)))
-  (triads-to sung turn sour none-yet none-yet here))
+  (triads-to sung turn sour none-yet none-yet '() here))
 ; Of the seven triads the one that costs least: not to hold them costs most,
 ; then to be the first of `nots`, or the second.
 (op triad-under (two from nots) here (cheapest two from nots 1 1 999))
 (op cheapest (two from nots j best least) here
   (if (< 7 j) best (cheaper two from nots j best least (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here))))
 (op cheaper (two from nots j best least d) here
-  (let costs (+ (if (all-in two d 1) 0 64) (cost-of d nots)))
+  (let costs (+ (if (all-in two d 1) 0 512) (cost-of d nots)))
   (if (< costs least) (cheapest two from nots (+ j 1) d costs) (cheapest two from nots (+ j 1) best least)))
 (op cost-of (d nots) here
-  (eval '(+ 0 ,@(each k (count nots) (if (= d (eval (nth nots k) here)) (eval (nth '(some 32 16 8 4 2 1) k) here) 0))) here))
+  (eval '(+ 0 ,@(each k (count nots) (if (= d (eval (nth nots k) here)) (eval (nth '(some 256 128 64 32 16 8 4 2) k) here) 0))) here))
 (op chord-at (c k) here (eval (called (nth c (floor (/ (+ k 1) 2)))) here))
 ; ---- The other two guitars, written from the first ----
 ; The chord's next note under it.
