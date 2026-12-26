@@ -24,7 +24,7 @@ fn loud(notes: &[f32], secs: f32) -> f32 {
 }
 
 fn main() {
-    for n in 44..=84 {
+    for n in 21..=108 {
         println!("key {n}: {:.1} {:.1}", loud(&[n as f32], 2.0), loud(&[n as f32], 6.0));
     }
     for c in [
