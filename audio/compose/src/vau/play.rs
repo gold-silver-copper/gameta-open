@@ -2588,7 +2588,11 @@ fn played(
                 let bowed = matches!(
                     p.instrument,
                     Instrument::Sound(
-                        Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright | Sound::BowedLow
+                        Sound::Cello
+                            | Sound::Viola
+                            | Sound::Violin
+                            | Sound::Upright
+                            | Sound::BowedLow
                     )
                 );
                 match voices {
@@ -6022,52 +6026,50 @@ mod tests {
             out
         };
 
-        let mut phonk_plant: Option<(Song, PitchedByPart)> = None;
-        let mut drag_plant: Option<(Song, PitchedByPart)> = None;
-        for (genre, style, seed) in [
-            ("trap", "phonk", 93052u64),
-            ("trap", "phonk", 93063),
-            ("trap", "atlanta", 93046),
-            ("trap", "atlanta", 93048),
-            ("trap", "pluggnb", 93040),
-            ("trap", "pluggnb", 93042),
-            ("witch house", "drag", 93048),
-            ("witch house", "drag", 93055),
-            ("witch house", "drag", 93059),
-            ("living", "", 93046),
+        // Search for real swung songs in every swung family so dice changes
+        // cannot break seed selection.
+        for (genre, style, want) in [
+            ("trap", "phonk", 2usize),
+            ("trap", "atlanta", 2),
+            ("trap", "pluggnb", 2),
+            ("witch house", "drag", 2),
+            ("living", "", 1),
         ] {
-            let page = if style.is_empty() {
-                crate::vau::piece(genre, seed).unwrap().page
-            } else {
-                crate::vau::page_as(genre, style, seed).unwrap()
-            };
-            let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
-            assert!(
-                band_swings(&song),
-                "{genre}/{style} {seed} expected band_swings == true (swing={}, bpm={})",
-                song.swing,
-                song.bpm
-            );
-            let (sc, _) = score(&song).unwrap();
-            let pitched = collect_pitched(&song, &sc);
-            let f = check_swung_band(&song, &pitched);
-            assert!(f.odd.is_empty(), "{genre}/{style} {seed} odd: {:?}", f.odd);
-            assert!(f.end.is_empty(), "{genre}/{style} {seed} end: {:?}", f.end);
-            assert!(
-                f.slide.is_empty(),
-                "{genre}/{style} {seed} slide: {:?}",
-                f.slide
-            );
-            assert!(
-                f.overlap.is_empty(),
-                "{genre}/{style} {seed} overlap: {:?}",
-                f.overlap
-            );
-            if genre == "trap" && style == "phonk" && seed == 93052 {
-                phonk_plant = Some((song, pitched));
-            } else if genre == "witch house" && style == "drag" && seed == 93048 {
-                drag_plant = Some((song, pitched));
+            let mut found = 0usize;
+            for seed in 93040..93080u64 {
+                let page = if style.is_empty() {
+                    crate::vau::piece(genre, seed).unwrap().page
+                } else {
+                    crate::vau::page_as(genre, style, seed).unwrap()
+                };
+                let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+                if !band_swings(&song) {
+                    continue;
+                }
+                let (sc, _) = score(&song).unwrap();
+                let pitched = collect_pitched(&song, &sc);
+                let f = check_swung_band(&song, &pitched);
+                assert!(f.odd.is_empty(), "{genre}/{style} {seed} odd: {:?}", f.odd);
+                assert!(f.end.is_empty(), "{genre}/{style} {seed} end: {:?}", f.end);
+                assert!(
+                    f.slide.is_empty(),
+                    "{genre}/{style} {seed} slide: {:?}",
+                    f.slide
+                );
+                assert!(
+                    f.overlap.is_empty(),
+                    "{genre}/{style} {seed} overlap: {:?}",
+                    f.overlap
+                );
+                found += 1;
+                if found >= want {
+                    break;
+                }
             }
+            assert!(
+                found >= want,
+                "{genre}/{style}: expected at least {want} swung songs in 93040..93080, found {found}"
+            );
         }
 
         // Scope guard: tape-drum breakcore worlds (including breakcore/witch
@@ -6101,11 +6103,37 @@ mod tests {
             );
         }
 
-        // Plant 1: un-swing phonk 93052's lead on odd sixteenths (Version A flam) -> must fail Law 1.
-        let (p_song, p_pitched) = phonk_plant.expect("phonk 93052");
+        // All 4 planted faults on a fixed hand-written swung page (immune to
+        // dice changes): touching odd-sixteenth 808s and odd-sixteenth lead.
+        let plant_page = r#"(use "forms")
+(song t (bpm 118) (key d minor) (swing 60) (seed 1)
+  (players (kick tr808) (low808 808-zay) (lead dark-bell))
+  (section 2 full
+    (kick (loop (grid (kick "X--X----X--X----"))))
+    (low808 (loop (tune (1 3/4) (1 5/4) (1 3/4) (1 5/4))))
+    (lead (loop (tune (1 3/4) (2 3/4) (1 1) (5 3/2))))))"#;
+        let p_song = crate::vau::song("page", plant_page, crate::vau::shelf).unwrap();
+        assert!(band_swings(&p_song), "plant page must swing");
+        let (p_sc, _) = score(&p_song).unwrap();
+        let p_pitched = collect_pitched(&p_song, &p_sc);
+        let p_ok = check_swung_band(&p_song, &p_pitched);
+        assert!(
+            p_ok.odd.is_empty()
+                && p_ok.end.is_empty()
+                && p_ok.slide.is_empty()
+                && p_ok.overlap.is_empty(),
+            "plant page failed: odd={:?} end={:?} slide={:?} ov={:?}",
+            p_ok.odd,
+            p_ok.end,
+            p_ok.slide,
+            p_ok.overlap
+        );
+        let ms_per_bar = 240_000.0 / f64::from(p_song.bpm);
+
+        // Plant 1: un-swing lead on odd sixteenths (Version A flam) -> must fail Law 1.
         {
             let mut bad = p_pitched.clone();
-            let lead = bad.get_mut("lead").expect("phonk lead");
+            let lead = bad.get_mut("lead").expect("plant lead");
             let mut moved = 0usize;
             for (at, _) in lead.iter_mut() {
                 let sf = (*at * 16.0).floor() as i64;
@@ -6114,22 +6142,21 @@ mod tests {
                     moved += 1;
                 }
             }
-            assert!(moved > 0, "phonk 93052 must have swung odd lead notes");
+            assert!(moved > 0, "plant page must have swung odd lead notes");
             assert!(
                 !check_swung_band(&p_song, &bad).odd.is_empty(),
-                "planted un-swung phonk lead was missed"
+                "planted un-swung lead was missed"
             );
         }
 
         // Plant 2 & 4: push a swung odd note's length past the next even place -> must fail Laws 2 & 4.
         {
             let mut bad = p_pitched.clone();
-            let ms_per_bar = 240_000.0 / f64::from(p_song.bpm);
-            let low = bad.get_mut("low808").expect("phonk low808");
+            let low = bad.get_mut("low808").expect("plant low808");
             let target = low
                 .iter_mut()
                 .find(|(at, _)| ((*at * 16.0).floor() as i64).rem_euclid(2) == 1)
-                .expect("odd low808 note in phonk 93052");
+                .expect("odd low808 note on plant page");
             target.1 += 28.0 / ms_per_bar;
             let f = check_swung_band(&p_song, &bad);
             assert!(
@@ -6139,12 +6166,10 @@ mod tests {
             assert!(!f.overlap.is_empty(), "planted note overlap was missed");
         }
 
-        // Plant 3: shorten the note before a swung odd-sixteenth slide in drag 93048 -> must fail Law 3.
-        let (d_song, d_pitched) = drag_plant.expect("drag 93048");
+        // Plant 3: shorten the note before a swung odd-sixteenth touch/slide -> must fail Law 3.
         {
-            let mut bad = d_pitched.clone();
-            let ms_per_bar = 240_000.0 / f64::from(d_song.bpm);
-            let low = bad.get_mut("low808").expect("drag low808");
+            let mut bad = p_pitched;
+            let low = bad.get_mut("low808").expect("plant low808");
             low.sort_by(|a, b| a.0.total_cmp(&b.0));
             let mut mutated = false;
             for i in 0..low.len().saturating_sub(1) {
@@ -6157,10 +6182,10 @@ mod tests {
                     break;
                 }
             }
-            assert!(mutated, "expected a touching odd-16th slide in drag 93048");
+            assert!(mutated, "expected a touching odd-16th pair on plant page");
             assert!(
-                !check_swung_band(&d_song, &bad).slide.is_empty(),
-                "planted broken slide seam in drag 93048 was missed"
+                !check_swung_band(&p_song, &bad).slide.is_empty(),
+                "planted broken touch/slide seam was missed"
             );
         }
     }
