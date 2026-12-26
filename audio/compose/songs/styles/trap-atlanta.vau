@@ -9,9 +9,9 @@
 ; (One in three is slow: there the 808 weighs most.)
 (op a-tempo () here (+ (between 0 8) (pick 114 124 130)))
 (op a-swing () here (pick 51 52 53 54))
-(op a-mode () here (pick 'phrygian 'locrian 'phrygian 'harmonic 'minor))
 ; (Not c: a semitone under it is the b above.)
-(op a-key () here '(key ,(pick 'c# 'd 'eb 'e 'f) ,(a-mode)))
+(op a-mode () here (pick 'phrygian 'locrian 'phrygian 'harmonic 'minor))
+(op a-key (mode) here '(key ,(pick 'c# 'd 'eb 'e 'f) ,mode))
 ; ---- The hook: a bar, an answer to it, the two again, one peak, and home ----
 ; Few notes and long ones, by semitones where the mode has them: one to two,
 ; five to six; and from two to five, or two to six, the tritone.
@@ -67,6 +67,7 @@
     (toll gong (level ,(between -2 1)) (room -6))))
 ; ---- The song ----
 (op whole-song () here
+  (let mode (a-mode))
   (let bpm (a-tempo))
   (let the-hook (a-hook))
   (let turn (between 1 6))
@@ -86,6 +87,7 @@
   (let first-thing (the-switch seven-things from by 0))
   (let second-thing (the-switch seven-things from by 1))
   (let third-thing (the-switch seven-things from by 2))
+  (let the-way (eval '(chorded ,the-hook ,turn ,mode ,mark 0) here))
   (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite way sunken)))
   (let bed (pick '(held (loop (low way))) '(keys (loop comping))))
   '(page
@@ -94,8 +96,8 @@
     (use "trapping")
     (phrase motif ,the-hook)
     (phrase theme motif)
-    (phrase reply ,(eval '(answering ,the-hook 0) here))
-    (phrase way ,(eval '(chorded ,the-hook ,turn ,mark 0) here))
+    (phrase reply ,(eval '(answering ,the-hook ,the-way 0) here))
+    (phrase way ,the-way)
     (phrase low-line ,(a-low-line))
     (phrase deep (low (low (low low-line))))
     (phrase feet (grid (kick (struck-by low-line))))
@@ -121,7 +123,7 @@
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
-      ,(a-key)
+      ,(a-key mode)
       (swing ,(a-swing))
       (seed ,(between 1 9999))
       (hall ,(pick 3.4 4.5 5.5) 1.2)
@@ -142,49 +144,49 @@
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by other))
           drop
-          ,@(it-becomes '(e ,(new-ends)) turn mark)
-          (rewrite reply (answering theme))
+          ,@(it-becomes '(e ,(new-ends)) turn mode mark)
+          (rewrite reply (answering theme way))
           air
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@all-of-it-sinks
           ,@second-thing
-          (rewrite reply (answering theme) sunken)
+          (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 6))
           climb
-          ,@(it-comes-home turn mark))
+          ,@(it-comes-home turn mode mark))
         ; (The air first, and the hook out of it.)
         '(s
-          ,@(it-becomes '(e ,(new-ends)) turn mark)
-          (rewrite reply (answering theme))
+          ,@(it-becomes '(e ,(new-ends)) turn mode mark)
+          (rewrite reply (answering theme way))
           air
           climb
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@all-of-it-sinks
           ,@second-thing
-          (rewrite reply (answering theme) sunken)
+          (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 6))
           climb
-          ,@(it-comes-home turn mark))
+          ,@(it-comes-home turn mode mark))
         ; (Far off in the air, and home for twice as long.)
         '(s
-          ,@(it-becomes '(e ,(new-ends)) turn mark)
+          ,@(it-becomes '(e ,(new-ends)) turn mode mark)
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by other))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@all-of-it-sinks
-          (rewrite reply (answering theme) sunken)
+          (rewrite reply (answering theme way) sunken)
           air
           (rewrite tick (ratchet 4 6))
           climb
-          ,@(it-comes-home turn mark)
+          ,@(it-comes-home turn mode mark)
           ,@second-thing
           (rewrite drop (hotter 0.08) (joined-by ,bed))
           drop))

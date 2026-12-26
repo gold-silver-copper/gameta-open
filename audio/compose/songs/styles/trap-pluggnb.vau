@@ -7,8 +7,8 @@
 ; plain thing changes, another in each song; and in the end the tune loses its
 ; top, and all of it sinks a semitone before it comes home.
 (op a-tempo () here (between 105 118))
-(op a-key () here
-  '(key ,(pick 'c# 'd 'eb 'e 'f) ,(pick 'phrygian 'minor 'harmonic 'harmonic 'phrygian)))
+(op a-mode () here (pick 'phrygian 'minor 'harmonic 'harmonic 'phrygian))
+(op a-key (mode) here '(key ,(pick 'c# 'd 'eb 'e 'f) ,mode))
 ; ---- The tune: as a choir would have it, and lean ----
 ; (Mostly it is silent for the second half of a bar: there the 808 falls.)
 (op a-call () here
@@ -65,6 +65,7 @@
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -5 -2)) (echo ,(between -16 -10)))
     (toll gong (level ,(between -1 2)) (room -2))))
 (op whole-song () here
+  (let mode (a-mode))
   (let bpm (a-tempo))
   (let the-tune (a-long-tune))
   (let turn (between 1 3))
@@ -75,6 +76,7 @@
   (let turn-three (+ turn 3))
   (let plush '(keys (loop laid)))
   (let bed '(held (moving 0.5 (loop (low way)))))
+  (let the-way (eval '(chorded ,the-tune ,turn ,mode ,mark 0) here))
   (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite way sunken)))
   ; What a drop has that the one before had not.
   (let seven-things '(all
@@ -97,8 +99,8 @@
     (use "trapping")
     (phrase motif ,the-tune)
     (phrase theme motif)
-    (phrase reply ,(eval '(answering ,the-tune 0) here))
-    (phrase way ,(eval '(chorded ,the-tune ,turn ,mark 0) here))
+    (phrase reply ,(eval '(answering ,the-tune ,the-way 0) here))
+    (phrase way ,the-way)
     ; Where the keys lay the chord.
     (phrase laid (pulse (join "X---" ,(pick "----" "--x-") ,(pick "--x-" "----") "----") (low way)))
     (phrase low-line ,(a-low-line))
@@ -120,7 +122,7 @@
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
-      ,(a-key)
+      ,(a-key mode)
       (swing ,(pick 53 54 55 56))
       (seed ,(between 1 9999))
       (hall ,(pick 5 6 7) ,(pick 1.6 2))
@@ -138,49 +140,49 @@
       ,@(pick
         ; (The tune comes in on new chords; dreams on others; goes far off.)
         '(s
-          ,@(it-becomes '(e ,(new-ends)) turn-two mark)
+          ,@(it-becomes '(e ,(new-ends)) turn-two mode mark)
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by keys))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(other-ends)) turn-three mark)
+          ,@(it-becomes '(e (back-to motif) ,(other-ends)) turn-three mode mark)
           dreaming
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@all-of-it-sinks
           ,@second-thing
-          (rewrite reply (answering theme) sunken)
+          (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by ,plush) (joined-by (other (loop (low reply)))))
           drop
           climb)
         ; (A dream first.)
         '(s
-          ,@(it-becomes '(e ,(new-ends)) turn-two mark)
+          ,@(it-becomes '(e ,(new-ends)) turn-two mode mark)
           dreaming
           climb
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by held))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn-three mark)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn-three mode mark)
           ,@all-of-it-sinks
           ,@second-thing
-          (rewrite reply (answering theme) sunken)
+          (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))))
           drop
           climb)
         ; (Three times the same tune, on three ways of chords.)
         '(s
-          ,@(it-becomes '(e ,(new-ends)) turn-two mark)
+          ,@(it-becomes '(e ,(new-ends)) turn-two mode mark)
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by held))
           drop
           ,@second-thing
-          (rewrite reply (answering theme))
+          (rewrite reply (answering theme way))
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))) (left-by keys))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@all-of-it-sinks
           dreaming
           climb))
-      ,@(it-comes-home turn mark)
+      ,@(it-comes-home turn mode mark)
       ,@third-thing
       (rewrite claps (in-bar 8 (snared ,(pick "--------X---x-x-" "--------X--x--x-" "------x-X-----x-"))))
       (rewrite drop the-finale (joined-by (lead (loop (low (free theme))))) (joined-by (other (loop (low reply)))) (joined-by ,plush) (joined-by ,bed))
