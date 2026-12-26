@@ -302,3 +302,16 @@ fn the_engine_plays_every_style() {
     let vast = super::piece_of("witch house", 0, vast);
     assert!(vast.is_err() || sounds_at_all(&vast.unwrap().score).is_some());
 }
+
+fn law_scan(style: &str, from: u64) {
+    for n in from..from + 100 {
+        let p = styled("witch house", style, n).unwrap();
+        println!("SLIDES {style} {n} {}", it_slides(&p).unwrap_or_else(|| "ok".into()));
+    }
+    panic!("counted (a test that passes says nothing)");
+}
+macro_rules! law_scans { ($($n:ident: $s:literal $f:literal,)*) => { $(#[test] fn $n() { law_scan($s, $f); })* } }
+law_scans! {
+    lawscan_c1: "chapel" 93000, lawscan_c2: "chapel" 93100, lawscan_c3: "chapel" 93200,
+    lawscan_d1: "drag" 93000, lawscan_d2: "drag" 93100, lawscan_d3: "drag" 93200,
+}
