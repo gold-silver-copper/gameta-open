@@ -40,8 +40,8 @@
 ; One that is haunted: in so many of its bars, or more, it creeps by a semitone,
 ; and it never says a bar three times running; else another is looked for.
 (op a-haunted-hook (mode least left) here
-  (let made (a-full-hook 6))
-  (if (+ (< left 1) (* (< (- least 1) (creeping made 1 mode here)) (= (thrice made 1 here) 0))) made (a-haunted-hook mode least (- left 1))))
+  (let made (a-hook))
+  (if (if (+ (< left 1) (* (< (- least 1) (creeping made 1 mode here)) (= (thrice made 1 here) 0))) (if (< left 1) 1 (- 1 (thin made here))) 0) made (a-haunted-hook mode least (- left 1))))
 ; (And one that is not thin.)
 (op a-full-hook (left) here
   (let made (a-hook))
@@ -94,13 +94,11 @@
 ; answered more fully.
 ; (A page that asks for the same chords each time has a name for the asking.)
 (op chords-by (turn mode mark) here (if (+ (is mark 'plain) (is mark 'seven)) '(chorded theme ,turn ,mode ,mark) mark))
-; (Held twice as long it is meant to stand still.)
-(op moving-still (hows) here (if (is (nth hows (count hows)) 'augmented) '(e) '(e kept-moving)))
 (op it-becomes (hows turn mode mark) here
   (if (is mark 'seven)
     ; (Where its chords would be what they were, they are without their sevenths.)
-    '(l (rewrite theme ,@hows ,@(moving-still hows)) (rewrite way (anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain))))
-    '(l (rewrite theme ,@hows ,@(moving-still hows)) (rewrite way ,(chords-by turn mode mark)))))
+    '(l (rewrite theme ,@hows) (rewrite way (anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain))))
+    '(l (rewrite theme ,@hows) (rewrite way ,(chords-by turn mode mark)))))
 ; The same, and all of it a semitone down.
 (op it-sinks (hows turn mode mark) here
   '(l (rewrite theme ,@hows kept-moving sunken) (rewrite way ,(chords-by turn mode mark) sunken)))
