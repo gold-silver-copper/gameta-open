@@ -169,6 +169,9 @@ pub struct Bass808 {
     struck: f32,
     rise: f32,
     stop: f32,
+    /// The pitch (MIDI) and the ring the circuit is tuned to now: worked out
+    /// again only where one of them has moved.
+    tuned: (f32, f32),
     /// The ring as it last was, and one struck over: what is left of it.
     last: [f32; 2],
     left: [f32; 2],
@@ -222,6 +225,7 @@ impl Bass808 {
             struck: 0.0,
             rise: coef(rate, REOPENED),
             stop: 1.0,
+            tuned: (f32::NAN, f32::NAN),
             last: [0.0; 2],
             left: [0.0; 2],
             left_by: (-1.0 / (LET_DOWN * rate)).exp(),
@@ -288,7 +292,7 @@ impl Bass808 {
         (self.amp, self.amp_to, self.struck) = (vel, vel, vel);
         self.drum.still();
         if age == 0 {
-            self.drum.tune(self.hz(), self.tone.ring);
+            self.tune();
             self.drum.fire(height, self.tone.punch, self.tone.sigh);
         } else {
             let seconds = age as f32 / self.rate;
@@ -339,8 +343,15 @@ impl Bass808 {
         self.asked.is_none() && self.amp_to == 0.0 && self.amp < 1e-6
     }
 
-    fn hz(&self) -> f32 {
-        crate::hz(self.to + self.way + self.pushed.value() + self.drop + self.off)
+    /// The circuit tuned to where the note is now.
+    fn tune(&mut self) {
+        let midi = self.to + self.way + self.pushed.value() + self.drop + self.off;
+        let to = (midi, self.tone.ring);
+        // (Bit for bit: a still note is tuned once, a moving one every sample.)
+        if to.0.to_bits() != self.tuned.0.to_bits() || to.1.to_bits() != self.tuned.1.to_bits() {
+            self.tuned = to;
+            self.drum.tune(crate::hz(midi), to.1);
+        }
     }
 
     pub fn run(&mut self) -> f32 {
@@ -351,7 +362,7 @@ impl Bass808 {
         self.way = fallen(self.way, self.slide);
         self.pushed.next(self.push);
         self.drop *= self.drop_by;
-        self.drum.tune(self.hz(), t.ring);
+        self.tune();
         if self.amp_to < self.amp {
             self.amp += self.stop * (self.amp_to - self.amp);
         } else {
@@ -369,7 +380,11 @@ impl Bass808 {
         let x = x + self.left[0];
 
         // The clip.
-        let high = x.hypot(quarter);
+        let high = if t.hold > 0.0 || t.octave > 0.0 {
+            x.hypot(quarter)
+        } else {
+            0.0
+        };
         let up = if t.hold > 0.0 {
             high.max(HELD_FROM).powf(-t.hold)
         } else {
@@ -392,3 +407,44 @@ impl Bass808 {
     }
 }
 crate::restore_copy!(Bass808);
+
+#[cfg(test)]
+mod still_tests {
+    use super::*;
+
+    /// Tuned only where its pitch moves, it is the same to the last bit as one
+    /// tuned anew every sample: held, slid, bent, struck over and let go.
+    #[test]
+    fn tuning_only_what_moves_changes_no_sample() {
+        for (ring, drop, hold) in [(8.0, 0.0, 0.0), (22.0, 9.0, 0.35), (2.0, 12.0, 1.0)] {
+            let tone = Tone808 {
+                ring,
+                drop,
+                hold,
+                drive: 20.0,
+                ..Tone808::PLAIN
+            };
+            let mut a = Bass808::new(48_000.0, tone, 3);
+            let mut b = a;
+            let mut spared = 0;
+            for k in 0..240_000u32 {
+                for bass in [&mut a, &mut b] {
+                    match k {
+                        0 | 150_000 => bass.note(31.0, 0.9, 0),
+                        96_000 => bass.slide(43.0, 0.9),
+                        170_000..=175_000 => bass.push((k - 170_000) as f32 * -0.001),
+                        180_000 => bass.set(Tone808 { ring: 5.0, ..tone }),
+                        220_000 => bass.release(),
+                        _ => {}
+                    }
+                }
+                b.tuned = (f32::NAN, f32::NAN);
+                let was = a.tuned;
+                let (x, y) = (a.run(), b.run());
+                assert_eq!(x.to_bits(), y.to_bits(), "sample {k}: {x} for {y}");
+                spared += u32::from(was == a.tuned);
+            }
+            assert!(spared > 100_000, "tuned anew but for {spared} samples");
+        }
+    }
+}
