@@ -977,7 +977,7 @@ fn reference() -> f64 {
 /// The page's players as it hires them.
 fn built_players(page: &str) -> String {
     let from = page.find("(players").map_or("", |i| &page[i..]);
-    let line: String = from.chars().take(260).collect();
+    let line: String = from.chars().take(2000).collect();
     line.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -1246,12 +1246,43 @@ fn cmd_thall(names: &[String]) {
     }
 }
 
+/// `costs`: each instrument alone, struck and held: its block's cost.
+fn cmd_costs() {
+    let mut names = vau::play::instruments();
+    names.sort();
+    names.dedup();
+    let machine = reference();
+    println!("machine {machine:.0}");
+    for name in &names {
+        let try_it = |part: &str| -> Option<CostMetrics> {
+            let t = format!(
+                "(song t (bpm 90) (key d minor) (players (it {name})) (section 3 full (it {part})))"
+            );
+            let song = vau::song("t", &t, |_| None).ok()?;
+            let score = vau::play::score(&song).ok()?.0;
+            let built = lower(&score).ok()?;
+            let (x, cost) = render_timed(&built, 8 * RATE as usize).ok()?;
+            x.iter().any(|v| v.abs() > 1e-5).then_some(cost)
+        };
+        let cost = try_it("(tune (1 1/2) (3 1/2) (5 1/2) (1 1/2) (4 1) (6 1) (5 1/4) (3 1/4) (1 1/4) (2 1/4) (1 3))")
+            .or_else(|| try_it("(grid (kick \"X---X---X-X-X---\") (snare \"----X-------X---\") (hats \"xxxxxxxxxxxxxxxx\") (crash \"X-------X-------\"))"));
+        match cost {
+            Some(c) => println!(
+                "COSTS {name} mean {:.1} p99 {:.1} max {:.1}",
+                c.mean_us, c.p99_us, c.max_us
+            ),
+            None => println!("COSTS {name} silent"),
+        }
+    }
+}
+
 fn main() {
     println!("REFERENCE: {:.1} us", reference());
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("songs") => return cmd_songs(&args[1..]),
         Some("near") => return cmd_near(),
+        Some("costs") => return cmd_costs(),
         Some("thall") => return cmd_thall(&args[1..]),
         _ => {}
     }
