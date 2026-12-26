@@ -96,8 +96,16 @@
     (rewrite grief (cooler 0.06) (joined-by (drums (loop beat))) (joined-by ,bowed) (joined-by (at 5 (rewrite beat (forgets snare) (played-by kick heavy)))))))
   (let fingered '(rewrite fingers restrung))
   (let bed (pick '(l) padded '(l (upper (loop ,figure)))))
-  ; (A bar of three is short enough.)
-  (let briefly (if (< meter 1) '(l) (pick '(l) '(l shorter))))
+  ; Which of six ways it goes; and what is said shorter in it, and what longer.
+  (let k (pick 1 2 3 4 5 6))
+  (let lament-cut (pick '(l) '(l (rewrite lament shorter))))
+  (let hollow-cut (if (= k 3) '(l) (pick '(l) '(l (rewrite hollow shorter)))))
+  (let hollow-short (count hollow-cut))
+  (let returns (if (+ (= k 2) (= k 5)) (pick '(l) '(l longer (joined-by (at 9 (rewrite line (back-to theme) (beneath way)))))) '(l)))
+  (let opens (if (* (< meter 1) (- 1 (= k 3))) (pick 4 8) 4))
+  ; (What is forgotten next is past the fourth bar: not in a short one, the last.)
+  (let sinking-last (if hollow-short sinking sinking-on))
+  (let quietly '(l ,(struck-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars)) ,@lament-cut))
   ; (Its chords may stop short of home: they get there as it leaves.)
   (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
   '(page
@@ -135,56 +143,87 @@
       ,(a-band howler)
       ,@(pick
         '(l (section 4 open ,(warmth 0.29) (over way) (upper (loop ,figure)) ,@padded))
-        '(l (section 4 open ,(warmth 0.31) (over way) ,bowed ,@(pick '(l) '(l (upper (loop ,figure))) padded)))
-        '(l (section 4 open ,(warmth 0.27) (over way) (guitars (loop sung))))
-        '(l (section 4 open ,(warmth 0.7) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))))
-      ,@(pick
+        '(l (section ,opens open ,(warmth 0.31) (over way) ,bowed ,@(pick '(l) '(l (upper (loop ,figure))) padded)))
+        '(l (section ,opens open ,(warmth 0.27) (over way) (guitars (loop sung))))
+        '(l (section ,opens open ,(warmth 0.7) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))))
+      ,@(nth '(ways
         ; Three falls, each from lower, and a clean guitar between them.
-        '(l
+        (l
           lament
           ,@sinking ,(struck-by 'treading 'halving)
           grief
-          ,@sinking-on ,fingered
+          ,@sinking-on ,fingered ,@hollow-cut
           hollow
-          ,@sinking-on ,(struck-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars) ,@briefly)
+          ,@sinking-on ,@quietly
           lament
           ,@sinking-on ,@faded
           grief)
         ; It storms at once, and is left with less each time.
-        '(l
+        (l
           ,(struck-by 'treading 'halving)
           grief
-          ,@sinking ,(struck-by 'heavy 'halving)
+          ,@sinking ,(struck-by 'heavy 'halving) ,@lament-cut
           lament
           ,@sinking-on ,@faded
           grief
-          ; (What is forgotten next is past the fourth bar: not in a short one.)
-          ,@(if (< 0 (count briefly)) '(l ,@sinking (rewrite hollow ,@briefly)) sinking-on) ,fingered
+          ,@sinking-last ,fingered ,@hollow-cut
           hollow)
         ; The tune alone, then the wall; and down.
-        '(l
+        (l
           hollow
-          ,@sinking
-          ,@(if (< 0 (count briefly)) '(l (rewrite lament ,@briefly)) '(l))
+          ,@sinking ,@lament-cut
           lament
           ,(struck-by 'treading 'blasted) ,@sinking-on
           grief
           (rewrite loss further) ,falling
           (section 8 still ,(warmth 0.28) (over way) (guitars (loop sung)))
           ,@sinking-on ,@faded
-          grief))
+          grief)
+        ; Two storms with a place between them where there is none, and a third
+        ; that has forgotten how.
+        (l
+          ,(struck-by 'treading 'halving)
+          grief
+          ,@sinking ,fingered ,@hollow-cut
+          hollow
+          ,@sinking-on ,(struck-by 'treading 'blasted)
+          grief
+          ,@sinking-on ,(struck-by 'heavy 'halving) ,@lament-cut
+          lament
+          ,@sinking-on ,@faded
+          grief)
+        ; It is forgotten in the middle of the storm, which goes on without it.
+        (l
+          lament
+          ,@sinking ,(struck-by 'treading 'blasted)
+          grief
+          ,@sinking-on ,@faded
+          grief
+          ,@sinking-last ,fingered ,@hollow-cut
+          hollow)
+        ; Quiet for long; one storm; quieter still.
+        (l
+          lament
+          ,@sinking ,fingered ,@hollow-cut
+          hollow
+          ,@sinking-on ,(struck-by 'treading 'halving)
+          grief
+          ,@sinking-on ,@quietly
+          lament
+          ,@sinking-on ,@faded
+          grief)) k)
       ; What is left of it, and next to nobody; then all of it at once, the
       ; deepest: every note, every stroke, and a wall at either side.
       (rewrite theme hollowed)
       ,@(pick '(l ,refit ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop ,figure)) ,bowed))
              '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
              '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.33) (over way) (drums (loop beat)) (guitars (loop sung)))))
-      (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(pick 'beneath 'countering) way))
+      (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(if (count returns) 'countering (pick 'beneath 'countering)) way))
       (rewrite sung an-octave-down) (rewrite wrist as-written) (rewrite beat as-written) ,(struck-by 'treading 'blasted)
-      (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,bowed))
+      (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,bowed) ,@returns)
       grief
       ,@(pick
         '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) ,@(if (< 0 (count padded)) '(l (held (leave 4 (loop (low way))))) '(l))))
         '(l (section 8 close ,(warmth 0.26) (over ,(brought-home at-first)) (bow (leave 4 (loop (far ,howl-says))))))
-        '(l ,fingered ,@(if (< 0 (count briefly)) '(l (rewrite way homeward)) homing) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
+        '(l ,fingered ,@(if hollow-short '(l (rewrite way homeward)) homing) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
         '(l ,@homing ,(struck-by 'heavy 'swaying) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (guitars (leave 4 (loop sung))) (bass (leave 4 (loop low-end)))))))))
