@@ -241,6 +241,25 @@ fn main() {
                     }
                     continue;
                 }
+                if let Some(rest) = spec.strip_prefix("STYLED:") {
+                    let sp: Vec<&str> = rest.split(':').collect();
+                    if sp.len() >= 3 {
+                        let genre = sp[0].replace('_', " ");
+                        let style = sp[1];
+                        let nums: Vec<u64> = sp[2]
+                            .split(',')
+                            .filter_map(|s| s.parse::<u64>().ok())
+                            .collect();
+                        println!("Styled {genre}/{style}: {nums:?}");
+                        for n in nums {
+                            match compose::vau::styled(&genre, style, n) {
+                                Ok(p) => print_piece(&p, style),
+                                Err(e) => println!("==== SONG {genre}/{style} {n} REFUSED: {e}"),
+                            }
+                        }
+                    }
+                    continue;
+                }
                 let parts: Vec<&str> = spec.split(':').collect();
                 if parts.len() < 3 {
                     println!("bad batch spec: {spec}");

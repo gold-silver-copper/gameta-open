@@ -1,24 +1,21 @@
 (use "forms")
 (phrase way (chords (1 4 open) (2 2 open) (1 2 open)))
 (phrase theme (seq (tune (5 3) (6 1)) (tune (5 2) (3 2)) (tune (5 3) (6 1)) (tune (4 1) (2 1) (1 2))))
+(phrase shadow theme)
 (phrase picking (join "X..X.." "X..X.." "X.XX."))
 (phrase riff (free (pulse picking (low (low way)))))
 (phrase stomp (grid (kick (kicked picking 8)) (snare "--------X-------") (china "X---X---X---X---")))
-(phrase pit
-  (section 8 full 0.8 (over way) (drums (loop stomp)) (guitars (loop riff)) (bass (loop (roots (low riff))))
-    (at 5 (rewrite picking turned-round))))
-(phrase air (section 8 quiet 0.4 (over way) (held (loop (low way))) (lead (loop theme))))
+(phrase guests (then (lead (loop (free theme))) (held (loop (low way))) (upper (loop (free theme)))))
+(phrase pit (section 8 full 0.8 (over way) (drums (loop stomp)) (guitars (loop riff)) (bass (loop (roots (low riff))))))
+(phrase air (section 8 quiet 0.4 (over way) (held (loop (low way))) (lead (loop (free theme)))))
 (song iron-tide
   (bpm 100) (key c# phrygian) (seed 80120) (hall 2.8 1.2) (press 3.5 0.25) (world (varied 0.5) (loose 0.2) (moving 0.4))
   (players (drums tight-kit (level 9) (feet 2) (room -18)) (guitars thall (level 5) (room -26)) (bass bassgtr (level 11))
-    (lead lead-guitar (level 3) (room -9) (echo -15)) (held dark-choir (level -3) (room -6)))
+    (lead lead-guitar (level 3) (room -9) (echo -15)) (upper violin (level 1) (pan 0.18) (room -8)) (held dark-choir (level -3) (room -6)))
   air
   (until 125 seconds pit
-    (rewrite picking (said-twice 2))
-    (rewrite pit (joined-by (lead (loop (high theme)))) (hotter-with-time 0.82 0.95))
-    pit
-    (rewrite theme (in-bar 2 mirrored) (in-bar 4 crowned))
-    air
-    (rewrite picking (without 1)))
-  (rewrite theme as-written) (rewrite picking as-written) (rewrite pit the-finale)
-  pit (rewrite air (as-a close) (cooler 0.15)) air)
+    (rewrite picking (and-a "X.X.")) (rewrite pit (welcoming guests) (hotter-with-time 0.82 0.95)) (rewrite guests turned-round)
+    pit (rewrite theme (in-bar 2 (moved 2)) (in-bar 4 crowned)) air (rewrite picking turned-round) (rewrite theme (in-bar 3 (moved 1))))
+  (rewrite shadow (back-to theme)) (rewrite theme as-written) (rewrite picking as-written)
+  (rewrite pit the-finale (joined-by (lead (loop (free theme)))) (joined-by (upper (loop (free shadow)))))
+  pit (rewrite way homeward) (rewrite air (as-a close) (cooler 0.15) let-go) air)

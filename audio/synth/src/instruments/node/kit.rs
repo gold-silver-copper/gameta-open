@@ -40,9 +40,9 @@
 //! and the snare to buses of their own, the hats wide, the cymbals into a
 //! room.
 
+use crate::fx::desk::{Desk, Pump, Strip, Track};
 use crate::instruments::storm::{self, GROUPS, Group, Hit, Trims};
 use crate::instruments::storm::{KETTLE, TOMS};
-use crate::fx::desk::{Desk, Pump, Strip, Track};
 use crate::song::{
     Activity, Class, Db, Node, NodeRef, Occurrence, Prepare, Run, Semitones, Shape, SongBuilder,
     What,
@@ -213,6 +213,8 @@ pub enum KitSound {
     TightBeaten,
     Tr808,
     Tr909,
+    LowClap,
+    DullHat,
 }
 
 impl KitSound {
@@ -234,6 +236,8 @@ impl KitSound {
             KitSound::TightBeaten => storm::Kit::tight_beaten(rate, seed),
             KitSound::Tr808 => storm::Kit::tr808(rate, seed),
             KitSound::Tr909 => storm::Kit::tr909(rate, seed),
+            KitSound::LowClap => storm::Kit::low_clap(rate, seed),
+            KitSound::DullHat => storm::Kit::dull_hat(rate, seed),
         }
     }
 }
@@ -268,6 +272,18 @@ pub const TR909: KitPreset = KitPreset {
     name: "909",
     says: "the 909's circuits: a swept punchy kick, a dry snare",
     sound: KitSound::Tr909,
+};
+
+pub const LOW_CLAP: KitPreset = KitPreset {
+    name: "low clap",
+    says: "a dark low-pitched 808 clap and snare: thick mid body, no harsh fizz",
+    sound: KitSound::LowClap,
+};
+
+pub const DULL_HAT: KitPreset = KitPreset {
+    name: "dull hat",
+    says: "a muted dark hi-hat plate: low shimmer, short tight decay, no sizzle",
+    sound: KitSound::DullHat,
 };
 
 pub const PRESETS: &[KitPreset] = &[STAGE, TIGHT, TR808, TR909];
