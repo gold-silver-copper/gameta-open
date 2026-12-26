@@ -363,7 +363,7 @@ impl<K: Kind> Bench<K> {
         frames: usize,
         skip: bool,
         slice: usize,
-        each: &mut dyn FnMut(u64, &dyn Node),
+        each: &mut dyn FnMut(u64, &dyn crate::song::Node),
     ) -> Heard {
         let slice = slice.clamp(1, Q);
         let outs = usize::from(self.recipe.shape().audio_out);
