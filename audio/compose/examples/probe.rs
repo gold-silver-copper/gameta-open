@@ -969,6 +969,28 @@ fn cmd_struck() {
         std::fs::write(&file, text).expect("write page");
         cmd_page(&file, Some(&format!("{voice}.wav")));
     }
+    // Two or three of the new words at work on each, alone in a room.
+    for (voice, turns) in [
+        (
+            "bell",
+            "(section 4 open 0.2 (it (shaped (hammer 4) (shape 0.25 1 2.5 6) (tune (1 4) (5 4) (1 4) (5 4)))))
+  (section 4 open 0.2 (it (shaped (strike-place 4) (shape 0 0.5 1 0) (shaped (damp 1) (shape - - - (0 0.6)) (tune (1 4) (5 4) (1 4) (5 4))))))",
+        ),
+        (
+            "bowl",
+            "(section 4 open 0.2 (it (shaped (hammer 4) (shape 0.5 1 3 6) (tune (1 4) (5 4) (1 4) (5 4)))))
+  (section 4 open 0.2 (it (shaped (bow 1) (shape 0.8) (shaped (water 4) (shape 0 (0 1) (1 0.4) 0) (tune (1 8) (5 8))))))",
+        ),
+    ] {
+        let text = format!(
+            "(song t (bpm 84) (key g dorian) (seed 67) (hall 4.5 1.6)
+  (players (it {voice} (level 0) (room -6)))
+  {turns})"
+        );
+        let file = format!("{voice}-turned.vau");
+        std::fs::write(&file, text).expect("write page");
+        cmd_page(&file, Some(&format!("{voice}-turned.wav")));
+    }
     cmd_page("../audio/compose/songs/hand/the-toll-road.vau", None);
     cmd_song("dungeon synth", "crypt", 93040, None);
     cmd_song("dungeon synth", "procession", 93041, None);
