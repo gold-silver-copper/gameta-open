@@ -1,7 +1,6 @@
 //! Laws of the page, the view and the radio.
 
 mod flash;
-mod followed;
 mod living;
 
 use crate::band::{Selection, Tune};
@@ -510,8 +509,8 @@ fn the_page_is_laid_out_at_every_size_through_the_song() {
                     .collect();
                 assert_eq!(picks, Selection::all().collect::<Vec<_>>());
                 assert!(view.hits().iter().any(|(_, a)| *a == Act::Next));
-                let below = view.body.height - view.pinned_height();
-                let room = (view.rows().len()).saturating_sub(usize::from(below) * 3 / 4);
+                let room =
+                    (view.rows().len()).saturating_sub(usize::from(view.body.height) * 3 / 4);
                 assert!(view.top() <= room, "{genre} {size:?}: past the end");
             }
         }
@@ -2196,8 +2195,7 @@ fn scroll_stays_put_at_song_tail_when_nothing_is_lit() {
         view.listen(1.0 / 60.0);
     }
     let after = view.top();
-    let below = view.body.height - view.pinned_height();
-    let most = (view.rows().len() as f64 - f64::from(below) * 0.75).max(0.0);
+    let most = (view.rows().len() as f64 - f64::from(view.body.height) * 0.75).max(0.0);
     let expected = (before as f64).min(most);
     assert!(
         (after as f64 - expected).abs() <= 1.5,

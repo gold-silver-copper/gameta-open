@@ -20,7 +20,7 @@ work.workspace = true
 cpal = { workspace = true, features = ["wasm-bindgen"] }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
-web-sys = { workspace = true, features = ["AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextOptions", "AudioContextState", "AudioDestinationNode", "AudioNode", "AudioParam", "BaseAudioContext", "GainNode"] }
+web-sys = { workspace = true, features = ["AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextOptions", "AudioDestinationNode", "AudioNode", "AudioParam", "BaseAudioContext", "GainNode"] }
 
 [dev-dependencies]
 assert_no_alloc.workspace = true

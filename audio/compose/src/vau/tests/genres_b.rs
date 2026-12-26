@@ -608,18 +608,25 @@ fn uses_sung_voice(pg: &str) -> bool {
         .iter()
         .map(|p| p.name.replace(' ', "-"))
         .collect();
+    // (The band, and nothing after it: a song need not have a section written
+    // among its lines.)
     let Some(start) = pg.find("(players") else {
         return false;
     };
-    let Some(end) = pg[start..].find("(section ") else {
-        return false;
-    };
-    let block = &pg[start..start + end];
+    let mut deep = 0;
+    let end = pg[start..].find(|c| {
+        deep += i32::from(c == '(') - i32::from(c == ')');
+        deep == 0
+    });
+    let block = &pg[start..end.map_or(pg.len(), |e| start + e)];
     voices.iter().any(|v| block.contains(&format!(" {v}")))
 }
 
 /// L4: dubstep drop-gap law (100% of drops preceded by >= 0.5 bar with <= 1 quiet player).
-fn dubstep_drop_gap_ok(s: &Song) -> Result<(usize, usize), String> {
+/// But where the page itself says that one of the two basses asks before a drop,
+/// `(asks 4 growl)` or `(insists 4 wub)`: there it is a whole bar in which nobody
+/// is heard but that one.
+fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
     let mut secs: Vec<(Q, Q, String)> = Vec::new();
     for e in &s.music.events {
         if let What::Section { role, .. } = &e.what {
@@ -635,7 +642,19 @@ fn dubstep_drop_gap_ok(s: &Song) -> Result<(usize, usize), String> {
     let half_bar = Q::ratio::<1, 2>();
     let mut drops = 0usize;
     let mut with_gap = 0usize;
-    for w in secs.windows(2) {
+    let heard = |from: Q, to: Q| -> BTreeSet<&str> {
+        (s.music.events.iter())
+            .filter(|e| {
+                matches!(
+                    e.what,
+                    What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. }
+                )
+            })
+            .filter(|e| e.at < to && e.at.plus(e.len).unwrap() > from)
+            .filter_map(|e| e.part.as_deref())
+            .collect()
+    };
+    for (k, w) in secs.windows(2).enumerate() {
         let (prev_from, prev_to, prev_role) = &w[0];
         let (_, _, next_role) = &w[1];
         if next_role != "full" || prev_role == "full" {
@@ -650,22 +669,21 @@ fn dubstep_drop_gap_ok(s: &Song) -> Result<(usize, usize), String> {
             with_gap += 1;
             continue;
         }
-        let mut active: BTreeSet<&str> = BTreeSet::new();
-        for e in &s.music.events {
-            let Some(part) = e.part.as_deref() else {
-                continue;
-            };
-            if !matches!(
-                e.what,
-                What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. }
-            ) {
-                continue;
-            }
-            let end = e.at.plus(e.len).unwrap();
-            if e.at < *prev_to && end > gap_start {
-                active.insert(part);
-            }
+        let seam = super::seams::seam_before(page, k + 1).unwrap_or_default();
+        let bar = prev_to.minus(Q::BAR).unwrap().max(*prev_from);
+        let asked = ["growl", "wub"].into_iter().any(|who| {
+            let named = seam.contains(&format!("(asks 4 {who})"))
+                || seam.contains(&format!("(insists 4 {who})"));
+            named && heard(bar, *prev_to) == BTreeSet::from([who])
+        });
+        if !asked && heard(bar, *prev_to).is_empty() {
+            return Err(format!("a bar of nothing before {prev_to:?}: {seam}"));
         }
+        if asked {
+            with_gap += 1;
+            continue;
+        }
+        let active = heard(gap_start, *prev_to);
         let loud = active
             .iter()
             .any(|p| matches!(*p, "drums" | "sub" | "wub" | "growl" | "tape"));
@@ -925,7 +943,7 @@ fn run_genre_suite(
                     }
                 }
                 if genre == "dubstep" {
-                    let (d, g) = dubstep_drop_gap_ok(&s)
+                    let (d, g) = dubstep_drop_gap_ok(&s, &pg)
                         .unwrap_or_else(|e| panic!("dubstep/{style} {n}: {e}"));
                     drops_total += d;
                     drops_gapped += g;
@@ -1058,6 +1076,33 @@ fn run_genre_suite(
 #[test]
 fn genres_b_dubstep_marks_and_laws() {
     run_genre_suite("dubstep", DUBSTEP_STYLES, "voice", &["sub", "wub", "growl"]);
+}
+
+/// The law of the gap lets a bass ask before a drop where the page says so and it
+/// is alone; not a drop that nothing is said before, nor one in company.
+#[test]
+fn a_question_before_a_drop_is_asked_alone() {
+    let mut asked = 0;
+    for n in 93_040..93_080 {
+        let text = crate::vau::page_as("dubstep", "brostep", n).unwrap();
+        let of = |text: &str| song("page", text, books::shelf).unwrap();
+        assert!(dubstep_drop_gap_ok(&of(&text), &text).is_ok(), "{n}");
+        // (After a build: between two drops nobody has to be quiet.)
+        let question = "(seam climb drop (asks 4 growl)";
+        if !text.contains(question) {
+            continue;
+        }
+        asked += 1;
+        let bare = super::seams::without(&text, None).0;
+        let company = text.replace(question, "(seam climb drop (already 4 growl)");
+        for wrong in [bare, company] {
+            assert!(
+                dubstep_drop_gap_ok(&of(&wrong), &wrong).is_err(),
+                "{n}\n{wrong}"
+            );
+        }
+    }
+    assert!(asked >= 5, "{asked} songs have a question");
 }
 
 /// The most full scenes on end.

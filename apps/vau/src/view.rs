@@ -156,8 +156,6 @@ pub(crate) struct MorphCell {
     pub ch: char,
     pub kind: MorphKind,
     pub nudge: [f32; 2],
-    /// Where it stood in the version before, which sounds until this one does.
-    pub was: Option<Pos>,
 }
 
 /// One visual line of a wrapped living phrase row.
@@ -204,14 +202,6 @@ pub struct View {
     /// The first row shown, eased toward where it should be.
     scroll: f64,
     settled: bool,
-    /// Where the first row shown should be, and the rows that stand there and
-    /// below, the most looked at first (with how many rows below): rows come and go above it, and what
-    /// is looked at stays where it is.
-    aim: usize,
-    held: Vec<(Row, usize)>,
-    /// Seconds since the aim last moved, and whether it moved down.
-    rested: f32,
-    down: bool,
     /// Seconds since laying out expanded code; absent in the folded view.
     expanded_age: Option<f32>,
     /// Seconds since the last discrete layout change on a living page.
@@ -220,8 +210,6 @@ pub struct View {
     pinned: Vec<Row>,
     /// Which `page.phrases` indices are currently placed in `pinned`.
     pinned_set: Vec<bool>,
-    /// Seconds for which it would have had fewer rows than it has.
-    shorter: f32,
     /// Number of rows occupied by the pinned block inside `body`.
     pinned_h: u16,
     rows: Vec<Row>,
@@ -273,15 +261,10 @@ impl View {
             unfolded: false,
             scroll: 0.0,
             settled: false,
-            aim: 0,
-            held: Vec::new(),
-            rested: 0.0,
-            down: true,
             expanded_age: None,
             living_layout_age: 0.2,
             pinned: Vec::new(),
             pinned_set: Vec::new(),
-            shorter: 0.0,
             pinned_h: 0,
             rows: Vec::new(),
             active_lits: Vec::new(),
@@ -362,30 +345,6 @@ impl View {
             .unwrap_or_default()
     }
 
-    /// The glow of row `vrow` of phrase `p` as it is wrapped; while it is
-    /// rewritten, that of the letters that stand there now, on their way from
-    /// the version before (as `draw::phrase` draws them).
-    fn phrase_row_glow(&self, p: u32, vrow: u32) -> Vec<Glow> {
-        let row = || {
-            let wl = self.phrase_wrap(p, vrow)?;
-            let st = self.phrase_state.get(p as usize)?;
-            let phrase = self.page.phrases.get(p as usize)?;
-            let version = phrase.versions.get(st.ver)?;
-            if let (Some(t), Some(diff)) = (st.morph, version.diff.as_ref()) {
-                let mut cells = Vec::new();
-                morph_row_cells(diff, wl.src_row, t, 256, &mut cells);
-                let here = |mc: &&MorphCell| (wl.col_start..wl.col_end.max(1)).contains(&mc.col);
-                let was = cells.iter().filter(here).filter_map(|mc| mc.was);
-                return Some(was.map(|was| self.phrase_glow(p, was)).collect());
-            }
-            let rows = self.phrase_glow.get(p as usize)?;
-            let glow = rows.get(wl.src_row as usize)?;
-            let end = usize::from(wl.col_end).min(glow.len());
-            Some(glow.get(usize::from(wl.col_start)..end)?.to_vec())
-        };
-        row().unwrap_or_default()
-    }
-
     pub fn phrase_lit_at(&self, p: u32, at: Pos) -> Option<Option<u8>> {
         let i = self
             .phrase_lit
@@ -397,21 +356,6 @@ impl View {
     #[cfg(test)]
     pub fn phrase_lit_letters(&self) -> &[(u32, Pos, Option<u8>)] {
         &self.phrase_lit
-    }
-
-    /// The row the scroll holds on to, and on which row of what scrolls it
-    /// stands now.
-    #[cfg(test)]
-    pub(crate) fn holds(&self) -> Option<(Row, i64)> {
-        let (row, _) = *self.held.first()?;
-        Some((row, self.stands(row)?))
-    }
-
-    /// Where `row` stands in what scrolls (rows from its top).
-    #[cfg(test)]
-    pub(crate) fn stands(&self, row: Row) -> Option<i64> {
-        let at = self.rows.iter().position(|r| *r == row)?;
-        Some(at as i64 - self.top() as i64)
     }
 
     #[cfg(test)]
@@ -474,14 +418,21 @@ impl View {
         self.light();
         // Inserting and collapsing many rows can replace the whole screen
         // several times per beat. Allow at most five such changes per second
-        // during playback. Notes, cuts and letter highlights still run live,
-        // and so does the scroll.
+        // during playback. Notes, cuts and letter highlights still run live.
+        let mut dt = dt;
         let has_phrases = !self.page.phrases.is_empty();
-        let mut lay = true;
         if self.unfolded && !has_phrases {
-            let age = self.expanded_age.map(|a| a + dt.max(0.0));
-            lay = !self.settled || dt <= 0.0 || age.is_none_or(|a| a >= 0.2);
-            self.expanded_age = Some(if lay { 0.0 } else { age.unwrap_or(0.0) });
+            if self.settled
+                && dt > 0.0
+                && let Some(age) = self.expanded_age
+            {
+                dt += age;
+                if dt < 0.2 {
+                    self.expanded_age = Some(dt);
+                    return;
+                }
+            }
+            self.expanded_age = Some(0.0);
         } else {
             self.expanded_age = None;
         }
@@ -499,16 +450,7 @@ impl View {
             if !self.settled || dt <= 0.0 || self.living_layout_age >= 0.2 {
                 let prev_pinned = self.pinned.clone();
                 let prev_rows = self.rows.clone();
-                let (prev_set, prev_h) = (self.pinned_set.clone(), self.pinned_h);
                 self.lay_pinned(body_h);
-                // (It gives rows back only if it would for a while: from one scene
-                // to the next it is short for a moment.)
-                let shorter = self.settled && dt > 0.0 && self.pinned_h < prev_h;
-                self.shorter = if shorter { self.shorter + dt } else { 0.0 };
-                if shorter && self.shorter < 0.4 {
-                    self.pinned = prev_pinned.clone();
-                    (self.pinned_set, self.pinned_h) = (prev_set, prev_h);
-                }
                 self.lay_rows();
                 if self.settled && (self.pinned != prev_pinned || self.rows != prev_rows) {
                     self.living_layout_age = 0.0;
@@ -518,12 +460,18 @@ impl View {
             self.pinned.clear();
             self.pinned_set.clear();
             self.pinned_h = 0;
-            if lay {
-                self.lay_rows();
-            }
+            self.lay_rows();
         }
         let scroll_h = body_h.saturating_sub(self.pinned_h).max(1);
-        self.follow(scroll_h, dt);
+        let most = self.rows.len().saturating_sub(usize::from(body_h) * 3 / 4) as f64;
+        let target = self.target(body_h, scroll_h);
+        if !self.settled || dt <= 0.0 {
+            self.scroll = target;
+            self.settled = true;
+        } else {
+            let k = 1.0 - (-f64::from(dt) * 5.0).exp();
+            self.scroll = (self.scroll + (target - self.scroll) * k).clamp(0.0, most);
+        }
     }
 
     /// Updates each living phrase's active version, visual wrapped lines,
@@ -564,7 +512,15 @@ impl View {
             let (morph, fresh, rows, below_dy) = if morphing {
                 let t =
                     ((bar - pv.anim_start) / (pv.anim_end - pv.anim_start)).clamp(0.0, 1.0) as f32;
-                let prev_i = phrase.before(vi);
+                let mut prev_i = vi - 1;
+                while prev_i > 0
+                    && phrase
+                        .versions
+                        .get(prev_i)
+                        .is_some_and(|v| (v.from - pv.from).abs() < 1e-6)
+                {
+                    prev_i -= 1;
+                }
                 let prev_wraps = phrase
                     .versions
                     .get(prev_i)
@@ -849,7 +805,8 @@ impl View {
 
     /// The rows in order: each line begun to be written (the page grows
     /// as it is written), then what steps wrote under it, as much of each
-    /// as is written or not yet folded away.
+    /// as is written or not yet folded away. On long self-writing pages, keeps
+    /// at most one already-played scene above the playing scene.
     fn lay_rows(&mut self) {
         let (page, bar) = (&self.page, self.bar);
         let (shifts, by_line) = if self.unfolded {
@@ -859,12 +816,55 @@ impl View {
         };
         self.rows.clear();
         let has_phrases = !page.phrases.is_empty();
+        // On long living pages with inline sections, drop completed scenes older
+        // than the immediately preceding scene so dim history does not crowd out
+        // the pinned source and the playing scene. Never hide non-pinned section
+        // phrases (`(phrase drop (section ...))`) while they are sounding or morphing.
+        let has_section_phrases = page.phrases.iter().any(|p| !p.pinned);
+        let active_section_phrase = has_section_phrases
+            && page.phrases.iter().enumerate().any(|(pi, ph)| {
+                !ph.pinned
+                    && self.phrase_state.get(pi).is_some_and(|st| {
+                        st.morph.is_some()
+                            || ph
+                                .versions
+                                .get(st.ver)
+                                .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
+                    })
+            });
+        let min_line: usize = if has_phrases
+            && self.pinned_h > 0
+            && page.section_spans.len() >= 2
+            && !active_section_phrase
+        {
+            let cur_idx = page
+                .section_spans
+                .iter()
+                .position(|s| s.from <= bar && bar < s.to)
+                .or_else(|| {
+                    (!has_section_phrases)
+                        .then(|| page.section_spans.iter().rposition(|s| s.from <= bar))
+                        .flatten()
+                });
+            match cur_idx {
+                Some(k) if k >= 1 => page
+                    .section_spans
+                    .get(k - 1)
+                    .map_or(0, |prev| prev.start_line as usize),
+                _ => 0,
+            }
+        } else {
+            0
+        };
         let mut emitted_phrase = if has_phrases {
             vec![false; page.phrases.len()]
         } else {
             Vec::new()
         };
         for (l, line) in page.lines.iter().enumerate() {
+            if l < min_line {
+                continue;
+            }
             if has_phrases && let Some(&Some(p_idx)) = page.line_phrase.get(l) {
                 // (Whose line it is, and who else stands on it.)
                 let here = |p: &crate::page::Phrase| {
@@ -878,7 +878,7 @@ impl View {
                     }
                     if let Some(emitted) = emitted_phrase.get_mut(k)
                         && !*emitted
-                        && bar >= line.laid
+                        && bar >= line.written
                     {
                         *emitted = true;
                         let h = self.phrase_state.get(k).map_or(0, |st| st.rows);
@@ -889,7 +889,7 @@ impl View {
                 }
                 continue;
             }
-            if bar < line.laid {
+            if bar < line.written {
                 continue;
             }
             self.rows.push(Row::Line(l as u32));
@@ -906,11 +906,12 @@ impl View {
         }
     }
 
-    /// The row the eye should be on: the start of the busiest expression
-    /// sounding at bar `bar` (below the song's own), the one with the most
-    /// sounding inside it; of those, the latest begun. And its last row.
-    fn focus(&self, bar: f64) -> Option<(usize, usize)> {
+    /// The row the eye should be on, a third of the way down: the start of
+    /// the busiest expression sounding (below the song's own), the one
+    /// with the most sounding inside it; of those, the latest begun.
+    fn target(&self, body_h: u16, height: u16) -> f64 {
         let page = &self.page;
+        let bar = self.bar;
         let in_scroll = |line: u32| -> bool {
             page.line_phrase
                 .get(line as usize)
@@ -918,8 +919,9 @@ impl View {
                 .is_none_or(|p| !self.pinned_set.get(p as usize).copied().unwrap_or(false))
         };
         let now = || {
-            let begun = page.lits.partition_point(|l| l.from <= bar);
-            (page.lits.get(..begun).unwrap_or_default().iter())
+            self.active_lits
+                .iter()
+                .filter_map(|&i| page.lits.get(i))
                 .filter(move |l| bar < l.to && l.depth > 0 && in_scroll(l.start.line))
         };
         let busy = |o: &crate::page::Lit| now().filter(|l| o.holds(l.start)).count();
@@ -928,6 +930,7 @@ impl View {
                 .partial_cmp(&(busy(b), b.from))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
+        let most = self.rows.len().saturating_sub(usize::from(body_h) * 3 / 4) as f64;
         let row_of_line = |target_line: u32| -> Option<usize> {
             self.rows.iter().position(|r| match *r {
                 Row::Line(l) => l == target_line,
@@ -939,310 +942,81 @@ impl View {
                 _ => false,
             })
         };
-        // (To the last row of what stands on its lines.)
-        let last = |from: usize, lines: std::ops::RangeInclusive<u32>| {
-            let on = |r: &Row| match *r {
-                Row::Line(l) => lines.contains(&l),
-                Row::Shift(k, _) => {
-                    let s = self.shifts().get(k as usize);
-                    s.is_some_and(|s| lines.contains(&s.start.line))
-                }
-                Row::Phrase(..) | Row::Rule => false,
-            };
-            from + self
-                .rows
-                .iter()
-                .skip(from + 1)
-                .take_while(|r| on(r))
-                .count()
-        };
-        let mut scene = focus.and_then(|f| {
-            let head = row_of_line(f.start.line)?;
-            Some((head, last(head, f.start.line..=f.end.line)))
-        });
-        let whole = |head: usize| {
-            let Some(Row::Phrase(p, _)) = self.rows.get(head) else {
-                return (head, head);
-            };
-            let rest = self.rows.iter().skip(head + 1);
-            let same = rest.take_while(|r| matches!(r, Row::Phrase(q, _) if q == p));
-            (head, head + same.count())
-        };
+        let mut focus_row = focus.and_then(|f| row_of_line(f.start.line));
+        let mut focusing_section_phrase = false;
         // When a section phrase (e.g. `(phrase drop (section ...))`) is
-        // actively sounding, or rewritten to sound at once, in the scroll area,
-        // keep it in view rather than scrolling away to a bare call site like
-        // `(until ... drop)`. (One rewritten for later is not worth a journey.)
+        // actively sounding or morphing in the scroll area, keep it in view
+        // rather than scrolling away to a bare call site like `(until ... drop)`.
         if !page.phrases.is_empty()
             && let Some(sec_row) = self.rows.iter().position(|r| match *r {
                 Row::Phrase(p, 0) => page.phrases.get(p as usize).is_some_and(|ph| {
-                    let st = self.phrase_state.get(p as usize).copied();
-                    let st = st.unwrap_or_default();
-                    !ph.pinned
-                        && ph.versions.get(st.ver).is_some_and(|v| {
-                            let at = match st.morph {
-                                Some(_) => v.from.max(bar) + 0.01,
-                                None => bar,
-                            };
-                            v.lits.iter().any(|l| l.from <= at && at < l.to)
-                        })
+                    if ph.pinned {
+                        return false;
+                    }
+                    let st = self
+                        .phrase_state
+                        .get(p as usize)
+                        .copied()
+                        .unwrap_or_default();
+                    st.morph.is_some()
+                        || ph
+                            .versions
+                            .get(st.ver)
+                            .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
                 }),
                 _ => false,
             })
         {
-            scene = Some(whole(sec_row));
+            focus_row = Some(sec_row);
+            focusing_section_phrase = true;
         }
-        // (Else a phrase left where it stands in the song, while it sounds.)
-        scene.or_else(|| {
-            let sounds = |r: &Row| match *r {
-                Row::Phrase(p, 0) => self
-                    .phrase_heard(p)
-                    .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to)),
-                _ => false,
-            };
-            self.rows.iter().position(sounds).map(whole)
-        })
-    }
-
-    /// The version of phrase `p` that sounds now: while it is rewritten, the
-    /// one before.
-    fn phrase_heard(&self, p: u32) -> Option<&crate::page::PhraseVersion> {
-        let (phrase, st) = (
-            self.page.phrases.get(p as usize)?,
-            self.phrase_state.get(p as usize)?,
-        );
-        let ver = match st.morph {
-            Some(_) => phrase.before(st.ver),
-            None => st.ver,
-        };
-        phrase.versions.get(ver)
-    }
-
-    /// Who is heard between bars `from` and `to`, a bit each: a phrase is lit
-    /// through its rests, and a player resting is nobody to look at.
-    fn heard(&self, from: f64, to: f64) -> u64 {
-        let begun = self.page.beats.partition_point(|b| b.at < to);
-        let beats = self.page.beats.get(..begun).unwrap_or_default().iter();
-        let on = beats.filter(|b| from < b.at + f64::from(b.len).max(0.125));
-        on.fold(0, |who, b| who | bit(Some(b.ink)))
-    }
-
-    /// Who is lit in each of `rows` at bar `at`, a bit each: where a
-    /// player's innermost expression stands, and what steps wrote for it.
-    fn lit_in(&self, rows: &[Row], at: f64) -> Vec<u64> {
-        let page = &self.page;
-        let mut who = vec![0u64; rows.len()];
-        let mut row_of = vec![None; page.lines.len()];
-        for (r, row) in rows.iter().enumerate() {
-            if let Row::Line(l) = *row
-                && let Some(slot) = row_of.get_mut(l as usize)
-            {
-                *slot = Some(r);
-            }
-        }
-        let on = |l: &&crate::page::Lit| l.from <= at && at < l.to && l.ink.is_some();
-        let row_of = |line: u32| row_of.get(line as usize).copied().flatten();
-        let begun = page.lits.partition_point(|l| l.from <= at);
-        let lits = || {
-            let begun = page.lits.get(..begun).unwrap_or_default().iter();
-            begun.filter(on).filter(|l| row_of(l.start.line).is_some())
-        };
-        let deepest = deepest(lits(), page.players.len());
-        for l in lits().filter(|l| is_deepest(&deepest, l)) {
-            for r in (l.start.line..=l.end.line).filter_map(row_of) {
-                if let Some(w) = who.get_mut(r) {
-                    *w |= bit(l.ink);
-                }
-            }
-        }
-        for (row, w) in rows.iter().zip(&mut who) {
-            match *row {
-                Row::Shift(k, _) => {
-                    if let Some(s) = self.shifts().get(k as usize)
-                        && s.from <= at
-                        && at < s.to
-                    {
-                        *w |= bit(s.ink);
-                    }
-                }
-                Row::Phrase(p, vrow) => {
-                    let (Some(v), Some(wrap)) = (self.phrase_heard(p), self.phrase_wrap(p, vrow))
-                    else {
-                        continue;
-                    };
-                    let here =
-                        |l: &&crate::page::Lit| (l.start.line..=l.end.line).contains(&wrap.src_row);
-                    for l in bright(&v.lits, at).filter(here) {
-                        *w |= bit(l.ink);
-                    }
-                }
-                Row::Line(_) | Row::Rule => {}
-            }
-        }
-        who
-    }
-
-    /// Follows those who sound: sets [`View::aim`] and eases the scroll
-    /// toward it, `dt` seconds on (none: at once), in `height` rows.
-    ///
-    /// Somebody heard is always in sight. Next it keeps to the scene that
-    /// plays, its head shown, and there shows as much as can be of what
-    /// carries the moment: a tune before a hat, whoever comes in next, a
-    /// phrase being rewritten. It looks a little ahead, so that it moves before
-    /// they enter, stays while there is nothing more to see elsewhere, and
-    /// rests a second between moves, longer before it turns back or goes far,
-    /// unless nobody would be seen.
-    fn follow(&mut self, height: u16, dt: f32) {
-        const SOMEBODY: u32 = 250;
-        const SCENE: u32 = 100;
-        let page = &self.page;
-        let bar_secs = (page.seconds() / page.bars.max(1e-9)).max(1e-3);
-        let height = usize::from(height);
-        let most = self.rows.len().saturating_sub(height * 3 / 4);
-        let jump = !self.settled || dt <= 0.0;
-        // What it holds on to stays where it stands on the screen, whatever
-        // comes and goes above it.
-        let before = self.aim;
-        // (If that is gone, up among the pinned rows, whatever else was in
-        // sight and still is.)
-        let held = self.held.iter().find_map(|(held, under)| {
-            let at = self.rows.iter().position(|r| r == held)?;
-            Some(at.saturating_sub(*under))
-        });
-        let mut aim = held.unwrap_or(before).min(most);
-        self.scroll += aim as f64 - before as f64;
-
-        let ahead = self.bar + 0.2 / bar_secs;
-        let focus = self.focus(ahead);
-        // Who is heard in the third of a second after that, and where they are.
-        let moments: Vec<(u64, u64, Vec<u64>)> = [0.0, 0.12, 0.24, 0.36]
-            .into_iter()
-            .map(|s| {
-                let at = ahead + s / bar_secs;
-                let pinned = self.lit_in(&self.pinned, at).iter().fold(0, |a, b| a | b);
-                (self.heard(at, at), pinned, self.lit_in(&self.rows, at))
-            })
-            .collect();
-        let soon = self.bar + 0.8 / bar_secs;
-        let (later, heard) = (self.lit_in(&self.rows, soon), self.heard(ahead, soon));
-        let rewritten: Vec<usize> = (self.active_rewrites.iter())
-            .filter(|rw| rw.site.within.is_none())
-            .filter_map(|rw| {
-                let line = Row::Line(rw.site.start.line);
-                self.rows.iter().position(|r| *r == line)
-            })
-            .collect();
-        let worth = |who: u64| -> u32 {
-            let one = |k: usize| {
-                let sings = page.reach.get(k).is_some_and(|(lo, hi)| lo < hi);
-                match page.carrier.map(usize::from) == Some(k) {
-                    true => 6,
-                    false if sings => 3,
-                    false => 1,
-                }
-            };
-            let players = 0..page.players.len().min(64);
-            players.filter(|k| who >> k & 1 == 1).map(one).sum()
-        };
-        let seen = |rows: &[u64], at: std::ops::Range<usize>| {
-            let shown = rows.get(at.start..rows.len().min(at.end));
-            shown.unwrap_or_default().iter().fold(0, |a, b| a | b)
-        };
-        // In how many of the moments nobody heard is out of sight; none, if
-        // nobody is seen in any when somebody is heard.
-        let kept = |top: usize| {
-            let mut fine = (0, 0, 0);
-            for (heard, pinned, rows) in &moments {
-                let sees = (pinned | seen(rows, top..top + height)) & heard != 0;
-                match (*heard != 0, sees) {
-                    (false, _) => fine.0 += 1,
-                    (true, true) => fine.1 += 1,
-                    (true, false) => fine.2 += 1,
-                }
-            }
-            if fine.1 == 0 && fine.2 > 0 {
-                0
-            } else {
-                fine.0 + fine.1
-            }
-        };
-        // (Within an expression longer than the window any part will do.)
-        let in_scene = |top: usize| {
-            focus.is_some_and(|(head, last)| {
-                (top..top + height).contains(&head)
-                    || (last - head >= height && (head..=last).contains(&top))
-            })
-        };
-        let score = |top: usize| -> u32 {
-            let shown = |row: &usize| (top..top + height).contains(row);
-            let (_, pinned, next) = moments.first().map_or((0, 0, 0), |(h, p, rows)| {
-                (*h, *p, seen(rows, top..top + height) & !p)
-            });
-            let later = seen(&later, top..top + height);
-            // (Rather not at the very edge: a scroll gets there last.)
-            let inside = moments.first().map_or(0, |(_, _, rows)| {
-                seen(rows, top + 2..(top + height).saturating_sub(2))
-            });
-            kept(top) * SOMEBODY
-                + u32::from(in_scene(top)) * SCENE
-                + worth(next)
-                + worth(next & heard)
-                + worth(later & !next & !pinned)
-                + u32::from(inside & heard != 0)
-                + u32::from(rewritten.iter().any(shown))
-        };
-        self.rested += dt.max(0.0);
-        let pad = if self.pinned_h > 0 { 1 } else { height / 3 };
-        let liked = focus
-            .map_or(aim, |(head, _)| head.saturating_sub(pad))
-            .min(most);
-        let here = score(aim);
-        let best = (0..=most)
-            .map(|top| (score(top), std::cmp::Reverse(top.abs_diff(liked)), top))
-            .max();
-        // (Not for the last second of a scene: the next one would call it
-        // straight back; and not far off within the scene, which would lose
-        // whoever is in sight on the way, unless that is seldom anybody.)
-        let scene_stays = focus.map(|f| f.0) == self.focus(ahead + 1.2 / bar_secs).map(|f| f.0);
-        let worth_it = |top: usize| {
-            let far = top.abs_diff(aim) as f32 / height.max(1) as f32;
-            let back = if (top > aim) == self.down { 0.0 } else { 0.8 };
-            scene_stays
-                && (far <= 1.0 || !in_scene(aim) || here < 3 * SOMEBODY)
-                && self.rested >= 1.0 + back + far.min(4.0)
-        };
-        if let Some((there, _, top)) = best
-            && (!self.settled || there > here)
-            && (jump || worth_it(top) || here < SOMEBODY && there >= SOMEBODY)
+        // When an upcoming section's `(rewrite ...)` line is lighting up while
+        // a phrase morphs above, glide smoothly to keep that rewrite line and
+        // its section header in view.
+        if !focusing_section_phrase
+            && !self.active_rewrites.is_empty()
+            && let Some(rw_row) = self
+                .active_rewrites
+                .iter()
+                .filter(|rw| rw.site.within.is_none() && in_scroll(rw.site.start.line))
+                .filter_map(|rw| row_of_line(rw.site.start.line))
+                .min()
         {
-            self.down = top > aim;
-            self.rested = 0.0;
-            aim = top;
-        }
-        self.aim = aim;
-        // The scene's head, if it is in sight, else the first row that stays;
-        // and after it the others.
-        let shown = aim..self.rows.len().min(aim + height);
-        let head = focus.map(|(head, _)| head);
-        let head = head.filter(|h| shown.contains(h));
-        self.held.clear();
-        for at in head.into_iter().chain(shown) {
-            if let Some(row) = self.rows.get(at)
-                && (Some(at) == head || !matches!(row, Row::Shift(..)))
-            {
-                self.held.push((*row, at - aim));
+            let ahead = focus_row.is_none_or(|fr| rw_row > fr);
+            if ahead {
+                focus_row = Some(rw_row.saturating_sub(1));
             }
         }
-        if jump {
-            self.scroll = aim as f64;
-            self.settled = true;
+        let Some(row) = focus_row else {
+            // If a non-pinned living phrase is actively sounding, focus on it.
+            if !page.phrases.is_empty()
+                && let Some(row) = self.rows.iter().position(|r| match *r {
+                    Row::Phrase(p, 0) => {
+                        let st = self
+                            .phrase_state
+                            .get(p as usize)
+                            .copied()
+                            .unwrap_or_default();
+                        page.phrases.get(p as usize).is_some_and(|ph| {
+                            ph.versions
+                                .get(st.ver)
+                                .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
+                        })
+                    }
+                    _ => false,
+                })
+            {
+                let top_pad = (f64::from(height) / 4.0).min(3.0);
+                return (row as f64 - top_pad).clamp(0.0, most);
+            }
+            return self.scroll.clamp(0.0, most);
+        };
+        let pad = if self.pinned_h > 0 {
+            1.0
         } else {
-            // (Eased, faster from far away, and the last rows at a steady pace.)
-            let (dt, left) = (f64::from(dt), aim as f64 - self.scroll);
-            let pace = 8.0 + 4.0 * left.abs() / height.max(1) as f64;
-            let step = left.abs() * (1.0 - (-dt * pace).exp()) + 8.0 * dt;
-            self.scroll =
-                (self.scroll + left.signum() * step.min(left.abs())).clamp(0.0, most as f64);
-        }
+            f64::from(height) / 3.0
+        };
+        (row as f64 - pad).clamp(0.0, most)
     }
 
     /// How brightly each character is lit now: every expression sounding
@@ -1258,11 +1032,6 @@ impl View {
         let started = page.lits.partition_point(|l| l.from <= bar);
         let mut lo = u16::MAX;
         let mut hi = 0u16;
-        // (A living phrase is lit by itself: `light_phrases`.)
-        let in_line = |l: &crate::page::Lit| {
-            let phrase = page.line_phrase.get(l.start.line as usize);
-            phrase.copied().flatten().is_none()
-        };
         for (i, lit) in page
             .lits
             .get(..started)
@@ -1272,26 +1041,15 @@ impl View {
         {
             if bar < lit.to + FADE {
                 self.active_lits.push(i);
-                if bar < lit.to && in_line(lit) {
+                if bar < lit.to {
                     lo = lo.min(lit.depth);
                     hi = hi.max(lit.depth);
                 }
             }
         }
-        // Whoever sounds is lit, however shallow its part beside the others'.
-        let active = self.active_lits.iter().filter_map(|&i| page.lits.get(i));
-        let deepest = deepest(
-            active.filter(|l| bar < l.to && in_line(l)),
-            page.players.len(),
-        );
         for &i in &self.active_lits {
             let Some(lit) = page.lits.get(i) else {
                 continue;
-            };
-            let floor = if in_line(lit) && is_deepest(&deepest, lit) {
-                0.45
-            } else {
-                0.0
             };
             let fade = if bar < lit.to {
                 1.0
@@ -1302,10 +1060,10 @@ impl View {
                 true => f64::from(lit.depth.saturating_sub(lo)) / f64::from(hi - lo),
                 false => 1.0,
             };
-            if rel <= 0.0 && hi > lo && floor <= 0.0 {
+            if rel <= 0.0 && hi > lo {
                 continue;
             }
-            let heat = (rel.min(1.0).powf(0.8).max(floor) * fade) as f32;
+            let heat = (rel.powf(0.8) * fade) as f32;
             for l in lit.start.line..=lit.end.line {
                 let Some(g) = self.glow.get_mut(l as usize) else {
                     continue;
@@ -1385,28 +1143,20 @@ impl View {
             let Some(pv) = phrase.versions.get(st.ver) else {
                 continue;
             };
-            // While it is rewritten the version before still sounds: that one
-            // stays lit, in its own places, until the new one does.
-            let before = st.morph.and_then(|_| {
-                let before = phrase.versions.get(phrase.before(st.ver));
-                before.filter(|v| !v.lits.is_empty())
-            });
-            let rewritten = before.is_some();
-            let heard = before.unwrap_or(pv);
             let Some(pg) = self.phrase_glow.get_mut(pi) else {
                 continue;
             };
-            pg.resize(heard.rows.len(), Vec::new());
-            for (g_row, chars) in pg.iter_mut().zip(&heard.rows) {
+            pg.resize(pv.rows.len(), Vec::new());
+            for (g_row, chars) in pg.iter_mut().zip(&pv.rows) {
                 g_row.clear();
                 g_row.resize(chars.len(), Glow::default());
             }
             // Active lits for this version (sorted by `from`).
-            let started = heard.lits.partition_point(|l| l.from <= bar);
+            let started = pv.lits.partition_point(|l| l.from <= bar);
             let mut active = Vec::new();
             let mut lo = u16::MAX;
             let mut hi = 0u16;
-            for lit in heard.lits.get(..started).unwrap_or_default() {
+            for lit in pv.lits.get(..started).unwrap_or_default() {
                 if bar < lit.to + FADE {
                     active.push(lit);
                     if bar < lit.to {
@@ -1424,7 +1174,7 @@ impl View {
                 // True leaf: no nested expression inside `lit` in this version.
                 // Prevents container `(tune ...)` / `(seq ...)` from flashing
                 // with a leaf highlight during rests.
-                let is_leaf = !heard
+                let is_leaf = !pv
                     .lits
                     .iter()
                     .any(|o| o.depth > lit.depth && lit.holds(o.start));
@@ -1468,7 +1218,7 @@ impl View {
                     }
                 }
                 // Light exact 16th-note step cells in grids and pulses.
-                if bar < lit.to && !rewritten {
+                if bar < lit.to {
                     let first = pv.steps.partition_point(|s| s.open < lit.start);
                     for steps in pv.steps.get(first..).unwrap_or_default() {
                         if steps.open > lit.end {
@@ -1484,9 +1234,6 @@ impl View {
                         }
                     }
                 }
-            }
-            if rewritten {
-                continue;
             }
             // Light the active edit inside a rule phrase when it is rewriting something.
             if let Some((edit_idx, who_ink, strength)) = st.active_rule_edit
@@ -1705,7 +1452,7 @@ impl View {
             self.lay_rows();
             if prev_body.width == 0 {
                 let scroll_h = self.body.height.saturating_sub(self.pinned_h).max(1);
-                self.follow(scroll_h, 0.0);
+                self.scroll = self.target(self.body.height, scroll_h);
             }
         }
         self.foot_top = area.bottom().saturating_sub(foot_h);
@@ -1790,11 +1537,19 @@ impl View {
                     let Some(wl) = self.phrase_wrap(p, vrow) else {
                         continue;
                     };
+                    let Some(glow) = self
+                        .phrase_glow
+                        .get(p as usize)
+                        .and_then(|rows| rows.get(wl.src_row as usize))
+                    else {
+                        continue;
+                    };
                     let from = wl.indent;
                     let to = wl.indent + wl.col_end.saturating_sub(wl.col_start);
-                    for g in self
-                        .phrase_row_glow(p, vrow)
-                        .into_iter()
+                    for g in glow
+                        .get(usize::from(wl.col_start)..usize::from(wl.col_end).min(glow.len()))
+                        .unwrap_or_default()
+                        .iter()
                         .filter(|g| g.heat > 0.3)
                     {
                         let slot = g.ink.and_then(|k| best.get_mut(usize::from(k)));
@@ -1831,50 +1586,10 @@ impl View {
                 Row::Rule => {}
             }
         }
-        let mut places: Vec<Option<Place>> = best
-            .into_iter()
+        best.into_iter()
             .zip(shift_place)
             .map(|((_, line_p), shift_p)| line_p.or(shift_p))
-            .collect();
-        // Those who play the very same line stand on it together: it is lit in
-        // the ink of one of them.
-        if places.iter().any(Option::is_none) {
-            let scrolled: Vec<Row> = (self.rows.iter().skip(self.top()))
-                .take(usize::from(r.height - pinned_h))
-                .copied()
-                .collect();
-            for (rows, y) in [(&self.pinned, r.y), (&scrolled, r.y + pinned_h)] {
-                for ((who, row), y) in self.lit_in(rows, self.bar).iter().zip(rows).zip(y..) {
-                    for (k, place) in places.iter_mut().enumerate().filter(|p| p.1.is_none()) {
-                        if u8::try_from(k).is_ok_and(|k| who & bit(Some(k)) != 0) {
-                            *place = self
-                                .text_of(*row)
-                                .map(|(from, to)| (y, text + from, (text + to).min(area.right())));
-                        }
-                    }
-                }
-            }
-        }
-        places
-    }
-
-    /// From which column to which the text of `row` stands.
-    fn text_of(&self, row: Row) -> Option<(u16, u16)> {
-        match row {
-            Row::Line(l) => {
-                let line = self.page.lines.get(l as usize)?;
-                let shown = line.shown(self.bar);
-                (shown > 0).then_some((line.indent as u16, shown as u16))
-            }
-            Row::Phrase(p, vrow) => {
-                let wl = self.phrase_wrap(p, vrow)?;
-                Some((
-                    wl.indent,
-                    wl.indent + wl.col_end.saturating_sub(wl.col_start),
-                ))
-            }
-            Row::Shift(..) | Row::Rule => None,
-        }
+            .collect()
     }
 
     /// Behind the text: a slow-breathing merged percussion glow (never
@@ -3427,39 +3142,6 @@ fn wrap_rows(rows: &[Vec<char>], avail: usize) -> Vec<WrapLine> {
     out
 }
 
-/// A player's bit.
-fn bit(ink: Option<u8>) -> u64 {
-    ink.and_then(|k| 1u64.checked_shl(u32::from(k)))
-        .unwrap_or(0)
-}
-
-/// How deep each player's innermost expression among `lits` is.
-fn deepest<'a>(lits: impl Iterator<Item = &'a crate::page::Lit>, players: usize) -> Vec<u16> {
-    let mut deep = vec![0; players];
-    for l in lits {
-        if let Some(d) = l.ink.and_then(|k| deep.get_mut(usize::from(k))) {
-            *d = l.depth.max(*d);
-        }
-    }
-    deep
-}
-
-/// Those of a phrase's `lits` that are bright at bar `at` (as
-/// `View::light_phrases` lights them): the innermost, a note or a stroke.
-fn bright(lits: &[crate::page::Lit], at: f64) -> impl Iterator<Item = &crate::page::Lit> {
-    let begun = lits.partition_point(|l| l.from <= at);
-    let on = lits.get(..begun).unwrap_or_default().iter();
-    on.filter(move |l| {
-        let inside = |o: &crate::page::Lit| o.depth > l.depth && l.holds(o.start);
-        at < l.to && !lits.iter().any(inside)
-    })
-}
-
-fn is_deepest(deepest: &[u16], lit: &crate::page::Lit) -> bool {
-    let own = lit.ink.and_then(|k| deepest.get(usize::from(k)));
-    own == Some(&lit.depth)
-}
-
 /// Computes the exact visible cells and sub-cell nudges for row `row` of a
 /// phrase actively morphing via `diff` at progress `t` in `0.0..=1.0`.
 /// Shared between `draw.rs` and `View::pushes()` so glyphs and nudges always match.
@@ -3506,10 +3188,6 @@ pub(crate) fn morph_row_cells(
             ch: k.ch,
             kind: MorphKind::Kept(k.class),
             nudge: [dx, dy],
-            was: Some(Pos {
-                line: u32::from(k.old_row),
-                col: u32::from(k.old_col),
-            }),
         });
     }
 
@@ -3538,7 +3216,6 @@ pub(crate) fn morph_row_cells(
             ch: a.ch,
             kind: MorphKind::Added(a.class),
             nudge: [0.0, 0.0],
-            was: None,
         });
     }
     if typed > 0
@@ -3557,7 +3234,6 @@ pub(crate) fn morph_row_cells(
                 ch: '▏',
                 kind: MorphKind::Caret,
                 nudge: [0.0, 0.0],
-                was: None,
             });
         }
     }
@@ -3585,10 +3261,6 @@ pub(crate) fn morph_row_cells(
                     ch: g.ch,
                     kind: MorphKind::Gone(alpha),
                     nudge: [0.0, dy],
-                    was: Some(Pos {
-                        line: u32::from(g.row),
-                        col: u32::from(g.col),
-                    }),
                 });
             }
         }

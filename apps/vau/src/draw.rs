@@ -242,17 +242,6 @@ fn phrase(
             if cx >= right {
                 continue;
             }
-            // (What stood in the version before is lit as it sounds, until the
-            // new one does. What is no note, an edit being made, is lit beside.)
-            let glow = mc.was.map(|was| view.phrase_glow(p, was));
-            let glow = glow.filter(|g| g.depth != u16::MAX).unwrap_or_default();
-            let lit = |base: u32| {
-                ink::mix(
-                    base,
-                    ink::player(glow.ink.or(ph.ink)),
-                    0.75 * glow.heat.min(1.0),
-                )
-            };
             let (fg, bg, bold) = match mc.kind {
                 MorphKind::Kept(class) => {
                     let base = match class {
@@ -260,7 +249,7 @@ fn phrase(
                         Class::Open | Class::Close => ink::mix(ink::SOUNDING, ink::PAPER, 0.4),
                         _ => ink::mix(ink::SOUNDING, who, 0.25),
                     };
-                    (lit(base), None, glow.leaf && glow.heat > 0.35)
+                    (base, None, false)
                 }
                 MorphKind::Added(class) => {
                     let bright = ink::mix(who, ink::TITLE, 0.42);
@@ -278,11 +267,7 @@ fn phrase(
                 MorphKind::Caret => (ink::mix(who, ink::TITLE, 0.55), None, true),
                 MorphKind::Gone(alpha) => {
                     let a = f32::from(alpha) / 255.0;
-                    (
-                        ink::mix(ink::PAPER, lit(ink::SOUNDING), 0.72 * a),
-                        None,
-                        false,
-                    )
+                    (ink::mix(ink::PAPER, ink::SOUNDING, 0.72 * a), None, false)
                 }
             };
             set(buf, (cx, y), mc.ch, fg, bg, bold);
