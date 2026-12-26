@@ -88,6 +88,19 @@ fn goes_all_the_way(page: &str) -> Result<(), String> {
     let mut few = song.clone();
     few.music = few.music.slice(from, to).map_err(|e| e.0)?;
     few.tether_rides = None;
+    // (As long as whatever is on its tapes, which is played there whole.)
+    let long = (few.music.events.iter())
+        .filter_map(|e| match &e.what {
+            What::Read(r) => Some(r.reel.music.len),
+            _ => None,
+        })
+        .fold(few.music.len, |a, b| a.max(b));
+    few.music.len = long;
+    for e in &mut few.music.events {
+        if matches!(e.what, What::Section { .. }) {
+            e.len = long.0;
+        }
+    }
     let few = score(&few)?;
     let bar = 2 * frame(1.0, few.chart.bpm.get(), RATE as f32);
     let x = played(&few, 2.0)?;
