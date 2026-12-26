@@ -894,9 +894,15 @@ fn a_voice_sung_into_it_makes_tones_of_its_own_with_the_note() {
     // (A fifth over the note: half the note, once and a half, two and a half.)
     let voice = 2f32.powf(7.0 / 12.0) * f;
     for between in [voice - f, voice, voice + f] {
+        // (Tapered at both ends, or the note itself, a hundred times as
+        // strong, spills over what lies beside it.)
         let near = |x: &[f32]| {
-            let x = span(x, 0.5, 1.5);
-            tone(x, R, loudest(x, R, between * 0.98, between * 1.02))
+            let held = span(x, 0.5, 1.5);
+            let turn = std::f32::consts::TAU / held.len() as f32;
+            let x: Vec<f32> = (held.iter().enumerate())
+                .map(|(i, v)| v * (1.0 - (turn * i as f32).cos()))
+                .collect();
+            tone(&x, R, loudest(&x, R, between * 0.98, between * 1.02))
         };
         assert!(
             near(&sung) > 4.0 * near(&plain),
