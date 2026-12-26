@@ -61,26 +61,26 @@
 ; They play already, as if the scene had begun: the end of what goes round in it.
 (op already ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
-  (if (count those) '(leading-in ,beats (only-for ,(tail those) ,new)) '(par)))
+  (if (count those) '(leading-in ,beats (only-for ,new ,@those)) '(par)))
 ; What they will begin with, broken off sooner each time: so much of it as half
 ; of these beats, a quarter, and twice an eighth; softly first.
 (op closing-in ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
   (if (count those)
     '(leading-in ,beats (dynamics ((0 -9) (,(/ beats 4) 0))
-       (seq ,@(item-by-item (vau (n k all) there '(take ,(/ beats (eval n there)) (only-for ,(tail those) ,new))) '(parts 8 16 32 32)))))
+       (seq ,@(item-by-item (vau (n k all) there '(take ,(/ beats (eval n there)) (only-for ,new ,@those))) '(parts 8 16 32 32)))))
     '(par)))
 ; What they will begin with, out of nothing, louder and louder until they do.
 (op swells ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
-  (if (count those) '(growing-in ,beats (take ,(/ beats 4) (only-for ,(tail those) ,new))) '(par)))
+  (if (count those) '(growing-in ,beats (take ,(/ beats 4) (only-for ,new ,@those))) '(par)))
 ; Their tape, or their drums, slower and lower to a stop.
 (op winds-down ('old 'new beats 'who) here
-  (if (line-of old who here) '(leading-in ,beats (brake (take ,(/ beats 4) (only-for (,who) ,old)))) '(par)))
+  (if (line-of old who here) '(leading-in ,beats (brake (take ,(/ beats 4) (only-for ,old ,who)))) '(par)))
 ; Whoever sings next calls the first of it from far off.
 (op calls ('old 'new beats '...who) here
   (let coming (who-comes old new who here))
-  (if (count coming) '(leading-in ,beats (far (take ,(/ beats 4) (only-for (,(nth coming 1)) ,new)))) '(par)))
+  (if (count coming) '(leading-in ,beats (far (take ,(/ beats 4) (only-for ,new ,(nth coming 1))))) '(par)))
 ; The chord before the coming one, so many steps over it (5: it falls a fifth
 ; home; 2: a step down), by whoever has the chords.
 (op leans ('old 'new beats up '...who) here
@@ -99,11 +99,11 @@
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (one-blow (only-for ,(tail those) ,old))) '(par)))
+  (if (count those) '(overhanging ,beats (one-blow (only-for ,old ,@those))) '(par)))
 ; They go on into the new scene for so long, and only then are gone.
 (op stays-on ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (only-for ,(tail those) ,old)) '(par)))
+  (if (count those) '(overhanging ,beats (only-for ,old ,@those)) '(par)))
 ; ---- For a book that writes a song ----
 ; The scenes and rewritings of a song, `(l climb (rewrite ..) drop ..)`, with
 ; a seam before each scene but the first: made in the ways that `ways-for`

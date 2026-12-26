@@ -164,12 +164,12 @@ pub(super) fn only_left(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> 
     Ok(Value::Music(Rc::new(out)))
 }
 
-/// `(only-for (drums hats) music)`: of a scene, what those play.
+/// `(only-for drop drums hats)`: of a scene, what those play.
 pub(super) fn only_for(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [who, m] = x else {
-        return call.fault("(only-for (player...) music)");
+    let [m, who @ ..] = x else {
+        return call.fault("(only-for music player...)");
     };
-    let who = players(ev, who.list().unwrap_or(std::slice::from_ref(who)))?;
+    let who = players(ev, who)?;
     let mut m = ev.music(m, here)?;
     let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
     let own = Rc::make_mut(&mut m);

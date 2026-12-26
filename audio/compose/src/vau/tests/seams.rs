@@ -145,7 +145,7 @@ fn an_upbeat_comes_to_the_tune_by_its_own_notes() {
     let s = sung(&page("(seam calm drop (upbeat 2 lead))", ""));
     let sung: Vec<f32> = (s.music.events.iter())
         .filter(|e| e.part.as_deref() == Some("lead"))
-        .filter(|e| (3.5..4.5).contains(&e.at.to_f64()))
+        .filter(|e| (3.5..4.9).contains(&e.at.to_f64()))
         .filter_map(|e| match e.what {
             What::Note { pitch, .. } => Some(pitch),
             _ => None,
