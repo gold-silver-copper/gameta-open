@@ -125,10 +125,10 @@
 ; a shorter note where the blow is.
 (op on-time (notes slowed seconds scale-of there) here
   (let slides-in (item-by-item (vau (n k all) here
-      (if (note-slid n) (slide-into n (nth notes (- k 1)) slowed seconds scale-of there) 0)) notes))
+      (if (note-slid n) (slide-into n (nth notes (- k 1)) slowed seconds scale-of there) 'none)) notes))
   (item-by-item (vau (n k all) here
-      (let next (if (< k all) (nth slides-in (+ k 1)) 0))
-      (let more (if (is next 0) 0 (- (eval (nth next 1) here) (eval (nth next 2) here))))
+      (let next (if (< k all) (nth slides-in (+ k 1)) 'none))
+      (let more (if (is next 'none) 0 (- (eval (nth next 1) here) (eval (nth next 2) here))))
       (if (note-slid n) (slid-note n more (nth slides-in k) slowed there)
         (if (is more 0) n '(,(called n) ,(+ (note-beats n) more) ,@(if (< 1 (count n)) (tail n) '(m)))))) notes))
 (op note-slid (n) here (is (nth n 2) 'joined))
