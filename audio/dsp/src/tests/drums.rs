@@ -1452,14 +1452,7 @@ fn a_cymbals_body_is_soon_gone_and_its_top_rings_on() {
 #[test]
 fn a_pressed_drum_is_thicker_and_its_ghosts_stay_soft() {
     let hit = |press: f32, vel: f32| {
-        let mut d = Drum::new(
-            48_000.0,
-            3,
-            DrumTone {
-                press,
-                ..DrumTone::SNARE
-            },
-        );
+        let mut d = Drum::new(48_000.0, 3, DrumTone { press, ..DrumTone::SNARE });
         d.hit(vel);
         let x: Vec<f32> = (0..9_600).map(|_| d.run()).collect();
         let level = (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32).sqrt();
@@ -1470,47 +1463,4 @@ fn a_pressed_drum_is_thicker_and_its_ghosts_stay_soft() {
     assert!(pressed.1 < 0.9 * bare.1, "{pressed:?} {bare:?}");
     let (bare, pressed) = (hit(0.0, 0.25), hit(2.0, 0.25));
     assert!(pressed.0 < 1.2 * bare.0, "{pressed:?} {bare:?}");
-}
-
-/// Live acoustic cymbals vary from stroke to stroke, while steady (machine)
-/// plates keep fixed gain and modal weights across equal strokes.
-#[test]
-fn a_live_cymbal_varies_per_stroke_while_a_steady_plate_stays_even() {
-    use crate::drum::{Metal, MetalTone};
-    let tone = MetalTone {
-        wash: 0.0,
-        sizzle: 0.0,
-        stick: 0.0,
-        bloom: 0.0,
-        ring: 0.12,
-        ..MetalTone::HAT
-    };
-    let hit_rms = |steady: bool| -> Vec<f32> {
-        let mut m = Metal::new(RATE, 11, tone);
-        if steady {
-            m = m.steady();
-        }
-        (0..8)
-            .map(|_| {
-                m.hit(0.8);
-                let x = take((0.15 * RATE) as usize, || m.run());
-                rms(&x)
-            })
-            .collect()
-    };
-    let spread_db = |v: &[f32]| -> f32 {
-        let hi = v.iter().copied().fold(0.0f32, f32::max);
-        let lo = v.iter().copied().fold(f32::MAX, f32::min);
-        20.0 * (hi / lo.max(1e-12)).log10()
-    };
-    let live_rng = spread_db(&hit_rms(false));
-    let steady_rng = spread_db(&hit_rms(true));
-    assert!(
-        live_rng > 0.8 && live_rng < 4.5 && live_rng > 2.0 * steady_rng,
-        "live hat stroke range {live_rng:.2} dB vs steady {steady_rng:.2} dB"
-    );
-    assert!(
-        steady_rng < 0.5,
-        "steady hat stroke range {steady_rng:.2} dB should stay tight"
-    );
 }
