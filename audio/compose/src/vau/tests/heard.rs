@@ -645,7 +645,10 @@ fn whether_a_song_goes_anywhere_is_heard() {
     // away, however well its chords end.
     let nobody_sings = tune(&format!("{cadence} (drums (loop stomp)) (sub (loop riff))"));
     let away_unsung = tune(&format!("{over} (drums (loop stomp)) (sub (loop riff))"));
-    for left in [away_unsung, tune(&format!("{over} (lead (loop (free theme)))"))] {
+    for left in [
+        away_unsung,
+        tune(&format!("{over} (lead (loop (free theme)))")),
+    ] {
         let long_ago = small(BAND, &(tune(home) + &left + &nobody_sings));
         assert_eq!(long_ago.goes(), (true, false), "{left}");
     }
