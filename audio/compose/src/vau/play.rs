@@ -3979,7 +3979,7 @@ mod tests {
                 .copied()
                 .map(|t| {
                     if (t - first_full).abs() * ms_per_bar <= 10.0 {
-                        t + shift_ms / ms_per_bar
+                        first_full + shift_ms / ms_per_bar
                     } else {
                         t
                     }
