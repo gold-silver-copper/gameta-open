@@ -93,8 +93,9 @@ fn strokes(line: &str, keep: f64) -> String {
     bars.join("|")
 }
 
-/// A note: what it is, its beats, and how it is meant.
-type Sung = (Node, f64, Vec<Node>);
+/// A note: what it is, its beats, how it is meant, and whether it was written
+/// with its beats: it stays so, since an edit reads them.
+type Sung = (Node, f64, Vec<Node>, bool);
 
 /// A tune whose every bar is `cut` beats shorter; its last note is written
 /// on into what is not played. None if a note goes over a bar's end.
@@ -116,7 +117,7 @@ fn tune(notes: &[Node], cut: f64) -> Option<Vec<Node>> {
             return None;
         }
         bars.resize_with(bars.len().max(bar + 1), Vec::new);
-        bars.get_mut(bar)?.push((what, len, marks));
+        bars.get_mut(bar)?.push((what, len, marks, n.list().is_some()));
         at += len;
     }
     let mut out = Vec::new();
@@ -150,8 +151,8 @@ fn shorten(bar: &mut Vec<Sung>, mut cut: f64) {
     }
 }
 
-fn written((what, len, marks): Sung) -> Node {
-    if (len - 1.0).abs() < 1e-9 && marks.is_empty() {
+fn written((what, len, marks, listed): Sung) -> Node {
+    if (len - 1.0).abs() < 1e-9 && marks.is_empty() && !listed {
         return what;
     }
     let at = what.at.clone();
@@ -190,6 +191,9 @@ mod tests {
         );
         let seven = of("7/8", "(tune (1 2) (2 2) 1 2 3 4)");
         assert_eq!(seven, "(phrase a (tune (1 2) (2 2) 1 2 3 4))");
+        // (A beat that is written is written still.)
+        let said = of("3/4", "(tune (1 1) (2 2) (3 1))");
+        assert_eq!(said, "(phrase a (tune (1 1) (2 1) (3 2)))");
         // In four it is let be, and so is what goes over the bar.
         let long = "(tune (1 6) (5 10))";
         assert_eq!(of("3/4", long), format!("(phrase a {long})"));
