@@ -288,6 +288,10 @@ pub struct Section {
     pub windows: Vec<(Rc<str>, Q, Q, Rc<Music>)>,
     /// What `edits` said of one of those, by kind.
     pub read_off: Vec<(Rc<Music>, Rc<str>, Rc<str>)>,
+    /// Who plays last, hearing what comes: nobody can listen to them.
+    pub ahead: Rc<[Rc<str>]>,
+    /// Whether it is their turn.
+    pub last: bool,
 }
 
 impl Section {
@@ -299,6 +303,8 @@ impl Section {
             asked: Vec::new(),
             windows: Vec::new(),
             read_off: Vec::new(),
+            ahead: Rc::from([]),
+            last: false,
         }
     }
 }
@@ -347,6 +353,8 @@ pub struct Eval {
     pub aside: Vec<Vec<Told>>,
     /// The section being played: its lines, for whoever listens to another.
     pub section: Option<Section>,
+    /// Whether any text read says it hears what comes: else nobody is asked.
+    pub ahead: bool,
     /// What each version was a version of, as the page has it.
     pub firsts: BTreeMap<usize, Node>,
     /// Each version itself, and the phrase being rewritten, if one is.
@@ -406,6 +414,7 @@ impl Eval {
             said: Vec::new(),
             aside: Vec::new(),
             section: None,
+            ahead: false,
             stretches: Vec::new(),
             between: Vec::new(),
             firsts: BTreeMap::new(),
@@ -423,6 +432,7 @@ impl Eval {
 
     /// Every tree of a text, in turn.
     pub fn text(&mut self, file: &str, text: &str, here: &Here) -> R<()> {
+        self.ahead |= text.contains(super::ahead::WORD);
         for node in read(file, text)? {
             self.eval(&node, here)?;
         }

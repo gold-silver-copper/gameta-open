@@ -154,6 +154,7 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     // One player listening to another.
     ("their", their),
+    (super::ahead::WORD, super::ahead::into_next),
     ("playing", playing),
     ("just-played", heard),
     ("just-struck", heard_strokes),
@@ -1258,6 +1259,11 @@ fn their(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some(section) = &mut ev.section else {
         return call.fault("nobody plays yet: this is said in a section");
     };
+    if section.ahead.contains(&name) {
+        return who.fault(format!(
+            "{name} hears what comes, and plays when all the others are known: nobody can listen to {name}"
+        ));
+    }
     let place = section.place.clone();
     if !section.heard.contains_key(&name) {
         if section.asked.contains(&name) {
@@ -1315,6 +1321,15 @@ fn just_played(
     };
     if bars < Q::BAR || bars > Q::bars(16) || bars.den() != 1 || ago < Q::ZERO {
         return call.fault("what was heard is one bar or more, sixteen at the most, and past");
+    }
+    let begun = ev.section.as_ref().map(|s| (s.place.world.now, &s.ahead));
+    if let Some((begun, ahead)) = begun
+        && ahead.iter().any(|w| **w == *name)
+        && here.world.now.minus(ago).is_ok_and(|to| to > begun)
+    {
+        return who.fault(format!(
+            "{name} hears what comes: what {name} plays here is known when the section is over"
+        ));
     }
     let of = || -> Result<Music, crate::pattern::time::Refused> {
         let to = here.world.now.minus(ago)?;
@@ -4053,6 +4068,21 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if let [_, two, ..] = &*stands {
         return two.fault("a section stands on one thing");
     }
+    // (Whoever hears what comes plays when all the others are known.)
+    let late: Vec<bool> = (lines.iter())
+        .map(|l| ev.ahead && super::ahead::listens(l, &there.names))
+        .collect();
+    let ahead: Rc<[Rc<str>]> = (ev.song.players.iter().map(|p| p.name.clone()))
+        .filter(|p| lines.iter().zip(&late).any(|(l, late)| *late && says(l, p)))
+        .collect();
+    let on_stage = |place: &Here| Section {
+        ahead: ahead.clone(),
+        ..Section::of(&lines, place)
+    };
+    let changed_here: Vec<Rc<str>> = (changes.values().flatten())
+        .filter_map(|l| Some(l.list()?.get(1)?.word()?.into()))
+        .collect();
+    let mut meant: Vec<Vec<(Rc<str>, Value)>> = Vec::new();
     let mut rewrote = std::mem::take(&mut ev.between);
     let mut ways: Vec<Way> = Vec::new();
     let mut times = changes.keys().copied().skip(1).collect::<Vec<Q>>();
@@ -4063,16 +4093,20 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         for l in edits {
             // (An edit can listen to who plays here, as they are before it.)
             let place = ways.last().map_or(&there, |w| &w.place);
-            let outer = ev.section.replace(Section::of(&lines, place));
+            let outer = ev.section.replace(on_stage(place));
             let told = rewritten(ev, l, long, &now);
             ev.section = outer;
             rewrote.extend((told?.into_iter()).map(|t| Told { at: *from, ..t }));
         }
         let place = stood_on(ev, stands.first(), &there)?;
-        let outer = ev.section.replace(Section::of(&lines, &place));
+        let outer = ev.section.replace(on_stage(&place));
         let mut played = Vec::with_capacity(lines.len());
         let mut wrong = None;
-        for l in &lines {
+        for (l, late) in lines.iter().zip(&late) {
+            if *late {
+                played.push(Rc::default());
+                continue;
+            }
             match ev.music(l, &place) {
                 Ok(m) => played.push(m),
                 Err(e) => {
@@ -4093,12 +4127,27 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             begun,
             lines: played.clone(),
         });
+        // (What is rewritten here may be again: each way is played last as it
+        // was meant.)
+        if late.contains(&true) {
+            let now = |w: &Rc<str>| Some((w.clone(), there.names.get(w)?));
+            meant.push(changed_here.iter().filter_map(now).collect());
+        }
         ways.push(Way {
             from: *from,
             to,
             place,
             played,
         });
+    }
+    if late.contains(&true) {
+        let all = Everyone {
+            lines: &lines,
+            late: &late,
+            ahead,
+            meant,
+        };
+        play_last(ev, call, &mut ways, all, len)?;
     }
     // (What was rewritten before it began is told for as long as the rest of
     // what it begins with.)
@@ -4168,6 +4217,68 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         },
     );
     music(all)
+}
+
+/// A section's lines, which of them hear what comes and whose they are, and
+/// what the words it rewrites meant in each of its ways.
+struct Everyone<'a> {
+    lines: &'a [Node],
+    late: &'a [bool],
+    ahead: Rc<[Rc<str>]>,
+    meant: Vec<Vec<(Rc<str>, Value)>>,
+}
+
+/// Those who hear what comes, once all the others are known from the first
+/// bar to the last, as each rewriting made them.
+fn play_last(ev: &mut Eval, call: &Node, ways: &mut [Way], all: Everyone, len: Q) -> R<()> {
+    let mut others = Music::rest(len);
+    for (k, l) in all.lines.iter().enumerate() {
+        changing(&mut others, ways, k).map_err(|e| refused(l, e))?;
+    }
+    others.told.clear();
+    let mut heard: std::collections::BTreeMap<Rc<str>, Rc<Music>> = Default::default();
+    for p in &ev.song.players {
+        let mut own = Music::rest(len);
+        let theirs = |e: &&Event| e.part.as_ref() == Some(&p.name);
+        own.events = (others.events.iter().filter(theirs))
+            .map(|e| Event {
+                part: None,
+                line: None,
+                light: None,
+                ..e.clone()
+            })
+            .collect();
+        heard.insert(p.name.clone(), Rc::new(own));
+    }
+    for (way, meant) in ways.iter_mut().zip(&all.meant) {
+        for (w, v) in meant {
+            way.place.names.change(w, v.clone());
+        }
+        let outer = ev.section.replace(Section {
+            heard: heard.clone(),
+            ahead: all.ahead.clone(),
+            last: true,
+            ..Section::of(all.lines, &way.place)
+        });
+        let mut wrong = Ok(());
+        let lines = all.lines.iter().zip(all.late).zip(&mut way.played);
+        for ((l, _), played) in lines.filter(|l| *l.0.1) {
+            match ev.music(l, &way.place) {
+                Ok(m) => *played = m,
+                Err(e) => {
+                    wrong = Err(e);
+                    break;
+                }
+            }
+        }
+        ev.section = outer;
+        wrong?;
+    }
+    // (And they were heard to, by whoever asks later.)
+    for (way, s) in ways.iter().rev().zip(ev.stretches.iter_mut().rev()) {
+        s.lines.clone_from(&way.played);
+    }
+    ev.making(call, others.events.len() as u64)
 }
 
 /// Two drummers do not play at once: they trade half bars, by the fairest
