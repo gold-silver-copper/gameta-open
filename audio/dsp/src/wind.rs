@@ -99,8 +99,9 @@ const VIBRATO: (f32, f32) = (0.12, 5.0);
 const DRIFT: [(f32, f32); 2] = [(0.03, 2.0), (0.0012, 3.0)];
 const SLOW: u64 = 32;
 /// Where the breath beside a note lies: strongest at 2 kHz, as recorded, and
-/// how wide.
+/// how wide; and over what it dies away twice as fast.
 const RUSH: (f32, f32) = (2000.0, 0.6);
+const HUSH: f32 = 3000.0;
 /// How many times a second a rolling tongue breaks the breath.
 const FLUTTER: f32 = 26.0;
 /// How far the ear trims the tube either way, as a share of its length.
@@ -245,7 +246,7 @@ impl Patch {
         vent: 0.6,
         gathers: 0.0,
         registers: [(70.5, 2), (f32::MAX, 1)],
-        breath: (0.03, 0.43),
+        breath: (0.06, 0.43),
         bag: false,
         // (Set by Iowa's recorded notes: from D3 to B flat 5 at pp, mf and ff,
         // how dark a soft one is, how long each takes to open, how loud its
@@ -255,7 +256,7 @@ impl Patch {
             opens: (0.8, 0.04),
             push: (0.2, 0.04),
             hiss: 0.002,
-            air: 0.017,
+            air: 0.02,
             wanders: 0.7,
         },
         gain: 1.13,
@@ -437,6 +438,8 @@ struct Shop {
     cut: u32,
     /// How much of what it hears the ear trims, a period.
     ear: f32,
+    /// The low-pass of the breath beside a note, a sample.
+    hush: f32,
     /// The holes' low-pass, a sample; the stub of a cone, in samples
     /// both ways.
     holes: f32,
@@ -522,6 +525,7 @@ struct Player {
     /// The drift of its breath and its lips, and the breath beside the note.
     drift: [f32; 2],
     rush: Biquad,
+    hush: f32,
     /// The least breath that sounds the tube, and the breath a tongued
     /// note starts with.
     floor: f32,
@@ -593,6 +597,7 @@ impl Player {
             opens: 0.0,
             drift: [0.0; 2],
             rush: Biquad::bandpass(rate, RUSH.0, RUSH.1),
+            hush: 0.0,
             floor: 0.0,
             pushed: 0.0,
             vib: Rock::default(),
@@ -625,7 +630,12 @@ impl Player {
         // (A tongued note starts with a push: the breath held up behind
         // the tongue.)
         if self.t < self.burst {
-            return (self.pushed, shop.quick);
+            // (Let go of a part of it, the breath comes as the note's does.)
+            let speed = match self.bite < 1.0 {
+                true => self.tongue,
+                false => shop.quick,
+            };
+            return (self.pushed, speed);
         }
         let through = self.t as f32 / self.long.max(1) as f32;
         // How much of the note's breath, over the least that sounds.
@@ -834,7 +844,8 @@ impl Player {
         }
         // (Beside the note, not through it: heard as soon as there is breath,
         // before the reed has begun, and growing faster than the note.)
-        let air = self.rush.run(self.noise.sample()) * self.mouth * self.mouth;
+        self.hush += shop.hush * (self.noise.sample() - self.hush);
+        let air = self.rush.run(self.hush) * self.mouth * self.mouth;
         heard + patch.gain * habits.air * air
     }
 
@@ -899,6 +910,7 @@ impl Wind {
                 short: (0.08 * rate) as u64,
                 cut: (0.05 * rate) as u32,
                 ear: 0.15,
+                hush: pole(rate, HUSH),
                 holes: pole(rate, patch.holes),
                 stub,
                 lips: pole(rate, 1.5 * patch.holes),
@@ -1175,13 +1187,12 @@ impl Wind {
             };
         }
         let (bite, opens) = patch.habits.opens;
-        if opens > 0.0 && matches!(breath, Breath::Long | Breath::Flutter | Breath::Cut) {
-            // (Pushed no harder than the note itself, and let grow.)
+        if opens > 0.0 && !matches!(breath, Breath::Sung | Breath::Swell | Breath::Staccato) {
             p.bite = bite;
             p.opens = 1.0 / (opens * (220.0 / hz).sqrt() * rate);
-            p.pushed = p
-                .pushed
-                .min((p.floor + patch.habits.push.0 * (1.0 - p.floor)).max(bite * p.press));
+            // (The softer the note the more of a push its reed needs.)
+            let push = patch.habits.push.0 * (1.5 - vel);
+            p.pushed = (p.floor + push * (1.0 - p.floor)).max(bite * p.press);
         }
         p.vib.depth = 0.0;
         // A note tongued on a mouth still blowing: the tongue shuts the
@@ -1297,7 +1308,8 @@ crate::restore_fields!(Player {
     bite,
     opens,
     drift,
-    rush
+    rush,
+    hush
 });
 crate::restore_copy!(Patch);
 crate::restore_copy!(Shop);

@@ -132,8 +132,16 @@ fn a_note_speaks_is_in_tune_and_holds_its_level() {
                 let took = spoken(&x, held);
                 assert!(took <= 0.25, "{which}: note {n} at {vel} took {took} s");
                 let drift = level(&x, 0.5, 0.7) - level(&x, 0.8, 1.0);
+                // (A clarinet's softest grow into themselves: of Iowa's
+                // recorded pp the middle one moves 0.6 dB here, one in ten
+                // 1.9 and more.)
+                let most = if *patch == CLARINET && vel == 0.0 {
+                    2.0
+                } else {
+                    1.0
+                };
                 assert!(
-                    drift.abs() < 1.0,
+                    drift.abs() < most,
                     "{which}: note {n} at {vel} drifts {drift} dB"
                 );
             }
