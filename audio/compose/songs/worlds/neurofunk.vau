@@ -60,15 +60,23 @@
 (op a-sway () here '(rates ,@(pick '(l 1 2 2 4) '(l 2 2 4 2) '(l 1/2 1/2 2 4) '(l 1 1 2 3) '(l 3 3 2 2) '(l 2 1 4 2))
                           ,@(pick '(l 2 2 3 3) '(l 1 2 4 4) '(l 4 2 1 1) '(l 1/2 1/2 4 4) '(l 2 4 2 3) '(l 3 1 2 4))))
 
-; ---- The tune: cold, and few notes of it ----
+; ---- The tune: cold, by steps, and low in its range ----
 (op a-cold-bar () here
-  (pick '(t (5 3/2) (4 1/2) (3 1) (- 1)) '(t (1 1) (3 1/2) (2 1/2) (1 2)) '(t (3 2) (2 1/2) (1 1/2) (- 1)) '(t (5 1) (6 1/2) (5 1/2) (3 2))
-        '(t (1 3/2) (2 1/2) (3 2)) '(t (3 1) (5 1) (4 1/2) (3 3/2)) '(t (1 1/2) (3 1/2) (5 2) (- 1)) '(t (6 1) (5 1) (3 1) (- 1))
-        '(t (4 1) (3 1/2) (1 1/2) (2 2)) '(t (5 2) (3 1) (4 1))))
+  (pick '(t (5 1) (4 1/2) (3 1/2) (4 1) (2 1)) '(t (1 1) (2 1/2) (3 1/2) (2 2)) '(t (3 3/2) (2 1/2) (1 1) (2 1)) '(t (5 3/2) (4 1/2) (3 1/2) (2 1/2) (- 1))
+        '(t (3 1) (4 1/2) (5 1/2) (4 2)) '(t (1 3/2) (2 1/2) (3 1) (5 1)) '(t (5 1/2) (6 1/2) (5 1) (3 1/2) (4 1/2) (- 1)) '(t (6 1) (5 1/2) (4 1/2) (3 1) (2 1))
+        '(t (3 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(t (2 2) (3 1/2) (4 1/2) (3 1))))
 (op a-way-home () here
   (pick '(t (3 1/2) (2 1/2) (1 3)) '(t (2 1/2) (0 1/2) (1 3)) '(t (3 1) (2 1) (1 2)) '(t (5 1) (2 1/2) (1 5/2)) '(t (3 3/2) (2 1/2) (1 2))))
+; One bar that comes back, or goes on a step or two up; another over it, that
+; has the highest place; and a way home. Seven ways to set them.
 (op a-theme () here
-  (a-tune-of (moved (pick 0 0 1 -1) '(tune ,@(a-cold-bar))) '(tune ,@(a-cold-bar)) '(tune ,@(a-way-home))))
+  (let bar (moved (pick 0 0 1 -1) '(tune ,@(a-cold-bar))))
+  (let other '(tune ,@(a-cold-bar)))
+  (let over-it (raised-over (if (= (pick 0 0 1) 1) (half-said other) other) bar))
+  (let up (moved (pick 1 2 1 2 3) bar))
+  (let end '(tune ,@(a-way-home)))
+  (pick '(seq ,bar ,up ,bar ,end) '(seq ,bar ,over-it ,bar ,end) '(seq ,bar ,bar ,over-it ,end) '(seq ,over-it ,bar ,bar ,end)
+        '(seq ,bar ,bar ,over-it ,(homing bar)) '(seq ,bar ,up ,over-it ,end) '(seq ,over-it ,bar ,up ,end)))
 
 ; ---- What differs from song to song ----
 (op an-edge () here
