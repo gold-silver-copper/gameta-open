@@ -9,11 +9,15 @@
   (let n (count lines))
   (let whole (played '(within ,n (loop ,tape)) here))
   (step '(seq ,@(each i n (spl-bar (nth lines i) 4 i whole))) here))
-; Bar `i` with its beats up to `b` as they are said. (Beats in their own
-; places are left as they lie, so a note held over them is one note.)
+; Bar `i` with its beats as they are said. (Beats in their own places are left
+; as they lie, so a note held over them is one note; and most bars are whole.)
 (op spl-bar (one b i whole) here
+  (if (* (is (nth one 1) '1) (is (nth one 2) '2) (is (nth one 3) '3) (is (nth one 4) '4))
+    '(skip ,(- i 1) (take ,i ,whole)) (spl-bar-to one b i whole)))
+; And up to beat `b`.
+(op spl-bar-to (one b i whole) here
   (if (< b 1) '(skip ,(- i 1) (take ,i ,whole))
-    (spl-beat (nth one b) b i whole (spl-bar one (- b 1) i whole))))
+    (spl-beat (nth one b) b i whole (spl-bar-to one (- b 1) i whole))))
 (op spl-beat (said b i whole inner) here
   (if (< (count said) 1)
     (if (= (eval said here) b) inner (spl-on b (spl-of said i whole) inner))
