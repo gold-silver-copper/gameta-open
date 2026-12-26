@@ -200,7 +200,7 @@
   (let low-line '(sub (loop (pulse ,(pick "X-----X---------" "X--X------X-----" "X---------X-----") (roots (low (low (low way))))))))
   (let heard '(rewrite stumble (accident break snare ,usual)))
   (let trips
-    '(l (rewrite topples (hotter 0.05) (joined-by (break (seq groove groove groove groove groove groove groove trip))) (joined-by (out 4 sub lead))) topples))
+    '(l (rewrite topples (hotter 0.05) (joined-by (break (seq (take 7 (loop groove)) trip))) (joined-by (out 4 sub lead))) topples))
   (let hanging '(section 1 quiet ,(about 0.3) (over way)))
   (let snare-first (pick '(l) '(l (section 2 quiet ,(about 0.42) (break (loop said)))) '(l) '(l (section 2 quiet ,(about 0.42) (break (loop said)) (sub (loop (roots (low riff)))))) '(l)))
   (let in-between
@@ -233,9 +233,10 @@
     (phrase trip ,(a-trip))
     (phrase stumble "X---------------")
     (phrase reply stumble)
-    (phrase said (grid (snare (join stumble reply))))
-    (phrase riff (free (pulse (join stumble reply) ,(pick '(fifths (low (low way))) '(low (low way))))))
-    (phrase feet (grid (kick (join stumble reply)) (snare "--------X-------") (,(pick 'china 'ride 'crash) ,(pick "X---" "X-------" "--X-"))))
+    (phrase figure (join stumble reply))
+    (phrase said (grid (snare figure)))
+    (phrase riff (free (pulse figure ,(pick '(fifths (low (low way))) '(low (low way))))))
+    (phrase feet (grid (kick figure) (snare "--------X-------") (,(pick 'china 'ride 'crash) ,(pick "X---" "X-------" "--X-"))))
     (phrase walks (section 8 full ,(about 0.66) (over way) (break (loop groove)) ,low-line (lead (loop (free theme)))))
     (phrase topples walks)
     (phrase alone (section 4 quiet ,(about 0.5) (over way) (break (loop said)) (guitars (loop riff))))
@@ -251,7 +252,7 @@
       ,(a-world)
       (players
         (break ,(pick 'tight-kit 'kit) (level ,(between 6 8)) ,(some-skins) (tape ,(between 130 165) ,(pick 0.2 0.35 0.5)))
-        (drums ,(pick 'tight-kit 'kit) (level ,(between 7 9)) ,(some-skins) (feet 2) (room ,(between -22 -14)))
+        (drums ,(pick 'tight-kit 'kit) (level ,(between 7 9)) (feet 2) (room ,(between -22 -14)))
         (sub ,(pick 'long-808 '808-bass) (level ,(between 4 6)))
         (guitars ,(pick 'thall 'djent 'eight-string 'baritone) (level ,(between 4 6)))
         (bass bassgtr (level ,(between 8 11)))
