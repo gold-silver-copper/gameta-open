@@ -220,6 +220,21 @@ fn under_the_pedal_free_strings_answer() {
     }
 }
 
+/// A voicer has evened it: from C1 to C6 no key is 2 dB louder or softer than
+/// the next, where one string a note becomes two, and two three, either.
+#[test]
+fn a_piano_is_even_from_key_to_key() {
+    let loud = |n: u8| {
+        let x = mono(&key(Keystroke::Note, f32::from(n), 0.8, 2.0, 1.5));
+        level(&x, 0.0, 1.5)
+    };
+    let all: Vec<f32> = (24..=84).map(loud).collect();
+    for (k, w) in all.windows(2).enumerate() {
+        let step = w[1] - w[0];
+        assert!(step.abs() < 2.0, "{step} dB after key {}", 24 + k);
+    }
+}
+
 /// Ten seconds of dense chords as hard as can be, under the pedal (more
 /// notes than there are keys to sound them): never a number that is
 /// none, never past a bound, and silent soon after it all is let go.
