@@ -18,6 +18,8 @@ pub struct Growth {
     pub period: Option<usize>,
     /// Includes the original, at zero distance from itself.
     pub versions: Vec<Version>,
+    /// No more than a quarter of the attack credit lost on the final step
+    /// relative to the original.
     pub near_home: bool,
 }
 
@@ -139,7 +141,7 @@ fn strokes(lines: Vec<(Rc<str>, Vec<char>)>, out: &mut Phrase) -> Option<()> {
         let mut hits = 0;
         for (k, &stroke) in pattern.iter().cycle().take(n).enumerate() {
             let count = match stroke {
-                '-' | '.' => continue,
+                '-' | '.' | '=' => continue,
                 'o' | 'x' | 'X' | ',' => 1,
                 '2'..='8' => stroke.to_digit(10)?,
                 _ => return None,
@@ -230,7 +232,8 @@ fn compare(a: &Phrase, b: &Phrase) -> (f64, f64) {
 /// ...)`, `(grid (drum "...") ...)` or `(pulse "..." music)`. Four beats
 /// per bar. Compare written attacks, not spelling, expression marks, rests
 /// subdivided into shorter rests, bar grouping, or the music under a pulse.
-/// Ghosts count even when cool players would omit them. Unknown pitches
+/// Ghosts count even when cool players would omit them. A pulse's `=`
+/// delegates to the music, so writes no attack here. Unknown pitches
 /// (including chord words) are opaque attacks without a numeric range or
 /// contour. Missing or unevaluated durations count as one beat. No evaluation.
 pub fn describe(row: &[Node]) -> Option<Growth> {
@@ -258,6 +261,8 @@ pub fn describe(row: &[Node]) -> Option<Growth> {
         let degrees = p.attacks.values().filter_map(|a| a.kind.degree());
         let range = degrees.clone().min().zip(degrees.max());
         let per_bar = p.attacks.len() as f64 / p.bars.to_f64();
+        // Stay inside rewriting.vau's folded degrees, one to six notes per
+        // bar. For percussion leave at least a quarter of each lane open.
         let bounded = if p.longest_run > 0 {
             range.is_none_or(|(lo, hi)| lo >= -1 && hi <= 9)
                 && (1.0..=6.0).contains(&per_bar)
@@ -487,6 +492,19 @@ mod tests {
             ])
         );
         assert_eq!(choose(83000, &call), choose(83000, &call));
+    }
+
+    #[test]
+    fn out_of_bounds_novelty_loses_even_to_a_fixed_rule() {
+        let fixed = study(&format!("{OPENING} {OPENING}")).fitness();
+        for bad in [
+            OPENING.replace("(4 1)", "(10 1)"),
+            OPENING.replace(" 1)", " 1/2)"),
+            "(tune (3 1) (3 1) (3 1) (3 1) (3 1) (4 3))".to_string(),
+            "(tune (- 8))".to_string(),
+        ] {
+            assert!(study(&format!("{OPENING} {bad}")).fitness() + 0.25 < fixed);
+        }
     }
 
     #[test]
