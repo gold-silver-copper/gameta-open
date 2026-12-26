@@ -34,10 +34,18 @@
   (pick '(c (^1 3/2 hard) (- 1) (- 1/2 hard) (^8 1/2 (bend 12)) (^1 1/2)) '(c (^1 3/4 hard) (^1 3/4) (- 1 hard) (^5 1/2) (^1 1)) '(c (^1 2 hard) (- 1/2) (- 1/2 hard) (^5 1))
         '(c (^1 1 hard) (- 1/2) (- 1 hard) (^1 1/2) (^5 1)) '(c (^1 1/2 hard) (^1 1 hard) (- 1) (^5 1/2) (^8 1)) '(c (- 1/2 hard) (^1 1) (- 1) (^3 1/2 hard) (^5 1))
         '(c (^1 3/2 hard) (^1 1/2) (- 1/2 hard) (^5 1/2) (^8 1 (bend 7))) '(c (^1 5/2 hard) (- 1/2 hard) (^5 1))))
+; The fourth bar, which turns round to the first.
+(op a-turning-bar () here
+  (pick '(c (^1 1 hard) (^5 1/2) (- 1/2 hard) (- 1/2) (^1 1/2 hard) (^5 1))
+        '(c (^1 3/4 hard) (^1 3/4) (- 1/2 hard) (- 1/2) (^5 1/2 hard) (^1 1))
+        '(c (^1 3/2 hard) (- 1) (^1 1/2 hard) (^5 1/2) (^8 1/2))
+        '(c (^1 1/2 hard) (^1 1/2) (- 1/2 hard) (- 1) (^1 1/2 hard) (^5 1))
+        '(c (^1 1 hard) (- 1/2) (^1 1/2 hard) (- 1/2) (^5 1/2) (^1 1))
+        '(c (^1 3/4 hard) (- 3/4) (^1 1/2 hard) (- 1/2) (^1 1/2 hard) (^8 1))))
 (op a-low-line () here
   (let one '(tune ,@(a-slide-bar)))
   (let two '(tune ,@(a-slide-bar)))
-  '(seq ,one ,two ,one (tune (^1 1 hard) (^5 1/2) (- 1/2 hard) (- 1/2) (^1 1/2 hard) (^5 1))))
+  '(seq ,one ,two ,one (tune ,@(a-turning-bar))))
 (op a-band (bpm) here
   '(players
     (low808 long-808 (level ,(between 0 2)) (room ,(between -28 -20)))
