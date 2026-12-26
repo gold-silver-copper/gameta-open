@@ -901,8 +901,12 @@ fn a_line_is_another_once_what_it_says_has_been_rewritten() {
     let before = format!("{TUNE} (phrase twice (seq theme theme)) (phrase low-line (tune (1 4)))");
     let sections = "(section 2 full (lead twice)) (section 2 full (lead twice))
         (section 2 full (rewrite low-line fuller) (lead twice))
-        (section 2 full (rewrite theme fuller) (lead twice))";
+        (section 2 full (rewrite theme fuller) (lead twice))
+        (section 2 full (rewrite theme (lifted 0)) (lead twice))
+        (section 2 full (rewrite theme as-written) (lead twice))";
     let f = super::super::facts::facts("page", &text(&before, sections), shelf).unwrap();
     let same: Vec<Option<usize>> = f.sections.iter().map(|s| s.lines[0].same).collect();
-    assert_eq!(same, [None, Some(0), Some(1), None]);
+    // (Written anew as it was, it is the same; and come home, as it was then.)
+    let was = [None, Some(0), Some(1), None, Some(3), Some(2)];
+    assert_eq!(same, was);
 }

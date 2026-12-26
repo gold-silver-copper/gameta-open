@@ -33,9 +33,9 @@ pub struct Line {
     /// The phrase it is made of, and what was done to that.
     pub phrase: Option<String>,
     pub how: Vec<String>,
-    /// Which of the song's versions the phrases it is made of are by the end
-    /// of the section, one in another: none in a song that rewrites nothing.
-    pub became: Vec<usize>,
+    /// What the phrases it is made of, one in another, have become by the end
+    /// of the section, where that is not what the page says they are.
+    pub became: Vec<String>,
     /// Some of it stands on its own feet: that leans on nothing.
     pub free: bool,
     /// The earlier section this phrase was first heard in, and the one
@@ -113,22 +113,37 @@ fn phrase(n: &Node, known: &BTreeSet<&str>) -> Option<(String, Vec<String>)> {
     Some((p, how))
 }
 
-/// The versions the phrases said in `n` are of (`at`: the last of each by
-/// then), and the phrases said in those.
+/// What a phrase is, as it is written after its name.
+fn body(phrase: &Node) -> String {
+    match phrase.list() {
+        Some([_, _, only]) => only.to_string(),
+        Some([_, _, all @ ..]) => {
+            let all: Vec<String> = all.iter().map(Node::to_string).collect();
+            format!("(seq {})", all.join(" "))
+        }
+        _ => String::new(),
+    }
+}
+
+/// What the phrases said in `n`, and those said in them, have become (`at`:
+/// the last version of each by then), if it is not what they were `first`.
 fn versions_in(
     n: &Node,
     first: &BTreeMap<&str, &Node>,
-    at: &BTreeMap<&str, (usize, &Node)>,
+    at: &BTreeMap<&str, &Node>,
     seen: &mut BTreeSet<String>,
-    out: &mut BTreeSet<usize>,
+    out: &mut BTreeSet<String>,
 ) {
     if let Some(w) = n.word() {
-        let last = at.get(w);
-        out.extend(last.map(|l| l.0));
-        if let Some(body) = last.map(|l| l.1).or(first.get(w).copied())
+        let (was, last) = (first.get(w).copied(), at.get(w).copied());
+        if let Some(now) = last.or(was)
             && seen.insert(w.to_owned())
         {
-            versions_in(body, first, at, seen, out);
+            let said = last.map(Node::to_string);
+            if let Some(said) = said.filter(|s| was.is_none_or(|p| body(p) != *s)) {
+                out.insert(format!("{w} {said}"));
+            }
+            versions_in(now, first, at, seen, out);
         }
     }
     for x in n.list().unwrap_or_default() {
@@ -195,9 +210,9 @@ pub fn facts(
             continue;
         };
         let end = e.at.plus(e.len).map_err(|e| e.0)?;
-        let now: BTreeMap<&str, (usize, &Node)> = (song.versions.iter().enumerate())
+        let now: BTreeMap<&str, &Node> = (song.versions.iter().enumerate())
             .filter(|(_, v)| v.from < end.to_f64())
-            .filter_map(|(k, v)| Some((v.phrase.as_str(), (k, texts.get(trees.len() + k)?))))
+            .filter_map(|(k, v)| Some((v.phrase.as_str(), texts.get(trees.len() + k)?)))
             .collect();
         let mut own = Vec::new();
         for l in (find(&texts, &e.by).and_then(Node::list).unwrap_or_default()).iter() {
@@ -225,7 +240,7 @@ pub fn facts(
             if let Some(own) = own.filter(|_| !now.is_empty()) {
                 versions_in(own, &bodies, &now, &mut BTreeSet::new(), &mut became);
             }
-            let became: Vec<usize> = became.into_iter().collect();
+            let became: Vec<String> = became.into_iter().collect();
             let same = (out.iter())
                 .rposition(|s| s.lines.iter().any(|l| l.said == said && l.became == became));
             let mut line = Line {
@@ -419,7 +434,7 @@ const WORDS: &[(&str, Prim)] = &[
     ("run", |ev, c, x, _| {
         let facts = case(ev, c)?.0;
         let mut most = 0;
-        let mut now: BTreeMap<(&str, &[usize]), usize> = BTreeMap::new();
+        let mut now: BTreeMap<(&str, &[String]), usize> = BTreeMap::new();
         for s in &facts.sections {
             now = (s.lines.iter())
                 .filter(|l| x.iter().any(|w| is(w, &l.who)))
@@ -436,7 +451,7 @@ const WORDS: &[(&str, Prim)] = &[
             return c.fault("(kinds kind)");
         };
         let facts = case(ev, c)?.0;
-        let all: Vec<Vec<(&str, &[usize])>> = (facts.sections.iter())
+        let all: Vec<Vec<(&str, &[String])>> = (facts.sections.iter())
             .filter(|s| is(kind, &s.role))
             .map(|s| s.lines.iter().map(|l| (&*l.said, &*l.became)).collect())
             .collect();
