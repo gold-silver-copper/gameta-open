@@ -321,6 +321,8 @@ pub struct Vowel {
     pub drive_db: f32,
     pub ceiling_hz: f32,
     pub width: f32,
+    /// When true, fold and throat stay 0 at every heat, speed and reply.
+    pub smooth: bool,
 }
 
 const BROSTEP_BASS: Vowel = Vowel {
@@ -331,6 +333,7 @@ const BROSTEP_BASS: Vowel = Vowel {
     drive_db: 6.0,
     ceiling_hz: 6600.0,
     width: 1.35,
+    smooth: false,
 };
 
 /// Named bass sounds, shared by the page reader and its instrument list.
@@ -401,6 +404,7 @@ pub const BASSES: &[(&str, Sound)] = &[
                 drive_db: -2.0,
                 ceiling_hz: 2300.0,
                 width: 0.65,
+                smooth: false,
             },
         ),
     ),
@@ -425,6 +429,74 @@ pub const BASSES: &[(&str, Sound)] = &[
             },
         ),
     ),
+    (
+        "smooth-wobble",
+        Sound::Formant(
+            &node::wobble::WobblePreset {
+                patch: dsp::wobble::Patch {
+                    detune: 12.0,
+                    unison: 14.0,
+                    noise: 0.01,
+                    cutoff: (95.0, 2500.0),
+                    resonance: 2.8,
+                    talk: 0.0,
+                    drive: 2.3,
+                    body: 0.45,
+                    after: (115.0, 4200.0),
+                    after_q: 1.2,
+                    open: 1.25,
+                    sub: 0.88,
+                    warmth: 0.14,
+                    ..dsp::wobble::Patch::WOBBLE
+                },
+                ..node::wobble::WOBBLE
+            },
+            &Vowel {
+                fast: 0.35,
+                depth: 0.90,
+                fold: 0.0,
+                throat: 0.0,
+                drive_db: 1.5,
+                ceiling_hz: 3200.0,
+                width: 0.95,
+                smooth: true,
+            },
+        ),
+    ),
+    (
+        "smooth-growl",
+        Sound::Formant(
+            &node::wobble::WobblePreset {
+                patch: dsp::wobble::Patch {
+                    detune: 28.0,
+                    unison: 24.0,
+                    noise: 0.025,
+                    cutoff: (95.0, 2900.0),
+                    resonance: 4.3,
+                    talk: 0.0,
+                    drive: 3.1,
+                    body: 0.45,
+                    after: (110.0, 4500.0),
+                    after_q: 2.0,
+                    open: 1.55,
+                    sub: 0.72,
+                    warmth: 0.18,
+                    ..dsp::wobble::Patch::WOBBLE
+                },
+                ..node::wobble::WOBBLE
+            },
+            &Vowel {
+                fast: 0.5,
+                depth: 0.96,
+                fold: 0.0,
+                throat: 0.0,
+                drive_db: 2.5,
+                ceiling_hz: 4000.0,
+                width: 1.3,
+                smooth: true,
+            },
+        ),
+    ),
 ];
 
 /// A seat recipe, not a source/target conversion. Typed references keep
@@ -440,6 +512,7 @@ pub enum Sound {
     Cloud(&'static node::PadPreset),
     Lute(node::LutePreset),
     Bars(&'static node::StruckPreset),
+    Bowed(&'static node::BowedPreset),
     Choir(&'static node::ChoirPreset),
     Grand,
     Pipes,
