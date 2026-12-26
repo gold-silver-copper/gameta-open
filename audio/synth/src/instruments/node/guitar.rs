@@ -602,7 +602,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
     // song.)
     s.keep_dry(r);
     s.wire(g.pair(), r.pair());
-    // (The rig's table: the amp's eight, then the cab's three.)
+    // (The rig's table: the amp's nine, then the cab's three.)
     let [
         gain,
         tight,
@@ -611,6 +611,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
         mid,
         treble,
         presence,
+        master,
         level,
         mic,
         cone,
@@ -623,6 +624,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
         (StereoRig::MID, mid),
         (StereoRig::TREBLE, treble),
         (StereoRig::PRESENCE, presence),
+        (StereoRig::MASTER, master),
         (StereoRig::MIC, mic),
         (StereoRig::CONE, cone),
     ];

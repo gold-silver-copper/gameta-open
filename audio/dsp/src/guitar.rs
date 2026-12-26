@@ -42,6 +42,9 @@ pub struct Voicing {
     pub mic: f32,
     /// How much of the cone's upper-mid peak the cab has, 1 all of it.
     pub cone: f32,
+    /// How hard the power amp is driven: past about 0.7 it clips flat what
+    /// the tone stack has shaped ([`Amp`]).
+    pub master: f32,
     pub level: f32,
 }
 
@@ -51,7 +54,7 @@ impl Voicing {
     /// through.
     /// The rig's parameter values for this voicing: the amp's, then the
     /// cab's (its box resonance follows how tight the amp is).
-    pub fn values(&self) -> [f32; 11] {
+    pub fn values(&self) -> [f32; 12] {
         let unit = crate::unit;
         [
             unit(self.gain),
@@ -61,6 +64,7 @@ impl Voicing {
             unit(self.mid),
             unit(self.treble),
             unit(self.presence),
+            unit(self.master),
             self.level.clamp(0.0, 2.0),
             unit(self.mic),
             self.cone.clamp(-1.0, 1.0),
@@ -78,7 +82,8 @@ impl Voicing {
         presence: 0.6,
         mic: 0.6,
         cone: 1.0,
-        level: 0.51,
+        master: 0.5,
+        level: 1.46,
     };
     /// Downtuned thall: saturated, with an overdrive pedal in front
     /// (`boost`) and everything under 83 Hz cut before the drive: the
@@ -97,7 +102,8 @@ impl Voicing {
         presence: 0.6,
         mic: 0.85,
         cone: 1.0,
-        level: 0.28,
+        master: 0.5,
+        level: 0.54,
     };
     /// A very low string, huge and tight: the lowest octave cut before the
     /// drive, or it clips first and smears every chug; the low end is the
@@ -112,7 +118,8 @@ impl Voicing {
         presence: 0.3,
         mic: 0.3,
         cone: -0.6,
-        level: 0.64,
+        master: 0.5,
+        level: 1.71,
     };
     /// A baritone or an 8-string doubled, huge and tight: the lowest
     /// octave cut before the drive, mids scooped after, the mic off the
@@ -127,7 +134,8 @@ impl Voicing {
         presence: 0.3,
         mic: 0.25,
         cone: -0.4,
-        level: 0.58,
+        master: 0.5,
+        level: 1.47,
     };
     /// Djent: everything under the low mids cut before the drive, mids
     /// forward after it. Dry, hard, all pick and no boom.
@@ -141,7 +149,8 @@ impl Voicing {
         presence: 0.5,
         mic: 0.5,
         cone: 1.0,
-        level: 0.48,
+        master: 0.5,
+        level: 1.18,
     };
     /// Sludge and doom: all the gain there is into a loose low end, the
     /// mic at the cone's edge. Woolly, slow to stop.
@@ -155,7 +164,8 @@ impl Voicing {
         presence: 0.1,
         mic: 0.2,
         cone: 1.0,
-        level: 0.55,
+        master: 0.5,
+        level: 1.26,
     };
     /// The scooped sound of death metal's old records: bass and treble
     /// up, the mid knob all the way down after the drive.
@@ -169,7 +179,8 @@ impl Voicing {
         presence: 0.7,
         mic: 0.55,
         cone: 1.0,
-        level: 0.51,
+        master: 0.5,
+        level: 1.19,
     };
     /// A singing lead: mids forward, less tight.
     pub const LEAD: Voicing = Voicing {
@@ -182,7 +193,8 @@ impl Voicing {
         presence: 0.5,
         mic: 0.55,
         cone: 1.0,
-        level: 0.44,
+        master: 0.5,
+        level: 1.02,
     };
     /// An electric bass into a bass amp: nothing cut under it (the low
     /// string's fundamental is the band's floor), a little drive that
@@ -200,6 +212,7 @@ impl Voicing {
         presence: 0.3,
         mic: 0.35,
         cone: 0.6,
+        master: 1.0,
         level: 0.64,
     };
 }
