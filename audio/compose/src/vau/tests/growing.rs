@@ -1909,6 +1909,11 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
+    trap_atlanta: ("trap", "atlanta", "theme", "lead"),
+    trap_pluggnb: ("trap", "pluggnb", "theme", "lead"),
+    trap_ukdrill: ("trap", "ukdrill", "theme", "lead"),
+    trap_phonk: ("trap", "phonk", "theme", "lead"),
+    trap_rage: ("trap", "rage", "theme", "lead"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
