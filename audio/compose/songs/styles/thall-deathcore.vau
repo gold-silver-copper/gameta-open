@@ -52,9 +52,9 @@
 ; Whiplash: a bar of it runs under the blast, the next is slammed, and so on;
 ; the hands go with it.
 (op whips () here '(s (rewrite riff (back-to first-riff) (upon way) (slammed-in 2)) whiplash))
-; It turns on itself: that, or every run of it stops dead in its middle.
+; It turns on itself: that, or every other bar of it stops dead in its run.
 (op turns-on-itself () here
-  (pick (whips) '(s (rewrite riff (back-to first-riff) (upon way) (stops 1 3)) verse)))
+  (pick (whips) '(s (rewrite riff (back-to first-riff) (upon way) (stops 2 3)) verse)))
 ; The last one: slammed, at half its pace, and then hardly there.
 (op last-slam (by-two low-first) here
   '(s (rewrite riff (back-to first-riff) slammed (upon way) ,(pick 'drawn-out '(dragged 2) '(dragged 1)))
@@ -143,7 +143,7 @@
         (bass bassgtr (level ,(between 10 12)))
         (sub 808-bass (level ,(between 6 8)))
         (lead ,who (level ,(sings-at who)) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-        (held ,(hire 'darkpad 'dark-pads 'pipe-pad 'pipes 'viola 'cello 'dark-choir) (level ,(between -12 -8)) (room -6))
+        (held ,(hire 'darkpad 'dark-pads 'pipe-pad 'pipes 'viola 'dark-choir) (level ,(between -12 -8)) (room -6))
         (keys ,(hire 'clean 'grand 'clean-keys) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
       ,(core-end-of-it way dead
