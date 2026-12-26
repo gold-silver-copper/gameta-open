@@ -728,27 +728,58 @@ fn an_idea_is_said_twice_and_then_changed_one_more_way_each_time() {
     assert_ne!(pass(4), pass(3));
 }
 
+/// Whether a note is one that the plain line is holding there, struck again on
+/// the chord that has come under it: a tone of that, a third away at most.
+fn is_struck_again(
+    line: &[(f64, f64, f32, f32)],
+    x: (f64, f64, f32, f32),
+    on_the_chord: impl Fn(i64) -> bool,
+) -> bool {
+    on_the_chord(x.2 as i64)
+        && (line.iter()).any(|n| n.0 < x.0 && x.0 < n.1 && (n.2 - x.2).abs() <= 4.0)
+}
+
 /// Who answers the drums plays the notes they would have played, struck
 /// otherwise, or on a staircase those of the scale a few steps above:
-/// none out of the key, or far from where the line was.
+/// none out of the key, or far from where the line was. A note that is held
+/// while the chord changes, and struck again there, is on that chord.
 #[test]
 fn an_answer_is_in_the_notes_of_the_line() {
+    // (A bar of Bb held over Eb and then Ab, from bar 73 of 502.)
+    let held = [(1160.0, 1174.0, 58.0, 0.0)];
+    let on_ab = |pitch: i64| [8, 0, 3].contains(&pitch.rem_euclid(12));
+    assert!(is_struck_again(&held, (1168.0, 1174.0, 56.0, 0.0), on_ab));
+    assert!(!is_struck_again(&held, (1168.0, 1174.0, 57.0, 0.0), on_ab));
+    assert!(!is_struck_again(&held, (1168.0, 1174.0, 51.0, 0.0), on_ab));
+    assert!(!is_struck_again(&held, (1176.0, 1178.0, 56.0, 0.0), on_ab));
     for n in 500..506 {
         let (a, b) = (
             trial_song(Book::Editor, n).unwrap(),
             trial_song(Book::Plain, n).unwrap(),
         );
+        let chords: Vec<(f64, f64, u16)> = (a.song.music.events.iter())
+            .filter_map(|e| match &e.what {
+                What::Stands(c) => {
+                    let from = e.at.to_f64() * 16.0;
+                    Some((from, from + e.len.to_f64() * 16.0, c.tones))
+                }
+                _ => None,
+            })
+            .collect();
         for who in ["sub", "growl", "lead", "upper", "held", "keys"] {
-            let plain: BTreeSet<i64> = notes(&of_part(&b.song, who))
-                .iter()
-                .map(|x| x.2 as i64)
-                .collect();
+            let line = notes(&of_part(&b.song, who));
+            let plain: BTreeSet<i64> = line.iter().map(|x| x.2 as i64).collect();
             for x in notes(&of_part(&a.song, who)) {
                 let scale = a.song.mode.pitch_classes(a.song.key);
                 let near = |p: &i64| (0..=6).contains(&(x.2 as i64 - p));
                 let stepped = scale & 1 << (x.2 as i64).rem_euclid(12) != 0;
+                let stands = chords.iter().find(|c| c.0 <= x.0 && x.0 < c.1);
+                let on_it =
+                    |p: i64| stands.is_some_and(|c| c.2 >> p.rem_euclid(12) as u16 & 1 != 0);
                 assert!(
-                    plain.contains(&(x.2 as i64)) || stepped && plain.iter().any(near),
+                    plain.contains(&(x.2 as i64))
+                        || stepped && plain.iter().any(near)
+                        || is_struck_again(&line, x, on_it),
                     "{n} {who}: {x:?} is none of {plain:?}"
                 );
                 assert!(x.3 >= -2.0, "{n} {who}: {x:?} falls too far");
