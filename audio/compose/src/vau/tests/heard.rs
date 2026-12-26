@@ -641,6 +641,14 @@ fn whether_a_song_goes_anywhere_is_heard() {
     );
     let other = format!("(rewrite theme (moved 2) mirrored) {cadence} (lead (loop (free theme)))");
     assert_eq!(small(BAND, &(there + &tune(&other))).goes(), (true, false));
+    // Nor is one home whose tune was sung only before it left, or while it was
+    // away, however well its chords end.
+    let nobody_sings = tune(&format!("{cadence} (drums (loop stomp)) (sub (loop riff))"));
+    let away_unsung = tune(&format!("{over} (drums (loop stomp)) (sub (loop riff))"));
+    for left in [away_unsung, tune(&format!("{over} (lead (loop (free theme)))"))] {
+        let long_ago = small(BAND, &(tune(home) + &left + &nobody_sings));
+        assert_eq!(long_ago.goes(), (true, false), "{left}");
+    }
     let ends = small(BAND, &tune(over));
     assert_eq!((places(&ends), ends_away(&ends)), ((2, false), true));
     let settles = small(BAND, &tune("(over (chords (4 4) (5 7/2) (1 1/2)))"));
