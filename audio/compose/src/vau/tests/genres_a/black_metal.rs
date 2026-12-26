@@ -28,8 +28,8 @@ struct Asked<'a> {
 fn asked(p: &Piece) -> Asked<'_> {
     let page = read("page", &p.page).unwrap();
     let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
-    let meter = song.list().unwrap().iter();
-    let meter = meter.filter(|l| l.head() == Some("meter")).next_back();
+    let mut meter = song.list().unwrap().iter();
+    let meter = meter.rfind(|l| l.head() == Some("meter"));
     let keep = meter.map_or(1.0, |m| match m.list().unwrap()[1].to_string().as_str() {
         "1" => 1.0,
         "3/4" | "0.75" => 0.75,
@@ -62,8 +62,8 @@ impl Asked<'_> {
 
     /// What it has become by the bar `at`.
     fn now(&self, name: &str, at: f64) -> Option<Node> {
-        let all = self.p.versions.iter();
-        let last = (all.filter(|v| v.phrase == name && v.from <= at + 1e-6)).next_back();
+        let mut all = self.p.versions.iter();
+        let last = all.rfind(|v| v.phrase == name && v.from <= at + 1e-6);
         match last {
             Some(v) => Some(read("v", &v.text).unwrap().remove(0)),
             None => self.first(name),
@@ -86,7 +86,7 @@ impl Asked<'_> {
         let key = key.unwrap().list().unwrap();
         let mode = mode(key[2].word().unwrap()).unwrap();
         let home = tonic(key[1].word().unwrap()).unwrap();
-        let steps: Vec<i32> = mode.steps().iter().map(|s| *s as i32).collect();
+        let steps: Vec<i32> = mode.steps().to_vec();
         let bars = tune.list().unwrap().iter().skip(1);
         bars.map(|bar| {
             let mut at = 0.0;
