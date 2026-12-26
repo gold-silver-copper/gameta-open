@@ -2023,10 +2023,57 @@ struct Sway {
     depth: f32,
 }
 
+/// What a mouth does for a while: swing, begun at `since`, or be held.
+#[derive(Clone, Copy, PartialEq)]
+enum Going {
+    Swing { since: Q, period: Q, depth: f32 },
+    Held(f32),
+}
+
+/// The beats of a page's mouth cut at every stroke, none over the one before,
+/// and when it starts anew. A swing longer than its own beat goes on in the
+/// next, if that is one of the same and nothing is struck there.
+fn goings(sways: &[&Sway], strokes: &[Q]) -> Result<Vec<(Q, Q, Going)>, Refused> {
+    let mut out: Vec<(Q, Q, Going)> = Vec::new();
+    let mut done = Q::ZERO;
+    for s in sways {
+        let from = s.at.max(done);
+        if from >= s.end {
+            continue;
+        }
+        done = s.end;
+        if s.period <= Q::ZERO {
+            out.push((from, s.end, Going::Held(s.depth)));
+            continue;
+        }
+        let swing = |since: Q| Going::Swing {
+            since,
+            period: s.period,
+            depth: s.depth,
+        };
+        let mut since = from;
+        if s.period > s.end.minus(s.at)?
+            && !strokes.contains(&from)
+            && let Some((_, end, Going::Swing { since: was, .. })) = out.last()
+            && *end == from
+            && out.last().is_some_and(|l| l.2 == swing(*was))
+        {
+            since = *was;
+        }
+        let mut at = from;
+        for n in strokes.iter().filter(|n| from < **n && **n < s.end) {
+            out.push((at, *n, swing(since)));
+            (at, since) = (*n, *n);
+        }
+        out.push((at, s.end, swing(since)));
+    }
+    Ok(out)
+}
+
 /// A wobble's mouth as its page writes it, where it does, and elsewhere as its
-/// player moves it. It starts shut at each new one, and at each note struck;
-/// but a swing longer than its own time goes on in the next, if that is one of
-/// the same.
+/// player moves it. It starts shut at each new beat, and at each note struck;
+/// what is still open then shuts just before, no quicker than the ear lets
+/// pass.
 fn swayed(
     w: &crate::pattern::score::Wobble,
     sways: &[Sway],
@@ -2036,12 +2083,17 @@ fn swayed(
     };
     let mut sways: Vec<&Sway> = sways.iter().filter(|s| s.end > s.at).collect();
     sways.sort_by_key(|s| s.at);
-    let written = |t: Q| sways.iter().any(|s| s.at <= t && t < s.end);
+    let mut strokes: Vec<Q> = w.notes.iter().map(|n| n.at).collect();
+    strokes.sort();
+    strokes.dedup();
+    let goings = goings(&sways, &strokes)?;
+    let written = |t: Q| goings.iter().any(|g| g.0 <= t && t < g.1);
     let theirs = |t: Q| (own.periods.iter()).rfind(|p| p.0 <= t).map(|p| p.1);
     let mut periods: BTreeMap<Q, Q> = (own.periods.iter())
         .filter(|p| !written(p.0))
         .copied()
         .collect();
+    let mut struck = Vec::new();
     let mut depth = Curve::new();
     let mut open = Curve::new();
     // (A step a two-thousandth of a bar long, while the mouth is shut.)
@@ -2053,62 +2105,94 @@ fn swayed(
         },
         _ => line.to(t, v),
     };
+    // (And how long an open one takes to shut, or a shut one to be open.)
+    let slope = |from: Q, to: Q| -> Result<Q, Refused> {
+        let quarter = to.minus(from)?.scale(Q::ratio::<1, 4>())?;
+        Ok(quarter.min(Q::ratio::<1, 64>()))
+    };
     let sampled = |t: Q| sample_curve(&own.depth, t, 1.0);
     let as_theirs = |line: &mut Curve, from: Q, to: Option<Q>| -> Result<(), Refused> {
+        let shut = match to {
+            Some(to) => Some(to.minus(slope(from, to)?)?),
+            None => None,
+        };
         go(line, from, sampled(from))?;
         for (t, v) in own.depth.points() {
-            if *t > from.plus(edge)? && to.is_none_or(|to| *t < to) {
+            if *t > from.plus(edge)? && shut.is_none_or(|shut| *t < shut) {
                 line.to(*t, *v)?;
             }
         }
-        match to {
-            Some(to) if to > from.plus(edge)? => line.to(to, sampled(to)),
-            _ => Ok(()),
+        if let (Some(shut), Some(to)) = (shut, to) {
+            go(line, shut, sampled(shut))?;
+            go(line, to, 0.0)?;
         }
+        Ok(())
     };
     let mut done = Q::ZERO;
-    let mut last: Option<(Q, Q)> = None;
-    for s in &sways {
-        let long = s.period > s.end.minus(s.at)?;
-        let goes_on = long && last == Some((s.at, s.period));
-        last = Some((s.end, s.period));
-        if s.at > done {
-            as_theirs(&mut depth, done, Some(s.at))?;
+    for (k, &(from, to, going)) in goings.iter().enumerate() {
+        if from > done {
+            as_theirs(&mut depth, done, Some(from))?;
             go(&mut open, done, 0.0)?;
-            go(&mut open, s.at, 0.0)?;
+            go(&mut open, from, 0.0)?;
         }
-        let held = s.period <= Q::ZERO;
-        for (line, v) in [
-            (&mut depth, if held { 0.0 } else { s.depth }),
-            (&mut open, if held { s.depth } else { 0.0 }),
-        ] {
-            go(line, s.at, v)?;
-            go(line, s.end, v)?;
-        }
-        if !held {
-            if !goes_on {
-                periods.insert(s.at, s.period);
+        let next = goings.get(k + 1).filter(|n| n.0 == to).map(|n| n.2);
+        let before = k.checked_sub(1).and_then(|k| goings.get(k));
+        let before = before.filter(|b| b.1 == from).map(|b| b.2);
+        let slope = slope(from, to)?;
+        match going {
+            Going::Held(v) => {
+                go(&mut depth, from, 0.0)?;
+                go(&mut depth, to, 0.0)?;
+                if before != Some(going) {
+                    go(&mut open, from, 0.0)?;
+                    go(&mut open, from.plus(slope)?, v)?;
+                }
+                if next == Some(going) {
+                    go(&mut open, to, v)?;
+                } else {
+                    go(&mut open, to.minus(slope)?, v)?;
+                    go(&mut open, to, 0.0)?;
+                }
             }
-            for n in w.notes.iter().filter(|n| s.at < n.at && n.at < s.end) {
-                periods.insert(n.at, s.period);
+            Going::Swing {
+                since,
+                period,
+                depth: deep,
+            } => {
+                go(&mut open, from, 0.0)?;
+                go(&mut open, to, 0.0)?;
+                go(&mut depth, from, deep)?;
+                // (After whole swings it is shut of itself.)
+                if next == Some(going) || to.minus(since)?.over(period)?.den() == 1 {
+                    go(&mut depth, to, deep)?;
+                } else {
+                    go(&mut depth, to.minus(slope)?, deep)?;
+                    go(&mut depth, to, 0.0)?;
+                }
+                if since == from {
+                    periods.insert(from, period);
+                    struck.push(from);
+                }
             }
         }
-        if !written(s.end)
-            && let Some(p) = theirs(s.end)
+        if !written(to)
+            && let Some(p) = theirs(to)
         {
-            periods.entry(s.end).or_insert(p);
+            periods.entry(to).or_insert(p);
+            struck.push(to);
         }
-        done = done.max(s.end);
+        done = to;
     }
     as_theirs(&mut depth, done, None)?;
     go(&mut open, done, 0.0)?;
-    if sways.iter().all(|s| s.period > Q::ZERO || s.depth == 0.0) {
+    if open.points().iter().all(|p| p.1 == 0.0) {
         open = Curve::new();
     }
     Ok(Some(crate::pattern::score::Mouth {
         periods: periods.into_iter().collect(),
         depth,
         open,
+        struck,
     }))
 }
 

@@ -260,6 +260,8 @@ pub struct Mouth {
     pub depth: Line,
     /// How far it is held open besides, 0..1 (nothing: not at all).
     pub open: Line,
+    /// When it starts again shut besides (a stroke, a beat of the page's).
+    pub struck: Vec<Q>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
