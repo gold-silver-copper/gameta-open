@@ -1377,7 +1377,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                         | Sound::Cello
                         | Sound::Acid,
                     ) => (BASE + SUST_OFF + said + vdb + low + high, dur),
-                    Instrument::Sound(Sound::Tone(_))
+                    Instrument::Sound(Sound::Tone(_) | Sound::Eight(_))
                         if matches!(pl.chair, Kind::Lead | Kind::Pad) =>
                     {
                         (BASE + SUST_OFF + said + vdb + low + high, dur)
