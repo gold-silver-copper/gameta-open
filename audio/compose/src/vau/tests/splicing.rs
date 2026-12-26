@@ -108,6 +108,8 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
 fn a_rule_moves_on_and_leaves_the_first_beat_alone() {
     let on = became("1", "rule", "(moved-on 7 1)");
     assert_eq!(on, "(then (cut-at 8 2 (roll 2 1 0)) (swapped 1 2 3))");
+    let by = became("1", "rule", "(cut-by backwards)");
+    assert_eq!(by, "(then (cut-at 1 4 backwards) (swapped 2 2 3))");
 }
 
 #[test]

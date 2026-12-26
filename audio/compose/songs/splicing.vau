@@ -80,6 +80,10 @@
   (if (is (called e) 'cut-at)
     '(cut-at ,line ,(+ 2 (mod (+ (eval (nth e 2) here) spots -2) 3)) ,(nth e 3))
     '(swapped ,line ,(nth e 2) ,(nth e 3))))
+; The same places cut another way.
+(op cut-by ('how m) here
+  (item-by-item (vau (e k all) there
+    (if (is (called e) 'cut-at) '(cut-at ,(nth e 1) ,(nth e 2) ,how) e)) m))
 ; ---- One tape against another ----
 ; Two bars of the one, two of the other, each running on where it is.
 (op against ('one 'other) here

@@ -95,19 +95,30 @@
          (swapped ,(pick 4 5) ,(pick 2 3) 4)
          (cut-at ,(pick 6 7) ,(pick 2 3) ,(splicecore-how))
          (cut-at 8 4 (roll 4 0.85 0))))
-; What drop `d` rewrites before it is played: first the rule, then by it the
-; break and the tune; and the break is worn, let into, and in the third drop
-; copied before it is cut. (A drop lands without the tune; it is cut where it
-; comes in.)
+; And the blade: one cut at a time, in the bar about to be heard.
+(op splicecore-by-hand () here
+  (pick '(scratch 1) '(roll 4 0.85 1) 'backwards '(transpose 7) 'brake '(roll 3 1 2) '(again 1/8) '(transpose -12)))
+; What drop `d` rewrites. It lands on the break as the last drop left it, cut
+; by the rule; from the third on the rule moves first, and one cut of
+; it is new. In its second half the blade is at the tape as it runs, every two
+; bars, and the tune comes in, cut by the rule as the break was. The third
+; begins by copying the break, cuts and all, at its own speed or at half.
 (op splicecore-edits (d how meter) here
-  '(edits
-    ,@(if (< d 2) '(e) '(e (rewrite rule (moved-on ,(pick 3 5) 1))))
-    ,@(if (= (mod d 2) 0) '(e (rewrite rule (and-then (cut-at ,(between 1 8) ,(pick 2 3 4) ,(splicecore-how))))) '(e))
-    ,@(if (= d 3) '(e (rewrite break ,(if (= meter 1) (pick '(dubbed 0.55) '(slowed 0.55)) '(dubbed 0.55))))
-        (if (< d 2) '(e) '(e (rewrite break (worn-by ,(pick 0.09 0.13 0.17))))))
-    ,@(if (= (mod d 2) 0) '(e (rewrite break (let-in rush ,(pick 4 8 2 6)))) '(e))
-    (rewrite break rule)
-    ,@(if (is how 'leaves) '(e (rewrite singing rule)) '(e))))
+  (if (is how 'leaves)
+    '(edits
+      (rewrite break (worn-by ,(pick 0.09 0.13 0.17)))
+      (rewrite break (let-in rush ,(pick 4 8 2 6)))
+      (rewrite singing rule)
+      ,@(if (< d 3) '(e) '(e (rewrite blade (cut-by ,(splicecore-by-hand)))))
+      (rewrite blade (moved-on 2 1))
+      (rewrite break blade)
+      (every 2 (rewrite blade (moved-on 2 1)))
+      (every 2 (rewrite break blade)))
+    '(edits
+      ,@(if (< d 2) '(e) '(e (rewrite rule (moved-on ,(pick 3 5) 1))
+        (rewrite rule (and-then (cut-at ,(between 1 8) ,(pick 2 3 4) ,(splicecore-how))))))
+      ,@(if (= d 3) '(e (rewrite break ,(if (= meter 1) (pick '(dubbed 0.55) '(slowed 0.55)) '(dubbed 0.55)))) '(e))
+      (rewrite break rule))))
 
 (op themes () here
   (let way (progress))
@@ -133,7 +144,8 @@
     (phrase first-break (spliced (reel ,(pick 150 156 162) 0.35 (drums (seq (take 3 (loop beat)) turn))) ,@plain))
     (phrase break first-break)
     (phrase singing (spliced theme ,@plain))
-    (phrase rule ,(splicecore-rule))))
+    (phrase rule ,(splicecore-rule))
+    (phrase blade (then (cut-at 7 ,(pick 2 3 4) ,(splicecore-by-hand))))))
 
 (op a-band (bpm) here
   (let side (pick 1 -1))
