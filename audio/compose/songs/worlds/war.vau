@@ -2,8 +2,9 @@
 ; `front`, and everybody reads it: the feet, the guns, both walls and the bass.
 ; A charge knocks a hole in it, twice as wide as the last, one beat, two, a
 ; bar, two bars; the guns run up to its edge and then there is nobody, only a
-; drone. At the end the front is whole. What the walls pick is one low tune
-; that crawls by semitones, in bare fifths; no third is ever played.
+; drone. At the end the front is whole, and is let down or breaks off at its
+; top. What the walls pick is one low tune that crawls by semitones, in bare
+; fifths; no third is ever played.
 (use "rewriting")
 (use "splicing")
 (op a-tempo () here (between 219 228))
@@ -28,8 +29,14 @@
         '(seq ,first ,(war-bar 4 1 1) ,(war-bar one 2 3) ,(war-fall two 5 4))
         '(seq ,(war-fall one 5 4) ,(war-bar two 3 2) ,(war-bar one 3 2) ,(war-bar two 1 2))
         '(seq ,first ,(war-bar 4 0 0) ,(war-bar one 2 3) ,(war-bar two 2 1))))
-; It ends at home: its last bar, or all of it.
-(op come-down (m) here (item-by-item (vau (b k all) there (if (= k all) '(tune (1 4)) b)) (source m here)))
+; It ends at home: its last bar, or all of it. One that is there already, on one
+; long note, comes down to it from right above, a bar long.
+(op come-down (m) here
+  (let m (source m here))
+  (let last-bar (nth m (count m)))
+  (let there-already (* (= (count last-bar) 1) (= (eval (called (nth last-bar 1)) here) 1)))
+  (item-by-item (vau (b k all) there
+    (if (= k all) '(tune (1 4)) (if (* there-already (= k (- all 1))) '(tune (2 4)) b))) m))
 (op laid-down (m) here '(seq (tune (1 4))))
 ; ---- The front ----
 ; So many beats of it from there on are gone.
@@ -99,6 +106,24 @@
   (let long (vau () there (pick 8 16)))
   ; (Before the front is whole there is nobody: never three storms on end.)
   (let nobody '(s (rewrite hollow (so ,(some) still 0.22)) hollow))
+  ; In one of two it is not let down: the storm goes on past its end and stops
+  ; dead, and everybody strikes once, at home, and that is all. (Or there is a
+  ; hole first, two bars of nobody, when it seems to be over. In seven eighths
+  ; there always is, after four bars of storm: four in all would end on half a
+  ; one.)
+  (let at-its-top (is (pick 'breaks-off 'goes-down) 'breaks-off))
+  (let after-a-hole (is (pick 'after-a-hole 'at-once) 'after-a-hole))
+  (let till-the-blow (vau (what blow) there
+    (if eights '(seq (take 4 (loop ,what)) (rest 8) ,blow (rest 4))
+    (if after-a-hole '(seq (take 1 (loop ,what)) (rest 8) ,blow) '(seq (take 2 (loop ,what)) ,blow (rest 4))))))
+  (let the-blow (vau (how-low) there (if (= how-low 3) '(low (low (low (free last-blow)))) '(fifths (low (low (free last-blow)))))))
+  (let breaking-off '(s ,@(if eights '(s) (if after-a-hole '(s (rewrite front (blown-out 5 12))) '(s)))
+    (rewrite blast as-written (so ,(if eights 8 4) close ,(pick 0.88 0.91 0.93 0.96)) (but drone)
+      (given (over (chords (1 ,(if eights 8 4))))
+        (drums ,(till-the-blow 'first-break '(grid (kick "X---------------") (snare "X---------------") (crash "X---------------"))))
+        (saw ,(till-the-blow 'riff (the-blow 2))) (wall ,(till-the-blow 'riff (the-blow 2))) (bass ,(till-the-blow 'riff-low (the-blow 3)))
+        (horn (seq (rest ,(if eights 24 (if after-a-hole 12 8))) (low (free last-blow)) ,@(if eights '(s (rest 4)) (if after-a-hole '(s) '(s (rest 4))))))))
+    blast))
   '(page
     (use "scene")
     (use "editor")
@@ -122,6 +147,7 @@
     ; The two scenes of this song: everybody, and nobody.
     (phrase blast (section 8 full 0.8 (over way) (drums (loop break)) (saw (loop riff)) (wall (loop riff)) (bass (loop riff-low)) (drone (loop (fifths (low (low (free theme))))))))
     (phrase hollow (section 8 still 0.3 (over way) (drone (loop (fifths (low (low (tune (1 4))))))) (horn (far (loop (low (free theme)))))))
+    ,@(if at-its-top '(s (phrase last-blow (tune (1 3/2 hard) (- 5/2)))) '(s))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -149,7 +175,7 @@
       (rewrite theme (back-to motif)) (rewrite front (back-to first-front))
       (rewrite blast as-written (so 16 full 0.96) (given (drums (loop first-break))) (doing (at 9 (rewrite hands (armed ,@(war-hands (pick 5 6 7))))))) blast
       (rewrite blast as-written (so 16 full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) (horn (loop (low (free theme)))))) blast
-      ,@(pick
+      ,@(if at-its-top breaking-off (pick
         '(s (rewrite blast as-written (so 8 close ,(war-hot 0.4)) (given (over (chords (1 8))) (drums (loop first-break))) (doing (at 3 (rewrite front (blown-out 9 8))) (at 5 (rewrite front (blown-out 3 14)) (rewrite theme laid-down))) all-leave) blast)
         '(s (rewrite theme come-down) (rewrite hollow (so 8 close ,(war-hot 0.25)) (given (over (chords (1 8)))) all-leave) hollow)
-        '(s (rewrite theme come-down) (rewrite blast as-written (so 8 close ,(war-hot 0.33)) (but drums) (given (over (chords (1 8))) (saw (loop (fifths (low (low (free theme)))))) (wall (loop (fifths (low (low (free theme)))))) (bass (loop (low (low (low (free theme))))))) all-leave) blast)))))
+        '(s (rewrite theme come-down) (rewrite blast as-written (so 8 close ,(war-hot 0.33)) (but drums) (given (over (chords (1 8))) (saw (loop (fifths (low (low (free theme)))))) (wall (loop (fifths (low (low (free theme)))))) (bass (loop (low (low (low (free theme))))))) all-leave) blast))))))

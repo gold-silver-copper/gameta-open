@@ -706,7 +706,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 /// it sits in.
 pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, bowed, gabber, guitar, kit, pad, struck, sung, tines};
+    use node::{band, blown, gabber, guitar, kit, pad, struck, sung, tines};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -745,7 +745,7 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "808-glide" => Some((Sound::Tone(band::EIGHT_GLIDE), Kind::Bass)),
         "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
         "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
-        "bowed-low" => Some((Sound::Bowed(&bowed::BOWED_LOW), Kind::Pad)),
+        "bowed-low" => Some((Sound::BowedLow, Kind::Pad)),
         "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
         _ => None,
     };
@@ -842,15 +842,14 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Lute(p) => p.name,
             Sound::Bars(p) if p.name == "dark bell" => "bell",
             Sound::Bars(p) => p.name,
+            Sound::BowedLow => "bowed low",
             Sound::Tines(p) => p.name,
-            Sound::Bowed(p) if p.name == "bowed low" => "cello",
-            Sound::Bowed(p) => p.name,
             Sound::Choir(p) => p.name,
             Sound::Wood(p) => p.name,
-            Sound::Violin => "solo violin",
-            Sound::Viola => "solo viola",
-            Sound::Cello => "solo cello",
-            Sound::Upright => "solo bass",
+            Sound::Violin => "violin",
+            Sound::Viola => "viola",
+            Sound::Cello => "cello",
+            Sound::Upright => "double bass",
             Sound::Grand => "grand piano",
             Sound::Pipes => "organ",
             Sound::PipePad => "organ pads",
@@ -869,7 +868,8 @@ fn own_level(i: Instrument) -> f32 {
     // rows are intentionally left unboosted.)
     let held = match i {
         Instrument::Sound(Sound::Wheels) => 14.0,
-        Instrument::Sound(Sound::Viola) => 6.5,
+        Instrument::Sound(Sound::Violin) => 2.0,
+        Instrument::Sound(Sound::Upright) => 3.0,
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
@@ -1426,7 +1426,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                     | Instrument::Sound(
                         Sound::Cloud(_)
                         | Sound::Choir(_)
-                        | Sound::Bowed(_)
+                        | Sound::BowedLow
                         | Sound::Pipes
                         | Sound::PipePad
                         | Sound::Wheels
@@ -2456,7 +2456,9 @@ fn played(
                 stepped(p.instrument, &mut voices, range)?;
                 let bowed = matches!(
                     p.instrument,
-                    Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright)
+                    Instrument::Sound(
+                        Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright | Sound::BowedLow
+                    )
                 );
                 match voices {
                     Line::Notes(role, voices) if bowed || single => {
@@ -3416,8 +3418,8 @@ fn drummed(
         // sixteenth) so both strokes are placed as one unit at song start or
         // post-gap boundaries without collapsing their spacing.
         let mut group_span: BTreeMap<(i64, u8), (f64, usize, f64, usize)> = BTreeMap::new();
-        for (idx, o) in perf.played.iter().enumerate() {
-            if !kept[idx] || o.piece == Drum::Kick {
+        for (idx, (o, &keep)) in perf.played.iter().zip(&kept).enumerate() {
+            if !keep || o.piece == Drum::Kick {
                 continue;
             }
             let key = (o.step, drum_group(o.piece));
@@ -3440,20 +3442,30 @@ fn drummed(
             if hi_i == lo_i || !(sep > 0.010 && sep < 0.040) {
                 continue;
             }
-            let lo = &perf.played[lo_i];
-            let hi = &perf.played[hi_i];
+            let (Some(lo), Some(hi)) = (perf.played.get(lo_i), perf.played.get(hi_i)) else {
+                continue;
+            };
             let lo_late = lo.from.and_then(|i| strokes.get(i)).map_or(0, |s| s.0.late);
             let hi_late = hi.from.and_then(|i| strokes.get(i)).map_or(0, |s| s.0.late);
             if lo.loud < hi.loud && (lo_late - hi_late).abs() <= 2 {
-                is_flam_grace[lo_i] = true;
+                if let Some(slot) = is_flam_grace.get_mut(lo_i) {
+                    *slot = true;
+                }
                 flam_pairs.push((lo_i, hi_i, sep, step));
             }
         }
         let live_placed: Option<Vec<f64>> = if let Some((_, locks)) = live {
             let mut at_all = vec![0.0f64; perf.played.len()];
             let mut lock_all = vec![0.0f64; perf.played.len()];
-            for (idx, h) in perf.played.iter().enumerate() {
-                if !kept[idx] {
+            for ((((h, &keep), &grace), at_slot), lock_slot) in perf
+                .played
+                .iter()
+                .zip(&kept)
+                .zip(&is_flam_grace)
+                .zip(&mut at_all)
+                .zip(&mut lock_all)
+            {
+                if !keep {
                     continue;
                 }
                 let residual_s = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.2);
@@ -3482,8 +3494,8 @@ fn drummed(
                 } else {
                     grid_s
                 };
-                lock_all[idx] = lock_s;
-                if !is_flam_grace[idx]
+                *lock_slot = lock_s;
+                if !grace
                     && (locks.all.contains(&h.step) || post_gap)
                     && matches!(
                         h.piece,
@@ -3497,40 +3509,46 @@ fn drummed(
                         at_s - lock_s
                     };
                     at_s = lock_s + delta.clamp(lo, 0.0022);
-                } else if post_gap && !is_flam_grace[idx] {
+                } else if post_gap && !grace {
                     at_s = at_s.max(lock_s);
                 }
-                at_all[idx] = at_s;
+                *at_slot = at_s;
             }
             // Place each flam pair as a unit: grace leads main by `sep`, and
             // at song start (0.0) or a post-gap boundary (`lock_s`) the grace
             // owns the boundary while the main shifts forward to keep `sep`.
             for (lo_i, hi_i, sep, step) in flam_pairs {
-                let main_at = at_all[hi_i];
+                let Some(&main_at) = at_all.get(hi_i) else {
+                    continue;
+                };
                 let grace_at = main_at - sep;
                 let floor_s = if after_gap.contains(&step) {
-                    lock_all[hi_i]
+                    lock_all.get(hi_i).copied().unwrap_or(0.0)
                 } else {
                     0.0
                 };
                 if grace_at < floor_s {
-                    at_all[lo_i] = floor_s;
-                    at_all[hi_i] = floor_s + sep;
-                } else {
-                    at_all[lo_i] = grace_at;
+                    if let Some(slot) = at_all.get_mut(lo_i) {
+                        *slot = floor_s;
+                    }
+                    if let Some(slot) = at_all.get_mut(hi_i) {
+                        *slot = floor_s + sep;
+                    }
+                } else if let Some(slot) = at_all.get_mut(lo_i) {
+                    *slot = grace_at;
                 }
             }
             Some(at_all)
         } else {
             None
         };
-        for (idx, h) in perf.played.iter().enumerate() {
-            if !kept[idx] {
+        for (idx, (h, &keep)) in perf.played.iter().zip(&kept).enumerate() {
+            if !keep {
                 continue;
             }
             let own = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.1);
-            let at = if let Some((end, _)) = live {
-                let at_s = live_placed.as_ref().unwrap()[idx];
+            let at = if let (Some((end, _)), Some(placed)) = (live, live_placed.as_ref()) {
+                let at_s = placed.get(idx).copied().unwrap_or(h.at);
                 let max_six = (end.to_f64() * 16.0 - 0.1).max(0.0);
                 let pos_six = (at_s / sixteenth).clamp(0.0, max_six);
                 let ticks = (pos_six * 256.0).round() as i64;
