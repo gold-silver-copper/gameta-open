@@ -17,6 +17,7 @@ use std::time::Instant;
 use synth::instruments::node::Drum;
 
 mod black_metal;
+mod curtain_and_craters;
 mod thall;
 
 /// A genre: the book, its kinds, the phrase that is its tune, and the
