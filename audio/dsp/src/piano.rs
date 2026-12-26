@@ -95,17 +95,23 @@ const LOOSE: f32 = 0.5;
 const SYMPATHY_OUT: f32 = 3.0;
 /// How much of the bridge is one for all strings (0: each note has its own).
 const SHARED: f32 = 0.3;
+/// How much of a string's sideways swing the bridge takes, against its swing
+/// up and down.
+const SIDEWAYS: f32 = 0.15;
 /// The hammers (Chabassier, Chaigne and Joly 2013, table III: D#1, C2, F3,
-/// C#5, G6), by the note: weight (kg), the felt's stiffness (N m^-p) and its
+/// C#5, G6; from C5 up lighter than theirs, whose shanks are weighed in: with
+/// theirs the hammer lies on a treble string too long to ring what a Steinway
+/// B rings), by the note: weight (kg), the felt's stiffness (N m^-p) and its
 /// power, and how fast all of a note's strings give under a push (m/s a N,
 /// one over twice their impedance).
-const HEADS: [(f32, f32); 6] = [
+const HEADS: [(f32, f32); 7] = [
     (27.0, 0.012),
     (36.0, 0.0102),
     (53.0, 0.009),
-    (73.0, 0.0079),
-    (91.0, 0.006_77),
-    (108.0, 0.0055),
+    (60.0, 0.0085),
+    (73.0, 0.0046),
+    (91.0, 0.0038),
+    (108.0, 0.003),
 ];
 /// (Harder than the table's but in the tenor, fitted to how bright a Steinway
 /// B is struck hard, and at the top so that a soft stroke still speaks.)
@@ -269,9 +275,9 @@ const VOICED: [(f32, f32); 8] = [
     (36.0, 2.35),
     (48.0, 1.35),
     (60.0, 0.95),
-    (72.0, 0.72),
-    (84.0, 0.98),
-    (96.0, 1.15),
+    (72.0, 1.0),
+    (84.0, 1.4),
+    (96.0, 1.55),
     (108.0, 2.6),
 ];
 /// The key's knock on the keybed: how loud played hardest, its corner
@@ -753,7 +759,7 @@ impl Piano {
             string.silence();
         }
         key.count = count;
-        key.gives = bridge(note, f, count);
+        key.gives = bridge(note, f, if one { 1 } else { count });
         key.note = note;
         key.rings = rings;
         key.loud = voiced(note);
@@ -993,12 +999,15 @@ impl Piano {
                 struck |= 1 << at.round() as u32;
             }
             let mut sum = 0.0;
-            // (A one-string note's sideways swing is tied to the bridge as
-            // loosely as it is heard: it rings on when the other is gone.)
-            let strings = key.strings.iter_mut().zip(&mut key.came).zip(key.hear);
-            for ((s, came), hear) in strings.take(key.count) {
-                *came = s.arrive();
-                sum += hear * *came;
+            // (A one-string note's sideways swing hardly moves the bridge:
+            // it has its own small loss there, and rings on when the other is
+            // gone.)
+            let tied = if key.note < BICHORD { 1 } else { key.count };
+            for (k, (s, came)) in key.strings.iter_mut().zip(&mut key.came).enumerate() {
+                if k < key.count {
+                    *came = s.arrive();
+                    sum += if k < tied { *came } else { 0.0 };
+                }
             }
             bridge += key.gives * sum;
         }
@@ -1029,8 +1038,10 @@ impl Piano {
         for key in self.keys.iter_mut().filter(|k| k.count > 0) {
             let count = key.count;
             let (mut sum, mut heard, mut under) = (0.0, 0.0, 0.0);
-            for ((s, came), hear) in key.strings.iter().zip(key.came).zip(key.hear).take(count) {
-                sum += hear * came;
+            let tied = if key.note < BICHORD { 1 } else { count };
+            let strings = key.strings.iter().zip(key.came).zip(key.hear);
+            for (k, ((s, came), hear)) in strings.take(count).enumerate() {
+                sum += if k < tied { came } else { 0.0 };
                 heard += hear * came;
                 under += came - s.sent(key.round);
             }
@@ -1044,9 +1055,14 @@ impl Piano {
             let input = push - back;
             let takes = key.gives * ((1.0 - SHARED) * key.gives * sum + SHARED * bridge);
             let mut level = 0.0f32;
-            let strings = key.strings.iter_mut().zip(key.share).zip(key.hear);
-            for ((s, share), hear) in strings.take(count) {
-                s.leave(share * input - hear * takes);
+            let strings = key.strings.iter_mut().zip(key.share).zip(key.came);
+            for (k, ((s, share), came)) in strings.take(count).enumerate() {
+                let lost = if k < tied {
+                    takes
+                } else {
+                    SIDEWAYS * key.gives * key.gives * came
+                };
+                s.leave(share * input - lost);
                 level = level.max(s.level());
             }
             key.level = level;
