@@ -89,6 +89,8 @@
   (let at-first (first-chords the-howl turn sour))
   (let refit '(rewrite way (carried theme ,turn ,sour)))
   (let hacking '(rewrite riff (hacked hacks)))
+  ; Half way through a storm the howl is torn too, and the riff goes with it.
+  (let torn-by (vau (how) there '(joined-by (at 9 (rewrite theme ,how) ,refit))))
   ; Up the neck with all of it, or down: never to a place it has been.
   (let walking (vau (by) there '(rewrite way (walked-on ,by))))
   (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
@@ -159,7 +161,7 @@
           grind
           (rewrite theme (moved-by 2)) ,refit
           howl
-          ,hammer (rewrite theme (back-to motif) (moved-by 1)) ,refit (rewrite storm (hotter 0.02) (joined-by ,howled))
+          ,hammer (rewrite theme (back-to motif) (moved-by 1)) ,refit (rewrite storm (hotter 0.02) (joined-by ,howled) ,(torn-by 'halves-traded))
           storm
           ,hacking ,(walking -4)
           ,(one-left 'still 0.34)
@@ -176,7 +178,7 @@
           grind
           ,hacking ,(walking -1)
           ,(one-left 'still 0.38)
-          ,break-off ,blast (rewrite theme (moved-by -1)) ,refit (rewrite storm (joined-by ,howled))
+          ,break-off ,blast (rewrite theme (moved-by -1)) ,refit (rewrite storm (joined-by ,howled) ,(torn-by 'halves-traded))
           storm
           ,march)
         '(l
@@ -186,7 +188,7 @@
           ,(one-left 'still 0.36)
           ,march ,(walking 3) ,@(pick '(l) '(l (rewrite grind longer)))
           grind
-          ,hammer ,break-off (rewrite theme (moved-by 1)) ,refit (rewrite storm (cooler 0.03) (joined-by ,howled))
+          ,hammer ,break-off (rewrite theme (moved-by 1)) ,refit (rewrite storm (cooler 0.03) (joined-by ,howled) ,(torn-by 'turned-under))
           storm
           ,punk ,(walking -2) ,@(pick '(l ,thinly) '(l))
           grind
