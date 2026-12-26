@@ -284,8 +284,8 @@
 ; comes after is, so that nothing is written again before it is sung.
 (op fg-alone (who plan) here
   (eval '(phrase subject ,(nth plan 8)) here)
-  (let in-its-key (eval '(under here (key ,(nth plan 1)) (mode ,(nth plan 2))) here))
-  (eval '(voices weave (quote (cast (,who subject))) (quote ,(nth plan 9)) (quote (par))) in-its-key))
+  (eval '(with (key ,(nth plan 1)) (mode ,(nth plan 2))
+      (voices weave (quote (cast (,who subject))) (quote ,(nth plan 9)) (quote (par)))) here))
 (op whole-song () here
   (let plan (a-plan 1))
   (let order (nth plan 4))
