@@ -615,6 +615,9 @@ impl Manner {
 enum Part {
     Given(Slot),
     Free(Manner),
+    /// Free, but it begins with the note it was on, held for a beat, and falls
+    /// from it by a step.
+    Hangs,
 }
 
 /// The cheapest line through `parts`, a slot each.
@@ -637,7 +640,12 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                     tried.extend(notes);
                     keep(s.sing(desk, t, notes), usize::MAX, (begin, tried.len()));
                 }
-                Part::Free(manner) => {
+                Part::Free(_) | Part::Hangs => {
+                    let hangs = matches!(part, Part::Hangs);
+                    let manner = match part {
+                        Part::Free(manner) => *manner,
+                        _ => Manner::Any,
+                    };
                     let fresh = desk.under.fresh.get(t).copied().unwrap_or(true);
                     let resting = t >= desk.under.rest;
                     let scale = desk.under.scale.get(t).copied().unwrap_or(0xFFF);
@@ -654,12 +662,19 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                     firsts.truncate(FIRSTS);
                     let mut ways: Vec<(i32, bool)> =
                         firsts.into_iter().map(|f| (f.1, false)).collect();
-                    if let Some(last) = s.last.filter(|l| !fresh && has(scale, *l)) {
+                    if let Some(last) = s.last.filter(|l| (hangs || !fresh) && has(scale, *l)) {
+                        if hangs {
+                            ways.clear();
+                        }
                         ways.push((last, true));
                     }
                     for (first, held) in ways {
                         for (f, figure) in figures.iter().enumerate() {
                             if figure.tied != held {
+                                continue;
+                            }
+                            let falls_soon = matches!(figure.notes[..], [(4, _), (_, -1), ..]);
+                            if hangs && held && !falls_soon {
                                 continue;
                             }
                             // (The last chord is held, but for what falls
@@ -980,6 +995,17 @@ impl Pen {
         m
     }
 
+    /// `(tune ...)`, its first note the one before it, held on.
+    fn held_over(&self, tune: Node) -> Node {
+        let mut notes = tune.list().unwrap_or_default().to_vec();
+        if let Some(first) = notes.get_mut(1) {
+            let mut said = first.list().unwrap_or_default().to_vec();
+            said.push(self.word("joined"));
+            *first = self.list(said);
+        }
+        self.list(notes)
+    }
+
     /// `(tune ...)` of `notes`, in `key`, written `octave` octaves off.
     fn tune(&self, key: &Key, octave: i32, notes: &[(Option<i32>, usize)]) -> Node {
         let mut out = vec![self.word("tune")];
@@ -1169,12 +1195,15 @@ fn against(call: &Node, subject: &Node, chords: &Node, key: &Key, own: u64) -> R
 }
 
 /// Someone's line while the voices are being written.
+#[derive(Clone)]
 struct Voice {
     who: Rc<str>,
     seat: i32,
     parts: Vec<Part>,
     line: Line,
     wrote: Vec<Slot>,
+    /// It can hold over the note it was left on.
+    ready: bool,
 }
 
 /// What a given line costs beside the others there.
@@ -1314,6 +1343,29 @@ fn arriving([now, was]: [Option<i32>; 2]) -> [Slot; 2] {
     ]
 }
 
+/// Whether it says there `(alto c5 c5 ready)`: that who was on it can hold it over.
+fn ready_in(was: &Node, who: &str) -> bool {
+    let all = was.list().unwrap_or_default().iter();
+    let left = all.filter(|n| n.head() == Some("left"));
+    let mut own = left.flat_map(|l| l.list().unwrap_or_default());
+    let said = own.rfind(|n| n.head() == Some(who)).and_then(Node::list);
+    said.and_then(<[Node]>::last).and_then(Node::word) == Some("ready")
+}
+
+/// The note a voice ends on, and for how many sixteenths it has been on it.
+fn last_of(v: &Voice) -> Option<(i32, usize)> {
+    let given = |p: &Part| match p {
+        Part::Given(s) => s.clone(),
+        _ => Vec::new(),
+    };
+    let sung = if v.wrote.is_empty() {
+        joined(&v.parts.iter().map(given).collect::<Vec<Slot>>())
+    } else {
+        joined(&v.wrote)
+    };
+    sung.last().and_then(|n| Some((n.0?, n.1)))
+}
+
 /// Where `(left (alto c5 d5) ...)` in what was woven last says each was.
 fn left_in(was: &Node, who: &str) -> [Option<i32>; 2] {
     let of = |n: &Node| n.word().and_then(named);
@@ -1321,7 +1373,7 @@ fn left_in(was: &Node, who: &str) -> [Option<i32>; 2] {
     let left = all.filter(|n| n.head() == Some("left"));
     let mut own = left.flat_map(|l| l.list().unwrap_or_default());
     match own.rfind(|n| n.head() == Some(who)).map(Node::list) {
-        Some(Some([_, now, was])) => [of(now), of(was)],
+        Some(Some([_, now, was, ..])) => [of(now), of(was)],
         _ => [None; 2],
     }
 }
@@ -1411,6 +1463,7 @@ fn weave(
             parts: slots,
             line,
             wrote: Vec::new(),
+            ready: ready_in(was, who),
         });
         let sung = match free {
             Some(_) => None,
@@ -1493,7 +1546,27 @@ fn weave(
             known.push(cell);
         }
     }
-    freed(&under, &mut voices, &figures(&known), own);
+    let known = figures(&known);
+    let plain = voices.clone();
+    let hangs = hanging(&under, &voices);
+    if let Some(v) = hangs.and_then(|me| voices.get_mut(me))
+        && let Some(p) = v.parts.get_mut(LEAD / SLOT)
+    {
+        *p = Part::Hangs;
+    }
+    freed(&under, &mut voices, &known, own);
+    // (It hangs only against somebody, and whoever fell onto another's note was
+    // not heard to: else all goes as it would have.)
+    let to = |v: &Voice| v.line.at(LEAD + 2);
+    if let Some(v) = hangs.and_then(|me| voices.get(me)) {
+        let others = || voices.iter().filter(|o| o.who != v.who);
+        let there: Vec<i32> = others().filter_map(|o| o.line.at(LEAD)).collect();
+        let sour = v.line.at(LEAD).is_some_and(|p| wants_to_fall(p, &there));
+        if !sour || others().any(|o| to(o) == to(v)) {
+            voices = plain;
+            freed(&under, &mut voices, &known, own);
+        }
+    }
     // As it is written, from the top; and where each is left.
     let mut out = vec![pen.word("par")];
     let mut left = vec![pen.word("left")];
@@ -1506,7 +1579,10 @@ fn weave(
         }
         if let Some(rest) = v.wrote.get(end..).filter(|r| !r.is_empty()) {
             let octave = ((v.seat - 66).div_euclid(12) + 1).clamp(-2, 1);
-            let tune = pen.tune(&key, octave, &joined(rest));
+            let mut tune = pen.tune(&key, octave, &joined(rest));
+            if end == LEAD / SLOT && matches!(v.parts.get(end), Some(Part::Hangs)) {
+                tune = pen.held_over(tune);
+            }
             let tune = pen.octaves(octave, pen.of("free", tune));
             line.push(pen.with(&settings, tune));
         }
@@ -1520,17 +1596,83 @@ fn weave(
             Some(p) => pen.word(&name(p)),
             None => pen.word("-"),
         };
-        left.push(pen.list(vec![pen.word(&v.who), at(1), at(2)]));
+        let mut was = vec![pen.word(&v.who), at(1), at(2)];
+        // (On it for a beat or more, and in accord with all to the end.)
+        if let Some((p, long)) = last_of(v)
+            && long >= SLOT
+            && (voices.iter().filter(|o| o.who != v.who).filter_map(last_of))
+                .all(|(q, _)| clash(p - q) == 0.0)
+        {
+            was.push(pen.word("ready"));
+        }
+        left.push(pen.list(was));
     }
     out.push(pen.list(left));
     Ok(pen.list(out))
+}
+
+/// Whether a note over the bass hangs among those there: a second, a seventh or a
+/// tritone from one of them, or a fourth over the lowest. (Under a fifth it does
+/// not, though that is a fourth turned round.)
+fn wants_to_fall(p: i32, there: &[i32]) -> bool {
+    let low = there.iter().min();
+    (there.iter()).any(|q| clash(p - q) > 0.0 || Some(q) == low && p > *q && (p - q) % 12 == 5)
+}
+
+/// Who holds the last note over into a scene where somebody comes in with a tune
+/// after a rest: a voice over the bass that is free and ready to, and has a note of
+/// the new chord a step under it. So the one who comes in has the beat, and the
+/// other falls after it.
+fn hanging(under: &Under, voices: &[Voice]) -> Option<usize> {
+    let given = |v: &&Voice| matches!(v.parts.get(LEAD / SLOT), Some(Part::Given(_)));
+    let tunes: Vec<&Voice> = voices.iter().filter(given).collect();
+    let enters = |v: &&Voice| v.line.at(LEAD - 1).is_none() && v.line.at(LEAD).is_some();
+    if !tunes.iter().any(enters) {
+        return None;
+    }
+    let (chord, scale) = (*under.chord.get(LEAD)?, *under.scale.get(LEAD)?);
+    let mut best: Option<(bool, usize)> = None;
+    for (me, v) in voices.iter().enumerate() {
+        let free = matches!(v.parts.get(LEAD / SLOT), Some(Part::Free(Manner::Any)));
+        let Some(p) = v.line.at(LEAD - 1).filter(|_| free && v.seat > BASS) else {
+            continue;
+        };
+        let Some(to) = (1..=2).map(|by| p - by).find(|to| has(scale, *to)) else {
+            continue;
+        };
+        let falls = has(scale, p) && !has(chord, p) && has(chord, to);
+        // (Not onto the note of a tune, or that is not heard.)
+        let clear = (tunes.iter().filter_map(|o| o.line.at(LEAD + 2)))
+            .all(|q| q != to && clash(to - q) == 0.0);
+        // (Nor on the wrong side of who comes in.)
+        let crosses = tunes.iter().any(|o| {
+            let first = o.line.at(LEAD).unwrap_or(p);
+            enters(o) && (first == p || (o.seat > v.seat) != (first > p))
+        });
+        if !(v.ready && falls && clear) || crosses {
+            continue;
+        }
+        // (Rather a whole step from the tune than a half; and rather higher.)
+        let first = tunes.iter().filter_map(|o| o.line.at(LEAD));
+        let rubs = first
+            .map(|q| (p - q).rem_euclid(12))
+            .any(|x| matches!(x, 1 | 11));
+        if best.is_none_or(|b| (rubs, usize::MAX - me) < (b.0, usize::MAX - b.1)) {
+            best = Some((rubs, me));
+        }
+    }
+    best.map(|b| b.1)
 }
 
 /// The free voices written: the outer ones first, then again, each knowing
 /// all (one alone knows them at once).
 fn freed(under: &Under, voices: &mut [Voice], figures: &[Figure], own: u64) {
     let all = under.chord.len();
-    let free = |v: &Voice| v.parts.iter().any(|p| matches!(p, Part::Free(_)));
+    let free = |v: &Voice| {
+        v.parts
+            .iter()
+            .any(|p| matches!(p, Part::Free(_) | Part::Hangs))
+    };
     let mut order: Vec<usize> = (0..voices.len()).collect();
     if order.len() > 2
         && let Some(top) = order.pop()
