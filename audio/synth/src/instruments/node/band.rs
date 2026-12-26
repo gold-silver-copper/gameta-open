@@ -470,6 +470,15 @@ pub struct BandPlayer {
     supersaw: f32,
 }
 
+/// A stroke's strength, 0..1 (none for no number).
+fn unit(vel: f32) -> f32 {
+    if vel.is_finite() {
+        vel.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 /// The pitches the keys and leads are scaled by (the old rack's levels).
 const KEYS: f32 = 0.3;
 
@@ -496,11 +505,7 @@ impl Player for BandPlayer {
 
     fn start(&mut self, hit: &Tone, vel: f32, _span: u64, elapsed: u64) {
         let pitch = hit.pitch.clamp(0.0, 127.0);
-        let vel = if vel.is_finite() {
-            vel.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let vel = unit(vel);
         (self.base, self.offset, self.pitch) = (pitch, 0.0, 0.0);
         let hz = dsp::hz(pitch);
         // (A sustained voice entered late is where it would be by then; a
@@ -537,15 +542,12 @@ impl Player for BandPlayer {
         let pitch = hit.pitch.clamp(0.0, 127.0);
         match &mut self.voice {
             Voice::Bass(b) if !matches!(b.kind(), BassKind::Picked) => {
+                b.hold(unit(vel));
                 self.offset = pitch - self.base;
                 self.tune();
             }
             Voice::Lead(m) => {
-                let vel = if vel.is_finite() {
-                    vel.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
+                let vel = unit(vel);
                 self.base = pitch;
                 m.note(pitch, vel, 1.0e6, true);
             }

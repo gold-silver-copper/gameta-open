@@ -90,7 +90,7 @@ fn a_joined_note_slides_there_and_is_not_struck() {
         (0..frames(2.5))
             .map(|k| {
                 if slides && k == frames(0.5) {
-                    bass.slide(45.0);
+                    bass.slide(45.0, 1.0);
                 }
                 bass.run()
             })
@@ -120,13 +120,43 @@ fn a_joined_note_slides_there_and_is_not_struck() {
     );
     bass.note(33.0, 1.0, 0);
     bass.run();
-    bass.slide(45.0);
+    bass.slide(45.0, 1.0);
     let x: Vec<f32> = (0..frames(20.5)).map(|_| bass.run()).collect();
     let off = cents(&x[frames(19.0)..], 1.0, 45.0);
     assert!(
         off.abs() < 6.0,
         "after 20 s of a slide of 10 it is {off} cents off"
     );
+}
+
+/// A line written end to end lets each note go where the next begins.
+#[test]
+fn a_joined_note_rings_on_where_the_last_was_let_go() {
+    let joined = |gap: Option<f32>| {
+        let mut bass = Bass808::new(RATE, CLEAN, 1);
+        bass.note(33.0, 1.0, 0);
+        let (end, next) = (0.5, 0.5 + gap.unwrap_or(0.0));
+        let x: Vec<f32> = (0..frames(1.5))
+            .map(|k| {
+                if k == frames(end) && gap.is_some() {
+                    bass.release();
+                }
+                if k == frames(next) {
+                    bass.slide(38.0, 1.0);
+                }
+                bass.run()
+            })
+            .collect();
+        db(rms(&x[frames(0.9)..frames(1.3)]).powi(2))
+    };
+    let held = joined(None);
+    for gap in [0.0, 0.002, 0.05, 0.3] {
+        let off = joined(Some(gap)) - held;
+        assert!(
+            (-0.5..3.5).contains(&off),
+            "{gap} s after the last was let go: {off} dB against one held over"
+        );
+    }
 }
 
 #[test]
@@ -269,7 +299,7 @@ fn every_number_at_both_its_ends_is_sound() {
                         24_000 => bass.release(),
                         _ => {}
                     }
-                    y.push(bass.run());
+                    y.push(bass.run(), 1.0);
                 }
                 assert_finite(&y);
                 let loud = peak(&y);

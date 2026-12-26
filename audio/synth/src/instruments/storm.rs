@@ -236,6 +236,14 @@ impl Bass {
         true
     }
 
+    /// Held on: a note let go where the next is joined to it does not fade
+    /// (one held already is as loud as it is).
+    pub fn hold(&mut self, vel: f32) {
+        if self.target == 0.0 {
+            self.target = vel;
+        }
+    }
+
     /// Lets go: held basses fade, a picked one is stopped by the hand.
     pub fn release(&mut self) {
         self.target = 0.0;
