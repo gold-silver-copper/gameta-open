@@ -1439,10 +1439,7 @@ fn weave(
             made.extend(slots(&moved, here_too));
             // (What is given is given whole: before all else, in an octave
             // where whoever sings it has every note of it.)
-            let (low, high) = within(v.seat);
-            let outside = |p: i32| (low - p).max(p - high).max(0);
-            let out: i32 = moved.iter().filter_map(|n| n.0).map(outside).sum();
-            let cost = beside(&desk, 0, &made) + 1000.0 * out as f32;
+            let cost = beside(&desk, 0, &made) + 1000.0 * outside(v.seat, &moved);
             if best.as_ref().is_none_or(|b| cost < b.0) {
                 best = Some((cost, octave, made));
             }
@@ -1532,6 +1529,30 @@ fn freed(under: &Under, voices: &mut [Voice], figures: &[Figure], own: u64) {
     }
 }
 
+/// By how many half tones notes are out of what a seat can play, in all.
+fn outside(seat: i32, notes: &[(Option<i32>, usize)]) -> f32 {
+    let (low, high) = within(seat);
+    let far = |p: i32| (low - p).max(p - high).max(0);
+    notes.iter().filter_map(|n| n.0).map(far).sum::<i32>() as f32
+}
+
+/// The same in the octave where that is least, for whoever of a fugue sings
+/// it worst.
+fn outside_all(notes: &[(Option<i32>, usize)]) -> f32 {
+    let up = |by: i32| -> Vec<_> {
+        notes
+            .iter()
+            .map(|n| (n.0.map(|p| p + 12 * by), n.1))
+            .collect()
+    };
+    let least = |who: &str| {
+        let all = (-4..=3).map(|by| outside(seat(who), &up(by)));
+        all.min_by(f32::total_cmp).unwrap_or(0.0)
+    };
+    let all = ["treble", "alto", "tenor", "bass"].map(least);
+    all.into_iter().max_by(f32::total_cmp).unwrap_or(0.0)
+}
+
 /// Those notes that many steps up, and so much later; no longer than `most`.
 fn behind(of: &Said, by: i64, late: usize, most: usize) -> Sounds {
     let step = |p: i32| match of.key.degree(p) {
@@ -1593,6 +1614,7 @@ fn chase(
             // the closer behind the better.)
             let known = if matches!(by, 0 | -3 | 3) { 0.0 } else { 3.0 };
             let cost = beside(&desk, LEAD, &slots(&notes, count)) + known + late as f32 / 4.0;
+            let cost = cost + 1000.0 * outside_all(&notes);
             if best.as_ref().is_none_or(|b| cost < b.0) {
                 best = Some((cost, notes));
             }

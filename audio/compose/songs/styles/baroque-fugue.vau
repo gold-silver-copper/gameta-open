@@ -280,6 +280,12 @@
 (op fg-bars (items k) here
   (if (< (count items) k) 0 (+ (eval (nth (nth items k) 1) here) (fg-bars items (+ k 1)))))
 ; ---- The song ----
+; The subject alone, in the octave where that voice has it: woven as all that
+; comes after is, so that nothing is written again before it is sung.
+(op fg-alone (who plan) here
+  (eval '(phrase subject ,(nth plan 8)) here)
+  (let in-its-key (eval '(under here (key ,(nth plan 1)) (mode ,(nth plan 2))) here))
+  (eval '(voices weave (quote (cast (,who subject))) (quote ,(nth plan 9)) (quote (par))) in-its-key))
 (op whole-song () here
   (let plan (a-plan 1))
   (let order (nth plan 4))
@@ -337,8 +343,8 @@
     (phrase plan (then ,@(each k (count becoming) (nth (nth becoming k) 2))))
     (phrase order (then ,@order))
     (phrase cast (cast (,(nth order 1) subject)))
-    (phrase weave (par (,(nth order 1) (free subject))))
-    (phrase entry (section ,long open ,(pick 0.3 0.32 0.35 0.28) (over ground) (rewrite weave (woven cast ground)) weave))
+    (phrase weave ,(fg-alone (nth order 1) plan))
+    (phrase entry (section ,long open ,(pick 0.3 0.32 0.35 0.28) (over ground) weave))
     (song ,(a-name)
       (style ,style)
       (bpm ,(if (< bpm slowest) (+ slowest 1) bpm))
@@ -355,7 +361,8 @@
         (rewrite ground as-written (as-planned plan))
         (rewrite counter as-written (beside subject ground plan))
         (rewrite cast (passed-on order plan))
-        (rewrite entry (staged ground plan ,(pick 0.36 0.4 0.33) ,(pick 0.86 0.9 0.82))))
+        (rewrite entry (staged ground plan ,(pick 0.36 0.4 0.33) ,(pick 0.86 0.9 0.82))
+          (joined-by (rewrite weave (woven cast ground)))))
       ,@(tail last-way)
       (rewrite ground (back-to ,settling))
       (rewrite cast on-the-roots)
