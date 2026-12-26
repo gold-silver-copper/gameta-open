@@ -42,6 +42,14 @@ const METAL_GROUPS: &[&[&str]] = &[
     ],
 ];
 
+/// (What is written is written for its metre.)
+const DUNGEON_GROUPS: &[&[&str]] = &[
+    &["a-tempo"],
+    &["a-key"],
+    &["a-room"],
+    &["a-meter", "whole-song"],
+];
+
 const GENRES: [Genre; 4] = [
     Genre {
         book: "thall",
@@ -55,7 +63,7 @@ const GENRES: [Genre; 4] = [
         kinds: &["procession", "crypt"],
         tune: "theme",
         old: Some(include_str!("genres_a/old-dungeon-synth.vau")),
-        groups: METAL_GROUPS,
+        groups: DUNGEON_GROUPS,
     },
     Genre {
         book: "black-metal",

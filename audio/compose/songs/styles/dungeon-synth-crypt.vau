@@ -27,6 +27,19 @@
 ; One note of each bar, held as long as the bar is.
 (op as-tenor (m) here
   (item-by-item (vau (b k all) there '(tune (,(called (nth b (long-note b 1 1))) 4))) (source m here)))
+; Its chords, one a bar, written from it as `harmonised` writes them, but the
+; first is looked for from `turn` on too: not every song sets out from home.
+(op chorded ('what turn m) here
+  (let sung (source what here))
+  (let long-of (vau (k) there (long-in (source (nth sung k) here))))
+  (let c1 (fit-but (long-of 1) turn 1 0 0))
+  (let c2 (fit-but (long-of 2) (* 2 turn) 1 c1 c1))
+  (let c3 (fit-but (long-of 3) (* 3 turn) 1 c2 c2))
+  (let c4 (fit-but (long-of 4) (mod turn 3) 1 c1 c2))
+  (let c5 (fit-but (long-of 1) (+ 1 turn) 1 c4 c1))
+  (let c6 (fit-but (long-of 2) (* 5 turn) 1 c5 c2))
+  (let c7 (fit-but (long-of 3) (+ 2 turn) 1 c6 c3))
+  '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but (long-of 4) 1 1 c4 1) 1)))
 ; Its chords home wherever its end is.
 (op resting-home (m) here
   (item-by-item (vau (c k all) there (if (= (mod k 4) 0) '(1 ,(nth c 1)) c)) (source m here)))
@@ -87,6 +100,7 @@
   ; is there.
   (let next-room (vau (nth-one more) there
     '(rewrite room ,@(if (if long-room (= nth-one 2) 0) '(l shorter) '(l)) ,@more
+      ,@(pick '(l) '(l) '(l (left-by out) (joined-by (out 2 ,(if (= (mod nth-one 2) 0) other-singer first-singer)))))
       (given-to ,@(if (= (mod nth-one 2) 0) '(l ,first-singer ,other-singer) '(l ,other-singer ,first-singer)))
       ,@(if (= nth-one 3) (if harped '(l (left-by ,(called guest)) (joined-by ,next-guest)) '(l))
           (if (if (= nth-one 4) (- 1 harped) 0) '(l (left-by ,(called guest))) '(l (joined-by ,guest)))))))
@@ -95,7 +109,7 @@
   (let one-more (vau (nth-one) there '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room nth-one '(l)) room)))
   (let upside-down (vau (nth-one) there '(l
     (rewrite theme (back-to motif) mirrored)
-    (rewrite way (harmonised theme ,other-turn))
+    (rewrite way (chorded theme ,other-turn))
     (rewrite toll counted)
     ,(next-room nth-one '(l (cooler 0.05) ,@(pick '(l) '(l (joined-by (breath 1))) '(l))))
     room
@@ -104,14 +118,14 @@
     ; crypt: a chant on few notes, and a bell that counts its verses
     (use "forms")
     (use "dungeon-synth-crypt")
-    (phrase way ,(eval '(harmonised ,chant ,turn 0) here))
+    (phrase way ,(eval '(chorded ,chant ,turn 0) here))
     (phrase motif ,chant)
     (phrase theme motif)
     (phrase shadow motif)
     (phrase toll (join "X-------" "--------" "--------" "--------" "--------" "--------" "--------" "--------"))
-    (phrase figure ,(pick '(arp 1 way) '(arp 2 way) '(arp 3/2 way)))
-    (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^8 4)) '(n (^1 1) (^5 3)))
-                         ,@(pick '(n (^5 4)) '(n (^3 4)) '(n (^1 4)) '(n (^5 2) (^3 2)) '(n (^3 1) (^1 3)) '(n (^5 3) (^8 1)))))
+    ,@(if harped '(l (phrase figure ,(pick '(arp 1 way) '(arp 2 way) '(arp 3/2 way)))) '(l))
+    ,@(if bass-too '(l (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^8 4)) '(n (^1 1) (^5 3)))
+                         ,@(pick '(n (^5 4)) '(n (^3 4)) '(n (^1 4)) '(n (^5 2) (^3 2)) '(n (^3 1) (^1 3)) '(n (^5 3) (^8 1)))))) '(l))
     (phrase room (section ,(if long-room 8 4) still ,(warmth 0.33) (over way) (,first-singer (loop (free theme))) ,bell-line))
     (phrase vault
       (section 8 full ,(warmth 0.8) (over way) ,drone ,@(if bass-too '(l ,bass-line) '(l)) (lead (loop (free theme))) ,bell-line
@@ -137,18 +151,18 @@
         '(section 4 open ,(warmth 0.24) (over way) ,bell-line ,drone)
         '(section 4 open ,(warmth 0.22) (over way) (,first-singer (loop (far (free theme)))))
         '(section 4 open ,(warmth 0.29) (over way) ,drone (,first-singer (loop (far (free theme)))) ,@the-edge)
-        '(section 4 open ,(warmth 0.69) (over way) ,drone ,bass-line (lead (loop (free theme))))
+        '(section 4 open ,(warmth 0.69) (over way) ,drone ,@(if bass-too '(l ,bass-line) '(l)) (lead (loop (free theme))))
         '(section 4 open ,(warmth 0.27) (over way) ,bell-line (,other-singer (loop (far (free theme))))))
       room
       ,@(if deep-first (upside-down 2) (if second-verse (one-more 2) '(l)))
       ; The vault: everyone, and the chant a note further round, twice.
-      ,@(if deep-first '(l (rewrite theme (back-to motif) wheeled) (rewrite way (harmonised theme ,turn))) '(l (rewrite theme wheeled)))
+      ,@(if deep-first '(l (rewrite theme (back-to motif) wheeled) (rewrite way (chorded theme ,turn))) '(l (rewrite theme wheeled)))
       (rewrite toll counted)
       vault
       ,@(if deep-first (one-more (if deeper 4 3)) (upside-down (if second-verse 3 2)))
       ; Home, and against itself.
       (rewrite theme (back-to motif))
-      (rewrite way ,@(if deep-first '(l) '(l (harmonised theme ,turn))) resting-home)
+      (rewrite way ,@(if deep-first '(l) '(l (chorded theme ,turn))) resting-home)
       (rewrite toll counted)
       (rewrite shadow ,(nth voices-of voice))
       (rewrite vault the-finale (left-by at) (joined-by (enters 5 (second (loop (free shadow))))) ,@(if harped '(l (joined-by ,harp-line)) '(l)))
