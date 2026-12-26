@@ -3758,6 +3758,7 @@ mod thall_probe {
         let mut all: Vec<f64> = Vec::new();
         let mut on_slams: Vec<f64> = Vec::new();
         let mut hands: Vec<f64> = Vec::new();
+        let mut starts: Vec<f64> = Vec::new();
         for n in 93_040..93_080u64 {
             let p = crate::vau::styled("thall", style, n).unwrap();
             let s = crate::vau::song("page", &p.page, crate::vau::shelf).unwrap();
@@ -3821,6 +3822,15 @@ mod thall_probe {
                     };
                     if let Some((d, vel)) = near(&kicks) {
                         all.push(d.abs());
+                        if (a - from).abs() < 1e-6 {
+                            starts.push(d.abs());
+                            if d.abs() > 2.6 {
+                                println!(
+                                    "PROBE {style} {n} bar {} START: kick {d:+.1} ms, struck {vel:.2}",
+                                    from + 1.0
+                                );
+                            }
+                        }
                         if slam {
                             on_slams.push(d.abs());
                         }
@@ -3845,6 +3855,7 @@ mod thall_probe {
         }
         for (what, mut v) in [
             ("all full", all),
+            ("first stroke of a full scene", starts),
             ("slams", on_slams),
             ("snare/china/crash on slams", hands),
         ] {
