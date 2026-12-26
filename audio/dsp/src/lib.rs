@@ -54,7 +54,7 @@ pub mod wobble;
 
 pub use amp::{Amp, Cab, Triodes};
 pub use bowed::{Bowed, Bowing, Patch as BowedPatch};
-pub use brass::{Brass, Breath, Patch as BrassPatch};
+pub use brass::{Brass, Breath, Patch as BrassPatch, Turns as BrassTurns};
 pub use chorus::{Chorus, Ensemble, Phaser, Rotary};
 pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo, WetDry};
 pub use delay::Echo;

@@ -31,7 +31,9 @@ use super::span;
 
 use super::span_level as level;
 
-fn cents(x: &[f32], near: f32) -> f32 { super::cents_within(x, near, 0.75, 1.33) }
+fn cents(x: &[f32], near: f32) -> f32 {
+    super::cents_within(x, near, 0.75, 1.33)
+}
 
 /// The notes of a patch's range, every `step`th.
 fn notes(patch: &BrassPatch, step: usize) -> impl Iterator<Item = f32> {
@@ -76,7 +78,7 @@ fn the_four_sizes_have_their_tubes_and_their_ranges() {
 fn the_bell_sends_long_waves_back_and_lets_short_ones_out() {
     for (name, patch) in FAMILY {
         let b = Brass::new(R, patch, 1);
-        let taps = b.bell();
+        let [taps, gone] = b.bell();
         // What it sends back of a sine of `f` Hz.
         let back = |f: f32| {
             let (mut re, mut im) = (0.0f32, 0.0f32);
@@ -102,14 +104,14 @@ fn the_bell_sends_long_waves_back_and_lets_short_ones_out() {
         // 3 kHz than of 60 Hz.
         let out = |f: f32| {
             let (mut re, mut im) = (0.0f32, 0.0f32);
-            for (i, t) in b.lets_out().iter().enumerate() {
+            for (i, t) in gone.iter().enumerate() {
                 let w = std::f32::consts::TAU * f * i as f32 / R;
                 re += t * w.cos();
                 im += t * w.sin();
             }
             re.hypot(im)
         };
-        let still: f32 = b.lets_out().iter().sum();
+        let still: f32 = gone.iter().sum();
         assert!(
             still.abs() < 0.05,
             "{name}: {still} of a standing pressure gets out"
