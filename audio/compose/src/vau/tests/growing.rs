@@ -2067,4 +2067,9 @@ converted! {
     raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
     atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
     depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
+    tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
+    deep: ("dubstep", "deep", "riff", "sub"),
+    colorbass: ("dubstep", "colorbass", "way", "held"),
 }
