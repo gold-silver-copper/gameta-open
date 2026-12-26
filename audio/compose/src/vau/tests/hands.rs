@@ -190,7 +190,7 @@ hold_well! {
 #[test]
 fn living_songs_hold_their_chords() {
     let mut kinds: BTreeMap<String, Vec<u64>> = BTreeMap::new();
-    for n in 98100..98140 {
+    for n in 98100..98180 {
         let kind = style("living", n).unwrap();
         kinds.entry(kind).or_default().push(n);
     }
