@@ -2,17 +2,18 @@
 ; horn or a bowed low string that says a note or two a bar, six leaning on
 ; five and two on one; an 808 held until the next one, gliding slowly down;
 ; and very little else. It is soft, it swings, and it is haunted.
-;   What is edited is first the chords: the same tune stands on others each
-; time, and every one of them still holds its notes. From drop to drop one
+;   What is edited is the tune, a bar or two of it and then all, and its chords
+; go with it: every one of them still holds its notes. From drop to drop one
 ; plain thing changes, another in each song; and in the end the tune loses its
 ; top, and all of it sinks a semitone before it comes home.
 (op a-tempo () here (between 105 118))
 (op a-key () here
   '(key ,(pick 'c# 'd 'eb 'e 'f) ,(pick 'phrygian 'minor 'harmonic 'harmonic 'phrygian)))
 ; ---- The tune: as a choir would have it, and lean ----
+; (Mostly it is silent for the second half of a bar: there the 808 falls.)
 (op a-call () here
-  (pick '(c (5 3) (- 1)) '(c (6 3/2) (5 3/2) (- 1)) '(c (3 2) (2 1) (- 1)) '(c (2 1) (1 2) (- 1)) '(c (- 1) (6 1) (5 2)) '(c (5 1) (6 1/2) (5 3/2) (- 1))
-        '(c (1 5/2) (2 1/2) (- 1)) '(c (5 2) (4 1) (- 1)) '(c (- 1/2) (3 3/2) (2 1) (- 1)) '(c (6 3/4) (5 3/4) (3 3/2) (- 1)) '(c (2 3/4) (1 3/4) (5 3/2) (- 1)) '(c (6 1) (5 1) (4 1) (- 1))))
+  (pick '(c (5 1) (6 1) (- 2)) '(c (6 1) (5 1) (- 2)) '(c (3 1) (2 1) (- 2)) '(c (2 1) (1 1) (- 2)) '(c (- 1/2) (6 1) (5 1) (- 3/2)) '(c (5 1) (6 1/2) (5 1) (- 3/2))
+        '(c (1 3/2) (2 1/2) (- 2)) '(c (5 1) (4 1) (- 2)) '(c (- 1/2) (3 1) (2 1) (- 3/2)) '(c (6 3/4) (5 3/4) (4 1) (- 3/2)) '(c (2 3/4) (1 3/4) (3 1) (- 3/2)) '(c (1 1) (2 1/2) (1 1) (- 3/2))))
 (op a-half-close () here
   (pick '(c (4 1) (2 2) (- 1)) '(c (6 1) (5 2) (- 1)) '(c (3 1) (2 3/2) (- 3/2)) '(c (- 1) (3 1) (2 2)) '(c (2 3) (- 1))))
 (op a-peak () here
@@ -27,7 +28,7 @@
   (let how-far (if (< (the-larger (reaches one 1 here) (reaches two 1 here)) 4) -3 0))
   '(seq ,one ,two ,down ,(moved how-far '(tune ,@(a-half-close))) ,one ,two ,(moved how-far '(tune ,@(a-peak))) (tune ,@(a-home))))
 (op new-ends () here
-  (pick '(then (in-bar 4 (moved 1)) (in-bar 8 (moved 1))) '(then (in-bar 2 (moved 1)) (in-bar 8 (moved -1))) '(then (in-bar 3 mirrored) (in-bar 8 (moved 1))) '(then (in-bar 1 mirrored) (in-bar 5 mirrored))))
+  (pick '(then (in-bar 4 (moved 1)) (in-bar 8 (moved 1))) '(then (in-bar 2 (moved 1)) (in-bar 8 (moved -1))) '(then (in-bar 3 mirrored) (in-bar 8 (moved 1))) '(then (in-bar 2 mirrored) (in-bar 6 mirrored))))
 (op far-off () here (pick '(then darkened (moved 1)) '(then darkened (moved -1)) '(then darkened (in-bar 2 mirrored)) '(then darkened (in-bar 6 mirrored))))
 ; ---- The 808: held, and slow to fall ----
 ; Two bars of it: a root left to ring; then one struck again an octave or a
@@ -50,10 +51,10 @@
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -16 -10)))
     (lead ,(hire 'pipes 'cello 'horn 'bell 'tonewheels) (level ,(between 6 8))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -5 -1)) (echo ,(between -16 -10)))
-    (other ,(hire 'viola 'epiano 'temple-bell 'trombone) (cut 240) (level ,(between 3 5))
+    (other ,(hire 'cello 'epiano 'temple-bell 'trombone) (cut 240) (level ,(between 3 5))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -5 -2)) (echo ,(between -14 -9)))
     ,(if (a-voice)
-      '(held ,(pick 'dark-choir 'monks 'choir-pads) (cut 360) (level -1) (room -2))
+      '(held ,(pick 'choir-pads 'choir) (cut 360) (level -1) (room -2))
       '(held ,(hire 'dark-pads 'darkpad 'pad) (cut 360) (level ,(between -3 0)) (room ,(between -4 -1))))
     (keys ,(hire 'grand 'epiano 'harpsichord) (cut 360) (level ,(between -1 1))
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -5 -2)) (echo ,(between -16 -10)))
@@ -69,13 +70,13 @@
   (let turn-three (+ turn 3))
   (let plush '(keys (loop laid)))
   (let bed '(held (moving 0.5 (loop (low way)))))
-  (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite reply sunken) (rewrite way sunken)))
+  (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite way sunken)))
   ; What a drop has that the one before had not.
   (let seven-things '(all
     (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 quinted) (in-bar 6 quinted)))
     (l (rewrite claps (in-bar 2 (snared "--------X-----x-")) (in-bar 6 (snared "--------X---x---"))))
     (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid ,(pick -1 -2 -5)))))
-    (l (rewrite drop (joined-by (toll (loop (low (low (roots way))))))))
+    (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
     (l (rewrite laid (struck-like motif)))
     (l (rewrite hat-bars (back-to all-ticks) thinned))
     (l (rewrite low-line (in-bar 1 leant-on) (in-bar 3 leant-on)))))
@@ -91,7 +92,7 @@
     (use "trapping")
     (phrase motif ,the-tune)
     (phrase theme motif)
-    (phrase reply motif)
+    (phrase reply ,(eval '(answering ,the-tune 0) here))
     (phrase way ,(eval '(chorded ,the-tune ,turn ,mark 0) here))
     ; Where the keys lay the chord.
     (phrase laid (pulse (join "X---" ,(pick "----" "--x-") ,(pick "--x-" "----") "----") (low way)))
@@ -110,7 +111,7 @@
     (phrase drop (section 8 full ,(warmish 0.78) (over way)
       (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) ,plush ,bed))
     (phrase dreaming (section 8 quiet ,(warmish 0.41) (over way)
-      (lead (loop (low (free theme)))) ,@(pick '(l ,bed) '(l ,plush (other (loop (low (free reply))))) '(l (low808 (loop deep))) '(l (toll (loop (low (low (roots way))))) ,bed)) ,@(pick '(l) '(l (breath 1)) '(l (out 2 lead)))))
+      (lead (loop (low (free theme)))) ,@(pick '(l ,bed) '(l ,plush) '(l (low808 (loop deep))) '(l (toll (loop (low (low (tune (1 4)))))) ,bed)) ,@(pick '(l) '(l (breath 1)) '(l (out 2 lead)))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -127,21 +128,21 @@
         '(section 8 open ,(warmish 0.33) (over way) (lead (loop (low (free theme)))) ,bed (breath 1))
         '(section 8 open ,(warmish 0.46) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (breath 1))
         '(section 8 open ,(warmish 0.67) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) (breath 1)))
-      (rewrite reply (answering theme))
       ; (No build before the first: the 808 is there within twenty seconds.)
       drop
       ,@(pick
         ; (The tune comes in on new chords; dreams on others; goes far off.)
         '(s
-          (rewrite way (chorded theme ,turn-two ,mark))
+          ,@(it-becomes '(e ,(new-ends)) turn-two mark)
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by keys))
           drop
-          ,@(it-becomes '(e ,(new-ends)) turn-three mark)
+          ,@(it-becomes '(e (back-to motif) ,(new-ends)) turn-three mark)
           dreaming
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           ,@all-of-it-sinks
           ,@second-thing
+          (rewrite reply (answering theme) sunken)
           (rewrite drop (hotter 0.03) (joined-by ,plush) (joined-by (other (loop (low (free reply))))))
           drop
           climb)
@@ -156,20 +157,21 @@
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn-three mark)
           ,@all-of-it-sinks
           ,@second-thing
+          (rewrite reply (answering theme) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))))
           drop
           climb)
         ; (Three times the same tune, on three ways of chords.)
         '(s
-          (rewrite way (chorded theme ,turn-two ,mark))
+          ,@(it-becomes '(e ,(new-ends)) turn-two mark)
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by held))
           drop
-          (rewrite way (chorded theme ,turn-three ,mark))
           ,@second-thing
+          (rewrite reply (answering theme))
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))) (left-by keys))
           drop
-          ,@(it-becomes '(e ,(far-off)) turn mark)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           ,@all-of-it-sinks
           dreaming
           climb))

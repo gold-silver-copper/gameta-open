@@ -4,15 +4,19 @@
 ; Eight bars, each looked for on its own: whatever a bar rests on is in its
 ; chord. Where the tune creeps by a semitone no triad has both notes, and a
 ; seventh with both is sweet: such a bar has two triads, half a bar each, and
-; they go down with it. `mark` is `plain`, or `seven` for sevenths everywhere.
+; they go down with it. `mark` is `plain`, or `seven`: then the
+; chords that are not bright, on one, four and five, have theirs.
 (op chorded ('what turn 'mark m) here
   '(chords ,@(chords-on (source what here) 1 0 0 turn mark here)))
 (op chords-on (sung k was before turn mark there) here
   (if (< 8 k) '(c)
-    (chords-with sung k (written-out (nth sung k) there) was before turn mark there)))
+    (chords-with sung k (unsunk (written-out (nth sung k) there)) was before turn mark there)))
+; A bar as it was before it sank: its chords are found on its own steps.
+(op unsunk (bar) here (if (is (called bar) 'fallen) (nth bar 1) bar))
 (op chords-with (sung k bar was before turn mark there) here
   (let now (chord-for bar (if (= k 8) 1 (* turn k)) 1 was before 0))
-  '(c ,@(if (is mark 'seven) '(l (,(called now) 1 seven)) (in-halves '(sung ,bar) '(found ,now) 1))
+  (let d (eval (called now) here))
+  '(c ,@(if (* (is mark 'seven) (+ (= d 1) (= d 4) (= d 5))) '(l (,d 1 seven)) (in-halves '(sung ,bar) '(found ,now) 1))
       ,@(chords-on sung (+ k 1) now was turn mark there)))
 ; ---- The 808, and the kick that hears it ----
 ; When it is struck hard, as a kick's strokes (the clap's place is the clap's).
@@ -52,7 +56,7 @@
 ; In every other bar, where the hook is silent for a beat or more, somebody
 ; else says two or three notes about the one it dwelt on; elsewhere nothing.
 (op answering ('what m) here
-  (item-by-item (vau (b k all) there (if (= (mod k 2) 0) (gaps-of (source b here)) '(tune (- 4)))) (source what here)))
+  (item-by-item (vau (b k all) there (if (= (mod k 2) 0) (gaps-of (unsunk (written-out b here))) '(tune (- 4)))) (source what here)))
 (op gaps-of (bar) here
   (if (note-rests (nth bar (long-note bar 1 1))) '(tune (- 4)) (gaps-about bar (eval (called (nth bar (long-note bar 1 1))) here))))
 (op gaps-about (bar about) here
@@ -97,9 +101,11 @@
     (item-by-item (vau (n k all) there
       (if (note-stays n) n (if (< 5 (eval (called n) here)) '(,(- 10 (eval (called n) here)) ,@n) n))) m)
     (item-by-item (vau (b k all) there (darkened (source b here))) m)))
-; All of it a semitone down, the key with it: a tune, or the chords.
+; All of it a semitone down, the key with it: a tune, bar by bar, or the chords.
 (op fallen ('m) here (eval m (under here (key (- (the key here) 1)))))
-(op sunken (m) here '(fallen ,(source m here)))
+(op sunken (m) here
+  (let m (source m here))
+  (if (is (called m) 'seq) (item-by-item (vau (b k all) there '(fallen ,b)) m) '(fallen ,m)))
 ; Every second bar says the one before it again.
 (op insisted (m) here
   (let m (source m here))

@@ -60,7 +60,7 @@
     (other ,(hire 'cello 'horn 'viola 'trombone) (cut 240) (level ,(between 3 5))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -10 -5)) (echo ,(between -20 -14)))
     ,(if (a-voice)
-      '(held ,(pick 'dark-choir 'monks) (cut 360) (level -1) (room -4))
+      '(held ,(pick 'choir-pads 'choir) (cut 360) (level -1) (room -4))
       '(held ,(hire 'dark-pads 'darkpad 'pad) (cut 360) (level ,(between -3 0)) (room ,(between -6 -3))))
     (keys ,(hire 'pipes 'tonewheels 'harpsichord) (cut 360) (level ,(between -2 1))
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -10 -6)))
@@ -78,7 +78,7 @@
     (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 (ratchet 4 1)) (in-bar 4 (ratchet 2 5))))
     (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid ,(pick -1 -2 -5)))))
     (l (rewrite claps (in-bar 2 (snared "--------X-----x-")) (in-bar 6 (snared "--------X---x---"))))
-    (l (rewrite drop (joined-by (toll (loop (low (low (roots way))))))))
+    (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
     (l (rewrite hat-bars (back-to all-ticks) thinned))
     (l (rewrite low-line (in-bar 2 leant-on) (in-bar 3 leant-on)))))
   (let from (between 0 6))
@@ -86,7 +86,7 @@
   (let first-thing (the-switch seven-things from by 0))
   (let second-thing (the-switch seven-things from by 1))
   (let third-thing (the-switch seven-things from by 2))
-  (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite reply sunken) (rewrite way sunken)))
+  (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite way sunken)))
   (let bed (pick '(held (loop (low way))) '(keys (loop comping))))
   '(page
     (use "rewriting")
@@ -94,14 +94,14 @@
     (use "trapping")
     (phrase motif ,the-hook)
     (phrase theme motif)
-    (phrase reply motif)
+    (phrase reply ,(eval '(answering ,the-hook 0) here))
     (phrase way ,(eval '(chorded ,the-hook ,turn ,mark 0) here))
     (phrase low-line ,(a-low-line))
     (phrase deep (low (low (low low-line))))
     (phrase feet (grid (kick (struck-by low-line))))
     (phrase clap-bar (grid (clap "--------X-------") (snare "--------X-------")))
     (phrase claps (seq ,@(each k 8 'clap-bar)))
-    (phrase tick (grid (hats (join ,(pick "x-x-" "x---" "x--x") ,(pick "x-x-" "--3-" "--x-") ,(pick "x-x-" "x-33" "----") ,(pick "x---" "--x-" "x-3-")))))
+    (phrase tick (grid (hats (join ,(pick "x-x-" "x---" "x--x") ,(pick "x-x-" "--3-" "--x-") ,(pick "x-x-" "x-3-" "----") ,(pick "x---" "--x-" "x-3-")))))
     (phrase all-ticks (seq ,@(each k 8 'tick)))
     (phrase hat-bars all-ticks)
     ; Which piece is rolled next, and how fast.
@@ -134,7 +134,6 @@
         '(section 8 open ,(warmish 0.33) (over way) (toll bell-once) (lead (loop (low (free theme)))) (held (loop (low way))))
         '(section 8 open ,(warmish 0.46) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (breath 1))
         '(section 8 open ,(warmish 0.69) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (clap (loop claps)) (hats (loop hat-line)) (breath 1)))
-      (rewrite reply (answering theme))
       ; (No build before the first: the 808 is there within twenty seconds.)
       drop
       ,@(pick
@@ -144,10 +143,12 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by other))
           drop
           ,@(it-becomes '(e ,(new-ends)) turn mark)
+          (rewrite reply (answering theme))
           air
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           ,@all-of-it-sinks
           ,@second-thing
+          (rewrite reply (answering theme) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 2))
@@ -156,6 +157,7 @@
         ; (The air first, and the hook out of it.)
         '(s
           ,@(it-becomes '(e ,(new-ends)) turn mark)
+          (rewrite reply (answering theme))
           air
           climb
           ,@first-thing
@@ -164,6 +166,7 @@
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           ,@all-of-it-sinks
           ,@second-thing
+          (rewrite reply (answering theme) sunken)
           (rewrite drop (hotter 0.03) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 2))
@@ -171,11 +174,13 @@
           ,@(it-comes-home turn mark))
         ; (Far off in the air, and home for twice as long.)
         '(s
+          ,@(it-becomes '(e ,(new-ends)) turn mark)
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by other))
           drop
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           ,@all-of-it-sinks
+          (rewrite reply (answering theme) sunken)
           air
           (rewrite tick (ratchet 4 2))
           climb

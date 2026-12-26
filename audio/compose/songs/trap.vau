@@ -29,10 +29,10 @@
 (op the-switch (all from by k) here (nth all (+ 1 (mod (+ from (* by k)) 7))))
 ; One song in six is sung, by one player; in the others it is somebody else.
 (op a-voice () here (= (between 1 6) 1))
-; What a song says when its tune changes: the tune, the chords from it, and the
-; answer in its holes; and when it comes home, for good.
+; What a song says when its tune changes: the tune, and the chords from it (the
+; answer in its holes where somebody answers); and when it comes home, for good.
 (op it-becomes (hows turn mark) here
-  '(l (rewrite theme ,@hows) (rewrite way (chorded theme ,turn ,mark)) (rewrite reply (answering theme))))
+  '(l (rewrite theme ,@hows) (rewrite way (chorded theme ,turn ,mark))))
 (op it-comes-home (turn mark) here
   '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mark) brought-home) (rewrite reply (against way))))
 ; ---- Shared trap form walker ----
