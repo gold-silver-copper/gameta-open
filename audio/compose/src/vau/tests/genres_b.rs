@@ -628,34 +628,60 @@ fn dubstep_asked(seam: &str) -> Option<i64> {
     rest.split_whitespace().next()?.parse().ok()
 }
 
-/// A loop that is there before the drop it begins, `(comes-near 4 wub)`: nobody
-/// but it and the tune is heard for as long, and it goes on in the drop.
-fn dubstep_comes_near(s: &Song, line: Q, seam: &str) -> Option<Result<(), String>> {
+/// How many beats a loop comes near for in this seam, if one does.
+fn dubstep_near(seam: &str) -> Option<i64> {
     let rest = seam.split_once("(comes-near ")?.1;
-    let beats: i64 = rest.split_whitespace().next()?.parse().ok()?;
+    rest.split_whitespace().next()?.parse().ok()
+}
+
+/// A loop that is there before the drop it begins, `(comes-near 4 wub)`: nobody
+/// but it and the tune is heard for as long; it goes on in the drop; and until
+/// then it is far off, growing, or the drop would bring nothing.
+fn dubstep_comes_near(s: &Song, line: Q, beats: i64) -> Result<(), String> {
+    use crate::vau::music::Joint;
     let from = line
         .minus(Q::ratio::<1, 4>().times(beats).unwrap())
         .unwrap();
-    let who = |a: Q, b: Q| -> BTreeSet<&str> {
-        (s.music.events.iter())
-            .filter(|e| {
-                matches!(
-                    e.what,
-                    What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. }
-                )
-            })
-            .filter(|e| e.at < b && e.at.plus(e.len).unwrap() > a)
-            .filter_map(|e| e.part.as_deref())
-            .collect()
-    };
-    let mut there = who(from, line);
+    let to = line.plus(Q::BAR).unwrap();
+    let mut there = BTreeSet::new();
+    let (mut before, mut after) = (Vec::new(), Vec::new());
+    let mut grows = false;
+    for e in &s.music.events {
+        let Some(who) = e.part.as_deref() else {
+            continue;
+        };
+        let end = e.at.plus(e.len).unwrap();
+        grows |= who == "wub" && e.what == What::Joins(Joint::Grown) && end == line;
+        let near = e.at < line && end > from;
+        match e.what {
+            What::Note { vel, .. } if who == "wub" => {
+                if near && e.at >= from {
+                    before.push(vel);
+                } else if e.at >= line && e.at < to {
+                    after.push(vel);
+                }
+            }
+            What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. } => {}
+            _ => continue,
+        }
+        if near {
+            there.insert(who);
+        }
+    }
     there.remove("lead");
-    let on = who(line, line.plus(Q::BAR).unwrap()).contains("wub");
-    Some(if there == BTreeSet::from(["wub"]) && on {
-        Ok(())
-    } else {
-        Err(format!("{there:?} come near at {line:?}"))
-    })
+    if there != BTreeSet::from(["wub"]) {
+        return Err(format!("{there:?} come near at {line:?}"));
+    }
+    if after.is_empty() {
+        return Err(format!("what comes near does not go on at {line:?}"));
+    }
+    let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len().max(1) as f32;
+    if !grows || mean(&before) >= 0.9 * mean(&after) {
+        return Err(format!(
+            "no nearer in the drop at {line:?}: {before:?} {after:?}"
+        ));
+    }
+    Ok(())
 }
 
 /// Whoever asks before a line is alone there, and does not begin after it.
@@ -750,8 +776,8 @@ fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
             with_gap += 1;
             continue;
         }
-        if let Some(near) = dubstep_comes_near(s, *prev_to, &seam) {
-            near.map_err(|e| format!("{e}: {seam}"))?;
+        if let Some(beats) = dubstep_near(&seam) {
+            dubstep_comes_near(s, *prev_to, beats).map_err(|e| format!("{e}: {seam}"))?;
             with_gap += 1;
             continue;
         }
@@ -1240,6 +1266,67 @@ fn brostep_leaves_its_drops_in_ways_of_their_own() {
         }
     }
     assert!(dubstep_exits(&alike, &of(&alike)).is_some(), "{alike}");
+}
+
+/// Riddim's loop comes near before some drops, and not before them all; and it is
+/// alone, goes on, and was far off.
+#[test]
+fn a_loop_that_comes_near_is_an_event() {
+    let of = |text: &str| song("page", text, books::shelf).unwrap();
+    let (mut near, mut wrong) = (0, Vec::new());
+    for n in 93_040..93_080 {
+        let text = crate::vau::page_as("dubstep", "riddim", n).unwrap();
+        let s = of(&text);
+        let into: Vec<_> = (dubstep_seams(&text, &s).into_iter())
+            .filter(|(_, to, seam)| to == "drop" && !seam.starts_with("(seam drop "))
+            .collect();
+        let comes: Vec<_> = (into.iter())
+            .filter_map(|(at, _, seam)| Some((*at, dubstep_near(seam)?, seam)))
+            .collect();
+        if comes.len() > 2 || (into.len() > 1 && comes.len() == into.len()) {
+            wrong.push(format!(
+                "{n}: before {} of {} drops",
+                comes.len(),
+                into.len()
+            ));
+        }
+        for (at, beats, seam) in comes {
+            near += 1;
+            if let Err(e) = dubstep_comes_near(&s, at, beats) {
+                wrong.push(format!("{n}: {e}: {seam}"));
+                continue;
+            }
+            // Planted, in the notes themselves: the drums let in with it; no loop
+            // in the drop; and one that is there as loud as it will be.
+            let bar = at.plus(Q::BAR).unwrap();
+            let early = at.minus(Q::ratio::<1, 4>()).unwrap();
+            let (mut with, mut stops, mut loud) = (s.clone(), s.clone(), s.clone());
+            let hit = (s.music.events.iter())
+                .find(|e| matches!(e.what, What::Hit { .. }) && e.part.as_deref() == Some("drums"));
+            let mut hit = hit.unwrap().clone();
+            hit.at = early;
+            with.music.events.push(hit);
+            stops
+                .music
+                .events
+                .retain(|e| e.part.as_deref() != Some("wub") || e.at < at || e.at >= bar);
+            for e in &mut loud.music.events {
+                if let What::Note { vel, .. } = &mut e.what
+                    && e.part.as_deref() == Some("wub")
+                {
+                    *vel = 1.0;
+                }
+            }
+            for (what, planted) in [("company", with), ("a stop", stops), ("loud", loud)] {
+                assert!(
+                    dubstep_comes_near(&planted, at, beats).is_err(),
+                    "{n} {what}"
+                );
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(near >= 10, "it comes near {near} times in forty songs");
 }
 
 /// The most full scenes on end.
