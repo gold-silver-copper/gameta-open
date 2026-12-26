@@ -921,8 +921,9 @@ fn a_chanter_is_brighter_than_an_oboe() {
     }
 }
 
-/// A consort's voices are heard: a middle note of a flute and an oboe (and a horn, [`crate::brass`]) played at a middling velocity
-/// has a fifth and more of its power over 1 kHz.
+/// A consort's voices are heard: a middle note of a flute and an oboe (and a
+/// horn, [`crate::brass`]) played at a middling velocity has a fifth and more
+/// of its power over 1 kHz. (A clarinet has a band for each register.)
 #[test]
 fn a_consort_voice_has_its_upper_mids() {
     let horn = |n: f32| {
