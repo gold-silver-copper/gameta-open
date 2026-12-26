@@ -18,7 +18,7 @@
 //!
 //! One note at a time. Struck again it starts afresh, as a sampler does,
 //! and what still rang is let down in a millisecond or two; slid, only its
-//! pitch moves, in `glide` seconds, and it is neither struck nor louder.
+//! pitch moves, in `slide` seconds, and it is neither struck nor louder.
 
 use crate::drum::{LONGEST, sane, within};
 use crate::filter::{Biquad, OnePole};
@@ -36,7 +36,7 @@ pub struct Tone808 {
     pub stop: f32,
     /// Seconds a joined note takes to slide there (to a twentieth of the
     /// way).
-    pub glide: f32,
+    pub slide: f32,
     /// Semitones over its note a stroke starts at, and the seconds it falls
     /// from there (to a twentieth).
     pub drop: f32,
@@ -59,7 +59,7 @@ pub struct Tone808 {
     pub tone: f32,
     pub weight: f32,
     /// Cents one note is off the next, at most.
-    pub drift: f32,
+    pub unsteady: f32,
     /// What makes it as loud as the next one.
     pub level: f32,
 }
@@ -68,7 +68,7 @@ impl Tone808 {
     /// The one all the others are told from: the machine's own drum, long.
     pub const PLAIN: Tone808 = Tone808 {
         ring: 8.0,
-        glide: 0.12,
+        slide: 0.12,
         drop: 0.0,
         drop_time: 0.03,
         punch: 1.0,
@@ -81,7 +81,7 @@ impl Tone808 {
         octave: 0.0,
         tone: 2_500.0,
         weight: 0.0,
-        drift: 3.0,
+        unsteady: 3.0,
         stop: 0.06,
         level: 1.0,
     };
@@ -91,7 +91,7 @@ impl Tone808 {
         Tone808 {
             ring: within(self.ring, 0.05, LONGEST),
             stop: within(self.stop, 0.005, 10.0),
-            glide: within(self.glide, 0.0, 10.0),
+            slide: within(self.slide, 0.0, 10.0),
             drop: within(self.drop, 0.0, 48.0),
             drop_time: within(self.drop_time, 0.002, 4.0),
             punch: within(self.punch, 0.0, 1.0),
@@ -104,7 +104,7 @@ impl Tone808 {
             octave: within(self.octave, 0.0, 1.0),
             tone: within(self.tone, 80.0, 16_000.0),
             weight: within(self.weight, -18.0, 18.0),
-            drift: within(self.drift, 0.0, 100.0),
+            unsteady: within(self.unsteady, 0.0, 100.0),
             level: within(self.level, 0.0, 16.0),
         }
     }
@@ -222,12 +222,12 @@ impl Bass808 {
         &self.tone
     }
 
-    /// Its knobs turned, from the next sample: `ring`, `glide`, the clip and
+    /// Its knobs turned, from the next sample: `ring`, `slide`, the clip and
     /// the filters at once, the rest from the next stroke.
     pub fn set(&mut self, tone: Tone808) {
         let t = tone.held();
         self.tone = t;
-        self.slide = coef(self.rate, t.glide / 3.0).max(coef(self.rate, 4.0));
+        self.slide = coef(self.rate, t.slide / 3.0).max(coef(self.rate, 4.0));
         self.stop = coef(self.rate, t.stop / 6.9);
         self.drop_by = (-3.0 / (t.drop_time * self.rate)).exp();
         self.into = INTO * 10f32.powf(t.drive / 20.0);
@@ -257,7 +257,7 @@ impl Bass808 {
         let turn = (2.0 * now - before) / self.left_by - now;
         self.left = [left + now, going + turn];
         self.last = [0.0; 2];
-        self.off = self.tone.drift * 0.01 * self.noise.sample();
+        self.off = self.tone.unsteady * 0.01 * self.noise.sample();
         self.drop = self.tone.drop * (0.5 + 0.5 * vel);
         // (A harder stroke drives the circuit harder: it is that much
         // louder, and brighter.)

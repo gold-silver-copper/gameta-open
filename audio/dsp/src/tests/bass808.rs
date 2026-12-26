@@ -6,7 +6,7 @@ use crate::measure::{band_power, db, peak, rms};
 use crate::{Bass808, Tone808};
 
 const STILL: Tone808 = Tone808 {
-    drift: 0.0,
+    unsteady: 0.0,
     ..Tone808::PLAIN
 };
 /// Nothing between the circuit and the ear but its top.
@@ -80,7 +80,7 @@ fn it_rings_as_long_as_asked_at_any_note() {
 #[test]
 fn a_joined_note_slides_there_and_is_not_struck() {
     let tone = Tone808 {
-        glide: 0.8,
+        slide: 0.8,
         ..CLEAN
     };
     let slid = |slides: bool| -> Vec<f32> {
@@ -220,7 +220,7 @@ fn every_number_at_both_its_ends_is_sound() {
     let turns: [(Turn, f32, f32); 16] = [
         (|t| &mut t.ring, 0.05, 30.0),
         (|t| &mut t.stop, 0.005, 1.0),
-        (|t| &mut t.glide, 0.0, 10.0),
+        (|t| &mut t.slide, 0.0, 10.0),
         (|t| &mut t.drop, 0.0, 48.0),
         (|t| &mut t.drop_time, 0.002, 4.0),
         (|t| &mut t.punch, 0.0, 1.0),
@@ -233,7 +233,7 @@ fn every_number_at_both_its_ends_is_sound() {
         (|t| &mut t.octave, 0.0, 1.0),
         (|t| &mut t.tone, 80.0, 16_000.0),
         (|t| &mut t.weight, -18.0, 18.0),
-        (|t| &mut t.drift, 0.0, 100.0),
+        (|t| &mut t.unsteady, 0.0, 100.0),
     ];
     for (which, (turn, least, most)) in turns.into_iter().enumerate() {
         for x in [least, most, f32::NAN, f32::INFINITY, -1.0e9] {

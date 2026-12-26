@@ -5,16 +5,16 @@
 //! **Hit:** a [`Tone`]: a pitch, joined to the one before or not.
 //!
 //! **Ownership:** the shape's; mono. A new note strikes it again; a joined
-//! one slides there while it rings, in the seconds `GLIDE` says, and is not
+//! one slides there while it rings, in the seconds `SLIDE` says, and is not
 //! struck.
 //!
 //! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `BRIGHT` (its top:
 //! an octave and a half down to as much up) and what a player turns while it
 //! sounds: `DRIVE` (dB into the clip), `HOLD` (how long the dirt lasts),
-//! `OCTAVE` (the octave above), `GLIDE` (times its own seconds); and what
+//! `OCTAVE` (the octave above), `SLIDE` (seconds; under 0 its own); and what
 //! is read where a note is struck: `DROP` (semitones more it falls from),
 //! `PUNCH` and `SIGH` (times its own). For the node `RING`, `RELEASE`,
-//! `CLICK`, `DRIFT` and `FALL` (each times its own), `KNEE` and `UNEVEN`
+//! `CLICK`, `UNSTEADY` and `FALL` (each times its own), `KNEE` and `UNEVEN`
 //! (added to its own), `WEIGHT` (dB under 90 Hz) and `TUNE` (semitones).
 //! Every one at its default is the row as it stands.
 //!
@@ -22,7 +22,7 @@
 
 use super::voices::{Family, Player, Tone, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use crate::song::{Class, Db, Ratio, Seconds, Semitones, Shape};
 use dsp::{Bass808, Tone808};
 
 /// An 808: its name, what it is, and how the one model is set for it.
@@ -86,7 +86,7 @@ pub const ZAY: EightPreset = EightPreset {
     says: "a long, warm, distorted 808",
     tone: Tone808 {
         ring: 14.0,
-        glide: 0.2,
+        slide: 0.2,
         drop: 7.0,
         drop_time: 0.05,
         drive: 23.0,
@@ -103,7 +103,7 @@ pub const GLIDE: EightPreset = EightPreset {
     says: "a smooth 808 made to slide",
     tone: Tone808 {
         ring: 12.0,
-        glide: 0.35,
+        slide: 0.35,
         drop: 5.0,
         click: 0.2,
         drive: 19.0,
@@ -137,7 +137,7 @@ pub const SCREW: EightPreset = EightPreset {
     says: "a slow, low, very long 808",
     tone: Tone808 {
         ring: 22.0,
-        glide: 0.9,
+        slide: 0.9,
         drop: 9.0,
         drop_time: 0.12,
         click: 0.1,
@@ -154,7 +154,7 @@ pub const SCREW: EightPreset = EightPreset {
 /// The rows of [`Eights`].
 pub const PRESETS: &[EightPreset] = &[PLAIN, LONG, SPINZ, ZAY, GLIDE, BLOWN, SCREW];
 
-/// An 808 bass node: a row, its notes' drift from `seed`.
+/// An 808 bass node: a row, its notes' unsteadiness from `seed`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Eights {
     pub preset: EightPreset,
@@ -183,14 +183,14 @@ crate::song::kind!(Eights {
         DRIVE: Db = Held(-24.0, 24.0, 0.0) [Drive],
         HOLD: Ratio = Held(0.0, 1.0, 0.0) [Drive],
         OCTAVE: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
-        GLIDE: Ratio = Held(0.0, 10.0, 1.0) [Pitch],
+        SLIDE: Seconds = Held(-1.0, 10.0, -1.0) [Pitch],
         DROP: Semitones = Strike(0.0, 36.0, 0.0) [Pitch],
         PUNCH: Ratio = Strike(0.0, 1.0, 1.0) [Timbre],
         SIGH: Ratio = Strike(0.0, 2.0, 1.0) [Pitch],
         RING: Ratio = Block(0.02, 4.0, 1.0) [Gain],
         RELEASE: Ratio = Block(0.1, 50.0, 1.0) [Gain],
         CLICK: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
-        DRIFT: Ratio = Block(0.0, 10.0, 1.0) [Pitch],
+        UNSTEADY: Ratio = Block(0.0, 10.0, 1.0) [Pitch],
         FALL: Ratio = Block(0.1, 10.0, 1.0) [Pitch],
         KNEE: Ratio = Block(-1.0, 1.0, 0.0) [Drive],
         UNEVEN: Ratio = Block(-1.0, 1.0, 0.0) [Drive],
@@ -245,10 +245,10 @@ impl Family for Eights {
 }
 
 /// What a player turns, as it is with nobody turning it: the top, then
-/// `DRIVE`, `HOLD`, `OCTAVE`, `GLIDE`, `DROP`, `PUNCH`, `SIGH`; and what the
-/// node is set to: `RING`, `RELEASE`, `CLICK`, `DRIFT`, `FALL`, `KNEE`,
+/// `DRIVE`, `HOLD`, `OCTAVE`, `SLIDE`, `DROP`, `PUNCH`, `SIGH`; and what the
+/// node is set to: `RING`, `RELEASE`, `CLICK`, `UNSTEADY`, `FALL`, `KNEE`,
 /// `UNEVEN`, `WEIGHT`, `TUNE`.
-const PLAYED: [f32; 8] = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+const PLAYED: [f32; 8] = [0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 1.0];
 const BUILT: [f32; 9] = [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
 /// Octaves the top moves at the most.
 const BRIGHTER: f32 = 1.5;
@@ -266,12 +266,12 @@ impl EightPlayer {
     /// The row as it is turned now.
     fn turn(&mut self) {
         let own = self.own;
-        let [bright, drive, hold, octave, glide, drop, punch, sigh] = self.played;
+        let [bright, drive, hold, octave, slide, drop, punch, sigh] = self.played;
         let [
             ring,
             release,
             click,
-            drift,
+            unsteady,
             fall,
             knee,
             uneven,
@@ -282,7 +282,7 @@ impl EightPlayer {
         self.bass.set(Tone808 {
             ring: own.ring * ring,
             stop: own.stop * release,
-            glide: own.glide * glide,
+            slide: if slide < 0.0 { own.slide } else { slide },
             drop: own.drop + drop,
             drop_time: own.drop_time * fall,
             punch: own.punch * punch,
@@ -295,7 +295,7 @@ impl EightPlayer {
             octave: own.octave + octave,
             tone: own.tone * (BRIGHTER * bright).exp2(),
             weight: own.weight + weight,
-            drift: own.drift * drift,
+            unsteady: own.unsteady * unsteady,
             level: own.level,
         });
     }
