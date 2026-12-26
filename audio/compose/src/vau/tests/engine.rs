@@ -88,6 +88,9 @@ fn levels(score: &Score) -> Vec<(String, &Line, [f32; 2])> {
         {
             all.push(((*name).to_owned(), line, FADER));
         }
+        if let Out::Strip(strip) = out {
+            all.push((format!("{name}'s fader"), &strip.fader, FADER));
+        }
     }
     all
 }
