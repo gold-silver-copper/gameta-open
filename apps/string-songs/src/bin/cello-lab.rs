@@ -13,7 +13,10 @@
 //! period), `--clean` (steady notes by weight), `--laws` (what the tests
 //! ask), `--tuning` (how far from its note each semitone of each string
 //! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
-//! `--attacks`, `--spectrum`. `--rows` prints every start of `--start`;
+//! `--attacks`, `--spectrum`, and `--notes` (what a recording of the
+//! instrument has: the player's separate notes up each string, two
+//! semitones apart, very soft, plain and very loud, into `OUT.wav`, and the
+//! string's own pull on the bridge and the hair's slipping beside it). `--rows` prints every start of `--start`;
 //! `--seed N,M,..` is other instruments of the same size, each in turn.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
@@ -680,6 +683,63 @@ fn alone(b: &Bench, out: Option<&str>) -> bool {
     true
 }
 
+/// How loud `--notes` plays (dB from a plain mezzo-forte), how long each
+/// note is and how long after it the next one comes (seconds).
+const LOUD: [f32; 3] = [-12.0, 0.0, 5.0];
+const LONG: (f64, f64) = (1.6, 2.2);
+
+/// The player's separate notes up each string, as recordings of an
+/// instrument have them. (Whether they were written.)
+fn notes(b: &Bench, out: &str) -> bool {
+    let ups = (0..=18).step_by(2);
+    let mut asks = Vec::new();
+    for loud in LOUD {
+        for string in 0..STRINGS {
+            for up in ups.clone() {
+                let at = 0.2 + LONG.1 * asks.len() as f64;
+                asks.push(Ask {
+                    loud,
+                    vibrato: 0.6,
+                    string: Some(string as u8),
+                    ..Ask::new(at, LONG.0, b.size.midi(string) + up as f32)
+                });
+            }
+        }
+    }
+    let mut player = Cellist::of(&b.size, RATE, b.seed, &asks);
+    let frames = ((player.ends() + 1.0) * f64::from(RATE)) as usize;
+    let mut down = [dsp::Resampler::<2>::new(), dsp::Resampler::<2>::new()];
+    let (mut heard, mut felt) = (Vec::new(), Vec::new());
+    for i in 0..frames / 2 {
+        let t = 2.0 * i as f64 / f64::from(RATE);
+        let n = asks.partition_point(|a| a.at - 0.1 <= t).saturating_sub(1);
+        let string = asks.get(n).and_then(|a| a.string).map_or(0, usize::from);
+        let mut now = (0.0, 0.0);
+        for _ in 0..2 {
+            let h = player.run();
+            for (d, h) in down.iter_mut().zip(h) {
+                d.push(h);
+            }
+            let (_, slip, pull) = player.cello().felt(string);
+            now = (pull, if slip == 0.0 { 0.0 } else { 0.5 });
+        }
+        heard.extend(down.iter().map(dsp::Resampler::down));
+        felt.extend([now.0, now.1]);
+    }
+    let most = |x: &[f32]| x.iter().fold(1e-9f32, |m, v| m.max(v.abs()));
+    let (loudest, pulled) = (most(&heard), most(felt.as_chunks::<2>().0.iter().map(|f| f[0]).collect::<Vec<_>>().as_slice()));
+    heard.iter_mut().for_each(|v| *v *= 0.9 / loudest);
+    felt.iter_mut().step_by(2).for_each(|v| *v *= 0.9 / pulled);
+    println!("{} notes, {} s from one to the next, the first at 0.2; peak {loudest} and {pulled} N before they were set to 0.9", asks.len(), LONG.1);
+    for (name, wav) in [(out.to_string(), heard), (out.replace(".wav", "-pull.wav"), felt)] {
+        if let Err(e) = synth::play::wav::write(std::path::Path::new(&name), &wav) {
+            eprintln!("{name}: {e}");
+            return false;
+        }
+    }
+    true
+}
+
 /// Every way of taking one value for each key of `tries`.
 fn combinations(tries: &[(String, Vec<f32>)]) -> Vec<Vec<(String, f32)>> {
     let mut all = vec![Vec::new()];
@@ -730,7 +790,7 @@ fn main() -> ExitCode {
         long: after("--long").and_then(|a| a.parse().ok()).unwrap_or(0.6),
         only: after("--only").and_then(|a| a.parse().ok()),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--notes", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
@@ -788,6 +848,11 @@ fn main() -> ExitCode {
                         "--clean" => clean(&b, &lab),
                         "--tuning" => tuning(&b, &lab),
                         "--settle" => settle(&b, &lab),
+                        "--notes" => {
+                            if !notes(&b, out.as_deref().unwrap_or("notes.wav")) {
+                                return ExitCode::FAILURE;
+                            }
+                        }
                         _ => laws(&b),
                     }
                 }
