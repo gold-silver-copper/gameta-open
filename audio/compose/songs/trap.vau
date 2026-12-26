@@ -37,11 +37,14 @@
     '(seq ,call ,(moved -1 call) ,(moved -2 call) ,half ,call ,(moved -1 call) ,peak ,home)
     '(seq ,call ,one-note ,answer ,call ,one-note ,answer ,peak ,home)
     '(seq ,call ,next ,call ,(moved -1 next) ,call ,next ,peak ,home)))
-; One that is haunted: in so many of its bars, or more, it creeps by a semitone;
-; else another is looked for.
+; One that is haunted: in so many of its bars, or more, it creeps by a semitone,
+; and it never says a bar three times running; else another is looked for.
 (op a-haunted-hook (mode least left) here
   (let made (a-hook))
-  (if (+ (< left 1) (< (- least 1) (creeping made 1 mode here))) made (a-haunted-hook mode least (- left 1))))
+  (if (+ (< left 1) (* (< (- least 1) (creeping made 1 mode here)) (= (thrice made 1 here) 0))) made (a-haunted-hook mode least (- left 1))))
+(op thrice (sung k there) here
+  (if (< 6 k) 0 (+ (* (alike sung k there) (alike sung (+ k 1) there)) (thrice sung (+ k 1) there))))
+(op alike (sung k there) here (is (written-out (nth sung k) there) (written-out (nth sung (+ k 1)) there)))
 (op creeping (sung k mode there) here
   (if (< 8 k) 0 (+ (bar-creeps (written-out (nth sung k) there) 1 mode) (creeping sung (+ k 1) mode there))))
 (op bar-creeps (bar k mode) here
