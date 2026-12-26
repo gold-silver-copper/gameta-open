@@ -801,7 +801,12 @@ fn bend_reach(i: Instrument) -> f32 {
     match i {
         Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
         Instrument::Sound(
-            Sound::Bars(_) | Sound::Choir(_) | Sound::Lute(_) | Sound::Nylon | Sound::Cello,
+            Sound::Bars(_)
+            | Sound::Tines(_)
+            | Sound::Choir(_)
+            | Sound::Lute(_)
+            | Sound::Nylon
+            | Sound::Cello,
         ) => 12.0,
         _ => 24.0,
     }
