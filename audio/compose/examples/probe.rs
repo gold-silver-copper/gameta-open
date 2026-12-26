@@ -943,6 +943,41 @@ fn cmd_compare(ref_path: &str, ours_path: &str) {
     );
 }
 
+/// Scratch: guitar notes written joined, 20 songs a genre: how many there are,
+/// how many start as another note of that player ends (within a 64th).
+fn cmd_joined() {
+    use compose::pattern::tower::genre::Sound;
+    use vau::{music::What, play::Instrument};
+    for genre in vau::GENRES {
+        let mut by: std::collections::BTreeMap<&str, [usize; 5]> = Default::default();
+        let (mut songs, mut refused) = (0, 0);
+        for n in 1..=20u64 {
+            let Ok(song) = vau::page(genre, n).and_then(|p| vau::song("s", &p, vau::shelf).map_err(|e| e.to_string())) else { refused += 1; continue };
+            songs += 1;
+            for p in &song.players {
+                let Instrument::Sound(Sound::Guitar(g)) = p.instrument else { continue };
+                let mut notes: Vec<(f64, f64, f64, bool)> = Vec::new();
+                for e in &song.music.events {
+                    if e.part.as_ref() != Some(&p.name) { continue }
+                    if let What::Note { pitch, joined, .. } = &e.what {
+                        let at = e.at.to_f64();
+                        notes.push((at, at + e.len.to_f64(), f64::from(*pitch), *joined));
+                    }
+                }
+                let c = by.entry(g.name).or_default();
+                c[0] += notes.len();
+                for a in notes.iter().filter(|a| a.3) {
+                    c[1] += 1;
+                    c[4] += usize::from(notes.iter().any(|b| b.0 > a.0 && (a.1 - b.0).abs() < 1.0 / 64.0 && b.2 != a.2));
+                    let before = notes.iter().find(|b| b.0 < a.0 && (b.1 - a.0).abs() < 1.0 / 64.0);
+                    if let Some(b) = before { c[2] += 1; c[3] += usize::from(b.2 != a.2); }
+                }
+            }
+        }
+        println!("{genre}: {songs} songs, {refused} refused: guitar [notes, joined, touching the note before, at another pitch, next touches at another pitch] {by:?}");
+    }
+}
+
 /// Scratch: every guitar reviewed, songs whole, and their guitars alone.
 fn cmd_guitars() {
     for p in synth::instruments::node::guitar::PRESETS {
@@ -1044,6 +1079,7 @@ fn main() {
     match pos.as_slice() {
         ["list"] => cmd_list(),
         ["guitars"] => cmd_guitars(),
+        ["joined"] => cmd_joined(),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
             let n: u64 = n.parse().expect("song number");
