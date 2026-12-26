@@ -2190,3 +2190,22 @@ converted! {
     gaze: ("breakcore", "gaze", "theme", "lead"),
     war: ("breakcore", "war", "front", "saw"),
 }
+
+/// Scratch: how the break comes home in two hundred songs of each.
+#[test]
+fn scratch_homes() {
+    std::thread::scope(|all| {
+        for part in 0..8 {
+            all.spawn(move || {
+                for world in ["dark", "mashcore"] {
+                    for n in (93_040..93_240).skip(part).step_by(8) {
+                        let p = styled("breakcore", world, n).unwrap();
+                        let wrong = journey(&p, "break", "drums|deck");
+                        println!("HOME {world} {n} {}", wrong.unwrap_or("ok".into()));
+                    }
+                }
+            });
+        }
+    });
+    panic!("scratch: read what is above");
+}
