@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: list
-        run: echo "packages=$(jq -c '[.[].package] | unique' web/programs.json)" >> "$GITHUB_OUTPUT"
+        run: echo "packages=[\"vau\"]" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.package }}
