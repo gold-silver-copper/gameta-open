@@ -4015,3 +4015,25 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+#[test]
+fn zz_two_chairs_in_any_genre() {
+    for genre in GENRES {
+        let (mut twice, mut wrong) = (Vec::new(), 0);
+        for n in 0..400 {
+            let trees = read("page", &super::page(genre, n).unwrap()).unwrap();
+            let song = trees.iter().find(|x| x.head() == Some("song")).unwrap().list().unwrap();
+            let Some(players) = song.iter().find(|x| x.head() == Some("players")) else { continue };
+            let mut who: Vec<String> = players.list().unwrap()[1..].iter().map(|p| p.list().unwrap()[1].to_string()).collect();
+            who.retain(|w| !matches!(&**w, "kit" | "tight-kit" | "tr808" | "tr909"));
+            who.sort();
+            if let Some(w) = who.windows(2).find(|w| w[0] == w[1]) {
+                wrong += 1;
+                twice.push(format!("{n} {:?} {}", super::style(genre, n), w[0]));
+            }
+        }
+        twice.truncate(12);
+        println!("CHAIRS {genre}: {wrong} of 400 {twice:?}");
+    }
+    panic!("printed");
+}
