@@ -259,7 +259,7 @@ fn a_drop_starts_from_what_the_last_one_left() {
             let was = now.insert(what, &s.wrote);
             assert_ne!(was, Some(&*s.wrote), "{n}: {}", s.said);
             // (What scene it is now is not an edit in it.)
-            if !matches!(what, "scene" | "blitz") {
+            if !matches!(what, "scene" | "blitz" | "hush") {
                 *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
             }
         }
@@ -641,8 +641,8 @@ fn mashcore_is_impatient() {
             late.push(format!("{n}: stills at {fall:.0?} s"));
         }
         for x in all.iter().filter(|x| x.0 == "full") {
-            if !in_it("keys", x) && !in_it("lead", x) {
-                late.push(format!("{n} bar {}: nobody over the break", x.2));
+            if !in_it("drums", x) || !(in_it("keys", x) || in_it("lead", x)) {
+                late.push(format!("{n} bar {}: no break, or nobody over it", x.2));
             }
         }
     }

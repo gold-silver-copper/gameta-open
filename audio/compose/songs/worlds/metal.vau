@@ -59,7 +59,7 @@
 (op metal-hot (hot) here
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
-(op metal-chords (turn) here '(rewrite way (anew (chorded theme ,turn) (chorded theme ,(+ turn 1)) (chorded theme ,(+ turn 2)))))
+(op metal-chords (turn) here '(rewrite way (chorded-anew theme ,turn)))
 ; (Where a bar is cut short by an eighth only eights are whole bars.)
 ; How it begins: the riff alone, or the feet and the tune, or all of the wall.
 (op metal-opening (short) here
