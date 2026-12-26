@@ -954,7 +954,28 @@ fn usage() {
     );
 }
 
+/// REFERENCE: a fixed piece of work, its best time of 30 (us): how quick this
+/// machine is.
+fn reference() -> f64 {
+    use dsp::Part as _;
+    let mut best = f64::INFINITY;
+    for _ in 0..30 {
+        let mut f = [dsp::Ladder::new(48_000.0, 900.0, 0.3); 8];
+        let mut noise = dsp::White::new(1);
+        let mut sum = 0.0f32;
+        let t = Instant::now();
+        for _ in 0..4_096 {
+            let x = noise.sample();
+            sum += f.iter_mut().map(|f| f.run(x)).sum::<f32>();
+        }
+        std::hint::black_box(sum);
+        best = best.min(t.elapsed().as_secs_f64() * 1e6);
+    }
+    best
+}
+
 fn main() {
+    println!("REFERENCE: {:.1} us", reference());
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
         usage();
