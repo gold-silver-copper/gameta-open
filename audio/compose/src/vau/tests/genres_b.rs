@@ -1283,7 +1283,9 @@ fn a_loop_that_comes_near_is_an_event() {
         let comes: Vec<_> = (into.iter())
             .filter_map(|(at, _, seam)| Some((*at, dubstep_near(seam)?, seam)))
             .collect();
-        if comes.len() > 2 || (into.len() > 1 && comes.len() == into.len()) {
+        let nears: Vec<bool> = (into.iter().map(|x| dubstep_near(&x.2).is_some())).collect();
+        let running = nears.windows(2).any(|w| w[0] && w[1]);
+        if running || comes.len() > 2 || (into.len() > 1 && comes.len() == into.len()) {
             wrong.push(format!(
                 "{n}: before {} of {} drops",
                 comes.len(),
