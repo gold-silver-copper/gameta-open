@@ -90,7 +90,13 @@ fn it_slides(p: &Piece) -> Wrong {
         }
         let there = arrives(s);
         let rests = seconds(p, s.to - s.from) - there;
-        if rests < 0.8 {
+        // (A hymn's last word is as long as it is sung.)
+        let least = if p.page.contains("last-word-falls") {
+            0.5
+        } else {
+            0.8
+        };
+        if rests < least {
             return Some(format!("bar {bar:.2}: a slide rests {rests:.2} s"));
         }
         p.beats.iter().find_map(|b| {
@@ -190,6 +196,60 @@ fn hold(style: &str) {
     println!("{style}: {} forms of 40", forms.len());
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(forms.len() >= 36, "{style}: {} forms", forms.len());
+}
+
+/// How it falls, as a listener chose blind: five to nine half steps in some
+/// 0.7 to 0.9 s and all of it after the snare in the middle of the bar; an
+/// octave and more in about a second. And the second 808 stops for it on a
+/// half of the bar, and is no blip before that.
+fn it_falls_in_time(p: &Piece) -> Wrong {
+    let played = song("page", &p.page, books::shelf).unwrap();
+    let growl: Vec<(f64, f64)> = (played.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("growl") && matches!(e.what, What::Note { .. }))
+        .map(|e| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64()))
+        .collect();
+    slides(p).iter().find_map(|s| {
+        let (bar, takes) = (s.from + 1.0, arrives(s));
+        let meets = s.from + takes / seconds(p, 1.0);
+        let (least, most) = match s.far.abs() {
+            far if far < 5.0 => (0.0, 0.7),
+            far if far < 10.0 => (0.65, 0.9),
+            _ => (0.85, 1.2),
+        };
+        if !(least..=most).contains(&takes) {
+            return Some(format!("bar {bar:.2}: {} in {takes:.2} s", s.far));
+        }
+        let middle = (meets - 0.5 - 0.01).floor() + 0.5;
+        if (5.0..10.0).contains(&s.far.abs()) && s.from < middle - 1e-6 {
+            return Some(format!("bar {bar:.2}: {} through the snare", s.far));
+        }
+        let (at, end) = *(growl
+            .iter()
+            .filter(|g| g.0 < meets - 0.05 && g.1 > s.from - 0.5))
+        .max_by(|a, b| a.0.total_cmp(&b.0))?;
+        let halves = 2.0 * end;
+        let blip = end - at < 0.125 - 1e-6 || (halves - halves.round()).abs() > 1e-6;
+        (end - at < 0.5 - 1e-6 && blip)
+            .then(|| format!("bar {:.2}: the second 808 is chopped", at + 1.0))
+    })
+}
+
+#[test]
+fn the_808_falls_in_time() {
+    let mut wrong = Vec::new();
+    for style in ["drag", "chapel"] {
+        for n in SONGS {
+            let p = styled("witch house", style, n).unwrap();
+            wrong.extend(it_falls_in_time(&p).map(|w| format!("{style} {n}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // A second 808 that is all blips.
+    let mut p = styled("witch house", "drag", SONGS.start).unwrap();
+    p.page = p
+        .page
+        .replace("(making-way slides toll)", "\"X.-.X.-.X.-.X.-.\"");
+    assert!(it_falls_in_time(&p).is_some());
 }
 
 #[test]
