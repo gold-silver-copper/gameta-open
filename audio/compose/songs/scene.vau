@@ -302,3 +302,97 @@
   (let flight (if (= k flight-at) 'first (if (is kind 'finale) 'again 'none)))
   '(sections ,(scene-section kind how secs now-on bpm meter (< 0.12 climb) flight)
      ,@(scene-walk all (+ k 1) later-on bpm meter now-bridged flight-at)))
+; ---- Songs that write themselves ----
+; A form's scenes as the parts they are played in: a drop is twice eight bars,
+; `lands` and `leaves` (or eight, `at-once`), a finale `against` and `whole`;
+; what else there is, one of 4, 8 or 16. The air after a bridge is `bones`.
+(op scene-parts (all bar-secs eights) here
+  (item-by-item (vau (one k n) there
+    (let kind (nth one 1))
+    (let long (/ (eval (nth one 3) there) bar-secs))
+    (if (is kind 'finale) '(several (s finale against 8) (s finale whole ,(if (< long 22) 8 16)))
+    (if (+ (is kind 'switch) (is kind 'assault))
+      (if (< long 12) '(s ,kind at-once 8) '(several (s ,kind lands 8) (s ,kind leaves 8)))
+      '(s ,kind ,(if (is kind 'relief) (if (scene-has all 0 k 'bridge) 'bones 'air) (nth one 2))
+          ,(scene-long kind long eights))))) all))
+(op scene-long (kind long eights) here
+  (if (is kind 'close) 8
+  (if (is kind 'build) (if eights 8 4)
+  (if (+ (is kind 'ride) (is kind 'bridge)) (if (< long 12) 8 16)
+    (if (* (< long 6) (- 1 eights)) 4 8)))))
+; How many there have been of a kind, part `k` among them; and of drops.
+(op scene-nth (parts k kind) here
+  (if (< k 1) 0 (+ (is (nth (nth parts k) 1) kind) (scene-nth parts (- k 1) kind))))
+(op scene-hard (one) here (* (- 1 (is (nth one 2) 'leaves)) (+ (is (nth one 1) 'switch) (is (nth one 1) 'assault))))
+(op scene-hards (parts k) here (if (< k 1) 0 (+ (scene-hard (nth parts k)) (scene-hards parts (- k 1)))))
+(op scene-hot (one) here (+ (is (nth one 1) 'switch) (is (nth one 1) 'assault) (is (nth one 1) 'finale)))
+; Each drop hotter than the last, a build hotter than the ride before it, the
+; finale hottest, and the end cool.
+; (Never a quarter, which would be written so.)
+(op scene-warmth (kind how d) here
+  (let warm (scene-warm kind how d))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+(op scene-warm (kind how d) here
+  (if (+ (is kind 'switch) (is kind 'assault)) (/ (+ 76 (* 3 d) (if (is how 'leaves) 2 0) (pick 0 1)) 100)
+  (if (is kind 'finale) (if (is how 'against) 0.95 0.99)
+    (+ (if (is kind 'ride) 0.52 (if (is kind 'build) 0.62 (if (is kind 'close) 0.35 (scene-heat kind how))))
+       (/ (pick -4 -3 -2 -1 1 2 3 4) 100)))))
+; Whether a word is said anywhere in it.
+(op names-it (m what) here (if (count m) (names-any m what 1) (is m what)))
+(op names-any (m what k) here (if (< (count m) k) 0 (if (names-it (nth m k) what) 1 (names-any m what (+ k 1)))))
+; Whether any part is of this kind, or goes so.
+(op scene-any (parts what) here (scene-any-from parts what 1))
+(op scene-any-from (parts what k) here
+  (if (< (count parts) k) 0 (if (+ (is (nth (nth parts k) 1) what) (is (nth (nth parts k) 2) what)) 1 (scene-any-from parts what (+ k 1)))))
+; The parts of a song of a scene or two (see `splicing`): each is told what it
+; is now, and said. `(base-of part)` is the scene it is, `(blitz lines...)`. A world says who plays, `(lines kind how)`, and what is
+; rewritten there, `(edits kind how d n)`: in the `d`th drop or after it, the
+; `n`th part of its kind. Of who plays only what is not in the
+; scene as it stands on the page is written.
+(op scene-parts-said (parts base-of lines-of edits-of) here
+  '(said ,@(scene-from parts 1 base-of lines-of edits-of)))
+(op scene-from (parts k base-of lines-of edits-of) here
+  (if (< (count parts) k) '(p) '(p ,@(scene-told parts k base-of lines-of edits-of) ,@(scene-from parts (+ k 1) base-of lines-of edits-of))))
+(op scene-told (parts k base-of lines-of edits-of) here
+  (let one (nth parts k))
+  (let base (base-of one))
+  (let kind (nth one 1))
+  (let how (nth one 2))
+  (let d (scene-hards parts k))
+  (let lines (lines-of kind how))
+  (let more (scene-more base lines 1))
+  (let gone (scene-gone base lines 1))
+  ; (Out of a still it falls straight into a drop.)
+  (let lands (if (+ (= k (count parts)) (is kind 'relief)) 0 (* (- 1 (scene-hot one)) (scene-hot (nth parts (+ k 1))))))
+  (let done-here '(e ,@(edits-of kind how d (scene-nth parts k kind)) ,@(scene-edge lands lines)))
+  ; (A still that is as it stands on the page is only said.)
+  (if (* (is kind 'relief) (= 0 (+ (count gone) (count more) (count done-here))) (= 0 (scene-any (each i (- k 1) (nth parts i)) 'bones))) '(p ,(called base))
+  '(p (rewrite ,(called base) as-written (so ,(nth one 3) ,(scene-role kind how) ,(scene-warmth kind how d))
+        ,@(if (count gone) '(e (but ,@gone)) '(e)) ,@(if (count more) '(e (given ,@more)) '(e)) ,@(if (count done-here) '(e (doing ,@done-here)) '(e)))
+      ,(called base))))
+; The lines that are not in `base` as they are; and who is in it and does not
+; play.
+(op scene-more (base lines k) here
+  (if (< (count lines) k) '(m) (if (scene-says base (nth lines k) 1) (scene-more base lines (+ k 1)) '(m ,(nth lines k) ,@(scene-more base lines (+ k 1))))))
+(op scene-says (all line k) here (if (< (count all) k) 0 (if (is (nth all k) line) 1 (scene-says all line (+ k 1)))))
+(op scene-gone (base lines k) here
+  (if (< (count base) k) '(g) (if (scene-there (called (nth base k)) lines 1) (scene-gone base lines (+ k 1)) '(g ,(called (nth base k)) ,@(scene-gone base lines (+ k 1))))))
+; A form that comes out short has another ride and another drop before its
+; bridge (or its finale), of the kind its first was not.
+(op scene-grown (parts bar-secs) here
+  (if (< (* bar-secs (scene-all-bars parts 1)) 100) (scene-grown (scene-longer parts (scene-before parts 1)) bar-secs) parts))
+(op scene-all-bars (parts k) here (if (< (count parts) k) 0 (+ (eval (nth (nth parts k) 3) here) (scene-all-bars parts (+ k 1)))))
+(op scene-before (parts k) here (if (+ (is (nth (nth parts k) 1) 'bridge) (is (nth (nth parts k) 1) 'finale)) k (scene-before parts (+ k 1))))
+(op scene-longer (parts from) here
+  (item-by-item (vau (one k n) there
+    (if (= k from) '(several (s ride again 8) (s ,(if (scene-first-is parts 1 'switch) 'assault 'switch) at-once 8) ,one) one)) parts))
+(op scene-first-is (parts k kind) here
+  (if (scene-hard (nth parts k)) (is (nth (nth parts k) 1) kind) (scene-first-is parts (+ k 1) kind)))
+; What stands at the head of every song of ours: its pace, its key, its hall and
+; its band. (The words are the book's and the world's own.)
+(op scene-setting (bpm meter swung) here
+  '(s (style ,dialect) (bpm ,bpm) ,(a-key) (swing ,swung) (seed ,(between 1 9999))
+    (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
+    (meter ,meter) ,(a-world) ,(a-band bpm)))
+; A tape or a tune that nobody has cut yet: eight bars.
+(op scene-uncut () here '(b ,@(each k 8 '(bar 1 2 3 4))))
