@@ -17,7 +17,8 @@
 ; Two bars: a cell, another, the first again and a third; then the same start
 ; and a turn of its own.
 (op metal-cells () here
-  (let a (metal-cell))
+  ; (The first is two strokes or more: it is what the breakdown comes down to.)
+  (let a (pick "x.x." "x.xx" "xxx." "x-x." "x..x" "xx.x" "x.x-" "xx.." "x..x"))
   (let b (metal-cell))
   '(join ,a ,b ,a ,(metal-cell) ,a ,b ,(metal-cell) ,(metal-cell)))
 ; ---- The lead: four bars, quick notes and a long one in each ----
@@ -79,7 +80,8 @@
 (op metal-elsewhere () here
   '(rewrite theme (back-to motif) (anew (in-bar 2 (moved 1)) (in-bar 3 mirrored) (both (in-bar 3 fuller) (in-bar 2 (moved 2))))))
 (op metal-journey () here
-  (pick '(climbing 1) '(climbing -1) '(then mirrored (moved 2)) '(then replied (moved -1)) '(then (moved 3) (in-bar 3 mirrored))))
+  (pick '(anew (climbing 1) (climbing -1)) '(anew (climbing -1) (climbing 1)) '(anew (both mirrored (moved 2)) (climbing -1))
+        '(anew (both replied (moved -1)) (climbing 1)) '(anew (both (moved 3) (in-bar 3 mirrored)) (climbing -1))))
 ; ---- Scenes: each is what the one scene is told to be, and then it is said ----
 ; (Never the same heat twice, nor a quarter, which would be written so.)
 (op metal-hot (hot) here
@@ -120,9 +122,10 @@
   '(s (rewrite scene as-written (so ,long still ,(metal-hot 0.37)) (but drums bass)
         (given (guitars (loop chug)) (twin (loop chug)) (held (loop answer)) ,@(if (= long 8) '(l (lead (enters 5 (far (loop (free theme)))))) '(l))))
       scene))
-; Air: the guitars let ring, brass between them, the tune's bones.
-(op metal-air (long turn) here
-  '(s (rewrite theme bare) ,(metal-chords turn)
+; Air: the guitars let ring, brass between them, the tune's bones on the chords
+; it had.
+(op metal-air (long) here
+  '(s (rewrite theme bare)
       (rewrite scene as-written (so ,long still ,(metal-hot 0.33)) (but drums)
         (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (held (loop holding)) (lead (loop (free theme)))))
       scene))
@@ -173,7 +176,7 @@
   (let climb-up '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop holding))))) scene))
   (let climbs (pick '(s) climb-up))
   ; Two breaths a song, one of each kind, whichever is first.
-  (let ringing (metal-air (pick short 8) turn))
+  (let ringing (metal-air (pick short 8)))
   (let chugging (metal-breath (pick short 8)))
   (let first-one (pick 0 1))
   (let still-one (if first-one ringing chugging))
