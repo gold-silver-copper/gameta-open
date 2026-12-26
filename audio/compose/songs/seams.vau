@@ -148,6 +148,23 @@
   (let those (who-goes old new who here))
   (if (count those) '(overhanging ,beats (only-for ,old ,@those)) '(par)))
 ; ---- For a book that writes a song ----
+; The scenes and rewritings of a song, `(l climb (rewrite ..) drop ..)`, with
+; a seam before each scene but the first: made in the ways that `ways-for`
+; says, handed the two names, which scene it is, how many there are, and a
+; turn; and none where it says none.
+; (`turn` goes round from a place of the song's own: of several ways for the
+; same two scenes, `(by-turn turn 'one 'other)`, no two come one after another.)
+(op with-seams (goes ways-for) here
+  (let from-where (between 0 5))
+  (item-by-item (vau (x k all) there
+    (let was (last-scene-of goes (- k 1)))
+    (if (+ (count x) (is was 'none)) x (seam-or-not was x (ways-for was x (scenes-to goes k) (scenes-to goes all) (+ from-where (scenes-to goes k)))))) goes))
+(op by-turn (turn ...ways) here (nth ways turn))
+(op seam-or-not (was x ways) here (if (count ways) '(several (seam ,was ,x ,@ways) ,x) x))
+(op last-scene-of (goes k) here
+  (if (< k 1) 'none (if (count (nth goes k)) (last-scene-of goes (- k 1)) (nth goes k))))
+(op scenes-to (goes k) here (if (< k 1) 0 (+ (if (count (nth goes k)) 0 1) (scenes-to goes (- k 1)))))
+; Or, where songs differ in who plays when, by who is really there.
 ; A page as it is written, `'(page (phrase climb (section ...)) ... (song ...))`,
 ; with a seam before every scene of its song but the first. `ways-for` is asked
 ; what may stand there, handed the two names, which scene it is and whether it
