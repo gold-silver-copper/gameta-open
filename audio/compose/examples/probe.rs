@@ -1300,12 +1300,45 @@ fn cmd_costs() {
     }
 }
 
+/// `who GENRE:STYLE N ..`: a song's players, each alone in its own part.
+fn cmd_who(list: &[String]) {
+    for pair in list.chunks_exact(2) {
+        let (genre, style) = pair[0].split_once(':').expect("genre:style");
+        let genre = genre.replace('-', " ");
+        let n: u64 = pair[1].parse().expect("a number");
+        let page = vau::page_as(&genre, style, n).expect("page");
+        let song = vau::song("song", &page, vau::shelf).unwrap_or_else(|e| panic!("{e}"));
+        println!("WHO {genre} {style} {n} machine {:.0}", reference());
+        println!("PLAYERS {}", built_players(&page));
+        for p in &song.players {
+            let mut alone = song.clone();
+            alone
+                .music
+                .events
+                .retain(|e| e.part.as_ref().is_none_or(|w| *w == p.name));
+            let score = vau::play::score(&alone)
+                .unwrap_or_else(|e| panic!("{}", e.0))
+                .0;
+            let Ok(built) = lower(&score) else { continue };
+            let end = frame(score.chart.end.to_f64(), score.chart.bpm.get(), RATE_F);
+            let Ok((_, c)) = render_timed(&built, end) else {
+                continue;
+            };
+            println!(
+                "ALONE {} {:?} | mean {:.0} p99 {:.0} max {:.0} | third {:.3} at {:.1}",
+                p.name, p.instrument, c.mean_us, c.p99_us, c.max_us, c.worst_third, c.worst_at
+            );
+        }
+    }
+}
+
 fn main() {
     println!("REFERENCE: {:.1} us", reference());
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("songs") => return cmd_songs(&args[1..]),
         Some("near") => return cmd_near(),
+        Some("who") => return cmd_who(&args[1..]),
         Some("costs") => return cmd_costs(),
         Some("thall") => return cmd_thall(&args[1..]),
         _ => {}
