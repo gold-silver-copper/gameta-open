@@ -101,7 +101,40 @@ fn tones(s: &Song) -> Vec<Tone> {
         .collect()
 }
 
+/// How much of each of the app's first songs is other than it was: `songs N`.
+fn moved_songs(n: u64) {
+    use std::collections::BTreeSet;
+    for g in vau::GENRES {
+        for k in 0..n {
+            let text = vau::page(g, k).unwrap();
+            let (a, b) = (
+                vau::song("page", &blocked(&text), vau::shelf).unwrap(),
+                vau::song("page", &text, vau::shelf).unwrap(),
+            );
+            let set = |s: &Song| -> BTreeSet<(String, i64, i32)> {
+                tones(s)
+                    .into_iter()
+                    .map(|t| (t.who, (t.at * 1536.0).round() as i64, t.pitch))
+                    .collect()
+            };
+            let (x, y) = (set(&a), set(&b));
+            let chords = tones(&b).iter().filter(|t| t.chord).count();
+            let gone = x.difference(&y).count();
+            println!(
+                "MOVED {} {k} {} {:.0} {gone} of {} notes ({chords} in chords)",
+                g.replace(' ', "_"),
+                vau::style(g, k).unwrap_or_default(),
+                100.0 * gone as f64 / x.len().max(1) as f64,
+                x.len()
+            );
+        }
+    }
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("songs") {
+        return moved_songs(40);
+    }
     let a: Vec<u64> = std::env::args()
         .skip(1)
         .filter_map(|x| x.parse().ok())
