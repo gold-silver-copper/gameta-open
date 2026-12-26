@@ -298,12 +298,12 @@ const TEMPLE: [Partial; 6] = [
 /// within 2 dB (rms). A wooden stick is on it for a third of a millisecond,
 /// a padded one some ten times as long.
 const BOWL: [Partial; 6] = [
-    p(1.0, 1.0, 1.0, 28.0, 0.0080),
-    p(2.82, 1.0, 1.45, 20.0, 0.0050),
-    p(5.26, 1.0, 1.82, 12.0, 0.0040),
-    p(8.2, 1.0, 2.13, 8.0, 0.0030),
-    p(11.6, 1.0, 2.42, 4.5, 0.0030),
-    p(15.4, 1.0, 2.68, 1.9, 0.0025),
+    p(1.0, 1.0, 1.0, 22.0, 0.0080),
+    p(2.82, 1.0, 1.45, 16.0, 0.0050),
+    p(5.26, 1.0, 1.82, 9.5, 0.0040),
+    p(8.2, 1.0, 2.13, 6.5, 0.0030),
+    p(11.6, 1.0, 2.42, 3.6, 0.0030),
+    p(15.4, 1.0, 2.68, 1.5, 0.0025),
 ];
 
 const BONANG: [Partial; 4] = [
@@ -762,7 +762,7 @@ impl Idiophone {
         range: (48.0, 84.0),
         stops: false,
         damped: 0.2,
-        gain: (0.55, -1.27),
+        gain: (0.45, -1.09),
         pickup: None,
     };
 
@@ -1009,6 +1009,10 @@ const FEED: u32 = 16;
 const FULL: f64 = 4.0;
 /// A mode quieter than this (m/s, squared) is still.
 const STILL: f64 = 1e-12;
+/// A bar whose every mode is quieter than this (m/s, squared: under the last
+/// bit of a 16-bit file) is damped the rest of the way: what rings for a
+/// minute is not worked out for a second one that nobody hears.
+const GONE: f64 = 2.5e-10;
 /// A plate's high mode fainter than this (m/s, squared) once the
 /// beater is off is left out.
 const FAINT: f64 = 1e-10;
@@ -2170,6 +2174,10 @@ impl Bar {
                 (m.re, m.im) = (0.0, 0.0);
             }
             let rolls = self.rolls && self.left > 0;
+            let gone = |m: &Mode| m.re * m.re + m.im * m.im < GONE;
+            if !waits && !rolls && self.modes.iter().all(gone) {
+                self.damp();
+            }
             if self.awake == 0 && still(&self.tube) && !waits && !rolls {
                 self.silence();
             }
