@@ -256,12 +256,11 @@
           (rewrite road (as-a quiet) (cooler 0.31) (left-by at) (left-by bass) (left-by monks) (left-by lead)
             ,@(if twice '(l (joined-by ,(by-second '(free theme)))) '(l)) ,@(if (is stops 'organ) '(l (joined-by ,organ-line)) '(l))
             ,@(if (* bell-stops (- 1 twice)) '(l (joined-by ,bell-line)) '(l)))
-          road
-          (rewrite stride (with-sticks ,side))) '(l))
+          road) '(l))
       ; Home, at its nearest, all its weight on it, and against itself.
       (rewrite theme (back-to motif) (grown ,its-answer) (answered-gracing -1))
       (rewrite way (chorded theme ,turn) brought-home)
-      (rewrite stride with-weight)
+      (rewrite stride ,@(if returns '(l (with-sticks ,side)) '(l)) with-weight)
       (rewrite shadow (back-to theme) ,(nth voices-of first-voice))
       (rewrite road the-finale (left-by at) ,@(if (* twice (- 1 returns)) '(l) '(l (left-by second) (left-by lead) (joined-by ,(by-lead '(free theme))))) (joined-by ,beside-it)
         ,@(back-again 'bass bass-line) ,@(back-again 'organ organ-line) ,@(back-again 'monks monks-line) ,@(back-again 'bell bell-line)
