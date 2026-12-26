@@ -167,6 +167,7 @@ pub fn shelf(name: &str) -> Option<String> {
         "living" => include_str!("../../songs/living.vau"),
         "breaking" => include_str!("../../songs/breaking.vau"),
         "rewriting" => include_str!("../../songs/rewriting.vau"),
+        "forms" => include_str!("../../songs/forms.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
         "editor" => include_str!("../../songs/editor.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
@@ -207,18 +208,48 @@ pub fn shelf(name: &str) -> Option<String> {
     Some(text.to_owned())
 }
 
-/// A song without the players that never play in it.
-pub(super) fn hired(song: &Node) -> Node {
+/// A song of a `page` without the players that never play in it. Its sections
+/// may be phrases of the page, and may be given a player by a rewriting: what
+/// its other lines name is followed there.
+pub(super) fn hired(song: &Node, page: &[Node]) -> Node {
     let Some(lines) = song.list().filter(|_| song.head() == Some("song")) else {
         return song.clone();
     };
     fn says(n: &Node, who: &str) -> bool {
         n.word() == Some(who) || n.list().is_some_and(|l| l.iter().any(|x| says(x, who)))
     }
+    fn words<'a>(n: &'a Node, out: &mut Vec<&'a str>) {
+        out.extend(n.word());
+        for x in n.list().unwrap_or_default() {
+            words(x, out);
+        }
+    }
+    let phrase = |name: &str| {
+        page.iter().find(|n| {
+            let named = n.list().and_then(|l| l.get(1)).and_then(Node::word);
+            n.head() == Some("phrase") && named == Some(name)
+        })
+    };
+    let mut said: Vec<&str> = Vec::new();
+    for l in lines.iter().skip(2) {
+        if l.word().is_some() || matches!(l.head(), Some("rewrite" | "until")) {
+            words(l, &mut said);
+        }
+    }
+    let mut far = std::collections::BTreeSet::new();
+    let mut next = 0;
+    while let Some(w) = said.get(next).copied() {
+        next += 1;
+        if far.insert(w)
+            && let Some(p) = phrase(w)
+        {
+            words(p, &mut said);
+        }
+    }
     let plays = |p: &Node| {
         let sections = lines.iter().filter(|l| l.head() == Some("section"));
         p.head()
-            .is_none_or(|who| sections.clone().any(|s| says(s, who)))
+            .is_none_or(|who| far.contains(who) || sections.clone().any(|s| says(s, who)))
     };
     let with = |n: &Node, l: Vec<Node>| Node {
         at: n.at.clone(),
@@ -281,9 +312,8 @@ fn written(
     };
     match ev.eval(call, &here).map_err(told)? {
         Value::Code(c) => {
-            let all: Vec<Node> = (c.list().unwrap_or_default().iter().skip(1))
-                .map(hired)
-                .collect();
+            let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
+            let all: Vec<Node> = all.iter().map(|n| hired(n, all)).collect();
             Ok(page(&super::metre::fitted(all)))
         }
         other => Err(format!("{genre} {number}: its book wrote {}", other.kind())),
