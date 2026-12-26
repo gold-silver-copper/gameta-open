@@ -138,6 +138,19 @@ pub struct Playing {
 }
 
 impl Playing {
+    /// The least weight a stroke starts with, of a plain bow's, until the
+    /// string has settled: under it a low string starts letting go twice a
+    /// period, and goes on so for as long as it is bowed; once caught it
+    /// holds its note under a third. (A string alone, simulated: clean on
+    /// every string at 0.9, at 0.75 not on the lowest.)
+    pub const CATCHES: f32 = 0.9;
+
+    /// How long a string of impedance `z` (kg/s) wants its bow to gather
+    /// speed, drawn at `near` of its sounding length (seconds).
+    pub fn rises(&self, z: f32, near: f32) -> f32 {
+        self.rise as f32 * z * near
+    }
+
     /// How much faster the bow goes on a note of `len` seconds than on a
     /// held one (times): a player who has the whole bow for a sixteenth uses
     /// it. (Speed over place on violins and violas, measured by

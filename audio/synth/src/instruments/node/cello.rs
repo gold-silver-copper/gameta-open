@@ -741,8 +741,9 @@ impl CelloNode {
         let how = &size.player;
 
         // Compute target bow & finger state from current active note.
-        // (What a plain bow would weigh on this note.)
-        let mut plain = 0.0;
+        // (What a plain bow would weigh on this note, and how long its string
+        // wants the bow to gather speed.)
+        let (mut plain, mut rises) = (0.0, 0.0f32);
         let (target_speed, target_force, target_place, target_angle) = if let Some(mut note) =
             self.active
         {
@@ -777,6 +778,7 @@ impl CelloNode {
             self.bow_flat +=
                 (how.tilted(dyn_gain, sounding) - self.bow_flat) * (dt / 0.03).min(1.0);
             plain = how.weight * leans * z * v / near;
+            rises = how.rises(z, near);
             let base_press = plain * habit.weight * draw.weight * note.tone * self.expr_force;
             let bite_mul = if note.bite_secs > 0.0 {
                 let frac = (note.bite_secs / 0.06).clamp(0.0, 1.0);
@@ -804,6 +806,9 @@ impl CelloNode {
                 f.target_firm = 0.0;
             }
             self.active = Some(note);
+            // (The hand that rocks the string rocks the instrument under the
+            // bow: a real one's vibrato is heard in its loudness as well.)
+            let v = v * (1.0 + 0.08 * vib_cents / how.wide.max(1.0));
             (
                 self.bow_dir * way * v,
                 base_press * bite_mul,
@@ -836,7 +841,9 @@ impl CelloNode {
             Some(_) => self
                 .active
                 .filter(|a| !a.joined && a.held_secs < 0.2)
-                .map_or(0.022, |a| 0.4 * how.gathers(a.span_secs, a.accent)),
+                .map_or(0.022, |a| {
+                    0.4 * how.gathers(a.span_secs, a.accent).max(rises)
+                }),
             None => 0.045,
         };
         // (A bow that is still gathering speed presses less: a clean start asks
@@ -849,7 +856,7 @@ impl CelloNode {
             // weight it starts letting go twice a period, and goes on so.)
             let eased =
                 target_force * (0.45 + 0.55 * (self.bow_speed / target_speed).clamp(0.0, 1.0));
-            eased.max(0.75 * plain)
+            eased.max(dsp::cello::Playing::CATCHES * plain)
         } else {
             target_force
         };

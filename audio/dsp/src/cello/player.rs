@@ -74,8 +74,6 @@ impl Ask {
 /// speaks sooner under a bow that bites: [`super::Playing::bite`]), let
 /// off over this long (seconds).
 const BITES: f64 = 0.07;
-/// The least weight a stroke starts with, of a plain bow's.
-const CATCHES: f32 = 0.75;
 /// How long the arm takes to lean the bow to the next string
 /// (and to one further), and how long a finger takes to land and to lift
 /// (seconds).
@@ -569,7 +567,7 @@ impl Cellist {
                     // plain bow's weight it starts letting go twice a
                     // period, and goes on so for as long as it is drawn.
                     // Once caught, it holds under a quarter.)
-                    let catches = CATCHES * how.weight * z * v / near;
+                    let catches = super::Playing::CATCHES * how.weight * z * v / near;
                     let eased = |quick: f64| {
                         let start = (bite * (quick / gathers) as f32).clamp(0.45 * press, bite);
                         start.max(catches)
@@ -577,10 +575,10 @@ impl Cellist {
                     if rested {
                         // (From rest: the hair laid on the string, then
                         // drawn.)
-                        let over = gathers.max(0.03);
+                        let over = gathers.max(f64::from(how.rises(z, near)).min(0.5 * a.len)).max(0.03);
                         force.key(on - 0.06, eased(0.045), 0.05);
                         speed.key(on - 0.01, way * v, over);
-                        force.key(on + 0.02, press, BITES.max(over));
+                        force.key(on + over, press, BITES);
                     } else {
                         // (A string speaks soonest under a bow that
                         // gathers speed gently: the heavier the string and
@@ -598,11 +596,7 @@ impl Cellist {
                         speed.key(on - lead, 0.0, lead);
                         speed.key(on, way * v, rise);
                         force.key(on - 0.1 * lead, eased(quick.max(0.04)), 0.5 * lead);
-                        if rise > quick {
-                            force.key(on + 0.3 * rise, press, rise);
-                        } else {
-                            force.key(on + rise, press, rise);
-                        }
+                        force.key(on + rise, press, rise.min(BITES));
                     }
                 } else {
                     speed.key(on - 0.02, way * v, 0.05);
