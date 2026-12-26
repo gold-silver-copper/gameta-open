@@ -417,5 +417,8 @@ fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, Str
 mod tests;
 
 #[cfg(test)]
+#[path = "vau/tests/slides.rs"]
+mod slides;
+#[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
