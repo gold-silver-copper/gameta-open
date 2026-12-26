@@ -4,8 +4,9 @@
 ; tune: `riff` has the rhythm, the tune says where it goes, and it stays at home wherever the tune lets it.
 ; The growl says its
 ; word in the rests of the loop, however long they have become; the sub is
-; struck where the loop is. In the finale the loop is as it was, and then it
-; takes all its bends at once, with one more that nobody has heard.
+; struck where the loop is. The finale begins with all its bends at
+; once, and one more that nobody has heard; and then the loop is as it was, on
+; the chords it had, and stays so.
 (use "bending")
 
 (op a-key () here
@@ -77,10 +78,8 @@
   (pick
     '(l (section 8 close ,(nearly 0.27) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.24) (over way) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (rewrite riff as-written)
-        (section 8 close ,(nearly 0.36) (over way) (held (leave 4 (loop (low way)))) (wub (leave 4 (loop (bass-of riff))))))
-    '(l (rewrite riff as-written)
-        (section 8 close ,(nearly 0.68) (over way)
+    '(l (section 8 close ,(nearly 0.36) (over way) (held (leave 4 (loop (low way)))) (wub (leave 4 (loop (bass-of riff))))))
+    '(l (section 8 close ,(nearly 0.68) (over way)
           (drums (seq (take 7 (loop beats)) one-stroke))
           (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 7 way)))))))
           (wub (seq (take 7 (loop (bass-of riff))) (low (low (free (tune (1 4 hard)))))))))))
@@ -159,15 +158,15 @@
             ,@elsewhere ,wide ,@once-more
             ,@bend-it ,@singing drop
             ,@further ,lone ,@once-more))
-      (rewrite riff as-written)
+      (rewrite bends turned-round)
+      (rewrite riff as-written bends)
       (rewrite bark ,(pick 'turned-round 'retrograde))
       (rewrite beats (kicked-with riff))
-      (rewrite theme as-written)
-      (rewrite way (harmonised theme ,(+ turn 2)) (homely theme) brought-home)
       (rewrite drop (hotter 0.03) (joined-by (held (loud -8 (loop (low way))))))
       drop
-      (rewrite bends turned-round)
-      (rewrite riff bends)
+      (rewrite riff as-written)
+      (rewrite theme as-written)
+      (rewrite way as-written)
       (rewrite beats (kicked-with riff))
       (rewrite drop the-finale)
       drop
