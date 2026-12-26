@@ -1097,6 +1097,11 @@ fn every_played_row_keeps_the_voices_laws_2() {
 }
 
 #[test]
+fn the_harpsichord_keeps_the_voices_laws() {
+    rows_laws([(crate::instruments::node::Harpsichord::new(), "harpsichord".to_string())]);
+}
+
+#[test]
 fn the_clavinet_keeps_the_voices_laws() {
     rows_laws([(crate::instruments::node::Clavinet::new(), "clavinet".to_string())]);
 }
