@@ -1,21 +1,7 @@
 use compose::pattern::score::Part;
 use compose::vau::{self, music::What};
 fn main() {
-    for (genre, style, count) in [
-        ("thall", "deathcore", 40),
-        ("thall", "void", 40),
-        ("thall", "doom", 40),
-        ("thall", "melodeath", 40),
-        ("black metal", "raw", 40),
-        ("black metal", "atmospheric", 40),
-        ("black metal", "depressive", 40),
-        ("dubstep", "brostep", 40),
-        ("dubstep", "tearout", 40),
-        ("dubstep", "riddim", 40),
-        ("dubstep", "colorbass", 40),
-        ("dubstep", "deep", 40),
-        ("breakcore", "neurofunk", 40),
-    ] {
+    for (genre, style, count) in [("breakcore", "neurofunk", 40), ("dubstep", "tearout", 40)] {
         for n in 93040..93040 + count {
             println!("ID {style} {n}");
             let Ok(page) = vau::page_as(genre, style, n) else {
@@ -54,6 +40,41 @@ fn main() {
                 continue;
             };
             for (name, part) in score.parts() {
+                if let Part::Tape { tape, .. } = part {
+                    for cut in &tape.phrases {
+                        if !song.music.events.iter().any(|e| {
+                            matches!(&e.what,What::Section {role,..} if role.as_ref()=="full")
+                                && e.at == cut.at
+                        }) {
+                            continue;
+                        }
+                        let Some(&step) = cut.ground.first() else {
+                            continue;
+                        };
+                        let at = step as f64 / 16.;
+                        let mut first = 1.;
+                        let mut kick = 1.;
+                        for (a, m) in &tape.take.marks {
+                            let x = a.to_f64() - at;
+                            if (0.0..0.03125).contains(&x) {
+                                first = f64::min(first, x);
+                                if matches!(m, compose::pattern::score::Mark::Kick) {
+                                    kick = f64::min(kick, x);
+                                }
+                            }
+                        }
+                        let p = cut.plays.iter().find(|p| p.step == 0);
+                        println!(
+                            "CUT {} {} {} {} {} {:?}",
+                            name,
+                            cut.at.to_f64(),
+                            step,
+                            first,
+                            kick,
+                            p
+                        );
+                    }
+                }
                 if *name == "guitars"
                     && let Part::Guitars(g) = part
                 {
