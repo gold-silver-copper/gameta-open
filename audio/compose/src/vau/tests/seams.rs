@@ -57,7 +57,7 @@ fn a_seam_that_adds_nothing_leaves_the_song_as_it_was() {
     // (It has looked at both scenes, one that rewrites its tune among them.)
     let looked =
         "(seam calm drop (hinge 2 lead) (already 2 held) (swells 2 held) (stays-on 2 lead))";
-    let after = "(seam drop calm (upbeat 2 lead) (closing-in 4 lead) (hinge 2 held))";
+    let after = "(seam drop calm (upbeat 2 lead) (closing-in 4 lead) (hinge 2 held) (stays-on 4 held))";
     let s = sung(&page(looked, after));
     assert_eq!(apart(&plain, &s), None);
     assert_eq!(plain.versions, s.versions);

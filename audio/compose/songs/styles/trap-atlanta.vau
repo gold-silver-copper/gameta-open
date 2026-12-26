@@ -74,15 +74,16 @@
 ; clap close in with what they will play. Whoever has the hook ends it, always.
 (op atlanta-ways (from to nth-of all) here
   (if (= nth-of (- all 1)) '(w (leans 2 2 held keys) (closing-in 2 hats) (stop-short 1/2 lead held keys))
-  (if (is to 'leaving) (pick '(w (hinge 8 low808)) '(w (lands 6 low808 growl kick) (hinge 4 lead)))
-  (if (is to 'air) (pick '(w (lands 4 low808 growl kick) (hinge 4 lead)) '(w (stays-on 2 hats) (hinge 6 low808)) '(w (calls 2 other) (hinge 8 low808)))
-  (if (is to 'climb) (pick '(w) '(w (hinge 4 lead other held)) '(w (stays-on 4 held)))
-  (if (is from 'climb) (pick '(w (stop-short 1 keys)) '(w (already 2 low808 growl) (stop-short 1/2 keys)) '(w (upbeat 2 lead other) (stop-short 1 lead other)))
-  (if (is to 'alone) '(w (stop-short 1 low808 lead))
+  (if (is to 'leaving) (pick '(w (lands 6 low808 growl kick) (hinge 4 other)) '(w (stays-on 1 clap kick) (hinge 8 low808 growl)))
+  (if (is to 'air) (pick '(w (lands 4 low808 growl kick)) '(w (stays-on 2 clap hats) (hinge 6 low808)) '(w (hinge 8 low808) (calls 2 other)))
+  (if (is to 'climb) (pick '(w (hinge 4 lead other held)) '(w (stays-on 4 held) (hinge 4 other lead)))
+  (if (is from 'climb) (pick '(w (stop-short 1 keys)) '(w (already 2 low808 growl) (stop-short 1/2 low808 growl)) '(w (upbeat 2 lead other) (stop-short 1 lead other)))
+  (if (is to 'alone) '(w (stop-short 1 low808 lead other))
   (if (is from 'feint) '(w (stop-short 2 lead))
-  (if (is from 'air) (pick '(w (upbeat 2 lead) (already 1 low808)) '(w (closing-in 4 hats clap)) '(w (swells 4 low808) (stop-short 1/2 lead)))
-  (if (is from 'opening) (pick '(w (already 1 low808 kick)) '(w (closing-in 4 hats clap) (stop-short 1/2 lead)) '(w (swells 4 low808 growl) (stop-short 1/2 lead)))
-    (pick '(w (stop-short 1 lead)) '(w (closing-in 2 hats) (hinge 2 lead other)))))))))))))
+  (if (is from 'alone) (pick '(w (closing-in 4 hats clap)) '(w (upbeat 2 lead other) (closing-in 2 hats)))
+  (if (is from 'air) (pick '(w (closing-in 4 hats clap) (already 1 low808)) '(w (swells 4 low808) (stop-short 1/2 lead other low808)))
+  (if (is from 'opening) (pick '(w (closing-in 4 hats clap)) '(w (upbeat 2 other) (closing-in 2 hats clap)))
+    (pick '(w (stop-short 1 lead other)) '(w (closing-in 2 hats kick clap))))))))))))))
 ; ---- The song ----
 (op whole-song () here
   (let mode (a-mode))

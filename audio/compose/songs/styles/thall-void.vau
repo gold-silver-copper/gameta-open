@@ -85,16 +85,16 @@
 ; off sooner and sooner, or a guitar swells into its first chord; it leaves by
 ; one blow that rings under whatever is next, with the tune's last note over it.
 (op void-seams (from to nth-of all) here
-  (if (= nth-of (- all 1)) (if (is from 'ruin) '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (leans 2 2 held) (upbeat 2 lead) (stop-short 1/2 lead held)))
-  (if (is from 'ruin) (pick '(w (stop-short 1 lead)) '(w (swells 2 guitars held) (stop-short 1/2 guitars held lead)))
-  (if (is to 'leaving) (pick '(w (lands 8 drums guitars bass sub) (hinge 4 lead)) '(w (hinge 8 guitars bass) (stop-short 1 guitars bass lead)))
+  (if (= nth-of (- all 1)) (if (is from 'ruin) '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (leans 2 2 held) (stop-short 1/2 lead held)))
+  (if (is from 'ruin) (pick '(w (stop-short 1)) '(w (swells 2 held lead) (stop-short 1/2 held lead)))
+  (if (is to 'leaving) '(w (lands 8 drums bass sub) (hinge 4 lead))
   (if (is to 'ruin) (pick '(w (closing-in 4 guitars bass drums)) '(w (closing-in 2 drums) (stop-short 1/2 lead)))
-  (if (is to 'climb) (pick '(w) '(w (hinge 4 held lead)))
-  (if (is from 'climb) (pick '(w (stop-short 1 lead)) '(w (already 2 guitars bass sub) (stop-short 1/2 lead)))
+  (if (is to 'climb) (pick '(w (hinge 4 lead)) '(w (hinge 2 lead) (stays-on 4 keys sub)))
+  (if (is from 'climb) (pick '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (already 2 bass sub) (stop-short 1/2 bass sub guitars)))
   (if (is to 'peak)
     (if (is from 'peak) (pick '(w (stop-short 1/2 lead)) '(w (closing-in 2 guitars drums)))
-      (pick '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 guitars drums) (upbeat 2 lead)) '(w (swells 4 guitars) (upbeat 2 lead)) '(w (upbeat 2 lead) (already 1 drums))))
-    (pick '(w (lands 4 drums guitars bass sub) (hinge 4 lead)) '(w (stays-on 2 guitars bass sub) (hinge 6 lead)))))))))))
+      (pick '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 guitars drums)) '(w (swells 4 guitars) (already 1 drums))))
+    (pick '(w (lands 4 drums guitars bass) (hinge 4 lead)) '(w (stays-on 2 guitars bass) (lands 6 drums)))))))))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 (op void-close (long way) here

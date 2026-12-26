@@ -16,11 +16,18 @@
   (if (< (count said) k) 0
     (if (if (count (nth said k)) (is (called (nth said k)) who) 0) (nth said k) (line-from said who (+ k 1)))))
 (op heat-of (scene there) here (nth (source scene there) 3))
-; The first of these who plays in it; all of them who do. (0, and none.)
-(op first-in (scene who k there) here
-  (if (< (count who) k) 0 (if (line-of scene (nth who k) there) (nth who k) (first-in scene who (+ k 1) there))))
+; All of these who play in it.
 (op those-in (scene who k there) here
   (if (< (count who) k) '(those) '(those ,@(if (line-of scene (nth who k) there) '(one ,(nth who k)) '(none-of-them)) ,@(those-in scene who (+ k 1) there))))
+; Those of them who play in one scene and not in the other: who comes is free
+; before the line, who goes is free after it. (Nobody's tune is ever cut off at
+; its end, or missed as it begins, to make a seam.)
+(op those-but (scene other who k there) here
+  (if (< (count who) k) '(those)
+    '(those ,@(if (line-of other (nth who k) there) '(none-of-them) (if (line-of scene (nth who k) there) '(one ,(nth who k)) '(none-of-them)))
+            ,@(those-but scene other who (+ k 1) there))))
+(op who-comes (old new who there) here (those-but new old who 1 there))
+(op who-goes (old new who there) here (those-but old new who 1 there))
 ; The chord the scene begins on: its step of the key.
 (op begins-on (there) here (eval (called (nth (source 'way there) 1)) there))
 ; `thing` wherever `word` is said.
@@ -30,7 +37,8 @@
 ; The coming tune's first notes, last of them first: whoever will sing it comes
 ; to its first note by the way the tune itself will leave it.
 (op upbeat ('old 'new beats '...who) here
-  (let singer (first-in new who 1 here))
+  (let coming (who-comes old new who here))
+  (let singer (if (count coming) (nth coming 1) 0))
   (if singer
     '(leading-in ,beats (heat ,(heat-of new here)
        ,(upbeat-of (line-of new singer here) (sung-word (line-of new singer here) '(all theme shadow motif) 1) beats here)))
@@ -71,28 +79,30 @@
   (if (line-of old who here) '(leading-in ,beats (brake (take ,(/ beats 4) (only-for (,who) ,old)))) '(par)))
 ; Whoever sings next calls the first of it from far off.
 (op calls ('old 'new beats '...who) here
-  (let one (first-in new who 1 here))
-  (if one '(leading-in ,beats (far (take ,(/ beats 4) (only-for (,one) ,new)))) '(par)))
+  (let coming (who-comes old new who here))
+  (if (count coming) '(leading-in ,beats (far (take ,(/ beats 4) (only-for (,(nth coming 1)) ,new)))) '(par)))
 ; The chord before the coming one, so many steps over it (5: it falls a fifth
 ; home; 2: a step down), by whoever has the chords.
 (op leans ('old 'new beats up '...who) here
-  (let one (first-in new who 1 here))
+  (let has-them (those-in new who 1 here))
+  (let one (if (count has-them) (nth has-them 1) 0))
   (let to (+ 1 (mod (+ (begins-on here) up -2) 7)))
   (if one '(leading-in ,beats (heat ,(heat-of old here) ,(put-for 'way '(chords (,to ,(/ beats 4))) (line-of new one here)))) '(par)))
 ; Nobody but those: a hole, or, if none of them plays, a stop with the hall in it.
 (op stop-short ('old 'new beats '...left) here '(only-left ,beats ,@(those-in old left 1 here)))
 ; ---- Over the line ----
-; What one of them struck last goes on while everything under it changes.
+; What one of them, who goes, struck last goes on while everything under it
+; changes.
 (op hinge ('old 'new beats '...who) here
-  (let one (first-in old who 1 here))
-  (if one '(held-over ,beats ,one) '(par)))
-; They strike once more, on the one of the new scene, and it rings.
+  (let going (who-goes old new who here))
+  (if (count going) '(held-over ,beats ,(nth going 1)) '(par)))
+; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
-  (let those (those-in old who 1 here))
+  (let those (who-goes old new who here))
   (if (count those) '(overhanging ,beats (one-blow (only-for ,(tail those) ,old))) '(par)))
 ; They go on into the new scene for so long, and only then are gone.
 (op stays-on ('old 'new beats '...who) here
-  (let those (those-in old who 1 here))
+  (let those (who-goes old new who here))
   (if (count those) '(overhanging ,beats (only-for ,(tail those) ,old)) '(par)))
 ; ---- For a book that writes a song ----
 ; The scenes and rewritings of a song, `(l climb (rewrite ..) drop ..)`, with
