@@ -209,3 +209,140 @@
 (op gathering ('drum few) here
   (step '(seq (grid (,drum ,(euclid few 16 0))) (grid (,drum ,(euclid (+ few 2) 16 0))) (grid (,drum ,(euclid (+ few 5) 16 0)))
               (grid (,drum ,(if (is drum 'hats) "3-3-4-4-4-4-x-x-" (euclid (+ few 8) 16 0))))) here))
+; ---- A machine of its own ----
+; Each trap style has its own dark palette of drum machines (body, length,
+; grain, wires, place, skins, room), and each song draws one coherent machine
+; from it and keeps it through the song. Kick length and pitch match the
+; style's 808 (short and clean under ukdrill's and pluggnb's long glides);
+; dark stays dark.
+(op a-machine (style) here
+  (let p (pick 0.08 -0.08 0.05 -0.05))
+  (if (is style 'atlanta)
+    '(m
+      (kick ,@(pick
+        '(k tr808 (skins -7 0 0 0) (ring 1.05) (damp 0.12) (hammer 0.54) (strike -0.5) (drive 3))
+        '(k tr909 (skins -6 0 0 0) (ring 0.62) (damp 0.25) (hammer 0.58) (strike -0.2) (drive 5))
+        '(k tr808 (skins -2 0 0 0) (ring 0.42) (damp 0.42) (hammer 0.72) (strike 0.6) (drive 7))
+        '(k tr808 (skins -5 0 0 0) (ring 0.78) (damp 0.22) (hammer 0.60) (strike 0.1) (drive 5))
+        '(k tr909 (skins -2 0 0 0) (ring 0.44) (damp 0.38) (hammer 0.68) (strike 0.5) (drive 8))
+        '(k tr808 (skins -4 0 0 0) (ring 0.52) (damp 0.34) (hammer 0.56) (strike -0.7) (drive 4)))
+        (level ,(between 8 10)) (room ,(between -28 -20)))
+      (clap ,@(pick
+        '(c low-clap (skins 0 -6 0 0) (ring 0.75) (damp 0.36) (hammer 0.66) (wires 0.42) (drive 5) (wide 1.6))
+        '(c tr808 (skins 0 -7 0 0) (ring 0.70) (damp 0.35) (hammer 0.58) (wires 0.38) (drive 6) (wide 1.5))
+        '(c low-clap (skins 0 -8 0 0) (ring 1.20) (damp 0.22) (hammer 0.56) (wires 0.28) (drive 5) (wide 1.8))
+        '(c tr909 (skins 0 -5 0 0) (ring 0.65) (damp 0.36) (hammer 0.62) (wires 0.42) (drive 6) (wide 1.55))
+        '(c low-clap (skins 0 -3 0 0) (ring 0.52) (damp 0.50) (hammer 0.70) (wires 0.48) (drive 7) (wide 1.7))
+        '(c tr808 (skins 0 -4 0 0) (ring 0.55) (damp 0.46) (hammer 0.64) (wires 0.42) (drive 6) (wide 1.65)))
+        (level ,(between 7 9)) (room ,(between -15 -9)))
+      (hats ,@(pick
+        '(h dull-hat (skins 0 0 0 -7) (ring 0.85) (damp 0.30) (hammer 0.58) (strike 0.7) (drive 5))
+        '(h dull-hat (skins 0 0 0 1) (ring 0.38) (damp 0.62) (hammer 0.64) (strike 0.5) (drive 3))
+        '(h dull-hat (skins 0 0 0 -4) (ring 1.25) (damp 0.20) (hammer 0.64) (strike -0.6) (drive 2))
+        '(h dull-hat (skins 0 0 0 -2) (ring 0.50) (damp 0.50) (hammer 0.54) (strike -0.8) (drive 4))
+        '(h dull-hat (skins 0 0 0 -6) (ring 0.55) (damp 0.45) (hammer 0.52) (strike 0.2) (drive 6))
+        '(h dull-hat (skins 0 0 0 2) (ring 0.45) (damp 0.55) (hammer 0.58) (strike -0.3) (drive 3)))
+        (level ,(between 4 6)) (afterimage ,(/ (between 38 80) 100)) (pan ,p) (room ,(between -25 -18))))
+  (if (is style 'ukdrill)
+    '(m
+      (kick ,@(pick
+        '(k tr909 (skins -1 0 0 0) (ring 0.30) (damp 0.55) (hammer 0.66) (strike 0.6) (drive 7))
+        '(k tr808 (skins -3 0 0 0) (ring 0.30) (damp 0.55) (hammer 0.68) (strike 0.5) (drive 6))
+        '(k tr909 (skins 2 0 0 0) (ring 0.26) (damp 0.65) (hammer 0.58) (strike -0.5) (drive 9))
+        '(k tr909 (skins -5 0 0 0) (ring 0.40) (damp 0.45) (hammer 0.54) (strike -0.2) (drive 4))
+        '(k tr808 (skins 0 0 0 0) (ring 0.26) (damp 0.65) (hammer 0.72) (strike 0.7) (drive 8))
+        '(k tr909 (skins -3 0 0 0) (ring 0.34) (damp 0.52) (hammer 0.62) (strike 0.2) (drive 6)))
+        (level ,(between 8 10)) (room ,(between -34 -26)))
+      (clap ,@(pick
+        '(c tr909 (skins 0 -4 0 0) (ring 0.38) (damp 0.62) (hammer 0.54) (wires 0.30) (drive 6) (wide 1.2))
+        '(c low-clap (skins 0 -7 0 0) (ring 0.42) (damp 0.60) (hammer 0.52) (wires 0.16) (drive 5) (wide 1.3))
+        '(c tr909 (skins 0 -8 0 0) (ring 0.48) (damp 0.52) (hammer 0.50) (wires 0.20) (drive 4) (wide 1.15))
+        '(c tr808 (skins 0 -6 0 0) (ring 0.38) (damp 0.68) (hammer 0.52) (wires 0.18) (drive 6) (wide 1.25))
+        '(c tr909 (skins 0 -2 0 0) (ring 0.34) (damp 0.72) (hammer 0.58) (wires 0.34) (drive 7) (wide 1.1))
+        '(c low-clap (skins 0 -5 0 0) (ring 0.36) (damp 0.66) (hammer 0.54) (wires 0.22) (drive 6) (wide 1.35)))
+        (level ,(between 7 9)) (room ,(between -26 -19)))
+      (hats ,@(pick
+        '(h dull-hat (skins 0 0 0 1) (ring 0.30) (damp 0.72) (hammer 0.52) (strike 0.7) (drive 4))
+        '(h dull-hat (skins 0 0 0 -6) (ring 0.38) (damp 0.62) (hammer 0.50) (strike -0.7) (drive 5))
+        '(h dull-hat (skins 0 0 0 -1) (ring 0.28) (damp 0.78) (hammer 0.54) (strike 0.4) (drive 6))
+        '(h dull-hat (skins 0 0 0 -4) (ring 0.42) (damp 0.56) (hammer 0.50) (strike 0.8) (drive 3))
+        '(h dull-hat (skins 0 0 0 2) (ring 0.26) (damp 0.80) (hammer 0.50) (strike -0.5) (drive 4))
+        '(h dull-hat (skins 0 0 0 -2) (ring 0.34) (damp 0.66) (hammer 0.54) (strike 0.2) (drive 6)))
+        (level ,(between 3 5)) (afterimage ,(/ (between 35 70) 100)) (pan ,p) (room ,(between -30 -23))))
+  (if (is style 'pluggnb)
+    '(m
+      (kick ,@(pick
+        '(k tr808 (skins -10 0 0 0) (ring 0.60) (damp 0.32) (hammer 0.50) (strike -0.8) (drive 0))
+        '(k tr909 (skins -9 0 0 0) (ring 0.52) (damp 0.36) (hammer 0.50) (strike -0.6) (drive 0))
+        '(k tr808 (skins -4 0 0 0) (ring 0.30) (damp 0.60) (hammer 0.58) (strike 0.7) (drive 3))
+        '(k tr808 (skins -7 0 0 0) (ring 0.78) (damp 0.22) (hammer 0.50) (strike -0.3) (drive 2))
+        '(k tr909 (skins -4 0 0 0) (ring 0.34) (damp 0.56) (hammer 0.56) (strike 0.6) (drive 3))
+        '(k tr808 (skins -2 0 0 0) (ring 0.28) (damp 0.66) (hammer 0.62) (strike 0.8) (drive 4)))
+        (level ,(between 7 9)) (room ,(between -22 -14)))
+      (clap ,@(pick
+        '(c low-clap (skins 0 -11 0 0) (ring 1.50) (damp 0.15) (hammer 0.50) (wires 0.08) (drive 0) (wide 1.9))
+        '(c tr808 (skins 0 -10 0 0) (ring 0.85) (damp 0.35) (hammer 0.50) (wires 0.10) (drive 2) (wide 1.7))
+        '(c low-clap (skins 0 -5 0 0) (ring 0.45) (damp 0.62) (hammer 0.56) (wires 0.20) (drive 1) (wide 1.55))
+        '(c tr909 (skins 0 -10 0 0) (ring 0.70) (damp 0.42) (hammer 0.50) (wires 0.12) (drive 0) (wide 1.8))
+        '(c low-clap (skins 0 -8 0 0) (ring 1.15) (damp 0.25) (hammer 0.58) (wires 0.26) (drive 3) (wide 1.95))
+        '(c tr909 (skins 0 -5 0 0) (ring 0.45) (damp 0.60) (hammer 0.54) (wires 0.18) (drive 2) (wide 1.6)))
+        (level ,(between 5 7)) (room ,(between -8 -3)))
+      (hats ,@(pick
+        '(h dull-hat (skins 0 0 0 -10) (ring 1.45) (damp 0.15) (hammer 0.50) (strike -0.9) (drive 0))
+        '(h dull-hat (skins 0 0 0 -3) (ring 0.36) (damp 0.70) (hammer 0.52) (strike 0.8) (drive 1))
+        '(h dull-hat (skins 0 0 0 -8) (ring 0.95) (damp 0.28) (hammer 0.54) (strike 0.6) (drive 3))
+        '(h dull-hat (skins 0 0 0 -2) (ring 1.55) (damp 0.12) (hammer 0.50) (strike -0.7) (drive 0))
+        '(h dull-hat (skins 0 0 0 -9) (ring 0.45) (damp 0.58) (hammer 0.58) (strike -0.5) (drive 2))
+        '(h dull-hat (skins 0 0 0 -5) (ring 1.15) (damp 0.22) (hammer 0.54) (strike 0.4) (drive 1)))
+        (level ,(between 1 3)) (afterimage ,(/ (between 42 80) 100)) (pan ,p) (room ,(between -15 -9))))
+  (if (is style 'phonk)
+    '(m
+      (kick ,@(pick
+        '(k tr808 (skins -8 0 0 0) (ring 1.00) (damp 0.15) (hammer 0.50) (strike -0.7) (drive 11))
+        '(k tr909 (skins -6 0 0 0) (ring 0.55) (damp 0.30) (hammer 0.54) (strike 0.3) (drive 12))
+        '(k tr808 (skins -2 0 0 0) (ring 0.36) (damp 0.50) (hammer 0.62) (strike 0.7) (drive 14))
+        '(k tr808 (skins -6 0 0 0) (ring 0.72) (damp 0.24) (hammer 0.52) (strike -0.2) (drive 9))
+        '(k tr909 (skins -3 0 0 0) (ring 0.34) (damp 0.52) (hammer 0.58) (strike -0.5) (drive 15))
+        '(k tr808 (skins -4 0 0 0) (ring 0.48) (damp 0.38) (hammer 0.56) (strike 0.4) (drive 12)))
+        (level ,(between 7 9)) (room ,(between -28 -20)))
+      (clap ,@(pick
+        '(c low-clap (skins 0 -9 0 0) (ring 1.10) (damp 0.24) (hammer 0.50) (wires 0.30) (drive 11) (wide 1.45))
+        '(c tr808 (skins 0 -6 0 0) (ring 0.60) (damp 0.40) (hammer 0.50) (wires 0.26) (drive 13) (wide 1.3))
+        '(c tr909 (skins 0 -8 0 0) (ring 0.62) (damp 0.40) (hammer 0.52) (wires 0.34) (drive 12) (wide 1.2))
+        '(c low-clap (skins 0 -3 0 0) (ring 0.48) (damp 0.55) (hammer 0.56) (wires 0.42) (drive 14) (wide 1.5))
+        '(c tr808 (skins 0 -10 0 0) (ring 0.95) (damp 0.28) (hammer 0.50) (wires 0.20) (drive 10) (wide 1.35))
+        '(c tr909 (skins 0 -3 0 0) (ring 0.42) (damp 0.58) (hammer 0.54) (wires 0.40) (drive 15) (wide 1.15)))
+        (level ,(between 6 8)) (room ,(between -15 -9)))
+      (hats ,@(pick
+        '(h dull-hat (skins 0 0 0 -9) (ring 0.85) (damp 0.28) (hammer 0.50) (strike 0.8) (drive 10))
+        '(h dull-hat (skins 0 0 0 -2) (ring 0.36) (damp 0.64) (hammer 0.50) (strike -0.8) (drive 12))
+        '(h dull-hat (skins 0 0 0 -7) (ring 1.25) (damp 0.20) (hammer 0.54) (strike -0.4) (drive 8))
+        '(h dull-hat (skins 0 0 0 0) (ring 0.32) (damp 0.72) (hammer 0.52) (strike 0.6) (drive 13))
+        '(h dull-hat (skins 0 0 0 -10) (ring 0.55) (damp 0.45) (hammer 0.50) (strike 0.2) (drive 11))
+        '(h dull-hat (skins 0 0 0 -4) (ring 0.95) (damp 0.30) (hammer 0.54) (strike -0.2) (drive 9)))
+        (level ,(between 4 6)) (afterimage ,(/ (between 40 75) 100)) (pan ,p) (room ,(between -22 -15))))
+    '(m
+      (kick ,@(pick
+        '(k tr909 (skins -2 0 0 0) (ring 0.46) (damp 0.30) (hammer 0.84) (strike 0.6) (drive 14))
+        '(k tr808 (skins -3 0 0 0) (ring 0.55) (damp 0.28) (hammer 0.80) (strike 0.5) (drive 15))
+        '(k tr909 (skins 2 0 0 0) (ring 0.34) (damp 0.44) (hammer 0.88) (strike 0.3) (drive 16))
+        '(k tr808 (skins -6 0 0 0) (ring 0.78) (damp 0.16) (hammer 0.70) (strike -0.4) (drive 13))
+        '(k tr909 (skins -4 0 0 0) (ring 0.52) (damp 0.28) (hammer 0.76) (strike -0.5) (drive 12))
+        '(k tr808 (skins 0 0 0 0) (ring 0.38) (damp 0.42) (hammer 0.86) (strike 0.8) (drive 16)))
+        (level ,(between 8 10)) (room ,(between -30 -22)))
+      (clap ,@(pick
+        '(c low-clap (skins 0 -4 0 0) (ring 0.85) (damp 0.28) (hammer 0.62) (wires 0.45) (drive 12) (wide 1.85))
+        '(c tr909 (skins 0 -3 0 0) (ring 0.58) (damp 0.35) (hammer 0.64) (wires 0.48) (drive 14) (wide 1.8))
+        '(c tr808 (skins 0 -5 0 0) (ring 0.68) (damp 0.32) (hammer 0.58) (wires 0.40) (drive 13) (wide 1.9))
+        '(c low-clap (skins 0 -2 0 0) (ring 0.65) (damp 0.40) (hammer 0.68) (wires 0.52) (drive 15) (wide 1.95))
+        '(c tr909 (skins 0 -6 0 0) (ring 0.72) (damp 0.30) (hammer 0.58) (wires 0.42) (drive 11) (wide 1.75))
+        '(c low-clap (skins 0 -6 0 0) (ring 1.15) (damp 0.22) (hammer 0.60) (wires 0.36) (drive 14) (wide 1.9)))
+        (level ,(between 7 9)) (room ,(between -14 -8)))
+      (hats ,@(pick
+        '(h dull-hat (skins 0 0 0 3) (ring 0.36) (damp 0.55) (hammer 0.62) (strike 0.7) (drive 10))
+        '(h dull-hat (skins 0 0 0 -1) (ring 0.62) (damp 0.36) (hammer 0.58) (strike -0.5) (drive 12))
+        '(h dull-hat (skins 0 0 0 5) (ring 0.28) (damp 0.70) (hammer 0.56) (strike 0.8) (drive 8))
+        '(h dull-hat (skins 0 0 0 1) (ring 0.50) (damp 0.44) (hammer 0.66) (strike 0.2) (drive 11))
+        '(h dull-hat (skins 0 0 0 -2) (ring 0.78) (damp 0.28) (hammer 0.55) (strike -0.7) (drive 13))
+        '(h dull-hat (skins 0 0 0 4) (ring 0.34) (damp 0.60) (hammer 0.60) (strike 0.4) (drive 9)))
+        (level ,(between 2 4)) (afterimage ,(/ (between 30 60) 100)) (pan ,p) (room ,(between -26 -19)))))))))
