@@ -157,9 +157,9 @@
      ,@(fg-material tonic mode bars)))
 ; ---- The subject ----
 ; Notes of a figure begun on degree `start`: '(u (n step beats) ...).
-(op fg-notes (start figure) here
-  '(notes ,@(each i (count figure)
-      '(,(+ start (eval (nth (nth figure i) 1) here)) ,(nth (nth figure i) 2)))))
+(op fg-notes (start shape) here
+  '(notes ,@(each i (count shape)
+      '(,(+ start (eval (nth (nth shape i) 1) here)) ,(nth (nth shape i) 2)))))
 ; ---- Its face: the first bar ----
 ; What it is known by in any voice, with three others going: it begins on the
 ; first degree or the fifth, has a leap of a fourth or more or climbs the triad,
@@ -208,8 +208,8 @@
 ; first half a step off, and a cell or a run; a run, and a close; down by steps,
 ; and a run; or a cell or a run, and the face's first half again.
 (op fg-more (x y) here (if (< x y) y x))
-(op fg-highest (figure k) here
-  (if (< (count figure) k) -99 (fg-more (eval (nth (nth figure k) 1) here) (fg-highest figure (+ k 1)))))
+(op fg-highest (shape k) here
+  (if (< (count shape) k) -99 (fg-more (eval (nth (nth shape k) 1) here) (fg-highest shape (+ k 1)))))
 (op fg-built () here
   (let face (fg-face))
   (let s0 (eval (nth face 1) here))

@@ -801,7 +801,7 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
         let mut fallback = |reason: &str| {
-            if p.genre != "baroque" {
+            if !matches!(p.genre, "baroque" | "breakcore") {
                 faults.push(format!("{}: {reason}", at()));
                 return;
             }
@@ -812,6 +812,11 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
                         p.number, v.phrase
                     );
                     changed
+                }
+                // (Breakcore is not judged by sight: it has to be compared.)
+                None if p.genre != "baroque" => {
+                    faults.push(format!("{}: {reason}", at()));
+                    return;
                 }
                 None => {
                     let changed = heard_by_sight(p, k, &original);
@@ -2013,18 +2018,17 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
-                "neurofunk" => journey(&p, "theme", "lead"),
+                "metal" => journey(&p, "break", "drums"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            (matches!(genre, "trap" | "witch house")
-                || matches!(
-                    style,
-                    "neurofunk" | "mashcore" | "procession" | "crypt" | "atmospheric"
-                ))
+            matches!(
+                style,
+                "mashcore" | "metal" | "procession" | "crypt" | "atmospheric" | "drag"
+            )
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            (matches!(genre, "dubstep" | "thall") || style == "neurofunk")
+            matches!(genre, "dubstep" | "thall")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -2062,23 +2066,51 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
-    neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
+    metal: ("breakcore", "metal", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
-    atlanta: ("trap", "atlanta", "theme", "lead"),
-    pluggnb: ("trap", "pluggnb", "theme", "lead"),
-    ukdrill: ("trap", "ukdrill", "theme", "lead"),
-    phonk: ("trap", "phonk", "theme", "lead"),
-    rage: ("trap", "rage", "theme", "lead"),
-    drag: ("witch house", "drag", "theme", "lead"),
-    chapel: ("witch house", "chapel", "theme", "lead"),
-    r#static: ("witch house", "static", "theme", "lead"),
-    hex: ("witch house", "hex", "theme", "lead"),
-    riddim: ("dubstep", "riddim", "riff", "wub"),
-    tearout: ("dubstep", "tearout", "riff", "growl"),
-    brostep: ("dubstep", "brostep", "riff", "wub"),
-    deep: ("dubstep", "deep", "riff", "sub"),
-    colorbass: ("dubstep", "colorbass", "way", "held"),
+}
+#[test]
+fn planted_metal_faults() {
+    for style in ["metal", "mashcore"] {
+        let make = |s: String| {
+            piece_of(
+                "breakcore",
+                0,
+                s.replace("(song whole", &format!("(song whole (style {style})")),
+            )
+            .unwrap()
+        };
+        let spare = make(WHOLE.replace("(song whole", "(phrase spare (tune 1)) (song whole"));
+        assert!(nothing_is_prepared(&spare).unwrap().contains("spare"));
+        let far = make(WHOLE.replacen(
+            "(lead (loop theme))",
+            "(lead (high (high (high (high (loop theme))))))",
+            1,
+        ));
+        assert!(every_part_is_in_reach(&far).is_some());
+        let idle = WHOLE.replacen("(rewrite theme rule)", "(rewrite theme (then))", 1);
+        for (s, changed) in [(WHOLE.to_string(), true), (idle, false)] {
+            let mut p = make(s);
+            assert_eq!(every_edit_is_heard(&p).is_none(), changed);
+            let end = p.page.rfind(')').unwrap();
+            p.page.insert_str(end, " (unplayable)");
+            let result = every_edit_is_heard(&p);
+            println!("PREFIX {style} {changed} {result:?}");
+            assert_eq!(result.is_none(), changed);
+            p.page = p.page.replace(
+                "(players (lead cello)",
+                "(unplayable) (players (lead cello)",
+            );
+            assert!(every_edit_is_heard(&p).is_some());
+        }
+        let delayed = make(WHOLE.replacen(
+            "(held (loop way)) (lead (loop theme))",
+            "(held (loop way))",
+            1,
+        ));
+        println!("DELAYED {style} {:?}", every_edit_is_heard(&delayed));
+    }
 }

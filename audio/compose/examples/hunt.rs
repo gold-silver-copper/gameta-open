@@ -1516,37 +1516,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let end = c.sections.last().unwrap().to;
             let start = (end - 2) * BAR;
-            let finale = c.sections.iter().rfind(|s| s.role == "full").unwrap();
-            let trip = p.versions.iter().rfind(|v| v.phrase == "trip").unwrap();
-            let want: BTreeSet<_> = trip
-                .text
-                .trim_matches('"')
-                .chars()
-                .enumerate()
-                .filter_map(|(i, c)| matches!(c, 'X' | 'x').then_some(i))
-                .collect();
-            let heard: Vec<_> = (0..finale.to)
-                .map(|bar| {
-                    c.hits
-                        .iter()
-                        .filter(|h| {
-                            h.at / BAR == bar && h.who == "drums" && h.voice == Voice::Snare
-                        })
-                        .map(|h| (h.at % BAR + 3) / 6)
-                        .collect::<BTreeSet<_>>()
-                })
-                .collect();
-            let kept: Vec<_> = heard
-                .iter()
-                .enumerate()
-                .filter_map(|(i, x)| (*x == want).then_some(i + 1))
-                .collect();
-            println!(
-                "TRIP {n} {} {} {} {kept:?}",
-                finale.from + 1,
-                finale.to,
-                trip.text
-            );
             let ending: Vec<_> = c
                 .hits
                 .iter()
@@ -1594,7 +1563,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .iter()
                 .filter_map(|e| {
                     if let What::Stands(ch) = &e.what {
-                        Some((e.at.to_f64(), (ch.root - song.key).rem_euclid(12), ch.tones))
+                        Some((
+                            e.at.to_f64() / song.meter.to_f64(),
+                            (ch.root - song.key).rem_euclid(12),
+                            ch.tones,
+                        ))
                     } else {
                         None
                     }

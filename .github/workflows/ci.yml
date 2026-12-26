@@ -55,16 +55,11 @@ jobs:
           ALL_SHARDS = [
               "engine",
               "audio",
-              "audio-pattern-1",
-              "audio-pattern-2",
+              "audio-pattern",
               "audio-vau-1",
               "audio-vau-2",
               "audio-vau-3",
               "audio-vau-4",
-              "audio-vau-5",
-              "audio-vau-6",
-              "audio-vau-7",
-              "audio-vau-8",
               "physics-shapes-world",
               "gunfight-sim",
               "gunfight-app",
@@ -120,7 +115,7 @@ jobs:
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/compose/"):
-                      picked.update(s for s in ALL_SHARDS if s.startswith(("audio-pattern-", "audio-vau-")))
+                      picked.update(["audio-pattern", "audio-vau-1", "audio-vau-2", "audio-vau-3", "audio-vau-4"])
                   elif f.startswith("audio/"):
                       picked.add("audio")
                   elif f.startswith(("physics/", "shapes/", "world/")):
@@ -260,15 +255,13 @@ jobs:
               cargo nextest run --profile ci \
                 -p dsp -p synth
               ;;
-            audio-pattern-[12])
-              part="${{ matrix.shard }}"
-              cargo nextest run --profile ci -p compose -E 'not test(/^vau::/)' \
-                --partition "count:${part#audio-pattern-}/2"
+            audio-pattern)
+              cargo nextest run --profile ci -p compose -E 'not test(/^vau::/)'
               ;;
-            audio-vau-[1-8])
+            audio-vau-1|audio-vau-2|audio-vau-3|audio-vau-4)
               part="${{ matrix.shard }}"
               cargo nextest run --profile ci -p compose -E 'test(/^vau::/)' \
-                --partition "count:${part#audio-vau-}/8"
+                --partition "count:${part#audio-vau-}/4"
               ;;
             physics-shapes-world)
               cargo nextest run --profile ci \

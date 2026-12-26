@@ -1,232 +1,208 @@
-; Neurofunk: the bass is what is rewritten. `snarl` is four bars that say
-; something, and `sway` is how its mouth moves; the two are edited together, and
-; the feet are read from the bass each time it changes, so a drop that begins
-; with two kicks in a bar ends with five. The sub under it is clean and does not
-; take part. What the hands stumble on in the middle of the song is kept, `trip`:
-; before the end everything snaps to it, or falls to half its pace. Then the
-; bass is as it was; and halfway through the finale the kept figure has the
-; break for good, under the bass everybody knows.
-(use "bending")
-(use "splicing")
+; Neurofunk: bass first, exact, sparse calls that leave the bass exposed.
 
-(op a-tempo () here (between 173 174))
+(op a-tempo () here (between 172 176))
+
 (op a-meter () here 1)
+
 (op a-key () here
-  '(key ,(pick 'e 'f 'f# 'g 'eb 'd) ,(pick 'harmonic 'locrian 'harmonic 'phrygian)))
+  '(key ,(pick 'e 'f 'f# 'a 'ab 'g 'bb) ,(pick 'phrygian 'locrian 'minor 'phrygian 'harmonic)))
 
-; ---- What its pages say, of a bar of the bass and of the break ----
-; Every stroke of it broken into halves of a beat, and a short one into two;
-; its second half, or its last beat, chattered on its root.
-(op split (m) here
-  (item-by-item (vau (n k all) there (if (+ (note-rests n) (< (note-beats n) 1/2)) n '(several ,@(broken (called n) (note-beats n))))) (source m here)))
-(op broken (d left) here
-  (if (= left 1/2) '(l (,d 1/4) (,d 1/4)) (in-halves-of d left)))
-(op in-halves-of (d left) here
-  (if (< 1/2 left) '(l (,d 1/2) ,@(in-halves-of d (- left 1/2))) (if (< 0 left) '(l (,d ,left)) '(l))))
-(op split-through (m) here (item-by-item (vau (b k all) there (split b)) (source m here)))
-(op chattered (beats m) here
-  (let low-one (called (nth (source m here) 1)))
-  '(tune ,@(window 0 (- 4 beats) m) ,@(each k beats '(several (,low-one 1/4) (,low-one 1/4) (,low-one 1/2)))))
-; The kick of each bar where the bass strikes on an eighth, but not under the
-; hands; and what the hands strike, struck another way.
-(op feet-from ('what m) here
-  (let whole (source what here))
-  (item-by-item (vau (d k all) there
-    (item-by-item (vau (r i of) there
-      (if (is (called r) 'kick) '(kick ,(on-eighths (strokes-but (source (nth whole k) here) 1 0 0))) r)) (source d here))) (source m here)))
-(op on-eighths (steps) here
-  (eval '(join ,@(item-by-item (vau (c k all) there (if (= (mod k 2) 1) c "-")) (letters steps))) here))
-(op struck-so (steps m) here steps)
+(op neurofunk-bass-pat () here
+  (pick "X-----x---x-----|X---------x-x---"
+        "X---------x-----|X-----x-----x---"
+        "X---x-----x-----|X-------x---x---"
+        "X-------x---x---|--x-----X-----x-"
+        "X---..x---x-----|X-----..x---x---"
+        "X-----x---..x---|----X-----x---x-"
+        (euclid (pick 3 4 5 6) 16 (pick 0 1 2 3))
+        (euclid (pick 5 7) 16 (pick 0 2 4))))
 
-; ---- What the bass says ----
-; A bar of short words with a hole in it; and one with a long one, where the
-; mouth is heard. (Between the beats it may lean on a neighbour, on them not.)
-(op a-word () here
-  (pick '(tune (1 3/2) (1 1/2) (- 1/2) (2 1/2) (1 1)) '(tune (1 1) (- 1/2) (1 1) (5 1/2) (3 1)) '(tune (1 3/4) (1 3/4) (1 1/2) (- 1) (5 1))
-        '(tune (1 1/2) (1 1/2) (- 1) (8 1/2) (5 1/2) (1 1)) '(tune (1 1) (3 1/2) (1 1) (- 1/2) (8 1)) '(tune (1 1/2) (- 1/2) (1 3/2) (2 1/2) (1 1))
-        '(tune (1 3/2) (- 1/2) (5 1) (- 1/2) (1 1/2)) '(tune (1 1) (1 1/2) (- 1/2) (3 1/2) (2 1/2) (1 1))))
-(op a-long-word () here
-  (pick '(tune (1 5/2) (- 1/2) (5 1/2) (3 1/2)) '(tune (1 1/2) (- 1/2) (1 2) (3 1)) '(tune (1 3) (- 1/2) (8 1/2)) '(tune (1 1) (- 1/2) (1 2) (2 1/2))
-        '(tune (1 2) (- 1) (5 1/2) (8 1/2)) '(tune (1 3/2) (5 3/2) (- 1)) '(tune (1 1/2) (1 5/2) (- 1/2) (2 1/2))))
-(op a-snarl () here
-  (let one (a-word))
-  (let long (a-long-word))
-  (pick '(seq ,one ,long ,one ,(a-long-word)) '(seq ,long ,one ,long ,(a-word)) '(seq ,one ,one ,long ,(a-word)) '(seq ,one ,long ,(a-word) ,long)))
-; Three for the drops, a bar of it at a time. (What it snaps to is all of it.)
-(op some-turns () here
-  (pick '(then (in-bar 4 split) (in-bar 2 split) (in-bar 3 (chattered 2)))
-        '(then (in-bar 2 (chattered 2)) (in-bar 4 split) (in-bar 1 split))
-        '(then (in-bar 4 (chattered 2)) (in-odd split) (in-bar 2 (chattered 1)))
-        '(then (in-bar 2 split) (in-bar 4 (chattered 2)) (in-odd split))))
-(op a-sway () here '(rates ,@(pick '(l 1 2 2 4) '(l 2 2 4 2) '(l 1/2 1/2 2 4) '(l 1 1 2 3) '(l 3 3 2 2) '(l 2 1 4 2))
-                          ,@(pick '(l 2 2 3 3) '(l 1 2 4 4) '(l 4 2 1 1) '(l 1/2 1/2 4 4) '(l 2 4 2 3) '(l 3 1 2 4))))
+(op neurofunk-reese-pat () here
+  (pick "X-------x-------|----x-------x---"
+        "X-----------x---|------x---------"
+        "X-----x---------|--------x---x---"
+        "X---------x-----|----x-----x-----"
+        "----X-------x---|X---------x-----"
+        (euclid (pick 2 3 4 5) 16 (pick 0 2 3 5))))
 
-; ---- The tune: cold, by steps, and low in its range ----
-(op a-cold-bar () here
-  (pick '(t (5 1) (4 1/2) (3 1/2) (4 1) (2 1)) '(t (1 1) (2 1/2) (3 1/2) (2 2)) '(t (3 3/2) (2 1/2) (1 1) (2 1)) '(t (5 3/2) (4 1/2) (3 1/2) (2 1/2) (- 1))
-        '(t (3 1) (4 1/2) (5 1/2) (4 2)) '(t (1 3/2) (2 1/2) (3 1) (5 1)) '(t (5 1/2) (6 1/2) (5 1) (3 1/2) (4 1/2) (- 1)) '(t (6 1) (5 1/2) (4 1/2) (3 1) (2 1))
-        '(t (3 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(t (2 2) (3 1/2) (4 1/2) (3 1))))
-(op a-way-home () here
-  (pick '(t (3 1/2) (2 1/2) (1 3)) '(t (2 1/2) (0 1/2) (1 3)) '(t (3 1) (2 1) (1 2)) '(t (5 1) (2 1/2) (1 5/2)) '(t (3 3/2) (2 1/2) (1 2))))
-; One bar that comes back, or goes on a step or two up; another over it, that
-; has the highest place; and a way home. Seven ways to set them.
-(op a-theme () here
-  (let bar (moved (pick 0 0 1 -1) '(tune ,@(a-cold-bar))))
-  (let other '(tune ,@(a-cold-bar)))
-  (let said (if (= (pick 0 0 1) 1) (half-said other) other))
-  (let over-it (raised-over said bar))
-  (let a-step-up (moved 1 bar))
-  (let over-both (raised-over said a-step-up))
-  (let up (moved (pick 1 2 1 2 3) bar))
-  (let end '(tune ,@(a-way-home)))
-  (pick '(seq ,bar ,up ,bar ,end) '(seq ,bar ,over-it ,bar ,end) '(seq ,bar ,bar ,over-it ,end) '(seq ,over-it ,bar ,bar ,end)
-        '(seq ,bar ,bar ,over-it ,(homing bar)) '(seq ,bar ,a-step-up ,over-both ,end) '(seq ,over-both ,bar ,a-step-up ,end)))
+(op neurofunk-kit-pat () here
+  '(grid
+    (kick ,(kicks (pick 2 3) 'back))
+    (snare ,(snares 'back))
+    (hats ,(pick "x-x-x-x-x-x-x-x-" "x-o-x-o-x-o-x-o-" "x---x-x-x---x-x-" "x-x---x-x-x---x-" (ticks)))))
 
-; ---- What differs from song to song ----
-(op an-edge () here
-  (pick '(l (pad (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums bass pad))
-        '(l (wind (last 4 (rise 4))) (out 2 drums bass))
-        '(l (lead (last 1/2 (far (free theme)))) (out 2 drums bass))
-        '(l (growl (last 1/2 (wobbled sway (low (low (free snarl)))))) (out 2 drums bass))
-        '(l (pad (loop (low way))) (breath 2))))
-(op an-opening () here
-  (pick '(section 8 open ,(nearly 0.33) (over way) (pad (build 4 (loop (low way)))) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.45) (over way) (drums (loud -8 (loop break))) (bass (loud -4 (loop deep))) (lead (loop (free theme))))
-        '(section 4 open ,(nearly 0.4) (over way) (pad (loop (low way))) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.37) (over way) (lead (loop (free theme))) (growl (loop (far (wobbled sway (low (low (free snarl))))))))
-        '(section 4 open ,(nearly 0.66) (over way) (growl (loop (wobbled sway (low (low (free snarl)))))) (lead (loop (free theme))))))
-; One that falls into the drop as it is: the tune is alone at its end.
-(op a-falling-in () here
-  (pick '(section 8 open ,(nearly 0.35) (over way) (pad (loop (low way))) (lead (loop (free theme))) (out 2 pad))
-        '(section 8 open ,(nearly 0.32) (over way) (bass (loop deep)) (lead (loop (free theme))) (out 2 bass))
-        '(section 8 open ,(nearly 0.38) (over way) (growl (loop (far (wobbled sway (low (low (free snarl))))))) (lead (loop (free theme))) (out 2 growl))
-        '(section 8 open ,(nearly 0.47) (over way) (drums (loud -6 (loop break))) (lead (loop (free theme))) (out 2 drums))))
-(op a-parting () here
-  (pick
-    '(l (section 8 close ,(nearly 0.3) (over (seq (take 7 (loop way)) (chords (1 1)))) (pad (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
-    '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (section 8 close ,(nearly 0.42) (over (seq (take 7 (loop way)) (chords (1 1)))) (bass (leave 4 (till-home deep (low (low (low (tune (1 4)))))))) (growl (leave 4 (till-home (wobbled sway (low (low (free snarl)))) (wobbled sway (low (low (tune (1 4)))))))))))
-    '(l (section 8 close ,(nearly 0.47) (over (seq (take 7 (loop way)) (chords (1 1))))
-          (drums (seq (take 7 (loop break)) (grid (kick "X---------------") (crash "X---------------"))))
-          (bass (till-home deep (low (low (low (tune (1 4)))))))
-          (growl (till-home (wobbled sway (low (low (free snarl)))) (low (low (tune (1 4 hard)))))))))
+(op neurofunk-stomp-pat () here
+  '(grid
+    (kick ,(kicks 2 'half))
+    (snare ,(snares 'half))
+    (hats ,(pick "x-o-x-o-x-o-x-o-" "x---x---x---x---" "x-x-x---x-x-x---" (ticks)))
+    (ride ,(pick "X-------x-------" "X---x---X---x---" "--x---x---x---x-"))))
+
+; Sparse, brooding dark melody: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
+(op neurofunk-theme () here
+  (let a (pick '(notes (1 2) (2 1) (1 2) (3 1) (- 2))
+               '(notes (- 1) (3 2) (2 1) (1 1) (2 2) (- 1))
+               '(notes (1 3/2) (2 1/2) (3 2) (2 1) (1 1) (- 2))
+               '(notes (5 1) (4 2) (3 1) (2 2) (- 2))
+               '(notes (2 1/2) (1 3/2) (2 1) (3 2) (2 1) (- 2))))
+  (let mid (pick 1 2 3))
+  (let b (pick '(notes (3 2) (4 2) (,mid 2) (- 2))
+               '(notes (- 1) (2 2) (1 1) (2 1) (,mid 2) (- 1))
+               '(notes (4 3/2) (3 1/2) (2 1) (,mid 3) (- 2))
+               '(notes (3 1) (2 2) (1 1) (,mid 2) (- 2))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (5 2) (6 1) (8 2 hard) (5 1) (,end 2))
+               '(notes (4 1) (5 2) (7 2 hard) (5 1) (,end 2))
+               '(notes (- 1) (5 1) (6 1) (8 2 hard) (6 1) (,end 2))
+               '(notes (3 1/2) (4 1/2) (5 1) (7 2 hard) (5 2) (,end 2))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+; Feet and hands all over the bar.
+(op neurofunk-rush-pat () here
+  '(grid
+    (kick ,(kicks (pick 7 8) 'back))
+    (snare ,(pick "----X--xx-x-X-x-" "x---X-x---xxX--x" "--xxX---x-x-X-xx"))
+    (hats "xxxxxxxxxxxxxxxx")))
+
+; Eight bars of a break, not two: an answer to it in the fourth, and in the
+; eighth it turns over. This is the turn.
+(op neurofunk-fill () here
+  '(grid (kick ,(pick "X-X-------x-----" "X-----X-----x---" "X--X--X---------")) (snare ,(pick "----X---xxxxX-x-" "----X--x--x-X-xx" "------------XxXx"))
+      (tom3 ,(pick "------x---x---x-" "-----x-x--------")) (hats ,(pick "x-x-x-x---------" "x-x-------------"))))
+; A bass that says something: the chord's own notes, two bars of them, left
+; and come back to. The reese answers with another.
+(op neurofunk-figure () here
+  (pick '(tune (^1 3/2) (^8 1/2) (^1 1) (^5 1) (^1 2) (^3 1) (^1 1))
+        '(tune (^1 2) (^1 1) (^3 1) (^5 3/2) (^3 1/2) (^1 2))
+        '(tune (^1 1) (^1 1/2) (^3 1/2) (^1 2) (^8 1) (^5 1) (^3 2))
+        '(tune (^1 3) (^5 1) (^3 2) (^1 1) (^5 1))
+        '(tune (^5 1) (^1 3) (^3 1) (^1 2) (^8 1))
+        '(tune (^1 1/2) (^1 1/2) (^5 1) (^1 2) (^1 1/2) (^1 1/2) (^3 1) (^8 2))))
+(op themes () here
+  (let way (progress slow open))
+  (let way2 (progress slow open other))
+  (let bpat (neurofunk-bass-pat))
+  (let figure (neurofunk-figure))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase theme ,(neurofunk-theme))
+    (phrase other-theme ,(neurofunk-theme))
+    (phrase tape (reel song-bpm 0.2 (lead theme)))
+    (phrase deep (bend ,(pick -12 -7 -5) (pulse ,bpat (low (low (low ,figure))))))
+    (phrase other-deep (bend ,(pick -12 -7 -5) (pulse ,bpat (low (low (low ,figure))))))
+    (phrase neurofunk-beat ,(neurofunk-kit-pat))
+    (phrase neurofunk-answer ,(neurofunk-kit-pat))
+    (phrase neurofunk-half-beat ,(neurofunk-stomp-pat))
+    (phrase neurofunk-rushing ,(neurofunk-rush-pat))
+    (phrase neurofunk-far-kit ,(some-air))
+    (phrase neurofunk-farther-kit ,(some-air))
+    (phrase neurofunk-turn ,(neurofunk-fill))
+    (phrase neurofunk-groove (reel song-bpm 0.15 (seq (take 3 neurofunk-beat) (take 1 neurofunk-answer) (take 3 neurofunk-beat) neurofunk-turn)))
+    (phrase neurofunk-stomp (reel song-bpm 0.2 (seq (take 3 neurofunk-half-beat) (take 1 neurofunk-beat) (take 3 neurofunk-half-beat) neurofunk-turn)))
+    (phrase neurofunk-rush (reel song-bpm 0.2 (seq (take 3 neurofunk-rushing) neurofunk-turn (take 2 neurofunk-rushing) (take 2 neurofunk-answer))))
+    (phrase neurofunk-air (reel song-bpm 0.4 (seq (take 4 neurofunk-far-kit) (take 3 neurofunk-farther-kit) (take 1 neurofunk-half-beat))))))
 
 (op a-band (bpm) here
   '(players
-    (drums ,(pick 'tight-kit 'kit 'tr909) (level ,(between 10 12)) ,(some-skins) ,(some-mics) (room ,(between -26 -18)))
-    (bass long-808 (level ,(between 2 4)) (room ,(between -28 -22)))
-    (growl ,(hire 'smooth-growl 'smooth-growl 'smooth-wobble) (level ,(between 9 11)) (cut ,(pick 100 120 140)) (room ,(between -24 -16)))
-    (lead ,(hire 'saw-lead 'viola 'clarinet 'square-lead 'picked-lead) (level ,(between -2 1))
-      (pan ,(pick 0.15 -0.15 0)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
-    (keys ,(hire 'saw-pluck 'tonewheels 'clean-keys 'pipes) (level ,(between -5 -2)) (pan ,(pick 0.2 -0.2)) (room ,(between -14 -8)) (echo ,(between -20 -14)))
-    (pad ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -8 -5)) (room ,(between -10 -6)))
-    (wind noise (level ,(between -9 -6)) (room ,(between -14 -8)))))
+    (drums ,(pick 'tight-kit 'kit) (level 8) ,(some-skins) (mics ,(between -20 -10) ,(pick 0.25 0.4 0.6) ,(pick 12500 15000 18000) ,(pick 0.25 0.4 0.6)) (room ,(between -26 -16)))
+    (bass ,(hire 'long-808 '808-bass) (level ,(between 2 3)) (room ,(between -26 -20)))
+    (deck tape-deck (level 1) (room ,(between -18 -12)) (echo -22))
+    (lead ,(hire 'saw-lead 'viola 'clarinet 'horn) (level 5)
+      (pan ,(pick 0.2 -0.2 0.35 -0.35)) (room ,(between -18 -10)) (echo ,(between -24 -14)))
+    (keys ,(hire 'reese-bass 'wobble 'deep-bass 'tearout-bass 'brostep-bass) (level 2)
+      (cut 110) (pan ,(pick -0.15 0.15 0)) (room -20))
+    (pad ,(hire 'darkpad 'dark-pads 'pipe-pad 'cello) (level ,(between -3 0)) (room -8))))
 
-(op whole-song () here
-  (let bpm (a-tempo))
-  (let the-sway (a-sway))
-  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l (traded 2 7) turned-round) '(l turned-round (traded 1 6))) 1 the-sway '(past ,the-sway)))
-  (let the-tune (a-theme))
-  (let turn (between 1 6))
-  (let first-chords (eval '(vamp ,the-tune ,turn 0) here))
-  (let to-there (one-that-moves (pick '(l (in-bar 2 (moved 3)) (in-bar 3 mirrored)) '(l (in-bar 3 (moved 3)) (in-bar 2 (moved 3))) '(l (in-bar 2 (moved -2)) (in-bar 3 (moved 3)))) 1 the-tune '(past ,the-tune)))
-  (let second-tune (done-to to-there the-tune))
-  (let second-turn (a-turn-for 'vamp second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
-  (let second-chords (if (= second-turn 0) first-chords (chords-by 'vamp second-tune second-turn)))
-  (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (in-bar 2 (moved 1)) (in-bar 3 mirrored)) '(l (in-bar 2 (moved -1)) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 2 (moved 1)) (in-bar 3 (moved -1)) (in-bar 3 mirrored))) 1 the-tune '(past ,the-tune ,second-tune)))
-  (let third-turn (a-turn-for 'vamp (done-to and-on the-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
-  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'vamp second-turn)))
-  (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'vamp third-turn)))
-  ; ---- The calms: the tune is in every one of them ----
-  (let wide '(section 8 quiet ,(nearly 0.4) (over way) (pad (loop (low way))) (lead (loop (free theme)))))
-  (let falling '(section 8 quiet ,(nearly 0.42) (over way) (pad (loop (low way))) (lead (loop (free theme))) (out ,(pick 2 4) pad)))
-  (let hollow '(section ,(pick 4 8) still ,(nearly 0.31) (over way) (bass (loop (roots (low (low (low way)))))) (lead (loop (far (free theme)))) (out 2 bass)))
-  ; ---- The drops: the bass changes, and its mouth and the feet with it ----
-  (let turn-it '(rewrite snarl (next-of twists) (re-rooted way)))
-  (let runs (pick "----X--x--X-xxXX" "----X-x-X-X-XXXX" "----X--x-xx-X-xx"))
-  (let answered-by '(l ,turn-it (rewrite beats (in-bar 4 (snared ,runs)) (feet-from snarl)) (rewrite drop (hotter 0.02) (joined-by (keys (loop stabs)))) drop))
-  (let tightened '(l ,turn-it (rewrite sway ,moved-sway) (rewrite beats (in-bar 2 (snared ,(pick "----X--x----X-x-" "----X----x--X--x"))) (feet-from snarl))
-    (rewrite break (cut-half 8 ,(pick '(roll 4 0.85 0) '(again 1/8) 'backwards))) (rewrite drop (hotter 0.03) (joined-by (lead (loop (free theme))))) drop
-    (rewrite trip (accident drums snare "----X-------X---"))))
-  (let bare-turn '(l ,turn-it (rewrite beats (feet-from snarl) (in-bar 4 (snared "----X-------XxXx"))) (rewrite drop (left-by keys) (left-by lead)) drop))
-  (let snapped '(l (rewrite snarl as-written split-through (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (back-to trip)) (rewrite beats as-written (in-bar 2 (snared ,runs)) (feet-from snarl))
-    (rewrite break as-written (cut-half 2 ,(pick '(roll 3 1 0) '(again 1/8)))) (rewrite drop (hotter 0.03) (left-by lead)) drop))
-  (let halved '(l (rewrite snarl as-written augmented (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (struck-so "--------X-------")) (rewrite beats as-written (feet-from snarl))
-    (rewrite break as-written (cut-half 6 backwards)) (rewrite drop (hotter 0.02) (left-by lead)) drop))
-  ; It snaps out of a build; or it snaps and is gone, and comes home out of the
-  ; calm; or it is half as fast before the end. (Never three drops on end: after
-  ; two of them it snaps out of the tune alone.)
-  (let route (pick 1 2 3))
-  (let out-of-a-calm (if (= route 1) '(l ,@further ,(pick wide falling) up ,@snapped) '(l ,@further ,falling ,@halved)))
-  (let way-out (if (= route 2) '(l ,@snapped ,@further ,falling) out-of-a-calm))
-  (let late-way-out (if (= route 2) '(l ,@further ,hollow ,@snapped) out-of-a-calm))
-  (let plan (pick
-    '(l ,(an-opening) up drop ,@answered-by ,@elsewhere ,hollow up ,@tightened ,@way-out)
-    '(l ,(an-opening) up drop ,@elsewhere ,wide up ,@answered-by ,@tightened ,@late-way-out)
-    '(l ,(an-opening) up drop ,@answered-by ,@elsewhere ,falling ,@tightened ,@bare-turn ,@late-way-out)
-    '(l ,(a-falling-in) drop ,@answered-by ,@elsewhere ,hollow up ,@tightened ,@bare-turn ,@late-way-out)
-    '(l ,(a-falling-in) drop ,@elsewhere ,falling ,@answered-by ,@tightened ,@late-way-out)
-    '(l ,(a-falling-in) drop ,@answered-by ,@elsewhere ,wide up ,@tightened ,@way-out)))
-  ; (How the finale turns over, every four bars another way.)
-  (let fills (pick '(l "----X--x--X-xxXX" "----X-----XxX-xX" "----X-x-X-X-XXXX" "----X--x-xx-X-xx") '(l "----X-----XxX-xX" "----X--x-xx-X-xx" "----X--x--X-xxXX" "----X-x-X-X-XXXX")
-                   '(l "----X--x-xx-X-xx" "----X-x-X-X-XXXX" "----X-----XxX-xX" "----X--x--X-xxXX") '(l "----X-x-X-X-XXXX" "----X--x--X-xxXX" "----X--x-xx-X-xx" "----X-----XxX-xX")))
-  '(page
-    ; neurofunk: the bass is rewritten, and the feet are read from it
-    (use "forms")
-    (use "editor")
-    (use "splicing")
-    (use "bending")
-    (use "world-neurofunk")
-    (phrase way ,first-chords)
-    (phrase theme ,the-tune)
-    (phrase snarl ,(eval '(re-rooted ,first-chords (quote ,(a-snarl))) here))
-    (phrase sway ,the-sway)
-    (phrase twists ,(some-turns))
-    (phrase deep (pulse ,(pick "X---------X-----|X---------------" "X-------X-------|X-----------X---" "X---------X-----|X-----X---------" "X---------------|X---------X-----") (roots (low (low (low way))))))
-    (phrase stabs (pulse ,(pick "--------------X-|------X---------" "------X---------|--X-------X-----" "---X------------|---X------X-----" "----------X-----|--------------X-") way))
-    (phrase hands "----X-------X---")
-    (phrase trip "----X-------X---")
-    (phrase beat
-      (grid (kick ,(pick "X---------X-----" "X-----X---------" "X-------------X-" "X-X-------X-----" "X---------X---X-"))
-            (snare hands)
-            (ghost ,(pick "-------o--------" "-------o-o------" "---------o-----o" "--o------o------"))
-            (hats ,(pick "x-x-x-x-x-x-x-x-" "x-o-x-o-x-o-x-o-" "x---x-x-x---x-x-" "x-x---x-x-x---x-"))))
-    (phrase beats (seq beat beat beat beat))
-    ; (Eight bars of tape; what is cut is cut in its text.)
-    (phrase break (spliced (reel ,bpm 0.12 (drums beats))))
-    ; (Where there is no build, none is written.)
-    ,@(if (ups-before plan (+ 1 (count plan))) '(l
-    (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (hats "X---X---X---X---")))
-    (phrase climb
-      (section 4 rise ,(nearly 0.54) (over way) (every 1 (rewrite tap twice-as-fast))
-        (drums (loop tap)) (bass (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
-      '(l))
-    (phrase drop
-      (section 8 full ,(nearly 0.79) (over way)
-        (drums (loop break)) (bass (loop deep)) (growl (loop (wobbled sway (low (low (free snarl))))))))
-    (song ,(a-name)
-      (style ,dialect)
-      (bpm ,bpm)
-      ,(a-key)
-      (swing ,(between 50 53))
-      (seed ,(between 1 9999))
-      (hall ,(pick 1.2 1.8 2.6) ,(pick 0.7 1))
-      (press ,(pick 2 1 1.5) ,(pick 0.17 0.1 0.25))
-      (meter 1)
-      ,(a-world)
-      ,(a-band bpm)
-      ,@(built plan)
-      (rewrite snarl as-written)
-      (rewrite theme as-written)
-      ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
-      (rewrite sway as-written)
-      (rewrite hands as-written)
-      (rewrite beats as-written (in-bar 4 (snared ,(nth fills 1))))
-      (rewrite break as-written)
-      (rewrite drop as-written longer the-finale (joined-by (lead (loop (free theme)))) (joined-by (pad (loud -6 (loop (low way)))))
-        (doing (at 5 (rewrite beats (in-bar 4 (snared ,(nth fills 2)))))
-          (at 9 (rewrite hands (back-to trip)) (rewrite sway faster))
-          (at 10 (rewrite beats (in-bar 4 (snared ,(nth fills 3)))))
-          (at 13 (rewrite beats (in-bar 4 (snared ,(nth fills 4)))))))
-      drop
-      ,@(a-parting))))
+; The bass hears what is done to the drums' tape, and answers each kind of cut.
+(op neurofunk-sub () here '(sub-under drums (loop deep)))
+
+; Three hard jobs, three ways of drumming: a switch is another drummer, half
+; as fast; an assault a rush; the finale the first break home. In the air
+; after a drop there is hardly a drum.
+; The finale goes on from there: eight bars of the break home, half as fast
+; for four and home again, and then the rush, as whoever doubles the tune
+; comes in.
+(op kit (kind how) here
+  (if (is kind 'finale) '(loop (seq (take 8 neurofunk-groove) (take 4 neurofunk-stomp) (take 4 neurofunk-groove) (take 8 neurofunk-rush)))
+  (if (is kind 'open) (if (is how 'alone) 0 '(loop neurofunk-groove))
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop neurofunk-groove))
+  (if (is kind 'switch) '(loop neurofunk-stomp)
+  (if (is kind 'assault) '(loop neurofunk-rush)
+  (if (is kind 'relief) '(loop neurofunk-air)
+  (if (is kind 'bridge) '(loop neurofunk-stomp)
+    '(loop neurofunk-groove)))))))))
+
+(op neurofunk-reese () here
+  '(loop (pulse ,(neurofunk-reese-pat) (low (low ,(neurofunk-figure))))))
+
+(op neurofunk-sparse-call () here
+  (pick '(loop (seq (take 2 theme) (rest 8)))
+        '(loop (far (half-time theme)))
+        '(loop (seq (rest 4) (take 2 (far theme)) (rest 4)))))
+
+(op plays (kind how) here
+  (if (is kind 'open)
+    (if (is how 'alone)
+      '(lines (bass (loop deep)) (pad (far (loop way))))
+      '(lines (bass (loop deep)) (keys ,(neurofunk-reese)) (pad (far (loop (low way))))))
+  (if (is kind 'ride)
+    '(lines (bass (loop deep)) (keys ,(neurofunk-reese)))
+  (if (is kind 'build)
+    '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(neurofunk-reese)) (pad (moving 0.5 (loop (low way)))))
+  (if (is kind 'switch)
+    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (keys (band-under drums (bend -5 ,(neurofunk-reese)))) (lead ,(neurofunk-sparse-call)))
+  (if (is kind 'assault)
+    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (pulse (struck snare (their drums)) (loop (roots (low (low way))))))))
+  (if (is kind 'relief)
+    '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))) (lead (loop (far ,(if (is how 'again) '(answered theme) 'theme)))))
+  (if (is kind 'bridge)
+    '(lines (bass (loop deep)) (keys (loop (phase 3 16 0 (roots (low (low way)))))) (pad (loop (low way))) (lead (far (loop theme))))
+  (if (is kind 'finale)
+    '(lines (bass ,(neurofunk-sub)) (keys (bend -7 ,(neurofunk-reese))) (pad (par (far (loop (low way))) (after 16 (loop (low theme))))) (lead (loop theme)))
+    (if (is how 'alone)
+      '(lines (bass (loop deep)) (pad (far (loop way))))
+      '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))))))))))))))
+
+(op neurofunk-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
+(op cut (kind) here
+  (if (is kind 'build) (neurofunk-cut-of 11 '(ways (again 1/16) (roll 5 0.85 0) (gate 4 1/2) (roll 6 0.78 0)))
+  (if (is kind 'assault) (neurofunk-cut-of 23 '(ways (again 1/32) (gate 8 1/2) (stutter 4) backwards))
+  (if (is kind 'switch) (neurofunk-cut-of 37 '(ways (again 1/16) (gate 4 1/2) backwards (stutter 4)))
+    (neurofunk-cut-of 53 '(ways (again 1/8) backwards (stutter 4) (again 1/16)))))))
+
+; Compositional form: the bass first, exact.
+; Soon a first drop, and air right after it; then the other kind of drop,
+; one way or another, a bridge, and the break home.
+; A tune is eight bars, and so many seconds are eight of them at this pace,
+; or twice as many: it is not broken off where a scene ends. The finale has
+; the time for it three times over.
+(op neurofunk-way-in () here
+  (pick '(part (scene ride plain 22))
+        '(part (scene ride plain 22) (scene build plain ,(between 8 10)))
+        '(part (scene ride plain 11) (scene build plain ,(between 8 10)))))
+
+(op form () here
+  (let first (pick 'switch 'assault))
+  (let second (if (is first 'switch) 'assault 'switch))
+  (let back-up (pick '(part (scene ride plain 11) (scene build plain ,(between 8 10)))
+                     '(part (scene ride plain 22))
+                     '(part (scene ride plain 22) (scene build plain ,(between 8 10)))))
+  (let last-way (pick '(part (scene build plain ,(between 8 10)))
+                      '(part (scene ,(pick 'switch 'assault) plain 22))
+                      '(part (scene relief again 11) (scene build plain ,(between 8 10)))
+                      '(part)))
+  '(scenes
+    (scene open ,(pick 'alone 'fade 'fade) 11)
+    ,@(neurofunk-way-in)
+    (scene ,first plain 22)
+    (scene relief plain 11)
+    ,@back-up
+    (scene ,second plain 22)
+    (scene bridge ,(pick 'back 'back 'gone)  11)
+    ,@last-way
+    (scene finale plain 33)
+    (scene close ,(pick 'fade 'tape 'alone 'cut) 11)))

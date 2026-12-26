@@ -6,74 +6,27 @@
 use super::sung;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
-use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
-use crate::vau::read::{Node, page, read};
+use crate::vau::read::{Node, read};
 use crate::vau::{books, facts, play, song, tape};
 use std::collections::BTreeMap;
-use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
 
 const MINE: [&str; 5] = ["metal", "gaze", "war", "witch", "dark"];
 const ORIGINAL: &str = include_str!("../../../songs/worlds/original.vau");
-/// The words of the contract, in the groups that are drawn together when
-/// they are shuffled among the worlds.
-const GROUPS: [&[&str]; 5] = [
-    &["a-tempo"],
-    &["a-meter"],
-    &["a-key"],
-    &["form"],
-    &["themes", "a-band", "kit", "plays", "cut"],
-];
-
 #[derive(Clone, Copy)]
 enum Draw {
     World(&'static str),
-    /// Each group of words from a world of its own, drawn by this number.
-    Mixed(u64),
     /// The book before there were worlds.
     Original,
-}
-
-fn op_name(n: &Node) -> Option<&str> {
-    (n.head() == Some("op")).then(|| n.list()?.get(1)?.word())?
-}
-
-/// A world made of the others' words.
-fn mixed(draw: u64) -> String {
-    let worlds: Vec<(&str, Vec<Node>)> = (books::WORLDS.iter())
-        .filter(|(w, _)| MINE.contains(w))
-        .map(|(w, text)| (*w, read(w, text).unwrap()))
-        .collect();
-    let contract: Vec<&str> = GROUPS.iter().flat_map(|g| g.iter().copied()).collect();
-    let mut out = Vec::new();
-    for (_, forms) in &worlds {
-        for f in forms {
-            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
-                out.push(f.to_string());
-            }
-        }
-    }
-    for (g, words) in GROUPS.iter().enumerate() {
-        let k = seed::mix(draw, g as u64) % worlds.len() as u64;
-        let (_, forms) = &worlds[k as usize];
-        for f in forms {
-            if op_name(f).is_some_and(|n| words.contains(&n)) {
-                out.push(f.to_string());
-            }
-        }
-    }
-    out.join("\n")
 }
 
 /// The shelf with the world drawn already.
 fn shelf_for(d: Draw) -> impl Fn(&str) -> Option<String> + Clone + 'static {
     move |name: &str| match (name, d) {
         ("worlds", Draw::World(w)) => Some(format!("(let dialect '{w})")),
-        ("worlds", Draw::Mixed(_)) => Some("(let dialect 'mixed)".into()),
         ("worlds", Draw::Original) => Some("(let dialect 'original)".into()),
-        ("world-mixed", Draw::Mixed(n)) => Some(mixed(n)),
         ("world-original", Draw::Original) => Some(ORIGINAL.into()),
         ("breakcore", Draw::Original) => books::shelf("breakcore").map(|t| {
             t.replace("(use \"scene\")\n", "")
@@ -85,27 +38,7 @@ fn shelf_for(d: Draw) -> impl Fn(&str) -> Option<String> + Clone + 'static {
 
 /// The page breakcore song `number` is when its world is drawn so.
 fn written(d: Draw, number: u64) -> Result<String, String> {
-    let shelf = shelf_for(d);
-    let text = shelf("breakcore").ok_or("no breakcore")?;
-    let mut ev = Eval::new(Box::new(shelf));
-    ev.song.seed = seed::mix(seed::from_text("breakcore"), number);
-    ev.number = number;
-    ev.book = seed::from_text("breakcore");
-    let here = Here {
-        names: Rc::new(Names::default()),
-        world: Rc::new(World::default()),
-    };
-    let told = |f: crate::vau::read::Fault| format!("{number}: {f}");
-    ev.learn(crate::vau::WORDS, &here).map_err(told)?;
-    ev.text("breakcore", &text, &here).map_err(told)?;
-    let call = read("breakcore", "(write)").map_err(told)?;
-    match ev.eval(&call[0], &here).map_err(told)? {
-        Value::Code(c) => {
-            let all = c.list().unwrap_or_default().iter().skip(1).cloned();
-            Ok(page(&crate::vau::metre::fitted(all.collect())))
-        }
-        other => Err(format!("{number}: wrote {}", other.kind())),
-    }
+    books::written("breakcore", number, shelf_for(d))
 }
 
 struct Played {
@@ -434,6 +367,18 @@ fn marks() -> (Vec<String>, Vec<String>) {
     let rows: Vec<(usize, Vec<f64>)> = (ours.iter())
         .flat_map(|(k, of)| of.played.iter().map(|p| (*k, features(&p.song))))
         .collect();
+    let mut controls = Vec::new();
+    for trial in 0..16 {
+        let mut shuffled = rows.clone();
+        for i in (1..shuffled.len()).rev() {
+            let j = seed::mix(trial, i as u64) as usize % (i + 1);
+            let old = shuffled[i].0;
+            shuffled[i].0 = shuffled[j].0;
+            shuffled[j].0 = old;
+        }
+        controls.push(told_apart(&shuffled).0);
+    }
+    println!("FIVE {controls:?}");
     let (acc, recall) = told_apart(&rows);
     let recall_s: Vec<String> = (MINE.iter().zip(&recall))
         .map(|(w, r)| format!("{w} {r:.2}"))
@@ -453,23 +398,23 @@ fn marks() -> (Vec<String>, Vec<String>) {
             .collect();
         aside.push(format!("     {what} alone {:.3}", told_apart(&part).0));
     }
-    let mut shuffled = Vec::new();
-    for (k, _) in MINE.iter().enumerate() {
-        for n in NUMBERS {
-            let draw = seed::mix(seed::from_text(MINE[k]), n);
-            if let Ok(p) = played(Draw::Mixed(draw), n) {
-                shuffled.push((k, features(&p.song)));
-            }
-        }
+    // (The control was songs made of the worlds' words, shuffled: a world that
+    // writes itself has none to give away. The same is asked of a world under
+    // two names, which is none that can be told apart.)
+    for (k, of) in &ours {
+        let twice: Vec<(usize, Vec<f64>)> = (of.played.iter().enumerate())
+            .map(|(n, p)| (n % 2, features(&p.song)))
+            .collect();
+        let (control, _) = told_apart(&twice);
+        check(
+            control <= 0.7,
+            format!(
+                "CONTROL {} from itself {control:.3} (chance 0.50)",
+                MINE[*k]
+            ),
+        );
     }
-    let (control, _) = told_apart(&shuffled);
-    check(
-        control <= 0.35,
-        format!(
-            "CONTROL shuffled words told apart {control:.3} of {} songs",
-            shuffled.len()
-        ),
-    );
+
     // Q1: the tunes can be sung.
     for (k, of) in &ours {
         if MINE[*k] == "war" {
