@@ -3,7 +3,8 @@
 
 use super::chance;
 use super::eval::{
-    Eval, Here, Names, Op, Param, R, SETTINGS, Section, Stretch, Value, changed, later, refused,
+    Eval, Here, Names, Op, Param, R, SETTINGS, Section, Stretch, Tree, Value, changed, later,
+    refused,
 };
 use super::music::{Event, Length, Music, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
@@ -213,6 +214,8 @@ const PRIMS: &[(&str, Prim)] = &[
     ("count", count),
     ("override", override_lines),
     ("reword", reword),
+    ("match", matched),
+    ("fold", folded),
     ("item-by-item", item_by_item),
     ("past", past),
     ("letters", letters),
@@ -436,7 +439,9 @@ fn one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Q> {
 
 // ---- The language ------------------------------------------------------
 
-/// `(op name (played 'unplayed ...rest) here body...)`
+/// `(op name (played 'unplayed ...rest) here body...)`; an operand that is a list
+/// can be taken apart where it is named: `((degree beats ...marks) k)`, its
+/// numerals as numbers ([`Tree`]).
 fn op(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [name, rest @ ..] = x else {
         return call.fault("(op name (operands) here body...)");
@@ -471,28 +476,30 @@ fn operator(x: &[Node], here: &Here) -> R<Option<Value>> {
     let mut rest = false;
     let mut all = Vec::new();
     for p in params {
-        let (word, played) = match p.list() {
-            Some([_, w]) if p.head() == Some("quote") => (w.word(), false),
-            _ => (p.word(), true),
-        };
-        let Some(word) = word else {
-            return p.fault(format!("{p} is not an operand's name"));
-        };
         if rest {
             return p.fault("nothing can follow the operand that takes the rest");
         }
-        // (`...'lines` and `'...lines` both read: the rest, unplayed.)
-        let (word, played) = match word.strip_prefix("...") {
-            Some(w) => {
-                rest = true;
-                (w, played)
-            }
-            None => (word, played),
+        // (`'name`, `(degree beats ...marks)`, `'(degree beats)`.)
+        let (inner, played) = match p.list() {
+            Some([_, inner]) if p.head() == Some("quote") => (inner, false),
+            _ => (p, true),
         };
-        all.push(Param {
-            name: word.into(),
-            played,
-        });
+        // (`...'lines` and `'...lines` both read: the rest, unplayed.)
+        let tree = match inner.word() {
+            Some(word) => {
+                let word = match word.strip_prefix("...") {
+                    Some(w) => {
+                        rest = true;
+                        w
+                    }
+                    None => word,
+                };
+                Tree::Name(word.into())
+            }
+            None if inner.list().is_some() => Tree::of(inner)?,
+            None => return p.fault(format!("{p} is not an operand's name")),
+        };
+        all.push(Param { tree, played });
     }
     Ok(Some(Value::Op(Rc::new(Op {
         params: all,
@@ -529,6 +536,79 @@ fn standing(call: &Node, m: Rc<Music>, said: &Node) -> Value {
         at: call.at.clone(),
         form: Form::Played(m, said.to_string().into()),
     })
+}
+
+/// `(match note ('- 0) ((degree beats ...marks) beats) (word 1))`: the first of
+/// these patterns that what is written fits, each name in it standing for its
+/// part, and what is said after it.
+fn matched(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let Some((what, ways)) = x.split_first() else {
+        return call.fault("(match what (pattern body...)...)");
+    };
+    let v = match ev.eval(what, here)? {
+        Value::Code(n) => super::eval::taken(&n),
+        v => v,
+    };
+    for way in ways.iter().filter(|w| !matches!(w.form, Form::Remark(_))) {
+        let Some([pattern, body @ ..]) = way.list().filter(|l| l.len() > 1) else {
+            return way.fault("a way of a match is (pattern body...)");
+        };
+        let mut taken = Vec::new();
+        if !Tree::of(pattern)?.fits(&v, &mut taken) {
+            continue;
+        }
+        let names = Names::under(&here.names);
+        for (name, v) in taken {
+            names.set(name, v);
+        }
+        let there = Here {
+            names,
+            world: here.world.clone(),
+        };
+        let mut last = Value::Nothing;
+        for b in body {
+            last = ev.eval(b, &there)?;
+        }
+        return Ok(last);
+    }
+    let said = match &v {
+        Value::Code(n) => n.to_string(),
+        Value::Num(q) => chance::spelt(*q),
+        v => v.kind().to_owned(),
+    };
+    call.fault(format!("no pattern here is that of {said}"))
+}
+
+/// `(fold (vau (so-far one) here ...) from list)`: `from` and the first part of a
+/// list given to an operator, what comes of it and the second, and so on; the
+/// last that comes. Of three operands the third is which part it is.
+fn folded(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [how, from, list] = x else {
+        return call.fault("(fold how from list)");
+    };
+    let how = match ev.eval(how, here)? {
+        Value::Op(op) if !op.rest && matches!(op.params.len(), 2 | 3) => op,
+        _ => {
+            return how
+                .fault("a list is folded by an operator of (so-far one), or (so-far one which)");
+        }
+    };
+    let mut so_far = ev.eval(from, here)?;
+    let parts: Vec<Value> = match ev.eval(list, here)? {
+        Value::List(l) => l.to_vec(),
+        Value::Code(c) if c.list().is_some() => (c.list().unwrap_or_default().iter().skip(1))
+            .filter(|n| !matches!(n.form, Form::Remark(_)))
+            .map(super::eval::taken)
+            .collect(),
+        other => return list.fault(format!("{list} is {}, not a list", other.kind())),
+    };
+    ev.making(call, parts.len() as u64)?;
+    for (k, one) in parts.into_iter().enumerate() {
+        let mut given = vec![so_far, one, Value::Num(Q::bars(k as i64 + 1))];
+        given.truncate(how.params.len());
+        so_far = ev.enter(&how, call, given, here)?;
+    }
+    Ok(so_far)
 }
 
 /// `(handed how what)`: `what` given as the last operand to `how`, a call

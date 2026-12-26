@@ -252,8 +252,137 @@ impl Value {
 }
 
 pub struct Param {
-    pub name: Rc<str>,
+    pub tree: Tree,
     pub played: bool,
+}
+
+/// What a value is held against: a name takes whatever is there, a list takes a
+/// list of as many parts, each held against its own, `('word ...)`, a numeral
+/// and a text take that one alone, and `...name` at the end all that is left.
+pub enum Tree {
+    Name(Rc<str>),
+    Same(Node),
+    List(Vec<Tree>, Option<Rc<str>>),
+}
+
+/// A part of what is written, taken out: a numeral is a number, a text a text.
+pub fn taken(n: &Node) -> Value {
+    match &n.form {
+        Form::Num(q, _) => Value::Num(*q),
+        Form::Text(t) => Value::Text(t.clone()),
+        _ => Value::Code(n.clone()),
+    }
+}
+
+impl Tree {
+    /// The tree a page writes; no name in it stands twice.
+    pub fn of(n: &Node) -> R<Tree> {
+        let tree = Tree::read(n)?;
+        let mut names = Vec::new();
+        tree.names(&mut names);
+        names.sort();
+        match names.windows(2).find(|w| w.first() == w.get(1)) {
+            Some([twice, ..]) => n.fault(format!("`{twice}` stands twice in {n}")),
+            _ => Ok(tree),
+        }
+    }
+
+    fn read(n: &Node) -> R<Tree> {
+        let parts = match &n.form {
+            Form::Word(w) if w.starts_with("...") => {
+                return n.fault(format!("{n} takes what is left: it stands last in a list"));
+            }
+            Form::Word(w) => return Ok(Tree::Name(w.clone())),
+            Form::Num(..) | Form::Text(_) => return Ok(Tree::Same(n.clone())),
+            Form::List(l) => l,
+            Form::Remark(_) | Form::Played(..) => return n.fault("this is no pattern"),
+        };
+        if let (Some("quote"), [_, word]) = (n.head(), &parts[..]) {
+            return match word.word() {
+                Some(_) => Ok(Tree::Same(word.clone())),
+                None => word.fault("only a word is quoted in a pattern"),
+            };
+        }
+        let mut parts: Vec<&Node> = (parts.iter())
+            .filter(|p| !matches!(p.form, Form::Remark(_)))
+            .collect();
+        let left = parts.last().and_then(|p| p.word()?.strip_prefix("..."));
+        let left: Option<Rc<str>> = left.map(Rc::from);
+        if left.is_some() {
+            parts.pop();
+        }
+        let all: R<Vec<Tree>> = parts.into_iter().map(Tree::read).collect();
+        Ok(Tree::List(all?, left))
+    }
+
+    fn names(&self, out: &mut Vec<Rc<str>>) {
+        match self {
+            Tree::Name(w) => out.push(w.clone()),
+            Tree::Same(_) => {}
+            Tree::List(all, left) => {
+                all.iter().for_each(|t| t.names(out));
+                out.extend(left.clone());
+            }
+        }
+    }
+
+    /// Whether `v` is so, and then what each name takes of it.
+    pub fn fits(&self, v: &Value, out: &mut Vec<(Rc<str>, Value)>) -> bool {
+        match (self, v) {
+            (Tree::Name(w), v) => {
+                out.push((w.clone(), v.clone()));
+                true
+            }
+            (Tree::Same(n), v) => match (&n.form, v) {
+                (Form::Num(a, _), Value::Num(b)) => a == b,
+                (Form::Num(a, _), Value::Code(c)) => matches!(&c.form, Form::Num(b, _) if a == b),
+                (Form::Text(a), Value::Text(b)) => a == b,
+                (Form::Text(a), Value::Code(c)) => matches!(&c.form, Form::Text(b) if a == b),
+                (Form::Word(a), Value::Code(c)) => c.word() == Some(a),
+                (Form::Word(a), Value::Player(b)) => a == b,
+                _ => false,
+            },
+            (Tree::List(all, left), v) => {
+                let parts: Vec<Value> = match v {
+                    Value::List(l) => l.to_vec(),
+                    Value::Code(c) => match c.list() {
+                        Some(l) => (l.iter())
+                            .filter(|p| !matches!(p.form, Form::Remark(_)))
+                            .map(taken)
+                            .collect(),
+                        None => return false,
+                    },
+                    _ => return false,
+                };
+                if parts.len() < all.len() || (left.is_none() && parts.len() > all.len()) {
+                    return false;
+                }
+                let (own, more) = parts.split_at(all.len());
+                if !all.iter().zip(own).all(|(t, v)| t.fits(v, out)) {
+                    return false;
+                }
+                if let Some(w) = left {
+                    out.push((w.clone(), Value::List(Rc::new(more.to_vec()))));
+                }
+                true
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for Tree {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Tree::Name(w) => write!(f, "{w}"),
+            Tree::Same(n) if n.word().is_some() => write!(f, "'{n}"),
+            Tree::Same(n) => write!(f, "{n}"),
+            Tree::List(all, left) => {
+                let mut said: Vec<String> = all.iter().map(ToString::to_string).collect();
+                said.extend(left.iter().map(|w| format!("...{w}")));
+                write!(f, "({})", said.join(" "))
+            }
+        }
+    }
 }
 
 /// An operator written in the language.
@@ -543,7 +672,7 @@ impl Eval {
                 operands.len()
             ));
         }
-        let names = Names::under(&op.names);
+        let mut all_given = Vec::with_capacity(op.params.len());
         let mut given = operands.iter();
         for (i, p) in op.params.iter().enumerate() {
             let take = |ev: &mut Self, x: &Node| {
@@ -565,7 +694,27 @@ impl Eval {
                     None => Value::Nothing,
                 }
             };
-            names.set(p.name.clone(), v);
+            all_given.push(v);
+        }
+        self.enter(op, call, all_given, here)
+    }
+
+    /// Evaluate the body of an operator with a value for each parameter.
+    pub fn enter(&mut self, op: &Op, call: &Node, given: Vec<Value>, here: &Here) -> R<Value> {
+        let names = Names::under(&op.names);
+        for (p, v) in op.params.iter().zip(given) {
+            let mut taken = Vec::new();
+            if !p.tree.fits(&v, &mut taken) {
+                let what = match &v {
+                    Value::Code(n) => n.to_string(),
+                    v => v.kind().to_owned(),
+                };
+                let who = call.head().unwrap_or("this");
+                return call.fault(format!("{who} takes {}, and {what} is not so", p.tree));
+            }
+            for (name, v) in taken {
+                names.set(name, v);
+            }
         }
         names.set(op.here.clone(), Value::Here(here.clone()));
         let inside = Here {

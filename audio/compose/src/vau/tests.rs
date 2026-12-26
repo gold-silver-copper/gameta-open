@@ -18,6 +18,7 @@ mod sound;
 mod splicing;
 mod sung;
 mod tape;
+mod trees;
 mod worlds;
 mod worlds_a;
 mod worlds_b;
