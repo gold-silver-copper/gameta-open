@@ -1938,6 +1938,7 @@ fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<
 /// How far a bass's note is let down while it is held (dB), from when after
 /// its stroke and until when (s).
 const HELD_DOWN: f32 = -3.0;
+pub static HELD_TRY: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-30);
 const HELD_FROM: f64 = 0.15;
 const HELD_BY: f64 = 0.5;
 
@@ -1966,7 +1967,8 @@ fn let_down(
         }
         let into = |secs: f64| at.plus(Q::ratio::<1, 1024>().times((secs / bar * 1024.0) as i64)?);
         let way = ((long - HELD_FROM) / (HELD_BY - HELD_FROM)).min(1.0);
-        let down = HELD_DOWN * way as f32;
+        let _ = HELD_DOWN;
+        let down = HELD_TRY.load(std::sync::atomic::Ordering::Relaxed) as f32 / 10.0 * way as f32;
         ride.to(into(HELD_FROM)?, 0.0)?;
         // (Up again within a 256th of the bar, before the next stroke.)
         let up = end.minus(Q::ratio::<1, 256>())?;

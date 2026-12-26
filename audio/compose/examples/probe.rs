@@ -990,12 +990,13 @@ fn cmd_kick(which: &str) {
             all.truncate(all.len() / 10);
             all.into_iter().map(|a| (a.1, kit.clone())).collect()
         } else { kicks };
-        for (tag, slip, eases) in [("e3", 0.0, 3.0), ("e4", 0.0, 4.0)] {
+        for (tag, slip, eases) in [("d3", 0.0f32, 3.0f32), ("d5", 0.0, 5.0)] {
             let set = |score: &mut compose::pattern::score::Score| {
                 for (_, part) in score.parts_mut() {
-                    if let Part::Guitars(g) = part && g.guitar.patch.ring == bass_ring(&bass) { let patch = &mut g.guitar.patch; patch.slip = slip; patch.eases = eases; }
+                    if let Part::Guitars(g) = part && g.guitar.patch.ring == bass_ring(&bass) { let _ = (slip, eases); }
                 }
             };
+            vau::play::HELD_TRY.store((-10.0 * eases) as i32, std::sync::atomic::Ordering::Relaxed);
             let mut b = alone(&bass.name);
             set(&mut b);
             let b = compose::pattern::measure::render(&b, 1.0).expect("render");
@@ -1010,7 +1011,7 @@ fn cmd_kick(which: &str) {
             }
             over.sort_by(f64::total_cmp);
             let q = |p: f64| over.get((p * over.len().saturating_sub(1) as f64) as usize).copied().unwrap_or(f64::NAN);
-            let mut all = whole.clone();
+            let mut all = vau::play::score(&song).expect("score").0;
             set(&mut all);
             let x = compose::pattern::measure::render(&all, 1.0).expect("render");
             let drops: Vec<f32> = all.chart.sections.iter().filter(|s| s.role == ScoreRole::Hard).flat_map(|s| {
