@@ -30,6 +30,8 @@ type Written = (Option<i64>, usize);
 /// it held on; and half a bar of them.
 type Sung = (Option<i32>, usize, bool);
 type Slot = Vec<Sung>;
+/// Notes and rests one after another: a pitch, if it is one, and sixteenths.
+type Sounds = Vec<(Option<i32>, usize)>;
 /// A figure as listed: held on, its cost, its notes.
 type Plain = (bool, f32, &'static [(usize, i32)]);
 /// A figure: whether its first note is the last one held on, and each
@@ -265,7 +267,7 @@ impl<'a> Desk<'a> {
         }
         // (A half tone over a held fifth passes, and does not stand.)
         if (self.under.pedal).is_some_and(|q| (p - q).rem_euclid(12) == 1) {
-            own += 24.0 * w;
+            own += 70.0 * w;
         }
         let mut sour = 0.0;
         let mut there = 0u16;
@@ -593,10 +595,9 @@ impl Manner {
     }
 }
 
-/// A voice's part in a slot: silent, given, or free.
+/// A voice's part in a slot: given (a rest, it may be), or free.
 #[derive(Clone)]
 enum Part {
-    Silent,
     Given(Slot),
     Free(Manner),
 }
@@ -617,11 +618,6 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                 next.push(n);
             };
             match part {
-                Part::Silent => {
-                    tried.push((None, 2 * SLOT, false));
-                    let n = s.sing(desk, t, &[(None, 2 * SLOT, false)]);
-                    keep(n, usize::MAX, (begin, tried.len()));
-                }
                 Part::Given(notes) => {
                     tried.extend(notes);
                     keep(s.sing(desk, t, notes), usize::MAX, (begin, tried.len()));
@@ -984,8 +980,8 @@ impl Pen {
 }
 
 /// Slots of notes as one line: what is tied is one note.
-fn joined(slots: &[Slot]) -> Vec<(Option<i32>, usize)> {
-    let mut out: Vec<(Option<i32>, usize)> = Vec::new();
+fn joined(slots: &[Slot]) -> Sounds {
+    let mut out: Sounds = Vec::new();
     for (p, len, tied) in slots.iter().flatten() {
         match out.last_mut() {
             Some(last) if *tied || (p.is_none() && last.0.is_none()) => last.1 += len,
@@ -1126,7 +1122,7 @@ fn against(call: &Node, subject: &Node, chords: &Node, key: &Key, own: u64) -> R
     let own_key = (1..=7).fold(0u16, |k, d| k | 1 << key.pitch(d).rem_euclid(12));
     under.scale.fill(own_key);
     let sung = tune(subject)?;
-    let notes: Vec<(Option<i32>, usize)> = (sung.iter())
+    let notes: Sounds = (sung.iter())
         .map(|n| (n.0.map(|d| key.pitch(d)), n.1))
         .collect();
     let mut line = Line::silent(len);
@@ -1185,7 +1181,7 @@ struct Said {
     /// The first key set in it, as it is written, and that key.
     settings: Vec<Node>,
     key: Key,
-    notes: Vec<(Option<i32>, usize)>,
+    notes: Sounds,
 }
 
 fn said(node: &Node, here: &Here) -> R<Said> {
@@ -1296,8 +1292,8 @@ fn left_in(was: &Node, who: &str) -> [Option<i32>; 2] {
     let of = |n: &Node| n.word().and_then(named);
     let all = was.list().unwrap_or_default().iter();
     let left = all.filter(|n| n.head() == Some("left"));
-    let own = left.flat_map(|l| l.list().unwrap_or_default());
-    match own.filter(|n| n.head() == Some(who)).last().map(Node::list) {
+    let mut own = left.flat_map(|l| l.list().unwrap_or_default());
+    match own.rfind(|n| n.head() == Some(who)).map(Node::list) {
         Some(Some([_, now, was])) => [of(now), of(was)],
         _ => [None; 2],
     }
@@ -1305,7 +1301,7 @@ fn left_in(was: &Node, who: &str) -> [Option<i32>; 2] {
 
 /// What someone of the cast sings that is given: how it is said on the page,
 /// and its notes, in the octave it is written in.
-type Sings = (Node, Vec<(Option<i32>, usize)>);
+type Sings = (Node, Sounds);
 
 /// A scene of a song that writes itself, everyone in it at once. `(cast (alto
 /// subject) (treble counter) (tenor free) (bass rests))`: a phrase or a tune
@@ -1521,7 +1517,7 @@ fn freed(under: &Under, voices: &mut [Voice], figures: &[Figure], own: u64) {
 }
 
 /// Those notes that many steps up, and so much later; no longer than `most`.
-fn behind(of: &Said, by: i64, late: usize, most: usize) -> Vec<(Option<i32>, usize)> {
+fn behind(of: &Said, by: i64, late: usize, most: usize) -> Sounds {
     let step = |p: i32| match of.key.degree(p) {
         Some(d) => of.key.pitch(d + by),
         None => p,
@@ -1573,7 +1569,7 @@ fn chase(
     let sounds: Vec<i32> = line.on.iter().flatten().copied().collect();
     let middle = sounds.iter().sum::<i32>() / (sounds.len().max(1) as i32);
     let desk = Desk::new(&under, vec![&line], middle, vec![middle], true, 0);
-    let mut best: Option<(f32, Vec<(Option<i32>, usize)>)> = None;
+    let mut best: Option<(f32, Sounds)> = None;
     for late in [8, 16] {
         for by in -3..=3 {
             let notes = behind(&first, by, late, most);
