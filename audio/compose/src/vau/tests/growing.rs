@@ -324,10 +324,10 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
     let players: Vec<&str> = (players.list().unwrap().iter())
         .filter_map(Node::head)
         .collect();
-    // (Noise swept up or down is heard, and is no beat.)
+    // Sweeps and a deck playing a recorded tune need not leave any beats.
     let played = super::super::song("page", &p.page, shelf).unwrap();
-    let sweeps: Vec<_> = (played.music.events.iter())
-        .filter(|e| matches!(e.what, What::Sweep { .. }))
+    let sounds: Vec<_> = (played.music.events.iter())
+        .filter(|e| matches!(e.what, What::Sweep { .. } | What::Read(_)))
         .collect();
     // Count the span actually played, including short metres and a slowing close.
     let mut spans = played
@@ -348,11 +348,11 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
         }
         for who in players.iter().filter(|w| named.iter().any(|n| n == *w)) {
             let heard = |b: &Beat| b.who == *who && from <= b.at && b.at < to;
-            let swept = |e: &&Event| {
+            let sounded = |e: &&Event| {
                 let at = e.at.to_f64();
                 e.part.as_deref() == Some(*who) && from <= at && at < to
             };
-            if !p.beats.iter().any(heard) && !sweeps.iter().any(swept) {
+            if !p.beats.iter().any(heard) && !sounds.iter().any(sounded) {
                 return Some(format!("bar {}: {who} is silent to bar {to}", from + 1.0));
             }
         }
@@ -382,6 +382,25 @@ fn whoever_a_living_section_names_is_heard_in_it() {
     assert_eq!(nobody_is_named_and_silent(&sweeping), None);
     let said = nobody_is_named_and_silent(&with("(wind (rest 32))")).unwrap();
     assert!(said.contains("wind is silent"), "{said}");
+}
+
+#[test]
+fn a_deck_must_read_in_the_section_that_names_it() {
+    let tape = "(deck (loop (reel 120 0.2 (lead theme))))";
+    let page = WHOLE
+        .replace("(held pad)", "(held pad) (deck tape-deck)")
+        .replace(
+            "(lead (loop theme))",
+            &format!("(lead (loop theme)) {tape}"),
+        );
+    let playing = by_hand(page.clone());
+    assert_eq!(nobody_is_named_and_silent(&playing), None);
+    let idle = by_hand(page.replacen(tape, "(deck (rest 32))", 1));
+    assert!(
+        nobody_is_named_and_silent(&idle)
+            .unwrap()
+            .contains("deck is silent")
+    );
 }
 
 #[test]
@@ -693,6 +712,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
         Some(
             "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend",
         ) => plain,
+        Some("seq") if n.list().is_some_and(|l| l.len() == 2) => plain,
         Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
         Some(h) => player.split('|').any(|w| w == h),
         None => false,
@@ -700,6 +720,115 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     for x in n.list().unwrap_or_default() {
         calls(x, phrase, player, plain, out);
     }
+}
+
+/// Each flight quotes two bars, then spins its figure once per bar.
+/// Compare its first saying, not how far it travels or in which key.
+fn solo_figures(p: &Piece, meter: f64) -> Wrong {
+    let mut previous = None;
+    let mut solos = 0;
+    for v in p.versions.iter().filter(|v| v.phrase == "flight") {
+        let start = v.from + 2. * meter;
+        let mut figure: Vec<_> = p
+            .beats
+            .iter()
+            .filter_map(|b| {
+                if b.who == "solo"
+                    && (start..start + meter).contains(&b.at)
+                    && let Sound::Note(x) = b.what
+                {
+                    Some((((b.at - start) * 960.).round() as i64, x.round() as i32))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let at = || format!("bar {} L{}", (start / meter).round() + 1., v.by.0);
+        let Some(&(_, first)) = figure.first() else {
+            return Some(format!("{}: no solo figure", at()));
+        };
+        for (_, note) in &mut figure {
+            *note -= first;
+        }
+        if previous.as_ref() == Some(&figure) {
+            return Some(format!("{}: repeated solo figure", at()));
+        }
+        previous = Some(figure);
+        solos += 1;
+    }
+    (solos < 2).then(|| format!("only {solos} solo figures"))
+}
+
+#[test]
+fn moving_the_solo_up_an_octave_does_not_make_a_new_figure() {
+    let page = r#"(use "rewriting")
+    (phrase flight (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase passage (section 4 quiet (solo (loop (free flight)))))
+    (song t (bpm 120) (key d minor) (players (solo cello))
+      (rewrite flight turned-round) passage
+      (rewrite flight (lifted 7)) passage)"#;
+    assert!(
+        solo_figures(&by_hand(page.into()), 1.)
+            .unwrap()
+            .contains("repeated")
+    );
+    assert_eq!(
+        solo_figures(&by_hand(page.replace("(lifted 7)", "turned-round")), 1.),
+        None
+    );
+}
+
+/// After a whole ritornello, the concerto may repeat bars 1–2 and 7–8
+/// without the middle, then add its own cadence. Compare seated attacks,
+/// not the names of the edits. The last pair marks the end of the call.
+fn short_ritornello(home: &[(i64, i32)], close: &[(i64, i32)], bar: i64, key: i32) -> bool {
+    let Some((end, body)) = home.split_last() else {
+        return false;
+    };
+    let Some((_, notes)) = close.split_last() else {
+        return false;
+    };
+    if end.0 != 8 * bar || notes.is_empty() {
+        return false;
+    }
+    let kept = body.iter().filter_map(|&(t, pitch)| {
+        if t < 2 * bar {
+            Some((t, pitch))
+        } else if t >= 6 * bar {
+            Some((t - 4 * bar, pitch))
+        } else {
+            None
+        }
+    });
+    let boundary = notes.partition_point(|n| n.0 < 4 * bar);
+    kept.eq(notes[..boundary].iter().copied())
+        && (boundary == notes.len() || (notes.last().unwrap().1 - key).rem_euclid(12) == 0)
+}
+
+#[test]
+fn the_concerto_may_leave_out_the_middle_but_not_move_the_tail() {
+    let home = [
+        (0, 2),
+        (1, 4),
+        (2, 6),
+        (4, 9),
+        (6, 7),
+        (7, 2),
+        (8, i32::MIN),
+    ];
+    let mut close = [
+        (0, 2),
+        (1, 4),
+        (2, 7),
+        (3, 2),
+        (4, 9),
+        (5, 2),
+        (6, i32::MIN),
+    ];
+    assert!(short_ritornello(&home, &close, 1, 2));
+    close[2].1 += 7;
+    close[3].1 += 7;
+    assert!(!short_ritornello(&home, &close, 1, 2));
 }
 
 /// Follow both the written states (A B A C A is fine; A B A B isn't)
@@ -753,6 +882,12 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     {
         return Some(format!("{phrase} must come home once, at its last change"));
     }
+    let concerto =
+        phrase == "ritornello" && p.genre == "baroque" && p.page.contains("(style concerto)");
+    if concerto && let Some(fault) = solo_figures(p, song.meter.to_f64()) {
+        return Some(fault);
+    }
+    let required = if concerto { 1 } else { 2 };
     let entry = matches!(phrase, "subject" | "ritornello");
     let mut entering: BTreeSet<_> = first
         .get("order")
@@ -768,8 +903,8 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let mut span = 0.;
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
-    let handoff =
-        p.genre == "dungeon synth" && p.page.contains("(style procession)") && phrase == "theme";
+    let handoff = p.genre == "dungeon synth" && phrase == "theme" && player == "lead|second";
+    let mut first_singer = None;
     let mut coda = None;
     let mut back = false;
     let mut kit_until = 0.;
@@ -864,6 +999,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         if k == 0 && call.plain {
             if opening.is_none() {
                 opening = Some(notes);
+                first_singer = Some(who);
                 span = l.to - l.from;
             }
             continue;
@@ -878,7 +1014,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let completes =
             !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
         let handed_on = handoff
-            && who == "second"
+            && Some(who) != first_singer
             && notes.len() == home.len()
             && (notes[0].1 - home[0].1).abs() == 12
             && notes
@@ -886,7 +1022,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 .zip(home.iter())
                 .all(|(n, h)| n.1 - h.1 == notes[0].1 - home[0].1);
         if (notes == *home || completes || handed_on) && (phrase != "break" || seed_call) {
-            if l.from >= late && away.len() >= 2 {
+            if l.from >= late && away.len() >= required {
                 // An earlier refrain is not the last return. Only what
                 // follows the last complete statement has to be a coda.
                 coda = None;
@@ -900,6 +1036,17 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 }
             }
         } else if back && !(phrase == "break" && who == "deck" && l.from < kit_until) {
+            if concerto
+                && l.to >= song.music.len.0.to_f64() - 1e-6
+                && short_ritornello(
+                    home,
+                    &notes,
+                    (song.meter.to_f64() * 960.).round() as i64,
+                    song.key,
+                )
+            {
+                continue;
+            }
             // Only the final sounding note may turn to the tonic. It
             // replaces a note; it cannot be appended to a complete tune.
             let mut rest = home.iter();
@@ -920,7 +1067,10 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                     )
                 });
             }
-        } else if !seed_call && heard.insert(k) {
+        } else if !seed_call
+            && (!concerto || changes[k - 1].1.starts_with("(with (key "))
+            && heard.insert(k)
+        {
             away.insert(notes);
         }
     }
@@ -932,7 +1082,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             "{player} never says {phrase} plainly before it changes"
         ));
     }
-    if away.len() < 2 {
+    if away.len() < required {
         return Some(format!(
             "{phrase}: only {} different departures heard",
             away.len()
@@ -1047,7 +1197,22 @@ fn going_home_is_not_going_back_and_forth() {
         )
     };
     assert_eq!(march(handed_on.clone()), None);
-    assert!(march(handed_on.replace("(style procession)", "(style crypt)")).is_some());
+    let crypt = handed_on.replace("(style procession)", "(style crypt)");
+    assert_eq!(march(crypt.clone()), None);
+    assert!(march(crypt.replace("(second (loop", "(lead (loop")).is_some());
+    // The opening is sung by the second, not the lead in the next room.
+    let from_far = refrain
+        .replace("(song t", "(song t (style crypt)")
+        .replace(
+            "(players (lead cello))",
+            "(players (lead cello) (second cello))",
+        )
+        .replacen(
+            "verse\n      (rewrite",
+            "(section 8 open (second (far (seq (loop (low (free theme)))))))\n      (rewrite",
+            1,
+        );
+    assert_eq!(march(from_far), None);
     let fugue = refrain
         .replace("theme", "subject")
         .replace("lead", "treble");
@@ -1255,9 +1420,12 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
                 "riddim" => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            matches!(style, "mashcore" | "procession" | "atmospheric")
-                .then(|| more_than_one_chord(&p))
-                .flatten(),
+            matches!(
+                style,
+                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
+            )
+            .then(|| more_than_one_chord(&p))
+            .flatten(),
             (style == "riddim").then(|| contour(&p, "lead")).flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
             mostly_rewritten(&p),
@@ -1278,4 +1446,5 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
+    concerto: ("baroque", "concerto", "ritornello", "violins"),
 }
