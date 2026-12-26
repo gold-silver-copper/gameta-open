@@ -184,16 +184,18 @@
   (let maybe-climbs (pick '(f) '(f (scene build plain 5))))
   (let air '(scene relief plain ,(pick 4 9)))
   (let ends '(scene close ,(pick 'tape 'tape 'alone) 9))
+  (let hits '(scene ,other-one plain ,(pick 9 18 18)))
   '(scenes
     ,@(pick
       '(f ,opens (scene ride plain ,(pick 9 18)) ,@maybe-climbs (scene ,one-way plain 18) ,air
-          (scene ride plain 9) ,@maybe-climbs (scene ,other-one plain 18) (scene bridge back 9) ,@(pick '(f) '(f (scene relief plain 9))) ,climbs)
-      '(f ,opens (scene ride plain 9) ,climbs (scene ,one-way plain ,(pick 9 18)) (scene ride plain 9)
-          (scene ,other-one plain 18) ,air ,climbs (scene ,one-way plain 9) (scene bridge back 9) ,@(pick '(f) '(f (scene relief plain 9))) ,@maybe-climbs)
-      '(f (scene open cold 4) (scene ride plain 9) (scene ,one-way plain 9) ,air ,climbs (scene ,other-one plain 18)
+          (scene ride plain 9) ,@maybe-climbs ,hits (scene bridge back 9) ,@(pick '(f) '(f (scene relief plain ,(pick 4 9)))) ,climbs)
+      '(f ,opens (scene ride plain ,(pick 9 18)) ,climbs (scene ,one-way plain ,(pick 9 18)) (scene ride plain 9)
+          ,hits ,air ,climbs (scene ,one-way plain 9) (scene bridge back 9) ,@(pick '(f) '(f (scene relief plain 9))) ,@maybe-climbs)
+      '(f ,opens ,climbs (scene ,one-way plain ,(pick 9 18)) ,air ,@maybe-climbs ,hits
           (scene ride plain ,(pick 9 18)) (scene ,one-way plain 18) (scene bridge back ,(pick 9 18)) ,climbs)
-      '(f ,opens (scene ride plain 18) (scene ,one-way plain 18) (scene bridge back 9) ,climbs
-          (scene ,other-one plain 18) (scene ride plain 9) ,@maybe-climbs (scene ,one-way plain 9) ,air ,@maybe-climbs))
+      '(f ,opens (scene ride plain ,(pick 9 18)) (scene ,one-way plain 18) (scene bridge back 9) ,climbs
+          ,hits (scene ride plain 9) ,@maybe-climbs (scene ,one-way plain ,(pick 9 18)) ,air ,@maybe-climbs)
+      '(f ,opens (scene ride plain 9) ,hits ,air (scene ,one-way plain ,(pick 9 18)) (scene bridge back ,(pick 9 18)) ,climbs))
     (scene finale plain ,(pick 18 27)) ,ends))
 
 (op a-band (bpm) here
