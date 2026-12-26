@@ -84,8 +84,8 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (tune (1 8)))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (a-last-blow (held (seq (take 6 (loop way)) (tune (1 8)))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
+    (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
+          (a-last-blow (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.29) (over way) (held (leave 4 (till-home way (tune (1 4))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.26) (over way) (held (leave 4 (till-home way (tune (1 4)))))))
