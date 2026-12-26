@@ -733,12 +733,15 @@ struct Out {
     gone: Vec<f32>,
     sines: Vec<[f32; 4]>,
     lets: Lets,
+    /// How many of its taps are any, the latest ones.
+    long: usize,
 }
 crate::restore_fields!(Out {
     back,
     gone,
     sines,
-    lets
+    lets,
+    long
 });
 
 /// The bell as it is now: a mix of ways, and the mix it is moving to.
@@ -748,6 +751,8 @@ struct Bell {
     /// What it sends back and lets out now, and by the end of this move.
     now: [Vec<f32>; 2],
     to: [Vec<f32>; 2],
+    /// How many of those taps are any, now and by then.
+    long: [usize; 2],
     /// Samples of the move left (0: at rest), and where the hand and the
     /// mutes are.
     left: u32,
@@ -770,7 +775,8 @@ crate::restore_fields!(Bell {
     sines,
     own,
     lets,
-    own_lets
+    own_lets,
+    long
 });
 
 /// How much of each way a hand (0 out, 1 stopped; `own` where the player has
@@ -802,6 +808,7 @@ impl Bell {
     fn new(rate: f32, patch: &Patch, top: f32) -> Bell {
         // (As long as a mute's hollow body rings, or all but.)
         let taps = ((4.0 * patch.flare / C + 0.008) * rate) as usize + 64;
+        let short = ((3.0 * patch.flare / C + 0.004) * rate) as usize + 32;
         let (_, open) = bell(rate, &Way::new(*patch, Mute::Open, 0.0), taps);
         let ways: Vec<Out> = (0..WAYS)
             .map(|k| {
@@ -812,7 +819,14 @@ impl Bell {
                         (k % 2) as f32,
                     ),
                 };
-                let (mut back, mut gone) = bell(rate, &Way::new(*patch, mute, hand), taps);
+                // (An open bell is soon done; what is shut rings longer.)
+                let long = match mute == Mute::Open && hand < 0.3 {
+                    true => short.min(taps),
+                    false => taps,
+                };
+                let (mut back, mut gone) = bell(rate, &Way::new(*patch, mute, hand), long);
+                back.resize(taps, 0.0);
+                gone.resize(taps, 0.0);
                 let through = match mute {
                     Mute::Open => 0.0,
                     Mute::Straight | Mute::Cup => WALLS.0,
@@ -830,6 +844,7 @@ impl Bell {
                     gone,
                     sines,
                     lets,
+                    long,
                 }
             })
             .collect();
@@ -838,6 +853,7 @@ impl Bell {
             ways,
             now: [vec![0.0; taps], vec![0.0; taps]],
             to: [vec![0.0; taps], vec![0.0; taps]],
+            long: [taps, taps],
             left: 0,
             own_hand: patch.hand,
             at: [patch.hand, 0.0, 0.0, 0.0],
@@ -849,6 +865,7 @@ impl Bell {
         let mix = mixed(patch.hand, bell.at);
         bell.mix(&mix);
         bell.now.clone_from(&bell.to);
+        bell.long[0] = bell.long[1];
         sines_of(&bell.ways, &mix, &mut bell.sines);
         bell.own.clone_from(&bell.sines);
         bell.lets = lets_mixed(&bell.ways, &mix);
@@ -874,6 +891,8 @@ impl Bell {
         for to in &mut self.to {
             to.fill(0.0);
         }
+        let in_it = self.ways.iter().zip(mix).filter(|(_, s)| **s > 0.0);
+        self.long[1] = in_it.map(|(way, _)| way.long).max().unwrap_or(0);
         let [back, gone] = &mut self.to;
         if let Some(way) = self.ways.get(nearest(mix)) {
             back.copy_from_slice(&way.back);
@@ -895,6 +914,7 @@ impl Bell {
                 return false;
             }
             std::mem::swap(&mut self.now, &mut self.to);
+            self.long.swap(0, 1);
         }
         if to == self.at {
             return false;
@@ -912,12 +932,15 @@ impl Bell {
     /// What it makes of what has reached it: sent back (0) or let out (1).
     fn of(&self, reached: &[f32], which: usize) -> f32 {
         let [now, to] = [&self.now, &self.to].map(|x| x.get(which).map_or(&[][..], Vec::as_slice));
-        let here = dot(reached, now);
+        // (The latest `n` of each: before them there is nothing in the bell.)
+        let last = |x: &[f32], n: usize| dot(tail(reached, n), tail(x, n));
+        let [n, soon] = self.long;
+        let here = last(now, n);
         if self.left == 0 {
             return here;
         }
         let part = 1.0 - self.left as f32 / MOVE as f32;
-        here + (dot(reached, to) - here) * part
+        here + (last(to, soon) - here) * part
     }
 }
 
@@ -1015,6 +1038,11 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
         }
     }
     lanes.iter().sum::<f32>() + rest
+}
+
+/// The last `n` of `x`.
+fn tail(x: &[f32], n: usize) -> &[f32] {
+    x.get(x.len().saturating_sub(n)..).unwrap_or(&[])
 }
 
 /// `a` over `b`, as complex numbers.
