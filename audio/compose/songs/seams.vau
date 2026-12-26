@@ -131,11 +131,11 @@
 ; Nobody but those: a hole, or, if none of them plays, a stop with the hall in it.
 (op stop-short ('old 'new beats '...left) here '(only-left ,beats ,@(those-in old left 1 here)))
 ; ---- Over the line ----
-; What one of them, who goes, struck last goes on while everything under it
-; changes.
+; What the first of them who goes and sounds still struck last goes on while
+; everything under it changes.
 (op hinge ('old 'new beats '...who) here
   (let going (who-goes old new who here))
-  (if (count going) '(held-over ,beats ,(nth going 1)) '(par)))
+  (if (count going) '(held-over ,beats ,@going) '(par)))
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
@@ -228,16 +228,23 @@
 (op fitted-ways (ways old-cast new-cast) here
   (all-but-first (item-by-item (vau (way k all) there (if (= k 1) way (fitted-way way old-cast new-cast))) '(w first ,@ways))))
 (op all-but-first (l) here (if (< (count l) 2) '(,(called l)) (tail l)))
-(op fitted-way (way old-cast new-cast) here
-  (let how (called way))
+(op with-singers (way) here
+  (all-but-first (item-by-item (vau (w k all) there (if (< k (+ 2 (count way))) w (if (in-cast way w 1) '(none) w))) '(stop-short stop-short ,@way lead upper other))))
+; (Whoever has the tune ends it, whoever else stops; and it takes somebody new to
+; be there already.)
+(op fitted-way (asked old-cast new-cast) here
+  (let how (called asked))
+  (let way (if (is how 'stop-short) (with-singers asked) asked))
   (let two (+ (is how 'leans) (is how 'slides)))
   (let first-name (+ 2 two))
   (let who (item-by-item (vau (w k all) there
       (if (= k 1) w (if (< (- k 1) first-name) '(none) (if (can-go how w old-cast new-cast) w '(none))))) '(who first ,@way)))
-  (let one-only (+ (is how 'hinge) (is how 'upbeat) (is how 'calls) two (is how 'winds-down) (is how 'spins-back)))
+  (let one-only (+ (is how 'upbeat) (is how 'calls) two (is how 'winds-down) (is how 'spins-back)))
   (if (is how 'stop-short) (if (< (count who) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first who)) '(none))
-    (if (< (count who) 2) '(none)
+    (if (+ (< (count who) 2) (* (is how 'already) (nobody-new who old-cast 2))) '(none)
       '(,how ,(nth way 1) ,@(if two '(up ,(nth way 2)) '(up)) ,@(if one-only '(one ,(nth who 2)) (tail who))))))
+(op nobody-new (who old-cast k) here
+  (if (< (count who) k) 1 (if (in-cast old-cast (nth who k) 1) (nobody-new who old-cast (+ k 1)) 0)))
 (op can-go (how w old-cast new-cast) here
   (let was (in-cast old-cast w 1))
   (let is-now (in-cast new-cast w 1))

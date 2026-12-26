@@ -65,10 +65,10 @@
   (if (= nth-of (- all 1)) '(some (w (leans 4 5 keys held) (calls 4 lead)) (w (swells 4 held keys) (upbeat 2 lead other)) (w (leans 2 2 keys held) (stop-short 1 keys held lead)) (w (swells 4 low808 growl) (leans 4 5 keys held)) (w (calls 4 lead) (closing-in 2 hats)))
   (if (is to 'leaving) '(some (w (hinge 8 held keys)) (w (hinge 8 low808 growl) (stays-on 3 clap hats)) (w (lands 6 low808 growl kick) (hinge 4 other keys)))
   (if (is to 'dreaming) '(some (w (hinge 8 held keys) (stays-on 1 hats)) (w (lands 4 low808 growl kick)) (w (hinge 6 low808 growl) (hinge 4 keys other)) (w (swells 4 lead) (hinge 4 held keys)))
-  (if (is to 'climb) '(some (w (hinge 6 lead)) (w (hinge 6 held)) (w (hinge 4 low808) (swells 4 keys)) (w (stays-on 4 held)))
+  (if (is to 'climb) '(some (w (hinge 6 lead other held keys)) (w (hinge 6 held)) (w (hinge 4 low808) (swells 4 keys)) (w (stays-on 4 held)))
   (if (is from 'climb) '(some (w (swells 4 held lead)) (w (upbeat 2 lead other)) (w (leans 2 5 keys) (already 1 low808)) (w (stop-short 1 keys)) (w (calls 4 lead)) (w (swells 2 low808 growl) (stop-short 1/2 keys)))
   (if (is to 'alone) '(some (w (hinge 6 keys held)) (w (lands 4 kick clap) (hinge 4 lead other)) (w (stays-on 2 hats)))
-  (if (is from 'feint) '(some (w (swells 4 keys held)) (w (stop-short 1 lead)) (w (closing-in 2 hats) (hinge 4 lead)))
+  (if (is from 'feint) '(some (w (swells 4 keys held)) (w (stop-short 1 lead)) (w (closing-in 2 hats) (hinge 4 lead other held keys)))
   (if (is from 'drop) '(some (w (leans 2 5 held keys)) (w (closing-in 2 hats)) (w (stop-short 1/2 lead keys held)) (w (leans 2 2 keys held) (closing-in 2 hats)))
     '(some (w (swells 4 keys held)) (w (upbeat 2 other) (closing-in 2 hats)) (w (already 2 hats) (leans 2 5 keys held)) (w (swells 4 growl kick)) (w (closing-in 4 hats))))))))))))
 ; ---- The song ----
