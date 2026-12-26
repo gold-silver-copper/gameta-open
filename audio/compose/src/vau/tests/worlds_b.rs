@@ -4,28 +4,74 @@
 //! ~/code/notes/gameta-open/vau/better/worlds-a.md and worlds-b.md.
 
 use crate::pattern::time::Q;
+use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
 use crate::vau::{books, facts, play, song, tape};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
 
 const MINE: [&str; 5] = ["melodic", "mashcore", "lolicore", "neurofunk", "raggacore"];
 const ORIGINAL: &str = include_str!("../../../songs/worlds/original.vau");
 
+/// The nine contract words in the five groups shuffled together for the control.
+const GROUPS: [&[&str]; 5] = [
+    &["a-tempo"],
+    &["a-meter"],
+    &["a-key"],
+    &["form"],
+    &["themes", "a-band", "kit", "plays", "cut"],
+];
+
 #[derive(Clone, Copy)]
 enum Draw {
     World(&'static str),
+    /// Each group of words drawn from one of the five worlds by this number.
+    Mixed(u64),
     /// The book before there were worlds.
     Original,
+}
+
+fn op_name(n: &Node) -> Option<&str> {
+    (n.head() == Some("op")).then(|| n.list()?.get(1)?.word())?
+}
+
+/// A world assembled by shuffling the five contract-word groups across MINE.
+fn mixed(draw: u64) -> String {
+    let worlds: Vec<(&str, Vec<Node>)> = (books::WORLDS.iter())
+        .filter(|(w, _)| MINE.contains(w))
+        .map(|(w, text)| (*w, read(w, text).unwrap()))
+        .collect();
+    let contract: Vec<&str> = GROUPS.iter().flat_map(|g| g.iter().copied()).collect();
+    let mut out = Vec::new();
+    for (_, forms) in &worlds {
+        for f in forms {
+            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
+                out.push(f.to_string());
+            }
+        }
+    }
+    for (g, words) in GROUPS.iter().enumerate() {
+        let k = seed::mix(draw, g as u64) % worlds.len() as u64;
+        let (_, forms) = &worlds[k as usize];
+        for f in forms {
+            if op_name(f).is_some_and(|n| words.contains(&n)) {
+                out.push(f.to_string());
+            }
+        }
+    }
+    out.join("\n")
 }
 
 /// The shelf with the world forced to `d`.
 fn shelf_for(d: Draw) -> impl Fn(&str) -> Option<String> + Clone + 'static {
     move |name: &str| match (name, d) {
         ("worlds", Draw::World(w)) => Some(format!("(let dialect '{w})")),
+        ("worlds", Draw::Mixed(_)) => Some("(let dialect 'mixed)".into()),
         ("worlds", Draw::Original) => Some("(let dialect 'original)".into()),
+        ("world-mixed", Draw::Mixed(n)) => Some(mixed(n)),
         ("world-original", Draw::Original) => Some(ORIGINAL.into()),
         ("breakcore", Draw::Original) => books::shelf("breakcore").map(|t| {
             t.replace("(use \"scene\")\n", "")
@@ -37,7 +83,27 @@ fn shelf_for(d: Draw) -> impl Fn(&str) -> Option<String> + Clone + 'static {
 
 /// The page breakcore song `number` writes when its world is forced to `d`.
 fn written(d: Draw, number: u64) -> Result<String, String> {
-    books::written("breakcore", number, shelf_for(d))
+    let shelf = shelf_for(d);
+    let text = shelf("breakcore").ok_or("no breakcore")?;
+    let mut ev = Eval::new(Box::new(shelf));
+    ev.song.seed = seed::mix(seed::from_text("breakcore"), number);
+    ev.number = number;
+    ev.book = seed::from_text("breakcore");
+    let here = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    let told = |f: crate::vau::read::Fault| format!("{number}: {f}");
+    ev.learn(crate::vau::WORDS, &here).map_err(told)?;
+    ev.text("breakcore", &text, &here).map_err(told)?;
+    let call = read("breakcore", "(write)").map_err(told)?;
+    match ev.eval(&call[0], &here).map_err(told)? {
+        Value::Code(c) => {
+            let all = c.list().unwrap_or_default().iter().skip(1).cloned();
+            Ok(page(&crate::vau::metre::fitted(all.collect())))
+        }
+        other => Err(format!("{number}: wrote {}", other.kind())),
+    }
 }
 
 struct Played {
@@ -271,20 +337,6 @@ fn singable(t: &[(Q, Q, f32)]) -> Result<(), String> {
         .iter()
         .enumerate()
         .any(|(i, c)| cells[i + 1..].contains(c));
-    // (An idea of a bar said again at another step, by whoever sings in bars:
-    // the same steps in the same rhythm.)
-    let mut bars: BTreeMap<i64, Vec<&(Q, Q, f32)>> = BTreeMap::new();
-    for x in t {
-        bars.entry(x.0.floor()).or_default().push(x);
-    }
-    let ideas: Vec<String> = (bars.iter().filter(|b| b.1.len() > 1))
-        .map(|(k, b)| {
-            let of = |x: &&(Q, Q, f32)| (x.0.to_f64() - *k as f64, x.1.to_f64(), x.2 - b[0].2);
-            format!("{:?}", b.iter().map(of).collect::<Vec<_>>())
-        })
-        .collect();
-    let again = (ideas.iter().enumerate()).any(|(k, x)| ideas[k + 1..].contains(x));
-    let twice = twice || again;
     let peak = t.iter().map(|x| x.2).fold(f32::MIN, f32::max);
     let peaks = t.iter().filter(|x| x.2 == peak).count();
     let mut no = Vec::new();
@@ -358,20 +410,30 @@ fn phrase_text(page_text: &str, name: &str) -> String {
             t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some(name)
         })
         .map(ToString::to_string)
-        // (A tune said by the name of what it came from is that.)
-        .map(|t| match t.as_str() {
-            "(phrase theme motif)" => phrase_text(page_text, "motif"),
-            _ => t,
-        })
         .unwrap_or_default()
 }
 
-fn role_sequence(song: &play::Song) -> String {
-    let roles = song.music.events.iter().filter_map(|e| match &e.what {
-        What::Section { role, .. } => Some(role.to_string()),
-        _ => None,
-    });
-    roles.collect::<Vec<_>>().join("-")
+fn role_sequence(page_text: &str) -> String {
+    let Ok(trees) = read("page", page_text) else {
+        return String::new();
+    };
+    let Some(song_node) = trees.iter().find(|t| t.head() == Some("song")) else {
+        return String::new();
+    };
+    song_node
+        .list()
+        .unwrap_or_default()
+        .iter()
+        .filter(|n| n.head() == Some("section"))
+        .map(|s| {
+            s.list()
+                .unwrap_or_default()
+                .get(2)
+                .map(ToString::to_string)
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 fn theme_rhythm(page_text: &str) -> String {
@@ -379,13 +441,7 @@ fn theme_rhythm(page_text: &str) -> String {
         return String::new();
     };
     let Some(ph) = trees.iter().find(|t| {
-        let named = |w: &str| t.list().and_then(|l| l.get(1)?.word()) == Some(w);
-        t.head() == Some("phrase")
-            && named(if page_text.contains("(phrase motif ") {
-                "motif"
-            } else {
-                "theme"
-            })
+        t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some("theme")
     }) else {
         return String::new();
     };
@@ -436,15 +492,26 @@ fn max_share(items: &[String]) -> (usize, f64) {
     (counts.len(), top as f64 / items.len().max(1) as f64)
 }
 
-fn form_signature(song: &play::Song) -> String {
-    let parts = song.music.events.iter().filter_map(|e| match &e.what {
-        What::Section { role, .. } => {
-            let bars = e.len.to_f64() / song.meter.to_f64();
-            Some(format!("{bars:.0}:{role}"))
-        }
-        _ => None,
-    });
-    parts.collect::<Vec<_>>().join("|")
+fn form_signature(page_text: &str) -> String {
+    let Ok(trees) = read("page", page_text) else {
+        return String::new();
+    };
+    let Some(song_node) = trees.iter().find(|t| t.head() == Some("song")) else {
+        return String::new();
+    };
+    song_node
+        .list()
+        .unwrap_or_default()
+        .iter()
+        .filter(|n| n.head() == Some("section"))
+        .map(|s| {
+            let l = s.list().unwrap_or_default();
+            let bars = l.get(1).map(ToString::to_string).unwrap_or_default();
+            let role = l.get(2).map(ToString::to_string).unwrap_or_default();
+            format!("{bars}:{role}")
+        })
+        .collect::<Vec<_>>()
+        .join("|")
 }
 
 // ---- The marks --------------------------------------------------------------
@@ -529,22 +596,23 @@ fn marks() -> (Vec<String>, Vec<String>) {
             .collect();
         aside.push(format!("     {what} alone {:.3}", told_apart(&part).0));
     }
-    // (The control was songs made of the worlds' words, shuffled: a world that
-    // writes itself has none to give away. The same is asked of a world under
-    // two names, which is none that can be told apart.)
-    for (k, of) in &ours {
-        let twice: Vec<(usize, Vec<f64>)> = (of.played.iter().enumerate())
-            .map(|(n, p)| (n % 2, features(&p.song)))
-            .collect();
-        let (control, _) = told_apart(&twice);
-        check(
-            control <= 0.7,
-            format!(
-                "CONTROL {} from itself {control:.3} (chance 0.50)",
-                MINE[*k]
-            ),
-        );
+    let mut shuffled = Vec::new();
+    for (k, _) in MINE.iter().enumerate() {
+        for n in NUMBERS {
+            let draw = seed::mix(seed::from_text(MINE[k]), n);
+            if let Ok(p) = played(Draw::Mixed(draw), n) {
+                shuffled.push((k, features(&p.song)));
+            }
+        }
     }
+    let (control, _) = told_apart(&shuffled);
+    check(
+        control <= 0.35 && shuffled.len() == 200,
+        format!(
+            "CONTROL shuffled words told apart {control:.3} of {} songs",
+            shuffled.len()
+        ),
+    );
 
     // Q1: the tunes can be sung.
     for (k, of) in &ours {
@@ -631,8 +699,8 @@ fn marks() -> (Vec<String>, Vec<String>) {
             .iter()
             .map(|p| phrase_text(&p.page, "theme"))
             .collect();
-        let forms: Vec<String> = of.played.iter().map(|p| form_signature(&p.song)).collect();
-        let roles: Vec<String> = of.played.iter().map(|p| role_sequence(&p.song)).collect();
+        let forms: Vec<String> = of.played.iter().map(|p| form_signature(&p.page)).collect();
+        let roles: Vec<String> = of.played.iter().map(|p| role_sequence(&p.page)).collect();
         let drums: Vec<String> = of.played.iter().map(|p| drum_phrases(&p.page)).collect();
         let trhy: Vec<String> = of.played.iter().map(|p| theme_rhythm(&p.page)).collect();
         let bass: Vec<String> = of

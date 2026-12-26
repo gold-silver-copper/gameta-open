@@ -5,14 +5,14 @@
 //! any result was seen: ~/code/notes/gameta-open/vau/better/genres-a.md.
 
 use crate::pattern::time::Q;
-use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
-use crate::vau::read::{Node, page, read};
+use crate::vau::read::{Node, read};
 use crate::vau::{books, facts, play, song, tape};
 use std::collections::BTreeMap;
-use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
+
+mod thall;
 
 /// A genre: the book, its kinds, the phrase that is its tune, and the
 /// groups of a kind's words that are drawn together when they are shuffled.
@@ -38,6 +38,7 @@ const GENRES: [Genre; 4] = [
     Genre {
         book: "thall",
         kinds: &["void", "doom", "deathcore", "melodeath"],
+        // (A kind that writes itself calls its tune `theme`: see `thall_tune_of`.)
         tune: "line",
         old: Some(include_str!("genres_a/old-thall.vau")),
         groups: METAL_GROUPS,
@@ -90,6 +91,20 @@ fn kind_text(g: &Genre, kind: &str) -> String {
     books::shelf(&format!("{}-{kind}", g.book)).unwrap_or_default()
 }
 
+/// Whether a kind writes its songs wholly itself: then its words are no
+/// longer the others', and there is nothing to shuffle.
+fn thall_writes_itself(g: &Genre, kind: &str) -> bool {
+    kind_text(g, kind).contains("(op whole-song ")
+}
+
+/// The phrase that is a kind's tune.
+fn thall_tune_of(g: &Genre, kind: &str) -> &'static str {
+    match thall_writes_itself(g, kind) && g.tune == "line" {
+        true => "theme",
+        false => g.tune,
+    }
+}
+
 /// A kind made of the others' words.
 fn mixed(g: &'static Genre, draw: u64) -> String {
     let kinds: Vec<Vec<Node>> = (g.kinds.iter())
@@ -135,33 +150,7 @@ fn shelf_for(g: &'static Genre, d: Draw) -> impl Fn(&str) -> Option<String> + Cl
 
 /// The page song `number` is when its kind is drawn so.
 fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
-    let shelf = shelf_for(g, d);
-    let text = shelf(g.book).ok_or("no book")?;
-    let genre = g.book.replace('-', " ");
-    let mut ev = Eval::new(Box::new(shelf));
-    ev.song.seed = seed::mix(seed::from_text(&genre), number);
-    ev.number = number;
-    ev.book = seed::from_text(&genre);
-    let here = Here {
-        names: Rc::new(Names::default()),
-        world: Rc::new(World::default()),
-    };
-    let told = |f: crate::vau::read::Fault| format!("{number}: {f}");
-    ev.learn(crate::vau::WORDS, &here).map_err(told)?;
-    ev.text(g.book, &text, &here).map_err(told)?;
-    let call = read(g.book, "(write)").map_err(told)?;
-    match ev.eval(&call[0], &here).map_err(told)? {
-        Value::Code(c) => {
-            let all = c
-                .list()
-                .unwrap_or_default()
-                .iter()
-                .skip(1)
-                .map(|n| books::hired(n, &[]));
-            Ok(page(&crate::vau::metre::fitted(all.collect())))
-        }
-        other => Err(format!("{number}: wrote {}", other.kind())),
-    }
+    books::written(&g.book.replace('-', " "), number, shelf_for(g, d))
 }
 
 struct Played {
@@ -774,7 +763,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
             .unwrap_or_default()
     });
     let rhythms = all.iter().map(|p| {
-        let t = alone(p, g, d, g.tune).unwrap_or_default();
+        let t = alone(p, g, d, thall_tune_of(g, kind)).unwrap_or_default();
         let l: Vec<String> = t
             .iter()
             .map(|x| format!("{}", x.1.to_f64() * 4.0))
@@ -782,7 +771,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
         l.join(" ")
     });
     let tunes = all.iter().map(|p| {
-        let t = alone(p, g, d, g.tune).unwrap_or_default();
+        let t = alone(p, g, d, thall_tune_of(g, kind)).unwrap_or_default();
         let l: Vec<String> = t
             .windows(2)
             .map(|x| format!("{}", x[1].2 - x[0].2))
@@ -862,7 +851,16 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
         );
         let mut shuffled = Vec::new();
         let mut refused = 0;
-        for (k, kind) in g.kinds.iter().enumerate() {
+        // (Of kinds that write themselves the songs change names instead:
+        // what tells them apart must not tell those.)
+        let own = g.kinds.iter().any(|k| thall_writes_itself(g, k));
+        if own {
+            for (i, (_, row)) in rows.iter().enumerate() {
+                let any = seed::mix(seed::from_text(g.book), i as u64) % g.kinds.len() as u64;
+                shuffled.push((any as usize, row.clone()));
+            }
+        }
+        for (k, kind) in g.kinds.iter().enumerate().filter(|_| !own) {
             for n in NUMBERS {
                 let draw = seed::mix(seed::from_text(kind), n);
                 match played(g, Draw::Mixed(draw), n) {
@@ -894,7 +892,7 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             continue;
         }
         let fails: Vec<String> = (of.played.iter())
-            .filter_map(|p| match alone(p, g, d, g.tune) {
+            .filter_map(|p| match alone(p, g, d, thall_tune_of(g, kind)) {
                 Some(t) => singable(&t).err(),
                 None => Some("no tune".into()),
             })
