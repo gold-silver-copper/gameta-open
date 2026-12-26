@@ -305,7 +305,26 @@ impl Heard {
         for line in [tune_of(self), commonest(&lines.concat())] {
             all.extend(line.map(|(_, t)| of(sung(&t))));
         }
-        (all.iter().any(|x| x.0), all.iter().any(|x| x.1))
+        let home = all.iter().any(|x| x.1) || self.ends_on_a_cadence(&lines);
+        (all.iter().any(|x| x.0), home)
+    }
+
+    /// Whether its last scene is home but for a last bar or more on the tonic,
+    /// which is how a song ends and not where it goes; and its tune (`lines`
+    /// are what is sung in each scene) has come back since it was away.
+    fn ends_on_a_cadence(&self, lines: &[Vec<(String, Tune)>]) -> bool {
+        let home = self.home();
+        let away = |c: &[i32]| c.iter().zip(&home).any(|(a, b)| a != b);
+        let chords: Vec<Vec<i32>> = self.scenes.iter().map(|s| self.chords(s)).collect();
+        let (Some((end, before)), Some((_, tune))) = (chords.split_last(), tune_of(self)) else {
+            return false;
+        };
+        let left = end.iter().rposition(|d| *d != 1).map_or(0, |k| k + 1);
+        let Some(last) = before.iter().rposition(|c| away(c)) else {
+            return false;
+        };
+        let said = |all: &Vec<(String, Tune)>| all.iter().any(|(_, l)| likeness(&tune, l) >= 0.5);
+        left < end.len() && !away(&end[..left]) && lines[last + 1..].iter().any(said)
     }
 }
 
@@ -604,6 +623,34 @@ fn whether_a_song_goes_anywhere_is_heard() {
         let back = "(rewrite theme as-written) (over way) (lead (loop (free theme)))";
         let back = small(BAND, &(tune(home) + &tune(&away) + &tune(back)));
         assert_eq!(back.goes(), (true, true), "{away}");
+    }
+    // A last bar on the tonic is an end, if the tune is back as well.
+    let cadence = "(over (seq (take 7 (loop way)) (chords (1 1))))";
+    let there = tune(home) + &tune(&format!("{over} (lead (loop (free theme)))"));
+    let ended = small(
+        BAND,
+        &(there.clone() + &tune(&format!("{cadence} (lead (loop (free theme)))"))),
+    );
+    assert_eq!(ended.goes(), (true, true));
+    // One that wanders off and strikes the tonic in its last bar has gone; and
+    // so has one whose chords come home to another tune.
+    let strikes = "(over (chords (4 4) (2 3) (1 1))) (lead (loop (free theme)))";
+    assert_eq!(
+        small(BAND, &(tune(home) + &tune(strikes))).goes(),
+        (true, false)
+    );
+    let other = format!("(rewrite theme (moved 2) mirrored) {cadence} (lead (loop (free theme)))");
+    assert_eq!(small(BAND, &(there + &tune(&other))).goes(), (true, false));
+    // Nor is one home whose tune was sung only before it left, or while it was
+    // away, however well its chords end.
+    let nobody_sings = tune(&format!("{cadence} (drums (loop stomp)) (sub (loop riff))"));
+    let away_unsung = tune(&format!("{over} (drums (loop stomp)) (sub (loop riff))"));
+    for left in [
+        away_unsung,
+        tune(&format!("{over} (lead (loop (free theme)))")),
+    ] {
+        let long_ago = small(BAND, &(tune(home) + &left + &nobody_sings));
+        assert_eq!(long_ago.goes(), (true, false), "{left}");
     }
     let ends = small(BAND, &tune(over));
     assert_eq!((places(&ends), ends_away(&ends)), ((2, false), true));
