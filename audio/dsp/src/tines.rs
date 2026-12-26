@@ -211,8 +211,8 @@ const PUSH: f32 = 0.35;
 /// How loud a chord is where it meets the bend (squared).
 const LOUD: f32 = 0.02;
 /// A key's knock on its bed (level, Hz, seconds) and a damper's landing.
-const KNOCK: (f32, f32, f32) = (0.010, 95.0, 0.03);
-const LANDS: (f32, f32) = (0.004, 0.018);
+const KNOCK: (f32, f32, f32) = (0.035, 95.0, 0.03);
+const LANDS: (f32, f32) = (0.014, 0.018);
 /// Seconds a staccato key is held.
 const SHORT: f64 = 0.06;
 /// A mode under this (m/s, squared, at the tip) is still.
@@ -416,6 +416,9 @@ pub struct Tines {
     pedal: f64,
     /// What evens the keys, as the pickups stand now: a gain a key.
     even: Vec<f64>,
+    /// What each is on its way to, and how aged it is heard.
+    level: Vec<f64>,
+    aged: f64,
     keep: f64,
     tilt: f32,
     /// The setup as it is heard (glides to what is asked).
@@ -450,6 +453,8 @@ impl Tines {
         let mut tines = Tines {
             rate,
             even: vec![1.0; keys.len()],
+            level: vec![1.0; keys.len()],
+            aged: f64::from(setup.age),
             keys,
             setup,
             pedal: 0.0,
@@ -475,6 +480,7 @@ impl Tines {
             silent: true,
         };
         tines.level_keys();
+        tines.even.clone_from(&tines.level);
         tines
     }
 
@@ -518,7 +524,7 @@ impl Tines {
     /// wherever the pickups stand (as a technician sets them).
     fn level_keys(&mut self) {
         let (close, voicing) = (f64::from(self.setup.close), f64::from(self.setup.voicing));
-        for (even, key) in self.even.iter_mut().zip(&self.keys) {
+        for (even, key) in self.level.iter_mut().zip(&self.keys) {
             let swing = 0.7 * along(&REACH, key.note) * close;
             let rest = key.rests(voicing, f64::from(self.setup.age));
             let (mut sum, mut was) = (0.0, field(-rest));
@@ -646,8 +652,11 @@ impl Tines {
         self.voicing += self.glide * (f64::from(self.setup.voicing) - self.voicing);
         self.push += self.glide as f32 * (self.pushed - self.push);
         let (mut out, mut any) = (0.0f64, false);
-        let age = f64::from(self.setup.age);
-        for (key, even) in self.keys.iter_mut().zip(&self.even) {
+        self.aged += self.glide * (f64::from(self.setup.age) - self.aged);
+        let age = self.aged;
+        let levels = self.even.iter_mut().zip(&self.level);
+        for (key, (even, to)) in self.keys.iter_mut().zip(levels) {
+            *even += self.glide * (to - *even);
             if !key.live {
                 continue;
             }
@@ -660,7 +669,7 @@ impl Tines {
                 }
             }
             let rest = key.rests(self.voicing, age);
-            out += even * key.run(self.rate, self.close, rest, self.keep, self.tilt);
+            out += *even * key.run(self.rate, self.close, rest, self.keep, self.tilt);
         }
         let mut y = (GAIN * out) as f32;
         // The keys' knock and the dampers landing.
@@ -938,6 +947,8 @@ crate::restore_fields!(Tines {
     keys,
     pedal,
     even,
+    level,
+    aged,
     keep,
     tilt,
     close,
