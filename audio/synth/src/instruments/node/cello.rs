@@ -91,7 +91,7 @@ pub const VIOLIN: CelloPreset = CelloPreset {
     kind: Role::Lead,
     says: "the highest bowed string: it sings, vibrato on held notes",
     size: &Size::VIOLIN,
-    gain: 100.0,
+    gain: 85.0,
     habit: Habit::PLAIN,
 };
 pub const VIOLA: CelloPreset = CelloPreset {
@@ -99,7 +99,7 @@ pub const VIOLA: CelloPreset = CelloPreset {
     kind: Role::Lead,
     says: "a bigger violin a fifth lower: warm, dark, a little nasal",
     size: &Size::VIOLA,
-    gain: 30.0,
+    gain: 37.0,
     habit: Habit::PLAIN,
 };
 pub const CELLO: CelloPreset = CelloPreset {
@@ -107,7 +107,7 @@ pub const CELLO: CelloPreset = CelloPreset {
     kind: Role::Lead,
     says: "a big bowed string held between the knees: warm and low",
     size: &Size::CELLO,
-    gain: 35.0,
+    gain: 27.0,
     habit: Habit::PLAIN,
 };
 pub const BASS: CelloPreset = CelloPreset {
