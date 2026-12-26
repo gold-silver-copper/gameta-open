@@ -234,7 +234,7 @@
         '(s (section 4 open ,(about 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(an-edge held)))
         '(s (section 4 open ,(about 0.4) (over way) (guitars (far (loop riff))) (lead (loop (free theme)))) (section 4 rise ,(about 0.57) (over way) (guitars (loop riff)) (drums (far (loop stomp))) ,@(an-edge drums)))
         '(s (section 4 open ,(about 0.27) (over way) (lead (loop (far (free theme))))))
-        '(s (section 4 open ,(about 0.55) (over way) (guitars (loop riff)) (drums (loop stomp)) (lead (loop (free theme))))))
+        '(s (section 4 open ,(about 0.67) (over way) (guitars (loop riff)) (drums (loop stomp)) (lead (loop (free theme))))))
       hit
       (rewrite picking (said-twice ,(pick 1 2)))
       (rewrite theme ,(a-new-end))
