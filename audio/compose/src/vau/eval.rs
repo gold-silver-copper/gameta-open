@@ -47,6 +47,8 @@ pub struct World {
     pub bars: Q,
     pub now: Q,
     pub pass: i64,
+    /// How far a song that goes on `until` it is long enough has got (0..1).
+    pub along: f64,
     /// What kind of section this is, how many of the kind there have been
     /// (this one among them), and what kind comes after it, if one does.
     pub role: Rc<str>,
@@ -77,6 +79,7 @@ impl Default for World {
             bars: Q::BAR,
             now: Q::ZERO,
             pass: 0,
+            along: 0.0,
             role: "".into(),
             round: 0,
             next: "".into(),
@@ -255,6 +258,19 @@ pub struct Section {
     pub read_off: Vec<(Rc<Music>, Rc<str>, Rc<str>)>,
 }
 
+impl Section {
+    pub fn of(lines: &[Node], place: &Here) -> Self {
+        Self {
+            lines: lines.to_vec(),
+            place: place.clone(),
+            heard: BTreeMap::new(),
+            asked: Vec::new(),
+            windows: Vec::new(),
+            read_off: Vec::new(),
+        }
+    }
+}
+
 /// Finds the text a `(use "name")` names.
 pub type Books = Box<dyn Fn(&str) -> Option<String>>;
 
@@ -284,6 +300,8 @@ pub struct Eval {
     pub aside: Vec<Vec<Told>>,
     /// The section being played: its lines, for whoever listens to another.
     pub section: Option<Section>,
+    /// What was rewritten since the last section: told with the next.
+    pub between: Vec<Told>,
     /// Which of its book's songs is being written.
     pub number: u64,
     /// Which book is writing: no two draw alike.
@@ -332,6 +350,7 @@ impl Eval {
             said: Vec::new(),
             aside: Vec::new(),
             section: None,
+            between: Vec::new(),
             number: 0,
             book: 0,
             hired: Vec::new(),
@@ -579,7 +598,7 @@ impl Eval {
     /// `n` as the song's next version of something: laid out as a page is,
     /// each of its expressions where it stands in that text, and the text.
     pub fn version(&self, n: &Node) -> R<(Node, String)> {
-        let file = format!("{}{VERSION}{}", self.page, self.song.versions.len());
+        let file = version_file(&self.page, self.song.versions.len());
         let text = super::read::page(std::slice::from_ref(n));
         let text = text.trim_end();
         let laid = read(&file, text)?;
@@ -662,6 +681,11 @@ impl Eval {
 
 /// Between a page's name and the number of a version of one of its phrases.
 const VERSION: char = '~';
+
+/// The file the k-th version of a page's phrases stands in.
+pub fn version_file(page: &str, k: usize) -> String {
+    format!("{page}{VERSION}{k}")
+}
 
 /// The version a place is in, if it is not on the page itself.
 pub fn version_of(at: &At) -> Option<usize> {
