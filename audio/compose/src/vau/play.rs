@@ -3338,6 +3338,24 @@ fn drummed(
     seed: u64,
     live: Option<(Q, &SlamLocks)>,
 ) -> Result<Drummed, Refused> {
+    use std::hash::{Hash, Hasher};
+    use std::io::Write;
+    let mut output = std::io::BufWriter::new(
+        std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open("drums.txt")
+            .unwrap(),
+    );
+    macro_rules! dump{($($t:tt)*)=>{writeln!(output,$($t)*).unwrap()}}
+    let mut sig = std::collections::hash_map::DefaultHasher::new();
+    dump!(
+        "KIT {} {} {} {}",
+        p.name,
+        clock.bpm,
+        live.is_some(),
+        p.sits_at_a_kit()
+    );
     let mut notes = Vec::new();
     let mut marks = Vec::new();
     if let Some(drummer) = p.drummer(seed) {
@@ -3403,6 +3421,17 @@ fn drummed(
         let snares = written.iter().any(|s| snare(s.piece));
         let empty = BTreeSet::new();
         let anchors = live.map_or(&empty, |(_, locks)| &locks.all);
+        dump!("DOUBLE {}", drummer.double);
+        for (i, s) in written.iter().enumerate() {
+            if matches!(s.piece, Drum::Kick | Drum::OpenHat | Drum::Hat) {
+                dump!(
+                    "W {i} {:?} {} {}",
+                    s.piece,
+                    s.step,
+                    clock.at(s.step, s.late)
+                );
+            }
+        }
         let perf = drummer.perform_in(&written, clock, bar, anchors);
         let kept: Vec<bool> = perf
             .played
@@ -3567,6 +3596,24 @@ fn drummed(
                     glide: None,
                 },
             });
+            format!(
+                "{:?} {} {} {}",
+                h.piece,
+                at.to_f64(),
+                h.loud.clamp(0., 1.),
+                own
+            )
+            .hash(&mut sig);
+            if matches!(h.piece, Drum::Kick | Drum::OpenHat | Drum::Hat) {
+                dump!(
+                    "P {} {:?} {} {} {}",
+                    h.from.unwrap_or(usize::MAX),
+                    h.piece,
+                    at.to_f64(),
+                    h.limb == drummer.limb(true, false),
+                    h.rebound
+                );
+            }
             marks.push((at, mark(h.piece)));
         }
     } else {
@@ -3579,6 +3626,11 @@ fn drummed(
                 _ => None,
             })
             .collect();
+        for (at, drum, _, _, _) in &hits {
+            if *drum == Drum::Kick {
+                dump!("M {}", at.to_f64());
+            }
+        }
         hits.sort_by_key(|h| h.0);
         // On a live drum machine, `behind(loose)` must not push a kick off
         // the beat at a section entrance or band slam (where sub, wub, and
@@ -3644,9 +3696,14 @@ fn drummed(
                     glide: None,
                 },
             });
+            format!("{:?} {} {} {}", drum, at.to_f64(), vel, tune).hash(&mut sig);
+            if drum == Drum::Kick {
+                dump!("K {}", at.to_f64());
+            }
             marks.push((at, mark(drum)));
         }
     }
+    dump!("SIG {} {}", sig.finish(), notes.len());
     let voice = Voiced {
         recipe: Kit::new(kit).seed(seed as u32 | 1),
         notes,
