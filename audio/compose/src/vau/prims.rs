@@ -135,7 +135,7 @@ const PRIMS: &[(&str, Prim)] = &[
         };
         let same = match (ev.eval(a, h)?, ev.eval(b, h)?) {
             // (As they are written, wherever that is.)
-            (Value::Code(a), Value::Code(b)) => a.form == b.form || a.to_string() == b.to_string(),
+            (Value::Code(a), Value::Code(b)) => same(&a, &b),
             (Value::Num(a), Value::Num(b)) => a == b,
             (Value::Text(a), Value::Text(b)) => a == b,
             // (A text taken from what is written is one.)
@@ -3333,6 +3333,15 @@ pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) ->
 
 pub(super) fn size(n: &Node) -> u64 {
     1 + n.list().map_or(0, |l| l.iter().map(size).sum())
+}
+
+/// Whether two expressions are one, wherever they stand. (The word `5` is not
+/// the number: a note's own word tells it from a degree.)
+fn same(a: &Node, b: &Node) -> bool {
+    match (a.list(), b.list()) {
+        (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
+        _ => a.form == b.form,
+    }
 }
 
 /// `(past theme)`: all that a phrase of the page has been, the first thing
