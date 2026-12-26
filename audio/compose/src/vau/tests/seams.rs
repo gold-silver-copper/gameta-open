@@ -541,6 +541,18 @@ macro_rules! joined {
             }
 
             #[test]
+            fn its_songs_are_played() {
+                let refused: Vec<String> = (pages($genre, $style, 40).iter())
+                    .filter_map(|(n, text)| {
+                        let song = song("page", text, shelf).map_err(|e| e.to_string());
+                        let played = song.and_then(|s| play::score(&s).map_err(|e| e.0));
+                        played.err().map(|e| format!("{n}: {e}"))
+                    })
+                    .collect();
+                assert!(refused.is_empty(), "{refused:#?}");
+            }
+
+            #[test]
             fn its_seams_are_heard_where_they_stand() {
                 for (n, text) in pages($genre, $style, 6) {
                     assert_eq!(each_is_heard(&text), Ok(()), "{n}\n{text}");
