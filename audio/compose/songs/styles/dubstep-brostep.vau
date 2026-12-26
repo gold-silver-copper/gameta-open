@@ -61,7 +61,7 @@
   (pick '(l (held (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums sub held))
         '(l (held (loop (low way))) (out 2 drums sub))
         '(l (keys (loop (arp 1/2 way))) (wind (last 4 (rise 4))) (out 2 drums sub keys))
-        '(l (at 4 (lead (loop (far (free theme))))) (out 2 drums sub))
+        '(l (lead (last 1/2 (far (free theme)))) (out 2 drums sub))
         '(l (held (loop (low way))) (wind (last 4 (rise 4))) (breath 2))))
 (op an-opening () here
   (pick '(section 8 open ,(nearly 0.34) (over way) (lead (loop (free theme))))
@@ -104,7 +104,7 @@
   (let second-tune (done-to to-there the-tune))
   (let second-turn (a-turn-for 'four-of second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
   (let second-chords (if (= second-turn 0) first-chords (chords-by 'four-of second-tune second-turn)))
-  (let and-on (pick '(climbing 1) '(climbing -1) '(then mirrored (climbing -1))))
+  (let and-on (one-that-moves (pick '(l (climbing 1) (climbing -1) (then mirrored (climbing -1))) '(l (climbing -1) (then mirrored (climbing -1)) (climbing 1)) '(l (then mirrored (climbing -1)) (climbing 1) (climbing -1))) 1 second-tune '(past ,the-tune ,second-tune)))
   (let third-turn (a-turn-for 'four-of (done-to and-on second-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
   (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn)))
   (let further '(l (rewrite theme ,and-on) ,@(follow-by 'four-of third-turn)))
