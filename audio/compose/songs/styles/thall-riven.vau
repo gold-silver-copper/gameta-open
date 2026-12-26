@@ -115,12 +115,13 @@
   (if (is kind 'heavy) all-in
   (if (is kind 'sung) '(l ,@all-in (held (loop (low way))) (lead (loop (free line))))
   (if (is kind 'void) '(l (bass (loop drone)) (sub (loop drone)) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (far (free line)))))
+  (if (is kind 'thin) '(l (sub (loop drone)) (held (loop way)) (lead (loop (far (free line)))))
   (if (is kind 'climb) '(l (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop way)) (keys (loop (arp 1/4 way))))
   (if (is kind 'bare) '(l (guitars (loud -3 (loop wall))) (keys (loop (arp 1/2 way))) (held (loop (low way))))
   (if (is kind 'close) '(l (guitars (loud -3 (loop wall))) (keys (loop (arp 1/2 way))) (held (loop (low way))) (lead (loop (far (free line)))))
   (if (is kind 'risen) '(l ,@all-in (held (loop (low way))) (keys (loop (arp 1/4 way))) (lead (loop (free line))))
   (if (is kind 'ruin) '(l ,@all-in (lead (loop (far (free line)))))
-    '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way)))))))))))))))
+    '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))))))))))))))
 ; `becoming`: what is rewritten before it is played, or while it is.
 (op scene (kind role hot bars becoming) here
   '(section ,bars ,role ,hot (over way) ,@becoming ,@(riven-plays kind)))
@@ -145,11 +146,12 @@
   '(all ,@(pick '(all ,(scene 'alone 'open 0.36 4 '(e))) '(all ,(scene 'void 'open 0.31 4 '(e)))
                 '(all ,(scene 'bare 'open 0.41 4 '(e))) '(all))
         ,(scene (pick 'heavy 'sung) 'full 0.86 8 (first-hole))))
-(op calm (long) here (scene 'void 'still 0.3 long '(e)))
+; (With the keys and the low end, or with next to nobody.)
+(op calm (long) here (scene (pick 'void 'void 'thin) 'still 0.3 long '(e)))
 (op climb-to () here (scene 'climb 'rise 0.62 4 '(e ,@(crack) ,(an-edge))))
 ; Up the neck, and there again.
 (op up-there (up) here (scene 'sung 'full 0.91 8 '(e ,@(both-up up) (at 5 (rewrite riff rule)))))
-(op home-hard (up) here (scene 'sung 'full 0.92 4 '(e ,@(both-home up) ,@(worse-now))))
+(op home-hard (up) here (scene (pick 'heavy 'sung) 'full 0.92 4 '(e ,@(both-home up) ,@(worse-now))))
 (op home-close (up) here (scene 'close 'quiet 0.46 4 '(e ,@(both-home up) ,@(crack))))
 ; A first breakdown, which is not yet the end of it; the one that is; and that
 ; without what leads into it.
@@ -187,7 +189,7 @@
         ,(last-fall 0.97 '(e (rewrite rule ,(the-worst)))) ,@(comes-home)))
 ; The tune is there before the riff, which comes from far off and lands.
 (op way-tune (quick up still-long) here
-  '(all ,(scene 'void 'open 0.29 (pick 4 8) '(e)) ,(scene 'climb 'rise 0.6 4 '(e ,(an-edge)))
+  '(all ,(scene 'void 'open 0.29 4 '(e)) ,(scene 'climb 'rise 0.6 4 '(e ,(an-edge)))
         ,(scene (pick 'heavy 'sung) 'full 0.86 8 (first-hole)) ,(scene (pick 'sung 'heavy) 'full 0.88 4 (crack))
         ,(up-there up) ,(calm still-long) ,(home-hard up)
         ,@(ruined 0.97) ,@(comes-home)))
