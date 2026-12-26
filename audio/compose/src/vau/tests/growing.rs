@@ -581,14 +581,21 @@ fn mostly_rewritten(p: &Piece) -> Wrong {
         .then(|| format!("after 1:00 {either}/{total} rewritten ({by} directly, {line} by line)"))
 }
 
+#[derive(Clone, Copy)]
+struct Call {
+    plain: bool,
+    first_break: bool,
+}
+
 /// The calls of a phrase (including in scenes rewritten at play time).
 /// Looking at the call rather than the scene lets us follow, for example,
 /// the subject passed between players in a rewritten weave.
-fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(u32, u32), bool>) {
+fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(u32, u32), Call>) {
     let site = (n.at.line, n.at.col);
     let arg = |k: usize| n.list()?.get(k)?.word();
-    if n.word() == Some(phrase) || (phrase == "break" && n.word() == Some("first-break")) {
-        out.insert(site, plain);
+    let first_break = phrase == "break" && n.word() == Some("first-break");
+    if n.word() == Some(phrase) || first_break {
+        out.insert(site, Call { plain, first_break });
     }
     // These words read SOURCE rather than evaluating their argument. Their
     // own light is the span of the music actually given to the player.
@@ -596,13 +603,25 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
         ("riff", Some("bass-of" | "on-roots"))
             if n.list().and_then(|l| l.last()).and_then(Node::word) == Some(phrase) =>
         {
-            out.insert(site, plain);
+            out.insert(
+                site,
+                Call {
+                    plain,
+                    first_break: false,
+                },
+            );
             return;
         }
         ("theme", Some("spliced")) | ("break", Some("only-cut" | "by-turns"))
             if arg(1) == Some(phrase) || arg(2) == Some(phrase) =>
         {
-            out.insert(site, false);
+            out.insert(
+                site,
+                Call {
+                    plain: false,
+                    first_break: false,
+                },
+            );
             return;
         }
         _ => (),
@@ -676,6 +695,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
     let mut back = false;
+    let mut kit_until = 0.;
     for l in &p.lit {
         let Some(who) = l
             .who
@@ -684,17 +704,17 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         else {
             continue;
         };
-        let Some(plain) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
+        let Some(call) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
             continue;
         };
         let start = p.beats.partition_point(|b| b.at < l.from);
-        // Compare the break as rhythm, counting the cut deck over the kit,
-        // never the bass that reads its pattern. A tune compares pitches.
+        // The cut deck and the uncut kit may be heard together. Follow each
+        // player's strokes separately: one does not replace the other.
         let mut notes: Vec<_> = p.beats[start..]
             .iter()
             .take_while(|b| b.at < l.to)
             .filter_map(|b| {
-                if phrase == "break" && player.split('|').any(|w| w == b.who) {
+                if phrase == "break" && b.who == who {
                     let stroke = match b.what {
                         Sound::Kick => 0,
                         Sound::Snare => 1,
@@ -730,29 +750,48 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             notes.push((((l.to - l.from) * 960.).round() as i64, i32::MIN));
         }
         let k = changes.partition_point(|(at, _)| *at <= l.from);
-        if k == 0 && *plain {
+        if k == 0 && call.plain {
             opening.get_or_insert(notes);
             continue;
         }
-        let Some(home) = &opening else { continue };
+        let Some(home) = &mut opening else { continue };
         if k == 0 {
             continue;
         }
-        if notes == *home {
+        // A four-bar opening may introduce only half the tune. Only a
+        // statement of the seed itself may complete that opening for us.
+        let seed_call = changes[k - 1].1 == seed || call.first_break;
+        let completes = !entry && seed_call && notes.starts_with(home);
+        if (notes == *home || completes) && (phrase != "break" || seed_call) {
             if l.from >= late && away.len() >= 2 {
                 back = true;
+                if phrase == "break" && who == "drums" {
+                    kit_until = l.to;
+                }
+                if completes {
+                    *home = notes;
+                }
             }
-        } else if back {
-            // A slower or thinned coda may retain just some notes in order.
+        } else if back && !(phrase == "break" && who == "deck" && l.from < kit_until) {
+            // Only the final sounding note may turn to the tonic. It
+            // replaces a note; it cannot be appended to a complete tune.
             let mut rest = home.iter();
-            if entry || !notes.iter().all(|n| rest.any(|x| x == n)) {
+            let thinned = notes.iter().enumerate().all(|(i, n)| {
+                if i + 1 == notes.len() && phrase != "break" && (n.1 - song.key).rem_euclid(12) == 0
+                {
+                    rest.next().is_some()
+                } else {
+                    rest.any(|x| x == n)
+                }
+            });
+            if entry || !thinned {
                 return Some(format!(
                     "bar {} L{}: new {phrase} after its return by {who}",
                     bar(l.from),
                     l.line
                 ));
             }
-        } else if changes[k - 1].1 != seed && heard.insert(k) {
+        } else if !seed_call && heard.insert(k) {
             away.insert(notes);
         }
     }
@@ -825,6 +864,20 @@ fn going_home_is_not_going_back_and_forth() {
             .unwrap()
             .contains("after its return")
     );
+    assert_eq!(check(coda("(1 1) (3 1) (8 2)")), None);
+    assert!(
+        check(coda("(1 1) (7 1) (8 2)"))
+            .unwrap()
+            .contains("after its return")
+    );
+    let short = refrain
+        .replace("(1 1) (2 1) (3 1) (4 1)", "(1 2) (2 2) (3 2) (4 2)")
+        .replacen(
+            "verse\n      (rewrite",
+            "(section 1 open (lead (free theme)))\n      (rewrite",
+            1,
+        );
+    assert_eq!(check(short), None);
     let late = refrain.replace("verse)", "verse (section 24 close (lead (hold 1))))");
     assert!(check(late).unwrap().contains("never comes home"));
     let fugue = refrain
@@ -934,6 +987,13 @@ fn the_break_is_what_the_kit_and_deck_strike() {
         )
     };
     assert_eq!(check(page.into()), None);
+    let overlaid = page
+        .replace("(drums tight-kit)", "(drums tight-kit) (deck tight-kit)")
+        .replace(
+            "(drums (loop first-break))",
+            "(drums (loop first-break)) (deck (loop break))",
+        );
+    assert_eq!(check(overlaid), None);
     let unheard = page.replace(
         ")))) verse\n        (section",
         ")))) (section 4 full (drums (loop first-break)))\n        (section",
