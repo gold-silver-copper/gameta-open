@@ -8,7 +8,7 @@
 
 use super::eval::{Eval, Here, R, Value, changed, refused};
 use super::ground::{Chord, Ground, nearest};
-use super::music::{Event, Joint, Music, Pull, What};
+use super::music::{Event, Joint, Music, Pull, Swing, What};
 use super::prims::{bars, before_the_end};
 use super::read::Node;
 use crate::pattern::time::{Q, Refused};
@@ -163,16 +163,25 @@ fn players(ev: &Eval, names: &[Node]) -> R<Vec<Rc<str>>> {
 
 /// `(held-over 4 held)`: what that player struck last goes on for four beats
 /// of the scene that begins: the notes of it that are in the chord there; and
-/// if none is, its highest, which will have to go somewhere.
+/// if none is, its highest, which will have to go somewhere. `(held-over 4 wub
+/// (rates 4 2 1))`: and its mouth moves so meanwhile, a beat an item, and as the
+/// last one says from there on.
 pub(super) fn held_over(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let (len, who) = beats(ev, call, x, here)?;
+    let (who, swings) = match who {
+        [who @ .., sway] if sway.head() == Some("rates") => {
+            let all = super::prims::swings(ev, sway, here)?;
+            (who, all.into_iter().map(|s| s.1).collect())
+        }
+        who => (who, Vec::new()),
+    };
     let who = players(ev, who)?;
     if who.is_empty() {
         return call.fault("(held-over beats player...)");
     }
     let len = after_the_line(ev, len).map_err(|e| refused(call, e))?;
     let mut out = Music::default();
-    let over = What::Over(who.into());
+    let over = What::Over(who.into(), swings.into());
     out.events.push(mark(call, None, Q::ZERO, len, over));
     Ok(Value::Music(Rc::new(out)))
 }
@@ -460,12 +469,12 @@ fn settled(events: &mut [Event], song: &Music, key: u16) -> Result<(), Refused> 
 /// heard.
 pub(super) fn held(music: &mut Music) -> Result<(), Refused> {
     let over: Vec<Event> = (music.events.iter())
-        .filter(|e| matches!(e.what, What::Over(_)))
+        .filter(|e| matches!(e.what, What::Over(..)))
         .cloned()
         .collect();
-    music.events.retain(|e| !matches!(e.what, What::Over(_)));
+    music.events.retain(|e| !matches!(e.what, What::Over(..)));
     for o in &over {
-        let What::Over(who) = &o.what else {
+        let What::Over(who, swings) = &o.what else {
             continue;
         };
         let on = (music.events.iter())
@@ -481,10 +490,43 @@ pub(super) fn held(music: &mut Music) -> Result<(), Refused> {
                     what: What::Joins(Joint::Held),
                     ..o.clone()
                 });
+                music.events.extend(run_on(o, w, swings)?);
             }
         }
     }
     Ok(())
+}
+
+/// How `who`'s mouth moves while they are held over a line, by `o`: a beat of it
+/// for each of these, and the last of them to the end.
+fn run_on(o: &Event, who: &Rc<str>, swings: &[Swing]) -> Result<Vec<Event>, Refused> {
+    let (mut out, mut at) = (Vec::new(), o.at);
+    let end = o.at.plus(o.len)?;
+    for (k, (period, depth)) in swings.iter().enumerate() {
+        if at >= end {
+            break;
+        }
+        let last = k + 1 == swings.len();
+        let to = if last {
+            end
+        } else {
+            at.plus(Q::ratio::<1, 4>())?.min(end)
+        };
+        let what = What::Sway {
+            period: *period,
+            depth: *depth,
+        };
+        out.push(Event {
+            at,
+            len: to.minus(at)?,
+            part: Some(who.clone()),
+            what,
+            pull: Pull::Free,
+            ..o.clone()
+        });
+        at = to;
+    }
+    Ok(out)
 }
 
 /// What `who` struck last before bar `line` (a 64th apart is together), as places

@@ -19,6 +19,10 @@ pub struct Air {
     pub dark: f32,
 }
 
+/// One beat of a bass's mouth: open and shut once in every so many bars, and so
+/// deep; held open that far, if in none.
+pub type Swing = (Q, f32);
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Note {
@@ -56,8 +60,9 @@ pub enum What {
     Hush,
     /// These of the players silent, the others going on.
     Out(Rc<[Rc<str>]>),
-    /// Between two sections: what these struck last is held on.
-    Over(Rc<[Rc<str>]>),
+    /// Between two sections: what these struck last is held on, and how their
+    /// mouths move meanwhile, beat by beat (none: as they stay).
+    Over(Rc<[Rc<str>]>, Rc<[Swing]>),
     /// While this lasts its player joins two sections.
     Joins(Joint),
     /// A section of the song, `heat` its energy.
@@ -294,7 +299,7 @@ impl Music {
             // (A chord come where there is no time left is the next bar's.)
             let marks = matches!(
                 e.what,
-                What::Section { .. } | What::Stands(_) | What::Over(_)
+                What::Section { .. } | What::Stands(_) | What::Over(..)
             );
             if (there && end > at) || marks {
                 let len = end.minus(at)?;

@@ -131,6 +131,11 @@
 (op hinge ('old 'new beats '...who) here
   (let going (who-goes old new who here))
   (if (count going) '(held-over ,beats ,(nth going 1)) '(par)))
+; The same, of one whose mouth opens and shuts: it runs down as it is held, half
+; as quick from beat to beat. (Whoever has no such mouth is refused.)
+(op runs-down ('old 'new beats '...who) here
+  (let going (who-goes old new who here))
+  (if (count going) '(held-over ,beats ,(nth going 1) (rates 4 2 1 1)) '(par)))
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
