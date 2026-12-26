@@ -971,6 +971,45 @@ fn cmd_voices(tag: &str) {
     }
 }
 
+/// How loud a voice stands in two real songs, everybody else silent.
+fn cmd_seats() {
+    let toll = include_str!("../songs/hand/the-toll-road.vau");
+    let winters = include_str!("../songs/hand/nine-winters.vau");
+    for name in ["monks", "choir-pads", "dark-choir", "deejay", "howl"] {
+        for (song, text, chair) in [
+            ("toll-road", toll, if matches!(name, "deejay" | "howl") { "lead" } else { "monks" }),
+            ("nine-winters", winters, if matches!(name, "deejay" | "howl") { "lead" } else { "held" }),
+        ] {
+            let from = text.find("(players").expect("players");
+            let to = from + text[from..].find("(section").expect("section");
+            let (mut page, mut depth, mut word) = (String::from(&text[..from]), 0, 0);
+            let block = &text[from..to];
+            let (mut who, mut n) = (String::new(), 0);
+            for c in block.chars() {
+                match c {
+                    '(' => { depth += 1; if depth == 2 { who.clear(); word = 0; } page.push(c); }
+                    ')' => {
+                        if depth == 2 && who != chair { page.push_str(" (level -90)"); n += 1; }
+                        depth -= 1; page.push(c);
+                    }
+                    ' ' | '\n' => { if depth == 2 { word += 1; } page.push(c); }
+                    _ => {
+                        if depth == 2 && word == 0 { who.push(c); }
+                        if depth == 2 && word == 1 && who == chair {
+                            if !page.ends_with(name) { if page.ends_with(' ') { page.push_str(name); } }
+                        } else { page.push(c); }
+                    }
+                }
+            }
+            page.push_str(&text[to..]);
+            match vau_render(&page, true, 2.0) {
+                Ok((_, x, _)) => println!("SEAT {name} {song}: {:.2} LUFS, others silent {n}", dsp::measure::loudness(&x, RATE_F)),
+                Err(e) => println!("SEAT {name} {song}: REFUSED {e}"),
+            }
+        }
+    }
+}
+
 fn usage() {
     eprintln!(
         "Usage:
@@ -1010,6 +1049,7 @@ fn main() {
     }
     match pos.as_slice() {
         ["list"] => cmd_list(),
+        ["seats"] => cmd_seats(),
         ["voices", tag] => cmd_voices(tag),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
