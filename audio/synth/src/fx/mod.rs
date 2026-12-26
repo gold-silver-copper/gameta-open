@@ -225,6 +225,10 @@ const NO_PORT: PortSpec = PortSpec {
     default: 0.0,
     dry_default: 0.0,
     roles: &[],
+    word: "",
+    says: "",
+    least: 0.0,
+    habit: "",
 };
 
 /// A song's port spec for each of a part's parameters, in key order.
@@ -249,6 +253,10 @@ const fn specs(table: &dsp::Table) -> Specs {
                 default: p.default,
                 dry_default: p.default,
                 roles: &[],
+                word: "",
+                says: "",
+                least: p.lo,
+                habit: "",
             };
         }
         i += 1;
