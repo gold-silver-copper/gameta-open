@@ -971,4 +971,12 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
+    void_riff: ("thall", "void", "riff", "guitars"),
+    void_theme: ("thall", "void", "theme", "lead"),
+    doom_riff: ("thall", "doom", "riff", "guitars"),
+    doom_theme: ("thall", "doom", "theme", "lead"),
+    deathcore_riff: ("thall", "deathcore", "riff", "guitars"),
+    deathcore_theme: ("thall", "deathcore", "theme", "lead"),
+    melodeath_riff: ("thall", "melodeath", "riff", "guitars"),
+    melodeath_theme: ("thall", "melodeath", "theme", "lead"),
 }
