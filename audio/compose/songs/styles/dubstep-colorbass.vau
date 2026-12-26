@@ -192,7 +192,7 @@
       ,(a-key)
       (seed ,(between 1 9999))
       (hall ,(pick 2.6 3.4 4.2) 1.2)
-      (press ,(pick 3 2.0 2.5) ,(pick 0.35 0.17 0.25))
+      (press ,(pick 2 1 1.5) ,(pick 0.17 0.1 0.25))
       ,(a-world)
       (players
         (drums ,(pick 'tight-kit 'tr909 'tr808 'kit) (level ,(between 10 12)) ,(some-skins) (room ,(between -16 -10)))
