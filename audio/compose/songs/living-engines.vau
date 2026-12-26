@@ -17,12 +17,13 @@
   (let leaving (pick '(l) '(l (out 2 ,who-goes)) '(l (out 1 ,who-goes)) '(l (breath 1)) '(l) '(l (out 1 ,who-goes))))
   '(section ,long ,(pick 'quiet 'still) ,(about 0.41) (over way) ,@below-it (,singer (loop (free theme))) ,@leaving))
 ; How it is left, on one line: the tune going away alone, all cut dead, or the
-; quiet scene said once more, by the other of its two singers, and everybody
-; leaving it.
+; quiet scene once more and everybody leaving it. It is the other of the two
+; singers who has the tune then: it does not end as it began.
 (op a-parting (singer 'cut-dead) here
-  (let passing-on '(given-to ,singer ,(if (is singer 'lead) 'upper 'lead)))
+  (let the-other (if (is singer 'lead) 'upper 'lead))
+  (let passing-on '(given-to ,singer ,the-other))
   (pick
-    '(l (section 8 close ,(about 0.24) (over way) (lead (leave 4 (loop (far (free theme)))))))
+    '(l (section 8 close ,(about 0.24) (over way) (,the-other (leave 4 (loop (far (free theme)))))))
     '(l (section 4 close ,(about 0.72) (over way) ,cut-dead (breath 3)))
     '(l (rewrite air (as-a close) (cooler ,(pick 0.07 0.09 0.12 0.16)) ,passing-on let-go) air)
     '(l (rewrite air (as-a close) (cooler ,(pick 0.06 0.08 0.11 0.14)) ,passing-on let-go) air)))
