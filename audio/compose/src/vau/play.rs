@@ -449,8 +449,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 (ev.song.key, ev.song.mode) = (key.rem_euclid(12), m);
                 there = changed(&there, |w| (w.key, w.mode) = (key.rem_euclid(12), m));
             }
-            Some(("hall", [secs, size])) => {
-<<<<<<< HEAD
+            Some(("hall", [secs, size, damp @ ..])) if damp.len() < 2 => {
                 let (a, b) = (
                     ev.num(secs, &there)?.to_f64(),
                     ev.num(size, &there)?.to_f64(),
@@ -458,20 +457,10 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 within(secs, a, (0.1, 30.0), "a hall dies away in", "seconds")?;
                 within(size, b, (0.1, 2.0), "a hall is", "times the usual size")?;
                 ev.song.hall = (a as f32, b as f32);
-=======
-                let (a, b) = (ev.num(secs, &there)?, ev.num(size, &there)?);
-                ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
-                ev.song.hall_damp = None;
-            }
-            Some(("hall", [secs, size, damp])) => {
-                let (a, b, c) = (
-                    ev.num(secs, &there)?,
-                    ev.num(size, &there)?,
-                    ev.num(damp, &there)?,
-                );
-                ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
-                ev.song.hall_damp = Some((c.to_f64() as f32).clamp(0.0, 1.0));
->>>>>>> a9e0ed71
+                ev.song.hall_damp = match damp.first() {
+                    Some(c) => Some((ev.num(c, &there)?.to_f64() as f32).clamp(0.0, 1.0)),
+                    None => None,
+                };
             }
             Some(("press", [db, drive])) => {
                 let (a, b) = (
@@ -1447,12 +1436,6 @@ fn ridden(plan: &Plan, hushes: &[Span], shut: f32, of: &[(f32, f32)]) -> Result<
 fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Desk, Refused> {
     let mut d = plain_desk();
     (d.space.decay, d.space.size) = song.hall;
-<<<<<<< HEAD
-    // (Three quarters of a beat; under 23 a minute, where the engine has no
-    // echo so long, half of that.)
-    let echo = 45.0 / f64::from(song.bpm);
-    d.space.echo = if echo > 2.0 { echo / 2.0 } else { echo } as f32;
-=======
     if let Some(damp) = song.hall_damp {
         d.space.damp = damp;
         if song.hall.0 > 3.5 {
@@ -1460,8 +1443,10 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
             d.room_low_cut = Some(240.0 + 160.0 * u);
         }
     }
-    d.space.echo = (45.0 / f64::from(song.bpm)) as f32;
->>>>>>> a9e0ed71
+    // (Three quarters of a beat; under 23 a minute, where the engine has no
+    // echo so long, half of that.)
+    let echo = 45.0 / f64::from(song.bpm);
+    d.space.echo = if echo > 2.0 { echo / 2.0 } else { echo } as f32;
     d.master.glue_db = -13.0;
     d.master.ratio = 2.2;
     (d.master.makeup_db, d.master.drive) = song.press;
