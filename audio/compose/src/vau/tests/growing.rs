@@ -2083,6 +2083,7 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    raggacore: ("breakcore", "raggacore", "theme", "lead"),
     neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     metal: ("breakcore", "metal", "theme", "lead"),
     dark: ("breakcore", "dark", "theme", "lead"),
