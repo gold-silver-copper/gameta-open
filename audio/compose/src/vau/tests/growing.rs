@@ -2009,6 +2009,20 @@ fn repeating_a_chord_is_not_a_change() {
     assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
 }
 
+/// Forty songs seldom draw the one bar that is too high. (A player is hired
+/// before the tune is written.)
+#[test]
+fn nobody_in_two_hundred_marches_and_crypts_is_out_of_reach() {
+    let mut wrong = Vec::new();
+    for style in ["procession", "crypt"] {
+        for n in 93040..93240 {
+            let p = styled("dungeon synth", style, n).unwrap();
+            wrong.extend(every_part_is_in_reach(&p).map(|w| format!("{style} {n}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 // Deal the forty songs round eight tests so expensive omissions can run
 // on different nextest workers and shards. Each song is still asked every law.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
