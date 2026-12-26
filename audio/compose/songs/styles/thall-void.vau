@@ -106,10 +106,10 @@
   (if (is to 'peak)
     (if (is from 'peak) '(some (w (stop-short 1/2 lead)) (w (closing-in 1 drums guitars twin bass sub)))
       ; (Where the riff has gone on, softly, there is nobody to swell in.)
-      (if (is from 'near) '(some (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)))
-      '(some (w (already 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)))))
+      (if (is from 'near) '(some (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (stop-short 1 lead)))
+      '(some (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)) (w (upbeat 2 lead) (already 1 drums guitars twin bass sub)) (w (stop-short 1 lead)))))
     ; (And the low end is one: where the sub goes on, the bass is not left behind.)
-    (if (is to 'air) '(some (w (lands 4 drums guitars twin)) (w (stays-on 2 drums guitars twin))) '(some (w (lands 4 drums guitars twin bass sub)) (w (stays-on 2 drums guitars twin bass sub)))))))))))))
+    (if (is to 'air) '(some (w (lands 4 drums guitars twin)) (w (stays-on 2 drums guitars twin)) (w (stop-short 1 lead)) (w (stop-short 1/2 lead) (lands 8 drums guitars twin))) '(some (w (lands 4 drums guitars twin bass sub)) (w (stop-short 1/2 lead)) (w (lands 8 drums bass sub)))))))))))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 (op void-close (long way) here
