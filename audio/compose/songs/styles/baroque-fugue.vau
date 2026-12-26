@@ -167,14 +167,17 @@
 ; as fast.) '(face WHERE FIRST-HALF SECOND-HALF): a leap and a step over it; the
 ; triad to the sixth, and a seventh down; a sigh, and a leap; notes that knock;
 ; a fall of a fifth; long notes; the leap at once, and the scale back.
+; (Sixteen: a choice goes round the sixteenths of its range before it is anywhere
+; again, so sixteen songs running have a face each.)
 (op fg-face () here
-  (let either (pick 1 5))
-  (pick '(face ,either (u (n 0 1) (n 4 1)) (u (n 5 1.5) (n 4 0.5))) '(face 1 (u (n 0 1) (n 4 1)) (u (n 5 1) (n 4 0.5) (n 3 0.5)))
-        '(face 1 (u (n 0 1) (n 2 0.5) (n 4 0.5)) (u (n 5 1.5) (n 4 0.5))) '(face 1 (u (n 0 1) (n 2 0.5) (n 4 0.5)) (u (n 5 1) (n -1 1)))
-        '(face ,either (u (n 0 1.5) (n -1 0.5)) (u (n 2 2))) '(face ,either (u (n 0 1) (n 3 1)) (u (n 4 1.5) (n 3 0.5)))
-        '(face ,either (u (n 0 0.5) (n 0 0.5) (n 4 1)) (u (n 5 1.5) (n 3 0.5))) '(face ,either (u (n 0 1) (n 0 0.5) (n 0 0.5)) (u (n 4 1) (n 3 0.5) (n 2 0.5)))
-        '(face 5 (u (n 0 1) (n -4 1)) (u (n 1 1.5) (n 0 0.5))) '(face 1 (u (n 0 2)) (u (n 4 1.5) (n 3 0.5)))
-        '(face 1 (u (n 0 0.5) (n 4 1.5)) (u (n 3 0.5) (n 2 0.5) (n 1 1))) '(face 1 (u (n 0 1.5) (n -3 0.5)) (u (n 0 1) (n 2 1)))))
+  (pick '(face 1 (u (n 0 1) (n 4 1)) (u (n 5 1.5) (n 4 0.5))) '(face 5 (u (n 0 1) (n -4 1)) (u (n 1 1.5) (n 0 0.5)))
+        '(face 1 (u (n 0 1) (n 2 0.5) (n 4 0.5)) (u (n 5 1.5) (n 4 0.5))) '(face 5 (u (n 0 1.5) (n -1 0.5)) (u (n 2 2)))
+        '(face 1 (u (n 0 0.5) (n 0 0.5) (n 4 1)) (u (n 5 1.5) (n 3 0.5))) '(face 1 (u (n 0 1.5) (n -3 0.5)) (u (n 0 1) (n 2 1)))
+        '(face 5 (u (n 0 1) (n 0 0.5) (n 0 0.5)) (u (n 4 1) (n 3 0.5) (n 2 0.5))) '(face 1 (u (n 0 1) (n 3 1)) (u (n 4 1.5) (n 3 0.5)))
+        '(face 1 (u (n 0 1) (n 2 0.5) (n 4 0.5)) (u (n 5 1) (n -1 1))) '(face 5 (u (n 0 1) (n 4 1)) (u (n 5 1.5) (n 4 0.5)))
+        '(face 1 (u (n 0 2)) (u (n 4 1.5) (n 3 0.5))) '(face 1 (u (n 0 0.5) (n 4 1.5)) (u (n 3 0.5) (n 2 0.5) (n 1 1)))
+        '(face 5 (u (n 0 0.5) (n 0 0.5) (n 4 1)) (u (n 5 1.5) (n 3 0.5))) '(face 1 (u (n 0 1.5) (n -1 0.5)) (u (n 2 2)))
+        '(face 1 (u (n 0 1) (n 4 1)) (u (n 5 1) (n 4 0.5) (n 3 0.5))) '(face 1 (u (n 0 1) (n 0 0.5) (n 0 0.5)) (u (n 4 1) (n 3 0.5) (n 2 0.5)))))
 ; ---- And how it goes on ----
 ; A cell; a run that turns on itself, the same twice; a step down, and another.
 (op fg-cell () here
