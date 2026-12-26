@@ -452,8 +452,9 @@ fn a_break_is_never_what_it_has_been() {
 
 /// Who begins what, and when, before anyone's hands are in it: every note, every
 /// place a head is put down on a tape, and every stroke that is on it there.
-fn heard(page: &str) -> Vec<(f64, String)> {
-    let s = super::super::as_written("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
+/// None, if it cannot be played.
+fn heard(page: &str) -> Option<Vec<(f64, String)>> {
+    let s = super::super::as_written("page", page, shelf).ok()?;
     let mut all: Vec<(f64, String)> = (s.music.events.iter())
         .filter_map(|e| {
             let what = match &e.what {
@@ -468,7 +469,7 @@ fn heard(page: &str) -> Vec<(f64, String)> {
     all.extend(
         (strokes.iter()).map(|b| (b.at, format!("{:.4} {} strikes {:?}", b.at, b.who, b.what))),
     );
-    all
+    Some(all)
 }
 
 /// Where that line and column (from 1) are in a page.
@@ -504,7 +505,7 @@ fn every_edit_is_heard() {
     let ours = [84_103, 84_105, 84_102, 93_049, 93_077].map(|n| (n, mashcore(n).0));
     let walls = [93_800, 93_805, 93_811].map(|n| (n, metal(n).0));
     for (n, p) in ours.into_iter().chain(walls) {
-        let all = heard(&p.page);
+        let all = heard(&p.page).unwrap_or_else(|| panic!("{n} does not play"));
         for (k, v) in p.versions.iter().enumerate() {
             if matches!(&*v.phrase, "rule" | "blade") {
                 continue;
@@ -538,7 +539,9 @@ fn every_edit_is_heard() {
                     .map(|e| e.1.clone())
                     .collect()
             };
-            if within(&all) == within(&heard(&without)) {
+            // (If the page cannot be played without it, it does something: a
+            // scene's length, that an edit further on counts its bars by.)
+            if heard(&without).is_some_and(|rest| within(&all) == within(&rest)) {
                 idle.push(format!("{n} bar {}: {}", v.from, v.said));
             }
         }
@@ -646,7 +649,12 @@ fn a_metal_riff_falls_silent_and_grows_back() {
         let steps: Vec<f64> = down.chunks(4).map(mean).collect();
         let back: Vec<f64> = up.chunks(up.len() / 4).map(mean).collect();
         let falling = steps.windows(2).all(|w| w[1] < w[0]) && steps[3] <= 1.0;
-        let rising = back.windows(2).all(|w| w[1] > w[0]);
+        // (In four bars it is a bar to a step, and the riff's two bars are not
+        // as thick as one another: there a step may stand still, but not fall.)
+        let quick = up.len() == 4;
+        let rising = back
+            .windows(2)
+            .all(|w| w[1] > w[0] || quick && w[1] == w[0]);
         if !falling || !rising || steps[3] * 2.0 > steps[0] || back[3] < steps[0] {
             wrong.push(format!("{n}: {down:?} {up:?}"));
         }
