@@ -174,7 +174,28 @@ fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
 /// What a song sings most: the line most of its other lines are like, the
 /// first of them.
 fn tune_of(h: &Heard) -> Option<(String, Tune)> {
-    let all: Vec<_> = h.scenes.iter().flat_map(|s| h.sung(s)).collect();
+    // (What two of the wall play together is their riff, wherever else it is
+    // said.)
+    let wall = h.guitars();
+    let scenes: Vec<Vec<(String, Tune)>> = h.scenes.iter().map(|s| h.sung(s)).collect();
+    let mut riffs: Vec<&Tune> = Vec::new();
+    for all in &scenes {
+        let theirs: Vec<&Tune> = (all.iter())
+            .filter(|(who, _)| wall.contains(&who.as_str()))
+            .map(|(_, l)| l)
+            .collect();
+        for (k, l) in theirs.iter().enumerate() {
+            if theirs[..k].iter().any(|o| likeness(o, l) >= 0.8) {
+                riffs.push(l);
+            }
+        }
+    }
+    let is_riff = |l: &Tune| riffs.iter().any(|r| likeness(r, l) >= 0.8);
+    let some = scenes.iter().flatten().any(|(_, l)| !is_riff(l));
+    let all: Vec<(String, Tune)> = (scenes.iter().flatten())
+        .filter(|(_, l)| !some || !is_riff(l))
+        .cloned()
+        .collect();
     let count = |t: &Tune| all.iter().filter(|(_, l)| likeness(t, l) >= 0.8).count();
     let (mut best, mut most) = (None, 0);
     for x in &all {
@@ -537,6 +558,22 @@ fn a_faulty_song_is_told_from_a_sound_one() {
         let said = says_its_tune(&small(&line, &tune.repeat(2)));
         assert_eq!(said, [0, says, 1], "{notes}");
     }
+    // Nor is a riff that two guitars play together the tune, however often.
+    let two = "(guitars (loop (free theme))) (twin (loop (free theme)))";
+    let page = |line: &str| {
+        format!(
+            "(phrase way (chords (1 2) (6 2) (4 2) (5 2)))
+(phrase theme (tune (1 2) (2 2) (3 2) (5 2) (4 2) (2 2) (1 2) (3 2)))
+(phrase song-of (tune (8 1) (7 1) (5 2) (6 1) (4 1) (3 2) (5 1) (6 1) (8 2) (7 4)))
+(song t (bpm 120) (key d minor)
+(players (lead cello) (guitars djent) (twin sludge))
+(section 8 full 0.8 (over way) {two}) (section 8 full 0.8 (over way) {two})
+(section 8 full 0.9 (over way) {two} {line}))"
+        )
+    };
+    let bowed = Heard::read(page("(lead (loop (free song-of)))"));
+    assert_eq!(tune_of(&bowed).unwrap().0, "lead");
+    assert_eq!(says_its_tune(&bowed), [1, 1, 3]);
     assert_eq!(walls(&sound), (1, 1));
     assert_eq!(walls(&small("(drums (loop stomp))", "")), (0, 1));
 }
