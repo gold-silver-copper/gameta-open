@@ -4015,7 +4015,7 @@ fn scratch_where_the_tune_hides() {
 fn scratch_the_four() {
     let mut out = Vec::new();
     for n in [35u64, 44, 128, 160] {
-        let page = page("trap", n).unwrap();
+        let page = super::page("trap", n).unwrap();
         let h = Heard::of("trap", n);
         out.push(format!("PAGE {n}\n{page}"));
         for s in &h.scenes {
@@ -4024,6 +4024,19 @@ fn scratch_the_four() {
                 .map(|b| format!("{:.2}{:?}", b.at - s.from, b.what))
                 .collect();
             out.push(format!("LEAD {n} {}{} {}", s.role, s.bars, l.join(" ")));
+        }
+    }
+    panic!("{}", out.join("\n"));
+}
+
+#[test]
+fn scratch_two_atlantas() {
+    let mut out = Vec::new();
+    for n in [93049u64, 93067] {
+        let p = super::styled("trap", "atlanta", n).unwrap();
+        out.push(format!("PAGE {n}\n{}", p.page));
+        for v in p.versions.iter().filter(|v| ["low-line", "way", "theme", "drop"].contains(&&*v.phrase)) {
+            out.push(format!("VER {n} bar {:.1} {} => {}", v.from + 1.0, v.said, v.text.split_whitespace().collect::<Vec<_>>().join(" ")));
         }
     }
     panic!("{}", out.join("\n"));
