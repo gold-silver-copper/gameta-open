@@ -4,6 +4,7 @@ use super::*;
 use crate::pattern::time::Q;
 
 mod alike;
+mod evals;
 mod editor;
 mod engine;
 mod engines;
