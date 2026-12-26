@@ -198,7 +198,9 @@ impl Patch {
         hand: 0.0,
         gain: 1.2e-3,
     };
-    /// A tenor trombone.
+    /// A tenor trombone. (Its lips, breath and steepening, and the horn's:
+    /// of 900 settings each, among those nearest the harmonics of recorded
+    /// notes at pp, mf and ff whose every note speaks.)
     pub const TROMBONE: Patch = Patch {
         pedal: 34.0,
         top: 74.0,
@@ -208,12 +210,12 @@ impl Patch {
         shape: 0.7,
         cup: 1.5e-5,
         throat: (0.0033, 0.02),
-        lips: (0.018, (6.0, 9.0), 1.5),
+        lips: (0.018, (2.9, 23.6), 1.26),
         late: 1.0,
         exact: 11.0,
         over: 0.4,
-        breath: (1200.0, 9000.0),
-        cylinder: 0.55,
+        breath: (1000.0, 11400.0),
+        cylinder: 0.47,
         hand_in: false,
         hand: 0.0,
         gain: 1.6e-3,
@@ -228,12 +230,12 @@ impl Patch {
         shape: 0.8,
         cup: 1.08e-5,
         throat: (0.0023, 0.0112),
-        lips: (0.011, (6.0, 9.0), 1.5),
-        late: 1.0,
+        lips: (0.011, (4.0, 6.7), 1.94),
+        late: 2.56,
         exact: 11.0,
         over: 0.4,
-        breath: (1200.0, 9000.0),
-        cylinder: 0.45,
+        breath: (1200.0, 9300.0),
+        cylinder: 0.33,
         hand_in: true,
         // (A gap 23 mm in radius: with it a horn's resonances go on over 750
         // Hz, as Dell and others 2010 measured them. On one of the places
