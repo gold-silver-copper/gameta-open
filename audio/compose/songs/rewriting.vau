@@ -43,7 +43,8 @@
     (item-by-item (vau (d k all) there (drum-by how n d)) m)
     (if (is (called m) 'pulse)
       '(pulse ,(restruck how n (eval (nth m 1) here)) ,(nth m 2))
-      m))))
+    (if (is (called m) 'join) '(join ,(restruck how n (eval m here)))
+      m)))))
 (op drum-by (how n d) here
   (let still (+ (is (called d) 'snare) (is (called d) 'clap)
                 (* (is (called d) 'kick) (+ (is how 'turn) (is how 'back)))))
@@ -183,6 +184,8 @@
 (op in-line ('drum 'how m) here
   (item-by-item (vau (d k all) there
       (if (is (called d) drum) '(,drum ,(eval (handed how '(quote ,(nth d 1))) here)) d)) (source m here)))
+; A pattern that several read, become the rhythm of `what`.
+(op the-rhythm-of ('what m) here '(join ,(strokes-of what)))
 ; ---- Beats ----
 ; The backbeat once in a bar, or twice.
 (op half-timed (m) here (snared "--------X-------" m))

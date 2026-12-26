@@ -55,9 +55,8 @@
   (pick (a-razor) (a-weight) (a-night) (a-tide) (an-iron)))
 ; Breakcore: the hand that cuts the break is what changes.
 (op a-razor () here
-  (let bpm (between 164 182))
+  (let bpm (between 164 178))
   (let low-bed '(held (loop (low way))))
-  (let thick (maybe (growl (loop low-line))))
   (let ringing (maybe (keys (loop (arp 1/2 way)))))
   '(page
     (use "rewriting")
@@ -78,7 +77,7 @@
     (phrase habit (then (in-bar 2 (,(pick 'stuttered 'hiccuped) ,(pick 3 4))) (in-bar 4 (rolled 4))))
     (phrase climb (section ,(pick 4 4 8) rise ,(about 0.57) (over way) (break (build 4 (loop cuts))) (wind (last 4 (rise 4))) ,@(maybe (held (loop (low way)))) ,@(an-edge break)))
     (phrase drop (section 8 full ,(about 0.79) (over way) (rewrite cuts habit) (break (loop cuts)) (sub (loop low-line)) (lead (loop theme)) ,@ringing))
-    (phrase air (section ,(pick 4 8) still ,(about 0.32) (over way) (lead (loop (far theme))) ,@(pick '(l (held (loop way))) '(l (keys (loop (arp 1 way)))) '(l (held (loop way)) (keys (loop (arp 1 way))))) ,@(an-edge lead)))
+    (phrase air (section 8 still ,(about 0.32) (over way) (lead (loop (far theme))) ,@(pick '(l (held (loop way))) '(l (keys (loop (arp 1 way)))) '(l (held (loop way)) (keys (loop (arp 1 way))))) ,@(an-edge lead)))
     (song ,(a-name)
       (style razor)
       (bpm ,bpm)
@@ -100,7 +99,7 @@
       ,@(pick
         '(s (section 8 open ,(about 0.32) (over way) ,low-bed (lead (loop theme)) ,@(an-edge held)))
         '(s (section 8 open ,(about 0.28) (over way) (lead (loop (far theme)))))
-        '(s (section 4 open ,(about 0.69) (over way) (break (loop cuts)) (keys (loop (arp 1/2 way)))))
+        '(s (section 8 open ,(about 0.69) (over way) (break (loop cuts)) (keys (loop (arp 1/2 way)))))
         '(s (section 8 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop theme))))
         '(s (section 8 open ,(about 0.45) (over way) (break (far (loop cuts))) ,low-bed)))
       ,@(if (= (pick 0 1) 1) '(s climb) '(s))
@@ -118,7 +117,7 @@
       (rewrite theme (back-to motif) ,(a-journey))
       (rewrite low-line (struck-like motif))
       (rewrite habit moved-on)
-      (rewrite drop (hotter 0.03) (given-to lead upper) ,@(maybe (left-by keys)))
+      (rewrite drop (hotter 0.03) (given-to lead upper) ,@(if (= (count ringing) 0) '(l) (maybe (left-by keys))))
       drop
       ,@(pick '(s) '(s (rewrite air (as-a quiet) (hotter 0.1) (given-to lead upper)) air))
       (rewrite groove full-timed fuller)
@@ -214,7 +213,7 @@
       ,(pick
         (an-end-of (drums (loop stomp)) (sub (loop deep)))
         '(section 4 close ,(about 0.74) (over way) ,@wall (breath 3))))))
-; Trap: the 808 strikes where the feet do, whatever becomes of them.
+; Trap: the kick and the 808 read one pattern, whatever becomes of it.
 (op a-night () here
   (let beat-of '(l (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) (low808 (loop low-line))))
   (let air (maybe (held (loop (low way)))))
@@ -225,12 +224,14 @@
     (phrase motif ,(a-motif (a-holed-bar) (an-end)))
     (phrase theme motif)
     (phrase shadow motif)
-    (phrase foot (grid (kick ,(pick "X-----x---X-----" "X--x------X-----" "X---------X--x--" "X-----X---------"))))
-    (phrase feet (seq foot foot foot foot))
+    ; One bounce, and the kick and the 808 both in it.
+    (phrase first-bounce (join ,(pick "X-----x---X-----" "X--x------X-----" "X---------X--x--" "X-----X---------")))
+    (phrase bounce first-bounce)
+    (phrase feet (grid (kick bounce)))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X------o" "--------X-------|--------X--o----"))))
     (phrase tick (grid (hats (join ,(pick "x-x-" "x-xx") "x-x-" ,(pick "x-x-" "x--x") "x-x-"))))
     (phrase hat-bars (seq tick tick tick tick))
-    (phrase low-line (pulse ,(pick "X---------------" "X---------X-----") (roots (low (low (low way))))))
+    (phrase low-line (pulse bounce (roots (low (low (low way))))))
     (phrase climb (section 4 rise ,(about 0.58) (over way) (hats (loop hat-bars)) ,@(pick '(l (clap (loop claps))) '(l (held (build 4 (loop (low way)))))) (wind (last 4 (rise 4))) ,@(an-edge hats)))
     (phrase drop (section 8 full ,(about 0.79) (over way) ,@beat-of (lead (loop theme)) ,@air))
     (phrase calm (section ,(pick 4 8) still ,(about 0.31) (over way) (lead (loop (far theme))) (held (loop way)) ,@(an-edge held)))
@@ -259,11 +260,9 @@
         '(s (section 8 open ,(about 0.38) (over way) (held (loop (low way))) (hats (far (loop hat-bars))))))
       (rewrite hat-bars (in-bar 4 (in-line hats (rolled 4))))
       climb
-      (rewrite low-line (struck-like feet))
       drop
       (rewrite theme ,(a-new-end) ,(a-new-middle))
-      (rewrite feet (in-bar 2 fuller) (in-bar 4 fuller))
-      (rewrite low-line (struck-like feet))
+      (rewrite bounce fuller)
       (rewrite drop (hotter 0.04) ,(if (= (count air) 0) '(joined-by (held (loop (low way)))) '(left-by held)))
       drop
       (rewrite theme bare)
@@ -271,21 +270,18 @@
       (rewrite hat-bars (in-bar 2 (in-line hats (rolled 3))))
       ,@(maybe climb)
       (rewrite theme (back-to motif) ,(a-journey))
-      (rewrite feet (kicked-like motif))
-      (rewrite low-line (struck-like feet))
+      (rewrite bounce (the-rhythm-of motif))
       (rewrite drop (hotter 0.03) (given-to lead upper) ,@(maybe (left-by held)))
       drop
       ,@(pick '(s) '(s (rewrite calm (as-a quiet) (hotter 0.12) (given-to lead upper) (joined-by (low808 (loop low-line)))) calm))
       (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))) (in-bar 3 (in-line hats (rolled 2))))
       climb
-      (rewrite feet (back-to (seq foot foot foot foot)) (in-bar 4 fuller))
-      (rewrite low-line (struck-like feet))
+      (rewrite bounce (back-to first-bounce))
       (rewrite shadow (back-to theme))
       (rewrite theme (back-to motif))
       (rewrite drop (hotter 0.03) (given-to upper lead))
       drop
-      (rewrite feet (in-bar 2 fuller))
-      (rewrite low-line (struck-like feet))
+      (rewrite bounce fuller fuller)
       (rewrite drop the-finale (joined-by (upper (loop ,(pick 'shadow '(high shadow))))) (joined-by (held (loop (low way)))))
       drop
       ,(an-end-of (kick (loop feet)) (low808 (loop low-line))))))
