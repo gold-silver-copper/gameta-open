@@ -51,12 +51,13 @@ pub const PLAIN: EightPreset = EightPreset {
     // sigh, and is what `edge`, `dirt` and `drop-time` turn. It rings as long
     // as a held riff needs it, no longer.)
     tone: Tone808 {
-        drop: 0.2,
-        click: 1.0,
+        ring: 7.2,
+        drop: 0.1,
+        click: 0.8,
         drive: 3.0,
         bias: 0.0,
         tone: 900.0,
-        level: 0.481,
+        level: 0.49,
         ..Tone808::PLAIN
     },
 };
