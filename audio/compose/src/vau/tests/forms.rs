@@ -114,11 +114,3 @@ fn a_style_of_three_forms_is_caught_and_the_list_only_gets_shorter() {
         assert!(written, "{genre} has no {style}");
     }
 }
-#[test]
-fn war_form_sample() {
-    for genre in ["breakcore", "black metal"] {
-        for (name, all) in forms(genre) {
-            println!("NATURAL {name} {:?}", different(&all));
-        }
-    }
-}
