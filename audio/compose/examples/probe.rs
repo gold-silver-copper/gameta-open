@@ -945,6 +945,28 @@ fn cmd_compare(ref_path: &str, ours_path: &str) {
 
 /// Scratch: every guitar reviewed, songs whole, and their guitars alone.
 fn cmd_guitars() {
+    for p in synth::instruments::node::guitar::PRESETS {
+        let mut line = format!("RAW {:13}", p.name);
+        for m in [28.0f32, 39.0, 50.0, 61.0, 72.0, 83.0] {
+            let l = |vel: f32| {
+                let mut g = dsp::Guitar::for_node(RATE_F, p.patch, 28.0, 0x5EED, 8);
+                let v = p.patch.voicing.unwrap_or(dsp::Voicing::RHYTHM);
+                let (mut a, mut b) = (dsp::guitar::rig(RATE_F, v), dsp::guitar::rig(RATE_F, v));
+                g.start(1, dsp::Touch::Picked, (dsp::hz(m), vel), 38_400, false, 0);
+                let mut x = Vec::new();
+                for i in 0..RATE as usize {
+                    if i == 38_400 { g.release(1); }
+                    let [l, r] = g.run_takes();
+                    let rigged = p.patch.voicing.is_some();
+                    x.extend(if rigged { [a.run(l), b.run(r)] } else { [l, r] });
+                }
+                dsp::measure::loudness(&x, RATE_F)
+            };
+            let h = l(0.9);
+            line += &format!(" {h:6.2}({:4.1})", h - l(0.3));
+        }
+        println!("{line}");
+    }
     for name in [
         "guitar", "thall", "eight string", "baritone", "djent", "sludge", "scooped", "lead",
         "picked lead", "lead guitar", "clean", "bassgtr",
