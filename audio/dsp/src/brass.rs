@@ -1723,7 +1723,6 @@ impl Brass {
         let rate = horn.rate;
         // (What the bell does with the note as the hand and the mutes are.)
         self.bell.settle();
-        let comes = self.bell.nearer(hz);
         let (j1, j2) = (self.jitter.sample(), self.jitter.sample());
         // (A slur is taken from a note still held, or let go no longer
         // ago than a breath is still in the tube.)
@@ -1740,6 +1739,9 @@ impl Brass {
         // (How much of it is let out as the player has the bell who asks for
         // nothing: notes are evened by that, or a mute would be made up for.)
         let lets_out = self.tube_at(hz, mode, &self.bell.own).heard;
+        // (By its lowest harmonics and by all of them, whichever is the less:
+        // a mute that rings with a note takes little of it.)
+        let comes = self.bell.nearer(hz).min(nearer(lets_out, tube.heard));
         let player = if slurred {
             self.players.iter_mut().max_by_key(|p| p.age)
         } else {
@@ -1936,7 +1938,8 @@ impl Brass {
                 continue;
             };
             let tube = self.tube(note, mode);
-            let comes = self.bell.nearer(note);
+            let lets_out = self.tube_at(note, mode, &self.bell.own).heard;
+            let comes = self.bell.nearer(note).min(nearer(lets_out, tube.heard));
             if let Some(p) = self.players.get_mut(k) {
                 p.near_to = comes;
                 let harder = tube.against / p.tube.against.max(1.0);
