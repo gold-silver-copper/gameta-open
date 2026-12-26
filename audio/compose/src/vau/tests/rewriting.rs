@@ -305,6 +305,22 @@ fn one_edit_does_for_a_tune_a_beat_and_a_line() {
     assert_eq!(versions_of(&p, "beat").len(), 1);
 }
 
+#[test]
+fn a_rule_moves_on_and_a_line_is_given_to_another() {
+    let p = shown(
+        "(use \"forms\") (phrase theme (tune (1 4)))
+         (phrase habit (then (in-bar 2 (stuttered 3)) (in-bar 4 (rolled 4))))
+         (phrase drop (section 1 full 0.8 (lead theme)))",
+        "drop (rewrite habit moved-on) (rewrite drop (given-to lead drums)) (section 1 full (lead theme))",
+    );
+    let text = |phrase: &str| versions_of(&p, phrase).concat();
+    assert_eq!(
+        text("habit"),
+        "(then (in-bar 3 (stuttered 4)) (in-bar 1 (rolled 2)))"
+    );
+    assert_eq!(text("drop"), "(section 1 full 0.8 (drums theme))");
+}
+
 /// What a tune's versions do that no song may: say the same twice running,
 /// or come back to what it was, but for the last coming home to where it set
 /// out from. (Two edits that undo each other swing between two tunes.)
@@ -340,15 +356,6 @@ fn a_rule_that_undoes_itself_is_caught() {
     assert!(swings("a", &["b", "a", "c"]).is_some());
     assert!(swings("a", &["b", "b", "a"]).is_some());
     assert!(swings("a", &["b", "c", "b", "a"]).is_some());
-}
-
-fn scenes(trees: &[Node]) -> Vec<Node> {
-    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
-    let lines = song.list().unwrap().iter();
-    lines
-        .filter(|l| l.head() == Some("section"))
-        .cloned()
-        .collect()
 }
 
 /// A page without the expression that opens at a line and column.
@@ -416,9 +423,8 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         }
         // (Every hard section lands: a kick, and a low end, on its one.)
         let mut at = 0.0;
-        for s in scenes(&trees) {
-            let s = s.list().unwrap();
-            if s[2].word() == Some("full") {
+        for (long, kind, _) in sections(&song("page", &p.page, shelf).unwrap()) {
+            if kind == "full" {
                 let there = |hit: &dyn Fn(&Sound) -> bool| {
                     (p.beats.iter()).any(|b| (b.at - at).abs() < 0.02 && hit(&b.what))
                 };
@@ -426,7 +432,7 @@ fn a_living_song_goes_somewhere_and_comes_home() {
                 let low = |w: &Sound| matches!(w, Sound::Note(p) if *p < 48.0);
                 assert!(there(&low), "{n}: no low end at bar {at}");
             }
-            at += s[1].to_string().parse::<f64>().unwrap();
+            at += long;
         }
         journeys.insert(theme.concat());
         let style = p.page.split("(style ").nth(1).unwrap();

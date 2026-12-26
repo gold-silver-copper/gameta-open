@@ -224,3 +224,14 @@
 ; ---- What is done to a rule ----
 ; One edit more at its end.
 (op and-then ('more m) here '(then ,@m ,more))
+; A rule that does things to bars, one bar further on, and to the piece after.
+(op moved-on (m) here
+  (item-by-item (vau (e k all) there
+      '(in-bar ,(+ 1 (mod (eval (nth e 1) here) 4)) ,(next-piece (nth e 2)))) m))
+(op next-piece (how) here
+  '(,(called how) ,(+ 2 (mod (- (eval (nth how 1) here) 1) 3))))
+; ---- What is done to a scene ----
+; One player's line another's.
+(op given-to ('who 'other m) here
+  (item-by-item (vau (l k all) there
+      (if (if (count l) (is (called l) who) 0) '(,other ,@l) l)) (source m here)))
