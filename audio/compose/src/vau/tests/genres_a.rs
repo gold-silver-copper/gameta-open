@@ -658,6 +658,10 @@ struct Fugue {
     /// What the subject had become in each scene, and what is wrong with it.
     ways: Vec<&'static str>,
     wrong: Vec<String>,
+    /// Whether it is itself, at home, when it is said for the last time.
+    last_at_home: bool,
+    /// Beats of a flat sixth standing over the held fifth.
+    grating: usize,
 }
 
 /// What a phrase is as bar `at` begins: on the page, or as last rewritten.
@@ -808,6 +812,25 @@ fn followed(p: &Played) -> (Vec<&'static str>, Vec<String>) {
     (ways, wrong)
 }
 
+/// Notes of a beat or more a half tone over the fifth the bass is holding.
+fn grating(p: &Played) -> usize {
+    let lines = parts(&p.song);
+    let held = |s: &super::Scene| {
+        as_it_is(p, "cast", s.from).is_some_and(|c| c.to_string().contains("(bass pedal)"))
+    };
+    let mut out = 0;
+    for s in super::scenes(&p.page).iter().filter(|s| held(s)) {
+        for (_, notes) in lines.iter().filter(|l| l.0 != "bass") {
+            out += (notes.iter())
+                .filter(|n| s.from - 1e-6 <= n.0.to_f64() && n.0.to_f64() < s.from + s.bars - 1e-6)
+                .filter(|n| n.1.to_f64() > 0.249)
+                .filter(|n| (n.2.round() as i32 - p.song.key).rem_euclid(12) == 8)
+                .count();
+        }
+    }
+    out
+}
+
 fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
     let subject = alone(p, g, d, "subject")?;
     let voices: Vec<Vec<(Q, Q, f32)>> = (parts(&p.song).into_iter())
@@ -846,6 +869,15 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
         home: !moved(as_it_is(p, "ground", bars)) && tonic && away,
         ways,
         wrong,
+        last_at_home: {
+            let mut all = super::scenes(&p.page).into_iter().rev();
+            let sung = |c: Node| c.to_string().contains(" subject)");
+            let last = all.find(|s| as_it_is(p, "cast", s.from).is_some_and(sung));
+            let then = last.and_then(|s| as_it_is(p, "subject", s.from));
+            let of = |n: Option<Node>| n.and_then(|n| written_tune(&n, p.song.key));
+            of(then).is_some_and(|t| Some(t) == of(as_it_is(p, "subject", -1.0)))
+        },
+        grating: grating(p),
     })
 }
 
@@ -1240,6 +1272,17 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                     wrong.iter().take(12).collect::<Vec<_>>()
                 ),
             );
+            let home = share(&f, |x| x.last_at_home);
+            check(
+                home == 1.0,
+                format!("B4 the subject itself, at home, when it is last said {home:.2}"),
+            );
+            // (4 of 21, when each voice had the whole song written at once.)
+            let grates = share(&f, |x| x.grating > 0);
+            check(
+                grates <= 0.1,
+                format!("B10 a flat sixth stands over the held fifth in {grates:.2}"),
+            );
             let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
             for w in f.iter().flat_map(|x| &x.ways) {
                 *kinds.entry(w).or_default() += 1;
@@ -1272,7 +1315,7 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 // (Voices written against each other: 0.001 in twenty; 0.112
                 // when each was given a phrase of its own.)
                 par < 0.01,
-                format!("B3 parallel fifths/octaves {par:.3} (shuffled {par_c:.3})"),
+                format!("B3 parallel fifths/octaves {par:.5} (shuffled {par_c:.3})"),
             );
             check(
                 f.iter().all(|x| x.home),
