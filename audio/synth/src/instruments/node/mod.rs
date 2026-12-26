@@ -79,7 +79,7 @@
 //! let h = s.add_as(NodeId(1), Hands::new(Played::Kora));
 //! s.note(h, Note::new(Beat::ZERO, Beat::whole(1), Tone::at(60.0)).id(NoteId(1)));
 //! let t = s.add_as(NodeId(2), Tonewheels::new());
-//! s.bind(t, Tonewheels::LESLIE, Curve::constant(1.0));
+//! s.bind(t, Tonewheels::SPIN, Curve::constant(1.0));
 //! let g = s.add_as(NodeId(3), Grand::new());
 //! let key = Keyed { pitch: 60.0, touch: dsp::piano::Touch::Pedalled };
 //! s.note(g, Note::new(Beat::ZERO, Beat::whole(1), key).id(NoteId(2)));
@@ -164,7 +164,7 @@
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
 //! let t = s.add_as(NodeId(1), Tonewheels::new());
-//! s.bind(t, Tonewheels::LESLIE, Curve::<Db>::constant(-3.0));
+//! s.bind(t, Tonewheels::SPIN, Curve::<Db>::constant(-3.0));
 //! ```
 //!
 //! Nor hertz on a kit's tuning (semitones):
@@ -184,6 +184,7 @@ pub mod blown;
 pub mod catalogue;
 pub mod cello;
 pub mod chip;
+pub mod clavinet;
 pub mod eight;
 pub mod gabber;
 pub mod guitar;
@@ -204,6 +205,7 @@ pub mod struck;
 pub mod sung;
 pub mod synth;
 pub mod tines;
+pub mod tonewheels;
 pub mod trims;
 pub mod voices;
 pub mod wobble;
@@ -213,6 +215,7 @@ pub use blown::{Blow, Brass, BrassPreset, WoodPreset, Woodwind};
 pub use catalogue::{Entry, catalogue};
 pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
 pub use chip::{Bleep, Chip, ChipDrums, ChipPreset};
+pub use clavinet::Clavinet;
 pub use eight::{EightPreset, Eights};
 pub use gabber::{Boom, Gabber, GabberPreset};
 pub use guitar::{Guitar, GuitarPreset, Pick};
@@ -225,12 +228,13 @@ pub use nylon::{Fingered, Nylon};
 pub use organ::{Key, OrganPreset, PipePads, PipePedal, Pipes};
 pub use pad::{Pad, PadPreset, Swell};
 pub use piano::{Grand, Keyed};
-pub use played::{Hands, Tonewheels};
+pub use played::Hands;
 pub use riser::{Riser, RiserPreset, Sweep, Way};
 pub use struck::{Bars, LutePreset, Lutes, Plucked, Struck, StruckPreset};
 pub use sung::{ChoirPreset, Choirs, Sung};
 pub use synth::{AcidSynth, FmSynth, SynthPreset, WaveSynth};
 pub use tines::{Tines, TinesPreset};
+pub use tonewheels::Tonewheels;
 pub use trims::PieceTrims;
 pub use voices::{Tilt, Tone};
 pub use wobble::{Wobble, WobblePreset, Wub};
