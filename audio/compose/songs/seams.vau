@@ -35,7 +35,10 @@
 (op who-comes (old new who there) here (those-but new old who 1 there))
 (op who-goes (old new who there) here (those-but old new who 1 there))
 ; The chord the scene begins on: its step of the key.
-(op begins-on (there) here (eval (called (nth (source 'way there) 1)) there))
+(op begins-on (there) here (first-step (source 'way there) there))
+(op first-step (x there) here
+  (let one (source (nth x 1) there))
+  (if (count one) (first-step one there) (eval (called x) there)))
 ; `thing` wherever `word` is said.
 (op put-for (word thing m) here
   (if (count m) (item-by-item (vau (x k all) there (put-for word thing x)) m) (if (is m word) thing m)))
@@ -82,10 +85,9 @@
 ; of these beats, a quarter, and twice an eighth; softly first.
 (op closing-in ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
-  (if (count those)
-    '(leading-in ,beats (dynamics ((0 -9) (,(/ beats 4) 0))
-       (seq ,@(item-by-item (vau (n k all) there '(take ,(/ beats (eval n there)) (only-for ,new ,@those))) '(parts 8 16 32 32)))))
-    '(par)))
+  (if (count those) '(leading-in ,beats (dynamics ((0 -9) (,(/ beats 4) 0)) (broken-off ,beats (only-for ,new ,@those)))) '(par)))
+(op broken-off (beats m) here
+  (seq (take (/ beats 8) m) (take (/ beats 16) m) (take (/ beats 32) m) (take (/ beats 32) m)))
 ; What they will begin with, out of nothing, louder and louder until they do.
 (op swells ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
@@ -103,7 +105,7 @@
   (let has-them (those-in new who 1 here))
   (let one (if (count has-them) (nth has-them 1) 0))
   (let to (+ 1 (mod (+ (begins-on here) up -2) 7)))
-  (if one '(leading-in ,beats (heat ,(heat-of old here) ,(put-for 'way '(chords (,to ,(/ beats 4))) (line-of new one here)))) '(par)))
+  (if one '(leading-in ,beats (heat ,(heat-of old here) (,one (free ,@(put-for 'way '(chords (,to ,(/ beats 4))) (line-of new one here)))))) '(par)))
 ; Nobody but those: a hole, or, if none of them plays, a stop with the hall in it.
 (op stop-short ('old 'new beats '...left) here '(only-left ,beats ,@(those-in old left 1 here)))
 ; ---- Over the line ----
