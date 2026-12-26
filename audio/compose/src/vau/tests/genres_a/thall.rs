@@ -1,10 +1,12 @@
 //! What a thall that writes itself has to keep. Each law is asked of forty
 //! songs and names every one that breaks it.
 
+use crate::pattern::score::{Part, Voiced};
 use crate::vau::music::{Pull, What};
 use crate::vau::read::{Form, Node, read};
 use crate::vau::{Piece, Sound, Version, piece_of, shelf, song, styled};
 use std::collections::BTreeSet;
+use synth::instruments::node;
 
 const SONGS: std::ops::Range<u64> = 94_000..94_040;
 
@@ -225,6 +227,12 @@ fn one_string_moves_the_band(p: &Piece) -> Wrong {
         let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
         let low = struck(p, s, "bass", a_note);
         if feet.is_empty() || hand.is_empty() {
+            if s.role == "full" {
+                return Some(format!(
+                    "bar {}: full, and somebody is missing",
+                    s.from + 1.0
+                ));
+            }
             continue;
         }
         // (Where the guitars hang on their chords and the feet alone remember
@@ -241,6 +249,149 @@ fn one_string_moves_the_band(p: &Piece) -> Wrong {
         }
     }
     None
+}
+
+/// When the feet strike as the drummer plays it, who is late or early and may
+/// leave out what he has no time for. (`Piece::beats` is what is written.)
+fn feet_played(p: &Piece) -> Vec<f64> {
+    let mut all = Vec::new();
+    for (name, part) in p.score.parts() {
+        if name.split_whitespace().next() == Some("drums")
+            && let Part::Voiced { voice, .. } = part
+            && let Some(kit) = voice.any().downcast_ref::<Voiced<node::Kit>>()
+        {
+            let kicks = (kit.notes.iter()).filter(|n| n.v.hit.drum == node::Drum::Kick);
+            all.extend(kicks.map(|n| n.at.to_f64()));
+        }
+    }
+    all
+}
+
+/// Of the strokes of the feet, and of those a scene begins with: how many are
+/// written, and how many nobody plays; and how far off the others are (ms).
+#[derive(Default)]
+struct Feet {
+    all: [usize; 2],
+    first: [usize; 2],
+    off: Vec<f64>,
+}
+
+impl Feet {
+    fn hear(&mut self, p: &Piece, played: &[f64]) {
+        let ms = 240_000.0 / p.score.chart.bpm.get();
+        for s in scenes(p) {
+            let written = (p.beats.iter())
+                .filter(|b| b.who == "drums" && b.what == Sound::Kick)
+                .filter(|b| b.at + 0.002 >= s.from && b.at + 0.002 < s.to);
+            for b in written {
+                let near = (played.iter())
+                    .map(|k| ((k - b.at) * ms).abs())
+                    .fold(f64::MAX, f64::min);
+                let gone = usize::from(near > 40.0);
+                let first = usize::from((b.at - s.from).abs() < 0.002);
+                self.all[0] += 1;
+                self.all[1] += gone;
+                self.first[0] += first;
+                self.first[1] += first * gone;
+                if gone == 0 {
+                    self.off.push(near);
+                }
+            }
+        }
+    }
+
+    /// `most`: the share of all that may be left out, and of the first ones.
+    fn wrong(&mut self, most: [f64; 2]) -> Wrong {
+        let share = |x: [usize; 2]| x[1] as f64 / x[0].max(1) as f64;
+        self.off.sort_by(f64::total_cmp);
+        let late = |x: f64| self.off[((self.off.len() - 1) as f64 * x) as usize];
+        let said = format!(
+            "{} of {} kicks left out, {} of {} at the start of a scene; off by {:.1} ms, one in twenty by {:.1}, at most {:.1}",
+            self.all[1],
+            self.all[0],
+            self.first[1],
+            self.first[0],
+            late(0.5),
+            late(0.95),
+            late(1.0)
+        );
+        println!("{said}");
+        let bad = share(self.all) > most[0]
+            || share(self.first) > most[1]
+            || late(0.95) > 12.0
+            || late(1.0) > 30.0;
+        bad.then_some(said)
+    }
+}
+
+/// The feet are the riff as they are played, not only as they are written. (The
+/// drummer leaves out what he has no time for: of 200 songs of each, nothing in
+/// void and doom, one kick in 39 and one scene's first in 115 in deathcore, one
+/// in 14 and one in 68 in melodeath. When he no longer does, these come down to
+/// nothing.)
+#[test]
+fn the_feet_are_heard_where_the_riff_is() {
+    for (style, most) in [
+        ("void", [0.0, 0.0]),
+        ("doom", [0.0, 0.0]),
+        ("deathcore", [0.04, 0.02]),
+        ("melodeath", [0.08, 0.03]),
+    ] {
+        let mut feet = Feet::default();
+        for n in SONGS {
+            let p = styled("thall", style, n).unwrap();
+            feet.hear(&p, &feet_played(&p));
+        }
+        assert!(feet.all[0] > 1000, "{style}: hardly a kick is written");
+        assert_eq!(feet.wrong(most), None, "{style}");
+    }
+}
+
+#[test]
+fn feet_that_are_late_or_missing_are_caught() {
+    let p = styled("thall", "doom", SONGS.start).unwrap();
+    let played = feet_played(&p);
+    let heard = |played: &[f64]| {
+        let mut feet = Feet::default();
+        feet.hear(&p, played);
+        feet.wrong([0.0, 0.0])
+    };
+    assert_eq!(heard(&played), None);
+    let late = 0.035 * p.score.chart.bpm.get() / 240.0;
+    let dragged: Vec<f64> = played.iter().map(|k| k + late).collect();
+    assert!(heard(&dragged).is_some());
+    let fewer: Vec<f64> = played.iter().skip(1).copied().collect();
+    assert!(heard(&fewer).is_some());
+    // And a full scene for which nobody wrote any.
+    let page = p.page.replacen("(drums stomp)", "(drums (loop hands))", 1);
+    assert_ne!(page, p.page);
+    let still = piece_of("thall", SONGS.start, page).unwrap();
+    let wrong = one_string_moves_the_band(&still).unwrap();
+    assert!(wrong.contains("somebody is missing"), "{wrong}");
+}
+
+/// No song may take more than 2,000,000 steps to write, and one that does is
+/// refused: thall keeps well away from it. These are the dearest of 1,000 of each
+/// style: where a tune finds no chords of its own the search goes on longest.
+#[test]
+fn no_thall_is_dear_to_write() {
+    const HALF: u32 = 1_050_000;
+    for (style, numbers) in [
+        ("void", [538, 568, 336]),
+        ("doom", [466, 133, 568]),
+        ("deathcore", [526, 223, 474]),
+        ("melodeath", [586, 826, 252]),
+    ] {
+        for n in numbers {
+            let (_, steps) =
+                super::written(&super::GENRES[0], super::Draw::Kind(style), n).unwrap();
+            println!("{style} {n}: {steps} steps");
+            assert!(
+                (50_000..HALF).contains(&steps),
+                "{style} {n}: {steps} steps"
+            );
+        }
+    }
 }
 
 /// Of the bars the bass plays, how many have the root of their chord for its
