@@ -35,7 +35,7 @@
 ; later), so that one rule, gone by again and again, is somewhere else each
 ; time, and the first bar is the last to go. No bar is left with nothing, and
 ; the stroke a riff begins with is never missed: a scene lands on it. Where
-; there is no more to miss, what is left comes later.
+; there is no more to miss, what is left comes three sixteenths later.
 (op fullest (m k best most) here
   (if (< (count m) k) best
     (fullest-on m k best most (strokes-from (nth m k) 1))))
@@ -47,8 +47,12 @@
   (item-by-item (vau (b k all) there (if (= k i) (one-less b k (how b)) b)) m))
 (op one-less (b k i) here
   (if (< (strokes-from b 1) 2)
-    (if (= k 1) b (or-as-it-was (whole-bar '(bar (hole 3) ,@b)) b))
+    (if (= k 1) b (come-later b (last-stroke b (count b))))
     (stroke-gone b (if (* (= k 1) (= i 1)) (last-stroke b (count b)) i))))
+; (Past the bar's end it is round again at its beginning.)
+(op come-later (b i) here
+  (let later-at (- 19 (long-from b i)))
+  (whole-bar '(bar (hole ,(mod later-at 16)) ,(as-long-as (nth b i) 16))))
 ; Other edits say which: 1 is every bar, 2 the second and the fourth, 4 the
 ; last.
 (op bars-of (nth-bars m how) here
