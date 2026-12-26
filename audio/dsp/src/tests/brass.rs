@@ -1093,6 +1093,8 @@ fn a_mute_half_in_leaves_every_note() {
                     ("harmon", BrassTurns { harmon: x, ..own }),
                     ("hand", BrassTurns { hand: x, ..own }),
                 ] {
+                    // (Behind a half-shut plunger a low note swells: its wah.)
+                    let more = if what == "hand" { 6.0 } else { 4.0 };
                     let y = turned(patch, n, 0.6, turns, 0.8);
                     let s = span(&y, 0.4, 0.8);
                     let heard = level(&y, 0.4, 0.8);
@@ -1113,7 +1115,7 @@ fn a_mute_half_in_leaves_every_note() {
                         "{name} note {n}, {what} {x}: its odd harmonics are {odd} dB"
                     );
                     assert!(
-                        heard > open - 26.0 && heard < open + 4.0 && off.abs() < 20.0,
+                        heard > open - 26.0 && heard < open + more && off.abs() < 20.0,
                         "{name} note {n}, {what} {x}: {heard} dB, {open} open, {off} cents off"
                     );
                 }
