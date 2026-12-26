@@ -169,6 +169,8 @@ pub struct Patch {
     /// How hard the tongue's stroke sets the lips going, as a share of what
     /// swings them as wide as they are held apart: what a note speaks by.
     pub struck: f32,
+    /// How far the player's lips wander, against a trombone's.
+    pub wanders: f32,
     /// How exactly the lips are held: the sharpness of their resonance
     /// on the tube's first resonance (on the fourth, twice that).
     pub exact: f32,
@@ -182,10 +184,9 @@ pub struct Patch {
     /// How much of the tube a loud wave steepens over, as a share of
     /// the way to the bell: where the bore is a cylinder all of it, and
     /// where it widens into a cone less (a wave that spreads as it goes
-    /// steepens the less, so that only the hardest notes blare). The
-    /// trumpet's and the tuba's whole tube; the horn's, a long cone,
-    /// the least (set by measuring how each grows brighter from pp to
-    /// ff).
+    /// steepens the less, so that only the hardest notes blare): the
+    /// trumpet's whole tube, little of the horn's and the tuba's long cones
+    /// (found with the lips and the breath, by recorded notes).
     pub cylinder: f32,
     /// The hand: whether it is in the bell (a horn's; before the rim, a
     /// plunger's, any other's), and how far in the player has it who asks
@@ -207,21 +208,23 @@ impl Patch {
         shape: 0.65,
         cup: 3.6e-6,
         throat: (0.001_83, 0.0117),
-        lips: (0.012, (6.0, 9.0), 1.5),
-        late: 1.0,
+        lips: (0.012, (7.2, 9.6), 1.31),
+        late: 0.76,
         opens: (0.65, 0.06),
-        struck: 0.7,
+        struck: 2.77,
+        wanders: 3.0,
         exact: 11.0,
         over: 0.4,
-        breath: (1200.0, 9000.0),
+        breath: (750.0, 14400.0),
         cylinder: 1.0,
         hand_in: false,
         hand: 0.0,
         gain: 1.06e-3,
     };
-    /// A tenor trombone. (Its lips, breath and steepening, and the horn's:
-    /// of 3,000 settings each, among those that speak at once, soft and low
-    /// too, near the nearest to the harmonics of notes recorded pp, mf, ff.)
+    /// A tenor trombone. (The lips, the breath and the steepening of all
+    /// four: of some thousand settings each, among those that speak at once,
+    /// soft and low too, near the nearest to the harmonics of notes recorded
+    /// pp, mf and ff.)
     pub const TROMBONE: Patch = Patch {
         pedal: 34.0,
         top: 74.0,
@@ -236,6 +239,7 @@ impl Patch {
         // (A recorded trombone's top opens in a tenth of a second and more.)
         opens: (0.5, 0.12),
         struck: 2.9,
+        wanders: 1.0,
         exact: 11.0,
         over: 0.4,
         breath: (1600.0, 12400.0),
@@ -254,14 +258,15 @@ impl Patch {
         shape: 0.8,
         cup: 1.08e-5,
         throat: (0.0023, 0.0112),
-        lips: (0.011, (3.95, 7.6), 1.25),
-        late: 2.08,
+        lips: (0.011, (3.52, 7.6), 1.25),
+        late: 1.74,
         opens: (0.65, 0.06),
-        struck: 2.24,
+        struck: 1.48,
+        wanders: 1.0,
         exact: 11.0,
         over: 0.4,
-        breath: (1000.0, 9300.0),
-        cylinder: 0.36,
+        breath: (2280.0, 7600.0),
+        cylinder: 0.12,
         hand_in: true,
         // (A gap 23 mm in radius: with it a horn's resonances go on over 750
         // Hz, as Dell and others 2010 measured them. On one of the places
@@ -279,14 +284,15 @@ impl Patch {
         shape: 0.75,
         cup: 7.5e-5,
         throat: (0.0041, 0.0233),
-        lips: (0.028, (6.0, 9.0), 1.5),
-        late: 1.0,
+        lips: (0.028, (8.8, 31.3), 0.82),
+        late: 4.53,
         opens: (0.65, 0.06),
-        struck: 0.7,
+        struck: 3.08,
+        wanders: 1.5,
         exact: 11.0,
         over: 0.4,
-        breath: (1200.0, 9000.0),
-        cylinder: 1.0,
+        breath: (1440.0, 9600.0),
+        cylinder: 0.07,
         hand_in: false,
         hand: 0.0,
         gain: 6.1e-3,
@@ -793,7 +799,7 @@ fn ways(rate: f32, patch: &Patch, top: f32) -> Ways {
 /// Each way out of `patch`'s bell.
 fn work_out(rate: f32, patch: &Patch, top: f32) -> Vec<Out> {
     let taps = taps(rate, patch);
-    let short = ((3.0 * patch.flare / C + 0.004) * rate) as usize + 32;
+    let short = ((3.0 * patch.flare / C + 0.002) * rate) as usize + 32;
     let (_, open) = bell(rate, &Way::new(*patch, Mute::Open, 0.0), taps);
     (0..WAYS)
         .map(|k| {
@@ -1188,6 +1194,8 @@ struct Player {
     /// they are apart (1 as a slit, 2 as a diamond).
     roll: [f32; 3],
     grows: f32,
+    /// How far its lips wander.
+    wanders: f32,
     /// How many times a second this note is rocked, vibrato asked.
     rocks: f32,
     lp: f32,
@@ -1289,6 +1297,7 @@ impl Player {
             drift: [0.0; 2],
             roll: [0.0; 3],
             grows: 1.0,
+            wanders: 1.0,
             rocks: VIBRATO.1,
             lp: 0.0,
             note: 440.0,
@@ -1510,7 +1519,7 @@ impl Player {
         let [wavers, slips] = self.drift.map(|d| d * horn.turns.unsteady);
         let far = 0.5 * self.round;
         let reach = far - (x + self.lean + horn.expression.set - self.pulled) * self.round;
-        let slip = DRIFT[1].0 * slips;
+        let slip = DRIFT[1].0 * self.wanders * slips;
         self.lip = (self.hz * self.bend * (1.0 + self.lean + horn.expression.set + slip))
             .clamp(5.0, 0.2 * horn.rate);
         self.shut = self.shut.saturating_sub(1);
@@ -1876,6 +1885,7 @@ impl Brass {
         let high = (hz / crate::hz(patch.pedal + 24.0)).sqrt();
         p.note = hz;
         p.tube = tube;
+        p.wanders = patch.wanders;
         // Measured on a trombone's players: the area goes as the height to
         // the power of one (low and loud) to over two (high and soft).
         let over = (12.0 * (hz / crate::hz(patch.pedal)).log2() / 31.0).clamp(0.0, 1.3);
@@ -2161,6 +2171,7 @@ crate::restore_fields!(Player {
     drift,
     roll,
     grows,
+    wanders,
     rocks,
     lp,
     note,
