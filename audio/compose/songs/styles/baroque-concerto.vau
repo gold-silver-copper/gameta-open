@@ -17,16 +17,26 @@
 (op a-meter () here (pick 1 1 1 3/4))
 (op a-room () here '(s (hall ,(pick 1.6 2.0 2.6) ,(pick 0.9 1.1)) (press 4 0.15)))
 ; ==== What is done to a ritornello ====
-; Some of its bars, one after another: `(in-pieces (bars 1 2 7 8))`.
+; Some of its bars, one after another: `(in-pieces (bars 1 2 7 8))`. Each keeps
+; its shape; where two that were not neighbours meet more than an octave apart,
+; the second comes an octave nearer.
 (op in-pieces ('which m) here
   (let m (written-out m here))
   (let line-of (fg-plain m))
   (let size (if (fg-stands line-of) 1 4))
-  (fg-kept m '(,(called line-of) ,@(ct-pieces line-of size which 1))))
-(op ct-pieces (line-of size which k) here
+  (fg-kept m '(,(called line-of) ,@(ct-pieces line-of size which 1 0))))
+(op ct-pieces (line-of size which k was) here
   (if (< (count which) k) '(none)
-    '(all ,@(fg-between line-of (* size (- (eval (nth which k) here) 1)) (* size (eval (nth which k) here)) 1 (count line-of) 0)
-      ,@(ct-pieces line-of size which (+ k 1)))))
+    (ct-and-on line-of size which k was
+      '(tune ,@(fg-between line-of (* size (- (eval (nth which k) here) 1)) (* size (eval (nth which k) here)) 1 (count line-of) 0)))))
+(op ct-and-on (line-of size which k was piece) here
+  (let piece (if (+ (= k 1) (fg-stands line-of)) piece (ct-nearer piece was)))
+  '(all ,@piece ,@(ct-pieces line-of size which (+ k 1) (ct-last piece))))
+(op ct-degree (n) here (if (is (called n) '-) 0 (eval (called n) here)))
+(op ct-last (piece) here (ct-degree (nth piece (count piece))))
+(op ct-nearer (piece was) here
+  (let far-off (- (ct-degree (nth piece 1)) was))
+  (if (< 7 far-off) (fg-stepped piece -7) (if (< far-off -7) (fg-stepped piece 7) piece)))
 ; And more after it, as it is written.
 (op and-then-home ('more m) here
   (let m (written-out m here))
@@ -56,10 +66,24 @@
 (op kept-back (m) here '(tune (- 2) ,@(written-out m here)))
 ; ---- A solo ----
 ; The first two bars of what the band has just said, as it said them, and then
-; `unit` on one step after another.
+; `unit` on one step after another, each in the octave a soloist has it best in
+; and no more than one from the note before.
 (op spun-from ('what 'unit 'shifts m) here
   (let unit (written-out unit here))
-  '(seq ,(in-pieces (bars 1 2) (source what here)) (,(called unit) ,@(fg-on-steps unit shifts 1))))
+  (let quoted (in-pieces (bars 1 2) (source what here)))
+  '(seq ,quoted (,(called unit)
+    ,@(if (fg-stands unit) (fg-on-steps unit shifts 1)
+        (ct-spun unit shifts 1 (+ (ct-last (fg-plain quoted)) (ct-between-keys quoted here)))))))
+; How many steps higher the same degree is there than at home.
+(op ct-between-keys (m there) here
+  (floor (+ 1/2 (* 7/12 (- (fg-key-now m there) (the key there))))))
+(op ct-spun (unit shifts k was) here
+  (if (< (count shifts) k) '(none)
+    (ct-spun-on unit shifts k (ct-nearer (ct-seated (fg-stepped unit (eval (nth shifts k) here))) was))))
+(op ct-spun-on (unit shifts k piece) here
+  '(all ,@piece ,@(ct-spun unit shifts (+ k 1) (ct-last piece))))
+(op ct-seated (piece) here
+  (if (< 0 (furthest piece 1 -1)) (fg-stepped piece 7) (if (< 10 (furthest piece 1 1)) (fg-stepped piece -7) piece)))
 ; ---- The band ----
 ; One player's part of what is woven.
 (op sung-by ('who 'woven-now) here (eval (nth (ct-part (source woven-now here) who 1) 1) here))
