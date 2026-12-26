@@ -136,9 +136,9 @@ still! {
     });
     the_model_kits_rest: ModelKit::all().into_iter().map(|row| (row, row.name.to_string()));
     the_machines_rest: rows!(machine::PRESETS, Machine, 0 of 1);
-    the_guitars_rest: guitar::PRESETS.iter().map(|p| (Guitar::new(p.patch), p.name.to_string()));
+    the_guitars_rest: guitar::PRESETS.iter().map(|p| (Guitar::with(p.patch), p.name.to_string()));
     the_wobbles_rest: rows!(wobble::PRESETS, Wobble, 0 of 1);
-    the_pads_rest: rows!(pad::PRESETS, Pad, 0 of 1);
+    the_pads_rest: pad::PRESETS.iter().map(|p| (Pad::of(*p), p.name.to_string()));
     the_kicks_rest: rows!(gabber::PRESETS, Gabber, 0 of 1);
     the_risers_rest: rows!(riser::PRESETS, Riser, 0 of 1);
 }
