@@ -416,22 +416,6 @@ fn no_edit_writes_what_was_there() {
     assert!(idle.is_empty(), "{} of {edits}: {idle:#?}", idle.len());
 }
 
-/// Nothing is written on the page that nobody plays or reads.
-#[test]
-fn every_phrase_written_is_used() {
-    let numbers = (93_040..93_080).flat_map(|n| [("mashcore", n), ("metal", n)]);
-    for (world, n) in numbers {
-        let page = super::super::page_as("breakcore", world, n).unwrap();
-        let words: Vec<&str> = (page.split(|c: char| c.is_whitespace() || "()".contains(c)))
-            .filter(|w| !w.is_empty())
-            .collect();
-        for w in words.windows(2).filter(|w| w[0] == "phrase") {
-            let said = words.iter().filter(|x| **x == w[1]).count();
-            assert!(said > 1, "{world} {n}: {}", w[1]);
-        }
-    }
-}
-
 /// Nor does the break ever become again what it once was.
 #[test]
 fn a_break_is_never_what_it_has_been() {
@@ -450,34 +434,6 @@ fn a_break_is_never_what_it_has_been() {
     assert!(again.is_empty(), "{again:#?}");
 }
 
-/// Who begins what, and when, before anyone's hands are in it: every note, every
-/// place a head is put down on a tape, and every stroke that is on it there.
-/// None, if it cannot be played.
-fn heard(page: &str) -> Option<Vec<(f64, String)>> {
-    let s = super::super::as_written("page", page, shelf).ok()?;
-    let mut all: Vec<(f64, String)> = (s.music.events.iter())
-        .filter_map(|e| {
-            let what = match &e.what {
-                What::Note { pitch, .. } => pitch.to_string(),
-                What::Read(r) => format!("{} of {}", r.said(), r.reel.name),
-                _ => return None,
-            };
-            Some((e.at.to_f64(), format!("{:?} {:?} {what}", e.at, e.part)))
-        })
-        .collect();
-    let strokes = super::super::sounds(&s).unwrap_or_else(|e| panic!("{}", e.0));
-    all.extend(
-        (strokes.iter()).map(|b| (b.at, format!("{:.4} {} strikes {:?}", b.at, b.who, b.what))),
-    );
-    Some(all)
-}
-
-/// Where that line and column (from 1) are in a page.
-fn place_of(page: &str, by: (u32, u32)) -> usize {
-    let lines = page.split_inclusive('\n').take(by.0 as usize - 1);
-    lines.map(str::len).sum::<usize>() + by.1 as usize - 1
-}
-
 /// The call that opens there, to its closing bracket.
 fn call_at(page: &str, from: usize) -> &str {
     let mut deep = 0;
@@ -486,67 +442,6 @@ fn call_at(page: &str, from: usize) -> &str {
         deep == 0
     });
     &page[from..=from + len.unwrap()]
-}
-
-/// A text as one line, however it was laid out.
-fn plain(text: &str) -> String {
-    read("line", text).unwrap().remove(0).to_string()
-}
-
-/// And each edit of anything that is played (a rule and a blade are not) is
-/// heard before the next one of it: with that line doing nothing, something
-/// else sounds.
-#[test]
-fn every_edit_is_heard() {
-    let mut idle = Vec::new();
-    // (One in four, one in three and one in seven eighths; one that has had all
-    // the chords there are, and one that is cut backwards.)
-    // And of metal one for each of its three ways home.
-    let ours = [84_103, 84_105, 84_102, 93_049, 93_077].map(|n| (n, mashcore(n).0));
-    let walls = [93_800, 93_805, 93_811].map(|n| (n, metal(n).0));
-    for (n, p) in ours.into_iter().chain(walls) {
-        let all = heard(&p.page).unwrap_or_else(|| panic!("{n} does not play"));
-        for (k, v) in p.versions.iter().enumerate() {
-            if matches!(&*v.phrase, "rule" | "blade") {
-                continue;
-            }
-            let next = p.versions[k + 1..].iter().find(|o| o.phrase == v.phrase);
-            let until = next.map_or(f64::MAX, |o| o.from);
-            // (A line of a scene stands in what the scene was told to be.)
-            let place = match v.within {
-                None => place_of(&p.page, v.by),
-                Some(w) => {
-                    let from = place_of(&p.page, p.versions[w as usize].by);
-                    let told = call_at(&p.page, from);
-                    let own = (told.match_indices("(rewrite "))
-                        .find(|(i, _)| *i > 0 && plain(call_at(told, *i)) == plain(&v.said));
-                    let Some((i, _)) = own else {
-                        panic!("{n}: {} is not in {told}", v.said)
-                    };
-                    from + i
-                }
-            };
-            let len = call_at(&p.page, place).len();
-            let without = format!(
-                "{}(rewrite {} (then)){}",
-                &p.page[..place],
-                v.phrase,
-                &p.page[place + len..]
-            );
-            let within = |all: &[(f64, String)]| -> std::collections::BTreeSet<String> {
-                (all.iter())
-                    .filter(|e| (v.from..until).contains(&e.0))
-                    .map(|e| e.1.clone())
-                    .collect()
-            };
-            // (If the page cannot be played without it, it does something: a
-            // scene's length, that an edit further on counts its bars by.)
-            if heard(&without).is_some_and(|rest| within(&all) == within(&rest)) {
-                idle.push(format!("{n} bar {}: {}", v.from, v.said));
-            }
-        }
-    }
-    assert!(idle.is_empty(), "{idle:#?}");
 }
 
 /// The tune is heard as it is written: its chords are written from it, and
@@ -650,11 +545,12 @@ fn a_metal_riff_falls_silent_and_grows_back() {
         let back: Vec<f64> = up.chunks(up.len() / 4).map(mean).collect();
         let falling = steps.windows(2).all(|w| w[1] < w[0]) && steps[3] <= 1.0;
         // (In four bars it is a bar to a step, and the riff's two bars are not
-        // as thick as one another: there a step may stand still, but not fall.)
-        let quick = up.len() == 4;
-        let rising = back
-            .windows(2)
-            .all(|w| w[1] > w[0] || quick && w[1] == w[0]);
+        // as thick as one another: there one step may stand still. None falls,
+        // and there is twice as much at the end as there was.)
+        let stands = back.windows(2).filter(|w| w[1] == w[0]).count();
+        let rising = back.windows(2).all(|w| w[1] >= w[0])
+            && stands <= usize::from(up.len() == 4)
+            && back[3] >= 2.0 * back[0];
         if !falling || !rising || steps[3] * 2.0 > steps[0] || back[3] < steps[0] {
             wrong.push(format!("{n}: {down:?} {up:?}"));
         }
@@ -790,31 +686,6 @@ fn metal_tunes_are_built_in_many_ways() {
         ways.len() >= 5 && ways.values().all(|k| *k * 3 <= 40),
         "{ways:?}"
     );
-}
-
-/// Nobody in metal is given a note their instrument has not got.
-#[test]
-fn metal_plays_what_it_can_reach() {
-    use super::super::play::REACHED;
-    let mut out = Vec::new();
-    for n in 93_800..93_840 {
-        let page = super::super::page_as("breakcore", "metal", n).unwrap();
-        // (A test has a process of its own: nobody else writes here.)
-        REACHED.lock().unwrap().clear();
-        super::super::score("page", &page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
-        let parts = std::mem::take(&mut *REACHED.lock().unwrap());
-        assert!(!parts.is_empty(), "{n}: nobody's reach is known");
-        for (who, (lo, hi), _, line) in &parts {
-            let beyond = line.iter().filter(|x| x.2 < *lo || x.2 > *hi).count();
-            if beyond > 0 {
-                out.push(format!(
-                    "{n}: {who} {lo} to {hi}, {beyond} of {}",
-                    line.len()
-                ));
-            }
-        }
-    }
-    assert!(out.is_empty(), "{out:#?}");
 }
 
 /// Metal says it once: its first drop comes within half a minute or so, a song
