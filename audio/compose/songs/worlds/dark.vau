@@ -101,33 +101,36 @@
       (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow (slipped figure))))) scene))
 ; Together, in one of three ways: the second bow finds the first and then the
 ; first break is whole over what it has become; it finds it only in the middle
-; of one long rave; or they meet, and slip again to the end.
-(op dark-finale (turn long) here
+; of one long rave; or they meet, and slip again to the end. (Where the song is cut
+; dead the second scene of it is that end.)
+(op dark-finale (turn which cut long) here
   (let everybody '(given (lead (loop (low (free theme)))) (toll (loop tolling))))
   (let last-word '(given (drums (loop first-break)) (deck (only-cut break))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
-      ,@(pick
-        '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (at 5 (rewrite shadow (back-to figure))))) rave
-            (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break (cut-half 5 (roll 4 0.8 1)))))) rave)
-        '(s (rewrite rave as-written (so 16 full 0.99) ,everybody (doing (at 5 (rewrite break along)) (at 9 (rewrite shadow (back-to figure)) (rewrite break (back-to first-break))))) rave)
-        '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
-            (rewrite rave (so ,long full 0.99) ,last-word (doing (every 4 (rewrite shadow (slipped figure))))) rave))))
-; Its end, half the time, goes out: the break stops and starts under the bows; or
-; one bow is alone at last, thinner and thinner. Or it is cut dead at its height,
-; on one blow; and over the hole hang the voice, and the bell once more.
-(op home-by-four (m) here (item-by-item (vau (c k all) there (if (< 4 k) '(none) (if (= k 4) '(1 1) c))) (source m here)))
-(op dark-ending () here
+      ,@(nth '(ways
+        (s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (at 5 (rewrite shadow (back-to figure))))) rave
+            ,@(if cut '(s) '(s (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break (cut-half 5 (roll 4 0.8 1)))))) rave)))
+        (s (rewrite rave as-written (so 16 full ,(if cut 0.97 0.99)) ,everybody (doing (at 5 (rewrite break along)) (at 9 (rewrite shadow (back-to figure)) (rewrite break (back-to first-break))))) rave)
+        (s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
+            ,@(if cut '(s) '(s (rewrite rave (so ,long full 0.99) ,last-word (doing (every 4 (rewrite shadow (slipped figure))))) rave)))) which)))
+; Its end, half the time, is the height of it: the rave goes on, the first break
+; whole, and all of it stops on one blow; and over that hang the voice, at home,
+; and the bell. Or it goes out: the break stops and starts under the bows; or one
+; bow is alone at last, thinner and thinner.
+(op dark-ending (cut) here
   (let one-blow '(tune (1 1/2 hard) (- 7/2)))
   (let goes-out '(e (rewrite theme let-go) (rewrite way brought-home)))
-  (let cut-dead '(s (rewrite way home-by-four)
-      (rewrite rave as-written (so 4 close ,(dark-hot 0.72))
-        (given (drums (seq (take 3 (loop first-break)) (grid (kick "X---------------")))) (kick (seq (take 3 (loop stomps)) (rest 4)))
-          (bows (seq (take 3 (loop (low (low figure)))) (low (low ,one-blow)))) (upper (seq (take 3 (loop (low shadow))) (low ,one-blow)))
-          (bass (seq (take 3 (loop deep)) (low (low (low ,one-blow))))) (lead (low (free theme))) (toll (seq (rest 12) (low (tune (1 4)))))))
-      rave))
-  (pick cut-dead cut-dead
+  (if cut
+    '(s (rewrite way brought-home)
+      (rewrite rave as-written (so 8 close 0.99)
+        (given (drums (seq (take 7 (loop first-break)) (grid (kick "X---------------") (snare "X---------------") (crash "X---------------")))) (kick (seq (take 7 (loop stomps)) (low (low ,one-blow))))
+          (bows (seq (take 7 (loop (low (low figure)))) (low (low ,one-blow)))) (upper (seq (take 7 (loop (low shadow))) (low ,one-blow)))
+          (bass (seq (take 7 (loop deep)) (low (low (low ,one-blow)))))
+          (lead (seq (take 7 (loop (low (free theme)))) (low (tune (1 4))))) (toll (seq (take 7 (loop tolling)) (low (tune (1 4)))))))
+      rave)
+  (pick
     '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave) scene)
-    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene)))
+    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
@@ -173,8 +176,11 @@
   ; is time for.
   (let bar-secs (/ 240 bpm))
   (let k (pick 1 2 3 4 5 6 7 8 9 10 11 12))
-  (let least (+ 28 (eval (nth (dark-ways) k) here)))
-  (let last-long (if (< (* bar-secs least) 104) 16 (pick 8 16)))
+  (let which (pick 1 2 3))
+  (let cut (pick 0 1))
+  ; (The finale is sixteen bars, or eight if its end is the height of it.)
+  (let least (+ 12 (if (= which 2) 16 (if cut 8 16)) (eval (nth (dark-ways) k) here)))
+  (let last-long (if (+ (= which 2) cut) 8 (if (< (* bar-secs least) 104) 16 (pick 8 16))))
   (let so-far (+ least (- last-long 8)))
   (let opens (dark-long so-far bar-secs))
   (let first-breath (dark-long (+ so-far (- opens 4)) bar-secs))
@@ -217,5 +223,5 @@
       ,@(scene-setting bpm 1 (between 50 56))
       ,@(dark-opening opens)
       ,@middle
-      ,@(dark-finale turn last-long)
-      ,@(dark-ending))))
+      ,@(dark-finale turn which cut last-long)
+      ,@(dark-ending cut))))
