@@ -96,7 +96,7 @@ fn held(name: &str) -> Option<&'static str> {
 }
 
 /// The name of the book that is a genre's `kind`.
-pub(super) fn kind_book(book: &str, kind: &str) -> String {
+fn kind_book(book: &str, kind: &str) -> String {
     match book {
         "breakcore" => format!("world-{kind}"),
         "dubstep" | "trap" => format!("style-{book}-{kind}"),
@@ -165,16 +165,8 @@ pub fn shelf(name: &str) -> Option<String> {
         "hymn" => include_str!("../../songs/hymn.vau"),
         "craft" => include_str!("../../songs/craft.vau"),
         "living" => include_str!("../../songs/living.vau"),
-        "living-engines" => include_str!("../../songs/living-engines.vau"),
         "rewriting" => include_str!("../../songs/rewriting.vau"),
         "forms" => include_str!("../../songs/forms.vau"),
-        // The edits that are a genre's own: thall's, breakcore's, dubstep's,
-        // trap's, black metal's.
-        "breaking" => include_str!("../../songs/breaking.vau"),
-        "splicing" => include_str!("../../songs/splicing.vau"),
-        "bending" => include_str!("../../songs/bending.vau"),
-        "trapping" => include_str!("../../songs/trapping.vau"),
-        "tremolo" => include_str!("../../songs/tremolo.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
         "editor" => include_str!("../../songs/editor.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
@@ -295,13 +287,7 @@ pub fn write_as(genre: &str, style: &str, number: u64) -> Result<String, String>
     })
 }
 
-/// What a style defines to write its songs itself, all of the page, where its
-/// genre's own `write` is not for it: `(op whole-song () here '(page ...))`.
-/// It is drawn as any other, and has its genre's words, and its page can
-/// `use` its book for the edits that are its own.
-const WHOLE: &str = "whole-song";
-
-pub(super) fn written(
+fn written(
     genre: &str,
     number: u64,
     shelf: impl Fn(&str) -> Option<String> + 'static,
@@ -319,9 +305,7 @@ pub(super) fn written(
     };
     ev.learn(super::WORDS, &here).map_err(told)?;
     ev.text(&book, &text, &here).map_err(told)?;
-    let own = here.names.get(WHOLE).is_some();
-    let call = format!("({})", if own { WHOLE } else { "write" });
-    let call: Vec<Node> = read(&book, &call).map_err(told)?;
+    let call: Vec<Node> = read(&book, "(write)").map_err(told)?;
     let Some(call) = call.first() else {
         return Err("no call to write".into());
     };

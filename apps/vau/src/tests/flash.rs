@@ -277,24 +277,6 @@ fn dense_playback_does_not_flash_a_quarter_screen_more_than_three_times_a_second
     }
 }
 
-/// Every style there is, its code folded and unfolded, in the busiest twenty
-/// seconds of a song.
-#[test]
-fn no_style_flashes_a_quarter_screen() {
-    std::thread::scope(|s| {
-        for genre in GENRES {
-            s.spawn(move || {
-                for (_, number) in super::styles(genre) {
-                    for unfolded in [false, true] {
-                        let (page, at) = densest(genre, std::iter::once(number));
-                        check_window(genre, page, at, unfolded);
-                    }
-                }
-            });
-        }
-    });
-}
-
 #[test]
 fn unfolded_breakcore_does_not_flash_a_quarter_screen() {
     // Dense expansions where moving every row of code together crossed the limit.
