@@ -2,7 +2,7 @@
 //! recorded from its harp), held with room, and what its player turns.
 
 use super::*;
-use crate::tines::{KEYS, PLACES, Press, RANGE, Setup, Tines};
+use crate::tines::{KEYS, PLACES, Press, RANGE, Setup, Tines, Tremolo};
 
 /// From `from` to `to` seconds of `x` at [`RATE`].
 fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
@@ -218,4 +218,23 @@ fn a_piano_let_go_falls_silent_and_every_key_sounds() {
     }
     let _ = take((8.0 * RATE) as usize, || piano.run().0);
     assert!(piano.quiet());
+}
+
+/// A tremolo moves the sound from side to side and back, keeping what the
+/// two sides add up to: the sound itself, as deep as it is set, never
+/// louder.
+#[test]
+fn a_tremolo_swings_side_to_side_and_keeps_the_sum() {
+    let mut t = Tremolo::new(RATE, 5.0, 0.8);
+    let (l, r) = take2(48_000, || t.run(1.0));
+    for (a, b) in l.iter().zip(&r) {
+        assert_near(a + b, 1.2, 1.0001);
+    }
+    assert!(peak(&l) <= 1.0 + 1e-5 && l.iter().copied().fold(1.0, f32::min) < 0.25);
+    // (Five times a second: the left side at its least five times.)
+    let lows = l.windows(3).filter(|w| w[1] < w[0] && w[1] <= w[2]).count();
+    assert_eq!(lows, 5);
+    let mut t = Tremolo::new(RATE, f32::NAN, f32::NAN);
+    let (a, b) = t.run(f32::INFINITY);
+    assert!(a.is_finite() && b.is_finite());
 }
