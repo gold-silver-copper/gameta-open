@@ -91,9 +91,12 @@
 (op melodic-rubs (held seventh bar k from half-up) here
   (if (< (count bar) k) 0
     (if (if (note-stays (nth bar k)) 0
-          (if (+ (= from 0) (< 1.9 (note-beats (nth bar k))) (* seventh (< 0.9 (note-beats (nth bar k))) (= (eval (called (nth bar k)) here) (+ held 1))))
+          (if (+ (= from 0) (< 1.9 (melodic-lies bar k)) (* seventh (< 0.9 (melodic-lies bar k)) (= (eval (called (nth bar k)) here) (+ held 1))))
             (melodic-half-step held (eval (called (nth bar k)) here) half-up) 0)) 1
       (melodic-rubs held seventh bar (+ k 1) (+ from (note-beats (nth bar k))) half-up))))
+; (It rings on where nothing comes after it.)
+(op melodic-lies (bar k) here
+  (+ (note-beats (nth bar k)) (if (< k (count bar)) (if (note-rests (nth bar (+ k 1))) (melodic-lies bar (+ k 1)) 0) 0)))
 (op melodic-half-step (x y half-up) here
   (if (= y (+ x 1)) (melodic-half-under y half-up) (if (= x (+ y 1)) (melodic-half-under x half-up) 0)))
 (op melodic-half-under (x half-up) here (+ (= (mod (- x 1) 7) 0) (= (mod (- x half-up) 7) 0)))
