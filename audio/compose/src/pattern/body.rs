@@ -691,21 +691,38 @@ impl Drummer {
         bar: i64,
         anchors: &BTreeSet<i64>,
     ) -> Vec<Note> {
+        // First written kick in each sixteenth (so `behind(loose)` slop up to
+        // half a sixteenth still counts as the bar-one / anchored kick, while
+        // the second stroke of a 32nd-note double does not).
+        let mut first_kick: BTreeMap<i64, i64> = BTreeMap::new();
+        if feet {
+            for s in strokes.iter().filter(|s| s.piece == Drum::Kick) {
+                first_kick
+                    .entry(s.step)
+                    .and_modify(|l| *l = (*l).min(s.late))
+                    .or_insert(s.late);
+            }
+        }
         let mut notes: Vec<Note> = (strokes.iter().enumerate())
             .filter(|(_, s)| (s.piece == Drum::Kick) == feet)
-            .map(|(index, s)| Note {
-                index,
-                at: clock.at(s.step, s.late),
-                loud: sane(s.loud),
-                tired: 0.0,
-                shut: false,
-                worth: worth_in(s, bar)
-                    + if s.piece == Drum::Kick && s.late == 0 && anchors.contains(&s.step) {
-                        ANCHOR
-                    } else {
-                        0
-                    },
-                wrote: *s,
+            .map(|(index, s)| {
+                let primary_kick = s.piece == Drum::Kick
+                    && s.late <= 4
+                    && first_kick.get(&s.step).copied() == Some(s.late);
+                let loose_one =
+                    primary_kick && s.late > 0 && bar > 0 && s.step.rem_euclid(bar) == 0;
+                let anchored = primary_kick && anchors.contains(&s.step);
+                Note {
+                    index,
+                    at: clock.at(s.step, s.late),
+                    loud: sane(s.loud),
+                    tired: 0.0,
+                    shut: false,
+                    worth: worth_in(s, bar)
+                        + if loose_one { DOWNBEAT } else { 0 }
+                        + if anchored { ANCHOR } else { 0 },
+                    wrote: *s,
+                }
             })
             .collect();
         notes.sort_by(|a, b| {
