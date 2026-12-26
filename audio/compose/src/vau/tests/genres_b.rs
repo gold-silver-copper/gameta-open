@@ -1136,16 +1136,17 @@ fn trap_marks() -> String {
 }
 
 /// A page whose drops nobody rewrites between two sayings of them, nor what
-/// the 808, the kick and the hats have there.
+/// the 808, the kick and the hats have there; and none that breaks off.
 fn trap_unrewritten(n: &Node) -> Node {
     let form = match n.list().filter(|_| n.head() == Some("song")) {
         Some(l) => {
             let drop = |x: &&Node| {
-                x.head() == Some("rewrite")
-                    && matches!(
-                        x.list().and_then(|l| l.get(1)).and_then(Node::word),
-                        Some("drop" | "low-line" | "hat-bars" | "hat-line" | "tick" | "claps")
-                    )
+                x.word() == Some("feint")
+                    || x.head() == Some("rewrite")
+                        && matches!(
+                            x.list().and_then(|l| l.get(1)).and_then(Node::word),
+                            Some("drop" | "low-line" | "hat-bars" | "hat-line" | "tick" | "claps")
+                        )
             };
             Form::List(l.iter().filter(|x| !drop(x)).cloned().collect())
         }
