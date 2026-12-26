@@ -497,7 +497,7 @@ impl Cellist {
         let mut speed = Track::new(0.0);
         let mut force = Track::new(0.0);
         let mut place = Track::new(how.place * size.length);
-        let mut flat = Track::new(how.tilted(1.0));
+        let mut flat = Track::new(how.tilted(1.0, 1.0));
         let first = lies.first().map_or(1.5, |l| f32::from(l.string));
         let mut angle = Track::new(size.on(first));
         let slot = || Slot {
@@ -609,7 +609,7 @@ impl Cellist {
                     force.key(on - 0.02, press, 0.05);
                 }
                 place.key(on - 0.05, near * sounding * size.length, 0.12);
-                flat.key(on - 0.05, how.tilted(10f32.powf(a.loud / 20.0)), 0.12);
+                flat.key(on - 0.05, how.tilted(10f32.powf(a.loud / 20.0), sounding), 0.12);
                 t_bow += way * v * a.len as f32;
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };

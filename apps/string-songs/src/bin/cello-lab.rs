@@ -35,7 +35,7 @@
 //! rosin's); `spread` (how much
 //! brighter each string is than the one under it); and the body's `hill`,
 //! `bridge`, `solid`, `bounce` and `plates` ([`dsp::cello::Wood`]). `--notes`
-//! writes a file for every combination, its hand rocking by `--vibrato`
+//! writes a file for every size and combination, its hand rocking by `--vibrato`
 //! (0 where nothing is said). `--only N` keeps `--tuning`, `--settle` and
 //! `--weights` to string N.
 
@@ -907,7 +907,8 @@ fn main() -> ExitCode {
                         "--settle" => settle(&b, &lab),
                         "--notes" => {
                             let name = out.as_deref().unwrap_or("notes.wav");
-                            let name = if n == 0 { name.to_string() } else { name.replace(".wav", &format!("-{n}.wav")) };
+                            let of = if n == 0 { size.name.to_string() } else { format!("{}-{n}", size.name) };
+                            let name = name.replace(".wav", &format!("-{of}.wav"));
                             if !notes(&b, lab.vibrato, &name) {
                                 return ExitCode::FAILURE;
                             }

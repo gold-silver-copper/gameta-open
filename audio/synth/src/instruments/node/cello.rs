@@ -761,7 +761,6 @@ impl CelloNode {
                 1.0
             };
             let drive = how.plain * draw.speed * quick * dyn_gain * (how.even / z).sqrt();
-            self.bow_flat += (how.tilted(dyn_gain) - self.bow_flat) * (dt / 0.03).min(1.0);
             let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
             let near = (how.place * habit.place * draw.place * dyn_gain.powf(-0.35) * timbre_shift)
                 .clamp(0.035, 0.21);
@@ -775,6 +774,8 @@ impl CelloNode {
             // bridge with the finger, or high up it would be drawn over the
             // middle of the string, where it lets go twice a period.)
             let v = drive * sounding.sqrt() * near;
+            self.bow_flat +=
+                (how.tilted(dyn_gain, sounding) - self.bow_flat) * (dt / 0.03).min(1.0);
             plain = how.weight * leans * z * v / near;
             let base_press = plain * habit.weight * draw.weight * note.tone * self.expr_force;
             let bite_mul = if note.bite_secs > 0.0 {

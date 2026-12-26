@@ -13,19 +13,18 @@
 //! impedances, the box's lowest resonances, the bows), and figures scaled
 //! from the cello's by the instrument's size where nothing better was
 //! known (how the strings lose their top, the plates' many modes, the
-//! bridge). None of them was fitted to a recording.
+//! bridge). Since then each has been put beside recordings of a real one
+//! (University of Iowa, TinySOL), for two things only: what its bridge
+//! passes on, and how much of its top each string keeps.
 //!
-//! **How the strings lose their top** is scaled a period for a period:
-//! a string of another size loses of its partial n, going once round,
-//! what the cello's string in its place loses of its own partial n. (So
-//! the corner that runs round a bowed string is as sharp against the
-//! period on every size.) Scaled a hertz for a hertz instead, as it first
-//! was, a violin's top string is dull against its own period, and a dull
-//! string that also twists under the hair is dragged flat by the bow's
-//! weight: its E sounded up to 67 cents flat under a cellist's weight,
-//! and a player's notes on its top strings scattered a sixth of a tone
-//! about true. A bass's strings were the other way: bright against their
-//! period, and slow to settle to one slip.
+//! **How the strings lose their top**: each string has its own, the lowest
+//! wound string of every size much the dullest, as recordings have it (some
+//! 20 dB between a cello's C and its A at 5 kHz). It once was one figure a
+//! size, the cello's scaled a period for a period, chosen so that a string
+//! that starts badly mends itself; a stroke that starts with enough weight
+//! to catch the string ([`super::player`]) does not need that, and keeps its
+//! note at a third of a plain bow's weight. A duller string is also dragged
+//! flatter by the bow's weight, and its partials run sharp of its note.
 //!
 //! **Weights are the model's newtons.** A plain bow here presses about
 //! 0.3 to 0.6 N on a violin, 1.2 to 2 N on a cello, 3 to 5 N on a bass,
@@ -158,10 +157,13 @@ impl Playing {
     }
 
     /// How much of the hair lies on the string at a loudness (a factor on a
-    /// plain mezzo-forte): the softer, the further the stick is tilted (the
-    /// same measurements: 0 degrees to 45 on a violin, to 60 on a viola).
-    pub fn tilted(&self, loud: f32) -> f32 {
-        self.flat * (0.4 + 0.6 * loud.clamp(0.0, 1.5)).min(1.2)
+    /// plain mezzo-forte) where `sounding` of the string is left to sound:
+    /// the softer, the further the stick is tilted (the same measurements: 0
+    /// degrees to 45 on a violin, to 60 on a viola), and the shorter the
+    /// string and so the nearer the bridge the bow: a ribbon wide against
+    /// its distance from the bridge slips at its edge, in noisy spikes.
+    pub fn tilted(&self, loud: f32, sounding: f32) -> f32 {
+        self.flat * (0.4 + 0.6 * loud.clamp(0.0, 1.5)).min(1.2) * sounding.clamp(0.1, 1.0).sqrt()
     }
 }
 
@@ -257,39 +259,43 @@ impl Size {
     /// heavier, faster or slower bow did better by more than the bench's
     /// own unsteadiness, and on the Prelude the cellist's weight scratched
     /// the fewest notes.
+    ///
+    /// **Heard beside a real one** (TinySOL's violin, every string, pp to
+    /// ff): from 2 to 4 kHz it stands some 5 dB up, its bridge's hill, and
+    /// falls from there, 20 dB by 8 kHz on the G string, 3 on the E.
     pub const VIOLIN: Size = Size {
         name: "violin",
         strings: [
             Strung {
                 hz: 195.998,
                 z: 0.345,
-                ring: (1.9, 0.45),
+                ring: (1.9, 0.5),
                 stiff: 9e-5,
-                top: 13_500.0,
+                top: 9000.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 293.665,
                 z: 0.23,
-                ring: (1.7, 0.45),
+                ring: (1.7, 0.6),
                 stiff: 6e-5,
-                top: 13_500.0,
+                top: 13_000.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 440.0,
                 z: 0.19,
-                ring: (1.5, 0.42),
+                ring: (1.5, 0.8),
                 stiff: 4e-5,
-                top: 13_500.0,
+                top: 24_000.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 659.255,
                 z: 0.18,
-                ring: (1.2, 0.40),
+                ring: (1.2, 0.8),
                 stiff: 2e-5,
-                top: 13_500.0,
+                top: 30_000.0,
                 twist: 3.7,
             },
         ],
@@ -307,14 +313,14 @@ impl Size {
             ],
             from: 1150.0,
             apart: 50.0,
-            to: 12_000.0,
+            to: 16_000.0,
             many: 5900.0,
             ready: 4.6,
-            plates: 1.0,
-            bridge: 2500.0,
-            hill: 2.5,
-            solid: 0.0,
-            bounce: 40_000.0,
+            plates: 0.6,
+            bridge: 3400.0,
+            hill: 1.5,
+            solid: 0.5,
+            bounce: 14_000.0,
             sharp: (36.0, 24.0),
             large: 850.0,
             lobed: 1060.0,
@@ -339,7 +345,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
-            flat: 1.0,
+            flat: 0.6,
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -469,39 +475,44 @@ impl Size {
 
     /// The cello. C2, G2, D3, A3 on strings of 0.69 m: the instrument the
     /// model was built on, every figure as it was then.
+    ///
+    /// **Heard beside a real one** (TinySOL's cello): it stands up at 1 kHz
+    /// and at 1.6 to 2, and falls from 2.5, as Woodhouse has a cello's
+    /// bridge (its two resonances near 1 and 2 to 2.3 kHz; it was at 3.2
+    /// here); its A string has some 20 dB more at 5 kHz than its C.
     pub const CELLO: Size = Size {
         name: "cello",
         strings: [
             Strung {
                 hz: 65.406,
                 z: 1.44,
-                ring: (3.2, 0.25),
+                ring: (3.2, 0.35),
                 stiff: 6e-5,
-                top: 4500.0,
+                top: 5000.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 97.999,
                 z: 1.0,
-                ring: (2.8, 0.23),
+                ring: (2.8, 0.4),
                 stiff: 4e-5,
-                top: 4500.0,
+                top: 6000.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 146.832,
                 z: 0.67,
-                ring: (2.2, 0.20),
+                ring: (2.2, 0.5),
                 stiff: 3e-5,
-                top: 4500.0,
+                top: 9000.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 220.0,
                 z: 0.56,
-                ring: (1.8, 0.18),
+                ring: (1.8, 0.6),
                 stiff: 2e-5,
-                top: 4500.0,
+                top: 15_000.0,
                 twist: 2.5,
             },
         ],
@@ -522,11 +533,11 @@ impl Size {
             to: 12_000.0,
             many: 2000.0,
             ready: 0.7,
-            plates: 1.0,
-            bridge: 3200.0,
-            hill: 2.5,
-            solid: 0.0,
-            bounce: 40_000.0,
+            plates: 0.6,
+            bridge: 2000.0,
+            hill: 1.4,
+            solid: 0.5,
+            bounce: 12_000.0,
             sharp: (36.0, 24.0),
             large: 400.0,
             lobed: 500.0,
@@ -551,7 +562,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
-            flat: 1.0,
+            flat: 0.6,
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
@@ -593,39 +604,42 @@ impl Size {
     /// still, and its upper strings are dragged flat), and gathering its
     /// speed after a turn in half the time the cellist's rule would give
     /// strings so heavy (a note is over before a slower bow has spoken).
+    ///
+    /// **Heard beside a real one** (TinySOL's contrabass): even to 1.2 kHz,
+    /// then falling, by 2.5 kHz 13 dB on the E string and 5 on the G.
     pub const BASS: Size = Size {
         name: "bass",
         strings: [
             Strung {
                 hz: 41.203,
                 z: 3.32,
-                ring: (4.5, 0.23),
+                ring: (4.5, 0.3),
                 stiff: 2e-4,
-                top: 2800.0,
+                top: 2500.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 55.0,
                 z: 2.49,
-                ring: (4.0, 0.20),
+                ring: (4.0, 0.35),
                 stiff: 1.4e-4,
-                top: 2500.0,
+                top: 3000.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 73.416,
                 z: 1.83,
-                ring: (3.5, 0.16),
+                ring: (3.5, 0.4),
                 stiff: 1e-4,
-                top: 2250.0,
+                top: 4500.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 97.999,
                 z: 1.35,
-                ring: (3.0, 0.13),
+                ring: (3.0, 0.45),
                 stiff: 7e-5,
-                top: 2000.0,
+                top: 7000.0,
                 twist: 2.5,
             },
         ],
@@ -646,11 +660,11 @@ impl Size {
             to: 9000.0,
             many: 1300.0,
             ready: 0.225,
-            plates: 1.0,
-            bridge: 2200.0,
-            hill: 2.5,
-            solid: 0.0,
-            bounce: 40_000.0,
+            plates: 0.7,
+            bridge: 1400.0,
+            hill: 1.2,
+            solid: 0.4,
+            bounce: 8000.0,
             sharp: (36.0, 24.0),
             large: 270.0,
             lobed: 340.0,
@@ -675,7 +689,7 @@ impl Size {
             plain: 2.4,
             place: 0.085,
             weight: 0.9,
-            flat: 1.0,
+            flat: 0.6,
             bite: 1.4,
             rise: 0.35,
             even: 1.83,
@@ -692,10 +706,10 @@ impl Size {
     pub const LOW: Size = Size {
         name: "low",
         strings: [
-            Strung { hz: 41.203, ..Size::CELLO.strings[0] },
-            Strung { hz: 61.735, ..Size::CELLO.strings[1] },
-            Strung { hz: 92.499, ..Size::CELLO.strings[2] },
-            Strung { hz: 138.591, ..Size::CELLO.strings[3] },
+            Strung { hz: 41.203, top: 2200.0, ring: (3.2, 0.15), ..Size::CELLO.strings[0] },
+            Strung { hz: 61.735, top: 2200.0, ring: (2.6, 0.15), ..Size::CELLO.strings[1] },
+            Strung { hz: 92.499, top: 2200.0, ring: (2.6, 0.15), ..Size::CELLO.strings[2] },
+            Strung { hz: 138.591, top: 2200.0, ring: (2.6, 0.15), ..Size::CELLO.strings[3] },
         ],
         body: Wood { apart: 30.0, to: 6000.0, ..Size::BASS.body },
         player: Playing {

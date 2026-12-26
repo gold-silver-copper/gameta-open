@@ -613,7 +613,9 @@ laws! {
     on_the_bass: super::BASS;
 }
 
-/// The old names still mean the cello. That `Cello::new` and
+/// The old names still mean the cello. (Its bridge and its strings' top are
+/// not held here: they were guesses, and have moved to where recordings of a
+/// real cello have them.) That `Cello::new` and
 /// `Cellist::new` play what `Cello::of(&Size::CELLO, ..)` and
 /// `Cellist::of` play is true by construction (the one calls the other):
 /// it is asserted here only so that it stays so. What could fail, and is
@@ -631,11 +633,11 @@ fn the_old_names_mean_the_cello_it_was_built_as() {
     for (s, (hz, z)) in strung.into_iter().enumerate() {
         assert_eq!((Cello::open(s), cello.z(s)), (hz, z));
         assert_eq!(cello.midi(s), 36.0 + 7.0 * s as f32);
-        assert_eq!((cello.strings[s].top, cello.strings[s].twist), (4500.0, 2.5));
+        assert_eq!(cello.strings[s].twist, 2.5);
     }
     assert_eq!((cello.length, cello.apart, cello.hair), (0.69, 0.25, 0.65));
     assert_eq!(cello.body.signature[3], (192.0, 40.0, 2.4, 1.8));
-    assert_eq!((cello.body.from, cello.body.apart, cello.body.bridge), (360.0, 17.0, 3200.0));
+    assert_eq!((cello.body.from, cello.body.apart), (360.0, 17.0));
     let p = cello.player;
     assert_eq!((p.plain, p.place, p.weight, p.bite, p.rise), (2.4, 0.105, 0.85, 1.4, 0.7));
 
