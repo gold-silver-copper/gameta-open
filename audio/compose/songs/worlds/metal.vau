@@ -116,14 +116,14 @@
         (rewrite scene as-written (so 8 full ,(+ warm 0.04)) (given (held (loop holding)) (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
         scene))))
 ; The breakdown, and the riff grown back: by the same road, `as-before`, in
-; eight bars or four.
+; eight bars; or in four, one more of them on one blow and the last a leap.
 (op metal-breakdown (grows) here
   '(s (rewrite scene as-written (so 16 full ,(metal-hot 0.88)) (given (drums (loop falling)))
         (doing (rewrite picking thinner) (every 4 (rewrite picking thinner))))
       scene
       (rewrite scene as-written (so ,grows rise ,(metal-hot 0.63)) (but twin) (given (drums (loop falling)) (held (build 4 (loop holding))))
-        (doing (rewrite picking (as-before 1)) ,@(if (= grows 8) '(e (at 3 (rewrite picking (as-before 3))) (at 5 (rewrite picking (as-before 5))) (at 7 (rewrite picking (as-before 7))))
-          '(e (at 2 (rewrite picking (as-before 3))) (at 3 (rewrite picking (as-before 5))) (at 4 (rewrite picking (as-before 7)))))))
+        (doing ,@(if (= grows 8) '(e (rewrite picking (as-before 1)) (at 3 (rewrite picking (as-before 3))) (at 5 (rewrite picking (as-before 5))) (at 7 (rewrite picking (as-before 7))))
+          '(e (at 2 (rewrite picking (as-before 1))) (at 3 (rewrite picking (as-before 3))) (at 4 (rewrite picking (as-before 6)))))))
       scene))
 ; Breath: a chug and nothing, brass to answer it; and the tune far off, if there
 ; is time.
