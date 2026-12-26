@@ -57,8 +57,59 @@
 (op on-every-one (m) here
   (item-by-item (vau (b k all) there
       (eval '(join "X" ,@(tail (letters b))) here)) (written-out m here)))
-; The last 808 of every four bars slides so far as it dies away.
-(op bent (by m) here '(bend ,by ,(nth (source m here) 2)))
+; ---- Where the 808 slides ----
+; A list of bars, `(slides - into - down - - - up)`, that the 808, the feet and
+; what growls all read. `into`: from the third beat it leans into the next
+; bar's root, is there on the one, and rests on it. `down`, `up`: all of the bar
+; is one slide, from a blow an octave higher, or to one. So long takes a slow
+; 808; and nothing low strikes in its way but the kick, where it arrives.
+(op slid-at (which 'how m) here
+  (item-by-item (vau (c k all) there (if (= k which) how c)) (source m here)))
+(op sliding ('slides 'steps 'chords-of) here
+  (step '(free (low (low (low (tune ,@(low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1)))))) here))
+; A text of steps without its bar lines, taken apart; when it strikes in a bar,
+; from one step to another; the root of the chord there.
+(op steps-in (steps) here
+  (item-by-item (vau (c k all) there (if (is c "|") '(none) c)) (letters steps)))
+(op step-of (all b i) here (nth all (+ i 1 (* 16 (mod (- b 1) (/ (count all) 16))))))
+(op strokes-at (all b i to) here
+  (if (< i to) (if (is-struck (step-of all b i)) '(l ,i ,@(strokes-at all b (+ i 1) to)) (strokes-at all b (+ i 1) to)) '(l)))
+(op root-at (ways b) here (eval (called (nth ways b)) here))
+(op slides-whole (how) here (+ (is how 'down) (is how 'up)))
+(op low-bars (slides all ways b) here
+  (if (< 8 b) '(l) '(l ,@(low-bar slides all ways b (nth slides b) (if (= b 1) '- (nth slides (- b 1)))) ,@(low-bars slides all ways (+ b 1)))))
+(op low-bar (slides all ways b how before) here
+  (let root (root-at ways b))
+  (if (slides-whole how)
+    '(l (,(if (* (is how 'up) (< 2 (- (+ root 7) (root-at ways (- b 1))))) (+ root 7) root) 4 joined))
+    (low-blows slides all ways b root (if (is before 'into) 8 0) (if (is how 'into) 8 16) (nth slides (+ b 1)))))
+; What it strikes in a bar; and its last blow is an octave up where a slide
+; from there would be too short to be heard, or is to fall.
+(op low-blows (slides all ways b root from to next) here
+  (let leaning (= to 8))
+  (let slid-after (+ leaning (if (< b 8) (slides-whole next) 0)))
+  (let found (strokes-at all b from to))
+  (let at-steps (if (* slid-after (= (count found) 0)) '(l ,from) found))
+  (let to-root (if slid-after (root-at ways (+ b 1)) root))
+  (let raised (if (is next 'up) 0 (* slid-after (< to-root (+ root 5)) (+ (is next 'down) (* leaning (< (- root 3) to-root))))))
+  '(l ,@(if (= from 8) '(l) (if (count at-steps) (if (< 0 (eval (nth at-steps 1) here)) '(l (- ,(/ (eval (nth at-steps 1) here) 4))) '(l)) '(l (- 4))))
+      ,@(each k (count at-steps) (low-blow all b root (eval (nth at-steps k) here)
+          (if (< k (count at-steps)) (eval (nth at-steps (+ k 1)) here) to) (* raised (= k (count at-steps))) slid-after))
+      ,@(if leaning '(l (,to-root ,(+ 2 (/ (first-step (strokes-at all (+ b 1) 8 16)) 4)) joined)) '(l))))
+(op first-step (found) here (if (count found) (eval (nth found 1) here) 16))
+(op low-blow (all b root i to raised hard-too) here
+  '(,(if raised (+ root 7) root) ,(/ (- to i) 4) ,@(if (+ hard-too (is (step-of all b i) "X")) '(m hard) '(m))))
+; The same steps for the feet, and for what growls: out of the way of a slide
+; (`.` stops what rings), and there where it arrives.
+(op making-way ('slides 'steps) here
+  (let slides (source slides here))
+  (let all (steps-in (eval steps here)))
+  (eval '(join ,@(each b 8 (way-made all b (nth slides b) (if (= b 1) '- (nth slides (- b 1)))))) here))
+(op way-made (all b how before) here
+  (if (slides-whole how) ".-------X-------"
+    (join (if (is before 'into) "X-------" (if (is how 'into) (eval '(join "X" ,@(each i 7 (step-of all b i))) here) (half-bar all b 0)))
+          (if (is how 'into) ".-------" (half-bar all b 8)))))
+(op half-bar (all b from) here (eval '(join ,@(each i 8 (step-of all b (+ from i -1)))) here))
 ; ---- Hats, and what is hung over the beat ----
 (op thinned (n m) here (strokes-by 'drop n m))
 (op low-words (long said) here
