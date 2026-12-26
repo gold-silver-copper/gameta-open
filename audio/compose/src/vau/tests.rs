@@ -502,7 +502,7 @@ fn asked_for(page: &str) -> (Vec<String>, bool) {
         .filter_map(|t| t.list().unwrap()[1].word())
         .collect();
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
-    let song = &song.list().unwrap()[1..];
+    let song = &song.list().unwrap()[2..];
     let of = |l: &read::Node| match l.word() {
         Some(w) => named.contains(&w).then(|| w.to_owned()),
         None => (l.head() == Some("section")).then(|| l.at.to_string()),
