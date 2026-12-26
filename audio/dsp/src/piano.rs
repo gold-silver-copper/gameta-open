@@ -494,6 +494,8 @@ struct Key {
     /// strings are than its place on the keys makes them (-1 .. 1).
     gain: f32,
     tilt: f32,
+    /// What of it lies under the tilt's corner.
+    dark: f32,
 }
 
 impl Key {
@@ -528,6 +530,7 @@ impl Key {
             level: 0.0,
             gain: 1.0,
             tilt: 0.0,
+            dark: 0.0,
         }
     }
 
@@ -580,6 +583,7 @@ pub struct Piano {
     glide: f32,
     air: [f32; 2],
     airy: f32,
+    tilts: f32,
     board: (Modal<10>, Modal<10>),
     top: [(f32, f32); 2],
     direct: f32,
@@ -648,6 +652,7 @@ impl Piano {
             glide: crate::smooth::coef(rate, 0.02),
             air: [0.0; 2],
             airy: pole(rate, AIR),
+            tilts: pole(rate, 800.0),
             board: (
                 Modal::new(rate, modes(1.0)),
                 Modal::new(rate, modes(BOARD_RIGHT)),
@@ -859,14 +864,7 @@ impl Piano {
         } else {
             0.0
         };
-        if tilt.to_bits() == k.tilt.to_bits() {
-            return;
-        }
         k.tilt = tilt;
-        let b = (bright(k.note) + 0.06 * tilt).clamp(0.5, 0.995);
-        for s in k.strings.iter_mut().take(k.count) {
-            s.set_bright(b);
-        }
     }
 
     /// The key a note is played on: the one that sounds that note (its
@@ -1073,6 +1071,13 @@ impl Piano {
             } else {
                 heard
             };
+            // (Darker or brighter, as its note asks: what lies over 800 Hz.)
+            key.dark += self.tilts * (heard - key.dark);
+            let heard = if key.tilt == 0.0 {
+                heard
+            } else {
+                key.dark + (1.0 + key.tilt) * (heard - key.dark)
+            };
             left += key.pan.0 * heard * key.gain * key.loud;
             right += key.pan.1 * heard * key.gain * key.loud;
         }
@@ -1218,6 +1223,7 @@ crate::restore_fields!(Piano {
     glide,
     air,
     airy,
+    tilts,
     board,
     top,
     direct,
@@ -1256,6 +1262,7 @@ crate::restore_fields!(Key {
     pan,
     level,
     gain,
-    tilt
+    tilt,
+    dark
 });
 crate::restore_copy!(Hammer, Stand);
