@@ -7,8 +7,7 @@ use super::super::eval::{Eval, Here, Names, R, Value, version_of};
 use super::super::music::{Event, Pull, What};
 use super::super::read::{Form, Node, read};
 use super::super::{
-    Beat, Piece, Sound, WORDS, as_written, facts, piece_of, play, prims, score, song, sounds,
-    styled,
+    Beat, Piece, Sound, WORDS, as_written, piece_of, play, prims, score, song, sounds, styled,
 };
 use crate::pattern::time::Q;
 use std::collections::{BTreeMap, BTreeSet};
@@ -582,84 +581,140 @@ fn mostly_rewritten(p: &Piece) -> Wrong {
         .then(|| format!("after 1:00 {either}/{total} rewritten ({by} directly, {line} by line)"))
 }
 
-/// Follow the one phrase the listener is to recognise, including versions
-/// made in a rewritten scene. A return to the seed is not a second seed.
+/// The calls of a phrase (including in scenes rewritten at play time).
+/// Looking at the call rather than the scene lets us follow, for example,
+/// the subject passed between players in a rewritten weave.
+fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(u32, u32), bool>) {
+    if n.word() == Some(phrase) {
+        out.insert((n.at.line, n.at.col), plain);
+    }
+    let plain = match n.head() {
+        Some("free" | "loop" | "low" | "high" | "far" | "with" | "enters") => plain,
+        Some(h) => player.split('|').any(|w| w == h),
+        None => false,
+    };
+    for x in n.list().unwrap_or_default() {
+        calls(x, phrase, player, plain, out);
+    }
+}
+
+/// Follow both the written states (A B A C A is fine; A B A B isn't)
+/// and what the player actually gives us, once per sounding call.
 fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let first = phrases(p);
     let Some(body) = first.get(phrase) else {
         return Some(format!("no {phrase}"));
     };
-    let home = |mut text: String| {
+    let resolve = |mut text: String| {
         for _ in 0..first.len() {
             let Some(n) = first.get(&text) else { break };
             text = n.to_string();
         }
         text
     };
-    let seed = home(body.to_string());
-    let mut seen = BTreeSet::from([seed.clone()]);
-    let changes: Vec<_> = p.versions.iter().filter(|v| v.phrase == phrase).collect();
-    let [start, .., end] = changes.as_slice() else {
-        return Some(format!("{phrase} never goes away and back"));
-    };
-    for v in &changes[..changes.len() - 1] {
-        let next = home(read("v", &v.text).unwrap()[0].to_string());
-        if !seen.insert(next) {
-            return Some(format!(
-                "bar {} L{}: {phrase} repeats an earlier version",
-                v.from + 1.,
-                v.by.0
-            ));
+    let seed = resolve(body.to_string());
+    let song = song("page", &p.page, shelf).unwrap();
+    let bar = |at: f64| (at / song.meter.to_f64() + 1e-8).floor() as usize + 1;
+    let late = song.music.len.0.to_f64() * 2. / 3.;
+    let mut sites = BTreeMap::new();
+    for n in read("page", &p.page).unwrap() {
+        calls(&n, phrase, player, false, sites.entry(None).or_default());
+    }
+    let mut changes = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (i, v) in p.versions.iter().enumerate() {
+        let n = &read("v", &v.text).unwrap()[0];
+        calls(
+            n,
+            phrase,
+            player,
+            false,
+            sites.entry(Some(i as u32)).or_default(),
+        );
+        if v.phrase == phrase {
+            let state = resolve(n.to_string());
+            if state != seed && !seen.insert(state.clone()) {
+                return Some(format!(
+                    "bar {} L{}: {phrase} repeats a departure",
+                    bar(v.from),
+                    v.by.0
+                ));
+            }
+            changes.push((v.from, state));
         }
     }
-    if home(read("v", &end.text).unwrap()[0].to_string()) != seed {
-        return Some(format!(
-            "bar {} L{}: {phrase} does not come home",
-            end.from + 1.,
-            end.by.0
-        ));
+    if p.genre == "living"
+        && let Some(((_, last), earlier)) = changes.split_last()
+        && (last != &seed || earlier.iter().any(|(_, v)| v == &seed))
+    {
+        return Some(format!("{phrase} must come home once, at its last change"));
     }
-    let s = song("page", &p.page, shelf).unwrap();
-    let meter = s.meter.to_f64();
-    let facts = facts::facts("page", &p.page, shelf).unwrap();
-    let mut plain = false;
+    let mut opening = None;
+    let mut heard = BTreeSet::new();
+    let mut away = BTreeSet::new();
     let mut back = false;
-    for section in &facts.sections {
-        let from = section.from as f64 * meter;
-        let to = section.to as f64 * meter;
-        for l in section
-            .lines
+    for l in &p.lit {
+        let Some(who) = l
+            .who
+            .as_deref()
+            .filter(|who| player.split('|').any(|w| w == *who))
+        else {
+            continue;
+        };
+        let Some(plain) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
+            continue;
+        };
+        let start = p.beats.partition_point(|b| b.at < l.from);
+        let notes: Vec<_> = p.beats[start..]
             .iter()
-            .filter(|l| l.phrase.as_deref() == Some(phrase))
-        {
-            let heard = p
-                .beats
-                .iter()
-                .filter(|b| b.who == l.who && from <= b.at && b.at < to);
-            if player.split('|').any(|w| w == l.who)
-                && l.plain()
-                && heard.clone().any(|b| b.at < start.from)
-            {
-                plain = true;
-            }
-            if heard.clone().any(|b| b.at >= end.from) {
+            .take_while(|b| b.at < l.to)
+            .filter_map(|b| match b.what {
+                Sound::Note(x) if b.who == who => Some(x.round() as i32),
+                _ => None,
+            })
+            .collect();
+        if notes.is_empty() {
+            continue;
+        }
+        let k = changes.partition_point(|(at, _)| *at <= l.from);
+        if k == 0 && *plain {
+            opening.get_or_insert(notes);
+            continue;
+        }
+        let Some(home) = &opening else { continue };
+        if k == 0 {
+            continue;
+        }
+        if notes == *home {
+            if l.from >= late && away.len() >= 2 {
                 back = true;
             }
+        } else if back {
+            // A slower or thinned coda may retain just some notes in order.
+            let mut rest = home.iter();
+            if !notes.iter().all(|n| rest.any(|x| x == n)) {
+                return Some(format!(
+                    "bar {} L{}: new {phrase} after its return by {who}",
+                    bar(l.from),
+                    l.line
+                ));
+            }
+        } else if changes[k - 1].1 != seed && heard.insert(k) {
+            away.insert(notes);
         }
     }
-    if !plain {
+    if opening.is_none() {
         return Some(format!(
-            "bar {}: {phrase} changed before {player} said it plainly",
-            start.from + 1.
+            "{player} never says {phrase} plainly before it changes"
         ));
     }
-    if !back {
+    if away.len() < 2 {
         return Some(format!(
-            "bar {}: nobody plays the return of {phrase}",
-            end.from + 1.
+            "{phrase}: only {} different departures heard",
+            away.len()
         ));
     }
-    None
+    (!back).then(|| format!("{phrase}: {player} never comes home from bar {}", bar(late)))
 }
 
 #[test]
@@ -691,12 +746,58 @@ fn going_home_is_not_going_back_and_forth() {
     (song t (bpm 120) (key d minor) (players (lead cello)) verse
       (rewrite theme (back-to seed-line) turned-round) verse
       (rewrite theme as-written) verse)";
-    let check = |page: String| journey(&by_hand(page), "theme", "lead");
-    assert_eq!(check(page.into()), None);
-    assert!(check(page.replace("verse\n      (rewrite", "\n      (rewrite")).is_some());
-    assert!(check(page.replace("as-written", "turned-round")).is_some());
-    let again = page.replace("as-written)", "as-written) verse (rewrite theme (back-to seed-line) turned-round) verse (rewrite theme as-written)");
-    assert!(check(again).unwrap().contains("repeats"));
+    let check = |page: String| journey(&piece_of("trap", 0, page).unwrap(), "theme", "lead");
+    assert!(check(page.into()).unwrap().contains("only 1"));
+    let refrain = page.replace("as-written)","as-written) verse (rewrite theme (back-to seed-line) (lifted 2)) verse (rewrite theme (back-to seed-line))");
+    assert_eq!(check(refrain.clone()), None);
+    assert!(
+        check(refrain.replace("(lifted 2)", "turned-round"))
+            .unwrap()
+            .contains("repeats")
+    );
+    assert!(
+        check(refrain.replacen("verse\n      (rewrite", "\n      (rewrite", 1))
+            .unwrap()
+            .contains("plainly")
+    );
+    let coda = |t: &str| {
+        refrain.replace(
+            "verse)",
+            &format!("verse (rewrite theme (back-to (tune {t}))) verse)"),
+        )
+    };
+    assert_eq!(check(coda("(1 2) (3 2)")), None);
+    assert!(
+        check(coda("(1 2) (5 2)"))
+            .unwrap()
+            .contains("after its return")
+    );
+    let late = refrain.replace("verse)", "verse (section 24 close (lead (hold 1))))");
+    assert!(check(late).unwrap().contains("never comes home"));
+    let fugue = refrain
+        .replace("theme", "subject")
+        .replace("lead", "treble");
+    assert_eq!(
+        journey(
+            &piece_of("baroque", 0, fugue.clone()).unwrap(),
+            "subject",
+            "treble"
+        ),
+        None
+    );
+    let elsewhere = fugue.replace(
+        "verse)",
+        "(section 8 full (treble (loop (high (free subject))))))",
+    );
+    assert!(
+        journey(
+            &piece_of("baroque", 0, elsewhere).unwrap(),
+            "subject",
+            "treble"
+        )
+        .unwrap()
+        .contains("never comes home")
+    );
     // The alias put back by as-written still points at the original notes.
     // Copying the notes into the version makes the same music from new source.
     let long = page.replace("verse)", "verse verse verse)");
