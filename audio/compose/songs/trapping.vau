@@ -14,7 +14,7 @@
   (if (is mark 'plain) (chords-but m (source what here) turn mode made 1 here) made))
 (op chords-found (sung turn mode mark there) here '(chords ,@(chords-on sung 1 0 0 turn mode mark there)))
 (op chords-but (now sung turn mode made tries there) here
-  (if (if (< tries 6) (is made now) 0) (chords-but now sung turn mode (chords-found sung (+ turn tries) mode 'plain there) (+ tries 1) there) made))
+  (if (if (< tries 3) (is made now) 0) (chords-but now sung turn mode (chords-found sung (+ turn tries) mode 'plain there) (+ tries 1) there) made))
 (op chords-on (sung k was before turn mode mark there) here
   (if (< 8 k) '(c)
     (chords-with sung k (unsunk (written-out (nth sung k) there)) was before turn mode mark there)))
@@ -157,13 +157,12 @@
 (op second-word (all k) here (if (< (count all) k) (nth all 1) (if (is (nth all k) (nth all 1)) (second-word all (+ k 1)) (nth all k))))
 (op has-third (all other k) here
   (if (< (count all) k) 0 (if (+ (is (nth all k) (nth all 1)) (is (nth all k) other)) (has-third all other (+ k 1)) 1)))
-; Where a version of it has become so, and it has been so ever since it left
-; home, its second bar goes one step on, into its own silence.
-(op kept-moving (m) here
-  (let m (written-out m here))
-  (if (if (thin m here) (thin-since (past) 2 here) 0) (item-by-item (vau (b k all) there (if (= k 2) (a-step-more (written-out b here)) b)) m) m))
-(op thin-since (been k there) here
-  (if (< (count been) 2) 0 (if (< (count been) k) 1 (if (thin (written-out (nth been k) there) there) (thin-since been (+ k 1) there) 0))))
+; Where it has become so before any drop has said it (nobody leads in `big`
+; yet), its second bar goes one step on, into its own silence.
+(op kept-moving ('big m) here
+  (if (if (led (source big here) 1) 0 (thin m here))
+    (item-by-item (vau (b k all) there (if (= k 2) (a-step-more (written-out b here)) b)) (written-out m here)) m))
+(op led (scene k) here (if (< (count scene) k) 0 (if (if (count (nth scene k)) (is (called (nth scene k)) 'lead) 0) 1 (led scene (+ k 1)))))
 (op a-step-more (bar) here
   (let at-that (rest-after bar 2))
   (if at-that (item-by-item (vau (n k all) there (if (= k at-that) (stepped-on (eval (called (nth bar (- k 1))) here) (note-beats n)) n)) bar) bar))

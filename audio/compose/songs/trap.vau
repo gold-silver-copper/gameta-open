@@ -94,13 +94,15 @@
 ; answered more fully.
 ; (A page that asks for the same chords each time has a name for the asking.)
 (op chords-by (turn mode mark) here (if (+ (is mark 'plain) (is mark 'seven)) '(chorded theme ,turn ,mode ,mark) mark))
+; (Held twice as long it is meant to stand still.)
+(op still-moving (hows) here (if (is (nth hows (count hows)) 'augmented) '(e) '(e (kept-moving drop))))
 (op it-becomes (hows turn mode mark) here
   (if (is mark 'seven)
     ; (Where its chords would be what they were, they are without their sevenths.)
-    '(l (rewrite theme ,@hows) (rewrite way (anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain))))
-    '(l (rewrite theme ,@hows) (rewrite way ,(chords-by turn mode mark)))))
+    '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way (anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain))))
+    '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way ,(chords-by turn mode mark)))))
 ; The same, and all of it a semitone down.
 (op it-sinks (hows turn mode mark) here
-  '(l (rewrite theme ,@hows kept-moving sunken) (rewrite way ,(chords-by turn mode mark) sunken)))
+  '(l (rewrite theme ,@hows sunken) (rewrite way ,(chords-by turn mode mark) sunken)))
 (op it-comes-home (turn mode mark) here
   '(l (rewrite theme as-written) (rewrite way ,(chords-by turn mode mark) brought-home) (rewrite reply (answering theme way) restless)))
