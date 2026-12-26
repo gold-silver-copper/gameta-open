@@ -293,6 +293,9 @@
   (let first-drawn (each i 4 (+ (eval (nth form 1) here) (pick -1 0 1) more)))
   (let left-over (if (= meter 1) 0 (mod (- 0 (+ 6 (if (= start 1) 2 0) (ct-sum form first-drawn 1 n))) 4)))
   (let drawn (each i 4 (+ (nth first-drawn i) (if (= i (- n 1)) left-over 0))))
+  ; (No shorter than a minute and a half, however few and short its bars.)
+  (let in-all (+ 6 (if (= start 1) 2 0) (ct-sum form drawn 1 n)))
+  (let quickest (floor (/ (* 240 meter in-all) 96)))
   '(page
     ; concerto: a ritornello, and solos spun out of its first notes
     (use "forms")
@@ -317,7 +320,7 @@
     (phrase solo-scene (section 8 quiet ,(pick 0.38 0.4 0.42) (over way) (solo (free flight)) (keys harmony) (cellos tread) ,@(ct-edge)))
     (song ,(a-name)
       (style ,style)
-      (bpm ,bpm)
+      (bpm ,(if (< quickest bpm) quickest bpm))
       (key ,(fg-key-name (eval (nth plan 1) here)) ,(nth plan 2))
       (seed ,(between 1 9999))
       ,@(a-room)

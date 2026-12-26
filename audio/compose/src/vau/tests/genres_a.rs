@@ -678,9 +678,12 @@ fn as_it_is(p: &Played, name: &str, at: f64) -> Option<Node> {
     trees.iter().find(is)?.list()?.get(2).cloned()
 }
 
+/// A tune's key, and its degrees and their beats.
+type InKey = (i32, Vec<(i64, f64)>);
+
 /// A written tune: its key (that of the song, if it says none), its degrees
 /// and their beats. Read here, so that the edits are not judged by themselves.
-fn written_tune(n: &Node, key: i32) -> Option<(i32, Vec<(i64, f64)>)> {
+fn written_tune(n: &Node, key: i32) -> Option<InKey> {
     let list = n.list()?;
     if n.head() == Some("with") {
         let word = list.get(1)?.list()?.get(1)?.word()?;
@@ -701,7 +704,7 @@ fn written_tune(n: &Node, key: i32) -> Option<(i32, Vec<(i64, f64)>)> {
 }
 
 /// A line of several tunes, one after another, `(seq (with ...) (tune ...))`.
-fn written_line(n: &Node, key: i32) -> Option<Vec<(i32, Vec<(i64, f64)>)>> {
+fn written_line(n: &Node, key: i32) -> Option<Vec<InKey>> {
     match n.list() {
         Some([_, all @ ..]) if n.head() == Some("seq") => {
             all.iter().map(|x| written_tune(x, key)).collect()
@@ -713,12 +716,7 @@ fn written_line(n: &Node, key: i32) -> Option<Vec<(i32, Vec<(i64, f64)>)>> {
 /// How `who` from bar `from` on differs from a written line, if it does: every
 /// note there is time for in this metre, when it is written, up where it goes
 /// up and down where it goes down, and its tonic its key's. (A rest is `-`.)
-fn sung_as_written(
-    who: &[(Q, Q, f32)],
-    from: f64,
-    keep: f64,
-    line: &[(i32, Vec<(i64, f64)>)],
-) -> Option<String> {
+fn sung_as_written(who: &[(Q, Q, f32)], from: f64, keep: f64, line: &[InKey]) -> Option<String> {
     let mut at = 0.0;
     for (key, tune) in line {
         let mut before: Option<(i64, f32)> = None;

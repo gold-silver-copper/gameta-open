@@ -328,8 +328,10 @@
                       '(chords (2 1/2) (5 1/2 major) (1 1) (4 1) (1 1 major))
                       '(chords (6 1/2) (4 1/2) (1 1/2) (5 1/2 major) (1 2 major))
                       '(chords (4 1/2) (2 1/2) (5 1 major) (1 1) (4 1/2) (5 1/2 major) (1 1 major))))
-  ; (No longer than three minutes and a half, however long its subject.)
+  ; (No longer than three minutes and a half, however long its subject, and no
+  ; shorter than one and a half.)
   (let slowest (floor (/ (* 240 (+ turning 5 (eval (nth last-way 1) here))) 200)))
+  (let quickest (floor (/ (* 240 (+ turning 4 (eval (nth last-way 1) here))) 96)))
   (let bpm (a-tempo))
   '(page
     ; fugue: one subject, and all the rest is made of it
@@ -347,7 +349,7 @@
     (phrase entry (section ,long open ,(pick 0.3 0.32 0.35 0.28) (over ground) weave))
     (song ,(a-name)
       (style ,style)
-      (bpm ,(if (< bpm slowest) (+ slowest 1) bpm))
+      (bpm ,(if (< bpm slowest) (+ slowest 1) (if (< quickest bpm) quickest bpm)))
       (key ,(fg-key-name (eval (nth plan 1) here)) ,(nth plan 2))
       (seed ,(between 1 9999))
       ,@(a-room)
