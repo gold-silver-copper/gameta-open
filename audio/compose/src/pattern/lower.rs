@@ -451,6 +451,8 @@ pub struct Seen {
 #[derive(Default)]
 pub struct Tapes {
     kept: Vec<(Take, Arc<Captured>)>,
+    /// Seconds a frame took the last score that was recorded here.
+    pace: Option<f64>,
 }
 
 /// The most takes [`Tapes`] keeps.
@@ -490,7 +492,10 @@ impl Tapes {
         }
         played.sort_by_key(|(at, _)| *at);
         let clock = map(score.chart.bpm)?;
-        let mut batch = Recordings::default();
+        let mut batch = Recordings {
+            known: self.pace,
+            ..Recordings::default()
+        };
         for (at, take) in played {
             let due = clock
                 .frame(beat(at)?)
@@ -520,6 +525,8 @@ pub struct Recordings {
     /// When the first of them was begun, and the frames recorded since.
     begun: Option<web_time::Instant>,
     recorded: u64,
+    /// The pace of the score before it (seconds a frame).
+    known: Option<f64>,
 }
 
 /// Whether takes of `todo` (frames to record, the song frame each is due at;
@@ -571,14 +578,20 @@ impl Recordings {
         self.todo.first().map(|t| t.due)
     }
 
-    /// Whether a song may start now, the rest recorded while it plays: as fast
-    /// as the first of them went, this machine doing all else it does.
+    /// Seconds a frame takes to record, this machine doing all else it does:
+    /// as these did, or, before enough of them is done, those before.
+    fn pace(&self) -> Option<f64> {
+        let begun = self.begun.filter(|_| self.recorded >= TELLING);
+        let pace = begun.map(|b| b.elapsed().as_secs_f64() / self.recorded as f64);
+        pace.or(self.known)
+    }
+
+    /// Whether a song may start now, the rest recorded while it plays.
     pub fn may_start(&self) -> bool {
-        let Some(begun) = self.begun.filter(|_| self.recorded >= TELLING) else {
-            return self.todo.is_empty();
-        };
-        let pace = begun.elapsed().as_secs_f64() / self.recorded as f64;
-        self.starts_at(pace)
+        match self.pace() {
+            Some(pace) => self.starts_at(pace),
+            None => self.todo.is_empty(),
+        }
     }
 
     /// The frames of each take still missing, and the song frame it is due at.
@@ -733,6 +746,7 @@ impl Recordings {
             .map(|t| (t.take.clone(), t.awaited.clone()));
         let mut all = Tapes {
             kept: self.done.kept.iter().cloned().chain(awaited).collect(),
+            pace: None,
         };
         lower_parts(score, tap, &mut all, None)
     }
@@ -743,6 +757,7 @@ impl Recordings {
         if !self.todo.is_empty() {
             return refuse("unfinished recording");
         }
+        tapes.pace = self.pace().or(tapes.pace);
         for (take, reel) in self.done.kept {
             tapes.remember(take, reel);
         }

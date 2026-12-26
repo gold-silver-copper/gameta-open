@@ -385,7 +385,7 @@ fn a_song_may_begin_before_its_tapes_are_done_and_never_lacks_one() {
         let missing = takes.missing();
         let (first, last) = (secs(missing.first()?.1), secs(missing.last()?.1));
         let all = secs(missing.iter().map(|t| t.0).sum());
-        let fits = first < 2.0 && (15.0..45.0).contains(&last) && all < 60.0;
+        let fits = first < 2.0 && (10.0..25.0).contains(&last) && all < 45.0;
         (fits && takes.wait(slow) < all / 3.0 - 1.0).then_some((n, score, takes, last))
     });
     let (number, score, takes, last) = found.expect("a song with one take early, one late");
