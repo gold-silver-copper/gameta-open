@@ -100,6 +100,8 @@ pub struct Hand {
     pub reach: (i32, i32),
     /// Where the page has its chords: the middle of them.
     pub middle: f32,
+    /// How far under that it may go to leave a tune its place.
+    pub down: f32,
     /// The first of the key.
     pub key: i32,
 }
@@ -192,7 +194,7 @@ fn under(chords: &[Asked], hand: &Hand) -> f32 {
         .filter(|t| t.0 as f32 >= hand.middle - 2.0)
         .copied()
         .collect();
-    sung.sort_by(|a, b| a.0.cmp(&b.0));
+    sung.sort_by_key(|t| t.0);
     let time: f32 = sung.iter().map(|t| t.1).sum();
     if time < 0.2 * chords.len() as f32 {
         return hand.middle;
@@ -205,10 +207,10 @@ fn under(chords: &[Asked], hand: &Hand) -> f32 {
     });
     let (room, floor) = match hand.manner {
         Manner::Close | Manner::Block => (6.0, 50.0),
-        Manner::Wide | Manner::Four => (8.0, 50.0),
+        Manner::Wide | Manner::Four => (9.0, 48.0),
     };
     let to = low.map_or(hand.middle, |l| l.0 as f32 - room);
-    hand.middle.min(to.max(hand.middle - 10.0).max(floor))
+    hand.middle.min(to.max(hand.middle - hand.down).max(floor))
 }
 
 /// The best ways to hold a chord by itself, each at its own cost.
@@ -474,6 +476,8 @@ pub struct Player {
     pub name: Rc<str>,
     pub manner: Manner,
     pub reach: (i32, i32),
+    /// How far they may go under where the page has their chords.
+    pub down: f32,
 }
 
 /// A chord a player strikes: which events it is, low to high.
@@ -562,6 +566,7 @@ fn hold(music: &mut Music, p: &Player, key: i32, lines: &[f64]) -> Vec<Vec<i32>>
             manner: p.manner,
             reach: p.reach,
             middle,
+            down: p.down,
             key,
         };
         // (Struck again, or gone on with, a chord is one chord.)

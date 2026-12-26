@@ -209,6 +209,7 @@ fn hand(manner: Manner) -> Hand {
         manner,
         reach: (36, 84),
         middle: 60.0,
+        down: 10.0,
         key: 0,
     }
 }
