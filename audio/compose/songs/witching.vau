@@ -15,7 +15,7 @@
   (let half-of (window 0 2 m))
   (two-in-one half-of half-of))
 ; Twice as long and so many steps lower: a tape under somebody's thumb.
-(op dragged (by m) here (moved-by (- 0 by) (augmented m)))
+(op dragged-down (by m) here (moved-by (- 0 by) (augmented m)))
 ; One note of each bar, the one it leans on, held.
 (op droned (m) here
   (item-by-item (vau (b k all) there '(tune (,(called (nth b (long-note b 1 1))) 4))) (written-out m here)))
@@ -24,7 +24,7 @@
 ; the third that the tune sings already: then it is a bare fifth, and so is
 ; the third of the key, which would be its bright one. Where the
 ; tune sings its fifth it is the key's own; and else minor, whatever the key has.
-(op dread ('what turn m) here
+(op gloom ('what turn m) here
   (let sung (written-out what here))
   (item-by-item (vau (c k all) there
       (darker (written-out (nth sung k) here) (eval (called c) here) (nth c 1))) (chords-from (harmony sung turn 0))))
@@ -60,13 +60,12 @@
 ; The last 808 of every four bars slides so far as it dies away.
 (op bent (by m) here '(bend ,by ,(nth (source m here) 2)))
 ; ---- Hats, and what is hung over the beat ----
-(op thinned (n m) here (strokes-by 'drop n m))
 (op low-words (long said) here
   (let first-word (+ 2 (mod said 3)))
   (if (< 1 long) '(several (- 1/2) (,first-word 1/2) (1 ,(- long 1))) '(several (- 1/2) (,first-word 1/2))))
 ; ---- The tape the drums are on ----
 ; Recorded faster, and so played slower: lower, longer, and more worn.
-(op sunken (m) here
+(op sunk-tape (m) here
   (let m (source m here))
   '(reel ,(floor (* 9/8 (eval (nth m 1) here))) ,(+ 1/10 (eval (nth m 2) here)) ,(nth m 3)))
 ; Two bits of it gone, and what is left held twice as long.
@@ -79,7 +78,7 @@
 (op losing (which m) here
   (let steps-of (letters (eval m here)))
   '(join ,(eval '(join ,@(item-by-item (vau (c k all) there (if (= k which) "-" c)) steps-of)) here)))
-(op four-of (steps-of) here (join steps-of steps-of steps-of steps-of))
+(op four-times (steps-of) here (join steps-of steps-of steps-of steps-of))
 (op in-the-holes (steps-of) here
   (eval '(join ,@(item-by-item (vau (c k all) there (if (+ (= k 9) (is c "X")) "-" "X")) (letters steps-of))) here))
 ; ---- A spell, and who answers it ----

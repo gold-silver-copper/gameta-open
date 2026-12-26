@@ -40,20 +40,20 @@
   (let gaps (some-gaps))
   (let long (gap-long gaps))
   (let kinds (pick '(k crypt-room toll-room crypt-room toll-room) '(k toll-room crypt-room toll-room crypt-room) '(k crypt-room crypt-room toll-room crypt-room)))
-  (let asides (pick '(a mirrored (dragged 1) droned (climbing -1)) '(a (climbing -1) droned mirrored (dragged 1)) '(a (dragged 1) mirrored (climbing -1) droned) '(a droned (climbing -1) (dragged 1) mirrored)))
+  (let asides (pick '(a mirrored (dragged-down 1) droned (climbing -1)) '(a (climbing -1) droned mirrored (dragged-down 1)) '(a (dragged-down 1) mirrored (climbing -1) droned) '(a droned (climbing -1) (dragged-down 1) mirrored)))
   ; (A hymn that goes down by steps is itself again if it is told to.)
   (let aside-at (vau (i) there (if (is (eval '(then-all ,hymn ,(nth asides i)) here) hymn) 'retrograde (nth asides i))))
   (let sung-there (vau (i) there (* (is-gap gaps i) (is (nth kinds i) 'crypt-room))))
-  (let way-of (vau (how) there (eval '(dread ,(eval '(then-all ,hymn ,@how) here) ,shade 0) here)))
+  (let way-of (vau (how) there (eval '(gloom ,(eval '(then-all ,hymn ,@how) here) ,shade 0) here)))
   (let at-home (way-of '(e)))
   ; Whether its chords are others, in the bars that are heard of it.
   (let moving-there '(m ,@(each i 4 (if (sung-there i) (< (alike at-home (way-of '(e ,(aside-at i))) long) long) 0))))
   (let moves (vau (i) there (eval (nth moving-there i) here)))
   (let gap (vau (i) there
-    (if (sung-there i) '(l (rewrite theme (back-to motif) ,(aside-at i)) ,@(if (moves i) '(l (rewrite way (dread theme ,shade))) '(l)) crypt-room)
+    (if (sung-there i) '(l (rewrite theme (back-to motif) ,(aside-at i)) ,@(if (moves i) '(l (rewrite way (gloom theme ,shade))) '(l)) crypt-room)
       (if (is-gap gaps i) '(l toll-room) '(l)))))
   ; Home again after it, if it was away; but for the bars that are gone.
-  (let mended (vau (i) there (if (* (sung-there i) (moves i)) '(l (rewrite way (dread motif ,shade))) '(l))))
+  (let mended (vau (i) there (if (* (sung-there i) (moves i)) '(l (rewrite way (gloom motif ,shade))) '(l))))
   (let first-guest (pick bell-line '(upper (after 2 (loop (low (free theme)))))))
   ; A hard scene: so many bars of the hymn are the 808's, and it has nobody
   ; else to sing it if it has them all.

@@ -22,12 +22,12 @@
   ; What may become of it: a syllable sticks; it is long and low; it goes off.
   (let sticks (pick '(e (in-bar 4 (stuck 2))) '(e (in-bar 2 (stuck 1)) (in-bar 4 (stuck 2))) '(e (in-bar 3 chopped) (in-bar 4 (stuck 2))) '(e (in-bar 3 (stuck 2)))
     '(e (in-bar 1 chopped) (in-bar 3 (stuck 1)))))
-  (let drags '(e (dragged 2)))
+  (let drags '(e (dragged-down 2)))
   (let strays (pick '(e mirrored (in-bar 4 (stuck 1))) '(e (moved -3) (in-bar 2 chopped)) '(e (climbing -1) (in-bar 4 (stuck 1))) '(e (moved -2) (in-bar 3 (stuck 1))) '(e turned-round (moved -2))
     '(e retrograde (in-bar 2 chopped))))
   (let edits-of (vau (what) there (if (is what 'stick) sticks (if (is what 'drag) drags strays))))
   ; And the chords that each stands on.
-  (let under-it (vau (hows) there (eval '(dread ,(eval '(then-all ,dirge ,@hows) here) ,shade 0) here)))
+  (let under-it (vau (hows) there (eval '(gloom ,(eval '(then-all ,dirge ,@hows) here) ,shade 0) here)))
   (let at-home (under-it '(e)))
   (let when-stuck (under-it sticks))
   (let when-dragged (under-it drags))
@@ -54,7 +54,7 @@
         '(l (given-to lead upper) (joined-by (hats (loop hat-bars))))))))
   (let changes-of (vau (what k) there
     (if (is what 'stick) '(l (rewrite hat-bars ,(roll-of k)))
-      (if (is what 'drag) '(l (rewrite slab sunken) (rewrite toll heavier) (rewrite low-line (bent -12))) '(l (rewrite toll (the-rhythm-of theme)))))))
+      (if (is what 'drag) '(l (rewrite slab sunk-tape) (rewrite toll heavier) (rewrite low-line (bent -12))) '(l (rewrite toll (the-rhythm-of theme)))))))
   (let turn-of (vau (k) there
     '(l ,@(gap k) (rewrite theme (back-to motif) ,@(edits-of (nth order k)))
         ,@(chords-if (sung-in-it (before k)) (sung-in-it (nth order k)) shade)
@@ -121,7 +121,7 @@
       (rewrite theme (back-to motif))
       ,@(chords-if (sung-in-it (nth order 3)) at-home shade)
       (rewrite toll (back-to first-toll))
-      (rewrite slab sunken)
+      (rewrite slab sunk-tape)
       (rewrite shadow (against way) (moved 0))
       (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))))
       (rewrite slam the-finale ,@coming-home (joined-by (upper (loop (low (free shadow))))) (joined-by (hats (loop hat-bars))) ,@(pick '(l) '(l (stopping drums))))

@@ -12,10 +12,10 @@
 ; (In three only its first three beats are heard.)
 (op a-long-bar (kind x y top meter) here
   (if (= kind 1) '(tune (,x 4))
-  (if (= kind 2) (if (< meter 1) '(tune (,x 2) (,(beside x y) 2)) '(tune (,x 3) (,(beside x y) 1)))
+  (if (= kind 2) (if (< meter 1) '(tune (,x 2) (,(next-door x y) 2)) '(tune (,x 3) (,(next-door x y) 1)))
   (if (< kind 5) (turning-bar x (if (= kind 4) (- x 1) (if (< (+ x 1) top) (+ x 1) (- x 1))) meter)
-    (if (< meter 1) '(tune (,x 5/2) (,(beside x y) 3/2))
-      '(tune (,x 3) (,(beside x y) 1/2) (,(if (= (beside x y) y) x (beside (beside x y) y)) 1/2)))))))
+    (if (< meter 1) '(tune (,x 5/2) (,(next-door x y) 3/2))
+      '(tune (,x 3) (,(next-door x y) 1/2) (,(if (= (next-door x y) y) x (next-door (next-door x y) y)) 1/2)))))))
 ; Four bars that ask; the first two again, the one top, and home. (Two bars
 ; that share a chord stand on notes that share one.)
 (op a-long-tune (meter) here
@@ -46,7 +46,7 @@
 (op leant (x long off) here
   (if (= off 2) '(several (,x 3/2) (,(- x 1) ,(- long 3/2))) '(several (,x 1) (,(- x 1) 1) (,x ,(- long 2)))))
 (op step-from (x y long off) here
-  (if (= x y) '(,x ,long) '(several (,x ,(- long off)) (,(beside x y) ,off))))
+  (if (= x y) '(,x ,long) '(several (,x ,(- long off)) (,(next-door x y) ,off))))
 ; Its bones: where each bar stands, and nothing else.
 (op worn (m) here
   (item-by-item (vau (b k all) there '(tune (,(called (nth b 1)) 4))) (source m here)))
