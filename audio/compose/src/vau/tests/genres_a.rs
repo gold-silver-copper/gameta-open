@@ -885,11 +885,34 @@ fn sung_as_written(who: &[(Q, Q, f32)], from: f64, keep: f64, line: &[InKey]) ->
 struct Solo {
     intervals: usize,
     steps: usize,
-    runs: bool,
+    /// How its last bar leads into the band.
+    leads: Option<&'static str>,
     swings: bool,
     bars: usize,
     alike: usize,
     longest: usize,
+}
+
+/// How a solo's last bar (when and how high, to `keep`) leads into what comes: a
+/// run by step, `up` or `down`; a `trill`, two notes by turns; a chord
+/// `broken`, most of it by thirds and wider; or a `long` note, two beats of it.
+fn leads_in(bar: &[(f64, f32)], keep: f64) -> Option<&'static str> {
+    let (first, last) = (bar.first()?, bar.last()?);
+    let far = |w: &[(f64, f32)]| (w[1].1 - w[0].1).abs();
+    let all = bar.len() - 1;
+    let steps = bar.windows(2).filter(|w| (1.0..=2.0).contains(&far(w)));
+    let steps = steps.count();
+    // (The same two by turns, six notes or more: a run comes back on itself once.)
+    let by_turns = (bar.windows(6)).any(|w| w.windows(3).all(|w| w[0].1 == w[2].1));
+    match () {
+        () if keep - last.0 >= 0.5 - 1e-3 => Some("long"),
+        () if all < 5 => None,
+        () if 2 * steps <= all => Some("broken"),
+        () if 5 * steps < 4 * all => None,
+        () if by_turns => Some("trill"),
+        () if last.1 > first.1 => Some("up"),
+        () => Some("down"),
+    }
 }
 
 fn solo_of(line: &[(Q, Q, f32)], (from, to): (f64, f64), keep: f64) -> Solo {
@@ -941,7 +964,7 @@ fn solo_of(line: &[(Q, Q, f32)], (from, to): (f64, f64), keep: f64) -> Solo {
     Solo {
         intervals: all.len().saturating_sub(1),
         steps: of(&all),
-        runs: last.len() >= 6 && 5 * of(last) >= 4 * (last.len() - 1),
+        leads: leads_in(last, keep),
         swings,
         bars: bars.len(),
         alike,
@@ -1715,10 +1738,22 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 alike < 0.1 && row <= 3,
                 format!("K7 bars of a solo like the one before {alike:.3} (0.01), {row} in a row"),
             );
-            let runs = share(&solos, |s| s.runs);
+            // (A solo leads into the band in one of five ways, no way comes twice
+            // in a song, and the last runs up.)
+            let leads = share(&solos, |s| s.leads.is_some());
+            let once = share(&all, |c| {
+                let ways: Vec<_> = c.solos.iter().filter_map(|s| s.leads).collect();
+                let other = |k: usize| !ways[..k].contains(&ways[k]);
+                (0..ways.len()).all(other)
+            });
+            let up = share(&all, |c| {
+                c.solos.last().is_some_and(|s| s.leads == Some("up"))
+            });
             check(
-                runs >= 0.9,
-                format!("K8 solos that run into the band {runs:.2} (0.76)"),
+                leads >= 0.95 && once >= 0.95 && up >= 0.95,
+                format!(
+                    "K8 solos that lead into the band {leads:.2}, no way twice {once:.2}, the last a run up {up:.2}"
+                ),
             );
             let swing = share(&all, |c| c.solos.iter().any(|s| s.swings));
             check(
