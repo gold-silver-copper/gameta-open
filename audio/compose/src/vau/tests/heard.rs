@@ -131,12 +131,7 @@ impl Heard {
         who.retain(|w| self.chair(w) != Some(Kind::Bass));
         (who.into_iter())
             .map(|w| (w.to_owned(), self.line(s, w, 4.0)))
-            .filter(|(_, l)| {
-                let mut pitches: Vec<i32> = l.iter().map(|n| n.1).collect();
-                pitches.sort_unstable();
-                pitches.dedup();
-                l.len() >= 5 && pitches.len() >= 3
-            })
+            .filter(|(_, l)| is_a_tune(l))
             .collect()
     }
 
@@ -160,15 +155,29 @@ impl Heard {
     }
 }
 
-/// How much of a tune (0 to 1) another line says, at the same times and in
-/// whatever octave.
-fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
+/// Whether a line has notes enough to be known by.
+fn is_a_tune(l: &[(i64, i32)]) -> bool {
+    l.len() >= 5 && different(l.iter().map(|n| n.1)) >= 3
+}
+
+/// How many notes of a tune another line has, at the same times and in whatever
+/// octave.
+fn in_both(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
     let same = |a: &(i64, i32)| {
         line.iter()
             .any(|b| (a.0 - b.0).abs() <= 1 && (a.1 - b.1) % 12 == 0)
     };
-    let n = tune.iter().filter(|a| same(a)).count();
-    n as f64 / tune.len().max(line.len()).max(1) as f64
+    tune.iter().filter(|a| same(a)).count() as f64
+}
+
+/// How much of a tune (0 to 1) another line says, and nothing else.
+fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
+    in_both(tune, line) / tune.len().max(line.len()).max(1) as f64
+}
+
+/// How much of it, whatever else the line goes on to say.
+fn told(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
+    in_both(tune, line) / tune.len().max(1) as f64
 }
 
 /// Of these lines, the one most of the others are like, the first of them.
@@ -333,7 +342,22 @@ impl Heard {
             let all = self.anyone(s);
             all.iter().any(|l| likeness(&tune, l) >= 0.5)
         };
-        there && tune_of(self).is_some_and(sung)
+        // (The chords most scenes stand on can be an episode's: the tune the song
+        // began with, all of it and at its own height, is home over any.)
+        let again = |tune: Tune| self.anyone(s).iter().any(|l| told(&tune, l) >= 0.8);
+        (there && tune_of(self).is_some_and(sung)) || self.opening().is_some_and(again)
+    }
+
+    /// The tune it begins with: the first that is sung, be it by the bass if
+    /// nobody else sings there.
+    fn opening(&self) -> Option<Tune> {
+        self.scenes.iter().find_map(|s| {
+            let sung = self.sung(s).into_iter().next().map(|(_, l)| l);
+            sung.or_else(|| {
+                let lows = self.lows().into_iter().map(|w| self.line(s, w, 4.0));
+                lows.into_iter().find(|l| is_a_tune(l))
+            })
+        })
     }
 
     /// Whether its last scene is home but for a last bar or more on the tonic,
@@ -696,6 +720,18 @@ fn whether_a_song_goes_anywhere_is_heard() {
     ] {
         let song = small(BAND, &(there.clone() + &tune(before) + end));
         assert_eq!(song.goes(), (true, is_home), "{before} {end}");
+    }
+    // Where most of a song stands on an episode's chords, its first tune brings
+    // it home on its own, though the bass alone began with it; not without it.
+    let episode = "(over (chords (4 4) (2 4))) (drums (loop stomp))";
+    for first in [
+        "(lead (loop (free theme)))",
+        "(bass (loop (low (low (free theme)))))",
+    ] {
+        for (before, is_home) in [(home, true), (own, false)] {
+            let song = small(first, &(tune(episode).repeat(3) + &tune(before) + &cadence));
+            assert_eq!(song.goes(), (true, is_home), "{first} {before}");
+        }
     }
     let ends = small(BAND, &tune(over));
     assert_eq!((places(&ends), ends_away(&ends)), ((2, false), true));
