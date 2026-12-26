@@ -676,6 +676,9 @@ fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
                 || seam.contains(&format!("(insists 4 {who})"));
             named && heard(bar, *prev_to) == BTreeSet::from([who])
         });
+        if !asked && heard(bar, *prev_to).is_empty() {
+            return Err(format!("a bar of nothing before {prev_to:?}: {seam}"));
+        }
         if asked {
             with_gap += 1;
             continue;

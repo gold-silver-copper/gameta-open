@@ -104,15 +104,16 @@
 
 ; ---- How one scene leads to the next: a question and its answer ----
 ; Before a drop the band is silent for a bar and one of the two asks, by itself;
-; or the tune comes to its first note; or there is a hole. Before the last drop,
+; or the tune comes to its first note; or there is a hole. (It is the wub that
+; begins again and again: the growl's line begins with a rest.) Before the last drop,
 ; and nowhere else, there is a beat of nothing after the question. After a drop
 ; whoever had the last word is still holding it, slower and slower, as the tune
 ; begins.
 (op brostep-seams (from to i at-last) here
   (if (is to 'drop)
-    (if (is from 'drop) (if at-last '(some (w (asks 4 growl) (stop-short 1)) (w (insists 4 wub) (stop-short 1))) '(some (w (closing-in 2 growl)) (w (closing-in 2 wub)) (w (closing-in 2 drums)) (w (stop-short 1)) (w (closing-in 1 growl wub))))
+    (if (is from 'drop) (if at-last '(some (w (asks 4 growl) (stop-short 1)) (w (insists 4 wub) (stop-short 1))) '(some (w (stop-short 2 growl)) (w (closing-in 2 wub)) (w (closing-in 2 drums)) (w (stop-short 1)) (w (closing-in 1 wub drums))))
     (if (is from 'climb)
-      '(some (w (asks 4 growl)) (w (insists 4 wub)) (w (leads-in 2 lead)) (w (stop-short 2 wind)) (w (insists 4 growl)))
+      '(some (w (asks 4 growl)) (w (insists 4 wub)) (w (leads-in 2 lead)) (w (stop-short 2 wind)))
       (if at-last '(some (w (stop-short 4))) '(some (w (stop-short 2)) (w (stop-short 3))))))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 2 drums)) (w (stays-on 4 held keys)) (w (swells 4 drums)) (w (hinge 2 lead) (already 1 sub)))
   (if (is to 'leaving) '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (runs-down 8 growl wub) (lands 4 drums)) (w (stop-short 1)))
