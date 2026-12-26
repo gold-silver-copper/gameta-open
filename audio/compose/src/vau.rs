@@ -323,6 +323,21 @@ pub fn living(number: u64) -> Result<Piece, String> {
     piece_of("living", number, books::write("living", number)?)
 }
 
+/// The page of a genre's song in a style (or a world) by its name, whether
+/// the genre draws that style or not.
+pub fn page_as(genre: &str, style: &str, number: u64) -> Result<String, String> {
+    let known = GENRES.iter().find(|g| **g == genre);
+    let genre = known.ok_or_else(|| format!("no genre `{genre}`"))?;
+    books::write_as(genre, style, number)
+}
+
+/// Song `number` of a genre in a style by its name.
+pub fn styled(genre: &str, style: &str, number: u64) -> Result<Piece, String> {
+    let known = GENRES.iter().find(|g| **g == genre);
+    let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
+    piece_of(genre, number, books::write_as(genre, style, number)?)
+}
+
 /// What a page is, played.
 fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, String> {
     let (mut song, told) =
