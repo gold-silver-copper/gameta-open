@@ -58,7 +58,7 @@
     (hats dull-hat (level ,(between 4 6))
       (afterimage ,(/ (between 38 80) 100)) (skins 0 0 0 ,(between -3 2))
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -26 -20)))
-    (lead ,(hire 'bowl 'bell 'epiano 'grand 'vibes) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
+    (lead ,(hire 'bowl 'dark-bell 'worn-keys 'grand 'vibes) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -10 -5)) (echo ,(between -20 -12)))
     (other ,(hire 'cello 'horn 'tonewheels 'trombone 'clarinet) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -10 -5)) (echo ,(between -20 -14)))
