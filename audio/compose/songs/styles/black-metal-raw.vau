@@ -111,7 +111,7 @@
       (section 8 full ,(warmth 0.82) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low))
         (at 5 ,@hacking)))
     (phrase howl
-      ,(pick '(section 8 quiet ,(warmth 0.5) (over way) (guitars (loop axe)) ,howled)
+      ,(pick '(section 8 quiet ,(warmth 0.5) (over way) (guitars (loop axe)) ,howled ,@(pick '(l) '(l (bass (loop axe-low)))))
              '(section 4 quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (breath 2))
              '(section 4 rise ,(warmth 0.6) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop axe)) (out 2 drums))))
     (song ,(a-name)
