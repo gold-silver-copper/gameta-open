@@ -185,6 +185,6 @@
       grief
       ,@(pick
         '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) ,@(if (< 0 (count padded)) '(l (held (leave 4 (loop (low way))))) '(l))))
-        '(l (section 8 close ,(warmth 0.26) (over way) (bow (leave 4 (loop (far ,howl-says))))))
+        '(l (section 8 close ,(warmth 0.26) (over (chords (1 8))) (bow (leave 4 (loop (far ,howl-says))))))
         '(l ,fingered ,@(if (< 0 (count briefly)) '(l (rewrite way homeward)) homing) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
         '(l ,@homing ,(struck-by 'heavy 'swaying) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (guitars (leave 4 (loop sung))) (bass (leave 4 (loop low-end)))))))))

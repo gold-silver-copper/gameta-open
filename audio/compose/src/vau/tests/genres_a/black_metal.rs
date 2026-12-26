@@ -284,9 +284,19 @@ fn not_itself(p: &Piece) -> Vec<String> {
             a.now("beat", s.from + k as f64 * a.keep)
                 .map(|n| n.to_string())
         };
+        // (Where it stops dead half way, two bars are the guitars' alone.)
+        let stops = s
+            .lines
+            .iter()
+            .any(|l| l.to_string().contains("stopped-dead"));
         for k in (0..s.bars as usize).filter(|k| k % 8 != 7) {
+            let even = match k {
+                8 | 9 if stops => beat(k).is_empty(),
+                _ if stops && k > 9 => beat(k) == beat(10),
+                _ => told(k) != told(k - k % 8) || beat(k) == beat(k - k % 8),
+            };
             say(
-                told(k) != told(k - k % 8) || beat(k) == beat(k - k % 8),
+                even,
                 format!(
                     "bar {}: the beat stumbles",
                     s.from / a.keep + k as f64 + 1.0

@@ -64,7 +64,15 @@
 ; The chords, all of them so many steps on: where the riff walks to.
 (op walked-on (by m) here
   (item-by-item (vau (c k all) there '(,(+ 1 (mod (+ by (- (eval (called c) here) 1)) 7)) ,(nth c 1))) (source m here)))
+; It ends: the second bar is one blow where it is at home.
+(op landed (m) here
+  (item-by-item (vau (b k all) there (if (= k all) '(tune (1 4)) b)) (source m here)))
 ; ---- The hands ----
+; Eight bars of a beat that has stopped dead: two of the guitars alone under one
+; crash, and it is on them again.
+(op stopped-dead ('m 'spills) here
+  (let b (source m here))
+  (step '(seq (grid (crash "X---------------")) (grid (crash "----------------")) (for k 5 ,m) (par (grid ,(nth b 1)) ,spills)) here))
 ; Hands and feet at once, on every eighth.
 (op hammered ('w) here "x-x-x-x-x-x-x-x-")
 ; ---- A song ----
@@ -75,7 +83,7 @@
 (op a-band () here
   (let wide (pick 0.5 0.7 0.85))
   '(players
-    (drums kit (level ,(between 5 7)) ,(some-skins) (feet 2) (room ,(between -10 -4)))
+    (drums ,(pick 'kit 'tight-kit) (level ,(between 5 7)) ,(some-skins) ,(some-mics) (feet 2) (room ,(between -10 -4)))
     (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 3 5)) (room ,(between -10 -6)))
     ,@(at-both-hands (hire 'scooped 'sludge 'thall 'guitar) (hire 'scooped 'sludge 'thall 'guitar) (between -1 1) wide -10)
     (bass bassgtr (level ,(between 3 5)) (room ,(between -14 -8)))
@@ -128,18 +136,18 @@
     (phrase beat (grid (kick (heavy wrist)) (snare (swaying wrist)) (,(pick 'ride 'hats 'crash) "x-x-")))
     (phrase spill (grid (snare ,(pick "x--x--x-x-x-xxxx" "----x-x-xxxx----" "xx--xx--x-x-xxxx" "--------xxxxxxxx")) (tom2 ,(pick "------------xx--" "--x---x---------")) (tom3 ,(pick "--------------xx" "---x---x------xx"))))
     (phrase storm
-      (section 16 full ,(warmth 0.9) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(both '(loop axe)) (bass (loop axe-low))
+      (section 16 full ,(warmth 0.9) (over way) (drums (loop (seq (eight beat spill) (stopped-dead beat spill)))) (guitars (loop sung)) ,@(both '(loop axe)) (bass (loop axe-low))
         (at 9 ,hacking)))
     (phrase grind
       (section 8 full ,(warmth 0.82) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low))
         (at 5 ,hacking)))
     (phrase howl
       ,(pick '(section 8 quiet ,(warmth 0.5) (over way) (guitars (loop axe)) ,howled ,@(pick '(l) '(l (bass (loop axe-low)))))
-             '(section 4 quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (out 2 guitars bass))
+             '(section ,(if (< meter 1) 8 4) quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (out 2 guitars bass))
              '(section 4 rise ,(warmth 0.6) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop axe)) (out 2 drums))))
     (song ,(a-name)
       (style ,style)
-      (bpm ,(if (< meter 1) (between 166 180) (a-tempo)))
+      (bpm ,(if (< meter 1) (between 152 164) (a-tempo)))
       ,key-line
       (seed ,(between 1 9999))
       ,@(a-room)
@@ -192,17 +200,55 @@
           storm
           ,punk ,(walking -2) ,@(pick '(l ,thinly) '(l))
           grind
+          ,march)
+        ; Two storms on end; and then it only crawls, lower and lower.
+        '(l
+          ,blast
+          storm
+          (rewrite theme (moved-by 1)) ,refit ,hammer (rewrite storm (joined-by ,howled) ,(torn-by 'turned-under))
+          storm
+          ,hacking ,march ,break-off ,(walking 3)
+          grind
+          ,hacking ,(walking -2) ,thinly
+          grind)
+        ; The riff, and the riff again elsewhere; it is long before it storms.
+        '(l
+          ,march
+          grind
+          ,hacking ,(walking 3)
+          ,(one-left 'still 0.36)
+          ,hammer ,(walking 2) ,@(if (< 0 (count stretched)) '(l (rewrite grind longer)) '(l))
+          grind
+          ,blast (rewrite theme (moved-by 2)) ,refit
+          howl
+          (rewrite theme (back-to motif) (moved-by -1)) ,refit ,break-off (rewrite storm (joined-by ,howled) ,(torn-by 'turned-under))
+          storm
+          ,march)
+        ; It storms, is left alone with its riff, and is torn in the middle.
+        '(l
+          ,thinly
+          grind
+          (rewrite theme (moved-by 1)) ,refit ,blast
+          howl
+          (rewrite theme (moved-by 1)) ,refit (rewrite storm (cooler 0.02) ,(torn-by 'halves-traded))
+          storm
+          ,hacking ,(walking 3)
+          ,(one-left 'still 0.33)
+          ,hammer ,break-off ,(walking 2) (rewrite grind (hotter 0.05) (joined-by (wall (loop axe))) (joined-by (mate (loop axe)))) ,@(if (< 0 (count stretched)) '(l (rewrite grind longer)) '(l))
+          grind
+          ,(walking -4)
+          ,(one-left 'quiet 0.4)
           ,march))
       ; It stops; and all of it is back as it was, the riff too, at half the pace of
       ; the hands; which then break loose under it.
       (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite riff (back-to first-riff)) (rewrite wrist as-written)
       howl
-      (rewrite storm the-finale (left-by at) (joined-by ,howled) (joined-by (at 9 ,(pick blast hammer))))
+      (rewrite storm the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) (joined-by ,howled) (joined-by (at 9 ,(pick blast hammer))))
       storm
       ; (Where it stops dead, the room rings on.)
       ,@(pick
-        '(l ,@homing (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe))) (bass (leave 4 (loop axe-low)))))
-        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
-        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
-        '(l ,@homing (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
-        '(l (section 8 close ,(warmth 0.27) (over way) (guitars (leave 4 (far (loop sung))))))))))
+        '(l ,@homing (rewrite riff landed) (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe))) (bass (leave 4 (loop axe-low)))))
+        '(l (rewrite way homeward) (rewrite riff landed) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
+        '(l (rewrite way homeward) (rewrite riff landed) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
+        '(l ,@homing (rewrite riff landed) (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
+        '(l (section 8 close ,(warmth 0.27) (over (chords (1 8))) (guitars (leave 4 (far (loop sung))))))))))
