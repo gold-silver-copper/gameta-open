@@ -5,7 +5,9 @@ use crate::pattern::time::Q;
 
 mod alike;
 mod editor;
+mod engine;
 mod engines;
+mod forms;
 mod genres_a;
 mod genres_b;
 mod growing;
@@ -13,6 +15,8 @@ mod heard;
 mod machine;
 mod rewriting;
 mod sound;
+mod splicing;
+mod sung;
 mod tape;
 mod worlds;
 mod worlds_a;
@@ -3246,7 +3250,7 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
         "(phrase way (chords (1 1) (4 1) (6 1) (5 1)))
 (phrase line (tune (2 1) (4 1) (7 1) (3 1)))
 (song t (bpm 120) (key d minor) (meter 1) (players (lead cello) (upper violin))
-(section 32 full 0.9 (over way) (lead (loop (free line))) (upper (loop line))))"
+(section 64 full 0.9 (over way) (lead (loop (free line))) (upper (loop line))))"
             .to_owned(),
     ];
     let asked = ready("thall", 16);
@@ -3301,8 +3305,13 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
             }
         }
     }
-    println!("{plain} notes let be, {moved} settled");
-    assert!(plain > 50 && moved > 50, "{plain} {moved}");
+    // (The page that is always here, by itself; then the old songs, while there
+    // are any.)
+    if asked.is_empty() {
+        first = (plain, moved);
+    }
+    println!("{first:?} on the page; {plain} let be and {moved} settled in all");
+    assert!(first.0 > 50 && first.1 > 50, "{first:?}");
     let least = mark(50, 16, asked.len());
     let (plain, moved) = (plain - first.0, moved - first.1);
     assert!(plain >= least && moved >= least, "{plain} {moved}");
