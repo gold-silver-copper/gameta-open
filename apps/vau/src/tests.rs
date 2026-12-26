@@ -1040,53 +1040,72 @@ fn export_writes_non_silent_wav_and_refuses_overwrite() {
     let _ = std::fs::remove_file(&path);
 }
 
-#[test]
-fn song_chords_loads_books_from_shelf() {
-    // A page that genuinely relies on `(use "hymn")` (`hymn-chords` lives in
-    // the "hymn" book on `compose::vau::shelf`): without the shelf loader
-    // `facts` fails, while `song_chords` resolves the chords.
-    let page = r#"
-(use "hymn")
-(song shelf-test
-  (bpm 96)
-  (key d dorian)
-  (seed 1)
-  (players (held pad (level 0)))
-  (section 4 open 0.4
-    (over hymn-chords)
-    (held (loop hymn-chords))))
-"#;
-    assert!(
-        compose::vau::facts::facts("page", page, |_| None).is_err(),
-        "without shelf loader, (use \"hymn\") must fail"
-    );
-    let chords = crate::page::song_chords(page, 1.0);
-    assert!(
-        chords.len() >= 3,
-        "page using a book from shelf must resolve chords, got {chords:?}"
-    );
-    assert!(
-        chords
-            .iter()
-            .all(|(_, c)| !c.is_empty() && !c.contains('?')),
-        "invalid chord symbols: {chords:?}"
-    );
-    // Measure the extra evaluation cost of `song_chords` across all genres.
-    let mut total_us = 0u128;
-    let mut per_genre = Vec::new();
-    for &genre in GENRES.iter() {
-        let piece = compose::vau::piece(genre, 1).unwrap();
-        let t = std::time::Instant::now();
-        let c = crate::page::song_chords(&piece.page, 1.0);
-        let us = t.elapsed().as_micros();
-        total_us += us;
-        per_genre.push(format!("{genre}={}us({}ch)", us, c.len()));
+/// The first of `heard` that is not where the chord `written` is played: at its
+/// own bar, or, in the last two of a song of `bars` that slows down (it sounds
+/// a bar longer than it is written), as much later as `Music::slowed` makes
+/// everything there.
+fn misplaced(
+    heard: &[(f64, String)],
+    written: &[(f64, String)],
+    (bars, sounds): (f64, f64),
+) -> Option<String> {
+    if heard.len() != written.len() {
+        return Some(format!("{} chords for {}", heard.len(), written.len()));
     }
-    eprintln!(
-        "DIAG song_chords cost: mean={}us [{}]",
-        total_us / GENRES.len() as u128,
-        per_genre.join(", ")
-    );
+    let slows = sounds > bars + 0.5;
+    let mut both = heard.iter().zip(written);
+    let wrong = both.find(|(h, w)| {
+        let into = if slows {
+            (w.0 - (bars - 2.0)).max(0.0)
+        } else {
+            0.0
+        };
+        // (`slowed` counts in 960ths of a bar.)
+        h.1 != w.1 || (h.0 - w.0 - into * into / 4.0).abs() > 1e-3
+    });
+    wrong.map(|(h, w)| format!("{h:?} for {w:?} of {bars} bars that sound {sounds}"))
+}
+
+/// The chords handed over with a song are those its page is read to stand on
+/// (`facts`, which plays it again as it is written), each where it is heard,
+/// as all else on the page is. One moved by a sixteenth is noticed, in the
+/// middle of the song and where it slows down.
+#[test]
+fn a_song_s_chords_are_those_its_page_stands_on() {
+    let mut slowing = 0;
+    for genre in GENRES {
+        for number in 58_000..58_012 {
+            let piece = compose::vau::piece(genre, number).unwrap();
+            let facts =
+                compose::vau::facts::facts("page", &piece.page, compose::vau::shelf).unwrap();
+            let read: Vec<_> = facts
+                .sections
+                .iter()
+                .flat_map(|s| s.chords.clone())
+                .collect();
+            let [heard, written] = [&piece.chords, &read].map(|c| crate::page::song_chords(c, 1.0));
+            assert!(!heard.is_empty(), "{genre} {number} stands on nothing");
+            // (A page counts its bars whole; in 3/4 three quarters of each sound.)
+            let bars = facts.sections.last().map_or(0.0, |s| s.to as f64);
+            let bars = bars * crate::page::song_meter(&piece.page);
+            let sections = &piece.score.chart.sections;
+            let sounds = sections.last().map_or(0.0, |s| s.span.to().to_f64());
+            let wrong = misplaced(&heard, &written, (bars, sounds));
+            assert_eq!(wrong, None, "{genre} {number}");
+            // (Two planted faults: a chord in the middle, and the last one.)
+            for k in [heard.len() / 2, heard.len() - 1] {
+                let mut moved = heard.clone();
+                moved[k].0 += 0.0625;
+                let wrong = misplaced(&moved, &written, (bars, sounds));
+                assert!(
+                    wrong.is_some(),
+                    "{genre} {number}: chord {k} moved unnoticed"
+                );
+            }
+            slowing += usize::from(written.iter().any(|w| sounds > bars && w.0 > bars - 2.0));
+        }
+    }
+    assert!(slowing > 0, "no song slows down under a chord");
 }
 
 #[test]

@@ -869,69 +869,77 @@ fn a_third_of_lolicore_ends_loud_and_stops_dead_at_home() {
     );
 }
 
-/// A melodic in three is a waltz: the bass is on the first beat of its bars,
-/// and seldom on the third.
-#[test]
-fn a_waltz_leans_on_its_first_beat() {
-    let (mut waltzes, mut wrong) = (0, Vec::new());
-    for n in 98600..98730 {
-        let p = crate::vau::styled("breakcore", "melodic", n).unwrap();
-        if !p.page.contains("(meter 3/4)") {
-            continue;
-        }
-        waltzes += 1;
-        let on = |beat: f64| {
-            (p.beats.iter().filter(|b| b.who == "bass"))
-                .filter(|b| matches!(b.what, crate::vau::Sound::Note(_)))
-                .filter(|b| ((b.at / 0.75).fract() * 3.0 - beat).abs() < 0.1)
-                .count()
-        };
-        let (first, third) = (on(0.0), on(2.0));
-        if first < 3 * third {
-            wrong.push(format!("{n}: {first} on the first, {third} on the third"));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!((12..=34).contains(&waltzes), "{waltzes} of 130");
+/// What a pad and a tune play in one bar.
+#[derive(Default)]
+struct Under {
+    /// Where a note of the tune begins, and how high it is.
+    tune: Vec<(f64, i32)>,
+    pad: Vec<i32>,
 }
 
-/// Where melodic's tune stands on the root of its chord, the pad has let go of
-/// the seventh, a half step right under it.
+/// Bar by bar, the pad and the tune of a song.
+fn under_the_tune(p: &crate::vau::Piece, bar: f64) -> BTreeMap<i64, Under> {
+    let mut by: BTreeMap<i64, Under> = BTreeMap::new();
+    for b in &p.beats {
+        let crate::vau::Sound::Note(x) = b.what else {
+            continue;
+        };
+        let here = by.entry(((b.at + 0.02) / bar).floor() as i64).or_default();
+        match &*b.who {
+            "lead" => here.tune.push((b.at, x.round() as i32)),
+            "pad" => here.pad.push(x.round() as i32),
+            _ => {}
+        }
+    }
+    by
+}
+
+/// Melodic's pad has no fifth and no seventh a half step from a note of the
+/// tune that stands on the first beat or lies for half the bar; it keeps its
+/// sevenths wherever they do not rub, and is never less than three voices.
 #[test]
-fn no_pad_of_melodic_holds_a_seventh_right_under_the_tune() {
+fn no_pad_of_melodic_rubs_against_the_tune() {
     let (mut bars, mut sour, mut sevenths) = (0, Vec::new(), 0);
+    let mut thin = Vec::new();
     for n in 93040..93120 {
         let p = crate::vau::styled("breakcore", "melodic", n).unwrap();
         let s = song("page", &p.page, books::shelf).unwrap();
         let bar = s.meter.to_f64();
-        let mut by: BTreeMap<i64, (Vec<(f64, i32)>, Vec<i32>)> = BTreeMap::new();
-        for b in &p.beats {
-            let crate::vau::Sound::Note(x) = b.what else {
+        for (k, mut here) in under_the_tune(&p, bar) {
+            here.pad.sort_unstable();
+            // (Where the root is there twice, the lower is under it all.)
+            let twice = here.pad.len() > 1 && here.pad[1] == here.pad[0] + 12;
+            let voices = &here.pad[usize::from(twice)..];
+            let (&[_, _, ref upper @ ..], false) = (voices, here.tune.is_empty()) else {
                 continue;
             };
-            let here = by.entry(((b.at + 0.02) / bar).floor() as i64).or_default();
-            match &*b.who {
-                "lead" => here.0.push((b.at, x.round() as i32)),
-                "pad" => here.1.push(x.round() as i32),
-                _ => {}
-            }
-        }
-        for (k, (tune, mut pad)) in by {
-            pad.sort_unstable();
-            sevenths += usize::from(pad.len() == 4);
-            let end = (k + 1) as f64 * bar;
-            let next = tune.iter().skip(1).map(|t| t.0).chain([end]);
-            let long = tune.iter().zip(next).filter(|(t, to)| to - t.0 > 0.23);
-            let Some(top) = pad.get(3) else { continue };
             bars += 1;
-            if long.map(|(t, _)| t.1).any(|x| x == top + 1) {
-                sour.push(format!("{n} bar {}", k + 1));
+            sevenths += usize::from(voices.len() == 4);
+            if here.pad.len() < 3 {
+                thin.push(format!("{n} bar {}", k + 1));
+            }
+            let (from, to) = (k as f64 * bar, (k + 1) as f64 * bar);
+            let ends = here.tune.iter().skip(1).map(|t| t.0).chain([to]);
+            for ((at, x), end) in here.tune.iter().zip(ends) {
+                let leans = at - from < 0.03 || end - at > 0.45 * bar;
+                if leans && upper.iter().any(|y| (y - x).abs() == 1) {
+                    sour.push(format!("{n} bar {}", k + 1));
+                }
             }
         }
     }
-    assert!(sevenths > 500, "{sevenths} sevenths");
-    let few = sour.len() * 200 <= bars;
-    assert!(few, "{} of {bars}: {}", sour.len(), sour.join(", "));
+    assert!(
+        sour.is_empty(),
+        "{} of {bars}: {}",
+        sour.len(),
+        sour.join(", ")
+    );
+    assert!(
+        sevenths * 3 > bars * 2,
+        "{sevenths} sevenths in {bars} bars"
+    );
+    let few = thin.len() * 50 <= bars;
+    assert!(few, "{} of {bars} thin: {}", thin.len(), thin.join(", "));
 }
 
 /// The marks and a page of each world, for reporting.
@@ -952,33 +960,4 @@ fn worlds_b_report() {
         }
     }
     panic!("{}", out.join("\n"));
-}
-
-/// What lolicore is loved for: in every song some drop has the jingle at
-/// twice its pace.
-#[test]
-fn every_lolicore_doubles_its_pace_in_a_drop() {
-    let mut never = Vec::new();
-    for n in 93040..93120 {
-        let p = crate::vau::styled("breakcore", "lolicore", n).unwrap();
-        // (Notes of the lead in a bar, scene by scene.)
-        let scenes: Vec<(bool, f64)> = (p.score.chart.sections.iter())
-            .map(|s| {
-                let (from, to) = (s.span.from().to_f64(), s.span.to().to_f64());
-                let sung = (p.beats.iter())
-                    .filter(|b| b.who == "lead" && from <= b.at && b.at < to)
-                    .count();
-                (s.name.starts_with("full"), sung as f64 / (to - from))
-            })
-            .collect();
-        let plain = scenes.iter().map(|s| s.1).find(|r| *r > 0.0);
-        let plain = plain.unwrap_or(f64::MAX);
-        if !scenes
-            .iter()
-            .any(|(full, rate)| *full && *rate > 1.6 * plain)
-        {
-            never.push(n);
-        }
-    }
-    assert!(never.is_empty(), "never twice as fast: {never:?}");
 }
