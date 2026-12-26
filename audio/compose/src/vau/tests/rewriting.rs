@@ -275,45 +275,180 @@ fn living(n: u64) -> Piece {
 }
 
 #[test]
-fn a_living_song_is_never_done_writing_itself() {
-    let (mut last, mut few) = (std::collections::BTreeSet::new(), Vec::new());
+fn a_note_that_is_no_degree_stays_where_it_is() {
+    let p = shown(
+        "(phrase theme (seq (tune (1 2) (^5 1) (eb5 1)) (tune (- 2) (3 2))))",
+        "(section 2 full (rewrite theme (moved 1) mirrored) (lead theme))",
+    );
+    assert_eq!(
+        versions_of(&p, "theme"),
+        ["(seq (tune (4 2) (^5 1) (eb5 1)) (tune (- 2) (2 2)))"]
+    );
+}
+
+#[test]
+fn one_edit_does_for_a_tune_a_beat_and_a_line() {
+    let p = shown(
+        "(phrase theme (tune (1 1) (2 1) (3 1) (4 1))) (phrase line (pulse \"X---x---\" theme))
+         (phrase beat (seq (grid (kick \"X---X---\")) (grid (kick \"X-------\"))))",
+        "(section 1 full (rewrite theme fuller) (rewrite line fuller) (rewrite beat fuller)
+          (rewrite line (struck-like theme)) (lead line) (drums beat))",
+    );
+    assert_eq!(
+        versions_of(&p, "line"),
+        [
+            "(pulse \"X-x-x---\" theme)",
+            "(pulse \"X-X-X---X---X-X-\" theme)"
+        ]
+    );
+    assert_eq!(versions_of(&p, "beat").len(), 1);
+}
+
+/// What a tune's versions do that no song may: say the same twice running,
+/// or come back to what it was, but for the last coming home to where it set
+/// out from. (Two edits that undo each other swing between two tunes.)
+fn swings(first: &str, versions: &[&str]) -> Option<String> {
+    let all: Vec<&str> = std::iter::once(first)
+        .chain(versions.iter().copied())
+        .collect();
+    all.iter().enumerate().find_map(|(k, now)| {
+        let was = all.iter().take(k).position(|x| x == now)?;
+        let home = was == 0 && k > 1 && k + 1 == all.len();
+        (!home).then(|| format!("version {k} is version {was} again: {now}"))
+    })
+}
+
+fn versions_of<'a>(p: &'a Piece, phrase: &str) -> Vec<&'a str> {
+    let said = format!("(rewrite {phrase} ");
+    (p.steps.iter())
+        .filter(|s| s.said.starts_with(&said))
+        .map(|s| s.wrote.as_str())
+        .collect()
+}
+
+#[test]
+fn a_rule_that_undoes_itself_is_caught() {
+    let again = "(section 1 full (rewrite theme (then (lifted 2) mirrored)) (lead theme))";
+    let p = shown(TUNE, &again.repeat(6));
+    let versions = versions_of(&p, "theme");
+    assert_eq!(versions.len(), 6);
+    let first = "(tune (1 1) (2 1) (3 1) (4 1))";
+    assert!(swings(first, &versions).is_some(), "{versions:#?}");
+    // (Another goes on, and one that goes home and stays has done both.)
+    assert_eq!(swings("a", &["b", "c", "d", "a"]), None);
+    assert!(swings("a", &["b", "a", "c"]).is_some());
+    assert!(swings("a", &["b", "b", "a"]).is_some());
+    assert!(swings("a", &["b", "c", "b", "a"]).is_some());
+}
+
+fn scenes(trees: &[Node]) -> Vec<Node> {
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    let lines = song.list().unwrap().iter();
+    lines
+        .filter(|l| l.head() == Some("section"))
+        .cloned()
+        .collect()
+}
+
+/// A page without the expression that opens at a line and column.
+fn without(n: &Node, at: (u32, u32)) -> Node {
+    use super::super::read::Form;
+    let form = match n.list() {
+        Some(l) => Form::List(
+            (l.iter().filter(|x| (x.at.line, x.at.col) != at))
+                .map(|x| without(x, at))
+                .collect(),
+        ),
+        None => n.form.clone(),
+    };
+    Node {
+        at: n.at.clone(),
+        form,
+    }
+}
+
+/// The edits of a song, and those nobody hears: it is played the same without.
+fn unheard(p: &Piece) -> (usize, Vec<String>) {
+    let trees = read("page", &p.page).unwrap();
+    let idle = (p.versions.iter())
+        .filter(|v| v.within.is_none())
+        .filter(|v| {
+            let less: Vec<Node> = trees.iter().map(|t| without(t, v.by)).collect();
+            piece_of("living", p.number, page(&less)).is_ok_and(|q| q.beats == p.beats)
+        })
+        .map(|v| format!("bar {}: {}", v.from + 1.0, v.said))
+        .collect();
+    (p.versions.len(), idle)
+}
+
+#[test]
+fn a_living_song_goes_somewhere_and_comes_home() {
+    let mut journeys = std::collections::BTreeSet::new();
+    let mut kinds = std::collections::BTreeSet::new();
     for n in 0..40 {
         let p = living(n);
         assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
-        let became = |phrase: &str| -> Vec<&str> {
-            let said = format!("(rewrite {phrase} ");
-            (p.steps.iter())
-                .filter(|s| s.said.starts_with(&said))
-                .map(|s| s.wrote.as_str())
-                .collect()
+        let trees = read("page", &p.page).unwrap();
+        let phrase = |name: &str| {
+            let is =
+                |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
+            trees.iter().find(is).unwrap().list().unwrap()[2].clone()
         };
-        let theme = became("theme");
-        assert_eq!(theme.len(), 11, "{n}");
-        assert!(theme.windows(2).all(|w| w[0] != w[1]), "{n}: {theme:#?}");
-        assert_eq!(became("rule").len(), 3, "{n}");
-        // (It still fills its four bars, and can still be sung.)
-        for (what, beats) in theme.iter().map(|t| (t, beats(t))) {
-            assert!((beats - 16.0).abs() < 1e-9, "{n}: {beats} beats: {what}");
+        let motif = phrase("motif");
+        let set_out = match phrase("theme") {
+            t if t.word() == Some("motif") => motif.clone(),
+            t => t,
+        };
+        let theme = versions_of(&p, "theme");
+        assert!((3..=8).contains(&theme.len()), "{n}: {theme:#?}");
+        assert_eq!(
+            swings(&set_out.to_string(), &theme),
+            None,
+            "{n}: {theme:#?}"
+        );
+        let motif = motif.to_string();
+        assert_eq!(theme.last(), Some(&motif.as_str()), "{n}: never home");
+        // (It fills four bars or eight, however it is written.)
+        for t in &theme {
+            let long = beats(&read("t", t).unwrap()[0]);
+            assert!(long == 16.0 || long == 32.0, "{n}: {long} beats: {t}");
         }
-        // (And goes on: a rule that undoes itself says two tunes in turn.)
-        let ways: std::collections::BTreeSet<&str> = theme.iter().copied().collect();
-        println!("{n} {}: {} tunes of 11", p.name, ways.len());
-        few.extend((ways.len() < 8).then_some((n, ways.len())));
-        // (The bass keeps the one it began on.)
-        for line in became("low-line") {
-            assert!(line.contains("(pulse \"X"), "{n}: {line}");
+        // (Every hard section lands: a kick, and a low end, on its one.)
+        let mut at = 0.0;
+        for s in scenes(&trees) {
+            let s = s.list().unwrap();
+            if s[2].word() == Some("full") {
+                let there = |hit: &dyn Fn(&Sound) -> bool| {
+                    (p.beats.iter()).any(|b| (b.at - at).abs() < 0.02 && hit(&b.what))
+                };
+                assert!(there(&|w| *w == Sound::Kick), "{n}: no kick at bar {at}");
+                let low = |w: &Sound| matches!(w, Sound::Note(p) if *p < 48.0);
+                assert!(there(&low), "{n}: no low end at bar {at}");
+            }
+            at += s[1].to_string().parse::<f64>().unwrap();
         }
-        last.insert(theme[10].to_owned());
+        journeys.insert(theme.concat());
+        let style = p.page.split("(style ").nth(1).unwrap();
+        kinds.insert(style.split(')').next().unwrap().to_owned());
+        if n % 4 == 0 {
+            let (edits, idle) = unheard(&p);
+            assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
+            assert!(edits >= 5, "{n}: {edits} edits are heard");
+        }
     }
-    assert!(few.is_empty(), "songs that go round: {few:?}");
-    assert!(last.len() >= 36, "{} ends in 40 songs", last.len());
+    assert!(journeys.len() >= 36, "{} ways of 40", journeys.len());
+    assert!(kinds.len() >= 4, "{kinds:?}");
 }
 
-fn beats(tune: &str) -> f64 {
-    let trees = super::super::read::read("t", tune).unwrap();
-    (trees[0].list().unwrap().iter().skip(1))
+fn beats(tune: &Node) -> f64 {
+    use super::super::read::Form;
+    let parts = tune.list().unwrap().iter().skip(1);
+    if tune.head() == Some("seq") {
+        return parts.map(beats).sum();
+    }
+    parts
         .map(|n| match &n.list().unwrap()[1].form {
-            super::super::read::Form::Num(q, _) => q.to_f64(),
+            Form::Num(q, _) => q.to_f64(),
             other => panic!("{other:?}"),
         })
         .sum()
