@@ -64,8 +64,8 @@
 (op an-edge () here
   (pick '(l (held (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums sub held))
         '(l (wind (last 4 (rise 4))) (out 2 drums sub))
-        '(l (at 4 (lead (loop (far (free theme))))) (out 2 drums sub))
-        '(l (held (loop (low way))) (at 4 (lead (loop (far (free theme))))) (out 2 drums sub held))
+        '(l (lead (last 1/2 (far (free theme)))) (out 2 drums sub))
+        '(l (held (loop (low way))) (lead (last 1/2 (far (free theme)))) (out 2 drums sub held))
         '(l (held (loop (low way))) (wind (last 4 (rise 4))) (breath 2))))
 ; (The loop is there within twenty seconds, if only from far off.)
 (op an-opening () here
@@ -102,7 +102,7 @@
   (let second-tune (done-to to-there the-tune))
   (let second-turn (a-turn-for 'vamp second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
   (let second-chords (if (= second-turn 0) first-chords (chords-by 'vamp second-tune second-turn)))
-  (let and-on (pick '(climbing 1) '(climbing -1) '(then mirrored (climbing -1))))
+  (let and-on (one-that-moves (pick '(l (climbing 1) (climbing -1) (then mirrored (climbing -1))) '(l (climbing -1) (then mirrored (climbing -1)) (climbing 1)) '(l (then mirrored (climbing -1)) (climbing 1) (climbing -1))) 1 second-tune '(past ,the-tune ,second-tune)))
   (let third-turn (a-turn-for 'vamp (done-to and-on second-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
   (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'vamp second-turn)))
   (let further '(l (rewrite theme ,and-on) ,@(follow-by 'vamp third-turn)))

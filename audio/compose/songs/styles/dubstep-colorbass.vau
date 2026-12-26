@@ -13,8 +13,8 @@
 (op stood-lower (c) here '(,(third-below c) ,(nth c 1) seven))
 (op chord-long (c) here (eval (nth c 1) here))
 (op third-below (c) here
-  (let on (eval (called c) here))
-  (if (< on 3) (+ on 5) (- on 2)))
+  (let stands-at (eval (called c) here))
+  (if (< stands-at 3) (+ stands-at 5) (- stands-at 2)))
 ; Which of them it is done to; the chord each bar begins on.
 (op at-chord (which 'how m) here
   (item-by-item (vau (c k all) there (if (= k which) (eval (handed how '(quote ,c)) here) c)) (source m here)))
@@ -68,7 +68,7 @@
   (pick '(l (held (loop way)) (out 2 drums sub))
         '(l (keys (loop (arp 1/4 way))) (out 2 drums sub))
         '(l (held (loop way)) (wind (last 4 (rise 4))) (out 2 drums sub held))
-        '(l (held (loop way)) (at 4 (lead (loop (far (free theme))))) (out 2 drums sub held))
+        '(l (held (loop way)) (lead (last 1/2 (far (free theme)))) (out 2 drums sub held))
         '(l (keys (loop (arp 1/2 way))) (held (loop way)) (breath 2))))
 (op an-opening () here
   (pick '(section 4 open ,(nearly 0.35) (over way) (held (loop way)) (lead (loop (free theme))))
@@ -100,7 +100,7 @@
   (let second-tune (done-to to-there the-tune))
   (let second-turn (a-turn-for 'four-of second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
   (let second-chords (if (= second-turn 0) first-chords (chords-by 'four-of second-tune second-turn)))
-  (let and-on (pick '(climbing 1) '(climbing -1) '(then mirrored (climbing -1))))
+  (let and-on (one-that-moves (pick '(l (climbing 1) (climbing -1) (then mirrored (climbing -1))) '(l (climbing -1) (then mirrored (climbing -1)) (climbing 1)) '(l (then mirrored (climbing -1)) (climbing 1) (climbing -1))) 1 second-tune '(past ,the-tune ,second-tune)))
   (let third-turn (a-turn-for 'four-of (done-to and-on second-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
   (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn)))
   (let further '(l (rewrite theme ,and-on) ,@(follow-by 'four-of third-turn)))
