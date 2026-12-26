@@ -171,8 +171,20 @@ fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
     n as f64 / tune.len().max(line.len()).max(1) as f64
 }
 
-/// What a song sings most: the line most of its other lines are like, the
-/// first of them.
+/// Of these lines, the one most of the others are like, the first of them.
+fn commonest(all: &[(String, Tune)]) -> Option<(String, Tune)> {
+    let count = |t: &Tune| all.iter().filter(|(_, l)| likeness(t, l) >= 0.8).count();
+    let (mut best, mut most) = (None, 0);
+    for x in all {
+        let n = count(&x.1);
+        if n > most {
+            (best, most) = (Some(x), n);
+        }
+    }
+    best.cloned()
+}
+
+/// What a song sings most, that is no riff.
 fn tune_of(h: &Heard) -> Option<(String, Tune)> {
     // (What two of the wall play together is their riff, wherever else it is
     // said.)
@@ -196,15 +208,7 @@ fn tune_of(h: &Heard) -> Option<(String, Tune)> {
         .filter(|(_, l)| !some || !is_riff(l))
         .cloned()
         .collect();
-    let count = |t: &Tune| all.iter().filter(|(_, l)| likeness(t, l) >= 0.8).count();
-    let (mut best, mut most) = (None, 0);
-    for x in &all {
-        let n = count(&x.1);
-        if n > most {
-            (best, most) = (Some(x), n);
-        }
-    }
-    best.cloned()
+    commonest(&all)
 }
 
 impl Heard {
@@ -277,29 +281,31 @@ impl Heard {
         self.scenes.windows(2).filter(same).count()
     }
 
-    /// Whether it goes anywhere but home, in its chords or its tune, and
-    /// whether it is home again after.
+    /// Whether it goes anywhere but home, in its chords, its tune or whatever
+    /// it says most (which may be a riff), and whether it is home again after.
     pub fn goes(&self) -> (bool, bool) {
         let home = self.home();
         let chords = self.scenes.iter().map(|s| {
             let c = self.chords(s);
             !c.iter().zip(&home).all(|(a, b)| a == b)
         });
-        let tune = tune_of(self).map(|t| t.1).unwrap_or_default();
-        let sung = self.scenes.iter().filter_map(|s| {
-            let all = self.sung(s);
-            let most = all
-                .iter()
-                .map(|(_, l)| likeness(&tune, l))
-                .max_by(f64::total_cmp)?;
-            Some(most < 0.5)
-        });
+        let lines: Vec<Vec<(String, Tune)>> = self.scenes.iter().map(|s| self.sung(s)).collect();
+        let sung = |tune: &Tune| -> Vec<bool> {
+            let best = |all: &Vec<(String, Tune)>| {
+                let like = all.iter().map(|(_, l)| likeness(tune, l));
+                like.max_by(f64::total_cmp).map(|most| most < 0.5)
+            };
+            lines.iter().filter_map(best).collect()
+        };
         let of = |away: Vec<bool>| {
             let last = away.iter().rposition(|x| *x);
             (last.is_some(), last.is_some_and(|k| k + 1 < away.len()))
         };
-        let (a, b) = (of(chords.collect()), of(sung.collect()));
-        (a.0 || b.0, a.1 || b.1)
+        let mut all = vec![of(chords.collect())];
+        for line in [tune_of(self), commonest(&lines.concat())] {
+            all.extend(line.map(|(_, t)| of(sung(&t))));
+        }
+        (all.iter().any(|x| x.0), all.iter().any(|x| x.1))
     }
 }
 

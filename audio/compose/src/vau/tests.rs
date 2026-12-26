@@ -3252,7 +3252,7 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
     ];
     let asked = ready("thall", 16);
     pages.extend(asked.iter().map(|n| super::page("thall", *n).unwrap()));
-    let (mut first, old) = ((0, 0), asked.len());
+    let mut first = (0, 0);
     for (n, page) in pages.into_iter().enumerate() {
         if n == 1 {
             first = (plain, moved);
