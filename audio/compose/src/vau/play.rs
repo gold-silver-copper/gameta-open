@@ -1935,6 +1935,57 @@ fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<
     together(&ride, &was)
 }
 
+/// How far a bass's note is let down while it is held (dB), from when after
+/// its stroke and until when (s).
+const HELD_DOWN: f32 = -3.0;
+const HELD_FROM: f64 = 0.15;
+const HELD_BY: f64 = 0.5;
+
+/// `gain` with a bass's held notes let down under their own strokes: its
+/// strings ring for seconds, and would cover who plays over them. (Short
+/// notes, and every stroke, are as they were.)
+fn let_down(
+    gain: Option<Box<Curve>>,
+    notes: &[Placed<Note>],
+    bpm: u32,
+) -> Result<Option<Box<Curve>>, Refused> {
+    let bar = 240.0 / f64::from(bpm.max(1));
+    let mut starts: Vec<(Q, Q)> = Vec::new();
+    for n in notes {
+        starts.push((n.at, n.at.plus(n.len)?));
+    }
+    starts.sort();
+    starts.dedup_by_key(|s| s.0);
+    let mut ride = Curve::new();
+    for (k, (at, end)) in starts.iter().enumerate() {
+        let next = starts.get(k + 1).map(|n| n.0);
+        let end = next.map_or(*end, |n| n.min(*end));
+        let long = end.minus(*at)?.to_f64() * bar;
+        if long <= HELD_FROM + 0.05 {
+            continue;
+        }
+        let into = |secs: f64| at.plus(Q::ratio::<1, 1024>().times((secs / bar * 1024.0) as i64)?);
+        let way = ((long - HELD_FROM) / (HELD_BY - HELD_FROM)).min(1.0);
+        let down = HELD_DOWN * way as f32;
+        ride.to(into(HELD_FROM)?, 0.0)?;
+        // (Up again within a 256th of the bar, before the next stroke.)
+        let up = end.minus(Q::ratio::<1, 256>())?;
+        let by = into(HELD_BY.min(long))?.min(up);
+        if by <= into(HELD_FROM)? {
+            continue;
+        }
+        ride.to(by, down)?;
+        if up > by {
+            ride.to(up, down)?;
+        }
+        ride.to(end, 0.0)?;
+    }
+    if ride.is_empty() {
+        return Ok(gain);
+    }
+    together(&ride, &gain.unwrap_or_default())
+}
+
 /// Two simultaneous fader moves, in dB.
 fn together(ride: &Curve, was: &Curve) -> Result<Option<Box<Curve>>, Refused> {
     Ok(Some(Box::new(both(ride, was, |a, b| a + b)?)))
@@ -2326,6 +2377,9 @@ fn played(
     if let Instrument::Sound(Sound::Guitar(g)) = p.instrument {
         tremolos(&mut notes, g.name, song.bpm)?;
         strip.gain = eased(strip.gain, &notes)?;
+        if g.kind == Kind::Bass {
+            strip.gain = let_down(strip.gain, &notes, song.bpm)?;
+        }
     }
     let seed = seed::from_text(&p.name);
     let bench = |role: Kind, strip: Strip| -> Band {
@@ -4105,6 +4159,39 @@ mod tests {
             .map(Q::to_f64)
             .collect();
         assert!(finer.windows(2).all(|w| w[0] < w[1]), "{finer:?}");
+    }
+
+    /// Every stroke of a bass is as loud as written, a short note all through;
+    /// a held one goes down under its stroke and is up again for the next.
+    #[test]
+    fn a_bass_lets_a_held_note_down_and_no_stroke() {
+        let line = |len: i64| -> Vec<Placed<Note>> {
+            (0..4)
+                .map(|k| Placed {
+                    at: Q::sixteenths(k * len),
+                    len: Q::sixteenths(len),
+                    v: Note {
+                        pitch: 30.0,
+                        vel: Vel::new(0.8).unwrap(),
+                        intent: Intent::default(),
+                    },
+                })
+                .collect()
+        };
+        // (120 a minute: a sixteenth is an eighth of a second.)
+        assert!(let_down(None, &line(1), 120).unwrap().is_none());
+        for len in [2, 8, 16] {
+            let ride = let_down(None, &line(len), 120).unwrap().unwrap();
+            let at = |t: Q| sample_curve(&ride, t, 0.0);
+            let all = Q::sixteenths(len);
+            for k in 0..4 {
+                let from = all.times(k).unwrap();
+                assert!(at(from).abs() < 1e-3, "{len}: stroke {k} at {}", at(from));
+            }
+            let late = at(all.minus(Q::ratio::<1, 128>()).unwrap());
+            let due = if len == 2 { -1.0..-0.2 } else { -3.01..-2.99 };
+            assert!(due.contains(&late), "{len} sixteenths: {late} dB");
+        }
     }
 
     #[test]
