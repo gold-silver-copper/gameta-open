@@ -87,14 +87,8 @@
 ; Its chords, one a bar for eight bars of it or twice its four, written from it as `harmonised` writes them, but the
 ; first is looked for from `turn` on too, and home is passed over where that is
 ; odd: half the songs set out from somewhere else.
-(op chorded ('what turn m) here (pr-anew (source what here) turn m 6))
-; (Never those that are there: from the next `turn`, then.)
-(op pr-anew (sung turn m tries) here
-  (let found (pr-chords sung turn))
-  (if (if (< tries 1) 0 (pr-there found m 1)) (pr-anew sung (+ turn 1) m (- tries 1)) found))
-(op pr-there (found m k) here
-  (if (is m 0) 0 (if (< 7 k) 1 (if (= (eval (called (nth found k)) here) (eval (called (nth m k)) here)) (pr-there found m (+ k 1)) 0))))
-(op pr-chords (sung turn) here
+(op chorded ('what turn m) here
+  (let sung (source what here))
   (let long-of (vau (k) there (long-in (source (nth sung k) here))))
   (let c1 (fit-but (long-of 1) turn 1 (mod turn 2) (mod turn 2)))
   (let c2 (fit-but (long-of 2) (* 2 turn) 1 c1 c1))
