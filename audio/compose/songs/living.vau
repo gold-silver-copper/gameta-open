@@ -123,8 +123,9 @@
       climb
       (rewrite theme (back-to motif) ,(a-journey))
       (rewrite low-line (struck-like motif))
+      ,@(if (= (count ringing) 0) '(s) '(s (rewrite figure (struck-like motif))))
       (rewrite habit moved-on)
-      (rewrite drop (hotter 0.03) (given-to lead upper) ,@(if (= (count ringing) 0) '(l) (maybe (left-by keys))))
+      (rewrite drop (hotter 0.03) (given-to lead upper))
       drop
       ,@(pick '(s) '(s (rewrite air (as-a quiet) (hotter 0.1) (given-to lead upper)) air))
       (rewrite groove full-timed fuller)
@@ -133,7 +134,7 @@
       (rewrite theme (back-to motif))
       (rewrite low-line (struck-like groove))
       (rewrite habit moved-on)
-      (rewrite drop (hotter 0.03) (given-to upper lead) (joined-by (at 5 (rewrite cuts (then habit (in-bar 1 (stopped 4)))))))
+      (rewrite drop (hotter 0.03) (given-to upper lead) (joined-by (at 5 (rewrite habit moved-on))) (joined-by (at 5 (rewrite cuts habit))))
       drop
       (rewrite habit moved-on)
       (rewrite drop the-finale (joined-by (upper (loop shadow))) (joined-by ,low-bed))
@@ -424,7 +425,7 @@
       (rewrite shadow (back-to motif) ,(pick '(in-bar 2 mirrored) '(in-bar 3 mirrored)))
       (rewrite theme (back-to motif))
       (rewrite habit moved-on)
-      (rewrite drop (hotter 0.03) (joined-by (lead (loop theme))) (joined-by (at 5 (rewrite cuts (in-bar 1 (rolled 4))))))
+      (rewrite drop (hotter 0.03) (joined-by (lead (loop theme))) (joined-by (at 5 (rewrite habit moved-on))) (joined-by (at 5 (rewrite cuts habit))))
       drop
       (rewrite groove fuller)
       (rewrite habit moved-on)
