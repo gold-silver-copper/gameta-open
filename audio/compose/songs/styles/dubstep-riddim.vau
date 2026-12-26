@@ -81,7 +81,7 @@
 (op a-parting () here
   (if (= (between 1 4) 1)
     (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (a-last-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
+          (a-blow-after (take 6 (loop (roots (low (low (low way)))))) (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.27) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.24) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
@@ -114,7 +114,7 @@
 
 ; (A loop that stays on does so from far off.)
 (op goes-on-far (x) here
-  (item-by-item (vau (w k all) there (if (if (count w) (is (called w) 'stays-on) 0) '(goes-far ,@(tail w)) w)) x))
+  (item-by-item (vau (w k all) there (if (if (count w) (is (called w) 'stays-on) 0) '(goes-far ,@w) w)) x))
 
 (op whole-song () here
   (let the-sway (a-sway))
