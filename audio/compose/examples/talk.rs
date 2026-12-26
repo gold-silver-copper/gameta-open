@@ -31,9 +31,9 @@ const WORDS: &str = "
   (let many (count m))
   (if (< many 4) (fuller m) (if (< 8 many) (emptier m) m)))
 (op in-reach (m) here
-  (let top (highest m 1 -99))
-  (let low (lowest m 1 99))
-  (if (< 9 top) (in-reach (octaved -7 m)) (if (< low -3) (octaved 7 m) m)))
+  (let peak (highest m 1 -99))
+  (let floor-of (lowest m 1 99))
+  (if (< 9 peak) (in-reach (octaved -7 m)) (if (< floor-of -3) (octaved 7 m) m)))
 (op octaved (by m) here (item-by-item (vau (n k all) there (if (note-stays n) n '(,(+ by (eval (called n) here)) ,(note-beats n)))) m))
 (op highest (m k so-far) here (if (< (count m) k) so-far
   (highest m (+ k 1) (if (note-stays (nth m k)) so-far (if (< so-far (eval (called (nth m k)) here)) (eval (called (nth m k)) here) so-far)))))
