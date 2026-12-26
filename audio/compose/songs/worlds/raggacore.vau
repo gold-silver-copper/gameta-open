@@ -10,7 +10,7 @@
 (op a-tempo () here (between 187 192))
 (op a-key () here
   '(key ,(pick 'f# 'e 'g 'a 'b 'f) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian)))
-; ---- The toast: four bars, a call, and a hole after what it comes to ----
+; ---- The toast: four bars, and in two of them at least a hole to answer in ----
 (op raggacore-call () here
   (pick '(tune (- 1/2) (1 1/2) (1 1/2) (2 1/2) (3 1) (1 1)) '(tune (5 1/2) (5 1/2) (4 1/2) (5 1/2) (3 2)) '(tune (- 1) (4 1/2) (4 1/2) (5 1) (3 1))
         '(tune (5 1) (5 1/2) (6 1/2) (5 2)) '(tune (1 1/2) (3 1/2) (5 1/2) (3 1/2) (4 1) (1 1)) '(tune (5 1/2) (6 1/2) (5 1/2) (3 1/2) (4 2)) '(tune (3 3/2) (3 1/2) (4 1/2) (3 1/2) (1 1))))
@@ -25,7 +25,7 @@
   (let b (raggacore-pause))
   (let c (raggacore-peak))
   (let d (raggacore-home))
-  (pick '(seq ,a ,b ,a ,d) '(seq ,a ,a ,b ,d) '(seq ,a ,b ,c ,d) '(seq ,a ,b ,b ,d) '(seq ,a ,c ,a ,d) '(seq ,b ,a ,b ,d)))
+  (pick '(seq ,a ,b ,a ,d) '(seq ,a ,a ,b ,d) '(seq ,a ,b ,c ,d) '(seq ,a ,b ,b ,d) '(seq ,b ,a ,a ,d) '(seq ,b ,a ,b ,d)))
 ; A version: a bar of the toast gone, or cut down to its first word.
 (op unsaid (m) here '(tune (- 4)))
 (op first-word (m) here
@@ -37,36 +37,48 @@
               (then (in-bar 2 (moved -1)) (in-bar 4 first-word)) (then (in-bar 1 (moved 2)) (in-bar 2 unsaid)) (then (in-bar 3 (moved -2)) (in-bar 4 (moved 1)))) (+ 1 (mod k 6))))
 (op raggacore-journey () here (pick '(then inverted (moved 1)) '(climbing 1) '(climbing -1) '(then (moved 3) turned-round) '(then mirrored (in-bar 2 unsaid))))
 ; ---- What the horns say, in the holes ----
-; Wherever the toast stops for a beat or more, two stabs off the beat about the
-; note it dwelt on, both in the chord there is.
-(op answering ('what 'standing m) here
+; Wherever the toast stops for a beat or more, stabs off the beat about the note
+; it dwelt on, in the chord there is; `(answering theme way 2)` has the second of
+; four figures, so that no two versions are answered alike.
+(op answering ('what 'standing figure m) here
   (let said (source what here))
   (let chords-there (source standing here))
-  '(seq ,@(each k 8 (horns-in (written-out (nth said (+ 1 (mod (- k 1) (count said)))) here) (nth chords-there k)))))
-(op horns-in (bar chord) here
+  '(seq ,@(each k 8 (horns-in (written-out (nth said (+ 1 (mod (- k 1) (count said)))) here) (nth chords-there k) figure))))
+(op horns-in (bar chord figure) here
   (let long-one (long-note bar 1 1))
-  (if (note-rests (nth bar long-one)) '(tune (- 4)) (horns-about bar (eval (called (nth bar long-one)) here) chord)))
-(op horns-about (bar about chord) here
+  (if (note-rests (nth bar long-one)) '(tune (- 4)) (horns-about bar (eval (called (nth bar long-one)) here) chord figure)))
+(op horns-about (bar about chord figure) here
   (let up (in-chord (+ about (if (< 4 about) -2 2)) chord))
   (item-by-item (vau (n k all) there
-    (if (* (< 1 k) (note-rests n) (< 3/4 (note-beats n))) (two-stabs up (in-chord (- up 1) chord) (note-beats n)) '(- ,(note-beats n)))) bar))
-(op two-stabs (up down long) here
+    (if (* (< 1 k) (note-rests n) (< 3/4 (note-beats n))) (stabs-of up (in-chord (- up 1) chord) (note-beats n) figure) '(- ,(note-beats n)))) bar))
+(op stabs-of (up down long figure) here
   (if (< long 3/2) '(several (,up 1/2) (,down ,(- long 1/2)))
     (if (< long 2) '(several (- 1/2) (,up 1/2) (,down ,(- long 1)))
-      '(several (- ,(- long 3/2)) (,up 1/2) (- 1/2) (,down 1/2)))))
+      '(several ,@(if (= long 2) '(s) '(s (- ,(- long 2))))
+        ,@(nth '(figures (f (- 1/2) (,up 1/2) (- 1/2) (,down 1/2)) (f (,up 1/2) (,up 1/2) (- 1/2) (,down 1/2)) (f (- 1/2) (,up 1/2) (,down 1)) (f (- 1/2) (,up 1/2) (,up 1/2) (,down 1/2))) figure)))))
 (op in-chord (d chord) here
   (let apart (mod (- d (eval (called chord) here)) 7))
   (if (+ (= apart 0) (= apart 2) (= apart 4)) d (in-chord (- d 1) chord)))
+; ---- The skank ----
+; A bar of it is four beats, each struck off the beat or let go: whatever is done
+; to it, it never comes down on one. One beat of it struck otherwise.
+(op chop-at (which new m) here
+  (item-by-item (vau (x k all) there (if (= k which) new x)) (source m here)))
+(op chops-thinned (m) here (eval '(anew (chop-at 1 "----") (chop-at 3 "----") (chop-at 2 "----") (chop-at 4 "----") (both (chop-at 1 "----") (chop-at 3 "----")) (quote ,m)) here))
+(op chops-doubled (m) here (eval '(anew (chop-at 2 "--Xx") (chop-at 4 "-xX-") (chop-at 1 "--Xx") (chop-at 3 "-xX-") (both (chop-at 2 "--Xx") (chop-at 4 "--Xx")) (quote ,m)) here))
+; Chords from a tune, one a bar, that this way has not been.
+(op bar-chorded-anew ('sung-by turn m) here
+  (eval '(anew (bar-chorded ,sung-by ,turn) (bar-chorded ,sung-by ,(+ turn 1)) (bar-chorded ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
 ; ---- What is done, and to what ----
 (op raggacore-how (first k) here (way-of '(ways (roll 3 1 0) (again 1/8) backwards (roll 4 0.85 0) (roll 4 1 0)) first k))
 ; (In the `d`th drop or after it; no bar has more than two edits in it.)
 (op raggacore-edits-of (turn first) here
   (vau (kind how d n) there
     (let odd (= (mod d 2) 1))
-    (let new-chords '(rewrite way (anew (bar-chorded theme ,turn) (bar-chorded theme ,(+ turn 1)) (bar-chorded theme ,(+ turn 2)))))
-    (let horns-again '(at 2 (rewrite reply (answering theme way))))
+    (let new-chords '(rewrite way (bar-chorded-anew theme ,turn)))
+    (let horns-again '(at 2 (rewrite reply (answering theme way ,(+ 1 (mod d 4))))))
     (let new-toast '(e (rewrite theme as-written ,(raggacore-version (if (is kind 'ride) (* 2 d) (- (* 2 d) 1)))) ,new-chords))
-    (if (is kind 'ride) (if (= d 0) '(e (at 5 (rewrite skank turned-round))) '(e ,@new-toast (at 5 (rewrite skank (anew fuller turned-round emptier)))))
+    (if (is kind 'ride) (if (= d 0) '(e (at 5 (rewrite chops turned-round))) '(e ,@new-toast (at 5 (rewrite chops as-written chops-doubled))))
     (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
     (if (is how 'lands)
       '(e (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(raggacore-how first (* 2 d))))
@@ -74,17 +86,17 @@
           (at ,(if odd 8 7) (rewrite break (let-in rush ,(if odd 8 7)))))
     (if (is how 'leaves)
       '(e ,@(if (= d 1) '(e) new-toast) ,horns-again (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(raggacore-how first (+ 1 (* 2 d))))))
-          ,@(if (is kind 'switch) '(e (at 5 (rewrite skank (anew turned-round fuller emptier)))) '(e)))
+          ,@(if (is kind 'switch) '(e (at 5 (rewrite chops as-written chops-doubled))) '(e)))
     (if (is how 'at-once)
       '(e ,@(if (= d 1) '(e) new-toast) ,horns-again (at 3 (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(raggacore-how first (* 2 d)))))
           (at ,(if odd 8 7) (rewrite break (let-in rush ,(if odd 8 7)))))
     (if (is kind 'bridge) '(e (rewrite theme as-written ,(raggacore-journey)) ,new-chords (at 5 (rewrite beat half-timed)) (at 8 (rewrite beat as-written)))
-    (if (is how 'bones) '(e (rewrite theme as-written (in-bar 1 first-word) (in-bar 3 first-word)) ,new-chords (at 3 (rewrite skank (anew emptier turned-round fuller))))
-    (if (is kind 'relief) '(e (at 3 (rewrite skank (anew emptier turned-round fuller))))
+    (if (is how 'bones) '(e (rewrite theme as-written (in-bar 1 first-word) (in-bar 3 first-word)) ,new-chords (at 3 (rewrite chops as-written chops-thinned)))
+    (if (is kind 'relief) '(e (at 3 (rewrite chops as-written chops-thinned)))
     (if (is how 'against)
-      '(e (rewrite theme as-written) (rewrite way (bar-chorded theme ,turn)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.8 1)))) (at 5 (rewrite skank as-written)))
-    (if (is how 'whole) '(e (rewrite reply (answering theme way)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-    (if (is kind 'close) '(e (rewrite way brought-home) (at 5 (rewrite skank emptier))) '(e))))))))))))))
+      '(e (rewrite theme as-written) (rewrite way (bar-chorded theme ,turn)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.8 1)))) (at 5 (rewrite chops as-written)))
+    (if (is how 'whole) '(e (rewrite reply (answering theme way ,(+ 1 (mod (+ d 1) 4)))) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
+    (if (is kind 'close) '(e (rewrite way brought-home) (at 5 (rewrite chops chops-thinned))) '(e))))))))))))))
 ; ---- Who plays what: the desk ----
 (op raggacore-lines (kind how) here
   (let now-is '(drums (loop break)))
@@ -92,7 +104,7 @@
   (let reads '(bass stepping))
   (let chops '(keys (loop skank)))
   (let toasts '(lead (loop (free theme))))
-  (let horns '(answer (loop (free reply))))
+  (let horns '(answer (loop (low (free reply)))))
   (let mist '(pad (loop (low way))))
   (if (is kind 'open)
     (if (is how 'alone) '(lines ,chops) (if (is how 'cold) '(lines ,now-is ,chops ,toasts) '(lines ,low-end ,chops)))
@@ -112,6 +124,7 @@
 (op raggacore-walk () here '(walk ,@(raggacore-lines 'ride 'plain)))
 (op raggacore-dub () here '(dub-out ,@(raggacore-lines 'relief 'air)))
 ; ---- The form: the riddim, dub, a clash, dub again ----
+; (Under two minutes and three quarters, all of it.)
 (op raggacore-form () here
   (let maybe-climbs (pick '(f) '(f (scene build plain 5))))
   (let climbs '(scene build plain 5))
@@ -125,8 +138,8 @@
       '(f ,ride ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,bridge ,still ,@maybe-climbs)
       '(f ,bridge ,@maybe-climbs (scene switch plain 20) ,still (scene assault plain ,(pick 10 20)) ,@maybe-climbs)
       '(f ,ride (scene switch plain ,(pick 10 20)) ,still (scene assault plain 10) ,bridge ,climbs)
-      '(f ,still ,@maybe-climbs (scene switch plain 20) ,bridge ,@maybe-climbs (scene assault plain ,(pick 10 20)) ,ride))
-    (scene finale plain ,(pick 20 20 28)) (scene close ,(pick 'tape 'tape 'alone) 10)))
+      '(f ,still ,@maybe-climbs (scene switch plain 20) ,bridge ,@maybe-climbs (scene assault plain 10)))
+    (scene finale plain 20) (scene close ,(pick 'tape 'tape 'alone) 10)))
 (op a-band (bpm) here
   (let side (pick 1 -1))
   '(players
@@ -154,7 +167,8 @@
     (phrase way ,(eval '(bar-chorded ,the-tune ,turn 0) here))
     (phrase theme ,the-tune)
     (phrase reply (tune (- 4)))
-    (phrase skank (pulse ,(pick "--X---x---X---x-" "--x---X---x---X-" "--X---x-x-X---x-" "--X--x----X---x-") way))
+    (phrase chops (join ,@(pick '(c "--X-" "--x-" "--X-" "--xx") '(c "--x-" "--X-" "----" "--X-") '(c "--X-" "--xx" "--X-" "--x-") '(c "--X-" "----" "--x-" "--X-") '(c "----" "--X-" "--x-" "--X-"))))
+    (phrase skank (pulse chops way))
     (phrase deep (pulse ,(pick "X-----x---x-----|X-----------x-x-" "X---------x-x---|X-----x---x-----" "X-----x-x-------|X---------x---x-" "X--x------x-----|X-----x-----x---") (bottom (low (low (low way))))))
     (phrase stepping (pulse (struck kick (their drums)) (loop (bottom (low (low (low way)))))))
     (phrase beat
