@@ -514,6 +514,7 @@ pub enum Sound {
     Cloud(&'static node::PadPreset),
     Lute(node::LutePreset),
     Bars(&'static node::StruckPreset),
+    Harpsichord,
     /// An electric piano.
     Tines(&'static node::TinesPreset),
     Bowed(&'static node::BowedPreset),

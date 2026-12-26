@@ -321,6 +321,12 @@ impl KsString {
         (self.follow, self.arrived, self.back) = (0.0, 0.0, 0.0);
     }
 
+    /// The wave that went out `ago` samples ago (0: the last): what passes a
+    /// place on its way back from the far end.
+    pub(crate) fn sent(&self, ago: usize) -> f32 {
+        self.ring.back(ago)
+    }
+
     /// How loud it rings now (a peak follower with a 50 ms fall), to know
     /// when a voice is free.
     pub fn level(&self) -> f32 {
@@ -388,7 +394,11 @@ impl KsString {
         }
         let mean = sum / len.max(1) as f32;
         let peak = (hi - mean).max(mean - lo);
-        let scale = if peak > 0.0 && amp.is_finite() { amp / peak } else { 0.0 };
+        let scale = if peak > 0.0 && amp.is_finite() {
+            amp / peak
+        } else {
+            0.0
+        };
         for i in 0..len {
             let ago = len.saturating_sub(1 + i);
             let added = (wave(i, &mut self.noise) - mean) * scale;

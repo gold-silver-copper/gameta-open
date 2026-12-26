@@ -732,6 +732,7 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "violin" => Some((Sound::Violin, Kind::Lead)),
         "double-bass" => Some((Sound::Upright, Kind::Bass)),
         "grand" => Some((Sound::Grand, Kind::Chords)),
+        "harpsichord" => Some((Sound::Harpsichord, Kind::Chords)),
         "pipes" => Some((Sound::Pipes, Kind::Chords)),
         "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
         "supersaw-pad" => Some((Sound::SawPad, Kind::Pad)),
@@ -796,6 +797,7 @@ fn bend_reach(i: Instrument) -> f32 {
         Instrument::Sound(
             Sound::Bars(_)
             | Sound::Tines(_)
+            | Sound::Harpsichord
             | Sound::Choir(_)
             | Sound::Lute(_)
             | Sound::Nylon
@@ -833,6 +835,7 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Cello => "solo cello",
             Sound::Upright => "solo bass",
             Sound::Grand => "grand piano",
+            Sound::Harpsichord => "harpsichord",
             Sound::Pipes => "organ",
             Sound::PipePad => "organ pads",
             Sound::SawPad => "supersaw pad",
@@ -870,6 +873,7 @@ pub fn instruments() -> Vec<String> {
         "violin",
         "double-bass",
         "grand",
+        "harpsichord",
         "pipes",
         "pipe-pad",
         "supersaw-pad",

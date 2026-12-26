@@ -287,6 +287,11 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
                 continue;
             }
             done.push(key);
+            // (How quick a swing is that by itself does not swing is heard
+            // while it does: the one word is turned with the other drawn.)
+            let swing = (k.word.strip_suffix("-speed"))
+                .and_then(|w| (knobs(i).into_iter()).find(|k| k.word == w && k.default == 0.0))
+                .map_or(String::new(), |k| format!("({} 0.5)", k.word));
             let render = |set: &str, shape: &str| -> Vec<f32> {
                 // (One pair is joined: what is done between two notes is asked too.)
                 let tune = match i {
@@ -300,7 +305,7 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
                     _ => format!("(shaped {} {shape} {tune})", k.word),
                 };
                 let line = format!("(section 2 full (it {line}))");
-                let p = of(&format!("(it {name} {set})"), "", &line)
+                let p = of(&format!("(it {name} {swing} {set})"), "", &line)
                     .unwrap_or_else(|e| panic!("{name} {}: {e}", k.word));
                 measure::render(&p.score, 0.5).unwrap_or_else(|e| panic!("{name} {}: {e}", k.word))
             };

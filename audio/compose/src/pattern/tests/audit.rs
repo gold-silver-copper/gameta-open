@@ -71,9 +71,29 @@ fn voice_events(voice: &dyn Voice) -> Vec<Event> {
         };
     }
     pitch_field!(
-        Band, Eights, Supersaws, Strings, Bars, Tines, PipePads, PipePedal, Pipes, Brass,
-        Woodwind, FmSynth, WaveSynth, AcidSynth, Chip, Grand, Lutes, Hands, Tonewheels, Modelled,
-        Choirs, Wobble,
+        Band,
+        Eights,
+        Supersaws,
+        Strings,
+        Bars,
+        Tines,
+        Harpsichord,
+        PipePads,
+        PipePedal,
+        Pipes,
+        Brass,
+        Woodwind,
+        FmSynth,
+        WaveSynth,
+        AcidSynth,
+        Chip,
+        Grand,
+        Lutes,
+        Hands,
+        Tonewheels,
+        Modelled,
+        Choirs,
+        Wobble,
     );
     let description = format!("{voice:?}");
     panic!(

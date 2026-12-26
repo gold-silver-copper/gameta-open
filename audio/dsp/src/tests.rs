@@ -15,6 +15,7 @@ mod effects;
 mod env;
 mod filters;
 mod guitar;
+mod harpsichord;
 mod instruments;
 mod kitbody;
 mod lowend;
@@ -364,7 +365,7 @@ fn no_block_allocates_while_it_processes() {
         kick.hit(1.0);
         snare.hit(0.8);
         hat.hit(0.9);
-        harpsichord.note_on(60.0, 0.8);
+        harpsichord.play(60.0, 0.8, true, None, HarpsichordPluck::PLAIN);
         organ.play(Press::Note, 130.8, 3000);
         choir.play(Sing::Note, 196.0, 0.7, 3000);
         choir.play(Sing::Legato, 220.0, 0.7, 3000);
@@ -422,7 +423,7 @@ fn no_block_allocates_while_it_processes() {
                 }
                 // (More notes than the piano has keys to sound: some
                 // are taken.)
-                piano.pedal(key % 2 == 0);
+                piano.pedal(if key % 2 == 0 { 1.0 } else { 0.0 });
                 for (j, touch) in [
                     Keystroke::Note,
                     Keystroke::Pedalled,

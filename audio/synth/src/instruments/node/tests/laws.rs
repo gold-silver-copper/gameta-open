@@ -783,7 +783,7 @@ fn every_organ_row_keeps_the_voices_laws() {
     rows_laws([(PipePedal::new(), "organ pedal".to_string())]);
     // (A stop port a stop: as many as each registration draws.)
     let stops =
-        |ports: &[crate::song::PortSpec]| ports.iter().filter(|p| p.name.starts_with("STOP_")).count();
+        |ports: &[crate::song::PortSpec]| ports.iter().filter(|p| p.says.ends_with("1 drawn")).count();
     assert_eq!(stops(Pipes::PORTS), dsp::Registration::ORGAN.stops.len());
     assert_eq!(stops(PipePads::PORTS), dsp::Registration::PADS.stops.len());
     assert_eq!(
