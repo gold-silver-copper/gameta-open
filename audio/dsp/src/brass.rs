@@ -348,6 +348,12 @@ pub enum Mute {
     Harmon,
 }
 
+/// How far off the bell's wall a straight mute's corks hold it, and how wide
+/// its hollow body is, as shares of the bell's radius: the two together put
+/// the one resonance it adds to a trombone where it was measured, at 66 Hz
+/// (Velut and others 2017), under every note that is played.
+const GAP: f32 = 0.03;
+const BODY: f32 = 0.52;
 /// How many places the hand (in a horn's bell) or the plunger (before
 /// another's) is worked out for, from out to shut: between two of them the wave sent
 /// back is so much of the one's and so much of the other's (which gives
@@ -401,9 +407,9 @@ impl Way {
         let inside = left > end && left < end + long;
         let open = match self.mute {
             Mute::Open => disc(wall),
-            // (The corks hold it a twenty-fifth of the bell off the wall.)
-            Mute::Straight if inside => disc(wall).min(TAU * wall * 0.04 * bell),
-            Mute::Cup if inside => disc(wall).min(TAU * wall * 0.04 * bell),
+            // (The corks hold it off the wall.)
+            Mute::Straight if inside => disc(wall).min(TAU * wall * GAP * bell),
+            Mute::Cup if inside => disc(wall).min(TAU * wall * GAP * bell),
             // (The cup's edge before the rim.)
             Mute::Cup if left <= end => disc(wall).min(TAU * bell * 0.07 * bell),
             Mute::Straight | Mute::Cup => disc(wall),
@@ -438,7 +444,7 @@ impl Way {
     }
 
     fn stem(&self) -> f32 {
-        0.1 * self.patch.bell
+        0.06 * self.patch.bell
     }
 
     /// The radius of what the wave leaves by.
@@ -450,7 +456,7 @@ impl Way {
     /// (metres before the rim), its length and its area.
     fn body(&self) -> Option<(f32, f32, f32)> {
         let (long, end) = self.mute();
-        let r = 0.3 * self.patch.bell;
+        let r = BODY * self.patch.bell;
         matches!(self.mute, Mute::Straight | Mute::Cup).then_some((end + long, long, PI * r * r))
     }
 }
@@ -516,7 +522,7 @@ fn bell(rate: f32, way: &Way, taps: usize) -> (Vec<f32>, Vec<f32>) {
         }
         if let (Some(f), Some(b), Some(h)) = (out.get(at), back.get(at), hollow.get_mut(slot)) {
             // Three tubes meet: the pressure they share.
-            let from = 0.96 * *h;
+            let from = 0.82 * *h;
             let [a, c, w] = each;
             let shared = a * f + c * b + w * from;
             if let (Some(r), Some(l)) = (right.get_mut(at), left.get_mut(at)) {
