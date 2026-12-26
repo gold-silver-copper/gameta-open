@@ -9,8 +9,8 @@
 (phrase rule (then (in-bar 2 (traded 2 3)) (in-bar 4 (rolled 4)) (in-bar 3 (stuttered 2)) turned-round))
 (phrase rush
   (section 8 full 0.75 (over way) (break (loop cuts)) (sub (loop (pulse "X--X------X-----" (roots (low (low (low way)))))))
-    (held (loop (low way))) (lead (loop theme)) (every 4 (rewrite cuts rule))))
-(phrase air (section 4 still 0.35 (over way) (held (loop way)) (lead (loop (far theme)))))
+    (held (loop (low way))) (lead (loop (free theme))) (every 4 (rewrite cuts rule))))
+(phrase air (section 4 still 0.35 (over way) (held (loop way)) (lead (loop (far (free theme))))))
 (song glass-engine
   (bpm 172) (key f# minor) (seed 80110) (hall 2.4 1.1) (press 3 0.4) (world (varied 0.7) (loose 0.3) (moving 0.4))
   (players (break tight-kit (level 7) (room -18) (tape 160 0.35)) (sub long-808 (level 5))

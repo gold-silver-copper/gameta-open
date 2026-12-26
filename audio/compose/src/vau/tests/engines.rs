@@ -4,10 +4,11 @@
 use super::super::books::{self, shelf};
 use super::super::eval::{Eval, Here, Names, Value, World};
 use super::super::metre::fitted;
+use super::super::prims::{mode, tonic};
 use super::super::read::{Node, page, read};
-use super::super::{Piece, WORDS, piece_of};
+use super::super::{Piece, Sound, WORDS, piece_of};
 use super::{scenes, shape};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 const SONGS: std::ops::Range<u64> = 80_200..80_240;
@@ -163,4 +164,96 @@ fn no_two_of_a_kind_are_alike() {
         assert!(tunes >= 36, "{kind}: {tunes} tunes");
         assert!(edits >= 36, "{kind}: {edits} ways of editing");
     }
+}
+
+/// Every note of a tune that is played is the degree that is lit for it, in
+/// one octave or another, and one after another they go up where the text does
+/// and down where it does. (Settled onto a chord they need not.)
+fn contour(p: &Piece) -> (usize, Vec<String>) {
+    let trees = read("page", &p.page).unwrap();
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    let line = |head: &str| {
+        let all = song.list().unwrap();
+        let of = all.iter().find(|l| l.head() == Some(head));
+        of.unwrap().list().unwrap().to_vec()
+    };
+    let key = line("key");
+    let mode = mode(key[2].word().unwrap()).unwrap();
+    let steps: Vec<i64> = mode.steps().iter().map(|s| i64::from(*s)).collect();
+    let tonic = i64::from(tonic(key[1].word().unwrap()).unwrap());
+    let degree = |d: i64| {
+        let n = steps.len() as i64;
+        tonic + 12 * (d - 1).div_euclid(n) + steps[(d - 1).rem_euclid(n) as usize]
+    };
+    let (mut sung, mut wrong) = (0, Vec::new());
+    let mut last: BTreeMap<&str, (f64, i64, f32)> = BTreeMap::new();
+    for b in &p.beats {
+        let Sound::Note(pitch) = b.what else { continue };
+        if !matches!(&*b.who, "lead" | "upper" | "second") {
+            continue;
+        }
+        // (What is lit for it: the shortest of a tune that begins with it.)
+        let written = (p.lit.iter())
+            .filter(|l| l.who.as_deref() == Some(&*b.who) && (l.from - b.at).abs() < 1e-6)
+            .filter_map(|l| {
+                let text = l.version.map_or(&p.page, |v| &p.versions[v as usize].text);
+                let row = text.lines().nth(l.line as usize - 1)?;
+                let at = row.char_indices().nth(l.col as usize - 1)?.0;
+                let d = row[at..].strip_prefix('(')?.split(' ').next()?;
+                Some((l.to - l.from, d.parse::<i64>().ok()?))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, d)) = written else { continue };
+        sung += 1;
+        let off = (f64::from(pitch) - degree(d) as f64).rem_euclid(12.0);
+        if off > 0.01 {
+            wrong.push(format!(
+                "bar {}: {} plays {pitch} for {d}",
+                b.at + 1.0,
+                b.who
+            ));
+        }
+        if let Some((at, was, before)) = last.insert(&b.who, (b.at, d, pitch))
+            && b.at - at <= 1.0
+            && (d - was).signum() != ((pitch - before) as i64).signum()
+        {
+            wrong.push(format!("bar {}: {was} {d} is {before} {pitch}", b.at + 1.0));
+        }
+    }
+    (sung, wrong)
+}
+
+#[test]
+fn the_tune_heard_is_the_tune_written_in_every_version() {
+    let short = [
+        include_str!("../../../songs/hand/glass-engine.vau"),
+        include_str!("../../../songs/hand/iron-tide.vau"),
+        include_str!("../../../songs/hand/lamp-river.vau"),
+    ];
+    let hand = short.map(|text| {
+        let page = page(&read("page", text).unwrap());
+        (0, piece_of("living", 0, page).unwrap())
+    });
+    let mut all = hand.to_vec();
+    all.extend(KINDS.iter().flat_map(|k| each(k)));
+    let mut wrong = Vec::new();
+    for (n, p) in &all {
+        let (sung, off) = contour(p);
+        assert!(sung >= 20, "{n}: {sung} notes of a tune");
+        if !off.is_empty() {
+            wrong.push(format!(
+                "{n} {}: {} of {sung}, {:?}",
+                p.name,
+                off.len(),
+                off[0]
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    // Settled onto open chords, it is another tune, and is caught.
+    let settled = short[1].replace("(free theme)", "theme");
+    let p = piece_of("living", 0, settled).unwrap();
+    let (sung, off) = contour(&p);
+    println!("iron-tide settled: {} faults in {sung} notes", off.len());
+    assert!(!off.is_empty());
 }
