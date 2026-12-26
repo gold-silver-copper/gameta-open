@@ -256,8 +256,8 @@
 (op chords-over (sung span turn k all-of round so-far) here
   (if (< all-of k) so-far
     (chords-over sung span turn (+ k 1) all-of round
-      '(found ,@so-far ,(as-long-as span (chord-over sung span turn k (= k all-of) (chord-ago so-far k 1) (chord-ago so-far k (if (< round k) round 2))))))))
-(op as-long-as (span chord) here '(,(called chord) ,span ,@(if (< 1 (count chord)) '(l seven) '(l))))
+      '(found ,@so-far ,(lasting-chord span (chord-over sung span turn k (= k all-of) (chord-ago so-far k 1) (chord-ago so-far k (if (< round k) round 2))))))))
+(op lasting-chord (span chord) here '(,(called chord) ,span ,@(if (< 1 (count chord)) '(l seven) '(l))))
 ; (0 where there is none yet.)
 (op chord-ago (so-far k ago) here (if (< ago k) (nth so-far (- k ago)) 0))
 (op chord-over (sung span turn k at-end before ago) here
@@ -397,28 +397,6 @@
 (op kicked-as (bar m) here
   (let half (is (eval (nth (nth m 2) 1) here) "--------X-------"))
   (item-by-item (vau (d k all) there (if (is (called d) 'kick) '(kick ,(strokes-but bar 1 0 half)) d)) m))
-; The same, and the kick falls with the backbeat too, unless it has just been
-; struck, an eighth before it or less: the snare alone answers that.
-(op kicked-through ('what m) here
-  (let m (written-out m here))
-  (let whole (written-out what here))
-  (item-by-item (vau (d k all) there
-      (if (barred m) (kicked-through-bar (written-out (nth whole k) here) (written-out d here))
-        (if (is (called d) 'kick) '(kick ,(kicks-through whole (is (eval (nth (nth m 2) 1) here) "--------X-------") here)) d))) m))
-(op kicks-through (whole half there) here
-  (if (barred whole)
-    (eval '(join ,@(each k (count whole) (strokes-through (written-out (nth whole k) there) 1 0 half -16))) here)
-    (strokes-of whole)))
-(op kicked-through-bar (bar m) here
-  (let half (is (eval (nth (nth m 2) 1) here) "--------X-------"))
-  (item-by-item (vau (d k all) there (if (is (called d) 'kick) '(kick ,(strokes-through bar 1 0 half -16)) d)) m))
-; (`struck-at` is when it was last struck, in sixteenths.)
-(op strokes-through (bar k from half struck-at) here
-  (if (< (count bar) k) ""
-    (join (note-strokes (if (too-near from half struck-at) (note-gone (nth bar k)) (nth bar k)))
-          (strokes-through bar (+ k 1) (+ from (* 4 (note-beats (nth bar k)))) half
-            (if (+ (too-near from half struck-at) (note-rests (nth bar k))) struck-at from)))))
-(op too-near (from half struck-at) here (if (backbeat from half) (< (- from struck-at) 3) 0))
 ; The same strokes, but none where the backbeat is.
 (op strokes-but (bar k from half) here
   (if (< (count bar) k) ""
