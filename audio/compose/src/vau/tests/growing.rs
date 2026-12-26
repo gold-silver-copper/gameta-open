@@ -1317,4 +1317,5 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
+    fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
 }
