@@ -109,7 +109,7 @@
 ; What is done to a bar of the break, and to no other but the one before.
 (op a-swap () here (pick '(traded 2 3) '(traded 2 4) '(traded 3 4) '(traded 1 2)))
 ; (None of these is among `some-cuts`.)
-(op more-cuts () here (pick '(c (stopped 4) (hiccuped 2) (flipped 4)) '(c (rolled 2) (stopped 4) (hiccuped 2)) '(c (flipped 4) (rolled 2) (stopped 4)) '(c (hiccuped 2) (flipped 4) (rolled 2))))
+(op one-more-cut () here (pick '(stopped 4) '(flipped 4) '(rolled 2) '(hiccuped 2)))
 (op some-cuts () here
   (pick '(l (rolled 4) (stuttered 2) (flipped 3) (hiccuped 3)) '(l (stuttered 3) (hiccuped 4) (rolled 4) (flipped 2)) '(l (flipped 3) (rolled 4) (stuttered 3))
         '(l (hiccuped 3) (flipped 2) (stuttered 4) (rolled 3)) '(l (stuttered 2) (rolled 4) (hiccuped 4)) '(l (rolled 3) (flipped 2) (stuttered 3) (hiccuped 3))))
@@ -127,9 +127,10 @@
   (let joining '(several (rewrite guests turned-round) (rewrite rush (welcoming guests) (hotter-with-time 0.81 0.95))))
   (let how-often (pick 4 4 2))
   ; (Either is heard at once: before the blades are read again they have turned.
-  ; A blade more, and it cuts; or one cut that is none of theirs.)
-  (let new-blade '(several (rewrite blades (and-another ,(more-cuts)) turned-round) (rewrite cuts (recut blades))))
-  (let odd-cut '(rewrite cuts (recut (then ,(pick '(stopped 4) '(flipped 4) '(rolled 2) '(hiccuped 2))))))
+  ; A blade more, and it cuts; or it cuts and is none of theirs.)
+  (let new-one (one-more-cut))
+  (let new-blade '(several (rewrite blades (and-another (c ,new-one)) turned-round) (rewrite cuts (recut blades))))
+  (let odd-cut '(rewrite cuts (recut (then ,new-one))))
   (let follow '(rewrite way (harmonised theme ,turn)))
   (let step-on '(several (rewrite theme ,(a-side-step)) ,follow))
   (let stride-on '(several (rewrite theme ,(a-stride)) ,follow))
