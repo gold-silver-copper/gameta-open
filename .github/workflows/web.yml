@@ -7,15 +7,17 @@ permissions:
 jobs:
   meter:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with: { name: web-vau, path: site/main, run-id: 51997299874, github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v4
         with: { name: web-vau, path: site/early, run-id: 51998915480, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: web-vau, path: site/sound, run-id: 52006230222, github-token: "${{ github.token }}" }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb pulseaudio pulseaudio-utils imagemagick libgl1-mesa-dri libegl1 > /dev/null; which firefox; find site -maxdepth 3
-      - run: bash bench/run.sh main1=main early1=early main2=main early2=early
+      - run: bash bench/run.sh sound1=sound early1=early main1=main sound2=sound early2=early main2=main
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: meter, path: out/ }

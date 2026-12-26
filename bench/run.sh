@@ -6,6 +6,8 @@ export DISPLAY=:7 XDG_RUNTIME_DIR=$here/rt; mkdir -p -m 700 $XDG_RUNTIME_DIR
 Xvfb :7 -screen 0 1280x800x24 +extension GLX > out/xvfb.log 2>&1 &
 pulseaudio --daemonize=yes --exit-idle-time=-1 -n -L "module-null-sink sink_name=nobody" -L module-native-protocol-unix; pactl info | grep Default
 (cd site && exec python3 ../bench/serve.py $here/out/out.jsonl) &
+# Every core busy, as on a machine with other work.
+echo 'while :; do :; done' > spin.sh; for k in $(seq $(nproc)); do sh spin.sh & done
 sleep 1; nproc; firefox --version
 for r in "$@"; do name=${r%%=*}; page=${r#*=}; P=$(mktemp -d)
   printf '%s\n' 'user_pref("media.autoplay.default", 0);' 'user_pref("media.autoplay.blocking_policy", 0);' 'user_pref("webgl.force-enabled", true);' 'user_pref("browser.shell.checkDefaultBrowser", false);' 'user_pref("browser.aboutwelcome.enabled", false);' 'user_pref("datareporting.policy.dataSubmissionEnabled", false);' > $P/user.js
