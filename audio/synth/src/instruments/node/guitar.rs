@@ -79,7 +79,7 @@ const fn strung(voicing: Option<Voicing>, gain: f32) -> GuitarPatch {
 /// What a guitar's strings wear off their top, in dB a second at 1 kHz: one
 /// real guitar's low strings lose some 20 to 40 a second at 1.5 kHz and at
 /// 2.5 (EG-IPT, zenodo 15205644), these lost 8 to 20.
-const WEAR: f32 = 5.0;
+const WEAR: f32 = 3.5;
 
 /// Rhythm guitars: tight and bright.
 pub const GUITAR: GuitarPreset = GuitarPreset {
