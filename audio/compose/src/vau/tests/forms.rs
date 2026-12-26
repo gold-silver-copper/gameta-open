@@ -115,8 +115,8 @@ fn a_style_of_three_forms_is_caught_and_the_list_only_gets_shorter() {
     }
 }
 #[test]
-fn joy_form_sample() {
-    for (name, all) in forms("breakcore") {
+fn liv_form_sample() {
+    for (name, all) in forms("living") {
         let (a, b) = different(&all);
         println!("NATURAL {name} {a} {b}");
     }

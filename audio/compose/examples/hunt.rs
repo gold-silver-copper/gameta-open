@@ -1442,8 +1442,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut loops = 0;
         let mut sections = 0;
         let mut passed = 0;
-        for n in from..to {
-            let result = if genre == "living" {
+        let living = genre.strip_prefix("living/");
+        let mut drawn = 0;
+        for n in from..if living.is_some() { from + 1200 } else { to } {
+            if let Some(kind) = living {
+                if drawn == to - from {
+                    break;
+                }
+                if vau::style("living", n).as_deref() != Some(kind) {
+                    continue;
+                }
+                drawn += 1;
+            }
+            let result = if genre == "living" || living.is_some() {
                 vau::living(n)
             } else if let Some((genre, style)) = genre.split_once('/') {
                 vau::styled(genre, style, n)
@@ -2582,6 +2593,7 @@ mod shared {
                     "procession" | "crypt" => "lead|second",
                     "drag" | "void" | "doom" | "deathcore" | "melodeath" => "lead",
                     "atmospheric" => "guitars",
+                    "weight" | "iron" | "tide" | "razor" | "night" => "lead|upper",
                     _ => "lead|bow|second|upper",
                 },
             ),
