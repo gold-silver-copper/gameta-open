@@ -1576,9 +1576,17 @@ fn every_listed_instrument_is_hireable_and_speaks() {
                                 (players (v {name} (level 0))) \
                                 (section 1 full (v (loop p))))"
                             );
-                            match crate::vau::song("t", &kit_text, |_| None)
-                                .and_then(|s| play::score(&s))
-                            {
+                            let kit_song = match crate::vau::song("t", &kit_text, |_| None) {
+                                Ok(s) => s,
+                                Err(e2) => {
+                                    failures
+                                        .lock()
+                                        .unwrap()
+                                        .push(format!("{name}: kit parse {e2:?}"));
+                                    continue;
+                                }
+                            };
+                            match play::score(&kit_song) {
                                 Ok((sc, _)) => sc,
                                 Err(e2) => {
                                     failures
