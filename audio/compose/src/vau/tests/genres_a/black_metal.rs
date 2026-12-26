@@ -17,15 +17,15 @@ use std::collections::{BTreeMap, BTreeSet};
 const FORTY: std::ops::Range<u64> = 93_300..93_340;
 
 /// A song, and what is asked of it more than once.
-struct Asked<'a> {
+pub(super) struct Asked<'a> {
     p: &'a Piece,
     page: Vec<Node>,
-    scenes: Vec<Scene>,
+    pub(super) scenes: Vec<Scene>,
     /// How much of a bar of four is kept.
-    keep: f64,
+    pub(super) keep: f64,
 }
 
-fn asked(p: &Piece) -> Asked<'_> {
+pub(super) fn asked(p: &Piece) -> Asked<'_> {
     let page = read("page", &p.page).unwrap();
     let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
     let mut meter = song.list().unwrap().iter();
@@ -33,6 +33,7 @@ fn asked(p: &Piece) -> Asked<'_> {
     let keep = meter.map_or(1.0, |m| match m.list().unwrap()[1].to_string().as_str() {
         "1" => 1.0,
         "3/4" | "0.75" => 0.75,
+        "7/8" | "0.875" => 0.875,
         other => panic!("a metre of {other}"),
     });
     Asked {
@@ -70,11 +71,11 @@ impl Asked<'_> {
         }
     }
 
-    fn end(&self, s: &Scene) -> f64 {
+    pub(super) fn end(&self, s: &Scene) -> f64 {
         s.from + s.bars * self.keep
     }
 
-    fn within(&self, from: f64, to: f64) -> impl Iterator<Item = &Beat> {
+    pub(super) fn within(&self, from: f64, to: f64) -> impl Iterator<Item = &Beat> {
         let beats = self.p.beats.iter();
         beats.filter(move |b| from - 1e-6 <= b.at && b.at < to - 1e-6)
     }
