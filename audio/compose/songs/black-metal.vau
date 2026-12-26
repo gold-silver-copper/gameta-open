@@ -25,9 +25,7 @@
 ; Who holds the chords. (An organ's pad is some 9 dB louder than the others.)
 (op a-pad (pad level) here '(held ,pad (level ,(- level (if (is pad 'pipe-pad) 9 0))) (room -4)))
 ; A line where its player has it, in the key on `tonic-is`: the big ones an
-; octave down, a violin an octave up where the key is low, a viola down where
-; it is highest. (All a tune here becomes lies within a ninth under its first
-; degree and an eleventh over it.)
+; octave down, and a viola where it is highest. (All a tune here becomes lies
+; within a ninth under its first degree and an eleventh over it.)
 (op in-their-reach (who tonic-is what) here
-  (if (+ (is who 'cello) (is who 'horn) (* (is who 'viola) (is tonic-is 'b))) '(low ,what)
-    (if (* (is who 'violin) (+ (is tonic-is 'c#) (is tonic-is 'd))) '(high ,what) what)))
+  (if (+ (is who 'cello) (is who 'horn) (is who 'trombone) (* (is who 'viola) (is tonic-is 'b))) '(low ,what) what))

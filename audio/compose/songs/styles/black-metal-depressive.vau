@@ -74,11 +74,10 @@
   (let tonic-is (nth key-line 1))
   (let howler (hire 'lead-guitar 'cello 'viola 'picked-lead))
   (let howl-says (in-their-reach howler tonic-is '(free theme)))
-  ; (A clean guitar's top is near in the highest keys.)
-  (let figure (if (+ (is tonic-is 'a) (is tonic-is 'b)) '(low fingers) 'fingers))
+  (let figure '(low fingers))
   (let the-tune (a-lament meter))
   (let turn (between 1 6))
-  (let at-first (eval '(carried ,the-tune ,turn ,sour (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
+  (let at-first (first-chords the-tune turn sour))
   (let refit '(rewrite way (carried theme ,turn ,sour)))
   (let falling '(rewrite theme loss (moved-by -1)))
   (let sinking '(l ,falling ,refit))
@@ -136,21 +135,21 @@
         ; Three falls, each from lower, and a clean guitar between them.
         '(l
           lament
-          ,@sinking ,(struck-by 'steady 'halving)
+          ,@sinking ,(struck-by 'treading 'halving)
           grief
           ,@sinking-on ,fingered
           hollow
           ,@sinking-on (rewrite wrist slackened) ,(struck-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars) ,@briefly)
           lament
-          (rewrite wrist quickened) ,(struck-by 'steady 'blasted) ,@sinking-on (rewrite grief (hotter 0.04) (joined-by ,bowed) ,@walled)
+          (rewrite wrist quickened) ,(struck-by 'treading 'blasted) ,@sinking-on (rewrite grief (hotter 0.04) (joined-by ,bowed) ,@walled)
           grief)
         ; It storms at once, and is left with less each time.
         '(l
-          ,(struck-by 'steady 'halving)
+          ,(struck-by 'treading 'halving)
           grief
           ,@sinking ,(struck-by 'heavy 'halving)
           lament
-          ,@sinking-on ,(struck-by 'steady 'blasted) (rewrite grief (hotter 0.03) (joined-by ,bowed) ,@walled)
+          ,@sinking-on ,(struck-by 'treading 'blasted) (rewrite grief (hotter 0.03) (joined-by ,bowed) ,@walled)
           grief
           ; (What is forgotten next is past the fourth bar: not in a short one.)
           ,@(if (< 0 (count briefly)) '(l ,@sinking (rewrite hollow ,@briefly)) sinking-on) ,fingered
@@ -161,17 +160,17 @@
           ,@sinking
           ,@(if (< 0 (count briefly)) '(l (rewrite lament ,@briefly)) '(l))
           lament
-          ,(struck-by 'steady 'blasted) ,@sinking-on
+          ,(struck-by 'treading 'blasted) ,@sinking-on
           grief
           (rewrite loss further) ,falling (rewrite wrist slackened)
           (section 8 still ,(warmth 0.28) (over way) (guitars (loop sung)))
-          (rewrite wrist quickened) ,(struck-by 'steady 'halving) ,@sinking-on (rewrite grief (cooler 0.04) (joined-by ,bowed) ,@walled)
+          (rewrite wrist quickened) ,(struck-by 'treading 'halving) ,@sinking-on (rewrite grief (cooler 0.04) (joined-by ,bowed) ,@walled)
           grief))
-      ; What is left of it, on the chords it had; then all of it, the deepest.
+      ; What is left of it; then all of it, the deepest, over its first chords.
       (rewrite theme hollowed)
-      ,@(pick '(l ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop ,figure)) ,bowed))
+      ,@(pick '(l ,refit ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop ,figure)) ,bowed))
              '(l (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
-             '(l (section 4 rise ,(warmth 0.58) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) (bass (loop low-end)) (out 2 drums))))
+             '(l ,refit (section 4 rise ,(warmth 0.58) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) (bass (loop low-end)) (out 2 drums))))
       (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(pick 'beneath 'countering) way))
       (rewrite sung an-octave-down)
       (rewrite grief the-finale (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,bowed))
@@ -179,5 +178,5 @@
       ,@(pick
         '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) (held (leave 4 (loop (low way))))))
         '(l (section 8 close ,(warmth 0.26) (over way) (bow (leave 4 (loop (far ,howl-says))))))
-        '(l ,fingered ,@homing (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
+        '(l ,fingered ,@(if (< 0 (count briefly)) '(l (rewrite way homeward)) homing) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
         '(l ,@homing ,(struck-by 'heavy 'swaying) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (guitars (leave 4 (loop sung))) (bass (leave 4 (loop low-end)))))))))
