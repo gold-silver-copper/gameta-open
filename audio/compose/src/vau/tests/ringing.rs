@@ -129,6 +129,25 @@ fn a_stop_soon_after_a_line_stops_too() {
     assert!(hall(&s, 0.98) > 1.0 && hall(&s, 1.02) < 1.0);
 }
 
+#[test]
+fn who_plays_in_one_rise_alone_rises_all_of_it() {
+    let s = sung(
+        "(song t (bpm 120) (key c major) (players (lead cello) (held pad))
+  (section 8 quiet 0.4 (held (loop (chords (1 4))))) (section 4 rise 0.5 (lead (loop (tune (1 4)))))
+  (section 4 full 0.9 (held (loop (chords (1 4))))))",
+    );
+    let all = faders(&s);
+    let own = &all.iter().find(|f| f.0 == "lead").unwrap().1;
+    // (Nothing moves before it; and it is the whole way there, not the end of one
+    // that began with the song.)
+    assert!((at(own, 0.0) - at(own, 8.0)).abs() < 0.01, "{own:?}");
+    let (half, all_of_it) = (at(own, 10.0) - at(own, 8.0), at(own, 12.0) - at(own, 8.0));
+    assert!(
+        all_of_it > 1.0 && (all_of_it - 2.0 * half).abs() < 0.05,
+        "{own:?}"
+    );
+}
+
 /// The power (dB) of a stereo render from one bar to another.
 fn power(x: &[f32], bpm: f64, (from, to): (f64, f64)) -> f64 {
     let rate = crate::pattern::lower::RATE as f32;
