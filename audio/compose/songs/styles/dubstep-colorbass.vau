@@ -162,6 +162,8 @@
     '(l ,(an-opening) up drop ,@elsewhere ,lush-and-down ,@coloured ,@sung ,@way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@way-out)
     '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,lush-and-down ,@bared ,@sung ,@way-out)))
+  ; (A breath, where there would be three drops on end. The chords as they are by now, alone.)
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop way))))
   '(page
     ; colorbass: the chords change colour, and everybody is made of them
     (use "forms")
@@ -210,7 +212,8 @@
         (held ,(hire 'pad 'air-pads 'pipe-pad) (level ,(between -7 -4)) (room ,(between -8 -4)))
         (keys ,(hire 'music-box 'saw-pluck 'tonewheels 'epiano) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
         (wind noise (level ,(between -8 -5)) (room ,(between -14 -8))))
-      ,@(built plan)
+      ,@(built (breathed a-breather plan))
+      ,@(breath-after a-breather plan)
       (rewrite theme as-written)
       (rewrite way as-written)
       (rewrite sway as-written)

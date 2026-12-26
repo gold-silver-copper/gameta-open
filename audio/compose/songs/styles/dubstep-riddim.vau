@@ -157,6 +157,8 @@
     ; (One long drop with three bends in it, straight after the tune alone.)
     '(l ,(an-opening) up drop ,@elsewhere ,lone ,@growled ,@bent-drop ,@sung ,@late-way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,@way-out-from)))
+  ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme)))) (out 2 wub)))
   '(page
     ; riddim: one loop, bent further every eight bars
     (use "forms")
@@ -204,7 +206,8 @@
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
         (wind noise (level ,(between -8 -5)) (room ,(between -16 -10))))
-      ,@(built plan)
+      ,@(built (breathed a-breather plan))
+      ,@(breath-after a-breather plan)
       (rewrite riff as-written)
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))

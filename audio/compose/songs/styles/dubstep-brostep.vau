@@ -165,6 +165,8 @@
     '(l ,(an-opening) up drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 3) ,@stabbed ,@(growl-takes then-taken 4) ,@singing drop ,@way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,wide-and-down ,@growl-first ,@(wub-takes 4 4) ,@stabbed ,@further ,wide up ,@(growl-takes then-taken 3) ,@singing drop ,@way-out-from)
     '(l ,(a-falling-in) drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 4) ,@singing drop ,@further ,short up ,@(growl-takes then-taken 3) ,@stabbed ,@way-out-from)))
+  ; (A breath, where there would be three drops on end. The tune over broken chords.)
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme)))) (out 2 keys)))
   '(page
     ; brostep: what one of the two takes, the other gives up
     (use "forms")
@@ -212,7 +214,8 @@
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (level ,(between -9 -6)) (room ,(between -9 -5)))
         (keys ,(hire 'tonewheels 'clean-keys 'saw-pluck) (level ,(between -5 -2)) (pan ,(pick 0.15 -0.15)) (room ,(between -12 -7)) (echo ,(between -18 -12)))
         (wind noise (level ,(between -7 -5)) (room ,(between -15 -10))))
-      ,@(built plan)
+      ,@(built (breathed a-breather plan))
+      ,@(breath-after a-breather plan)
       (rewrite riff as-written)
       (rewrite reply as-written)
       (rewrite theme as-written)

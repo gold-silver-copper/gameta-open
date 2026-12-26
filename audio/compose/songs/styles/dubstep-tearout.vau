@@ -185,6 +185,8 @@
     '(l ,(a-falling-in) drop ,@first-hit ,@elsewhere ,short up ,@sung-hit ,@further ,wide-and-down ,@crushed-drop ,@halves)
     '(l ,(a-falling-in) drop ,@elsewhere ,wide-and-down ,@first-hit ,@sung-crush ,@halves ,@further ,@to-the-last)
     '(l ,(an-opening) up drop ,@elsewhere ,short up ,@first-hit ,@struck-anew ,@further ,wide-and-down ,@crushed-drop ,@halves)))
+  ; (A breath, where there would be three drops on end. Its chords, and the tune in them.)
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) (out 2 held)))
   '(page
     ; tearout: one bar of stabs, and all of them are on it
     (use "forms")
@@ -237,7 +239,8 @@
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
         (keys ,(hire 'saw-pluck 'tonewheels 'pipes 'epiano 'clean-keys) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
         (wind noise (level ,(between -6 -4)) (room ,(between -14 -8))))
-      ,@(built plan)
+      ,@(built (breathed a-breather plan))
+      ,@(breath-after a-breather plan)
       (rewrite riff as-written)
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))

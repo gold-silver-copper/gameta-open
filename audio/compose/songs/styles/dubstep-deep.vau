@@ -5,7 +5,7 @@
 ; in every other bar; between them something growls back, low, soft and from
 ; far off, its mouth half as quick. The keys are off the beat. The second half
 ; takes away players too: the hats, what growls, the wub's second bar, until
-; there is the sub and one far chord; and then the line is as it was.
+; there is the sub under far chords; and then the line is as it was.
 (use "bending")
 
 ; ---- What its pages say, of a bar of the sub ----
@@ -130,14 +130,14 @@
   (let sung-air '(l ,let-go-of ,@singing drop))
   (let one-air '(l ,let-go-of (rewrite drop (left-by keys)) drop))
   ; (The hats go and what growls; then the wub's second bar and the keys; and
-  ; then there is the sub, and one far chord, and a bar of nothing but the hall.)
+  ; then there is the sub under far chords, that ring to the last beat.)
   (let thinner '(l (rewrite beats hatless) (rewrite riff as-written airs (standing-on way)) (rewrite sway as-written ,(nth sways 2))
     (rewrite drop (cooler 0.04) (left-by lead) (left-by growl)) drop))
   (let barer '(l (rewrite drop (cooler 0.04) (left-by keys) (joined-by (wub (loop (wobbled sway (swell-once riff patter)))))) drop))
-  (let emptiest '(section ,(pick 4 8) still ,(nearly 0.31) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (pulse "X---------------|----------------|----------------|----------------" (low way))))) (out 4 sub held)))
+  (let emptiest '(section ,(pick 4 8) still ,(nearly 0.31) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (low way)))) (out 2 sub) (out 1 held)))
   ; It empties step by step; or empties early and has its calm late; or is
   ; almost empty first, with the tune far off, and one after another they are back.
-  (let sung-to '(section 8 still ,(nearly 0.32) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (pulse "X---------------|----------------|----------------|----------------" (low way))))) (lead (loop (far (free theme)))) (out 4 sub held)))
+  (let sung-to '(section 8 still ,(nearly 0.32) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (low way)))) (lead (loop (far (free theme)))) (out 2 sub held)))
   (let route (pick 1 2 3))
   (let way-out (if (= route 1) '(l ,@further ,wide-and-down ,@thinner ,@barer ,emptiest)
     (if (= route 2) '(l ,@thinner ,@further ,wide-and-down)
@@ -159,6 +159,8 @@
     '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,rested ,@one-air ,@turning ,@sung-air ,@way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,calm up ,@first-air ,@turning ,@sung-air ,@way-out)
     '(l ,(an-opening) up drop ,@elsewhere ,rested up ,@first-air ,@sung-air ,@way-out)))
+  ; (A breath, where there would be three drops on end. The hall, and the tune in it.)
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) (out 2 held)))
   '(page
     ; deep: a line for the sub, and more and more room in it
     (use "forms")
@@ -206,7 +208,8 @@
         (held ,(hire 'dark-pads 'darkpad 'air-pads 'pipe-pad 'pad) (level ,(between -8 -5)) (room ,(between -7 -3)))
         (keys ,(hire 'epiano 'clean-keys 'tonewheels 'vibes) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
         (wind noise (level ,(between -8 -5)) (room ,(between -12 -6))))
-      ,@(built plan)
+      ,@(built (breathed a-breather plan))
+      ,@(breath-after a-breather plan)
       (rewrite riff as-written)
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
