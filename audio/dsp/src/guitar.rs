@@ -1856,7 +1856,7 @@ impl Guitar {
                     // first sample.)
                     s.pushed = s.push;
                     s.lies = s.palm_to_be();
-                    let mut own = Some(mute_hz).filter(|_| s.habit);
+                    let mut own = s.habit.then_some(mute_hz);
                     if s.asked >= 0.0 && !s.dead && s.node == 0 {
                         s.palm = s.lies > 0.25;
                         (own, s.ring) = Slot::laid(s.lies, mute_hz, p.ring, muted);
