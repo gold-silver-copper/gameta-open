@@ -132,6 +132,7 @@
   (let bar-secs (/ (* 240 meter) bpm))
   (let the-tune (witch-call))
   (let turn (pick 0 1 2))
+  (let the-way (eval '(harmonised ,the-tune ,turn 0) here))
   (let first (pick 0 1 2 3 4))
   (let gabber (pick 0 1))
   (let eights (= meter 7/8))
@@ -151,12 +152,12 @@
     (use "rewriting")
     (use "splicing")
     (use "world-witch")
-    (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
+    (phrase way ,the-way)
     (phrase motif ,the-tune)
     (phrase theme motif)
     ; The answer: the call upside down within each chord. And the call on tape,
     ; as it was first sung, whatever becomes of it.
-    (phrase reply ,(eval '(against (harmonised ,the-tune ,turn 0) ,the-tune) here))
+    (phrase reply ,(eval '(against ,the-way (quote ,the-tune)) here))
     (phrase worn-call (spliced (reel ,bpm 0.3 (lead (free motif))) (bar 1 2 3 4) (bar 1 2 3 4) (bar 1 2 3 4) (bar 1 2 3 4)))
     (phrase bells-line (pulse ,(pick "x-----x-----x---" "x--x-----x--x---" "----x-----x---x-" "x---x-----x-----") (high way)))
     (phrase stomps (pulse "X---X---X---X---" (low (low (roots way)))))
