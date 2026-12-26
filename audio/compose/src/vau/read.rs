@@ -280,7 +280,13 @@ const PAGE: usize = 78;
 
 /// The one way a tree is laid out: on a line where it fits, else its head
 /// (and what names it) first and the rest under it, two in.
+///
+/// A page that rewrites itself is read while it plays, all of it at once: it
+/// is laid out close.
 pub fn page(nodes: &[Node]) -> String {
+    if nodes.iter().any(rewrites) {
+        return close(nodes);
+    }
     let mut out = String::new();
     let mut before: Option<&Node> = None;
     for n in nodes {
@@ -293,6 +299,117 @@ pub fn page(nodes: &[Node]) -> String {
         before = Some(n);
     }
     out
+}
+
+fn rewrites(n: &Node) -> bool {
+    matches!(n.head(), Some("rewrite" | "until"))
+        || n.list().is_some_and(|l| l.iter().any(rewrites))
+}
+
+/// The widest line of a page laid out close.
+const CLOSE: usize = 88;
+
+/// Trees laid out close: what is short shares a line, two bars of a tune at
+/// the most, but every line of a section, and every drum of a beat that is
+/// not all on one, has its own. Trees of a kind follow each other with no
+/// blank line between.
+pub fn close(nodes: &[Node]) -> String {
+    let mut out = String::new();
+    let mut before: Option<&Node> = None;
+    for n in nodes {
+        let of_a_kind = |b: &Node| b.head() == n.head() && n.head().is_some();
+        if before.is_some_and(|b| !matches!(b.form, Form::Remark(_)) && !of_a_kind(b)) {
+            out.push('\n');
+        }
+        lay_close(n, 0, 0, 0, &mut out);
+        out.push('\n');
+        before = Some(n);
+    }
+    out
+}
+
+/// `n` from column `col` on, what is under it two in from `indent`, `after`
+/// closings to follow it; the column it ends at.
+fn lay_close(n: &Node, indent: usize, col: usize, after: usize, out: &mut String) -> usize {
+    let line = n.to_string();
+    let wide = line.chars().count();
+    if let Form::Remark(r) = &n.form {
+        out.push_str(r);
+        return CLOSE;
+    }
+    let small = |x: &Node, from: usize, after: usize| {
+        !remarked(x) && from + x.to_string().chars().count() + after <= CLOSE
+    };
+    let Some(items) = n.list().filter(|_| !small(n, col, after)) else {
+        out.push_str(&line);
+        return col + wide;
+    };
+    if let [q, x] = items
+        && let Some(m) = mark(q)
+    {
+        out.push_str(m);
+        return lay_close(x, indent, col + m.len(), after, out);
+    }
+    let head = n.head().unwrap_or_default();
+    let mut atoms = (items.iter())
+        .take_while(|x| x.list().is_none() && !matches!(x.form, Form::Remark(_)))
+        .count();
+    if head == "op" && items.len() > 4 {
+        atoms = 4;
+    }
+    // (What a section stands on is said with what it is.)
+    if head == "section" && items.get(atoms).is_some_and(|x| x.head() == Some("over")) {
+        atoms += 1;
+    }
+    let (first, rest) = items.split_at(atoms);
+    let first: Vec<String> = first.iter().map(Node::to_string).collect();
+    let first = first.join(" ");
+    out.push('(');
+    out.push_str(&first);
+    let mut col = col + 1 + first.chars().count();
+    // (What a song is, and then what is played of it.)
+    let plays =
+        |x: &Node| x.word().is_some() || matches!(x.head(), Some("section" | "until" | "rewrite"));
+    let mut alone = head == "song";
+    let mut bars = 0;
+    for (i, x) in rest.iter().enumerate() {
+        let after = if i + 1 == rest.len() { after + 1 } else { 0 };
+        let fits = small(x, indent + 2, after);
+        // (A phrase and what it is, if that is long, begin together.)
+        let carries = matches!(head, "phrase" | "at" | "every" | "last");
+        if carries && after > 0 && !fits && x.list().is_some() && !alone {
+            out.push(' ');
+            col = lay_close(x, indent, col + 1, after, out);
+            continue;
+        }
+        let turns = head == "song"
+            && i.checked_sub(1)
+                .and_then(|k| rest.get(k))
+                .is_some_and(|b| plays(b) != plays(x));
+        let own = matches!(head, "section" | "grid" | "op");
+        let tune = x.head() == Some("tune");
+        if i == 0 && atoms == 0 {
+        } else if alone || own || turns || !fits || (tune && bars == 2) || !small(x, col + 1, after)
+        {
+            out.push('\n');
+            out.push_str(&" ".repeat(indent + 2));
+            (col, bars) = (indent + 2, 0);
+        } else {
+            out.push(' ');
+            col += 1;
+        }
+        bars += usize::from(tune);
+        col = lay_close(x, indent + 2, col, after, out);
+        alone = !fits;
+    }
+    // (A remark runs to its line's end: the closing must not fall in it.)
+    if (rest.last()).is_some_and(|x| matches!(x.form, Form::Remark(_))) {
+        out.push('\n');
+        out.push_str(&" ".repeat(indent));
+        col = indent;
+    }
+    out.push(')');
+    col + 1
 }
 
 fn remarked(n: &Node) -> bool {

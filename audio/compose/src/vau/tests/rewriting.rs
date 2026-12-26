@@ -5,7 +5,7 @@ use super::super::music::What;
 use super::super::play::Song;
 use super::super::read::Fault;
 use super::super::read::{Node, page, read};
-use super::super::{Lit, Piece, Sound, piece_of, song};
+use super::super::{Lit, Piece, Sound, facts, piece_of, song};
 
 const TUNE: &str = "(phrase theme (tune (1 1) (2 1) (3 1) (4 1)))";
 
@@ -305,6 +305,22 @@ fn one_edit_does_for_a_tune_a_beat_and_a_line() {
     assert_eq!(versions_of(&p, "beat").len(), 1);
 }
 
+#[test]
+fn a_rule_moves_on_and_a_line_is_given_to_another() {
+    let p = shown(
+        "(use \"forms\") (phrase theme (tune (1 4)))
+         (phrase habit (then (in-bar 1 (stuttered 2)) (in-bar 4 (rolled 4))))
+         (phrase drop (section 1 full 0.8 (lead theme)))",
+        "drop (rewrite habit moved-on) (rewrite drop (given-to lead drums)) (section 1 full (lead theme))",
+    );
+    let text = |phrase: &str| versions_of(&p, phrase).concat();
+    assert_eq!(
+        text("habit"),
+        "(then (in-bar 1 (hiccuped 3)) (in-bar 2 (rolled 2)))"
+    );
+    assert_eq!(text("drop"), "(section 1 full 0.8 (drums theme))");
+}
+
 /// What a tune's versions do that no song may: say the same twice running,
 /// or come back to what it was, but for the last coming home to where it set
 /// out from. (Two edits that undo each other swing between two tunes.)
@@ -342,13 +358,118 @@ fn a_rule_that_undoes_itself_is_caught() {
     assert!(swings("a", &["b", "c", "b", "a"]).is_some());
 }
 
-fn scenes(trees: &[Node]) -> Vec<Node> {
-    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
-    let lines = song.list().unwrap().iter();
-    lines
-        .filter(|l| l.head() == Some("section"))
+/// The degrees a tune is written in, its rests left out.
+fn degrees(tune: &Node) -> Vec<i64> {
+    let parts = tune.list().unwrap().iter().skip(1);
+    if tune.head() == Some("seq") {
+        return parts.flat_map(degrees).collect();
+    }
+    (parts.map(|n| n.list().unwrap()[0].to_string()))
+        .filter(|d| d != "-")
+        .map(|d| d.parse().unwrap())
+        .collect()
+}
+
+/// Where the tune heard is not the tune written, if it is anywhere: it goes up
+/// where the page does, down where it does and stays where it does; and
+/// nothing it holds for a beat or more, on the first beat or the third, is a
+/// semitone from the chord there and none of it.
+fn sung_otherwise(p: &Piece, set_out: &Node) -> Option<String> {
+    let song = song("page", &p.page, shelf).unwrap();
+    let mut chords = Vec::new();
+    let mut notes = Vec::new();
+    for e in &song.music.events {
+        let at = e.at.to_f64();
+        match e.what {
+            What::Stands(c) => chords.push((at, c)),
+            What::Note { pitch, .. } => {
+                notes.push((at, e.len.to_f64(), e.part.as_deref().unwrap_or(""), pitch));
+            }
+            _ => {}
+        }
+    }
+    notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    chords.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let ways = |all: &[f64]| -> Vec<bool> {
+        (all.windows(2))
+            .flat_map(|w| [w[1] > w[0], w[1] < w[0]])
+            .collect()
+    };
+    for s in facts::facts("page", &p.page, shelf).unwrap().sections {
+        let from = s.from as f64;
+        let mut versions = p.versions.iter().filter(|v| v.phrase == "theme");
+        let now = versions.rfind(|v| v.from <= from);
+        let now = now.map_or(set_out.clone(), |v| read("t", &v.text).unwrap()[0].clone());
+        // (What goes away is cut into steps, and struck again at each.)
+        let lines = s.lines.iter().filter(|_| s.role != "close");
+        for l in lines.filter(|l| l.said.contains("(free theme)")) {
+            let of = notes.iter().filter(|n| n.2 == l.who);
+            let sung: Vec<f64> = of
+                .filter(|n| from <= n.0 && n.0 < from + 4.0)
+                .map(|n| f64::from(n.3))
+                .collect();
+            let written: Vec<f64> = degrees(&now).iter().map(|d| *d as f64).collect();
+            if ways(&sung) != ways(&written) {
+                return Some(format!("bar {from}: {} sings {sung:?}, not {now}", l.who));
+            }
+        }
+    }
+    let strong = |at: f64| (at * 2.0 - (at * 2.0).round()).abs() < 1e-6;
+    let clash = notes.iter().find(|(at, long, who, pitch)| {
+        let there = chords.iter().take_while(|c| c.0 <= at + 1e-9).last();
+        let pitch = pitch.round() as i32;
+        let beside = |c: super::super::ground::Chord| {
+            !c.has_class(pitch) && (c.has_class(pitch + 1) || c.has_class(pitch - 1))
+        };
+        matches!(*who, "lead" | "upper")
+            && *long >= 0.25
+            && strong(*at)
+            && there.is_some_and(|c| beside(c.1))
+    });
+    clash.map(|n| format!("{n:?} is a semitone from its chord"))
+}
+
+/// The phrases of a page that come to nothing: that the song does not say, nor
+/// anything it says. (To rewrite one is not to say it.)
+fn never_said(trees: &[Node]) -> Vec<String> {
+    fn words(n: &Node, out: &mut Vec<String>) {
+        out.extend(n.word().map(str::to_owned));
+        let named = if n.head() == Some("rewrite") { 2 } else { 0 };
+        for x in n.list().unwrap_or_default().iter().skip(named) {
+            words(x, out);
+        }
+    }
+    let named = |t: &Node| Some((t.list()?.get(1)?.word()?.to_owned(), t.clone()));
+    let phrases: std::collections::BTreeMap<String, Node> = (trees.iter())
+        .filter(|t| t.head() == Some("phrase"))
+        .filter_map(named)
+        .collect();
+    let mut left = Vec::new();
+    for t in trees.iter().filter(|t| t.head() == Some("song")) {
+        words(t, &mut left);
+    }
+    let mut said = std::collections::BTreeSet::new();
+    while let Some(w) = left.pop() {
+        if let Some(p) = phrases.get(&w)
+            && said.insert(w)
+        {
+            words(&p.list().unwrap()[2], &mut left);
+        }
+    }
+    (phrases.keys().filter(|p| !said.contains(*p)))
         .cloned()
         .collect()
+}
+
+#[test]
+fn a_phrase_only_rewritten_is_never_said() {
+    let of = |song: &str| {
+        let text =
+            format!("(phrase a (tune (1 1))) (phrase b (seq a a)) (phrase c b) (song t {song})");
+        never_said(&read("t", &text).unwrap())
+    };
+    assert_eq!(of("(rewrite c fuller) (lead b)"), ["c"]);
+    assert_eq!(of("(rewrite a fuller) (lead c)"), Vec::<String>::new());
 }
 
 /// A page without the expression that opens at a line and column.
@@ -390,6 +511,7 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         let p = living(n);
         assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
         let trees = read("page", &p.page).unwrap();
+        assert_eq!(never_said(&trees), Vec::<String>::new(), "{n}");
         let phrase = |name: &str| {
             let is =
                 |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
@@ -409,6 +531,24 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         );
         let motif = motif.to_string();
         assert_eq!(theme.last(), Some(&motif.as_str()), "{n}: never home");
+        assert_eq!(sung_otherwise(&p, &set_out), None, "{n}");
+        // (Said as it is by somebody near, before anything is done to it.)
+        let facts = facts::facts("page", &p.page, shelf).unwrap();
+        let first = p.versions.iter().find(|v| v.phrase == "theme").unwrap();
+        let plain = |l: &facts::Line| l.said == format!("({} (loop (free theme)))", l.who);
+        assert!(
+            (facts.sections.iter())
+                .take_while(|s| (s.from as f64) < first.from)
+                .any(|s| s.lines.iter().any(plain)),
+            "{n}: {} before the tune is said",
+            first.said
+        );
+        // (And come home to on its first bar.)
+        let bar = |t: &str| read("t", t).unwrap()[0].list().unwrap()[1].to_string();
+        let [.., away, home] = theme.as_slice() else {
+            panic!("{n}: no way home");
+        };
+        assert_ne!(bar(away), bar(home), "{n}: home, and nobody can tell");
         // (It fills four bars or eight, however it is written.)
         for t in &theme {
             let long = beats(&read("t", t).unwrap()[0]);
@@ -416,9 +556,8 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         }
         // (Every hard section lands: a kick, and a low end, on its one.)
         let mut at = 0.0;
-        for s in scenes(&trees) {
-            let s = s.list().unwrap();
-            if s[2].word() == Some("full") {
+        for (long, kind, _) in sections(&song("page", &p.page, shelf).unwrap()) {
+            if kind == "full" {
                 let there = |hit: &dyn Fn(&Sound) -> bool| {
                     (p.beats.iter()).any(|b| (b.at - at).abs() < 0.02 && hit(&b.what))
                 };
@@ -426,16 +565,14 @@ fn a_living_song_goes_somewhere_and_comes_home() {
                 let low = |w: &Sound| matches!(w, Sound::Note(p) if *p < 48.0);
                 assert!(there(&low), "{n}: no low end at bar {at}");
             }
-            at += s[1].to_string().parse::<f64>().unwrap();
+            at += long;
         }
         journeys.insert(theme.concat());
-        let style = p.page.split("(style ").nth(1).unwrap();
-        kinds.insert(style.split(')').next().unwrap().to_owned());
-        if n % 4 == 0 {
-            let (edits, idle) = unheard(&p);
-            assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
-            assert!(edits >= 5, "{n}: {edits} edits are heard");
-        }
+        // (Its page begins with what kind it is.)
+        kinds.insert(p.page.split(':').next().unwrap().to_owned());
+        let (edits, idle) = unheard(&p);
+        assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
+        assert!(edits >= 5, "{n}: {edits} edits are heard");
     }
     assert!(journeys.len() >= 36, "{} ways of 40", journeys.len());
     assert!(kinds.len() >= 4, "{kinds:?}");
@@ -911,4 +1048,43 @@ fn a_line_is_another_once_what_it_says_has_been_rewritten() {
     // (Written anew as it was, it is the same; and come home, as it was then.)
     let was = [None, Some(0), Some(1), None, Some(3), Some(2)];
     assert_eq!(same, was);
+}
+
+#[test]
+fn a_page_that_rewrites_itself_is_laid_out_close_and_says_the_same() {
+    let living = (0..40).map(|n| (format!("living {n}"), living(n).page));
+    let short = SHORT
+        .iter()
+        .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()));
+    for (name, text) in living.chain(short) {
+        let trees = read("page", &text).unwrap();
+        let laid = page(&trees);
+        let again = read("page", &laid).unwrap();
+        let said = |l: &[Node]| l.iter().map(Node::to_string).collect::<Vec<String>>();
+        assert_eq!(said(&trees), said(&again), "{name}");
+        assert_eq!(page(&again), laid, "{name}: once is enough");
+        assert!(!laid.contains("\n\n\n"), "{name}");
+        for l in laid.lines() {
+            assert!(l.chars().count() <= 90, "{name}: {l}");
+        }
+        // (Every line of a section begins a line.)
+        for s in trees.iter().flat_map(|t| t.list().unwrap_or_default()) {
+            if s.head() != Some("section") || laid.contains(&s.to_string()) {
+                continue;
+            }
+            for l in &s.list().unwrap()[4..] {
+                let l = l.to_string();
+                let start = l.get(..l.len().min(12)).unwrap_or(&l);
+                let begins = |x: &str| x.trim_start().starts_with(start);
+                let kept = l.starts_with("(over") || laid.lines().any(begins);
+                assert!(kept, "{name}: {l}");
+            }
+        }
+    }
+    // Remarks stay remarks.
+    let text = "; what it is\n(phrase a (tune 1)) ; the end\n(song t (until 1 bars a ; round\n a))";
+    let laid = page(&read("t", text).unwrap());
+    let again = read("t", &laid).unwrap();
+    assert_eq!(page(&again), laid);
+    assert!(laid.contains("; round\n"), "{laid}");
 }

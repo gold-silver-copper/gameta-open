@@ -7,7 +7,6 @@
 (use "craft")
 (use "stage")
 (use "thall-styles")
-(use (join 'thall style))
 ; ---- A riff: eight bars that turn ----
 ; A text said so many times.
 (op said-over (n t) here (if (< n 1) "" (join t (said-over (- n 1) t))))
@@ -115,3 +114,6 @@
       ,(a-world)
       ,(a-band)
       ,@all)))
+; The kind drawn is read last: one that writes its songs another way says so
+; itself (`write`), and is the one that is heard.
+(use (join 'thall style))
