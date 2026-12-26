@@ -668,6 +668,12 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if word == "noise" {
         return Some((I::Noise, Kind::Colour));
     }
+    if word == "low-clap" {
+        return Some((I::Kit(kit::LOW_CLAP), Kind::Drums));
+    }
+    if word == "dull-hat" {
+        return Some((I::Kit(kit::DULL_HAT), Kind::Drums));
+    }
     // (A name that is a number would be read as one.)
     let word = match word {
         "tr808" => "808",
@@ -683,6 +689,8 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "grand" => Some((Sound::Grand, Kind::Chords)),
         "pipes" => Some((Sound::Pipes, Kind::Chords)),
         "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
+        "supersaw-pad" => Some((Sound::SawPad, Kind::Pad)),
+        "supersaw-lead" => Some((Sound::SawLead, Kind::Lead)),
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
@@ -692,6 +700,7 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "808-glide" => Some((Sound::Tone(band::EIGHT_GLIDE), Kind::Bass)),
         "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
         "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
+        "worn-keys" => Some((Sound::Bars(&struck::WORN_KEYS), Kind::Chords)),
         _ => None,
     };
     if let Some((s, k)) = fixed {
@@ -753,6 +762,7 @@ fn own_level(i: Instrument) -> f32 {
         }
     }
     let row = match i {
+        Instrument::Kit(k) if matches!(k.name, "low clap" | "dull hat") => "808",
         Instrument::Kit(k) => k.name,
         Instrument::Gabber(g) => g.name,
         Instrument::Noise | Instrument::Deck => "noise riser",
@@ -764,6 +774,7 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Wub(p) | Sound::Formant(p, _) => p.name,
             Sound::Cloud(p) => p.name,
             Sound::Lute(p) => p.name,
+            Sound::Bars(p) if p.name == "worn keys" => "epiano",
             Sound::Bars(p) => p.name,
             Sound::Choir(p) => p.name,
             Sound::Wood(p) => p.name,
@@ -774,12 +785,20 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Grand => "grand piano",
             Sound::Pipes => "organ",
             Sound::PipePad => "organ pads",
+            Sound::SawPad => "supersaw pad",
+            Sound::SawLead => "supersaw lead",
             Sound::Wheels => "tonewheels",
             _ => "",
         },
     };
     // (Measured on held chords, which these are far quieter on than on the
-    // phrases the catalogue levels them by.)
+    // phrases the catalogue levels them by. Held-chord audit vs pad median
+    // -27.0 LUFS at level 0: air-pads -24.4, dark-pads -25.3, trombone -26.2,
+    // horn -26.9, pad -27.0, pipe-pad -27.3, darkpad -27.7, pipes -29.1,
+    // tonewheels -29.6, dark-choir -30.0, choir -30.3, monks -30.6,
+    // witch-voice -30.7, coro -31.1, ewe-call/funky-vocal -32.1,
+    // pitched-vocal -32.4, rnb-vocal -33.0, choir-pads -33.4. Soft vocal
+    // rows are intentionally left unboosted.)
     let held = match i {
         Instrument::Sound(Sound::Wheels) => 14.0,
         Instrument::Sound(Sound::Viola) => 6.5,
@@ -803,6 +822,8 @@ pub fn instruments() -> Vec<String> {
         "grand",
         "pipes",
         "pipe-pad",
+        "supersaw-pad",
+        "supersaw-lead",
         "tonewheels",
         "long-808",
         "808-spinz",
@@ -810,6 +831,9 @@ pub fn instruments() -> Vec<String> {
         "808-glide",
         "808-blown",
         "808-screw",
+        "low-clap",
+        "dull-hat",
+        "worn-keys",
         "noise",
         "tape-deck",
         "wobble",
