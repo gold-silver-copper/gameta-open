@@ -112,13 +112,22 @@
         '(s (rewrite rave as-written (so 16 full 0.99) ,everybody (doing (at 5 (rewrite break along)) (at 9 (rewrite shadow (back-to figure)) (rewrite break (back-to first-break))))) rave)
         '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
             (rewrite rave (so ,long full 0.99) ,last-word (doing (every 4 (rewrite shadow (slipped figure))))) rave))))
-; Its end: the bows alone at last, thinner and thinner; or the break stopping
-; and starting under them.
+; Its end, half the time, goes out: the break stops and starts under the bows; or
+; one bow is alone at last, thinner and thinner. Or it is cut dead at its height,
+; on one blow; and over the hole hang the voice, and the bell once more.
+(op home-by-four (m) here (item-by-item (vau (c k all) there (if (< 4 k) '(none) (if (= k 4) '(1 1) c))) (source m here)))
 (op dark-ending () here
-  '(s (rewrite theme let-go) (rewrite way brought-home)
-      ,(pick '(rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave)
-             '(rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave))
-      scene))
+  (let one-blow '(tune (1 1/2 hard) (- 7/2)))
+  (let goes-out '(e (rewrite theme let-go) (rewrite way brought-home)))
+  (let cut-dead '(s (rewrite way home-by-four)
+      (rewrite rave as-written (so 4 close ,(dark-hot 0.72))
+        (given (drums (seq (take 3 (loop first-break)) (grid (kick "X---------------")))) (kick (seq (take 3 (loop stomps)) (rest 4)))
+          (bows (seq (take 3 (loop (low (low figure)))) (low (low ,one-blow)))) (upper (seq (take 3 (loop (low shadow))) (low ,one-blow)))
+          (bass (seq (take 3 (loop deep)) (low (low (low ,one-blow))))) (lead (low (free theme))) (toll (seq (rest 12) (low (tune (1 4)))))))
+      rave))
+  (pick cut-dead cut-dead
+    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave) scene)
+    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene)))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
@@ -126,7 +135,7 @@
     (upper viola (level ,(between 1 3)) (pan ,(pick 0.2 0.3 0.4)) (room ,(between -8 -4)))
     (bass ,(hire 'reese-bass 'deep-bass 'wobble) (level ,(between 4 6)) (room ,(between -22 -16)))
     (toll ,(hire 'grand 'pipes 'epiano) (level ,(between -3 1)) (room -2))
-    (lead ,(hire 'horn 'trombone 'horn 'trombone 'cello) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
+    (lead ,(hire 'horn 'trombone) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
     (deck tape-deck (level 0) (room ,(between -10 -4)))))
 ; Ways through: how many bars there are between the opening and the finale if
