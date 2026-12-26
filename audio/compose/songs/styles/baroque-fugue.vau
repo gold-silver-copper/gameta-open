@@ -225,7 +225,12 @@
 ; chord on `there`.
 (op fg-near (d) here (let s (- (fg-deg d) 1)) (if (< 3 s) (- s 7) s))
 (op fg-round (m there c) here
-  '(steps ,@(each i m (fg-near (- (+ (- there (* 3 (- m i))) 1) c)))))
+  (let begun (fg-near (- (+ (- there (* 3 (- m 1))) 1) c)))
+  '(steps ,@(each i m (+ begun (fg-turn i (if (< 0 begun) -4 3))))))
+; (Up three and down four by turns, or down four and up three: the same chords,
+; and so near each other that one voice has all of it.)
+(op fg-turn (i first-way) here
+  (if (= (mod i 2) 0) (- (+ first-way 1) (/ i 2)) (/ (- 1 i) 2)))
 ; Over the held fifth the first bar is tried about the tonic and on steps above
 ; it: on such as have no long sixth, which grates on the fifth where it stands
 ; and not where it passes.
