@@ -1,0 +1,499 @@
+//! What is played of a song, for the laws that go round all genres: chords,
+//! tunes and strokes, scene by scene, whoever's names they have on the page
+//! and whether it has them ready or writes them as it goes.
+
+use super::super::books::shelf;
+use super::super::music::What;
+use super::super::play::{Instrument, Song};
+use super::super::{Beat, Sound, as_written, sounds};
+use super::{Scene, scenes};
+use crate::pattern::tower::genre::Sound as Voice;
+use std::collections::BTreeSet;
+use synth::instruments::Kind;
+
+/// A bar in ticks: sixteenths and triplets are whole.
+const BAR: f64 = 96.0;
+
+pub struct Heard {
+    pub page: String,
+    scenes: Vec<Scene>,
+    beats: Vec<Beat>,
+    song: Song,
+}
+
+impl Heard {
+    /// The first `n` songs of a genre.
+    pub fn all(genre: &str, n: u64) -> Vec<Self> {
+        (0..n).map(|n| Self::of(genre, n)).collect()
+    }
+
+    pub fn of(genre: &str, n: u64) -> Self {
+        Self::read(super::super::page(genre, n).unwrap())
+    }
+
+    fn read(page: String) -> Self {
+        let song = as_written("page", &page, shelf).unwrap_or_else(|f| panic!("{f}"));
+        Self {
+            scenes: scenes(&page),
+            beats: sounds(&song).unwrap(),
+            song,
+            page,
+        }
+    }
+
+    /// Whether its page writes anything anew as it goes.
+    pub fn rewrites(&self) -> bool {
+        !self.song.versions.is_empty()
+    }
+
+    fn keep(&self) -> f64 {
+        self.song.meter.to_f64()
+    }
+
+    /// Where a scene begins and ends, in bars as they sound.
+    fn span(&self, s: &Scene) -> (f64, f64) {
+        (s.from, s.from + s.bars * self.keep())
+    }
+
+    /// The degree of the scale (from 1) the chord of each of a scene's first
+    /// eight bars has for its root; 0 where it stands on nothing.
+    fn chords(&self, s: &Scene) -> Vec<i32> {
+        let steps = self.song.mode.steps();
+        let on = |at: f64| {
+            let events = self.song.music.events.iter();
+            let mut on = events.filter_map(|e| match &e.what {
+                What::Stands(c) if e.at.to_f64() <= at && at < e.at.to_f64() + e.len.to_f64() => {
+                    Some(c.root)
+                }
+                _ => None,
+            });
+            on.next().map_or(0, |root| {
+                let up = (root - self.song.key).rem_euclid(12);
+                // (A root between two degrees is the lower, a half on.)
+                steps
+                    .iter()
+                    .rposition(|x| *x <= up)
+                    .map_or(0, |k| k as i32 + 1)
+            })
+        };
+        (0..(s.bars as i64).min(8))
+            .map(|k| on(s.from + (k as f64 + 0.01) * self.keep()))
+            .collect()
+    }
+
+    fn chair(&self, who: &str) -> Option<Kind> {
+        let p = self.song.players.iter().find(|p| &*p.name == who)?;
+        Some(p.chair)
+    }
+
+    /// The guitars that are the band's wall, not the one that leads.
+    fn guitars(&self) -> Vec<&str> {
+        let is = |i: &Instrument| matches!(i, Instrument::Sound(Voice::Guitar(_)));
+        let all = self.song.players.iter();
+        all.filter(|p| is(&p.instrument) && p.chair != Kind::Lead)
+            .map(|p| &*p.name)
+            .collect()
+    }
+
+    fn lows(&self) -> Vec<&str> {
+        let all = self.song.players.iter();
+        all.filter(|p| p.chair == Kind::Bass)
+            .map(|p| &*p.name)
+            .collect()
+    }
+
+    /// What one player sings in a scene's first `bars`: the top of what is
+    /// struck at once, a note struck again and again being one; when
+    /// (ticks from the scene's start) and how high.
+    fn line(&self, s: &Scene, who: &str, bars: f64) -> Vec<(i64, i32)> {
+        let (from, to) = self.span(s);
+        let to = to.min(from + bars * self.keep());
+        let mut out: Vec<(i64, i32)> = Vec::new();
+        for b in self
+            .beats
+            .iter()
+            .filter(|b| b.who == who && from <= b.at && b.at < to)
+        {
+            let Sound::Note(p) = b.what else { continue };
+            let (at, p) = (((b.at - from) * BAR).round() as i64, p.round() as i32);
+            match out.last_mut() {
+                Some(l) if l.0 == at => l.1 = l.1.max(p),
+                _ => out.push((at, p)),
+            }
+        }
+        out.dedup_by_key(|n| n.1);
+        out
+    }
+
+    /// Who sings in a scene, and what: not the low end, nor who has too few
+    /// notes to be known by.
+    fn sung(&self, s: &Scene) -> Vec<(String, Vec<(i64, i32)>)> {
+        let mut who: Vec<&str> = self.song.players.iter().map(|p| &*p.name).collect();
+        who.retain(|w| self.chair(w) != Some(Kind::Bass));
+        (who.into_iter())
+            .map(|w| (w.to_owned(), self.line(s, w, 4.0)))
+            .filter(|(_, l)| {
+                let mut pitches: Vec<i32> = l.iter().map(|n| n.1).collect();
+                pitches.sort_unstable();
+                pitches.dedup();
+                l.len() >= 5 && pitches.len() >= 3
+            })
+            .collect()
+    }
+
+    /// The strokes of a drum in each written bar of the song, as sixteenths.
+    fn bars_of(&self, what: Sound) -> Vec<String> {
+        let mut out = Vec::new();
+        for s in &self.scenes {
+            for k in 0..s.bars as i64 {
+                let from = s.from + k as f64 * self.keep();
+                let mut bar = ['-'; 16];
+                for b in &self.beats {
+                    if b.what == what && from - 1e-6 <= b.at && b.at < from + self.keep() - 1e-6 {
+                        let at = ((b.at - from) * 16.0 + 1e-3) as usize;
+                        bar[at.min(15)] = 'x';
+                    }
+                }
+                out.push(bar.iter().collect());
+            }
+        }
+        out
+    }
+}
+
+/// How much of a tune (0 to 1) another line says, at the same times and in
+/// whatever octave.
+fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
+    let same = |a: &(i64, i32)| {
+        line.iter()
+            .any(|b| (a.0 - b.0).abs() <= 1 && (a.1 - b.1) % 12 == 0)
+    };
+    let n = tune.iter().filter(|a| same(a)).count();
+    n as f64 / tune.len().max(line.len()).max(1) as f64
+}
+
+/// What a song sings most: the line most of its other lines are like, the
+/// first of them.
+fn tune_of(h: &Heard) -> Option<(String, Vec<(i64, i32)>)> {
+    let all: Vec<_> = h.scenes.iter().flat_map(|s| h.sung(s)).collect();
+    let count = |t: &Vec<(i64, i32)>| all.iter().filter(|(_, l)| likeness(t, l) >= 0.8).count();
+    let mut best: Option<(usize, &(String, Vec<(i64, i32)>))> = None;
+    for x in &all {
+        let n = count(&x.1);
+        if best.is_none_or(|b| n > b.0) {
+            best = Some((n, x));
+        }
+    }
+    best.map(|b| b.1.clone())
+}
+
+impl Heard {
+    /// Its home: the eight bars of chords most of its scenes stand on, the
+    /// first of them (a song of short scenes only: what they say, again).
+    pub fn home(&self) -> Vec<i32> {
+        let mut all: Vec<Vec<i32>> = self.scenes.iter().map(|s| self.chords(s)).collect();
+        all.retain(|c| c.iter().any(|d| *d != 0));
+        let long = all.iter().map(Vec::len).max().unwrap_or(0);
+        all.retain(|c| c.len() == long);
+        let count = |c: &Vec<i32>| all.iter().filter(|x| *x == c).count();
+        let mut best: Option<&Vec<i32>> = None;
+        for c in &all {
+            if best.is_none_or(|b| count(c) > count(b)) {
+                best = Some(c);
+            }
+        }
+        best.map_or(Vec::new(), |b| b.iter().copied().cycle().take(8).collect())
+    }
+
+    /// The two bars its drummers play oftenest, of one drum.
+    fn beat(&self, what: Sound) -> String {
+        let bars = self.bars_of(what);
+        let two: Vec<String> = bars
+            .chunks(2)
+            .map(|c| c.concat())
+            .filter(|c| c.contains('x'))
+            .collect();
+        let count = |c: &String| two.iter().filter(|x| *x == c).count();
+        let mut best: Option<&String> = None;
+        for c in &two {
+            if best.is_none_or(|b| count(c) > count(b)) {
+                best = Some(c);
+            }
+        }
+        best.cloned().unwrap_or_default()
+    }
+
+    /// Where these strike in a scene, in ticks from its start.
+    fn strikes(&self, s: &Scene, is: impl Fn(&Beat) -> bool) -> BTreeSet<i64> {
+        let (a, b) = self.span(s);
+        self.beats
+            .iter()
+            .filter(|x| a <= x.at && x.at < b && is(x))
+            .map(|x| ((x.at - a) * BAR).round() as i64)
+            .collect()
+    }
+}
+
+impl Heard {
+    /// Whether it goes anywhere but home, in its chords or its tune, and
+    /// whether it is home again after.
+    pub fn goes(&self) -> (bool, bool) {
+        let home = self.home();
+        let chords = self.scenes.iter().map(|s| {
+            let c = self.chords(s);
+            !c.iter().zip(&home).all(|(a, b)| a == b)
+        });
+        let tune = tune_of(self).map(|t| t.1).unwrap_or_default();
+        let sung = self.scenes.iter().filter_map(|s| {
+            let all = self.sung(s);
+            let most = all
+                .iter()
+                .map(|(_, l)| likeness(&tune, l))
+                .max_by(f64::total_cmp)?;
+            Some(most < 0.5)
+        });
+        let of = |away: Vec<bool>| {
+            let last = away.iter().rposition(|x| *x);
+            (last.is_some(), last.is_some_and(|k| k + 1 < away.len()))
+        };
+        let (a, b) = (of(chords.collect()), of(sung.collect()));
+        (a.0 || b.0, a.1 || b.1)
+    }
+}
+
+/// How many of these differ.
+fn different<T: Ord>(all: impl IntoIterator<Item = T>) -> usize {
+    all.into_iter().collect::<BTreeSet<T>>().len()
+}
+
+/// The share of the bars in which two songs are on one chord, over all pairs.
+pub fn on_one_chord<T: PartialEq>(loops: &[Vec<T>]) -> f64 {
+    let (mut same, mut of) = (0u32, 0u32);
+    for (i, a) in loops.iter().enumerate() {
+        for b in &loops[..i] {
+            same += a.iter().zip(b).filter(|(x, y)| x == y).count() as u32;
+            of += 8;
+        }
+    }
+    f64::from(same) / f64::from(of.max(1))
+}
+
+/// Songs with one beat between them: how many main beats there are.
+pub fn beats_apart(all: &[Heard], drum: Sound) -> usize {
+    different(all.iter().map(|h| h.beat(drum)))
+}
+
+/// Who a drop is told by.
+#[derive(Clone, Copy, Debug)]
+pub enum Of {
+    Drums,
+    Lows,
+    Guitars,
+}
+
+/// The first four bars of a song's first big scene, as these play them.
+fn drop_of(h: &Heard, of: Of) -> Vec<(i64, i32)> {
+    let Some(s) = h.scenes.iter().find(|s| s.role == "full") else {
+        return Vec::new();
+    };
+    let (from, to) = h.span(s);
+    let who = match of {
+        Of::Drums => Vec::new(),
+        Of::Lows => h.lows(),
+        Of::Guitars => h.guitars(),
+    };
+    (h.beats.iter())
+        .filter(|b| from <= b.at && b.at < to.min(from + 4.0 * h.keep()))
+        .filter_map(|b| {
+            let what = match (b.what, of) {
+                (Sound::Kick, Of::Drums) => 0,
+                (Sound::Snare, Of::Drums) => 1,
+                (Sound::Drum, Of::Drums) => 2,
+                (Sound::Note(p), Of::Lows | Of::Guitars) if who.contains(&b.who.as_str()) => {
+                    (p.round() as i32 - h.song.key).rem_euclid(12)
+                }
+                _ => return None,
+            };
+            Some((((b.at - from) * BAR).round() as i64, what))
+        })
+        .collect()
+}
+
+pub fn drops_apart(all: &[Heard], of: Of) -> usize {
+    different(all.iter().map(|h| drop_of(h, of)).filter(|d| !d.is_empty()))
+}
+
+/// In a song's big scenes with guitars, the share of the kicks that fall on a
+/// guitar's stroke; and on those of another song, bar for bar.
+pub fn feet_on(h: &Heard, guitars: &Heard) -> Option<f64> {
+    let big = |h: &Heard| -> Vec<(BTreeSet<i64>, BTreeSet<i64>)> {
+        let g = h.guitars();
+        (h.scenes.iter().filter(|s| s.role == "full"))
+            .map(|s| {
+                (
+                    h.strikes(s, |b| b.what == Sound::Kick),
+                    h.strikes(s, |b| g.contains(&b.who.as_str())),
+                )
+            })
+            .filter(|(k, g)| !k.is_empty() && !g.is_empty())
+            .collect()
+    };
+    let (own, theirs) = (big(h), big(guitars));
+    let (mut on, mut of) = (0, 0);
+    for ((k, _), (_, g)) in own.iter().zip(theirs.iter().cycle()) {
+        on += k.intersection(g).count();
+        of += k.len();
+    }
+    (of > 0).then(|| on as f64 / of as f64)
+}
+
+/// Whether a guitar of the wall has a tune somewhere: at least eight notes in
+/// four bars, going mostly by a third or less.
+pub fn a_guitar_sings(h: &Heard) -> bool {
+    let g = h.guitars();
+    h.scenes.iter().any(|s| {
+        g.iter().any(|who| {
+            let l = h.line(s, who, 4.0);
+            let near = l
+                .windows(2)
+                .filter(|w| (w[1].1 - w[0].1).abs() <= 4)
+                .count();
+            l.len() >= 8 && different(l.iter().map(|n| n.1)) >= 4 && 3 * near >= 2 * (l.len() - 1)
+        })
+    })
+}
+
+/// Of a song's big scenes, how many say its tune (half of it at least, as it
+/// was first said), and how many there are.
+pub fn says_its_tune(h: &Heard) -> (usize, usize) {
+    let full: Vec<&Scene> = h.scenes.iter().filter(|s| s.role == "full").collect();
+    let Some((_, tune)) = tune_of(h) else {
+        return (0, full.len());
+    };
+    let says = |s: &&&Scene| h.sung(s).iter().any(|(_, l)| likeness(&tune, l) >= 0.5);
+    (full.iter().filter(says).count(), full.len())
+}
+
+/// Of the big scenes, how many have the wall of guitars in them.
+pub fn walls(h: &Heard) -> (usize, usize) {
+    let g = h.guitars();
+    let full: Vec<&Scene> = h.scenes.iter().filter(|s| s.role == "full").collect();
+    let has = |s: &&&Scene| !h.strikes(s, |b| g.contains(&b.who.as_str())).is_empty();
+    (full.iter().filter(has).count(), full.len())
+}
+
+/// Of the bars in which two players both strike, the share in which they
+/// strike together.
+pub fn as_one(h: &Heard, a: &str, b: &str) -> f64 {
+    let (mut same, mut of) = (0, 0);
+    for s in &h.scenes {
+        let strikes = |who: &str| h.strikes(s, |b| b.who == who);
+        let (x, y) = (strikes(a), strikes(b));
+        for k in 0..s.bars as i64 {
+            let long = BAR * h.keep();
+            let bar = |t: &&i64| (**t as f64 / long + 1e-6).floor() as i64 == k;
+            let (x, y): (Vec<_>, Vec<_>) = (
+                x.iter().filter(bar).collect(),
+                y.iter().filter(bar).collect(),
+            );
+            if !x.is_empty() && !y.is_empty() {
+                of += 1;
+                same += usize::from(x == y);
+            }
+        }
+    }
+    f64::from(same as u32) / f64::from(of.max(1) as u32)
+}
+
+/// The chords of the first four bars of each scene that has them: how many
+/// different, and whether the last scene is where the first was.
+pub fn places(h: &Heard) -> (usize, bool) {
+    let mut all: Vec<Vec<i32>> = h.scenes.iter().map(|s| h.chords(s)).collect();
+    all.retain(|c| c.len() >= 4 && c.iter().any(|d| *d != 0));
+    let all: Vec<&[i32]> = all.iter().map(|c| &c[..4]).collect();
+    (different(all.iter().copied()), all.first() == all.last())
+}
+
+/// Whether it ends on other chords than home's.
+pub fn ends_away(h: &Heard) -> bool {
+    let home = h.home();
+    let last = h.scenes.last().map(|s| h.chords(s)).unwrap_or_default();
+    last.iter().zip(&home).any(|(a, b)| a != b)
+}
+
+// ---- That they tell a faulty song from a sound one ----------------------
+
+/// A small song: `lines` in a big scene, `more` after it.
+fn small(lines: &str, more: &str) -> Heard {
+    Heard::read(format!(
+        "(use \"rewriting\")
+(phrase way (chords (1 2) (6 2) (4 2) (5 2)))
+(phrase theme (tune (5 1) (3 1) (4 1) (6 1) (8 2) (7 1) (5 1) (3 1) (4 1) (2 1) (1 1) (2 2) (1 2)))
+(phrase riff (free (pulse \"X--X--X-X--X--X-\" (low (low (tune (1 32)))))))
+(phrase stomp (grid (kick \"X--X--X-X--X--X-\") (snare \"--------X-------\")))
+(song t (bpm 120) (key d minor)
+(players (lead cello) (guitars djent) (bass bassgtr) (sub 808-bass) (drums tight-kit))
+(section 8 full 0.9 (over way) {lines}) {more})"
+    ))
+}
+
+const BAND: &str = "(drums (loop stomp)) (guitars (loop riff)) (bass (loop riff)) (sub (loop riff)) (lead (loop (free theme)))";
+
+#[test]
+fn a_faulty_song_is_told_from_a_sound_one() {
+    let sound = small(BAND, "");
+    let same = [small(BAND, ""), small(BAND, "")];
+    // Forty songs that are one: one beat, one drop, one loop of chords.
+    assert_eq!(beats_apart(&same, Sound::Kick), 1);
+    assert_eq!(drops_apart(&same, Of::Drums), 1);
+    assert_eq!(drops_apart(&same, Of::Guitars), 1);
+    let loops: Vec<Vec<i32>> = same.iter().map(Heard::home).collect();
+    assert_eq!(loops[0], [1, 1, 6, 6, 4, 4, 5, 5]);
+    assert!((on_one_chord(&loops) - 1.0).abs() < 1e-9);
+    // Feet that follow the guitars, and feet that do not.
+    assert_eq!(feet_on(&sound, &sound), Some(1.0));
+    let lost = "(drums (loop (grid (kick \"-X--X-----X--X--\")))) (guitars (loop riff))";
+    assert_eq!(feet_on(&small(lost, ""), &sound), Some(0.0));
+    // A low end of one mind, and of two.
+    assert!((as_one(&sound, "bass", "sub") - 1.0).abs() < 1e-9);
+    let two = "(bass (loop riff)) (sub (loop (pulse \"X-----X---------\" (roots (low way)))))";
+    assert!(as_one(&small(two, ""), "bass", "sub") < 0.1);
+    // A guitar that has a riff does not sing; one that has the tune does.
+    assert!(!a_guitar_sings(&sound));
+    assert!(a_guitar_sings(&small("(guitars (loop (free theme)))", "")));
+    // A tune said in the big scenes, and one said everywhere but there.
+    assert_eq!(says_its_tune(&sound), (1, 1));
+    let tune = "(section 8 quiet 0.4 (over way) (lead (loop (free theme))))";
+    let without = small(
+        "(drums (loop stomp)) (guitars (loop riff))",
+        &tune.repeat(2),
+    );
+    assert_eq!(says_its_tune(&without), (0, 1));
+    assert_eq!(walls(&sound), (1, 1));
+    assert_eq!(walls(&small("(drums (loop stomp))", "")), (0, 1));
+}
+
+#[test]
+fn whether_a_song_goes_anywhere_is_heard() {
+    let tune = |line: &str| format!("(section 8 quiet 0.4 {line})");
+    let (home, over) = (
+        "(over way) (lead (loop (free theme)))",
+        "(over (chords (4 4) (2 4)))",
+    );
+    let stays = small(BAND, &tune(home).repeat(3));
+    assert_eq!(stays.goes(), (false, false));
+    assert_eq!((places(&stays), ends_away(&stays)), ((1, true), false));
+    // On other chords, or with another tune over the same ones; and home.
+    for away in [
+        format!("{over} (lead (loop (free theme)))"),
+        "(over way) (rewrite theme (moved 2) mirrored) (lead (loop (free theme)))".into(),
+    ] {
+        let gone = small(BAND, &(tune(home) + &tune(&away)));
+        assert_eq!(gone.goes(), (true, false), "{away}");
+        let back = "(rewrite theme as-written) (over way) (lead (loop (free theme)))";
+        let back = small(BAND, &(tune(home) + &tune(&away) + &tune(back)));
+        assert_eq!(back.goes(), (true, true), "{away}");
+    }
+    let ends = small(BAND, &tune(over));
+    assert_eq!((places(&ends), ends_away(&ends)), ((2, false), true));
+}
