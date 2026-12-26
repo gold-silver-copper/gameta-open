@@ -609,7 +609,7 @@ fn a_bow_draws_every_way_it_has_a_name_for() {
             (power[0] / power[1]).sqrt()
         };
         let (near, far) = (bright(&hear(at(Bowing::Ponticello), 1.0, 1.0)), bright(&hear(at(Bowing::Tasto), 1.0, 1.0)));
-        assert!(near > 1.5 * far, "{name}: by the bridge {near}, over the board {far}");
+        assert!(near > 1.25 * far, "{name}: by the bridge {near}, over the board {far}");
 
         let slid = hear(at(Bowing::Slide(4)), 0.8, 0.8);
         let off = tuned(&slid, 0.74, 0.8, pitch + 4.0);

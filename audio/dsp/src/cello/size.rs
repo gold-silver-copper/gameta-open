@@ -137,6 +137,33 @@ pub struct Playing {
     pub wide: f32,
 }
 
+impl Playing {
+    /// How much faster the bow goes on a note of `len` seconds than on a
+    /// held one (times): a player who has the whole bow for a sixteenth uses
+    /// it. (Speed over place on violins and violas, measured by
+    /// Schoonderwaldt 2009: two to three times a held note's on notes of a
+    /// fifth of a second. Half of that is taken here: a model's string takes
+    /// longer to speak under a fast bow than a real one.)
+    pub fn quick(&self, len: f32) -> f32 {
+        1.0 + 0.6 * ((0.5 - len) / 0.35).clamp(0.0, 1.0)
+    }
+
+    /// How long the bow takes to gather its speed on a note of `len` seconds
+    /// (seconds): a held note is let in, a short or an accented one bitten.
+    /// (A violist's held notes, on two instruments, take 50 to 350 ms from
+    /// 20 dB under their level to it; this model's, bowed at once, took 15.)
+    pub fn gathers(&self, len: f32, accent: f32) -> f32 {
+        (0.04 + 0.085 * ((len - 0.2) / 0.8).clamp(0.0, 1.0)) * (1.0 - 0.6 * accent.clamp(0.0, 1.0))
+    }
+
+    /// How much of the hair lies on the string at a loudness (a factor on a
+    /// plain mezzo-forte): the softer, the further the stick is tilted (the
+    /// same measurements: 0 degrees to 45 on a violin, to 60 on a viola).
+    pub fn tilted(&self, loud: f32) -> f32 {
+        self.flat * (0.4 + 0.6 * loud.clamp(0.0, 1.5)).min(1.2)
+    }
+}
+
 /// An instrument of the family, as figures.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Size {
@@ -337,6 +364,9 @@ impl Size {
     /// own. (With the cello's filter, a peak of 8 dB at 2.3 kHz and 12 dB
     /// an octave down from there, the C string was 17 dB too strong at
     /// 2 kHz and the A 35 too weak at 8.)
+    /// Its player tilts the bow: with six tenths of the hair on the string
+    /// the noise between a loud A string's partials is what it is on a real
+    /// one (31 dB under them at 2 to 4 kHz; flat, 21).
     ///
     /// Its player's bow is the cellist's, as the violin's is.
     pub const VIOLA: Size = Size {
@@ -347,7 +377,7 @@ impl Size {
                 z: 0.475,
                 ring: (2.4, 0.35),
                 stiff: 8e-5,
-                top: 3000.0,
+                top: 3600.0,
                 twist: 2.5,
             },
             Strung {
@@ -355,15 +385,15 @@ impl Size {
                 z: 0.33,
                 ring: (2.1, 0.35),
                 stiff: 6e-5,
-                top: 4500.0,
+                top: 8000.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 293.665,
                 z: 0.235,
-                ring: (1.8, 0.32),
+                ring: (1.8, 0.55),
                 stiff: 4e-5,
-                top: 18_000.0,
+                top: 24_000.0,
                 twist: 2.5,
             },
             Strung {
@@ -421,7 +451,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
-            flat: 1.0,
+            flat: 0.6,
             bite: 1.4,
             rise: 0.7,
             even: 0.235,

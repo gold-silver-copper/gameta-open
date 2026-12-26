@@ -255,6 +255,7 @@ pub struct Cellist {
     force: Track,
     place: Track,
     angle: Track,
+    flat: Track,
     slots: Vec<[Slot; STOPS]>,
     rocked: Vec<Rocked>,
     rocking: usize,
@@ -487,6 +488,7 @@ impl Cellist {
         let mut speed = Track::new(0.0);
         let mut force = Track::new(0.0);
         let mut place = Track::new(how.place * size.length);
+        let mut flat = Track::new(how.tilted(1.0));
         let first = lies.first().map_or(1.5, |l| f32::from(l.string));
         let mut angle = Track::new(size.on(first));
         let slot = || Slot {
@@ -519,9 +521,16 @@ impl Cellist {
                     let z = cello.z(usize::from(l.string));
                     // (A heavier string gives more for the same bow: the
                     // arm evens them half way.)
-                    let drive = how.plain * 10f32.powf(a.loud / 20.0) * (how.even / z).sqrt();
+                    let drive = how.plain
+                        * how.quick(a.len as f32)
+                        * 10f32.powf(a.loud / 20.0)
+                        * (how.even / z).sqrt();
+                    // (How near the bridge, as a share of what sounds: the
+                    // bow goes with the finger, or high up it would be drawn
+                    // over the middle of the string, where it lets go twice
+                    // a period.)
                     let near = (how.place * 10f32.powf(-a.loud / 45.0)).clamp(0.05, 0.17);
-                    (drive * near, near)
+                    (drive * Self::sounding(a, l, &open).sqrt() * near, near)
                 })
                 .collect();
             // What the stroke would spend of the bow, and what it has: the
@@ -538,20 +547,23 @@ impl Cellist {
                 let z = cello.z(s);
                 let v = v * fit;
                 let near = (near * fit).clamp(0.04, 0.2);
-                let sounding = if l.finger == 0 {
-                    1.0
-                } else {
-                    2f32.powf(-(a.pitch - open.get(s).copied().unwrap_or(a.pitch)) / 12.0)
-                };
-                let press = how.weight * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
+                let sounding = Self::sounding(a, l, &open);
+                let press = how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
                 let on = a.at;
                 if k == 0 {
                     let bite = press * (how.bite + 0.3 * a.accent);
+                    // (A bow that gathers speed more slowly presses less as it
+                    // starts: a clean start asks for a weight that goes with
+                    // the bow's acceleration, Guettler's wedge.)
+                    let gathers = f64::from(how.gathers(a.len as f32, a.accent));
+                    let eased = |quick: f64| (bite * (quick / gathers) as f32).clamp(0.45 * press, bite);
                     if rested {
                         // (From rest: the hair laid on the string, then
                         // drawn.)
-                        force.key(on - 0.06, bite, 0.05);
-                        speed.key(on - 0.01, way * v, 0.05 / f64::from(1.0 + a.accent));
+                        let over = gathers.max(0.03);
+                        force.key(on - 0.06, eased(0.045), 0.05);
+                        speed.key(on - 0.01, way * v, over);
+                        force.key(on + 0.02, press, BITES.max(over));
                     } else {
                         // (A string speaks soonest under a bow that
                         // gathers speed gently: the heavier the string and
@@ -559,24 +571,28 @@ impl Cellist {
                         // the longer it wants. The bow slows to stillness
                         // over the end of the note before, turns, and
                         // gathers speed again, its weight on throughout.)
-                        let rise = (how.rise * f64::from(z * near / sounding))
+                        let rise = (how.rise * f64::from(z * near))
                             .max(0.03)
                             .min((0.7 * a.len).max(1e-4));
+                        let quick = rise;
+                        let rise = rise.max(gathers.min(0.5 * a.len));
                         let before = asks.get((i + k).wrapping_sub(1)).map_or(a.len, |b| b.len);
-                        let lead = rise.min(0.25 * before);
+                        let lead = quick.min(0.25 * before);
                         speed.key(on - lead, 0.0, lead);
                         speed.key(on, way * v, rise);
-                        force.key(on - 0.1 * lead, bite, 0.5 * lead);
-                        force.key(on + rise, press, rise);
-                    }
-                    if rested {
-                        force.key(on + 0.05, press, BITES);
+                        force.key(on - 0.1 * lead, eased(quick.max(0.04)), 0.5 * lead);
+                        if rise > quick {
+                            force.key(on + 0.3 * rise, press, rise);
+                        } else {
+                            force.key(on + rise, press, rise);
+                        }
                     }
                 } else {
                     speed.key(on - 0.02, way * v, 0.05);
                     force.key(on - 0.02, press, 0.05);
                 }
-                place.key(on - 0.05, near * size.length, 0.12);
+                place.key(on - 0.05, near * sounding * size.length, 0.12);
+                flat.key(on - 0.05, how.tilted(10f32.powf(a.loud / 20.0)), 0.12);
                 t_bow += way * v * a.len as f32;
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
@@ -660,7 +676,7 @@ impl Cellist {
             }
             i += n;
         }
-        for t in [&mut speed, &mut force, &mut place, &mut angle] {
+        for t in [&mut speed, &mut force, &mut place, &mut angle, &mut flat] {
             t.ready();
         }
         for s in slots.iter_mut().flatten() {
@@ -675,6 +691,7 @@ impl Cellist {
             force,
             place,
             angle,
+            flat,
             slots,
             rocked,
             rocking: 0,
@@ -690,6 +707,15 @@ impl Cellist {
             missed,
             frame: 0,
             ends,
+        }
+    }
+
+    /// How much of its string `ask` leaves sounding where it `lies` (1: open).
+    fn sounding(ask: &Ask, lies: &Lies, open: &[f32; STRINGS]) -> f32 {
+        let under = open.get(usize::from(lies.string)).copied();
+        match under {
+            Some(under) if lies.finger != 0 => 2f32.powf(-(ask.pitch - under).max(0.0) / 12.0),
+            _ => 1.0,
         }
     }
 
@@ -732,7 +758,7 @@ impl Cellist {
             force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
             place: self.place.at(t) * (1.0 + wander.2 * w_place.step()),
             angle: self.angle.at(t),
-            flat: self.cello.size().player.flat,
+            flat: self.flat.at(t),
             ..Bow::UP
         };
         let _ = (w_speed.step(), w_force.step(), w_place.step());
@@ -783,7 +809,7 @@ impl Cellist {
             force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
             place: self.place.at(t) * (1.0 + wander.2 * w_place.step()),
             angle: self.angle.at(t),
-            flat: self.cello.size().player.flat,
+            flat: self.flat.at(t),
             ..Bow::UP
         };
         // The hand's rocking: one hand, so one phase, a little unsteady.
@@ -849,6 +875,7 @@ impl crate::Restore for Cellist {
         self.force.restore(&made.force);
         self.place.restore(&made.place);
         self.angle.restore(&made.angle);
+        self.flat.restore(&made.flat);
         for (a, b) in self.slots.iter_mut().zip(&made.slots) {
             a.restore(b);
         }

@@ -373,6 +373,8 @@ struct ActiveNote {
     bowing: Bowing,
     /// How long it is written (seconds; 0 not said).
     span_secs: f32,
+    /// Whether the same bow brought it on from the note before.
+    joined: bool,
     /// How far under its pitch the finger set out (semitones).
     scoop: f32,
     held_secs: f32,
@@ -413,6 +415,7 @@ pub struct CelloNode {
     bow_place: f32,
     bow_angle: f32,
     bow_along: f32,
+    bow_flat: f32,
     /// Left hand fingers (two slots per string for clean transitions).
     fingers: [[FingerState; STOPS]; STRINGS],
     active_slot: [usize; STRINGS],
@@ -457,6 +460,7 @@ impl CelloNode {
             bow_place: init_place,
             bow_angle: c.preset.size.on(1.5),
             bow_along: init_along,
+            bow_flat: c.preset.size.player.flat,
             fingers: [[FingerState::OFF; STOPS]; STRINGS],
             active_slot: [0; STRINGS],
             pluck: Pluck::NONE,
@@ -482,6 +486,7 @@ impl CelloNode {
         self.bow_place = self.preset.size.player.place * self.preset.size.length;
         self.bow_angle = self.preset.size.on(1.5);
         self.bow_along = 0.5 * self.preset.size.player.hair;
+        self.bow_flat = self.preset.size.player.flat;
         self.fingers = [[FingerState::OFF; STOPS]; STRINGS];
         self.active_slot = [0; STRINGS];
         self.pluck = Pluck::NONE;
@@ -646,6 +651,7 @@ impl CelloNode {
             vibrato: hit.vibrato.unwrap_or(habit.vibrato).clamp(0.0, 2.0),
             bowing: hit.bowing,
             span_secs: span as f32 / self.rate.max(1.0),
+            joined: slurred,
             scoop,
             held_secs,
             bite_secs,
@@ -736,17 +742,26 @@ impl CelloNode {
             let dyn_gain = 0.28 + 0.72 * note.vel.clamp(0.0, 1.2);
             let habit = self.preset.habit;
             let (draw, (way, leans)) = (note.bowing.drawing(), self.arm(&note));
-            let drive = how.plain * draw.speed * dyn_gain * (how.even / z).sqrt();
+            let quick = if note.span_secs > 0.0 {
+                how.quick(note.span_secs)
+            } else {
+                1.0
+            };
+            let drive = how.plain * draw.speed * quick * dyn_gain * (how.even / z).sqrt();
+            self.bow_flat += (how.tilted(dyn_gain) - self.bow_flat) * (dt / 0.03).min(1.0);
             let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
             let near = (how.place * habit.place * draw.place * dyn_gain.powf(-0.35) * timbre_shift)
                 .clamp(0.035, 0.21);
-            let v = drive * near;
             let pitch_now = (note.pitch + self.expr_pitch + Self::drifts(&note)).max(open);
             let sounding = if pitch_now <= open + 0.02 {
                 1.0
             } else {
                 2f32.powf(-(pitch_now - open) / 12.0)
             };
+            // (`near` is a share of what sounds: the bow goes toward the
+            // bridge with the finger, or high up it would be drawn over the
+            // middle of the string, where it lets go twice a period.)
+            let v = drive * sounding.sqrt() * near;
             let base_press = how.weight
                 * habit.weight
                 * draw.weight
@@ -755,7 +770,6 @@ impl CelloNode {
                 * self.expr_force
                 * z
                 * v
-                * sounding
                 / near;
             let bite_mul = if note.bite_secs > 0.0 {
                 let frac = (note.bite_secs / 0.06).clamp(0.0, 1.0);
@@ -786,7 +800,7 @@ impl CelloNode {
             (
                 self.bow_dir * way * v,
                 base_press * bite_mul,
-                near * size.length,
+                near * sounding * size.length,
                 size.on(s as f32),
             )
         } else {
@@ -811,8 +825,22 @@ impl CelloNode {
         // Smooth continuous bow actuators (no step discontinuities).
         let speed_tau = match self.active.map(|a| a.bowing) {
             Some(Bowing::Tremolo | Bowing::Staccato) => 0.007,
-            Some(_) => 0.022,
+            // (Held notes are let in, short and accented ones bitten.)
+            Some(_) => self
+                .active
+                .filter(|a| !a.joined && a.held_secs < 0.2)
+                .map_or(0.022, |a| 0.4 * how.gathers(a.span_secs, a.accent)),
             None => 0.045,
+        };
+        // (A bow that is still gathering speed presses less: a clean start asks
+        // for a weight that goes with the bow's acceleration.)
+        let lets_in = self
+            .active
+            .is_some_and(|a| !a.joined && a.held_secs < 0.2 && a.bowing != Bowing::Tremolo);
+        let target_force = if lets_in && target_speed != 0.0 {
+            target_force * (0.45 + 0.55 * (self.bow_speed / target_speed).clamp(0.0, 1.0))
+        } else {
+            target_force
         };
         let force_tau = if self.active.is_some() { 0.014 } else { 0.025 };
         let place_tau = 0.045;
@@ -864,7 +892,7 @@ impl CelloNode {
             place: self.bow_place,
             angle: self.bow_angle,
             along: self.bow_along,
-            flat: self.preset.size.player.flat,
+            flat: self.bow_flat,
         };
         self.cello.run(&bow, &hand)
     }
