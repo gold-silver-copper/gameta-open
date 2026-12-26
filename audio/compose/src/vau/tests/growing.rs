@@ -2115,3 +2115,37 @@ converted! {
     gaze: ("breakcore", "gaze", "theme", "lead"),
     war: ("breakcore", "war", "front", "saw"),
 }
+
+fn scan(style: &str, from: u64) {
+    use std::hash::{Hash, Hasher};
+    for n in from..from + 100 {
+        let p = match styled("witch house", style, n) {
+            Ok(p) => p,
+            Err(e) => {
+                println!("SCAN {style} {n} ERR {e}");
+                continue;
+            }
+        };
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        format!("{:?}", p.score.parts()).hash(&mut h);
+        println!(
+            "LINES {style} {n} {}", p.page.lines().count());
+        println!(
+            "SCAN {style} {n} {:016x} REACH {:?} SAME {:?}",
+            h.finish(),
+            every_part_is_in_reach(&p),
+            no_version_follows_itself(&p)
+        );
+        for v in p.versions.iter().filter(|v| v.said.contains("over-its-floor") || v.said.contains("bare")) {
+            println!("SAID {style} {n} bar {} {} => {}", v.from + 1.0, v.said, v.text.replace('\n', " "));
+        }
+    }
+    panic!("counted (a test that passes says nothing)");
+}
+macro_rules! scans { ($($n:ident: $s:literal $f:literal,)*) => { $(#[test] fn $n() { scan($s, $f); })* } }
+scans! {
+    scan_c1: "chapel" 93000, scan_c2: "chapel" 93100, scan_c3: "chapel" 93200,
+    scan_d1: "drag" 93000, scan_d2: "drag" 93100, scan_d3: "drag" 93200,
+    scan_s1: "static" 93000, scan_s2: "static" 93100, scan_s3: "static" 93200,
+    scan_h1: "hex" 93000, scan_h2: "hex" 93100, scan_h3: "hex" 93200,
+}
