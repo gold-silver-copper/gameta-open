@@ -32,12 +32,13 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Wub(_) | Sound::Formant(..) => of::<node::Wobble>(),
             Sound::Guitar(_) => of::<node::Guitar>(),
             Sound::Cloud(_) => of::<node::Pad>(),
-            Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright => {
-                of::<node::CellistPart>()
-            }
+            Sound::Violin
+            | Sound::Viola
+            | Sound::Cello
+            | Sound::Upright
+            | Sound::BowedLow => of::<node::CellistPart>(),
             Sound::Lute(_) => of::<node::Lutes>(),
             Sound::Bars(_) => of::<node::Bars>(),
-            Sound::Bowed(_) => of::<node::Strings>(),
             Sound::Choir(_) => of::<node::Choirs>(),
             Sound::Tone(_) => of::<node::Band>(),
             Sound::Grand => of::<node::Grand>(),
