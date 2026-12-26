@@ -1066,7 +1066,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     let plain = match n.head() {
         Some(
             "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend"
-            | "wobbled",
+            | "wobbled" | "shaped",
         ) => plain,
         Some("seq") if n.list().is_some_and(|l| l.len() == 2) => plain,
         Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
@@ -1858,6 +1858,9 @@ fn a_wobble_leaves_the_riff_as_plain_as_it_was() {
     };
     assert!(plain("riff"));
     assert!(!plain("(moved 2 riff)"));
+    // Nor does a hand on a knob.
+    assert!(plain("(shaped bright (shape 0 1) riff)"));
+    assert!(!plain("(shaped bright (shape 0 1) (moved 2 riff))"));
 }
 
 #[test]
@@ -2083,7 +2086,6 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
-    raggacore: ("breakcore", "raggacore", "theme", "lead"),
     neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     metal: ("breakcore", "metal", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),

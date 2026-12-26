@@ -2,12 +2,12 @@
 //! gameta's latest `audio/instruments/src/node`.
 
 use crate::instruments::node::{
-    AcidSynth, Band, BandPreset, Bars, Blow, Bow, BowedPreset, Brass, BrassPreset, ChoirPreset,
-    Choirs, FmSynth, Grand, Guitar, GuitarPreset, Key, Keyed, Kit, KitPreset, LutePreset, Lutes,
+    AcidSynth, Band, BandPreset, Bars, Blow, Brass, BrassPreset, Cello, CelloPreset, ChoirPreset,
+    Choirs, Drawn, FmSynth, Grand, Guitar, GuitarPreset, Key, Keyed, Kit, KitPreset, LutePreset, Lutes,
     Machine, MachinePreset, ModelKit, Modelled, Pad, PadPreset, Pick, PipePedal, Pipes, Plucked,
-    Sounded, Strings, Stroke as KitStroke, Struck, StruckPreset, Sung, Supersaws, Swell,
+    Sounded, Stroke as KitStroke, Struck, StruckPreset, Sung, Supersaws, Swell,
     SynthPreset, Tines, TinesPreset, Tone, WaveSynth, WoodPreset, Woodwind, Word, band, blown,
-    bowed, guitar, kit, machine, modelled, pad, struck, sung, synth, tines,
+    cello, guitar, kit, machine, modelled, pad, struck, sung, synth, tines,
 };
 use crate::instruments::rack::{fm::Fm, patch::Acid as AcidPatch, wavetable::Wave};
 use crate::instruments::{KIT_PIECES, Model};
@@ -306,7 +306,7 @@ impl Instrument {
             I::DarkPad => Entry("dark pad", HOLDS, R::Pad(pad::DARK, "dark pad")),
             I::GlassPad => Entry("glass pad", HOLDS, R::Pad(pad::AIR_PADS, "air pads")),
             I::Strings => Entry("strings", HOLDS, R::Wave(synth::STRINGS, 16)),
-            I::Fiddle => Entry("fiddle", HOLDS, R::Bowed(bowed::FIDDLE)),
+            I::Fiddle => Entry("fiddle", HOLDS, R::Bowed(cello::FIDDLE)),
             I::Brass => Entry("brass", HOLDS, R::Brass(blown::TRUMPET)),
             I::Horn => Entry("horn", HOLDS, R::Brass(blown::HORN)),
             I::Flute => Entry("flute", HOLDS, R::Wood(blown::FLUTE)),
@@ -438,7 +438,7 @@ enum Recipe {
     Acid(SynthPreset<AcidPatch>),
     Band(BandPreset, usize),
     Supersaws(BandPreset),
-    Bowed(BowedPreset),
+    Bowed(CelloPreset),
     Brass(BrassPreset),
     Wood(WoodPreset),
     Pipes,
@@ -471,7 +471,7 @@ impl Recipe {
             Recipe::Supersaws(p) => {
                 make_node(Supersaws::new(p), 12, Adapter::Tone, level_gain(p.name))
             }
-            Recipe::Bowed(p) => make_node(Strings::new(p), 8, Adapter::Bow, level_gain(p.name)),
+            Recipe::Bowed(p) => make_node(Cello::new(p), 8, Adapter::Bow, level_gain(p.name)),
             Recipe::Brass(p) => make_node(Brass::new(p), 8, Adapter::Brass, level_gain(p.name)),
             Recipe::Wood(p) => make_node(Woodwind::new(p), 8, Adapter::Wind, level_gain(p.name)),
             Recipe::Pipes => make_node(Pipes::new(), 12, Adapter::Key, level_gain("organ")),
@@ -506,7 +506,7 @@ impl Recipe {
 #[derive(Clone, Copy)]
 enum HitPayload {
     Tone(Tone),
-    Bow(Bow),
+    Bow(Drawn),
     Brass(Blow<dsp::Breath>),
     Wind(Blow<dsp::Blowing>),
     Sung(Sung),
@@ -596,7 +596,7 @@ impl Adapter {
         let pitch = fold_pitch(raw_pitch, range);
         let payload = match self {
             Adapter::Tone => HitPayload::Tone(Tone::at(pitch)),
-            Adapter::Bow => HitPayload::Bow(Bow::at(pitch)),
+            Adapter::Bow => HitPayload::Bow(Drawn::at(pitch)),
             Adapter::Brass => HitPayload::Brass(Blow {
                 pitch,
                 breath: dsp::Breath::Long,
