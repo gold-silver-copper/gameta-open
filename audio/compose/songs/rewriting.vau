@@ -162,25 +162,96 @@
   (let first (written-out what here))
   (item-by-item (vau (b k all) there (if (= k which) (nth first k) b)) (written-out m here)))
 ; ---- The chords come from the tune ----
-; Eight bars of chords for the four of `what`: under each a triad that has
-; every note in it of a beat or more, another than the bar before if there is
-; one; `turn` is where among the chords there are each bar begins to look.
-; Under its end stands a chord near home, and home itself only when it is
-; `brought-home`; where home would not fit it, one that is not the first bar's.
-(op harmonised ('what turn m) here
-  (let sung (written-out what here))
-  (let one (long-in (written-out (nth sung 1) here)))
-  (let two (long-in (written-out (nth sung 2) here)))
-  (let three (long-in (written-out (nth sung 3) here)))
-  (let four (long-in (written-out (nth sung 4) here)))
-  (let c1 (fit-but one 0 1 0 0))
-  (let c2 (fit-but two turn 1 c1 c1))
-  (let c3 (fit-but three (* 2 turn) 1 c2 c2))
-  (let c4 (fit-but four (mod turn 3) 1 c1 c2))
-  (let c5 (fit-but one (* 4 turn) 1 c4 c4))
-  (let c6 (fit-but two (* 5 turn) 1 c5 c5))
-  (let c7 (fit-but three (* 6 turn) 1 c6 c6))
-  '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but four 1 1 c4 (if (all-in four 1 1) 1 c1)) 1)))
+; Eight bars of chords for the four of `what`, one a bar. What a bar rests on is
+; always in its chord: the note on its first beat and the one on its third,
+; short or long. Its other notes of a beat or more are too, where that leaves a
+; chord unlike those before. `turn` is where among the chords there are each bar
+; begins to look, the first as well: not every song sets out from home. Two
+; neighbours, which no triad has, stand in one seventh chord. Under its end
+; stands a chord near home, and home itself only when it is `brought-home`.
+(op harmonised ('what turn m) here (harmony (written-out what here) turn 0))
+; The same in triads alone, for a style that has no sevenths: such a bar has two
+; of them, half a bar each.
+(op harmonised-in-triads ('what turn m) here (harmony (written-out what here) turn 1))
+; (Where it would come to two chords only, a bar may have a seventh chord as
+; well rather than the one beside it.)
+(op harmony (sung turn plain) here
+  (let found (harmony-from sung turn 0))
+  (said-under sung (if (* (- 1 plain) (< (unlike found) 3)) (harmony-from sung turn 1) found) plain))
+(op said-under (sung found plain) here
+  '(chords ,@(under-bar (nth sung 1) (nth found 1) plain) ,@(under-bar (nth sung 2) (nth found 2) plain)
+           ,@(under-bar (nth sung 3) (nth found 3) plain) ,@(under-bar (nth sung 4) (nth found 4) plain)
+           ,@(under-bar (nth sung 1) (nth found 5) plain) ,@(under-bar (nth sung 2) (nth found 6) plain)
+           ,@(under-bar (nth sung 3) (nth found 7) plain) ,@(under-bar (nth sung 4) (nth found 8) plain)))
+(op harmony-from (sung turn wide) here
+  (let one (written-out (nth sung 1) here))
+  (let two (written-out (nth sung 2) here))
+  (let three (written-out (nth sung 3) here))
+  (let four (written-out (nth sung 4) here))
+  (let c1 (chord-for one turn 0 0 wide))
+  (let c2 (chord-for two (* 2 turn) c1 c1 wide))
+  (let c3 (chord-for three (* 3 turn) c2 c2 wide))
+  (let c4 (chord-for four (mod turn 3) c1 c2 wide))
+  (let c5 (chord-for one (+ 1 turn) c4 c1 wide))
+  (let c6 (chord-for two (* 5 turn) c5 c2 wide))
+  (let c7 (chord-for three (+ 2 turn) c6 c3 wide))
+  '(found ,c1 ,c2 ,c3 ,c4 ,c5 ,c6 ,c7 ,(chord-for four 1 c4 (if (all-in (rests-on four 0) 1 1) 1 c1) wide)))
+; How many different ones there are.
+(op unlike (found) here (eval '(+ ,@(each d 7 (among d found))) here))
+(op among (d found) here
+  (< 0 (eval '(+ 0 ,@(each k (count found) (= d (eval (nth found k) here)))) here)))
+; Another than those with all that is asked; or with what the bar rests on; or
+; one of those after all; or the seventh chord of two neighbours.
+(op chord-for (bar from not-this nor-this wide) here
+  (let all-asked (rests-on bar 1))
+  (let least-asked (rests-on bar 0))
+  (let one (another all-asked from 1 not-this nor-this))
+  (let or-one (if one one (another least-asked from 1 not-this nor-this)))
+  (let or-that (if or-one or-one (if wide (another-seventh least-asked from 1 not-this nor-this) 0)))
+  (if or-that or-that
+    (if (some-fit all-asked 1) (fit-from all-asked from 1)
+    (if (some-fit least-asked 1) (fit-from least-asked from 1)
+      (upper-of (eval (called (nth least-asked 1)) here) (eval (called (nth least-asked 2)) here))))))
+(op another (bar from j not-this nor-this) here
+  (let d (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here))
+  (if (< 7 j) 0
+    (if (* (- 1 (+ (= d not-this) (* (- 1 (= not-this nor-this)) (= d nor-this)))) (all-in bar d 1)) d
+      (another bar from (+ j 1) not-this nor-this))))
+(op another-seventh (bar from j not-this nor-this) here
+  (let d (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here))
+  (if (< 7 j) 0
+    (if (* (- 1 (+ (= d not-this) (* (- 1 (= not-this nor-this)) (= d nor-this)))) (all-in-seven bar d 1)) d
+      (another-seventh bar from (+ j 1) not-this nor-this))))
+(op all-in-seven (bar d k) here
+  (if (< (count bar) k) 1
+    (if (+ (is-in (nth bar k) d) (= (mod (- (eval (called (nth bar k)) here) d) 7) 6)) (all-in-seven bar d (+ k 1)) 0)))
+(op some-fit (bar d) here (if (< 7 d) 0 (if (all-in bar d 1) 1 (some-fit bar (+ d 1)))))
+(op upper-of (x y) here (a-degree (if (= (mod (- x y) 7) 1) x y)))
+(op a-degree (d) here (+ 1 (mod (- d 1) 7)))
+(op under-bar (bar chord plain) here
+  (let d (eval chord here))
+  (let rests (rests-on (written-out bar here) 0))
+  (if (all-in rests d 1) '(l (,d 1))
+  (if plain (in-halves (eval (called (nth rests 1)) here) d)
+    '(l (,d 1 seven)))))
+; (The upper of the two on its own chord, the lower the third of one.)
+(op in-halves (x d) here
+  (if (= (a-degree x) d) '(l (,d 1/2) (,(a-degree (- d 3)) 1/2)) '(l (,(a-degree (- d 3)) 1/2) (,d 1/2))))
+; The notes a bar rests on: that on its first beat, and on its third the one
+; that begins there or is held over it; `and-long` its other long ones too. If
+; there is none, the first it has.
+(op rests-on (bar and-long) here
+  (let found (resting bar 1 0 and-long))
+  (if (count found) '(tune ,@found) '(tune ,@(first-sung bar 1))))
+(op first-sung (bar k) here
+  (if (< (count bar) k) '(l) (if (note-stays (nth bar k)) (first-sung bar (+ k 1)) '(l (,(called (nth bar k)) 4)))))
+(op resting (bar k at-beat and-long) here
+  (if (< (count bar) k) '(l)
+    (rests-or-not (nth bar k) at-beat and-long (resting bar (+ k 1) (+ at-beat (note-beats (nth bar k))) and-long))))
+(op rests-or-not (n at-beat and-long rest-of-it) here
+  (let long (note-beats n))
+  (let is-one (+ (= at-beat 0) (= at-beat 2) (* (< at-beat 2) (- 1 (< (+ at-beat long) 3))) (* and-long (- 1 (< long 1)))))
+  (if (* (- 1 (note-stays n)) is-one) '(l (,(called n) 4) ,@rest-of-it) rest-of-it))
 ; One that is neither `not-this` nor `nor-this`; or one of them after all.
 (op fit-but (bar from j not-this nor-this) here
   (if (< 7 j) (fit-from bar from 1)
