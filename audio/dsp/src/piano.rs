@@ -112,7 +112,7 @@ const HEADS: [(f32, f32); 6] = [
 const FELTS: [(f32, f32); 7] = [
     (27.0, 1.6e9),
     (36.0, 7.0e9),
-    (53.0, 2.0e9),
+    (53.0, 3.0e9),
     (73.0, 2.2e11),
     (91.0, 2.5e12),
     (96.0, 6.0e12),
@@ -141,7 +141,7 @@ const FORCE: f32 = 1.2;
 /// How much softer the felt's outer layer is, which a soft stroke hardly gets
 /// through (a power of the loudness; the small hard hammers of the top have
 /// none).
-const LAYER: f32 = 2.2;
+const LAYER: f32 = 2.4;
 /// How much stiffer the felt is than the table's, struck hard (fitted to how
 /// bright the measured Steinway is then).
 const VOICE: f32 = 2.2;
@@ -789,11 +789,11 @@ impl Piano {
         // (The board hears a string's swing across it less than its
         // swing up and down.)
         key.hear = match one {
-            true => [1.0, 0.4, 0.0],
+            true => [1.0, 0.5, 0.0],
             false => [1.0; STRINGS],
         };
         key.share = match (one, count, soft) {
-            (true, ..) => [1.0, 0.45, 0.0],
+            (true, ..) => [1.0, 0.75, 0.0],
             (false, 2, false) => [1.0, 0.72, 0.0],
             (false, 2, true) => [0.3, 0.72, 0.0],
             (false, _, false) => [1.0, 0.76, 0.88],
