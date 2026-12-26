@@ -1012,8 +1012,8 @@ fn cmd_ears(tag: &str, names: &str) {
         let (_, audio, cost) = vau_render(&text, false, 2.5).expect("ears");
         let (raw, eq) = write_wav_equal_lufs(&format!("{name}-{tag}.wav"), &audio, RATE, -18.0);
         println!(
-            "EARS {name} {tag}: raw={raw:.2} LUFS equal={eq:.2} p99={:.0}us",
-            cost.p99_us
+            "EARS {name} {tag}: raw={raw:.2} LUFS equal={eq:.2} mean={:.0}us p95={:.0}us p99={:.0}us",
+            cost.mean_us, cost.p95_us, cost.p99_us
         );
     }
 }
