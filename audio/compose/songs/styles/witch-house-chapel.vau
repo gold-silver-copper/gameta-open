@@ -1,0 +1,127 @@
+; Chapel: a hymn that an 808 buries. Two sing it in fourths, brass or bows or
+; now and then a choir, over an organ and a bell; then, a bar at a time, they
+; fall silent and the 808 has that bar, three octaves down, with the kick on
+; each of its notes; until all of it is under the ground, and is dug up again.
+; Slow, wide, no hats.
+(op a-hymn () here
+  (let one (pick
+    '(tune (1 2) (3 1) (2 1)) '(tune (5 3) (4 1)) '(tune (3 2) (2 2)) '(tune (1 3) (2 1)) '(tune (5 2) (3 2)) '(tune (4 2) (5 1) (4 1))
+    '(tune (2 3) (1 1)) '(tune (6 2) (5 2)) '(tune (3 3) (1 1)) '(tune (5 1) (6 1) (5 2))))
+  (let two (pick
+    '(tune (4 2) (3 1) (1 1)) '(tune (6 3) (5 1)) '(tune (2 2) (4 2)) '(tune (7 2) (6 1) (5 1)) '(tune (4 3) (2 1)) '(tune (3 1) (4 1) (6 2)) '(tune (1 2) (4 2))))
+  (let three (pick
+    '(tune (5 2) (4 2)) '(tune (2 1) (3 1) (4 2)) '(tune (6 2) (4 1) (3 1)) '(tune (3 3) (4 1)) '(tune (4 1) (3 1) (2 2)) '(tune (5 3) (2 1)) '(tune (7 3) (5 1))))
+  (let stride (pick 1 -1 2))
+  ; Long lines: straight on; by steps, up or down; the first again a step under; said twice;
+  ; there and back over one held note; or staying where it went.
+  '(seq ,@(pick '(b ,one ,two ,three) '(b ,one ,(moved stride one) ,(moved (* 2 stride) one)) '(b ,one ,two ,(moved -1 one)) '(b ,one ,one ,three)
+                '(b ,one (tune (,(called (nth two 1)) 4)) ,one) '(b ,one ,two ,two))
+        ,(pick '(tune (2 2) (1 2)) '(tune (3 1) (2 1) (1 2)) '(tune (0 2) (1 2)) '(tune (4 1) (2 1) (1 2)) '(tune (2 3) (1 1)))))
+(op whole-song () here
+  (let bpm (between 104 118))
+  (let hymn (a-hymn))
+  (let shade (between 1 6))
+  ; Which bar goes under first, second and third, and the first of all last;
+  ; and how many are gone in each of three hard scenes: more and more; all at
+  ; once, and dug up again; or down, and back, and down.
+  (let order (pick '(o 3 2 4) '(o 2 4 3) '(o 4 3 2) '(o 3 4 2) '(o 2 3 4)))
+  (let path (pick '(p 1 3 4) '(p 4 3 1) '(p 2 4 1) '(p 1 4 2) '(p 3 1 4)))
+  (let lost-at (vau (k) there (eval (nth path k) here)))
+  (let organ-line '(organ (loop ,(pick '(low way) '(pulse "X-------X-------" (low way)) '(pulse "X-----------X---" (low way))))))
+  (let bell-line '(bells (loop (pulse knell (roots (low way))))))
+  ; (Real voices in one song of four; the others hire their choir elsewhere.)
+  (let real-ones (pick 0 0 0 1))
+  (let choir '(l (lead (loop (low (free theme)))) (alto (loop (transpose -5 (low (free theme)))))))
+  (let blow '(l (drums (loop beat)) (clap (loop claps)) (low808 (loop (low (low (low (free buried)))))) (growl (loop (low (low (free buried)))))))
+  (let dug (pick '(out 4 drums low808 growl) '(out 2 drums low808 growl) '(out 4 drums clap low808 growl)))
+  (let gone (vau (n) there (each k n '(in-bar ,(nth order k) hushed))))
+  ; What lies between the hard scenes, and where: the hymn otherwise, each time
+  ; in another way, or the bell and the organ alone.
+  (let gaps (some-gaps))
+  (let long (gap-long gaps))
+  (let kinds (pick '(k crypt-room toll-room crypt-room toll-room) '(k toll-room crypt-room toll-room crypt-room) '(k crypt-room crypt-room toll-room crypt-room)))
+  (let asides (pick '(a mirrored (dragged 1) droned (climbing -1)) '(a (climbing -1) droned mirrored (dragged 1)) '(a (dragged 1) mirrored (climbing -1) droned) '(a droned (climbing -1) (dragged 1) mirrored)))
+  ; (A hymn that goes down by steps is itself again if it is told to.)
+  (let aside-at (vau (i) there (if (is (eval '(then-all ,hymn ,(nth asides i)) here) hymn) 'retrograde (nth asides i))))
+  (let sung-there (vau (i) there (* (is-gap gaps i) (is (nth kinds i) 'crypt-room))))
+  (let way-of (vau (how) there (eval '(dread ,(eval '(then-all ,hymn ,@how) here) ,shade 0) here)))
+  (let at-home (way-of '(e)))
+  ; Whether its chords are others, in the bars that are heard of it.
+  (let moving-there '(m ,@(each i 4 (if (sung-there i) (< (alike at-home (way-of '(e ,(aside-at i))) long) long) 0))))
+  (let moves (vau (i) there (eval (nth moving-there i) here)))
+  (let gap (vau (i) there
+    (if (sung-there i) '(l (rewrite theme (back-to motif) ,(aside-at i)) ,@(if (moves i) '(l (rewrite way (dread theme ,shade))) '(l)) crypt-room)
+      (if (is-gap gaps i) '(l toll-room) '(l)))))
+  ; Home again after it, if it was away; but for the bars that are gone.
+  (let mended (vau (i) there (if (* (sung-there i) (moves i)) '(l (rewrite way (dread motif ,shade))) '(l))))
+  (let first-guest (pick bell-line '(upper (after 2 (loop (low (free theme)))))))
+  ; A hard scene: so many bars of the hymn are the 808's, and it has nobody
+  ; else to sing it if it has them all.
+  (let scene-of (vau (k) there
+    '(l ,@(gap k)
+        ,@(if (= (lost-at k) 4) '(l) '(l (rewrite theme (back-to motif) ,@(gone (lost-at k)))))
+        ,@(mended k)
+        (rewrite buried ,@(if (= (lost-at k) 4) '(l (back-to motif)) '(l (back-to grave) ,@(each i (lost-at k) '(taking motif ,(nth order i))))))
+        (rewrite nave (hotter 0.03)
+          ,@(if (= (lost-at k) 4) '(l (left-by lead) (left-by alto) (left-by upper))
+              (if (= k 1) (pick '(l) '(l (joined-by ,first-guest)))
+                (if (= (lost-at (- k 1)) 4) (each i 2 '(joined-by ,(nth choir i))) '(l (left-by upper) (joined-by ,bell-line))))))
+        nave)))
+  '(page
+    ; chapel: a hymn that an 808 buries, a bar at a time
+    (use "forms")
+    (use "witching")
+    (phrase way ,at-home)
+    (phrase motif ,hymn)
+    (phrase theme motif)
+    (phrase shadow motif)
+    ; What lies under it: a root for each bar, until it has the bar itself.
+    (phrase grave (seq (tune (^1 4)) ,(pick '(tune (^1 4)) '(tune (^1 2) (^1 2)) '(tune (^1 3) (^5 1)) '(tune (^1 3/2) (^1 5/2))) (tune (^1 4)) (tune (^1 4))))
+    (phrase buried grave)
+    (phrase beat (grid (kick (under-feet buried)) (,(pick 'tom3 'timpani) ,(pick "------------x---|--------------x-" "----------------|------------x-x-" "--------------x-" "------------x---|----------x---x-"))))
+    (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X-------|--------X-------|--------X-----x-" "--------X-------|--------X--x----"))))
+    (phrase knell ,(pick "X---------------" "X-----------x---" "X-------x-------" "----x-------x---" "X---------x-----"))
+    (phrase nave (section 8 full ,(about 0.76) (over way) ,@blow ,organ-line ,@choir ,@(if (= (pick 0 1) 1) '(l ,bell-line) '(l)) ,dug))
+    ,@(if (+ (sung-there 1) (sung-there 2) (sung-there 3) (sung-there 4)) '(l (phrase crypt-room (section ,long still ,(about 0.31) (over way) ,organ-line ,@choir ,@(pick '(l) '(l (breath 2)))))) '(l))
+    ,@(if (in-a-gap gaps kinds 'toll-room) '(l (phrase toll-room (section ,long still ,(about 0.36) (over way) ,organ-line ,bell-line (low808 (loop (low (low (low (free grave)))))) ,@(pick '(l) '(l (out 4 organ bells low808)))))) '(l))
+    (song ,(a-name)
+      (style ,style)
+      (bpm ,bpm)
+      (key ,(pick 'd 'eb 'e 'f) ,(pick 'harmonic 'phrygian 'phrygian 'harmonic 'phrygian))
+      (seed ,(between 1 9999))
+      (hall ,(pick 7 7.8 8.6) 2 0.85)
+      (press 0 0.1)
+      ,(a-world)
+      (players
+        (drums ,(pick 'tr808 'kit 'tr909) (level ,(between 7 9)) (skins ,(between -7 -4) -6 -7 -6) (room ,(between -16 -11)))
+        (clap low-clap (level ,(between 12 14)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
+        (low808 808-screw (level ,(between 4 6)))
+        (growl ,(pick '808-blown '808-zay '808-spinz) (level ,(between 2 4)) (cut 90) (room -24))
+        (lead ,(if real-ones (hire 'dark-choir 'choir-pads) (hire 'pipe-pad 'saw-lead 'cello 'dark-pads 'horn 'square-lead 'tonewheels)) (level ,(between 2 4)) (pump 0.3 0.35) (cut 230) (room ,(between -5 -1)) (echo ,(between -20 -14)))
+        (alto ,(hire 'cello 'darkpad 'trombone 'dark-pads 'horn) (level ,(between -2 1)) (pump 0.4 0.4) (cut 210) (room -3))
+        (upper ,(hire 'cello 'horn 'trombone 'lead-guitar) (level ,(between -2 0)) (pump 0.45 0.4) (cut 220) (pan ,(pick -0.16 0.16)) (room -4))
+        (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'air-pads) (level ,(between -7 -4)) (pump 0.72 0.5) (cut 240) (room -5))
+        (bells ,(hire 'temple-bell 'bell 'bowl) (level ,(between -4 -1)) (pump 0.45 0.5) (cut 200) (pan ,(pick -0.12 0.12)) (room -2)))
+      ; (The 808 is there within the first bar, whoever waits.)
+      ,(pick
+        '(section 4 open ,(about 0.31) (over way) ,organ-line (low808 (take 1 (low (low (low (free grave)))))) (lead (loop (low (free theme)))))
+        '(section 8 open ,(about 0.35) (over way) ,organ-line (low808 (loop (low (low (low (free grave)))))) ,@choir ,@(pick '(l) '(l (out 4 low808)) '(l (breath 1))))
+        '(section 4 open ,(about 0.4) (over way) ,bell-line ,organ-line (low808 (take 1 (low (low (low (free grave)))))) ,@choir)
+        '(section 4 open ,(about 0.67) (over way) ,organ-line ,@blow ,@choir)
+        '(section 4 open ,(about 0.28) (over way) (low808 (loop (low (low (low (free grave))))))))
+      nave
+      ,@(scene-of 1) ,@(scene-of 2) ,@(scene-of 3) ,@(gap 4)
+      ; It is whole, and against itself.
+      (rewrite theme (back-to motif)) ,@(mended 4)
+      (rewrite shadow (against way) (moved 0))
+      (rewrite buried (back-to grave) (taking motif 1))
+      (rewrite nave the-finale (left-by out) ,@(if (= (lost-at 3) 4) (each k 2 '(joined-by ,(nth choir k))) '(l)) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bell-line))
+      nave
+      (rewrite way grounded)
+      ,@(pick
+        '(l (rewrite theme bare) (section 8 close ,(about 0.29) (over way) (organ (leave 4 (loop (low way)))) (lead (leave 4 (loop (low (free theme)))))))
+        '(l (section 4 close ,(about 0.36) (over way) ,organ-line ,bell-line ,@choir))
+        '(l (section 4 close ,(about 0.68) (over way) ,organ-line ,@blow ,@choir))
+        '(l (section 4 close ,(about 0.22) (over way) (organ (leave 4 (loop (low way))))))
+        '(l (rewrite theme bare) (section 4 close ,(about 0.33) (over way) ,organ-line (low808 (take 1 (low (low (low (free grave)))))) (lead (leave 4 (loop (low (free theme)))))))
+        '(l (rewrite theme bare) (section 8 close ,(about 0.39) (over way) ,organ-line ,bell-line (alto (leave 4 (loop (transpose -5 (low (free theme)))))) (lead (leave 4 (loop (low (free theme)))))))))))

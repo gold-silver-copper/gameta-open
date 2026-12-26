@@ -369,7 +369,7 @@ fn a_style_of_any_genre_may_write_its_songs_wholly_itself() {
             given += 1;
         }
     }
-    assert_eq!(given, 21);
+    assert_eq!(given, 3 * (GENRES.len() - 1));
 }
 
 #[test]
