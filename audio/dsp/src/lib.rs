@@ -5,7 +5,7 @@
 pub const SR: f32 = 44_100.0;
 
 pub mod amp;
-pub mod bowed;
+pub mod bass808;
 pub mod brass;
 pub mod cello;
 pub mod chorus;
@@ -19,6 +19,7 @@ pub mod env;
 pub mod filter;
 pub mod gate;
 pub mod guitar;
+pub mod harpsichord;
 pub mod instrument;
 pub mod kitbody;
 pub mod lowend;
@@ -54,9 +55,10 @@ pub mod wind;
 pub mod wobble;
 
 pub use amp::{Amp, Cab, Triodes};
-pub use bowed::{Bowed, Bowing, Patch as BowedPatch};
+pub use bass808::{Bass808, Tone808};
 pub use brass::{Brass, Breath, Patch as BrassPatch};
 pub use chorus::{Chorus, Ensemble, Phaser, Rotary};
+pub use cello::Bowing;
 pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo, WetDry};
 pub use delay::Echo;
 pub use drive::{Drive, DriveDry};
@@ -70,18 +72,21 @@ pub use filter::{
 };
 pub use gate::{Ducker, Follower, Gate};
 pub use guitar::{Guitar, Patch as GuitarPatch, Rig, Touch, Voicing};
-pub use instrument::{HARPSICHORD_STIFF, Harpsichord, Pad, Supersaw};
+pub use harpsichord::{
+    Harpsichord, Pluck as HarpsichordPluck, Stand as HarpsichordStand, Stops as HarpsichordStops,
+};
+pub use instrument::{Pad, Supersaw};
 pub use machine::{Clap808, Cowbell808, Cymbal808, Hat808, Kick808, Snare808, Tom808};
 pub use machine::{Clap909, Hat909, Kick909, Ride909, Snare909, Tom909};
 pub use master::{Clip, Glue, Master, MasterSettings, master};
 pub use modal::Modal;
 pub use modulate::Vibrato;
 pub use noise::{Brown, Pink, White};
-pub use organ::{Kind as Pipe, Organ, Press, Rank, Registration, Stop};
+pub use organ::{Kind as Pipe, Loft, Organ, Press, Rank, Registration, Stop};
 pub use osc::{FmPair, Osc, Phase, Unison, Wave};
 pub use pan::equal_power;
 pub use part::{Changed, Control, Driven, Frame, Io, Key, Onset, Param, Part, Rate, Table};
-pub use piano::{Piano, Touch as Keystroke};
+pub use piano::{Blow as PianoBlow, Piano, Stand as PianoStand, Touch as Keystroke};
 pub use plucked::{Course, Lute, Neck, Pluck, Plucked};
 pub use resample::Resampler;
 pub use restore::Restore;

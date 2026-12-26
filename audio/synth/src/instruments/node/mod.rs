@@ -181,12 +181,13 @@
 
 pub mod band;
 pub mod blown;
-pub mod bowed;
 pub mod catalogue;
 pub mod cello;
 pub mod chip;
+pub mod eight;
 pub mod gabber;
 pub mod guitar;
+pub mod harpsichord;
 pub mod kit;
 pub mod kitbody;
 pub mod levels;
@@ -209,12 +210,13 @@ pub mod wobble;
 
 pub use band::{Band, BandPreset, Supersaws};
 pub use blown::{Blow, Brass, BrassPreset, WoodPreset, Woodwind};
-pub use bowed::{Bow, BowedPreset, Strings};
 pub use catalogue::{Entry, catalogue};
 pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
 pub use chip::{Bleep, Chip, ChipDrums, ChipPreset};
+pub use eight::{EightPreset, Eights};
 pub use gabber::{Boom, Gabber, GabberPreset};
 pub use guitar::{Guitar, GuitarPreset, Pick};
+pub use harpsichord::Harpsichord;
 pub use kit::{Drum, Kit, KitPreset, Stroke};
 pub use kitbody::KitAir;
 pub use machine::{Machine, MachinePreset, Word};

@@ -37,9 +37,14 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Kit(k) => kit_knobs(k),
             Sound::Reel(..) => of::<node::Kit>(),
             Sound::Wub(_) | Sound::Formant(..) => of::<node::Wobble>(),
-            Sound::Guitar(_) => of::<node::Guitar>(),
+            // (With no amp after it there is nothing to drive it into.)
+            Sound::Guitar(g) => {
+                let mut all = of::<node::Guitar>();
+                all.retain(|k| k.word != "drive" || g.patch.voicing.is_some());
+                all
+            }
             Sound::Cloud(_) => of::<node::Pad>(),
-            Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright => {
+            Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright | Sound::BowedLow => {
                 of::<node::CellistPart>()
             }
             Sound::Lute(_) => of::<node::Lutes>(),
@@ -47,10 +52,11 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
                 .into_iter()
                 .filter(|k| p.turns(k.word))
                 .collect(),
+            Sound::Harpsichord => of::<node::Harpsichord>(),
             Sound::Tines(_) => of::<node::Tines>(),
-            Sound::Bowed(_) => of::<node::Strings>(),
             Sound::Choir(_) => of::<node::Choirs>(),
             Sound::Tone(_) => of::<node::Band>(),
+            Sound::Eight(_) => of::<node::Eights>(),
             Sound::Grand => of::<node::Grand>(),
             Sound::Pipes => of::<node::Pipes>(),
             Sound::PipePad => of::<node::PipePads>(),

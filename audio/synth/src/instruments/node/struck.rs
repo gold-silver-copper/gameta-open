@@ -454,7 +454,7 @@ pub const STRUCK_PRESETS: &[StruckPreset] = &[
 
 impl StruckPreset {
     /// Whether a page's word turns anything on it: only a bowl holds water,
-    /// only a vibraphone has a motor, and a music box's tooth is struck in one
+    /// only a vibraphone has a motor, and a tine or a tooth is struck in one
     /// place and never bowed. (The other words are for all.)
     pub fn turns(&self, word: &str) -> bool {
         match word {
