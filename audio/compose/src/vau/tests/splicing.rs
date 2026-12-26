@@ -1,0 +1,603 @@
+//! Tape cut in its text: what each edit of `songs/splicing.vau` writes, and
+//! that what is written is what is heard.
+
+use super::super::books::shelf;
+use super::super::music::{Event, What};
+use super::super::play::Song;
+use super::super::read::read;
+use super::super::tape::heads;
+use super::super::{Beat, Piece, Sound, song};
+
+/// Songs of the world about one break.
+const SONGS: std::ops::Range<u64> = 84_000..84_016;
+
+const PAGE: &str = "(use \"editor\") (use \"rewriting\") (use \"splicing\")
+(phrase amen (reel 150 0.3 (grid (kick \"X---------------\") (snare \"----X-------X---\"))))
+(phrase rush (reel 150 0.3 (grid (kick \"XXXXXXXXXXXXXXXX\"))))
+(phrase first-break (spliced amen (bar 1 2 3 4) (bar 1 2 3 4)))
+(phrase break first-break)
+(phrase theme (tune (1 1) (2 1) (3 1) (4 1) (5 4)))
+(phrase singing (spliced theme (bar 1 2 3 4) (bar 1 2 3 4)))
+(phrase rule (then (cut-half 2 (roll 2 1 0))))";
+
+fn played(meter: &str, sections: &str) -> Song {
+    let text = format!(
+        "{PAGE} (song t (bpm 150) (key c major) (meter {meter}) \
+         (players (drums tight-kit) (lead cello)) {sections})"
+    );
+    song("page", &text, shelf).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// What a phrase has become after these edits, as it is written.
+fn became(meter: &str, phrase: &str, edits: &str) -> String {
+    let lines = format!("(section 2 full (rewrite {phrase} {edits}) (drums (loop break)))");
+    let text = format!(
+        "{PAGE} (song t (bpm 150) (key c major) (meter {meter}) \
+         (players (drums tight-kit) (lead cello)) {lines})"
+    );
+    let (_, told) = super::super::told("page", &text, shelf, false).unwrap();
+    (told.iter())
+        .filter_map(|t| t.wrote.as_ref())
+        .find(|(said, _)| said.starts_with("(rewrite "))
+        .map(|(_, wrote)| wrote.to_string())
+        .unwrap()
+}
+
+/// The sixteenth of its tape each beat of the drums begins on.
+fn cues(s: &Song) -> Vec<Option<i64>> {
+    let beats = (s.music.len.0.to_f64() * 4.0) as usize;
+    (0..beats)
+        .map(|b| {
+            s.music.events.iter().find_map(|e| match &e.what {
+                What::Read(r) if (e.at.to_f64() - b as f64 / 4.0).abs() < 1e-9 => Some(r.cue % 16),
+                _ => None,
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
+    for (edit, wrote) in [
+        (
+            "(cut-half 1 (roll 2 1 0))",
+            "(bar 1 2 (roll 2 1 0 3) (roll 2 1 0 4)) (bar 1 2 3 4)",
+        ),
+        // (Cut again, it is the tape's own beat that is cut.)
+        (
+            "(cut-half 2 backwards) (cut-half 2 (again 1/8))",
+            "(bar 1 2 3 4) (bar 1 2 (again 1/8 3) (again 1/8 4))",
+        ),
+        (
+            "(let-in rush 2)",
+            "(bar 1 2 3 4) (bar 1 2 (from rush 3) (from rush 4))",
+        ),
+        // (What is so already is done to the next.)
+        (
+            "(let-in rush 2) (let-in rush 2)",
+            "(bar 1 2 (from rush 3) (from rush 4)) (bar 1 2 (from rush 3) (from rush 4))",
+        ),
+        // (A half that is one gesture; and cut in its turn.)
+        (
+            "(stairs-at 1 staircase)",
+            "(bar 1 2 (half staircase)) (bar 1 2 3 4)",
+        ),
+        (
+            "(stairs-at 1 staircase) (cut-half 1 backwards)",
+            "(bar 1 2 (backwards 3) (backwards 4)) (bar 1 2 3 4)",
+        ),
+        // (What was whole is cut, and what was cut is whole.)
+        (
+            "(cut-half 2 backwards) along",
+            "(bar 1 2 (backwards 3) (backwards 4)) (bar 1 2 3 4)",
+        ),
+        (
+            "rule",
+            "(bar 1 2 3 4) (bar 1 2 (roll 2 1 0 3) (roll 2 1 0 4))",
+        ),
+    ] {
+        assert_eq!(
+            became("1", "break", edit),
+            format!("(spliced amen {wrote})"),
+            "{edit}"
+        );
+    }
+    let worn = became("1", "break", "(worn-by 0.15)");
+    assert!(worn.starts_with("(spliced (reel 150 0.45 "), "{worn}");
+    // (A copy is a tape nobody has cut, and need not say its bars.)
+    let copy = became("1", "break", "(cut-half 1 backwards) (dubbed 0.6)");
+    assert_eq!(
+        copy,
+        "(spliced (dub 0.6 (spliced amen (bar 1 2 (backwards 3) (backwards 4)) (bar 1 2 3 4))))"
+    );
+    // (There is no fourth beat in three: the second and the third are cut.)
+    let three = became("3/4", "break", "(cut-half 1 backwards)");
+    assert_eq!(
+        three,
+        "(spliced amen (bar 1 (backwards 2) (backwards 3) 4) (bar 1 2 3 4))"
+    );
+}
+
+#[test]
+fn a_rule_moves_on_and_finds_another_way() {
+    let on = became("1", "rule", "(shifted 7)");
+    assert_eq!(on, "(then (cut-half 1 (roll 2 1 0)))");
+    let by = became("1", "rule", "(shifted 1) (cut-by backwards)");
+    assert_eq!(by, "(then (cut-half 3 backwards))");
+}
+
+#[test]
+fn what_is_written_is_what_is_heard() {
+    let s = played(
+        "1",
+        "(section 2 full (drums (loop break)))
+         (section 2 full (rewrite break along (stairs-at 1 backwards)) (drums (loop break)))
+         (section 2 full (drums (loop break)))
+         (section 2 full (drums (loop first-break)))",
+    );
+    let c = cues(&s);
+    let whole = [0, 4, 8, 12, 0, 4, 8, 12].map(Some);
+    assert_eq!(c[..8], whole);
+    // (Backwards it begins at its end.)
+    let cut = c[8..16].to_vec();
+    assert_eq!(cut[..2], whole[..2]);
+    assert_ne!(cut[2..4], whole[2..4]);
+    assert_eq!(cut[4..], whole[4..]);
+    // (And it is so still; the first break is as it was.)
+    assert_eq!(c[16..24], cut);
+    assert_eq!(c[24..], whole);
+}
+
+/// A tune spliced and not yet cut is the tune: no note of it is struck again
+/// at a beat it is held over. Cut, its beats change places as a drum's do.
+#[test]
+fn a_tune_is_cut_as_a_drum_is() {
+    let notes = |s: &Song, from: f64| -> Vec<(f64, f64, f32)> {
+        (s.music.events.iter())
+            .filter(|e| (from..from + 2.0).contains(&e.at.to_f64()))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => {
+                    Some((4.0 * (e.at.to_f64() - from), 4.0 * e.len.to_f64(), pitch))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let s = played(
+        "1",
+        "(section 2 full (lead (loop theme)))
+         (section 2 full (lead (loop singing)))
+         (section 2 full (rewrite singing (cut-half 1 (roll 2 1 0))) (lead (loop singing)))",
+    );
+    assert_eq!(notes(&s, 0.0), notes(&s, 2.0));
+    let pitches: Vec<f32> = notes(&s, 4.0).iter().map(|n| n.2).collect();
+    assert_eq!(pitches, [60.0, 62.0, 64.0, 64.0, 65.0, 65.0, 67.0]);
+}
+
+#[test]
+fn two_tapes_take_turns_by_two_bars() {
+    let s = played(
+        "1",
+        "(section 8 full (rewrite break (let-in rush 1) (let-in rush 2))
+           (drums (by-turns first-break break)))",
+    );
+    let on = |bar: i64| -> std::collections::BTreeSet<String> {
+        (s.music.events.iter())
+            .filter(|e| e.at.to_f64() >= bar as f64 + 0.5 && e.at.to_f64() < bar as f64 + 1.0)
+            .filter_map(|e| match &e.what {
+                What::Read(r) => Some(r.reel.name.to_string()),
+                _ => None,
+            })
+            .collect()
+    };
+    for bar in 0..8 {
+        assert_eq!(on(bar) == on(0), bar / 2 % 2 == 0, "bar {}", bar + 1);
+    }
+}
+
+// ---- The world about one break ----
+
+/// A song of it: what the radio would play, and its music.
+fn mashcore(n: u64) -> (Piece, Song) {
+    let p = super::super::styled("breakcore", "mashcore", n).unwrap_or_else(|e| panic!("{e}"));
+    let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+    (p, s)
+}
+
+/// Its sections: role, heat, from and to (bars of four beats).
+fn sections(s: &Song) -> Vec<(String, f32, f64, f64)> {
+    (s.music.events.iter())
+        .filter_map(|e| match &e.what {
+            What::Section { role, heat } => {
+                let at = e.at.to_f64();
+                Some((role.to_string(), *heat, at, at + e.len.to_f64()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Which bars of what a break has become are the tape's own, uncut.
+fn whole(break_: &str) -> Vec<bool> {
+    let trees = read("t", break_).unwrap();
+    let bars = trees[0].list().unwrap().iter().skip(2);
+    bars.map(|b| b.to_string() == "(bar 1 2 3 4)").collect()
+}
+
+#[test]
+fn a_drop_starts_from_what_the_last_one_left() {
+    for n in SONGS {
+        let (p, s) = mashcore(n);
+        let became: Vec<(f64, &str, Vec<bool>)> = (p.steps.iter())
+            .filter(|s| s.said.starts_with("(rewrite break "))
+            .map(|s| (s.from, s.said.as_str(), whole(&s.wrote)))
+            .collect();
+        assert!(became.len() >= 6, "{n}: {}", became.len());
+        let mut seen = [[false; 2]; 4];
+        for (k, (from, said, bars)) in became.iter().enumerate() {
+            // Two bars of four are the tape's own, on whatever tape that is;
+            for four in bars.chunks(4) {
+                let whole = four.iter().filter(|w| **w).count();
+                assert!(whole >= 2, "{n} bar {from}: {said} leaves {whole}");
+            }
+            // and no cut is undone, but as all of them move on together or
+            // are copied.
+            let cut = |b: &[bool]| b.iter().filter(|w| !**w).count();
+            let kept = said.contains("(slowed") || k == 0 || cut(bars) >= cut(&became[k - 1].2);
+            assert!(kept, "{n} bar {from}: {said}");
+            for (i, w) in bars.iter().enumerate() {
+                seen[i % 4][usize::from(*w)] = true;
+            }
+        }
+        // No bar of it is the one that never changes.
+        assert_eq!(seen, [[true; 2]; 4], "{n}");
+        // Every edit writes something else, and few fall on one bar.
+        let mut at: std::collections::BTreeMap<i64, usize> = Default::default();
+        let mut now: std::collections::BTreeMap<&str, &str> = Default::default();
+        for s in p.steps.iter().filter(|s| s.said.starts_with("(rewrite ")) {
+            let what = s.said.split(' ').nth(1).unwrap();
+            let was = now.insert(what, &s.wrote);
+            assert_ne!(was, Some(&*s.wrote), "{n}: {}", s.said);
+            // (What scene it is now is not an edit in it.)
+            if !matches!(what, "scene" | "blitz" | "hush") {
+                *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
+            }
+        }
+        assert!(at.values().all(|k| *k <= 2), "{n}: {at:?}");
+        // The tune is cut by the same rule, goes away, and is home at last.
+        let of = |what: &str| p.versions.iter().filter(|v| v.phrase == what).count();
+        assert!(of("singing") >= 2 && of("theme") >= 3, "{n}");
+        // Something is rewritten to the end.
+        for role in ["full", "close"] {
+            let all = sections(&s);
+            let x = all.iter().rfind(|x| x.0 == role).unwrap();
+            let own = |v: &crate::vau::Version| (x.2..x.3).contains(&v.from);
+            assert!(p.versions.iter().any(own), "{n}: {role}");
+        }
+        // Nothing is said a second way in advance.
+        assert!(!p.page.contains("(phrase other-"), "{n}");
+    }
+}
+
+/// The quiet places are not one another: what is begun in each.
+#[test]
+fn no_two_quiet_places_are_alike() {
+    for n in SONGS {
+        let (p, s) = mashcore(n);
+        let mut said = std::collections::BTreeSet::new();
+        for x in sections(&s).iter().filter(|x| x.0 == "still") {
+            let own: Vec<String> = (p.beats.iter())
+                .filter(|b| (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at) && b.who != "bass")
+                .map(|b| format!("{:.2} {} {:?}", b.at - x.2, b.who, b.what))
+                .collect();
+            assert!(said.insert(own), "{n} bar {}: heard before", x.2);
+        }
+    }
+}
+
+/// In the finale's second half the drums play the first break whole, a head
+/// that runs over it from its first sixteenth on; and a tape-deck what it has
+/// become.
+#[test]
+fn the_first_break_comes_back_whole_over_what_it_has_become() {
+    for n in SONGS {
+        let (_, s) = mashcore(n);
+        let all = sections(&s);
+        let last = all.iter().rfind(|x| x.0 == "full").unwrap();
+        let strokes = |who: &str, from: f64, bars: f64| -> Vec<(i64, i64)> {
+            let own = (s.music.events.iter()).filter(|e| e.part.as_deref() == Some(who));
+            let bars = bars * s.meter.to_f64();
+            own.filter(|e| (from - 1e-9..from + bars - 1e-9).contains(&e.at.to_f64()))
+                .filter_map(|e| match &e.what {
+                    What::Read(r) => Some((((e.at.to_f64() - from) * 16.0).round() as i64, r.cue)),
+                    _ => None,
+                })
+                .collect()
+        };
+        // (Of a bar cut short the tape's last sixteenths are not heard.)
+        let kept = (16.0 * s.meter.to_f64()).round() as i64;
+        let whole: Vec<(i64, i64)> = (0..4)
+            .flat_map(|bar| (0..kept).map(move |k| (kept * bar + k, 16 * bar + k)))
+            .collect();
+        assert_eq!(strokes("drums", last.2, 4.0), whole, "{n}");
+        let became = strokes("deck", last.2, 8.0);
+        assert!(!became.is_empty(), "{n}");
+        assert_ne!(became, strokes("drums", last.2, 8.0), "{n}");
+    }
+}
+
+/// What the ten worlds are held to.
+#[test]
+fn a_song_about_one_break_keeps_what_the_others_keep() {
+    for n in SONGS {
+        let (p, s) = mashcore(n);
+        let all = sections(&s);
+        let bar = 240.0 / f64::from(s.bpm);
+        let secs = s.music.len.0.to_f64() * bar;
+        assert!((90.0..=225.0).contains(&secs), "{n}: {secs:.0} s");
+        // The finale is the hottest, and nobody waits long for a drop.
+        let hot: Vec<_> = all.iter().filter(|x| x.0 == "full").collect();
+        let last = hot.last().unwrap();
+        assert!(all.iter().all(|x| x.1 <= last.1), "{n}");
+        for w in hot.windows(2) {
+            let wait = (w[1].2 - w[0].3) * bar;
+            assert!(wait <= 32.0, "{n}: {wait:.0} s without a drop");
+        }
+        for x in &hot {
+            // It lands with a kick, on a low note.
+            let on = |b: &&Beat| (b.at - x.2).abs() < 0.04;
+            let kick = p.beats.iter().filter(on).any(|b| b.what == Sound::Kick);
+            let low = (p.beats.iter().filter(on))
+                .any(|b| matches!(b.what, Sound::Note(m) if m < 48.0 && b.who == "bass"));
+            assert!(kick && low, "{n} bar {}: {kick} {low}", x.2);
+            // Its drums play to its last bar.
+            let own = |b: &&Beat| b.who == "drums" && b.at >= x.3 - s.meter.to_f64() - 1e-6;
+            assert!(p.beats.iter().filter(own).any(|b| b.at < x.3), "{n}");
+        }
+    }
+}
+
+/// No stroke is struck so often in so little time that it is a tone, but one
+/// tuned to the key's own root (as `machine.rs` holds every world to).
+#[test]
+fn no_cut_of_the_break_buzzes() {
+    for n in SONGS {
+        let (_, s) = mashcore(n);
+        let root = 41.2034 * 2f64.powf(f64::from((s.key - 4).rem_euclid(12)) / 12.0);
+        for who in ["drums", "deck"] {
+            let reads: Vec<Event> = (s.music.events.iter())
+                .filter(|e| e.part.as_deref() == Some(who))
+                .cloned()
+                .collect();
+            let all = heads(&reads).unwrap();
+            let mut run = 0;
+            for w in all.windows(2) {
+                let ((at, len, a), (next, more, b)) = (&w[0], &w[1]);
+                let again = at.plus(*len).unwrap() == *next
+                    && a.cue == b.cue
+                    && a.reel.name == b.reel.name
+                    && a.start(*len).unwrap() == b.start(*more).unwrap();
+                let ms = more.to_f64() * 240_000.0 / f64::from(s.bpm);
+                let tuned = (0..4).any(|o| {
+                    let hz = root * 2f64.powi(o);
+                    (1200.0 * (1000.0 / ms / hz).log2()).abs() < 60.0
+                });
+                run = if again && ms < 40.0 && !tuned {
+                    run + 1
+                } else {
+                    0
+                };
+                assert!(run < 3, "{n} {who} bar {:.2}: {ms:.0} ms", at.to_f64());
+            }
+        }
+    }
+}
+
+/// No edit is without effect: each makes another text of its phrase.
+#[test]
+fn no_edit_writes_what_was_there() {
+    let (mut idle, mut edits) = (Vec::new(), 0);
+    for n in 84_000..84_040 {
+        let p = super::super::styled("breakcore", "mashcore", n).unwrap();
+        let mut now: std::collections::BTreeMap<&str, String> = Default::default();
+        for v in &p.versions {
+            edits += 1;
+            let text = read("version", &v.text).unwrap().remove(0).to_string();
+            if now.insert(&v.phrase, text.clone()) == Some(text) {
+                idle.push(format!("{n} bar {}: {}", v.from, v.said));
+            }
+        }
+    }
+    assert!(idle.is_empty(), "{} of {edits}: {idle:#?}", idle.len());
+}
+
+/// Nothing is written on the page that nobody plays or reads.
+#[test]
+fn every_phrase_of_mashcore_is_used() {
+    for n in 93_040..93_080 {
+        let page = super::super::page_as("breakcore", "mashcore", n).unwrap();
+        let words: Vec<&str> = (page.split(|c: char| c.is_whitespace() || "()".contains(c)))
+            .filter(|w| !w.is_empty())
+            .collect();
+        for w in words.windows(2).filter(|w| w[0] == "phrase") {
+            let said = words.iter().filter(|x| **x == w[1]).count();
+            assert!(said > 1, "{n}: {}", w[1]);
+        }
+    }
+}
+
+/// Nor does the break ever become again what it once was.
+#[test]
+fn a_break_is_never_what_it_has_been() {
+    let mut again = Vec::new();
+    for n in 93_040..93_080 {
+        let p = super::super::styled("breakcore", "mashcore", n).unwrap();
+        let mut been = std::collections::BTreeSet::new();
+        for v in p.versions.iter().filter(|v| v.phrase == "break") {
+            let text = read("version", &v.text).unwrap().remove(0).to_string();
+            if !been.insert(text) {
+                again.push(format!("{n} bar {}: {}", v.from, v.said));
+            }
+        }
+        assert!(been.len() >= 6, "{n}: {}", been.len());
+    }
+    assert!(again.is_empty(), "{again:#?}");
+}
+
+/// Who begins what, and when, before anyone's hands are in it.
+fn heard(page: &str) -> Vec<(f64, String)> {
+    let s = super::super::as_written("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
+    (s.music.events.iter())
+        .filter_map(|e| {
+            let what = match &e.what {
+                What::Note { pitch, .. } => pitch.to_string(),
+                What::Read(r) => format!("{} of {}", r.said(), r.reel.name),
+                _ => return None,
+            };
+            Some((e.at.to_f64(), format!("{:?} {:?} {what}", e.at, e.part)))
+        })
+        .collect()
+}
+
+/// Where that line and column (from 1) are in a page.
+fn place_of(page: &str, by: (u32, u32)) -> usize {
+    let lines = page.split_inclusive('\n').take(by.0 as usize - 1);
+    lines.map(str::len).sum::<usize>() + by.1 as usize - 1
+}
+
+/// The call that opens there, to its closing bracket.
+fn call_at(page: &str, from: usize) -> &str {
+    let mut deep = 0;
+    let len = page[from..].find(|c| {
+        deep += i32::from(c == '(') - i32::from(c == ')');
+        deep == 0
+    });
+    &page[from..=from + len.unwrap()]
+}
+
+/// A text as one line, however it was laid out.
+fn plain(text: &str) -> String {
+    read("line", text).unwrap().remove(0).to_string()
+}
+
+/// And each edit of anything that is played (a rule and a blade are not) is
+/// heard before the next one of it: with that line doing nothing, something
+/// else sounds.
+#[test]
+fn every_edit_is_heard() {
+    let mut idle = Vec::new();
+    // (One in four, one in three and one in seven eighths; one that has had all
+    // the chords there are, and one that is cut backwards.)
+    for n in [84_103, 84_105, 84_102, 93_049, 93_077] {
+        let (p, _) = mashcore(n);
+        let all = heard(&p.page);
+        for (k, v) in p.versions.iter().enumerate() {
+            if matches!(&*v.phrase, "rule" | "blade") {
+                continue;
+            }
+            let next = p.versions[k + 1..].iter().find(|o| o.phrase == v.phrase);
+            let until = next.map_or(f64::MAX, |o| o.from);
+            // (A line of a scene stands in what the scene was told to be.)
+            let place = match v.within {
+                None => place_of(&p.page, v.by),
+                Some(w) => {
+                    let from = place_of(&p.page, p.versions[w as usize].by);
+                    let told = call_at(&p.page, from);
+                    let own = (told.match_indices("(rewrite "))
+                        .find(|(i, _)| *i > 0 && plain(call_at(told, *i)) == plain(&v.said));
+                    let Some((i, _)) = own else {
+                        panic!("{n}: {} is not in {told}", v.said)
+                    };
+                    from + i
+                }
+            };
+            let len = call_at(&p.page, place).len();
+            let without = format!(
+                "{}(rewrite {} (then)){}",
+                &p.page[..place],
+                v.phrase,
+                &p.page[place + len..]
+            );
+            let within = |all: &[(f64, String)]| -> std::collections::BTreeSet<String> {
+                (all.iter())
+                    .filter(|e| (v.from..until).contains(&e.0))
+                    .map(|e| e.1.clone())
+                    .collect()
+            };
+            if within(&all) == within(&heard(&without)) {
+                idle.push(format!("{n} bar {}: {}", v.from, v.said));
+            }
+        }
+    }
+    assert!(idle.is_empty(), "{idle:#?}");
+}
+
+/// The tune is heard as it is written: its chords are written from it, and
+/// nothing in it has to move to agree with them.
+#[test]
+fn the_tune_is_heard_as_it_is_written() {
+    let sung = |page: &str| -> Vec<(f64, f32)> {
+        let s = super::super::as_written("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
+        let mut all: Vec<_> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("lead"))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some((e.at.to_f64(), pitch)),
+                _ => None,
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        all
+    };
+    let (mut notes, mut moved) = (0, 0);
+    for n in SONGS {
+        let page = super::super::page_as("breakcore", "mashcore", n).unwrap();
+        let free = (page.replace("(loop (free singing))", "(loop singing)"))
+            .replace("(loop (free theme))", "(loop theme)");
+        assert_ne!(page, free);
+        let (is, was) = (sung(&page), sung(&free));
+        assert_eq!(is.len(), was.len(), "{n}");
+        notes += is.len();
+        let other = is.iter().zip(&was).filter(|(a, b)| a != b).count();
+        if other * 20 > is.len() {
+            println!("{n}: {other} of {}", is.len());
+        }
+        moved += other;
+    }
+    println!("{moved} of {notes} notes are moved");
+    assert!(moved * 50 <= notes, "{moved} of {notes} notes are moved");
+}
+
+/// Mashcore does not wait: the gabber kick is in its first drop, twenty
+/// seconds in; it is still for eight bars twice at least, the first time before
+/// fifty, and each falls straight back into a drop; and somebody plays over the
+/// break in every drop.
+#[test]
+fn mashcore_is_impatient() {
+    let mut late = Vec::new();
+    for n in 95_100..95_140 {
+        let (p, s) = mashcore(n);
+        let bar = 240.0 / f64::from(s.bpm);
+        let all = sections(&s);
+        let in_it = |who: &str, x: &(String, f32, f64, f64)| {
+            (p.beats.iter()).any(|b| b.who == who && (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at))
+        };
+        let first = all.iter().find(|x| x.0 == "full").unwrap();
+        if first.2 * bar > 20.0 || !in_it("kick", first) {
+            late.push(format!("{n}: first drop at {:.1} s", first.2 * bar));
+        }
+        let fall: Vec<f64> = (all.windows(2))
+            .filter(|w| w[0].0 == "still" && w[1].0 == "full")
+            .filter(|w| w[0].3 - w[0].2 >= 8.0 * s.meter.to_f64() - 1e-6)
+            .map(|w| w[0].2 * bar)
+            .collect();
+        if fall.len() < 2 || fall[0] > 50.0 {
+            late.push(format!("{n}: stills at {fall:.0?} s"));
+        }
+        for x in all.iter().filter(|x| x.0 == "full") {
+            if !in_it("drums", x) || !(in_it("keys", x) || in_it("lead", x)) {
+                late.push(format!("{n} bar {}: no break, or nobody over it", x.2));
+            }
+        }
+    }
+    assert!(late.is_empty(), "{late:#?}");
+}
