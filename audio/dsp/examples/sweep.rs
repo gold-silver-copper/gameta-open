@@ -31,23 +31,25 @@ fn main() {
                 .wrapping_add(1442695040888963407);
             lo + (hi - lo) * ((seed >> 40) as f32 / (1u64 << 24) as f32)
         };
-        for _ in 0..500 {
-            let gentle = pick(1.2, 5.0);
-            let free = pick(3.0, 14.0);
+        for _ in 0..900 {
+            let gentle = pick(2.0, 7.0);
+            let free = pick(6.0, 26.0);
             let leak = pick(0.7, 2.6);
             let cylinder = pick(0.3, 1.2f32).min(1.0);
             let hard = pick(6000.0, 16000.0);
-            let soft = pick(400.0, 1800.0);
+            let soft = pick(700.0, 2400.0);
+            let late = pick(0.8, 3.5);
             let hand = if p.hand_in { pick(0.2, 0.7) } else { 0.0 };
             let q = BrassPatch {
                 lips: (p.lips.0, (gentle, free), leak),
                 cylinder,
                 breath: (soft, hard),
                 hand,
+                late,
                 ..p
             };
             let name = format!(
-                "g{gentle:.2} f{free:.1} l{leak:.2} c{cylinder:.2} h{hard:.0} s{soft:.0} hand{hand:.2}"
+                "g{gentle:.2} f{free:.1} l{leak:.2} c{cylinder:.2} h{hard:.0} s{soft:.0} hand{hand:.2} late{late:.2}"
             );
             jobs.push((who, name, q));
         }
