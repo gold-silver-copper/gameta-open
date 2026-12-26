@@ -128,7 +128,7 @@ impl Setup {
 
 /// Widths of the field a tip swings to either side, struck as hard as can be
 /// (measured, by the note), read in between on a line of its logarithm.
-const REACH: [(f32, f32); 10] = [
+const REACH: [(f32, f32); 11] = [
     (28.0, 3.8),
     (40.0, 3.5),
     (50.0, 2.4),
@@ -136,9 +136,10 @@ const REACH: [(f32, f32); 10] = [
     (65.0, 0.95),
     (71.0, 0.62),
     (76.0, 0.42),
-    (81.0, 0.22),
-    (91.0, 0.06),
-    (103.0, 0.03),
+    (81.0, 0.27),
+    (86.0, 0.19),
+    (96.0, 0.13),
+    (103.0, 0.09),
 ];
 /// Seconds the lowest mode rings to 60 dB under (measured).
 const RING: [(f32, f32); 7] = [
@@ -190,8 +191,8 @@ const LONGEST: f64 = 0.03;
 
 /// The whole instrument's loudness, and how much of the difference in
 /// loudness between the keys its voicing evens out.
-const GAIN: f64 = 0.16;
-const EVEN: f64 = 0.85;
+const GAIN: f64 = 0.12;
+const EVEN: f64 = 0.7;
 /// The preamplifier's push as it stands: a full chord is hardly bent.
 const PUSH: f32 = 0.35;
 /// How loud a chord is where it meets the bend (squared).
@@ -304,8 +305,10 @@ impl Tremolo {
 /// One mode of a tine, as its tip moves.
 #[derive(Clone, Copy, Debug, Default)]
 struct Mode {
-    /// Radians a sample, and the seconds it rings free.
+    /// Radians a sample, metres of swing a metre a second of speed is, and
+    /// the seconds it rings free.
     turn: f64,
+    wide: f64,
     ring: f64,
     /// The turn and shrink a sample, now.
     c: f64,
@@ -330,12 +333,8 @@ impl Mode {
     }
 
     /// Its swing (m) from its state.
-    fn swing(&self, rate: f64) -> f64 {
-        if self.turn > 0.0 {
-            self.im / (self.turn * rate)
-        } else {
-            0.0
-        }
+    fn swing(&self) -> f64 {
+        self.im * self.wide
     }
 
     fn energy(&self) -> f64 {
@@ -692,7 +691,7 @@ impl Key {
         ];
         let mut modes = [Mode::default(); MODES];
         for ((m, ratio), ring) in modes.iter_mut().zip(ratios).zip(rings) {
-            (m.turn, m.ring) = (TAU * hz * ratio / rate, ring);
+            (m.turn, m.wide, m.ring) = (TAU * hz * ratio / rate, 1.0 / (TAU * hz * ratio), ring);
         }
         let mut key = Key {
             modes,
@@ -830,7 +829,7 @@ impl Key {
         let on = contact * speed.max(0.03).powf(-(POWER - 1.0) / (POWER + 1.0));
         self.hammer = Hammer {
             on: true,
-            y: self.under(rate),
+            y: self.under(),
             u: speed,
             stiff,
             steps: (32.0 / (on * rate).max(1e-3)).ceil().clamp(1.0, 48.0) as u32,
@@ -839,13 +838,13 @@ impl Key {
     }
 
     /// Where the tine is under the hammer (m).
-    fn under(&self, rate: f64) -> f64 {
-        self.modes.iter().map(|m| m.at * m.swing(rate)).sum()
+    fn under(&self) -> f64 {
+        self.modes.iter().map(|m| m.at * m.swing()).sum()
     }
 
     /// The hammer on the tine for one sample.
     fn strike(&mut self, rate: f64) {
-        let place = self.under(rate);
+        let place = self.under();
         let speed: f64 = self.modes.iter().map(|m| m.at * m.re).sum();
         // (How much the tine itself gives under a push within the sample.)
         let gives: f64 = self.modes.iter().map(|m| m.at * m.at).sum::<f64>() / self.weight;
@@ -885,7 +884,7 @@ impl Key {
             self.strike(rate);
         }
         self.turns();
-        let tip: f64 = self.modes.iter().map(|m| m.swing(rate)).sum();
+        let tip: f64 = self.modes.iter().map(|m| m.swing()).sum();
         // What the coil gives: how fast the field changes, a radian of the
         // note, its slow drift taken out.
         let flux = field(self.wide * close * tip - rest) - field(rest);
