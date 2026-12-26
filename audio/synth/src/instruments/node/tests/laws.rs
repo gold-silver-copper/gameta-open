@@ -622,7 +622,7 @@ fn rows_laws<F: Listed>(rows: impl IntoIterator<Item = (F, String)>) {
                 .collect();
             reads_as_declared(&row, &hits, &name, &|port| asked.contains(port));
         }
-        let moved = voices_laws(row, &name);
+        let moved = voices_laws(row.clone(), &name);
         for p in F::PORTS {
             if p.scope == Scope::Node && kit {
                 continue;
