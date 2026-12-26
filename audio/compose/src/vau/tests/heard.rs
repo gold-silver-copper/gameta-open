@@ -741,3 +741,42 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+#[test]
+fn bq_home() {
+    let with_bass = |h: &Heard, s: &Scene| { let mut all = h.sung(s); all.push(("bass".to_owned(), h.line(s, "bass", 99.0)));
+        for x in &mut all { x.1 = h.line(s, &x.0, 99.0); } all };
+    // Of a tune's notes how many one voice says, from any quarter of the scene on, moved by any interval (a mode's half step aside).
+    let said = |tune: &Tune, all: &[(String, Tune)]| -> (f64, String) {
+        let mut best = (0.0, String::new());
+        for (who, l) in all { for by in (0..=l.last().map_or(0, |x| x.0)).step_by(24) { for up in 0..12 { for pace in [1, 2] {
+            let k = tune.iter().filter(|a| l.iter().any(|b| (a.0 * pace + by - b.0).abs() <= 1 && { let d = (a.1 + up - b.1).rem_euclid(12); d == 0 })).count();
+            let x = k as f64 / tune.len().max(1) as f64;
+            if x > best.0 { best = (x, format!("{who}+{up}")); } } } } }
+        best };
+    let mut out = Vec::new();
+    let mut before: Option<Tune> = None;
+    for n in 0..200 {
+        let h = Heard::of("baroque", n);
+        let style = super::super::style("baroque", n).unwrap();
+        let first = if style == "fugue" { with_bass(&h, &h.scenes[0]).into_iter().find(|x| x.1.len() > 4).map(|x| x.1) } else {
+            h.scenes.iter().find(|s| s.role == "full").and_then(|s| h.sung(s).into_iter().find(|x| x.0 == "violins").map(|x| x.1)) }.unwrap_or_default();
+        // (Its first two bars: what a pair of bars in sequence or a piece still says.)
+        let head: Tune = first.iter().filter(|x| x.0 < 96).copied().collect();
+        let [as_first, says, of] = says_its_tune(&h);
+        let law = tune_of(&h);
+        let mut row = Vec::new(); let mut chance = Vec::new();
+        for s in h.scenes.iter().filter(|s| s.role == "full") {
+            let all = with_bass(&h, s);
+            let (whole, who) = said(&first, &all);
+            let (bar, by) = said(&head, &all);
+            let same = law.as_ref().map_or(0.0, |(_, t)| h.sung(s).iter().map(|(_, l)| moved_likeness(&h, t, l)).fold(0.0, f64::max));
+            row.push(format!("{whole:.2}/{who}/{bar:.2}/{by}/{same:.2}"));
+            if let Some(b) = &before { chance.push(format!("{:.2}", said(b, &all).0)); }
+        }
+        let theirs = law.as_ref().map_or(0.0, |(_, t)| said(&first, &[("law".to_owned(), t.clone())]).0);
+        out.push(format!("TUNE {n} {style} law {as_first} {says} {of} its {} {theirs:.2} big {} chance {}", law.map_or(String::new(), |x| x.0), row.join(","), chance.join(",")));
+        before = Some(first);
+    }
+    panic!("HOME\n{}", out.join("\n"));
+}
