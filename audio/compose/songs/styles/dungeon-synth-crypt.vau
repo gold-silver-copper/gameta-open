@@ -28,20 +28,6 @@
 ; One note of each bar, held as long as the bar is.
 (op as-tenor (m) here
   (item-by-item (vau (b k all) there '(tune (,(called (nth b (long-note b 1 1))) 4))) (source m here)))
-; Its chords, one a bar for eight bars of it or twice its four, written from it as `harmonised` writes them, but the
-; first is looked for from `turn` on too, and home is passed over where that is
-; odd: half the songs set out from somewhere else.
-(op chorded ('what turn m) here
-  (let sung (source what here))
-  (let long-of (vau (k) there (long-in (source (nth sung k) here))))
-  (let c1 (fit-but (long-of 1) turn 1 (mod turn 2) (mod turn 2)))
-  (let c2 (fit-but (long-of 2) (* 2 turn) 1 c1 c1))
-  (let c3 (fit-but (long-of 3) (* 3 turn) 1 c2 c2))
-  (let c4 (fit-but (long-of 4) (mod turn 3) 1 c1 c2))
-  (let c5 (fit-but (long-of 5) (+ 1 turn) 1 c4 c1))
-  (let c6 (fit-but (long-of 6) (* 5 turn) 1 c5 c2))
-  (let c7 (fit-but (long-of 7) (+ 2 turn) 1 c6 c3))
-  '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but (long-of 8) (+ 1 (mod turn 2)) 1 c4 1) 1)))
 ; ---- What is done to the bell ----
 ; It strikes once for the first verse, and once more for each after it.
 (op counted (m) here
@@ -78,7 +64,8 @@
   (let lead-is (ds-leading (hire 'viola 'oboe 'violin 'horn 'ney 'bansuri 'clarinet) 'ney tonic -4 9))
   (let second-is (ds-able (hire 'cello 'trombone 'viola 'horn) (if (is lead-is 'horn) 'cello 'horn) tonic -11 19))
   (let bass-is (hire 'double-bass 'tuba 'cello))
-  (let monks-are (hire 'monks 'dark-pads 'monks 'dark-choir))
+  (let monks-are (ds-able (hire 'monks 'dark-pads 'trombone 'pipe-pad 'dark-pads) 'dark-pads (- tonic 12) 0 19))
+  (let bass-too (pick 1 1 0 1))
   (let bell-is (ds-able (hire 'temple-bell 'bell 'gong 'bowl) 'temple-bell (- tonic 12) 0 11))
   (let harp-is (hire 'harpsichord 'oud 'kanun 'grand 'harpsichord 'epiano))
   (let organ-line '(organ (loop ,(pick '(low way) 'way '(low way)))))
@@ -124,7 +111,7 @@
   (let one-more (vau (nth-one) there '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room nth-one '(l)) room)))
   (let upside-down (vau (nth-one) there '(l
     (rewrite theme (back-to motif) mirrored)
-    (rewrite way (chorded theme ,other-turn))
+    (rewrite way (harmonised-in-triads theme ,other-turn))
     (rewrite toll counted)
     ,(next-room nth-one '(l (cooler 0.05) ,@(pick '(l) '(l (joined-by (breath 1))) '(l))))
     room
@@ -133,17 +120,17 @@
     ; crypt: a chant on few notes, and a bell that counts its verses
     (use "forms")
     (use "dungeon-synth-crypt")
-    (phrase way ,(eval '(chorded ,chant ,turn 0) here))
+    (phrase way ,(eval '(harmonised-in-triads ,chant ,turn 0) here))
     (phrase motif ,chant)
     (phrase theme motif)
     (phrase shadow motif)
     (phrase toll (join "X-------" "--------" "--------" "--------" "--------" "--------" "--------" "--------"))
     (phrase figure ,(pick '(arp 1 way) '(arp 2 way) '(arp 1 way) '(arp 3/2 way)))
-    (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^1 1) (^5 3)))
-                         ,@(pick '(n (^5 4)) '(n (^3 4)) '(n (^1 4)) '(n (^5 2) (^3 2)) '(n (^3 1) (^1 3)))))
+    ,@(if bass-too '(l (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^1 1) (^5 3)))
+                         ,@(pick '(n (^5 4)) '(n (^3 4)) '(n (^1 4)) '(n (^5 2) (^3 2)) '(n (^3 1) (^1 3)))))) '(l))
     (phrase room (section ,(if long-room 8 4) still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line))
     (phrase vault
-      (section 8 full ,(warmth 0.8) (over way) ,organ-line ,bass-line ,(by-lead '(free theme)) ,bell-line ,vault-guest
+      (section 8 full ,(warmth 0.8) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)) ,bell-line ,vault-guest
         (at 5 (rewrite theme wheeled))))
     (song ,(a-name)
       (style ,style)
@@ -166,18 +153,18 @@
         '(section 4 open ,(warmth 0.24) (over way) ,bell-line ,organ-line)
         '(section 4 open ,(warmth 0.22) (over way) ,(from-far (singer 2)))
         '(section 4 open ,(warmth 0.29) (over way) ,organ-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (breath 1))))
-        '(section 4 open ,(warmth 0.69) (over way) ,organ-line ,bass-line ,(by-lead '(free theme)))
+        '(section 4 open ,(warmth 0.69) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)))
         '(section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks)))))
       room
       ,@(if deep-first (upside-down 2) (if second-verse (one-more 2) '(l)))
       ; The vault, and the chant a note further round, twice.
-      ,@(if deep-first '(l (rewrite theme (back-to motif) wheeled) (rewrite way (chorded theme ,turn))) '(l (rewrite theme wheeled)))
+      ,@(if deep-first '(l (rewrite theme (back-to motif) wheeled) (rewrite way (harmonised-in-triads theme ,turn))) '(l (rewrite theme wheeled)))
       (rewrite toll counted)
       vault
       ,@(if deep-first (one-more (if deeper 4 3)) (upside-down (if second-verse 3 2)))
       ; Home, everyone there, and against itself.
       (rewrite theme (back-to motif))
-      (rewrite way ,@(if deep-first '(l) '(l (chorded theme ,turn))) brought-home)
+      (rewrite way ,@(if deep-first '(l) '(l (harmonised-in-triads theme ,turn))) brought-home)
       (rewrite toll counted)
       (rewrite shadow ,(nth voices-of voice))
       (rewrite vault the-finale (left-by at) (joined-by ,last-guest) (joined-by (enters 5 ,beside-it)))
@@ -187,4 +174,4 @@
         '(l (rewrite toll as-written) (section 8 close ,(warmth 0.3) (over way) ,bell-line ,(from-far monks-line) ,(leaving (from-far (singer 2)))))
         '(l (section 8 close ,(warmth 0.27) (over way) ,(leaving organ-line) ,(leaving (singer 1))))
         '(l (rewrite toll as-written) (section 8 close ,(warmth 0.33) (over way) ,bell-line ,(leaving harp-line) ,(from-far (singer 2))))
-        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.68) (over way) ,(leaving organ-line) ,(leaving bass-line) ,bell-line ,(leaving (by-lead '(free theme)))))))))
+        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.68) (over way) ,(leaving organ-line) ,@(if bass-too '(l ,(leaving bass-line)) '(l)) ,bell-line ,(leaving (by-lead '(free theme)))))))))
