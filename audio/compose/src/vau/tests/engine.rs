@@ -68,22 +68,9 @@ fn unsound(what: &str, x: &[f32], quietest: f32) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the engine takes a page's song and what it plays is sound.
-fn goes_all_the_way(page: &str) -> Result<(), String> {
-    let (song, _) = told("page", page, shelf, false).map_err(|f| f.to_string())?;
-    let score = |s: &Song| play::score(s).map(|s| s.0).map_err(|e| e.0);
-    let start = played(&score(&song)?, 4.0)?;
-    unsound("its first four bars", &start, 0.003)?;
-    // (Four bars of its hottest scene, a song of their own; the second is
-    // heard, once all is under way.)
-    let hottest = (song.music.events.iter())
-        .filter_map(|e| match e.what {
-            What::Section { heat, .. } => Some((heat, e.at, e.len)),
-            _ => None,
-        })
-        .max_by(|a, b| a.0.total_cmp(&b.0));
-    let (_, from, len) = hottest.ok_or("no scene in it")?;
-    let to = from.plus(len.min(Q::bars(4))).map_err(|e| e.0)?;
+/// Some bars of a song as a song of their own.
+fn cut(song: &Song, from: Q, bars: Q) -> Result<Score, String> {
+    let to = from.plus(bars).map_err(|e| e.0)?;
     let mut few = song.clone();
     few.music = few.music.slice(from, to).map_err(|e| e.0)?;
     few.tether_rides = None;
@@ -100,16 +87,42 @@ fn goes_all_the_way(page: &str) -> Result<(), String> {
             e.len = long.0;
         }
     }
-    let few = score(&few)?;
-    let bar = 2 * frame(1.0, few.chart.bpm.get(), RATE as f32);
-    let x = played(&few, 2.0)?;
-    let second = x.get(bar..).unwrap_or(&[]);
-    let what = format!("bar {} of its hottest scene", from.to_f64() + 2.0);
-    unsound(&what, second, 0.03)
+    play::score(&few).map(|s| s.0).map_err(|e| e.0)
 }
 
-/// The first songs of every style there is.
-fn some_of_every_style() -> Vec<(&'static str, String, u64)> {
+/// Whether the engine takes a page's song and what it plays is sound: where
+/// it begins, and four bars of its hottest scene. `whole`: all of the song is
+/// made ready first, as the app does; else no more than those bars (what is on
+/// tape in all of a song takes the longest by far).
+fn goes_all_the_way(page: &str, whole: bool) -> Result<(), String> {
+    let (song, _) = told("page", page, shelf, false).map_err(|f| f.to_string())?;
+    let scenes: Vec<(f32, Q, Q)> = (song.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Section { heat, .. } => Some((heat, e.at, e.len)),
+            _ => None,
+        })
+        .collect();
+    let four = |long: Q| long.min(Q::bars(4));
+    let first = scenes.iter().min_by_key(|s| s.1).ok_or("no scene in it")?;
+    let start = if whole {
+        play::score(&song).map_err(|e| e.0)?.0
+    } else {
+        cut(&song, Q::ZERO, four(first.2))?
+    };
+    let bars = four(first.2).to_f64();
+    unsound("its first bars", &played(&start, bars)?, 0.003)?;
+    // (The second bar of the hottest, once all is under way.)
+    let hottest = scenes.iter().max_by(|a, b| a.0.total_cmp(&b.0));
+    let (_, from, long) = *hottest.ok_or("no scene in it")?;
+    let few = cut(&song, from, four(long))?;
+    let bar = 2 * frame(1.0, few.chart.bpm.get(), RATE as f32);
+    let x = played(&few, 2.0)?;
+    let what = format!("bar {} of its hottest scene", from.to_f64() + 2.0);
+    unsound(&what, x.get(bar..).unwrap_or(&[]), 0.03)
+}
+
+/// The first songs of every style there is, the first of each to go whole.
+fn some_of_every_style() -> Vec<(&'static str, String, u64, bool)> {
     let mut all = Vec::new();
     for genre in GENRES {
         // (A style is whatever its songs say they are.)
@@ -119,7 +132,7 @@ fn some_of_every_style() -> Vec<(&'static str, String, u64)> {
             let have = styles.entry(said.clone()).or_default();
             if *have < EACH {
                 *have += 1;
-                all.push((genre, said, n));
+                all.push((genre, said, n, *have == 1));
             }
         }
     }
@@ -135,8 +148,8 @@ fn part(k: usize) {
     let mine: Vec<_> = all.iter().skip(k).step_by(PARTS).collect();
     assert!(!mine.is_empty());
     let wrong: Vec<String> = (mine.iter())
-        .filter_map(|(genre, style, n)| {
-            let went = page(genre, *n).and_then(|p| goes_all_the_way(&p));
+        .filter_map(|(genre, style, n, whole)| {
+            let went = page(genre, *n).and_then(|p| goes_all_the_way(&p, *whole));
             went.err().map(|why| format!("{genre} {style} {n}: {why}"))
         })
         .collect();
@@ -177,15 +190,18 @@ fn a_song_the_engine_refuses_or_nobody_hears_is_caught() {
         )
     };
     let band = "(lead (loop (tune (5 2) (3 2)))) (drums (loop (grid (kick \"X---\"))))";
-    assert_eq!(goes_all_the_way(&page("2.4 2", band)), Ok(()));
     // (Its score is made without a word: only the engine says no.)
     let large = page("2.4 2.2", band);
     assert!(score("t", &large, shelf).is_ok());
-    let why = goes_all_the_way(&large).unwrap_err();
-    assert!(why.contains("SIZE"), "{why}");
-    // And a hottest scene in which nobody plays.
-    let why = goes_all_the_way(&page("2.4 1", "(lead (rest 32))")).unwrap_err();
-    assert!(why.contains("silent"), "{why}");
+    for whole in [true, false] {
+        assert_eq!(goes_all_the_way(&page("2.4 2", band), whole), Ok(()));
+        let why = goes_all_the_way(&large, whole).unwrap_err();
+        assert!(why.contains("SIZE"), "{why}");
+        // And a hottest scene in which nobody plays.
+        let empty = page("2.4 1", "(lead (rest 32))");
+        let why = goes_all_the_way(&empty, whole).unwrap_err();
+        assert!(why.contains("silent"), "{why}");
+    }
     assert!(unsound("x", &[0.1, f32::NAN], 0.0).is_err());
     assert!(unsound("x", &[0.1, 1.5], 0.0).is_err());
 }
