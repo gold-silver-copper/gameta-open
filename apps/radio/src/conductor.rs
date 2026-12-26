@@ -56,7 +56,7 @@ impl Turns {
             self.most.push_back((now, left));
             let most = self.most.front().map_or(left, |m| m.1);
             // (With nothing left no moment is better than another.)
-            (!left.is_zero() && left >= ENOUGH.min(most * 9 / 10))
+            (!left.is_zero() && left >= ENOUGH)
                 || self.last.is_none_or(|last| since(last) >= STARVED)
         });
         if may {
@@ -172,7 +172,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             // Give it a turn between scoring and lowering. Native writers
             // block on their own channel and never block the conductor.
             const TURN: Duration = Duration::from_millis(16);
-            if !turns.may(timed.ahead.left(), Instant::now()) {
+            if !turns.may(None, Instant::now()) {
                 return Some(SOON);
             }
             let (job, began, plan) = if let Some(pending) = pending.take() {
