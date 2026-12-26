@@ -302,3 +302,48 @@
   (let flight (if (= k flight-at) 'first (if (is kind 'finale) 'again 'none)))
   '(sections ,(scene-section kind how secs now-on bpm meter (< 0.12 climb) flight)
      ,@(scene-walk all (+ k 1) later-on bpm meter now-bridged flight-at)))
+; ---- Songs that write themselves ----
+; A form's scenes as the parts they are played in: a drop is twice eight bars,
+; `lands` and `leaves` (or eight, `at-once`), a finale `against` and `whole`;
+; what else there is, one of 4, 8 or 16. The air after a bridge is `bones`.
+(op scene-parts (all bar-secs eights) here
+  (item-by-item (vau (one k n) there
+    (let kind (nth one 1))
+    (let long (/ (eval (nth one 3) there) bar-secs))
+    (if (is kind 'finale) '(several (s finale against 8) (s finale whole 8))
+    (if (+ (is kind 'switch) (is kind 'assault))
+      (if (< long 12) '(s ,kind at-once 8) '(several (s ,kind lands 8) (s ,kind leaves 8)))
+      '(s ,kind ,(if (is kind 'relief) (if (scene-has all 0 k 'bridge) 'bones 'air) (nth one 2))
+          ,(scene-long kind long eights))))) all))
+(op scene-long (kind long eights) here
+  (if (is kind 'close) 8
+  (if (is kind 'build) (if eights 8 4)
+  (if (+ (is kind 'ride) (is kind 'bridge)) (if (< long 12) 8 16)
+    (if (* (< long 6) (- 1 eights)) 4 8)))))
+; How many there have been of a kind, part `k` among them; and of drops.
+(op scene-nth (parts k kind) here
+  (if (< k 1) 0 (+ (is (nth (nth parts k) 1) kind) (scene-nth parts (- k 1) kind))))
+(op scene-hard (one) here (* (- 1 (is (nth one 2) 'leaves)) (+ (is (nth one 1) 'switch) (is (nth one 1) 'assault))))
+(op scene-hards (parts k) here (if (< k 1) 0 (+ (scene-hard (nth parts k)) (scene-hards parts (- k 1)))))
+(op scene-hot (one) here (+ (is (nth one 1) 'switch) (is (nth one 1) 'assault) (is (nth one 1) 'finale)))
+; Each drop hotter than the last, a build hotter than the ride before it, the
+; finale hottest, and the end cool.
+(op scene-warmth (kind how d) here
+  (if (+ (is kind 'switch) (is kind 'assault)) (/ (+ 76 (* 3 d) (if (is how 'leaves) 2 0) (pick 0 1)) 100)
+  (if (is kind 'finale) (if (is how 'against) 0.95 0.99)
+    (+ (if (is kind 'ride) 0.52 (if (is kind 'build) 0.62 (if (is kind 'close) 0.35 (scene-heat kind how))))
+       (/ (pick -4 -3 -2 -1 1 2 3 4) 100)))))
+; The sections: a world says who plays what, `(lines kind how)`, and what is
+; rewritten there, `(edits kind how d n)`: in the `d`th drop or after it, the
+; `n`th scene of its kind.
+(op scene-sections (parts lines-of edits-of) here
+  '(sections ,@(each k (count parts) (scene-written parts k lines-of edits-of))))
+(op scene-written (parts k lines-of edits-of) here
+  (let one (nth parts k))
+  (let kind (nth one 1))
+  (let how (nth one 2))
+  (let d (scene-hards parts k))
+  (let lines (lines-of kind how))
+  (let lands (if (= k (count parts)) 0 (* (- 1 (scene-hot one)) (scene-hot (nth parts (+ k 1))))))
+  '(section ,(nth one 3) ,(scene-role kind how) ,(scene-warmth kind how d) (over way)
+     ,@(edits-of kind how d (scene-nth parts k kind)) ,@(scene-edge lands lines) ,@lines))

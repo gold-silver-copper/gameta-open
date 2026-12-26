@@ -1,4 +1,13 @@
-; Mashcore: angular interrupting organ or square figures, impatient.
+; Mashcore: an angular tune over one break, and both are cut in their text.
+; The break is a phrase, and every drop starts from what the last one left of
+; it: its cuts move a bar further on, so that no bar of it is the one that never
+; changes, and a rule and a blade cut it again. The tune is cut by the same
+; rule; it goes away over the bridge, is its bones in the air after that, and
+; comes home. At the end the first break is back whole, by turns with what it
+; has become and then under it. The feet, the air and the fills are made of the
+; one beat, the chords of the one tune.
+(use "rewriting")
+(use "splicing")
 
 (op a-tempo () here (between 198 215))
 
@@ -7,15 +16,15 @@
 (op a-key () here
   '(key ,(pick 'e 'f 'f# 'bb 'b 'c# 'd) ,(pick 'harmonic 'hijaz 'locrian 'phrygian)))
 
-(op mashcore-jagged-pat () here
+; (There is a low note on the first beat: a drop lands on it.)
+(op mashcore-bass-pat () here
   (pick "X.x..X..x.X..x.."
         "X..x.X...x.X.x.."
         "X.x...X.x..X..x."
-        "..X.x..X..x.X..."
+        "X.X.x..X..x.X..."
         "X.X...x..X..x.x."
-        "x..X.x..x..X.x.."
-        (euclid (pick 5 6 7) 16 (pick 0 1 2 3))
-        (cells (pick 30 90 110) 16 1 (between 1 4000))))
+        "X..X.x..x..X.x.."
+        (euclid (pick 5 6 7) 16 0)))
 
 (op mashcore-organ-pat () here
   (pick "X.x..X..x.X..x.."
@@ -26,180 +35,210 @@
         "x.x..X..x.x..X.."
         (euclid (pick 5 7 9) 16 (pick 0 1 3))))
 
+; A bar of the feet, clear of the snare, and always one on the first beat: the
+; tape's first stroke is what a drop lands on.
+(op mashcore-feet () here
+  (join "X-" (pick "x-" "-x" "--") "-" (pick "-x-" "--x" "x--" "-X-")
+        (pick "x-x-" "--x-" "-x--" "x--x" "--xX") "-" (pick "-x-" "--x" "---" "x-X")))
 (op mashcore-break () here
   '(grid
-    (kick ,(kicks (pick 4 5 6) 'back))
+    (kick ,(join (mashcore-feet) "|" (mashcore-feet)))
     (snare ,(snares 'back))
     (clap ,(pick "----X-------X---|----X-----x-X-x-" "----X-----X-----|----X-------X-X-" "----X-------X-x-|----X---x---X---"))
     (china ,(pick "X-------X---x---|X-------X-----x-" "X-------X-------" "X-----x-X-------"))))
 
-(op mashcore-slam () here
-  '(grid
-    (kick ,(kicks (pick 4 5 6) 'half))
-    (snare ,(snares 'half))
-    (tom2 ,(pick "----------x-xx--|------x---x-x---" "----x-x-------xx" "--------x-x---xx"))
-    (crash ,(pick "X-------X-------" "X---X---X---X---" "X-----X-----X---"))))
-
-; Angular impatient figure: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
-; Every 4-beat bar finishes on a note starting at beat <= 2 so 7/8 and 3/4 fitting preserve all cells.
+; An angular, impatient figure, eight bars.
 (op mashcore-theme () here
-  (let a (pick '(notes (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 2)
-                       (5 1/2 short) (4 1/2 short) (3 1) (4 2))
-               '(notes (5 1/2 short) (4 1/2 short) (3 1) (4 2)
-                       (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 1/2 short) (3 2))
-               '(notes (1 1) (2 1/2 short) (1 1/2 short) (2 2)
-                       (3 1/2 short) (4 1/2 short) (3 1) (4 2))
-               '(notes (4 1/2 short) (3 1) (4 1/2 short) (5 2)
-                       (4 1) (3 1/2 short) (4 1/2 short) (5 2))
-               '(notes (5 1/2 short) (6 1/2 short) (5 1/2 short) (4 1/2 short) (3 2)
-                       (4 1) (5 1) (4 2))))
+  (let a (pick '(two (tune (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 2))
+                    (tune (5 1/2 short) (4 1/2 short) (3 1) (4 2)))
+               '(two (tune (5 1/2 short) (4 1/2 short) (3 1) (4 2))
+                    (tune (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 1/2 short) (3 2)))
+               '(two (tune (1 1) (2 1/2 short) (1 1/2 short) (2 2))
+                    (tune (3 1/2 short) (4 1/2 short) (3 1) (4 2)))
+               '(two (tune (4 1/2 short) (3 1) (4 1/2 short) (5 2))
+                    (tune (4 1) (3 1/2 short) (4 1/2 short) (5 2)))
+               '(two (tune (5 1/2 short) (6 1/2 short) (5 1/2 short) (4 1/2 short) (3 2))
+                    (tune (4 1) (5 1) (4 2)))))
   (let mid (pick 3 4 5))
-  (let b (pick '(notes (3 1/2 short) (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 2)
-                       (4 1/2 short) (5 1/2 short) (4 1) (,mid 2))
-               '(notes (4 1) (5 1/2 short) (4 1/2 short) (3 2)
-                       (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (,mid 2))
-               '(notes (5 1/2 short) (4 1) (3 1/2 short) (4 2)
-                       (5 1) (4 1) (,mid 2))
-               '(notes (3 1/2 short) (4 1/2 short) (3 1) (4 2)
-                       (5 1/2 short) (4 1/2 short) (3 1) (,mid 2))))
+  (let b (pick '(two (tune (3 1/2 short) (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 2))
+                    (tune (4 1/2 short) (5 1/2 short) (4 1) (,mid 2)))
+               '(two (tune (4 1) (5 1/2 short) (4 1/2 short) (3 2))
+                    (tune (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (,mid 2)))
+               '(two (tune (5 1/2 short) (4 1) (3 1/2 short) (4 2))
+                    (tune (5 1) (4 1) (,mid 2)))
+               '(two (tune (3 1/2 short) (4 1/2 short) (3 1) (4 2))
+                    (tune (5 1/2 short) (4 1/2 short) (3 1) (,mid 2)))))
   (let end (pick 1 3 5))
-  (let c (pick '(notes (4 1/2 short) (5 1/2 short) (6 1) (8 2 hard)
-                       (6 1/2 short) (5 1/2 short) (4 1) (,end 2))
-               '(notes (5 1) (6 1/2 short) (5 1/2 short) (9 2 hard)
-                       (6 1) (5 1) (,end 2))
-               '(notes (4 1/2 short) (5 1) (6 1/2 short) (7 2 hard)
-                       (6 1/2 short) (5 1/2 short) (4 1/2 short) (5 1/2 short) (,end 2))
-               '(notes (5 1/2 short) (4 1/2 short) (6 1) (8 2 hard)
-                       (5 1) (4 1/2 short) (3 1/2 short) (,end 2))))
-  '(tune ,@a ,@b ,@a ,@c))
+  (let c (pick '(two (tune (4 1/2 short) (5 1/2 short) (6 1) (8 2 hard))
+                    (tune (6 1/2 short) (5 1/2 short) (4 1) (,end 2)))
+               '(two (tune (5 1) (6 1/2 short) (5 1/2 short) (9 2 hard))
+                    (tune (6 1) (5 1) (,end 2)))
+               '(two (tune (4 1/2 short) (5 1) (6 1/2 short) (7 2 hard))
+                    (tune (6 1/2 short) (5 1/2 short) (4 1/2 short) (5 1/2 short) (,end 2)))
+               '(two (tune (5 1/2 short) (4 1/2 short) (6 1) (8 2 hard))
+                    (tune (5 1) (4 1/2 short) (3 1/2 short) (,end 2)))))
+  '(seq ,@a ,@b ,@a ,@c))
 
-; Feet and hands all over the bar.
-(op mashcore-rush-pat () here
-  '(grid
-    (kick ,(kicks (pick 7 8) 'back))
-    (snare ,(pick "X-xxX-x-X-xxX-xx" "xxx-X-xxx-x-X-x-" "X---X-x-X-x-X-xx"))
-    (china "X---x---X---x---")))
+; ---- What is done, and to what ----
+; To half a bar, of the drums or of the tune: only what moves its strokes, for
+; a cut is to be heard. (Four strokes a beat at most: at this pace more of them
+; would be a tone.)
+(op mashcore-how () here
+  (pick '(roll 4 0.85 0) 'backwards '(roll 3 1 0) '(again 1/8) '(roll 4 1 0)))
+; To a flight of stairs that has been heard plainly once.
+(op mashcore-stairs () here (pick '(stairs-climbing 2) 'stairs-falling 'stairs-doubled))
+; To the tune: a bar of it and its end; and then all of it.
+(op mashcore-turned () here
+  (pick '(then (in-bar 4 mirrored) (in-bar 8 (moved 2))) '(then (in-bar 3 (moved 2)) (in-bar 7 mirrored))
+        '(then (in-bar 2 (moved -2)) (in-bar 6 (moved 3))) '(then (in-bar 4 (moved 1)) (in-bar 5 mirrored))))
+(op mashcore-journey () here
+  (pick '(then replied (moved 2)) '(then mirrored (moved -2)) '(then turned-round (moved 3)) '(then replied turned-round) '(then (moved -3) turned-round)))
 
-(op themes () here
-  (let way (progress))
-  (let way2 (progress other))
-  (let jpat (mashcore-jagged-pat))
-  '(phrases
-    (phrase way ,way)
-    (phrase other-way ,way2)
-    (phrase theme ,(mashcore-theme))
-    (phrase other-theme ,(mashcore-theme))
-    (phrase tape (reel song-bpm 0.4 (lead theme)))
-    (phrase deep (pulse ,jpat (roots (low (low (low way))))))
-    (phrase other-deep (pulse ,jpat (roots (low (low (low other-way))))))
-    (phrase mashcore-groove (reel ,(pick 150 156 162) 0.35 ,(mashcore-break)))
-    (phrase mashcore-stomp (reel ,(pick 146 154 160) 0.45 ,(mashcore-slam)))
-    (phrase mashcore-rush (reel ,(pick 146 154 160) 0.45 ,(mashcore-rush-pat)))
-    (phrase mashcore-air (reel song-bpm 0.4 ,(some-air)))))
+; Drop `d`, its first half: it lands on the break as the last one left it, all
+; its cuts a bar on; or on a copy of it at half its speed, where there is a kick
+; of its own under it. Then the rule, which has moved on too. In its second half
+; the tune comes in, cut by the rule, the blade cuts the bars the rule did not,
+; and the other tape is let in. (Drops that are odd cut the even bars, and drops
+; that are even the odd ones.)
+(op mashcore-edits-of (stairs meter turn) here
+  (vau (kind how d n) there
+    (let odd (= (mod d 2) 1))
+    (if (is kind 'ride)
+      (if (= n 1) (if stairs '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e))
+        '(e (rewrite theme ,(mashcore-turned)) (rewrite way (chorded theme ,turn))))
+    (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
+    (if (+ (is how 'lands) (is how 'at-once))
+      '(e ,@(if (= d 1) '(e (rewrite break rule))
+              '(e (rewrite break ,(if (* (= d 2) (= meter 1) (is kind 'assault)) '(slowed 0.55) 'along))
+                  (at 3 ,(mashcore-again 'rule)) (at 3 (rewrite break rule))))
+          ,@(if (is how 'at-once)
+              '(e ,@(if (= d 1) '(e) '(e (at 5 (rewrite singing along)))) (at 5 (rewrite singing rule)) (at 7 (rewrite break blade)))
+              '(e (at 5 (rewrite deep ,(if (= d 1) '(struck-like beat) (if (= meter 1) 'fuller 'turned-round)))))))
+    (if (is how 'leaves)
+      '(e ,@(if (= d 1) '(e) '(e (rewrite singing along))) (rewrite singing rule)
+          ,@(if (= d 1) '(e) '(e (at 3 ,(mashcore-again 'blade)))) (at 3 (rewrite break blade))
+          (at 7 (rewrite break (let-in rush ,(if odd 8 7)))))
+    (if (is kind 'bridge)
+      '(e (rewrite theme ,(mashcore-journey)) (rewrite way (chorded theme ,turn)) (at 5 (rewrite organ turned-round)))
+    (if (is how 'bones) '(e (rewrite theme bare) (rewrite way (chorded theme ,turn)))
+    (if (is how 'against)
+      '(e (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn))
+          (at 3 (rewrite break ,(if stairs '(stairs-at ,(if odd 4 3) ,(mashcore-stairs)) '(cut-half ,(if odd 4 3) (roll 4 0.8 1))))))
+    (if (is how 'whole) '(e (at 5 (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
+    (if (is kind 'close) '(e (rewrite theme let-go)) '(e))))))))))))
+(op mashcore-again (what) here '(rewrite ,what (then (shifted 1) (cut-by ,(mashcore-how)))))
 
-; The tune stands a little to one side; the organ in the middle, since it may
-; be the last to play.
+; ---- Who plays what ----
+; (A drop lands without the tune and without the organ: what is new is the
+; break. The reels say who drums on them: at the end a tape-deck plays one.)
+(op mashcore-lines (kind how) here
+  (let now-is '(drums (dark 0.35 (loop break))))
+  (let sung '(lead (dark 0.45 (loop (free singing)))))
+  (let whole '(lead (dark 0.45 (loop (free theme)))))
+  (let organ-on '(keys (dark 0.45 (loop organ))))
+  (let low-end '(bass (sub-under drums (loop deep))))
+  (let four '(kick (kick-under drums four (low (low (roots way))))))
+  (let later '(l ,sung (keys (band-under drums (loop organ)))))
+  (if (is kind 'open)
+    (if (is how 'alone) '(lines ,whole (keys (far (loop organ))))
+      '(lines (drums (dark 0.6 (loop break))) (lead (loud -4 (dark 0.5 (loop (free theme))))) (keys (far (loop organ)))))
+  (if (is kind 'ride) '(lines ,now-is ,low-end ,sung ,organ-on)
+  (if (is kind 'build)
+    '(lines (drums (dark 0.35 climb)) ,low-end ,organ-on (pad (loop (pulse "X..x..X..x..X..." way))))
+  (if (is kind 'switch)
+    '(lines ,now-is ,low-end ,@(if (is how 'leaves) '(l) '(l (pad (loop way)))) ,@(if (is how 'lands) '(l) later))
+  (if (is kind 'assault)
+    '(lines ,now-is ,low-end (kick (kick-under drums gallop (low (low (roots way))))) ,@(if (is how 'lands) '(l) later))
+  (if (is kind 'relief)
+    (if (is how 'bones) '(lines (pad (loop way)) (lead (far (loop (free theme)))) (bass (loop (roots (low (low (low way)))))))
+      '(lines (drums (dark 0.35 (loop air))) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
+  (if (is kind 'bridge) '(lines ,now-is ,low-end ,whole ,organ-on)
+  (if (is how 'against)
+    '(lines (drums (dark 0.35 (by-turns first-break break))) ,four ,low-end ,whole (keys (band-under drums (loop organ))))
+  ; (Whoever held the chords sings the tune too, over everybody.)
+  (if (is how 'whole)
+    '(lines (drums (dark 0.35 (loop first-break))) (deck (dark 0.5 (only-cut break))) ,four ,low-end ,whole ,organ-on (pad (loop (high (free theme)))))
+  ; (Everybody goes as the tape runs down, and the tune is home at the end.)
+  (if (is how 'alone) '(lines (keys (leave 4 (loop organ))) (lead (leave 4 (dark 0.45 (loop (free theme))))))
+    '(lines (drums (leave 4 (scene-stops (dark 0.35 (loop first-break))))) (bass (leave 4 (loop deep)))
+       (lead (leave 4 (dark 0.45 (loop (free theme))))) (keys (leave 4 (loop organ))))))))))))))))
+
+; ---- The form ----
+; Impatient: a first drop soon, the two kinds of it by turns, a bridge, home.
+; Which comes after which, how long, and with how much air, is each song's own.
+(op mashcore-form () here
+  (let one-way (pick 'switch 'assault))
+  (let other-one (if (is one-way 'switch) 'assault 'switch))
+  (let opens '(scene open ,(pick 'cold 'cold 'alone) ,(pick 4 9)))
+  (let climbs '(scene build plain 5))
+  (let maybe-climbs (pick '(f) '(f (scene build plain 5))))
+  (let air '(scene relief plain ,(pick 4 9)))
+  (let ends '(scene close ,(pick 'tape 'tape 'alone) 9))
+  '(scenes
+    ,@(pick
+      '(f ,opens (scene ride plain ,(pick 9 18)) ,@maybe-climbs (scene ,one-way plain 18) ,air
+          (scene ride plain 9) ,@maybe-climbs (scene ,other-one plain 18) (scene bridge back ,(pick 9 18)) ,@(pick '(f) '(f (scene relief plain 9))) ,climbs)
+      '(f ,opens (scene ride plain 9) ,climbs (scene ,one-way plain ,(pick 9 18)) (scene ride plain 9)
+          (scene ,other-one plain 18) ,air ,climbs (scene ,one-way plain 9) (scene bridge back 9) ,@(pick '(f) '(f (scene relief plain 9))) ,@maybe-climbs)
+      '(f (scene open cold 4) (scene ride plain 9) (scene ,one-way plain 9) ,air ,climbs (scene ,other-one plain 18)
+          (scene ride plain ,(pick 9 18)) (scene ,one-way plain 18) (scene bridge back ,(pick 9 18)) ,climbs)
+      '(f ,opens (scene ride plain 18) (scene ,one-way plain 18) (scene bridge back 9) (scene relief plain 9) ,climbs
+          (scene ,other-one plain 18) (scene ride plain 9) ,@maybe-climbs))
+    (scene finale plain 18) ,ends))
+
 (op a-band (bpm) here
   (let side (pick 1 -1))
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -14)))
     (bass ,(hire 'long-808 '808-bass 'reese-bass) (level ,(between 4 6)) (room ,(between -24 -18)))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level 2) (room -26))
-    (deck tape-deck (level 1) (room ,(between -18 -12)) (echo -18))
+    (deck tape-deck (level 0) (room ,(between -18 -12)))
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
       (pan ,(* side 0.12)) (room -16) (echo -22))
-    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level 3)
+    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level -7)
       (pan 0) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'cello 'violin 'viola) (level ,(between -2 1)) (room -10))))
 
-; The bass hears what is done to the drums' tape, and answers each kind of cut.
-(op mashcore-sub () here '(sub-under drums (loop deep)))
-
-; Three hard jobs, three ways of drumming: a switch is another drummer, half
-; as fast; an assault a rush; the finale the first break home. In the air
-; after a drop there is hardly a drum.
-; (The tapes ran fast onto the reel and come off it bright: their top is cut.)
-(op kit (kind how) here
-  (if (is kind 'open) (if (is how 'alone) 0 '(dark 0.6 (loop mashcore-groove)))
-  (if (is kind 'close) (if (is how 'alone) 0 '(dark 0.35 (loop mashcore-groove)))
-  (if (is kind 'switch) '(dark 0.35 (loop mashcore-stomp))
-  (if (is kind 'assault) '(dark 0.35 (loop mashcore-rush))
-  (if (is kind 'relief) '(dark 0.35 (loop mashcore-air))
-  (if (is kind 'bridge) '(dark 0.35 (loop mashcore-groove))
-    '(dark 0.35 (loop mashcore-groove)))))))))
-
-; How a held line is chopped: one of several, or strokes drawn for the song.
-(op mashcore-chops () here
-  (pick "x.x.xx.x.x.x.xx." "x..x..x.x..x..x." "xx.xx.xx.xx.xx.x" "x.xx..x.x.xx..x." "..x.x.x...x.xxx."
-        "x...x.x.xx..x..." "x..xx..xx..xx.x." (join (mashcore-organ-pat) "|" (mashcore-organ-pat))))
-(op mashcore-angular () here
-  (pick '(loop (seq (take 1 theme) (take 1 (mirror theme)) (take 1 (backwards theme)) (take 1 (high theme))))
-        '(loop (pulse ,(mashcore-chops) (seq (take 2 (mirror theme)) (take 2 theme))))
-        '(loop (seq (take 1 (high theme)) (take 1 (mirror theme))))))
-
-(op mashcore-organ () here
-  (pick '(loop (pulse ,(mashcore-organ-pat) (high way)))
-        '(loop (pulse ,(mashcore-chops) (high way)))))
-
-(op plays (kind how) here
-  (if (is kind 'open)
-    (if (is how 'alone)
-      '(lines (lead (dark 0.45 ,(mashcore-angular))))
-      '(lines (lead (loud -4 (dark 0.5 ,(mashcore-angular)))) (keys (far ,(mashcore-organ)))))
-  (if (is kind 'ride)
-    '(lines (bass (loop deep)) (lead (dark 0.45 ,(mashcore-angular))) (keys (dark 0.45 ,(mashcore-organ))))
-  (if (is kind 'build)
-    '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys (dark 0.45 ,(mashcore-organ))) (pad (loop (pulse "X..x..X..x..X..." way))))
-  (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (lead (dark 0.45 (loop theme))) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
-  (if (is kind 'assault)
-    '(lines (bass ,(mashcore-sub)) (kick (kick-under drums gallop (low (low (roots way))))) (keys (band-under drums ,(mashcore-organ))))
-  (if (is kind 'relief)
-    '(lines (bass (loop (roots (low (low (low way)))))) (keys (far (loop (high way)))))
-  (if (is kind 'bridge)
-    '(lines (bass (loop deep)) (lead (dark 0.45 (loop (wander 1 theme)))) (keys (dark 0.45 ,(mashcore-organ))))
-  (if (is kind 'finale)
-    '(lines (kick (kick-under drums four (low (low (roots way))))) (bass ,(mashcore-sub)) (lead (dark 0.45 (loop theme))) (keys (dark 0.45 ,(mashcore-organ))) (pad (loop (pulse "X.x.X.x.X.x.X.x." way))))
-    (if (is how 'alone)
-      '(lines (keys (dark 0.45 ,(mashcore-organ))))
-      '(lines (bass (loop deep)) (lead (dark 0.45 ,(mashcore-angular))))))))))))))
-
-(op mashcore-cut-of (key opts) here
-  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
-  (nth opts (if (< (count opts) idx) (count opts) idx)))
-
-(op cut (kind) here
-  (if (is kind 'build) (mashcore-cut-of 11 '(ways (stutter 8) (roll 7 0.78 0) (again 1/32) (roll 8 0.82 0)))
-  (if (is kind 'assault) (mashcore-cut-of 23 '(ways (again 1/32) (gate 8 1/3) (stutter 8) backwards))
-  (if (is kind 'switch) (mashcore-cut-of 37 '(ways (stutter 8) threes backwards (again 1/16)))
-    (mashcore-cut-of 53 '(ways (again 1/32) (roll 6 0.82 0) backwards (stutter 8)))))))
-
-; Compositional form: impatient, sharp jumps.
-; Soon a first drop, and air right after it; then the other kind of drop,
-; one way or another, a bridge, and the break home.
-(op mashcore-way-in () here
-  (pick '(part (scene ride plain ,(between 8 10)))
-        '(part (scene ride plain ,(between 8 10)) (scene build plain ,(between 6 8)))
-        '(part (scene build plain ,(between 6 8)))))
-
-(op form () here
-  (let first (pick 'switch 'assault))
-  (let second (if (is first 'switch) 'assault 'switch))
-  (let back-up (pick '(part (scene build plain ,(between 6 8)))
-                     '(part (scene ride plain ,(between 8 10)))
-                     '(part (scene ride plain ,(between 8 10)) (scene build plain ,(between 6 8)))))
-  (let last-way (pick '(part (scene build plain ,(between 6 8)))
-                      '(part (scene ,(pick 'switch 'assault) plain ,(between 10 14)))
-                      '(part (scene relief plain ,(between 8 10)) (scene build plain ,(between 6 8)))
-                      '(part)))
-  '(scenes
-    (scene open ,(pick 'cold 'cold 'alone) ,(between 5 8))
-    ,@(mashcore-way-in)
-    (scene ,first plain ,(between 10 13))
-    (scene relief plain ,(between 8 10))
-    ,@back-up
-    (scene ,second plain ,(between 10 14))
-    (scene bridge ,(pick 'back 'back 'gone) ,(between 9 12))
-    ,@last-way
-    (scene finale plain ,(between 12 17))
-    (scene close ,(pick 'cut 'cut 'tape 'alone) ,(between 5 8))))
+(op whole-song () here
+  (let meter (a-meter))
+  (let bpm (a-tempo))
+  (let bar-secs (/ (* 240 meter) bpm))
+  (let the-tune (mashcore-theme))
+  (let turn (pick 0 1 2))
+  ; (Two songs in three are about a flight of stairs.)
+  (let stairs (pick 1 1 0))
+  (let plain '(b ,@(each k 8 '(bar 1 2 3 4))))
+  (let parts (scene-parts (scene-enough (mashcore-form)) bar-secs (= meter 7/8)))
+  '(page
+    (use "scene")
+    (use "editor")
+    (use "rewriting")
+    (use "splicing")
+    (phrase way ,(eval '(chorded ,the-tune ,turn 0) here))
+    (phrase motif ,the-tune)
+    (phrase theme motif)
+    (phrase singing (spliced theme ,@plain))
+    (phrase deep (pulse ,(mashcore-bass-pat) (roots (low (low (low way))))))
+    (phrase organ (pulse ,(mashcore-organ-pat) (low way)))
+    (phrase beat ,(mashcore-break))
+    (phrase first-break
+      (spliced (reel ,(pick 150 156 162) 0.35 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-X-xx" "----X-----xxx-xx" "----X--x-xx-xxxx") beat))))) ,@plain))
+    (phrase break first-break)
+    (phrase rush (reel ,(pick 146 154 160) 0.45 (drums (rushing beat))))
+    (phrase air (reel ,bpm 0.4 (airy beat)))
+    (phrase climb (closing (laps 1 1/2 1/4) break))
+    ; What cuts the break and the tune, and what cuts the bars it leaves.
+    (phrase rule (then (cut-half 2 ,(mashcore-how))))
+    (phrase blade (then (cut-half 4 ,(mashcore-how))))
+    (song ,(a-name)
+      (style ,dialect)
+      (bpm ,bpm)
+      ,(a-key)
+      (swing ,(between 50 57))
+      (seed ,(between 1 9999))
+      (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4))
+      (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
+      (meter ,meter)
+      ,(a-world)
+      ,(a-band bpm)
+      ,@(scene-sections parts mashcore-lines (mashcore-edits-of stairs meter turn)))))
