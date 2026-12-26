@@ -9,8 +9,8 @@
 
 use crate::band::Selection;
 use crate::moving;
-use crate::page::{Page, Shift};
-use crate::read::Pos;
+use crate::page::{Page, PhraseRole, RewriteSite, Shift, VersionDiff};
+use crate::read::{Class, Pos};
 use std::sync::Arc;
 use tui::crossterm::event::{
     Event, KeyCode, KeyEventKind, MouseButton, MouseEvent, MouseEventKind,
@@ -106,6 +106,10 @@ pub enum Act {
 pub enum Row {
     Line(u32),
     Shift(u32, u32),
+    /// A row of a living phrase (`phrase_idx`, `row_idx`).
+    Phrase(u32, u32),
+    /// Quiet horizontal divider between pinned phrases and the scrolling song body.
+    Rule,
 }
 
 /// How brightly a character is lit now, and in whose ink.
@@ -114,6 +118,65 @@ pub struct Glow {
     pub heat: f32,
     pub depth: u16,
     pub ink: Option<u8>,
+    /// True for the innermost active leaf expression (e.g., one sounding note
+    /// of a tune or the edit now running inside a rule).
+    pub leaf: bool,
+}
+
+/// Live state of one living phrase at the current bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PhraseState {
+    /// Active version index (`0..phrase.versions.len()`).
+    pub ver: usize,
+    /// When actively morphing into `ver`, progress `0.0..1.0`.
+    pub morph: Option<f32>,
+    /// Post-landing highlight decay `0.0..1.0` for newly rewritten tokens.
+    pub fresh: f32,
+    /// Number of rows currently occupied in the layout.
+    pub rows: u16,
+    /// Smooth vertical offset (eighths of a dot) applied to rows below this phrase.
+    pub below_dy: f32,
+    /// When this phrase is a rule applying edits right now: `(edit_idx, ink, strength)`.
+    pub active_rule_edit: Option<(usize, Option<u8>, f32)>,
+}
+
+/// Kind of cell placed during an in-place rewrite animation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MorphKind {
+    Kept(Class),
+    Added(Class),
+    Caret,
+    Gone(u8),
+}
+
+/// One visible cell of a phrase row during an in-place rewrite morph.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MorphCell {
+    pub col: u16,
+    pub ch: char,
+    pub kind: MorphKind,
+    pub nudge: [f32; 2],
+}
+
+/// One visual line of a wrapped living phrase row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct WrapLine {
+    /// Logical row index inside `pv.rows` (or `VersionDiff`).
+    pub src_row: u32,
+    /// First logical char column included on this visual line.
+    pub col_start: u16,
+    /// Exclusive end logical char column on this visual line.
+    pub col_end: u16,
+    /// Visual left indentation (spaces) on wrapped continuation lines.
+    pub indent: u16,
+}
+
+/// One active `(rewrite ...)` line being highlighted.
+#[derive(Clone, Copy, Debug)]
+struct ActiveRewrite {
+    site: RewriteSite,
+    ink: Option<u8>,
+    strength: f32,
 }
 
 /// A row of the screen, and from which column to which.
@@ -141,10 +204,28 @@ pub struct View {
     settled: bool,
     /// Seconds since laying out expanded code; absent in the folded view.
     expanded_age: Option<f32>,
+    /// Seconds since the last discrete layout change on a living page.
+    living_layout_age: f32,
+    /// Pinned top rows on a living page (empty on classic pages).
+    pinned: Vec<Row>,
+    /// Which `page.phrases` indices are currently placed in `pinned`.
+    pinned_set: Vec<bool>,
+    /// Number of rows occupied by the pinned block inside `body`.
+    pinned_h: u16,
     rows: Vec<Row>,
     active_lits: Vec<usize>,
     glow: Vec<Vec<Glow>>,
     lit: Vec<(Pos, u32, Option<u8>)>,
+    /// Live state per living phrase (`page.phrases`).
+    phrase_state: Vec<PhraseState>,
+    /// Visual wrapped lines per living phrase (`Row::Phrase(p, vrow)` indexes `phrase_wraps[p][vrow]`).
+    phrase_wraps: Vec<Vec<WrapLine>>,
+    /// Per-phrase, per-row, per-col glow for the phrase's active version.
+    phrase_glow: Vec<Vec<Vec<Glow>>>,
+    /// Sorted list of lit step characters inside living phrases `(phrase_idx, pos, ink)`.
+    phrase_lit: Vec<(u32, Pos, Option<u8>)>,
+    /// Active `(rewrite ...)` lines to highlight.
+    active_rewrites: Vec<ActiveRewrite>,
     hits: Vec<(Rect, Act)>,
     /// How far each cell of the screen last drawn is off its place, row by
     /// row, and how many columns it has.
@@ -181,10 +262,19 @@ impl View {
             scroll: 0.0,
             settled: false,
             expanded_age: None,
+            living_layout_age: 0.2,
+            pinned: Vec::new(),
+            pinned_set: Vec::new(),
+            pinned_h: 0,
             rows: Vec::new(),
             active_lits: Vec::new(),
             glow: Vec::new(),
             lit: Vec::new(),
+            phrase_state: Vec::new(),
+            phrase_wraps: Vec::new(),
+            phrase_glow: Vec::new(),
+            phrase_lit: Vec::new(),
+            active_rewrites: Vec::new(),
             hits: Vec::new(),
             pushed: (Vec::new(), 0),
             wave: (Vec::new(), 0),
@@ -202,6 +292,10 @@ impl View {
             self.page = page;
             self.player_levels.clear();
             self.settled = false;
+            self.living_layout_age = 0.2;
+            self.pinned.clear();
+            self.pinned_set.clear();
+            self.pinned_h = 0;
         }
     }
 
@@ -221,6 +315,47 @@ impl View {
 
     pub fn rows(&self) -> &[Row] {
         &self.rows
+    }
+
+    pub fn pinned(&self) -> &[Row] {
+        &self.pinned
+    }
+
+    pub fn pinned_height(&self) -> u16 {
+        self.pinned_h
+    }
+
+    pub fn phrase_state(&self, p: u32) -> Option<PhraseState> {
+        self.phrase_state.get(p as usize).copied()
+    }
+
+    pub(crate) fn phrase_wrap(&self, p: u32, vrow: u32) -> Option<WrapLine> {
+        self.phrase_wraps
+            .get(p as usize)
+            .and_then(|w| w.get(vrow as usize))
+            .copied()
+    }
+
+    pub fn phrase_glow(&self, p: u32, at: Pos) -> Glow {
+        self.phrase_glow
+            .get(p as usize)
+            .and_then(|rows| rows.get(at.line as usize))
+            .and_then(|row| row.get(at.col as usize))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn phrase_lit_at(&self, p: u32, at: Pos) -> Option<Option<u8>> {
+        let i = self
+            .phrase_lit
+            .binary_search_by_key(&(p, at), |&(pi, pos, _)| (pi, pos))
+            .ok()?;
+        self.phrase_lit.get(i).map(|&(_, _, ink)| ink)
+    }
+
+    #[cfg(test)]
+    pub fn phrase_lit_letters(&self) -> &[(u32, Pos, Option<u8>)] {
+        &self.phrase_lit
     }
 
     #[cfg(test)]
@@ -264,15 +399,29 @@ impl View {
         self.scroll.round().max(0.0) as usize
     }
 
+    /// Available text columns for wrapping living phrases inside `body`.
+    fn phrase_avail_cols(&self, body: Rect) -> usize {
+        let body_r = if body.width > 0 && body.height > 0 {
+            body
+        } else {
+            Rect::new(0, 0, LEAST[0], LEAST[1] - 4)
+        };
+        let text_x = crate::draw::margin_at(&self.page, body_r) + GUTTER;
+        usize::from(body_r.right().saturating_sub(text_x)).max(24)
+    }
+
     /// A frame's time goes by: everything that depends on the bar worked
     /// out, the scroll eased toward its place (`dt` seconds).
     pub fn listen(&mut self, dt: f32) {
+        let avail_cols = self.phrase_avail_cols(self.body);
+        self.update_phrases(avail_cols);
         self.light();
         // Inserting and collapsing many rows can replace the whole screen
         // several times per beat. Allow at most five such changes per second
         // during playback. Notes, cuts and letter highlights still run live.
         let mut dt = dt;
-        if self.unfolded {
+        let has_phrases = !self.page.phrases.is_empty();
+        if self.unfolded && !has_phrases {
             if self.settled
                 && dt > 0.0
                 && let Some(age) = self.expanded_age
@@ -287,14 +436,35 @@ impl View {
         } else {
             self.expanded_age = None;
         }
-        self.lay_rows();
-        let height = if self.body.height > 0 {
+        let body_h = if self.body.height > 0 {
             self.body.height
         } else {
             LEAST[1] - 4
         };
-        let most = (self.rows.len() as f64 - f64::from(height) * 0.75).max(0.0);
-        let target = self.target(height);
+        if has_phrases {
+            if self.settled && dt > 0.0 {
+                self.living_layout_age = (self.living_layout_age + dt).min(1.0);
+            } else {
+                self.living_layout_age = 1.0;
+            }
+            if !self.settled || dt <= 0.0 || self.living_layout_age >= 0.2 {
+                let prev_pinned = self.pinned.clone();
+                let prev_rows = self.rows.clone();
+                self.lay_pinned(body_h);
+                self.lay_rows();
+                if self.settled && (self.pinned != prev_pinned || self.rows != prev_rows) {
+                    self.living_layout_age = 0.0;
+                }
+            }
+        } else {
+            self.pinned.clear();
+            self.pinned_set.clear();
+            self.pinned_h = 0;
+            self.lay_rows();
+        }
+        let scroll_h = body_h.saturating_sub(self.pinned_h).max(1);
+        let most = self.rows.len().saturating_sub(usize::from(body_h) * 3 / 4) as f64;
+        let target = self.target(body_h, scroll_h);
         if !self.settled || dt <= 0.0 {
             self.scroll = target;
             self.settled = true;
@@ -304,9 +474,339 @@ impl View {
         }
     }
 
+    /// Updates each living phrase's active version, visual wrapped lines,
+    /// rewrite morph progress, smooth height slide offset, active
+    /// `(rewrite ...)` callouts, and active rule edit highlights.
+    fn update_phrases(&mut self, avail_cols: usize) {
+        let page = &self.page;
+        self.active_rewrites.clear();
+        if page.phrases.is_empty() {
+            self.phrase_state.clear();
+            self.phrase_wraps.clear();
+            return;
+        }
+        let bar = self.bar;
+        self.phrase_state
+            .resize(page.phrases.len(), PhraseState::default());
+        self.phrase_wraps.resize(page.phrases.len(), Vec::new());
+        let smoothstep = |x: f32| {
+            let x = x.clamp(0.0, 1.0);
+            x * x * (3.0 - 2.0 * x)
+        };
+        // First pass: per-phrase version, wrapped lines, morph progress, row count & slide offset.
+        let mut rule_hits: Vec<(usize, Option<u8>, f32, f32)> = Vec::new();
+        for (pi, phrase) in page.phrases.iter().enumerate() {
+            let mut vi = 0usize;
+            for (k, pv) in phrase.versions.iter().enumerate().skip(1) {
+                if pv.anim_start <= bar {
+                    vi = k;
+                } else {
+                    break;
+                }
+            }
+            let Some(pv) = phrase.versions.get(vi) else {
+                continue;
+            };
+            let mut wraps = wrap_rows(&pv.rows, avail_cols);
+            let morphing = vi > 0 && pv.anim_end > pv.anim_start && bar < pv.anim_end;
+            let (morph, fresh, rows, below_dy) = if morphing {
+                let t =
+                    ((bar - pv.anim_start) / (pv.anim_end - pv.anim_start)).clamp(0.0, 1.0) as f32;
+                let mut prev_i = vi - 1;
+                while prev_i > 0
+                    && phrase
+                        .versions
+                        .get(prev_i)
+                        .is_some_and(|v| (v.from - pv.from).abs() < 1e-6)
+                {
+                    prev_i -= 1;
+                }
+                let prev_wraps = phrase
+                    .versions
+                    .get(prev_i)
+                    .map(|v| wrap_rows(&v.rows, avail_cols))
+                    .unwrap_or_default();
+                let old_h = prev_wraps.len() as u16;
+                let new_h = wraps.len() as u16;
+                if old_h > new_h {
+                    // Keep fading tail rows present until removed tokens finish fading.
+                    for extra in prev_wraps.into_iter().skip(usize::from(new_h)) {
+                        wraps.push(extra);
+                    }
+                }
+                let (rows, below_dy) = if new_h > old_h {
+                    // Open vertical room FIRST (0.0..0.42) before new lines type in (0.42..0.96)
+                    // so growing text never collides with lines below.
+                    let slide_t = smoothstep(t / 0.42);
+                    (new_h, -(1.0 - slide_t) * f32::from(new_h - old_h) * 88.0)
+                } else if new_h < old_h {
+                    // Let removed lines fade out first (0.0..0.38), then glide lines below up.
+                    let slide_t = smoothstep((t - 0.40) / 0.52);
+                    (old_h, -slide_t * f32::from(old_h - new_h) * 88.0)
+                } else {
+                    (new_h, 0.0)
+                };
+                (Some(t), 0.0, rows, below_dy)
+            } else {
+                let fresh = if vi > 0 {
+                    (1.0 - ((bar - pv.from).max(0.0) / 0.6) as f32).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                (None, fresh, wraps.len() as u16, 0.0)
+            };
+            if let Some(w_slot) = self.phrase_wraps.get_mut(pi) {
+                *w_slot = wraps;
+            }
+            if let Some(slot) = self.phrase_state.get_mut(pi) {
+                *slot = PhraseState {
+                    ver: vi,
+                    morph,
+                    fresh,
+                    rows,
+                    below_dy,
+                    active_rule_edit: None,
+                };
+            }
+            if vi > 0 && (morphing || (bar >= pv.anim_start && bar < pv.from + 0.35)) {
+                let strength = match morph {
+                    Some(t) => 0.55 + 0.45 * (std::f32::consts::PI * t).sin(),
+                    None => (1.0 - ((bar - pv.from).max(0.0) / 0.35) as f32).clamp(0.0, 1.0),
+                };
+                if let Some(site) = pv.by_site {
+                    self.active_rewrites.push(ActiveRewrite {
+                        site,
+                        ink: phrase.ink,
+                        strength,
+                    });
+                }
+                if let Some(rule_p) = pv.uses_rule {
+                    let progress = morph.unwrap_or(1.0);
+                    rule_hits.push((rule_p as usize, phrase.ink, progress, strength));
+                }
+            }
+        }
+        // Second pass: light the active edit inside any rule phrase currently running.
+        for (rule_p, who_ink, progress, strength) in rule_hits {
+            let Some(phrase) = page.phrases.get(rule_p) else {
+                continue;
+            };
+            let Some(st) = self.phrase_state.get_mut(rule_p) else {
+                continue;
+            };
+            let n_edits = phrase
+                .versions
+                .get(st.ver)
+                .map_or(0, |v| v.rule_edits.len());
+            if n_edits == 0 {
+                continue;
+            }
+            let idx = ((progress * n_edits as f32).floor() as usize).min(n_edits - 1);
+            let replace = st
+                .active_rule_edit
+                .is_none_or(|(_, _, prev_s)| strength > prev_s);
+            if replace {
+                st.active_rule_edit = Some((idx, who_ink, strength));
+            }
+        }
+    }
+
+    /// Lays out the fixed top phrase block on a living page: pins only phrases
+    /// sounding in this scene or being rewritten in it (plus any rule). When
+    /// vertical room is tight, prioritizes: tune first, then edited last, then
+    /// drums, then low end.
+    fn lay_pinned(&mut self, body_h: u16) {
+        let page = &self.page;
+        let bar = self.bar;
+        self.pinned.clear();
+        self.pinned_set.clear();
+        self.pinned_set.resize(page.phrases.len(), false);
+        if page.phrases.is_empty() || body_h < 6 {
+            self.pinned_h = 0;
+            return;
+        }
+        let max_pin_h = ((usize::from(body_h) * 60) / 100)
+            .max(4)
+            .min(usize::from(body_h).saturating_sub(5));
+        let budget = max_pin_h.saturating_sub(1); // reserve 1 row for `Row::Rule`
+        if budget == 0 {
+            self.pinned_h = 0;
+            return;
+        }
+        let (sec_from, sec_to) = page
+            .sections
+            .iter()
+            .find(|s| (s.from..s.to).contains(&bar))
+            .or_else(|| {
+                page.sections
+                    .iter()
+                    .rev()
+                    .find(|s| s.from <= bar)
+                    .or_else(|| page.sections.first())
+            })
+            .map_or((bar - 4.0, bar + 4.0), |s| (s.from, s.to));
+        let all_pinned: Vec<usize> = page
+            .phrases
+            .iter()
+            .enumerate()
+            .filter(|(pi, p)| p.pinned && self.phrase_state.get(*pi).is_some_and(|st| st.rows > 0))
+            .map(|(pi, _)| pi)
+            .collect();
+        let active_in_scene = |pi: usize| -> bool {
+            let Some(p) = page.phrases.get(pi) else {
+                return false;
+            };
+            let Some(st) = self.phrase_state.get(pi).copied() else {
+                return false;
+            };
+            if p.is_rule || st.morph.is_some() {
+                return true;
+            }
+            p.versions.get(st.ver).is_some_and(|v| {
+                (st.ver > 0 && v.from >= sec_from - 0.1 && v.from <= sec_to + 0.1)
+                    || v.lits
+                        .iter()
+                        .any(|l| l.from < sec_to + 0.05 && l.to > sec_from - 0.05)
+            }) || p
+                .versions
+                .get(st.ver + 1)
+                .is_some_and(|nv| nv.anim_start <= bar + 1.0 && nv.from <= sec_to + 0.5)
+        };
+        let mut candidates: Vec<usize> = all_pinned
+            .iter()
+            .copied()
+            .filter(|&pi| active_in_scene(pi))
+            .collect();
+        if candidates
+            .iter()
+            .all(|&pi| page.phrases.get(pi).is_some_and(|p| p.is_rule))
+        {
+            candidates = all_pinned;
+        }
+        let total_rows: usize = candidates
+            .iter()
+            .map(|&pi| {
+                self.phrase_state
+                    .get(pi)
+                    .map_or(0, |st| usize::from(st.rows))
+            })
+            .sum();
+        let chosen: Vec<(usize, u16)> = if total_rows <= budget {
+            candidates
+                .into_iter()
+                .map(|pi| {
+                    let h = self.phrase_state.get(pi).map_or(0, |st| st.rows);
+                    (pi, h)
+                })
+                .collect()
+        } else {
+            // 1. Reserve any rule phrase (capped cleanly) when budget allows room for both rule and tune.
+            let mut picked: Vec<(usize, u16)> = Vec::new();
+            let mut used = 0usize;
+            let mut rest: Vec<usize> = Vec::new();
+            let rule_cap_max = (budget / 3).max(1);
+            for pi in candidates {
+                let is_rule = page.phrases.get(pi).is_some_and(|p| p.is_rule);
+                if is_rule && budget >= 4 {
+                    let h = self
+                        .phrase_state
+                        .get(pi)
+                        .map_or(0, |st| usize::from(st.rows));
+                    let cap = h.min(rule_cap_max).min(budget.saturating_sub(used));
+                    if cap > 0 {
+                        picked.push((pi, cap as u16));
+                        used += cap;
+                    }
+                } else {
+                    rest.push(pi);
+                }
+            }
+            // 2. Priority when room is tight: tune first, then edited last, then drums, then low end.
+            let rank = |pi: usize| -> (u8, u8, i64, usize) {
+                let st = self.phrase_state.get(pi).copied().unwrap_or_default();
+                let Some(p) = page.phrases.get(pi) else {
+                    return (0, 0, 0, 0);
+                };
+                let pv = p.versions.get(st.ver);
+                let edited_at = if st.morph.is_some() {
+                    i64::MAX
+                } else if st.ver > 0 {
+                    pv.map_or(0, |v| (v.from * 1000.0) as i64)
+                } else {
+                    -1
+                };
+                let edited_this_scene = st.morph.is_some()
+                    || (st.ver > 0 && pv.is_some_and(|v| v.from >= sec_from - 0.1));
+                let tier = if p.role == PhraseRole::Tune {
+                    5
+                } else if edited_this_scene {
+                    4
+                } else if p.role == PhraseRole::Drums {
+                    3
+                } else if p.role == PhraseRole::LowEnd {
+                    2
+                } else {
+                    1
+                };
+                (
+                    tier,
+                    u8::from(st.morph.is_some()),
+                    edited_at,
+                    usize::MAX - pi,
+                )
+            };
+            rest.sort_by_key(|&a| std::cmp::Reverse(rank(a)));
+            let mut picked_non_rule = false;
+            for &pi in &rest {
+                let h = self
+                    .phrase_state
+                    .get(pi)
+                    .map_or(0, |st| usize::from(st.rows));
+                if used + h <= budget {
+                    picked.push((pi, h as u16));
+                    used += h;
+                    picked_non_rule = true;
+                }
+            }
+            // If even the top non-rule phrase is taller than remaining budget,
+            // show its first rows rather than leaving the pinned block empty.
+            if !picked_non_rule
+                && used < budget
+                && let Some(&pi) = rest.first()
+            {
+                let h = self
+                    .phrase_state
+                    .get(pi)
+                    .map_or(0, |st| usize::from(st.rows));
+                let cap = h.min(budget - used);
+                if cap > 0 {
+                    picked.push((pi, cap as u16));
+                }
+            }
+            picked.sort_by_key(|&(pi, _)| pi);
+            picked
+        };
+        for (pi, cap) in chosen {
+            if let Some(flag) = self.pinned_set.get_mut(pi) {
+                *flag = true;
+            }
+            for r in 0..cap {
+                if self.pinned.len() >= budget {
+                    break;
+                }
+                self.pinned.push(Row::Phrase(pi as u32, u32::from(r)));
+            }
+        }
+        if !self.pinned.is_empty() {
+            self.pinned.push(Row::Rule);
+        }
+        self.pinned_h = self.pinned.len().min(usize::from(body_h)) as u16;
+    }
+
     /// The rows in order: each line begun to be written (the page grows
     /// as it is written), then what steps wrote under it, as much of each
-    /// as is written or not yet folded away.
+    /// as is written or not yet folded away. On long self-writing pages, keeps
+    /// at most one already-played scene above the playing scene.
     fn lay_rows(&mut self) {
         let (page, bar) = (&self.page, self.bar);
         let (shifts, by_line) = if self.unfolded {
@@ -315,7 +815,73 @@ impl View {
             (&page.captions, &page.captions_at)
         };
         self.rows.clear();
+        let has_phrases = !page.phrases.is_empty();
+        // On long living pages with inline sections, drop completed scenes older
+        // than the immediately preceding scene so dim history does not crowd out
+        // the pinned source and the playing scene. Never hide non-pinned section
+        // phrases (`(phrase drop (section ...))`) while they are sounding or morphing.
+        let has_section_phrases = page.phrases.iter().any(|p| !p.pinned);
+        let active_section_phrase = has_section_phrases
+            && page.phrases.iter().enumerate().any(|(pi, ph)| {
+                !ph.pinned
+                    && self.phrase_state.get(pi).is_some_and(|st| {
+                        st.morph.is_some()
+                            || ph
+                                .versions
+                                .get(st.ver)
+                                .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
+                    })
+            });
+        let min_line: usize = if has_phrases
+            && self.pinned_h > 0
+            && page.section_spans.len() >= 2
+            && !active_section_phrase
+        {
+            let cur_idx = page
+                .section_spans
+                .iter()
+                .position(|s| s.from <= bar && bar < s.to)
+                .or_else(|| {
+                    (!has_section_phrases)
+                        .then(|| page.section_spans.iter().rposition(|s| s.from <= bar))
+                        .flatten()
+                });
+            match cur_idx {
+                Some(k) if k >= 1 => page
+                    .section_spans
+                    .get(k - 1)
+                    .map_or(0, |prev| prev.start_line as usize),
+                _ => 0,
+            }
+        } else {
+            0
+        };
+        let mut emitted_phrase = if has_phrases {
+            vec![false; page.phrases.len()]
+        } else {
+            Vec::new()
+        };
         for (l, line) in page.lines.iter().enumerate() {
+            if l < min_line {
+                continue;
+            }
+            if has_phrases && let Some(&Some(p_idx)) = page.line_phrase.get(l) {
+                let p_usize = p_idx as usize;
+                if self.pinned_set.get(p_usize).copied().unwrap_or(false) {
+                    continue;
+                }
+                if let Some(emitted) = emitted_phrase.get_mut(p_usize)
+                    && !*emitted
+                    && bar >= line.written
+                {
+                    *emitted = true;
+                    let h = self.phrase_state.get(p_usize).map_or(0, |st| st.rows);
+                    for r in 0..h {
+                        self.rows.push(Row::Phrase(p_idx, u32::from(r)));
+                    }
+                }
+                continue;
+            }
             if bar < line.written {
                 continue;
             }
@@ -336,14 +902,20 @@ impl View {
     /// The row the eye should be on, a third of the way down: the start of
     /// the busiest expression sounding (below the song's own), the one
     /// with the most sounding inside it; of those, the latest begun.
-    fn target(&self, height: u16) -> f64 {
+    fn target(&self, body_h: u16, height: u16) -> f64 {
         let page = &self.page;
         let bar = self.bar;
+        let in_scroll = |line: u32| -> bool {
+            page.line_phrase
+                .get(line as usize)
+                .and_then(|x| *x)
+                .is_none_or(|p| !self.pinned_set.get(p as usize).copied().unwrap_or(false))
+        };
         let now = || {
             self.active_lits
                 .iter()
                 .filter_map(|&i| page.lits.get(i))
-                .filter(move |l| bar < l.to && l.depth > 0)
+                .filter(move |l| bar < l.to && l.depth > 0 && in_scroll(l.start.line))
         };
         let busy = |o: &crate::page::Lit| now().filter(|l| o.holds(l.start)).count();
         let focus = now().max_by(|a, b| {
@@ -351,17 +923,93 @@ impl View {
                 .partial_cmp(&(busy(b), b.from))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        let most = (self.rows.len() as f64 - f64::from(height) * 0.75).max(0.0);
-        let Some(focus) = focus else {
+        let most = self.rows.len().saturating_sub(usize::from(body_h) * 3 / 4) as f64;
+        let row_of_line = |target_line: u32| -> Option<usize> {
+            self.rows.iter().position(|r| match *r {
+                Row::Line(l) => l == target_line,
+                Row::Phrase(p, 0) => page
+                    .phrases
+                    .get(p as usize)
+                    .and_then(|ph| ph.page_span)
+                    .is_some_and(|(a, b)| (a..=b).contains(&target_line)),
+                _ => false,
+            })
+        };
+        let mut focus_row = focus.and_then(|f| row_of_line(f.start.line));
+        let mut focusing_section_phrase = false;
+        // When a section phrase (e.g. `(phrase drop (section ...))`) is
+        // actively sounding or morphing in the scroll area, keep it in view
+        // rather than scrolling away to a bare call site like `(until ... drop)`.
+        if !page.phrases.is_empty()
+            && let Some(sec_row) = self.rows.iter().position(|r| match *r {
+                Row::Phrase(p, 0) => page.phrases.get(p as usize).is_some_and(|ph| {
+                    if ph.pinned {
+                        return false;
+                    }
+                    let st = self
+                        .phrase_state
+                        .get(p as usize)
+                        .copied()
+                        .unwrap_or_default();
+                    st.morph.is_some()
+                        || ph
+                            .versions
+                            .get(st.ver)
+                            .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
+                }),
+                _ => false,
+            })
+        {
+            focus_row = Some(sec_row);
+            focusing_section_phrase = true;
+        }
+        // When an upcoming section's `(rewrite ...)` line is lighting up while
+        // a phrase morphs above, glide smoothly to keep that rewrite line and
+        // its section header in view.
+        if !focusing_section_phrase
+            && !self.active_rewrites.is_empty()
+            && let Some(rw_row) = self
+                .active_rewrites
+                .iter()
+                .filter(|rw| rw.site.within.is_none() && in_scroll(rw.site.start.line))
+                .filter_map(|rw| row_of_line(rw.site.start.line))
+                .min()
+        {
+            let ahead = focus_row.is_none_or(|fr| rw_row > fr);
+            if ahead {
+                focus_row = Some(rw_row.saturating_sub(1));
+            }
+        }
+        let Some(row) = focus_row else {
+            // If a non-pinned living phrase is actively sounding, focus on it.
+            if !page.phrases.is_empty()
+                && let Some(row) = self.rows.iter().position(|r| match *r {
+                    Row::Phrase(p, 0) => {
+                        let st = self
+                            .phrase_state
+                            .get(p as usize)
+                            .copied()
+                            .unwrap_or_default();
+                        page.phrases.get(p as usize).is_some_and(|ph| {
+                            ph.versions
+                                .get(st.ver)
+                                .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
+                        })
+                    }
+                    _ => false,
+                })
+            {
+                let top_pad = (f64::from(height) / 4.0).min(3.0);
+                return (row as f64 - top_pad).clamp(0.0, most);
+            }
             return self.scroll.clamp(0.0, most);
         };
-        let row = self
-            .rows
-            .iter()
-            .position(|r| *r == Row::Line(focus.start.line))
-            .unwrap_or(0);
-        let third = f64::from(height) / 3.0;
-        (row as f64 - third).clamp(0.0, most)
+        let pad = if self.pinned_h > 0 {
+            1.0
+        } else {
+            f64::from(height) / 3.0
+        };
+        (row as f64 - pad).clamp(0.0, most)
     }
 
     /// How brightly each character is lit now: every expression sounding
@@ -430,12 +1078,220 @@ impl View {
                             heat,
                             depth: lit.depth,
                             ink: lit.ink,
+                            leaf: false,
                         };
                     }
                 }
             }
         }
+        // Highlight active `(rewrite ...)` lines standing on the page.
+        for rw in &self.active_rewrites {
+            if rw.site.within.is_some() {
+                continue;
+            }
+            let (start, end, ink, strength) = (rw.site.start, rw.site.end, rw.ink, rw.strength);
+            for l in start.line..=end.line {
+                let Some(g) = self.glow.get_mut(l as usize) else {
+                    continue;
+                };
+                let a = if l == start.line {
+                    start.col as usize
+                } else {
+                    0
+                };
+                let b = if l == end.line {
+                    end.col as usize + 1
+                } else {
+                    g.len()
+                };
+                for cell in g.iter_mut().take(b).skip(a) {
+                    if strength >= cell.heat {
+                        *cell = Glow {
+                            heat: strength,
+                            depth: u16::MAX,
+                            ink,
+                            leaf: true,
+                        };
+                    }
+                }
+            }
+        }
+        self.light_phrases();
         self.light_letters();
+    }
+
+    /// Lights every living phrase's active version in its own depth space so
+    /// every sounding note of a tune, active rule edit, and nested `(rewrite ...)`
+    /// reaches full brightness.
+    fn light_phrases(&mut self) {
+        let (page, bar) = (&self.page, self.bar);
+        self.phrase_lit.clear();
+        if page.phrases.is_empty() {
+            self.phrase_glow.clear();
+            return;
+        }
+        self.phrase_glow.resize(page.phrases.len(), Vec::new());
+        for (pi, phrase) in page.phrases.iter().enumerate() {
+            let st = self.phrase_state.get(pi).copied().unwrap_or_default();
+            let Some(pv) = phrase.versions.get(st.ver) else {
+                continue;
+            };
+            let Some(pg) = self.phrase_glow.get_mut(pi) else {
+                continue;
+            };
+            pg.resize(pv.rows.len(), Vec::new());
+            for (g_row, chars) in pg.iter_mut().zip(&pv.rows) {
+                g_row.clear();
+                g_row.resize(chars.len(), Glow::default());
+            }
+            // Active lits for this version (sorted by `from`).
+            let started = pv.lits.partition_point(|l| l.from <= bar);
+            let mut active = Vec::new();
+            let mut lo = u16::MAX;
+            let mut hi = 0u16;
+            for lit in pv.lits.get(..started).unwrap_or_default() {
+                if bar < lit.to + FADE {
+                    active.push(lit);
+                    if bar < lit.to {
+                        lo = lo.min(lit.depth);
+                        hi = hi.max(lit.depth);
+                    }
+                }
+            }
+            for lit in &active {
+                let fade = if bar < lit.to {
+                    1.0
+                } else {
+                    1.0 - (bar - lit.to) / FADE
+                };
+                // True leaf: no nested expression inside `lit` in this version.
+                // Prevents container `(tune ...)` / `(seq ...)` from flashing
+                // with a leaf highlight during rests.
+                let is_leaf = !pv
+                    .lits
+                    .iter()
+                    .any(|o| o.depth > lit.depth && lit.holds(o.start));
+                let rel = if is_leaf {
+                    1.0
+                } else if hi > lo {
+                    let r = f64::from(lit.depth.saturating_sub(lo)) / f64::from(hi - lo);
+                    0.12 + 0.20 * r
+                } else {
+                    0.22
+                };
+                let heat = (rel * fade) as f32;
+                for l in lit.start.line..=lit.end.line {
+                    let Some(g_row) = pg.get_mut(l as usize) else {
+                        continue;
+                    };
+                    let a = if l == lit.start.line {
+                        lit.start.col as usize
+                    } else {
+                        0
+                    };
+                    let b = if l == lit.end.line {
+                        lit.end.col as usize + 1
+                    } else {
+                        g_row.len()
+                    };
+                    for cell in g_row.iter_mut().take(b).skip(a) {
+                        let deeper = lit.depth > cell.depth;
+                        let better_ink = lit.depth == cell.depth
+                            && lit.ink.is_some()
+                            && cell.ink.is_none()
+                            && heat >= cell.heat * 0.9;
+                        if deeper || better_ink || (lit.depth == cell.depth && heat > cell.heat) {
+                            *cell = Glow {
+                                heat,
+                                depth: lit.depth,
+                                ink: lit.ink.or(cell.ink),
+                                leaf: is_leaf,
+                            };
+                        }
+                    }
+                }
+                // Light exact 16th-note step cells in grids and pulses.
+                if bar < lit.to {
+                    let first = pv.steps.partition_point(|s| s.open < lit.start);
+                    for steps in pv.steps.get(first..).unwrap_or_default() {
+                        if steps.open > lit.end {
+                            break;
+                        }
+                        if Some(lit.depth) != steps.depth {
+                            continue;
+                        }
+                        let sixteenths = page.step_at(steps.cells.len(), bar - lit.from);
+                        if let Some(at) = steps.at(sixteenths) {
+                            self.phrase_lit
+                                .push((pi as u32, at, lit.ink.or(phrase.ink)));
+                        }
+                    }
+                }
+            }
+            // Light the active edit inside a rule phrase when it is rewriting something.
+            if let Some((edit_idx, who_ink, strength)) = st.active_rule_edit
+                && let Some(&(start, end)) = pv.rule_edits.get(edit_idx)
+            {
+                for l in start.line..=end.line {
+                    let Some(g_row) = pg.get_mut(l as usize) else {
+                        continue;
+                    };
+                    let a = if l == start.line {
+                        start.col as usize
+                    } else {
+                        0
+                    };
+                    let b = if l == end.line {
+                        end.col as usize + 1
+                    } else {
+                        g_row.len()
+                    };
+                    for cell in g_row.iter_mut().take(b).skip(a) {
+                        *cell = Glow {
+                            heat: strength,
+                            depth: u16::MAX,
+                            ink: who_ink,
+                            leaf: true,
+                        };
+                    }
+                }
+            }
+            // Light any nested `(rewrite ...)` line inside this version (`within == Some((pi, st.ver))`).
+            for rw in &self.active_rewrites {
+                if rw.site.within != Some((pi as u32, st.ver as u32)) {
+                    continue;
+                }
+                let (start, end, who_ink, strength) =
+                    (rw.site.start, rw.site.end, rw.ink, rw.strength);
+                for l in start.line..=end.line {
+                    let Some(g_row) = pg.get_mut(l as usize) else {
+                        continue;
+                    };
+                    let a = if l == start.line {
+                        start.col as usize
+                    } else {
+                        0
+                    };
+                    let b = if l == end.line {
+                        end.col as usize + 1
+                    } else {
+                        g_row.len()
+                    };
+                    for cell in g_row.iter_mut().take(b).skip(a) {
+                        if strength >= cell.heat {
+                            *cell = Glow {
+                                heat: strength,
+                                depth: u16::MAX,
+                                ink: who_ink,
+                                leaf: true,
+                            };
+                        }
+                    }
+                }
+            }
+        }
+        self.phrase_lit.sort_by_key(|&(pi, pos, _)| (pi, pos));
+        self.phrase_lit.dedup_by_key(|&mut (pi, pos, _)| (pi, pos));
     }
 
     /// Each string's letter played now: the sixteenth since the
@@ -574,12 +1430,24 @@ impl View {
         } else {
             0
         };
+        let prev_body = self.body;
         self.body = Rect::new(
             area.x,
             area.y + top_h,
             area.width,
             area.height.saturating_sub(top_h + foot_h + bottom_gap),
         );
+        if !self.page.phrases.is_empty() && (self.body != prev_body || self.phrase_wraps.is_empty())
+        {
+            let avail_cols = self.phrase_avail_cols(self.body);
+            self.update_phrases(avail_cols);
+            self.lay_pinned(self.body.height);
+            self.lay_rows();
+            if prev_body.width == 0 {
+                let scroll_h = self.body.height.saturating_sub(self.pinned_h).max(1);
+                self.scroll = self.target(self.body.height, scroll_h);
+            }
+        }
         self.foot_top = area.bottom().saturating_sub(foot_h);
         self.head(buf, Rect::new(area.x, area.y, area.width, 1));
         self.strip(buf, Rect::new(area.x, area.y + 1, area.width, 1));
@@ -636,7 +1504,10 @@ impl View {
         let mut shift_place: Vec<Option<Place>> = vec![None; self.page.players.len()];
         let r = self.body;
         let text = crate::draw::margin_at(&self.page, r) + GUTTER;
-        for (y, row) in (r.y..r.bottom()).zip(self.rows.iter().skip(self.top())) {
+        let pinned_h = self.pinned_h.min(r.height);
+        let pinned_rows = (r.y..r.y + pinned_h).zip(self.pinned.iter());
+        let scroll_rows = (r.y + pinned_h..r.bottom()).zip(self.rows.iter().skip(self.top()));
+        for (y, row) in pinned_rows.chain(scroll_rows) {
             match *row {
                 Row::Line(l) => {
                     let (Some(line), Some(glow)) =
@@ -652,6 +1523,35 @@ impl View {
                         {
                             let right = (text + to).min(area.right());
                             (*deep, *place) = (g.depth, Some((y, text + from, right)));
+                        }
+                    }
+                }
+                Row::Phrase(p, vrow) => {
+                    let Some(wl) = self.phrase_wrap(p, vrow) else {
+                        continue;
+                    };
+                    let Some(glow) = self
+                        .phrase_glow
+                        .get(p as usize)
+                        .and_then(|rows| rows.get(wl.src_row as usize))
+                    else {
+                        continue;
+                    };
+                    let from = wl.indent;
+                    let to = wl.indent + wl.col_end.saturating_sub(wl.col_start);
+                    for g in glow
+                        .get(usize::from(wl.col_start)..usize::from(wl.col_end).min(glow.len()))
+                        .unwrap_or_default()
+                        .iter()
+                        .filter(|g| g.heat > 0.3)
+                    {
+                        let slot = g.ink.and_then(|k| best.get_mut(usize::from(k)));
+                        // Prefer the phrase source row where the notes actually stand.
+                        if let Some((deep, place)) = slot
+                            && (place.is_none() || g.depth >= *deep)
+                        {
+                            let right = (text + to).min(area.right());
+                            (*deep, *place) = (g.depth.max(1), Some((y, text + from, right)));
                         }
                     }
                 }
@@ -676,6 +1576,7 @@ impl View {
                         *slot = Some((y, from, right));
                     }
                 }
+                Row::Rule => {}
             }
         }
         best.into_iter()
@@ -696,6 +1597,16 @@ impl View {
             return;
         }
         let body = px(self.body);
+        let scene = if self.pinned_h > 0 && self.body.height > self.pinned_h + 2 {
+            px(Rect::new(
+                self.body.x,
+                self.body.y + self.pinned_h,
+                self.body.width,
+                self.body.height.saturating_sub(self.pinned_h),
+            ))
+        } else {
+            body
+        };
         let cell = px(Rect::new(self.body.x, self.body.y, 1, 1));
         let now = moving::Now::new(page, self.bar);
         let bar_secs = now.bar_secs();
@@ -716,9 +1627,105 @@ impl View {
             paint.rect_grad(gpu::Rect::new(r.x, r.y, r.w, r.h), [lit, none, none, lit]);
         }
 
+        // 1b. Subtle left accent bar and faint text-column wash behind any
+        //     living phrase actively rewriting itself, tracking `cum_below_dy`.
+        if !page.phrases.is_empty() {
+            let pinned_h = self.pinned_h.min(self.body.height);
+            let text_col = crate::draw::margin_at(page, self.body) + GUTTER;
+            let text_w = self.body.right().saturating_sub(text_col).max(1);
+            let visible = (self.body.y..self.body.y + pinned_h)
+                .zip(self.pinned.iter())
+                .chain(
+                    (self.body.y + pinned_h..self.body.bottom())
+                        .zip(self.rows.iter().skip(self.top())),
+                );
+            let mut active_p: Option<(u32, u16, u16, f32)> = None;
+            let mut cum_below_dy = 0.0f32;
+            let mut active_slide: Option<(u32, f32)> = None;
+            let flush = |span: Option<(u32, u16, u16, f32)>, paint: &mut gpu::Paint| {
+                let Some((p, y0, y1, dy_eighths)) = span else {
+                    return;
+                };
+                let Some(st) = self.phrase_state.get(p as usize) else {
+                    return;
+                };
+                let Some(t) = st.morph else { return };
+                let s = (std::f32::consts::PI * t).sin();
+                if s <= 0.02 {
+                    return;
+                }
+                let ink = page
+                    .phrases
+                    .get(p as usize)
+                    .and_then(|ph| ph.ink)
+                    .map_or(ink::ALERT, |k| ink::player(Some(k)));
+                let raw = px(Rect::new(text_col, y0, text_w, y1 - y0 + 1));
+                let dy_px = cell.h * (dy_eighths / 88.0);
+                let r = gpu::Rect::new(raw.x, raw.y + dy_px, raw.w, raw.h);
+                let c = gpu::rgb(ink);
+                // Crisp 3px accent bar in the gutter beside the morphing phrase.
+                let bar_w = (cell.w * 0.25).clamp(2.0, 4.0);
+                paint.rect(
+                    gpu::Rect::new((r.x - bar_w * 2.0).max(body.x), r.y, bar_w, r.h),
+                    c.with_alpha(0.55 * s),
+                );
+                // Very gentle rightward-fading wash across the text column only.
+                let a = 0.036 * s;
+                paint.rect_grad(
+                    r,
+                    [
+                        c.with_alpha(a),
+                        c.with_alpha(0.0),
+                        c.with_alpha(0.0),
+                        c.with_alpha(a),
+                    ],
+                );
+            };
+            for (y, row) in visible {
+                if let Some((prev_p, prev_dy)) = active_slide {
+                    let same = matches!(*row, Row::Phrase(p, _) if p == prev_p);
+                    if !same {
+                        cum_below_dy += prev_dy;
+                        active_slide = None;
+                    }
+                }
+                if let Row::Phrase(p, _) = *row
+                    && active_slide.is_none()
+                    && let Some(st) = self.phrase_state.get(p as usize)
+                    && st.below_dy.abs() > 0.1
+                {
+                    active_slide = Some((p, st.below_dy));
+                }
+                match *row {
+                    Row::Phrase(p, _)
+                        if self
+                            .phrase_state
+                            .get(p as usize)
+                            .is_some_and(|s| s.morph.is_some()) =>
+                    {
+                        match active_p {
+                            Some((ap, y0, _, dy)) if ap == p => {
+                                active_p = Some((ap, y0, y, dy));
+                            }
+                            prev => {
+                                flush(prev, paint);
+                                active_p = Some((p, y, y, cum_below_dy));
+                            }
+                        }
+                    }
+                    _ => {
+                        flush(active_p.take(), paint);
+                    }
+                }
+            }
+            flush(active_p, paint);
+        }
+
         // 2. Slow, merged percussion swell: smooth C^1 attack and slow decay
         //    over a 2.4s lookback so rapid 200+ bpm hits merge into a warm
-        //    steady glow instead of strobing the screen.
+        //    steady glow instead of strobing the screen. On living pages, keep
+        //    it clipped to the scene below the pinned source block.
+        paint.push_clip(scene);
         const SWELL_WIN: f64 = 2.4;
         let sw_first = page
             .beats
@@ -762,16 +1769,17 @@ impl View {
             let lit = c.with_alpha(0.095 * swell);
             let none = c.with_alpha(0.0);
             paint.rect_grad(
-                gpu::Rect::new(body.x, mid - h, body.w, h),
+                gpu::Rect::new(scene.x, mid - h, scene.w, h),
                 [none, none, lit, lit],
             );
             paint.rect_grad(
-                gpu::Rect::new(body.x, mid, body.w, h),
+                gpu::Rect::new(scene.x, mid, scene.w, h),
                 [lit, lit, none, none],
             );
         }
 
-        // 3. Crisp small sparks for hits and notes (tiny area: punchy, zero flashing).
+        // 3. Crisp small sparks for hits and notes (tiny area: punchy, zero flashing;
+        //    clipped to `scene` so sparks and underlines never bleed across pinned rows).
         let mut spark_budget = 64usize;
         for (b, age) in now.felt() {
             if spark_budget == 0 {
@@ -785,7 +1793,13 @@ impl View {
                     if age > 0.30 {
                         continue;
                     }
-                    let Some((_, from, to)) = own else { continue };
+                    let Some((own_y, from, to)) = own else {
+                        continue;
+                    };
+                    // Never draw kick underline sparks across tightly stacked pinned source rows.
+                    if self.pinned_h > 0 && own_y < self.body.y + self.pinned_h {
+                        continue;
+                    }
                     let r = px(Rect::new(
                         from,
                         self.body.y,
@@ -987,7 +2001,8 @@ impl View {
             }
         }
 
-        self.large(body, &now, swell, paint);
+        self.large(scene, &now, swell, paint);
+        paint.pop_clip();
         paint.pop_clip();
     }
 
@@ -995,10 +2010,14 @@ impl View {
     /// the latest cut's, each letter where the cut puts it. Smoothly
     /// crossfaded across cut switches and drops with calm opacity so it
     /// never flashes even on rapid 240+ bpm cuts.
-    fn large(&self, body: gpu::Rect, now: &moving::Now, swell: f32, paint: &mut gpu::Paint) {
+    fn large(&self, backdrop: gpu::Rect, now: &moving::Now, swell: f32, paint: &mut gpu::Paint) {
         let bar_secs = now.bar_secs();
         let tail_s = 0.45f32;
         let tail_bars = f64::from(tail_s) / bar_secs;
+        // 5. Cut / drop backdrop and huge chord: on living pages with a pinned
+        //    source block, `backdrop` is strictly the scrolling scene so the
+        //    pinned source code stays crisp and easy to read.
+        paint.push_clip(backdrop);
         let smoothstep = |t: f32| {
             let t = t.clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t)
@@ -1011,10 +2030,10 @@ impl View {
             if w <= 0.0 || h <= 0.0 {
                 return;
             }
-            let scale = (body.w * 0.84 / w).min(body.h * 0.36 / h);
+            let scale = (backdrop.w * 0.84 / w).min(backdrop.h * 0.36 / h);
             let scale = scale * (1.0 + 0.02 * swell);
-            let mut x = body.x + (body.w - w * scale) * 0.5;
-            let y = body.y + (body.h - h * scale) * 0.5;
+            let mut x = backdrop.x + (backdrop.w - w * scale) * 0.5;
+            let y = backdrop.y + (backdrop.h - h * scale) * 0.5;
             let color = color.with_alpha(0.072 * fade);
             let n = word.chars().count();
             let row = moving::Row {
@@ -1026,7 +2045,8 @@ impl View {
             let mut one = [0u8; 4];
             for (c, ch) in word.chars().enumerate() {
                 let [dx, dy] = moving::cut(said, p, row, c);
-                let off = |v: f32| (v / 8.0 * scale * 0.32).clamp(-body.h * 0.20, body.h * 0.20);
+                let off =
+                    |v: f32| (v / 8.0 * scale * 0.32).clamp(-backdrop.h * 0.20, backdrop.h * 0.20);
                 x = paint.text_styled(
                     (x + off(dx), y + off(dy)),
                     ch.encode_utf8(&mut one),
@@ -1103,9 +2123,15 @@ impl View {
         // the music (riff knocks, 808/bend letter slides, held-note lean,
         // fugue chasing voices, larger in drops, smaller and higher in calm).
         let chord_mask = ((1.0 - drop_fade) * (1.0 - cut_presence)).clamp(0.0, 1.0);
+        let chord_scale = if !self.page.phrases.is_empty() {
+            0.50
+        } else {
+            1.0
+        };
         if chord_mask > 0.01 {
-            self.large_chord(body, now, chord_mask, paint);
+            self.large_chord(backdrop, now, chord_mask * chord_scale, paint);
         }
+        paint.pop_clip();
     }
 
     /// Huge sounding chord behind the code when no cut sounds.
@@ -1420,7 +2446,11 @@ impl View {
         let now = moving::Now::new(page, self.bar);
         let cuts: Vec<(usize, String, &Shift)> =
             self.cuts().map(|(k, s)| (k, said(s), s)).collect();
-        if page.lines.is_empty() || (now.still() && cuts.is_empty()) {
+        let any_morphing = self
+            .phrase_state
+            .iter()
+            .any(|st| st.morph.is_some() || st.below_dy.abs() > 0.5);
+        if page.lines.is_empty() || (now.still() && cuts.is_empty() && !any_morphing) {
             return (cells, wave);
         }
         let r = self.body;
@@ -1428,10 +2458,15 @@ impl View {
             return (cells, wave);
         }
         let text = usize::from(crate::draw::margin_at(page, r) + GUTTER - area.x);
-        let seen = || (r.y..r.bottom()).zip(self.rows.iter().skip(self.top()));
+        let pinned_h = self.pinned_h.min(r.height);
         // Whose line each is: whoever is lit brightest on it.
         let whose = |l: u32| {
             let glow = self.glow.get(l as usize)?;
+            let best = glow.iter().max_by(|a, b| a.heat.total_cmp(&b.heat))?;
+            if best.heat > 0.0 { best.ink } else { None }
+        };
+        let whose_phrase = |p: u32, row_idx: u32| {
+            let glow = self.phrase_glow.get(p as usize)?.get(row_idx as usize)?;
             let best = glow.iter().max_by(|a, b| a.heat.total_cmp(&b.heat))?;
             if best.heat > 0.0 { best.ink } else { None }
         };
@@ -1450,13 +2485,98 @@ impl View {
                     .map_or_else(|_| moving::RowNotes::default(), |ink| now.row_notes(ink))
             })
             .collect();
-        for (y, row) in seen() {
+        let mut morph_buf: Vec<MorphCell> = Vec::new();
+        let mut cum_below_dy = 0.0f32;
+        let mut active_slide_phrase: Option<(u32, f32)> = None;
+        let all_visible = (r.y..r.y + pinned_h)
+            .zip(self.pinned.iter())
+            .chain((r.y + pinned_h..r.bottom()).zip(self.rows.iter().skip(self.top())));
+        for (y, row) in all_visible {
+            // Once we pass all rows of a height-changing phrase, add its slide offset
+            // to `cum_below_dy` so every row below glides smoothly in lockstep.
+            if let Some((prev_p, prev_dy)) = active_slide_phrase {
+                let same_phrase = matches!(*row, Row::Phrase(p, _) if p == prev_p);
+                if !same_phrase {
+                    cum_below_dy += prev_dy;
+                    active_slide_phrase = None;
+                }
+            }
+            if let Row::Phrase(p, _) = *row
+                && active_slide_phrase.is_none()
+                && let Some(st) = self.phrase_state.get(p as usize)
+                && st.below_dy.abs() > 0.1
+            {
+                active_slide_phrase = Some((p, st.below_dy));
+            }
+            let first = usize::from(y - area.y) * usize::from(area.width);
+            let min_dy = -(f32::from(y.saturating_sub(r.y)) * 88.0);
+            let max_dy = f32::from(r.bottom().saturating_sub(1 + y)) * 88.0;
+
+            if matches!(*row, Row::Rule) {
+                if cum_below_dy.abs() > 0.5 {
+                    let dy = cum_below_dy.clamp(min_dy, max_dy).round() as i32;
+                    for x in text..usize::from(area.width) {
+                        if let Some(cell) = cells.get_mut(first + x) {
+                            *cell = [0, dy];
+                        }
+                    }
+                }
+                continue;
+            }
+
+            if let Row::Phrase(p, vrow) = *row
+                && let Some(wl) = self.phrase_wrap(p, vrow)
+                && let Some(st) = self.phrase_state.get(p as usize)
+                && let Some(t) = st.morph
+                && let Some(diff) = page
+                    .phrases
+                    .get(p as usize)
+                    .and_then(|ph| ph.versions.get(st.ver))
+                    .and_then(|pv| pv.diff.as_ref())
+            {
+                let max_logical = usize::from(wl.col_end)
+                    .max(usize::from(area.width).saturating_sub(text))
+                    .min(256);
+                morph_buf.clear();
+                morph_row_cells(diff, wl.src_row, t, max_logical, &mut morph_buf);
+                for mc in &morph_buf {
+                    if mc.col < wl.col_start || mc.col >= wl.col_end {
+                        continue;
+                    }
+                    let vis_col = usize::from(wl.indent) + usize::from(mc.col - wl.col_start);
+                    let x = text + vis_col;
+                    if x >= usize::from(area.width) {
+                        continue;
+                    }
+                    let mut dx = mc.nudge[0].clamp(-48.0, 48.0);
+                    let dy = (mc.nudge[1] + cum_below_dy).clamp(min_dy, max_dy);
+                    if x == 0 {
+                        dx = dx.max(0.0);
+                    }
+                    if x + 1 == usize::from(area.width) {
+                        dx = dx.min(0.0);
+                    }
+                    if let Some(cell) = cells.get_mut(first + x) {
+                        *cell = [dx.round() as i32, dy.round() as i32];
+                    }
+                }
+                continue;
+            }
+
             let (ink, from, to) = match *row {
                 Row::Line(l) => {
                     let Some(line) = page.lines.get(l as usize) else {
                         continue;
                     };
                     (whose(l), line.indent, line.shown(self.bar))
+                }
+                Row::Phrase(p, vrow) => {
+                    let Some(wl) = self.phrase_wrap(p, vrow) else {
+                        continue;
+                    };
+                    let from = usize::from(wl.indent);
+                    let to = from + usize::from(wl.col_end.saturating_sub(wl.col_start));
+                    (whose_phrase(p, wl.src_row), from, to)
                 }
                 Row::Shift(k, row) => {
                     let Some(s) = self.shifts().get(k as usize) else {
@@ -1471,6 +2591,7 @@ impl View {
                     };
                     (ink, from, from + long)
                 }
+                Row::Rule => continue,
             };
             let here = moving::Row {
                 ink,
@@ -1492,6 +2613,7 @@ impl View {
                         cut.0 == k as usize
                     }
                 }
+                Row::Phrase(_, _) | Row::Rule => false,
             };
             // (Only the line it is played from lifts/marches/bends with a player's notes.)
             let sings = ink
@@ -1501,7 +2623,12 @@ impl View {
             // letters on every kick flashes the whole block against the paper.
             // Move each expansion's first visible row and the players' own
             // sounding rows, leaving the rest of the code still at full ink.
-            if self.unfolded && !sings && !matches!(row, Row::Shift(_, 0)) && y != r.y {
+            if self.unfolded
+                && !sings
+                && !matches!(row, Row::Shift(_, 0))
+                && y != r.y
+                && cum_below_dy.abs() < 0.5
+            {
                 continue;
             }
             let all = now.row(here, middle, snare);
@@ -1510,7 +2637,6 @@ impl View {
             } else {
                 None
             };
-            let first = usize::from(y - area.y) * usize::from(area.width);
             let is_top = y == r.y;
             let is_bottom = y + 1 == r.bottom();
             for c in from..to {
@@ -1526,10 +2652,20 @@ impl View {
                     let [dx, dy] = moving::cut(said, p.clamp(0.0, 1.0), here, c);
                     by = [by[0] + dx, by[1] + dy];
                 }
-                // Keep letters readable (never crossing over adjacent lines) and
-                // strictly inside `self.body` (never over top or bottom chrome rows).
-                by[0] = by[0].clamp(-40.0, 40.0);
-                by[1] = by[1].clamp(-38.0, 42.0);
+                // Keep musical motion readable (never crossing over adjacent lines),
+                // then apply any lockstep vertical slide from a phrase growing above.
+                // Settled living phrase rows stay tightly bounded so stacked source
+                // lines never overlap one another at rest.
+                if matches!(*row, Row::Phrase(_, _)) {
+                    by[0] = by[0].clamp(-14.0, 14.0);
+                    by[1] = by[1].clamp(-10.0, 10.0);
+                } else {
+                    by[0] = by[0].clamp(-40.0, 40.0);
+                    by[1] = by[1].clamp(-38.0, 42.0);
+                }
+                if cum_below_dy.abs() > 0.1 {
+                    by[1] = (by[1] + cum_below_dy).clamp(min_dy, max_dy);
+                }
                 if is_top {
                     by[1] = by[1].max(0.0);
                 }
@@ -1926,4 +3062,200 @@ fn foot_rows(stations: &[Selection], playing: bool, volume: f32, width: u16) -> 
         rows += 1;
     }
     rows
+}
+
+/// Visually wraps logical phrase rows to `avail` columns, indenting
+/// continuation lines cleanly and preferring form boundaries (` (`) so notes
+/// are never cut off at the right edge of any window.
+fn wrap_rows(rows: &[Vec<char>], avail: usize) -> Vec<WrapLine> {
+    let avail = avail.max(20);
+    let mut out = Vec::with_capacity(rows.len());
+    for (r_idx, row) in rows.iter().enumerate() {
+        let len = row.len();
+        if len <= avail {
+            out.push(WrapLine {
+                src_row: r_idx as u32,
+                col_start: 0,
+                col_end: len as u16,
+                indent: 0,
+            });
+            continue;
+        }
+        let base_indent = row.iter().take_while(|c| c.is_whitespace()).count();
+        let cont_indent = (base_indent + 2).min(avail / 3);
+        let mut pos = 0usize;
+        let mut first = true;
+        while pos < len {
+            if !first {
+                while pos < len && row.get(pos).is_some_and(|c| c.is_whitespace()) {
+                    pos += 1;
+                }
+                if pos >= len {
+                    break;
+                }
+            }
+            let indent = if first { 0 } else { cont_indent };
+            let max_w = avail.saturating_sub(indent).max(12);
+            let remain = len - pos;
+            let end = if remain <= max_w {
+                len
+            } else {
+                let limit = pos + max_w;
+                let pref_min = pos + max_w / 3;
+                // Prefer breaking on whitespace right before `(` so note tuples stay intact.
+                let form_break = (pref_min..limit)
+                    .rev()
+                    .find(|&k| {
+                        row.get(k).is_some_and(|c| c.is_whitespace())
+                            && row.get(k + 1) == Some(&'(')
+                    })
+                    .map(|k| k + 1);
+                let space_break = form_break.or_else(|| {
+                    (pos + 4..=limit)
+                        .rev()
+                        .find(|&k| row.get(k).is_some_and(|c| c.is_whitespace()))
+                        .map(|k| k + 1)
+                });
+                space_break.unwrap_or(limit)
+            };
+            let mut trim_end = end;
+            while trim_end > pos && row.get(trim_end - 1).is_some_and(|c| c.is_whitespace()) {
+                trim_end -= 1;
+            }
+            out.push(WrapLine {
+                src_row: r_idx as u32,
+                col_start: pos as u16,
+                col_end: trim_end as u16,
+                indent: indent as u16,
+            });
+            pos = end;
+            first = false;
+        }
+    }
+    out
+}
+
+/// Computes the exact visible cells and sub-cell nudges for row `row` of a
+/// phrase actively morphing via `diff` at progress `t` in `0.0..=1.0`.
+/// Shared between `draw.rs` and `View::pushes()` so glyphs and nudges always match.
+pub(crate) fn morph_row_cells(
+    diff: &VersionDiff,
+    row: u32,
+    t: f32,
+    max_cols: usize,
+    out: &mut Vec<MorphCell>,
+) {
+    out.clear();
+    if max_cols == 0 {
+        return;
+    }
+    let t = t.clamp(0.0, 1.0);
+    let smoothstep = |x: f32| {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let cap = max_cols.min(256);
+    let mut used = [false; 256];
+
+    // 1. Kept tokens: stay put or glide smoothly from old (row, col) to new (row, col).
+    let move_t = smoothstep((t - 0.15) / 0.60);
+    for k in &diff.kept {
+        let rf = f32::from(k.old_row) + (f32::from(k.new_row) - f32::from(k.old_row)) * move_t;
+        let cf = f32::from(k.old_col) + (f32::from(k.new_col) - f32::from(k.old_col)) * move_t;
+        let r_cell = rf.round().max(0.0) as u32;
+        if r_cell != row {
+            continue;
+        }
+        let c_cell = cf.round().max(0.0) as usize;
+        let Some(slot) = used.get_mut(c_cell) else {
+            continue;
+        };
+        if c_cell >= cap || *slot {
+            continue;
+        }
+        *slot = true;
+        let dx = (cf - c_cell as f32) * 48.0;
+        let dy = (rf - r_cell as f32) * 88.0;
+        out.push(MorphCell {
+            col: c_cell as u16,
+            ch: k.ch,
+            kind: MorphKind::Kept(k.class),
+            nudge: [dx, dy],
+        });
+    }
+
+    // 2. Inserted tokens: type themselves in sequentially across `0.42..0.96`
+    //    (after any growing vertical space has finished opening at `t = 0.42`).
+    let n_added = diff.added.len();
+    let typed = if t < 0.42 || n_added == 0 {
+        0
+    } else {
+        (((t - 0.42) / 0.54).clamp(0.0, 1.0) * n_added as f32).ceil() as usize
+    };
+    for a in diff.added.iter().take(typed) {
+        if u32::from(a.row) != row {
+            continue;
+        }
+        let c = usize::from(a.col);
+        let Some(slot) = used.get_mut(c) else {
+            continue;
+        };
+        if c >= cap || *slot {
+            continue;
+        }
+        *slot = true;
+        out.push(MorphCell {
+            col: a.col,
+            ch: a.ch,
+            kind: MorphKind::Added(a.class),
+            nudge: [0.0, 0.0],
+        });
+    }
+    if typed > 0
+        && typed < n_added
+        && let Some(last) = diff.added.get(typed - 1)
+        && u32::from(last.row) == row
+    {
+        let caret_col = usize::from(last.col) + 1;
+        if caret_col < cap
+            && let Some(slot) = used.get_mut(caret_col)
+            && !*slot
+        {
+            *slot = true;
+            out.push(MorphCell {
+                col: caret_col as u16,
+                ch: '▏',
+                kind: MorphKind::Caret,
+                nudge: [0.0, 0.0],
+            });
+        }
+    }
+
+    // 3. Removed tokens: fade out and gently fall downward across `0.0..0.42`.
+    if t < 0.42 {
+        let u = smoothstep(t / 0.42);
+        let alpha = ((1.0 - u) * 255.0).round().clamp(0.0, 255.0) as u8;
+        if alpha > 6 {
+            let dy = u * 34.0;
+            for g in &diff.gone {
+                if u32::from(g.row) != row {
+                    continue;
+                }
+                let c = usize::from(g.col);
+                let Some(slot) = used.get_mut(c) else {
+                    continue;
+                };
+                if c >= cap || *slot {
+                    continue;
+                }
+                *slot = true;
+                out.push(MorphCell {
+                    col: g.col,
+                    ch: g.ch,
+                    kind: MorphKind::Gone(alpha),
+                    nudge: [0.0, dy],
+                });
+            }
+        }
+    }
 }
