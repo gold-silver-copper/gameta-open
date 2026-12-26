@@ -397,8 +397,8 @@ fn sung_otherwise(p: &Piece, set_out: &Node) -> Option<String> {
     };
     for s in facts::facts("page", &p.page, shelf).unwrap().sections {
         let from = s.from as f64;
-        let versions = p.versions.iter().filter(|v| v.phrase == "theme");
-        let now = versions.filter(|v| v.from <= from).last();
+        let mut versions = p.versions.iter().filter(|v| v.phrase == "theme");
+        let now = versions.rfind(|v| v.from <= from);
         let now = now.map_or(set_out.clone(), |v| read("t", &v.text).unwrap()[0].clone());
         // (What goes away is cut into steps, and struck again at each.)
         let lines = s.lines.iter().filter(|_| s.role != "close");
