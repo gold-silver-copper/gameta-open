@@ -255,7 +255,9 @@ fn what_cannot_wobble_says_so_where_it_stands() {
 fn brightness(p: &Piece) -> Vec<f64> {
     let audio = measure::render(&p.score, 0.5).unwrap();
     let rate = crate::pattern::lower::RATE as f64;
-    let mono: Vec<f32> = audio.chunks_exact(2).map(|c| 0.5 * (c[0] + c[1])).collect();
+    let mono: Vec<f32> = (audio.as_chunks::<2>().0.iter())
+        .map(|c| 0.5 * (c[0] + c[1]))
+        .collect();
     // (Twice the difference of neighbours: what is high in it.)
     let high: Vec<f32> = mono.windows(3).map(|w| w[2] - 2.0 * w[1] + w[0]).collect();
     let step = (rate / 150.0) as usize;
