@@ -94,6 +94,9 @@
 (op spl-moved (e by) here '(cut-half ,(+ 1 (mod (+ (eval (nth e 1) here) by -1) 8)) ,(nth e 2)))
 ; The same places cut another way.
 (op cut-by ('how m) here (item-by-item (vau (e k all) there '(cut-half ,(nth e 1) ,how)) m))
+; The `k`th way to cut of a song that goes round the ways in its own order,
+; from `first`: never the one it used last. (Of an odd number of ways.)
+(op way-of (ways first k) here (nth ways (+ 1 (mod (+ first (* 2 k)) (count ways)))))
 ; ---- One tape against another ----
 ; Two bars of the one, two of the other, each running on where it is.
 (op by-turns ('one 'other) here

@@ -83,8 +83,7 @@
 ; To half a bar, of the drums or of the tune: only what moves its strokes, for
 ; a cut is to be heard. (Four strokes a beat at most: at this pace more of them
 ; would be a tone.)
-(op mashcore-how () here
-  (pick '(roll 4 0.85 0) 'backwards '(roll 3 1 0) '(again 1/8) '(roll 4 1 0)))
+(op mashcore-how (first k) here (way-of '(ways (roll 4 0.85 0) backwards (roll 3 1 0) (again 1/8) (roll 4 1 0)) first k))
 ; To a flight of stairs that has been heard plainly once.
 (op mashcore-stairs () here (pick '(stairs-climbing 2) 'stairs-falling 'stairs-doubled))
 ; To the tune: a bar of it and its end; and then all of it.
@@ -98,35 +97,41 @@
 ; its cuts a bar on; or on a copy of it at half its speed, where there is a kick
 ; of its own under it. Then the rule, which has moved on too. In its second half
 ; the tune comes in, cut by the rule, the blade cuts the bars the rule did not,
-; and the other tape is let in, hands all over the bar, twice. (Drops that are odd cut the even bars, and drops
-; that are even the odd ones.)
-(op mashcore-edits-of (stairs meter turn) here
+; and the other tape is let in, hands all over the bar. (Drops that are odd cut
+; the even bars, and drops that are even the odd ones: `ruled` and `bladed` are
+; whose turn each bar is, of the second four.)
+(op mashcore-edits-of (stairs meter turn first) here
   (vau (kind how d n) there
     (let odd (= (mod d 2) 1))
+    (let ruled (+ 5 (mod d 4)))
+    (let bladed (+ 5 (mod (+ d 2) 4)))
+    (let next-rule '(rewrite rule (then (shifted 1) (cut-by ,(mashcore-how first (* 2 d))))))
+    (let next-blade '(rewrite blade (then (shifted 1) (cut-by ,(mashcore-how first (+ 1 (* 2 d)))))))
+    (let new-chords '(rewrite way (chorded theme ,turn)))
     (if (is kind 'ride)
       (if (= n 1) (if stairs '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e))
-        '(e (rewrite theme ,(mashcore-turned)) (rewrite way (chorded theme ,turn))))
+        '(e (rewrite theme ,(mashcore-turned)) ,new-chords))
     (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
     (if (+ (is how 'lands) (is how 'at-once))
       '(e ,@(if (= d 1) '(e (rewrite break rule))
               '(e (rewrite break ,(if (* (= d 2) (= meter 1) (is kind 'assault)) '(slowed 0.55) 'along))
-                  (at 3 ,(mashcore-again 'rule)) (at 3 (rewrite break rule))))
+                  (at 3 ,next-rule) (at 3 (rewrite break rule))))
           ,@(if (is how 'at-once)
-              '(e ,@(if (= d 1) '(e) '(e (at 5 (rewrite singing along)))) (at 5 (rewrite singing rule)) (at 7 (rewrite break blade)))
+              '(e (at 5 (rewrite singing ,@(if (= d 1) '(e) '(e along)) rule)) ,@(if (= d 1) '(e) '(e (at 5 ,next-blade)))
+                  (at 6 (rewrite break blade)))
               '(e (at 5 (rewrite deep ,(if (= d 1) '(struck-like beat) (if (= meter 1) 'fuller 'turned-round)))))))
     (if (is how 'leaves)
-      '(e ,@(if (= d 1) '(e) '(e (rewrite singing along))) (rewrite singing rule)
-          ,@(if (= d 1) '(e) '(e (at 3 ,(mashcore-again 'blade)))) (at 3 (rewrite break blade))
-          (at 5 (rewrite break (let-in rush ,(if odd 6 5)))) (at 7 (rewrite break (let-in rush ,(if odd 8 7)))))
-    (if (is kind 'bridge)
-      '(e (rewrite theme ,(mashcore-journey)) (rewrite way (chorded theme ,turn)) (at 5 (rewrite organ turned-round)))
-    (if (is how 'bones) '(e (rewrite theme bare) (rewrite way (chorded theme ,turn)))
+      '(e (rewrite singing ,@(if (= d 1) '(e) '(e along)) rule)
+          ,@(if (= d 1) '(e) '(e (at 3 ,next-blade))) (at 3 (rewrite break blade))
+          (at 5 (rewrite break (let-in rush ,ruled)))
+          ,@(if (< bladed 7) '(e) '(e (at 7 (rewrite break (let-in rush ,bladed))))))
+    (if (is kind 'bridge) '(e (rewrite theme ,(mashcore-journey)) ,new-chords (at 5 (rewrite organ turned-round)))
+    (if (is how 'bones) '(e (rewrite theme bare) ,new-chords)
     (if (is how 'against)
-      '(e (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn))
+      '(e (rewrite theme (back-to motif)) ,new-chords
           (at 3 (rewrite break ,(if stairs '(stairs-at ,(if odd 4 3) ,(mashcore-stairs)) '(cut-half ,(if odd 4 3) (roll 4 0.8 1))))))
     (if (is how 'whole) '(e (at 5 (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
     (if (is kind 'close) '(e (rewrite theme let-go)) '(e))))))))))))
-(op mashcore-again (what) here '(rewrite ,what (then (shifted 1) (cut-by ,(mashcore-how)))))
 
 ; ---- Who plays what ----
 ; (A drop lands without the tune and without the organ: what is new is the
@@ -183,8 +188,8 @@
           (scene ,other-one plain 18) ,air ,climbs (scene ,one-way plain 9) (scene bridge back 9) ,@(pick '(f) '(f (scene relief plain 9))) ,@maybe-climbs)
       '(f (scene open cold 4) (scene ride plain 9) (scene ,one-way plain 9) ,air ,climbs (scene ,other-one plain 18)
           (scene ride plain ,(pick 9 18)) (scene ,one-way plain 18) (scene bridge back ,(pick 9 18)) ,climbs)
-      '(f ,opens (scene ride plain 18) (scene ,one-way plain 18) (scene bridge back 9) (scene relief plain 9) ,climbs
-          (scene ,other-one plain 18) (scene ride plain 9) ,@maybe-climbs))
+      '(f ,opens (scene ride plain 18) (scene ,one-way plain 18) (scene bridge back 9) ,climbs
+          (scene ,other-one plain 18) (scene ride plain 9) ,@maybe-climbs (scene ,one-way plain 9) ,air ,@maybe-climbs))
     (scene finale plain 18) ,ends))
 
 (op a-band (bpm) here
@@ -206,10 +211,11 @@
   (let bar-secs (/ (* 240 meter) bpm))
   (let the-tune (mashcore-theme))
   (let turn (pick 0 1 2))
+  (let first (pick 0 1 2 3 4))
   ; (Two songs in three are about a flight of stairs.)
   (let stairs (pick 1 1 0))
   (let plain '(b ,@(each k 8 '(bar 1 2 3 4))))
-  (let parts (scene-parts (scene-enough (mashcore-form)) bar-secs (= meter 7/8)))
+  (let parts (scene-grown (scene-parts (mashcore-form) bar-secs (= meter 7/8)) bar-secs))
   '(page
     (use "scene")
     (use "editor")
@@ -230,8 +236,8 @@
     (phrase air (reel ,bpm 0.4 (airy beat)))
     (phrase climb (closing (laps 1 1/2 1/4) break))
     ; What cuts the break and the tune, and what cuts the bars it leaves.
-    (phrase rule (then (cut-half 2 ,(mashcore-how))))
-    (phrase blade (then (cut-half 4 ,(mashcore-how))))
+    (phrase rule (then (cut-half 2 ,(mashcore-how first 2))))
+    (phrase blade (then (cut-half 4 ,(mashcore-how first 3))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -243,4 +249,4 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band bpm)
-      ,@(scene-sections parts (mashcore-lines-of (pick 'four 'four 'gallop)) (mashcore-edits-of stairs meter turn)))))
+      ,@(scene-sections parts (mashcore-lines-of (pick 'four 'four 'gallop)) (mashcore-edits-of stairs meter turn first)))))
