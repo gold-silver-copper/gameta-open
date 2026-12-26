@@ -12,8 +12,7 @@ use crate::vau::tests::{Scene, scenes, shape};
 use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, styled};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The styles that write themselves.
-const WRITING: &[&str] = &["atmospheric", "depressive", "raw"];
+/// The songs asked.
 const FORTY: std::ops::Range<u64> = 93_300..93_340;
 
 /// A song, and what is asked of it more than once.
@@ -335,44 +334,56 @@ fn not_itself(p: &Piece) -> Vec<String> {
     wrong
 }
 
-#[test]
-fn a_black_metal_song_writes_itself_and_comes_home() {
+/// The forty of a style, each asked everything, and how unlike they are.
+fn hold(style: &str) {
     let mut wrong = Vec::new();
-    for style in WRITING {
-        let (mut forms, mut tunes, mut strings, mut ways) =
-            <[BTreeSet<String>; 4]>::default().into();
-        for n in FORTY {
-            let p = styled("black metal", style, n).unwrap_or_else(|e| panic!("{style} {e}"));
-            forms.insert(format!("{:?}", shape(&p.page)));
-            let a = asked(&p);
-            for (all, name) in [
-                (&mut tunes, "motif"),
-                (&mut strings, "wrist"),
-                (&mut ways, "way"),
-            ] {
-                all.extend(a.first(name).map(|n| n.to_string()));
+    let mut unlike: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for n in FORTY {
+        let p = match styled("black metal", style, n) {
+            Ok(p) => p,
+            Err(e) => {
+                wrong.push(e);
+                continue;
             }
-            let all = not_itself(&p).into_iter();
-            wrong.extend(all.map(|w| format!("{style} {n}: {w}")));
+        };
+        let a = asked(&p);
+        for name in ["motif", "wrist", "way"] {
+            let first = a.first(name).unwrap().to_string();
+            unlike.entry(name).or_default().insert(first);
         }
-        let said = format!(
-            "{style}: of 40, {} forms, {} tunes, {} strings, {} loops of chords",
-            forms.len(),
-            tunes.len(),
-            strings.len(),
-            ways.len()
-        );
-        println!("{said}");
-        if forms.len() < 36 || tunes.len() < 36 || strings.len() < 24 || ways.len() < 20 {
-            wrong.push(said);
+        let form = format!("{:?}", shape(&p.page));
+        unlike.entry("form").or_default().insert(form);
+        let all = not_itself(&p).into_iter();
+        wrong.extend(all.map(|w| format!("{n}: {w}")));
+    }
+    for (what, least) in [("form", 36), ("motif", 36), ("wrist", 24), ("way", 20)] {
+        let n = unlike.get(what).map_or(0, BTreeSet::len);
+        println!("{style}: of 40, {n} unlike by their {what}");
+        if n < least {
+            wrong.push(format!("{n} of 40 unlike by their {what}"));
         }
     }
-    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    assert!(wrong.is_empty(), "{style}, {}: {wrong:#?}", wrong.len());
+}
+
+#[test]
+fn atmospheric_black_metal_writes_itself_and_comes_home() {
+    hold("atmospheric");
+}
+
+#[test]
+fn depressive_black_metal_writes_itself_and_comes_home() {
+    hold("depressive");
+}
+
+#[test]
+fn raw_black_metal_writes_itself_and_comes_home() {
+    hold("raw");
 }
 
 #[test]
 fn a_black_metal_song_that_does_not_is_caught() {
-    let page = page_as("black metal", WRITING[0], FORTY.start).unwrap();
+    let page = page_as("black metal", "atmospheric", FORTY.start).unwrap();
     let broken = |was: &str, is: &str, all: bool| {
         let other = page.replacen(was, is, if all { usize::MAX } else { 1 });
         assert_ne!(page, other, "no `{was}` to break");

@@ -128,7 +128,7 @@
         '(l (section ,(pick 4 8) open ,(warmth 0.31) (over way) (guitars (far (loop axe)))))
         '(l (section 8 open ,(warmth 0.67) (over way) (drums (loop (eight beat spill))) (guitars (loop sung))))
         '(l (section 8 open ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) (bass (loop axe-low))))
-        '(l (section 8 open ,(warmth 0.4) (over way) (guitars (loop axe)) ,howled)))
+        '(l (section 8 open ,(warmth 0.4) (over way) (guitars (loop sung)) (bass (loop axe-low)))))
       ,@(pick
         '(l
           ,blast

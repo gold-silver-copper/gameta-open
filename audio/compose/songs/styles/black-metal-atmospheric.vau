@@ -95,7 +95,7 @@
   (let one-more (if (< meter 1) 1 (pick 0 0 1)))
   (let bowed '(bow (loop (free theme))))
   (let gathering '(section ,(pick 8 8 4) rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(way-out drums)))
-  (let lone '(section 8 still ,(warmth 0.3) (over way) (guitars (loop sung))))
+  (let lone '(section 8 still ,(warmth 0.3) (over way) (guitars (loop sung)) ,@(pick '(l) '(l (held (loop (low way)))))))
   (let at-first (eval '(carried ,the-tune ,turn ,sour (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
   (let singer (pick 'upper 'bow 'upper))
   (let the-other (if (is singer 'bow) 'upper 'bow))
