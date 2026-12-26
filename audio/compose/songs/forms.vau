@@ -74,3 +74,8 @@
   (let m (source m here))
   (let whole (nth m 1))
   '(seq ,whole ,(nth m 4) ,whole ,(eval (handed (nth (source blades here) 1) '(quote ,whole)) here)))
+; One more in a list, the first of `these` that it has not.
+(op and-another ('these m) here (another-of these m 1))
+(op another-of (these m k) here
+  (if (< (count these) k) m
+    (if (has-been (nth these k) m) (another-of these m (+ k 1)) '(,(called m) ,@m ,(nth these k)))))
