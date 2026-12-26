@@ -75,21 +75,22 @@
   (let hits (war-hits meter))
   (let eights (< meter 1))
   (let some (vau () there (if eights 8 (pick 4 8))))
-  (let first (pick 0 1 2 3 4))
-  (let how (vau (k) there (way-of (cut-ways) first k)))
+  (let first (pick 0 1 2))
+  ; (Never `backwards`: whoever comes in early after a hole would be heard in it.)
+  (let how (vau (k) there (way-of '(ways (roll 4 1 0) (again 1/8) (roll 3 1 0)) first k)))
   (let which-hands (pick 1 2 3 4))
   (let hit (vau (k) there '(rewrite front (back-to first-front) (blown-out ,@(nth hits k)))))
   ; Charge `k`: it goes in on the front as the last one left it, and is hit
-  ; half way.
+  ; half way. (The first has no drone under its hole, the last a horn over it.)
   (let charge (vau (k long hot) there
-    '(s (rewrite blast as-written (so ,long full ,(war-hot hot)) (doing (at ,(if (= long 16) 9 5) ,(hit k)) (at ,(if (= k 2) 4 3) (rewrite break ,@(if (= k 1) '(e) '(e along)) (cut-half 1 ,(how k))))))
+    '(s (rewrite blast as-written (so ,long full ,(war-hot hot)) ,@(if (= k 1) '(l (but drone)) (if (= k 4) '(l (given (horn (loop (low (free theme)))))) '(l))) (doing (at ,(if (= long 16) 9 5) ,(hit k)) (at ,(if (= k 2) 4 3) (rewrite break ,@(if (= k 1) '(e) '(e along)) (cut-half 1 ,(how k))))))
         blast)))
   ; Nobody: the drone, and at times the crawl far off on a horn.
   (let crater (vau (k) there
     '(s ,@(if (= k 1) '(s (rewrite theme ,(pick '(moved 1) '(moved 2) 'turned-round))) '(s (rewrite theme (back-to motif) ,(pick '(moved 3) '(moved 4) 'mirrored))))
         (rewrite hollow as-written (so ,(some) still ,(war-hot (if (= k 1) 0.34 0.27)))) hollow)))
   (let march (vau (k) there
-    '(s (rewrite blast as-written (so 8 quiet ,(war-hot 0.55)) (given (drums (loop marching)) (saw (pulse (struck kick (their drums)) (loop (fifths (low (low (free theme))))))) (wall (loop (fifths (low (low (free theme)))))) (drone (loop (fifths (low (low (roots way))))))))
+    '(s (rewrite blast as-written (so 8 quiet ,(war-hot 0.55)) (but bass) (given (drums (loop marching)) (saw (pulse (struck kick (their drums)) (loop (fifths (low (low (free theme))))))) (wall (loop (fifths (low (low (free theme)))))) (drone (loop (fifths (low (low (roots way))))))))
         blast)))
   (let long (vau () there (pick 8 16)))
   '(page
@@ -127,7 +128,7 @@
       ,(a-world)
       ,(a-band)
       ,@(pick
-        '(s (rewrite blast (so ,(some) open ,(war-hot 0.7))) blast)
+        '(s (rewrite blast (so ,(some) open ,(war-hot 0.7)) (but bass)) blast)
         '(s (rewrite blast (so 8 open ,(war-hot 0.42)) (but drums bass) (given (saw (build 4 (loop riff))) (wall (build 4 (loop riff))))) blast)
         '(s (rewrite blast (so ,(some) open ,(war-hot 0.6)) (but wall bass)) blast))
       ,@(pick
