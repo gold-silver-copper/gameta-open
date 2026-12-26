@@ -158,11 +158,13 @@ fn hold(style: &str) {
 }
 
 #[test]
-fn drags_808_slides() {
+fn the_808_slides() {
     let mut wrong = Vec::new();
-    for n in SONGS {
-        let p = styled("witch house", "drag", n).unwrap();
-        wrong.extend(it_slides(&p).map(|w| format!("drag {n}: {w}")));
+    for style in ["drag", "chapel"] {
+        for n in SONGS {
+            let p = styled("witch house", style, n).unwrap();
+            wrong.extend(it_slides(&p).map(|w| format!("{style} {n}: {w}")));
+        }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     // One that only strikes, and one whose slides are struck through.

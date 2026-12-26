@@ -32,7 +32,12 @@
   ; (Real voices in one song of four; the others hire their choir elsewhere.)
   (let real-ones (pick 0 0 0 1))
   (let choir '(l (lead (loop (low (free theme)))) (alto (loop (transpose -5 (low (free theme)))))))
-  (let blow '(l (drums (loop beat)) (clap (loop claps)) (low808 (loop (low (low (low (free buried)))))) (growl (loop (low (low (free buried)))))))
+  ; What lies under it: a root for each bar, until it has the bar itself; and one
+  ; of its bars the 808 slides into, another in each scene.
+  (let low-end '(seq (tune (^1 4)) ,(pick '(tune (^1 4)) '(tune (^1 2) (^1 2)) '(tune (^1 3) (^5 1)) '(tune (^1 3/2) (^1 5/2))) (tune (^1 4)) (tune (^1 4))))
+  (let wishes (pick '(w (slid-down 4) (slid 3) (slid-down 2) (slid-up 4) (slid-down 3) (slid 2) (slid 4) (slid-up 3)) '(w (slid 3) (slid-down 4) (slid-up 4) (slid 2) (slid-down 3) (slid-down 2) (slid 4) (slid-up 2))
+    '(w (slid-down 3) (slid 4) (slid-down 4) (slid-up 3) (slid 2) (slid-down 2) (slid 3) (slid-up 4))))
+  (let blow '(l (drums (loop beat)) (clap (loop claps)) (low808 (loop (low (low (low (free buried)))))) (growl (loop (low (low (growling buried)))))))
   (let dug (pick '(out 4 drums low808 growl) '(out 2 drums low808 growl) '(out 4 drums clap low808 growl)))
   (let gone (vau (n) there (each k n '(in-bar ,(nth order k) hushed))))
   ; What lies between the hard scenes, and where: the hymn otherwise, each time
@@ -54,6 +59,11 @@
       (if (is-gap gaps i) '(l toll-room) '(l)))))
   ; Home again after it, if it was away; but for the bars that are gone.
   (let mended (vau (i) there (if (* (sung-there i) (moves i)) '(l (rewrite way (dread motif ,shade))) '(l))))
+  ; That slide, once these bars of the hymn are taken: the wishes gone round so far.
+  (let slide-with (vau (under-all taken round) there
+    (a-slide-of (eval '(then-all ,under-all ,@(each i (count taken) '(taking ,hymn ,(nth taken i)))) here) at-home '(w ,@(each i 8 (nth wishes (+ i round)))) 1)))
+  (let taken-by (vau (n) there '(t ,@(each i n (nth order i)))))
+  (let low-floor (eval '(then-all ,low-end ,(slide-with low-end '(t) 0)) here))
   (let first-guest (pick bell-line '(upper (after 2 (loop (low (free theme)))))))
   ; A hard scene: so many bars of the hymn are the 808's, and it has nobody
   ; else to sing it if it has them all.
@@ -61,7 +71,7 @@
     '(l ,@(gap k)
         ,@(if (= (lost-at k) 4) '(l) '(l (rewrite theme (back-to motif) ,@(gone (lost-at k)))))
         ,@(mended k)
-        (rewrite buried ,@(if (= (lost-at k) 4) '(l (back-to motif)) '(l (back-to grave) ,@(each i (lost-at k) '(taking motif ,(nth order i))))))
+        (rewrite buried ,@(if (= (lost-at k) 4) '(l (back-to motif)) '(l (back-to grave) ,@(each i (lost-at k) '(taking motif ,(nth order i))) ,(slide-with low-floor (taken-by (lost-at k)) k))))
         (rewrite nave (hotter 0.03)
           ,@(if (= (lost-at k) 4) '(l (left-by lead) (left-by alto) (left-by upper))
               (if (= k 1) (pick '(l) '(l (joined-by ,first-guest)))
@@ -75,8 +85,8 @@
     (phrase motif ,hymn)
     (phrase theme motif)
     (phrase shadow motif)
-    ; What lies under it: a root for each bar, until it has the bar itself.
-    (phrase grave (seq (tune (^1 4)) ,(pick '(tune (^1 4)) '(tune (^1 2) (^1 2)) '(tune (^1 3) (^5 1)) '(tune (^1 3/2) (^1 5/2))) (tune (^1 4)) (tune (^1 4))))
+    ; What lies under it: roots, until it has the hymn; a `joined` one is slid into.
+    (phrase grave ,low-floor)
     (phrase buried grave)
     (phrase beat (grid (kick (under-feet buried)) (,(pick 'tom3 'timpani) ,(pick "------------x---|--------------x-" "----------------|------------x-x-" "--------------x-" "------------x---|----------x---x-"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X-------|--------X-------|--------X-----x-" "--------X-------|--------X--x----"))))
@@ -114,7 +124,7 @@
       ; It is whole, and against itself.
       (rewrite theme (back-to motif)) ,@(mended 4)
       (rewrite shadow (against way) (moved 0))
-      (rewrite buried (back-to grave) (taking motif 1))
+      (rewrite buried (back-to grave) (taking motif 1) ,(slide-with low-floor '(t 1) 4))
       (rewrite nave the-finale (left-by out) ,@(if (= (lost-at 3) 4) (each k 2 '(joined-by ,(nth choir k))) '(l)) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bell-line))
       nave
       (rewrite way grounded)
