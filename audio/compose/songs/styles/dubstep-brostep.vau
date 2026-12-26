@@ -127,7 +127,7 @@
     '(l ,(an-opening) up drop ,@elsewhere ,lone up ,@growl-first ,@(wub-takes 4 3) ,@stabbed ,@further ,wide up ,@(growl-takes then-taken 4) ,@singing drop ,short up)
     '(l ,(an-opening) up drop ,@growl-first ,@(wub-takes 4 4) ,@stabbed ,@elsewhere ,wide up ,@(growl-takes then-taken 3) ,@singing drop ,@further ,lone up)
     '(l ,(an-opening) up drop ,@growl-first ,@(wub-takes 2 3) ,@stabbed ,@elsewhere ,wide-and-down ,@(growl-takes then-taken 4) ,@singing drop ,@further ,lone up)
-    '(l ,(a-falling-in) drop ,@elsewhere ,lone ,@growl-first ,@(wub-takes 4 4) ,@stabbed ,@further ,wide up ,@(growl-takes then-taken 3) ,@singing drop ,short up)
+    '(l ,(a-falling-in) drop ,@elsewhere ,wide-and-down ,@growl-first ,@(wub-takes 4 4) ,@stabbed ,@further ,wide up ,@(growl-takes then-taken 3) ,@singing drop ,short up)
     '(l ,(a-falling-in) drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 4) ,@singing drop ,@further ,short up ,@(growl-takes then-taken 3) ,@stabbed ,lone up)))
   '(page
     ; brostep: what one of the two takes, the other gives up

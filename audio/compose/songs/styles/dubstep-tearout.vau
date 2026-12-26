@@ -27,15 +27,15 @@
 (op is-empty (bar) here (= (count bar) (note-rests (nth bar 1))))
 (op said-back (m) here
   (let m (source m here))
-  (if (is-halved m)
-    (item-by-item (vau (b k all) there '(tune (- 2) ,@(window 0 2 b))) m)
-    (later-on-its-root (item-by-item (vau (b k all) there
-      (if (is-empty b)
-        (if (< k 3) (nth m (- k 1)) (if (is-empty (nth m (- k 2))) (nth m (- k 1)) (nth m (- k 2))))
-        '(tune (- 4)))) m))))
-(op later-on-its-root (line) here
-  (item-by-item (vau (b k all) there (if (is-empty b) b '(tune ,@(window 1 4 b) ,@(window 0 1 b))))
-    (eval '(re-rooted way (quote ,line)) here)))
+  (if (is-halved m) (answered-by-halves m) (begun-later (eval '(re-rooted way (quote ,(as-it-was m))) here))))
+(op answered-by-halves (m) here (item-by-item (vau (b k all) there '(tune (- 2) ,@(window 0 2 b))) m))
+(op as-it-was (m) here
+  (item-by-item (vau (b k all) there
+    (if (is-empty b)
+      (if (< k 3) (nth m (- k 1)) (if (is-empty (nth m (- k 2))) (nth m (- k 1)) (nth m (- k 2))))
+      '(tune (- 4)))) m))
+(op begun-later (line) here
+  (item-by-item (vau (b k all) there (if (is-empty b) b '(tune ,@(window 1 4 b) ,@(window 0 1 b)))) line))
 ; Each bar of the riff over two, a half of it in either, so that it is said
 ; back by halves; every bar on its own root.
 (op by-halves ('chords-of m) here
@@ -49,11 +49,11 @@
   (if (< (count m) k) 0 (if (note-rests (nth m k)) (sounding m (+ k 1)) 1)))
 (op echo-of ('line) here
   (step '(low (low (free ,(said-back (source line here))))) here))
-; Both of them as one line, for who is struck with every stab; and the kick's
+; Both of them as one line of strokes (on no root), for who is struck with every stab; and the kick's
 ; part of that: the eighths, and never the snare's.
 (op both-of ('line) here
   (let m (source line here))
-  (let back (said-back m))
+  (let back (if (is-halved m) (answered-by-halves m) (begun-later (as-it-was m))))
   (item-by-item (vau (b k all) there
       (if (is-halved m) '(tune ,@(window 0 2 b) ,@(window 2 4 (nth back k))) (if (is-empty b) (nth back k) b))) m))
 (op stamped (m) here
