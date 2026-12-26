@@ -74,8 +74,6 @@ const RHO: f32 = 1.2;
 const STEEPEN: f32 = 8.46e-6;
 /// How uneven the air through the lips is: the hiss in a blown note.
 const HISS: f32 = 0.13;
-/// Seconds in which a tongued note is blown up to its full breath.
-const GROWS: f32 = 0.06;
 /// How far the breath and the lips drift, as shares of the breath and of
 /// the lips' frequency, and how many times a second.
 const DRIFT: [(f32, f32); 2] = [(0.03, 2.0), (0.004, 3.0)];
@@ -150,6 +148,9 @@ pub struct Patch {
     /// How late in its loudness it brightens: the power of a note's force
     /// that its lips' freedom goes by (1 evenly; 3 hardly before forte).
     pub late: f32,
+    /// How much of the breath a tongued note begins with, and the seconds in
+    /// which its player blows it up to the rest: how it opens.
+    pub opens: (f32, f32),
     /// How hard the tongue's stroke sets the lips going, as a share of what
     /// swings them as wide as they are held apart: what a note speaks by.
     pub struck: f32,
@@ -193,6 +194,7 @@ impl Patch {
         throat: (0.001_83, 0.0117),
         lips: (0.012, (6.0, 9.0), 1.5),
         late: 1.0,
+        opens: (0.65, 0.06),
         struck: 0.7,
         exact: 11.0,
         over: 0.4,
@@ -216,6 +218,8 @@ impl Patch {
         throat: (0.0033, 0.02),
         lips: (0.018, (5.94, 22.5), 1.12),
         late: 2.37,
+        // (A recorded trombone's top opens in a tenth of a second and more.)
+        opens: (0.4, 0.12),
         struck: 2.9,
         exact: 11.0,
         over: 0.4,
@@ -237,6 +241,7 @@ impl Patch {
         throat: (0.0023, 0.0112),
         lips: (0.011, (3.95, 7.6), 1.25),
         late: 2.08,
+        opens: (0.65, 0.06),
         struck: 2.24,
         exact: 11.0,
         over: 0.4,
@@ -261,6 +266,7 @@ impl Patch {
         throat: (0.0041, 0.0233),
         lips: (0.028, (6.0, 9.0), 1.5),
         late: 1.0,
+        opens: (0.65, 0.06),
         struck: 0.7,
         exact: 11.0,
         over: 0.4,
@@ -1008,6 +1014,8 @@ struct Player {
     tongue: f32,
     /// How much of the breath the tongue lets go at once.
     bite: f32,
+    /// And the seconds in which it is blown up to the rest.
+    opens: f32,
     breath: Breath,
     vib: Rock,
     /// Samples since the note began, those it lasts, those it has left
@@ -1084,6 +1092,7 @@ impl Player {
             press: 0.0,
             tongue: 1.0,
             bite: 1.0,
+            opens: 0.06,
             breath: Breath::Long,
             vib: Rock::default(),
             t: 0,
@@ -1133,7 +1142,7 @@ impl Player {
             // (The tongue lets go of so much of the breath at once, and
             // the player blows the note up to the rest.)
             _ => {
-                let grown = (-(self.t as f32) * horn.dt / GROWS).exp();
+                let grown = (-(self.t as f32) * horn.dt / self.opens).exp();
                 (self.press * (1.0 - (1.0 - self.bite) * grown), self.tongue)
             }
         }
@@ -1662,7 +1671,13 @@ impl Brass {
             Breath::Sung => 0.012,
             _ => 0.005 - 0.003 * vel,
         };
-        p.bite = 0.2 + 0.45 * horn.turns.tongue;
+        // (With no tongue a fifth of it at once, with the hardest all.)
+        let (own, tongue) = (patch.opens.0, horn.turns.tongue);
+        p.bite = match tongue <= 1.0 {
+            true => 0.2 + (own - 0.2) * tongue,
+            false => own + (1.0 - own) * (tongue - 1.0),
+        };
+        p.opens = patch.opens.1.max(0.001);
         p.tongue = coef(rate, start);
         // A short note is blown until it has spoken: eight periods of a
         // low note, where that is longer.
@@ -1900,6 +1915,7 @@ crate::restore_fields!(Player {
     press,
     tongue,
     bite,
+    opens,
     breath,
     vib,
     t,
