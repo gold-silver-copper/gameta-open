@@ -10,12 +10,28 @@
 (op a-key () here
   '(key ,(pick 'c 'g 'f 'd 'eb 'bb 'a) ,(pick 'major 'major 'lydian 'major)))
 ; ---- The jingle: eight bars of small quick notes, two by two, up to its peak ----
+; Its first two bars are made, not chosen: a quick run by steps from a note of the
+; home chord, that turns twice; and a slower bar that answers it.
+(op lolicore-opening (go) here
+  (let thrown (vau (n k) there (scene-thrown n (+ 7000 (* 10 go) k))))
+  (let runs (nth '(ways (r 1/2 1/2 1/2 1/2 1/2 1/2 1) (r 1 1/2 1/2 1/2 1/2 1/2 1/2) (r 1/2 1/2 1 1/2 1/2 1/2 1/2) (r 1/2 1/2 1/2 1/2 1 1/2 1/2) (r 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2)) (thrown 5 1)))
+  (let answers (nth '(ways (r 1 1 2) (r 1/2 1/2 1 2) (r 1 1/2 1/2 2) (r 3/2 1/2 2)) (thrown 4 2)))
+  (let sets-out (- (* 2 (thrown 3 3)) 1))
+  (let up (- (* 2 (thrown 2 4)) 3))
+  (let first-turn (+ 1 (thrown 4 5)))
+  (let next-turn (+ first-turn 1 (thrown 3 6)))
+  (let one '(tune ,@(each k (count runs) '(,(+ sets-out (* up (lolicore-turned k first-turn next-turn))) ,(nth runs k)))))
+  (let from-there (+ (eval (called (nth one (count one))) here) (eval (nth '(ways -1 1 2) (thrown 3 7)) here)))
+  (let goes (nth '(ways (m 0 1 0 -1) (m 0 -1 -2 -1) (m 0 1 2 1) (m 0 -1 1 0) (m 0 2 1 0) (m 0 -1 -2 -3)) (thrown 6 8)))
+  (let two '(tune ,@(each k (count answers) '(,(+ from-there (eval (nth goes k) here)) ,(nth answers k)))))
+  (if (* (< (furthest one 1 1) 7) (< (furthest two 1 1) 7) (< (furthest one 1 -1) 0) (< (furthest two 1 -1) 0) (< 1 (+ (furthest one 1 1) (furthest one 1 -1))))
+    '(two ,one ,two) (lolicore-opening (+ go 1))))
+; How far such a run is from where it set out, at its `k`th note.
+(op lolicore-turned (k first-turn next-turn) here
+  (if (< k (+ first-turn 1)) (- k 1)
+    (if (< k (+ next-turn 1)) (- (* 2 first-turn) k 1) (+ (- k 1) (* 2 (- first-turn next-turn))))))
 (op lolicore-theme () here
-  (let a (pick '(two (tune (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1/2) (4 1/2) (5 1)) (tune (6 1) (5 1) (4 2)))
-               '(two (tune (1 1/2) (2 1/2) (3 1) (4 1/2) (5 1/2) (4 1/2) (3 1/2)) (tune (4 1) (3 1) (2 2)))
-               '(two (tune (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1) (4 1/2) (3 1/2)) (tune (2 1/2) (3 1/2) (4 1) (3 2)))
-               '(two (tune (5 1) (6 1/2) (5 1/2) (4 1/2) (3 1/2) (2 1/2) (3 1/2)) (tune (4 1/2) (5 1/2) (4 1) (3 2)))
-               '(two (tune (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1/2) (5 1/2) (6 1/2)) (tune (5 1) (4 1) (3 2)))))
+  (let a (lolicore-opening 0))
   (let mid (pick 2 3 5))
   (let b (pick '(two (tune (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1) (3 1/2) (2 1/2)) (tune (3 1) (4 1) (,mid 2)))
                '(two (tune (6 1) (5 1/2) (4 1/2) (3 1/2) (2 1/2) (3 1)) (tune (4 1) (5 1) (,mid 2)))
@@ -26,7 +42,13 @@
                '(two (tune (6 1) (7 1/2) (8 1/2) (9 2 hard)) (tune (8 1/2) (7 1/2) (6 1) (,end 2)))
                '(two (tune (5 1/2) (6 1/2) (7 1/2) (9 1/2) (10 2 hard)) (tune (8 1) (6 1) (,end 2)))
                '(two (tune (4 1/2) (5 1/2) (6 1/2) (7 1/2) (9 2 hard)) (tune (7 1/2) (6 1/2) (5 1) (,end 2)))))
-  '(seq ,@a ,@b ,@a ,@c))
+  (let one (nth a 1))
+  (let lower (moved -1 one))
+  ; (Said, answered, said, and up; or asked twice, and answered otherwise; or two
+  ; quick bars, the second a step down, and two slow ones.)
+  (pick '(seq ,@a ,@b ,@a ,@c) '(seq ,@a ,@b ,@a ,@c)
+        '(seq ,@a ,one ,(nth b 2) ,@a ,@c)
+        '(seq ,one ,lower ,(nth a 2) ,(nth b 2) ,one ,lower ,@c)))
 ; ---- Who can play it where ----
 ; (From G on up the broken chords are an octave lower: the keys end there.)
 (op lolicore-chords-for (tonic) here
@@ -101,7 +123,7 @@
       '(f ,opens ,climbs (scene assault plain ,(pick 9 18)) (scene ride plain 9) (scene switch plain 18) (scene bridge back 9) (scene relief plain ,(pick 4 9)) ,@maybe-climbs)
       '(f (scene open alone 4) (scene ride plain 9) (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene switch plain 18) (scene ride plain 9) (scene assault plain 9) (scene bridge back 9) ,climbs)
       '(f ,opens (scene ride plain 9) (scene assault plain 18) (scene bridge back 9) ,@maybe-climbs (scene switch plain 18) (scene ride plain 9) ,@maybe-climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)))
-      '(f ,opens (scene ride plain 9) (scene switch plain ,(pick 9 18)) (scene relief plain ,(pick 4 9)) (scene ride plain 9) (scene bridge back 9) ,climbs (scene assault plain ,(pick 9 18)) ,@maybe-climbs)
+      '(f ,opens (scene ride plain 9) (scene switch plain ,(pick 9 18)) (scene relief plain ,(pick 4 9)) (scene ride plain 9) (scene bridge back 9) ,climbs (scene assault plain ,(pick 9 18)) ,climbs)
       '(f ,opens ,climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene ride plain ,(pick 9 18)) (scene switch plain ,(pick 9 18)) (scene bridge back ,(pick 9 18)) (scene relief plain 4)))
     (scene finale plain ,(pick 18 18 27)) (scene close ,(pick 'tape 'alone) 9)))
 (op a-band (bpm lead-is keys-is) here

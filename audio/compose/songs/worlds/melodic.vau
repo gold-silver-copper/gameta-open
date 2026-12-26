@@ -11,12 +11,36 @@
 (op a-key () here
   '(key ,(pick 'e 'g 'ab 'f 'a 'b 'bb) ,(pick 'major 'lydian 'major 'major 'lydian)))
 ; ---- The tune: eight bars, two by two; said, answered, said, and up to its peak ----
+; Its first two bars are made, not chosen: a rhythm, a note of the home chord to
+; set out from, and which way each step goes; and a bar that goes on from there,
+; as often as not in the same rhythm. What nobody would whistle is thrown away.
+(op melodic-rhythms () here
+  '(ways (r 1 1 2) (r 3/2 1/2 2) (r 1/2 1/2 1 2) (r 1 1/2 1/2 2) (r 1/2 1/2 1/2 1/2 2) (r 2 1 1) (r 2 1/2 1/2 1) (r 3/2 1/2 1 1)))
+(op melodic-moves () here
+  '(ways (m 1 1 -1 -1) (m 1 1 1 -1) (m -1 -1 1 1) (m -1 -1 -1 1) (m 2 -1 -1 1) (m 2 1 -1 -1) (m -2 1 1 1) (m -2 -1 1 1) (m 4 -1 -1 -1) (m 1 2 -1 -1) (m -1 2 1 -1) (m 1 -2 -1 1)))
+(op melodic-made (rhythm sets-out goes) here
+  '(tune ,@(each k (count rhythm) '(,(melodic-degree sets-out goes k) ,(nth rhythm k)))))
+(op melodic-degree (sets-out goes k) here
+  (if (< k 2) sets-out (+ (eval (nth goes (- k 1)) here) (melodic-degree sets-out goes (- k 1)))))
+(op melodic-at (all k) here (eval (called (nth all k)) here))
+(op melodic-opening (go) here
+  (let thrown (vau (n k) there (scene-thrown n (+ 7000 (* 10 go) k))))
+  (let rhythm (nth (melodic-rhythms) (thrown 8 1)))
+  (let one (melodic-made rhythm (- (* 2 (thrown 3 2)) 1) (nth (melodic-moves) (thrown 12 3))))
+  (let two (melodic-made (if (< (thrown 5 4) 3) rhythm (nth (melodic-rhythms) (thrown 8 5)))
+    (+ (melodic-at one (count one)) (eval (nth '(ways -2 -1 1 2) (thrown 4 6)) here)) (nth (melodic-moves) (thrown 12 7))))
+  (if (melodic-whistled '(all ,@one ,@two)) '(two ,one ,two) (melodic-opening (+ go 1))))
+; All of it between home and the seventh, four different notes or more in it, a
+; leap or two and no more, and not left hanging on the seventh.
+(op melodic-whistled (all) here
+  (let n (count all))
+  (let out-of-it (eval '(+ 0 ,@(each k n (+ (< (melodic-at all k) 1) (< 7 (melodic-at all k))))) here))
+  (let leaps (eval '(+ 0 ,@(each k (- n 1) (melodic-leap (- (melodic-at all (+ k 1)) (melodic-at all k))))) here))
+  (let others (eval '(+ 0 ,@(each k n (= 0 (eval '(+ 0 ,@(each j (- k 1) (= (melodic-at all j) (melodic-at all k)))) here)))) here))
+  (* (= out-of-it 0) (< 0 leaps) (< leaps 3) (< 3 others) (< (melodic-at all n) 7)))
+(op melodic-leap (x) here (+ (< x -1) (< 1 x)))
 (op melodic-theme () here
-  (let a (pick '(two (tune (3 1) (4 1) (5 2)) (tune (6 1) (5 1) (3 2)))
-               '(two (tune (5 3/2) (4 1/2) (3 2)) (tune (2 1/2) (3 1/2) (4 1) (5 2)))
-               '(two (tune (1 1/2) (2 1/2) (3 1) (4 2)) (tune (5 1) (4 1) (3 2)))
-               '(two (tune (5 1) (3 1) (6 2)) (tune (5 1/2) (4 1/2) (3 1) (2 2)))
-               '(two (tune (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 2)) (tune (4 1) (3 1) (2 2)))))
+  (let a (melodic-opening 0))
   (let mid (pick 2 3 4))
   (let b (pick '(two (tune (4 1) (3 1) (2 2)) (tune (1 2) (,mid 2)))
                '(two (tune (6 3/2) (5 1/2) (4 2)) (tune (3 1) (2 1) (,mid 2)))
@@ -27,12 +51,21 @@
                '(two (tune (6 3/2) (7 1/2) (8 2)) (tune (10 2 hard) (,end 2)))
                '(two (tune (5 1/2) (6 1/2) (7 1) (8 2 hard)) (tune (6 2) (,end 2)))
                '(two (tune (4 1) (5 1) (6 2)) (tune (9 2 hard) (7 1) (,end 1)))))
-  '(seq ,@a ,@b ,@a ,@c))
+  ; (Now and then what is said again goes a step further.)
+  '(seq ,@a ,@b ,(nth a 1) ,(if (* (= (scene-thrown 4 6990) 1) (< (furthest (nth a 2) 1 1) 7)) (moved 1 (nth a 2)) (nth a 2)) ,@c))
 ; ---- Who can play it where ----
 ; A music box has the tune an octave higher where that is not shrill: in E and F.
 ; (No glockenspiel sings it: it has no two octaves but the ones that squeak.)
 (op melodic-seat (who tonic m) here
   (if (* (is who 'music-box) (+ (is tonic 'e) (is tonic 'f))) '(high ,m) m))
+; The hands at the keys: a bar's chord with its seventh, turned over so that all
+; of it lies in the seven steps below the tune. (Said an octave down.)
+(op melodic-hands ('chords-of) here
+  (let all (source chords-of here))
+  (eval '(par ,@(each k 4 '(free (tune ,@(each i (count all) (melodic-finger (nth all i) k)))))) here))
+(op melodic-finger (chord k) here
+  (let long (* 4 (eval (nth chord 1) here)))
+  (if (* (= k 4) (< (count chord) 2)) '(- ,long) '(,(- (mod (+ (eval (called chord) here) (* 2 k)) 7) 2) ,long)))
 ; ---- What is done, and to what ----
 (op melodic-how (first k) here (way-of '(ways (roll 3 1 0) (again 1/8) (roll 4 1 0)) first k))
 ; Variations: more notes, or another middle; and then it goes away.
@@ -66,8 +99,8 @@
     (let now-is '(drums (loop break)))
     (let sung (melodic-seat lead-is tonic '(free theme)))
     (let sings '(lead (loop ,sung)))
-    ; (From G on up the other mallet is an octave lower.)
-    (let other (vau (m) there (if (+ (is tonic 'e) (is tonic 'f)) '(second (loop ,m)) '(second (loop (low ,m))))))
+    ; (With the first the other mallet is always an octave under it; alone it has the tune where it is written.)
+    (let other (vau (m) there (if (is sung '(high (free theme))) '(second (loop ,m)) '(second (loop (low ,m))))))
     (let picks '(keys (loop comp)))
     (let low-end '(bass (loop deep)))
     (let glow '(pad (loop (low way))))
@@ -79,7 +112,7 @@
   (if (is how 'bones) '(lines ,glow ,sings)
   (if (is kind 'relief) '(lines (drums (loop air)) ,glow ,picks)
   (if (is kind 'bridge) '(lines ,now-is ,glow ,low-end ,sings)
-  (if (is how 'against) (nth '(ways (lines (drums (by-turns first-break break)) ,low-end ,glow ,sings ,(other '(free shadow))) (lines (drums (by-turns first-break break)) ,low-end ,picks ,(other '(free theme))) (lines (drums (by-turns first-break break)) ,low-end (keys (loop (low (free theme)))) ,glow)) cast)
+  (if (is how 'against) (nth '(ways (lines (drums (by-turns first-break break)) ,low-end ,glow ,sings ,(other '(free shadow))) (lines (drums (by-turns first-break break)) ,low-end ,picks (second (loop (free theme)))) (lines (drums (by-turns first-break break)) ,low-end (keys (loop (low (free theme)))) ,glow)) cast)
   (if (is how 'whole) (nth '(ways (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,picks ,sings) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings ,(other '(free shadow))) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings (keys (loop (low (free theme)))))) cast)
   (if (is how 'alone) '(lines (pad (leave 4 (loop (low way)))) (lead (leave 4 (loop ,sung))))
     '(lines (drums (leave 4 (loop first-break))) (pad (leave 4 (loop (low way)))) (keys (leave 4 (loop comp))) (lead (leave 4 (loop ,sung))) (bass (leave 4 (loop deep)))))))))))))))))
@@ -102,7 +135,7 @@
       '(f ,opens (scene ride plain 10) ,climbs (scene ,one-way plain ,(pick 10 20)) (scene ride plain 10) (scene ,other-one plain 20) (scene bridge back 10) (scene relief plain ,(pick 5 10)) ,@maybe-climbs)
       '(f (scene open alone 5) (scene ride plain 20) (scene ,one-way plain 10) (scene relief plain ,(pick 5 10)) (scene ride plain 10) (scene ,other-one plain 20) (scene bridge back 10) ,climbs)
       '(f ,opens (scene ride plain 10) (scene ,one-way plain 20) (scene bridge back 10) ,@maybe-climbs (scene ,other-one plain 20) (scene ride plain 10) ,@maybe-climbs (scene ,one-way plain 10) (scene relief plain ,(pick 5 10)))
-      '(f ,opens (scene ride plain 10) (scene ,one-way plain ,(pick 10 20)) (scene relief plain ,(pick 5 10)) (scene ride plain 10) (scene bridge back 10) ,climbs (scene ,other-one plain ,(pick 10 20)) ,@maybe-climbs)
+      '(f ,opens (scene ride plain 10) (scene ,one-way plain ,(pick 10 20)) (scene relief plain ,(pick 5 10)) (scene ride plain 10) (scene bridge back 10) ,climbs (scene ,other-one plain ,(pick 10 20)) ,climbs)
       '(f ,opens ,climbs (scene ,one-way plain 10) (scene relief plain ,(pick 5 10)) (scene ride plain ,(pick 10 20)) (scene ,other-one plain ,(pick 10 20)) (scene bridge back ,(pick 10 20)) (scene relief plain 5)))
     (scene finale plain ,(pick 20 20 30)) (scene close ,(pick 'fade 'alone) 10)))
 (op a-band (bpm lead-is keys-is) here
@@ -132,12 +165,13 @@
     (use "editor")
     (use "rewriting")
     (use "splicing")
+    (use "world-melodic")
     (phrase way ,(eval '(sevenths (bar-chorded ,the-tune ,turn 0)) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
     ,@(if (+ (< cast 3) (scene-any parts 'leaves)) '(p (phrase shadow motif)) '(p))
     ; The keys, under the tune: chords picked in a pattern of their own, until they know it.
-    (phrase comp ,(pick '(pulse "X--x--x---x-x---" (low way)) '(pulse "X-----x---x-----" (low way)) '(pulse "X---x---x---x-x-" (low way)) '(arp 1 (low way)) '(arp 1/2 (low way)) '(arp 3/2 (low way))))
+    (phrase comp ,(pick '(pulse "X--x--x---x-x---" (low (melodic-hands way))) '(pulse "X-----x---x-----" (low (melodic-hands way))) '(pulse "X---x---x---x-x-" (low (melodic-hands way))) '(arp 1 (low (melodic-hands way))) '(arp 1/2 (low (melodic-hands way))) '(arp 3/2 (low (melodic-hands way)))))
     (phrase deep (pulse ,(pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---") (bottom (low (low (low way))))))
     (phrase beat
       (grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "----" "--x-") "|" "X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
