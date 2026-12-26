@@ -27,6 +27,14 @@ fn living_page(number: u64) -> (Piece, Page) {
     (piece, page)
 }
 
+fn living_of_style(style: &str, from: u64) -> (u64, Piece, Page) {
+    let number = (from..from + 200)
+        .find(|&n| compose::vau::style("living", n).as_deref() == Some(style))
+        .unwrap_or_else(|| panic!("no living song of kind `{style}` in {from}..{}", from + 200));
+    let (piece, page) = living_page(number);
+    (number, piece, page)
+}
+
 fn render_text(buf: &Buffer, area: Rect) -> Vec<String> {
     (0..area.height)
         .map(|y| {
@@ -162,8 +170,7 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
 
 #[test]
 fn growing_phrase_slides_lines_below_smoothly() {
-    let mut piece = compose::vau::styled("living", "razor", 81001)
-        .unwrap_or_else(|e| panic!("living razor 81001: {e}"));
+    let (number, mut piece, _) = living_of_style("razor", 81001);
     // Guarantee a 1-line -> 3-line growth on `theme` at bar 12.0.
     let theme_v = piece
         .versions
@@ -185,7 +192,7 @@ fn growing_phrase_slides_lines_below_smoothly() {
     let page = Arc::new(Page::of(
         Tune {
             genre: "living",
-            number: 81001,
+            number,
         },
         &piece,
     ));
@@ -235,16 +242,7 @@ fn where_he_looks_pins_rewritten_phrases_above_current_section_on_all_sizes() {
         .into_iter()
         .enumerate()
     {
-        let number = 81000 + idx as u64;
-        let piece = compose::vau::styled("living", style, number)
-            .unwrap_or_else(|e| panic!("living {style} {number}: {e}"));
-        let page = Page::of(
-            Tune {
-                genre: "living",
-                number,
-            },
-            &piece,
-        );
+        let (number, _, page) = living_of_style(style, 81000 + idx as u64 * 20);
         let theme_idx = page
             .phrases
             .iter()
@@ -430,16 +428,8 @@ fn every_note_stroke_and_pulse_lights_in_new_versions() {
         .into_iter()
         .enumerate()
     {
-        let number = 81010 + idx as u64;
-        let piece = compose::vau::styled("living", style, number)
-            .unwrap_or_else(|e| panic!("living {style} {number}: {e}"));
-        let page = Arc::new(Page::of(
-            Tune {
-                genre: "living",
-                number,
-            },
-            &piece,
-        ));
+        let (number, _, page) = living_of_style(style, 81100 + idx as u64 * 20);
+        let page = Arc::new(page);
         let mut view = View::new(Selection::Any, page.clone());
 
         // 1. Rewritten tune (`theme` v >= 1): distinct leaf notes light up as the melody plays.
