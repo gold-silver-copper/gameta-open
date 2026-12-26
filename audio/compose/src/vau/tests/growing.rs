@@ -636,7 +636,10 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 .beats
                 .iter()
                 .filter(|b| b.who == l.who && from <= b.at && b.at < to);
-            if l.who == player && l.plain() && heard.clone().any(|b| b.at < start.from) {
+            if player.split('|').any(|w| w == l.who)
+                && l.plain()
+                && heard.clone().any(|b| b.at < start.from)
+            {
                 plain = true;
             }
             if heard.clone().any(|b| b.at >= end.from) {
@@ -683,7 +686,7 @@ fn a_tune_can_be_lost_to_its_chords() {
 
 #[test]
 fn going_home_is_not_going_back_and_forth() {
-    let page="(use \"rewriting\") (phrase seed-line (tune (1 1) (2 1) (3 1) (4 1))) (phrase theme seed-line)
+    let page = "(use \"rewriting\") (phrase seed-line (tune (1 1) (2 1) (3 1) (4 1))) (phrase theme seed-line)
     (phrase verse (section 8 full (lead (loop (free theme)))))
     (song t (bpm 120) (key d minor) (players (lead cello)) verse
       (rewrite theme (back-to seed-line) turned-round) verse
@@ -692,11 +695,16 @@ fn going_home_is_not_going_back_and_forth() {
     assert_eq!(check(page.into()), None);
     assert!(check(page.replace("verse\n      (rewrite", "\n      (rewrite")).is_some());
     assert!(check(page.replace("as-written", "turned-round")).is_some());
-    let again=page.replace("as-written)","as-written) verse (rewrite theme (back-to seed-line) turned-round) verse (rewrite theme as-written)");
+    let again = page.replace("as-written)", "as-written) verse (rewrite theme (back-to seed-line) turned-round) verse (rewrite theme as-written)");
     assert!(check(again).unwrap().contains("repeats"));
+    // The alias put back by as-written still points at the original notes.
+    // Copying the notes into the version makes the same music from new source.
     let long = page.replace("verse)", "verse verse verse)");
-    assert_eq!(mostly_rewritten(&by_hand(long.clone())), None);
-    assert!(mostly_rewritten(&by_hand(long.replace("(free theme)", "(free seed-line)"))).is_some());
+    let alias = by_hand(long.clone());
+    let copy = by_hand(long.replace("as-written", "(back-to seed-line)"));
+    assert_eq!(alias.beats, copy.beats);
+    assert!(mostly_rewritten(&alias).is_some());
+    assert_eq!(mostly_rewritten(&copy), None);
 }
 
 // A separate test per converted style: a refusal or a fault in one song
@@ -723,7 +731,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             it_ends_by_itself(&p),
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
-            contour(&p, player),
+            player.split('|').find_map(|who| contour(&p, who)),
             mostly_rewritten(&p),
             every_edit_is_heard(&p),
         ];
@@ -741,5 +749,5 @@ macro_rules! converted {
 }
 
 converted! {
-    living: ("living", "all", "theme", "lead"),
+    living: ("living", "all", "theme", "lead|upper"),
 }
