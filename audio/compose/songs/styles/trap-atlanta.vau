@@ -69,22 +69,19 @@
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -10 -6)))
     (toll gong (level ,(between -2 1)) (room -6))))
 ; ---- From one scene to the next ----
-; The 808 is what one waits for: it comes a beat too soon and is cut off, or a
-; hole is left for it; it goes by ringing on alone under what follows. Hats and
-; clap close in with what they will play. Whoever has the hook ends it, always.
-(op atlanta-ways (last-one from to nth-of all turn) here
-  (if (= nth-of (- all 1)) '(w (leans 2 2 held keys) (closing-in 2 hats) (stop-short 1/2 lead held keys))
-  (if (is to 'leaving) (if (line-from last-one 'low808 1) '(w (hinge 4 other held)) (by-turn turn '(w (lands 6 low808 growl kick) (hinge 4 other)) '(w (stays-on 1 clap kick) (hinge 8 low808 growl))))
-  (if (is to 'air) (if (is from 'alone) '(w (hinge 8 low808)) (by-turn turn '(w (lands 4 low808 growl kick)) '(w (hinge 6 low808 growl))))
-  (if (is to 'climb) (if (is from 'air) (by-turn turn '(w (stays-on 4 held) (hinge 4 other lead)) '(w (hinge 4 lead)))
-      (if (+ (is from 'feint) (is from 'opening)) '(w (hinge 4 lead)) '(w (hinge 4 low808 growl))))
-  (if (is from 'climb) (by-turn turn '(w (stop-short 1 keys)) '(w (swells 2 low808 growl) (stop-short 1/2)) '(w (upbeat 2 lead other) (stop-short 1 lead other)))
-  (if (is to 'alone) '(w (stop-short 1 low808 lead other))
-  (if (is from 'feint) '(w (stop-short 2 lead))
-  (if (is from 'alone) (by-turn turn '(w (closing-in 4 hats clap)) '(w (upbeat 2 lead other) (closing-in 2 hats)))
-  (if (is from 'air) (by-turn turn '(w (closing-in 4 hats clap) (already 1 low808)) '(w (swells 4 low808) (stop-short 1/2 lead other low808)))
-  (if (is from 'opening) (by-turn turn '(w (closing-in 4 hats clap)) '(w (upbeat 2 other) (closing-in 2 hats clap)))
-    (by-turn turn '(w (stop-short 1 lead other)) '(w (closing-in 2 hats kick clap))))))))))))))
+; The 808 is what one waits for: it swells in and is cut off, or a hole is left for
+; it; it goes by ringing on alone under what follows. Hats and clap close in with
+; what they will play. Whoever has the hook ends it, always.
+(op atlanta-ways (from to nth-of all) here
+  (if (= nth-of (- all 1)) '(some (w (leans 2 2 held keys) (closing-in 2 hats) (stop-short 1/2 lead held keys)) (w (swells 4 low808 growl) (stop-short 1/2 lead)) (w (stop-short 2 lead other)) (w (calls 4 other lead) (closing-in 4 hats clap) (stop-short 1/2 lead other)) (w (closing-in 4 low808 kick) (stop-short 1/2 lead)))
+  (if (is to 'leaving) '(some (w (lands 6 low808 growl kick) (hinge 4 other held)) (w (stays-on 1 clap kick) (hinge 8 low808 growl)) (w (hinge 6 other held keys)))
+  (if (is to 'air) '(some (w (hinge 8 low808)) (w (lands 4 growl kick clap)) (w (stays-on 2 hats) (hinge 4 low808)) (w (stop-short 1/2 lead other)))
+  (if (is to 'climb) '(some (w (hinge 4 lead)) (w (stays-on 4 held) (hinge 4 other lead)) (w (hinge 6 low808)) (w (swells 4 keys)))
+  (if (is from 'climb) '(some (w (stop-short 1 keys)) (w (swells 2 low808 growl) (stop-short 1/2)) (w (upbeat 2 lead other) (stop-short 1 lead other)) (w (closing-in 4 hats clap)) (w (already 1 low808 kick)))
+  (if (is to 'alone) '(some (w (stop-short 1 low808 lead other)) (w (lands 4 kick clap) (hinge 4 lead other)) (w (stays-on 2 hats)))
+  (if (is from 'feint) '(some (w (stop-short 2 lead)) (w (closing-in 4 hats)) (w (stop-short 1)))
+  (if (is from 'drop) '(some (w (stop-short 1 lead other)) (w (closing-in 2 hats kick clap)) (w (stop-short 1/2 low808 lead)) (w (closing-in 4 hats)))
+    '(some (w (closing-in 4 hats clap)) (w (swells 4 low808 growl) (stop-short 1/2 lead)) (w (upbeat 2 other) (closing-in 2 hats clap)) (w (already 2 kick clap hats)) (w (stop-short 1 lead other) (already 1 low808))))))))))))
 ; ---- The song ----
 (op whole-song () here
   (let mode (a-mode))
@@ -124,7 +121,7 @@
         '(section 8 close ,(warmish 0.24) (over way) (lead (leave 4 (loop (far (free theme))))))
         '(section 8 close ,(warmish 0.32) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))) (hats (leave 4 (loop hat-line))))
         '(section 8 close ,(warmish 0.4) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (out 3 low808 kick clap)))))
-  '(page
+  (seamed '(page
     (use "rewriting")
     (use "forms")
     (use "trapping")
@@ -168,7 +165,6 @@
       (press 1 0.2)
       ,(a-world)
       ,(a-band bpm)
-      ,@(with-seams '(l
       opening
       ,@(maybe climb)
       drop
@@ -231,4 +227,4 @@
       (rewrite claps (in-bar 4 (snared "--------X-----x-")) (in-bar 8 (snared ,(pick "--------X---X-X-" "------X-X-----XX" "--------X--X--XX"))))
       (rewrite drop the-finale (joined-by (other (loop reply))) (joined-by (keys (loop comping))) (joined-by (held (loop (low way)))))
       drop
-      leaving) (vau (from to nth-of all turn) there (atlanta-ways last-one from to nth-of all turn))))))))
+      leaving)))) atlanta-ways))

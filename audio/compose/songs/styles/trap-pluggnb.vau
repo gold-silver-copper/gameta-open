@@ -57,6 +57,21 @@
       '(held ,(hire 'dark-pads 'darkpad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -5 -2)) (room ,(between -4 -1))))
     (keys ,(hire 'worn-keys 'tonewheels 'epiano 'pipes) (cut 400) (pump 0.5 0.1) (level ,(between -3 -1))
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -5 -2)) (echo ,(between -16 -10)))))
+; ---- From one scene to the next ----
+; Everything hangs in a big room, so nothing is cut there: the last chord lies over
+; the line until the next takes it, the coming tune is called from far off, and
+; chords lean where they want to go. It stops once in a song at the most.
+(op pluggnb-ways (from to nth-of all) here
+  (if (= nth-of (- all 1)) '(some (w (leans 4 5 keys held) (calls 4 lead other)) (w (swells 4 held keys) (upbeat 2 lead other)) (w (leans 2 2 keys held) (stop-short 1 keys held lead)) (w (swells 4 low808 growl) (leans 4 5 keys held)) (w (calls 4 other lead) (closing-in 2 hats)))
+  (if (is to 'leaving) '(some (w (hinge 8 held keys)) (w (hinge 8 low808 growl) (stays-on 1 clap)) (w (lands 6 low808 growl kick) (hinge 4 other keys)))
+  (if (is to 'dreaming) '(some (w (hinge 8 held keys) (stays-on 1 hats)) (w (lands 4 low808 growl kick)) (w (hinge 6 low808 growl) (hinge 4 keys other)) (w (swells 4 lead) (hinge 4 held keys)))
+  (if (is to 'climb) '(some (w (hinge 6 lead)) (w (hinge 6 held)) (w (hinge 4 low808) (swells 4 keys)) (w (stays-on 4 held)))
+  (if (is from 'climb) '(some (w (swells 4 held lead)) (w (upbeat 2 lead other)) (w (leans 2 5 keys) (already 1 low808)) (w (stop-short 1 keys)) (w (calls 4 lead other)) (w (swells 2 low808 growl) (stop-short 1/2 keys)))
+  (if (is to 'alone) '(some (w (hinge 6 keys held)) (w (lands 4 kick clap) (hinge 4 lead other)) (w (stays-on 2 hats)))
+  (if (is from 'feint) '(some (w (swells 4 keys held)) (w (stop-short 1 lead)) (w (closing-in 2 hats) (hinge 4 lead)))
+  (if (is from 'drop) '(some (w (leans 2 5 held keys)) (w (closing-in 2 hats clap)) (w (stop-short 1/2 lead keys held)) (w (leans 2 2 keys held) (closing-in 2 hats)))
+    '(some (w (swells 4 keys held)) (w (upbeat 2 other) (closing-in 2 hats)) (w (already 2 hats) (leans 2 5 keys held)) (w (swells 4 growl kick)) (w (closing-in 4 hats clap))))))))))))
+; ---- The song ----
 (op whole-song () here
   (let mode (a-mode))
   (let bpm (a-tempo))
@@ -93,10 +108,11 @@
   (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
   (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
   ; (Its `reply` is empty: nobody plays it before the song has written it.)
-  '(page
+  (seamed '(page
     (use "rewriting")
     (use "forms")
     (use "trapping")
+    (use "seams")
     (phrase motif ,the-tune)
     (phrase theme motif)
     (phrase reply (tune (- 4)))
@@ -112,13 +128,24 @@
     (phrase hat-bars (seq tick tick tick in-fives tick tick tick in-fives))
     (phrase hat-line (pocket ,(pick 0.9 1.0 1.1) ,(pick 0.8 0.95) feet hat-bars))
     (phrase climb (section 4 rise ,(warmish 0.55) (over way)
-      (clap (gathering clap 1)) (hats (gathering hats 2)) (keys (build 4 (loop laid))) ,@(pick '(l (breath 1)) '(l (out 1 clap hats)) '(l (out 1 clap hats keys)))))
+      (clap (gathering clap 1)) (hats (gathering hats 2)) (keys (build 4 (loop laid)))))
     (phrase drop (section 8 full ,(warmish 0.78) (over way)
       (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) ,plush ,bed))
     ,@(if has-alone '(l (phrase alone (section 4 still ,(warmish 0.36) (over way) (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) ,@(pick '(l) '(l (held (loop (low way)))))))) '(l))
-    ,@(if has-feint '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (breath 2)))) '(l))
+    ,@(if has-feint '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme)))))) '(l))
     (phrase dreaming (section 8 quiet ,(warmish 0.41) (over way)
-      (lead (loop (free theme))) ,@(pick '(l ,bed) '(l ,plush) '(l (low808 (loop deep)))) ,@(pick '(l) '(l (breath 1)) '(l (out 2 lead)))))
+      (lead (loop (free theme))) ,@(pick '(l ,bed) '(l ,plush) '(l (low808 (loop deep))))))
+    (phrase opening ,(pick
+        '(section 4 open ,(warmish 0.24) (over way) (lead (loop (free theme))))
+        '(section 8 open ,(warmish 0.38) (over way) (low808 (take 2 deep)) (lead (loop (free theme))) ,plush)
+        '(section 8 open ,(warmish 0.33) (over way) (low808 (take 2 deep)) (lead (loop (free theme))) ,bed)
+        '(section 8 open ,(warmish 0.46) (over way) (lead (loop (free theme))) (low808 (loop deep)))
+        '(section 8 open ,(warmish 0.67) (over way) (lead (loop (free theme))) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)))))
+    (phrase leaving ,(pick
+        '(section 8 close ,(warmish 0.28) (over way) (keys (leave 4 (loop laid))) (lead (leave 4 (loop (free theme)))))
+        '(section 8 close ,(warmish 0.23) (over way) (lead (leave 4 (loop (far (free theme))))))
+        '(section 8 close ,(warmish 0.31) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))))
+        '(section 8 close ,(warmish 0.45) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (out 3 low808 kick clap))))
     (song ,@(said-once '(l ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -129,12 +156,7 @@
       (press 0.5 0.1)
       ,(a-world)
       ,(a-band bpm)
-      ,(pick
-        '(section 4 open ,(warmish 0.24) (over way) (lead (loop (free theme))))
-        '(section 8 open ,(warmish 0.38) (over way) (low808 (take 2 deep)) (lead (loop (free theme))) ,plush (breath 1))
-        '(section 8 open ,(warmish 0.33) (over way) (low808 (take 2 deep)) (lead (loop (free theme))) ,bed)
-        '(section 8 open ,(warmish 0.46) (over way) (lead (loop (free theme))) (low808 (loop deep)) (out 1 low808))
-        '(section 8 open ,(warmish 0.67) (over way) (lead (loop (free theme))) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) (out 1 low808 kick clap hats)))
+      opening
       ,@(maybe climb)
       drop
       ,@(pick
@@ -190,8 +212,4 @@
       (rewrite claps (in-bar 8 (snared ,(pick "--------X---x-x-" "--------X--x--x-" "------x-X-----x-"))))
       (rewrite drop the-finale (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by ,plush) (joined-by ,bed))
       drop
-      ,(pick
-        '(section 8 close ,(warmish 0.28) (over way) (keys (leave 4 (loop laid))) (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(warmish 0.23) (over way) (lead (leave 4 (loop (far (free theme))))))
-        '(section 8 close ,(warmish 0.31) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(warmish 0.45) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (out 3 low808 kick clap))))))))
+      leaving)))) pluggnb-ways))

@@ -89,23 +89,23 @@
 ; blow that rings under whatever is next. Hand and feet are one there too: what
 ; the guitars do before a line, or over it, the drums do. (`twin` is named with
 ; them: after a breakdown the two guitars have the riff between them.)
-(op void-seams (first-one from to nth-of all turn) here
-  (if (= nth-of (- all 1)) (if (is to 'ruin) '(w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (if (is from 'ruin) '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (leans 2 2 held) (stop-short 1/2 lead held))))
-  (if (is from 'ruin) '(w (stop-short 1))
-  (if (is to 'leaving) '(w (lands 8 drums guitars bass sub) (hinge 4 twin))
-  (if (is to 'ruin) (by-turn turn '(w (stop-short 1 lead)) '(w (closing-in 2 drums guitars twin bass sub) (stop-short 1/2 lead)))
-  (if (is to 'climb) (by-turn turn '(w (hinge 4 lead)) '(w (hinge 2 lead) (stays-on 4 keys sub)))
+(op void-seams (first-one from to nth-of all) here
+  (if (= nth-of (- all 1)) (if (is to 'ruin) '(some (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead))) (if (is from 'ruin) '(some (w (upbeat 2 lead) (stop-short 1 lead))) '(some (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))))
+  (if (is from 'ruin) '(some (w (stop-short 1)))
+  (if (is to 'leaving) '(some (w (lands 8 drums guitars bass sub) (hinge 4 twin)))
+  (if (is to 'ruin) '(some (w (stop-short 1 lead)) (w (closing-in 2 drums guitars twin bass sub) (stop-short 1/2 lead)))
+  (if (is to 'climb) '(some (w (hinge 4 lead)) (w (hinge 2 lead) (stays-on 4 keys sub)))
   ; (The riff is said whole the first time it is said, in the opening or in the
   ; climb after it: nobody stops there, and the low end and the feet fall in.)
-  (if (is from 'climb) (if (= nth-of 3) '(w (upbeat 2 lead) (already 2 bass sub)) (by-turn turn '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (already 2 bass sub) (stop-short 1/2 bass sub guitars))))
-  (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (if (line-from first-one 'drums 1) '(w (upbeat 2 lead) (already 4 sub)) (by-turn turn '(w (already 4 drums bass sub)) '(w (already 4 drums))))
+  (if (is from 'climb) (if (= nth-of 3) '(some (w (upbeat 2 lead) (already 2 bass sub))) '(some (w (upbeat 2 lead) (stop-short 1 lead)) (w (already 2 bass sub) (stop-short 1/2 bass sub guitars))))
+  (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (if (line-from first-one 'drums 1) '(some (w (upbeat 2 lead) (already 4 sub))) '(some (w (already 4 drums bass sub)) (w (already 4 drums))))
   (if (is to 'peak)
-    (if (is from 'peak) (by-turn turn '(w (stop-short 1/2 lead)) '(w (closing-in 2 drums guitars twin bass sub)))
+    (if (is from 'peak) '(some (w (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))
       ; (Where the riff has gone on, softly, there is nobody to swell in.)
-      (if (is from 'near) (by-turn turn '(w (already 2 drums guitars twin bass sub)) '(w (closing-in 4 drums guitars twin bass sub)))
-      (by-turn turn '(w (already 4 drums guitars twin bass sub)) '(w (closing-in 4 drums guitars twin bass sub)) '(w (swells 4 drums guitars twin bass sub)))))
+      (if (is from 'near) '(some (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)))
+      '(some (w (already 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)))))
     ; (And the low end is one: where the sub goes on, the bass is not left behind.)
-    (if (is to 'air) (by-turn turn '(w (lands 4 drums guitars twin)) '(w (stays-on 2 drums guitars twin))) (by-turn turn '(w (lands 4 drums guitars twin bass sub)) '(w (stays-on 2 drums guitars twin bass sub)))))))))))))
+    (if (is to 'air) '(some (w (lands 4 drums guitars twin)) (w (stays-on 2 drums guitars twin))) '(some (w (lands 4 drums guitars twin bass sub)) (w (stays-on 2 drums guitars twin bass sub)))))))))))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 (op void-close (long way) here
@@ -182,7 +182,7 @@
   (let goes (with-rests (void-ways (if (* quick (is (called (nth first-scene 5)) (quote keys))) '(s opening climb) '(s opening)) figure said way-out quick) '(hard peak ruin) (if (< bpm 100) 1 2) (pick 'air 'near)))
   ; (The close that is the homecoming has all of the riff before its last blow.)
   (let long (if (= meter 1) 8 (if (odd-fours goes '(fours opening climb near missing feet-alone ,@(if (= air-long 4) '(f air) '(f)))) (if (= figure 4) 12 4) 8)))
-  '(page
+  (seamed '(page
     ; void: a riff that is broken, and what was missing
     ,@(in-its-octave who '(p
     (use "rewriting")
@@ -232,4 +232,5 @@
         (lead ,who (level ,(sings-at who)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
-      ,@(with-seams '(l ,@goes leaving) (vau (from to nth-of all turn) there (void-seams first-scene from to nth-of all turn))))))))
+      ,@goes leaving))))
+    (vau (from to nth-of all) there (void-seams first-scene from to nth-of all))))

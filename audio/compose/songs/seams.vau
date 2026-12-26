@@ -187,8 +187,8 @@
       (if (= k 1) '(none-yet)
         (if (* (< (- k 1) at-line) (if (count l) (is (called l) 'rewrite) 0) (if (count l) (is (nth l 1) name) 0))
           '(several ,@(tail l)) '(none)))) '(edits first ,@lines)))
-(op recast (cast edits k) here
-  (if (< (count edits) k) cast (recast (recast-by cast (nth edits k)) edits (+ k 1))))
+(op recast (cast since k) here
+  (if (< (count since) k) cast (recast (recast-by cast (nth since k)) since (+ k 1))))
 (op recast-by (cast e) here
   (if (count e)
     (if (is (called e) 'joined-by) (if (is-player (nth e 1)) '(,(called cast) ,@(cast-but cast (called (nth e 1))) ,(called (nth e 1))) cast)
