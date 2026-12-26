@@ -255,8 +255,8 @@ const PROMPT: [(f32, f32); 8] = [
     (21.0, 2.6),
     (36.0, 2.9),
     (48.0, 3.9),
-    (60.0, 3.6),
-    (72.0, 3.4),
+    (60.0, 3.0),
+    (72.0, 3.1),
     (84.0, 2.1),
     (96.0, 1.7),
     (108.0, 0.8),
@@ -283,7 +283,7 @@ const VOICED: [(f32, f32); 8] = [
     (60.0, 1.14),
     (72.0, 1.12),
     (84.0, 1.02),
-    (96.0, 0.72),
+    (96.0, 0.66),
     (108.0, 4.0),
 ];
 /// The key's knock on the keybed: how loud played hardest, its corner
@@ -816,7 +816,7 @@ impl Piano {
             (true, ..) => [1.0, 0.95, 0.0],
             (false, 2, false) => [1.0, 0.4, 0.0],
             (false, 2, true) => [0.3, 0.72, 0.0],
-            (false, _, false) => [1.0, 0.35, 0.75],
+            (false, _, false) => [1.0, 0.2, 0.6],
             (false, _, true) => [0.0, 0.76, 0.88],
         };
         // (An eighth of the way along, nearer the end at the top.)
