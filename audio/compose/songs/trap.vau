@@ -44,13 +44,16 @@
   (if (+ (< left 1) (* (< (- least 1) (creeping made 1 mode here)) (= (thrice made 1 here) 0))) made (a-haunted-hook mode least (- left 1))))
 (op thrice (sung k there) here
   (if (< 6 k) 0 (+ (* (alike sung k there) (alike sung (+ k 1) there)) (thrice sung (+ k 1) there))))
-(op alike (sung k there) here (is (written-out (nth sung k) there) (written-out (nth sung (+ k 1)) there)))
+(op alike (sung k there) here (is (words-of (written-out (nth sung k) there)) (words-of (written-out (nth sung (+ k 1)) there))))
+; (Its notes; how long they are is no difference anybody hears.)
+(op words-of (bar) here (item-by-item (vau (n k all) there (called n)) bar))
 (op creeping (sung k mode there) here
-  (if (< 8 k) 0 (+ (bar-creeps (written-out (nth sung k) there) 1 mode) (creeping sung (+ k 1) mode there))))
-(op bar-creeps (bar k mode) here
-  (if (< (count bar) (+ k 1)) 0
-    (if (+ (note-rests (nth bar k)) (note-rests (nth bar (+ k 1)))) (bar-creeps bar (+ k 1) mode)
-      (if (beside (eval (called (nth bar k)) here) (eval (called (nth bar (+ k 1))) here) mode) 1 (bar-creeps bar (+ k 1) mode)))))
+  (if (< 8 k) 0 (+ (bar-creeps (written-out (nth sung k) there) 1 'none mode) (creeping sung (+ k 1) mode there))))
+(op bar-creeps (bar k prior mode) here
+  (if (< (count bar) k) 0
+    (if (note-rests (nth bar k)) (bar-creeps bar (+ k 1) prior mode)
+      (if (is prior 'none) (bar-creeps bar (+ k 1) (eval (called (nth bar k)) here) mode)
+        (if (beside prior (eval (called (nth bar k)) here) mode) 1 (bar-creeps bar (+ k 1) (eval (called (nth bar k)) here) mode))))))
 ; What changes from one drop to the next: a style has seven such things, and a
 ; song goes round them from one of its own, by steps of its own. No two songs
 ; need have the same, or the same in the same order.
@@ -61,7 +64,7 @@
 ; answer in its holes where somebody answers); and when it comes home, for good,
 ; answered more fully.
 ; (A page that asks for the same chords each time has a name for the asking.)
-(op chords-by (turn mode mark) here (if (is mark 'around) 'around '(chorded theme ,turn ,mode ,mark)))
+(op chords-by (turn mode mark) here (if (+ (is mark 'plain) (is mark 'seven)) '(chorded theme ,turn ,mode ,mark) mark))
 (op it-becomes (hows turn mode mark) here
   (if (is mark 'seven)
     ; (Where its chords would be what they were, they are without their sevenths.)

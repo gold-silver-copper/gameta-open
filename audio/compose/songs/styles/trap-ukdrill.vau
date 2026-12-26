@@ -93,7 +93,7 @@
     (phrase theme ,the-hook)
     (phrase reply (tune (- 4)))
     (phrase way ,the-way)
-    (phrase around (chorded theme ,turn ,mode plain))
+    (phrase around (then (chorded theme ,turn ,mode plain)))
     (phrase low-line ,(a-low-line))
     (phrase deep (low (low (low low-line))))
     (phrase feet (grid (kick (struck-by low-line))))
