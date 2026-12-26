@@ -1169,7 +1169,7 @@ fn stop_tape(events: &mut Vec<Event>, spans: &[Span], bpm: u32) -> Result<(), Re
 fn hush(events: &mut Vec<Event>, spans: &[Span]) -> Result<(), Refused> {
     for s in spans {
         // (What a hand turns goes on under a silence, where nobody hears it.)
-        let turns = |e: &Event| matches!(e.what, What::Turn { .. });
+        let turns = |e: &Event| matches!(e.what, What::Turn { .. } | What::Sway { .. });
         // (A tape runs on: the desk is shut on it.)
         events.retain(|e| !s.holds(e.at) || matches!(e.what, What::Read(_)) || turns(e));
         for e in events.iter_mut() {

@@ -425,7 +425,10 @@ impl Music {
         let mut out = Music::rest(to.minus(from)?);
         for e in &self.events {
             // (A tape is anywhere in it what it is, and so is a hand that turns.)
-            if matches!(e.what, What::Read(_) | What::Turn { .. }) {
+            if matches!(
+                e.what,
+                What::Read(_) | What::Turn { .. } | What::Sway { .. }
+            ) {
                 if let Some(e) = e.within(from, to)? {
                     out.events.push(Event {
                         at: e.at.minus(from)?,

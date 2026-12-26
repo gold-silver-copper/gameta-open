@@ -2392,7 +2392,10 @@ fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
             let end = e.at.plus(e.len)?;
             if !theirs(&e) || end <= from || e.at >= to {
                 kept.push(e);
-            } else if matches!(e.what, What::Read(_) | What::Turn { .. }) {
+            } else if matches!(
+                e.what,
+                What::Read(_) | What::Turn { .. } | What::Sway { .. }
+            ) {
                 kept.extend(e.within(e.at, from)?);
                 kept.extend(e.within(to, end)?);
             } else if e.at < from {
