@@ -179,7 +179,7 @@
     '(l ,(an-opening) up drop ,@elsewhere ,lone up ,@first-hit ,@sung-hit ,@further ,wide up ,@crushed-drop ,@halves)
     '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,wide up ,@crushed-drop ,@struck-anew ,@halves ,@further ,@to-the-last)
     '(l ,(a-falling-in) drop ,@first-hit ,@elsewhere ,short up ,@sung-hit ,@further ,wide-and-down ,@crushed-drop ,@halves)
-    '(l ,(a-falling-in) drop ,@elsewhere ,lone ,@first-hit ,@sung-crush ,@halves ,@further ,@to-the-last)
+    '(l ,(a-falling-in) drop ,@elsewhere ,wide-and-down ,@first-hit ,@sung-crush ,@halves ,@further ,@to-the-last)
     '(l ,(an-opening) up drop ,@elsewhere ,short up ,@first-hit ,@struck-anew ,@further ,wide-and-down ,@crushed-drop ,@halves)))
   '(page
     ; tearout: one bar of stabs, and all of them are on it
