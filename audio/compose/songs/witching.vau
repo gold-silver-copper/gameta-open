@@ -19,18 +19,15 @@
 ; One note of each bar, the one it leans on, held.
 (op droned (m) here
   (item-by-item (vau (b k all) there '(tune (,(called (nth b (long-note b 1 1))) 4))) (written-out m here)))
-; ---- The chords: every bar on the note its tune leans on ----
-; That note is the root of a minor chord, whatever the key has there, so that
-; they move in one block (but the key's own where the tune sings its third or
-; its fifth, and home where it is silent); or, where `shade` says so, a third or a fifth of one from the key.
-(op beneath ('what shade m) here
+; ---- The chords: whatever a bar rests on is in its own, and none is bright ----
+; As `harmonised-closely` finds them; and each is minor, whatever the key has
+; there, unless the tune sings its third or its fifth.
+(op dread ('what turn m) here
   (let sung (written-out what here))
-  (let shades (nth '(some (s 0 0 0 0 2 2 2 2) (s 0 2 0 0 0 4 2 0) (s 0 0 2 0 4 0 2 0) (s 0 0 0 2 0 2 0 4) (s 0 4 0 0 2 0 0 2) (s 0 0 4 0 2 2 0 0)) shade))
-  '(chords ,@(each k 8 (chord-beneath (written-out (nth sung k) here) (eval (nth shades k) here)))))
-(op chord-beneath (bar off) here
-  (let leaning (nth bar (long-note bar 1 1)))
-  (let d (if (note-rests leaning) 0 (- (eval (called leaning) here) off 1)))
-  '(,(+ 1 (mod d 7)) 1 ,@(if (+ off (sings bar (+ d 2) 1) (sings bar (+ d 4) 1)) '(c) '(c minor))))
+  (item-by-item (vau (c k all) there
+      (if (< 1 (count c)) c (darker c (written-out (nth sung k) here) (eval (called c) here)))) (chords-from (harmony sung turn 1))))
+(op darker (c bar d) here
+  (if (+ (sings bar (+ d 1) 1) (sings bar (+ d 3) 1)) c '(,d ,(nth c 1) minor)))
 ; Whether it has that step of the key (home is 0), high or low.
 (op sings (bar d k) here
   (if (< (count bar) k) 0
