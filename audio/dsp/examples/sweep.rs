@@ -26,9 +26,9 @@ fn db(x: &[f32]) -> f32 {
 
 /// Whether it speaks, holds its peak and its range as the laws ask, with a
 /// little room.
-fn lawful(patch: &BrassPatch) -> bool {
+fn lawful(patch: &BrassPatch, made: &Brass) -> bool {
     let play = |breath, n: f32, vel: f32, held: f32, secs: f32| {
-        let mut b = Brass::new(R, *patch, 7);
+        let mut b = made.clone();
         b.play(breath, dsp::hz(n), vel, (held * R) as u64);
         (0..(secs * R) as usize)
             .map(|_| b.run())
@@ -88,7 +88,7 @@ fn main() {
                 .wrapping_add(1442695040888963407);
             lo + (hi - lo) * ((seed >> 40) as f32 / (1u64 << 24) as f32)
         };
-        for _ in 0..5000 {
+        for _ in 0..3000 {
             let gentle = pick(2.0, 7.0);
             let free = pick(6.0, 26.0);
             let leak = pick(0.7, 2.6);
@@ -116,13 +116,14 @@ fn main() {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let one = |job: &(&str, String, BrassPatch)| {
         let (who, name, patch) = job;
-        if name != "as-is" && !lawful(patch) {
+        let made = Brass::new(R, *patch, 7);
+        if name != "as-is" && !lawful(patch, &made) {
             return;
         }
         let mut out = String::new();
         for n in [41.0f32, 47.0, 53.0, 59.0, 65.0, 71.0] {
             for vel in [0.15f32, 0.5, 1.0] {
-                let mut b = Brass::new(R, *patch, 7);
+                let mut b = made.clone();
                 b.play(Breath::Long, dsp::hz(n), vel, (1.2 * R) as u64);
                 let x: Vec<f32> = (0..(1.1 * R) as usize).map(|_| b.run()).collect();
                 let held = x.get((0.6 * R) as usize..).unwrap_or(&[]);
