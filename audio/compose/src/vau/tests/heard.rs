@@ -611,3 +611,18 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+#[test]
+fn bq_home() {
+    let mut out = Vec::new();
+    for n in 0..40 {
+        let h = Heard::of("baroque", n);
+        let style = super::super::style("baroque", n).unwrap();
+        let t = tune_of(&h);
+        let last = h.scenes.last().map(|s| h.sung(s)).unwrap_or_default();
+        let t2 = t.clone();
+        let like = t.map_or(0.0, |(_, t)| last.iter().map(|(_, l)| likeness(&t, l)).fold(0.0, f64::max));
+        out.push(format!("{n} {style} {} {like:.2} tune {t2:?} last {last:?}", h.goes().1));
+    }
+    panic!("HOME\n{}", out.join("\n"));
+}
