@@ -37,19 +37,20 @@
   '(c ,(as-long-as one m) ,@(riven-from cell (+ k 1) at-now at-now (- left m))))
 (op riven-bar (cell n) here
   (whole-bar '(bar ,@(riven-from cell 1 0 (mod (* 16 n) (long-from cell 1)) 16))))
-; The fourth bar cuts it off.
+; The fourth bar cuts it off: `e` is struck and choked, however it grates; what
+; is left to ring, on `f`, is a note one can stand on.
 (op riven-turn (e f) here
   (pick '(bar (hit 1 6) (hit ,e 4) (hit ,f 6))
         '(bar (hole 4) (hit 1 4) (hit 1 3) (rung ,f 5))
         '(bar (hit 1 3) (hit 1 3) (hit 1 3) (hit 1 3) (hit ,e 4))
-        '(bar (hit 1 2) (hit 1 2) (hit 1 4) (rung ,e 8))
-        '(bar (hit 1 4) (hole 4) (rung ,e 4) (rung ,f 4))
+        '(bar (hit 1 2) (hit 1 2) (hit ,e 4) (rung ,f 4))
+        '(bar (hit 1 4) (hole 4) (hit ,e 4) (rung ,f 4))
         '(bar (hit ,f 3) (hit 1 3) (hit ,e 3) (hit 1 3) (hit 1 1) (hit 1 1) (hit 1 2))))
 (op a-riff () here
   (let e (pick 2 2 5 4 8))
   (let shape (pick '(s 3 4) '(s 5 4) '(s 4 5) '(s 3 3 4) '(s 4 3 3) '(s 3 3 5) '(s 4 4 3) '(s 5 3 5) '(s 4 5 4) '(s 5 5 4) '(s 3 3 3 4 4)))
   (let cell (riven-cell shape 1 e))
-  '(seq ,(riven-bar cell 0) ,(riven-bar cell 1) ,(riven-bar cell 2) ,(riven-turn e (pick 3 6 7 4))))
+  '(seq ,(riven-bar cell 0) ,(riven-bar cell 1) ,(riven-bar cell 2) ,(riven-turn e (pick 3 5 7 4))))
 ; ---- The rule that breaks it, and what is done to the rule ----
 (op a-breaking () here
   (pick '(then (hollow 2)) '(then (cut-short 2)) '(then (hollow 1) (cut-short 1)) '(then (cut-short 1) (shoved 2 1)) '(then (hollow 1) (widened 2 1))))
