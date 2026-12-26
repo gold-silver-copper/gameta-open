@@ -79,7 +79,7 @@
     '(l (section 8 close ,(nearly 0.24) (over way) (lead (leave 4 (loop (far (free theme)))))))
     '(l (section 8 close ,(nearly 0.36) (over way) (held (leave 4 (loop (low way)))) (wub (leave 4 (loop (low (low (free riff))))))))
     '(l (section 8 close ,(nearly 0.68) (over way)
-          (drums (seq (take 7 (loop beats)) one-stroke))
+          (drums (seq (take 7 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 3 way)))))))
           (wub (seq (take 7 (loop (low (low (free riff))))) (low (low (free (tune (1 4 hard)))))))))))
 
@@ -88,7 +88,7 @@
   (let turn (between 1 6))
   (let first-chords (eval '(vamp ,the-tune ,turn 0) here))
   (let bend-it '(l (rewrite riff (next-of bends) (re-rooted way))))
-  (let follow '(rewrite way (anew (vamp theme ,turn) (vamp theme ,(+ turn 1)) (vamp theme ,(+ turn 3)) (vamp theme ,(+ turn 4)))))
+  (let follow '(rewrite way (anew ,@(each k 6 '(vamp theme ,(+ 1 (mod (+ turn k -2) 6)))))))
   (let growling '(rewrite drop (hotter 0.02) (joined-by (growl (loop (answer-of riff bark))))))
   (let singing '(l (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))))
   (let once-more '(l (rewrite tap as-written) climb))
@@ -113,7 +113,6 @@
             (hats ,(pick "--x---x---x---x-" "----x-------x---" "--x---x---x-x-x-" "x---x---x---x---"))))
     (phrase beats (seq beat beat beat beat))
     (phrase crash-in (grid (crash "X---------------")))
-    (phrase one-stroke (grid (kick "X---------------") (crash "X---------------")))
     (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (clap "X-------X-------")))
     (phrase climb
       (section 4 rise ,(nearly 0.52) (over way) (every 1 (rewrite tap twice-as-fast))
