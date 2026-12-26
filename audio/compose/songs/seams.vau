@@ -78,22 +78,35 @@
   (if (< (count bar) k) '(sung) (if (note-rests (nth bar k)) (only-from bar (+ k 1)) '(sung ,(nth bar k) ,@(only-from bar (+ k 1))))))
 (op backwards-into (sung many) here
   '(notes ,@(each k many '(,(called (nth sung (+ 2 (- many k)))) 1/2))))
+; What some of a scene will play, taken out of it to be heard before it. Who
+; sings sings what is written; the hands and the low end go with the chords that
+; are there still, each note as far from their roots as it is from its own.
+(op ahead-of (new who there) here
+  (let singers (who-sings new who 1 there 1))
+  (let others (who-sings new who 1 there 0))
+  '(par ,@(if (count singers) '(one (only-for ,new ,@singers)) '(none-of-them)) ,@(if (count others) '(one (taken-over ,new ,@others)) '(none-of-them))))
+(op who-sings (new who k there yes) here
+  (if (< (count who) k) '(those)
+    '(those ,@(if (= yes (sings-it (line-of new (nth who k) there) '(all theme shadow reply motif) 1)) '(one ,(nth who k)) '(none-of-them))
+            ,@(who-sings new who (+ k 1) there yes))))
+(op sings-it (m words k) here
+  (if (< (count words) k) 0 (if (says-it m (nth words k)) 1 (sings-it m words (+ k 1)))))
 ; They play already, as if the scene had begun: the end of what goes round in it.
 (op already ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
-  (if (count those) '(leading-in ,beats (only-for ,new ,@those)) '(par)))
+  (if (count those) '(leading-in ,beats ,(ahead-of new those here)) '(par)))
 ; What they will begin with, broken off sooner each time: so much of it as half
 ; of these beats, a quarter, and twice an eighth; softly first.
 (op closing-in ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
-  (if (count those) '(leading-in ,beats (dynamics ((0 -9) (,(/ beats 4) 0)) (broken-off ,beats (only-for ,new ,@those)))) '(par)))
+  (if (count those) '(leading-in ,beats (dynamics ((0 -9) (,(/ beats 4) 0)) (broken-off ,beats ,(ahead-of new those here)))) '(par)))
 (op broken-off (beats m) here
   (seq (take (/ beats 8) m) (take (/ beats 16) m) (take (/ beats 32) m) (take (/ beats 32) m)))
 ; What those who come will begin with, out of nothing, louder and louder until
 ; they do. (Who plays already goes on: a swell is not made out of a hole.)
 (op swells ('old 'new beats '...who) here
   (let those (who-comes old new who here))
-  (if (count those) '(growing-in ,beats (take ,(/ beats 4) (only-for ,new ,@those))) '(par)))
+  (if (count those) '(growing-in ,beats (take ,(/ beats 4) ,(ahead-of new those here))) '(par)))
 ; Their tape, or their drums, slower and lower to a stop.
 (op winds-down ('old 'new beats 'who) here
   (if (line-of old who here) '(leading-in ,beats (heat ,(heat-of old here) (,who (brake (take ,(/ beats 4) (seq ,@(line-of old who here))))))) '(par)))

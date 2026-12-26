@@ -801,6 +801,85 @@ fn told_from_each_other(all: &[Vec<String>]) -> Result<(), String> {
     }
 }
 
+/// Who comes to a line before it, hands or low end, is on the chords that are
+/// there still: each of their notes is as far from the root of its chord as one
+/// they play in the scene is from its own (a third may be the other third).
+fn early_ones_are_on_the_chords(
+    text: &str,
+    books: fn(&str) -> Option<String>,
+) -> Result<(), String> {
+    let of = |text: &str| super::super::as_written("page", text, books).map_err(|e| e.to_string());
+    let (s, plain) = (of(text)?, of(&without(text, None).0)?);
+    let chords: Vec<(f64, i32)> = (s.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Stands(c) => Some((e.at.to_f64(), c.root)),
+            _ => None,
+        })
+        .collect();
+    let notes = |s: &play::Song| -> Vec<(String, f64, i32)> {
+        (s.music.events.iter())
+            .filter_map(|e| match (&e.what, e.part.as_deref()) {
+                (What::Note { pitch, .. }, Some(who)) if !SINGERS.contains(&who) => {
+                    let at = e.at.to_f64();
+                    let on = chords.iter().rev().find(|c| c.0 <= at + 1e-6)?.1;
+                    Some((
+                        who.to_owned(),
+                        at,
+                        (pitch.round() as i32 - on).rem_euclid(12),
+                    ))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let (have, had) = (notes(&s), notes(&plain));
+    let lines = edges(&s);
+    for (k, line) in lines.iter().enumerate().skip(1) {
+        // (Only who comes so: a chord that leans is meant to be another.)
+        let Some(seam) = seam_before(text, k) else {
+            continue;
+        };
+        let ways = ["(already ", "(closing-in ", "(swells "];
+        let named: Vec<&str> = (lists(&seam[1..seam.len() - 1]).into_iter())
+            .filter(|w| ways.iter().any(|x| w.starts_with(x)))
+            .flat_map(|w| w.trim_end_matches(')').split_whitespace().skip(2))
+            .collect();
+        let end = lines.get(k + 1).copied().unwrap_or(f64::MAX);
+        for who in named {
+            let own: std::collections::BTreeSet<i32> = (have.iter())
+                .filter(|n| n.0 == who && n.1 >= line - 1e-6 && n.1 < end)
+                .map(|n| n.2)
+                .collect();
+            let early = (have.iter())
+                .filter(|n| n.0 == who && n.1 < line - 1e-6 && n.1 >= line - 1.01)
+                .filter(|n| !had.contains(n));
+            for n in early {
+                let near = |d: &i32| matches!((d - n.2).rem_euclid(12), 0 | 1 | 11);
+                if !own.iter().any(near) {
+                    return Err(format!("{who} at {} is {} over the root; {seam}", n.1, n.2));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The seam before a song's `k`-th scene (the first is 0).
+fn seam_before(text: &str, k: usize) -> Option<String> {
+    let (mut seam, mut scenes) = (None, 0);
+    for l in lines(text) {
+        if l.starts_with("(seam ") {
+            seam = Some(l);
+        } else if !l.starts_with('(') || l.starts_with("(section ") {
+            if scenes == k {
+                return seam;
+            }
+            (seam, scenes) = (None, scenes + 1);
+        }
+    }
+    None
+}
+
 macro_rules! joined {
     ($($name:ident: ($genre:literal, $style:literal)),* $(,)?) => {
         $(mod $name {
@@ -857,6 +936,13 @@ macro_rules! joined {
             }
 
             #[test]
+            fn who_comes_early_is_on_the_chords() {
+                for (n, text) in pages($genre, $style, 40) {
+                    assert_eq!(early_ones_are_on_the_chords(&text, shelf), Ok(()), "{n}\n{text}");
+                }
+            }
+
+            #[test]
             fn its_seams_leave_the_tune_whole() {
                 for (n, text) in pages($genre, $style, 16) {
                     assert_eq!(tunes_are_whole(&text), Ok(()), "{n}\n{text}");
@@ -881,6 +967,29 @@ joined! {
     pluggnb: ("trap", "pluggnb"),
     rage: ("trap", "rage"),
     void: ("thall", "void"),
+}
+
+/// Planted: whoever comes early copies the coming bar, in a chord that is not
+/// there yet. (An 808 of trap did, a whole bar long: atlanta 58001.)
+#[test]
+fn who_copies_the_coming_bar_is_caught() {
+    let copied = |book: &str| Some(shelf(book)?.replace("(taken-over ,new", "(only-for ,new"));
+    let own = page_as("trap", "atlanta", 58_001).unwrap();
+    assert_eq!(early_ones_are_on_the_chords(&own, shelf), Ok(()));
+    let of = |way: &str| {
+        page(&format!("(seam calm drop {way})"), "")
+            .replace("(6 1) (4 1) (5 1)))", "(6 1) (4 1) (2 1)))")
+    };
+    for way in ["(closing-in 4 bass)", "(swells 4 bass)", "(already 2 bass)"] {
+        let text = of(way);
+        assert_eq!(early_ones_are_on_the_chords(&text, shelf), Ok(()), "{way}");
+    }
+    for way in ["(closing-in 4 bass)", "(swells 4 bass)"] {
+        assert!(
+            early_ones_are_on_the_chords(&of(way), copied).is_err(),
+            "{way}"
+        );
+    }
 }
 
 #[test]
