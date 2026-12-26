@@ -359,11 +359,14 @@
   (let lines (lines-of kind how))
   (let more (scene-more base lines 1))
   (let gone (scene-gone base lines 1))
-  (let lands (if (= k (count parts)) 0 (* (- 1 (scene-hot one)) (scene-hot (nth parts (+ k 1))))))
+  ; (Out of a still it falls straight into a drop.)
+  (let lands (if (+ (= k (count parts)) (is kind 'relief)) 0 (* (- 1 (scene-hot one)) (scene-hot (nth parts (+ k 1))))))
   (let done-here '(e ,@(edits-of kind how d (scene-nth parts k kind)) ,@(scene-edge lands lines)))
+  ; (A still that is as it stands on the page is only said.)
+  (if (* (is kind 'relief) (= 0 (+ (count gone) (count more) (count done-here))) (= 0 (scene-any (each i (- k 1) (nth parts i)) 'bones))) '(p ,(called base))
   '(p (rewrite ,(called base) as-written (so ,(nth one 3) ,(scene-role kind how) ,(scene-warmth kind how d))
         ,@(if (count gone) '(e (but ,@gone)) '(e)) ,@(if (count more) '(e (given ,@more)) '(e)) ,@(if (count done-here) '(e (doing ,@done-here)) '(e)))
-      ,(called base)))
+      ,(called base))))
 ; The lines that are not in `base` as they are; and who is in it and does not
 ; play.
 (op scene-more (base lines k) here

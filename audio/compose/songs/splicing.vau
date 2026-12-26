@@ -100,13 +100,14 @@
 ; there is, so that it is never the one it used last.
 (op next-cut (m) here (item-by-item (vau (e k all) there (cut-after e)) (source m here)))
 (op cut-after (e) here '(cut-half ,(+ 1 (mod (eval (nth e 1) here) 8)) ,(way-after (nth e 2) 1)))
-; Cut as a rule says; if that is what it once was, as the rule would next.
+; Cut as a rule says; if that is what it once was, there in another way.
 ; `(rewrite break (ruled-by blade))`.
 (op ruled-by ('its-rule m) here
   (let one (nth (source its-rule here) 1))
-  (let two (cut-after one))
-  (let three (cut-after two))
-  (eval '(anew ,one ,two ,three ,(cut-after three) (quote ,m)) here))
+  (let two (cut-otherwise one))
+  (let three (cut-otherwise two))
+  (eval '(anew ,one ,two ,three ,(cut-otherwise three) (quote ,m)) here))
+(op cut-otherwise (e) here '(cut-half ,(nth e 1) ,(way-after (nth e 2) 1)))
 (op cut-ways () here '(ways (roll 4 0.85 0) backwards (roll 3 1 0) (again 1/8) (roll 4 1 0)))
 (op way-after (how k) here (if (is (nth (cut-ways) k) how) (nth (cut-ways) (+ k 2)) (way-after how (+ k 1))))
 ; The same places cut another way.
