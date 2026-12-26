@@ -1,7 +1,7 @@
 //! Recorded sound and the places in it: a reel's own clock, never the song's.
 
-use std::sync::OnceLock;
 use crate::tape::TapeError;
+use std::sync::OnceLock;
 
 /// A frame of a reel: where in the recorded sound, on the reel's own clock.
 /// Not a song frame and not a beat: a play is placed in the song by its
