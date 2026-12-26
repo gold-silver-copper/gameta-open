@@ -5214,18 +5214,38 @@ mod tests {
 
         // Uniform swing lean on phonk odd-sixteenth hats (whether 808 strikes
         // there or not), plus planted fault straightening hats on 808 steps.
+        // Match written odd-sixteenth primary hats so even-step hat-roll
+        // sub-hits stretched across the sixteenth boundary by `swung()` are
+        // not mistaken for un-swung odd-step hats.
         let check_uniform_hats = |song: &Song, hats: &[f64]| -> Vec<String> {
             let ms_per_bar = 240_000.0 / f64::from(song.bpm);
-            let min_lean = (2.0 * (song.swing - 50.0) / 100.0) * (ms_per_bar / 16.0) - 2.0;
             let mut faults = Vec::new();
-            for &t in hats {
-                let sf = (t * 16.0).floor() as i64;
-                if sf.rem_euclid(2) == 1 {
-                    let lean_ms = (t - sf as f64 / 16.0) * ms_per_bar;
-                    if lean_ms < min_lean {
-                        faults.push(format!(
-                            "odd step {sf} hat lean {lean_ms:.2} ms < expected {min_lean:.2} ms"
-                        ));
+            for e in &song.music.events {
+                if let What::Hit {
+                    drum: Drum::Hat, ..
+                } = e.what
+                    && let Some(name) = e.part.as_deref()
+                    && song.players.iter().any(|p| {
+                        p.name == name
+                            && p.tape.is_none()
+                            && matches!(p.instrument, Instrument::Kit(_))
+                            && !p.sits_at_a_kit()
+                    })
+                {
+                    let wf = e.at.to_f64();
+                    let sf = (wf * 16.0).floor() as i64;
+                    let frac = wf * 16.0 - sf as f64;
+                    if sf.rem_euclid(2) == 1 && frac < 0.5 {
+                        let exp = swung(e.at, song.swing).unwrap().to_f64();
+                        let best_ms = hats
+                            .iter()
+                            .map(|&t| (t - exp).abs() * ms_per_bar)
+                            .fold(f64::INFINITY, f64::min);
+                        if best_ms > 1.5 {
+                            faults.push(format!(
+                                "written odd step {sf} hat missed swung target by {best_ms:.2} ms"
+                            ));
+                        }
                     }
                 }
             }
