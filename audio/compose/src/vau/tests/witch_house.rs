@@ -141,3 +141,30 @@ fn a_mark_is_missed_where_it_is_not() {
         assert!(short_enough(&long).is_some(), "{style}");
     }
 }
+
+/// The engine takes the song: its first bar, played. (A score can be whole and
+/// its room still be larger than there is.)
+fn sounds_at_all(score: &crate::pattern::score::Score) -> Wrong {
+    let mut first = score.clone();
+    first.chart.end = crate::pattern::time::Q::bars(1);
+    crate::pattern::measure::render(&first, 0.0)
+        .err()
+        .map(|e| e.0)
+}
+
+#[test]
+fn the_engine_plays_every_style() {
+    for style in STYLES {
+        for n in SONGS.take(3) {
+            let p = styled("witch house", style, n).unwrap();
+            assert_eq!(sounds_at_all(&p.score), None, "{style} {n}");
+        }
+    }
+    // A room larger than the largest is refused, and that is seen here.
+    let page = styled("witch house", "drag", SONGS.start).unwrap().page;
+    let at = page.find("(hall ").unwrap();
+    let end = at + page[at..].find(')').unwrap();
+    let vast = format!("{}(hall 6 2.2{}", &page[..at], &page[end..]);
+    let p = super::piece_of("witch house", 0, vast).unwrap();
+    assert!(sounds_at_all(&p.score).is_some());
+}
