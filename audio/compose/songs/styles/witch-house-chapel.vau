@@ -52,8 +52,9 @@
   ; Whether its chords are others, in the bars that are heard of it.
   (let moving-there '(m ,@(each i 4 (if (sung-there i) (< (alike at-home (way-of '(e ,(aside-at i))) long) long) 0))))
   (let moves (vau (i) there (eval (nth moving-there i) here)))
-  ; (A hymn that is bare already is held.)
-  (let at-last (if (bare-already hymn) 'droned 'bare))
+  ; (A hymn that is bare already is held, and one of its bars is silent: held it
+  ; may have been before.)
+  (let at-last (if (bare-already hymn) '(l droned (in-bar 2 hushed)) '(l bare)))
   (let gap (vau (i) there
     (if (sung-there i) '(l (rewrite theme (back-to motif) ,(aside-at i)) ,@(if (moves i) '(l (rewrite way (gloom theme ,shade))) '(l)) crypt-room)
       (if (is-gap gaps i) '(l toll-room) '(l)))))
@@ -124,9 +125,9 @@
       nave
       (rewrite way grounded)
       ,@(pick
-        '(l (rewrite theme ,at-last) (section 8 close ,(about 0.29) (over way) (organ (leave 4 (loop (low way)))) (lead (leave 4 (loop (low ,tune-line))))))
+        '(l (rewrite theme ,@at-last) (section 8 close ,(about 0.29) (over way) (organ (leave 4 (loop (low way)))) (lead (leave 4 (loop (low ,tune-line))))))
         '(l (section 4 close ,(about 0.36) (over way) ,organ-line ,bell-line ,@choir))
         '(l (section 4 close ,(about 0.68) (over way) ,organ-line ,@blow ,@choir))
         '(l (section 4 close ,(about 0.22) (over way) (organ (leave 4 (loop (low way))))))
-        '(l (rewrite theme ,at-last) (section 4 close ,(about 0.33) (over way) ,organ-line (low808 (take 1 (low (low (low (free grave)))))) (lead (leave 4 (loop (low ,tune-line))))))
-        '(l (rewrite theme ,at-last) (section 8 close ,(about 0.39) (over way) ,organ-line ,bell-line (alto (leave 4 (loop (transpose -5 (low (free theme)))))) (lead (leave 4 (loop (low ,tune-line))))))))))
+        '(l (rewrite theme ,@at-last) (section 4 close ,(about 0.33) (over way) ,organ-line (low808 (take 1 (low (low (low (free grave)))))) (lead (leave 4 (loop (low ,tune-line))))))
+        '(l (rewrite theme ,@at-last) (section 8 close ,(about 0.39) (over way) ,organ-line ,bell-line (alto (leave 4 (loop (transpose -5 (low (free theme)))))) (lead (leave 4 (loop (low ,tune-line))))))))))
