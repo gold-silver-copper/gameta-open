@@ -42,16 +42,16 @@ pub const EPIANO: TinesPreset = TinesPreset {
     says: "electric piano: struck tines that bark played hard, tremolo",
     setup: Setup::STAGE,
 };
-/// Its pickups drawn back and its tremolo off: a tine near a sine.
+/// Its pickups drawn back and its tremolo nearly off: a tine near a sine.
 pub const CLEAN_KEYS: TinesPreset = TinesPreset {
     name: "clean keys",
     kind: Role::Chords,
-    says: "a clean electric piano: pickups drawn back, round, no tremolo",
+    says: "a clean electric piano: pickups drawn back, round, hardly any tremolo",
     setup: Setup {
         hammer: 0.8,
         close: 0.35,
         age: 0.1,
-        depth: 0.0,
+        depth: 0.08,
         level: -3.8,
         ..Setup::STAGE
     },
