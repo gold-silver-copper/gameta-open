@@ -262,7 +262,7 @@
   (pick
     '(s climb ,@(come-home turn) (rewrite hit (hotter 0.03) (given-to upper lead)) hit
       (rewrite picking (without 3)) ,@above (rewrite hit the-finale ,more ,bed) hit)
-    '(s ,@(come-home turn) (rewrite air (as-a still) (cooler 0.1) (left-by upper) (left-by guitars) (joined-by (lead (loop (free theme))))) air
+    '(s ,@(come-home turn) (rewrite air (as-a still) (cooler 0.1) (left-by upper) (left-by guitars) (joined-by (lead (loop (free theme)))) (joined-by (held (loop (low way))))) air
       climb ,@above (rewrite hit longer the-finale (given-to upper lead) ,more ,bed) hit)
     '(s ,@(come-home turn) ,@above (rewrite hit longer the-finale (given-to upper lead) ,more ,bed) hit)
     '(s ,@(come-home turn) (rewrite hit (hotter 0.03) (given-to upper lead)) hit
@@ -554,12 +554,12 @@
 (op an-irons-home (turn) here
   (let above '(s (rewrite way brought-home) (rewrite shadow (back-to motif) (against way))))
   (let last-drop '(rewrite drop the-finale (given-to upper lead) (joined-by (held (loop (low way)))) (joined-by (upper (loop (free shadow))))))
-  (let in-two '(s ,@(come-home turn) (rewrite habit moved-on) (rewrite drop (hotter 0.03) (given-to upper lead)) drop
+  (let in-two '(s ,@(come-home turn) (rewrite habit moved-on) (rewrite drop (hotter 0.03) (given-to upper lead) (joined-by (held (loop (low way))))) drop
       (rewrite groove fuller) (rewrite habit moved-on) ,@above ,last-drop drop))
   (pick
     '(s climb ,@in-two)
     in-two
-    '(s ,@(come-home turn) (rewrite air (as-a quiet) (hotter 0.05) (left-by lead) (joined-by (upper (loop (free theme))))) air
+    '(s ,@(come-home turn) (rewrite air (as-a quiet) (hotter 0.05) (left-by lead) (joined-by (upper (loop (free theme)))) (joined-by (held (loop way)))) air
       climb (rewrite habit moved-on) ,@above ,last-drop drop)))
 ; Metal over a cut break: the riff is wherever the kick is, so that a cut of
 ; the tape is a cut of the guitars and the bass; and where it breaks down the
