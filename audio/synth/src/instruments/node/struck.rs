@@ -25,6 +25,11 @@
 //! Pitches outside what a row's courses or bars sound are refused when the
 //! song is built.
 //!
+//! **Ports (bars and bells):** the mallet a stroke is given with: `MALLET`
+//! (how hard its head is) and `WEIGHT` (how heavy), each against the one the
+//! instrument comes with; and `HAND`, a hand laid on the ringing bar (0 none,
+//! 1 as firm as its damper).
+//!
 //! **Ports (both):** per note `PITCH` (semitones: a lute's finger slides; a
 //! bar's ring is turned, every mode as one), `GAIN` (dB) and `TIMBRE` (-1
 //! dark .. 1 bright).
@@ -38,7 +43,7 @@ use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
-use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stroke, Tremolo};
+use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stick, Stroke, Tremolo};
 
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
@@ -510,6 +515,9 @@ crate::song::kind!(Bars {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        MALLET: Ratio = Strike(Stick::HARD.0, Stick::HARD.1, 1.0) [Timbre],
+        WEIGHT: Ratio = Strike(Stick::WEIGHT.0, Stick::WEIGHT.1, 1.0) [Timbre],
+        HAND: Ratio = Held(0.0, 1.0, 0.0),
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -610,6 +618,7 @@ fn express_bars(struck: &mut dsp::Struck, cx: &Run<'_>, owner: Option<u64>, at: 
         if owner.is_none_or(|o| o == held) {
             let (pitch, level, timbre) = bar_shade(cx, Occurrence(held), at);
             struck.express_bar(k, pitch, level, timbre);
+            struck.lay_hand(k, cx.note_value(Occurrence(held), Bars::HAND).at(at));
         }
     }
 }
@@ -636,6 +645,10 @@ impl Node for BarsNode {
                         };
                         self.settled = false;
                         let (pitch, level, timbre) = bar_shade(cx, e.occ, i);
+                        let stick = Stick {
+                            hard: cx.note_value(e.occ, Bars::MALLET).at(i),
+                            weight: cx.note_value(e.occ, Bars::WEIGHT).at(i),
+                        };
                         self.struck.play_at(
                             s.stroke,
                             dsp::hz(s.pitch),
@@ -643,6 +656,7 @@ impl Node for BarsNode {
                             HELD,
                             Some(e.occ.0),
                             (level, timbre, pitch),
+                            stick,
                         );
                     }
                     What::Off => {

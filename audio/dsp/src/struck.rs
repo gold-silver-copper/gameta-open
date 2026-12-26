@@ -298,12 +298,12 @@ const TEMPLE: [Partial; 6] = [
 /// within 2 dB (rms). A wooden stick is on it for a third of a millisecond,
 /// a padded one some ten times as long.
 const BOWL: [Partial; 6] = [
-    p(1.0, 1.0, 1.0, 28.0, 0.0080),
-    p(2.82, 1.0, 1.45, 20.0, 0.0050),
-    p(5.26, 1.0, 1.82, 12.0, 0.0040),
-    p(8.2, 1.0, 2.13, 8.0, 0.0030),
-    p(11.6, 1.0, 2.42, 4.5, 0.0030),
-    p(15.4, 1.0, 2.68, 1.9, 0.0025),
+    p(1.0, 1.0, 1.0, 22.0, 0.0080),
+    p(2.82, 1.0, 1.45, 16.0, 0.0050),
+    p(5.26, 1.0, 1.82, 9.5, 0.0040),
+    p(8.2, 1.0, 2.13, 6.5, 0.0030),
+    p(11.6, 1.0, 2.42, 3.6, 0.0030),
+    p(15.4, 1.0, 2.68, 1.5, 0.0025),
 ];
 
 const BONANG: [Partial; 4] = [
@@ -762,7 +762,7 @@ impl Idiophone {
         range: (48.0, 84.0),
         stops: false,
         damped: 0.2,
-        gain: (0.55, -1.27),
+        gain: (0.45, -1.09),
         pickup: None,
     };
 
@@ -824,7 +824,7 @@ impl Idiophone {
     };
 
     /// A music box: a steel comb whose teeth ([`TOOTH`]) are plucked by
-    /// the pins of a turning cylinder, a hard short touch. C4 to C8.
+    /// the pins of a turning cylinder, a hard short stick. C4 to C8.
     pub const TOOTH: Idiophone = Idiophone {
         modes: Modes::Shell {
             partials: &TOOTH,
@@ -948,6 +948,40 @@ pub enum Stroke {
     Still,
 }
 
+/// What a player picks up for one stroke, against the mallet the
+/// instrument comes with (1 and 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stick {
+    /// How hard its head is: twice as hard is half as long on the bar
+    /// ([`Stick::HARD`]).
+    pub hard: f32,
+    /// How heavy its head is, as a share of its own ([`Stick::WEIGHT`]).
+    pub weight: f32,
+}
+
+impl Stick {
+    /// The softest and the hardest head: from thick felt to bare wood or
+    /// brass (a bowl's padded stick against a wooden one is some 5).
+    pub const HARD: (f32, f32) = (0.25, 6.0);
+    /// The lightest and the heaviest.
+    pub const WEIGHT: (f32, f32) = (0.25, 4.0);
+    /// The instrument's own mallet.
+    pub const OWN: Stick = Stick {
+        hard: 1.0,
+        weight: 1.0,
+    };
+
+    /// The same within its bounds (what is no number is the mallet's own).
+    fn held(self) -> Stick {
+        let within =
+            |v: f32, (lo, hi): (f32, f32)| if v.is_finite() { v.clamp(lo, hi) } else { 1.0 };
+        Stick {
+            hard: within(self.hard, Stick::HARD),
+            weight: within(self.weight, Stick::WEIGHT),
+        }
+    }
+}
+
 /// Metres a second of a mallet at full loudness.
 const SPEED: f64 = 3.0;
 /// Strokes a second of a roll at C2, and how many more an octave up.
@@ -975,6 +1009,10 @@ const FEED: u32 = 16;
 const FULL: f64 = 4.0;
 /// A mode quieter than this (m/s, squared) is still.
 const STILL: f64 = 1e-12;
+/// A bar whose every mode is quieter than this (m/s, squared: under the last
+/// bit of a 16-bit file) is damped the rest of the way: what rings for a
+/// minute is not worked out for a second one that nobody hears.
+const GONE: f64 = 2.5e-10;
 /// A plate's high mode fainter than this (m/s, squared) once the
 /// beater is off is left out.
 const FAINT: f64 = 1e-10;
@@ -1047,7 +1085,8 @@ struct Blow {
     /// Samples until it lands (none: no stroke).
     wait: Option<u32>,
     speed: f64,
-    /// The spring's stiffness.
+    /// Its head's weight (kg) and its spring's stiffness.
+    head: f64,
     stiff: f64,
     steps: u32,
     /// On the bar: where its head is and how fast.
@@ -1106,6 +1145,11 @@ struct Bar {
     strokes: u32,
     vel: f32,
     soft: f32,
+    /// How heavy the mallet in the hand is against the bar's own.
+    weight: f32,
+    /// What a hand laid on the bar leaves of its swing a sample (1: no
+    /// hand).
+    laid: f64,
     roll: f32,
     /// The sample it was last struck (two notes of one are one stroke).
     struck: u64,
@@ -1234,12 +1278,22 @@ impl Struck {
     /// or on it ([`MALLETS`]: eight strokes within a few thousandths of
     /// a second on one bar).
     pub fn play(&mut self, stroke: Stroke, hz: f32, vel: f32, hold: u64, tag: Option<Tag>) -> bool {
-        self.play_inner(stroke, hz, vel, hold, tag, None, (1.0, 0.0, 0.0))
+        self.play_inner(
+            stroke,
+            hz,
+            vel,
+            hold,
+            tag,
+            None,
+            (1.0, 0.0, 0.0),
+            Stick::OWN,
+        )
     }
 
     /// [`Struck::play`] with a `u64` note occurrence owner, initial per-bar
-    /// expression `(gain, timbre, pitch_semitones)`, and pool stealing
-    /// under [`Struck::hand`].
+    /// expression `(gain, timbre, pitch_semitones)`, the mallet it is struck
+    /// with, and pool stealing under [`Struck::hand`].
+    #[allow(clippy::too_many_arguments)]
     pub fn play_at(
         &mut self,
         stroke: Stroke,
@@ -1248,8 +1302,9 @@ impl Struck {
         hold: u64,
         owner: Option<u64>,
         shade: (f32, f32, f32),
+        stick: Stick,
     ) -> bool {
-        self.play_inner(stroke, hz, vel, hold, None, owner, shade)
+        self.play_inner(stroke, hz, vel, hold, None, owner, shade, stick)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1262,7 +1317,9 @@ impl Struck {
         tag: Option<Tag>,
         owner: Option<u64>,
         (gain, timbre, pitch_semi): (f32, f32, f32),
+        stick: Stick,
     ) -> bool {
+        let stick = stick.held();
         self.bent = 1.0;
         let Some(k) = self.bar_of(hz) else {
             return true;
@@ -1342,7 +1399,8 @@ impl Struck {
             Stroke::Soft => SOFT,
             Stroke::Hard => HARD,
             _ => 1.0,
-        };
+        } / stick.hard;
+        (bar.weight, bar.laid) = (stick.weight, 1.0);
         (bar.vel, bar.hand, bar.strokes) = (vel, false, strokes);
         bar.level = if gain.is_finite() {
             gain.clamp(0.0, 16.0)
@@ -1452,6 +1510,22 @@ impl Struck {
         } else {
             0.0
         };
+    }
+
+    /// How firmly a hand lies on bar `k` while it rings: 0 not at all, 1 as
+    /// a damper does (every mode gone in the instrument's damped time). It
+    /// takes swing away and adds none, so it can be laid on and lifted at
+    /// any time.
+    pub fn lay_hand(&mut self, k: usize, firm: f32) {
+        let gone = f64::from(self.body.damped).max(1e-3) * self.rate;
+        if let Some(bar) = self.bars.get_mut(k) {
+            let firm = f64::from(crate::unit(firm));
+            bar.laid = if firm > 0.0 {
+                0.001f64.powf(firm / gone)
+            } else {
+                1.0
+            };
+        }
     }
 
     /// Whether no bar is ringing or held.
@@ -1736,6 +1810,8 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         strokes: 0,
         vel: 0.0,
         soft: 1.0,
+        weight: 1.0,
+        laid: 1.0,
         roll: (ROLL.0 + ROLL.1 * octaves).min(14.0),
         struck: 0,
         live: false,
@@ -1769,7 +1845,9 @@ impl Bar {
         let speed = SPEED * f64::from(vel);
         // (A softer mallet is longer on the bar: a softer spring.)
         let soft = f64::from(self.soft);
-        let stiff = self.stiff / soft.powf(power + 1.0);
+        // (A heavier head on a spring as much stiffer: as long on the bar.)
+        let weight = f64::from(self.weight);
+        let stiff = self.stiff * weight / soft.powf(power + 1.0);
         // How long it will be on the bar, and steps enough to follow it.
         let on = self.contact * soft * speed.max(0.05).powf(-(power - 1.0) / (power + 1.0));
         let steps = (24.0 / (on * rate).max(1e-3)).ceil().clamp(1.0, 64.0) as u32;
@@ -1785,6 +1863,7 @@ impl Bar {
             *blow = Blow {
                 wait: Some(wait),
                 speed,
+                head: self.head * weight,
                 stiff,
                 steps,
                 second,
@@ -1892,7 +1971,7 @@ impl Bar {
         }
         // The mallets: on their way, landing, on the bar.
         let mut jolt = [0.0f64; 2];
-        let (head, power, awake) = (self.head, self.power, self.awake);
+        let (power, awake) = (self.power, self.awake);
         let (mut landed, mut any) = (false, false);
         for blow in self.blows.iter_mut() {
             let second = blow.second;
@@ -1934,7 +2013,7 @@ impl Bar {
                 } else {
                     0.0
                 };
-                blow.u -= force / head * h;
+                blow.u -= force / blow.head * h;
                 blow.y += blow.u * h;
                 gave += force * h;
             }
@@ -1945,7 +2024,7 @@ impl Bar {
             blow.age = blow.age.saturating_add(1);
             // It has left the bar (or has given all a mallet can: it
             // cannot push more than twice what it came with).
-            let spent = blow.given > 2.2 * head * blow.speed;
+            let spent = blow.given > 2.2 * blow.head * blow.speed;
             if (squeeze <= 0.0 && blow.u < 0.0) || spent || f64::from(blow.age) > 0.2 * rate {
                 blow.on = false;
             }
@@ -1980,8 +2059,8 @@ impl Bar {
         let (mut heard, mut swing, mut tip) = (0.0, 0.0, 0.0);
         for m in self.modes.iter_mut().take(awake) {
             let given = if m.second { jolt[1] } else { jolt[0] };
-            let re = m.c * m.re - m.s * m.im + m.push * (given + pull);
-            let im = m.s * m.re + m.c * m.im;
+            let re = self.laid * (m.c * m.re - m.s * m.im) + m.push * (given + pull);
+            let im = self.laid * (m.s * m.re + m.c * m.im);
             (m.re, m.im) = (re, im);
             heard += m.heard * re;
             swing += m.lean * im;
@@ -2095,6 +2174,10 @@ impl Bar {
                 (m.re, m.im) = (0.0, 0.0);
             }
             let rolls = self.rolls && self.left > 0;
+            let gone = |m: &Mode| m.re * m.re + m.im * m.im < GONE;
+            if !waits && !rolls && self.modes.iter().all(gone) {
+                self.damp();
+            }
             if self.awake == 0 && still(&self.tube) && !waits && !rolls {
                 self.silence();
             }
@@ -2182,6 +2265,8 @@ crate::restore_fields!(Bar {
     strokes,
     vel,
     soft,
+    weight,
+    laid,
     roll,
     struck,
     live,
