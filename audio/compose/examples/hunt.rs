@@ -1514,16 +1514,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     why: format!("{prev:?}"),
                 });
             }
-            let end = c.sections.last().unwrap().to;
-            let final_notes: Vec<_> = c
-                .hits
-                .iter()
-                .filter(|h| h.at / BAR + 1 == end)
-                .filter_map(|h| Some((h.who, h.at % BAR, (h.pitch()? - song.key).rem_euclid(12))))
-                .collect();
-            println!("ENDING {style} {n} {} {final_notes:?}", song.key);
-            if genre.starts_with("dubstep")
-                || deep
+            if deep
                 || n < from + 2
                 || flags.iter().any(|f| {
                     matches!(
