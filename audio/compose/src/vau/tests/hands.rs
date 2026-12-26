@@ -599,6 +599,24 @@ fn a_chord_without_a_bass_stands_on_its_root() {
     }
 }
 
+/// Monks on low fifths under a cello are the bass, and he is not theirs: they
+/// stand on their roots; and an organ over both keeps over the cello.
+#[test]
+fn a_hand_under_everybody_is_the_bass() {
+    let page = "(use \"rewriting\") (phrase way (chords (1 1) (6 1) (4 1) (5 1)))
+        (song t (bpm 90) (key d minor)
+          (players (organ pipes) (bass cello) (monks tuba))
+          (section 8 full (over way) (organ (loop way)) (bass (loop (low (roots way))))
+            (monks (loop (fifths (low (low way)))))))";
+    let (s, m) = both(page);
+    same_chords(&s, &m).unwrap_or_else(|e| panic!("{e}"));
+    let (page, heard, hands) = (tones(&s.music), tones(&m), with_hands(&s));
+    let c = |who: &str| Count::of(&heard, &page, &hands, who, 1.0);
+    let (monks, organ) = (c("monks"), c("organ"));
+    assert!(monks.bare == 8 && monks.rooted == 8, "{monks}");
+    assert!(organ.based > 7.0 && organ.under == 0.0, "{organ}");
+}
+
 /// The two songs these were heard in.
 #[test]
 fn the_harpsichord_is_over_the_cello_and_the_organ_begins_on_its_root() {
