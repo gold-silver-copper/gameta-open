@@ -74,23 +74,29 @@ impl Heard {
     }
 
     /// Whether a line of a scene is its chords, broken: one note after another
-    /// at one pace, and every one of them in the chord that stands there.
+    /// at one pace, and every one of them in the chord that stands there. (A
+    /// note struck again is one here: where two chords have it, it is as long as
+    /// two.)
     fn breaks_a_chord(&self, s: &Scene, line: &Tune) -> bool {
-        let pace = |w: &[(i64, i32)]| w[1].0 - w[0].0;
-        let even = line.windows(2).all(|w| pace(w) == pace(line));
-        let in_it = |n: &(i64, i32)| {
-            let at = s.from + n.0 as f64 / BAR + 1e-6;
+        let in_it = |at: i64, pitch: i32| {
+            let at = s.from + at as f64 / BAR + 1e-6;
             self.song.music.events.iter().any(|e| match &e.what {
                 What::Stands(c) => {
                     let from = e.at.to_f64();
                     from <= at
                         && at < from + e.len.to_f64()
-                        && c.tones >> n.1.rem_euclid(12) & 1 != 0
+                        && c.tones >> pitch.rem_euclid(12) & 1 != 0
                 }
                 _ => false,
             })
         };
-        line.len() >= 5 && even && line.iter().all(in_it)
+        let gaps = || line.windows(2).map(|w| w[1].0 - w[0].0);
+        let pace = gaps().min().unwrap_or(0);
+        let even = line
+            .iter()
+            .zip(gaps())
+            .all(|(n, gap)| gap == pace || gap == 2 * pace && in_it(n.0 + pace, n.1));
+        line.len() >= 5 && even && line.iter().all(|n| in_it(n.0, n.1))
     }
 
     /// That of each of a scene's first eight bars.
@@ -770,6 +776,17 @@ fn a_broken_chord_is_not_the_tune_of_a_song() {
     let other = "(lead (loop (free other)))";
     let away = song(&(with("open", theme) + &with("quiet", theme) + &with("full", other)));
     assert_eq!(says_its_tune(&away), [0, 0, 1]);
+    // A note that two chords have is struck again, and still they are broken; a
+    // hole is no such note, and neither is one that is in no chord.
+    let s = &there.scenes[0];
+    let broken = [(0, 62), (48, 65), (96, 69), (144, 74), (192, 65), (240, 62)];
+    assert!(there.breaks_a_chord(s, &broken.to_vec()));
+    let again = [(0, 62), (48, 65), (96, 69), (192, 65), (240, 62), (288, 69)];
+    assert!(there.breaks_a_chord(s, &again.to_vec()));
+    let hole = [(0, 62), (48, 65), (96, 69), (240, 65), (288, 62), (336, 69)];
+    assert!(!there.breaks_a_chord(s, &hole.to_vec()));
+    let passing = [(0, 62), (48, 64), (96, 65), (144, 69), (192, 65), (240, 62)];
+    assert!(!there.breaks_a_chord(s, &passing.to_vec()));
     // Where nobody sings, it is what there is.
     let alone = song(&(with("full", "") + &with("full", "")));
     assert_eq!(tune_of(&alone).unwrap().0, "keys");
