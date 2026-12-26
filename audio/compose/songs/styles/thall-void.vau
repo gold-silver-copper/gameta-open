@@ -89,8 +89,8 @@
 ; blow that rings under whatever is next. Hand and feet are one there too: what
 ; the guitars do before a line, or over it, the drums do. (`twin` is named with
 ; them: after a breakdown the two guitars have the riff between them.)
-(op void-seams (first-one from to nth-of all) here
-  (if (= nth-of (- all 1)) (if (is to 'ruin) '(some (w (closing-in 1 drums guitars twin bass sub))) (if (is from 'ruin) '(some (w (upbeat 2 lead) (stop-short 1 lead))) '(some (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))))
+(op void-seams (first-one from to nth-of at-last) here
+  (if at-last (if (is to 'ruin) '(some (w (closing-in 1 drums guitars twin bass sub))) (if (is from 'ruin) '(some (w (upbeat 2 lead) (stop-short 1 lead))) '(some (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))))
   (if (is from 'ruin) '(some (w (stop-short 1)))
   (if (is to 'leaving) '(some (w (lands 8 drums guitars bass sub) (hinge 4 twin)))
   ; (What the riff has come to, its last bar cut short, is heard first: only a
@@ -235,4 +235,4 @@
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes leaving))))
-    (vau (from to nth-of all) there (void-seams first-scene from to nth-of all))))
+    (vau (from to nth-of at-last) there (void-seams first-scene from to nth-of at-last))))

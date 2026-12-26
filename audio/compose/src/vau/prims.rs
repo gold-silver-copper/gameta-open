@@ -2044,6 +2044,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         let (mut short, mut joined, mut accent, mut vel, mut bend) =
             (false, false, false, 0.8, 0.0);
+        let mut own = Vec::new();
         for m in marks {
             match (m.word(), m.list()) {
                 (Some("short"), _) => short = true,
@@ -2055,13 +2056,14 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     super::play::within(by, far, (-24.0, 24.0), "a note is bent by", "half steps")?;
                     bend = far as f32;
                 }
-                _ => match super::turned::mark(ev, m, out.len.0, len, here)? {
-                    Some(turned) => out.events.push(turned),
+                _ => match super::turned::mark(ev, m, len, here)? {
+                    Some(mark) => own.push(mark),
                     None => return m.fault(format!("a note is not `{m}`")),
                 },
             }
         }
         let at = (here.world.now.plus(out.len.0)).map_err(|e| refused(n, e))?;
+        let own = (!own.is_empty()).then(|| Rc::new(own));
         for (pitch, pull) in pitches(what, here, at)? {
             out.events.push(Event {
                 at: out.len.0,
@@ -2075,6 +2077,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     accent,
                     bend,
                     air: here.world.air(),
+                    marks: own.clone(),
                 },
                 by: n.at.clone(),
                 light: ev.light(n, here),
@@ -2129,6 +2132,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     accent: false,
                     bend: 0.0,
                     air: here.world.air(),
+                    marks: None,
                 },
                 by: n.at.clone(),
                 light: ev.light(n, here),
@@ -2406,7 +2410,10 @@ fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
             let end = e.at.plus(e.len)?;
             if !theirs(&e) || end <= from || e.at >= to {
                 kept.push(e);
-            } else if matches!(e.what, What::Read(_)) {
+            } else if matches!(
+                e.what,
+                What::Read(_) | What::Turn { .. } | What::Sway { .. }
+            ) {
                 kept.extend(e.within(e.at, from)?);
                 kept.extend(e.within(to, end)?);
             } else if e.at < from {
@@ -2456,7 +2463,7 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
     for e in &mut m.events {
         let anyones = matches!(
             e.what,
-            What::Hush | What::Out(_) | What::Over(_) | What::Section { .. } | What::Stands(_)
+            What::Hush | What::Out(_) | What::Over(..) | What::Section { .. } | What::Stands(_)
         );
         if e.part.is_none() && !anyones {
             e.part = Some(name.clone());
@@ -3242,16 +3249,13 @@ pub(super) fn said_as(n: &Node, here: &Here) -> (Node, Rc<super::eval::Names>) {
     (list, names)
 }
 
-/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
-/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
-/// from where the music begins, round and round. Every item is a beat, so that
-/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
-/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
-/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
-pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [sway, x @ ..] = x else {
-        return call.fault("(wobbled (rates 1 2 4) music)");
-    };
+/// What a list of rates says, `(rates 1 (2 1/2) -)`, a beat an item: how long one
+/// swing of the mouth is, and how deep.
+pub(super) fn swings(
+    ev: &mut Eval,
+    sway: &Node,
+    here: &Here,
+) -> R<Vec<(Node, super::music::Swing)>> {
     let (list, names) = said_as(sway, here);
     let rates: Vec<Node> = match list.list() {
         Some([_, all @ ..]) if list.head() == Some("rates") && !all.is_empty() => (all.iter())
@@ -3264,9 +3268,7 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
         names,
         world: here.world.clone(),
     };
-    let mut m = ev.in_turn(x, here)?;
     let beat = Q::ratio::<1, 4>();
-    // (Each: how long one swing of it is, how deep.)
     let mut each = Vec::new();
     for r in &rates {
         let (rate, depth) = match r.list() {
@@ -3278,7 +3280,7 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             return r.fault("a mouth opens from 0 to 1");
         }
         if rate.word() == Some("-") {
-            each.push((r, Q::ZERO, 0.0));
+            each.push((r.clone(), (Q::ZERO, 0.0)));
             continue;
         }
         let n = ev.num(rate, &there)?;
@@ -3289,12 +3291,28 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             true => beat.over(n).map_err(|e| refused(r, e))?,
             false => Q::ZERO,
         };
-        each.push((r, period, depth as f32));
+        each.push((r.clone(), (period, depth as f32)));
     }
+    Ok(each)
+}
+
+/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
+/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
+/// from where the music begins, round and round. Every item is a beat, so that
+/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
+/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
+/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
+pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [sway, x @ ..] = x else {
+        return call.fault("(wobbled (rates 1 2 4) music)");
+    };
+    let mut m = ev.in_turn(x, here)?;
+    let each = swings(ev, sway, here)?;
+    let beat = Q::ratio::<1, 4>();
     let mut at = Q::ZERO;
     let mut turn = each.iter().cycle();
     while at < m.len.0 {
-        let Some((node, period, depth)) = turn.next() else {
+        let Some((node, (period, depth))) = turn.next() else {
             break;
         };
         ev.making(call, 1)?;

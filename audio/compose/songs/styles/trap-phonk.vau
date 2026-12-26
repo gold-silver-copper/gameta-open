@@ -69,8 +69,8 @@
 ; The tape is the thread: it runs on over the line, is wound down, is spun back to
 ; where it was, or is cut and starts again a beat too soon. The 808 is thrown in
 ; under it.
-(op phonk-ways (from to nth-of all) here
-  (if (= nth-of (- all 1)) '(some (w (spins-back 2 tape) (stop-short 1/2 lead)) (w (winds-down 4 tape) (upbeat 2 lead)) (w (closing-in 4 tape) (stop-short 1/2 lead)) (w (swells 4 low808 growl) (stop-short 1/2 lead)) (w (stop-short 2 tape)))
+(op phonk-ways (from to nth-of at-last) here
+  (if at-last '(some (w (spins-back 2 tape) (stop-short 1/2 lead)) (w (winds-down 4 tape) (upbeat 2 lead)) (w (closing-in 4 tape) (stop-short 1/2 lead)) (w (swells 4 low808 growl) (stop-short 1/2 lead)) (w (stop-short 2 tape)))
   (if (is to 'leaving) '(some (w (lands 6 low808 growl kick) (hinge 4 other held)) (w (hinge 8 growl low808)) (w (stays-on 1 clap hats) (hinge 4 other held)))
   (if (is to 'syrup) '(some (w (winds-down 4 tape) (lands 4 growl kick clap)) (w (winds-down 2 tape) (hinge 6 growl)) (w (lands 4 kick clap) (hinge 4 lead other held keys low808)) (w (stays-on 2 hats)))
   (if (is to 'climb) '(some (w (hinge 4 lead other held keys low808)) (w (spins-back 1 tape)) (w (hinge 6 low808 held lead)) (w (stays-on 2 low808)))

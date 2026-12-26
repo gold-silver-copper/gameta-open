@@ -138,6 +138,11 @@
 (op hinge ('old 'new beats '...who) here
   (let going (who-goes old new who here))
   (if (count going) '(held-over ,beats ,@going) '(par)))
+; The same, of one whose mouth opens and shuts: it runs down as it is held, half
+; as quick from beat to beat. (Whoever has no such mouth is refused.)
+(op runs-down ('old 'new beats '...who) here
+  (let going (who-goes old new who here))
+  (if (count going) '(held-over ,beats ,@going (rates 4 2 1 1)) '(par)))
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
@@ -149,8 +154,8 @@
 ; ---- For a book that writes a song ----
 ; A page as it is written, `'(page (phrase climb (section ...)) ... (song ...))`,
 ; with a seam before every scene of its song but the first. `ways-for` is asked
-; what may stand there, handed the two names, which scene it is and how many
-; there are, and says several things: `(some (w (upbeat 2 lead) (stop-short 1))
+; what may stand there, handed the two names, which scene it is and whether it
+; is the finale, and says several things: `(some (w (upbeat 2 lead) (stop-short 1))
 ; (w (closing-in 4 hats)))`. Of those that somebody there can do a song takes any
 ; that it has not taken yet, and never the same twice running; a way names only
 ; who is there to go it, and if there is nobody it is not on the page.
@@ -179,12 +184,15 @@
 (op ways-along (i found scenes lines ways-for so-far) here
   (if (< (count found) i) so-far
     (ways-along (+ i 1) found scenes lines ways-for
-      '(ways ,@so-far ,(ways-between (nth found (- i 1)) (nth found i) i (count found) scenes lines ways-for so-far)))))
-(op ways-between (was is-now i all scenes lines ways-for so-far) here
+      '(ways ,@so-far ,(ways-between (nth found (- i 1)) (nth found i) i scenes lines ways-for so-far)))))
+; (The finale is where the page has written `the-finale` since the scene before.)
+(op said-between (lines from to word) here
+  (if (< from to) (if (says-it (nth lines from) word) 1 (said-between lines (+ from 1) to word)) 0))
+(op ways-between (was is-now i scenes lines ways-for so-far) here
   (let old-cast (cast-of (nth was 1) scenes lines (nth was 2)))
   (let new-cast (cast-of (nth is-now 1) scenes lines (nth is-now 2)))
   (let can (item-by-item (vau (one k n) there (if (= k 1) one (if-any (fitted-ways one old-cast new-cast))))
-      '(can first ,@(ways-for (nth was 1) (nth is-now 1) i all))))
+      '(can first ,@(ways-for (nth was 1) (nth is-now 1) i (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale)))))
   (if (< (count can) 2) '(w) (not-yet-said can so-far (between 0 11) 0)))
 (op if-any (ways) here (if (count ways) ways '(none)))
 (op not-yet-said (can so-far turn k) here
@@ -246,5 +254,5 @@
   (let was (in-cast old-cast w 1))
   (let is-now (in-cast new-cast w 1))
   (if (+ (is how 'upbeat) (is how 'calls) (is how 'swells)) (* is-now (- 1 was))
-  (if (+ (is how 'hinge) (is how 'lands) (is how 'stays-on)) (* was (- 1 is-now))
+  (if (+ (is how 'hinge) (is how 'runs-down) (is how 'lands) (is how 'stays-on)) (* was (- 1 is-now))
   (if (+ (is how 'winds-down) (is how 'spins-back) (is how 'stop-short)) was is-now))))

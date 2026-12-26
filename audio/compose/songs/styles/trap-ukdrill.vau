@@ -60,8 +60,8 @@
 ; ---- From one scene to the next ----
 ; The 808 slides: it slides into the scene that comes, or lies on, bent, under it.
 ; Hats run at the line, the snare is late even there; and nothing is hurried.
-(op ukdrill-ways (from to nth-of all) here
-  (if (= nth-of (- all 1)) '(some (w (slides 1 -5 low808) (closing-in 4 hats) (stop-short 1/2 low808 lead)) (w (calls 4 lead) (stop-short 1 lead other)) (w (closing-in 4 hats) (leans 2 2 keys held) (stop-short 1/2)) (w (swells 4 low808 growl) (upbeat 2 lead)) (w (stop-short 2 held keys)))
+(op ukdrill-ways (from to nth-of at-last) here
+  (if at-last '(some (w (slides 1 -5 low808) (closing-in 4 hats) (stop-short 1/2 low808 lead)) (w (calls 4 lead) (stop-short 1 lead other)) (w (closing-in 4 hats) (leans 2 2 keys held) (stop-short 1/2)) (w (swells 4 low808 growl) (upbeat 2 lead)) (w (stop-short 2 held keys)))
   (if (is to 'leaving) '(some (w (hinge 8 low808 growl) (stays-on 1 clap hats)) (w (lands 6 low808 growl kick) (hinge 4 other keys)) (w (hinge 6 other keys held)))
   (if (is to 'cold) '(some (w (lands 4 kick clap growl) (hinge 4 other keys)) (w (stays-on 3 hats clap)) (w (hinge 6 growl) (stays-on 1 kick)) (w (stop-short 1/2 low808 lead)) (w (calls 2 toll held)))
   (if (is to 'climb) '(some (w (hinge 4 lead other held keys low808)) (w (hinge 6 low808 held keys lead)) (w (stays-on 2 low808 kick)) (w (swells 4 held) (hinge 4 lead other)))
