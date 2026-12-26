@@ -108,17 +108,21 @@
   (let last-word '(given (drums (loop first-break)) (deck (only-cut break))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       ,@(nth '(ways
-        (s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (at 5 (rewrite shadow (back-to figure))))) rave
-            ,@(if cut '(s) '(s (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break (cut-half 5 (roll 4 0.8 1)))))) rave)))
+        (s ,@(if cut
+              '(s (rewrite rave as-written (so ,long full 0.97) ,everybody (doing (at 5 (rewrite shadow (back-to figure))) (at ,(if (< long 16) 5 9) (rewrite break (back-to first-break))))) rave)
+              '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (at 5 (rewrite shadow (back-to figure))))) rave
+                  (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break (cut-half 5 (roll 4 0.8 1)))))) rave)))
         (s (rewrite rave as-written (so 16 full ,(if cut 0.97 0.99)) ,everybody (doing (at 5 (rewrite break along)) (at 9 (rewrite shadow (back-to figure)) (rewrite break (back-to first-break))))) rave)
-        (s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
-            ,@(if cut '(s) '(s (rewrite rave (so ,long full 0.99) ,last-word (doing (every 4 (rewrite shadow (slipped figure))))) rave)))) which)))
+        (s ,@(if cut
+              '(s (rewrite rave as-written (so ,long full 0.97) ,everybody (doing (rewrite shadow (back-to figure)) (at 3 (rewrite break along)) (at ,(if (< long 16) 5 9) (rewrite break (back-to first-break))))) rave)
+              '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
+                  (rewrite rave (so ,long full 0.99) ,last-word (doing (every 4 (rewrite shadow (slipped figure))))) rave)))) which)))
 ; Its end, half the time, is the height of it: the rave goes on, the first break
 ; whole, and all of it stops on one blow; and over that hang the voice, at home,
 ; and the bell. Or it goes out: the break stops and starts under the bows; or one
 ; bow is alone at last, thinner and thinner.
 (op dark-ending (cut) here
-  (let one-blow '(tune (1 1/2 hard) (- 7/2)))
+  (let one-blow '(tune (^1 1/2 hard) (- 7/2)))
   (let goes-out '(e (rewrite theme let-go) (rewrite way brought-home)))
   (if cut
     '(s (rewrite way brought-home)
@@ -126,7 +130,7 @@
         (given (drums (seq (take 7 (loop first-break)) (grid (kick "X---------------") (snare "X---------------") (crash "X---------------")))) (kick (seq (take 7 (loop stomps)) (low (low ,one-blow))))
           (bows (seq (take 7 (loop (low (low figure)))) (low (low ,one-blow)))) (upper (seq (take 7 (loop (low shadow))) (low ,one-blow)))
           (bass (seq (take 7 (loop deep)) (low (low (low ,one-blow)))))
-          (lead (seq (take 7 (loop (low (free theme)))) (low (tune (1 4))))) (toll (seq (take 7 (loop tolling)) (low (tune (1 4)))))))
+          (lead (seq (take 7 (loop (low (free theme)))) (low (tune (1 4))))) (toll (seq (take 7 (loop tolling)) (low (tune (^1 4)))))))
       rave)
   (pick
     '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave) scene)
@@ -161,7 +165,7 @@
     (s ,@gathers ,@climbing-up ,@(one 16) ,@bridging ,@breath-one ,@(two 8) ,@breath-two)) k))
 ; Four bars or eight: eight if the song would be too short, four if too long.
 (op dark-long (bars bar-secs) here
-  (if (< 150 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 110) 8 (pick 4 8))))
+  (if (< 150 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 104) 8 (pick 4 8))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let the-tune (dark-tune))
@@ -178,9 +182,10 @@
   (let k (pick 1 2 3 4 5 6 7 8 9 10 11 12))
   (let which (pick 1 2 3))
   (let cut (pick 0 1))
-  ; (The finale is sixteen bars, or eight if its end is the height of it.)
+  ; (The finale is sixteen bars, or eight if its end is the height of it; or
+  ; eight more.)
   (let least (+ 12 (if (= which 2) 16 (if cut 8 16)) (eval (nth (dark-ways) k) here)))
-  (let last-long (if (+ (= which 2) cut) 8 (if (< (* bar-secs least) 104) 16 (pick 8 16))))
+  (let last-long (if (= which 2) 8 (if (< (* bar-secs least) 104) 16 (pick 8 16))))
   (let so-far (+ least (- last-long 8)))
   (let opens (dark-long so-far bar-secs))
   (let first-breath (dark-long (+ so-far (- opens 4)) bar-secs))
