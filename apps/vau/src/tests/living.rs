@@ -100,6 +100,10 @@ fn token_diff_matches_by_token_never_by_letter() {
     assert_eq!(add_s, "x");
 }
 
+fn collapse_ws(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[test]
 fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
     let (_, page) = living_page(81000);
@@ -133,15 +137,18 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
     // Before animation starts: previous version settled, no morph.
     view.bar = (pv.anim_start - 0.1).max(0.0);
     view.listen(0.0);
+    let _ = term.draw(|fr| view.draw(fr)).unwrap();
+    view.listen(0.0);
     let st_before = view.phrase_state(theme_idx as u32).unwrap();
     assert_eq!(st_before.ver, target_v - 1);
     assert!(st_before.morph.is_none());
     let old_first: String = prev.rows[0].iter().collect();
     let frame = term.draw(|fr| view.draw(fr)).unwrap();
-    let lines = render_text(frame.buffer, frame.area);
+    let joined_before = collapse_ws(&render_text(frame.buffer, frame.area).join(" "));
+    let want_before = collapse_ws(&old_first);
     assert!(
-        lines.iter().any(|l| l.contains(old_first.trim())),
-        "old theme text visible before rewrite"
+        joined_before.contains(&want_before),
+        "old theme text visible (unclipped, even when wrapped) before rewrite:\nwant: {want_before}\ngot: {joined_before}"
     );
 
     // Mid-morph: actively morphing in place.
@@ -153,25 +160,43 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
     assert!((0.1..0.9).contains(&t));
     let _ = term.draw(|fr| view.draw(fr)).unwrap();
 
-    // Exactly on `v.from`: animation is finished and new version stands cleanly.
+    // Exactly on `v.from`: animation is finished and new version stands cleanly
+    // with ZERO right-edge clipping and ZERO vertical overlap at rest.
     view.bar = pv.from;
+    view.listen(0.0);
+    let _ = term.draw(|fr| view.draw(fr)).unwrap();
     view.listen(0.0);
     let st_at = view.phrase_state(theme_idx as u32).unwrap();
     assert_eq!(st_at.ver, target_v);
     assert!(st_at.morph.is_none(), "rewrite must finish by `v.from`");
-    let new_first: String = pv.rows[0].iter().collect();
+    let new_all: String = pv
+        .rows
+        .iter()
+        .map(|r| r.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join(" ");
     let frame = term.draw(|fr| view.draw(fr)).unwrap();
-    let lines = render_text(frame.buffer, frame.area);
+    let joined_after = collapse_ws(&render_text(frame.buffer, frame.area).join(" "));
     assert!(
-        lines.iter().any(|l| l.contains(new_first.trim())),
-        "new theme text stands in place on `v.from`"
+        joined_after.contains(&collapse_ws(&new_all)),
+        "entire rewritten theme (including trailing notes) must stand visible without right-edge clipping"
     );
+    // Settled pinned phrase rows must never have large vertical nudges that overlap adjacent rows.
+    for y in view.body.y..view.body.y + view.pinned_height() {
+        for x in 0..106u16 {
+            let [_, dy] = view.nudge(x, y);
+            assert!(
+                dy.abs() <= 10,
+                "settled pinned row y={y} x={x} vertical nudge {dy} too large"
+            );
+        }
+    }
 }
 
 #[test]
 fn growing_phrase_slides_lines_below_smoothly() {
     let (number, mut piece, _) = living_of_style("razor", 81001);
-    // Guarantee a 1-line -> 3-line growth on `theme` at bar 12.0.
+    // Guarantee a clear multi-line growth on `theme` at bar 12.0.
     let theme_v = piece
         .versions
         .iter()
@@ -184,7 +209,8 @@ fn growing_phrase_slides_lines_below_smoothly() {
         from: grow_bar,
         line: theme_v.line,
         col: theme_v.col,
-        text: "(tune (1 1)\n  (3 1)\n  (5 2))".into(),
+        text: "(seq\n  (tune (1 1) (2 1))\n  (tune (3 1) (4 1))\n  (tune (5 1) (6 1))\n  (tune (7 1) (8 1)))"
+            .into(),
         said: "(rewrite theme (lifted 2))".into(),
         by: theme_v.by,
         within: None,
@@ -248,6 +274,24 @@ fn where_he_looks_pins_rewritten_phrases_above_current_section_on_all_sizes() {
             .iter()
             .position(|p| p.name == "theme")
             .unwrap_or_else(|| panic!("{style}: living song has theme"));
+        // Before first rewrite, bare aliases like `(phrase theme motif)` must
+        // show the actual notes of `motif`, never a meaningless alias line,
+        // and idle secondary aliases like `(phrase shadow motif)` stay hidden.
+        let v0_text: String = page.phrases[theme_idx].versions[0]
+            .rows
+            .iter()
+            .flat_map(|r| r.iter())
+            .collect();
+        assert!(
+            v0_text.contains("(tune "),
+            "{style} {number}: theme v0 must show real notes, got: {v0_text}"
+        );
+        if let Some(shadow) = page.phrases.iter().find(|p| p.name == "shadow") {
+            assert!(
+                shadow.versions[0].rows.is_empty(),
+                "{style} {number}: idle secondary alias `shadow` must stay hidden before rewrite"
+            );
+        }
         let theme_rw = page.phrases[theme_idx]
             .versions
             .iter()
@@ -381,7 +425,7 @@ fn where_he_looks_keeps_rule_pinned_and_lit_even_when_two_phrases_grow_on_small_
     let rule_idx = page
         .phrases
         .iter()
-        .position(|p| p.is_rule)
+        .position(|p| p.name == "rule" && p.is_rule)
         .expect("rule phrase detected");
     let first_idx = page
         .phrases
@@ -450,7 +494,7 @@ fn every_note_stroke_and_pulse_lights_in_new_versions() {
                 view.bar = (lit.from + lit.to) * 0.5;
                 view.listen(0.0);
                 let g = view.phrase_glow(theme_idx as u32, lit.start);
-                if g.heat > 0.7 {
+                if g.leaf && g.heat > 0.85 {
                     lit_note_starts.insert(lit.start);
                 }
             }
@@ -807,5 +851,70 @@ fn living_playback_passes_photosensitivity_flash_law_folded_and_unfolded() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn named_section_phrases_and_small_window_wrapping_stay_clean() {
+    // Verify the new short-page living songs (`(phrase drop (section ...))`)
+    // keep their playing section phrase visible below the pinned block,
+    // never clip wrapped pinned rows at 640x400 (54x20), and never overlap at rest.
+    for number in [81000u64, 81001, 81002, 81003] {
+        let (_, page) = living_page(number);
+        let page = Arc::new(page);
+        let theme_idx = page
+            .phrases
+            .iter()
+            .position(|p| p.name == "theme")
+            .expect("living song has theme");
+        for (cols, rows) in [(106u16, 36u16), (54u16, 20u16)] {
+            let mut view = View::new(Selection::Any, Arc::clone(&page));
+            let mut term = Terminal::new(TestBackend::new(cols, rows)).unwrap();
+            for &bar in &[2.5, 16.0, 20.0] {
+                if bar >= page.bars {
+                    continue;
+                }
+                view.bar = bar;
+                view.listen(0.0);
+                let frame = term.draw(|fr| view.draw(fr)).unwrap();
+                let screen = render_text(frame.buffer, frame.area);
+                let pin_h = view.pinned_height();
+                assert!(
+                    pin_h > 0,
+                    "{number} {cols}x{rows} bar {bar}: pinned block present"
+                );
+                // No bare alias like `(phrase theme motif)` or `(phrase shadow motif)` in pinned block.
+                let pin_text: String = screen
+                    .iter()
+                    .skip(usize::from(view.body.y))
+                    .take(usize::from(pin_h))
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                assert!(
+                    !pin_text.contains("(phrase theme motif)")
+                        && !pin_text.contains("(phrase shadow motif)"),
+                    "{number} {cols}x{rows} bar {bar}: bare alias leaked into pinned block:\n{pin_text}"
+                );
+                // Settled pinned rows never have large vertical nudges that overlap neighbors.
+                let morphing_any = (0..page.phrases.len()).any(|pi| {
+                    view.phrase_state(pi as u32)
+                        .is_some_and(|st| st.morph.is_some())
+                });
+                if !morphing_any {
+                    for y in view.body.y..view.body.y + pin_h {
+                        for x in 0..cols {
+                            let [_, dy] = view.nudge(x, y);
+                            assert!(
+                                dy.abs() <= 10,
+                                "{number} {cols}x{rows} bar {bar}: rest vertical nudge {dy} at ({x},{y})"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        // Theme is never a section phrase.
+        assert!(page.phrases[theme_idx].pinned);
     }
 }
