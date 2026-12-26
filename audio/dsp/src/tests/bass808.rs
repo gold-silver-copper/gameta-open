@@ -2,6 +2,7 @@
 //! pitch, their notes 0.9 to 4.3 s long) and to what is asked of it.
 
 use super::{RATE, assert_finite};
+use crate::Part as _;
 use crate::measure::{band_power, db, peak, rms};
 use crate::{Bass808, Tone808};
 
@@ -108,6 +109,24 @@ fn a_joined_note_slides_there_and_is_not_struck() {
         "0.2 s into a slide of 0.8 it is {on_its_way} cents up"
     );
     assert!(cents(&slid, 1.9, 45.0).abs() < 12.0);
+    // The slowest there is arrives too.
+    let mut bass = Bass808::new(
+        RATE,
+        Tone808 {
+            slide: 10.0,
+            ..CLEAN
+        },
+        1,
+    );
+    bass.note(33.0, 1.0, 0);
+    bass.run();
+    bass.slide(45.0);
+    let x: Vec<f32> = (0..frames(20.5)).map(|_| bass.run()).collect();
+    let off = cents(&x[frames(19.0)..], 1.0, 45.0);
+    assert!(
+        off.abs() < 6.0,
+        "after 20 s of a slide of 10 it is {off} cents off"
+    );
 }
 
 #[test]

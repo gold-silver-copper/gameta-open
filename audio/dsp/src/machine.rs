@@ -193,11 +193,10 @@ impl Pulse {
 /// 15 nF, R167 1 M, R165 47 k, R166 6.8 k, R170 470 k, R161 1 M. What each
 /// conductance to the T's middle does to its charge in a second is that
 /// conductance over 15 nF: all of them with the transistor off, and with it
-/// on (R165 shorted: the attack), the feedback's (R170), and the bridge's
-/// and the trigger's (R167, R161: the same value).
+/// on (R165 shorted: the attack), and the bridge's and the trigger's (R167,
+/// R161: the same value).
 const SLACK: f32 = 1447.7;
 const TIGHT: f32 = 10_012.0;
-const FED: f32 = 141.844;
 const BRIDGE: f32 = 66.6667;
 /// The note that makes, Hz: the root of `BRIDGE * SLACK` over a turn.
 const HOME: f32 = 49.443;

@@ -20,7 +20,7 @@
 //! and what still rang is let down in a millisecond or two; slid, only its
 //! pitch moves, in `slide` seconds, and it is neither struck nor louder.
 
-use crate::drum::{LONGEST, sane, within};
+use crate::drum::{LONGEST, fallen, sane, within};
 use crate::filter::{Biquad, OnePole};
 use crate::machine::{Bridged, volts};
 use crate::noise::White;
@@ -135,10 +135,12 @@ pub struct Bass808 {
     /// A stroke asked for: how hard, and how long ago (samples). It is
     /// struck by the next sample, as the knobs stand then.
     asked: Option<(f32, u64)>,
-    /// The note it stands on and the one it slides to (MIDI), and a sample's
-    /// part of the way there.
-    at: f32,
+    /// The note it stands on or slides to (MIDI), how far it is from there
+    /// still (semitones: the way left, which falls to nothing, where a place
+    /// moved a little a sample would stop short), and what is left of that a
+    /// sample on.
     to: f32,
+    way: f32,
     slide: f32,
     /// What is pushed on it from outside (semitones).
     push: f32,
@@ -189,9 +191,9 @@ impl Bass808 {
             drum: Bridged::new(rate),
             noise: White::new(seed),
             asked: None,
-            at: 33.0,
             to: 33.0,
-            slide: 1.0,
+            way: 0.0,
+            slide: 0.0,
             push: 0.0,
             pushed: Smoother::new(rate, PUSHED, 0.0),
             drop: 0.0,
@@ -227,7 +229,7 @@ impl Bass808 {
     pub fn set(&mut self, tone: Tone808) {
         let t = tone.held();
         self.tone = t;
-        self.slide = coef(self.rate, t.slide / 3.0).max(coef(self.rate, 4.0));
+        self.slide = 1.0 - coef(self.rate, t.slide / 3.0);
         self.stop = coef(self.rate, t.stop / 6.9);
         self.drop_by = (-3.0 / (t.drop_time * self.rate)).exp();
         self.into = INTO * 10f32.powf(t.drive / 20.0);
@@ -245,7 +247,7 @@ impl Bass808 {
     /// come in on late rings, its attack long past).
     pub fn note(&mut self, midi: f32, vel: f32, age: u64) {
         if midi.is_finite() {
-            (self.at, self.to) = (midi.clamp(0.0, 127.0), midi.clamp(0.0, 127.0));
+            (self.to, self.way) = (midi.clamp(0.0, 127.0), 0.0);
             self.asked = Some((crate::unit(vel), age));
         }
     }
@@ -279,7 +281,9 @@ impl Bass808 {
     /// Slid to `midi` as it rings, neither struck nor louder.
     pub fn slide(&mut self, midi: f32) {
         if midi.is_finite() {
-            self.to = midi.clamp(0.0, 127.0);
+            let to = midi.clamp(0.0, 127.0);
+            self.way += self.to - to;
+            self.to = to;
         }
     }
 
@@ -307,7 +311,7 @@ impl Bass808 {
     }
 
     fn hz(&self) -> f32 {
-        crate::hz(self.at + self.pushed.value() + self.drop + self.off)
+        crate::hz(self.to + self.way + self.pushed.value() + self.drop + self.off)
     }
 
     pub fn run(&mut self) -> f32 {
@@ -315,7 +319,7 @@ impl Bass808 {
             self.strike(vel, age);
         }
         let t = self.tone;
-        self.at += self.slide * (self.to - self.at);
+        self.way = fallen(self.way, self.slide);
         self.pushed.next(self.push);
         self.drop *= self.drop_by;
         self.drum.tune(self.hz(), t.ring);
