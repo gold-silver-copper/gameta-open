@@ -6,7 +6,9 @@ fn whole(page: &str, at: usize) -> usize {
     let mut deep = 0;
     for (k, c) in page[at..].char_indices() {
         deep += i32::from(c == '(') - i32::from(c == ')');
-        if deep == 0 { return at + k + 1; }
+        if deep == 0 {
+            return at + k + 1;
+        }
     }
     page.len()
 }
@@ -32,43 +34,54 @@ fn main() -> Result<(), String> {
         let (from, secs): (f64, f64) = (x[2].parse().unwrap(), x[3].parse().unwrap());
         let page = vau::page_as("witch house", &x[0], n)?;
         for tag in ["before", "after"] {
-        let text = if tag == "after" { page.clone() } else { struck(&page) };
-        let song = vau::song("page", &text, vau::shelf).map_err(|e| e.to_string())?;
-        let joined = song.music.events.iter().filter(|e| matches!(e.what, vau::music::What::Note { joined: true, .. })).count();
-        let (score, _) = vau::play::score(&song).map_err(|e| e.0)?;
-        let audio = measure::render(&score, 5.0).map_err(|e| e.0)?;
-        let rate = compose::pattern::lower::RATE as f32;
-        let i = measure::frame(from - 1.0, score.chart.bpm.get(), rate);
-        let j = (i + (secs * f64::from(rate)) as usize).min(audio.len() / 2);
-        let mut cut = audio[2 * i..2 * j].to_vec();
-        let frames = cut.len() / 2;
-        let (fade_in, fade_out) = ((0.03 * rate) as usize, (2.5 * rate) as usize);
-        for (k, f) in cut.chunks_exact_mut(2).enumerate() {
-            let g = (k as f32 / fade_in as f32).min(1.0)
-                * ((frames - k) as f32 / fade_out as f32).min(1.0);
-            f[0] *= g;
-            f[1] *= g;
-        }
-        let gain = 10f32.powf((-18.0 - dsp::measure::loudness(&cut, rate)) / 20.0);
-        for s in &mut cut {
-            *s *= gain;
-        }
-        println!(
-            "CUT {} {n} from bar {from}: {:.1} s, {:.2} LUFS, peak {:.2} dBTP, gain {:.2} dB",
-            x[0],
-            frames as f32 / rate,
-            dsp::measure::loudness(&cut, rate),
-            20.0 * dsp::measure::true_peak(&cut).log10(),
-            20.0 * gain.log10()
-        );
-        let mut w = synth::play::wav::Writer::create_new(std::path::Path::new(&format!(
-            "{}-{n}-{}.wav",
-            x[0], a[0]
-        )))
-        .map_err(|e| e.to_string())?;
-        w.push(&cut)
-            .and_then(|()| w.finish())
+            let text = if tag == "after" {
+                page.clone()
+            } else {
+                struck(&page)
+            };
+            let song = vau::song("page", &text, vau::shelf).map_err(|e| e.to_string())?;
+            let joined = song
+                .music
+                .events
+                .iter()
+                .filter(|e| matches!(e.what, vau::music::What::Note { joined: true, .. }))
+                .count();
+            assert_eq!(joined == 0, tag == "before");
+            let (score, _) = vau::play::score(&song).map_err(|e| e.0)?;
+            let audio = measure::render(&score, 5.0).map_err(|e| e.0)?;
+            let rate = compose::pattern::lower::RATE as f32;
+            let i = measure::frame(from - 1.0, score.chart.bpm.get(), rate);
+            let j = (i + (secs * f64::from(rate)) as usize).min(audio.len() / 2);
+            let mut cut = audio[2 * i..2 * j].to_vec();
+            let frames = cut.len() / 2;
+            let (fade_in, fade_out) = ((0.03 * rate) as usize, (2.5 * rate) as usize);
+            for (k, f) in cut.chunks_exact_mut(2).enumerate() {
+                let g = (k as f32 / fade_in as f32).min(1.0)
+                    * ((frames - k) as f32 / fade_out as f32).min(1.0);
+                f[0] *= g;
+                f[1] *= g;
+            }
+            let gain = 10f32.powf((-18.0 - dsp::measure::loudness(&cut, rate)) / 20.0);
+            for s in &mut cut {
+                *s *= gain;
+            }
+            println!(
+                "CUT {tag}, {joined} slides written, {} {n} from bar {from}: {:.1} s, {:.2} LUFS, peak {:.2} dBTP, gain {:.2} dB",
+                x[0],
+                frames as f32 / rate,
+                dsp::measure::loudness(&cut, rate),
+                20.0 * dsp::measure::true_peak(&cut).log10(),
+                20.0 * gain.log10()
+            );
+            let mut w = synth::play::wav::Writer::create_new(std::path::Path::new(&format!(
+                "{}-{n}-{}.wav",
+                x[0], tag
+            )))
             .map_err(|e| e.to_string())?;
+            w.push(&cut)
+                .and_then(|()| w.finish())
+                .map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }
