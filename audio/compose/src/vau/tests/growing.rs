@@ -2036,6 +2036,43 @@ fn the_jingle_comes_home_in_two_hundred_lolicores() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Between the two vaults of a crypt nobody waits longer than forty seconds,
+/// and from one room there into the next organ or monks go on.
+#[test]
+fn no_valley_lies_between_the_vaults_of_a_crypt() {
+    let (mut wrong, mut seams) = (Vec::new(), 0);
+    for n in 93040..93240 {
+        let p = styled("dungeon synth", "crypt", n).unwrap();
+        let bar = 240.0 / p.score.chart.bpm.get();
+        let all: Vec<(bool, f64, f64)> = (p.score.chart.sections.iter())
+            .map(|s| {
+                let (from, to) = (s.span.from().to_f64(), s.span.to().to_f64());
+                (s.name.starts_with("full"), from, to)
+            })
+            .collect();
+        let fulls: Vec<usize> = (0..all.len()).filter(|k| all[*k].0).collect();
+        for two in fulls.windows(2) {
+            let rooms = &all[two[0] + 1..two[1]];
+            let waits = bar * rooms.iter().map(|r| r.2 - r.1).sum::<f64>();
+            if waits > 40.0 {
+                wrong.push(format!("{n}: {waits:.0} s in {} rooms", rooms.len()));
+            }
+            let plays = |who: &str, from: f64| {
+                (p.beats.iter()).any(|b| b.who == who && from - 0.03 <= b.at && b.at < from + 0.97)
+            };
+            for seam in rooms.windows(2).map(|r| r[1].1) {
+                seams += 1;
+                let goes_on = |who: &&str| plays(who, seam - 1.0) && plays(who, seam);
+                if !["organ", "monks"].iter().any(|w| goes_on(&w)) {
+                    wrong.push(format!("{n} bar {}: nobody goes on", seam + 1.0));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(seams >= 60, "only {seams} such seams in 200 songs");
+}
+
 // Deal the forty songs round eight tests so expensive omissions can run
 // on different nextest workers and shards. Each song is still asked every law.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
