@@ -974,6 +974,45 @@ fn cmd_struck() {
     cmd_song("dungeon synth", "procession", 93041, None);
 }
 
+/// The Toll Road's tune on each mallet instrument; and pages that turn the
+/// new words, where there are any.
+fn cmd_mallets(turned: bool) {
+    let mut pages: Vec<(String, String)> = Vec::new();
+    for (voice, line) in [
+        ("marimba", "(loop theme)"),
+        ("vibes", "(loop theme)"),
+        ("glockenspiel", "(high (high (loop theme)))"),
+    ] {
+        cmd_review(voice, false, None);
+        pages.push((voice.into(), format!("(players (it {voice} (level 0) (room -10)))\n (section 8 full 0.6 (over way) (it {line}))")));
+    }
+    if turned {
+        pages.push((
+            "marimba-turned".into(),
+            "(players (it marimba (level 0) (room -10)))
+ (section 4 full 0.6 (over way) (it (shaped (hammer 4) (shape 0.3 1 2.5 6) (loop theme))))
+ (section 4 full 0.6 (over way) (it (shaped (strike-place 4) (shape 0 0.5 1 0) (loop theme))))"
+                .into(),
+        ));
+        pages.push(("vibes-turned".into(), "(players (it vibes (level 0) (room -10)))
+ (section 4 full 0.6 (over way) (it (shaped (tremolo-speed 4) (shape 0 1 2 (2 0)) (loop (tune (1 4) (5 4) (3 4) (2 4))))))
+ (section 4 full 0.6 (over way) (it (shaped (bow 1) (shape 0.7) (loop (tune (1 8) (5 8))))))".into()));
+    }
+    for (name, rest) in pages {
+        let text = format!(
+            "(phrase way (chords (1 2) (7 2) (4 2) (1 1) (5 1)))
+(phrase theme
+  (tune (1 1.5) (2 0.5) (3 2) (5 3) 3 (2 1.5) (4 0.5) (7 2) (4 4)
+        (6 1.5) (5 0.5) (4 2) (8 3) 6 (5 2) (3 2) (2 4)))
+(song t (bpm 84) (key g dorian) (seed 67) (hall 2.4 1.0)
+ {rest})"
+        );
+        let file = format!("{name}.vau");
+        std::fs::write(&file, text).expect("write page");
+        cmd_page(&file, Some(&format!("{name}.wav")));
+    }
+}
+
 fn usage() {
     eprintln!(
         "Usage:
@@ -1014,6 +1053,7 @@ fn main() {
     match pos.as_slice() {
         ["list"] => cmd_list(),
         ["struck"] => cmd_struck(),
+        ["mallets", how] => cmd_mallets(*how == "turned"),
         ["reviews", names @ ..] => names.iter().for_each(|n| cmd_review(n, false, None)),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
