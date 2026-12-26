@@ -81,7 +81,7 @@
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 (op void-close (long way) here
-  '(section ,long close ,(about 0.25) (over way) (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))
+  '(section ,long close ,(about 0.25) (over way) (guitars (leave 4 (loop wall))) ,@(maybe (held (leave 4 (loop (low way)))))
      ,@(maybe (lead (leave 4 (loop (far (free theme))))))
      ,@(thall-last long way)))
 ; ---- The way through ----
@@ -129,7 +129,7 @@
   (let meter (pick 1 1 1 7/8))
   (let air-long (if quick (pick 4 8) 4))
   (let motif-is (void-tune))
-  (let turn (turn-for motif-is (between 1 6) '(ways) 12))
+  (let turn (turn-for motif-is (between 1 6) '(ways) 18))
   (let way (way-under motif-is turn))
   (let said (thall-moves motif-is way turn (new-end) (journey)))
   (let goes '(s ,@(void-opens quick) ,@(void-ways said quick)))
