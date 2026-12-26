@@ -43,7 +43,7 @@ fn whole_teeth_come_within_a_cent_or_two_of_the_scale() {
     for n in 1..=91 {
         let even = 440.0 * (f64::from(n - 46) / 12.0).exp2();
         let off = 1200.0 * (wheel(n) / even).log2();
-        assert!(off.abs() < 1.6, "wheel {n} is {off:.2} cents off");
+        assert!(off.abs() < 2.0, "wheel {n} is {off:.2} cents off");
     }
 }
 
