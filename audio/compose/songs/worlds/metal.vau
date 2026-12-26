@@ -59,7 +59,7 @@
 (op metal-hot (hot) here
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
-(op metal-chords (turn) here '(rewrite way (chorded-anew theme ,turn)))
+(op metal-chords (turn) here '(rewrite way (harmonised-anew theme ,turn)))
 ; (Where a bar is cut short by an eighth only eights are whole bars.)
 ; How it begins: the riff alone, or the feet and the tune, or all of the wall.
 (op metal-opening (short) here
@@ -78,8 +78,8 @@
   '(s (rewrite scene as-written (so 8 full ,(metal-hot hot)) (given (held (loop (low way))))
         (doing (rewrite picking tremolo) (at 2 (rewrite break (cut-half 2 ,how))) (at 5 (rewrite picking (as-before 1)))))
       scene
-      ,@(if (= (pick 0 1) 1) '(s) '(s
-        (rewrite scene (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
+      ,@(if (= (pick 0 1 2) 1) '(s) '(s
+        (rewrite scene ,@(pick '(l) '(l longer)) (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
         scene))))
 ; The breakdown, at half the pace, and what is left of the riff by its end; and
 ; the riff grown back. (A cell came off three times: it goes back by the same
@@ -105,7 +105,7 @@
         (doing (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
 (op metal-finale (turn how) here
-  '(s (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn))
+  '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       (rewrite scene as-written (so 8 full 0.95) (given (lead (loop (free theme))) (held (loop (low way))))
         (doing (at 3 (rewrite picking (back-to first-picking))) (at 5 (rewrite break along))))
       scene
@@ -156,7 +156,7 @@
     (use "rewriting")
     (use "splicing")
     (use "world-metal")
-    (phrase way ,(eval '(chorded ,the-tune ,turn 0) here))
+    (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
     ; The riff, a cell at a time. The feet play it; the guitars and the bass
