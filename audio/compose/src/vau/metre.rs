@@ -67,7 +67,8 @@ fn lost(n: &Node, keep: f64) -> Option<Node> {
             (Form::Num(q, _), true) => q.to_f64(),
             _ => 1.0,
         };
-        if what.word() != Some("-") && at % BEATS >= keep * BEATS - 1e-9 {
+        // (Thirds do not add up to whole beats, but for a hair.)
+        if what.word() != Some("-") && (at + 1e-6) % BEATS >= keep * BEATS {
             return Some(x.clone());
         }
         at += long;
@@ -257,5 +258,23 @@ mod tests {
         assert_eq!(fitted(book)[0].to_string(), "(use \"baroque-concerto\")");
         let own = "(pulse \"X.xx..X\" way)";
         assert_eq!(of("7/8", own), format!("(phrase a {own})"));
+    }
+
+    /// Thirds of a beat add up to whole bars, and what comes after them is in
+    /// its bar; and what is not is still told.
+    #[test]
+    fn a_bar_of_thirds_is_a_bar() {
+        let one = |s: &str| read("t", s).unwrap()[0].clone();
+        let first = fit(&one("(tune (1 4) (5 4))"), 0.75);
+        let thirds = "(0 1/3) (1 1/3) (0 1/3) (2 1/3) (0 1/3) (1 1/3) (0 1/3) (2 1/3) (1 4/3)";
+        let now = one(&format!(
+            "(tune {thirds} {thirds} {thirds} {thirds} (7 1/4) (4 15/4))"
+        ));
+        let now = refitted(&now, &first, 0.75);
+        assert!(now.is_ok(), "{:?}", now.err().map(|n| n.to_string()));
+        // (Over the end of its bar: nothing can be fitted, and the 3 is lost.)
+        let over = one("(tune (1 2) (2 3/2) (3 5/2) (4 2))");
+        let lost = refitted(&over, &first, 0.75).unwrap_err();
+        assert_eq!(lost.to_string(), "(3 5/2)");
     }
 }
