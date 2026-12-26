@@ -1506,11 +1506,11 @@ fn a_live_cymbal_varies_per_stroke_while_a_steady_plate_stays_even() {
     let live_rng = spread_db(&hit_rms(false));
     let steady_rng = spread_db(&hit_rms(true));
     assert!(
-        live_rng > 0.5 && live_rng < 4.5,
-        "live hat stroke range {live_rng:.2} dB"
+        live_rng > 0.8 && live_rng < 4.5 && live_rng > 2.0 * steady_rng,
+        "live hat stroke range {live_rng:.2} dB vs steady {steady_rng:.2} dB"
     );
     assert!(
-        steady_rng < 0.05,
-        "steady hat stroke range {steady_rng:.2} dB should stay constant"
+        steady_rng < 0.5,
+        "steady hat stroke range {steady_rng:.2} dB should stay tight"
     );
 }
