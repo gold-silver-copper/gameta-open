@@ -90,11 +90,13 @@
 ; the guitars do before a line, or over it, the drums do. (`twin` is named with
 ; them: after a breakdown the two guitars have the riff between them.)
 (op void-seams (first-one from to nth-of at-last) here
-  (if at-last (if (is to 'ruin) '(some (w (closing-in 1 drums guitars twin bass sub))) (if (is from 'ruin) '(some (w (upbeat 2 lead) (stop-short 1 lead))) '(some (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))))
+  (if at-last (if (is to 'ruin) '(some (w (closing-in 1 drums guitars twin bass sub))) (if (is from 'ruin) '(some (w (upbeat 2 lead) (stop-short 1 lead)))
+    (if (is from 'peak) '(some (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (closing-in 1 drums guitars twin bass sub)))
+      '(some (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub))))))
   (if (is from 'ruin) '(some (w (stop-short 1)))
   (if (is to 'leaving) '(some (w (lands 8 drums guitars bass sub) (hinge 4 twin)))
-  ; (What the riff has come to, its last bar cut short, is heard first: only a
-  ; beat is taken from it.)
+  ; (What the riff has come to is heard first, and may be heard in its last bar
+  ; alone: out of a loud scene only a beat is taken from it.)
   (if (is to 'ruin) '(some (w (stop-short 1 lead)) (w (closing-in 1 drums guitars twin bass sub)))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (hinge 2 lead) (stays-on 4 keys sub)))
   ; (The riff is said whole the first time it is said, in the opening or in the
@@ -102,7 +104,7 @@
   (if (is from 'climb) (if (= nth-of 3) '(some (w (upbeat 2 lead) (already 2 bass sub))) '(some (w (upbeat 2 lead) (stop-short 1 lead)) (w (already 4 bass sub))))
   (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (if (line-from first-one 'drums 1) '(some (w (upbeat 2 lead) (already 4 sub))) '(some (w (already 4 drums bass sub)) (w (already 4 drums))))
   (if (is to 'peak)
-    (if (is from 'peak) '(some (w (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))
+    (if (is from 'peak) '(some (w (stop-short 1/2 lead)) (w (closing-in 1 drums guitars twin bass sub)))
       ; (Where the riff has gone on, softly, there is nobody to swell in.)
       (if (is from 'near) '(some (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)))
       '(some (w (already 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)))))
