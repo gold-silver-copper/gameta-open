@@ -139,15 +139,15 @@
   ; almost empty first, with the tune far off, and one after another they are back.
   (let sung-to '(section 8 still ,(nearly 0.32) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (pulse "X---------------|----------------|----------------|----------------" (low way))))) (lead (loop (far (free theme)))) (out 4 sub held)))
   (let route (pick 1 2 3))
-  (let way-out (if (= route 1) '(l ,@further ,calm ,@thinner ,@barer ,emptiest)
+  (let way-out (if (= route 1) '(l ,@further ,wide-and-down ,@thinner ,@barer ,emptiest)
     (if (= route 2) '(l ,@thinner ,@further ,wide-and-down)
     '(l ,@further ,sung-to ,@thinner))))
   (let way-out-from (if (= route 1) '(l ,@thinner ,@barer ,emptiest)
     (if (= route 2) '(l ,@thinner ,wide-and-down)
     '(l ,sung-to ,@thinner))))
-  (let late-way-out (if (= route 1) '(l ,@further ,calm ,@thinner ,@barer ,emptiest)
+  (let late-way-out (if (= route 1) '(l ,@further ,wide-and-down ,@thinner ,@barer ,emptiest)
     (if (= route 2) '(l ,@further ,sung-to ,@thinner)
-    '(l ,@further ,calm ,@thinner ,@barer ,emptiest))))
+    '(l ,@further ,wide-and-down ,@thinner ,@barer ,emptiest))))
   (let plan (pick
     '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,calm up ,@turning ,@sung-air ,@way-out)
     '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,calm up ,@sung-air ,let-go-of (rewrite beat fuller) (rewrite drop (left-by keys)) drop ,@way-out)
