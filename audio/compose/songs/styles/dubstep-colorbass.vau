@@ -112,7 +112,7 @@
   (let coloured '(l ,filling ,colour-it (rewrite drop (hotter 0.02) (joined-by (growl (loop (replies-of leap bark))))) drop))
   (let sung '(l ,colour-it (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))) drop))
   (let one-more '(l ,colour-it drop))
-  (let sparkled '(l ,colour-it (rewrite drop (left-by growl) (joined-by (keys (loop (arp 1/4 way))))) drop))
+  (let sparkled '(l ,colour-it (rewrite drop (hotter 0.01) (joined-by (keys (loop (arp 1/4 way))))) drop))
   (let plan (pick
     '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,sparkling up ,@sung ,@one-more ,@further ,lush up)
     '(l ,(an-opening) up drop ,@elsewhere ,lush up ,@coloured ,@sparkled ,@further ,short up ,@sung ,sparkling up)

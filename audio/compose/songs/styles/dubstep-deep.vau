@@ -1,6 +1,6 @@
 ; Dubstep — deep: a sub, and the room round it. The sub has one line, `riff`,
 ; a long root to a bar, and what is done to it is mostly taking away: a bar let
-; go in the middle, a last beat that leans on the next, a stroke said again and
+; go in the middle, a last beat that lifts, a stroke said again and
 ; left. The wub takes up what the sub does in the second bar of four, higher
 ; and in a rhythm of its own; in the fourth something growls back, low, soft
 ; and from far off. The keys are off the beat. The finale begins at its
@@ -8,9 +8,9 @@
 (use "bending")
 
 ; ---- What its pages say, of a bar of the sub ----
-; Let go in the middle; its last beat a step above it; said again, and left.
+; Let go in the middle; its last beat up on the third; said again, and left.
 (op let-ring (m) here '(tune (,(root-of m) 2) (- 2)))
-(op leaning (m) here '(tune (,(root-of m) 3) (,(+ 1 (eval (root-of m) here)) 1)))
+(op leaning (m) here '(tune (,(root-of m) 3) (,(+ 2 (eval (root-of m) here)) 1)))
 (op said-again (m) here '(tune (,(root-of m) 3/2) (,(root-of m) 1) (- 3/2)))
 (op held-out (m) here '(tune (,(root-of m) 4)))
 (op root-of (m) here (first-degree (source m here) here))
@@ -37,10 +37,10 @@
 
 ; ---- The line ----
 (op a-riff () here
-  (pick '(seq (tune (1 4)) (tune (1 4)) (tune (1 4)) (tune (1 3) (2 1)))
+  (pick '(seq (tune (1 4)) (tune (1 4)) (tune (1 4)) (tune (1 3) (3 1)))
         '(seq (tune (1 4)) (tune (1 3) (3 1)) (tune (1 4)) (tune (1 4)))
         '(seq (tune (1 4)) (tune (1 4)) (tune (1 7/2) (1 1/2)) (tune (1 4)))
-        '(seq (tune (1 7/2) (1 1/2)) (tune (1 4)) (tune (1 4)) (tune (1 3) (2 1)))
+        '(seq (tune (1 7/2) (1 1/2)) (tune (1 4)) (tune (1 4)) (tune (1 3) (3 1)))
         '(seq (tune (1 4)) (tune (1 5/2) (1 3/2)) (tune (1 4)) (tune (1 4)))
         '(seq (tune (1 4)) (tune (1 4)) (tune (1 4)) (tune (1 5/2) (3 3/2)))))
 ; Three for the drops, and the fourth for the finale.
