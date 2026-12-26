@@ -2114,6 +2114,10 @@ fn build_phrases(
         });
     }
 
+    for phrase in &mut phrases {
+        carry_lits(phrase);
+    }
+
     // 4. Resolve `by_site`, compute rewrite timings (with rule-first stagger), and precompute diffs.
     let bar_secs = (240.0 * meter / bpm.max(1.0)).max(0.01);
     let lead = (1.2 / bar_secs).clamp(0.45, 0.90);
@@ -2215,6 +2219,102 @@ fn build_phrases(
     }
 
     (phrases, line_phrase)
+}
+
+/// Every expression of `rows`: what it says (its line ends as spaces), and
+/// from where to where, in the order they open.
+fn expressions(rows: &[Vec<char>]) -> Vec<(String, Pos, Pos)> {
+    let read = Read::of(rows);
+    let mut out = Vec::new();
+    for (l, row) in rows.iter().enumerate() {
+        for c in 0..row.len() {
+            let start = Pos {
+                line: l as u32,
+                col: c as u32,
+            };
+            if read.class(start) != Some(Class::Open) {
+                continue;
+            }
+            let Some(end) = read.end(start) else {
+                continue;
+            };
+            let mut said = String::new();
+            for k in start.line..=end.line {
+                let Some(row) = rows.get(k as usize) else {
+                    continue;
+                };
+                let from = if k == start.line {
+                    start.col as usize
+                } else {
+                    0
+                };
+                let to = match k == end.line {
+                    true => (end.col as usize + 1).min(row.len()),
+                    false => row.len(),
+                };
+                said.extend(row.get(from..to).unwrap_or_default());
+                said.push(' ');
+            }
+            let said: Vec<&str> = said.split_whitespace().collect();
+            out.push((said.join(" "), start, end));
+        }
+    }
+    out
+}
+
+/// What a rewriting leaves as it was goes on sounding from where it was first
+/// written: it is lit where the same expression stands in the version now in
+/// force (the k-th of those that say the same as the k-th).
+fn carry_lits(phrase: &mut Phrase) {
+    for v in 1..phrase.versions.len() {
+        let before = phrase.before(v);
+        let (Some(old), Some(new)) = (phrase.versions.get(before), phrase.versions.get(v)) else {
+            continue;
+        };
+        let still = |l: &&Lit| l.to > new.from + 1e-6;
+        if !old.lits.iter().any(|l| still(&l)) {
+            continue;
+        }
+        let (was, now) = (expressions(&old.rows), expressions(&new.rows));
+        let read = Read::of(&new.rows);
+        let mut carried = Vec::new();
+        for l in old.lits.iter().filter(still) {
+            let Some(at) = was.iter().position(|e| e.1 == l.start) else {
+                continue;
+            };
+            let Some((said, ..)) = was.get(at) else {
+                continue;
+            };
+            let nth = was.iter().take(at).filter(|e| e.0 == *said).count();
+            let same: Vec<_> = now.iter().filter(|e| e.0 == *said).collect();
+            let Some((_, start, end)) = same.get(nth).or(same.last()) else {
+                continue;
+            };
+            let own =
+                |o: &Lit| (o.start, o.ink) == (*start, l.ink) && o.from < l.to && l.from < o.to;
+            if !new.lits.iter().any(own) {
+                carried.push(Lit {
+                    from: l.from.max(new.from),
+                    to: l.to,
+                    start: *start,
+                    end: *end,
+                    depth: depth_at(&read, *start),
+                    ink: l.ink,
+                });
+            }
+        }
+        if carried.is_empty() {
+            continue;
+        }
+        if let Some(new) = phrase.versions.get_mut(v) {
+            new.lits.extend(carried);
+            new.lits.sort_by(|a, b| a.from.total_cmp(&b.from));
+            for s in &mut new.steps {
+                let around = new.lits.iter().filter(|l| l.holds(s.pos()));
+                s.depth = around.map(|l| l.depth).max();
+            }
+        }
+    }
 }
 
 /// Classifies a living phrase's musical role for tight-window pinning priority.

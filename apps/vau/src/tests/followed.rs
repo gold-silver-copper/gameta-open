@@ -204,3 +204,54 @@ fn a_page_that_lags_and_a_restless_one_are_caught() {
         "restless ones found: {restless}"
     );
 }
+
+/// What a rewriting leaves as it was goes on sounding from its first place on
+/// the page: whoever sounds there is lit in the version that stands there now,
+/// as long as that still says it.
+#[test]
+fn what_a_rewriting_leaves_alone_stays_lit() {
+    let mut asked = 0;
+    for (genre, style, n) in songs() {
+        let page = page_of(genre, n);
+        let says = |rows: &[Vec<char>]| {
+            let all: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
+            all.join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        for l in page.lits.iter().filter(|l| l.ink.is_some()) {
+            let Some(Some(p)) = page.line_phrase.get(l.start.line as usize) else {
+                continue;
+            };
+            let phrase = &page.phrases[*p as usize];
+            // (In the middle of its sounding: which version stands there?)
+            let at = (l.from + l.to) / 2.0;
+            let ver = phrase
+                .versions
+                .iter()
+                .rposition(|v| v.from <= at)
+                .unwrap_or(0);
+            let version = &phrase.versions[ver];
+            let own = &page.lines[l.start.line as usize].chars;
+            if ver == 0 || l.start.line != l.end.line || version.anim_start > l.from {
+                continue;
+            }
+            let said = says(&[own[l.start.col as usize..=l.end.col as usize].to_vec()]);
+            if !says(&version.rows).contains(&said) {
+                continue;
+            }
+            asked += 1;
+            let lit = |o: &crate::page::Lit| o.ink == l.ink && o.from <= at && at < o.to;
+            assert!(
+                version.lits.iter().any(lit),
+                "{genre} {style} {n}, bar {at:.1}: {said} sounds in the dark"
+            );
+        }
+    }
+    println!("{asked} asked");
+    assert!(
+        asked > 0,
+        "no rewriting leaves anything alone that sounds on"
+    );
+}

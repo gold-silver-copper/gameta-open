@@ -362,19 +362,26 @@ impl View {
             .unwrap_or_default()
     }
 
-    /// The glow of row `vrow` of phrase `p` as it is wrapped (while it is
-    /// rewritten, of the version before, to its end).
-    fn phrase_row_glow(&self, p: u32, vrow: u32) -> &[Glow] {
+    /// The glow of row `vrow` of phrase `p` as it is wrapped; while it is
+    /// rewritten, that of the letters that stand there now, on their way from
+    /// the version before (as `draw::phrase` draws them).
+    fn phrase_row_glow(&self, p: u32, vrow: u32) -> Vec<Glow> {
         let row = || {
             let wl = self.phrase_wrap(p, vrow)?;
+            let st = self.phrase_state.get(p as usize)?;
+            let phrase = self.page.phrases.get(p as usize)?;
+            let version = phrase.versions.get(st.ver)?;
+            if let (Some(t), Some(diff)) = (st.morph, version.diff.as_ref()) {
+                let mut cells = Vec::new();
+                morph_row_cells(diff, wl.src_row, t, 256, &mut cells);
+                let here = |mc: &&MorphCell| (wl.col_start..wl.col_end.max(1)).contains(&mc.col);
+                let was = cells.iter().filter(here).filter_map(|mc| mc.was);
+                return Some(was.map(|was| self.phrase_glow(p, was)).collect());
+            }
             let rows = self.phrase_glow.get(p as usize)?;
             let glow = rows.get(wl.src_row as usize)?;
-            let st = self.phrase_state.get(p as usize)?;
-            let end = match st.morph {
-                Some(_) => glow.len(),
-                None => usize::from(wl.col_end).min(glow.len()),
-            };
-            glow.get(usize::from(wl.col_start)..end)
+            let end = usize::from(wl.col_end).min(glow.len());
+            Some(glow.get(usize::from(wl.col_start)..end)?.to_vec())
         };
         row().unwrap_or_default()
     }
@@ -1787,7 +1794,7 @@ impl View {
                     let to = wl.indent + wl.col_end.saturating_sub(wl.col_start);
                     for g in self
                         .phrase_row_glow(p, vrow)
-                        .iter()
+                        .into_iter()
                         .filter(|g| g.heat > 0.3)
                     {
                         let slot = g.ink.and_then(|k| best.get_mut(usize::from(k)));
