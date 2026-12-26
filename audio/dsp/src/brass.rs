@@ -251,19 +251,19 @@ impl Patch {
         shape: 0.7,
         cup: 1.5e-5,
         throat: (0.0033, 0.02),
-        lips: (0.018, (2.46, 24.9), 1.25),
-        late: 1.75,
+        lips: (0.018, (6.5, 25.6), 1.4),
+        late: 3.75,
         // (A recorded trombone's top opens in a tenth of a second and more.)
         opens: (0.5, 0.12),
-        struck: 2.04,
+        struck: 3.5,
         wanders: 1.0,
         exact: 11.0,
         over: 0.4,
-        breath: (700.0, 7500.0),
-        cylinder: 0.22,
+        breath: (1480.0, 11350.0),
+        cylinder: 0.184,
         hand_in: false,
         hand: 0.0,
-        turned: 0.5,
+        turned: 0.65,
         eases: 0.0,
         gain: 7.5e-4,
     };
@@ -292,7 +292,7 @@ impl Patch {
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
         turned: 0.35,
-        eases: 4.0,
+        eases: 2.5,
         gain: 2.07e-3,
     };
     /// A tuba in B flat.
