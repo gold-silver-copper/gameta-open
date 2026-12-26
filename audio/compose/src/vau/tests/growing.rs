@@ -5,7 +5,7 @@
 use super::super::books::shelf;
 use super::super::music::What;
 use super::super::read::{Node, read};
-use super::super::{Beat, Piece, Step, as_written, piece_of, play, score};
+use super::super::{Beat, Piece, as_written, piece_of, play, score};
 use crate::pattern::time::Q;
 use std::collections::BTreeMap;
 
@@ -37,17 +37,6 @@ fn broken(change: impl Fn(&str) -> String) -> Piece {
     let page = change(&whole);
     assert_ne!(page, whole, "nothing was broken");
     piece_of("living", SONGS.start, page).unwrap_or_else(|e| panic!("{e}"))
-}
-
-/// The rewrites of a song in time: the bar, the phrase and what it became.
-fn rewrites(p: &Piece) -> Vec<(&Step, String)> {
-    let phrase = |s: &Step| {
-        let said = s.said.strip_prefix("(rewrite ")?;
-        Some(said.split([' ', ')']).next()?.to_owned())
-    };
-    (p.steps.iter())
-        .filter_map(|s| Some((s, phrase(s)?)))
-        .collect()
 }
 
 /// The phrases as the page first says them.
@@ -117,39 +106,33 @@ fn heard(page: &str, from: f64, to: f64) -> Vec<(Q, String, String)> {
 /// rewritten again. (What a rule becomes is heard in what it is a rule for,
 /// and is not counted.)
 fn five_rewrites_are_heard(p: &Piece) -> Wrong {
-    let all = rewrites(p);
     let end = p.score.chart.end.to_f64();
     let mut count = 0;
-    for (k, (s, phrase)) in all.iter().enumerate() {
+    for (k, v) in p.versions.iter().enumerate() {
         if count == 5 {
             return None;
         }
-        if s.wrote.starts_with("(then") {
+        // (Nor one said in a phrase that was itself rewritten: it is not on the
+        // page to be taken out.)
+        if v.text.starts_with("(then") || v.within.is_some() {
             continue;
         }
-        let next = all[k + 1..].iter().find(|(_, other)| other == phrase);
-        let until = next.map_or(end, |(n, _)| n.from);
-        let without = put(
-            &p.page,
-            (s.line, s.col),
-            &format!("(rewrite {phrase} (then))"),
-        );
-        count += usize::from(heard(&p.page, s.from, until) != heard(&without, s.from, until));
+        let next = p.versions[k + 1..].iter().find(|o| o.phrase == v.phrase);
+        let until = next.map_or(end, |o| o.from);
+        let without = put(&p.page, v.by, &format!("(rewrite {} (then))", v.phrase));
+        count += usize::from(heard(&p.page, v.from, until) != heard(&without, v.from, until));
     }
-    (count < 5).then(|| format!("{count} of {} rewrites are heard", all.len()))
+    (count < 5).then(|| format!("{count} of {} rewrites are heard", p.versions.len()))
 }
 
 #[test]
 fn a_living_song_is_heard_to_change() {
     hold(five_rewrites_are_heard);
     let still = broken(idle);
-    assert!(!rewrites(&still).is_empty());
+    assert!(!still.versions.is_empty());
     assert_eq!(
         five_rewrites_are_heard(&still),
-        Some(format!(
-            "0 of {} rewrites are heard",
-            rewrites(&still).len()
-        ))
+        Some(format!("0 of {} rewrites are heard", still.versions.len()))
     );
 }
 
@@ -158,10 +141,10 @@ fn no_version_follows_itself(p: &Piece) -> Wrong {
     let mut now: BTreeMap<String, String> = (phrases(p).into_iter())
         .map(|(name, body)| (name, body.to_string()))
         .collect();
-    for (s, phrase) in rewrites(p) {
-        let was = now.insert(phrase, s.wrote.clone());
-        if was.as_ref() == Some(&s.wrote) {
-            return Some(format!("bar {}: {} changes nothing", s.from + 1.0, s.said));
+    for v in &p.versions {
+        let text = read("version", &v.text).unwrap().remove(0).to_string();
+        if now.insert(v.phrase.clone(), text.clone()) == Some(text) {
+            return Some(format!("bar {}: {} changes nothing", v.from + 1.0, v.said));
         }
     }
     None
