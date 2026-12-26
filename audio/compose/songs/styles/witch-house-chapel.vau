@@ -21,7 +21,8 @@
   (let bell-line '(bells (loop (pulse knell (roots (low way))))))
   (let choir '(lead (loop (low (free theme)))))
   (let blow '(l (drums (loop beat)) (clap (loop claps)) (low808 (loop (low (low (low (free buried)))))) (growl (loop (low (low (free buried)))))))
-  (let chords-too '(l (rewrite way (beneath theme ,shade))))
+  ; (Of the whole hymn, whoever sings which bar of it.)
+  (let chords-too '(l (rewrite way (dread motif ,shade))))
   (let dug (pick '(out 4 drums low808 growl) '(out 2 drums low808 growl) '(out 4 drums clap low808 growl)))
   ; One bar more under the ground, by its place in the order.
   (let buries (vau (n) there
@@ -31,13 +32,13 @@
   ; Quiet between: the hymn upside down, or on two notes a bar, or slow.
   (let aside (pick '(l mirrored) '(l (dragged 1)) '(l bare (climbing -1)) '(l turned-round mirrored)))
   (let alone (vau () there
-    '(l (rewrite theme (back-to motif) ,@aside) (rewrite way (beneath theme ,(+ 1 (mod shade 6)))) crypt-room)))
+    '(l (rewrite theme (back-to motif) ,@aside) (rewrite way (dread theme ,(+ 1 (mod shade 6)))) crypt-room)))
   (let first-guest (pick bell-line '(upper (after 2 (loop (low (free theme)))))))
   '(page
     ; chapel: a hymn that an 808 buries, a bar at a time
     (use "forms")
     (use "witching")
-    (phrase way ,(eval '(beneath ,hymn ,shade 0) here))
+    (phrase way ,(eval '(dread ,hymn ,shade 0) here))
     (phrase motif ,hymn)
     (phrase theme motif)
     (phrase shadow motif)
@@ -62,7 +63,7 @@
         (clap ,(pick 'tr808 'tr909) (level ,(between 6 8)) (skins 0 ,(between -8 -5) 0 0) (wide 1.6) (room ,(between -5 -1)))
         (low808 long-808 (level ,(between 4 6)))
         (growl ,(pick 'reese-bass '808-bass) (level ,(between 1 3)) (cut 80) (room -20))
-        (lead ,(hire 'dark-choir 'choir-pads 'cello) (level ,(between 1 4)) (room ,(between -5 -1)) (echo ,(between -20 -14)))
+        (lead ,(hire 'dark-choir 'choir-pads) (level ,(between 1 4)) (room ,(between -5 -1)) (echo ,(between -20 -14)))
         (upper ,(hire 'cello 'horn 'trombone) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -4))
         (organ ,(hire 'pipes 'pipe-pad 'tonewheels) (level ,(between -9 -6)) (room -5))
         (bells ,(hire 'temple-bell 'bell) (level ,(between -5 -2)) (pan ,(pick -0.12 0.12)) (room -2)))
