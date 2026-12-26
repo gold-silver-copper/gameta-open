@@ -159,6 +159,102 @@ impl Shift {
     }
 }
 
+/// One token of a phrase version's rendered text, for token-level diffing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Token {
+    pub text: String,
+    pub row: u16,
+    pub col: u16,
+    pub is_string: bool,
+}
+
+/// A kept character mapping from old `(row, col)` to new `(row, col)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeptChar {
+    pub ch: char,
+    pub old_row: u16,
+    pub old_col: u16,
+    pub new_row: u16,
+    pub new_col: u16,
+    pub class: Class,
+}
+
+/// A deleted character from the old version (fades and falls out).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GoneChar {
+    pub ch: char,
+    pub row: u16,
+    pub col: u16,
+    pub class: Class,
+}
+
+/// An inserted character in the new version (types itself in).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewChar {
+    pub ch: char,
+    pub row: u16,
+    pub col: u16,
+    pub class: Class,
+}
+
+/// Precomputed token-level diff between two consecutive versions of a phrase.
+#[derive(Clone, Debug, Default)]
+pub struct VersionDiff {
+    pub kept: Vec<KeptChar>,
+    pub gone: Vec<GoneChar>,
+    pub added: Vec<NewChar>,
+}
+
+/// One version of a living phrase (`versions[0]` is the initial text on the
+/// page; `versions[1..]` are rewrites in chronological order).
+#[derive(Clone, Debug)]
+pub struct PhraseVersion {
+    /// Index into `Piece.versions` (`None` for the initial page version).
+    pub piece_version: Option<u32>,
+    /// Real bar when this version is first in force (`0.0` for initial).
+    pub from: f64,
+    /// Real bar when the in-place rewrite animation into this version starts.
+    pub anim_start: f64,
+    /// Real bar when the in-place rewrite animation finishes (`<= from`).
+    pub anim_end: f64,
+    /// Rendered lines of the full phrase (including header/prefix/suffix).
+    pub rows: Vec<Vec<char>>,
+    /// Syntax class of each character in `rows`.
+    pub class: Vec<Vec<Class>>,
+    /// Player name spans `(from_col, to_col, ink)` on each row.
+    pub names: Vec<Vec<(u32, u32, u8)>>,
+    /// Sounding expressions inside this version (coordinates relative to `rows`).
+    pub lits: Vec<Lit>,
+    /// Step strings (`"..."`) inside this version (coordinates relative to `rows`).
+    pub steps: Vec<Steps>,
+    /// Child edit spans `(start, end)` inside `(then e1 e2 ...)` for lighting
+    /// the edit now being made.
+    pub rule_edits: Vec<(Pos, Pos)>,
+    /// Where the `(rewrite ...)` line that produced this version stands:
+    /// `None` = on the page, `Some((phrase_idx, ver_idx))` = inside another phrase version.
+    pub by_site: Option<(Option<(u32, u32)>, Pos, Pos)>,
+    /// Which phrase (if any) is named as the rule/edit in `said`.
+    pub uses_rule: Option<u32>,
+    /// Token-level diff from the previous version into this one (`None` for v0).
+    pub diff: Option<VersionDiff>,
+}
+
+/// A phrase on a self-writing page that rewrites in place and/or stays pinned.
+#[derive(Clone, Debug)]
+pub struct Phrase {
+    pub name: String,
+    /// Original page lines `(first_line, last_line)` inclusive, replaced by this phrase.
+    pub page_span: Option<(u32, u32)>,
+    /// Whether this phrase acts as a rewrite rule (kept in view, edits lit).
+    pub is_rule: bool,
+    /// Whether this phrase belongs in the pinned top block (false for section phrases).
+    pub pinned: bool,
+    /// Primary player ink associated with this phrase.
+    pub ink: Option<u8>,
+    /// Chronological versions (`versions[0]` initial, `versions[1..]` rewrites).
+    pub versions: Vec<PhraseVersion>,
+}
+
 /// One section of a song on the form timeline (in real bars).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Section {
@@ -217,6 +313,10 @@ pub struct Page {
     /// Song-wide chord knock schedule `(at_real_bar, weight)` with a strict
     /// minimum gap of [`MIN_KNOCK_GAP_S`] seconds between accepted knocks.
     pub knocks: Vec<(f64, f32)>,
+    /// Living phrases on pages with `Piece.versions` (empty on classic pages).
+    pub phrases: Vec<Phrase>,
+    /// For each original page line `l`, `Some(phrase_idx)` if owned by a `Phrase`.
+    pub line_phrase: Vec<Option<u32>>,
 }
 
 /// Minimum spacing (seconds) between consecutive chord knocks so any 1-second
@@ -270,6 +370,8 @@ impl Default for Page {
             has_cuts: false,
             carrier: None,
             knocks: Vec::new(),
+            phrases: Vec::new(),
+            line_phrase: Vec::new(),
         }
     }
 }
@@ -305,27 +407,32 @@ impl Page {
         let read = Read::of(&chars);
         let mut players = Vec::new();
         let mut lits = Vec::with_capacity(piece.lit.len());
-        // (What sounds from a phrase's later version has its place in that.)
-        for l in piece.lit.iter().filter(|l| l.version.is_none()) {
+        // Register every player in first-heard order (including version lits),
+        // and collect page-level lits here; version lits attach to `phrases`.
+        for l in &piece.lit {
+            let who_ink = ink(&mut players, l.who.as_ref());
+            if l.version.is_some() {
+                continue;
+            }
             let start = Pos {
                 line: l.line.saturating_sub(1),
                 col: l.col.saturating_sub(1),
             };
             let Some(end) = read.end(start) else { continue };
             let depth = depth_at(&read, start);
-            let ink = ink(&mut players, l.who.as_ref());
             lits.push(Lit {
                 from: l.from / meter,
                 to: l.to / meter,
                 start,
                 end,
                 depth,
-                ink,
+                ink: who_ink,
             });
         }
         let known: HashSet<&str> = piece.page.lines().map(str::trim).collect();
+        let has_versions = !piece.versions.is_empty();
         let on_page: Vec<_> = (piece.steps.iter())
-            .filter(|s| s.version.is_none())
+            .filter(|s| s.version.is_none() && !(has_versions && s.said.starts_with("(rewrite ")))
             .cloned()
             .collect();
         let mut shifts: Vec<Shift> = (on_page.iter())
@@ -391,11 +498,33 @@ impl Page {
             }
         }
         let line_count = chars.len();
+        let (phrases, line_phrase) = if has_versions {
+            build_phrases(
+                &chars,
+                &read,
+                piece,
+                &mut players,
+                &lits,
+                meter,
+                chart.bpm.get(),
+            )
+        } else {
+            (Vec::new(), vec![None; line_count])
+        };
+        let phrase_widest = phrases
+            .iter()
+            .flat_map(|p| p.versions.iter())
+            .flat_map(|v| v.rows.iter())
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0)
+            .min(96);
         let widest = chars
             .iter()
             .map(Vec::len)
             .max()
             .unwrap_or(0)
+            .max(phrase_widest)
             .min(usize::from(u16::MAX)) as u16;
         let max_slide_bars = slides
             .iter()
@@ -451,6 +580,8 @@ impl Page {
             has_cuts,
             carrier,
             knocks,
+            phrases,
+            line_phrase,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {
@@ -461,6 +592,29 @@ impl Page {
             let line = page.lines.get(lit.start.line as usize);
             if lit.ink.is_none() {
                 lit.ink = line.and_then(|l| l.named(lit.start.col + 1));
+            }
+        }
+        // Refresh player-name highlights inside phrase versions using final players list.
+        for phrase in &mut page.phrases {
+            for pv in &mut phrase.versions {
+                pv.names = phrase_names(&pv.rows, &pv.class, &page.players);
+                for lit in &mut pv.lits {
+                    if lit.ink.is_none()
+                        && let Some(row_names) = pv.names.get(lit.start.line as usize)
+                    {
+                        lit.ink = row_names
+                            .iter()
+                            .find(|(a, b, _)| (*a..*b).contains(&(lit.start.col + 1)))
+                            .map(|n| n.2);
+                    }
+                }
+            }
+            if phrase.ink.is_none() {
+                phrase.ink = phrase
+                    .versions
+                    .iter()
+                    .flat_map(|v| v.lits.iter())
+                    .find_map(|l| l.ink);
             }
         }
         page
@@ -1154,4 +1308,990 @@ fn note_duration(durations: &[Vec<(f64, f32)>], ink: usize, at: f64) -> f32 {
         }
     }
     best.map_or(0.25, |(_, len)| len.max(0.05))
+}
+
+/// Metadata for a `(phrase name ...)` form found on the original page.
+struct ScannedPhrase {
+    name: String,
+    open: Pos,
+    close: Pos,
+    body_open: Option<Pos>,
+    body_head: Option<String>,
+}
+
+/// Scans top-level `(phrase name ...)` forms on the page.
+fn scan_page_phrases(chars: &[Vec<char>], read: &Read) -> Vec<ScannedPhrase> {
+    let mut out = Vec::new();
+    for (l, line) in chars.iter().enumerate() {
+        for (c, _) in line.iter().enumerate() {
+            let open = Pos {
+                line: l as u32,
+                col: c as u32,
+            };
+            if read.class(open) != Some(Class::Open) || depth_at(read, open) > 1 {
+                continue;
+            }
+            if word_at(chars, open.line, open.col + 1) != Some("phrase") {
+                continue;
+            }
+            let Some(close) = read.end(open) else {
+                continue;
+            };
+            let mut cursor = Pos {
+                line: open.line,
+                col: open.col + 1 + "phrase".len() as u32,
+            };
+            let Some((name_pos, name)) = next_word(chars, read, cursor, close) else {
+                continue;
+            };
+            cursor = Pos {
+                line: name_pos.line,
+                col: name_pos.col + name.chars().count() as u32,
+            };
+            let body_open = next_form(chars, read, cursor, close);
+            let body_head = body_open.and_then(|p| {
+                if read.class(p) == Some(Class::Open) {
+                    word_at(chars, p.line, p.col + 1).map(str::to_owned)
+                } else {
+                    word_at(chars, p.line, p.col).map(str::to_owned)
+                }
+            });
+            out.push(ScannedPhrase {
+                name,
+                open,
+                close,
+                body_open,
+                body_head,
+            });
+        }
+    }
+    out
+}
+
+fn word_at(chars: &[Vec<char>], line: u32, col: u32) -> Option<&str> {
+    let row = chars.get(line as usize)?;
+    let rest = row.get(col as usize..)?;
+    let len = rest
+        .iter()
+        .take_while(|ch| !ch.is_whitespace() && !matches!(**ch, '(' | ')' | '"' | ';'))
+        .count();
+    if len == 0 {
+        return None;
+    }
+    // Only ASCII slices can be returned as `&str` without allocation, so we
+    // check specific ASCII head words directly.
+    let s: String = rest.iter().take(len).collect();
+    match s.as_str() {
+        "phrase" => Some("phrase"),
+        "then" => Some("then"),
+        "section" => Some("section"),
+        "tune" => Some("tune"),
+        "grid" => Some("grid"),
+        "pulse" => Some("pulse"),
+        "chords" => Some("chords"),
+        _ => None,
+    }
+}
+
+fn next_word(chars: &[Vec<char>], read: &Read, from: Pos, limit: Pos) -> Option<(Pos, String)> {
+    let p = next_form(chars, read, from, limit)?;
+    if read.class(p) != Some(Class::Word) {
+        return None;
+    }
+    let row = chars.get(p.line as usize)?;
+    let word: String = row
+        .iter()
+        .skip(p.col as usize)
+        .take_while(|ch| !ch.is_whitespace() && !matches!(**ch, '(' | ')' | '"' | ';'))
+        .collect();
+    (!word.is_empty()).then_some((p, word))
+}
+
+fn next_form(chars: &[Vec<char>], read: &Read, from: Pos, limit: Pos) -> Option<Pos> {
+    for l in from.line..=limit.line {
+        let Some(row) = chars.get(l as usize) else {
+            continue;
+        };
+        let c0 = if l == from.line { from.col as usize } else { 0 };
+        let c1 = if l == limit.line {
+            (limit.col as usize).min(row.len())
+        } else {
+            row.len()
+        };
+        for c in c0..c1 {
+            let p = Pos {
+                line: l,
+                col: c as u32,
+            };
+            match read.class(p) {
+                Some(Class::Space | Class::Remark) => continue,
+                Some(Class::Open | Class::Word | Class::Quote) => return Some(p),
+                _ => return None,
+            }
+        }
+    }
+    None
+}
+
+/// Extracts word names referenced as edits in `(rewrite target edit...)`.
+fn parse_rewrite_edits(said: &str) -> Vec<String> {
+    let Ok(nodes) = compose::vau::read::read("said", said) else {
+        return Vec::new();
+    };
+    let Some(list) = nodes.first().and_then(|n| n.list()) else {
+        return Vec::new();
+    };
+    if list.len() < 3 || list.first().and_then(|n| n.word()) != Some("rewrite") {
+        return Vec::new();
+    }
+    list[2..]
+        .iter()
+        .filter_map(|n| n.word().map(str::to_owned))
+        .collect()
+}
+
+/// Extracts child edit spans `(start, end)` inside a rule body `(then e1 e2 ...)`.
+fn extract_rule_edits(chars: &[Vec<char>], read: &Read, body_pos: Pos) -> Vec<(Pos, Pos)> {
+    let Some(body_end) = read.end(body_pos) else {
+        return Vec::new();
+    };
+    if read.class(body_pos) == Some(Class::Open)
+        && word_at(chars, body_pos.line, body_pos.col + 1) == Some("then")
+    {
+        let mut out = Vec::new();
+        let mut cursor = Pos {
+            line: body_pos.line,
+            col: body_pos.col + 1 + "then".len() as u32,
+        };
+        while let Some(child) = next_form(chars, read, cursor, body_end) {
+            let Some(end) = read.end(child) else {
+                break;
+            };
+            out.push((child, end));
+            cursor = Pos {
+                line: end.line,
+                col: end.col + 1,
+            };
+            if cursor >= body_end {
+                break;
+            }
+        }
+        return out;
+    }
+    vec![(body_pos, body_end)]
+}
+
+/// Player name highlights on every row of a phrase version.
+fn phrase_names(
+    rows: &[Vec<char>],
+    classes: &[Vec<Class>],
+    players: &[String],
+) -> Vec<Vec<(u32, u32, u8)>> {
+    rows.iter()
+        .zip(classes)
+        .map(|(chars, class)| {
+            let mut out = Vec::new();
+            for (c, k) in class.iter().enumerate() {
+                if *k != Class::Open {
+                    continue;
+                }
+                let from = c + 1;
+                let len = chars
+                    .iter()
+                    .skip(from)
+                    .take_while(|ch| !ch.is_whitespace() && **ch != '(' && **ch != ')')
+                    .count();
+                let name: String = chars.iter().skip(from).take(len).collect();
+                if let Some(k) = players.iter().position(|p| *p == name)
+                    && let Ok(k) = u8::try_from(k)
+                {
+                    out.push((from as u32, (from + len) as u32, k));
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+/// Coordinate mapping from raw `Version.text` (0-based) into a `PhraseVersion`'s rendered rows.
+#[derive(Clone, Copy)]
+struct VersionLayout {
+    header_len: u32,
+    prefix_len: u32,
+    cont_indent: u32,
+}
+
+impl VersionLayout {
+    fn map(&self, p: Pos) -> Pos {
+        let col_off = if p.line == 0 {
+            self.prefix_len
+        } else {
+            self.cont_indent
+        };
+        Pos {
+            line: self.header_len + p.line,
+            col: p.col + col_off,
+        }
+    }
+}
+
+/// Builds all living phrases, their versions, version lits/steps, rule edits,
+/// rewrite timings, and precomputed token-level diffs.
+fn build_phrases(
+    chars: &[Vec<char>],
+    read: &Read,
+    piece: &Piece,
+    players: &mut Vec<String>,
+    page_lits: &[Lit],
+    meter: f64,
+    bpm: f64,
+) -> (Vec<Phrase>, Vec<Option<u32>>) {
+    let scanned = scan_page_phrases(chars, read);
+    let mut rule_names: HashSet<String> = HashSet::new();
+    let mut rewritten_names: HashSet<String> = HashSet::new();
+    for v in &piece.versions {
+        rewritten_names.insert(v.phrase.clone());
+        for edit_name in parse_rewrite_edits(&v.said) {
+            rule_names.insert(edit_name);
+        }
+    }
+
+    struct Draft {
+        name: String,
+        page_span: Option<(u32, u32)>,
+        header_lines: Vec<Vec<char>>,
+        prefix: Vec<char>,
+        suffix: Vec<char>,
+        cont_indent: usize,
+        body_pos_v0: Option<Pos>,
+        is_rule: bool,
+        pinned: bool,
+        /// Piece version indices belonging to this phrase, in time order.
+        ver_indices: Vec<usize>,
+    }
+
+    let mut drafts: Vec<Draft> = Vec::new();
+    let mut name_to_draft: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
+
+    // 1. Add scanned page phrases that are rewritten, referenced as a rule, or sound on the page.
+    for sp in &scanned {
+        let sounds_on_page = page_lits
+            .iter()
+            .any(|l| sp.open <= l.start && l.start <= sp.close);
+        let is_rewritten = rewritten_names.contains(&sp.name);
+        let is_rule = rule_names.contains(&sp.name)
+            || sp.name == "rule"
+            || sp.body_head.as_deref() == Some("then");
+        if !is_rewritten && !is_rule && !sounds_on_page {
+            continue;
+        }
+        // Check if any piece.version points to a specific body_start for this phrase.
+        let v_site = piece
+            .versions
+            .iter()
+            .find(|v| v.phrase == sp.name && v.line > 0 && v.col > 0)
+            .map(|v| Pos {
+                line: v.line.saturating_sub(1),
+                col: v.col.saturating_sub(1),
+            });
+        let (header_lines, prefix, suffix, cont_indent, body_pos_v0) = match v_site.or(sp.body_open)
+        {
+            Some(bs) if bs == sp.open => {
+                // Multi-expression phrase where version site points to `(phrase ...)`.
+                let indent = " ".repeat(sp.open.col as usize);
+                let pref: Vec<char> = format!("{indent}(phrase {} ", sp.name).chars().collect();
+                let ci = sp.open.col as usize + 2;
+                let body_v0 = sp.body_open.map(|b| Pos {
+                    line: b.line.saturating_sub(sp.open.line),
+                    col: b.col,
+                });
+                (Vec::new(), pref, vec![')'], ci, body_v0)
+            }
+            Some(bs) => {
+                let be = read.end(bs).unwrap_or(bs);
+                let header: Vec<Vec<char>> = chars
+                    .get(sp.open.line as usize..bs.line as usize)
+                    .unwrap_or(&[])
+                    .to_vec();
+                let pref: Vec<char> = chars
+                    .get(bs.line as usize)
+                    .and_then(|r| r.get(..bs.col as usize))
+                    .unwrap_or(&[])
+                    .to_vec();
+                let suff: Vec<char> = chars
+                    .get(be.line as usize)
+                    .and_then(|r| r.get(be.col as usize + 1..))
+                    .unwrap_or(&[])
+                    .to_vec();
+                let pref_spaces = pref.iter().all(|c| c.is_whitespace());
+                let pref_indent = pref.iter().take_while(|c| c.is_whitespace()).count();
+                let ci = if pref_spaces {
+                    pref.len()
+                } else {
+                    pref_indent + 2
+                };
+                let body_v0 = Some(Pos {
+                    line: bs.line.saturating_sub(sp.open.line),
+                    col: bs.col,
+                });
+                (header, pref, suff, ci, body_v0)
+            }
+            None => {
+                let indent = " ".repeat(sp.open.col as usize);
+                let pref: Vec<char> = format!("{indent}(phrase {} ", sp.name).chars().collect();
+                (Vec::new(), pref, vec![')'], sp.open.col as usize + 2, None)
+            }
+        };
+        let pinned = sp.body_head.as_deref() != Some("section");
+        let idx = drafts.len();
+        name_to_draft.insert(sp.name.clone(), idx);
+        drafts.push(Draft {
+            name: sp.name.clone(),
+            page_span: Some((sp.open.line, sp.close.line)),
+            header_lines,
+            prefix,
+            suffix,
+            cont_indent,
+            body_pos_v0,
+            is_rule,
+            pinned,
+            ver_indices: Vec::new(),
+        });
+    }
+
+    // 2. Add any rewritten phrase not found as a top-level `(phrase ...)` on the page.
+    for (vi, v) in piece.versions.iter().enumerate() {
+        let idx = if let Some(&existing) = name_to_draft.get(&v.phrase) {
+            existing
+        } else {
+            let (page_span, prefix, suffix, cont_indent, body_pos_v0) = if v.line > 0 && v.col > 0 {
+                let bs = Pos {
+                    line: v.line.saturating_sub(1),
+                    col: v.col.saturating_sub(1),
+                };
+                let be = read.end(bs).unwrap_or(bs);
+                let pref: Vec<char> = chars
+                    .get(bs.line as usize)
+                    .and_then(|r| r.get(..bs.col as usize))
+                    .unwrap_or(&[])
+                    .to_vec();
+                let suff: Vec<char> = chars
+                    .get(be.line as usize)
+                    .and_then(|r| r.get(be.col as usize + 1..))
+                    .unwrap_or(&[])
+                    .to_vec();
+                let pref_indent = pref.iter().take_while(|c| c.is_whitespace()).count();
+                let ci = if pref.iter().all(|c| c.is_whitespace()) {
+                    pref.len()
+                } else {
+                    pref_indent + 2
+                };
+                (
+                    Some((bs.line, be.line)),
+                    pref,
+                    suff,
+                    ci,
+                    Some(Pos {
+                        line: 0,
+                        col: bs.col,
+                    }),
+                )
+            } else {
+                let pref: Vec<char> = format!("(phrase {} ", v.phrase).chars().collect();
+                (None, pref, vec![')'], 2, None)
+            };
+            let is_rule = rule_names.contains(&v.phrase)
+                || v.phrase == "rule"
+                || v.text.trim_start().starts_with("(then ");
+            let pinned = !v.text.trim_start().starts_with("(section ");
+            let i = drafts.len();
+            name_to_draft.insert(v.phrase.clone(), i);
+            drafts.push(Draft {
+                name: v.phrase.clone(),
+                page_span,
+                header_lines: Vec::new(),
+                prefix,
+                suffix,
+                cont_indent,
+                body_pos_v0,
+                is_rule,
+                pinned,
+                ver_indices: Vec::new(),
+            });
+            i
+        };
+        if let Some(d) = drafts.get_mut(idx) {
+            d.ver_indices.push(vi);
+        }
+    }
+
+    // Sort drafts in stable page order (book-only phrases last).
+    drafts.sort_by_key(|d| d.page_span.map_or(u32::MAX, |s| s.0));
+    let mut phrase_by_name: std::collections::HashMap<String, u32> =
+        std::collections::HashMap::new();
+    let mut line_phrase = vec![None; chars.len()];
+    for (pi, d) in drafts.iter().enumerate() {
+        let p_u32 = pi as u32;
+        phrase_by_name.insert(d.name.clone(), p_u32);
+        if let Some((a, b)) = d.page_span {
+            for slot in line_phrase
+                .iter_mut()
+                .take((b as usize + 1).min(chars.len()))
+                .skip(a as usize)
+            {
+                *slot = Some(p_u32);
+            }
+        }
+    }
+
+    // 3. Build versions for each phrase and record mapping from Piece.versions index.
+    let mut piece_ver_map: Vec<Option<(u32, u32, VersionLayout)>> =
+        vec![None; piece.versions.len()];
+    let mut raw_reads: Vec<Option<Read>> = vec![None; piece.versions.len()];
+    let mut phrases: Vec<Phrase> = Vec::with_capacity(drafts.len());
+
+    // Pre-group piece.lit by version index for O(1) lookup per version.
+    let mut lits_by_ver: Vec<Vec<&compose::vau::Lit>> = vec![Vec::new(); piece.versions.len()];
+    for l in &piece.lit {
+        if let Some(vi) = l.version
+            && let Some(bucket) = lits_by_ver.get_mut(vi as usize)
+        {
+            bucket.push(l);
+        }
+    }
+
+    for (pi, d) in drafts.iter().enumerate() {
+        let mut versions: Vec<PhraseVersion> = Vec::with_capacity(1 + d.ver_indices.len());
+
+        // Version 0: initial text extracted from the page (empty if book-only).
+        let v0_rows: Vec<Vec<char>> = match d.page_span {
+            Some((a, b)) => chars
+                .get(a as usize..=(b as usize).min(chars.len().saturating_sub(1)))
+                .unwrap_or(&[])
+                .to_vec(),
+            None => Vec::new(),
+        };
+        let v0_read = Read::of(&v0_rows);
+        let mut v0_lits = Vec::new();
+        if let Some((a, b)) = d.page_span {
+            for l in page_lits {
+                if l.start.line >= a && l.end.line <= b {
+                    let start = Pos {
+                        line: l.start.line - a,
+                        col: l.start.col,
+                    };
+                    let end = Pos {
+                        line: l.end.line - a,
+                        col: l.end.col,
+                    };
+                    v0_lits.push(Lit {
+                        from: l.from,
+                        to: l.to,
+                        start,
+                        end,
+                        depth: depth_at(&v0_read, start),
+                        ink: l.ink,
+                    });
+                }
+            }
+        }
+        v0_lits.sort_by(|a, b| a.from.total_cmp(&b.from));
+        let mut v0_steps: Vec<Steps> = v0_read
+            .strings()
+            .into_iter()
+            .map(|(o, c)| Steps::of(&v0_rows, &v0_read, o, c))
+            .filter(|s| !s.cells.is_empty())
+            .collect();
+        for s in &mut v0_steps {
+            s.depth = v0_lits
+                .iter()
+                .filter(|l| l.holds(s.pos()))
+                .map(|l| l.depth)
+                .max();
+        }
+        let v0_rule_edits = d
+            .body_pos_v0
+            .map(|bp| extract_rule_edits(&v0_rows, &v0_read, bp))
+            .unwrap_or_default();
+        versions.push(PhraseVersion {
+            piece_version: None,
+            from: 0.0,
+            anim_start: 0.0,
+            anim_end: 0.0,
+            rows: v0_rows,
+            class: v0_read.class,
+            names: Vec::new(),
+            lits: v0_lits,
+            steps: v0_steps,
+            rule_edits: v0_rule_edits,
+            by_site: None,
+            uses_rule: None,
+            diff: None,
+        });
+
+        // Versions 1..: each rewrite from `piece.versions`.
+        for &vi in &d.ver_indices {
+            let Some(v) = piece.versions.get(vi) else {
+                continue;
+            };
+            let raw_lines: Vec<Vec<char>> = v.text.lines().map(|l| l.chars().collect()).collect();
+            let raw_read = Read::of(&raw_lines);
+            let layout = VersionLayout {
+                header_len: d.header_lines.len() as u32,
+                prefix_len: d.prefix.len() as u32,
+                cont_indent: d.cont_indent as u32,
+            };
+            let mut rows: Vec<Vec<char>> = d.header_lines.clone();
+            if raw_lines.is_empty() {
+                let mut row = d.prefix.clone();
+                row.extend_from_slice(&d.suffix);
+                rows.push(row);
+            } else {
+                for (ri, raw_row) in raw_lines.iter().enumerate() {
+                    let mut row = if ri == 0 {
+                        d.prefix.clone()
+                    } else {
+                        vec![' '; d.cont_indent]
+                    };
+                    row.extend_from_slice(raw_row);
+                    if ri + 1 == raw_lines.len() {
+                        row.extend_from_slice(&d.suffix);
+                    }
+                    rows.push(row);
+                }
+            }
+            let full_read = Read::of(&rows);
+            let mut vlits = Vec::new();
+            if let Some(raw_lits) = lits_by_ver.get(vi) {
+                for l in raw_lits {
+                    let v_start = Pos {
+                        line: l.line.saturating_sub(1),
+                        col: l.col.saturating_sub(1),
+                    };
+                    let Some(v_end) = raw_read.end(v_start) else {
+                        continue;
+                    };
+                    let start = layout.map(v_start);
+                    let end = layout.map(v_end);
+                    let depth = depth_at(&full_read, start);
+                    let who_ink = ink(players, l.who.as_ref());
+                    vlits.push(Lit {
+                        from: l.from / meter,
+                        to: l.to / meter,
+                        start,
+                        end,
+                        depth,
+                        ink: who_ink,
+                    });
+                }
+            }
+            vlits.sort_by(|a, b| a.from.total_cmp(&b.from));
+            let mut vsteps: Vec<Steps> = full_read
+                .strings()
+                .into_iter()
+                .map(|(o, c)| Steps::of(&rows, &full_read, o, c))
+                .filter(|s| !s.cells.is_empty())
+                .collect();
+            for s in &mut vsteps {
+                s.depth = vlits
+                    .iter()
+                    .filter(|l| l.holds(s.pos()))
+                    .map(|l| l.depth)
+                    .max();
+            }
+            let body_pos = layout.map(Pos { line: 0, col: 0 });
+            let rule_edits = extract_rule_edits(&rows, &full_read, body_pos);
+            let uses_rule = parse_rewrite_edits(&v.said)
+                .into_iter()
+                .find_map(|edit_name| phrase_by_name.get(&edit_name).copied());
+            let local_ver = versions.len() as u32;
+            if let Some(slot) = piece_ver_map.get_mut(vi) {
+                *slot = Some((pi as u32, local_ver, layout));
+            }
+            if let Some(slot) = raw_reads.get_mut(vi) {
+                *slot = Some(raw_read);
+            }
+            let from = v.from / meter;
+            versions.push(PhraseVersion {
+                piece_version: Some(vi as u32),
+                from,
+                anim_start: from,
+                anim_end: from,
+                rows,
+                class: full_read.class,
+                names: Vec::new(),
+                lits: vlits,
+                steps: vsteps,
+                rule_edits,
+                by_site: None,
+                uses_rule,
+                diff: None,
+            });
+        }
+
+        let primary_ink = versions
+            .iter()
+            .flat_map(|v| v.lits.iter())
+            .find_map(|l| l.ink);
+        phrases.push(Phrase {
+            name: d.name.clone(),
+            page_span: d.page_span,
+            is_rule: d.is_rule,
+            pinned: d.pinned,
+            ink: primary_ink,
+            versions,
+        });
+    }
+
+    // 4. Resolve `by_site`, compute rewrite timings (with rule-first stagger), and precompute diffs.
+    let bar_secs = (240.0 * meter / bpm.max(1.0)).max(0.01);
+    let lead = (1.2 / bar_secs).clamp(0.45, 0.90);
+
+    // Collect timestamps where a rule phrase rewrites, so simultaneous target rewrites stagger cleanly.
+    let mut rule_rewrite_bars: Vec<f64> = Vec::new();
+    for p in &phrases {
+        if p.is_rule {
+            for pv in p.versions.iter().skip(1) {
+                rule_rewrite_bars.push(pv.from);
+            }
+        }
+    }
+
+    for phrase in &mut phrases {
+        let is_rule = phrase.is_rule;
+        for vi in 1..phrase.versions.len() {
+            let pv_idx = phrase.versions[vi].piece_version.map(|k| k as usize);
+            let by_site = pv_idx.and_then(|k| {
+                let v = piece.versions.get(k)?;
+                if v.by.0 == 0 || v.by.1 == 0 {
+                    return None;
+                }
+                let raw_start = Pos {
+                    line: v.by.0.saturating_sub(1),
+                    col: v.by.1.saturating_sub(1),
+                };
+                match v.within {
+                    None => {
+                        let end = read.end(raw_start).unwrap_or(raw_start);
+                        Some((None, raw_start, end))
+                    }
+                    Some(w) => {
+                        let (parent_p, parent_v, layout) =
+                            piece_ver_map.get(w as usize)?.as_ref()?;
+                        let raw_end = raw_reads
+                            .get(w as usize)
+                            .and_then(|r| r.as_ref())
+                            .and_then(|r| r.end(raw_start))
+                            .unwrap_or(raw_start);
+                        Some((
+                            Some((*parent_p, *parent_v)),
+                            layout.map(raw_start),
+                            layout.map(raw_end),
+                        ))
+                    }
+                }
+            });
+            let prev_from = phrase.versions[vi - 1].from;
+            let from = phrase.versions[vi].from;
+            let next_same = phrase
+                .versions
+                .get(vi + 1)
+                .is_some_and(|n| (n.from - from).abs() < 1e-6);
+            let (anim_start, anim_end) = if from <= prev_from + 1e-6 || next_same {
+                (from, from)
+            } else {
+                let shares_with_rule = rule_rewrite_bars.iter().any(|&rb| (rb - from).abs() < 1e-6);
+                let (s, e) = if is_rule {
+                    // Rule finishes slightly ahead so its new edit is visible as targets morph.
+                    (
+                        (from - lead).max(prev_from),
+                        (from - 0.28 * lead).max(prev_from),
+                    )
+                } else if shares_with_rule {
+                    ((from - 0.78 * lead).max(prev_from), from)
+                } else {
+                    ((from - lead).max(prev_from), from)
+                };
+                (s.max(0.0), e.max(s).min(from))
+            };
+            // Diff against the last version strictly before this timestamp (handles same-bar chains).
+            let mut prev_i = vi - 1;
+            while prev_i > 0 && (phrase.versions[prev_i].from - from).abs() < 1e-6 {
+                prev_i -= 1;
+            }
+            let diff = diff_versions(
+                &phrase.versions[prev_i].rows,
+                &phrase.versions[prev_i].class,
+                &phrase.versions[vi].rows,
+                &phrase.versions[vi].class,
+            );
+            let cur = &mut phrase.versions[vi];
+            cur.by_site = by_site;
+            cur.anim_start = anim_start;
+            cur.anim_end = anim_end;
+            cur.diff = Some(diff);
+        }
+    }
+
+    (phrases, line_phrase)
+}
+
+/// Tokenizes rendered phrase rows into s-expression tokens: `(`, `)`, quoted
+/// string literals `"..."`, and atoms (words/numbers). Whitespace is skipped.
+pub fn tokenize_rows(rows: &[Vec<char>]) -> Vec<Token> {
+    let mut out = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        let mut c = 0usize;
+        while c < row.len() {
+            let ch = row[c];
+            if ch.is_whitespace() {
+                c += 1;
+                continue;
+            }
+            if ch == ';' {
+                let text: String = row[c..].iter().collect();
+                out.push(Token {
+                    text,
+                    row: r as u16,
+                    col: c as u16,
+                    is_string: false,
+                });
+                break;
+            }
+            if ch == '(' || ch == ')' {
+                out.push(Token {
+                    text: ch.to_string(),
+                    row: r as u16,
+                    col: c as u16,
+                    is_string: false,
+                });
+                c += 1;
+                continue;
+            }
+            if ch == '"' {
+                let start = c;
+                c += 1;
+                let mut escaped = false;
+                while c < row.len() {
+                    let cur = row[c];
+                    c += 1;
+                    if cur == '"' && !escaped {
+                        break;
+                    }
+                    escaped = cur == '\\' && !escaped;
+                }
+                let text: String = row[start..c].iter().collect();
+                out.push(Token {
+                    text,
+                    row: r as u16,
+                    col: start as u16,
+                    is_string: true,
+                });
+                continue;
+            }
+            let start = c;
+            while c < row.len() {
+                let cur = row[c];
+                if cur.is_whitespace() || matches!(cur, '(' | ')' | '"' | ';') {
+                    break;
+                }
+                c += 1;
+            }
+            let text: String = row[start..c].iter().collect();
+            out.push(Token {
+                text,
+                row: r as u16,
+                col: start as u16,
+                is_string: false,
+            });
+        }
+    }
+    out
+}
+
+/// Computes a token-level diff between two phrase versions: matching tokens
+/// stay (and glide if moved), removed tokens fade out, new tokens type in.
+/// Paired same-length string literals (drum grids / pulses) preserve unchanged
+/// step characters in place so only altered strokes animate.
+pub fn diff_versions(
+    old_rows: &[Vec<char>],
+    old_class: &[Vec<Class>],
+    new_rows: &[Vec<char>],
+    new_class: &[Vec<Class>],
+) -> VersionDiff {
+    let old_toks = tokenize_rows(old_rows);
+    let new_toks = tokenize_rows(new_rows);
+    let m = old_toks.len();
+    let n = new_toks.len();
+
+    let class_at = |cls: &[Vec<Class>], r: u16, c: u16| -> Class {
+        cls.get(usize::from(r))
+            .and_then(|row| row.get(usize::from(c)))
+            .copied()
+            .unwrap_or(Class::Word)
+    };
+
+    // Match tokens with LCS (contiguity + proximity tie-breaking), with a
+    // fast prefix/suffix fallback if a pathological phrase exceeds 100k cells.
+    let pairs: Vec<(usize, usize)> = if m * n <= 100_000 {
+        let stride = n + 1;
+        let mut dp = vec![0i64; (m + 1) * stride];
+        for i in (0..m).rev() {
+            for j in (0..n).rev() {
+                let mut best = dp[(i + 1) * stride + j].max(dp[i * stride + (j + 1)]);
+                if old_toks[i].text == new_toks[j].text {
+                    let cont =
+                        if i + 1 < m && j + 1 < n && old_toks[i + 1].text == new_toks[j + 1].text {
+                            2_000
+                        } else {
+                            0
+                        };
+                    let dr = (i32::from(old_toks[i].row) - i32::from(new_toks[j].row)).abs();
+                    let dc = (i32::from(old_toks[i].col) - i32::from(new_toks[j].col)).abs();
+                    let dist = i64::from((dr * 20 + dc).min(500));
+                    let cand = 1_000_000 + cont - dist + dp[(i + 1) * stride + (j + 1)];
+                    if cand > best {
+                        best = cand;
+                    }
+                }
+                dp[i * stride + j] = best;
+            }
+        }
+        let mut matched = Vec::new();
+        let (mut i, mut j) = (0usize, 0usize);
+        while i < m && j < n {
+            if old_toks[i].text == new_toks[j].text {
+                let cont = if i + 1 < m && j + 1 < n && old_toks[i + 1].text == new_toks[j + 1].text
+                {
+                    2_000
+                } else {
+                    0
+                };
+                let dr = (i32::from(old_toks[i].row) - i32::from(new_toks[j].row)).abs();
+                let dc = (i32::from(old_toks[i].col) - i32::from(new_toks[j].col)).abs();
+                let dist = i64::from((dr * 20 + dc).min(500));
+                let cand = 1_000_000 + cont - dist + dp[(i + 1) * stride + (j + 1)];
+                if dp[i * stride + j] == cand {
+                    matched.push((i, j));
+                    i += 1;
+                    j += 1;
+                    continue;
+                }
+            }
+            if dp[(i + 1) * stride + j] >= dp[i * stride + (j + 1)] {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        matched
+    } else {
+        let mut matched = Vec::new();
+        let pre = old_toks
+            .iter()
+            .zip(&new_toks)
+            .take_while(|(a, b)| a.text == b.text)
+            .count();
+        for k in 0..pre {
+            matched.push((k, k));
+        }
+        let suf = old_toks[pre..]
+            .iter()
+            .rev()
+            .zip(new_toks[pre..].iter().rev())
+            .take_while(|(a, b)| a.text == b.text)
+            .count();
+        for k in (0..suf).rev() {
+            matched.push((m - 1 - k, n - 1 - k));
+        }
+        matched
+    };
+
+    let mut diff = VersionDiff::default();
+    let push_gap = |diff: &mut VersionDiff, oi0: usize, oi1: usize, nj0: usize, nj1: usize| {
+        if oi1 == oi0 + 1 && nj1 == nj0 + 1 {
+            let ot = &old_toks[oi0];
+            let nt = &new_toks[nj0];
+            if ot.is_string && nt.is_string {
+                let oc: Vec<char> = ot.text.chars().collect();
+                let nc: Vec<char> = nt.text.chars().collect();
+                if oc.len() == nc.len() {
+                    for k in 0..oc.len() {
+                        let ocol = ot.col + k as u16;
+                        let ncol = nt.col + k as u16;
+                        if oc[k] == nc[k] {
+                            diff.kept.push(KeptChar {
+                                ch: nc[k],
+                                old_row: ot.row,
+                                old_col: ocol,
+                                new_row: nt.row,
+                                new_col: ncol,
+                                class: class_at(new_class, nt.row, ncol),
+                            });
+                        } else {
+                            diff.gone.push(GoneChar {
+                                ch: oc[k],
+                                row: ot.row,
+                                col: ocol,
+                                class: class_at(old_class, ot.row, ocol),
+                            });
+                            diff.added.push(NewChar {
+                                ch: nc[k],
+                                row: nt.row,
+                                col: ncol,
+                                class: class_at(new_class, nt.row, ncol),
+                            });
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+        for ot in &old_toks[oi0..oi1] {
+            for (k, ch) in ot.text.chars().enumerate() {
+                let col = ot.col + k as u16;
+                diff.gone.push(GoneChar {
+                    ch,
+                    row: ot.row,
+                    col,
+                    class: class_at(old_class, ot.row, col),
+                });
+            }
+        }
+        for nt in &new_toks[nj0..nj1] {
+            for (k, ch) in nt.text.chars().enumerate() {
+                let col = nt.col + k as u16;
+                diff.added.push(NewChar {
+                    ch,
+                    row: nt.row,
+                    col,
+                    class: class_at(new_class, nt.row, col),
+                });
+            }
+        }
+    };
+
+    let (mut prev_o, mut prev_n) = (0usize, 0usize);
+    for (oi, nj) in pairs {
+        push_gap(&mut diff, prev_o, oi, prev_n, nj);
+        let ot = &old_toks[oi];
+        let nt = &new_toks[nj];
+        for (k, ch) in nt.text.chars().enumerate() {
+            let ocol = ot.col + k as u16;
+            let ncol = nt.col + k as u16;
+            diff.kept.push(KeptChar {
+                ch,
+                old_row: ot.row,
+                old_col: ocol,
+                new_row: nt.row,
+                new_col: ncol,
+                class: class_at(new_class, nt.row, ncol),
+            });
+        }
+        prev_o = oi + 1;
+        prev_n = nj + 1;
+    }
+    push_gap(&mut diff, prev_o, m, prev_n, n);
+    diff
 }
