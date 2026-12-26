@@ -129,13 +129,21 @@ fn a_riff_comes_home(p: &Piece) -> Wrong {
     if 2 * least >= count(&first) {
         return Some(format!("{least} of {} strokes left", count(&first)));
     }
-    let [.., (home, whole), (_, blow)] = &became[..] else {
-        return Some("hardly rewritten".into());
+    // (As it was first heard, where on the neck too; and after that it is only
+    // turned to where the song is at home, and ended.)
+    let Some(k) = became
+        .iter()
+        .rposition(|b| b.0.said.contains("(back-to first-riff)"))
+    else {
+        return Some("it never comes back".into());
     };
-    let struck = |r: &[Bar]| r.iter().map(|b| b.1.clone()).collect::<Vec<_>>();
-    if !home.said.contains("(back-to first-riff)") || struck(whole) != struck(&first) {
-        return Some(format!("{} is not home", home.said));
+    let mut after = became[k + 1..].iter();
+    if became[k].1 != first
+        || !after.all(|b| b.0.said.contains("ended") || b.0.said.contains("(upon way)"))
+    {
+        return Some(format!("bar {}: that is not home", became[k].0.from + 1.0));
     }
+    let blow = &became.last().unwrap().1;
     let tune = p.versions.iter().rfind(|v| v.phrase == "theme").unwrap();
     let tune = read("v", &tune.text).unwrap()[0].to_string();
     if tune != phrase(p, "motif").to_string() {
