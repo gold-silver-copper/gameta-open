@@ -1230,7 +1230,7 @@ fn repeating_a_chord_is_not_a_change() {
 // names every song it afflicts, without keeping the next style from running.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
     let mut wrong = Vec::new();
-    for n in 93040..93080 {
+    for n in 93_000..93_200 {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
@@ -1264,7 +1264,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             every_edit_is_heard(&p),
         ];
         for w in faults.into_iter().flatten() {
-            wrong.push(format!("{n}: {w}"));
+            wrong.push(format!("{n} {}: {w}", super::super::style(genre, n).unwrap_or_default()));
         }
     }
     assert!(wrong.is_empty(), "{genre} {style}:\n{}", wrong.join("\n"));
