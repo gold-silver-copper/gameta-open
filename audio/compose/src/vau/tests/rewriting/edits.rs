@@ -355,6 +355,75 @@ fn a_phrase_takes_no_operator_from_a_book() {
     );
 }
 
+/// What the engine has not is refused on the page, where it stands, with what
+/// there is; and the ends themselves are played.
+#[test]
+fn what_the_engine_cannot_play_is_refused_on_the_page() {
+    let page_with = |set: &str, lead: &str, line: &str| {
+        format!(
+            "(song t {set} (key d minor) (players (lead viola {lead}) (wub wobble) (wind noise))
+               (section 4 full {line}))"
+        )
+    };
+    let (set, line) = ("(bpm 120)", "(lead (loop (tune (1 4))))");
+    let bent = |by: &str| format!("(wub (loop (low (low (tune (1 4 (bend {by})))))))");
+    for (text, at, said) in [
+        (
+            page_with("(bpm 120) (hall 2 2.1)", "", line),
+            "2.1",
+            "0.1 to 2 times",
+        ),
+        (
+            page_with("(bpm 120) (hall 31 1)", "", line),
+            "31",
+            "0.1 to 30 seconds",
+        ),
+        (page_with("(bpm 401)", "", line), "401", "20 to 400 beats"),
+        (
+            page_with("(bpm 120) (press 3 1.5)", "", line),
+            "1.5",
+            "0 to 1",
+        ),
+        (page_with(set, "(level 60)", line), "60", "lead's level is"),
+        (page_with(set, "(room 25)", line), "25", "-96 to 24 dB"),
+        (page_with(set, "(echo -97)", line), "-97", "-96 to 24 dB"),
+        (
+            page_with(set, "", &bent("25")),
+            "25",
+            "-24 to 24 half steps",
+        ),
+        (
+            page_with(set, "", "(wind (rise 0))"),
+            "(rise 0)",
+            "lasts no time",
+        ),
+    ] {
+        let said_so = piece_of("test", 0, text.clone()).err().unwrap_or_default();
+        assert!(said_so.contains(said), "{text}: {said_so}");
+        // (Where it stands: `test 0: page:LINE:COLUMN: ...`.)
+        let place: Vec<usize> = said_so
+            .split(':')
+            .filter_map(|x| x.trim().parse().ok())
+            .collect();
+        let there = text
+            .lines()
+            .nth(place[0] - 1)
+            .unwrap()
+            .get(place[1] - 1..)
+            .unwrap();
+        assert!(there.starts_with(at), "{said_so}: {there}");
+    }
+    for text in [
+        page_with("(bpm 120) (hall 30 2) (press 24 1)", "", line),
+        page_with("(bpm 400) (hall 0.1 0.1)", "(room 24) (echo -96)", line),
+        page_with("(bpm 20)", "", &bent("-24")),
+        page_with(set, "", &bent("24")),
+    ] {
+        let p = piece_of("test", 0, text.clone()).unwrap_or_else(|e| panic!("{text}: {e}"));
+        crate::pattern::lower::lower(&p.score).unwrap_or_else(|e| panic!("{text}: {e}"));
+    }
+}
+
 /// And a phrase that is an edit itself is still that one, whatever its name.
 #[test]
 fn a_rule_may_be_called_what_an_edit_is_called() {

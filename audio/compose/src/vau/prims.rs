@@ -2013,7 +2013,9 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 (Some("hard"), _) => (accent, vel) = (true, 1.0),
                 (Some("soft"), _) => vel = 0.55,
                 (_, Some([b, by])) if b.word() == Some("bend") => {
-                    bend = ev.num(by, here)?.to_f64() as f32;
+                    let far = ev.num(by, here)?.to_f64();
+                    super::play::within(by, far, (-24.0, 24.0), "a note is bent by", "half steps")?;
+                    bend = far as f32;
                 }
                 _ => return m.fault(format!("a note is not `{m}`")),
             }
@@ -2372,6 +2374,9 @@ fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
 
 fn sweep(ev: &mut Eval, call: &Node, x: &[Node], here: &Here, up: bool) -> R<Value> {
     let len = one(ev, call, x, here)?;
+    if len <= Q::ZERO {
+        return call.fault(format!("{call} lasts no time"));
+    }
     let vel = here.world.vel(0.8);
     single(call, len, What::Sweep { up, vel })
 }

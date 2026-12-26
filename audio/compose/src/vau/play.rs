@@ -405,7 +405,7 @@ fn until(
 }
 
 /// What the engine has no more of is refused where it stands.
-fn within(at: &Node, x: f64, (lo, hi): (f64, f64), what: &str, of: &str) -> R<()> {
+pub(super) fn within(at: &Node, x: f64, (lo, hi): (f64, f64), what: &str, of: &str) -> R<()> {
     if (lo..=hi).contains(&x) {
         return Ok(());
     }
@@ -619,8 +619,26 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         for x in values {
             v.push(ev.num(x, here)?.to_f64() as f32);
         }
+        // (What the desk has: its faders go from -96 dB to 24.)
+        let said = word.word().unwrap_or("");
+        if let (Some(at), Some(db), "level" | "room" | "echo") = (values.first(), v.first(), said) {
+            // (A level is counted from the instrument's own, whole dB in.)
+            let own = f64::from(if said == "level" {
+                out.channel.level
+            } else {
+                0.0
+            });
+            let ends = ((-96.0 - own).ceil(), (24.0 - own).floor());
+            within(
+                at,
+                f64::from(*db),
+                ends,
+                &format!("{called}'s {said} is"),
+                "dB",
+            )?;
+        }
         let c = &mut out.channel;
-        match (word.word().unwrap_or(""), &v[..]) {
+        match (said, &v[..]) {
             ("level", [db]) => c.level += *db,
             ("pan", [x]) => c.pan = x.clamp(-1.0, 1.0),
             ("wide", [x]) => c.width = x.clamp(0.0, 2.0),
