@@ -2,7 +2,7 @@
 ; each voice in turn takes it up while the one before goes on in what always
 ; goes with it. The page has the subject, its countersubject and the chords
 ; under them, once; a `plan`, a phrase as any other, says what is done to all
-; three, scene after scene: at-the-fifth in the key of the fifth, a bar of it in
+; three, scene after scene: answered in the key of the fifth, a bar of it in
 ; sequence round the circle of fifths, said in another key, upside down, twice
 ; as slow, twice as fast. Then it follows on its own heels, climbs over a held
 ; fifth, is said a last time at home, and the voices settle into the tonic.
@@ -134,8 +134,9 @@
      ,(pick '(o treble alto tenor bass) '(o alto treble bass tenor) '(o tenor alto treble bass)
             '(o bass tenor alto treble) '(o alto tenor treble bass) '(o treble alto bass)
             '(o alto treble bass) '(o bass alto treble) '(o tenor treble bass alto))
-     ,@(if (is mode 'major) (pick '(m 7 major 5) '(m 9 harmonic 6) '(m 5 major 4))
-                            (pick '(m 3 major 3) '(m 7 harmonic 5) '(m 5 harmonic 4)))
+     ; (Not the key of the fifth: the answer has been there.)
+     ,@(if (is mode 'major) (pick '(m 9 harmonic 6) '(m 5 major 4) '(m 2 harmonic 2) '(m 4 harmonic 3))
+                            (pick '(m 3 major 3) '(m 5 harmonic 4) '(m 8 major 6)))
      ,@(fg-material tonic mode bars)))
 ; ---- The subject ----
 ; Notes of a figure begun on degree `start`: '(u (n step beats) ...).

@@ -665,7 +665,7 @@ struct Fugue {
 
 /// What a phrase is as bar `at` begins: on the page, or as last rewritten.
 fn as_it_is(p: &Played, name: &str, at: f64) -> Option<Node> {
-    let versions = p.song.versions.iter();
+    let mut versions = p.song.versions.iter();
     let last = versions.rfind(|v| v.phrase == name && v.from <= at + 1e-6);
     if let Some(v) = last {
         return read("v", &v.text).ok()?.into_iter().next();
