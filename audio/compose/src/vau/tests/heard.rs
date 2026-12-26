@@ -611,3 +611,45 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+/// Scratch: who comes home, and by what; and if a last bar at home is home.
+#[test]
+fn dubstep_homes_counted() {
+    let (mut gone, mut now, mut cadence, mut n_all) = (0, 0, 0, 0);
+    let mut by = std::collections::BTreeMap::<String, (u32, u32, u32)>::new();
+    for n in 0..200 {
+        let h = Heard::of("dubstep", n);
+        let (g, back) = h.goes();
+        let home = h.home();
+        let end = h.scenes.last().unwrap();
+        let c = h.chords(end);
+        // What is left of the last scene when its end on the tonic is let be.
+        let mut stop = c.len();
+        while stop > 0 && c[stop - 1] == 1 {
+            stop -= 1;
+        }
+        let ends_home = stop < c.len() && c[..stop].iter().zip(&home).all(|(a, b)| a == b);
+        let before = (h.scenes[..h.scenes.len() - 1].iter())
+            .any(|s| !h.chords(s).iter().zip(&home).all(|(a, b)| a == b));
+        let with = back || (ends_home && before);
+        n_all += 1;
+        gone += u32::from(g);
+        now += u32::from(back);
+        cadence += u32::from(with);
+        let style = super::super::style("dubstep", n).unwrap();
+        let x = by.entry(style.clone()).or_default();
+        x.0 += 1;
+        x.1 += u32::from(back);
+        x.2 += u32::from(with);
+        if n < 40 || !with {
+            println!(
+                "HOME {n} {style} gone {g} back {back} with cadence {with} home {home:?} end {c:?}"
+            );
+        }
+        if n == 39 || n == 99 || n == 199 {
+            println!("COUNT of {n_all}: gone {gone}, back {now}, with the cadence {cadence}");
+        }
+    }
+    println!("COUNT {by:?}");
+    panic!("counted");
+}
