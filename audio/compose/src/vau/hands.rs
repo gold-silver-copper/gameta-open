@@ -289,6 +289,14 @@ fn ways(asked: &Asked, hand: &Hand, place: (bool, bool), found: &mut Found) -> V
     if place.0 {
         rooted(&mut out);
     }
+    // (And mud only where all of that leaves nothing else.)
+    let clean = |w: &Way| {
+        let mut pairs = w.notes.iter().zip(w.notes.iter().skip(1));
+        pairs.all(|(a, b)| !muddy(*a, *b))
+    };
+    if out.iter().any(clean) {
+        out.retain(clean);
+    }
     out.sort_by(|a, b| a.cost.total_cmp(&b.cost));
     out.truncate(WAYS);
     out
@@ -309,14 +317,6 @@ fn held_in(
         let of: Vec<i32> = (from..=to).filter(|p| asked.chord.has_class(*p)).collect();
         let mut out = Vec::new();
         fill(&of, n, tones, hand.manner, &mut Vec::new(), &mut out);
-        // (Mud only where there is nothing else.)
-        let clean = |notes: &Rc<[i32]>| {
-            let mut pairs = notes.iter().zip(notes.iter().skip(1));
-            pairs.all(|(a, b)| !muddy(*a, *b))
-        };
-        if out.iter().any(clean) {
-            out.retain(clean);
-        }
         out
     });
     let out = (all.iter()).map(|notes| Way {
@@ -684,7 +684,8 @@ fn heights<'a>(sung: &[Sung<'a>]) -> BTreeMap<&'a str, f64> {
             *time += s.end - s.at;
         }
     }
-    let mean = |(who, (sum, time)): (&'a str, (f64, f64))| (time > 0.0).then(|| (who, sum / time));
+    let mean =
+        |(who, (sum, time)): (&'a str, (f64, f64))| (time > 0.0).then_some((who, sum / time));
     all.into_iter().filter_map(mean).collect()
 }
 
