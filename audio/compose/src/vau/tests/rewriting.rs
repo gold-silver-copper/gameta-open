@@ -1,5 +1,7 @@
 //! Songs that rewrite their own phrases as they go.
 
+mod edits;
+
 use super::super::books::shelf;
 use super::super::music::What;
 use super::super::play::Song;
