@@ -104,17 +104,18 @@ fn a_piano_is_tuned_stretched() {
 
 /// "Played harder ... rings the upper partials, a soft one ... little but
 /// the lowest": middle C played hard is half again as bright as played
-/// softly, and louder.
+/// softly, and louder. (C3 less so: on a Steinway B, measured, 1.2 times
+/// between its middle strength and its hardest, where C4 and C5 have twice.)
 #[test]
 fn a_piano_is_brighter_and_louder_played_harder() {
-    for note in [48.0f32, 60.0, 72.0] {
+    for (note, times) in [(48.0f32, 1.3), (60.0, 1.5), (72.0, 1.5)] {
         let soft = mono(&key(Keystroke::Note, note, 0.25, 2.0, 0.4));
         let hard = mono(&key(Keystroke::Note, note, 0.95, 2.0, 0.4));
         let (soft_c, _) = spectrum(&soft, R, 2000.0);
         let (hard_c, _) = spectrum(&hard, R, 2000.0);
         let (soft_db, hard_db) = (level(&soft, 0.0, 0.4), level(&hard, 0.0, 0.4));
         assert!(
-            hard_c >= 1.5 * soft_c,
+            hard_c >= times * soft_c,
             "note {note}: {soft_c} soft, {hard_c} hard"
         );
         assert!(
