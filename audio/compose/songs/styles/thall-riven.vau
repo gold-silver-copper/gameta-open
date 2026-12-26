@@ -4,6 +4,7 @@
 ; read it as it has become; snare and cymbal go on over the holes. The
 ; breakdown is no other riff but what is left of this one; and then it stands
 ; there whole again, or with the scar.
+(use "breaking")
 (op a-tempo () here (pick (between 88 104) (between 112 132)))
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'd 'c 'eb 'b 'c# 'bb) ,(pick 'phrygian 'locrian 'minor 'hijaz)))
