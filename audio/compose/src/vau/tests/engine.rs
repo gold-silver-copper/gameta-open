@@ -204,13 +204,18 @@ fn a_song_the_engine_refuses_or_nobody_hears_is_caught() {
         )
     };
     let band = "(lead (loop (tune (5 2) (3 2)))) (drums (loop (grid (kick \"X---\"))))";
-    // (Its score is made without a word: only the engine says no.)
-    let large = page("2.4 2.2", band);
-    assert!(score("t", &large, shelf).is_ok());
+    // A hall the engine has not is refused on the page already.
+    let large = score("t", &page("2.4 2.2", band), shelf).err();
+    assert!(large.is_some_and(|f| f.to_string().contains("0.1 to 2 times")));
+    // (And if it came past the page, its score is made without a word: only
+    // the engine says no.)
+    let (mut large, _) = told("t", &page("2.4 2", band), shelf, false).unwrap();
+    large.hall.1 = 2.2;
+    let large = play::score(&large).unwrap().0;
+    let why = played(&large, 1.0).unwrap_err();
+    assert!(why.contains("SIZE"), "{why}");
     for whole in [true, false] {
         assert_eq!(goes_all_the_way(&page("2.4 2", band), whole), Ok(()));
-        let why = goes_all_the_way(&large, whole).unwrap_err();
-        assert!(why.contains("SIZE"), "{why}");
         // And a hottest scene in which nobody plays.
         let empty = page("2.4 1", "(lead (rest 32))");
         let why = goes_all_the_way(&empty, whole).unwrap_err();

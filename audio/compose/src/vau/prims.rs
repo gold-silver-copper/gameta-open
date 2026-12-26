@@ -3539,9 +3539,8 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         .filter(|v| (ev.song.versions.get(*v)).is_some_and(|v| v.phrase == word))
         .and_then(|v| ev.firsts.get(&v).cloned())
         .unwrap_or_else(|| old.0.clone());
-    let mut now = old.0.clone();
     // (A phrase that is only another's name is what that one is.)
-    let (mut said, mut far) = (now.clone(), 0);
+    let (mut said, mut far) = (old.0.clone(), 0);
     while let Some(Value::Phrase(p)) = said.word().and_then(|w| here.names.get(w)) {
         said = p.0.clone();
         far += 1;
@@ -3549,6 +3548,8 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
             return name.fault(format!("`{name}` is only ever another name for itself"));
         }
     }
+    // (What it is comes from there, as if it were written here.)
+    let mut now = said.clone();
     let a_text = matches!(said.form, Form::Text(_)) || said.head() == Some("join");
     let a_number = matches!(said.form, Form::Num(..));
     for edit in &all {
