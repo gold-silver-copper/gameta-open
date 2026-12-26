@@ -1114,3 +1114,153 @@ fn the_five_driven_808s_match_long_808_and_stay_mono_and_clean() {
         );
     }
 }
+
+#[test]
+fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
+    let make = |bass: &str| {
+        let text = format!(
+            "(song t (bpm 140) (key d minor) (press 3 0.25)
+  (players (b {bass} (level 2)))
+  (section 4 full (b (low (low (low (tune (1 16))))))))"
+        );
+        crate::vau::song("t", &text, |_| None).unwrap()
+    };
+    let harsh_share = |audio: &[f32]| -> (f64, f64) {
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let b = dsp::measure::band_power(
+            &mono,
+            RATE_F,
+            8192,
+            4096,
+            &[(20.0, 400.0), (400.0, 2000.0), (2000.0, 5000.0)],
+        );
+        let tot = f64::from(b[0] + b[1] + b[2]).max(1e-20);
+        (100.0 * f64::from(b[1]) / tot, 100.0 * f64::from(b[2]) / tot)
+    };
+
+    let bro_iso = heard(&make("brostep-bass"), 4);
+    let (_, bro_harsh) = harsh_share(&bro_iso);
+
+    let mut mids = [0.0f64; 2];
+    for (i, name) in ["smooth-wobble", "smooth-growl"].iter().enumerate() {
+        let song = make(name);
+        let score = play::score(&song).unwrap().0;
+        let mut saw_wobble = false;
+        for (_, part) in score.parts() {
+            if let crate::pattern::score::Part::Wobble(w) = part {
+                saw_wobble = true;
+                assert!(w.fold.is_empty(), "{name}: fold curve must stay empty");
+                assert!(w.throat.is_empty(), "{name}: throat curve must stay empty");
+                let p = w.preset.patch;
+                assert_eq!(p.fold, 0.0, "{name}: patch fold must be 0");
+                assert_eq!(p.throat, 0.0, "{name}: patch throat must be 0");
+                assert_eq!(p.talk, 0.0, "{name}: patch talk must be 0");
+                assert_eq!(p.blend, 0.0, "{name}: patch FM blend must be 0");
+                assert_eq!(p.index, (0.0, 0.0), "{name}: patch FM index must be 0");
+            }
+        }
+        assert!(saw_wobble, "{name}: expected Part::Wobble");
+
+        let iso = heard(&song, 4);
+        let (mid, harsh) = harsh_share(&iso);
+        mids[i] = mid;
+        assert!(
+            harsh < 0.35 * bro_harsh && harsh < 1.2,
+            "{name}: 2-5k share {harsh:.2}% not far below brostep {bro_harsh:.2}%"
+        );
+        let full = render(&score, 0.1).unwrap();
+        let tp = 20.0 * f64::from(dsp::measure::true_peak(&full)).max(1e-9).log10();
+        assert!(tp <= -1.0, "{name}: true peak {tp:.2} dBTP");
+        let side = low_side(&full, 140.0, &[(0.0, 4.0)]);
+        assert!(side <= -20.0, "{name}: sub side/mid {side:.1} dB");
+    }
+    assert!(
+        mids[1] > mids[0] + 8.0,
+        "smooth-growl 400-2k ({:.1}%) should contrast clearly above smooth-wobble ({:.1}%)",
+        mids[1],
+        mids[0]
+    );
+}
+
+#[test]
+fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
+    let make = |drums_phrase: &str, pump_setting: &str| {
+        let text = format!(
+            "(phrase groove (grid (kick \"X---X---X---X---\")))
+{drums_phrase}
+(phrase chordsline (chords (1 4) (6 4)))
+(song t (bpm 120) (key d minor)
+  (players
+    (drums tr808 (level -80) (room -80))
+    (pad dark-pads (level 0) (room -80) {pump_setting}))
+  (section 4 full (drums (loop beat)) (pad (loop chordsline))))"
+        );
+        crate::vau::song("t", &text, |_| None).unwrap()
+    };
+
+    // Default off: no gain curve attached on an unpumped pad.
+    let plain = make("(phrase beat groove)", "");
+    let plain_score = play::score(&plain).unwrap().0;
+    for (name, part) in plain_score.parts() {
+        if *name == "pad"
+            && let crate::pattern::score::Part::Pads(p) = part
+            && let crate::pattern::score::Out::Strip(s) = &p.out
+        {
+            assert!(s.gain.is_none(), "unpumped pad must keep strip.gain None");
+        }
+    }
+
+    // Both live kit kicks and taped (reel) kicks duck cleanly up to 12 dB and
+    // recover before the next beat (at 120 BPM, beat = 0.50 s).
+    for (tag, phrase) in [
+        ("live", "(phrase beat groove)"),
+        ("tape", "(phrase beat (reel 150 0.4 groove))"),
+    ] {
+        let song = make(phrase, "(pump 0.95 0.90)");
+        let mut score = play::score(&song).unwrap().0;
+        let mut min_db = 0.0f32;
+        let mut max_db = f32::NEG_INFINITY;
+        let mut saw_pad = false;
+        for (name, part) in score.parts() {
+            if *name == "pad"
+                && let crate::pattern::score::Part::Pads(p) = part
+                && let crate::pattern::score::Out::Strip(s) = &p.out
+            {
+                saw_pad = true;
+                let g = s.gain.as_ref().expect("pumped pad must have gain curve");
+                for &(_, v) in g.points() {
+                    min_db = min_db.min(v);
+                    max_db = max_db.max(v);
+                }
+            }
+        }
+        assert!(saw_pad, "{tag}: missing pad part");
+        assert!(
+            (-12.05..=-10.0).contains(&min_db),
+            "{tag}: pump dip {min_db:.2} dB should clamp <= 12 dB"
+        );
+        assert!(max_db <= 0.01, "{tag}: pump must never boost ({max_db:.2})");
+
+        transparent(&mut score);
+        let audio = render(&score, 0.0).unwrap();
+        // Check bar 2 beat 1 (t = 2.0 bars = 4.0 s): ducked right after kick
+        // (10..55 ms) vs recovered right before beat 2 (410..480 ms).
+        let kick_frame = frame(2.0, 120.0, RATE_F);
+        let dip_a = kick_frame + (0.010 * RATE_F) as usize;
+        let dip_b = kick_frame + (0.055 * RATE_F) as usize;
+        let rec_a = kick_frame + (0.410 * RATE_F) as usize;
+        let rec_b = kick_frame + (0.480 * RATE_F) as usize;
+        let dip_rms = f64::from(dsp::measure::rms(&audio[2 * dip_a..2 * dip_b]));
+        let rec_rms = f64::from(dsp::measure::rms(&audio[2 * rec_a..2 * rec_b]));
+        let drop_db = 20.0 * (rec_rms / dip_rms.max(1e-9)).log10();
+        assert!(
+            drop_db >= 6.0,
+            "{tag}: expected >= 6 dB pump contrast across beat, got {drop_db:.2} dB"
+        );
+    }
+}
