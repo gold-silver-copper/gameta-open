@@ -171,6 +171,57 @@ pub fn tune_of(h: &Heard) -> Option<(String, Vec<(i64, i32)>)> {
     best.map(|b| b.1.clone())
 }
 
+impl Heard {
+    /// Its home: the eight bars of chords most of its scenes stand on, the
+    /// first of them (a song of short scenes only: what they say, again).
+    pub fn home(&self) -> Vec<i32> {
+        let mut all: Vec<Vec<i32>> = self.scenes.iter().map(|s| self.chords(s)).collect();
+        all.retain(|c| c.iter().any(|d| *d != 0));
+        let long = all.iter().map(Vec::len).max().unwrap_or(0);
+        all.retain(|c| c.len() == long);
+        let count = |c: &Vec<i32>| all.iter().filter(|x| *x == c).count();
+        let mut best: Option<&Vec<i32>> = None;
+        for c in &all {
+            if best.is_none_or(|b| count(c) > count(b)) {
+                best = Some(c);
+            }
+        }
+        best.map_or(Vec::new(), |b| b.iter().copied().cycle().take(8).collect())
+    }
+
+    /// The two bars its drummers play oftenest, of one drum.
+    pub fn beat(&self, what: Sound) -> String {
+        let bars = self.bars_of(what);
+        let two: Vec<String> = bars
+            .chunks(2)
+            .map(|c| c.concat())
+            .filter(|c| c.contains('x'))
+            .collect();
+        let count = |c: &String| two.iter().filter(|x| *x == c).count();
+        let mut best: Option<&String> = None;
+        for c in &two {
+            if best.is_none_or(|b| count(c) > count(b)) {
+                best = Some(c);
+            }
+        }
+        best.cloned().unwrap_or_default()
+    }
+
+    /// Where these strike in a scene, in ticks from its start.
+    pub fn strikes(
+        &self,
+        s: &Scene,
+        is: impl Fn(&Beat) -> bool,
+    ) -> std::collections::BTreeSet<i64> {
+        let (a, b) = self.span(s);
+        self.beats
+            .iter()
+            .filter(|x| a <= x.at && x.at < b && is(x))
+            .map(|x| ((x.at - a) * BAR).round() as i64)
+            .collect()
+    }
+}
+
 #[test]
 fn survey() {
     use super::super::GENRES;
@@ -179,118 +230,118 @@ fn survey() {
         for genre in GENRES {
             sc.spawn(move || {
                 let mut out = String::new();
-                let mut loops = Vec::new();
-                let (mut eq, mut has) = (0, 0);
-                let mut kinds: [BTreeSet<String>; 4] = Default::default();
-                let mut most: [Vec<usize>; 2] = Default::default();
-                let (mut away_text, mut away_heard, mut back_text, mut back_heard) = (0, 0, 0, 0);
-                let (mut agree, mut of) = (0, 0);
-                let (mut tune_away, mut tune_back) = (0, 0);
-                let mut runs = Vec::new();
-                let mut lows = Vec::new();
-                let mut whos: std::collections::BTreeMap<String, usize> = Default::default();
-                let mut sings = 0;
-                let mut fulls: [Vec<f64>; 2] = Default::default();
-                let mut drops: BTreeSet<Vec<(String, i64, String)>> = BTreeSet::new();
-                let mut feet = Vec::new();
-                for n in 0..40 {
-                    let h = Heard::of(genre, n);
-                    let long: Vec<Vec<i32>> = h.scenes.iter().map(|s| h.chords(s)).collect();
-                    let home = long.iter().find(|c| c.len() == 8).cloned().unwrap_or_default();
-                    if h.page.contains("(phrase way (chords") {
-                        has += 1;
-                        let w: Vec<i32> = super::loop_of(genre, n).iter().map(|d| (d.parse::<i32>().unwrap_or(99) - 1).rem_euclid(7) + 1).collect();
-                        if w == home { eq += 1; } else if has - eq < 4 { out += &format!("  {genre} {n}: way {w:?} heard {home:?}\n"); }
-                    }
-                    loops.push(home.clone());
-                    for (k, d) in [Sound::Kick, Sound::Snare].into_iter().enumerate() {
-                        let b = h.bars_of(d);
-                        let two: BTreeSet<String> = b.chunks(2).map(|c| c.concat()).filter(|c| c.contains('x')).collect();
-                        most[k].push(two.len());
-                        kinds[k].extend(two);
-                    }
-                    for (k, d) in ["kick", "snare"].into_iter().enumerate() {
-                        kinds[2 + k].extend(super::patterns(genre, n, d));
-                    }
-                    let like = |a: &[i32], b: &[i32]| a.iter().zip(b).all(|(x, y)| x == y);
-                    let a_h: Vec<bool> = long.iter().map(|c| !like(c, &home)).collect();
-                    let a_t: Vec<bool> = h.scenes.iter().map(|s| s.written.to_string().contains("(over other-way)")).collect();
-                    let wide: Vec<bool> = h.scenes.iter().map(|s| s.written.to_string().contains("other-")).collect();
-                    of += a_h.len();
-                    agree += a_h.iter().zip(&a_t).filter(|(a, b)| a == b).count();
-                    let went = |v: &[bool]| v.iter().any(|x| *x);
-                    let came = |v: &[bool]| v.iter().rposition(|x| *x).is_some_and(|k| k + 1 < v.len());
-                    away_text += usize::from(went(&wide)); back_text += usize::from(came(&wide));
-                    away_heard += usize::from(went(&a_h)); back_heard += usize::from(came(&a_h));
-                    if let Some((who, t)) = tune_of(&h) {
-                        *whos.entry(who).or_default() += 1;
-                        let says: Vec<Option<f64>> = h.scenes.iter().map(|s| {
-                            h.sung(s).iter().map(|(_, l)| likeness(&t, l)).max_by(f64::total_cmp)
-                        }).collect();
-                        let other: Vec<bool> = says.iter().flatten().map(|x| *x < 0.5).collect();
-                        tune_away += usize::from(went(&other));
-                        tune_back += usize::from(came(&other));
-                        let f: Vec<f64> = h.scenes.iter().zip(&says).filter(|(s, _)| s.role == "full").map(|(_, x)| x.unwrap_or(0.0)).collect();
-                        if !f.is_empty() {
-                            for (k, least) in [0.8, 0.5].into_iter().enumerate() {
-                                fulls[k].push(f.iter().filter(|x| **x >= least).count() as f64 / f.len() as f64);
-                            }
-                        }
-                        let g = h.guitars();
-                        let picked = h.scenes.iter().any(|s| g.iter().any(|w| h.sung(s).iter().any(|(x, l)| x == w && likeness(&t, l) >= 0.5)));
-                        sings += usize::from(picked);
-                    }
-                    let both: Vec<bool> = a_h.iter().copied().collect();
-                    let mut run = 0; let mut worst = 0;
-                    for x in both { run = if x { run + 1 } else { 0 }; worst = worst.max(run); }
-                    runs.push(worst);
-                    if let Some(s) = h.scenes.iter().find(|s| s.role == "full") {
-                        let (a, b) = h.span(s);
-                        let first = h.beats.iter().find_map(|b| match b.what { Sound::Note(p) if b.at >= a => Some(p), _ => None }).unwrap_or(0.0);
-                        drops.insert(h.beats.iter().filter(|x| a <= x.at && x.at < b.min(a + 4.0)).map(|x| {
-                            let w = match x.what { Sound::Note(p) => format!("{}", p - first), o => format!("{o:?}") };
-                            (x.who.clone(), ((x.at - a) * 96.0).round() as i64, w)
-                        }).collect());
-                    }
-                    if genre == "thall" || genre == "living" {
-                        let g = h.guitars();
-                        let (mut on, mut all, mut hit, mut gs) = (0, 0, 0, 0);
-                        for s in &h.scenes {
-                            let (a, b) = h.span(s);
-                            let in_it = |x: &&Beat| a <= x.at && x.at < b;
-                            let gt: BTreeSet<i64> = h.beats.iter().filter(in_it).filter(|x| g.contains(&x.who.as_str())).map(|x| (x.at * 96.0).round() as i64).collect();
-                            let kt: BTreeSet<i64> = h.beats.iter().filter(in_it).filter(|x| x.what == Sound::Kick).map(|x| (x.at * 96.0).round() as i64).collect();
-                            if gt.is_empty() || kt.is_empty() { continue; }
-                            all += kt.len(); on += kt.intersection(&gt).count();
-                            gs += gt.len(); hit += gt.intersection(&kt).count();
-                        }
-                        feet.push((on as f64 / all.max(1) as f64, hit as f64 / gs.max(1) as f64));
-                    }
-                    if genre == "thall" {
-                        let mut same = 0; let mut all = 0;
-                        for s in &h.scenes {
-                            let (a, b) = h.span(s);
-                            let of = |w: &str| -> BTreeSet<i64> { h.beats.iter().filter(|x| x.who == w && a <= x.at && x.at < b).map(|x| (x.at * 96.0).round() as i64).collect() };
-                            let (x, y) = (of("bass"), of("sub"));
-                            if !x.is_empty() || !y.is_empty() { all += 1; same += usize::from(x == y); }
-                        }
-                        lows.push((same, all));
-                    }
-                }
+                let all: Vec<Heard> = (0..40).map(|n| Heard::of(genre, n)).collect();
+                let loops: Vec<Vec<i32>> = all.iter().map(Heard::home).collect();
                 let mut d = loops.clone(); d.sort(); d.dedup();
                 let (mut same, mut pairs) = (0, 0);
                 for (i, a) in loops.iter().enumerate() { for b in &loops[..i] { same += a.iter().zip(b).filter(|(x, y)| x == y).count(); pairs += 8; } }
-                let low = |v: &[f64]| { let mut v = v.to_vec(); v.sort_by(f64::total_cmp); format!("{:.2} {:.2} {:.2}", v.first().unwrap_or(&-1.), v.get(v.len() / 10).unwrap_or(&-1.), v.get(v.len() / 2).unwrap_or(&-1.)) };
-                out += &format!("{genre} CHORDS heard {} loops share {:.3}, equal to `way` in {eq} of {has}\n", d.len(), same as f64 / f64::from(pairs));
-                out += &format!("{genre} BEATS heard two-bars kick {} snare {}; written kick {} snare {}; per song {:?}\n", kinds[0].len(), kinds[1].len(), kinds[2].len(), kinds[3].len(), most.iter().map(|m| m.iter().sum::<usize>() / 40).collect::<Vec<_>>());
-                out += &format!("{genre} AWAY other- {away_text} back {back_text}; chords heard {away_heard} back {back_heard}; scenes agree with (over other-way) {agree} of {of}; tune away {tune_away} back {tune_back}; longest runs {runs:?}\n");
-                out += &format!("{genre} TUNE by {whos:?}; share of fulls saying it (min, tenth, median) >=.8 {} >=.5 {}; a guitar sings it in {sings}\n", low(&fulls[0]), low(&fulls[1]));
-                out += &format!("{genre} DROPS {} different of 40\n", drops.len());
-                if !feet.is_empty() { out += &format!("{genre} FEET kicks on a guitar's stroke {}; strokes with a kick {}\n", low(&feet.iter().map(|x| x.0).collect::<Vec<_>>()), low(&feet.iter().map(|x| x.1).collect::<Vec<_>>())); }
-                if !lows.is_empty() { out += &format!("{genre} LOWS {lows:?}\n"); }
+                out += &format!("{genre} CHORDS {} loops share {:.3} short {:?}\n", d.len(), same as f64 / f64::from(pairs), loops.iter().filter(|l| l.len() != 8).count());
+                let mut beats = Vec::new();
+                for d in [Sound::Kick, Sound::Snare, Sound::Drum] {
+                    let mut b: Vec<String> = all.iter().map(|h| h.beat(d)).collect(); b.sort(); b.dedup(); beats.push(b.len());
+                }
+                out += &format!("{genre} MAINBEAT different of 40: kick, snare, other {beats:?}\n");
+                let low = |v: &[f64]| { let mut v = v.to_vec(); v.sort_by(f64::total_cmp); format!("{:.2} {:.2} {:.2} {:.2}", v.first().unwrap_or(&-1.), v.get(v.len() / 10).unwrap_or(&-1.), v.get(v.len() / 2).unwrap_or(&-1.), v.last().unwrap_or(&-1.)) };
+                // A drop by who plays it.
+                let mut drops: [BTreeSet<Vec<(i64, i32)>>; 3] = Default::default();
+                for h in &all {
+                    let Some(s) = h.scenes.iter().find(|s| s.role == "full") else { continue };
+                    let g: Vec<String> = h.guitars().iter().map(|x| x.to_string()).collect();
+                    let lows: Vec<String> = h.song.players.iter().filter(|p| p.chair == Kind::Bass).map(|p| p.name.to_string()).collect();
+                    let (a, b) = h.span(s);
+                    for (k, who) in [&g, &lows].into_iter().enumerate() {
+                        let v: Vec<(i64, i32)> = h.beats.iter().filter(|x| a <= x.at && x.at < b.min(a + 4.0) && who.contains(&x.who)).filter_map(|x| match x.what { Sound::Note(p) => Some((((x.at - a) * 96.0).round() as i64, (p.round() as i32 - h.song.key).rem_euclid(12))), _ => None }).collect();
+                        if !v.is_empty() { drops[k].insert(v); }
+                    }
+                    let v: Vec<(i64, i32)> = h.beats.iter().filter(|x| a <= x.at && x.at < b.min(a + 4.0)).filter_map(|x| match x.what { Sound::Note(_) => None, Sound::Kick => Some(0), Sound::Snare => Some(1), Sound::Drum => Some(2) }.map(|w| (((x.at - a) * 96.0).round() as i64, w))).collect();
+                    if !v.is_empty() { drops[2].insert(v); }
+                }
+                out += &format!("{genre} DROPS guitars {} low {} drums {}\n", drops[0].len(), drops[1].len(), drops[2].len());
+                // Feet and guitars: in the big scenes, own against the next song's.
+                let mut own = [vec![], vec![], vec![], vec![]];
+                for (n, h) in all.iter().enumerate() {
+                    let other = &all[(n + 1) % 40];
+                    let guit = |h: &Heard, s: &Scene| { let g = h.guitars(); h.strikes(s, |b| g.contains(&b.who.as_str())) };
+                    let mut c = [0usize; 6];
+                    for s in h.scenes.iter().filter(|s| s.role == "full") {
+                        let g = guit(h, s);
+                        let k = h.strikes(s, |b| b.what == Sound::Kick);
+                        if g.is_empty() || k.is_empty() { continue; }
+                        c[0] += k.len(); c[1] += k.intersection(&g).count(); c[2] += g.len();
+                        if let Some(o) = other.scenes.iter().find(|s| s.role == "full" && !guit(other, s).is_empty()) {
+                            let og = guit(other, o);
+                            c[3] += k.intersection(&og).count(); c[4] += og.len();
+                        }
+                        c[5] += (s.bars * h.keep() * 16.0) as usize;
+                    }
+                    if c[0] == 0 { continue; }
+                    let r = |a: usize, b: usize| a as f64 / b.max(1) as f64;
+                    own[0].push(r(c[1], c[0])); own[1].push(r(c[1], c[2]));
+                    own[2].push(r(c[1], c[0]) / r(c[2], c[5]).max(0.01));
+                    own[3].push(r(c[3], c[0]) / r(c[4], c[5]).max(0.01));
+                }
+                out += &format!("{genre} FEET n {} kicks on strokes {}; strokes kicked {}; lift {}; lift on the next song's {}\n", own[0].len(), low(&own[0]), low(&own[1]), low(&own[2]), low(&own[3]));
+                if genre == "thall" {
+                    let mut v = Vec::new();
+                    for h in &all {
+                        let (mut same, mut of) = (0, 0);
+                        for s in &h.scenes {
+                            let (x, y) = (h.strikes(s, |b| b.who == "bass"), h.strikes(s, |b| b.who == "sub"));
+                            for bar in 0..s.bars as i64 {
+                                let r = |v: &BTreeSet<i64>| -> Vec<i64> { v.iter().copied().filter(|t| (*t as f64 / 96.0 / h.keep()).floor() as i64 == bar).collect() };
+                                let (x, y) = (r(&x), r(&y));
+                                if !x.is_empty() && !y.is_empty() { of += 1; same += usize::from(x == y); }
+                            }
+                        }
+                        v.push(same as f64 / f64::from(of.max(1)));
+                    }
+                    out += &format!("{genre} LOWS bars alike {}\n", low(&v));
+                }
+                // Places: the loops of a song, first and last, and how many.
+                let (mut closed, mut places) = (0, Vec::new());
+                for h in &all {
+                    let mut l: Vec<Vec<i32>> = h.scenes.iter().map(|s| h.chords(s)).filter(|c| c.len() >= 4 && c.iter().any(|x| *x != 0)).map(|c| c[..4].to_vec()).collect();
+                    closed += usize::from(l.first() == l.last());
+                    l.sort(); l.dedup(); places.push(l.len());
+                }
+                out += &format!("{genre} PLACES closed {closed}; how many {places:?}\n");
+                // Away by tune or chords.
+                let (mut went, mut back) = (0, 0);
+                for h in &all {
+                    let (g, b) = h.goes();
+                    went += usize::from(g); back += usize::from(b);
+                }
+                out += &format!("{genre} GOES {went} back {back}\n");
                 println!("{out}");
             });
         }
     });
     panic!("(so that it is printed)");
+}
+
+impl Heard {
+    /// Whether it goes anywhere but home, in its chords or its tune, and
+    /// whether it is home again after.
+    pub fn goes(&self) -> (bool, bool) {
+        let home = self.home();
+        let chords = self.scenes.iter().map(|s| {
+            let c = self.chords(s);
+            !c.iter().zip(&home).all(|(a, b)| a == b)
+        });
+        let tune = tune_of(self).map(|t| t.1).unwrap_or_default();
+        let sung = self.scenes.iter().filter_map(|s| {
+            let all = self.sung(s);
+            let most = all
+                .iter()
+                .map(|(_, l)| likeness(&tune, l))
+                .max_by(f64::total_cmp)?;
+            Some(most < 0.5)
+        });
+        let of = |away: Vec<bool>| {
+            let last = away.iter().rposition(|x| *x);
+            (last.is_some(), last.is_some_and(|k| k + 1 < away.len()))
+        };
+        let (a, b) = (of(chords.collect()), of(sung.collect()));
+        (a.0 || b.0, a.1 || b.1)
+    }
 }
