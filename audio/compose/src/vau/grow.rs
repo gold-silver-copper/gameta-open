@@ -292,20 +292,25 @@ impl Growth {
     // home at the end and modest but audible changes on every step.
     fn fitness(&self) -> f64 {
         let mut kept = 0.0;
+        // An occasional close return can mask losing every single note in
+        // between. Reward a floor on retention as well as its mean.
+        let mut least: f64 = 1.0;
         let mut worst: f64 = 0.0;
         let mut home = 0.0;
         let mut bounded = true;
         for v in self.versions.iter().skip(1) {
             bounded &= v.bounded;
             kept += v.kept;
+            least = least.min(v.kept);
             worst = worst.max((v.from_last - 0.18).abs());
             home = v.from_first;
         }
         let n = self.versions.len().saturating_sub(1).max(1) as f64;
-        4.0 * flag(bounded)
+        4.5 * flag(bounded)
             + 1.5 * flag(self.distinct == self.versions.len())
             + self.distinct.saturating_sub(1) as f64 / n
             + 0.4 * kept / n
+            + 0.25 * least
             - 0.3 * home
             - 0.3 * worst
     }
