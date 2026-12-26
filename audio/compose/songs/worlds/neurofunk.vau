@@ -1,133 +1,208 @@
-; Neurofunk: the bass is what is edited. Two bars of a reese that says
-; something, in the notes of the chord, are cut in their text as a break is
-; elsewhere: every drop starts from what the last one left of them. The drums
-; are exact and stay so but for the end of a phrase, the sub under it all is
-; clean, and a few notes brood over it.
-(use "rewriting")
-(use "splicing")
+; Neurofunk: bass first, exact, sparse calls that leave the bass exposed.
+
 (op a-tempo () here (between 172 176))
+
+(op a-meter () here 1)
+
 (op a-key () here
   '(key ,(pick 'e 'f 'f# 'a 'ab 'g 'bb) ,(pick 'phrygian 'locrian 'minor 'phrygian 'harmonic)))
-; ---- What the bass says: a call and its answer, a bar each ----
-(op neurofunk-call () here
-  (pick '(tune (^1 3/2) (^8 1/2) (^1 1) (^5 1)) '(tune (^1 1) (^1 1/2) (^3 1/2) (^1 2)) '(tune (^1 1/2) (^1 1/2) (^5 1) (^1 3/2) (^8 1/2))
-        '(tune (^1 2) (^5 1/2) (^3 1/2) (^1 1)) '(tune (^5 1) (^1 5/2) (^3 1/2)) '(tune (^1 3/4) (^1 3/4) (^8 1/2) (^1 1) (^3 1))))
-(op neurofunk-reply () here
-  (pick '(tune (^1 2) (^3 1) (^1 1)) '(tune (^8 1) (^5 1) (^3 2)) '(tune (- 1/2) (^1 1/2) (^5 1) (^3 1) (^1 1)) '(tune (^1 1) (- 1) (^8 1/2) (^5 1/2) (^1 1))
-        '(tune (^5 3/2) (^3 1/2) (^1 2)) '(tune (^1 1/2) (^1 1/2) (^3 1) (- 1/2) (^8 3/2))))
-; ---- A few notes over it: four bars, more air than tune, home at the end ----
+
+(op neurofunk-bass-pat () here
+  (pick "X-----x---x-----|X---------x-x---"
+        "X---------x-----|X-----x-----x---"
+        "X---x-----x-----|X-------x---x---"
+        "X-------x---x---|--x-----X-----x-"
+        "X---..x---x-----|X-----..x---x---"
+        "X-----x---..x---|----X-----x---x-"
+        (euclid (pick 3 4 5 6) 16 (pick 0 1 2 3))
+        (euclid (pick 5 7) 16 (pick 0 2 4))))
+
+(op neurofunk-reese-pat () here
+  (pick "X-------x-------|----x-------x---"
+        "X-----------x---|------x---------"
+        "X-----x---------|--------x---x---"
+        "X---------x-----|----x-----x-----"
+        "----X-------x---|X---------x-----"
+        (euclid (pick 2 3 4 5) 16 (pick 0 2 3 5))))
+
+(op neurofunk-kit-pat () here
+  '(grid
+    (kick ,(kicks (pick 2 3) 'back))
+    (snare ,(snares 'back))
+    (hats ,(pick "x-x-x-x-x-x-x-x-" "x-o-x-o-x-o-x-o-" "x---x-x-x---x-x-" "x-x---x-x-x---x-" (ticks)))))
+
+(op neurofunk-stomp-pat () here
+  '(grid
+    (kick ,(kicks 2 'half))
+    (snare ,(snares 'half))
+    (hats ,(pick "x-o-x-o-x-o-x-o-" "x---x---x---x---" "x-x-x---x-x-x---" (ticks)))
+    (ride ,(pick "X-------x-------" "X---x---X---x---" "--x---x---x---x-"))))
+
+; Sparse, brooding dark melody: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
 (op neurofunk-theme () here
-  (let one (pick '(tune (1 2) (2 1) (- 1)) '(tune (1 3/2) (2 1/2) (3 2)) '(tune (5 1) (4 2) (3 1)) '(tune (3 1) (2 1) (3 2)) '(tune (- 1) (3 2) (2 1)) '(tune (1 1/2) (2 1/2) (1 2) (- 1))))
-  '(seq ,one
-        ,(pick '(tune (1 3) (- 1)) '(tune (3 2) (- 2)) '(tune (2 1) (1 2) (- 1)) '(tune (4 2) (3 1) (- 1)) '(tune (5 1) (4 1) (- 2)))
-        ,(moved (pick 1 2 3 4) one)
-        ,(pick '(tune (2 1) (1 3)) '(tune (3 1) (2 1) (1 2)) '(tune (4 1/2) (2 1/2) (1 2) (- 1)) '(tune (0 1) (1 3)))))
-; ---- What is done, and to what ----
-; To half a bar of the bass: chattered, struck again, turned round, stepped.
-(op neurofunk-how (first k) here (way-of '(ways (again 1/8) (roll 4 1 0) backwards (roll 3 1 0) (roll 4 0.8 0)) first k))
-(op neurofunk-turned () here
-  (pick '(then (in-bar 1 (moved 2)) (in-bar 3 (moved -2))) '(then (in-bar 3 mirrored) (in-bar 2 (moved 1))) '(then (in-bar 1 mirrored) (in-bar 3 (moved 1)))))
-(op neurofunk-journey () here (pick '(climbing -1) '(climbing 1) 'mirrored '(then (moved -2) (in-bar 3 mirrored)) '(then replied (moved 2))))
-; A drop lands on the bass as the last one left it, a bar on; the sub takes up
-; its rhythm. The drums turn over once a drop, in the last bar.
-(op neurofunk-edits-of (turn first) here
-  (vau (kind how d n) there
-    (let odd (= (mod d 2) 1))
-    (let new-chords '(rewrite way (anew (chorded theme ,turn) (chorded theme ,(+ turn 1)) (chorded theme ,(+ turn 2)))))
-    (let home-chords '(rewrite way (chorded theme ,turn)))
-    (let ruled '(cut-half ,(if odd 2 1) ,(neurofunk-how first (* 2 d))))
-    (let bladed '(cut-half ,(if odd 4 3) ,(neurofunk-how first (+ 1 (* 2 d)))))
-    (if (is kind 'ride) (if (= n 1) '(e (at 5 (rewrite reese (stairs-at 8 staircase)))) '(e (rewrite theme ,(neurofunk-turned)) ,new-chords))
-    (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
-    (if (+ (is how 'lands) (is how 'at-once))
-      '(e (rewrite reese ,@(if (= d 1) '(e) '(e along)) ,ruled)
-          (at 3 (rewrite deep ,(if (= d 1) '(struck-like figure) '(anew turned-round fuller))))
-          ,@(if (is how 'at-once) '(e (at 5 (rewrite reese ,bladed))) '(e))
-          (at 7 (rewrite break (anew (let-in rush 8) (cut-half 8 (roll 4 0.85 0)) (cut-half 4 (again 1/8)) (cut-half 8 backwards)))))
-    (if (is how 'leaves)
-      '(e (at 3 (rewrite reese ,bladed)) (at 5 (rewrite stabs (anew turned-round fuller))))
-    (if (is kind 'bridge)
-      '(e (rewrite theme ,(neurofunk-journey)) ,new-chords (at 5 (rewrite figure turned-round)))
-    (if (is how 'bones) '(e (rewrite theme bare) ,new-chords)
-    (if (is how 'against)
-      '(e (rewrite theme (back-to motif)) ,home-chords (at ,(if odd 4 3) (rewrite reese (cut-half ,(if odd 4 3) (roll 3 0.8 0)))) (at 5 (rewrite figure (back-to first-figure))))
-    (if (is how 'whole) '(e (at ,(if odd 6 5) (rewrite reese (cut-half ,(if odd 6 5) (roll 4 0.85 0)))))
-    (if (is kind 'close) '(e (rewrite way brought-home)) '(e))))))))))))
-; ---- Who plays what ----
-; Bass first, and room round it: nobody plays where they need not.
-(op neurofunk-lines (kind how) here
-  (let now-is '(drums (loop break)))
-  (let clean '(bass (with-stairs reese (loop deep))))
-  (let snarls '(keys (bend -5 (loop reese))))
-  (let broods '(lead (loop (free theme))))
-  (let stabbed '(pad (loop stabs)))
-  (if (is kind 'open)
-    (if (is how 'alone) '(lines ,clean (pad (far (loop way)))) (if (is how 'drums) '(lines ,now-is ,broods) '(lines ,clean (keys (build 4 (loop reese))))))
-  (if (is kind 'ride) '(lines ,now-is ,clean ,snarls ,broods)
-  (if (is kind 'build) '(lines (drums climb) ,clean ,snarls (pad (build 4 (loop way))))
-  (if (is how 'lands) '(lines ,now-is ,clean ,snarls)
-  (if (is how 'at-once) '(lines ,now-is ,clean ,snarls ,stabbed)
-  (if (is how 'leaves) '(lines ,now-is ,clean ,snarls ,broods ,stabbed)
-  (if (is how 'bones) '(lines (pad (loop way)) (lead (far (loop (free theme)))) ,clean)
-  (if (is kind 'relief) '(lines (drums (loop air)) (pad (loop way)) (keys (far (loop reese))))
-  (if (is kind 'bridge) '(lines ,now-is ,clean (pad (loop way)) ,broods ,snarls)
-  (if (is how 'against) '(lines ,now-is ,clean (keys (bend -5 (by-turns first-reese reese))) ,broods ,stabbed)
-  ; (Two basses: what it said at first, and between, what has been made of it.)
-  (if (is how 'whole) '(lines ,now-is ,clean (keys (bend -5 (loop first-reese))) (growl (only-cut reese)) ,broods (pad (loop way)))
-  (if (is how 'alone) '(lines (bass (leave 4 (loop deep))) (pad (leave 4 (loop way))) (lead (leave 4 (loop (free theme)))))
-    '(lines (drums (leave 4 (scene-stops (loop break)))) (bass (leave 4 (loop deep))) (keys (leave 4 (loop first-reese))) (lead (leave 4 (loop (free theme))))))))))))))))))
-; ---- The form ----
-(op neurofunk-form () here
-  (let one-way (pick 'switch 'assault))
-  (let other-one (if (is one-way 'switch) 'assault 'switch))
-  (let opens '(scene open ,(pick 'alone 'fade 'drums) ,(pick 5 11)))
-  (let climbs '(scene build plain 6))
-  (let maybe-climbs (pick '(f) '(f (scene build plain 6))))
-  '(scenes
-    ,@(pick
-      '(f ,opens (scene ride plain ,(pick 11 22)) ,@maybe-climbs (scene ,one-way plain 22) (scene relief plain ,(pick 5 11)) ,climbs (scene ,other-one plain 22) (scene bridge back 11) ,@maybe-climbs)
-      '(f ,opens ,climbs (scene ,one-way plain ,(pick 11 22)) (scene ride plain 11) (scene ,other-one plain 22) (scene relief plain ,(pick 5 11)) (scene bridge back 11) ,climbs)
-      '(f ,opens (scene ride plain 11) (scene ,one-way plain 22) (scene bridge back 11) ,climbs (scene ,other-one plain 22) (scene relief plain ,(pick 5 11)) ,@maybe-climbs)
-      '(f (scene open drums 5) (scene ride plain 11) (scene ,one-way plain 11) (scene relief plain 5) (scene ,other-one plain 22) (scene ride plain 11) ,@maybe-climbs (scene ,one-way plain 11) (scene bridge back 11) ,@(pick '(f) '(f (scene relief plain 11))) ,climbs))
-    (scene finale plain 22) (scene close ,(pick 'tape 'alone) 11)))
+  (let a (pick '(notes (1 2) (2 1) (1 2) (3 1) (- 2))
+               '(notes (- 1) (3 2) (2 1) (1 1) (2 2) (- 1))
+               '(notes (1 3/2) (2 1/2) (3 2) (2 1) (1 1) (- 2))
+               '(notes (5 1) (4 2) (3 1) (2 2) (- 2))
+               '(notes (2 1/2) (1 3/2) (2 1) (3 2) (2 1) (- 2))))
+  (let mid (pick 1 2 3))
+  (let b (pick '(notes (3 2) (4 2) (,mid 2) (- 2))
+               '(notes (- 1) (2 2) (1 1) (2 1) (,mid 2) (- 1))
+               '(notes (4 3/2) (3 1/2) (2 1) (,mid 3) (- 2))
+               '(notes (3 1) (2 2) (1 1) (,mid 2) (- 2))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (5 2) (6 1) (8 2 hard) (5 1) (,end 2))
+               '(notes (4 1) (5 2) (7 2 hard) (5 1) (,end 2))
+               '(notes (- 1) (5 1) (6 1) (8 2 hard) (6 1) (,end 2))
+               '(notes (3 1/2) (4 1/2) (5 1) (7 2 hard) (5 2) (,end 2))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+; Feet and hands all over the bar.
+(op neurofunk-rush-pat () here
+  '(grid
+    (kick ,(kicks (pick 7 8) 'back))
+    (snare ,(pick "----X--xx-x-X-x-" "x---X-x---xxX--x" "--xxX---x-x-X-xx"))
+    (hats "xxxxxxxxxxxxxxxx")))
+
+; Eight bars of a break, not two: an answer to it in the fourth, and in the
+; eighth it turns over. This is the turn.
+(op neurofunk-fill () here
+  '(grid (kick ,(pick "X-X-------x-----" "X-----X-----x---" "X--X--X---------")) (snare ,(pick "----X---xxxxX-x-" "----X--x--x-X-xx" "------------XxXx"))
+      (tom3 ,(pick "------x---x---x-" "-----x-x--------")) (hats ,(pick "x-x-x-x---------" "x-x-------------"))))
+; A bass that says something: the chord's own notes, two bars of them, left
+; and come back to. The reese answers with another.
+(op neurofunk-figure () here
+  (pick '(tune (^1 3/2) (^8 1/2) (^1 1) (^5 1) (^1 2) (^3 1) (^1 1))
+        '(tune (^1 2) (^1 1) (^3 1) (^5 3/2) (^3 1/2) (^1 2))
+        '(tune (^1 1) (^1 1/2) (^3 1/2) (^1 2) (^8 1) (^5 1) (^3 2))
+        '(tune (^1 3) (^5 1) (^3 2) (^1 1) (^5 1))
+        '(tune (^5 1) (^1 3) (^3 1) (^1 2) (^8 1))
+        '(tune (^1 1/2) (^1 1/2) (^5 1) (^1 2) (^1 1/2) (^1 1/2) (^3 1) (^8 2))))
+(op themes () here
+  (let way (progress slow open))
+  (let way2 (progress slow open other))
+  (let bpat (neurofunk-bass-pat))
+  (let figure (neurofunk-figure))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase theme ,(neurofunk-theme))
+    (phrase other-theme ,(neurofunk-theme))
+    (phrase tape (reel song-bpm 0.2 (lead theme)))
+    (phrase deep (bend ,(pick -12 -7 -5) (pulse ,bpat (low (low (low ,figure))))))
+    (phrase other-deep (bend ,(pick -12 -7 -5) (pulse ,bpat (low (low (low ,figure))))))
+    (phrase neurofunk-beat ,(neurofunk-kit-pat))
+    (phrase neurofunk-answer ,(neurofunk-kit-pat))
+    (phrase neurofunk-half-beat ,(neurofunk-stomp-pat))
+    (phrase neurofunk-rushing ,(neurofunk-rush-pat))
+    (phrase neurofunk-far-kit ,(some-air))
+    (phrase neurofunk-farther-kit ,(some-air))
+    (phrase neurofunk-turn ,(neurofunk-fill))
+    (phrase neurofunk-groove (reel song-bpm 0.15 (seq (take 3 neurofunk-beat) (take 1 neurofunk-answer) (take 3 neurofunk-beat) neurofunk-turn)))
+    (phrase neurofunk-stomp (reel song-bpm 0.2 (seq (take 3 neurofunk-half-beat) (take 1 neurofunk-beat) (take 3 neurofunk-half-beat) neurofunk-turn)))
+    (phrase neurofunk-rush (reel song-bpm 0.2 (seq (take 3 neurofunk-rushing) neurofunk-turn (take 2 neurofunk-rushing) (take 2 neurofunk-answer))))
+    (phrase neurofunk-air (reel song-bpm 0.4 (seq (take 4 neurofunk-far-kit) (take 3 neurofunk-farther-kit) (take 1 neurofunk-half-beat))))))
+
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 8) ,(some-skins) (mics ,(between -20 -10) ,(pick 0.25 0.4 0.6) ,(pick 12500 15000 18000) ,(pick 0.25 0.4 0.6)) (room ,(between -26 -16)))
     (bass ,(hire 'long-808 '808-bass) (level ,(between 2 3)) (room ,(between -26 -20)))
-    (lead ,(hire 'saw-lead 'viola 'clarinet 'horn) (level 4)
-      (pan ,(pick 0.18 -0.18 0.12 -0.12)) (room ,(between -18 -10)) (echo ,(between -24 -14)))
-    (keys ,(hire 'reese-bass 'wobble 'deep-bass 'tearout-bass 'brostep-bass) (level 2) (cut 110) (pan ,(pick -0.15 0.15 0)) (room -20))
-    (growl ,(hire 'reese-bass 'wobble 'tearout-bass) (level 0) (cut 140) (pan ,(pick -0.2 0.2)) (room -16))
+    (deck tape-deck (level 1) (room ,(between -18 -12)) (echo -22))
+    (lead ,(hire 'saw-lead 'viola 'clarinet 'horn) (level 5)
+      (pan ,(pick 0.2 -0.2 0.35 -0.35)) (room ,(between -18 -10)) (echo ,(between -24 -14)))
+    (keys ,(hire 'reese-bass 'wobble 'deep-bass 'tearout-bass 'brostep-bass) (level 2)
+      (cut 110) (pan ,(pick -0.15 0.15 0)) (room -20))
     (pad ,(hire 'darkpad 'dark-pads 'pipe-pad 'cello) (level ,(between -3 0)) (room -8))))
-(op whole-song () here
-  (let bpm (a-tempo))
-  (let the-tune (neurofunk-theme))
-  (let turn (between 0 2))
-  (let first (pick 0 1 2 3 4))
-  (let bar-secs (/ 240 bpm))
-  (let parts (scene-grown (scene-parts (neurofunk-form) bar-secs 0) bar-secs))
-  '(page
-    (use "scene")
-    (use "editor")
-    (use "rewriting")
-    (use "splicing")
-    (phrase way ,(eval '(chorded ,the-tune ,turn 0) here))
-    (phrase motif ,the-tune)
-    (phrase theme motif)
-    ; Two bars of bass, a call and its reply, in the notes of the chord.
-    (phrase first-figure (seq ,(neurofunk-call) ,(neurofunk-reply)))
-    (phrase figure first-figure)
-    (phrase first-reese (spliced (low (low figure)) ,@(scene-uncut)))
-    (phrase reese first-reese)
-    (phrase deep (pulse ,(pick "X---------X-----" "X-----X---------" "X-------------X-" "X---------X--X--") (roots (low (low (low way))))))
-    (phrase stabs (pulse ,(pick "----X-----------" "--------------X-" "------X---------" "---X------X-----") way))
-    (phrase beat
-      (grid (kick ,(pick "X---------X-----" "X-X-------X-----" "X---------X--X--" "X------X--X-----")) (snare "----X-------X---")
-        (hats ,(pick "x-x-x-x-x-x-x-x-" "x-o-x-o-x-o-x-o-" "x---x-x-x---x-x-" "x-x---x-x-x---x-"))))
-    (phrase break (spliced (reel ,bpm 0.15 beat) ,@(scene-uncut)))
-    (phrase rush (reel ,bpm 0.2 (rushing beat)))
-    (phrase air (reel ,bpm 0.4 (airy beat)))
-    (phrase climb (closing (laps 1 1/2 1/4) break))
-    (song ,(a-name)
-      ,@(scene-setting bpm 1 (between 50 53))
-      ,@(scene-sections parts neurofunk-lines (neurofunk-edits-of turn first)))))
+
+; The bass hears what is done to the drums' tape, and answers each kind of cut.
+(op neurofunk-sub () here '(sub-under drums (loop deep)))
+
+; Three hard jobs, three ways of drumming: a switch is another drummer, half
+; as fast; an assault a rush; the finale the first break home. In the air
+; after a drop there is hardly a drum.
+; The finale goes on from there: eight bars of the break home, half as fast
+; for four and home again, and then the rush, as whoever doubles the tune
+; comes in.
+(op kit (kind how) here
+  (if (is kind 'finale) '(loop (seq (take 8 neurofunk-groove) (take 4 neurofunk-stomp) (take 4 neurofunk-groove) (take 8 neurofunk-rush)))
+  (if (is kind 'open) (if (is how 'alone) 0 '(loop neurofunk-groove))
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop neurofunk-groove))
+  (if (is kind 'switch) '(loop neurofunk-stomp)
+  (if (is kind 'assault) '(loop neurofunk-rush)
+  (if (is kind 'relief) '(loop neurofunk-air)
+  (if (is kind 'bridge) '(loop neurofunk-stomp)
+    '(loop neurofunk-groove)))))))))
+
+(op neurofunk-reese () here
+  '(loop (pulse ,(neurofunk-reese-pat) (low (low ,(neurofunk-figure))))))
+
+(op neurofunk-sparse-call () here
+  (pick '(loop (seq (take 2 theme) (rest 8)))
+        '(loop (far (half-time theme)))
+        '(loop (seq (rest 4) (take 2 (far theme)) (rest 4)))))
+
+(op plays (kind how) here
+  (if (is kind 'open)
+    (if (is how 'alone)
+      '(lines (bass (loop deep)) (pad (far (loop way))))
+      '(lines (bass (loop deep)) (keys ,(neurofunk-reese)) (pad (far (loop (low way))))))
+  (if (is kind 'ride)
+    '(lines (bass (loop deep)) (keys ,(neurofunk-reese)))
+  (if (is kind 'build)
+    '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(neurofunk-reese)) (pad (moving 0.5 (loop (low way)))))
+  (if (is kind 'switch)
+    '(lines (bass (sub-under drums (loop (roots (low (low (low way))))))) (keys (band-under drums (bend -5 ,(neurofunk-reese)))) (lead ,(neurofunk-sparse-call)))
+  (if (is kind 'assault)
+    '(lines (bass (sub-under drums (pulse (struck kick (their drums)) (loop deep)))) (keys (band-under drums (pulse (struck snare (their drums)) (loop (roots (low (low way))))))))
+  (if (is kind 'relief)
+    '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))) (lead (loop (far ,(if (is how 'again) '(answered theme) 'theme)))))
+  (if (is kind 'bridge)
+    '(lines (bass (loop deep)) (keys (loop (phase 3 16 0 (roots (low (low way)))))) (pad (loop (low way))) (lead (far (loop theme))))
+  (if (is kind 'finale)
+    '(lines (bass ,(neurofunk-sub)) (keys (bend -7 ,(neurofunk-reese))) (pad (par (far (loop (low way))) (after 16 (loop (low theme))))) (lead (loop theme)))
+    (if (is how 'alone)
+      '(lines (bass (loop deep)) (pad (far (loop way))))
+      '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))))))))))))))
+
+(op neurofunk-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
+(op cut (kind) here
+  (if (is kind 'build) (neurofunk-cut-of 11 '(ways (again 1/16) (roll 5 0.85 0) (gate 4 1/2) (roll 6 0.78 0)))
+  (if (is kind 'assault) (neurofunk-cut-of 23 '(ways (again 1/32) (gate 8 1/2) (stutter 4) backwards))
+  (if (is kind 'switch) (neurofunk-cut-of 37 '(ways (again 1/16) (gate 4 1/2) backwards (stutter 4)))
+    (neurofunk-cut-of 53 '(ways (again 1/8) backwards (stutter 4) (again 1/16)))))))
+
+; Compositional form: the bass first, exact.
+; Soon a first drop, and air right after it; then the other kind of drop,
+; one way or another, a bridge, and the break home.
+; A tune is eight bars, and so many seconds are eight of them at this pace,
+; or twice as many: it is not broken off where a scene ends. The finale has
+; the time for it three times over.
+(op neurofunk-way-in () here
+  (pick '(part (scene ride plain 22))
+        '(part (scene ride plain 22) (scene build plain ,(between 8 10)))
+        '(part (scene ride plain 11) (scene build plain ,(between 8 10)))))
+
+(op form () here
+  (let first (pick 'switch 'assault))
+  (let second (if (is first 'switch) 'assault 'switch))
+  (let back-up (pick '(part (scene ride plain 11) (scene build plain ,(between 8 10)))
+                     '(part (scene ride plain 22))
+                     '(part (scene ride plain 22) (scene build plain ,(between 8 10)))))
+  (let last-way (pick '(part (scene build plain ,(between 8 10)))
+                      '(part (scene ,(pick 'switch 'assault) plain 22))
+                      '(part (scene relief again 11) (scene build plain ,(between 8 10)))
+                      '(part)))
+  '(scenes
+    (scene open ,(pick 'alone 'fade 'fade) 11)
+    ,@(neurofunk-way-in)
+    (scene ,first plain 22)
+    (scene relief plain 11)
+    ,@back-up
+    (scene ,second plain 22)
+    (scene bridge ,(pick 'back 'back 'gone)  11)
+    ,@last-way
+    (scene finale plain 33)
+    (scene close ,(pick 'fade 'tape 'alone 'cut) 11)))

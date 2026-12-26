@@ -194,7 +194,7 @@
           (scene ride plain ,(pick 9 18)) (scene ,one-way plain 18) (scene bridge back ,(pick 9 18)) ,climbs)
       '(f ,opens (scene ride plain 18) (scene ,one-way plain 18) (scene bridge back 9) ,climbs
           (scene ,other-one plain 18) (scene ride plain 9) ,@maybe-climbs (scene ,one-way plain 9) ,air ,@maybe-climbs))
-    (scene finale plain 18) ,ends))
+    (scene finale plain ,(pick 18 27)) ,ends))
 
 (op a-band (bpm) here
   (let side (pick 1 -1))
