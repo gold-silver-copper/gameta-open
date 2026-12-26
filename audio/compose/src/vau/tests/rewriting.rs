@@ -503,77 +503,124 @@ fn unheard(p: &Piece) -> (usize, Vec<String>) {
     (p.versions.len(), idle)
 }
 
+/// All that is asked of living song `n`: what its tune became, and its kind.
+fn asked_of(n: u64) -> (String, String) {
+    let p = living(n);
+    assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
+    let trees = read("page", &p.page).unwrap();
+    assert_eq!(never_said(&trees), Vec::<String>::new(), "{n}");
+    let phrase = |name: &str| {
+        let is =
+            |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
+        trees.iter().find(is).unwrap().list().unwrap()[2].clone()
+    };
+    let motif = phrase("motif");
+    let set_out = match phrase("theme") {
+        t if t.word() == Some("motif") => motif.clone(),
+        t => t,
+    };
+    let theme = versions_of(&p, "theme");
+    assert!((3..=8).contains(&theme.len()), "{n}: {theme:#?}");
+    assert_eq!(
+        swings(&set_out.to_string(), &theme),
+        None,
+        "{n}: {theme:#?}"
+    );
+    let motif = motif.to_string();
+    assert_eq!(theme.last(), Some(&motif.as_str()), "{n}: never home");
+    assert_eq!(sung_otherwise(&p, &set_out), None, "{n}");
+    // (Said as it is by somebody near, before anything is done to it.)
+    let facts = facts::facts("page", &p.page, shelf).unwrap();
+    let first = p.versions.iter().find(|v| v.phrase == "theme").unwrap();
+    let plain = |l: &facts::Line| l.said == format!("({} (loop (free theme)))", l.who);
+    assert!(
+        (facts.sections.iter())
+            .take_while(|s| (s.from as f64) < first.from)
+            .any(|s| s.lines.iter().any(plain)),
+        "{n}: {} before the tune is said",
+        first.said
+    );
+    // (And come home to on its first bar.)
+    let bar = |t: &str| read("t", t).unwrap()[0].list().unwrap()[1].to_string();
+    let [.., away, home] = theme.as_slice() else {
+        panic!("{n}: no way home");
+    };
+    assert_ne!(bar(away), bar(home), "{n}: home, and nobody can tell");
+    // (It fills four bars or eight, however it is written.)
+    for t in &theme {
+        let long = beats(&read("t", t).unwrap()[0]);
+        assert!(long == 16.0 || long == 32.0, "{n}: {long} beats: {t}");
+    }
+    // (Every hard section lands: a kick, and a low end, on its one.)
+    // (Its first drop, or its tune's first change, is by its thirteenth bar; no scene of it is an earlier
+    // one again, and its last chord is home.)
+    let way = versions_of(&p, "way");
+    assert!(way.last().unwrap().ends_with(" (1 1))"), "{n}: {way:?}");
+    for w in &way {
+        let chords = read("t", w).unwrap()[0].clone();
+        let chords: std::collections::BTreeSet<String> = (chords.list().unwrap().iter())
+            .skip(1)
+            .map(|c| c.list().unwrap()[0].to_string())
+            .collect();
+        assert!(chords.len() >= 3, "{n}: it stands still on {w}");
+    }
+    let scenes = sections(&song("page", &p.page, shelf).unwrap());
+    let first = scenes.iter().take_while(|s| s.1 != "full").map(|s| s.0);
+    let change = p.versions.iter().find(|v| v.phrase == "theme").unwrap();
+    assert!(
+        change.from.min(first.sum::<f64>()) <= 12.0,
+        "{n}: {scenes:?}"
+    );
+    let mut played = std::collections::BTreeSet::new();
+    let mut at = 0.0;
+    for (long, kind, _) in scenes {
+        let step = |b: f64| ((b - at) * 16.0 + 0.1).floor() as i64;
+        let mut all: Vec<String> = (p.beats.iter())
+            .filter(|b| at <= b.at && b.at < at + long)
+            .map(|b| format!("{} {} {:?}", step(b.at), b.who, b.what))
+            .collect();
+        // (All of them: three strokes in one sixteenth are three.)
+        all.sort();
+        assert!(
+            played.insert(all),
+            "{n}: bar {} is said again as it was",
+            at + 1.0
+        );
+        if kind == "full" {
+            let there = |hit: &dyn Fn(&Sound) -> bool| {
+                (p.beats.iter()).any(|b| (b.at - at).abs() < 0.02 && hit(&b.what))
+            };
+            assert!(there(&|w| *w == Sound::Kick), "{n}: no kick at bar {at}");
+            let low = |w: &Sound| matches!(w, Sound::Note(p) if *p < 48.0);
+            assert!(there(&low), "{n}: no low end at bar {at}");
+        }
+        at += long;
+    }
+    let journey = theme.concat();
+    // (Its page begins with what kind it is.)
+    let kind = p.page.split(':').next().unwrap().to_owned();
+    let (edits, idle) = unheard(&p);
+    assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
+    assert!(edits >= 5, "{n}: {edits} edits are heard");
+    (journey, kind)
+}
+
 #[test]
 fn a_living_song_goes_somewhere_and_comes_home() {
     let mut journeys = std::collections::BTreeSet::new();
     let mut kinds = std::collections::BTreeSet::new();
+    // (Every one that breaks a law, not the first: each has said why.)
+    let mut wrong = Vec::new();
     for n in 0..40 {
-        let p = living(n);
-        assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
-        let trees = read("page", &p.page).unwrap();
-        assert_eq!(never_said(&trees), Vec::<String>::new(), "{n}");
-        let phrase = |name: &str| {
-            let is =
-                |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
-            trees.iter().find(is).unwrap().list().unwrap()[2].clone()
-        };
-        let motif = phrase("motif");
-        let set_out = match phrase("theme") {
-            t if t.word() == Some("motif") => motif.clone(),
-            t => t,
-        };
-        let theme = versions_of(&p, "theme");
-        assert!((3..=8).contains(&theme.len()), "{n}: {theme:#?}");
-        assert_eq!(
-            swings(&set_out.to_string(), &theme),
-            None,
-            "{n}: {theme:#?}"
-        );
-        let motif = motif.to_string();
-        assert_eq!(theme.last(), Some(&motif.as_str()), "{n}: never home");
-        assert_eq!(sung_otherwise(&p, &set_out), None, "{n}");
-        // (Said as it is by somebody near, before anything is done to it.)
-        let facts = facts::facts("page", &p.page, shelf).unwrap();
-        let first = p.versions.iter().find(|v| v.phrase == "theme").unwrap();
-        let plain = |l: &facts::Line| l.said == format!("({} (loop (free theme)))", l.who);
-        assert!(
-            (facts.sections.iter())
-                .take_while(|s| (s.from as f64) < first.from)
-                .any(|s| s.lines.iter().any(plain)),
-            "{n}: {} before the tune is said",
-            first.said
-        );
-        // (And come home to on its first bar.)
-        let bar = |t: &str| read("t", t).unwrap()[0].list().unwrap()[1].to_string();
-        let [.., away, home] = theme.as_slice() else {
-            panic!("{n}: no way home");
-        };
-        assert_ne!(bar(away), bar(home), "{n}: home, and nobody can tell");
-        // (It fills four bars or eight, however it is written.)
-        for t in &theme {
-            let long = beats(&read("t", t).unwrap()[0]);
-            assert!(long == 16.0 || long == 32.0, "{n}: {long} beats: {t}");
-        }
-        // (Every hard section lands: a kick, and a low end, on its one.)
-        let mut at = 0.0;
-        for (long, kind, _) in sections(&song("page", &p.page, shelf).unwrap()) {
-            if kind == "full" {
-                let there = |hit: &dyn Fn(&Sound) -> bool| {
-                    (p.beats.iter()).any(|b| (b.at - at).abs() < 0.02 && hit(&b.what))
-                };
-                assert!(there(&|w| *w == Sound::Kick), "{n}: no kick at bar {at}");
-                let low = |w: &Sound| matches!(w, Sound::Note(p) if *p < 48.0);
-                assert!(there(&low), "{n}: no low end at bar {at}");
+        match std::panic::catch_unwind(|| asked_of(n)) {
+            Ok((journey, kind)) => {
+                journeys.insert(journey);
+                kinds.insert(kind);
             }
-            at += long;
+            Err(_) => wrong.push(n),
         }
-        journeys.insert(theme.concat());
-        // (Its page begins with what kind it is.)
-        kinds.insert(p.page.split(':').next().unwrap().to_owned());
-        let (edits, idle) = unheard(&p);
-        assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
-        assert!(edits >= 5, "{n}: {edits} edits are heard");
     }
+    assert!(wrong.is_empty(), "{} of 40: {wrong:?}", wrong.len());
     assert!(journeys.len() >= 36, "{} ways of 40", journeys.len());
     assert!(kinds.len() >= 4, "{kinds:?}");
 }
