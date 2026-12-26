@@ -29,10 +29,12 @@
   (let r (pick 1 1 3 5))
   (let x (pick 1 2))
   (pick
-    '(seq ,(metal-bar (+ r x) (+ r x 1) (+ r x)) ,(metal-hold r (+ r x)) ,(metal-bar (+ r x 1) (+ r x 2) (+ r x 1)) (tune (,(+ r 1) 1) (,r 3)))
-    '(seq ,(metal-bar (+ r 7) (+ r 6) (+ r 5)) ,(metal-hold (+ r 4) (+ r 5)) ,(metal-bar (+ r 4) (+ r 3) (+ r 2)) (tune (,(+ r 1) 1) (,r 3)))
-    '(seq ,(metal-bar r (+ r x) (+ r 2)) ,(metal-hold (+ r 4) (+ r 3)) ,(metal-bar (+ r 4) (+ r 5) (+ r 6)) (tune (,(+ r 7) 4)))
-    '(seq ,(metal-bar r (+ r x) (+ r 4)) ,(metal-hold (+ r 5) (+ r 4)) ,(metal-bar (+ r 3) (+ r 2) (+ r 1)) (tune (,(+ r 2) 1) (,r 3)))))
+    (metal-four (metal-bar (+ r x) (+ r x 1) (+ r x)) (metal-hold r (+ r x)) (pick 1 2) '(tune (,(+ r 1) 1) (,r 3)))
+    (metal-four (metal-bar (+ r 7) (+ r 6) (+ r 5)) (metal-hold (+ r 4) (+ r 5)) (pick -2 -3) '(tune (,(+ r 1) 1) (,r 3)))
+    (metal-four (metal-bar r (+ r x) (+ r 2)) (metal-hold (+ r 4) (+ r 3)) (pick 3 4) '(tune (,(+ r 7) 4)))
+    (metal-four (metal-bar r (+ r x) (+ r 4)) (metal-hold (+ r 5) (+ r 4)) (pick 1 -1) '(tune (,(+ r 2) 1) (,r 3)))))
+; What it says first it says again on another step, before it comes home.
+(op metal-four (one two by end) here '(seq ,one ,two ,(moved by one) ,end))
 ; ---- What is done, and to what ----
 ; To the riff: cells change places, or one is another's (never the first).
 (op metal-riffed () here
@@ -52,7 +54,8 @@
     (let odd (= (mod d 2) 1))
     (let one-cut (metal-how first (* 2 d)))
     (let other-cut (metal-how first (+ 1 (* 2 d))))
-    (let new-chords '(rewrite way (harmonised theme ,turn)))
+    (let new-chords '(rewrite way (anew (chorded theme ,turn) (chorded theme ,(+ turn 1)) (chorded theme ,(+ turn 2)))))
+    (let home-chords '(rewrite way (chorded theme ,turn)))
     (if (is kind 'ride) (if (= n 1) '(e) '(e (rewrite theme ,(metal-turned)) ,new-chords))
     (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
     (if (+ (is how 'lands) (is how 'at-once))
@@ -62,14 +65,14 @@
               '(e (at 5 (rewrite groove half-timed)) ,@(if (is how 'at-once) '(e (at 7 (rewrite groove full-timed))) '(e)))))
     (if (is how 'leaves)
       '(e ,(if (is kind 'switch) '(rewrite picking (as-before 1)) '(rewrite groove full-timed))
-          (at 3 (rewrite break (cut-half ,(if odd 4 3) ,other-cut)))
+          (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,other-cut)))
           (at 5 (rewrite picking ,(metal-riffed))))
     (if (is kind 'bridge)
       '(e (rewrite theme ,(metal-journey)) ,new-chords (at 3 (rewrite groove half-timed)) (at 5 (rewrite picking ,(metal-riffed))) (at 7 (rewrite groove full-timed)))
     (if (is how 'bones) '(e (rewrite theme bare) ,new-chords)
     (if (is how 'against)
-      '(e (rewrite theme (back-to motif)) ,new-chords (at 3 (rewrite break (cut-half ,(if odd 4 3) (roll 3 0.8 0)))) (at 5 (rewrite picking (back-to first-picking))))
-    (if (is how 'whole) '(e (at 5 (rewrite break (cut-half ,(if odd 6 5) (roll 4 0.8 1)))))
+      '(e (rewrite theme (back-to motif)) ,home-chords (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 3 0.8 0)))) (at 5 (rewrite picking (back-to first-picking))))
+    (if (is how 'whole) '(e (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 4 0.8 1)))))
     (if (is kind 'close) '(e (rewrite way brought-home)) '(e))))))))))))
 ; ---- Who plays what ----
 ; Brass and pads breathe where the riff does not; the lead soars where it does.
@@ -128,7 +131,7 @@
   (let meter (a-meter))
   (let bpm (a-tempo))
   (let the-tune (metal-lead))
-  (let turn (between 1 6))
+  (let turn (between 0 2))
   (let first (pick 0 1 2 3 4))
   (let plain '(b ,@(each k 8 '(bar 1 2 3 4))))
   (let parts (scene-grown (scene-parts (metal-form) (/ (* 240 meter) bpm) (= meter 7/8)) (/ (* 240 meter) bpm)))
@@ -138,7 +141,7 @@
     (use "rewriting")
     (use "splicing")
     (use "world-metal")
-    (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
+    (phrase way ,(eval '(chorded ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
     ; The riff, a cell at a time. The feet play it; the guitars and the bass

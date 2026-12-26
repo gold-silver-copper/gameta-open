@@ -358,3 +358,11 @@
     (if (= k from) '(several (s ride again 8) (s ,(if (scene-first-is parts 1 'switch) 'assault 'switch) at-once 8) ,one) one)) parts))
 (op scene-first-is (parts k kind) here
   (if (scene-hard (nth parts k)) (is (nth (nth parts k) 1) kind) (scene-first-is parts (+ k 1) kind)))
+; What stands at the head of every song of ours: its pace, its key, its hall and
+; its band. (The words are the book's and the world's own.)
+(op scene-setting (bpm meter swung) here
+  '(s (style ,dialect) (bpm ,bpm) ,(a-key) (swing ,swung) (seed ,(between 1 9999))
+    (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
+    (meter ,meter) ,(a-world) ,(a-band bpm)))
+; A tape or a tune that nobody has cut yet: eight bars.
+(op scene-uncut () here '(b ,@(each k 8 '(bar 1 2 3 4))))

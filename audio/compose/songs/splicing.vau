@@ -97,6 +97,23 @@
 ; The `k`th way to cut of a song that goes round the ways in its own order,
 ; from `first`: never the one it used last. (Of an odd number of ways.)
 (op way-of (ways first k) here (nth ways (+ 1 (mod (+ first (* 2 k)) (count ways)))))
+; ---- One reads what is written of another ----
+; A bass line, and where the text of a tape has a flight of stairs it goes up
+; it, a step of the scale a stair, from the root of the chord there is; and
+; down one that falls.
+(op with-stairs ('tape 'line) here
+  (let src (source tape here))
+  (let whole (played line here))
+  (let lines (- (count src) 1))
+  (step '(seq ,@(each k (floor (the bars here))
+    (if (= 3 (count (nth src (+ 2 (mod (- k 1) lines)))))
+      '(seq (through ,(- k 1) ,(- k 1/2) ,whole)
+            (low (low (free ,(spl-steps (nth (nth (nth src (+ 2 (mod (- k 1) lines))) 3) 1) (spl-near-root (the chord (ed-bar-at here k))))))))
+      '(through ,(- k 1) ,k ,whole)))) here))
+(op spl-near-root (d) here (if (< 4 d) (- d 7) d))
+(op spl-steps (how r) here
+  (if (is how 'stairs-falling) '(tune (,(+ r 3) 1/2) (,(+ r 2) 1/2) (,(+ r 1) 1/2) (,r 1/2))
+    '(tune (,r 1/2) (,(+ r 1) 1/2) (,(+ r 2) 1/2) (,(+ r 3) 1/2))))
 ; ---- One tape against another ----
 ; Two bars of the one, two of the other, each running on where it is.
 (op by-turns ('one 'other) here
@@ -134,32 +151,42 @@
     (if (< from k) '(within 1 (again ,(nth laps (- k from)) (skip ,(- k 1) (take ,k ,whole)))) '(skip ,(- k 1) (take ,k ,whole))))) here))
 (op tighter (m) here
   '(closing ,(item-by-item (vau (x k all) there (if (< (eval x there) 1/8) x (/ (eval x there) 2))) (nth m 1)) ,(nth m 2)))
-; ---- The chords come from the tune, however many bars it has ----
-; Under each bar a triad with the notes it leans on, those of a beat or more
-; on its first beat and its third; where no triad has both, one for each half.
-; Home under the first bar if it will do, and where the tune ends at home,
-; whatever is before.
-; `turn` is where among the three triads there are it begins to look.
-(op chorded ('what turn m) here
-  '(chords ,@(item-by-item (vau (b k all) there
-      (let bar (source b there))
-      (chd-under (chd-leant bar 0 1 0) (chd-leant bar 2 1 0) (= k 1) (= k all) (+ turn k))) (source what here))))
-; The step of the note begun on a beat, if it is a beat long: none is 99.
-(op chd-leant (bar beat k from) here
+; ---- The chords come from the tune ----
+; Under each bar a triad with the notes the ear leans on: one of a beat or more
+; on the first beat, and one on the third or that lasts for two. Where no triad
+; has both, one for each half. Home under the first bar if it will do, and where
+; the tune ends at home, whatever is before. `turn` is where among the three
+; triads there are it begins to look; a tune of four bars has other chords the
+; second time it is said.
+(op chorded ('what turn m) here (chd-twice (source what here) turn 0))
+; The same with one chord a bar, for whoever answers bar by bar (`against`).
+(op bar-chorded ('what turn m) here (chd-twice (source what here) turn 1))
+(op chd-twice (sung turn by-bars) here
+  '(chords ,@(chd-through sung turn by-bars) ,@(if (< (count sung) 8) (chd-through sung (+ turn 1) by-bars) '(c))))
+(op chd-through (sung turn by-bars) here
+  (item-by-item (vau (b k all) there
+    (let bar (source b there))
+    (chd-under (chd-first bar) (chd-long bar 2 (note-beats (nth bar 1))) (= k 1) (= k all) (+ turn k) by-bars)) sung))
+(op chd-first (bar) here (if (+ (note-rests (nth bar 1)) (< (note-beats (nth bar 1)) 1)) 99 (eval (called (nth bar 1)) here)))
+; (None is 99; the last of them is what is heard.)
+(op chd-long (bar k from) here
   (if (< (count bar) k) 99
-    (if (= from beat) (if (+ (note-rests (nth bar k)) (< (note-beats (nth bar k)) 1)) 99 (eval (called (nth bar k)) here))
-      (chd-leant bar beat (+ k 1) (+ from (note-beats (nth bar k)))))))
+    (if (* (- 1 (note-rests (nth bar k))) (+ (* (= from 2) (< 0.9 (note-beats (nth bar k)))) (< 1.9 (note-beats (nth bar k)))))
+      (eval (called (nth bar k)) here)
+      (chd-long bar (+ k 1) (+ from (note-beats (nth bar k)))))))
 (op chd-has (d x) here (if (= x 99) 1 (of-triad (mod (- x d) 7))))
 (op chd-step (d) here (+ 1 (mod (- d 1) 7)))
-(op chd-under (x y first end from) here
+(op chd-under (x y first end from by-bars) here
   (let held (if (= y 99) (if (= x 99) 1 x) y))
   (let home (* end (chd-has 1 y)))
   (let d (if (* (+ first home) (chd-has 1 x) (chd-has 1 y)) 1 (if home 0 (chd-fit x y held from 0))))
-  (if (< d 1) '(several (,(chd-step (- (if (= x 99) y x) 2)) 1/2) (,(if home 1 (chd-step y)) 1/2)) '(,d 1)))
+  (if (< d 1) (if by-bars '(,(if home 1 (chd-fit 99 held held from 0)) 1) '(several (,(chd-step (- (if (= x 99) y x) 2)) 1/2) (,(if home 1 (chd-step y)) 1/2))) '(,d 1)))
 (op chd-fit (x y held from j) here
   (if (< 2 j) 0
     (if (* (chd-has (- held (* 2 (mod (+ from j) 3))) x) (chd-has (- held (* 2 (mod (+ from j) 3))) y))
       (chd-step (- held (* 2 (mod (+ from j) 3)))) (chd-fit x y held from (+ j 1)))))
+; Every chord with its seventh.
+(op sevenths (m) here (item-by-item (vau (c k all) there '(,(called c) ,(nth c 1) seven)) (source m here)))
 ; ---- The end of a tune ----
 ; In every second bar every other note let go of, and the last of all home.
 (op let-go (m) here

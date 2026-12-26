@@ -271,6 +271,20 @@ fn singable(t: &[(Q, Q, f32)]) -> Result<(), String> {
         .iter()
         .enumerate()
         .any(|(i, c)| cells[i + 1..].contains(c));
+    // (An idea of a bar said again at another step, by whoever sings in bars:
+    // the same steps in the same rhythm.)
+    let mut bars: BTreeMap<i64, Vec<&(Q, Q, f32)>> = BTreeMap::new();
+    for x in t {
+        bars.entry(x.0.floor()).or_default().push(x);
+    }
+    let ideas: Vec<String> = (bars.iter().filter(|b| b.1.len() > 1))
+        .map(|(k, b)| {
+            let of = |x: &&(Q, Q, f32)| (x.0.to_f64() - *k as f64, x.1.to_f64(), x.2 - b[0].2);
+            format!("{:?}", b.iter().map(of).collect::<Vec<_>>())
+        })
+        .collect();
+    let again = (ideas.iter().enumerate()).any(|(k, x)| ideas[k + 1..].contains(x));
+    let twice = twice || again;
     let peak = t.iter().map(|x| x.2).fold(f32::MIN, f32::max);
     let peaks = t.iter().filter(|x| x.2 == peak).count();
     let mut no = Vec::new();
@@ -344,6 +358,11 @@ fn phrase_text(page_text: &str, name: &str) -> String {
             t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some(name)
         })
         .map(ToString::to_string)
+        // (A tune said by the name of what it came from is that.)
+        .map(|t| match t.as_str() {
+            "(phrase theme motif)" => phrase_text(page_text, "motif"),
+            _ => t,
+        })
         .unwrap_or_default()
 }
 
@@ -375,7 +394,13 @@ fn theme_rhythm(page_text: &str) -> String {
         return String::new();
     };
     let Some(ph) = trees.iter().find(|t| {
-        t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some("theme")
+        let named = |w: &str| t.list().and_then(|l| l.get(1)?.word()) == Some(w);
+        t.head() == Some("phrase")
+            && named(if page_text.contains("(phrase motif ") {
+                "motif"
+            } else {
+                "theme"
+            })
     }) else {
         return String::new();
     };
