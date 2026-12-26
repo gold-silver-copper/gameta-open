@@ -1325,6 +1325,88 @@ fn the_chords_of_a_tune_have_every_note_it_rests_on() {
     assert!(!seen.contains_key(&1), "{seen:?}");
 }
 
+/// Two tunes that creep by half steps, which in sevenths are sweet: with
+/// `dread` nothing over them is, in any mode, from wherever it looks.
+#[test]
+fn a_dark_tune_has_no_bright_chord() {
+    const TUNES: [[&[(i64, f64)]; 4]; 2] = [
+        [
+            &[(5, 2.0), (6, 1.0), (5, 1.0)],
+            &[(3, 1.0), (5, 1.0), (6, 2.0)],
+            &[(5, 2.0), (6, 1.0), (5, 1.0)],
+            &[(2, 1.5), (0, 0.5), (1, 2.0)],
+        ],
+        [
+            &[(1, 2.0), (2, 1.0), (3, 1.0)],
+            &[(2, 2.0), (1, 2.0)],
+            &[(1, 1.0), (2, 1.0), (1, 2.0)],
+            &[(5, 2.0), (4, 1.0), (1, 1.0)],
+        ],
+    ];
+    // Who is bright: a major triad that is not on the fifth degree, or a
+    // seventh a half step under its root. (How many bars are, of eight.)
+    let bright = |edit: &str, tune: &[&[(i64, f64)]; 4], key: &str| -> (usize, String) {
+        let bars: Vec<String> = (tune.iter())
+            .map(|b| {
+                let notes: Vec<String> = b.iter().map(|(d, l)| format!("({d} {l})")).collect();
+                format!("(tune {})", notes.join(" "))
+            })
+            .collect();
+        let page = format!(
+            "(use \"rewriting\") (phrase theme (seq {})) (phrase way (chords (1 8)))
+             (song t (bpm 120) (key {key}) (players (lead cello))
+               (section 8 full (rewrite way {edit}) (lead way)))",
+            bars.join(" ")
+        );
+        let s = song("page", &page, shelf).unwrap_or_else(|e| panic!("{edit}: {e}"));
+        let said = piece_of("test", 0, page).unwrap();
+        let way = versions_of(&said, "way")[0].to_owned();
+        let tree = read("t", &way).unwrap()[0].clone();
+        let mut many = 0;
+        for (k, c) in tree.list().unwrap()[1..].iter().enumerate() {
+            let root: i64 = c.list().unwrap()[0].to_string().parse().unwrap();
+            let up: std::collections::BTreeSet<i32> = {
+                let at = crate::pattern::time::Q::bars(k as i64);
+                let all: Vec<f32> = (s.music.events.iter())
+                    .filter(|e| e.at == at)
+                    .filter_map(|e| match e.what {
+                        What::Note { pitch, .. } => Some(pitch),
+                        _ => None,
+                    })
+                    .collect();
+                assert!(all.len() >= 3, "bar {k} of {way}: {all:?}");
+                all.iter().map(|p| (p - all[0]) as i32 % 12).collect()
+            };
+            let major = up.contains(&4) && up.contains(&7) && root != 5;
+            many += usize::from(major || up.contains(&11));
+            // Where two neighbours are sung, the longer of them is in it.
+            let bar = tune[k % 4];
+            let beats = |d: i64| -> f64 {
+                let same = |n: &&(i64, f64)| (n.0 - d).rem_euclid(7) == 0;
+                bar.iter().filter(same).map(|n| n.1).sum()
+            };
+            if edit.starts_with("(dread") {
+                let has = [0, 2, 4].map(|k| beats(root + k)).iter().sum::<f64>();
+                assert!(has >= 2.0, "bar {k} of {way}: {bar:?}");
+            }
+        }
+        (many, way)
+    };
+    let mut sweet = 0;
+    for tune in &TUNES {
+        for key in ["f harmonic", "f# locrian", "d minor", "e phrygian"] {
+            for turn in 1..=6 {
+                let (many, way) = bright(&format!("(dread theme {turn})"), tune, key);
+                assert_eq!(many, 0, "{key}: {way}");
+                sweet += bright(&format!("(harmonised-closely theme {turn})"), tune, key).0;
+            }
+        }
+    }
+    // (And that is what the other word makes of them.)
+    println!("bright bars of 384 with `harmonised-closely`: {sweet}");
+    assert!(sweet > 96, "{sweet}");
+}
+
 #[test]
 fn a_free_tune_is_seated_whole() {
     use super::super::play::{gathered, seated};

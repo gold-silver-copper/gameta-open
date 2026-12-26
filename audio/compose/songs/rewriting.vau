@@ -188,6 +188,32 @@
 ; long, is in its chord, if that takes a seventh in one bar of three.
 (op harmonised-closely ('what turn m) here (chords-from (harmony (written-out what here) turn 1)))
 (op chords-from (found) here '(chords ,@found))
+; For a tune that creeps by half steps in a dark style (witch house's word):
+; the roots as `harmonised` finds them and no seventh on any. Where a bar rests
+; on two neighbours, its chord has the one that is sung longer, and the other
+; rubs. What the tune sings the chord need not say: its third sung, it is a bare
+; fifth; its fifth sung, it is the key's own, if that is not bright (`dark`);
+; and else it is minor, whatever the key has.
+(op dread ('what turn m) here
+  (let sung (written-out what here))
+  (item-by-item (vau (c k all) there
+      (let bar (written-out (nth sung (+ 1 (mod (- k 1) 4))) here))
+      (let d (longer-sung bar (root-of c) (< 1 (count c))))
+      '(,d ,(nth c 1) ,(if (beats-on bar (+ d 4) 1) 'dark (if (beats-on bar (+ d 2) 1) 'open 'minor))))
+    (chords-from (harmony sung turn 0))))
+; Of a seventh chord the root, or, if its seventh is sung longer, the triad that
+; has it on top; but not home, which is not come to on the way.
+(op longer-sung (bar d has-seven) here
+  (let above (+ 1 (mod (+ d 1) 7)))
+  (if (* has-seven (< (beats-on bar d 1) (beats-on bar (- d 1) 1)))
+    (if (= above 1) (+ 1 (mod (- d 2) 7)) above)
+    d))
+; For how many beats this step of the key is sung, high or low.
+(op beats-on (bar d k) here
+  (if (< (count bar) k) 0
+    (+ (if (note-stays (nth bar k)) 0
+         (if (= (mod (- (eval (called (nth bar k)) here) d) 7) 0) (note-beats (nth bar k)) 0))
+       (beats-on bar d (+ k 1)))))
 (op harmony (sung turn close) here
   (let one (written-out (nth sung 1) here))
   (let two (written-out (nth sung 2) here))

@@ -2045,7 +2045,8 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `(chords (1 2) (6 1) (5 1 major))`: triads on degrees of the key, each
-/// so many bars.
+/// so many bars. `dark` is the key's own but where that is major, and not on
+/// the fifth degree: there it is a bare fifth.
 fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut out = Music::default();
     for n in x {
@@ -2062,6 +2063,12 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 Some("major") => all = vec![root, above(4)?, above(7)?],
                 Some("minor") => all = vec![root, above(3)?, above(7)?],
                 Some("open") => all = vec![root, above(7)?, above(12)?],
+                Some("dark") => {
+                    let major = [root, above(4)?, above(7)?];
+                    if all == major && d.rem_euclid(7) != 5 {
+                        all = vec![root, above(7)?, above(12)?];
+                    }
+                }
                 Some("seven") => all.push(up(6)?),
                 _ => return m.fault(format!("a chord is not `{m}`")),
             }
