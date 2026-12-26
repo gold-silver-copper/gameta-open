@@ -20,6 +20,7 @@ mod chance;
 pub mod eval;
 pub mod facts;
 pub mod ground;
+pub mod grow;
 mod metre;
 pub mod music;
 pub mod play;
@@ -139,7 +140,7 @@ pub fn score(
 }
 
 /// The genres there is a book for, as a listener reads them.
-pub const GENRES: [&str; 7] = [
+pub const GENRES: [&str; 8] = [
     "breakcore",
     "trap",
     "dubstep",
@@ -147,6 +148,7 @@ pub const GENRES: [&str; 7] = [
     "black metal",
     "dungeon synth",
     "baroque",
+    "living",
 ];
 
 /// What a song has made of one of its phrases: the phrase from there on.
@@ -323,17 +325,19 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     piece_of(genre, number, books::write(genre, number)?)
 }
 
-/// The self-writing song `number`: its book is on the shelf and not yet on
-/// the radio.
+/// The self-writing song `number`.
 pub fn living(number: u64) -> Result<Piece, String> {
-    piece_of("living", number, books::write("living", number)?)
+    piece("living", number)
 }
 
 /// The page of a genre's song in a style (or a world) by its name, whether
-/// the genre draws that style or not.
+/// the genre draws that style or not. (A genre of one style is that style.)
 pub fn page_as(genre: &str, style: &str, number: u64) -> Result<String, String> {
     let known = GENRES.iter().find(|g| **g == genre);
-    let genre = known.ok_or_else(|| format!("no genre `{genre}`"))?;
+    let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
+    if genre == "living" && style == genre {
+        return books::write(genre, number);
+    }
     books::write_as(genre, style, number)
 }
 
@@ -341,7 +345,7 @@ pub fn page_as(genre: &str, style: &str, number: u64) -> Result<String, String> 
 pub fn styled(genre: &str, style: &str, number: u64) -> Result<Piece, String> {
     let known = GENRES.iter().find(|g| **g == genre);
     let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
-    piece_of(genre, number, books::write_as(genre, style, number)?)
+    piece_of(genre, number, page_as(genre, style, number)?)
 }
 
 /// What a page is, played.

@@ -202,10 +202,14 @@ const PRIMS: &[(&str, Prim)] = &[
     ("reword", reword),
     ("item-by-item", item_by_item),
     ("restruck", restruck),
+    ("fittest", super::grow::fittest),
     ("rewrite", |_, c, _, _| {
         c.fault(
             "(rewrite phrase edit...) changes a phrase from here on, and is a line of a section or of the song",
         )
+    }),
+    ("as-written", |_, c, _, _| {
+        c.fault("(rewrite phrase as-written) is the phrase as the page has it, and only that")
     }),
     ("until", |_, c, _, _| {
         c.fault(
@@ -519,7 +523,7 @@ fn handed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `what` as the last operand of the call `how` is waiting to be.
-fn given_last(how: &Node, what: Node) -> Node {
+pub(super) fn given_last(how: &Node, what: Node) -> Node {
     let mut all = match how.list() {
         Some(l) if how.head().is_some_and(|h| h != "vau") => l.to_vec(),
         _ => vec![how.clone()],
@@ -2760,20 +2764,38 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     };
     // (A phrase rewritten since is another take by the same words.)
     let base = format!("{node} at {force}");
-    let name: Rc<str> = match ev.song.versions.len() {
-        0 => base.as_str().into(),
-        n => format!("{base}, rewritten {n}").into(),
+    let named = match ev.song.versions.len() {
+        0 => base.clone(),
+        n => format!("{base}, rewritten {n}"),
     };
-    // (A tune is another in another key: drums are not.)
+    // (An operator's operand is another each time it is called: so the same
+    // words can be of other music, and are another take then.)
+    let mut stands = Vec::new();
+    stood_for(node, here, &mut stands);
     let w = &here.world;
-    let sung: Rc<str> = format!(
-        "{name} in {} {:?} {} {} {}",
-        w.key, w.mode, w.octave, w.shift, w.flip
-    )
-    .into();
-    if let Some(t) = ev.takes.get(&name).or_else(|| ev.takes.get(&sung)) {
-        return Ok(Source::Take(t.clone()));
-    }
+    let mut nth = 0;
+    let (name, sung) = loop {
+        let name: Rc<str> = match nth {
+            0 => named.as_str().into(),
+            n => format!("{named}, otherwise {n}").into(),
+        };
+        // (A tune is another in another key: drums are not.)
+        let sung: Rc<str> = format!(
+            "{name} in {} {:?} {} {} {}",
+            w.key, w.mode, w.octave, w.shift, w.flip
+        )
+        .into();
+        let known = [&name, &sung]
+            .into_iter()
+            .find_map(|n| Some((n, ev.takes.get(n)?)));
+        let Some((key, t)) = known else {
+            break (name, sung);
+        };
+        if (ev.meant.get(key)).is_none_or(|was| stand_alike(was, &stands)) {
+            return Ok(Source::Take(t.clone()));
+        }
+        nth += 1;
+    };
     let there = changed(here, |w| {
         (w.now, w.pass, w.heat, w.bars) = (Q::ZERO, 0, force, Q::bars(4));
         (w.loud, w.room, w.echo, w.dark) = (0.0, 0.0, 0.0, 0.0);
@@ -2812,6 +2834,7 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
         return node.fault("a take is of drums and notes");
     }
     let name = if tunes { sung } else { name };
+    ev.meant.insert(name.clone(), stands);
     // (The song was rewritten, but not this: it is the take there is. What
     // an edit left as it was stands somewhere else all the same.)
     let moved = !ev.song.versions.is_empty();
@@ -2829,6 +2852,34 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     });
     ev.takes.insert(name, t.clone());
     Ok(Source::Take(t))
+}
+
+/// What the words of `n` that are operands stand for here.
+fn stood_for(n: &Node, here: &Here, out: &mut Vec<(Rc<str>, Value)>) {
+    match &n.form {
+        Form::Word(w) => {
+            if let Some(v @ (Value::Code(_) | Value::Num(_) | Value::Text(_) | Value::Music(_))) =
+                here.names.get(w)
+            {
+                out.push((w.clone(), v));
+            }
+        }
+        Form::List(l) => l.iter().for_each(|x| stood_for(x, here, out)),
+        _ => {}
+    }
+}
+
+fn stand_alike(a: &[(Rc<str>, Value)], b: &[(Rc<str>, Value)]) -> bool {
+    let of = |v: &[(Rc<str>, Value)]| v.iter().map(|w| w.1.clone()).collect::<Vec<Value>>();
+    let same = |(a, b): (&Value, &Value)| match (a, b) {
+        (Value::Code(a), Value::Code(b)) => a.to_string() == b.to_string(),
+        (Value::Num(a), Value::Num(b)) => a == b,
+        (Value::Text(a), Value::Text(b)) => a == b,
+        (Value::Music(a), Value::Music(b)) => Rc::ptr_eq(a, b) || alike(a, b, true),
+        _ => false,
+    };
+    let (a, b) = (of(a), of(b));
+    a.len() == b.len() && a.iter().zip(&b).all(same)
 }
 
 /// Whether two musics are the same, `moved` wherever they were written.
@@ -3153,7 +3204,8 @@ fn mangle(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// back is the phrase from here to the end of the song (`become` is the other
 /// way to change: a call in a loop, which the loop forgets as it ends). An edit is a call waiting for its last
 /// operand, `(lifted 2)`; or a phrase that is one; or several, `(then ...)`:
-/// so a song may rewrite the way it rewrites itself.
+/// so a song may rewrite the way it rewrites itself. `as-written` among them
+/// is the phrase as the page has it.
 pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>> {
     let Some([_, name, edits @ ..]) = line.list() else {
         return line.fault("(rewrite phrase edit...)");
@@ -3170,8 +3222,17 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     for e in edits {
         edits_in(e, here, 0, &mut all)?;
     }
+    let first = super::eval::version_of(&old.0.at)
+        .filter(|v| (ev.song.versions.get(*v)).is_some_and(|v| v.phrase == word))
+        .and_then(|v| ev.firsts.get(&v).cloned())
+        .unwrap_or_else(|| old.0.clone());
     let mut now = old.0.clone();
     for edit in &all {
+        // (Home, wherever it has been since.)
+        if edit.word() == Some("as-written") {
+            now = first.clone();
+            continue;
+        }
         // (Quoted: it is handed over as it is written.)
         let quoted = Node {
             at: line.at.clone(),
@@ -3200,6 +3261,7 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();
+    ev.firsts.insert(nth, first);
     let (now, text) = ev.version(&now)?;
     let wrote = now.to_string();
     let place = |at: &At| (at.line, at.col);
@@ -3238,7 +3300,7 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
 }
 
 /// The edits an expression names, in order.
-fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
+pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
     if deep > 16 || out.len() > 64 {
         return e.fault("a rule of rules without end");
     }
@@ -3256,7 +3318,7 @@ fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
     Ok(())
 }
 
-fn size(n: &Node) -> u64 {
+pub(super) fn size(n: &Node) -> u64 {
     1 + n.list().map_or(0, |l| l.iter().map(size).sum())
 }
 
