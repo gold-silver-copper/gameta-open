@@ -415,7 +415,7 @@ fn what_the_engine_cannot_play_is_refused_on_the_page() {
     }
     // An instrument bends as far as it can, and is refused by name beyond.
     for (who, far) in [
-        ("horn", 2),
+        ("horn", 2_i32),
         ("flute", 2),
         ("vibes", 12),
         ("choir", 12),
