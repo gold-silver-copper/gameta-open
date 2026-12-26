@@ -116,7 +116,7 @@
         '(section 8 open ,(warmish 0.46) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (breath 1))
         '(section 8 open ,(warmish 0.69) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (clap (loop claps)) (hats (loop hat-line)) (breath 1)))
       (rewrite reply (answering theme))
-      ,@(maybe climb)
+      ; (No build before the first: the 808 is there within twenty seconds.)
       drop
       ,@(pick
         ; (The hook at once, its ends changed in the air, and all of it far off.)
