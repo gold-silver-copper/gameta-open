@@ -110,10 +110,10 @@
 (op thall-moves (sung way turn end-of-it trip solo) here
   (let start (+ 1 (mod turn 3)))
   (let one-sung (thall-after sung end-of-it))
-  (let one-is (place-for one-sung start '(ways ,way) 3))
+  (let one-is (place-for one-sung start '(ways ,way)))
   (let way-one (nth one-is 2))
   (let two-sung (thall-after sung trip))
-  (let two-is (place-for two-sung start '(ways ,way ,way-one) 3))
+  (let two-is (place-for two-sung start '(ways ,way ,way-one)))
   (let way-two (nth two-is 2))
   '(moves ,end-of-it ,(nth one-is 1) ,trip ,(nth two-is 1)
      ,(if solo (steps-for-solo way start '(ways ,way ,way-one ,way-two)) 1)
@@ -129,27 +129,32 @@
 (op way-from (sung turn) here (eval '(in-four (harmonised ,sung ,turn 0)) here))
 ; From where to look for chords under a tune that are none of these, and what is
 ; found there: `(place 4 (chords ..))`. The three places are looked from one at a
-; time, since the first mostly does; where none does, all three are gone through
-; again and less is asked, and where those find what has been, all six.
-(op place-for (sung start but-not tries) here
-  (if (< tries 1) (place-among sung start but-not) (place-or-next sung start but-not tries (way-from sung (* 2 start)))))
-(op place-or-next (sung start but-not tries found) here
-  (if (turned-down found but-not 4) (place-for sung (+ 1 (mod start 3)) but-not (- tries 1)) '(place ,(* 2 start) ,found)))
-(op place-among (sung start but-not) here
-  (let three (ways-under sung))
-  (let found (turn-for three start but-not 9 0))
-  (let from-where (if (turned-down (nth three found) but-not 0) (turn-for (first-ways sung) start but-not 18 0) (* 2 found)))
-  '(place ,from-where ,(way-from sung from-where)))
+; time, since the first mostly does. Where none does, less is asked of what was
+; `seen`, twice round; and where that is all chords that have been, all six
+; places are looked from.
+(op place-for (sung start but-not) here (place-next sung start but-not 1 '(seen)))
+(op place-next (sung start but-not k seen) here
+  (if (< 3 k) (place-again sung start but-not seen)
+    (place-or-next sung start but-not k seen (way-from sung (* 2 (round-from start k 3))))))
+(op place-or-next (sung start but-not k seen found) here
+  (if (turned-down found but-not 4) (place-next sung start but-not (+ k 1) '(seen ,@seen ,found)) '(place ,(* 2 (round-from start k 3)) ,found)))
+(op place-again (sung start but-not seen) here
+  (let k (turn-for seen 1 but-not 6 0))
+  (if (turned-down (nth seen k) but-not 0) (place-of-six sung start but-not (first-ways sung)) '(place ,(* 2 (round-from start k 3)) ,(nth seen k))))
+(op place-of-six (sung start but-not six) here
+  (let k (turn-for six start but-not 18 0))
+  '(place ,k ,(nth six k)))
+; The `k`-th of `many` places, going round from `start`.
+(op round-from (start k many) here (+ 1 (mod (+ start k -2) many)))
 ; The same for a song's first chords, which have its home among them: which of
 ; `many` places (3, or all 6), and what is found there.
-(op first-place (sung start many tries) here
-  (if (< tries 1) (first-among sung start many) (first-or-next sung start many tries (way-from sung (* (/ 6 many) start)))))
-(op first-or-next (sung start many tries found) here
-  (if (+ (turned-down found '(ways) 4) (- 1 (stands-home found))) (first-place sung (+ 1 (mod start many)) many (- tries 1)) '(place ,start ,found)))
-(op first-among (sung start many) here
-  (let all-ways (if (= many 3) (ways-under sung) (first-ways sung)))
-  (let found (turn-for all-ways start '(ways) (* 3 many) 1))
-  '(place ,found ,(nth all-ways found)))
+(op first-place (sung start many) here (first-next sung start many 1 '(seen)))
+(op first-next (sung start many k seen) here
+  (if (< many k) (first-again start many seen (turn-for seen 1 '(ways) (* 2 many) 1))
+    (first-or-next sung start many k seen (way-from sung (* (/ 6 many) (round-from start k many))))))
+(op first-or-next (sung start many k seen found) here
+  (if (+ (turned-down found '(ways) 4) (- 1 (stands-home found))) (first-next sung start many (+ k 1) '(seen ,@seen ,found)) '(place ,(round-from start k many) ,found)))
+(op first-again (start many seen k) here '(place ,(round-from start k many) ,(nth seen k)))
 ; The song's first chords have its home among them: where the tune finds none,
 ; they set out from it.
 (op homed (way) here

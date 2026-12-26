@@ -94,7 +94,7 @@
   (let meter (pick 1 1 1 1 7/8))
   (let hush-long (pick 4 8 8))
   (let motif-is (core-tune))
-  (let first-is (first-place motif-is (between 1 6) 6 6))
+  (let first-is (first-place motif-is (between 1 6) 6))
   (let turn (eval (nth first-is 1) here))
   (let way (homed (nth first-is 2)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
