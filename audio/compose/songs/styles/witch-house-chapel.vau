@@ -74,7 +74,7 @@
       ,(a-world)
       (players
         (drums ,(pick 'tr808 'kit 'tr909) (level ,(between 7 9)) (skins ,(between -7 -4) -6 -7 -6) (room ,(between -16 -11)))
-        (clap ,(pick 'tr808 'tr909) (level ,(between 11 13)) (skins 0 ,(between -8 -5) 0 0) (wide 1.6) (room ,(between -5 -1)))
+        (clap low-clap (level ,(between 9 11)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
         (low808 808-screw (level ,(between 4 6)))
         (growl ,(pick '808-blown '808-zay '808-spinz) (level ,(between 2 4)) (cut 90) (room -24))
         (lead ,(if real-ones (hire 'dark-choir 'choir-pads) (hire 'pipe-pad 'saw-lead 'cello 'dark-pads 'horn 'square-lead 'tonewheels)) (level ,(between -1 1)) (pump 0.3 0.35) (cut 170) (room ,(between -5 -1)) (echo ,(between -20 -14)))

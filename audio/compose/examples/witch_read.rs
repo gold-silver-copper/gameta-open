@@ -70,6 +70,17 @@ fn main() {
             .iter()
             .find(|b| b.what == Sound::Kick)
             .map_or(-1.0, |b| b.at * 240.0 / p.score.chart.bpm.get());
+        if let Some(m) = p
+            .page
+            .split("(phrase motif ")
+            .nth(1)
+            .and_then(|m| m.split("(phrase ").next())
+        {
+            println!(
+                "MOTIF {}",
+                m.split_whitespace().collect::<Vec<_>>().join(" ")
+            );
+        }
         println!("FIRSTKICK {first_kick:.1}");
         println!("FORM {}", form.join(" "));
         if k as u64 >= full {

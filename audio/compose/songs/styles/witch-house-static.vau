@@ -86,8 +86,8 @@
       (players
         (deck tape-deck (level ,(between 0 2)) (pump 0.5 0.3) (room ,(between -12 -8)))
         (drums ,(pick 'tr909 'tr808 'tight-kit) (level ,(between 7 9)) (skins ,(between -6 -3) ,(between -8 -5) -6 -7) (room ,(between -22 -16)))
-        (clap ,(pick 'tr808 'tr909) (level ,(between 10 12)) (skins 0 ,(between -7 -4) 0 0) (wide 1.6) (room ,(between -8 -4)))
-        (hats ,(pick 'tr808 'tr909 'tight-kit) (level ,(between 7 9)) (skins 0 0 0 ,(between -8 -4)) (pan 0.08) (room -16))
+        (clap low-clap (level ,(between 8 10)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
+        (hats dull-hat (level ,(between 10 12)) (skins 0 0 0 ,(between -4 0)) (pan 0.08) (room -16))
         (low808 808-blown (level ,(between 3 5)))
         (growl ,(pick '808-zay '808-spinz '808-screw) (level ,(between 2 4)) (cut 90) (room -24))
         (lead ,(hire 'saw-lead 'square-lead 'saw-lead 'square-lead 'tonewheels 'lead-guitar) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
