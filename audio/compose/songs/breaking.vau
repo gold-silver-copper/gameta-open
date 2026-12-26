@@ -31,7 +31,7 @@
 (op strokes-from (b k) here
   (if (< (count b) k) 0 (+ (struck-there (nth b k)) (strokes-from b (+ k 1)))))
 (op as-long-as (one n) here
-  (item-by-item (vau (x k all) there (if (= k all) n x)) one))
+  (item-by-item (vau (x k all) there (if (= k all) '(several ,n) x)) one))
 (op long-from (b k) here (if (< (count b) k) 0 (+ (long-of (nth b k)) (long-from b (+ k 1)))))
 (op begins-at (b k) here (- 16 (long-from b k)))
 ; So many sixteenths of it from its k-th stroke on, holes that touch made one.
@@ -117,7 +117,7 @@
 (op let-go (b i) here
   (item-by-item (vau (one k all) there
     (if (< k i) one (if (= k i) '(rung ,(steps-up one) ,(long-from b i)) '(none)))) b))
-(op steps-up (one) here (if (is (called one) 'hit) 0 (nth one 1)))
+(op steps-up (one) here (if (is (called one) 'hit) 0 (eval (nth one 1) here)))
 ; One last blow, and nothing after it.
 (op ended (m) here
   (item-by-item (vau (b k all) there (if (= k all) '(bar ,(nth b 1) (rung 0 16)) b)) (source m here)))
@@ -139,7 +139,7 @@
 (op up-the-neck (by m) here
   (item-by-item (vau (b k all) there
     (item-by-item (vau (one i n) there
-      (if (= i 1) one (if (struck-there one) '(,(if (is (called one) 'hit) 'up (called one)) ,(+ by (eval (steps-up one) there)) ,(long-of one)) one))) b))
+      (if (= i 1) one (if (struck-there one) '(,(if (is (called one) 'hit) 'up (called one)) ,(+ by (steps-up one)) ,(long-of one)) one))) b))
     (source m here)))
 ; ---- The hands ----
 ; They keep the clock: only what they keep it on is another.
