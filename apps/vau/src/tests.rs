@@ -1126,7 +1126,8 @@ fn style_lookup_matches_compose_and_caches_next_lookahead() {
 
 #[test]
 fn silent_players_read_zero_while_active_players_move_across_every_genre() {
-    use compose::pattern::score::Part;
+    use compose::pattern::score::{Part, Voiced};
+    use synth::instruments::node::Bars;
 
     struct Measured {
         piece: compose::vau::Piece,
@@ -1322,6 +1323,21 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
     }
 
     const TAIL_SECS: f64 = 4.5;
+    // A bell or a gong that no damper stops rings on after its stroke: it is
+    // past its tail this long after (and must die away all the while).
+    const RINGS_SECS: f64 = 30.0;
+    let tail_of = |piece: &compose::vau::Piece, slots: &[Option<u16>], slot: usize| {
+        let mut parts = piece.score.parts().iter().enumerate();
+        let rings = parts.any(|(pi, (_, part))| {
+            let Part::Voiced { voice, .. } = part else {
+                return false;
+            };
+            slots.get(pi).copied().flatten() == Some(slot as u16)
+                && (voice.any().downcast_ref::<Voiced<Bars>>())
+                    .is_some_and(|v| !v.recipe.preset.body.stops())
+        });
+        if rings { RINGS_SECS } else { TAIL_SECS }
+    };
     let mut checked_genres = 0usize;
     let mut played_earlier_checks = 0usize;
     let mut pictured_voiced: Option<BarCase> = None;
@@ -1360,7 +1376,8 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                         active.push(k);
                     } else if !lit_around {
                         let last = last_end_bar(&piece, &slots, k, b + 1.2, page.meter);
-                        if last.is_none_or(|end| (b - end) * bar_secs >= TAIL_SECS) {
+                        if last.is_none_or(|end| (b - end) * bar_secs >= tail_of(&piece, &slots, k))
+                        {
                             if last.is_some() {
                                 had_played_earlier = true;
                                 if has_voiced_opening(&piece, &slots, k, page.meter) {
@@ -1465,7 +1482,7 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
             {
                 let dt_later = (bar + 1.0 - end) * bar_secs;
                 assert!(
-                    p1 <= p0 + 1e-4 && (dt_later < TAIL_SECS || p1 < 0.005),
+                    p1 <= p0 + 1e-4 && (dt_later < tail_of(&m.piece, &m.slots, k) || p1 < 0.005),
                     "{genre} {} @ bar {bar}: player {} ({:?}) tail failed to decay: p({bar})={p0:.5} -> p({})={p1:.5}, last={last:?}",
                     tune.number,
                     k,
@@ -1970,7 +1987,7 @@ fn metered_captions_map_on_offsets_in_three_four() {
     );
     let meter = real_page.meter;
     let keep = |t: f64| t.floor() * meter + (t - t.floor()).min(meter);
-    let mut checked = 0usize;
+    let (mut checked, mut rewritten) = (0usize, 0usize);
     for s in &real_piece.steps {
         let Ok(said) = compose::vau::read::read("step", &s.said) else {
             continue;
@@ -1995,9 +2012,18 @@ fn metered_captions_map_on_offsets_in_three_four() {
         }
         let want_from = from_m / meter;
         let want_to = to_m / meter;
+        // (One in what a phrase became is told where the phrase stands.)
+        let (line, col) = match s.version {
+            Some(v) => {
+                rewritten += 1;
+                let v = &real_piece.versions[v as usize];
+                (v.line, v.col)
+            }
+            None => (s.line, s.col),
+        };
         let start = Pos {
-            line: s.line.saturating_sub(1),
-            col: s.col.saturating_sub(1),
+            line: line.saturating_sub(1),
+            col: col.saturating_sub(1),
         };
         assert!(
             real_page.captions.iter().any(|c| {
@@ -2013,6 +2039,10 @@ fn metered_captions_map_on_offsets_in_three_four() {
     assert!(
         checked > 0,
         "breakcore {number} must exercise metered (on ..) captions"
+    );
+    assert!(
+        real_piece.versions.is_empty() || rewritten > 0,
+        "breakcore {number}: no cut in what a phrase became"
     );
 }
 
@@ -2341,12 +2371,38 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
             !page.chords.is_empty(),
             "{genre} {seed} must publish chords for large()"
         );
-        let p = paint_at(&page, (page.bars * 0.45).max(2.0));
-        let (_, _, min_y, max_y, _) = bounds_and_alpha(&p);
+        let bar = (page.bars * 0.45).max(2.0);
+        let tall = |page: &Arc<Page>| {
+            let (_, _, min_y, max_y, _) = bounds_and_alpha(&paint_at(page, bar));
+            (max_y - min_y).max(0.0)
+        };
+        // (On a page that rewrites itself it stands behind the scene alone,
+        // under the phrases kept at the top: large for the room there is.)
+        let mut v = View::new(Selection::Any, page.clone());
+        v.bar = bar;
+        v.listen(0.0);
+        drawn(&mut v, [cols, rows]);
+        let room = f32::from(v.body.height - v.pinned_height()) * 22.0;
+        let least = if page.phrases.is_empty() {
+            120.0
+        } else {
+            0.2 * room
+        };
+        let span = tall(&page);
+        println!("{genre} {seed}: a chord {span:.0} px tall in a scene of {room:.0}");
         assert!(
-            max_y - min_y > 120.0,
-            "{genre} {seed}: expected huge chord backdrop in under(), got span {:.1}px",
-            max_y - min_y
+            span > least,
+            "{genre} {seed}: expected huge chord backdrop in under(), got span {span:.1}px of {room:.0}"
+        );
+        // And it is the chord that is so tall: without one nothing is.
+        let silent = Arc::new(Page {
+            chords: Vec::new(),
+            ..Page::clone(&page)
+        });
+        assert!(
+            tall(&silent) < 0.5 * span,
+            "{genre} {seed}: {}",
+            tall(&silent)
         );
     }
 }
