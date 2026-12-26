@@ -7,7 +7,7 @@
 //!   read_song file PATH...
 
 use compose::pattern::form::Line;
-use compose::pattern::score::{Kit, Part, Score, Wobble};
+use compose::pattern::score::{Part, Score, Voiced, Wobble};
 use compose::vau::facts;
 use compose::vau::ground::{self, Chord};
 use compose::vau::music::{Event, Music, What};
@@ -676,35 +676,64 @@ fn print_song_report(
         .collect();
     println!("PLAYERS: {}", players_str.join(", "));
     let mut wobbles: BTreeMap<String, &Wobble> = BTreeMap::new();
-    let mut kits: BTreeMap<String, &Kit> = BTreeMap::new();
+    let mut kits: BTreeMap<String, &Voiced<synth::instruments::node::Kit>> = BTreeMap::new();
+    let mut played_pitches: BTreeMap<String, Vec<(f64, i32)>> = BTreeMap::new();
     if let Some(sc) = score {
         let mut wdesc: Vec<String> = Vec::new();
         let mut kdesc: Vec<String> = Vec::new();
         for (name, part) in sc.parts() {
+            let key = name.split_whitespace().next().unwrap_or(name).to_owned();
             match part {
                 Part::Wobble(w) => {
                     wdesc.push(format!("{name}({:?})", w.preset));
-                    let key = name.split_whitespace().next().unwrap_or(name).to_owned();
                     wobbles.entry(key).or_insert(w);
                 }
-                Part::Kit(k) => {
-                    use synth::instruments::node::Drum;
-                    let (mut kk, mut ks, mut kg, mut kh, mut ko) = (0usize, 0, 0, 0, 0);
-                    for n in &k.notes {
-                        match n.v.drum {
-                            Drum::Kick => kk += 1,
-                            Drum::Snare | Drum::Clap => ks += 1,
-                            Drum::Ghost => kg += 1,
-                            Drum::Hat => kh += 1,
-                            _ => ko += 1,
+                Part::Pads(pads) => {
+                    let v = played_pitches.entry(key).or_default();
+                    for n in &pads.notes {
+                        v.push((n.at.to_f64(), n.v.pitch.get()));
+                    }
+                }
+                Part::Guitars(g) => {
+                    let v = played_pitches.entry(key).or_default();
+                    for n in &g.notes {
+                        v.push((n.at.to_f64(), n.v.pitch.get()));
+                    }
+                }
+                Part::Voiced { voice, .. } => {
+                    if let Some(vk) = voice
+                        .any()
+                        .downcast_ref::<Voiced<synth::instruments::node::Kit>>()
+                    {
+                        use synth::instruments::node::Drum;
+                        let (mut kk, mut ks, mut kg, mut kh, mut ko) = (0usize, 0, 0, 0, 0);
+                        for n in &vk.notes {
+                            match n.v.hit.drum {
+                                Drum::Kick => kk += 1,
+                                Drum::Snare | Drum::Clap => ks += 1,
+                                Drum::Ghost => kg += 1,
+                                Drum::Hat => kh += 1,
+                                _ => ko += 1,
+                            }
+                        }
+                        kdesc.push(format!("{name}(K={kk} S={ks} g={kg} h={kh} o={ko})"));
+                        kits.entry(key).or_insert(vk);
+                    } else {
+                        let dbg = format!("{voice:?}");
+                        let mut extracted = parse_voiced_pitches(&dbg);
+                        if !extracted.is_empty() {
+                            played_pitches
+                                .entry(key)
+                                .or_default()
+                                .append(&mut extracted);
                         }
                     }
-                    kdesc.push(format!("{name}(K={kk} S={ks} g={kg} h={kh} o={ko})"));
-                    let key = name.split_whitespace().next().unwrap_or(name).to_owned();
-                    kits.entry(key).or_insert(k);
                 }
                 _ => {}
             }
+        }
+        for v in played_pitches.values_mut() {
+            v.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         }
         if !wdesc.is_empty() {
             println!("WOBBLES: {}", wdesc.join(", "));
@@ -1122,7 +1151,7 @@ fn print_song_report(
                     let idx_f = pos16.round();
                     let off_grid = (pos16 - idx_f).abs() > 0.12;
                     let idx = idx_f.clamp(0.0, (slots.saturating_sub(1)) as f64) as usize;
-                    let ch = match n.v.drum {
+                    let ch = match n.v.hit.drum {
                         Drum::Kick => {
                             ks += 1;
                             'K'
@@ -1192,6 +1221,37 @@ fn print_song_report(
                     player_lines.push(format!(
                         "    played   |{gstr}| (K{ks} S{ss} g{gs} h{hs} o{os}){ex}"
                     ));
+                }
+            }
+            if let Some(pp) = played_pitches.get(pname) {
+                let mut grouped: Vec<(f64, Vec<i32>)> = Vec::new();
+                for &(at, midi) in pp {
+                    if at < b_start - 1e-6 || at >= b_end - 1e-6 {
+                        continue;
+                    }
+                    if let Some(last) = grouped.last_mut()
+                        && (at - last.0).abs() < 1e-3
+                    {
+                        last.1.push(midi);
+                    } else {
+                        grouped.push((at, vec![midi]));
+                    }
+                }
+                // Only emit voiced line when played notes exist (captures voice-led chords!)
+                if !grouped.is_empty() {
+                    let mut vstrs: Vec<String> = Vec::new();
+                    for (at, mut ms) in grouped {
+                        ms.sort_unstable();
+                        ms.dedup();
+                        let ptxt = if ms.len() == 1 {
+                            midi_name(ms[0])
+                        } else {
+                            let names: Vec<String> = ms.into_iter().map(midi_name).collect();
+                            format!("{{{}}}", names.join(","))
+                        };
+                        vstrs.push(format!("{}:{ptxt}", fmt_beat((at - b_start) * 4.0)));
+                    }
+                    player_lines.push(format!("    v:{pname:<6} {}", vstrs.join(" ")));
                 }
             }
         }
@@ -1272,4 +1332,40 @@ fn print_song_report(
         tail_silence * secs_per_q,
         versions.len()
     );
+}
+
+fn parse_voiced_pitches(dbg: &str) -> Vec<(f64, i32)> {
+    let mut out = Vec::new();
+    let mut rest = dbg;
+    while let Some(pos) = rest.find("Placed { at: Q { n: ") {
+        let chunk = &rest[pos + "Placed { at: Q { n: ".len()..];
+        let Some(c1) = chunk.find(", d: ") else {
+            break;
+        };
+        let n_str = chunk[..c1].trim();
+        let after_d = &chunk[c1 + ", d: ".len()..];
+        let Some(c2) = after_d.find(" }") else {
+            break;
+        };
+        let d_str = after_d[..c2].trim();
+        let tail = &after_d[c2 + 2..];
+        let next_placed = tail.find("Placed { at: Q { n: ").unwrap_or(tail.len());
+        let entry = &tail[..next_placed];
+        if let (Ok(n), Ok(d)) = (n_str.parse::<f64>(), d_str.parse::<f64>())
+            && d != 0.0
+            && let Some(ppos) = entry.find("pitch: ")
+        {
+            let pslice = &entry[ppos + "pitch: ".len()..];
+            let pend = pslice
+                .find(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
+                .unwrap_or(pslice.len());
+            if let Ok(pf) = pslice[..pend].parse::<f64>()
+                && (0.0..=127.0).contains(&pf)
+            {
+                out.push((n / d, pf.round() as i32));
+            }
+        }
+        rest = &tail[next_placed..];
+    }
+    out
 }
