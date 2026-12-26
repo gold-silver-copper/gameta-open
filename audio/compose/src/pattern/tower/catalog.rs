@@ -21,7 +21,7 @@ use synth::instruments::{
     node::{
         self,
         Drum::{self, *},
-        band, bowed, guitar, kit, pad, struck, sung, tines, wobble,
+        band, cello, eight, guitar, kit, pad, struck, sung, tines, wobble,
     },
 };
 
@@ -111,7 +111,7 @@ const SPARK: PartSpec = PartSpec {
 const MACHINE: Palette = Palette {
     name: "machine",
     drums: &[Kit(kit::TR808), Kit(kit::TR909)],
-    bass: &[Tone(band::SUB_808), Tone(band::REESE), Acid],
+    bass: &[Eight(eight::PLAIN), Tone(band::REESE), Acid],
     chords: &[Grand, Tines(&tines::EPIANO), Tines(&tines::CLEAN_KEYS)],
     lead: &[Pluck, SawLead, Tone(band::SAW_LEAD), Violin],
     pad: &[
@@ -177,8 +177,8 @@ const KEYS_AND_STRINGS: Palette = Palette {
     name: "keys and strings",
     drums: &[Kit(kit::STAGE), Kit(kit::TIGHT)],
     bass: &[Upright, Tone(band::PICKED_BASS), Cello],
-    chords: &[Tone(band::HARPSICHORD), Grand, Pipes],
-    lead: &[Violin, Viola, Lute(struck::OUD), Tone(band::HARPSICHORD)],
+    chords: &[Harpsichord, Grand, Pipes],
+    lead: &[Violin, Viola, Lute(struck::OUD), Harpsichord],
     pad: &[PipePad, Choir(&sung::CHOIR_PADS), Cloud(&pad::WARM)],
     colour: &[
         Bars(&struck::GLOCKENSPIEL),
@@ -192,8 +192,8 @@ const COURT_PALETTE: Palette = Palette {
     name: "baroque court",
     drums: &[Kit(kit::STAGE)],
     bass: &[Cello, Upright, Tone(band::PICKED_BASS)],
-    chords: &[Tone(band::HARPSICHORD), Grand, Pipes],
-    lead: &[Violin, Viola, Tone(band::HARPSICHORD), Lute(struck::OUD)],
+    chords: &[Harpsichord, Grand, Pipes],
+    lead: &[Violin, Viola, Harpsichord, Lute(struck::OUD)],
     pad: &[PipePad, Choir(&sung::CHOIR_PADS), Cloud(&pad::WARM)],
     colour: &[Viola, Violin, Lute(struck::OUD), Lute(struck::KANUN)],
 };
@@ -291,7 +291,7 @@ pub(super) const ATLANTA: Pocket = Pocket {
     groove: TRAP_GROOVE_ATL,
     strikes: [0x1441, 0x3041],
     drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_SPINZ)],
+    bass: &[Eight(eight::SPINZ)],
 };
 pub(super) const DRILL: Pocket = Pocket {
     tempo: (138.0, 146.0),
@@ -299,7 +299,7 @@ pub(super) const DRILL: Pocket = Pocket {
     groove: TRAP_GROOVE_DRILL,
     strikes: [0x0821, 0x2881],
     drums: &[Kit(kit::TR909)],
-    bass: &[Tone(band::EIGHT_GLIDE)],
+    bass: &[Eight(eight::GLIDE)],
 };
 pub(super) const MEMPHIS: Pocket = Pocket {
     tempo: (122.0, 134.0),
@@ -307,7 +307,7 @@ pub(super) const MEMPHIS: Pocket = Pocket {
     groove: TRAP_GROOVE_DARK,
     strikes: [0x0909, 0x4909],
     drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_ZAY)],
+    bass: &[Eight(eight::ZAY)],
 };
 pub(super) const RAGE: Pocket = Pocket {
     tempo: (144.0, 158.0),
@@ -315,7 +315,7 @@ pub(super) const RAGE: Pocket = Pocket {
     groove: TRAP_GROOVE_BOUNCE,
     strikes: [0x2341, 0x4949],
     drums: &[Kit(kit::TR909)],
-    bass: &[Tone(band::EIGHT_BLOWN)],
+    bass: &[Eight(eight::BLOWN)],
 };
 pub(super) const HOUSTON: Pocket = Pocket {
     tempo: (108.0, 120.0),
@@ -323,7 +323,7 @@ pub(super) const HOUSTON: Pocket = Pocket {
     groove: TRAP_GROOVE_SLOW,
     strikes: [0x0001, 0x0101],
     drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_SCREW)],
+    bass: &[Eight(eight::SCREW)],
 };
 
 pub const TRAP: GenreSpec = GenreSpec {
@@ -428,11 +428,11 @@ pub const TRAP: GenreSpec = GenreSpec {
         loudness_lu: 1.6,
         palette: Palette {
             bass: &[
-                Tone(band::EIGHT_SPINZ),
-                Tone(band::EIGHT_GLIDE),
-                Tone(band::EIGHT_ZAY),
-                Tone(band::EIGHT_BLOWN),
-                Tone(band::EIGHT_SCREW),
+                Eight(eight::SPINZ),
+                Eight(eight::GLIDE),
+                Eight(eight::ZAY),
+                Eight(eight::BLOWN),
+                Eight(eight::SCREW),
             ],
             ..MACHINE
         },
@@ -842,8 +842,8 @@ fn bells() -> Band {
             ListedPlayer {
                 role: Bass,
                 name: "808",
-                recipe: node::Band::new(band::SUB_808),
-                pitch: Some(node::Band::PITCH),
+                recipe: node::Eights::new(eight::PLAIN),
+                pitch: Some(node::Eights::PITCH),
             },
             Strip::plain(Track {
                 level: -3.0,
@@ -919,7 +919,12 @@ fn chamber() -> Band {
             }),
         )
         .seat(
-            keys(Chords, "plucked keys", band::HARPSICHORD),
+            ListedPlayer {
+                role: Chords,
+                name: "plucked keys",
+                recipe: node::Harpsichord::new(),
+                pitch: Some(node::Harpsichord::PITCH),
+            },
             Strip::plain(Track {
                 level: -6.5,
                 room: Some(-12.0),
@@ -942,8 +947,8 @@ fn chamber() -> Band {
             ListedPlayer {
                 role: Colour,
                 name: "viola",
-                recipe: node::Strings::new(bowed::VIOLA),
-                pitch: Some(node::Strings::PITCH),
+                recipe: node::Cello::new(cello::VIOLA),
+                pitch: Some(node::Cello::PITCH),
             },
             Strip::plain(Track {
                 level: -7.5,
@@ -957,8 +962,8 @@ fn court() -> Band {
         ListedPlayer {
             role: Lead,
             name: "violin",
-            recipe: node::Strings::new(bowed::VIOLIN),
-            pitch: Some(node::Strings::PITCH),
+            recipe: node::Cello::new(cello::VIOLIN),
+            pitch: Some(node::Cello::PITCH),
         },
         Strip::plain(Track {
             level: -5.0,
@@ -1108,7 +1113,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         loudness_lu: 2.5,
         palette: Palette {
             name: "keep",
-            chords: &[Tone(band::HARPSICHORD), Wheels, Lute(struck::OUD), Pipes],
+            chords: &[Harpsichord, Wheels, Lute(struck::OUD), Pipes],
             lead: &[Tone(band::SQUARE_LEAD), Viola, Pluck, Violin],
             ..KEYS_AND_STRINGS
         },
