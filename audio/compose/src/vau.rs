@@ -28,6 +28,7 @@ pub mod play;
 mod prims;
 pub mod read;
 pub mod recoil;
+mod seam;
 pub mod tape;
 pub mod tether;
 mod tunes;
@@ -304,6 +305,8 @@ pub struct Piece {
     pub versions: Vec<Version>,
     /// What is struck and sung, in time.
     pub beats: Vec<Beat>,
+    /// The chords the band stands on, in time.
+    pub chords: Vec<ground::Chord>,
 }
 
 /// The page of a genre's song by its number.
@@ -358,6 +361,12 @@ fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, Str
         told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
     let (versions, now) = in_time(std::mem::take(&mut song.versions));
     let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
+    let chords = (song.music.events.iter())
+        .filter_map(|e| match e.what {
+            music::What::Stands(chord) => Some(ground::Chord { at: e.at, ..chord }),
+            _ => None,
+        })
+        .collect();
     let beats = sounds(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
     let mut lit = Vec::new();
     let mut steps = Vec::new();
@@ -400,6 +409,7 @@ fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, Str
         steps,
         versions,
         beats,
+        chords,
     })
 }
 
