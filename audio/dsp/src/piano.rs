@@ -95,19 +95,24 @@ const SHARED: f32 = 0.3;
 /// C#5, G6), by the note: weight (kg), the felt's stiffness (N m^-p) and its
 /// power, and how fast all of a note's strings give under a push (m/s a N,
 /// one over twice their impedance).
-const HEADS: [(f32, f32); 5] = [
+const HEADS: [(f32, f32); 6] = [
     (27.0, 0.012),
     (36.0, 0.0102),
     (53.0, 0.009),
     (73.0, 0.0079),
     (91.0, 0.006_77),
+    (108.0, 0.0055),
 ];
-const FELTS: [(f32, f32); 5] = [
+/// (The top's felts are harder than the table's, fitted: a soft stroke up
+/// there still speaks.)
+const FELTS: [(f32, f32); 7] = [
     (27.0, 4.0e8),
     (36.0, 2.0e9),
     (53.0, 1.0e9),
-    (73.0, 2.8e10),
-    (91.0, 2.3e11),
+    (73.0, 3.5e10),
+    (91.0, 6.0e11),
+    (96.0, 1.5e12),
+    (108.0, 5.0e12),
 ];
 const POWERS: [(f32, f32); 5] = [
     (27.0, 2.4),
@@ -141,7 +146,7 @@ const HUSHED: f32 = 0.03;
 /// its damper takes the note.
 const STACCATO: (f32, f32) = (0.09, 0.6);
 /// Under this a note is over and its strings are free.
-const STILL: f32 = 2e-5;
+const STILL: f32 = 1e-4;
 /// The soundboard's modes: Hz, ring (seconds: broad, a Q of 4 low down
 /// to 10 up where they crowd), and how strongly each is heard; the right
 /// side's are this much higher.
@@ -238,11 +243,22 @@ const FELTED: f32 = 0.22;
 const DIRECT: (f32, f32) = (0.55, 5500.0);
 /// How far the bass is to the left and the top to the right (-1..1).
 const WIDTH: f32 = 0.3;
+/// How loud each register is voiced.
+const VOICED: [(f32, f32); 8] = [
+    (24.0, 3.85),
+    (36.0, 2.0),
+    (48.0, 1.18),
+    (60.0, 1.0),
+    (72.0, 0.85),
+    (84.0, 1.2),
+    (96.0, 2.2),
+    (108.0, 3.5),
+];
 /// The key's knock on the keybed: how loud played hardest, its corner
 /// (Hz), how fast it dies (seconds).
-const THUMP: (f32, f32, f32) = (0.3, 220.0, 0.012);
+const THUMP: (f32, f32, f32) = (1.2, 220.0, 0.012);
 /// The whole instrument's loudness.
-const GAIN: f32 = 0.35;
+const GAIN: f32 = 0.062;
 
 /// What a key asked of [`Piano::play`] came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -690,7 +706,7 @@ impl Piano {
         let apart = blow.spread * (1.0 + 0.7 * blow.age.min(0.0));
         let spread = match one {
             true => 0.3,
-            false => 0.4 + 1.2 * own(id, 0, 11),
+            false => 0.3 + 0.8 * own(id, 0, 11),
         } * apart
             + WORN.1 * worn * own(id, 2, 11);
         let open = along(&RINGS, note) as f32;
@@ -1132,13 +1148,11 @@ fn bright(note: f32) -> f32 {
     0.86 + 0.1 * ((note - RANGE.0) / (RANGE.1 - RANGE.0)).clamp(0.0, 1.0)
 }
 
-/// How loud a note is voiced, for its place on the keys: as a voicer
-/// evens a grand, the short-lived top and the bass (whose strength is
-/// low, where it is heard least) brought up to the middle.
+/// How loud a note is voiced, for its place on the keys: as a voicer evens a
+/// grand, the short-lived top and the bass (whose strength is low, where it is
+/// heard least) brought up to the middle.
 fn voiced(note: f32) -> f32 {
-    let bass = ((60.0 - note) / 27.0).max(0.0);
-    let top = ((note - 72.0) / 24.0).max(0.0);
-    1.0 + 0.9 * bass * bass + 1.2 * top * top
+    along(&VOICED, note) as f32
 }
 crate::restore_fields!(Piano {
     rate,
