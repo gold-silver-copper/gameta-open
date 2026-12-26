@@ -1,139 +1,184 @@
-; Gaze: a wall of major chords picked as fast as a wrist goes, high up,
-; and one long line above it that takes its time. The drums blast under a
-; sky that hardly moves; the line is a few held notes, and which way it
-; drifts is the song's own.
-(op a-tempo () here (between 160 180))
+; Gaze: a curtain that opens a string at a time. The wall is one string at
+; first, the root of the chord, picked as fast as a wrist goes; each wave there
+; is one more, a fifth, an octave, a tenth, and later the same an octave up at
+; the other hand: `strings` is the list of them, and that is what is rewritten.
+; In a clearing it is one string again. Over it goes one long line that takes
+; its time; under it a crisp break that is cut a little more each time.
+(use "rewriting")
+(use "splicing")
+(use "tremolo")
+(op a-tempo () here (between 170 176))
 (op a-meter () here (pick 1 1 1 1 7/8))
-(op a-key () here '(key ,(pick 'e 'f# 'a 'd 'b 'g) ,(pick 'major 'lydian 'major 'major)))
-; Slow chords: four, two bars each, home first, home never last.
-(op gaze-way () here
-  (let a '(1 2 ,(pick 'seven 'major 'seven)))
-  (let b '(,(pick 4 6 5) 2))
-  (let c '(,(pick 6 2 4) 2))
-  (let d '(,(pick 5 4 2) 2 ,(pick 'seven 'major)))
-  (pick '(chords ,a ,b ,c ,d) '(chords ,b ,c ,d ,a) '(chords ,c ,d ,a ,b) '(chords ,d ,a ,b ,c)))
-; The long line: slow notes that hang while the chords go by under them. It
-; drifts one of four ways, eight bars each, by steps, and holds longer the
-; further it has got. `r` is where it rests.
-;   swell    each breath begins where the last one ended: it never comes down
-;   tide     out a little and back, then far out and back
-;   hanging  one high note said over moving chords, let go of at the end
-;   sinking  from the top, a breath lower each time, and a look up as it ends
-(op gaze-rhythms () here
-  '(rhythms (r 3 1 2 2) (r 2 2 3 1) (r 4 1 1 2) (r 2 2 2 2) (r 2 1 1 4) (r 3 1 1 3)))
-(op gaze-held () here '(rhythms (r 3 1 4) (r 2 2 4) (r 4 2 2) (r 6 1 1) (r 3 3 2) (r 1 2 5)))
-(op gaze-line () here
-  (let r (pick 1 3 5))
-  (let a (scene-one-of (gaze-rhythms)))
-  (let b (scene-one-of (gaze-held)))
-  (let k (pick 1 2 3 4))
-  (if (= k 1) (gaze-swell r a b) (if (= k 2) (gaze-tide r a b) (if (= k 3) (gaze-hanging r a b) (gaze-sinking r a b)))))
-(op gaze-swell (r a b) here
-  (let s (pick 1 2))
-  '(tune ,@(scene-cell a r (+ r 1) (+ r s) (+ r 1)) ,@(scene-cell a r (+ r 1) (+ r s) (+ r 1))
-         ,@(scene-cell b (+ r s) (+ r s 1) (+ r s 2)) ,@(scene-cell b (+ r s 2) (+ r s 3) (+ r s 4))))
-(op gaze-tide (r a b) here
-  (let far-out (+ r (pick 5 6)))
-  '(tune ,@(scene-cell a r (+ r 1) (+ r 2) r) ,@(scene-cell a r (+ r 1) (+ r 2) r)
-         (,(+ r (pick 2 3)) 4) (,(- far-out 1) 2) (,far-out 2) ,@(scene-cell b (- far-out 1) (+ r (pick 3 2)) (+ r 1))))
-(op gaze-hanging (r a b) here
-  (let h (+ r 4))
-  '(tune ,@(scene-cell a h (- h 1) h (- h 2)) ,@(scene-cell a h (- h 1) h (- h 2))
-         (,h 3) (,(+ h 1) 1) (,h 4) ,@(scene-cell b (- h 1) (- h 2) (+ r (pick 0 1)))))
-(op gaze-sinking (r a b) here
-  (let h (+ r 6))
-  '(tune ,@(scene-cell a h (- h 1) (- h 2) (- h 1)) ,@(scene-cell a (- h 2) (- h 3) (- h 4) (- h 3))
-         ,@(scene-cell a (- h 2) (- h 3) (- h 4) (- h 3)) ,@(scene-cell b (- h 6) (- h 5) (- h (pick 4 3)))))
-; A quarter of a bar of the feet.
-(op gaze-cell () here (pick "----" "--x-" "x---" "-x--" "x-x-" "----"))
-(op themes () here
-  (let way (gaze-way))
-  ; (The bass's own rhythm, two bars of it.)
-  (let beat (join "X-------" (pick "--------" "----x---" "------x-" "--x-----") "|" "X---" (pick "----" "--x-" "x---") (pick "x-------" "----x---" "--------")))
-  (let other '(chords (,(pick 6 2) 2) (,(pick 4 5) 2) (,(pick 1 6) 2) (5 2 ,(pick 'major 'seven))))
-  '(phrases
-    (phrase way ,way)
-    (phrase other-way ,other)
-    (phrase theme ,(gaze-line))
-    (phrase other-theme ,(gaze-line))
-    (phrase deep (pulse ,beat (roots (low (low (low way))))))
-    (phrase other-deep (pulse ,beat (roots (low (low (low other-way))))))
-    (phrase tape (reel song-bpm 0.45 (lead theme)))
-    (phrase gaze-blast (reel song-bpm 0.2
-      (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-xxxx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "----X-------X---" "-x-x-x-x-x-xX---")) (ride "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------"))))
-    (phrase gaze-lift (reel song-bpm 0.25
-      (grid (kick ,(join "X-" (pick "--" "-x") (gaze-cell) (gaze-cell) (gaze-cell) "|" "X-" (pick "--" "x-") (gaze-cell) (gaze-cell) (gaze-cell))) (snare ,(pick "----X-------X---" "----X-------X--x" "----X--x----X---" "----X-------X-x-")) (ride "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------"))))
-    (phrase gaze-float (reel song-bpm 0.3
-      (grid (kick ,(pick "X---------------" "X---------x-----" "X-------------x-")) (snare ,(pick "--------X-------" "--------X------x")) (ride "x---x---x---x---"))))
-    (phrase gaze-storm (reel song-bpm 0.2
-      (grid (kick "xxxxxxxxxxxxxxxx") (snare ,(pick "X---X---X---X---" "--x---x---x---x-" "x-x-x-x-x-x-x-x-")) (china "x---x---x---x---"))))))
-(op a-band (bpm) here
+(op a-key () here '(key ,(pick 'e 'f# 'd 'g 'a 'b) ,(pick 'major 'lydian 'major 'lydian 'major)))
+; ---- The line: eight bars, a leap and what hangs from it ----
+; A bar that sets out on `x` and hangs on `y`; one that hangs and lets go.
+(op gaze-leap (kind x y) here
+  (if (= kind 1) '(tune (,x 3/2) (,y 5/2)) (if (= kind 2) '(tune (,x 2) (,y 2)) '(tune (,x 1/2) (,y 7/2)))))
+; (In seven eighths a last note of one beat is too short to be one.)
+(op gaze-hang (kind x y meter) here
+  (if (= kind 1) '(tune (,x 4)) (if (= kind 2) (if (< meter 1) '(tune (,x 2) (,(beside x y) 2)) '(tune (,x 3) (,(beside x y) 1))) '(tune (,x 5/2) (,(beside x y) 3/2)))))
+; And one that runs up to the top.
+(op gaze-climb (top) here '(tune (,(- top 2) 3/2) (,(- top 1) 1/2) (,top 2)))
+; Out, and out again from there, further; the one top; and home. `path` is where
+; the bars stand, the first note and the long one of the leap, and so on.
+(op gaze-line (meter) here
+  (let path (pick '(p 1 5 4 3 6 8) '(p 3 5 6 4 7 9) '(p 1 5 6 4 5 9) '(p 5 3 4 2 6 8) '(p 1 4 3 2 5 8) '(p 3 6 5 4 6 9) '(p 5 7 6 4 5 9)
+                  '(p 1 3 5 4 6 8) '(p 2 5 4 3 7 8) '(p 3 1 2 4 5 8) '(p 5 8 7 5 6 9) '(p 1 5 3 4 7 9) '(p 3 5 4 2 6 8) '(p 2 4 5 3 6 9)))
+  (let at-bar (vau (k) there (eval (nth path k) here)))
+  (let one (pick 1 2 3 1))
+  (let two (pick 2 3))
+  ; The call: two bars, four notes, a leap and how it is let go. It comes again
+  ; as it was, or a step lower.
+  (let leaps (gaze-leap one (at-bar 1) (at-bar 2)))
+  (let lets-go (gaze-hang two (at-bar 3) (at-bar 4) meter))
+  (let top (at-bar 6))
+  (let from-the-top (gaze-hang 2 (- top 1) (at-bar 5) meter))
+  (let home '(tune (1 4)))
+  (pick
+    ; Said twice, and out to the top.
+    '(seq ,leaps ,lets-go ,leaps ,lets-go ,(gaze-climb top) ,from-the-top ,(gaze-hang two 3 2 meter) ,home)
+    ; Said, and at once the long way up and down; said again.
+    '(seq ,leaps ,lets-go ,(gaze-climb top) ,from-the-top ,leaps ,lets-go ,(gaze-hang two 3 2 meter) ,home)
+    ; One long note first, and each call rises from it.
+    '(seq ,(gaze-hang 1 (at-bar 3) 1 meter) ,leaps ,lets-go ,(gaze-hang 1 (at-bar 5) 1 meter) ,(gaze-climb top) ,leaps ,lets-go ,home)
+    ; Said, and said a step lower, before it dares.
+    '(seq ,leaps ,lets-go ,(moved -1 leaps) ,(moved -1 lets-go) ,(gaze-climb top) ,from-the-top ,(gaze-hang 1 (at-bar 3) 1 meter) ,home)))
+; ---- The curtain ----
+; Every string of `strings` picked by one hand over the chord there is.
+(op curtain ('strings 'by-wrist) here
+  (let s (source strings here))
+  (step '(par ,@(each k (count s) (gaze-string (nth s k) by-wrist))) here))
+; (A chord has a string of each name; `(high ^3)` is the one an octave up.)
+(op gaze-string (one by-wrist) here
+  (if (count one) '(high (pulse ,by-wrist (loop (tune (,(nth one 1) 4))))) '(pulse ,by-wrist (loop (tune (,one 4))))))
+; The first so many strings of the harp: `(rewrite strings (strung 3 harp))`.
+(op strung (n 'harp m) here (let all (source harp here)) '(strings ,@(each k n (nth all k))))
+(op gaze-harp () here
+  (pick '(harp ^1 ^5 ^8 (high ^3) (high ^5)) '(harp ^1 ^8 ^5 (high ^3) (high ^5)) '(harp ^5 ^1 ^8 (high ^5) (high ^3)) '(harp ^8 ^5 ^1 (high ^3) (high ^5)) '(harp ^1 ^5 (high ^3) ^8 (high ^5))))
+; ---- The break ----
+(op gaze-feet () here (join "X-" (pick "--" "-x" "x-") (pick "--x-" "----" "--xx") (pick "--x-" "x---" "-x--" "-xx-") (pick "--x-" "x---" "----")))
+(op gaze-beat () here
+  '(grid (kick ,(join (gaze-feet) "|" (gaze-feet)))
+    (snare ,(pick "----X--x-x--X---|----X--x-x--X--x" "----X-------X-x-|----X--x----X---" "----X--x----X--x|--x-X-------X-x-" "----X----x--X---|----X--x-x-xX---"))
+    (,(pick 'ride 'hats 'ride) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "x-xxx-x-x-xxx-x-"))
+    (crash "X---------------|----------------|----------------|----------------")))
+; ---- Who sings: nobody where they would have to go up for it ----
+(op gaze-singer (tonic-is) here
+  (if (+ (is tonic-is 'a) (is tonic-is 'b)) (hire 'lead-guitar 'viola 'horn)
+  (if (+ (is tonic-is 'f#) (is tonic-is 'g)) (hire 'violin 'flute 'viola 'lead-guitar) (hire 'violin 'viola 'lead-guitar))))
+(op gaze-reach (who tonic-is what) here
+  (if (+ (is who 'horn) (is tonic-is 'a) (is tonic-is 'b)) '(low ,what) what))
+(op a-band (singer other) here
+  (let side (pick 1 -1))
   '(players
-    (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) (room ,(between -12 -6)))
-    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between -2 -1)) (pan ,(pick -0.18 -0.2 -0.22)) (room ,(between -8 -3)))
-    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between -2 -1)) (pan ,(pick 0.25 0.3 0.34)) (room ,(between -8 -3)))
-    (bass bassgtr (level ,(between 10 11)) (room ,(between -20 -12)))
-    (lead ,(hire 'violin 'lead-guitar 'flute 'viola) (level 4) (room ,(between -8 -2)) (echo ,(between -20 -12)))
-    (held ,(hire 'air-pads 'pad 'tonewheels) (level ,(between -4 0)) (room -3))
-    (deck tape-deck (level ,(between 0 2)) (room ,(between -8 -2)))))
-; (Its cymbals' very top is off: they are a haze, not an edge.)
-(op kit (kind how) here
-  (if (is kind 'open) (if (is how 'cold) '(dark 0.3 (loop gaze-lift)) 0)
-  (if (is kind 'relief) '(dark 0.3 (loop gaze-float))
-  (if (is kind 'bridge) '(dark 0.3 (loop gaze-float))
-  (if (is kind 'switch) '(dark 0.3 (loop gaze-blast))
-  (if (is kind 'assault) '(dark 0.3 (loop gaze-storm))
-  (if (is kind 'close) (if (is how 'fade) '(dark 0.3 (loop gaze-lift)) 0)
-    '(dark 0.3 (loop gaze-lift)))))))))
-; The wall is the chords picked fast, the sky the same an octave up, wherever there are drums or
-; not; the line is said above it whole, or far off. Three hard jobs: a
-; switch is the wall on the blast, its bass on the kick and the line said
-; plainly; an assault is the wall in a storm, four bars with no
-; bass and then one in eighths; the finale is the
-; ride's drums come home, the printed line above and the live one held half
-; as fast under it.
-(op plays (kind how) here
-  (let wall '(dark 0.65 (loop (pulse "xxxxxxxxxxxxxxxx" way))))
-  ; (The sky is behind it: softer, its top gone.)
-  (let sky '(loud -7 (dark 0.8 (loop (pulse "xxxxxxxxxxxxxxxx" (high way))))))
-  (if (is kind 'open)
-    (if (is how 'cold) '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (lead (loop theme)))
-    (if (is how 'wall) '(lines (wall (build 4 ,wall)))
-      (if (is how 'alone) '(lines (lead (far (loop theme)))) '(lines (held (build 4 (loop way))) (lead (far (loop theme)))))))
-  (if (is kind 'relief)
-    '(lines (held (loop way)) (wall (far (loop (phase ,(pick 5 7) 16 0 (high way))))) (lead (far (half-time theme))))
-  (if (is kind 'bridge)
-    '(lines (held (loop way)) (sky ,sky) (bass (loop deep)) (lead ,(pick '(loop (canon 2 12 theme)) '(loop (wander 1 theme)) '(far (loop theme)))))
-  (if (is kind 'close)
-    (if (is how 'alone) '(lines (lead (leave 4 (far (loop theme)))))
-    (if (is how 'wall) '(lines (wall (leave 4 ,wall)) (sky (leave 4 ,sky)))
-      '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (leave 4 (loop theme))))))
-  (if (is kind 'switch)
-    '(lines (wall (band-under drums ,wall)) (sky ,sky) (bass (pulse (struck kick (their drums)) (loop deep))) (lead (loop theme)))
-  (if (is kind 'assault)
-    '(lines (wall (band-under drums ,wall)) (sky (band-under drums ,sky)) (bass (enters 5 (loop (pulse "x-x-x-x-x-x-x-x-" (roots (low (low (low way)))))))))
-  (if (is kind 'finale)
-    (if (is how 'home)
-      '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop (high other-theme))))
-      '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop (half-time theme)))))
-  (if (is kind 'build)
-    '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (far (loop theme))))
-    '(lines (wall ,wall) (sky ,sky) (bass (loop (developed 8 deep))) (held (loop way)) (lead (loop (developed 8 theme)))))))))))))
-(op cut (kind) here
-  (if (is kind 'build) '(again 1/8)
-  (if (is kind 'assault) (pick 'backwards '(stutter 2) '(again 1/4))
-    'backwards)))
-; The form swells: a long ride, a first switch soon answered by the relief,
-; a climb, a storm and a bridge in some order, and one summit.
-(op form () here
-  (let summit (pick '(s (scene build plain ,(between 9 12)) (scene assault plain ,(between 8 12)) (scene bridge ,(pick 'back 'gone 'back) ,(between 12 18)))
-                    '(s (scene assault plain ,(between 8 12)) (scene bridge ,(pick 'back 'gone 'back) ,(between 12 18)) (scene build plain ,(between 9 12)))
-                    '(s (scene bridge ,(pick 'back 'back 'gone) ,(between 12 16)) (scene build plain ,(between 8 12)) (scene assault plain ,(between 8 12)))))
-  '(scenes
-    (scene open ,(pick 'fade 'alone 'wall 'cold) ,(between 10 16))
-    (scene ride plain ,(between 16 22))
-    (scene switch plain ,(between 10 12))
-    (scene relief plain ,(between 12 16))
-    ,@summit
-    (scene finale plain ,(between 22 30))
-    (scene close ,(pick 'fade 'alone 'wall) ,(between 10 16))))
+    (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) ,(some-mics) (room ,(between -14 -8)))
+    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between -1 1)) (pan ,(* side (pick 0.3 0.4 0.5))) (room ,(between -8 -3)))
+    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between -3 -1)) (pan ,(* side (pick -0.3 -0.4 -0.5))) (room ,(between -8 -3)))
+    (bass bassgtr (level ,(between 7 9)) (room ,(between -20 -12)))
+    (lead ,singer (level ,(between 3 5)) (room ,(between -8 -2)) (echo ,(between -20 -12)))
+    (second ,other (level 0) (pan ,(* side 0.16)) (room -5))
+    (held ,(hire 'air-pads 'pad 'tonewheels 'dark-pads) (level ,(between -4 -1)) (room -4))
+    (deck tape-deck (level ,(between -1 1)) (room ,(between -12 -6)))))
+(op gaze-hot (hot) here
+  (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+(op whole-song () here
+  (let meter (a-meter))
+  (let bpm (a-tempo))
+  (let key-line (a-key))
+  (let tonic-is (nth key-line 1))
+  (let sour (if (is (nth key-line 2) 'lydian) 4 7))
+  (let singer (gaze-singer tonic-is))
+  (let other (hire 'viola 'lead-guitar 'picked-lead))
+  (let the-tune (gaze-line meter))
+  (let turn (between 1 6))
+  (let refit '(rewrite way (carried-on theme ,turn ,sour)))
+  (let sung (gaze-reach singer tonic-is '(free theme)))
+  (let line '(lead (loop ,sung)))
+  (let far-line '(lead (far (loop ,sung))))
+  (let harp (gaze-harp))
+  (let ways-to-cut (pick 0 1 2 3 4))
+  (let how (vau (k) there (way-of (cut-ways) ways-to-cut k)))
+  (let eights (< meter 1))
+  (let some (vau () there (if eights 8 (pick 4 8 8))))
+  (let short-one (some))
+  (let at-first (first-chords the-tune turn sour))
+  (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(s) '(s (rewrite way brought-home))))
+  (let strings-now (vau (n) there '(rewrite strings (strung ,n harp))))
+  (let sky-too '(sky (loop (low (curtain strings wrist)))))
+  ; ---- What there is to put together ----
+  (let gather '(s ,(strings-now 2) (rewrite wave as-written (so ,(some) quiet ,(gaze-hot 0.56)) (given ,line)) wave))
+  ; A wave: the line, one string more, the break cut a little further.
+  (let wave-one (vau (long n) there '(s ,(strings-now n)
+    (rewrite wave as-written (so ,long full ,(gaze-hot 0.8)) (given ,line (held (loop way))) (doing (at 4 (rewrite break (cut-half 4 ,(how 1))))))
+    wave)))
+  (let wave-two (vau (long) there '(s (rewrite theme (back-to motif) ,(pick '(raised 2) '(moved-by 1) '(raised 1))) ,refit ,(strings-now 3)
+    (rewrite wave as-written (so ,long full ,(gaze-hot 0.85)) (given ,line ,sky-too) (doing (rewrite break along) (at 2 (rewrite break (cut-half 2 ,(how 2))))))
+    wave)))
+  (let wave-three (vau (long) there '(s (rewrite theme (back-to motif) ,(pick '(moved-by 2) 'halves-traded '(moved-by -2))) ,refit ,(strings-now 4)
+    (rewrite wave as-written (so ,long full ,(gaze-hot 0.89)) (given ,line ,sky-too (held (loop way))) (doing (rewrite break further) (at 3 (rewrite break (cut-half 3 ,(how 3)))) (at 5 (rewrite break (let-in rush 5))) (at 6 (rewrite deep (struck-like beat)))))
+    wave)))
+  ; A clearing: one string, and what the line stands on.
+  (let clearing (vau (k long) there '(s ,@(if (= k 1) '(s (rewrite theme bare)) '(s (rewrite theme (back-to motif) turned-under) ,refit)) ,(strings-now 1)
+    (rewrite wave as-written (so ,long still ,(gaze-hot (if (= k 1) 0.32 0.36))) (but drums bass) (given ,far-line ,@(pick '(l (held (loop way))) '(l))))
+    wave)))
+  ; It drifts: the break in front, two strings, nobody sings.
+  (let adrift '(s ,(strings-now 2)
+    (rewrite wave as-written (so ,(some) quiet ,(gaze-hot 0.6)) (given (second (loop ,(gaze-reach other tonic-is '(free theme))))) (doing (rewrite break along)))
+    wave))
+  (let one (pick 8 16 16))
+  (let two (if (= one 8) 16 (pick 8 16)))
+  '(page
+    (use "scene")
+    (use "editor")
+    (use "splicing")
+    (use "world-gaze")
+    (phrase motif ,the-tune)
+    (phrase theme motif)
+    (phrase way ,at-first)
+    ; The strings there are, and those that are picked now.
+    (phrase harp ,harp)
+    (phrase strings (strings ,(nth harp 1)))
+    (phrase wrist ,(pick "xxxxxxxxxxxxxxxx" "Xxxxxxxxxxxxxxxx" "X-xxx-xxX-xxx-xx"))
+    (phrase deep (pulse ,(pick "X-------x-------" "X-----X---------" "X---------x-----" "X-----x---x-----") (roots (low (low (low way))))))
+    (phrase beat ,(gaze-beat))
+    (phrase first-break (spliced (dark ,(pick 0.2 0.3) (reel ,(pick 158 164 170) 0.25 (drums beat)))))
+    (phrase break first-break)
+    ; The same with the feet and the hands all over the bar.
+    (phrase rush (dark 0.3 (reel ,bpm 0.3 (drums (rushing beat)))))
+    ; The one scene of this song.
+    (phrase wave (section 8 quiet 0.6 (over way) (drums (loop break)) (wall (loop (low (low (curtain strings wrist))))) (bass (loop deep))))
+    (song ,(a-name)
+      (style ,dialect)
+      (bpm ,bpm)
+      ,key-line
+      (swing ,(between 50 53))
+      (seed ,(between 1 9999))
+      (hall ,(pick 2.6 3.4 4.2) ,(pick 1 1.4 1.7))
+      (press ,(pick 2 2.5 3) ,(pick 0.2 0.3 0.4))
+      (meter ,meter)
+      ,(a-world)
+      ,(a-band singer other)
+      ,@(pick
+        '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given ,far-line)) wave)
+        '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
+        '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line)) wave)
+        '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)))) wave))
+      ,@(pick
+        '(s ,@gather ,@(wave-one one 3) ,@(clearing 1 (some)) ,@(wave-two two) ,@adrift ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
+        '(s ,@(wave-one one 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 16) ,@(clearing 2 (some)) ,@(wave-three 8))
+        '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 16) ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
+        '(s ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 8) ,@adrift ,@(wave-three 16) ,@(clearing 2 (some)))
+        '(s ,@gather ,@(wave-one 8 3) ,@adrift ,@(wave-two 16) ,@(clearing 1 (some)) ,@(wave-three 16) ,@(clearing 2 (some)))
+        '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 8) ,@(clearing 2 (some)) ,@(wave-three 16))
+        '(s ,@(wave-one one 2) ,@(wave-two 8) ,@(clearing 1 (some)) ,@(wave-three two) ,@(clearing 2 (some))))
+      ; All of it open: five strings at either hand and the line home; the first
+      ; break by turns with a rush of it, and then whole over what has become of it.
+      (rewrite theme (back-to motif)) (rewrite way as-written) ,(strings-now 5)
+      (rewrite wave as-written (so 8 full 0.95) (given (drums (by-turns first-break rush)) ,sky-too ,line)) wave
+      (rewrite wave as-written (so ,(pick 8 16 16) full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,(gaze-reach other tonic-is '(free theme))))) (held (loop way))))
+      wave
+      ,@(pick
+        '(s ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)
+        '(s ,@homing (rewrite wave as-written (so 8 close ,(gaze-hot 0.4)) (but drums) (given ,sky-too (held (loop way))) (doing (at 3 (rewrite strings (strung 3 harp))) (at 5 (rewrite strings (strung 2 harp))) (at 7 (rewrite strings (strung 1 harp)))) all-leave) wave)
+        '(s ,@homing ,(strings-now 3) (rewrite wave as-written (so 8 close ,(gaze-hot 0.38)) (given ,line (drums (loud -6 (scene-stops (loop first-break))))) all-leave) wave)))))

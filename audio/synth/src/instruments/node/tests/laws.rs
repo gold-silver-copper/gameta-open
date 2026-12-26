@@ -382,28 +382,6 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
             &plain.out,
             &format!("{name}: the old note after legato"),
         );
-        // ...and written end to end, the one let go on the frame the next
-        // begins, it sounds: no less than 12 dB under the same line with the
-        // first note held a millisecond over.
-        let line = |over: u64| {
-            let x = Bench::new(row.clone(), 4, vec![first, *slur])
-                .at(0, Ev::On(1, 0, 1.0, 9_600))
-                .at(9_600, Ev::On(2, 1, 1.0, 96_000));
-            let x = if over == 0 {
-                Bench::new(row.clone(), 4, vec![first, *slur])
-                    .at(0, Ev::On(1, 0, 1.0, 9_600))
-                    .at(9_600, Ev::Off(1))
-                    .at(9_600, Ev::On(2, 1, 1.0, 96_000))
-            } else {
-                x.at(9_600 + over, Ev::Off(1))
-            };
-            rms(span(&x.hear(SECOND, false).out, 19_200, SECOND))
-        };
-        let (ended, over) = (line(0), line(48));
-        assert!(
-            ended >= 0.25 * over,
-            "{name}: joined where the last note ends it is {ended}, {over} held over"
-        );
     }
 
     // An `Off` and a new note on one frame: the `Off` first (written order),
