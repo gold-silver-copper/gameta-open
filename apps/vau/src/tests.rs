@@ -2763,7 +2763,7 @@ fn look_unfolded() {
         while from + k as f64 * 0.125 < page.bars.min(from + long) {
             let bar = from + k as f64 * 0.125; k += 1;
             view.bar = bar; view.listen(1.0 / 60.0); drawn(&mut view, [106, 36]);
-            let beats: std::collections::BTreeSet<u8> = page.beats.iter().filter(|b| b.at <= bar && bar < b.at + b.len.max(0.125)).map(|b| b.ink).collect();
+            let beats: std::collections::BTreeSet<u8> = page.beats.iter().filter(|b| b.at <= bar && bar < b.at + f64::from(b.len).max(0.125)).map(|b| b.ink).collect();
             let vis: Vec<_> = view.rows().iter().skip(view.top()).take(usize::from(view.body.height - view.pinned_height())).copied().collect();
             let shifts = vis.iter().filter(|r| matches!(r, Row::Shift(..))).count();
             let lit = page.lits.iter().filter(|l| l.from <= bar && bar < l.to && l.ink.is_some()).count();
