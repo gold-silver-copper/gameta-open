@@ -109,7 +109,7 @@
     (let rule-at (if (= ruled 5) 5 (- ruled 4)))
     (let blade-at (if (= bladed 5) 5 (- bladed 4)))
     (let new-chords '(rewrite way (chorded-anew theme ,turn)))
-    (let home-chords '(rewrite way (chorded theme ,turn)))
+    (let home-chords '(rewrite way (chorded-twice theme ,turn)))
     (if (is kind 'ride)
       ; (The first flight is up a break nobody has cut.)
       (if (= d 0) (if (* stairs (= n 1)) '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e))
@@ -133,7 +133,7 @@
       '(e (rewrite theme (back-to motif)) ,home-chords
           (at ,(if odd 4 3) (rewrite break ,(if stairs '(stairs-at ,(if odd 4 3) ,(mashcore-stairs)) '(cut-half ,(if odd 4 3) (roll 4 0.8 1))))))
     (if (is how 'whole) '(e (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-    (if (is kind 'close) '(e (rewrite theme let-go)) '(e))))))))))))
+    (if (is kind 'close) '(e (rewrite theme every-other-gone)) '(e))))))))))))
 
 ; ---- Who plays what ----
 ; The three scenes of a song: the tune sung over the break, the blitz, and the
@@ -212,7 +212,7 @@
     (deck tape-deck (level 0) (room ,(between -18 -12)))
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
       (pan ,(* side 0.12)) (room -16) (echo -22))
-    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (hands block) (level -3)
+    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level -3)
       (pan 0) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'viola 'viola) (level ,(between -2 1)) (room -10))))
 
@@ -232,7 +232,7 @@
     (use "editor")
     (use "rewriting")
     (use "splicing")
-    (phrase way ,(eval '(chorded ,the-tune ,turn 0) here))
+    (phrase way ,(eval '(chorded-twice ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
     (phrase singing (spliced theme))

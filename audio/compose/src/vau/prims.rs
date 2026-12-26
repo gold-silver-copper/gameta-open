@@ -270,8 +270,7 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("free", |ev, _, x, h| {
         let mut m = ev.in_turn(x, h)?;
-        let asks = |e: &&mut Event| matches!(e.pull, Pull::Settles | Pull::Chord);
-        for e in m.events.iter_mut().filter(asks) {
+        for e in m.events.iter_mut().filter(|e| e.pull == Pull::Settles) {
             e.pull = Pull::Free;
         }
         music(m)
@@ -2120,7 +2119,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 by: n.at.clone(),
                 light: ev.light(n, here),
                 line: None,
-                pull: Pull::Chord,
+                pull: Pull::Settles,
             });
         }
         out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);
@@ -3114,8 +3113,25 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
         ev.takes.insert(name, t.clone());
         return Ok(Source::Take(t));
     }
+    // (An operand is called otherwise in every operator: by what it stands for.)
+    let mut words = base;
+    for (word, v) in ev.meant.get(&name).into_iter().flatten() {
+        match v {
+            Value::Code(n) => words.push_str(&format!(", {word} {n}")),
+            Value::Num(q) => words.push_str(&format!(", {word} {q:?}")),
+            Value::Text(t) => words.push_str(&format!(", {word} {t}")),
+            _ => {}
+        }
+    }
+    let mut hand: Rc<str> = words.as_str().into();
+    let mut nth = 1;
+    while ev.takes.values().any(|t| t.hand == hand) {
+        nth += 1;
+        hand = format!("{words}, played otherwise {nth}").into();
+    }
     let t = Rc::new(Taken {
         name: name.clone(),
+        hand,
         music: m,
         reel: None,
     });
@@ -3192,6 +3208,7 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             let name = format!("a copy, {:016x}", seed::from_text(&said));
             Rc::new(Taken {
                 name: name.into(),
+                hand: "a copy".into(),
                 music: m,
                 reel: None,
             })
@@ -3202,6 +3219,7 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some(t) => t.clone(),
         None => Rc::new(Taken {
             name: name.clone(),
+            hand: format!("{} on a reel at {speed} worn {wear}", take.hand).into(),
             reel: Some((speed, wear as f32)),
             ..(*take).clone()
         }),

@@ -1406,7 +1406,7 @@ fn a_dark_tune_has_no_bright_chord() {
             .collect();
         let page = format!(
             "(use \"rewriting\") (phrase theme (seq {})) (phrase way (chords (1 8)))
-             (song t (bpm 120) (key {key}) (players (lead cello (hands block)))
+             (song t (bpm 120) (key {key}) (players (lead cello))
                (section 8 full (rewrite way {edit}) (lead way)))",
             bars.join(" ")
         );

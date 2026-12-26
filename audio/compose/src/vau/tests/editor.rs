@@ -734,20 +734,17 @@ fn an_idea_is_said_twice_and_then_changed_one_more_way_each_time() {
 #[test]
 fn an_answer_is_in_the_notes_of_the_line() {
     for n in 500..506 {
-        // (As the page has them: hands hold a chord otherwise under another
-        // tune.)
-        let written = |b: Book| {
-            let page = page_of(&trial(b), n).unwrap();
-            as_written("page", &page, shelf).unwrap()
-        };
-        let (a, b) = (written(Book::Editor), written(Book::Plain));
+        let (a, b) = (
+            trial_song(Book::Editor, n).unwrap(),
+            trial_song(Book::Plain, n).unwrap(),
+        );
         for who in ["sub", "growl", "lead", "upper", "held", "keys"] {
-            let plain: BTreeSet<i64> = notes(&of_part(&b, who))
+            let plain: BTreeSet<i64> = notes(&of_part(&b.song, who))
                 .iter()
                 .map(|x| x.2 as i64)
                 .collect();
-            for x in notes(&of_part(&a, who)) {
-                let scale = a.mode.pitch_classes(a.key);
+            for x in notes(&of_part(&a.song, who)) {
+                let scale = a.song.mode.pitch_classes(a.song.key);
                 let near = |p: &i64| (0..=6).contains(&(x.2 as i64 - p));
                 let stepped = scale & 1 << (x.2 as i64).rem_euclid(12) != 0;
                 assert!(

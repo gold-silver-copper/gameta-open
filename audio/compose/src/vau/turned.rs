@@ -21,21 +21,14 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
         let all = K::PORTS.iter().chain(K::PLANNED);
         all.filter(|p| !p.word.is_empty()).collect()
     }
-    fn kit_knobs(k: node::KitPreset) -> Vec<&'static PortSpec> {
-        of::<node::Kit>()
-            .into_iter()
-            .filter(|p| k.is_acoustic() || p.word != "overhead")
-            .collect()
-    }
     match i {
-        Instrument::Kit(k) => kit_knobs(k),
+        Instrument::Kit(_) => of::<node::Kit>(),
         Instrument::Gabber(_) => of::<node::Gabber>(),
         Instrument::Brass(_) => of::<node::Brass>(),
         Instrument::Noise => of::<node::Riser>(),
         Instrument::Deck => Vec::new(),
         Instrument::Sound(s) => match s {
-            Sound::Kit(k) => kit_knobs(k),
-            Sound::Reel(..) => of::<node::Kit>(),
+            Sound::Kit(_) | Sound::Reel(..) => of::<node::Kit>(),
             Sound::Wub(_) | Sound::Formant(..) => of::<node::Wobble>(),
             Sound::Guitar(_) => of::<node::Guitar>(),
             Sound::Cloud(_) => of::<node::Pad>(),

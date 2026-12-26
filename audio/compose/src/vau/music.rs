@@ -88,6 +88,11 @@ pub enum What {
 #[derive(Clone, Debug)]
 pub struct Taken {
     pub name: Rc<str>,
+    /// What its players' small differences are drawn by: the words it was taken
+    /// by, and the how manieth other music they were by then. (Neither what is
+    /// on it, or one stroke changed would move all the others, nor how often
+    /// the song was rewritten elsewhere.)
+    pub hand: Rc<str>,
     pub music: Music,
     /// Its own speed (bpm) and wear, if it is not its player's.
     pub reel: Option<(u32, f32)>,
@@ -183,9 +188,6 @@ pub enum Pull {
     /// It goes to the chord if it leans on it.
     #[default]
     Settles,
-    /// As that; and it is one of a chord the page names, whose player holds it
-    /// where it lies well (see `hands`).
-    Chord,
     /// Nothing: it stands on its own feet.
     Free,
     /// To be this note of it (1 its root, 3 its third).
