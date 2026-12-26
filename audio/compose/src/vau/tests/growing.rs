@@ -2041,7 +2041,7 @@ fn the_jingle_comes_home_in_two_hundred_lolicores() {
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
     let start = std::time::Instant::now();
     let mut wrong = Vec::new();
-    for n in (93040..93080).skip(hand).step_by(8) {
+    for n in (93040..93240).skip(hand).step_by(8) {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
