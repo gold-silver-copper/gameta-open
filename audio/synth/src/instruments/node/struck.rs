@@ -13,10 +13,9 @@
 //! A note rings until its `Off`, then the hand stops its course.
 //!
 //! **Bars and bells** ([`dsp::Struck`]: marimba, vibes, glockenspiel,
-//! balafon, the gamelan's bars and gongs, gong, tam-tam, bells, a bowl; a
-//! Rhodes's tines through one shared tremolo, a music box's comb): one
-//! persistent bank of bars/bells sharing one vibraphone motor shaft and one
-//! Rhodes stereo tremolo. **Hit:** a [`Struck`]: a pitch and its [`Stroke`]
+//! balafon, the gamelan's bars and gongs, gong, tam-tam, bells, a bowl, a
+//! music box's comb): one persistent bank of bars/bells sharing one
+//! vibraphone motor shaft. **Hit:** a [`Struck`]: a pitch and its [`Stroke`]
 //! (a note, soft, hard, damped, let ring, dead, a roll). Re-striking a
 //! ringing bar adds mallet energy to that bar. A note rings until its
 //! `Off`; then a bar with dampers is damped, and a bell rings out as it
@@ -37,8 +36,7 @@
 //! bar's ring is turned, every mode as one), `GAIN` (dB) and `TIMBRE` (-1
 //! dark .. 1 bright).
 //!
-//! **Outputs:** one stereo pair (a Rhodes swung across it by its shared
-//! tremolo).
+//! **Outputs:** one stereo pair.
 
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Listed, Outs, gain};
@@ -46,7 +44,7 @@ use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
-use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stick, Stroke, Tremolo};
+use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stick, Stroke};
 
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
@@ -314,9 +312,8 @@ impl Node for LutesNode {
 
 // ---- The bars and bells ------------------------------------------------------
 
-/// A struck row: its name, family, band role, description, body, the
-/// stroke its plain note is, and the tremolo it is heard through if any
-/// (rate in Hz, depth).
+/// A struck row: its name, family, band role, description, body, and the
+/// stroke its plain note is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StruckPreset {
     pub name: &'static str,
@@ -325,7 +322,6 @@ pub struct StruckPreset {
     pub says: &'static str,
     pub body: Idiophone,
     pub plain: Stroke,
-    pub tremolo: Option<(f32, f32)>,
 }
 
 const fn bars(
@@ -341,7 +337,6 @@ const fn bars(
         says,
         body,
         plain: Stroke::Note,
-        tremolo: None,
     }
 }
 
@@ -429,26 +424,6 @@ pub const BOWL: StruckPreset = bars(
     "a bronze cup struck on its rim: a long ring that beats",
     Idiophone::BOWL,
 );
-/// A Suitcase Rhodes: its tines and pickups, its stereo tremolo a little
-/// under five times a second, half way.
-pub const EPIANO: StruckPreset = StruckPreset {
-    name: "epiano",
-    family: Group::Keys,
-    kind: Role::Chords,
-    says: "electric piano: struck tines that bark played hard, tremolo",
-    body: Idiophone::TINE,
-    plain: Stroke::Note,
-    tremolo: Some((4.6, 0.5)),
-};
-pub const WORN_KEYS: StruckPreset = StruckPreset {
-    name: "worn keys",
-    family: Group::Keys,
-    kind: Role::Chords,
-    says: "worn dark electric piano: soft felt hammer, warm pickup, slow tremolo",
-    body: Idiophone::WORN_KEYS,
-    plain: Stroke::Note,
-    tremolo: Some((2.8, 0.35)),
-};
 /// A music box's comb, each tooth stopped by its damper when its note is
 /// over.
 pub const MUSIC_BOX: StruckPreset = StruckPreset {
@@ -458,7 +433,6 @@ pub const MUSIC_BOX: StruckPreset = StruckPreset {
     says: "tiny metal teeth plucked: a high, sweet chime",
     body: Idiophone::TOOTH,
     plain: Stroke::Damped,
-    tremolo: None,
 };
 
 pub const STRUCK_PRESETS: &[StruckPreset] = &[
@@ -475,13 +449,12 @@ pub const STRUCK_PRESETS: &[StruckPreset] = &[
     BELL,
     TEMPLE_BELL,
     BOWL,
-    EPIANO,
     MUSIC_BOX,
 ];
 
 impl StruckPreset {
     /// Whether a page's word turns anything on it: only a bowl holds water,
-    /// only a vibraphone has a motor, and a tine or a tooth is struck in one
+    /// only a vibraphone has a motor, and a music box's tooth is struck in one
     /// place and never bowed. (The other words are for all.)
     pub fn turns(&self, word: &str) -> bool {
         match word {
@@ -596,8 +569,7 @@ impl Listed for Bars {
     }
 }
 
-/// One persistent bars-and-bells node backed by a single [`dsp::Struck`]
-/// and optional shared stereo [`Tremolo`].
+/// One persistent bars-and-bells node backed by a single [`dsp::Struck`].
 pub struct BarsNode {
     /// Which of the words that not all have this one has: it holds water, it
     /// has a motor, a bow is drawn on it.
@@ -606,8 +578,6 @@ pub struct BarsNode {
     bowed: bool,
     struck: dsp::Struck,
     made: dsp::Struck,
-    tremolo: Option<Tremolo>,
-    tremolo_made: Option<Tremolo>,
     silent: u32,
     settled: bool,
     out: Outs<2>,
@@ -618,18 +588,12 @@ impl BarsNode {
         let rate = prep.rate as f32;
         let mut struck = dsp::Struck::new(rate, b.preset.body, b.seed);
         struck.hand(prep.pool);
-        let tremolo = b
-            .preset
-            .tremolo
-            .map(|(hz, depth)| Tremolo::new(rate, hz, depth));
         BarsNode {
             holds: b.preset.turns("water"),
             motor: b.preset.turns("tremolo-speed"),
             bowed: b.preset.turns("bow"),
             made: struck.clone(),
             struck,
-            tremolo_made: tremolo,
-            tremolo,
             silent: 0,
             settled: true,
             out: Outs::new(),
@@ -689,7 +653,6 @@ fn express_bars(
 impl Node for BarsNode {
     fn reset(&mut self) {
         self.struck.restore(&self.made);
-        self.tremolo.restore(&self.tremolo_made);
         (self.silent, self.settled) = (0, true);
     }
 
@@ -740,17 +703,9 @@ impl Node for BarsNode {
                 }
             }
             express_bars(&mut self.struck, cx, None, i, has);
-            let (l, r) = if self.settled {
-                (0.0, 0.0)
-            } else {
-                let y = self.struck.run();
-                match &mut self.tremolo {
-                    Some(t) => t.run(y),
-                    None => (y, y),
-                }
-            };
+            let y = if self.settled { 0.0 } else { self.struck.run() };
             if !self.settled {
-                let quiet = l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.struck.quiet();
+                let quiet = y.abs() < SETTLE_LEVEL && self.struck.quiet();
                 self.silent = if quiet {
                     self.silent.saturating_add(1)
                 } else {
@@ -758,12 +713,11 @@ impl Node for BarsNode {
                 };
                 if self.silent >= SETTLE_FRAMES {
                     self.struck.restore(&self.made);
-                    self.tremolo.restore(&self.tremolo_made);
                     (self.silent, self.settled) = (0, true);
                 }
             }
-            self.out.put(0, i, l);
-            self.out.put(1, i, r);
+            self.out.put(0, i, y);
+            self.out.put(1, i, y);
         }
         steals = steals.saturating_add(self.struck.steals());
         for _ in 0..steals {

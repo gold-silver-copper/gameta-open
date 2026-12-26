@@ -105,7 +105,7 @@
   (let opens (if (* (< meter 1) (- 1 (= k 3))) (pick 4 8) 4))
   ; (What is forgotten next is past the fourth bar: not in a short one, the last.)
   (let sinking-last (if hollow-short sinking sinking-on))
-  (let quietly '(l ,(struck-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars)) ,@lament-cut))
+  (let quietly '(l ,(struck-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars) ,@(if (count lament-cut) '(l shorter) '(l)))))
   ; (Its chords may stop short of home: they get there as it leaves.)
   (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
   '(page
@@ -218,7 +218,7 @@
              '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
              '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.33) (over way) (drums (loop beat)) (guitars (loop sung)))))
       (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(if (count returns) 'countering (pick 'beneath 'countering)) way))
-      (rewrite sung an-octave-down) (rewrite wrist as-written) (rewrite beat as-written) ,(struck-by 'treading 'blasted)
+      (rewrite sung an-octave-down) (rewrite wrist as-written) (rewrite beat as-written (played-by kick treading) (played-by snare blasted))
       (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,bowed) ,@returns)
       grief
       ,@(pick
