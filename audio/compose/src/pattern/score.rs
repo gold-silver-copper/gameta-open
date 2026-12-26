@@ -175,7 +175,7 @@ pub struct Strip {
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
     /// Live room-mic chain `[room_db, tail_s, top_hz, press]` before the fader.
-    pub mics: Option<[f32; 4]>,
+    pub mics: Option<Box<[f32; 4]>>,
 }
 
 impl Strip {

@@ -75,7 +75,10 @@ pub struct Kick {
     click_fall: f32,
     click_tone: Biquad,
     noise: White,
+    vary: White,
     vel: f32,
+    hit_gain: f32,
+    tune_v: f32,
     pub tune: f32,
     pub punch: f32,
     pub decay: f32,
@@ -97,7 +100,10 @@ impl Kick {
             click_fall: fall(rate, 0.005),
             click_tone: Biquad::bandpass(rate, 3500.0, 0.65),
             noise: White::new(seed),
+            vary: White::new(seed.wrapping_mul(0x9E37_79B9).wrapping_add(0x4B1C_9D37)),
             vel: 0.0,
+            hit_gain: 1.0,
+            tune_v: 1.0,
             tune: 50.0,
             punch: 0.7,
             decay: 0.35,
@@ -109,11 +115,21 @@ impl Kick {
     /// Strikes at `vel` 0..1; harder hits punch further.
     pub fn hit(&mut self, vel: f32) {
         self.vel = unit(vel);
+        let [lvl, pitch_v, swp_v, clk_v] = [(); 4].map(|()| self.vary.sample());
+        self.hit_gain = if self.vel > 0.0 {
+            1.0 + 0.09 * lvl
+        } else {
+            0.0
+        };
+        self.tune_v = 1.0 + 0.012 * pitch_v;
+        self.sweep_fall = fall(self.rate, 0.025 * (1.0 + 0.12 * swp_v));
         self.phase = 0.0;
         self.sweep = 1.0;
         self.env = 1.0;
         self.env_fall = fall(self.rate, within(self.decay, 0.0, LONGEST) / 6.9);
-        self.click_env = within(self.click, 0.0, 1.0);
+        self.click_env = within(self.click, 0.0, 1.0) * (1.0 + 0.14 * clk_v);
+        let click_hz = (3500.0 * (1.0 + 0.12 * clk_v)).min(self.rate * 0.45);
+        self.click_tone = Biquad::bandpass(self.rate, click_hz, 0.65);
     }
 
     /// A hand on it: it rings out in a few hundredths of a second (the
@@ -132,7 +148,8 @@ impl Kick {
             return 0.0;
         }
         let depth = 1.0 + 7.0 * within(self.punch, 0.0, 1.0) * (0.6 + 0.4 * self.vel);
-        let freq = within(self.tune, 0.0, HIGHEST) * (1.0 + (depth - 1.0) * self.sweep);
+        let freq =
+            within(self.tune, 0.0, HIGHEST) * self.tune_v * (1.0 + (depth - 1.0) * self.sweep);
         let body = sin_turns(self.phase) * self.env;
         self.phase = (self.phase + freq / self.rate).fract();
         self.sweep = fallen(self.sweep, self.sweep_fall);
@@ -141,7 +158,7 @@ impl Kick {
         self.click_env = fallen(self.click_env, self.click_fall);
         let drive = 1.0 + 4.0 * within(self.drive, 0.0, 1.0);
         let driven = soft(body * drive) / soft(drive);
-        (driven + soft(click) * 0.9).clamp(-1.25, 1.25) * self.vel
+        ((driven + soft(click) * 0.9) * self.hit_gain).clamp(-1.25, 1.25) * self.vel
     }
 }
 
@@ -368,10 +385,10 @@ const BEAT_LEVEL: f32 = 1.0;
 /// Where a stroke lands, from the middle of the head (0) to its rim (1),
 /// and how far from there one stroke lands from the next.
 const LANDS: f32 = 0.3;
-const SCATTER: f32 = 0.14;
+const SCATTER: f32 = 0.11;
 /// How far one stroke's pitch is from the next (the stick lands on a
 /// little more or less of the head's tension), and its time on the head.
-const DRIFT: f32 = 0.008;
+const DRIFT: f32 = 0.006;
 const GRIP: f32 = 0.18;
 
 /// The head under the drum against the one struck: tuned this much
@@ -1205,6 +1222,7 @@ pub struct Metal {
     edge: Biquad,
     noise: White,
     vary: White,
+    steady: bool,
     vel: f32,
     vel_loud: f32,
     hit_gain: f32,
@@ -1275,6 +1293,7 @@ impl Metal {
             edge: Biquad::highpass(rate, (shimmer * 0.45).min(top), 0.6),
             noise,
             vary: White::new(seed.wrapping_mul(0x9E37_79B9).wrapping_add(0x5EED_C7AB)),
+            steady: false,
             vel: 0.0,
             vel_loud: 0.0,
             hit_gain: 1.0,
@@ -1283,6 +1302,12 @@ impl Metal {
             drive,
             drive_inv,
         }
+    }
+
+    /// Leaves every stroke unvaried (for machine cymbals/hats such as 909 or dull-hat).
+    pub fn steady(mut self) -> Metal {
+        self.steady = true;
+        self
     }
 
     pub fn hit(&mut self, vel: f32) {
@@ -1294,16 +1319,20 @@ impl Metal {
     /// to an eighth to eight times, and to what the rate carries).
     pub fn hit_tuned(&mut self, vel: f32, ratio: f32) {
         let vel = unit(vel);
-        let [pitch_v, bright_v, ring_v, level_v] = [(); 4].map(|()| self.vary.sample());
+        let [pitch_v, bright_v, ring_v, level_v] = if self.steady {
+            [0.0; 4]
+        } else {
+            [(); 4].map(|()| self.vary.sample())
+        };
         let ratio = if ratio.is_finite() {
-            (ratio * (1.0 + 0.007 * pitch_v)).clamp(0.125, 8.0)
+            (ratio * (1.0 + 0.005 * pitch_v)).clamp(0.125, 8.0)
         } else {
             1.0
         };
         let t = MetalTone {
             low: self.tone.low * ratio,
             shimmer: (self.tone.shimmer * ratio).min(0.45 * self.rate),
-            body: self.tone.body * (1.0 + 0.12 * bright_v),
+            body: self.tone.body * (1.0 + 0.06 * bright_v),
             ..self.tone
         };
         let ring = t.ring.max(1e-3) * (1.0 + 0.025 * ring_v);
@@ -1340,7 +1369,7 @@ impl Metal {
         // The shimmer's modes, struck as far up as the stick is hard:
         // above `hard` Hz it leaves less and less. Then set to be rung
         // by what moves up the plate, which favours the top.
-        let hard = t.shimmer * (1.0 + 1.2 * vel) * (1.0 + 0.12 * bright_v);
+        let hard = t.shimmer * (1.0 + 1.2 * vel) * (1.0 + 0.03 * bright_v);
         let carried = |hz: f32| hz < 0.45 * self.rate;
         let hills = |steep: f32| {
             self.ratios.map(|r| {
@@ -1378,7 +1407,7 @@ impl Metal {
         let bloom = t.bloom.max(0.0);
         self.wave = if bloom > 0.0 { vel } else { 0.0 };
         self.wave_fall = fall(self.rate, 2.0 * bloom);
-        self.tick = vel * (0.4 + 0.6 * vel);
+        self.tick = vel * (0.4 + 0.6 * vel) * (1.0 + 0.12 * bright_v);
     }
 
     pub fn choke(&mut self) {

@@ -2063,7 +2063,7 @@ fn played(
         let locks = slam_locks(song, p, plan, events);
         let voice = drummed(p, kit, events, clock, song.seed, Some((plan.end, &locks)))?.0;
         let mut live_strip = strip.clone();
-        live_strip.mics = p.mics;
+        live_strip.mics = p.mics.map(Box::new);
         out.push((
             name,
             Part::Voiced {
@@ -2645,8 +2645,10 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTr
         locks.insert(first);
     }
     for w in drum_steps.windows(2) {
-        if w[1] - w[0] >= 16 {
-            locks.insert(w[1]);
+        if let [a, b] = *w
+            && b - a >= 16
+        {
+            locks.insert(b);
         }
     }
     for e in &song.music.events {
@@ -2739,6 +2741,24 @@ fn drummed(
         // (What the drummer adds of their own is between strokes that are
         // written: where nobody asked for drums they sit still.)
         let asked: Vec<i64> = written.iter().map(|s| s.step).collect();
+        // Steps immediately after a silent gap (or the very first stroke): never
+        // let an early offset or flam bleed back into the silent bars before it.
+        let mut after_gap = BTreeSet::new();
+        {
+            let mut uniq = asked.clone();
+            uniq.sort_unstable();
+            uniq.dedup();
+            if let Some(&first) = uniq.first() {
+                after_gap.insert(first);
+            }
+            for w in uniq.windows(2) {
+                if let [a, b] = *w
+                    && b - a >= 8
+                {
+                    after_gap.insert(b);
+                }
+            }
+        }
         // (And who is there for the hats alone has no snare.)
         let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
         let snares = written.iter().any(|s| snare(s.piece));
@@ -2753,22 +2773,27 @@ fn drummed(
                 .map_or((0.0, 0.0), |s| (s.1, s.2));
             let at = if let Some((end, locks)) = live {
                 let mut at_s = h.at + residual_s;
+                let grid_s = h
+                    .from
+                    .and_then(|i| strokes.get(i))
+                    .map_or(clock.at(h.step, 0), |s| clock.at(s.0.step, s.0.late) + s.2);
                 let is_flam_grace = perf.played.iter().any(|o| {
                     o.step == h.step && same_drum_group(o.piece, h.piece) && o.at > h.at + 0.010
                 });
+                let post_gap = after_gap.contains(&h.step);
+                if post_gap {
+                    at_s = at_s.max(grid_s);
+                }
                 if !is_flam_grace
-                    && locks.contains(&h.step)
+                    && (locks.contains(&h.step) || post_gap)
                     && matches!(
                         h.piece,
                         Drum::Kick | Drum::Snare | Drum::Crash | Drum::China | Drum::FloorTom
                     )
                     && h.loud >= 0.6
                 {
-                    let grid_s = h
-                        .from
-                        .and_then(|i| strokes.get(i))
-                        .map_or(clock.at(h.step, 0), |s| clock.at(s.0.step, s.0.late) + s.2);
-                    at_s = grid_s + (at_s - grid_s).clamp(-0.0025, 0.0025);
+                    let lo = if post_gap { 0.0 } else { -0.0025 };
+                    at_s = grid_s + (at_s - grid_s).clamp(lo, 0.0025);
                 }
                 let max_six = (end.to_f64() * 16.0 - 0.1).max(0.0);
                 let pos_six = (at_s / sixteenth).clamp(0.0, max_six);
@@ -3223,7 +3248,15 @@ mod tests {
             hits.retain(|e| e.part.as_ref() == Some(&p.name));
             hush(&mut hits, &hushes(&song.music).unwrap()).unwrap();
             let clock = Clock::straight(120.0);
-            let (played, _) = drummed(p, kit, &hits, clock, song.seed).unwrap();
+            let (played, _) = drummed(
+                p,
+                kit,
+                &hits,
+                clock,
+                song.seed,
+                Some((Q::bars(24), &BTreeSet::new())),
+            )
+            .unwrap();
             let still = |at: f64| (8.0..16.0).contains(&at) || at >= 23.0;
             assert!(played.notes.iter().all(|n| !still(n.at.to_f64())), "{seed}");
             own += played.notes.len().saturating_sub(hits.len());

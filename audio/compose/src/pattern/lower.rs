@@ -183,8 +183,8 @@ fn strip(
         None => sound,
     };
     let sound = crushed(s, sound, st.crush.as_deref())?;
-    let sound = match st.mics {
-        Some([room_db, tail, top, press]) => {
+    let sound = match st.mics.as_deref() {
+        Some(&[room_db, tail, top, press]) => {
             let press_node = s.add(Compressor::new());
             s.bind(
                 press_node,
