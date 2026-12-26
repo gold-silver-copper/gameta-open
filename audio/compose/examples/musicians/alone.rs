@@ -23,11 +23,12 @@ fn main() -> Result<(), String> {
     let least = took.first().copied().unwrap_or(0.0);
     let middle = took.get(took.len() / 2).copied().unwrap_or(0.0);
     println!(
-        "; {} notes, {} turns, {} said, {} bytes at most; {least:.2} ms at least, {middle:.2} ms in the middle",
+        "; {} notes, {} turns, {} said, {} bytes at most; {least:.2} ms at least, {middle:.2} ms in the middle, {:.2} of it to start grift",
         song.notes.len(),
         song.turns,
         song.said.len(),
         song.bytes,
+        song.start,
     );
     Ok(())
 }

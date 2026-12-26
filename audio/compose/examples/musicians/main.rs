@@ -158,12 +158,13 @@ fn run() -> Result<(), String> {
     }
     took.sort_by(f64::total_cmp);
     println!(
-        "grift: {} notes, {} turns, {} bytes at most; {:.2?} ms at least, {:.2?} in the middle",
+        "grift: {} notes, {} turns, {} bytes at most; {:.2?} ms at least, {:.2?} in the middle, {:.2} to start grift",
         played.notes.len(),
         played.turns,
         played.bytes,
         took.first(),
         took.get(took.len() / 2),
+        played.start,
     );
     std::fs::write("band.txt", band::lines(&played)).map_err(|e| e.to_string())?;
     for w in &played.rewritings {

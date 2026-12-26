@@ -78,6 +78,8 @@ pub struct Played {
     /// How often a run was taken up, and the most the interpreter held.
     pub turns: usize,
     pub bytes: usize,
+    /// How long the interpreter took to be there (ms), of all the time.
+    pub start: f64,
 }
 
 /// One run: a player, or one of its limbs.
@@ -303,10 +305,12 @@ fn text_of(g: &Grift<Stage>, v: &Value) -> R<String> {
 /// The song `text` writes, played to its end: until everyone listens and
 /// nobody plays.
 pub fn played(file: &str, text: &str) -> Result<Played, String> {
+    let from = std::time::Instant::now();
     let mut g: Grift<Stage> = Grift::new().map_err(|_| "no grift")?;
+    let start = from.elapsed().as_secs_f64() * 1e3;
     let mut stage = Stage::default();
     match run(&mut g, &mut stage, file, text) {
-        Ok(done) => Ok(done),
+        Ok(done) => Ok(Played { start, ..done }),
         Err(e) => {
             let who = stage.who();
             Err(said(&g, stage.now, &who, &e))

@@ -123,8 +123,8 @@
 ; His feet hear the guitar and are with it. His hands know which bars they have
 ; heard: before one that is new they play its opening in the hole that is left.
 ; They beat time on the china alone, on the ride under a singer, and on the crash
-; under one who sings out. Where he nods that he stops they let it ring, and rest until the tune is home, for they know
-; by then what comes after that.
+; under one who sings out. Where the guitarist nods that he stops they let it
+; ring, and rest until the tune is home: they know what comes after that.
 (define! drummer
   (vau! (whom) room
     (hear whom ever)

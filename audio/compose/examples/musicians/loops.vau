@@ -7,7 +7,7 @@
 (phrase deep (transpose -12 (roots riff)))
 (phrase line
   (free (tune (5 3/2) (6 1/2) (5 1) (3 1) (4 3/2) (5 1/2) (3 2) (5 3/2) (6 1/2) (7 1) (6 1) (3 1) (2 1) (1 2))))
-(phrase under (free (low (tune (5 4) (3 4) (6 4) (1 4)))))
+(phrase held-line (free (low (tune (5 4) (3 4) (6 4) (1 4)))))
 (phrase drone (free (low (tune (1 16)))))
 (phrase beat
   (grid (kick "X-XX--X-X-------") (snare "--------X-------") (china "X---x---x---x---")))
@@ -25,12 +25,12 @@
 (phrase pickup (grid (tom1 "--------x-xx----") (tom3 "--------------x-")))
 (phrase wall
   (section 8 full 0.9
-    (guitar (loop riff)) (bass (loop deep)) (sub (loop deep)) (lead (loop line)) (strings (loop under))
+    (guitar (loop riff)) (bass (loop deep)) (sub (loop deep)) (lead (loop line)) (strings (loop held-line))
     (drums (loop (seq ride-beat ride-beat ride-beat fill)))))
 (phrase weight
   (section 8 full 0.95
     (guitar (half-time (loop riff))) (bass (half-time (loop deep))) (sub (half-time (loop deep)))
-    (lead (loop line)) (strings (loop under)) (drums (loop (seq slam slam-fill)))))
+    (lead (loop line)) (strings (loop held-line)) (drums (loop (seq slam slam-fill)))))
 (song last-word
   (bpm 110) (key c# phrygian) (seed 41) (hall 2.8 1.2) (press 3.5 0.25)
   (players
