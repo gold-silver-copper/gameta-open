@@ -1,0 +1,257 @@
+//! The page follows those who sound: somebody sounding is always in sight,
+//! and the scroll that sees to it is calm.
+
+use crate::band::{Selection, Tune};
+use crate::page::Page;
+use crate::view::{Row, View};
+use compose::vau::GENRES;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tui::ratatui::Terminal;
+use tui::ratatui::backend::TestBackend;
+
+const FPS: usize = 20;
+/// The longest that nobody sounding may be in sight (seconds).
+const UNSEEN: f64 = 0.25;
+/// A move of the scroll taken back within this is a nervous one (seconds).
+const CALM: f64 = 1.0;
+/// (Fewer lines than this are not a move: rows open and fold away.)
+const MOVE: i64 = 4;
+
+/// One song of every style, the first from 58000.
+fn songs() -> Vec<(&'static str, String, u64)> {
+    let mut out = Vec::new();
+    for genre in GENRES {
+        let mut styles = BTreeMap::new();
+        for n in 58_000..58_060 {
+            if let Some(style) = compose::vau::style(genre, n) {
+                styles.entry(style).or_insert(n);
+            }
+        }
+        assert!(!styles.is_empty(), "{genre} has no styles");
+        out.extend(styles.into_iter().map(|(s, n)| (genre, s, n)));
+    }
+    out
+}
+
+fn page_of(genre: &'static str, number: u64) -> Page {
+    let piece = compose::vau::piece(genre, number).unwrap();
+    Page::of(Tune { genre, number }, &piece)
+}
+
+/// What a listener saw of a song.
+#[derive(Default)]
+struct Seen {
+    /// Seconds with somebody sounding and nobody in sight, the longest run of
+    /// them and the bar it ended at.
+    unseen: f64,
+    longest: (f64, f64),
+    /// Seconds with any player sounding out of sight.
+    missed: f64,
+    /// When the scroll turned back on a move just made (bars), and all moves.
+    nervous: Vec<f64>,
+    moves: usize,
+}
+
+/// The line of the page a row belongs to.
+fn line(view: &View, row: Row) -> i64 {
+    let line = match row {
+        Row::Line(l) => Some(l),
+        Row::Shift(k, _) => view.shifts().get(k as usize).map(|s| s.start.line),
+        Row::Phrase(p, _) => (view.page.phrases.get(p as usize))
+            .and_then(|p| p.page_span)
+            .map(|span| span.0),
+        Row::Rule => None,
+    };
+    line.map_or(0, i64::from)
+}
+
+/// The rows that scroll, as far as they are on the screen.
+fn on_screen(view: &View) -> Vec<Row> {
+    let height = usize::from(view.body.height - view.pinned_height());
+    let rows = view.rows().iter().skip(view.top());
+    rows.take(height).copied().collect()
+}
+
+/// How far the text went up, where the row held on to is gone (up among the
+/// pinned ones, or folded): what most of the rows seen both times did, or, if
+/// none was, as far as from the line on top then to the one now.
+fn moved(view: &View, was: &[Row], now: &[Row]) -> i64 {
+    let mut by: Vec<i64> = (was.iter().enumerate())
+        .filter_map(|(a, row)| Some(a as i64 - now.iter().position(|r| r == row)? as i64))
+        .collect();
+    by.sort_unstable();
+    let tops = || Some(line(view, *now.first()?) - line(view, *was.first()?));
+    let middle = by.get(by.len() / 2).copied();
+    middle.or_else(tops).unwrap_or(0)
+}
+
+/// Listens to the song `heard` while the screen shows `shown` at the bar
+/// `at` says (the same song, unless a fault is planted), at real speed.
+fn listen(heard: &Page, shown: Arc<Page>, unfolded: bool, at: impl Fn(f64) -> f64) -> Seen {
+    let dt = 1.0 / FPS as f64;
+    let bar_secs = heard.seconds() / heard.bars;
+    let mut view = View::new(Selection::Any, shown);
+    view.unfolded = unfolded;
+    let mut terminal = Terminal::new(TestBackend::new(106, 36)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let (mut out, mut run) = (Seen::default(), 0.0);
+    // The row the scroll held on to and where it stood, how far it has gone
+    // since the last move, and that move: when, and which way. (Rows that open
+    // or fold beside it are no move; how often they may is a law of its own.)
+    let (mut was, mut seen) = (view.holds(), on_screen(&view));
+    let mut gone = 0;
+    let mut last: Option<(f64, i64)> = None;
+    for k in 0..(heard.seconds() * FPS as f64) as usize {
+        let secs = k as f64 * dt;
+        let bar = secs / bar_secs;
+        view.bar = at(bar);
+        view.listen(dt as f32);
+        terminal.draw(|f| view.draw(f)).unwrap();
+        if let Some((row, stood)) = was {
+            gone += view.stands(row).map_or_else(
+                || moved(&view, &seen, &on_screen(&view)),
+                |stands| stood - stands,
+            );
+        }
+        (was, seen) = (view.holds(), on_screen(&view));
+        if gone.abs() >= MOVE {
+            if last.is_some_and(|(when, way)| way != gone.signum() && secs - when < CALM) {
+                out.nervous.push(bar);
+            }
+            last = Some((secs, gone.signum()));
+            out.moves += 1;
+            gone = 0;
+        }
+        let sounding =
+            |b: &&crate::page::Beat| b.at <= bar && bar < b.at + f64::from(b.len).max(0.125);
+        let mut players: Vec<u8> = heard.beats.iter().filter(sounding).map(|b| b.ink).collect();
+        players.sort_unstable();
+        players.dedup();
+        let in_sight = |k: &&u8| matches!(view.places().get(usize::from(**k)), Some(Some(_)));
+        let n = players.iter().filter(in_sight).count();
+        out.missed += if n < players.len() { dt } else { 0.0 };
+        if n == 0 && !players.is_empty() {
+            run += dt;
+            out.unseen += dt;
+            if run > out.longest.0 {
+                out.longest = (run, bar);
+            }
+        } else {
+            run = 0.0;
+        }
+    }
+    out
+}
+
+#[test]
+fn somebody_sounding_is_always_in_sight_and_the_scroll_is_calm() {
+    let songs = songs();
+    let next = AtomicUsize::new(0);
+    let faults = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some((genre, style, n)) = songs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let page = Arc::new(page_of(genre, *n));
+                    for unfolded in [false, true] {
+                        let s = listen(&page, page.clone(), unfolded, |bar| bar);
+                        let said = format!(
+                            "{genre} {style} {n}{}: nobody in sight {:.2} s, longest {:.2} s to bar {:.1}; somebody out of sight {:.1} s of {:.0}; {} moves, turned back at once at bars {:.1?}",
+                            if unfolded { " unfolded" } else { "" },
+                            s.unseen, s.longest.0, s.longest.1, s.missed, page.seconds(), s.moves, s.nervous,
+                        );
+                        println!("FOLLOWED {said}");
+                        if s.longest.0 > UNSEEN + 1e-6 || !s.nervous.is_empty() {
+                            faults.lock().unwrap().push(said);
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let faults = faults.into_inner().unwrap();
+    assert!(
+        faults.is_empty(),
+        "{}:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+/// The two faults the law is there for, planted: a page that learns two bars
+/// late who sounds, and a screen thrown to and fro between two scenes.
+#[test]
+fn a_page_that_lags_and_a_restless_one_are_caught() {
+    let (mut late, mut restless) = (0, 0);
+    for genre in GENRES {
+        let page = Arc::new(page_of(genre, 58_000));
+        let s = listen(&page, page.clone(), false, |bar| bar - 2.0);
+        late += usize::from(s.longest.0 > UNSEEN);
+        let half = page.bars / 2.0;
+        let bar_secs = page.seconds() / page.bars;
+        let s = listen(&page, page.clone(), false, |bar| {
+            let odd = (bar * bar_secs / 0.7) as usize % 2 == 1;
+            if odd { (bar + half) % page.bars } else { bar }
+        });
+        restless += usize::from(!s.nervous.is_empty());
+    }
+    println!("{late} late and {restless} restless of {}", GENRES.len());
+    assert!(late > GENRES.len() / 2, "late pages found: {late}");
+    assert!(
+        restless > GENRES.len() / 2,
+        "restless ones found: {restless}"
+    );
+}
+
+/// What a rewriting leaves as it was goes on sounding from its first place on
+/// the page: whoever sounds there is lit in the version that stands there now,
+/// as long as that still says it.
+#[test]
+fn what_a_rewriting_leaves_alone_stays_lit() {
+    let mut asked = 0;
+    for (genre, style, n) in songs() {
+        let page = page_of(genre, n);
+        let says = |rows: &[Vec<char>]| {
+            let all: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
+            all.join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        for l in page.lits.iter().filter(|l| l.ink.is_some()) {
+            let Some(Some(p)) = page.line_phrase.get(l.start.line as usize) else {
+                continue;
+            };
+            let phrase = &page.phrases[*p as usize];
+            // (In the middle of its sounding: which version stands there?)
+            let at = (l.from + l.to) / 2.0;
+            let ver = phrase
+                .versions
+                .iter()
+                .rposition(|v| v.from <= at)
+                .unwrap_or(0);
+            let version = &phrase.versions[ver];
+            let own = &page.lines[l.start.line as usize].chars;
+            if ver == 0 || l.start.line != l.end.line || version.anim_start > l.from {
+                continue;
+            }
+            let said = says(&[own[l.start.col as usize..=l.end.col as usize].to_vec()]);
+            if !says(&version.rows).contains(&said) {
+                continue;
+            }
+            asked += 1;
+            let lit = |o: &crate::page::Lit| o.ink == l.ink && o.from <= at && at < o.to;
+            assert!(
+                version.lits.iter().any(lit),
+                "{genre} {style} {n}, bar {at:.1}: {said} sounds in the dark"
+            );
+        }
+    }
+    println!("{asked} asked");
+    assert!(
+        asked > 0,
+        "no rewriting leaves anything alone that sounds on"
+    );
+}
