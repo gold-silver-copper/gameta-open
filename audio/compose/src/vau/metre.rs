@@ -35,6 +35,46 @@ pub fn fitted(page: Vec<Node>) -> Vec<Node> {
     }
 }
 
+/// What an edit made of `first`, made to fit the metre as its page was: of an
+/// expression that fits already nothing is changed. (A page that was not
+/// fitted, being written past its bars, is let be, and so is what it becomes.)
+/// Else the first note there is no time for, and it is left as it was.
+pub fn refitted(now: &Node, first: &Node, keep: f64) -> Result<Node, Node> {
+    if keep <= 0.0 || keep >= 1.0 || fit(first, keep) != *first {
+        return Ok(now.clone());
+    }
+    let new = fit(now, keep);
+    match lost(&new, keep) {
+        Some(note) => Err(note),
+        None => Ok(new),
+    }
+}
+
+/// The first note of a tune in `n` that begins where a bar has ended.
+fn lost(n: &Node, keep: f64) -> Option<Node> {
+    let l = n.list()?;
+    if n.head() != Some("tune") {
+        return l.iter().find_map(|x| lost(x, keep));
+    }
+    let mut at = 0.0;
+    for x in l.iter().skip(1) {
+        let (what, long) = match x.list() {
+            Some([what, second, ..]) => (what, second),
+            Some([what]) => (what, what),
+            _ => (x, x),
+        };
+        let long = match (&long.form, x.list().map_or(0, <[Node]>::len) > 1) {
+            (Form::Num(q, _), true) => q.to_f64(),
+            _ => 1.0,
+        };
+        if what.word() != Some("-") && at % BEATS >= keep * BEATS - 1e-9 {
+            return Some(x.clone());
+        }
+        at += long;
+    }
+    None
+}
+
 fn fit(n: &Node, keep: f64) -> Node {
     // (The name of a book is no line of strokes, however long it is.)
     let Some(l) = n.list().filter(|_| n.head() != Some("use")) else {

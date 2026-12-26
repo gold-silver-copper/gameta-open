@@ -3567,6 +3567,16 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         };
         ev.making(line, size(&now))?;
     }
+    // (What an edit made is played in the metre the page is.)
+    let keep = ev.song.meter.to_f64();
+    let now = match super::metre::refitted(&now, &first, keep) {
+        Ok(now) => now,
+        Err(note) => {
+            return line.fault(format!(
+                "in this metre there is no time for {note}: it begins after its bar has ended, in {now}"
+            ));
+        }
+    };
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();

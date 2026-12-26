@@ -147,10 +147,9 @@ const QUESTIONS: [&str; 6] = [
 /// `rewriting`.
 const ELSEWHERE: [&str; 2] = ["as-before", "accident"];
 
-/// A phrase that nobody plays, on a page fitted to its metre, and what an edit
-/// makes of it.
-fn made(edit: &str, of: &str, meter: &str) -> Result<(String, String), String> {
-    let text = format!(
+/// A page with a phrase that is edited, and what the lead plays on it.
+fn page_of(edit: &str, of: &str, meter: &str, lead: &str) -> String {
+    format!(
         "(use \"forms\")
          (phrase way (chords (1 1) (4 1) (6 1) (5 1)))
          (phrase theme (seq (tune (1 2) (3 2)) (tune (5 4)) (tune (4 1) (2 3)) (tune (1 4))))
@@ -161,8 +160,14 @@ fn made(edit: &str, of: &str, meter: &str) -> Result<(String, String), String> {
          (phrase guests (then (keys (loop (arp 1 way)))))
          (phrase it {of})
          (song t (bpm 120) (meter {meter}) (key d minor) (players (lead cello))
-           (section 8 full (lead (rest 32)) (rewrite it {edit})))"
-    );
+           (section 8 full (lead (loop {lead})) (rewrite it {edit})))"
+    )
+}
+
+/// A phrase that nobody plays, on a page fitted to its metre, and what an edit
+/// makes of it.
+fn made(edit: &str, of: &str, meter: &str) -> Result<(String, String), String> {
+    let text = page_of(edit, of, meter, "(rest 32)");
     let trees = fitted(read("page", &text).unwrap());
     let it = |t: &&Node| t.list().unwrap()[1].word() == Some("it");
     let was = written_out(&trees.iter().find(it).unwrap().list().unwrap()[2]).to_string();
@@ -249,4 +254,51 @@ fn every_edit_there_is_is_asked() {
         new.is_empty(),
         "say in EDITS what these are done to: {new:?}"
     );
+}
+
+/// In a bar of three and in one of seven eighths too, every note an edit has
+/// made is played, and lit while it is.
+#[test]
+fn every_note_an_edit_makes_is_heard_in_any_metre() {
+    let mut wrong = Vec::new();
+    let tunes = |of: &str| of.contains("(tune") && !of.contains("section");
+    for meter in ["1", "3/4", "7/8"] {
+        for (edit, of) in EDITS.iter().filter(|e| tunes(e.1)) {
+            let text = page_of(&format!("{edit}"), of, meter, "(free it)");
+            let trees = fitted(read("page", &text).unwrap());
+            let p = match piece_of("test", 0, page(&trees)) {
+                Ok(p) => p,
+                Err(e) => {
+                    wrong.push(format!("in {meter}, {edit}: {e}"));
+                    continue;
+                }
+            };
+            let made = p.versions.iter().position(|v| v.phrase == "it").unwrap();
+            let lit: BTreeSet<(u32, u32)> = (p.lit.iter())
+                .filter(|l| l.version == Some(made as u32) && l.to > l.from)
+                .map(|l| (l.line, l.col))
+                .collect();
+            let text = &p.versions[made].text;
+            let mut notes = Vec::new();
+            sung(&read("v", text).unwrap()[0], &mut notes);
+            assert!(!notes.is_empty(), "{edit}: {text}");
+            for n in notes {
+                if !lit.contains(&(n.at.line, n.at.col)) {
+                    wrong.push(format!("in {meter}, {edit}: {n} of {text} is never heard"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+}
+
+/// The notes of the tunes in it, but rests.
+fn sung(n: &Node, out: &mut Vec<Node>) {
+    let l = n.list().unwrap_or_default();
+    if n.head() == Some("tune") {
+        let rest = |x: &&Node| x.head().or(x.word()) != Some("-");
+        out.extend(l.iter().skip(1).filter(rest).cloned());
+        return;
+    }
+    l.iter().for_each(|x| sung(x, out));
 }
