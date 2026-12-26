@@ -133,10 +133,10 @@ impl Ahead {
         *self.ends.lock().unwrap_or_else(PoisonError::into_inner) = ends;
     }
 
-    /// Whether something sounds, and less than `than` of it is handed over.
-    pub fn is_short(&self, than: Duration) -> bool {
+    /// How long what is handed over still sounds (none: nothing does).
+    pub fn left(&self) -> Option<Duration> {
         let ends = *self.ends.lock().unwrap_or_else(PoisonError::into_inner);
-        ends.is_some_and(|ends| ends.saturating_duration_since(web_time::Instant::now()) < than)
+        ends.map(|ends| ends.saturating_duration_since(web_time::Instant::now()))
     }
 }
 

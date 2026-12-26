@@ -4,6 +4,7 @@
 use crate::route::{Ask, Reason, Route, Station, Target};
 use crate::sound::Stats;
 use crate::{Band, Due, Sheet, Turn, WHOLE, Written};
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -26,13 +27,44 @@ const TAIL: f64 = 2.5;
 /// whoever asks for another does not wait for this one.
 const PRESSING: u64 = 3;
 const PATIENCE: Duration = Duration::from_millis(500);
-/// Where the output keeps sound ahead, the writer shares its thread: with less
-/// than this handed over it takes no turn, and looks again this soon.
+/// Where the output keeps sound ahead, the writer shares its thread: with this
+/// much handed over it takes its turns, else it looks again this soon.
 const ENOUGH: Duration = Duration::from_millis(250);
 const SOON: Duration = Duration::from_millis(4);
+/// A busy machine may never have that much: then nearly the most there was in
+/// this time will do; and a turn it has after so long whatever there is.
+const LATELY: Duration = Duration::from_secs(3);
+const STARVED: Duration = Duration::from_millis(200);
 /// Seconds of a song before the next one is written, unless it is asked for:
 /// in a browser that holds the picture up, and not just as a song comes in.
 const BREATH: u64 = if cfg!(target_family = "wasm") { 2 } else { 0 };
+
+/// When the writer may take a turn: the sound comes first.
+#[derive(Default)]
+struct Turns {
+    /// How much was handed over [`LATELY`], each more than all after it.
+    most: VecDeque<(Instant, Duration)>,
+    last: Option<Instant>,
+}
+
+impl Turns {
+    /// Whether it may now, with `left` of sound handed over (none: none sounds).
+    fn may(&mut self, left: Option<Duration>, now: Instant) -> bool {
+        let may = left.is_none_or(|left| {
+            let since = |then: Instant| now.saturating_duration_since(then);
+            self.most.retain(|m| since(m.0) < LATELY && m.1 > left);
+            self.most.push_back((now, left));
+            let most = self.most.front().map_or(left, |m| m.1);
+            // (With nothing left no moment is better than another.)
+            (!left.is_zero() && left >= ENOUGH.min(most * 9 / 10))
+                || self.last.is_none_or(|last| since(last) >= STARVED)
+        });
+        if may {
+            self.last = Some(now);
+        }
+        may
+    }
+}
 
 pub enum Told<B, S> {
     Landing {
@@ -130,6 +162,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let timed = stats.clone();
         let mut yielded = false;
         let mut pending = None;
+        let mut turns = Turns::default();
         let mut rest: Option<(Job<B::Tune>, P)> = None;
         let started = work::again("writer", move || {
             if !std::mem::replace(&mut yielded, true) {
@@ -139,8 +172,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             // Give it a turn between scoring and lowering. Native writers
             // block on their own channel and never block the conductor.
             const TURN: Duration = Duration::from_millis(16);
-            // (The sound comes first, whoever waits for a song.)
-            if timed.ahead.is_short(ENOUGH) {
+            if !turns.may(timed.ahead.left(), Instant::now()) {
                 return Some(SOON);
             }
             let (job, began, plan) = if let Some(pending) = pending.take() {
@@ -865,6 +897,34 @@ mod tests {
         }
         let least = sound.lock().unwrap().1;
         assert!(least > 0.1, "{least:.2} s left");
+    }
+
+    /// On a machine too busy ever to have [`ENOUGH`] handed over the writer has
+    /// its turns all the same, never long after the last, and not where the
+    /// sound is about to end while there is a better moment.
+    #[test]
+    fn a_busy_machine_writes_too_and_at_the_better_moments() {
+        // (What is handed over falls from `most` to nothing in 80 ms, again and
+        // again; a look each 4 ms, for ten seconds.)
+        let turns = |most: u64| {
+            let (mut turns, zero) = (Turns::default(), Instant::now());
+            let looks = (0..2500u64).map(|k| (k * 4, most * (19 - k % 20) / 19));
+            looks
+                .filter(|&(at, left)| {
+                    let left = Some(Duration::from_millis(left));
+                    turns.may(left, zero + Duration::from_millis(at))
+                })
+                .collect::<Vec<_>>()
+        };
+        for most in [100, 0] {
+            let had = turns(most);
+            let longest = had.array_windows().map(|[a, b]| b.0 - a.0).max();
+            assert!(longest.is_some_and(|ms| ms <= 204), "{most}: {longest:?}");
+            // (The first look finds the most there is.)
+            assert!(had.iter().all(|t| t.1 >= most * 8 / 10), "{had:?}");
+        }
+        // (With nothing at all, only as often as it must.)
+        assert!(turns(0).len() <= 51, "{}", turns(0).len());
     }
 
     #[test]
