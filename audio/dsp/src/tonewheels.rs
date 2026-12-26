@@ -97,6 +97,9 @@ const SIDE: f32 = 0.38;
 const LOOKS: u32 = 16;
 const SOUND: f32 = 343.0;
 
+/// How far the valve's own rise is taken back as it is driven.
+const EVENS: f32 = 0.2;
+
 const GAIN: f32 = 0.0211;
 
 /// Wheel `n`'s pitch (Hz), 1 to 91. The last seven have 192 teeth, and the
@@ -399,7 +402,7 @@ pub struct Tonewheels {
     drawn: Drawn,
     /// Its drawbars and its drive as factors, and as they are now.
     to_bars: [f32; BARS],
-    to_drive: f32,
+    to_drive: (f32, f32),
     /// Nothing has been heard of it since it was made: what is set is so at
     /// once.
     fresh: bool,
@@ -424,7 +427,7 @@ pub struct Tonewheels {
     chorus: f32,
     lined: f32,
     line_pole: f32,
-    drive: f32,
+    drive: (f32, f32),
     blocked: f32,
     blocks: f32,
     tilts: f32,
@@ -459,7 +462,7 @@ impl Tonewheels {
             steals: 0,
             drawn: Drawn::JAZZ,
             to_bars: Drawn::JAZZ.bars.map(loud),
-            to_drive: 1.0,
+            to_drive: (1.0, 1.0),
             fresh: true,
             bars: Drawn::JAZZ.bars.map(loud),
             set: pole(rate, 30.0),
@@ -479,7 +482,7 @@ impl Tonewheels {
             chorus: 0.0,
             lined: 0.0,
             line_pole: pole(rate, 5500.0),
-            drive: 1.0,
+            drive: (1.0, 1.0),
             blocked: 0.0,
             blocks: pole(rate, 18.0),
             tilts: pole(rate, 1500.0),
@@ -501,7 +504,9 @@ impl Tonewheels {
         if drawn != self.drawn {
             self.drawn = drawn;
             self.to_bars = drawn.bars.map(loud);
-            self.to_drive = 10f32.powf(drawn.drive / 20.0);
+            // (Driven, it is about as loud, and breaks up.)
+            let drive = 10f32.powf(drawn.drive / 20.0);
+            self.to_drive = (drive, drive.powf(-EVENS));
         }
         if self.fresh {
             self.settle();
@@ -780,11 +785,11 @@ impl Tonewheels {
             sum = (1.0 - mix) * sum + mix * self.line.read(far + 1.0);
         }
         // The valve: one half of the wave gives way before the other.
-        self.drive += self.set * (self.to_drive - self.drive);
-        let push = 0.22 * self.drive;
+        self.drive.0 += self.set * (self.to_drive.0 - self.drive.0);
+        self.drive.1 += self.set * (self.to_drive.1 - self.drive.1);
+        let push = 0.22 * self.drive.0;
         let lean = 0.18;
-        let y = (soft(push * sum + lean) - soft(lean))
-            / (0.22 * (self.drive * self.drive.sqrt()).sqrt());
+        let y = (soft(push * sum + lean) - soft(lean)) * self.drive.1 / 0.22;
         self.blocked += self.blocks * (y - self.blocked);
         let y = y - self.blocked;
         self.speak(y, down)
