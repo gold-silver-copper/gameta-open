@@ -219,7 +219,7 @@ impl Patch {
         lips: (0.018, (5.94, 22.5), 1.12),
         late: 2.37,
         // (A recorded trombone's top opens in a tenth of a second and more.)
-        opens: (0.4, 0.12),
+        opens: (0.5, 0.12),
         struck: 2.9,
         exact: 11.0,
         over: 0.4,
