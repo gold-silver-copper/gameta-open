@@ -3,6 +3,13 @@
 ; syllable, is dragged twice as long and lower, goes astray, in an order of
 ; each song's own; between them it is worn to its bones, sinks to half its
 ; pace, or stops; and it comes home. A haze lies under all of it but the stops.
+; A dirge: it comes back, or is said twice, or sinks a step at a time, or turns
+; over, or stays where it went, or comes back in pieces.
+(op a-dirge () here
+  (let one (a-first-bar))
+  (let two (a-second-bar))
+  '(seq ,@(pick '(b ,one ,two ,one) '(b ,one ,one ,two) '(b ,one ,(moved -1 one) ,(moved -2 one)) '(b ,one ,(mirrored one) ,one) '(b ,one ,two ,two) '(b ,one ,two ,(chopped one)))
+        ,(a-way-down)))
 (op whole-song () here
   (let bpm (between 108 122))
   (let dirge (a-dirge))
