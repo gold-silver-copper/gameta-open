@@ -563,3 +563,57 @@ fn a_lament_that_only_the_page_forgets_is_caught() {
         assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
     }
 }
+
+/// Who plays where a bow might, and what is wrong with how it is drawn: its
+/// sighs are slurred and its weight and its finger are turned; and whoever
+/// strikes a string strikes every note.
+fn drawn(p: &Piece) -> (String, Vec<String>) {
+    let page = read("page", &p.page).unwrap();
+    let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
+    let players = (song.list().unwrap().iter())
+        .find(|l| l.head() == Some("players"))
+        .unwrap();
+    let bow = (players.list().unwrap().iter())
+        .find(|l| l.head() == Some("bow"))
+        .unwrap();
+    let who = bow.list().unwrap()[1].to_string();
+    let bowed = matches!(who.as_str(), "cello" | "viola");
+    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
+    let (mut slurred, mut struck) = (0, 0);
+    let mut turned = BTreeSet::new();
+    for e in &song.music.events {
+        let bow = e.part.as_deref() == Some("bow");
+        match &e.what {
+            What::Note { joined: true, .. } if bow => slurred += 1,
+            What::Note { joined: true, .. } => struck += 1,
+            What::Turn { word, .. } if bow => {
+                turned.insert(word.to_string());
+            }
+            _ => {}
+        }
+    }
+    let mut wrong = Vec::new();
+    if struck > 0 {
+        wrong.push(format!("{struck} notes of the others are slurred"));
+    }
+    if bowed != (slurred > 0) {
+        wrong.push(format!("a {who} slurs {slurred} notes"));
+    }
+    let both = ["bow-force", "vibrato"].iter().all(|w| turned.contains(*w));
+    if bowed && !both || !bowed && !turned.is_empty() {
+        wrong.push(format!("a {who} turns {turned:?}"));
+    }
+    (who, wrong)
+}
+
+#[test]
+fn a_lament_is_bowed_as_a_bow_would() {
+    let (mut cellos, mut wrong) = (0, Vec::new());
+    for n in FORTY {
+        let (who, faults) = drawn(&styled("black metal", "depressive", n).unwrap());
+        cellos += usize::from(who == "cello");
+        wrong.extend(faults.into_iter().map(|w| format!("{n}: {w}")));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!((7..=20).contains(&cellos), "{cellos} cellos in forty songs");
+}

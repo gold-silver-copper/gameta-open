@@ -2811,12 +2811,18 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             e.len = until.minus(at).map_err(|x| refused(call, x))?.min(ring);
             e.at = at;
             if let What::Note {
-                accent, vel, short, ..
+                accent,
+                vel,
+                short,
+                joined,
+                ..
             } = &mut e.what
             {
                 *accent = force > 1.0;
                 *vel = (*vel * force).min(1.0);
                 *short = rings == 0;
+                // (Struck, whatever it is slurred to where it is only sung.)
+                *joined = false;
             }
             out.events.push(e);
         }
