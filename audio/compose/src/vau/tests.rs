@@ -16,6 +16,7 @@ mod machine;
 mod neurofunk;
 mod rewriting;
 mod ringing;
+mod seams;
 mod sound;
 mod splicing;
 mod sung;
