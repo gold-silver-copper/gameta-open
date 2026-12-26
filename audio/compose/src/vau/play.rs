@@ -3748,3 +3748,135 @@ mod tests {
         assert!((of(0.375, true) + 2.8).abs() < 0.1, "{}", of(0.375, true));
     }
 }
+
+// (Scratch: how far the drummer's feet, as really played, are from the riff.)
+#[cfg(test)]
+mod thall_probe {
+    use super::*;
+
+    fn feet(style: &str) {
+        let mut all: Vec<f64> = Vec::new();
+        let mut on_slams: Vec<f64> = Vec::new();
+        let mut hands: Vec<f64> = Vec::new();
+        for n in 93_040..93_080u64 {
+            let p = crate::vau::styled("thall", style, n).unwrap();
+            let s = crate::vau::song("page", &p.page, crate::vau::shelf).unwrap();
+            let secs = 240.0 / p.score.chart.bpm.get();
+            let plan = plan(&s).unwrap();
+            let who = s.players.iter().find(|p| &*p.name == "drums").unwrap();
+            let Instrument::Kit(kit) = who.instrument else {
+                panic!("no kit")
+            };
+            let is = |e: &Event, w: &str| e.part.as_deref() == Some(w);
+            let mut own: Vec<Event> = (s.music.events.iter())
+                .filter(|e| is(e, "drums"))
+                .cloned()
+                .collect();
+            own.sort_by_key(|e| e.at);
+            let locks = slam_locks(&s, who, &plan, &own);
+            let clock = Clock {
+                bpm: plan.bpm.get(),
+                swing: s.swing,
+            };
+            let (voice, _) =
+                drummed(who, kit, &own, clock, s.seed, Some((plan.end, &locks))).unwrap();
+            let of = |d: Drum| -> Vec<(f64, f32)> {
+                (voice.notes.iter())
+                    .filter(|x| x.v.hit.drum == d)
+                    .map(|x| (x.at.to_f64(), x.v.vel.get()))
+                    .collect()
+            };
+            let kicks = of(Drum::Kick);
+            assert!(
+                !kicks.is_empty(),
+                "{:?}",
+                voice.notes.first().map(|n| n.v.hit)
+            );
+            let blows: Vec<(f64, f32)> = [Drum::Snare, Drum::China, Drum::Crash]
+                .into_iter()
+                .flat_map(of)
+                .collect();
+            for sec in &s.music.events {
+                let What::Section { role, .. } = &sec.what else {
+                    continue;
+                };
+                if role.as_ref() != "full" {
+                    continue;
+                }
+                let (from, long) = (sec.at.to_f64(), sec.len.to_f64());
+                let mut riff: Vec<f64> = (s.music.events.iter())
+                    .filter(|e| is(e, "guitars") && matches!(e.what, What::Note { .. }))
+                    .map(|e| e.at.to_f64())
+                    .filter(|a| *a >= from - 1e-9 && *a < from + long - 1e-9)
+                    .collect();
+                riff.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+                let slam = (riff.len() as f64) < 6.5 * long;
+                let (mut worst, mut at, mut soft) = (0.0f64, 0.0, 0.0);
+                for a in &riff {
+                    let near = |v: &[(f64, f32)]| {
+                        (v.iter().map(|k| (k.0 - a, k.1)))
+                            .min_by(|x, y| x.0.abs().total_cmp(&y.0.abs()))
+                            .filter(|d| d.0.abs() < 1.0 / 40.0)
+                            .map(|d| (d.0 * secs * 1000.0, d.1))
+                    };
+                    if let Some((d, vel)) = near(&kicks) {
+                        all.push(d.abs());
+                        if slam {
+                            on_slams.push(d.abs());
+                        }
+                        if d.abs() > worst.abs() {
+                            (worst, at, soft) = (d, a - from, f64::from(vel));
+                        }
+                    }
+                    if let Some((d, _)) = near(&blows)
+                        && slam
+                    {
+                        hands.push(d.abs());
+                    }
+                }
+                if slam && worst.abs() > 2.6 {
+                    println!(
+                        "PROBE {style} {n} bar {} on: kick {worst:+.1} ms from the riff at bar {:.2} of it, struck {soft:.2}",
+                        from + 1.0,
+                        at + 1.0
+                    );
+                }
+            }
+        }
+        for (what, mut v) in [
+            ("all full", all),
+            ("slams", on_slams),
+            ("snare/china/crash on slams", hands),
+        ] {
+            v.sort_by(f64::total_cmp);
+            let over = |m: f64| v.iter().filter(|d| **d > m).count();
+            println!(
+                "PROBESUM {style} {what}: {} strokes, median {:.1} ms, worst {:.1}; over 2.6 ms {}, over 5 {}, over 10 {}",
+                v.len(),
+                v.get(v.len() / 2).copied().unwrap_or(0.0),
+                v.last().copied().unwrap_or(0.0),
+                over(2.6),
+                over(5.0),
+                over(10.0)
+            );
+        }
+        panic!("printed");
+    }
+
+    #[test]
+    fn probe_void() {
+        feet("void");
+    }
+    #[test]
+    fn probe_doom() {
+        feet("doom");
+    }
+    #[test]
+    fn probe_deathcore() {
+        feet("deathcore");
+    }
+    #[test]
+    fn probe_melodeath() {
+        feet("melodeath");
+    }
+}
