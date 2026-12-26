@@ -33,6 +33,20 @@
 (op then-all ('m '...hows) here (then-from m hows 1 here))
 (op then-from (m hows k there) here
   (if (< (count hows) k) m (then-from (eval (handed (nth hows k) '(quote ,m)) there) hows (+ k 1) there)))
+; ---- Who can sing how low ----
+(op ends-at-c (who) here (+ (is who 'saw-lead) (is who 'square-lead) (is who 'viola)))
+; Half steps from home down to the C under it.
+(op steps-to-c (home) here
+  (eval (nth '(rooms 2 3 4 5 6 7 8) (+ (is home 'd) (* 2 (is home 'eb)) (* 3 (is home 'e)) (* 4 (is home 'f)) (* 5 (is home 'f#)) (* 6 (is home 'g)) (* 7 (is home 'g#)))) here))
+(op dips (m to-c two) here
+  (let m (written-out m here))
+  (eval '(+ 0 ,@(each k (count m) (< to-c (goes-under (nth m k) two here)))) here))
+; These edits of a tune, and it stays over its floor, if they take it under.
+(op kept-over (hows m to-c two) here
+  (if (dips (eval '(then-all ,m ,@hows) here) to-c two) '(e ,@hows (over-its-floor ,to-c ,two)) hows))
+; That, wherever it is written in there, is this.
+(op put-for (that this code) here
+  (if (is code that) this (if (count code) (item-by-item (vau (c k all) there (put-for that this c)) code) code)))
 ; The chords again, if the tune is on others (`now`) than it `was`.
 (op chords-if (was now shade) here (if (is was now) '(l) '(l (rewrite way (gloom theme ,shade)))))
 ; How many of the first `many` chords of two ways are the same.
