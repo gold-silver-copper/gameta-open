@@ -196,14 +196,14 @@
       hit
       (rewrite picking (said-twice ,(pick 1 2)))
       (rewrite theme ,(a-new-end))
-      (rewrite hit (hotter 0.04))
+      (rewrite hit (hotter 0.04) (joined-by (held (loop (low way)))))
       hit
       (rewrite theme bare)
       air
       (rewrite picking (and-a ,(pick "...." "X......." "X..X....")))
       climb
       (rewrite stomp full-timed)
-      (rewrite hit (hotter 0.03) (left-by lead) ,@(maybe (joined-by (held (loop (low way))))))
+      (rewrite hit (hotter 0.03) (left-by lead) ,@(maybe (left-by held)))
       hit
       (rewrite theme (back-to motif) ,(a-journey))
       (rewrite air ,(pick 'longer 'shorter) (as-a quiet) (hotter 0.12) (joined-by (upper (loop theme))) (left-by lead))
@@ -407,7 +407,7 @@
       drop
       (rewrite theme ,(a-new-end))
       (rewrite habit moved-on)
-      (rewrite drop (hotter 0.04) ,@(maybe (joined-by (held (loop (low way))))))
+      (rewrite drop (hotter 0.04) (joined-by (held (loop (low way)))))
       drop
       (rewrite theme (back-to motif) ,(a-journey))
       air
