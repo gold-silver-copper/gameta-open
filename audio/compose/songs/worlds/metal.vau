@@ -133,15 +133,23 @@
   (let turn (pick 0 1 2))
   (let short (if (= meter 7/8) 8 4))
   (let first (pick 0 1 2 3 4))
-  (let climbs (pick '(s) '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene)))
-  ; (The first drop comes within sixteen bars, half a minute.)
-  ; One breakdown a song, and where it stands: after two verses and a blast; as
-  ; the first thing that happens; or after the leads have been away.
+  (let climb-up '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene))
+  (let climbs (pick '(s) climb-up))
+  (let airs (pick '(s) (metal-air short turn) (metal-air 8 turn)))
+  (let blast (metal-blast 0.83 (metal-how first 2)))
+  (let verse (metal-verse 1 8 turn (metal-how first 1)))
+  (let verse-two (metal-verse 2 8 turn (metal-how first 3)))
+  ; (The first drop comes within sixteen bars, half a minute, and no more than
+  ; sixteen lie between two.)
+  ; One breakdown a song, and where it stands: late; as the first thing that
+  ; happens; or after the leads have been away.
   (let middle (pick
-    '(s ,@(metal-verse 1 8 turn (metal-how first 1)) ,@(metal-blast 0.83 (metal-how first 2)) ,@(metal-air (pick short 8) turn) ,@(metal-verse 2 (pick 8 16) turn (metal-how first 3)) ,@(metal-breakdown))
-    '(s ,@(metal-verse 1 8 turn (metal-how first 1)) ,@(metal-breakdown) ,@(metal-blast 0.84 (metal-how first 2)) ,@(metal-solo turn) ,@(pick '(s) (metal-air short turn)) ,@climbs)
-    '(s ,@climbs ,@(metal-blast 0.82 (metal-how first 2)) ,@(metal-verse 1 8 turn (metal-how first 3)) ,@(metal-solo turn) ,@(pick '(s) (metal-air short turn) (metal-air 8 turn)) ,@(metal-breakdown))
-    '(s ,@(metal-verse 1 8 turn (metal-how first 1)) ,@(metal-blast 0.83 (metal-how first 2)) ,@(metal-solo turn) ,@(pick '(s) (metal-air short turn) (metal-air 8 turn)) ,@(metal-breakdown))))
+    '(s ,@verse ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown))
+    '(s ,@verse ,@(metal-breakdown) ,@blast ,@(metal-solo turn) ,@(pick airs climbs))
+    '(s ,@climbs ,@blast ,@verse ,@(pick (metal-solo turn) airs) ,@(metal-breakdown))
+    '(s ,@verse ,@blast ,@(metal-solo turn) ,@airs ,@(metal-breakdown))
+    '(s ,@climbs ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown) ,@(metal-solo turn))
+    '(s ,@verse ,@(metal-breakdown) ,@(metal-solo turn) ,@blast ,@airs)))
   '(page
     (use "scene")
     (use "editor")
