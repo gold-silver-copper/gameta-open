@@ -4,7 +4,9 @@
 ; on the eighths that leave the snare alone. Every eight bars of a drop the riff is hit:
 ; a beat of it bursts into four, or two beats change places. For the crush it
 ; is at half its speed, two bars of the growl against two of the wub. The
-; chords are written from the tune, a hammer to a bar.
+; chords are written from the tune, a hammer to a bar. The finale begins with
+; every blow at once and the bar cut in two, half against half; and then the
+; riff is as it was.
 (use "bending")
 
 ; ---- What its pages say ----
@@ -25,12 +27,26 @@
 (op is-empty (bar) here (= (count bar) (note-rests (nth bar 1))))
 (op said-back (m) here
   (let m (source m here))
-  (let as-said (item-by-item (vau (b k all) there
-    (if (is-empty b)
-      (if (< k 3) (nth m (- k 1)) (if (is-empty (nth m (- k 2))) (nth m (- k 1)) (nth m (- k 2))))
-      '(tune (- 4)))) m))
+  (if (is-halved m)
+    (item-by-item (vau (b k all) there '(tune (- 2) ,@(window 0 2 b))) m)
+    (later-on-its-root (item-by-item (vau (b k all) there
+      (if (is-empty b)
+        (if (< k 3) (nth m (- k 1)) (if (is-empty (nth m (- k 2))) (nth m (- k 1)) (nth m (- k 2))))
+        '(tune (- 4)))) m))))
+(op later-on-its-root (line) here
   (item-by-item (vau (b k all) there (if (is-empty b) b '(tune ,@(window 1 4 b) ,@(window 0 1 b))))
-    (eval '(re-rooted way (quote ,as-said)) here)))
+    (eval '(re-rooted way (quote ,line)) here)))
+; Each bar of the riff over two, a half of it in either, so that it is said
+; back by halves; every bar on its own root.
+(op by-halves ('chords-of m) here
+  (let m (source m here))
+  (let twice-over (item-by-item (vau (b k all) there (nth m (if (< k 3) 1 3))) m))
+  (item-by-item (vau (b k all) there '(tune ,@(if (= (mod k 2) 1) (window 0 2 b) (window 2 4 b)) (- 2)))
+    (eval '(re-rooted ,chords-of (quote ,twice-over)) here)))
+(op is-halved (m) here (is-empty (joined-rests (window 2 4 (nth m 1)))))
+(op joined-rests (bar) here (if (sounding bar 1) bar '(tune (- 4))))
+(op sounding (m k) here
+  (if (< (count m) k) 0 (if (note-rests (nth m k)) (sounding m (+ k 1)) 1)))
 (op echo-of ('line) here
   (step '(low (low (free ,(said-back (source line here))))) here))
 ; Both of them as one line, for who is struck with every stab; and the kick's
@@ -38,7 +54,8 @@
 (op both-of ('line) here
   (let m (source line here))
   (let back (said-back m))
-  (item-by-item (vau (b k all) there (if (is-empty b) (nth back k) b)) m))
+  (item-by-item (vau (b k all) there
+      (if (is-halved m) '(tune ,@(window 0 2 b) ,@(window 2 4 (nth back k))) (if (is-empty b) (nth back k) b))) m))
 (op stamped (m) here
   (eval '(join ,@(item-by-item (vau (c k all) there (if (= (mod k 2) 0) "-" c)) (letters (kicks-of (source m here) 1 here)))) here))
 
@@ -69,16 +86,17 @@
 
 ; ---- The tune: jagged, with rests ----
 (op a-shard () here
-  (pick '(t (5 1) (4 1/2) (3 1/2) (- 1) (5 1)) '(t (1 1/2) (2 1/2) (3 1) (- 1) (1 1)) '(t (3 3/2) (2 1/2) (1 1) (- 1))
-        '(t (8 1) (7 1/2) (6 1/2) (5 1) (- 1)) '(t (5 1/2) (4 1/2) (3 2) (- 1)) '(t (1 1) (- 1/2) (2 1/2) (3 2))
-        '(t (6 1) (5 1/2) (4 1/2) (3 1) (- 1)) '(t (3 1/2) (4 1/2) (5 2) (- 1)) '(t (5 3/2) (6 1/2) (5 1) (- 1))
-        '(t (3 1) (- 1/2) (2 1/2) (1 2)) '(t (8 1/2) (7 1/2) (8 1) (- 1) (5 1)) '(t (1 1/2) (2 1/2) (1 1) (- 1) (3 1))))
+  (pick '(t (5 1) (4 1/2) (3 1/2) (- 1) (3 1/2) (4 1/2)) '(t (1 1/2) (2 1/2) (3 1) (- 1) (2 1/2) (1 1/2)) '(t (3 1) (4 1/2) (3 1/2) (- 1/2) (2 1/2) (1 1))
+        '(t (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1) (- 1)) '(t (5 1/2) (4 1/2) (3 1) (- 1/2) (4 1/2) (3 1)) '(t (1 1) (- 1/2) (2 1/2) (3 1/2) (2 1/2) (1 1))
+        '(t (6 1) (5 1/2) (4 1/2) (3 1) (- 1)) '(t (3 1/2) (4 1/2) (5 1) (- 1) (4 1/2) (3 1/2)) '(t (3 1) (- 1/2) (2 1/2) (1 1/2) (2 1/2) (1 1))
+        '(t (4 1/2) (5 1/2) (6 1) (- 1/2) (5 1/2) (4 1)) '(t (1 1/4) (2 1/4) (3 1/2) (2 1/2) (1 1/2) (- 1) (1 1)) '(t (5 3/4) (4 3/4) (3 1/2) (- 1) (2 1/2) (3 1/2))))
 (op a-way-home () here
-  (pick '(t (3 1/2) (2 1/2) (1 3)) '(t (5 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(t (2 1/2) (0 1/2) (1 3))
-        '(t (3 3/4) (2 3/4) (1 5/2)) '(t (4 1/2) (3 1/2) (2 1/2) (3 1/2) (1 2))))
+  (pick '(t (3 1/2) (2 1/2) (1 3)) '(t (2 1/2) (0 1/2) (1 3)) '(t (3 3/4) (2 3/4) (1 5/2))
+        '(t (1 1/2) (2 1/2) (1 3)) '(t (3 1/2) (2 1/2) (0 1/2) (1 5/2)) '(t (0 1/2) (2 1/2) (1 3))))
+; (Said, said higher, said again, and home: one place is the highest.)
 (op a-theme () here
   (let one '(tune ,@(a-shard)))
-  '(seq ,one ,(moved (pick 1 -1 2 -2) one) ,(moved (pick 0 3 -1) one) (tune ,@(a-way-home))))
+  '(seq ,one ,(moved (pick 1 2 1 2 3) one) ,(moved (pick 0 0 0 0 -1) one) (tune ,@(a-way-home))))
 
 ; ---- What differs from song to song ----
 (op an-edge () here
@@ -112,11 +130,16 @@
   (let first-chords (eval '(vamp ,the-tune ,turn 0) here))
   (let hit-it '(l (rewrite riff (next-of blows) (re-rooted way))))
   (let crush-it '(rewrite riff augmented (re-rooted way)))
-  (let follow '(rewrite way (anew ,@(each k 6 '(vamp theme ,(+ 1 (mod (+ turn k -2) 6)))))))
   (let once-more '(l (rewrite tap as-written) climb))
   (let singing '(rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))))
-  (let elsewhere '(l (rewrite theme ,(pick '(in-bar 2 mirrored) '(in-bar 3 (moved 3)) '(in-bar 2 (moved -2)) '(in-bar 2 (moved 3)))) ,follow))
-  (let further '(l (rewrite theme ,(pick '(climbing 1) '(climbing -1) '(then mirrored (climbing -1)))) ,follow))
+  (let to-there (pick '(in-bar 2 mirrored) '(in-bar 3 (moved 3)) '(in-bar 2 (moved -2)) '(in-bar 2 (moved 3))))
+  (let second-tune (done-to to-there the-tune))
+  (let second-turn (a-turn-for 'vamp second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
+  (let second-chords (if (= second-turn 0) first-chords (chords-by 'vamp second-tune second-turn)))
+  (let and-on (pick '(climbing 1) '(climbing -1) '(then mirrored (climbing -1))))
+  (let third-turn (a-turn-for 'vamp (done-to and-on second-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
+  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'vamp second-turn)))
+  (let further '(l (rewrite theme ,and-on) ,@(follow-by 'vamp third-turn)))
   (let lone '(section ,(pick 4 8) still ,(nearly 0.3) (over way) (lead (loop (far (free theme))))))
   (let wide '(section 8 quiet ,(nearly 0.41) (over way) (held (loop (low way))) (lead (loop (free theme)))))
   (let recutting '(rewrite cuts ,(pick '(stuttered 3) '(rolled 4) '(hiccuped 3))))
@@ -185,14 +208,20 @@
         '(l ,@hit-it ,recutting (rewrite drop (hotter 0.02)) drop ,crush-it drop
             ,@elsewhere ,wide ,@once-more
             (rewrite riff as-written (in-bar 1 (burst 2)) (in-bar 3 (swapped 2 4)) (re-rooted way)) ,singing drop
-            ,@further ,lone ,@once-more))
-      (rewrite riff as-written blows (re-rooted way))
+            ,@further ,lone ,@once-more)
+        ; (From its slowest straight to its wildest.)
+        '(l ,@hit-it ,recutting (rewrite drop (hotter 0.02)) drop
+            ,@elsewhere ,wide ,@once-more
+            ,@hit-it ,singing drop
+            ,@further ,lone ,@once-more
+            ,crush-it drop))
+      (rewrite riff as-written blows (re-rooted way) (by-halves way))
       (rewrite cuts (flipped 4))
       (rewrite drop (hotter 0.03) (joined-by (keys (loop (pulse "X-----X---------" way)))))
       drop
       (rewrite riff as-written)
       (rewrite theme as-written)
-      (rewrite way as-written)
+      ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
       (rewrite drop the-finale)
       drop
       ,@(a-parting))))
