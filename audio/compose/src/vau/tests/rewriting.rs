@@ -1,6 +1,7 @@
 //! Songs that rewrite their own phrases as they go.
 
 mod edits;
+mod shapes;
 mod wobble;
 
 use super::super::books::shelf;
