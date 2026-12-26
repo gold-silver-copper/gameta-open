@@ -801,7 +801,7 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
         let mut fallback = |reason: &str| {
-            if p.genre != "baroque" {
+            if !matches!(p.genre, "baroque" | "breakcore") {
                 faults.push(format!("{}: {reason}", at()));
                 return;
             }
@@ -812,6 +812,11 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
                         p.number, v.phrase
                     );
                     changed
+                }
+                // (Breakcore is not judged by sight: it has to be compared.)
+                None if p.genre != "baroque" => {
+                    faults.push(format!("{}: {reason}", at()));
+                    return;
                 }
                 None => {
                     let changed = heard_by_sight(p, k, &original);
@@ -2013,11 +2018,14 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
+                "metal" => journey(&p, "break", "drums"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            (matches!(genre, "trap" | "witch house")
-                || matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric"))
+            matches!(
+                style,
+                "mashcore" | "metal" | "procession" | "crypt" | "atmospheric" | "drag"
+            )
             .then(|| more_than_one_chord(&p))
             .flatten(),
             matches!(genre, "dubstep" | "thall")
@@ -2058,22 +2066,9 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    metal: ("breakcore", "metal", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
-    atlanta: ("trap", "atlanta", "theme", "lead"),
-    pluggnb: ("trap", "pluggnb", "theme", "lead"),
-    ukdrill: ("trap", "ukdrill", "theme", "lead"),
-    phonk: ("trap", "phonk", "theme", "lead"),
-    rage: ("trap", "rage", "theme", "lead"),
-    drag: ("witch house", "drag", "theme", "lead"),
-    chapel: ("witch house", "chapel", "theme", "lead"),
-    r#static: ("witch house", "static", "theme", "lead"),
-    hex: ("witch house", "hex", "theme", "lead"),
-    riddim: ("dubstep", "riddim", "riff", "wub"),
-    tearout: ("dubstep", "tearout", "riff", "growl"),
-    brostep: ("dubstep", "brostep", "riff", "wub"),
-    deep: ("dubstep", "deep", "riff", "sub"),
-    colorbass: ("dubstep", "colorbass", "way", "held"),
 }

@@ -52,18 +52,10 @@ pub struct Player {
     /// Sidechain ducking by the song's kicks: depth (0..0.7488, <= 12 dB) and
     /// recovery time (seconds, clamped before the next beat).
     pub pump: Option<(f32, f32)>,
-    /// What it turns on its instrument for the whole song (see `turned`).
-    pub turned: Vec<(&'static str, f32)>,
     pub at: At,
 }
 
 impl Player {
-    /// Where it has what is turned on its instrument, if nothing else is said.
-    pub fn own(&self, knob: &synth::song::PortSpec) -> f32 {
-        let said = self.turned.iter().rev().find(|t| t.0 == knob.word);
-        said.map_or(knob.default, |t| t.1)
-    }
-
     /// Whether it is somebody at a kit, and not a machine.
     pub fn sits_at_a_kit(&self) -> bool {
         match self.instrument {
@@ -629,7 +621,6 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         cut: None,
         tape: None,
         pump: None,
-        turned: Vec::new(),
         at: p.at.clone(),
     };
     for s in settings {
@@ -688,15 +679,11 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("pump", [amount, release]) => {
                 out.pump = Some((amount.clamp(0.0, 0.7488), release.clamp(0.01, 2.0)));
             }
-            _ => match super::turned::setting(instrument, called, s, &v)? {
-                Some(turned) => out.turned.push(turned),
-                None => {
-                    return s.fault(format!(
-                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage; and on its instrument {}",
-                        super::turned::there_are(instrument)
-                    ));
-                }
-            },
+            _ => {
+                return s.fault(format!(
+                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage"
+                ));
+            }
         }
     }
     Ok(out)
@@ -704,7 +691,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 
 /// An instrument by its catalogue name, spaces written `-`, and the chair
 /// it sits in.
-pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
+fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
     use node::{band, blown, bowed, gabber, guitar, kit, pad, struck, sung};
     if word == "tape-deck" {
@@ -1001,16 +988,6 @@ pub(super) fn scored(
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
-            let turns = |e: &&Event| matches!(e.what, What::Turn { .. });
-            if let Some(at) = live.iter().find(turns).map(|e| &e.by).or_else(|| {
-                let set = !p.turned.is_empty() && live.is_empty();
-                set.then_some(&p.at)
-            }) {
-                return Err(Refused(format!(
-                    "{at}: {} plays from tape, and what is on it cannot be turned",
-                    p.name
-                )));
-            }
             for (part, mut t) in taped(song, p, name, &tape, &plan, &mut moves)? {
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
@@ -1024,18 +1001,11 @@ pub(super) fn scored(
             } else {
                 lasting(&format!("{name} live"))
             };
-            let turned = super::turned::lines(p, &live)?;
             for (part, mut t) in played(song, p, name, &live, &plan, &mut said)? {
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
                 }
-                // (A player's sweeps are wind, whatever is played.)
-                let wind = matches!(&t, Part::Voiced { voice, .. }
-                    if voice.any().is::<Voiced<node::Riser>>());
                 score.push::<Part>(part, t)?;
-                if !wind || matches!(p.instrument, Instrument::Noise) {
-                    score.turn(&turned);
-                }
             }
         }
     }
@@ -2116,7 +2086,6 @@ fn played(
                     vel: Vel::new(f64::from(*vel))?,
                 },
             }),
-            What::Turn { .. } => {}
             What::Sway { period, depth } => sways.push(Sway {
                 at: e.at,
                 end: e.at.plus(e.len)?,

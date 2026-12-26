@@ -26,7 +26,6 @@ pub mod played;
 pub mod rack;
 pub mod storm;
 pub mod synth;
-pub mod words;
 
 pub use model::{KIT_PIECES, Model};
 pub use played::Played;
