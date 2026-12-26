@@ -26,7 +26,7 @@
   (let b (raggacore-pause))
   (let c (raggacore-peak))
   (let d (raggacore-home))
-  (pick '(seq ,a ,b ,lower ,b ,a ,b ,c ,d) '(seq ,a ,b ,a ,d ,a ,b ,c ,d) '(seq ,a ,a ,b ,lower ,a ,a ,c ,d)
+  (pick '(seq ,a ,b ,lower ,b ,a ,b ,c ,d) '(seq ,a ,b ,a ,d ,a ,b ,c ,d) '(seq ,a ,a ,b ,lower ,a ,b ,c ,d)
         '(seq ,b ,a ,b ,lower ,b ,a ,c ,d) '(seq ,a ,lower ,b ,b ,a ,lower ,c ,d) '(seq ,a ,b ,b ,lower ,a ,b ,c ,d)))
 ; A version: a bar of the toast gone, or cut down to its first word.
 (op unsaid (m) here '(tune (- 4)))
@@ -150,7 +150,7 @@
     (bass ,(hire 'long-808 '808-bass 'double-bass) (level ,(between 5 6)) (room ,(between -24 -18)))
     (deck tape-deck (level 0) (room ,(between -14 -8)))
     (lead ,who (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -8)) (echo ,(between -16 -10)))
-    (answer ,(if (is who 'horn) (pick 'trombone 'tonewheels) (pick 'trombone 'horn 'tonewheels)) (level 1) (pan ,(* side 0.2)) (room -8) (echo -14))
+    (answer ,(if (is who 'horn) (pick 'trombone 'tonewheels) (if (is who 'trombone) (pick 'horn 'tonewheels) (pick 'trombone 'horn 'tonewheels))) (level 1) (pan ,(* side 0.2)) (room -8) (echo -14))
     (keys ,(hire 'clean 'tonewheels 'epiano 'clean-keys 'worn-keys) (level 3) (pan ,(* side -0.2)) (room -12) (echo -14))
     (pad ,(hire 'pipe-pad 'pad 'dark-pads 'air-pads 'cello) (level ,(between -3 0)) (pan ,(* side 0.4)) (room -8))))
 (op whole-song () here
@@ -160,9 +160,9 @@
   (let first (pick 0 1 2 3 4))
   (let bar-secs (/ 240 bpm))
   (let parts (scene-grown (scene-parts (raggacore-form) bar-secs 0) bar-secs))
-  ; (A deejay or a horn has the tune an octave lower than a trumpet, and a
-  ; deejay not in every key.)
-  (let who (pick 'deejay 'deejay 'trumpet 'horn))
+  ; (In one song in eight there is a deejay, and not in every key. Only a trumpet
+  ; has the tune where it is written; the others an octave lower.)
+  (let who (pick 'deejay 'trumpet 'horn 'trombone 'trumpet 'horn 'trumpet 'trombone))
   (let said-low (- 1 (is who 'trumpet)))
   (let plays-it (raggacore-lines (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme))))))
   ; The three scenes of a song: the riddim whole, the walk to it, and the dub.
