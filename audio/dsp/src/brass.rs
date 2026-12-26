@@ -1665,7 +1665,7 @@ impl Brass {
                 swell: coef(rate, 0.2),
                 wait: (0.25 * rate) as u32,
                 short: (0.09 * size.powf(-0.3) * rate) as u64,
-                shut: (0.012 * size.powf(-0.4) * rate) as u32,
+                shut: (0.012 * size.powf(-0.55) * rate) as u32,
                 nearer: coef(rate, 0.02),
                 quick: coef(rate, 0.002),
                 ear: 0.15,
