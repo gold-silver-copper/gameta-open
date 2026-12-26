@@ -587,6 +587,10 @@ impl Listed for Bars {
         self.preset.body.bar(hit.pitch).map(|k| k as i32)
     }
 
+    fn turns(&self, word: &str) -> bool {
+        self.preset.turns(word)
+    }
+
     fn shape_name(&self) -> &'static str {
         "bars: one bank of bars on one motor shaft"
     }
@@ -595,6 +599,11 @@ impl Listed for Bars {
 /// One persistent bars-and-bells node backed by a single [`dsp::Struck`]
 /// and optional shared stereo [`Tremolo`].
 pub struct BarsNode {
+    /// Which of the words that not all have this one has: it holds water, it
+    /// has a motor, a bow is drawn on it.
+    holds: bool,
+    motor: bool,
+    bowed: bool,
     struck: dsp::Struck,
     made: dsp::Struck,
     tremolo: Option<Tremolo>,
@@ -614,6 +623,9 @@ impl BarsNode {
             .tremolo
             .map(|(hz, depth)| Tremolo::new(rate, hz, depth));
         BarsNode {
+            holds: b.preset.turns("water"),
+            motor: b.preset.turns("tremolo-speed"),
+            bowed: b.preset.turns("bow"),
             made: struck.clone(),
             struck,
             tremolo_made: tremolo,
@@ -639,25 +651,37 @@ fn sunk(full: f32) -> f32 {
 }
 
 /// A bar note's own bend, linear gain, and timbre at frame `at`.
-fn bar_shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    let water = sunk(cx.note_value(occ, Bars::WATER).at(at));
+fn bar_shade(cx: &Run<'_>, occ: Occurrence, at: usize, holds: bool) -> (f32, f32, f32) {
+    let water = match holds {
+        true => sunk(cx.note_value(occ, Bars::WATER).at(at)),
+        false => 0.0,
+    };
     let pitch = cx.note_value(occ, Bars::PITCH).at(at) + water;
     let level = gain(cx.note_value(occ, Bars::GAIN).at(at));
     let timbre = cx.note_value(occ, Port::<Bars, Ratio>::new(2)).at(at);
     (pitch, level, timbre)
 }
 
-/// Applies per-note expression to every bar held by `owner` (or all held bars).
-fn express_bars(struck: &mut dsp::Struck, cx: &Run<'_>, owner: Option<u64>, at: usize) {
+/// Applies per-note expression to every bar held by `owner` (or all held
+/// bars); `holds` water and is `bowed` if it can be.
+fn express_bars(
+    struck: &mut dsp::Struck,
+    cx: &Run<'_>,
+    owner: Option<u64>,
+    at: usize,
+    (holds, bowed): (bool, bool),
+) {
     for k in 0..struck.bars_total() {
         let Some(held) = struck.held_by(k) else {
             continue;
         };
         if owner.is_none_or(|o| o == held) {
-            let (pitch, level, timbre) = bar_shade(cx, Occurrence(held), at);
+            let (pitch, level, timbre) = bar_shade(cx, Occurrence(held), at, holds);
             struck.express_bar(k, pitch, level, timbre);
             struck.lay_hand(k, cx.note_value(Occurrence(held), Bars::DAMP).at(at));
-            struck.bow(k, cx.note_value(Occurrence(held), Bars::BOW).at(at));
+            if bowed {
+                struck.bow(k, cx.note_value(Occurrence(held), Bars::BOW).at(at));
+            }
         }
     }
 }
@@ -674,7 +698,10 @@ impl Node for BarsNode {
         let events = cx.events();
         let mut next = 0;
         let mut steals = 0u32;
-        self.struck.motor(cx.value(Bars::MOTOR).at(0));
+        let has = (self.holds, self.bowed);
+        if self.motor {
+            self.struck.motor(cx.value(Bars::MOTOR).at(0));
+        }
         for i in 0..n {
             while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
                 next += 1;
@@ -684,13 +711,16 @@ impl Node for BarsNode {
                             continue;
                         };
                         self.settled = false;
-                        let (pitch, level, timbre) = bar_shade(cx, e.occ, i);
+                        let (pitch, level, timbre) = bar_shade(cx, e.occ, i, has.0);
                         let stick = Stick {
                             hard: cx.note_value(e.occ, Bars::HAMMER).at(i),
                             weight: cx.note_value(e.occ, Bars::WEIGHT).at(i),
                             place: cx.note_value(e.occ, Bars::PLACE).at(i),
                             ring: cx.note_value(e.occ, Bars::RING).at(i),
-                            bow: cx.note_value(e.occ, Bars::BOW).at(i),
+                            bow: match self.bowed {
+                                true => cx.note_value(e.occ, Bars::BOW).at(i),
+                                false => 0.0,
+                            },
                         };
                         self.struck.play_at(
                             s.stroke,
@@ -703,13 +733,13 @@ impl Node for BarsNode {
                         );
                     }
                     What::Off => {
-                        express_bars(&mut self.struck, cx, Some(e.occ.0), i);
+                        express_bars(&mut self.struck, cx, Some(e.occ.0), i, has);
                         self.struck.release_owner(e.occ.0);
                     }
                     What::Onset { .. } => {}
                 }
             }
-            express_bars(&mut self.struck, cx, None, i);
+            express_bars(&mut self.struck, cx, None, i, has);
             let (l, r) = if self.settled {
                 (0.0, 0.0)
             } else {

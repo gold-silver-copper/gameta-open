@@ -182,8 +182,8 @@
 pub mod band;
 pub mod blown;
 pub mod bowed;
-pub mod cello;
 pub mod catalogue;
+pub mod cello;
 pub mod chip;
 pub mod gabber;
 pub mod guitar;
@@ -209,8 +209,8 @@ pub mod wobble;
 pub use band::{Band, BandPreset, Supersaws};
 pub use blown::{Blow, Brass, BrassPreset, WoodPreset, Woodwind};
 pub use bowed::{Bow, BowedPreset, Strings};
-pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
 pub use catalogue::{Entry, catalogue};
+pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
 pub use chip::{Bleep, Chip, ChipDrums, ChipPreset};
 pub use gabber::{Boom, Gabber, GabberPreset};
 pub use guitar::{Guitar, GuitarPreset, Pick};
@@ -253,6 +253,11 @@ pub trait Listed:
     }
     fn string(&self, _hit: &Self::Hit) -> Option<i32> {
         None
+    }
+    /// Whether it has what a port's `word` turns, where its kind's rows
+    /// differ: a bowl holds water and a gong does not.
+    fn turns(&self, _word: &str) -> bool {
+        true
     }
     fn shape_name(&self) -> &'static str;
 }

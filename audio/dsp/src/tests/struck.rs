@@ -2,7 +2,7 @@
 //! sound.
 
 use super::*;
-use crate::struck::{Idiophone, Stick, Stroke, Struck, Tremolo};
+use crate::struck::{Idiophone, Modes, Stick, Stroke, Struck, Tremolo, beam};
 
 const ALL: [(&str, Idiophone); 16] = [
     ("marimba", Idiophone::MARIMBA),
@@ -1029,11 +1029,18 @@ fn a_stroke_is_moved_and_its_ring_is_chosen() {
             "{note}: {own} {half} {far}"
         );
     }
+    // (As much more as the beam's second mode moves there, against its first.)
     let over = |place: f32| {
         let x = hit(Idiophone::VIBES, 60.0, at(place), 0.3);
         tone(&x, RATE, 4.0 * crate::hz(60.0)) / tone(&x, RATE, crate::hz(60.0))
     };
-    assert!(over(1.0) > 1.5 * over(0.0), "{} {}", over(1.0), over(0.0));
+    let Modes::Bar { at: own, .. } = Idiophone::VIBES.modes() else {
+        panic!("a vibraphone has bars");
+    };
+    let shape = |x: f64| (beam(1, x) / beam(0, x)).abs() as f32;
+    let (more, beams) = (over(1.0) / over(0.0), shape(0.03) / shape(f64::from(own)));
+    assert!(beams > 1.2);
+    assert_near(more, beams, 1.15);
     let left = |ring: f32| {
         let x = hit(Idiophone::BELL, 60.0, Stick { ring, ..Stick::OWN }, 3.0);
         rms(part(&x, 2.5, 3.0)) / rms(part(&x, 0.0, 0.5))
