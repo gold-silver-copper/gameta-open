@@ -229,7 +229,7 @@ impl Patch {
         hand_in: false,
         hand: 0.0,
         beams: 1.0,
-        gain: 8.2e-4,
+        gain: 5.6e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
     /// four: of some thousand settings each, among those that speak at once,
@@ -257,7 +257,7 @@ impl Patch {
         hand_in: false,
         hand: 0.0,
         beams: 1.0,
-        gain: 1.3e-3,
+        gain: 7.5e-4,
     };
     /// A horn in F (the French horn).
     pub const HORN: Patch = Patch {
@@ -272,7 +272,7 @@ impl Patch {
         lips: (0.011, (7.27, 15.4), 1.92),
         late: 1.97,
         opens: (0.65, 0.06),
-        struck: 0.88,
+        struck: 1.5,
         wanders: 1.0,
         exact: 11.0,
         over: 0.4,
@@ -284,7 +284,7 @@ impl Patch {
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
         beams: 0.5,
-        gain: 2.27e-3,
+        gain: 2.07e-3,
     };
     /// A tuba in B flat.
     pub const TUBA: Patch = Patch {
@@ -300,7 +300,7 @@ impl Patch {
         late: 4.96,
         opens: (0.65, 0.06),
         struck: 1.93,
-        wanders: 0.5,
+        wanders: 0.35,
         exact: 11.0,
         over: 0.4,
         breath: (1890.0, 13000.0),
@@ -308,7 +308,7 @@ impl Patch {
         hand_in: false,
         hand: 0.0,
         beams: 0.5,
-        gain: 4.4e-3,
+        gain: 3.4e-3,
     };
 
     /// The lowest and the highest note it plays (MIDI): the second
