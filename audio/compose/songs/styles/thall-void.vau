@@ -120,8 +120,7 @@
     ; A long climb: hard, close by, harder, close by.
     '(s peak ,@(moves-all turn '(e ,(new-end))) near (rewrite peak (hotter 0.04)) peak (rewrite theme bare) air
         ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite near (hotter 0.1) (joined-by (drums (far (loop run-up))))) near (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.03)) peak ,@(falls turn quick))))
-; (In seven eighths the riff is written so, fourteen sixteenths a bar, and the
-; tune's last note gives up the rest: nobody need make the page fit.)
+; (In seven eighths the riff is written so: fourteen sixteenths a bar.)
 (op whole-song () here
   (let bpm (a-tempo))
   (let quick (< 106 bpm))
@@ -164,7 +163,7 @@
       ,(a-key)
       (seed ,(between 1 9999))
       ,@(a-room)
-      (meter ,(if (= meter 1) 1 '(- 1 1/8)))
+      (meter ,meter)
       (slows ,(pick 0 0 1))
       ,(a-world)
       (players

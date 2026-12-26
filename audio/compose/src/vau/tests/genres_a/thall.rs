@@ -2,7 +2,7 @@
 //! songs and names every one that breaks it.
 
 use crate::vau::music::{Pull, What};
-use crate::vau::read::{Node, read};
+use crate::vau::read::{Form, Node, read};
 use crate::vau::{Piece, Sound, Version, piece_of, shelf, song, styled};
 use std::collections::BTreeSet;
 
@@ -137,7 +137,8 @@ fn a_riff_comes_home(p: &Piece) -> Wrong {
     } else {
         2 * least >= count(&first)
     };
-    if left {
+    // (Where it is broken by the tune, it is the tune: see below.)
+    if left && !p.page.contains("sung-with") {
         return Some(format!("{least} of {} strokes left", count(&first)));
     }
     // (As it was first heard, where on the neck too; and after that it is only
@@ -161,6 +162,37 @@ fn a_riff_comes_home(p: &Piece) -> Wrong {
         return Some("the tune ends as another".into());
     }
     (blow[3].1 != [0] || blow[3].0 != 1).then(|| format!("ends on {:?}", blow[3]))
+}
+
+/// Where the tune breaks the riff, every stroke of it is a note of the tune as
+/// it is sung just then, and every note a stroke.
+fn a_riff_is_sung(p: &Piece) -> Wrong {
+    let Some(k) = (p.versions.iter()).position(|v| v.said.contains("sung-with")) else {
+        return Some("it never is".into());
+    };
+    let v = &p.versions[k];
+    let tune = (p.versions[..k].iter())
+        .rfind(|o| o.phrase == "theme")
+        .unwrap();
+    let mut notes = Vec::new();
+    for bar in &read("v", &tune.text).unwrap()[0].list().unwrap()[1..] {
+        let (mut at, mut on) = (0.0, Vec::new());
+        for n in &bar.list().unwrap()[1..] {
+            let n = n.list().unwrap();
+            if n[0].word() != Some("-") {
+                on.push((at * 4.0) as i64);
+            }
+            at += match &n[1].form {
+                Form::Num(q, _) => q.to_f64(),
+                other => panic!("{other:?}"),
+            };
+        }
+        notes.push(on);
+    }
+    let struck: Vec<_> = (bars(&read("v", &v.text).unwrap()[0]).into_iter())
+        .map(|b| b.1)
+        .collect();
+    (struck != notes).then(|| format!("bar {}: {struck:?}, not {notes:?}", v.from + 1.0))
 }
 
 /// Wherever the feet play the riff they strike what the guitars do, no more
@@ -380,6 +412,7 @@ fn deathcore_is_a_song_and_no_two_go_one_way() {
 fn melodeath_gallops_until_it_sings() {
     hold("melodeath", a_riff_is_written_whole);
     hold("melodeath", a_riff_comes_home);
+    hold("melodeath", a_riff_is_sung);
 }
 
 #[test]
