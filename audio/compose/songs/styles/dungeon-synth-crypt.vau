@@ -68,6 +68,7 @@
   (let bass-too (pick 1 1 0 1))
   (let bell-is (ds-able (hire 'temple-bell 'bell 'gong 'bowl) 'temple-bell (- tonic 12) 0 11))
   (let harp-is (hire 'harpsichord 'oud 'kanun 'grand 'harpsichord 'epiano))
+  (let organ-is (hire 'pipe-pad 'pipes 'tonewheels 'pipes))
   (let organ-line '(organ (loop ,(pick '(low way) 'way '(low way)))))
   (let monks-line (ds-chanted monks-are tonic (pick 0 1 0)))
   (let bell-line '(bell (pulse toll (loop (roots ,(ds-seated bell-is (- tonic 12) 0 11 '(low way)))))))
@@ -81,12 +82,11 @@
   ; Two who sing it, by turns.
   (let first-is-lead (pick 0 1))
   (let singer (vau (nth-one) there (if (= (mod (+ nth-one first-is-lead) 2) 0) (by-lead '(free theme)) (by-second '(free theme)))))
-  ; And who is in the rooms with them, by turns; who is not yet in the first
-  ; vault is in the last.
-  (let harp-first (pick 1 1 0))
-  (let guest (if harp-first harp-line monks-line))
-  (let next-guest (if harp-first monks-line harp-line))
-  (let vault-guest (pick guest next-guest))
+  ; And who is in the rooms with them, one after another; who is in the first
+  ; vault; and who is not, and is in the last.
+  (let round-of (pick '(l ,harp-line ,monks-line ,organ-line) '(l ,harp-line ,organ-line ,monks-line) '(l ,monks-line ,harp-line ,organ-line) '(l ,organ-line ,harp-line ,monks-line)))
+  (let guest-of (vau (nth-one) there (nth round-of nth-one)))
+  (let vault-guest (pick harp-line monks-line harp-line))
   (let last-guest (if (is (called vault-guest) 'harp) monks-line harp-line))
   ; ---- How long ----
   ; How many fours of bars there is time for, over the fewest.
@@ -99,15 +99,25 @@
   (let long-room (extra 3))
   (let voices-of '(l (against way) (in-organum way) as-tenor))
   (let voice (between 1 3))
-  ; The `nth-one` room, but for the first: the other sings, and somebody else
-  ; is there; in the fourth both are.
+  ; ---- The order of the rooms ----
+  ; 1: a room, the vault, and a room upside down; 2: upside down, and then the
+  ; vault; 3: the vault at once, and every room after it; 4: one long room, that
+  ; somebody comes into and where the chant turns while it lasts.
+  (let order (if second-verse (between 1 4) (pick 1 3 4)))
+  (let long-one (if (= order 4) 1 (if (= order 3) 0 long-room)))
+  (let opening (between 1 5))
+  ; (Only the bell is with the first who sings, if there was more before.)
+  (let first-bare (if long-one 0 (if (= order 3) 0 (+ (= opening 3) (= opening 4)))))
+  (let first-room '(section ,(if long-one 8 4) still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line ,@(if (+ first-bare (= order 4)) '(l) '(l ,(guest-of 1)))
+    ,@(if (= order 4) '(l (enters 5 ,(guest-of 1)) (at 5 (rewrite theme wheeled))) '(l))))
+  ; The `nth-one` room: the other sings, and somebody else is there; in the
+  ; fourth whoever was in the third as well.
   (let next-room (vau (nth-one more) there
-    '(rewrite room ,@(if (if long-room (= nth-one 2) 0) '(l shorter) '(l)) ,@more
+    '(rewrite room ,@(if (* long-one (= nth-one 2)) '(l shorter) '(l)) ,@(if (* (= order 4) (= nth-one 2)) '(l (left-by at) (left-by enters)) '(l)) ,@more
       (left-by ,(called (singer (+ nth-one 1)))) (joined-by ,(singer nth-one))
-      ,@(if (= nth-one 3) '(l (left-by ,(called guest)) (joined-by ,next-guest)) '(l (joined-by ,guest)))
+      ,@(if (if (= nth-one 4) 1 (if (= nth-one 2) (+ first-bare (= order 4)) 0)) '(l) '(l (left-by ,(called (guest-of (- nth-one 1))))))
+      (joined-by ,(guest-of nth-one))
       ,@(pick '(l) '(l) '(l (left-by out) (joined-by (out 2 ,(called (singer nth-one)))))))))
-  ; Upside down before the vault, or after it.
-  (let deep-first (if second-verse (pick 0 1) 0))
   (let one-more (vau (nth-one) there '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room nth-one '(l)) room)))
   (let upside-down (vau (nth-one) there '(l
     (rewrite theme (back-to motif) mirrored)
@@ -116,6 +126,13 @@
     ,(next-room nth-one '(l (cooler 0.05) ,@(pick '(l) '(l (joined-by (breath 1))) '(l))))
     room
     ,@(if deeper '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room (+ nth-one 1) '(l (as-a quiet) (hotter 0.14))) room) '(l)))))
+  (let the-vault '(l (rewrite theme wheeled) (rewrite toll counted) vault))
+  (let after-it (+ 2 deeper))
+  (let the-middle
+    (if (= order 1) '(l room ,@(if second-verse (one-more 2) '(l)) ,@the-vault ,@(upside-down (if second-verse 3 2)))
+    (if (= order 2) '(l room ,@(upside-down 2) (rewrite theme (back-to motif) wheeled) (rewrite way (harmonised-in-triads theme ,turn)) (rewrite toll counted) vault ,@(one-more (+ 1 after-it)))
+    (if (= order 3) '(l vault (rewrite theme wheeled) (rewrite toll counted) room ,@(upside-down 2) ,@(if second-verse (one-more (+ 1 after-it)) '(l)))
+      '(l room ,@the-vault ,@(upside-down 2) ,@(if second-verse (one-more (+ 1 after-it)) '(l)))))))
   '(page
     ; crypt: a chant on few notes, and a bell that counts its verses
     (use "forms")
@@ -128,7 +145,7 @@
     (phrase figure ,(pick '(arp 1 way) '(arp 2 way) '(arp 1 way) '(arp 3/2 way)))
     ,@(if bass-too '(l (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^1 1) (^5 3)))
                          ,@(pick '(n (^5 4)) '(n (^3 4)) '(n (^1 4)) '(n (^5 2) (^3 2)) '(n (^3 1) (^1 3)))))) '(l))
-    (phrase room (section ,(if long-room 8 4) still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line))
+    (phrase room ,first-room)
     (phrase vault
       (section 8 full ,(warmth 0.8) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)) ,bell-line ,vault-guest
         (at 5 (rewrite theme wheeled))))
@@ -142,36 +159,31 @@
       (slows ,(pick 0 1 1))
       ,(a-world)
       (players
-        (organ ,(hire 'pipe-pad 'pipes 'tonewheels 'pipe-pad) (level ,(between -5 -1)) (room -4))
+        (organ ,organ-is (level ,(ds-held organ-is (between -5 -1))) (room -4))
         (bass ,bass-is (level ,(between 3 5)) (room -10))
         (lead ,lead-is (level ,(between 3 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -8 -2)))
         (second ,second-is (level ,(between 1 3)) (pan ,(pick -0.14 0.14)) (room -6))
         (harp ,harp-is (level ,(between -3 0)) (pan ,(pick 0.14 -0.14)) (room -8))
-        (monks ,monks-are (level ,(between -6 -3)) (room -4))
+        (monks ,monks-are (level ,(ds-held monks-are (between -6 -3))) (room -4))
         (bell ,bell-is (level ,(between -1 2)) (room -2)))
-      ,(pick
-        '(section 4 open ,(warmth 0.24) (over way) ,bell-line ,organ-line)
-        '(section 4 open ,(warmth 0.22) (over way) ,(from-far (singer 2)))
-        '(section 4 open ,(warmth 0.29) (over way) ,organ-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (breath 1))))
-        '(section 4 open ,(warmth 0.69) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)))
-        '(section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks)))))
-      room
-      ,@(if deep-first (upside-down 2) (if second-verse (one-more 2) '(l)))
-      ; The vault, and the chant a note further round, twice.
-      ,@(if deep-first '(l (rewrite theme (back-to motif) wheeled) (rewrite way (harmonised-in-triads theme ,turn))) '(l (rewrite theme wheeled)))
-      (rewrite toll counted)
-      vault
-      ,@(if deep-first (one-more (if deeper 4 3)) (upside-down (if second-verse 3 2)))
+      ,(nth '(l
+        (section 4 open ,(warmth 0.24) (over way) ,bell-line ,organ-line)
+        (section 4 open ,(warmth 0.22) (over way) ,(from-far (singer 2)))
+        (section 4 open ,(warmth 0.29) (over way) ,organ-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (breath 1))))
+        (section 4 open ,(warmth 0.69) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)))
+        (section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks))))) opening)
+      ; (In the vault the chant goes a note further round, twice.)
+      ,@the-middle
       ; Home, everyone there, and against itself.
       (rewrite theme (back-to motif))
-      (rewrite way ,@(if deep-first '(l) '(l (harmonised-in-triads theme ,turn))) brought-home)
+      (rewrite way (harmonised-in-triads theme ,turn) brought-home)
       (rewrite toll counted)
       (rewrite shadow ,(nth voices-of voice))
       (rewrite vault the-finale (left-by at) (joined-by ,last-guest) (joined-by (enters 5 ,beside-it)))
       vault
       ,@(pick
-        '(l (section 8 close ,(warmth 0.23) (over way) ,(leaving (from-far (singer 1)))))
+        '(l (section 4 close ,(warmth 0.23) (over (chords (1 4))) ,(from-far (singer 1))))
         '(l (rewrite toll as-written) (section 8 close ,(warmth 0.3) (over way) ,bell-line ,(from-far monks-line) ,(leaving (from-far (singer 2)))))
         '(l (section 8 close ,(warmth 0.27) (over way) ,(leaving organ-line) ,(leaving (singer 1))))
         '(l (rewrite toll as-written) (section 8 close ,(warmth 0.33) (over way) ,bell-line ,(leaving harp-line) ,(from-far (singer 2))))
-        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.68) (over way) ,(leaving organ-line) ,@(if bass-too '(l ,(leaving bass-line)) '(l)) ,bell-line ,(leaving (by-lead '(free theme)))))))))
+        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.41) (over way) ,(leaving organ-line) ,@(if bass-too '(l ,(leaving bass-line)) '(l)) ,bell-line ,(leaving (by-lead '(free theme)))))))))
