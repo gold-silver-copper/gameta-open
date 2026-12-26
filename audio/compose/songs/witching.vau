@@ -72,7 +72,11 @@
       (item-by-item (vau (n j many) here (if (is (called n) '^8) '(^1 ,(nth n 1)) n)) b))) (written-out m here)))
 (op ends-over (bar) here (item-by-item (vau (n k all) there (if (= k all) '(^8 ,(nth n 1)) n)) bar))
 ; Of a tune that is all its own: down onto its last word, from an octave over
-; the one before. (The slide is as slow as that one is long.)
+; the one before. It takes a second, and so that one is of two beats at least, or
+; it `leaves-room` for none.
+(op leaves-room (m) here
+  (let bar (written-out (nth m (count m)) here))
+  (if (< (count bar) 2) 0 (- 1 (< (note-beats (nth bar (- (count bar) 1))) 2))))
 (op last-word-falls (m) here
   (let m (written-out m here))
   (item-by-item (vau (b k all) there (if (= k all) (word-falls b) b)) m))
