@@ -27,7 +27,9 @@ use super::span;
 
 use super::span_level as level;
 
-fn cents(x: &[f32], f: f32) -> f32 { super::cents_within(x, f, 0.8, 1.25) }
+fn cents(x: &[f32], f: f32) -> f32 {
+    super::cents_within(x, f, 0.8, 1.25)
+}
 
 /// The notes of a patch's range, every `step`th.
 fn notes(patch: &WindPatch, step: usize) -> impl Iterator<Item = f32> {
@@ -645,7 +647,7 @@ fn a_note_played_again_is_tongued_again() {
 /// pitch before it is over, on the instruments that play that theme.
 #[test]
 fn a_quick_note_speaks_and_is_its_pitch() {
-    for (which, patch) in [FLUTE, OBOE, NEY].iter().enumerate() {
+    for (which, patch) in [FLUTE, OBOE, NEY, CLARINET].iter().enumerate() {
         // (From the oboe's lowest notes, where its breath gathers
         // longest.)
         let low = patch.range().0.max(58.0) as i32;
@@ -851,10 +853,9 @@ fn edge(x: &[f32]) -> f32 {
 /// of a second there is the jet's noise and no tone yet (as fast as
 /// noise is, three times the steady note or more; heard, within 30 dB
 /// of the note), and a note sung, begun gently, has less of it. A
-/// tongued clarinet chirps: the breath held behind the tongue is let go
-/// harder than a soft note is held, so the note begins brighter than it
-/// stays and a little over its level, and a note sung does not. (An
-/// oboe has neither: its breath gathers.)
+/// tongued clarinet's breath is heard before its reed speaks, and the note
+/// opens from under its level: Iowa's recorded ones begin 0.1 dB under it
+/// played mf and 0.8 dB played ff.
 #[test]
 fn a_tongued_note_starts_with_a_chiff_or_a_chirp() {
     for (which, patch) in [FLUTE, BANSURI, NEY].iter().enumerate() {
@@ -881,27 +882,25 @@ fn a_tongued_note_starts_with_a_chiff_or_a_chirp() {
             );
         }
     }
-    for n in [55.0, 60.0, 66.0] {
-        let tongued = note(CLARINET, Blowing::Long, n, 0.3, 1.0, 1.0);
-        let sung = note(CLARINET, Blowing::Sung, n, 0.3, 1.0, 1.0);
-        let (start, steady) = (
-            edge(span(&tongued, 0.0, 0.04)),
-            edge(span(&tongued, 0.6, 1.0)),
-        );
-        assert!(
-            start > 1.15 * steady,
-            "clarinet {n}: starts at {start}, steady {steady}"
-        );
-        let (pushed, held) = (level(&tongued, 0.02, 0.06), level(&tongued, 0.6, 1.0));
-        assert!(
-            pushed > held + 1.0,
-            "clarinet {n}: begins at {pushed} dB, held {held}"
-        );
-        let gentle = level(&sung, 0.02, 0.06);
-        assert!(
-            gentle < level(&sung, 0.6, 1.0),
-            "clarinet {n}: sung begins at {gentle} dB"
-        );
+    for n in [52.0, 57.0, 62.0, 66.0] {
+        for vel in [0.3, 0.5, 0.9] {
+            let x = note(CLARINET, Blowing::Long, n, vel, 1.0, 1.0);
+            let held = level(&x, 0.6, 1.0);
+            let (most, _) = swing(&x, 0.0, 0.3, 0.02);
+            assert!(
+                most < held + 1.0,
+                "clarinet {n} at {vel}: begins at {most} dB, held {held}"
+            );
+            // In its first 15 ms there is breath, and little of the note.
+            let early = span(&x, 0.0, 0.015);
+            let near = |x: &[f32]| rms(&edges(x));
+            assert!(
+                near(early) > 0.1 * near(span(&x, 0.6, 1.0)) && level(&x, 0.0, 0.015) < held - 12.0,
+                "clarinet {n} at {vel}: {} of its breath, {} dB of {held}",
+                near(early) / near(span(&x, 0.6, 1.0)),
+                level(&x, 0.0, 0.015)
+            );
+        }
     }
 }
 
@@ -922,9 +921,9 @@ fn a_chanter_is_brighter_than_an_oboe() {
     }
 }
 
-/// A consort's voices are heard: a middle note of a flute, an oboe, a
-/// clarinet (and a horn, [`crate::brass`]) played at a middling velocity
-/// has a fifth and more of its power over 1 kHz.
+/// A consort's voices are heard: a middle note of a flute and an oboe (and a
+/// horn, [`crate::brass`]) played at a middling velocity has a fifth and more
+/// of its power over 1 kHz. (A clarinet has a band for each register.)
 #[test]
 fn a_consort_voice_has_its_upper_mids() {
     let horn = |n: f32| {
@@ -935,10 +934,6 @@ fn a_consort_voice_has_its_upper_mids() {
     for (name, x) in [
         ("flute", note(FLUTE, Blowing::Long, 72.0, 0.6, 1.5, 1.5)),
         ("oboe", note(OBOE, Blowing::Long, 72.0, 0.6, 1.5, 1.5)),
-        (
-            "clarinet",
-            note(CLARINET, Blowing::Long, 67.0, 0.6, 1.5, 1.5),
-        ),
         ("horn", horn(58.0)),
     ] {
         let (_, over) = spectrum(span(&x, 0.5, 1.25), R, 1000.0);
@@ -961,5 +956,80 @@ fn held_vibrato_survives_a_change_of_note() {
         let next = take(2 * R as usize, || wind.run());
         let (most, least) = swing(&next, 1.0, 2.0, 0.02);
         assert!(most - least > 1.5, "held vibrato rocks {} dB", most - least);
+    }
+}
+
+/// What of `x` changes from sample to sample twice over: its top.
+fn edges(x: &[f32]) -> Vec<f32> {
+    x.windows(3).map(|w| w[2] - 2.0 * w[1] + w[0]).collect()
+}
+
+/// How much of a clarinet's power lies over 1 kHz, by register, played mf: of
+/// Iowa's recorded notes the middle one has 0.10 in the low chalumeau (0.01 to
+/// 0.27), 0.04 over it (0.01 to 0.13), 0.18 in the throat (0.03 to 0.45), 0.03
+/// in the low clarion (0.01 to 0.10) and 0.05 over that (0.01 to 0.29).
+fn colours(patch: WindPatch) -> Result<(), String> {
+    for (name, notes, most) in [
+        ("low chalumeau", [50.0, 53.0, 56.0], 0.2),
+        ("chalumeau", [59.0, 62.0, 65.0], 0.15),
+        ("throat", [67.0, 69.0, 70.0], 0.35),
+        ("low clarion", [71.0, 73.0, 76.0], 0.13),
+        ("clarion", [77.0, 79.0, 82.0], 0.15),
+    ] {
+        let mut over = notes.map(|n| {
+            let x = note(patch, Blowing::Long, n, 0.5, 1.5, 1.5);
+            spectrum(span(&x, 0.5, 1.25), R, 1000.0).1
+        });
+        over.sort_by(f32::total_cmp);
+        if !(0.005..most).contains(&over[1]) {
+            return Err(format!("{name}: {over:?} of it over 1 kHz"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_clarinet_has_the_colours_of_its_registers() {
+    colours(CLARINET).unwrap();
+    // (One whose holes let everything out is as shrill as this law forbids.)
+    let shrill = WindPatch {
+        holes: 6000.0,
+        walls: 40.0,
+        ..CLARINET
+    };
+    let said = colours(shrill);
+    assert!(said.is_err(), "a shrill clarinet passes");
+}
+
+/// Nobody is still: a held note of a clarinet wanders by some tenths of a
+/// cent to two (Iowa's 0.5 to 1.9), one played by nobody does not.
+#[test]
+fn a_clarinets_player_is_never_quite_still() {
+    let wanders = |patch: WindPatch, n: f32| {
+        let x = note(patch, Blowing::Long, n, 0.5, 3.0, 3.0);
+        let f = hz(n);
+        let p: Vec<f32> = (0..20)
+            .map(|k| {
+                let at = 0.8 + 0.1 * k as f32;
+                let s = span(&x, at, at + 0.2);
+                1200.0 * (loudest(s, R, f * 0.99, f * 1.01) / f).log2()
+            })
+            .collect();
+        let middle = mean(&p);
+        (p.iter().map(|c| (c - middle).powi(2)).sum::<f32>() / p.len() as f32).sqrt()
+    };
+    for n in [52.0, 62.0, 74.0] {
+        let nobody = WindPatch {
+            habits: Habits {
+                wanders: 0.0,
+                ..CLARINET.habits
+            },
+            ..CLARINET
+        };
+        let (somebody, nobody) = (wanders(CLARINET, n), wanders(nobody, n));
+        assert!(
+            somebody > 0.15 && somebody < 4.0 && nobody < 0.5 * somebody,
+            "note {n}: {somebody} cents, {nobody} with nobody there"
+        );
     }
 }
