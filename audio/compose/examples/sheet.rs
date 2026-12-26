@@ -10,6 +10,9 @@ fn main() {
     for world in args[0].split(',') {
         for n in first..first + count {
             let t = std::time::Instant::now();
+            let _ = compose::vau::page_as("breakcore", world, n);
+            let paged = t.elapsed().as_secs_f64();
+            let t = std::time::Instant::now();
             let p = match styled("breakcore", world, n) {
                 Ok(p) => p,
                 Err(e) => {
@@ -19,6 +22,7 @@ fn main() {
             };
             let secs = t.elapsed().as_secs_f64();
             times.push(secs);
+            println!("PAGED {world} {n} {paged:.3} of {secs:.3}");
             let lines = p.page.lines().count();
             println!(
                 "==== {world} {n} {} (written in {secs:.3} s, {lines} lines)",
