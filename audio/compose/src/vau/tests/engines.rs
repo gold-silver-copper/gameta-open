@@ -324,3 +324,40 @@ fn a_section_has_so_many_rewritings_and_no_more() {
         assert!(of(&more).unwrap_err().contains("more than 64"), "{more}");
     }
 }
+
+#[test]
+fn a_style_of_any_genre_may_write_its_songs_wholly_itself() {
+    use super::super::GENRES;
+    // (What each genre draws its style by, and the style that is given.)
+    let mut given = 0;
+    for genre in GENRES.into_iter().filter(|g| *g != "living") {
+        for n in 0..3 {
+            let drawn = super::super::style(genre, n).unwrap();
+            let book = genre.replace(' ', "-");
+            let name = books::kind_book(&book, &drawn);
+            assert!(shelf(&name).is_some(), "{genre}: {name}");
+            // That style, with a song of its own; the others as they are.
+            let own = "(op whole-song () here
+              '(page (use \"forms\")
+                (phrase theme (tune (1 4) (5 4)))
+                (song ,(a-name) (style it-is-its-own) (bpm 120) (key d minor) (players (lead viola))
+                  (section 8 full 1 (lead (loop (free theme)))))))";
+            let books = move |asked: &str| {
+                let text = shelf(asked)?;
+                Some(if asked == name {
+                    format!("{text}\n{own}")
+                } else {
+                    text
+                })
+            };
+            let page = books::written(genre, n, books).unwrap();
+            assert!(
+                page.contains("(style it-is-its-own)"),
+                "{genre} {n}: {page}"
+            );
+            piece_of("living", n, page).unwrap();
+            given += 1;
+        }
+    }
+    assert_eq!(given, 21);
+}
