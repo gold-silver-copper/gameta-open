@@ -354,8 +354,8 @@ impl Heard {
         self.scenes.iter().find_map(|s| {
             let sung = self.sung(s).into_iter().next().map(|(_, l)| l);
             sung.or_else(|| {
-                let lows = self.lows().into_iter().map(|w| self.line(s, w, 4.0));
-                lows.into_iter().find(|l| is_a_tune(l))
+                let mut lows = self.lows().into_iter().map(|w| self.line(s, w, 4.0));
+                lows.find(|l| is_a_tune(l))
             })
         })
     }
