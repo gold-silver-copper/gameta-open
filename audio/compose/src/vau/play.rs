@@ -3122,7 +3122,7 @@ fn drummed(
     let mut marks = Vec::new();
     if let Some(drummer) = p.drummer(seed) {
         let sixteenth = clock.sixteenth();
-        let mut strokes: Vec<(Struck, f32, f64)> = Vec::new();
+        let mut strokes: Vec<(Struck, f32, f64, f64)> = Vec::new();
         for e in events {
             let What::Hit {
                 drum, vel, tune, ..
@@ -3144,9 +3144,18 @@ fn drummed(
                 },
                 tune,
                 residual_s,
+                late,
             ));
         }
         strokes.sort_by_key(|s| (s.0.step, s.0.late));
+        let mut first_late: BTreeMap<(i64, u8), i64> = BTreeMap::new();
+        for s in &strokes {
+            let key = (s.0.step, drum_group(s.0.piece));
+            first_late
+                .entry(key)
+                .and_modify(|l| *l = (*l).min(s.0.late))
+                .or_insert(s.0.late);
+        }
         let mut written: Vec<Struck> = strokes.iter().map(|s| s.0).collect();
         if let Some(retain) = p.afterimage {
             afterimage(&mut written, retain);
@@ -3193,16 +3202,22 @@ fn drummed(
                 .map_or((0.0, 0.0), |s| (s.1, s.2));
             let at = if let Some((end, locks)) = live {
                 let mut at_s = h.at + residual_s;
-                let (written_late, grid_s) = h
+                let (written_late, written_frac, grid_s) = h
                     .from
                     .and_then(|i| strokes.get(i))
-                    .map_or((0, clock.at(h.step, 0)), |s| {
-                        (s.0.late, clock.at(s.0.step, s.0.late) + s.2)
+                    .map_or((0, 0.0, clock.at(h.step, 0)), |s| {
+                        (s.0.late, s.3, clock.at(s.0.step, s.0.late) + s.2)
                     });
-                // At a locked entrance or band slam, a stroke written on the
-                // sixteenth locks to the true grid `clock.at(h.step, 0)`, not
-                // to `behind(loose)` slop carried in `residual_s`.
-                let lock_s = if written_late == 0 {
+                // At a locked entrance or band slam, the primary stroke of a
+                // sixteenth (including one nudged late by `behind(loose)` or
+                // `stretch 2 (behind loose)`, always < 0.5 sixteenths) locks
+                // to the true grid `clock.at(h.step, 0)` with only the
+                // drummer's own human offset preserved.
+                let primary_on_grid = written_frac < 0.5
+                    && first_late
+                        .get(&(h.step, drum_group(h.piece)))
+                        .is_none_or(|&l| l == written_late);
+                let lock_s = if primary_on_grid {
                     clock.at(h.step, 0)
                 } else {
                     grid_s
@@ -3212,9 +3227,6 @@ fn drummed(
                         .get(&(h.step, drum_group(h.piece)))
                         .is_some_and(|&t| t > h.at + 0.010 && t < h.at + 0.040);
                 let post_gap = after_gap.contains(&h.step);
-                if post_gap {
-                    at_s = at_s.max(lock_s);
-                }
                 if !is_flam_grace
                     && (locks.contains(&h.step) || post_gap)
                     && matches!(
@@ -3223,7 +3235,14 @@ fn drummed(
                     )
                 {
                     let lo = if post_gap { 0.0 } else { -0.0022 };
-                    at_s = lock_s + (at_s - lock_s).clamp(lo, 0.0022);
+                    let delta = if primary_on_grid {
+                        h.at - clock.at(h.step, written_late)
+                    } else {
+                        at_s - lock_s
+                    };
+                    at_s = lock_s + delta.clamp(lo, 0.0022);
+                } else if post_gap {
+                    at_s = at_s.max(lock_s);
                 }
                 let max_six = (end.to_f64() * 16.0 - 0.1).max(0.0);
                 let pos_six = (at_s / sixteenth).clamp(0.0, max_six);
@@ -3844,8 +3863,8 @@ mod tests {
                 for e in &own {
                     let step = e.at.times(16).unwrap();
                     let sf = step.floor();
-                    let coarse = (8.0 * step.minus(Q::bars(sf)).unwrap().to_f64()).round() as i64;
-                    if coarse == 0 {
+                    let frac = step.minus(Q::bars(sf)).unwrap().to_f64();
+                    if frac < 0.5 {
                         written_at.insert(sf);
                         if sf.rem_euclid(bar) == 0 {
                             written_ones.insert(sf);
@@ -3942,17 +3961,22 @@ mod tests {
             (
                 "thall",
                 "melodeath",
-                &[93041, 93042, 93051, 93067, 93076],
+                &[93041, 93042, 93045, 93051, 93067, 93076],
                 true,
             ),
             (
                 "thall",
                 "deathcore",
-                &[93042, 93044, 93046, 93048, 93051],
+                &[93040, 93042, 93044, 93046, 93048, 93050, 93051, 93068],
                 true,
             ),
-            ("thall", "void", &[93042, 93044, 93051, 93053, 93073], true),
-            ("thall", "doom", &[93042, 93051, 93058, 93065], true),
+            (
+                "thall",
+                "void",
+                &[93042, 93044, 93045, 93051, 93053, 93073],
+                true,
+            ),
+            ("thall", "doom", &[93042, 93051, 93058, 93061, 93065], true),
             ("black metal", "raw", &[93041, 93042, 93043], false),
             ("black metal", "atmospheric", &[93041, 93042], false),
         ];

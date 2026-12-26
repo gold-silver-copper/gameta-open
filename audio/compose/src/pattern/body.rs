@@ -337,12 +337,12 @@ fn sane(loud: f64) -> f64 {
 }
 
 /// What a kick on the one of a bar is worth over its own loudness: it is
-/// kept before its neighbours are, in any metre.
-pub const DOWNBEAT: u64 = 100_000;
+/// kept before its neighbours (including mid-bar band chugs), in any metre.
+pub const DOWNBEAT: u64 = 1_000_000;
 
-/// What a kick at a scene entrance or band slam is worth over its own
-/// loudness: the last kick to go, beside the backbeat.
-pub const ANCHOR: u64 = 1_000_000;
+/// What a kick at a scene entrance or band slam is worth on top of its own
+/// loudness (and on top of [`DOWNBEAT`] when it falls on the one).
+pub const ANCHOR: u64 = 100_000;
 
 /// What a stroke is worth to a bar of `bar` sixteenths: what is lost when it
 /// is left out. It goes as the stroke's energy, so the softest goes first; a
@@ -691,21 +691,38 @@ impl Drummer {
         bar: i64,
         anchors: &BTreeSet<i64>,
     ) -> Vec<Note> {
+        // First written kick in each sixteenth (so `behind(loose)` slop up to
+        // half a sixteenth still counts as the bar-one / anchored kick, while
+        // the second stroke of a 32nd-note double does not).
+        let mut first_kick: BTreeMap<i64, i64> = BTreeMap::new();
+        if feet {
+            for s in strokes.iter().filter(|s| s.piece == Drum::Kick) {
+                first_kick
+                    .entry(s.step)
+                    .and_modify(|l| *l = (*l).min(s.late))
+                    .or_insert(s.late);
+            }
+        }
         let mut notes: Vec<Note> = (strokes.iter().enumerate())
             .filter(|(_, s)| (s.piece == Drum::Kick) == feet)
-            .map(|(index, s)| Note {
-                index,
-                at: clock.at(s.step, s.late),
-                loud: sane(s.loud),
-                tired: 0.0,
-                shut: false,
-                worth: worth_in(s, bar)
-                    + if s.piece == Drum::Kick && s.late == 0 && anchors.contains(&s.step) {
-                        ANCHOR
-                    } else {
-                        0
-                    },
-                wrote: *s,
+            .map(|(index, s)| {
+                let primary_kick = s.piece == Drum::Kick
+                    && s.late <= 4
+                    && first_kick.get(&s.step).copied() == Some(s.late);
+                let loose_one =
+                    primary_kick && s.late > 0 && bar > 0 && s.step.rem_euclid(bar) == 0;
+                let anchored = primary_kick && anchors.contains(&s.step);
+                Note {
+                    index,
+                    at: clock.at(s.step, s.late),
+                    loud: sane(s.loud),
+                    tired: 0.0,
+                    shut: false,
+                    worth: worth_in(s, bar)
+                        + if loose_one { DOWNBEAT } else { 0 }
+                        + if anchored { ANCHOR } else { 0 },
+                    wrote: *s,
+                }
             })
             .collect();
         notes.sort_by(|a, b| {
