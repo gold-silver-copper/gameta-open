@@ -458,12 +458,14 @@ fn beats(tune: &Node) -> f64 {
 #[test]
 fn a_style_by_its_name_is_the_one_drawn() {
     use super::super::{page, page_as, style};
-    for genre in super::super::GENRES {
+    // (The kinds of living songs are ops of one book: none is on the shelf.)
+    let named = super::super::GENRES.into_iter().filter(|g| *g != "living");
+    for genre in named {
         for n in 0..6 {
             // (Whoever is drawn, asked for by name, writes the same song.)
             let drawn = style(genre, n).unwrap_or_else(|| panic!("{genre} {n}: no style said"));
-            let (drawn, named) = (page(genre, n), page_as(genre, &drawn, n));
-            assert_eq!(drawn, named, "{genre} {n}");
+            let (drawn, asked) = (page(genre, n), page_as(genre, &drawn, n));
+            assert_eq!(drawn, asked, "{genre} {n}");
         }
         assert!(page_as(genre, "nobody's", 0).is_err(), "{genre}");
     }
@@ -792,4 +794,160 @@ fn a_song_of_phrases_keeps_whom_it_hires_and_can_be_read() {
             "(lead (loop theme))"
         ]
     );
+}
+
+#[test]
+fn the_same_words_of_other_music_are_another_tape() {
+    let before = "(phrase one (tune (1 4))) (phrase two (tune (5 4)))
+        (op record (m) here (reel 120 0.2 (lead m)))
+        (op record-as-written ('m) here (reel 120 0.2 (lead (eval m here))))";
+    for how in ["record", "record-as-written"] {
+        let line = |said: &str| format!("(section 4 full (deck ({how} {said})))");
+        let s = write(
+            before,
+            &format!("{} {} {}", line("one"), line("two"), line("one")),
+        );
+        let mut on: Vec<_> = (s.unwrap().music.events.iter())
+            .filter_map(|e| match &e.what {
+                What::Read(r) => Some(r.reel.name.clone()),
+                _ => None,
+            })
+            .collect();
+        on.dedup();
+        assert_eq!(on.len(), 3, "{how}: {on:?}");
+        assert_eq!(on[0], on[2]);
+        assert_ne!(on[0], on[1]);
+    }
+}
+
+/// Whole songs on a page of 25 lines.
+const SHORT: [(&str, &str); 3] = [
+    (
+        "glass-engine",
+        include_str!("../../../songs/hand/glass-engine.vau"),
+    ),
+    (
+        "iron-tide",
+        include_str!("../../../songs/hand/iron-tide.vau"),
+    ),
+    (
+        "lamp-river",
+        include_str!("../../../songs/hand/lamp-river.vau"),
+    ),
+];
+
+#[test]
+fn a_short_page_is_a_whole_song_and_comes_home() {
+    let mut wrong = Vec::new();
+    for (name, text) in SHORT {
+        let trees = read("page", text).unwrap();
+        let laid = page(&trees);
+        let p = piece_of("test", 0, laid.clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let lines = text.lines().filter(|l| !l.trim().is_empty()).count();
+        let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
+        let ways = |phrase: &str| {
+            let of = p.versions.iter().filter(|v| v.phrase == phrase);
+            let all: Vec<&str> = of.map(|v| v.text.as_str()).collect();
+            let unlike: std::collections::BTreeSet<&str> = all.iter().copied().collect();
+            format!("{phrase} {} of {}", unlike.len(), all.len())
+        };
+        let phrases: std::collections::BTreeSet<&str> =
+            p.versions.iter().map(|v| v.phrase.as_str()).collect();
+        let said: Vec<String> = phrases.iter().map(|w| ways(w)).collect();
+        println!(
+            "{name}: {lines} lines ({} laid out), {seconds:.0} s, {} versions: {}",
+            laid.lines().filter(|l| !l.is_empty()).count(),
+            p.versions.len(),
+            said.join(", ")
+        );
+        let s = song("page", &laid, shelf).unwrap();
+        let all = sections(&s);
+        println!("  {all:?}");
+        for c in {
+            let f = super::super::facts::facts("page", &laid, shelf).unwrap();
+            super::super::facts::judge(super::super::CLAIMS, f).unwrap()
+        } {
+            if !c.holds {
+                wrong.push(format!("{name}: not so: {}", c.said));
+            }
+        }
+        let mut say = |holds: bool, what: &str| {
+            if !holds {
+                wrong.push(format!("{name}: {what}"));
+            }
+        };
+        say(lines <= 25, "more than 25 lines");
+        say(
+            (120.0..=180.0).contains(&seconds),
+            "not two to three minutes",
+        );
+        let hottest = all.iter().map(|s| s.2).fold(0.0, f32::max);
+        let hot = all.iter().filter(|s| s.2 >= hottest).count();
+        say(hot == 1 && all[all.len() - 2].2 == hottest, "no one finale");
+        say(all[all.len() - 1].1 == "close", "no close");
+        // (Home: the tune's last version is what the page says it is.)
+        let v = p.versions.iter().rfind(|v| v.phrase == "theme").unwrap();
+        let home = opens(&p.page, v.line, v.col).to_string();
+        say(
+            read("t", &v.text).unwrap()[0].to_string() == home,
+            "never home",
+        );
+        let from: f64 = all[..all.len() - 2].iter().map(|s| s.0).sum();
+        say(v.from <= from, "home after the finale has begun");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_line_is_another_once_what_it_says_has_been_rewritten() {
+    let before = format!("{TUNE} (phrase twice (seq theme theme)) (phrase low-line (tune (1 4)))");
+    let sections = "(section 2 full (lead twice)) (section 2 full (lead twice))
+        (section 2 full (rewrite low-line fuller) (lead twice))
+        (section 2 full (rewrite theme fuller) (lead twice))
+        (section 2 full (rewrite theme (lifted 0)) (lead twice))
+        (section 2 full (rewrite theme as-written) (lead twice))";
+    let f = super::super::facts::facts("page", &text(&before, sections), shelf).unwrap();
+    let same: Vec<Option<usize>> = f.sections.iter().map(|s| s.lines[0].same).collect();
+    // (Written anew as it was, it is the same; and come home, as it was then.)
+    let was = [None, Some(0), Some(1), None, Some(3), Some(2)];
+    assert_eq!(same, was);
+}
+
+#[test]
+fn a_page_that_rewrites_itself_is_laid_out_close_and_says_the_same() {
+    let living = (0..40).map(|n| (format!("living {n}"), living(n).page));
+    let short = SHORT
+        .iter()
+        .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()));
+    for (name, text) in living.chain(short) {
+        let trees = read("page", &text).unwrap();
+        let laid = page(&trees);
+        let again = read("page", &laid).unwrap();
+        let said = |l: &[Node]| l.iter().map(Node::to_string).collect::<Vec<String>>();
+        assert_eq!(said(&trees), said(&again), "{name}");
+        assert_eq!(page(&again), laid, "{name}: once is enough");
+        assert!(!laid.contains("\n\n\n"), "{name}");
+        for l in laid.lines() {
+            assert!(l.chars().count() <= 90, "{name}: {l}");
+        }
+        // (Every line of a section begins a line.)
+        for s in trees.iter().flat_map(|t| t.list().unwrap_or_default()) {
+            if s.head() != Some("section") || laid.contains(&s.to_string()) {
+                continue;
+            }
+            for l in &s.list().unwrap()[4..] {
+                let l = l.to_string();
+                let start = l.get(..l.len().min(12)).unwrap_or(&l);
+                let begins = |x: &str| x.trim_start().starts_with(start);
+                let kept = l.starts_with("(over") || laid.lines().any(begins);
+                assert!(kept, "{name}: {l}");
+            }
+        }
+    }
+    // Remarks stay remarks.
+    let text = "; what it is\n(phrase a (tune 1)) ; the end\n(song t (until 1 bars a ; round\n a))";
+    let laid = page(&read("t", text).unwrap());
+    let again = read("t", &laid).unwrap();
+    assert_eq!(page(&again), laid);
+    assert!(laid.contains("; round\n"), "{laid}");
 }
