@@ -97,56 +97,6 @@
 (op a-name () here
   (title (rust pressure bone null slow grey fault marrow blind heavy iron)
          (machine ceiling orbit gate weight mirror spine tide room swarm column)))
-; ---- For the kinds that write themselves (`whole-song`) ----
-; How hot a scene is, never quite alike (and never a quarter, which would be
-; written 3/4); a line some songs have.
-(op about (hot) here
-  (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
-  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
-; What a song will make of its tune, twice (`end-of-it`, `trip`), and from which
-; chord each time the chords are looked for, so that no two of its tunes stand
-; on the same ones: `(moves edit turn edit turn turn)`, the last for the tune at
-; twice its pace, where there is a `solo`.
-(op thall-moves (sung way turn end-of-it trip solo) here
-  (let six-one (ways-under (thall-after sung end-of-it)))
-  (let t1 (turn-for six-one turn '(ways ,way) 18))
-  (let six-two (ways-under (thall-after sung trip)))
-  (let t2 (turn-for six-two turn '(ways ,way ,(nth six-one t1)) 18))
-  '(moves ,end-of-it ,t1 ,trip ,t2
-     ,(if solo (turn-for (ways-under (thall-after sung 'diminished)) turn '(ways ,way ,(nth six-one t1) ,(nth six-two t2)) 18) 1)))
-; The four chords a tune can stand on, from each of the six places to look from;
-; and which of those is taken.
-(op ways-under (sung) here '(six ,@(each turn 6 (eval '(in-four (harmonised ,sung ,turn 0)) here))))
-(op turn-for (six turn but-not tries) here
-  (if (< tries 1) turn
-    (if (turned-down (nth six turn) but-not (if (< 12 tries) 4 (if (< 6 tries) 3 0)))
-      (turn-for six (+ 1 (mod turn 6)) but-not (- tries 1)) turn)))
-(op turned-down (way but-not least) here
-  (+ (< (chords-in way) least) (eval '(+ 0 ,@(each k (count but-not) (is way (nth but-not k)))) here)))
-; How many different chords four bars have. (Four, where the tune lets them:
-; six times round it is asked for that, six for three, and six for any.)
-(op chords-in (way) here
-  (+ 1 (new-at way 2 1) (* (new-at way 3 1) (new-at way 3 2)) (* (new-at way 4 1) (new-at way 4 2) (new-at way 4 3))))
-(op new-at (way k than) here
-  (- 1 (= (eval (called (nth way k)) here) (eval (called (nth way than)) here))))
-; An edit done while the song is being written.
-(op thall-after (sung by-what) here
-  (if (count by-what) (if (is (called by-what) 'then) (thall-from sung by-what 1) (thall-once sung by-what)) (thall-once sung by-what)))
-(op thall-from (sung by-what k) here
-  (if (< (count by-what) k) sung (thall-from (thall-after sung (nth by-what k)) by-what (+ k 1))))
-(op thall-once (sung by-what) here (eval (handed by-what '(quote ,sung)) here))
-; A close goes over the chords the song began on, and its last bar alone turns
-; to where the song is at home, for one blow.
-(op thall-last (long way) here
-  (if (= 1 (eval (called (nth way 4)) here)) '(l (at ,long (rewrite riff ended)))
-    '(l (at ,long (rewrite way brought-home)) (at ,long (rewrite riff (upon way) ended)))))
-; Into a hotter scene somebody drops out for its last beats, or all hold their
-; breath, or it runs straight in.
-(op thall-edge ('who) here (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
-(op maybe ('line-of-it) here (if (= (pick 0 1) 1) '(l ,line-of-it) '(l)))
-; (What a song never says is not written on its page.)
-(op said-in (goes name) here
-  (eval '(+ 0 ,@(each k (count goes) (if (count (nth goes k)) 0 (is (nth goes k) name)))) here))
 (op write () here
   (let meter (a-meter))
   (let bpm (a-tempo))

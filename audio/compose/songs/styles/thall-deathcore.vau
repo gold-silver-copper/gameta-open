@@ -1,127 +1,104 @@
-; Deathcore: a riff of runs, picked and kicked in sixteenths under a blast; and
-; the breakdown, where every run of it is one slam, at the same places on the
-; neck, the snare on three and a china over it. Verse and breakdown are one
-; riff in two states, and it is cut shorter each time: stops, slams, holes.
-(use "breaking")
-(use "rewriting")
-(op a-tempo () here (between 132 152))
-(op a-key () here '(key ,(pick 'c# 'd 'eb 'e 'f) ,(pick 'phrygian 'phrygian 'harmonic 'minor)))
+; Deathcore: a blasting verse picked on the chords, then the breakdown,
+; where everything stops but the riff, and the kick plays it at half the
+; pace with a china over it. Verse and breakdown take turns; the last
+; breakdown is a riff not heard before, more hole than hit, then that at
+; half its pace, and the song ends dead on it.
+(op a-tempo () here (between 128 152))
+(op a-meter () here (pick 1 1 1 1 7/8))
+(op a-key () here '(key ,(pick 'c 'c# 'd 'b 'bb) ,(pick 'locrian 'phrygian 'phrygian 'harmonic)))
 (op a-room () here '(s (hall ,(pick 1.2 1.6 2.0) 0.9) (press ,(pick 3.5 4) ,(pick 0.42 0.56))))
-; ---- The riff ----
-; A bar of runs that breaks off for a note up the neck, `e` or the one next
-; to home.
-(op core-bar (e) here
-  (pick '(b (run 6) (up 1 2) (run 8)) '(b (run 8) (up ,e 2) (run 6)) '(b (run 4) (up 1 2) (run 4) (up 1 2) (run 4)) '(b (run 10) (up 1 3) (up ,e 3))
-        '(b (hit 3) (hit 3) (run 10)) '(b (run 6) (hit 2) (up 1 2) (run 6)) '(b (run 8) (hit 3) (hit 3) (up 1 2)) '(b (run 3) (hole 1) (run 3) (hole 1) (run 8))
-        '(b (run 12) (up 1 2) (up ,e 2)) '(b (hit 4) (run 4) (up 1 4) (run 4))))
-(op core-end (e) here
-  (pick '(b (run 8) (up ,e 4) (up 1 4)) '(b (hit 4) (hit 4) (up 1 4) (up ,e 4)) '(b (run 12) (hole 4)) '(b (hit 3) (hit 3) (hit 3) (hit 3) (up 1 4))
-        '(b (run 4) (hole 4) (run 4) (up ,e 4)) '(b (up ,e 3) (up 1 3) (run 10))))
-(op core-riff (way) here
-  (let e (pick 4 7 3 5))
-  (let one (core-bar e))
-  '(seq (bar ,(called (nth way 1)) ,@one) (bar ,(called (nth way 2)) ,@(core-bar e))
-        (bar ,(called (nth way 3)) ,@one) (bar ,(called (nth way 4)) ,@(core-end e))))
-; ---- The tune ----
-; Nothing one would hum on the way home: a note rocked like a siren, higher,
-; the first again, and a fall.
-; (Its first bar is of the chord of home, and the song sets out from there.)
-(op core-tune () here
-  (let one '(tune ,@(pick '(c (5 1) (6 1/2) (5 1/2) (3 2)) '(c (1 1/2) (2 1/2) (1 1) (3 2)) '(c (1 1/2) (2 1/2) (3 3/2) (2 1/2) (1 1)) '(c (3 1/2) (4 1/2) (5 2) (3 1))
-    '(c (3 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(c (1 3/2) (2 1/2) (3 1) (1 1)) '(c (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 2)) '(c (3 2) (4 1/2) (3 1/2) (1 1)))))
-  '(seq ,one ,(moved (pick 1 2 1 3) one) ,one
-        (tune ,@(pick '(c (3 1/2) (2 1/2) (1 3)) '(c (4 1/2) (3 1/2) (2 1/2) (1 5/2)) '(c (3 1) (2 1/2) (1 5/2)) '(c (2 1/2) (1 7/2))))))
-(op new-end () here (pick '(in-bar 4 (moved 1)) '(in-bar 4 (moved 2)) '(then (in-bar 4 (moved -1)) (in-bar 3 (moved 1)))))
-(op journey () here (pick '(then (climbing -1) (moved 2)) '(then (climbing 1) (moved -2)) '(then mirrored (in-bar 4 (moved 1))) '(then inverted (climbing 1))))
-(op moves-whole (turn by-what) here
-  '(s (rewrite theme (back-to motif) ,by-what) (rewrite way (harmonised theme ,turn) in-four) (rewrite riff (back-to first-riff) (upon way))))
-; The tune goes on while nobody is slamming, and its chords with it: the riff
-; will be on them when it comes.
-(op sings-on (said) here
-  '(s (rewrite theme (back-to motif) ,(nth said 3)) (rewrite way (harmonised theme ,(nth said 4)) in-four)))
-; ---- Its scenes ----
-; The verse stops dead, and is slammed.
-(op breaks-down () here '(s (rewrite riff slammed) slam))
-; The last one: slammed, at half its pace, and then hardly there.
-(op last-slam (by-two) here
-  '(s (rewrite riff (back-to first-riff) slammed (upon way) ,(pick 'drawn-out '(dragged 2) '(dragged 1)))
-      ,@(if by-two '(s (rewrite above (back-to riff) (up-the-neck 7)) (rewrite slam (hotter 0.04) (joined-by (twin (loop wall-two)))))
-          '(s (rewrite slam (hotter 0.04) (joined-by (held (loop (low way)))))))
-      slam))
-(op comes-back () here
-  '(s (rewrite theme (back-to motif)) (rewrite way (back-to first-way)) (rewrite riff (back-to first-riff))
-      (rewrite verse (left-by at) the-finale (joined-by (held (loop (low way))))) verse))
-(op core-opens () here
-  (pick '(s (section 4 open ,(about 0.38) (over way) (guitars (far (loop wall))) ,@(maybe (held (loop (low way))))))
-        '(s (section 4 open ,(about 0.31) (over way) (held (loop (low way))) (lead (loop (free theme)))))
-        '(s (section 4 open ,(about 0.42) (over way) (guitars (far (loop wall))) (lead (loop (free theme)))))
-        '(s (section 4 open ,(about 0.66) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep))))))
-(op core-ways (said by-two) here
+; What is sung over it is nothing one would hum on the way home: two notes
+; rocking like a siren, a fall in stages, a climb left hanging, or a word
+; and a long look.
+(op core-lengths () here (pick '(r 1 1 2 4) '(r 2 2 2 2) '(r 1.5 0.5 2 4) '(r 2 1 1 4) '(r 3 1 3 1) '(r 0.5 0.5 3 4)))
+(op core-tune (p) here
+  (let a (core-lengths))
+  (let b (core-lengths))
+  (let rock (pick '(w 0 1 0 -1) '(w 0 1 0 1) '(w 0 -1 0 -2)))
   (pick
-    ; Verse, breakdown, verse, breakdown; a hush; and the last of them.
-    '(s ,@(core-opens) verse ,@(breaks-down) ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.04)) verse (rewrite slam (hotter 0.03)) ,@(breaks-down)
-        ,@(sings-on said) hush ,@(last-slam by-two) ,@(comes-back))
-    ; The breakdown first, of a riff that has not yet run.
-    '(s verse ,@(breaks-down) hush ,@(moves-whole (nth said 4) (nth said 3)) (rewrite verse (hotter 0.05)) verse ,@(moves-whole (nth said 2) (nth said 1)) (rewrite rule (and-then (cut-short 1))) verse ,@(last-slam by-two) hush ,@(comes-back))
-    ; Two verses that stop more and more, and one long fall.
-    '(s ,@(core-opens) verse ,@(moves-whole (nth said 2) (nth said 1)) (rewrite rule (and-then (cut-short 1))) (rewrite verse (hotter 0.04)) verse ,@(breaks-down) hush
-        ,@(moves-whole (nth said 4) (nth said 3)) (rewrite verse (hotter 0.04)) verse ,@(last-slam by-two) ,@(comes-back))
-    ; A hush early, and no rest after it.
-    '(s ,@(core-opens) verse hush ,@(moves-whole (nth said 4) (nth said 3)) (rewrite verse (hotter 0.05)) verse ,@(breaks-down) ,@(moves-whole (nth said 2) (nth said 1)) verse ,@(last-slam by-two) ,@(comes-back))))
-; It fades; or it goes on as hard as it was, and in its last bar everyone
-; strikes once and lets it ring (and nobody slows down for that).
-(op core-end-of-it (way dead) here (if dead (core-dead way) (core-close way)))
-(op core-dead (way) here
-  '(section 4 close ,(about 0.78) (over way) (drums (par (loop (stomped riff)) (loop blast))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme)))
-     ,@(thall-last 4 way) (at 4 (rewrite blast (back-to (grid (crash "X---------------")))))))
-(op core-close (way) here
-  '(section 8 close ,(about 0.28) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (held (leave 4 (loop (low way))))) '(l (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (free theme)))))) '(l (lead (leave 4 (loop (far (free theme)))))))
-     ,@(thall-last 8 way)))
-(op whole-song () here
-  (let motif-is (core-tune))
-  (let six (ways-under motif-is))
-  (let turn (turn-for six (between 1 6) '(ways) 18))
-  (let way (nth six turn))
-  (let said (thall-moves motif-is way turn (new-end) (journey) 0))
-  (let by-two (pick 0 1))
-  (let dead (pick 0 1 0 1 0))
-  (let goes (core-ways said by-two))
-  '(page
-    ; deathcore: runs, and the slams they are cut to
-    (use "rewriting")
-    (use "forms")
-    (use "breaking")
-    (phrase motif ,motif-is)
-    (phrase theme motif)
-    (phrase first-way ,way)
-    (phrase way first-way)
-    (phrase first-riff ,(core-riff way))
-    (phrase riff first-riff)
-    (phrase rule (then (stops 2 ,(pick 1 2)) (cut-short 1)))
-    (phrase wall (bend ,(pick -5 -2 -12) (low (low riff))))
-    (phrase deep (roots (low wall)))
-    ,@(if by-two '(p (phrase above first-riff) (phrase wall-two (low (low above)))) '(p))
-    (phrase blast (grid (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-" "----X-------X---")) (,(pick 'china 'ride 'hats) "x-x-x-x-x-x-x-x-")))
-    (phrase stomp (grid (snare ,(pick "--------X-------" "--------X-------|--------X---x---")) (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------"))))
-    (phrase verse (section 8 full ,(about 0.85) (over way) (drums (par (loop (stomped riff)) (loop blast))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
-    (phrase slam (section 8 full ,(about 0.89) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5 6)))) ,@(maybe (held (loop (low way)))) ,@(maybe (breath 1))))
-    ,@(if (said-in goes 'hush) '(p (phrase hush (section ,(pick 4 8 8) still ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (keys (loop (arp 1/2 way)))) ,@(thall-edge held)))) '(p))
-    (song ,(a-name)
-      (style ,style)
-      (bpm ,(a-tempo))
-      ,(a-key)
-      (seed ,(between 1 9999))
-      ,@(a-room)
-      (slows ,(if dead 0 (pick 0 0 1)))
-      ,(a-world)
-      (players
-        (drums tight-kit (level ,(between 8 10)) ,(some-skins) (feet 2) (room ,(between -22 -14)))
-        (guitars ,(hire 'djent 'eight-string 'thall 'baritone) (level ,(between 4 6)) (pan -0.15) (room -26))
-        (twin ,(hire 'scooped 'baritone 'djent) (level ,(between 3 5)) (pan 0.4) (room -22))
-        (bass bassgtr (level ,(between 10 12)))
-        (sub 808-bass (level ,(between 6 8)))
-        (lead ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between 3 5)) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-        (held ,(hire 'dark-choir 'darkpad 'dark-pads 'pipe-pad) (level ,(between -12 -8)) (room -6))
-        (keys ,(hire 'clean 'grand 'clean-keys) (level ,(between -7 -4)) (pan 0.18) (room -7)))
-      ,@goes
-      ,(core-end-of-it way dead))))
+    '(tune ,@(sung-cell p a rock) ,@(sung-cell p a rock) ,@(sung-cell (+ p 3) b '(w 0 1 0 -1)) ,@(sung-cell p a rock))
+    '(tune ,@(sung-cell (+ p 5) a '(w 0 -1 -2 -1)) ,@(sung-cell (+ p 3) a '(w 0 -1 -2 -1)) ,@(sung-cell (+ p 1) a '(w 0 -1 -2 -1)) ,@(sung-cell p b '(w -1 0 -1 -1)))
+    '(tune ,@(sung-cell p a '(w 0 1 0 1)) ,@(sung-cell (+ p 1) a '(w 0 1 0 1)) ,@(sung-cell (+ p 2) a '(w 0 1 0 1)) ,@(sung-cell (+ p 3) b '(w 0 1 0 2)))
+    '(tune (,p 4) (,(+ p 1) 4) (,p 2) (,(+ p 1) 2) (,(+ p 4) 4) (,p 4) (,(+ p 1) 4) (,p 2) (,(+ p 1) 2) (- 4))))
+(op themes () here
+  (let way (progress slow open))
+  (let other (progress slow open other))
+  (let chug (thall-riff (pick 5 7 9 11 13 15 19 23)))
+  (let under-it (pick chug chug chug "X--X--X-X--X--X-" "X---X-X-X---X-XX|X---X-X-X-X-X---" (join (thall-cell 16) (thall-cell 16))))
+  (let e (pick 1 4 7 8))
+  (let f (pick 1 1 4))
+  (let by (pick -1 -2 -5))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,other)
+    (phrase line ,(core-tune (pick 1 2 3 5)))
+    (phrase other-line ,(core-tune (pick 2 4)))
+    (phrase grip ,(the-grip way e f))
+    (phrase other-grip ,(the-grip other e f))
+    (phrase riff (free (bend ,by (pulse ,chug (low (low grip))))))
+    (phrase other-riff (free (bend ,by (pulse ,chug (low (low other-grip))))))
+    ; (The low end is the riff's own roots, an octave down.)
+    (phrase deep (roots (low riff)))
+    (phrase other-deep (roots (low other-riff)))
+    ,@(slab-phrases (a-slab) (pick -5 -12 -2) (pick 1 4))
+    ; The breakdown's feet are the riff's.
+    (phrase stomp (grid (kick ,(kicked chug 8)) (snare "--------X-------") (china ,(pick "X-------X-------" "X---X---X---X---"))))
+    ; The verse: the riff's chords picked as fast as a wrist goes, and under
+    ; them a low end that keeps the riff's strokes, or its own.
+    (phrase tremolo (free (pulse "xxxxxxxxxxxxxxxx" (low (low grip)))))
+    (phrase other-tremolo (free (pulse "xxxxxxxxxxxxxxxx" (low (low other-grip)))))
+    (phrase theme (free (pulse ,under-it (roots (low (low (low grip)))))))
+    (phrase other-theme (free (pulse ,under-it (roots (low (low (low other-grip)))))))
+    (phrase core-blast (grid (kick ,(pick "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-")) (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-")) (,(pick 'china 'ride 'hats) "x-x-x-x-x-x-x-x-")))))
+(op a-band () here
+  '(players
+    (drums tight-kit (level ,(between 8 10)) ,(some-skins) (feet 2) (room ,(between -22 -14)))
+    (guitars ,(hire 'djent 'eight-string 'thall 'baritone) (level ,(between 4 6)) (room -26))
+    (bass bassgtr (level ,(between 10 12)))
+    (sub 808-bass (level ,(between 7 9)))
+    (lead ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between 0 2)) (room ,(between -14 -8)) (echo ,(between -26 -16)))
+    (held ,(hire 'dark-choir 'darkpad 'dark-pads 'pipe-pad) (level ,(between -6 -2)) (room -6))))
+(op sections (bpm meter) here (stage bpm meter))
+(op walk (n) here '(places 0))
+(op kit (kind) here
+  (if (is kind 'before) '(far (loop (slowed stomp)))
+  (if (is kind 'verse) '(loop core-blast)
+  (if (is kind 'breakdown) '(loop stomp)
+  (if (is kind 'broken-down) '(loop (broken stomp))
+  (if (is kind 'slam) '(loop slab-feet)
+  ; (Over the crawl's holes, twice as long, a ride goes on.)
+  (if (is kind 'crawl) '(par (half-time (loop slab-feet)) (loop (grid (ride "X---X---X---X---"))))
+  (if (is kind 'lead-in) '(far (loop (slowed stomp)))
+    0))))))))
+(op plays (kind pos) here
+  (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
+  ; How it may begin, through a wall and never as fast as what it leads to:
+  ; the riff at half its pace, with the feet and the tune or alone.
+  (if (is kind 'before) '(lines (guitars (far (loop (slowed riff)))) (lead (loop (far line))))
+  (if (is kind 'alone) '(lines (guitars (far (loop (slowed riff)))))
+  (if (is kind 'verse) '(lines (guitars (loop tremolo)) (bass (loop theme)) (sub (loop theme)) (lead (loop line)))
+  (if (is kind 'breakdown) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines (held (loop (low way)))) '(lines (lead (loop (half-time line)))) '(lines)))
+  ; The second time the riff is broken; the last is another riff.
+  (if (is kind 'broken-down) '(lines (guitars (loop (broken riff))) (bass (loop (broken deep))) (sub (loop (broken deep))) ,@(pick '(lines (held (loop (low way)))) '(lines (lead (loop (half-time line))))))
+  (if (is kind 'slam) '(lines (guitars (loop slab)) (bass (loop slab-deep)) (sub (loop slab-deep)))
+  (if (is kind 'crawl) '(lines (guitars (loop (half-time slab))) (bass (loop (half-time slab-deep))) (sub (loop (half-time slab-deep))))
+  (if (is kind 'lead-in) '(lines (guitars (far (loop (slowed riff)))) (bass (loop (slowed deep))) (sub (loop (slowed deep))))
+  (if (is kind 'hush) '(lines (held (loop way)) (lead (loop (far line))))
+    '(lines (guitars (loop riff)))))))))))))
+; Verse and breakdown in turn, a hush on other chords, the slam, dead stop.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  (let opening (pick '(s (scene alone open 0.45 ,(between 6 10) home))
+                     '(s (scene hush open 0.3 ,(between 8 12) home) (scene lead-in rise 0.66 ,(between 6 8) home))
+                     '(s (scene before open 0.66 ,(between 8 12) home))))
+  (let turns-of (pick '(s (scene verse full 0.9 ,(between 14 20) home) (scene breakdown full 0.96 ,(between 12 18) home)
+                          (scene verse full 0.88 ,(between 12 16) home) (scene broken-down full 0.97 ,(between 12 16) home))
+                      '(s (scene verse full 0.91 ,(between 18 24) home) (scene breakdown full 0.95 ,(between 16 22) home))
+                      '(s (scene breakdown full 0.94 ,(between 12 16) home) (scene verse full 0.89 ,(between 14 20) home) (scene broken-down full 0.96 ,(between 12 16) home))))
+  (let middle (pick '(s (scene hush still 0.31 ,(between 10 16) ,away) (scene lead-in rise 0.64 ,(between 6 10) ,away))
+                    '(s (scene hush quiet 0.44 ,(between 12 18) ,away))))
+  (let ending (pick '(s (scene verse full 0.92 ,(between 12 16) home) (scene slam full 0.97 ,(between 8 12) home) (scene crawl close 0.86 ,(between 8 12) home))
+                    '(s (scene slam full 0.97 ,(between 12 16) home) (scene crawl close 0.84 ,(between 10 14) home))
+                    '(s (scene slam full 0.98 ,(between 10 14) home) (scene riff close 0.8 ,(between 6 8) home))
+                    '(s (scene slam full 0.97 ,(between 12 18) home) (scene hush close 0.24 ,(between 8 12) home))))
+  '(scenes ,@opening ,@turns-of ,@middle ,@ending))
