@@ -19,8 +19,8 @@
   (step (sung-low (on-time notes 2 9/10 0 scale-of here)) here))
 ; A line that is written, its roots put in (eight bars of chords), and its slides
 ; on time, for `808-screw`, which is made to slide in 0.9 seconds; or for any
-; 808, told to slide in so many. If the chords are all a semitone lower, `(fallen (chords ...))`, so is
-; the line.
+; 808, told to slide in so many. If the chords are all a semitone lower,
+; `(fallen (chords ...))`, so is the line.
 (op landing ('scale-of 'line 'chords-of) here (landing-at 9/10 0 scale-of line (source chords-of here) here))
 (op landing-in ('seconds 'scale-of 'line 'chords-of) here (landing-at (eval seconds here) 1 scale-of line (source chords-of here) here))
 (op landing-at (seconds said scale-of line ways there) here
@@ -51,8 +51,9 @@
 ; a shorter note where the blow is. A slow 808 is within half a half step of
 ; where it goes the sooner the nearer that is: so long before the blow, and no
 ; longer, it sets out. If the note before it leaves too little room (a quarter
-; of a beat of it is heard, or a sixteenth where nothing is `said`), it is as slow as there is room for. How
-; slow it is is written on it where it is `said`, or not what was asked.
+; of a beat of it is heard, or a sixteenth where nothing is `said`), it is as
+; slow as there is room for. How slow is written on it where it is `said`, or is
+; not what was asked.
 (op on-time (notes slowed seconds said scale-of there) here
   (let slides-in (item-by-item (vau (n k all) here
       (if (note-slid n) (slide-into n (nth notes (- k 1)) (half-steps-off (called (nth notes (- k 1))) (called n) scale-of) slowed seconds said there) 'none)) notes))
