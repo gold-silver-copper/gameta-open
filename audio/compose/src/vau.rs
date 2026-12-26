@@ -30,7 +30,6 @@ pub mod recoil;
 pub mod tape;
 pub mod tether;
 mod tunes;
-pub mod turned;
 mod unfold;
 mod voices;
 mod walk;
@@ -141,7 +140,7 @@ pub fn score(
 }
 
 /// The genres there is a book for, as a listener reads them.
-pub const GENRES: [&str; 9] = [
+pub const GENRES: [&str; 8] = [
     "breakcore",
     "trap",
     "dubstep",
@@ -150,7 +149,6 @@ pub const GENRES: [&str; 9] = [
     "dungeon synth",
     "baroque",
     "living",
-    "witch house",
 ];
 
 /// What a song has made of one of its phrases: the phrase from there on.
@@ -338,10 +336,13 @@ pub fn living(number: u64) -> Result<Piece, String> {
 pub fn page_as(genre: &str, style: &str, number: u64) -> Result<String, String> {
     let known = GENRES.iter().find(|g| **g == genre);
     let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
-    books::write_as(genre, style, number).or_else(|why| match self::style(genre, number) {
-        Some(is) if is == style => books::write(genre, number),
-        _ => Err(why),
-    })
+    if genre == "living" {
+        return match self::style(genre, number) {
+            Some(is) if is == style => books::write(genre, number),
+            _ => Err(format!("living {number} is not `{style}`")),
+        };
+    }
+    books::write_as(genre, style, number)
 }
 
 /// Song `number` of a genre in a style by its name.
@@ -404,7 +405,3 @@ fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, Str
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-#[path = "vau/tests/witch_house.rs"]
-mod witch_house;

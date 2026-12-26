@@ -36,9 +36,7 @@
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tilt};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::cello::{
-    Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, STOPS, STRINGS, Size, Stop, Turns,
-};
+use dsp::cello::{Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, STOPS, STRINGS, Size, Stop};
 use dsp::{Resampler, Restore};
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
@@ -741,8 +739,6 @@ pub struct CellistPart {
     pub seed: u32,
     /// Closed-loop pitch rehearsal passes (0 = unrehearsed, 1..=2 = rehearsed).
     pub rehearse: usize,
-    /// What is turned while it is played, known before it is planned.
-    pub turns: Turns,
 }
 
 impl CellistPart {
@@ -752,7 +748,6 @@ impl CellistPart {
             asks: asks.into(),
             seed: 0xCE11_0001,
             rehearse: 0,
-            turns: Turns::default(),
         }
     }
 
@@ -787,14 +782,7 @@ crate::song::kind!(CellistPart {
     hit: (),
     ports: {
         GAIN: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
-    },
-    planned: {
-        "bow-force": Ratio = (0.4, 2.2, 1.0): "how hard the bow leans on the string: 1 is the player's own",
-        "bow-place": Ratio = (-1.0, 1.0, 0.0): "where it is drawn: -1 over the fingerboard, 1 by the bridge",
-        "vibrato": Ratio = (0.0, 4.0, 1.0),
-        "string": Ratio = (-1.0, 3.0, -1.0) own 0.0 "the player chooses":
-            "the string a note is fingered on, 0 the lowest",
+        TIMBRE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -802,7 +790,7 @@ crate::song::kind!(CellistPart {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |p, prep| CellistNode::turned(p.preset, prep.rate as f32, p.seed, &p.asks, p.rehearse, &p.turns),
+    make: |p, prep| CellistNode::from_asks(p.preset, prep.rate as f32, p.seed, &p.asks, p.rehearse),
     playable: |_| true,
 });
 
@@ -830,21 +818,12 @@ impl CellistNode {
         asks: &[Ask],
         rehearse: usize,
     ) -> CellistNode {
-        CellistNode::turned(preset, rate, seed, asks, rehearse, &Turns::default())
-    }
-
-    /// The same, with what is turned while it is played.
-    pub fn turned(
-        preset: CelloPreset,
-        rate: f32,
-        seed: u32,
-        asks: &[Ask],
-        rehearse: usize,
-        turns: &Turns,
-    ) -> CellistNode {
         let over_rate = rate * OVER as f32;
-        let (cellist, _) =
-            DspCellist::rehearsed_turned(&preset.size, over_rate, seed, asks, rehearse, turns);
+        let cellist = if rehearse > 0 {
+            DspCellist::rehearsed_of(&preset.size, over_rate, seed, asks, rehearse).0
+        } else {
+            DspCellist::of(&preset.size, over_rate, seed, asks)
+        };
         let tilt = Tilt::new(rate, 1_500.0);
         let empty = asks.is_empty();
         CellistNode {

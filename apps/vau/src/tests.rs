@@ -975,7 +975,7 @@ fn g_goes_round_every_station_and_each_has_its_picture() {
     let mut all: Vec<_> = Selection::all().skip(1).collect();
     all.push(Selection::Any);
     assert_eq!(round, all);
-    assert!(crate::contact().map(|(genre, _)| genre).eq(GENRES));
+    assert_eq!(crate::CONTACT.map(|(genre, _)| genre), GENRES);
 }
 
 #[test]
@@ -2566,10 +2566,26 @@ fn every_size_and_long_page_stay_readable_inside_body() {
     assert_eq!(dot_for(1920.0, 1080.0), 3, "1920x1080 keeps dot=3");
 }
 
-/// What each of three seconds' frames costs from a song's first big scene
-/// (`View::listen`, `draw`, `under` and `over`), in microseconds, least first.
-fn frame_costs(page: &Arc<Page>) -> Vec<u64> {
-    let mut view = View::new(Selection::Genre(page.tune.unwrap().genre), page.clone());
+/// Frame cost (`View::listen` + `View::draw` + `View::under`) stays cheap
+/// even in a dense 200+ bpm breakcore song.
+#[test]
+fn frame_draw_and_under_stay_cheap_in_dense_song() {
+    let seed = (57000..57100u64)
+        .find(|&s| {
+            compose::vau::piece("breakcore", s)
+                .ok()
+                .is_some_and(|p| p.score.chart.bpm.get() >= 200.0)
+        })
+        .expect("a 200+ bpm breakcore song");
+    let piece = compose::vau::piece("breakcore", seed).unwrap();
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "breakcore",
+            number: seed,
+        },
+        &piece,
+    ));
+    let mut view = View::new(Selection::Genre("breakcore"), page.clone());
     let [cols, rows] = [106u16, 36];
     let mut terminal = Terminal::new(TestBackend::new(cols, rows)).unwrap();
     let px = |r: Rect| {
@@ -2599,60 +2615,6 @@ fn frame_costs(page: &Arc<Page>) -> Vec<u64> {
         times_us.push(t0.elapsed().as_micros() as u64);
     }
     times_us.sort_unstable();
-    times_us
-}
-
-/// The styles of a genre, each with the first song of it from 58000.
-pub(crate) fn styles(genre: &'static str) -> Vec<(String, u64)> {
-    let mut out: Vec<(String, u64)> = Vec::new();
-    for number in 58000..58100 {
-        let style = compose::vau::style(genre, number).unwrap_or_default();
-        if out.iter().all(|(s, _)| *s != style) {
-            out.push((style, number));
-        }
-    }
-    out
-}
-
-/// Every style's page is drawn well within a frame, however long it is.
-#[test]
-fn every_style_is_drawn_in_time() {
-    let mut worst = (0, String::new());
-    for genre in GENRES {
-        for (style, number) in styles(genre) {
-            let piece = compose::vau::piece(genre, number).unwrap();
-            let page = Arc::new(Page::of(Tune { genre, number }, &piece));
-            let costs = frame_costs(&page);
-            let middle = costs[costs.len() / 2];
-            let said = format!("{genre} {style} {number}, {} lines", page.lines.len());
-            println!("DRAW {said}: {middle} us, worst {}", costs[costs.len() - 1]);
-            assert!(middle < 5_000, "{said}: {middle} us a frame");
-            worst = worst.max((middle, said));
-        }
-    }
-    println!("DRAW slowest: {worst:?}");
-}
-
-/// Frame cost (`View::listen` + `View::draw` + `View::under`) stays cheap
-/// even in a dense 200+ bpm breakcore song.
-#[test]
-fn frame_draw_and_under_stay_cheap_in_dense_song() {
-    let seed = (57000..57100u64)
-        .find(|&s| {
-            compose::vau::piece("breakcore", s)
-                .ok()
-                .is_some_and(|p| p.score.chart.bpm.get() >= 200.0)
-        })
-        .expect("a 200+ bpm breakcore song");
-    let piece = compose::vau::piece("breakcore", seed).unwrap();
-    let page = Arc::new(Page::of(
-        Tune {
-            genre: "breakcore",
-            number: seed,
-        },
-        &piece,
-    ));
-    let times_us = frame_costs(&page);
     let mean_us = times_us.iter().sum::<u64>() as f64 / times_us.len() as f64;
     let p95_us = times_us[times_us.len() * 95 / 100];
     let max_us = *times_us.last().unwrap();
