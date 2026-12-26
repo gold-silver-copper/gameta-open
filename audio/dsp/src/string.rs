@@ -244,8 +244,9 @@ impl KsString {
     pub fn palm_on(&mut self, hz: Option<f32>) {
         let was = self.palm;
         self.lay(hz);
+        // (Laid on a string that rings: it takes over from where that is.)
         if was >= 1.0 {
-            self.palm_y = 0.0;
+            self.palm_y = self.prev;
         }
         self.tune(self.freq, self.t60);
     }
@@ -320,6 +321,12 @@ impl KsString {
         (self.follow, self.arrived, self.back) = (0.0, 0.0, 0.0);
     }
 
+    /// The wave that went out `ago` samples ago (0: the last): what passes a
+    /// place on its way back from the far end.
+    pub(crate) fn sent(&self, ago: usize) -> f32 {
+        self.ring.back(ago)
+    }
+
     /// How loud it rings now (a peak follower with a 50 ms fall), to know
     /// when a voice is free.
     pub fn level(&self) -> f32 {
@@ -387,7 +394,11 @@ impl KsString {
         }
         let mean = sum / len.max(1) as f32;
         let peak = (hi - mean).max(mean - lo);
-        let scale = if peak > 0.0 && amp.is_finite() { amp / peak } else { 0.0 };
+        let scale = if peak > 0.0 && amp.is_finite() {
+            amp / peak
+        } else {
+            0.0
+        };
         for i in 0..len {
             let ago = len.saturating_sub(1 + i);
             let added = (wave(i, &mut self.noise) - mean) * scale;
@@ -415,14 +426,31 @@ impl KsString {
     /// picks are the same). [`KsString::pick`] is the same stroke as a
     /// soundboard gives it to the air: level all the way up.
     pub fn pulse(&mut self, amp: f32, position: f32, hardness: f32) {
-        self.let_go(amp, position, hardness, dragged(crate::unit(hardness)));
+        self.let_go(amp, position, hardness, 0.0, dragged(crate::unit(hardness)));
     }
 
-    /// [`KsString::pulse`] by a pick that has lain on the string first
-    /// ([`KsString::brush`]): what it left of the old wave rings on under
-    /// the new one.
-    pub fn release(&mut self, amp: f32, position: f32, hardness: f32) {
-        self.let_go(amp, position, hardness, 1.0);
+    /// [`KsString::pulse`] by a plectrum with a tip of its own: the string
+    /// slides off it in a time, 60 us off a hard tip, twice that for every
+    /// 0.4 of hardness less, and what is quicker than that is rounded off
+    /// the wave (12 dB an octave from some 1.3 kHz for a middling pick).
+    /// `slow` is times that (1: a guitar pick; 0: at once).
+    /// `lain`: the pick has lain on the string first ([`KsString::brush`]),
+    /// so what it left of the old wave rings on under the new one.
+    /// (The times are fitted. At 2 to 4 kHz a string let go at once has 14
+    /// dB less than the whole; low mutes of three players' electrics, on
+    /// the direct signal, 38 to 51; a mixed bag of playing 15 to 50.)
+    pub fn plectrum(
+        &mut self,
+        amp: f32,
+        position: f32,
+        hardness: f32,
+        slow: f32,
+        lain: bool,
+    ) {
+        let hard = crate::unit(hardness);
+        let slip = slow * 60e-6 * 2f32.powf((1.0 - hard) / 0.4);
+        let keep = if lain { 1.0 } else { dragged(hard) };
+        self.let_go(amp, position, hardness, slip, keep);
     }
 
     /// One sample of a pick lying on the ringing string at `position`,
@@ -446,7 +474,7 @@ impl KsString {
         self.ring.put(out, b + given);
     }
 
-    fn let_go(&mut self, amp: f32, position: f32, hardness: f32, keep: f32) {
+    fn let_go(&mut self, amp: f32, position: f32, hardness: f32, slip: f32, keep: f32) {
         let hardness = crate::unit(hardness);
         let position = if position.is_finite() {
             position.clamp(0.02, 0.5)
@@ -463,15 +491,34 @@ impl KsString {
                 -position / (1.0 - position)
             }
         };
-        // Once round first, so the rounding has no seam where the loop
-        // closes.
-        let mut lp = 0.0;
-        for i in 0..len {
-            lp += soft * (shape(i) - lp);
+        // (No slip: let go at once, both poles wide open.)
+        let slide = if slip > 0.0 { 1.0 - (-1.0 / (slip * self.rate)).exp() } else { 1.0 };
+        // Once round first (and again for a short string under a slow
+        // pick), so the rounding has no seam where the loop closes.
+        let (mut lp, mut a, mut b) = (0.0, 0.0, 0.0);
+        for i in 0..if slip > 0.0 { 3 * len } else { len } {
+            lp += soft * (shape(i % len) - lp);
+            a += slide * (lp - a);
+            b += slide * (a - b);
+        }
+        // A string at rest starts from rest: the wave begins where it rises
+        // through nothing, not half way up (a step, heard as a click).
+        let mut from = 0;
+        while slip > 0.0 && from < len {
+            let was = b;
+            lp += soft * (shape(from) - lp);
+            a += slide * (lp - a);
+            b += slide * (a - b);
+            from += 1;
+            if was < 0.0 && b >= 0.0 {
+                break;
+            }
         }
         self.excite(amp, keep, move |i, noise| {
-            lp += soft * (shape(i) + scrape * noise.sample() - lp);
-            lp
+            lp += soft * (shape((from + i) % len) + scrape * noise.sample() - lp);
+            a += slide * (lp - a);
+            b += slide * (a - b);
+            b
         });
     }
 
@@ -484,7 +531,10 @@ impl KsString {
         let start = (self.whole - n) / 2;
         for i in 0..n {
             let ago = start + i;
-            let wave = (TAU * (i as f32 + 0.5) / n as f32).sin();
+            // (Flesh: it comes on and off as softly as it moves. 1.54 gives
+            // back the peak that takes.)
+            let at = (i as f32 + 0.5) / n as f32;
+            let wave = 1.54 * (TAU * at).sin() * (PI * at).sin().powi(2);
             self.ring.put(ago, self.ring.back(ago) + amplitude * wave);
         }
         self.follow = self.follow.max(amplitude.abs());

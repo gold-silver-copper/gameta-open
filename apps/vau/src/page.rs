@@ -511,7 +511,7 @@ impl Page {
                 role: s.role,
             })
             .collect();
-        let chords = song_chords(&piece.page, meter);
+        let chords = song_chords(&piece.chords, meter);
         let (slides, durations) = score_gestures(&piece.score, &players, meter);
         let beats: Vec<Beat> = (piece.beats.iter())
             .filter_map(|b| {
@@ -735,7 +735,7 @@ fn depth_at(read: &Read, p: Pos) -> u16 {
 
 /// The song's meter from its `(song ... (meter q) ...)` form: fraction of a
 /// 4/4 whole bar kept per musical bar (1.0 when unspecified).
-fn song_meter(text: &str) -> f64 {
+pub(crate) fn song_meter(text: &str) -> f64 {
     let Ok(nodes) = compose::vau::read::read("page", text) else {
         return 1.0;
     };
@@ -1199,14 +1199,12 @@ pub(crate) fn compute_knocks(
 }
 
 /// Sounding chords from `vau`'s own symbolic ground, converted to real bars.
-pub(crate) fn song_chords(text: &str, meter: f64) -> Vec<(f64, String)> {
-    let Ok(facts) = compose::vau::facts::facts("page", text, compose::vau::shelf) else {
-        return Vec::new();
-    };
-    let mut raw: Vec<(f64, String)> = facts
-        .sections
+pub(crate) fn song_chords(
+    chords: &[compose::vau::ground::Chord],
+    meter: f64,
+) -> Vec<(f64, String)> {
+    let mut raw: Vec<(f64, String)> = chords
         .iter()
-        .flat_map(|s| s.chords.iter())
         .map(|c| (c.at.to_f64() / meter, format_chord(*c)))
         .filter(|(_, name)| !name.is_empty())
         .collect();
@@ -1272,6 +1270,7 @@ fn score_gestures(
     meter: f64,
 ) -> (Vec<Slide>, Vec<Vec<(f64, f32)>>) {
     use compose::pattern::score::{Part, Voiced};
+    use synth::instruments::node::Eights;
     use synth::instruments::node::band::Band;
     let slots = crate::meter::slots_for(score, players);
     let mut slides = Vec::new();
@@ -1332,11 +1331,13 @@ fn score_gestures(
                         d.push((at.to_f64() / meter, (len.to_f64() / meter) as f32));
                     }
                 }
-                if let Some(band) = voice.any().downcast_ref::<Voiced<Band>>() {
-                    for n in &band.notes {
-                        if let Some(glide) = n.v.glide {
-                            push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
-                        }
+                let any = voice.any();
+                let glides = (any.downcast_ref::<Voiced<Band>>())
+                    .map(|b| &b.notes)
+                    .or_else(|| any.downcast_ref::<Voiced<Eights>>().map(|b| &b.notes));
+                for n in glides.into_iter().flatten() {
+                    if let Some(glide) = n.v.glide {
+                        push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
                     }
                 }
             }

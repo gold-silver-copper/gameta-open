@@ -14,14 +14,14 @@ use crate::pattern::form::Placed;
 use crate::pattern::score::{Fretted, Mark, Pitch, Rigged, Sounding, Vel, Voice, Voiced};
 use crate::pattern::time::{Q, Refused, refuse};
 use ::synth::instruments::Played;
-use ::synth::instruments::node::bowed::{self, Bow, BowedPreset, Strings};
+use ::synth::instruments::node::cello::{self, Cello, CelloPreset, Drawn};
 use ::synth::instruments::node::guitar::{self, Guitar};
 use ::synth::instruments::node::struck::{self, Bars, Struck, StruckPreset};
 use ::synth::instruments::node::sung::{self, ChoirPreset};
 use ::synth::instruments::node::synth;
 use ::synth::instruments::node::{
-    Choirs, Grand, Hands, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tone, WaveSynth,
-    band, pad,
+    Choirs, Grand, Hands, Harpsichord, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell,
+    Tines, TinesPreset, Tone, WaveSynth, band, pad, tines,
 };
 use dsp::{Bowing, Touch};
 
@@ -1041,16 +1041,16 @@ fn shifted<T>(notes: &mut [(Q, u32, i32, f64, T)], by: i32, (lo, hi): (i32, i32)
 }
 
 fn bowed(
-    preset: BowedPreset,
+    preset: CelloPreset,
     notes: &[(Q, u32, i32, f64, Bowing)],
 ) -> Result<Box<dyn Voice>, Refused> {
     let notes = (notes.iter())
-        .map(|(at, len, p, loud, how)| sounding(*at, *len, Bow::at(*p as f32).bowing(*how), *loud))
+        .map(|(at, len, p, loud, how)| sounding(*at, *len, Drawn::at(*p as f32).bowing(*how), *loud))
         .collect::<Result<Vec<_>, Refused>>()?;
     Ok(Box::new(Voiced {
-        recipe: Strings::new(preset),
+        recipe: Cello::new(preset),
         notes,
-        pitch: Some(Strings::PITCH),
+        pitch: Some(Cello::PITCH),
         levels: Vec::new(),
     }))
 }
@@ -1083,7 +1083,41 @@ fn seated<T>(notes: &mut [(Q, u32, i32, f64, T)], centre: i32, compass: (i32, i3
     }
 }
 
-/// A voice of tones (a synth's, a theremin's, a harpsichord's) from notes.
+/// The notes of what has keys (an electric piano, a harpsichord), each held as
+/// written.
+fn keys_of<K>(
+    recipe: K,
+    port: ::synth::song::Port<K, ::synth::song::Semitones>,
+    notes: &[(Q, u32, i32, f64, ())],
+) -> Result<Box<dyn Voice>, Refused>
+where
+    K: Listed + ::synth::song::Kind<Hit = Keyed> + Clone,
+{
+    let notes = (notes.iter())
+        .map(|(at, len, p, l, ())| {
+            let key = Keyed {
+                pitch: *p as f32,
+                touch: dsp::Keystroke::Note,
+            };
+            sounding(*at, *len, key, *l)
+        })
+        .collect::<Result<Vec<_>, Refused>>()?;
+    Ok(Box::new(Voiced {
+        recipe,
+        notes,
+        pitch: Some(port),
+        levels: Vec::new(),
+    }))
+}
+
+fn tines_of(
+    preset: TinesPreset,
+    notes: &[(Q, u32, i32, f64, ())],
+) -> Result<Box<dyn Voice>, Refused> {
+    keys_of(Tines::new(preset), Tines::PITCH, notes)
+}
+
+/// A voice of tones (a synth's, a theremin's) from notes.
 fn toned<K>(
     recipe: K,
     port: ::synth::song::Port<K, ::synth::song::Semitones>,
@@ -1111,8 +1145,8 @@ fn chord_compass(voice: Chords) -> (i32, i32) {
         Chords::ChoirPads => range(&Choirs::new(sung::CHOIR_PADS)),
         Chords::Organ => range(&Pipes::new()),
         Chords::Strings => range(&WaveSynth::new(synth::STRINGS)),
-        Chords::CleanKeys => range(&band::Band::new(band::CLEAN_KEYS)),
-        Chords::Epiano => range(&Bars::new(struck::EPIANO)),
+        Chords::CleanKeys => range(&Tines::new(tines::CLEAN_KEYS)),
+        Chords::Epiano => range(&Tines::new(tines::EPIANO)),
         Chords::Grand => range(&Grand::new()),
     }
 }
@@ -1150,12 +1184,8 @@ fn chords(
             }))
         }
         Chords::Strings => toned(WaveSynth::new(synth::STRINGS), WaveSynth::PITCH, notes),
-        Chords::CleanKeys => toned(band::Band::new(band::CLEAN_KEYS), band::Band::PITCH, notes),
-        Chords::Epiano => {
-            let struck: Vec<(Q, u32, i32, f64)> =
-                notes.iter().map(|n| (n.0, n.1, n.2, n.3)).collect();
-            rung(struck::EPIANO, &struck)
-        }
+        Chords::CleanKeys => tines_of(tines::CLEAN_KEYS, notes),
+        Chords::Epiano => tines_of(tines::EPIANO, notes),
         Chords::Grand => {
             let notes = (notes.iter())
                 .map(|(at, len, p, l, ())| {
@@ -1220,11 +1250,11 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         Ok(Some(match who {
             Lead::Violin | Lead::Viola | Lead::Cello => {
                 let (preset, centre) = match who {
-                    Lead::Violin => (bowed::VIOLIN, 74),
-                    Lead::Viola => (bowed::VIOLA, 67),
-                    _ => (bowed::CELLO, 55),
+                    Lead::Violin => (cello::VIOLIN, 74),
+                    Lead::Viola => (cello::VIOLA, 67),
+                    _ => (cello::CELLO, 55),
                 };
-                let compass = range(&Strings::new(preset));
+                let compass = range(&Cello::new(preset));
                 seated(&mut notes, centre, compass);
                 if !shifted(&mut notes, shift, compass) {
                     return Ok(None);
@@ -1260,12 +1290,19 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
                 }
                 toned(hands, Hands::PITCH, &notes)?
             }
-            Lead::MusicBox | Lead::Vibes | Lead::Epiano | Lead::Glockenspiel => {
+            Lead::Epiano => {
+                let compass = range(&Tines::new(tines::EPIANO));
+                seated(&mut notes, 72, compass);
+                if !shifted(&mut notes, shift, compass) {
+                    return Ok(None);
+                }
+                tines_of(tines::EPIANO, &notes)?
+            }
+            Lead::MusicBox | Lead::Vibes | Lead::Glockenspiel => {
                 let (preset, centre) = match who {
                     Lead::MusicBox => (struck::MUSIC_BOX, 79),
-                    Lead::Vibes => (struck::VIBES, 72),
                     Lead::Glockenspiel => (struck::GLOCKENSPIEL, 84),
-                    _ => (struck::EPIANO, 72),
+                    _ => (struck::VIBES, 72),
                 };
                 let compass = range(&Bars::new(preset));
                 seated(&mut notes, centre, compass);
@@ -1396,14 +1433,14 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         }
     }
     let (centre, compass) = match figure {
-        Figure::Violin => (64, range(&Strings::new(bowed::VIOLIN))),
-        Figure::Viola => (64, range(&Strings::new(bowed::VIOLA))),
+        Figure::Violin => (64, range(&Cello::new(cello::VIOLIN))),
+        Figure::Viola => (64, range(&Cello::new(cello::VIOLA))),
         Figure::Bell => (70, range(&Bars::new(struck::BELL))),
         Figure::Kenong => (70, range(&Bars::new(struck::KENONG))),
         Figure::MusicBox => (79, range(&Bars::new(struck::MUSIC_BOX))),
         Figure::Marimba => (67, range(&Bars::new(struck::MARIMBA))),
-        Figure::CleanKeys => (67, range(&band::Band::new(band::CLEAN_KEYS))),
-        Figure::Harpsichord => (70, range(&band::Band::new(band::HARPSICHORD))),
+        Figure::CleanKeys => (67, range(&Tines::new(tines::CLEAN_KEYS))),
+        Figure::Harpsichord => (70, range(&Harpsichord::new())),
     };
     seated(&mut fig, centre, compass);
     pitched.extend(fig.iter().map(|f| (bar_of(f.0), f.2)));
@@ -1412,14 +1449,14 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         .map(|(at, len, p, l, ())| (*at, *len, *p, *l, Bowing::Staccato))
         .collect();
     players.push(match figure {
-        Figure::Violin => bowed(bowed::VIOLIN, &staccato)?,
-        Figure::Viola => bowed(bowed::VIOLA, &staccato)?,
+        Figure::Violin => bowed(cello::VIOLIN, &staccato)?,
+        Figure::Viola => bowed(cello::VIOLA, &staccato)?,
         Figure::Bell => rung(struck::BELL, &struck_fig)?,
         Figure::Kenong => rung(struck::KENONG, &struck_fig)?,
         Figure::MusicBox => rung(struck::MUSIC_BOX, &struck_fig)?,
         Figure::Marimba => rung(struck::MARIMBA, &struck_fig)?,
-        Figure::CleanKeys => toned(band::Band::new(band::CLEAN_KEYS), band::Band::PITCH, &fig)?,
-        Figure::Harpsichord => toned(band::Band::new(band::HARPSICHORD), band::Band::PITCH, &fig)?,
+        Figure::CleanKeys => tines_of(tines::CLEAN_KEYS, &fig)?,
+        Figure::Harpsichord => keys_of(Harpsichord::new(), Harpsichord::PITCH, &fig)?,
     });
 
     // The chords: a root below and the chord's three tones over it, each
@@ -1549,18 +1586,18 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         pitched.extend(notes.iter().map(|x| (bar_of(x.0), x.2)));
         players.push(match counter {
             Counter::DoubleBass => {
-                seated(&mut notes, 40, range(&Strings::new(bowed::DOUBLE_BASS)));
+                seated(&mut notes, 40, range(&Cello::new(cello::BASS)));
                 let bows: Vec<(Q, u32, i32, f64, Bowing)> = (notes.iter())
                     .map(|(at, len, p, l, ())| (*at, *len, *p, *l, Bowing::Long))
                     .collect();
-                bowed(bowed::DOUBLE_BASS, &bows)?
+                bowed(cello::BASS, &bows)?
             }
             Counter::Cello => {
-                seated(&mut notes, 48, range(&Strings::new(bowed::CELLO)));
+                seated(&mut notes, 48, range(&Cello::new(cello::CELLO)));
                 let bows: Vec<(Q, u32, i32, f64, Bowing)> = (notes.iter())
                     .map(|(at, len, p, l, ())| (*at, *len, *p, *l, Bowing::Long))
                     .collect();
-                bowed(bowed::CELLO, &bows)?
+                bowed(cello::CELLO, &bows)?
             }
             Counter::Chant => {
                 // (Seated a fifth higher and sung out: at 46 and 0.62 the
@@ -1712,6 +1749,7 @@ pub(super) fn war(h: &Harmony) -> Result<Theme, Refused> {
             vel: Vel::new(0.85)?,
             touch,
             glide: None,
+            joined: false,
         })
     };
     let (mut wall, mut bass, mut lead_marks) = (Vec::new(), Vec::new(), Vec::new());
@@ -1783,6 +1821,7 @@ pub(super) fn gaze(h: &Harmony) -> Result<Theme, Refused> {
             vel: Vel::new(vel)?,
             touch,
             glide: None,
+            joined: false,
         })
     };
     let into = |p: i32, lo: i32| lo + (p - lo).rem_euclid(12);

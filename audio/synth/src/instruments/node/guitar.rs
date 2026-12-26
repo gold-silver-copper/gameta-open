@@ -30,7 +30,10 @@
 //! **Ports:** per note `PITCH` (semitones, a bend of its own beside any
 //! touch) and `GAIN` (dB); for the node `BRIGHT` (added to the preset's
 //! brightness), `RING` and `MUTE` (times the preset's ring and palm
-//! pressure).
+//! pressure) and `DRIVE` (dB into what follows). What the hands do, per
+//! note: `PALM`, `VIBRATO`, `FEEDBACK` while it is held, `PICK_PLACE` and
+//! `PICK_HARDNESS` as it is struck, and `SLIDE`, the seconds a legato note
+//! takes to its pitch (0 hammered, under 0 as the preset has it).
 //!
 //! **Outputs:** two, each take dry (a preset of one take gives it on both).
 //! The amp and cab are not in the node: [`rigged`] wires a stereo rig after
@@ -41,7 +44,7 @@ use crate::instruments::{Family, Kind};
 use dsp::{GuitarPatch, Touch, Voicing};
 use crate::fx::StereoRig;
 use crate::song::{
-    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Prepare, Ratio, Run, Semitones,
+    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Prepare, Ratio, Run, Seconds, Semitones,
     Shape, SongBuilder, What,
 };
 
@@ -80,9 +83,9 @@ pub const GUITAR: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "distorted strings, tight and bright: the plain riff sound",
     patch: GuitarPatch {
-        touch: 60.0,
+        touch: 46.0,
         bright: 0.55,
-        ring: 3.0,
+        ring: 8.0,
         palm: 0.2,
         mute: 1100.0,
         pickup: true,
@@ -100,9 +103,9 @@ pub const THALL: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "a very low eight-string through an amp pushed hard",
     patch: GuitarPatch {
-        touch: 105.0,
+        touch: 87.0,
         bright: 0.9,
-        ring: 3.5,
+        ring: 9.0,
         palm: 0.22,
         mute: 1500.0,
         pickup: true,
@@ -118,9 +121,9 @@ pub const EIGHT_STRING: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "low and huge, double-tracked left and right, chugs stop dead",
     patch: GuitarPatch {
-        touch: 65.0,
+        touch: 54.0,
         bright: 0.55,
-        ring: 3.5,
+        ring: 9.0,
         palm: 0.22,
         double: 4.0,
         late: 0.003,
@@ -140,9 +143,9 @@ pub const BARITONE: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "a low guitar, double-tracked, scooped mids, cut short",
     patch: GuitarPatch {
-        touch: 85.0,
+        touch: 75.0,
         bright: 0.8,
-        ring: 3.5,
+        ring: 9.0,
         palm: 0.22,
         mute: 600.0,
         pickup: true,
@@ -160,9 +163,9 @@ pub const DJENT: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "a lightly muted chug, nasal and forward, with no boom",
     patch: GuitarPatch {
-        touch: 80.0,
+        touch: 67.0,
         bright: 0.85,
-        ring: 3.0,
+        ring: 8.0,
         palm: 0.22,
         mute: 800.0,
         pickup: true,
@@ -178,9 +181,9 @@ pub const SLUDGE: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "a heavy hand on dark strings, a loose amp turned right up",
     patch: GuitarPatch {
-        touch: 95.0,
+        touch: 81.0,
         bright: 0.6,
-        ring: 4.5,
+        ring: 11.0,
         palm: 0.22,
         mute: 350.0,
         pickup: true,
@@ -195,9 +198,9 @@ pub const SCOOPED: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "lows and highs with the middle taken out: a hollow roar",
     patch: GuitarPatch {
-        touch: 90.0,
+        touch: 76.0,
         bright: 0.85,
-        ring: 3.0,
+        ring: 8.0,
         palm: 0.2,
         mute: 600.0,
         pickup: true,
@@ -211,9 +214,9 @@ pub const LEAD: GuitarPreset = GuitarPreset {
     kind: Kind::Lead,
     says: "a singing distorted guitar: long sustain and vibrato",
     patch: GuitarPatch {
-        touch: 75.0,
+        touch: 55.0,
         bright: 0.72,
-        ring: 6.0,
+        ring: 10.0,
         vibrato: (5.5, 0.35),
         glide: 0.05,
         pickup: true,
@@ -230,9 +233,9 @@ pub const PICKED_LEAD: GuitarPreset = GuitarPreset {
     kind: Kind::Lead,
     says: "a sharper singing guitar, every stroke of the pick heard",
     patch: GuitarPatch {
-        touch: 75.0,
+        touch: 55.0,
         bright: 0.85,
-        ring: 6.0,
+        ring: 10.0,
         pickup: true,
         vibrato: (5.5, 0.35),
         glide: 0.05,
@@ -249,9 +252,9 @@ pub const LEAD_GUITAR: GuitarPreset = GuitarPreset {
     kind: Kind::Lead,
     says: "one singing string: hard notes scooped up into, vibrato as it holds",
     patch: GuitarPatch {
-        touch: 75.0,
+        touch: 55.0,
         bright: 0.8,
-        ring: 6.0,
+        ring: 10.0,
         pickup: true,
         vibrato: (5.5, 0.25),
         glide: 0.033,
@@ -291,6 +294,10 @@ pub const BASSGTR: GuitarPreset = GuitarPreset {
     says: "a picked electric bass, full, its amp growling when dug in",
     patch: GuitarPatch {
         bright: 0.5,
+        // (Not held against a real bass yet: its pick and its pickup's
+        // place as they were.)
+        place: 0.14,
+        slip: 0.0,
         ring: 2.2,
         palm: 0.15,
         mute: 1200.0,
@@ -474,9 +481,21 @@ crate::song::kind!(Guitar {
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        BRIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
-        RING: Ratio = Block(0.1, 4.0, 1.0) [Decay],
+        BRIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        RING: Ratio = Block(0.1, 4.0, 1.0) [Decay] as "ring",
         MUTE: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
+        PALM: Ratio = Held(-1.0, 1.0, -1.0) [Timbre, Decay] as "palm"
+            own 0.0 "a short note is muted, a long one is not":
+            "how much of the palm lies on the strings: 0 none, 1 all its weight",
+        PICK_PLACE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "pick-place":
+            "where the pick strikes: -1 by the bridge, thin, 0 its own, 1 over the neck, round",
+        PICK_HARDNESS: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "pick-hardness":
+            "how hard the pick is: -1 felt, 0 its own, 1 metal",
+        SLIDE: Seconds = Strike(-1.0, 2.0, -1.0) [Pitch] as "slide" own 0.0 "every note is picked",
+        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+        FEEDBACK: Ratio = Held(0.0, 1.0, 0.0) [Drive] as "feedback":
+            "how near the amp the strings are: 0 none of it gets back, 1 they sing on by themselves",
+        DRIVE: Db = Block(-24.0, 12.0, 0.0) [Drive] as "drive",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -534,6 +553,7 @@ impl Node for GuitarNode {
             let [b, r, m] = voiced;
             self.guitar.voice(b, r, m);
         }
+        self.guitar.drive(gain(cx.value(Guitar::DRIVE).at(0)));
         let GuitarNode { guitar, out, .. } = self;
         steps(cx, |step| match step {
             Step::Frames(a, b) => {
@@ -546,6 +566,13 @@ impl Node for GuitarNode {
                             let pitch = cx.note_value(occ, Guitar::PITCH).at(i);
                             let level = gain(cx.note_value(occ, Guitar::GAIN).at(i));
                             guitar.express_string(k, pitch, level);
+                            let held = |port| cx.note_value(occ, port).at(i);
+                            guitar.handle_string(
+                                k,
+                                held(Guitar::PALM),
+                                held(Guitar::VIBRATO),
+                                held(Guitar::FEEDBACK),
+                            );
                         }
                     }
                     let [l, r] = guitar.run_takes();
@@ -565,6 +592,11 @@ impl Node for GuitarNode {
                     };
                     let span = if span == 0 { u64::MAX / 4 } else { span };
                     let hz = dsp::hz(p.pitch);
+                    guitar.hold_pick(dsp::guitar::Pick {
+                        place: cx.note_value(e.occ, Guitar::PICK_PLACE).at(e.at as usize),
+                        hardness: cx.note_value(e.occ, Guitar::PICK_HARDNESS).at(e.at as usize),
+                        slide: cx.note_value(e.occ, Guitar::SLIDE).at(e.at as usize),
+                    });
                     // (A late entry, after a seek, enters as the note is by
                     // now: no onset played again.)
                     guitar.start(e.occ.0, p.touch, (hz, velocity), span, p.legato, elapsed);
@@ -602,7 +634,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
     // song.)
     s.keep_dry(r);
     s.wire(g.pair(), r.pair());
-    // (The rig's table: the amp's eight, then the cab's three.)
+    // (The rig's table: the amp's nine, then the cab's three.)
     let [
         gain,
         tight,
@@ -611,6 +643,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
         mid,
         treble,
         presence,
+        master,
         level,
         mic,
         cone,
@@ -623,6 +656,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
         (StereoRig::MID, mid),
         (StereoRig::TREBLE, treble),
         (StereoRig::PRESENCE, presence),
+        (StereoRig::MASTER, master),
         (StereoRig::MIC, mic),
         (StereoRig::CONE, cone),
     ];

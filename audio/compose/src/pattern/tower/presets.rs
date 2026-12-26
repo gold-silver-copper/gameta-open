@@ -11,7 +11,7 @@ use crate::pattern::score::{Desk, Strip};
 use ::synth::fx::desk::{Space, Track};
 use ::synth::instruments::{
     Kind::*,
-    node::{self, band, guitar, kit, pad, wobble},
+    node::{self, band, eight, guitar, kit, pad, wobble},
 };
 
 pub fn plain_desk() -> Desk {
@@ -121,8 +121,8 @@ pub fn eight_oh_eight() -> Band {
             ListedPlayer {
                 role: Bass,
                 name: "808",
-                recipe: node::Band::new(band::SUB_808),
-                pitch: Some(node::Band::PITCH),
+                recipe: node::Eights::new(eight::PLAIN),
+                pitch: Some(node::Eights::PITCH),
             },
             strip(-3.0, None),
         )
@@ -305,15 +305,25 @@ impl Sound {
                 CelloPlayer::bass(role, "double bass").seed(seed as u32),
                 out,
             ),
+            BowedLow => band.seat(
+                CelloPlayer::new(role, "bowed low", node::cello::BOWED_LOW).seed(seed as u32),
+                out,
+            ),
             Lute(p) => row!(p.name, node::Lutes::new(p), Some(node::Lutes::PITCH)),
             Bars(p) => row!(p.name, node::Bars::new(*p), Some(node::Bars::PITCH)),
-            Bowed(p) => row!(p.name, node::Strings::new(*p), Some(node::Strings::PITCH)),
+            Harpsichord => row!(
+                "harpsichord",
+                node::Harpsichord::new(),
+                Some(node::Harpsichord::PITCH)
+            ),
+            Tines(p) => row!(p.name, node::Tines::new(*p), Some(node::Tines::PITCH)),
             Choir(p) => row!(
                 p.name,
                 node::Choirs::new(*p).seed(seed as u32),
                 Some(node::Choirs::PITCH)
             ),
             Tone(p) => row!(p.name, node::Band::new(p), Some(node::Band::PITCH)),
+            Eight(p) => row!(p.name, node::Eights::new(p), Some(node::Eights::PITCH)),
             Grand => row!("grand", node::Grand::new(), None),
             Pipes => row!("pipes", node::Pipes::new(), None),
             PipePad => row!("pipe pad", node::PipePads::new(), None),

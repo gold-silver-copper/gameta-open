@@ -123,11 +123,12 @@ const BASS: usize = Amp::BASS.index() as usize;
 const MID: usize = Amp::MID.index() as usize;
 const TREBLE: usize = Amp::TREBLE.index() as usize;
 const PRESENCE: usize = Amp::PRESENCE.index() as usize;
+const MASTER: usize = Amp::MASTER.index() as usize;
 const LEVEL: usize = Amp::LEVEL.index() as usize;
 
 /// An amp at `rate` set to its defaults as `knobs` changes them.
-fn amp_at(rate: f32, knobs: impl FnOnce(&mut [f32; 8])) -> Amp {
-    let mut v = [0.0f32; 8];
+fn amp_at(rate: f32, knobs: impl FnOnce(&mut [f32; 9])) -> Amp {
+    let mut v = [0.0f32; 9];
     for (x, p) in v.iter_mut().zip(Amp::TABLE.slice()) {
         *x = p.default;
     }
@@ -137,7 +138,7 @@ fn amp_at(rate: f32, knobs: impl FnOnce(&mut [f32; 8])) -> Amp {
     amp
 }
 
-fn amp(knobs: impl FnOnce(&mut [f32; 8])) -> Amp {
+fn amp(knobs: impl FnOnce(&mut [f32; 9])) -> Amp {
     amp_at(RATE, knobs)
 }
 
@@ -274,6 +275,44 @@ fn more_gain_is_louder_and_richer_and_tight_cuts_the_lows_first() {
     assert!(cut(60.0) < 0.3 && cut(60.0) < 0.3 * cut(2000.0));
 }
 
+/// Under full gain the power amp leaves the tone stack's work alone: a held
+/// note keeps some crest on every distorted rig (a square wave has none; a
+/// Marshall JVM keeps 7 dB, the loosest rig here 2.5), the mid knob still scoops, and the master all the way up squares it.
+#[test]
+fn the_power_amp_leaves_what_the_tone_stack_shaped() {
+    let x: Vec<f32> = (0..24_000)
+        .map(|i| {
+            let t = i as f32 / RATE;
+            (1..20).map(|k| (std::f32::consts::TAU * 110.0 * k as f32 * t).sin() / k as f32).sum::<f32>() * 0.3
+        })
+        .collect();
+    let through = |v: Voicing| {
+        let mut amp = Amp::new(RATE);
+        amp.set(&v.values()[..9]);
+        let y: Vec<f32> = x.iter().map(|s| amp.run(*s)).collect();
+        y[12_000..].to_vec()
+    };
+    let crest = |y: &[f32]| 20.0 * (peak(y) / rms(y)).log10();
+    for v in [
+        Voicing::RHYTHM,
+        Voicing::HEAVY,
+        Voicing::LOW,
+        Voicing::WIDE,
+        Voicing::TIGHT,
+        Voicing::LOOSE,
+        Voicing::SCOOPED,
+        Voicing::LEAD,
+    ] {
+        let (kept, flat) = (crest(&through(v)), crest(&through(Voicing { master: 1.0, ..v })));
+        assert!(kept > 2.0 && kept > flat + 2.0, "{v:?}: {kept} dB, {flat} flat out");
+    }
+    let mids = |mid: f32| {
+        let y = through(Voicing { mid, ..Voicing::SCOOPED });
+        band(&y, 400.0, 900.0) / rms(&y)
+    };
+    assert!(mids(1.0) > 1.6 * mids(0.0), "{} {}", mids(1.0), mids(0.0));
+}
+
 /// The gain of `run` at `freq` Hz: a quiet sine through it, read once it
 /// has settled.
 fn response(mut run: impl FnMut(f32) -> f32, freq: f32) -> f32 {
@@ -368,6 +407,7 @@ fn a_rig_is_an_amp_into_a_cab_set_by_its_voicing() {
         let mut amp = amp(|a| {
             (a[GAIN], a[TIGHT], a[BASS], a[MID]) = (v.gain, v.tight, v.bass, v.mid);
             (a[TREBLE], a[PRESENCE], a[LEVEL]) = (v.treble, v.presence, v.level);
+            a[MASTER] = v.master;
             a[BOOST] = v.boost;
         });
         let mut cab = cab(v.mic, v.cone, 45.0 + 90.0 * v.tight);
@@ -904,6 +944,35 @@ fn a_pickup_hears_a_pick_as_a_pulse() {
     }
 }
 
+/// A plectrum rounds what it lets go, a soft one more than a hard one; the
+/// low partials are the plain pulse's, and the wave closes on itself.
+#[test]
+fn a_plectrum_slips_off_and_a_soft_one_slower() {
+    for freq in [82.4, 330.0] {
+        let started = std::cell::Cell::new(0.0f32);
+        let tops = |go: &dyn Fn(&mut KsString)| {
+            let mut string = KsString::new(RATE, 40.0, freq, 6.0, 1.0, 3);
+            go(&mut string);
+            let x = take(9600, || string.run(0.0));
+            assert_finite(&x);
+            let steepest = x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+            started.set(x[0].abs() / steepest);
+            band(&x, 2000.0, 5000.0) / band(&x, 60.0, 700.0)
+        };
+        let pulse = tops(&|s| s.pulse(1.0, 0.1, 0.9));
+        let [hard, soft] =
+            [0.9, 0.4].map(|h| tops(&move |s: &mut KsString| s.plectrum(1.0, 0.1, h, 1.0, false)));
+        // From rest it starts from rest: its first sample is no greater a
+        // step than any in the wave (the soft one, heard last).
+        assert!(started.get() <= 1.0, "starts at {}", started.get());
+        assert!(hard < 0.8 * pulse && soft < 0.6 * hard, "{pulse} {hard} {soft}");
+    }
+    // Nonsense is no NaN.
+    let mut string = KsString::new(RATE, 40.0, 100.0, 1.0, 0.5, 1);
+    string.plectrum(1.0, f32::NAN, f32::NAN, 1.0, false);
+    assert_finite(&take(1000, || string.run(0.0)));
+}
+
 /// "The top of the note is gone in a few passes and its low partials ring
 /// on, in tune": on low strings and middle ones, a heavy palm and a light.
 #[test]
@@ -1189,7 +1258,9 @@ fn a_hard_note_on_a_leads_hand_rises_into_it() {
             }
         }
         let (l, _) = play(&mut guitar, 1_200);
-        loudest(&l, RATE, 700.0, 2_000.0)
+        // (Not its second partial, but an octave up when it is pushed one.)
+        let high = if push > 0.0 { 2_000.0 } else { 1_200.0 };
+        loudest(&l, RATE, 700.0, high)
     };
     let at = early(28_800, false, 0.0);
     assert!(at > under(0.5), "entered late, scooped again: {at}");
@@ -2113,7 +2184,8 @@ fn the_low_course_takes_over_and_a_fretting_finger_has_no_pick_attack() {
         let attack = |legato| {
             let mut g = Guitar::for_node(RATE, patch, 46.25, 7, 8);
             g.start(1, Touch::Picked, (from, 0.9), 48_000, false, 0);
-            for _ in 0..4800 {
+            // (The old note's own top has rung away: only the attack is left.)
+            for _ in 0..72_000 {
                 g.run_takes();
             }
             g.start(2, Touch::Picked, (to, 0.9), 48_000, legato, 0);
@@ -2209,7 +2281,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
     for grip in [0.3, 0.6] {
         let part = |brushed: bool, n: f32| {
             let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
-            string.release(0.5, 0.21, 0.8);
+            string.plectrum(0.5, 0.21, 0.8, 1.0, true);
             for _ in 0..4_800 {
                 string.run(0.0);
                 if brushed {
@@ -2240,7 +2312,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
         }
     }
     let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
-    string.release(0.5, 0.21, 0.8);
+    string.plectrum(0.5, 0.21, 0.8, 1.0, true);
     let mut heard = |n: usize| -> Vec<f32> {
         let one = |_| {
             let y = string.run(0.0);
@@ -2320,4 +2392,110 @@ fn a_hands_vibrato_leans_up_and_no_two_are_alike() {
     assert!(machine.iter().all(known), "{machine:?}");
     assert!(hand.iter().all(|x| x.0 > -8.0 && x.1 > 15.0), "{hand:?}");
     assert!(spread(&hand) > 5.0 + spread(&machine), "{machine:?} {hand:?}");
+}
+
+/// What the hands are told to do they do, each as its word says, and told
+/// nothing they play as they did.
+#[test]
+fn a_hand_does_what_it_is_told() {
+    use crate::guitar::Pick;
+    let second = RATE as usize;
+    // (A note held two seconds; `turn` says what is done to it when.)
+    let hear = |hz: f32, hold: u64, pick: Pick, turn: &dyn Fn(usize) -> (f32, f32, f32)| {
+        let mut g = Guitar::for_node(RATE, PICKUP, 40.0, 5, 8);
+        g.hold_pick(pick);
+        g.start(1, Touch::Picked, (hz, 0.8), hold, false, 0);
+        take(2 * second, {
+            let mut i = 0;
+            move || {
+                let (palm, rock, feed) = turn(i);
+                i += 1;
+                for k in 0..g.strings_total() {
+                    if g.held_by(k) == Some(1) {
+                        g.handle_string(k, palm, rock, feed);
+                    }
+                }
+                g.run_takes()[0]
+            }
+        })
+    };
+    let (long, short) = (1u64 << 40, 4_000);
+    let own = |_: usize| (-1.0, 1.0, 0.0);
+    let later = |x: &[f32]| rms(&x[second / 4..second / 2]) / rms(&x[..second / 20]);
+    let bright = |x: &[f32]| band(&x[..second / 4], 1500.0, 6000.0) / band(&x[..second / 4], 60.0, 500.0);
+
+    // Palm: none of it opens a short note; more of it is shorter and duller;
+    // half of it is what habit lays on a short one.
+    let at = |palm: f32, hold: u64| hear(82.4, hold, Pick::OWN, &move |_| (palm, 1.0, 0.0));
+    let (none, half, all) = (at(0.0, short), at(0.5, long), at(1.0, long));
+    let (open, muted) = (hear(82.4, long, Pick::OWN, &own), hear(82.4, short, Pick::OWN, &own));
+    assert_near(later(&none), later(&open), 1.1);
+    assert_near(later(&half), later(&muted), 1.1);
+    assert!(later(&half) < 0.7 * later(&open) && later(&all) < 0.5 * later(&half));
+    // (How much of its top gets out in the first 50 ms, the same stroke.)
+    let [a, h, o] = [&all, &half, &open].map(|x| band(&x[..2_400], 1500.0, 6000.0));
+    assert!(a < 0.9 * h && h < 0.8 * o, "{a} {h} {o}");
+    // Laid on a string that rings, it takes it down; no step where it lands.
+    let laid = hear(82.4, long, Pick::OWN, &|i| (if i < second / 2 { 0.0 } else { 1.0 }, 1.0, 0.0));
+    let steepest = |x: &[f32]| x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+    assert!(steepest(&laid[second / 2 - 50..]) < 1.5 * steepest(&open[second / 4..]));
+    assert!(rms(&laid[second..]) < 0.2 * rms(&open[second..]));
+
+    // The pick: by the bridge thin (little under the partials), over the neck
+    // round; of metal brighter, of felt duller.
+    let thin = |place: f32| {
+        let x = hear(110.0, long, Pick { place, ..Pick::OWN }, &own);
+        band(&x[..second / 4], 400.0, 6000.0) / band(&x[..second / 4], 60.0, 280.0)
+    };
+    let [bridge, its_own, neck] = [-1.0, 0.0, 1.0].map(thin);
+    assert!(bridge > 1.5 * its_own && neck < 0.6 * its_own, "{bridge} {its_own} {neck}");
+    let with = |hardness: f32| bright(&hear(110.0, long, Pick { hardness, ..Pick::OWN }, &own));
+    assert!(with(1.0) > 1.2 * with(0.0) && with(-1.0) < 0.8 * with(0.0));
+
+    // Feedback: the note grows where it would die, and stays within reach.
+    let fed = hear(220.0, long, Pick::OWN, &|_| (-1.0, 1.0, 1.0));
+    let plain = hear(220.0, long, Pick::OWN, &own);
+    assert_finite(&fed);
+    let end = 3 * second / 2;
+    assert!(rms(&fed[end..]) > 2.0 * rms(&plain[end..]), "{} {}", rms(&fed[end..]), rms(&plain[end..]));
+    assert!(peak(&fed) < 3.0 * peak(&plain));
+
+    // Vibrato on a guitar that has none by itself: wide of the note, upward.
+    let rocked = hear(220.0, long, Pick::OWN, &|_| (-1.0, 4.0, 0.0));
+    let off = |x: &[f32]| tone(&x[second..], RATE, 220.0) / rms(&x[second..]);
+    assert!(off(&rocked) < 0.9 * off(&plain), "{} {}", off(&rocked), off(&plain));
+
+    // Drive: so many times as hard into what follows. Ring: longer, shorter.
+    // Bright: more top, less.
+    let set = |turn: &dyn Fn(&mut Guitar)| {
+        let mut g = Guitar::for_node(RATE, PICKUP, 40.0, 5, 8);
+        turn(&mut g);
+        g.start(1, Touch::Picked, (110.0, 0.8), long, false, 0);
+        take(2 * second, || g.run_takes()[0])
+    };
+    let itself = set(&|_| ());
+    let driven = set(&|g| g.drive(2.0));
+    assert_near(rms(&driven[second / 10..]), 2.0 * rms(&itself[second / 10..]), 1.02);
+    let tail = |x: &[f32]| rms(&x[second..]) / rms(&x[..second / 10]);
+    let ring = |by: f32| tail(&set(&move |g| g.voice(0.0, by, 1.0)));
+    assert!(ring(0.3) < 0.5 * tail(&itself) && ring(3.0) > 1.3 * tail(&itself));
+    let top = |by: f32| bright(&set(&move |g| g.voice(by, 1.0, 1.0)));
+    assert!(top(-0.6) < 0.7 * bright(&itself) && top(0.2) > 1.05 * bright(&itself));
+
+    // A slide is under way half through its time and there at the end; at 0 it
+    // is there at once.
+    let slid = |slide: f32| {
+        let mut g = Guitar::for_node(RATE, PICKUP, 80.0, 5, 8);
+        g.start(1, Touch::Picked, (220.0, 0.8), long, false, 0);
+        take(second / 4, || g.run_takes()[0]);
+        g.hold_pick(Pick { slide, ..Pick::OWN });
+        g.start(2, Touch::Picked, (261.6, 0.8), long, true, 0);
+        let x = take(second, || g.run_takes()[0]);
+        let pitch = |a: usize, b: usize| loudest(&x[a..b], RATE, 200.0, 290.0);
+        (pitch(second / 20, second / 8), pitch(second / 2, second))
+    };
+    let (way, there) = slid(0.4);
+    assert!((225.0..258.0).contains(&way) && (there / 261.6 - 1.0).abs() < 0.01, "{way} {there}");
+    let (hammered, _) = slid(0.0);
+    assert!((hammered / 261.6 - 1.0).abs() < 0.02, "{hammered}");
 }
