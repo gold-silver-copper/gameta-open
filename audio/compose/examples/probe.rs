@@ -870,6 +870,154 @@ fn cmd_page(file: &str, wav_out: Option<&str>) {
     }
 }
 
+/// The keys' part of a real song (glass-apartment): its tune over its chords.
+fn cmd_turns() {
+    use synth::fx::desk::Track;
+    use synth::instruments::node::{Keyed, Tines, tines};
+    use synth::song::{Curve, Note, NoteId};
+    let map = TempoMap::anchored(
+        RATE,
+        (Beat::ZERO, SongFrame(0)),
+        &[(Beat::ZERO, Tempo::hold(142_000).unwrap())],
+    )
+    .unwrap();
+    let half = |n: i64| Beat::ratio(n, 2).unwrap();
+    let mut s = SongBuilder::new(map);
+    let mut desk = Desk::new(&mut s, Space::default());
+    let k = s.add(Tines::new(tines::EPIANO));
+    let hook = [
+        (0, 3, 73),
+        (3, 1, 73),
+        (4, 4, 69),
+        (10, 1, 68),
+        (11, 1, 69),
+        (12, 4, 66),
+        (16, 3, 74),
+        (19, 1, 74),
+        (20, 4, 69),
+        (26, 1, 73),
+        (27, 1, 71),
+        (28, 4, 69),
+        (32, 3, 78),
+        (35, 1, 78),
+        (36, 4, 74),
+        (42, 1, 73),
+        (43, 1, 74),
+        (44, 4, 71),
+        (48, 3, 76),
+        (51, 1, 74),
+        (52, 4, 73),
+        (60, 4, 73),
+    ];
+    let chords: [(i64, i64, [i64; 3]); 5] = [
+        (0, 16, [54, 57, 61]),
+        (16, 16, [50, 54, 57]),
+        (32, 16, [47, 50, 54]),
+        (48, 8, [49, 52, 56]),
+        (56, 8, [49, 53, 56]),
+    ];
+    let mut id = 0;
+    let mut put = |s: &mut SongBuilder, at: i64, len: i64, p: i64, v: f32| {
+        id += 1;
+        let hit = Keyed {
+            pitch: p as f32,
+            touch: dsp::Keystroke::Note,
+        };
+        s.note(
+            k,
+            Note::new(half(at), half(len), hit)
+                .id(NoteId(id))
+                .velocity(v),
+        );
+    };
+    for turn in 0..2 {
+        for (at, len, p) in hook {
+            put(&mut s, 64 * turn + at, len, p, 0.75);
+        }
+        for (at, len, c) in chords {
+            for p in c {
+                put(&mut s, 64 * turn + at, len, p, 0.55);
+            }
+        }
+    }
+    // Eight bars: the pickups come near. Eight more: they stay as made, and
+    // the tremolo deepens and quickens.
+    s.bind(
+        k,
+        Tines::PICKUP,
+        Curve::new([
+            (half(0), 0.25),
+            (half(60), 3.0),
+            (half(64), 1.0),
+            (half(128), 1.0),
+        ]),
+    );
+    s.bind(
+        k,
+        Tines::TREMOLO,
+        Curve::new([
+            (half(0), 0.0),
+            (half(64), 0.0),
+            (half(80), 0.9),
+            (half(128), 0.9),
+        ]),
+    );
+    s.bind(
+        k,
+        Tines::TREMOLO_SPEED,
+        Curve::new([
+            (half(0), 0.4),
+            (half(80), 0.4),
+            (half(124), 2.0),
+            (half(128), 2.0),
+        ]),
+    );
+    desk.track(
+        &mut s,
+        k.pair(),
+        Track {
+            level: 0.0,
+            room: Some(-14.0),
+            ..Track::PLAIN
+        },
+    );
+    let built = s.build().expect("turns");
+    let (audio, cost) = render_timed(&built, (30 * RATE) as usize).expect("render");
+    let c = click_metrics(&audio);
+    let name = "epiano-pickups then tremolo.wav";
+    let (raw, eq) = write_wav_equal_lufs(name, &audio, RATE, -18.0);
+    println!(
+        "TURNS raw={raw:.2} equal={eq:.2} p99={:.0}us bad={} step/rms={:.2}",
+        cost.p99_us, c.non_finite, c.step_over_rms
+    );
+    cmd_page("../audio/compose/songs/hand/razor-psalm.vau", None);
+    cmd_song("trap", "pluggnb", 1, None);
+}
+
+fn cmd_ears(tag: &str, names: &str) {
+    for name in names.split(',') {
+        cmd_review(name, false, None);
+        let text = format!(
+            r#"(phrase way (chords (1 2) (6 2) (4 2) (5 1) (5 1 major)))
+(phrase hook
+  (tune (5 1.5) (5 0.5) (3 2) - (2 0.5) (3 0.5) (1 2)
+        (6 1.5) (6 0.5) (3 2) - (5 0.5) (4 0.5) (3 2)
+        (8 1.5) (8 0.5) (6 2) - (5 0.5) (6 0.5) (4 2)
+        (7 1.5) (6 0.5) (5 2) (- 2) (5 2)))
+(song ears (bpm 142) (key f# minor) (hall 2.8 1.2)
+  (players (tune {name} (level 2) (room -14)) (keys {name} (level -3) (pan -0.3) (room -12)))
+  (section 8 full 0.8 (over way) (tune hook) (keys (low way)))
+  (section 8 quiet 0.4 (over way) (tune hook) (keys (arp 1 way))))"#
+        );
+        let (_, audio, cost) = vau_render(&text, false, 2.5).expect("ears");
+        let (raw, eq) = write_wav_equal_lufs(&format!("{name}-{tag}.wav"), &audio, RATE, -18.0);
+        println!(
+            "EARS {name} {tag}: raw={raw:.2} LUFS equal={eq:.2} p99={:.0}us",
+            cost.p99_us
+        );
+    }
+}
+
 fn cmd_compare(ref_path: &str, ours_path: &str) {
     let (rr, ref_s) = read_wav(ref_path).expect("read ref wav");
     let (or, our_s) = read_wav(ours_path).expect("read ours wav");
@@ -982,6 +1130,8 @@ fn main() {
     }
     match pos.as_slice() {
         ["list"] => cmd_list(),
+        ["turns"] => cmd_turns(),
+        ["ears", tag, names] => cmd_ears(tag, names),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
             let n: u64 = n.parse().expect("song number");
