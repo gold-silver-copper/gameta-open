@@ -75,15 +75,19 @@ if (location.hash.startsWith('#run=')) (async () => {
   for (const [name, k] of [['living', '8'], ['breakcore again', '1'], ['trap', '2']]) { await runN(tag + ' to ' + name, 1, 9000, k); if (name !== 'breakcore again') await runN(tag + ' ' + name, name === 'trap' ? 8 : 5, 1500); }
   send({ name: tag, all: true });
 })();
-// A page that starts itself again and again: how often it gets going.
+// Loaded starts: each question for the output latency is told to a worker first, which speaks up if no answer comes.
 if (location.hash.startsWith('#starts=')) (async () => {
-  const tag = location.hash.slice(8), n = +(sessionStorage.n ?? 0); sessionStorage.n = n + 1;
+  const tag = location.hash.slice(8), R = new URL('/r', import.meta.url).href;
+  const w = new Worker(URL.createObjectURL(new Blob([`let since = 0, said = false; onmessage = (e) => { since = e.data ? performance.now() : 0; };
+    setInterval(() => { if (since && !said && performance.now() - since > 15000) { said = true; fetch(${JSON.stringify(R)}, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ name: ${JSON.stringify(tag)}, hung: true }) }); } }, 1000);`])));
+  let asks = 0, worst = 0, said = 0; const d = Object.getOwnPropertyDescriptor(Made.prototype, 'outputLatency');
+  Object.defineProperty(Made.prototype, 'outputLatency', { configurable: true, get() { asks++; w.postMessage(1); const t = now(); said = d.get.call(this); worst = Math.max(worst, now() - t); w.postMessage(0); return said; } });
   await wait(400); document.getElementById('play').click(); const t = now();
-  while (!M.lands.length && now() - t < 60000) await wait(50);
+  while (!M.audio.length) await wait(50);
   const first = Math.round(now() - t);
   await wait(7000);
-  send({ name: tag, start: n, first, at: M.ctx[0]?.currentTime, blocks: M.audio.length });
-  await wait(100); if (n < 40) location.reload();
+  send({ name: tag, start: true, first, at: M.ctx[0].currentTime, blocks: M.audio.length, asks, worst: Math.round(worst), said, base: M.ctx[0].baseLatency });
+  await wait(200); location.reload();
 })();
 // On a machine nobody sits at: starts by itself.
 if (location.hash.includes('auto')) st(() => document.getElementById('play').click(), 3000);
