@@ -30,7 +30,7 @@ const fall = AudioParam.prototype.linearRampToValueAtTime;
 AudioParam.prototype.linearRampToValueAtTime = function (v, at) { M.cuts.push([now(), v]); return fall.call(this, v, at); };
 const born = BaseAudioContext.prototype.createBufferSource;
 BaseAudioContext.prototype.createBufferSource = function () { const s = born.call(this), ctx = this, start = s.start;
-  s.start = function (when, ...a) { const c = ctx.currentTime, at = Math.max(when ?? 0, c), d = s.buffer?.duration ?? 0; if (M.end !== undefined && Math.abs(at - M.end) > 0.002) M.holes.push([now(), Math.round((at - M.end) * 1000)]); M.end = at + d; M.audio.push([now(), (when ?? 0) - c, d]); return start.call(s, when, ...a); }; return s; };
+  s.start = function (when, ...a) { const c = ctx.currentTime, at = Math.max(when ?? 0, c), d = s.buffer?.duration ?? 0; if (M.end !== undefined && Math.abs(at - M.end) > 0.002) M.holes.push([now(), Math.round((at - M.end) * 1000)]); M.end = at + d; if (!M.loud && s.buffer) M.loud = s.buffer.getChannelData(0).some((x) => Math.abs(x) > 1e-4) || s.buffer.getChannelData(1).some((x) => Math.abs(x) > 1e-4); M.audio.push([now(), (when ?? 0) - c, d]); return start.call(s, when, ...a); }; return s; };
 const wait = (ms) => new Promise((r) => st(r, ms));
 const key = (k) => { const c = document.getElementById('game'); for (const type of ['keydown', 'keyup']) c.dispatchEvent(new KeyboardEvent(type, { key: k, code: k === ' ' ? 'Space' : /[0-9]/.test(k) ? 'Digit' + k : 'Key' + k.toUpperCase(), bubbles: true, cancelable: true })); };
 window.key = key;
@@ -92,8 +92,9 @@ if (location.hash.startsWith('#listen=')) (async () => {
   const [tag, secs] = location.hash.slice(8).split(','); const bins = {}, writes = {}, old = M.spend;
   M.spend = (who, t, d, left) => { old(who, t, d, left); if (who === '1') { const k = Math.floor((t - t0) / 1000); bins[k] = (bins[k] ?? 0) + d; } if (who === '0' || who === '4') { const k = Math.floor((t - t0) / 1000); writes[k] = (writes[k] ?? 0) + d; } };
   let t0 = now(); await wait(2500); document.getElementById('play').click(); const pressed = now();
-  while (!M.audio.length) await wait(20);
+  // (From the first block that is not silence: before that the page is still writing.)
+  while (!M.loud && now() - pressed < 170000) await wait(20);
   t0 = now(); M.holes.length = 0; M.spent = {};
   await wait(+secs * 1000);
-  send({ listen: tag, secs: +secs, first: Math.round(t0 - pressed), writing: writes, holes: M.holes.filter((h) => h[1] > 0).map((h) => [Math.round(h[0] - t0), h[1]]), making: bins, spent: M.spent, froze: Math.round(M.raf.filter((x) => x[0] >= t0 && x[1] > 50).reduce((a, x) => a + x[1], 0)) });
+  send({ listen: tag, secs: +secs, first: Math.round(t0 - pressed), loud: !!M.loud, writing: writes, holes: M.holes.filter((h) => h[1] > 0).map((h) => [Math.round(h[0] - t0), h[1]]), making: bins, spent: M.spent, froze: Math.round(M.raf.filter((x) => x[0] >= t0 && x[1] > 50).reduce((a, x) => a + x[1], 0)) });
 })();
