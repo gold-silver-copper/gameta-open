@@ -453,8 +453,18 @@ fn a_wobble_runs_down_over_the_line() {
         swings(&s, 12.0),
         [(12.0, 4.0), (12.25, 2.0), (12.5, 1.0), (12.75, 1.0)]
     );
-    // Before the line it is as it was, and the note is one note, to a bar after.
+    // Before the line it is as it was.
     let plain = song("t", &of("(hinge 4 bass)"), shelf).unwrap();
+    // (And half as hard from the line on, as what is only held is not.)
+    let level = |s: &play::Song, t: f64| {
+        let all = faders(s);
+        at(&all.iter().find(|f| f.0 == "bass").unwrap().1, t)
+    };
+    for t in [12.05, 12.5, 12.9] {
+        let under = level(&plain, t) - level(&s, t);
+        assert!((under - 6.0).abs() < 0.1, "{t}: {under}");
+    }
+    assert!((level(&plain, 11.5) - level(&s, 11.5)).abs() < 0.01);
     assert!(swings(&plain, 12.0).is_empty());
     let before = |s: &play::Song| {
         let mut all = swings(s, 0.0);
@@ -462,14 +472,23 @@ fn a_wobble_runs_down_over_the_line() {
         all
     };
     assert_eq!(before(&s), before(&plain));
-    let last = (s.music.events.iter())
-        .filter(|e| e.part.as_deref() == Some("bass") && matches!(e.what, What::Note { .. }))
-        .max_by_key(|e| e.at)
-        .unwrap();
-    assert_eq!(
-        (last.at.to_f64(), last.at.plus(last.len).unwrap().to_f64()),
-        (11.0, 13.0)
-    );
+    // (Its note is not in the chord there: at the line it steps to the root.)
+    let mut own: Vec<(f64, f64, f32)> = (s.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("bass"))
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => {
+                Some((e.at.to_f64(), e.at.plus(e.len).unwrap().to_f64(), pitch))
+            }
+            _ => None,
+        })
+        .collect();
+    own.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let [.., last, over] = own[..] else {
+        panic!("{own:?}");
+    };
+    assert_eq!((last.0, last.1), (11.0, 12.0), "{own:?}");
+    assert_eq!((over.0, over.1), (12.0, 13.0), "{own:?}");
+    assert_eq!(over.2 as i32 % 12, 2, "{own:?}");
     assert!(play::score(&s).is_ok());
     // (Longer than its rates: the last of them goes on. Shorter: so many.)
     let long = song("t", &of("(runs-down 8 bass)"), shelf).unwrap();
@@ -879,6 +898,130 @@ fn early_ones_are_on_the_chords(
     Ok(())
 }
 
+/// Who is held over a line, or strikes once more over it, or goes on, hands or
+/// low end, is on the chords that are there by then: a note is in the chord it
+/// sounds under, all the while; or, struck there, as far from its root as one
+/// they played before the line was from its own.
+fn late_ones_are_on_the_chords(
+    text: &str,
+    books: fn(&str) -> Option<String>,
+) -> Result<(), String> {
+    let of = |text: &str| super::super::as_written("page", text, books).map_err(|e| e.to_string());
+    let (s, plain) = (of(text)?, of(&without(text, None).0)?);
+    let chords: Vec<_> = (s.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Stands(c) => Some((e.at.to_f64(), c)),
+            _ => None,
+        })
+        .collect();
+    let notes = |s: &play::Song| -> Vec<(String, f64, f64, f32)> {
+        (s.music.events.iter())
+            .filter_map(|e| match (&e.what, e.part.as_deref()) {
+                (What::Note { pitch, .. }, Some(who)) if !SINGERS.contains(&who) => {
+                    let at = e.at.to_f64();
+                    Some((who.to_owned(), at, at + e.len.to_f64(), *pitch))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let (have, had) = (notes(&s), notes(&plain));
+    let lines = edges(&s);
+    let from_root = |at: f64, pitch: f32| -> Option<i32> {
+        let on = chords.iter().rev().find(|c| c.0 <= at + 1e-6)?.1;
+        Some((pitch.round() as i32 - on.root).rem_euclid(12))
+    };
+    for (k, line) in lines.iter().enumerate().skip(1) {
+        let Some(seam) = seam_before(text, k) else {
+            continue;
+        };
+        let before = lines[k - 1];
+        let ways = ["(hinge ", "(runs-down ", "(lands ", "(stays-on "];
+        for way in lists(&seam[1..seam.len() - 1]) {
+            if !ways.iter().any(|x| way.starts_with(x)) {
+                continue;
+            }
+            let mut said = way.trim_end_matches(')').split_whitespace().skip(1);
+            let beats: f64 = said.next().unwrap().parse().unwrap();
+            for who in said {
+                // (The low end with the tune in it sings.)
+                if text.contains(&format!("({who} (loop (low (low (free theme)")) {
+                    continue;
+                }
+                let theirs = |all: &[(String, f64, f64, f32)]| -> Vec<(f64, f64, f32)> {
+                    let own = all.iter().filter(|n| n.0 == who);
+                    own.map(|n| (n.1, n.2, n.3)).collect()
+                };
+                let old: std::collections::BTreeSet<i32> = (theirs(&had).iter())
+                    .filter(|n| n.0 >= before - 1e-6 && n.0 < line - 1e-6)
+                    .filter_map(|n| from_root(n.0, n.2))
+                    .collect();
+                let as_before = theirs(&had);
+                for n in theirs(&have) {
+                    let (from, to) = (n.0.max(*line), n.1);
+                    let here = to > line + 0.03 && n.0 < line + beats / 4.0 - 1e-6;
+                    if !here || n.0 < before || as_before.contains(&n) {
+                        continue;
+                    }
+                    let mut under: Vec<_> = (chords.iter())
+                        .filter(|c| c.0 > from + 1e-6 && c.0 < to - 0.03)
+                        .map(|c| c.1)
+                        .collect();
+                    under.extend(
+                        (chords.iter().rev())
+                            .find(|c| c.0 <= from + 1e-6)
+                            .map(|c| c.1),
+                    );
+                    let near =
+                        |d: i32| (old.iter()).any(|o| matches!((o - d).rem_euclid(12), 0 | 1 | 11));
+                    let struck = n.0 >= line - 1e-6 && from_root(n.0, n.2).is_some_and(near);
+                    if !struck && !under.iter().all(|c| c.has(n.2)) {
+                        return Err(format!("{who} plays {n:?} over {under:?}; {seam}"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Planted: what is held is held whatever comes, and the old scene's blow is
+/// struck as it was. (A growl held a bar's c# under the chord of f.)
+#[test]
+fn who_hangs_over_a_foreign_chord_is_caught() {
+    let hangs = |book: &str| {
+        let text = shelf(book)?.replace("(taken-over ,scene", "(only-for ,scene");
+        Some(text.replace("'(follows ,w)", "'(several ,w)"))
+    };
+    // (The quiet scene has chords of its own.)
+    let of = |way: &str| {
+        page("", &format!("(seam drop calm {way})")).replace(
+            "(phrase calm (section 4 quiet 0.4 (over way) (held (loop (low way)))))",
+            "(phrase other (chords (2 1) (6 1) (4 1) (5 1)))
+(phrase calm (section 4 quiet 0.4 (over other) (held (loop (low other)))))",
+        )
+    };
+    assert!(of("").contains("(over other)"));
+    for way in [
+        "(hinge 4 bass)",
+        "(lands 4 bass)",
+        "(stays-on 4 bass)",
+        "(hinge 8 bass)",
+    ] {
+        assert_eq!(
+            late_ones_are_on_the_chords(&of(way), shelf),
+            Ok(()),
+            "{way}"
+        );
+    }
+    for way in ["(hinge 4 bass)", "(lands 4 bass)"] {
+        assert!(
+            late_ones_are_on_the_chords(&of(way), hangs).is_err(),
+            "{way}"
+        );
+    }
+}
+
 /// The seam before a song's `k`-th scene (the first is 0).
 fn seam_before(text: &str, k: usize) -> Option<String> {
     let (mut seam, mut scenes) = (None, 0);
@@ -893,6 +1036,49 @@ fn seam_before(text: &str, k: usize) -> Option<String> {
         }
     }
     None
+}
+
+/// The edits of a song that are heard but for its seams: one stands on the only
+/// bar where it is.
+fn a_seam_covers_an_edit(p: &Piece) -> Option<String> {
+    let unheard = |p: &Piece| -> std::collections::BTreeSet<String> {
+        let all = super::growing::every_edit_is_heard(p).unwrap_or_default();
+        // (By its bar and what it says: a page without seams has other lines.)
+        let line = |w: &&str| !(w.starts_with('L') && w[1..].parse::<u32>().is_ok());
+        (all.split("; ").filter(|f| f.contains("is not heard")))
+            .map(|f| f.split(' ').filter(line).collect::<Vec<_>>().join(" "))
+            .collect()
+    };
+    let with = unheard(p);
+    if with.is_empty() {
+        return None;
+    }
+    let plain = piece_of(p.genre, p.number, without(&p.page, None).0).unwrap();
+    let anyway = unheard(&plain);
+    let covered: Vec<_> = with.difference(&anyway).cloned().collect();
+    (!covered.is_empty()).then(|| covered.join("; "))
+}
+
+/// Planted: a riff is changed in its last bar alone, and the seam after it has
+/// that bar whole. A beat of it, and the change is heard.
+#[test]
+fn a_seam_that_covers_an_edit_is_caught() {
+    let of = |way: &str| {
+        let page = format!(
+            "(use \"rewriting\") (use \"forms\") (use \"seams\")
+(phrase first (seq (tune (1 4)) (tune (1 4)) (tune (1 4)) (tune (1 2) (3 2))))
+(phrase riff first)
+(phrase soft (section 4 quiet 0.5 (bass (loop riff))))
+(phrase hard (section 4 full 0.9 (bass (loop riff)) (drums (loop (grid (kick \"X---X---X---X---\"))))))
+(song t (bpm 120) (key d minor) (players (drums kit) (bass bassgtr))
+  soft (rewrite riff (in-bar 4 (moved 2))) soft (rewrite riff (back-to first))
+  (seam soft hard {way}) hard)"
+        );
+        a_seam_covers_an_edit(&piece_of("living", 0, page).unwrap())
+    };
+    assert_eq!(of("(already 1 drums)"), None);
+    assert_eq!(of("(closing-in 1 bass)"), None);
+    assert!(of("(closing-in 4 bass)").is_some());
 }
 
 macro_rules! joined {
@@ -948,6 +1134,32 @@ macro_rules! joined {
             }
 
             #[test]
+            fn who_goes_late_is_on_the_chords() {
+                for (n, text) in pages($genre, $style, 40) {
+                    assert_eq!(late_ones_are_on_the_chords(&text, shelf), Ok(()), "{n}\n{text}");
+                }
+            }
+
+            #[test]
+            fn covers_no_edit() { covered(0); }
+            #[test]
+            fn covers_no_edit_later() { covered(1); }
+            #[test]
+            fn covers_no_edit_at_last() { covered(2); }
+
+            /// Seventy-two songs, twenty-four at a time.
+            fn covered(nth: usize) {
+                let wrong: Vec<String> = (pages($genre, $style, 24 * (nth + 1)).into_iter())
+                    .skip(24 * nth)
+                    .filter_map(|(n, text)| {
+                        let p = piece_of($genre, n, text).unwrap();
+                        Some(format!("{n}: {}", a_seam_covers_an_edit(&p)?))
+                    })
+                    .collect();
+                assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+            }
+
+            #[test]
             fn its_seams_leave_the_tune_whole() {
                 for (n, text) in pages($genre, $style, 16) {
                     assert_eq!(tunes_are_whole(&text), Ok(()), "{n}\n{text}");
@@ -968,7 +1180,7 @@ joined! {
 /// there yet. (An 808 of trap did, a whole bar long: atlanta 58001.)
 #[test]
 fn who_copies_the_coming_bar_is_caught() {
-    let copied = |book: &str| Some(shelf(book)?.replace("(taken-over ,new", "(only-for ,new"));
+    let copied = |book: &str| Some(shelf(book)?.replace("(taken-over ,scene", "(only-for ,scene"));
     let own = page_as("trap", "atlanta", 58_001).unwrap();
     assert_eq!(early_ones_are_on_the_chords(&own, shelf), Ok(()));
     let of = |way: &str| {
