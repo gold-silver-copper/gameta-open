@@ -161,7 +161,8 @@ fn players(ev: &Eval, names: &[Node]) -> R<Vec<Rc<str>>> {
     Ok(out)
 }
 
-/// `(held-over 4 held)`: what that player struck last goes on for four beats
+/// `(held-over 4 held lead)`: what the first of them who still sounds struck
+/// last goes on for four beats
 /// of the scene that begins: the notes of it that are in the chord there; and
 /// if none is, its highest, which will have to go somewhere.
 pub(super) fn held_over(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
@@ -481,6 +482,7 @@ pub(super) fn held(music: &mut Music) -> Result<(), Refused> {
                     what: What::Joins(Joint::Held),
                     ..o.clone()
                 });
+                break;
             }
         }
     }

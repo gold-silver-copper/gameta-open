@@ -730,6 +730,26 @@ fn tunes_are_whole(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// What is the same in how forty songs go, if too much is.
+fn told_from_each_other(all: &[Vec<String>]) -> Result<(), String> {
+    let mut each = std::collections::BTreeSet::new();
+    let mut last: std::collections::BTreeMap<&str, usize> = Default::default();
+    for song in all {
+        if !each.insert(song) {
+            return Err(format!("two songs go {song:#?}"));
+        }
+        // (The line before the finale is the last but one: after it comes the end.)
+        let before = song.len().checked_sub(2).and_then(|k| song.get(k));
+        *last.entry(before.map_or("", |w| w)).or_default() += 1;
+    }
+    match last.iter().max_by_key(|l| l.1) {
+        Some((way, n)) if 5 * n > 2 * all.len() => {
+            Err(format!("{way} before the finale of {n} of {}", all.len()))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Who comes to a line before it, hands or low end, is on the chords that are
 /// there still: each of their notes is as far from the root of its chord as one
 /// they play in the scene is from its own (a third may be the other third).
@@ -901,6 +921,19 @@ fn who_copies_the_coming_bar_is_caught() {
     }
 }
 
+/// "Same sort of switch ups": no two songs in forty go the same way from
+/// beginning to end, and what comes before the last loud scene is one thing in
+/// two songs of five at the most.
+#[test]
+fn songs_do_not_go_one_way() {
+    for kind in ["iron", "night"] {
+        let all: Vec<Vec<String>> = (pages("living", kind, 40).iter())
+            .map(|p| ways(&p.1))
+            .collect();
+        assert_eq!(told_from_each_other(&all), Ok(()), "{kind}");
+    }
+}
+
 #[test]
 fn a_faulty_seam_is_caught() {
     let all = |w: &[&str]| w.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
@@ -912,6 +945,13 @@ fn a_faulty_seam_is_caught() {
         "(lands 4 drums)",
     ]);
     assert_eq!(told_apart(&four), Ok(()));
+    let songs = |k: usize| {
+        let song = |n: usize| all(&[&n.to_string(), &(n % k).to_string(), "(hinge 4 lead)"]);
+        (0..40).map(song).collect::<Vec<_>>()
+    };
+    assert_eq!(told_from_each_other(&songs(5)), Ok(()));
+    assert!(told_from_each_other(&songs(2)).is_err());
+    assert!(told_from_each_other(&[songs(5), songs(5)].concat()).is_err());
     for bad in [
         all(&["(stop-short 1)", "(stop-short 1)", "(upbeat 2 lead)"]),
         all(&["", "(stop-short 1)", "", "(upbeat 2 lead)", ""]),
