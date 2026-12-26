@@ -98,16 +98,18 @@ fn thall_writes_itself(g: &Genre, kind: &str) -> bool {
 }
 
 /// Whether a tune can be followed, however it is built: something of it comes
-/// again (four notes in one rhythm that go the same ways), it hardly leaps, it
-/// holds a note, and it is at its top once or twice.
+/// again (three notes in one rhythm, going the same ways, at the same place in
+/// the bar: of these tunes with their notes shuffled one in six has that at
+/// most), it hardly leaps, it holds a note, and it is at its top once or twice.
 fn thall_followed(t: &[(Q, Q, f32)]) -> Result<(), String> {
     let steps: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
     let leaps = steps.iter().filter(|x| x.abs() > 9.0).count();
-    let cells: Vec<_> = (t.windows(4).zip(steps.windows(3)))
+    let in_bar = |at: Q| (at.num().rem_euclid(at.den()), at.den());
+    let cells: Vec<_> = (t.windows(3).zip(steps.windows(2)))
         .map(|(n, w)| {
             let long: Vec<Q> = n.iter().map(|n| n.1).collect();
             let ways: Vec<i32> = w.iter().map(|x| x.total_cmp(&0.0) as i32).collect();
-            (long, ways)
+            (in_bar(n[0].0), long, ways)
         })
         .collect();
     let again = (0..cells.len()).any(|i| cells[i + 1..].contains(&cells[i]));
