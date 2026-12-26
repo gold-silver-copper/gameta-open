@@ -1026,3 +1026,37 @@ fn a_horn_is_dark_until_it_is_blown_hard() {
         );
     }
 }
+
+/// A mute mutes, and one taken out of the bell in a held note leaves the note
+/// it was without it.
+#[test]
+fn a_mute_is_softer_and_comes_out_again() {
+    let own = BrassTurns::default();
+    for (name, patch) in FAMILY {
+        let (low, top) = patch.range();
+        for n in [low + 7.0, ((low + top) / 2.0).round(), top - 6.0] {
+            let open = level(&turned(patch, n, 0.6, own, 1.0), 0.5, 1.0);
+            for (what, turns) in [
+                ("mute", BrassTurns { mute: 1.0, ..own }),
+                ("cup", BrassTurns { cup: 1.0, ..own }),
+                ("harmon", BrassTurns { harmon: 1.0, ..own }),
+            ] {
+                let mut b = Brass::new(R, patch, 7);
+                b.turn(turns);
+                let _ = take((0.1 * R) as usize, || b.run());
+                b.play(Breath::Long, hz(n), 0.6, (3.0 * R) as u64);
+                let muted = level(&take(R as usize, || b.run()), 0.5, 1.0);
+                assert!(
+                    muted < open - 2.0,
+                    "{name} note {n}: {open} dB open, {muted} dB with a {what}"
+                );
+                b.turn(own);
+                let after = level(&take((1.5 * R) as usize, || b.run()), 1.0, 1.5);
+                assert!(
+                    (after - open).abs() < 2.5,
+                    "{name} note {n}: {open} dB open, {after} dB with the {what} out again"
+                );
+            }
+        }
+    }
+}

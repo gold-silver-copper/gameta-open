@@ -202,7 +202,7 @@ impl Patch {
         cylinder: 1.0,
         hand_in: false,
         hand: 0.0,
-        gain: 1.2e-3,
+        gain: 1.06e-3,
     };
     /// A tenor trombone. (Its lips, breath and steepening, and the horn's:
     /// of 3,000 settings each, among those that speak at once, soft and low
@@ -227,7 +227,7 @@ impl Patch {
         cylinder: 0.37,
         hand_in: false,
         hand: 0.0,
-        gain: 1.6e-3,
+        gain: 1.3e-3,
     };
     /// A horn in F (the French horn).
     pub const HORN: Patch = Patch {
@@ -252,7 +252,7 @@ impl Patch {
         // Hz, as Dell and others 2010 measured them. On one of the places
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
-        gain: 2.0e-3,
+        gain: 2.67e-3,
     };
     /// A tuba in B flat.
     pub const TUBA: Patch = Patch {
@@ -274,7 +274,7 @@ impl Patch {
         cylinder: 1.0,
         hand_in: false,
         hand: 0.0,
-        gain: 8e-3,
+        gain: 6.1e-3,
     };
 
     /// The lowest and the highest note it plays (MIDI): the second
@@ -1458,6 +1458,11 @@ impl Brass {
     /// that resonance on the note, with what the bell, the mouthpiece and
     /// the walls each hold a wave back by.
     fn tube(&self, hz: f32, mode: u32) -> Tube {
+        self.tube_at(hz, mode, &self.bell.sines)
+    }
+
+    /// The same with the bell as `sines` have it.
+    fn tube_at(&self, hz: f32, mode: u32, sines: &Sines) -> Tube {
         let rate = self.horn.rate;
         let w = TAU * hz / rate;
         // The walls: a round trip of this tube loses so much at the
@@ -1479,7 +1484,7 @@ impl Brass {
         let at = hz / STEP;
         let under = at as usize;
         let of = |sines: &Sines, k: usize| sines.get(k).copied().unwrap_or((0.0, PI, 1.0));
-        let table = |k: usize| of(&self.bell.sines, k);
+        let table = |k: usize| of(sines, k);
         let lag = |sines: &Sines| {
             let (l0, l1) = (of(sines, under).1, of(sines, under + 1).1);
             l0 + (l1 - l0) * (at - under as f32)
@@ -1487,7 +1492,7 @@ impl Brass {
         // (The tube is as long as the note asks of the bell as the player
         // has it; what a mute or a hand adds is trimmed to the resonance
         // nearest that, never a whole one up or down.)
-        let (own, now) = (lag(&self.bell.own), lag(&self.bell.sines));
+        let (own, now) = (lag(&self.bell.own), lag(sines));
         let bell = now - TAU * ((now - own) / TAU).round();
         let (z, give, air) = (self.horn.z, self.horn.give, self.horn.air);
         // (As [`Player::blow`] steps them, with the lips shut: the wave
@@ -1620,6 +1625,9 @@ impl Brass {
             _ => patch.resonance(hz),
         };
         let tube = self.tube(hz, mode);
+        // (How much of it is let out as the player has the bell who asks for
+        // nothing: notes are evened by that, or a mute would be made up for.)
+        let lets_out = self.tube_at(hz, mode, &self.bell.own).heard;
         let player = if slurred {
             self.players.iter_mut().max_by_key(|p| p.age)
         } else {
@@ -1664,7 +1672,7 @@ impl Brass {
         // bell lets little of a low note out: the player blows a line
         // even, and the microphone is where it sounds even).
         let nearer = (3000.0 / p.press).powf(0.5);
-        p.level = patch.gain * nearer * (self.middle / tube.heard.max(1e-6)).clamp(0.25, 8.0);
+        p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0);
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
         let start = match breath {
