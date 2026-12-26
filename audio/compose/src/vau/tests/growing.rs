@@ -3,7 +3,7 @@
 //! forty songs, and of a page it was broken in on purpose.
 
 use super::super::books::shelf;
-use super::super::music::What;
+use super::super::music::{Event, What};
 use super::super::read::{Node, read};
 use super::super::{Beat, Piece, as_written, piece_of, play, score};
 use crate::pattern::time::Q;
@@ -276,6 +276,17 @@ fn a_living_song_comes_to_an_end_of_its_own() {
     assert!(said.starts_with("last heard"), "{said}");
 }
 
+/// Who has something to play in a line: not who is only sent out of it.
+fn given(n: &Node, out: &mut Vec<String>) {
+    if matches!(n.head(), Some("out" | "breath")) {
+        return;
+    }
+    out.extend(n.word().map(str::to_owned));
+    for x in n.list().unwrap_or_default() {
+        given(x, out);
+    }
+}
+
 /// Whoever a section gives a line to is heard in it.
 fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
     let trees = read("page", &p.page).unwrap();
@@ -285,17 +296,26 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
     let players: Vec<&str> = (players.list().unwrap().iter())
         .filter_map(Node::head)
         .collect();
+    // (Noise swept up or down is heard, and is no beat.)
+    let song = as_written("page", &p.page, shelf).unwrap();
+    let sweeps: Vec<_> = (song.music.events.iter())
+        .filter(|e| matches!(e.what, What::Sweep { .. }))
+        .collect();
     let mut from = 0.0;
     for s in super::scenes(&p.page) {
         let l = s.list().unwrap();
         let to = from + l[1].to_string().parse::<f64>().unwrap();
         let mut named = Vec::new();
         for line in l[2..].iter().filter(|x| !super::edits(&x.to_string())) {
-            words(line, &mut named);
+            given(line, &mut named);
         }
         for who in players.iter().filter(|w| named.iter().any(|n| n == *w)) {
             let heard = |b: &Beat| b.who == *who && from <= b.at && b.at < to;
-            if !p.beats.iter().any(heard) {
+            let swept = |e: &&Event| {
+                let at = e.at.to_f64();
+                e.part.as_deref() == Some(*who) && from <= at && at < to
+            };
+            if !p.beats.iter().any(heard) && !sweeps.iter().any(swept) {
                 return Some(format!("bar {}: {who} is silent to bar {to}", from + 1.0));
             }
         }
@@ -311,6 +331,20 @@ fn whoever_a_living_section_names_is_heard_in_it() {
     let mute = broken("(lead (loop theme))", "(lead (rest 32))");
     let said = nobody_is_named_and_silent(&mute).unwrap();
     assert!(said.contains("lead is silent"), "{said}");
+    // Noise that sweeps is heard, and who is only sent out has no line; but
+    // noise with nothing to do is caught as anyone is.
+    let with = |line: &str| {
+        let page = WHOLE.replacen("(held pad)", "(held pad) (wind noise)", 1);
+        by_hand(page.replacen(
+            "(lead (loop theme)))",
+            &format!("(lead (loop theme)) {line})"),
+            1,
+        ))
+    };
+    let sweeping = with("(wind (last 4 (rise 4))) (out 1 held)");
+    assert_eq!(nobody_is_named_and_silent(&sweeping), None);
+    let said = nobody_is_named_and_silent(&with("(wind (rest 32))")).unwrap();
+    assert!(said.contains("wind is silent"), "{said}");
 }
 
 #[test]
