@@ -1984,4 +1984,9 @@ converted! {
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
+    tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
+    deep: ("dubstep", "deep", "riff", "sub"),
+    colorbass: ("dubstep", "colorbass", "way", "held"),
 }
