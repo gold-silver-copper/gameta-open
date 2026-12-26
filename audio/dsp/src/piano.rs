@@ -95,26 +95,32 @@ const LOOSE: f32 = 0.5;
 const SYMPATHY_OUT: f32 = 3.0;
 /// How much of the bridge is one for all strings (0: each note has its own).
 const SHARED: f32 = 0.3;
+/// How much of a string's sideways swing the bridge takes, against its swing
+/// up and down.
+const SIDEWAYS: f32 = 0.08;
 /// The hammers (Chabassier, Chaigne and Joly 2013, table III: D#1, C2, F3,
-/// C#5, G6), by the note: weight (kg), the felt's stiffness (N m^-p) and its
+/// C#5, G6; from C5 up lighter than theirs, whose shanks are weighed in: with
+/// theirs the hammer lies on a treble string too long to ring what a Steinway
+/// B rings), by the note: weight (kg), the felt's stiffness (N m^-p) and its
 /// power, and how fast all of a note's strings give under a push (m/s a N,
 /// one over twice their impedance).
-const HEADS: [(f32, f32); 6] = [
+const HEADS: [(f32, f32); 7] = [
     (27.0, 0.012),
     (36.0, 0.0102),
     (53.0, 0.009),
-    (73.0, 0.0079),
-    (91.0, 0.006_77),
-    (108.0, 0.0055),
+    (60.0, 0.0085),
+    (73.0, 0.0036),
+    (91.0, 0.0038),
+    (108.0, 0.003),
 ];
-/// (The top's felts are harder than the table's, fitted: a soft stroke up
-/// there still speaks.)
+/// (Harder than the table's but in the tenor, fitted to how bright a Steinway
+/// B is struck hard, and at the top so that a soft stroke still speaks.)
 const FELTS: [(f32, f32); 7] = [
-    (27.0, 4.0e8),
-    (36.0, 2.0e9),
-    (53.0, 1.0e9),
-    (73.0, 3.5e10),
-    (91.0, 2.0e12),
+    (27.0, 1.6e9),
+    (36.0, 7.0e9),
+    (53.0, 4.0e9),
+    (73.0, 1.2e12),
+    (91.0, 2.5e12),
     (96.0, 6.0e12),
     (108.0, 2.0e13),
 ];
@@ -139,12 +145,27 @@ const LONGEST: f32 = 0.03;
 /// How a hammer's speed goes with the loudness asked (a power).
 const FORCE: f32 = 1.2;
 /// How much softer the felt's outer layer is, which a soft stroke hardly gets
-/// through (a power of the loudness; the small hard hammers of the top have
-/// none).
-const LAYER: f32 = 1.4;
+/// through (a power of the loudness, by the note; the small hard hammers of the
+/// top have next to none).
+const LAYER: [(f32, f32); 5] = [
+    (48.0, 3.2),
+    (60.0, 3.4),
+    (73.0, 4.8),
+    (81.0, 2.4),
+    (91.0, 0.2),
+];
 /// How much stiffer the felt is than the table's, struck hard (fitted to how
 /// bright the measured Steinway is then).
 const VOICE: f32 = 2.2;
+/// Where a wound string loses its top as it rings (Hz, by the note; none from
+/// C5 up): its high partials are gone first.
+const WOUND: [(f32, f32); 5] = [
+    (21.0, 8_000.0),
+    (36.0, 11_000.0),
+    (48.0, 15_000.0),
+    (60.0, 20_000.0),
+    (72.0, 24_000.0),
+];
 const KEEPS: f32 = 0.12;
 /// Where along the string the hammer lands, and how many times nearer the
 /// end or the middle it can be set to.
@@ -206,14 +227,14 @@ const WOOD: [(f32, f32, f32); 26] = [
     (2_130.0, 0.11, 16.79),
 ];
 /// How hard the hammers knock the wood.
-const WOODEN: f32 = 0.0016;
+const WOODEN: f32 = 0.0100;
 /// And by the note, against its strings: a small hammer knocks less.
 const KNOCKS: [(f32, f32); 5] = [
     (36.0, 1.6),
     (60.0, 1.3),
     (72.0, 1.0),
-    (84.0, 0.6),
-    (96.0, 0.8),
+    (84.0, 1.0),
+    (96.0, 1.4),
 ];
 /// How much of what a low string's stretching gives the bridge is heard: the
 /// sums and differences of its partials (Bank and Chabassier's phantoms).
@@ -231,11 +252,11 @@ const RINGS: [(f32, f32); 8] = [
     (108.0, 2.5),
 ];
 const PROMPT: [(f32, f32); 8] = [
-    (21.0, 7.0),
-    (36.0, 6.5),
-    (48.0, 6.0),
-    (60.0, 4.2),
-    (72.0, 3.4),
+    (21.0, 2.6),
+    (36.0, 2.9),
+    (48.0, 3.9),
+    (60.0, 3.0),
+    (72.0, 2.85),
     (84.0, 2.1),
     (96.0, 1.7),
     (108.0, 0.8),
@@ -251,25 +272,25 @@ const WORN: (f32, f32) = (24.0, 9.0);
 const FELTED: f32 = 0.22;
 /// The bridge's sound heard past the board's modes, and where its top
 /// is taken off (Hz).
-const DIRECT: (f32, f32) = (0.55, 5500.0);
+const DIRECT: (f32, f32) = (3.2, 6500.0);
 /// How far the bass is to the left and the top to the right (-1..1).
 const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
 const VOICED: [(f32, f32); 8] = [
-    (24.0, 3.85),
-    (36.0, 2.0),
-    (48.0, 1.18),
-    (60.0, 1.0),
-    (72.0, 0.85),
-    (84.0, 1.2),
-    (96.0, 1.7),
-    (108.0, 2.6),
+    (24.0, 2.8),
+    (36.0, 3.2),
+    (48.0, 1.75),
+    (60.0, 1.14),
+    (72.0, 1.12),
+    (84.0, 1.02),
+    (96.0, 0.66),
+    (108.0, 4.0),
 ];
 /// The key's knock on the keybed: how loud played hardest, its corner
 /// (Hz), how fast it dies (seconds).
-const THUMP: (f32, f32, f32) = (1.2, 220.0, 0.012);
+const THUMP: (f32, f32, f32) = (4.5, 220.0, 0.012);
 /// The whole instrument's loudness.
-const GAIN: f32 = 0.062;
+const GAIN: f32 = 0.0102;
 
 /// What a key asked of [`Piano::play`] came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -479,6 +500,8 @@ struct Key {
     /// strings are than its place on the keys makes them (-1 .. 1).
     gain: f32,
     tilt: f32,
+    /// What of it lies under the tilt's corner.
+    dark: f32,
 }
 
 impl Key {
@@ -513,6 +536,7 @@ impl Key {
             level: 0.0,
             gain: 1.0,
             tilt: 0.0,
+            dark: 0.0,
         }
     }
 
@@ -565,6 +589,7 @@ pub struct Piano {
     glide: f32,
     air: [f32; 2],
     airy: f32,
+    tilts: f32,
     board: (Modal<10>, Modal<10>),
     top: [(f32, f32); 2],
     direct: f32,
@@ -633,6 +658,7 @@ impl Piano {
             glide: crate::smooth::coef(rate, 0.02),
             air: [0.0; 2],
             airy: pole(rate, AIR),
+            tilts: pole(rate, 800.0),
             board: (
                 Modal::new(rate, modes(1.0)),
                 Modal::new(rate, modes(BOARD_RIGHT)),
@@ -717,7 +743,7 @@ impl Piano {
         let apart = blow.spread * (1.0 + 0.7 * blow.age.min(0.0));
         let spread = match one {
             true => 0.3,
-            false => 0.3 + 0.8 * own(id, 0, 11),
+            false => 0.15 + 0.4 * own(id, 0, 11),
         } * apart
             + WORN.1 * worn * own(id, 2, 11);
         let open = along(&RINGS, note) as f32;
@@ -727,11 +753,12 @@ impl Piano {
         for j in 0..count {
             let place = j as f32 - 0.5 * (count as f32 - 1.0);
             let cents = place * spread / (count as f32 - 1.0).max(1.0)
-                + 0.15 * apart * (own(id, j as u32, 5) - 0.5);
+                + 0.08 * apart * (own(id, j as u32, 5) - 0.5);
             let freq = f * (cents / 1200.0).exp2();
             if let (Some(string), Some(slot)) = (key.strings.get_mut(j), key.freq.get_mut(j)) {
                 *slot = freq;
                 string.set_bright(bright);
+                string.palm((note < 72.0).then(|| along(&WOUND, note) as f32));
                 if !same {
                     string.stiffen(b);
                 }
@@ -743,7 +770,7 @@ impl Piano {
             string.silence();
         }
         key.count = count;
-        key.gives = bridge(note, f, count);
+        key.gives = bridge(note, f, if one { 1 } else { count });
         key.note = note;
         key.rings = rings;
         key.loud = voiced(note);
@@ -768,25 +795,28 @@ impl Piano {
             stiff: along(&FELTS, note) as f32
                 * VOICE
                 * hard.powi(3)
-                * vel.powf(LAYER * (1.0 - ((note - 72.0) / 14.0).clamp(0.0, 1.0))),
+                * vel.powf(along(&LAYER, note) as f32),
             power: along(&POWERS, note) as f32,
             gives: along(&GIVES, note) as f32,
-            steps: ((8.0 + 6.0 * hard) * 48_000.0 / rate)
+            steps: ((16.0 + 8.0 * hard) * 48_000.0 / rate)
                 .ceil()
-                .clamp(4.0, 40.0) as u32,
+                .clamp(4.0, 64.0) as u32,
             left: (LONGEST * rate) as u32,
         };
         // (The board hears a string's swing across it less than its
         // swing up and down.)
-        key.hear = match one {
-            true => [1.0, 0.4, 0.0],
-            false => [1.0; STRINGS],
+        // (Nor two strings of a note alike: were they, what they do against
+        // each other, which rings on, would never be heard.)
+        key.hear = match (one, count) {
+            (true, _) => [1.0, 1.0, 0.0],
+            (_, 2) => [1.25, 0.35, 0.0],
+            _ => [1.6, 0.3, 1.1],
         };
         key.share = match (one, count, soft) {
-            (true, ..) => [1.0, 0.45, 0.0],
-            (false, 2, false) => [1.0, 0.72, 0.0],
+            (true, ..) => [1.0, 0.95, 0.0],
+            (false, 2, false) => [1.0, 0.4, 0.0],
             (false, 2, true) => [0.3, 0.72, 0.0],
-            (false, _, false) => [1.0, 0.76, 0.88],
+            (false, _, false) => [1.0, 0.15, 0.55],
             (false, _, true) => [0.0, 0.76, 0.88],
         };
         // (An eighth of the way along, nearer the end at the top.)
@@ -843,14 +873,7 @@ impl Piano {
         } else {
             0.0
         };
-        if tilt.to_bits() == k.tilt.to_bits() {
-            return;
-        }
         k.tilt = tilt;
-        let b = (bright(k.note) + 0.06 * tilt).clamp(0.5, 0.995);
-        for s in k.strings.iter_mut().take(k.count) {
-            s.set_bright(b);
-        }
     }
 
     /// The key a note is played on: the one that sounds that note (its
@@ -983,12 +1006,15 @@ impl Piano {
                 struck |= 1 << at.round() as u32;
             }
             let mut sum = 0.0;
-            // (A one-string note's sideways swing is tied to the bridge as
-            // loosely as it is heard: it rings on when the other is gone.)
-            let strings = key.strings.iter_mut().zip(&mut key.came).zip(key.hear);
-            for ((s, came), hear) in strings.take(key.count) {
-                *came = s.arrive();
-                sum += hear * *came;
+            // (A one-string note's sideways swing hardly moves the bridge:
+            // it has its own small loss there, and rings on when the other is
+            // gone.)
+            let tied = if key.note < BICHORD { 1 } else { key.count };
+            for (k, (s, came)) in key.strings.iter_mut().zip(&mut key.came).enumerate() {
+                if k < key.count {
+                    *came = s.arrive();
+                    sum += if k < tied { *came } else { 0.0 };
+                }
             }
             bridge += key.gives * sum;
         }
@@ -1019,8 +1045,10 @@ impl Piano {
         for key in self.keys.iter_mut().filter(|k| k.count > 0) {
             let count = key.count;
             let (mut sum, mut heard, mut under) = (0.0, 0.0, 0.0);
-            for ((s, came), hear) in key.strings.iter().zip(key.came).zip(key.hear).take(count) {
-                sum += hear * came;
+            let tied = if key.note < BICHORD { 1 } else { count };
+            let strings = key.strings.iter().zip(key.came).zip(key.hear);
+            for (k, ((s, came), hear)) in strings.take(count).enumerate() {
+                sum += if k < tied { came } else { 0.0 };
                 heard += hear * came;
                 under += came - s.sent(key.round);
             }
@@ -1034,9 +1062,14 @@ impl Piano {
             let input = push - back;
             let takes = key.gives * ((1.0 - SHARED) * key.gives * sum + SHARED * bridge);
             let mut level = 0.0f32;
-            let strings = key.strings.iter_mut().zip(key.share).zip(key.hear);
-            for ((s, share), hear) in strings.take(count) {
-                s.leave(share * input - hear * takes);
+            let strings = key.strings.iter_mut().zip(key.share).zip(key.came);
+            for (k, ((s, share), came)) in strings.take(count).enumerate() {
+                let lost = if k < tied {
+                    takes
+                } else {
+                    SIDEWAYS * key.gives * key.gives * came
+                };
+                s.leave(share * input - lost);
                 level = level.max(s.level());
             }
             key.level = level;
@@ -1046,6 +1079,13 @@ impl Piano {
                 heard + PHANTOM * heard * heard
             } else {
                 heard
+            };
+            // (Darker or brighter, as its note asks: what lies over 800 Hz.)
+            key.dark += self.tilts * (heard - key.dark);
+            let heard = if key.tilt == 0.0 {
+                heard
+            } else {
+                key.dark + (1.0 + key.tilt) * (heard - key.dark)
             };
             left += key.pan.0 * heard * key.gain * key.loud;
             right += key.pan.1 * heard * key.gain * key.loud;
@@ -1192,6 +1232,7 @@ crate::restore_fields!(Piano {
     glide,
     air,
     airy,
+    tilts,
     board,
     top,
     direct,
@@ -1230,6 +1271,7 @@ crate::restore_fields!(Key {
     pan,
     level,
     gain,
-    tilt
+    tilt,
+    dark
 });
 crate::restore_copy!(Hammer, Stand);

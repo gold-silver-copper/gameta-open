@@ -2016,11 +2016,8 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            (genre == "trap"
-                || matches!(
-                    style,
-                    "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
-                ))
+            (matches!(genre, "trap" | "witch house")
+                || matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric"))
             .then(|| more_than_one_chord(&p))
             .flatten(),
             matches!(genre, "dubstep" | "thall")
@@ -2070,4 +2067,13 @@ converted! {
     ukdrill: ("trap", "ukdrill", "theme", "lead"),
     phonk: ("trap", "phonk", "theme", "lead"),
     rage: ("trap", "rage", "theme", "lead"),
+    drag: ("witch house", "drag", "theme", "lead"),
+    chapel: ("witch house", "chapel", "theme", "lead"),
+    r#static: ("witch house", "static", "theme", "lead"),
+    hex: ("witch house", "hex", "theme", "lead"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
+    tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
+    deep: ("dubstep", "deep", "riff", "sub"),
+    colorbass: ("dubstep", "colorbass", "way", "held"),
 }
