@@ -116,7 +116,7 @@ crate::song::kind!(Tines {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "hammer",
-        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
+        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike": "where the hammer lands: -1 by the root or the end, thin, 1 further in, round",
         PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "pedal",
         PICKUP: Ratio = Block(0.25, 4.0, 1.0) [Timbre] as "near": "how near the pickups stand, times their own: far is round, near barks",
         VOICING: Ratio = Block(0.0, 3.0, 1.0) [Timbre] as "voicing": "how far off their pickups the tines rest, times their own: 0 is hollow, 3 thin",

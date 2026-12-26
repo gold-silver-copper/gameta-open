@@ -14,7 +14,7 @@
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -85,14 +85,14 @@ impl Output {
 /// What the audio callback, the thread keeping the stream and [`Output`]
 /// share.
 #[derive(Debug)]
-pub(super) struct Shared {
+struct Shared {
     state: AtomicU8,
     /// The stream failed while playing (raised by cpal's error callback).
-    pub(super) broken: AtomicBool,
+    broken: AtomicBool,
     /// The source returned false.
     done: AtomicBool,
     /// The device's reported latency in nanoseconds; 0 not known.
-    pub(super) latency: AtomicU64,
+    latency: AtomicU64,
     /// Underruns and overruns the device reported (it went on playing).
     xruns: AtomicU64,
 }
@@ -103,31 +103,11 @@ impl Shared {
     }
 }
 
-/// What a program and an output that keeps sound ahead tell each other (a
-/// browser's: any other plays what it is handed at once, and [`Ahead::keeps`]
-/// stays false).
-#[derive(Default)]
-pub struct Ahead {
-    /// Told by the output: it does the pausing, the loudness and the taking
-    /// back below; the source leaves them to it.
-    pub keeps: AtomicBool,
-    /// Asked of it: what was handed over and is not heard yet falls silent, and
-    /// what the source gives next sounds at once. (The source lets go of what
-    /// belongs before it.) It clears this.
-    pub cut: AtomicBool,
-    /// To stand still, and to go on from there.
-    pub held: AtomicBool,
-    /// How loud (f32 bits).
-    pub gain: AtomicU32,
-    /// Told by the source each time it is called: the frames it has ready.
-    pub stock: AtomicU64,
-}
-
 pub(crate) type Source = Box<dyn FnMut(&mut [f32]) -> bool + Send>;
 
 /// What the audio callback runs: the source, and what turns its frames into
 /// the device's when the device would not take them as they are.
-pub(super) struct Feed {
+struct Feed {
     source: Source,
     shared: Arc<Shared>,
     /// Told each time a stream of the source begins: the device's first,
@@ -144,7 +124,7 @@ pub(super) struct Feed {
 
 impl Feed {
     /// Starts over for a device running at `to` frames a second.
-    pub(super) fn restart(&mut self, to: u32) {
+    fn restart(&mut self, to: u32) {
         self.to = f64::from(to.max(1));
         self.at = 0.0;
         self.have.clear();
@@ -220,13 +200,13 @@ fn silence<T: SizedSample + FromSample<f32>>(out: &mut [T]) {
 /// The feed while a stream plays it. The stream's callback owns it outright
 /// (no lock); when the stream is dropped, so is its callback, and this hands
 /// the feed back to the thread keeping the stream, for the next stream.
-pub(super) struct Held {
+struct Held {
     feed: Option<Feed>,
     home: mpsc::SyncSender<Feed>,
 }
 
 impl Held {
-    pub(super) fn run(&mut self, out: &mut [f32]) {
+    fn run(&mut self, out: &mut [f32]) {
         match &mut self.feed {
             Some(f) => f.run(out),
             None => out.fill(0.0),
@@ -251,7 +231,7 @@ impl Drop for Held {
 }
 
 /// Where a feed comes back to when its stream closes.
-pub(super) struct Home {
+struct Home {
     send: mpsc::SyncSender<Feed>,
     back: mpsc::Receiver<Feed>,
 }
@@ -262,7 +242,7 @@ impl Home {
         Home { send, back }
     }
 
-    pub(super) fn hold(&self, feed: Feed) -> Held {
+    fn hold(&self, feed: Feed) -> Held {
         // (Held for a stream that is to begin: its source is told.)
         feed.begun.store(true, Ordering::Release);
         Held {
@@ -283,7 +263,7 @@ impl Home {
 }
 
 /// Where the sound goes, including the null device and test stand-in.
-pub(super) trait Device {
+trait Device {
     type Stream;
     /// Opens a playing stream whose callback runs `feed` (rendering at
     /// `rate`, the source's). The callback owns the feed through
@@ -661,28 +641,19 @@ pub(crate) fn stream(rate: u32, source: Source, begun: Arc<AtomicBool>) -> Optio
 /// five seconds after). `begun` is set as each stream begins (what it plays
 /// then follows silence). For a program whose one sound is its own engine
 /// (no [`crate::play::Out`] beside it). `None`, and `source` never runs, if
-/// `GAMETA_MUTE` is set or no device will play. An output that keeps sound
-/// ahead is told by `ahead` what to do with it.
+/// `GAMETA_MUTE` is set or no device will play.
 pub fn stream_to(
     named: Option<&str>,
     rate: u32,
     begun: Arc<AtomicBool>,
-    ahead: Arc<Ahead>,
     source: impl FnMut(&mut [f32]) -> bool + Send + 'static,
 ) -> Option<Output> {
     if std::env::var_os("GAMETA_MUTE").is_some() {
         return None;
     }
-    // (A page has the one output its visitor chose.)
-    #[cfg(target_family = "wasm")]
-    let (_, device) = (named, super::web::Web { ahead });
-    #[cfg(not(target_family = "wasm"))]
-    let (_, device) = (
-        ahead,
-        Cpal {
-            named: named.map(str::to_owned),
-        },
-    );
+    let device = Cpal {
+        named: named.map(str::to_owned),
+    };
     start(device, rate, (Box::new(source), begun), (RETRY_WAIT, true))
 }
 

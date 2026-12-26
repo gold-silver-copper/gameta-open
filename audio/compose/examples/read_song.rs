@@ -229,6 +229,126 @@ fn main() {
                 }
             }
         }
+        "find_trap" => {
+            let targets: [(&str, &str, u32); 4] = [
+                ("pluggnb", "wet money", 105),
+                ("pluggnb", "cold signal", 112),
+                ("pluggnb", "lowlight window", 107),
+                ("ukdrill", "black engine", 141),
+            ];
+            let mut found: [Option<(u64, bool, Piece, String)>; 4] = [None, None, None, None];
+            let ranges = [
+                (0u64, 500u64),
+                (58000, 58500),
+                (93000, 93500),
+                (95000, 95500),
+            ];
+            'outer: for &(lo, hi) in &ranges {
+                for n in lo..hi {
+                    if found.iter().all(|x| x.is_some()) {
+                        break 'outer;
+                    }
+                    // 1) Try styled("trap", want_st, n) via fast page_as() first (hyphenated or spaced)
+                    for (idx, &(want_st, want_t, want_bpm)) in targets.iter().enumerate() {
+                        if found[idx].is_some() {
+                            continue;
+                        }
+                        let slug = want_t.replace(' ', "-");
+                        if let Ok(pg) = compose::vau::page_as("trap", want_st, n) {
+                            let pgl = pg.to_lowercase();
+                            if (pgl.contains(&slug) || pgl.contains(want_t))
+                                && pgl.contains(&format!("{want_bpm}"))
+                            {
+                                if let Ok(p) = compose::vau::styled("trap", want_st, n) {
+                                    if p.name.to_lowercase() == want_t {
+                                        if let Ok(s) =
+                                            compose::vau::song("page", &p.page, compose::vau::shelf)
+                                        {
+                                            if s.bpm == want_bpm {
+                                                println!(
+                                                    "FOUND[styled] target[{idx}]: seed={n} style={want_st} title=\"{}\" bpm={}",
+                                                    p.name, s.bpm
+                                                );
+                                                found[idx] = Some((n, true, p, want_st.to_owned()));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // 2) Also try piece("trap", n) via fast page()
+                    if found.iter().any(|x| x.is_none()) {
+                        if let Ok(pg) = compose::vau::page("trap", n) {
+                            let pgl = pg.to_lowercase();
+                            for (idx, &(want_st, want_t, want_bpm)) in targets.iter().enumerate() {
+                                if found[idx].is_some() {
+                                    continue;
+                                }
+                                let slug = want_t.replace(' ', "-");
+                                if (pgl.contains(&slug) || pgl.contains(want_t))
+                                    && pgl.contains(&format!("{want_bpm}"))
+                                {
+                                    let st = compose::vau::style("trap", n).unwrap_or_default();
+                                    if let Ok(p) = compose::vau::piece("trap", n) {
+                                        if p.name.to_lowercase() == want_t {
+                                            if let Ok(s) = compose::vau::song(
+                                                "page",
+                                                &p.page,
+                                                compose::vau::shelf,
+                                            ) {
+                                                if s.bpm == want_bpm {
+                                                    println!(
+                                                        "FOUND[piece] target[{idx}]: seed={n} style={st} (want={want_st}) title=\"{}\" bpm={}",
+                                                        p.name, s.bpm
+                                                    );
+                                                    found[idx] = Some((n, false, p, st));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (idx, slot) in found.into_iter().enumerate() {
+                match slot {
+                    Some((n, is_st, p, st)) => {
+                        println!("=== PRINTING TARGET[{idx}] seed={n} styled={is_st} ===");
+                        print_piece(&p, &st);
+                    }
+                    None => println!("=== MISSING TARGET[{idx}]: {:?} ===", targets[idx]),
+                }
+            }
+        }
+        "find_drill" => {
+            for n in 93000..93500u64 {
+                if let Ok(pg) = compose::vau::page_as("trap", "ukdrill", n) {
+                    let pgl = pg.to_lowercase();
+                    if (pgl.contains("black-engine") || pgl.contains("black engine"))
+                        && pgl.contains("141")
+                    {
+                        if let Ok(p) = compose::vau::styled("trap", "ukdrill", n) {
+                            if p.name.to_lowercase() == "black engine" {
+                                if let Ok(s) =
+                                    compose::vau::song("page", &p.page, compose::vau::shelf)
+                                {
+                                    if s.bpm == 141 {
+                                        println!(
+                                            "FOUND_DRILL: seed={n} title=\"{}\" bpm={}",
+                                            p.name, s.bpm
+                                        );
+                                        print_piece(&p, "ukdrill");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         "batch" => {
             // Each arg: FILE:<path>
             //        or GENRE:STYLE:FIRST:COUNT (draw count from first)
@@ -677,7 +797,7 @@ fn print_song_report(
     println!("PLAYERS: {}", players_str.join(", "));
     let mut wobbles: BTreeMap<String, &Wobble> = BTreeMap::new();
     let mut kits: BTreeMap<String, &Voiced<synth::instruments::node::Kit>> = BTreeMap::new();
-    let mut voiced_slide_dbg: Vec<(String, String)> = Vec::new();
+    let mut bass_voiced_dbg: Vec<(String, String)> = Vec::new();
     let mut played_pitches: BTreeMap<String, Vec<(f64, i32)>> = BTreeMap::new();
     if let Some(sc) = score {
         let mut wdesc: Vec<String> = Vec::new();
@@ -721,16 +841,8 @@ fn print_song_report(
                         kits.entry(key).or_insert(vk);
                     } else {
                         let dbg = format!("{voice:?}");
-                        if dbg.contains("slide")
-                            || dbg.contains("glide")
-                            || dbg.contains("bend")
-                            || key.contains("lead")
-                            || key.contains("lament")
-                            || key.contains("bow")
-                            || key.contains("cello")
-                            || key.contains("viola")
-                        {
-                            voiced_slide_dbg.push((key.clone(), dbg.clone()));
+                        if key.contains("808") || key.contains("bass") {
+                            bass_voiced_dbg.push((key.clone(), dbg.clone()));
                         }
                         let mut extracted = parse_voiced_pitches(&dbg);
                         if !extracted.is_empty() {
@@ -1329,11 +1441,14 @@ fn print_song_report(
             .sum()
     });
 
-    println!("---- BOW SLIDE & TURN DETAIL ----");
+    println!("---- 808 GLIDE & TURN DETAIL ----");
     for e in &song.music.events {
         let Some(part_name) = e.part.as_deref() else {
             continue;
         };
+        if !part_name.contains("808") && !part_name.contains("bass") {
+            continue;
+        }
         let at = e.at.to_f64();
         let len = e.len.to_f64();
         let bar = (at / meter).floor() as usize + 1;
@@ -1350,25 +1465,25 @@ fn print_song_report(
                 bend,
                 ..
             } => {
-                if bend.abs() > 0.01 {
+                if bend.abs() > 0.01 || len >= 0.45 || (start_s >= 10.0 && start_s <= 50.0) {
                     let p_name = ground::name(pitch.round() as i32);
                     let end_name = ground::name((pitch + bend).round() as i32);
                     println!(
-                        "  BEND {part_name:<8} B{bar:02} @{beat:4.2} ({start_s:5.2}s) len={:.2}b({len_s:4.2}s) {p_name}({pitch:.1}) bend={bend:+.1}st->{end_name} joined={joined} short={short} acc={accent} vel={vel:.2}",
+                        "  NOTE {part_name:<7} B{bar:02} @{beat:4.2} ({start_s:5.2}s) len={:.2}b({len_s:4.2}s) {p_name}({pitch:.1}) bend={bend:+.1}st->{end_name} joined={joined} short={short} acc={accent} vel={vel:.2}",
                         len / meter
                     );
                 }
             }
             What::Turn { word, to, note } => {
                 println!(
-                    "  TURN {part_name:<8} B{bar:02} @{beat:4.2} ({start_s:5.2}s) len={:.2}b({len_s:4.2}s) word={word} to={to:?} note={note}",
+                    "  TURN {part_name:<7} B{bar:02} @{beat:4.2} ({start_s:5.2}s) len={:.2}b({len_s:4.2}s) word={word} to={to:?} note={note}",
                     len / meter
                 );
             }
             _ => {}
         }
     }
-    for (k, dbg) in &voiced_slide_dbg {
+    for (k, dbg) in &bass_voiced_dbg {
         let mut rest = dbg.as_str();
         let mut shown = 0usize;
         while let Some(pos) = rest.find("Placed { ") {
@@ -1377,13 +1492,13 @@ fn print_song_report(
                 .find("Placed { ")
                 .map(|x| x + 9)
                 .unwrap_or(chunk.len());
-            let item = &chunk[..end.min(280)];
+            let item = &chunk[..end.min(260)];
             if item.contains("slide")
                 || item.contains("glide")
                 || item.contains("bend")
-                || shown < 10
+                || shown < 18
             {
-                if shown < 80 {
+                if shown < 40 {
                     println!("  VOICED {k}: {}", item.trim());
                     shown += 1;
                 }

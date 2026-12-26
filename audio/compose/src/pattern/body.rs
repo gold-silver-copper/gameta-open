@@ -117,12 +117,6 @@ pub const CROSS_TIME: f64 = 0.15;
 /// foot has no time to leave the hat's pedal for the second pedal and be
 /// back: nearer than this, that foot stays on the hat. (A guess.)
 pub const HAT_FOOT: f64 = 0.25;
-/// The slowest step inside a fast double-pedal kick run (three or more
-/// kicks) that engages a drop clutch on a two-pedal kit (seconds): covers
-/// sixteenth-note runs from about 111 BPM upward with loose timing, while
-/// staying well under eighth-note grooves even at 200 BPM. A pair of kicks
-/// engages the clutch only when closer than [`FOOT_SUSTAINED`].
-pub const CLUTCH_RUN: f64 = 0.135;
 /// How far ahead of the main stroke a flam's grace note lands (seconds):
 /// 20 to 40 ms by the books; the near end, so that it stays inside
 /// [`LATE_BOUND`].
@@ -746,40 +740,14 @@ impl Drummer {
         } else {
             Vec::new()
         };
-        let open_hats: Vec<f64> = if feet {
-            (strokes.iter())
-                .filter(|s| s.piece == Drum::OpenHat)
-                .map(|s| clock.at(s.step, s.late))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let kick_at: Vec<f64> = if feet {
-            notes.iter().map(|n| n.at).collect()
-        } else {
-            Vec::new()
-        };
-        let clutched = if feet {
-            clutched_kicks(
-                &kick_at,
-                &open_hats,
-                self.double,
-                CLUTCH_RUN,
-                FOOT_SUSTAINED,
-                HAT_FOOT,
-            )
-        } else {
-            Vec::new()
-        };
         let mut level = 0.0;
         let mut then = notes.first().map_or(0.0, |n| n.at);
-        for (i, n) in notes.iter_mut().enumerate() {
+        for n in &mut notes {
             level *= (-(n.at - then) / RECOVER).exp();
             level += (0.4 + 0.6 * n.loud * n.loud) / stamina;
             then = n.at;
             n.tired = (2.0 * level - 1.0).clamp(0.0, 1.0);
-            let on_clutch = clutched.get(i).copied().unwrap_or(false);
-            n.shut = !on_clutch && hats.iter().any(|h| (h - n.at).abs() < HAT_FOOT);
+            n.shut = hats.iter().any(|h| (h - n.at).abs() < HAT_FOOT);
             let grace = strokes.iter().any(|m| {
                 m.step == n.wrote.step
                     && together(m.piece, n.wrote.piece)
@@ -1548,41 +1516,11 @@ impl Performance {
             }
         }
         // The hat's foot: the weak foot on the kick within 180 ms of a
-        // closed hat, except while a drop clutch holds the hat shut during
-        // a fast double-pedal kick run.
+        // closed hat.
         let hats = || self.played.iter().filter(|p| p.piece == Drum::Hat);
-        let open_hats: Vec<f64> = self
-            .played
-            .iter()
-            .filter(|p| p.piece == Drum::OpenHat)
-            .map(|p| p.at)
-            .collect();
-        let mut kick_pos: Vec<(usize, f64)> = self
-            .played
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.piece == Drum::Kick)
-            .map(|(i, p)| (i, p.at))
-            .collect();
-        kick_pos.sort_by(|a, b| a.1.total_cmp(&b.1));
-        let kick_at: Vec<f64> = kick_pos.iter().map(|&(_, t)| t).collect();
-        let clutched = clutched_kicks(
-            &kick_at,
-            &open_hats,
-            drummer.double,
-            CLUTCH_RUN + 0.030,
-            FOOT_SUSTAINED + 0.032,
-            0.180,
-        );
-        let mut on_clutch = vec![false; self.played.len()];
-        for ((idx, _), c) in kick_pos.into_iter().zip(clutched) {
-            if let Some(slot) = on_clutch.get_mut(idx) {
-                *slot = c;
-            }
-        }
-        f.hat_foot = (self.played.iter().zip(&on_clutch))
-            .filter(|(p, clutch)| !**clutch && p.limb.foot() && p.limb.side() != drummer.lead)
-            .filter(|(p, _)| hats().any(|h| (h.at - p.at).abs() < 0.180))
+        f.hat_foot = (self.played.iter())
+            .filter(|p| p.limb.foot() && p.limb.side() != drummer.lead)
+            .filter(|p| hats().any(|h| (h.at - p.at).abs() < 0.180))
             .count();
         f
     }
@@ -1671,50 +1609,6 @@ const WAYS_MS: [[f64; 11]; 11] = [
 const ACROSS_CM: [f64; 11] = [
     0.0, -38.0, -5.0, 25.0, 48.0, 55.0, -35.0, 70.0, 10.0, 18.0, 100.0,
 ];
-
-/// Which kicks in a sorted slice `kicks` are played with the hi-hat's drop
-/// clutch engaged: only on a two-pedal kit (`double`), across a fast run of
-/// three or more kicks within `run_gap` (or a fast pair within `pair_gap`)
-/// where no open hi-hat asks the weak foot back to the hat pedal within
-/// `open_pad` of the run. Outside fast runs, the foot returns to the hat.
-fn clutched_kicks(
-    kicks: &[f64],
-    open_hats: &[f64],
-    double: bool,
-    run_gap: f64,
-    pair_gap: f64,
-    open_pad: f64,
-) -> Vec<bool> {
-    let mut out = vec![false; kicks.len()];
-    if !double || kicks.len() < 2 {
-        return out;
-    }
-    let mut lo = 0usize;
-    while lo < kicks.len() {
-        let mut hi = lo;
-        while let (Some(&cur), Some(&next)) = (kicks.get(hi), kicks.get(hi + 1))
-            && next - cur <= run_gap
-        {
-            hi += 1;
-        }
-        let len = hi - lo + 1;
-        if let (Some(&first), Some(&last)) = (kicks.get(lo), kicks.get(hi)) {
-            let fast = len >= 3 || (len == 2 && last - first <= pair_gap);
-            if fast {
-                let from = first - open_pad;
-                let to = last + open_pad;
-                let opens = open_hats.iter().any(|&h| h >= from && h <= to);
-                if !opens && let Some(run) = out.get_mut(lo..=hi) {
-                    for slot in run {
-                        *slot = true;
-                    }
-                }
-            }
-        }
-        lo = hi + 1;
-    }
-    out
-}
 
 /// Which places the weak hand reaches: all but the china and the timpani.
 const WEAK_HAND_REACHES: [bool; 11] = [
@@ -2491,10 +2385,8 @@ mod tests {
         assert!(p.audit(&drummer).pace > 20, "{:?}", p.audit(&drummer));
     }
 
-    /// A second pedal is what makes fast kicks playable: during a fast run
-    /// under closed hats a drop clutch holds the hats shut so the weak foot
-    /// goes to the second pedal, while an open hi-hat (or slow kicks outside
-    /// a run) keeps that foot on the hat pedal.
+    /// A second pedal is what makes fast kicks playable, unless the foot
+    /// is holding the hat shut.
     #[test]
     fn the_second_pedal_and_the_hat() {
         let kicks = roll(2, Drum::Kick, 0.9);
@@ -2512,13 +2404,7 @@ mod tests {
         assert!(two.by(double.limb(true, false)).next().is_some());
         let mut shut = kicks.clone();
         shut.extend(roll(2, Drum::Hat, 0.5));
-        let clutched = double.perform(&shut, clock);
-        assert!(clutched.by(double.limb(true, false)).next().is_some());
-        let mut opened = shut;
-        for step in (0..32i64).step_by(4) {
-            opened.push(s(step, Drum::OpenHat, 0.5));
-        }
-        let held = double.perform(&opened, clock);
+        let held = double.perform(&shut, clock);
         assert!(held.by(double.limb(true, false)).next().is_none());
     }
 
@@ -2574,7 +2460,7 @@ mod tests {
                     strokes.push(s(one - 1, Drum::Kick, 0.85));
                 }
                 strokes.push(s(one, Drum::Kick, 0.52));
-                strokes.push(s(one + 1, Drum::Kick, 0.90));
+                strokes.push(s(one + 1, Drum::Kick, 0.82));
                 strokes.push(s(one, Drum::Hat, 0.7));
             }
             // Mid-bar anchored band slam surrounded by louder neighbours.
@@ -2584,25 +2470,22 @@ mod tests {
             strokes.push(s(slam, Drum::Kick, 0.50));
             strokes.push(s(slam + 1, Drum::Kick, 0.88));
 
-            for (bpm, double) in [
-                (150.0, false),
-                (180.0, false),
-                (220.0, false),
-                (360.0, true),
-            ] {
-                let mut d = Drummer::new(7).plain();
-                d.double = double;
-                let perf = d.perform_in(&strokes, Clock::straight(bpm), bar, &anchors);
-                assert_eq!(
-                    one_faults(&perf, bar, &anchors),
-                    0,
-                    "bar={bar} bpm={bpm} double={double}: dropped={:?}",
-                    perf.dropped
-                );
-                assert!(
-                    !perf.dropped.is_empty(),
-                    "bar={bar} bpm={bpm} double={double}: expected neighbour drop"
-                );
+            for bpm in [150.0, 180.0, 220.0] {
+                for double in [false, true] {
+                    let mut d = Drummer::new(7).plain();
+                    d.double = double;
+                    let perf = d.perform_in(&strokes, Clock::straight(bpm), bar, &anchors);
+                    assert_eq!(
+                        one_faults(&perf, bar, &anchors),
+                        0,
+                        "bar={bar} bpm={bpm} double={double}: dropped={:?}",
+                        perf.dropped
+                    );
+                    assert!(
+                        !perf.dropped.is_empty(),
+                        "bar={bar} bpm={bpm} double={double}: expected neighbour drop"
+                    );
+                }
             }
 
             // Planted fault: dropping a kick on the one must trip the law.
@@ -2613,124 +2496,6 @@ mod tests {
                 why: Why::Fast,
             });
             assert_eq!(one_faults(&faulted, bar, &anchors), 1);
-        }
-    }
-
-    /// With `(feet 2)` and a fast kick run (a blast or gallop) under closed
-    /// hats, a drop clutch holds the hats shut so the weak foot goes to the
-    /// second pedal and no kicks are dropped; once the run ends, the foot
-    /// returns to the hat pedal and single kicks stay on the leading foot.
-    #[test]
-    fn drop_clutch_frees_second_foot_for_fast_runs_and_returns_after() {
-        for seed in 1..=8u64 {
-            let two = Drummer {
-                double: true,
-                ..Drummer::new(seed).plain()
-            };
-            let one = Drummer {
-                double: false,
-                ..Drummer::new(seed).plain()
-            };
-            let lead_foot = two.limb(true, true);
-            let weak_foot = two.limb(true, false);
-
-            // 4 bars of 16th-note double kicks under 8th-note closed hats,
-            // followed by 2 bars of slow quarter-note kicks under closed hats.
-            let mut blast = Vec::new();
-            for step in 0..64i64 {
-                blast.push(s(step, Drum::Kick, 0.85));
-                if step % 2 == 0 {
-                    blast.push(s(step, Drum::Hat, 0.70));
-                }
-                if step % 2 == 1 {
-                    blast.push(s(step, Drum::Snare, 0.85));
-                }
-            }
-            for step in (64..96i64).step_by(4) {
-                blast.push(s(step, Drum::Kick, 0.85));
-            }
-            for step in (64..96i64).step_by(2) {
-                blast.push(s(step, Drum::Hat, 0.70));
-            }
-
-            for bpm in [170.0, 196.0, 220.0] {
-                let p = two.perform(&blast, Clock::straight(bpm));
-                let dropped_kicks = p
-                    .dropped
-                    .iter()
-                    .filter(|d| d.stroke.piece == Drum::Kick)
-                    .count();
-                assert_eq!(dropped_kicks, 0, "seed {seed} bpm {bpm}: dropped kicks");
-                assert_eq!(p.faults(&two), 0, "seed {seed} bpm {bpm}: audit faults");
-                let used_weak = p
-                    .played
-                    .iter()
-                    .any(|x| x.step < 64 && x.limb == weak_foot);
-                assert!(used_weak, "seed {seed} bpm {bpm}: weak foot never used");
-                // Once the fast run ends, slow kicks under closed hats stay on
-                // the leading foot (foot returned to the hi-hat pedal).
-                let slow_weak = p
-                    .played
-                    .iter()
-                    .any(|x| x.step >= 64 && x.limb == weak_foot);
-                assert!(
-                    !slow_weak,
-                    "seed {seed} bpm {bpm}: weak foot stayed off hat pedal after run"
-                );
-                let slow_lead = p
-                    .played
-                    .iter()
-                    .filter(|x| x.step >= 64 && x.limb == lead_foot)
-                    .count();
-                assert_eq!(slow_lead, 8);
-            }
-
-            // Single-pedal drummer is unchanged and still drops kicks in a 196 BPM blast.
-            let p1 = one.perform(&blast, Clock::straight(196.0));
-            assert!(
-                p1.dropped.iter().any(|d| d.stroke.piece == Drum::Kick),
-                "single-pedal drummer must still drop kicks in a 196 BPM blast"
-            );
-
-            // 3-kick melodeath gallops (`xxx-`) under closed hats at 165 BPM: 0 kicks dropped.
-            let mut gallop = Vec::new();
-            for bar in 0..4i64 {
-                for beat in 0..4i64 {
-                    let base = bar * 16 + beat * 4;
-                    gallop.push(s(base, Drum::Kick, 0.85));
-                    gallop.push(s(base + 2, Drum::Kick, 0.80));
-                    gallop.push(s(base + 3, Drum::Kick, 0.85));
-                }
-                for step in (bar * 16..bar * 16 + 16).step_by(2) {
-                    gallop.push(s(step, Drum::Hat, 0.70));
-                }
-            }
-            let pg = two.perform(&gallop, Clock::straight(165.0));
-            assert_eq!(
-                pg.dropped
-                    .iter()
-                    .filter(|d| d.stroke.piece == Drum::Kick)
-                    .count(),
-                0,
-                "seed {seed}: gallop dropped kicks"
-            );
-            assert_eq!(pg.faults(&two), 0);
-
-            // An open hi-hat in the middle of a run asks the weak foot back
-            // to the pedal, so the drop clutch does not engage there.
-            let mut with_open = Vec::new();
-            for step in 0..16i64 {
-                with_open.push(s(step, Drum::Kick, 0.85));
-                if step % 2 == 0 {
-                    with_open.push(s(step, Drum::Hat, 0.70));
-                }
-            }
-            with_open.push(s(8, Drum::OpenHat, 0.80));
-            let po = two.perform(&with_open, Clock::straight(196.0));
-            assert!(
-                po.dropped.iter().any(|d| d.stroke.piece == Drum::Kick),
-                "open hi-hat must prevent drop clutch"
-            );
         }
     }
 }

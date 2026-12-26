@@ -2026,7 +2026,6 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         let (mut short, mut joined, mut accent, mut vel, mut bend) =
             (false, false, false, 0.8, 0.0);
-        let mut own = Vec::new();
         for m in marks {
             match (m.word(), m.list()) {
                 (Some("short"), _) => short = true,
@@ -2038,14 +2037,13 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     super::play::within(by, far, (-24.0, 24.0), "a note is bent by", "half steps")?;
                     bend = far as f32;
                 }
-                _ => match super::turned::mark(ev, m, len, here)? {
-                    Some(mark) => own.push(mark),
+                _ => match super::turned::mark(ev, m, out.len.0, len, here)? {
+                    Some(turned) => out.events.push(turned),
                     None => return m.fault(format!("a note is not `{m}`")),
                 },
             }
         }
         let at = (here.world.now.plus(out.len.0)).map_err(|e| refused(n, e))?;
-        let own = (!own.is_empty()).then(|| Rc::new(own));
         for (pitch, pull) in pitches(what, here, at)? {
             out.events.push(Event {
                 at: out.len.0,
@@ -2059,7 +2057,6 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     accent,
                     bend,
                     air: here.world.air(),
-                    marks: own.clone(),
                 },
                 by: n.at.clone(),
                 light: ev.light(n, here),
@@ -2114,7 +2111,6 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     accent: false,
                     bend: 0.0,
                     air: here.world.air(),
-                    marks: None,
                 },
                 by: n.at.clone(),
                 light: ev.light(n, here),
@@ -2392,10 +2388,7 @@ fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
             let end = e.at.plus(e.len)?;
             if !theirs(&e) || end <= from || e.at >= to {
                 kept.push(e);
-            } else if matches!(
-                e.what,
-                What::Read(_) | What::Turn { .. } | What::Sway { .. }
-            ) {
+            } else if matches!(e.what, What::Read(_)) {
                 kept.extend(e.within(e.at, from)?);
                 kept.extend(e.within(to, end)?);
             } else if e.at < from {
