@@ -413,7 +413,7 @@ impl Size {
         bow: 0.060,
         player: Playing {
             fingers: FOURTH,
-            up: 24,
+            up: 19,
             low: 2,
             high: 8,
             top: 19,
@@ -537,7 +537,7 @@ impl Size {
         bow: 0.070,
         player: Playing {
             fingers: FOURTH,
-            up: 24,
+            up: 17,
             low: 2,
             high: 8,
             top: 19,
