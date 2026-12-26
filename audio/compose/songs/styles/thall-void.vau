@@ -199,7 +199,7 @@
         (bass bassgtr (level ,(between 10 12)))
         (sub 808-bass (level ,(between 5 7)))
         (lead ,who (level ,(sings-at who)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
-        (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'dark-choir) (level ,(between -14 -10)) (room -6))
+        (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes
       ,(if (= shape 4) (void-home-close long way) (void-close long way)))))))
