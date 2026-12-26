@@ -606,8 +606,8 @@ fn a_hand_under_everybody_is_the_bass() {
     let page = "(use \"rewriting\") (phrase way (chords (1 1) (6 1) (4 1) (5 1)))
         (song t (bpm 90) (key d minor)
           (players (organ pipes) (bass cello) (monks tuba))
-          (section 8 full (over way) (organ (loop way)) (bass (loop (low (roots way))))
-            (monks (loop (fifths (low (low way)))))))";
+          (section 8 full (over way) (organ (loop way)) (bass (loop (low (low (roots way)))))
+            (monks (loop (fifths (low (low (low way))))))))";
     let (s, m) = both(page);
     same_chords(&s, &m).unwrap_or_else(|e| panic!("{e}"));
     let (page, heard, hands) = (tones(&s.music), tones(&m), with_hands(&s));
