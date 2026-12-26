@@ -16,7 +16,7 @@
     (lead viola (level 4) (room -10) (echo -16)) (upper violin (level 1) (pan 0.18) (room -9)) (held dark-pads (level 0) (room -8)))
   air
   (until 100 seconds rush (rewrite theme (in-bar 4 crowned)) (rewrite rush (welcoming guests) (hotter-with-time 0.78 0.95)) (rewrite guests turned-round)
-    rush (rewrite theme (in-bar 2 (moved 2))) air (rewrite blades (and-then (stopped 4))) (rewrite air longer))
+    rush (rewrite theme (in-bar 2 (moved 2))) air (rewrite blades (and-another (cuts (stopped 4) (hiccuped 2) (rolled 2))) turned-round) (rewrite air longer))
   (rewrite shadow (back-to theme)) (rewrite theme as-written)
   (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))))
   rush (rewrite way homeward) (rewrite air (as-a close) (cooler 0.1) let-go) air)

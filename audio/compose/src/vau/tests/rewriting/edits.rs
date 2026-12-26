@@ -108,6 +108,10 @@ const EDITS: &[(&str, &str)] = &[
     ("(welcoming guests)", SCENE),
     ("let-go", SCENE),
     ("(recut blades)", BREAK),
+    (
+        "(and-another (these (in-bar 2 (stuttered 2)) (flipped 2)))",
+        RULE,
+    ),
 ];
 
 /// What takes an expression last and is no edit: a question about it.
