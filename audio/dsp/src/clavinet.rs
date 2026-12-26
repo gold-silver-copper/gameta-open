@@ -151,6 +151,9 @@ struct Key {
     freq: f32,
     open: f32,
     drift: f32,
+    /// What its string is tuned to, and how far the mute bar is on it.
+    tuned: f32,
+    muted: f32,
     /// What has come to the bridge, and how far back in it (periods) each
     /// pickup hears it come again.
     line: Ring<f32>,
@@ -191,6 +194,8 @@ impl Key {
             freq,
             open,
             drift: own(9),
+            tuned: freq,
+            muted: 0.0,
             line: Ring::new((2.6 * rate / freq) as usize + 8),
             places: (PICKUPS.0 / long, PICKUPS.1 / long),
             period: rate / freq,
@@ -221,6 +226,10 @@ impl Key {
 
     /// The bar lies on it, or does not.
     fn mutes(&mut self, mute: f32) {
+        if mute.to_bits() == self.muted.to_bits() {
+            return;
+        }
+        self.muted = mute;
         let own = along(&DULLS, self.note) as f32;
         self.string.palm_on(Some(own * (MUTED.1 / own).powf(mute)));
     }
@@ -262,6 +271,7 @@ impl Key {
         if bend.to_bits() != self.bend.to_bits() {
             self.bend = bend;
             let freq = self.freq * (bend / 12.0).exp2();
+            self.tuned = freq;
             self.string.retune(freq);
             self.period = rate / freq;
         }
@@ -382,8 +392,12 @@ impl Clavinet {
         let worn = age.max(0.0);
         let cents = key.drift * (2.0 * (1.0 + age.min(0.0)) + 34.0 * worn * worn);
         let freq = key.freq * (cents / 1200.0).exp2();
-        key.string.tune(freq, key.open);
-        key.period = rate / freq;
+        // (Tuning a string is dear, and most are struck as they stand.)
+        if key.tuned.to_bits() != freq.to_bits() {
+            key.tuned = freq;
+            key.string.tune(freq, key.open);
+            key.period = rate / freq;
+        }
         key.mutes(panel.mute);
         key.rings(&panel);
         let sharp = MEETS.0 * (MEETS.1 / MEETS.0).powf(vel) * hammer;
@@ -520,6 +534,8 @@ crate::restore_fields!(Key {
     freq,
     open,
     drift,
+    tuned,
+    muted,
     line,
     places,
     period,
