@@ -193,7 +193,7 @@
   (let the-tune (a-motif (a-bar) (an-end)))
   (let turn (between 1 6))
   (let usual "----X-------X---")
-  (let follow '(rewrite way (harmonised theme ,turn)))
+  (let follow '(rewrite way under-it))
   (let below-it (pick '(held (loop (low way))) '(keys (loop (arp 1/2 way))) '(keys (loop (arp 1 way)))))
   (let comer (pick '(held (loop (low way))) '(keys (loop (arp 1/2 way))) '(upper (loop (free theme))) '(keys (loop (arp 1 way)))))
   (let grown (pick 'fuller '(then fuller fuller) '(then (strokes-by 'turn 2) landed) '(then holes landed)))
@@ -202,7 +202,7 @@
   (let trips
     '(l (rewrite topples (hotter 0.05) (joined-by (break (seq (take 7 (loop groove)) trip))) (joined-by (out 4 sub lead))) topples))
   (let hanging '(section 1 quiet ,(about 0.3) (over way)))
-  (let snare-first (pick '(l) '(l (section 2 quiet ,(about 0.42) (break (loop said)))) '(l) '(l (section 2 quiet ,(about 0.42) (break (loop said)) (sub (loop (roots (low riff)))))) '(l)))
+  (let snare-first (pick '(l) '(l (section 2 quiet ,(about 0.42) (break (loop said)))) '(l) '(l (section 1 quiet ,(about 0.42) (break said))) '(l)))
   (let in-between
     (pick '(section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme))))
           '(section 8 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (upper (loop (free theme))))
@@ -234,6 +234,7 @@
     (phrase stumble "X---------------")
     (phrase reply stumble)
     (phrase figure (join stumble reply))
+    (phrase under-it (harmonised theme ,turn))
     (phrase said (grid (snare figure)))
     (phrase riff (free (pulse figure ,(pick '(fifths (low (low way))) '(low (low way))))))
     (phrase feet (grid (kick figure) (snare "--------X-------") (,(pick 'china 'ride 'crash) ,(pick "X---" "X-------" "--X-"))))
@@ -271,9 +272,9 @@
         '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop feet))) ,@(an-edge drums)))
         '(l (section 4 open ,(about 0.45) (over way) (lead (loop (free theme)))))
         '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars)))
-        '(l (section 4 rise ,(about 0.57) (over way) (bass (loop (roots (low riff)))) (drums (build 4 (loop feet))))))
-      (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home) (rewrite shadow (against way))
-      (rewrite together the-finale longer (joined-by (upper (loop (free shadow)))) (joined-by (at 13 (rewrite reply (strokes-by 'turn 3) landed))))
+        '(l (section 8 rise ,(about 0.57) (over way) (drums (build 8 (loop feet))))))
+      (rewrite theme (back-to motif)) (rewrite way under-it brought-home) (rewrite shadow (against way))
+      (rewrite together the-finale longer (joined-by (upper (loop (free shadow)))) (joined-by (at 13 (rewrite reply turned-round))))
       together
       ,@(pick
         '(l (section 8 close ,(about 0.3) (over way) (held (leave 4 (loop (low way)))) (bass (leave 4 (loop (roots (low riff))))) (lead (leave 4 (loop (free theme))))))
