@@ -9,9 +9,9 @@
 use dsp::Part as _;
 use dsp::{
     AdaaTanh, Biquad, Clap808, Clap909, Compressor, Cowbell808, Cymbal808, Drum, DrumTone, Hat808,
-    Hat909, Kick, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, Osc, Ride909,
-    Smoother, Snare808, Snare909, Supersaw as DspSupersaw, Svf, Tom808, Tom909, Unison, Wave,
-    White, equal_power, hz, soft,
+    Hat909, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, OnePole, Osc, Ride909, Smoother,
+    Snare808, Snare909, Supersaw as DspSupersaw, Svf, Tom808, Tom909, Unison, Wave, White,
+    equal_power, hz, soft,
 };
 
 use dsp::{Ring, SR};
@@ -59,10 +59,61 @@ pub fn pick(note: f32, vel: f32, harmony: Option<f32>) -> [(f32, f32, f32); 3] {
 pub enum BassKind {
     /// A picked bass doubling the guitars.
     Picked,
+    /// An 808: a sine that drops into its note and rings.
+    Sub,
+    /// The 808 of a trap record: the sub driven into an uneven soft clip,
+    /// so it is heard on small speakers, with a click on its attack.
+    Eight(Eight),
     /// Drifting detuned saws through a driven ladder, wide above and one
     /// below, over a sine, held.
     Reese,
 }
+
+/// How a trap 808 is made to sound: how hard it is driven, how long it
+/// rings, how much is added under 90 Hz and how much click it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eight {
+    /// Tight and clean with a little grit.
+    Spinz,
+    /// Long, warm and distorted.
+    Zay,
+    /// Smooth, made to slide.
+    Glide,
+    /// Blown out: nearly a square.
+    Blown,
+    /// Slow, low and very long.
+    Screw,
+    /// Independent e-folding times for a clean fundamental and a parallel
+    /// harmonic return. Milliseconds, with zero treated as one millisecond.
+    /// `grit` sets the return at the strike (0 clean, 255 full).
+    Split {
+        body_ms: u16,
+        edge_ms: u16,
+        grit: u8,
+    },
+}
+
+impl Eight {
+    /// Its drive (0..1), the seconds its ring takes to fall to a third,
+    /// the dB added under 90 Hz, and its attack click (0..1).
+    const fn profile(self) -> (f32, f32, f32, f32) {
+        match self {
+            Eight::Spinz => (0.35, 1.4, 2.0, 0.25),
+            Eight::Zay => (0.55, 2.2, 3.0, 0.15),
+            Eight::Glide => (0.3, 1.8, 1.5, 0.1),
+            Eight::Blown => (0.95, 1.2, 1.0, 0.4),
+            Eight::Screw => (0.45, 3.2, 4.5, 0.05),
+            // No clip, shelf or noise click: the two envelopes run below.
+            Eight::Split { .. } => (0.0, 1.0 / SUB_RING, 0.0, 0.0),
+        }
+    }
+}
+
+/// How fast the sub falls by itself (`exp(-SUB_RING * t)`): a driven 808
+/// undoes it, so its own decay is the one heard; and the most its ring is
+/// held up against that fall.
+const SUB_RING: f32 = 0.9;
+const RING_HELD: f32 = 24.0;
 
 /// How a picked bass is recorded under heavy guitars: its string as a
 /// pickup hears it, split in two. What is under [`BASS_LOW`] Hz is kept
@@ -110,8 +161,8 @@ pub struct Bass {
     press: Compressor,
     grit: Svf,
     drive: Svf,
-    /// The reese's sine under it, its saws, its two ladders and their
-    /// drive.
+    /// The sub's and the 808's sine; the reese's saws, its two ladders
+    /// and their drive.
     sine: Osc,
     saws: Unison,
     ladders: [Ladder; 2],
@@ -130,12 +181,57 @@ pub struct Bass {
     /// How hard it was last struck.
     struck: f32,
     pub level: f32,
+    /// The 808's level as it last sounded, and where a note that took it
+    /// over while it sounded started from (none: struck from silence).
+    env: f32,
+    from: Option<f32>,
+    // The split voice has a second level to match on a retrigger.
+    grit_env: f32,
+    grit_from: f32,
+    /// The driven 808: the gain into its clip, the clip's bias (what makes
+    /// it uneven) and what the bias alone gives; its ring against the sub's
+    /// own fall and what that is multiplied by each frame; its click now
+    /// and as struck, the click's noise and edge; the cut under it and its
+    /// shelf.
+    push: f32,
+    bias: f32,
+    rest: f32,
+    ring: f32,
+    ring_by: f32,
+    click: f32,
+    click_at: f32,
+    noise: White,
+    edge: OnePole,
+    rumble: Biquad,
+    warm: Biquad,
 }
+
+/// Seconds a note taking over a sounding 808 moves its level over, from
+/// the old note's to its own: its contour restarts at the top, and in one
+/// sample that is a step the size of the sine there (a click at every
+/// take-over, worst late in a long note).
+const TAKEOVER: f32 = 0.002;
 
 impl Bass {
     pub fn new(rate: f32, kind: BassKind, seed: u32) -> Bass {
         let rate = dsp::rate(rate);
+        let (drive, decay, boost, click_at) = match kind {
+            BassKind::Eight(e) => e.profile(),
+            _ => (0.0, 1.0 / SUB_RING, 0.0, 0.0),
+        };
+        let bias = 0.3 * drive;
         Bass {
+            push: 1.0 + 7.0 * drive,
+            bias,
+            rest: soft(bias),
+            ring: 1.0,
+            ring_by: ((SUB_RING - 1.0 / decay) / rate).exp(),
+            click: 0.0,
+            click_at,
+            noise: White::new(seed),
+            edge: OnePole::new(rate, 900.0),
+            rumble: Biquad::highpass(rate, 26.0, 0.707),
+            warm: Biquad::lowshelf(rate, 90.0, 0.707, boost),
             rate,
             kind,
             string: KsString::new(rate, 25.0, 41.0, BASS_RING, 0.35, seed),
@@ -163,6 +259,10 @@ impl Bass {
             target: 0.0,
             struck: 0.0,
             level: 0.4,
+            env: 0.0,
+            from: None,
+            grit_env: 0.0,
+            grit_from: 0.0,
         }
     }
 
@@ -189,6 +289,10 @@ impl Bass {
         self.bend_left = 0;
         self.age = 0;
         (self.target, self.struck) = (vel, vel);
+        self.from = (self.env > 1e-6 || self.grit_env > 1e-6).then_some(self.env);
+        self.grit_from = self.grit_env;
+        self.ring = 1.0;
+        self.click = self.click_at * vel;
         if self.kind == BassKind::Picked {
             self.string.tune(hz(midi), BASS_RING);
             self.string.pulse(0.5 + 0.5 * vel, 0.2, 0.6);
@@ -203,6 +307,9 @@ impl Bass {
         if self.kind != BassKind::Picked && age > 0 {
             self.age = u32::try_from(age).unwrap_or(u32::MAX);
             self.amp.set(self.target);
+            self.from = None;
+            self.ring = self.ring_by.powf(self.age as f32).min(RING_HELD);
+            self.click = 0.0;
         }
     }
 
@@ -254,8 +361,8 @@ impl Bass {
         }
     }
 
-    /// One stereo sample: the picked in the middle, the reese wide above
-    /// 150 Hz.
+    /// One stereo sample: the picked, the sub and the 808 in the middle,
+    /// the reese wide above 150 Hz.
     pub fn run(&mut self) -> (f32, f32) {
         let t = self.age as f32 / self.rate;
         let stride = self.age.is_multiple_of(REESE_STRIDE);
@@ -279,6 +386,59 @@ impl Bass {
                 let [low, _] = self.press.run([low, low]);
                 let grit = soft(self.grit.outputs(x).high * 6.0);
                 soft(low * 8.0) * 0.3 + self.drive.outputs(grit).low * 0.08
+            }
+            BassKind::Sub => {
+                let glide = f * (1.0 + 1.2 * fall(t, 30.0));
+                let own = self.amp.next(self.target) * fall(t, 0.9);
+                let a = match self.from {
+                    Some(from) if t < TAKEOVER => from + (own - from) * t / TAKEOVER,
+                    _ => own,
+                };
+                self.env = a;
+                soft(self.sine.next(glide) * 1.8) * a * 0.7
+            }
+            BassKind::Eight(Eight::Split {
+                body_ms,
+                edge_ms,
+                grit,
+            }) => {
+                let glide = f * (1.0 + 1.2 * fall(t, 30.0));
+                let sine = self.sine.next(glide);
+                let amp = self.amp.next(self.target);
+                let shape = |ms: u16, from: f32| {
+                    let own = amp * fall(t, 1000.0 / f32::from(ms.max(1)));
+                    if self.from.is_some() && t < TAKEOVER {
+                        from + (own - from) * t / TAKEOVER
+                    } else {
+                        own
+                    }
+                };
+                self.env = shape(body_ms, self.from.unwrap_or_default());
+                self.grit_env = shape(edge_ms, self.grit_from);
+                let color = dsp::shape::sine_grit(sine, glide / self.rate);
+                self.rumble
+                    .run(sine * self.env + color * self.grit_env * (f32::from(grit) / 255.0))
+            }
+            BassKind::Eight(_) => {
+                let glide = f * (1.0 + 1.2 * fall(t, 30.0));
+                let own = self.amp.next(self.target) * fall(t, SUB_RING);
+                let a = match self.from {
+                    Some(from) if t < TAKEOVER => from + (own - from) * t / TAKEOVER,
+                    _ => own,
+                };
+                self.env = a;
+                // The sub at full stroke counts as 1 into the clip: the
+                // harder it is driven, the more of the second and third
+                // harmonics a small speaker plays.
+                let x = soft(self.sine.next(glide) * 1.8) * a * self.ring;
+                self.ring = (self.ring * self.ring_by).min(RING_HELD);
+                let driven = soft(x * self.push + self.bias) - self.rest;
+                // (A click of three milliseconds.)
+                let click = self.edge.high(self.noise.sample()) * self.click * 0.3;
+                self.click *= 0.9925;
+                // (The clip's bias leaves a step at every note: the cut
+                // takes it, and anything under the lowest 808.)
+                self.warm.run(self.rumble.run(driven * 0.7 + click))
             }
             BassKind::Reese => {
                 let a = self.amp.next(self.target);
@@ -405,12 +565,46 @@ impl Hand {
     }
 }
 
+/// Per-stroke expressive articulation (player's stick/beater & damping controls).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Articulation {
+    /// Strike place (`< 0` = kit's own sweet spot; `0..1` = center/bell to rim/edge).
+    pub place: f32,
+    /// Head/plate muffling (`0` = free, `1` = heavily damped).
+    pub damp: f32,
+    /// Stick or beater hardness (`-1` = soft felt, `0` = wood, `+1` = hard/nylon).
+    pub bright: f32,
+    /// Ring length multiplier (`0.25..2.5`, `1.0` = kit's own).
+    pub ring: f32,
+}
+
+impl Articulation {
+    pub const NONE: Articulation = Articulation {
+        place: -1.0,
+        damp: 0.0,
+        bright: 0.0,
+        ring: 1.0,
+    };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum KitKind {
     Storm,
     Tight,
+    Metal,
+    Garage,
+    Studio,
     Tr808,
     Tr909,
+}
+
+impl KitKind {
+    fn is_acoustic(self) -> bool {
+        matches!(
+            self,
+            KitKind::Storm | KitKind::Tight | KitKind::Metal | KitKind::Garage | KitKind::Studio
+        )
+    }
 }
 
 /// A hit waiting for its moment (stutters land half a step late).
@@ -420,111 +614,449 @@ struct Queued {
     vel: f32,
     pitch: f32,
     gain: f32,
+    art: Articulation,
     wait: u32,
 }
 
 const QUEUE: usize = 32;
 
-/// The stage kit's beaten kick: big, a pillow against it. As a 22 inch
-/// metal kick is heard inside and out (the CrocellKit's, CC BY 4.0,
-/// measured, not sampled): one low note that hardly falls, nothing much
-/// over 150 Hz, the lows ringing a quarter of a second; and a beater some
-/// 12 dB over the bare drum's, as a mix has it.
+/// Stage kit (22" maple kick, medium pillow, felt beater): calibrated against
+/// CrocellKit (CC BY 4.0) with 60-120 Hz chest modes alongside the 48 Hz sub.
 const STAGE_KICK: DrumTone = DrumTone {
     hz: 48.0,
-    ring: 0.6,
-    damp: 1.3,
-    dull: 1.6,
-    drop: 0.5,
-    stick: 0.5,
-    beater: 0.3,
-    press: 0.6,
+    ring: 0.36,
+    damp: 0.85,
+    dull: 0.60,
+    drop: 0.72,
+    drop_time: 0.007,
+    contact: 0.0014,
+    stick: 0.60,
+    beater: 0.40,
+    press: 0.45,
     ..DrumTone::KICK
 };
 
-/// The tight kit's: well damped, a hard beater up front.
+/// Tight kit (20" dry damped kick, hard felt/wood beater, short tail).
 const TIGHT_KICK: DrumTone = DrumTone {
     hz: 58.0,
-    ring: 0.34,
-    damp: 1.0,
-    dull: 1.3,
-    drop: 0.7,
-    contact: 0.0012,
-    stick: 0.6,
+    ring: 0.28,
+    damp: 0.95,
+    dull: 0.58,
+    drop: 0.82,
+    drop_time: 0.006,
+    contact: 0.0010,
+    stick: 0.70,
     knock: 4200.0,
     beater: 0.55,
-    press: 0.6,
+    press: 0.65,
     ..DrumTone::KICK
 };
 
-/// A snare as the CrocellKit's measures (CC BY 4.0; measured, not sampled):
-/// more head and crack, its wires a rattle under them and not a hiss over
-/// them.
-fn cracked(snare: DrumTone) -> DrumTone {
-    DrumTone {
-        ring: 1.3 * snare.ring,
-        dull: 0.6 * snare.dull,
-        damp: 0.7 * snare.damp,
-        stick: 0.4 * snare.stick,
-        wires: 0.36 * snare.wires,
-        press: 2.0,
-        ..snare
-    }
-}
+/// Metal kit (22" heavily muffled double-kick cannon, plastic/wood clicker):
+/// calibrated against MuldjordKit3 (CC BY 4.0) for fast 60-70 ms T20 articulation.
+const METAL_KICK: DrumTone = DrumTone {
+    hz: 44.0,
+    ring: 0.24,
+    damp: 1.15,
+    dull: 0.50,
+    drop: 0.98,
+    drop_time: 0.005,
+    contact: 0.0008,
+    stick: 0.90,
+    knock: 4600.0,
+    beater: 0.78,
+    press: 1.0,
+    ..DrumTone::KICK
+};
 
-/// How loud a beaten kick is in the kit: a little more energy in a stroke
-/// than the swept kick it stands in for, which was heard by its middle.
+/// Garage kit (22" wide-open un-pillowed kick, soft felt thud, long boomy shell):
+/// calibrated against ShittyKit (CC BY 4.0).
+const GARAGE_KICK: DrumTone = DrumTone {
+    hz: 53.0,
+    ring: 0.68,
+    damp: 0.55,
+    dull: 0.72,
+    drop: 0.50,
+    drop_time: 0.009,
+    contact: 0.0018,
+    stick: 0.42,
+    knock: 2200.0,
+    beater: 0.26,
+    press: 0.55,
+    ..DrumTone::KICK
+};
+
+/// Studio kit (20" warm felt jazz-funk kick: round chest, controlled ring).
+const STUDIO_KICK: DrumTone = DrumTone {
+    hz: 52.0,
+    ring: 0.46,
+    damp: 0.80,
+    dull: 0.75,
+    drop: 0.45,
+    drop_time: 0.008,
+    contact: 0.0017,
+    stick: 0.38,
+    knock: 2600.0,
+    beater: 0.28,
+    press: 0.35,
+    ..DrumTone::KICK
+};
+
+/// How loud a modal acoustic kick is in the kit (calibrated to match full kit level).
 const BEATEN: f32 = 4.9;
 
-/// The stage kit's snare: warm 185 Hz shell body and full wires.
+/// Stage kit snare (14x5.5" maple, CrocellKit-calibrated: strong 400-2k body + crisp wires).
 const STORM_SNARE: DrumTone = DrumTone {
     hz: 185.0,
-    ring: 0.36,
-    wires: 0.95,
-    rattle: 0.22,
+    ring: 0.38,
+    damp: 0.32,
+    dull: 0.22,
+    stick: 0.32,
+    knock: 2500.0,
+    wires: 0.48,
+    rattle: 0.25,
+    press: 1.45,
     ..DrumTone::SNARE
 };
 
-/// The tight kit's snare: tuned higher, more wires, sooner over.
+/// Tight kit snare (13" high-tuned dry snare: fast crack, snappy wires).
 const TIGHT_SNARE: DrumTone = DrumTone {
-    hz: 230.0,
+    hz: 232.0,
     ring: 0.24,
-    dull: 0.45,
-    stick: 0.9,
+    damp: 0.40,
+    dull: 0.22,
+    stick: 0.42,
     knock: 3200.0,
-    wires: 1.35,
-    rattle: 0.14,
+    wires: 0.56,
+    rattle: 0.15,
+    press: 2.2,
     ..DrumTone::SNARE
 };
 
-/// The tight kit's cymbals: smaller and drier plates, its hats shut
-/// tight (a short ring, little sizzle), its ride and crash choked
-/// sooner. The stage kit's are the named ones, bigger: a 22 inch ride,
-/// an 18 inch crash.
-const TIGHT_HAT: MetalTone = MetalTone {
-    ring: 0.07,
-    sizzle: 0.1,
-    ..MetalTone::HAT.sized(0.93)
-};
-const TIGHT_RIDE: MetalTone = MetalTone {
-    ring: 1.6,
-    ..MetalTone::RIDE.sized(0.9)
-};
-const TIGHT_CRASH: MetalTone = MetalTone {
-    ring: 1.4,
-    ..MetalTone::CRASH.sized(0.88)
-};
-const TIGHT_CHINA: MetalTone = MetalTone {
-    ring: 0.6,
-    ..MetalTone::CHINA.sized(0.9)
+/// Metal kit snare (14x6.5" brass/steel crack: MuldjordKit3-calibrated upper mid bite).
+const METAL_SNARE: DrumTone = DrumTone {
+    hz: 206.0,
+    ring: 0.30,
+    damp: 0.28,
+    dull: 0.15,
+    stick: 0.55,
+    knock: 3400.0,
+    wires: 0.55,
+    rattle: 0.20,
+    press: 2.5,
+    ..DrumTone::SNARE
 };
 
-/// How loud the toms and the snares are in the kit: their hardest stroke
-/// just under the kit's full level. (The snare is then within 2 dB of the
-/// loudness of the snare it took the place of. The toms are some 4 dB
-/// under what they replaced, which was a driven tone held at full level
-/// for most of a second: no struck head is that loud.)
-const TOMS_LEVEL: f32 = 4.2;
+/// Garage kit snare (14x6.5" deep loose-wire raw snare: ShittyKit-calibrated ring & buzz).
+const GARAGE_SNARE: DrumTone = DrumTone {
+    hz: 162.0,
+    ring: 0.58,
+    damp: 0.22,
+    dull: 0.26,
+    stick: 0.36,
+    knock: 2100.0,
+    wires: 0.72,
+    rattle: 0.38,
+    press: 1.8,
+    ..DrumTone::SNARE
+};
+
+/// Studio kit snare (14x5" woody warm silky snare with wide dynamic nuance).
+const STUDIO_SNARE: DrumTone = DrumTone {
+    hz: 196.0,
+    ring: 0.34,
+    damp: 0.35,
+    dull: 0.30,
+    stick: 0.28,
+    knock: 2200.0,
+    wires: 0.44,
+    rattle: 0.24,
+    press: 1.1,
+    ..DrumTone::SNARE
+};
+
+/// Acoustic kit cymbal sets, calibrated against CrocellKit, MuldjordKit3, and ShittyKit:
+/// - Closed hats sit crisp at 8-9 kHz with tight low mid-body; `open()` lowers shimmer
+///   and opens 400-2k Hz bronze body so open hats sit 2 kHz darker (~6-6.8 kHz).
+/// - Crashes center in 2-6 kHz (~4.2-4.8 kHz centroid) with 32-65 ms chaotic bloom.
+/// - Rides carry a high-crest stick ping over dry shimmering wash.
+const STAGE_CYMBALS: [MetalTone; 4] = [
+    MetalTone {
+        low: 500.0,
+        shimmer: 9800.0,
+        wash: 0.50,
+        clang: 0.0,
+        trash: 0.18,
+        stick: 0.65,
+        bloom: 0.0,
+        ring: 0.14,
+        sizzle: 0.18,
+        body: 0.09,
+        body_ring: 0.07,
+    },
+    MetalTone {
+        low: 310.0,
+        shimmer: 4600.0,
+        wash: 0.24,
+        clang: 0.15,
+        trash: 0.0,
+        stick: 2.4,
+        bloom: 0.004,
+        ring: 3.8,
+        sizzle: 0.0,
+        body: 0.55,
+        body_ring: 0.90,
+    },
+    MetalTone {
+        low: 360.0,
+        shimmer: 2850.0,
+        wash: 0.64,
+        clang: 0.07,
+        trash: 0.28,
+        stick: 0.35,
+        bloom: 0.052,
+        ring: 3.6,
+        sizzle: 0.0,
+        body: 1.45,
+        body_ring: 0.85,
+    },
+    MetalTone {
+        low: 340.0,
+        shimmer: 2900.0,
+        wash: 0.46,
+        clang: 0.12,
+        trash: 0.52,
+        stick: 0.55,
+        bloom: 0.014,
+        ring: 1.5,
+        sizzle: 0.0,
+        body: 0.75,
+        body_ring: 0.70,
+    },
+];
+
+const TIGHT_CYMBALS: [MetalTone; 4] = [
+    MetalTone {
+        low: 560.0,
+        shimmer: 10_400.0,
+        wash: 0.45,
+        clang: 0.0,
+        trash: 0.15,
+        stick: 0.70,
+        bloom: 0.0,
+        ring: 0.08,
+        sizzle: 0.10,
+        body: 0.07,
+        body_ring: 0.05,
+    },
+    MetalTone {
+        low: 365.0,
+        shimmer: 5100.0,
+        wash: 0.20,
+        clang: 0.14,
+        trash: 0.0,
+        stick: 2.6,
+        bloom: 0.003,
+        ring: 1.8,
+        sizzle: 0.0,
+        body: 0.45,
+        body_ring: 0.50,
+    },
+    MetalTone {
+        low: 430.0,
+        shimmer: 3200.0,
+        wash: 0.58,
+        clang: 0.06,
+        trash: 0.25,
+        stick: 0.42,
+        bloom: 0.036,
+        ring: 1.5,
+        sizzle: 0.0,
+        body: 1.15,
+        body_ring: 0.50,
+    },
+    MetalTone {
+        low: 390.0,
+        shimmer: 3300.0,
+        wash: 0.44,
+        clang: 0.10,
+        trash: 0.48,
+        stick: 0.60,
+        bloom: 0.008,
+        ring: 0.75,
+        sizzle: 0.0,
+        body: 0.60,
+        body_ring: 0.42,
+    },
+];
+
+const METAL_CYMBALS: [MetalTone; 4] = [
+    MetalTone {
+        low: 540.0,
+        shimmer: 10_200.0,
+        wash: 0.48,
+        clang: 0.0,
+        trash: 0.28,
+        stick: 0.75,
+        bloom: 0.0,
+        ring: 0.11,
+        sizzle: 0.22,
+        body: 0.08,
+        body_ring: 0.06,
+    },
+    MetalTone {
+        low: 340.0,
+        shimmer: 5300.0,
+        wash: 0.18,
+        clang: 0.24,
+        trash: 0.08,
+        stick: 3.1,
+        bloom: 0.003,
+        ring: 2.8,
+        sizzle: 0.0,
+        body: 0.45,
+        body_ring: 0.75,
+    },
+    MetalTone {
+        low: 390.0,
+        shimmer: 2950.0,
+        wash: 0.66,
+        clang: 0.06,
+        trash: 0.36,
+        stick: 0.48,
+        bloom: 0.032,
+        ring: 2.6,
+        sizzle: 0.0,
+        body: 1.45,
+        body_ring: 0.72,
+    },
+    MetalTone {
+        low: 290.0,
+        shimmer: 3100.0,
+        wash: 0.50,
+        clang: 0.18,
+        trash: 0.72,
+        stick: 0.70,
+        bloom: 0.010,
+        ring: 1.4,
+        sizzle: 0.0,
+        body: 1.00,
+        body_ring: 0.80,
+    },
+];
+
+const GARAGE_CYMBALS: [MetalTone; 4] = [
+    MetalTone {
+        low: 440.0,
+        shimmer: 8200.0,
+        wash: 0.62,
+        clang: 0.05,
+        trash: 0.35,
+        stick: 0.45,
+        bloom: 0.0,
+        ring: 0.20,
+        sizzle: 0.42,
+        body: 0.15,
+        body_ring: 0.14,
+    },
+    MetalTone {
+        low: 295.0,
+        shimmer: 3800.0,
+        wash: 0.48,
+        clang: 0.18,
+        trash: 0.28,
+        stick: 1.4,
+        bloom: 0.020,
+        ring: 3.4,
+        sizzle: 0.0,
+        body: 1.10,
+        body_ring: 1.20,
+    },
+    MetalTone {
+        low: 330.0,
+        shimmer: 2100.0,
+        wash: 0.72,
+        clang: 0.12,
+        trash: 0.48,
+        stick: 0.30,
+        bloom: 0.065,
+        ring: 4.0,
+        sizzle: 0.0,
+        body: 2.10,
+        body_ring: 1.15,
+    },
+    MetalTone {
+        low: 310.0,
+        shimmer: 2500.0,
+        wash: 0.55,
+        clang: 0.16,
+        trash: 0.68,
+        stick: 0.45,
+        bloom: 0.018,
+        ring: 1.8,
+        sizzle: 0.0,
+        body: 1.10,
+        body_ring: 0.95,
+    },
+];
+
+const STUDIO_CYMBALS: [MetalTone; 4] = [
+    MetalTone {
+        low: 470.0,
+        shimmer: 8800.0,
+        wash: 0.46,
+        clang: 0.0,
+        trash: 0.08,
+        stick: 0.60,
+        bloom: 0.0,
+        ring: 0.12,
+        sizzle: 0.16,
+        body: 0.08,
+        body_ring: 0.07,
+    },
+    MetalTone {
+        low: 285.0,
+        shimmer: 4200.0,
+        wash: 0.28,
+        clang: 0.20,
+        trash: 0.05,
+        stick: 2.5,
+        bloom: 0.005,
+        ring: 4.2,
+        sizzle: 0.0,
+        body: 0.85,
+        body_ring: 1.20,
+    },
+    MetalTone {
+        low: 375.0,
+        shimmer: 2550.0,
+        wash: 0.58,
+        clang: 0.08,
+        trash: 0.14,
+        stick: 0.32,
+        bloom: 0.048,
+        ring: 3.0,
+        sizzle: 0.0,
+        body: 1.55,
+        body_ring: 0.95,
+    },
+    MetalTone {
+        low: 330.0,
+        shimmer: 2650.0,
+        wash: 0.42,
+        clang: 0.10,
+        trash: 0.34,
+        stick: 0.45,
+        bloom: 0.015,
+        ring: 1.5,
+        sizzle: 0.0,
+        body: 0.90,
+        body_ring: 0.80,
+    },
+];
+
+/// How loud the toms and the snares are in the kit (pressed acoustic toms).
+const TOMS_LEVEL: f32 = 2.85;
 const SNARES: f32 = 2.35;
 
 /// Samples a [`Plate`]'s way to the microphones over the kit holds.
@@ -570,7 +1102,7 @@ impl Plate {
         p
     }
 
-    fn run(&mut self, pan: f32) -> (f32, f32) {
+    fn run(&mut self, pan: f32, overhead: f32) -> (f32, f32) {
         let close = self.metal.run();
         self.way.push(close);
         let way = &self.way;
@@ -582,9 +1114,10 @@ impl Plate {
         let (left, right) = (heard(1.0), heard(-1.0));
         let [a, b] = &mut self.air;
         let (gl, gr) = equal_power(pan);
+        let over = OVER_LEVEL * overhead;
         (
-            close * gl + a.run(left) * OVER_LEVEL,
-            close * gr + b.run(right) * OVER_LEVEL,
+            close * gl + a.run(left) * over,
+            close * gr + b.run(right) * over,
         )
     }
 }
@@ -593,11 +1126,10 @@ impl Plate {
 /// a drum machine's.
 #[derive(Clone)]
 enum Piece {
-    Kick(Kick),
     /// A head heard close and from overhead ([`Drum::run_stereo`]).
     Drum(Box<Drum>),
     /// A head heard close, with a little of the pair over the kit (a
-    /// snare: its close microphone is most of it, [`SNARE_OVER`]).
+    /// snare or kick: its close microphone is most of it, [`SNARE_OVER`]).
     Close(Box<Drum>),
     /// A cymbal heard close and from overhead ([`Plate`]).
     Metal(Box<Plate>),
@@ -620,7 +1152,6 @@ enum Piece {
 impl Piece {
     fn done(&self) -> bool {
         match self {
-            Piece::Kick(p) => p.done(),
             Piece::Drum(p) | Piece::Close(p) => p.done(),
             Piece::Metal(p) => p.metal.done(),
             Piece::Kick808(p) => p.done(),
@@ -666,7 +1197,6 @@ impl Piece {
                 p.air = t.air;
                 p.way = way;
             }
-            (Piece::Kick(p), Piece::Kick(t)) => *p = t.clone(),
             (Piece::Kick808(p), Piece::Kick808(t)) => *p = *t,
             (Piece::Snare808(p), Piece::Snare808(t)) => *p = *t,
             (Piece::Clap808(p), Piece::Clap808(t)) => *p = *t,
@@ -687,55 +1217,127 @@ impl Piece {
     }
 
     /// Strikes it at `vel`, tuned to `hz` where it is a drum with a note
-    /// (a cymbal, a hat or a clap: `ratio` times its own tuning).
-    fn hit(&mut self, vel: f32, hz: f32, ratio: f32) {
+    /// (a cymbal, a hat or a clap: `ratio` times its own tuning), applying
+    /// per-stroke [`Articulation`] and kit-wide `wires` tension.
+    fn hit(&mut self, vel: f32, hz: f32, ratio: f32, art: Articulation, wires: f32) {
+        let damp = if art.damp.is_finite() {
+            art.damp.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let bright = if art.bright.is_finite() {
+            art.bright.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let ring = if art.ring.is_finite() {
+            art.ring.clamp(0.25, 2.5)
+        } else {
+            1.0
+        };
+        let place = if art.place.is_finite() && art.place >= 0.0 {
+            Some(art.place.clamp(0.0, 1.0))
+        } else {
+            None
+        };
+        let decay_scale = ring / (1.0 + 3.5 * damp);
+        let place_bias = place.map_or(0.0, |p| (p - 0.3) * 0.6);
+        let default_mach = art == Articulation::NONE && (wires - 1.0).abs() < 1e-4;
         match self {
-            Piece::Kick(p) => {
-                p.tune = hz;
+            Piece::Drum(p) | Piece::Close(p) => {
+                p.place = place;
+                p.damp = damp;
+                p.bright = bright;
+                p.ring_scale = ring;
+                p.wires_scale = wires;
                 p.hit(vel);
             }
-            Piece::Drum(p) | Piece::Close(p) => p.hit(vel),
-            Piece::Metal(p) => p.metal.hit_tuned(vel, ratio),
+            Piece::Metal(p) => {
+                p.metal.place = place.unwrap_or(0.5);
+                p.metal.damp = damp;
+                p.metal.bright = bright;
+                p.metal.ring_scale = ring;
+                p.metal.hit_tuned(vel, ratio);
+            }
             Piece::Kick808(p) => {
                 p.tune = hz;
+                if !default_mach {
+                    p.decay = (0.9 * decay_scale).clamp(0.06, 4.0);
+                    p.tone = (0.5 + 0.45 * bright + 0.25 * place_bias).clamp(0.0, 1.0);
+                }
                 p.hit(vel);
             }
             Piece::Snare808(p) => {
                 p.tune = hz;
+                if !default_mach {
+                    p.decay = (0.22 * decay_scale).clamp(0.04, 1.5);
+                    p.tone = (0.5 + 0.45 * bright + 0.3 * place_bias).clamp(0.0, 1.0);
+                    p.snappy = (0.6 * wires).clamp(0.0, 1.0);
+                }
                 p.hit(vel);
             }
-            Piece::Clap808(p) => p.hit_tuned(vel, ratio),
+            Piece::Clap808(p) => p.hit_tuned(vel, ratio * (1.0 + 0.15 * bright)),
             Piece::Hat808(p) => {
-                p.tune = ratio;
+                p.tune = ratio * (1.0 + 0.08 * place_bias);
+                if !default_mach {
+                    p.tone = (7100.0 * 2f32.powf(0.5 * bright)).clamp(2500.0, 12000.0);
+                    p.decay = (p.decay * decay_scale).clamp(0.015, 2.5);
+                    p.long = (p.long * decay_scale).clamp(0.08, 2.5);
+                }
                 p.hit(vel);
             }
             Piece::Cymbal808(p) => {
-                p.tune = ratio;
+                p.tune = ratio * (1.0 + 0.08 * place_bias);
+                if !default_mach {
+                    p.tone = (0.5 + 0.45 * bright).clamp(0.0, 1.0);
+                    p.decay = (0.8 * decay_scale).clamp(0.08, 4.0);
+                }
                 p.hit(vel);
             }
             Piece::Tom808(p) => {
                 p.tune = hz;
+                if !default_mach {
+                    p.decay = (0.35 * decay_scale).clamp(0.05, 2.0);
+                }
                 p.hit(vel);
             }
             Piece::Kick909(p) => {
                 p.tune = hz;
+                if !default_mach {
+                    p.decay = (0.35 * decay_scale).clamp(0.06, 2.0);
+                    p.click = (0.6 + 0.38 * bright + 0.2 * place_bias).clamp(0.0, 1.0);
+                }
                 p.hit(vel);
             }
             Piece::Snare909(p) => {
                 p.tune = hz;
+                if !default_mach {
+                    p.tone = (0.5 + 0.45 * bright + 0.3 * place_bias).clamp(0.0, 1.0);
+                    p.snappy = (0.65 * wires * decay_scale.sqrt()).clamp(0.0, 1.0);
+                }
                 p.hit(vel);
             }
-            Piece::Clap909(p) => p.hit_tuned(vel, ratio),
+            Piece::Clap909(p) => p.hit_tuned(vel, ratio * (1.0 + 0.15 * bright)),
             Piece::Hat909(p) => {
-                p.tune = ratio;
+                p.tune = ratio * (1.0 + 0.08 * place_bias + 0.1 * bright);
+                if !default_mach {
+                    p.decay = (p.decay * decay_scale).clamp(0.015, 2.5);
+                    p.long = (p.long * decay_scale).clamp(0.08, 2.5);
+                }
                 p.hit(vel);
             }
             Piece::Ride909(p) => {
-                p.tune = 0.8 * ratio;
+                p.tune = 0.8 * ratio * (1.0 + 0.08 * place_bias + 0.1 * bright);
+                if !default_mach {
+                    p.decay = (1.1 * decay_scale).clamp(0.1, 4.0);
+                }
                 p.hit(vel);
             }
             Piece::Tom909(p) => {
                 p.tune = hz;
+                if !default_mach {
+                    p.decay = (0.35 * decay_scale).clamp(0.05, 2.0);
+                }
                 p.hit(vel);
             }
             Piece::Bell(p) => p.hit(BellKind::Cowbell, vel, ratio),
@@ -750,7 +1352,6 @@ impl Piece {
     /// drum machine's drum rings out its circuit).
     fn choke(&mut self) -> bool {
         match self {
-            Piece::Kick(p) => p.choke(),
             Piece::Drum(p) | Piece::Close(p) => p.choke(),
             Piece::Metal(p) => p.metal.choke(),
             Piece::Hat808(p) => p.choke(),
@@ -765,15 +1366,14 @@ impl Piece {
 
     /// One sample, placed at `pan`: a head through its close microphone
     /// and the pair over the kit, anything else at its place.
-    fn run(&mut self, pan: f32) -> (f32, f32) {
+    fn run(&mut self, pan: f32, overhead: f32) -> (f32, f32) {
         let y = match self {
-            Piece::Drum(p) => return p.run_stereo(pan),
+            Piece::Drum(p) => return p.run_over(pan, 0.3 * overhead),
             Piece::Close(p) => {
-                let (l, r) = p.run_over(pan, SNARE_OVER);
+                let (l, r) = p.run_over(pan, SNARE_OVER * overhead);
                 return (l * SNARE_MICS, r * SNARE_MICS);
             }
-            Piece::Metal(p) => return p.run(pan),
-            Piece::Kick(p) => p.run(),
+            Piece::Metal(p) => return p.run(pan, overhead),
             Piece::Kick808(p) => p.run(),
             Piece::Snare808(p) => p.run(),
             Piece::Clap808(p) => p.run(),
@@ -872,9 +1472,9 @@ impl<const N: usize> Pieces<N> {
         self.each.get_mut(self.turn)
     }
 
-    fn hit(&mut self, vel: f32, hz: f32, ratio: f32) {
+    fn hit(&mut self, vel: f32, hz: f32, ratio: f32, art: Articulation, wires: f32) {
         if let Some(p) = self.next() {
-            p.hit(vel, hz, ratio);
+            p.hit(vel, hz, ratio, art, wires);
         }
     }
 
@@ -888,7 +1488,7 @@ impl<const N: usize> Pieces<N> {
         }
     }
 
-    fn run(&mut self, l: &mut f32, r: &mut f32) {
+    fn run(&mut self, l: &mut f32, r: &mut f32, overhead: f32) {
         let step = 1.0 / (0.015 * self.rate);
         let gain = self.gain * self.trim;
         for (((p, pan), fade), level) in (self.each.iter_mut().zip(self.pans))
@@ -898,7 +1498,7 @@ impl<const N: usize> Pieces<N> {
             if *fade <= 0.0 || p.done() {
                 continue;
             }
-            let (a, b) = p.run(pan);
+            let (a, b) = p.run(pan, overhead);
             *l += a * gain * level * *fade;
             *r += b * gain * level * *fade;
             if *fade < 1.0 {
@@ -932,9 +1532,17 @@ pub struct Kit {
     pub level: f32,
     /// The kick's tuning (1 is the kit's own note).
     pub kick_pitch: f32,
-    /// The head its kick is, struck by a beater ([`Kit::beaten`]); none,
-    /// the kit's own kick.
-    beaten: Option<DrumTone>,
+    /// Kit-wide snare wire tension (`0..2`, `1.0` = kit's own).
+    wires: f32,
+    /// Kit-wide hi-hat pedal openness (`< 0` = own closed/open, `0..1` = closed..open).
+    pedal: f32,
+    /// Kit-wide preamp saturation drive (linear gain >= 1.0, `1.0` = clean),
+    /// smoothed per sample so sweeping drive never clicks.
+    drive: f32,
+    drive_cur: f32,
+    /// Overhead microphone blend (`0..2`, `1.0` = kit's own), smoothed per sample.
+    overhead: f32,
+    overhead_cur: f32,
     kind: KitKind,
     rate: f32,
     /// Each group's tuning (a ratio) and level, as a song sets them.
@@ -1044,93 +1652,82 @@ fn tom_pan(hz: f32, drummer: bool) -> f32 {
 }
 
 impl Kit {
-    /// The stage kit: a big kick, a warm snare, the named cymbals.
+    /// The stage kit: a big 22" modal kick, warm 14" maple snare, singing toms,
+    /// and body-calibrated B20 cymbals (CrocellKit-calibrated, CC BY 4.0).
     pub fn new(rate: f32, seed: u32) -> Kit {
         Kit::acoustic(
             rate,
             seed,
             KitKind::Storm,
-            [
-                MetalTone::HAT,
-                MetalTone::RIDE.sized(1.1),
-                MetalTone::CRASH.sized(1.06),
-                MetalTone::CHINA,
-            ],
+            STAGE_KICK,
+            STORM_SNARE,
+            STAGE_CYMBALS,
         )
     }
 
-    /// A kit for a low, dry mix: the kick's beater and drive up so it cuts
-    /// through guitars, its tail short so it stops when they stop; a
-    /// higher, shorter snare and drier cymbals.
+    /// A dry tight kit for a low dense mix: damped 20" kick, high crisp 13" snare,
+    /// tight toms and fast dry cymbals.
     pub fn tight(rate: f32, seed: u32) -> Kit {
         let mut kit = Kit::acoustic(
             rate,
             seed,
             KitKind::Tight,
-            [TIGHT_HAT, TIGHT_RIDE, TIGHT_CRASH, TIGHT_CHINA],
+            TIGHT_KICK,
+            TIGHT_SNARE,
+            TIGHT_CYMBALS,
         );
-        for p in &mut kit.kicks.each {
-            if let Piece::Kick(k) = p {
-                k.click = 1.0;
-                k.punch = 0.85;
-                k.decay = 0.20;
-                k.drive = 0.65;
-            }
-        }
         kit.toms.gain *= 1.25;
         kit
     }
 
-    /// The stage kit with a kick that is a drum ([`DrumTone::KICK`]): two
-    /// heads, the air between them and a beater, no swept tone; and with
-    /// cymbals that have a body ([`MetalTone::body`]), as real ones measure
-    /// (the CrocellKit's, CC BY 4.0).
-    pub fn stage_beaten(rate: f32, seed: u32) -> Kit {
-        const HAT: MetalTone = MetalTone::HAT;
-        const RIDE: MetalTone = MetalTone::RIDE;
-        const CRASH: MetalTone = MetalTone::CRASH;
-        const CHINA: MetalTone = MetalTone::CHINA;
-        let tones = [
-            HAT.with_body(0.35, 0.28),
-            RIDE.sized(1.1).with_body(0.5, 0.8),
-            CRASH.sized(1.06).with_body(1.2, 0.55),
-            CHINA.with_body(0.55, 0.8),
-        ];
-        Kit::acoustic(rate, seed, KitKind::Storm, tones).beaten(seed, STAGE_KICK)
+    /// A modern metal kit (MuldjordKit3-calibrated): fast muffled 22" double-kick
+    /// cannon, high-crack brass snare, pitch-gliding toms, bright cutting cymbals
+    /// and a ferocious trash china.
+    pub fn metal(rate: f32, seed: u32) -> Kit {
+        let mut kit = Kit::acoustic(
+            rate,
+            seed,
+            KitKind::Metal,
+            METAL_KICK,
+            METAL_SNARE,
+            METAL_CYMBALS,
+        );
+        kit.toms.gain *= 1.15;
+        kit
     }
 
-    /// The tight kit with such a kick, damped, under a hard beater.
-    pub fn tight_beaten(rate: f32, seed: u32) -> Kit {
-        let tones = [
-            TIGHT_HAT.with_body(0.28, 0.22),
-            TIGHT_RIDE.with_body(0.5, 0.5),
-            TIGHT_CRASH.with_body(1.1, 0.4),
-            TIGHT_CHINA.with_body(0.5, 0.45),
-        ];
-        let mut kit = Kit::acoustic(rate, seed, KitKind::Tight, tones);
-        kit.toms.gain *= 1.25;
-        kit.beaten(seed, TIGHT_KICK)
+    /// A raw garage/punk kit (ShittyKit-calibrated): wide-open un-pillowed kick,
+    /// deep loose-wire snare, booming resonant toms, and dark sloshy cymbals.
+    pub fn garage(rate: f32, seed: u32) -> Kit {
+        Kit::acoustic(
+            rate,
+            seed,
+            KitKind::Garage,
+            GARAGE_KICK,
+            GARAGE_SNARE,
+            GARAGE_CYMBALS,
+        )
     }
 
-    fn beaten(mut self, seed: u32, tone: DrumTone) -> Kit {
-        let rate = self.rate;
-        self.kicks = Pieces::new(rate, BEATEN, KICKS, |i| {
-            Piece::Close(Box::new(Drum::new(
-                rate,
-                seed ^ (i as u32 * 7919 + 1),
-                tone,
-            )))
-        });
-        // (Pressed, they ring as loud at less of a peak.)
-        self.toms.gain *= 0.68;
-        self.beaten = Some(tone);
-        self
+    /// A warm dry studio/jazz-funk kit: round 20" felt kick, silky expressive
+    /// woody snare, melodic singing toms, and dark complex cymbals.
+    pub fn studio(rate: f32, seed: u32) -> Kit {
+        Kit::acoustic(
+            rate,
+            seed,
+            KitKind::Studio,
+            STUDIO_KICK,
+            STUDIO_SNARE,
+            STUDIO_CYMBALS,
+        )
     }
 
     fn acoustic(
         rate: f32,
         seed: u32,
         kind: KitKind,
+        kick: DrumTone,
+        snare: DrumTone,
         [hat, ride, crash, china]: [MetalTone; 4],
     ) -> Kit {
         // (A rate that is no rate is the one rate.)
@@ -1146,14 +1743,11 @@ impl Kit {
             Piece::Metal(Plate::new(rate, s(cast), s(i), tone))
         };
         Kit {
-            kicks: Pieces::new(rate, 1.0, KICKS, |i| {
-                let mut k = Kick::new(rate, s(i));
-                k.click = 0.75;
-                k.decay = 0.38;
-                Piece::Kick(k)
+            kicks: Pieces::new(rate, BEATEN, KICKS, |i| {
+                Piece::Close(Box::new(Drum::new(rate, s(i), kick)))
             }),
             snares: Pieces::new(rate, SNARES, SNARE_PAN, |i| {
-                Piece::Close(Box::new(Drum::new(rate, s(20 + i), STORM_SNARE)))
+                Piece::Close(Box::new(Drum::new(rate, s(20 + i), snare)))
             }),
             toms: Pieces::new(rate, TOMS_LEVEL, [-0.4, 0.0, 0.4], |i| {
                 Piece::Drum(Box::new(Drum::new(rate, s(10 + i), DrumTone::TOM)))
@@ -1189,7 +1783,12 @@ impl Kit {
             queue: [None; QUEUE],
             level: 0.8,
             kick_pitch: 1.0,
-            beaten: None,
+            wires: 1.0,
+            pedal: -1.0,
+            drive: 1.0,
+            drive_cur: 1.0,
+            overhead: 1.0,
+            overhead_cur: 1.0,
             kind,
             rate,
             trims: Trims::NONE,
@@ -1204,7 +1803,7 @@ impl Kit {
         let mut kit = Kit::new(rate, seed);
         let rate = kit.rate;
         kit.kind = KitKind::Tr808;
-        kit.kicks = Pieces::new(rate, 1.105, KICKS, |i| {
+        kit.kicks = Pieces::new(rate, 1.3, KICKS, |i| {
             let mut k = Kick808::new(rate, s(i));
             k.decay = 0.9;
             Piece::Kick808(k)
@@ -1355,26 +1954,121 @@ impl Kit {
 
     /// Plays `hit` at `vel` after `wait` samples, pitched by `pitch`.
     pub fn hit(&mut self, hit: Hit, vel: f32, wait: u32, pitch: f32) {
-        self.hit_at(hit, vel, wait, pitch, 1.0);
+        self.hit_styled(hit, vel, wait, pitch, 1.0, Articulation::NONE);
     }
 
     /// [`Kit::hit`], the struck piece heard at its own level `gain` (a
     /// factor: a trim on that piece alone, not how hard it is struck).
     pub fn hit_at(&mut self, hit: Hit, vel: f32, wait: u32, pitch: f32, gain: f32) {
+        self.hit_styled(hit, vel, wait, pitch, gain, Articulation::NONE);
+    }
+
+    /// [`Kit::hit_at`] with per-stroke [`Articulation`] (`place`, `damp`, `bright`, `ring`).
+    pub fn hit_styled(
+        &mut self,
+        hit: Hit,
+        vel: f32,
+        wait: u32,
+        pitch: f32,
+        gain: f32,
+        art: Articulation,
+    ) {
         if wait == 0 {
-            self.strike(hit, vel, pitch, gain);
+            self.strike(hit, vel, pitch, gain, art);
         } else if let Some(slot) = self.queue.iter_mut().find(|q| q.is_none()) {
             *slot = Some(Queued {
                 hit,
                 vel,
                 pitch,
                 gain,
+                art,
                 wait,
             });
         }
     }
 
-    fn strike(&mut self, hit: Hit, vel: f32, pitch: f32, gain: f32) {
+    /// Moves the kit's hi-hat pedal (`< 0` = kit's own closed/open, `0..1` = closed..open).
+    /// Closing the pedal while hats are ringing smoothly damps them without clicks.
+    pub fn set_pedal(&mut self, pedal: f32) {
+        let p = if pedal.is_finite() {
+            pedal.clamp(-1.0, 1.0)
+        } else {
+            -1.0
+        };
+        let prev = self.pedal;
+        self.pedal = p;
+        for piece in self.hats.each.iter_mut().chain(self.open.each.iter_mut()) {
+            match piece {
+                Piece::Metal(pl) => pl.metal.set_pedal(p),
+                Piece::Hat808(h) if p >= 0.0 && (prev < 0.0 || p < prev - 0.1) && p < 0.25 => {
+                    h.choke();
+                }
+                Piece::Hat909(h) if p >= 0.0 && (prev < 0.0 || p < prev - 0.1) && p < 0.25 => {
+                    h.choke();
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Sets the snare throw-off / wire tension (`0` = snares off, `1` = normal, `2` = loose rattle).
+    pub fn set_wires(&mut self, wires: f32) {
+        self.wires = if wires.is_finite() {
+            wires.clamp(0.0, 2.0)
+        } else {
+            1.0
+        };
+    }
+
+    /// Sets the kit's preamp saturation drive in dB (`0` = clean, up to `18` dB).
+    pub fn set_drive(&mut self, db: f32) {
+        let db = if db.is_finite() {
+            db.clamp(0.0, 18.0)
+        } else {
+            0.0
+        };
+        self.drive = if db <= 1e-4 {
+            1.0
+        } else {
+            10f32.powf(db / 20.0)
+        };
+    }
+
+    /// Sets the kit's overhead microphone blend (`0` = close alone, `1` = own, `2` = far).
+    pub fn set_overhead(&mut self, overhead: f32) {
+        self.overhead = if overhead.is_finite() {
+            overhead.clamp(0.0, 2.0)
+        } else {
+            1.0
+        };
+    }
+
+    /// Smoothly chokes all sounding pieces in `group` (e.g., hand grabbing a crash or closing hats).
+    pub fn choke_group(&mut self, group: Group) {
+        match group {
+            Group::Kick => self.kicks.choke(),
+            Group::Snare => self.snares.choke(),
+            Group::Hats => {
+                self.hats.choke();
+                self.open.choke();
+            }
+            Group::Toms => self.toms.choke(),
+            Group::Cymbals => {
+                self.rides.choke();
+                self.crashes.choke();
+                self.chinas.choke();
+                self.bells.choke();
+            }
+            Group::Hands => {
+                self.claps.choke();
+                for h in &mut self.hands {
+                    h.choke();
+                }
+            }
+        }
+    }
+
+    fn strike(&mut self, hit: Hit, vel: f32, pitch: f32, gain: f32, art: Articulation) {
         let rate = self.rate;
         let gain = if gain.is_finite() {
             gain.clamp(0.0, 16.0)
@@ -1417,14 +2111,22 @@ impl Kit {
         } else {
             0.0
         };
-        let acoustic = matches!(self.kind, KitKind::Storm | KitKind::Tight);
+        let acoustic = self.kind.is_acoustic();
+        let wires = self.wires;
         match hit {
             Hit::Kick => {
+                let kick_tone = match self.kind {
+                    KitKind::Storm => Some(STAGE_KICK),
+                    KitKind::Tight => Some(TIGHT_KICK),
+                    KitKind::Metal => Some(METAL_KICK),
+                    KitKind::Garage => Some(GARAGE_KICK),
+                    KitKind::Studio => Some(STUDIO_KICK),
+                    KitKind::Tr808 | KitKind::Tr909 => None,
+                };
                 let base = match self.kind {
-                    KitKind::Storm => 48.0,
-                    KitKind::Tight => 58.0,
                     KitKind::Tr808 => 49.0,
                     KitKind::Tr909 => 52.0,
+                    _ => kick_tone.map_or(48.0, |t| t.hz),
                 };
                 let tune = (base * pitch * self.kick_pitch).clamp(24.0, 300.0);
                 // A kick still ringing is damped by the next (the beater
@@ -1432,42 +2134,74 @@ impl Kit {
                 if acoustic {
                     self.kicks.choke();
                 }
-                if let Some(tone) = self.beaten {
+                if let Some(tone) = kick_tone {
                     let Some(k) = self.kicks.next() else { return };
                     if let Piece::Close(d) = k {
                         d.set(tone.tuned(tune));
                     }
-                    k.hit(vel, tune, 1.0);
+                    k.hit(vel, tune, 1.0, art, wires);
                 } else {
-                    self.kicks.hit(vel, tune, 1.0);
+                    self.kicks.hit(vel, tune, 1.0, art, wires);
                 }
             }
             Hit::Tom(f) => {
                 let hz = (f * pitch).clamp(20.0, 2000.0);
-                let tight = self.kind == KitKind::Tight;
                 let Some(t) = self.toms.next() else { return };
                 if let Piece::Drum(d) = t {
-                    // A tom of the size that sounds this low (a size is
-                    // held to a quarter and four times the tom's; the
-                    // pitch asked is the pitch heard).
+                    // A tom of the size that sounds this low, shaped per kit:
+                    // stage/studio sing long; metal bends hard; garage booms wide; tight stays dry.
                     let tom = DrumTone::TOM;
                     let mut sized = tom.sized(tom.hz / hz).tuned(hz);
-                    if tight {
-                        sized.ring *= 0.65;
-                        sized.damp = 0.85;
-                        sized.stick = 0.8;
-                        sized.knock = 2500.0;
-                    }
-                    if self.beaten.is_some() {
-                        // (The stick on a real one is heard three times as
-                        // long as a rack of low modes has it.)
-                        (sized.damp, sized.dull) = (0.5 * sized.damp, 0.15);
-                        sized.stick *= 1.6;
-                        sized.press = 0.6;
+                    match self.kind {
+                        KitKind::Storm => {
+                            sized.ring *= 1.45;
+                            sized.damp = 0.36;
+                            sized.dull = 0.18;
+                            sized.bend = 0.060;
+                            sized.stick *= 1.5;
+                            sized.press = 0.55;
+                        }
+                        KitKind::Tight => {
+                            sized.ring *= 0.85;
+                            sized.damp = 0.55;
+                            sized.dull = 0.18;
+                            sized.bend = 0.045;
+                            sized.stick *= 1.9;
+                            sized.knock = 2500.0;
+                            sized.press = 0.65;
+                        }
+                        KitKind::Metal => {
+                            sized.ring *= 1.15;
+                            sized.damp = 0.42;
+                            sized.dull = 0.12;
+                            sized.bend = 0.068;
+                            sized.stick *= 2.2;
+                            sized.knock = 2700.0;
+                            sized.press = 0.90;
+                        }
+                        KitKind::Garage => {
+                            sized.ring *= 2.0;
+                            sized.damp = 0.24;
+                            sized.dull = 0.25;
+                            sized.bend = 0.065;
+                            sized.stick *= 1.3;
+                            sized.knock = 1500.0;
+                            sized.press = 0.60;
+                        }
+                        KitKind::Studio => {
+                            sized.ring *= 1.60;
+                            sized.damp = 0.30;
+                            sized.dull = 0.28;
+                            sized.bend = 0.050;
+                            sized.stick *= 1.2;
+                            sized.knock = 1700.0;
+                            sized.press = 0.30;
+                        }
+                        KitKind::Tr808 | KitKind::Tr909 => {}
                     }
                     d.set(sized);
                 }
-                t.hit(vel, hz.clamp(40.0, 800.0), 1.0);
+                t.hit(vel, hz.clamp(40.0, 800.0), 1.0, art, wires);
                 let turn = self.toms.turn;
                 if let Some(p) = self.toms.pans.get_mut(turn) {
                     *p = tom_pan(f, acoustic);
@@ -1477,12 +2211,10 @@ impl Kit {
                 let vel = if hit == Hit::Ghost { vel * 0.5 } else { vel };
                 let snare = match self.kind {
                     KitKind::Tight => TIGHT_SNARE,
+                    KitKind::Metal => METAL_SNARE,
+                    KitKind::Garage => GARAGE_SNARE,
+                    KitKind::Studio => STUDIO_SNARE,
                     _ => STORM_SNARE,
-                };
-                let snare = if self.beaten.is_some() {
-                    cracked(snare)
-                } else {
-                    snare
                 };
                 let base = match self.kind {
                     KitKind::Tr808 => 180.0,
@@ -1494,20 +2226,52 @@ impl Kit {
                 if let Piece::Close(d) = s {
                     d.set(snare.tuned(hz));
                 }
-                s.hit(vel, hz, 1.0);
+                s.hit(vel, hz, 1.0, art, wires);
             }
             Hit::Hat | Hit::OpenHat => {
-                // A closed hat chokes the open one.
-                if hit == Hit::Hat {
-                    self.open.choke();
-                    self.hats.hit(vel, 1.0, pitch);
+                // When continuous pedal is active (>= 0), closed/open both route through
+                // the continuous hi-hat physics; otherwise closed chokes open as usual.
+                let target = if hit == Hit::Hat {
+                    if self.pedal < 0.35 {
+                        self.open.choke();
+                    }
+                    &mut self.hats
                 } else {
-                    self.open.hit(vel, 1.0, pitch);
+                    &mut self.open
+                };
+                let Some(piece) = target.next() else { return };
+                if self.pedal >= 0.0 {
+                    let p = self.pedal.clamp(0.0, 1.0);
+                    let d = 0.03 + 0.55 * p * p;
+                    match piece {
+                        Piece::Hat808(h) => {
+                            h.decay = d;
+                            h.long = d;
+                        }
+                        Piece::Hat909(h) => {
+                            h.decay = d;
+                            h.long = d;
+                        }
+                        _ => {}
+                    }
+                } else {
+                    match piece {
+                        Piece::Hat808(h) => {
+                            h.decay = 0.09;
+                            h.long = 0.7;
+                        }
+                        Piece::Hat909(h) => {
+                            h.decay = 0.08;
+                            h.long = 0.55;
+                        }
+                        _ => {}
+                    }
                 }
+                piece.hit(vel, 1.0, pitch, art, wires);
             }
-            Hit::Ride => self.rides.hit(vel, 1.0, pitch),
-            Hit::Crash => self.crashes.hit(vel, 1.0, pitch),
-            Hit::China => self.chinas.hit(vel, 1.0, pitch),
+            Hit::Ride => self.rides.hit(vel, 1.0, pitch, art, wires),
+            Hit::Crash => self.crashes.hit(vel, 1.0, pitch, art, wires),
+            Hit::China => self.chinas.hit(vel, 1.0, pitch, art, wires),
             Hit::Cowbell | Hit::Agogo => {
                 let kind = match hit {
                     Hit::Agogo => BellKind::Agogo,
@@ -1523,11 +2287,11 @@ impl Kit {
                     // that cowbell a fifth up.)
                     other => {
                         let up = if kind == BellKind::Agogo { 1.5 } else { 1.0 };
-                        other.hit(vel, 1.0, pitch * up);
+                        other.hit(vel, 1.0, pitch * up, art, wires);
                     }
                 }
             }
-            Hit::Clap if !acoustic => self.claps.hit(vel, 1.0, pitch),
+            Hit::Clap if !acoustic => self.claps.hit(vel, 1.0, pitch, art, wires),
             Hit::Clap | Hit::Timpani(_) => {
                 self.hand = (self.hand + 1) % self.hands.len();
                 let Some(h) = self.hands.get_mut(self.hand) else {
@@ -1594,20 +2358,26 @@ impl Kit {
             }
         }
         for q in due.into_iter().flatten() {
-            self.strike(q.hit, q.vel, q.pitch, q.gain);
+            self.strike(q.hit, q.vel, q.pitch, q.gain, q.art);
         }
         let mut out = [(0.0f32, 0.0f32); GROUPS];
         let [kick, snare, hats, toms, cymbals, hands] = &mut out;
-        self.kicks.run(&mut kick.0, &mut kick.1);
-        self.snares.run(&mut snare.0, &mut snare.1);
-        self.toms.run(&mut toms.0, &mut toms.1);
-        self.hats.run(&mut hats.0, &mut hats.1);
-        self.open.run(&mut hats.0, &mut hats.1);
-        self.rides.run(&mut cymbals.0, &mut cymbals.1);
-        self.crashes.run(&mut cymbals.0, &mut cymbals.1);
-        self.chinas.run(&mut cymbals.0, &mut cymbals.1);
-        self.bells.run(&mut cymbals.0, &mut cymbals.1);
-        self.claps.run(&mut hands.0, &mut hands.1);
+        if (self.overhead - self.overhead_cur).abs() > 1e-5 {
+            self.overhead_cur += (self.overhead - self.overhead_cur) * 0.005;
+        } else {
+            self.overhead_cur = self.overhead;
+        }
+        let over = self.overhead_cur;
+        self.kicks.run(&mut kick.0, &mut kick.1, over);
+        self.snares.run(&mut snare.0, &mut snare.1, over);
+        self.toms.run(&mut toms.0, &mut toms.1, over);
+        self.hats.run(&mut hats.0, &mut hats.1, over);
+        self.open.run(&mut hats.0, &mut hats.1, over);
+        self.rides.run(&mut cymbals.0, &mut cymbals.1, over);
+        self.crashes.run(&mut cymbals.0, &mut cymbals.1, over);
+        self.chinas.run(&mut cymbals.0, &mut cymbals.1, over);
+        self.bells.run(&mut cymbals.0, &mut cymbals.1, over);
+        self.claps.run(&mut hands.0, &mut hands.1, over);
         let hand_trim = self
             .trims
             .level
@@ -1621,7 +2391,18 @@ impl Kit {
             hands.1 += y * gr;
         }
         let level = self.level;
-        out.map(|(l, r)| (l * level, r * level))
+        if (self.drive - self.drive_cur).abs() > 1e-5 {
+            self.drive_cur += (self.drive - self.drive_cur) * 0.005;
+        } else {
+            self.drive_cur = self.drive;
+        }
+        let drive = self.drive_cur;
+        if drive > 1.0001 {
+            let inv = 1.0 / soft(drive);
+            out.map(|(l, r)| (soft(l * level * drive) * inv, soft(r * level * drive) * inv))
+        } else {
+            out.map(|(l, r)| (l * level, r * level))
+        }
     }
 
     /// Each group's tuning (a ratio of its own) and level, from the next
@@ -1675,7 +2456,12 @@ impl Kit {
             queue: self.queue,
             level: self.level,
             kick_pitch: self.kick_pitch,
-            beaten: self.beaten,
+            wires: self.wires,
+            pedal: self.pedal,
+            drive: self.drive,
+            drive_cur: self.drive_cur,
+            overhead: self.overhead,
+            overhead_cur: self.overhead_cur,
             kind: self.kind,
             rate: self.rate,
             trims: self.trims,
@@ -1696,7 +2482,25 @@ impl Kit {
         self.bells.restore(&t.bells);
         self.claps.restore(&t.claps);
         (self.hands, self.hand, self.queue) = (t.hands, t.hand, t.queue);
-        (self.level, self.kick_pitch) = (t.level, t.kick_pitch);
+        (
+            self.level,
+            self.kick_pitch,
+            self.wires,
+            self.pedal,
+            self.drive,
+            self.drive_cur,
+            self.overhead,
+            self.overhead_cur,
+        ) = (
+            t.level,
+            t.kick_pitch,
+            t.wires,
+            t.pedal,
+            t.drive,
+            t.drive_cur,
+            t.overhead,
+            t.overhead_cur,
+        );
         self.trim(t.trims);
     }
 }
@@ -2042,7 +2846,22 @@ dsp::restore_fields!(Bass {
     amp,
     target,
     struck,
-    level
+    level,
+    env,
+    from,
+    grit_env,
+    grit_from,
+    push,
+    bias,
+    rest,
+    ring,
+    ring_by,
+    click,
+    click_at,
+    noise,
+    edge,
+    rumble,
+    warm
 });
 dsp::restore_fields!(Mono {
     rate,
@@ -2059,3 +2878,65 @@ dsp::restore_fields!(Mono {
     vel,
     level
 });
+
+#[cfg(test)]
+mod split_tests {
+    use super::*;
+
+    fn voice(body_ms: u16, edge_ms: u16) -> Bass {
+        let mut bass = Bass::new(
+            48_000.,
+            BassKind::Eight(Eight::Split {
+                body_ms,
+                edge_ms,
+                grit: 255,
+            }),
+            1,
+        );
+        bass.note(33., 1.);
+        bass
+    }
+
+    #[test]
+    fn lengthening_the_edge_brings_back_the_third_without_moving_the_root() {
+        // MIDI 33 = 55 Hz; measure eleven complete periods after the sweep.
+        let partial = |edge, harmonic: f32| {
+            let mut bass = voice(3000, edge);
+            bass.enter(48_000);
+            let mut sum = (0.0_f32, 0.0_f32);
+            for i in 0..9600 {
+                let phase = std::f32::consts::TAU * i as f32 * harmonic * 55.0 / 48_000.0;
+                let x = bass.run().0;
+                sum.0 += x * phase.cos();
+                sum.1 += x * phase.sin();
+            }
+            sum.0.hypot(sum.1) / 4800.0
+        };
+        let root = partial(100, 1.0);
+        assert!(root > 0.1);
+        assert!((partial(3000, 1.0) - root).abs() < 0.02 * root);
+        assert!(partial(100, 3.0) < 0.02 * root);
+        assert!(partial(3000, 3.0) > 0.3 * root);
+    }
+
+    #[test]
+    fn either_envelope_can_outlast_the_other_on_late_entry_and_restrike() {
+        for (body, edge) in [(100, 3000), (3000, 100)] {
+            let mut bass = voice(body, edge);
+            bass.enter(48_000);
+            bass.run();
+            let (a, b) = (bass.env, bass.grit_env);
+            assert!(a.max(b) > 0.7 && a.min(b) < 0.001);
+            assert_eq!(a > b, body > edge);
+            bass.note(38., 0.45);
+            bass.run();
+            assert!((bass.env - a).abs() < 1e-6 && (bass.grit_env - b).abs() < 1e-6);
+            bass.release();
+            for _ in 0..48_000 {
+                let (l, r) = bass.run();
+                assert!(l.is_finite() && l == r);
+            }
+            assert!(bass.env.max(bass.grit_env) < 0.001);
+        }
+    }
+}

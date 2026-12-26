@@ -45,6 +45,9 @@ pub struct Line {
     /// For each character, when the innermost expression around it that
     /// ever sounds first begins and last ends (bars; none if none does).
     pub heard: Vec<Option<(f32, f32)>>,
+    /// The bar it is given its row: those written at one bar all at once, so
+    /// that none pushes another down as it is typed.
+    pub laid: f64,
     /// The bar its first letter is written, and letters a bar after.
     pub written: f64,
     pub pace: f64,
@@ -277,14 +280,17 @@ pub struct Phrase {
     pub versions: Vec<PhraseVersion>,
 }
 
-/// Line span and timing of an inline `(section ...)` on a living page (used to
-/// keep at most one already-played scene visible above the playing scene).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SectionSpan {
-    pub start_line: u32,
-    pub end_line: u32,
-    pub from: f64,
-    pub to: f64,
+impl Phrase {
+    /// The version in force before version `v` (one of several written at the
+    /// same bar is never heard).
+    pub fn before(&self, v: usize) -> usize {
+        let from = |k: usize| self.versions.get(k).map_or(0.0, |v| v.from);
+        let mut k = v.saturating_sub(1);
+        while k > 0 && (from(k) - from(v)).abs() < 1e-6 {
+            k -= 1;
+        }
+        k
+    }
 }
 
 /// One section of a song on the form timeline (in real bars).
@@ -349,8 +355,6 @@ pub struct Page {
     pub phrases: Vec<Phrase>,
     /// For each original page line `l`, `Some(phrase_idx)` if owned by a `Phrase`.
     pub line_phrase: Vec<Option<u32>>,
-    /// Inline `(section ...)` line spans on living pages (empty on classic pages).
-    pub section_spans: Vec<SectionSpan>,
 }
 
 /// Minimum spacing (seconds) between consecutive chord knocks so any 1-second
@@ -406,7 +410,6 @@ impl Default for Page {
             knocks: Vec::new(),
             phrases: Vec::new(),
             line_phrase: Vec::new(),
-            section_spans: Vec::new(),
         }
     }
 }
@@ -511,7 +514,7 @@ impl Page {
                 role: s.role,
             })
             .collect();
-        let chords = song_chords(&piece.page, meter);
+        let chords = song_chords(&piece.chords, meter);
         let (slides, durations) = score_gestures(&piece.score, &players, meter);
         let beats: Vec<Beat> = (piece.beats.iter())
             .filter_map(|b| {
@@ -564,11 +567,6 @@ impl Page {
             )
         } else {
             (Vec::new(), vec![None; line_count])
-        };
-        let section_spans = if has_versions {
-            scan_section_spans(&chars, &read, &lits, &line_phrase)
-        } else {
-            Vec::new()
         };
         let phrase_widest = phrases
             .iter()
@@ -641,7 +639,6 @@ impl Page {
             knocks,
             phrases,
             line_phrase,
-            section_spans,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {
@@ -735,7 +732,7 @@ fn depth_at(read: &Read, p: Pos) -> u16 {
 
 /// The song's meter from its `(song ... (meter q) ...)` form: fraction of a
 /// 4/4 whole bar kept per musical bar (1.0 when unspecified).
-fn song_meter(text: &str) -> f64 {
+pub(crate) fn song_meter(text: &str) -> f64 {
     let Ok(nodes) = compose::vau::read::read("page", text) else {
         return 1.0;
     };
@@ -1003,7 +1000,8 @@ fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit]) -> Vec<Line> {
 /// When each line is written: a bar before it first sounds (the opening
 /// as the song begins); a line that never sounds with the next one that
 /// does. Lines written at one bar are written one after another, fast
-/// enough to be done when they sound.
+/// enough to be done when they sound; those that sound before the rest could
+/// be (a song's first) come before it.
 fn schedule(lines: &mut [Line]) {
     let mut at = vec![0.0; lines.len()];
     let mut next = None;
@@ -1028,7 +1026,11 @@ fn schedule(lines: &mut [Line]) {
         let span = sounds.map_or(OPENING, |s| s - when).clamp(0.5, OPENING);
         let pace = (letters as f64 / span).max(PACE);
         let mut done = 0usize;
-        for line in batch {
+        let (at_once, rest): (Vec<_>, Vec<_>) = batch
+            .iter_mut()
+            .partition(|l| l.first.is_some_and(|f| f < when + span));
+        for line in at_once.into_iter().chain(rest) {
+            line.laid = when;
             line.written = when + done as f64 / pace;
             line.pace = pace;
             done += line.chars.len() - line.indent;
@@ -1199,14 +1201,12 @@ pub(crate) fn compute_knocks(
 }
 
 /// Sounding chords from `vau`'s own symbolic ground, converted to real bars.
-pub(crate) fn song_chords(text: &str, meter: f64) -> Vec<(f64, String)> {
-    let Ok(facts) = compose::vau::facts::facts("page", text, compose::vau::shelf) else {
-        return Vec::new();
-    };
-    let mut raw: Vec<(f64, String)> = facts
-        .sections
+pub(crate) fn song_chords(
+    chords: &[compose::vau::ground::Chord],
+    meter: f64,
+) -> Vec<(f64, String)> {
+    let mut raw: Vec<(f64, String)> = chords
         .iter()
-        .flat_map(|s| s.chords.iter())
         .map(|c| (c.at.to_f64() / meter, format_chord(*c)))
         .filter(|(_, name)| !name.is_empty())
         .collect();
@@ -1272,7 +1272,6 @@ fn score_gestures(
     meter: f64,
 ) -> (Vec<Slide>, Vec<Vec<(f64, f32)>>) {
     use compose::pattern::score::{Part, Voiced};
-    use synth::instruments::node::Eights;
     use synth::instruments::node::band::Band;
     let slots = crate::meter::slots_for(score, players);
     let mut slides = Vec::new();
@@ -1333,13 +1332,11 @@ fn score_gestures(
                         d.push((at.to_f64() / meter, (len.to_f64() / meter) as f32));
                     }
                 }
-                let any = voice.any();
-                let glides = (any.downcast_ref::<Voiced<Band>>())
-                    .map(|b| &b.notes)
-                    .or_else(|| any.downcast_ref::<Voiced<Eights>>().map(|b| &b.notes));
-                for n in glides.into_iter().flatten() {
-                    if let Some(glide) = n.v.glide {
-                        push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
+                if let Some(band) = voice.any().downcast_ref::<Voiced<Band>>() {
+                    for n in &band.notes {
+                        if let Some(glide) = n.v.glide {
+                            push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
+                        }
                     }
                 }
             }
@@ -2117,6 +2114,10 @@ fn build_phrases(
         });
     }
 
+    for phrase in &mut phrases {
+        carry_lits(phrase);
+    }
+
     // 4. Resolve `by_site`, compute rewrite timings (with rule-first stagger), and precompute diffs.
     let bar_secs = (240.0 * meter / bpm.max(1.0)).max(0.01);
     let lead = (1.2 / bar_secs).clamp(0.45, 0.90);
@@ -2198,15 +2199,7 @@ fn build_phrases(
                 (s.max(0.0), e.max(s).min(from))
             };
             // Diff against the last version strictly before this timestamp (handles same-bar chains).
-            let mut prev_i = vi - 1;
-            while prev_i > 0
-                && phrase
-                    .versions
-                    .get(prev_i)
-                    .is_some_and(|v| (v.from - from).abs() < 1e-6)
-            {
-                prev_i -= 1;
-            }
+            let prev_i = phrase.before(vi);
             let diff = match (phrase.versions.get(prev_i), phrase.versions.get(vi)) {
                 (Some(prev_v), Some(cur_v)) => Some(diff_versions(
                     &prev_v.rows,
@@ -2226,6 +2219,102 @@ fn build_phrases(
     }
 
     (phrases, line_phrase)
+}
+
+/// Every expression of `rows`: what it says (its line ends as spaces), and
+/// from where to where, in the order they open.
+fn expressions(rows: &[Vec<char>]) -> Vec<(String, Pos, Pos)> {
+    let read = Read::of(rows);
+    let mut out = Vec::new();
+    for (l, row) in rows.iter().enumerate() {
+        for c in 0..row.len() {
+            let start = Pos {
+                line: l as u32,
+                col: c as u32,
+            };
+            if read.class(start) != Some(Class::Open) {
+                continue;
+            }
+            let Some(end) = read.end(start) else {
+                continue;
+            };
+            let mut said = String::new();
+            for k in start.line..=end.line {
+                let Some(row) = rows.get(k as usize) else {
+                    continue;
+                };
+                let from = if k == start.line {
+                    start.col as usize
+                } else {
+                    0
+                };
+                let to = match k == end.line {
+                    true => (end.col as usize + 1).min(row.len()),
+                    false => row.len(),
+                };
+                said.extend(row.get(from..to).unwrap_or_default());
+                said.push(' ');
+            }
+            let said: Vec<&str> = said.split_whitespace().collect();
+            out.push((said.join(" "), start, end));
+        }
+    }
+    out
+}
+
+/// What a rewriting leaves as it was goes on sounding from where it was first
+/// written: it is lit where the same expression stands in the version now in
+/// force (the k-th of those that say the same as the k-th).
+fn carry_lits(phrase: &mut Phrase) {
+    for v in 1..phrase.versions.len() {
+        let before = phrase.before(v);
+        let (Some(old), Some(new)) = (phrase.versions.get(before), phrase.versions.get(v)) else {
+            continue;
+        };
+        let still = |l: &&Lit| l.to > new.from + 1e-6;
+        if !old.lits.iter().any(|l| still(&l)) {
+            continue;
+        }
+        let (was, now) = (expressions(&old.rows), expressions(&new.rows));
+        let read = Read::of(&new.rows);
+        let mut carried = Vec::new();
+        for l in old.lits.iter().filter(still) {
+            let Some(at) = was.iter().position(|e| e.1 == l.start) else {
+                continue;
+            };
+            let Some((said, ..)) = was.get(at) else {
+                continue;
+            };
+            let nth = was.iter().take(at).filter(|e| e.0 == *said).count();
+            let same: Vec<_> = now.iter().filter(|e| e.0 == *said).collect();
+            let Some((_, start, end)) = same.get(nth).or(same.last()) else {
+                continue;
+            };
+            let own =
+                |o: &Lit| (o.start, o.ink) == (*start, l.ink) && o.from < l.to && l.from < o.to;
+            if !new.lits.iter().any(own) {
+                carried.push(Lit {
+                    from: l.from.max(new.from),
+                    to: l.to,
+                    start: *start,
+                    end: *end,
+                    depth: depth_at(&read, *start),
+                    ink: l.ink,
+                });
+            }
+        }
+        if carried.is_empty() {
+            continue;
+        }
+        if let Some(new) = phrase.versions.get_mut(v) {
+            new.lits.extend(carried);
+            new.lits.sort_by(|a, b| a.from.total_cmp(&b.from));
+            for s in &mut new.steps {
+                let around = new.lits.iter().filter(|l| l.holds(s.pos()));
+                s.depth = around.map(|l| l.depth).max();
+            }
+        }
+    }
 }
 
 /// Classifies a living phrase's musical role for tight-window pinning priority.
@@ -2261,55 +2350,6 @@ fn classify_phrase_role(name: &str, versions: &[PhraseVersion]) -> PhraseRole {
     } else {
         PhraseRole::Other
     }
-}
-
-/// Scans inline `(section ...)` forms in the song body (outside `(phrase ...)`),
-/// pairing each with its `[from, to)` bar span from `page_lits`.
-fn scan_section_spans(
-    chars: &[Vec<char>],
-    read: &Read,
-    page_lits: &[Lit],
-    line_phrase: &[Option<u32>],
-) -> Vec<SectionSpan> {
-    let mut spans = Vec::new();
-    for (l, row) in chars.iter().enumerate() {
-        if line_phrase.get(l).copied().flatten().is_some() {
-            continue;
-        }
-        for (c, _) in row.iter().enumerate() {
-            let open = Pos {
-                line: l as u32,
-                col: c as u32,
-            };
-            if read.class(open) != Some(Class::Open) {
-                continue;
-            }
-            if word_at(chars, open.line, open.col + 1) != Some("section") {
-                continue;
-            }
-            let Some(close) = read.end(open) else {
-                continue;
-            };
-            let mut from = f64::INFINITY;
-            let mut to = f64::NEG_INFINITY;
-            for lit in page_lits {
-                if lit.start >= open && lit.end <= close {
-                    from = from.min(lit.from);
-                    to = to.max(lit.to);
-                }
-            }
-            if from.is_finite() && to > from {
-                spans.push(SectionSpan {
-                    start_line: open.line,
-                    end_line: close.line,
-                    from,
-                    to,
-                });
-            }
-        }
-    }
-    spans.sort_by(|a, b| a.from.total_cmp(&b.from));
-    spans
 }
 
 /// Tokenizes rendered phrase rows into s-expression tokens: `(`, `)`, quoted

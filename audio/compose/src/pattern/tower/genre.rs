@@ -506,8 +506,6 @@ pub enum Sound {
     Kit(node::KitPreset),
     Reel(node::KitPreset, super::tape::ChopSpec),
     Tone(node::BandPreset),
-    /// The 808 as a bass.
-    Eight(node::EightPreset),
     Guitar(&'static node::GuitarPreset),
     Wub(&'static node::WobblePreset),
     Formant(&'static node::WobblePreset, &'static Vowel),
