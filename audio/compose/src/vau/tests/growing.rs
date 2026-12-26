@@ -736,7 +736,13 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
 
 // A rate can change the score even in a rest. Look only at the beats
 // changed by this omission, not the entire span of a list of rates.
-fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Song) -> bool {
+fn sway_over_a_note(
+    p: &Piece,
+    k: usize,
+    role: &str,
+    written: &play::Song,
+    other: &play::Song,
+) -> bool {
     use crate::pattern::score::{Out, Part};
 
     let from = p.versions[k].from;
@@ -750,7 +756,7 @@ fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Son
             .iter()
             .filter_map(|e| {
                 if let What::Sway { period, depth } = e.what
-                    && e.part.as_deref() == Some("wub")
+                    && e.part.as_deref() == Some(role)
                     && (from..until).contains(&e.at.to_f64())
                 {
                     Some(((e.at, e.len), (period, depth)))
@@ -766,7 +772,7 @@ fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Son
         let end = at.plus(len).unwrap();
         p.score.parts().iter().any(|(name, part)| {
             let Part::Wobble(w) = part else { return false };
-            if *name != "wub" { return false; }
+            if *name != role { return false; }
             w.notes.iter().any(|n| {
                 let a = at.max(n.at);
                 let b = end.min(n.at.plus(n.len).unwrap());
@@ -870,7 +876,24 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
             let written = original
                 .whole
                 .get_or_init(|| song("page", &p.page, shelf).unwrap());
-            if !sway_over_a_note(p, k, written, &other) {
+            let wub = sway_over_a_note(p, k, "wub", written, &other);
+            let growl = sway_over_a_note(p, k, "growl", written, &other);
+            eprintln!(
+                "MOUTH {} {} {} {} {} {}",
+                p.page
+                    .split_once("(style ")
+                    .unwrap()
+                    .1
+                    .split_once(')')
+                    .unwrap()
+                    .0,
+                p.number,
+                k,
+                wub,
+                growl,
+                at()
+            );
+            if !wub && !growl {
                 // Diagnostic first: a change can also affect the next swing.
                 eprintln!("{}: {} changes sway under no wub note", p.number, at());
             }
@@ -1807,7 +1830,7 @@ fn a_wobble_can_change_in_a_rest_or_under_one_held_note() {
         marked.iter_mut().for_each(mark);
         let other = read_through(&p, &marked, Some(0), None).unwrap();
         assert_ne!(p.score.parts(), play::score(&other).unwrap().0.parts());
-        assert_eq!(sway_over_a_note(&p, 0, &written, &other), heard);
+        assert_eq!(sway_over_a_note(&p, 0, "wub", &written, &other), heard);
     }
 }
 
@@ -2006,9 +2029,8 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
-                "riddim" | "void" | "doom" | "deathcore" | "melodeath" => {
-                    journey(&p, "theme", "lead")
-                }
+                "riddim" | "brostep" | "deep" | "tearout" | "colorbass" | "void" | "doom"
+                | "deathcore" | "melodeath" => journey(&p, "theme", "lead"),
                 _ => None,
             },
             matches!(
@@ -2017,7 +2039,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             )
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            (style == "riddim" || genre == "thall")
+            (genre == "dubstep" || genre == "thall")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -2053,9 +2075,11 @@ macro_rules! converted {
 }
 
 converted! {
-    raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
-    atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
-    depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
+    tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
+    deep: ("dubstep", "deep", "riff", "sub"),
+    colorbass: ("dubstep", "colorbass", "way", "held"),
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
