@@ -1394,7 +1394,10 @@ fn ridden(plan: &Plan, hushes: &[Span], shut: f32, of: &[(f32, f32)]) -> Result<
 fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Desk, Refused> {
     let mut d = plain_desk();
     (d.space.decay, d.space.size) = song.hall;
-    d.space.echo = (45.0 / f64::from(song.bpm)) as f32;
+    // (Three quarters of a beat; under 23 a minute, where the engine has no
+    // echo so long, half of that.)
+    let echo = 45.0 / f64::from(song.bpm);
+    d.space.echo = if echo > 2.0 { echo / 2.0 } else { echo } as f32;
     d.master.glue_db = -13.0;
     d.master.ratio = 2.2;
     (d.master.makeup_db, d.master.drive) = song.press;
