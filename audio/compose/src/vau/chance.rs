@@ -138,6 +138,8 @@ pub fn infinity(n: u64) -> i64 {
 /// How far a choice is at least, in sixteenths of its range (round the ring),
 /// from where it was a song ago.
 const APART: u64 = 3;
+/// Scratch: the dice as they were.
+pub static OLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What choice `which` comes to in song `number`, 0..1: songs are dealt in
 /// hands of sixteen, and in each hand every choice goes through the sixteenths
@@ -151,7 +153,11 @@ const APART: u64 = 3;
 pub fn share(which: u64, number: u64) -> f64 {
     let (hand, k) = (number / 16, number % 16);
     let deal = seed::mix(which, seed::mix(0x5EED, hand));
-    let place = order(deal).get(k as usize).copied().unwrap_or(0);
+    let step = [5, 7, 9, 11].get((deal & 3) as usize).copied().unwrap_or(7);
+    let place = match OLD.load(std::sync::atomic::Ordering::Relaxed) {
+        true => (k * step + (deal >> 2)) % 16,
+        false => order(deal).get(k as usize).copied().unwrap_or(0),
+    };
     (place as f64 + dice(deal, k)) / 16.0
 }
 

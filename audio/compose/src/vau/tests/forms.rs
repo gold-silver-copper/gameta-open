@@ -114,3 +114,49 @@ fn a_style_of_three_forms_is_caught_and_the_list_only_gets_shorter() {
         assert!(written, "{genre} has no {style}");
     }
 }
+
+/// Scratch: the law's figures by the old dice or the new, in the law's own
+/// forty songs and in four forties further on, and in forty forced ones.
+fn counted(genre: &'static str, old: bool) {
+    super::super::chance::OLD.store(old, std::sync::atomic::Ordering::Relaxed);
+    let which = if old { "OLD" } else { "NEW" };
+    let form = |page: &str| -> String {
+        let all = scenes(page);
+        all.iter().map(|s| format!("{} {}", s.role, s.bars)).collect::<Vec<_>>().join(", ")
+    };
+    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut lost = 0;
+    for n in 94_000..95_600 {
+        if n >= 94_100 && by.values().all(|v| v.len() >= 200) {
+            break;
+        }
+        let Some(said) = style(genre, n) else { lost += 1; continue };
+        let of = by.entry(said).or_default();
+        if of.len() < 200 {
+            of.push(form(&page(genre, n).unwrap()));
+        }
+    }
+    for (style, all) in &by {
+        let runs: Vec<String> = all.chunks_exact(40).map(|c| {
+            let (a, b) = different(c);
+            format!("{a}/{b}")
+        }).collect();
+        let forced: Vec<String> = (93_040..93_080)
+            .filter_map(|n| super::super::styled(genre, style, n).ok())
+            .map(|p| form(&p.page))
+            .collect();
+        let f = different(&forced);
+        println!("COUNT {which} {genre}|{style}|{}|forced {}/{} of {}|lost {lost}", runs.join(" "), f.0, f.1, forced.len());
+    }
+    panic!("shown");
+}
+
+macro_rules! counts {
+    ($($name:ident $k:literal $old:literal;)*) => { $(#[test] fn $name() { counted(GENRES[$k], $old); })* };
+}
+counts! {
+    count_o0 0 true; count_o1 1 true; count_o2 2 true; count_o3 3 true;
+    count_o4 4 true; count_o5 5 true; count_o6 6 true; count_o7 7 true;
+    count_n0 0 false; count_n1 1 false; count_n2 2 false; count_n3 3 false;
+    count_n4 4 false; count_n5 5 false; count_n6 6 false; count_n7 7 false;
+}
