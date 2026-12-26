@@ -17,6 +17,7 @@ fn main() {
                 Ok(p) => p,
                 Err(e) => {
                     println!("==== {style} {n} REFUSED {e}");
+                    println!("{}", vau::page_as("thall", style, n).unwrap_or_default());
                     continue;
                 }
             };
