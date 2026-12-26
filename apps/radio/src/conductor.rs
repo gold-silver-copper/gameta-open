@@ -26,6 +26,10 @@ const TAIL: f64 = 2.5;
 /// whoever asks for another does not wait for this one.
 const PRESSING: u64 = 3;
 const PATIENCE: Duration = Duration::from_millis(500);
+/// Where the output keeps sound ahead, the writer shares its thread: with less
+/// than this handed over it takes no turn, and looks again this soon.
+const ENOUGH: Duration = Duration::from_millis(250);
+const SOON: Duration = Duration::from_millis(4);
 /// Seconds of a song before the next one is written, unless it is asked for:
 /// in a browser that holds the picture up, and not just as a song comes in.
 const BREATH: u64 = if cfg!(target_family = "wasm") { 2 } else { 0 };
@@ -135,6 +139,10 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             // Give it a turn between scoring and lowering. Native writers
             // block on their own channel and never block the conductor.
             const TURN: Duration = Duration::from_millis(16);
+            // (The sound comes first, whoever waits for a song.)
+            if timed.ahead.is_short(ENOUGH) {
+                return Some(SOON);
+            }
             let (job, began, plan) = if let Some(pending) = pending.take() {
                 pending
             } else {
@@ -817,6 +825,46 @@ mod tests {
         c.route.ask(Ask::Genre(Channel(true)));
         c.refresh();
         assert_eq!(c.writing.as_ref().unwrap().tune, 58500);
+    }
+
+    /// The writer shares the page's thread with the sound: however long its
+    /// turns are, what is handed over never runs out through them.
+    #[test]
+    fn a_slow_recorder_never_empties_what_is_handed_over() {
+        const TURNS: usize = 20;
+        // (Seconds handed over: now, and the least there ever was.)
+        let sound = Arc::new(std::sync::Mutex::new((0.35, 0.35)));
+        let wired = wired();
+        let ahead = wired.stats.ahead.clone();
+        let tell = move |left: f64| ahead.sounds_for(Some(Duration::from_secs_f64(left.max(0.0))));
+        tell(0.35);
+        let (eaten, told) = (sound.clone(), tell.clone());
+        let mut turns = 0;
+        let mut c = Conductor::staged(wired, Channel(false), 58000, Ok, move |_, _| {
+            let mut sound = eaten.lock().unwrap();
+            sound.0 -= 0.1;
+            sound.1 = f64::min(sound.0, sound.1);
+            told(sound.0);
+            turns += 1;
+            Ok(if turns < TURNS {
+                Turn::Pending
+            } else {
+                Turn::Whole(test_song(0.25))
+            })
+        })
+        .unwrap();
+        c.refresh();
+        let began = Instant::now();
+        while c.done.try_recv().is_err() {
+            assert!(began.elapsed() < Duration::from_secs(20), "never written");
+            let mut sound = sound.lock().unwrap();
+            sound.0 = f64::min(sound.0 + 0.03, 0.35);
+            tell(sound.0);
+            drop(sound);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let least = sound.lock().unwrap().1;
+        assert!(least > 0.1, "{least:.2} s left");
     }
 
     #[test]

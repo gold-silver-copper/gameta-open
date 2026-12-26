@@ -15,7 +15,7 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, SampleFormat, SizedSample, StreamConfig};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 /// Tries at opening a lost device again before going silent for good.
@@ -121,6 +121,23 @@ pub struct Ahead {
     pub gain: AtomicU32,
     /// Told by the source each time it is called: the frames it has ready.
     pub stock: AtomicU64,
+    /// Told by the output: when all it handed over has sounded (none: it stands
+    /// still, or nothing has yet).
+    ends: Mutex<Option<web_time::Instant>>,
+}
+
+impl Ahead {
+    /// The output has handed over sound for so long from now on.
+    pub fn sounds_for(&self, left: Option<Duration>) {
+        let ends = left.map(|left| web_time::Instant::now() + left);
+        *self.ends.lock().unwrap_or_else(PoisonError::into_inner) = ends;
+    }
+
+    /// Whether something sounds, and less than `than` of it is handed over.
+    pub fn is_short(&self, than: Duration) -> bool {
+        let ends = *self.ends.lock().unwrap_or_else(PoisonError::into_inner);
+        ends.is_some_and(|ends| ends.saturating_duration_since(web_time::Instant::now()) < than)
+    }
 }
 
 pub(crate) type Source = Box<dyn FnMut(&mut [f32]) -> bool + Send>;

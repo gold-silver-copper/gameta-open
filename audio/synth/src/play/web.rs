@@ -138,6 +138,7 @@ impl Playing {
     fn turn(&mut self) -> Result<(), JsValue> {
         let now = self.context.current_time();
         if self.pauses(now)? {
+            self.ahead.sounds_for(None);
             return Ok(());
         }
         // (A browser lets a page sound only once its visitor has touched it, and
@@ -197,6 +198,8 @@ impl Playing {
             let nanos = (left.max(0.0) * 1e9) as u64;
             self.shared.latency.store(nanos.max(1), Ordering::Relaxed);
         }
+        let left = self.until.map(|until| (until - now).max(0.0));
+        self.ahead.sounds_for(left.map(Duration::from_secs_f64));
         Ok(())
     }
 
