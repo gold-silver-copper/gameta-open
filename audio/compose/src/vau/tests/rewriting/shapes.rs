@@ -280,8 +280,7 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
                 continue;
             }
             done.push(key);
-            let render = |set: &str, shape: &str| -> Vec<f32> {
-                let tune = "(tune (1 1) (3 1) (5 2) (4 4))";
+            let played = |tune: &str, set: &str, shape: &str| -> Vec<f32> {
                 let line = match shape {
                     "" => tune.to_owned(),
                     _ => format!("(shaped {} {shape} {tune})", k.word),
@@ -291,6 +290,8 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
                     .unwrap_or_else(|e| panic!("{name} {}: {e}", k.word));
                 measure::render(&p.score, 0.5).unwrap_or_else(|e| panic!("{name} {}: {e}", k.word))
             };
+            let render =
+                |set: &str, shape: &str| played("(tune (1 1) (3 1) (5 2) (4 4))", set, shape);
             let plain = render("", "");
             let ends = [k.least, k.hi].map(|x| render(&format!("({} {x})", k.word), ""));
             let (lo, hi) = (k.least, k.hi);
@@ -315,6 +316,13 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
                     let x = lo + (hi - lo) * third / 3.0;
                     heard = apart(&render(&format!("({} {x})", k.word), ""));
                 }
+            }
+            // (Or it is heard only on the way from a note to one joined to it.)
+            if heard < 0.02 {
+                let line = "(tune (1 2) (5 2 joined) (3 4 joined))";
+                let ends = [lo, hi].map(|x| played(line, &format!("({} {x})", k.word), ""));
+                let off: Vec<f32> = ends[0].iter().zip(&ends[1]).map(|(a, b)| a - b).collect();
+                heard = loud(&off) / loud(&ends[0]).max(1e-9);
             }
             if heard < 0.02 {
                 wrong.push(format!("{name}: {} does nothing ({heard:.4})", k.word));
