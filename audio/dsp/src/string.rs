@@ -415,14 +415,23 @@ impl KsString {
     /// picks are the same). [`KsString::pick`] is the same stroke as a
     /// soundboard gives it to the air: level all the way up.
     pub fn pulse(&mut self, amp: f32, position: f32, hardness: f32) {
-        self.let_go(amp, position, hardness, dragged(crate::unit(hardness)));
+        self.let_go(amp, position, hardness, 0.0, dragged(crate::unit(hardness)));
     }
 
-    /// [`KsString::pulse`] by a pick that has lain on the string first
-    /// ([`KsString::brush`]): what it left of the old wave rings on under
-    /// the new one.
-    pub fn release(&mut self, amp: f32, position: f32, hardness: f32) {
-        self.let_go(amp, position, hardness, 1.0);
+    /// [`KsString::pulse`] by a plectrum with a tip of its own: the string
+    /// slides off it in a time, 60 us off a hard tip, twice that for every
+    /// 0.35 of hardness less, and what is quicker than that is rounded off
+    /// the wave (12 dB an octave from some 1.3 kHz for a middling pick).
+    /// `lain`: the pick has lain on the string first ([`KsString::brush`]),
+    /// so what it left of the old wave rings on under the new one.
+    /// (The times are fitted. At 2 to 4 kHz a string let go at once has 14
+    /// dB less than the whole; low mutes of three players' electrics, on
+    /// the direct signal, 38 to 51; a mixed bag of playing 15 to 50.)
+    pub fn plectrum(&mut self, amp: f32, position: f32, hardness: f32, lain: bool) {
+        let hard = crate::unit(hardness);
+        let slip = 60e-6 * 2f32.powf((1.0 - hard) / 0.35);
+        let keep = if lain { 1.0 } else { dragged(hard) };
+        self.let_go(amp, position, hardness, slip, keep);
     }
 
     /// One sample of a pick lying on the ringing string at `position`,
@@ -446,7 +455,7 @@ impl KsString {
         self.ring.put(out, b + given);
     }
 
-    fn let_go(&mut self, amp: f32, position: f32, hardness: f32, keep: f32) {
+    fn let_go(&mut self, amp: f32, position: f32, hardness: f32, slip: f32, keep: f32) {
         let hardness = crate::unit(hardness);
         let position = if position.is_finite() {
             position.clamp(0.02, 0.5)
@@ -463,15 +472,21 @@ impl KsString {
                 -position / (1.0 - position)
             }
         };
-        // Once round first, so the rounding has no seam where the loop
-        // closes.
-        let mut lp = 0.0;
-        for i in 0..len {
-            lp += soft * (shape(i) - lp);
+        // (No slip: let go at once, both poles wide open.)
+        let slide = if slip > 0.0 { 1.0 - (-1.0 / (slip * self.rate)).exp() } else { 1.0 };
+        // Once round first (and again for a short string under a slow
+        // pick), so the rounding has no seam where the loop closes.
+        let (mut lp, mut a, mut b) = (0.0, 0.0, 0.0);
+        for i in 0..if slip > 0.0 { 3 * len } else { len } {
+            lp += soft * (shape(i % len) - lp);
+            a += slide * (lp - a);
+            b += slide * (a - b);
         }
         self.excite(amp, keep, move |i, noise| {
             lp += soft * (shape(i) + scrape * noise.sample() - lp);
-            lp
+            a += slide * (lp - a);
+            b += slide * (a - b);
+            b
         });
     }
 

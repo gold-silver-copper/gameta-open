@@ -82,7 +82,7 @@ pub const GUITAR: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 60.0,
         bright: 0.55,
-        ring: 3.0,
+        ring: 8.0,
         palm: 0.2,
         mute: 1100.0,
         pickup: true,
@@ -102,7 +102,7 @@ pub const THALL: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 105.0,
         bright: 0.9,
-        ring: 3.5,
+        ring: 9.0,
         palm: 0.22,
         mute: 1500.0,
         pickup: true,
@@ -120,7 +120,7 @@ pub const EIGHT_STRING: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 65.0,
         bright: 0.55,
-        ring: 3.5,
+        ring: 9.0,
         palm: 0.22,
         double: 4.0,
         late: 0.003,
@@ -142,7 +142,7 @@ pub const BARITONE: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 85.0,
         bright: 0.8,
-        ring: 3.5,
+        ring: 9.0,
         palm: 0.22,
         mute: 600.0,
         pickup: true,
@@ -162,7 +162,7 @@ pub const DJENT: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 80.0,
         bright: 0.85,
-        ring: 3.0,
+        ring: 8.0,
         palm: 0.22,
         mute: 800.0,
         pickup: true,
@@ -180,7 +180,7 @@ pub const SLUDGE: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 95.0,
         bright: 0.6,
-        ring: 4.5,
+        ring: 11.0,
         palm: 0.22,
         mute: 350.0,
         pickup: true,
@@ -197,7 +197,7 @@ pub const SCOOPED: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 90.0,
         bright: 0.85,
-        ring: 3.0,
+        ring: 8.0,
         palm: 0.2,
         mute: 600.0,
         pickup: true,
@@ -213,7 +213,7 @@ pub const LEAD: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 75.0,
         bright: 0.72,
-        ring: 6.0,
+        ring: 10.0,
         vibrato: (5.5, 0.35),
         glide: 0.05,
         pickup: true,
@@ -232,7 +232,7 @@ pub const PICKED_LEAD: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 75.0,
         bright: 0.85,
-        ring: 6.0,
+        ring: 10.0,
         pickup: true,
         vibrato: (5.5, 0.35),
         glide: 0.05,
@@ -251,7 +251,7 @@ pub const LEAD_GUITAR: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 75.0,
         bright: 0.8,
-        ring: 6.0,
+        ring: 10.0,
         pickup: true,
         vibrato: (5.5, 0.25),
         glide: 0.033,
@@ -602,7 +602,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
     // song.)
     s.keep_dry(r);
     s.wire(g.pair(), r.pair());
-    // (The rig's table: the amp's eight, then the cab's three.)
+    // (The rig's table: the amp's nine, then the cab's three.)
     let [
         gain,
         tight,
@@ -611,6 +611,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
         mid,
         treble,
         presence,
+        master,
         level,
         mic,
         cone,
@@ -623,6 +624,7 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
         (StereoRig::MID, mid),
         (StereoRig::TREBLE, treble),
         (StereoRig::PRESENCE, presence),
+        (StereoRig::MASTER, master),
         (StereoRig::MIC, mic),
         (StereoRig::CONE, cone),
     ];
