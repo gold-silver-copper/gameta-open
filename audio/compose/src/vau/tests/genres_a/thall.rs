@@ -795,3 +795,32 @@ fn melodeath_is_a_song_and_no_two_go_one_way() {
     hold("melodeath", it_is_a_song);
     go_their_own_ways("melodeath");
 }
+
+// (Scratch: how near its edge the law of the roots stands.)
+fn roots(style: &str) {
+    let mut all: Vec<(f64, u64)> = Vec::new();
+    for n in 94_000..94_120 {
+        let p = styled("thall", style, n).unwrap();
+        let (on, of) = on_its_chords(&p);
+        all.push((on as f64 / of.max(1) as f64, n));
+    }
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    println!("ROOTS {style} lowest {:?} median {:?}", &all[..8], all[60]);
+    panic!("printed");
+}
+#[test]
+fn roots_void() {
+    roots("void");
+}
+#[test]
+fn roots_doom() {
+    roots("doom");
+}
+#[test]
+fn roots_deathcore() {
+    roots("deathcore");
+}
+#[test]
+fn roots_melodeath() {
+    roots("melodeath");
+}
