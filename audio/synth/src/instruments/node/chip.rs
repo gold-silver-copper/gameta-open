@@ -207,12 +207,14 @@ impl Family for Chip {
 }
 
 /// A console channel.
+#[derive(Debug)]
 enum Console {
     Pulse(ChipPulse),
     Triangle(ChipBass),
 }
 
 /// One console channel, as a player.
+#[derive(Debug)]
 pub struct ChipPlayer {
     voice: Console,
     tilt: Tilt,
@@ -415,6 +417,7 @@ impl Family for ChipDrums {
 }
 
 /// The console's noise channel, struck.
+#[derive(Debug)]
 pub struct DrumsPlayer {
     kit: ChipKit,
     /// The burst's group, and every group's level (a factor) and tuning

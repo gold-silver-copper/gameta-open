@@ -384,6 +384,7 @@ pub fn kick_pump(k: NodeRef<Kit>) -> Pump<Kit> {
 }
 
 /// A kit's strips, one a group (each with one owner).
+#[derive(Debug)]
 pub struct Strips {
     pub kick: Strip,
     pub snare: Strip,
@@ -479,7 +480,7 @@ crate::song::kind!(Kit {
 /// engine frame the note started on, before the engine's first frame where
 /// it was joined late: signed), the frames between strokes, and which stroke
 /// comes next.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Roll {
     occ: Occurrence,
     hit: Hit,
@@ -552,6 +553,7 @@ impl Roll {
 
 const MOST_HELD: usize = 16;
 
+#[derive(Debug)]
 struct KitNode {
     kit: storm::Kit,
     template: storm::Kit,
@@ -603,6 +605,10 @@ fn ratio(semitones: f32) -> f32 {
 }
 
 impl Node for KitNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.kit.restore(&self.template);
         self.rolls.clear();

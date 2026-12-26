@@ -105,6 +105,7 @@ impl Listed for Harpsichord {
 }
 
 /// The node of a harpsichord.
+#[derive(Debug)]
 pub struct HarpsichordNode {
     it: dsp::Harpsichord,
     made: dsp::Harpsichord,
@@ -136,6 +137,10 @@ fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
 }
 
 impl Node for HarpsichordNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.it.restore(&self.made);
         (self.silent, self.settled) = (0, true);

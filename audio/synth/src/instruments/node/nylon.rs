@@ -153,6 +153,7 @@ impl Listed for Nylon {
 }
 
 /// The node of a nylon guitar.
+#[derive(Debug)]
 pub struct Nylons {
     guitar: dsp::Plucked,
     made: dsp::Plucked,
@@ -200,6 +201,10 @@ fn express(guitar: &mut dsp::Plucked, cx: &Run<'_>, owner: Option<u64>, at: usiz
 }
 
 impl Node for Nylons {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.guitar.restore(&self.made);
         (self.silent, self.settled) = (0, true);

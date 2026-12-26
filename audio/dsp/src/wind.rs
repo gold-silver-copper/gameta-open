@@ -359,7 +359,7 @@ pub enum Breath {
 }
 
 /// What the instrument shares across all its players.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Shop {
     expression: tube::Expression,
     rate: f32,
@@ -393,7 +393,7 @@ struct Shop {
 }
 
 /// The tube as it is fingered for a note.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Tube {
     /// Samples from the mouth to the vent and from the vent to the open
     /// hole (whole), and what is left of the way back (a fraction more
@@ -423,7 +423,7 @@ struct Tube {
 }
 
 /// One player: a mouth and a tube.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Player {
     /// The wave on its way down from the mouth to the vent and from the
     /// vent to the holes, and on its way back up.
@@ -754,7 +754,7 @@ impl Player {
 
 /// A woodwind: players, each with a mouth on a tube of its own. Mono;
 /// nothing allocates after [`Wind::new`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Wind {
     patch: Patch,
     shop: Shop,

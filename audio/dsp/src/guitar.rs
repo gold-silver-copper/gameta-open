@@ -425,7 +425,7 @@ pub enum Touch {
 }
 
 /// How the picking hand sets a string going.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Way {
     Down,
     Up,
@@ -449,7 +449,7 @@ impl Touch {
 }
 
 /// A string on its way from one pitch to another ([`Touch::Bend`]).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Glide {
     from: f32,
     /// Samples it takes, and those left.
@@ -523,7 +523,7 @@ impl Pick {
 }
 
 /// One string of one take.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Slot {
     ks: KsString,
     take: usize,
@@ -872,7 +872,7 @@ fn stiffness(reference: f32, open: f32, stopped: f32) -> f32 {
 
 /// A guitar: a bank of strings a take, each note its occurrence's.
 /// Allocates only in [`Guitar::for_node`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Guitar {
     rate: f32,
     patch: Patch,

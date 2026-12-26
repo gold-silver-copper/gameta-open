@@ -401,7 +401,7 @@ pub enum Press {
 }
 
 /// A pipe, as it is voiced for the note it has been given.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Voiced {
     stopped: bool,
     hz: f32,
@@ -443,7 +443,7 @@ struct Voiced {
 }
 
 /// One pipe of the pool.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Pipe {
     tube: Ring<f32>,
     jet: Ring<f32>,
@@ -823,7 +823,7 @@ const SLIDES: f32 = 0.03;
 
 /// A pipe organ with some stops drawn: pipes for ten notes at once, on
 /// one wind. Mono; nothing allocates after [`Organ::new`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Organ {
     registration: Registration,
     rate: f32,

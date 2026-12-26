@@ -219,6 +219,7 @@ impl Family for Tonewheels {
 /// side: they are the same), two sides out. The Hammond's tenth node value
 /// is its leslie's switch, its eleventh the automatic mode (0 the switch, 1
 /// fast once three keys have been held half a second).
+#[derive(Debug)]
 pub struct Shelled(Body);
 
 impl Room for Shelled {
@@ -240,6 +241,7 @@ impl Room for Shelled {
 }
 
 /// One note of one of them: its engine, in its own air.
+#[derive(Debug)]
 pub struct HandsPlayer {
     engine: Sounder,
     air: Air,

@@ -229,6 +229,7 @@ enum Gen {
 }
 
 /// One voice of a synth.
+#[derive(Debug)]
 pub struct SynthPlayer {
     rate: f32,
     layout: Layout,

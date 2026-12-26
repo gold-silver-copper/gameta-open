@@ -224,7 +224,7 @@ fn eased(s: f32) -> f32 {
 
 /// A value that moves: from where it is to each target in turn, each over
 /// its own time, as a hand moves (no jerk at either end).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Track {
     keys: Vec<(f64, f32, f64)>,
     next: usize,
@@ -278,7 +278,7 @@ impl Track {
 
 /// A slow wander round 0, about one unit wide: noise through two
 /// low-passes, as an arm's unsteadiness is.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Wander {
     noise: White,
     a: f32,
@@ -308,7 +308,7 @@ impl Wander {
 }
 
 /// A finger's place on a string through time.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Slot {
     at: Track,
     firm: Track,
@@ -316,7 +316,7 @@ struct Slot {
 
 /// A held note's vibrato: on which string and slot, from when to when, how
 /// wide (cents).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Rocked {
     string: usize,
     slot: usize,
@@ -326,7 +326,7 @@ struct Rocked {
 }
 
 /// The cellist, with the piece planned.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Cellist {
     cello: Cello,
     /// How fast this player's hand rocks a held note (a second).

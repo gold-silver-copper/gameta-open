@@ -468,7 +468,7 @@ impl Hammer {
 }
 
 /// A note: its strings, the hammer on them, its damper.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Key {
     strings: [KsString; STRINGS],
     /// How many strings it has, how much of the hammer each takes, how
@@ -582,7 +582,7 @@ impl Key {
 
 /// A concert grand piano ([`crate::piano`]). Stereo; allocates only in
 /// [`Piano::new`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Piano {
     rate: f32,
     keys: Vec<Key>,

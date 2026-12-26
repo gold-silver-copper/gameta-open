@@ -183,6 +183,7 @@ impl Listed for Choirs {
 }
 
 /// One persistent choir node backed by a single [`dsp::Singers`].
+#[derive(Debug)]
 pub struct ChoirsNode {
     singers: dsp::Singers,
     made: dsp::Singers,
@@ -236,6 +237,10 @@ fn led(cx: &Run<'_>, occ: Occurrence, at: usize) -> Led {
 }
 
 impl Node for ChoirsNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.singers.restore(&self.made);
         (self.silent, self.settled) = (0, true);

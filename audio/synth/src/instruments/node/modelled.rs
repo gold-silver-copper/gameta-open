@@ -394,6 +394,7 @@ struct Roll {
 
 /// One voice of a pool: what it sounds, as made, whose it is, and its
 /// note's level, tilt, bend (a ratio) and group (kept from its `Off`).
+#[derive(Debug)]
 struct Slot {
     voice: Sounding,
     made: Sounding,
@@ -467,6 +468,7 @@ fn note_value(cx: &Run<'_>, occ: Occurrence, i: u16, at: usize) -> f32 {
 }
 
 /// The node of the parts shape.
+#[derive(Debug)]
 pub struct Parts {
     model: Model,
     drums: Option<Drums>,
@@ -1104,6 +1106,10 @@ const HUSH_AFTER: f32 = 0.25;
 const MOST_PARTS: usize = 8;
 
 impl Node for Parts {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         for s in self.slots.iter_mut().chain(self.roll_slots.iter_mut()) {
             s.reset();

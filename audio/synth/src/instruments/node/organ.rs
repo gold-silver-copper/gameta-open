@@ -199,6 +199,7 @@ organ_kind!(PipePedal, ORGAN_PEDAL, 3, "The organ's pedal ([`ORGAN_PEDAL`]): thr
 });
 
 /// One persistent pipe organ node for any registration kind `K`.
+#[derive(Debug)]
 pub struct PipesNode<K> {
     organ: dsp::Organ,
     made: dsp::Organ,
@@ -236,7 +237,11 @@ fn shade<K>(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
     (pitch, level, timbre)
 }
 
-impl<K: Send + 'static> Node for PipesNode<K> {
+impl<K: Send + std::fmt::Debug + 'static> Node for PipesNode<K> {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.organ.restore(&self.made);
         self.stops = [1.0; MAX_STOPS];

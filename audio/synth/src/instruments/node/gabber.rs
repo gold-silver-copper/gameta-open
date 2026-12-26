@@ -274,6 +274,7 @@ struct Hit {
 
 /// One voice of a gabber kick: the hit sounding and the one falling away
 /// under it, and the node's values.
+#[derive(Debug)]
 pub struct Kick {
     rate: f32,
     preset: GabberPreset,

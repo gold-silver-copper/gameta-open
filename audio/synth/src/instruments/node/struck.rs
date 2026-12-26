@@ -204,6 +204,7 @@ impl Listed for Lutes {
 }
 
 /// One persistent lute node backed by a single [`dsp::Plucked`].
+#[derive(Debug)]
 pub struct LutesNode {
     lute: dsp::Plucked,
     made: dsp::Plucked,
@@ -248,6 +249,10 @@ fn express_lute(lute: &mut dsp::Plucked, cx: &Run<'_>, owner: Option<u64>, at: u
 }
 
 impl Node for LutesNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.lute.restore(&self.made);
         (self.silent, self.settled) = (0, true);
@@ -570,6 +575,7 @@ impl Listed for Bars {
 }
 
 /// One persistent bars-and-bells node backed by a single [`dsp::Struck`].
+#[derive(Debug)]
 pub struct BarsNode {
     /// Which of the words that not all have this one has: it holds water, it
     /// has a motor, a bow is drawn on it.
@@ -651,6 +657,10 @@ fn express_bars(
 }
 
 impl Node for BarsNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.struck.restore(&self.made);
         (self.silent, self.settled) = (0, true);

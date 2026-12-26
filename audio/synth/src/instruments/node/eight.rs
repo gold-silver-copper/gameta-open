@@ -274,6 +274,7 @@ const BUILT: [f32; 9] = [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
 const BRIGHTER: f32 = 1.5;
 
 /// The one player of an 808 bass.
+#[derive(Debug)]
 pub struct EightPlayer {
     bass: Bass808,
     own: Tone808,

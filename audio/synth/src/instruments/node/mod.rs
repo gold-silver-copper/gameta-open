@@ -334,6 +334,13 @@ pub(crate) fn steps<'a>(cx: &Run<'a>, mut each: impl FnMut(Step<'a>)) {
 /// is handed to the engine.
 pub(crate) struct Outs<const N: usize>([[f32; Q]; N]);
 
+/// (Its buffers are no state of anybody's.)
+impl<const N: usize> std::fmt::Debug for Outs<N> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Outs")
+    }
+}
+
 impl<const N: usize> Outs<N> {
     pub(crate) fn new() -> Outs<N> {
         Outs([[0.0; Q]; N])

@@ -63,7 +63,7 @@ const CHOKED: f32 = 0.03;
 ///
 /// Knobs (read at each hit): `tune` Hz, `punch` 0..1 (pitch drop depth),
 /// `decay` seconds (to -60 dB), `click` 0..1, `drive` 0..1.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Kick {
     rate: f32,
     phase: f32,
@@ -962,7 +962,7 @@ const METAL: [f32; 6] = [1.0, 1.483, 1.932, 2.546, 2.630, 3.897];
 /// Make one with [`Cymbal::hat`], [`Cymbal::crash`] or [`Cymbal::ride`];
 /// an open hat is a hat hit with `open` set, and [`Cymbal::choke`] stops it
 /// (the closing pedal, or a hand grabbing a crash).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Cymbal {
     rate: f32,
     phases: [f32; 6],

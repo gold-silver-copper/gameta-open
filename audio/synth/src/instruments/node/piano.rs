@@ -114,6 +114,7 @@ impl Listed for Grand {
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 
 /// The node of a grand.
+#[derive(Debug)]
 pub struct Grands {
     piano: Piano,
     made: Piano,
@@ -148,6 +149,10 @@ fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32) {
 }
 
 impl Node for Grands {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.piano.restore(&self.made);
         (self.silent, self.settled, self.stand) = (0, true, None);

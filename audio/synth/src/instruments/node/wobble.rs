@@ -134,6 +134,7 @@ crate::song::kind!(Wobble {
     playable: |w| w.pitch.is_finite() && (Patch::RANGE.0..=Patch::RANGE.1).contains(&w.pitch),
 });
 
+#[derive(Debug)]
 struct WobbleNode {
     wobble: dsp::Wobble,
     made: Patch,
@@ -148,7 +149,7 @@ struct WobbleNode {
 /// A note let go that still sounds: for each of its values (mouth, pitch,
 /// gain), whether it follows what is bound to the port, else the value it
 /// held at its `Off`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Released {
     follows: [bool; 3],
     held: [f32; 3],
@@ -191,6 +192,10 @@ impl WobbleNode {
 }
 
 impl Node for WobbleNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.wobble.reset();
         (self.owner, self.released) = (None, None);

@@ -237,6 +237,7 @@ struct Going {
 }
 
 /// One voice of a riser.
+#[derive(Debug)]
 pub struct Rising {
     rate: f32,
     preset: RiserPreset,

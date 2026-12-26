@@ -195,6 +195,7 @@ crate::song::kind!(Pad {
 
 /// One voice: its pad, the note that has it (none: free or let go), whether
 /// that note is held, and when it was struck or let go.
+#[derive(Debug)]
 struct Voice {
     pad: dsp::Pad,
     /// The level its note's velocity gave it, and (a note continuing it)
@@ -209,6 +210,7 @@ struct Voice {
     since: u64,
 }
 
+#[derive(Debug)]
 struct PadNode {
     voices: Vec<Voice>,
     setting: Setting,
@@ -297,6 +299,10 @@ fn take(voices: &[Voice]) -> (usize, bool) {
 }
 
 impl Node for PadNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.shaped = [1.0; 3];
         self.clock = 0;

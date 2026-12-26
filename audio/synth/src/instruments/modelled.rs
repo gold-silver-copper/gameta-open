@@ -204,7 +204,7 @@ impl Glue {
 /// the low end of the two sides together and presses both alike; the
 /// tape (a tanh that does not alias) rounds what is still over. It makes
 /// its room once and allocates nothing after.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Glued {
     glue: Glue,
     rate: f32,

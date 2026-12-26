@@ -8,6 +8,7 @@ pub const LEN: usize = 2048;
 const LEVELS: usize = 11;
 const LOWEST: f32 = 27.5;
 
+#[derive(Debug)]
 pub struct WaveSet {
     pub frames: usize,
     /// `levels[l]` holds every frame, `LEN` samples each.

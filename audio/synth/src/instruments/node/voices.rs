@@ -95,7 +95,7 @@ const fn scopes(ports: &[PortSpec]) -> (usize, usize) {
 }
 
 /// One voice of a family: plays one note at a time.
-pub trait Player: Send + 'static {
+pub trait Player: Debug + Send + 'static {
     type Hit: Copy + PartialEq + Debug + Send + Sync + 'static;
 
     /// Starts `hit` as hard as `vel` (0..1). Three things, kept apart:
@@ -144,7 +144,7 @@ pub trait Player: Send + 'static {
 
 /// What all of a family's voices sound through, summed: an instrument's
 /// body, a cabinet. `()` is none (its voices as they are).
-pub trait Room: Send + 'static {
+pub trait Room: Debug + Send + 'static {
     /// The family's node values, in port order: when they change, and again
     /// whenever the room is put back as made.
     fn set(&mut self, settings: &[f32]);
@@ -206,6 +206,7 @@ pub trait Family: Kind<Hit: Copy> + Clone + Debug + PartialEq {
 type HitOf<F> = <<F as Family>::Player as Player>::Hit;
 
 /// One voice: its player, as made, and who has it.
+#[derive(Debug)]
 struct Slot<P> {
     player: P,
     made: P,
@@ -241,6 +242,7 @@ impl<P: Player> Slot<P> {
 }
 
 /// The node of a family on the voices shape.
+#[derive(Debug)]
 pub struct Voices<F: Family> {
     slots: Vec<Slot<F::Player>>,
     /// Its room, as made, and how long its voices have been silent and it
@@ -548,6 +550,10 @@ impl<F: Family> Voices<F> {
 }
 
 impl<F: Family> Node for Voices<F> {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         for s in &mut self.slots {
             s.player.restore(&s.made);

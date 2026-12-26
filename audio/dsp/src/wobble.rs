@@ -345,7 +345,7 @@ const SEEDS: [u32; 2] = [0x5EED_0001, 0x5EED_0002];
 
 /// What both channels share for one sample: where every filter sits for
 /// the mouth, how far the phase is pushed, and how loud the vowel is.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Tuning {
     cutoff: f32,
     centres: [f32; 2],
@@ -356,7 +356,7 @@ struct Tuning {
 
 /// One channel's player: what speaks, the mouth's filter, the drive, the
 /// throat and the filter after it.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Chain {
     saws: [Phase; 3],
     carrier: Phase,
@@ -502,7 +502,7 @@ impl Chain {
 }
 
 /// The voice.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Wobble {
     rate: f32,
     patch: Patch,

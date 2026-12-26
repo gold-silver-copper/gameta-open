@@ -241,6 +241,7 @@ impl Family for Machine {
 }
 
 /// One voice of a drum machine: a stroke's one or two hits.
+#[derive(Debug)]
 pub struct MachinePlayer {
     rate: f32,
     seed: u32,

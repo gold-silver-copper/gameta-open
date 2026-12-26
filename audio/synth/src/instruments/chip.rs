@@ -261,6 +261,7 @@ impl Lfsr {
 /// The one note a pulse or a triangle channel sounds: gated for its
 /// length, its level ramped so it does not click, its pitch bent by
 /// the note's tag.
+#[derive(Debug)]
 struct Gate {
     note: f32,
     base: f32,
@@ -375,6 +376,7 @@ fn vel(loud: f32) -> f32 {
 /// audible delayed vibrato (±32 cents after 180 ms), held-note duty
 /// shift, continuous pitch bend, and built-in 60 Hz frame-rate chord
 /// arpeggio strokes.
+#[derive(Debug)]
 pub struct ChipPulse {
     gate: Gate,
     phase: Phase,
@@ -503,6 +505,7 @@ impl Default for ChipPulse {
 /// almost flat console on/off gate with anti-click ramps,
 /// plus an authentic triangle kick-drop stroke (`1`) that executes a
 /// fast pitch drop before settling into the bass note.
+#[derive(Debug)]
 pub struct ChipBass {
     gate: Gate,
     wave: StepTriangle,
@@ -593,7 +596,7 @@ impl Default for ChipBass {
 
 // ---------------------------------------------------------------- noise kit
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum NoiseShape {
     Band,
     High,
@@ -605,6 +608,7 @@ enum NoiseShape {
 /// and chokes the previous). Each change of the register's output is
 /// band-limited where it falls between two samples, so the short
 /// sequence's pitch has no false partials folded under it.
+#[derive(Debug)]
 struct NoiseVoice {
     rate: f32,
     on: bool,
@@ -750,6 +754,7 @@ impl NoiseVoice {
 /// shaped bursts (< 150 ms) of the console's shift register, the long
 /// sequence for drums, hats and the crash and the short metallic one for
 /// the ride and the china, with no hidden pitched oscillator. Every hit immediately replaces the previous burst.
+#[derive(Debug)]
 pub struct ChipKit {
     noise: NoiseVoice,
     level: f32,

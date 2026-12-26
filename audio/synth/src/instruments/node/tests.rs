@@ -20,6 +20,7 @@ mod heard;
 mod laws;
 mod physics;
 mod record;
+mod still;
 
 /// Counts allocations inside `assert_no_alloc` scopes (the laws' check that
 /// nothing allocates where the engine steps); elsewhere it passes straight
@@ -352,6 +353,18 @@ impl<K: Kind> Bench<K> {
 
     /// As [`Bench::hear`], `slice` frames (1..=Q) at a time.
     fn hear_cut(&self, frames: usize, skip: bool, slice: usize) -> Heard {
+        self.hear_looking(frames, skip, slice, &mut |_, _| {})
+    }
+
+    /// As [`Bench::hear_cut`], the node shown to `each` after every slice,
+    /// with the frame it has come to.
+    fn hear_looking(
+        &self,
+        frames: usize,
+        skip: bool,
+        slice: usize,
+        each: &mut dyn FnMut(u64, &dyn Node),
+    ) -> Heard {
         let slice = slice.clamp(1, Q);
         let outs = usize::from(self.recipe.shape().audio_out);
         let mut node = self.recipe.make(Prepare {
@@ -421,6 +434,7 @@ impl<K: Kind> Bench<K> {
                 heard.out.extend_from_slice(&lr);
             }
             t += n as u64;
+            each(t, &*node);
         }
         heard.asleep = asleep;
         heard

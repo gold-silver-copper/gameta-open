@@ -35,7 +35,7 @@ const ARM: [f64; STRINGS] = [-1.5, -0.5, 0.5, 1.5];
 /// coupling is rank-2 (`1 + rock * ARM[s]`), both string-force projection
 /// and held-state readback reduce to two scalars (`sum` and `tilt`) in
 /// one fused pass.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 #[repr(C, align(32))]
 struct Mode4 {
     b: [f64; 4],
@@ -64,7 +64,7 @@ impl Mode4 {
 }
 
 /// The body: its modes, driven at the bridge by four strings.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Body {
     groups: Vec<Mode4>,
     count: usize,

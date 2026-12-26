@@ -487,4 +487,9 @@ pub trait Node: Send {
     /// Back to the state a fresh build would have, in place (never reallocate).
     fn reset(&mut self);
     fn run(&mut self, cx: &mut Run<'_>) -> Activity;
+    /// Everything it holds, for whoever looks into it (a law that asks what is
+    /// left of a sound). An instrument shows itself; an effect need not.
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        None
+    }
 }

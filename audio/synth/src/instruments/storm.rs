@@ -100,6 +100,7 @@ const REESE_RES: f32 = 0.25;
 const REESE_DRIVE: f32 = 2.2;
 const REESE_STRIDE: u32 = 16;
 
+#[derive(Debug)]
 pub struct Bass {
     rate: f32,
     kind: BassKind,
@@ -913,7 +914,7 @@ const OVER_LEVEL: f32 = 0.35;
 /// thousandth of a second later (the near side sooner), through different
 /// air to each, so its two sides are not one sound twice (as dsp's
 /// [`Drum::run_stereo`] hears a head).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Plate {
     rate: f32,
     metal: Metal,
@@ -964,7 +965,7 @@ impl Plate {
 
 /// One drum or cymbal of a kit: an acoustic one of dsp's or a circuit of
 /// a drum machine's.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 enum Piece {
     /// A head heard close and from overhead ([`Drum::run_stereo`]).
     Drum(Box<Drum>),
@@ -1237,7 +1238,7 @@ impl Piece {
 /// The few of one piece a kit takes in turn (a stroke on one still
 /// ringing rings on beside it), where each sits on the stage, how loud
 /// they are against the kit, and what a hush has left of each.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Pieces<const N: usize> {
     rate: f32,
     each: [Piece; N],
@@ -1355,6 +1356,7 @@ impl<const N: usize> Pieces<N> {
 /// heads are dsp's two-headed drums heard close and from overhead, their
 /// cymbals dsp's plates, which brighten as they are struck harder; the
 /// drum machines' are their circuits ([`dsp::machine`]).
+#[derive(Debug)]
 pub struct Kit {
     kicks: Pieces<3>,
     snares: Pieces<3>,
@@ -2479,6 +2481,7 @@ pub enum MonoKind {
 
 /// A monophonic synth lead: square or saw with a sub, glide, delayed
 /// vibrato and a filter that opens on each note.
+#[derive(Debug)]
 pub struct Mono {
     rate: f32,
     /// Its note's own pitch, as a ratio (1: as struck).
@@ -2584,6 +2587,7 @@ pub enum SupersawKind {
 
 /// One voice of a stereo supersaw bank: gate tracked separately from pitch
 /// so MIDI note 0 can never stall release.
+#[derive(Debug)]
 pub struct Supersaw {
     voice: DspSupersaw,
     gain: f32,

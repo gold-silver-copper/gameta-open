@@ -241,7 +241,7 @@ impl Played {
 /// How one of them plays its notes: one at a time, a new note slurred
 /// onto a sounding one; many that ring on, all in their start (a string
 /// or a bar struck again is the same one); or many, each held.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Playing {
     MonoGlide,
     PolyRing,
@@ -558,7 +558,7 @@ pub(crate) struct Shell {
 dsp::restore_fields!(Shell { filters });
 
 /// A body's filters: (kind, hz, q, dB).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Band {
     High(f32, f32),
     Low(f32, f32),
@@ -927,6 +927,7 @@ pub(crate) enum Plucking {
 }
 
 /// How a string is set going and what it rings in.
+#[derive(Debug)]
 struct Strung {
     /// Its ring (s) at 110 Hz, and how that shortens higher (an exponent).
     ring: f32,

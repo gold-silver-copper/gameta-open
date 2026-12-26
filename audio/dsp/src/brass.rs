@@ -410,7 +410,7 @@ fn over(a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
 }
 
 /// What the instrument shares across all its players.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Horn {
     expression: tube::Expression,
     rate: f32,
@@ -442,7 +442,7 @@ struct Horn {
 }
 
 /// A length of tube for a note, and the lips for it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Tube {
     /// Samples a wave takes out to the bell (whole) and back.
     lead: usize,
@@ -461,7 +461,7 @@ struct Tube {
 }
 
 /// One player: lips, a mouthpiece and a tube.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Player {
     /// The wave on its way out to the bell (as it will reach it, a slot
     /// a sample from now on), and on its way back.
@@ -789,7 +789,7 @@ impl Player {
 
 /// A brass instrument: players, each with lips on a tube of their own
 /// and its bell. Mono; nothing allocates after [`Brass::new`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Brass {
     patch: Patch,
     horn: Horn,

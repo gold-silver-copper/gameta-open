@@ -581,7 +581,7 @@ pub enum Sing {
 }
 
 /// One singer: folds and a tract.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Singer {
     /// The waves towards the lips and back, a section each; the
     /// sections' widths, where they are going, and the joints' shares.
@@ -1117,7 +1117,7 @@ impl Singer {
 }
 
 /// A note asked for.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Asked {
     sing: Sing,
     /// Its pitch (MIDI and Hz).
@@ -1429,7 +1429,7 @@ fn begins(s: &mut Singer, asked: &Asked, inside: f32, nose: f32) {
 
 /// A choir singing: its singers, each with folds and a tract of its
 /// own. Mono; nothing allocates after [`Singers::new`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Singers {
     choir: Choir,
     rate: f32,
@@ -1454,7 +1454,7 @@ pub struct Singers {
 }
 
 /// A note that sounds, as those who settle the next ones see it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Sounds {
     id: u64,
     note: f32,

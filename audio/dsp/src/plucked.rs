@@ -450,7 +450,7 @@ pub enum Pluck {
 }
 
 /// A note struck and not yet given its course.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Struck {
     /// How it is plucked, the note (MIDI), how hard, how long.
     pluck: Pluck,
@@ -465,7 +465,7 @@ struct Struck {
 crate::restore_copy!(Struck);
 
 /// A course as it sounds.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Sounding {
     strings: Vec<KsString>,
     /// How it is strung (for a course of every note: as the note has
@@ -610,7 +610,7 @@ fn meets_in(c: &mut Sounding, wait: u32, across: u32) {
 
 /// An instrument of plucked courses on a body. Mono; allocates only in
 /// [`Plucked::new`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Plucked {
     lute: Lute,
     rate: f32,

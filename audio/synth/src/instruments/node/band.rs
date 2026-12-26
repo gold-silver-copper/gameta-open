@@ -312,6 +312,7 @@ impl Family for Supersaws {
 
 /// A string machine's ensemble as a kind's room (none: the voices as they
 /// are).
+#[derive(Debug)]
 pub struct Ensembled(Option<dsp::Ensemble>);
 
 impl super::voices::Room for Ensembled {
@@ -403,6 +404,7 @@ impl Pluck {
 
 /// One voice of a band row.
 #[allow(clippy::large_enum_variant)]
+#[derive(Debug)]
 enum Voice {
     Bass(storm::Bass),
     Lead(storm::Mono),
@@ -411,6 +413,7 @@ enum Voice {
 }
 
 /// One voice of a band row, with its tilt and its note's pitch.
+#[derive(Debug)]
 pub struct BandPlayer {
     voice: Voice,
     tilt: Tilt,

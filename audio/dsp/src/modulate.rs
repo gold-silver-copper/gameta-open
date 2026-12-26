@@ -29,7 +29,7 @@ impl Vibrato {
 /// where it is in its turn and how fast it turns (turns a sample), how
 /// wide it is, the speed and the width it is on its way to, and the
 /// samples it waits before it sets off for them.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Rock {
     pub phase: f32,
     pub rate: f32,

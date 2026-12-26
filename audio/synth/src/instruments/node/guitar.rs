@@ -508,6 +508,7 @@ crate::song::kind!(Guitar {
     plays: |g, p| g.plays_as_written(p),
 });
 
+#[derive(Debug)]
 struct GuitarNode {
     guitar: dsp::Guitar,
     /// The guitar as made: what a reset puts it back to.
@@ -537,6 +538,10 @@ impl GuitarNode {
 }
 
 impl Node for GuitarNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.guitar.restore(&self.made);
         self.voiced = [0.0, 1.0, 1.0];

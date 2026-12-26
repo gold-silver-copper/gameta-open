@@ -8,7 +8,7 @@ pub(crate) const C: f32 = 343.0;
 pub(crate) const PLAYERS: usize = 8;
 
 /// One set of controls for the instrument, including its ringing players.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Expression {
     pub breath: f32,
     pub set: f32,

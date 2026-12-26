@@ -180,6 +180,7 @@ fn toward(own: f32, by: f32, (lo, hi): (f32, f32)) -> f32 {
 }
 
 /// The node of an electric piano.
+#[derive(Debug)]
 pub struct TinesNode {
     own: Setup,
     piano: dsp::Tines,
@@ -236,6 +237,10 @@ fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
 }
 
 impl Node for TinesNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.piano.restore(&self.made);
         (self.silent, self.settled) = (0, true);

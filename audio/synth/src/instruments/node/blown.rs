@@ -39,7 +39,7 @@ pub struct Blow<B> {
 }
 
 /// What both models are to a player.
-pub trait Tube: Restore + Send + 'static {
+pub trait Tube: Restore + Debug + Send + 'static {
     type Breath: Copy + PartialEq + Debug + Send + Sync + 'static;
     /// The slur: a note carried on from the one before.
     const SLUR: Self::Breath;
@@ -89,6 +89,7 @@ impl Tube for dsp::Wind {
 const HELD: u64 = u64::MAX / 4;
 
 /// One player of a brass or a woodwind.
+#[derive(Debug)]
 pub struct BlowPlayer<T: Tube> {
     tube: T,
     tilt: Tilt,

@@ -219,6 +219,7 @@ crate::song::kind!(KitAir {
     playable: |_| true,
 });
 
+#[derive(Debug)]
 struct AirNode {
     body: KitBody,
     out: Outs<{ 2 * PIECES }>,
@@ -237,6 +238,10 @@ impl AirNode {
 }
 
 impl Node for AirNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.body.still();
     }

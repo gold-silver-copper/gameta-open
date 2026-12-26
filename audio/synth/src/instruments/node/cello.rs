@@ -369,7 +369,7 @@ impl Listed for Cello {
 const PLUCKS: f32 = 9.0;
 
 /// Active note state held by [`CelloNode`].
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct ActiveNote {
     owner: u64,
     string: usize,
@@ -391,7 +391,7 @@ struct ActiveNote {
 }
 
 /// Real-time finger stop target/current state on one slot.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct FingerState {
     at: f32,
     target_at: f32,
@@ -409,6 +409,7 @@ impl FingerState {
 }
 
 /// One persistent coupled 4-string+body node driven by `crate::song::Note` events.
+#[derive(Debug)]
 pub struct CelloNode {
     preset: CelloPreset,
     cello: DspCello,
@@ -946,6 +947,10 @@ impl CelloNode {
 }
 
 impl Node for CelloNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.cello.restore(&self.made);
         for d in &mut self.down {
@@ -1122,6 +1127,7 @@ crate::song::kind!(CellistPart {
 
 /// Runtime audio node stepping a pre-planned [`dsp::cello::Cellist`] at 2×
 /// oversampling with zero audio-thread allocations.
+#[derive(Debug)]
 pub struct CellistNode {
     preset_gain: f32,
     rate: f64,
@@ -1194,6 +1200,10 @@ impl CellistNode {
 /// A part is one note over all of it: its `On` says how far into the piece
 /// it is taken up (a song begun, a seek, a loop's turn).
 impl Node for CellistNode {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.cellist.restore(&self.made);
         for d in &mut self.down {

@@ -64,7 +64,7 @@ const TWIST_DAMP: f32 = 0.3;
 pub const HAIRS: usize = 3;
 
 /// A line of waves: the last values pushed, each a sample further on.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Line {
     buf: Vec<f32>,
     mask: usize,
@@ -107,7 +107,7 @@ impl Line {
 
 /// A place on a line between two of its samples: the nearer one, and the
 /// share of the further.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Tap {
     ago: usize,
     w: f32,
@@ -140,7 +140,7 @@ impl Tap {
 /// A point on the string: its place on each line, and how much of a push
 /// there the point itself feels at once (the rest reaches it a sample
 /// later): what keeps a point from making energy.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Point {
     plus: Tap,
     minus: Tap,
@@ -195,7 +195,7 @@ pub struct Strung {
     pub twist: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Str {
     plus: Line,
     minus: Line,
@@ -616,7 +616,7 @@ impl Str {
 /// measured, 0.56 s to -60 dB at 2 kHz, 0.053 at 5: this gives 0.51 and 0.049).
 /// It matters to the bow: what a stiff string's top partials, sharp of their
 /// places, do to the corner that runs round it, their losses undo.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Corner {
     b: f32,
     a1: f32,
