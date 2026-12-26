@@ -3166,17 +3166,27 @@ fn drummed(
                 .map_or((0.0, 0.0), |s| (s.1, s.2));
             let at = if let Some((end, locks)) = live {
                 let mut at_s = h.at + residual_s;
-                let grid_s = h
+                let (written_late, grid_s) = h
                     .from
                     .and_then(|i| strokes.get(i))
-                    .map_or(clock.at(h.step, 0), |s| clock.at(s.0.step, s.0.late) + s.2);
+                    .map_or((0, clock.at(h.step, 0)), |s| {
+                        (s.0.late, clock.at(s.0.step, s.0.late) + s.2)
+                    });
+                // At a locked entrance or band slam, a stroke written on the
+                // sixteenth locks to the true grid `clock.at(h.step, 0)`, not
+                // to `behind(loose)` slop carried in `residual_s`.
+                let lock_s = if written_late == 0 {
+                    clock.at(h.step, 0)
+                } else {
+                    grid_s
+                };
                 let is_flam_grace = h.piece != Drum::Kick
                     && latest_at
                         .get(&(h.step, drum_group(h.piece)))
                         .is_some_and(|&t| t > h.at + 0.010 && t < h.at + 0.040);
                 let post_gap = after_gap.contains(&h.step);
                 if post_gap {
-                    at_s = at_s.max(grid_s);
+                    at_s = at_s.max(lock_s);
                 }
                 if !is_flam_grace
                     && (locks.contains(&h.step) || post_gap)
@@ -3186,7 +3196,7 @@ fn drummed(
                     )
                 {
                     let lo = if post_gap { 0.0 } else { -0.0022 };
-                    at_s = grid_s + (at_s - grid_s).clamp(lo, 0.0022);
+                    at_s = lock_s + (at_s - lock_s).clamp(lo, 0.0022);
                 }
                 let max_six = (end.to_f64() * 16.0 - 0.1).max(0.0);
                 let pos_six = (at_s / sixteenth).clamp(0.0, max_six);
@@ -3924,7 +3934,7 @@ mod tests {
         for &(genre, style, seeds, check_entrances) in cases {
             for &seed in seeds {
                 let page = crate::vau::page_as(genre, style, seed).unwrap();
-                let song = crate::vau::song(style, &page, crate::vau::shelf).unwrap();
+                let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
                 let (sc, _) = score(&song).unwrap();
                 let (kicks, guitars) = extract(&song, &sc);
                 let (faults, early) = check(&song, &sc, &kicks, &guitars, check_entrances);
