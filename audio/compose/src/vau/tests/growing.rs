@@ -2009,6 +2009,19 @@ fn repeating_a_chord_is_not_a_change() {
     assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
 }
 
+/// The jingle is heard to its end before it changes, and comes home as it
+/// was: in more songs than the forty.
+#[test]
+fn the_jingle_comes_home_in_two_hundred_lolicores() {
+    let wrong: Vec<String> = (93040..93240)
+        .filter_map(|n| {
+            let p = styled("breakcore", "lolicore", n).unwrap();
+            journey(&p, "theme", "lead").map(|w| format!("{n}: {w}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 // Deal the forty songs round eight tests so expensive omissions can run
 // on different nextest workers and shards. Each song is still asked every law.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {

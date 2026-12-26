@@ -111,6 +111,16 @@
 (op lolicore-scene (sung) here '(scene (drums (loop break)) (lead (loop ,sung)) (keys (loop sparkle)) (bass (with-stairs break (loop jumps)))))
 (op lolicore-blitz (sung) here '(blitz (drums (loop break)) (bass (with-stairs break (loop jumps))) (kick (loop stomps)) (lead (loop ,sung)) (keys (loop sparkle))))
 (op lolicore-hush (tonic) here '(hush (drums (loop air)) (keys (loop sparkle)) (pad (loop ,(lolicore-glow tonic)))))
+; ---- The jingle, whole ----
+; Where the ride is the only time it is said plainly from end to end (there are
+; four bars of it before, and the drop after changes it), nobody holds a breath
+; over its last note: drums and bass drop out, and it is sung to its end.
+(op lolicore-heard-whole (parts told-so) here
+  (if (* (< (eval (nth (nth parts 1) 3) here) 8) (is (nth (nth parts 2) 1) 'ride) (= (eval (nth (nth parts 2) 3) here) 8) (is (nth (nth parts 3) 1) 'switch))
+    (item-by-item (vau (x k all) there (if (= k 3) (lolicore-breathless x) x)) told-so) told-so))
+(op lolicore-breathless (m) here
+  (if (is m '(breath 2)) '(out 2 drums bass)
+    (if (< 0 (count m)) (item-by-item (vau (x k all) there (lolicore-breathless x)) m) m)))
 ; ---- An end that is loud ----
 ; One song in three does not go away. After a breath it has two drops and no
 ; more: the jingle at home, and in place of the last one, the fast one with
@@ -219,5 +229,5 @@
       (style ,dialect) (bpm ,bpm) ,key-of (swing ,(between 50 57)) (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
       (meter 1) ,(a-world) ,(lolicore-hired dead-stop (a-band bpm lead-is keys-is))
-      ,@(scene-parts-said (if dead-stop '(scenes ,@(each k (- (count parts) 1) (nth parts k))) parts) (vau (one) there (if (scene-hot one) (lolicore-blitz sung) (if (is (nth one 1) 'relief) (lolicore-hush tonic) (lolicore-scene sung)))) (lolicore-lines-of cast tonic) (lolicore-edits-of turn first cast))
+      ,@(lolicore-heard-whole parts (scene-parts-said (if dead-stop '(scenes ,@(each k (- (count parts) 1) (nth parts k))) parts) (vau (one) there (if (scene-hot one) (lolicore-blitz sung) (if (is (nth one 1) 'relief) (lolicore-hush tonic) (lolicore-scene sung)))) (lolicore-lines-of cast tonic) (lolicore-edits-of turn first cast)))
       ,@(if dead-stop (lolicore-stops-dead tonic) '(p)))))
