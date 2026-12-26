@@ -3759,6 +3759,8 @@ mod thall_probe {
         let mut on_slams: Vec<f64> = Vec::new();
         let mut hands: Vec<f64> = Vec::new();
         let mut starts: Vec<f64> = Vec::new();
+        let (mut wrote, mut why) = (0, BTreeMap::new());
+        let (mut alone, mut alone_first) = (0, 0);
         for n in 93_040..93_080u64 {
             let p = crate::vau::styled("thall", style, n).unwrap();
             let s = crate::vau::song("page", &p.page, crate::vau::shelf).unwrap();
@@ -3788,6 +3790,44 @@ mod thall_probe {
                     .collect()
             };
             let kicks = of(Drum::Kick);
+            // (Written strokes that the body leaves out, and why.)
+            let struck: Vec<Struck> = (own.iter())
+                .filter_map(|e| match e.what {
+                    What::Hit { drum, vel, .. } => {
+                        let step = e.at.times(16).unwrap();
+                        let floor = step.floor();
+                        let late = step.minus(Q::bars(floor)).unwrap().to_f64();
+                        Some(Struck {
+                            step: floor,
+                            piece: drum,
+                            loud: f64::from(vel),
+                            late: (8.0 * late).round() as i64,
+                        })
+                    }
+                    _ => None,
+                })
+                .collect();
+            let written = struck.iter().filter(|s| s.piece == Drum::Kick).count();
+            let told = who.drummer(s.seed).unwrap().perform(&struck, clock);
+            let gone: Vec<_> = (told.dropped.iter())
+                .filter(|d| d.stroke.piece == Drum::Kick)
+                .collect();
+            wrote += written;
+            for d in &gone {
+                *why.entry(format!("{:?}", d.why)).or_insert(0usize) += 1;
+            }
+            let ones = gone.iter().filter(|d| d.stroke.step % 16 == 0).count();
+            if !gone.is_empty() {
+                let some: Vec<String> = (gone.iter().take(4))
+                    .map(|d| format!("bar {:.2}", d.stroke.step as f64 / 16.0 + 1.0))
+                    .collect();
+                println!(
+                    "GONE {style} {n} bpm {}: {} of {written} kicks, {ones} on the one of a 4/4 bar: {}",
+                    plan.bpm.get(),
+                    gone.len(),
+                    some.join(", ")
+                );
+            }
             assert!(
                 !kicks.is_empty(),
                 "{:?}",
@@ -3838,6 +3878,13 @@ mod thall_probe {
                             (worst, at, soft) = (d, a - from, f64::from(vel));
                         }
                     }
+                    if near(&kicks).is_none() {
+                        alone += 1;
+                        if (a - from).abs() < 1e-6 {
+                            alone_first += 1;
+                            println!("PROBE {style} {n} bar {} START: no kick at all", from + 1.0);
+                        }
+                    }
                     if let Some((d, _)) = near(&blows)
                         && slam
                     {
@@ -3853,6 +3900,9 @@ mod thall_probe {
                 }
             }
         }
+        println!(
+            "PROBESUM {style} kicks written {wrote}, left out {why:?}; riff strokes of full scenes without a kick {alone}, of them first strokes {alone_first}"
+        );
         for (what, mut v) in [
             ("all full", all),
             ("first stroke of a full scene", starts),
