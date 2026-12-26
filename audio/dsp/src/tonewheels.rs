@@ -17,6 +17,7 @@
 use crate::filter::Biquad;
 use crate::noise::White;
 use crate::osc::sin_turns;
+use crate::part::Part;
 use crate::ring::Ring;
 use crate::shape::soft;
 use crate::tube::{self, own, pole};
