@@ -64,9 +64,9 @@
 ; ---- What differs from song to song ----
 (op an-edge () here
   (pick '(l (held (loop (low way))) (out 2 drums sub))
-        '(l (held (loop (low way))) (out 4 drums sub))
+        '(l (keys (loop skank)) (wind (last 4 (rise 4))) (out 2 drums sub keys))
         '(l (held (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums sub held))
-        '(l (at 4 (lead (loop (far (free theme))))) (out 4 drums sub))
+        '(l (at 4 (lead (loop (far (free theme))))) (out 2 drums sub))
         '(l (held (loop (low way))) (breath 2))))
 (op an-opening () here
   (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (far (free theme)))) (held (build 4 (loop (low way)))))
@@ -74,6 +74,12 @@
         '(section 4 open ,(nearly 0.37) (over way) (keys (loop skank)) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.41) (over way) (keys (loop skank)) (held (loop (low way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.66) (over way) (drums (loop beats)) (keys (loop skank)) (lead (loop (free theme))))))
+; One that falls into the drop as it is: the tune is alone at its end.
+(op a-falling-in () here
+  (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))))
+        '(section 4 open ,(nearly 0.36) (over way) (lead (loop (free theme))))
+        '(section 8 open ,(nearly 0.4) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (out 2 held))
+        '(section 4 open ,(nearly 0.44) (over way) (keys (loop skank)) (lead (loop (free theme))) (out 2 keys))))
 (op a-parting () here
   (pick
     '(l (section 8 close ,(nearly 0.28) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme))))))
@@ -89,7 +95,6 @@
   (let turn (between 1 6))
   (let first-chords (eval '(four-of ,the-tune ,turn 0) here))
   (let let-go-of '(rewrite riff (next-of airs) (standing-on way)))
-  (let once-more '(l (rewrite tap as-written) climb))
   (let singing '(rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))))
   (let to-there (pick '(in-bar 2 mirrored) '(in-bar 3 (moved 3)) '(in-bar 2 (moved -2)) '(in-bar 2 (moved 3))))
   (let second-tune (done-to to-there the-tune))
@@ -101,6 +106,20 @@
   (let further '(l (rewrite theme ,and-on) ,@(follow-by 'four-of third-turn)))
   (let calm '(section 8 still ,(nearly 0.31) (over way) ,@(pick '(l (held (loop (low way))) (lead (loop (far (free theme))))) '(l (keys (loop skank)) (lead (loop (far (free theme))))) '(l (lead (loop (far (free theme))))))))
   (let wide '(section 8 quiet ,(nearly 0.41) (over way) (held (loop (low way))) (keys (loop skank)) (lead (loop (free theme)))))
+  (let wide-and-down '(section 8 quiet ,(nearly 0.4) (over way) (held (loop (low way))) (keys (loop skank)) (lead (loop (free theme))) (out ,(pick 2 4) held keys)))
+  (let rested '(section 4 still ,(nearly 0.29) (over way) (held (loop way))))
+  (let turning '(rewrite skank turned-round))
+  (let first-air '(l ,let-go-of (rewrite drop (hotter 0.02)) drop))
+  (let sung-air '(l ,let-go-of ,singing drop))
+  (let one-air '(l ,let-go-of drop))
+  (let plan (pick
+    '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,calm up ,turning ,@sung-air ,@one-air ,@further ,wide up)
+    '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,calm up ,@sung-air ,let-go-of (rewrite beat fuller) drop ,@further ,wide-and-down)
+    '(l ,(an-opening) up drop ,@elsewhere ,calm up ,@first-air ,@one-air ,@further ,wide up ,turning ,@sung-air ,rested up)
+    ; (Everything comes in by itself, and there is one build in the song.)
+    '(l ,(a-falling-in) drop ,@first-air ,@elsewhere ,wide-and-down ,turning ,@sung-air ,@one-air ,@further ,calm up)
+    '(l ,(a-falling-in) drop ,@elsewhere ,rested ,@first-air ,@one-air ,@sung-air ,@further ,wide up)
+    '(l ,(an-opening) up drop ,@first-air ,@one-air ,@elsewhere ,rested up ,@sung-air ,@further ,wide-and-down)))
   '(page
     ; deep: a line for the sub, and more and more room in it
     (use "forms")
@@ -136,30 +155,12 @@
         (drums ,(pick 'kit 'tight-kit 'tr808) (level ,(between 9 11)) ,(some-skins) (room ,(between -14 -8)))
         (sub long-808 (level ,(between 5 7)) (room ,(between -26 -18)))
         (wub ,(hire 'deep-bass 'wobble) (level ,(between 8 10)) (cut ,(pick 60 70 80)) (room ,(between -12 -8)) (echo ,(between -16 -12)))
-        (lead ,(hire 'cello 'viola 'flute 'clarinet 'epiano) (level ,(between -1 2))
+        (lead ,(hire 'viola 'flute 'clarinet 'viola 'epiano) (level ,(between -1 2))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -12 -5)) (echo ,(between -18 -10)))
         (held ,(hire 'dark-pads 'darkpad 'air-pads 'pipe-pad 'pad) (level ,(between -8 -5)) (room ,(between -7 -3)))
         (keys ,(hire 'epiano 'clean-keys 'tonewheels 'vibes) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
         (wind noise (level ,(between -8 -5)) (room ,(between -12 -6))))
-      ,(an-opening)
-      climb
-      drop
-      ,@(pick
-        '(l ,let-go-of (rewrite drop (hotter 0.02)) drop
-            ,@elsewhere ,calm ,@once-more
-            ,let-go-of (rewrite skank turned-round) ,singing drop ,let-go-of drop
-            ,@further ,wide ,@once-more)
-        '(l ,let-go-of (rewrite drop (hotter 0.02)) drop
-            ,@elsewhere ,wide ,@further ,calm ,@once-more
-            ,let-go-of ,singing drop ,let-go-of (rewrite beat fuller) drop
-            (section 4 still ,(nearly 0.29) (over way) (held (loop way)))
-            ,@once-more)
-        '(l ,@elsewhere ,calm ,@once-more
-            ,let-go-of (rewrite drop (hotter 0.02)) drop ,let-go-of drop
-            ,@further ,wide ,@once-more
-            ,let-go-of ,singing drop
-            (section 4 still ,(nearly 0.3) (over way) (keys (loop skank)))
-            ,@once-more))
+      ,@(built plan)
       (rewrite riff as-written airs (standing-on way))
       (rewrite drop (hotter 0.03) (joined-by (held (loud -4 (loop (low way))))))
       drop

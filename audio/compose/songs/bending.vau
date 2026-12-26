@@ -77,3 +77,10 @@
 (op nearly (hot) here
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; A plan of a song, `(l up drop ...)`, with its builds put in: `up` is the
+; scene `climb`, and each but the first has `tap` as it was again.
+(op built (plan) here
+  (item-by-item (vau (x k all) there
+    (if (is x 'up) (if (ups-before plan k) '(several (rewrite tap as-written) climb) 'climb) x)) plan))
+(op ups-before (plan k) here
+  (if (= k 1) 0 (+ (is (nth plan (- k 1)) 'up) (ups-before plan (- k 1)))))

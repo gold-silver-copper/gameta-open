@@ -67,13 +67,20 @@
         '(l (at 4 (lead (loop (far (free theme))))) (out 2 drums sub))
         '(l (held (loop (low way))) (at 4 (lead (loop (far (free theme))))) (out 2 drums sub held))
         '(l (held (loop (low way))) (wind (last 4 (rise 4))) (breath 2))))
+; (The loop is there within twenty seconds, if only from far off.)
 (op an-opening () here
-  (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))))
+  (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))) (at 5 (wub (loop (far (low (low (free riff))))))))
         '(section 4 open ,(nearly 0.29) (over way) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
+        '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (at 5 (wub (loop (far (low (low (free riff))))))))
         '(section 4 open ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.68) (over way) (drums (loop beats)) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.7) (over way) (wub (loop (low (low (free riff))))) (lead (loop (free theme))))))
+; One that falls into the drop as it is: the tune is alone at its end.
+(op a-falling-in () here
+  (pick '(section 8 open ,(nearly 0.32) (over way) (lead (loop (free theme))))
+        '(section 8 open ,(nearly 0.39) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (out 2 held))
+        '(section 4 open ,(nearly 0.35) (over way) (lead (loop (free theme))))
+        '(section 8 open ,(nearly 0.43) (over way) (held (loop (low way))) (lead (loop (free theme))) (out 4 held))))
 (op a-parting () here
   (pick
     '(l (section 8 close ,(nearly 0.27) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme))))))
@@ -91,7 +98,6 @@
   (let bend-it '(l (rewrite riff (next-of bends) (re-rooted way))))
   (let growling '(rewrite drop (hotter 0.02) (joined-by (growl (loop (answer-of riff bark))))))
   (let singing '(l (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))))
-  (let once-more '(l (rewrite tap as-written) climb))
   (let to-there (pick '(in-bar 2 mirrored) '(in-bar 3 (moved 3)) '(in-bar 2 (moved -2)) '(in-bar 2 (moved 3))))
   (let second-tune (done-to to-there the-tune))
   (let second-turn (a-turn-for 'vamp second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
@@ -102,6 +108,21 @@
   (let further '(l (rewrite theme ,and-on) ,@(follow-by 'vamp third-turn)))
   (let lone '(section ,(pick 4 8) still ,(nearly 0.3) (over way) (lead (loop (far (free theme))))))
   (let wide '(section 8 quiet ,(nearly 0.4) (over way) (held (loop (low way))) (lead (loop (free theme)))))
+  (let wide-and-down '(section 8 quiet ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))) (out ,(pick 2 4) held)))
+  (let short '(section 4 still ,(nearly 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
+  (let filling '(rewrite beats (in-bar 4 (snared "--------X-----x-"))))
+  (let bent-drop '(l ,@bend-it drop))
+  (let growled '(l ,filling ,@bend-it ,growling drop))
+  (let sung '(l ,@bend-it ,@singing drop))
+  (let plan (pick
+    '(l ,(an-opening) up drop ,@growled ,@elsewhere ,lone up ,@sung ,@bent-drop ,@further ,wide up)
+    '(l ,(an-opening) up drop ,@elsewhere ,lone up ,@growled ,@bent-drop ,@further ,wide up ,@sung ,short up)
+    '(l ,(an-opening) up drop ,@growled ,@bent-drop ,@elsewhere ,wide up ,@sung ,@further ,lone up)
+    ; (Falls into its first drop, and out of the calm into its second.)
+    '(l ,(a-falling-in) drop ,@growled ,@elsewhere ,wide-and-down ,@sung ,@bent-drop ,@further ,lone up)
+    ; (One long drop with three bends in it, straight after the tune alone.)
+    '(l ,(an-opening) up drop ,@elsewhere ,lone ,@growled ,@bent-drop ,@sung ,@further ,wide up)
+    '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,lone up)))
   '(page
     ; riddim: one loop, bent further every eight bars
     (use "forms")
@@ -144,25 +165,7 @@
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
         (wind noise (level ,(between -8 -5)) (room ,(between -16 -10))))
-      ,(an-opening)
-      climb
-      drop
-      (rewrite beats (in-bar 4 (snared "--------X-----x-")))
-      ,@(pick
-        '(l ,@bend-it ,growling drop
-            ,@elsewhere ,lone ,@once-more
-            ,@bend-it ,@singing drop ,@bend-it drop
-            ,@further ,wide ,@once-more)
-        '(l ,@elsewhere ,lone ,@once-more
-            ,@bend-it ,growling drop ,@bend-it drop
-            ,@further ,wide ,@once-more
-            ,@bend-it ,@singing drop
-            (section 4 still ,(nearly 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme)))))
-            ,@once-more)
-        '(l ,@bend-it ,growling drop ,@bend-it drop
-            ,@elsewhere ,wide ,@once-more
-            ,@bend-it ,@singing drop
-            ,@further ,lone ,@once-more))
+      ,@(built plan)
       (rewrite riff as-written bends (re-rooted way))
       (rewrite bark ,(pick 'turned-round 'retrograde))
       (rewrite beats (kicked-with riff))
