@@ -568,3 +568,23 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+#[test]
+fn look() {
+    for n in 0..40 {
+        let h = Heard::of("black metal", n);
+        let kind = super::super::style("black metal", n).unwrap_or_default();
+        let ([a, m, of], (p, home)) = (says_its_tune(&h), places(&h));
+        println!("LOOK {n} {kind} writes itself {} tune {a} {m} of {of}, places {p}, closed {home}, away {}", h.rewrites(), ends_away(&h));
+        if ![1, 2, 5, 22].contains(&n) { continue; }
+        let Some((who, tune)) = tune_of(&h) else { continue };
+        println!("  tune by {who}: {:?}", &tune[..tune.len().min(16)]);
+        for s in &h.scenes {
+            println!("  bar {:.0} {} {:.0} bars, chords {:?}", s.from + 1.0, s.role, s.bars, h.chords(s));
+            for (w, l) in h.sung(s) {
+                println!("    {w} {:.2} moved {:.2} {:?}", likeness(&tune, &l), moved_likeness(&h, &tune, &l), &l[..l.len().min(12)]);
+            }
+        }
+    }
+    panic!("(printed)");
+}
