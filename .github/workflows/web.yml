@@ -28,7 +28,9 @@ jobs:
           all=$(for n in $(seq 12); do for g in breakcore trap dubstep thall black-metal dungeon-synth baroque living witch-house; do echo $g:$n; done; done)
           ./cost-A --who $all > who-A.txt; ./cost-B --who $all > who-B.txt; python3 bench/songs.py who-B.txt who-A.txt > songs.txt; cat songs.txt
           end=$((SECONDS + 2700)); while read -r s _; do [ $SECONDS -lt $end ] || { echo "no time left for $s"; continue; }; for v in A B A B; do ./cost-$v --cost $s >> cost-$v.jsonl; done; done < songs.txt
-          python3 bench/pick.py
+          python3 bench/pick.py | tee part1.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: part1, path: "part1.txt\nsongs.txt\nwho-A.txt\nwho-B.txt\ncost-A.jsonl\ncost-B.jsonl\nbrowser.txt" }
       - name: The pages of both
         run: |
           for v in A B; do (cd $v && web/build.sh vau > /dev/null); mkdir -p site/$v; cp -r $v/dist/vau site/$v/; done; ls -la site/*/vau
