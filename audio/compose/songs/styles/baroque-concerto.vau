@@ -102,28 +102,28 @@
   (let quoted (in-pieces (bars 1 2) (source what here)))
   (let at-first (nth (eval '(past ,what) here) 1))
   (let kinds (source rules here))
-  (let cells '(cells ,@(each k (count kinds) (fg-done (nth kinds k) at-first here))))
-  (ct-flight quoted cells (source last-bar here) (source steps-by here) many (ct-lowest (fg-key-now quoted here))))
-(op ct-flight (quoted cells last-bar shifts many low-edge) here
+  (let spinnings '(spinnings ,@(each k (count kinds) (fg-done (nth kinds k) at-first here))))
+  (ct-flight quoted spinnings (source last-bar here) (source steps-by here) many (ct-lowest (fg-key-now quoted here))))
+(op ct-flight (quoted spinnings last-bar shifts many low-edge) here
   (let line-of (fg-plain quoted))
   (let one (ct-reached (ct-seated '(tune ,@(fg-between line-of 0 4 1 (count line-of) 0)) low-edge) low-edge (+ low-edge 12)))
   (let two (ct-reached (ct-nearer (ct-seated '(tune ,@(fg-between line-of 4 8 1 (count line-of) 0)) low-edge) (ct-last one)) low-edge (+ low-edge 12)))
   '(seq ,(fg-kept quoted '(tune ,@one ,@two))
-    (tune ,@(ct-spun cells last-bar shifts many 1 (+ (ct-last two) (ct-between-keys quoted here))))))
+    (tune ,@(ct-spun spinnings last-bar shifts many 1 (+ (ct-last two) (ct-between-keys quoted here))))))
 ; How many steps higher the same degree is there than at home.
 (op ct-between-keys (m there) here
   (floor (+ 1/2 (* 7/12 (- (fg-key-now m there) (the key there))))))
-(op ct-spun (cells last-bar shifts many k was) here
+(op ct-spun (spinnings last-bar shifts many k was) here
   (if (< (count shifts) k) '(none)
-    (ct-spun-on cells last-bar shifts many k
+    (ct-spun-on spinnings last-bar shifts many k
       (ct-reached (ct-nearer (ct-seated
-          (fg-stepped (if (= k (count shifts)) last-bar (nth cells (ct-turn-of k many))) (eval (nth shifts k) here))
+          (fg-stepped (if (= k (count shifts)) last-bar (nth spinnings (ct-turn-of k many))) (eval (nth shifts k) here))
         (ct-lowest (the key here))) was) (ct-lowest (the key here)) (+ 12 (ct-lowest (the key here)))))))
 ; Two ways answer each other, twice, and then the next two; or `freely`, each bar
 ; another.
 (op ct-turn-of (k many) here (if (= many 1) k (+ 1 (* 2 (floor (/ (- k 1) 4))) (mod (- k 1) 2))))
-(op ct-spun-on (cells last-bar shifts many k piece) here
-  '(all ,@piece ,@(ct-spun cells last-bar shifts many (+ k 1) (ct-last piece))))
+(op ct-spun-on (spinnings last-bar shifts many k piece) here
+  '(all ,@piece ,@(ct-spun spinnings last-bar shifts many (+ k 1) (ct-last piece))))
 ; The chords of it, and what the violins put in: the head's first notes, late in
 ; every other bar.
 (op along ('what 'steps-by m) here
