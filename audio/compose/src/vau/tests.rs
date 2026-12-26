@@ -1056,6 +1056,12 @@ fn a_choice_does_not_come_round_again_a_few_songs_on() {
                 "{which} {hand}: {places:?}"
             );
         }
+        // Nor where one hand is over and the next begins.
+        for number in 0..12 * 16 {
+            let at = |n: u64| (16.0 * chance::share(which, n)) as i64;
+            let off = (at(number) - at(number + 1)).rem_euclid(16);
+            assert!((3..=13).contains(&off), "{which}: {number} and the next");
+        }
     }
 }
 
