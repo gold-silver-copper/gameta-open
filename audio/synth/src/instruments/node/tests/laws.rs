@@ -658,7 +658,12 @@ fn every_synth_row_keeps_the_voices_laws() {
 
 #[test]
 fn every_band_row_keeps_the_voices_laws() {
-    use crate::instruments::node::{Band, Supersaws, band};
+    use crate::instruments::node::{Band, Eights, Supersaws, band, eight};
+    rows_laws(
+        eight::PRESETS
+            .iter()
+            .map(|p| (Eights::new(*p), p.name.to_string())),
+    );
     rows_laws(
         band::PRESETS
             .iter()
@@ -823,6 +828,7 @@ const KINDS: &[&str] = &[
     "WaveSynth",
     "AcidSynth",
     "Band",
+    "Eights",
     "Supersaws",
     "Strings",
     "Cello",

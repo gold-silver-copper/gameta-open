@@ -9,7 +9,7 @@
 use dsp::Part as _;
 use dsp::{
     AdaaTanh, Biquad, Clap808, Clap909, Compressor, Cowbell808, Cymbal808, Drum, DrumTone, Hat808,
-    Hat909, Kick, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, OnePole, Osc, Ride909,
+    Hat909, Kick, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, Osc, Ride909,
     Smoother, Snare808, Snare909, Supersaw as DspSupersaw, Svf, Tom808, Tom909, Unison, Wave,
     White, equal_power, hz, soft,
 };
@@ -59,61 +59,10 @@ pub fn pick(note: f32, vel: f32, harmony: Option<f32>) -> [(f32, f32, f32); 3] {
 pub enum BassKind {
     /// A picked bass doubling the guitars.
     Picked,
-    /// An 808: a sine that drops into its note and rings.
-    Sub,
-    /// The 808 of a trap record: the sub driven into an uneven soft clip,
-    /// so it is heard on small speakers, with a click on its attack.
-    Eight(Eight),
     /// Drifting detuned saws through a driven ladder, wide above and one
     /// below, over a sine, held.
     Reese,
 }
-
-/// How a trap 808 is made to sound: how hard it is driven, how long it
-/// rings, how much is added under 90 Hz and how much click it has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Eight {
-    /// Tight and clean with a little grit.
-    Spinz,
-    /// Long, warm and distorted.
-    Zay,
-    /// Smooth, made to slide.
-    Glide,
-    /// Blown out: nearly a square.
-    Blown,
-    /// Slow, low and very long.
-    Screw,
-    /// Independent e-folding times for a clean fundamental and a parallel
-    /// harmonic return. Milliseconds, with zero treated as one millisecond.
-    /// `grit` sets the return at the strike (0 clean, 255 full).
-    Split {
-        body_ms: u16,
-        edge_ms: u16,
-        grit: u8,
-    },
-}
-
-impl Eight {
-    /// Its drive (0..1), the seconds its ring takes to fall to a third,
-    /// the dB added under 90 Hz, and its attack click (0..1).
-    const fn profile(self) -> (f32, f32, f32, f32) {
-        match self {
-            Eight::Spinz => (0.35, 1.4, 2.0, 0.25),
-            Eight::Zay => (0.55, 2.2, 3.0, 0.15),
-            Eight::Glide => (0.3, 1.8, 1.5, 0.1),
-            Eight::Blown => (0.95, 1.2, 1.0, 0.4),
-            Eight::Screw => (0.45, 3.2, 4.5, 0.05),
-            // No clip, shelf or noise click: the two envelopes run below.
-            Eight::Split { .. } => (0.0, 1.0 / SUB_RING, 0.0, 0.0),
-        }
-    }
-}
-
-/// How fast the sub falls by itself (`exp(-SUB_RING * t)`): a driven 808
-/// undoes it, so its own decay is the one heard; and the most its ring is
-/// held up against that fall.
-const SUB_RING: f32 = 0.9;
-const RING_HELD: f32 = 24.0;
 
 /// How a picked bass is recorded under heavy guitars: its string as a
 /// pickup hears it, split in two. What is under [`BASS_LOW`] Hz is kept
@@ -161,8 +110,8 @@ pub struct Bass {
     press: Compressor,
     grit: Svf,
     drive: Svf,
-    /// The sub's and the 808's sine; the reese's saws, its two ladders
-    /// and their drive.
+    /// The reese's sine under it, its saws, its two ladders and their
+    /// drive.
     sine: Osc,
     saws: Unison,
     ladders: [Ladder; 2],
@@ -179,57 +128,12 @@ pub struct Bass {
     amp: Smoother,
     target: f32,
     pub level: f32,
-    /// The 808's level as it last sounded, and where a note that took it
-    /// over while it sounded started from (none: struck from silence).
-    env: f32,
-    from: Option<f32>,
-    // The split voice has a second level to match on a retrigger.
-    grit_env: f32,
-    grit_from: f32,
-    /// The driven 808: the gain into its clip, the clip's bias (what makes
-    /// it uneven) and what the bias alone gives; its ring against the sub's
-    /// own fall and what that is multiplied by each frame; its click now
-    /// and as struck, the click's noise and edge; the cut under it and its
-    /// shelf.
-    push: f32,
-    bias: f32,
-    rest: f32,
-    ring: f32,
-    ring_by: f32,
-    click: f32,
-    click_at: f32,
-    noise: White,
-    edge: OnePole,
-    rumble: Biquad,
-    warm: Biquad,
 }
-
-/// Seconds a note taking over a sounding 808 moves its level over, from
-/// the old note's to its own: its contour restarts at the top, and in one
-/// sample that is a step the size of the sine there (a click at every
-/// take-over, worst late in a long note).
-const TAKEOVER: f32 = 0.002;
 
 impl Bass {
     pub fn new(rate: f32, kind: BassKind, seed: u32) -> Bass {
         let rate = dsp::rate(rate);
-        let (drive, decay, boost, click_at) = match kind {
-            BassKind::Eight(e) => e.profile(),
-            _ => (0.0, 1.0 / SUB_RING, 0.0, 0.0),
-        };
-        let bias = 0.3 * drive;
         Bass {
-            push: 1.0 + 7.0 * drive,
-            bias,
-            rest: soft(bias),
-            ring: 1.0,
-            ring_by: ((SUB_RING - 1.0 / decay) / rate).exp(),
-            click: 0.0,
-            click_at,
-            noise: White::new(seed),
-            edge: OnePole::new(rate, 900.0),
-            rumble: Biquad::highpass(rate, 26.0, 0.707),
-            warm: Biquad::lowshelf(rate, 90.0, 0.707, boost),
             rate,
             kind,
             string: KsString::new(rate, 25.0, 41.0, BASS_RING, 0.35, seed),
@@ -256,10 +160,6 @@ impl Bass {
             amp: Smoother::new(rate, 0.02, 0.0),
             target: 0.0,
             level: 0.4,
-            env: 0.0,
-            from: None,
-            grit_env: 0.0,
-            grit_from: 0.0,
         }
     }
 
@@ -286,10 +186,6 @@ impl Bass {
         self.bend_left = 0;
         self.age = 0;
         self.target = vel;
-        self.from = (self.env > 1e-6 || self.grit_env > 1e-6).then_some(self.env);
-        self.grit_from = self.grit_env;
-        self.ring = 1.0;
-        self.click = self.click_at * vel;
         if self.kind == BassKind::Picked {
             self.string.tune(hz(midi), BASS_RING);
             self.string.pulse(0.5 + 0.5 * vel, 0.2, 0.6);
@@ -304,9 +200,6 @@ impl Bass {
         if self.kind != BassKind::Picked && age > 0 {
             self.age = u32::try_from(age).unwrap_or(u32::MAX);
             self.amp.set(self.target);
-            self.from = None;
-            self.ring = self.ring_by.powf(self.age as f32).min(RING_HELD);
-            self.click = 0.0;
         }
     }
 
@@ -352,8 +245,8 @@ impl Bass {
         }
     }
 
-    /// One stereo sample: the picked, the sub and the 808 in the middle,
-    /// the reese wide above 150 Hz.
+    /// One stereo sample: the picked in the middle, the reese wide above
+    /// 150 Hz.
     pub fn run(&mut self) -> (f32, f32) {
         let t = self.age as f32 / self.rate;
         let stride = self.age.is_multiple_of(REESE_STRIDE);
@@ -377,59 +270,6 @@ impl Bass {
                 let [low, _] = self.press.run([low, low]);
                 let grit = soft(self.grit.outputs(x).high * 6.0);
                 soft(low * 8.0) * 0.3 + self.drive.outputs(grit).low * 0.08
-            }
-            BassKind::Sub => {
-                let glide = f * (1.0 + 1.2 * fall(t, 30.0));
-                let own = self.amp.next(self.target) * fall(t, 0.9);
-                let a = match self.from {
-                    Some(from) if t < TAKEOVER => from + (own - from) * t / TAKEOVER,
-                    _ => own,
-                };
-                self.env = a;
-                soft(self.sine.next(glide) * 1.8) * a * 0.7
-            }
-            BassKind::Eight(Eight::Split {
-                body_ms,
-                edge_ms,
-                grit,
-            }) => {
-                let glide = f * (1.0 + 1.2 * fall(t, 30.0));
-                let sine = self.sine.next(glide);
-                let amp = self.amp.next(self.target);
-                let shape = |ms: u16, from: f32| {
-                    let own = amp * fall(t, 1000.0 / f32::from(ms.max(1)));
-                    if self.from.is_some() && t < TAKEOVER {
-                        from + (own - from) * t / TAKEOVER
-                    } else {
-                        own
-                    }
-                };
-                self.env = shape(body_ms, self.from.unwrap_or_default());
-                self.grit_env = shape(edge_ms, self.grit_from);
-                let color = dsp::shape::sine_grit(sine, glide / self.rate);
-                self.rumble
-                    .run(sine * self.env + color * self.grit_env * (f32::from(grit) / 255.0))
-            }
-            BassKind::Eight(_) => {
-                let glide = f * (1.0 + 1.2 * fall(t, 30.0));
-                let own = self.amp.next(self.target) * fall(t, SUB_RING);
-                let a = match self.from {
-                    Some(from) if t < TAKEOVER => from + (own - from) * t / TAKEOVER,
-                    _ => own,
-                };
-                self.env = a;
-                // The sub at full stroke counts as 1 into the clip: the
-                // harder it is driven, the more of the second and third
-                // harmonics a small speaker plays.
-                let x = soft(self.sine.next(glide) * 1.8) * a * self.ring;
-                self.ring = (self.ring * self.ring_by).min(RING_HELD);
-                let driven = soft(x * self.push + self.bias) - self.rest;
-                // (A click of three milliseconds.)
-                let click = self.edge.high(self.noise.sample()) * self.click * 0.3;
-                self.click *= 0.9925;
-                // (The clip's bias leaves a step at every note: the cut
-                // takes it, and anything under the lowest 808.)
-                self.warm.run(self.rumble.run(driven * 0.7 + click))
             }
             BassKind::Reese => {
                 let a = self.amp.next(self.target);
@@ -2184,22 +2024,7 @@ dsp::restore_fields!(Bass {
     age,
     amp,
     target,
-    level,
-    env,
-    from,
-    grit_env,
-    grit_from,
-    push,
-    bias,
-    rest,
-    ring,
-    ring_by,
-    click,
-    click_at,
-    noise,
-    edge,
-    rumble,
-    warm
+    level
 });
 dsp::restore_fields!(Mono {
     rate,
@@ -2216,65 +2041,3 @@ dsp::restore_fields!(Mono {
     vel,
     level
 });
-
-#[cfg(test)]
-mod split_tests {
-    use super::*;
-
-    fn voice(body_ms: u16, edge_ms: u16) -> Bass {
-        let mut bass = Bass::new(
-            48_000.,
-            BassKind::Eight(Eight::Split {
-                body_ms,
-                edge_ms,
-                grit: 255,
-            }),
-            1,
-        );
-        bass.note(33., 1.);
-        bass
-    }
-
-    #[test]
-    fn lengthening_the_edge_brings_back_the_third_without_moving_the_root() {
-        // MIDI 33 = 55 Hz; measure eleven complete periods after the sweep.
-        let partial = |edge, harmonic: f32| {
-            let mut bass = voice(3000, edge);
-            bass.enter(48_000);
-            let mut sum = (0.0_f32, 0.0_f32);
-            for i in 0..9600 {
-                let phase = std::f32::consts::TAU * i as f32 * harmonic * 55.0 / 48_000.0;
-                let x = bass.run().0;
-                sum.0 += x * phase.cos();
-                sum.1 += x * phase.sin();
-            }
-            sum.0.hypot(sum.1) / 4800.0
-        };
-        let root = partial(100, 1.0);
-        assert!(root > 0.1);
-        assert!((partial(3000, 1.0) - root).abs() < 0.02 * root);
-        assert!(partial(100, 3.0) < 0.02 * root);
-        assert!(partial(3000, 3.0) > 0.3 * root);
-    }
-
-    #[test]
-    fn either_envelope_can_outlast_the_other_on_late_entry_and_restrike() {
-        for (body, edge) in [(100, 3000), (3000, 100)] {
-            let mut bass = voice(body, edge);
-            bass.enter(48_000);
-            bass.run();
-            let (a, b) = (bass.env, bass.grit_env);
-            assert!(a.max(b) > 0.7 && a.min(b) < 0.001);
-            assert_eq!(a > b, body > edge);
-            bass.note(38., 0.45);
-            bass.run();
-            assert!((bass.env - a).abs() < 1e-6 && (bass.grit_env - b).abs() < 1e-6);
-            bass.release();
-            for _ in 0..48_000 {
-                let (l, r) = bass.run();
-                assert!(l.is_finite() && l == r);
-            }
-            assert!(bass.env.max(bass.grit_env) < 0.001);
-        }
-    }
-}

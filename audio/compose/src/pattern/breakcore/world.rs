@@ -21,6 +21,7 @@ use dsp::MasterSettings;
 use dsp::lowend::Cure;
 use synth::fx::desk::{Space, Staged};
 use synth::instruments::node::band::{self, BandPreset};
+use synth::instruments::node::eight::{self, EightPreset};
 
 /// A world. Append in editor order; draw keys live in the recipes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +144,13 @@ pub(super) struct WorldSpec {
     pub play: Treatment,
 }
 
+/// What plays the sub.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum SubSound {
+    Eight(EightPreset),
+    Tone(BandPreset),
+}
+
 /// Production and arrangement shared by related worlds.
 pub(super) struct Treatment {
     /// How the theme went to tape: a big room, a light compressor, a little
@@ -151,7 +159,7 @@ pub(super) struct Treatment {
     pub theme_chain: Chain,
     /// Whether the sub glides into each next note (the witch 808).
     pub glides: bool,
-    pub sound: BandPreset,
+    pub sound: SubSound,
     pub rewrite: Rewrite,
     /// Alternative to the riff in drops and switches.
     pub drop_bass: BassLine,
@@ -268,7 +276,7 @@ const WALL: Chain = Chain {
 };
 
 const STUDIO: Treatment = Treatment {
-    sound: band::SUB_808,
+    sound: SubSound::Eight(eight::PLAIN),
     rewrite: Rewrite::Plain,
     drop_bass: BassLine::Follow,
     low_pair: (Cure::Off, 0.0),
@@ -780,7 +788,7 @@ impl World {
                 break_floor: Some(110.0),
                 open: 7500.0,
                 play: Treatment {
-                    sound: band::REESE,
+                    sound: SubSound::Tone(band::REESE),
                     glides: true,
                     low_pair: (Cure::Duck, 1.5),
                     ..STUDIO

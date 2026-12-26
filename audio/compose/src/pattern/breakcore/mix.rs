@@ -343,16 +343,29 @@ pub(super) fn live(
     let low = silent(-9.0, Track::LOW, Gesture::stops)?;
     score.cut_kick("barrage", kick(barrage), low.clone())?;
     let kick = score.voiced("kick", kick(kicks), low)?;
-    let sub = score.voiced(
-        "sub",
-        Voiced {
-            recipe: Band::new(treatment.sound),
-            notes: live.sub,
-            pitch: Some(Band::PITCH),
-            levels: Vec::new(),
-        },
-        silent(spec.sub, Track::LOW, |g| g == Gesture::Cut)?,
-    )?;
+    let under = silent(spec.sub, Track::LOW, |g| g == Gesture::Cut)?;
+    let sub = match treatment.sound {
+        SubSound::Eight(preset) => score.voiced(
+            "sub",
+            Voiced {
+                recipe: Eights::new(preset),
+                notes: live.sub,
+                pitch: Some(Eights::PITCH),
+                levels: Vec::new(),
+            },
+            under,
+        ),
+        SubSound::Tone(preset) => score.voiced(
+            "sub",
+            Voiced {
+                recipe: Band::new(preset),
+                notes: live.sub,
+                pitch: Some(Band::PITCH),
+                levels: Vec::new(),
+            },
+            under,
+        ),
+    }?;
     // (The two are on one note and know nothing of each other's phase.
     // Where the kick is the louder of them in the bottom (a gabber or a
     // hard kick over the 808, the witch's boom) the sub ducks under its
