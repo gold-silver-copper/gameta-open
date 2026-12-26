@@ -459,28 +459,7 @@ fn main_tune_singable(pg: &str, tune_name: &str) -> bool {
     if t.len() < 8 {
         return false;
     }
-    let d: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
-    let k = d.len().max(1) as f64;
-    let steps = d.iter().filter(|x| x.abs() <= 2.0).count() as f64 / k;
-    let leaps = d.iter().filter(|x| x.abs() > 7.0).count() as f64 / k;
-    let long = t.iter().any(|x| x.1 >= Q::ratio::<1, 4>());
-    let mut cells: BTreeMap<Vec<(i32, i64)>, usize> = BTreeMap::new();
-    for w in t.windows(4) {
-        let cell: Vec<(i32, i64)> = w
-            .windows(2)
-            .map(|p| {
-                (
-                    (p[1].2 - p[0].2).round() as i32,
-                    (p[0].1.to_f64() * 16.0).round() as i64,
-                )
-            })
-            .collect();
-        *cells.entry(cell).or_default() += 1;
-    }
-    let repeats = cells.values().any(|&c| c >= 2);
-    let peak = t.iter().map(|x| x.2).fold(f32::NEG_INFINITY, f32::max);
-    let peaks = t.iter().filter(|x| (x.2 - peak).abs() < 0.01).count();
-    steps >= 0.50 && leaps <= 0.10 && long && repeats && peaks == 1
+    super::sung::singable(&t, s.key, s.mode).is_ok()
 }
 
 /// Hard-section job signature from `Song` events: active cast + drum density bucket +
