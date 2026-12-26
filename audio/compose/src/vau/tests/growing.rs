@@ -242,7 +242,7 @@ fn a_living_page_has_nothing_ready_in_advance() {
 
 /// Nobody is given what they cannot reach, however far the rule has carried
 /// it: no note is left out, and the tune is written where its player has it.
-fn every_part_is_in_reach(p: &Piece) -> Wrong {
+pub(super) fn every_part_is_in_reach(p: &Piece) -> Wrong {
     // (A test has a process of its own: nobody else writes here.)
     play::REACHED.lock().unwrap().clear();
     let (_, said) = score("page", &p.page, shelf).unwrap();
@@ -266,13 +266,6 @@ fn every_part_is_in_reach(p: &Piece) -> Wrong {
             )
         })
     };
-    println!(
-        "REACH {:?}",
-        parts
-            .iter()
-            .map(|(w, _, _, l)| (w, l.len()))
-            .collect::<Vec<_>>()
-    );
     let all: Vec<String> = parts.iter().filter_map(of).collect();
     (!all.is_empty()).then(|| all.join("; "))
 }
@@ -2016,6 +2009,79 @@ fn repeating_a_chord_is_not_a_change() {
     assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
 }
 
+/// Forty songs seldom draw the one bar that is too high. (A player is hired
+/// before the tune is written.)
+#[test]
+fn nobody_in_two_hundred_marches_and_crypts_is_out_of_reach() {
+    let mut wrong = Vec::new();
+    for style in ["procession", "crypt"] {
+        for n in 93040..93240 {
+            let p = styled("dungeon synth", style, n).unwrap();
+            wrong.extend(every_part_is_in_reach(&p).map(|w| format!("{style} {n}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The jingle is heard to its end before it changes, and comes home as it
+/// was: in more songs than the forty.
+#[test]
+fn the_jingle_comes_home_in_two_hundred_lolicores() {
+    let wrong: Vec<String> = (93040..93240)
+        .filter_map(|n| {
+            let p = styled("breakcore", "lolicore", n).unwrap();
+            journey(&p, "theme", "lead").map(|w| format!("{n}: {w}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Between the two vaults of a crypt nobody waits longer than forty seconds,
+/// and from one room there into the next organ or monks go on.
+#[test]
+fn no_valley_lies_between_the_vaults_of_a_crypt() {
+    let (mut wrong, mut seams) = (Vec::new(), 0);
+    for n in 93040..93240 {
+        let p = styled("dungeon synth", "crypt", n).unwrap();
+        let bar = 240.0 / p.score.chart.bpm.get();
+        let all: Vec<(bool, f64, f64)> = (p.score.chart.sections.iter())
+            .map(|s| {
+                let (from, to) = (s.span.from().to_f64(), s.span.to().to_f64());
+                (s.name.starts_with("full"), from, to)
+            })
+            .collect();
+        let fulls: Vec<usize> = (0..all.len()).filter(|k| all[*k].0).collect();
+        // (And in the last vault the bell is heard in three bars of four.)
+        let last = all[*fulls.last().unwrap()].1;
+        let rung = |k: i32| {
+            let from = last + f64::from(k) - 0.03;
+            (p.beats.iter()).any(|b| b.who == "bell" && from <= b.at && b.at < from + 1.0)
+        };
+        if !(0..3).all(rung) {
+            wrong.push(format!("{n}: the bell is not at its fullest at the end"));
+        }
+        for two in fulls.windows(2) {
+            let rooms = &all[two[0] + 1..two[1]];
+            let waits = bar * rooms.iter().map(|r| r.2 - r.1).sum::<f64>();
+            if waits > 40.0 {
+                wrong.push(format!("{n}: {waits:.0} s in {} rooms", rooms.len()));
+            }
+            let plays = |who: &str, from: f64| {
+                (p.beats.iter()).any(|b| b.who == who && from - 0.03 <= b.at && b.at < from + 0.97)
+            };
+            for seam in rooms.windows(2).map(|r| r[1].1) {
+                seams += 1;
+                let goes_on = |who: &&str| plays(who, seam - 1.0) && plays(who, seam);
+                if !["organ", "monks"].iter().any(goes_on) {
+                    wrong.push(format!("{n} bar {}: nobody goes on", seam + 1.0));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(seams >= 60, "only {seams} such seams in 200 songs");
+}
+
 // Deal the forty songs round eight tests so expensive omissions can run
 // on different nextest workers and shards. Each song is still asked every law.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
@@ -2034,7 +2100,6 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
                 continue;
             }
         };
-        audit(&p, n);
         let faults = [
             no_version_follows_itself(&p),
             nothing_is_prepared(&p),
@@ -2124,606 +2189,4 @@ converted! {
     lolicore: ("breakcore", "lolicore", "theme", "lead"),
     gaze: ("breakcore", "gaze", "theme", "lead"),
     war: ("breakcore", "war", "front", "saw"),
-}
-
-mod window {
-    use super::*;
-    fn in_force(p: &Piece, k: usize) -> std::ops::Range<f64> {
-        let v = &p.versions[k];
-        let until = p.versions[k + 1..]
-            .iter()
-            .find(|next| next.phrase == v.phrase)
-            .map_or(p.score.chart.end.to_f64(), |next| next.from);
-        v.from..until
-    }
-
-    // Keep the planner's sections and the players' clock. A stroke at the next
-    // edit belongs to that edit; a note held into this one can still be changed.
-    fn differs_while_in_force(p: &Piece, k: usize, a: &play::Song, b: &play::Song) -> Option<bool> {
-        let span = in_force(p, k);
-        if span.is_empty() {
-            return Some(false);
-        }
-        let during = |s: &play::Song| {
-            let mut part = s.clone();
-            part.music.events.retain(|e| {
-                matches!(e.what, What::Section { .. })
-                    || (e.at.to_f64() < span.end && e.at.plus(e.len).unwrap().to_f64() > span.start)
-            });
-            play::score(&part).ok().map(|(score, _)| score)
-        };
-        Some(during(a)?.parts() != during(b)?.parts())
-    }
-
-    fn compare_scenes(
-        p: &Piece,
-        k: usize,
-        mut a: play::Song,
-        mut b: play::Song,
-        count: usize,
-    ) -> Option<bool> {
-        for s in [&mut a, &mut b] {
-            let end = *scene_ends(s).get(count.checked_sub(1)?)?;
-            if end < s.music.len.0 {
-                s.music = s.music.slice(Q::ZERO, end).ok()?;
-            }
-            finish_bar(s);
-        }
-        Some(
-            play::score(&a).ok()?.0.parts() != play::score(&b).ok()?.0.parts()
-                && differs_while_in_force(p, k, &a, &b)?,
-        )
-    }
-
-    // Several omissions can need the same original prefix. Keep its reading
-    // per song, distinguishing the ordinary and extended until below.
-    #[derive(Default)]
-    struct Originals {
-        prefixes: BTreeMap<(usize, bool), play::Song>,
-        whole: std::cell::OnceCell<play::Song>,
-    }
-
-    impl Originals {
-        fn prefix(
-            &mut self,
-            p: &Piece,
-            page: &[Node],
-            lines: &[Node],
-            extended: bool,
-        ) -> R<play::Song> {
-            let entry = self.prefixes.entry((lines.len(), extended));
-            Ok(match entry {
-                std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::btree_map::Entry::Vacant(e) => {
-                    e.insert(read_through(p, page, None, Some(lines))?)
-                }
-            }
-            .clone())
-        }
-    }
-
-    // Closing a shortened ritornello with its seventh and eighth bars can
-    // fail before we get a score. Stop both readings after the last scene
-    // both can play, never before the edit we mean to hear.
-    fn through_last_scene(
-        p: &Piece,
-        page: &[Node],
-        k: usize,
-        original: &mut Originals,
-    ) -> Option<bool> {
-        let song = page.iter().find(|n| n.head() == Some("song"))?.list()?;
-        for end in (2..song.len()).rev() {
-            let scene = &song[end - 1];
-            if scene.word().is_none() && !matches!(scene.head(), Some("section" | "until")) {
-                continue;
-            }
-            let Ok(written) = original.prefix(p, page, &song[..end], false) else {
-                continue;
-            };
-            if written.versions.len() <= k || written.music.len.0.to_f64() <= p.versions[k].from {
-                break;
-            }
-            let count = scene_ends(&written).len();
-            if let Ok(other) = read_through(p, page, Some(k), Some(&song[..end]))
-                && left_out(p, k, &other)
-                && scene_ends(&other).len() == count
-                && let Some(changed) = compare_scenes(p, k, written, other, count)
-            {
-                return Some(changed);
-            }
-            // A longer tutti may not fit before the until. Give BOTH readings
-            // headroom, retaining the pass number, then stop at the original
-            // number of whole scenes, not at the original number of bars.
-            if scene.head() == Some("until")
-                && let Some([_, limit, unit, ..]) = scene.list()
-                && unit.word() == Some("bars")
-                && let Form::Num(n, _) = limit.form
-            {
-                let mut lines = song[..end].to_vec();
-                let mut args = scene.list()?.to_vec();
-                let longer = n.plus(Q::bars(8)).ok()?;
-                args[1].form = Form::Num(longer, longer.floor().to_string().into());
-                lines[end - 1].form = Form::List(args.into());
-                let a = original.prefix(p, page, &lines, true).ok()?;
-                let b = read_through(p, page, Some(k), Some(&lines)).ok()?;
-                if left_out(p, k, &b)
-                    && let Some(changed) = compare_scenes(p, k, a, b, count)
-                {
-                    return Some(changed);
-                }
-            }
-        }
-        None
-    }
-
-    // Only for interdependent baroque lines with no playable alternative.
-    // Compare the first sounding of the new version with the last of the old
-    // one. A light alone, or a change in another player's part, is not enough.
-    fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
-        let v = &p.versions[k];
-        let old = p.versions[..k].iter().rposition(|u| u.phrase == v.phrase);
-        let lights = |version: Option<usize>| {
-            p.lit.iter().filter(move |l| {
-                l.version == version.map(|i| i as u32)
-                    && l.to > l.from
-                    && (l.line, l.col)
-                        == if version.is_some() {
-                            (1, 1)
-                        } else {
-                            (v.line, v.col)
-                        }
-            })
-        };
-        let span = in_force(p, k);
-        let Some(now) = lights(Some(k)).find(|l| span.contains(&l.from)) else {
-            return false;
-        };
-        let Some(was) = lights(old)
-            .rev()
-            .find(|l| l.from < v.from && l.who == now.who)
-        else {
-            return false;
-        };
-        let mut now = now.clone();
-        now.to = now.to.min(span.end);
-        let ticks = |x: f64| (x * 960.).round() as i64;
-        if matches!(v.phrase.as_str(), "ground" | "way") {
-            let s = original
-                .whole
-                .get_or_init(|| song("page", &p.page, shelf).unwrap());
-            let chords = |l: &crate::vau::Lit| {
-                s.music
-                    .events
-                    .iter()
-                    .filter_map(|e| {
-                        let at = e.at.to_f64();
-                        if let What::Stands(c) = e.what
-                            && (l.from..l.to).contains(&at)
-                        {
-                            Some((ticks(at - l.from), c.root, c.tones))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect::<Vec<_>>()
-            };
-            let (a, b) = (chords(was), chords(&now));
-            !a.is_empty() && !b.is_empty() && a != b
-        } else {
-            let notes = |l: &crate::vau::Lit| {
-                p.beats
-                    .iter()
-                    .filter_map(|b| {
-                        if let Sound::Note(x) = b.what
-                            && (l.from..l.to).contains(&b.at)
-                            && l.who.as_ref().is_none_or(|w| *w == b.who)
-                        {
-                            Some((ticks(b.at - l.from), b.who.as_str(), x))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect::<Vec<_>>()
-            };
-            let (a, b) = (notes(was), notes(&now));
-            !a.is_empty() && !b.is_empty() && a != b
-        }
-    }
-
-    // A rate can change the score even in a rest. Look only at the beats
-    // changed by this omission, not the entire span of a list of rates.
-    fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Song) -> bool {
-        use crate::pattern::score::{Out, Part};
-
-        let span = in_force(p, k);
-        let rates = |s: &play::Song| {
-            s.music
-                .events
-                .iter()
-                .filter_map(|e| {
-                    if let What::Sway { period, depth } = e.what
-                        && let Some(who) = &e.part
-                        && span.contains(&e.at.to_f64())
-                    {
-                        Some(((who.clone(), e.at, e.len), (period, depth)))
-                    } else {
-                        None
-                    }
-                })
-                .collect::<BTreeMap<_, _>>()
-        };
-        let before = rates(other);
-        // An answering growl may be the only player to sound the changed beat.
-        rates(written).into_iter().any(|(beat, rate)| {
-        if before.get(&beat) == Some(&rate) { return false; }
-        let (who, at, len) = beat;
-        let end = at.plus(len).unwrap();
-        p.score.parts().iter().any(|(name, part)| {
-            let Part::Wobble(w) = part else { return false };
-            if *name != &*who { return false; }
-            w.notes.iter().any(|n| {
-                let a = at.max(n.at);
-                let b = end.min(n.at.plus(n.len).unwrap());
-                a < b && a.to_f64() < span.end && !matches!(&w.out, Out::Strip(s) if s.silent.iter().any(|cut| cut.from() <= a && b <= cut.to()))
-            })
-        })
-    })
-    }
-
-    pub(super) fn every_edit_is_heard(p: &Piece) -> Wrong {
-        // The score in p is our reference for every omission. Parse and mark
-        // the page once; only the evaluator's changing names need a fresh start.
-        let page = read("page", &p.page).unwrap();
-        let mut marked = page.clone();
-        marked.iter_mut().for_each(mark);
-        let mut original = Originals::default();
-        let mut faults = Vec::new();
-        for (k, v) in p.versions.iter().enumerate() {
-            // In the fugue the subject and counter bring their ground with
-            // them. Both voices are checked independently below: a silent
-            // change to one of them still fails, as does a silent ground alone.
-            if v.phrase == "ground"
-                && p.genre == "baroque"
-                && p.page.contains("(style fugue)")
-                && p.versions.iter().any(|other| {
-                    other.from == v.from && matches!(other.phrase.as_str(), "subject" | "counter")
-                })
-            {
-                continue;
-            }
-            let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
-            let mut fallback = |reason: &str| {
-                if p.genre != "baroque" {
-                    faults.push(format!("{}: {reason}", at()));
-                    return;
-                }
-                let heard = match through_last_scene(p, &page, k, &mut original) {
-                    Some(changed) => {
-                        eprintln!(
-                            "{} {k} through last scene: {} {changed}",
-                            p.number, v.phrase
-                        );
-                        changed
-                    }
-                    None => {
-                        let changed = heard_by_sight(p, k, &original);
-                        eprintln!("{} {k} judged by sight: {} {changed}", p.number, v.phrase);
-                        changed
-                    }
-                };
-                if !heard {
-                    faults.push(format!("{} is not heard ({reason})", at()));
-                }
-            };
-            let mut other = match read_through(p, &marked, Some(k), None) {
-                Ok(s) if p.genre == "baroque" && !left_out(p, k, &s) => {
-                    fallback("omission missed");
-                    continue;
-                }
-                Ok(s) => s,
-                Err(e) => {
-                    fallback(&format!("cannot isolate: {e}"));
-                    continue;
-                }
-            };
-            // Omitting the rewrite of a final rise into a close leaves an
-            // illegal last rise. Keep only the label needed by the planner;
-            // the alternative still has to sound different, not just end sooner.
-            let mut relabelled = false;
-            if v.text.starts_with("(section ")
-                && read("scene", &v.text).unwrap()[0]
-                    .list()
-                    .and_then(|l| l.get(2))
-                    .and_then(Node::word)
-                    == Some("close")
-                && let Some(last) = other
-                    .music
-                    .events
-                    .iter_mut()
-                    .rfind(|e| matches!(e.what, What::Section { .. }))
-                && last.at.to_f64() == v.from
-                && let What::Section { role, .. } = &mut last.what
-                && &**role == "rise"
-            {
-                *role = "close".into();
-                relabelled = true;
-            }
-            if p.genre == "baroque" && other.music.len.0.den() != 1 {
-                finish_bar(&mut other);
-                relabelled = true;
-            }
-            let Ok((s, _)) = play::score(&other) else {
-                fallback("cannot score without it");
-                continue;
-            };
-            // Compare whole parts: editing sway changes the wobble's mouth
-            // (periods and depth), not the notes it plays.
-            if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
-                faults.push(format!("{} is not heard", at()));
-                continue;
-            }
-            let written = original
-                .whole
-                .get_or_init(|| song("page", &p.page, shelf).unwrap());
-            if (v.text.starts_with("(rates ") || (p.genre == "dubstep" && v.phrase == "sway"))
-                && !sway_over_a_note(p, k, written, &other)
-            {
-                faults.push(format!("{} changes rates only in rests", at()));
-                continue;
-            }
-            match differs_while_in_force(p, k, written, &other) {
-                None => faults.push(format!("{} cannot score its interval", at())),
-                Some(false) => faults.push(format!("{} is not heard while in force", at())),
-                Some(true) => {}
-            }
-        }
-        if !faults.is_empty() {
-            return Some(faults.join("; "));
-        }
-        (p.versions.len() < 5).then(|| format!("only {} edits", p.versions.len()))
-    }
-}
-fn audit(p: &Piece, n: u64) {
-    use crate::pattern::score::{Part, Voiced};
-    use crate::vau;
-    use synth::instruments::node;
-    let style = "dark";
-    let song = vau::song("page", &p.page, vau::shelf).unwrap();
-    let meter = song.meter.to_f64();
-    let end = p.score.chart.end.to_f64();
-    let mut scenes = Vec::new();
-    let mut chords = Vec::new();
-    for e in &song.music.events {
-        match &e.what {
-            What::Section { role, heat, .. } => {
-                scenes.push((e.at.to_f64(), role.to_string(), *heat))
-            }
-            What::Stands(ch) => {
-                chords.push((e.at.to_f64(), (ch.root - song.key).rem_euclid(12), ch.tones))
-            }
-            _ => (),
-        }
-    }
-    scenes.sort_by(|a, b| a.0.total_cmp(&b.0));
-    chords.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (from, _, heat) = scenes.last().unwrap();
-    let mut hot = 0;
-    let mut peak = 0;
-    let mut strict = 0;
-    let mut full = 0;
-    for (_, r, h) in &scenes {
-        full = if r == "full" { full + 1 } else { 0 };
-        strict = strict.max(full);
-        hot = if r == "full" || (r == "close" && *h >= 0.62) {
-            hot + 1
-        } else {
-            0
-        };
-        peak = peak.max(hot);
-    }
-    println!(
-        "CASE {style} {n} {meter} {end} {from} {heat} {strict} {peak} {} {} {:?}",
-        song.key,
-        song.bpm,
-        chords.last().unwrap()
-    );
-    println!("SCENES {:?}", scenes);
-    println!(
-        "BAND {:?}",
-        song.players
-            .iter()
-            .map(|p| p.name.as_ref())
-            .collect::<Vec<_>>()
-    );
-    println!(
-        "SHADOW {:?}",
-        p.versions
-            .iter()
-            .filter(|v| v.phrase == "shadow")
-            .map(|v| (v.from, v.said.contains("(back-to figure)") as u8))
-            .collect::<Vec<_>>()
-    );
-    for e in &song.music.events {
-        if e.at.to_f64() >= end - 2.03 {
-            if let What::Hit { drum, .. } = e.what {
-                println!("HIT {:?} {}", drum, e.at.to_f64());
-            }
-        }
-    }
-    let lines: Vec<_> = song
-        .music
-        .events
-        .iter()
-        .filter_map(|e| {
-            let who = e.part.as_deref()?;
-            if let What::Note { pitch, .. } = e.what {
-                if matches!(who, "upper" | "lead" | "bows" | "toll") {
-                    return Some((who, e.at.to_f64(), e.len.to_f64(), pitch));
-                }
-            }
-            None
-        })
-        .collect();
-    for a in lines.chunks(90) {
-        println!("LINE {a:?}");
-    }
-    let notes: Vec<_> = p
-        .beats
-        .iter()
-        .filter(|b| b.at >= end - 2.25)
-        .map(|b| {
-            (
-                &b.who,
-                b.at,
-                match b.what {
-                    Sound::Note(x) => x.round() as i32,
-                    Sound::Kick => -1,
-                    Sound::Snare => -2,
-                    Sound::Drum => -3,
-                },
-            )
-        })
-        .collect();
-    println!("FINAL {notes:?}");
-    for (name, part) in p.score.parts() {
-        let mut hits = Vec::new();
-        match part {
-            Part::Voiced { voice, .. } => {
-                if let Some(kit) = voice.any().downcast_ref::<Voiced<node::Kit>>() {
-                    for q in &kit.notes {
-                        hits.push((
-                            q.at.to_f64(),
-                            q.len.to_f64(),
-                            if q.v.hit.drum == node::Drum::Snare {
-                                -2
-                            } else if q.v.hit.drum == node::Drum::Kick {
-                                -1
-                            } else {
-                                -3
-                            },
-                        ));
-                    }
-                } else {
-                    for (at, len, _) in voice.placed() {
-                        hits.push((at.to_f64(), len.to_f64(), 0));
-                    }
-                }
-            }
-            Part::Wobble(w) => {
-                for q in &w.notes {
-                    hits.push((q.at.to_f64(), q.len.to_f64(), q.v.pitch.get()));
-                }
-            }
-            Part::Pads(w) => {
-                for q in &w.notes {
-                    hits.push((q.at.to_f64(), q.len.to_f64(), q.v.pitch.get()));
-                }
-            }
-            Part::Tape { tape, .. } => {
-                for c in &tape.phrases {
-                    hits.push((c.at.to_f64(), c.step.to_f64() * c.ground.len() as f64, -4));
-                }
-            }
-            Part::Guitars(g) => {
-                for q in &g.notes {
-                    hits.push((q.at.to_f64(), q.len.to_f64(), q.v.pitch.get()));
-                }
-            }
-            _ => println!("OTHER {name}"),
-        };
-        hits.retain(|(a, l, _)| {
-            a + l >= end - 2.25
-                || name.starts_with("lead")
-                || name.starts_with("upper")
-                || name.starts_with("bows")
-        });
-        if !hits.is_empty() {
-            for h in hits.chunks(90) {
-                println!("PART {name}|{h:?}");
-            }
-        }
-    }
-}
-fn dark_other_worlds(hand: usize) {
-    use crate::vau::books;
-    for &(style, _) in books::WORLDS.iter().skip(hand).step_by(4) {
-        if style == "dark" {
-            continue;
-        }
-        let mut bad = Vec::new();
-        for n in 93040..93080 {
-            let prior = move |name: &str| match name {
-                "splicing" => Some(include_str!("old_splicing.vau").to_string()),
-                "world-dark" => Some(include_str!("old_dark.vau").to_string()),
-                "worlds" => Some(format!("(let dialect '{style})")),
-                _ => shelf(name),
-            };
-            let page = books::written("breakcore", n, prior).unwrap();
-            let original = song("page", &page, prior).unwrap();
-            let now = styled("breakcore", style, n).unwrap();
-            if page != now.page
-                || sounds(&original).unwrap() != now.beats
-                || play::score(&original).unwrap().0 != now.score
-            {
-                bad.push(n);
-            }
-        }
-        println!("COMPARE {style} {bad:?}");
-    }
-}
-fn dark_window(hand: usize) {
-    for n in (93040..93080).skip(hand).step_by(8) {
-        let p = styled("breakcore", "dark", n).unwrap();
-        if let Some(why) = window::every_edit_is_heard(&p) {
-            println!("DEFER {n} {why}");
-        }
-    }
-}
-#[test]
-fn dark_audit_worlds0() {
-    dark_other_worlds(0);
-}
-#[test]
-fn dark_audit_worlds1() {
-    dark_other_worlds(1);
-}
-#[test]
-fn dark_audit_worlds2() {
-    dark_other_worlds(2);
-}
-#[test]
-fn dark_audit_worlds3() {
-    dark_other_worlds(3);
-}
-#[test]
-fn dark_audit_window0() {
-    dark_window(0);
-}
-#[test]
-fn dark_audit_window1() {
-    dark_window(1);
-}
-#[test]
-fn dark_audit_window2() {
-    dark_window(2);
-}
-#[test]
-fn dark_audit_window3() {
-    dark_window(3);
-}
-#[test]
-fn dark_audit_window4() {
-    dark_window(4);
-}
-#[test]
-fn dark_audit_window5() {
-    dark_window(5);
-}
-#[test]
-fn dark_audit_window6() {
-    dark_window(6);
-}
-#[test]
-fn dark_audit_window7() {
-    dark_window(7);
 }

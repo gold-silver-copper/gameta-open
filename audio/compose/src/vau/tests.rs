@@ -17,6 +17,7 @@ mod neurofunk;
 mod raggacore;
 mod rewriting;
 mod ringing;
+mod shelf;
 mod sound;
 mod splicing;
 mod sung;
@@ -1051,13 +1052,54 @@ fn a_choice_does_not_come_round_again_a_few_songs_on() {
             let mut places: Vec<i64> = (0..16).map(|k| (16.0 * of(k)) as i64).collect();
             for w in places.windows(2) {
                 let off = (w[0] - w[1]).rem_euclid(16);
-                assert!((5..=11).contains(&off), "{which} {hand}: {places:?}");
+                assert!((3..=13).contains(&off), "{which} {hand}: {places:?}");
             }
             places.sort_unstable();
             assert!(
                 places.iter().copied().eq(0..16),
                 "{which} {hand}: {places:?}"
             );
+        }
+        // Nor where one hand is over and the next begins.
+        for number in 0..12 * 16 {
+            let at = |n: u64| (16.0 * chance::share(which, n)) as i64;
+            let off = (at(number) - at(number + 1)).rem_euclid(16);
+            assert!((3..=13).contains(&off), "{which}: {number} and the next");
+        }
+    }
+}
+
+/// No two songs near each other are twins: at every distance up to fifteen, two
+/// songs of one hand agree in their choices no oftener than by dice of their own.
+/// (By steps of 5, 7, 9 and 11, which it was, they did at 3, 7, 9 and 13.)
+#[test]
+fn no_distance_between_two_songs_makes_them_twins() {
+    let oftener = |share: &dyn Fn(u64, u64) -> f64, d: u64| -> f64 {
+        let (mut same, mut all) = (0.0, 0.0);
+        for which in 0..400u64 {
+            let of = 2 + which % 7;
+            for hand in 0..20u64 {
+                for k in 0..16 - d {
+                    let at = |k: u64| (share(which, 16 * hand + k) * of as f64) as u64;
+                    same += f64::from(u8::from(at(k) == at(k + d)));
+                    all += 1.0 / of as f64;
+                }
+            }
+        }
+        same / all
+    };
+    let steps = |which: u64, number: u64| {
+        let (hand, k) = (number / 16, number % 16);
+        let deal = seed::mix(which, seed::mix(0x5EED, hand));
+        let step = [5, 7, 9, 11][(deal & 3) as usize];
+        (((k * step + (deal >> 2)) % 16) as f64 + chance::dice(deal, k)) / 16.0
+    };
+    for d in 1..16 {
+        let (was, is) = (oftener(&steps, d), oftener(&chance::share, d));
+        println!("{d} apart: {was:.2} by steps, {is:.2} now");
+        assert!(is < 1.12, "{d} apart: {is:.2}");
+        if [3, 7, 9, 13].contains(&d) {
+            assert!(was > 1.3, "the old way is caught: {d} apart {was:.2}");
         }
     }
 }
@@ -1121,6 +1163,22 @@ fn nobody_sits_in_two_chairs() {
             assert_eq!(who.len(), all, "{genre} {n}: {who:?}");
         }
     }
+}
+
+/// Dungeon synth sends for another where one cannot reach: he is hired too.
+#[test]
+fn who_stands_in_for_another_has_no_other_chair() {
+    let mut twice = Vec::new();
+    for n in 0..800 {
+        let mut who: Vec<String> = (instruments_of("dungeon synth", n).into_iter())
+            .map(|p| p.1)
+            .collect();
+        who.sort();
+        if who.windows(2).any(|w| w[0] == w[1]) {
+            twice.push(format!("{n}: {who:?}"));
+        }
+    }
+    assert!(twice.is_empty(), "{} of 800: {twice:#?}", twice.len());
 }
 
 #[test]
@@ -1575,14 +1633,26 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     forms.dedup();
     let least = mark(5, 30, asked.len());
     assert!(forms.len() >= least, "songs switch up in ways of their own");
-    // As it is heard: four places at least, and mostly home at the end. (A
-    // page may walk home and leave its bridge's chords there.)
+    // As it is heard: mostly home at the end. (A page may walk home and leave
+    // its bridge's chords there.) And in four places: five of a hundred may
+    // have three, and none fewer. A tune worn to its bones often bears one
+    // chord only, and three held long are black metal too. Of 750 songs of
+    // other numbers (95000 on, 250 of each style) 16 had three and none had
+    // two; so a hundred have more than five such by chance about one time in
+    // fifty.
+    let all = Heard::all("black metal", 100);
     let mut closed = 0;
-    for (n, h) in Heard::all("black metal", 30).iter().enumerate() {
+    let mut three = Vec::new();
+    for (n, h) in all.iter().enumerate() {
         let (places, home) = heard::places(h);
-        assert!(places >= 4, "{n}: {places} places");
-        closed += usize::from(home);
+        assert!(places >= 3, "{n}: {places} places");
+        if places == 3 {
+            three.push(n);
+        }
+        closed += usize::from(home && n < 30);
     }
+    println!("only three places in {three:?}");
+    assert!(three.len() <= 5, "only three places in {three:?}");
     println!("{closed} of 30 end where they began");
     assert!(closed >= 15, "{closed} of 30 end where they began");
 }
@@ -2337,6 +2407,8 @@ fn a_beat_is_a_beat() {
 
 #[test]
 fn songs_begin_and_end_in_ways_of_their_own() {
+    // (All that is wrong, in every genre: the first one hides no other.)
+    let mut wrong = Vec::new();
     // (A fugue begins with one voice and ends with all, every time.)
     for genre in GENRES.into_iter().filter(|g| *g != "baroque") {
         let mut first = Vec::new();
@@ -2375,11 +2447,17 @@ fn songs_begin_and_end_in_ways_of_their_own() {
             } else {
                 18
             };
-            assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
-            assert!((2..=22).contains(&alone), "{genre} {what}: {alone} alone");
-            assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
+            let mut law = |is_so: bool, had: String| {
+                if !is_so {
+                    wrong.push(format!("{genre} {what}: {had}"));
+                }
+            };
+            law((3..=most).contains(&hot), format!("{hot} hot"));
+            law((2..=22).contains(&alone), format!("{alone} alone"));
+            law(heats.len() >= 12, format!("{heats:?}"));
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -3090,7 +3168,9 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
         }
     }
     // As it is played, of every song that writes itself: a quarter of its big
-    // scenes say its tune, at least half of it as it was first said.
+    // scenes say its tune, at least half of it as it was first said. (All that
+    // is wrong, in every genre: the first one hides no other.)
+    let mut wrong = Vec::new();
     for genre in GENRES {
         let all = Heard::all(genre, 40);
         let (mut shares, mut told) = (Vec::new(), [0; 3]);
@@ -3101,15 +3181,17 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             }
             shares.push(says as f64 / of.max(1) as f64);
             let (walls, full) = heard::walls(h);
-            if matches!(genre, "thall" | "black metal") {
-                assert!(walls + 1 >= full, "{genre} {n}: {walls} of {full}");
+            if matches!(genre, "thall" | "black metal") && walls + 1 < full {
+                wrong.push(format!("{genre} {n}: guitars in {walls} of {full}"));
             }
             if genre == "thall" {
                 let one = heard::as_one(h, "bass", "sub");
-                assert!(one >= 0.95, "{n}: the low end is one in {one:.2}");
+                if one < 0.95 {
+                    wrong.push(format!("{genre} {n}: the low end is one in {one:.2}"));
+                }
             }
-            if h.rewrites() {
-                assert!(says >= 1 && 4 * says >= of, "{genre} {n}: {says} of {of}");
+            if h.rewrites() && (says < 1 || 4 * says < of) {
+                wrong.push(format!("{genre} {n}: the tune in {says} of {of}"));
             }
         }
         shares.sort_by(f64::total_cmp);
@@ -3119,6 +3201,7 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             shares[0], shares[20]
         );
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

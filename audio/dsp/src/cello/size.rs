@@ -13,19 +13,24 @@
 //! impedances, the box's lowest resonances, the bows), and figures scaled
 //! from the cello's by the instrument's size where nothing better was
 //! known (how the strings lose their top, the plates' many modes, the
-//! bridge). None of them was fitted to a recording.
+//! bridge). Since then each has been put beside recordings of a real one
+//! (University of Iowa, TinySOL), for two things only: what its bridge
+//! passes on, and how much of its top each string keeps.
 //!
-//! **How the strings lose their top** is scaled a period for a period:
-//! a string of another size loses of its partial n, going once round,
-//! what the cello's string in its place loses of its own partial n. (So
-//! the corner that runs round a bowed string is as sharp against the
-//! period on every size.) Scaled a hertz for a hertz instead, as it first
-//! was, a violin's top string is dull against its own period, and a dull
-//! string that also twists under the hair is dragged flat by the bow's
-//! weight: its E sounded up to 67 cents flat under a cellist's weight,
-//! and a player's notes on its top strings scattered a sixth of a tone
-//! about true. A bass's strings were the other way: bright against their
-//! period, and slow to settle to one slip.
+//! **How the strings lose their top**: each string has its own, the lowest
+//! wound string of every size much the dullest, as recordings have it (some
+//! 20 dB between a cello's C and its A at 5 kHz). It once was one figure a
+//! size, the cello's scaled a period for a period, chosen so that a string
+//! that starts badly mends itself; a stroke that starts with enough weight
+//! to catch the string ([`super::player`]) does not need that, and keeps its
+//! note at a third of a plain bow's weight. A duller string is also dragged
+//! flatter by the bow's weight, and its partials run sharp of its note.
+//!
+//! Where each corner lies follows from the string's stiffness, by Valette's
+//! model of a string's losses with the figures measured on a cello's D
+//! string (Woodhouse, Euphonics 9.6.3); but for the violin's E, plain steel,
+//! which loses less, and the cello's and the bass's lower strings, whose
+//! stiffness is not known and which recordings have brighter than that.
 //!
 //! **Weights are the model's newtons.** A plain bow here presses about
 //! 0.3 to 0.6 N on a violin, 1.2 to 2 N on a cello, 3 to 5 N on a bass,
@@ -43,9 +48,13 @@
 //! as a share of what the string takes, not as what an arm would feel.
 
 use super::body::STRINGS;
+use super::player::Ear;
 use super::string::Strung;
 
 /// The modes a box is known by: so many, lowest first.
+/// (Its two strongest, B1- and B1+, are taken half as sharp as they are
+/// measured on a bare box: with those a note that falls on one stood 6 to 9 dB
+/// out of its string, where a recorded instrument's notes differ by 3 to 5.)
 pub const SIGNATURE: usize = 8;
 
 /// The box: two plates, ribs and the air in them, as the bridge finds it.
@@ -67,10 +76,17 @@ pub struct Wood {
     pub many: f64,
     /// How readily the bridge moves a drawn mode on average (1 / kg).
     pub ready: f64,
+    /// How much air a drawn mode moves against what its readiness alone
+    /// says (1): the small patches a plate moves in up there cancel.
+    pub plates: f64,
     /// The bridge's own resonance (Hz), above which it gives way and
     /// passes less on, and how sharp that resonance is.
     pub bridge: f64,
     pub hill: f64,
+    /// What the bridge still passes on far above its resonance, moving as
+    /// one solid piece (a share), and where that falls away too (Hz).
+    pub solid: f64,
+    pub bounce: f64,
     /// How sharp the drawn modes are, low and high.
     pub sharp: (f64, f64),
     /// The pitch whose wavelength is the size of the box (Hz).
@@ -90,6 +106,10 @@ pub struct Playing {
     pub fingers: &'static [(u8, i8, f32)],
     /// How many semitones up a string a note is taken at the furthest.
     pub up: i8,
+    /// How many of them a song's tune goes up the highest string: over that
+    /// it still sounds, but thin, and sharp against its band (a viola put an
+    /// octave up gained up to 6 dB on it from 2 to 6 kHz).
+    pub sings: i8,
     /// The hand's place (semitones from the nut to its first finger)
     /// under which it does not ordinarily lie (a violinist's first finger
     /// is a tone from the nut, and comes back to the semitone only for a
@@ -111,6 +131,30 @@ pub struct Playing {
     /// The weight a string wants: this times its impedance times the
     /// bow's speed over its place (as a share of the length that sounds).
     pub weight: f32,
+    /// How much of the hair's ribbon lies on the string (1 flat, less as the
+    /// stick is tilted).
+    pub flat: f32,
+    /// How much further the stick is tilted as the finger shortens the
+    /// string: the share of the hair on it goes as this power of the length
+    /// that sounds (0: not at all).
+    pub leans: f32,
+    /// How much further from the bridge, as well as faster, the bow is drawn
+    /// on a stroke that brings it back to its middle (0: only faster).
+    pub out: f32,
+    /// The least weight a stroke starts with, of a plain bow's, until the
+    /// string has settled.
+    pub catches: f32,
+    /// How long a held note is let in, times the ordinary
+    /// ([`Playing::gathers`]).
+    pub lets: f32,
+    /// What the arm does when the string lets go twice a period
+    /// ([`super::Feel`]): how much heavier it leans in (a share of the
+    /// weight), how much nearer the bridge it draws (a share of the way
+    /// there), and how long it takes to go back (seconds). (It is the place
+    /// that does it: leaning in twice as hard brought no more notes round.)
+    pub feels: (f32, f32, f32),
+    /// How unsteady the hands are, times the ordinary (0: a machine's).
+    pub wander: f32,
     /// A stroke starts with this many times the weight it goes on with.
     pub bite: f32,
     /// How long the bow takes to gather its speed after a turn: this many
@@ -125,6 +169,48 @@ pub struct Playing {
     /// vibrato's width (cents each way).
     pub rock: f32,
     pub wide: f32,
+}
+
+impl Playing {
+    /// A bow of `force` at `place` under an arm that leans in by `lean`.
+    pub fn leaning(&self, force: f32, place: f32, lean: f32) -> (f32, f32) {
+        let nearer = 1.0 - self.feels.1 * lean.max(0.0);
+        (force * (1.0 + self.feels.0 * lean).max(0.2), place * nearer)
+    }
+
+    /// How long a string of impedance `z` (kg/s) wants its bow to gather
+    /// speed, drawn at `near` of its sounding length (seconds).
+    pub fn rises(&self, z: f32, near: f32) -> f32 {
+        self.rise as f32 * z * near
+    }
+
+    /// How much faster the bow goes on a note of `len` seconds than on a
+    /// held one (times): a player who has the whole bow for a sixteenth uses
+    /// it. (Speed over place on violins and violas, measured by
+    /// Schoonderwaldt 2009: two to three times a held note's on notes of a
+    /// fifth of a second. Half of that is taken here: a model's string takes
+    /// longer to speak under a fast bow than a real one.)
+    pub fn quick(&self, len: f32) -> f32 {
+        1.0 + 0.6 * ((0.5 - len) / 0.35).clamp(0.0, 1.0)
+    }
+
+    /// How long the bow takes to gather its speed on a note of `len` seconds
+    /// (seconds): a held note is let in, a short or an accented one bitten.
+    /// (A violist's held notes, on two instruments, take 50 to 350 ms from
+    /// 20 dB under their level to it; this model's, bowed at once, took 15.)
+    pub fn gathers(&self, len: f32, accent: f32) -> f32 {
+        self.lets * (0.04 + 0.085 * ((len - 0.2) / 0.8).clamp(0.0, 1.0)) * (1.0 - 0.6 * accent.clamp(0.0, 1.0))
+    }
+
+    /// How much of the hair lies on the string at a loudness (a factor on a
+    /// plain mezzo-forte) where `sounding` of the string is left to sound:
+    /// the softer, the further the stick is tilted (the same measurements: 0
+    /// degrees to 45 on a violin, to 60 on a viola), and the shorter the
+    /// string and so the nearer the bridge the bow: a ribbon wide against
+    /// its distance from the bridge slips at its edge, in noisy spikes.
+    pub fn tilted(&self, loud: f32, sounding: f32) -> f32 {
+        self.flat * (0.4 + 0.6 * loud.clamp(0.0, 1.5)).min(1.2) * sounding.clamp(0.1, 1.0).powf(self.leans)
+    }
 }
 
 /// An instrument of the family, as figures.
@@ -146,6 +232,9 @@ pub struct Size {
     pub hair: f32,
     pub ribbon: f32,
     pub hair_ea: f32,
+    /// How uneven the rosin on the hair is: its friction wanders by this
+    /// share.
+    pub grit: f32,
     /// How stiff the hair and a string are together against the bow's
     /// weight (N/m): what says how far a pressed bow sinks, and so when it
     /// reaches a second string. (About a string's tension over the bow's
@@ -156,6 +245,9 @@ pub struct Size {
     /// lying on a string by its own weight presses about this times g).
     pub bow: f32,
     pub player: Playing,
+    /// What its players know of it by ear: how far off its note each place
+    /// sounds under a plain bow.
+    pub ear: &'static Ear,
 }
 
 /// A cellist's hand: a finger a semitone, the first to the fourth a minor
@@ -187,6 +279,43 @@ const FOURTH: &[(u8, i8, f32)] = &[
 /// them, the third not used alone (Simandl's way).
 const TONE: &[(u8, i8, f32)] = &[(1, 0, 0.0), (2, 1, 0.0), (4, 2, 0.0)];
 
+/// What its players know of each size by ear ([`Ear`]): how many cents sharp
+/// each semitone of each string sounds under a plain bow. (`cello-lab --ear`,
+/// two instruments of a size, each place taken with its neighbours: a note
+/// that broke while it was listened to is no place's own.)
+const VIOLIN_EAR: Ear = Ear {
+    off: [
+        [10.0, 10.0, 10.0, 10.0, 11.0, 13.0, 13.0, 15.0, 15.0, 16.0, 16.0, 17.0, 17.0, 19.0, 16.0, 19.0, 16.0, 14.0, 9.0, 7.0, 7.0, 8.0, 9.0, 10.0, 10.0],
+        [7.0, 7.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 4.0, 5.0, 6.0, 8.0, 6.0],
+        [1.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 6.0, 5.0, 5.0, 4.0, 4.0, 4.0, 7.0, 8.0, 8.0, 8.0, 7.0, 8.0, 9.0, 8.0, 10.0, 11.0, 11.0],
+        [0.0, 6.0, 6.0, 7.0, 6.0, 7.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 7.0, 7.0, 7.0, 7.0, 7.0, 10.0, 12.0, 13.0, 14.0, 14.0, 14.0, 16.0, 14.0],
+    ],
+};
+const VIOLA_EAR: Ear = Ear {
+    off: [
+        [12.0, 13.0, 13.0, 13.0, 14.0, 13.0, 14.0, 14.0, 15.0, 16.0, 16.0, 16.0, 15.0, 15.0, 15.0, 17.0, 17.0, 17.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 14.0],
+        [7.0, 9.0, 9.0, 10.0, 10.0, 10.0, 11.0, 11.0, 11.0, 12.0, 13.0, 15.0, 17.0, 17.0, 17.0, 7.0, 7.0, 7.0, 6.0, 3.0, 3.0, 3.0, 6.0, 8.0, 8.0],
+        [6.0, 6.0, 5.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 8.0, 8.0, 8.0, 8.0, 7.0, 6.0, 6.0, 7.0, 5.0],
+        [1.0, 5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 3.0, 3.0, 6.0, 8.0, 6.0, 6.0, 5.0, 4.0, 4.0, 5.0, 12.0, 12.0, 12.0, 8.0, 8.0, 8.0, 11.0, 11.0],
+    ],
+};
+const CELLO_EAR: Ear = Ear {
+    off: [
+        [18.0, 18.0, 18.0, 18.0, 19.0, 18.0, 18.0, 16.0, 12.0, 12.0, 14.0, 14.0, 15.0, 17.0, 19.0, 21.0, 23.0, 23.0, 33.0, 33.0, 33.0, 33.0, 33.0, 33.0, 33.0],
+        [11.0, 12.0, 12.0, 12.0, 13.0, 13.0, 13.0, 14.0, 15.0, 16.0, 16.0, 16.0, 16.0, 12.0, 12.0, 12.0, 12.0, 13.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0, 17.0],
+        [8.0, 9.0, 9.0, 10.0, 11.0, 11.0, 11.0, 11.0, 10.0, 10.0, 8.0, 8.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0],
+        [1.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0],
+    ],
+};
+const BASS_EAR: Ear = Ear {
+    off: [
+        [11.0, 13.0, 13.0, 18.0, 19.0, 19.0, 25.0, 26.0, 28.0, 26.0, 26.0, 26.0, 26.0, 26.0, 29.0, 29.0, 34.0, 34.0, 34.0, 34.0, 34.0, 34.0, 34.0, 34.0, 34.0],
+        [9.0, 13.0, 13.0, 14.0, 14.0, 14.0, 14.0, 14.0, 17.0, 19.0, 17.0, 17.0, 19.0, 19.0, 22.0, 22.0, 23.0, 22.0, 22.0, 22.0, 22.0, 22.0, 22.0, 22.0, 22.0],
+        [9.0, 11.0, 11.0, 12.0, 13.0, 13.0, 12.0, 10.0, 10.0, 10.0, 11.0, 11.0, 12.0, 13.0, 13.0, 13.0, 14.0, 14.0, 14.0, 14.0, 14.0, 14.0, 14.0, 14.0, 14.0],
+        [8.0, 8.0, 8.0, 8.0, 9.0, 10.0, 10.0, 11.0, 12.0, 12.0, 12.0, 12.0, 11.0, 11.0, 11.0, 11.0, 11.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0],
+    ],
+};
+
 impl Size {
     /// The violin. G3, D4, A4, E5 on strings of 0.325 m.
     ///
@@ -212,39 +341,43 @@ impl Size {
     /// heavier, faster or slower bow did better by more than the bench's
     /// own unsteadiness, and on the Prelude the cellist's weight scratched
     /// the fewest notes.
+    ///
+    /// **Heard beside a real one** (TinySOL's violin, every string, pp to
+    /// ff): from 2 to 4 kHz it stands some 5 dB up, its bridge's hill, and
+    /// falls from there, 20 dB by 8 kHz on the G string, 3 on the E.
     pub const VIOLIN: Size = Size {
         name: "violin",
         strings: [
             Strung {
                 hz: 195.998,
                 z: 0.345,
-                ring: (1.9, 0.45),
+                ring: (1.9, 1.2),
                 stiff: 9e-5,
-                top: 13_500.0,
+                top: 3900.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 293.665,
                 z: 0.23,
-                ring: (1.7, 0.45),
+                ring: (1.7, 1.2),
                 stiff: 6e-5,
-                top: 13_500.0,
+                top: 6700.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 440.0,
                 z: 0.19,
-                ring: (1.5, 0.42),
+                ring: (1.5, 1.2),
                 stiff: 4e-5,
-                top: 13_500.0,
+                top: 11_400.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 659.255,
                 z: 0.18,
-                ring: (1.2, 0.40),
+                ring: (1.2, 1.0),
                 stiff: 2e-5,
-                top: 13_500.0,
+                top: 26_000.0,
                 twist: 3.7,
             },
         ],
@@ -253,8 +386,8 @@ impl Size {
             signature: [
                 (275.0, 18.0, 2.3, 1.4),
                 (405.0, 30.0, 0.8, 0.3),
-                (465.0, 38.0, 9.9, 1.6),
-                (550.0, 40.0, 15.8, 1.8),
+                (465.0, 22.0, 9.9, 1.6),
+                (550.0, 22.0, 15.8, 1.8),
                 (690.0, 35.0, 5.3, 1.0),
                 (820.0, 35.0, 7.3, 1.2),
                 (940.0, 32.0, 5.3, 0.9),
@@ -262,11 +395,14 @@ impl Size {
             ],
             from: 1150.0,
             apart: 50.0,
-            to: 12_000.0,
+            to: 16_000.0,
             many: 5900.0,
             ready: 4.6,
-            bridge: 2500.0,
-            hill: 2.5,
+            plates: 0.6,
+            bridge: 3400.0,
+            hill: 1.5,
+            solid: 0.75,
+            bounce: 22_000.0,
             sharp: (36.0, 24.0),
             large: 850.0,
             lobed: 1060.0,
@@ -276,26 +412,36 @@ impl Size {
         hair: 0.65,
         ribbon: 0.008,
         hair_ea: 3.4e4,
+        grit: 0.02,
         spring: 1800.0,
         bow: 0.060,
         player: Playing {
             fingers: FOURTH,
-            up: 19,
+            up: 24,
+            sings: 19,
             low: 2,
             high: 8,
-            top: 14,
+            top: 19,
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
+            flat: 0.6,
+            leans: 0.5,
+            out: 1.0,
+            catches: 0.9,
+            lets: 1.0,
+            wander: 1.0,
+            feels: (0.5, 0.25, 0.12),
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
             rock: 6.0,
             wide: 20.0,
         },
+        ear: &VIOLIN_EAR,
     };
 
     /// The viola. C3, G3, D4, A4 on strings of 0.37 m.
@@ -310,6 +456,19 @@ impl Size {
     /// cello, by this box's size (its modes 4.7 times as ready as the
     /// cello's and 2.4 times as far apart).
     ///
+    /// **Heard beside a real one** (University of Iowa's anechoic viola,
+    /// every string from pp to ff, its partials against a sawtooth's): what
+    /// the bridge passes on goes on almost evenly to 10 kHz, with no peak
+    /// at its hill, so the hill is broad and the bridge passes the top as
+    /// one solid piece; and the strings are not alike: at 8 kHz the wound C
+    /// has lost some 25 dB more than the A has, so each has a top of its
+    /// own. (With the cello's filter, a peak of 8 dB at 2.3 kHz and 12 dB
+    /// an octave down from there, the C string was 17 dB too strong at
+    /// 2 kHz and the A 35 too weak at 8.)
+    /// Its player tilts the bow: with six tenths of the hair on the string
+    /// the noise between a loud A string's partials is what it is on a real
+    /// one (31 dB under them at 2 to 4 kHz; flat, 21).
+    ///
     /// Its player's bow is the cellist's, as the violin's is.
     pub const VIOLA: Size = Size {
         name: "viola",
@@ -317,33 +476,33 @@ impl Size {
             Strung {
                 hz: 130.813,
                 z: 0.475,
-                ring: (2.4, 0.35),
+                ring: (2.4, 1.2),
                 stiff: 8e-5,
-                top: 9000.0,
+                top: 2700.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 195.998,
                 z: 0.33,
-                ring: (2.1, 0.35),
+                ring: (2.1, 1.2),
                 stiff: 6e-5,
-                top: 9000.0,
+                top: 4500.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 293.665,
                 z: 0.235,
-                ring: (1.8, 0.32),
+                ring: (1.8, 1.2),
                 stiff: 4e-5,
-                top: 9000.0,
+                top: 7600.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 440.0,
                 z: 0.215,
-                ring: (1.5, 0.30),
+                ring: (1.5, 1.2),
                 stiff: 3e-5,
-                top: 9000.0,
+                top: 12_600.0,
                 twist: 2.5,
             },
         ],
@@ -352,8 +511,8 @@ impl Size {
             signature: [
                 (225.0, 18.0, 1.65, 1.4),
                 (340.0, 30.0, 0.56, 0.3),
-                (395.0, 38.0, 7.0, 1.6),
-                (470.0, 40.0, 11.3, 1.8),
+                (395.0, 22.0, 7.0, 1.6),
+                (470.0, 22.0, 11.3, 1.8),
                 (590.0, 35.0, 3.8, 1.0),
                 (700.0, 35.0, 5.2, 1.2),
                 (800.0, 32.0, 3.8, 0.9),
@@ -361,11 +520,14 @@ impl Size {
             ],
             from: 980.0,
             apart: 40.0,
-            to: 12_000.0,
+            to: 16_000.0,
             many: 4700.0,
             ready: 3.3,
+            plates: 0.7,
             bridge: 2300.0,
-            hill: 2.5,
+            hill: 0.8,
+            solid: 1.0,
+            bounce: 30_000.0,
             sharp: (36.0, 24.0),
             large: 730.0,
             lobed: 915.0,
@@ -375,64 +537,84 @@ impl Size {
         hair: 0.65,
         ribbon: 0.009,
         hair_ea: 3.8e4,
+        grit: 0.02,
         spring: 1500.0,
         bow: 0.070,
         player: Playing {
             fingers: FOURTH,
-            up: 17,
+            up: 24,
+            sings: 17,
             low: 2,
             high: 8,
-            top: 13,
+            top: 19,
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
+            flat: 0.6,
+            leans: 0.5,
+            out: 1.0,
+            catches: 0.9,
+            lets: 1.0,
+            wander: 1.0,
+            feels: (0.5, 0.25, 0.12),
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
             rock: 5.8,
             wide: 18.0,
         },
+        ear: &VIOLA_EAR,
     };
 
     /// The cello. C2, G2, D3, A3 on strings of 0.69 m: the instrument the
     /// model was built on, every figure as it was then.
+    ///
+    /// Its D string's stiffness and twist are a measured one's (a Dominant
+    /// cello D: 111 N, EI 3e-4 N m2, its twist's impedance 3.3 times its
+    /// own; Woodhouse, Euphonics 9.6.3); the other strings' are near it (not
+    /// known: a thick string is wound to be no stiffer).
+    ///
+    /// **Heard beside a real one** (TinySOL's cello): it stands up at 1 kHz
+    /// and at 1.6 to 2, and falls from 2.5, as Woodhouse has a cello's
+    /// bridge (its two resonances near 1 and 2 to 2.3 kHz; it was at 3.2
+    /// here); its A string has some 20 dB more at 5 kHz than its C.
     pub const CELLO: Size = Size {
         name: "cello",
         strings: [
             Strung {
                 hz: 65.406,
                 z: 1.44,
-                ring: (3.2, 0.25),
-                stiff: 6e-5,
-                top: 4500.0,
-                twist: 2.5,
+                ring: (3.2, 1.2),
+                stiff: 7e-5,
+                top: 1500.0,
+                twist: 3.3,
             },
             Strung {
                 hz: 97.999,
                 z: 1.0,
-                ring: (2.8, 0.23),
-                stiff: 4e-5,
-                top: 4500.0,
-                twist: 2.5,
+                ring: (2.8, 1.2),
+                stiff: 7.5e-5,
+                top: 2700.0,
+                twist: 3.3,
             },
             Strung {
                 hz: 146.832,
                 z: 0.67,
-                ring: (2.2, 0.20),
-                stiff: 3e-5,
-                top: 4500.0,
-                twist: 2.5,
+                ring: (2.2, 1.2),
+                stiff: 5.6e-5,
+                top: 3700.0,
+                twist: 3.3,
             },
             Strung {
                 hz: 220.0,
                 z: 0.56,
-                ring: (1.8, 0.18),
-                stiff: 2e-5,
-                top: 4500.0,
-                twist: 2.5,
+                ring: (1.8, 1.2),
+                stiff: 3.7e-5,
+                top: 5900.0,
+                twist: 3.3,
             },
         ],
         length: 0.69,
@@ -440,8 +622,8 @@ impl Size {
             signature: [
                 (98.0, 18.0, 0.35, 1.4),
                 (138.0, 30.0, 0.12, 0.3),
-                (172.0, 38.0, 1.5, 1.6),
-                (192.0, 40.0, 2.4, 1.8),
+                (172.0, 22.0, 1.5, 1.6),
+                (192.0, 22.0, 2.4, 1.8),
                 (224.0, 35.0, 0.8, 1.0),
                 (263.0, 35.0, 1.1, 1.2),
                 (298.0, 32.0, 0.8, 0.9),
@@ -449,11 +631,14 @@ impl Size {
             ],
             from: 360.0,
             apart: 17.0,
-            to: 12_000.0,
+            to: 14_000.0,
             many: 2000.0,
             ready: 0.7,
-            bridge: 3200.0,
-            hill: 2.5,
+            plates: 0.6,
+            bridge: 2300.0,
+            hill: 1.4,
+            solid: 0.8,
+            bounce: 20_000.0,
             sharp: (36.0, 24.0),
             large: 400.0,
             lobed: 500.0,
@@ -463,11 +648,13 @@ impl Size {
         hair: 0.65,
         ribbon: 0.010,
         hair_ea: 4.5e4,
+        grit: 0.02,
         spring: 2500.0,
         bow: 0.080,
         player: Playing {
             fingers: THIRD,
             up: 19,
+            sings: 19,
             low: 1,
             high: 9,
             top: 16,
@@ -477,12 +664,20 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
+            flat: 0.6,
+            leans: 0.5,
+            out: 1.0,
+            catches: 0.9,
+            lets: 1.0,
+            wander: 1.0,
+            feels: (0.5, 0.25, 0.12),
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
             rock: 5.6,
             wide: 17.0,
         },
+        ear: &CELLO_EAR,
     };
 
     /// The double bass. E1, A1, D2, G2, in fourths, on strings of 1.06 m.
@@ -517,39 +712,45 @@ impl Size {
     /// still, and its upper strings are dragged flat), and gathering its
     /// speed after a turn in half the time the cellist's rule would give
     /// strings so heavy (a note is over before a slower bow has spoken).
+    ///
+    /// Its strings' stiffness is taken as a cello's, string for string (not
+    /// known).
+    ///
+    /// **Heard beside a real one** (TinySOL's contrabass): even to 1.2 kHz,
+    /// then falling, by 2.5 kHz 13 dB on the E string and 5 on the G.
     pub const BASS: Size = Size {
         name: "bass",
         strings: [
             Strung {
                 hz: 41.203,
                 z: 3.32,
-                ring: (4.5, 0.23),
-                stiff: 2e-4,
-                top: 2800.0,
+                ring: (4.5, 1.0),
+                stiff: 7e-5,
+                top: 1300.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 55.0,
                 z: 2.49,
-                ring: (4.0, 0.20),
-                stiff: 1.4e-4,
-                top: 2500.0,
+                ring: (4.0, 1.0),
+                stiff: 7.5e-5,
+                top: 1800.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 73.416,
                 z: 1.83,
-                ring: (3.5, 0.16),
-                stiff: 1e-4,
-                top: 2250.0,
+                ring: (3.5, 1.0),
+                stiff: 5.6e-5,
+                top: 2400.0,
                 twist: 2.5,
             },
             Strung {
                 hz: 97.999,
                 z: 1.35,
-                ring: (3.0, 0.13),
-                stiff: 7e-5,
-                top: 2000.0,
+                ring: (3.0, 1.0),
+                stiff: 3.7e-5,
+                top: 3500.0,
                 twist: 2.5,
             },
         ],
@@ -558,8 +759,8 @@ impl Size {
             signature: [
                 (60.0, 18.0, 0.11, 1.4),
                 (84.0, 30.0, 0.04, 0.3),
-                (105.0, 38.0, 0.48, 1.6),
-                (118.0, 40.0, 0.77, 1.8),
+                (105.0, 22.0, 0.48, 1.6),
+                (118.0, 22.0, 0.77, 1.8),
                 (137.0, 35.0, 0.26, 1.0),
                 (161.0, 35.0, 0.35, 1.2),
                 (182.0, 32.0, 0.26, 0.9),
@@ -570,8 +771,11 @@ impl Size {
             to: 9000.0,
             many: 1300.0,
             ready: 0.225,
-            bridge: 2200.0,
-            hill: 2.5,
+            plates: 0.7,
+            bridge: 2000.0,
+            hill: 1.2,
+            solid: 0.8,
+            bounce: 14_000.0,
             sharp: (36.0, 24.0),
             large: 270.0,
             lobed: 340.0,
@@ -581,11 +785,13 @@ impl Size {
         hair: 0.56,
         ribbon: 0.013,
         hair_ea: 6.0e4,
+        grit: 0.02,
         spring: 2500.0,
         bow: 0.135,
         player: Playing {
             fingers: TONE,
             up: 17,
+            sings: 17,
             low: 1,
             high: 7,
             top: 15,
@@ -595,12 +801,47 @@ impl Size {
             plain: 2.4,
             place: 0.085,
             weight: 0.9,
+            flat: 0.6,
+            leans: 0.5,
+            out: 1.0,
+            catches: 0.9,
+            lets: 1.0,
+            wander: 1.0,
+            feels: (0.5, 0.4, 0.12),
             bite: 1.4,
             rise: 0.35,
             even: 1.83,
             rock: 5.0,
             wide: 15.0,
         },
+        ear: &BASS_EAR,
+    };
+
+    /// A low section's instrument, between a cello and a bass: E1, B1, F#2,
+    /// C#3 on a cello's strings tuned down on a bass's box, bowed far from
+    /// the bridge. It is no instrument one buys: it is what one player of a
+    /// low choir plays any note of a low chord on.
+    pub const LOW: Size = Size {
+        name: "low",
+        strings: [
+            Strung { hz: 41.203, top: 900.0, ring: (3.2, 1.0), ..Size::CELLO.strings[0] },
+            Strung { hz: 61.735, top: 1250.0, ring: (2.6, 1.0), ..Size::CELLO.strings[1] },
+            Strung { hz: 92.499, top: 1650.0, ring: (2.6, 1.0), ..Size::CELLO.strings[2] },
+            Strung { hz: 138.591, top: 2100.0, ring: (2.6, 1.0), ..Size::CELLO.strings[3] },
+        ],
+        // (Several boxes sounding together: no mode of one of them stands
+        // out, so they are few, and broad enough to meet.)
+        body: Wood { apart: 30.0, to: 6000.0, sharp: (14.0, 10.0), ..Size::BASS.body },
+        player: Playing {
+            up: 22,
+            sings: 22,
+            top: 18,
+            place: 0.16,
+            weight: 0.75,
+            wide: 8.0,
+            ..Size::CELLO.player
+        },
+        ..Size::CELLO
     };
 
     /// The family, smallest first.

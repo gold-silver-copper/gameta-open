@@ -11,10 +11,12 @@
 use super::eval::Names;
 use super::eval::{Eval, Here, R, Value};
 use super::ground::name;
+use super::play::{Instrument, Player};
 use super::prims::{mode, tonic};
 use super::read::{At, Form, Node};
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
+use crate::pattern::tower::genre::Sound;
 use std::rc::Rc;
 
 /// Eighths in a slot (half a bar); a figure's notes are in sixteenths.
@@ -129,6 +131,16 @@ fn within(seat: i32) -> (i32, i32) {
         57 => (43, 70),
         BASS => (31, 57),
         _ => (0, 127),
+    }
+}
+
+/// What one of them can play who has more than the others of that seat.
+fn theirs(p: &Player) -> Option<(i32, i32)> {
+    match &p.instrument {
+        Instrument::Sound(Sound::Wood(w)) if w.name == "oboe" => Some((58, 86)),
+        Instrument::Sound(Sound::Wood(w)) if w.name == "flute" => Some((60, 91)),
+        Instrument::Brass(b) if b.name == "tuba" => Some((28, 58)),
+        _ => None,
     }
 }
 
@@ -1064,7 +1076,7 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 _ => ev.song.meter,
             };
             let own = (seed::mix(own, ev.song.seed), metre < Q::BAR);
-            weave(call, [cast, ground, was], here, own)?
+            weave(call, [cast, ground, was], here, own, &ev.song.players)?
         }
         (Some("chase"), [leader]) => chase(call, leader, (None, false), here)?,
         (Some("chase"), [leader, ground]) => chase(call, leader, (Some(ground), false), here)?,
@@ -1330,6 +1342,7 @@ fn weave(
     [cast, ground, was]: [&Node; 3],
     here: &Here,
     (own, three): (u64, bool),
+    players: &[Player],
 ) -> R<Node> {
     let pen = Pen {
         at: call.at.clone(),
@@ -1435,20 +1448,31 @@ fn weave(
             false,
             own,
         );
-        let mut best: Option<(f32, i32, Vec<Slot>)> = None;
-        for octave in -4..=3 {
-            let up = |n: &(Option<i32>, usize)| (n.0.map(|p| p + 12 * octave), n.1);
-            let moved: Vec<_> = notes.iter().map(up).collect();
-            let mut made = arriving([v.line.at(LEAD - 1), v.line.at(LEAD - 2)]).to_vec();
-            made.extend(slots(&moved, here_too));
-            // (What is given is given whole: before all else, in an octave
-            // where whoever sings it has every note of it.)
-            let cost = beside(&desk, 0, &made) + 1000.0 * outside(v.seat, &moved);
-            if best.as_ref().is_none_or(|b| cost < b.0) {
-                best = Some((cost, octave, made));
+        // (What is given is given whole: before all else, in an octave where
+        // whoever sings it has every note of it.)
+        let lies = |reach: (i32, i32)| {
+            let mut best: Option<(f32, i32, Vec<Slot>, Sounds)> = None;
+            for octave in -4..=3 {
+                let up = |n: &(Option<i32>, usize)| (n.0.map(|p| p + 12 * octave), n.1);
+                let moved: Sounds = notes.iter().map(up).collect();
+                let mut made = arriving([v.line.at(LEAD - 1), v.line.at(LEAD - 2)]).to_vec();
+                made.extend(slots(&moved, here_too));
+                let cost = beside(&desk, 0, &made) + 1000.0 * outside(reach, &moved);
+                if best.as_ref().is_none_or(|b| cost < b.0) {
+                    best = Some((cost, octave, made, moved));
+                }
             }
+            best
+        };
+        let mut best = lies(within(v.seat));
+        // (Where no octave is in reach of all who may be hired, one is of who
+        // was: an oboe goes lower than a flute, a flute higher.)
+        if let Some(own) = players.iter().find(|p| *p.name == *v.who).and_then(theirs)
+            && best.as_ref().is_some_and(|b| outside(own, &b.3) > 0.0)
+        {
+            best = lies(own);
         }
-        let Some((_, octave, made)) = best else {
+        let Some((_, octave, made, _)) = best else {
             continue;
         };
         if let (Some(o), Some(e)) = (octaves.get_mut(me), ends.get_mut(me)) {
@@ -1533,9 +1557,8 @@ fn freed(under: &Under, voices: &mut [Voice], figures: &[Figure], own: u64) {
     }
 }
 
-/// By how many half tones notes are out of what a seat can play, in all.
-fn outside(seat: i32, notes: &[(Option<i32>, usize)]) -> f32 {
-    let (low, high) = within(seat);
+/// By how many half tones notes are out of what somebody can play, in all.
+fn outside((low, high): (i32, i32), notes: &[(Option<i32>, usize)]) -> f32 {
     let far = |p: i32| (low - p).max(p - high).max(0);
     notes.iter().filter_map(|n| n.0).map(far).sum::<i32>() as f32
 }
@@ -1550,7 +1573,7 @@ fn outside_all(notes: &[(Option<i32>, usize)]) -> f32 {
             .collect()
     };
     let least = |who: &str| {
-        let all = (-4..=3).map(|by| outside(seat(who), &up(by)));
+        let all = (-4..=3).map(|by| outside(within(seat(who)), &up(by)));
         all.min_by(f32::total_cmp).unwrap_or(0.0)
     };
     let all = ["treble", "alto", "tenor", "bass"].map(least);

@@ -14,18 +14,19 @@
 //! refused when the song is built.
 //!
 //! **Ports:** per note `PITCH` (semitones: two at most each way), `GAIN`
-//! (dB) and `TIMBRE` (a tilt: -1 dark, 1 bright); for the node `STOP_1` ..
-//! : how far each stop of the registration is drawn (0 in, 1 out, in the
-//! registration's order: a drawbar's share).
+//! (dB) and `TIMBRE` (a tilt: -1 dark, 1 bright); for the node a port a stop,
+//! by its name: how far it is drawn (0 in, 1 out, in the registration's
+//! order); and what is set for the whole organ ([`Loft`]): `SWELL`, `TREMOLO`,
+//! `TREMOLO_SPEED`, `CHIFF`, `SAG`, `AIR`, `KNOCK`.
 //!
 //! **Outputs:** one stereo pair.
 
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Listed, Outs, gain};
-use dsp::{Press, Registration, Restore};
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
+use dsp::{Loft, Press, Registration, Restore};
 
 /// An organ's row: its name, band role, description and registration.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,6 +93,8 @@ impl Key {
 /// What a key held until its `Off` is pressed as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
 
+/// The port of a registration's first stop.
+const FIRST_STOP: u16 = 10;
 /// Maximum stop ports across organ registrations.
 const MAX_STOPS: usize = 8;
 
@@ -131,7 +134,14 @@ macro_rules! organ_kind {
             ports: {
                 PITCH: Semitones = Held(-2.0, 2.0, 0.0) [Pitch],
                 GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-                TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+                TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+                SWELL: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "swell": "the box the pipes stand in: 0 shut, 1 open",
+                TREMOLO: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "tremolo",
+                TREMOLO_SPEED: Ratio = Block(0.1, 4.0, 1.0) [Timbre] as "tremolo-speed",
+                CHIFF: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "chiff": "how rough each pipe's first breath is, times its own",
+                SAG: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "sag": "how far a full chord takes the wind down, times its own",
+                AIR: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "air",
+                KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
                 $($stops)*
             },
             shape: |_| Shape {
@@ -166,23 +176,26 @@ macro_rules! organ_kind {
     };
 }
 
-organ_kind!(Pipes, ORGAN, 5, "The full organ ([`ORGAN`]): five stops.", {
-    STOP_1: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
-    STOP_2: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
-    STOP_3: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
-    STOP_4: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
-    STOP_5: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
+organ_kind!(Pipes, ORGAN, 8, "The full organ ([`ORGAN`]): eight stops, five of them drawn.", {
+    EIGHT: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "eight": "what sounds at the written pitch: 0 in, 1 drawn",
+    FOUR: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "four": "what sounds an octave up: 0 in, 1 drawn",
+    TWO: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "two": "what sounds two octaves up: 0 in, 1 drawn",
+    QUINT: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "quint": "pipes two octaves and a fifth up: 0 in, 1 drawn",
+    ONE: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "one": "what sounds three octaves up: 0 in, 1 drawn",
+    FLUTE: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "flute": "a stopped flute at the written pitch: 0 in, 1 drawn",
+    SIXTEEN: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "sixteen": "what sounds an octave down: 0 in, 1 drawn",
+    TRUMPET: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "trumpet": "a reed at the written pitch: 0 in, 1 drawn",
 });
 
 organ_kind!(PipePads, ORGAN_PADS, 2, "The organ's pads ([`ORGAN_PADS`]): two stops.", {
-    STOP_1: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
-    STOP_2: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
+    FLUTE: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "flute": "a stopped flute at the written pitch: 0 in, 1 drawn",
+    GAMBA: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "gamba": "narrow pipes at the written pitch, keen as strings: 0 in, 1 drawn",
 });
 
 organ_kind!(PipePedal, ORGAN_PEDAL, 3, "The organ's pedal ([`ORGAN_PEDAL`]): three stops.", {
-    STOP_1: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
-    STOP_2: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
-    STOP_3: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
+    SIXTEEN: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "sixteen": "what sounds an octave down: 0 in, 1 drawn",
+    EIGHT: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "eight": "what sounds at the written pitch: 0 in, 1 drawn",
+    REED: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "reed": "a deep reed under them: 0 in, 1 drawn",
 });
 
 /// One persistent pipe organ node for any registration kind `K`.
@@ -232,13 +245,29 @@ impl<K: Send + 'static> Node for PipesNode<K> {
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        // Read block-rate stop drawbars (ports 3..3+stops_count).
+        let at = |port: u16| cx.value(Port::<K, Ratio>::new(port)).at(0);
+        self.organ.loft(Loft {
+            swell: at(3),
+            tremulant: at(4),
+            speed: at(5),
+            chiff: at(6),
+            sag: at(7),
+            air: at(8),
+            knock: at(9),
+        });
+        // Read block-rate stop drawbars (after the organ's own ports).
         let mut next_stops = [1.0f32; MAX_STOPS];
         let mut changed = !self.stops_applied;
         for (idx, dst) in next_stops.iter_mut().take(self.stops_count).enumerate() {
-            let v = cx.value(Port::<K, Ratio>::new(3 + idx as u16)).at(0);
+            let v = cx
+                .value(Port::<K, Ratio>::new(FIRST_STOP + idx as u16))
+                .at(0);
             *dst = v;
-            if self.stops.get(idx).is_none_or(|old| old.to_bits() != v.to_bits()) {
+            if self
+                .stops
+                .get(idx)
+                .is_none_or(|old| old.to_bits() != v.to_bits())
+            {
                 changed = true;
             }
         }
@@ -257,10 +286,7 @@ impl<K: Send + 'static> Node for PipesNode<K> {
                 next += 1;
                 match e.what {
                     What::On {
-                        hit,
-                        span,
-                        elapsed,
-                        ..
+                        hit, span, elapsed, ..
                     } => {
                         let Some(k) = cx.hit::<Key>(hit) else {
                             continue;
@@ -284,7 +310,8 @@ impl<K: Send + 'static> Node for PipesNode<K> {
                     What::Onset { .. } => {}
                 }
             }
-            self.organ.express_held(|owner| shade::<K>(cx, Occurrence(owner), i));
+            self.organ
+                .express_held(|owner| shade::<K>(cx, Occurrence(owner), i));
             let y = if self.settled { 0.0 } else { self.organ.run() };
             if !self.settled {
                 let quiet = y.abs() < SETTLE_LEVEL && self.organ.quiet();
