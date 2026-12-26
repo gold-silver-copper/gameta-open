@@ -990,19 +990,22 @@ fn late_ones_are_on_the_chords(
 fn singers_lean_on_the_chords(text: &str, books: fn(&str) -> Option<String>) -> Result<(), String> {
     let of = |text: &str| super::super::as_written("page", text, books).map_err(|e| e.to_string());
     let (s, plain) = (of(text)?, of(&without(text, None).0)?);
-    let sung = |s: &play::Song| -> Vec<(String, Q, f32)> {
+    let sung = |s: &play::Song, leaning: bool| -> Vec<(String, Q, f32)> {
+        let leans = |e: &&Event| {
+            e.len >= Q::ratio::<1, 4>() && super::super::ground::Ground::leans(e.at, e)
+        };
         (s.music.events.iter())
-            .filter(|e| e.part.as_deref().is_some_and(|who| SINGERS.contains(&who)))
-            .filter(|e| e.len >= Q::ratio::<1, 4>())
-            .filter(|e| super::super::ground::Ground::leans(e.at, e))
-            .filter_map(|e| match e.what {
-                What::Note { pitch, .. } => Some((e.part.as_deref()?.to_owned(), e.at, pitch)),
+            .filter(|e| !leaning || leans(e))
+            .filter_map(|e| match (&e.what, e.part.as_deref()) {
+                (What::Note { pitch, .. }, Some(who)) if SINGERS.contains(&who) => {
+                    Some((who.to_owned(), e.at, *pitch))
+                }
                 _ => None,
             })
             .collect()
     };
-    let had = sung(&plain);
-    for n in sung(&s) {
+    let had = sung(&plain, false);
+    for n in sung(&s, true) {
         let on = (s.music.events.iter())
             .filter_map(|e| match e.what {
                 What::Stands(c) if e.at <= n.1 => Some((e.at, c)),
@@ -1053,7 +1056,10 @@ fn who_sings_beside_the_chords_is_caught() {
 #[test]
 fn who_hangs_over_a_foreign_chord_is_caught() {
     let hangs = |book: &str| {
-        let text = shelf(book)?.replace("(taken-over ,scene", "(only-for ,scene");
+        let text = shelf(book)?.replace(
+            "(taken-over ,scene ,@others)",
+            "(free (only-for ,scene ,@others))",
+        );
         Some(text.replace("'(follows ,w)", "'(several ,w)"))
     };
     // (The quiet scene has chords of its own.)
