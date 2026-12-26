@@ -8,13 +8,13 @@
 ; is the key's, to know where its semitones are; `mark` is `plain`, or `seven`:
 ; then the chords on one, four and five have theirs.
 ; (Where a tune has hardly changed they would be what they are: then it is asked
-; from a triad further on.)
+; once more, from a triad further on.)
 (op chorded ('what turn 'mode 'mark m) here
   (let made (chords-found (source what here) turn mode mark here))
   (if (is mark 'plain) (chords-but m (source what here) turn mode made 1 here) made))
 (op chords-found (sung turn mode mark there) here '(chords ,@(chords-on sung 1 0 0 turn mode mark there)))
 (op chords-but (now sung turn mode made tries there) here
-  (if (if (< tries 3) (is made now) 0) (chords-but now sung turn mode (chords-found sung (+ turn tries) mode 'plain there) (+ tries 1) there) made))
+  (if (if (< tries 2) (is made now) 0) (chords-but now sung turn mode (chords-found sung (+ turn tries) mode 'plain there) (+ tries 1) there) made))
 (op chords-on (sung k was before turn mode mark there) here
   (if (< 8 k) '(c)
     (chords-with sung k (unsunk (written-out (nth sung k) there)) was before turn mode mark there)))
