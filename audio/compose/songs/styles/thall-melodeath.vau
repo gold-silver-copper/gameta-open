@@ -65,9 +65,10 @@
      ,@(thall-last 8 way)))
 (op whole-song () here
   (let motif-is (md-tune))
-  (let turn (turn-for motif-is (between 1 6) '(ways) 18))
-  (let way (way-under motif-is turn))
-  (let said (thall-moves motif-is way turn (new-end) (journey)))
+  (let six (ways-under motif-is))
+  (let turn (turn-for six (between 1 6) '(ways) 18))
+  (let way (nth six turn))
+  (let said (thall-moves motif-is way turn (new-end) (journey) 1))
   '(page
     ; melodeath: a gallop, and the tune that breaks it
     (use "rewriting")

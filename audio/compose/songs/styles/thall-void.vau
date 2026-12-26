@@ -129,9 +129,10 @@
   (let meter (pick 1 1 1 7/8))
   (let air-long (if quick (pick 4 8) 4))
   (let motif-is (void-tune))
-  (let turn (turn-for motif-is (between 1 6) '(ways) 18))
-  (let way (way-under motif-is turn))
-  (let said (thall-moves motif-is way turn (new-end) (journey)))
+  (let six (ways-under motif-is))
+  (let turn (turn-for six (between 1 6) '(ways) 18))
+  (let way (nth six turn))
+  (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let goes '(s ,@(void-opens quick) ,@(void-ways said quick)))
   '(page
     ; void: a riff that is broken, and what was missing

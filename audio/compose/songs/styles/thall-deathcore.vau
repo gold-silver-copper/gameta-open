@@ -5,7 +5,7 @@
 (use "breaking")
 (use "rewriting")
 (op a-tempo () here (between 132 152))
-(op a-key () here '(key ,(pick 'c# 'd 'eb 'e 'c#) ,(pick 'phrygian 'phrygian 'harmonic 'minor)))
+(op a-key () here '(key ,(pick 'c# 'd 'eb 'e 'f) ,(pick 'phrygian 'phrygian 'harmonic 'minor)))
 (op a-room () here '(s (hall ,(pick 1.2 1.6 2.0) 0.9) (press ,(pick 3.5 4) ,(pick 0.42 0.56))))
 ; ---- The riff ----
 ; A bar of runs that breaks off for a note up the neck, `e` or the one next
@@ -79,9 +79,10 @@
      ,@(thall-last 8 way)))
 (op whole-song () here
   (let motif-is (core-tune))
-  (let turn (turn-for motif-is (between 1 6) '(ways) 18))
-  (let way (way-under motif-is turn))
-  (let said (thall-moves motif-is way turn (new-end) (journey)))
+  (let six (ways-under motif-is))
+  (let turn (turn-for six (between 1 6) '(ways) 18))
+  (let way (nth six turn))
+  (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let by-two (pick 0 1))
   (let dead (pick 0 1 0 1 0))
   (let goes (core-ways said by-two))

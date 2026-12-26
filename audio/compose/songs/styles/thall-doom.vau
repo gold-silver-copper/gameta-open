@@ -69,9 +69,10 @@
 (op whole-song () here
   (let motif-is (doom-tune))
   (let over-it (pick 0 1 1))
-  (let turn (turn-for motif-is (between 1 6) '(ways) 18))
-  (let way (way-under motif-is turn))
-  (let said (thall-moves motif-is way turn (new-end) (journey)))
+  (let six (ways-under motif-is))
+  (let turn (turn-for six (between 1 6) '(ways) 18))
+  (let way (nth six turn))
+  (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let goes (doom-ways said over-it))
   '(page
     ; doom: a riff that takes longer and longer
