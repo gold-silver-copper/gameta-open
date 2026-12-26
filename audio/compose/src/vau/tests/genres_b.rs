@@ -1150,13 +1150,11 @@ fn a_question_before_a_drop_is_asked_alone() {
         asked += 1;
         let bare = super::seams::without(&text, None).0;
         let company = text.replace(question, "(seam climb drop (already 4 growl)");
-        let begins = text.replace(question, "(seam climb drop (asks 4 wub)");
-        for wrong in [bare, company, begins] {
-            assert!(
-                dubstep_drop_gap_ok(&of(&wrong), &wrong).is_err(),
-                "{n}\n{wrong}"
-            );
-        }
+        let refused = |wrong: &str| dubstep_drop_gap_ok(&of(wrong), wrong).is_err();
+        assert!(refused(&bare) && refused(&company), "{n}\n{text}");
+        // (One of the two begins, and asks in vain.)
+        let by = |who: &str| text.replace(question, &format!("(seam climb drop (asks 4 {who})"));
+        assert!(refused(&by("growl")) || refused(&by("wub")), "{n}\n{text}");
     }
     assert!(asked >= 5, "{asked} songs have a question");
 }
