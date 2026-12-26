@@ -341,7 +341,7 @@ fn a_rule_that_undoes_itself_is_caught() {
     assert!(swings("a", &["b", "c", "b", "a"]).is_some());
 }
 
-fn sections(trees: &[Node]) -> Vec<Node> {
+fn scenes(trees: &[Node]) -> Vec<Node> {
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
     let lines = song.list().unwrap().iter();
     lines
@@ -415,7 +415,7 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         }
         // (Every hard section lands: a kick, and a low end, on its one.)
         let mut at = 0.0;
-        for s in sections(&trees) {
+        for s in scenes(&trees) {
             let s = s.list().unwrap();
             if s[2].word() == Some("full") {
                 let there = |hit: &dyn Fn(&Sound) -> bool| {
