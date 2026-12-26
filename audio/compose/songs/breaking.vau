@@ -24,6 +24,9 @@
 (op upon ('what m) here
   (let under-it (source what here))
   (item-by-item (vau (b k all) there '(bar ,(called (nth under-it k)) ,@(tail b))) (source m here)))
+; Chords so many steps up, in the octave they are in.
+(op stepped (by m) here
+  (item-by-item (vau (c k all) there '(,(+ 1 (mod (+ by -1 (eval (called c) there)) 7)) ,(nth c 1))) (source m here)))
 ; Of eight bars of chords the first three and the last: as long as a riff.
 (op in-four (m) here
   (item-by-item (vau (c k all) there (if (+ (< k 4) (= k all)) c '(none))) (source m here)))

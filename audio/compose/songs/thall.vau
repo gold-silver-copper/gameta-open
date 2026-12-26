@@ -105,27 +105,36 @@
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 ; What a song will make of its tune, twice (`end-of-it`, `trip`), and from which
 ; chord each time the chords are looked for, so that no two of its tunes stand
-; on the same ones: `(moves edit turn edit turn turn)`, the last for the tune at
-; twice its pace, which goes over chords of the tune as it is (`solo`, the ways
-; it can stand on; or 0): its notes are too short to lean on any.
+; on the same ones: `(moves edit turn edit turn turn)`, the last how far
+; up the chords go for a `solo`, whose notes are too short to lean on any.
 (op thall-moves (sung way turn end-of-it trip solo) here
+  (let start (+ 1 (mod turn 3)))
   (let six-one (ways-under (thall-after sung end-of-it)))
-  (let t1 (turn-for six-one turn '(ways ,way) 9 0))
+  (let t1 (turn-for six-one start '(ways ,way) 9 0))
   (let six-two (ways-under (thall-after sung trip)))
-  (let t2 (turn-for six-two turn '(ways ,way ,(nth six-one t1)) 9 0))
+  (let t2 (turn-for six-two start '(ways ,way ,(nth six-one t1)) 9 0))
   '(moves ,end-of-it ,(* 2 t1) ,trip ,(* 2 t2)
-     ,(if (is solo 0) 1 (* 2 (turn-for solo turn '(ways ,way ,(nth six-one t1) ,(nth six-two t2)) 9 0)))))
-; The four chords a tune can stand on, looked for from three places (2, 4 and 6);
-; and which of those is taken.
-(op ways-under (sung) here '(ways ,@(each k 3 (eval '(in-four (harmonised ,sung ,(* 2 k) 0)) here))))
+     ,(if solo (steps-for-solo way start '(ways ,way ,(nth six-one t1) ,(nth six-two t2))) 1)))
+; The four chords a tune can stand on, looked for from three places (2, 4 and 6),
+; or, for the song's first, from all six; and which of those is taken.
+(op ways-under (sung) here '(ways ,@(each k 3 (way-from sung (* 2 k)))))
+(op first-ways (sung) here '(ways ,@(each k 6 (way-from sung k))))
+(op way-from (sung turn) here (eval '(in-four (harmonised ,sung ,turn 0)) here))
+; Other chords than all of these for a solo to run over: the first ones so many
+; steps up, 3, 4 or 2.
+(op steps-for-solo (way turn but-not) here
+  (nth '(n 3 4 2) (turn-for '(ways ,(stepped 3 way) ,(stepped 4 way) ,(stepped 2 way)) turn but-not 9 0)))
 (op turn-for (six turn but-not tries home) here
   (if (< tries 1) turn
-    (if (+ (turned-down (nth six turn) but-not (if (< 6 tries) 4 (if (< 3 tries) 3 0))) (* home (- 1 (stands-home (nth six turn)))))
-      (turn-for six (+ 1 (mod turn 3)) but-not (- tries 1) home) turn)))
+    (if (+ (turned-down (nth six turn) but-not (if (< (* 2 (count six)) tries) 4 (if (< (count six) tries) 3 0))) (* home (- 1 (stands-home (nth six turn)))))
+      (turn-for six (+ 1 (mod turn (count six))) but-not (- tries 1) home) turn)))
+; (A seventh more is no other place to stand.)
+(op same-roots (way other) here
+  (= 4 (eval '(+ 0 ,@(each k 4 (= (eval (called (nth way k)) here) (eval (called (nth other k)) here)))) here)))
 ; (The first chords have the song's home among them, wherever they begin.)
 (op stands-home (way) here (if (eval '(+ 0 ,@(each k (count way) (= 1 (eval (called (nth way k)) here)))) here) 1 0))
 (op turned-down (way but-not least) here
-  (+ (< (chords-in way) least) (eval '(+ 0 ,@(each k (count but-not) (is way (nth but-not k)))) here)))
+  (+ (< (chords-in way) least) (eval '(+ 0 ,@(each k (count but-not) (same-roots way (nth but-not k)))) here)))
 ; How many different chords four bars have. (Four, where the tune lets them:
 ; three times round it is asked for that, three for three, and three for any.)
 (op chords-in (way) here

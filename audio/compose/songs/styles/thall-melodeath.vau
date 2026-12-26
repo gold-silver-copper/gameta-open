@@ -33,7 +33,7 @@
   (let one '(tune ,@(md-cell)))
   (let two (moved (pick 1 2 3) '(tune ,@(md-cell))))
   (let way-home '(tune ,@(pick '(c (3 1/2) (2 1/2) (1 3)) '(c (4 1/2) (3 1/2) (2 1/2) (1 5/2)) '(c (2 1/2) (3 1/2) (2 1/2) (1 5/2)) '(c (3 1) (2 1/2) (1 5/2)))))
-  (pick (tune-asks-higher one two way-home) (tune-runs-on one two way-home) (tune-opens one two way-home) (tune-asks one two way-home)))
+  (pick (tune-asks-higher one two way-home) (tune-runs-on one two way-home) (tune-opens one two way-home) (tune-loses one two way-home)))
 (op new-end () here (pick '(in-bar 4 (moved 2)) '(then (in-bar 3 (moved 1)) (in-bar 4 (moved 1))) '(then (in-bar 2 inverted) (in-bar 4 (moved 1)))))
 (op journey () here
   (pick '(then mirrored (in-bar 4 (moved 2))) '(then (moved -3) (in-bar 3 (moved 2))) '(then inverted (in-bar 4 (moved 1))) '(then retrograde (in-bar 4 (moved 1))) '(then (climbing -1) (moved 2))))
@@ -42,7 +42,7 @@
   '(s (rewrite theme (back-to motif) ,by-what) (rewrite thirds (back-to theme) (moved-by 2)) (rewrite way (harmonised theme ,turn) in-four) (rewrite riff (back-to first-riff) (upon way))))
 ; ---- Its scenes ----
 (op runs-ahead (said) here
-  '(s (rewrite theme (back-to motif) diminished) (rewrite thirds (back-to theme) (moved-by 2)) (rewrite way (harmonised motif ,(nth said 5)) in-four) (rewrite riff (back-to first-riff) (upon way)) (rewrite verse (hotter 0.04) (joined-by (lead (loop (free theme)))) (joined-by (twin (loop (free thirds))))) verse))
+  '(s (rewrite theme (back-to motif) diminished) (rewrite thirds (back-to theme) (moved-by 2)) (rewrite way (back-to first-way) (stepped ,(nth said 5))) (rewrite riff (back-to first-riff) (upon way)) (rewrite verse (hotter 0.04) (joined-by (lead (loop (free theme)))) (joined-by (twin (loop (free thirds))))) verse))
 (op sings-as-one () here
   '(s (rewrite riff (sung-with theme)) (rewrite hands half-timed) (rewrite chorus (hotter 0.03)) chorus (rewrite hands full-timed)))
 ; A duel: the tune shared out, a bar from one guitar and that bar upside down
@@ -75,10 +75,10 @@
      ,@(thall-last 8 way)))
 (op whole-song () here
   (let motif-is (md-tune))
-  (let six (ways-under motif-is))
-  (let turn (turn-for six (between 1 3) '(ways) 9 1))
+  (let six (first-ways motif-is))
+  (let turn (turn-for six (between 1 6) '(ways) 18 1))
   (let way (nth six turn))
-  (let said (thall-moves motif-is way turn (new-end) (journey) six))
+  (let said (thall-moves motif-is way turn (new-end) (journey) 1))
   (let goes (with-rests (md-ways said) '(hard verse chorus) 2 (pick 'gap 'gap 'calm)))
   '(page
     ; melodeath: a gallop, and the tune that breaks it
@@ -119,7 +119,7 @@
         (bass bassgtr (level ,(between 9 11)))
         (sub 808-bass (level ,(between 4 6)))
         (lead ,(hire 'lead-guitar 'picked-lead) (level ,(between 3 5)) (pan 0.2) (room ,(between -14 -8)) (echo ,(between -24 -16)))
-        (twin ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between 1 3)) (pan -0.2) (room ,(between -14 -8)))
+        (twin ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (pan -0.2) (room ,(between -14 -8)))
         (keys ,(hire 'grand 'clean-keys 'epiano 'tonewheels 'pipes) (level ,(between -8 -4)) (pan -0.1) (room -7)))
       ,@goes
       ,(md-close way))))

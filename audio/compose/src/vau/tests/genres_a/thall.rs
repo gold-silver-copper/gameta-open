@@ -369,11 +369,18 @@ fn void_is_one_string_on_its_chords() {
     hold("void", one_string_moves_the_band);
     hold("void", the_riff_walks_with_the_chords);
     // (The fault that lost it a jury: chords that go, and a riff that stays.)
-    let p = styled("thall", "void", 94_000).unwrap();
-    let page = p.page.replace("(upon way)", "(then)");
-    let page = page.replace("(phrase way (chords (6 1)", "(phrase way (chords (4 1)");
-    let stays = piece_of("thall", 94_000, page).unwrap();
-    assert!(the_riff_walks_with_the_chords(&stays).is_some());
+    let caught = (SONGS.take(20))
+        .filter(|n| {
+            let p = styled("thall", "void", *n).unwrap();
+            let page = p.page.replace("(upon way)", "(then)");
+            let stays = piece_of("thall", *n, page).unwrap();
+            the_riff_walks_with_the_chords(&stays).is_some()
+        })
+        .count();
+    assert!(
+        caught >= 8,
+        "only {caught} of 20 riffs that stay are caught"
+    );
 }
 
 #[test]

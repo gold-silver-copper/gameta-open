@@ -97,6 +97,38 @@ fn thall_writes_itself(g: &Genre, kind: &str) -> bool {
     kind_text(g, kind).contains("(op whole-song ")
 }
 
+/// Whether a tune can be followed, however it is built: something of it comes
+/// again (three notes in one rhythm, or going the same ways), it hardly leaps,
+/// it stays somewhere, and it is at its top once or twice.
+fn thall_followed(t: &[(Q, Q, f32)]) -> Result<(), String> {
+    let steps: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
+    let leaps = steps.iter().filter(|x| x.abs() > 9.0).count();
+    let again = |of: Vec<String>| (0..of.len()).any(|i| of[i + 1..].contains(&of[i]));
+    let rhythm = (t.windows(3)).map(|w| format!("{:?}", w.iter().map(|n| n.1).collect::<Vec<_>>()));
+    let ways = (steps.windows(2)).map(|w| format!("{} {}", w[0].signum(), w[1].signum()));
+    let top = t.iter().map(|n| n.2).fold(f32::MIN, f32::max);
+    let tops = t.iter().filter(|n| n.2 == top).count();
+    let held = t.iter().any(|n| n.1 >= Q::ratio::<1, 4>());
+    let mut no = Vec::new();
+    if 10 * leaps > steps.len() {
+        no.push(format!("{leaps} leaps"));
+    }
+    if !again(rhythm.collect()) && !again(ways.collect()) {
+        no.push("nothing comes again".into());
+    }
+    if !held {
+        no.push("nothing held".into());
+    }
+    if tops > 2 {
+        no.push(format!("{tops} tops"));
+    }
+    if no.is_empty() {
+        Ok(())
+    } else {
+        Err(no.join(", "))
+    }
+}
+
 /// The phrase that is a kind's tune.
 fn thall_tune_of(g: &Genre, kind: &str) -> &'static str {
     match thall_writes_itself(g, kind) && g.tune == "line" {
@@ -891,13 +923,18 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             check(false, format!("{kind}: nothing played to mark"));
             continue;
         }
-        let fails: Vec<String> = (of.played.iter())
-            .filter_map(|p| match alone(p, g, d, thall_tune_of(g, kind)) {
-                Some(t) => singable(&t).err(),
-                None => Some("no tune".into()),
-            })
-            .collect();
-        let sing = 1.0 - fails.len() as f64 / of.played.len().max(1) as f64;
+        let own = g.book == "thall" && thall_writes_itself(g, kind);
+        let by = |law: fn(&[(Q, Q, f32)]) -> Result<(), String>| -> Vec<String> {
+            (of.played.iter())
+                .filter_map(|p| match alone(p, g, d, thall_tune_of(g, kind)) {
+                    Some(t) => law(&t).err(),
+                    None => Some("no tune".into()),
+                })
+                .collect()
+        };
+        let share = |fails: &[String]| 1.0 - fails.len() as f64 / of.played.len().max(1) as f64;
+        let fails = by(singable);
+        let sing = share(&fails);
         // (A concerto's tune is in its tutti; the void's is hardly one.)
         let least = match kind {
             "concerto" => 0.0,
@@ -905,10 +942,24 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             "fugue" => 0.2,
             _ => 0.8,
         };
-        check(
-            sing >= least,
-            format!("Q1 {kind} singable {sing:.2} {:?}", fails.first()),
-        );
+        if own {
+            // (`singable` asks for four notes said again exactly: it was made
+            // of one bar said three times, and every thall came to be that.)
+            let fails = by(thall_followed);
+            check(
+                share(&fails) >= 0.9,
+                format!(
+                    "Q1 {kind} can be followed {:.2} (singable, as it was asked: {sing:.2}) {:?}",
+                    share(&fails),
+                    fails.first()
+                ),
+            );
+        } else {
+            check(
+                sing >= least,
+                format!("Q1 {kind} singable {sing:.2} {:?}", fails.first()),
+            );
+        }
         if let (Some(old), Some(_)) = (&old, g.old) {
             let was = share(&old.played, |p| leans_on_the_chord(p, g, Draw::Old));
             let now = share(&of.played, |p| leans_on_the_chord(p, g, d));
