@@ -196,6 +196,8 @@ pub fn shelf(name: &str) -> Option<String> {
         "trapping" => include_str!("../../songs/trapping.vau"),
         "tremolo" => include_str!("../../songs/tremolo.vau"),
         "witching" => include_str!("../../songs/witching.vau"),
+        // How an 808 slides: read by the genres whose low end does.
+        "slides" => include_str!("../../songs/slides.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
         "editor" => include_str!("../../songs/editor.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
