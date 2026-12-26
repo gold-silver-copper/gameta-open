@@ -91,6 +91,10 @@ const HISS: f32 = 0.13;
 /// How far the breath and the lips drift, as shares of the breath and of
 /// the lips' frequency, and how many times a second.
 const DRIFT: [(f32, f32); 2] = [(0.03, 2.0), (0.004, 3.0)];
+/// How many times stronger a short wave is before the bell than all round: it
+/// leaves the flare where that opens past 45 degrees, and so goes into a cone
+/// that wide, a share of `(1 - cos 45) / 2` of all directions.
+const BEAM: f32 = 2.613;
 /// Every so many samples the drift is worked out.
 const SLOW: u64 = 32;
 /// How many times a second a rolled tongue breaks the breath, and a
@@ -194,9 +198,9 @@ pub struct Patch {
     /// for nothing (0 out, 1 stopped).
     pub hand_in: bool,
     pub hand: f32,
-    /// How many times stronger the top of it is before the bell than all
-    /// round: over its corner a bell beams. (A trumpet and a trombone point
-    /// at who listens, a horn away and a tuba up: what comes off the wall.)
+    /// How much of its bell's beam ([`BEAM`]) a listener stands in, as a share
+    /// of it in dB: a trumpet and a trombone point at who listens (1); a horn
+    /// points away and a tuba up, and half of it comes back off the wall.
     pub beams: f32,
     /// What a listener gets of the wave the bell lets out.
     pub gain: f32,
@@ -224,7 +228,7 @@ impl Patch {
         cylinder: 1.0,
         hand_in: false,
         hand: 0.0,
-        beams: 2.5,
+        beams: 1.0,
         gain: 8.2e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
@@ -252,7 +256,7 @@ impl Patch {
         cylinder: 0.37,
         hand_in: false,
         hand: 0.0,
-        beams: 2.0,
+        beams: 1.0,
         gain: 1.3e-3,
     };
     /// A horn in F (the French horn).
@@ -265,21 +269,21 @@ impl Patch {
         shape: 0.8,
         cup: 1.08e-5,
         throat: (0.0023, 0.0112),
-        lips: (0.011, (4.95, 9.9), 1.54),
-        late: 4.51,
+        lips: (0.011, (7.27, 15.4), 1.92),
+        late: 1.97,
         opens: (0.65, 0.06),
-        struck: 3.58,
+        struck: 0.88,
         wanders: 1.0,
         exact: 11.0,
         over: 0.4,
-        breath: (870.0, 11900.0),
-        cylinder: 0.09,
+        breath: (980.0, 7400.0),
+        cylinder: 0.11,
         hand_in: true,
         // (A gap 23 mm in radius: with it a horn's resonances go on over 750
         // Hz, as Dell and others 2010 measured them. On one of the places
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
-        beams: 1.7,
+        beams: 0.5,
         gain: 2.27e-3,
     };
     /// A tuba in B flat.
@@ -303,7 +307,7 @@ impl Patch {
         cylinder: 0.14,
         hand_in: false,
         hand: 0.0,
-        beams: 1.7,
+        beams: 0.5,
         gain: 4.4e-3,
     };
 
@@ -1613,6 +1617,8 @@ pub struct Brass {
     /// The beam: what is under it, and the pole of that low-pass.
     beam: f32,
     beam_pole: f32,
+    /// How much more of what is over it stands in the beam.
+    beams: f32,
     /// What has reached the players' bells, each as near as it is heard
     /// from (as a player's own), and the samples since any of them sounded.
     reached: Ring<f32>,
@@ -1692,7 +1698,11 @@ impl Brass {
             bell,
             aside: 0.0,
             beam: 0.0,
-            beam_pole: tube::pole(rate, patch.beams.max(1.0) * C / (1.2266 * TAU * patch.bell)),
+            beams: BEAM.powf(patch.beams) - 1.0,
+            beam_pole: tube::pole(
+                rate,
+                BEAM.powf(patch.beams) * C / (1.2266 * TAU * patch.bell),
+            ),
             middle: 1.0,
             clock: 0,
             reach: (crate::hz(low - 0.5), crate::hz(top + 0.5)),
@@ -2158,7 +2168,7 @@ impl Brass {
         // In its beam: more of what is over the corner where its end begins to
         // let waves go, none of that more from behind.
         self.beam += (heard - self.beam) * self.beam_pole;
-        let more = (self.patch.beams - 1.0).max(0.0) * (1.0 - horn.turns.away);
+        let more = self.beams * (1.0 - horn.turns.away);
         let heard = heard + more * (heard - self.beam);
         if horn.turns.away <= 0.0 {
             self.aside = heard;
@@ -2177,6 +2187,7 @@ crate::restore_fields!(Brass {
     aside,
     beam,
     beam_pole,
+    beams,
     reached,
     quiet,
     middle,
