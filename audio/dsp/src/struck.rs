@@ -25,11 +25,11 @@
 //! - A bell has the five partials a founder tunes (hum, prime, tierce,
 //!   quint, nominal: 0.5, 1, 1.2, 1.5, 2 of the note; the tierce is a
 //!   minor third over the prime, which is why a bell sounds like a
-//!   bell) and the ones over them (2.5, 2.61, 3, 4: as Rossing's
-//!   table of a tuned church bell is remembered, not checked against
-//!   the book; a fourth tuned true would be 2.67). No bell is round: each partial is two a
-//!   little apart, and they beat. The ring times are fitted (the hum
-//!   longest); a small bell's are shorter as its pitch is higher.
+//!   bell) and over them the rim's own row, wider than a harmonic
+//!   series. Where they stand, how loud each is at the stroke and how
+//!   long it rings are read from two church bells. No bell is round:
+//!   each partial is two a little apart, and they beat. A small
+//!   bell's rings are shorter as its pitch is higher.
 //! - A tine and a tooth are rods held at one end (cantilevers): their
 //!   modes are at the squares of the beam's wave numbers, 1 : 6.27 :
 //!   17.55 : 34.39. A Rhodes tine is heard through a magnetic pickup,
@@ -254,28 +254,27 @@ pub struct Idiophone {
     pickup: Option<Pickup>,
 }
 
-/// A bell's partials: Rossing's tuned church bell, the note its prime.
-const BELL: [Partial; 9] = [
-    p(0.5, 0.9, 0.8, 9.0, 0.0012),
-    p(1.0, 1.0, 1.0, 5.5, 0.0010),
-    p(1.2, 0.9, 0.8, 4.5, 0.0011),
-    p(1.5, 0.5, 0.4, 2.2, 0.0),
-    p(2.0, 1.0, 0.9, 3.6, 0.0008),
-    p(2.5, 0.6, 0.6, 1.8, 0.0),
-    p(2.61, 0.5, 0.45, 1.4, 0.0),
-    p(3.0, 0.7, 0.65, 1.6, 0.0),
-    p(4.0, 0.6, 0.5, 0.9, 0.0),
-];
-
-/// A heavy dark cast bell: the hum, prime and minor third carry the ring
-/// while upper clang modes fall away quickly.
-const DARK_BELL_PARTIALS: [Partial; 6] = [
-    p(0.5, 0.95, 0.85, 9.0, 0.0018),
-    p(1.0, 1.0, 1.0, 6.0, 0.0014),
-    p(1.2, 0.85, 0.75, 4.8, 0.0014),
-    p(1.5, 0.45, 0.35, 2.2, 0.0),
-    p(2.0, 0.50, 0.40, 2.0, 0.0008),
-    p(2.5, 0.22, 0.16, 0.9, 0.0),
+/// A church bell's partials, read from two of the cathedral's at Szeged (the
+/// passing bell, C5, and the great Szent Gellért, E3): hum, prime, tierce and
+/// quint, then the nominal and the row over it, the rim's modes of ever more
+/// waves, which stand wider apart than a harmonic series (3.0, 4.16, 5.42,
+/// 6.76, 8.15: the mean of the two, each within 2% of it). The nominal is the
+/// loudest at the stroke, 9 dB over the hum and 12 over prime and tierce; the
+/// hum is what is left a minute later. Ring times: hum, prime and tierce from
+/// the great bell's last fade, the nominal and the row over it from the
+/// passing bell's first stroke.
+const BELL: [Partial; 11] = [
+    p(0.5, 1.0, 0.355, 23.0, 0.0012),
+    p(1.0, 1.0, 0.25, 8.4, 0.0010),
+    p(1.19, 1.0, 0.25, 10.0, 0.0030),
+    p(1.5, 1.0, 0.04, 4.0, 0.0),
+    p(2.0, 1.0, 1.0, 7.0, 0.0008),
+    p(2.63, 1.0, 0.063, 4.0, 0.0),
+    p(3.0, 1.0, 0.4, 5.0, 0.0006),
+    p(4.16, 1.0, 0.5, 4.0, 0.0006),
+    p(5.42, 1.0, 0.45, 3.0, 0.0),
+    p(6.76, 1.0, 0.14, 2.2, 0.0),
+    p(8.15, 1.0, 0.09, 1.6, 0.0),
 ];
 
 /// A hung temple bell: wide partials not tuned to one another, the
@@ -698,27 +697,19 @@ impl Idiophone {
         pickup: None,
     };
 
-    /// A dark bronze bell struck with a heavy padded beam: deep hum and minor
-    /// third without harsh upper clang. C2 to C6.
+    /// The same bells ([`Idiophone::BELL`]) struck from outside with a heavy
+    /// padded beam, ten times as long on the rim as a clapper: it leaves the
+    /// nominal and all over it nearly silent, and the hum, prime and tierce
+    /// carry the ring. C2 to C6.
     pub const DARK_BELL: Idiophone = Idiophone {
-        modes: Modes::Shell {
-            partials: &DARK_BELL_PARTIALS,
-            scale: 1.0,
-        },
         mallet: Mallet {
             mass: (14.0, -3.0),
-            contact: (0.0014, -1.0),
+            contact: (0.002, -1.0),
             power: 2.0,
         },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
-        mass: (500.0, -3.0),
         range: (36.0, 84.0),
-        stops: false,
-        damped: 0.3,
-        gain: (0.48, -0.12),
-        pickup: None,
+        gain: (0.9, -0.12),
+        ..Idiophone::BELL
     };
 
     /// A hung temple bell struck from outside with a wooden beam. C2

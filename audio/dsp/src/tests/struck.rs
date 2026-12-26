@@ -107,7 +107,11 @@ fn each_rings_in_its_own_modes() {
         (Idiophone::KEMPUL, 55.0, &[1.0, 2.0]),
         (Idiophone::GONG, 40.0, &[1.0, 1.98]),
         (Idiophone::TAM_TAM, 30.0, &[1.0, 1.52]),
-        (Idiophone::BELL, 60.0, &[0.5, 1.0, 1.2, 1.5, 2.0, 3.0]),
+        (
+            Idiophone::BELL,
+            60.0,
+            &[0.5, 1.0, 1.19, 1.5, 2.0, 3.0, 4.16, 5.42],
+        ),
         (Idiophone::TEMPLE_BELL, 52.0, &[1.0, 2.32]),
         (Idiophone::BOWL, 60.0, &[1.0, 2.82, 5.26]),
     ];
@@ -831,19 +835,24 @@ fn a_music_box_tooth_rings_as_a_cantilever() {
     assert!(ring > 3.0, "the tooth rings {ring} s");
 }
 
-/// A bell struck by its clapper (a quarter of a millisecond on the bell)
-/// shimmers: of all it gives over its first second, what lies between 1
-/// and 4 kHz is 10 to 18 dB under the whole.
+/// A bell struck by its clapper shimmers: over the first second of a C5,
+/// what lies between 1 and 4 kHz is 1 to 5 dB under the whole (2.5 on the
+/// recorded church bell of that note). The same bell under a padded beam has
+/// at least 15 dB less there.
 #[test]
 fn a_bell_has_its_shimmer() {
-    let x = stroke(Idiophone::BELL, Stroke::Note, 69.0, 0.9, 1.0);
-    let bands =
-        crate::measure::band_power(&x, RATE, 4096, 1024, &[(1000.0, 4000.0), (20.0, 20_000.0)]);
-    let share = 10.0 * (bands[0] / bands[1]).log10();
+    let share = |body: Idiophone| {
+        let x = stroke(body, Stroke::Note, 72.0, 0.9, 1.0);
+        let all = [(1000.0, 4000.0), (20.0, 20_000.0)];
+        let bands = crate::measure::band_power(&x, RATE, 4096, 1024, &all);
+        10.0 * (bands[0] / bands[1]).log10()
+    };
+    let (bell, dark) = (share(Idiophone::BELL), share(Idiophone::DARK_BELL));
     assert!(
-        (-18.0..=-10.0).contains(&share),
-        "1-4 kHz is {share} dB of the bell"
+        (-5.0..=-1.0).contains(&bell),
+        "1-4 kHz is {bell} dB of the bell"
     );
+    assert!(dark < bell - 15.0, "and {dark} dB under a padded beam");
 }
 
 /// Timpani: the head's partials over its note at 1.50, 1.98, 2.44 and 2.91
