@@ -122,6 +122,12 @@
 ; How a close stands: a line seven bars long, and in the eighth what it is at
 ; home.
 (op till-home ('line 'at-home) here (step '(seq (take 7 (loop ,line)) (free ,at-home)) here))
+; An end that is not a fade: somebody says theirs alone, six bars of it; and then
+; everybody strikes once, at home, and it rings out with its mouth still moving.
+(op a-last-blow ('...lines) here
+  '(l (section 8 close ,(nearly 0.7) (over way) ,@lines
+        (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
+        (sub (seq (rest 24) (low (low (low (free (tune (1 8 hard)))))))))))
 ; ---- A bar of half-time drums ----
 ; A kick on the one and some more, none under the snare; the snare on three,
 ; and what a hand does before and after it. (Put together of small pieces: a
