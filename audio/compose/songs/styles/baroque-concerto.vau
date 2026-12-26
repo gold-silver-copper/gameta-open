@@ -43,9 +43,10 @@
   (let line-of (fg-plain m))
   (fg-kept m '(,(called line-of) ,@line-of ,@more)))
 ; ---- A figure ----
-; The notes it begins with; those, and back again; those, and upside down;
-; each as long as the next; and every second one the fifth, that the others
-; lean on.
+; The notes it begins with; those, and back again; all of it upside down between
+; the first half and the second; each note as long as the next; and every second
+; one the fifth, that the others lean on. It ends where it began, so that on
+; the next step of a sequence it is never far.
 (op first-notes (n m) here
   (item-by-item (vau (x k all) there (if (< n k) '(none) x)) (fg-plain (written-out m here))))
 (op to-and-fro (m) here
@@ -53,11 +54,15 @@
   '(tune ,@m ,@(each k (count m) (nth m (- (+ (count m) 1) k)))))
 (op and-mirrored (m) here
   (let m (written-out m here))
-  '(tune ,@m ,@(in-mirror m)))
+  (let half (/ (count m) 2))
+  (let there (ct-some m 0 half))
+  (let turned (ct-nearer (in-mirror m) (ct-last there)))
+  '(tune ,@there ,@turned ,@(ct-some m half half)))
+(op ct-some (m from n) here '(tune ,@(each k n (nth m (+ from k)))))
 (op evened (beats m) here
   (item-by-item (vau (n k all) there '(,(called n) ,beats)) (written-out m here)))
 (op leaning (m) here
-  (item-by-item (vau (n k all) there (if (= (mod k 2) 0) '(5 ,@n) n)) (written-out m here)))
+  (item-by-item (vau (n k all) there (if (* (= (mod k 2) 0) (< k all)) '(5 ,@n) n)) (written-out m here)))
 (op dotted (m) here
   (item-by-item (vau (n k all) there '(,(called n) ,(* (if (= (mod k 2) 1) 3/2 1/2) (eval (nth n 1) here)))) (written-out m here)))
 (op said-twice-each (m) here
