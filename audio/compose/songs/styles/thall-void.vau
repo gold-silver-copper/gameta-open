@@ -83,12 +83,6 @@
         '(s (section 4 open ,(about 0.33) (over way) (guitars (far (loop wall))) (lead (loop (far (free theme))))))
         '(s (section 4 open ,(about 0.67) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep))))
         '(s (section 4 open ,(about 0.3) (over way) (keys (loop figure)) (lead (loop (free theme)))) ,@(if quick '(s climb) '(s)))))
-; How it is left: the riff once more, its end turned to where the song is at
-; home, and one blow there.
-(op void-close (long way) here
-  '(section ,long close ,(about 0.25) (over way) (guitars (leave 4 (loop wall))) ,@(maybe (held (leave 4 (loop (low way)))))
-     ,@(maybe (lead (leave 4 (loop (far (free theme))))))
-     ,@(thall-last long way)))
 ; ---- The way through ----
 ; The breakdown, and four ways out of it. The second guitar plays what is
 ; missing, and the two are the whole riff; it plays that by itself; the riff is
@@ -144,10 +138,11 @@
   (let quick (< 106 bpm))
   (let meter (pick 1 7/8 1 7/8 1))
   (let figure (pick 1 2 3 4 5))
-  ; (Down twice, and slowly, there is no time for a long way out of it.)
+  ; (Down twice, or broken twice, and slowly, there is no time for a long way out
+  ; of it.)
   ; (And a riff ruined as it was at first is not mended bar by bar: it would be
   ; that first ruin again on its way.)
-  (let way-out (if (= figure 3) (if quick (pick 1 2 4) (pick 2 4)) (pick 3 1 3 2 3 4)))
+  (let way-out (if (= figure 3) (if quick (pick 1 2 4) (pick 2 4)) (if (* (= figure 5) (< bpm 92)) (pick 2 4) (pick 3 1 3 2 3 4))))
   (let who (hire 'horn 'lead-guitar 'cello 'tonewheels 'clarinet 'trombone 'picked-lead 'square-lead))
   (let air-long (if quick (if (+ (= figure 2) (= figure 4) (< meter 1)) 8 (pick 4 8)) 4))
   (let motif-is (void-tune))
@@ -206,4 +201,4 @@
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes
-      ,(if (= figure 4) (void-home-close long way) (void-close long way)))))))
+      ,(if (= figure 4) (void-home-close long way) (thall-leaves long way (about 0.25) motif-is)))))))

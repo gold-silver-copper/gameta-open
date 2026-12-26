@@ -259,6 +259,15 @@
       (if (hard-scene (nth goes k) hard) (+ 1 (hard-on-end goes (- k 1) hard)) 0))))
 (op hard-next (goes k hard) here
   (if (< (count goes) k) 0 (if (is-edit (nth goes k)) (hard-next goes (+ k 1) hard) (hard-scene (nth goes k) hard))))
+; How many bars they are, with a close of four: the `hard` ones are of eight, a
+; scene written out says it, and all others are of four.
+(op bars-in (goes hard) here
+  (eval '(+ 4 ,@(each k (count goes) (bars-of-one (nth goes k) hard))) here))
+(op bars-of-one (x hard) here
+  (if (is-edit x) 0 (if (count x) (eval (nth x 1) here) (if (said-in hard x) 8 4))))
+; Those scenes of that name.
+(op times-in (goes name) here
+  (eval '(+ 0 ,@(each k (count goes) (if (count (nth goes k)) 0 (is (nth goes k) name)))) here))
 (op is-edit (x) here (if (count x) (is (called x) 'rewrite) 0))
 ; ---- Who drums ----
 ; One of two kits, and nobody's own: the skins tuned as they like them, the
@@ -281,6 +290,18 @@
 (op thall-from (sung by-what k) here
   (if (< (count by-what) k) sung (thall-from (thall-after sung (nth by-what k)) by-what (+ k 1))))
 (op thall-once (sung by-what) here (eval (handed by-what '(quote ,sung)) here))
+; How a slow one is left, going farther and farther off: by the guitars, alone or
+; with somebody, or by nobody but who sings (`sung`: not where that is silent for
+; a whole bar).
+(op thall-leaves (long way how-hot sung) here
+  (if (* (= 1 (pick 1 2 3 4)) (= 0 (silent-bars sung)))
+    '(section ,long close ,how-hot (over way) (lead (leave 4 (loop (far (free theme))))))
+    '(section ,long close ,how-hot (over way) (guitars (leave 4 (loop wall)))
+       ,@(pick '(l) '(l (held (leave 4 (loop (low way))))) '(l (lead (leave 4 (loop (far (free theme)))))) '(l (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (free theme)))))))
+       ,@(thall-last long way))))
+(op silent-bars (sung) here
+  (eval '(+ 0 ,@(each k (count sung) (silent-bar (nth sung k)))) here))
+(op silent-bar (bar) here (if (= (count bar) 1) (is (called (nth bar 1)) '-) 0))
 ; A close goes over the chords the song began on, and its last bar alone turns
 ; to where the song is at home, for one blow.
 (op thall-last (long way) here

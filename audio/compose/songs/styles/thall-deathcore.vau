@@ -55,6 +55,8 @@
 ; It turns on itself: that, or every other bar of it stops dead in its run.
 (op turns-on-itself () here
   (pick (whips) '(s (rewrite riff (back-to first-riff) (upon way) (stops 2 3)) verse)))
+; (Who joins only for the last of them has not been in the others.)
+(op only-if (so lines) here (if so lines '(l)))
 ; The last one: slammed, at half its pace, and then hardly there.
 (op last-slam (by-two low-first) here
   '(s (rewrite riff (back-to first-riff) slammed (upon way) ,(pick 'drawn-out '(dragged 2) '(dragged 1)))
@@ -122,7 +124,7 @@
     (phrase blast (grid (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-" "----X-------X---")) (,(pick 'china 'ride 'hats) "x-x-x-x-x-x-x-x-")))
     (phrase stomp (grid (snare ,(pick "--------X-------" "--------X-------|--------X---x---")) (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------"))))
     (phrase verse (section 8 full ,(about 0.85) (over way) (drums (par (loop (stomped riff)) (loop blast))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
-    (phrase slam (section 8 full ,(about 0.89) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5 6)))) ,@(maybe (held (loop (low way)))) ,@(maybe (breath 1))))
+    (phrase slam (section 8 full ,(about 0.89) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5 6)))) ,@(only-if by-two (maybe (held (loop (low way))))) ,@(maybe (breath 1))))
     ,@(if (said-in goes 'whiplash) '(p (phrase whiplash (section 8 full ,(about 0.88) (over way) (drums (par (loop (stomped riff)) (loop (seq (take 1 blast) (take 1 stomp))))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme)))))) '(p))
     ,@(if (said-in goes 'gap) '(p (phrase gap (section 4 quiet ,(about 0.41) (over way) (guitars (far (loop wall))) (held (loop (low way)))))) '(p))
     ,@(if low-first '(p (phrase low-end (section 4 quiet ,(about 0.52) (over way) (bass (loop deep)) (sub (loop deep)) (drums (far (loop (stomped riff))))))) '(p))

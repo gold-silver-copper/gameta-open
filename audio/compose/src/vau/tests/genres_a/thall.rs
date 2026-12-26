@@ -163,7 +163,10 @@ fn a_riff_comes_home(p: &Piece) -> Wrong {
     if tune != phrase(p, "motif").to_string() {
         return Some("the tune ends as another".into());
     }
-    (blow[3].1 != [0] || blow[3].0 != 1).then(|| format!("ends on {:?}", blow[3]))
+    // (Where nobody but who sings is left, there is no last blow.)
+    let close = &p.page[p.page.rfind("(section").unwrap()..];
+    let struck = close.contains("(guitars");
+    (struck && (blow[3].1 != [0] || blow[3].0 != 1)).then(|| format!("ends on {:?}", blow[3]))
 }
 
 /// Where the tune breaks the riff, every stroke of it is a note of the tune as
