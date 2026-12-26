@@ -106,7 +106,7 @@
   ; (No more of them than there are bars for.)
   (let wanted (if (= many 1) (- (count shifts) 1) (+ 2 (* 2 (floor (/ (- (count shifts) 2) 4))))))
   (let spinnings '(spinnings ,@(each k (if (< (count kinds) wanted) (count kinds) wanted) (ct-known (fg-done (nth kinds k) at-first here)))))
-  (ct-flight quoted spinnings (ct-known (source last-bar here)) shifts many (ct-edges (source reach-of here) (fg-key-now quoted here)) (ct-edges (source reach-of here) (the key here))))
+  (ct-flight quoted spinnings (ct-known (ct-first-of last-bar here)) shifts many (ct-edges (source reach-of here) (fg-key-now quoted here)) (ct-edges (source reach-of here) (the key here))))
 ; The lowest and the highest degree of a key that a compass of pitches has.
 (op ct-edges (reach-of key-there) here
   '(edges ,(+ 1 (* 7/12 (- (eval (nth reach-of 1) here) 60 key-there))) ,(+ 1 (* 7/12 (- (eval (nth reach-of 2) here) 60 key-there)))))
@@ -181,6 +181,20 @@
   (item-by-item (vau (n k all) there
     (if (is (called n) '-) n '(,(ct-folded (ct-degree n) low-edge high-edge) ,@n))) piece))
 (op ct-folded (d low-edge high-edge) here (if (< d low-edge) (+ d 7) (if (< high-edge d) (- d 7) d)))
+; ---- Who comes in under it ----
+; Where the soloist's last bar comes to rest on a long note, the violas have the
+; first two beats of what the band says next under it, on the chord that is there
+; still (its fifth): softly, and once.
+(op creeping-in ('last-bars 'steps-by 'what 'rules m) here
+  (let run (ct-first-of last-bars here))
+  (if (< (eval (nth (nth run (count run)) 1) here) 2) (left-by violas m)
+    (override m (each k 1 '(violas (with (loud -4) ,(ct-creeping (+ 1 (count (ct-first-of steps-by here)))
+      (fg-done (nth (source rules here) 2) (nth (eval '(past ,what) here) 1) here) here)))))))
+(op ct-creeping (bars-before coming there) here
+  (let line-of (fg-plain coming))
+  (let begun (ct-longer '(tune ,@(fg-between line-of 0 2 1 (count line-of) 0)) (ct-extra there)))
+  (fg-kept coming '(free (tune (- ,(+ (* 4 bars-before) (- 2 (ct-extra there))))
+    ,@(ct-laid (ct-known begun) 4 'nothing (ct-edges '(reach 50 74) (fg-key-now coming there)))))))
 ; ---- Where a solo lands ----
 ; The soloist has the first beat of the band's scene too: from the last note of
 ; `flown` to a note of the first chord of `beneath`. By step if one is so near,
@@ -383,13 +397,24 @@
         '(then ,round-by-three ,head-by-two ,round-off-beat ,head-by-four ,head-by-three ,round-breathes)
         '(then ,round-by-two ,head-by-three ,leaning ,round-off-beat ,round-by-four ,head-breathes)
         '(then ,head-breathes ,round-off-beat ,turned-by-four ,round-by-three ,leaning ,head-off-beat)))
-; Up to where the band comes in: sixteen by step. It is turned upside down
-; after each solo but the last, which goes up.
+; Up to where the band comes in: sixteen by step, or the same upside down.
 (op ct-run (four falls) here
   (let degrees (pick '(d 1 2 3 2 3 4 3 4 5 4 5 6 5 6 7 8) '(d 1 2 3 4 5 4 3 4 5 6 7 6 5 6 7 8) '(d 3 2 1 2 3 4 5 4 3 4 5 6 5 6 7 8)))
   (let rising '(tune ,@(if four (each k 16 '(,(nth degrees k) 1/4))
     (each k 12 '(,(nth degrees (+ k 4)) ,(if (= k 12) 5/4 1/4))))))
   (if falls (in-mirror rising) rising))
+; The last bars of `many` solos, each of another kind: a run down; a trill on the
+; fifth of the chord, over a turn; the chord broken, by threes; or half a run and
+; a long note, for others to come in under. The last solo runs up.
+(op ct-run-ups (four many) here
+  (let rising (ct-run four 0))
+  (let kinds '(kinds ,(in-mirror rising)
+    (tune ,@(if four '(t (1 1/4) (2 1/4) (3 1/4) (4 1/4) (5 1/4) (4 1/4) (3 1/4) (4 1/4)) '(t (5 1/4) (4 1/4) (3 1/4) (4 1/4)))
+      ,@(each k 10 '(,(if (= (mod k 2) 1) 6 5) 1/6)) (4 1/6) (5 ,(if four 1/6 7/6)))
+    (tune ,@(if four '(t (1 1/3) (3 1/3) (5 1/3)) '(t)) (3 1/3) (5 1/3) (8 1/3) (7 1/3) (5 1/3) (3 1/3) (1 1/3) (2 1/3) (3 ,(if four 1/3 4/3)))
+    (tune ,@(if four '(t (8 1/4) (7 1/4) (6 1/4) (7 1/4) (6 1/4) (5 1/4) (4 1/4) (3 1/4) (5 2)) '(t (3 1/4) (4 1/4) (5 1/4) (4 1/4) (5 3))))))
+  (let order (pick '(o 2 4 3) '(o 4 3 1) '(o 3 2 4) '(o 1 4 2) '(o 4 2 1) '(o 2 1 3) '(o 3 4 2) '(o 1 3 4)))
+  '(then ,@(each k (- many 1) (nth kinds (eval (nth order k) here))) ,rising))
 ; The steps of solo `k`, and what becomes of the ritornello for tutti `k`.
 (op ct-steps (plan form k drawn) here
   (ct-round (- (eval (nth drawn k) here) 2) (ct-dom plan (ct-spot form (+ k 1)))))
@@ -444,14 +469,15 @@
     (phrase courses (then ,@(each k (- n 1) (ct-steps plan form k drawn))))
     ; What the soloist does with it, and who goes along.
     (phrase ways ,(ct-ways (- 1 (eval (called (nth (nth plan 10) 3)) here))))
-    (phrase flourish ,(ct-run (= meter 1) (= (mod n 2) 1)))
+    ; The last bar of each solo, one after another.
+    (phrase run-ups ,(ct-run-ups (= meter 1) (- n 1)))
     (phrase compass ,(ct-compass soloist))
     (phrase flight ritornello)
     (phrase way ground)
     (phrase tread (pulse "x-------x-------" (roots (low (low way)))))
     (phrase continuo (pulse ,(if (= meter 1) "x---------------" "x-------x-------") (low way)))
     (phrase solo-scene (section 8 quiet ,(pick 0.38 0.4 0.42) (over way)
-      (rewrite flight (spun-from ritornello ways courses flourish compass 2)) (solo (free flight)) (keys continuo) (cellos tread) ,@(ct-edge)))
+      (rewrite flight (spun-from ritornello ways courses run-ups compass 2)) (solo (free flight)) (keys continuo) (cellos tread) ,@(ct-edge)))
     (song ,(a-name)
       (style ,style)
       (bpm ,(if (< quickest bpm) quickest bpm))
@@ -466,15 +492,15 @@
       (until ,(+ (if (= start 1) 2 0) (- (ct-sum form drawn 1 n) (ct-long (ct-much form n)) (eval (nth drawn (- n 1)) here))) bars
         tutti
         (rewrite way (along ground courses))
-        (rewrite solo-scene (as-long-as way) (hotter ,(pick 0.03 0.04 0.05)) (joined-later (violins (with (loud -5) (knocks ritornello courses)))))
+        (rewrite solo-scene (as-long-as way) (hotter ,(pick 0.03 0.04 0.05)) (joined-later (violins (with (loud -5) (knocks ritornello courses)))) (creeping-in run-ups courses ritornello plan))
         solo-scene
-        (rewrite courses turned-round) (rewrite ways turned-round turned-round) (rewrite flourish in-mirror)
+        (rewrite courses turned-round) (rewrite ways turned-round turned-round) (rewrite run-ups turned-round)
         (rewrite tread fuller fuller) ,@(if (= meter 1) '(l (rewrite continuo fuller)) '(l))
         (rewrite plan turned-round)
         (rewrite ritornello as-written (as-planned plan)) (rewrite ground as-written (as-planned plan))
         (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground))) (joined-by (solo (lands-on flight ground compass ,(nth plan 2))))))
       (rewrite way (along ground courses))
-      (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (rewrite flight (spun-from ritornello ways courses flourish compass 1)))
+      (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (rewrite flight (spun-from ritornello ways courses run-ups compass 1)))
         (joined-by (violins (with (loud -5) (knocks ritornello courses))))
         (joined-by (violas (with (loud -4) (pulse "x-------x-------" (low way)))))
         (joined-by (bass (low (free (tune (- ,(* 4 (- (eval (nth drawn (- n 1)) here) 3))) (-2 12)))))))
