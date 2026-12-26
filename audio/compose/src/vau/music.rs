@@ -105,6 +105,8 @@ pub enum Joint {
     Late,
     /// Holding what they struck there, and it dies away.
     Held,
+    /// They hold on over it, and are running down: half as hard from the line on.
+    Spent,
 }
 
 /// What is on a reel: told from another by its own text.

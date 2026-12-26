@@ -455,6 +455,16 @@ fn a_wobble_runs_down_over_the_line() {
     );
     // Before the line it is as it was, and the note is one note, to a bar after.
     let plain = song("t", &of("(hinge 4 bass)"), shelf).unwrap();
+    // (And half as hard from the line on, as what is only held is not.)
+    let level = |s: &play::Song, t: f64| {
+        let all = faders(s);
+        at(&all.iter().find(|f| f.0 == "bass").unwrap().1, t)
+    };
+    for t in [12.05, 12.5, 12.9] {
+        let under = level(&plain, t) - level(&s, t);
+        assert!((under - 6.0).abs() < 0.1, "{t}: {under}");
+    }
+    assert!((level(&plain, 11.5) - level(&s, 11.5)).abs() < 0.01);
     assert!(swings(&plain, 12.0).is_empty());
     let before = |s: &play::Song| {
         let mut all = swings(s, 0.0);

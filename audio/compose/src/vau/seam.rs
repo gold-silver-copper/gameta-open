@@ -505,7 +505,11 @@ pub(super) fn held(music: &mut Music) -> Result<(), Refused> {
             if hold(music, w, (o.at, o.len), &chords, *follows)? {
                 music.events.push(Event {
                     part: Some(w.clone()),
-                    what: What::Joins(Joint::Held),
+                    what: What::Joins(if swings.is_empty() {
+                        Joint::Held
+                    } else {
+                        Joint::Spent
+                    }),
                     ..o.clone()
                 });
                 music.events.extend(run_on(o, w, swings)?);
