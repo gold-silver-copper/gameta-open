@@ -4052,3 +4052,22 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+#[test]
+fn scratch_shares() {
+    let mut out = Vec::new();
+    for genre in GENRES {
+        for n in 0..40u64 {
+            let h = Heard::of(genre, n);
+            let [a, s, f] = heard::says_its_tune(&h);
+            let (p, home) = heard::places(&h);
+            out.push(format!("SHARE {} {n} {a} {s} {f} goes {:?} places {p} {home}", genre.replace(' ', "-"), h.goes()));
+        }
+    }
+    for n in 93_000..93_200u64 {
+        let h = Heard::read(crate::vau::page_as("breakcore", "lolicore", n).unwrap());
+        let [a, s, f] = heard::says_its_tune(&h);
+        out.push(format!("SHARE lolicore {n} {a} {s} {f} goes {:?}", h.goes()));
+    }
+    panic!("{}", out.join("\n"));
+}
