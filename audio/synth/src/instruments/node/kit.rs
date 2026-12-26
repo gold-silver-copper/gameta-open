@@ -302,6 +302,19 @@ impl KitPreset {
     pub fn named(name: &str) -> Option<&'static KitPreset> {
         PRESETS.iter().find(|p| p.name == name)
     }
+
+    /// Whether this preset is an acoustic kit (with skins, cymbals and overhead mics)
+    /// rather than a drum machine.
+    pub fn is_acoustic(self) -> bool {
+        matches!(
+            self.sound,
+            KitSound::Stage
+                | KitSound::Tight
+                | KitSound::Metal
+                | KitSound::Garage
+                | KitSound::Studio
+        )
+    }
 }
 
 /// A kit node: a preset.

@@ -1271,9 +1271,9 @@ impl Piece {
             Piece::Hat808(p) => {
                 p.tune = ratio * (1.0 + 0.08 * place_bias);
                 if !default_mach {
-                    p.tone = (0.5 + 0.45 * bright).clamp(0.0, 1.0);
-                    p.decay = (0.06 * decay_scale).clamp(0.015, 0.5);
-                    p.long = (0.45 * decay_scale).clamp(0.08, 2.5);
+                    p.tone = (7100.0 * 2f32.powf(0.5 * bright)).clamp(2500.0, 12000.0);
+                    p.decay = (p.decay * decay_scale).clamp(0.015, 2.5);
+                    p.long = (p.long * decay_scale).clamp(0.08, 2.5);
                 }
                 p.hit(vel);
             }
@@ -1312,8 +1312,8 @@ impl Piece {
             Piece::Hat909(p) => {
                 p.tune = ratio * (1.0 + 0.08 * place_bias + 0.1 * bright);
                 if !default_mach {
-                    p.decay = (0.05 * decay_scale).clamp(0.015, 0.4);
-                    p.long = (0.45 * decay_scale).clamp(0.08, 2.5);
+                    p.decay = (p.decay * decay_scale).clamp(0.015, 2.5);
+                    p.long = (p.long * decay_scale).clamp(0.08, 2.5);
                 }
                 p.hit(vel);
             }
@@ -2222,14 +2222,43 @@ impl Kit {
             Hit::Hat | Hit::OpenHat => {
                 // When continuous pedal is active (>= 0), closed/open both route through
                 // the continuous hi-hat physics; otherwise closed chokes open as usual.
-                if hit == Hit::Hat {
+                let target = if hit == Hit::Hat {
                     if self.pedal < 0.35 {
                         self.open.choke();
                     }
-                    self.hats.hit(vel, 1.0, pitch, art, wires);
+                    &mut self.hats
                 } else {
-                    self.open.hit(vel, 1.0, pitch, art, wires);
+                    &mut self.open
+                };
+                let Some(piece) = target.next() else { return };
+                if self.pedal >= 0.0 {
+                    let p = self.pedal.clamp(0.0, 1.0);
+                    let d = 0.03 + 0.55 * p * p;
+                    match piece {
+                        Piece::Hat808(h) => {
+                            h.decay = d;
+                            h.long = d;
+                        }
+                        Piece::Hat909(h) => {
+                            h.decay = d;
+                            h.long = d;
+                        }
+                        _ => {}
+                    }
+                } else {
+                    match piece {
+                        Piece::Hat808(h) => {
+                            h.decay = 0.09;
+                            h.long = 0.7;
+                        }
+                        Piece::Hat909(h) => {
+                            h.decay = 0.08;
+                            h.long = 0.55;
+                        }
+                        _ => {}
+                    }
                 }
+                piece.hit(vel, 1.0, pitch, art, wires);
             }
             Hit::Ride => self.rides.hit(vel, 1.0, pitch, art, wires),
             Hit::Crash => self.crashes.hit(vel, 1.0, pitch, art, wires),

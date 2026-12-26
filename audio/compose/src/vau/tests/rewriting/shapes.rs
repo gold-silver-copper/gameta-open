@@ -273,6 +273,8 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
             // (Many rows are one instrument: a word is asked of three.)
             let kind = match i {
                 Instrument::Sound(s) => format!("{:?}", std::mem::discriminant(&s)),
+                Instrument::Kit(k) if k.is_acoustic() => "KitAcoustic".to_owned(),
+                Instrument::Kit(_) => "KitMachine".to_owned(),
                 other => format!("{:?}", std::mem::discriminant(&other)),
             };
             let key = format!("{} {kind}", k.word);
