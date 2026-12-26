@@ -122,13 +122,9 @@
     '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (stop-short 2)) (w (leads-in 4 lead)))))))
 ; (Where one of the two is left there is nobody to ask it anything: the hands
 ; close in, or after a build, that is theirs already, there is a hole.)
-(op two-or-none (page) here
-  (item-by-item (vau (l k all) there
-      (if (= k (count page)) (item-by-item (vau (x i of) there (alone-no-more x)) l) l)) page))
-(op alone-no-more (x) here
-  (if (if (count x) (is (called x) 'seam) 0)
-    (item-by-item (vau (w k all) there
-      (if (+ (is w '(asks 4 growl)) (is w '(asks 4 wub))) (if (is (nth x 1) 'climb) '(stop-short 3) '(closing-in 4 drums)) w)) x) x))
+(op two-or-none (x) here
+  (item-by-item (vau (w k all) there
+      (if (+ (is w '(asks 4 growl)) (is w '(asks 4 wub))) (if (is (nth x 1) 'climb) '(stop-short 3) '(closing-in 4 drums)) w)) x))
 
 (op whole-song () here
   (let the-sway (a-sway))
@@ -200,7 +196,7 @@
     '(l ,(a-falling-in) drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 4) ,@singing drop ,@further ,short up ,@(growl-takes then-taken 3) ,@stabbed ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The tune over broken chords.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))
-  (two-or-none (seamed (named-scenes '(page
+  (each-seam two-or-none (seamed (named-scenes '(page
     ; brostep: what one of the two takes, the other gives up
     (use "forms")
     (use "bending")

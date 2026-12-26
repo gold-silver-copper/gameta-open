@@ -118,6 +118,11 @@
 (op leads-in ('old 'new beats '...who) here (left-alone 'upbeat old new beats who here))
 (op left-alone (how old new beats who there) here
   '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 there)) ,(eval '(,how ,old ,new ,beats ,@who) there)))
+; A page with something done to each seam of its song, `(how seam)`.
+(op each-seam ('how page) here
+  '(page ,@(but-last page)
+     ,(item-by-item (vau (x k all) there
+         (if (if (count x) (is (called x) 'seam) 0) (eval (handed how '(quote ,x)) here) x)) (nth page (count page)))))
 ; A page whose song has its scenes written out in it, `(section ...)`, with a
 ; phrase for each of them instead, and one for those that are the same: the
 ; first is the `opening`, the last the `leaving`, and between them are calms.
