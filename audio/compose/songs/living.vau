@@ -96,9 +96,11 @@
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 ; The chords after the tune; and the tune gone somewhere, and they with it.
-(op the-chords (turn) here '(rewrite way (harmonised theme ,turn)))
+; (Never chords there have been: from the next turn, then. Home has its own again.)
+(op the-chords (turn) here
+  '(rewrite way (anew ,@(each k 4 '(harmonised theme ,(+ 1 (mod (+ turn k -2) 6)))))))
 (op gone-far (turn) here '(s (rewrite theme (back-to motif) ,(a-journey)) ,(the-chords turn)))
-(op come-home (turn) here '(s (rewrite theme (back-to motif)) ,(the-chords turn)))
+(op come-home (turn) here '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))))
 (op an-edge ('who) here
   (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 (op a-key ('...modes) here
@@ -579,7 +581,7 @@
     '(s (section 4 open ,(about 0.56) (over way) (break (loop cuts)) (bass axe-low) (lead (loop (free theme)))))
     '(s (section 4 open ,(about 0.29) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme)))))
     '(s (section 4 open ,(about 0.41) (over way) (break (far (loop cuts))) (guitars (far axe)) (twin (far axe)) (lead (loop (free theme)))))
-    '(s (section 8 open ,(about 0.37) (over way) (bass axe-low) (held (build 4 (loop (low way)))) (lead (loop (free theme)))))
+    '(s (section 8 open ,(about 0.37) (over way) (bass (loop (roots (low (low (low way)))))) (held (build 4 (loop (low way)))) (lead (loop (free theme)))))
     '(s climb)))
   (let way-out (an-irons-way turn))
   (let goes '(s ,@way-out ,@(an-irons-home turn (is (nth way-out (count way-out)) 'air))))
