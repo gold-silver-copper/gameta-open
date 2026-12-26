@@ -57,10 +57,10 @@
 ; tune in it, and another in its place.
 (op tune-in (bar there) here
   (let bar (written-out bar there))
-  (if (is (called bar) 'tune) bar (tune-in (nth bar 1) there)))
+  (if (count bar) (if (is (called bar) 'tune) bar (tune-in (nth bar 1) there)) '(tune (- 4))))
 (op wrapped-as (bar new there) here
   (let bar (written-out bar there))
-  (if (is (called bar) 'tune) new '(,(called bar) ,(wrapped-as (nth bar 1) new there))))
+  (if (count bar) (if (is (called bar) 'tune) new '(,(called bar) ,(wrapped-as (nth bar 1) new there))) new))
 ; Which of these words is said in a line.
 (op sung-word (m words k) here
   (if (< k (count words)) (if (says-it m (nth words k)) (nth words k) (sung-word m words (+ k 1))) (nth words k)))
