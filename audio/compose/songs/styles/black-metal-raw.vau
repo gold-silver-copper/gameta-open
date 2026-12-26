@@ -132,7 +132,7 @@
         (at 5 ,hacking)))
     (phrase howl
       ,(pick '(section 8 quiet ,(warmth 0.5) (over way) (guitars (loop axe)) ,howled ,@(pick '(l) '(l (bass (loop axe-low)))))
-             '(section 4 quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (breath 2))
+             '(section 4 quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (out 2 guitars bass))
              '(section 4 rise ,(warmth 0.6) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop axe)) (out 2 drums))))
     (song ,(a-name)
       (style ,style)
@@ -196,9 +196,10 @@
       howl
       (rewrite storm the-finale (left-by at) (joined-by ,howled) (joined-by (at 9 ,(pick blast hammer))))
       storm
+      ; (Where it stops dead, the room rings on.)
       ,@(pick
         '(l ,@homing (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe))) (bass (leave 4 (loop axe-low)))))
-        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (breath 3)))
-        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (breath 3)))
+        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
+        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
         '(l ,@homing (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
         '(l (section 8 close ,(warmth 0.27) (over way) (guitars (leave 4 (far (loop sung))))))))))
