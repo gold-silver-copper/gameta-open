@@ -975,24 +975,22 @@ fn usage() {
     );
 }
 
-/// REFERENCE: a fixed piece of work, its best time of 30 (us): how quick this
-/// machine is.
+/// REFERENCE: what no family has changed, through the whole engine: a 909, a
+/// supersaw and the hall for ten seconds; the mean of its blocks (us), the best
+/// of three.
 fn reference() -> f64 {
-    use dsp::Part as _;
-    let mut best = f64::INFINITY;
-    for _ in 0..30 {
-        let mut f = [dsp::Ladder::new(48_000.0, 900.0, 0.3); 8];
-        let mut noise = dsp::White::new(1);
-        let mut sum = 0.0f32;
-        let t = Instant::now();
-        for _ in 0..4_096 {
-            let x = noise.sample();
-            sum += f.iter_mut().map(|f| f.run(x)).sum::<f32>();
-        }
-        std::hint::black_box(sum);
-        best = best.min(t.elapsed().as_secs_f64() * 1e6);
-    }
-    best
+    let t = "(phrase p (grid (kick \"X---X---X---X---\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+        (song t (bpm 120) (key d minor) (players (d tr909 (room -10)) (s supersaw-lead (room -8)))
+          (section 4 full (d (loop p)) (s (loop (tune (1 2) (3 2) (5 2) (4 2))))))";
+    let song = vau::song("t", t, |_| None).unwrap_or_else(|e| panic!("{e}"));
+    let score = vau::play::score(&song)
+        .unwrap_or_else(|e| panic!("{}", e.0))
+        .0;
+    let built = lower(&score).unwrap_or_else(|e| panic!("{}", e.0));
+    let frames = 10 * RATE as usize;
+    (0..3)
+        .map(|_| render_timed(&built, frames).map_or(f64::NAN, |(_, c)| c.mean_us))
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// The page's players as it hires them.
