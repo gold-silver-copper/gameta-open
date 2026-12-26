@@ -1209,6 +1209,15 @@ fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
         format!("{} versions of the tune", theme.len()),
     );
     say(last == motif, "the tune never comes home".into());
+    // Its chords are written anew as it goes, and are home at the end.
+    let way = of("way");
+    let home = way
+        .last()
+        .is_some_and(|v| laid(&v.text).ends_with(" (1 1))"));
+    say(
+        way.len() >= 2 && home,
+        format!("{} ways, home {home}", way.len()),
+    );
     let bpm = p.score.chart.bpm.get();
     let secs = |bars: f64| bars * 240.0 / bpm;
     // It ends on its first degree, whoever sings, over its first chord.

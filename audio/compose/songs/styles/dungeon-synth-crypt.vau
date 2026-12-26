@@ -40,7 +40,7 @@
   (let c6 (fit-but (long-of 2) (* 5 turn) 1 c5 c2))
   (let c7 (fit-but (long-of 3) (+ 2 turn) 1 c6 c3))
   '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but (long-of 4) 1 1 c4 1) 1)))
-; Its chords home wherever its end is.
+; Its chords home wherever its end is, where a way out is of four bars.
 (op resting-home (m) here
   (item-by-item (vau (c k all) there (if (= (mod k 4) 0) '(1 ,(nth c 1)) c)) (source m here)))
 ; ---- What is done to the bell ----
@@ -72,6 +72,8 @@
   (let bpm (a-tempo))
   (let chant (cr-chant))
   (let turn (between 1 6))
+  (let way-in (eval '(chorded ,chant ,turn 0) here))
+  (let to-home (if (= 1 (eval (called (nth way-in 4)) here)) '(l) '(l (rewrite way resting-home))))
   (let other-turn (+ 1 (mod (+ turn (between 0 4)) 6)))
   ; Two who sing it, by turns.
   (let first-singer (pick 'lead 'second))
@@ -118,7 +120,7 @@
     ; crypt: a chant on few notes, and a bell that counts its verses
     (use "forms")
     (use "dungeon-synth-crypt")
-    (phrase way ,(eval '(chorded ,chant ,turn 0) here))
+    (phrase way ,way-in)
     (phrase motif ,chant)
     (phrase theme motif)
     (phrase shadow motif)
@@ -162,7 +164,7 @@
       ,@(if deep-first (one-more (if deeper 4 3)) (upside-down (if second-verse 3 2)))
       ; Home, and against itself.
       (rewrite theme (back-to motif))
-      (rewrite way ,@(if deep-first '(l) '(l (chorded theme ,turn))) resting-home)
+      (rewrite way ,@(if deep-first '(l) '(l (chorded theme ,turn))) brought-home)
       (rewrite toll counted)
       (rewrite shadow ,(nth voices-of voice))
       (rewrite vault the-finale (left-by at) (joined-by (enters 5 (second (loop (free shadow))))) ,@(if harped '(l (joined-by ,harp-line)) '(l)))
@@ -171,5 +173,5 @@
         '(l (section 8 close ,(warmth 0.23) (over way) (,first-singer (leave 4 (loop (far (free theme)))))))
         '(l (rewrite toll as-written) (section 8 close ,(warmth 0.3) (over way) ,bell-line (,other-singer (leave 4 (loop (far (free theme)))))))
         '(l (section 8 close ,(warmth 0.27) (over way) (,(called drone) (leave 4 (seq ,@drone))) (,first-singer (leave 4 (loop (free theme))))))
-        '(l (rewrite toll as-written) (section 4 close ,(warmth 0.33) (over way) ,bell-line ,drone (,other-singer (loop (free theme)))))
-        '(l (rewrite vault (as-a close) (cooler 0.3) shorter (left-by enters) ,@(if harped '(l (left-by harp)) '(l))) (rewrite toll as-written) vault)))))
+        '(l ,@to-home (rewrite toll as-written) (section 4 close ,(warmth 0.33) (over way) ,bell-line ,drone (,other-singer (loop (free theme)))))
+        '(l ,@to-home (rewrite vault (as-a close) (cooler 0.3) shorter (left-by enters) ,@(if harped '(l (left-by harp)) '(l))) (rewrite toll as-written) vault)))))
