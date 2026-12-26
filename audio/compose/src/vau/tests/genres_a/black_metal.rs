@@ -17,15 +17,15 @@ use std::collections::{BTreeMap, BTreeSet};
 const FORTY: std::ops::Range<u64> = 93_300..93_340;
 
 /// A song, and what is asked of it more than once.
-struct Asked<'a> {
+pub(super) struct Asked<'a> {
     p: &'a Piece,
     page: Vec<Node>,
-    scenes: Vec<Scene>,
+    pub(super) scenes: Vec<Scene>,
     /// How much of a bar of four is kept.
-    keep: f64,
+    pub(super) keep: f64,
 }
 
-fn asked(p: &Piece) -> Asked<'_> {
+pub(super) fn asked(p: &Piece) -> Asked<'_> {
     let page = read("page", &p.page).unwrap();
     let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
     let mut meter = song.list().unwrap().iter();
@@ -33,6 +33,7 @@ fn asked(p: &Piece) -> Asked<'_> {
     let keep = meter.map_or(1.0, |m| match m.list().unwrap()[1].to_string().as_str() {
         "1" => 1.0,
         "3/4" | "0.75" => 0.75,
+        "7/8" | "0.875" => 0.875,
         other => panic!("a metre of {other}"),
     });
     Asked {
@@ -50,7 +51,7 @@ impl Asked<'_> {
     }
 
     /// What a phrase is as the page has it, a name for another followed.
-    fn first(&self, name: &str) -> Option<Node> {
+    pub(super) fn first(&self, name: &str) -> Option<Node> {
         let is =
             |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
         let body = self.page.iter().find(is)?.list().unwrap()[2].clone();
@@ -70,11 +71,11 @@ impl Asked<'_> {
         }
     }
 
-    fn end(&self, s: &Scene) -> f64 {
+    pub(super) fn end(&self, s: &Scene) -> f64 {
         s.from + s.bars * self.keep
     }
 
-    fn within(&self, from: f64, to: f64) -> impl Iterator<Item = &Beat> {
+    pub(super) fn within(&self, from: f64, to: f64) -> impl Iterator<Item = &Beat> {
         let beats = self.p.beats.iter();
         beats.filter(move |b| from - 1e-6 <= b.at && b.at < to - 1e-6)
     }
@@ -565,8 +566,7 @@ fn a_lament_that_only_the_page_forgets_is_caught() {
 }
 
 /// Who plays where a bow might, and what is wrong with how it is drawn: its
-/// sighs are slurred and its weight and its finger are turned; and whoever
-/// strikes a string strikes every note.
+/// sighs are slurred, and its weight and its finger are turned.
 fn drawn(p: &Piece) -> (String, Vec<String>) {
     let page = read("page", &p.page).unwrap();
     let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
@@ -579,13 +579,12 @@ fn drawn(p: &Piece) -> (String, Vec<String>) {
     let who = bow.list().unwrap()[1].to_string();
     let bowed = matches!(who.as_str(), "cello" | "viola");
     let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
-    let (mut slurred, mut struck) = (0, 0);
+    let mut slurred = 0;
     let mut turned = BTreeSet::new();
     for e in &song.music.events {
         let bow = e.part.as_deref() == Some("bow");
         match &e.what {
             What::Note { joined: true, .. } if bow => slurred += 1,
-            What::Note { joined: true, .. } => struck += 1,
             What::Turn { word, .. } if bow => {
                 turned.insert(word.to_string());
             }
@@ -593,9 +592,6 @@ fn drawn(p: &Piece) -> (String, Vec<String>) {
         }
     }
     let mut wrong = Vec::new();
-    if struck > 0 {
-        wrong.push(format!("{struck} notes of the others are slurred"));
-    }
     if bowed != (slurred > 0) {
         wrong.push(format!("a {who} slurs {slurred} notes"));
     }
@@ -616,4 +612,76 @@ fn a_lament_is_bowed_as_a_bow_would() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!((7..=20).contains(&cellos), "{cellos} cellos in forty songs");
+}
+
+#[test]
+fn a_stroke_is_struck_whatever_it_is_slurred_to() {
+    let slurred = |line: &str| {
+        let page = format!(
+            "(use \"forms\") (song t (bpm 120) (key d minor) (players (lead cello))
+             (section 1 full (lead {line})))"
+        );
+        let song = crate::vau::song("page", &page, books::shelf).unwrap();
+        let joined =
+            |e: &&crate::vau::music::Event| matches!(e.what, What::Note { joined: true, .. });
+        song.music.events.iter().filter(joined).count()
+    };
+    assert_eq!(slurred("(tune (2 2) (1 2 joined))"), 1);
+    assert_eq!(
+        slurred("(pulse \"x-x-x-x-x-x-x-x-\" (tune (2 2) (1 2 joined)))"),
+        0
+    );
+}
+
+/// Every time what is forgotten moves on, it is heard before it moves again:
+/// how often it does in a song, and where nobody hears of it.
+fn forgets_aloud(p: &Piece) -> (usize, Vec<String>) {
+    const FURTHER: &str = "(rewrite loss further)";
+    let mut at: Vec<f64> = (p.versions.iter())
+        .filter(|v| v.phrase == "loss")
+        .map(|v| v.from)
+        .collect();
+    at.push(p.score.chart.end.to_f64());
+    let (mut of, mut unheard) = (0, Vec::new());
+    for (from, _) in p.page.match_indices(FURTHER) {
+        let mut less = p.page.clone();
+        less.replace_range(from..from + FURTHER.len(), "");
+        let less = piece_of("black metal", 0, less).unwrap();
+        let there = |p: &Piece| -> Vec<Beat> {
+            let on = |b: &&Beat| b.at >= at[of] - 0.05 && b.at < at[of + 1] - 0.05;
+            p.beats.iter().filter(on).cloned().collect()
+        };
+        if there(p) == there(&less) {
+            unheard.push(format!("bar {}: {FURTHER}", at[of] + 1.0));
+        }
+        of += 1;
+    }
+    assert_eq!(of + 1, at.len(), "an edit of `loss` that is not `further`");
+    (of, unheard)
+}
+
+#[test]
+fn a_lament_is_heard_to_forget_each_time() {
+    // (Both had one that only the page knew of.)
+    let mut wrong = Vec::new();
+    for n in [93_062, 93_068].into_iter().chain(FORTY) {
+        let page = page_as("black metal", "depressive", n).unwrap();
+        let (of, unheard) = forgets_aloud(&piece_of("black metal", 0, page).unwrap());
+        println!("{n}: {of} times further, {} unheard", unheard.len());
+        assert!(of > 0, "{n}: it never moves on");
+        wrong.extend(unheard.into_iter().map(|w| format!("{n}: {w}")));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // One cut to four bars where what is forgotten lies past them is caught.
+    let deaf = (FORTY.map(|n| page_as("black metal", "depressive", n).unwrap())).any(|page| {
+        let other = page.replacen(
+            "(rewrite loss further)",
+            "(rewrite loss further) (rewrite loss further)",
+            1,
+        );
+        !forgets_aloud(&piece_of("black metal", 0, other).unwrap())
+            .1
+            .is_empty()
+    });
+    assert!(deaf, "an edit undone at once is not noticed");
 }
