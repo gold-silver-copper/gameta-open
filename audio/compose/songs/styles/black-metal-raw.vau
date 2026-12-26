@@ -72,7 +72,6 @@
   (let at-first (eval '(carried ,the-howl ,turn ,sour (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
   (let refit '(rewrite way (carried theme ,turn ,sour)))
   (let hacking '(l (rewrite riff (hacked hacks)) (rewrite hacks turned-round)))
-  (let voice (pick 'beneath 'countering))
   (let howled '(bow (loop (free theme))))
   (let struck-by (vau (feet hands) there '(rewrite beat (played-by kick ,feet) (played-by snare ,hands))))
   (let punk (struck-by 'heavy 'swaying))
@@ -101,9 +100,7 @@
     (phrase wrist (join ,(pick "Xxxx" "X-xx") ,(pick "xxxx" "Xxxx" "x-xx" "X-xx") ,(pick "Xxxx" "X-xx" "xxxx" "x-xx") ,(pick "xxxx" "X-xx" "Xxxx" "x-xx")))
     (phrase axe (pulse wrist (free (fifths (low (low (laid riff way)))))))
     (phrase axe-low (pulse wrist (free (low (low (low (laid riff way)))))))
-    (phrase line motif)
     (phrase sung (pulse wrist (free theme)))
-    (phrase shade (pulse wrist (free line)))
     (phrase beat (grid (kick (heavy wrist)) (snare (swaying wrist)) (,(pick 'ride 'hats 'crash) "x-x-")))
     (phrase spill (grid (snare ,(pick "x--x--x-x-x-xxxx" "----x-x-xxxx----" "xx--xx--x-x-xxxx" "--------xxxxxxxx")) (tom2 ,(pick "------------xx--" "--x---x---------")) (tom3 ,(pick "--------------xx" "---x---x------xx"))))
     (phrase storm
@@ -144,8 +141,7 @@
           ,@hacking
           ,(one-left 'still 0.34)
           ,march ,break-off ,@(if (< 0 (count stretched)) '(l (rewrite grind longer)) '(l))
-          grind
-          ,(pick blast hammer))
+          grind)
         '(l
           grind
           ,blast
@@ -157,7 +153,7 @@
           ,@(pick '(l) '(l ,(one-left 'still 0.38)))
           ,break-off ,blast (rewrite storm (joined-by ,howled))
           storm
-          ,hammer)
+          ,march)
         '(l
           ,blast
           storm
@@ -169,14 +165,14 @@
           storm
           ,punk ,@(pick '(l ,thinly) '(l))
           grind
-          ,(pick blast hammer)))
+          ,march))
       ; (A bar of three is shorter: there is time for the tune alone.)
       ,@(if (< meter 1) '(l (rewrite riff (hacked hacks)) howl) '(l))
-      ; It stops; and all of it is back, the tune on both hands too.
+      ; It stops; and all of it is back as it was, the riff too, at half the pace of
+      ; the hands; which then break loose under it.
       (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite riff (back-to first-riff)) (rewrite wrist as-written)
       howl
-      (rewrite line (back-to theme) (,voice way))
-      (rewrite storm the-finale (left-by at) (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,howled) (joined-by (at 9 (rewrite line (back-to theme) (,(if (is voice 'beneath) 'countering 'beneath) way)))))
+      (rewrite storm the-finale (left-by at) (joined-by ,howled) (joined-by (at 9 ,(pick blast hammer))))
       storm
       ,@(pick
         '(l (rewrite way homeward) (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe)))))
