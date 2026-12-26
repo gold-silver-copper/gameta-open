@@ -195,6 +195,8 @@ pub struct View {
     living_layout_age: f32,
     /// Pinned top rows on a living page (empty on classic pages).
     pinned: Vec<Row>,
+    /// Which `page.phrases` indices are currently placed in `pinned`.
+    pinned_set: Vec<bool>,
     /// Number of rows occupied by the pinned block inside `body`.
     pinned_h: u16,
     rows: Vec<Row>,
@@ -247,6 +249,7 @@ impl View {
             expanded_age: None,
             living_layout_age: 0.2,
             pinned: Vec::new(),
+            pinned_set: Vec::new(),
             pinned_h: 0,
             rows: Vec::new(),
             active_lits: Vec::new(),
@@ -275,6 +278,7 @@ impl View {
             self.settled = false;
             self.living_layout_age = 0.2;
             self.pinned.clear();
+            self.pinned_set.clear();
             self.pinned_h = 0;
         }
     }
@@ -419,12 +423,13 @@ impl View {
             }
         } else {
             self.pinned.clear();
+            self.pinned_set.clear();
             self.pinned_h = 0;
             self.lay_rows();
         }
         let scroll_h = body_h.saturating_sub(self.pinned_h).max(1);
-        let most = (self.rows.len() as f64 - f64::from(scroll_h) * 0.75).max(0.0);
-        let target = self.target(scroll_h);
+        let most = self.rows.len().saturating_sub(usize::from(body_h) * 3 / 4) as f64;
+        let target = self.target(body_h, scroll_h);
         if !self.settled || dt <= 0.0 {
             self.scroll = target;
             self.settled = true;
@@ -554,11 +559,13 @@ impl View {
     }
 
     /// Lays out the fixed top phrase block on a living page, keeping the
-    /// seeds, sounding phrases, and rule in view above the current section.
+    /// active/rewriting phrases and any rule in view above the current section.
     fn lay_pinned(&mut self, body_h: u16) {
         let page = &self.page;
         let bar = self.bar;
         self.pinned.clear();
+        self.pinned_set.clear();
+        self.pinned_set.resize(page.phrases.len(), false);
         if page.phrases.is_empty() || body_h < 6 {
             self.pinned_h = 0;
             return;
@@ -571,7 +578,7 @@ impl View {
             self.pinned_h = 0;
             return;
         }
-        let mut candidates: Vec<usize> = page
+        let candidates: Vec<usize> = page
             .phrases
             .iter()
             .enumerate()
@@ -586,10 +593,38 @@ impl View {
                     .map_or(0, |st| usize::from(st.rows))
             })
             .sum();
-        let chosen: Vec<usize> = if total_rows <= budget {
+        let chosen: Vec<(usize, u16)> = if total_rows <= budget {
             candidates
+                .into_iter()
+                .map(|pi| {
+                    let h = self.phrase_state.get(pi).map_or(0, |st| st.rows);
+                    (pi, h)
+                })
+                .collect()
         } else {
-            // Prioritize morphing > rule > currently sounding > other, then restore page order.
+            // 1. Always reserve any rule phrase first so simultaneous morphs
+            //    can never push the rule out of view.
+            let mut picked: Vec<(usize, u16)> = Vec::new();
+            let mut used = 0usize;
+            let mut rest: Vec<usize> = Vec::new();
+            let rule_cap_max = (budget / 3).max(1);
+            for pi in candidates {
+                let is_rule = page.phrases.get(pi).is_some_and(|p| p.is_rule);
+                if is_rule {
+                    let h = self
+                        .phrase_state
+                        .get(pi)
+                        .map_or(0, |st| usize::from(st.rows));
+                    let cap = h.min(rule_cap_max).min(budget.saturating_sub(used));
+                    if cap > 0 {
+                        picked.push((pi, cap as u16));
+                        used += cap;
+                    }
+                } else {
+                    rest.push(pi);
+                }
+            }
+            // 2. Prioritize morphing > sounding/recent > already rewritten > idle.
             let priority = |pi: usize| -> u8 {
                 let Some(st) = self.phrase_state.get(pi).copied() else {
                     return 0;
@@ -600,34 +635,56 @@ impl View {
                 if st.morph.is_some() {
                     return 3;
                 }
-                if p.is_rule {
-                    return 2;
+                let recent_or_sounding = p.versions.get(st.ver).is_some_and(|v| {
+                    (st.ver > 0 && bar < v.from + 4.0)
+                        || v.lits
+                            .iter()
+                            .any(|l| l.from <= bar + 1.0 && bar < l.to + 4.0)
+                });
+                if recent_or_sounding {
+                    2
+                } else if st.ver > 0 {
+                    1
+                } else {
+                    0
                 }
-                let sounding = p
-                    .versions
-                    .get(st.ver)
-                    .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to + FADE));
-                if sounding { 1 } else { 0 }
             };
-            candidates.sort_by(|&a, &b| priority(b).cmp(&priority(a)).then_with(|| a.cmp(&b)));
-            let mut picked = Vec::new();
-            let mut used = 0usize;
-            for pi in candidates {
+            rest.sort_by(|&a, &b| priority(b).cmp(&priority(a)).then_with(|| a.cmp(&b)));
+            let mut picked_non_rule = false;
+            for &pi in &rest {
                 let h = self
                     .phrase_state
                     .get(pi)
                     .map_or(0, |st| usize::from(st.rows));
-                if used + h <= budget || picked.is_empty() {
-                    picked.push(pi);
+                if used + h <= budget {
+                    picked.push((pi, h as u16));
                     used += h;
+                    picked_non_rule = true;
                 }
             }
-            picked.sort_unstable();
+            // If even the top non-rule phrase is taller than remaining budget,
+            // show its first rows rather than leaving the pinned block empty.
+            if !picked_non_rule
+                && used < budget
+                && let Some(&pi) = rest.first()
+            {
+                let h = self
+                    .phrase_state
+                    .get(pi)
+                    .map_or(0, |st| usize::from(st.rows));
+                let cap = h.min(budget - used);
+                if cap > 0 {
+                    picked.push((pi, cap as u16));
+                }
+            }
+            picked.sort_by_key(|&(pi, _)| pi);
             picked
         };
-        for pi in chosen {
-            let h = self.phrase_state.get(pi).map_or(0, |st| st.rows);
-            for r in 0..h {
+        for (pi, cap) in chosen {
+            if let Some(flag) = self.pinned_set.get_mut(pi) {
+                *flag = true;
+            }
+            for r in 0..cap {
                 if self.pinned.len() >= budget {
                     break;
                 }
@@ -660,10 +717,7 @@ impl View {
         for (l, line) in page.lines.iter().enumerate() {
             if has_phrases && let Some(&Some(p_idx)) = page.line_phrase.get(l) {
                 let p_usize = p_idx as usize;
-                let Some(phrase) = page.phrases.get(p_usize) else {
-                    continue;
-                };
-                if phrase.pinned {
+                if self.pinned_set.get(p_usize).copied().unwrap_or(false) {
                     continue;
                 }
                 if let Some(emitted) = emitted_phrase.get_mut(p_usize)
@@ -698,14 +752,14 @@ impl View {
     /// The row the eye should be on, a third of the way down: the start of
     /// the busiest expression sounding (below the song's own), the one
     /// with the most sounding inside it; of those, the latest begun.
-    fn target(&self, height: u16) -> f64 {
+    fn target(&self, body_h: u16, height: u16) -> f64 {
         let page = &self.page;
         let bar = self.bar;
         let in_scroll = |line: u32| -> bool {
             page.line_phrase
                 .get(line as usize)
                 .and_then(|x| *x)
-                .is_none_or(|p| page.phrases.get(p as usize).is_none_or(|ph| !ph.pinned))
+                .is_none_or(|p| !self.pinned_set.get(p as usize).copied().unwrap_or(false))
         };
         let now = || {
             self.active_lits
@@ -719,18 +773,63 @@ impl View {
                 .partial_cmp(&(busy(b), b.from))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        let most = (self.rows.len() as f64 - f64::from(height) * 0.75).max(0.0);
-        let focus_row = focus.and_then(|f| {
+        let most = self.rows.len().saturating_sub(usize::from(body_h) * 3 / 4) as f64;
+        let row_of_line = |target_line: u32| -> Option<usize> {
             self.rows.iter().position(|r| match *r {
-                Row::Line(l) => l == f.start.line,
+                Row::Line(l) => l == target_line,
                 Row::Phrase(p, 0) => page
                     .phrases
                     .get(p as usize)
                     .and_then(|ph| ph.page_span)
-                    .is_some_and(|(a, b)| (a..=b).contains(&f.start.line)),
+                    .is_some_and(|(a, b)| (a..=b).contains(&target_line)),
                 _ => false,
             })
-        });
+        };
+        let mut focus_row = focus.and_then(|f| row_of_line(f.start.line));
+        let mut focusing_section_phrase = false;
+        // When a section phrase (e.g. `(phrase drop (section ...))`) is
+        // actively sounding or morphing in the scroll area, keep it in view
+        // rather than scrolling away to a bare call site like `(until ... drop)`.
+        if !page.phrases.is_empty()
+            && let Some(sec_row) = self.rows.iter().position(|r| match *r {
+                Row::Phrase(p, 0) => page.phrases.get(p as usize).is_some_and(|ph| {
+                    if ph.pinned {
+                        return false;
+                    }
+                    let st = self
+                        .phrase_state
+                        .get(p as usize)
+                        .copied()
+                        .unwrap_or_default();
+                    st.morph.is_some()
+                        || ph
+                            .versions
+                            .get(st.ver)
+                            .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
+                }),
+                _ => false,
+            })
+        {
+            focus_row = Some(sec_row);
+            focusing_section_phrase = true;
+        }
+        // When an upcoming section's `(rewrite ...)` line is lighting up while
+        // a phrase morphs above, glide smoothly to keep that rewrite line and
+        // its section header in view.
+        if !focusing_section_phrase
+            && !self.active_rewrites.is_empty()
+            && let Some(rw_row) = self
+                .active_rewrites
+                .iter()
+                .filter(|rw| rw.site.within.is_none() && in_scroll(rw.site.start.line))
+                .filter_map(|rw| row_of_line(rw.site.start.line))
+                .min()
+        {
+            let ahead = focus_row.is_none_or(|fr| rw_row > fr);
+            if ahead {
+                focus_row = Some(rw_row.saturating_sub(1));
+            }
+        }
         let Some(row) = focus_row else {
             // If a non-pinned living phrase is actively sounding, focus on it.
             if !page.phrases.is_empty()

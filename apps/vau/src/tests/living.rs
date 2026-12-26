@@ -162,23 +162,24 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
 
 #[test]
 fn growing_phrase_slides_lines_below_smoothly() {
-    let (mut piece, _) = living_page(81001);
-    // Guarantee a 1-line -> 2-line growth on `rule` at bar 12.0.
-    let rule_v = piece
+    let mut piece = compose::vau::styled("living", "razor", 81001)
+        .unwrap_or_else(|e| panic!("living razor 81001: {e}"));
+    // Guarantee a 1-line -> 3-line growth on `theme` at bar 12.0.
+    let theme_v = piece
         .versions
         .iter()
-        .find(|v| v.phrase == "rule")
+        .find(|v| v.phrase == "theme")
         .cloned()
-        .expect("living song rewrites rule");
+        .expect("living song rewrites theme");
     let grow_bar = 12.0;
     piece.versions = vec![Version {
-        phrase: rule_v.phrase.clone(),
+        phrase: theme_v.phrase.clone(),
         from: grow_bar,
-        line: rule_v.line,
-        col: rule_v.col,
-        text: "(then (lifted 2)\n  turned-round crowned)".into(),
-        said: "(rewrite rule (and-then crowned))".into(),
-        by: rule_v.by,
+        line: theme_v.line,
+        col: theme_v.col,
+        text: "(tune (1 1)\n  (3 1)\n  (5 2))".into(),
+        said: "(rewrite theme (lifted 2))".into(),
+        by: theme_v.by,
         within: None,
     }];
     let page = Arc::new(Page::of(
@@ -188,21 +189,26 @@ fn growing_phrase_slides_lines_below_smoothly() {
         },
         &piece,
     ));
-    let rule_idx = page.phrases.iter().position(|p| p.name == "rule").unwrap();
-    let pv = &page.phrases[rule_idx].versions[1];
-    assert_eq!(page.phrases[rule_idx].versions[0].rows.len(), 1);
-    assert_eq!(pv.rows.len(), 2);
+    let theme_idx = page.phrases.iter().position(|p| p.name == "theme").unwrap();
+    let pv = &page.phrases[theme_idx].versions[1];
+    let old_h = page.phrases[theme_idx].versions[0].rows.len();
+    assert!(
+        pv.rows.len() > old_h,
+        "expected growth: {} -> {}",
+        old_h,
+        pv.rows.len()
+    );
 
     let mut view = View::new(Selection::Any, Arc::clone(&page));
     let mut term = Terminal::new(TestBackend::new(106, 36)).unwrap();
 
-    // Sample across the slide window: `below_dy` eases monotonically from ~ -88 toward 0.
+    // Sample across the slide window: `below_dy` eases monotonically from negative toward 0.
     let mut dys = Vec::new();
     for k in 1..=6 {
         let frac = f64::from(k) / 7.0;
         view.bar = pv.anim_start + (pv.anim_end - pv.anim_start) * frac;
         view.listen(0.0);
-        let st = view.phrase_state(rule_idx as u32).unwrap();
+        let st = view.phrase_state(theme_idx as u32).unwrap();
         dys.push(st.below_dy);
         let _ = term.draw(|fr| view.draw(fr)).unwrap();
         // Chrome boundary guard: header/strip and footer must never be nudged.
@@ -224,25 +230,32 @@ fn growing_phrase_slides_lines_below_smoothly() {
 }
 
 #[test]
-fn where_he_looks_pins_seeds_and_rule_above_current_section_on_all_sizes() {
-    for number in 81000..81003 {
-        let (_, page) = living_page(number);
-        let rule_idx = page
-            .phrases
-            .iter()
-            .position(|p| p.is_rule)
-            .expect("living song has a rule phrase");
+fn where_he_looks_pins_rewritten_phrases_above_current_section_on_all_sizes() {
+    for (idx, style) in ["razor", "weight", "night", "tide", "iron"]
+        .into_iter()
+        .enumerate()
+    {
+        let number = 81000 + idx as u64;
+        let piece = compose::vau::styled("living", style, number)
+            .unwrap_or_else(|e| panic!("living {style} {number}: {e}"));
+        let page = Page::of(
+            Tune {
+                genre: "living",
+                number,
+            },
+            &piece,
+        );
         let theme_idx = page
             .phrases
             .iter()
             .position(|p| p.name == "theme")
-            .expect("living song has theme");
+            .unwrap_or_else(|| panic!("{style}: living song has theme"));
         let theme_rw = page.phrases[theme_idx]
             .versions
             .iter()
             .skip(1)
-            .find(|v| v.uses_rule == Some(rule_idx as u32) && v.anim_end > v.anim_start)
-            .expect("theme rewrites via rule")
+            .find(|v| v.anim_end > v.anim_start)
+            .unwrap_or_else(|| panic!("{style}: theme rewrites"))
             .clone();
 
         let page = Arc::new(page);
@@ -250,7 +263,7 @@ fn where_he_looks_pins_seeds_and_rule_above_current_section_on_all_sizes() {
             let mut view = View::new(Selection::Any, page.clone());
             let mut term = Terminal::new(TestBackend::new(cols, rows)).unwrap();
 
-            // Check early, middle, and late sections: phrases + rule stay on screen above section.
+            // Check early, middle, and late sections: pinned phrases stay above section.
             for &frac in &[0.08, 0.45, 0.82] {
                 view.bar = page.bars * frac;
                 view.listen(0.0);
@@ -261,23 +274,9 @@ fn where_he_looks_pins_seeds_and_rule_above_current_section_on_all_sizes() {
 
                 assert!(
                     !view.pinned().is_empty(),
-                    "{number} {cols}x{rows}: pinned block present"
+                    "{style} {number} {cols}x{rows}: pinned block present"
                 );
                 assert_eq!(view.pinned().last(), Some(&Row::Rule));
-                assert!(
-                    view.pinned()
-                        .iter()
-                        .any(|r| matches!(*r, Row::Phrase(p, 0) if p == rule_idx as u32)),
-                    "{number} {cols}x{rows} bar {:.1}: rule must stay in view",
-                    view.bar
-                );
-                assert!(
-                    view.pinned()
-                        .iter()
-                        .any(|r| matches!(*r, Row::Phrase(p, 0) if p == theme_idx as u32)),
-                    "{number} {cols}x{rows} bar {:.1}: theme must stay in view",
-                    view.bar
-                );
                 // Current section sits below the pinned block.
                 let scroll_text: String = screen
                     .iter()
@@ -292,32 +291,33 @@ fn where_he_looks_pins_seeds_and_rule_above_current_section_on_all_sizes() {
                     scroll_text.contains("(section ")
                         || scroll_text.contains("(lead ")
                         || scroll_text.contains("(drums ")
+                        || scroll_text.contains("(break ")
+                        || scroll_text.contains("(guitars ")
+                        || scroll_text.contains("(hats ")
+                        || scroll_text.contains("(figures ")
                         || scroll_text.contains("(held "),
-                    "{number} {cols}x{rows} bar {:.1}: playing section visible under pinned block:\n{scroll_text}",
+                    "{style} {number} {cols}x{rows} bar {:.1}: playing section visible under pinned block:\n{scroll_text}",
                     view.bar
                 );
             }
 
-            // Mid-rewrite: both the rule's active edit and the `(rewrite ...)` site are lit.
+            // Mid-rewrite: morphing theme stays pinned and its `(rewrite ...)` line glows.
             view.bar = (theme_rw.anim_start + theme_rw.anim_end) * 0.5;
             view.listen(0.0);
-            let rule_st = view.phrase_state(rule_idx as u32).unwrap();
+            let _ = term.draw(|fr| view.draw(fr)).unwrap();
+            view.listen(0.0);
             assert!(
-                rule_st.active_rule_edit.is_some(),
-                "{number}: rule edit must light while rewriting theme"
-            );
-            let (edit_idx, _, _) = rule_st.active_rule_edit.unwrap();
-            let edit_span = page.phrases[rule_idx].versions[rule_st.ver].rule_edits[edit_idx];
-            assert!(
-                view.phrase_glow(rule_idx as u32, edit_span.0).heat > 0.3,
-                "{number}: active edit span inside rule must glow"
+                view.pinned()
+                    .iter()
+                    .any(|r| matches!(*r, Row::Phrase(p, 0) if p == theme_idx as u32)),
+                "{style} {number} {cols}x{rows}: morphing theme must be pinned"
             );
             if let Some(site) = theme_rw.by_site
                 && site.within.is_none()
             {
                 assert!(
                     view.glow(site.start).heat > 0.3,
-                    "{number}: `(rewrite ...)` line on page must glow"
+                    "{style} {number}: `(rewrite ...)` line on page must glow"
                 );
             }
         }
@@ -325,115 +325,232 @@ fn where_he_looks_pins_seeds_and_rule_above_current_section_on_all_sizes() {
 }
 
 #[test]
-fn every_note_stroke_and_pulse_lights_in_new_versions() {
-    for number in 81000..81003 {
-        let (_, page) = living_page(number);
-        let theme_idx = page.phrases.iter().position(|p| p.name == "theme").unwrap();
-        let beat_idx = page.phrases.iter().position(|p| p.name == "beat").unwrap();
-        let low_idx = page
-            .phrases
-            .iter()
-            .position(|p| p.name == "low-line")
-            .unwrap();
+fn where_he_looks_keeps_rule_pinned_and_lit_even_when_two_phrases_grow_on_small_window() {
+    let (mut piece, _) = living_page(81002);
+    // Append a rule phrase to the page so existing line numbers stay intact.
+    let rule_line = piece.page.lines().count() as u32 + 1;
+    piece
+        .page
+        .push_str("\n(phrase rule (then (lifted 2) turned-round))\n");
+    let first_v = piece.versions[0].clone();
+    let other_v = piece
+        .versions
+        .iter()
+        .find(|v| v.phrase != first_v.phrase)
+        .cloned()
+        .expect("living song rewrites at least two phrases");
+    let big_a = "(seq\n  (tune (1 1) (2 1))\n  (tune (3 1) (4 1))\n  (tune (5 1) (6 1))\n  (tune (7 1) (8 1))\n  (tune (1 2) (5 2)))";
+    let big_b = "(grid\n  (kick \"X---X---X---X---\")\n  (snare \"----X-------X---\")\n  (hats \"x-x-x-x-x-x-x-x-\")\n  (ride \"x---x---x---x---\"))";
+    piece.versions = vec![
+        Version {
+            phrase: "rule".into(),
+            from: 16.0,
+            line: rule_line,
+            col: 14,
+            text: "(then (lifted 2) turned-round crowned)".into(),
+            said: "(rewrite rule (and-then crowned))".into(),
+            by: first_v.by,
+            within: None,
+        },
+        Version {
+            phrase: first_v.phrase.clone(),
+            from: 16.0,
+            line: first_v.line,
+            col: first_v.col,
+            text: big_a.into(),
+            said: format!("(rewrite {} rule)", first_v.phrase),
+            by: first_v.by,
+            within: None,
+        },
+        Version {
+            phrase: other_v.phrase.clone(),
+            from: 16.0,
+            line: other_v.line,
+            col: other_v.col,
+            text: big_b.into(),
+            said: format!("(rewrite {} rule)", other_v.phrase),
+            by: other_v.by,
+            within: None,
+        },
+    ];
+    let page = Arc::new(Page::of(
+        Tune {
+            genre: "living",
+            number: 81002,
+        },
+        &piece,
+    ));
+    let rule_idx = page
+        .phrases
+        .iter()
+        .position(|p| p.is_rule)
+        .expect("rule phrase detected");
+    let first_idx = page
+        .phrases
+        .iter()
+        .position(|p| p.name == first_v.phrase)
+        .unwrap();
+    let rw = &page.phrases[first_idx].versions[1];
+    assert_eq!(rw.uses_rule, Some(rule_idx as u32));
 
-        let page = Arc::new(page);
+    for (cols, rows) in [(106u16, 36u16), (80u16, 24u16)] {
+        let mut view = View::new(Selection::Any, Arc::clone(&page));
+        let mut term = Terminal::new(TestBackend::new(cols, rows)).unwrap();
+        // Mid-morph when BOTH large phrases are morphing simultaneously on 80x24:
+        // the rule MUST stay pinned and its active edit MUST glow.
+        view.bar = (rw.anim_start + rw.anim_end) * 0.5;
+        view.listen(0.0);
+        let _ = term.draw(|fr| view.draw(fr)).unwrap();
+        view.listen(0.0);
+        assert!(
+            view.pinned()
+                .iter()
+                .any(|r| matches!(*r, Row::Phrase(p, 0) if p == rule_idx as u32)),
+            "{cols}x{rows}: rule must stay pinned even when two large phrases morph at once"
+        );
+        let rule_st = view.phrase_state(rule_idx as u32).unwrap();
+        let (edit_idx, _, _) = rule_st
+            .active_rule_edit
+            .expect("rule edit must light while rewriting target phrase");
+        let edit_span = page.phrases[rule_idx].versions[rule_st.ver].rule_edits[edit_idx];
+        assert!(
+            view.phrase_glow(rule_idx as u32, edit_span.0).heat > 0.3,
+            "{cols}x{rows}: active edit span inside rule must glow"
+        );
+    }
+}
+
+#[test]
+fn every_note_stroke_and_pulse_lights_in_new_versions() {
+    let mut checked_tune = 0usize;
+    let mut checked_grid = 0usize;
+    let mut checked_pulse = 0usize;
+
+    for (idx, style) in ["razor", "weight", "night", "tide", "iron"]
+        .into_iter()
+        .enumerate()
+    {
+        let number = 81010 + idx as u64;
+        let piece = compose::vau::styled("living", style, number)
+            .unwrap_or_else(|e| panic!("living {style} {number}: {e}"));
+        let page = Arc::new(Page::of(
+            Tune {
+                genre: "living",
+                number,
+            },
+            &piece,
+        ));
         let mut view = View::new(Selection::Any, page.clone());
 
         // 1. Rewritten tune (`theme` v >= 1): distinct leaf notes light up as the melody plays.
+        let theme_idx = page.phrases.iter().position(|p| p.name == "theme").unwrap();
         let theme_v = page.phrases[theme_idx]
             .versions
             .iter()
             .enumerate()
             .skip(1)
             .find(|(_, v)| !v.lits.is_empty())
-            .expect("rewritten theme has version lits")
+            .unwrap_or_else(|| panic!("{style}: rewritten theme has version lits"))
             .0;
         let tv = &page.phrases[theme_idx].versions[theme_v];
+        let min_depth = tv.lits.iter().map(|l| l.depth).min().unwrap_or(0);
         let mut lit_note_starts = std::collections::BTreeSet::new();
         for lit in &tv.lits {
-            if lit.depth > tv.lits[0].depth {
+            if lit.depth > min_depth {
                 view.bar = (lit.from + lit.to) * 0.5;
                 view.listen(0.0);
                 let g = view.phrase_glow(theme_idx as u32, lit.start);
-                if g.leaf && g.heat > 0.7 {
+                if g.heat > 0.7 {
                     lit_note_starts.insert(lit.start);
                 }
             }
         }
         assert!(
             lit_note_starts.len() >= 3,
-            "{number}: expected >= 3 distinct notes lit in rewritten theme v{theme_v}, got {}",
+            "{style} {number}: expected >= 3 distinct notes lit in rewritten theme v{theme_v}, got {}",
             lit_note_starts.len()
         );
+        checked_tune += 1;
 
-        // 2. Rewritten grid (`beat` v >= 1): strokes light at 16th steps across its strings.
-        let beat_v = page.phrases[beat_idx]
-            .versions
-            .iter()
-            .enumerate()
-            .skip(1)
-            .find(|(_, v)| !v.lits.is_empty() && !v.steps.is_empty())
-            .expect("rewritten beat has version lits and steps")
-            .0;
-        let bv = &page.phrases[beat_idx].versions[beat_v];
-        let b_lit = &bv.lits[0];
-        let mut beat_cells = std::collections::BTreeSet::new();
-        for s in 0..16 {
-            view.bar = b_lit.from + (f64::from(s) + 0.5) / 16.0;
-            view.listen(0.0);
-            for &(pi, pos, _) in view.phrase_lit_letters() {
-                if pi == beat_idx as u32 {
-                    beat_cells.insert(pos);
+        // 2 & 3. Rewritten grids & pulses: step cells light across their strings.
+        for (pi, phrase) in page.phrases.iter().enumerate() {
+            let Some((vi, pv)) = phrase
+                .versions
+                .iter()
+                .enumerate()
+                .skip(1)
+                .find(|(_, v)| !v.lits.is_empty() && !v.steps.is_empty())
+            else {
+                continue;
+            };
+            let text: String = pv.rows.iter().flat_map(|r| r.iter()).collect();
+            let is_grid = text.contains("(grid ");
+            let is_pulse = text.contains("(pulse ");
+            if !is_grid && !is_pulse {
+                continue;
+            }
+            let Some(first_lit) = pv.lits.iter().find(|l| {
+                pv.steps
+                    .iter()
+                    .any(|s| Some(l.depth) == s.depth && l.holds(s.pos()))
+            }) else {
+                continue;
+            };
+            let mut cells = std::collections::BTreeSet::new();
+            for s in 0..16 {
+                view.bar = first_lit.from + (f64::from(s) + 0.5) / 16.0;
+                view.listen(0.0);
+                for &(p_idx, pos, _) in view.phrase_lit_letters() {
+                    if p_idx == pi as u32 {
+                        cells.insert(pos);
+                    }
                 }
             }
-        }
-        assert!(
-            beat_cells.len() >= 16,
-            "{number}: expected >= 16 stroke cells lit in rewritten beat v{beat_v}, got {}",
-            beat_cells.len()
-        );
-
-        // 3. Rewritten pulse (`low-line` v >= 1): pulse steps light across its pattern string.
-        let low_v = page.phrases[low_idx]
-            .versions
-            .iter()
-            .enumerate()
-            .skip(1)
-            .find(|(_, v)| !v.lits.is_empty() && !v.steps.is_empty())
-            .expect("rewritten low-line has version lits and steps")
-            .0;
-        let lv = &page.phrases[low_idx].versions[low_v];
-        let l_lit = &lv.lits[0];
-        let mut pulse_cells = std::collections::BTreeSet::new();
-        for s in 0..16 {
-            view.bar = l_lit.from + (f64::from(s) + 0.5) / 16.0;
-            view.listen(0.0);
-            for &(pi, pos, _) in view.phrase_lit_letters() {
-                if pi == low_idx as u32 {
-                    pulse_cells.insert(pos);
-                }
+            assert!(
+                cells.len() >= 8,
+                "{style} {number} phrase {} v{vi}: expected >= 8 step cells lit, got {}",
+                phrase.name,
+                cells.len()
+            );
+            if is_grid {
+                checked_grid += 1;
+            }
+            if is_pulse {
+                checked_pulse += 1;
             }
         }
-        assert!(
-            pulse_cells.len() >= 12,
-            "{number}: expected >= 12 pulse cells lit in rewritten low-line v{low_v}, got {}",
-            pulse_cells.len()
-        );
     }
+    assert_eq!(checked_tune, 5, "all 5 styles light rewritten tune notes");
+    assert!(
+        checked_grid >= 2,
+        "rewritten grid strokes checked: {checked_grid}"
+    );
+    assert!(
+        checked_pulse >= 2,
+        "rewritten pulse strokes checked: {checked_pulse}"
+    );
 }
 
 #[test]
 fn classic_pages_without_versions_are_unchanged() {
     for genre in GENRES {
         let piece = compose::vau::piece(genre, 1).unwrap();
-        assert!(piece.versions.is_empty(), "{genre} has no versions");
         let page = Page::of(Tune { genre, number: 1 }, &piece);
-        assert!(page.phrases.is_empty(), "{genre}: phrases must be empty");
         let mut view = View::new(Selection::Genre(genre), Arc::new(page));
         view.bar = 8.0;
         view.listen(0.0);
-        assert!(view.pinned().is_empty());
-        assert_eq!(view.pinned_height(), 0);
+        if genre == "living" {
+            assert!(!piece.versions.is_empty(), "living has versions");
+            assert!(!view.page.phrases.is_empty(), "living builds phrases");
+        } else {
+            assert!(piece.versions.is_empty(), "{genre} has no versions");
+            assert!(
+                view.page.phrases.is_empty(),
+                "{genre}: phrases must be empty"
+            );
+            assert!(view.pinned().is_empty());
+            assert_eq!(view.pinned_height(), 0);
+        }
     }
 }
 

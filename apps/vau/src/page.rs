@@ -442,14 +442,18 @@ impl Page {
         let known: HashSet<&str> = piece.page.lines().map(str::trim).collect();
         let has_versions = !piece.versions.is_empty();
         let on_page: Vec<_> = (piece.steps.iter())
-            .filter(|s| s.version.is_none() && !(has_versions && s.said.starts_with("(rewrite ")))
+            .filter(|s| s.version.is_none())
             .cloned()
             .collect();
         let mut shifts: Vec<Shift> = (on_page.iter())
             .filter_map(|s| shift(&read, &mut players, &known, s, meter))
             .collect();
         nest(&mut shifts);
-        let short = captions(&read, &mut players, &on_page, meter);
+        let caption_steps: Vec<_> = (on_page.iter())
+            .filter(|s| !(has_versions && s.said.starts_with("(rewrite ")))
+            .cloned()
+            .collect();
+        let short = captions(&read, &mut players, &caption_steps, meter);
         let mut steps: Vec<Steps> = (read.strings().into_iter())
             .map(|(o, c)| Steps::of(&chars, &read, o, c))
             .filter(|s| !s.cells.is_empty())
@@ -1585,16 +1589,13 @@ fn build_phrases(
     let mut name_to_draft: std::collections::HashMap<String, usize> =
         std::collections::HashMap::new();
 
-    // 1. Add scanned page phrases that are rewritten, referenced as a rule, or sound on the page.
+    // 1. Add scanned page phrases that are rewritten or referenced as a rule.
     for sp in &scanned {
-        let sounds_on_page = page_lits
-            .iter()
-            .any(|l| sp.open <= l.start && l.start <= sp.close);
         let is_rewritten = rewritten_names.contains(&sp.name);
         let is_rule = rule_names.contains(&sp.name)
             || sp.name == "rule"
             || sp.body_head.as_deref() == Some("then");
-        if !is_rewritten && !is_rule && !sounds_on_page {
+        if !is_rewritten && !is_rule {
             continue;
         }
         // Check if any piece.version points to a specific body_start for this phrase.
