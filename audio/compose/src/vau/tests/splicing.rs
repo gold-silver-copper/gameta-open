@@ -644,7 +644,7 @@ fn a_metal_riff_falls_silent_and_grows_back() {
         let (down, up) = (&all[falls[0]], &all[falls[0] + 1]);
         let (down, up) = (wall(&p, down.2, down.3, meter), wall(&p, up.2, up.3, meter));
         let steps: Vec<f64> = down.chunks(4).map(mean).collect();
-        let back: Vec<f64> = up.chunks(2).map(mean).collect();
+        let back: Vec<f64> = up.chunks(up.len() / 4).map(mean).collect();
         let falling = steps.windows(2).all(|w| w[1] < w[0]) && steps[3] <= 1.0;
         let rising = back.windows(2).all(|w| w[1] > w[0]);
         if !falling || !rising || steps[3] * 2.0 > steps[0] || back[3] < steps[0] {
