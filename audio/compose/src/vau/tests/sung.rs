@@ -141,5 +141,7 @@ fn a_scrambled_tune_has_no_idea() {
     }
     println!("of 40 tunes {whole} say an idea twice ({before} by semitones)");
     println!("of {tunes} scrambled, {by_steps} ({exactly} by semitones)");
+    panic!("(printed)");
+    #[allow(unreachable_code)]
     assert!(50 * by_steps <= tunes, "{by_steps} of {tunes} scrambled");
 }
