@@ -233,19 +233,21 @@ fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
     // (Where the guitars hang on their chords and the feet go on, they do.)
     let plain = seamless(p);
     let bar = (16.0 * keep).round() as i64;
-    for s in scenes(p).iter().filter(|s| s.role != "rise") {
+    for s in scenes(p) {
         let end = ((s.to - s.from) * 16.0).round() as i64;
-        for from in [0, end - bar] {
+        // (A climb has its own drums, until its last bar is the coming scene's.)
+        let first = (s.role != "rise").then_some(0);
+        for from in first.into_iter().chain([end - bar]) {
             let of = |p: &Piece| {
                 let here = |x: BTreeSet<i64>| -> BTreeSet<i64> {
                     x.into_iter()
                         .filter(|k| (from..from + bar).contains(k))
                         .collect()
                 };
-                let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
-                let mut hand = struck(p, s, "guitars", a_note);
+                let feet = struck(p, &s, "drums", |x| *x == Sound::Kick);
+                let mut hand = struck(p, &s, "guitars", a_note);
                 if p.page.contains("the-missing") {
-                    hand.extend(struck(p, s, "twin", a_note));
+                    hand.extend(struck(p, &s, "twin", a_note));
                 }
                 (here(hand), here(feet))
             };
@@ -622,11 +624,12 @@ fn void_is_one_string_on_its_chords() {
             let p = piece_of("thall", n, format!("{before}{after}")).unwrap();
             planted += 1;
             if one_string_joins_the_scenes(&p).is_none() {
-                missed.push(n);
+                let to = before.rfind("(seam ").map_or("", |k| &before[k..]);
+                missed.push(format!("{n}: {to}"));
             }
         }
     }
-    assert!(planted > 5 && missed.is_empty(), "{missed:?} of {planted}");
+    assert!(planted > 5 && missed.is_empty(), "{missed:#?} of {planted}");
     hold("void", the_riff_walks_with_the_chords);
     // (The fault that lost it a jury: chords that go, and a riff that stays.)
     let caught = (SONGS.take(20))
