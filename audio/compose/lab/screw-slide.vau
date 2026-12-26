@@ -1,0 +1,7 @@
+; a long screwed 808 sliding over an octave, alone and then under a slow beat
+(phrase low (low (low (tune (1 4 hard) (8 4 joined) (6 4 joined) (1 4 joined) (1 6 hard) (5 2 joined) (1 8 joined)))))
+(phrase beat (grid (kick "X---------X-----") (snare "--------X-------") (hats "x-x-x-x-x-x-x-x-")))
+(song screw-slide (bpm 70) (key d minor)
+  (players (sub 808-screw) (drums tr808))
+  (section 8 open (sub low))
+  (section 8 full (sub low) (drums (loop beat))))
