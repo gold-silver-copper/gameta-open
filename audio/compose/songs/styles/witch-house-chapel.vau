@@ -74,7 +74,7 @@
     '(l ,@(gap k)
         ,@(if (= (lost-at k) 4) '(l) '(l (rewrite theme (back-to motif) ,@(gone (lost-at k)))))
         ,@(mended k)
-        (rewrite buried ,@(if (= (lost-at k) 4) '(l (back-to motif)) '(l (back-to grave) ,@(each i (lost-at k) '(taking motif ,(nth order i))) ,(slide-with low-floor (taken-by (lost-at k)) k))))
+        (rewrite buried ,@(if (= (lost-at k) 4) '(l (back-to motif) last-word-falls) '(l (back-to grave) ,@(each i (lost-at k) '(taking motif ,(nth order i))) ,(slide-with low-floor (taken-by (lost-at k)) k))))
         (rewrite nave (hotter 0.03)
           ,@(if (= (lost-at k) 4) '(l (left-by lead) (left-by alto) (left-by upper))
               (if (= k 1) (pick '(l) '(l (joined-by ,first-guest)))

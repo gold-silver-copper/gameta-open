@@ -71,11 +71,21 @@
   (item-by-item (vau (b k all) there (if (is-slid b) '(tune (^1 4))
       (item-by-item (vau (n j many) here (if (is (called n) '^8) '(^1 ,(nth n 1)) n)) b))) (written-out m here)))
 (op ends-over (bar) here (item-by-item (vau (n k all) there (if (= k all) '(^8 ,(nth n 1)) n)) bar))
+; Of a tune that is all its own: down onto its last word, from an octave over
+; the one before. (The slide is as slow as that one is long.)
+(op last-word-falls (m) here
+  (let m (written-out m here))
+  (item-by-item (vau (b k all) there (if (= k all) (word-falls b) b)) m))
+(op word-falls (bar) here
+  (item-by-item (vau (n k all) there
+    (if (= k all) '(,(called n) ,(nth n 1) joined) (if (= k (- all 1)) '(,(+ 7 (eval (called n) here)) ,(nth n 1)) n))) bar))
 ; What growls does not slide: it is silent there, and strikes at the arrival.
 (op growling ('line) here
   (step '(free ,(item-by-item (vau (b k all) there (if (is-slid b) '(tune (- 2) (^1 2)) b)) (growls-under (written-out line here)))) here))
 (op growls-under (m) here
-  (item-by-item (vau (b k all) there (if (is-slid b) b (item-by-item (vau (n j many) here (if (is (called n) '^8) '(^1 ,(nth n 1)) n)) b))) m))
+  (item-by-item (vau (b k all) there (if (is-slid b) b (item-by-item (vau (n j many) here
+      (if (is (called n) '^8) '(^1 ,(nth n 1)) (if (note-slid n) '(,(called n) ,(nth n 1))
+        (if (if (< j many) (note-slid (nth b (+ j 1))) 0) (note-gone n) n)))) b))) m))
 ; And it comes down on the one of every bar, whatever the tune does there.
 (op on-every-one (m) here
   (item-by-item (vau (b k all) there
