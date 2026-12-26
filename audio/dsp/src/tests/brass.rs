@@ -489,7 +489,8 @@ fn a_note_played_again_is_tongued_again() {
         // What is heard dips and comes back to where it was, and it
         // is one player: no louder than the note was.
         let (was, back) = (level(&first, 0.3, 0.5), level(&again, 0.4, 0.6));
-        let dip = (0..6).map(|k| level(&again, k as f32 * 0.005, k as f32 * 0.005 + 0.01));
+        // (Over 80 ms: down a tuba's tube the gap itself takes 16 to come out.)
+        let dip = (0..14).map(|k| level(&again, k as f32 * 0.005, k as f32 * 0.005 + 0.01));
         let dip = dip.fold(f32::MAX, f32::min);
         assert!(dip < was - 3.0, "{name}: {was} dB dips only to {dip} dB");
         assert!((back - was).abs() < 1.5, "{name}: {was} dB, then {back} dB");
