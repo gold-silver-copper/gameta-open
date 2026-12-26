@@ -698,13 +698,13 @@ impl Idiophone {
     };
 
     /// The same bells ([`Idiophone::BELL`]) struck from outside with a heavy
-    /// padded beam, ten times as long on the rim as a clapper: it leaves the
+    /// padded beam, fifteen times as long on the rim as a clapper: it leaves the
     /// nominal and all over it nearly silent, and the hum, prime and tierce
     /// carry the ring. C2 to C6.
     pub const DARK_BELL: Idiophone = Idiophone {
         mallet: Mallet {
             mass: (14.0, -3.0),
-            contact: (0.002, -1.0),
+            contact: (0.003, -1.0),
             power: 2.0,
         },
         range: (36.0, 84.0),

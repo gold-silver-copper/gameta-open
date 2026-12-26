@@ -835,24 +835,34 @@ fn a_music_box_tooth_rings_as_a_cantilever() {
     assert!(ring > 3.0, "the tooth rings {ring} s");
 }
 
-/// A bell struck by its clapper shimmers: over the first second of a C5,
-/// what lies between 1 and 4 kHz is 1 to 5 dB under the whole (2.5 on the
-/// recorded church bell of that note). The same bell under a padded beam has
-/// at least 15 dB less there.
+/// A bell struck by its clapper shimmers: over the first second of an A4,
+/// what lies between 1 and 4 kHz is 3 to 9 dB under the whole. On two real
+/// church bells, the band moved to their own pitch, it is 6.8 dB (C5) and
+/// 3.7 dB (E3) under. The same bell under a padded beam has at least 15 dB
+/// less there, on an A4 and on a C5, whose nominal lies in the band.
 #[test]
 fn a_bell_has_its_shimmer() {
-    let share = |body: Idiophone| {
-        let x = stroke(body, Stroke::Note, 72.0, 0.9, 1.0);
+    let share = |body: Idiophone, note: f32| {
+        let x = stroke(body, Stroke::Note, note, 0.9, 1.0);
         let all = [(1000.0, 4000.0), (20.0, 20_000.0)];
         let bands = crate::measure::band_power(&x, RATE, 4096, 1024, &all);
         10.0 * (bands[0] / bands[1]).log10()
     };
-    let (bell, dark) = (share(Idiophone::BELL), share(Idiophone::DARK_BELL));
+    let bell = share(Idiophone::BELL, 69.0);
     assert!(
-        (-5.0..=-1.0).contains(&bell),
+        (-9.0..=-3.0).contains(&bell),
         "1-4 kHz is {bell} dB of the bell"
     );
-    assert!(dark < bell - 15.0, "and {dark} dB under a padded beam");
+    for note in [69.0, 72.0] {
+        let (bell, dark) = (
+            share(Idiophone::BELL, note),
+            share(Idiophone::DARK_BELL, note),
+        );
+        assert!(
+            dark < bell - 15.0,
+            "{note}: {bell} dB, {dark} dB under a padded beam"
+        );
+    }
 }
 
 /// Timpani: the head's partials over its note at 1.50, 1.98, 2.44 and 2.91
