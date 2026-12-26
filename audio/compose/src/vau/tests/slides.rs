@@ -155,7 +155,7 @@ fn a_glide_told_another_time_is_another_glide() {
             "(song slides (bpm {BPM}) (key e minor) (players (low808 808-glide))
 (section 4 still 0.4 (low808 (low (low (tune (8 4 hard) (1 8 joined {slide}) (- 4)))))))"
         );
-        let p = super::super::piece_of("trap", 0, page).unwrap_or_else(|e| panic!("{slide}: {e}"));
+        let p = super::piece_of("trap", 0, page).unwrap_or_else(|e| panic!("{slide}: {e}"));
         let all = long_glides(&p);
         assert_eq!(all.len(), 1, "{slide}: {all:?}");
         assert_eq!(all[0].2, 12.0, "{slide}");
