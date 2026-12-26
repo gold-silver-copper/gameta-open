@@ -112,8 +112,15 @@
   (let bed (pick '(l) padded '(l (upper (loop ,figure)))))
   ; Which of six ways it goes; and what is said shorter in it, and what longer.
   (let k (pick 1 2 3 4 5 6))
-  (let lament-cut (pick '(l) '(l (rewrite lament shorter))))
-  (let hollow-cut (if (= k 3) '(l) (pick '(l) '(l (rewrite hollow shorter)))))
+  ; Which two bars are forgotten first; and whether, `steps-on` further, one of
+  ; them is among the first four. If neither is, nothing is cut to four there.
+  (let forgets-one (pick 2 3 4))
+  (let forgets-other (pick 5 6 7))
+  (let in-four (vau (steps-on) there (+ (< (mod (+ forgets-one steps-on -1) 7) 4) (< (mod (+ forgets-other steps-on -1) 7) 4))))
+  (let lament-drawn (pick '(l) '(l (rewrite lament shorter))))
+  (let lament-cut (if (+ (= k 2) (= k 3) (= k 5) (in-four 2)) lament-drawn '(l)))
+  (let hollow-drawn (if (= k 3) '(l) (pick '(l) '(l (rewrite hollow shorter)))))
+  (let hollow-cut (if (+ (- 1 (= k 1)) (in-four 1)) hollow-drawn '(l)))
   (let hollow-short (count hollow-cut))
   (let returns (if (+ (= k 2) (= k 5)) (pick '(l) '(l longer (joined-by (at 9 (rewrite line (back-to theme) (beneath way)))))) '(l)))
   (let opens (if (* (< meter 1) (- 1 (= k 3))) (pick 4 8) 4))
@@ -129,7 +136,7 @@
     (phrase theme motif)
     (phrase way ,at-first)
     (phrase line motif)
-    (phrase loss (then (in-bar ,(pick 2 3 4) one-note) (in-bar ,(pick 5 6 7) one-note)))
+    (phrase loss (then (in-bar ,forgets-one one-note) (in-bar ,forgets-other one-note)))
     (phrase wrist (join ,(pick "Xxxx" "X-xx") ,(pick "xxxx" "x-xx" "Xxxx" "X-xx") ,(pick "Xxxx" "X-xx" "x-xx" "xxxx") ,(pick "xxxx" "x-xx" "Xxxx" "X-xx")))
     (phrase sung (pulse wrist ,(if too-high '(low (free theme)) '(free theme))))
     (phrase shade (pulse wrist (free line)))
