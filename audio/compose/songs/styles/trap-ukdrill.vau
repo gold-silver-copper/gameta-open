@@ -85,12 +85,12 @@
   (let at-last (if (count soon) (pick '(l) (if (is (nth soon 1) 'alone) '(l feint) '(l alone))) (pick '(l alone) '(l) '(l feint))))
   (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
   (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
+  ; (Its `reply` is empty: nobody plays it before the song has written it.)
   '(page
     (use "rewriting")
     (use "forms")
     (use "trapping")
     (phrase theme ,the-hook)
-    ; (Nobody hears it before the song has written it.)
     (phrase reply (tune (- 4)))
     (phrase way ,the-way)
     (phrase low-line ,(a-low-line))
