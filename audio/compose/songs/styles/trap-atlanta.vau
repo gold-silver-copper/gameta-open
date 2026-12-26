@@ -49,7 +49,7 @@
 ; (Between 100 and 400 Hz there is the 808, and the tune; the others keep out.)
 (op a-band (bpm) here
   '(players
-    (low808 long-808 (level ,(between 2 4)) (room ,(between -30 -24)))
+    (low808 808-spinz (level ,(between 2 4)) (room ,(between -30 -24)))
     (kick ,(pick 'tr808 'tr909) (level ,(between 7 9)) (skins ,(between -5 -2) 0 0 0) (room ,(between -30 -22)))
     (clap ,(pick 'tr808 'tr909) (level ,(between 8 10)) (skins 0 ,(between -6 -3) -3 -4) (wide 1.6) (room ,(between -14 -8)))
     (hats ,(pick 'tr808 'tr909 'tight-kit) (level ,(between 5 7))
