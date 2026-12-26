@@ -5,7 +5,7 @@ use super::super::music::What;
 use super::super::play::Song;
 use super::super::read::Fault;
 use super::super::read::{Node, page, read};
-use super::super::{Lit, Piece, Sound, piece_of, song};
+use super::super::{Lit, Piece, Sound, facts, piece_of, song};
 
 const TUNE: &str = "(phrase theme (tune (1 1) (2 1) (3 1) (4 1)))";
 
@@ -416,6 +416,23 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         );
         let motif = motif.to_string();
         assert_eq!(theme.last(), Some(&motif.as_str()), "{n}: never home");
+        // (Said as it is by somebody near, before anything is done to it.)
+        let facts = facts::facts("page", &p.page, shelf).unwrap();
+        let first = p.versions.iter().find(|v| v.phrase == "theme").unwrap();
+        let plain = |l: &facts::Line| l.said == format!("({} (loop theme))", l.who);
+        assert!(
+            (facts.sections.iter())
+                .take_while(|s| (s.from as f64) < first.from)
+                .any(|s| s.lines.iter().any(plain)),
+            "{n}: {} before the tune is said",
+            first.said
+        );
+        // (And come home to on its first bar.)
+        let bar = |t: &str| read("t", t).unwrap()[0].list().unwrap()[1].to_string();
+        let [.., away, home] = theme.as_slice() else {
+            panic!("{n}: no way home");
+        };
+        assert_ne!(bar(away), bar(home), "{n}: home, and nobody can tell");
         // (It fills four bars or eight, however it is written.)
         for t in &theme {
             let long = beats(&read("t", t).unwrap()[0]);
@@ -437,11 +454,9 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         journeys.insert(theme.concat());
         let style = p.page.split("(style ").nth(1).unwrap();
         kinds.insert(style.split(')').next().unwrap().to_owned());
-        if n % 4 == 0 {
-            let (edits, idle) = unheard(&p);
-            assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
-            assert!(edits >= 5, "{n}: {edits} edits are heard");
-        }
+        let (edits, idle) = unheard(&p);
+        assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
+        assert!(edits >= 5, "{n}: {edits} edits are heard");
     }
     assert!(journeys.len() >= 36, "{} ways of 40", journeys.len());
     assert!(kinds.len() >= 4, "{kinds:?}");

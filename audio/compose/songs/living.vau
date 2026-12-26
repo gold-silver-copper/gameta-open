@@ -31,10 +31,14 @@
 (op an-end () here
   (pick '(c (2 1) (1 3)) '(c (3 1/2) (2 1/2) (1 3)) '(c (4 1) (2 1) (1 2)) '(c (0 1) (1 3)) '(c (5 1) (2 1) (1 2)) '(c (3 1) (0 1) (1 2))))
 ; ---- What may happen to a tune, and it is still the tune ----
-; First to its end; then to its middle; then to all of it but its end.
+; It is said as it is before anything is done to it. First its end changes;
+; then its middle too; then all of it goes somewhere else, its first bar as
+; well: so that coming home is heard at once.
 (op a-new-end () here (pick '(in-bar 4 crowned) '(in-bar 4 (lifted 4)) '(in-bar 4 mirrored)))
-(op a-new-middle () here (pick '(in-bar 2 mirrored) '(in-bar 2 (moved 2)) '(in-bar 3 (moved 2)) '(in-bar 3 fuller)))
-(op a-journey () here (pick '(climbing 1) '(climbing -1) '(climbing 2) 'replied))
+(op a-new-middle () here (pick '(in-bar 2 mirrored) '(in-bar 2 (moved 3)) '(in-bar 3 (moved 3)) '(in-bar 3 (moved -3))))
+(op a-journey () here
+  (pick '(then (climbing 1) (moved 3)) '(then (climbing -1) (moved -2)) '(then replied (moved 3)) '(then (climbing 2) (moved -3))
+        '(then mirrored (climbing 1)) '(then replied (moved -3))))
 ; ---- What differs from song to song, whatever its kind ----
 ; A line some songs have; how hot a scene is, never quite alike (and never a
 ; quarter, which would be written 3/4); how the way into a hotter one ends.
@@ -71,7 +75,7 @@
     (phrase cuts (seq run run run run))
     (phrase low-line (pulse ,(pick "X-----X---------" "X--X------X-----" "X-----X-----X---") (roots (low (low (low way))))))
     ; What the hand does to the break, and then a step further on.
-    (phrase habit (then (in-bar 2 (,(pick 'stuttered 'hiccuped 'flipped) ,(pick 3 4))) (in-bar 4 (rolled 4))))
+    (phrase habit (then (in-bar 2 (,(pick 'stuttered 'hiccuped) ,(pick 3 4))) (in-bar 4 (rolled 4))))
     (phrase climb (section ,(pick 4 4 8) rise ,(about 0.57) (over way) (break (build 4 (loop cuts))) (wind (last 4 (rise 4))) ,@(maybe (held (loop (low way)))) ,@(an-edge break)))
     (phrase drop (section 8 full ,(about 0.79) (over way) (rewrite cuts habit) (break (loop cuts)) (sub (loop low-line)) (lead (loop theme)) ,@ringing))
     (phrase air (section ,(pick 4 8) still ,(about 0.32) (over way) (lead (loop (far theme))) ,@(pick '(l (held (loop way))) '(l (keys (loop (arp 1 way)))) '(l (held (loop way)) (keys (loop (arp 1 way))))) ,@(an-edge lead)))
@@ -159,7 +163,7 @@
     (phrase stomp
       (grid (kick (kicked picking 8)) (snare "--------X-------") (,(pick 'china 'crash 'ride) ,(pick "X---X---X---X---" "X-------X-------"))))
     (phrase climb (section 4 rise ,(about 0.6) (over way) (drums ,(pick '(far (loop stomp)) '(build 4 (loop stomp)))) (guitars (far (loop riff))) ,@(an-edge drums)))
-    (phrase hit (section 8 full ,(about 0.82) (over way) ,@wall))
+    (phrase hit (section 8 full ,(about 0.82) (over way) ,@wall (lead (loop theme))))
     (phrase air (section ,(pick 4 8) still ,(about 0.3) (over way) ,floor-of (lead (loop (far theme))) ,@(maybe (held (loop way))) ,@(an-edge sub)))
     (song ,(a-name)
       (style weight)
@@ -185,7 +189,7 @@
       hit
       (rewrite picking (said-twice ,(pick 1 2)))
       (rewrite theme ,(a-new-end))
-      (rewrite hit (hotter 0.04) (joined-by (lead (loop theme))))
+      (rewrite hit (hotter 0.04))
       hit
       (rewrite theme bare)
       air
@@ -257,7 +261,7 @@
       climb
       (rewrite low-line (struck-like feet))
       drop
-      (rewrite theme ,(a-new-end))
+      (rewrite theme ,(a-new-end) ,(a-new-middle))
       (rewrite feet (in-bar 2 fuller) (in-bar 4 fuller))
       (rewrite low-line (struck-like feet))
       (rewrite drop (hotter 0.04) ,(if (= (count air) 0) '(joined-by (held (loop (low way)))) '(left-by held)))
@@ -285,22 +289,22 @@
       (rewrite drop the-finale (joined-by (upper (loop ,(pick 'shadow '(high shadow))))) (joined-by (held (loop (low way)))))
       drop
       ,(an-end-of (kick (loop feet)) (low808 (loop low-line))))))
-; Strings and keys: the tune is found, a bar at a time.
+; Strings and keys: the tune is said, goes out, is worn to its bones, and is
+; found again a bar at a time, the first bar last.
 (op a-tide () here
-  (let whole (a-motif (a-bar) (an-end)))
   (let bed (maybe (held (loop (low way)))))
   '(page
     (use "rewriting")
     (use "forms")
     (phrase way ,(progress))
-    (phrase motif ,whole)
-    (phrase theme ,(bare whole))
+    (phrase motif ,(a-motif (a-bar) (an-end)))
+    (phrase theme motif)
     (phrase figure (arp 1 way))
     (phrase low-line (pulse ,(pick "X---------------" "X-------X-------" "X-----------X---") (roots (low (low way)))))
     (phrase beat (grid (kick ,(pick "X-------x-------" "X-----x---x-----" "X---------x-----")) (snare ,(pick "----X-------X---" "--------X-------")) (ride ,(pick "x-x-x-x-x-x-x-x-" "x---x-x-x---x-x-"))))
     (phrase verse (section 8 quiet ,(about 0.42) (over way) (figures (loop figure)) (contra (loop low-line)) (lead (loop theme))))
     (phrase air (section 8 still ,(about 0.31) (over way) (upper (loop (far theme))) ,@(pick '(l (held (loop way))) '(l (figures (far (loop figure)))) '(l (held (loop way)) (contra (loop (roots (low (low way)))))))))
-    (phrase climb (section 4 rise ,(about 0.59) (over way) (drums (build 4 (loop beat))) (figures (loop figure)) ,@(an-edge drums)))
+    (phrase climb (section 4 rise ,(about 0.59) (over way) (drums (build 4 (loop beat))) (figures (loop figure)) (lead (loop theme)) ,@(an-edge drums)))
     (song ,(a-name)
       (style tide)
       (bpm ,(between 96 114))
@@ -320,24 +324,27 @@
       ,@(pick
         '(s (section 8 open ,(about 0.28) (over way) (figures (loop figure)) (lead (loop theme))))
         '(s (section ,(pick 4 8) open ,(about 0.23) (over way) (lead (loop theme))))
-        '(s (section ,(pick 4 8) open ,(about 0.3) (over way) (figures (loop figure)))))
-      (rewrite theme (home-in 1 motif))
+        '(s (section 8 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop theme)))))
+      (rewrite theme ,(a-new-end) ,(a-new-middle))
       verse
-      (rewrite theme (home-in 3 motif))
+      (rewrite theme (back-to motif) ,(a-journey))
       (rewrite figure quicker)
-      (rewrite low-line (struck-like beat))
+      (rewrite low-line (struck-like motif))
       (rewrite verse (as-a full) (hotter 0.36) (joined-by (drums (loop beat))) ,@(maybe (joined-by (sub (loop low-line)))))
       verse
-      (rewrite theme ,(pick 'mirrored '(moved 2) '(moved -2)))
+      (rewrite theme bare)
       air
+      (rewrite theme (home-in 4 motif))
       (rewrite beat fuller)
       climb
-      (rewrite theme (back-to motif) ,(pick '(in-bar 4 crowned) '(in-bar 4 (lifted 4))))
-      (rewrite low-line (struck-like beat))
+      (rewrite theme (home-in 2 motif) (home-in 3 motif))
+      (rewrite figure (struck-like motif))
+      (rewrite beat (kicked-like motif))
       (rewrite verse (hotter 0.08) (joined-by (sub (loop low-line))) ,@(maybe (joined-by (held (loop (low way))))) ,@(maybe (given-to lead upper)))
       verse
       (rewrite theme (back-to motif))
-      (rewrite beat (kicked-like motif))
+      (rewrite figure (back-to (arp 1/4 way)))
+      (rewrite beat (kicked-like (grid (kick "X---x---X---x-x-"))))
       (rewrite low-line (struck-like beat))
       (rewrite verse the-finale (joined-by (lead (loop theme))) (joined-by (upper (loop (high theme)))) (joined-by (held (loop (low way)))))
       verse
@@ -367,7 +374,7 @@
     (phrase axe-low (free (pulse (struck kick (their break)) (loop (roots (low (low (low way))))))))
     (phrase habit (then (in-bar 2 (,(pick 'stuttered 'hiccuped) 3)) (in-bar 4 (stuttered 4))))
     (phrase climb (section ,(pick 4 4 8) rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) ,@(maybe (guitars (far axe))) ,@(an-edge break)))
-    (phrase drop (section 8 full ,(about 0.82) (over way) (rewrite cuts habit) ,@wall ,@(maybe (lead (loop theme)))))
+    (phrase drop (section 8 full ,(about 0.82) (over way) (rewrite cuts habit) ,@wall (lead (loop theme))))
     (phrase air (section 8 quiet ,(about 0.42) (over way) (upper (loop theme)) ,@(maybe (held (loop (low way)))) (bass (loop (pulse ,(pick "X-----X---------" "X---------------") (roots (low (low (low way))))))) ,@(an-edge bass)))
     (song ,(a-name)
       (style iron)
@@ -393,7 +400,7 @@
       drop
       (rewrite theme ,(a-new-end))
       (rewrite habit moved-on)
-      (rewrite drop (hotter 0.04) (joined-by (lead (loop theme))) ,@(maybe (joined-by (held (loop (low way))))))
+      (rewrite drop (hotter 0.04) ,@(maybe (joined-by (held (loop (low way))))))
       drop
       (rewrite theme (back-to motif) ,(a-journey))
       air
@@ -416,4 +423,4 @@
       (rewrite habit moved-on)
       (rewrite drop the-finale (joined-by (upper (loop shadow))) (joined-by (held (loop (low way)))))
       drop
-      ,(an-end-of (break (loop cuts)) (bass axe-low)))))
+      ,(an-end-of (break (loop cuts)) (bass (loop (pulse "X---------------" (roots (low (low (low way)))))))))))
