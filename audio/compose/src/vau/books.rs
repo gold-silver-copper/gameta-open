@@ -83,6 +83,26 @@ pub(super) const STYLES: &[(&str, &str, &str)] = &[
         "concerto",
         include_str!("../../songs/styles/baroque-concerto.vau"),
     ),
+    (
+        "witch-house",
+        "drag",
+        include_str!("../../songs/styles/witch-house-drag.vau"),
+    ),
+    (
+        "witch-house",
+        "chapel",
+        include_str!("../../songs/styles/witch-house-chapel.vau"),
+    ),
+    (
+        "witch-house",
+        "static",
+        include_str!("../../songs/styles/witch-house-static.vau"),
+    ),
+    (
+        "witch-house",
+        "hex",
+        include_str!("../../songs/styles/witch-house-hex.vau"),
+    ),
 ];
 
 /// Kinds a book can write by name ([`write_as`]) and never draws, as above; a
@@ -169,12 +189,13 @@ pub fn shelf(name: &str) -> Option<String> {
         "rewriting" => include_str!("../../songs/rewriting.vau"),
         "forms" => include_str!("../../songs/forms.vau"),
         // The edits that are a genre's own: thall's, breakcore's, dubstep's,
-        // trap's, black metal's.
+        // trap's, black metal's, witch house's.
         "breaking" => include_str!("../../songs/breaking.vau"),
         "splicing" => include_str!("../../songs/splicing.vau"),
         "bending" => include_str!("../../songs/bending.vau"),
         "trapping" => include_str!("../../songs/trapping.vau"),
         "tremolo" => include_str!("../../songs/tremolo.vau"),
+        "witching" => include_str!("../../songs/witching.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
         "editor" => include_str!("../../songs/editor.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
@@ -184,6 +205,7 @@ pub fn shelf(name: &str) -> Option<String> {
         "thall" => include_str!("../../songs/thall.vau"),
         "dubstep" => include_str!("../../songs/dubstep.vau"),
         "baroque" => include_str!("../../songs/baroque.vau"),
+        "witch-house" => include_str!("../../songs/witch-house.vau"),
         "stage" => include_str!("../../songs/stage.vau"),
         "worlds" => {
             let names: Vec<_> = WORLDS.iter().map(|(name, _)| *name).collect();
