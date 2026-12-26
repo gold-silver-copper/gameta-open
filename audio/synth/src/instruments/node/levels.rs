@@ -201,6 +201,9 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("growl bass", -15.1),
     ("kit", -3.9),
     ("tight kit", -3.6),
+    ("metal kit", -4.2),
+    ("garage kit", -4.5),
+    ("studio kit", -3.4),
     ("808", -3.4),
     ("909", -4.2),
 ];
