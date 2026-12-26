@@ -1114,3 +1114,75 @@ fn the_five_driven_808s_match_long_808_and_stay_mono_and_clean() {
         );
     }
 }
+
+#[test]
+fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
+    let make = |bass: &str| {
+        let text = format!(
+            "(song t (bpm 140) (key d minor) (press 3 0.25)
+  (players (b {bass} (level 2)))
+  (section 4 full (b (low (low (low (tune (1 16))))))))"
+        );
+        crate::vau::song("t", &text, |_| None).unwrap()
+    };
+    let harsh_share = |audio: &[f32]| -> (f64, f64) {
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let b = dsp::measure::band_power(
+            &mono,
+            RATE_F,
+            8192,
+            4096,
+            &[(20.0, 400.0), (400.0, 2000.0), (2000.0, 5000.0)],
+        );
+        let tot = f64::from(b[0] + b[1] + b[2]).max(1e-20);
+        (100.0 * f64::from(b[1]) / tot, 100.0 * f64::from(b[2]) / tot)
+    };
+
+    let bro_iso = heard(&make("brostep-bass"), 4);
+    let (_, bro_harsh) = harsh_share(&bro_iso);
+
+    let mut mids = [0.0f64; 2];
+    for (i, name) in ["smooth-wobble", "smooth-growl"].iter().enumerate() {
+        let song = make(name);
+        let score = play::score(&song).unwrap().0;
+        let mut saw_wobble = false;
+        for (_, part) in score.parts() {
+            if let crate::pattern::score::Part::Wobble(w) = part {
+                saw_wobble = true;
+                assert!(w.fold.is_empty(), "{name}: fold curve must stay empty");
+                assert!(w.throat.is_empty(), "{name}: throat curve must stay empty");
+                let p = w.preset.patch;
+                assert_eq!(p.fold, 0.0, "{name}: patch fold must be 0");
+                assert_eq!(p.throat, 0.0, "{name}: patch throat must be 0");
+                assert_eq!(p.talk, 0.0, "{name}: patch talk must be 0");
+                assert_eq!(p.blend, 0.0, "{name}: patch FM blend must be 0");
+                assert_eq!(p.index, (0.0, 0.0), "{name}: patch FM index must be 0");
+            }
+        }
+        assert!(saw_wobble, "{name}: expected Part::Wobble");
+
+        let iso = heard(&song, 4);
+        let (mid, harsh) = harsh_share(&iso);
+        mids[i] = mid;
+        assert!(
+            harsh < 0.35 * bro_harsh && harsh < 1.2,
+            "{name}: 2-5k share {harsh:.2}% not far below brostep {bro_harsh:.2}%"
+        );
+        let full = render(&score, 0.1).unwrap();
+        let tp = 20.0 * f64::from(dsp::measure::true_peak(&full)).max(1e-9).log10();
+        assert!(tp <= -1.0, "{name}: true peak {tp:.2} dBTP");
+        let side = low_side(&full, 140.0, &[(0.0, 4.0)]);
+        assert!(side <= -20.0, "{name}: sub side/mid {side:.1} dB");
+    }
+    assert!(
+        mids[1] > mids[0] + 8.0,
+        "smooth-growl 400-2k ({:.1}%) should contrast clearly above smooth-wobble ({:.1}%)",
+        mids[1],
+        mids[0]
+    );
+}
