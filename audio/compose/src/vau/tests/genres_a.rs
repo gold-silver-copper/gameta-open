@@ -1974,6 +1974,121 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
     assert!(!not_theirs(&high).is_empty());
 }
 
+/// The notes a page holds over into another scene: how many, and those that were
+/// not a beat long and in accord before, rub against nobody, or do not fall by a
+/// step a beat later to where nobody rubs.
+fn held_over(page: &str) -> (usize, Vec<String>) {
+    let song = super::as_written("page", page, books::shelf).unwrap_or_else(|e| panic!("{e}"));
+    let mut notes: Vec<(&str, f64, f64, f32, bool)> = Vec::new();
+    for e in &song.music.events {
+        if let What::Note { pitch, joined, .. } = e.what {
+            let who = e.part.as_deref().unwrap_or("");
+            let at = e.at.to_f64();
+            notes.push((who, at, at + e.len.to_f64(), pitch, joined));
+        }
+    }
+    const HAIR: f64 = 1e-3;
+    let (mut all, mut wrong) = (0, Vec::new());
+    for n in notes.iter().filter(|n| n.4) {
+        all += 1;
+        let (who, at, pitch) = (n.0, n.1, n.3);
+        // How far from it the others are, at a time.
+        let apart = |t: f64, pitch: f32| -> Vec<i32> {
+            let there = notes.iter().filter(|o| o.0 != who && o.1 <= t && t < o.2);
+            there
+                .map(|o| (pitch - o.3).round().rem_euclid(12.0) as i32)
+                .collect()
+        };
+        let own = |t: f64| notes.iter().find(|o| o.0 == who && (o.1 - t).abs() < HAIR);
+        let before = (notes.iter()).find(|o| {
+            o.0 == who && (o.2 - at).abs() < HAIR && o.3 == pitch && o.2 - o.1 >= 0.25 - HAIR
+        });
+        let sour = |x: &i32| matches!(x, 1 | 2 | 10 | 11);
+        let after = own(at + 0.25).filter(|o| (1.0..=2.0).contains(&(pitch - o.3)));
+        let why = match (before, after) {
+            (None, _) => "it was not there a beat before",
+            _ if apart(at - HAIR, pitch).iter().any(sour) => "it was in no accord",
+            _ if !apart(at + HAIR, pitch)
+                .iter()
+                .any(|x| sour(x) || matches!(x, 5 | 6)) =>
+            {
+                "nothing hangs"
+            }
+            (_, None) => "it does not fall",
+            (_, Some(o))
+                if notes
+                    .iter()
+                    .any(|x| x.0 != who && x.1 <= o.1 + HAIR && o.1 + HAIR < x.2 && x.3 == o.3) =>
+            {
+                "it falls onto another's note"
+            }
+            (_, Some(o)) if apart(o.1 + HAIR, o.3).iter().any(|x| matches!(x, 1 | 11)) => {
+                "it falls into a half step"
+            }
+            _ => continue,
+        };
+        wrong.push(format!("{who} {pitch} at {:.2}: {why}", at + 1.0));
+    }
+    (all, wrong)
+}
+
+/// A voice may hold its note over where another comes in: prepared, and it falls.
+#[test]
+fn what_is_held_over_was_prepared_and_falls() {
+    let g = &GENRES[3];
+    let (mut all, mut with, mut wrong) = (0, 0, Vec::new());
+    for n in 700..900 {
+        let page = written(g, Draw::Kind("fugue"), n)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .0;
+        let (some, those) = held_over(&page);
+        all += some;
+        with += usize::from(some > 0);
+        wrong.extend(those.into_iter().map(|r| format!("{n}: {r}")));
+    }
+    println!("{all} held over, in {with} of 200 fugues");
+    assert!(wrong.is_empty(), "{} of {all}: {wrong:#?}", wrong.len());
+    assert!(all >= 40, "only {all} held over");
+    // A fourth held over a G, that falls to its third; and the same with each fault.
+    let page = |before: &str, after: &str| {
+        format!(
+            "(song t (bpm 60) (key c major) (players (alto viola) (bass cello))
+(section 1 still 0.4 (alto {before}) (bass (low (tune (4 4)))))
+(section 1 full 0.6 (alto {after}) (bass (low (tune (5 4))))))"
+        )
+    };
+    let onto = page("(tune (3 2) (1 2))", "(tune (1 1 joined) (0 3))")
+        .replace("(bass cello))", "(bass cello) (tenor viola))")
+        .replace("0.6 (alto", "0.6 (tenor (tune (- 1) (0 3))) (alto");
+    assert!(held_over(&onto).1[0].contains("onto another's note"));
+    let (ready, falls) = ("(tune (3 2) (1 2))", "(tune (1 1 joined) (0 3))");
+    assert_eq!(held_over(&page(ready, falls)), (1, Vec::new()));
+    for (before, after, why) in [
+        ("(tune (3 2) (2 2))", falls, "it was not there"),
+        ("(tune (3 7/2) (1 1/2))", falls, "it was not there"),
+        (
+            "(tune (4 2) (3 2))",
+            "(tune (3 1 joined) (2 3))",
+            "in no accord",
+        ),
+        (ready, "(tune (1 4 joined))", "does not fall"),
+        (ready, "(tune (1 2 joined) (0 2))", "does not fall"),
+        (ready, "(tune (1 1 joined) (2 3))", "does not fall"),
+        (ready, "(tune (1 1 joined) (-2 3))", "does not fall"),
+        (
+            "(tune (3 2) (2 2))",
+            "(tune (2 1 joined) (1 3))",
+            "nothing hangs",
+        ),
+    ] {
+        let (_, wrong) = held_over(&page(before, after));
+        assert!(
+            wrong.len() == 1 && wrong[0].contains(why),
+            "{before} {after}: {wrong:?}"
+        );
+    }
+}
+
 /// Of a solo's last note, where it is two beats long or more: how many notes are
 /// under it, and who is in its way: on it, over it, or a half step from it.
 fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
