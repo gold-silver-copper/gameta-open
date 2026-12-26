@@ -435,7 +435,7 @@ fn sung_otherwise(p: &Piece, set_out: &Node) -> Option<String> {
 
 /// The phrases of a page that come to nothing: that the song does not say, nor
 /// anything it says. (To rewrite one is not to say it.)
-fn never_said(trees: &[Node]) -> Vec<String> {
+pub(super) fn never_said(trees: &[Node]) -> Vec<String> {
     fn words(n: &Node, out: &mut Vec<String>) {
         out.extend(n.word().map(str::to_owned));
         let named = if n.head() == Some("rewrite") { 2 } else { 0 };
@@ -494,7 +494,7 @@ fn without(n: &Node, at: (u32, u32)) -> Node {
 }
 
 /// The edits of a song, and those nobody hears: it is played the same without.
-fn unheard(p: &Piece) -> (usize, Vec<String>) {
+pub(super) fn unheard(p: &Piece) -> (usize, Vec<String>) {
     let trees = read("page", &p.page).unwrap();
     let idle = (p.versions.iter())
         .filter(|v| v.within.is_none())
