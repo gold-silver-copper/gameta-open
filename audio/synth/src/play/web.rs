@@ -80,6 +80,8 @@ struct Playing {
     loud: f32,
     /// When it stands still in a pause (none: it does not).
     pause: Option<f64>,
+    /// How much later the card plays, and when to ask it again.
+    delay: (f64, f64),
     /// Turns since a page that may not sound yet was last asked again.
     asleep: u32,
     both: Vec<f32>,
@@ -127,6 +129,7 @@ impl Playing {
                 until: None,
                 loud: 0.0,
                 pause: None,
+                delay: (0.0, 0.0),
                 asleep: 0,
                 both: vec![0.0; 2 * BLOCK],
                 side: vec![0.0; BLOCK],
@@ -186,18 +189,32 @@ impl Playing {
         }
         // (While it waits for a first block, what is heard stands still.)
         if let Some(until) = self.until {
-            let delay = |name: &str| {
-                let delay = js_sys::Reflect::get(&self.context, &name.into()).ok();
-                delay
-                    .and_then(|d| d.as_f64())
-                    .filter(|d| d.is_finite())
-                    .unwrap_or(0.0)
-            };
-            let left = (until - now).max(0.0) + delay("baseLatency") + delay("outputLatency");
+            let left = (until - now).max(0.0) + self.card_delay(now);
             let nanos = (left.max(0.0) * 1e9) as u64;
             self.shared.latency.store(nanos.max(1), Ordering::Relaxed);
         }
         Ok(())
+    }
+
+    /// How much later the sound card plays than the page's clock of the sound
+    /// says (seconds).
+    ///
+    /// Asked seldom: Firefox stops the page's one thread until its process for
+    /// the sound answers, and on a busy machine that may take long, or for ever.
+    fn card_delay(&mut self, now: f64) -> f64 {
+        const FIRST_ASKED: f64 = 1.0;
+        const ASKED_EVERY: f64 = 5.0;
+        let (delay, next) = self.delay;
+        if now < next.max(FIRST_ASKED) {
+            return delay;
+        }
+        let asked = |name: &str| {
+            let said = js_sys::Reflect::get(&self.context, &name.into()).ok();
+            said.and_then(|d| d.as_f64()).filter(|d| d.is_finite())
+        };
+        let delay = asked("baseLatency").unwrap_or(0.0) + asked("outputLatency").unwrap_or(0.0);
+        self.delay = (delay, now + ASKED_EVERY);
+        delay
     }
 
     /// Whether it stands still: faded first, then the page's own clock of
