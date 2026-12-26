@@ -62,16 +62,25 @@
     ,@(ct-some m half half)))
 (op ct-folded (d low-edge high-edge) here (if (< d low-edge) (+ d 7) (if (< high-edge d) (- d 7) d)))
 (op ct-some (m from n) here '(tune ,@(each k n (nth m (+ from k)))))
+; (In three the last note lasts on into the beat that is not played.)
+(op ct-extra (there) here (* 4 (- 1 (the meter there))))
 (op evened (beats m) here
-  (item-by-item (vau (n k all) there '(,(called n) ,beats)) (written-out m here)))
+  (let extra (ct-extra here))
+  (item-by-item (vau (n k all) there '(,(called n) ,(if (= k all) (+ beats extra) beats))) (written-out m here)))
+(op dotted (m) here
+  (let extra (ct-extra here))
+  (item-by-item (vau (n k all) there '(,(called n) ,(+ (if (= (mod k 2) 1) 3/4 1/4) (if (= k all) extra 0)))) (written-out m here)))
 (op leaning (m) here
   (item-by-item (vau (n k all) there (if (* (= (mod k 2) 0) (< k all)) '(5 ,@n) n)) (written-out m here)))
-(op dotted (m) here
-  (item-by-item (vau (n k all) there '(,(called n) ,(* (if (= (mod k 2) 1) 3/2 1/2) (eval (nth n 1) here)))) (written-out m here)))
 (op said-twice-each (m) here
-  (item-by-item (vau (n k all) there '(several (,(called n) ,(/ (eval (nth n 1) here) 2)) (,(called n) ,(/ (eval (nth n 1) here) 2)))) (written-out m here)))
+  (item-by-item (vau (n k all) there '(several ,n ,n)) (written-out m here)))
 ; The second half of a bar kept for them, the first left to somebody else.
-(op kept-back (m) here '(tune (- 2) ,@(written-out m here)))
+(op kept-back (m) here
+  (let kept '(tune (- 2) ,@(written-out m here)))
+  (let there-is (* 4 (the meter here)))
+  (if (< there-is 4) (ct-longer '(tune ,@(fg-between kept 0 there-is 1 (count kept) 0)) (ct-extra here)) kept))
+(op ct-longer (m extra) here
+  (item-by-item (vau (n k all) there (if (= k all) '(,(called n) ,(+ extra (eval (nth n 1) here))) n)) m))
 ; ---- A solo ----
 ; The first two bars of what the band has just said, as it said them, and then
 ; `unit` on one step after another: each bar in the octave where any soloist
@@ -84,28 +93,27 @@
     (ct-flight quoted unit shifts (ct-lowest (fg-key-now quoted here)))))
 (op ct-flight (quoted unit shifts low-edge) here
   (let line-of (fg-plain quoted))
-  (let one (ct-seated '(tune ,@(fg-between line-of 0 4 1 (count line-of) 0)) low-edge))
-  (let two (ct-nearer (ct-seated '(tune ,@(fg-between line-of 4 8 1 (count line-of) 0)) low-edge) (ct-last (ct-heard one (* 4 (the meter here))))))
+  (let one (ct-reached (ct-seated '(tune ,@(fg-between line-of 0 4 1 (count line-of) 0)) low-edge) low-edge))
+  (let two (ct-reached (ct-nearer (ct-seated '(tune ,@(fg-between line-of 4 8 1 (count line-of) 0)) low-edge) (ct-last one)) low-edge))
   '(seq ,(fg-kept quoted '(tune ,@one ,@two))
-    (tune ,@(ct-spun unit shifts 1 (+ (ct-last (ct-heard two (* 4 (the meter here)))) (ct-between-keys quoted here))))))
+    (tune ,@(ct-spun unit shifts 1 (+ (ct-last two) (ct-between-keys quoted here))))))
 ; How many steps higher the same degree is there than at home.
 (op ct-between-keys (m there) here
   (floor (+ 1/2 (* 7/12 (- (fg-key-now m there) (the key there))))))
 (op ct-spun (unit shifts k was) here
   (if (< (count shifts) k) '(none)
     (ct-spun-on unit shifts k
-      (ct-nearer (ct-seated (fg-stepped unit (eval (nth shifts k) here)) (ct-lowest (the key here))) was))))
+      (ct-reached (ct-nearer (ct-seated (fg-stepped unit (eval (nth shifts k) here)) (ct-lowest (the key here))) was) (ct-lowest (the key here))))))
 (op ct-spun-on (unit shifts k piece) here
-  '(all ,@piece ,@(ct-spun unit shifts (+ k 1) (ct-last (ct-heard piece (* 4 (the meter here)))))))
-; Of a bar, what there is time for in this metre.
-(op ct-heard (piece beats) here
-  (if (< beats 4) '(tune ,@(fg-between piece 0 beats 1 (count piece) 0)) piece))
+  '(all ,@piece ,@(ct-spun unit shifts (+ k 1) (ct-last piece))))
 ; The degree that is about middle c in a key: no soloist lacks what is from
-; there to a thirteenth over it.
+; there to a twelfth over it, and a stray note is taken an octave nearer.
 (op ct-lowest (key-there) here (- 1 (* 7/12 key-there)))
 (op ct-seated (piece low-edge) here
   (if (< (- 0 (furthest piece 1 -1)) low-edge) (fg-stepped piece 7)
-    (if (< (+ low-edge 13) (furthest piece 1 1)) (fg-stepped piece -7) piece)))
+    (if (< (+ low-edge 25/2) (furthest piece 1 1)) (fg-stepped piece -7) piece)))
+(op ct-reached (piece low-edge) here
+  (item-by-item (vau (n k all) there '(,(ct-folded (ct-degree n) low-edge (+ low-edge 25/2)) ,@n)) piece))
 ; ---- The band ----
 ; One player's part of what is woven.
 (op sung-by ('who 'woven-now) here (eval (nth (ct-part (source woven-now here) who 1) 1) here))
@@ -217,19 +225,19 @@
 ; last if there are more.
 (op ct-ways () here
   (pick '(w (e and-mirrored (evened 1/4)) (e leaning))
-        '(w (e said-twice-each) (e in-mirror leaning))
-        '(w (e said-twice-each leaning) (e in-mirror))
+        '(w (e said-twice-each (evened 1/4)) (e in-mirror leaning))
+        '(w (e said-twice-each (evened 1/4) leaning) (e in-mirror))
         '(w (e dotted) (e (evened 1/2) and-mirrored (evened 1/4)))))
-(op ct-spin (k last-one ways) here
-  (if (= k 1) '(e (first-notes 4) to-and-fro (evened 1/2))
+(op ct-spin (k last-one ways four) here
+  (if (= k 1) '(e (first-notes ,(if four 4 3)) to-and-fro (evened 1/2))
     (if (= k 2) (nth ways 1) (if last-one (nth ways 2) '(e in-mirror)))))
 ; Solo `k`, from what the band has just said to where it comes in again.
-(op ct-solo (plan form k n drawn ways) here
+(op ct-solo (plan form k n drawn ways four) here
   (let long (eval (nth drawn k) here))
   (let steps-on (ct-round (- long 2) (ct-dom plan (ct-spot form (+ k 1)))))
   (let last-one (= k (- n 1)))
   '(l
-    (rewrite figure ,@(ct-spin k last-one ways))
+    (rewrite figure ,@(ct-spin k last-one ways four))
     (rewrite flight (spun-from ritornello figure ,steps-on))
     (rewrite way (spun-from ground (chords (1 1)) ,steps-on))
     ,@(if (= k 1) '(l) '(l
@@ -248,10 +256,10 @@
     '(l (rewrite ritornello as-written ,@changed-by) (rewrite ground as-written ,@changed-by)
         (rewrite tutti (as-a full) (as-long-as ground) ,(if (= k n) '(hotter 0.12) (pick '(hotter 0.02) '(cooler 0.03) '(hotter 0.01))))
         tutti)))
-(op ct-body (plan form k n drawn ways) here
+(op ct-body (plan form k n drawn ways four) here
   (if (< n k) '(l)
-    '(l ,@(ct-tutti plan form k n) ,@(if (< k n) (ct-solo plan form k n drawn ways) '(l))
-        ,@(ct-body plan form (+ k 1) n drawn ways))))
+    '(l ,@(ct-tutti plan form k n) ,@(if (< k n) (ct-solo plan form k n drawn ways four) '(l))
+        ,@(ct-body plan form (+ k 1) n drawn ways four))))
 (op whole-song () here
   (let meter (a-meter))
   (let plan (a-plan meter))
@@ -305,7 +313,7 @@
       (world (varied ,(pick 0.3 0.45 0.6)) (loose ,(pick 0.15 0.25 0.35)) (moving ,(pick 0.2 0.4)))
       ,(a-band plan)
       ,@(if (= start 1) '(s (section 2 open 0.3 (over way) (solo (take 2 (free flight))) (keys (take 2 harmony)))) '(s))
-      ,@(ct-body plan form 1 n drawn (ct-ways))
+      ,@(ct-body plan form 1 n drawn (ct-ways) (= meter 1))
       ; (The head and the close, and then home, held.)
       (rewrite ritornello (in-pieces (bars 1 2 7 8)) (and-then-home (tune (6 1) (4 1) (2 2) (1 4))))
       (rewrite ground (in-pieces (bars 1 2 7 8)) (and-then-home (chords (4 1/2) (5 1/2 major) (1 1 major))))

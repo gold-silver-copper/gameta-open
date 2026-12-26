@@ -1026,7 +1026,7 @@ fn slots(notes: &[(Option<i32>, usize)], n: usize) -> Vec<Slot> {
 
 /// `(voices against subject chords key mode)`: a countersubject: a line that
 /// goes with the subject over it and under it. `(voices turned tune)`: that
-/// tune with what leaps more than an octave, or goes past a tenth in all, an
+/// tune with what leaps more than an octave, or goes past a ninth in all, an
 /// octave nearer.
 ///
 /// In a song that writes itself, of what its phrases have become by then:
@@ -1075,8 +1075,9 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     Ok(Value::Code(made))
 }
 
-/// The degrees a line is written between: a tenth, which any instrument has.
-const LOWEST: i64 = 0;
+/// The degrees a line is written between: a ninth, which any instrument has in
+/// one octave or another.
+const LOWEST: i64 = 1;
 const NINTH: i64 = 9;
 
 fn turned(line: &Node) -> R<Node> {
