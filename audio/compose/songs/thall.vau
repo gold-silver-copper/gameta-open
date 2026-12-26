@@ -149,38 +149,52 @@
 ; again, and the answer.
 (op tune-opens (one two way-home) here
   '(seq ,one ,(moved 1 one) (tune ,@(paced 2 (window 0 2 (moved 2 one)))) ,way-home))
-; It loses its end, and then more of it, and finds the way home all the same.
+; It loses its end, and then more of it, a step further off each time, and
+; finds the way home all the same.
 (op tune-loses (one two way-home) here
-  '(seq ,one ,(two-in-one (window 0 3 one) '(tune (- 1))) ,(two-in-one (window 0 2 one) '(tune (- 2))) ,way-home))
-; A few notes and a great silence, twice.
+  (let off (pick 1 -1))
+  '(seq ,one ,(two-in-one (window 0 3 (moved off one)) '(tune (- 1))) ,(two-in-one (window 0 2 (moved (* 2 off) one)) '(tune (- 2))) ,way-home))
+; A few notes and a great silence, and the same from another place; or the
+; whole bar, for one that has few notes as it is.
 (op tune-waits (one two way-home) here
-  '(seq ,(two-in-one (window 0 2 one) '(tune (- 2))) (tune (- 4)) ,(two-in-one (window 0 2 two) '(tune (- 2))) ,way-home))
+  '(seq ,(two-in-one (window 0 3 one) '(tune (- 1))) (tune (- 4)) ,(two-in-one (window 0 3 (moved (pick 1 2 3 -1) one)) '(tune (- 1))) ,way-home))
+(op tune-waits-long (one two way-home) here
+  '(seq ,one (tune (- 4)) ,(moved (pick 1 2 3 -1) one) ,way-home))
 ; The same bar, higher, and from where it began.
 (op tune-climbs (one two way-home) here '(seq ,one ,(moved (pick 1 2 3) one) ,one ,way-home))
-; A lament: a long note and its sigh, and again from lower, and lower.
+; A lament: a long note and its sigh, and the same sigh from lower, and lower.
 (op tune-laments (one two way-home) here
-  (let high-one (pick 8 7 5))
-  '(seq ,(a-sigh high-one) ,(a-sigh (- high-one 1)) ,(a-sigh (- high-one 3)) ,way-home))
-(op a-sigh (d) here
-  (pick '(tune (,d 3) (,(- d 1) 1/2) (,(- d 2) 1/2)) '(tune (- 1/2) (,d 5/2) (,(- d 1) 1/2) (,(- d 2) 1/2)) '(tune (,d 5/2) (,(+ d 1) 1/2) (,d 1/2) (,(- d 2) 1/2))))
-; A cry, and nothing; the cry higher, and nothing.
+  (let high-one (pick 8 5 8 5 10))
+  (let which (between 1 5))
+  '(seq ,(a-sigh high-one which) ,(a-sigh (- high-one 1) which) ,(a-sigh (- high-one (pick 2 3)) which) ,way-home))
+(op a-sigh (d which) here
+  (nth '(sighs (tune (,d 3) (,(- d 1) 1/2) (,(- d 2) 1/2)) (tune (- 1/2) (,d 5/2) (,(- d 1) 1/2) (,(- d 2) 1/2))
+    (tune (,d 5/2) (,(+ d 1) 1/2) (,d 1/2) (,(- d 2) 1/2)) (tune (,d 2) (,(- d 1) 3/2) (,(- d 2) 1/2)) (tune (,d 3/2) (,(+ d 1) 1/2) (,(- d 1) 2))) which))
+; A cry, and nothing; the cry higher, and nothing. (Three notes, its own ones.)
 (op tune-cries (one two way-home) here
-  '(seq ,(two-in-one (window 0 2 one) '(tune (- 2))) ,(two-in-one '(tune (- 2)) (window 0 2 (moved 2 one))) ,(two-in-one (window 0 2 one) '(tune (- 2))) ,way-home))
+  (let from-where (pick 1 3 5))
+  (let which (between 1 6))
+  '(seq (tune ,@(a-cry from-where which) (- 2)) (tune (- 2) ,@(a-cry (+ from-where (pick 1 2 3)) which)) (tune ,@(a-cry from-where which) (- 2)) ,way-home))
+(op a-cry (d which) here
+  (nth '(cries (c (,d 1/2) (,(+ d 1) 1/2) (,d 1)) (c (,d 1/2) (,(+ d 2) 1/2) (,(+ d 1) 1)) (c (,d 1) (,(- d 1) 1/2) (,(- d 2) 1/2))
+    (c (,d 1/2) (,(- d 1) 1/2) (,d 1)) (c (,(+ d 2) 1/2) (,(+ d 1) 1/2) (,d 1)) (c (,d 1/2) (,(+ d 1) 1) (,(- d 1) 1/2))) which))
 ; Question, answer, the question higher, and home; and one that never says a
 ; bar again.
 (op tune-asks-higher (one two way-home) here '(seq ,one ,two ,(moved (pick 1 2) one) ,way-home))
 (op tune-runs-on (one two way-home) here
   '(seq ,one ,two ,(two-in-one (window 2 4 one) (window 0 2 (moved 1 two))) ,way-home))
-; One long line over all four.
-(op tune-line () here
-  (pick '(seq (tune (1 2) (3 2)) (tune (4 7/2) (3 1/2)) (tune (5 2) (6 1/2) (5 3/2)) (tune (3 3/2) (2 1/2) (1 2)))
-        '(seq (tune (5 4)) (tune (6 7/2) (5 1/2)) (tune (8 3) (6 1)) (tune (5 3/2) (4 1/2) (3 2)))
-        '(seq (tune (1 3) (3 1)) (tune (5 7/2) (4 1/2)) (tune (6 2) (4 2)) (tune (2 1/2) (1 7/2)))
-        '(seq (tune (3 7/2) (2 1/2)) (tune (4 3) (6 1)) (tune (7 2) (5 2)) (tune (3 1) (1 3)))
-        '(seq (tune (8 3) (7 1/2) (6 1/2)) (tune (5 3) (3 1)) (tune (6 5/2) (5 1/2) (4 1)) (tune (3 2) (1 2)))
-        '(seq (tune (1 4)) (tune (4 3) (2 1)) (tune (5 7/2) (6 1/2)) (tune (3 1) (2 1/2) (1 5/2)))
-        '(seq (tune (3 2) (5 2)) (tune (6 3) (5 1/2) (4 1/2)) (tune (2 5/2) (3 1/2) (4 1)) (tune (3 1/2) (2 1/2) (1 3)))
-        '(seq (tune (- 1) (5 3)) (tune (4 7/2) (3 1/2)) (tune (6 3) (4 1)) (tune (3 1/2) (2 1/2) (1 3)))))
+; One long line over all four: it sets out, holds, sets out again from
+; elsewhere, and goes home.
+(op tune-line (way-home) here
+  (let from-where (pick 1 3 5))
+  (let which (between 1 7))
+  (let holds (+ from-where (pick 3 1 -1 2)))
+  '(seq ,(sets-out from-where which)
+        ,(pick '(tune (,holds 4)) '(tune (,holds 3) (,(- holds 1) 1)) '(tune (,holds 7/2) (,(+ holds 1) 1/2)))
+        ,(sets-out (+ from-where (pick 1 2 3 -1)) which) ,way-home))
+(op sets-out (d which) here
+  (nth '(lines (tune (,d 2) (,(+ d 1) 1) (,(+ d 2) 1)) (tune (,d 5/2) (,(+ d 1) 1/2) (,(- d 1) 1)) (tune (,d 3) (,(- d 1) 1/2) (,(+ d 1) 1/2))
+    (tune (,d 1) (,(+ d 2) 2) (,(+ d 1) 1)) (tune (- 1/2) (,d 2) (,(+ d 1) 1/2) (,(+ d 2) 1)) (tune (,d 3/2) (,(+ d 2) 3/2) (,d 1)) (tune (,d 2) (,(+ d 2) 3/2) (,(+ d 1) 1/2))) which))
 ; ---- Room to breathe ----
 ; Its scenes, and after so many hard ones on end (`most`) a rest, if another
 ; hard one comes: nobody pounds on without a breath. A name that is among
