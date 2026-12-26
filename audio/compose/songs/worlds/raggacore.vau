@@ -8,12 +8,12 @@
 (use "rewriting")
 (use "splicing")
 (op a-tempo () here (between 187 192))
-(op a-key () here
-  '(key ,(pick 'f# 'e 'g 'a 'b 'f) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian)))
-; ---- The toast: four bars, and in two of them at least a hole to answer in ----
+; ---- The toast ----
+; Eight bars: a call, what it comes to, with a hole after it to answer in, the
+; call a step lower, one peak, and home. Only the peak goes over the sixth.
 (op raggacore-call () here
   (pick '(tune (- 1/2) (1 1/2) (1 1/2) (2 1/2) (3 1) (1 1)) '(tune (5 1/2) (5 1/2) (4 1/2) (5 1/2) (3 2)) '(tune (- 1) (4 1/2) (4 1/2) (5 1) (3 1))
-        '(tune (5 1) (5 1/2) (6 1/2) (5 2)) '(tune (1 1/2) (3 1/2) (5 1/2) (3 1/2) (4 1) (1 1)) '(tune (5 1/2) (6 1/2) (5 1/2) (3 1/2) (4 2)) '(tune (3 3/2) (3 1/2) (4 1/2) (3 1/2) (1 1))))
+        '(tune (5 1) (5 1/2) (6 1/2) (5 2)) '(tune (1 1/2) (3 1/2) (4 1/2) (3 1/2) (4 1) (3 1)) '(tune (5 1/2) (6 1/2) (5 1/2) (3 1/2) (4 2)) '(tune (3 3/2) (3 1/2) (4 1/2) (3 1/2) (1 1))))
 (op raggacore-pause () here
   (pick '(tune (5 1) (4 1) (- 2)) '(tune (4 1/2) (4 1/2) (3 1) (- 2)) '(tune (3 1) (2 3/2) (- 3/2)) '(tune (4 1/2) (5 1/2) (3 1) (- 2)) '(tune (5 1/2) (3 3/2) (- 2))))
 (op raggacore-peak () here
@@ -22,10 +22,12 @@
   (pick '(tune (3 1) (2 1/2) (1 1/2) (- 2)) '(tune (5 1/2) (3 1/2) (1 1) (- 2)) '(tune (4 1/2) (3 1/2) (1 1) (- 2)) '(tune (3 1/2) (3 1/2) (2 1/2) (1 1/2) (- 2))))
 (op raggacore-toast () here
   (let a (raggacore-call))
+  (let lower (moved -1 a))
   (let b (raggacore-pause))
   (let c (raggacore-peak))
   (let d (raggacore-home))
-  (pick '(seq ,a ,b ,a ,d) '(seq ,a ,a ,b ,d) '(seq ,a ,b ,c ,d) '(seq ,a ,b ,b ,d) '(seq ,b ,a ,a ,d) '(seq ,b ,a ,b ,d)))
+  (pick '(seq ,a ,b ,lower ,b ,a ,b ,c ,d) '(seq ,a ,b ,a ,d ,a ,b ,c ,d) '(seq ,a ,a ,b ,lower ,a ,a ,c ,d)
+        '(seq ,b ,a ,b ,lower ,b ,a ,c ,d) '(seq ,a ,lower ,b ,b ,a ,lower ,c ,d) '(seq ,a ,b ,b ,lower ,a ,b ,c ,d)))
 ; A version: a bar of the toast gone, or cut down to its first word.
 (op unsaid (m) here '(tune (- 4)))
 (op first-word (m) here
@@ -33,8 +35,9 @@
   (let from (if (note-rests (nth m 1)) 2 1))
   '(tune ,@(each k from (nth m k)) (- ,(- 4 (if (= from 2) (+ (note-beats (nth m 1)) (note-beats (nth m 2))) (note-beats (nth m 1)))))))
 (op raggacore-version (k) here
-  (nth '(ways (then (in-bar 2 first-word) (in-bar 3 (moved 2))) (then (in-bar 3 first-word) (in-bar 1 (moved 1))) (then (in-bar 1 first-word) (in-bar 4 (moved 2)))
-              (then (in-bar 2 (moved -1)) (in-bar 4 first-word)) (then (in-bar 1 (moved 2)) (in-bar 2 unsaid)) (then (in-bar 3 (moved -2)) (in-bar 4 (moved 1)))) (+ 1 (mod k 6))))
+  (nth '(ways (then (in-bar 2 first-word) (in-bar 5 (moved 1)) (in-bar 6 first-word)) (then (in-bar 3 first-word) (in-bar 4 (moved 1)) (in-bar 7 first-word))
+              (then (in-bar 1 first-word) (in-bar 5 first-word) (in-bar 8 (moved 2))) (then (in-bar 4 first-word) (in-bar 6 (moved -1)) (in-bar 7 unsaid))
+              (then (in-bar 1 (moved 2)) (in-bar 2 unsaid) (in-bar 5 (moved 2))) (then (in-bar 3 (moved -2)) (in-bar 6 first-word) (in-bar 7 (moved -1)))) (+ 1 (mod k 6))))
 (op raggacore-journey () here (pick '(then inverted (moved 1)) '(climbing 1) '(climbing -1) '(then (moved 3) turned-round) '(then mirrored (in-bar 2 unsaid))))
 ; ---- What the horns say, in the holes ----
 ; Wherever the toast stops for a beat or more, stabs off the beat about the note
@@ -91,19 +94,20 @@
       '(e ,@(if (= d 1) '(e) new-toast) ,horns-again (at 3 (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(raggacore-how first (* 2 d)))))
           (at ,(if odd 8 7) (rewrite break (let-in rush ,(if odd 8 7)))))
     (if (is kind 'bridge) '(e (rewrite theme as-written ,(raggacore-journey)) ,new-chords (at 5 (rewrite beat half-timed)) (at 8 (rewrite beat as-written)))
-    (if (is how 'bones) '(e (rewrite theme as-written (in-bar 1 first-word) (in-bar 3 first-word)) ,new-chords (at 3 (rewrite chops as-written chops-thinned)))
-    (if (is kind 'relief) '(e (at 3 (rewrite chops as-written chops-thinned)))
+    (if (is how 'bones) '(e (rewrite theme as-written (in-bar 1 first-word) (in-bar 3 first-word) (in-bar 5 first-word)) ,new-chords (at 3 (rewrite chops as-written chops-thinned)))
+    (if (is kind 'relief) '(e (at ,(+ 2 (mod d 3)) (rewrite chops as-written chops-thinned)))
     (if (is how 'against)
       '(e (rewrite theme as-written) (rewrite way (bar-chorded theme ,turn)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.8 1)))) (at 5 (rewrite chops as-written)))
     (if (is how 'whole) '(e (rewrite reply (answering theme way ,(+ 1 (mod (+ d 1) 4)))) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-    (if (is kind 'close) '(e (rewrite way brought-home) (at 5 (rewrite chops chops-thinned))) '(e))))))))))))))
+    (if (is kind 'close) '(e (at 5 (rewrite chops chops-thinned))) '(e))))))))))))))
 ; ---- Who plays what: the desk ----
-(op raggacore-lines (kind how) here
+; (`toasts` is the line of whoever has the tune.)
+(op raggacore-lines (toasts) here
+  (vau (kind how) there
   (let now-is '(drums (loop break)))
   (let low-end '(bass (loop deep)))
   (let reads '(bass stepping))
   (let chops '(keys (loop skank)))
-  (let toasts '(lead (loop (free theme))))
   (let horns '(answer (loop (low (free reply)))))
   (let mist '(pad (loop (low way))))
   (if (is kind 'open)
@@ -117,12 +121,8 @@
   (if (is kind 'bridge) '(lines ,now-is ,low-end ,toasts ,mist)
   (if (is how 'against) '(lines (drums (by-turns first-break break)) ,reads ,chops ,toasts)
   (if (is how 'whole) '(lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,chops ,toasts ,horns ,mist)
-  (if (is how 'alone) '(lines (bass (leave 4 (loop deep))) (keys (leave 4 (loop skank))) (lead (leave 4 (loop (free theme)))))
-    '(lines (drums (leave 4 (scene-stops (loop first-break)))) (bass (leave 4 (loop deep))) (keys (leave 4 (loop skank))) (lead (leave 4 (loop (free theme)))))))))))))))))
-; The three scenes of a song: the riddim whole, the walk to it, and the dub.
-(op raggacore-riddim () here '(riddim ,@(raggacore-lines 'switch 'leaves)))
-(op raggacore-walk () here '(walk ,@(raggacore-lines 'ride 'plain)))
-(op raggacore-dub () here '(dub-out ,@(raggacore-lines 'relief 'air)))
+  (if (is how 'alone) '(lines (bass (leave 4 (loop deep))) (keys (leave 4 (loop skank))) (lead (leave 4 ,(nth toasts 1))))
+    '(lines (drums (leave 4 (scene-stops (loop first-break)))) (bass (leave 4 (loop deep))) (keys (leave 4 (loop skank))) (lead (leave 4 ,(nth toasts 1)))))))))))))))))
 ; ---- The form: the riddim, dub, a clash, dub again ----
 ; (Under two minutes and three quarters, all of it.)
 (op raggacore-form () here
@@ -140,14 +140,14 @@
       '(f ,ride (scene switch plain ,(pick 10 20)) ,still (scene assault plain 10) ,bridge ,climbs)
       '(f ,still ,@maybe-climbs (scene switch plain 20) ,bridge ,@maybe-climbs (scene assault plain 10)))
     (scene finale plain 20) (scene close ,(pick 'tape 'tape 'alone) 10)))
-(op a-band (bpm) here
+(op a-band (bpm who) here
   (let side (pick 1 -1))
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -12)))
     (bass ,(hire 'long-808 '808-bass 'double-bass) (level ,(between 5 6)) (room ,(between -24 -18)))
     (deck tape-deck (level 0) (room ,(between -14 -8)))
-    (lead ,(hire 'trumpet 'deejay 'dub-vocal 'horn 'deejay) (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -8)) (echo ,(between -16 -10)))
-    (answer ,(hire 'trombone 'horn 'trumpet 'tonewheels) (level 1) (pan ,(* side 0.2)) (room -8) (echo -14))
+    (lead ,who (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -8)) (echo ,(between -16 -10)))
+    (answer ,(if (is who 'horn) (pick 'trombone 'tonewheels) (pick 'trombone 'horn 'tonewheels)) (level 1) (pan ,(* side 0.2)) (room -8) (echo -14))
     (keys ,(hire 'clean 'tonewheels 'epiano 'clean-keys 'worn-keys) (level 3) (pan ,(* side -0.2)) (room -12) (echo -14))
     (pad ,(hire 'pipe-pad 'pad 'dark-pads 'air-pads 'cello) (level ,(between -3 0)) (pan ,(* side 0.4)) (room -8))))
 (op whole-song () here
@@ -157,7 +157,15 @@
   (let first (pick 0 1 2 3 4))
   (let bar-secs (/ 240 bpm))
   (let parts (scene-grown (scene-parts (raggacore-form) bar-secs 0) bar-secs))
-  (let any-clash (scene-any parts 'assault))
+  ; (A deejay toasts an octave lower, and not in every key; else a trumpet or a
+  ; horn has the tune.)
+  (let who (pick 'deejay 'deejay 'trumpet 'horn))
+  (let said-low (is who 'deejay))
+  (let plays-it (raggacore-lines (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme))))))
+  ; The three scenes of a song: the riddim whole, the walk to it, and the dub.
+  (let riddim-is '(riddim ,@(plays-it 'switch 'leaves)))
+  (let walk-is '(walk ,@(plays-it 'ride 'plain)))
+  (let dub-is '(dub-out ,@(plays-it 'relief 'air)))
   '(page
     (use "scene")
     (use "editor")
@@ -181,9 +189,13 @@
     (phrase rush (reel ,(pick 130 134 138) 0.45 (drums (rushing beat))))
     ,@(if (scene-any parts 'bones) '(p (phrase air (reel ,bpm 0.4 (airy beat)))) '(p))
     ,@(if (scene-any parts 'build) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
-    (phrase walk (section 8 quiet 0.52 (over way) ,@(raggacore-walk)))
-    (phrase riddim (section 8 full 0.8 (over way) ,@(raggacore-riddim)))
-    (phrase dub-out (section 8 still 0.33 (over way) ,@(raggacore-dub)))
+    (phrase walk (section 8 quiet 0.52 (over way) ,@walk-is))
+    (phrase riddim (section 8 full 0.8 (over way) ,@riddim-is))
+    (phrase dub-out (section 8 still 0.33 (over way) ,@dub-is))
     (song ,(a-name)
-      ,@(scene-setting bpm 1 (between 52 58))
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (raggacore-riddim) (if (is (nth one 1) 'relief) (raggacore-dub) (raggacore-walk)))) raggacore-lines (raggacore-edits-of turn first)))))
+      (style ,dialect) (bpm ,bpm)
+      (key ,(if said-low (pick 'f# 'e 'g 'f) (pick 'f# 'e 'g 'a 'b 'f)) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian))
+      (swing ,(between 52 58)) (seed ,(between 1 9999))
+      (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56)) (meter 1)
+      ,(a-world) ,(a-band bpm who)
+      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) riddim-is (if (is (nth one 1) 'relief) dub-is walk-is))) plays-it (raggacore-edits-of turn first)))))
