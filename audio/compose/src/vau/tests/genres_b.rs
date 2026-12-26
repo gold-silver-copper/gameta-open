@@ -186,11 +186,15 @@ fn writes_itself(genre: &str, style: &str) -> bool {
 /// A page whose scenes are said again as they were: nothing is rewritten
 /// between two of them.
 fn unrewritten(pg: &str) -> String {
+    // (But for a scene that rewrites something of its own as it goes, and has
+    // it put back before it is said again: a build would go on for ever.)
+    let resets = |l: &Node| l.to_string().ends_with(" as-written)");
     let still = |n: &Node| match n.list().filter(|_| n.head() == Some("song")) {
         Some(lines) => Node {
             at: n.at.clone(),
             form: Form::List(
-                (lines.iter().filter(|l| l.head() != Some("rewrite")))
+                (lines.iter())
+                    .filter(|l| l.head() != Some("rewrite") || resets(l))
                     .cloned()
                     .collect(),
             ),
