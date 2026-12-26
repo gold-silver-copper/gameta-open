@@ -10,6 +10,7 @@ mod genres_b;
 mod machine;
 mod rewriting;
 mod sound;
+mod splicing;
 mod tape;
 mod worlds;
 mod worlds_a;
