@@ -1,8 +1,9 @@
-//! A drummer who hears what comes, beside the same drummer deaf: one page,
-//! with and without its `(into-next 4 (their guitar))`, equally loud.
+//! A drummer who hears what comes, beside the same drummer deaf, and beside
+//! one with a fill written every fourth bar: one page, with and without its
+//! `(into-next 4 (their guitar))`, equally loud.
 //!
 //! ```text
-//! cargo run --release -p compose --example into_next                 ; both, to WAV
+//! cargo run --release -p compose --example into_next                 ; all three, to WAV
 //! cargo run --release -p compose --example into_next -- all 1 12     ; what every genre's songs come to
 //! ```
 
@@ -13,6 +14,9 @@ use std::process::ExitCode;
 
 const PAGE: &str = include_str!("listens.vau");
 const HEARS: &str = "(par (loop stomp) (into-next 4 (their guitar)))";
+/// The most ordinary fill there is: eighths down the kit, whatever the riff
+/// does, at the end of every fourth bar.
+const WRITTEN: &str = "(par (loop stomp) (loop (seq (rest 12) (grid (tom1 \"--------X-------\") (tom2 \"----------X-----\") (tom3 \"------------X---\") (snare \"--------------X-\")))))";
 const RATE: f32 = compose::pattern::lower::RATE as f32;
 
 /// A text's number: another for another text.
@@ -53,21 +57,29 @@ fn noted(song: &Song) -> BTreeSet<String> {
     song.music.events.iter().filter_map(line).collect()
 }
 
-fn both() -> Result<(), String> {
+fn three() -> Result<(), String> {
     let deaf = PAGE.replace(HEARS, "(loop stomp)");
     if deaf == PAGE || deaf.contains("(into-next") {
         return Err("the page does not say the word where it should".into());
     }
     let read = |t: &str| vau::song("holes", t, vau::shelf).map_err(|e| e.to_string());
-    let songs = [("3-deaf", read(&deaf)?), ("4-hears", read(PAGE)?)];
-    let [(_, was), (_, is)] = &songs;
-    let (was, is) = (noted(was), noted(is));
-    println!("{} strokes and notes without, {} with", was.len(), is.len());
-    for l in was.difference(&is) {
-        println!("  gone: {l}");
-    }
-    for l in is.difference(&was) {
-        println!("  new:  {l}");
+    let written = PAGE.replace(HEARS, WRITTEN);
+    let songs = [
+        ("3-deaf", read(&deaf)?),
+        ("4-hears", read(PAGE)?),
+        ("5-written", read(&written)?),
+    ];
+    let [(_, first), ..] = &songs;
+    let was = noted(first);
+    for (name, song) in &songs {
+        let is = noted(song);
+        println!("{name}: {} strokes and notes", is.len());
+        for l in was.difference(&is) {
+            println!("  gone: {l}");
+        }
+        for l in is.difference(&was) {
+            println!("  new:  {l}");
+        }
     }
     let mut takes = Vec::new();
     for (name, song) in &songs {
@@ -81,14 +93,16 @@ fn both() -> Result<(), String> {
         println!("{name}: {loud:.2} LUFS, {peak:.1} dBTP");
         takes.push((name, audio, loud, peak));
     }
-    let target = takes.iter().map(|t| t.2 - 1.0 - t.3);
+    // (The first two as they were given out; the third is as loud as they are.)
+    let target = takes.iter().take(2).map(|t| t.2 - 1.0 - t.3);
     let target = target.fold(f32::INFINITY, f32::min);
     for (name, audio, loud, _) in takes {
         let gain = 10f32.powf((target - loud) / 20.0);
         let audio: Vec<f32> = audio.iter().map(|x| x * gain).collect();
         println!(
-            "{name}.wav: {:.2} LUFS",
-            dsp::measure::loudness(&audio, RATE)
+            "{name}.wav: {:.2} LUFS, {:.1} dBTP",
+            dsp::measure::loudness(&audio, RATE),
+            20.0 * dsp::measure::true_peak(&audio).max(1e-9).log10()
         );
         let path = format!("{name}.wav");
         let mut w = synth::play::wav::Writer::create_new(std::path::Path::new(&path))
@@ -103,7 +117,7 @@ fn both() -> Result<(), String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let done = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        [] => both(),
+        [] => three(),
         ["all", from, to] => all(from, to),
         _ => Err("into_next | into_next all FROM TO".into()),
     };
