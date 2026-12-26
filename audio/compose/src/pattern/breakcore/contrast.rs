@@ -20,7 +20,7 @@ use ::synth::instruments::node::struck::{self, Bars, Struck, StruckPreset};
 use ::synth::instruments::node::sung::{self, ChoirPreset};
 use ::synth::instruments::node::synth;
 use ::synth::instruments::node::{
-    Choirs, Grand, Hands, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tines,
+    Choirs, Grand, Hands, Harpsichord, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tines,
     TinesPreset, Tone, WaveSynth, band, pad, tines,
 };
 use dsp::{Bowing, Touch};
@@ -1083,11 +1083,16 @@ fn seated<T>(notes: &mut [(Q, u32, i32, f64, T)], centre: i32, compass: (i32, i3
     }
 }
 
-/// An electric piano's notes, each held as written.
-fn tines_of(
-    preset: TinesPreset,
+/// The notes of what has keys (an electric piano, a harpsichord), each held as
+/// written.
+fn keys_of<K>(
+    recipe: K,
+    port: ::synth::song::Port<K, ::synth::song::Semitones>,
     notes: &[(Q, u32, i32, f64, ())],
-) -> Result<Box<dyn Voice>, Refused> {
+) -> Result<Box<dyn Voice>, Refused>
+where
+    K: Listed + ::synth::song::Kind<Hit = Keyed> + Clone,
+{
     let notes = (notes.iter())
         .map(|(at, len, p, l, ())| {
             let key = Keyed {
@@ -1098,14 +1103,21 @@ fn tines_of(
         })
         .collect::<Result<Vec<_>, Refused>>()?;
     Ok(Box::new(Voiced {
-        recipe: Tines::new(preset),
+        recipe,
         notes,
-        pitch: Some(Tines::PITCH),
+        pitch: Some(port),
         levels: Vec::new(),
     }))
 }
 
-/// A voice of tones (a synth's, a theremin's, a harpsichord's) from notes.
+fn tines_of(
+    preset: TinesPreset,
+    notes: &[(Q, u32, i32, f64, ())],
+) -> Result<Box<dyn Voice>, Refused> {
+    keys_of(Tines::new(preset), Tines::PITCH, notes)
+}
+
+/// A voice of tones (a synth's, a theremin's) from notes.
 fn toned<K>(
     recipe: K,
     port: ::synth::song::Port<K, ::synth::song::Semitones>,
@@ -1419,7 +1431,7 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         Figure::MusicBox => (79, range(&Bars::new(struck::MUSIC_BOX))),
         Figure::Marimba => (67, range(&Bars::new(struck::MARIMBA))),
         Figure::CleanKeys => (67, range(&Tines::new(tines::CLEAN_KEYS))),
-        Figure::Harpsichord => (70, range(&band::Band::new(band::HARPSICHORD))),
+        Figure::Harpsichord => (70, range(&Harpsichord::new())),
     };
     seated(&mut fig, centre, compass);
     pitched.extend(fig.iter().map(|f| (bar_of(f.0), f.2)));
@@ -1435,7 +1447,7 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         Figure::MusicBox => rung(struck::MUSIC_BOX, &struck_fig)?,
         Figure::Marimba => rung(struck::MARIMBA, &struck_fig)?,
         Figure::CleanKeys => tines_of(tines::CLEAN_KEYS, &fig)?,
-        Figure::Harpsichord => toned(band::Band::new(band::HARPSICHORD), band::Band::PITCH, &fig)?,
+        Figure::Harpsichord => keys_of(Harpsichord::new(), Harpsichord::PITCH, &fig)?,
     });
 
     // The chords: a root below and the chord's three tones over it, each

@@ -19,6 +19,7 @@ pub mod env;
 pub mod filter;
 pub mod gate;
 pub mod guitar;
+pub mod harpsichord;
 pub mod instrument;
 pub mod kitbody;
 pub mod lowend;
@@ -70,7 +71,10 @@ pub use filter::{
 };
 pub use gate::{Ducker, Follower, Gate};
 pub use guitar::{Guitar, Patch as GuitarPatch, Rig, Touch, Voicing};
-pub use instrument::{HARPSICHORD_STIFF, Harpsichord, Pad, Supersaw};
+pub use harpsichord::{
+    Harpsichord, Pluck as HarpsichordPluck, Stand as HarpsichordStand, Stops as HarpsichordStops,
+};
+pub use instrument::{Pad, Supersaw};
 pub use machine::{Clap808, Cowbell808, Cymbal808, Hat808, Kick808, Snare808, Tom808};
 pub use machine::{Clap909, Hat909, Kick909, Ride909, Snare909, Tom909};
 pub use master::{Clip, Glue, Master, MasterSettings, master};

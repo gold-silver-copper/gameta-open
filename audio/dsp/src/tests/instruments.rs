@@ -49,110 +49,6 @@ fn side_db(l: &[f32], r: &[f32], cut: f32, under: bool) -> f32 {
 }
 
 #[test]
-fn a_harpsichord_plucks_two_strings_and_its_damper_stops_them() {
-    for rate in RATES {
-        let mut harp = Harpsichord::new(rate, 1);
-        assert!(harp.done() && take(100, || harp.run()).iter().all(|v| *v == 0.0));
-        harp.note_on(57.0, 1.0);
-        assert!(!harp.done());
-        let x = take(rate as usize / 2, || harp.run());
-        assert_finite(&x);
-        assert!(peak(&x) > 0.05 && peak(&x) < 2.0, "{}", peak(&x));
-        // The 8' string at the note and the 4' an octave up.
-        assert!((loudest(&x, rate, 205.0, 235.0) - 220.0).abs() < 1.5);
-        assert!((loudest(&x, rate, 420.0, 460.0) - 440.0).abs() < 3.0);
-        // Held, it is not done however long; released, the damper falls
-        // and it is done within a couple of seconds, silent.
-        assert!(!harp.done());
-        harp.note_off();
-        let mut tail = Vec::new();
-        while !harp.done() {
-            tail.push(harp.run());
-            assert!(tail.len() < 3 * rate as usize);
-        }
-        assert_finite(&tail);
-        assert!(peak(&tail[tail.len() - 100..]) < 1e-3 * peak(&x));
-    }
-}
-
-#[test]
-fn a_harpsichords_strings_are_stiff_wire_plucked_bright_by_a_quill() {
-    for b in HARPSICHORD_STIFF {
-        assert!((1e-4..=4e-4).contains(&b), "{b}");
-    }
-    let pluck = |note: f32, vel: f32, octave: f32| {
-        let mut harp = Harpsichord::new(RATE, 2);
-        harp.octave = octave;
-        harp.note_on(note, vel);
-        take(96_000, || harp.run())
-    };
-    // The 8' string's tenth partial is sharp by its stiffness: at
-    // 10 f sqrt((1 + 100 B) / (1 + B)), not at 10 f.
-    let eight = pluck(45.0, 1.0, 0.0);
-    let b = HARPSICHORD_STIFF[0];
-    let want = 1100.0 * ((1.0 + 100.0 * b) / (1.0 + b)).sqrt();
-    let got = loudest(&eight[..24_000], RATE, 1090.0, 1125.0);
-    assert!((got - want).abs() < 2.5, "{got} for {want}");
-    // Bright: the middle of its power is over 1.5 kHz at 50 ms.
-    let a3 = pluck(57.0, 0.7, 0.5);
-    let c = spectral_centroid(&a3, RATE, (0.05 * RATE) as usize);
-    assert!(c > 1500.0, "{c} Hz");
-    // A quill lets go at one force: soft and hard are within 1.5 dB and
-    // as bright as each other to a tenth.
-    let (soft, hard) = (pluck(48.0, 0.0, 0.5), pluck(48.0, 1.0, 0.5));
-    let louder = 20.0 * (rms(&hard) / rms(&soft)).log10();
-    assert!((0.0..1.5).contains(&louder), "{louder} dB");
-    let (cs, ch) = (
-        spectral_centroid(&soft, RATE, 2400),
-        spectral_centroid(&hard, RATE, 2400),
-    );
-    assert!(ch >= cs && ch < 1.1 * cs, "{cs} {ch}");
-    assert_eq!(pluck(48.0, 9.0, 0.5), hard);
-    assert_eq!(pluck(48.0, -9.0, 0.5), soft);
-    // The octave string's level is a knob: what it adds at half is half
-    // of what it adds at full.
-    let (none, half, full) = (
-        pluck(48.0, 1.0, 0.0),
-        pluck(48.0, 1.0, 0.5),
-        pluck(48.0, 1.0, 1.0),
-    );
-    let added: Vec<f32> = full.iter().zip(&none).map(|(f, n)| f - n).collect();
-    assert!(rms(&added) > 0.1 * rms(&none));
-    assert!((0..96_000).all(|i| (2.0 * (half[i] - none[i]) - added[i]).abs() < 1e-4));
-    // Like real strings, a low note is still ringing when a high one,
-    // struck as hard, has gone.
-    let left = |x: &[f32]| rms(&x[86_400..]) / rms(&x[..9600]);
-    assert!(left(&pluck(36.0, 1.0, 0.5)) > 5.0 * left(&pluck(96.0, 1.0, 0.5)));
-}
-
-#[test]
-fn a_harpsichords_jack_knocks_back_when_its_key_is_let_go() {
-    // A high note, so the thock (some 500 Hz) lies under all its partials.
-    let mut harp = Harpsichord::new(RATE, 3);
-    harp.note_on(88.0, 0.8);
-    let held = take(24_000, || harp.run());
-    harp.note_off();
-    let tail = take(2400, || harp.run());
-    let low = |x: &[f32]| {
-        let mut f = [
-            Biquad::lowpass(RATE, 800.0, 0.7),
-            Biquad::lowpass(RATE, 800.0, 0.7),
-        ];
-        let y: Vec<f32> = x
-            .iter()
-            .map(|v| f.iter_mut().fold(*v, |v, f| f.run(v)))
-            .collect();
-        rms(&y[240..])
-    };
-    assert!(
-        low(&tail) > 4.0 * low(&held[21_600..]),
-        "{} {}",
-        low(&tail),
-        low(&held[21_600..])
-    );
-}
-
-#[test]
 fn a_pad_swells_breathes_and_fades_in_stereo() {
     {
         let rate = RATE;
@@ -316,38 +212,11 @@ fn supersaw_eight_voice_ten_second_timing() {
 }
 
 #[test]
-fn a_harpsichord_and_a_pad_take_what_is_not_a_number_and_any_rate() {
+fn a_pad_takes_what_is_not_a_number_and_any_rate() {
     // A pad at a rate too low for its highest note still plays.
     let mut pad = Pad::new(1.0, 1);
     pad.set_envelope(0.01, 0.1, f32::NAN, 0.1);
     pad.note_on(60.0);
     assert!(take(64, || pad.run().0).iter().all(|v| v.is_finite()));
-    // A knob or a note that is not a number leaves the next note whole.
-    let mut harp = Harpsichord::new(RATE, 4);
-    harp.octave = f32::NAN;
-    harp.note_on(f32::NAN, 1.0);
-    harp.note_on(60.0, f32::INFINITY);
-    assert!(take(4800, || harp.run()).iter().all(|v| v.is_finite()));
-    harp.octave = 0.5;
-    harp.note_on(60.0, 1.0);
-    let after = take(4800, || harp.run());
-    assert!(after.iter().all(|v| v.is_finite()) && rms(&after) > 1e-3);
 }
 
-#[test]
-fn a_choked_harpsichord_stops_without_its_jacks_knock() {
-    let mut harp = Harpsichord::new(RATE, 5);
-    harp.note_on(88.0, 0.8);
-    let held = take(24_000, || harp.run());
-    harp.choke();
-    let tail = take(4800, || harp.run());
-    let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    // Nothing louder than the note was, and quiet within 50 ms.
-    assert!(peak(&tail) <= peak(&held[21_600..]));
-    assert!(peak(&tail[2400..]) < 0.05 * peak(&held[21_600..]));
-    assert!(
-        take(RATE as usize, || harp.run())
-            .iter()
-            .all(|v| v.abs() < 1e-3)
-    );
-}
