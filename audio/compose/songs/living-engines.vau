@@ -16,13 +16,15 @@
                    '(l (bass (loop (roots (low (low (low way))))))) '(l (keys (loop (arp 1 way))))))
   '(section ,long ,(pick 'quiet 'still) ,(about 0.41) (over way) ,@below-it (,singer (loop (free theme))) ,@leaving))
 ; How it is left, on one line: the tune going away alone, all cut dead, or the
-; quiet scene said once more and everybody leaving it.
-(op a-parting ('cut-dead) here
+; quiet scene said once more, by the other of its two singers, and everybody
+; leaving it.
+(op a-parting (singer 'cut-dead) here
+  (let passing-on '(given-to ,singer ,(if (is singer 'lead) 'upper 'lead)))
   (pick
     '(l (section 8 close ,(about 0.24) (over way) (lead (leave 4 (loop (far (free theme)))))))
     '(l (section 4 close ,(about 0.72) (over way) ,cut-dead (breath 3)))
-    '(l (rewrite air (as-a close) (cooler ,(pick 0.07 0.09 0.12 0.16)) let-go) air)
-    '(l (rewrite air (as-a close) (cooler ,(pick 0.06 0.08 0.11 0.14)) let-go) air)))
+    '(l (rewrite air (as-a close) (cooler ,(pick 0.07 0.09 0.12 0.16)) ,passing-on let-go) air)
+    '(l (rewrite air (as-a close) (cooler ,(pick 0.06 0.08 0.11 0.14)) ,passing-on let-go) air)))
 ; Two steps of the tune, to be taken again and again: one bar of it, and what
 ; is said first or all of it. By one: no chord is left standing under it.
 (op a-side-step () here
@@ -98,7 +100,7 @@
       ,@(maybe (rewrite stomp full-timed))
       (rewrite pit the-finale (left-by at) ,@(pick '(l) '(l longer)) (joined-by (lead (loop (free theme)))) (joined-by (upper (loop (free shadow)))))
       pit
-      ,@(a-parting (guitars (loop riff))))))
+      ,@(a-parting singer (guitars (loop riff))))))
 ; ---- Engine ----
 ; What is done to a bar of the break, and to no other but the one before.
 (op a-swap () here (pick '(traded 2 3) '(traded 2 4) '(traded 3 4) '(traded 1 2)))
@@ -173,4 +175,4 @@
       (rewrite shadow (against way))
       (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))))
       rush
-      ,@(a-parting (break (loop cuts))))))
+      ,@(a-parting singer (break (loop cuts))))))
