@@ -7,7 +7,10 @@
 //! --laws --seed 1,2,4`, run 50480405913).
 
 use super::*;
-use crate::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, one_slip, player};
+use crate::Restore as _;
+use crate::cello::{
+    Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, Turns, one_slip, player,
+};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -649,5 +652,40 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
             assert!(small.hz(s) > big.hz(s), "{names:?} string {s}");
             assert!(small.z(s) < big.z(s), "{names:?} string {s}");
         }
+    }
+}
+
+/// A piece begun again (a seek to its start, the same song played twice) is
+/// the piece: a player put back as it was made plays what it played at first,
+/// sample for sample, with everything a player turns moving all through it,
+/// from wherever it was stopped.
+#[test]
+fn a_player_put_back_plays_the_piece_as_at_first() {
+    let line = |a: f32, b: f32| vec![(0.0, a), (0.2, b), (0.5, a), (0.8, b)];
+    let turns = Turns {
+        force: line(0.6, 1.8),
+        place: line(-0.5, 0.5),
+        vibrato: line(0.0, 3.0),
+    };
+    let asks = [50.0, 54.0, 57.0].map(|pitch| Ask {
+        vibrato: 1.0,
+        ..Ask::new(0.02 + 0.3 * f64::from(pitch - 50.0) / 3.5, 0.3, pitch)
+    });
+    let of = &Size::CELLO;
+    let (made, _) = Cellist::rehearsed_turned(of, R, 1, &asks, 0, &turns);
+    let frames = (0.8 * R) as usize;
+    let first = {
+        let mut player = made.clone();
+        take(frames, || player.run()[0])
+    };
+    for stopped in [0.1, 0.45, 0.9] {
+        let mut player = made.clone();
+        for _ in 0..(stopped * R) as usize {
+            player.run();
+        }
+        player.restore(&made);
+        let again = take(frames, || player.run()[0]);
+        let parts = first.iter().zip(&again).position(|(a, b)| a != b);
+        assert_eq!(parts, None, "stopped at {stopped} s, it differs from sample");
     }
 }
