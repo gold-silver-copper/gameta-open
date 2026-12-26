@@ -28,7 +28,7 @@
   (let d (raggacore-home))
   ; (No bar comes twice running.)
   (pick '(seq ,a ,b ,lower ,b ,a ,b ,c ,d) '(seq ,a ,b ,a ,d ,a ,b ,c ,d) '(seq ,a ,b ,lower ,d ,a ,b ,c ,d)
-        '(seq ,b ,a ,b ,lower ,b ,a ,c ,d) '(seq ,a ,lower ,b ,d ,a ,lower ,c ,d) '(seq ,b ,lower ,b ,a ,b ,lower ,c ,d)))
+        '(seq ,b ,a ,b ,lower ,b ,a ,c ,d) '(seq ,a ,lower ,b ,d ,b ,a ,c ,d) '(seq ,b ,lower ,d ,a ,b ,lower ,c ,d)))
 ; A version: a bar of the toast gone, or cut down to its first word.
 (op unsaid (m) here '(tune (- 4)))
 (op first-word (m) here
@@ -52,7 +52,9 @@
   '(seq ,@(each k 8 (horns-in (written-out (nth said (+ 1 (mod (- k 1) (count said)))) here) (nth chords-there k) figure))))
 (op horns-in (bar chord figure) here
   (let long-one (long-note bar 1 1))
-  (if (note-rests (nth bar long-one)) '(tune (- 4)) (horns-about bar (eval (called (nth bar long-one)) here) chord figure)))
+  ; (A bar with nobody in it is theirs.)
+  (if (note-rests (nth bar long-one)) (horns-alone (in-chord 5 chord) chord figure) (horns-about bar (eval (called (nth bar long-one)) here) chord figure)))
+(op horns-alone (up chord figure) here '(tune ,@(stabs-of up (in-chord (- up 1) chord) 4 figure)))
 (op horns-about (bar about chord figure) here
   (let up (in-chord (+ about (if (< 4 about) -2 2)) chord))
   (item-by-item (vau (n k all) there

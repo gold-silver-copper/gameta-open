@@ -36,10 +36,14 @@ fn heard() -> Vec<Heard> {
 }
 
 fn edited(from: u64) -> Vec<Heard> {
+    some_edited(from, MANY)
+}
+
+fn some_edited(from: u64, many: usize) -> Vec<Heard> {
     let own = (from..).filter(|n| {
         crate::vau::style("breakcore", *n).is_some_and(|is| EDITED.contains(&is.as_str()))
     });
-    heard_of(own.take(MANY))
+    heard_of(own.take(many))
 }
 
 fn heard_of(songs: impl Iterator<Item = u64>) -> Vec<Heard> {
@@ -358,7 +362,7 @@ fn a_flight_of_stairs_is_not_cut_over() {
 #[test]
 fn one_flight_is_said_plainly_and_comes_back() {
     let (mut about, mut ways, mut wrong) = (0, BTreeMap::new(), Vec::new());
-    for h in edited(FLOWN) {
+    for h in some_edited(FLOWN, 2 * MANY) {
         let bar = h.song.meter.to_f64();
         let ends = |which: &str| -> Option<f64> {
             let open = format!("(flown {which} ");
@@ -481,8 +485,9 @@ fn one_flight_is_said_plainly_and_comes_back() {
             }
         }
     }
-    println!("{about} of {MANY} songs, {ways:?}");
-    assert!(about >= 10 && ways.len() == 3, "{about} {ways:?}");
+    println!("{about} of {} songs, {ways:?}", 2 * MANY);
+    // (Of three ways dealt to so few songs one may be missing: twice as many are asked.)
+    assert!(about >= 20 && ways.len() == 3, "{about} {ways:?}");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
