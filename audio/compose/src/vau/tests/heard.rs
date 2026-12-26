@@ -804,3 +804,28 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+/// Scratch: what this law takes for the tune, and where it is.
+pub fn debug_tune(h: &Heard, name: &str) {
+    let tune = tune_of(h);
+    let [first, says, of] = says_its_tune(h);
+    let each: Vec<String> = (h.scenes.iter())
+        .map(|s| {
+            let on = h
+                .sung(s)
+                .iter()
+                .map(|(w, l)| {
+                    let t = tune.as_ref().map_or(0.0, |t| moved_likeness(h, &t.1, l));
+                    format!("{w}{t:.1}")
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("{}{}[{on}]", &s.role[..1], s.bars)
+        })
+        .collect();
+    println!(
+        "TUNE {name} {first} {says} of {of}: {} {}",
+        tune.map_or(String::new(), |t| t.0),
+        each.join(" ")
+    );
+}

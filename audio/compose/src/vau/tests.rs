@@ -4052,3 +4052,21 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+#[test]
+fn scratch_what_dark_says() {
+    for n in 0..40 {
+        let p = piece("breakcore", n).unwrap();
+        let is = crate::vau::style("breakcore", n).unwrap();
+        let of = scenes(&p.page);
+        let e = of.last().unwrap();
+        let who: Vec<String> = (e.lines.iter())
+            .map(|x| x.to_string().chars().take(24).collect())
+            .collect();
+        println!("END {n} {is} {:.2} {} {who:?}", e.heat, who.len());
+        if is == "dark" {
+            heard::debug_tune(&Heard::read(p.page.clone()), &format!("breakcore {n}"));
+        }
+    }
+    panic!("scratch: read what is above");
+}
