@@ -397,14 +397,19 @@ fn no_cut_of_the_break_buzzes() {
 #[test]
 fn no_edit_writes_what_was_there() {
     let (mut idle, mut edits) = (Vec::new(), 0);
-    for n in 84_000..84_040 {
-        let p = super::super::styled("breakcore", "mashcore", n).unwrap();
+    let mashcore = (84_000..84_040).map(|n| ("mashcore", n));
+    for (world, n) in mashcore.chain((93_800..93_840).map(|n| ("metal", n))) {
+        let p = super::super::styled("breakcore", world, n).unwrap();
+        // (Three times: away, home again, and let go of. A tune that has been
+        // nowhere cannot come home.)
+        let tunes = p.versions.iter().filter(|v| v.phrase == "theme").count();
+        assert!(tunes >= 3, "{world} {n}: the tune goes nowhere");
         let mut now: std::collections::BTreeMap<&str, String> = Default::default();
         for v in &p.versions {
             edits += 1;
             let text = read("version", &v.text).unwrap().remove(0).to_string();
             if now.insert(&v.phrase, text.clone()) == Some(text) {
-                idle.push(format!("{n} bar {}: {}", v.from, v.said));
+                idle.push(format!("{world} {n} bar {}: {}", v.from, v.said));
             }
         }
     }
