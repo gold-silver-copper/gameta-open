@@ -99,31 +99,32 @@
         (doing (at 4 (rewrite break (cut-half 4 ,how))) (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
 ; A blast: every cell full for four bars, and the riff slammed back in.
-(op metal-blast (hot how turn away) here
-  '(s (rewrite scene as-written (so 8 full ,(metal-hot hot)) (given (held (loop (low way))))
+(op metal-blast (hot how turn away longs) here
+  '(s (rewrite scene as-written (so 8 full ,(metal-hot hot)) (given (held (loop holding)))
         (doing (rewrite picking tremolo) (at 2 (rewrite break (cut-half 2 ,how))) (at 5 (rewrite picking (as-before 1)))))
       scene
       ,@(if away '(e ,(metal-elsewhere) ,(metal-chords turn)) '(e))
-      (rewrite scene ,@(pick '(l) '(l longer)) (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
+      (rewrite scene ,@longs (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
       scene))
 ; The breakdown, and the riff grown back: by the same road, `as-before`.
 (op metal-breakdown () here
   '(s (rewrite scene as-written (so 16 full ,(metal-hot 0.88)) (given (drums (loop falling)))
         (doing (rewrite picking thinner) (every 4 (rewrite picking thinner))))
       scene
-      (rewrite scene as-written (so 8 rise ,(metal-hot 0.63)) (but twin) (given (drums (loop falling)) (held (build 4 (loop (low way)))))
+      (rewrite scene as-written (so 8 rise ,(metal-hot 0.63)) (but twin) (given (drums (loop falling)) (held (build 4 (loop holding))))
         (doing (rewrite picking (as-before 1)) (at 3 (rewrite picking (as-before 3))) (at 5 (rewrite picking (as-before 5))) (at 7 (rewrite picking (as-before 7)))))
       scene))
-; Breath: a chug and nothing, brass to answer it, and the tune far off.
-(op metal-breath () here
-  '(s (rewrite scene as-written (so 8 still ,(metal-hot 0.37)) (but drums bass)
-        (given (guitars (loop chug)) (twin (loop chug)) (held (loop answer)) (lead (enters 5 (far (loop (free theme)))))))
+; Breath: a chug and nothing, brass to answer it; and the tune far off, if there
+; is time.
+(op metal-breath (long) here
+  '(s (rewrite scene as-written (so ,long still ,(metal-hot 0.37)) (but drums bass)
+        (given (guitars (loop chug)) (twin (loop chug)) (held (loop answer)) ,@(if (= long 8) '(l (lead (enters 5 (far (loop (free theme)))))) '(l))))
       scene))
 ; Air: the guitars let ring, brass between them, the tune's bones.
 (op metal-air (long turn) here
   '(s (rewrite theme bare) ,(metal-chords turn)
       (rewrite scene as-written (so ,long still ,(metal-hot 0.33)) (but drums)
-        (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (held (loop (low way))) (lead (loop (free theme)))))
+        (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (held (loop holding)) (lead (loop (free theme)))))
       scene))
 ; Two leads, a third apart, a long way from home.
 (op metal-solo (turn) here
@@ -134,8 +135,8 @@
 ; Home, in one of three ways: twice, the second lead with it the second time;
 ; in one long go, both leads from the start; or slammed down to half the pace.
 (op metal-finale (turn) here
-  (let two-leads '(given (lead (loop (free theme))) (held (loop (low way))) (second (loop (with (shift 2) (free theme))))))
-  (let one-lead '(given (lead (loop (free theme))) (held (loop (low way)))))
+  (let two-leads '(given (lead (loop (free theme))) (held (loop holding)) (second (loop (with (shift 2) (free theme))))))
+  (let one-lead '(given (lead (loop (free theme))) (held (loop holding))))
   (let riff-home '(at 3 (rewrite picking (back-to first-picking))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       ,@(pick
@@ -167,16 +168,16 @@
   (let turn (pick 0 1 2))
   (let short (if (= meter 7/8) 8 4))
   (let first (pick 0 1 2 3 4))
-  (let climb-up '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene))
+  (let climb-up '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop holding))))) scene))
   (let climbs (pick '(s) climb-up))
   ; Two breaths a song, one of each kind, whichever is first.
   (let ringing (metal-air (pick short 8) turn))
-  (let chugging (metal-breath))
+  (let chugging (metal-breath (pick short 8)))
   (let first-one (pick 0 1))
   (let still-one (if first-one ringing chugging))
   (let still-two (if first-one chugging ringing))
-  (let blast (vau (away) there (metal-blast 0.83 (metal-how first 2) turn away)))
-  (let blast-two (metal-blast 0.86 (metal-how first 4) turn 1))
+  (let blast (vau (away) there (metal-blast 0.83 (metal-how first 2) turn away (pick '(l) '(l longer)))))
+  (let blast-two (metal-blast 0.86 (metal-how first 4) turn 1 '(l)))
   (let verse (metal-verse 1 8 turn (metal-how first 1)))
   (let verse-two (metal-verse 2 8 turn (metal-how first 3)))
   ; What the left hand plays.
@@ -196,6 +197,7 @@
     '(s ,@verse ,@(metal-breakdown) ,@still-one ,@(blast 1) ,@still-two)
     '(s ,@climbs ,@(blast 0) ,@still-one ,@(metal-breakdown) ,@still-two ,@blast-two ,@(metal-solo turn))))
   (let begins (metal-opening opens))
+  (let setting (scene-setting bpm meter (between 50 54)))
   '(page
     (use "scene")
     (use "editor")
@@ -216,8 +218,10 @@
     (phrase riff-below (pulse (struck kick (their drums)) (loop (roots (low (low (low way)))))))
     ,@(if (names-it begins 'riff-alone) '(p (phrase riff-alone (build 4 (pulse picking (fifths (low (low way))))))) '(p))
     (phrase rung (pulse "X---------------" (fifths (low (low way)))))
+    ; (A trombone has the root and the fifth: the rest is too high for it.)
+    (phrase holding ,(if (names-it setting 'trombone) '(fifths (low way)) '(low way)))
     (phrase chug (pulse ,(pick "x.xx............" "xx.x............" "x..x..x.........") (fifths (low (low way)))))
-    (phrase answer (pulse ,(pick "....X-----------" "........X-------") (low way)))
+    (phrase answer (pulse ,(pick "....X-----------" "........X-------") holding))
     (phrase first-break (spliced (reel ,bpm 0.15 (drums groove))))
     (phrase break first-break)
     ,@(if (names-it middle 'climb) '(p (phrase climb (closing ,(if (= short 8) '(laps 1 1 1/2 1/2 1/4 1/4 1/8) '(laps 1 1/2 1/4)) break))) '(p))
@@ -226,7 +230,7 @@
     ; The one scene of this song.
     (phrase scene (section 8 quiet 0.6 (over way) (drums (loop break)) (guitars (loop riff)) (twin (loop riff)) (bass (loop riff-below))))
     (song ,(a-name)
-      ,@(scene-setting bpm meter (between 50 54))
+      ,@setting
       ,@begins
       ,@middle
       ,@(metal-finale turn)
