@@ -218,6 +218,7 @@
   '(chords ,@(chd-through sung turn by-bars) ,@(if (< (count sung) 8) (chd-through sung (+ turn 1) by-bars) '(c))))
 (op chd-through (sung turn by-bars) here
   (item-by-item (vau (b k all) there
+    ; (A note alone lasts a beat, as a shorter bar writes it.)
     (let bar (written-out b there))
     (chd-under (chd-first bar) (chd-long bar 2 (note-beats (nth bar 1))) (= k 1) (= k all) (+ turn k) by-bars)) sung))
 (op chd-first (bar) here (if (+ (note-rests (nth bar 1)) (< (note-beats (nth bar 1)) 1)) 99 (eval (called (nth bar 1)) here)))
