@@ -793,7 +793,7 @@ const DEEPEST: f32 = 0.25;
 /// The wind in the chest and its trunks, heard while keys are down (against a
 /// pipe), and where its top falls away (Hz); a key's action as it goes down and
 /// comes up, and how fast that dies (s).
-const BREATH: (f32, f32) = (0.012, 900.0);
+const BREATH: (f32, f32) = (0.008, 900.0);
 const ACTION: (f32, f32) = (0.10, 0.005);
 /// Seconds a stop takes to come on or go.
 const SLIDES: f32 = 0.03;
@@ -855,7 +855,12 @@ pub struct Organ {
 /// (seven samples down and back; a stopped pipe is half as long for
 /// its note, so a quarter of its period).
 pub(crate) fn pitch(hz: f32, kind: Kind, rate: f32) -> f32 {
-    let shortest = if kind == Kind::Stopped { 14.0 } else { 7.0 };
+    // (A reed's tongue and its two tubes need more of them to be in tune.)
+    let shortest = match kind {
+        Kind::Stopped => 14.0,
+        Kind::Open => 7.0,
+        Kind::Reed => 18.0,
+    };
     let top = TOP.min(rate / shortest);
     let mut hz = hz;
     while hz > top {
@@ -1051,8 +1056,8 @@ impl Organ {
             && self.rocking == 0
             && self.rocked < 1e-4
             && self.boxed.abs() < 1e-5
-            && self.blows.0 < 1e-5
-            && self.acted.0 < 1e-5
+            && self.blows.0 < 1e-4
+            && self.acted.0 < 1e-4
     }
 
     pub fn registration(&self) -> &Registration {
@@ -1479,7 +1484,8 @@ impl Organ {
         // The wind in the trunks while a key is down, and the action.
         let white = self.hiss.sample();
         let blows = if keys { BREATH.0 * self.loft.air } else { 0.0 };
-        self.blows.0 += (blows - self.blows.0) / (EASES * rate);
+        let ease = if keys { EASES } else { 0.03 };
+        self.blows.0 += (blows - self.blows.0) / (ease * rate);
         self.acted.1 += 0.05 * (self.acted.0 - self.acted.1);
         self.acted.0 *= self.acts;
         let noise = white * (self.blows.0 + self.acted.1);
