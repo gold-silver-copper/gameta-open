@@ -10,6 +10,8 @@ use std::rc::Rc;
 
 /// A quiet scene, a loud one that rewrites its tune on the way, and the quiet
 /// one again, with these lines between them.
+// (Its pad moves as it is written: hands go on otherwise for a while where a
+// bass comes in early, and what is asked here is what the seam does.)
 fn page(first: &str, second: &str) -> String {
     format!(
         "(use \"rewriting\") (use \"forms\") (use \"seams\")
@@ -19,7 +21,7 @@ fn page(first: &str, second: &str) -> String {
 (phrase low-line (pulse \"X-----X---------\" (roots (low (low way)))))
 (phrase calm (section 4 quiet 0.4 (over way) (held (loop (low way)))))
 (phrase drop (section 8 full 0.9 (over way) (drums (loop beat)) (bass (loop low-line)) (lead (loop (free theme))) (at 5 (rewrite theme (moved 1)))))
-(song t (bpm 120) (key d minor) (players (drums kit) (bass bassgtr) (lead viola) (held pad))
+(song t (bpm 120) (key d minor) (players (drums kit) (bass bassgtr) (lead viola) (held pad (hands block)))
   calm
 {first}
  drop
@@ -321,7 +323,9 @@ fn what_is_turned_in_a_seam_is_turned() {
   (leading-in 1 (lead (tune (1 1 (vibrato 2)))))
   (section 1 full (lead (hold 3))))";
     let s = song("t", text, shelf).unwrap();
-    let turns: Vec<_> = (s.music.events.iter())
+    // (What a note says of itself is in the note.)
+    let notes = s.music.events.iter().flat_map(crate::vau::turned::own);
+    let turns: Vec<_> = (s.music.events.iter().cloned().chain(notes))
         .filter_map(|e| match &e.what {
             What::Turn { word, to, .. } => {
                 Some((word.to_string(), e.at.to_f64(), e.len.to_f64(), *to))
