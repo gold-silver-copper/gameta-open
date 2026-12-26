@@ -78,6 +78,7 @@ use crate::tube::{self, C};
 /// sounds at once.
 pub const PLAYERS: usize = tube::PLAYERS;
 use std::f32::consts::{PI, TAU};
+use std::sync::{Arc, Mutex};
 
 /// The density of air (kg/m^3).
 const RHO: f32 = 1.2;
@@ -89,6 +90,8 @@ const HISS: f32 = 0.13;
 /// How far the breath and the lips drift, as shares of the breath and of
 /// the lips' frequency, and how many times a second.
 const DRIFT: [(f32, f32); 2] = [(0.03, 2.0), (0.004, 3.0)];
+/// Every so many samples the drift is worked out.
+const SLOW: u64 = 32;
 /// How many times a second a rolled tongue breaks the breath, and a
 /// growling throat (which is rougher the less even it is).
 const ROLLED: f32 = 26.0;
@@ -744,10 +747,104 @@ crate::restore_fields!(Out {
     long
 });
 
+/// The ways out of one bell: worked out once for its shape and rate and never
+/// changed, so whoever has such a bell has the same ones.
+#[derive(Clone)]
+struct Ways(Arc<Vec<Out>>);
+
+impl crate::Restore for Ways {
+    fn restore(&mut self, made: &Ways) {
+        if !Arc::ptr_eq(&self.0, &made.0) {
+            self.0 = Arc::clone(&made.0);
+        }
+    }
+}
+
+impl std::ops::Deref for Ways {
+    type Target = [Out];
+    fn deref(&self) -> &[Out] {
+        &self.0
+    }
+}
+
+/// What a bell's ways are worked out from.
+type Shape = ([u32; 6], bool);
+/// The bells last worked out, and how many are kept.
+static BELLS: Mutex<Vec<(Shape, Ways)>> = Mutex::new(Vec::new());
+const KEPT: usize = 8;
+
+/// The ways out of `patch`'s bell at `rate`, for sines up to `top` Hz.
+fn ways(rate: f32, patch: &Patch, top: f32) -> Ways {
+    let shape = [rate, top, patch.bore, patch.bell, patch.flare, patch.shape].map(f32::to_bits);
+    let shape = (shape, patch.hand_in);
+    let kept = || BELLS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, ways)) = kept().iter().find(|(s, _)| *s == shape) {
+        return ways.clone();
+    }
+    let made = Ways(Arc::new(work_out(rate, patch, top)));
+    let mut kept = kept();
+    if kept.len() >= KEPT {
+        kept.remove(0);
+    }
+    kept.push((shape, made.clone()));
+    made
+}
+
+/// Each way out of `patch`'s bell.
+fn work_out(rate: f32, patch: &Patch, top: f32) -> Vec<Out> {
+    let taps = taps(rate, patch);
+    let short = ((3.0 * patch.flare / C + 0.004) * rate) as usize + 32;
+    let (_, open) = bell(rate, &Way::new(*patch, Mute::Open, 0.0), taps);
+    (0..WAYS)
+        .map(|k| {
+            let (mute, hand) = match k.checked_sub(HANDS) {
+                None => (Mute::Open, k as f32 / (HANDS - 1) as f32),
+                Some(k) => (
+                    MUTES.get(k / 2).copied().unwrap_or_default(),
+                    (k % 2) as f32,
+                ),
+            };
+            // (An open bell is soon done; what is shut rings longer.)
+            let long = match mute == Mute::Open && hand < 0.3 {
+                true => short.min(taps),
+                false => taps,
+            };
+            let (mut back, mut gone) = bell(rate, &Way::new(*patch, mute, hand), long);
+            back.resize(taps, 0.0);
+            gone.resize(taps, 0.0);
+            let through = match mute {
+                Mute::Open => 0.0,
+                Mute::Straight | Mute::Cup => WALLS.0,
+                Mute::Harmon => WALLS.1,
+            };
+            for (gone, open) in gone.iter_mut().zip(&open) {
+                *gone += through * open;
+            }
+            let sines = of_sines(rate, &back, &gone, top);
+            let lets = lets_of(rate, &gone);
+            back.reverse();
+            gone.reverse();
+            Out {
+                back,
+                gone,
+                sines,
+                lets,
+                long,
+            }
+        })
+        .collect()
+}
+
+/// How many taps a bell's response is at the most: as long as a mute's hollow
+/// body rings, or all but.
+fn taps(rate: f32, patch: &Patch) -> usize {
+    ((4.0 * patch.flare / C + 0.008) * rate) as usize + 64
+}
+
 /// The bell as it is now: a mix of ways, and the mix it is moving to.
 #[derive(Clone)]
 struct Bell {
-    ways: Vec<Out>,
+    ways: Ways,
     /// What it sends back and lets out now, and by the end of this move.
     now: [Vec<f32>; 2],
     to: [Vec<f32>; 2],
@@ -806,48 +903,8 @@ fn mixed(own: f32, [hand, mutes @ ..]: [f32; 4]) -> [f32; WAYS] {
 
 impl Bell {
     fn new(rate: f32, patch: &Patch, top: f32) -> Bell {
-        // (As long as a mute's hollow body rings, or all but.)
-        let taps = ((4.0 * patch.flare / C + 0.008) * rate) as usize + 64;
-        let short = ((3.0 * patch.flare / C + 0.004) * rate) as usize + 32;
-        let (_, open) = bell(rate, &Way::new(*patch, Mute::Open, 0.0), taps);
-        let ways: Vec<Out> = (0..WAYS)
-            .map(|k| {
-                let (mute, hand) = match k.checked_sub(HANDS) {
-                    None => (Mute::Open, k as f32 / (HANDS - 1) as f32),
-                    Some(k) => (
-                        MUTES.get(k / 2).copied().unwrap_or_default(),
-                        (k % 2) as f32,
-                    ),
-                };
-                // (An open bell is soon done; what is shut rings longer.)
-                let long = match mute == Mute::Open && hand < 0.3 {
-                    true => short.min(taps),
-                    false => taps,
-                };
-                let (mut back, mut gone) = bell(rate, &Way::new(*patch, mute, hand), long);
-                back.resize(taps, 0.0);
-                gone.resize(taps, 0.0);
-                let through = match mute {
-                    Mute::Open => 0.0,
-                    Mute::Straight | Mute::Cup => WALLS.0,
-                    Mute::Harmon => WALLS.1,
-                };
-                for (gone, open) in gone.iter_mut().zip(&open) {
-                    *gone += through * open;
-                }
-                let sines = of_sines(rate, &back, &gone, top);
-                let lets = lets_of(rate, &gone);
-                back.reverse();
-                gone.reverse();
-                Out {
-                    back,
-                    gone,
-                    sines,
-                    lets,
-                    long,
-                }
-            })
-            .collect();
+        let taps = taps(rate, patch);
+        let ways = ways(rate, patch, top);
         let count = ways.first().map_or(0, |w| w.sines.len());
         let mut bell = Bell {
             ways,
@@ -1365,7 +1422,10 @@ impl Player {
         // widens too, the more so high and soft.)
         let apart = self.apart.max(1e-6);
         let parted = (self.x.max(0.0) / apart).min(20.0);
-        let open = self.width * apart * parted.powf(self.grows) * (2.0 / RHO).sqrt() * hiss;
+        let open = match parted > 0.0 {
+            true => self.width * apart * parted.powf(self.grows) * (2.0 / RHO).sqrt() * hiss,
+            false => 0.0,
+        };
         let across = self.voiced(horn) - still;
         let (a2, drop) = (open * open, across.abs());
         let through = 0.5 * ((a2 * a2 * each * each + 4.0 * a2 * drop).sqrt() - a2 * each);
@@ -1439,10 +1499,13 @@ impl Player {
         } else {
             self.round = self.tube.round;
         }
-        for (drift, (_, hz)) in self.drift.iter_mut().zip(DRIFT) {
-            // (Of the size of one at any rate.)
-            let slow = TAU * hz * horn.dt;
-            *drift += (6.0 * slow).sqrt() * self.noise.sample() - slow * *drift;
+        // (They move a few times a second: worked out every so many samples.)
+        if self.t.is_multiple_of(SLOW) {
+            for (drift, (_, hz)) in self.drift.iter_mut().zip(DRIFT) {
+                // (Of the size of one at any rate.)
+                let slow = TAU * hz * horn.dt * SLOW as f32;
+                *drift += (6.0 * slow).sqrt() * self.noise.sample() - slow * *drift;
+            }
         }
         let [wavers, slips] = self.drift.map(|d| d * horn.turns.unsteady);
         let far = 0.5 * self.round;
