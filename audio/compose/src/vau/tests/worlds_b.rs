@@ -784,3 +784,32 @@ fn worlds_b_report() {
     }
     panic!("{}", out.join("\n"));
 }
+
+/// What lolicore is loved for: in every song some drop has the jingle at
+/// twice its pace.
+#[test]
+fn every_lolicore_doubles_its_pace_in_a_drop() {
+    let mut never = Vec::new();
+    for n in 93040..93120 {
+        let p = crate::vau::styled("breakcore", "lolicore", n).unwrap();
+        // (Notes of the lead in a bar, scene by scene.)
+        let scenes: Vec<(bool, f64)> = (p.score.chart.sections.iter())
+            .map(|s| {
+                let (from, to) = (s.span.from().to_f64(), s.span.to().to_f64());
+                let sung = (p.beats.iter())
+                    .filter(|b| b.who == "lead" && from <= b.at && b.at < to)
+                    .count();
+                (s.name.starts_with("full"), sung as f64 / (to - from))
+            })
+            .collect();
+        let plain = scenes.iter().map(|s| s.1).find(|r| *r > 0.0);
+        let plain = plain.unwrap_or(f64::MAX);
+        if !scenes
+            .iter()
+            .any(|(full, rate)| *full && *rate > 1.6 * plain)
+        {
+            never.push(n);
+        }
+    }
+    assert!(never.is_empty(), "never twice as fast: {never:?}");
+}
