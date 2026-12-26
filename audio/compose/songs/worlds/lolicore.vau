@@ -76,7 +76,7 @@
   (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
   (if (* (is kind 'switch) (+ (is how 'lands) (is how 'at-once))) '(e (rewrite theme ,(lolicore-varied (between 1 3))) ,new-chords (at 5 (rewrite jumps (anew turned-round fuller emptier))))
   (if (+ (is how 'lands) (is how 'at-once)) '(e (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(lolicore-how first (* 2 d)))) (at 5 (rewrite jumps (anew fuller turned-round emptier))))
-  (if (is how 'leaves) '(e (rewrite hurried (back-to theme) (anew diminished (both diminished (in-bar 3 mirrored)) (both diminished (in-bar 2 mirrored)) (both diminished (in-bar 5 mirrored)))) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(lolicore-how first (+ 1 (* 2 d)))))) (at ,(if odd 7 8) (rewrite break (let-in rush ,(if odd 7 8)))))
+  (if (is how 'leaves) '(e (rewrite hurried (back-to theme) (anew diminished (both diminished (in-bar 3 mirrored)) (both diminished (in-bar 2 mirrored)) (both diminished (in-bar 5 mirrored)))) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(lolicore-how first (+ 1 (* 2 d)))))) (at 7 (rewrite break (let-in rush 7))))
   (if (is kind 'bridge) '(e (rewrite theme ,(lolicore-journey)) ,new-chords)
   (if (is how 'bones) '(e (rewrite theme bare))
   (if (is how 'against) '(e (rewrite theme (back-to motif)) ,home-chords ,@(if (= cast 1) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 4 3) (rewrite break (stairs-at ,(if odd 4 3) staircase))))
