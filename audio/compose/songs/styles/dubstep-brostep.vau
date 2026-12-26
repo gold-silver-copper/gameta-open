@@ -103,21 +103,31 @@
                           ,@(pick '(l 4 4 2 1) '(l 3 3 1 2) '(l 8 4 2 1) '(l 2 1 4 4) '(l 1/2 1/2 4 2) '(l 6 2 4 1))))
 
 ; ---- How one scene leads to the next: a question and its answer ----
-; Before a drop the band is silent for a bar, or half of one, and of the two the
-; one who will not begin asks, by itself; or the tune comes to its first note; or
-; there is a hole. Before the last drop there is a beat of nothing after the
-; question. A drop is left in four ways, and seldom in the same twice: its last
-; word steps over to the coming chord and runs down there; a blow rings; a breath;
-; or the tune is there first, alone.
+; Before a drop the band is silent for a bar, and of the two the one who will not
+; begin asks, by itself; or the tune comes to its first note; or there is a hole.
+; Before the last drop there is a beat of nothing after the question. A drop is
+; left in four ways, and seldom in the same twice: its last word steps over to
+; the coming chord and runs down there; a blow rings; a breath; or the tune is
+; there first, alone. (The end has three of its own.)
 (op brostep-seams (from to i at-last) here
   (if (is to 'drop)
     (if (is from 'drop)
       (if at-last '(some (w (asks 4 growl wub) (stop-short 1)) (w (closing-in 4 drums) (stop-short 1)))
-        '(some (w (asks 2 growl wub)) (w (closing-in 2 drums)) (w (stop-short 1/2)) (w (closing-in 1 drums))))
-    (if (is from 'climb) '(some (w (asks 4 growl wub)) (w (leads-in 2 lead)) (w (stop-short 2 wind)) (w (asks 2 growl wub)))
+        '(some (w (asks 4 growl wub)) (w (closing-in 2 drums)) (w (stop-short 1/2)) (w (closing-in 1 drums))))
+    (if (is from 'climb) '(some (w (asks 4 growl wub)) (w (leads-in 2 lead)) (w (stop-short 2 wind)))
       (if at-last '(some (w (stop-short 4)) (w (stop-short 3))) '(some (w (stop-short 2)) (w (stop-short 3))))))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 2 drums)) (w (stays-on 4 held keys)) (w (swells 4 drums)) (w (hinge 2 lead) (already 1 sub)))
-    '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (stop-short 2)) (w (leads-in 4 lead)) ,@(if (is to 'leaving) '(l (w (stop-short 1)) (w (lands 4 drums sub)) (w (leads-in 2 lead))) '(l))))))
+  (if (is to 'leaving) '(some (w (stop-short 1)) (w (lands 4 drums sub)) (w (leads-in 2 lead)))
+    '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (stop-short 2)) (w (leads-in 4 lead)))))))
+; (Where one of the two is left there is nobody to ask it anything: the hands
+; close in, or after a build, that is theirs already, there is a hole.)
+(op two-or-none (page) here
+  (item-by-item (vau (l k all) there
+      (if (= k (count page)) (item-by-item (vau (x i of) there (alone-no-more x)) l) l)) page))
+(op alone-no-more (x) here
+  (if (if (count x) (is (called x) 'seam) 0)
+    (item-by-item (vau (w k all) there
+      (if (+ (is w '(asks 4 growl)) (is w '(asks 4 wub))) (if (is (nth x 1) 'climb) '(stop-short 3) '(closing-in 4 drums)) w)) x) x))
 
 (op whole-song () here
   (let the-sway (a-sway))
@@ -189,7 +199,7 @@
     '(l ,(a-falling-in) drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 4) ,@singing drop ,@further ,short up ,@(growl-takes then-taken 3) ,@stabbed ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The tune over broken chords.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))
-  (seamed (named-scenes '(page
+  (two-or-none (seamed (named-scenes '(page
     ; brostep: what one of the two takes, the other gives up
     (use "forms")
     (use "bending")
@@ -249,4 +259,4 @@
       (rewrite drop as-written the-finale (joined-by (held (loud -8 (loop (low way))))) ,stabs (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
-    brostep-seams))
+    brostep-seams)))
