@@ -80,7 +80,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("bonang", 3.8),
     ("kenong", -0.5),
     ("kempul", 0.3),
-    ("gong", -0.3),
+    ("gong", 1.0),
     ("tam-tam", 0.5),
     ("bell", 1.6),
     ("temple bell", -2.5),

@@ -2,7 +2,7 @@
 //! sound.
 
 use super::*;
-use crate::struck::{Idiophone, Stroke, Struck};
+use crate::struck::{Idiophone, Modes, Stick, Stroke, Struck, beam};
 
 const ALL: [(&str, Idiophone); 15] = [
     ("marimba", Idiophone::MARIMBA),
@@ -86,7 +86,7 @@ fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
 /// times its note, a marimba's and a vibraphone's at 4 and 10. A bell
 /// has its hum an octave under the note, its tierce a minor third over
 /// it (a ratio between 1.18 and 1.21: neither a major third nor a
-/// second), its quint and its nominal; a bowl 2.77 and 5.17; and each
+/// second), its quint and its nominal; a bowl 2.82 and 5.26; and each
 /// of the others its own (a temple bell's second partial at 2.32, a
 /// kempul's at 2, a tam-tam's at 1.52). Each is
 /// there (within 45 dB of the note, and 10 dB over what lies beside
@@ -106,9 +106,13 @@ fn each_rings_in_its_own_modes() {
         (Idiophone::KEMPUL, 55.0, &[1.0, 2.0]),
         (Idiophone::GONG, 40.0, &[1.0, 1.98]),
         (Idiophone::TAM_TAM, 30.0, &[1.0, 1.52]),
-        (Idiophone::BELL, 60.0, &[0.5, 1.0, 1.2, 1.5, 2.0, 3.0]),
+        (
+            Idiophone::BELL,
+            60.0,
+            &[0.5, 1.0, 1.19, 1.5, 2.0, 3.0, 4.16, 5.42],
+        ),
         (Idiophone::TEMPLE_BELL, 52.0, &[1.0, 2.32]),
-        (Idiophone::BOWL, 60.0, &[1.0, 2.77, 5.17]),
+        (Idiophone::BOWL, 60.0, &[1.0, 2.82, 5.26]),
     ];
     for (body, note, ratios) in rows {
         let f = crate::hz(note);
@@ -456,7 +460,7 @@ fn a_tube_takes_the_bars_sound_and_a_motor_opens_and_shuts_it() {
 /// starts sharp and falls to its pitch; struck
 /// softly it does not: the hard stroke is 4 cents and more over the
 /// soft one at first and where it is (within 1.5) two and a half seconds on. A bowl's two lowest modes beat as far
-/// apart as they are: its level pulses at half a percent of its note.
+/// apart as they are: its level pulses at eight thousandths of its note.
 #[test]
 fn a_tam_tam_swells_a_gong_falls_to_its_pitch_and_a_bowl_beats() {
     let highs_of = |vel: f32| {
@@ -502,7 +506,7 @@ fn a_tam_tam_swells_a_gong_falls_to_its_pitch_and_a_bowl_beats() {
     let l: Vec<f32> = levels(part(&x, 0.2, 3.2)).iter().map(|v| db(*v)).collect();
     let l = level_of(&l);
     let beat = loudest(&l, 100.0, 0.4, 6.0);
-    assert_near(beat, 0.005 * f, 1.2);
+    assert_near(beat, 0.008 * f, 1.2);
 }
 
 /// One note of `body` at `rate`: it is finite and bounded, has no
@@ -773,19 +777,60 @@ fn a_music_box_tooth_rings_as_a_cantilever() {
     assert!(ring > 3.0, "the tooth rings {ring} s");
 }
 
-/// A bell struck by its clapper (a quarter of a millisecond on the bell)
-/// shimmers: of all it gives over its first second, what lies between 1
-/// and 4 kHz is 10 to 18 dB under the whole.
+/// A bell struck by its clapper shimmers: of all it gives over its first
+/// second, what lies between 1 and 4 kHz is 10 to 18 dB under the whole. (Less
+/// than on two church bells, where it is 7 and 4, their band moved to this
+/// pitch: a bell among other players is not to pierce.) A harder hammer
+/// brings it nearer; under a padded beam there is at least 15 dB less.
 #[test]
 fn a_bell_has_its_shimmer() {
-    let x = stroke(Idiophone::BELL, Stroke::Note, 69.0, 0.9, 1.0);
-    let bands =
-        crate::measure::band_power(&x, RATE, 4096, 1024, &[(1000.0, 4000.0), (20.0, 20_000.0)]);
-    let share = 10.0 * (bands[0] / bands[1]).log10();
+    let share = |body: Idiophone, hard: f32| {
+        let mut s = Struck::new(RATE, body, 7);
+        let (hz, shade) = (crate::hz(69.0), (1.0, 0.0, 0.0));
+        let stick = Stick { hard, ..Stick::OWN };
+        s.play_at(Stroke::Ring, hz, 0.9, 400_000, Some(1), shade, stick);
+        let x = take(RATE as usize, || s.run());
+        let all = [(1000.0, 4000.0), (20.0, 20_000.0)];
+        let bands = crate::measure::band_power(&x, RATE, 4096, 1024, &all);
+        10.0 * (bands[0] / bands[1]).log10()
+    };
+    let bell = share(Idiophone::BELL, 1.0);
     assert!(
-        (-18.0..=-10.0).contains(&share),
-        "1-4 kHz is {share} dB of the bell"
+        (-18.0..=-10.0).contains(&bell),
+        "1-4 kHz is {bell} dB of the bell"
     );
+    let hard = share(Idiophone::BELL, 4.0);
+    assert!(hard > bell + 3.0, "{hard} dB with a hard hammer");
+    let dark = share(Idiophone::DARK_BELL, 1.0);
+    assert!(dark < bell - 15.0, "{dark} dB under a padded beam");
+}
+
+/// A bell answers to how hard it is struck: a soft stroke is dark, its hum
+/// over its nominal; a hard one is brighter by a quarter and more, its nominal
+/// over its hum.
+#[test]
+fn a_bell_is_dark_softly_and_bright_hard() {
+    for note in [48.0, 55.0, 62.0] {
+        let read = |vel: f32| {
+            let x = stroke(Idiophone::BELL, Stroke::Note, note, vel, 1.0);
+            let (mut sum, mut all) = (0.0f64, 0.0f64);
+            crate::measure::spectra(&x, 8192, 4096, |bins| {
+                for (k, p) in bins.iter().enumerate() {
+                    sum += k as f64 * f64::from(*p);
+                    all += f64::from(*p);
+                }
+            });
+            let f = crate::hz(note);
+            let lead = partial(&x, 2.0 * f).1 - partial(&x, 0.5 * f).1;
+            (sum / all * f64::from(RATE) / 8192.0, lead)
+        };
+        let ((soft, under), (hard, over)) = (read(0.4), read(0.9));
+        println!(
+            "{note}: centre {soft:.0} then {hard:.0} Hz, nominal {under:.1} then {over:.1} dB"
+        );
+        assert!(hard > 1.25 * soft, "{note}: {soft} then {hard} Hz");
+        assert!(under < -1.0 && over > 0.0, "{note}: {under} then {over} dB");
+    }
 }
 
 /// Timpani: the head's partials over its note at 1.50, 1.98, 2.44 and 2.91
@@ -811,4 +856,240 @@ fn timpani_ring_in_their_air_loaded_modes_and_brighten_when_hard() {
     let hard = stroke(Idiophone::TIMPANI, Stroke::Note, note, 1.0, 0.25);
     let (cs, ch) = (centroid_of(&soft), centroid_of(&hard));
     assert!(ch >= 1.3 * cs, "centroid {cs} Hz soft, {ch} Hz hard");
+}
+
+/// What a player picks up and what a hand does. A harder head is brighter
+/// and a softer one duller, a heavier one louder, on everything here; the
+/// instrument's own mallet is the stroke without a word of it, to the last
+/// bit; both ends of both, and what is no number, sound and stay in bounds.
+#[test]
+fn a_mallet_is_picked_and_a_hand_is_laid() {
+    let hit = |body: Idiophone, hard: f32, weight: f32| {
+        let mut s = Struck::new(RATE, body, 7);
+        let hz = crate::hz(((body.range().0 + body.range().1) / 2.0).round());
+        let shade = (1.0, 0.0, 0.0);
+        s.play_at(
+            Stroke::Ring,
+            hz,
+            0.6,
+            400_000,
+            Some(1),
+            shade,
+            Stick {
+                hard,
+                weight,
+                ..Stick::OWN
+            },
+        );
+        take((0.25 * RATE) as usize, || s.run())
+    };
+    for (name, body) in ALL {
+        let own = hit(body, 1.0, 1.0);
+        let note = ((body.range().0 + body.range().1) / 2.0).round();
+        assert_eq!(own, stroke(body, Stroke::Ring, note, 0.6, 0.25), "{name}");
+        let heads = [0.25, 1.0, 6.0].map(|h| bright(&hit(body, h, 1.0)));
+        assert!(
+            heads[0] < heads[1] && heads[1] < heads[2],
+            "{name}: {heads:?}"
+        );
+        assert!(rms(&hit(body, 1.0, 2.0)) > rms(&own), "{name}: no heavier");
+        for (hard, weight) in [
+            (0.25, 4.0),
+            (6.0, 4.0),
+            (6.0, 0.25),
+            (f32::NAN, f32::INFINITY),
+        ] {
+            let x = hit(body, hard, weight);
+            assert_finite(&x);
+            assert!(peak(&x) < 4.0 && rms(&x) > 1e-6, "{name}: {hard} {weight}");
+        }
+    }
+    // A hand laid on a ringing bell takes it away, the firmer the sooner,
+    // with no click as it comes down; lifted, what is left rings on.
+    let rung = |firm: f32, lifted: bool| {
+        let mut s = Struck::new(RATE, Idiophone::BELL, 7);
+        s.play(Stroke::Ring, crate::hz(60.0), 0.6, 400_000, None);
+        let k = Idiophone::BELL.bar(60.0).unwrap();
+        let mut x = take((0.5 * RATE) as usize, || s.run());
+        s.lay_hand(k, firm);
+        x.extend(take((0.1 * RATE) as usize, || s.run()));
+        s.lay_hand(k, if lifted { 0.0 } else { firm });
+        x.extend(take((0.5 * RATE) as usize, || s.run()));
+        x
+    };
+    let left = |x: &[f32]| db(rms(part(x, 0.9, 1.0)));
+    let (none, light, firm) = (rung(0.0, false), rung(0.3, false), rung(1.0, false));
+    assert!(left(&light) < left(&none) - 10.0 && left(&firm) < left(&light) - 20.0);
+    assert!(left(&rung(1.0, true)) > left(&firm) + 20.0);
+    let step = |x: &[f32]| {
+        x.windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max)
+    };
+    let (before, after) = (step(part(&firm, 0.4, 0.5)), step(part(&firm, 0.495, 0.6)));
+    assert!(after < 1.1 * before, "a hand clicks: {before} then {after}");
+}
+
+/// A plate has no more than its beater brought: once a stroke is over, its
+/// energy (its modes' and what its stiffening holds) only ever falls, at the
+/// usual stroke and with a beater four times as heavy, on the lowest and the
+/// highest.
+#[test]
+fn a_plate_makes_no_energy() {
+    for (name, body) in [("gong", Idiophone::GONG), ("tam-tam", Idiophone::TAM_TAM)] {
+        for note in [body.range().0, body.range().1] {
+            for weight in [1.0, 4.0] {
+                let mut s = Struck::new(RATE, body, 7);
+                let (hz, shade) = (crate::hz(note), (1.0, 0.0, 0.0));
+                let stick = Stick {
+                    weight,
+                    ..Stick::OWN
+                };
+                s.play_at(Stroke::Ring, hz, 1.0, 400_000, Some(1), shade, stick);
+                let mut held = Vec::new();
+                for _ in 0..75 {
+                    let _ = take((0.02 * RATE) as usize, || s.run());
+                    held.push(s.energy());
+                }
+                let after = &held[5..];
+                assert!(
+                    after.windows(2).all(|w| w[1] < w[0]) && after[69] < 0.9 * after[0],
+                    "{name} at {note}, {weight}: {after:?}"
+                );
+            }
+        }
+    }
+}
+
+/// Where it is struck and how long it rings. Up a bell's wall and towards a
+/// gong's edge the note itself gives way: less of it is rung; near a bar's
+/// end its higher modes ring more against it than in the middle. A shorter
+/// ring is shorter, and the longest of anything lasts no more than a minute.
+#[test]
+fn a_stroke_is_moved_and_its_ring_is_chosen() {
+    let hit = |body: Idiophone, note: f32, stick: Stick, seconds: f32| {
+        let mut s = Struck::new(RATE, body, 7);
+        let shade = (1.0, 0.0, 0.0);
+        s.play_at(
+            Stroke::Ring,
+            crate::hz(note),
+            0.6,
+            4_000_000,
+            Some(1),
+            shade,
+            stick,
+        );
+        take((seconds * RATE) as usize, || s.run())
+    };
+    let at = |place: f32| Stick {
+        place,
+        ..Stick::OWN
+    };
+    for (body, note) in [
+        (Idiophone::BELL, 60.0),
+        (Idiophone::BOWL, 60.0),
+        (Idiophone::GONG, 40.0),
+    ] {
+        let low = |place: f32| tone(&hit(body, note, at(place), 1.0), RATE, crate::hz(note));
+        let (own, half, far) = (low(0.0), low(0.5), low(1.0));
+        assert!(
+            own > 1.1 * half && half > 1.1 * far && far > 0.0,
+            "{note}: {own} {half} {far}"
+        );
+    }
+    // (As much more as the beam's second mode moves there, against its first.)
+    let over = |place: f32| {
+        let x = hit(Idiophone::VIBES, 60.0, at(place), 0.3);
+        tone(&x, RATE, 4.0 * crate::hz(60.0)) / tone(&x, RATE, crate::hz(60.0))
+    };
+    let Modes::Bar { at: own, .. } = Idiophone::VIBES.modes() else {
+        panic!("a vibraphone has bars");
+    };
+    let shape = |x: f64| (beam(1, x) / beam(0, x)).abs() as f32;
+    let (more, beams) = (over(1.0) / over(0.0), shape(0.03) / shape(f64::from(own)));
+    assert!(beams > 1.2);
+    assert_near(more, beams, 1.15);
+    let left = |ring: f32| {
+        let x = hit(Idiophone::BELL, 60.0, Stick { ring, ..Stick::OWN }, 3.0);
+        rms(part(&x, 2.5, 3.0)) / rms(part(&x, 0.0, 0.5))
+    };
+    assert!(left(0.2) < 0.3 * left(1.0) && left(1.0) < left(2.0));
+    let mut s = Struck::new(RATE, Idiophone::BELL, 7);
+    let stick = Stick {
+        ring: 2.0,
+        ..Stick::OWN
+    };
+    s.play_at(
+        Stroke::Ring,
+        crate::hz(36.0),
+        1.0,
+        9,
+        None,
+        (1.0, 0.0, 0.0),
+        stick,
+    );
+    let first = s.energy();
+    let _ = take(5 * RATE as usize, || s.run());
+    let from = s.energy();
+    let _ = take(6 * RATE as usize, || s.run());
+    assert!(
+        first == 0.0 && s.energy() < 0.25 * from,
+        "it rings over a minute"
+    );
+}
+
+/// Bowed, a thing swings itself up and stays: a vibraphone's bar, a bowl and
+/// a bell come in later than struck, are as loud a second later as two
+/// seconds later (within 2 dB; two halves of a pair that beat, 6), near the
+/// loudness of their stroke, at their own lowest pitch or one of their modes,
+/// and ring on when the bow is lifted. Leaning harder is sooner.
+#[test]
+fn a_bow_makes_it_swing_and_stay() {
+    for (name, body, note) in [
+        ("vibes", Idiophone::VIBES, 60.0),
+        ("bowl", Idiophone::BOWL, 60.0),
+        ("bell", Idiophone::BELL, 60.0),
+        ("gong", Idiophone::GONG, 40.0),
+    ] {
+        let play = |bow: f32| {
+            let mut s = Struck::new(RATE, body, 7);
+            let shade = (1.0, 0.0, 0.0);
+            let stick = Stick { bow, ..Stick::OWN };
+            s.play_at(
+                Stroke::Ring,
+                crate::hz(note),
+                0.7,
+                4_000_000,
+                Some(1),
+                shade,
+                stick,
+            );
+            let mut x = take(4 * RATE as usize, || s.run());
+            s.release_owner(1);
+            x.extend(take((0.2 * RATE) as usize, || s.run()));
+            x
+        };
+        let (hard, light, struck) = (play(1.0), play(0.5), play(0.0));
+        assert_finite(&hard);
+        let l = |x: &[f32], a: f32, b: f32| db(rms(part(x, a, b)));
+        let (early, there, later) = (l(&hard, 0.0, 0.03), l(&hard, 2.0, 3.0), l(&hard, 3.0, 4.0));
+        println!(
+            "{name}: {early:.1} {there:.1} {later:.1}, struck {:.1}",
+            l(&struck, 0.0, 0.5)
+        );
+        assert!(early < there - 10.0, "{name}: it is there at once");
+        assert!((there - later).abs() < 6.0, "{name}: it does not stay");
+        assert!(
+            (there - l(&struck, 0.0, 0.5)).abs() < 10.0,
+            "{name}: {there}"
+        );
+        assert!(
+            l(&hard, 0.1, 0.4) > l(&light, 0.1, 0.4),
+            "{name}: no sooner"
+        );
+        assert!(
+            l(&hard, 4.05, 4.2) > later - 12.0 || body.stops(),
+            "{name}: cut off"
+        );
+    }
 }

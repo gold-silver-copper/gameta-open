@@ -95,7 +95,7 @@ pub use ring::Ring;
 pub use shape::{AdaaSoftClip, AdaaTanh, fold, soft};
 pub use smooth::{Smoother, coef, glide, lerp};
 pub use string::KsString;
-pub use struck::{Idiophone, Stroke, Struck};
+pub use struck::{Idiophone, Moves, Stick, Stroke, Struck};
 pub use sung::{Choir, Part as VoicePart, Sing, Singers, Vowel};
 pub use tape::Tape;
 pub use tines::{Press as TinePress, Setup as TineSetup, Tines, Tremolo};
