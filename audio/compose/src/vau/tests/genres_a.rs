@@ -2251,3 +2251,17 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
         "{said:?}"
     );
 }
+
+#[test]
+fn bq_scan() {
+    let mut out = Vec::new();
+    for kind in ["concerto"] {
+        for n in 50000..52600u64 {
+            let p = played(&GENRES[3], Draw::Kind(kind), n).unwrap_or_else(|e| panic!("{e}"));
+            let mut of = not_theirs(&p);
+            of.retain(|w| !w.starts_with("keys"));
+            if !of.is_empty() { out.push(format!("SCAN {kind} {n}: {} {}", of.len(), of[0])); }
+        }
+    }
+    panic!("SCANNED\n{}", out.join("\n"));
+}
