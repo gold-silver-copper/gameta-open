@@ -4,6 +4,11 @@
 use super::*;
 use crate::tines::{KEYS, PLACES, Press, RANGE, Setup, Tines};
 
+/// From `from` to `to` seconds of `x` at [`RATE`].
+fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
+    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
+}
+
 /// A setup whose keys are all voiced and tuned alike, with no tremolo.
 const EVEN: Setup = Setup {
     age: 0.0,
@@ -29,7 +34,7 @@ fn struck(setup: Setup, note: f32, vel: f32, (held, seconds): (f32, f32)) -> Vec
 
 /// Harmonic `k` over the note itself (dB), from 50 to 350 ms.
 fn over_note(x: &[f32], note: f32, k: f32) -> f32 {
-    let early = span(x, 0.05, 0.35);
+    let early = part(x, 0.05, 0.35);
     let at = |k: f32| db_floor(tone(early, RATE, crate::hz(note) * k));
     at(k) - at(1.0)
 }
@@ -54,7 +59,7 @@ fn a_low_tine_struck_hard_barks_and_a_high_one_is_nearly_a_sine() {
 fn a_low_note_struck_hard_blooms_as_its_tine_comes_back_into_the_field() {
     // (Measured at F1: the note itself 7 dB louder at 2.5 s than at 0.1.)
     let x = struck(EVEN, 29.0, 1.0, (4.0, 4.0));
-    let at = |from: f32| db_floor(tone(span(&x, from, from + 0.4), RATE, crate::hz(29.0)));
+    let at = |from: f32| db_floor(tone(part(&x, from, from + 0.4), RATE, crate::hz(29.0)));
     let (early, late) = (at(0.05), at(2.5));
     assert!(late > early + 2.0, "{early} {late}");
 }
@@ -64,7 +69,7 @@ fn tines_ring_for_seconds_and_the_high_ones_less() {
     // (Measured to 60 dB under: 19 s at F4, 2 at C7.)
     let falls = |note: f32| {
         let x = struck(EVEN, note, 0.2, (3.0, 3.0));
-        let at = |from: f32| db_floor(tone(span(&x, from, from + 0.2), RATE, crate::hz(note)));
+        let at = |from: f32| db_floor(tone(part(&x, from, from + 0.2), RATE, crate::hz(note)));
         (at(0.5) - at(2.5)) / 2.0
     };
     let (middle, top) = (falls(65.0), falls(96.0));
@@ -76,7 +81,7 @@ fn tines_ring_for_seconds_and_the_high_ones_less() {
 fn a_tine_chimes_where_its_tuning_spring_puts_the_second_mode() {
     // (7.35 times the note at F4, not a bare rod's 6.27.)
     let x = struck(EVEN, 65.0, 0.5, (0.3, 0.3));
-    let early = span(&x, 0.004, 0.08);
+    let early = part(&x, 0.004, 0.08);
     let hz = crate::hz(65.0);
     // (Between the harmonics, wherever this key's own lies.)
     let loudest = |lo: usize, hi: usize| {
@@ -100,7 +105,7 @@ fn a_damper_stops_a_tine_a_half_pedal_lets_it_die_and_a_whole_one_ring() {
             }
             x.push(piano.run().0);
         }
-        db_floor(rms(span(&x, 0.7, 1.0))) - db_floor(rms(span(&x, 0.1, 0.3)))
+        db_floor(rms(part(&x, 0.7, 1.0))) - db_floor(rms(part(&x, 0.1, 0.3)))
     };
     let (up, half, down) = (left(0.0), left(0.5), left(1.0));
     println!("0.4 s after the key came up: {up:.1}, half {half:.1}, down {down:.1} dB");
@@ -113,7 +118,7 @@ fn a_damper_stops_a_tine_a_half_pedal_lets_it_die_and_a_whole_one_ring() {
 fn harder_hammers_and_nearer_pickups_are_brighter() {
     let bright = |setup: Setup| {
         let x = struck(setup, 60.0, 0.6, (0.3, 0.3));
-        centroid(span(&x, 0.0, 0.1), RATE, crate::hz(60.0))
+        centroid(part(&x, 0.0, 0.1), RATE, crate::hz(60.0))
     };
     let soft = bright(Setup {
         hammer: 0.3,
@@ -138,7 +143,7 @@ fn an_aged_piano_is_out_of_tune_and_a_new_one_is_not() {
             .map(|n| {
                 let hz = crate::hz(n as f32);
                 let x = struck(setup, n as f32, 0.4, (0.6, 0.6));
-                (1200.0 * (loudest(span(&x, 0.1, 0.6), RATE, 0.97 * hz, 1.03 * hz) / hz).log2())
+                (1200.0 * (loudest(part(&x, 0.1, 0.6), RATE, 0.97 * hz, 1.03 * hz) / hz).log2())
                     .abs()
             })
             .fold(0.0, f32::max)
