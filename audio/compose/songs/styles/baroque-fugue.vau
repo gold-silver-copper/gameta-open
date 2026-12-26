@@ -217,9 +217,10 @@
   (let then-of (nth face 3))
   (let last-of (eval (nth (nth then-of (count then-of)) 1) here))
   (let under-top (- (fg-more (fg-highest head-of 1) (fg-highest then-of 1)) 2))
-  ; (From under where it was left, and under its top.)
+  ; (From under where it was left, and under its top; but all of it within eight
+  ; steps, or there are keys where a voice has it in no octave.)
   (let near-by (if (< (- last-of 1) under-top) (- last-of 1) under-top))
-  (let on-from (+ s0 (if (< near-by 0) 0 (- near-by (pick 0 0 1)))))
+  (let on-from (+ s0 (fg-more (- under-top 2) (if (< near-by 0) 0 (- near-by (pick 0 0 1))))))
   (let cell (fg-cell))
   (let runs (fg-run))
   (let steps-down '(u (n 0 1) (n -1 0.5) (n -2 0.5)))
@@ -239,7 +240,7 @@
   (let on-from (fg-start first-two 4))
   ; (Of three bars, the third goes on down, and closes: not so far down that no
   ; voice has all of it.)
-  (let floor-of (- (fg-start first-two 1) 2))
+  (let floor-of (- (+ (fg-start first-two 1) (fg-more (fg-highest (nth (nth first-two 1) 2) 1) (fg-highest (nth (nth first-two 2) 2) 1))) 5))
   (let third-from (fg-more (- on-from 1) floor-of))
   (let halves (if (= bars 2) first-two '(built ,@first-two (half ,third-from ,(fg-cell)) (half ,(- third-from 1) ,(fg-close)))))
   (let liked (pick '(l 5 4 6 2 1) '(l 4 5 2 6 1) '(l 6 4 5 2 3) '(l 2 5 4 6 1)))

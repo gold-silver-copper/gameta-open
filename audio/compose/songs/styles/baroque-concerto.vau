@@ -249,12 +249,14 @@
 (op ct-top (shape k) here (if (< (count shape) k) 0 (fg-more (eval (nth shape k) here) (ct-top shape (+ k 1)))))
 (op ct-bar-of (bars k d second-on turned all) here
   '(n ,@(ct-cell (eval (nth (nth bars k) 1) here) d (- 1 turned) all) ,@(ct-cell (eval (nth (nth bars k) 2) here) second-on 0 all)))
+(op ct-runs-on (bar) here (if (= (eval (nth bar 2) here) 0) (nth bar 1) (nth bar 2)))
 (op ct-material (mode four) here
   (let in-time (between 1 6))
   (let all '(cells-of (c ,(ct-shape) ,(ct-beats in-time)) (c ,(ct-shape) ,(ct-beats (+ in-time (pick 1 2)))) (c ,(ct-shape) ,(ct-beats (+ in-time (pick 3 4))))))
-  ; (In three the second half of a bar is one note, whatever it was to be.)
+  ; (In three the second half of a bar is one note, whatever it was to be; but the
+  ; head's second bar runs on, so that there is more of it than of what follows.)
   (let drawn (ct-bars))
-  (let bars (if four drawn '(b ,@(each k 6 '(c ,(nth (nth drawn k) 1) 0)))))
+  (let bars (if four drawn '(b ,@(each k 6 '(c ,(nth (nth drawn k) 1) ,(if (= k 2) (ct-runs-on (nth drawn k)) 0))))))
   (let q (pick 1 6 3 4))
   (let turned (pick 0 1))
   (let going (each i 4 (+ q (* 3 (- i 1)))))
