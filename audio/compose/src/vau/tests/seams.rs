@@ -87,7 +87,7 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
         assert!(a >= from - 0.02 && b <= to + 0.02, "{way}: {a} to {b}");
     }
     for (way, from, to) in [
-        ("(leans 2 5 held)", 11.5, 12.0),
+        ("(leans 2 5 held)", 11.0, 12.0),
         ("(lands 4 drums bass)", 12.0, 13.0),
         ("(stays-on 2 drums)", 12.0, 12.5),
         ("(hinge 4 lead)", 11.0, 13.0),
@@ -142,20 +142,20 @@ fn what_is_held_over_the_line_is_in_the_chord_it_is_held_into() {
 
 #[test]
 fn a_seam_is_a_phrase_and_can_be_rewritten() {
-    let text = page("crossing (rewrite crossing (put-for 2 4))", "")
+    let text = page("crossing (rewrite crossing (put-for 'drums 'bass))", "")
         .replace(
             "(phrase way",
             "(phrase crossing (seam calm drop (already 2 drums)))\n(phrase way",
         )
         .replace(" calm)", " calm crossing drop)");
     let s = sung(&text);
-    let drums_before = |line: f64| {
-        let own = |e: &&Event| e.part.as_deref() == Some("drums") && e.at.to_f64() < line;
+    let early = |who: &str, line: f64| {
+        let own = |e: &&Event| e.part.as_deref() == Some(who) && e.at.to_f64() < line;
         let from = s.music.events.iter().filter(own).map(|e| e.at.to_f64());
-        from.filter(|t| *t >= line - 1.0).fold(line, f64::min)
+        from.filter(|t| *t >= line - 0.55).count()
     };
-    assert!((drums_before(4.0) - 3.5).abs() < 0.03);
-    assert!((drums_before(16.0) - 15.0).abs() < 0.03);
+    assert!(early("drums", 4.0) > 0 && early("bass", 4.0) == 0);
+    assert!(early("drums", 16.0) == 0 && early("bass", 16.0) > 0);
 }
 
 #[test]

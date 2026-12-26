@@ -433,6 +433,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((name, lines)) = x.split_first() else {
         return call.fault("(song name ...)");
     };
+    if ev.undone.is_some() {
+        return call.fault("a song is played, and never only imagined");
+    }
     ev.song.name = name.to_string().into();
     let mut there = here.clone();
     let mut music = Music::default();

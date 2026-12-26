@@ -45,9 +45,9 @@ fn mark(call: &Node, part: Option<Rc<str>>, at: Q, len: Q, what: What) -> Event 
 
 /// Lines played as they will be, and nothing left of it: what a scene rewrites
 /// on its way it has not rewritten yet.
-fn glanced(ev: &mut Eval, lines: &[Node], here: &Here) -> R<Music> {
-    let mut m = ev.imagined(|ev| ev.together(lines, here))?;
-    ev.forget_what_is_not(&mut m);
+fn glanced(ev: &mut Eval, call: &Node, lines: &[Node], here: &Here) -> R<Music> {
+    let mut m = ev.imagined(here, |ev, here| ev.together(lines, here))?;
+    ev.forget_what_is_not(call, &mut m);
     Ok(m)
 }
 
@@ -73,7 +73,7 @@ pub(super) fn leading_in(
     grows: bool,
 ) -> R<Value> {
     let (len, lines) = beats(ev, call, x, here)?;
-    let m = glanced(ev, lines, &changed(here, |w| w.bars = len))?;
+    let m = glanced(ev, call, lines, &changed(here, |w| w.bars = len))?;
     let of = |ev: &Eval| -> Result<Music, Refused> {
         let back = before_the_end(ev, len)?;
         let (mut piece, from) = if m.len.0 > len {
@@ -104,7 +104,7 @@ pub(super) fn leading_in(
 /// as loud as the one that ends.
 pub(super) fn overhanging(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let (len, lines) = beats(ev, call, x, here)?;
-    let m = glanced(ev, lines, &changed(here, |w| w.bars = len))?;
+    let m = glanced(ev, call, lines, &changed(here, |w| w.bars = len))?;
     let of = || -> Result<Music, Refused> {
         let mut out = m.slice(Q::ZERO, len)?;
         out.events.retain(sounds);
@@ -177,6 +177,21 @@ pub(super) fn only_for(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R
     let others = |t: &super::music::Told| t.who.as_ref().is_some_and(|p| !who.contains(p));
     own.told.retain(|t| !others(t));
     Ok(Value::Music(m))
+}
+
+/// `(one-blow music)`: what is struck in it at the very first, and rings for as
+/// long as the bars there are.
+pub(super) fn one_blow(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let m = ev.together(x, here)?;
+    let mut out = Music::rest(here.world.bars);
+    for e in m.events.iter().filter(|e| sounds(e) && e.at <= HAIR) {
+        let len = match e.what {
+            What::Note { .. } => here.world.bars.minus(e.at).map_err(|x| refused(call, x))?,
+            _ => e.len,
+        };
+        out.events.push(Event { len, ..e.clone() });
+    }
+    Ok(Value::Music(Rc::new(out)))
 }
 
 type Spans = BTreeMap<Rc<str>, (Q, Q)>;
@@ -255,9 +270,20 @@ pub(super) fn joined(song: &mut Music, seam: &Music, scene: &Music) -> Result<Mu
             }),
         }
     }
+    // (A seam lasts no time, and is told for as long as it is heard.)
+    let mut span = (Q::ZERO, Q::ZERO);
+    for e in &seam.events {
+        span = (span.0.min(e.at), span.1.max(e.at.plus(e.len)?));
+    }
     for t in &seam.told {
+        let (at, len) = if t.len == Q::ZERO {
+            (span.0, span.1.minus(span.0)?)
+        } else {
+            (t.at, t.len)
+        };
         song.told.push(super::music::Told {
-            at: line.plus(t.at)?,
+            at: line.plus(at)?,
+            len,
             ..t.clone()
         });
     }
