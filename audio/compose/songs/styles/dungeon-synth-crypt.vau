@@ -1,180 +1,161 @@
-; Crypt: it opens room by room. Each room is one or two voices alone over
-; a drone, each with something of its own to say (a toll, a chant, the tune
-; far off down a well, the tune slowed in a tomb), in an order of its own;
-; then the vault, where every room is heard at once; and a last room.
-; Slow, low, in a dark mode; no drums.
+; Crypt: a chant on few notes, and a bell that counts its verses. It is sung
+; in one small room after another, a few players in each, and what is done to
+; it is done slowly and one thing at a time: each bar begun one note further
+; on, as bells change places; all of it upside down, over other chords; and in
+; the vault, where everyone is, it comes home against a second voice made of
+; itself. Low, slow, in a dark mode; no drums.
 (op a-tempo () here (between 50 70))
 ; (In four: eight bars of seven eighths, the fewest that come out whole, are
 ; half a minute at this pace, and a room is not that long.)
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'b 'e 'f) ,(pick 'phrygian 'harmonic 'locrian 'phrygian)))
 (op a-room () here '(s (hall ,(pick 5.5 6.5 7.5) ,(pick 1.7 2)) (press 3 0.1)))
-; ---- Its tunes ----
-; A tune is written on its chords: `x` and `y` under its first idea, `a`
-; under what answers it, `b` under its close.
-(op cr-near (to foot) here
-  (let gap (mod (- to foot) 7))
-  (+ to (if (= gap 1) -1 (if (= gap 3) 1 (if (= gap 5) -1 (if (= gap 6) 1 0))))))
-; A bar: a shape (steps) in a rhythm, `lens`, from about `base`, its first
-; note one of the chord `foot`. With `nb` that note turns on the one beside it.
-(op cr-bar (lens shape base foot nb) here
-  (let long (eval (nth lens 1) here))
-  (let first-step (eval (nth shape 1) here))
-  (let one (cr-near (+ base first-step) foot))
-  '(bar ,@(if (if (= nb 0) 0 (< 3/4 long)) '(b (,one ,(- long 1/2)) (,(+ one nb) 1/4) (,one 1/4)) '(b (,one ,long)))
-        ,@(each i (- (count lens) 1) '(,(+ one (- (eval (nth shape (+ i 1)) here) first-step)) ,(nth lens (+ i 1))))))
-; The idea, two bars, comes twice: with the answer between, or at once.
-(op cr-laid (layout idea answer ending) here
-  (if (= layout 1) '(tune ,@idea ,@answer ,@idea ,@ending) '(tune ,@idea ,@idea ,@answer ,@ending)))
-(op cr-chord (foot bars bare) here (if (= bare 1) '(,foot ,bars open) '(,foot ,bars)))
-(op cr-way (layout x y a b bare) here
-  (let idea (if (= x y) '(c ,(cr-chord x 2 bare)) '(c ,(cr-chord x 1 bare) ,(cr-chord y 1 bare))))
-  (if (= layout 1) '(chords ,@idea ,(cr-chord a 2 bare) ,@idea ,(cr-chord b 2 bare))
-                   '(chords ,@idea ,@idea ,(cr-chord a 2 bare) ,(cr-chord b 2 bare))))
-(op cr-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
-(op cr-third (p q) here
-  (let c (cr-not p))
-  (if (= c q) (cr-third p q) c))
-(op cr-turned (shape) here '(m ,@(each i (count shape) (- 0 (eval (nth shape i) here)))))
-; The highest of a shape's first `k` steps; how high a bar of it goes; and
-; where it ends. (The top of a tune is over all else in it, on its chord.)
-(op cr-step (shape k) here (eval (nth shape k) here))
-(op cr-peak (shape k) here
-  (let most (stage-higher (cr-step shape 1) (cr-step shape 2)))
-  (if (< k 3) most (stage-higher most (cr-step shape 3))))
-(op cr-up (shape k base foot) here (+ (cr-peak shape k) (- (cr-near (+ base (cr-step shape 1)) foot) (cr-step shape 1))))
-(op cr-down (shape base foot) here (+ (cr-step shape 3) (- (cr-near (+ base (cr-step shape 1)) foot) (cr-step shape 1))))
-; Four ways to make one: a chant round one note, that leaves it once; a
-; lament, sigh after sigh, each lifted a little at its end; a song of the
-; well, a long fall and what comes back up; one that turns on the spot and
-; then climbs. `m` is the song's shape, `s` where it stands.
-(op cr-tune (how layout l3 l2 m s far-off x y a b last-steps nb) here
-  (let ending '(i ,@(cr-bar l3 last-steps 1 b nb) (,(cr-near 1 b) 4)))
-  (let over-end (cr-up last-steps 3 1 b))
-  (if (= how 1)
-    (cr-chant layout l3 l2 m s x y a nb over-end ending)
-  (if (= how 2)
-    (cr-laid 1 '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ s 2) x 0) (,(cr-near (+ s 1) y) 4))
-               '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ s 1) a nb) (,(cr-near (- s 1) a) 4))
-               '(i ,@(cr-bar l3 '(m 0 -1 -2) (+ 2 (cr-near (+ s 2) x)) b nb) (,(cr-near (- s 1) b) 4)))
-  (if (= how 3)
-    (cr-well layout l3 l2 m s x y a nb over-end ending)
-    (cr-turning layout l3 m s (+ (cr-down m s x) far-off) x y a nb over-end ending)))))
-(op cr-chant (layout l3 l2 m s x y a nb over-end ending) here
-  (let top (+ 2 (stage-higher over-end (stage-higher (cr-near s x) (cr-up '(m 1 0) 2 s y)))))
-  (cr-laid layout '(i ,@(cr-bar l3 '(m 0 0 0) s x 0) ,@(cr-bar l2 '(m 1 0) s y 0))
-                  '(i ,@(cr-bar l3 m (- top (cr-peak m 3)) a nb) (,(cr-near s a) 4)) ending))
-(op cr-well (layout l3 l2 m s x y a nb over-end ending) here
-  (let top (+ 2 (stage-higher over-end (stage-higher (cr-near (+ s 3) x) (cr-up '(m 0 1 2) 3 (- s 1) y)))))
-  (cr-laid layout '(i ,@(cr-bar l2 '(m 0 -4) (+ s 3) x 0) ,@(cr-bar l3 '(m 0 1 2) (- s 1) y 0))
-                  '(i ,@(cr-bar l2 '(m 0 -3) top a nb) ,@(cr-bar l3 m s a 0)) ending))
-(op cr-turning (layout l3 m s z x y a nb over-end ending) here
-  (let turn (stage-higher (cr-up m 3 s x) (cr-near z y)))
-  (let top (+ 2 (stage-higher over-end (stage-higher turn (cr-up m 3 (+ s 1) a)))))
-  (cr-laid layout '(i ,@(cr-bar l3 m s x 0) (,(cr-near z y) 4))
-                  '(i ,@(cr-bar l3 m (+ s 1) a 0) ,@(cr-bar l3 m (- top (cr-peak m 3)) a nb)) ending))
-(op themes () here
-  ; Home is under the idea, the answer or the close.
-  (let layout (pick 1 1 2))
-  (let bare (pick 0 1))
-  (let home-at (pick 1 2 3 3))
-  (let x (if (= home-at 1) 1 (pick 4 6 7 3 5)))
-  (let y (if (= 0 (between 0 5)) (cr-not x) x))
-  (let a (if (= home-at 2) 1 (cr-not x)))
-  (let b (if (= home-at 3) 1 (cr-third a x)))
-  (let ox (pick 4 6 3 2))
-  (let oa (cr-not ox))
-  (let ob (cr-third oa ox))
-  (let l3 (pick '(l 2 1 1) '(l 1 1 2) '(l 3 0.5 0.5) '(l 1 0.5 2.5) '(l 1.5 0.5 2) '(l 1 2 1)))
-  (let l2 (pick '(l 3 1) '(l 2 2) '(l 1 3) '(l 0.5 3.5)))
-  (let m (pick '(m 0 1 -1) '(m 0 -1 1) '(m 0 1 2) '(m 0 -2 -1) '(m 0 -1 -2) '(m 0 2 1) '(m 0 1 0)))
-  (let last-steps (pick '(m 2 1 1) '(m 1 1 0) '(m 3 2 1) '(m 2 0 -1) '(m -1 0 1)))
-  (let far-off (pick -1 1 1))
-  (let how (between 1 4))
-  (let s (pick 2 3 4))
-  (let other-how (+ 1 (mod (+ how (between 0 2)) 4)))
-  (let other-s (pick 2 3 4))
-  (let nb (pick 1 1 -1))
-  '(phrases
-    (phrase way ,(cr-way layout x y a b bare))
-    (phrase other-way ,(cr-way layout ox ox oa ob bare))
-    (phrase theme ,(cr-tune how layout l3 l2 m s far-off x y a b last-steps 0))
-    (phrase sung ,(cr-tune how layout l3 l2 m s far-off x y a b last-steps nb))
-    ; Its relation: the same rhythms, and its shape upside down.
-    (phrase other-theme ,(cr-tune other-how layout l3 l2 (cr-turned m) other-s (- 0 far-off) ox ox oa ob last-steps 0))
-    (phrase other-sung ,(cr-tune other-how layout l3 l2 (cr-turned m) other-s (- 0 far-off) ox ox oa ob last-steps nb))
-    (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^8 4)) '(n (^5 4)) '(n (^1 1) (^5 3)))
+; ---- What is done to the chant ----
+; Each bar of it begun one note further on. (Each keeps its own notes, and so
+; its chord.)
+(op wheeled (m) here
+  (item-by-item (vau (b k all) there (turned-round b)) (source m here)))
+; Under it a hollow voice: the note of the chord about a fifth below.
+(op in-organum ('chords-of m) here
+  (let m (source m here))
+  (let under-it (source chords-of here))
+  '(seq ,@(each k 8 (cr-hollow (source (nth m k) here) (eval (called (nth under-it k)) here)))))
+(op cr-hollow (b d) here
+  (item-by-item (vau (n k all) there (if (note-stays n) n '(,(cr-fifth-under (eval (called n) here) d) ,@n))) b))
+(op cr-fifth-under (x d) here
+  (if (of-triad (mod (- x 4 d) 7)) (- x 4) (if (of-triad (mod (- x 3 d) 7)) (- x 3) (if (of-triad (mod (- x 5 d) 7)) (- x 5) (- x 3)))))
+; One note of each bar, held as long as the bar is.
+(op as-tenor (m) here
+  (item-by-item (vau (b k all) there '(tune (,(called (nth b (long-note b 1 1))) 4))) (source m here)))
+; Its chords home wherever its end is.
+(op resting-home (m) here
+  (item-by-item (vau (c k all) there (if (= (mod k 4) 0) '(1 ,(nth c 1)) c)) (source m here)))
+; ---- What is done to the bell ----
+; It strikes once for the first verse, and once more for each after it.
+(op counted (m) here
+  (let m (source m here))
+  (let next-one (cr-next m 1))
+  (item-by-item (vau (c k all) there (if (= k next-one) '(several "X-------") c)) m))
+(op cr-next (m k) here
+  (if (< (count m) k) 0 (if (is (eval (nth m k) here) "--------") k (cr-next m (+ k 1)))))
+; ---- The chant ----
+; A bar on three notes, one that goes over it, the first again, and its end.
+(op cr-verse () here
+  (pick '(tune (1 2) (2 1/2) (1 1/2) (3 1)) '(tune (3 3/2) (2 1/2) (3 1/2) (1 3/2)) '(tune (3 2) (2 1/2) (1 1/2) (3 1)) '(tune (1 1) (1 1/2) (2 1/2) (3 2))
+        '(tune (2 3/2) (1 1/2) (2 1/2) (4 3/2)) '(tune (3 1/2) (2 1/2) (1 1) (3 2)) '(tune (1 3/2) (0 1/2) (1 1/2) (3 3/2)) '(tune (4 2) (3 1/2) (4 1/2) (2 1))
+        '(tune (3 1) (3 1/2) (2 1/2) (3 2)) '(tune (2 1) (2 1/2) (3 1/2) (2 2)) '(tune (4 1) (3 1/2) (2 1/2) (4 2)) '(tune (3 1) (4 1/2) (3 1/2) (1 2))
+        '(tune (2 2) (1 1/2) (0 1/2) (2 1)) '(tune (1 1/2) (2 1/2) (3 2) (1 1)) '(tune (3 2) (4 1/2) (3 1/2) (3 1)) '(tune (1 2) (0 1/2) (2 1/2) (1 1))))
+(op cr-over-it () here
+  (pick '(tune (3 2) (5 2)) '(tune (3 1) (4 1/2) (5 1/2) (3 2)) '(tune (5 3) (4 1/2) (3 1/2)) '(tune (4 2) (5 1/2) (4 1/2) (2 1))
+        '(tune (6 3) (5 1/2) (4 1/2)) '(tune (3 1) (5 1) (3 2)) '(tune (5 1) (4 1/2) (4 1/2) (3 2)) '(tune (4 1/2) (5 1/2) (6 1) (4 2))
+        '(tune (5 2) (3 2)) '(tune (4 2) (6 2)) '(tune (3 1/2) (4 1/2) (5 3))))
+(op cr-close () here
+  (pick '(tune (2 1/2) (3 1/2) (1 3)) '(tune (3 1) (2 1/2) (0 1/2) (1 2)) '(tune (2 1/2) (1 1/2) (0 1/2) (1 5/2)) '(tune (4 1/2) (3 1/2) (2 1/2) (2 1/2) (1 2))
+        '(tune (3 3/2) (2 1/2) (1 2)) '(tune (3 1/2) (2 1/2) (1 3)) '(tune (0 1/2) (2 1/2) (1 3)) '(tune (1 1/2) (0 1/2) (1 3))))
+(op cr-chant () here
+  (let verse (cr-verse))
+  '(seq ,verse ,(cr-over-it) ,verse ,(cr-close)))
+(op whole-song () here
+  (let bpm (a-tempo))
+  (let chant (cr-chant))
+  (let turn (between 1 6))
+  (let other-turn (+ 1 (mod (+ turn (between 0 4)) 6)))
+  ; Two who sing it, by turns.
+  (let first-singer (pick 'lead 'second))
+  (let other-singer (if (is first-singer 'lead) 'second 'lead))
+  ; And who is in the rooms with them.
+  (let drone (pick '(organ (loop (low way))) '(monks (loop (low way))) '(monks (loop (fifths (low way)))) '(organ (loop way))))
+  (let harped (pick 0 1 1))
+  (let harp-line '(harp (loop figure)))
+  (let bell-line '(bell (pulse toll (loop (roots (high way))))))
+  (let bass-line '(bass (loop (low (low ground)))))
+  (let guest (if harped (pick drone harp-line) drone))
+  (let next-guest (if harped (if (is (called guest) 'harp) drone harp-line) drone))
+  ; How many fours of bars there is time for, over the fewest.
+  (let spare (- (floor (/ (* (between 168 196) bpm) 960)) 9))
+  (let first-extra (pick 1 2 3))
+  (let second-extra (+ 1 (mod (+ first-extra (between 0 1)) 3)))
+  (let extra (vau (n) there (+ (* (< 0 spare) (= n first-extra)) (* (< 1 spare) (= n second-extra)) (< 2 spare))))
+  (let second-verse (extra 1))
+  (let deeper (extra 2))
+  (let long-room (extra 3))
+  (let voices-of '(l (against way) (in-organum way) as-tenor))
+  (let voice (between 1 3))
+  (let bass-too (pick 0 1 1 1))
+  (let the-edge (pick '(l) '(l (out 2 ,first-singer)) '(l) '(l (out 1 ,first-singer)) '(l (breath 1))))
+  ; The `nth-one` room, but for the first: the other sings, and somebody else
+  ; is there.
+  (let next-room (vau (nth-one more) there
+    '(rewrite room ,@(if (if long-room (= nth-one 2) 0) '(l shorter) '(l)) ,@more
+      (given-to ,@(if (= (mod nth-one 2) 0) '(l ,first-singer ,other-singer) '(l ,other-singer ,first-singer)))
+      ,@(if (= nth-one 3) (if harped '(l (left-by ,(called guest)) (joined-by ,next-guest)) '(l))
+          (if (if (= nth-one 4) (- 1 harped) 0) '(l (left-by ,(called guest))) '(l (joined-by ,guest)))))))
+  ; Upside down before the vault, or after it.
+  (let deep-first (if second-verse (pick 0 1) 0))
+  (let one-more (vau (nth-one) there '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room nth-one '(l)) room)))
+  (let upside-down (vau (nth-one) there '(l
+    (rewrite theme (back-to motif) mirrored)
+    (rewrite way (harmonised theme ,other-turn))
+    (rewrite toll counted)
+    ,(next-room nth-one '(l (cooler 0.05) ,@(pick '(l) '(l (joined-by (breath 1))) '(l))))
+    room
+    ,@(if deeper '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room (+ nth-one 1) '(l (as-a quiet) (hotter 0.14))) room) '(l)))))
+  '(page
+    ; crypt: a chant on few notes, and a bell that counts its verses
+    (use "forms")
+    (use "dungeon-synth-crypt")
+    (phrase way ,(eval '(harmonised ,chant ,turn 0) here))
+    (phrase motif ,chant)
+    (phrase theme motif)
+    (phrase shadow motif)
+    (phrase toll (join "X-------" "--------" "--------" "--------" "--------" "--------" "--------" "--------"))
+    (phrase figure ,(pick '(arp 1 way) '(arp 2 way) '(arp 3/2 way)))
+    (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^8 4)) '(n (^1 1) (^5 3)))
                          ,@(pick '(n (^5 4)) '(n (^3 4)) '(n (^1 4)) '(n (^5 2) (^3 2)) '(n (^3 1) (^1 3)) '(n (^5 3) (^8 1)))))
-    ; The bell's and the harp's own.
-    (phrase toll ,(pick '(high (tune ,@(cr-bar l2 m 1 1 0) (,(+ 1 (eval (nth m 3) here)) 8) (- 4))) '(tune (^8 8) (^5 8)) '(high (tune (^1 4) (^3 4) (^5 4) (- 4)))
-                        '(high (tune (- 4) (^5 2) (^3 2) (^1 8))) '(tune (^8 2) (^5 2) (^3 2) (^1 6) (- 4)) '(high (tune (^5 3) (^5 1) (^1 4) (- 8))) '(high (tune (^1 8) (^3 4) (^1 4)))))
-    (phrase own-harp (tune ,@(pick '(n (^1 1) (^5 1) (^3 2)) '(n (^1 0.5) (^3 0.5) (^5 1) (^8 2)) '(n (^8 1) (^5 0.5) (^3 0.5) (^1 2)) '(n (^5 1.5) (^3 0.5) (^1 2)) '(n (^3 1) (^1 1) (^5 1) (^1 1)))
-                           ,@(pick '(n (^1 4)) '(n (^8 0.5) (^5 0.5) (^3 1) (^1 2)) '(n (^3 1) (^5 3)) '(n (^5 0.5) (^8 1.5) (^5 2)) '(n (^1 1) (^3 1) (^5 0.5) (^3 1.5)))))))
-(op a-band () here
-  '(players
-    (organ ,(hire 'pipe-pad 'pipes 'tonewheels 'dark-pads) (level ,(between -5 -1)) (room -4))
-    (bass ,(hire 'double-bass 'tuba 'cello) (level ,(between 3 5)) (room -10))
-    (lead ,(hire 'viola 'oboe 'violin 'horn 'ney 'bansuri 'clarinet) (level ,(between 3 5)) (pan ,(pick 0 0.2 -0.2)) (room ,(between -8 -2)))
-    (second ,(hire 'cello 'trombone 'viola 'horn) (level ,(between -2 1)) (pan ,(pick -0.18 0.18)) (room -6))
-    (harp ,(hire 'harpsichord 'oud 'kanun 'grand 'epiano) (level ,(between -4 0)) (pan ,(pick 0.15 -0.15 0.18)) (room -8))
-    (monks ,(hire 'dark-pads 'monks 'trombone 'horn 'pipe-pad 'trombone 'dark-pads 'cello) (level ,(between -7 -3)) (room -4))
-    (bell ,(hire 'temple-bell 'bell 'gong 'bowl) (level ,(between -2 2)) (room -2))))
-; ---- Its scenes ----
-; A scene is so many bars, four or eight or sixteen, so that a tune begun is
-; a tune ended (a scene of so many seconds cut it off before its top); a
-; form too long or too short for its tempo is drawn again.
-(op sections (bpm meter) here
-  (let all (cr-fits bpm meter 40))
-  (stage-walk all (walk (count all)) 1 (count all) 'way (* 240 meter) meter))
-(op cr-fits (bpm meter tries) here
-  (let all (form))
-  (let secs (/ (* 240 meter (stage-secs all 1)) bpm))
-  (if (if (< tries 1) 1 (if (< secs 120) 0 (< secs 195))) all (cr-fits bpm meter (- tries 1))))
-(op walk (n) here '(places 0))
-(op kit (kind) here 0)
-(op plays (kind pos) here
-  (if (is kind 'stair) '(lines (bell (loop toll)) (organ (loop (low way))))
-  (if (is kind 'ossuary) '(lines (monks (loop (low way))) (harp (loop own-harp)))
-  (if (is kind 'well) '(lines (lead (loop (far theme))) (bass (loop (low (low ground)))))
-  (if (is kind 'tomb) '(lines (second (loop (low theme))) (organ (loop way)))
-  ; An altar: the tune over the chanters alone; a cell: a harp and a voice.
-  (if (is kind 'altar) '(lines (monks (loop (low way))) (lead (loop theme)))
-  (if (is kind 'cell) '(lines (harp (loop own-harp)) (second (loop (low theme))))
-  ; The vault: every room at once, but for who is missing.
-  (if (is kind 'vault)
-    '(lines (organ (loop way)) (bass (loop (low (low ground)))) (lead (loop theme))
-            ,@(pick '(lines (monks (loop (low way)))) '(lines (monks (loop (low way)))) '(lines)) ,@(pick '(lines (bell (loop toll))) '(lines (harp (loop own-harp))) '(lines (bell (loop toll)) (harp (loop own-harp))) '(lines (second (after 2 (loop (low theme)))))))
-  ; And once more: another has the tune, or it is sung as it was, worn.
-  (if (is kind 'risen)
-    '(lines (organ (loop way)) (bass (loop (low (low ground))))
-            ,@(pick '(lines (bell (loop toll)) (harp (loop own-harp))) '(lines (bell (loop toll)) (monks (loop (low way)))) '(lines (harp (loop own-harp)) (monks (loop (low way)))))
-            ,@(pick '(lines (lead (loop sung)) (second (loop (transpose -7 theme))))
-                    '(lines (second (loop theme)) (lead (after 4 (loop (transpose 5 theme)))))
-                    '(lines (lead (loop theme)) (second (after 2 (loop (low theme)))))))
-    '(lines (lead (dynamics ((0 0) (4 -12)) (loop (far theme))))))))))))))
-; Two to four rooms, in an order of the song's own; the vault, once or
-; twice; other rooms, on other chords or not; the vault again or not; and a
-; last room, or none.
-(op form () here
-  (let away (pick 'away 'away 'gone))
-  (let rooms (pick '(s (scene stair open 0.22 4 home) (scene ossuary quiet 0.41 4 home) (scene well quiet 0.46 4 home))
-                   '(s (scene well open 0.27 4 home) (scene tomb still 0.33 4 home) (scene stair quiet 0.43 4 home) (scene ossuary quiet 0.52 4 home))
-                   '(s (scene ossuary open 0.3 4 home) (scene stair still 0.28 4 home) (scene tomb quiet 0.47 4 home))
-                   '(s (scene vault open 0.68 8 home) (scene stair still 0.24 4 home) (scene well quiet 0.42 4 home))
-                   '(s (scene vault open 0.67 8 home) (scene cell quiet 0.4 4 home) (scene altar quiet 0.52 4 home))
-                   '(s (scene altar open 0.29 4 home) (scene cell still 0.33 4 home) (scene ossuary quiet 0.47 4 home))
-                   '(s (scene tomb open 0.26 8 home) (scene altar quiet 0.44 4 home))
-                   '(s (scene stair open 0.24 4 home) (scene cell quiet 0.42 8 home))
-                   '(s (scene vault open 0.69 8 home) (scene ossuary still 0.31 4 home))))
-  (let deeper (pick '(s (scene vault full 0.82 8 home) (scene tomb still 0.31 ,(pick 4 8) ,away))
-                    '(s (scene vault full 0.86 8 home) (scene well still 0.27 4 ,away) (scene ossuary quiet 0.47 4 ,away))
-                    '(s (scene vault full 0.84 8 home) (scene altar quiet 0.44 8 ,away))
-                    '(s (scene vault full 0.81 8 home) (scene cell still 0.29 4 ,away) (scene altar quiet 0.46 4 ,away))
-                    '(s (scene vault full 0.8 8 home) (scene stair still 0.23 4 home) (scene vault full 0.88 8 home) (scene cell still 0.32 4 ,away))))
-  (let last-room (pick '(s (scene risen full 0.9 8 home) (scene leaving close 0.2 8 home))
-                       '(s (scene risen close 0.76 8 home))
-                       '(s (scene stair close 0.21 4 home))
-                       '(s (scene risen full 0.92 8 home) (scene altar close 0.28 8 home))
-                       '(s (scene risen full 0.91 8 home) (scene tomb still 0.3 4 home) (scene stair close 0.19 4 home))
-                       '(s (scene risen close 0.78 8 home))))
-  '(scenes ,@rooms ,@deeper ,@last-room))
+    (phrase room (section ,(if long-room 8 4) still ,(warmth 0.33) (over way) (,first-singer (loop (free theme))) ,bell-line))
+    (phrase vault
+      (section 8 full ,(warmth 0.8) (over way) ,drone ,@(if bass-too '(l ,bass-line) '(l)) (lead (loop (free theme))) ,bell-line
+        (at 5 (rewrite theme wheeled))))
+    (song ,(a-name)
+      (style ,style)
+      (bpm ,bpm)
+      ,(a-key)
+      (seed ,(between 1 9999))
+      ,@(a-room)
+      (meter ,(a-meter))
+      (slows ,(pick 0 1 1))
+      ,(a-world)
+      (players
+        (organ ,(hire 'pipe-pad 'pipes 'tonewheels 'dark-pads) (level ,(between -5 -1)) (room -4))
+        (bass ,(hire 'double-bass 'tuba 'cello) (level ,(between 3 5)) (room -10))
+        (lead ,(hire 'viola 'oboe 'violin 'horn 'ney 'bansuri 'clarinet) (level ,(between 3 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -8 -2)))
+        (second ,(hire 'cello 'trombone 'viola 'horn) (level ,(between 1 3)) (pan ,(pick -0.14 0.14)) (room -6))
+        (harp ,(hire 'harpsichord 'oud 'kanun 'grand 'epiano) (level ,(between -4 0)) (pan ,(pick 0.14 -0.14)) (room -8))
+        (monks ,(hire 'monks 'dark-pads 'trombone 'pipe-pad) (level ,(between -7 -3)) (room -4))
+        (bell ,(hire 'temple-bell 'bell 'gong 'bowl) (level ,(between -2 2)) (room -2)))
+      ,(pick
+        '(section 4 open ,(warmth 0.24) (over way) ,bell-line ,drone)
+        '(section 4 open ,(warmth 0.22) (over way) (,first-singer (loop (far (free theme)))))
+        '(section 4 open ,(warmth 0.29) (over way) ,drone (,first-singer (loop (far (free theme)))) ,@the-edge)
+        '(section 4 open ,(warmth 0.69) (over way) ,drone ,bass-line (lead (loop (free theme))))
+        '(section 4 open ,(warmth 0.27) (over way) ,bell-line (,other-singer (loop (far (free theme))))))
+      room
+      ,@(if deep-first (upside-down 2) (if second-verse (one-more 2) '(l)))
+      ; The vault: everyone, and the chant a note further round, twice.
+      ,@(if deep-first '(l (rewrite theme (back-to motif) wheeled) (rewrite way (harmonised theme ,turn))) '(l (rewrite theme wheeled)))
+      (rewrite toll counted)
+      vault
+      ,@(if deep-first (one-more (if deeper 4 3)) (upside-down (if second-verse 3 2)))
+      ; Home, and against itself.
+      (rewrite theme (back-to motif))
+      (rewrite way ,@(if deep-first '(l) '(l (harmonised theme ,turn))) resting-home)
+      (rewrite toll counted)
+      (rewrite shadow ,(nth voices-of voice))
+      (rewrite vault the-finale (left-by at) (joined-by (enters 5 (second (loop (free shadow))))) ,@(if harped '(l (joined-by ,harp-line)) '(l)))
+      vault
+      ,@(pick
+        '(l (section 8 close ,(warmth 0.23) (over way) (,first-singer (leave 4 (loop (far (free theme)))))))
+        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.3) (over way) ,bell-line (,other-singer (leave 4 (loop (far (free theme)))))))
+        '(l (section 8 close ,(warmth 0.27) (over way) (,(called drone) (leave 4 (seq ,@drone))) (,first-singer (leave 4 (loop (free theme))))))
+        '(l (rewrite toll as-written) (section 4 close ,(warmth 0.33) (over way) ,bell-line ,drone (,other-singer (loop (free theme)))))
+        '(l (rewrite vault (as-a close) (cooler 0.3) shorter (left-by enters) ,@(if harped '(l (left-by harp)) '(l))) (rewrite toll as-written) vault)))))
