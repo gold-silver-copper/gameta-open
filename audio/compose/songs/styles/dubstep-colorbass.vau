@@ -126,9 +126,9 @@
     '(l ,(a-falling-in) drop ,@coloured ,@elsewhere ,lush-and-down ,@sung ,@bared ,@further ,lush up)
     '(l ,(a-falling-in) drop ,@elsewhere ,short ,@coloured ,@bared ,@sung ,@further ,lush up)
     '(l ,(an-opening) up drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@further ,lush-and-down)
-    '(l ,(an-opening) up drop ,@elsewhere ,lush-and-down ,@coloured ,@sung ,@further ,sparkling up)
-    '(l ,(a-falling-in) drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@further ,short up)
-    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,lush-and-down ,@bared ,@sung ,@further ,sparkling up)))
+    '(l ,(an-opening) up drop ,@elsewhere ,lush-and-down ,@coloured ,@sung ,@further ,lush up)
+    '(l ,(a-falling-in) drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@further ,lush up)
+    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,lush-and-down ,@bared ,@sung ,@further ,lush up)))
   '(page
     ; colorbass: the chords change colour, and everybody is made of them
     (use "forms")
