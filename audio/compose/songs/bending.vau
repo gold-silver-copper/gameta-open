@@ -85,6 +85,16 @@
     (if (is x 'up) (if (ups-before plan k) '(several (rewrite tap as-written) climb) 'climb) x)) plan))
 (op ups-before (plan k) here
   (if (= k 1) 0 (+ (is (nth plan (- k 1)) 'up) (ups-before plan (- k 1)))))
+; ---- The wobble, `(rates 1 2 4 ...)`, a beat an item ----
+; Every mouth twice as quick, or half; a bass that wobbles as another's sway
+; will be when that is done to it: one string moves both.
+(op faster (m) here (item-by-item (vau (r k all) there (rate-by 2 r)) (source m here)))
+(op slower (m) here (item-by-item (vau (r k all) there (rate-by 1/2 r)) (source m here)))
+(op rate-by (by r) here
+  (if (count r) '(,(rate-by by (called r)) ,(nth r 1))
+    (if (is r '-) r (a-rate (* by (eval r here)) (eval r here)))))
+(op a-rate (new was) here (if (= was 0) 0 (if (+ (< 8 new) (< new 1/2)) was new)))
+(op wobbled-as ('how 'sway 'm) here (step '(wobbled ,(done-to how (source sway here)) ,m) here))
 ; ---- How a tune is made of two bars and an end ----
 ; One bar comes back as it was, so that it can be followed; the other goes over
 ; it, whole or half of it and a silence, and has the one highest place. Seven

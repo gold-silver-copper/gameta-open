@@ -1,4 +1,4 @@
-; Two kinds of living song on a page of forty lines, for `living.vau`, whose
+; Three kinds of living song on short pages, for `living.vau`, whose
 ; words they are written in. Their scenes are phrases, said by name in an
 ; `until` and rewritten between two sayings.
 ;   `hammer`: one string of strokes read by the guitars, the low end and the
@@ -181,3 +181,78 @@
       (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))))
       rush
       ,@(a-parting singer (break (loop cuts))))))
+; ---- Stumble ----
+; A break falls over itself, and what it stumbled on, which is
+; on no page, is written down: the guitars have it alone, then everybody, and
+; it runs under the tune when that has come home.
+(op a-stumble () here
+  (let the-tune (a-motif (a-bar) (an-end)))
+  (let turn (between 1 6))
+  (let usual "----X-------X---")
+  (let follow '(rewrite way (harmonised theme ,turn)))
+  (let below-it (pick '(held (loop (low way))) '(keys (loop (arp 1/2 way))) '(keys (loop (arp 1 way)))))
+  (let comer (pick '(held (loop (low way))) '(keys (loop (arp 1/2 way))) '(upper (loop (free theme)))))
+  (let grown (pick 'fuller '(then fuller fuller) '(then (strokes-by 'turn 2) landed) '(then holes landed)))
+  '(page
+    ; stumble: a break falls over itself once, and the band makes its song of it
+    (use "forms")
+    (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
+    (phrase motif ,the-tune)
+    (phrase theme motif)
+    (phrase shadow motif)
+    (phrase groove
+      (grid (kick ,(pick "X-----X---X-----" "X-X-------X-----" "X--X------X-----" "X---------X--X--")) (snare ,usual) (ghost ,(pick "--x----x--x---x-" "-------o-o-----o" "---o---o-o------")) (hats ,(pick "x-" "x---" "--x-"))))
+    (phrase stumble "X---------------")
+    (phrase riff (free (pulse stumble ,(pick '(fifths (low (low way))) '(low (low way))))))
+    (phrase feet (grid (kick stumble) (snare "--------X-------") (,(pick 'china 'ride 'crash) ,(pick "X---" "X-------" "--X-"))))
+    (phrase topples
+      (section 8 full ,(about 0.71) (over way) (break (loop (unravel ,(between 1 30) groove))) (sub (loop (pulse ,(pick "X-----X---------" "X--X------X-----" "X---------X-----") (roots (low (low (low way))))))) (lead (loop (free theme)))))
+    (phrase alone (section 4 quiet ,(about 0.46) (over way) (guitars (loop riff)) ,below-it))
+    (phrase together
+      (section 8 full ,(about 0.83) (over way) (drums (loop feet)) (guitars (loop riff)) (bass (loop (roots (low riff)))) (lead (loop (free theme)))))
+    (song ,(a-name)
+      (style stumble)
+      (bpm ,(between 134 168))
+      ,(a-low-key 'minor 'phrygian 'dorian 'harmonic)
+      (seed ,(between 1 9999))
+      (hall ,(pick 1.8 2.4 3) 1.1)
+      (press 3 0.35)
+      ,(a-world)
+      (players
+        (break ,(pick 'tight-kit 'kit) (level ,(between 6 8)) ,(some-skins) (tape ,(between 130 165) ,(pick 0.2 0.35 0.5)))
+        (drums tight-kit (level ,(between 7 9)) (feet 2) (room -18))
+        (sub ,(pick 'long-808 '808-bass) (level ,(between 4 6)))
+        (guitars ,(pick 'thall 'djent 'eight-string 'baritone) (level ,(between 4 6)))
+        (bass bassgtr (level ,(between 8 11)))
+        (lead ,(hire 'lead-guitar 'viola 'picked-lead 'clarinet) (level ,(between 2 4)) (echo ,(between -18 -14)))
+        (upper ,(hire 'clean 'viola 'epiano) (level ,(between 0 2)) (pan 0.18))
+        (keys ,(hire 'grand 'clean-keys 'vibes 'epiano) (level ,(between -2 0)) (pan -0.18))
+        (held ,(hire 'dark-pads 'pipe-pad 'darkpad 'air-pads 'pad) (level ,(between -4 -1))))
+      ,@(pick
+        '(l (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (free theme)))))
+        '(l (section 4 open ,(about 0.28) (over way) (lead (loop (free theme)))))
+        '(l (section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme))))))
+      topples
+      (rewrite theme ,(a-side-step)) ,follow
+      (rewrite topples (hotter 0.06) (joined-by ,(pick below-it comer)))
+      topples
+      (rewrite stumble (accident break snare ,usual))
+      alone
+      (rewrite stumble landed)
+      together
+      (rewrite stumble ,grown) (rewrite theme ,(a-stride)) ,follow
+      (rewrite together (hotter 0.04) (joined-by ,comer))
+      together
+      (rewrite stumble (as-before 1))
+      (rewrite alone ,@(pick '(l) '(l longer)) (left-by guitars) (joined-by (bass (loop (roots (low riff))))) (joined-by (upper (loop (free theme)))))
+      alone
+      ,@(pick '(l) '(l)
+        '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop feet))) ,@(an-edge drums)))
+        '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars))))
+      (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home) (rewrite shadow (against way))
+      (rewrite together the-finale longer (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
+      together
+      ,@(pick
+        '(l (section 8 close ,(about 0.3) (over way) (held (leave 4 (loop (low way)))) (bass (leave 4 (loop (roots (low riff))))) (lead (leave 4 (loop (free theme))))))
+        '(l (section 8 close ,(about 0.27) (over way) (guitars (leave 4 (loop riff))) (lead (leave 4 (loop (far (free theme)))))))
+        '(l (section 4 close ,(about 0.7) (over way) (guitars (loop riff)) (bass (loop (roots (low riff)))) (breath 3)))))))
