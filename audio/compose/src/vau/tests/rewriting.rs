@@ -566,10 +566,12 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         let mut at = 0.0;
         for (long, kind, _) in scenes {
             let step = |b: f64| ((b - at) * 16.0 + 0.1).floor() as i64;
-            let all: std::collections::BTreeSet<String> = (p.beats.iter())
+            let mut all: Vec<String> = (p.beats.iter())
                 .filter(|b| at <= b.at && b.at < at + long)
                 .map(|b| format!("{} {} {:?}", step(b.at), b.who, b.what))
                 .collect();
+            // (All of them: three strokes in one sixteenth are three.)
+            all.sort();
             assert!(
                 played.insert(all),
                 "{n}: bar {} is said again as it was",
