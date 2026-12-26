@@ -292,6 +292,8 @@ impl Heard {
 
     /// Whether it goes anywhere but home, in its chords, its tune or whatever
     /// it says most (which may be a riff), and whether it is home again after.
+    /// (A guard against a page that forgets to come home, and no measure of how
+    /// well one does: every page that brings its tune and its chords back passes.)
     pub fn goes(&self) -> (bool, bool) {
         let home = self.home();
         let chords = self.scenes.iter().map(|s| {
