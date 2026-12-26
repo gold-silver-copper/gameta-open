@@ -12,37 +12,32 @@
   (item-by-item (vau (c k all) there (if (= k which) how c)) (source m here)))
 (op sliding ('scale-of 'slides 'steps 'chords-of) here
   (let notes (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1))
-  (step (sung-low (on-time notes (degrees-in notes) 1 9/10 0 scale-of here)) here))
+  (step (sung-low (on-time notes 1 9/10 0 scale-of here)) here))
 ; The same for a scene at half its pace, where a slide is no slower.
 (op sliding-at-half ('scale-of 'slides 'steps 'chords-of) here
   (let notes (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1))
-  (step (sung-low (on-time notes (degrees-in notes) 2 9/10 0 scale-of here)) here))
-(op degrees-in (notes) here (item-by-item (vau (n k all) there (called n)) notes))
+  (step (sung-low (on-time notes 2 9/10 0 scale-of here)) here))
 ; A line that is written, its roots put in (eight bars of chords), and its slides
 ; on time, for `808-screw`, which is made to slide in 0.9 seconds; or for any
-; 808, told to slide in so many. If the chords are all a semitone lower, `(fallen (chords ...))`, so is
-; the line.
+; 808, told to slide in so many. If the chords are all a semitone lower,
+; `(fallen (chords ...))`, so is the line.
 (op landing ('scale-of 'line 'chords-of) here (landing-at 9/10 0 scale-of line (source chords-of here) here))
 (op landing-in ('seconds 'scale-of 'line 'chords-of) here (landing-at (eval seconds here) 1 scale-of line (source chords-of here) here))
 (op landing-at (seconds said scale-of line ways there) here
   (if (is (called ways) 'fallen) (landing-at seconds said scale-of line (nth ways 1) (under there (key (- (the key there) 1))))
     (all-on-time seconds said scale-of (written-out line there) ways there)))
 (op all-on-time (seconds said scale-of m ways there) here
-  (step (sung-low (on-time (rooted-from m ways 1) (degrees-from m ways 1) 1 seconds said scale-of there)) there))
-(op rooted-from (m ways b) here
-  (if (< 8 b) '(l) '(l ,@(rooted-bar (bar-itself (nth m b)) (root-at ways b)) ,@(rooted-from m ways (+ b 1)))))
-(op rooted-bar (bar root) here
+  (step (sung-low (on-time (rooted-from m ways said 1) 1 seconds said scale-of there)) there))
+(op rooted-from (m ways thirds-too b) here
+  (if (< 8 b) '(l) '(l ,@(rooted-bar (bar-itself (nth m b)) (root-at ways b) thirds-too) ,@(rooted-from m ways thirds-too (+ b 1)))))
+; (A third and a fifth stand over the root where they are asked to; else they
+; are the chord's, in whichever octave is nearer home.)
+(op rooted-bar (bar root thirds-too) here
   (item-by-item (vau (n k all) there
-      (if (is (called n) '^1) (renamed n root) (if (is (called n) '^8) (renamed n (+ root 7)) n))) bar))
+      (if (is (called n) '^1) (renamed n root) (if (is (called n) '^8) (renamed n (+ root 7))
+        (if (* thirds-too (is (called n) '^3)) (renamed n (+ root 2)) (if (* thirds-too (is (called n) '^5)) (renamed n (+ root 4)) n))))) bar))
 ; (A bar of it may be told to fall as well: it does with the chords.)
 (op bar-itself (bar) here (if (is (called bar) 'fallen) (nth bar 1) bar))
-; Which step of the scale each of these notes is, or nearly: a third and a fifth
-; are their chord's, and stay as they are written.
-(op degrees-from (m ways b) here
-  (if (< 8 b) '(l) '(l ,@(degrees-of-bar (bar-itself (nth m b)) (root-at ways b)) ,@(degrees-from m ways (+ b 1)))))
-(op degrees-of-bar (bar root) here
-  (item-by-item (vau (n k all) there
-      (if (is (called n) '^1) root (if (is (called n) '^3) (+ root 2) (if (is (called n) '^5) (+ root 4) (if (is (called n) '^8) (+ root 7) (called n)))))) bar))
 (op renamed (n d) here '(,d ,(nth n 1) ,@(if (< 1 (count n)) (tail n) '(m))))
 (op sung-low (notes) here '(free (low (low (low (tune ,@notes))))))
 ; Bar `which` of a written line is slid onto, its first note; nobody else moves.
@@ -56,11 +51,12 @@
 ; a shorter note where the blow is. A slow 808 is within half a half step of
 ; where it goes the sooner the nearer that is: so long before the blow, and no
 ; longer, it sets out. If the note before it leaves too little room (a quarter
-; of a beat of it is struck and heard), it is as slow as there is room for. How
-; slow it is is written on it where it is `said`, or not what was asked.
-(op on-time (notes degrees slowed seconds said scale-of there) here
+; of a beat of it is heard, or a sixteenth where nothing is `said`), it is as
+; slow as there is room for. How slow is written on it where it is `said`, or is
+; not what was asked.
+(op on-time (notes slowed seconds said scale-of there) here
   (let slides-in (item-by-item (vau (n k all) here
-      (if (note-slid n) (slide-into n (nth notes (- k 1)) (half-steps-off (nth degrees (- k 1)) (nth degrees k) scale-of) slowed seconds said there) 'none)) notes))
+      (if (note-slid n) (slide-into n (nth notes (- k 1)) (half-steps-off (called (nth notes (- k 1))) (called n) scale-of) slowed seconds said there) 'none)) notes))
   (item-by-item (vau (n k all) here
       (let own (nth slides-in k))
       (let next (if (< k all) (nth slides-in (+ k 1)) 'none))
@@ -74,7 +70,7 @@
 (op slide-into (to from distance slowed seconds said there) here
   (let written (if (< (note-beats to) 4) 0 2))
   (let wished (/ (floor (+ 1/2 (/ (* 16 seconds distance (the bpm there)) (* 5400 slowed)))) 16))
-  (let room-for (- (+ written (note-beats from)) 1/4))
+  (let room-for (- (+ written (note-beats from)) (if said 1/4 1/16)))
   (if (< room-for wished)
     '(way ,(- written room-for) (m (slide ,(/ (floor (/ (* 540000 room-for slowed) (* distance (the bpm there)))) 100))))
     '(way ,(- written wished) (m ,@(if said '(m (slide ,seconds)) '(m))))))
