@@ -94,9 +94,12 @@
   (let third-thing (the-switch seven-things from by 2))
   (let the-way (eval '(chorded ,the-hook ,turn ,mode ,mark 0) here))
   (let bed (pick '(held (loop (low way))) '(keys (loop comping))))
-  ; (Besides its drops: the 808 by itself, a drop that breaks off, or neither.)
-  (let besides (pick 'nothing 'alone 'feint))
-  (let besides-it (if (is besides 'nothing) '(l) '(l ,besides)))
+  ; (Besides its drops: the 808 by itself, a drop that breaks off, both of them
+  ; or neither; soon after the hook has come in, or late, before the last build.)
+  (let soon (pick '(l) '(l) '(l alone) '(l feint)))
+  (let at-last (pick '(l alone) '(l) '(l feint)))
+  (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
+  (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
   '(page
     (use "rewriting")
     (use "forms")
@@ -121,7 +124,7 @@
     (phrase drop (section 8 full ,(warmish 0.79) (over way)
       (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) ,@gong (other (loop reply))
       (at 5 (rewrite finger next-roll) (rewrite hat-bars finger))))
-    ,@(if (is besides 'alone) '(l (phrase alone (section 4 still ,(warmish 0.36) (over way) (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) ,@(pick '(l) '(l (held (loop (low way)))))))) (if (is besides 'feint) '(l (phrase feint (section ,(pick 2 4) full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (breath 2)))) '(l)))
+    ,@(if has-alone '(l (phrase alone (section 4 still ,(warmish 0.36) (over way) (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) ,@(pick '(l) '(l (held (loop (low way)))))))) (if has-feint '(l (phrase feint (section ,(pick 2 4) full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (breath 2)))) '(l)))
     (phrase air (section 8 quiet ,(warmish 0.43) (over way)
       (lead (loop (far (free theme)))) (other (loop reply)) (held (loop (low way))) ,@(pick '(l (clap (loop claps)) (hats (far (loop hat-line)))) '(l)) ,@(pick '(l) '(l (out 2 other)) '(l (out 2 lead)))))
     (song ,(a-name)
@@ -148,6 +151,7 @@
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by other))
           drop
+          ,@soon
           ,@(it-becomes '(e ,(new-ends)) turn mode mark)
           (rewrite reply (answering theme way))
           air
@@ -157,7 +161,7 @@
           (rewrite drop (hotter 0.03) (joined-by (other (loop reply))) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 6))
-          ,@besides-it
+          ,@at-last
           climb
           ,@(it-comes-home turn mode mark))
         ; (The air first, and the hook out of it.)
@@ -169,13 +173,14 @@
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
           drop
+          ,@soon
           ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 6))
-          ,@besides-it
+          ,@at-last
           climb
           ,@(it-comes-home turn mode mark))
         ; (Far off in the air, and home for twice as long.)
@@ -184,11 +189,12 @@
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by other))
           drop
+          ,@soon
           ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode mark)
           (rewrite reply (answering theme way) sunken)
           air
           (rewrite tick (ratchet 4 6))
-          ,@besides-it
+          ,@at-last
           climb
           ,@(it-comes-home turn mode mark)
           ,@second-thing
