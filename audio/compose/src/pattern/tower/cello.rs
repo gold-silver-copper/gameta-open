@@ -11,14 +11,15 @@
 use super::{Band, KitPlayer, ListedPlayer, Plan, Player, Reason, Report, Seating, plain_desk};
 use crate::pattern::form::Placed;
 use crate::pattern::line::{Line, Note};
-use crate::pattern::score::{Out, Part, Strip, Voice};
+use crate::pattern::lower::beat;
+use crate::pattern::score::{Out, Part, Strip, Turned, Voice};
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::cello::Ask;
 use std::any::Any;
 use synth::fx::desk::Track;
 use synth::instruments::Kind as Role;
 use synth::instruments::node::{self, CellistPart, CelloPreset, cello, kit, struck};
-use synth::song::{Pair, SongBuilder};
+use synth::song::{Beat, NodeRef, Note as SongNote, Pair, SongBuilder};
 
 /// Whole-part coupled bowed-string player for any of the four sizes
 /// (`violin`, `viola`, `cello`, `bass`).
@@ -77,6 +78,8 @@ pub struct PerformedCello {
     part: CellistPart,
     /// Seated notes actually realized into `part.asks` (1:1 with `asks`).
     notes: Vec<Placed<Note>>,
+    /// How long a bar is (seconds).
+    bar: f64,
 }
 
 impl PerformedCello {
@@ -94,9 +97,63 @@ impl PerformedCello {
     }
 }
 
+impl PerformedCello {
+    /// `part` in the song, and the one note over all of it that tells its
+    /// player where the song is (a seek lands within it).
+    fn seated(
+        &self,
+        s: &mut SongBuilder,
+        part: CellistPart,
+    ) -> Result<NodeRef<CellistPart>, Refused> {
+        let node = s.add(part);
+        let mut end = Q::ZERO;
+        for n in &self.notes {
+            end = end.max(n.at.plus(n.len)?);
+        }
+        if end > Q::ZERO {
+            s.note(node, SongNote::new(Beat::ZERO, beat(end)?, ()));
+        }
+        Ok(node)
+    }
+}
+
 impl Voice for PerformedCello {
     fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
-        let node = s.add(self.part.clone());
+        Ok(self.seated(s, self.part.clone())?.pair())
+    }
+
+    /// The player reads what is to be turned before anything is planned.
+    fn sound_turned(&self, s: &mut SongBuilder, turned: &[Turned]) -> Result<Pair, Refused> {
+        if turned.is_empty() {
+            return self.sound(s);
+        }
+        let mut part = self.part.clone();
+        let mut live = Vec::new();
+        for t in turned {
+            // (Bars as seconds, by the tempo the part was planned at.)
+            let line: Vec<(f64, f32)> = (t.line.points().iter())
+                .map(|(at, v)| (at.to_f64() * self.bar, *v))
+                .collect();
+            match t.word {
+                "bow-force" => part.turns.force = line,
+                "bow-place" => part.turns.place = line,
+                "vibrato" => part.turns.vibrato = line,
+                "mute" => part.turns.mute = line,
+                "string" => {
+                    let mut asks = part.asks.to_vec();
+                    for (a, n) in asks.iter_mut().zip(&self.notes) {
+                        let into =
+                            n.at.plus(n.len.over(Q::bars(2))?.min(Q::ratio::<1, 48>()))?;
+                        let on = t.at(into).unwrap_or(-1.0).round();
+                        a.string = (on >= 0.0).then_some(on as u8);
+                    }
+                    part.asks = asks.into();
+                }
+                _ => live.push(t.clone()),
+            }
+        }
+        let node = self.seated(s, part)?;
+        crate::pattern::lower::turn(s, node, &live)?;
         Ok(node.pair())
     }
 
@@ -241,6 +298,7 @@ impl Player for CelloPlayer {
         let performed = PerformedCello {
             part,
             notes: seated_notes,
+            bar: sec_per_bar,
         };
         Ok((
             Part::Voiced {

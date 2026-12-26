@@ -495,7 +495,7 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
 
         // Song-engine integration + zero-alloc stepping + bit-for-bit reset/replay.
         let part = CellistPart::new(*preset, asks).seed(7);
-        let song = solo(part, |_, _| {});
+        let song = solo(part, |s, n| s.note(n, note(1, 0, 2 * SECOND as i64, ())));
         let first_run = play_no_alloc(&song, 2 * SECOND);
         assert!(
             first_run.iter().all(|v| v.is_finite()),
@@ -511,6 +511,25 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
         // Full engine laws on CellistPart: twice, buffer sizes, offset,
         // in-place reset/seek, swap, zero allocation, zero steals.
         every_law(&format!("CellistPart {}", preset.name), &song, 2 * SECOND);
+        // A seek into its third note plays that note from there on, and not
+        // the piece from its start: its pitch, about as loud; and a seek past
+        // the end is silent.
+        let from = |frame: usize| {
+            let (mut host, engine) = Host::new(&crate::mixer::Config::default()).unwrap();
+            host.seek_at(&song, EngineFrame(0), SongFrame(frame as u64)).unwrap();
+            let mut out = vec![0.0f32; SECOND / 2 * 2];
+            Render::new(engine).pull(&mut out, 2);
+            mono_left(&out)
+        };
+        let at = SECOND;
+        let (sought, played) = (from(at), mono_left(&first_run));
+        let span = SECOND / 50..SECOND / 5;
+        let (a, b) = (rms(&sought[span.clone()]), rms(&played[at + span.start..at + span.end]));
+        assert!(a > 0.5 * b && a < 2.0 * b, "{}: sought {a}, played {b}", preset.name);
+        let hz = dsp::hz(base + 7.0);
+        let got = super::laws::pitch_between(&sought[span], hz * 0.85, hz * 1.15);
+        let off = 1200.0 * (got / hz).log2();
+        assert!(off.abs() < 60.0, "{}: a seek lands {off:.0} cents off", preset.name);
     }
     eprintln!(
         "Cello physics: open-string sympathy D3={ring_d3:.5} vs non-open C#3={ring_cs3:.5} ({:.2}x); all 4 CellistPart sizes verified zero-alloc + bit-exact reset",

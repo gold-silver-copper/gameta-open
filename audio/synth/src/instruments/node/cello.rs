@@ -44,7 +44,7 @@ use crate::song::{
 };
 use dsp::cello::{
     Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Pluck, Pull,
-    STOPS, STRINGS, Size, Stop,
+    STOPS, STRINGS, Size, Stop, Turns,
 };
 use dsp::{Resampler, Restore};
 use std::sync::Arc;
@@ -1035,6 +1035,8 @@ pub struct CellistPart {
     pub seed: u32,
     /// Closed-loop pitch rehearsal passes (0 = unrehearsed, 1..=2 = rehearsed).
     pub rehearse: usize,
+    /// What is turned while it is played, known before it is planned.
+    pub turns: Turns,
 }
 
 impl CellistPart {
@@ -1044,6 +1046,7 @@ impl CellistPart {
             asks: asks.into(),
             seed: 0xCE11_0001,
             rehearse: 0,
+            turns: Turns::default(),
         }
     }
 
@@ -1078,7 +1081,15 @@ crate::song::kind!(CellistPart {
     hit: (),
     ports: {
         GAIN: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
+    },
+    planned: {
+        "bow-force": Ratio = (0.4, 2.2, 1.0): "how hard the bow leans on the string once the stroke has begun, which is always firm: 1 is the player's own",
+        "bow-place": Ratio = (-1.0, 1.0, 0.0): "where it is drawn: -1 over the fingerboard, 1 by the bridge",
+        "vibrato": Ratio = (0.0, 4.0, 1.0),
+        "mute": Ratio = (0.0, 1.0, 0.0),
+        "string": Ratio = (-1.0, 3.0, -1.0) own 0.0 "the player chooses":
+            "the string a note is fingered on, 0 the lowest",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -1086,7 +1097,7 @@ crate::song::kind!(CellistPart {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |p, prep| CellistNode::from_asks(p.preset, prep.rate as f32, p.seed, &p.asks, p.rehearse),
+    make: |p, prep| CellistNode::turned(p.preset, prep.rate as f32, p.seed, &p.asks, p.rehearse, &p.turns),
     playable: |_| true,
 });
 
@@ -1094,6 +1105,7 @@ crate::song::kind!(CellistPart {
 /// oversampling with zero audio-thread allocations.
 pub struct CellistNode {
     preset_gain: f32,
+    rate: f64,
     cellist: DspCellist,
     made: DspCellist,
     down: [Resampler<OVER>; 2],
@@ -1114,23 +1126,32 @@ impl CellistNode {
         asks: &[Ask],
         rehearse: usize,
     ) -> CellistNode {
+        CellistNode::turned(preset, rate, seed, asks, rehearse, &Turns::default())
+    }
+
+    /// The same, with what is turned while it is played.
+    pub fn turned(
+        preset: CelloPreset,
+        rate: f32,
+        seed: u32,
+        asks: &[Ask],
+        rehearse: usize,
+        turns: &Turns,
+    ) -> CellistNode {
         let over_rate = rate * OVER as f32;
-        let cellist = if rehearse > 0 {
-            DspCellist::rehearsed_of(preset.size, over_rate, seed, asks, rehearse).0
-        } else {
-            DspCellist::of(preset.size, over_rate, seed, asks)
-        };
+        let (cellist, _) =
+            DspCellist::rehearsed_turned(preset.size, over_rate, seed, asks, rehearse, turns);
         let tilt = Tilt::new(rate, 1_500.0);
-        let empty = asks.is_empty();
         CellistNode {
             preset_gain: preset.gain,
+            rate: f64::from(rate),
             made: cellist.clone(),
             cellist,
             down: [Resampler::new(), Resampler::new()],
             tilt_made: tilt,
             tilt,
             silent: 0,
-            settled: empty,
+            settled: true,
             out: Outs::new(),
         }
     }
@@ -1151,6 +1172,8 @@ impl CellistNode {
     }
 }
 
+/// A part is one note over all of it: its `On` says how far into the piece
+/// it is taken up (a song begun, a seek, a loop's turn).
 impl Node for CellistNode {
     fn reset(&mut self) {
         self.cellist.restore(&self.made);
@@ -1158,8 +1181,7 @@ impl Node for CellistNode {
             d.clear();
         }
         self.tilt = self.tilt_made;
-        self.silent = 0;
-        self.settled = self.cellist.lies().is_empty();
+        (self.silent, self.settled) = (0, true);
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
@@ -1168,7 +1190,17 @@ impl Node for CellistNode {
         self.tilt.set(timbre);
 
         let n = cx.frames();
+        let events = cx.events();
+        let mut next = 0;
         for i in 0..n {
+            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
+                next += 1;
+                if let What::On { elapsed, .. } = e.what {
+                    self.reset();
+                    self.cellist.take_up(elapsed as f64 / self.rate);
+                    self.settled = self.cellist.lies().is_empty();
+                }
+            }
             let [l, r] = if self.settled {
                 [0.0, 0.0]
             } else {
