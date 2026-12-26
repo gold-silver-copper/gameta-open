@@ -108,7 +108,8 @@
 ; Before the last drop there is a beat of nothing after the question. A drop is
 ; left in four ways, and seldom in the same twice: its last word steps over to
 ; the coming chord and runs down there; a blow rings; a breath; or the tune is
-; there first, alone. (The end has three of its own.)
+; there first, alone. (The end has ways
+; of its own, by how many scenes there have been.)
 (op brostep-seams (from to i at-last) here
   (if (is to 'drop)
     (if (is from 'drop)
@@ -117,7 +118,7 @@
     (if (is from 'climb) '(some (w (asks 4 growl wub)) (w (leads-in 2 lead)) (w (stop-short 2 wind)))
       (if at-last '(some (w (stop-short 4)) (w (stop-short 3))) '(some (w (stop-short 2)) (w (stop-short 3))))))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 2 drums)) (w (stays-on 4 held keys)) (w (swells 4 drums)) (w (hinge 2 lead) (already 1 sub)))
-  (if (is to 'leaving) '(some (w (stop-short 1)) (w (lands 4 drums sub)) (w (leads-in 2 lead)))
+  (if (is to 'leaving) (nth '(l (some (w (stop-short 1))) (some (w (lands 4 drums sub)) (w (stop-short 3/2))) (some (w (leads-in 2 lead)) (w (stop-short 3/2)))) (+ 1 (mod i 3)))
     '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (stop-short 2)) (w (leads-in 4 lead)))))))
 ; (Where one of the two is left there is nobody to ask it anything: the hands
 ; close in, or after a build, that is theirs already, there is a hole.)
