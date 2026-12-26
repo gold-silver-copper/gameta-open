@@ -2,7 +2,6 @@
 //! its scale, its chords and how fast it slides.
 
 use super::music::What;
-use super::turned::own;
 use super::{books, song};
 
 const BPM: f64 = 140.0;
@@ -17,6 +16,18 @@ struct Low {
     pitch: f32,
     joined: bool,
     slow: Option<f32>,
+}
+
+/// How slowly a note says it slides (seconds), if it says so.
+fn told_to_slide(note: &What) -> Option<f32> {
+    let What::Note {
+        marks: Some(marks), ..
+    } = note
+    else {
+        return None;
+    };
+    let slide = marks.iter().find(|m| &*m.word == "slide");
+    slide.map(|m| m.to)
 }
 
 /// Eight bars of an 808 that is brought in by `landing-in`, bar `onto` of them
@@ -43,12 +54,7 @@ fn low(scale: &str, seconds: f64, onto: usize, way: &str) -> Result<Vec<Low>, St
                 to: e.at.to_f64() + e.len.to_f64(),
                 pitch,
                 joined,
-                slow: (events.iter().flat_map(own)).find_map(|t| match &t.what {
-                    What::Turn { word, to, .. } if &**word == "slide" && t.at == e.at => {
-                        to.map(|t| t.0)
-                    }
-                    _ => None,
-                }),
+                slow: told_to_slide(&e.what),
             }),
             _ => None,
         })
@@ -104,4 +110,80 @@ fn a_scale_it_does_not_know_is_refused() {
     }
     let said = low("dorian", 0.35, 3, WAY).unwrap_err();
     assert!(said.contains("no-808-knows-this-scale"), "{said}");
+}
+
+/// The long glides of a trap song: when each sets out and lands (seconds), and
+/// how far down it goes (half steps).
+fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
+    let played = song("page", &p.page, books::shelf).unwrap();
+    let bar = 240.0 / f64::from(played.bpm);
+    let mut low: Vec<(f64, f32, bool, f64)> = Vec::new();
+    for e in &played.music.events {
+        let What::Note { pitch, joined, .. } = e.what else {
+            continue;
+        };
+        if e.part.as_deref() != Some("low808") {
+            continue;
+        }
+        let slow = told_to_slide(&e.what);
+        low.push((
+            e.at.to_f64() * bar,
+            pitch,
+            joined,
+            slow.map_or(0.9, f64::from),
+        ));
+    }
+    low.sort_by(|a, b| a.0.total_cmp(&b.0));
+    (low.windows(2).filter(|w| w[1].2))
+        .map(|w| {
+            let down = w[0].1 - w[1].1;
+            let way = w[1].3 / 20f64.ln() * (2.0 * f64::from(down.abs())).ln();
+            (w[1].0, w[1].0 + way, down)
+        })
+        .collect()
+}
+
+/// One long glide, where the 808 is by itself, in about half of the slow songs
+/// and a few of drill's; it falls far, it takes its time, and nobody low is
+/// struck on its way.
+#[test]
+fn a_slow_trap_has_one_long_glide_or_none() {
+    let mut wrong = Vec::new();
+    for (style, some) in [
+        ("pluggnb", 14..=30),
+        ("ukdrill", 2..=14),
+        ("atlanta", 0..=0),
+        ("phonk", 0..=0),
+        ("rage", 0..=0),
+    ] {
+        let mut gliding = 0;
+        for n in 500..540u64 {
+            let p = super::styled("trap", style, n).unwrap_or_else(|e| panic!("{style} {n}: {e}"));
+            let all = long_glides(&p);
+            gliding += usize::from(!all.is_empty());
+            if all.len() > 1 {
+                wrong.push(format!("{style} {n}: {} glides", all.len()));
+            }
+            let bar = 240.0 / p.score.chart.bpm.get();
+            for (from, to, down) in all {
+                if down < 5.0 || to - from < 1.2 {
+                    let long = to - from;
+                    wrong.push(format!("{style} {n}: {down} half steps in {long:.2} s"));
+                }
+                let in_the_way = (p.beats.iter())
+                    .filter(|b| {
+                        b.what == super::Sound::Kick || matches!(&*b.who, "low808" | "growl")
+                    })
+                    .filter(|b| (from + 0.05..to - 0.05).contains(&(b.at * bar)));
+                if let Some(b) = in_the_way.into_iter().next() {
+                    wrong.push(format!("{style} {n}: {} at {:.2} on its way", b.who, b.at));
+                }
+            }
+        }
+        println!("{style}: a long glide in {gliding} of 40");
+        if !some.contains(&gliding) {
+            wrong.push(format!("{style}: a long glide in {gliding} of 40"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
