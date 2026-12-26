@@ -30,7 +30,7 @@
     '(l (rewrite theme ,@how) (rewrite reply (answered-low theme)) (rewrite wheel ,@wheel-how) (rewrite circle (hotter 0.04) ,@more) circle)))
   (let word '(l (one-word-more ,on-by)))
   (let the-void (vau (how more) there '(l (rewrite theme ,@how) ,@more the-dark)))
-  (let undoing (pick '(l mirrored) '(l turned-round) '(l (climbing -1)) '(l retrograde)))
+  (let undoing (pick '(l mirrored) '(l turned-round) '(l (climbing -1))))
   (let war '(l (rewrite blow (the-rhythm-of theme)) (rewrite wheel (thicker 3))
     (rewrite circle (hotter 0.03) (left-by upper) (joined-by (clap (loop claps)))) circle))
   '(page
@@ -44,7 +44,7 @@
     (phrase reply motif)
     ; The blow is one string: the kick, the 808, what growls. The ring is four
     ; pieces that change places.
-    (phrase first-blow (join ,(pick "X---------------" "X-----------X---" "X-----X---------" "X--X------------") "|" ,(pick "----------------" "X---------------" "----------X-----" "X-------------X-")))
+    (phrase first-blow (join ,(pick "X---------------" "X-----------X---" "X-----X---------" "X--X------------") "|" ,(pick "X---------------" "X---------X-----" "X-------------X-" "X--X------------")))
     (phrase blow first-blow)
     (phrase wheel (join ,(pick "x--x" "X---" "x-x-") ,(pick "--x-" "x---" "----") ,(pick "X--x" "--X-" "x---") ,(pick "x-x-" "--xx" "--x-")))
     (phrase toms (grid (kick blow) (tom3 wheel) (,(pick 'tom2 'timpani) ,(pick "------------x-x-" "----x-----------" "----------x----x" "--------X-------"))))

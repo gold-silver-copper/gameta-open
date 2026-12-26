@@ -10,8 +10,14 @@
   (let bed '(held (loop (low way))))
   (let chords-too '(l (rewrite way (dread theme ,shade))))
   (let home-chords '(l (rewrite way (dread motif ,shade))))
-  ; The steps it loses, one after another.
-  (let lost (pick '(o 7 12 4 15 3 11) '(o 11 4 15 7 12 3) '(o 4 15 11 3 7 13) '(o 12 7 15 4 6 11) '(o 15 5 11 13 3 7)))
+  ; Where it drops out at first, never less than three times a bar; and the
+  ; steps it loses after that, one after another.
+  (let torn (pick
+    '(t (join "-XXX" "XX-X" "XX-X" "XXXX") (o 15 4 12 6 13)) '(t (join "-XX-" "XXXX" "XX-X" "XXXX") (o 15 7 13 12 6))
+    '(t (join "-XXX" "XX-X" "XXXX" "XX-X") (o 11 4 6 12 13)) '(t (join "-XXX" "X-XX" "XXXX" "XX-X") (o 12 3 7 11 13))
+    '(t (join "-XX-" "XX-X" "XXXX" "XXXX") (o 12 15 11 6 14)) '(t (join "-XXX" "XXXX" "XX-X" "XX-X") (o 7 4 12 13 6))
+    '(t (join "-XXX" "XXX-" "XX-X" "XXXX") (o 15 5 12 4 14)) '(t (join "-XX-" "XXXX" "XXXX" "X-XX") (o 7 11 12 6 15))))
+  (let lost (nth torn 2))
   (let loses (vau (from many) there '(l (rewrite gaps ,@(each k many '(losing ,(nth lost (+ from k))))))))
   (let spoils '(l (rewrite tape ruined)))
   (let edge (pick '(l) '(l (out 4 drums clap low808 growl)) '(l (out 2 low808 growl drums)) '(l)))
@@ -35,7 +41,7 @@
     (phrase shadow motif)
     (phrase tape (crush 10 2 (reel ,bpm ,(pick 0.6 0.7 0.8) (lead (low (free theme))))))
     ; Where the tape is heard; whoever strikes, strikes where it is not.
-    (phrase first-gaps (join ,(pick "-XXX" "--XX") ,(pick "XXXX" "X-XX") ,(pick "XXXX" "X-XX") ,(pick "XXXX" "X-XX")))
+    (phrase first-gaps ,(nth torn 1))
     (phrase gaps first-gaps)
     (phrase beat (grid (kick (in-the-holes gaps)) (snare "--------X-------") (,(pick 'crash 'china 'open) ,(pick "X---------------|----------------" "----------------|----------------|----------------|------------X---" "------------x---|----------------"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------XX------" "--------X-------|--------X-----X-"))))
