@@ -51,9 +51,10 @@ impl Bowing {
             // (Every stroke a new start: a bow pressed as a long one is
             // starts it flat.)
             Bowing::Tremolo => (1.0, 1.0, 0.7),
-            // (By the bridge a bow is slower as well as nearer: the string
-            // takes only so much weight there.)
-            Bowing::Ponticello => (0.4, 1.0, 1.2),
+            // (By the bridge a bow is too light for the string to go its one
+            // way: it lets go several times a period, and that is the glass
+            // in it. No arm mends it: [`Bowing::mended`].)
+            Bowing::Ponticello => (0.35, 0.5, 1.2),
             // (No further out than this: beyond it a string lets go twice, and
             // whistles where it should be soft.)
             Bowing::Tasto => (1.35, 0.6, 0.75),
@@ -63,6 +64,12 @@ impl Bowing {
             weight,
             speed,
         }
+    }
+
+    /// Whether a player whose string lets go more than once a period brings it
+    /// round ([`super::Feel`]).
+    pub fn mended(self) -> bool {
+        self != Bowing::Ponticello
     }
 
     /// How many strokes a second an arm draws of a tremolo on a note of

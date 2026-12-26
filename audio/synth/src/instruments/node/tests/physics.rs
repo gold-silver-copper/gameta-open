@@ -578,8 +578,7 @@ fn a_tongued_takeover_leaves_one_driven_tube() {
 /// Every way of drawing a note is what its name says, on every bowed row: a
 /// short stroke stops however long the note is written; a tremolo goes on for
 /// as long as its note, in pulses, in tune; a plucked string is let go and
-/// dies away, and is stopped with its note; by the bridge a bow is brighter
-/// than over the fingerboard; a slide lands where it was asked.
+/// dies away, and is stopped with its note; a slide lands where it was asked.
 #[test]
 fn a_bow_draws_every_way_it_has_a_name_for() {
     use dsp::Bowing;
@@ -621,6 +620,27 @@ fn a_bow_draws_every_way_it_has_a_name_for() {
         let off = tuned(&plucked, 0.06, 0.3, pitch);
         assert!(off.abs() < 40.0, "{name}: plucked, it is {off:.0} cents off");
 
+        let slid = hear(at(Bowing::Slide(4)), 0.8, 0.8);
+        let off = tuned(&slid, 0.74, 0.8, pitch + 4.0);
+        assert!(off.abs() < 60.0, "{name}: a slide lands {off:.0} cents off");
+    }
+}
+
+/// By the bridge a bow is brighter than over the fingerboard, on every bowed
+/// row, by a quarter and more: the two are colours a song asks for by name.
+#[test]
+fn by_the_bridge_a_bow_is_brighter_than_over_the_board() {
+    use dsp::Bowing;
+    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
+    let mut said = Vec::new();
+    for preset in crate::instruments::node::cello::PRESETS {
+        let (name, pitch) = (preset.name, preset.size.midi(1) + 5.0);
+        let hear = |hit: Drawn, held: f32, frames: f32| {
+            let song = solo(Cello::new(*preset), |s, n| {
+                s.note(n, note(1, 0, ms(held) as i64, hit.vibrato(0.0)).velocity(0.7));
+            });
+            mono_left(&play_no_alloc(&song, ms(frames)))
+        };
         let bright = |x: &[f32]| {
             let from = 5.0 * dsp::hz(pitch);
             let of = [(from, 12_000.0), (20.0, 12_000.0)];
@@ -636,10 +656,7 @@ fn a_bow_draws_every_way_it_has_a_name_for() {
             a.min(b).max(a.max(b).min(c))
         };
         let (near, far) = (over(Bowing::Ponticello), over(Bowing::Tasto));
-        assert!(near > 1.1 * far, "{name}: by the bridge {near}, over the board {far}");
-
-        let slid = hear(at(Bowing::Slide(4)), 0.8, 0.8);
-        let off = tuned(&slid, 0.74, 0.8, pitch + 4.0);
-        assert!(off.abs() < 60.0, "{name}: a slide lands {off:.0} cents off");
+        said.push((name, near / far));
     }
+    assert!(said.iter().all(|s| s.1 > 1.25), "{said:.2?}");
 }

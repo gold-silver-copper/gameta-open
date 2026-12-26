@@ -637,6 +637,9 @@ impl CelloNode {
         }
         let held_secs = elapsed as f32 / self.rate.max(1.0);
         self.enters = elapsed > 0;
+        if !hit.bowing.mended() {
+            self.feel = Feel::NEW;
+        }
         let bite_secs = if slurred || elapsed > 0 { 0.0 } else { 0.06 };
         let velocity = velocity.clamp(0.05, 1.25);
         if hit.bowing == Bowing::Pizzicato && elapsed == 0 {
@@ -855,9 +858,9 @@ impl CelloNode {
         };
         // (A bow that is still gathering speed presses less: a clean start asks
         // for a weight that goes with the bow's acceleration.)
-        let lets_in = self
-            .active
-            .is_some_and(|a| !a.joined && a.held_secs < 0.2 && a.bowing != Bowing::Tremolo);
+        let lets_in = self.active.is_some_and(|a| {
+            !a.joined && a.held_secs < 0.2 && a.bowing != Bowing::Tremolo && a.bowing.mended()
+        });
         let target_force = if lets_in && target_speed != 0.0 {
             // (Nor ever less than catches the string: under half a plain bow's
             // weight it starts letting go twice a period, and goes on so.)
@@ -921,7 +924,10 @@ impl CelloNode {
             flat: self.bow_flat,
         };
         let heard = self.cello.run(&bow, &hand);
-        if let Some(a) = self.active.filter(|a| a.bowing != Bowing::Pizzicato) {
+        if let Some(a) = self
+            .active
+            .filter(|a| a.bowing != Bowing::Pizzicato && a.bowing.mended())
+        {
             let slides = self.cello.felt(a.string).1 != 0.0;
             let period = 1.0 / dsp::hz(a.pitch + self.expr_pitch);
             self.feel.step(slides, period, how.feels.2, dt);
