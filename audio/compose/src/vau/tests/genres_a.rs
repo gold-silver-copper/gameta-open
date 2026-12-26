@@ -1161,7 +1161,7 @@ fn genres_a_report() {
 // ---- Dungeon synth that writes itself ----------------------------------
 
 /// Its styles that do.
-const WRITING: &[&str] = &["procession"];
+const WRITING: &[&str] = &["procession", "crypt"];
 const FORTY: std::ops::Range<u64> = 93_100..93_140;
 
 /// What is wrong with a song that is to write itself, if anything is.
