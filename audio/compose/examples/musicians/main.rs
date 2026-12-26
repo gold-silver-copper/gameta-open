@@ -87,7 +87,7 @@ fn music(played: &band::Played) -> Result<Music, Refused> {
                 vel,
                 joined: false,
                 short: n.length <= band::STEP,
-                accent: n.force >= 100,
+                accent: n.force >= 90,
                 bend: (to - from) as f32,
                 air: Air::default(),
             },
@@ -107,10 +107,26 @@ fn music(played: &band::Played) -> Result<Music, Refused> {
 
 fn rendered(song: &Song) -> Result<Vec<f32>, Refused> {
     let (score, said) = compose::vau::play::score(song)?;
-    for s in said {
+    for s in said.iter().filter(|s| !s.contains("never plays")) {
         println!("  {s}");
     }
     measure::render(&score, 5.0)
+}
+
+/// Every note as the engine is given it: who, when, for how long (ticks), what.
+fn noted(song: &Song) -> String {
+    let ticks = |q: Q| (q.to_f64() * band::BAR as f64).round() as i64;
+    let mut out = String::new();
+    for e in &song.music.events {
+        let what = match &e.what {
+            What::Note { pitch, .. } => pitch.to_string(),
+            What::Hit { drum, .. } => format!("{drum:?}"),
+            _ => continue,
+        };
+        let who = e.part.as_deref().unwrap_or("-");
+        out += &format!("{who} {} {} {what}\n", ticks(e.at), ticks(e.len));
+    }
+    out
 }
 
 fn db(x: f32) -> f32 {
@@ -197,6 +213,7 @@ fn run() -> Result<(), String> {
         if mix {
             mixed(song).map_err(|e| e.0)?;
         }
+        std::fs::write(format!("{name}.txt"), noted(song)).map_err(|e| e.to_string())?;
         let audio = rendered(song).map_err(|e| e.0)?;
         let loud = dsp::measure::loudness(&audio, RATE);
         let peak = db(dsp::measure::true_peak(&audio));

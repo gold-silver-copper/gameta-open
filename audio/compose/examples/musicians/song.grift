@@ -103,7 +103,7 @@
     (when! (pair? written)
       (let! (((what . more) written))
         (when! (struck? what)
-          (pluck (on 37 what) (steps (add 1 (ringing more))) (if! (same? (remainder (now) 48) 0) 100 86)))
+          (pluck (on 37 what) (steps (add 1 (ringing more))) (if! (same? (remainder (now) 48) 0) 92 78)))
         (wait step)
         (strum more)))))
 (define! ringing
@@ -207,7 +207,7 @@
              (heard-it (hear cue (subtract when at))))
         (if! (pair? heard-it)
           heard-it
-          (sequence! (play what length 45) (murmur cue more when)))))))
+          (sequence! (play what length 25) (murmur cue more when)))))))
 (define! shadow
   (vau! (whom) room
     (let! (((#ignore what length force #ignore) (hear whom ever)))
@@ -215,11 +215,11 @@
       (evaluate (list shadow whom) room))))
 
 ; ---- The singer ----
-; He leaves room: he sings where the guitar is quiet. If he gets no word in for
-; two bars he takes the guitarist's riff, makes it half as fast, and begins again;
-; he asks once, and the next time sings over him. A riff he does not know he hears
-; out first, one he has sung against before he sings over; and when he is home he
-; lets the guitarist finish.
+; He leaves room: he sings where the guitar is quiet, and softly where it rests
+; altogether. If he gets no word in for two bars he takes the guitarist's riff,
+; makes it half as fast, and begins again; he asks once, and the next time sings
+; over him. A riff he does not know he hears out first, one he has sung against
+; before he sings over; and when he is home he lets the guitarist finish.
 (define! singer
   (vau! (tune) room (verses tune room ())))
 (define! verses
@@ -240,8 +240,8 @@
       (conditional!
         ((or!? over-him (finds-room? (now)))
          (let! ((((fret long) . more) tune))
-           (when! over-him (play (add 73 fret) (steps long) 70))
-           (play (add 61 fret) (steps long) (if! over-him 95 75))
+           (when! over-him (play (add 73 fret) (steps long) 65))
+           (play (add 61 fret) (steps long) (if! over-him 88 (if! (rests? guitar) 32 72)))
            (if! over-him (wait (steps long)) (hear guitar (steps long)))
            (sing whole more over-him has-asked)))
         (has-asked (sing whole tune #true has-asked))
@@ -283,7 +283,7 @@
       (if! (pair? another)
         (keep whom another)
         (sequence!
-          (play (subtract what 12) open 60)
+          (play (subtract what 12) open 55)
           (keep whom (hear whom ever)))))))
 
 ; ---- The band ----
