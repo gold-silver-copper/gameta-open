@@ -1,7 +1,7 @@
 ; Dubstep — deep: a sub, and the room round it. The sub has one line, `riff`,
 ; a long root to a bar, and what is done to it is mostly taking away: a bar let
 ; go in the middle, a last beat that leans on the next, a stroke said again and
-; left. The wub is only what the sub has just done, higher and further off, in
+; left. The wub is only what the sub does, late, higher and further off, in
 ; every other bar; the keys are off the beat. The finale begins at its emptiest
 ; and then the line is as it was. Nobody growls here.
 (use "bending")
@@ -18,13 +18,13 @@
   (let under-it (source chords-of here))
   (item-by-item (vau (b k all) there
       (moved (- (eval (called (nth under-it k)) here) (eval (root-of b) here)) (source b here))) (source m here)))
-; What the sub ended its last bar with and begins this one with, late in every
-; other bar.
+; What the sub does in this bar, late and higher: its root, and where it went
+; from there; in every other bar.
 (op swell-of ('line) here
   (let m (source line here))
   (step '(low (low (free ,(item-by-item (vau (b k all) there
     (if (= (mod k 2) 1) '(tune (- 4))
-      '(tune (- 2) (,(last-of (nth m (- k 1)) here) 3/2) (,(root-of b) 1/2)))) m)))) here))
+      '(tune (- 2) (,(root-of b) 3/2) (,(last-of b here) 1/2)))) m)))) here))
 (op last-of (bar there) here (last-sounding (source bar there) (count (source bar there))))
 (op last-sounding (bar k) here
   (if (note-rests (nth bar k)) (last-sounding bar (- k 1)) (called (nth bar k))))
@@ -109,7 +109,7 @@
   (let wide-and-down '(section 8 quiet ,(nearly 0.4) (over way) (held (loop (low way))) (keys (loop skank)) (lead (loop (free theme))) (out ,(pick 2 4) held keys)))
   (let rested '(section 4 still ,(nearly 0.29) (over way) (held (loop way))))
   (let turning '(rewrite skank turned-round))
-  (let first-air '(l ,let-go-of (rewrite drop (hotter 0.02)) drop))
+  (let first-air '(l (rewrite beats (in-bar 4 (snared ,(pick "--------X-----o-" "--------X---o---" "----o---X-------")))) ,let-go-of (rewrite drop (hotter 0.02)) drop))
   (let sung-air '(l ,let-go-of ,singing drop))
   (let one-air '(l ,let-go-of drop))
   (let plan (pick
@@ -119,7 +119,7 @@
     ; (Everything comes in by itself, and there is one build in the song.)
     '(l ,(a-falling-in) drop ,@first-air ,@elsewhere ,wide-and-down ,turning ,@sung-air ,@one-air ,@further ,calm up)
     '(l ,(a-falling-in) drop ,@elsewhere ,rested ,@first-air ,@one-air ,@sung-air ,@further ,wide up)
-    '(l ,(an-opening) up drop ,@first-air ,@one-air ,@elsewhere ,rested up ,@sung-air ,@further ,wide-and-down)))
+    '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,rested up ,@sung-air ,@further ,wide-and-down ,@one-air ,calm up)))
   '(page
     ; deep: a line for the sub, and more and more room in it
     (use "forms")
