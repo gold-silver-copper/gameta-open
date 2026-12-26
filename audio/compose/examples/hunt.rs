@@ -1345,6 +1345,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Err(e) = contour::run(&p.page, n, style, &mut contours) {
                 println!("CONTERR {input} {n} {e}");
             }
+            if style == "fugue"
+                && let Err(e) = fugue_audit(&p, &song)
+            {
+                println!("FUGUEERR {n} {e}");
+            }
             let c = match chart(&p, &song) {
                 Ok(c) => c,
                 Err(e) => {
@@ -1768,6 +1773,190 @@ pub mod contour {
         Ok(())
     }
 }
+fn fugue_audit(p: &Piece, s: &vau::play::Song) -> Result<(), String> {
+    let trees = vau::read::read("page", &p.page).map_err(|e| e.to_string())?;
+    let key = trees
+        .iter()
+        .find(|t| t.head() == Some("song"))
+        .and_then(Node::list)
+        .and_then(|l| l.iter().find(|n| n.head() == Some("key")))
+        .ok_or("no key")?;
+    let state = |name: &str, at: f64| -> Option<Node> {
+        if let Some(v) = p
+            .versions
+            .iter()
+            .rfind(|v| v.phrase == name && v.from <= at + 1e-7)
+        {
+            return vau::read::read("v", &v.text).ok()?.into_iter().next();
+        }
+        trees
+            .iter()
+            .find(|t| {
+                t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some(name)
+            })?
+            .list()?
+            .get(2)
+            .cloned()
+    };
+    let mut notes = Vec::new();
+    let mut sections = Vec::new();
+    for e in &s.music.events {
+        let at = e.at.to_f64();
+        let end = at + e.len.to_f64();
+        match e.what {
+            What::Note { pitch, .. } => notes.push((
+                at,
+                end,
+                e.part.as_deref().unwrap_or(""),
+                pitch.round() as i32,
+            )),
+            What::Section { .. } => sections.push((at, end, e.by.line)),
+            _ => (),
+        }
+    }
+    notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    sections.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut before = [None::<i32>; 4];
+    let (mut pairs, mut sour, mut mov, mut par) = (0, 0, 0, 0);
+    for k in 0..(s.music.len.0.to_f64() * 4.) as usize {
+        let at = k as f64 / 4. + 1e-6;
+        let now = ["treble", "alto", "tenor", "bass"].map(|who| {
+            notes
+                .iter()
+                .filter(|n| n.2 == who && n.0 <= at && at < n.1)
+                .map(|n| n.3)
+                .max()
+        });
+        for i in 0..4 {
+            for j in i + 1..4 {
+                let (Some(a), Some(b)) = (now[i], now[j]) else {
+                    continue;
+                };
+                pairs += 1;
+                let ic = (a - b).abs() % 12;
+                if matches!(ic, 1 | 2 | 6 | 10 | 11) {
+                    sour += 1;
+                }
+                if let (Some(x), Some(y)) = (before[i], before[j])
+                    && x != a
+                    && y != b
+                {
+                    mov += 1;
+                    if (x - y).abs() % 12 == ic
+                        && matches!(ic, 0 | 7)
+                        && (a - x).signum() == (b - y).signum()
+                    {
+                        par += 1;
+                    }
+                }
+            }
+        }
+        before = now;
+    }
+    let tick = |v: f64| (v * 3840.).round() as i64;
+    let mut entries = Vec::new();
+    let mut grates = 0;
+    let mut wrong = 0;
+    let mut total = 0;
+    for (start, end, line) in sections {
+        let cast = state("cast", start).ok_or("cast")?;
+        for item in cast.list().ok_or("cast list")?.iter().skip(1) {
+            let Some([who, does]) = item.list() else {
+                continue;
+            };
+            if who.word() == Some("bass") && does.word() == Some("pedal") {
+                grates += notes
+                    .iter()
+                    .filter(|n| {
+                        n.0 >= start
+                            && n.0 < end
+                            && n.2 != "bass"
+                            && n.1 - n.0 > 0.249
+                            && (n.3 - s.key).rem_euclid(12) == 8
+                    })
+                    .count();
+            }
+            if does.word() != Some("subject") {
+                continue;
+            }
+            let src = state("subject", start).ok_or("subject")?;
+            let single = format!(
+                "(song t (bpm 100) {key} (players (lead cello)) (section 16 full (lead (free {src}))))"
+            );
+            let expect = vau::song("probe", &single, vau::shelf).map_err(|e| e.to_string())?;
+            let expected: Vec<_> = expect
+                .music
+                .events
+                .iter()
+                .filter_map(|e| match e.what {
+                    What::Note { pitch, .. } => Some((
+                        tick(e.at.to_f64()),
+                        tick(e.len.to_f64()),
+                        pitch.round() as i32,
+                    )),
+                    _ => None,
+                })
+                .collect();
+            let span = expected.last().map_or(0, |n| n.0 + n.1);
+            let actual: Vec<_> = notes
+                .iter()
+                .filter(|n| {
+                    Some(n.2) == who.word() && n.0 >= start && n.0 < end && tick(n.0 - start) < span
+                })
+                .map(|n| (tick(n.0 - start), tick(n.1 - n.0), n.3))
+                .collect();
+            let offset = actual
+                .first()
+                .zip(expected.first())
+                .map_or(1, |(a, b)| a.2 - b.2);
+            let bad = actual
+                .iter()
+                .zip(&expected)
+                .filter(|(a, b)| {
+                    a.0 != b.0 || a.1 != b.1 || a.2 - b.2 != offset || offset % 12 != 0
+                })
+                .count()
+                + actual.len().abs_diff(expected.len());
+            total += expected.len();
+            wrong += bad;
+            if bad > 0 {
+                println!(
+                    "ENTRY {} b{} L{} {} bad {} {actual:?} {expected:?}",
+                    p.number,
+                    start + 1.,
+                    line,
+                    who,
+                    bad
+                );
+            }
+            entries.push((start, who.to_string(), actual));
+        }
+    }
+    let first = entries.first().ok_or("no entries")?;
+    let last = entries.last().unwrap();
+    let shift = last
+        .2
+        .first()
+        .zip(first.2.first())
+        .map_or(1, |(a, b)| a.2 - b.2);
+    let home = shift % 12 == 0
+        && first.2.len() == last.2.len()
+        && first
+            .2
+            .iter()
+            .zip(&last.2)
+            .all(|(a, b)| a.0 == b.0 && a.1 == b.1 && b.2 - a.2 == shift);
+    println!(
+        "FUGUE {} {pairs} {sour} {mov} {par} {total} {wrong} {grates} {home} {shift} {} {} {} {}",
+        p.number,
+        entries.len(),
+        last.0 + 1.,
+        first.1,
+        last.1
+    );
+    Ok(())
+}
+
 // Style laws shared with growing.rs
 mod shared {
     use super::*;
@@ -1872,6 +2061,12 @@ mod shared {
         })
     }
 
+    #[derive(Clone, Copy)]
+    struct Call {
+        plain: bool,
+        first_break: bool,
+    }
+
     /// The calls of a phrase (including in scenes rewritten at play time).
     /// Looking at the call rather than the scene lets us follow, for example,
     /// the subject passed between players in a rewritten weave.
@@ -1880,12 +2075,13 @@ mod shared {
         phrase: &str,
         player: &str,
         plain: bool,
-        out: &mut BTreeMap<(u32, u32), bool>,
+        out: &mut BTreeMap<(u32, u32), Call>,
     ) {
         let site = (n.at.line, n.at.col);
         let arg = |k: usize| n.list()?.get(k)?.word();
-        if n.word() == Some(phrase) || (phrase == "break" && n.word() == Some("first-break")) {
-            out.insert(site, plain);
+        let first_break = phrase == "break" && n.word() == Some("first-break");
+        if n.word() == Some(phrase) || first_break {
+            out.insert(site, Call { plain, first_break });
         }
         // These words read SOURCE rather than evaluating their argument. Their
         // own light is the span of the music actually given to the player.
@@ -1893,13 +2089,25 @@ mod shared {
             ("riff", Some("bass-of" | "on-roots"))
                 if n.list().and_then(|l| l.last()).and_then(Node::word) == Some(phrase) =>
             {
-                out.insert(site, plain);
+                out.insert(
+                    site,
+                    Call {
+                        plain,
+                        first_break: false,
+                    },
+                );
                 return;
             }
             ("theme", Some("spliced")) | ("break", Some("only-cut" | "by-turns"))
                 if arg(1) == Some(phrase) || arg(2) == Some(phrase) =>
             {
-                out.insert(site, false);
+                out.insert(
+                    site,
+                    Call {
+                        plain: false,
+                        first_break: false,
+                    },
+                );
                 return;
             }
             _ => (),
@@ -1974,6 +2182,7 @@ mod shared {
         let mut heard = BTreeSet::new();
         let mut away = BTreeSet::new();
         let mut back = false;
+        let mut kit_until = 0.;
         for l in &p.lit {
             let Some(who) = l
                 .who
@@ -1982,17 +2191,17 @@ mod shared {
             else {
                 continue;
             };
-            let Some(plain) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
+            let Some(call) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
                 continue;
             };
             let start = p.beats.partition_point(|b| b.at < l.from);
-            // Compare the break as rhythm, counting the cut deck over the kit,
-            // never the bass that reads its pattern. A tune compares pitches.
+            // The cut deck and the uncut kit may be heard together. Follow each
+            // player's strokes separately: one does not replace the other.
             let mut notes: Vec<_> = p.beats[start..]
                 .iter()
                 .take_while(|b| b.at < l.to)
                 .filter_map(|b| {
-                    if phrase == "break" && player.split('|').any(|w| w == b.who) {
+                    if phrase == "break" && b.who == who {
                         let stroke = match b.what {
                             Sound::Kick => 0,
                             Sound::Snare => 1,
@@ -2028,29 +2237,50 @@ mod shared {
                 notes.push((((l.to - l.from) * 960.).round() as i64, i32::MIN));
             }
             let k = changes.partition_point(|(at, _)| *at <= l.from);
-            if k == 0 && *plain {
+            if k == 0 && call.plain {
                 opening.get_or_insert(notes);
                 continue;
             }
-            let Some(home) = &opening else { continue };
+            let Some(home) = &mut opening else { continue };
             if k == 0 {
                 continue;
             }
-            if notes == *home {
+            // A four-bar opening may introduce only half the tune. Only a
+            // statement of the seed itself may complete that opening for us.
+            let seed_call = changes[k - 1].1 == seed || call.first_break;
+            let completes = !entry && seed_call && notes.starts_with(home);
+            if (notes == *home || completes) && (phrase != "break" || seed_call) {
                 if l.from >= late && away.len() >= 2 {
                     back = true;
+                    if phrase == "break" && who == "drums" {
+                        kit_until = l.to;
+                    }
+                    if completes {
+                        *home = notes;
+                    }
                 }
-            } else if back {
-                // A slower or thinned coda may retain just some notes in order.
+            } else if back && !(phrase == "break" && who == "deck" && l.from < kit_until) {
+                // Only the final sounding note may turn to the tonic. It
+                // replaces a note; it cannot be appended to a complete tune.
                 let mut rest = home.iter();
-                if entry || !notes.iter().all(|n| rest.any(|x| x == n)) {
+                let thinned = notes.iter().enumerate().all(|(i, n)| {
+                    if i + 1 == notes.len()
+                        && phrase != "break"
+                        && (n.1 - song.key).rem_euclid(12) == 0
+                    {
+                        rest.next().is_some()
+                    } else {
+                        rest.any(|x| x == n)
+                    }
+                });
+                if entry || !thinned {
                     return Some(format!(
                         "bar {} L{}: new {phrase} after its return by {who}",
                         bar(l.from),
                         l.line
                     ));
                 }
-            } else if changes[k - 1].1 != seed && heard.insert(k) {
+            } else if !seed_call && heard.insert(k) {
                 away.insert(notes);
             }
         }
