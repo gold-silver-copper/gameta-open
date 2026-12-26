@@ -46,6 +46,15 @@
   '(s (rewrite theme (back-to motif) diminished) (rewrite thirds (back-to theme) (moved-by 2)) (rewrite way (back-to first-way) (stepped ,(nth said 5))) (rewrite riff (back-to first-riff) (upon way)) (rewrite verse (hotter 0.04) (joined-by (lead (loop (free theme)))) (joined-by (twin (loop (free thirds))))) verse))
 (op sings-as-one (by-halves) here
   '(s (rewrite riff (sung-with theme)) ,@(at-half by-halves '(s (rewrite chorus (hotter 0.03)) chorus))))
+; A riff brought back only to be sung at once is told both in one.
+(op told-once (goes) here
+  (item-by-item (vau (x k all) there
+    (if (sung-at-once goes (+ k 1)) '(none)
+      (if (sung-at-once goes k) '(rewrite riff (back-to first-riff) (upon way) (sung-with theme)) x))) goes))
+(op sung-at-once (goes k) here
+  (if (+ (< k 2) (< (count goes) k)) 0 (* (riff-is-told (nth goes (- k 1)) 'back-to) (riff-is-told (nth goes k) 'sung-with))))
+(op riff-is-told (x name) here
+  (if (is-edit x) (if (is (nth x 1) 'riff) (is (called (nth x 2)) name) 0) 0))
 ; Over half the pace, or not.
 (op at-half (by-halves goes) here
   (if by-halves '(s (rewrite hands half-timed) ,@goes (rewrite hands full-timed)) goes))
@@ -97,7 +106,7 @@
   (let turn (nth first-is 1))
   (let way (homed (nth first-is 2)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 1))
-  (let goes (with-rests (md-ways said (pick 0 1)) '(hard verse chorus) 2 (pick 'gap 'gap 'calm)))
+  (let goes (told-once (with-rests (md-ways said (pick 0 1)) '(hard verse chorus) 2 (pick 'gap 'gap 'calm))))
   '(page
     ; melodeath: a gallop, and the tune that breaks it
     (use "rewriting")

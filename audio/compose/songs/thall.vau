@@ -116,7 +116,12 @@
   (let two-is (place-for two-sung start '(ways ,way ,way-one) 3))
   (let way-two (nth two-is 2))
   '(moves ,end-of-it ,(nth one-is 1) ,trip ,(nth two-is 1)
-     ,(if solo (steps-for-solo way start '(ways ,way ,way-one ,way-two)) 1)))
+     ,(if solo (steps-for-solo way start '(ways ,way ,way-one ,way-two)) 1)
+     ,(starts-alike way way-one) ,(starts-alike way way-two)))
+; Whether two bars of these chords are where two of those are: a riff put on them
+; is heard to be there from the third on.
+(op starts-alike (way other) here
+  (* (= (eval (called (nth way 1)) here) (eval (called (nth other 1)) here)) (= (eval (called (nth way 2)) here) (eval (called (nth other 2)) here))))
 ; The four chords a tune can stand on, looked for from three places (2, 4 and 6),
 ; or, for the song's first, from all six; and which of those is taken.
 (op ways-under (sung) here '(ways ,@(each k 3 (way-from sung (* 2 k)))))

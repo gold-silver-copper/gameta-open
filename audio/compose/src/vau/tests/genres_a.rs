@@ -166,6 +166,54 @@ fn thall_followed(t: &[sung::Note]) -> Result<(), String> {
     }
 }
 
+/// Whether a tune can be sung: half of its moves are small steps at the least,
+/// and a tenth of them leaps of more than a fifth at the most.
+fn thall_steps(t: &[sung::Note]) -> Result<(), String> {
+    let far: Vec<f32> = t.windows(2).map(|w| (w[1].2 - w[0].2).abs()).collect();
+    let small = far.iter().filter(|x| **x <= 2.0).count();
+    let leaps = far.iter().filter(|x| **x > 7.0).count();
+    if 2 * small < far.len() || 10 * leaps > far.len() {
+        return Err(format!(
+            "{small} small steps and {leaps} leaps of {}",
+            far.len()
+        ));
+    }
+    Ok(())
+}
+
+/// In how many songs of a kind four notes come again, a step of the scale up
+/// or down or where they were, at the least. (Of 200 of each: 0.59, 0.68, 0.51
+/// and 0.88. A lament and a cry are three notes long.)
+fn thall_says_again(kind: &str) -> f64 {
+    match kind {
+        "void" => 0.45,
+        "doom" => 0.55,
+        "deathcore" => 0.4,
+        _ => 0.75,
+    }
+}
+
+#[test]
+fn a_thall_tune_that_only_leaps_is_caught() {
+    let tune = |midi: &[f32]| -> Vec<sung::Note> {
+        let at = |i: usize| Q::sixteenths(4 * i as i64);
+        (midi.iter().enumerate())
+            .map(|(i, m)| (at(i), Q::sixteenths(4), *m))
+            .collect()
+    };
+    // (It comes again, holds its notes and is at its top twice: only that
+    // nobody could sing it is wrong with it.)
+    let leaping = tune(&[60.0, 69.0, 60.0, 69.0, 61.0, 70.0, 61.0, 70.0]);
+    assert_eq!(
+        thall_steps(&leaping).unwrap_err(),
+        "0 small steps and 7 leaps of 7"
+    );
+    let fourths = tune(&[60.0, 65.0, 60.0, 65.0, 62.0, 67.0, 62.0, 67.0]);
+    assert!(thall_steps(&fourths).is_err());
+    let good = tune(&[60.0, 62.0, 63.0, 62.0, 67.0, 65.0, 63.0, 60.0]);
+    assert_eq!(thall_steps(&good), Ok(()));
+}
+
 #[test]
 fn a_thall_tune_that_cannot_be_followed_is_caught() {
     let tune = |notes: &[(i64, f32)]| {
@@ -1436,6 +1484,33 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
         if own {
             // (`singable` asks for four notes said again exactly: it was made
             // of one bar said three times, and every thall came to be that.)
+            let fails = by(|t, _, _| thall_steps(t));
+            check(
+                without(&fails) >= 0.8,
+                format!(
+                    "Q1 {kind} goes by steps {:.2} {:?}",
+                    without(&fails),
+                    fails.first()
+                ),
+            );
+            let fails = by(|t, key, mode| {
+                let again = sung::said_twice(t, key, mode);
+                again.then_some(()).ok_or("no idea said twice".into())
+            });
+            check(
+                without(&fails) >= thall_says_again(kind),
+                format!("Q1 {kind} says four notes again {:.2}", without(&fails)),
+            );
+            // (Whether it is at its top once is taste: it is told, not asked.)
+            let fails = by(|t, _, _| {
+                let top = t.iter().map(|n| n.2).fold(f32::MIN, f32::max);
+                let once = t.iter().filter(|n| n.2 == top).count() == 1;
+                once.then_some(()).ok_or("more tops than one".into())
+            });
+            check(
+                true,
+                format!("Q1 {kind} is at its top once {:.2}", without(&fails)),
+            );
             let fails = by(|t, _, _| thall_followed(t));
             check(
                 without(&fails) >= 0.9,
