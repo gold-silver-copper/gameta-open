@@ -42,6 +42,9 @@ pub struct Voicing {
     pub mic: f32,
     /// How much of the cone's upper-mid peak the cab has, 1 all of it.
     pub cone: f32,
+    /// How hard the power amp is driven: past about 0.7 it clips flat what
+    /// the tone stack has shaped ([`Amp`]).
+    pub master: f32,
     pub level: f32,
 }
 
@@ -51,7 +54,7 @@ impl Voicing {
     /// through.
     /// The rig's parameter values for this voicing: the amp's, then the
     /// cab's (its box resonance follows how tight the amp is).
-    pub fn values(&self) -> [f32; 11] {
+    pub fn values(&self) -> [f32; 12] {
         let unit = crate::unit;
         [
             unit(self.gain),
@@ -61,6 +64,7 @@ impl Voicing {
             unit(self.mid),
             unit(self.treble),
             unit(self.presence),
+            unit(self.master),
             self.level.clamp(0.0, 2.0),
             unit(self.mic),
             self.cone.clamp(-1.0, 1.0),
@@ -72,13 +76,14 @@ impl Voicing {
         gain: 0.2,
         tight: 0.55,
         boost: 0.0,
-        bass: 0.5,
-        mid: 0.65,
-        treble: 0.7,
-        presence: 0.6,
+        bass: 0.8,
+        mid: 0.59,
+        treble: 0.53,
+        presence: 0.0,
         mic: 0.6,
-        cone: 1.0,
-        level: 0.51,
+        cone: 0.0,
+        master: 0.5,
+        level: 1.57,
     };
     /// Downtuned thall: saturated, with an overdrive pedal in front
     /// (`boost`) and everything under 83 Hz cut before the drive: the
@@ -91,13 +96,14 @@ impl Voicing {
         gain: 0.75,
         tight: 0.48,
         boost: 12.0,
-        bass: 0.2,
-        mid: 0.55,
-        treble: 0.85,
-        presence: 0.6,
+        bass: 0.0,
+        mid: 0.37,
+        treble: 0.29,
+        presence: 0.23,
         mic: 0.85,
-        cone: 1.0,
-        level: 0.28,
+        cone: 0.93,
+        master: 0.5,
+        level: 0.92,
     };
     /// A very low string, huge and tight: the lowest octave cut before the
     /// drive, or it clips first and smears every chug; the low end is the
@@ -106,28 +112,30 @@ impl Voicing {
         gain: 0.3,
         tight: 0.5,
         boost: 0.0,
-        bass: 0.6,
-        mid: 0.25,
-        treble: 0.4,
-        presence: 0.3,
+        bass: 0.85,
+        mid: 0.27,
+        treble: 0.45,
+        presence: 0.18,
         mic: 0.3,
-        cone: -0.6,
-        level: 0.64,
+        cone: -1.0,
+        master: 0.5,
+        level: 1.58,
     };
     /// A baritone or an 8-string doubled, huge and tight: the lowest
-    /// octave cut before the drive, mids scooped after, the mic off the
-    /// cone's centre; the low end under it is the bass's and the kick's.
+    /// octave cut before the drive, the mic off the cone's centre where its
+    /// upper mids dip; the low end under it is the bass's and the kick's.
     pub const WIDE: Voicing = Voicing {
         gain: 0.6,
         tight: 0.55,
         boost: 0.0,
-        bass: 0.6,
-        mid: 0.3,
-        treble: 0.5,
-        presence: 0.3,
+        bass: 0.04,
+        mid: 0.58,
+        treble: 0.51,
+        presence: 0.39,
         mic: 0.25,
-        cone: -0.4,
-        level: 0.58,
+        cone: -0.92,
+        master: 0.5,
+        level: 1.54,
     };
     /// Djent: everything under the low mids cut before the drive, mids
     /// forward after it. Dry, hard, all pick and no boom.
@@ -135,13 +143,14 @@ impl Voicing {
         gain: 0.5,
         tight: 0.72,
         boost: 0.0,
-        bass: 0.4,
-        mid: 0.85,
-        treble: 0.6,
-        presence: 0.5,
+        bass: 0.37,
+        mid: 0.69,
+        treble: 0.14,
+        presence: 0.49,
         mic: 0.5,
         cone: 1.0,
-        level: 0.48,
+        master: 0.5,
+        level: 1.3,
     };
     /// Sludge and doom: all the gain there is into a loose low end, the
     /// mic at the cone's edge. Woolly, slow to stop.
@@ -149,40 +158,44 @@ impl Voicing {
         gain: 0.9,
         tight: 0.12,
         boost: 0.0,
-        bass: 0.75,
-        mid: 0.6,
-        treble: 0.3,
-        presence: 0.1,
+        bass: 0.42,
+        mid: 0.97,
+        treble: 0.59,
+        presence: 0.06,
         mic: 0.2,
-        cone: 1.0,
-        level: 0.55,
+        cone: -0.35,
+        master: 0.5,
+        level: 1.33,
     };
-    /// The scooped sound of death metal's old records: bass and treble
-    /// up, the mid knob all the way down after the drive.
+    /// The scooped sound of death metal's old records: the bass up
+    /// and the mid knob nearly all the way down after the drive, off a cone
+    /// that adds no edge of its own.
     pub const SCOOPED: Voicing = Voicing {
         gain: 0.65,
         tight: 0.45,
         boost: 0.0,
-        bass: 0.8,
-        mid: 0.0,
-        treble: 0.8,
-        presence: 0.7,
+        bass: 0.85,
+        mid: 0.2,
+        treble: 0.5,
+        presence: 0.16,
         mic: 0.55,
-        cone: 1.0,
-        level: 0.51,
+        cone: -0.2,
+        master: 0.5,
+        level: 1.54,
     };
     /// A singing lead: mids forward, less tight.
     pub const LEAD: Voicing = Voicing {
         gain: 0.35,
         tight: 0.3,
         boost: 0.0,
-        bass: 0.4,
-        mid: 0.85,
-        treble: 0.6,
-        presence: 0.5,
+        bass: 0.32,
+        mid: 0.72,
+        treble: 0.62,
+        presence: 0.1,
         mic: 0.55,
-        cone: 1.0,
-        level: 0.44,
+        cone: 0.1,
+        master: 0.5,
+        level: 1.28,
     };
     /// An electric bass into a bass amp: nothing cut under it (the low
     /// string's fundamental is the band's floor), a little drive that
@@ -200,6 +213,7 @@ impl Voicing {
         presence: 0.3,
         mic: 0.35,
         cone: 0.6,
+        master: 1.0,
         level: 0.64,
     };
 }
@@ -231,10 +245,14 @@ pub struct Patch {
     /// fret quadruples its B. 0: none.
     pub stiff: f32,
     /// Where the magnetic pickup sits, as a part of the string from the
-    /// bridge: 0.08 a bridge pickup (thin, bright) .. 0.28 a neck one
-    /// (round). A guitar into an amp, or one with `pickup`, hears each
-    /// string's speed there ([`KsString::pickup`]).
+    /// bridge: 0.065 a bridge pickup (thin, bright) .. 0.28 a neck one
+    /// (round). It is a humbucker: two coils side by side ([`COILS`]), each
+    /// hearing the string's speed over it ([`KsString::pickup`]). A guitar
+    /// into an amp, or one with `pickup`, is heard so.
     pub place: f32,
+    /// How slowly the pick lets the string go, against a guitar's plectrum
+    /// ([`KsString::plectrum`]); 0: at once.
+    pub slip: f32,
     /// Seconds an open note rings.
     pub ring: f32,
     /// Notes held shorter than this many seconds are palm-muted: picked as
@@ -311,10 +329,8 @@ impl Patch {
     pub const RHYTHM: Patch = Patch {
         bright: 0.8,
         stiff: 1e-4,
-        // (A bridge humbucker: its two coils and their field are wider
-        // than a point, and hear the string as one a little further
-        // along would.)
-        place: 0.14,
+        place: 0.065,
+        slip: 1.0,
         ring: 3.0,
         palm: 0.2,
         mute: 400.0,
@@ -480,6 +496,7 @@ impl Patch {
             touch: held(self.touch, LOUDEST_TOUCH),
             hand: held(self.hand, 1.0),
             contact: held(self.contact, LONGEST_CONTACT),
+            slip: held(self.slip, 4.0),
             octave: if self.single { 0.0 } else { self.octave },
             double: if self.single { 0.0 } else { self.double },
             ..self
@@ -678,8 +695,14 @@ pub(crate) fn register(hz: f32) -> f32 {
 /// guitar can be off the next one.
 const HUMAN: f32 = 0.004;
 const TUNING: f32 = 4.0;
-/// Seconds a palm-muted note's low partials ring under the hand.
-const PALM_RING: f32 = 0.25;
+/// Seconds a palm-muted note's low partials ring under the hand (to -60
+/// dB): 20 dB in a quarter of a second. (Three players' mutes on low
+/// strings, on the direct signal: 240, 400 and 670 ms. EG-IPT, zenodo
+/// 15205644; Guitar-TECHS, 14963133. The hardest hand of them is taken.)
+const PALM_RING: f32 = 0.75;
+/// How far each coil of a humbucker is from its middle, as a part of the
+/// string (18 mm apart on 628).
+const COILS: f32 = 0.015;
 /// Fractional sharpness on a palm-muted attack (~+20 cents) and its
 /// settling time in seconds.
 const PALM_SHARP: f32 = 0.012;
@@ -691,12 +714,18 @@ const DEAD_RING: f32 = 0.05;
 /// Where the pick lands, as a part of the string from the bridge, and how
 /// far that moves from one stroke to the next.
 const PICK_AT: f32 = 0.12;
+/// The same on an electric: a little nearer (fitted to one player's open
+/// strings, which are as full at 500 to 1000 Hz as under it).
+const PLECTRUM_AT: f32 = 0.1;
 const PICK_MOVES: f32 = 0.02;
 /// How hard an upstroke lands against a downstroke of the same note.
 pub const UP_FORCE: f32 = 0.8;
 /// How much harder (sharper) the pick's tip lets a string go on an
 /// upstroke, as a part of the whole range from soft to hard.
 pub const UP_TIP: f32 = 0.1;
+/// How much slower the string slides off a tremolo's pick, held at a slant
+/// so that it gets through.
+const SLANT: f32 = 1.4;
 /// Where a fingertip plucks, as a part of the string from the bridge, and
 /// how soft it is against the pick (the pick's hardness times this).
 pub const FINGER_AT: f32 = 0.25;
@@ -1616,13 +1645,17 @@ impl Guitar {
         // on the string, the way it is going.
         let mut pick = |s: &mut Slot, vel: f32, bright: f32| {
             let hardness = (0.3 + 0.65 * bright) * (0.15 + 0.85 * vel.clamp(0.0, 1.0));
+            let place = if pickup { PLECTRUM_AT } else { PICK_AT };
             let (force, at, hardness) = match s.way {
-                Way::Down => (s.force, PICK_AT, hardness),
-                Way::Up => (-UP_FORCE * s.force, PICK_AT, hardness + UP_TIP),
+                Way::Down => (s.force, place, hardness),
+                Way::Up => (-UP_FORCE * s.force, place, hardness + UP_TIP),
                 // (As far aside as a pick: the wave is as much lower
                 // as it is wider.)
                 Way::Finger => {
-                    let force = s.force * PICK_AT / FINGER_AT;
+                    // (A pickup hears a rounded wave weaker for its width:
+                    // less is taken off.)
+                    let wider = if pickup { 0.6 } else { PICK_AT / FINGER_AT };
+                    let force = s.force * wider;
                     (force, FINGER_AT, hardness * FINGER_SOFT)
                 }
             };
@@ -1635,11 +1668,8 @@ impl Guitar {
                 // after it: as a player's hand eases off, and the amp with
                 // it, as a volume knob rolled back does.)
                 let amp = stroke(vel, p.touch) * force;
-                if s.brushed {
-                    s.ks.release(amp, at, hardness);
-                } else {
-                    s.ks.pulse(amp, at, hardness);
-                }
+                let slip = p.slip * if s.brushed { SLANT } else { 1.0 };
+                s.ks.plectrum(amp, at, hardness, slip, s.brushed);
             } else {
                 // (Off a body the burst has no way round: an upstroke is
                 // the softer one. A higher note gives up more of itself to
@@ -1775,10 +1805,10 @@ impl Guitar {
                 && let Some(left) = s.wait.or(s.again).map(|n| n as f32)
                 && left < contact
             {
-                s.ks.brush(PICK_AT, GRIP * (1.0 - left / contact));
+                s.ks.brush(PLECTRUM_AT, GRIP * (1.0 - left / contact));
             }
             let y = if self.magnetic {
-                s.ks.pickup(p.place)
+                0.5 * (s.ks.pickup(p.place - COILS) + s.ks.pickup(p.place + COILS))
             } else {
                 y
             };
