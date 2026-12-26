@@ -8,8 +8,9 @@ use super::super::books::shelf;
 use super::super::music::What;
 use super::super::play::{self, Song};
 use super::super::{GENRES, page, score, style, told};
-use crate::pattern::lower::{RATE, Tapes};
-use crate::pattern::score::Score;
+use crate::pattern::form::Line;
+use crate::pattern::lower::{RATE, Tapes, lower_unrecorded};
+use crate::pattern::score::{Out, Part, Score};
 use crate::pattern::time::Q;
 use std::collections::BTreeMap;
 use synth::mixer::{Config, Host, Render};
@@ -67,6 +68,43 @@ fn unsound(what: &str, x: &[f32], quietest: f32) -> Result<(), String> {
     Ok(())
 }
 
+/// The levels a score rides (dB), each on a fader of its own: whose, its line,
+/// and how far that fader goes.
+fn levels(score: &Score) -> Vec<(String, &Line, [f32; 2])> {
+    // (As `Utility::GAIN` has it, and all of these are that.)
+    const FADER: [f32; 2] = [-96.0, 24.0];
+    let mut all = vec![("the desk".to_owned(), &score.chart.desk.level, FADER)];
+    for (name, part) in score.parts() {
+        let out = match part {
+            Part::Guitars(g) => &g.out,
+            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
+            Part::Wobble(w) => &w.out,
+            Part::Pads(p) => &p.out,
+            Part::Kit(_) => continue,
+        };
+        // (Its swells, its pump and its tether are one ride by now.)
+        if let Out::Strip(strip) = out
+            && let Some(line) = &strip.gain
+        {
+            all.push(((*name).to_owned(), line, FADER));
+        }
+    }
+    all
+}
+
+/// The first knot of these lines that is no number or off its fader, by who
+/// rides there and the bar.
+fn off_the_fader(all: &[(String, &Line, [f32; 2])]) -> Result<(), String> {
+    for (who, line, [low, high]) in all {
+        let bad = |v: f32| !v.is_finite() || v < *low || v > *high;
+        if let Some((at, v)) = line.points().iter().find(|p| bad(p.1)) {
+            let bar = at.to_f64().floor() + 1.0;
+            return Err(format!("{who} rides to {v} dB in bar {bar}"));
+        }
+    }
+    Ok(())
+}
+
 /// Some bars of a song as a song of their own.
 fn cut(song: &Song, from: Q, bars: Q) -> Result<Score, String> {
     let to = from.plus(bars).map_err(|e| e.0)?;
@@ -100,8 +138,7 @@ fn cut(song: &Song, from: Q, bars: Q) -> Result<Score, String> {
 
 /// Whether the engine takes a page's song and what it plays is sound: where
 /// it begins, and a bar of its hottest scene. `whole`: all of the song is
-/// made ready first, as the app does; else no more than those bars (what is on
-/// tape in all of a song takes the longest by far).
+/// recorded first, as the app does; else no more than those bars.
 fn goes_all_the_way(page: &str, whole: bool) -> Result<(), String> {
     let (song, _) = told("page", page, shelf, false).map_err(|f| f.to_string())?;
     let scenes: Vec<(f32, Q, Q)> = (song.music.events.iter())
@@ -112,8 +149,13 @@ fn goes_all_the_way(page: &str, whole: bool) -> Result<(), String> {
         .collect();
     let four = |long: Q| long.min(Q::bars(4));
     let first = scenes.iter().min_by_key(|s| s.1).ok_or("no scene in it")?;
+    // (All of it is written down and built, to its last bar, whatever of it is
+    // heard: a line that goes wrong in the middle is refused there.)
+    let full = play::score(&song).map_err(|e| e.0)?.0;
+    off_the_fader(&levels(&full))?;
+    lower_unrecorded(&full).map_err(|e| format!("it cannot be lowered: {e}"))?;
     let start = if whole {
-        play::score(&song).map_err(|e| e.0)?.0
+        full
     } else {
         cut(&song, Q::ZERO, four(first.2))?
     };
@@ -218,4 +260,31 @@ fn a_song_the_engine_refuses_or_nobody_hears_is_caught() {
     }
     assert!(unsound("x", &[0.1, f32::NAN], 0.0).is_err());
     assert!(unsound("x", &[0.1, 1.5], 0.0).is_err());
+}
+
+#[test]
+fn a_line_that_goes_wrong_in_the_middle_of_a_song_is_caught() {
+    let page = "(song t (bpm 120) (key d minor) (players (lead cello) (deck tape-deck))
+(section 16 full 0.8 (lead (loop (tune (1 2) (3 2))))
+ (deck (reel 120 0.2 (lead (loop (tune (5 4))))))))";
+    let (sound, _) = score("t", page, shelf).unwrap();
+    assert!(lower_unrecorded(&sound).is_ok());
+    assert_eq!(off_the_fader(&levels(&sound)), Ok(()));
+    // A knot in the ninth bar. The builder and the fader agree how far it goes.
+    let ridden = |to: f32| {
+        let mut line = Line::new();
+        for (bar, v) in [(0, 0.0), (8, to), (9, 0.0)] {
+            line.to(Q::bars(bar), v).unwrap();
+        }
+        let mut s = sound.clone();
+        s.chart.desk.level = line;
+        s
+    };
+    for (to, good) in [(24.0, true), (-96.0, true), (24.5, false), (-96.5, false)] {
+        let s = ridden(to);
+        assert_eq!(lower_unrecorded(&s).is_ok(), good, "{to}");
+        assert_eq!(off_the_fader(&levels(&s)).is_ok(), good, "{to}");
+    }
+    let why = off_the_fader(&levels(&ridden(40.0))).unwrap_err();
+    assert_eq!(why, "the desk rides to 40 dB in bar 9");
 }

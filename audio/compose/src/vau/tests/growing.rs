@@ -2064,6 +2064,9 @@ converted! {
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
+    atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
+    depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
 }
 converted! {
     witch_drag: ("witch house", "drag", "theme", "lead|upper"),
