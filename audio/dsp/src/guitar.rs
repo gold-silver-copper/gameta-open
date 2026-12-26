@@ -76,14 +76,14 @@ impl Voicing {
         gain: 0.2,
         tight: 0.55,
         boost: 0.0,
-        bass: 1.0,
+        bass: 0.8,
         mid: 0.59,
-        treble: 0.59,
+        treble: 0.53,
         presence: 0.0,
         mic: 0.6,
         cone: 0.0,
         master: 0.5,
-        level: 1.64,
+        level: 1.57,
     };
     /// Downtuned thall: saturated, with an overdrive pedal in front
     /// (`boost`) and everything under 83 Hz cut before the drive: the
@@ -112,18 +112,18 @@ impl Voicing {
         gain: 0.3,
         tight: 0.5,
         boost: 0.0,
-        bass: 1.0,
+        bass: 0.85,
         mid: 0.27,
         treble: 0.45,
         presence: 0.18,
         mic: 0.3,
         cone: -1.0,
         master: 0.5,
-        level: 1.64,
+        level: 1.58,
     };
     /// A baritone or an 8-string doubled, huge and tight: the lowest
-    /// octave cut before the drive, mids scooped after, the mic off the
-    /// cone's centre; the low end under it is the bass's and the kick's.
+    /// octave cut before the drive, the mic off the cone's centre where its
+    /// upper mids dip; the low end under it is the bass's and the kick's.
     pub const WIDE: Voicing = Voicing {
         gain: 0.6,
         tight: 0.55,
@@ -150,7 +150,7 @@ impl Voicing {
         mic: 0.5,
         cone: 1.0,
         master: 0.5,
-        level: 1.18,
+        level: 1.3,
     };
     /// Sludge and doom: all the gain there is into a loose low end, the
     /// mic at the cone's edge. Woolly, slow to stop.
@@ -167,20 +167,21 @@ impl Voicing {
         master: 0.5,
         level: 1.33,
     };
-    /// The scooped sound of death metal's old records: bass and treble
-    /// up, the mid knob all the way down after the drive.
+    /// The scooped sound of death metal's old records: the bass up
+    /// and the mid knob nearly all the way down after the drive, off a cone
+    /// that adds no edge of its own.
     pub const SCOOPED: Voicing = Voicing {
         gain: 0.65,
         tight: 0.45,
         boost: 0.0,
-        bass: 0.99,
+        bass: 0.85,
         mid: 0.2,
         treble: 0.5,
         presence: 0.16,
         mic: 0.55,
         cone: -0.2,
         master: 0.5,
-        level: 1.6,
+        level: 1.54,
     };
     /// A singing lead: mids forward, less tight.
     pub const LEAD: Voicing = Voicing {
@@ -189,12 +190,12 @@ impl Voicing {
         boost: 0.0,
         bass: 0.32,
         mid: 0.72,
-        treble: 0.72,
+        treble: 0.62,
         presence: 0.1,
         mic: 0.55,
-        cone: 0.26,
+        cone: 0.1,
         master: 0.5,
-        level: 1.22,
+        level: 1.28,
     };
     /// An electric bass into a bass amp: nothing cut under it (the low
     /// string's fundamental is the band's floor), a little drive that
