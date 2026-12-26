@@ -99,9 +99,11 @@ fn every_genre_s_page_sounds_where_its_text_is() {
         let p = piece(genre);
         let page = Page::of(Tune { genre, number: 1 }, &p);
         assert_eq!(page.lines.len(), p.page.lines().count());
+        // (What a phrase became has its places in a text of its own.)
+        let on_page = p.lit.iter().filter(|l| l.version.is_none()).count();
         assert_eq!(
             page.lits.len(),
-            p.lit.len(),
+            on_page,
             "{genre}: every expression is found"
         );
         // (Each is heard while some expression around it sounds, or is
