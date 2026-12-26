@@ -1916,4 +1916,5 @@ converted! {
     concerto: ("baroque", "concerto", "ritornello", "violins"),
     riddim: ("dubstep", "riddim", "riff", "wub"),
     tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
 }
