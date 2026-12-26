@@ -254,9 +254,17 @@ fn shelf_for(g: &'static Genre, d: Draw) -> impl Fn(&str) -> Option<String> + Cl
     }
 }
 
-/// The page song `number` is when its kind is drawn so.
-fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
-    let shelf = shelf_for(g, d);
+/// The page song `number` is when its kind is drawn so, and how many steps it
+/// took to write.
+fn written(g: &'static Genre, d: Draw, number: u64) -> Result<(String, u32), String> {
+    written_from(g, shelf_for(g, d), number)
+}
+
+fn written_from(
+    g: &'static Genre,
+    shelf: impl Fn(&str) -> Option<String> + 'static,
+    number: u64,
+) -> Result<(String, u32), String> {
     let text = shelf(g.book).ok_or("no book")?;
     let genre = g.book.replace('-', " ");
     let mut ev = Eval::new(Box::new(shelf));
@@ -278,7 +286,8 @@ fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
             // (A player may be named in a phrase alone.)
             let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
             let hired = all.iter().map(|n| books::hired(n, all));
-            Ok(page(&crate::vau::metre::fitted(hired.collect())))
+            let page = page(&crate::vau::metre::fitted(hired.collect()));
+            Ok((page, ev.steps()))
         }
         other => Err(format!("{number}: wrote {}", other.kind())),
     }
@@ -291,10 +300,12 @@ struct Played {
     /// Whose part the engine had to move by octaves.
     moved: Vec<String>,
     seconds: f64,
+    /// What its page took to write.
+    steps: u32,
 }
 
 fn played(g: &'static Genre, d: Draw, number: u64) -> Result<Played, String> {
-    let page = written(g, d, number)?;
+    let (page, steps) = written(g, d, number)?;
     let s = song("page", &page, shelf_for(g, d)).map_err(|e| format!("{number}: {e}"))?;
     play::MOVED.lock().unwrap().clear();
     let (score, said) = play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
@@ -307,6 +318,7 @@ fn played(g: &'static Genre, d: Draw, number: u64) -> Result<Played, String> {
         said,
         moved,
         seconds,
+        steps,
     })
 }
 
@@ -1821,7 +1833,7 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
         .collect();
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
     // Sung two octaves up it is caught.
-    let page = written(g, Draw::Kind("fugue"), 700).unwrap();
+    let page = written(g, Draw::Kind("fugue"), 700).unwrap().0;
     let up = page.replacen("(over ground) weave", "(high (high weave))", 1);
     assert_ne!(up, page);
     let s = song("page", &up, books::shelf).unwrap();

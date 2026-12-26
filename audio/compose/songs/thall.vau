@@ -110,24 +110,41 @@
 (op thall-moves (sung way turn end-of-it trip solo) here
   (let start (+ 1 (mod turn 3)))
   (let one-sung (thall-after sung end-of-it))
-  (let t1 (place-for one-sung start '(ways ,way)))
-  (let way-one (way-from one-sung t1))
+  (let one-is (place-for one-sung start '(ways ,way) 3))
+  (let way-one (nth one-is 2))
   (let two-sung (thall-after sung trip))
-  (let t2 (place-for two-sung start '(ways ,way ,way-one)))
-  (let way-two (way-from two-sung t2))
-  '(moves ,end-of-it ,t1 ,trip ,t2
+  (let two-is (place-for two-sung start '(ways ,way ,way-one) 3))
+  (let way-two (nth two-is 2))
+  '(moves ,end-of-it ,(nth one-is 1) ,trip ,(nth two-is 1)
      ,(if solo (steps-for-solo way start '(ways ,way ,way-one ,way-two)) 1)))
 ; The four chords a tune can stand on, looked for from three places (2, 4 and 6),
 ; or, for the song's first, from all six; and which of those is taken.
 (op ways-under (sung) here '(ways ,@(each k 3 (way-from sung (* 2 k)))))
 (op first-ways (sung) here '(ways ,@(each k 6 (way-from sung k))))
 (op way-from (sung turn) here (eval '(in-four (harmonised ,sung ,turn 0)) here))
-; From where to look for chords under a tune that are none of these: from the
-; three places, and where all three find what has been, from all six.
-(op place-for (sung start but-not) here
+; From where to look for chords under a tune that are none of these, and what is
+; found there: `(place 4 (chords ..))`. The three places are looked from one at a
+; time, since the first mostly does; where none does, all three are gone through
+; again and less is asked, and where those find what has been, all six.
+(op place-for (sung start but-not tries) here
+  (if (< tries 1) (place-among sung start but-not) (place-or-next sung start but-not tries (way-from sung (* 2 start)))))
+(op place-or-next (sung start but-not tries found) here
+  (if (turned-down found but-not 4) (place-for sung (+ 1 (mod start 3)) but-not (- tries 1)) '(place ,(* 2 start) ,found)))
+(op place-among (sung start but-not) here
   (let three (ways-under sung))
   (let found (turn-for three start but-not 9 0))
-  (if (turned-down (nth three found) but-not 0) (turn-for (first-ways sung) start but-not 18 0) (* 2 found)))
+  (let from-where (if (turned-down (nth three found) but-not 0) (turn-for (first-ways sung) start but-not 18 0) (* 2 found)))
+  '(place ,from-where ,(way-from sung from-where)))
+; The same for a song's first chords, which have its home among them: which of
+; `many` places (3, or all 6), and what is found there.
+(op first-place (sung start many tries) here
+  (if (< tries 1) (first-among sung start many) (first-or-next sung start many tries (way-from sung (* (/ 6 many) start)))))
+(op first-or-next (sung start many tries found) here
+  (if (+ (turned-down found '(ways) 4) (- 1 (stands-home found))) (first-place sung (+ 1 (mod start many)) many (- tries 1)) '(place ,start ,found)))
+(op first-among (sung start many) here
+  (let all-ways (if (= many 3) (ways-under sung) (first-ways sung)))
+  (let found (turn-for all-ways start '(ways) (* 3 many) 1))
+  '(place ,found ,(nth all-ways found)))
 ; The song's first chords have its home among them: where the tune finds none,
 ; they set out from it.
 (op homed (way) here
