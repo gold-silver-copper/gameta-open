@@ -207,7 +207,7 @@
     (pick '(section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme))))
           '(section 8 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (upper (loop (free theme))))
           '(section 4 open ,(about 0.33) (over way) (held (loop (low way))) (upper (loop (free theme))))
-          '(section 8 open ,(about 0.33) (over way) (held (loop (low way))) (lead (loop (far (free theme)))))))
+          '(section 8 open ,(about 0.33) (over way) (held (loop (low way))) (lead (loop (free theme))))))
   (let walk-on '(l walks (rewrite theme ,(a-side-step)) ,follow))
   (let grow-on '(l (rewrite theme ,(a-stride)) ,follow (rewrite reply ,grown) (rewrite together (hotter 0.04) (joined-by ,comer)) together))
   (let stripped '(l (rewrite alone (left-by guitars) (joined-by (bass (loop (roots (low riff))))) (joined-by (upper (loop (free theme))))) alone))
@@ -279,4 +279,4 @@
       ,@(pick
         '(l (section 8 close ,(about 0.3) (over way) (held (leave 4 (loop (low way)))) (bass (leave 4 (loop (roots (low riff))))) (lead (leave 4 (loop (free theme))))))
         '(l (section 8 close ,(about 0.27) (over way) (guitars (leave 4 (loop riff))) (lead (leave 4 (loop (far (free theme)))))))
-        '(l (section 4 close ,(about 0.38) (over way) (break (loop said)) (bass (loop (roots (low riff)))) (breath 3)))))))
+        '(l (section 4 close ,(about 0.38) (over way) (break (loop said)) (breath 3)))))))
