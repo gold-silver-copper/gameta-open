@@ -22,6 +22,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use synth::instruments::Kind;
 
+/// SCRATCH: which way is tried.
+pub static WAY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub fn way() -> u8 {
+    WAY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// How a player holds a chord.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Manner {
@@ -153,7 +159,13 @@ type Found = BTreeMap<(u16, usize), Vec<Rc<[i32]>>>;
 /// The voices of each chord, low to high, after `before` (the chord held
 /// last, and its voices): the cheapest way through all of them. None for a
 /// chord that has no way under this hand: it is played as it is written.
-pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) -> Vec<Vec<i32>> {
+pub fn voiced(
+    chords: &[Asked],
+    hand: &Hand,
+    before: Option<(Chord, &[i32])>,
+    opens: bool,
+    end: Option<&[i32]>,
+) -> Vec<Vec<i32>> {
     let hand = &Hand {
         middle: over(chords, hand).max(under(chords, hand)),
         ..*hand
@@ -169,7 +181,7 @@ pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) ->
     for asked in chords {
         let home = |c: Chord| c.root.rem_euclid(12) == hand.key.rem_euclid(12);
         let arrives = home(asked.chord) && last.is_some_and(|l| !home(l));
-        let mut here = ways(asked, hand, (last.is_none(), arrives), &mut found);
+        let mut here = ways(asked, hand, (last.is_none() && opens, arrives), &mut found);
         let froms: &[Way] = all.last().map_or(&first, |w| w);
         for w in &mut here {
             let mut best = (f32::INFINITY, 0);
@@ -197,7 +209,10 @@ pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) ->
         last = Some(asked.chord);
         all.push(here);
     }
-    let mut k = 0;
+    let mut k = end
+        .zip(all.last())
+        .and_then(|(e, w)| w.iter().position(|w| *w.notes == *e))
+        .unwrap_or(0);
     let mut out = Vec::with_capacity(all.len());
     for ways in all.iter().rev() {
         if let Some(w) = ways.get(k) {
@@ -622,19 +637,48 @@ pub fn lay(music: &mut Music, players: &[Player], key: i32) {
         .filter(|h| !h.1.is_empty())
         .collect();
     let holds: BTreeSet<&str> = hands.iter().map(|h| &*h.0.name).collect();
-    let heights = heights(&sung);
-    let height = |who: &str| heights.get(who).copied().unwrap_or(f64::INFINITY);
-    for s in &mut sung {
-        if let Some(who) = s.who.filter(|w| !holds.contains(w)) {
-            s.height = height(who);
+    let scene = |at: f64| {
+        if way() == 0 {
+            0
+        } else {
+            lines.partition_point(|l| *l <= at)
         }
+    };
+    let heights: Vec<BTreeMap<&str, f64>> = (0..=lines.len())
+        .map(|k| heights(sung.iter().filter(|s| scene(s.at) == k)))
+        .collect();
+    let height = |k: usize, who: &str| {
+        heights
+            .get(k)
+            .and_then(|h| h.get(who))
+            .copied()
+            .unwrap_or(f64::INFINITY)
+    };
+    let all: Vec<f64> = (sung.iter())
+        .map(|s| {
+            s.who
+                .filter(|w| !holds.contains(w))
+                .map_or(f64::INFINITY, |w| height(scene(s.at), w))
+        })
+        .collect();
+    for (s, h) in sung.iter_mut().zip(all) {
+        s.height = h;
     }
     // (Which note each event of a chord is now, and those there are besides.)
     let mut now: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
     for (p, lines_of) in &hands {
         let others: Vec<&Sung> = sung.iter().filter(|s| s.who != Some(&*p.name)).collect();
         for chords in lines_of {
-            hold(chords, &others, (p, height(&p.name)), key, &mut now, music);
+            hold(
+                chords,
+                &others,
+                (p, &|k: usize| {
+                    height(if way() == 0 { 0 } else { k }, &p.name)
+                }),
+                key,
+                &mut now,
+                music,
+            );
         }
     }
     if now.is_empty() {
@@ -676,7 +720,10 @@ struct Sung<'a> {
 const LOW: f64 = 55.0;
 
 /// How high everybody is on the whole.
-fn heights<'a>(sung: &[Sung<'a>]) -> BTreeMap<&'a str, f64> {
+fn heights<'a, 's>(sung: impl Iterator<Item = &'s Sung<'a>>) -> BTreeMap<&'a str, f64>
+where
+    'a: 's,
+{
     let mut all: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
     for s in sung {
         if let Some(who) = s.who {
@@ -714,7 +761,7 @@ fn bottom(notes: &[&Sung], from: f64, to: f64) -> Vec<(i32, f32)> {
 fn hold(
     strikes: &[Strike],
     others: &[&Sung],
-    (p, height): (&Player, f64),
+    (p, height): (&Player, &dyn Fn(usize) -> f64),
     key: i32,
     now: &mut BTreeMap<usize, Vec<i32>>,
     music: &Music,
@@ -724,6 +771,7 @@ fn hold(
     let mut sounding: Vec<&Sung> = Vec::new();
     let mut coming = others.iter().copied().peekable();
     for scene in strikes.chunk_by(|a, b| a.section == b.section) {
+        let height = height(scene.first().map_or(0, |s| s.section));
         // Where the page has them, all of the scene's chords together.
         let (mut sum, mut time) = (0.0f64, 0.0f64);
         for s in scene {
@@ -784,7 +832,19 @@ fn hold(
             })
             .collect();
         let was = before.as_ref().map(|b| (b.0, &*b.1));
-        let found = voiced(&asked, &hand, was);
+        let opens = was.is_none();
+        let found = match way() {
+            0 | 1 => voiced(&asked, &hand, was, opens, None),
+            2 => voiced(&asked, &hand, None, opens, None),
+            _ => {
+                let anew = voiced(&asked, &hand, None, false, None);
+                if asked.len() < 2 {
+                    voiced(&asked, &hand, None, opens, None)
+                } else {
+                    voiced(&asked, &hand, was, opens, anew.last().map(|v| &**v))
+                }
+            }
+        };
         for ((strikes, asked), voices) in held.iter().zip(&asked).zip(found) {
             if voices.is_empty() {
                 continue;
