@@ -58,6 +58,13 @@
 ; song goes round them from one of its own, by steps of its own. No two songs
 ; need have the same, or the same in the same order.
 (op the-switch (all from by k) here (nth all (+ 1 (mod (+ from (* by k)) 7))))
+; An end with no fade: the hook goes home by itself, and then one blow of
+; everybody rings out in the hall.
+(op one-last-blow () here
+  '(section 8 close ,(warmish 0.7) (over (seq (take 6 way) (chords (1 2 open))))
+    (lead (seq (take 6 (free theme)) (tune (1 4) (- 4)))) (low808 (seq (tune (- 24)) (low (low (low (tune (1 8 hard)))))))
+    (growl (seq (tune (- 24)) (low (low (tune (1 6) (- 2)))))) (kick (seq (tune (- 24)) (grid (kick "X---------------")))) (clap (seq (tune (- 24)) (grid (clap "X---------------"))))
+    (keys (seq (tune (- 24)) (low (chords (1 1 open)))))))
 ; One song in six is sung, by one player; in the others it is somebody else.
 (op a-voice () here (= (between 1 9) 1))
 ; What a song says when its tune changes: the tune, and the chords from it (the

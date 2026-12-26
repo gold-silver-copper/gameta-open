@@ -101,6 +101,7 @@
   (let at-last (if (count soon) (pick '(l) (if (is (nth soon 1) 'alone) '(l feint) '(l alone))) (pick '(l alone) '(l) '(l feint))))
   (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
   (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
+  ; (One song in six has no fade at its end: it stops short.)
   '(page
     (use "rewriting")
     (use "forms")
@@ -204,8 +205,8 @@
       (rewrite claps (in-bar 4 (snared "--------X-----x-")) (in-bar 8 (snared ,(pick "--------X---X-X-" "------X-X-----XX" "--------X--X--XX"))))
       (rewrite drop the-finale (joined-by (other (loop reply))) (joined-by (keys (loop comping))) (joined-by (held (loop (low way)))))
       drop
-      ,(pick
+      ,(if (= (between 1 6) 1) (one-last-blow) (pick
         '(section 8 close ,(warmish 0.28) (over way) (keys (leave 4 (loop comping))) (lead (leave 4 (loop (free theme)))))
         '(section 8 close ,(warmish 0.24) (over way) (lead (leave 4 (loop (far (free theme))))))
         '(section 8 close ,(warmish 0.32) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))) (hats (leave 4 (loop hat-line))))
-        '(section 8 close ,(warmish 0.4) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (out 3 low808 kick clap))))))
+        '(section 8 close ,(warmish 0.4) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (out 3 low808 kick clap)))))))
