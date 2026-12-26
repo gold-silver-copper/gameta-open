@@ -172,6 +172,10 @@ pub fn shelf(name: &str) -> Option<String> {
         "living-engines" => include_str!("../../songs/living-engines.vau"),
         "rewriting" => include_str!("../../songs/rewriting.vau"),
         "forms" => include_str!("../../songs/forms.vau"),
+        // The edits that are a genre's own: thall's, breakcore's, dubstep's.
+        "breaking" => include_str!("../../songs/breaking.vau"),
+        "splicing" => include_str!("../../songs/splicing.vau"),
+        "bending" => include_str!("../../songs/bending.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
         "editor" => include_str!("../../songs/editor.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
