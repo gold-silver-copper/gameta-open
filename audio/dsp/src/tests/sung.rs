@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::measure::amp_db;
-use crate::sung::Manner;
+use crate::sung::{Led, Manner};
 use crate::*;
 
 const R: f32 = 44_100.0;
@@ -1396,4 +1396,60 @@ fn a_mans_strong_note_rings() {
         whole > -20.0 && hollow > 3.0,
         "the ring is {whole} dB of the whole, {hollow} over the hollow: {men:?}"
     );
+}
+
+fn led(choir: Choir, sing: Sing, notes: &[f32], long: f32, led: Led) -> Vec<f32> {
+    let mut singers = Singers::new(R, choir, 7);
+    let hold = (long * R) as u64;
+    let own = (1.0, 0.0, 0.0, 1.0, -1.0);
+    (notes.iter())
+        .flat_map(|n| {
+            singers.play_owned(sing, hz(*n), 0.7, (hold, 0, 0), Some(1), own, led);
+            take(hold as usize, || singers.run())
+        })
+        .collect()
+}
+
+/// A slide that is asked for joins the notes of a choir that begins each of
+/// itself, and takes as long as is asked.
+#[test]
+fn a_slide_is_as_long_as_is_asked() {
+    let choir = alone(Choir::CHOIR);
+    let far = |slide: f32| {
+        let x = led(
+            choir,
+            Sing::Note,
+            &[48.0, 55.0],
+            1.0,
+            Led { slide, ..Led::OWN },
+        );
+        let (from, to) = (hz(48.0), hz(55.0));
+        // (How long the pitch lies between, a tenth of the way from either.)
+        let between = |at: f32| {
+            let here = loudest(span(&x, at, at + 0.04), R, from * 0.94, to * 1.06);
+            let way = (here / from).log2() / (to / from).log2();
+            (0.15..0.85).contains(&way)
+        };
+        (0..90).filter(|k| between(0.99 + 0.01 * *k as f32)).count()
+    };
+    let (quick, slow) = (far(0.05), far(0.8));
+    assert!(quick <= 6 && slow >= 15, "{quick} and {slow} hundredths");
+}
+
+/// More air is more breath and less voice, to a whisper that has no pitch.
+#[test]
+fn all_air_is_a_whisper() {
+    let tones = |air: f32| {
+        let x = led(
+            alone(Choir::CHOIR),
+            Sing::Note,
+            &[50.0],
+            2.0,
+            Led { air, ..Led::OWN },
+        );
+        clean(span(&x, 0.8, 2.0), hz(50.0))
+    };
+    let (own, more, all) = (tones(1.0), tones(2.5), tones(4.0));
+    assert!(own > more + 3.0 && more > all + 3.0, "{own} {more} {all}");
+    assert!(all < 6.0, "a whisper is {all} dB clean");
 }

@@ -403,6 +403,61 @@ impl Manner {
     };
 }
 
+/// What whoever leads the singers asks of a note over their own ways: times
+/// their own (1), but where it says otherwise.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Led {
+    /// How hard the breath is pressed (a quarter to twice).
+    pub breath: f32,
+    /// How much of it is heard: 0 none, 4 a whisper.
+    pub air: f32,
+    /// How far the false folds close: under 0 their own, else 0 to 1.
+    pub growl: f32,
+    pub vibrato_speed: f32,
+    /// How far pitch and pulse stray: 0 dead still.
+    pub unsteady: f32,
+    /// Read where a note begins: how long the way is to it from the note
+    /// before (s; under 0 their own, and no choir slides that does not of
+    /// itself), how far from under they come, how slowly the folds catch,
+    /// and, where a line begins, how big their throats are.
+    pub slide: f32,
+    pub scoop: f32,
+    pub attack: f32,
+    pub size: f32,
+}
+
+impl Led {
+    pub const OWN: Led = Led {
+        breath: 1.0,
+        air: 1.0,
+        growl: -1.0,
+        vibrato_speed: 1.0,
+        unsteady: 1.0,
+        slide: -1.0,
+        scoop: 1.0,
+        attack: 1.0,
+        size: 1.0,
+    };
+
+    /// Within what a throat can do; what is no number is their own.
+    fn sound(self) -> Led {
+        let own = Led::OWN;
+        let held =
+            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
+        Led {
+            breath: held(self.breath, 0.25, 2.0, own.breath),
+            air: held(self.air, 0.0, 4.0, own.air),
+            growl: held(self.growl, -1.0, 1.0, own.growl),
+            vibrato_speed: held(self.vibrato_speed, 0.3, 2.5, own.vibrato_speed),
+            unsteady: held(self.unsteady, 0.0, 4.0, own.unsteady),
+            slide: held(self.slide, -1.0, 1.5, own.slide),
+            scoop: held(self.scoop, 0.0, 4.0, own.scoop),
+            attack: held(self.attack, 0.25, 4.0, own.attack),
+            size: held(self.size, 0.75, 1.2, own.size),
+        }
+    }
+}
+
 /// Who a singer is: drawn once from the seed, his part and his number, and
 /// the same for as long as he sings. The spreads are those of twenty singers
 /// measured (VocalSet) and of the parts of a choir (Cuesta and others 2018).
@@ -642,6 +697,11 @@ struct Singer {
     /// The note's own pitch (a ratio) and vibrato depth (times its own).
     push: f32,
     deep: f32,
+    /// What is asked of him over his own ways; how much of his breath is
+    /// heard past the folds (it goes there gently); how big his throat is.
+    led: Led,
+    air: f32,
+    size: f32,
     /// Per-note occurrence ownership and expression (linear gain, tilt
     /// timbre, 1-pole tilt state, and last shaped vowel).
     owner: Option<u64>,
@@ -695,6 +755,9 @@ impl Singer {
             pulses: White::new(1),
             push: 1.0,
             deep: 1.0,
+            led: Led::OWN,
+            air: 0.0,
+            size: 1.0,
             tilt: 0.0,
             press: 0.0,
             effort: 0.5,
@@ -743,6 +806,22 @@ impl Singer {
         }
     }
 
+    /// How much of his breath goes by unsung: his own, or less, and past
+    /// that more and more of it.
+    fn airs(&self) -> f32 {
+        let (own, asked) = (self.manner.air, self.led.air);
+        (own * asked.min(1.0) + (asked - 1.0).max(0.0) / 3.0).clamp(0.0, 1.0)
+    }
+
+    /// Him with a throat as big as is asked today.
+    fn body(&self) -> Person {
+        Person {
+            long: self.who.long * self.size,
+            pockets: self.who.pockets / self.size,
+            ..self.who
+        }
+    }
+
     /// Its nose, as long for its tract as a nose is, branching off over
     /// its palate, open `velum` (cm^2) wide; nothing in it yet.
     fn nose(&mut self, velum: f32) {
@@ -783,15 +862,24 @@ impl Singer {
             let slow = LOOKS as f32 / inside;
             self.drift.0 = (self.drift.0 + self.drifts.0 * slow).fract();
             self.drift.1 = (self.drift.1 + self.drifts.1 * slow).fract();
-            self.drifted = self.who.drift * (sin_turns(self.drift.0) + sin_turns(self.drift.1));
+            let strays = self.led.unsteady;
+            self.drifted =
+                strays * self.who.drift * (sin_turns(self.drift.0) + sin_turns(self.drift.1));
             // (The fine unrest: noise under some 12 Hz, as deep as it is
             // his. The vibrato's own pace wavers with it.)
             let easy = pole(1.0 / slow, 12.0);
             let deep = (2.0 / easy).sqrt() * 1.7;
             self.unrest += easy * (self.pulses.sample() * deep - self.unrest);
-            self.turning = 1.0 + self.who.uneven * self.unrest.clamp(-2.0, 2.0);
+            let turns = 1.0 + strays * self.who.uneven * self.unrest.clamp(-2.0, 2.0);
+            self.turning = self.led.vibrato_speed * turns.max(0.2);
+            self.air += (self.airs() - self.air) * (1.0 - (-slow / 0.03).exp());
             if self.caught > 0.5 {
-                self.under *= (-slow / self.who.rises).exp();
+                let rises = if self.led.slide < 0.0 {
+                    self.who.rises
+                } else {
+                    self.led.slide / 3.0
+                };
+                self.under *= (-slow / rises.max(0.005)).exp();
             }
             let e = self.press.clamp(0.0, 1.0);
             self.corners = pole(inside, 1200.0 + 9000.0 * e * e);
@@ -825,9 +913,10 @@ impl Singer {
         // The breath: up as the note begins (for a swell, by how far
         // through it is), out as it ends.
         let through = self.t as f32 / self.long.max(1) as f32;
+        let pressed = (self.effort * self.led.breath).min(1.0);
         let effort = match self.swells {
-            true => self.effort * (0.35 + 0.65 * (through / 0.67).min(1.0).powi(2)),
-            false => self.effort,
+            true => pressed * (0.35 + 0.65 * (through / 0.67).min(1.0).powi(2)),
+            false => pressed,
         };
         let singing = self.hold > 0 && self.t >= u64::from(self.late);
         let to = if singing { effort } else { 0.0 };
@@ -853,7 +942,12 @@ impl Singer {
         // few cents; vibrato once the note has been held; a drift.
         // (He goes there as a weight on a spring does: gathering, and by
         // his habit a little past it and back.)
-        let (moves, checks) = (self.who.moves, self.who.checks);
+        let moves = match self.led.slide {
+            own if own < 0.0 => self.who.moves,
+            // (Nine tenths of the way there by then.)
+            long => 3.9 / long.max(0.02),
+        };
+        let checks = self.who.checks;
         let spring = moves / checks;
         self.going +=
             (spring * spring * (self.to_hz - self.hz) - 2.0 * moves * self.going) / inside;
@@ -869,7 +963,7 @@ impl Singer {
         let semitones =
             self.depth * self.deep * sin_turns(self.vib) + 0.01 * self.who.off + self.drifted
                 - self.under
-                + self.who.unrest * self.unrest;
+                + self.led.unsteady * self.who.unrest * self.unrest;
         let hz = self.hz * self.push * (1.0 + 0.057_762 * semitones);
         self.phase += hz / inside;
         if self.phase >= 1.0 {
@@ -877,10 +971,14 @@ impl Singer {
             // (Each pulse a little its own; every other one the false folds
             // close over, and the two together are as loud as before.)
             self.odd = !self.odd;
-            let growl = 0.95 * self.manner.growl.clamp(0.0, 1.0);
+            let growl = match self.led.growl {
+                own if own < 0.0 => self.manner.growl,
+                asked => asked,
+            };
+            let growl = 0.95 * growl.clamp(0.0, 1.0);
             let shut = if self.odd { 1.0 - growl } else { 1.0 };
             let even = (0.5 + 0.5 * (1.0 - growl) * (1.0 - growl)).sqrt();
-            let uneven = self.who.rough + 0.12 * growl;
+            let uneven = self.led.unsteady * self.who.rough + 0.12 * growl;
             self.pulse = (shut * (1.0 + uneven * self.pulses.sample()) / even).max(0.0);
         }
         // The flow through the folds this instant: open for a share of
@@ -900,9 +998,11 @@ impl Singer {
             0.0
         };
         // (Folds not yet together let the breath through all the time.)
-        let air = self.manner.air.clamp(0.0, 1.0);
+        let air = self.air;
         let through_folds = self.caught * flow + (1.0 - self.caught) * 0.5;
-        let hissed = (0.003 + 0.035 * (1.0 - e) * (1.0 - e)) * self.who.hiss + 0.12 * air;
+        let hissed =
+            (0.003 + 0.035 * (1.0 - e) * (1.0 - e)) * self.who.hiss * self.led.air.min(1.0)
+                + 0.12 * air;
         let hiss =
             self.noise.sample() * hissed * (through_folds + 0.3 * air * (1.0 - through_folds));
         // (The corners are the pulse's, sharper the harder it is sung;
@@ -1044,6 +1144,7 @@ struct Asked {
     push: f32,
     deep: f32,
     shape: f32,
+    led: Led,
 }
 
 /// A singer's tract for `vowel`: so many sections, each as wide as the
@@ -1153,7 +1254,8 @@ fn nose_joints(n: usize, velum: f32) -> [f32; NOSE] {
 /// and its folds are to go, and for how long.
 fn asks(s: &mut Singer, asked: &Asked, inside: f32) {
     s.sang = s.sang.wrapping_add(1);
-    let who = s.who;
+    s.led = asked.led;
+    let who = s.body();
     let wide = tract(inside, &who, asked.vowel).1;
     let then = asked.then.map(|v| tract(inside, &who, v).1);
     s.to = wide;
@@ -1215,7 +1317,7 @@ fn shape_singer(s: &mut Singer, inside: f32, vowel: f32) {
     const ORDER: [Vowel; 4] = [Vowel::Aah, Vowel::Oh, Vowel::Ooh, Vowel::Eeh];
     let evens = |v: Vowel| s.evens.get(v.at()).copied().unwrap_or(1.0);
     if vowel < 0.0 {
-        s.to = tract(inside, &s.who, s.vowel).1;
+        s.to = tract(inside, &s.body(), s.vowel).1;
         s.even_to = evens(s.vowel);
     } else {
         let low = (vowel.floor() as usize).min(2);
@@ -1223,7 +1325,8 @@ fn shape_singer(s: &mut Singer, inside: f32, vowel: f32) {
             return;
         };
         let t = (vowel - low as f32).clamp(0.0, 1.0);
-        let (ta, tb) = (tract(inside, &s.who, a).1, tract(inside, &s.who, b).1);
+        let who = s.body();
+        let (ta, tb) = (tract(inside, &who, a).1, tract(inside, &who, b).1);
         for ((to, x), y) in s.to.iter_mut().zip(ta).zip(tb) {
             *to = x + (y - x) * t;
         }
@@ -1266,17 +1369,29 @@ fn parts_for(inside: f32, s: &Singer) -> u32 {
 /// goes straight to the note, the folds parting a moment.
 fn begins(s: &mut Singer, asked: &Asked, inside: f32, nose: f32) {
     let sounds = s.follow > 1e-5 || s.press > 1e-3;
+    // (A throat is as big as it is while it sounds.)
+    if !sounds {
+        s.size = asked.led.size;
+    }
     asks(s, asked, inside);
-    let (who, sang) = (s.who, s.sang);
+    let (who, sang) = (s.body(), s.sang);
     // (Nor twice the same: how far from under, how late and where in their turn the folds are is this note's.)
     let today = |which: u32| 2.0 * who.today(sang, which) - 1.0;
     (s.hz, s.going) = (asked.hz, 0.0);
     s.under = match asked.sing {
         Sing::Staccato => 0.0,
-        _ => who.scoop * (1.0 + 0.6 * today(3)),
+        _ => who.scoop * asked.led.scoop * (1.0 + 0.6 * today(3)),
     };
     (s.depth, s.depth_to) = (0.0, who.depth * (1.0 + 0.15 * today(4)));
     s.waits = (who.waits * (1.0 + 0.3 * today(5)) * inside) as u32;
+    // (A short "ha" is thrown: he is there at once, and his folds with
+    // him.)
+    let quick = match asked.sing {
+        Sing::Staccato => 0.35,
+        _ => 1.0,
+    };
+    let slow = who.catches * asked.led.attack * (1.0 + 0.25 * today(8)) * quick;
+    s.catches = 1.0 / (slow * inside);
     if sounds {
         s.late = parts_for(inside, s);
         return;
@@ -1289,18 +1404,11 @@ fn begins(s: &mut Singer, asked: &Asked, inside: f32, nose: f32) {
     (s.lips, s.tilt, s.press, s.caught, s.follow) = (0.0, 0.0, 0.0, 0.0, 0.0);
     (s.hiss, s.said, s.dipped) = (0.0, (0.0, 0.0), (0.0, 0.0));
     s.dip = dip(inside, who.pockets);
+    s.air = s.airs();
     s.phase = who.today(sang, 6);
     // (A moment late, each his own: a part comes in as singers, not as
     // one.)
-    // (A short "ha" is thrown: he is there at once, and his folds with
-    // him.)
-    let quick = if asked.sing == Sing::Staccato {
-        0.35
-    } else {
-        1.0
-    };
     s.late = ((who.late + 0.002 * today(7)) * quick * inside) as u32;
-    s.catches = 1.0 / (who.catches * (1.0 + 0.25 * today(8)) * quick * inside);
     s.vib_rate = who.rate * (1.0 + 0.03 * today(9)) / inside;
     // (Its mouth's drift starts on the vowel, at a pace of its own.)
     (s.wander, s.wandered) = (who.wanders * LOOKS as f32 / inside, 0.0);
@@ -1513,11 +1621,13 @@ impl Singers {
             (hold, span, age),
             None,
             (1.0, 0.0, 0.0, 1.0, -1.0),
+            Led::OWN,
         );
     }
 
     /// [`Singers::play_from`] with a note occurrence owner and initial
-    /// expression `(gain, timbre, pitch_semitones, vibrato, vowel)`.
+    /// expression `(gain, timbre, pitch_semitones, vibrato, vowel)`, and how
+    /// it is led ([`Led`]).
     pub fn play_owned(
         &mut self,
         sing: Sing,
@@ -1526,6 +1636,7 @@ impl Singers {
         (hold, span, age): (u64, u64, u64),
         owner: Option<u64>,
         (gain, timbre, pitch_semi, vibrato, shape): (f32, f32, f32, f32, f32),
+        led: Led,
     ) {
         // (A new note takes the shaped vowel too, at the next shape.)
         self.shaped = f32::NAN;
@@ -1589,6 +1700,7 @@ impl Singers {
             } else {
                 -1.0
             },
+            led: led.sound(),
         };
         if let Some(slot) = self.asked.get_mut(self.waiting) {
             *slot = Some(asked);
@@ -1679,6 +1791,8 @@ impl Singers {
             }
         }
         let inside = self.rate / self.over as f32;
+        // (A throat is worked out anew only as often as it is looked at.)
+        let looks = self.looks();
         for s in &mut self.singers {
             if s.owner != Some(owner) {
                 continue;
@@ -1687,7 +1801,9 @@ impl Singers {
             s.gain = gain;
             s.timbre = timbre;
             s.deep = deep;
-            shape_singer(s, inside, shape);
+            if looks {
+                shape_singer(s, inside, shape);
+            }
         }
     }
 
@@ -1707,6 +1823,33 @@ impl Singers {
             }
             let (p, g, t, v, w) = f(owner);
             self.express_owner(owner, p, g, t, v, w);
+        }
+    }
+
+    /// Whether this is a sample at which the slower of what is asked of held
+    /// notes is looked at (one in thirty-two).
+    pub fn looks(&self) -> bool {
+        self.now.is_multiple_of(u64::from(LOOKS))
+    }
+
+    /// Calls `f` for each held owner and leads his singers as it says; what
+    /// is read where a note begins stays as it was.
+    pub fn lead_held(&mut self, mut f: impl FnMut(u64) -> Led) {
+        let mut last: Option<(u64, Led)> = None;
+        for s in &mut self.singers {
+            let Some(owner) = s.owner else { continue };
+            let led = match last.filter(|l| l.0 == owner) {
+                Some((_, led)) => led,
+                None => f(owner).sound(),
+            };
+            last = Some((owner, led));
+            s.led = Led {
+                slide: s.led.slide,
+                scoop: s.led.scoop,
+                attack: s.led.attack,
+                size: s.led.size,
+                ..led
+            };
         }
     }
 
@@ -1792,8 +1935,10 @@ impl Singers {
                 && now <= s.until.saturating_add(TOUCH)
         };
         let (enders, ended) = self.sounding(ends);
-        let glides =
-            |a: &Asked| a.sing == Sing::Legato || (choir.glides && a.sing != Sing::Staccato);
+        let glides = |a: &Asked| {
+            let slides = choir.glides || a.led.slide >= 0.0;
+            a.sing == Sing::Legato || (slides && a.sing != Sing::Staccato)
+        };
         let has = |part: usize, note: f32| {
             let part = choir.parts.get(part);
             part.is_some_and(|p| (p.low..=p.top).contains(&note))
@@ -2181,6 +2326,9 @@ crate::restore_fields!(Singer {
     next,
     push,
     deep,
+    led,
+    air,
+    size,
     owner,
     gain,
     timbre,
@@ -2193,5 +2341,6 @@ crate::restore_copy!(Sounds);
 crate::restore_copy!(Part);
 crate::restore_copy!(Person);
 crate::restore_copy!(Manner);
+crate::restore_copy!(Led);
 crate::restore_copy!(Vowel);
 crate::restore_copy!(Sing);

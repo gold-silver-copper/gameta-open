@@ -18,7 +18,10 @@
 //! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt:
 //! -1 dark, 1 bright), `VIBRATO` (times the singers' own depth) and `VOWEL`
 //! (under 0 the hit's own; 0 to 3 through aah, oh, ooh and eeh, and
-//! between: a held note's mouths move there).
+//! between: a held note's mouths move there), and how its singers are led
+//! ([`Led`]): `BREATH`, `AIR`, `GROWL`, `VIBRATO_SPEED` and `UNSTEADY` while
+//! it is held, `SLIDE`, `SCOOP`, `ATTACK` and `SIZE` where it begins. A page
+//! says all but the first three by their words.
 //!
 //! **Outputs:** one stereo pair (the choir in the middle).
 
@@ -26,9 +29,10 @@ use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
+    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Seconds, Semitones, Shape,
+    What,
 };
-use dsp::sung::{Manner, Part};
+use dsp::sung::{Led, Manner, Part};
 use dsp::{Choir, Restore, Sing, Vowel};
 
 /// A choir's row: its name, description and choir.
@@ -113,7 +117,22 @@ crate::song::kind!(Choirs {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
-        VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Timbre],
+        VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Timbre]
+            as "vowel" own 0.0 "the vowel it is known by, its mouths drifting a little"
+            : "the mouth, over a held note too: 0 aah, 1 oh, 2 ooh, 3 eeh, and between",
+        BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre] as "breath",
+        AIR: Ratio = Held(0.0, 4.0, 1.0) [Timbre] as "air",
+        GROWL: Ratio = Held(-1.0, 1.0, -1.0) [Timbre]
+            as "growl" own 0.0 "none, but where the voice is a rough one",
+        VIBRATO_SPEED: Ratio = Held(0.3, 2.5, 1.0) [Vibrato] as "vibrato-speed",
+        UNSTEADY: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "unsteady",
+        SLIDE: Seconds = Strike(-1.0, 1.5, -1.0) [Pitch]
+            as "slide" own 0.02 "each singer's own way, and only voices that slide of themselves",
+        SCOOP: Ratio = Strike(0.0, 4.0, 1.0) [Pitch]
+            as "scoop": "how far from under a note it is come to, times the singer's own",
+        ATTACK: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "attack",
+        SIZE: Ratio = Strike(0.75, 1.2, 1.0) [Timbre]
+            as "size": "how big the singer's throat is where a line begins: 0.75 a child's, 1.2 a giant's",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -201,6 +220,21 @@ fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32, f32, f32) 
     (pitch, level, timbre, vibrato, vowel)
 }
 
+/// How a note's singers are led at frame `at`.
+fn led(cx: &Run<'_>, occ: Occurrence, at: usize) -> Led {
+    Led {
+        breath: cx.note_value(occ, Choirs::BREATH).at(at),
+        air: cx.note_value(occ, Choirs::AIR).at(at),
+        growl: cx.note_value(occ, Choirs::GROWL).at(at),
+        vibrato_speed: cx.note_value(occ, Choirs::VIBRATO_SPEED).at(at),
+        unsteady: cx.note_value(occ, Choirs::UNSTEADY).at(at),
+        slide: cx.note_value(occ, Choirs::SLIDE).at(at),
+        scoop: cx.note_value(occ, Choirs::SCOOP).at(at),
+        attack: cx.note_value(occ, Choirs::ATTACK).at(at),
+        size: cx.note_value(occ, Choirs::SIZE).at(at),
+    }
+}
+
 impl Node for ChoirsNode {
     fn reset(&mut self) {
         self.singers.restore(&self.made);
@@ -234,6 +268,7 @@ impl Node for ChoirsNode {
                             (HELD, span, elapsed),
                             Some(e.occ.0),
                             (level, timbre, pitch, vibrato, vowel),
+                            led(cx, e.occ, i),
                         );
                     }
                     What::Off => {
@@ -247,6 +282,10 @@ impl Node for ChoirsNode {
             }
             self.singers
                 .express_held(|owner| shade(cx, Occurrence(owner), i));
+            if self.singers.looks() {
+                self.singers
+                    .lead_held(|owner| led(cx, Occurrence(owner), i));
+            }
             let y = if self.settled {
                 0.0
             } else {
