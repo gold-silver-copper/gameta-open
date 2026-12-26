@@ -195,6 +195,15 @@ pub struct Strung {
     pub twist: f32,
 }
 
+/// Bench only: how many allpasses are used (0: all).
+pub static STIFFS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn stiffs() -> usize {
+    match STIFFS.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => STIFF,
+        n => n,
+    }
+}
+
 #[derive(Clone)]
 pub struct Str {
     plus: Line,
@@ -338,7 +347,7 @@ impl Str {
         // of the one into the other.)
         let mut at = 0.5 * self.rate / hz;
         for _ in 0..6 {
-            let held = losses + STIFF as f32 * allpass_delay(self.stiffness(at), w);
+            let held = losses + stiffs() as f32 * allpass_delay(self.stiffness(at), w);
             at = (0.5 * (self.rate / hz - held)).max(4.0);
         }
         at
@@ -360,7 +369,7 @@ impl Str {
     /// does, by the delays of the loop as it runs.
     pub fn stretched(&self, hz: f32, k: f32) -> f32 {
         let ap = self.stiffness(self.length(hz));
-        let held = |f: f32| STIFF as f32 * allpass_delay(ap, TAU * f / self.rate);
+        let held = |f: f32| stiffs() as f32 * allpass_delay(ap, TAU * f / self.rate);
         let rest = self.rate / hz - held(hz);
         let mut f = k * hz;
         for _ in 0..100 {
@@ -494,7 +503,7 @@ impl Str {
         let mut x = self.gain * self.top.run(self.lp);
         if self.ap != 0.0 {
             let c = self.ap;
-            for (x1, y1) in &mut self.turned {
+            for (x1, y1) in self.turned.iter_mut().take(stiffs()) {
                 let y = c * x + *x1 - c * *y1;
                 (*x1, *y1) = (x, y);
                 x = y;
@@ -683,7 +692,7 @@ fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
     if high > 0.8 * std::f32::consts::PI {
         return 0.0;
     }
-    let want = TAU / w * (1.0 - 1.0 / stretch) / STIFF as f32;
+    let want = TAU / w * (1.0 - 1.0 / stretch) / stiffs() as f32;
     let spread = |c: f32| allpass_delay(c, w) - allpass_delay(c, high);
     let (mut near, mut far) = (0.0f32, -0.985f32);
     if spread(far) < want {
