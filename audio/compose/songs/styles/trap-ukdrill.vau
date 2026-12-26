@@ -50,7 +50,7 @@
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -24 -18)))
     (lead ,(hire 'cello 'grand 'horn 'pipes) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -9 -4)) (echo ,(between -20 -14)))
-    (other ,(hire 'trombone 'cello 'worn-keys 'tonewheels 'clean 'horn) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
+    (other ,(hire 'trombone 'cello 'worn-keys 'tonewheels 'clean 'dark-bell) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -9 -5)) (echo ,(between -20 -14)))
     ,(if (a-voice)
       '(held ,(pick 'choir-pads 'choir) (cut 400) (pump 0.5 0.1) (level -3) (room -4))

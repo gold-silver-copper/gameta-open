@@ -51,7 +51,7 @@
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -22 -16)))
     (tape ,(pick 'tight-kit 'kit) (cut 420) (pump 0.5 0.09) (level ,(between 3 5)) (skins -3 -2 -3 -4) (mics ,(between -14 -8) ,(pick 0.6 0.9 1.4) ,(pick 5000 6000 7000) 0.8) (room ,(between -18 -12))
       (tape ,(floor (* bpm (pick 1.12 1.2 1.3))) ,(pick 0.7 0.8 0.9)))
-    (lead ,(hire 'bell 'bowl 'tonewheels 'worn-keys 'temple-bell) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
+    (lead ,(hire 'dark-bell 'bowl 'tonewheels 'worn-keys 'temple-bell) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -11 -6)) (echo ,(between -18 -12)))
     (other ,(hire 'cello 'horn 'trombone) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -10 -6)) (echo ,(between -18 -12)))
