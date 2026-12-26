@@ -1,0 +1,10 @@
+; From The Toll Road (songs/hand): its phrase, alone.
+(phrase way (chords (1 2) (7 2) (4 2) (1 1) (5 1)))
+(phrase far-theme
+  (tune (5 2) (3 2) (7 4) (4 2) (2 2) (7 4) 6 5 (3 2) (1 4) (2 2) (5 2) (- 4)))
+(phrase muting (shape 1 1 1 0 0 1 (1 0) 0))
+(phrase shaking (shape 1 (1 4) 4 1))
+(song trumpet-harmon-and-vibrato
+  (bpm 84) (key g dorian) (seed 67) (hall 4.5 1.6) (press 0 0)
+  (players (lead trumpet (level 0) (room -8)))
+  (section 8 full 0.7 (over way) (lead (shaped harmon muting (shaped vibrato shaking far-theme)))))
