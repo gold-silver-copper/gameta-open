@@ -18,7 +18,13 @@
   (let strays (pick '(e mirrored (in-bar 4 (stuck 1))) '(e (moved -3) (in-bar 2 chopped)) '(e (climbing -1) (in-bar 4 (stuck 1))) '(e (moved -2) (in-bar 3 (stuck 1))) '(e turned-round (moved -2))
     '(e retrograde (in-bar 2 chopped))))
   (let edits-of (vau (what) there (if (is what 'stick) sticks (if (is what 'drag) drags strays))))
-  (let sung-in-it (vau (what) there (if (is what 'home) dirge (eval '(then-all ,dirge ,@(edits-of what)) here))))
+  ; And the chords that each stands on.
+  (let under-it (vau (hows) there (eval '(dread ,(eval '(then-all ,dirge ,@hows) here) ,shade 0) here)))
+  (let at-home (under-it '(e)))
+  (let when-stuck (under-it sticks))
+  (let when-dragged (under-it drags))
+  (let when-astray (under-it strays))
+  (let sung-in-it (vau (what) there (if (is what 'home) at-home (if (is what 'stick) when-stuck (if (is what 'drag) when-dragged when-astray)))))
   ; The three of them in one of six orders, home before and after; how each
   ; hard scene is left; and after which of them it is quiet.
   (let order (pick '(o stick drag stray home) '(o stick stray drag home) '(o drag stick stray home) '(o drag stray stick home) '(o stray stick drag home) '(o stray drag stick home)))
@@ -41,7 +47,7 @@
     '(l (rewrite theme (back-to motif) ,@(edits-of (nth order k)))
         ,@(chords-if (sung-in-it (before k)) (sung-in-it (nth order k)) shade)
         ,@(changes-of (nth order k) k)
-        (rewrite slam (hotter ,(pick 0.03 0.04 0.05)) ,@(mended k) ,@(with-it (nth order k) k) ,@(nth ways-out (how-left (+ k 1))))
+        (rewrite slam (hotter ,(pick 0.02 0.03 0.04)) ,@(mended k) ,@(with-it (nth order k) k) ,@(nth ways-out (how-left (+ k 1))))
         slam
         ,@(if (eval (nth quiet-after k) here) '(l (rewrite theme (anew bare droned turned-round)) hollow) '(l)))))
   (let first-alone (pick 0 1))
@@ -50,12 +56,12 @@
     ; drag: drums on a tape that is slowed, under a tune that sticks
     (use "forms")
     (use "witching")
-    (phrase way ,(eval '(dread ,dirge ,shade 0) here))
+    (phrase way ,at-home)
     (phrase motif ,dirge)
     (phrase theme motif)
     (phrase shadow motif)
     ; One string: the kick, the 808 and what growls over it.
-    (phrase first-toll (join ,(pick "X-----x---" "X--x------" "X---------" "X-------x-" "X----x----") ,(pick "------" "----X-" "X-----" "--x---") "|"
+    (phrase first-toll (join ,(pick "X-----x---" "X--x------" "X---------" "X--------x" "X----x----") ,(pick "------" "----X-" "X-----" "--x---") "|"
       ,(pick "X---------" "X-----X---" "x---X-----" "X--------x") ,(pick "X-----" "--X---" "----X-" "----xx")))
     (phrase toll first-toll)
     (phrase groove (grid (kick toll) (snare "--------X-------") (,(pick 'tom3 'tom2 'timpani 'ride) ,(pick "--------------x-|------------x-x-" "----------------|----------x---x-" "-----x----------|--------------xx" "----x-----------|------------x---"))))
@@ -66,7 +72,7 @@
     (phrase low-line (bend ,(pick -5 -7 5 -2 7) (pulse toll (roots (low (low (low way)))))))
     (phrase grind (pulse toll (roots (low (low way)))))
     ,@(if tolls '(l (phrase knell ,(pick "X---------------" "X-----------x---" "X-------x-------" "--------X-------"))) '(l))
-    (phrase slam (section 8 full ,(about 0.79) (over way) (drums (loop slab)) (clap (loop claps)) (low808 (loop low-line)) (growl (loop grind)) ,voice ,@(nth '(o (l) (l) (l (out 4 drums clap low808 growl)) (l (breath 2)) (l)) (how-left 1))))
+    (phrase slam (section 8 full ,(about 0.76) (over way) (drums (loop slab)) (clap (loop claps)) (low808 (loop low-line)) (growl (loop grind)) ,voice ,@(nth '(o (l) (l) (l (out 4 drums clap low808 growl)) (l (breath 2)) (l)) (how-left 1))))
     (phrase hollow (section ,(pick 4 8) still ,(about 0.31) (over way) (lead (loop (far (low (free theme))))) ,@(if tolls (pick '(l ,bell-line) '(l ,bed ,bell-line)) '(l ,bed)) ,@(pick '(l) '(l (out 4 lead)) '(l (breath 1)))))
     (song ,(a-name)
       (style ,style)
@@ -85,7 +91,7 @@
         (low808 long-808 (level ,(between 4 6)))
         (growl ,(pick 'reese-bass '808-bass) (level ,(between 1 3)) (cut 80) (room -22))
         (lead ,(hire 'saw-lead 'lead-guitar 'cello 'horn 'square-lead 'trombone 'epiano) (level ,(between 1 3)) (room ,(between -5 0)) (echo ,(between -16 -10)))
-        (upper ,(hire 'trombone 'cello 'saw-lead 'horn 'clarinet 'square-lead) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -3))
+        (upper ,(hire 'trombone 'cello 'saw-lead 'horn 'viola 'square-lead) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -3))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'tonewheels 'air-pads 'pipes) (level ,(between -5 -2)) (room -4))
         (bells ,(hire 'temple-bell 'bell 'bowl 'vibes) (level ,(between -5 -2)) (pan ,(pick -0.14 0.14)) (room -1)))
       ,(pick
@@ -98,7 +104,7 @@
       ,@(turn-of 1) ,@(turn-of 2) ,@(turn-of 3)
       ; Home, and what it had become over it.
       (rewrite theme (back-to motif))
-      ,@(chords-if (sung-in-it (nth order 3)) dirge shade)
+      ,@(chords-if (sung-in-it (nth order 3)) at-home shade)
       (rewrite toll (back-to first-toll))
       (rewrite slab sunken)
       ,@(if first-alone '(l (rewrite slam (hotter 0.03) ,@coming-home) slam) '(l))

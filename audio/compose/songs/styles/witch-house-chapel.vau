@@ -51,7 +51,7 @@
     (phrase beat (grid (kick (under-feet buried)) (,(pick 'tom3 'timpani) ,(pick "------------x---|--------------x-" "----------------|------------x-x-" "--------------x-" "------------x---|----------x---x-"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X-------|--------X-------|--------X-----x-" "--------X-------|--------X--x----"))))
     (phrase knell ,(pick "X---------------" "X-----------x---" "X-------x-------" "----x-------x---" "X---------x-----"))
-    (phrase nave (section 8 full ,(about 0.78) (over way) ,@blow ,@choir ,dug))
+    (phrase nave (section 8 full ,(about 0.78) (over way) ,@blow ,@choir ,@(if (= (pick 0 1) 1) '(l ,bell-line) '(l)) ,dug))
     (phrase crypt-room (section ,(pick 8 8 4) still ,(about 0.3) (over way) ,organ-line ,@choir ,@(pick '(l) '(l (out 4 organ)) '(l (breath 2)))))
     (song ,(a-name)
       (style ,style)
@@ -67,14 +67,14 @@
         (low808 long-808 (level ,(between 4 6)))
         (growl ,(pick 'reese-bass '808-bass) (level ,(between 1 3)) (cut 80) (room -20))
         (lead ,(if real-ones (hire 'dark-choir 'choir-pads) (hire 'horn 'cello 'trombone 'pipe-pad 'dark-pads 'lead-guitar 'tonewheels)) (level ,(between 1 4)) (room ,(between -5 -1)) (echo ,(between -20 -14)))
-        (alto ,(hire 'trombone 'cello 'tuba 'darkpad 'dark-pads) (level ,(between -2 1)) (room -3))
-        (upper ,(hire 'cello 'horn 'trombone 'clarinet 'saw-lead) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -4))
+        (alto ,(hire 'trombone 'cello 'horn 'darkpad 'dark-pads) (level ,(between -2 1)) (room -3))
+        (upper ,(hire 'cello 'horn 'trombone 'lead-guitar) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -4))
         (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'air-pads) (level ,(between -9 -6)) (room -5))
         (bells ,(hire 'temple-bell 'bell 'bowl) (level ,(between -5 -2)) (pan ,(pick -0.12 0.12)) (room -2)))
       ,(pick
-        '(section 8 open ,(about 0.24) (over way) (lead (loop (low (free theme)))))
+        '(section ,(pick 4 8) open ,(about 0.24) (over way) (lead (loop (low (free theme)))))
         '(section 8 open ,(about 0.3) (over way) ,organ-line ,@choir ,@(pick '(l) '(l (out 4 organ)) '(l (breath 1))))
-        '(section 4 open ,(about 0.33) (over way) ,bell-line ,organ-line ,@choir)
+        '(section ,(pick 4 8) open ,(about 0.33) (over way) ,bell-line ,organ-line ,@choir)
         '(section 4 open ,(about 0.67) (over way) ,@blow ,@choir))
       nave
       ,@(pick
@@ -99,7 +99,7 @@
       nave
       ,@(pick
         '(l (section 8 close ,(about 0.24) (over way) (lead (leave 4 (loop (low (free theme)))))))
-        '(l (section 4 close ,(about 0.32) (over way) ,organ-line ,bell-line ,@choir))
+        '(l (section ,(pick 4 8) close ,(about 0.32) (over way) ,organ-line ,bell-line ,@choir))
         '(l (rewrite theme bare) (section 8 close ,(about 0.29) (over way) (organ (leave 4 (loop (low way)))) (lead (leave 4 (loop (low (free theme)))))))
         '(l (section 8 close ,(about 0.69) (over way) ,@blow ,@choir))
         '(l (section 4 close ,(about 0.22) (over way) ,bell-line))))))
