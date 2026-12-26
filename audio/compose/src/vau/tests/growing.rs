@@ -779,7 +779,10 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
                 faults.push(format!("{} is not heard ({reason})", at()));
             }
         };
-        let mut other = match read_through(p, &marked, Some(k), None) {
+        let t0 = std::time::Instant::now();
+        let got = read_through(p, &marked, Some(k), None);
+        tick(0, t0);
+        let mut other = match got {
             Ok(s) if p.genre == "baroque" && !left_out(p, k, &s) => {
                 fallback("omission missed");
                 continue;
@@ -816,7 +819,26 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
             finish_bar(&mut other);
             relabelled = true;
         }
-        let Ok((s, _)) = play::score(&other) else {
+        // How many players have anything else to play, and what one alone costs.
+        {
+            use std::collections::BTreeMap as M;
+            let by = |s: &play::Song| { let mut m: M<String, Vec<String>> = M::new(); for e in &s.music.events { m.entry(e.part.as_deref().unwrap_or("").to_owned()).or_default().push(format!("{:?}{:?}{:?}", e.at, e.len, e.what)); } m };
+            let whole = song("page", &p.page, shelf).unwrap();
+            let (a, b) = (by(&whole), by(&other));
+            let one = other.players.iter().map(|x| x.name.to_string()).find(|n| a.get(n) != b.get(n));
+            if let Some(one) = one {
+                let mut few = other.clone();
+                few.players.retain(|x| *x.name == *one);
+                few.music.events.retain(|e| e.part.as_deref().is_none_or(|w| w == one));
+                let t2 = std::time::Instant::now();
+                let ok = play::score(&few).is_ok();
+                tick(if ok { 2 } else { 3 }, t2);
+            } else { tick(4, std::time::Instant::now()); }
+        }
+        let t1 = std::time::Instant::now();
+        let got = play::score(&other);
+        tick(1, t1);
+        let Ok((s, _)) = got else {
             fallback("cannot score without it");
             continue;
         };
@@ -1836,6 +1858,9 @@ fn repeating_a_chord_is_not_a_change() {
 
 // Deal the forty songs round eight tests so expensive omissions can run
 // on different nextest workers and shards. Each song is still asked every law.
+thread_local! { static T: std::cell::RefCell<[(f64, usize); 5]> = const { std::cell::RefCell::new([(0.0, 0); 5]) }; }
+fn tick(k: usize, t: std::time::Instant) { T.with(|x| { let mut x = x.borrow_mut(); x[k].0 += t.elapsed().as_secs_f64(); x[k].1 += 1; }); }
+
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
     let start = std::time::Instant::now();
     let mut wrong = Vec::new();
@@ -1888,7 +1913,8 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
         hand + 1,
         start.elapsed().as_secs_f64()
     );
-    assert!(wrong.is_empty(), "{genre} {style}:\n{}", wrong.join("\n"));
+    T.with(|x| println!("GROW {genre} {style} all {:.1} write {:?} score {:?} one player {:?} refused {:?} no events differ {:?}", start.elapsed().as_secs_f64(), x.borrow()[0], x.borrow()[1], x.borrow()[2], x.borrow()[3], x.borrow()[4]));
+    panic!("(printed)");
 }
 
 macro_rules! converted {
