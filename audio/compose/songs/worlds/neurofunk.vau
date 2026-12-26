@@ -2,9 +2,10 @@
 ; something, and `sway` is how its mouth moves; the two are edited together, and
 ; the feet are read from the bass each time it changes, so a drop that begins
 ; with two kicks in a bar ends with five. The sub under it is clean and does not
-; take part. Before the end everything snaps: every edit at once, the mouth
-; twice as quick, and the hands take up a figure the song has just played; then
-; the bass is as it was, and the break too.
+; take part. What the hands stumble on in the middle of the song is kept, `trip`:
+; before the end everything snaps to it, or falls to half its pace. Then the
+; bass is as it was; and halfway through the finale the kept figure has the
+; break for good, under the bass everybody knows.
 (use "bending")
 (use "splicing")
 
@@ -90,14 +91,15 @@
         '(l (pad (loop (low way))) (breath 2))))
 (op an-opening () here
   (pick '(section 8 open ,(nearly 0.33) (over way) (pad (build 4 (loop (low way)))) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.45) (over way) (drums (loud -8 (loop break))) (lead (loop (free theme))))
+        '(section 8 open ,(nearly 0.45) (over way) (drums (loud -8 (loop break))) (bass (loud -4 (loop deep))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.4) (over way) (pad (loop (low way))) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.37) (over way) (lead (loop (free theme))) (at 5 (growl (loop (far (wobbled sway (low (low (free snarl)))))))))
-        '(section 4 open ,(nearly 0.66) (over way) (drums (loop break)) (lead (loop (free theme))))))
+        '(section 8 open ,(nearly 0.37) (over way) (lead (loop (free theme))) (growl (loop (far (wobbled sway (low (low (free snarl))))))))
+        '(section 4 open ,(nearly 0.66) (over way) (growl (loop (wobbled sway (low (low (free snarl)))))) (lead (loop (free theme))))))
 ; One that falls into the drop as it is: the tune is alone at its end.
 (op a-falling-in () here
   (pick '(section 8 open ,(nearly 0.35) (over way) (pad (loop (low way))) (lead (loop (free theme))) (out 2 pad))
-        '(section 8 open ,(nearly 0.32) (over way) (lead (loop (free theme))))
+        '(section 8 open ,(nearly 0.32) (over way) (bass (loop deep)) (lead (loop (free theme))) (out 2 bass))
+        '(section 8 open ,(nearly 0.38) (over way) (growl (loop (far (wobbled sway (low (low (free snarl))))))) (lead (loop (free theme))) (out 2 growl))
         '(section 8 open ,(nearly 0.47) (over way) (drums (loud -6 (loop break))) (lead (loop (free theme))) (out 2 drums))))
 (op a-parting () here
   (pick
@@ -144,23 +146,30 @@
   (let runs (pick "----X--x--X-xxXX" "----X-x-X-X-XXXX" "----X--x-xx-X-xx"))
   (let answered-by '(l ,turn-it (rewrite beats (in-bar 4 (snared ,runs)) (feet-from snarl)) (rewrite drop (hotter 0.02) (joined-by (keys (loop stabs)))) drop))
   (let tightened '(l ,turn-it (rewrite sway ,moved-sway) (rewrite beats (in-bar 2 (snared ,(pick "----X--x----X-x-" "----X----x--X--x"))) (feet-from snarl))
-    (rewrite break (cut-half 8 ,(pick '(roll 4 0.85 0) '(again 1/8) 'backwards))) (rewrite drop (hotter 0.03) (joined-by (lead (loop (free theme))))) drop))
+    (rewrite break (cut-half 8 ,(pick '(roll 4 0.85 0) '(again 1/8) 'backwards))) (rewrite drop (hotter 0.03) (joined-by (lead (loop (free theme))))) drop
+    (rewrite trip (accident drums snare "----X-------X---"))))
   (let bare-turn '(l ,turn-it (rewrite beats (feet-from snarl) (in-bar 4 (snared "----X-------XxXx"))) (rewrite drop (left-by keys) (left-by lead)) drop))
-  (let snapped '(l (rewrite snarl as-written split-through (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (accident drums snare "----X-------X---")) (rewrite beats as-written (in-bar 2 (snared ,runs)) (feet-from snarl))
+  (let snapped '(l (rewrite snarl as-written split-through (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (back-to trip)) (rewrite beats as-written (in-bar 2 (snared ,runs)) (feet-from snarl))
     (rewrite break as-written (cut-half 2 ,(pick '(roll 3 1 0) '(again 1/8)))) (rewrite drop (hotter 0.03) (left-by lead)) drop))
   (let halved '(l (rewrite snarl as-written augmented (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (struck-so "--------X-------")) (rewrite beats as-written (feet-from snarl))
     (rewrite break as-written (cut-half 6 backwards)) (rewrite drop (hotter 0.02) (left-by lead)) drop))
-  ; It snaps out of a calm; or it snaps and is gone, and comes home out of the
-  ; calm; or it is half as fast before the end.
+  ; It snaps out of a build; or it snaps and is gone, and comes home out of the
+  ; calm; or it is half as fast before the end. (Never three drops on end: after
+  ; two of them it snaps out of the tune alone.)
   (let route (pick 1 2 3))
-  (let way-out (if (= route 1) '(l ,@further ,(pick wide falling) up ,@snapped) (if (= route 2) '(l ,@snapped ,@further ,falling) '(l ,@further ,falling ,@halved))))
+  (let out-of-a-calm (if (= route 1) '(l ,@further ,(pick wide falling) up ,@snapped) '(l ,@further ,falling ,@halved)))
+  (let way-out (if (= route 2) '(l ,@snapped ,@further ,falling) out-of-a-calm))
+  (let late-way-out (if (= route 2) '(l ,@further ,hollow ,@snapped) out-of-a-calm))
   (let plan (pick
     '(l ,(an-opening) up drop ,@answered-by ,@elsewhere ,hollow up ,@tightened ,@way-out)
-    '(l ,(an-opening) up drop ,@elsewhere ,wide up ,@answered-by ,@tightened ,@way-out)
-    '(l ,(an-opening) up drop ,@answered-by ,@elsewhere ,falling ,@tightened ,@bare-turn ,@way-out)
-    '(l ,(a-falling-in) drop ,@answered-by ,@elsewhere ,hollow up ,@tightened ,@bare-turn ,@way-out)
-    '(l ,(a-falling-in) drop ,@elsewhere ,falling ,@answered-by ,@tightened ,@way-out)
+    '(l ,(an-opening) up drop ,@elsewhere ,wide up ,@answered-by ,@tightened ,@late-way-out)
+    '(l ,(an-opening) up drop ,@answered-by ,@elsewhere ,falling ,@tightened ,@bare-turn ,@late-way-out)
+    '(l ,(a-falling-in) drop ,@answered-by ,@elsewhere ,hollow up ,@tightened ,@bare-turn ,@late-way-out)
+    '(l ,(a-falling-in) drop ,@elsewhere ,falling ,@answered-by ,@tightened ,@late-way-out)
     '(l ,(a-falling-in) drop ,@answered-by ,@elsewhere ,wide up ,@tightened ,@way-out)))
+  ; (How the finale turns over, every four bars another way.)
+  (let fills (pick '(l "----X--x--X-xxXX" "----X-----XxX-xX" "----X-x-X-X-XXXX" "----X--x-xx-X-xx") '(l "----X-----XxX-xX" "----X--x-xx-X-xx" "----X--x--X-xxXX" "----X-x-X-X-XXXX")
+                   '(l "----X--x-xx-X-xx" "----X-x-X-X-XXXX" "----X-----XxX-xX" "----X--x--X-xxXX") '(l "----X-x-X-X-XXXX" "----X--x--X-xxXX" "----X--x-xx-X-xx" "----X-----XxX-xX")))
   '(page
     ; neurofunk: the bass is rewritten, and the feet are read from it
     (use "forms")
@@ -176,6 +185,7 @@
     (phrase deep (pulse ,(pick "X---------X-----|X---------------" "X-------X-------|X-----------X---" "X---------X-----|X-----X---------" "X---------------|X---------X-----") (roots (low (low (low way))))))
     (phrase stabs (pulse ,(pick "--------------X-|------X---------" "------X---------|--X-------X-----" "---X------------|---X------X-----" "----------X-----|--------------X-") way))
     (phrase hands "----X-------X---")
+    (phrase trip "----X-------X---")
     (phrase beat
       (grid (kick ,(pick "X---------X-----" "X-----X---------" "X-------------X-" "X-X-------X-----" "X---------X---X-"))
             (snare hands)
@@ -211,8 +221,12 @@
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
       (rewrite sway as-written)
       (rewrite hands as-written)
-      (rewrite beats as-written)
+      (rewrite beats as-written (in-bar 4 (snared ,(nth fills 1))))
       (rewrite break as-written)
-      (rewrite drop as-written longer the-finale (joined-by (lead (loop (free theme)))) (joined-by (pad (loud -6 (loop (low way))))))
+      (rewrite drop as-written longer the-finale (joined-by (lead (loop (free theme)))) (joined-by (pad (loud -6 (loop (low way)))))
+        (doing (at 5 (rewrite beats (in-bar 4 (snared ,(nth fills 2)))))
+          (at 9 (rewrite hands (back-to trip)) (rewrite sway faster))
+          (at 10 (rewrite beats (in-bar 4 (snared ,(nth fills 3)))))
+          (at 13 (rewrite beats (in-bar 4 (snared ,(nth fills 4)))))))
       drop
       ,@(a-parting))))
