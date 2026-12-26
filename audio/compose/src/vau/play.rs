@@ -2414,6 +2414,9 @@ fn played(
                     for (n, to) in notes.iter_mut().zip(seats) {
                         n.v.pitch = to;
                     }
+                    for n in &notes {
+                        println!("SEATED {} {} {} {} {}", p.name, n.at.to_f64(), n.len.to_f64(), n.v.pitch, n.v.intent.joined);
+                    }
                     for (at, from, to) in wide {
                         let by = events.iter().filter(sung).find(|e| e.at == at);
                         said.push(format!(
