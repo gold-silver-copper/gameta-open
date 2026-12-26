@@ -943,6 +943,45 @@ fn cmd_compare(ref_path: &str, ours_path: &str) {
     );
 }
 
+/// Scratch: every guitar reviewed, songs whole, and their guitars alone.
+fn cmd_guitars() {
+    for name in [
+        "guitar", "thall", "eight string", "baritone", "djent", "sludge", "scooped", "lead",
+        "picked lead", "lead guitar", "clean", "bassgtr",
+    ] {
+        cmd_review(name, false, None);
+    }
+    for (genre, style, n) in [
+        ("thall", "void", 1), ("thall", "doom", 1), ("thall", "deathcore", 1), ("thall", "deathcore", 2),
+        ("thall", "melodeath", 1), ("black metal", "raw", 1), ("black metal", "atmospheric", 1),
+        ("black metal", "depressive", 1),
+    ] {
+        let tag = format!("{}-{style}-{n}", genre.replace(' ', "-"));
+        cmd_song(genre, style, n, Some(&format!("{tag}-whole.wav")));
+        let page = vau::page_as(genre, style, n).expect("page_as");
+        let song = vau::song("song", &page, vau::shelf).expect("song");
+        let guitars: Vec<_> = (song.players.iter())
+            .filter(|p| matches!(p.instrument, vau::play::Instrument::Sound(compose::pattern::tower::genre::Sound::Guitar(g)) if g.patch.voicing.is_some() && g.name != "bassgtr"))
+            .cloned()
+            .collect();
+        let whole = vau::play::score(&song).expect("score").0;
+        let hard = (whole.chart.sections.iter()).find(|s| s.role == ScoreRole::Hard).map_or(0.0, |s| s.span.from().to_f64());
+        for p in &guitars {
+            let mut alone = song.clone();
+            alone.music.events.retain(|e| e.part.is_none() || e.part.as_ref() == Some(&p.name));
+            alone.press = (0.0, 0.0);
+            let Ok((score, _)) = vau::play::score(&alone) else { continue };
+            let Ok(audio) = compose::pattern::measure::render(&score, 1.0) else { continue };
+            let i = 2 * frame(hard, score.chart.bpm.get(), RATE_F);
+            let clip = audio.get(i.min(audio.len())..(i + 2 * 12 * RATE as usize).min(audio.len())).unwrap_or(&[]);
+            let sp = spectrum_of(&mono_of(clip), RATE_F);
+            let kind = match p.instrument { vau::play::Instrument::Sound(compose::pattern::tower::genre::Sound::Guitar(g)) => g.name, _ => "" };
+            let (raw, _) = write_wav_equal_lufs(&format!("{tag}-{}.wav", p.name), clip, RATE, -18.0);
+            println!("ALONE {tag} {} ({kind}): {raw:.1} LUFS crest {:.1} bands {:?} cent {:.0}", p.name, crest_db(clip), sp.shares.map(|x| (x * 10.0).round() / 10.0), sp.centroid_hz);
+        }
+    }
+}
+
 fn usage() {
     eprintln!(
         "Usage:
@@ -982,6 +1021,7 @@ fn main() {
     }
     match pos.as_slice() {
         ["list"] => cmd_list(),
+        ["guitars"] => cmd_guitars(),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
             let n: u64 = n.parse().expect("song number");
