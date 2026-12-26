@@ -90,9 +90,12 @@
 (op metal-chords (turn) here '(rewrite way (harmonised-anew theme ,turn)))
 ; (Where a bar is cut short by an eighth only eights are whole bars.)
 ; How it begins: the riff alone, or the feet and the tune, or all of the wall.
-(op metal-opening (long) here
-  '(s ,(pick '(rewrite scene (so ,long open ,(metal-hot 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone))))
-             '(rewrite scene (so ,long open ,(metal-hot 0.4)) (but guitars twin bass) (given (lead (loop (free theme)))))
+; (The riff alone only before a verse: what is first heard of the break is what
+; it comes home to, and that is not to be a blast.)
+(op metal-opening (long before-a-verse) here
+  (let with-feet '(rewrite scene (so ,long open ,(metal-hot 0.4)) (but guitars twin bass) (given (lead (loop (free theme))))))
+  '(s ,(pick (if before-a-verse '(rewrite scene (so ,long open ,(metal-hot 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone)))) with-feet)
+             with-feet
              '(rewrite scene (so ,long open ,(metal-hot 0.68)))) scene))
 ; A verse: one guitar rings while the other picks, and the tune is said.
 (op metal-verse (nth-time long turn how) here
@@ -136,10 +139,10 @@
         (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (held (loop holding)) (lead (loop (free theme)))))
       scene))
 ; Two leads, a third apart, a long way from home.
-(op metal-solo (turn) here
+(op metal-solo (turn how) here
   '(s (rewrite theme (back-to motif) ,(metal-journey)) ,(metal-chords turn)
       (rewrite scene as-written (so 8 quiet ,(metal-hot 0.57)) (given (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))
-        (doing (at 5 (rewrite picking ,(metal-riffed)))))
+        (doing (at 4 (rewrite break (cut-half 4 ,how))) (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
 ; Home, in one of four ways: twice, the second lead with it the second time;
 ; in one long go, both leads from the start; slammed down to half the pace at
@@ -230,13 +233,13 @@
     (metal-verse 1 8 turn (metal-how first 1))
     (metal-verse 2 8 turn (metal-how first 3))
     (vau (away long) there (metal-blast 0.84 (metal-how first 2) turn away long))
-    (metal-solo turn)
+    (metal-solo turn (metal-how first 4))
     ; (In seven eighths a climb is eight bars, and there is no time for one.)
     (if eights '(s) '(s (rewrite scene as-written (so 4 rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop holding))))) scene))
     (metal-breakdown grows) still-one still-two))
   ; What the left hand plays.
   (let hands (pick "----X--x-x--X--x" "----X-x--x--X-xx" "--x-X--x--x-X--x" "----X--xx---X-x-|--x-X--x-x--X-xx"))
-  (let begins (metal-opening opens))
+  (let begins (metal-opening opens (+ (= k 1) (= k 4) (= k 5) (= k 8) (= k 9) (= k 11) (= k 13) (= k 14))))
   (let setting (scene-setting bpm meter (between 50 54)))
   '(page
     (use "scene")
