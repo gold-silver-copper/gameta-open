@@ -91,6 +91,7 @@
         '(section ,(pick 4 8) open ,(about 0.36) (over way) ,haze (low808 (loop low-line)) ,voice ,@(pick '(l) '(l (out 4 low808))))
         '(section 4 open ,(about 0.42) (over way) ,haze (low808 (take 1 low-line)) (drums (far (loop toms))) ,voice ,@(pick '(l) '(l (out 4 drums))))
         '(section 4 open ,(about 0.68) (over way) ,haze (drums (loop toms)) ,@the-blow ,voice)
+        '(section 4 open ,(about 0.69) (over way) ,haze (drums (loop toms)) (low808 (loop low-line)) ,voice)
         '(section 4 open ,(about 0.27) (over way) (low808 (loop low-line))))
       circle
       ,@(turn-of 1) ,@(turn-of 2) ,@(turn-of 3) ,@(gap 4)
