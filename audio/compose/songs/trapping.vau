@@ -80,16 +80,6 @@
 ; Nothing in it struck hard: the kick lets that bar go by.
 (op softened (m) here
   (item-by-item (vau (n k all) there (if (is (nth n 2) 'hard) '(,(called n) ,(nth n 1)) n)) (source m here)))
-; Four bars of an 808 by itself: a root, another high over what comes, and one
-; long glide down from there, so many seconds of it, that arrives in the middle
-; of the third bar and rests. (The page has `slides`.)
-(op one-long-glide (seconds 'scale-of 'ways) here
-  (let roots-there (bar-itself (source ways here)))
-  (let lands (root-at roots-there 3))
-  ; (Never from over the twelfth step: what is driven an octave higher has no more.)
-  (let octave-up (+ (root-at roots-there 2) 7))
-  (let from-over (if (* (< 4 (- octave-up lands)) (< octave-up 13)) '^8 (if (< lands 6) (+ lands 7) 12)))
-  (eval '(landing-in ,seconds ,scale-of (seq (tune (^1 4 hard)) (tune (,from-over 4)) (tune (^1 4 joined hard)) (tune (^1 4))) ,ways) here))
 ; ---- An answer, in the holes ----
 ; In every other bar, where the hook is silent for a beat or more, somebody
 ; else says two or three notes about the one it dwelt on, and what they rest on
