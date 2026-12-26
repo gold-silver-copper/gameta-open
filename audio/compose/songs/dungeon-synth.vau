@@ -15,13 +15,13 @@
 ; The lowest and the highest note an old instrument has. (Those with more
 ; than any part here asks are not told apart.)
 (op ds-reach (who) here
-  (if (is who 'gong) '(r 28 48) (if (is who 'tuba) '(r 28 58) (if (is who 'monks) '(r 36 64)
-  (if (is who 'temple-bell) '(r 36 67) (if (is who 'double-bass) '(r 28 67) (if (is who 'trombone) '(r 40 74)
+  (if (is who 'gong) '(r 28 48) (if (is who 'tuba) '(r 28 58) (if (+ (is who 'monks) (is who 'dark-pads) (is who 'dark-choir)) '(r 36 69)
+  (if (is who 'temple-bell) '(r 36 67) (if (is who 'double-bass) '(r 28 60) (if (is who 'trombone) '(r 40 74)
   (if (is who 'cello) '(r 36 76) (if (is who 'horn) '(r 35 77) (if (is who 'oud) '(r 36 79)
   (if (is who 'bansuri) '(r 59 81) (if (is who 'clarinet) '(r 50 82) (if (is who 'trumpet) '(r 52 84)
   (if (is who 'bowl) '(r 48 84) (if (is who 'oboe) '(r 58 86) (if (is who 'ney) '(r 57 86)
-  (if (is who 'viola) '(r 48 88) (if (is who 'kanun) '(r 45 88) (if (is who 'flute) '(r 60 91)
-  '(r 36 95))))))))))))))))))))
+  (if (is who 'viola) '(r 48 86) (if (is who 'kanun) '(r 45 88) (if (is who 'flute) '(r 60 91)
+  '(r 36 89))))))))))))))))))))
 (op ds-tonic (of-it) here
   (if (is of-it 'c) 60 (if (is of-it 'd) 62 (if (is of-it 'e) 64 (if (is of-it 'f) 65 (if (is of-it 'g) 67 (if (is of-it 'a) 69 71)))))))
 ; Whether a part from `least` to `most` semitones over the tonic is all there,
@@ -33,9 +33,19 @@
 (op ds-seek (who tonic least most ups k) here
   (if (< (count ups) k) 9
     (if (ds-there who tonic least most (eval (nth ups k) here)) (eval (nth ups k) here) (ds-seek who tonic least most ups (+ k 1)))))
+; The men, or the pads: in fifths where `hollow`, as chords where not.
+(op ds-chanted (who tonic hollow) here
+  (if hollow '(monks (loop (fifths ,(ds-seated who (- tonic 12) 0 23 '(low way))))) '(monks (loop ,(ds-seated who (- tonic 12) 0 19 '(low way))))))
+; Whether two ways are the same chords.
+(op ds-same (one other k) here
+  (if (< (count one) k) 1 (if (= (eval (called (nth one k)) here) (eval (called (nth other k)) here)) (ds-same one other (+ k 1)) 0)))
 ; A line where its player has it.
 (op ds-seated (who tonic least most line) here (ds-moved (ds-octave who tonic least most) line))
 (op ds-moved (up line) here
   (if (= up 9) line (if (= up 0) line (if (< up 0) (ds-moved (+ up 1) '(low ,line)) (ds-moved (- up 1) '(high ,line))))))
-; Who was asked, if there is an octave for it, or the other.
+; Who was asked, if there is an octave for it, or the other; and for whoever
+; leads, one no lower than it is written: the tune is over the rest.
 (op ds-able (who other tonic least most) here (if (= 9 (ds-octave who tonic least most)) other who))
+(op ds-leading (who other tonic least most) here
+  (let up (ds-octave who tonic least most))
+  (if (+ (< up 0) (= up 9)) other who))
