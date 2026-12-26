@@ -1040,13 +1040,41 @@ fn export_writes_non_silent_wav_and_refuses_overwrite() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// The first of `heard` that is not where the chord `written` is played: at its
+/// own bar, or, in the last two of a song of `bars` that slows down (it sounds
+/// a bar longer than it is written), as much later as `Music::slowed` makes
+/// everything there.
+fn misplaced(
+    heard: &[(f64, String)],
+    written: &[(f64, String)],
+    (bars, sounds): (f64, f64),
+) -> Option<String> {
+    if heard.len() != written.len() {
+        return Some(format!("{} chords for {}", heard.len(), written.len()));
+    }
+    let slows = sounds > bars + 0.5;
+    let mut both = heard.iter().zip(written);
+    let wrong = both.find(|(h, w)| {
+        let into = if slows {
+            (w.0 - (bars - 2.0)).max(0.0)
+        } else {
+            0.0
+        };
+        // (`slowed` counts in 960ths of a bar.)
+        h.1 != w.1 || (h.0 - w.0 - into * into / 4.0).abs() > 1e-3
+    });
+    wrong.map(|(h, w)| format!("{h:?} for {w:?} of {bars} bars that sound {sounds}"))
+}
+
 /// The chords handed over with a song are those its page is read to stand on
-/// (`facts`, which plays it again as it is written): the same ones in every
-/// genre, at the same bars until the last two, which slow down as they are played.
+/// (`facts`, which plays it again as it is written), each where it is heard,
+/// as all else on the page is. One moved by a sixteenth is noticed, in the
+/// middle of the song and where it slows down.
 #[test]
 fn a_song_s_chords_are_those_its_page_stands_on() {
+    let mut slowing = 0;
     for genre in GENRES {
-        for number in 58_000..58_003 {
+        for number in 58_000..58_012 {
             let piece = compose::vau::piece(genre, number).unwrap();
             let facts =
                 compose::vau::facts::facts("page", &piece.page, compose::vau::shelf).unwrap();
@@ -1055,21 +1083,29 @@ fn a_song_s_chords_are_those_its_page_stands_on() {
                 .iter()
                 .flat_map(|s| s.chords.clone())
                 .collect();
-            let [ours, theirs] = [&piece.chords, &read].map(|c| crate::page::song_chords(c, 1.0));
-            assert!(!ours.is_empty(), "{genre} {number} stands on nothing");
-            let names = |c: &[(f64, String)]| c.iter().map(|c| c.1.clone()).collect::<Vec<_>>();
-            assert_eq!(names(&ours), names(&theirs), "{genre} {number}");
-            let end = facts.sections.last().map_or(0.0, |s| s.to as f64);
-            for (a, b) in ours.iter().zip(&theirs) {
-                let same = (a.0 - b.0).abs() < 1e-6;
-                let slowing = b.0 > end - 2.0 && a.0 > b.0;
+            let [heard, written] = [&piece.chords, &read].map(|c| crate::page::song_chords(c, 1.0));
+            assert!(!heard.is_empty(), "{genre} {number} stands on nothing");
+            // (A page counts its bars whole; in 3/4 three quarters of each sound.)
+            let bars = facts.sections.last().map_or(0.0, |s| s.to as f64);
+            let bars = bars * crate::page::song_meter(&piece.page);
+            let sections = &piece.score.chart.sections;
+            let sounds = sections.last().map_or(0.0, |s| s.span.to().to_f64());
+            let wrong = misplaced(&heard, &written, (bars, sounds));
+            assert_eq!(wrong, None, "{genre} {number}");
+            // (Two planted faults: a chord in the middle, and the last one.)
+            for k in [heard.len() / 2, heard.len() - 1] {
+                let mut moved = heard.clone();
+                moved[k].0 += 0.0625;
+                let wrong = misplaced(&moved, &written, (bars, sounds));
                 assert!(
-                    same || slowing,
-                    "{genre} {number}: {a:?} for {b:?} of {end}"
+                    wrong.is_some(),
+                    "{genre} {number}: chord {k} moved unnoticed"
                 );
             }
+            slowing += usize::from(written.iter().any(|w| sounds > bars && w.0 > bars - 2.0));
         }
     }
+    assert!(slowing > 0, "no song slows down under a chord");
 }
 
 #[test]

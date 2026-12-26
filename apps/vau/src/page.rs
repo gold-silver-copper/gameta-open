@@ -735,7 +735,7 @@ fn depth_at(read: &Read, p: Pos) -> u16 {
 
 /// The song's meter from its `(song ... (meter q) ...)` form: fraction of a
 /// 4/4 whole bar kept per musical bar (1.0 when unspecified).
-fn song_meter(text: &str) -> f64 {
+pub(crate) fn song_meter(text: &str) -> f64 {
     let Ok(nodes) = compose::vau::read::read("page", text) else {
         return 1.0;
     };
