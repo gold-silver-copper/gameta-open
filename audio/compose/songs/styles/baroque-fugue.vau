@@ -223,11 +223,10 @@
   (let face-of '(l (half ,s0 ,head-of) (half ,s0 ,then-of)))
   (pick '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 1 0)) ,cell))
         '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 0 1)) ,cell))
-        '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,cell))
+        '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,(pick cell runs)))
         '(built ,@face-of (half ,on-from ,runs) (half ,(- on-from 2) ,(pick '(u (n 0 1) (n -1 1)) '(u (n 0 1.5) (n 1 0.5)) '(u (n 0 2)))))
         '(built ,@face-of (half ,on-from ,steps-down) (half ,(- on-from 2) ,runs))
-        '(built ,@face-of (half ,on-from ,runs) (half ,(+ s0 (pick 0 -1)) ,head-of))
-        '(built ,@face-of (half ,(+ s0 (pick 1 -1)) ,head-of) (half ,on-from ,runs))))
+        '(built ,@face-of (half ,on-from ,runs) (half ,(+ s0 (pick 0 -1)) ,head-of))))
 (op fg-start (halves k) here (eval (nth (nth halves k) 1) here))
 (op fg-sung (halves k) here (fg-notes (fg-start halves k) (nth (nth halves k) 2)))
 (op fg-material (tonic mode bars) here

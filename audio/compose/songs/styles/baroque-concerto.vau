@@ -227,12 +227,13 @@
 ; shapes, each in a time of its own, and 0 is one note held. The head is two
 ; bars, the circle four: all alike; a question and its answer; a cell held back
 ; and let go; the same thing again before each new one; or a line that is
-; always going on.
+; always going on. (The head has as much in it as the two bars after it: when it
+; comes back at the end it is what one remembers.)
 (op ct-bars () here
   (pick '(b (c 1 2) (c 1 2) (c 2 1) (c 2 1) (c 2 1) (c 2 1))
         '(b (c 1 1) (c 2 3) (c 1 1) (c 2 3) (c 1 1) (c 2 3))
         '(b (c 1 0) (c 2 1) (c 1 0) (c 2 3) (c 3 1) (c 3 1))
-        '(b (c 1 2) (c 3 0) (c 2 2) (c 2 2) (c 3 0) (c 1 2))
+        '(b (c 1 2) (c 3 1) (c 2 0) (c 2 0) (c 3 0) (c 1 2))
         '(b (c 1 2) (c 3 1) (c 2 3) (c 1 0) (c 2 3) (c 1 0))
         '(b (c 1 0) (c 2 3) (c 2 3) (c 1 0) (c 2 3) (c 1 0))
         '(b (c 1 2) (c 1 2) (c 1 2) (c 3 0) (c 1 2) (c 3 0))))
