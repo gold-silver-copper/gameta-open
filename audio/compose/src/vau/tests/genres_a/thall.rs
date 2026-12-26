@@ -220,38 +220,48 @@ fn seamless(p: &Piece) -> Piece {
     piece_of(p.genre, p.number, page).unwrap()
 }
 
-/// Where two scenes meet the feet and the hand are one too: in no beat of the
-/// last bar before a line, or of the first after it, does each strike where the
-/// other does not.
+/// Where two scenes meet the feet and the hand are one too: from where both are
+/// there, in the last bar before a line or in the first after it, until one of
+/// them goes, each strikes where the other does. Either may come first, or stay,
+/// or strike a single blow.
 fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
     let keep = song("page", &p.page, shelf).unwrap().meter.to_f64();
     // (Where the guitars hang on their chords and the feet go on, they do.)
     let plain = seamless(p);
+    let bar = (16.0 * keep).round() as i64;
     for s in scenes(p).iter().filter(|s| s.role != "rise") {
-        let both = |p: &Piece| {
-            let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
-            let mut hand = struck(p, s, "guitars", a_note);
-            if p.page.contains("the-missing") {
-                hand.extend(struck(p, s, "twin", a_note));
-            }
-            (hand, feet)
-        };
-        let (own, alone) = (both(p), both(&plain));
-        let bar = (16.0 * keep).round() as i64;
         let end = ((s.to - s.from) * 16.0).round() as i64;
-        for beat in (0..bar / 4).flat_map(|k| [4 * k, end - bar + 4 * k]) {
-            let of = |x: &BTreeSet<i64>| x.range(beat..beat + 4).copied().collect::<Vec<_>>();
-            let (hand, feet) = (of(&own.0), of(&own.1));
-            if (&hand, &feet) == (&of(&alone.0), &of(&alone.1)) {
+        for from in [0, end - bar] {
+            let of = |p: &Piece| {
+                let here = |x: BTreeSet<i64>| -> BTreeSet<i64> {
+                    x.into_iter()
+                        .filter(|k| (from..from + bar).contains(k))
+                        .collect()
+                };
+                let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
+                let mut hand = struck(p, s, "guitars", a_note);
+                if p.page.contains("the-missing") {
+                    hand.extend(struck(p, s, "twin", a_note));
+                }
+                (here(hand), here(feet))
+            };
+            let (hand, feet) = of(p);
+            if hand.is_empty() || feet.is_empty() || (hand.clone(), feet.clone()) == of(&plain) {
                 continue;
             }
-            // (One blow of all, and one of them goes on: that is together.)
-            let part = |a: &[i64], b: &[i64]| a.iter().all(|x| b.contains(x));
-            let together = part(&hand, &feet) || part(&feet, &hand);
-            if !together {
+            let one = |a: &BTreeSet<i64>, b: &BTreeSet<i64>| a.len() == 1 && a.is_subset(b);
+            if one(&hand, &feet) || one(&feet, &hand) {
+                continue;
+            }
+            let both_from = hand.first().max(feet.first());
+            let both_to = hand.last().min(feet.last());
+            let alone: Vec<_> = (hand.symmetric_difference(&feet))
+                .filter(|x| Some(*x) >= both_from && Some(*x) <= both_to)
+                .collect();
+            if !alone.is_empty() {
                 return Some(format!(
                     "bar {}: at the line the feet {feet:?} and the hand {hand:?}",
-                    s.from + beat as f64 / 16.0 + 1.0
+                    s.from + from as f64 / 16.0 + 1.0
                 ));
             }
         }
@@ -564,19 +574,23 @@ fn void_keeps_its_riff_until_it_breaks() {
 fn void_is_one_string_on_its_chords() {
     hold("void", |p| one_string_moves_the_band(&seamless(p)));
     hold("void", one_string_joins_the_scenes);
-    // (Planted: the guitars come in by themselves, and the feet otherwise.)
-    let apart = (SONGS.take(20))
-        .filter(|n| {
-            let page = styled("thall", "void", *n).unwrap().page;
-            let page = page.replace(" drums guitars bass sub)", " drums) (upbeat 2 lead)");
-            let page = page.replace(
-                "(closing-in 4 drums)",
-                "(swells 4 drums) (already 2 guitars)",
-            );
-            one_string_joins_the_scenes(&piece_of("thall", *n, page).unwrap()).is_some()
-        })
-        .count();
-    assert!(apart > 0);
+    // (Planted, in every place it can stand in: the guitars swell in by
+    // themselves, and the feet otherwise.)
+    let whole = "(closing-in 4 drums guitars twin bass sub)";
+    let (mut planted, mut missed) = (0, Vec::new());
+    for n in SONGS.take(20) {
+        let page = styled("thall", "void", n).unwrap().page;
+        for (at, _) in page.match_indices(whole) {
+            let (before, after) = page.split_at(at);
+            let after = after.replacen(whole, "(closing-in 4 drums) (swells 4 guitars)", 1);
+            let p = piece_of("thall", n, format!("{before}{after}")).unwrap();
+            planted += 1;
+            if one_string_joins_the_scenes(&p).is_none() {
+                missed.push(n);
+            }
+        }
+    }
+    assert!(planted > 5 && missed.is_empty(), "{missed:?} of {planted}");
     hold("void", the_riff_walks_with_the_chords);
     // (The fault that lost it a jury: chords that go, and a riff that stays.)
     let caught = (SONGS.take(20))
