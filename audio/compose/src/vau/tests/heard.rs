@@ -396,19 +396,20 @@ fn moved_likeness(h: &Heard, tune: &Tune, line: &Tune) -> f64 {
     most as f64 / tune.len().max(line.len()).max(1) as f64
 }
 
-/// Of a song's big scenes, how many say its tune (half of it at least, from
-/// whatever step), and how many there are.
-pub fn says_its_tune(h: &Heard) -> (usize, usize) {
+/// Of a song's big scenes, how many say its tune (half of it at least) as it
+/// was first said, how many from whatever step, and how many there are.
+pub fn says_its_tune(h: &Heard) -> [usize; 3] {
     let full: Vec<&Scene> = h.scenes.iter().filter(|s| s.role == "full").collect();
     let Some((_, tune)) = tune_of(h) else {
-        return (0, full.len());
+        return [0, 0, full.len()];
     };
-    let says = |s: &&&Scene| {
-        h.sung(s)
-            .iter()
-            .any(|(_, l)| moved_likeness(h, &tune, l) >= 0.5)
+    let says = |like: &dyn Fn(&Tune) -> f64| {
+        let said = |s: &&&Scene| h.sung(s).iter().any(|(_, l)| like(l) >= 0.5);
+        full.iter().filter(said).count()
     };
-    (full.iter().filter(says).count(), full.len())
+    let as_first = says(&|l| likeness(&tune, l));
+    let moved = says(&|l| moved_likeness(h, &tune, l));
+    [as_first, moved, full.len()]
 }
 
 /// Of the big scenes, how many have the wall of guitars in them.
@@ -492,24 +493,21 @@ fn a_faulty_song_is_told_from_a_sound_one() {
     assert!(!a_guitar_sings(&sound));
     assert!(a_guitar_sings(&small("(guitars (loop (free theme)))", "")));
     // A tune said in the big scenes, and one said everywhere but there.
-    assert_eq!(says_its_tune(&sound), (1, 1));
+    assert_eq!(says_its_tune(&sound), [1, 1, 1]);
     let tune = "(section 8 quiet 0.4 (over way) (lead (loop (free theme))))";
     let without = small(
         "(drums (loop stomp)) (guitars (loop riff))",
         &tune.repeat(2),
     );
-    assert_eq!(says_its_tune(&without), (0, 1));
+    assert_eq!(says_its_tune(&without), [0, 0, 1]);
     // Said a step up it is the tune; another in its rhythm is not.
     let up = "(5 1) (4 1) (5 1) (7 1) (9 2) (8 1) (6 1) (4 1) (5 1) (3 1) (2 1) (3 2) (2 2)";
     let up = up.replacen("(5 1)", "(6 1)", 1);
     let other = "(8 1) (1 1) (7 1) (2 1) (6 2) (1 1) (5 1) (8 1) (2 1) (7 1) (1 1) (4 2) (8 2)";
     for (notes, says) in [(up.as_str(), 1), (other, 0)] {
         let line = format!("(lead (loop (free (tune {notes}))))");
-        assert_eq!(
-            says_its_tune(&small(&line, &tune.repeat(2))),
-            (says, 1),
-            "{notes}"
-        );
+        let said = says_its_tune(&small(&line, &tune.repeat(2)));
+        assert_eq!(said, [0, says, 1], "{notes}");
     }
     assert_eq!(walls(&sound), (1, 1));
     assert_eq!(walls(&small("(drums (loop stomp))", "")), (0, 1));
