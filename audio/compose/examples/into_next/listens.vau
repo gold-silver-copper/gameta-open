@@ -1,0 +1,35 @@
+; HOLES. One riff, and three that take its place while a section goes on. The
+; guitars, the bass and the feet all read `picking`; the drummer's hands hear what
+; comes, and fill into it.
+(use "rewriting")
+(phrase picking "X.XX..X.X.......|X.XX..X---......")
+(op becomes (new was) here new)
+(phrase way (chords (1 3/2 open) (2 1/2 open)))
+(phrase riff (free (pulse picking (low (low way)))))
+(phrase deep (roots (low riff)))
+(phrase stomp (grid (kick picking) (snare "--------X-------") (china "X---x---x---x---")))
+(phrase theme
+  (free (tune (5 3/2) (6 1/2) (5 1) (3 1) (4 3/2) (5 1/2) (3 2) (5 3/2) (6 1/2) (7 1) (6 1) (3 1) (2 1) (1 2))))
+(song holes
+  (bpm 110) (key c# phrygian) (seed 41) (hall 2.8 1.2) (press 3.5 0.25)
+  (players
+    (guitar thall (level 5) (room -26))
+    (drums tight-kit (level 9) (feet 2) (room -18))
+    (bass bassgtr (level 11))
+    (sub 808-bass (level 7))
+    (lead clean (level 2) (room -7) (echo -14))
+    (strings bowed-low (level 0) (room -6)))
+  (section 16 full 0.92
+    (guitar (loop riff)) (bass (loop deep)) (sub (loop deep))
+    (drums (par (loop stomp) (into-next 4 (their guitar))))
+    (at 5 (rewrite picking (becomes "X.X.XX..X.X.....|X.X.XX--........")))
+    (at 9 (rewrite picking (becomes "X..X..X..X......|XX.X..X-........")))
+    (at 13 (rewrite picking (becomes "XX..X.XX........|XX..X.X---......"))))
+  (section 16 full 1
+    (guitar (loop riff)) (bass (loop deep)) (sub (loop deep)) (lead (loop theme)) (strings (loop (low (tune (1 16)))))
+    (drums (par (loop stomp) (into-next 4 (their guitar))))
+    (at 5 (rewrite picking (becomes "X...X.X.....X...|X-----..........")))
+    (at 9 (rewrite picking (becomes "X.X.XX..X.X.....|X.X.XX--........")))
+    (at 13 (rewrite picking as-written)))
+  (section 2 close 0.5
+    (guitar (low (low (chords (1 1 open) (1 1 open))))) (strings (low (tune (1 8))))))
