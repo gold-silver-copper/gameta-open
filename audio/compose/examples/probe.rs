@@ -1298,6 +1298,70 @@ fn cmd_costs() {
     }
 }
 
+/// `tails`: every instrument holds a note 14 s, rests 14 s: what its blocks
+/// cost at the end of the one and of the other.
+fn cmd_tails() {
+    machine_says();
+    let mut names = vau::play::instruments();
+    names.sort();
+    names.dedup();
+    for name in &names {
+        let try_it = |part: &str| -> Option<Vec<f64>> {
+            let t = format!(
+                "(song t (bpm 60) (key d minor) (players (it {name})) (section 8 full (it {part})))"
+            );
+            let song = vau::song("t", &t, |_| None).ok()?;
+            let score = vau::play::score(&song).ok()?.0;
+            let built = lower(&score).ok()?;
+            let channels = usize::from(built.channels()).max(2);
+            let cfg = Config {
+                rate: built.rate(),
+                channels: u16::try_from(channels).ok()?,
+                ..Config::default()
+            };
+            let (mut host, engine) = Host::new(&cfg).ok()?;
+            host.seek_at(&built, EngineFrame(0), SongFrame(0)).ok()?;
+            let mut r = Render::new(engine);
+            let mut block = vec![0.0f32; BLOCK_FRAMES * channels];
+            let mut all = Vec::new();
+            let mut loud = 0.0f32;
+            for _ in 0..(28 * RATE as usize / BLOCK_FRAMES) {
+                let t0 = Instant::now();
+                r.pull(&mut block, channels);
+                all.push(t0.elapsed().as_secs_f64() * 1e6);
+                loud = block.iter().fold(loud, |a, b| a.max(b.abs()));
+            }
+            (loud > 1e-4).then_some(all)
+        };
+        let all = try_it("(tune (1 14) (- 18))").or_else(|| {
+            try_it("(grid (kick \"X\") (snare \"-X\") (hats \"--X-\") (crash \"---X\"))")
+        });
+        let Some(all) = all else {
+            println!("TAIL {name} silent");
+            continue;
+        };
+        let at = |a: f64, b: f64| -> f64 {
+            let k = |t: f64| (t * f64::from(RATE_F) / BLOCK_FRAMES as f64) as usize;
+            let mut v = all[k(a)..k(b).min(all.len())].to_vec();
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        };
+        let each: Vec<String> = [
+            (2.0, 4.0),
+            (11.0, 13.5),
+            (15.0, 17.0),
+            (17.0, 19.0),
+            (19.0, 21.0),
+            (21.0, 24.0),
+            (24.0, 27.5),
+        ]
+        .iter()
+        .map(|(a, b)| format!("{:.0}", at(*a, *b)))
+        .collect();
+        println!("TAIL {name} {}", each.join(" "));
+    }
+}
+
 /// What this machine is, and whether numbers next to zero are zero on it.
 fn machine_says() {
     let info = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
@@ -1364,6 +1428,7 @@ pub fn main() {
     match args.first().map(String::as_str) {
         Some("songs") => return cmd_songs(&args[1..]),
         Some("near") => return cmd_near(),
+        Some("tails") => return cmd_tails(),
         Some("who") => return cmd_who(&args[1..]),
         Some("costs") => return cmd_costs(),
         Some("thall") => return cmd_thall(&args[1..]),
