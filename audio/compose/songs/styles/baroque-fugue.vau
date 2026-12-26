@@ -129,7 +129,8 @@
 ; The plan: tonic, mode, the subject's bars, the order the voices enter,
 ; the other key (semitones from home, its mode, its degree here), and what
 ; the song is made of: subject, its chords, its countersubject, and its first
-; and second bar with the degree each begins its chords on.
+; and second bar with the degree each begins its chords on. (The other key is
+; not that of the fifth: the answer has been there.)
 (op a-plan (meter) here
   (let mode (pick 'harmonic 'harmonic 'minor 'major 'major 'dorian))
   (let tonic (between 0 11))
@@ -138,7 +139,6 @@
      ,(pick '(o treble alto tenor bass) '(o alto treble bass tenor) '(o tenor alto treble bass)
             '(o bass tenor alto treble) '(o alto tenor treble bass) '(o treble alto bass)
             '(o alto treble bass) '(o bass alto treble) '(o tenor treble bass alto))
-     ; (Not the key of the fifth: the answer has been there.)
      ,@(if (is mode 'major) (pick '(m 9 harmonic 6) '(m 5 major 4) '(m 2 harmonic 2) '(m 4 harmonic 3))
                             (pick '(m 3 major 3) '(m 5 harmonic 4) '(m 8 major 6)))
      ,@(fg-material tonic mode bars)))
