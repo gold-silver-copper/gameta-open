@@ -97,6 +97,9 @@ fn thall_writes_itself(g: &Genre, kind: &str) -> bool {
     kind_text(g, kind).contains("(op whole-song ")
 }
 
+/// What may be asked of a tune (when, how long, how high), and what is wrong.
+type TuneLaw = fn(&[(Q, Q, f32)]) -> Result<(), String>;
+
 /// Whether a tune can be followed, however it is built: something of it comes
 /// again (three notes in one rhythm, going the same ways, at the same place in
 /// the bar: of these tunes with their notes shuffled one in six has that at
@@ -968,7 +971,7 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             continue;
         }
         let own = g.book == "thall" && thall_writes_itself(g, kind);
-        let by = |law: fn(&[(Q, Q, f32)]) -> Result<(), String>| -> Vec<String> {
+        let by = |law: TuneLaw| -> Vec<String> {
             (of.played.iter())
                 .filter_map(|p| match alone(p, g, d, thall_tune_of(g, kind)) {
                     Some(t) => law(&t).err(),
