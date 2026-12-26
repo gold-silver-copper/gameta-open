@@ -4,8 +4,10 @@
 ; in the rests of the loop, however long they have become; the sub is struck
 ; where the loop is. The finale begins with all its bends at once, and one more
 ; that nobody has heard; and then the loop is as it was, on the chords it had,
-; and stays so.
+; and stays so. The loop never stops: what changes from scene to scene is what is
+; round it, who is under it, who answers, how much air it has.
 (use "bending")
+(use "seams")
 
 (op a-key () here
   '(key ,(pick 'e 'f 'f# 'g 'd 'eb) ,(pick 'phrygian 'locrian 'phrygian 'minor)))
@@ -58,13 +60,9 @@
 (op a-theme () here
   (a-tune-of (moved (pick 0 0 1 -1) '(tune ,@(a-chant))) '(tune ,@(a-chant)) '(tune ,@(a-way-home))))
 
-; The way into a drop: its last half bar is one player's, or nobody's.
+; What there is over a build, but for its drums and its sub.
 (op an-edge () here
-  (pick '(l (held (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums sub held))
-        '(l (wind (last 4 (rise 4))) (out 2 drums sub))
-        '(l (lead (last 1/2 (far (free theme)))) (out 2 drums sub))
-        '(l (held (loop (low way))) (lead (last 1/2 (far (free theme)))) (out 2 drums sub held))
-        '(l (held (loop (low way))) (wind (last 4 (rise 4))) (breath 2))))
+  (pick '(l (held (loop (low way))) (wind (last 2 (rise 2)))) '(l (wind (last 2 (rise 2)))) '(l (held (loop (low way))))))
 ; (The loop is there within twenty seconds, if only from far off.)
 (op an-opening () here
   (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))) (at 5 (wub (loop (far (wobbled sway (low (low (free riff)))))))))
@@ -76,9 +74,9 @@
 ; One that falls into the drop as it is: the tune is alone at its end.
 (op a-falling-in () here
   (pick '(section 8 open ,(nearly 0.32) (over way) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.39) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (out 2 held))
+        '(section 8 open ,(nearly 0.39) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.35) (over way) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.43) (over way) (held (loop (low way))) (lead (loop (free theme))) (out 4 held))))
+        '(section 8 open ,(nearly 0.43) (over way) (held (loop (low way))) (lead (loop (free theme))))))
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
@@ -96,6 +94,27 @@
 ; ---- The wobble: two bars of it ----
 (op a-sway () here '(rates ,@(pick '(l 2 2 2 4) '(l 1 2 2 4) '(l 2 2 4 2) '(l 2 4 2 3) '(l 1 1 2 4) '(l 2 2 1 1) '(l 3 3 2 4) '(l 2 1 2 1))
                           ,@(pick '(l 2 2 3 3) '(l 1 2 4 4) '(l 3 3 2 4) '(l 2 4 2 6) '(l 3 3 4 1) '(l 2 2 4 3) '(l 2 2 1 4) '(l 4 2 4 1))))
+
+; ---- How one scene leads to the next: round the loop ----
+; Into a drop the loop comes near, alone, or there is a hole, or the tune comes to
+; its first note. From drop to drop all else falls away from under it for a bar or
+; half of one, or the hands close in. Out of a drop it goes on, far off, under the
+; tune; or it is alone at the end; or a blow rings where it was. The one beat of
+; nothing is before the last drop.
+(op riddim-seams (from to i at-last) here
+  (if (is to 'drop)
+    (if (is from 'drop)
+      (if at-last '(some (w (stop-short 1))) '(some (w (stop-short 4 wub)) (w (closing-in 2 drums)) (w (stop-short 2 wub growl)) (w (stop-short 1 drums))))
+      (if at-last '(some (w (comes-near 4 wub) (stop-short 1)))
+        (if (is from 'climb) '(some (w (comes-near 4 wub)) (w (stop-short 2 wind)) (w (leads-in 2 lead)))
+          '(some (w (comes-near 4 wub)) (w (stop-short 2)) (w (comes-near 2 wub))))))
+  (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 1 sub)) (w (stays-on 4 held wub)) (w (swells 4 drums)))
+  (if (is to 'leaving) (nth '(l (some (w (stop-short 1))) (some (w (lands 4 drums sub growl) (stop-short 1/2))) (some (w (stays-on 8 wub)) (w (hinge 4 held)))) (+ 1 (mod i 3)))
+    '(some (w (stays-on 8 wub)) (w (lands 8 drums sub growl)) (w (stop-short 4 wub)) (w (stays-on 4 wub) (lands 4 drums)))))))
+
+; (A loop that stays on does so from far off.)
+(op goes-on-far (x) here
+  (item-by-item (vau (w k all) there (if (if (count w) (is (called w) 'stays-on) 0) '(goes-far ,@(tail w)) w)) x))
 
 (op whole-song () here
   (let the-sway (a-sway))
@@ -119,9 +138,8 @@
   (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'vamp third-turn)))
   (let lone '(section ,(pick 4 8) still ,(nearly 0.3) (over way) (lead (loop (far (free theme))))))
   (let wide '(section 8 quiet ,(nearly 0.4) (over way) (held (loop (low way))) (lead (loop (free theme)))))
-  (let wide-and-down '(section 8 quiet ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))) (out ,(pick 2 4) held)))
+  (let wide-and-down '(section 8 quiet ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme)))))
   (let short '(section 4 still ,(nearly 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
-  (let short-and-down '(section 4 still ,(nearly 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) (out 2 held)))
   (let filling '(rewrite beats (in-bar 4 (snared "--------X-----x-"))))
   (let bent-drop '(l ,@bend-it (rewrite drop (left-by held)) drop))
   (let growled '(l ,filling ,@bend-it (rewrite drop (hotter 0.02) (joined-by (held (loud -8 (loop (low way)))))) drop))
@@ -140,10 +158,10 @@
   ; wildest first, and home straight out of the calm; or out of the calm at half its pace.
   (let route (pick 1 2 3))
   (let way-out (if (= route 1) '(l ,@further ,@to-the-last ,@wildest)
-    (if (= route 2) '(l ,@wildest ,@further ,@(pick '(l ,short-and-down) '(l ,wide-and-down)))
+    (if (= route 2) '(l ,@wildest ,@further ,@(pick '(l ,short) '(l ,wide-and-down)))
     '(l ,@further ,wide-and-down ,@halved))))
   (let way-out-from (if (= route 1) '(l ,@to-the-last ,@wildest)
-    (if (= route 2) '(l ,@wildest ,@(pick '(l ,short-and-down) '(l ,wide-and-down)))
+    (if (= route 2) '(l ,@wildest ,@(pick '(l ,short) '(l ,wide-and-down)))
     '(l ,wide-and-down ,@halved))))
   (let late-way-out (if (= route 1) '(l ,@further ,@to-the-last ,@wildest)
     (if (= route 2) '(l ,@further ,wide-and-down ,@halved)
@@ -158,11 +176,12 @@
     '(l ,(an-opening) up drop ,@elsewhere ,lone ,@growled ,@bent-drop ,@sung ,@late-way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
-  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme)))) (out 2 wub)))
-  '(page
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme))))))
+  (each-seam goes-on-far (seamed (named-scenes '(page
     ; riddim: one loop, bent further every eight bars
     (use "forms")
     (use "bending")
+    (use "seams")
     (phrase way ,first-chords)
     (phrase theme ,the-tune)
     (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-loop))) here))
@@ -179,9 +198,10 @@
     (phrase crash-in (grid (crash "X---------------")))
     ; (Where there is no build, none is written.)
     ,@(if (ups-before plan (+ 1 (count plan))) '(l
-    (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (clap "X-------X-------")))
+    ; (It closes in twice: its last bar can be the loop's.)
+    (phrase tap (grid (kick "X---X---X---X---") (snare "X---X---X---X---") (clap "X-------X-------")))
     (phrase climb
-      (section 4 rise ,(nearly 0.52) (over way) (every 1 (rewrite tap twice-as-fast))
+      (section 4 rise ,(nearly 0.52) (over way) (at 2 (rewrite tap twice-as-fast)) (at 3 (rewrite tap twice-as-fast))
         (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
       '(l))
     (phrase drop
@@ -216,3 +236,4 @@
       (rewrite drop the-finale (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
+    riddim-seams)))

@@ -118,6 +118,13 @@
 (op leads-in ('old 'new beats '...who) here (left-alone 'upbeat old new beats who here))
 (op left-alone (how old new beats who there) here
   '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 there)) ,(eval '(,how ,old ,new ,beats ,@who) there)))
+; A loop that never stops: it is there before the scene that it begins, out of
+; nothing and by itself; and it goes on into one that has it not, from far off.
+(op comes-near ('old 'new beats '...who) here
+  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 here)) (growing-in ,beats ,(ahead-of new who here))))
+(op goes-far ('old 'new beats '...who) here
+  (let those (who-goes old new who here))
+  (if (count those) '(overhanging ,beats (far (only-for ,old ,@those))) '(par)))
 ; A page whose song has its scenes written out in it, `(section ...)`, with a
 ; phrase for each of them instead, and one for those that are the same: the
 ; first is the `opening`, the last the `leaving`, and between them are calms.

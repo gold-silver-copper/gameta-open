@@ -628,6 +628,36 @@ fn dubstep_asked(seam: &str) -> Option<i64> {
     rest.split_whitespace().next()?.parse().ok()
 }
 
+/// A loop that is there before the drop it begins, `(comes-near 4 wub)`: nobody
+/// but it and the tune is heard for as long, and it goes on in the drop.
+fn dubstep_comes_near(s: &Song, line: Q, seam: &str) -> Option<Result<(), String>> {
+    let rest = seam.split_once("(comes-near ")?.1;
+    let beats: i64 = rest.split_whitespace().next()?.parse().ok()?;
+    let from = line
+        .minus(Q::ratio::<1, 4>().times(beats).unwrap())
+        .unwrap();
+    let who = |a: Q, b: Q| -> BTreeSet<&str> {
+        (s.music.events.iter())
+            .filter(|e| {
+                matches!(
+                    e.what,
+                    What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. }
+                )
+            })
+            .filter(|e| e.at < b && e.at.plus(e.len).unwrap() > a)
+            .filter_map(|e| e.part.as_deref())
+            .collect()
+    };
+    let mut there = who(from, line);
+    there.remove("lead");
+    let on = who(line, line.plus(Q::BAR).unwrap()).contains("wub");
+    Some(if there == BTreeSet::from(["wub"]) && on {
+        Ok(())
+    } else {
+        Err(format!("{there:?} come near at {line:?}"))
+    })
+}
+
 /// Whoever asks before a line is alone there, and does not begin after it.
 fn dubstep_question(s: &Song, line: Q, beats: i64) -> Result<(), String> {
     let from = line
@@ -717,6 +747,11 @@ fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
         }
         if let Some(beats) = dubstep_asked(&seam) {
             dubstep_question(s, *prev_to, beats).map_err(|e| format!("{e}: {seam}"))?;
+            with_gap += 1;
+            continue;
+        }
+        if let Some(near) = dubstep_comes_near(s, *prev_to, &seam) {
+            near.map_err(|e| format!("{e}: {seam}"))?;
             with_gap += 1;
             continue;
         }
