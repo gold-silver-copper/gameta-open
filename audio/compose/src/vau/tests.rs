@@ -5,7 +5,9 @@ use crate::pattern::time::Q;
 
 mod alike;
 mod editor;
+mod engine;
 mod engines;
+mod forms;
 mod genres_a;
 mod genres_b;
 mod growing;
@@ -13,6 +15,8 @@ mod heard;
 mod machine;
 mod rewriting;
 mod sound;
+mod splicing;
+mod sung;
 mod tape;
 mod worlds;
 mod worlds_a;
@@ -495,8 +499,21 @@ fn scenes_of(song: &Song, page: &str) -> Vec<Scene> {
 /// them (an `until` plays what is in it as often as it has to).
 fn asked_for(page: &str) -> (Vec<String>, bool) {
     let trees = read("page", page).unwrap();
+    // (A phrase that only names another is what that one is.)
+    let body = |w: &str| -> Option<&read::Node> {
+        let is =
+            |t: &&read::Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(w);
+        trees.iter().find(is)?.list()?.get(2)
+    };
     let phrase = |t: &&read::Node| {
-        t.head() == Some("phrase") && t.list().unwrap()[2].head() == Some("section")
+        let mut said = (t.head() == Some("phrase")).then(|| &t.list().unwrap()[2]);
+        for _ in 0..trees.len() {
+            match said.and_then(read::Node::word) {
+                Some(w) => said = body(w),
+                None => break,
+            }
+        }
+        said.is_some_and(|b| b.head() == Some("section"))
     };
     let named: Vec<&str> = (trees.iter().filter(phrase))
         .filter_map(|t| t.list().unwrap()[1].word())
@@ -606,6 +623,18 @@ fn the_sections_played_are_the_sections_written() {
         ]
     );
     assert_eq!(scenes_astray(page), None);
+    // So is a phrase that is another name for one, and has become its own.
+    let other = page
+        .replace("(song t", "(phrase other drop)\n(song t")
+        .replace(
+            "longer (hotter 1/4))\n  drop)",
+            "longer (hotter 1/4))\n  drop (rewrite other (hotter 1/4)) other)",
+        );
+    assert_eq!(
+        asked_for(&other).0.last().map(String::as_str),
+        Some("other")
+    );
+    assert_eq!(scenes_astray(&other), None);
     // In an `until` too; and a hole between two scenes is found out.
     let until = page.replace(
         "  drop\n  (section",
@@ -3246,7 +3275,7 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
         "(phrase way (chords (1 1) (4 1) (6 1) (5 1)))
 (phrase line (tune (2 1) (4 1) (7 1) (3 1)))
 (song t (bpm 120) (key d minor) (meter 1) (players (lead cello) (upper violin))
-(section 32 full 0.9 (over way) (lead (loop (free line))) (upper (loop line))))"
+(section 64 full 0.9 (over way) (lead (loop (free line))) (upper (loop line))))"
             .to_owned(),
     ];
     let asked = ready("thall", 16);
@@ -3301,8 +3330,13 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
             }
         }
     }
-    println!("{plain} notes let be, {moved} settled");
-    assert!(plain > 50 && moved > 50, "{plain} {moved}");
+    // (The page that is always here, by itself; then the old songs, while there
+    // are any.)
+    if asked.is_empty() {
+        first = (plain, moved);
+    }
+    println!("{first:?} on the page; {plain} let be and {moved} settled in all");
+    assert!(first.0 > 50 && first.1 > 50, "{first:?}");
     let least = mark(50, 16, asked.len());
     let (plain, moved) = (plain - first.0, moved - first.1);
     assert!(plain >= least && moved >= least, "{plain} {moved}");

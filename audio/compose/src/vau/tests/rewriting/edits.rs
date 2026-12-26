@@ -16,6 +16,8 @@ const BEAT: &str = "(grid (kick \"X-----X---------\") (snare \"----X--X--------\
                     (hats (join \"x---\" \"x---\" \"x---\" \"x---\")))";
 const LINE: &str = "(pulse \"X---X-----------\" (roots (low way)))";
 const RIFF: &str = "(join \"X..\" \"XX...\" \"X.\")";
+const STEPS: &str = "\"X-----X--x------\"";
+const RATES: &str = "(rates 1 1 2 4 (3 1/2) 0 -)";
 const CUT: &str = "(razor groove \"abcd\" \"efgh\" \"ijkl\" \"mnop\")";
 const BREAK: &str = "(seq run run run run)";
 const CHORDS: &str = "(chords (1 1) (4 1) (6 1) (5 1))";
@@ -27,6 +29,21 @@ const HALVED: &str = "(section 8 full 0.6 (drums (half-time (seq (loop groove)))
 const EDITS: &[(&str, &str)] = &[
     ("(strokes-by 'add 1)", LINE),
     ("(strokes-by 'turn 1)", BEAT),
+    ("(strokes-by 'add 1)", STEPS),
+    ("turned-round", RATES),
+    ("(traded 3 4)", RATES),
+    ("(said-twice 2)", RATES),
+    ("(piece-at 4 8)", RATES),
+    ("(without 1)", RATES),
+    ("(and-a 3)", RATES),
+    ("(lifted 3)", STEPS),
+    ("fuller", STEPS),
+    ("emptier", STEPS),
+    ("mirrored", STEPS),
+    ("turned-round", STEPS),
+    ("holes", STEPS),
+    ("landed", "\"----X--X--X-----\""),
+    ("(as (quote (tune (1 4))))", TUNE),
     ("(lifted 1)", TUNE),
     ("(lifted 1)", BAR),
     ("(lifted 3)", LINE),
@@ -55,6 +72,8 @@ const EDITS: &[(&str, &str)] = &[
     ("(harmonised theme 2)", CHORDS),
     ("(harmonised-in-triads theme 2)", CHORDS),
     ("(harmonised-closely theme 2)", CHORDS),
+    ("(dread theme 2)", CHORDS),
+    ("(harmonised-over 2 theme 2)", CHORDS),
     ("brought-home", CHORDS),
     ("homeward", CHORDS),
     ("(against way)", TUNE),
@@ -74,6 +93,7 @@ const EDITS: &[(&str, &str)] = &[
     ("(rolled 4)", CUT),
     ("(stopped 4)", CUT),
     ("(traded 2 3)", CUT),
+    ("turned-round", CUT),
     ("(said-twice 1)", RIFF),
     ("(without 2)", RIFF),
     ("(and-a \"X.\")", RIFF),
@@ -126,13 +146,13 @@ const QUESTIONS: [&str; 6] = [
     "form-players",
 ];
 
-/// Asked where there is a past to go back to: in `rewriting`.
-const ELSEWHERE: [&str; 1] = ["as-before"];
+/// Asked where there is a past to go back to, or a player to listen to: in
+/// `rewriting`.
+const ELSEWHERE: [&str; 2] = ["as-before", "accident"];
 
-/// A phrase that nobody plays, on a page fitted to its metre, and what an edit
-/// makes of it.
-fn made(edit: &str, of: &str, meter: &str) -> Result<(String, String), String> {
-    let text = format!(
+/// A page with a phrase that is edited, and what the lead plays on it.
+fn page_of(edit: &str, of: &str, meter: &str, lead: &str) -> String {
+    format!(
         "(use \"forms\")
          (phrase way (chords (1 1) (4 1) (6 1) (5 1)))
          (phrase theme (seq (tune (1 2) (3 2)) (tune (5 4)) (tune (4 1) (2 3)) (tune (1 4))))
@@ -143,8 +163,14 @@ fn made(edit: &str, of: &str, meter: &str) -> Result<(String, String), String> {
          (phrase guests (then (keys (loop (arp 1 way)))))
          (phrase it {of})
          (song t (bpm 120) (meter {meter}) (key d minor) (players (lead cello))
-           (section 8 full (lead (rest 32)) (rewrite it {edit})))"
-    );
+           (section 8 full (lead (loop {lead})) (rewrite it {edit})))"
+    )
+}
+
+/// A phrase that nobody plays, on a page fitted to its metre, and what an edit
+/// makes of it.
+fn made(edit: &str, of: &str, meter: &str) -> Result<(String, String), String> {
+    let text = page_of(edit, of, meter, "(rest 32)");
     let trees = fitted(read("page", &text).unwrap());
     let it = |t: &&Node| t.list().unwrap()[1].word() == Some("it");
     let was = written_out(&trees.iter().find(it).unwrap().list().unwrap()[2]).to_string();
@@ -231,4 +257,237 @@ fn every_edit_there_is_is_asked() {
         new.is_empty(),
         "say in EDITS what these are done to: {new:?}"
     );
+}
+
+/// In a bar of three and in one of seven eighths too, every note an edit has
+/// made is played, and lit while it is.
+#[test]
+fn every_note_an_edit_makes_is_heard_in_any_metre() {
+    let mut wrong = Vec::new();
+    let tunes = |of: &str| of.contains("(tune") && !of.contains("section");
+    for meter in ["1", "3/4", "7/8"] {
+        for (edit, of) in EDITS.iter().filter(|e| tunes(e.1)) {
+            let text = page_of(edit, of, meter, "(free it)");
+            let trees = fitted(read("page", &text).unwrap());
+            let p = match piece_of("test", 0, page(&trees)) {
+                Ok(p) => p,
+                Err(e) => {
+                    wrong.push(format!("in {meter}, {edit}: {e}"));
+                    continue;
+                }
+            };
+            let made = p.versions.iter().position(|v| v.phrase == "it").unwrap();
+            let lit: BTreeSet<(u32, u32)> = (p.lit.iter())
+                .filter(|l| l.version == Some(made as u32) && l.to > l.from)
+                .map(|l| (l.line, l.col))
+                .collect();
+            let text = &p.versions[made].text;
+            let mut notes = Vec::new();
+            sung(&read("v", text).unwrap()[0], &mut notes);
+            assert!(!notes.is_empty(), "{edit}: {text}");
+            for n in notes {
+                if !lit.contains(&(n.at.line, n.at.col)) {
+                    wrong.push(format!("in {meter}, {edit}: {n} of {text} is never heard"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+}
+
+/// The notes of the tunes in it, but rests.
+fn sung(n: &Node, out: &mut Vec<Node>) {
+    let l = n.list().unwrap_or_default();
+    if n.head() == Some("tune") {
+        let rest = |x: &&Node| x.head().or(x.word()) != Some("-");
+        out.extend(l.iter().skip(1).filter(rest).cloned());
+        return;
+    }
+    l.iter().for_each(|x| sung(x, out));
+}
+
+/// A page may call its phrases what it likes, also what an operator of its
+/// books is called: every edit does what it does, though each such name is
+/// taken at once.
+#[test]
+fn a_phrase_takes_no_operator_from_a_book() {
+    let mut taken = String::new();
+    let mut many = 0;
+    for book in ["rewriting", "forms"] {
+        for op in read(book, &shelf(book).unwrap()).unwrap() {
+            let ours = |n: &str| {
+                [
+                    "way", "theme", "other", "groove", "run", "blades", "guests", "it",
+                ]
+                .contains(&n)
+            };
+            if let Some([head, name, ..]) = op.list()
+                && head.word() == Some("op")
+                && let Some(name) = name.word().filter(|n| !ours(n))
+            {
+                taken += &format!("(phrase {name} (tune (1 4)))");
+                many += 1;
+            }
+        }
+    }
+    assert!(many > 60, "{many}");
+    let mut wrong = Vec::new();
+    for (edit, of) in EDITS {
+        let text = page_of(edit, of, "1", "(rest 32)");
+        let of_page = |text: &str| -> Result<String, String> {
+            let p = piece_of("test", 0, page(&read("page", text).unwrap()))?;
+            let v = p.versions.iter().find(|v| v.phrase == "it");
+            v.map(|v| v.text.clone()).ok_or_else(|| "no version".into())
+        };
+        let was = of_page(&text).unwrap();
+        let use_it = "(use \"forms\")";
+        assert!(text.contains(use_it));
+        match of_page(&text.replacen(use_it, &format!("{use_it} {taken}"), 1)) {
+            Ok(now) if now == was => {}
+            Ok(now) => wrong.push(format!("{edit}: {was} is now {now}")),
+            Err(e) => wrong.push(format!("{edit}: {e}")),
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {}: {wrong:#?}",
+        wrong.len(),
+        EDITS.len()
+    );
+}
+
+/// What the engine has not is refused on the page, where it stands, with what
+/// there is; and the ends themselves are played.
+#[test]
+fn what_the_engine_cannot_play_is_refused_on_the_page() {
+    let page_with = |set: &str, lead: &str, line: &str| {
+        format!(
+            "(song t {set} (key d minor) (players (lead viola {lead}) (wub wobble) (wind noise))
+               (section 4 full {line}))"
+        )
+    };
+    let (set, line) = ("(bpm 120)", "(lead (loop (tune (1 4))))");
+    let bent = |by: &str| format!("(wub (loop (low (low (tune (1 4 (bend {by})))))))");
+    for (text, at, said) in [
+        (
+            page_with("(bpm 120) (hall 2 2.1)", "", line),
+            "2.1",
+            "0.1 to 2 times",
+        ),
+        (
+            page_with("(bpm 120) (hall 31 1)", "", line),
+            "31",
+            "0.1 to 30 seconds",
+        ),
+        (page_with("(bpm 401)", "", line), "401", "20 to 400 beats"),
+        (
+            page_with("(bpm 120) (press 3 1.5)", "", line),
+            "1.5",
+            "0 to 1",
+        ),
+        (page_with(set, "(level 60)", line), "60", "lead's level is"),
+        (page_with(set, "(room 25)", line), "25", "-96 to 24 dB"),
+        (page_with(set, "(echo -97)", line), "-97", "-96 to 24 dB"),
+        (
+            page_with(set, "", &bent("25")),
+            "25",
+            "-24 to 24 half steps",
+        ),
+        (
+            page_with(set, "", "(wind (rise 0))"),
+            "(rise 0)",
+            "lasts no time",
+        ),
+    ] {
+        let said_so = piece_of("test", 0, text.clone()).err().unwrap_or_default();
+        assert!(said_so.contains(said), "{text}: {said_so}");
+        // (Where it stands: `test 0: page:LINE:COLUMN: ...`.)
+        let place: Vec<usize> = said_so
+            .split(':')
+            .filter_map(|x| x.trim().parse().ok())
+            .collect();
+        let there = text
+            .lines()
+            .nth(place[0] - 1)
+            .unwrap()
+            .get(place[1] - 1..)
+            .unwrap();
+        assert!(there.starts_with(at), "{said_so}: {there}");
+    }
+    // An instrument bends as far as it can, and is refused by name beyond.
+    for (who, far) in [
+        ("horn", 2_i32),
+        ("flute", 2),
+        ("vibes", 12),
+        ("choir", 12),
+        ("oud", 12),
+        ("viola", 24),
+    ] {
+        for by in [far, -far, far + 1, -far - 1] {
+            let line = format!("(lead (loop (tune (1 4 (bend {by})))))");
+            let text = page_with(set, "", &line).replace("(lead viola )", &format!("(lead {who})"));
+            assert!(text.contains(who), "{text}");
+            match piece_of("test", 0, text) {
+                Ok(p) => {
+                    assert!(by.abs() <= far, "{who} bends by {by}");
+                    crate::pattern::lower::lower(&p.score)
+                        .unwrap_or_else(|e| panic!("{who} {by}: {e}"));
+                }
+                Err(e) => {
+                    assert!(
+                        by.abs() > far && e.contains("half steps"),
+                        "{who} {by}: {e}"
+                    );
+                    assert!(e.contains("page:"), "{e}");
+                }
+            }
+        }
+    }
+    for text in [
+        page_with("(bpm 120) (hall 30 2) (press 24 1)", "", line),
+        page_with("(bpm 400) (hall 0.1 0.1)", "(room 24) (echo -96)", line),
+        page_with("(bpm 20)", "", &bent("-24")),
+        page_with(set, "", &bent("24")),
+    ] {
+        let p = piece_of("test", 0, text.clone()).unwrap_or_else(|e| panic!("{text}: {e}"));
+        crate::pattern::lower::lower(&p.score).unwrap_or_else(|e| panic!("{text}: {e}"));
+    }
+}
+
+/// And a phrase that is an edit itself is still that one, whatever its name.
+#[test]
+fn a_rule_may_be_called_what_an_edit_is_called() {
+    let of = |phrases: &str, edit: &str| -> String {
+        let text = page_of(edit, BAR, "1", "(rest 32)");
+        let use_it = "(use \"forms\")";
+        let text = text.replacen(use_it, &format!("{use_it} {phrases}"), 1);
+        let p = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
+        let v = p.versions.iter().find(|v| v.phrase == "it");
+        v.unwrap().text.clone()
+    };
+    let up = of("", "(moved 1)");
+    assert_ne!(up, of("", "mirrored"));
+    assert_eq!(of("(phrase mirrored (moved 1))", "mirrored"), up);
+    assert_eq!(of("(phrase mirrored (then (moved 1)))", "mirrored"), up);
+    assert_eq!(
+        of("(phrase mirrored (tune (1 4)))", "mirrored"),
+        of("", "mirrored")
+    );
+}
+
+/// A phrase that is only another's name is edited as that one is, and leaves
+/// it alone.
+#[test]
+fn a_name_for_strokes_is_edited_as_strokes() {
+    let text = page_of("fuller", "stumble", "1", "(rest 32)").replacen(
+        "(use \"forms\")",
+        "(use \"forms\") (phrase stumble \"X-----X--x------\")",
+        1,
+    );
+    let p = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
+    let of = |name: &str| p.versions.iter().filter(|v| v.phrase == name).count();
+    assert_eq!((of("it"), of("stumble")), (1, 0));
+    let text = page_of("fuller", STEPS, "1", "(rest 32)");
+    let own = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
+    assert_eq!(p.versions[0].text, own.versions[0].text);
 }
