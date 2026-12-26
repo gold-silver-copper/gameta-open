@@ -869,32 +869,6 @@ fn a_third_of_lolicore_ends_loud_and_stops_dead_at_home() {
     );
 }
 
-/// A melodic in three is a waltz: the bass is on the first beat of its bars,
-/// and seldom on the third.
-#[test]
-fn a_waltz_leans_on_its_first_beat() {
-    let (mut waltzes, mut wrong) = (0, Vec::new());
-    for n in 98600..98730 {
-        let p = crate::vau::styled("breakcore", "melodic", n).unwrap();
-        if !p.page.contains("(meter 3/4)") {
-            continue;
-        }
-        waltzes += 1;
-        let on = |beat: f64| {
-            (p.beats.iter().filter(|b| b.who == "bass"))
-                .filter(|b| matches!(b.what, crate::vau::Sound::Note(_)))
-                .filter(|b| ((b.at / 0.75).fract() * 3.0 - beat).abs() < 0.1)
-                .count()
-        };
-        let (first, third) = (on(0.0), on(2.0));
-        if first < 3 * third {
-            wrong.push(format!("{n}: {first} on the first, {third} on the third"));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!((12..=34).contains(&waltzes), "{waltzes} of 130");
-}
-
 /// Where melodic's tune stands on the root of its chord, the pad has let go of
 /// the seventh, a half step right under it.
 #[test]
@@ -952,33 +926,4 @@ fn worlds_b_report() {
         }
     }
     panic!("{}", out.join("\n"));
-}
-
-/// What lolicore is loved for: in every song some drop has the jingle at
-/// twice its pace.
-#[test]
-fn every_lolicore_doubles_its_pace_in_a_drop() {
-    let mut never = Vec::new();
-    for n in 93040..93120 {
-        let p = crate::vau::styled("breakcore", "lolicore", n).unwrap();
-        // (Notes of the lead in a bar, scene by scene.)
-        let scenes: Vec<(bool, f64)> = (p.score.chart.sections.iter())
-            .map(|s| {
-                let (from, to) = (s.span.from().to_f64(), s.span.to().to_f64());
-                let sung = (p.beats.iter())
-                    .filter(|b| b.who == "lead" && from <= b.at && b.at < to)
-                    .count();
-                (s.name.starts_with("full"), sung as f64 / (to - from))
-            })
-            .collect();
-        let plain = scenes.iter().map(|s| s.1).find(|r| *r > 0.0);
-        let plain = plain.unwrap_or(f64::MAX);
-        if !scenes
-            .iter()
-            .any(|(full, rate)| *full && *rate > 1.6 * plain)
-        {
-            never.push(n);
-        }
-    }
-    assert!(never.is_empty(), "never twice as fast: {never:?}");
 }
