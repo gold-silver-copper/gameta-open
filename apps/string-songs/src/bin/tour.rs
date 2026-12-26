@@ -24,7 +24,7 @@ use dsp::{Bowing, Keystroke, MasterSettings, Pluck};
 use ::synth::fx::desk::{Desk, Track};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::{
-    Bow, Fingered, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes, Nylon, Pick, Plucked,
+    Bow, Clavinet, Fingered, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes, Nylon, Pick, Plucked,
     Strings, Tone, bowed, guitar, levels, struck, synth,
 };
 use ::synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
@@ -80,6 +80,7 @@ enum Voice {
     Nylon(NodeRef<Nylon>),
     Grand(NodeRef<Grand>),
     Harpsichord(NodeRef<Harpsichord>),
+    Clavinet(NodeRef<Clavinet>),
     Fm(NodeRef<FmSynth>),
     Guitar(NodeRef<Guitar>),
 }
@@ -156,6 +157,7 @@ impl Voice {
                 s.note(n, Note::new(at, len, hit).velocity(loud));
             }
             Voice::Fm(n) => s.note(n, Note::new(at, len, Tone::at(pitch)).velocity(loud)),
+            Voice::Clavinet(n) => s.note(n, Note::new(at, len, Tone::at(pitch)).velocity(loud)),
             Voice::Guitar(n) => s.note(n, Note::new(at, len, Pick::at(pitch)).velocity(loud)),
         }
     }
@@ -295,9 +297,8 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
     let harpsichord = Harpsichord::new();
     let node = seat(s, desk, harpsichord, "harpsichord", (0.0, pan(false)));
     add("keyed", "harpsichord", Voice::Harpsichord(node), 0.0, Solo::TwoHands);
-    let clavinet = Hands::new(Played::Clavinet);
-    let node = seat(s, desk, clavinet, "clavinet", (0.0, pan(false)));
-    add("keyed", "clavinet", Voice::Hand(node), 0.0, Solo::TwoHands);
+    let node = seat(s, desk, Clavinet::new(), "clavinet", (0.0, pan(false)));
+    add("keyed", "clavinet", Voice::Clavinet(node), 0.0, Solo::TwoHands);
     for (preset, name, shift) in [
         (guitar::CLEAN, "clean guitar", 0.0),
         (guitar::LEAD_GUITAR, "lead guitar", 12.0),

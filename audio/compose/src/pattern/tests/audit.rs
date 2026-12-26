@@ -77,6 +77,7 @@ fn voice_events(voice: &dyn Voice) -> Vec<Event> {
         Bars,
         Tines,
         Harpsichord,
+        Clavinet,
         PipePads,
         PipePedal,
         Pipes,

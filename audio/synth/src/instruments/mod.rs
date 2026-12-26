@@ -10,7 +10,7 @@
 //! - [`modelled`] and [`synth`]: the struck, plucked and blown bodies
 //!   (congas, tabla, gongs, bells...) as patches of a small voice;
 //! - [`chip`]: the 8-bit console's channels;
-//! - [`played`]: thirteen instruments each from its own excitation and
+//! - [`played`]: twelve instruments each from its own excitation and
 //!   body (the steel pan, the kora, the accordion...);
 //! - and the models in `dsp` (bowed strings, brass, winds, the organs,
 //!   singers, lutes, bars, the grand piano).

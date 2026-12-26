@@ -875,6 +875,7 @@ const KINDS: &[&str] = &[
     "Bars",
     "Hands",
     "Tonewheels",
+    "Clavinet",
     "Modelled",
     "Grand",
     "Nylon",
@@ -1096,6 +1097,11 @@ fn every_played_row_keeps_the_voices_laws_2() {
 }
 
 #[test]
+fn the_clavinet_keeps_the_voices_laws() {
+    rows_laws([(crate::instruments::node::Clavinet::new(), "clavinet".to_string())]);
+}
+
+#[test]
 fn the_hammond_keeps_the_voices_laws() {
     rows_laws([(crate::instruments::node::Tonewheels::new(), "hammond".to_string())]);
 }
@@ -1149,22 +1155,22 @@ pub(super) fn side(x: &[f32], from: usize, to: usize) -> Vec<f32> {
 fn each_played_instrument_keeps_its_own_habit() {
     use crate::instruments::Played;
     use crate::instruments::node::voices::Tone;
-    use crate::instruments::node::{Hands, Tonewheels};
+    use crate::instruments::node::{Clavinet, Hands, Tonewheels};
     let ms = |t: f32| (t * RATE as f32) as usize;
     // (What is left 0.1 s after a 0.1 s note ends, of what it was at 0.05 s.)
-    let after = |p: Played| {
-        let row = Hands::new(p);
+    fn after<K: Listed<Hit = Tone>>(row: K) -> f32 {
+        let ms = |t: f32| (t * RATE as f32) as usize;
         let pitch = pitch_of(&row, 0.4);
         let song = solo(row, |s, n| {
             s.note(n, note(1, 0, ms(0.1) as i64, Tone::at(pitch)));
         });
         let x = play(&song, ms(0.25));
         rms(&side(&x, ms(0.2), ms(0.25))) / rms(&side(&x, ms(0.05), ms(0.1))).max(1e-9)
-    };
-    let clav = after(Played::Clavinet);
+    }
+    let clav = after(Clavinet::new());
     assert!(clav < 0.05, "the clavinet rings on past its key: {clav}");
     for p in [Played::Kora, Played::Koto, Played::SteelPan] {
-        let ring = after(p);
+        let ring = after(Hands::new(p));
         assert!(ring > 0.2, "{p:?} is damped: {ring}");
     }
 

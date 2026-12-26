@@ -4,8 +4,8 @@
 //! the instrument's body (its room: a shell's resonances, the accordion's
 //! bellows).
 //!
-//! - [`Hands`]: eleven of them, by their [`Played`] row: the steel pan,
-//!   tubular bells, kora, koto and clavinet ring on (a voice a note); the
+//! - [`Hands`]: twelve of them, by their [`Played`] row: the steel pan,
+//!   tubular bells, kora and koto ring on (a voice a note); the
 //!   accordion holds its keys; the erhu, shakuhachi, theremin, talkbox and
 //!   FM bass play one note at a time.
 //!
@@ -27,12 +27,11 @@ use dsp::Restore as _;
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
 
 /// The rows of [`Hands`]: every instrument made in [`crate::instruments::played`].
-pub const HANDS: [Played; 13] = [
+pub const HANDS: [Played; 12] = [
     Played::SteelPan,
     Played::TubularBells,
     Played::Kora,
     Played::Koto,
-    Played::Clavinet,
     Played::Accordion,
     Played::MasterAccordion,
     Played::Bandoneon,

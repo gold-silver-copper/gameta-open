@@ -307,6 +307,11 @@ impl Sound {
             ),
             Lute(p) => row!(p.name, node::Lutes::new(p), Some(node::Lutes::PITCH)),
             Bars(p) => row!(p.name, node::Bars::new(*p), Some(node::Bars::PITCH)),
+            Clavinet => row!(
+                "clavinet",
+                node::Clavinet::new(),
+                Some(node::Clavinet::PITCH)
+            ),
             Harpsichord => row!(
                 "harpsichord",
                 node::Harpsichord::new(),

@@ -1,4 +1,4 @@
-//! Thirteen instruments, each made from its own excitation and its own
+//! Twelve instruments, each made from its own excitation and its own
 //! body: what the list lacked where its deck was thinnest (the Caribbean,
 //! West African and East Asian voices, the funk and soul keyboards, the
 //! free reeds, the electronic oddities).
@@ -8,8 +8,7 @@
 //!   strike note is the virtual pitch of partials 4 to 6);
 //! - plucked and struck strings, a waveguide each: the kora (a thumb's
 //!   bright pluck, the bridge's rattle and the calabash), the koto (an
-//!   ivory pick by the bridge, the left hand's press), the clavinet (a
-//!   tangent struck on an anvil, two pickups, yarn that damps on key-up);
+//!   ivory pick by the bridge, the left hand's press);
 //! - reeds: the accordion (free reeds in musette or master, a bellows and
 //!   its cassotto);
 //! - bowed and blown: the erhu (a bow's Helmholtz saw through a python
@@ -34,7 +33,6 @@ pub enum Played {
     TubularBells,
     Kora,
     Koto,
-    Clavinet,
     /// The accordion in musette (three 8' reeds, two tuned wet either
     /// side), in master (16', 8', 4'), and the bandoneon (8' and its
     /// octave): one register an instrument, every key of a chord on it.
@@ -49,12 +47,11 @@ pub enum Played {
 }
 
 impl Played {
-    pub const ALL: [Played; 13] = [
+    pub const ALL: [Played; 12] = [
         Played::SteelPan,
         Played::TubularBells,
         Played::Kora,
         Played::Koto,
-        Played::Clavinet,
         Played::Accordion,
         Played::MasterAccordion,
         Played::Bandoneon,
@@ -71,7 +68,6 @@ impl Played {
             Played::TubularBells => "tubular bells",
             Played::Kora => "kora",
             Played::Koto => "koto",
-            Played::Clavinet => "clavinet",
             Played::Accordion => "accordion",
             Played::MasterAccordion => "master accordion",
             Played::Bandoneon => "bandoneon",
@@ -90,7 +86,6 @@ impl Played {
             Played::TubularBells => "long brass tubes hit with a mallet: church-like, long ring",
             Played::Kora => "a West African harp on a gourd: bright plucks, buzzing",
             Played::Koto => "a Japanese zither picked with ivory: sharp, nasal, bending",
-            Played::Clavinet => "a funky electric keyboard: struck strings, snappy, damped",
             Played::Accordion => "reeds blown by a bellows: a wavering, reedy folk sound",
             Played::MasterAccordion => {
                 "an accordion with its low and high reeds: full and organ-like"
@@ -115,8 +110,6 @@ impl Played {
             Played::Kora => (41.0, 81.0),
             // Thirteen strings tuned through two octaves and a half, and pressed.
             Played::Koto => (50.0, 86.0),
-            // Sixty keys, F1 to E6.
-            Played::Clavinet => (29.0, 88.0),
             // The treble keys, F3 to A6, and the bass side under them.
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => (41.0, 93.0),
             // The inner string's D4 up the outer's fingerboard.
@@ -133,9 +126,7 @@ impl Played {
     pub fn kind(self) -> Kind {
         match self {
             Played::SteelPan | Played::TubularBells => Kind::Colour,
-            Played::Clavinet | Played::Accordion | Played::MasterAccordion | Played::Bandoneon => {
-                Kind::Chords
-            }
+            Played::Accordion | Played::MasterAccordion | Played::Bandoneon => Kind::Chords,
             Played::FmBass => Kind::Bass,
             _ => Kind::Lead,
         }
@@ -146,7 +137,6 @@ impl Played {
         match self {
             Played::SteelPan | Played::TubularBells => Family::Gong,
             Played::Kora | Played::Koto => Family::Plucked,
-            Played::Clavinet => Family::Keys,
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => Family::FreeReed,
             Played::Erhu => Family::Bowed,
             Played::Shakuhachi => Family::Flute,
@@ -157,11 +147,9 @@ impl Played {
     /// How its notes are played.
     fn mode(self) -> Playing {
         match self {
-            Played::SteelPan
-            | Played::TubularBells
-            | Played::Kora
-            | Played::Koto
-            | Played::Clavinet => Playing::PolyRing,
+            Played::SteelPan | Played::TubularBells | Played::Kora | Played::Koto => {
+                Playing::PolyRing
+            }
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => Playing::PolyHeld,
             Played::Erhu
             | Played::Shakuhachi
@@ -189,7 +177,6 @@ impl Played {
             Played::TubularBells => (Sounder::Modes(Box::new(Modes::of(Ringing::Bells))), 0.078),
             Played::Kora => (Sounder::Wire(Wire::new(Plucking::Kora, air)), 1.3),
             Played::Koto => (Sounder::Wire(Wire::new(Plucking::Koto, air)), 1.4),
-            Played::Clavinet => (Sounder::Wire(Wire::new(Plucking::Clavinet, air)), 0.19),
             Played::Accordion => (Sounder::Reeds(Reeds::new(MUSETTE)), 0.035),
             Played::MasterAccordion => (Sounder::Reeds(Reeds::new(MASTER)), 0.035),
             Played::Bandoneon => (Sounder::Reeds(Reeds::new(BANDONEON)), 0.035),
@@ -212,7 +199,6 @@ impl Played {
             Played::TubularBells => shell(&BELL_SHELL),
             Played::Kora => shell(&KORA_SHELL),
             Played::Koto => shell(&KOTO_SHELL),
-            Played::Clavinet => shell(&CLAV_SHELL),
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => {
                 Body::Bellows(Bellows::new(rate))
             }
@@ -365,13 +351,6 @@ fn band(f: &mut Svf, x: f32, q: f32) -> f32 {
 /// The longest delay `ring` reads, in pushes (1: the last).
 fn longest(ring: &Ring<f32>) -> f32 {
     ring.len().saturating_sub(2) as f32
-}
-
-/// What a pickup `place` of a `period` along the string hears of it, read
-/// after this frame is pushed (so what was pushed `t` frames ago is `t` back),
-/// at least a frame back.
-fn pickup(ring: &Ring<f32>, place: f32, period: f32) -> f32 {
-    ring.read((place * period).max(1.0))
 }
 
 /// What was pushed `d` pushes ago (1: the last), between samples: the one
@@ -563,12 +542,6 @@ const KOTO_SHELL: [Band; 4] = [
     Band::Peak(260.0, 2.0, 4.0),
     Band::Peak(1150.0, 2.5, 5.0),
     Band::Low(7500.0, 0.7),
-];
-/// Two pickups under the strings and the amp's honk.
-const CLAV_SHELL: [Band; 3] = [
-    Band::High(80.0, 0.7),
-    Band::Peak(1400.0, 1.2, 5.0),
-    Band::Low(9000.0, 0.7),
 ];
 /// A python skin on a small hexagonal box: no low end, a nasal middle.
 const ERHU_SHELL: [Band; 5] = [
@@ -769,13 +742,12 @@ impl Engine for Modes {
 }
 
 // ---------------------------------------------------------------------------
-// Strings: the kora, the koto, the clavinet.
+// Strings: the kora, the koto.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Plucking {
     Kora,
     Koto,
-    Clavinet,
 }
 
 /// How a string is set going and what it rings in.
@@ -791,8 +763,6 @@ struct Strung {
     rough: f32,
     /// The bridge's rattle.
     buzz: f32,
-    /// A pickup, where along the string (a share), heard against the string.
-    pickup: f32,
 }
 
 const KORA: Strung = Strung {
@@ -802,7 +772,6 @@ const KORA: Strung = Strung {
     at: 0.22,
     rough: 0.35,
     buzz: 0.9,
-    pickup: 0.0,
 };
 const KOTO: Strung = Strung {
     ring: 2.4,
@@ -811,16 +780,6 @@ const KOTO: Strung = Strung {
     at: 0.09,
     rough: 0.15,
     buzz: 0.0,
-    pickup: 0.0,
-};
-const CLAV: Strung = Strung {
-    ring: 4.5,
-    shorter: 0.5,
-    dark: 0.06,
-    at: 0.035,
-    rough: 0.05,
-    buzz: 0.0,
-    pickup: 0.13,
 };
 
 #[derive(Clone, Debug)]
@@ -837,7 +796,6 @@ pub(crate) struct Wire {
     rattle: f32,
     hp: f32,
     env: f32,
-    damped: bool,
     click: u32,
     click_lp: f32,
     /// The koto's press: how sharp the string is now (a ratio), how
@@ -859,7 +817,6 @@ dsp::restore_fields!(Wire {
     rattle,
     hp,
     env,
-    damped,
     click,
     click_lp,
     sharp,
@@ -883,7 +840,6 @@ impl Wire {
             rattle: 1.0,
             hp: 0.0,
             env: 0.0,
-            damped: false,
             click: 0,
             click_lp: 0.0,
             sharp: 1.0,
@@ -896,7 +852,6 @@ impl Wire {
         match self.kind {
             Plucking::Kora => &KORA,
             Plucking::Koto => &KOTO,
-            Plucking::Clavinet => &CLAV,
         }
     }
 
@@ -916,7 +871,6 @@ impl Engine for Wire {
         let s = self.strung();
         self.hz = hz.max(air.rate / longest(&self.ring));
         self.p = s.dark;
-        self.damped = false;
         self.stretch = match self.kind {
             // (Struck hard, the koto's string is stretched sharp a moment.)
             Plucking::Koto => 0.008 * loud.min(1.0),
@@ -960,21 +914,13 @@ impl Engine for Wire {
         // The pick's or the tangent's tick.
         self.click = match self.kind {
             Plucking::Koto => air.frames(0.0015),
-            Plucking::Clavinet => air.frames(0.001),
             Plucking::Kora => 0,
         };
         self.click_lp = 0.0;
     }
 
-    fn stop(&mut self, air: &Air) {
-        // The clavinet's yarn damps the string as the key comes up, with
-        // a thud of its own; the kora and koto ring on.
-        if self.kind == Plucking::Clavinet && !self.damped {
-            self.damped = true;
-            self.set_ring(0.05);
-            self.click = air.frames(0.004);
-        }
-    }
+    /// Both ring on.
+    fn stop(&mut self, _air: &Air) {}
 
     fn run(&mut self, air: &mut Air) -> f32 {
         self.age = self.age.saturating_add(1);
@@ -995,10 +941,6 @@ impl Engine for Wire {
         self.ring.push(y);
         let s = self.strung();
         let mut out = y;
-        if s.pickup > 0.0 {
-            out = y - pickup(&self.ring, s.pickup, d);
-            out = (out * 1.5).tanh() / 1.5;
-        }
         if s.buzz > 0.0 {
             // The bridge's rattle: what the string's swing passes over
             // the metal leaf, sharp-edged, heard high.
@@ -1009,8 +951,7 @@ impl Engine for Wire {
         if self.click > 0 {
             self.click -= 1;
             self.click_lp += (air.white.sample() - self.click_lp) * air.smooth(5000.0);
-            let loud = if self.damped { 0.02 } else { 0.06 };
-            out += self.click_lp * loud * self.rattle.min(1.0) * 6.0;
+            out += self.click_lp * 0.06 * self.rattle.min(1.0) * 6.0;
         }
         self.env = self.env.max(y.abs()) * 0.9995 + 0.0005 * y.abs();
         out
@@ -1578,27 +1519,5 @@ impl Engine for Operator {
 
     fn sounding(&self) -> bool {
         self.gate || self.env > 1e-5
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A clavinet's pickup (0.13 of the string) on a string of 12 samples
-    /// reads 1.56 frames back, read off a ramp (the reader is exact on lines),
-    /// not the 2-frame tap.
-    #[test]
-    fn a_pickup_reads_its_place_on_a_short_string() {
-        let mut ring = Ring::new(64);
-        for t in 0..64 {
-            ring.push(t as f32);
-        }
-        let heard = pickup(&ring, 0.13, 12.0);
-        assert!(
-            (heard - (63.0 - 1.56)).abs() < 1e-4,
-            "read {} back",
-            63.0 - heard
-        );
     }
 }

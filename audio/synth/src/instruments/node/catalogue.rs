@@ -10,7 +10,7 @@
 
 use super::Listed;
 use super::{
-    AcidSynth, ChipDrums, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, Nylon, PipePads,
+    AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, Nylon, PipePads,
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
@@ -518,6 +518,9 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     all.extend(rows([Grand::new()], "Grand", |g| {
         let says = "a concert grand: felt hammers on long steel strings, pedal";
         (g, "grand piano", says, Role::Chords)
+    }));
+    all.extend(rows([Clavinet::new()], "Clavinet", |c| {
+        (c, Clavinet::NAME, Clavinet::SAYS, Role::Chords)
     }));
     all.extend(rows([Harpsichord::new()], "Harpsichord", |h| {
         (h, Harpsichord::NAME, Harpsichord::SAYS, Role::Chords)
