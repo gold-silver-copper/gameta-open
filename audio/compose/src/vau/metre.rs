@@ -36,7 +36,8 @@ pub fn fitted(page: Vec<Node>) -> Vec<Node> {
 }
 
 fn fit(n: &Node, keep: f64) -> Node {
-    let Some(l) = n.list() else {
+    // (The name of a book is no line of strokes, however long it is.)
+    let Some(l) = n.list().filter(|_| n.head() != Some("use")) else {
         return n.clone();
     };
     let list = |l: Vec<Node>| Node {

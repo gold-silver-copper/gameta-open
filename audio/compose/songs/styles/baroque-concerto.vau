@@ -25,7 +25,7 @@
   (fg-kept m '(,(called line-of) ,@(ct-pieces line-of size which 1))))
 (op ct-pieces (line-of size which k) here
   (if (< (count which) k) '(none)
-    '(all ,@(fg-between line-of (* size (- (eval (nth which k) here) 1)) (* size (eval (nth which k) here)) 1 0)
+    '(all ,@(fg-between line-of (* size (- (eval (nth which k) here) 1)) (* size (eval (nth which k) here)) 1 (count line-of) 0)
       ,@(ct-pieces line-of size which (+ k 1)))))
 ; And more after it, as it is written.
 (op and-then-home ('more m) here
@@ -63,7 +63,7 @@
 ; One player's part of what is woven.
 (op sung-by ('who 'woven-now) here (eval (nth (ct-part (source woven-now here) who 1) 1) here))
 (op ct-part (all who k) here (if (is (called (nth all k)) who) (nth all k) (ct-part all who (+ k 1))))
-(op struck-by (stroke 'm) here
+(op struck-by ('stroke 'm) here
   (if (is stroke 'plain) (eval m here)
     (if (is stroke 'octaves) (eval '(par (pulse "x-------x-------" ,m) (pulse "----x-x-----x-x-" (high ,m))) here)
       (eval '(pulse ,stroke ,m) here))))

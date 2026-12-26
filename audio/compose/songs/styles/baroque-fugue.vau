@@ -48,17 +48,23 @@
   (let m (source m here))
   (let line-of (fg-plain m))
   (let size (if (fg-stands line-of) 1 4))
-  (fg-kept m '(,(called line-of) ,@(fg-between line-of (* size (- which 1)) (* size which) 1 0))))
-(op fg-between (line-of low-edge high-edge k from) here
-  (if (+ (< (count line-of) k) (= from high-edge) (< high-edge from)) '(none)
-    (fg-one-between line-of low-edge high-edge k from (+ from (eval (nth (nth line-of k) 1) here)))))
-(op fg-one-between (line-of low-edge high-edge k from to) here
+  (fg-kept m '(,(called line-of) ,@(fg-between line-of (* size (- which 1)) (* size which) 1 (count line-of) 0))))
+; Notes `a` to `b` of a line, the first of them at `from`: what of them is
+; between two edges. (By halves: a line may be long.)
+(op fg-between (line-of low-edge high-edge a b from) here
+  (if (+ (= from high-edge) (< high-edge from)) '(none)
+    (if (= a b) (fg-cut-note (nth line-of a) low-edge high-edge from (+ from (eval (nth (nth line-of a) 1) here)))
+      (fg-both-halves line-of low-edge high-edge a (floor (/ (+ a b) 2)) b from))))
+(op fg-both-halves (line-of low-edge high-edge a mid b from) here
+  '(all ,@(fg-between line-of low-edge high-edge a mid from)
+    ,@(fg-between line-of low-edge high-edge (+ mid 1) b (+ from (fg-span line-of a mid)))))
+(op fg-span (line-of a b) here
+  (if (= a b) (eval (nth (nth line-of a) 1) here)
+    (+ (fg-span line-of a (floor (/ (+ a b) 2))) (fg-span line-of (+ 1 (floor (/ (+ a b) 2))) b))))
+(op fg-cut-note (n low-edge high-edge from to) here
   (let starts (if (< from low-edge) low-edge from))
   (let ends (if (< high-edge to) high-edge to))
-  (let others (fg-between line-of low-edge high-edge (+ k 1) to))
-  (if (< starts ends)
-    '(all (,(called (nth line-of k)) ,(- ends starts) ,@(if (< (count (nth line-of k)) 2) '(none) (tail (nth line-of k)))) ,@others)
-    others))
+  (if (< starts ends) '(one (,(called n) ,(- ends starts) ,@(if (< (count n) 2) '(none) (tail n)))) '(none)))
 (op in-sequence ('shifts m) here
   (let m (source m here))
   (let line-of (fg-plain m))
