@@ -1,7 +1,13 @@
 use compose::pattern::score::Part;
 use compose::vau::{self, music::What};
 fn main() {
-    for (genre, style, count) in [("breakcore", "neurofunk", 40), ("dubstep", "tearout", 40)] {
+    for (genre, style, count) in [
+        ("dubstep", "brostep", 40),
+        ("dubstep", "tearout", 40),
+        ("dubstep", "riddim", 40),
+        ("dubstep", "colorbass", 40),
+        ("dubstep", "deep", 40),
+    ] {
         for n in 93040..93040 + count {
             println!("ID {style} {n}");
             let Ok(page) = vau::page_as(genre, style, n) else {
@@ -40,52 +46,39 @@ fn main() {
                 continue;
             };
             for (name, part) in score.parts() {
-                if let Part::Tape { tape, .. } = part {
-                    for cut in &tape.phrases {
-                        if !song.music.events.iter().any(|e| {
-                            matches!(&e.what,What::Section {role,..} if role.as_ref()=="full")
-                                && e.at == cut.at
-                        }) {
-                            continue;
-                        }
-                        let Some(&step) = cut.ground.first() else {
-                            continue;
-                        };
-                        let at = step as f64 / 16.;
-                        let mut first = 1.;
-                        let mut kick = 1.;
-                        for (a, m) in &tape.take.marks {
-                            let x = a.to_f64() - at;
-                            if (0.0..0.03125).contains(&x) {
-                                first = f64::min(first, x);
-                                if matches!(m, compose::pattern::score::Mark::Kick) {
-                                    kick = f64::min(kick, x);
-                                }
-                            }
-                        }
-                        let p = cut.plays.iter().find(|p| p.step == 0);
-                        println!(
-                            "CUT {} {} {} {} {} {:?}",
-                            name,
-                            cut.at.to_f64(),
-                            step,
-                            first,
-                            kick,
-                            p
-                        );
+                let role = name.split_whitespace().next().unwrap();
+                if !matches!(role, "sub" | "growl" | "wub" | "held" | "drums") {
+                    continue;
+                }
+                let times: Vec<f64> = match part {
+                    Part::Voiced { voice, .. } => {
+                        if let Some(kit)=voice.any().downcast_ref::<compose::pattern::score::Voiced<synth::instruments::node::Kit>>(){kit.notes.iter().filter(|q|q.v.hit.drum==synth::instruments::node::Drum::Kick).map(|q|q.at.to_f64()).collect()}else{voice.placed().iter().map(|q|q.0.to_f64()).collect()}
                     }
-                }
-                if *name == "guitars"
-                    && let Part::Guitars(g) = part
-                {
-                    let mut at: Vec<_> = g.notes.iter().map(|n| n.at).collect();
-                    at.sort();
-                    at.dedup();
-                    println!(
-                        "AXE {:?}",
-                        at.iter().map(|q| q.to_f64()).collect::<Vec<_>>()
-                    );
-                }
+                    Part::Wobble(w) => w.notes.iter().map(|q| q.at.to_f64()).collect(),
+                    Part::Pads(w) => w.notes.iter().map(|q| q.at.to_f64()).collect(),
+                    _ => continue,
+                };
+                println!("PLACED {role} {times:?}");
+            }
+            for role in ["sub", "growl", "wub", "drums"] {
+                let asked: Vec<_> = song
+                    .music
+                    .events
+                    .iter()
+                    .filter(|e| {
+                        e.part.as_deref() == Some(role)
+                            && matches!(
+                                e.what,
+                                What::Note { .. }
+                                    | What::Hit {
+                                        drum: synth::instruments::node::Drum::Kick,
+                                        ..
+                                    }
+                            )
+                    })
+                    .map(|e| e.at.to_f64())
+                    .collect();
+                println!("WROTE {role} {asked:?}");
             }
             println!("DONE {style} {n}");
         }

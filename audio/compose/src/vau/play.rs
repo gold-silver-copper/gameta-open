@@ -2901,9 +2901,7 @@ fn taped(
     for (i, (take, reads)) in decks.iter().enumerate() {
         let mut strip = p.strip()?;
         let (bpm, worn) = take.reel.or(p.tape).unwrap_or((song.bpm, 0.2));
-        println!("TAKE {} {} {}", name, i, bpm);
         let recorded = record(song, p, take, (bpm, worn), plan)?;
-        println!("LIVE");
         // (What the deck's own compressor makes up is taken back at its
         // fader: the players come off it as loud as they went on.)
         if matches!(p.instrument, Instrument::Deck) {
