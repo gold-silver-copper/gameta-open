@@ -6,21 +6,22 @@ const RATE: u32 = 48_000;
 
 fn wav(name: &str, x: &[f32]) {
     let mut f = std::io::BufWriter::new(std::fs::File::create(name).unwrap());
-    let n = (x.len() * 4) as u32;
+    let n = (x.len() * 3) as u32;
     f.write_all(b"RIFF").unwrap();
     f.write_all(&(36 + n).to_le_bytes()).unwrap();
     f.write_all(b"WAVEfmt ").unwrap();
     f.write_all(&16u32.to_le_bytes()).unwrap();
-    f.write_all(&3u16.to_le_bytes()).unwrap();
+    f.write_all(&1u16.to_le_bytes()).unwrap();
     f.write_all(&1u16.to_le_bytes()).unwrap();
     f.write_all(&RATE.to_le_bytes()).unwrap();
-    f.write_all(&(RATE * 4).to_le_bytes()).unwrap();
-    f.write_all(&4u16.to_le_bytes()).unwrap();
-    f.write_all(&32u16.to_le_bytes()).unwrap();
+    f.write_all(&(RATE * 3).to_le_bytes()).unwrap();
+    f.write_all(&3u16.to_le_bytes()).unwrap();
+    f.write_all(&24u16.to_le_bytes()).unwrap();
     f.write_all(b"data").unwrap();
     f.write_all(&n.to_le_bytes()).unwrap();
     for s in x {
-        f.write_all(&s.to_le_bytes()).unwrap();
+        let v = (s.clamp(-1.0, 1.0) * 8_388_607.0) as i32;
+        f.write_all(v.to_le_bytes().get(..3).unwrap()).unwrap();
     }
 }
 
