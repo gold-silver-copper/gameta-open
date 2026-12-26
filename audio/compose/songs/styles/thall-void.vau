@@ -82,19 +82,22 @@
         '(section 4 open ,(about 0.3) (over way) (keys (loop figure)) (lead (loop (free theme))))))
 ; ---- From one scene to the next ----
 ; They choke, and slam. The band comes to a loud scene by its own riff, broken
-; off sooner and sooner, or a guitar swells into its first chord; it leaves by
-; one blow that rings under whatever is next, with the tune's last note over it.
-(op void-seams (from to nth-of all turn) here
-  (if (= nth-of (- all 1)) (if (is to 'ruin) '(w (closing-in 4 guitars bass drums) (stop-short 1/2 lead)) (if (is from 'ruin) '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (leans 2 2 held) (stop-short 1/2 lead held))))
-  (if (is from 'ruin) (by-turn turn '(w (stop-short 1)) '(w (swells 2 held guitars twin) (stop-short 1/2)))
+; off sooner and sooner, or it swells into the first of it; it leaves by one
+; blow that rings under whatever is next. Hand and feet are one there too: what
+; the guitars do before a line, or over it, the drums do.
+(op void-seams (first-one from to nth-of all turn) here
+  (if (= nth-of (- all 1)) (if (is to 'ruin) '(w (closing-in 4 drums guitars bass sub) (stop-short 1/2 lead)) (if (is from 'ruin) '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (leans 2 2 held) (stop-short 1/2 lead held))))
+  (if (is from 'ruin) '(w (stop-short 1))
   (if (is to 'leaving) '(w (lands 8 drums bass sub) (hinge 4 twin))
-  (if (is to 'ruin) (by-turn turn '(w (closing-in 4 guitars bass drums)) '(w (closing-in 2 drums) (stop-short 1/2 lead)))
+  (if (is to 'ruin) (by-turn turn '(w (stop-short 1 lead)) '(w (closing-in 2 drums guitars bass sub) (stop-short 1/2 lead)))
   (if (is to 'climb) (by-turn turn '(w (hinge 4 lead)) '(w (hinge 2 lead) (stays-on 4 keys sub)))
   (if (is from 'climb) (by-turn turn '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (already 2 bass sub) (stop-short 1/2 bass sub guitars)))
+  ; (Who opens with the riff says all of it, and the feet fall in with it.)
+  (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (by-turn turn '(w (already 2 drums bass sub)) '(w (already 4 drums)))
   (if (is to 'peak)
-    (if (is from 'peak) (by-turn turn '(w (stop-short 1/2 lead)) '(w (closing-in 2 guitars drums)))
-      (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 guitars drums)) '(w (swells 4 guitars) (already 1 drums))))
-    (by-turn turn '(w (lands 4 drums guitars bass)) '(w (stays-on 2 guitars bass) (lands 6 drums)))))))))))
+    (if (is from 'peak) (by-turn turn '(w (stop-short 1/2 lead)) '(w (closing-in 2 drums guitars bass sub)))
+      (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)) '(w (swells 4 drums guitars bass sub))))
+    (by-turn turn '(w (lands 4 drums guitars bass)) '(w (stays-on 2 drums guitars bass))))))))))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 (op void-close (long way) here
@@ -220,4 +223,4 @@
         (lead ,who (level ,(sings-at who)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
-      ,@(with-seams '(l ,@goes leaving) void-seams))))))
+      ,@(with-seams '(l ,@goes leaving) (vau (from to nth-of all turn) there (void-seams first-scene from to nth-of all turn))))))))

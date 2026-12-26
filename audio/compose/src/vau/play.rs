@@ -360,7 +360,11 @@ fn line(
     }
     ev.scene = Some(said);
     let m = match ev.seam.take() {
-        Some(seam) => Rc::new(super::seam::joined(music, &seam, &m).map_err(|e| refused(l, e))?),
+        Some(seam) => {
+            let key = ev.song.mode.pitch_classes(ev.song.key);
+            let m = super::seam::joined(music, &seam, &m, key);
+            Rc::new(m.map_err(|e| refused(l, e))?)
+        }
         None => m,
     };
     music.then(&m).map_err(|e| refused(l, e))

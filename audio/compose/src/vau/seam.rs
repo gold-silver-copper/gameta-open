@@ -6,8 +6,8 @@
 //!   (The words here only say where music goes. What it is, a page's seams
 //! write themselves, from the two scenes they join: `songs/seams.vau`.)
 
-use super::eval::{Eval, Here, R, Value, changed, disowned, refused, version_of};
-use super::ground::Chord;
+use super::eval::{Eval, Here, R, Value, changed, refused};
+use super::ground::{Chord, Ground};
 use super::music::{Event, Joint, Music, Pull, What};
 use super::prims::{bars, before_the_end};
 use super::read::Node;
@@ -55,14 +55,20 @@ fn mark(call: &Node, part: Option<Rc<str>>, at: Q, len: Q, what: What) -> Event 
     }
 }
 
-/// Lines played as they will be, and nothing left of it: what a scene rewrites
-/// on its way it has not rewritten yet.
+/// Lines played as they will be when they begin, and nothing left of it: what a
+/// scene rewrites on its way it has not rewritten yet.
 fn glanced(ev: &mut Eval, call: &Node, lines: &[Node], here: &Here) -> R<Music> {
-    let mut m = ev.imagined(here, |ev| ev.together(lines, here))?;
+    let outer = std::mem::replace(&mut ev.first_round, true);
+    let m = ev.imagined(here, |ev| ev.together(lines, here));
+    ev.first_round = outer;
+    let mut m = m?;
     ev.forget_what_is_not(call, &mut m);
-    // (What a phrase has become is in force from the line on: what is heard of
-    // it before is the seam's, and is lit there.)
-    disowned(call, &mut m, &|at| version_of(at).is_some());
+    // (It is the seam that is heard, and nobody says the phrase yet, or still:
+    // so the seam is lit, and nothing in the scenes.)
+    m.told.clear();
+    for e in &mut m.events {
+        e.light = None;
+    }
     Ok(m)
 }
 
@@ -272,7 +278,12 @@ fn cut(events: &mut Vec<Event>, who: &str, from: Q, to: Q) -> Result<(), Refused
 
 /// The seam laid over the end of the song so far, and `scene` as it begins
 /// after that.
-pub(super) fn joined(song: &mut Music, seam: &Music, scene: &Music) -> Result<Music, Refused> {
+pub(super) fn joined(
+    song: &mut Music,
+    seam: &Music,
+    scene: &Music,
+    key: u16,
+) -> Result<Music, Refused> {
     let line = song.len.0;
     let mut scene = scene.clone();
     let mut last = song.events.iter().rev();
@@ -294,7 +305,9 @@ pub(super) fn joined(song: &mut Music, seam: &Music, scene: &Music) -> Result<Mu
             cut(&mut scene.events, &who, Q::ZERO, to)?;
         }
     }
-    for e in &seam.events {
+    let mut events = seam.events.clone();
+    settled(&mut events, song, key)?;
+    for e in &events {
         let from = line.plus(e.at)?;
         if let What::Out(who) = &e.what {
             for w in who.iter() {
@@ -325,6 +338,50 @@ pub(super) fn joined(song: &mut Music, seam: &Music, scene: &Music) -> Result<Mu
         });
     }
     Ok(scene)
+}
+
+/// Whoever is there before the line stands on the chords that are there still:
+/// what they come with goes to those, but what is told to stand on its own feet,
+/// and what swells into the chord to come.
+fn settled(events: &mut [Event], song: &Music, key: u16) -> Result<(), Refused> {
+    let line = song.len.0;
+    let mut chords: Vec<Chord> = (song.events.iter())
+        .filter_map(|e| match e.what {
+            What::Stands(c) => Some(Chord { at: e.at, ..c }),
+            _ => None,
+        })
+        .collect();
+    chords.sort_by_key(|c| c.at);
+    if chords.is_empty() {
+        return Ok(());
+    }
+    let ground = Ground {
+        from: Q::ZERO,
+        chords,
+        key,
+    };
+    let early: Vec<Rc<str>> = (events.iter())
+        .filter(|e| e.what == What::Joins(Joint::Early))
+        .filter_map(|e| e.part.clone())
+        .collect();
+    for who in &early {
+        let own = |e: &Event| e.part.as_ref() == Some(who) && e.at < Q::ZERO;
+        let mut theirs = Music::default();
+        theirs.events = (events.iter().filter(|e| own(e)))
+            .map(|e| Event {
+                part: None,
+                ..e.clone()
+            })
+            .collect();
+        ground.settle(&mut theirs, line)?;
+        let mut notes = theirs.events.into_iter();
+        for e in events.iter_mut().filter(|e| own(e)) {
+            if let Some(n) = notes.next() {
+                e.what = n.what;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What is held over a line, held: last of all, when every note is what will be

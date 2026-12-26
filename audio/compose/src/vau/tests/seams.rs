@@ -571,7 +571,7 @@ fn told_apart(ways: &[String]) -> Result<(), String> {
 }
 
 /// The page without its `k`-th seam (all of them: none), and what that is.
-fn without(text: &str, k: Option<usize>) -> (String, Option<String>) {
+pub(super) fn without(text: &str, k: Option<usize>) -> (String, Option<String>) {
     let mut out = String::new();
     let mut rest = text;
     let mut nth = 0;

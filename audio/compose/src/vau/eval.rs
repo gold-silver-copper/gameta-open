@@ -415,6 +415,9 @@ pub struct Eval {
     pub scene: Option<Node>,
     /// What joins the section before to the next, until that is there.
     pub seam: Option<Music>,
+    /// Whether a section is played as it begins, to its end: without what it
+    /// rewrites on its way.
+    pub first_round: bool,
     /// Whether all this is only looked at, and will not have been.
     pub imagining: bool,
     /// What was rewritten since the last section: told with the next.
@@ -472,6 +475,7 @@ impl Eval {
             stretches: Vec::new(),
             scene: None,
             seam: None,
+            first_round: false,
             imagining: false,
             between: Vec::new(),
             firsts: BTreeMap::new(),
@@ -871,7 +875,7 @@ const VERSION: char = '~';
 
 /// What was written where `gone` says is written by `call` instead, and lights
 /// nothing.
-pub fn disowned(call: &Node, m: &mut Music, gone: &dyn Fn(&At) -> bool) {
+fn disowned(call: &Node, m: &mut Music, gone: &dyn Fn(&At) -> bool) {
     m.told.retain(|t| !gone(&t.site));
     for e in &mut m.events {
         if gone(&e.by) {
