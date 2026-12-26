@@ -754,6 +754,18 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     sound(Sound::Wood(*p), Kind::Lead)
 }
 
+/// How many half steps an instrument can bend a note, up or down: what its
+/// own pitch has room for.
+fn bend_reach(i: Instrument) -> f32 {
+    match i {
+        Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
+        Instrument::Sound(
+            Sound::Bars(_) | Sound::Choir(_) | Sound::Lute(_) | Sound::Nylon | Sound::Cello,
+        ) => 12.0,
+        _ => 24.0,
+    }
+}
+
 /// The catalogue's measured level of an instrument, by its own row: at a
 /// level of 0 any two are about as loud.
 fn own_level(i: Instrument) -> f32 {
@@ -1803,6 +1815,14 @@ fn played(
         match &e.what {
             What::Note { pitch, .. } if !(0.0..128.0).contains(pitch) => {
                 return Err(Refused(format!("{}: no such note as {pitch}", e.by)));
+            }
+            What::Note { bend, .. } if bend.abs() > bend_reach(p.instrument) => {
+                return Err(Refused(format!(
+                    "{}: {} bends a note by {} half steps at most, not {bend}",
+                    e.by,
+                    p.name,
+                    bend_reach(p.instrument)
+                )));
             }
             What::Note {
                 pitch,
