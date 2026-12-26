@@ -6,7 +6,7 @@
 (use "breaking")
 (use "rewriting")
 (op a-tempo () here (between 150 174))
-(op a-key () here '(key ,(pick 'e 'd 'eb 'b 'f 'c#) ,(pick 'minor 'harmonic 'minor 'dorian)))
+(op a-key () here '(key ,(pick 'e 'd 'eb 'f 'c#) ,(pick 'minor 'harmonic 'minor 'dorian)))
 (op a-room () here '(s (hall ,(pick 1.6 2.2 2.8) 1.0) (press ,(pick 0.5 1) ,(pick 0.3 0.42))))
 ; ---- The riff ----
 ; A bar of gallop, let go for notes up the neck; and how four of them end.
@@ -24,10 +24,11 @@
   '(seq (bar ,(called (nth way 1)) ,@one) (bar ,(called (nth way 2)) ,@(gallop e))
         (bar ,(called (nth way 3)) ,@one) (bar ,(called (nth way 4)) ,@(gallop-end e))))
 ; ---- The tune ----
+; (Its first bar is of the chord of home, and the song sets out from there.)
 (op md-tune () here
-  (let one (moved (pick 0 1 2 -1 -2) '(tune ,@(pick '(c (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1) (5 1)) '(c (1 1/2) (2 1/2) (3 1) (2 1/2) (1 1/2) (1 1)) '(c (3 1/2) (4 1/2) (5 1) (4 1/2) (3 1/2) (1 1))
+  (let one '(tune ,@(pick '(c (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1) (5 1)) '(c (1 1/2) (2 1/2) (3 1) (2 1/2) (1 1/2) (1 1)) '(c (3 1/2) (4 1/2) (5 1) (4 1/2) (3 1/2) (1 1))
     '(c (5 1) (4 1/2) (3 1/2) (2 1/2) (3 1/2) (1 1)) '(c (1 1) (3 1/2) (4 1/2) (5 1) (3 1)) '(c (5 3/2) (6 1/2) (5 1/2) (4 1/2) (3 1)) '(c (3 1) (2 1/2) (3 1/2) (4 1/2) (3 1/2) (1 1))
-    '(c (8 1/2) (7 1/2) (6 1/2) (5 1/2) (3 1) (5 1)) '(c (3 3/2) (4 1/2) (5 1/2) (4 1/2) (3 1)) '(c (1 1/2) (2 1/2) (3 1/2) (4 1/2) (5 1) (3 1))))))
+    '(c (8 1/2) (7 1/2) (6 1/2) (5 1/2) (3 1) (5 1)) '(c (3 3/2) (4 1/2) (5 1/2) (4 1/2) (3 1)) '(c (1 1/2) (2 1/2) (3 1/2) (4 1/2) (5 1) (3 1)))))
   '(seq ,one ,(moved (pick 1 2 1 3) one) ,one
         (tune ,@(pick '(c (3 1/2) (2 1/2) (1 3)) '(c (4 1/2) (3 1/2) (2 1/2) (1 5/2)) '(c (2 1/2) (3 1/2) (2 1/2) (1 5/2)) '(c (3 1) (2 1/2) (1 5/2))))))
 (op new-end () here (pick '(in-bar 4 (moved 2)) '(then (in-bar 3 (moved 1)) (in-bar 4 (moved 1))) '(then (in-bar 2 inverted) (in-bar 4 (moved 1)))))
@@ -37,7 +38,7 @@
   '(s (rewrite theme (back-to motif) ,by-what) (rewrite harmony (back-to theme) (moved-by 2)) (rewrite way (harmonised theme ,turn) in-four) (rewrite riff (back-to first-riff) (upon way))))
 ; ---- Its scenes ----
 (op runs-ahead (said) here
-  '(s ,@(moves-whole (nth said 5) 'diminished) (rewrite verse (hotter 0.04) (joined-by (lead (loop (free theme))))) verse))
+  '(s ,@(moves-whole (nth said 5) 'diminished) (rewrite verse (hotter 0.04) (joined-by (lead (loop (free theme)))) (joined-by (twin (loop (free harmony))))) verse))
 (op sings-as-one () here
   '(s (rewrite riff (sung-with theme)) (rewrite hands half-timed) (rewrite chorus (hotter 0.03)) chorus (rewrite hands full-timed)))
 (op comes-back () here
@@ -58,7 +59,7 @@
     ; A calm early, and then no rest.
     '(s ,@(md-opens) verse chorus (rewrite theme bare) calm ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.04)) verse (rewrite chorus (hotter 0.02)) chorus ,@(runs-ahead said) ,@(moves-whole (nth said 4) (nth said 3)) ,@(sings-as-one) ,@(comes-back))
     ; The solo in the middle, and the verse once more after it.
-    '(s ,@(md-opens) verse chorus ,@(runs-ahead said) (rewrite theme (back-to motif) bare) calm ,@(moves-whole (nth said 4) (nth said 3)) (rewrite rule (and-then (stops 2 2))) (rewrite verse (hotter 0.03)) verse ,@(sings-as-one) ,@(comes-back))))
+    '(s ,@(md-opens) verse chorus ,@(runs-ahead said) (rewrite theme (back-to motif) bare) calm ,@(moves-whole (nth said 4) (nth said 3)) (rewrite rule (and-then (cut-short 1))) (rewrite verse (hotter 0.03)) verse ,@(sings-as-one) ,@(comes-back))))
 (op md-close (way) here
   '(section 8 close ,(about 0.29) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (keys (leave 4 (loop figure)))) '(l (lead (leave 4 (loop (far (free theme)))))) '(l (keys (leave 4 (loop figure))) (lead (leave 4 (loop (far (free theme)))))))
      ,@(thall-last 8 way)))
