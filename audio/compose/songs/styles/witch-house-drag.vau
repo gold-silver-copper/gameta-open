@@ -84,7 +84,7 @@
     ,@(if tolls '(l (phrase knell ,(pick "X---------------" "X-----------x---" "X-------x-------" "--------X-------"))) '(l))
     (phrase slam (section 8 full ,(about 0.76) (over way) (drums (loop slab)) (clap (loop claps)) (low808 (loop low-line)) (growl (loop grind)) ,haze ,voice ,@(nth '(o (l) (l) (l (out 4 drums clap low808 growl)) (l (breath 2)) (l)) (how-left 1))))
     ,@(if (in-a-gap gaps kinds 'hollow) '(l (phrase hollow (section ,long still ,(about 0.31) (over way) ,haze (lead (loop (far (low (free theme))))) ,@(if tolls '(l ,bell-line) '(l)) ,@(pick '(l) '(l (out 4 lead)) '(l (breath 1)))))) '(l))
-    ,@(if (in-a-gap gaps kinds 'sinking) '(l (phrase sinking (section ,long quiet ,(about 0.49) (over way) ,haze (drums (half-time (loop slab))) (low808 (half-time (loop low-line))) (lead (loop (far (low (free theme)))))))) '(l))
+    ,@(if (in-a-gap gaps kinds 'sinking) '(l (phrase sinking (section ,long quiet ,(about 0.49) (over (half-time way)) (held (half-time (loop (low way)))) (drums (half-time (loop slab))) (low808 (half-time (loop low-line))) (lead (half-time (loop (far (low (free theme))))))))) '(l))
     ,@(if (in-a-gap gaps kinds 'halted) '(l (phrase halted (section ,long still ,(about 0.37) (over way) (low808 (loop low-line)) (lead (loop (low (free theme)))) ,@(pick '(l) '(l (breath 2)))))) '(l))
     (song ,(a-name)
       (style ,style)
