@@ -262,6 +262,7 @@ fn an_edit_that_cannot_be_is_refused_where_it_stands() {
         ("(rewrite nothing-there (lifted 1))", "no phrase"),
         ("(rewrite theme)", "(rewrite phrase edit...)"),
         ("(rewrite theme count)", "gives back an expression"),
+        ("(rewrite theme strokes-of)", "gives back an expression"),
         ("(rewrite theme rule)", "without end"),
     ] {
         let before = format!("{TUNE} (phrase rule (then rule))");
