@@ -256,8 +256,8 @@
 (op chords-over (sung span turn k all-of round so-far) here
   (if (< all-of k) so-far
     (chords-over sung span turn (+ k 1) all-of round
-      '(found ,@so-far ,(as-long-as span (chord-over sung span turn k (= k all-of) (chord-ago so-far k 1) (chord-ago so-far k (if (< round k) round 2))))))))
-(op as-long-as (span chord) here '(,(called chord) ,span ,@(if (< 1 (count chord)) '(l seven) '(l))))
+      '(found ,@so-far ,(lasting-chord span (chord-over sung span turn k (= k all-of) (chord-ago so-far k 1) (chord-ago so-far k (if (< round k) round 2))))))))
+(op lasting-chord (span chord) here '(,(called chord) ,span ,@(if (< 1 (count chord)) '(l seven) '(l))))
 ; (0 where there is none yet.)
 (op chord-ago (so-far k ago) here (if (< ago k) (nth so-far (- k ago)) 0))
 (op chord-over (sung span turn k at-end before ago) here
