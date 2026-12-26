@@ -68,18 +68,21 @@
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 ; The bows are in all of them, and in nearly all the second slips.
 (op dark-slips (long) here (if (< long 8) '(at 3 (rewrite shadow (slipped figure))) '(every 4 (rewrite shadow (slipped figure)))))
-; One bow; sometimes somebody far off with it.
+; One bow; sometimes the bell with it. (No voice yet: it is to be waited for.)
 (op dark-opening (long) here
-  '(s (rewrite scene (so ,long open ,(dark-hot 0.35)) (but upper) ,@(pick '(e) '(e (given (toll (loop tolling)))) '(e (given (lead (far (loop (low (free theme))))))))) scene))
+  '(s (rewrite scene (so ,long open ,(dark-hot 0.35)) (but upper) ,@(pick '(e) '(e (given (toll (loop tolling)))))) scene))
 ; The other bow, the bell, the break and the voice, one on top of the other.
 (op dark-gathering (long) here
   '(s (rewrite scene as-written (so ,long quiet ,(dark-hot 0.55)) (given (toll (loop tolling)) (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing ,(dark-slips long))) scene))
 ; The rave: the break under the two of them, cut twice, on the gabber kick or
 ; under the bell; and the voice over it, in a long one when it is half gone.
+; (The first, if it is short, has none.)
 (op dark-rave (n hot long gabber one other) here
   (let odd (mod n 2))
   '(s (rewrite rave as-written (so ,long full ,(dark-hot hot)) ,@(if gabber '(e) '(e (but kick)))
-        (given ,(if (< long 16) '(lead (loop (low (free theme)))) '(lead (enters 9 (loop (low (free theme)))))) ,@(if gabber '(l) '(l (toll (loop tolling)))))
+        ,@(if (* gabber (= n 1) (< long 16)) '(e) '(e (given
+          ,@(if (< long 16) (if (= n 1) '(l) '(l (lead (loop (low (free theme)))))) '(l (lead (enters 9 (loop (low (free theme)))))))
+          ,@(if gabber '(l) '(l (toll (loop tolling)))))))
         (doing ,(dark-slips long)
           (at ,(if odd 2 5) (rewrite break ,@(if odd '(e) '(e along)) (cut-half ,(if odd 2 1) ,one))) (at ,(if odd 6 7) (rewrite break (cut-half ,(if odd 4 3) ,other)))
           ,@(if (< long 16) '(e) '(e (at 11 (rewrite deep ,(nth '(ways (struck-like beat) fuller turned-round) n)))))))
@@ -89,9 +92,9 @@
 (op dark-hollow (long turn bones) here
   '(s ,@(if bones '(e (rewrite theme bare)) '(e (rewrite theme (back-to motif) ,(dark-turned)) ,(dark-chords turn)))
       (rewrite scene as-written (so ,long still ,(dark-hot 0.36)) (given (toll (loop tolling)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
-; Breath: one bow and the bell, and the brass holds the changes.
+; Breath: one bow and the bell, and nobody sings.
 (op dark-vigil (long) here
-  '(s (rewrite scene as-written (so ,long still ,(dark-hot 0.31)) (but upper) (given (toll (loop tolling)) (lead (loop (roots (low way)))))) scene))
+  '(s (rewrite scene as-written (so ,long still ,(dark-hot 0.31)) (but upper) (given (toll (loop tolling)))) scene))
 (op dark-bridge (turn) here
   '(s (rewrite theme (back-to motif) ,(dark-journey)) ,(dark-chords turn)
       (rewrite scene as-written (so 8 quiet ,(dark-hot 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
@@ -101,8 +104,9 @@
       (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow (slipped figure))))) scene))
 ; Together, in one of three ways: the second bow finds the first and then the
 ; first break is whole over what it has become; it finds it only in the middle
-; of one long rave; or they meet, and slip again to the end. (Where the song is cut
-; dead the second scene of it is that end.)
+; of one long rave; or they meet at once, and the cuts go on round them. (They
+; stay together until the close. Where the song is cut dead the second scene of it
+; is that end.)
 (op dark-finale (turn which cut long) here
   (let everybody '(given (lead (loop (low (free theme)))) (toll (loop tolling))))
   (let last-word '(given (drums (loop first-break)) (deck (only-cut break))))
@@ -116,21 +120,23 @@
         (s ,@(if cut
               '(s (rewrite rave as-written (so ,long full 0.97) ,everybody (doing (rewrite shadow (back-to figure)) (at 3 (rewrite break along)) (at ,(if (< long 16) 5 9) (rewrite break (back-to first-break))))) rave)
               '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
-                  (rewrite rave (so ,long full 0.99) ,last-word (doing (every 4 (rewrite shadow (slipped figure))))) rave)))) which)))
+                  (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break along)))) rave)))) which)))
 ; Its end, half the time, is the height of it: the rave goes on, the first break
-; whole, and all of it stops on one blow; and over that hang the voice, at home,
-; and the bell. Or it goes out: the break stops and starts under the bows; or one
-; bow is alone at last, thinner and thinner.
+; whole, and all of it stops on one blow, nobody late for it; and over that hang
+; the voice, at home, and the bell, a bar longer than anybody expects. Or it goes
+; out: the break runs down like a tape under the bows; or one bow is alone at last,
+; thinner and thinner.
 (op dark-ending (cut) here
-  (let one-blow '(tune (^1 1/2 hard) (- 7/2)))
+  (let one-blow '(tune (^1 1/2 hard) (- 15/2)))
   (let goes-out '(e (rewrite theme let-go) (rewrite way brought-home)))
   (if cut
     '(s (rewrite way brought-home)
-      (rewrite rave as-written (so 8 close 0.99)
-        (given (drums (seq (take 7 (loop first-break)) (grid (kick "X---------------") (snare "X---------------") (crash "X---------------")))) (kick (seq (take 7 (loop stomps)) (low (low ,one-blow))))
+      (rewrite rave as-written (so 9 close 0.99)
+        (given (over (seq (take 8 (loop way)) (skip 3 (take 4 way))))
+          (drums (seq (take 7 (loop first-break)) (with (loose 0) (varied 0) (grid (kick "X---------------") (snare "X---------------") (crash "X---------------"))) (rest 4))) (kick (seq (take 7 (loop stomps)) (low (low ,one-blow))))
           (bows (seq (take 7 (loop (low (low figure)))) (low (low ,one-blow)))) (upper (seq (take 7 (loop (low shadow))) (low ,one-blow)))
           (bass (seq (take 7 (loop deep)) (low (low (low ,one-blow)))))
-          (lead (seq (take 7 (loop (low (free theme)))) (low (tune (1 4))))) (toll (seq (take 7 (loop tolling)) (low (tune (^1 4)))))))
+          (lead (seq (take 7 (loop (low (free theme)))) (low (tune (1 8))))) (toll (seq (take 7 (loop tolling)) (low (tune (^1 8)))))))
       rave)
   (pick
     '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave) scene)
@@ -184,7 +190,7 @@
   (let cut (pick 0 1))
   ; (The finale is sixteen bars, or eight if its end is the height of it; or
   ; eight more.)
-  (let least (+ 12 (if (= which 2) 16 (if cut 8 16)) (eval (nth (dark-ways) k) here)))
+  (let least (+ 12 cut (if (= which 2) 16 (if cut 8 16)) (eval (nth (dark-ways) k) here)))
   (let last-long (if (= which 2) 8 (if (< (* bar-secs least) 104) 16 (pick 8 16))))
   (let so-far (+ least (- last-long 8)))
   (let opens (dark-long so-far bar-secs))
