@@ -783,3 +783,28 @@ fn metal_tunes_are_built_in_many_ways() {
         "{ways:?}"
     );
 }
+
+/// Nobody in metal is given a note their instrument has not got.
+#[test]
+fn metal_plays_what_it_can_reach() {
+    use super::super::play::REACHED;
+    let mut out = Vec::new();
+    for n in 93_800..93_840 {
+        let page = super::super::page_as("breakcore", "metal", n).unwrap();
+        // (A test has a process of its own: nobody else writes here.)
+        REACHED.lock().unwrap().clear();
+        super::super::score("page", &page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let parts = std::mem::take(&mut *REACHED.lock().unwrap());
+        assert!(!parts.is_empty(), "{n}: nobody's reach is known");
+        for (who, (lo, hi), _, line) in &parts {
+            let beyond = line.iter().filter(|x| x.2 < *lo || x.2 > *hi).count();
+            if beyond > 0 {
+                out.push(format!(
+                    "{n}: {who} {lo} to {hi}, {beyond} of {}",
+                    line.len()
+                ));
+            }
+        }
+    }
+    assert!(out.is_empty(), "{out:#?}");
+}
