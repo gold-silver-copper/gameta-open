@@ -80,11 +80,7 @@ fn main() {
     let slide = BrassPatch::TROMBONE;
     let mut jobs: Vec<(&str, String, BrassPatch)> = Vec::new();
     let _ = slide;
-    for (who, p) in [
-        ("trumpet", BrassPatch::TRUMPET),
-        ("tuba", BrassPatch::TUBA),
-        ("horn", whole),
-    ] {
+    for (who, p) in [("horn", whole)] {
         jobs.push((who, "as-is".into(), p));
         let mut seed = 12345u64;
         let mut pick = |lo: f32, hi: f32| {
@@ -93,16 +89,17 @@ fn main() {
                 .wrapping_add(1442695040888963407);
             lo + (hi - lo) * ((seed >> 40) as f32 / (1u64 << 24) as f32)
         };
-        for _ in 0..2500 {
-            let gentle = pick(2.0, 12.0);
-            let free = pick(4.0, 40.0);
+        for _ in 0..6000 {
+            let gentle = pick(3.0, 16.0);
+            let free = pick(6.0, 20.0);
             let leak = pick(0.7, 2.6);
-            let cylinder = pick(0.05, 1.3f32).min(1.0);
+            let cylinder = pick(0.05, 0.8f32);
             let hard = pick(6000.0, 16000.0);
             let soft = pick(700.0, 3500.0);
             let late = pick(0.5, 5.0);
             let struck = pick(0.4, 4.0);
-            let hand = p.hand;
+            let hand = pick(0.13, 0.25);
+            let turned = pick(0.0, 0.9);
             let q = BrassPatch {
                 lips: (p.lips.0, (gentle, free), leak),
                 cylinder,
@@ -110,10 +107,11 @@ fn main() {
                 hand,
                 late,
                 struck,
+                turned,
                 ..p
             };
             let name = format!(
-                "g{gentle:.2} f{free:.1} l{leak:.2} c{cylinder:.2} h{hard:.0} s{soft:.0} hand{hand:.2} late{late:.2} t{struck:.2}"
+                "g{gentle:.2} f{free:.1} l{leak:.2} c{cylinder:.2} h{hard:.0} s{soft:.0} hand{hand:.2} late{late:.2} t{struck:.2} turned{turned:.2}"
             );
             jobs.push((who, name, q));
         }
@@ -142,7 +140,7 @@ fn main() {
                 };
                 let whole = rms(held);
                 let spoken = (x.chunks((0.01 * R) as usize)).position(|c| rms(c) > 0.5 * whole);
-                let hs: Vec<String> = (1..=20)
+                let hs: Vec<String> = (1..=30)
                     .map(|k| {
                         format!(
                             "{:.0}",
