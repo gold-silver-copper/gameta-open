@@ -485,6 +485,7 @@
       (rewrite ground (closing (chords (4 1/2) (5 1/2 major) (1 1 major))))
       (rewrite tutti (as-a close) (as-long-as ground) (cooler ,(pick 0.24 0.46 0.3)) (left-by solo) last-chord-held)
       tutti)))
-; How a solo ends: with less under it for a beat or two, or nothing for the last:
-; the soloist's run is never broken off.
+; What goes with the end of every solo: all that did; or without the cellos for a
+; beat or two, or without them and the keys, where those strike then at all. The
+; soloist's run is never broken off.
 (op ct-edge () here (pick '(s (out 1 cellos)) '(s (out 2 cellos)) '(s (out 1 cellos keys)) '(s)))
