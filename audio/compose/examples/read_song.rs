@@ -238,7 +238,7 @@ fn main() {
             ];
             let mut found: [Option<(u64, bool, Piece, String)>; 4] = [None, None, None, None];
             let ranges = [
-                (0u64, 2000u64),
+                (0u64, 500u64),
                 (58000, 58500),
                 (93000, 93500),
                 (95000, 95500),
@@ -248,41 +248,17 @@ fn main() {
                     if found.iter().all(|x| x.is_some()) {
                         break 'outer;
                     }
-                    // 1) Try piece("trap", n) via fast page()
-                    if let Ok(pg) = compose::vau::page("trap", n) {
-                        let pgl = pg.to_lowercase();
-                        for (idx, &(want_st, want_t, want_bpm)) in targets.iter().enumerate() {
-                            if found[idx].is_none()
-                                && pgl.contains(want_t)
-                                && pgl.contains(&format!("{want_bpm}"))
-                            {
-                                let st = compose::vau::style("trap", n).unwrap_or_default();
-                                if let Ok(p) = compose::vau::piece("trap", n) {
-                                    if p.name.to_lowercase() == want_t {
-                                        if let Ok(s) =
-                                            compose::vau::song("page", &p.page, compose::vau::shelf)
-                                        {
-                                            if s.bpm == want_bpm {
-                                                println!(
-                                                    "FOUND[piece] target[{idx}]: seed={n} style={st} (want={want_st}) title=\"{}\" bpm={}",
-                                                    p.name, s.bpm
-                                                );
-                                                found[idx] = Some((n, false, p, st));
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // 2) Try styled("trap", want_st, n) via fast page_as()
+                    // 1) Try styled("trap", want_st, n) via fast page_as() first (hyphenated or spaced)
                     for (idx, &(want_st, want_t, want_bpm)) in targets.iter().enumerate() {
                         if found[idx].is_some() {
                             continue;
                         }
+                        let slug = want_t.replace(' ', "-");
                         if let Ok(pg) = compose::vau::page_as("trap", want_st, n) {
                             let pgl = pg.to_lowercase();
-                            if pgl.contains(want_t) && pgl.contains(&format!("{want_bpm}")) {
+                            if (pgl.contains(&slug) || pgl.contains(want_t))
+                                && pgl.contains(&format!("{want_bpm}"))
+                            {
                                 if let Ok(p) = compose::vau::styled("trap", want_st, n) {
                                     if p.name.to_lowercase() == want_t {
                                         if let Ok(s) =
@@ -294,6 +270,40 @@ fn main() {
                                                     p.name, s.bpm
                                                 );
                                                 found[idx] = Some((n, true, p, want_st.to_owned()));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // 2) Also try piece("trap", n) via fast page()
+                    if found.iter().any(|x| x.is_none()) {
+                        if let Ok(pg) = compose::vau::page("trap", n) {
+                            let pgl = pg.to_lowercase();
+                            for (idx, &(want_st, want_t, want_bpm)) in targets.iter().enumerate() {
+                                if found[idx].is_some() {
+                                    continue;
+                                }
+                                let slug = want_t.replace(' ', "-");
+                                if (pgl.contains(&slug) || pgl.contains(want_t))
+                                    && pgl.contains(&format!("{want_bpm}"))
+                                {
+                                    let st = compose::vau::style("trap", n).unwrap_or_default();
+                                    if let Ok(p) = compose::vau::piece("trap", n) {
+                                        if p.name.to_lowercase() == want_t {
+                                            if let Ok(s) = compose::vau::song(
+                                                "page",
+                                                &p.page,
+                                                compose::vau::shelf,
+                                            ) {
+                                                if s.bpm == want_bpm {
+                                                    println!(
+                                                        "FOUND[piece] target[{idx}]: seed={n} style={st} (want={want_st}) title=\"{}\" bpm={}",
+                                                        p.name, s.bpm
+                                                    );
+                                                    found[idx] = Some((n, false, p, st));
+                                                }
                                             }
                                         }
                                     }
