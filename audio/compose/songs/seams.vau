@@ -133,10 +133,10 @@
 (op with-seams (goes ways-for) here
   (let from-where (between 0 5))
   (item-by-item (vau (x k all) there
-    (let was (scene-before goes (- k 1)))
+    (let was (last-scene-of goes (- k 1)))
     (if (+ (count x) (is was 'none)) x (seam-or-not was x (ways-for was x (scenes-to goes k) (scenes-to goes all) (+ from-where (scenes-to goes k)))))) goes))
 (op by-turn (turn ...ways) here (nth ways turn))
 (op seam-or-not (was x ways) here (if (count ways) '(several (seam ,was ,x ,@ways) ,x) x))
-(op scene-before (goes k) here
-  (if (< k 1) 'none (if (count (nth goes k)) (scene-before goes (- k 1)) (nth goes k))))
+(op last-scene-of (goes k) here
+  (if (< k 1) 'none (if (count (nth goes k)) (last-scene-of goes (- k 1)) (nth goes k))))
 (op scenes-to (goes k) here (if (< k 1) 0 (+ (if (count (nth goes k)) 0 1) (scenes-to goes (- k 1)))))
