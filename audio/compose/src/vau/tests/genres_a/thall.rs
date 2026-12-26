@@ -226,7 +226,6 @@ fn seamless(p: &Piece) -> Piece {
 /// or strike a single blow that rings.
 fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
     let keep = song("page", &p.page, shelf).unwrap().meter.to_f64();
-    // (Where the guitars hang on their chords and the feet go on, they do.)
     let plain = seamless(p);
     let bar = (16.0 * keep).round() as i64;
     for s in scenes(p) {
@@ -248,9 +247,12 @@ fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
                 (here(hand), here(feet))
             };
             let (hand, feet) = of(p);
-            if hand.is_empty() || feet.is_empty() || (hand.clone(), feet.clone()) == of(&plain) {
+            if hand.is_empty() || feet.is_empty() {
                 continue;
             }
+            // (What was alone there without a seam is the scene's own.)
+            let own = of(&plain);
+            let own: BTreeSet<_> = own.0.symmetric_difference(&own.1).copied().collect();
             // (Before a line whoever has come stays until there; after it one of
             // them may go before the other, or strike a single blow.)
             let before = from > 0;
@@ -268,6 +270,7 @@ fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
                         Some(*x) <= both_to
                     }
                 })
+                .filter(|x| !own.contains(x))
                 .collect();
             if !alone.is_empty() {
                 return Some(format!(
