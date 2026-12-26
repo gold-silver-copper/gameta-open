@@ -256,6 +256,10 @@ pub struct Patch {
     /// What the strings wear off their top, in dB a second at 1 kHz
     /// ([`KsString::wear`]): round-wound steel some 8.
     pub wear: f32,
+    /// How much softer a long note is struck than a short one, in dB: none up
+    /// to 0.4 s, all of it from 2 s. (A hand digs into a riff, and lets a note
+    /// that is to be held swell under it.)
+    pub eases: f32,
     /// Seconds an open note rings.
     pub ring: f32,
     /// Notes held shorter than this many seconds are palm-muted: picked as
@@ -335,6 +339,7 @@ impl Patch {
         place: 0.065,
         slip: 1.0,
         wear: 0.0,
+        eases: 0.0,
         ring: 3.0,
         palm: 0.2,
         mute: 400.0,
@@ -502,6 +507,7 @@ impl Patch {
             contact: held(self.contact, LONGEST_CONTACT),
             slip: held(self.slip, 4.0),
             wear: held(self.wear, 100.0),
+            eases: held(self.eases, 24.0),
             octave: if self.single { 0.0 } else { self.octave },
             double: if self.single { 0.0 } else { self.double },
             ..self
@@ -1355,7 +1361,8 @@ impl Guitar {
             s.dead = dead;
             s.node = node;
             s.way = way;
-            s.force = 1.0;
+            let long = ((hold as f32 / self.rate - 0.4) / 1.6).clamp(0.0, 1.0);
+            s.force = 10f32.powf(-p.eases * long / 20.0);
             s.tremolo = own;
             s.brushed = brushed;
             s.nth = nth;
