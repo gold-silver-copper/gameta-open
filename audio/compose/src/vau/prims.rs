@@ -4070,7 +4070,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     // (Whoever hears what comes plays when all the others are known.)
     let late: Vec<bool> = (lines.iter())
-        .map(|l| ev.ahead && super::ahead::listens(l, &there.names))
+        .map(|l| ev.ahead || super::ahead::listens(l, &there.names))
         .collect();
     let ahead: Rc<[Rc<str>]> = (ev.song.players.iter().map(|p| p.name.clone()))
         .filter(|p| lines.iter().zip(&late).any(|(l, late)| *late && says(l, p)))
