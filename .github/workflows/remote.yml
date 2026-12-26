@@ -138,13 +138,14 @@ jobs:
                   exe="../target/release/examples/$name"
                   ;;
                 *)
-                  cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
+                  cargo build --locked --release "${pkg_args[@]}" --bin plain --bin flush
                   exe="../target/release/$BIN"
                   ;;
               esac
               mkdir -p out
               # (Its arguments as words, never through a shell.)
               read -r -a run_args <<< "$RUN_ARGS"
+              if [ "$BIN" = flush ]; then (cd out && ../target/release/plain "${run_args[@]}"); fi
               (cd out && "$exe" "${run_args[@]}" | tee log.txt)
               # Sound is kept as FLAC: a tenth of the size, the same samples.
               for wav in out/*.wav; do
