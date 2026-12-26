@@ -57,17 +57,26 @@
   (if (* (barred m) (sung-in m here))
     (item-by-item (vau (b k all) there (if (< (/ all 2) k) (moved by b) b)) m)
     (strokes-by 'turn by m))))
-; A bar of it moved as it is, in the octave where all of it can be sung.
+; Moved as it is, in the octave where all of it can be sung.
 (op moved (by m) here
   (let m (source m here))
-  (if (tuneful m)
-    (moved-by (if (< 10 (+ by (furthest m 1 1))) (- by 7) (if (< 2 (- (furthest m 1 -1) by)) (+ by 7) by)) m)
+  (if (tuneful m) (moved-by (fitting by m here) m)
   (if (* (barred m) (sung-in m here))
-    (item-by-item (vau (b k all) there (moved by b)) m)
+    (moved-by (fitting by m here) m)
     (strokes-by 'turn by m))))
+(op fitting (by m there) here
+  (if (< 10 (+ by (reaches m 1 there))) (- by 7) (if (< 2 (- (reaches m -1 there) by)) (+ by 7) by)))
+; How high it goes (`side` 1), and how low, upside down (-1).
+(op reaches (m side there) here
+  (if (tuneful m) (furthest m 1 side) (furthest-bar m 1 side there)))
+(op furthest-bar (m k side there) here
+  (if (< (count m) k) -99
+    (the-larger (furthest (source (nth m k) there) 1 side) (furthest-bar m (+ k 1) side there))))
 (op moved-by (by m) here
+  (let m (source m here))
   (item-by-item (vau (n k all) there
-      (if (note-stays n) n '(,(+ by (eval (called n) here)) ,@n))) m))
+      (if (barred m) (moved-by by n)
+        (if (note-stays n) n '(,(+ by (eval (called n) here)) ,@n)))) m))
 ; Whether its bars are sung or struck.
 (op sung-in (m there) here (tuneful (source (nth m 1) there)))
 ; Its end the highest thing in it.
@@ -122,11 +131,15 @@
 (op in-bar (which 'how m) here
   (item-by-item (vau (b k all) there
       (if (= k which) (eval (handed how '(quote ,b)) here) b)) (source m here)))
-; What the first bar says, a step further each time, and the last bar's end.
+; What the first bar says, a step further each time, and the last bar's end;
+; the other way where there is no room for it to be sung.
 (op climbing (by m) here
   (let m (source m here))
+  (let bar (source (nth m 1) here))
+  (let far-on (* by (- (count m) 2)))
+  (let go (if (= (fitting far-on bar here) far-on) by (- 0 by)))
   (item-by-item (vau (b k all) there
-      (if (< k all) (moved (* by (- k 1)) (nth m 1)) b)) m))
+      (if (< k all) (moved-by (* go (- k 1)) bar) b)) m))
 ; Every other bar the one before it, upside down.
 (op replied (m) here
   (let m (source m here))

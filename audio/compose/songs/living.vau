@@ -291,7 +291,7 @@
         (held (loop way)) (upper (loop (far theme))))
       (section 4 rise 0.6 (over way)
         (rewrite beat fuller)
-        (rewrite theme (back-to motif) (in-bar 4 bare) ,(pick '(in-bar 3 bare) '(in-bar 2 bare)))
+        (rewrite theme (back-to motif) ,(pick '(in-bar 4 crowned) '(in-bar 4 (lifted 4))))
         (drums (build 4 (loop beat))) (figures (loop figure)) (held (loop (low way))) (lead (loop theme)) (breath 1))
       (section 8 full 0.91 (over way)
         (rewrite low-line (struck-like beat))

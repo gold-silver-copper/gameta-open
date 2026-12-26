@@ -323,6 +323,15 @@ fn a_rule_that_undoes_itself_is_caught() {
     assert!(swings("a", &["b", "c", "b", "a"]).is_some());
 }
 
+fn sections(trees: &[Node]) -> Vec<Node> {
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    let lines = song.list().unwrap().iter();
+    lines
+        .filter(|l| l.head() == Some("section"))
+        .cloned()
+        .collect()
+}
+
 /// A page without the expression that opens at a line and column.
 fn without(n: &Node, at: (u32, u32)) -> Node {
     use super::super::read::Form;
@@ -340,16 +349,18 @@ fn without(n: &Node, at: (u32, u32)) -> Node {
     }
 }
 
-/// The edits of a song that are heard: without them it is played otherwise.
-fn heard(p: &Piece) -> usize {
+/// The edits of a song, and those nobody hears: it is played the same without.
+fn unheard(p: &Piece) -> (usize, Vec<String>) {
     let trees = read("page", &p.page).unwrap();
-    (p.versions.iter())
+    let idle = (p.versions.iter())
         .filter(|v| v.within.is_none())
         .filter(|v| {
             let less: Vec<Node> = trees.iter().map(|t| without(t, v.by)).collect();
-            piece_of("living", p.number, page(&less)).is_ok_and(|q| q.beats != p.beats)
+            piece_of("living", p.number, page(&less)).is_ok_and(|q| q.beats == p.beats)
         })
-        .count()
+        .map(|v| format!("bar {}: {}", v.from + 1.0, v.said))
+        .collect();
+    (p.versions.len(), idle)
 }
 
 #[test]
@@ -384,12 +395,27 @@ fn a_living_song_goes_somewhere_and_comes_home() {
             let long = beats(&read("t", t).unwrap()[0]);
             assert!(long == 16.0 || long == 32.0, "{n}: {long} beats: {t}");
         }
+        // (Every hard section lands: a kick, and a low end, on its one.)
+        let mut at = 0.0;
+        for s in sections(&trees) {
+            let s = s.list().unwrap();
+            if s[2].word() == Some("full") {
+                let there = |hit: &dyn Fn(&Sound) -> bool| {
+                    (p.beats.iter()).any(|b| (b.at - at).abs() < 0.02 && hit(&b.what))
+                };
+                assert!(there(&|w| *w == Sound::Kick), "{n}: no kick at bar {at}");
+                let low = |w: &Sound| matches!(w, Sound::Note(p) if *p < 48.0);
+                assert!(there(&low), "{n}: no low end at bar {at}");
+            }
+            at += s[1].to_string().parse::<f64>().unwrap();
+        }
         journeys.insert(theme.concat());
         let style = p.page.split("(style ").nth(1).unwrap();
         kinds.insert(style.split(')').next().unwrap().to_owned());
         if n % 4 == 0 {
-            let heard = heard(&p);
-            assert!(heard >= 5, "{n}: {heard} edits are heard");
+            let (edits, idle) = unheard(&p);
+            assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
+            assert!(edits >= 5, "{n}: {edits} edits are heard");
         }
     }
     assert!(journeys.len() >= 36, "{} ways of 40", journeys.len());
