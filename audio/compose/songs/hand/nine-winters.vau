@@ -19,7 +19,7 @@
     (wall sludge (level 0) (pan 0.55) (room -14))
     (bass bassgtr (level 4))
     (bow cello (level 4) (room -7))
-    (upper violin (level 2) (pan 0.15) (room -7))
+    (upper violin (level 0) (pan 0.15) (room -7))
     (held dark-choir (level -4) (room -6)))
   (section 8 open 0.35 (over way) (guitars sung))
   (section 16 full 0.9 (over way)
