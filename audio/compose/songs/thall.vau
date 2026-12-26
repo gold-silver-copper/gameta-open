@@ -103,6 +103,32 @@
 (op about (hot) here
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; What a song will make of its tune, twice (`end-of-it`, `trip`), and from which
+; chord each time the chords are looked for, so that no two of its tunes stand
+; on the same ones: `(moves edit turn edit turn turn)`, the last for the tune at
+; twice its pace.
+(op thall-moves (sung way turn end-of-it trip) here
+  (let t1 (turn-for (thall-after sung end-of-it) turn '(ways ,way) 6))
+  (let way-one (way-under (thall-after sung end-of-it) t1))
+  (let t2 (turn-for (thall-after sung trip) turn '(ways ,way ,way-one) 6))
+  (let way-two (way-under (thall-after sung trip) t2))
+  '(moves ,end-of-it ,t1 ,trip ,t2 ,(turn-for (thall-after sung 'diminished) turn '(ways ,way ,way-one ,way-two) 6)))
+(op way-under (sung turn) here (eval '(in-four (harmonised ,sung ,turn 0)) here))
+(op turn-for (sung turn but-not tries) here
+  (if (< tries 1) turn
+    (if (eval '(+ 0 ,@(each k (count but-not) (is (way-under sung turn) (nth but-not k)))) here)
+      (turn-for sung (+ 1 (mod turn 6)) but-not (- tries 1)) turn)))
+; An edit done while the song is being written.
+(op thall-after (sung by-what) here
+  (if (count by-what) (if (is (called by-what) 'then) (thall-from sung by-what 1) (thall-once sung by-what)) (thall-once sung by-what)))
+(op thall-from (sung by-what k) here
+  (if (< (count by-what) k) sung (thall-from (thall-after sung (nth by-what k)) by-what (+ k 1))))
+(op thall-once (sung by-what) here (eval (handed by-what '(quote ,sung)) here))
+; A close goes over the chords the song began on, and its last bar alone turns
+; to where the song is at home, for one blow.
+(op thall-last (long way) here
+  (if (= 1 (eval (called (nth way 4)) here)) '(l (at ,long (rewrite riff ended)))
+    '(l (at ,long (rewrite way brought-home)) (at ,long (rewrite riff (upon way) ended)))))
 ; Into a hotter scene somebody drops out for its last beats, or all hold their
 ; breath, or it runs straight in.
 (op thall-edge ('who) here (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))

@@ -36,8 +36,8 @@
 (op moves-whole (turn by-what) here
   '(s (rewrite theme (back-to motif) ,by-what) (rewrite harmony (back-to theme) (moved-by 2)) (rewrite way (harmonised theme ,turn) in-four) (rewrite riff (back-to first-riff) (upon way))))
 ; ---- Its scenes ----
-(op runs-ahead (turn) here
-  '(s ,@(moves-whole turn 'diminished) (rewrite verse (hotter 0.04) (joined-by (lead (loop (free theme))))) verse))
+(op runs-ahead (said) here
+  '(s ,@(moves-whole (nth said 5) 'diminished) (rewrite verse (hotter 0.04) (joined-by (lead (loop (free theme))))) verse))
 (op sings-as-one () here
   '(s (rewrite riff (sung-with theme)) (rewrite hands half-timed) (rewrite chorus (hotter 0.03)) chorus (rewrite hands full-timed)))
 (op comes-back () here
@@ -48,24 +48,25 @@
         '(s (section 8 open ,(about 0.31) (over way) (keys (loop figure)) (lead (loop (far (free theme))))))
         '(s (section 4 open ,(about 0.43) (over way) (guitars (far (loop wall))) (lead (loop (free theme)))))
         '(s (section 4 open ,(about 0.67) (over way) (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep))))))
-(op md-ways (turn) here
+(op md-ways (said) here
   (pick
     ; Verse and chorus twice, a calm, the solo, and all at once.
-    '(s ,@(md-opens) verse chorus ,@(moves-whole turn (new-end)) (rewrite verse (hotter 0.03)) verse chorus (rewrite theme bare) calm ,@(runs-ahead turn)
-        ,@(moves-whole turn (journey)) ,@(sings-as-one) ,@(comes-back))
+    '(s ,@(md-opens) verse chorus ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.03)) verse chorus (rewrite theme bare) calm ,@(runs-ahead said)
+        ,@(moves-whole (nth said 4) (nth said 3)) ,@(sings-as-one) ,@(comes-back))
     ; The chorus first; the tune goes out, and everyone goes to it.
-    '(s ,@(md-opens) chorus verse ,@(moves-whole turn (journey)) (rewrite chorus (hotter 0.03)) chorus ,@(sings-as-one) (rewrite theme bare) calm ,@(moves-whole turn (new-end)) (rewrite verse (hotter 0.05)) verse ,@(runs-ahead turn) ,@(comes-back))
+    '(s ,@(md-opens) chorus verse ,@(moves-whole (nth said 4) (nth said 3)) (rewrite chorus (hotter 0.03)) chorus ,@(sings-as-one) (rewrite theme bare) calm ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.05)) verse ,@(runs-ahead said) ,@(comes-back))
     ; A calm early, and then no rest.
-    '(s ,@(md-opens) verse chorus (rewrite theme bare) calm ,@(moves-whole turn (new-end)) (rewrite verse (hotter 0.04)) verse (rewrite chorus (hotter 0.02)) chorus ,@(runs-ahead turn) ,@(moves-whole turn (journey)) ,@(sings-as-one) ,@(comes-back))
+    '(s ,@(md-opens) verse chorus (rewrite theme bare) calm ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.04)) verse (rewrite chorus (hotter 0.02)) chorus ,@(runs-ahead said) ,@(moves-whole (nth said 4) (nth said 3)) ,@(sings-as-one) ,@(comes-back))
     ; The solo in the middle, and the verse once more after it.
-    '(s ,@(md-opens) verse chorus ,@(runs-ahead turn) (rewrite theme (back-to motif) bare) calm ,@(moves-whole turn (journey)) (rewrite rule (and-then (stops 2 2))) (rewrite verse (hotter 0.03)) verse ,@(sings-as-one) ,@(comes-back))))
+    '(s ,@(md-opens) verse chorus ,@(runs-ahead said) (rewrite theme (back-to motif) bare) calm ,@(moves-whole (nth said 4) (nth said 3)) (rewrite rule (and-then (stops 2 2))) (rewrite verse (hotter 0.03)) verse ,@(sings-as-one) ,@(comes-back))))
 (op md-close (way) here
   '(section 8 close ,(about 0.29) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (keys (leave 4 (loop figure)))) '(l (lead (leave 4 (loop (far (free theme)))))) '(l (keys (leave 4 (loop figure))) (lead (leave 4 (loop (far (free theme)))))))
-     ,@(if (= 1 (eval (called (nth way 4)) here)) '(l) '(l (rewrite way brought-home) (rewrite riff (upon way)))) (at 8 (rewrite riff ended))))
+     ,@(thall-last 8 way)))
 (op whole-song () here
   (let motif-is (md-tune))
   (let turn (between 1 6))
   (let way (eval '(in-four (harmonised ,motif-is ,turn 0)) here))
+  (let said (thall-moves motif-is way turn (new-end) (journey)))
   '(page
     ; melodeath: a gallop, and the tune that breaks it
     (use "rewriting")
@@ -102,5 +103,5 @@
         (lead ,(hire 'lead-guitar 'picked-lead) (level ,(between 3 5)) (pan 0.2) (room ,(between -14 -8)) (echo ,(between -24 -16)))
         (twin ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between 1 3)) (pan -0.2) (room ,(between -14 -8)))
         (keys ,(hire 'grand 'clean-keys 'epiano) (level ,(between -8 -4)) (pan -0.1) (room -7)))
-      ,@(md-ways turn)
+      ,@(md-ways said)
       ,(md-close way))))
