@@ -62,11 +62,13 @@
 ; ---- Who plays what ----
 ; (`cast` is who has the tune when it is home, before everybody has it: the first
 ; mallet and one against it, the second, or the keys an octave down.)
-(op melodic-lines-of (cast lead-is) here
+(op melodic-lines-of (cast lead-is tonic) here
   (vau (kind how) there
     (let now-is '(drums (loop break)))
     (let sung (melodic-seat lead-is '(free theme)))
     (let sings '(lead (loop ,sung)))
+    ; (From A on up the other mallet is an octave lower.)
+    (let other (vau (m) there (if (+ (is tonic 'a) (is tonic 'bb) (is tonic 'b)) '(second (loop (low ,m))) '(second (loop ,m)))))
     (let picks '(keys (loop comp)))
     (let low-end '(bass (loop deep)))
     (let glow '(pad (loop (low way))))
@@ -74,12 +76,12 @@
   (if (is kind 'ride) '(lines ,now-is ,sings ,picks ,low-end)
   (if (is kind 'build) '(lines (drums climb) ,picks ,low-end (pad (build 4 (loop (low way)))))
   (if (+ (is how 'lands) (is how 'at-once)) '(lines ,(if (is kind 'switch) '(drums (loop easy)) now-is) ,low-end ,picks ,sings)
-  (if (is how 'leaves) '(lines ,now-is ,low-end ,glow ,sings (second (loop (free shadow))))
+  (if (is how 'leaves) '(lines ,now-is ,low-end ,glow ,sings ,(other '(free shadow)))
   (if (is how 'bones) '(lines ,glow ,sings)
   (if (is kind 'relief) '(lines (drums (loop air)) ,glow ,picks)
   (if (is kind 'bridge) '(lines ,now-is ,glow ,low-end ,picks ,sings)
-  (if (is how 'against) (nth '(ways (lines (drums (by-turns first-break break)) ,low-end ,glow ,sings (second (loop (free shadow)))) (lines (drums (by-turns first-break break)) ,low-end ,picks (second (loop (free theme)))) (lines (drums (by-turns first-break break)) ,low-end (keys (loop (low (free theme)))) ,glow)) cast)
-  (if (is how 'whole) (nth '(ways (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,picks ,sings) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings (second (loop (free shadow)))) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings (keys (loop (low (free theme)))))) cast)
+  (if (is how 'against) (nth '(ways (lines (drums (by-turns first-break break)) ,low-end ,glow ,sings ,(other '(free shadow))) (lines (drums (by-turns first-break break)) ,low-end ,picks ,(other '(free theme))) (lines (drums (by-turns first-break break)) ,low-end (keys (loop (low (free theme)))) ,glow)) cast)
+  (if (is how 'whole) (nth '(ways (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,picks ,sings) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings ,(other '(free shadow))) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings (keys (loop (low (free theme)))))) cast)
   (if (is how 'alone) '(lines (pad (leave 4 (loop (low way)))) (lead (leave 4 (loop ,sung))))
     '(lines (drums (leave 4 (loop first-break))) (pad (leave 4 (loop (low way)))) (keys (leave 4 (loop comp))) (lead (leave 4 (loop ,sung))) (bass (leave 4 (loop deep)))))))))))))))))
 (op melodic-scene (sung) here '(scene (drums (loop break)) (lead (loop ,sung)) (keys (loop comp)) (bass (loop deep))))
@@ -158,4 +160,4 @@
       (style ,dialect) (bpm ,bpm) ,key-of (swing ,(between 50 56)) (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
       (meter 1) ,(a-world) ,(a-band bpm lead-is keys-is)
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (melodic-spree sung) (if (is (nth one 1) 'relief) (melodic-hush) (melodic-scene sung)))) (melodic-lines-of cast lead-is) (melodic-edits-of turn first cast)))))
+      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (melodic-spree sung) (if (is (nth one 1) 'relief) (melodic-hush) (melodic-scene sung)))) (melodic-lines-of cast lead-is tonic) (melodic-edits-of turn first cast)))))
