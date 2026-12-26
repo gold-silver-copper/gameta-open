@@ -5,7 +5,7 @@ use std::collections::HashMap;
 type Song = (String, HashMap<(String, usize), (usize, usize)>);
 fn main() {
     let count: u64 = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(400);
-    for (way, far) in [("as it is", 0u64), ("own order", 1), ("own order, neighbours 3 apart", 4)] {
+    for (way, far) in [("3 apart", 4u64), ("4 apart", 5), ("5 apart", 6)] {
         chance::FAR.store(far, std::sync::atomic::Ordering::Relaxed);
         for g in vau::GENRES {
             let mut lost = 0;
