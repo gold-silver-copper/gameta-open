@@ -801,7 +801,7 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
         let mut fallback = |reason: &str| {
-            if !matches!(p.genre, "baroque" | "breakcore") {
+            if p.genre != "baroque" {
                 faults.push(format!("{}: {reason}", at()));
                 return;
             }
@@ -812,11 +812,6 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
                         p.number, v.phrase
                     );
                     changed
-                }
-                // (Breakcore is not judged by sight: it has to be compared.)
-                None if p.genre != "baroque" => {
-                    faults.push(format!("{}: {reason}", at()));
-                    return;
                 }
                 None => {
                     let changed = heard_by_sight(p, k, &original);
@@ -1008,16 +1003,6 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     // These words read SOURCE rather than evaluating their argument. Their
     // own light is the span of the music actually given to the player.
     match (phrase, n.head()) {
-        ("front", Some("pulse")) if arg(1) == Some(phrase) => {
-            out.insert(
-                site,
-                Call {
-                    plain: true,
-                    first_break: false,
-                },
-            );
-            return;
-        }
         ("theme", Some("pulse"))
             if player.split('|').any(|w| w == "guitars")
                 && arg(1) == Some("wrist")
@@ -1314,17 +1299,12 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                     && b.who == who
                     && let Sound::Note(x) = b.what
                 {
-                    let at = if entry || phrase == "front" {
+                    let at = if entry {
                         ((b.at - l.from) * 960.).round() as i64
                     } else {
                         0
                     };
-                    let pitch = if phrase == "front" {
-                        0
-                    } else {
-                        x.round() as i32
-                    };
-                    Some((at, pitch))
+                    Some((at, x.round() as i32))
                 } else {
                     None
                 }
@@ -1335,8 +1315,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         }
         // The wrist strikes one note many times. A single changed stroke
         // inside a run makes two extra turns, not a different picking rate.
-        // War's front is a rhythm: the saw strikes a chord as one blow.
-        if picked || phrase == "front" {
+        if picked {
             notes.dedup();
         }
         // A subject can be handed to another desk. Move a whole entry,
@@ -1435,7 +1414,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 || (depressive && who == "guitars" && shift == -12));
         if (notes == *home || completes || handed_on)
             && chords == first_chords
-            && (!matches!(phrase, "front" | "break") || seed_call)
+            && (phrase != "break" || seed_call)
         {
             if l.from >= late && away.len() >= required {
                 // An earlier refrain is not the last return. Only what
@@ -1500,9 +1479,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             // replaces a note; it cannot be appended to a complete tune.
             let mut rest = home.iter();
             let thinned = notes.iter().enumerate().all(|(i, n)| {
-                if i + 1 == notes.len()
-                    && !matches!(phrase, "front" | "break")
-                    && (n.1 - song.key).rem_euclid(12) == 0
+                if i + 1 == notes.len() && phrase != "break" && (n.1 - song.key).rem_euclid(12) == 0
                 {
                     rest.next().is_some()
                 } else {
@@ -2036,16 +2013,14 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
-                "neurofunk" => journey(&p, "theme", "lead"),
-                "metal" => journey(&p, "break", "drums"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            (matches!(genre, "trap" | "witch house" | "breakcore")
-                || matches!(style, "procession" | "crypt" | "atmospheric"))
+            (matches!(genre, "trap" | "witch house")
+                || matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric"))
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            (matches!(genre, "dubstep" | "thall") || style == "neurofunk")
+            matches!(genre, "dubstep" | "thall")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -2083,8 +2058,6 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
-    neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
-    metal: ("breakcore", "metal", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
@@ -2103,15 +2076,4 @@ converted! {
     brostep: ("dubstep", "brostep", "riff", "wub"),
     deep: ("dubstep", "deep", "riff", "sub"),
     colorbass: ("dubstep", "colorbass", "way", "held"),
-    void: ("thall", "void", "riff", "guitars"),
-    doom: ("thall", "doom", "riff", "guitars"),
-    deathcore: ("thall", "deathcore", "riff", "guitars"),
-    melodeath: ("thall", "melodeath", "riff", "guitars"),
-    raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
-    atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
-    depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
-    melodic: ("breakcore", "melodic", "theme", "lead"),
-    lolicore: ("breakcore", "lolicore", "theme", "lead"),
-    gaze: ("breakcore", "gaze", "theme", "lead"),
-    war: ("breakcore", "war", "front", "saw"),
 }

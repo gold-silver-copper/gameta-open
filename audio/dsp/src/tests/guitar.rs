@@ -123,12 +123,11 @@ const BASS: usize = Amp::BASS.index() as usize;
 const MID: usize = Amp::MID.index() as usize;
 const TREBLE: usize = Amp::TREBLE.index() as usize;
 const PRESENCE: usize = Amp::PRESENCE.index() as usize;
-const MASTER: usize = Amp::MASTER.index() as usize;
 const LEVEL: usize = Amp::LEVEL.index() as usize;
 
 /// An amp at `rate` set to its defaults as `knobs` changes them.
-fn amp_at(rate: f32, knobs: impl FnOnce(&mut [f32; 9])) -> Amp {
-    let mut v = [0.0f32; 9];
+fn amp_at(rate: f32, knobs: impl FnOnce(&mut [f32; 8])) -> Amp {
+    let mut v = [0.0f32; 8];
     for (x, p) in v.iter_mut().zip(Amp::TABLE.slice()) {
         *x = p.default;
     }
@@ -138,7 +137,7 @@ fn amp_at(rate: f32, knobs: impl FnOnce(&mut [f32; 9])) -> Amp {
     amp
 }
 
-fn amp(knobs: impl FnOnce(&mut [f32; 9])) -> Amp {
+fn amp(knobs: impl FnOnce(&mut [f32; 8])) -> Amp {
     amp_at(RATE, knobs)
 }
 
@@ -275,44 +274,6 @@ fn more_gain_is_louder_and_richer_and_tight_cuts_the_lows_first() {
     assert!(cut(60.0) < 0.3 && cut(60.0) < 0.3 * cut(2000.0));
 }
 
-/// Under full gain the power amp leaves the tone stack's work alone: a held
-/// note keeps some crest on every distorted rig (a square wave has none; a
-/// Marshall JVM keeps 7 dB, the loosest rig here 2.5), the mid knob still scoops, and the master all the way up squares it.
-#[test]
-fn the_power_amp_leaves_what_the_tone_stack_shaped() {
-    let x: Vec<f32> = (0..24_000)
-        .map(|i| {
-            let t = i as f32 / RATE;
-            (1..20).map(|k| (std::f32::consts::TAU * 110.0 * k as f32 * t).sin() / k as f32).sum::<f32>() * 0.3
-        })
-        .collect();
-    let through = |v: Voicing| {
-        let mut amp = Amp::new(RATE);
-        amp.set(&v.values()[..9]);
-        let y: Vec<f32> = x.iter().map(|s| amp.run(*s)).collect();
-        y[12_000..].to_vec()
-    };
-    let crest = |y: &[f32]| 20.0 * (peak(y) / rms(y)).log10();
-    for v in [
-        Voicing::RHYTHM,
-        Voicing::HEAVY,
-        Voicing::LOW,
-        Voicing::WIDE,
-        Voicing::TIGHT,
-        Voicing::LOOSE,
-        Voicing::SCOOPED,
-        Voicing::LEAD,
-    ] {
-        let (kept, flat) = (crest(&through(v)), crest(&through(Voicing { master: 1.0, ..v })));
-        assert!(kept > 2.0 && kept > flat + 2.0, "{v:?}: {kept} dB, {flat} flat out");
-    }
-    let mids = |mid: f32| {
-        let y = through(Voicing { mid, ..Voicing::SCOOPED });
-        band(&y, 400.0, 900.0) / rms(&y)
-    };
-    assert!(mids(1.0) > 1.6 * mids(0.0), "{} {}", mids(1.0), mids(0.0));
-}
-
 /// The gain of `run` at `freq` Hz: a quiet sine through it, read once it
 /// has settled.
 fn response(mut run: impl FnMut(f32) -> f32, freq: f32) -> f32 {
@@ -407,7 +368,6 @@ fn a_rig_is_an_amp_into_a_cab_set_by_its_voicing() {
         let mut amp = amp(|a| {
             (a[GAIN], a[TIGHT], a[BASS], a[MID]) = (v.gain, v.tight, v.bass, v.mid);
             (a[TREBLE], a[PRESENCE], a[LEVEL]) = (v.treble, v.presence, v.level);
-            a[MASTER] = v.master;
             a[BOOST] = v.boost;
         });
         let mut cab = cab(v.mic, v.cone, 45.0 + 90.0 * v.tight);
@@ -944,35 +904,6 @@ fn a_pickup_hears_a_pick_as_a_pulse() {
     }
 }
 
-/// A plectrum rounds what it lets go, a soft one more than a hard one; the
-/// low partials are the plain pulse's, and the wave closes on itself.
-#[test]
-fn a_plectrum_slips_off_and_a_soft_one_slower() {
-    for freq in [82.4, 330.0] {
-        let started = std::cell::Cell::new(0.0f32);
-        let tops = |go: &dyn Fn(&mut KsString)| {
-            let mut string = KsString::new(RATE, 40.0, freq, 6.0, 1.0, 3);
-            go(&mut string);
-            let x = take(9600, || string.run(0.0));
-            assert_finite(&x);
-            let steepest = x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
-            started.set(x[0].abs() / steepest);
-            band(&x, 2000.0, 5000.0) / band(&x, 60.0, 700.0)
-        };
-        let pulse = tops(&|s| s.pulse(1.0, 0.1, 0.9));
-        let [hard, soft] =
-            [0.9, 0.4].map(|h| tops(&move |s: &mut KsString| s.plectrum(1.0, 0.1, h, 1.0, false)));
-        // From rest it starts from rest: its first sample is no greater a
-        // step than any in the wave (the soft one, heard last).
-        assert!(started.get() <= 1.0, "starts at {}", started.get());
-        assert!(hard < 0.8 * pulse && soft < 0.6 * hard, "{pulse} {hard} {soft}");
-    }
-    // Nonsense is no NaN.
-    let mut string = KsString::new(RATE, 40.0, 100.0, 1.0, 0.5, 1);
-    string.plectrum(1.0, f32::NAN, f32::NAN, 1.0, false);
-    assert_finite(&take(1000, || string.run(0.0)));
-}
-
 /// "The top of the note is gone in a few passes and its low partials ring
 /// on, in tune": on low strings and middle ones, a heavy palm and a light.
 #[test]
@@ -1258,9 +1189,7 @@ fn a_hard_note_on_a_leads_hand_rises_into_it() {
             }
         }
         let (l, _) = play(&mut guitar, 1_200);
-        // (Not its second partial, but an octave up when it is pushed one.)
-        let high = if push > 0.0 { 2_000.0 } else { 1_200.0 };
-        loudest(&l, RATE, 700.0, high)
+        loudest(&l, RATE, 700.0, 2_000.0)
     };
     let at = early(28_800, false, 0.0);
     assert!(at > under(0.5), "entered late, scooped again: {at}");
@@ -2184,8 +2113,7 @@ fn the_low_course_takes_over_and_a_fretting_finger_has_no_pick_attack() {
         let attack = |legato| {
             let mut g = Guitar::for_node(RATE, patch, 46.25, 7, 8);
             g.start(1, Touch::Picked, (from, 0.9), 48_000, false, 0);
-            // (The old note's own top has rung away: only the attack is left.)
-            for _ in 0..72_000 {
+            for _ in 0..4800 {
                 g.run_takes();
             }
             g.start(2, Touch::Picked, (to, 0.9), 48_000, legato, 0);
@@ -2281,7 +2209,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
     for grip in [0.3, 0.6] {
         let part = |brushed: bool, n: f32| {
             let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
-            string.plectrum(0.5, 0.21, 0.8, 1.0, true);
+            string.release(0.5, 0.21, 0.8);
             for _ in 0..4_800 {
                 string.run(0.0);
                 if brushed {
@@ -2312,7 +2240,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
         }
     }
     let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
-    string.plectrum(0.5, 0.21, 0.8, 1.0, true);
+    string.release(0.5, 0.21, 0.8);
     let mut heard = |n: usize| -> Vec<f32> {
         let one = |_| {
             let y = string.run(0.0);

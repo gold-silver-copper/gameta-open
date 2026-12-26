@@ -1,201 +1,209 @@
-; Lolicore: a jingle, first thing, all sugar, and in the drops it is sung twice as
-; fast over gabber feet, or let down on a break at half its pace. The bass jumps
-; octaves and its pattern turns; broken chords glitter under the tune, and run
-; twice as fast once it has been heard. The tune is ornamented, goes away over
-; the bridge, and comes home as it was; its chords are written from it each time.
-(use "rewriting")
-(use "splicing")
-(op a-tempo () here (between 202 212))
+; Lolicore: rapid bright figures, the hook comes first.
+
+(op a-tempo () here (between 202 215))
+
 (op a-meter () here 1)
+
 (op a-key () here
   '(key ,(pick 'c 'g 'f 'd 'eb 'bb 'a) ,(pick 'major 'major 'lydian 'major)))
-; ---- The jingle: eight bars of small quick notes, two by two, up to its peak ----
-; Its first two bars are made, not chosen: a quick run by steps from a note of the
-; home chord, that turns twice; and a slower bar that answers it.
-(op lolicore-opening (go) here
-  (let thrown (vau (n k) there (scene-thrown n (+ 7000 (* 10 go) k))))
-  (let runs (nth '(ways (r 1/2 1/2 1/2 1/2 1/2 1/2 1) (r 1 1/2 1/2 1/2 1/2 1/2 1/2) (r 1/2 1/2 1 1/2 1/2 1/2 1/2) (r 1/2 1/2 1/2 1/2 1 1/2 1/2) (r 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2)) (thrown 5 1)))
-  (let answers (nth '(ways (r 1 1 2) (r 1/2 1/2 1 2) (r 1 1/2 1/2 2) (r 3/2 1/2 2)) (thrown 4 2)))
-  (let sets-out (- (* 2 (thrown 3 3)) 1))
-  (let up (- (* 2 (thrown 2 4)) 3))
-  (let first-turn (+ 1 (thrown 4 5)))
-  (let next-turn (+ first-turn 1 (thrown 3 6)))
-  (let one '(tune ,@(each k (count runs) '(,(+ sets-out (* up (lolicore-turned k first-turn next-turn))) ,(nth runs k)))))
-  (let from-there (+ (eval (called (nth one (count one))) here) (eval (nth '(ways -1 1 2) (thrown 3 7)) here)))
-  (let goes (nth '(ways (m 0 1 0 -1) (m 0 -1 -2 -1) (m 0 1 2 1) (m 0 -1 1 0) (m 0 2 1 0) (m 0 -1 -2 -3)) (thrown 6 8)))
-  (let two '(tune ,@(each k (count answers) '(,(+ from-there (eval (nth goes k) here)) ,(nth answers k)))))
-  (if (* (< (furthest one 1 1) 7) (< (furthest two 1 1) 7) (< (furthest one 1 -1) 0) (< (furthest two 1 -1) 0) (< 1 (+ (furthest one 1 1) (furthest one 1 -1))))
-    '(two ,one ,two) (lolicore-opening (+ go 1))))
-; How far such a run is from where it set out, at its `k`th note.
-(op lolicore-turned (k first-turn next-turn) here
-  (if (< k (+ first-turn 1)) (- k 1)
-    (if (< k (+ next-turn 1)) (- (* 2 first-turn) k 1) (+ (- k 1) (* 2 (- first-turn next-turn))))))
+
+(op lolicore-bass-pat () here
+  (pick "X.x.X.x.X.x.X.x."
+        "X..x.X..x.X.x.x."
+        "X.x..x.X.x..x.x."
+        "X-x.X-x.X-x.X-x."
+        "X.x.x.X.x.x.X.x."
+        "X..x..x.X..x..x."
+        (euclid (pick 7 8 9 10) 16 (pick 0 1 2 3))))
+
+(op lolicore-hyper-kit () here
+  '(grid
+    (kick ,(kicks (pick 5 6 7) 'back))
+    (snare ,(snares 'back))
+    (hats ,(pick "xxxxxxxxxxxxxxxx" "X-x-X-x-X-x-X-x-|xxxxxxxxxxxxxxxx" "x-xx-xx-x-xx-xx-" "X-xxX-xxX-xxX-xx"))
+    (open ,(pick "--x---x---x---x-" "------x-------x-" "--x-------x-----"))))
+
+; Rapid bright hook: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
 (op lolicore-theme () here
-  (let a (lolicore-opening 0))
+  (let a (pick '(notes (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 1/2) (4 1/2) (5 1) (6 1) (5 1) (4 2))
+               '(notes (1 1/2) (2 1/2) (3 1) (4 1/2) (5 1/2) (4 1/2) (3 1/2) (4 1) (3 1) (2 2))
+               '(notes (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1) (4 1/2) (3 1/2) (2 1/2) (3 1/2) (4 1) (3 2))
+               '(notes (5 1) (6 1/2) (5 1/2) (4 1/2) (3 1/2) (2 1/2) (3 1/2) (4 1/2) (5 1/2) (4 1) (3 2))
+               '(notes (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1) (4 1) (3 2))))
   (let mid (pick 2 3 5))
-  (let b (pick '(two (tune (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1) (3 1/2) (2 1/2)) (tune (3 1) (4 1) (,mid 2)))
-               '(two (tune (6 1) (5 1/2) (4 1/2) (3 1/2) (2 1/2) (3 1)) (tune (4 1) (5 1) (,mid 2)))
-               '(two (tune (2 1/2) (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1)) (tune (3 1) (2 1) (,mid 2)))
-               '(two (tune (5 1/2) (4 1/2) (3 1) (4 1/2) (5 1/2) (6 1/2) (5 1/2)) (tune (4 1) (3 1) (,mid 2)))))
+  (let b (pick '(notes (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1) (3 1/2) (2 1/2) (3 1) (4 1) (,mid 2))
+               '(notes (6 1) (5 1/2) (4 1/2) (3 1/2) (2 1/2) (3 1) (4 1) (5 1) (,mid 2))
+               '(notes (2 1/2) (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1) (3 1) (2 1) (,mid 2))
+               '(notes (5 1/2) (4 1/2) (3 1) (4 1/2) (5 1/2) (6 1/2) (5 1/2) (4 1) (3 1) (,mid 2))))
   (let end (pick 1 3 5))
-  (let c (pick '(two (tune (5 1/2) (6 1/2) (7 1/2) (8 1/2) (10 2 hard)) (tune (8 1) (7 1) (,end 2)))
-               '(two (tune (6 1) (7 1/2) (8 1/2) (9 2 hard)) (tune (8 1/2) (7 1/2) (6 1) (,end 2)))
-               '(two (tune (5 1/2) (6 1/2) (7 1/2) (9 1/2) (10 2 hard)) (tune (8 1) (6 1) (,end 2)))
-               '(two (tune (4 1/2) (5 1/2) (6 1/2) (7 1/2) (9 2 hard)) (tune (7 1/2) (6 1/2) (5 1) (,end 2)))))
-  (let one (nth a 1))
-  (let lower (moved -1 one))
-  ; (Said, answered, said, and up; or asked twice, and answered otherwise; or two
-  ; quick bars, the second a step down, and two slow ones.)
-  (pick '(seq ,@a ,@b ,@a ,@c) '(seq ,@a ,@b ,@a ,@c)
-        '(seq ,@a ,one ,(nth b 2) ,@a ,@c)
-        '(seq ,one ,lower ,(nth a 2) ,(nth b 2) ,one ,lower ,@c)))
-; ---- Who can play it where ----
-; (From G on up the broken chords are an octave lower: the keys end there.)
-(op lolicore-chords-for (tonic) here
-  (if (+ (is tonic 'g) (is tonic 'a) (is tonic 'bb)) '(low way) 'way))
-; (And what is held, where a viola ends: in A and B flat.)
-(op lolicore-glow (tonic) here (if (+ (is tonic 'a) (is tonic 'bb)) '(low way) 'way))
-; (The tune is an octave up where that is not shrill: this is all bells. No
-; glockenspiel sings it: it has no two octaves but the ones that squeak.)
-(op lolicore-sung (tonic 'what) here
-  (if (+ (is tonic 'a) (is tonic 'bb)) '(free ,what) '(high (free ,what))))
-; ---- What is done, and to what ----
-(op lolicore-how (first k) here (way-of '(ways (roll 4 1 0) (again 1/8) (roll 4 0.85 0) (roll 3 1 0) backwards) first k))
-(op lolicore-varied (k) here
-  (nth '(ways (anew (both (in-bar 2 mirrored) (in-bar 4 fuller)) (both (in-bar 4 (moved 1)) (in-bar 6 mirrored)) (in-bar 3 mirrored))
-              (anew (both (in-bar 4 (moved 1)) (in-bar 6 mirrored)) (in-bar 3 mirrored) (both (in-bar 2 mirrored) (in-bar 4 fuller)))
-              (anew (both (in-bar 3 mirrored) (in-bar 4 fuller)) (both (in-bar 2 mirrored) (in-bar 6 fuller)) (in-bar 4 (moved 1)))) k))
-(op lolicore-journey () here (pick '(then mirrored (moved 1)) '(then (moved 2) (in-bar 4 fuller)) '(then replied (moved 1)) '(then replied (moved -1))))
-; (Never chords there have been; home has its own.)
-(op lolicore-edits-of (turn first cast) here
-  (vau (kind how d n) there
-    (let odd (= (mod d 2) 1))
-    (let new-chords '(rewrite way (anew ,@(each k 3 '(bar-chorded theme ,(+ turn k -1))))))
-    (let home-chords '(rewrite way (bar-chorded theme ,turn)))
-  (if (is kind 'ride) (if (= n 1) '(e (at 5 (rewrite sparkle quicker))) '(e (rewrite theme ,(lolicore-varied (between 1 3))) ,new-chords))
-  (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
-  (if (* (is kind 'switch) (+ (is how 'lands) (is how 'at-once))) '(e (rewrite theme ,(lolicore-varied (between 1 3))) ,new-chords (at 5 (rewrite jumps (anew turned-round fuller emptier))))
-  (if (+ (is how 'lands) (is how 'at-once)) '(e (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(lolicore-how first (* 2 d)))) (at 5 (rewrite jumps (anew fuller turned-round emptier))))
-  (if (is how 'leaves) '(e (rewrite hurried (back-to theme) (anew diminished (both diminished (in-bar 3 mirrored)) (both diminished (in-bar 2 mirrored)) (both diminished (in-bar 5 mirrored)))) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(lolicore-how first (+ 1 (* 2 d)))))) (at 7 (rewrite break (let-in rush 7))))
-  (if (is kind 'bridge) '(e (rewrite theme ,(lolicore-journey)) ,new-chords)
-  (if (is how 'bones) '(e (rewrite theme bare))
-  (if (is how 'against) '(e (rewrite theme (back-to motif)) ,home-chords ,@(if (= cast 1) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 4 3) (rewrite break (stairs-at ,(if odd 4 3) staircase))))
-  (if (is how 'whole) '(e ,@(if (= cast 3) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-  (if (is kind 'close) '(e (rewrite theme let-go))
-    '(e)))))))))))))
-; ---- Who plays what ----
-; (`cast` is who has the tune when it is home, before everybody has it: the bells
-; and somebody against them, the strings, or the keys.)
-(op lolicore-lines-of (cast tonic) here
-  (vau (kind how) there
-    (let now-is '(drums (loop break)))
-    (let sung (lolicore-sung tonic theme))
-    (let jingles '(lead (loop ,sung)))
-    (let quick '(lead (loop ,(lolicore-sung tonic hurried))))
-    (let glitters '(keys (loop sparkle)))
-    (let low-end '(bass (with-stairs break (loop jumps))))
-    (let four '(kick (loop stomps)))
-  (if (is kind 'open) (if (is how 'alone) '(lines ,jingles) (if (is how 'cold) '(lines ,now-is ,jingles ,glitters) '(lines ,jingles ,glitters)))
-  (if (is kind 'ride) '(lines ,now-is ,jingles ,glitters ,low-end)
-  (if (is kind 'build) '(lines (drums climb) ,glitters ,low-end (pad (build 4 (loop ,(lolicore-glow tonic)))))
-  (if (* (is kind 'switch) (+ (is how 'lands) (is how 'at-once))) '(lines (drums (loop easy)) ,low-end ,jingles (pad (loop ,(lolicore-glow tonic))))
-  (if (+ (is how 'lands) (is how 'at-once)) '(lines ,now-is ,low-end ,four ,glitters ,jingles)
-  (if (is how 'leaves) '(lines ,now-is ,low-end ,four ,quick ,glitters)
-  (if (is how 'bones) '(lines (pad (loop ,(lolicore-glow tonic))) ,jingles)
-  (if (is kind 'relief) '(lines (drums (loop air)) ,glitters (pad (loop ,(lolicore-glow tonic))))
-  (if (is kind 'bridge) '(lines ,now-is ,low-end ,jingles ,glitters (pad (loop ,(lolicore-glow tonic))))
-  (if (is how 'against) (nth '(ways (lines (drums (by-turns first-break break)) ,low-end ,four ,jingles (pad (loop (free shadow)))) (lines (drums (by-turns first-break break)) ,low-end ,four ,glitters (pad (loop (free theme)))) (lines (drums (by-turns first-break break)) ,low-end ,four (keys (loop (free theme))) (pad (loop ,(lolicore-glow tonic))))) cast)
-  (if (is how 'whole) (nth '(ways (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,four ,jingles ,glitters) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,four ,jingles ,glitters (pad (loop (free theme)))) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,four ,jingles (keys (loop (free theme))) (pad (loop (free shadow))))) cast)
-  (if (is how 'alone) '(lines (pad (leave 4 (loop ,(lolicore-glow tonic)))) (lead (leave 4 (loop ,sung))))
-    '(lines (drums (leave 4 (scene-stops (loop first-break)))) (lead (leave 4 (loop ,sung))) (keys (leave 4 (loop sparkle))) (bass (leave 4 (loop jumps))))))))))))))))))
-(op lolicore-scene (sung) here '(scene (drums (loop break)) (lead (loop ,sung)) (keys (loop sparkle)) (bass (with-stairs break (loop jumps)))))
-(op lolicore-blitz (sung) here '(blitz (drums (loop break)) (bass (with-stairs break (loop jumps))) (kick (loop stomps)) (lead (loop ,sung)) (keys (loop sparkle))))
-(op lolicore-hush (tonic) here '(hush (drums (loop air)) (keys (loop sparkle)) (pad (loop ,(lolicore-glow tonic)))))
-; ---- An end that is loud ----
-; One song in three does not go away: its fast drop is its last scene, with
-; everybody in it. The jingle runs once round, then its answer and its peak
-; again, and on the last bar's first beat all of them stop dead, at home.
-; (Drawn from the song's own seed: no other song is another for it.)
-(op lolicore-loud () here (= 1 (scene-thrown 3 6980)))
-(op lolicore-stops-dead (tonic) here
-  '(p (rewrite blitz as-written (so 8 close ,(/ (+ 90 (scene-thrown 5 6981)) 100))
-        (given (lead (loop ,(lolicore-sung tonic hurried))) (pad (loop ,(lolicore-glow tonic))))
-        (doing (rewrite hurried (back-to theme) diminished)
-          (at 5 (rewrite hurried turned-round (in-bar 8 (back-to (tune (8 4))))))
-          (breath 3)))
-      blitz))
-; Whether a part goes so.
-(op lolicore-has (parts kind how k) here
-  (if (< (count parts) k) 0 (+ (* (is (nth (nth parts k) 1) kind) (is (nth (nth parts k) 2) how)) (lolicore-has parts kind how (+ k 1)))))
-; ---- The form ----
-(op lolicore-form () here
-  (let opens '(scene open ,(pick 'alone 'cold 'keys) ,(pick 4 9)))
-  (let climbs '(scene build plain 5))
-  (let maybe-climbs (pick '(f) '(f (scene build plain 5))))
-  '(scenes
-    ,@(pick
-      '(f ,opens (scene ride plain ,(pick 9 18)) (scene assault plain 18) (scene relief plain ,(pick 4 9)) ,@maybe-climbs (scene switch plain 18) (scene bridge back ,(pick 9 18)) ,climbs)
-      '(f ,opens ,climbs (scene assault plain ,(pick 9 18)) (scene ride plain 9) (scene switch plain 18) (scene bridge back 9) (scene relief plain ,(pick 4 9)) ,@maybe-climbs)
-      '(f (scene open alone 4) (scene ride plain 9) (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene switch plain 18) (scene ride plain 9) (scene assault plain 9) (scene bridge back 9) ,climbs)
-      '(f ,opens (scene ride plain 9) (scene assault plain 18) (scene bridge back 9) ,@maybe-climbs (scene switch plain 18) (scene ride plain 9) ,@maybe-climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)))
-      '(f ,opens (scene ride plain 9) (scene switch plain ,(pick 9 18)) (scene relief plain ,(pick 4 9)) (scene ride plain 9) (scene bridge back 9) ,climbs (scene assault plain ,(pick 9 18)) ,climbs)
-      '(f ,opens ,climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene ride plain ,(pick 9 18)) (scene switch plain ,(pick 9 18)) (scene bridge back ,(pick 9 18)) (scene relief plain 4)))
-    (scene finale plain ,(pick 18 18 27)) (scene close ,(pick 'tape 'alone) 9)))
-(op a-band (bpm lead-is keys-is) here
+  (let c (pick '(notes (5 1/2) (6 1/2) (7 1/2) (8 1/2) (10 2 hard) (8 1) (7 1) (,end 2))
+               '(notes (6 1) (7 1/2) (8 1/2) (9 2 hard) (8 1/2) (7 1/2) (6 1) (,end 2))
+               '(notes (5 1/2) (6 1/2) (7 1) (8 1/2) (9 1/2) (10 2 hard) (8 1) (,end 2))
+               '(notes (4 1/2) (5 1/2) (6 1/2) (7 1/2) (9 2 hard) (7 1/2) (6 1/2) (5 1) (,end 2))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+; Dragging half as fast under the same hats.
+(op lolicore-drag-pat () here
+  '(grid
+    (kick ,(kicks (pick 2 3) 'half))
+    (snare ,(snares 'half))
+    (hats "x-x-x-x-x-x-x-x-")))
+
+; Feet and hands all over the bar.
+(op lolicore-rush-pat () here
+  '(grid
+    (kick ,(kicks (pick 7 8) 'back))
+    (snare ,(pick "--x-X-x---x-X-xx" "x-x-X-x-x-x-X-x-" "xxxxX---xxxxX---"))
+    (hats "xxxxxxxxxxxxxxxx")))
+
+; Eight bars of a break, not two: an answer to it in the fourth, and in the
+; eighth it turns over. This is the turn.
+(op lolicore-fill () here
+  '(grid (kick ,(pick "X-X-X-X---------" "X-x---X-x---x-x-" "X--X--X-X--X----")) (snare ,(pick "--x---x-xxxxXxXx" "x-x-X-x-X-xxXxxx" "----X---xxxxX-xx"))
+      (tom2 ,(pick "-x-x-x----------" "------x-x-------")) (tom3 ,(pick "---------x-x-x-x" "-------x---x---x")) (hats ,(pick "xxxxxxxx--------" "X---X---X---X---"))))
+; The bass runs between the chord's own notes; it does not hammer one.
+(op lolicore-run () here
+  (pick '(tune (^1 1/2) (^8 1/2) (^1 1/2) (^8 1/2) (^5 1/2) (^8 1/2) (^3 1/2) (^5 1/2))
+        '(tune (^1 1) (^5 1/2) (^8 1/2) (^5 1) (^3 1))
+        '(tune (^1 3/4) (^8 3/4) (^5 1/2) (^1 3/4) (^3 3/4) (^5 1/2))
+        '(tune (^1 1/2) (^1 1/2) (^8 1) (^3 1/2) (^5 1/2) (^8 1) (^8 1/2) (^5 1/2) (^3 1) (^1 1) (^5 1))
+        '(tune (^8 1/2) (^5 1/2) (^3 1/2) (^1 1/2) (^1 1) (^5 1))))
+(op themes () here
+  (let way (progress))
+  (let way2 (progress other))
+  (let bpat (lolicore-bass-pat))
+  (let run (lolicore-run))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase theme ,(lolicore-theme))
+    (phrase other-theme ,(lolicore-theme))
+    (phrase figure ,(lolicore-figure))
+    (phrase tape (reel song-bpm 0.15 (lead theme)))
+    (phrase deep (pulse ,bpat (low (low ,run))))
+    (phrase other-deep (pulse ,bpat (low (low ,run))))
+    (phrase lolicore-beat ,(lolicore-hyper-kit))
+    (phrase lolicore-answer ,(lolicore-hyper-kit))
+    (phrase lolicore-half-beat ,(lolicore-drag-pat))
+    (phrase lolicore-rushing ,(lolicore-rush-pat))
+    (phrase lolicore-far-kit ,(some-air))
+    (phrase lolicore-farther-kit ,(some-air))
+    (phrase lolicore-turn ,(lolicore-fill))
+    (phrase lolicore-groove (reel ,(pick 154 160 166) 0.15 (seq (take 3 lolicore-beat) (take 1 lolicore-answer) (take 3 lolicore-beat) lolicore-turn)))
+    (phrase lolicore-stomp (reel ,(pick 158 164 170) 0.2 (seq (take 3 lolicore-half-beat) (take 1 lolicore-beat) (take 3 lolicore-half-beat) lolicore-turn)))
+    (phrase lolicore-rush (reel ,(pick 158 164 170) 0.2 (seq (take 3 lolicore-rushing) lolicore-turn (take 2 lolicore-rushing) (take 2 lolicore-answer))))
+    (phrase lolicore-air (reel song-bpm 0.4 (seq (take 4 lolicore-far-kit) (take 3 lolicore-farther-kit) (take 1 lolicore-half-beat))))))
+
+(op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -14)))
     (bass ,(hire '808-bass 'picked-bass 'long-808) (level ,(between 3 5)) (room ,(between -22 -16)))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level 2) (room -26))
-    (deck tape-deck (level 0) (room ,(between -14 -8)))
-    (lead ,lead-is (level 4) (pan 0) (room ,(between -12 -8)) (echo ,(between -20 -14)))
-    (keys ,keys-is (level 1) (pan ,(pick -0.3 0.3 -0.25 0.25)) (room -10) (echo -18))
-    (pad ,(hire 'air-pads 'violin 'viola 'pad 'pipe-pad) (level 0) (pan ,(pick 0.18 -0.18)) (room -8))))
-(op whole-song () here
-  (let bpm (a-tempo))
-  (let key-of (a-key))
-  (let tonic (nth key-of 1))
-  (let lead-is (hire 'music-box 'square-lead 'saw-pluck))
-  (let keys-is (if (+ (is tonic 'g) (is tonic 'a) (is tonic 'bb)) (hire 'harpsichord 'epiano 'clean-keys 'grand) (hire 'harpsichord 'epiano 'clean-keys 'vibes 'grand)))
-  (let sung (lolicore-sung tonic theme))
-  (let the-tune (lolicore-theme))
-  (let turn (pick 0 1 2))
-  (let first (pick 0 1 2 3 4))
-  (let cast (between 1 3))
-  (let bar-secs (/ 240 bpm))
-  (let parts (scene-grown (scene-parts (lolicore-form) bar-secs 0) bar-secs))
-  (let dead-stop (lolicore-loud))
-  '(page
-    (use "scene")
-    (use "editor")
-    (use "rewriting")
-    (use "splicing")
-    (phrase way ,(eval '(bar-chorded ,the-tune ,turn 0) here))
-    (phrase motif ,the-tune)
-    (phrase theme motif)
-    ,@(if (= cast 2) '(p) '(p (phrase shadow motif)))
-    ,@(if (+ dead-stop (lolicore-has parts 'assault 'leaves 1) (lolicore-has parts 'switch 'leaves 1)) '(p (phrase hurried theme)) '(p))
-    ; Broken chords, and a bass that jumps from floor to table.
-    (phrase sparkle (arp ,(pick 1 3/2) ,(lolicore-chords-for tonic)))
-    (phrase jumps (pulse ,(pick "X-x-X-x-X-x-X-x-" "X--xX-x-X--xX-x-" "X-x-X--xX-x-X--x" "X-xxX-x-X-xxX-x-") (low (low (low (tune ,@(pick '(j (^1 1/2) (^8 1/2) (^1 1/2) (^8 1/2) (^5 1/2) (^8 1/2) (^1 1/2) (^8 1/2)) '(j (^1 1/2) (^8 1/2) (^5 1/2) (^8 1/2) (^1 1/2) (^8 1/2) (^3 1/2) (^8 1/2)) '(j (^1 1) (^8 1) (^1 1) (^5 1/2) (^8 1/2)))))))))
-    (phrase stomps (pulse "X---X---X---X---" (low (low (roots way)))))
-    (phrase beat
-      (grid (kick ,(join "X-" (pick "x-" "-x") "-" (pick "x--" "-x-" "--x") (pick "x-x-" "--x-" "x--x") (pick "--x-" "-x-x" "----") "|" "X-" (pick "--" "x-") "-" (pick "-x-" "x-x") (pick "x-x-" "-xx-") (pick "--x-" "----")))
-        (snare "----X-------X---") (hats ,(pick "xxxxxxxxxxxxxxxx" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-x-x-"))
-        (open ,(pick "--x---x---x---x-" "------x-------x-" "--x-------x-----"))))
-    (phrase first-break (spliced (reel ,(pick 154 160 166) 0.15 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--xx-xxXxXx" "----X-x-X-xxXxxx" "--x-X-xxx-x-Xxxx") beat)))))))
-    (phrase break first-break)
-    ; (A drop is half as fast, or has a rush of hands in it.)
-    ,@(if (scene-any parts 'switch) '(p (phrase easy (reel ,(pick 150 156 162) 0.2 (drums (seq (take 3 (loop (turned-over "--------X-------" beat))) (take 1 (turned-over ,(pick "--------X-x-X-xx" "--------X---xxxx" "----x---X-x-X-x-") beat))))))) '(p))
-    ,@(if (+ (lolicore-has parts 'assault 'leaves 1) (lolicore-has parts 'switch 'leaves 1)) '(p (phrase rush (reel ,(pick 158 164 170) 0.2 (drums (rushing beat))))) '(p))
-    ,@(if (scene-any parts 'relief) '(p (phrase air (reel ,bpm 0.4 (airy beat)))) '(p))
-    ,@(if (scene-any parts 'build) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
-    ; The scenes of this song.
-    (phrase scene (section 8 quiet 0.52 (over way) ,@(lolicore-scene sung)))
-    (phrase blitz (section 8 full 0.8 (over way) ,@(lolicore-blitz sung)))
-    ,@(if (scene-any parts 'relief) '(p (phrase hush (section 8 still 0.33 (over way) ,@(lolicore-hush tonic)))) '(p))
-    (song ,(a-name)
-      (style ,dialect) (bpm ,bpm) ,key-of (swing ,(between 50 57)) (seed ,(between 1 9999))
-      (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
-      (meter 1) ,(a-world) ,(a-band bpm lead-is keys-is)
-      ,@(scene-parts-said (if dead-stop '(scenes ,@(each k (- (count parts) 1) (nth parts k))) parts) (vau (one) there (if (scene-hot one) (lolicore-blitz sung) (if (is (nth one 1) 'relief) (lolicore-hush tonic) (lolicore-scene sung)))) (lolicore-lines-of cast tonic) (lolicore-edits-of turn first cast))
-      ,@(if dead-stop (lolicore-stops-dead tonic) '(p)))))
+    (deck tape-deck (level 3) (room ,(between -14 -8)) (echo -16))
+    (lead ,(hire 'glockenspiel 'music-box 'square-lead 'saw-pluck) (level 4)
+      (pan 0) (room ,(between -12 -8)) (echo ,(between -18 -12)))
+    (keys ,(hire 'harpsichord 'epiano 'clean-keys 'vibes 'grand) (level 3)
+      (pan ,(pick -0.3 0.3 -0.25 0.25)) (room -10) (echo -16))
+    (pad ,(hire 'air-pads 'violin 'viola 'pad 'pipe-pad) (level 1)
+      (pan ,(pick 0.35 -0.35)) (room -8) (echo -14))))
+
+; The bass hears what is done to the drums' tape, and answers each kind of cut.
+(op lolicore-sub () here '(sub-under drums (loop deep)))
+
+; Three hard jobs, three ways of drumming: a switch is another drummer, half
+; as fast; an assault a rush; the finale the first break home. In the air
+; after a drop there is hardly a drum.
+; The finale goes on from there: eight bars of the break home, half as fast
+; for four and home again, and then the rush, as whoever doubles the tune
+; comes in.
+(op kit (kind how) here
+  (if (is kind 'finale) '(loop (seq (take 8 lolicore-groove) (take 4 lolicore-stomp) (take 4 lolicore-groove) (take 8 lolicore-rush)))
+  (if (is kind 'open) (if (is how 'alone) 0 '(dark 0.6 (loop lolicore-groove)))
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
+  (if (is kind 'switch) '(loop lolicore-stomp)
+  (if (is kind 'assault) '(loop lolicore-rush)
+  (if (is kind 'relief) '(loop lolicore-air)
+  (if (is kind 'bridge) '(loop lolicore-groove)
+    '(loop lolicore-groove)))))))))
+
+; The song's own broken chord, a bar of it, under the hook and never over it:
+; which way it turns, and where in the bar it leaves room.
+(op lolicore-figure () here
+  (nth '(ways
+        (tune (^1 1/4) (^5 1/4) (^3 1/4) (^5 1/4) (^1 1/4) (^5 1/4) (^3 1/4) (^5 1/4) (^1 1/4) (^5 1/4) (^3 1/4) (^5 1/4) (^8 1/4) (^5 1/4) (^3 1/4) (^5 1/4))
+        (tune (^8 1/2) (^5 1/4) (^3 1/4) (^1 1/2) (- 1/2) (^8 1/2) (^5 1/4) (^3 1/4) (^1 1/2) (- 1/2))
+        (tune (^3 3/4) (^1 3/4) (^5 1/2) (^3 3/4) (^8 3/4) (^5 1/2))
+        (tune (- 1/2) (^3+^5 1/2 short) (- 1/2) (^3+^5 1/2 short) (- 1/2) (^3+^5 1/2 short) (- 1/4) (^5+^8 1/4 short) (^3+^5 1/2 short))
+        (tune (^5 1/2) (^8 1/4) (^5 1/4) (^3 1/2) (^5 1/2) (^1 1/2) (^3 1/2) (^5 1))
+        (tune (^1 1/4) (^1 1/4) (^8 1/2) (^1 1/4) (^1 1/4) (^5 1/2) (^1 1/4) (^1 1/4) (^3 1/2) (^5 1/2) (- 1/2))
+        (tune (^8 1) (- 1/4) (^5 1/4) (^3 1/2) (^5 1) (- 1/4) (^3 1/4) (^1 1/2))) (scene-thrown 7 9301)))
+(op lolicore-arp () here
+  (pick '(loop figure) '(loop (seq (take 3 (loop figure)) (take 1 (mirror figure)))) '(loop figure)))
+
+(op plays (kind how) here
+  (if (is kind 'open)
+    (if (is how 'alone)
+      '(lines (lead (far (loop (high ,(if (is how 'again) '(answered theme) 'theme))))))
+      '(lines (lead (loud -4 (loop (high theme)))) (keys (far ,(lolicore-arp)))))
+  (if (is kind 'ride)
+    '(lines (bass (loop deep)) (lead (loop (developed 8 theme))) (keys ,(lolicore-arp)))
+  (if (is kind 'build)
+    '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(lolicore-arp)) (pad (moving 0.6 (loop (high way)))))
+  (if (is kind 'switch)
+    '(lines (bass (sub-under drums (loop (roots (low (low way)))))) (lead (loop theme)) (keys (band-under drums ,(lolicore-arp))))
+  (if (is kind 'assault)
+    '(lines (bass ,(lolicore-sub)) (kick (kick-under drums four (low (low (roots way))))) (lead (band-under drums (loop (double-time (high theme))))))
+  (if (is kind 'relief)
+    '(lines (lead (far (loop (high theme)))) (keys (far (loop (half-time figure)))))
+  (if (is kind 'bridge)
+    '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(lolicore-arp)) (pad (loop way)))
+  (if (is kind 'finale)
+    '(lines (kick (kick-under drums layer (low (low (roots way))))) (bass ,(lolicore-sub)) (lead (loop theme)) (keys ,(lolicore-arp)) (pad (after 8 (loop (canon 1/2 12 (high theme))))))
+    (if (is how 'alone)
+      '(lines (lead (loop (high theme))))
+      ; (A song cut off is in the last bar of its tune when it is.)
+      '(lines (lead ,(if (is how 'cut) '(seq (skip 1 (high theme)) (rest 4)) '(loop (high theme)))) (keys ,(lolicore-arp)))))))))))))
+
+(op lolicore-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
+; (Never a flight of stairs in a drop: the song's own hand is at work in that bar.)
+(op cut (kind) here
+  (if (is kind 'build) (lolicore-cut-of 11 '(ways (roll 8 0.85 0) (again 1/16) (stutter 8) (roll 6 0.82 0)))
+  (if (is kind 'assault) (lolicore-cut-of 23 '(ways (roll 8 0.85 0) (stutter 8) staircase (again 1/16)))
+  (if (is kind 'switch) (lolicore-cut-of 37 '(ways cycle (again 1/16) (stutter 4) (roll 6 0.82 0)))
+    (lolicore-cut-of 53 '(ways (roll 6 0.85 0) cycle backwards (again 1/16)))))))
+
+; Compositional form: the hook first, straight in.
+; Soon a first drop, and air right after it; then the other kind of drop,
+; one way or another, a bridge, and the break home.
+; A tune is eight bars, and so many seconds are eight of them at this pace,
+; or twice as many: it is not broken off where a scene ends. The finale has
+; the time for it three times over.
+(op lolicore-way-in () here
+  (pick '(part (scene ride plain 18.4))
+        '(part (scene ride plain 18.4) (scene build plain ,(between 6 8)))
+        '(part (scene ride plain 9.2) (scene build plain ,(between 6 8)))))
+
+(op form () here
+  (let first (pick 'switch 'assault))
+  (let second (if (is first 'switch) 'assault 'switch))
+  (let back-up (pick '(part (scene ride plain 18.4) (scene build plain ,(between 6 8)))
+                     '(part (scene ride plain 18.4))
+                     '(part (scene ride plain 18.4) (scene build plain ,(between 6 8)))))
+  (let last-way (pick '(part (scene build plain ,(between 6 8)))
+                      '(part (scene ,(pick 'switch 'assault) plain 18.4))
+                      '(part (scene relief again 9.2) (scene build plain ,(between 6 8)))
+                      '(part)))
+  '(scenes
+    (scene open ,(pick 'alone 'cold 'cold) 9.2)
+    ,@(lolicore-way-in)
+    (scene ,first plain 18.4)
+    (scene relief plain 9.2)
+    ,@back-up
+    (scene ,second plain 18.4)
+    (scene bridge ,(pick 'back 'back 'gone)  18.4)
+    ,@last-way
+    (scene finale plain 27.4)
+    (scene close ,(pick 'cut 'alone 'tape) 9.2)))

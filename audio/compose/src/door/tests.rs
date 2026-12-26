@@ -111,16 +111,6 @@ fn a_kit_names_its_drums() {
     assert!(Voice::Keys("harpsichord").drums().is_empty());
 }
 
-/// A game's hit on any chair is heard: what each strikes is an instrument
-/// there is, by its name today.
-#[test]
-fn every_chair_has_an_instrument_to_strike() {
-    for genre in GENRES {
-        let voices = genre.players.map(|p| p.strikes);
-        assert!(hits::all_strike(&voices), "{}", genre.name);
-    }
-}
-
 #[test]
 fn every_genre_sounds_in_bounds() {
     for genre in GENRES {

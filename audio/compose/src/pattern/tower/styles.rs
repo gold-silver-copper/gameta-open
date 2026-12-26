@@ -10,7 +10,7 @@ use crate::pattern::draw::Draw;
 use synth::instruments::node::Drum;
 use synth::instruments::{
     Kind, Played,
-    node::{band, blown, guitar, kit, pad, struck, sung, tines, wobble},
+    node::{band, blown, guitar, kit, pad, struck, sung, wobble},
 };
 
 pub struct GenreStyles {
@@ -58,11 +58,11 @@ const TRAP_STYLES: &[StyleLens] = &[
         scales: Some(&[Aeolian]),
         palette: Some(Palette {
             lead: &[
-                Tines(&tines::EPIANO),
+                Bars(&struck::EPIANO),
                 Bars(&struck::VIBES),
                 Wood(blown::FLUTE),
             ],
-            chords: &[Tines(&tines::EPIANO)],
+            chords: &[Bars(&struck::EPIANO)],
             colour: &[Bars(&struck::MUSIC_BOX)],
             pad: &[Cloud(&pad::AIR_PADS)],
             ..TRAP.band.palette

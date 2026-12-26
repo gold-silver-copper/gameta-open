@@ -4,7 +4,7 @@
 //! ([`synth::instruments::words`]): here they are said, and put on a line.
 
 use super::eval::{Eval, Here, R, Value, refused};
-use super::music::{Event, Pull, What};
+use super::music::{Event, Mark, Pull, What};
 use super::play::{Instrument, Player};
 use super::read::{Form, Node};
 use crate::pattern::form::Line;
@@ -37,7 +37,6 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             }
             Sound::Lute(_) => of::<node::Lutes>(),
             Sound::Bars(_) => of::<node::Bars>(),
-            Sound::Tines(_) => of::<node::Tines>(),
             Sound::Bowed(_) => of::<node::Strings>(),
             Sound::Choir(_) => of::<node::Choirs>(),
             Sound::Tone(_) => of::<node::Band>(),
@@ -165,7 +164,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             break;
         };
         ev.making(call, 1)?;
-        let end = at.plus(long).map_err(|e| refused(call, e))?.min(m.len.0);
+        let end = at.plus(long).map_err(|e| refused(call, e))?;
         let what = match to {
             to if word == "mouth" => What::Sway {
                 period: Q::ZERO,
@@ -177,16 +176,19 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 note: false,
             },
         };
-        m.events.push(Event {
+        // (The last goes as far as there is music for it.)
+        let whole = Event {
             at,
-            len: end.minus(at).map_err(|e| refused(call, e))?,
+            len: long,
             part: None,
             what,
             by: n.at.clone(),
             light: ev.light(n, here),
             line: None,
             pull: Pull::Free,
-        });
+        };
+        let heard = whole.within(at, m.len.0).map_err(|e| refused(call, e))?;
+        m.events.extend(heard);
         at = end;
     }
     super::prims::music(m)
@@ -194,27 +196,44 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// `(5 1 (vibrato 2))`: a note's own, while it lasts; none if `mark` is no such
 /// thing.
-pub fn mark(ev: &mut Eval, mark: &Node, at: Q, len: Q, here: &Here) -> R<Option<Event>> {
+pub fn mark(ev: &mut Eval, mark: &Node, long: Q, here: &Here) -> R<Option<Mark>> {
     let Some([word, how]) = mark.list() else {
         return Ok(None);
     };
     let Some(word) = word.word() else {
         return Ok(None);
     };
-    Ok(Some(Event {
-        at,
-        len,
-        part: None,
-        what: What::Turn {
-            word: word.into(),
-            to: Some(place(ev, how, here)?),
-            note: true,
-        },
+    let (from, to) = place(ev, how, here)?;
+    Ok(Some(Mark {
+        word: word.into(),
+        from,
+        to,
+        long,
+        into: Q::ZERO,
         by: mark.at.clone(),
-        light: ev.light(mark, here),
-        line: None,
-        pull: Pull::Free,
     }))
+}
+
+/// What a note says of itself, as turned for as long as it lasts.
+pub fn own(e: &Event) -> Vec<Event> {
+    let What::Note {
+        marks: Some(marks), ..
+    } = &e.what
+    else {
+        return Vec::new();
+    };
+    (marks.iter())
+        .map(|m| Event {
+            what: What::Turn {
+                word: m.word.clone(),
+                to: Some((m.at(Q::ZERO), m.at(e.len))),
+                note: true,
+            },
+            by: m.by.clone(),
+            light: None,
+            ..e.clone()
+        })
+        .collect()
 }
 
 /// `(cello (bow-force 1.4))`: a player's, for the whole song; none if there is no
@@ -257,11 +276,12 @@ impl While {
 
 /// All that a player turns in a song, each on its line: the note's own before
 /// the gesture's, that before the player's setting, and else as it is by
-/// itself. (Nothing said: nothing.)
-pub fn lines(p: &Player, events: &[Event]) -> Result<Vec<Turned>, Refused> {
+/// itself. (Nothing said: nothing.) `own` is what the notes of this part say of
+/// themselves: of the player's others it knows nothing.
+pub fn lines(p: &Player, events: &[Event], own: &[Event]) -> Result<Vec<Turned>, Refused> {
     let knobs = knobs(p.instrument);
     let mut said: Vec<(&'static PortSpec, Vec<While>)> = Vec::new();
-    for e in events {
+    for e in events.iter().chain(own) {
         let What::Turn { word, to, note } = &e.what else {
             continue;
         };
@@ -327,11 +347,30 @@ fn drawn(all: &[While], own: f32, least: f32) -> Result<Line, Refused> {
     let mut cuts: BTreeSet<Q> = all.iter().flat_map(|w| [w.at, w.end]).collect();
     cuts.insert(Q::ZERO);
     let cuts: Vec<Q> = cuts.into_iter().filter(|q| *q >= Q::ZERO).collect();
-    // (Of several at once the note's; of those the one begun last.)
-    let on = |t: Q| {
-        let on = all.iter().filter(|w| w.at <= t && t < w.end);
-        on.max_by_key(|w| (w.note, w.at))
-    };
+    // Who is on from each cut: of several at once the note's; of those the one
+    // begun last. (Once along the song, with those that are on: there can be
+    // tens of thousands.)
+    let mut begin: Vec<usize> = (0..all.len()).collect();
+    begin.sort_by_key(|i| all.get(*i).map(|w| w.at));
+    let mut begin = begin.into_iter().peekable();
+    let mut now: BTreeSet<(bool, Q, usize)> = BTreeSet::new();
+    let mut ends: BTreeSet<(Q, usize)> = BTreeSet::new();
+    let mut on: Vec<Option<While>> = Vec::with_capacity(cuts.len());
+    for t in &cuts {
+        while let Some(i) = begin.next_if(|i| all.get(*i).is_some_and(|w| w.at <= *t)) {
+            if let Some(w) = all.get(i).filter(|w| w.end > *t) {
+                now.insert((w.note, w.at, i));
+                ends.insert((w.end, i));
+            }
+        }
+        while let Some((end, i)) = ends.first().copied().filter(|e| e.0 <= *t) {
+            ends.remove(&(end, i));
+            if let Some(w) = all.get(i) {
+                now.remove(&(w.note, w.at, i));
+            }
+        }
+        on.push(now.last().and_then(|n| all.get(n.2)).copied());
+    }
     let mut line = Line::new();
     let mut go = |t: Q, v: f32| -> Result<(), Refused> {
         match line.points().last().copied() {
@@ -343,7 +382,7 @@ fn drawn(all: &[While], own: f32, least: f32) -> Result<Line, Refused> {
     let ends = |k: usize| -> (f32, f32, Q) {
         let from = cuts.get(k).copied().unwrap_or(Q::ZERO);
         let to = cuts.get(k + 1).copied().unwrap_or(from);
-        match on(from) {
+        match on.get(k).copied().flatten() {
             Some(w) => (w.value(from), w.value(to), to),
             None => (own, own, to),
         }

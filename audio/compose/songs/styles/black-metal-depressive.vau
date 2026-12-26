@@ -1,228 +1,167 @@
-; Depressive: slow, and it only ever sinks. The tune is a lament of eight
-; bars that falls, and falls again from not so high. Each time it is said it
-; stands a step lower and a little more of it has been forgotten: a bar that
-; sighed is one long note, and at last two bars are; then all of it is
-; remembered at once, an octave under where it began.
-;   What it forgets next is a rule on the page, `loss`, that moves on through
-; the bars; the picking hand's string, `wrist`, grows thin and full with it;
-; a clean guitar goes over each chord in one figure, begun elsewhere each time.
-(use "tremolo")
-; ---- The lament ----
-; A bar that stands on `x` and sighs. (In three only its first three beats
-; are heard: what sighs, sighs before that.)
-(op a-sigh (kind x meter) here
-  (if (= kind 1) (if (< meter 1) '(tune (,x 3/2) (,(- x 1) 5/2)) '(tune (,x 3) (,(- x 1) 1)))
-  (if (= kind 2) '(tune (,x 2) (,(- x 1) 2))
-  (if (= kind 3) (turning-bar x (+ x 1) meter)
-  (if (= kind 4) '(tune (,x ,(if (< meter 1) 2 3)) (,(- x 1) 1/2) (,(- x 2) ,(if (< meter 1) 3/2 1/2)))
-    (if (< meter 1) '(tune (,x 5/2) (,(- x 1) 3/2)) '(tune (,x 5/2) (,(- x 1) 1/2) (,(- x 2) 1))))))))
-; It falls, sighing in two ways or three; its second and third bars are where
-; it falls from again, and that time it gets to the bottom.
-(op a-lament (meter) here
-  (let path (pick '(p 8 6 4 2 3) '(p 8 6 4 6 3) '(p 8 5 3 5 5) '(p 7 5 3 5 3) '(p 9 7 5 3 3) '(p 9 7 5 2 3) '(p 8 6 3 5 5) '(p 8 5 2 4 3)
-                  '(p 9 6 4 2 3) '(p 7 4 2 5 3) '(p 8 6 4 1 5) '(p 9 7 4 6 5) '(p 8 5 3 1 3) '(p 9 6 3 5 3) '(p 7 5 2 4 3) '(p 9 5 3 6 5)))
-  ; (Where it falls from is the song's own; where it ends is home.)
-  (let higher (pick 0 0 1 -1))
-  (let at-bar (vau (k) there (+ (eval (nth path k) here) (if (< k 5) higher 0))))
-  (let kinds (four-kinds (pick '(k 1 3 2) '(k 2 4 1) '(k 3 1 5) '(k 4 2 3) '(k 5 1 3) '(k 2 5 3) '(k 1 5 4))))
-  (let bar-of (vau (k x) there (a-sigh (eval (nth kinds k) here) x meter)))
-  (let second (bar-of 2 (at-bar 2)))
-  (let third (bar-of 3 (at-bar 3)))
-  '(seq ,(bar-of 1 (at-bar 1)) ,second ,third ,(bar-of 4 (at-bar 4))
-        ,second ,third ,(bar-of 4 (at-bar 5)) (tune (1 4))))
-; ---- Forgetting ----
-; A bar with only the note it stands on; and every other bar gone, the one
-; before it held.
-(op one-note (m) here '(tune (,(called (nth m 1)) 4)))
-(op hollowed (m) here
-  (let m (source m here))
-  (item-by-item (vau (b k all) there (one-note (nth m (if (= (mod k 2) 0) (- k 1) k)))) m))
-; The rule, the next time: the bars after those.
-(op further (m) here
-  (item-by-item (vau (e k all) there '(in-bar ,(+ 1 (mod (eval (nth e 1) here) 7)) ,(nth e 2))) m))
-; The same hand begun on another string: the notes move on, their lengths stay.
-(op restrung (m) here
-  (let m (source m here))
-  (item-by-item (vau (n k all) there '(,(called (nth m (+ k 1))) ,@n)) m))
-; An octave down, whatever it is that is played so.
-(op an-octave-down (m) here '(low ,m))
-; ---- The clean guitar ----
-; A bar over the notes of whatever chord it is.
-(op some-fingers () here
-  (pick '(tune (^1 1/2) (^5 1/2) (^8 3/2) (^3 3/2)) '(tune (^8 3/2) (^5 1/2) (^3 1/2) (^1 3/2)) '(tune (^1 1/2) (^3 1/2) (^5 1/2) (^8 1/2) (^5 1/2) (^3 3/2))
-        '(tune (^5 1/2) (^3 1/2) (^1 3/2) (^8 3/2)) '(tune (^1 1/2) (^8 1/2) (^5 1/2) (^3 1/2) (^5 2)) '(tune (^1 3/2) (^5 1/2) (^3 1/2) (^8 3/2))
-        '(tune (^8 1/2) (^5 1/2) (^3 1/2) (^1 1/2) (^3 1/2) (^5 3/2)) '(tune (^3 1/2) (^5 1/2) (^1 1/2) (^5 1/2) (^8 2))))
-; ---- A song ----
-(op a-tempo () here (between 74 100))
+; Depressive: slow, and it only ever sinks. Each scene stands a step of
+; the mode lower than the one before, seven of them, and the last is home
+; an octave down; the last burst of grief is the deepest. Between
+; them a clean guitar picks the chords alone and the howl answers it.
+; Long chords, two to four of them; a line that falls for eight bars.
+(op a-tempo () here (between 72 100))
 (op a-meter () here (pick 1 1 1 3/4))
 (op a-key () here '(key ,(pick 'e 'd 'c# 'a 'b 'f#) ,(pick 'minor 'minor 'phrygian 'harmonic)))
 (op a-room () here '(s (hall ,(pick 3.5 4.5 5.5 6.5) 1.8) (press ,(pick 3 3.5) ,(pick 0.15 0.3))))
-(op a-band (howler) here
+; Another degree than `d`, not home.
+(op dsbm-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
+(op dsbm-chords () here
+  (let a (pick 6 4 7 3 6))
+  (let b (dsbm-not a))
+  (let c (dsbm-not b))
+  (let sad (pick 'seven 'minor 'seven))
+  (pick '(c (1 4) (,a 4 ,sad))
+        '(c (1 2) (,a 2 ,sad) (1 2) (,b 2))
+        '(c (1 3) (,a 1) (,b 3) (,c 1))
+        '(c (1 2) (,a 2) (,b 2 ,sad) (,c 2))
+        '(c (1 4) (,a 2) (,b 2))))
+; One bar of a line that stands on `p`: every note begins inside three
+; beats of four, so a bar of three loses none.
+(op dsbm-sigh (kind p) here
+  (if (= kind 1) '(n (,p 3) (,(- p 1) 1))
+  (if (= kind 2) '(n (,p 2) (,(- p 1) 2))
+  (if (= kind 3) '(n (,(- p 1) 1) (,p 1) (,(- p 1) 2))
+  (if (= kind 4) '(n (,p 2) (,(- p 2) 1) (,(- p 1) 1))
+  (if (= kind 5) '(n (,p 1) (,(- p 1) 1) (,(- p 2) 2))
+    '(n (,p 4))))))))
+(op dsbm-down (path from one two k) here
+  (if (< 7 k) '(n)
+    '(n ,@(dsbm-sigh (if (= (mod k 2) 1) one two) (+ from (eval (nth path k) here)))
+        ,@(dsbm-down path from one two (+ k 1)))))
+; It falls for eight bars, two kinds of sigh in turn; then it falls again,
+; from not so high, and further.
+(op dsbm-line (top) here
+  (let one (between 1 5))
+  (let two (between 1 6))
+  (let path (pick '(p 0 -1 -2 -3 -4 -5 -6) '(p 0 -1 -2 -4 -1 -2 -4) '(p 0 -2 -1 -3 -2 -4 -5) '(p 0 -1 -3 -4 -2 -3 -5) '(p 0 -2 -3 -5 -2 -4 -5)))
+  '(tune ,@(dsbm-down path top one two 1) (,(- top 5) 4)
+         ,@(dsbm-sigh one (- top 1)) ,@(dsbm-down path top one two 2) (,(- top 7) 4)))
+; The clean guitar: a bar of picking over the chord's own notes, and three
+; such bars to a song, the first between the others.
+(op dsbm-fingers () here
+  (pick '(n (^1 0.5) (^5 0.5) (^8 1) (^5 0.5) (^3 1.5))
+        '(n (^8 1) ^5 (^3 0.5) (^1 1.5))
+        '(n ^1 (^3 0.5) (^5 0.5) (^3 2))
+        '(n (^1 0.5) (^3 0.5) (^5 0.5) (^8 0.5) (^5 0.5) (^3 1.5))
+        '(n (^1 1.5) (^8 0.5) (^5 2))
+        '(n (^5 0.5) (^3 0.5) ^1 (^5 0.5) (^8 1.5))
+        '(n (^1+^5 1) (^8 0.5) (^3 0.5) (^5 2))
+        '(n (^1+^5+^8 4))))
+(op dsbm-picking (first) here '(n ,@first ,@(dsbm-fingers) ,@first ,@(dsbm-fingers)))
+; What the bass strikes of its chord, two bars of it.
+(op dsbm-strokes () here
+  (join (pick "X-------x-x-----" "X---------------" "X-----x---x-----" "X---x---x---x---" "X-----------x---" "x-x-x-x-x-x-x-x-")
+        (pick "X-------x-------" "X-----x-----x---" "X---x---x-x-x---" "X-----------x-x-" "X-------x---x---" "X---x-----x-----")))
+(op themes (home) here
+  '(phrases
+    (phrase way ,(stage-loop (dsbm-chords)))
+    (phrase other-way ,(stage-loop (dsbm-chords)))
+    (phrase theme ,(dsbm-line (pick 7 8 9)))
+    (phrase other-theme ,(dsbm-line (pick 6 7 10)))
+    ; The tune itself, picked as fast as a wrist goes, and the chords so.
+    (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
+    (phrase other-sung (pulse "xxxxxxxxxxxxxxxx" other-theme))
+    (phrase tremolo (pulse ,(picked) (low way)))
+    (phrase other-tremolo (pulse ,(picked) (low other-way)))
+    (phrase low-wall (pulse ,(picked) (low (low (tune (^1+^5+^8 4))))))
+    (phrase low-end ,(bass-floor home '(low (low (tune (^1 4) ,@(pick '(n (^1 4)) '(n (^1 3) ^3) '(n (^1 2) (^3 2)) '(n (^1 4) (^1 4) (^3 4))))))))
+    (phrase picking (tune ,@(dsbm-picking (dsbm-fingers))))
+    (phrase dsbm-blast
+      (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx" "x-x-x-x-x-xxx-x-" "x-xxx-xxx-xxx-xx" "xx-xxx-xxx-xxx-x" "x-x-xxx-x-x-xxx-" "x---x-x-x---x-x-"))
+            (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-" "-x-x-x-x-x-x-xx-"))
+            (,(pick 'ride 'crash 'china) ,(pick "X---x---X---x---" "X-------x-------" "x-x-x-x-x-x-x-x-"))))
+    ; Both feet rolling under a snare that is half as fast.
+    (phrase dsbm-roll
+      (grid (kick ,(pick "xxxxxxxxxxxxxxxx" "x-xxx-xxx-xxx-xx")) (snare "--------X-------") (,(pick 'crash 'ride) "X---x---X---x---")))
+    (phrase dsbm-drag
+      (grid (kick ,(pick "X-------x-------" "X---------x-----" "X-------------x-|X-------x-------"))
+            (snare ,(pick "--------X-------" "--------X-------|--------X-----x-"))
+            (,(pick 'ride 'hats 'ride) ,(pick "x---x---x---x---" "x-x-x-x-x-x-x-x-" "X-------x-------"))))
+    (phrase dsbm-turn
+      (grid (kick ,(pick "X-------x---x---" "X-----x---x-----")) (snare ,(pick "--------x-x-xxxx" "----x---x---x-xx")) (tom2 ,(pick "--x---x---------" "------x-------x-")) (tom3 ,(pick "----x-------x---" "---x------x---xx"))))))
+(op a-band () here
   (let wide (pick 0.3 0.45 0.6))
   '(players
     (drums ,(pick 'kit 'tight-kit) (level ,(between 4 6)) ,(some-skins) (feet 2) (room ,(between -12 -6)))
     (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 2 4)) (room ,(between -12 -8)))
     ,@(at-both-hands (hire 'scooped 'sludge 'thall 'guitar) (hire 'scooped 'sludge 'thall 'guitar) (between -5 -2) wide -14)
     (bass bassgtr (level ,(between 3 5)) (room ,(between -18 -12)))
-    (bow ,howler (level ,(between 2 4)) (room ,(between -8 -2)) (echo ,(between -20 -12)))
+    (bow ,(hire 'lead-guitar 'cello 'viola 'picked-lead) (level ,(between 2 4)) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (upper ,(hire 'clean 'clean-keys 'grand 'clean) (level ,(between -2 1)) (pan ,(pick 0 0.05 -0.05)) (room ,(between -6 -2)))
-    ,(a-pad (hire 'dark-pads 'pipe-pad 'darkpad 'air-pads) (between -7 -4))))
-(op whole-song () here
-  (let meter (a-meter))
-  (let key-line (a-key))
-  (let sour (sour-in key-line))
-  (let tonic-is (nth key-line 1))
-  (let howler (hire 'lead-guitar 'cello 'viola 'picked-lead))
-  ; (In the highest keys all of it is an octave down: nothing here is shrill.)
-  (let too-high (+ (is tonic-is 'a) (is tonic-is 'b)))
-  (let howl-says (if too-high '(low (free theme)) (in-their-reach howler tonic-is '(free theme))))
-  (let figure '(low fingers))
-  (let the-tune (a-lament meter))
-  (let turn (between 1 6))
-  (let at-first (first-chords the-tune turn sour))
-  (let refit '(rewrite way (carried theme ,turn ,sour)))
-  (let falling '(rewrite theme loss (moved-by -1)))
-  (let sinking '(l ,falling ,refit))
-  (let sinking-on '(l (rewrite loss further) ,falling ,refit))
-  (let bowed '(bow (loop ,howl-says)))
-  (let cymbal (pick 'ride 'hats 'ride))
-  (let struck-by (vau (feet hands) there '(rewrite beat (played-by kick ,feet) (played-by snare ,hands))))
-  ; One song in three has nobody who only holds.
-  (let padded (pick '(l (held (loop (low way)))) '(l) '(l (held (loop (low way))))))
-  ; The storm before the end, when the band has forgotten too: the hand picks no
-  ; more than eighths, nobody is at either side; the drummer has lost his
-  ; cymbal, and half way through it his snare.
-  (let faded '(l (rewrite wrist in-eighths) (rewrite beat (forgets ,cymbal) (played-by kick stepping) (played-by snare halving))
-    (rewrite grief (cooler 0.06) (joined-by (drums (loop beat))) (joined-by ,bowed) (joined-by (at 5 (rewrite beat (forgets snare) (played-by kick heavy)))))))
-  (let fingered '(rewrite fingers restrung))
-  (let bed (pick '(l) padded '(l (upper (loop ,figure)))))
-  ; Which of six ways it goes; and what is said shorter in it, and what longer.
-  (let k (pick 1 2 3 4 5 6))
-  (let lament-cut (pick '(l) '(l (rewrite lament shorter))))
-  (let hollow-cut (if (= k 3) '(l) (pick '(l) '(l (rewrite hollow shorter)))))
-  (let hollow-short (count hollow-cut))
-  (let returns (if (+ (= k 2) (= k 5)) (pick '(l) '(l longer (joined-by (at 9 (rewrite line (back-to theme) (beneath way)))))) '(l)))
-  (let opens (if (* (< meter 1) (- 1 (= k 3))) (pick 4 8) 4))
-  ; (What is forgotten next is past the fourth bar: not in a short one, the last.)
-  (let sinking-last (if hollow-short sinking sinking-on))
-  (let quietly '(l ,(struck-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars) ,@(if (count lament-cut) '(l shorter) '(l)))))
-  ; (Its chords may stop short of home: they get there as it leaves.)
-  (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
-  '(page
-    ; depressive: a lament that is forgotten, note by note
-    (use "black-metal-depressive")
-    (phrase motif ,the-tune)
-    (phrase theme motif)
-    (phrase way ,at-first)
-    (phrase line motif)
-    (phrase loss (then (in-bar ,(pick 2 3 4) one-note) (in-bar ,(pick 5 6 7) one-note)))
-    (phrase wrist (join ,(pick "Xxxx" "X-xx") ,(pick "xxxx" "x-xx" "Xxxx" "X-xx") ,(pick "Xxxx" "X-xx" "x-xx" "xxxx") ,(pick "xxxx" "x-xx" "Xxxx" "X-xx")))
-    (phrase sung (pulse wrist ,(if too-high '(low (free theme)) '(free theme))))
-    (phrase shade (pulse wrist (free line)))
-    (phrase tremolo (pulse wrist (free (fifths (low (low way))))))
-    (phrase low-end (pulse (heavy wrist) (low (low (low (free (led way)))))))
-    (phrase fingers ,(some-fingers))
-    (phrase beat (grid (kick (heavy wrist)) (snare (halving wrist)) (,cymbal ,(pick "x---" "x-x-" "X-------"))))
-    (phrase spill (grid (snare ,(pick "--------x-x-xxxx" "----x---x---x-xx" "--------X---xxxx")) (tom2 ,(pick "--x---x---------" "------x-------x-")) (tom3 ,(pick "----x-------x---" "---x------x---xx"))))
-    (phrase lament
-      (section 8 quiet ,(warmth 0.54) (over way) (drums (loop (eight beat spill))) (guitars (loop tremolo)) (bass (loop low-end)) (upper (loop ,figure)) ,bowed ,@(pick '(l) padded)))
-    (phrase grief
-      (section 8 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)) ,@bed))
-    (phrase hollow
-      (section 8 still ,(warmth 0.31) (over way) (upper (loop ,figure)) ,@(pick padded '(l) padded) (bow (loop (far ,howl-says)))))
-    (song ,(a-name)
-      (style ,style)
-      (bpm ,(if (< meter 1) (between 72 84) (a-tempo)))
-      ,key-line
-      (seed ,(between 1 9999))
-      ,@(a-room)
-      (tether ,(/ (between 48 100) 100) ,(/ (between 12 28) 100))
-      (meter ,meter)
-      (slows ,(pick 0 0 1))
-      ,(a-world)
-      ,(a-band howler)
-      ,@(pick
-        '(l (section 4 open ,(warmth 0.29) (over way) (upper (loop ,figure)) ,@padded))
-        '(l (section ,opens open ,(warmth 0.31) (over way) ,bowed ,@(pick '(l) '(l (upper (loop ,figure))) padded)))
-        '(l (section ,opens open ,(warmth 0.27) (over way) (guitars (loop sung))))
-        '(l (section ,opens open ,(warmth 0.7) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))))
-      ; 1 three falls, each from lower, and a clean guitar between them; 2 it storms
-      ; at once, and is left with less each time; 3 the tune alone, then the wall,
-      ; and down; 4 two storms with a hollow between them, and a third that has
-      ; forgotten how; 5 it is forgotten in the middle of the storm, which goes on
-      ; without it; 6 quiet for long, one storm, and quieter still. (In the list
-      ; itself a remark would be counted as one of them.)
-      ,@(nth '(ways
-        (l
-          lament
-          ,@sinking ,(struck-by 'treading 'halving)
-          grief
-          ,@sinking-on ,fingered ,@hollow-cut
-          hollow
-          ,@sinking-on ,@quietly
-          lament
-          ,@sinking-on ,@faded
-          grief)
-        (l
-          ,(struck-by 'treading 'halving)
-          grief
-          ,@sinking ,(struck-by 'heavy 'halving) ,@lament-cut
-          lament
-          ,@sinking-on ,@faded
-          grief
-          ,@sinking-last ,fingered ,@hollow-cut
-          hollow)
-        (l
-          hollow
-          ,@sinking ,@lament-cut
-          lament
-          ,(struck-by 'treading 'blasted) ,@sinking-on
-          grief
-          (rewrite loss further) ,falling
-          (section 8 still ,(warmth 0.28) (over way) (guitars (loop sung)))
-          ,@sinking-on ,@faded
-          grief)
-        (l
-          ,(struck-by 'treading 'halving)
-          grief
-          ,@sinking ,fingered ,@hollow-cut
-          hollow
-          ,@sinking-on ,(struck-by 'treading 'blasted)
-          grief
-          ,@sinking-on ,(struck-by 'heavy 'halving) ,@lament-cut
-          lament
-          ,@sinking-on ,@faded
-          grief)
-        (l
-          lament
-          ,@sinking ,(struck-by 'treading 'blasted)
-          grief
-          ,@sinking-on ,@faded
-          grief
-          ,@sinking-last ,fingered ,@hollow-cut
-          hollow)
-        (l
-          lament
-          ,@sinking ,fingered ,@hollow-cut
-          hollow
-          ,@sinking-on ,(struck-by 'treading 'halving)
-          grief
-          ,@sinking-on ,@quietly
-          lament
-          ,@sinking-on ,@faded
-          grief)) k)
-      ; What is left of it, and next to nobody; then all of it at once, the
-      ; deepest: every note, every stroke, and a wall at either side.
-      (rewrite theme hollowed)
-      ,@(pick '(l ,refit ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop ,figure)) ,bowed))
-             '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
-             '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.33) (over way) (drums (loop beat)) (guitars (loop sung)))))
-      (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(if (count returns) 'countering (pick 'beneath 'countering)) way))
-      (rewrite sung an-octave-down) (rewrite wrist as-written) (rewrite beat as-written (played-by kick treading) (played-by snare blasted))
-      (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,bowed) ,@returns)
-      grief
-      ,@(pick
-        '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) ,@(if (< 0 (count padded)) '(l (held (leave 4 (loop (low way))))) '(l))))
-        '(l (section 8 close ,(warmth 0.26) (over ,(brought-home at-first)) (bow (leave 4 (loop (far ,howl-says))))))
-        '(l ,fingered ,@(if hollow-short '(l (rewrite way homeward)) homing) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
-        '(l ,@homing ,(struck-by 'heavy 'swaying) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (guitars (leave 4 (loop sung))) (bass (leave 4 (loop low-end)))))))))
+    (held ,(hire 'dark-pads 'pipe-pad 'darkpad 'air-pads) (level ,(between -7 -4)) (room -4))))
+(op sections (bpm meter) here (scenes-in-bars meter))
+(op kit (kind) here
+  ; Grief: it storms, then the hands go half as fast over the same feet.
+  (if (is kind 'grief)
+    (pick '(loop (seq (take 3 dsbm-blast) (take 1 dsbm-turn)))
+          '(loop (seq (take 4 dsbm-blast) (take 3 dsbm-roll) (take 1 dsbm-turn)))
+          '(loop (seq (take 2 dsbm-roll) (take 5 dsbm-blast) (take 1 dsbm-turn))))
+  (if (is kind 'bare) '(loop (seq (take 3 dsbm-roll) (take 1 dsbm-turn)))
+  (if (is kind 'lament) '(loop (seq (take 3 dsbm-drag) (take 1 dsbm-turn)))
+  (if (is kind 'fall) '(build 4 (loop (seq (take 3 dsbm-drag) (take 1 dsbm-blast))))
+  (if (is kind 'drown) '(loop (seq (take 4 dsbm-roll) (take 3 dsbm-blast) (take 1 dsbm-turn)))
+    0))))))
+; (Who howls the tune the guitars are picking howls it as they do, `free`.)
+(op plays (kind pos) here
+  (let arps (pick '(loop picking) '(loop picking) (placed pos '(loop (arp ,(pick 1/2 1/4 1) way)))))
+  (let struck-low '(loop (pulse ,(dsbm-strokes) low-end)))
+  (let howl (placed pos '(loop theme)))
+  (let on-the-kick '(pulse (struck kick (their drums)) (loop low-end)))
+  (if (is kind 'alone) '(lines (upper ,arps))
+  ; Withered: one guitar left, picking the tune as it did in the storm.
+  (if (is kind 'wither) '(lines (guitars ,(placed pos '(loop sung))))
+  (if (is kind 'mourn) '(lines (bow ,(placed pos '(loop (far theme)))))
+  (if (is kind 'lament)
+    '(lines (guitars ,(placed pos '(loop tremolo))) (upper ,arps) (bass ,(pick struck-low '(loop low-end))) (bow ,howl))
+  (if (is kind 'fall)
+    '(lines (guitars ,(placed pos '(loop tremolo))) ,@(both '(loop low-wall)) (bass ,struck-low))
+  ; Grief: the tune picked fast over the wall, the bass on the kick.
+  (if (is kind 'grief)
+    '(lines (guitars ,(placed pos '(loop sung))) (bass ,(pick on-the-kick struck-low struck-low)) ,@(both '(loop low-wall))
+            ,@(pick '(lines (bow ,(placed pos '(loop (free theme))))) '(lines (held ,(placed pos '(loop (low way))))) '(lines)))
+  ; Bare: no tune at all, only the wall and the floor.
+  (if (is kind 'bare) '(lines (guitars (loop low-wall)) (bass ,on-the-kick))
+  ; Drowned: the second fall, the deeper one, and the two at either hand
+  ; falling with it from the first bar, a third of the mode under it;
+  ; everybody else over them.
+  (if (is kind 'drown)
+    '(lines (guitars ,(placed pos '(loop (skip 8 sung)))) ,@(both (placed (- pos 2) '(loop (skip 8 sung)))) (bass ,on-the-kick)
+            (bow ,(placed pos '(loop (free (skip 8 theme))))) (held ,(placed pos '(loop (low way)))))
+  ; Hollow: the clean guitar, the air, and the howl from far off answering it.
+  (if (is kind 'hollow)
+    '(lines (upper (loud -5 ,arps)) (held ,(placed pos '(loud -5 (loop way)))) (bow ,(placed pos '(far (after 1 theme)))))
+  ; The last: the clean guitar alone, leaving.
+    '(lines (upper (leave 4 (loop picking))) (held ,(placed pos '(leave 4 (loop way)))))))))))))))
+; Seven steps down, one a scene, and the last home an octave below.
+(op walk (n) here
+  '(places 0 ,@(each k (- n 2) (- 0 (if (< 6 k) 6 k))) -7))
+; Waves of grief, and between them one guitar, clean or not; one of them on
+; other chords, or the song stays there. The last wave is the deepest, and
+; the only one with everybody in it.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  '(scenes
+    ,@(pick '(s (scene alone open 0.3 4 home) (scene lament quiet 0.5 4 home))
+            '(s (scene mourn open 0.34 8 home))
+            '(s (scene wither open 0.3 8 home))
+            '(s (scene grief open 0.7 8 home)))
+    ,@(pick '(s (scene lament quiet 0.57 8 home) (scene grief full 0.93 8 home))
+            '(s (scene fall rise 0.66 4 home) (scene grief full 0.93 12 home))
+            '(s (scene lament quiet 0.52 4 home) (scene bare full 0.84 4 home) (scene grief full 0.92 8 home)))
+    ,@(pick '(s (scene hollow still 0.31 8 home))
+            '(s (scene wither still 0.28 8 home))
+            '(s (scene hollow still 0.3 4 home) (scene alone still 0.23 4 home)))
+    ,@(pick '(s (scene lament quiet 0.52 4 ,away) (scene grief full 0.88 8 ,away))
+            '(s (scene bare full 0.84 4 ,away) (scene grief full 0.87 8 ,away))
+            '(s (scene fall rise 0.63 4 ,away) (scene grief full 0.88 8 ,away)))
+    ,@(pick '(s (scene hollow still 0.3 4 home) (scene drown full 0.97 8 home))
+            '(s (scene wither still 0.27 4 home) (scene drown full 0.97 8 home))
+            '(s (scene bare full 0.8 4 home) (scene drown full 0.97 8 home)))
+    ,@(pick '(s (scene leaving close 0.21 4 home))
+            '(s (scene mourn close 0.24 8 home))
+            '(s (scene hollow close 0.27 4 home))
+            '(s (scene grief close 0.78 4 home)))))
