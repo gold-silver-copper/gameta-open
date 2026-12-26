@@ -563,16 +563,16 @@ pub fn edits(kind: &str, m: &Music) -> R<String> {
 /// When `kind` is done to the tapes of `events`. Where a head does nothing of
 /// that kind and runs onward, what its reel was cut to is heard as it is.
 fn done(kind: &str, events: &[Event], spans: &mut Vec<(Q, Q)>) -> R<()> {
-    let mut reels: Vec<Rc<str>> = Vec::new();
+    let mut reels: Vec<Rc<Taken>> = Vec::new();
     for e in events {
         if let What::Read(r) = &e.what
-            && !reels.contains(&r.reel.name)
+            && !reels.contains(&r.reel)
         {
-            reels.push(r.reel.name.clone());
+            reels.push(r.reel.clone());
         }
     }
     for reel in reels {
-        let on = |e: &&Event| matches!(&e.what, What::Read(r) if r.reel.name == reel);
+        let on = |e: &&Event| matches!(&e.what, What::Read(r) if r.reel == reel);
         let own: Vec<Event> = events.iter().filter(on).cloned().collect();
         // (What the reel was cut to, under each head that runs over it: one
         // music, so that a gesture two heads share is one gesture.)
@@ -631,7 +631,7 @@ fn run_on(over: &mut Vec<(Q, Q, Read)>, read: &Read, at: Q, len: Q) -> R<()> {
     if let Some((from, long, last)) = over.last_mut()
         && plain(last)
         && plain(read)
-        && last.reel.name == read.reel.name
+        && last.reel == read.reel
         && from.plus(*long)? == at
         && place(last, *long)? == place(read, Q::ZERO)?
     {
@@ -772,7 +772,7 @@ pub fn strokes(m: &Music) -> R<Vec<Struck>> {
             _ => continue,
         };
         let (at, len) = (e.at.to_f64(), e.len.to_f64());
-        let known = match reels.iter().position(|x| x.0.name == r.reel.name) {
+        let known = match reels.iter().position(|x| x.0 == r.reel) {
             Some(k) => k,
             None => {
                 let line = |s: f64| (16.0 * s + 0.01).floor() / 16.0;
