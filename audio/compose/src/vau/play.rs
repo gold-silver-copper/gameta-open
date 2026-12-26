@@ -5022,6 +5022,7 @@ mod tests {
             for (name, part) in sc.parts() {
                 let is_mach = song.players.iter().any(|p| {
                     &*p.name == *name
+                        && p.tape.is_none()
                         && matches!(p.instrument, Instrument::Kit(_))
                         && !p.sits_at_a_kit()
                 });
@@ -5072,7 +5073,11 @@ mod tests {
             let machs: BTreeSet<&str> = song
                 .players
                 .iter()
-                .filter(|p| matches!(p.instrument, Instrument::Kit(_)) && !p.sits_at_a_kit())
+                .filter(|p| {
+                    p.tape.is_none()
+                        && matches!(p.instrument, Instrument::Kit(_))
+                        && !p.sits_at_a_kit()
+                })
                 .map(|p| &*p.name)
                 .collect();
             let mut w_kicks: BTreeMap<i64, f64> = BTreeMap::new();
@@ -5112,7 +5117,11 @@ mod tests {
                     .min_by(|a, b| (a - expected).abs().total_cmp(&(b - expected).abs()));
                 let po = played
                     .iter()
-                    .filter(|(d, _)| *d == drum)
+                    .filter(|(d, _)| {
+                        *d == drum
+                            || (matches!(drum, Drum::Hat | Drum::OpenHat)
+                                && matches!(*d, Drum::Hat | Drum::OpenHat))
+                    })
                     .map(|(_, t)| *t)
                     .min_by(|a, b| (a - expected).abs().total_cmp(&(b - expected).abs()));
                 if let (Some(k), Some(o)) = (pk, po)
@@ -5137,6 +5146,7 @@ mod tests {
             for (name, part) in sc.parts() {
                 let is_mach = song.players.iter().any(|p| {
                     &*p.name == *name
+                        && p.tape.is_none()
                         && matches!(p.instrument, Instrument::Kit(_))
                         && !p.sits_at_a_kit()
                 });
@@ -5203,7 +5213,7 @@ mod tests {
         let (song, mut played) = hat_plant.expect("atlanta 93077");
         let ms_per_bar = 240_000.0 / f64::from(song.bpm);
         for (d, t) in &mut played {
-            if *d == Drum::Hat {
+            if matches!(*d, Drum::Hat | Drum::OpenHat) {
                 *t += 10.0 / ms_per_bar;
             }
         }
@@ -5214,19 +5224,23 @@ mod tests {
 
         // Uniform swing lean on phonk odd-sixteenth hats (whether 808 strikes
         // there or not), plus planted fault straightening hats on 808 steps.
-        // Match written odd-sixteenth primary hats so even-step hat-roll
-        // sub-hits stretched across the sixteenth boundary by `swung()` are
-        // not mistaken for un-swung odd-step hats.
+        // Match written non-hushed odd-sixteenth primary hats against played
+        // Hat/OpenHat (`afterimage` may promote a Hat to OpenHat at the same
+        // instant) so even-step hat-roll sub-hits stretched across the sixteenth
+        // boundary by `swung()` are not mistaken for un-swung odd-step hats.
         let check_uniform_hats = |song: &Song, hats: &[f64]| -> Vec<String> {
             let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+            let hushed = hushes(&song.music).unwrap();
             let mut faults = Vec::new();
             for e in &song.music.events {
                 if let What::Hit {
-                    drum: Drum::Hat, ..
+                    drum: Drum::Hat | Drum::OpenHat,
+                    ..
                 } = e.what
+                    && !hushed.iter().any(|h| h.holds(e.at))
                     && let Some(name) = e.part.as_deref()
                     && song.players.iter().any(|p| {
-                        p.name == name
+                        &*p.name == name
                             && p.tape.is_none()
                             && matches!(p.instrument, Instrument::Kit(_))
                             && !p.sits_at_a_kit()
@@ -5259,7 +5273,7 @@ mod tests {
             let (sc, _) = score(&song).unwrap();
             let hats: Vec<f64> = collect_played(&song, &sc)
                 .into_iter()
-                .filter(|(d, _)| *d == Drum::Hat)
+                .filter(|(d, _)| matches!(*d, Drum::Hat | Drum::OpenHat))
                 .map(|(_, t)| t)
                 .collect();
             let faults = check_uniform_hats(&song, &hats);
