@@ -1843,6 +1843,7 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
         said: Vec::new(),
         moved: Vec::new(),
         seconds: 0.0,
+        steps: 0,
     };
     assert!(!not_theirs(&high).is_empty());
 }
