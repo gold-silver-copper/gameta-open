@@ -80,7 +80,7 @@ pub const GUITAR: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "distorted strings, tight and bright: the plain riff sound",
     patch: GuitarPatch {
-        touch: 38.0,
+        touch: 46.0,
         bright: 0.55,
         ring: 8.0,
         palm: 0.2,
@@ -100,7 +100,7 @@ pub const THALL: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "a very low eight-string through an amp pushed hard",
     patch: GuitarPatch {
-        touch: 71.0,
+        touch: 87.0,
         bright: 0.9,
         ring: 9.0,
         palm: 0.22,
@@ -118,7 +118,7 @@ pub const EIGHT_STRING: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "low and huge, double-tracked left and right, chugs stop dead",
     patch: GuitarPatch {
-        touch: 42.0,
+        touch: 54.0,
         bright: 0.55,
         ring: 9.0,
         palm: 0.22,
@@ -140,7 +140,7 @@ pub const BARITONE: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "a low guitar, double-tracked, scooped mids, cut short",
     patch: GuitarPatch {
-        touch: 59.0,
+        touch: 75.0,
         bright: 0.8,
         ring: 9.0,
         palm: 0.22,
@@ -160,7 +160,7 @@ pub const DJENT: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "a lightly muted chug, nasal and forward, with no boom",
     patch: GuitarPatch {
-        touch: 49.0,
+        touch: 67.0,
         bright: 0.85,
         ring: 8.0,
         palm: 0.22,
@@ -178,7 +178,7 @@ pub const SLUDGE: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "a heavy hand on dark strings, a loose amp turned right up",
     patch: GuitarPatch {
-        touch: 69.0,
+        touch: 81.0,
         bright: 0.6,
         ring: 11.0,
         palm: 0.22,
@@ -195,7 +195,7 @@ pub const SCOOPED: GuitarPreset = GuitarPreset {
     kind: Kind::Chords,
     says: "lows and highs with the middle taken out: a hollow roar",
     patch: GuitarPatch {
-        touch: 58.0,
+        touch: 76.0,
         bright: 0.85,
         ring: 8.0,
         palm: 0.2,
@@ -211,7 +211,7 @@ pub const LEAD: GuitarPreset = GuitarPreset {
     kind: Kind::Lead,
     says: "a singing distorted guitar: long sustain and vibrato",
     patch: GuitarPatch {
-        touch: 42.0,
+        touch: 55.0,
         bright: 0.72,
         ring: 10.0,
         vibrato: (5.5, 0.35),
@@ -230,7 +230,7 @@ pub const PICKED_LEAD: GuitarPreset = GuitarPreset {
     kind: Kind::Lead,
     says: "a sharper singing guitar, every stroke of the pick heard",
     patch: GuitarPatch {
-        touch: 42.0,
+        touch: 55.0,
         bright: 0.85,
         ring: 10.0,
         pickup: true,
@@ -249,7 +249,7 @@ pub const LEAD_GUITAR: GuitarPreset = GuitarPreset {
     kind: Kind::Lead,
     says: "one singing string: hard notes scooped up into, vibrato as it holds",
     patch: GuitarPatch {
-        touch: 42.0,
+        touch: 55.0,
         bright: 0.8,
         ring: 10.0,
         pickup: true,

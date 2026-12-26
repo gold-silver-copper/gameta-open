@@ -490,8 +490,21 @@ impl KsString {
             a += slide * (lp - a);
             b += slide * (a - b);
         }
+        // A string at rest starts from rest: the wave begins where it rises
+        // through nothing, not half way up (a step, heard as a click).
+        let mut from = 0;
+        while slip > 0.0 && from < len {
+            let was = b;
+            lp += soft * (shape(from) - lp);
+            a += slide * (lp - a);
+            b += slide * (a - b);
+            from += 1;
+            if was < 0.0 && b >= 0.0 {
+                break;
+            }
+        }
         self.excite(amp, keep, move |i, noise| {
-            lp += soft * (shape(i) + scrape * noise.sample() - lp);
+            lp += soft * (shape((from + i) % len) + scrape * noise.sample() - lp);
             a += slide * (lp - a);
             b += slide * (a - b);
             b

@@ -1792,3 +1792,154 @@ fn dark_bell_tolls_darker_than_bell_at_matched_level() {
     );
     assert!(dark_tp <= -1.0, "dark-bell true peak {dark_tp:.2} dBTP");
 }
+
+#[test]
+fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
+    let mono = |audio: &[f32]| -> Vec<f32> {
+        audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect()
+    };
+
+    // 1. Live (mics ...) actually shapes live acoustic kits and keeps sub mono.
+    let kit_mics = |mics: &str| {
+        let text = format!(
+            "(phrase p (grid (kick \"X-----x---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players (d kit (level 0) {mics}))
+  (section 2 full (d (loop p))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        heard(&song, 2)
+    };
+    let dry = kit_mics("(mics -20 0.25 6000 0.1)");
+    let wet = kit_mics("(mics -6 1.4 15000 0.8)");
+    let max_diff = dry
+        .iter()
+        .zip(&wet)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 1e-3,
+        "live (mics ...) should shape live kits (max diff {max_diff:.6})"
+    );
+    let sm_wet = low_side(&wet, 120.0, &[(0.0, 2.0)]);
+    assert!(sm_wet <= -20.0, "live mics sub S/M120 {sm_wet:.1} dB");
+
+    // 2. Early strokes happen, timing SD is natural, and machines stay exact.
+    let beat_onsets = |kit: &str, world: &str| -> Vec<f64> {
+        let text = format!(
+            "(phrase p (grid (hats \"x-x-x-x-x-x-x-x-\")))
+(song t (bpm 120) (key d minor) (seed 42) {world}
+  (players (d {kit} (level 0)))
+  (section 2 full (d (loop p))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let m = mono(&heard(&song, 2));
+        let step_f = (0.25 * RATE_F) as usize; // 8th notes @ 120 BPM = 250 ms
+        let mut offs = Vec::new();
+        for h in 1..16 {
+            let ideal = h * step_f;
+            let pre = (0.040 * RATE_F) as usize;
+            let post = (0.060 * RATE_F) as usize;
+            let s0 = ideal.saturating_sub(pre);
+            let s1 = (ideal + post).min(m.len());
+            let pk = m[s0..s1].iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+            if let Some(rel) = m[s0..s1].iter().position(|x| x.abs() >= pk * 0.05) {
+                let dt = ((s0 + rel) as f64 - ideal as f64) * 1000.0 / f64::from(RATE_F);
+                offs.push(dt);
+            }
+        }
+        offs
+    };
+    let live_def = beat_onsets("kit", "");
+    assert!(
+        live_def.iter().any(|&dt| dt < -0.5),
+        "live acoustic drummer should allow early strokes (<0 ms): {live_def:?}"
+    );
+    let live_mid = beat_onsets("kit", "(world (loose 0.35) (varied 0.65))");
+    let mean_m = live_mid.iter().sum::<f64>() / live_mid.len() as f64;
+    let sd_m =
+        (live_mid.iter().map(|x| (x - mean_m).powi(2)).sum::<f64>() / live_mid.len() as f64).sqrt();
+    assert!(
+        (3.5..=10.0).contains(&sd_m),
+        "live kit middling loose timing SD ({sd_m:.2} ms) out of natural range"
+    );
+    for machine in ["tr808", "tr909", "dull-hat"] {
+        let mach_def = beat_onsets(machine, "");
+        let mach_max = mach_def.iter().map(|x| x.abs()).fold(0.0f64, f64::max);
+        assert!(
+            mach_max < 1.0,
+            "{machine} machine should stay locked to grid (max {mach_max:.2} ms)"
+        );
+    }
+
+    // 3. Flams stay whole (~20+ ms separation, not crushed onto 0 ms).
+    let flam_text = "(phrase p (grid (snare \"----X-----------\") (ghost \"----o-----------\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players (d kit (level 0)))
+  (section 1 full (d p)))";
+    let flam_song = crate::vau::song("t", flam_text, |_| None).unwrap();
+    let flam_m = mono(&heard(&flam_song, 1));
+    let beat2 = (0.5 * RATE_F) as usize;
+    let s0 = beat2 - (0.040 * RATE_F) as usize;
+    let s1 = beat2 + (0.040 * RATE_F) as usize;
+    let win = &flam_m[s0..s1];
+    let pk = win.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+    let first = win.iter().position(|x| x.abs() >= pk * 0.04).unwrap();
+    let grace_ms = ((s0 + first) as f64 - beat2 as f64) * 1000.0 / f64::from(RATE_F);
+    assert!(
+        grace_ms < -10.0,
+        "flam grace note should land well ahead of beat 2 (got {grace_ms:+.1} ms)"
+    );
+
+    // 4. Whole-band slam locks drummer within 3 ms of the beat.
+    let slam_text = "(phrase slam (grid (kick \"X---------------\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players
+    (d kit (level 0))
+    (b 808-bass (level -4))
+    (g clean-keys (level -4))
+    (p dark-pads (level -4)))
+  (section 2 full (d (rest 4) slam) (b (rest 4) (tune (1 4 hard))) (g (rest 4) (tune (1 4 hard))) (p (rest 4) (tune (1 4 hard)))))";
+    let slam_song = crate::vau::song("t", slam_text, |_| None).unwrap();
+    let mut slam_sc = play::score(&slam_song).unwrap().0;
+    transparent(&mut slam_sc);
+    let slam_audio = render(&slam_sc, 0.0).unwrap();
+    let sm_m = mono(&slam_audio);
+    let bar1 = (2.0 * RATE_F) as usize;
+    let pre = (0.030 * RATE_F) as usize;
+    let post = (0.030 * RATE_F) as usize;
+    let sw = &sm_m[bar1 - pre..bar1 + post];
+    let spk = sw.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+    let on = sw.iter().position(|x| x.abs() >= spk * 0.05).unwrap();
+    let err_ms = ((bar1 - pre + on) as f64 - bar1 as f64).abs() * 1000.0 / f64::from(RATE_F);
+    assert!(
+        err_ms <= 3.0,
+        "drummer on band slam after silence should be within 3 ms (got {err_ms:.2} ms)"
+    );
+
+    // 5. Roll sub-strokes under varied world get distinct tuning/level draws.
+    let roll_text = "(phrase p (grid (snare \"4---------------\")))
+(song t (bpm 120) (key d minor) (seed 42) (world (varied 0.7))
+  (players (d kit (level 0)))
+  (section 1 full (d p)))";
+    let roll_song = crate::vau::song("t", roll_text, |_| None).unwrap();
+    let tunes: Vec<f32> = roll_song
+        .music
+        .events
+        .iter()
+        .filter_map(|e| match e.what {
+            crate::vau::music::What::Hit { tune, .. } => Some(tune),
+            _ => None,
+        })
+        .collect();
+    assert!(tunes.len() >= 4, "expected 4 roll sub-strokes");
+    assert!(
+        tunes.windows(2).any(|w| (w[0] - w[1]).abs() > 1e-3),
+        "roll sub-strokes should have distinct per-stroke draws: {tunes:?}"
+    );
+}
