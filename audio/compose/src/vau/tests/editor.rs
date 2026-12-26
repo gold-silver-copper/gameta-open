@@ -1601,3 +1601,19 @@ fn numbers_for_the_notes() {
         println!("{}\n  hand apart {:.2}", report(b, &k), hand_apart(&k));
     }
 }
+
+#[test]
+fn scratch_five_o_two() {
+    let mut out = Vec::new();
+    let (a, b) = (trial_song(Book::Editor, 502).unwrap(), trial_song(Book::Plain, 502).unwrap());
+    for (name, s) in [("EDITED", &a), ("PLAIN", &b)] {
+        let end = s.song.music.len.0.to_f64();
+        out.push(format!("{name} 502 key {} {:?} end {end}", s.song.key, s.song.mode));
+        for x in notes(&of_part(&s.song, "lead")).iter().filter(|x| x.0.to_f64() > end - 12.0) {
+            out.push(format!("{name} 502 {x:?}"));
+        }
+    }
+    let page = page_of(&trial(Book::Editor), 502).unwrap();
+    out.push(page);
+    panic!("{}", out.join("\n"));
+}

@@ -888,3 +888,71 @@ fn worlds_b_report() {
     }
     panic!("{}", out.join("\n"));
 }
+
+#[test]
+fn scratch_from_itself() {
+    let mut out = Vec::new();
+    for w in MINE {
+        let rows: Vec<Vec<f64>> = (500..900u64)
+            .map(|n| features(&played(Draw::World(w), n).unwrap().song))
+            .collect();
+        let asked = |rows: &[Vec<f64>], side: &dyn Fn(usize) -> usize| {
+            let all: Vec<(usize, Vec<f64>)> =
+                rows.iter().enumerate().map(|(k, r)| (side(k), r.clone())).collect();
+            told_apart(&all).0
+        };
+        let tens: Vec<String> = rows
+            .chunks(40)
+            .map(|c| format!("{:.2}", asked(c, &|k| k % 2)))
+            .collect();
+        let dealt: Vec<f64> = (0..200u64)
+            .map(|d| {
+                let mut order: Vec<usize> = (0..40).collect();
+                order.sort_by_key(|k| seed::mix(d, *k as u64));
+                let side: Vec<usize> = (0..40).map(|k| order.iter().position(|o| *o == k).unwrap() % 2).collect();
+                asked(&rows[..40], &|k| side[k])
+            })
+            .collect();
+        let mean = dealt.iter().sum::<f64>() / 200.0;
+        let over = dealt.iter().filter(|x| **x > 0.7).count();
+        let most = dealt.iter().copied().fold(0.0, f64::max);
+        out.push(format!("ITSELF {w}: odd and even, forty at a time {tens:?}; all 400 {:.3}; 200 fair deals of the first forty: mean {mean:.3}, over 0.70 {over}, most {most:.2}", asked(&rows, &|k| k % 2)));
+        // How far on a song's nearest neighbour is, by number.
+        let mut far: BTreeMap<usize, usize> = BTreeMap::new();
+        let dims = rows[0].len();
+        let sd: Vec<f64> = (0..dims).map(|d| {
+            let m = rows.iter().map(|r| r[d]).sum::<f64>() / 400.0;
+            (rows.iter().map(|r| (r[d] - m).powi(2)).sum::<f64>() / 400.0).sqrt().max(1e-9)
+        }).collect();
+        for i in 0..400 {
+            let near = (0..400).filter(|j| *j != i).min_by(|a, b| {
+                let d = |j: usize| (0..dims).map(|k| ((rows[i][k] - rows[j][k]) / sd[k]).powi(2)).sum::<f64>();
+                d(*a).total_cmp(&d(*b))
+            }).unwrap();
+            *far.entry(i.abs_diff(near)).or_default() += 1;
+        }
+        let mut far: Vec<_> = far.into_iter().collect();
+        far.sort_by_key(|f| std::cmp::Reverse(f.1));
+        out.push(format!("NEAREST {w}: (how far on, how often) {:?}", &far[..8]));
+    }
+    panic!("{}", out.join("\n"));
+}
+
+#[test]
+fn scratch_mash_ends() {
+    let mut out = Vec::new();
+    for n in [93048u64, 93053, 93065, 93049] {
+        let p = crate::vau::styled("breakcore", "mashcore", n).unwrap();
+        out.push(format!("MASH {n} {}", p.page.split("(song ").nth(1).unwrap().replace('\n', " ")));
+        out.push(format!("MASHB {n} {}", p.page.split("(phrase first-break").nth(1).unwrap().split("(phrase rule").next().unwrap().replace('\n', " ")));
+        for v in p.versions.iter().filter(|v| v.phrase == "break") {
+            out.push(format!("MASHV {n} {:.2} {} => {}", v.from, v.said, v.text.replace('\n', " ")));
+        }
+        for l in p.lit.iter().filter(|l| matches!(l.who.as_deref(), Some("drums" | "deck"))) {
+            let text = match l.version { None => &p.page, Some(v) => &p.versions[v as usize].text };
+            let word: String = text.lines().nth(l.line as usize - 1).unwrap_or("").chars().skip(l.col as usize - 1).take(40).collect();
+            out.push(format!("MASHL {n} {:.2}..{:.2} {:?} {word}", l.from, l.to, l.who));
+        }
+    }
+    panic!("{}", out.join("\n"));
+}
