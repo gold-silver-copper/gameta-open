@@ -12,6 +12,7 @@ final-status-level = "slow"
 max-threads = 1
 
 [profile.ci]
+success-output = "immediate"
 fail-fast = false
 retries = 0
 slow-timeout = { period = "60s", terminate-after = 6 }

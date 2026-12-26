@@ -3134,7 +3134,6 @@ fn drummed(
         // (And who is there for the hats alone has no snare.)
         let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
         let snares = written.iter().any(|s| snare(s.piece));
-        let trace = live.is_some();
         let perf = drummer.perform(&written, clock);
         let mut latest_at: BTreeMap<(i64, u8), f64> = BTreeMap::new();
         for o in &perf.played {
@@ -3144,7 +3143,6 @@ fn drummed(
                 .and_modify(|t| *t = t.max(o.at))
                 .or_insert(o.at);
         }
-        let mut seated = vec![None; written.len()];
         for h in &perf.played {
             if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
                 continue;
@@ -3198,25 +3196,6 @@ fn drummed(
                 },
             });
             marks.push((at, mark(h.piece)));
-            if h.piece == Drum::Kick
-                && let Some(i) = h.from
-            {
-                seated[i] = Some(at.to_f64());
-            }
-        }
-        if trace {
-            for (i, w) in written.iter().enumerate() {
-                if w.piece == Drum::Kick {
-                    println!(
-                        "PEDAL {} {} {} {} {}",
-                        p.name,
-                        w.step,
-                        w.late,
-                        w.loud,
-                        seated[i].unwrap_or(-1.0)
-                    );
-                }
-            }
         }
     } else {
         let mut hits: Vec<(Q, Drum, f32, f32)> = events

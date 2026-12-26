@@ -2064,4 +2064,8 @@ converted! {
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    void: ("thall", "void", "riff", "guitars"),
+    doom: ("thall", "doom", "riff", "guitars"),
+    deathcore: ("thall", "deathcore", "riff", "guitars"),
+    melodeath: ("thall", "melodeath", "riff", "guitars"),
 }
