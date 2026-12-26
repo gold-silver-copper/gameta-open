@@ -139,7 +139,7 @@ pub const BOWED_LOW: CelloPreset = CelloPreset {
     kind: Role::Pad,
     says: "dark sul-tasto low cellos and basses: deep, warm, no rosin bite",
     size: &Size::LOW,
-    gain: 30.0,
+    gain: 75.0,
     habit: Habit::PLAIN,
 };
 
