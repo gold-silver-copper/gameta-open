@@ -21,7 +21,7 @@
     '(l (rewrite theme (back-to motif) mirrored (in-bar 4 (stuck 1)))) '(l (rewrite theme (back-to motif) (moved -3) (in-bar 2 chopped)))
     '(l (rewrite theme (back-to motif) (climbing -1) (in-bar 4 (stuck 1)))) '(l (rewrite theme (back-to motif) (moved -2) (in-bar 3 (stuck 1))))))
   (let long-and-low '(l (rewrite theme (back-to motif) (dragged 2))))
-  (let chords-too '(l (rewrite way (beneath theme ,shade))))
+  (let chords-too '(l (rewrite way (dread theme ,shade))))
   (let rolls (pick '(in-bar 2 (in-line hats (rolled 4))) '(in-bar 4 (in-line hats (rolled 2))) '(in-bar 3 (in-line hats (rolled 3)))))
   (let sinks '(l (rewrite slab sunken) (rewrite toll heavier)))
   ; Whether it is home for a while before its finale, or lands there in it.
@@ -41,7 +41,7 @@
     ; drag: drums on a tape that is slowed, under a tune that sticks
     (use "forms")
     (use "witching")
-    (phrase way ,(eval '(beneath ,dirge ,shade 0) here))
+    (phrase way ,(eval '(dread ,dirge ,shade 0) here))
     (phrase motif ,dirge)
     (phrase theme motif)
     (phrase shadow motif)
@@ -75,7 +75,7 @@
         (hats ,(pick 'tr808 'tr909) (level ,(between 6 8)) (skins 0 0 0 ,(between -8 -4)) (pan 0.08) (room -18))
         (low808 long-808 (level ,(between 3 5)))
         (growl ,(pick 'reese-bass '808-bass) (level ,(between 1 3)) (cut 80) (room -24))
-        (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'cello) (level ,(between 1 3)) (room ,(between -9 -5)) (echo ,(between -16 -11)))
+        (lead ,(hire 'square-lead 'saw-lead) (level ,(between 1 3)) (room ,(between -9 -5)) (echo ,(between -16 -11)))
         (upper ,(hire 'cello 'saw-lead 'square-lead 'trombone) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -5))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'tonewheels) (level ,(between -4 -1)) (room -5))
         (bells ,(hire 'temple-bell 'bell 'bowl) (level ,(between -5 -2)) (pan ,(pick -0.14 0.14)) (room -3)))

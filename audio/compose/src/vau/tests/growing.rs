@@ -509,6 +509,9 @@ fn contour(p: &Piece, who: &str) -> Wrong {
                 out.entry(bar).or_default().push(pitch.round() as i32);
             }
         }
+        if p.genre == "black metal" && who == "guitars" {
+            out.values_mut().for_each(Vec::dedup);
+        }
         out
     };
     let written = bars(&sounds(&raw).unwrap());
@@ -581,28 +584,63 @@ fn mostly_rewritten(p: &Piece) -> Wrong {
         .then(|| format!("after 1:00 {either}/{total} rewritten ({by} directly, {line} by line)"))
 }
 
+#[derive(Clone, Copy)]
+struct Call {
+    plain: bool,
+    first_break: bool,
+}
+
 /// The calls of a phrase (including in scenes rewritten at play time).
 /// Looking at the call rather than the scene lets us follow, for example,
 /// the subject passed between players in a rewritten weave.
-fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(u32, u32), bool>) {
+fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(u32, u32), Call>) {
     let site = (n.at.line, n.at.col);
     let arg = |k: usize| n.list()?.get(k)?.word();
-    if n.word() == Some(phrase) || (phrase == "break" && n.word() == Some("first-break")) {
-        out.insert(site, plain);
+    let first_break = phrase == "break" && n.word() == Some("first-break");
+    if n.word() == Some(phrase) || first_break {
+        out.insert(site, Call { plain, first_break });
     }
     // These words read SOURCE rather than evaluating their argument. Their
     // own light is the span of the music actually given to the player.
     match (phrase, n.head()) {
+        ("theme", Some("pulse"))
+            if player == "guitars"
+                && arg(1) == Some("wrist")
+                && n.list()
+                    .and_then(|l| l.get(2))
+                    .is_some_and(|m| m.to_string() == "(free theme)") =>
+        {
+            out.insert(
+                site,
+                Call {
+                    plain: true,
+                    first_break: false,
+                },
+            );
+            return;
+        }
         ("riff", Some("bass-of" | "on-roots"))
             if n.list().and_then(|l| l.last()).and_then(Node::word) == Some(phrase) =>
         {
-            out.insert(site, plain);
+            out.insert(
+                site,
+                Call {
+                    plain,
+                    first_break: false,
+                },
+            );
             return;
         }
         ("theme", Some("spliced")) | ("break", Some("only-cut" | "by-turns"))
             if arg(1) == Some(phrase) || arg(2) == Some(phrase) =>
         {
-            out.insert(site, false);
+            out.insert(
+                site,
+                Call {
+                    plain: false,
+                    first_break: false,
+                },
+            );
             return;
         }
         _ => (),
@@ -671,10 +709,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     {
         return Some(format!("{phrase} must come home once, at its last change"));
     }
+    let entry = matches!(phrase, "subject" | "ritornello");
     let mut opening = None;
+    let mut span = 0.;
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
+    let handoff = p.genre == "dungeon synth" && player == "lead|second";
+    let mut coda = None;
     let mut back = false;
+    let mut kit_until = 0.;
     for l in &p.lit {
         let Some(who) = l
             .who
@@ -683,17 +726,17 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         else {
             continue;
         };
-        let Some(plain) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
+        let Some(call) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
             continue;
         };
         let start = p.beats.partition_point(|b| b.at < l.from);
-        // Compare the break as rhythm, counting the cut deck over the kit,
-        // never the bass that reads its pattern. A tune compares pitches.
-        let notes: Vec<_> = p.beats[start..]
+        // The cut deck and the uncut kit may be heard together. Follow each
+        // player's strokes separately: one does not replace the other.
+        let mut notes: Vec<_> = p.beats[start..]
             .iter()
             .take_while(|b| b.at < l.to)
             .filter_map(|b| {
-                if phrase == "break" && player.split('|').any(|w| w == b.who) {
+                if phrase == "break" && b.who == who {
                     let stroke = match b.what {
                         Sound::Kick => 0,
                         Sound::Snare => 1,
@@ -705,7 +748,12 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                     && b.who == who
                     && let Sound::Note(x) = b.what
                 {
-                    Some((0, x.round() as i32))
+                    let at = if entry {
+                        ((b.at - l.from) * 960.).round() as i64
+                    } else {
+                        0
+                    };
+                    Some((at, x.round() as i32))
                 } else {
                     None
                 }
@@ -714,32 +762,82 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         if notes.is_empty() {
             continue;
         }
+        // The wrist strikes one note many times. A single changed stroke
+        // inside a run makes two extra turns, not a different picking rate.
+        if phrase == "theme" && player == "guitars" {
+            notes.dedup();
+        }
+        // A subject can be handed to another desk. Move a whole entry,
+        // never individual notes, and retain its rhythm and last release.
+        if entry {
+            let octave = notes[0].1.div_euclid(12) * 12;
+            for (_, pitch) in &mut notes {
+                *pitch -= octave;
+            }
+            notes.push((((l.to - l.from) * 960.).round() as i64, i32::MIN));
+        }
         let k = changes.partition_point(|(at, _)| *at <= l.from);
-        if k == 0 && *plain {
-            opening.get_or_insert(notes);
+        if k == 0 && call.plain {
+            if opening.is_none() {
+                opening = Some(notes);
+                span = l.to - l.from;
+            }
             continue;
         }
-        let Some(home) = &opening else { continue };
+        let Some(home) = &mut opening else { continue };
         if k == 0 {
             continue;
         }
-        if notes == *home {
+        // A four-bar opening may introduce only half the tune. Only a
+        // statement of the seed itself may complete that opening for us.
+        let seed_call = changes[k - 1].1 == seed || call.first_break;
+        let completes =
+            !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
+        let lower = handoff
+            && who == "second"
+            && notes.len() == home.len()
+            && notes.iter().zip(home.iter()).all(|(n, h)| n.1 + 12 == h.1);
+        if (notes == *home || completes || lower) && (phrase != "break" || seed_call) {
             if l.from >= late && away.len() >= 2 {
+                // An earlier refrain is not the last return. Only what
+                // follows the last complete statement has to be a coda.
+                coda = None;
                 back = true;
+                if phrase == "break" && who == "drums" {
+                    kit_until = l.to;
+                }
+                if completes {
+                    *home = notes;
+                    span = l.to - l.from;
+                }
             }
-        } else if back {
-            // A slower or thinned coda may retain just some notes in order.
+        } else if back && !(phrase == "break" && who == "deck" && l.from < kit_until) {
+            // Only the final sounding note may turn to the tonic. It
+            // replaces a note; it cannot be appended to a complete tune.
             let mut rest = home.iter();
-            if !notes.iter().all(|n| rest.any(|x| x == n)) {
-                return Some(format!(
-                    "bar {} L{}: new {phrase} after its return by {who}",
-                    bar(l.from),
-                    l.line
-                ));
+            let thinned = notes.iter().enumerate().all(|(i, n)| {
+                if i + 1 == notes.len() && phrase != "break" && (n.1 - song.key).rem_euclid(12) == 0
+                {
+                    rest.next().is_some()
+                } else {
+                    rest.any(|x| x == n)
+                }
+            });
+            if entry || !thinned {
+                coda.get_or_insert_with(|| {
+                    format!(
+                        "bar {} L{}: new {phrase} after its return by {who}",
+                        bar(l.from),
+                        l.line
+                    )
+                });
             }
-        } else if changes[k - 1].1 != seed && heard.insert(k) {
+        } else if !seed_call && heard.insert(k) {
             away.insert(notes);
         }
+    }
+    if coda.is_some() {
+        return coda;
     }
     if opening.is_none() {
         return Some(format!(
@@ -810,6 +908,20 @@ fn going_home_is_not_going_back_and_forth() {
             .unwrap()
             .contains("after its return")
     );
+    assert_eq!(check(coda("(1 1) (3 1) (8 2)")), None);
+    assert!(
+        check(coda("(1 1) (7 1) (8 2)"))
+            .unwrap()
+            .contains("after its return")
+    );
+    let short = refrain
+        .replace("(1 1) (2 1) (3 1) (4 1)", "(1 2) (2 2) (3 2) (4 2)")
+        .replacen(
+            "verse\n      (rewrite",
+            "(section 1 open (lead (free theme)))\n      (rewrite",
+            1,
+        );
+    assert_eq!(check(short), None);
     let late = refrain.replace("verse)", "verse (section 24 close (lead (hold 1))))");
     assert!(check(late).unwrap().contains("never comes home"));
     let fugue = refrain
@@ -823,19 +935,22 @@ fn going_home_is_not_going_back_and_forth() {
         ),
         None
     );
-    let elsewhere = fugue.replace(
-        "verse)",
-        "(section 8 full (treble (loop (high (free subject))))))",
+    let last = |what: &str| {
+        let page = fugue.replace("verse)", &format!("{what} verse)"));
+        journey(&piece_of("baroque", 0, page).unwrap(), "subject", "treble")
+    };
+    assert_eq!(
+        last("(rewrite subject (back-to (tune (-6 1) (-5 1) (-4 1) (-3 1))))"),
+        None
     );
-    assert!(
-        journey(
-            &piece_of("baroque", 0, elsewhere).unwrap(),
-            "subject",
-            "treble"
-        )
-        .unwrap()
-        .contains("never comes home")
-    );
+    for body in [
+        "(1 1) (2 1) (10 1) (11 1)",
+        "(5 1) (6 1) (7 1) (8 1)",
+        "(1 1/2) (2 3/2) (3 1) (4 1)",
+    ] {
+        let change = format!("(rewrite subject (back-to (tune {body})))");
+        assert!(last(&change).unwrap().contains("never comes home"));
+    }
     // The alias put back by as-written still points at the original notes.
     // Copying the notes into the version makes the same music from new source.
     let long = page.replace("verse)", "verse verse verse)");
@@ -916,11 +1031,63 @@ fn the_break_is_what_the_kit_and_deck_strike() {
         )
     };
     assert_eq!(check(page.into()), None);
+    let overlaid = page
+        .replace("(drums tight-kit)", "(drums tight-kit) (deck tape-deck)")
+        .replace(
+            "(drums (loop first-break))",
+            "(drums (loop first-break)) (deck (loop (reel 120 0.2 (drums break))))",
+        );
+    assert_eq!(check(overlaid), None);
     let unheard = page.replace(
         ")))) verse\n        (section",
         ")))) (section 4 full (drums (loop first-break)))\n        (section",
     );
     assert!(check(unheard).unwrap().contains("only 1"));
+}
+
+#[test]
+fn one_false_stroke_in_a_run_is_a_turn() {
+    let page = r#"(use "rewriting")
+    (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase wrist "xxxxxxxxxxxxxxxx")
+    (phrase sung (pulse wrist (free theme)))
+    (phrase verse (section 4 full (guitars (loop sung))))
+    (song t (bpm 120) (key d minor) (players (guitars cello)) verse
+        (rewrite theme turned-round) verse
+        (rewrite theme (lifted 2)) verse
+        (rewrite theme as-written) verse)"#;
+    let mut p = piece_of("black metal", 0, page.into()).unwrap();
+    assert_eq!(journey(&p, "theme", "guitars"), None);
+    assert_eq!(contour(&p, "guitars"), None);
+    let bad = p.beats.iter_mut().rev().nth(1).unwrap();
+    if let Sound::Note(x) = &mut bad.what {
+        *x += 1.;
+    }
+    assert!(journey(&p, "theme", "guitars").is_some());
+    assert!(contour(&p, "guitars").is_some());
+}
+
+/// Where the tune writes its chords, one chord under the whole song is
+/// not an answer. Judge what was played, not the length of the progression.
+fn more_than_one_chord(p: &Piece) -> Wrong {
+    let s = song("page", &p.page, shelf).unwrap();
+    let mut chords = s.music.events.iter().filter_map(|e| match e.what {
+        What::Stands(c) => Some((c.root.rem_euclid(12), c.tones, e.by.line)),
+        _ => None,
+    });
+    let Some((root, tones, line)) = chords.next() else {
+        return Some("no chords".into());
+    };
+    chords
+        .all(|(r, t, _)| (r, t) == (root, tones))
+        .then(|| format!("bar 1 L{line}: one chord throughout"))
+}
+
+#[test]
+fn repeating_a_chord_is_not_a_change() {
+    assert_eq!(more_than_one_chord(&by_hand(WHOLE.into())), None);
+    let still = broken("(4 4)", "(1 4)");
+    assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
 }
 
 // A separate test per converted style: a refusal or a fault in one song
@@ -947,11 +1114,15 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             it_ends_by_itself(&p),
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
-            if style == "mashcore" {
-                journey(&p, "break", "drums|deck")
-            } else {
-                None
+            match style {
+                "mashcore" => journey(&p, "break", "drums|deck"),
+                "riddim" => journey(&p, "theme", "lead"),
+                _ => None,
             },
+            matches!(style, "mashcore" | "procession" | "atmospheric")
+                .then(|| more_than_one_chord(&p))
+                .flatten(),
+            (style == "riddim").then(|| contour(&p, "lead")).flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
             mostly_rewritten(&p),
             every_edit_is_heard(&p),

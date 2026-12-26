@@ -11,6 +11,11 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let num = |k: usize| args.get(k).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
     let (style, full, from, to) = (args[0].clone(), num(1), num(2), num(3));
+    let (mut songs, mut table, mut took_all) = (
+        0usize,
+        BTreeMap::<String, (usize, f64, f64)>::new(),
+        Vec::new(),
+    );
     for (k, n) in (from..to).enumerate() {
         let began = std::time::Instant::now();
         let p = match vau::styled("witch house", &style, n) {
@@ -41,6 +46,31 @@ fn main() {
                 )
             })
             .collect();
+        songs += 1;
+        took_all.push(took);
+        let end = p.score.chart.end.to_f64().ceil() as i64;
+        let who: std::collections::BTreeSet<&str> =
+            p.beats.iter().map(|b| b.who.as_str()).collect();
+        for w in who {
+            let bars: std::collections::BTreeSet<i64> = p
+                .beats
+                .iter()
+                .filter(|b| b.who == w)
+                .map(|b| b.at.floor() as i64)
+                .collect();
+            let first =
+                bars.iter().next().copied().unwrap_or(0) as f64 * 240.0 / p.score.chart.bpm.get();
+            let t = table.entry(w.to_owned()).or_default();
+            t.0 += 1;
+            t.1 += bars.len() as f64 / end as f64;
+            t.2 = t.2.max(first);
+        }
+        let first_kick = p
+            .beats
+            .iter()
+            .find(|b| b.what == Sound::Kick)
+            .map_or(-1.0, |b| b.at * 240.0 / p.score.chart.bpm.get());
+        println!("FIRSTKICK {first_kick:.1}");
         println!("FORM {}", form.join(" "));
         if k as u64 >= full {
             continue;
@@ -55,6 +85,18 @@ fn main() {
             );
         }
         read_out(&p);
+    }
+    took_all.sort_by(f64::total_cmp);
+    println!(
+        "TIMES of {songs}: middle {:.3} s, longest {:.3} s",
+        took_all[took_all.len() / 2],
+        took_all[took_all.len() - 1]
+    );
+    for (w, (n, share, first)) in table {
+        println!(
+            "TABLE {style} {w}: in {n} of {songs} songs, in {:.0} % of their bars, first heard by {first:.0} s at the latest",
+            100.0 * share / n as f64
+        );
     }
 }
 fn read_out(p: &vau::Piece) {
