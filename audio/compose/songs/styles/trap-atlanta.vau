@@ -74,10 +74,10 @@
   (item-by-item (vau (n k all) there
     (if (is (called n) '^5) '(^8 ,(nth n 1)) (if (is (called n) '^8) '(^5 ,(nth n 1)) (if (is (called n) '^3) '(^5 ,(nth n 1)) n)))) m))
 ; ---- An answer, in the holes ----
-; Where the hook is silent for a beat or more somebody else says two or three
-; notes about the one it dwelt on; where it sings, nothing.
+; In every other bar, where the hook is silent for a beat or more, somebody
+; else says two or three notes about the one it dwelt on; elsewhere nothing.
 (op answering ('what m) here
-  (item-by-item (vau (b k all) there (gaps-of (source b here))) (source what here)))
+  (item-by-item (vau (b k all) there (if (= (mod k 2) 0) (gaps-of (source b here)) '(tune (- 4)))) (source what here)))
 (op gaps-of (bar) here
   (let about (eval (called (nth bar (long-note bar 1 1))) here))
   (item-by-item (vau (n k all) there
@@ -146,7 +146,7 @@
     (phrase feet (grid (kick (struck-by low-line))))
     (phrase clap-bar (grid (clap "--------X-------") (snare "--------o-------")))
     (phrase claps (seq ,@(each k 8 'clap-bar)))
-    (phrase tick (grid (hats (join ,(pick "x-x-" "x-xx" "x--x") "x-x-" ,(pick "x-x-" "x-2-" "--x-") ,(pick "x-x-" "xxx-")))))
+    (phrase tick (grid (hats (join ,(pick "x-x-" "x-xx" "x--x") ,(pick "x-x-" "x-3-" "x-2-") ,(pick "x-x-" "x-33" "--x-") ,(pick "x-x-" "xxx-" "x-3-")))))
     (phrase all-ticks (seq ,@(each k 8 'tick)))
     (phrase hat-bars all-ticks)
     ; Which piece is rolled next, and how fast.
@@ -180,6 +180,7 @@
       ,@(maybe climb)
       drop
       ,@(pick
+        ; (The hook at once, its ends changed in the air, and all of it far off.)
         '(s
           (rewrite hat-bars (in-bar 2 (ratchet 4 1)))
           (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid 12)))
@@ -188,7 +189,21 @@
           (rewrite theme ,(new-ends))
           (rewrite way (chorded theme ,turn ,mark))
           (rewrite reply (answering theme))
-          air)
+          air
+          (rewrite theme (back-to motif) ,(far-off))
+          (rewrite way (chorded theme ,turn ,mark))
+          (rewrite reply (answering theme))
+          (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
+          (rewrite low-line talkative)
+          (rewrite drop (hotter 0.03) (joined-by (other (loop (free reply)))) (joined-by ,bed))
+          drop
+          (rewrite tick (ratchet 4 2))
+          climb
+          (rewrite theme (back-to motif))
+          (rewrite way (chorded theme ,turn ,mark) brought-home)
+          (rewrite reply (against way))
+)
+        ; (The air first, and the hook out of it.)
         '(s
           (rewrite theme ,(new-ends))
           (rewrite way (chorded theme ,turn ,mark))
@@ -198,19 +213,39 @@
           climb
           (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid 12)))
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
-          drop))
-      (rewrite theme (back-to motif) ,(far-off))
-      (rewrite way (chorded theme ,turn ,mark))
-      (rewrite reply (answering theme))
-      (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
-      (rewrite low-line talkative)
-      (rewrite drop (hotter 0.03) (joined-by (lead (loop (free theme)))) (joined-by ,bed))
-      drop
-      (rewrite tick (ratchet 4 2))
-      climb
-      (rewrite theme (back-to motif))
-      (rewrite way (chorded theme ,turn ,mark) brought-home)
-      (rewrite reply (against way))
+          drop
+          (rewrite theme (back-to motif) ,(far-off))
+          (rewrite way (chorded theme ,turn ,mark))
+          (rewrite reply (answering theme))
+          (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
+          (rewrite low-line talkative)
+          (rewrite drop (hotter 0.03) (joined-by ,bed))
+          drop
+          (rewrite tick (ratchet 4 2))
+          climb
+          (rewrite theme (back-to motif))
+          (rewrite way (chorded theme ,turn ,mark) brought-home)
+          (rewrite reply (against way))
+)
+        ; (Far off in the air, and home for twice as long.)
+        '(s
+          (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid 7)))
+          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by other))
+          drop
+          (rewrite theme (back-to motif) ,(far-off))
+          (rewrite way (chorded theme ,turn ,mark))
+          (rewrite reply (answering theme))
+          (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
+          air
+          (rewrite tick (ratchet 4 2))
+          climb
+          (rewrite theme (back-to motif))
+          (rewrite way (chorded theme ,turn ,mark) brought-home)
+          (rewrite reply (against way))
+          (rewrite low-line talkative)
+          (rewrite drop (hotter 0.08) (joined-by ,bed))
+          drop
+          (rewrite reply (answering theme))))
       (rewrite claps (in-bar 4 (snared "--------X-----x-")) (in-bar 8 (snared ,(pick "--------X---X-X-" "------X-X-----XX" "--------X--X--XX"))))
       (rewrite hat-line (deeper 0.2))
       (rewrite drop the-finale (joined-by (other (loop (free reply)))) (joined-by (keys (loop comping))) (joined-by (held (loop (low way)))))
