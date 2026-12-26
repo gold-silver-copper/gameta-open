@@ -1264,3 +1264,76 @@ fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
         );
     }
 }
+
+#[test]
+fn dark_long_hall_damps_tail_and_raises_room_low_cut_without_moving_old_songs() {
+    let make = |hall_expr: &str| {
+        let text = format!(
+            "(phrase drumline (grid (kick \"X-------X-------\") (snare \"--------X-------\") (clap \"--------X-------\") (hats \"x-x-x-x-x-x-x-x-\")))
+(phrase subline (low (low (tune (1 4 hard) (1 2) (6 2)))))
+(phrase padline (chords (1 4) (6 4)))
+(song t (bpm 128) (key d minor) {hall_expr} (press 3 0.25)
+  (players
+    (drums tr808 (level 6) (room -8))
+    (sub 808-screw (level 3) (room -36))
+    (pad dark-pads (level -6) (room -5)))
+  (section 4 full (drums (loop drumline)) (sub (loop subline)) (pad (loop padline))))"
+        );
+        crate::vau::song("t", &text, |_| None).unwrap()
+    };
+
+    let old_score = play::score(&make("(hall 6.0 2.0)")).unwrap().0;
+    assert_eq!(
+        old_score.chart.desk.space.damp,
+        synth::fx::desk::Space::default().damp
+    );
+    assert_eq!(old_score.chart.desk.room_low_cut, Some(240.0));
+
+    let dark_score = play::score(&make("(hall 6.0 2.0 0.85)")).unwrap().0;
+    assert_eq!(dark_score.chart.desk.space.damp, 0.85);
+    assert_eq!(dark_score.chart.desk.room_low_cut, Some(400.0));
+
+    let old_audio = render(&old_score, 4.5).unwrap();
+    let dark_audio = render(&dark_score, 4.5).unwrap();
+
+    let centroid = |stereo: &[f32]| -> f64 {
+        let mono: Vec<f32> = stereo
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 8192usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut mf, mut ms) = (0.0f64, 0.0f64);
+        dsp::measure::spectra(&mono, n, 4096, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let mag = f64::from(p).sqrt();
+                mf += k as f64 * bin_hz * mag;
+                ms += mag;
+            }
+        });
+        mf / ms.max(1e-20)
+    };
+
+    let end_f = frame(4.0, 128.0, RATE_F);
+    let t0 = end_f + (0.3 * RATE_F) as usize;
+    let t1 = (end_f + (4.0 * RATE_F) as usize).min(old_audio.len() / 2);
+    let old_cent = centroid(old_audio.get(2 * t0..2 * t1).unwrap_or_default());
+    let dark_cent = centroid(dark_audio.get(2 * t0..2 * t1).unwrap_or_default());
+    assert!(
+        dark_cent + 400.0 < old_cent,
+        "dark hall tail centroid ({dark_cent:.0} Hz) should be far below plain ({old_cent:.0} Hz)"
+    );
+    let old_sm = low_side(&old_audio, 128.0, &[(0.0, 4.0)]);
+    let dark_sm = low_side(&dark_audio, 128.0, &[(0.0, 4.0)]);
+    assert!(
+        dark_sm <= -20.0 && dark_sm < old_sm,
+        "dark hall S/M120 ({dark_sm:.1} dB) should stay mono and beat plain ({old_sm:.1} dB)"
+    );
+    let tp = 20.0
+        * f64::from(dsp::measure::true_peak(&dark_audio))
+            .max(1e-9)
+            .log10();
+    assert!(tp <= -1.0, "dark hall true peak {tp:.2} dBTP");
+}
