@@ -11,9 +11,10 @@
 ; ---- What both draw from ----
 ; One or two who play where it is quiet, and the tune.
 (op a-hush (singer long) here
-  (let leaving (pick '(l) '(l (out 2 ,singer)) '(l (out 1 ,singer)) '(l (breath 1)) '(l) '(l (out 1 ,singer))))
   (let below-it (pick '(l (held (loop (low way)))) '(l (keys (loop (arp 1/2 way)))) '(l (keys (loop (arp 1/4 way))))
                    '(l (bass (loop (roots (low (low (low way))))))) '(l (keys (loop (arp 1 way))))))
+  (let who-goes (called (nth below-it 1)))
+  (let leaving (pick '(l) '(l (out 2 ,who-goes)) '(l (out 1 ,who-goes)) '(l (breath 1)) '(l) '(l (out 1 ,who-goes))))
   '(section ,long ,(pick 'quiet 'still) ,(about 0.41) (over way) ,@below-it (,singer (loop (free theme))) ,@leaving))
 ; How it is left, on one line: the tune going away alone, all cut dead, or the
 ; quiet scene said once more, by the other of its two singers, and everybody

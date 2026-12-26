@@ -85,9 +85,7 @@ fn a_page_of_forty_lines_is_a_whole_song() {
             say(lines <= 40, format!("{lines} lines"));
             say((90.0..=225.0).contains(&seconds), format!("{seconds:.0} s"));
             // One finale, the hottest, and something after it.
-            let heats: Vec<f64> = (scenes(&p.page).iter())
-                .map(|s| s.list().unwrap()[3].to_string().parse().unwrap())
-                .collect();
+            let heats: Vec<f64> = (scenes(&p.page).iter()).map(|s| s.heat).collect();
             let hot = heats.iter().position(|h| *h == 1.0);
             say(
                 hot == Some(heats.len() - 2),
@@ -95,11 +93,7 @@ fn a_page_of_forty_lines_is_a_whole_song() {
             );
             // What moves the band is said plainly before it is changed, and
             // comes home for the finale.
-            let bars = |k: usize| -> f64 {
-                (scenes(&p.page)[..k].iter())
-                    .map(|s| s.list().unwrap()[1].to_string().parse::<f64>().unwrap())
-                    .sum()
-            };
+            let bars = |k: usize| -> f64 { (scenes(&p.page)[..k].iter()).map(|s| s.bars).sum() };
             let finale = bars(heats.len() - 2);
             let home: &[&str] = match kind {
                 "a-hammer" => &["theme", "picking"],
@@ -150,7 +144,7 @@ fn a_page_of_forty_lines_is_a_whole_song() {
             }
             // In the finale there is another voice to the tune, on its chords.
             let shadow = became(&p, "shadow");
-            let said = scenes(&p.page)[heats.len() - 2].to_string();
+            let said = scenes(&p.page)[heats.len() - 2].written.to_string();
             let two = said.contains("(free theme)") && said.contains("(free shadow)");
             say(two && shadow.len() == 1, format!("one voice: {said}"));
         }
