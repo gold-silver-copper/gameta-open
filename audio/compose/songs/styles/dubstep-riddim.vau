@@ -126,7 +126,7 @@
      ,(item-by-item (vau (x k all) there
          (if (if (comes-into x) (says x 'comes-near) 0)
            (if (too-near (into-before lines k)) (if (sung-alone scenes (nth x 1)) '(none) (not-near x)) x) x)) lines)))
-(op sung-alone (scenes name) here (< (count (players-of (nth (nth scenes (scene-is name scenes 2)) 2))) 2))
+(op sung-alone (scenes name) here (< (count (players-of (nth (nth scenes (scene-is name scenes 2)) 2))) 3)) ; (`nobody`, and one)
 (op not-near (x) here
   (item-by-item (vau (w k all) there
     (if (is w '(comes-near 4 wub)) (if (is (nth x 1) 'climb) '(leads-in 2 lead) '(stop-short 3 lead)) (if (if (count w) (is (called w) 'stop-short) 0) '(none) w))) x))
