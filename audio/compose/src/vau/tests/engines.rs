@@ -67,6 +67,31 @@ fn became(p: &Piece, name: &str) -> Vec<(f64, String)> {
         .collect()
 }
 
+/// A band that trips twice does not stand in the same hole again: no scene of
+/// a stumble is played as one before it was.
+#[test]
+fn no_scene_of_a_stumble_is_played_again() {
+    let (mut twice, mut wrong) = (0, Vec::new());
+    for (n, p) in each("a-stumble") {
+        twice += usize::from(p.page.matches("(accident break snare").count() == 2);
+        let mut played = BTreeSet::new();
+        for s in &p.score.chart.sections {
+            let (from, to) = (s.span.from().to_f64(), s.span.to().to_f64());
+            let here = |at: f64| ((at - from) * 16.0 + 0.1).floor() as i64;
+            let mut all: Vec<String> = (p.beats.iter())
+                .filter(|b| from <= b.at && b.at < to)
+                .map(|b| format!("{} {} {:?}", here(b.at), b.who, b.what))
+                .collect();
+            all.sort();
+            if !played.insert(all) {
+                wrong.push(format!("{n} bar {}: {} again", from + 1.0, s.name));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(twice >= 3, "only {twice} of them trip twice");
+}
+
 #[test]
 fn a_page_of_forty_lines_is_a_whole_song() {
     let mut wrong = Vec::new();
