@@ -1032,10 +1032,10 @@ fn the_break_is_what_the_kit_and_deck_strike() {
     };
     assert_eq!(check(page.into()), None);
     let overlaid = page
-        .replace("(drums tight-kit)", "(drums tight-kit) (deck tight-kit)")
+        .replace("(drums tight-kit)", "(drums tight-kit) (deck tape-deck)")
         .replace(
             "(drums (loop first-break))",
-            "(drums (loop first-break)) (deck (loop break))",
+            "(drums (loop first-break)) (deck (loop (reel 120 0.2 (drums break))))",
         );
     assert_eq!(check(overlaid), None);
     let unheard = page.replace(
