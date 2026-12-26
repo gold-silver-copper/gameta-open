@@ -100,8 +100,9 @@
     (phrase clap-bar (grid (clap "--------X-------") (snare "--------x-------")))
     (phrase claps (seq ,@(each k 8 'clap-bar)))
     (phrase tick (grid (hats (join "x-x-" ,(pick "x-x-" "x---") ,(pick "x-x-" "--x-") ,(pick "x-x-" "x-xx"))) (open ,(pick "------------o---" "----o-----------" "--------------o-"))))
-    ; (Every fourth bar five to a beat.)
-    (phrase all-ticks (seq tick tick tick (quinted tick) tick tick tick (quinted tick)))
+    ; Every fourth bar ends in five to a beat.
+    (phrase in-fives (seq (take 3/4 tick) (stretch 4/5 (grid (hats "xxxxx")))))
+    (phrase all-ticks (seq tick tick tick in-fives tick tick tick in-fives))
     (phrase hat-bars all-ticks)
     (phrase climb (section 4 rise ,(warmish 0.55) (over way)
       (clap (gathering clap 1)) (hats (gathering hats 2)) (keys (build 4 (loop laid))) ,@(pick '(l (breath 1)) '(l (breath 2)) '(l (out 1 clap hats keys)))))
