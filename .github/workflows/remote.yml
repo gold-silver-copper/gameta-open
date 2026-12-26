@@ -158,6 +158,35 @@ jobs:
               ;;
           esac
 
+      # (This branch only: the band without the engine, as wasm, timed in node.)
+      - name: The band in wasm
+        if: inputs.bin == 'example:musicians'
+        shell: bash
+        env:
+          RUSTFLAGS: ""
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-wasip1
+          from="$PWD/audio/compose/examples/musicians"; keep="$PWD/out"
+          mkdir -p "$RUNNER_TEMP/alone/src" && cd "$RUNNER_TEMP/alone"
+          cp "$from/band.rs" src/band.rs && cp "$from/alone.rs" src/main.rs && cp "$from/song.grift" .
+          printf '[package]\nname = "alone"\nversion = "0.1.0"\nedition = "2024"\n[dependencies]\ngrift = "=7.0.0"\n[profile.release]\nopt-level = 3\nlto = true\n' > Cargo.toml
+          cargo build --release
+          cargo build --release --target wasm32-wasip1
+          cat > run.mjs <<'JS'
+          import { WASI } from 'node:wasi';
+          import { readFile } from 'node:fs/promises';
+          const wasi = new WASI({ version: 'preview1', args: ['alone', '/song/song.grift', '50'], preopens: { '/song': '.' } });
+          const module = await WebAssembly.compile(await readFile('target/wasm32-wasip1/release/alone.wasm'));
+          process.exitCode = wasi.start(await WebAssembly.instantiate(module, wasi.getImportObject()));
+          JS
+          ./target/release/alone song.grift 50 | tail -1 | tee "$keep/native.txt"
+          node --no-warnings run.mjs > wasm-all.txt; tail -1 wasm-all.txt | tee "$keep/wasm.txt"
+          cp target/wasm32-wasip1/release/alone.wasm "$keep/"
+          ls -l "$keep/alone.wasm"
+          ./target/release/alone song.grift | grep -v '^; [0-9]' > a.txt; grep -v '^; [0-9]' wasm-all.txt > b.txt
+          cmp a.txt b.txt && echo "native and wasm wrote the same song"
+
       - name: Keep what it wrote
         if: inputs.mode == 'run'
         uses: actions/upload-artifact@v4

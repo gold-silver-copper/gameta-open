@@ -99,6 +99,8 @@ flate2 = "1"
 foldhash = "0.2"
 gilrs = "0.11.2"
 glam = "0.33"
+# A Lisp of fexprs whose calls can wait (compose's example `musicians`).
+grift = "7.0.0"
 # Pure-Rust maths, the same bits on every platform (fractal-surf's `Portable`).
 libm = "0.2"
 miniz_oxide = "0.9"

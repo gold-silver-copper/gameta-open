@@ -1,0 +1,63 @@
+; LAST WORD, as a page of loops: the riff, the tune, the tempo, the key and the
+; players of song.grift. Here a part is a phrase, and sections say who plays it.
+(phrase riff
+  (free (tune
+    (c#2 1/4 hard short) (- 1/4) (c#2 1/4 short) (c#2 1/4 short) (- 1/2) (c#2 1/4 short) (- 1/4) (d2 1/4 hard short) (- 7/4)
+    (c#2 1/4 hard short) (- 1/4) (c#2 1/4 short) (c#2 1/4 short) (- 1/2) (c#2 1/4 short) (- 1/4) (g2+d3+g3 1 hard (bend -1)) (- 1))))
+(phrase deep (transpose -12 (roots riff)))
+(phrase line
+  (free (tune (5 3/2) (6 1/2) (5 1) (3 1) (4 3/2) (5 1/2) (3 2) (5 3/2) (6 1/2) (7 1) (6 1) (3 1) (2 1) (1 2))))
+(phrase under (free (low (tune (5 4) (3 4) (6 4) (1 4)))))
+(phrase drone (free (low (tune (1 16)))))
+(phrase beat
+  (grid (kick "X-XX--X-X-------") (snare "--------X-------") (china "X---x---x---x---")))
+(phrase ride-beat
+  (grid (kick "X-XX--X-X-------") (snare "--------X-------") (ride "X---x---x---x---")))
+(phrase loud-beat
+  (grid (kick "X-XX--X-X-------") (snare "--------X-------") (crash "X---x---x---x---")))
+(phrase fill
+  (grid (kick "X-XX--X-X-------") (snare "--------X------x") (china "X---x---x-------") (tom1 "------------x---") (tom2 "--------------x-")))
+(phrase slam
+  (grid (kick "X---X-X-----X---|X---------------") (snare "--------X-------") (china "X---x---x---x---")))
+(phrase slam-fill
+  (grid (kick "X---X-X-----X---|X---------------") (snare "--------X-------") (china "X---x---x---x---|X---x---x-------")
+        (tom1 "----------------|----------x-----") (tom3 "----------------|------------x-x-")))
+(phrase pickup (grid (tom1 "--------x-xx----") (tom3 "--------------x-")))
+(phrase wall
+  (section 8 full 0.9
+    (guitar (loop riff)) (bass (loop deep)) (sub (loop deep)) (lead (loop line)) (strings (loop under))
+    (drums (loop (seq ride-beat ride-beat ride-beat fill)))))
+(phrase weight
+  (section 8 full 0.95
+    (guitar (half-time (loop riff))) (bass (half-time (loop deep))) (sub (half-time (loop deep)))
+    (lead (loop line)) (strings (loop under)) (drums (loop (seq slam slam-fill)))))
+(song last-word
+  (bpm 110) (key c# phrygian) (seed 41) (hall 2.8 1.2) (press 3.5 0.25)
+  (players
+    (guitar thall (level 5) (room -26))
+    (drums tight-kit (level 9) (feet 2) (room -18))
+    (bass bassgtr (level 11))
+    (sub 808-bass (level 7))
+    (lead clean (level 3) (room -7) (echo -14))
+    (strings bowed-low (level 0) (room -6)))
+  (section 5 open 0.35 (lead line) (at 5 (strings (low (tune (1 4))))))
+  (section 4 full 0.85
+    (guitar (loop riff)) (enters 3 (bass (loop deep))) (enters 3 (sub (loop deep)))
+    (at 2 (drums (seq (grid (tom1 "------------x---") (tom2 "--------------x-") (snare "---------------x")) beat beat)))
+    (strings drone))
+  wall
+  weight
+  (section 6 quiet 0.4
+    (guitar (tune (c#2+g#2+c#3 8 hard))) (at 2 (lead line)) (strings (loop drone))
+    (at 3 (sub (half-time (take 2 deep)))) (at 6 (drums pickup)))
+  (section 8 full 1
+    (guitar (loop riff)) (bass (loop deep)) (sub (loop deep)) (strings (loop drone))
+    (at 5 (lead (par line (high line))))
+    (drums (seq beat beat beat fill loud-beat loud-beat loud-beat fill)))
+  (section 4 full 1
+    (guitar (half-time (loop riff))) (bass (half-time (loop deep))) (sub (half-time (loop deep)))
+    (strings drone) (drums (seq slam slam-fill)))
+  (section 4 close 0.4
+    (guitar (tune (c#2+g#2+c#3 8 hard))) (bass (tune (c#1 8 hard))) (sub (tune (c#1 8 hard)))
+    (drums (grid (crash "X---------------|----------------|----------------|----------------") (kick "X---------------|----------------|----------------|----------------")))
+    (strings drone)))

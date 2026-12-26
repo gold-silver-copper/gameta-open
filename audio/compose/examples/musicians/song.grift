@@ -1,0 +1,300 @@
+; LAST WORD. Thall in c sharp, for six players who are six programs.
+; Nobody has a list of sections. Each plays, waits, listens and decides; the
+; song is what comes of it. It is over when everyone listens and nobody plays.
+
+; ---- The page ----
+; A riff is tablature: a sixteenth each, a fret on the lowest string, `=` rings
+; on, `-` is a hand on the strings, (6 5) slides. A tune is (fret sixteenths).
+(define! riff (quote! (
+  (0 - 0 0 - - 0 - 1 - - - - - - -)
+  (0 - 0 0 - - 0 - (6 5) = = = - - - -))))
+
+(define! theme (quote! (
+  (7 6) (8 2) (7 4) (3 4)
+  (5 6) (7 2) (3 8)
+  (7 6) (8 2) (10 4) (8 4)
+  (3 4) (1 4) (0 8))))
+
+; ---- Words ----
+(define! step 12)
+(define! bar 192)
+(define! steps (lambda! (n) (multiply n step)))
+(define! bars (lambda! (n) (multiply n bar)))
+(define! steps-left (lambda! () (subtract 16 (divide (remainder (now) bar) step))))
+(define! to-the-bar-line (lambda! () (wait (remainder (steps (steps-left)) bar))))
+(define! quiet? (lambda! (whom span) (empty-list? (heard whom span))))
+(define! struck? (lambda! (x) (or!? (integer? x) (pair? x))))
+(define! time-of last)
+; A fret, or a slide from one to another, on a string tuned to `open-string`.
+(define! on
+  (lambda! (open-string x)
+    (if! (pair? x) (map (lambda! (fret) (add open-string fret)) x) (add open-string x))))
+; The tune is home when it is heard on the key's own note.
+(define! home? (lambda! ((#ignore what . #ignore)) (same? (remainder (subtract what 37) 12) 0)))
+(define! hear-it-come-home
+  (lambda! () (if! (home? (hear lead ever)) #inert (hear-it-come-home))))
+
+; ---- The guitarist ----
+; He is given the name of his riff, not the riff: each time round he looks what
+; it is by now. Every other round, what was answered in a bar he writes into that
+; bar. When the tune is home he stops to listen, but says first what he has just
+; learned; when it is home again he brings the riff back as he first had it, and
+; ends on what the two of them made of it.
+(define! guitarist
+  (vau! (part) room
+    (let! ((at-first (evaluate part room)))
+      (hear-it-come-home)
+      (hear strings ever)
+      (to-the-bar-line)
+      (say part room at-first at-first 1 #false)
+      (one-chord)
+      (let! ((made-together (evaluate part room)))
+        (hear-it-come-home)
+        (bind room (list part (quote! next-bar)) (list at-first (first at-first)))
+        (to-the-bar-line)
+        (wait bar)
+        (say part room at-first at-first 1 #false)
+        (say-through made-together)
+        (one-chord)))))
+
+(define! say
+  (lambda! (part room whole (this . more) round done)
+    (say-bar this (first (if! (empty-list? more) (evaluate part room) more)))
+    (when! (and!? (same? (remainder round 2) 0) (answered?))
+      (bind room part (rewritten (evaluate part room) this (with-answers this (subtract (now) bar)))))
+    (if! (pair? more)
+      (say part room whole more round done)
+      (let! ((again (evaluate part room))
+             (done (or!? done (any? home? (heard lead (bars (length whole)))))))
+        (when! (not? (and!? done (same? again whole)))
+          (say part room again again (add round 1) done))))))
+(define! say-through
+  (lambda! ((this . more))
+    (say-bar this (if! (empty-list? more) this (first more)))
+    (when! (pair? more) (say-through more))))
+; He nods: everyone can see what he is saying, and what he says next.
+(define! say-bar
+  (lambda! (this next)
+    (bind here (quote! (this-bar next-bar)) (list this next))
+    (strum this)))
+
+; Sung in the holes of the bar just said, it is an answer; on a stroke, it is not.
+(define! answered?
+  (lambda! ()
+    (let! ((sung (map time-of (heard lead bar))) (strokes (map time-of (heard guitar bar))))
+      (and!? (pair? sung) (not? (any? (lambda! (when) (member? when strokes)) sung))))))
+(define! rewritten
+  (lambda! (all old new) (map (lambda! (one) (if! (same? one old) new one)) all)))
+(define! with-answers
+  (lambda! (written at)
+    (if! (empty-list? written)
+      ()
+      (let! (((mine . more) written)
+             (theirs (filter (lambda! (note) (same? (time-of note) at)) (heard lead (bars 2)))))
+        (pair (if! (or!? (struck? mine) (empty-list? theirs))
+                mine
+                (remainder (subtract (second (first theirs)) 37) 12))
+              (with-answers more (add at step)))))))
+
+(define! strum
+  (lambda! (written)
+    (when! (pair? written)
+      (let! (((what . more) written))
+        (when! (struck? what)
+          (pluck (on 37 what) (steps (add 1 (ringing more))) (if! (same? (remainder (now) 48) 0) 100 86)))
+        (wait step)
+        (strum more)))))
+(define! ringing
+  (lambda! (written)
+    (if! (or!? (empty-list? written) (not? (same? (first written) =))) 0 (add 1 (ringing (rest written))))))
+; A chug is one string; what rings is three.
+(define! pluck
+  (lambda! (what length force)
+    (play what length force)
+    (when! (less-than? step length)
+      (play (on 7 what) length force)
+      (play (on 12 what) length force))))
+(define! one-chord
+  (lambda! ()
+    (bind here (quote! (this-bar next-bar)) (quote! ((0) (-))))
+    (pluck 37 (bars 2) 100)))
+
+; ---- The drummer ----
+; His feet hear the guitar and are with it. His hands know which bars they have
+; heard: before one that is new they play its opening in the hole that is left.
+; They beat time on the china alone, on the ride under a singer, and on the crash
+; under one who sings out. Where the guitar has stopped they rest until the tune is home, for they know
+; by then what comes after that.
+(define! drummer
+  (vau! (whom) room
+    (hear whom ever)
+    (wait bar)
+    (until-quiet (steps 4))
+    (begin drums (lambda! () (feet)))
+    (fill next-bar (steps-left) (list tom1 tom2 tom3 snare))
+    (hands riff)))
+
+(define! until-quiet
+  (lambda! (span) (when! (pair? (hear guitar span)) (until-quiet span))))
+(define! feet
+  (lambda! ()
+    (let! (((#ignore #ignore #ignore force #ignore) (hear guitar ever)))
+      (play kick step force)
+      (feet))))
+
+(define! hands
+  (lambda! (known)
+    (if! (quiet? guitar 0)
+      (sequence!
+        (hear-it-come-home)
+        (to-the-bar-line)
+        (wait (steps 8))
+        (fill next-bar 8 (list tom1 tom1 tom2 tom3))
+        (play crash step 100)
+        (hands known))
+      (let! ((this this-bar) (knew-it (member? this known)))
+        (play (if! knew-it china crash) step 100)
+        (keep-time 0 this (not? (member? next-bar known)) (what-to-ride (heard lead bar)))
+        (hands (if! knew-it known (pair this known)))))))
+
+(define! what-to-ride
+  (lambda! (sung)
+    (if! (empty-list? sung)
+      china
+      (let! ((((#ignore #ignore #ignore force #ignore) . #ignore) sung)) (if! (less-than? force 80) ride crash)))))
+(define! keep-time
+  (lambda! (i left something-new cymbal)
+    (when! (pair? left)
+      (if! (and!? something-new (not? (any? sounds? left)))
+        (fill next-bar (steps-left) (list tom1 tom2 tom3 snare))
+        (sequence!
+          (when! (and!? (less-than? 0 i) (same? (remainder i 4) 0)) (play cymbal step 80))
+          (when! (same? i 8) (play snare step 100))
+          (wait step)
+          (keep-time (add i 1) (rest left) something-new cymbal))))))
+(define! sounds? (lambda! (x) (not? (same? x -))))
+
+(define! fill
+  (lambda! ((opening . then) room-for (drum . drums-left))
+    (when! (less-than? 0 room-for)
+      (when! (struck? opening) (play drum step 90))
+      (wait step)
+      (fill then (subtract room-for 1)
+            (if! (and!? (struck? opening) (pair? drums-left)) drums-left (pair drum drums-left))))))
+
+; ---- The low end ----
+; The bass waits for the kick, and is under whatever the guitar does there. Left
+; alone for two bars, it goes on by itself, softly, with what it remembers. The
+; sub has no part at all: it is the bass's shadow.
+(define! follower
+  (vau! (cue) room (follow cue (hear cue ever))))
+(define! follow
+  (lambda! (cue heard-it)
+    (when! (and!? (pair? heard-it) (not? (quiet? guitar 0)))
+      (let! (((#ignore what length force #ignore) (last (heard guitar 0))))
+        (play (on -12 what) length force)))
+    (follow cue
+      (if! (pair? heard-it)
+        (hear cue (bars 2))
+        (murmur cue (reverse (heard bass (bars 4))) (subtract (now) (bars 4)))))))
+(define! murmur
+  (lambda! (cue remembered at)
+    (if! (empty-list? remembered)
+      (hear cue ever)
+      (let! ((((#ignore what length #ignore when) . more) remembered)
+             (heard-it (hear cue (subtract when at))))
+        (if! (pair? heard-it)
+          heard-it
+          (sequence! (play what length 45) (murmur cue more when)))))))
+(define! shadow
+  (vau! (whom) room
+    (let! (((#ignore what length force #ignore) (hear whom ever)))
+      (play what length force)
+      (evaluate (list shadow whom) room))))
+
+; ---- The singer ----
+; He leaves room: he sings where the guitar is quiet. If he gets no word in for
+; two bars he takes the guitarist's riff, makes it half as fast, and begins again;
+; he asks once, and the next time sings over him. A riff he does not know he hears
+; out first; one he has sung against before he sings over.
+(define! singer
+  (vau! (tune) room (verses tune room ())))
+(define! verses
+  (lambda! (tune room known)
+    (let! ((busy (not? (quiet? guitar bar))) (knows-it (member? riff known)))
+      (when! (and!? busy (not? knows-it)) (wait (bars 2)))
+      (let! ((his riff) (whole (evaluate tune room)))
+        (sing whole whole (and!? busy knows-it) #false)
+        (hear strings ever)
+        (to-the-bar-line)
+        (wait (bars 2))
+        (when! (not? (and!? busy knows-it))
+          (verses tune room (if! busy (pair his known) known)))))))
+
+(define! sing
+  (lambda! (whole tune over-him has-asked)
+    (when! (pair? tune)
+      (conditional!
+        ((or!? over-him (finds-room? (now)))
+         (let! ((((fret long) . more) tune))
+           (when! over-him (play (add 73 fret) (steps long) 70))
+           (play (add 61 fret) (steps long) (if! over-him 95 75))
+           (if! over-him (wait (steps long)) (hear guitar (steps long)))
+           (sing whole more over-him has-asked)))
+        (has-asked (sing whole tune #true has-asked))
+        (#true
+         (bind here (quote! riff) (half-as-fast riff))
+         (until-he-plays-it)
+         (sing whole whole #false #true))))))
+
+(define! finds-room?
+  (lambda! (since)
+    (conditional!
+      ((quiet? guitar (steps 3)) #true)
+      ((empty-list? (hear guitar (steps 3))) #true)
+      (#true (if! (less-than? (subtract (now) since) (bars 2)) (finds-room? since) #false)))))
+(define! until-he-plays-it
+  (lambda! () (when! (not? (member? this-bar riff)) (wait step) (until-he-plays-it))))
+
+(define! half-as-fast
+  (lambda! (all)
+    (if! (empty-list? all)
+      ()
+      (let! ((slow (spread (first all))))
+        (pair (take slow 16) (pair (drop slow 16) (half-as-fast (rest all))))))))
+(define! spread
+  (lambda! (written)
+    (if! (empty-list? written)
+      ()
+      (let! (((x . more) written))
+        (pair x (pair (if! (struck? x) = x) (spread more)))))))
+
+; ---- The keeper ----
+; When the singer falls silent his last note is the keeper's, until there is
+; another: whatever changes meanwhile, changes under it.
+(define! keeper
+  (vau! (whom) room (keep whom (hear whom ever))))
+(define! keep
+  (lambda! (whom (#ignore what long . #ignore))
+    (let! ((another (hear whom (add long 48))))
+      (if! (pair? another)
+        (keep whom another)
+        (sequence!
+          (play (subtract what 12) open 60)
+          (keep whom (hear whom ever)))))))
+
+; ---- The band ----
+(define! here (current-context))
+(define! (this-bar next-bar) (list () ()))
+(define! band!
+  (vau! lines room
+    (for-each (lambda! ((name #ignore)) (bind room name name)) lines)
+    (for-each (lambda! ((name does)) (begin name (lambda! () (evaluate does room)))) lines)))
+
+(band!
+  (guitar  (guitarist riff))
+  (drums   (drummer guitar))
+  (bass    (follower kick))
+  (sub     (shadow bass))
+  (lead    (singer theme))
+  (strings (keeper lead)))

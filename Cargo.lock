@@ -561,6 +561,7 @@ version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
  "dsp",
+ "grift",
  "seed",
  "synth",
  "web-time",
@@ -1450,6 +1451,12 @@ dependencies = [
  "thiserror 2.0.21",
  "windows",
 ]
+
+[[package]]
+name = "grift"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8567d08d66a6a4056dfcbee25b710f71c0f81c7986c9820dab21ba5dca1aa9ee"
 
 [[package]]
 name = "gunfight"
