@@ -1,6 +1,7 @@
 //! Songs that rewrite their own phrases as they go.
 
 mod edits;
+mod wobble;
 
 use super::super::books::shelf;
 use super::super::music::What;
@@ -434,7 +435,7 @@ fn sung_otherwise(p: &Piece, set_out: &Node) -> Option<String> {
 
 /// The phrases of a page that come to nothing: that the song does not say, nor
 /// anything it says. (To rewrite one is not to say it.)
-pub(super) fn never_said(trees: &[Node]) -> Vec<String> {
+fn never_said(trees: &[Node]) -> Vec<String> {
     fn words(n: &Node, out: &mut Vec<String>) {
         out.extend(n.word().map(str::to_owned));
         let named = if n.head() == Some("rewrite") { 2 } else { 0 };
@@ -493,7 +494,7 @@ fn without(n: &Node, at: (u32, u32)) -> Node {
 }
 
 /// The edits of a song, and those nobody hears: it is played the same without.
-pub(super) fn unheard(p: &Piece) -> (usize, Vec<String>) {
+fn unheard(p: &Piece) -> (usize, Vec<String>) {
     let trees = read("page", &p.page).unwrap();
     let idle = (p.versions.iter())
         .filter(|v| v.within.is_none())
@@ -1373,4 +1374,125 @@ fn a_free_tune_is_seated_whole() {
     let far = line(&[under, high, under, high]);
     let (_, wide) = seated(&far, &[true; 16], &[Q::ZERO], reach, false);
     assert_eq!(wide, [(Q::ZERO, 50.0, 91.0)]);
+}
+
+/// A page with a band that hears itself.
+fn hearing(phrases: &str, sections: &str) -> Piece {
+    let page = format!(
+        "(use \"forms\") {phrases}
+         (song t (bpm 120) (key d minor) (seed 7)
+           (players (lead cello) (upper viola) (drums tight-kit) (deck tight-kit (tape 120 0.2)))
+           {sections})"
+    );
+    piece_of("test", 0, page).unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[test]
+fn what_was_just_played_is_written_down() {
+    let call = "(phrase call (tune (1 1) (3 1/2) (- 1/2) (5 2)))
+        (phrase reply (tune (- 4)))";
+    // From the section before, and from inside one, as it is by then.
+    let p = hearing(
+        call,
+        "(section 1 full (lead (free call)))
+         (section 3 full (rewrite reply (as (just-played lead 1)))
+           (upper (loop (free reply))) (lead (loop (free call)))
+           (at 2 (rewrite call turned-round))
+           (at 3 (rewrite reply (as (just-played lead 1)))))",
+    );
+    assert_eq!(
+        versions_of(&p, "reply"),
+        [
+            "(tune (1 1) (3 1/2) (- 1/2) (5 2))",
+            "(tune (3 1/2) (- 1/2) (5 2) (1 1))"
+        ]
+    );
+    // What it is written down as sounds as it did.
+    let of = |who: &str, bar: f64| -> Vec<(f64, f32)> {
+        let on = |b: &&super::super::Beat| b.who == who && b.at >= bar && b.at < bar + 1.0;
+        (p.beats.iter().filter(on))
+            .filter_map(|b| match b.what {
+                Sound::Note(n) => Some((((b.at - bar) * 16.0).round(), n)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(of("lead", 0.0), of("upper", 1.0));
+    assert_eq!(of("lead", 2.0), of("upper", 3.0));
+    // Of several at once the highest; a note out of the key by its name; and a
+    // silence is one, whether nobody had begun, or they were sent out.
+    let p = hearing(
+        "(phrase reply (tune (1 4)))",
+        "(section 1 full (rewrite reply (as (just-played lead 1))) (lead (tune (1+f#5 2) (eb4 2))))
+         (section 1 full (rewrite reply (as (just-played lead 1))) (lead (tune (1 4))) (upper (free reply)))
+         (section 1 full (rewrite reply (as (just-played drums 1))) (lead (tune (1 4))) (out 4 lead))
+         (section 1 full (rewrite reply (as (just-played lead 1))) (lead (tune (1 4))))",
+    );
+    assert_eq!(
+        versions_of(&p, "reply"),
+        [
+            "(tune (- 4))",
+            "(tune (f#5 2) (eb4 2))",
+            "(tune (- 4))",
+            "(tune (- 4))"
+        ]
+    );
+    for (edit, said) in [
+        ("(as (just-played nobody 1))", "no such player"),
+        ("(as (just-played lead 40))", "sixteen at the most"),
+        ("(as (just-struck drums cowbell 1))", "no drum"),
+    ] {
+        let line = format!("(section 1 full (rewrite theme {edit}) (lead theme))");
+        let f = write(TUNE, &line).unwrap_err();
+        assert!(f.said.contains(said), "{edit}: {f}");
+    }
+}
+
+#[test]
+fn an_accident_is_kept_and_a_dull_one_is_not() {
+    let none = "\"X---------------\"";
+    let usual = "\"----X-------X---\"";
+    let taken = |snare: &str| {
+        let p = hearing(
+            &format!(
+                "(phrase found {none})
+                 (phrase groove (grid (kick \"X-------X-------\") (snare \"{snare}\")))"
+            ),
+            &format!(
+                "(section 4 full (drums (loop groove)))
+                 (section 1 full (rewrite found (accident drums snare {usual}))
+                   (lead (pulse found (tune (1 4)))) (drums groove))"
+            ),
+        );
+        versions_of(&p, "found")[0].to_owned()
+    };
+    let figure = taken("----X--X--X-----");
+    assert_eq!(figure.to_lowercase(), "\"----x--x--x-----\"");
+    // As the backbeat it is nothing new; on the beat, or once, no figure.
+    for dull in ["----X-------X---", "X---X---X---X---", "----X-----------"] {
+        assert_eq!(taken(dull), none, "{dull}");
+    }
+    // (Too few to be one alone, and one with the kick.)
+    assert_eq!(
+        taken("------X---------").to_lowercase(),
+        "\"x-----x-x-------\""
+    );
+    // A tape cut to pieces plays what is on no page, and it is found there.
+    let p = hearing(
+        &format!(
+            "(phrase found {none})
+             (phrase groove (grid (kick \"X-----X---------\") (snare {usual})))"
+        ),
+        &format!(
+            "(section 8 full 1 (deck (loop (unravel 1 groove))))
+             (section 1 full (rewrite found (accident deck snare {usual}))
+               (lead (pulse found (tune (1 4)))))"
+        ),
+    );
+    let found = versions_of(&p, "found")[0];
+    println!("found: {found}");
+    assert!(!p.page.contains(found), "{found}");
+    // And the same number finds the same.
+    let again = piece_of("test", 0, p.page.clone()).unwrap();
+    assert_eq!(versions_of(&again, "found")[0], found);
 }

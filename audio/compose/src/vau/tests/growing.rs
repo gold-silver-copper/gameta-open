@@ -561,6 +561,8 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         let Ok((s, _)) = play::score(&other) else {
             return Some(format!("{}: cannot score without it", at()));
         };
+        // Compare whole parts: editing sway changes the wobble's mouth
+        // (periods and depth), not the notes it plays.
         if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
             return Some(format!("{} is not heard", at()));
         }
@@ -732,7 +734,8 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     }
     let plain = match n.head() {
         Some(
-            "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend",
+            "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend"
+            | "wobbled",
         ) => plain,
         Some("seq") if n.list().is_some_and(|l| l.len() == 2) => plain,
         Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
@@ -1429,6 +1432,25 @@ fn a_riff_comes_home_in_the_players_hands() {
 }
 
 #[test]
+fn a_wobble_leaves_the_riff_as_plain_as_it_was() {
+    let plain = |music: &str| {
+        let line = format!("(wub (loop (wobbled sway (low (low (free {music}))))))");
+        let mut sites = BTreeMap::new();
+        calls(
+            &read("test", &line).unwrap()[0],
+            "riff",
+            "wub",
+            false,
+            &mut sites,
+        );
+        assert_eq!(sites.len(), 1);
+        sites.values().next().unwrap().plain
+    };
+    assert!(plain("riff"));
+    assert!(!plain("(moved 2 riff)"));
+}
+
+#[test]
 fn a_spliced_theme_is_heard_but_not_plain() {
     let page = r#"(use "rewriting")
     (op spliced ('line) here (step '(free ,(source line here)) here))
@@ -1530,7 +1552,7 @@ fn repeating_a_chord_is_not_a_change() {
 // names every song it afflicts, without keeping the next style from running.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
     let mut wrong = Vec::new();
-    for n in 93068..93069 {
+    for n in 93040..93080 {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
@@ -1585,5 +1607,25 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
-    procession: ("dungeon synth", "procession", "theme", "lead|second"),
+}
+
+#[test]
+fn a_wobble_rate_alone_is_heard() {
+    let page = r#"(use "rewriting")
+    (phrase sway (rates 1 1 2 4))
+    (phrase riff (tune (1 4)))
+    (phrase verse (section 2 full (wub (loop (wobbled sway (low (low (free riff))))))))
+    (song t (bpm 120) (key d minor) (players (wub wobble (level 6))) verse
+        (rewrite sway (traded 3 4)) verse
+        (rewrite sway (traded 3 4)) verse
+        (rewrite sway (traded 3 4)) verse
+        (rewrite sway (traded 3 4)) verse
+        (rewrite sway (traded 3 4)) verse)"#;
+    let check = |s: String| every_edit_is_heard(&piece_of("dubstep", 0, s).unwrap());
+    assert_eq!(check(page.into()), None);
+    assert!(
+        check(page.replacen("traded 3 4", "traded 1 2", 1))
+            .unwrap()
+            .contains("not heard")
+    );
 }

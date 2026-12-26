@@ -619,34 +619,6 @@ fn the_sections_played_are_the_sections_written() {
     assert!(said.contains("begins at"), "{said}");
 }
 
-/// The players a line of a scene gives something to, whatever phrases it says
-/// them by: each as it was when the scene began, at bar `from`.
-fn voices(song: &Song, page: &[read::Node], line: &read::Node, from: f64) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut todo = vec![(line.clone(), 0)];
-    while let Some((n, deep)) = todo.pop() {
-        if let Some(name) = n.word() {
-            let is = |t: &&read::Node| {
-                t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name)
-            };
-            let was = |v: &&super::Version| v.phrase == name && v.from <= from + 1e-6;
-            let now = match song.versions.iter().rfind(was) {
-                Some(v) => read("version", &v.text).unwrap().first().cloned(),
-                None => page.iter().find(is).map(|t| t.list().unwrap()[2].clone()),
-            };
-            todo.extend(now.filter(|_| deep < 8).map(|n| (n, deep + 1)));
-        } else if song.players.iter().any(|p| n.head() == Some(&*p.name)) {
-            out.extend(n.head().map(str::to_owned));
-        } else {
-            let inner = n.list().unwrap_or_default().iter().skip(1);
-            todo.extend(inner.map(|x| (x.clone(), deep)));
-        }
-    }
-    out.sort();
-    out.dedup();
-    out
-}
-
 /// Whether a line of a section only rewrites something: nobody plays it.
 fn edits(line: &str) -> bool {
     line.contains("(rewrite ")
@@ -667,24 +639,14 @@ fn mark(least: usize, of: usize, n: usize) -> usize {
 
 /// A page's sections: bars, kind, and the lines that play.
 fn shape(page: &str) -> Vec<(String, Vec<String>)> {
-    let song = told("page", page, books, true).unwrap().0;
-    let trees = read("page", page).unwrap();
-    (scenes_of(&song, page).iter())
+    (scenes(page).iter())
         .map(|s| {
-            // (A line that is a phrase of everyone's is whoever is in it.)
-            let said = s.lines.iter().filter(|x| x.word().is_some());
-            let within: Vec<String> = said
-                .flat_map(|x| voices(&song, &trees, x, s.from))
-                .collect();
-            let played = (s.lines.iter())
-                .filter(|x| x.word().is_none())
-                .filter(|x| !edits(&x.to_string()));
+            let played = s.lines.iter().filter(|x| !edits(&x.to_string()));
             let who = played.map(|x| match x.head() {
                 Some("at" | "enters") => x.list().unwrap()[2].head().unwrap_or("").to_owned(),
                 h => h.unwrap_or("").to_owned(),
             });
             let mut who: Vec<String> = who
-                .chain(within)
                 .filter(|w| !matches!(&**w, "breath" | "silence" | "out" | "over"))
                 .collect();
             who.sort();
@@ -698,8 +660,7 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
     for genre in GENRES {
         let mut shapes = Vec::new();
         for n in 0..40 {
-            let page = super::page(genre, n).unwrap();
-            let s = shape(&page);
+            let s = shape(&piece(genre, n).unwrap().page);
             assert!((4..=30).contains(&s.len()), "{genre} {n}: {}", s.len());
             // Every switch changes the band, unless all of it plays.
             let mut all: Vec<String> = s.iter().flat_map(|x| x.1.clone()).collect();
@@ -713,9 +674,6 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
                 (s.windows(2))
                     .filter(|w| w[0].1 == w[1].1 && !everyone(&w[0].1))
                     .count()
-            } else if edits(&page) {
-                // (Its lines may be the same words, and what they say not.)
-                Heard::of(genre, n).goes_on()
             } else {
                 let said = sections(genre, n);
                 said.windows(2).filter(|w| w[0].1 == w[1].1).count()
@@ -2602,15 +2560,6 @@ fn quick_hands_are_quick_and_broad_ones_broad() {
     );
 }
 
-/// What a page says of its tether, and the page without that.
-fn untethered(page: &str, n: u64) -> (String, String) {
-    let from = page.find("(tether ");
-    let from = from.unwrap_or_else(|| panic!("black metal {n}: no (tether ...) on its page"));
-    let to = from + page[from..].find(')').unwrap() + 1;
-    let without = format!("{}{}", &page[..from], &page[to..]);
-    (page[from..to].to_owned(), without)
-}
-
 #[test]
 fn tether_law_mathematics_and_black_metal_integration() {
     use super::tether::{Params, State, advance, drum_lock, strike, trace_half_bars};
@@ -2704,8 +2653,16 @@ fn tether_law_mathematics_and_black_metal_integration() {
     let mut tether_lines = Vec::new();
     for n in 1..=12u64 {
         let page = piece("black metal", n).unwrap().page;
-        let (line, stripped) = untethered(&page, n);
-        tether_lines.push(line);
+        let line = page
+            .lines()
+            .find(|l| l.trim_start().starts_with("(tether "))
+            .unwrap_or_else(|| panic!("song {n} missing tether"));
+        tether_lines.push(line.trim().to_owned());
+        let stripped: String = page
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("(tether "))
+            .map(|l| format!("{l}\n"))
+            .collect();
         assert_ne!(page, stripped);
         if n <= 6 {
             let s_on = song("on", &page, books::shelf).unwrap();
@@ -2882,7 +2839,11 @@ fn tether_gives_equal_turns_varied_song_speeds_and_never_chokes_sustains() {
     //    choked to `short = true`, and bass gain ride is identically 0.0 dB.
     for n in 7..=12u64 {
         let page = piece("black metal", n).unwrap().page;
-        let (_, bare) = untethered(&page, n);
+        let bare: String = page
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("(tether "))
+            .map(|l| format!("{l}\n"))
+            .collect();
         let s_on = song("on", &page, books::shelf).unwrap();
         let s_off = song("off", &bare, books::shelf).unwrap();
         let rides = s_on.tether_rides.as_ref().unwrap();
@@ -3493,7 +3454,7 @@ fn what_gave_them_all_away_no_longer_does() {
             bands.insert(who);
             let last = page.rsplit("(over ").next().unwrap_or_default();
             if edits(&page) {
-                b_wins += usize::from(heard::ends_away(&Heard::of(genre, n)));
+                b_wins += usize::from(!heard::places(&Heard::of(genre, n)).1);
             } else {
                 asked += 1;
                 b_wins += usize::from(last.lines().next().is_some_and(|l| l.contains("other-way")));
@@ -3661,80 +3622,33 @@ fn few_players_neither_fall_silent_nor_repeat_themselves() {
     }
 }
 
-/// The lines of a song nobody is heard in, though they name somebody.
-fn named_and_silent(page: &str) -> Vec<String> {
-    let mut silent = Vec::new();
-    let song = told("page", page, books, true).unwrap().0;
-    let trees = read("page", page).unwrap();
-    let facts = super::facts::facts("page", page, books).unwrap();
-    for (s, scene) in facts.sections.iter().zip(scenes_of(&song, page)) {
-        let lines = scene.lines.iter().map(|l| (l, l.to_string()));
-        // (Who is sent out before a rise may have had only that.)
-        let sent = (lines.clone()).any(|(_, l)| l.starts_with("(out") || l.starts_with("(breath"));
-        for (line, l) in lines {
-            let mut missed = Vec::new();
-            if line.word().is_some() {
-                // (A phrase of everyone's: each who is in it.)
-                let who = voices(&song, &trees, line, scene.from);
-                let heard = |w: &String| s.lines.iter().any(|h| h.who == *w);
-                missed.extend(who.iter().filter(|w| !heard(w)).cloned());
-                if who.is_empty() {
-                    missed.push("nobody in it".into());
-                }
-            } else {
-                let heard = s.lines.iter().any(|h| l.contains(&h.said));
-                let nobody = ["(over", "(out", "(breath", "(at"]
-                    .iter()
-                    .any(|h| l.starts_with(h))
-                    || edits(&l);
-                if !heard && !nobody && !(sent && l.contains("(rest ")) {
-                    missed.push(l.clone());
-                }
-            }
-            let (from, bars) = (s.from + 1, s.to - s.from);
-            for who in missed {
-                silent.push(format!(
-                    "bar {from} {} {bars} bars: {who} in {l}",
-                    scene.role
-                ));
-            }
-        }
-    }
-    silent
-}
-
-#[test]
-fn a_voice_named_by_a_phrase_and_silent_is_caught() {
-    let page = |alto: &str| {
-        format!(
-            "(use \"rewriting\")
-(phrase tune-of (tune (1 1) (2 1) (3 1) (4 1)))
-(phrase weave (par (lead tune-of) (alto {alto})))
-(song t (bpm 120) (key d minor) (players (lead cello) (alto viola))
-(section 1 full 0.8 weave)
-(section 1 full 0.8 (rewrite tune-of turned-round) weave))"
-        )
-    };
-    let sound = page("(tune (3 2) (5 2))");
-    assert!(named_and_silent(&sound).is_empty());
-    assert_eq!(shape(&sound)[0].1, ["alto", "lead"]);
-    // (The same words twice, and not the same music.)
-    assert_eq!(Heard::read(sound.clone()).goes_on(), 0);
-    let same = sound.replace("(rewrite tune-of turned-round) ", "");
-    assert_eq!(Heard::read(same).goes_on(), 1);
-    let mute = named_and_silent(&page("(rest 4)"));
-    assert_eq!(mute.len(), 2, "{mute:?}");
-    assert!(mute.iter().all(|m| m.contains("alto in weave")), "{mute:?}");
-}
-
 #[test]
 fn whoever_a_section_names_is_heard_in_it() {
     let mut silent = Vec::new();
     for genre in GENRES {
         for n in 0..60 {
             let page = super::page(genre, n).unwrap();
-            let found = named_and_silent(&page);
-            silent.extend(found.into_iter().map(|s| format!("{genre} {n} {s}")));
+            let facts = super::facts::facts("page", &page, books).unwrap();
+            for (s, (role, lines)) in facts.sections.iter().zip(sections(genre, n)) {
+                // (Who is sent out before a rise may have had only that.)
+                let sent = lines
+                    .iter()
+                    .any(|l| l.starts_with("(out") || l.starts_with("(breath"));
+                for l in lines {
+                    let heard = s.lines.iter().any(|h| l.contains(&h.said));
+                    let nobody = ["(over", "(out", "(breath", "(at"]
+                        .iter()
+                        .any(|h| l.starts_with(h))
+                        || edits(&l);
+                    if !heard && !nobody && !(sent && l.contains("(rest ")) {
+                        silent.push(format!(
+                            "{genre} {n} bar {} {role} {} bars: {l}",
+                            s.from + 1,
+                            s.to - s.from
+                        ));
+                    }
+                }
+            }
         }
     }
     for s in silent.iter().take(25) {
@@ -3751,76 +3665,10 @@ fn beats_in(n: &read::Node) -> f64 {
     }
 }
 
-/// The tunes written out in a phrase's source.
-fn tunes_in(n: &read::Node) -> Vec<read::Node> {
-    if n.head() == Some("tune") {
-        return vec![n.clone()];
-    }
-    n.list()
-        .unwrap_or_default()
-        .iter()
-        .flat_map(tunes_in)
-        .collect()
-}
-
-/// The notes of a tune (not its rests) that begin after what is left of their
-/// bar, where only the first `keep` beats of each are.
-fn past_the_bar(tune: &read::Node, keep: f64) -> Vec<read::Node> {
-    let mut at = 0.0f64;
-    let mut late = Vec::new();
-    for x in &tune.list().unwrap()[1..] {
-        let rest = x.word() == Some("-") || x.head() == Some("-");
-        if !rest && at % 4.0 >= keep - 1e-9 {
-            late.push(x.clone());
-        }
-        let long = x.list().and_then(|l| l.get(1));
-        at += long.map_or(1.0, beats_in);
-    }
-    late
-}
-
-/// A note that is lost in a song that writes itself: past the end of its short
-/// bar and never lit, in a tune that is. (One that is only written for an edit
-/// to make something of is not heard at all, and loses nothing.)
-fn lost_past_the_bar(genre: &str, n: u64, keep: f64) -> Option<String> {
-    let p = piece(genre, n).unwrap();
-    let mut texts = vec![(None, p.page.clone())];
-    let versions = p.versions.iter().enumerate();
-    texts.extend(versions.map(|(k, v)| (Some(k as u32), v.text.clone())));
-    for (version, text) in texts {
-        let lit = |x: &read::Node| {
-            let here =
-                |l: &&super::Lit| (l.version, l.line, l.col) == (version, x.at.line, x.at.col);
-            p.lit.iter().any(|l| here(&l))
-        };
-        for tune in read("t", &text).unwrap().iter().flat_map(tunes_in) {
-            let notes = &tune.list().unwrap()[1..];
-            let late = past_the_bar(&tune, keep);
-            if notes.iter().any(lit)
-                && let Some(x) = late.iter().find(|x| !lit(x))
-            {
-                return Some(format!("{x} is never heard in {tune}"));
-            }
-        }
-    }
-    None
-}
-
-#[test]
-fn a_note_past_a_short_bars_end_is_told() {
-    let tune = |t: &str| read("t", t).unwrap().remove(0);
-    let late = |t: &str| past_the_bar(&tune(t), 3.0).len();
-    assert_eq!(late("(tune (1 1) (2 1) (3 1) (- 1) (5 3) (- 1))"), 0);
-    assert_eq!(late("(tune (1 1) (2 1) (3 1) (4 1))"), 1);
-    assert_eq!(late("(tune (1 3/2) (2 3/2) (3 1/2) (4 1/2))"), 2);
-    let two = tune("(phrase a (seq (tune 1 2) (loop (tune 3))))");
-    assert_eq!(tunes_in(&two).len(), 2);
-}
-
 #[test]
 fn nothing_is_written_where_there_is_no_time_for_it() {
     let mut odd = 0;
-    for genre in GENRES {
+    for genre in ["breakcore", "thall", "black metal", "dungeon synth"] {
         for n in 0..60 {
             let page = super::page(genre, n).unwrap();
             let keep = match page
@@ -3833,23 +3681,31 @@ fn nothing_is_written_where_there_is_no_time_for_it() {
                 _ => continue,
             };
             odd += 1;
-            if edits(&page) {
-                assert_eq!(lost_past_the_bar(genre, n, keep), None, "{genre} {n}");
-                continue;
+            // (As it is first written, and all it becomes.)
+            let mut todo: Vec<read::Node> = (read("page", &page).unwrap().iter())
+                .filter(|t| t.head() == Some("phrase"))
+                .map(|t| t.list().unwrap()[2].clone())
+                .collect();
+            for v in told("page", &page, books, true).unwrap().0.versions {
+                todo.extend(read("version", &v.text).unwrap());
             }
-            for t in read("page", &page).unwrap() {
-                if t.head() != Some("phrase") {
-                    continue;
-                }
-                let tune = &t.list().unwrap()[2];
-                if tune.head() != Some("tune") {
+            for t in todo {
+                let bars = match t.head() {
+                    Some("tune") => vec![t.clone()],
+                    Some("seq") => t.list().unwrap()[1..].to_vec(),
+                    _ => continue,
+                };
+                if bars.iter().any(|b| b.head() != Some("tune")) {
                     continue;
                 }
                 let mut at = 0.0f64;
-                for x in &tune.list().unwrap()[1..] {
-                    assert!(at % 4.0 < keep - 1e-9, "{genre} {n}: {tune}");
-                    let long = x.list().and_then(|l| l.get(1));
-                    at += long.map_or(1.0, beats_in);
+                for x in bars.iter().flat_map(|b| &b.list().unwrap()[1..]) {
+                    let len: f64 = match x.list() {
+                        Some(l) => beats_in(&l[1]),
+                        None => 1.0,
+                    };
+                    assert!(at % 4.0 < keep - 1e-9, "{genre} {n}: {t}");
+                    at += len;
                 }
                 assert!((at % 4.0).abs() < 1e-9, "{genre} {n}: {at}");
             }

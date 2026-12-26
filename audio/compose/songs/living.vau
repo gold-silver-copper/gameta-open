@@ -74,7 +74,7 @@
   '(key ,(pick 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
 ; ---- Kinds ----
 (op write () here
-  (pick (a-razor) (a-weight) (a-night) (a-tide) (an-iron) (a-hammer) (an-engine)))
+  (pick (a-razor) (a-weight) (a-night) (a-tide) (an-iron) (a-hammer) (an-engine) (a-stumble)))
 ; Breakcore: the hand that cuts the break is what changes.
 (op a-razor () here
   (let the-tune (a-motif (a-bar) (an-end)))
