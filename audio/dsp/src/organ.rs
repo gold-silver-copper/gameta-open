@@ -55,7 +55,10 @@
 //! its pitch). The tremulant rocks that wind, easing in and out; the
 //! swell box is a low-pass and a level over everything, which is what
 //! shutters in front of the pipes are, and it moves at a shutter's
-//! speed.
+//! speed. The wind in the trunks and the action are heard a little.
+//!
+//! A stop that is in has no wind on its pipes: they cost nothing, and speak
+//! when it is drawn. What a player sets for the whole organ is its [`Loft`].
 //!
 //! Shared with the woodwinds, as code: [`crate::tube`] (the speed of
 //! sound, the walls' losses, the one-pole helpers) and [`crate::delay`]
@@ -68,8 +71,7 @@
 //!
 //! Not in the model: each rank's place in the case and the room (the
 //! room is the mixer's), couplers, a pipe's mouth and top heard apart
-//! (an open pipe is heard at its mouth), the wind's own noise, the
-//! action's noise, pipes pulling each other's pitch, the tremulant
+//! (an open pipe is heard at its mouth), pipes pulling each other's pitch, the tremulant
 //! moving a pipe's pitch (it rocks its level only). A voicer's
 //! regulation is a formula: how loud each pipe is heard is worked out
 //! from what its mouth lets out and made even over the rank.
@@ -125,9 +127,9 @@ const TUNES: u32 = 150;
 const SHUTTERS: f32 = 0.08;
 /// How many notes at once an organ has pipes for.
 pub const NOTES: usize = 10;
-/// The most stops a registration draws that a player can push in or out
-/// (the organ's chorus: four pitches and a mixture).
-pub const STOPS: usize = 5;
+/// The most stops a registration has that a player can draw or push in (the
+/// organ's chorus, four pitches and a mixture, and three to play alone).
+pub const STOPS: usize = 8;
 /// How far the tremulant rocks the wind either way, and how often (Hz).
 const TREMULANT: (f32, f32) = (0.07, 5.5);
 
@@ -167,6 +169,9 @@ pub struct Rank {
     pub cut: f32,
     /// What a listener gets of what its mouths let out.
     pub gain: f32,
+    /// The harmonic over which a listener gets less of it: 2.5 a flute behind
+    /// its fellows, 1000 all there is.
+    pub far: f32,
 }
 
 impl Rank {
@@ -174,21 +179,23 @@ impl Rank {
     pub const GEDACKT: Rank = Rank {
         kind: Kind::Stopped,
         wide: 0.13,
-        thrown: 7.0,
+        thrown: 6.0,
         aimed: 0.5,
         noise: 0.08,
-        cut: 2.5,
-        gain: 0.05,
+        cut: 1.0,
+        gain: 0.085,
+        far: 2.2,
     };
     /// A principal: the organ's own voice.
     pub const PRINCIPAL: Rank = Rank {
         kind: Kind::Open,
         wide: 0.155,
-        thrown: 5.0,
+        thrown: 7.0,
         aimed: 1.0,
         noise: 0.05,
         cut: 8.0,
-        gain: 0.1,
+        gain: 0.066,
+        far: 1000.0,
     };
     /// The pedal's stopped bass (Subbass): wide, and voiced to speak as
     /// soon as so large a pipe can.
@@ -200,6 +207,7 @@ impl Rank {
         noise: 0.08,
         cut: 2.0,
         gain: 0.1,
+        far: 1000.0,
     };
     /// A mixture's pipes: principals a little narrower and softer.
     pub const MIXTURE: Rank = Rank {
@@ -210,6 +218,7 @@ impl Rank {
         noise: 0.05,
         cut: 8.0,
         gain: 0.05,
+        far: 1000.0,
     };
     /// A reed (a trumpet; on the pedal a bombarde). Its `thrown` is how
     /// wide its tongue stands off the shallot, its `aimed` the wind as
@@ -223,16 +232,23 @@ impl Rank {
         noise: 0.03,
         cut: 10.0,
         gain: 0.03,
+        far: 1000.0,
+    };
+    /// The same on the manual, as loud as its principals.
+    pub const TROMPETTE: Rank = Rank {
+        gain: 1.0,
+        ..Rank::TRUMPET
     };
     /// A string (Salicional): narrow, keen.
     pub const STRING: Rank = Rank {
         kind: Kind::Open,
         wide: 0.085,
-        thrown: 8.0,
+        thrown: 9.5,
         aimed: 1.0,
         noise: 0.05,
         cut: 20.0,
         gain: 0.025,
+        far: 1000.0,
     };
 }
 
@@ -241,6 +257,8 @@ impl Rank {
 pub struct Stop {
     pub rank: Rank,
     pub feet: f32,
+    /// How far it is drawn as the organ stands (0 in, 1 out).
+    pub drawn: f32,
 }
 
 /// The stops that are drawn, and the notes the keys play (MIDI).
@@ -260,33 +278,55 @@ pub struct Registration {
 
 impl Registration {
     /// The full organ: the principal chorus, 8', 4', 2' and a mixture
-    /// of two ranks (1 1/3' and 1'). C2 to C7.
+    /// of two ranks (1 1/3' and 1'); and three that are in as it stands, to
+    /// play alone or under it: a stopped flute 8', a stopped 16', a trumpet.
+    /// C2 to C7.
     pub const ORGAN: Registration = Registration {
         stops: &[
             Stop {
                 rank: Rank::PRINCIPAL,
                 feet: 8.0,
+                drawn: 1.0,
             },
             Stop {
                 rank: Rank::PRINCIPAL,
                 feet: 4.0,
+                drawn: 1.0,
             },
             Stop {
                 rank: Rank::PRINCIPAL,
                 feet: 2.0,
+                drawn: 1.0,
             },
             Stop {
                 rank: Rank::MIXTURE,
                 feet: 4.0 / 3.0,
+                drawn: 1.0,
             },
             Stop {
                 rank: Rank::MIXTURE,
                 feet: 1.0,
+                drawn: 1.0,
+            },
+            Stop {
+                rank: Rank::GEDACKT,
+                feet: 8.0,
+                drawn: 0.0,
+            },
+            Stop {
+                rank: Rank::SUBBASS,
+                feet: 16.0,
+                drawn: 0.0,
+            },
+            Stop {
+                rank: Rank::TROMPETTE,
+                feet: 8.0,
+                drawn: 0.0,
             },
         ],
         low: 36.0,
         top: 96.0,
-        gain: 0.0169,
+        gain: 0.0172,
     };
     /// Soft stops for held chords: a stopped flute and a string, both
     /// 8'. C2 to C7.
@@ -295,15 +335,17 @@ impl Registration {
             Stop {
                 rank: Rank::GEDACKT,
                 feet: 8.0,
+                drawn: 1.0,
             },
             Stop {
                 rank: Rank::STRING,
                 feet: 8.0,
+                drawn: 1.0,
             },
         ],
         low: 36.0,
         top: 96.0,
-        gain: 0.0208,
+        gain: 0.0174,
     };
     /// The pedal: a stopped 16', an open 8' and a 16' reed under them.
     /// Its keys are written where they sound (the 16' stops are the
@@ -314,14 +356,17 @@ impl Registration {
             Stop {
                 rank: Rank::SUBBASS,
                 feet: 8.0,
+                drawn: 1.0,
             },
             Stop {
                 rank: Rank::PRINCIPAL,
                 feet: 4.0,
+                drawn: 1.0,
             },
             Stop {
                 rank: Rank::TRUMPET,
                 feet: 8.0,
+                drawn: 1.0,
             },
         ],
         low: 24.0,
@@ -393,6 +438,8 @@ struct Voiced {
     /// How much of the wind it takes, sounding.
     draws: f32,
     level: f32,
+    /// The low-pass a listener hears it through.
+    far: f32,
 }
 
 /// One pipe of the pool.
@@ -443,6 +490,9 @@ struct Pipe {
     timbre: f32,
     tilt_lp: f32,
     tremulant: bool,
+    /// Its stop is in: it waits for its wind.
+    asleep: bool,
+    heard: f32,
 }
 
 impl Pipe {
@@ -475,6 +525,7 @@ impl Pipe {
                 dies: 0.1,
                 draws: 0.0,
                 level: 0.0,
+                far: 1.0,
             },
             wall: 0.0,
             far: 0.0,
@@ -505,13 +556,15 @@ impl Pipe {
             timbre: 0.0,
             tilt_lp: 0.0,
             tremulant: false,
+            asleep: false,
+            heard: 0.0,
         }
     }
 
     /// One sample of a reed pipe, on a wind of `wind`, its pitch bent by
     /// `push` (a ratio: a shorter cone, a quicker tongue, its wire tuned to
     /// the bent note): what its cone's open end lets out.
-    fn sing(&mut self, rate: f32, wind: f32, push: f32) -> f32 {
+    fn sing(&mut self, rate: f32, wind: f32, push: f32, air: f32) -> f32 {
         let v = self.voiced;
         self.key_down();
         // (The wind, as a share of what holds the tongue shut.)
@@ -528,7 +581,7 @@ impl Pipe {
         let still = back + stub;
         // The air through the reed: its opening times the speed the
         // pressure across it gives the air, solved against the cone.
-        let hiss = 1.0 + v.noise * self.noise.sample();
+        let hiss = 1.0 + air * v.noise * self.noise.sample();
         let a = 0.5 * v.near * self.off.max(0.0) * hiss;
         let across = breath - still;
         let y = 0.5 * ((a * a + 4.0 * across.abs()).sqrt() - a);
@@ -576,10 +629,10 @@ impl Pipe {
     /// One sample, on a wind of `wind` (and a chest `flat` short of
     /// the wind the pipe is tuned on, as a share of its pitch): what its
     /// mouth lets out.
-    fn run(&mut self, rate: f32, wind: f32, flat: f32, push: f32) -> f32 {
+    fn run(&mut self, rate: f32, wind: f32, flat: f32, push: f32, (chiff, air): (f32, f32)) -> f32 {
         let v = self.voiced;
         if v.reed {
-            return self.sing(rate, wind, push);
+            return self.sing(rate, wind, push, air);
         }
         let open = self.key_down();
         let breath = wind * self.valve;
@@ -615,7 +668,7 @@ impl Pipe {
         // that moment it is many times as noisy. That is the first push
         // the tube gets: the pipe's chiff.)
         self.forming *= v.forms;
-        let rough = v.noise * (1.0 + FORMS * self.forming.max(1.0 - self.valve) * open);
+        let rough = v.noise * (air + chiff * FORMS * self.forming.max(1.0 - self.valve) * open);
         let aside = near + (next - near) * part + rough * breath * self.noise.sample();
         // (The share of the jet that goes into the pipe with nothing
         // pushing it is a steady flow, which drifts out of the pipe and
@@ -685,7 +738,88 @@ impl Pipe {
     fn sounds(&self) -> bool {
         self.hold > 0 || self.follow > 1e-4 || self.valve > 1e-3
     }
+
+    /// Its stop is in: silent, its key counted on.
+    fn sleeps(&mut self) {
+        if !self.asleep {
+            self.asleep = true;
+            self.tube.clear();
+            self.jet.clear();
+            (self.wall, self.far, self.lip, self.lean, self.follow) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
+            (self.off, self.moves, self.wire, self.valve) = (1.0, 0.0, 0.0, 0.0);
+            (self.last, self.since) = (0.0, 0.0);
+            (self.tilt_lp, self.heard) = (0.0, 0.0);
+        }
+        self.hold = self.hold.saturating_sub(1);
+    }
+
+    /// Its stop is drawn while its key is down: it speaks.
+    fn wakes(&mut self) {
+        if self.asleep {
+            self.asleep = false;
+            (self.tunes, self.forming) = (TUNES, 1.0);
+        }
+    }
 }
+
+/// What is set for the whole organ while it sounds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loft {
+    /// The swell box: 0 shut, 1 open.
+    pub swell: f32,
+    /// How deep the tremulant rocks the wind (0 not at all, 1 as far as it
+    /// goes) and how fast, times its own.
+    pub tremulant: f32,
+    pub speed: f32,
+    /// How rough a pipe's first breath is, times its own (0 to 4).
+    pub chiff: f32,
+    /// How far a chord takes the wind down, times its own (0 to 4).
+    pub sag: f32,
+    /// How loud its breath and its action are heard, times their own (0 to 4).
+    pub air: f32,
+    pub knock: f32,
+}
+
+impl Loft {
+    pub const PLAIN: Loft = Loft {
+        swell: 1.0,
+        tremulant: 0.0,
+        speed: 1.0,
+        chiff: 1.0,
+        sag: 1.0,
+        air: 1.0,
+        knock: 1.0,
+    };
+
+    fn held(self) -> Loft {
+        let to = |x: f32, lo: f32, hi: f32, or: f32| {
+            if x.is_finite() { x.clamp(lo, hi) } else { or }
+        };
+        Loft {
+            swell: to(self.swell, 0.0, 1.0, 1.0),
+            tremulant: to(self.tremulant, 0.0, 1.0, 0.0),
+            speed: to(self.speed, 0.1, 4.0, 1.0),
+            chiff: to(self.chiff, 0.0, 4.0, 1.0),
+            sag: to(self.sag, 0.0, 4.0, 1.0),
+            air: to(self.air, 0.0, 4.0, 1.0),
+            knock: to(self.knock, 0.0, 4.0, 1.0),
+        }
+    }
+}
+
+/// How deep the tremulant rocks the wind at its most.
+const DEEPEST: f32 = 0.25;
+/// The wind in the chest and its trunks, heard while keys are down (against a
+/// pipe), and where its top falls away (Hz); a key's action as it goes down and
+/// comes up, and how fast that dies (s).
+const BREATH: (f32, f32) = (0.018, 900.0);
+const ACTION: (f32, f32) = (1.3, 0.015);
+/// How unsteady a bellows' wind is (a share of it, on the mean), and how fast it
+/// wanders (Hz): a held pipe wavers by a tenth or two of a decibel.
+const GUSTS: (f32, f32) = (0.012, 4.0);
+/// Seconds a stop takes to come on or go.
+const SLIDES: f32 = 0.03;
 
 /// A pipe organ with some stops drawn: pipes for ten notes at once, on
 /// one wind. Mono; nothing allocates after [`Organ::new`].
@@ -694,6 +828,10 @@ pub struct Organ {
     registration: Registration,
     rate: f32,
     pipes: Vec<Pipe>,
+    /// The pipes that sound, and whether that is to be looked up again.
+    live: Vec<u16>,
+    stirred: bool,
+    looked: u32,
     clock: u64,
     /// The wind in the chest, as a share of the bellows' (1 with nothing
     /// sounding); what the pipes draw of it; what the reservoir's
@@ -718,6 +856,21 @@ pub struct Organ {
     /// the registration's order; and every pipe's pitch, as a ratio (a
     /// bend of the wind: two semitones at most each way).
     drawn_out: [f32; STOPS],
+    drawn_now: [f32; STOPS],
+    slides: f32,
+    loft: Loft,
+    /// The tremulant and the box as they are on their way.
+    deep: f32,
+    boxes: f32,
+    hiss: White,
+    blows: (f32, f32),
+    /// The wind's wandering, and the low-pass that slows it with what makes
+    /// up for it.
+    gust: f32,
+    gusts: (f32, f32),
+    trunk: f32,
+    acts: f32,
+    acted: (f32, f32),
     push: f32,
     /// Max simultaneous held notes (for pool stealing) and steals since
     /// last read.
@@ -733,7 +886,12 @@ pub struct Organ {
 /// (seven samples down and back; a stopped pipe is half as long for
 /// its note, so a quarter of its period).
 pub(crate) fn pitch(hz: f32, kind: Kind, rate: f32) -> f32 {
-    let shortest = if kind == Kind::Stopped { 14.0 } else { 7.0 };
+    // (A reed's tongue and its two tubes need more of them to be in tune.)
+    let shortest = match kind {
+        Kind::Stopped => 14.0,
+        Kind::Open => 7.0,
+        Kind::Reed => 18.0,
+    };
     let top = TOP.min(rate / shortest);
     let mut hz = hz;
     while hz > top {
@@ -746,6 +904,20 @@ pub(crate) fn pitch(hz: f32, kind: Kind, rate: f32) -> f32 {
 /// for a larger pipe.
 fn forming(hz: f32) -> f32 {
     (FORMING * (262.0 / hz.max(1.0)).sqrt()).clamp(0.006, 0.03)
+}
+
+/// What a note asks (semitones, a factor, a tilt) as its pipes take it: a pitch
+/// ratio, a level and a tilt.
+fn expression((pitch, gain, timbre): (f32, f32, f32)) -> (f32, f32, f32) {
+    let to = |x: f32, lo: f32, hi: f32, or: f32| {
+        if x.is_finite() { x.clamp(lo, hi) } else { or }
+    };
+    let p = to(pitch, -2.0, 2.0, 0.0);
+    (
+        if p == 0.0 { 1.0 } else { 2f32.powf(p / 12.0) },
+        to(gain, 0.0, 16.0, 1.0),
+        to(timbre, -1.0, 1.0, 0.0),
+    )
 }
 
 /// A number from 0 to 1 that is a pipe's own: by its stop and its note.
@@ -770,10 +942,18 @@ impl Organ {
             .fold(8.0, f32::max);
         let lowest = crate::hz(registration.low) * 8.0 / longest;
         let count = (registration.stops.len() * hand.max(NOTES)).max(1);
+        let mut drawn_out = [1.0; STOPS];
+        for (d, stop) in drawn_out.iter_mut().zip(registration.stops) {
+            *d = stop.drawn;
+        }
+        let slow = pole(rate, GUSTS.1);
         Organ {
             registration,
             rate,
             pipes: (0..count).map(|_| Pipe::new(rate, lowest)).collect(),
+            live: Vec::with_capacity(count),
+            stirred: false,
+            looked: 0,
             clock: 0,
             wind: 1.0,
             drawn: 0.0,
@@ -786,12 +966,31 @@ impl Organ {
             opens: 0.0,
             boxed: 0.0,
             shutting: 0,
-            drawn_out: [1.0; STOPS],
+            drawn_out,
+            drawn_now: drawn_out,
+            slides: crate::coef(rate, SLIDES / 3.0),
+            loft: Loft::PLAIN,
+            deep: 0.0,
+            boxes: 0.0,
+            hiss: White::new(0x0461),
+            blows: (0.0, 0.0),
+            gust: 0.0,
+            // (The white is even from -1 to 1, so its low-pass has a mean
+            // swing of the root of a sixth of the pole.)
+            gusts: (slow, GUSTS.0 / (slow / 6.0).sqrt()),
+            trunk: pole(rate, BREATH.1),
+            acts: (-1.0 / (ACTION.1 * rate)).exp(),
+            acted: (0.0, 0.0),
             push: 1.0,
             hand,
             steals: 0,
             tilt_a: pole(rate, 1_500.0),
         }
+    }
+
+    /// Sets the whole organ, sounding or not.
+    pub fn loft(&mut self, loft: Loft) {
+        self.loft = loft.held();
     }
 
     /// Each stop drawn as far as `levels` says (0 .. 1, the registration's
@@ -803,6 +1002,10 @@ impl Organ {
             } else {
                 1.0
             };
+        }
+        // (With nothing sounding there is no way to go.)
+        if !self.pipes.iter().any(Pipe::sounds) {
+            self.drawn_now = self.drawn_out;
         }
     }
 
@@ -837,28 +1040,16 @@ impl Organ {
                 found = true;
             }
         }
+        if found {
+            self.acted.0 = self.acted.0.max(0.6 * ACTION.0 * self.loft.knock);
+        }
         found
     }
 
     /// Per-note expression for the pipes owned by `owner`: pitch bend in
     /// semitones (-2..2), linear level factor, and tilt timbre (-1..1).
     pub fn express_note(&mut self, owner: u64, pitch: f32, gain: f32, timbre: f32) {
-        let p = if pitch.is_finite() {
-            pitch.clamp(-2.0, 2.0)
-        } else {
-            0.0
-        };
-        let push = if p == 0.0 { 1.0 } else { 2f32.powf(p / 12.0) };
-        let gain = if gain.is_finite() {
-            gain.clamp(0.0, 16.0)
-        } else {
-            1.0
-        };
-        let timbre = if timbre.is_finite() {
-            timbre.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+        let (push, gain, timbre) = expression((pitch, gain, timbre));
         for pipe in self.pipes.iter_mut() {
             if pipe.owner == Some(owner) {
                 pipe.push = push;
@@ -871,16 +1062,43 @@ impl Organ {
     /// Calls `f` for each distinct currently held note owner, in pipe order,
     /// and applies the returned `(pitch_semitones, gain, timbre)`.
     pub fn express_held(&mut self, mut f: impl FnMut(u64) -> (f32, f32, f32)) {
-        for i in 0..self.pipes.len() {
-            let Some(owner) = self.pipes.get(i).and_then(|p| p.owner) else {
+        // (Every key has a pipe a stop, next to one another or not: what each
+        // owner says is asked once and kept while its pipes are gone through.)
+        const KEPT: usize = 32;
+        let mut kept = [(0u64, (1.0f32, 1.0f32, 0.0f32)); KEPT];
+        let mut many = 0;
+        self.look();
+        for at in &self.live {
+            let Some(pipe) = self.pipes.get_mut(usize::from(*at)) else {
                 continue;
             };
-            // Skip duplicates already updated earlier in the scan.
-            if self.pipes.get(..i).is_some_and(|pre| pre.iter().any(|p| p.owner == Some(owner))) {
+            let Some(owner) = pipe.owner else {
                 continue;
+            };
+            let asked = kept.iter().take(many).find(|k| k.0 == owner).map(|k| k.1);
+            let (push, gain, timbre) = asked.unwrap_or_else(|| {
+                let said = expression(f(owner));
+                if let Some(slot) = kept.get_mut(many) {
+                    *slot = (owner, said);
+                    many += 1;
+                }
+                said
+            });
+            (pipe.push, pipe.gain, pipe.timbre) = (push, gain, timbre);
+        }
+    }
+
+    /// Finds the pipes that sound, if any may have begun.
+    fn look(&mut self) {
+        if !self.stirred {
+            return;
+        }
+        (self.stirred, self.looked) = (false, 0);
+        self.live.clear();
+        for (k, p) in self.pipes.iter().enumerate() {
+            if let Some(k) = u16::try_from(k).ok().filter(|_| p.sounds()) {
+                self.live.push(k);
             }
-            let (pitch, gain, timbre) = f(owner);
-            self.express_note(owner, pitch, gain, timbre);
         }
     }
 
@@ -891,10 +1109,13 @@ impl Organ {
 
     /// Whether every pipe is silent and no key is held.
     pub fn quiet(&self) -> bool {
-        !self.pipes.iter().any(Pipe::sounds)
+        !self.stirred
+            && self.live.is_empty()
             && self.rocking == 0
             && self.rocked < 1e-4
             && self.boxed.abs() < 1e-5
+            && self.blows.0 < 1e-4
+            && self.acted.0 < 1e-4
     }
 
     pub fn registration(&self) -> &Registration {
@@ -982,6 +1203,7 @@ impl Organ {
             // over middle C: found by measuring its notes.
             level: rank.gain * thrown * least * (1.5 * corner).hypot(hz) / hz
                 * (hz / 262.0).max(1.0).powf(0.35),
+            far: pole(rate, rank.far * hz),
         }
     }
 
@@ -1027,6 +1249,7 @@ impl Organ {
             dies: 1.0 / rank.cut.max(0.5),
             draws: 0.1 * (2.0 * EIGHT / hz).sqrt(),
             level: rank.gain * (corner.hypot(hz) / hz) * (hz / 262.0).max(1.0).powf(0.35),
+            far: pole(rate, rank.far * hz),
         }
     }
 
@@ -1063,6 +1286,7 @@ impl Organ {
         };
         let hz = crate::hz(key);
         self.clock += 1;
+        self.stirred = true;
         let rate = self.rate;
         let hold = match touch {
             Press::Staccato => hold.min((0.09 * rate) as u64),
@@ -1073,26 +1297,10 @@ impl Organ {
         if tremulant && owner.is_none() {
             self.rocking = self.rocking.max(hold);
         }
-        let p_semi = if pitch_semi.is_finite() {
-            pitch_semi.clamp(-2.0, 2.0)
-        } else {
-            0.0
-        };
-        let pipe_push = if p_semi == 0.0 {
-            1.0
-        } else {
-            2f32.powf(p_semi / 12.0)
-        };
-        let pipe_gain = if gain.is_finite() {
-            gain.clamp(0.0, 16.0)
-        } else {
-            1.0
-        };
-        let pipe_timbre = if timbre.is_finite() {
-            timbre.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+        let (pipe_push, pipe_gain, pipe_timbre) = expression((pitch_semi, gain, timbre));
+        if !self.pipes.is_empty() && !self.registration.stops.is_empty() {
+            self.acted.0 = self.acted.0.max(ACTION.0 * self.loft.knock);
+        }
         // Enforce pool limit across distinct held owners on other keys.
         if owner.is_some() {
             loop {
@@ -1159,7 +1367,8 @@ impl Organ {
         // pipes: up for six periods of the largest of them (a twentieth
         // to a fifth of a second), and never more than a quarter of the
         // note. (A short note is let go as it is.)
-        let feet = self.registration.stops.iter().map(|s| s.feet);
+        let drawn = self.registration.stops.iter().zip(self.drawn_out);
+        let feet = drawn.filter(|(_, d)| *d > 0.0).map(|(s, _)| s.feet);
         let lowest = hz * 8.0 / feet.fold(0.25, f32::max);
         let lift = (6.0 * rate / lowest).clamp(0.05 * rate, 0.2 * rate) as u64;
         let hold = match touch {
@@ -1193,7 +1402,11 @@ impl Organ {
                 // on it ends, and nothing is heard of the second
                 // press. Up already: the wind comes on again, and the
                 // pipe speaks.
-                p.hold = if owner.is_some() { hold } else { p.hold.max(hold) };
+                p.hold = if owner.is_some() {
+                    hold
+                } else {
+                    p.hold.max(hold)
+                };
                 p.age = clock;
                 p.owner = owner;
                 p.gain = pipe_gain;
@@ -1220,8 +1433,9 @@ impl Organ {
             p.gain = pipe_gain;
             p.push = pipe_push;
             p.timbre = pipe_timbre;
-            p.tilt_lp = 0.0;
+            (p.tilt_lp, p.heard) = (0.0, 0.0);
             p.tremulant = tremulant;
+            p.asleep = false;
             if age > 0 {
                 // (Entered late: the pallet is open and the pipe speaks.)
                 p.valve = 1.0;
@@ -1265,6 +1479,10 @@ impl Organ {
     /// One sample.
     pub fn run(&mut self) -> f32 {
         let rate = self.rate;
+        // (Those that fell silent are let go of now and then.)
+        self.looked += 1;
+        self.stirred |= self.looked >= 256;
+        self.look();
         // The wind: the reservoir fills the chest through a duct, its
         // regulator giving more the longer the chest lacks wind, and
         // every open pipe draws on it.
@@ -1279,27 +1497,60 @@ impl Organ {
         // is in tune on it, and what moves the pitch is the wind
         // dropping under that.)
         self.tuned += (self.wind - self.tuned) / (TUNED * rate);
-        let flat = SAGS * (self.tuned - self.wind - HOLDS).max(0.0);
-        let mut wind = self.wind;
+        let sag = self.loft.sag;
+        let flat = SAGS * (sag * (self.tuned - self.wind) - HOLDS).max(0.0);
+        let mut wind = (1.0 - sag * (1.0 - self.wind)).clamp(0.3, 1.0);
+        // (No bellows is quite steady.)
+        let white = self.hiss.sample();
+        self.gust += self.gusts.0 * (white - self.gust);
+        wind *= 1.0 + self.loft.air * self.gusts.1 * self.gust;
         // (The tremulant eases in while it rocks, and out after.)
-        let rocks = if self.rocking > 0 || self.pipes.iter().any(|p| p.hold > 0 && p.tremulant) {
+        let shaken = |at: &u16| {
+            let pipe = self.pipes.get(usize::from(*at));
+            pipe.is_some_and(|p| p.hold > 0 && p.tremulant)
+        };
+        let rocks = if self.rocking > 0 || self.live.iter().any(shaken) {
             1.0
         } else {
             0.0
         };
         self.rocking = self.rocking.saturating_sub(1);
         self.rocked += (rocks - self.rocked) / (EASES * rate);
-        if self.rocked > 1e-4 {
-            self.rocks = (self.rocks + TREMULANT.1 / rate).fract();
-            wind *= 1.0 + TREMULANT.0 * self.rocked * sin_turns(self.rocks);
+        self.deep += (DEEPEST * self.loft.tremulant - self.deep) / (EASES * rate);
+        let rocked = (TREMULANT.0 * self.rocked).max(self.deep);
+        if rocked > 1e-5 {
+            self.rocks = (self.rocks + TREMULANT.1 * self.loft.speed / rate).fract();
+            wind *= 1.0 + rocked * sin_turns(self.rocks);
         }
         let mut out = 0.0;
         let mut drawn = 0.0;
         let push = self.push;
         let tilt_a = self.tilt_a;
-        for p in self.pipes.iter_mut().filter(|p| p.sounds()) {
-            let stop = self.drawn_out.get(p.stop).copied().unwrap_or(1.0);
-            let mut y = p.run(rate, wind, flat, push * p.push) * stop;
+        for (now, to) in self.drawn_now.iter_mut().zip(self.drawn_out) {
+            if *now != to {
+                *now += self.slides * (to - *now);
+                if (*now - to).abs() < 1e-4 {
+                    *now = to;
+                }
+            }
+        }
+        let how = (self.loft.chiff, self.loft.air);
+        let mut keys = false;
+        for at in &self.live {
+            let Some(p) = self.pipes.get_mut(usize::from(*at)).filter(|p| p.sounds()) else {
+                continue;
+            };
+            keys |= p.hold > 0;
+            let stop = self.drawn_now.get(p.stop).copied().unwrap_or(1.0);
+            // (A stop that is in has no wind on its pipes.)
+            if stop <= 0.0 {
+                p.sleeps();
+                continue;
+            }
+            p.wakes();
+            let y = p.run(rate, wind, flat, push * p.push, how) * stop;
+            p.heard += p.voiced.far * (y - p.heard);
+            let mut y = p.heard;
             p.tilt_lp += tilt_a * (y - p.tilt_lp);
             if p.timbre != 0.0 {
                 y = p.tilt_lp + (1.0 + p.timbre) * (y - p.tilt_lp);
@@ -1308,7 +1559,18 @@ impl Organ {
             drawn += p.valve * p.voiced.draws;
         }
         self.drawn = drawn;
-        let out = self.registration.gain * out;
+        // The wind in the trunks while a key is down, and the action.
+        let blows = if keys { BREATH.0 * self.loft.air } else { 0.0 };
+        let ease = if keys { EASES } else { 0.03 };
+        self.blows.0 += (blows - self.blows.0) / (ease * rate);
+        self.acted.1 += 0.05 * (self.acted.0 - self.acted.1);
+        self.acted.0 *= self.acts;
+        if self.acted.0 < 1e-6 {
+            self.acted = (0.0, 0.0);
+        }
+        let noise = white * (self.blows.0 + self.acted.1);
+        self.blows.1 += self.trunk * (noise - self.blows.1);
+        let out = self.registration.gain * (out + self.blows.1);
         // The swell box: shut, a quarter of the sound and none of its
         // top gets out.
         if self.shutting > 0 {
@@ -1317,10 +1579,15 @@ impl Organ {
         } else {
             self.shut = (self.shut - self.opens).max(0.0);
         }
-        if self.shut > 0.0 {
-            let corner = 250.0 + 1500.0 * (1.0 - self.shut) + 18_000.0 * (1.0 - self.shut).powi(4);
+        self.boxes += ((1.0 - self.loft.swell) - self.boxes) / (SHUTTERS * rate);
+        if self.boxes < 1e-5 {
+            self.boxes = 0.0;
+        }
+        let shut = self.shut.max(self.boxes);
+        if shut > 0.0 {
+            let corner = 250.0 + 1500.0 * (1.0 - shut) + 18_000.0 * (1.0 - shut).powi(4);
             self.boxed += pole(rate, corner) * (out - self.boxed);
-            return (1.0 - 0.75 * self.shut) * self.boxed;
+            return (1.0 - 0.75 * shut) * self.boxed;
         }
         self.boxed = out;
         out
@@ -1330,6 +1597,9 @@ crate::restore_fields!(Organ {
     registration,
     rate,
     pipes,
+    live,
+    stirred,
+    looked,
     clock,
     wind,
     drawn,
@@ -1343,6 +1613,18 @@ crate::restore_fields!(Organ {
     boxed,
     shutting,
     drawn_out,
+    drawn_now,
+    slides,
+    loft,
+    deep,
+    boxes,
+    hiss,
+    blows,
+    gust,
+    gusts,
+    trunk,
+    acts,
+    acted,
     push,
     hand,
     steals,
@@ -1380,7 +1662,9 @@ crate::restore_fields!(Pipe {
     push,
     timbre,
     tilt_lp,
-    tremulant
+    tremulant,
+    asleep,
+    heard
 });
-crate::restore_copy!(Registration);
+crate::restore_copy!(Registration, Loft);
 crate::restore_copy!(Voiced);

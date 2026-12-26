@@ -706,7 +706,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 /// it sits in.
 pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, bowed, gabber, guitar, kit, pad, struck, sung, tines};
+    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, tines};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -732,6 +732,7 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "violin" => Some((Sound::Violin, Kind::Lead)),
         "double-bass" => Some((Sound::Upright, Kind::Bass)),
         "grand" => Some((Sound::Grand, Kind::Chords)),
+        "harpsichord" => Some((Sound::Harpsichord, Kind::Chords)),
         "pipes" => Some((Sound::Pipes, Kind::Chords)),
         "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
         "supersaw-pad" => Some((Sound::SawPad, Kind::Pad)),
@@ -739,13 +740,7 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
-        "long-808" => Some((Sound::Tone(band::split_808(5200, 420, 80)), Kind::Bass)),
-        "808-spinz" => Some((Sound::Tone(band::EIGHT_SPINZ), Kind::Bass)),
-        "808-zay" => Some((Sound::Tone(band::EIGHT_ZAY), Kind::Bass)),
-        "808-glide" => Some((Sound::Tone(band::EIGHT_GLIDE), Kind::Bass)),
-        "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
-        "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
-        "bowed-low" => Some((Sound::Bowed(&bowed::BOWED_LOW), Kind::Pad)),
+        "bowed-low" => Some((Sound::BowedLow, Kind::Pad)),
         "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
         _ => None,
     };
@@ -764,6 +759,9 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     }
     if let Some(g) = gabber::PRESETS.iter().find(|g| is(g.name)) {
         return Some((I::Gabber(*g), Kind::Bass));
+    }
+    if let Some(b) = eight::PRESETS.iter().find(|b| is(b.name)) {
+        return sound(Sound::Eight(*b), Kind::Bass);
     }
     if let Some(b) = band::PRESETS.iter().find(|b| is(b.name)) {
         return sound(Sound::Tone(*b), b.kind);
@@ -799,6 +797,7 @@ fn bend_reach(i: Instrument) -> f32 {
         Instrument::Sound(
             Sound::Bars(_)
             | Sound::Tines(_)
+            | Sound::Harpsichord
             | Sound::Choir(_)
             | Sound::Lute(_)
             | Sound::Nylon
@@ -811,18 +810,6 @@ fn bend_reach(i: Instrument) -> f32 {
 /// The catalogue's measured level of an instrument, by its own row: at a
 /// level of 0 any two are about as loud.
 fn own_level(i: Instrument) -> f32 {
-    // Driven 808s: measured against `long-808` in trap drops (15 songs across
-    // all five styles) so swapping one for another keeps drop loudness steady.
-    if let Instrument::Sound(Sound::Tone(p)) = i {
-        match p.name {
-            "808 spinz" => return -2.5,
-            "808 zay" => return -3.4,
-            "808 glide" => return -2.1,
-            "808 blown" => return -2.5,
-            "808 screw" => return -3.9,
-            _ => {}
-        }
-    }
     let row = match i {
         Instrument::Kit(k) if matches!(k.name, "low clap" | "dull hat") => "808",
         Instrument::Kit(k) => k.name,
@@ -830,7 +817,7 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Noise | Instrument::Deck => "noise riser",
         Instrument::Brass(b) => b.name,
         Instrument::Sound(s) => match s {
-            Sound::Tone(p) if p.name.starts_with("808") => "808 bass",
+            Sound::Eight(p) => p.name,
             Sound::Tone(p) => p.name,
             Sound::Guitar(p) => p.name,
             Sound::Wub(p) | Sound::Formant(p, _) => p.name,
@@ -838,16 +825,16 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Lute(p) => p.name,
             Sound::Bars(p) if p.name == "dark bell" => "bell",
             Sound::Bars(p) => p.name,
+            Sound::BowedLow => "bowed low",
             Sound::Tines(p) => p.name,
-            Sound::Bowed(p) if p.name == "bowed low" => "cello",
-            Sound::Bowed(p) => p.name,
             Sound::Choir(p) => p.name,
             Sound::Wood(p) => p.name,
-            Sound::Violin => "solo violin",
-            Sound::Viola => "solo viola",
-            Sound::Cello => "solo cello",
-            Sound::Upright => "solo bass",
+            Sound::Violin => "violin",
+            Sound::Viola => "viola",
+            Sound::Cello => "cello",
+            Sound::Upright => "double bass",
             Sound::Grand => "grand piano",
+            Sound::Harpsichord => "harpsichord",
             Sound::Pipes => "organ",
             Sound::PipePad => "organ pads",
             Sound::SawPad => "supersaw pad",
@@ -865,10 +852,16 @@ fn own_level(i: Instrument) -> f32 {
     // rows are intentionally left unboosted.)
     let held = match i {
         Instrument::Sound(Sound::Wheels) => 14.0,
-        Instrument::Sound(Sound::Viola) => 6.5,
+        // (Louder on a song's long notes than on what the catalogue plays.)
+        Instrument::Sound(Sound::Viola) => -1.9,
+        Instrument::Sound(Sound::Cello) => -2.7,
+        Instrument::Sound(Sound::Violin) => 2.0,
+        Instrument::Sound(Sound::Upright) => 3.0,
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
+        // (The 808s of trap drops stand over a plain one.)
+        Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
         _ => 0.0,
     };
     node::levels::of(row).unwrap_or(0.0) + held
@@ -876,24 +869,19 @@ fn own_level(i: Instrument) -> f32 {
 
 /// Every instrument there is, as a song writes it.
 pub fn instruments() -> Vec<String> {
-    use node::{band, blown, gabber, guitar, kit, pad, struck, sung, tines};
+    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, tines};
     let fixed = [
         "cello",
         "viola",
         "violin",
         "double-bass",
         "grand",
+        "harpsichord",
         "pipes",
         "pipe-pad",
         "supersaw-pad",
         "supersaw-lead",
         "tonewheels",
-        "long-808",
-        "808-spinz",
-        "808-zay",
-        "808-glide",
-        "808-blown",
-        "808-screw",
         "low-clap",
         "dull-hat",
         "bowed-low",
@@ -912,6 +900,7 @@ pub fn instruments() -> Vec<String> {
         .collect());
     add(vec!["tr808", "tr909"]);
     add(gabber::PRESETS.iter().map(|p| p.name).collect());
+    add(eight::PRESETS.iter().map(|p| p.name).collect());
     add(band::PRESETS.iter().map(|p| p.name).collect());
     add(guitar::PRESETS.iter().map(|p| p.name).collect());
     add(pad::PRESETS.iter().map(|p| p.name).collect());
@@ -1424,7 +1413,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                     | Instrument::Sound(
                         Sound::Cloud(_)
                         | Sound::Choir(_)
-                        | Sound::Bowed(_)
+                        | Sound::BowedLow
                         | Sound::Pipes
                         | Sound::PipePad
                         | Sound::Wheels
@@ -1436,7 +1425,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                         | Sound::Cello
                         | Sound::Acid,
                     ) => (BASE + SUST_OFF + said + vdb + low + high, dur),
-                    Instrument::Sound(Sound::Tone(_))
+                    Instrument::Sound(Sound::Tone(_) | Sound::Eight(_))
                         if matches!(pl.chair, Kind::Lead | Kind::Pad) =>
                     {
                         (BASE + SUST_OFF + said + vdb + low + high, dur)
@@ -2513,7 +2502,9 @@ fn played(
                 stepped(p.instrument, &mut voices, range)?;
                 let bowed = matches!(
                     p.instrument,
-                    Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright)
+                    Instrument::Sound(
+                        Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright | Sound::BowedLow
+                    )
                 );
                 match voices {
                     Line::Notes(role, voices) if bowed || single => {
