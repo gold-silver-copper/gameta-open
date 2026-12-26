@@ -734,6 +734,50 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
     }
 }
 
+// A rate can change the score even in a rest. Look only at the beats
+// changed by this omission, not the entire span of a list of rates.
+fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Song) -> bool {
+    use crate::pattern::score::{Out, Part};
+
+    let from = p.versions[k].from;
+    let until = p.versions[k + 1..]
+        .iter()
+        .find(|v| v.phrase == p.versions[k].phrase)
+        .map_or(f64::INFINITY, |v| v.from);
+    let rates = |s: &play::Song| {
+        s.music
+            .events
+            .iter()
+            .filter_map(|e| {
+                if let What::Sway { period, depth } = e.what
+                    && let Some(who) = &e.part
+                    && (from..until).contains(&e.at.to_f64())
+                {
+                    Some(((who.clone(), e.at, e.len), (period, depth)))
+                } else {
+                    None
+                }
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = rates(other);
+    // An answering growl may be the only player to sound the changed beat.
+    rates(written).into_iter().any(|(beat, rate)| {
+        if before.get(&beat) == Some(&rate) { return false; }
+        let (who, at, len) = beat;
+        let end = at.plus(len).unwrap();
+        p.score.parts().iter().any(|(name, part)| {
+            let Part::Wobble(w) = part else { return false };
+            if *name != &*who { return false; }
+            w.notes.iter().any(|n| {
+                let a = at.max(n.at);
+                let b = end.min(n.at.plus(n.len).unwrap());
+                a < b && !matches!(&w.out, Out::Strip(s) if s.silent.iter().any(|cut| cut.from() <= a && b <= cut.to()))
+            })
+        })
+    })
+}
+
 fn every_edit_is_heard(p: &Piece) -> Wrong {
     // The score in p is our reference for every omission. Parse and mark
     // the page once; only the evaluator's changing names need a fresh start.
@@ -824,6 +868,13 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         // (periods and depth), not the notes it plays.
         if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
             faults.push(format!("{} is not heard", at()));
+        } else if v.text.starts_with("(rates ") || (p.genre == "dubstep" && v.phrase == "sway") {
+            let written = original
+                .whole
+                .get_or_init(|| song("page", &p.page, shelf).unwrap());
+            if !sway_over_a_note(p, k, written, &other) {
+                faults.push(format!("{} changes rates only in rests", at()));
+            }
         }
     }
     if !faults.is_empty() {
@@ -953,11 +1004,14 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     // own light is the span of the music actually given to the player.
     match (phrase, n.head()) {
         ("theme", Some("pulse"))
-            if player == "guitars"
+            if player.split('|').any(|w| w == "guitars")
                 && arg(1) == Some("wrist")
-                && n.list()
-                    .and_then(|l| l.get(2))
-                    .is_some_and(|m| m.to_string() == "(free theme)") =>
+                && n.list().and_then(|l| l.get(2)).is_some_and(|m| {
+                    matches!(
+                        m.to_string().as_str(),
+                        "(free theme)" | "(low (free theme))"
+                    )
+                }) =>
         {
             out.insert(
                 site,
@@ -1208,6 +1262,8 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
     let handoff = p.genre == "dungeon synth" && phrase == "theme" && player == "lead|second";
+    let picked = phrase == "theme" && player.split('|').any(|w| w == "guitars");
+    let depressive = picked && p.genre == "black metal" && p.page.contains("(style depressive)");
     let mut first_singer = None;
     let mut first_chords = Vec::new();
     let mut coda = None;
@@ -1259,7 +1315,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         }
         // The wrist strikes one note many times. A single changed stroke
         // inside a run makes two extra turns, not a different picking rate.
-        if phrase == "theme" && player == "guitars" {
+        if picked {
             notes.dedup();
         }
         // A subject can be handed to another desk. Move a whole entry,
@@ -1320,7 +1376,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             // A breath can silence the last note without shortening the
             // call. Before the first rewrite, let a plain repeat finish it.
             if opening.as_ref().is_none_or(|head| {
-                phrase == "theme" && notes.len() > head.len() && notes.starts_with(head)
+                // Depressive can open with half a statement on guitar,
+                // then give the whole unedited tune to a lower bow.
+                phrase == "theme"
+                    && notes.len() > head.len()
+                    && (notes.starts_with(head)
+                        || (depressive
+                            && who == "bow"
+                            && first_singer == Some("guitars")
+                            && notes.iter().zip(head).all(|(n, h)| n.1 == h.1 - 12)))
             }) {
                 first_chords = chords;
                 opening = Some(notes);
@@ -1338,14 +1402,16 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let seed_call = changes[k - 1].1 == seed || call.first_break;
         let completes =
             !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
-        let handed_on = handoff
-            && Some(who) != first_singer
+        let shift = notes[0].1 - home[0].1;
+        let octave = shift.abs() == 12
             && notes.len() == home.len()
-            && (notes[0].1 - home[0].1).abs() == 12
             && notes
                 .iter()
                 .zip(home.iter())
-                .all(|(n, h)| n.1 - h.1 == notes[0].1 - home[0].1);
+                .all(|(n, h)| n.1 - h.1 == shift);
+        let handed_on = octave
+            && ((handoff && Some(who) != first_singer)
+                || (depressive && who == "guitars" && shift == -12));
         if (notes == *home || completes || handed_on)
             && chords == first_chords
             && (phrase != "break" || seed_call)
@@ -1364,6 +1430,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 }
             }
         } else if back && !(phrase == "break" && who == "deck" && l.from < kit_until) {
+            // After home, a second voice can keep the octave doubling alone.
+            // An echo neither establishes home nor erases an earlier fault.
+            if octave
+                && seed_call
+                && phrase == "theme"
+                && matches!(p.genre, "black metal" | "dungeon synth")
+            {
+                continue;
+            }
             if concerto
                 && l.to >= song.music.len.0.to_f64() - 1e-6
                 && short_ritornello(
@@ -1718,6 +1793,32 @@ fn a_riff_comes_home_in_the_players_hands() {
 }
 
 #[test]
+fn a_wobble_can_change_in_a_rest_or_under_one_held_note() {
+    for (notes, heard) in [("(1 1) (- 2) (1 1)", false), ("(1 4)", true)] {
+        let page = format!(
+            r#"(use "forms") (phrase sway (rates 1 2 4 1))
+            (song t (bpm 120) (key d minor) (players (wub wobble))
+                (section 1 full (wub (wobbled sway (low (low (tune (1 4)))))))
+                (rewrite sway (traded 2 3))
+                (section 1 full (wub (wobbled sway (low (low (tune {notes})))))))"#
+        );
+        let p = piece_of("dubstep", 0, page).unwrap();
+        let written = song("page", &p.page, shelf).unwrap();
+        let mut marked = read("page", &p.page).unwrap();
+        marked.iter_mut().for_each(mark);
+        let other = read_through(&p, &marked, Some(0), None).unwrap();
+        assert_ne!(p.score.parts(), play::score(&other).unwrap().0.parts());
+        assert_eq!(sway_over_a_note(&p, 0, &written, &other), heard);
+        let fault = every_edit_is_heard(&p).unwrap();
+        if heard {
+            assert_eq!(fault, "only 1 edits");
+        } else {
+            assert!(fault.contains("changes rates only in rests"), "{fault}");
+        }
+    }
+}
+
+#[test]
 fn a_wobble_leaves_the_riff_as_plain_as_it_was() {
     let plain = |music: &str| {
         let line = format!("(wub (loop (wobbled sway (low (low (free {music}))))))");
@@ -1787,6 +1888,57 @@ fn the_break_is_what_the_kit_and_deck_strike() {
         ")))) (section 4 full (drums (loop first-break)))\n        (section",
     );
     assert!(check(unheard).unwrap().contains("only 1"));
+}
+
+#[test]
+fn only_the_depressive_guitars_may_bring_the_whole_theme_down_an_octave() {
+    let page = r#"(use "rewriting")
+    (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase wrist "xxxxxxxxxxxxxxxx")
+    (phrase sung (pulse wrist (low (free theme))))
+    (phrase verse (section 4 full (bow (loop (free theme)))))
+    (song t (style depressive) (bpm 120) (key d minor) (players (bow cello) (guitars cello))
+        verse (rewrite theme turned-round) verse (rewrite theme (lifted 2)) verse
+        (rewrite theme as-written) (section 4 full (guitars (loop sung))))"#;
+    let check = |page: String| {
+        journey(
+            &piece_of("black metal", 0, page).unwrap(),
+            "theme",
+            "bow|upper|guitars",
+        )
+    };
+    assert_eq!(check(page.into()), None);
+    for style in ["atmospheric", "raw"] {
+        assert!(
+            check(page.replace("depressive", style))
+                .unwrap()
+                .contains("never comes home")
+        );
+    }
+    let echo = page
+        .replace("depressive", "atmospheric")
+        .replace("as-written) (section 4", "as-written) verse (section 2");
+    assert_eq!(check(echo.clone()), None);
+    let mut wrong = piece_of("black metal", 0, echo).unwrap();
+    if let Sound::Note(x) = &mut wrong.beats.last_mut().unwrap().what {
+        *x += 1.;
+    }
+    assert!(
+        journey(&wrong, "theme", "bow|upper|guitars")
+            .unwrap()
+            .contains("new theme")
+    );
+    let mut partial = piece_of("black metal", 0, page.into()).unwrap();
+    let mut first = None;
+    for beat in &mut partial.beats {
+        if beat.who == "guitars"
+            && let Sound::Note(x) = &mut beat.what
+            && *x == *first.get_or_insert(*x)
+        {
+            *x += 12.;
+        }
+    }
+    assert!(journey(&partial, "theme", "bow|upper|guitars").is_some());
 }
 
 #[test]
@@ -1861,18 +2013,14 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
-                "riddim" | "void" | "doom" | "deathcore" | "melodeath" => {
-                    journey(&p, "theme", "lead")
-                }
+                _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            matches!(
-                style,
-                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
-            )
+            (matches!(genre, "trap" | "witch house")
+                || matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric"))
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            (style == "riddim" || genre == "thall")
+            matches!(genre, "dubstep" | "thall")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -1914,4 +2062,18 @@ converted! {
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    atlanta: ("trap", "atlanta", "theme", "lead"),
+    pluggnb: ("trap", "pluggnb", "theme", "lead"),
+    ukdrill: ("trap", "ukdrill", "theme", "lead"),
+    phonk: ("trap", "phonk", "theme", "lead"),
+    rage: ("trap", "rage", "theme", "lead"),
+    drag: ("witch house", "drag", "theme", "lead"),
+    chapel: ("witch house", "chapel", "theme", "lead"),
+    r#static: ("witch house", "static", "theme", "lead"),
+    hex: ("witch house", "hex", "theme", "lead"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
+    tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
+    deep: ("dubstep", "deep", "riff", "sub"),
+    colorbass: ("dubstep", "colorbass", "way", "held"),
 }

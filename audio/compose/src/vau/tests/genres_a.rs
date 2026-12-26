@@ -4,7 +4,9 @@
 //! for it; a fugue's entries are its subject. The marks were fixed before
 //! any result was seen: ~/code/notes/gameta-open/vau/better/genres-a.md.
 
+use super::sung;
 use crate::pattern::time::Q;
+use crate::pattern::tower::Scale;
 use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
@@ -13,6 +15,9 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
+
+mod black_metal;
+mod curtain_and_craters;
 
 /// A genre: the book, its kinds, the phrase that is its tune, and the
 /// groups of a kind's words that are drawn together when they are shuffled.
@@ -122,7 +127,8 @@ fn mixed(g: &'static Genre, draw: u64) -> String {
     let mut out = Vec::new();
     for forms in &kinds {
         for f in forms {
-            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
+            // (With the books they are written in.)
+            if f.head() == Some("use") || op_name(f).is_some_and(|n| !contract.contains(&n)) {
                 out.push(f.to_string());
             }
         }
@@ -425,7 +431,12 @@ fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
 // ---- Quality ---------------------------------------------------------------
 
 /// A phrase of a page alone, one note at a time (the top of a chord).
-fn alone(p: &Played, g: &'static Genre, d: Draw, phrase: &str) -> Option<Vec<(Q, Q, f32)>> {
+fn alone(
+    p: &Played,
+    g: &'static Genre,
+    d: Draw,
+    phrase: &str,
+) -> Option<(Vec<sung::Note>, i32, Scale)> {
     let start = p.page.find("(song ")?;
     let key = p.page[start..].find("(key ")?;
     let end = p.page[start + key..].find(')')?;
@@ -444,53 +455,7 @@ fn alone(p: &Played, g: &'static Genre, d: Draw, phrase: &str) -> Option<Vec<(Q,
             }
         }
     }
-    Some(top.into_values().collect())
-}
-
-fn singable(t: &[(Q, Q, f32)]) -> Result<(), String> {
-    let d: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
-    let k = d.len().max(1) as f64;
-    let steps = d.iter().filter(|x| x.abs() <= 2.0).count() as f64 / k;
-    let leaps = d.iter().filter(|x| x.abs() > 7.0).count() as f64 / k;
-    let held = t.iter().any(|x| x.1 >= Q::ratio::<1, 4>());
-    let cells: Vec<String> = (0..t.len().saturating_sub(3))
-        .map(|i| {
-            let w = &t[i..i + 4];
-            let iv: Vec<String> = w
-                .windows(2)
-                .map(|p| format!("{}", p[1].2 - p[0].2))
-                .collect();
-            let ls: Vec<String> = w.iter().map(|x| format!("{}", x.1.to_f64())).collect();
-            format!("{iv:?}{ls:?}")
-        })
-        .collect();
-    let twice = cells
-        .iter()
-        .enumerate()
-        .any(|(i, c)| cells[i + 1..].contains(c));
-    let peak = t.iter().map(|x| x.2).fold(f32::MIN, f32::max);
-    let peaks = t.iter().filter(|x| x.2 == peak).count();
-    let mut no = Vec::new();
-    if steps < 0.5 {
-        no.push(format!("steps {steps:.2}"));
-    }
-    if leaps > 0.1 {
-        no.push(format!("leaps {leaps:.2}"));
-    }
-    if !held {
-        no.push("nothing held".into());
-    }
-    if !twice {
-        no.push("no idea said twice".into());
-    }
-    if peaks != 1 {
-        no.push(format!("{peaks} peaks"));
-    }
-    if no.is_empty() {
-        Ok(())
-    } else {
-        Err(no.join(", "))
-    }
+    Some((top.into_values().collect(), s.key, s.mode))
 }
 
 fn song_sections(page: &str) -> Vec<Node> {
@@ -910,6 +875,46 @@ fn concerto(p: &Played) -> Concerto {
     }
 }
 
+/// How a tune is built: a letter for each `beats` of its first four, the same
+/// one for the same rhythm.
+fn scheme(tune: &[(i64, f64)], beats: f64) -> String {
+    let mut parts: Vec<Vec<i64>> = vec![Vec::new(); 4];
+    let mut at = 0.0;
+    for (_, len) in tune {
+        let k = ((at + 1e-9) / beats) as usize;
+        if let Some(part) = parts.get_mut(k) {
+            part.extend([at - k as f64 * beats, *len].map(|x| (x * 48.0).round() as i64));
+        }
+        at += len;
+    }
+    let mut seen: Vec<&Vec<i64>> = Vec::new();
+    let mut letter = |p| match seen.iter().position(|s| *s == p) {
+        Some(k) => k,
+        None => {
+            seen.push(p);
+            seen.len() - 1
+        }
+    };
+    parts
+        .iter()
+        .map(|p| (b'A' + letter(p) as u8) as char)
+        .collect()
+}
+
+/// How many ways the tunes of forty songs are built, and how much of them the
+/// commonest is.
+fn schemes(played: &[Played], phrase: &str, beats: f64) -> (usize, f64, BTreeMap<String, usize>) {
+    let mut all: BTreeMap<String, usize> = BTreeMap::new();
+    for p in played.iter().take(40) {
+        let tune = as_it_is(p, phrase, -1.0).and_then(|n| written_tune(&n, p.song.key));
+        *all.entry(tune.map_or_else(String::new, |t| scheme(&t.1, beats)))
+            .or_default() += 1;
+    }
+    let of = all.values().sum::<usize>().max(1);
+    let most = all.values().max().copied().unwrap_or(0);
+    (all.len(), most as f64 / of as f64, all)
+}
+
 /// The notes of bar `k` of a tune (from 0), one that goes over its edge cut.
 fn bar_of(t: &[(i64, f64)], k: usize) -> Vec<(i64, f64)> {
     let (from, to) = (4.0 * k as f64, 4.0 * k as f64 + 4.0);
@@ -1044,7 +1049,7 @@ fn grating(p: &Played, scenes: &[super::Scene]) -> usize {
 }
 
 fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
-    let subject = alone(p, g, d, "subject")?;
+    let subject = alone(p, g, d, "subject")?.0;
     let voices: Vec<Vec<(Q, Q, f32)>> = (parts(&p.song).into_iter())
         .filter(|(who, _)| matches!(&**who, "treble" | "alto" | "tenor" | "bass"))
         .map(|(_, v)| line_of(&v))
@@ -1177,7 +1182,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
             .unwrap_or_default()
     });
     let rhythms = all.iter().map(|p| {
-        let t = alone(p, g, d, g.tune).unwrap_or_default();
+        let t = alone(p, g, d, g.tune).map_or(Vec::new(), |t| t.0);
         let l: Vec<String> = t
             .iter()
             .map(|x| format!("{}", x.1.to_f64() * 4.0))
@@ -1185,7 +1190,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
         l.join(" ")
     });
     let tunes = all.iter().map(|p| {
-        let t = alone(p, g, d, g.tune).unwrap_or_default();
+        let t = alone(p, g, d, g.tune).map_or(Vec::new(), |t| t.0);
         let l: Vec<String> = t
             .windows(2)
             .map(|x| format!("{}", x[1].2 - x[0].2))
@@ -1298,7 +1303,7 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
         }
         let fails: Vec<String> = (of.played.iter())
             .filter_map(|p| match alone(p, g, d, g.tune) {
-                Some(t) => singable(&t).err(),
+                Some((t, key, mode)) => sung::singable(&t, key, mode).err(),
                 None => Some("no tune".into()),
             })
             .collect();
@@ -1382,6 +1387,17 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             println!("V {kind} {what}: {n} different, commonest {most:.2}");
         }
         if g.book == "baroque" {
+            // (Two ways and three were there, the commonest of them 0.72 and 0.68
+            // of the songs. A subject goes by half bars.)
+            let (phrase, beats) = match kind {
+                "fugue" => ("subject", 2.0),
+                _ => ("ritornello", 4.0),
+            };
+            let (ways, most, all) = schemes(&of.played, phrase, beats);
+            check(
+                ways >= 5 && most <= 1.0 / 3.0,
+                format!("T {kind}: {phrase} built in {ways} ways, commonest {most:.2}: {all:?}"),
+            );
             let moved = share(&of.played, |p| !p.moved.is_empty());
             let first = of.played.iter().find_map(|p| p.moved.first());
             // (A soloist's phrase may be; a voice among others crowds one.)
