@@ -61,10 +61,10 @@
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
-      (key ,(pick 'd 'eb 'e 'f) ,(pick 'harmonic 'phrygian 'locrian 'phrygian 'harmonic))
+      (key ,(pick 'd 'eb 'e 'f) ,(pick 'harmonic 'phrygian 'phrygian 'harmonic 'phrygian))
       (seed ,(between 1 9999))
       (hall ,(pick 7 7.8 8.6) 2)
-      (press 1 0.2)
+      (press 0 0.1)
       ,(a-world)
       (players
         (drums ,(pick 'tr808 'kit 'tr909) (level ,(between 7 9)) (skins ,(between -7 -4) -6 -7 -6) (room ,(between -16 -11)))
