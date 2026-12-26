@@ -2750,3 +2750,45 @@ fn contact_sheet_composes_tiles_under_size_budget() {
     let (w, h, rgba) = crate::decode_png(&sheet_png).unwrap();
     assert!(w > 0 && h > 0 && rgba.len() == w as usize * h as usize * 4);
 }
+
+#[test]
+fn look_unfolded() {
+    let run = |genre: &'static str, n: u64, from: f64, long: f64| {
+        let piece = compose::vau::piece(genre, n).unwrap();
+        let page = Arc::new(Page::of(Tune { genre, number: n }, &piece));
+        let mut view = View::new(Selection::Genre(genre), page.clone());
+        view.unfolded = true;
+        let mut out = Vec::new();
+        let mut k = 0;
+        while from + k as f64 * 0.125 < page.bars.min(from + long) {
+            let bar = from + k as f64 * 0.125; k += 1;
+            view.bar = bar; view.listen(1.0 / 60.0); drawn(&mut view, [106, 36]);
+            let beats: std::collections::BTreeSet<u8> = page.beats.iter().filter(|b| b.at <= bar && bar < b.at + b.len.max(0.125)).map(|b| b.ink).collect();
+            let vis: Vec<_> = view.rows().iter().skip(view.top()).take(usize::from(view.body.height - view.pinned_height())).copied().collect();
+            let shifts = vis.iter().filter(|r| matches!(r, Row::Shift(..))).count();
+            let lit = page.lits.iter().filter(|l| l.from <= bar && bar < l.to && l.ink.is_some()).count();
+            let plit: usize = page.phrases.iter().flat_map(|p| p.versions.iter()).flat_map(|v| v.lits.iter()).filter(|l| l.from <= bar && bar < l.to && l.ink.is_some()).count();
+            let sh = page.shifts.iter().filter(|s| s.from <= bar && bar < s.to && s.ink.is_some()).count();
+            // Who stands in: visible sounding expanded rows whose player's line is not there.
+            let stand: usize = vis.iter().filter(|r| matches!(r, Row::Shift(i, _) if view.shifts().get(*i as usize).is_some_and(|s| s.ink.is_some() && s.from <= bar && bar < s.to))).count();
+            out.push((bar, beats.len(), view.places().iter().flatten().count(), vis.len(), shifts, stand, lit, plit, sh));
+        }
+        (page, out)
+    };
+    for (n, from) in [(58063u64, 11.0), (58076, 110.0), (58076, 60.0)] {
+        let (page, out) = run("breakcore", n, from, 4.0);
+        println!("LOOK {n} {:?} bars {} lines {} phrases {} shifts {} from {from}", compose::vau::style("breakcore", n), page.bars, page.lines.len(), page.phrases.len(), page.shifts.len());
+        for o in out.iter().step_by(4) { println!("LOOK   bar {:.2}: {} strike, {} placed; {} rows, {} expanded, {} of them sounding; lit page {} phrases {} shifts {}", o.0, o.1, o.2, o.3, o.4, o.5, o.6, o.7, o.8); }
+    }
+    for genre in GENRES {
+        for (style, n) in styles(genre) {
+            let (page, out) = run(genre, n, 0.0, 1e9);
+            let heard = out.iter().filter(|o| o.1 > 0).count();
+            let none = out.iter().filter(|o| o.1 > 0 && o.2 == 0).count();
+            let worst = out.iter().filter(|o| o.1 > 1 && o.2 == 0).map(|o| o.0).take(3).collect::<Vec<_>>();
+            let all_expanded = out.iter().filter(|o| o.4 == o.3 && o.5 > 0).map(|o| o.0).collect::<Vec<_>>();
+            println!("LOOK style {genre} {style} {n}: bars {:.0}, {heard} moments heard, {none} with nobody placed {worst:?}; only expanded rows on screen {} {:?}", page.bars, all_expanded.len(), all_expanded.first());
+        }
+    }
+    panic!("(printed)");
+}
