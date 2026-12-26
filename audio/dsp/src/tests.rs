@@ -421,7 +421,7 @@ fn no_block_allocates_while_it_processes() {
                 }
                 // (More notes than the piano has keys to sound: some
                 // are taken.)
-                piano.pedal(key % 2 == 0);
+                piano.pedal(if key % 2 == 0 { 1.0 } else { 0.0 });
                 for (j, touch) in [
                     Keystroke::Note,
                     Keystroke::Pedalled,

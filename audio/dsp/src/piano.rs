@@ -65,6 +65,7 @@ use crate::noise::White;
 use crate::pan::equal_power;
 use crate::ring::Ring;
 use crate::string::KsString;
+use crate::tines::along;
 use crate::tube::{own, pole};
 
 /// The keys: A0 to C8 (MIDI).
@@ -82,16 +83,54 @@ const BICHORD: f32 = 36.0;
 const TRICHORD: f32 = 54.0;
 const UNDAMPED: f32 = 89.0;
 /// The longest gap (samples) between the hammer's push and its
-/// reflection from the near end: an eighth of A0's string at 96 kHz.
-const COMB: usize = 512;
-/// The strings the pedal frees to answer the board: one a pitch from
-/// C3, how much of the board drives them, how long they ring, and how
-/// much of them is heard.
-const SYMPATHY: usize = 12;
-const SYMPATHY_LOW: f32 = 48.0;
-const SYMPATHY_IN: f32 = 0.0025;
-const SYMPATHY_RING: f32 = 7.0;
-const SYMPATHY_OUT: f32 = 1.0;
+/// reflection from the near end: the furthest place it strikes of A0's
+/// string at 96 kHz.
+const COMB: usize = 1024;
+/// The strings the pedal frees to answer the bridge: one a pitch from C2.
+const SYMPATHY: usize = 24;
+const SYMPATHY_LOW: f32 = 36.0;
+/// How much of the bridge is one for all strings (0: each note has its own).
+const SHARED: f32 = 0.3;
+/// The hammers (Chabassier, Chaigne and Joly 2013, table III: D#1, C2, F3,
+/// C#5, G6), by the note: weight (kg), the felt's stiffness (N m^-p) and its
+/// power, and how fast all of a note's strings give under a push (m/s a N,
+/// one over twice their impedance).
+const HEADS: [(f32, f32); 5] = [
+    (27.0, 0.012),
+    (36.0, 0.0102),
+    (53.0, 0.009),
+    (73.0, 0.0079),
+    (91.0, 0.006_77),
+];
+const FELTS: [(f32, f32); 5] = [
+    (27.0, 4.0e8),
+    (36.0, 2.0e9),
+    (53.0, 1.0e9),
+    (73.0, 2.8e10),
+    (91.0, 2.3e11),
+];
+const POWERS: [(f32, f32); 5] = [
+    (27.0, 2.4),
+    (36.0, 2.27),
+    (53.0, 2.4),
+    (73.0, 2.6),
+    (91.0, 3.0),
+];
+const GIVES: [(f32, f32); 5] = [
+    (27.0, 0.0425),
+    (36.0, 0.0606),
+    (53.0, 0.0725),
+    (73.0, 0.0885),
+    (91.0, 0.111),
+];
+/// A hammer's speed played as hard as can be (m/s), the longest it stays by
+/// the strings (seconds), and how much the felt keeps of what squeezes it (s/m).
+const SPEED: f32 = 4.5;
+const LONGEST: f32 = 0.03;
+const KEEPS: f32 = 0.12;
+/// Where along the string the hammer lands, and how many times nearer the
+/// end or the middle it can be set to.
+const PLACE: (f32, f32) = (0.122, 2.2);
 /// Seconds a damped string rings: the bass dampers, the top ones, and a
 /// hand letting go of everything at once.
 const DAMPED: (f32, f32) = (0.45, 0.15);
@@ -117,6 +156,73 @@ const BOARD: [(f32, f32, f32); 10] = [
     (2350.0, 0.0094, 0.25),
 ];
 const BOARD_RIGHT: f32 = 1.035;
+/// The wood itself, knocked by every hammer: resonances measured between the
+/// partials of a Steinway B's top notes, the same from note to note (Hz,
+/// seconds to 60 dB under, level), and over 650 Hz a thinned set of its kind.
+const WOOD: [(f32, f32, f32); 26] = [
+    (61.0, 0.67, 0.35),
+    (76.0, 0.8, 0.9),
+    (96.0, 0.76, 0.6),
+    (113.0, 0.95, 0.8),
+    (153.0, 0.54, 0.5),
+    (176.0, 0.7, 0.45),
+    (186.0, 0.58, 0.45),
+    (216.0, 0.55, 0.6),
+    (229.0, 0.75, 0.5),
+    (246.0, 0.7, 0.45),
+    (271.0, 0.48, 0.5),
+    (303.0, 0.57, 0.7),
+    (322.0, 0.45, 0.5),
+    (349.0, 0.4, 0.75),
+    (358.0, 0.38, 0.5),
+    (407.0, 0.34, 0.55),
+    (478.0, 0.38, 0.45),
+    (513.0, 0.5, 0.45),
+    (567.0, 0.4, 0.45),
+    (621.0, 0.3, 0.5),
+    (742.0, 0.28, 0.6),
+    (893.0, 0.24, 0.6),
+    (1_087.0, 0.2, 0.65),
+    (1_342.0, 0.17, 0.7),
+    (1_690.0, 0.14, 0.75),
+    (2_130.0, 0.11, 0.75),
+];
+/// How hard the hammers knock the wood.
+const WOODEN: f32 = 0.05;
+/// How much of what a low string's stretching gives the bridge is heard: the
+/// sums and differences of its partials (Bank and Chabassier's phantoms).
+const PHANTOM: f32 = 0.02;
+/// Seconds a string rings undamped, in the end and at first, while its
+/// strings move together (a Steinway B, measured, by the note).
+const RINGS: [(f32, f32); 8] = [
+    (21.0, 32.0),
+    (36.0, 25.0),
+    (48.0, 20.0),
+    (60.0, 17.0),
+    (72.0, 14.0),
+    (84.0, 9.0),
+    (96.0, 6.5),
+    (108.0, 2.5),
+];
+const PROMPT: [(f32, f32); 8] = [
+    (21.0, 10.0),
+    (36.0, 8.5),
+    (48.0, 7.0),
+    (60.0, 4.2),
+    (72.0, 3.4),
+    (84.0, 2.1),
+    (96.0, 1.7),
+    (108.0, 0.8),
+];
+/// Under what pitch the board hardly moves the air (Hz).
+const AIR: f32 = 38.0;
+/// A lid shut: where the sound's top is taken off (Hz), and how much of the
+/// bridge's own sound is left.
+const SHUT: (f32, f32) = (1_300.0, 0.6);
+/// Cents a note is off its tuning and its strings off one another, worn out.
+const WORN: (f32, f32) = (24.0, 9.0);
+/// Seconds a string rings with felt laid over it.
+const FELTED: f32 = 0.22;
 /// The bridge's sound heard past the board's modes, and where its top
 /// is taken off (Hz).
 const DIRECT: (f32, f32) = (0.55, 5500.0);
@@ -152,63 +258,132 @@ pub enum Touch {
     Staccato,
 }
 
-/// The hammer: thrown at the strings, on felt that stiffens as it is
-/// squeezed. Everything in samples, a hammer of mass 1.
+/// How a stroke is made: its hammer and the strings it meets, each as the
+/// piano stands at its own value here.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Blow {
+    /// How hard the felt is, times its own (0.25 to 4).
+    pub hammer: f32,
+    /// Where it lands: -1 nearer the end (thin), 1 nearer the middle (round).
+    pub place: f32,
+    /// How much felt is laid over the strings: 0 none, 1 all of it.
+    pub mute: f32,
+    /// How far a note's strings are tuned apart, times their own (0 to 8).
+    pub spread: f32,
+    /// -1 just tuned, 0 as it stands, 1 worn out.
+    pub age: f32,
+}
+
+impl Blow {
+    pub const PLAIN: Blow = Blow {
+        hammer: 1.0,
+        place: 0.0,
+        mute: 0.0,
+        spread: 1.0,
+        age: 0.0,
+    };
+
+    fn held(self) -> Blow {
+        let to = |x: f32, lo: f32, hi: f32, or: f32| {
+            if x.is_finite() { x.clamp(lo, hi) } else { or }
+        };
+        Blow {
+            hammer: to(self.hammer, 0.25, 4.0, 1.0),
+            place: to(self.place, -1.0, 1.0, 0.0),
+            mute: to(self.mute, 0.0, 1.0, 0.0),
+            spread: to(self.spread, 0.0, 8.0, 1.0),
+            age: to(self.age, -1.0, 1.0, 0.0),
+        }
+    }
+}
+
+/// What is set for the whole piano while it sounds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stand {
+    /// The right pedal: 0 up, 1 down; between them the dampers brush.
+    pub pedal: f32,
+    /// How long strings ring, and how long under their dampers, times their
+    /// own (0.05 to 2, 0.25 to 16).
+    pub ring: f32,
+    pub release: f32,
+    /// How loud the wood is knocked, times its own (0 to 4).
+    pub knock: f32,
+    /// The lid: 0 shut, 1 open.
+    pub lid: f32,
+}
+
+impl Stand {
+    pub const PLAIN: Stand = Stand {
+        pedal: 0.0,
+        ring: 1.0,
+        release: 1.0,
+        knock: 1.0,
+        lid: 1.0,
+    };
+
+    fn held(self) -> Stand {
+        let to = |x: f32, lo: f32, hi: f32, or: f32| {
+            if x.is_finite() { x.clamp(lo, hi) } else { or }
+        };
+        Stand {
+            pedal: to(self.pedal, 0.0, 1.0, 0.0),
+            ring: to(self.ring, 0.05, 2.0, 1.0),
+            release: to(self.release, 0.25, 16.0, 1.0),
+            knock: to(self.knock, 0.0, 4.0, 1.0),
+            lid: to(self.lid, 0.0, 1.0, 1.0),
+        }
+    }
+}
+
+/// The hammer: a mass thrown at the strings on felt that stiffens as it is
+/// squeezed. In metres, seconds and kilograms.
 #[derive(Clone, Copy, Debug, Default)]
 struct Hammer {
     /// How far the felt is squeezed, and how fast the hammer moves.
     squeeze: f32,
     speed: f32,
-    /// The felt's stiffness and its power, and how much of the push the
-    /// strings take away (how fast they give under it).
+    mass: f32,
     stiff: f32,
     power: f32,
+    /// How fast the strings give under a push.
     gives: f32,
-    /// What its push is to the strings.
-    scale: f32,
+    steps: u32,
     /// Samples it may yet be on the strings.
     left: u32,
 }
 
 impl Hammer {
-    /// Thrown at `vel` (0..1), its felt such that a stroke at full speed
-    /// on a wall would be on it for `contact` samples.
-    fn throw(&mut self, vel: f32, contact: f32, power: f32) {
-        let contact = contact.max(4.0);
-        // (On a wall: squeezed to 1 / 2.6 at full speed, and on it for
-        // about 2.6 times that over its speed.)
-        let peak = 1.0f32 / 2.6;
-        let speed = 1.0 / contact;
-        *self = Hammer {
-            squeeze: 0.0,
-            speed: speed * vel,
-            stiff: (power + 1.0) * speed * speed / (2.0 * peak.powf(power + 1.0)),
-            power,
-            gives: 0.12 * contact,
-            // (About 1 at its peak, at full speed, whatever its felt.)
-            scale: 0.25 * contact * contact,
-            left: (8.0 * contact) as u32,
-        };
-    }
-
-    /// Its push this sample.
-    fn push(&mut self) -> f32 {
+    /// Its push this sample, as the wave it sends each way along the strings
+    /// (m/s), the strings moving at `under` where it lies.
+    fn push(&mut self, under: f32, rate: f32) -> f32 {
         if self.left == 0 {
             return 0.0;
         }
         self.left -= 1;
-        let force = match self.squeeze > 0.0 {
-            true => self.stiff * self.squeeze.powf(self.power),
-            false => 0.0,
-        };
-        self.speed -= force;
-        self.squeeze += self.speed - self.gives * force;
+        let dt = 1.0 / (rate * self.steps as f32);
+        let mut given = 0.0;
+        let mut closing = 0.0;
+        for _ in 0..self.steps {
+            let force = if self.squeeze > 0.0 {
+                // (What squeezes the felt fast meets more than what lets go.)
+                let hold = (1.0 + KEEPS * closing).clamp(0.4, 1.8);
+                self.stiff * self.squeeze.powf(self.power) * hold
+            } else {
+                0.0
+            };
+            let wave = force * self.gives;
+            given += wave;
+            self.speed -= force / self.mass * dt;
+            closing = self.speed - under - wave;
+            self.squeeze += closing * dt;
+        }
         // (Thrown back off the strings: it is gone.)
         if self.squeeze <= 0.0 && self.speed <= 0.0 {
             self.left = 0;
         }
-        if force.is_finite() {
-            force * self.scale
+        let given = given / self.steps as f32;
+        if given.is_finite() {
+            given
         } else {
             self.left = 0;
             0.0
@@ -230,7 +405,9 @@ struct Key {
     count: usize,
     share: [f32; STRINGS],
     hear: [f32; STRINGS],
+    /// (As its root: what two strings give each other is the product.)
     gives: f32,
+    came: [f32; STRINGS],
     /// How loud the note is voiced for its place on the keys.
     loud: f32,
     /// The note (MIDI), its tuning (Hz) and how long its strings ring
@@ -245,9 +422,11 @@ struct Key {
     owner: Option<u64>,
     hold: u64,
     pedalled: bool,
-    damper: bool,
+    damper: f32,
     choked: bool,
     hammer: Hammer,
+    /// Samples a wave takes to come back from the bridge to the hammer.
+    round: usize,
     /// The hammer's push, kept to be taken off again as it comes back
     /// from the string's near end (the comb of the strike's place).
     comb: Ring<f32>,
@@ -275,6 +454,7 @@ impl Key {
             hear: [1.0; STRINGS],
             loud: 1.0,
             gives: 0.0,
+            came: [0.0; STRINGS],
             note: 0.0,
             freq: [440.0; STRINGS],
             rings: 1.0,
@@ -282,9 +462,10 @@ impl Key {
             owner: None,
             hold: 0,
             pedalled: false,
-            damper: true,
+            damper: 1.0,
             choked: false,
             hammer: Hammer::default(),
+            round: 1,
             comb: Ring::new(COMB),
             gap: 1,
             pushing: 0,
@@ -299,17 +480,24 @@ impl Key {
         self.count > 0 && (self.hammer.on() || self.pushing > 0 || self.level > STILL)
     }
 
-    /// The damper comes down on the strings (`on`) or is lifted.
-    fn damp(&mut self, on: bool) {
+    /// The damper lies on the strings as far as `on` (0 lifted, 1 down).
+    fn damp(&mut self, on: f32, stand: &Stand) {
         if on == self.damper {
             return;
         }
         self.damper = on;
-        for (string, freq) in self.strings.iter_mut().zip(self.freq).take(self.count) {
-            match on {
-                true => string.damp(self.damped),
-                false => string.tune(freq, self.rings),
-            }
+        self.sets(stand);
+    }
+
+    /// Its strings ring as its damper and the piano's setting let them.
+    fn sets(&mut self, stand: &Stand) {
+        let free = self.rings * stand.ring;
+        let shut = (self.damped * stand.release).min(free);
+        // (Felt that only brushes takes little: the last of the way is most.)
+        let on = self.damper * self.damper;
+        let t60 = (free.ln() * (1.0 - on) + shut.ln() * on).exp();
+        for string in self.strings.iter_mut().take(self.count) {
+            string.damp(t60);
         }
     }
 }
@@ -320,17 +508,27 @@ impl Key {
 pub struct Piano {
     rate: f32,
     keys: Vec<Key>,
-    /// The pedal held down by hand ([`Piano::pedal`]), and whether it is
-    /// down now (by hand or by a pedalled note).
-    held: bool,
-    down: bool,
+    /// How it is set, and how far the pedal is down now (by hand or by a
+    /// pedalled note).
+    stand: Stand,
+    down: f32,
     sympathy: Vec<KsString>,
     sympathy_freq: [f32; SYMPATHY],
-    sympathy_rings: bool,
+    sympathy_gives: [f32; SYMPATHY],
+    sympathy_came: [f32; SYMPATHY],
+    sympathy_loud: [f32; SYMPATHY],
+    sympathy_damper: f32,
     sympathy_level: f32,
+    wood: Modal<26>,
+    knock: f32,
+    lid: f32,
+    glide: f32,
+    air: [f32; 2],
+    airy: f32,
     board: (Modal<10>, Modal<10>),
     top: [(f32, f32); 2],
     direct: f32,
+    shut: f32,
     steady: [f32; 2],
     slow: f32,
     thump: f32,
@@ -353,12 +551,22 @@ impl Piano {
             .map(|k| Key::new(rate, seed.wrapping_add(k.wrapping_mul(2_654_435_761))))
             .collect();
         let mut sympathy_freq = [0.0; SYMPATHY];
+        let mut sympathy_gives = [0.0; SYMPATHY];
+        let mut sympathy_loud = [0.0; SYMPATHY];
         let mut sympathy = Vec::with_capacity(SYMPATHY);
-        for (k, f) in sympathy_freq.iter_mut().enumerate() {
+        let tied = sympathy_freq
+            .iter_mut()
+            .zip(&mut sympathy_gives)
+            .zip(&mut sympathy_loud);
+        for (k, ((f, gives), loud)) in tied.enumerate() {
             let note = SYMPATHY_LOW + k as f32;
             *f = hz(stretched(note));
-            let mut s = KsString::new(rate, *f * 0.9, *f, 0.2, bright(note), seed ^ 0x51ab_0000);
+            let rings = along(&RINGS, note) as f32;
+            let mut s = KsString::new(rate, *f * 0.9, *f, rings, bright(note), seed ^ 0x51ab_0000);
             s.stiffen(stiffness(note));
+            s.damp(DAMPED.0);
+            *gives = bridge(note, *f, 1);
+            *loud = voiced(note);
             sympathy.push(s);
         }
         let modes = |by: f32| {
@@ -370,20 +578,30 @@ impl Piano {
         Piano {
             rate,
             keys,
-            held: false,
-            down: false,
+            stand: Stand::PLAIN,
+            down: 0.0,
             sympathy,
             sympathy_freq,
-            sympathy_rings: false,
+            sympathy_gives,
+            sympathy_came: [0.0; SYMPATHY],
+            sympathy_loud,
+            sympathy_damper: 1.0,
             sympathy_level: 0.0,
+            wood: Modal::new(rate, WOOD),
+            knock: 1.0,
+            lid: 1.0,
+            glide: crate::smooth::coef(rate, 0.02),
+            air: [0.0; 2],
+            airy: pole(rate, AIR),
             board: (
                 Modal::new(rate, modes(1.0)),
                 Modal::new(rate, modes(BOARD_RIGHT)),
             ),
             top: [(0.0, 0.0); 2],
             direct: pole(rate, DIRECT.1),
+            shut: pole(rate, SHUT.0),
             steady: [0.0; 2],
-            slow: pole(rate, 20.0),
+            slow: pole(rate, AIR),
             thump: 0.0,
             thump_falls: (-1.0 / (THUMP.2 * rate)).exp(),
             thump_lp: (0.0, 0.0),
@@ -407,6 +625,21 @@ impl Piano {
         hold: u64,
         owner: Option<u64>,
     ) -> Pressed {
+        self.play_with(touch, hz, vel, hold, owner, Blow::PLAIN)
+    }
+
+    /// The same with a stroke of its own ([`Blow`]).
+    pub fn play_with(
+        &mut self,
+        touch: Touch,
+        hz: f32,
+        vel: f32,
+        hold: u64,
+        owner: Option<u64>,
+        blow: Blow,
+    ) -> Pressed {
+        let blow = blow.held();
+        let stand = self.stand;
         let note = 69.0 + 12.0 * (hz / 440.0).log2();
         if !(note.is_finite() && (RANGE.0 - 0.01..=RANGE.1 + 0.01).contains(&note)) {
             return Pressed::Refused;
@@ -435,27 +668,31 @@ impl Piano {
         // (A one-string note's two are its one string's two ways.)
         let count = if note < TRICHORD { 2 } else { 3 };
         let one = note < BICHORD;
-        let f = crate::hz(stretched(note));
         // Each string a little off the others, its own way for its note.
         let id = (note * 8.0).round() as i32 as u32;
+        let worn = blow.age.max(0.0);
+        let astray =
+            (1.5 * (1.0 + blow.age.min(0.0)) + WORN.0 * worn * worn) * (2.0 * own(id, 1, 23) - 1.0);
+        let f = crate::hz(stretched(note) + astray / 100.0);
+        let apart = blow.spread * (1.0 + 0.7 * blow.age.min(0.0));
         let spread = match one {
             true => 0.3,
             false => 0.4 + 1.2 * own(id, 0, 11),
-        };
-        let rings = rings(f);
-        let prompt = (0.25 * rings).clamp(0.6, 3.0);
-        let pass = |t60: f32| 0.001f32.powf(1.0 / (t60.max(0.01) * f));
+        } * apart
+            + WORN.1 * worn * own(id, 2, 11);
+        let open = along(&RINGS, note) as f32;
+        let rings = (open.ln() * (1.0 - blow.mute) + FELTED.min(open).ln() * blow.mute).exp();
         let b = stiffness(note);
-        let bright = bright(note);
+        let bright = (bright(note) - 0.35 * blow.mute).max(0.4);
         for j in 0..count {
             let place = j as f32 - 0.5 * (count as f32 - 1.0);
             let cents = place * spread / (count as f32 - 1.0).max(1.0)
-                + 0.15 * (own(id, j as u32, 5) - 0.5);
+                + 0.15 * apart * (own(id, j as u32, 5) - 0.5);
             let freq = f * (cents / 1200.0).exp2();
             if let (Some(string), Some(slot)) = (key.strings.get_mut(j), key.freq.get_mut(j)) {
                 *slot = freq;
+                string.set_bright(bright);
                 if !same {
-                    string.set_bright(bright);
                     string.stiffen(b);
                 }
                 string.tune(freq, rings);
@@ -466,7 +703,7 @@ impl Piano {
             string.silence();
         }
         key.count = count;
-        key.gives = (pass(rings) - pass(prompt)).max(0.0) / count as f32;
+        key.gives = bridge(note, f, count);
         key.note = note;
         key.rings = rings;
         key.loud = voiced(note);
@@ -474,23 +711,27 @@ impl Piano {
         let staccato = touch == Touch::Staccato;
         key.damped =
             (DAMPED.0 + (DAMPED.1 - DAMPED.0) * at) * if staccato { STACCATO.1 } else { 1.0 };
-        key.damper = false;
+        key.damper = 0.0;
         key.choked = false;
-        // The hammer: its felt harder up the keys, on the strings for
-        // less time; shifted by the soft pedal onto softer felt, and off
-        // a three-string note's first string.
+        key.sets(&stand);
+        // The hammer: shifted by the soft pedal onto softer felt, and off a
+        // three-string note's first string.
         let soft = touch == Touch::UnaCorda;
-        let up = ((note - RANGE.0) / (RANGE.1 - RANGE.0)).clamp(0.0, 1.0);
-        let power = 2.3 + 0.7 * up;
-        // (The felt's soft outer layer, which a soft stroke hardly gets
-        // through: on top of Hertz's law, contact times measured on
-        // grands are some two and a half times longer pp than ff. The
-        // top octaves' hammers are small and hard, with little of it.)
-        let top = ((note - 84.0) / 24.0).clamp(0.0, 1.0);
-        let layer = (1.0 + 0.6 * (1.0 - vel) * (1.0 - top)) * (1.0 - 0.5 * top);
-        let contact = 0.0007 * (f / 440.0).powf(-0.35) * layer * if soft { 1.45 } else { 1.0 };
-        key.hammer
-            .throw(vel * if soft { 0.8 } else { 1.0 }, contact * rate, power);
+        let hard = blow.hammer * (1.0 + 0.6 * worn) * if soft { 0.6 } else { 1.0 };
+        key.hammer = Hammer {
+            squeeze: 0.0,
+            speed: SPEED * vel * if soft { 0.8 } else { 1.0 },
+            mass: along(&HEADS, note) as f32,
+            // (How long it lies on the strings goes with the felt's
+            // stiffness to about a third: a third as long is as hard again.)
+            stiff: along(&FELTS, note) as f32 * hard.powi(3),
+            power: along(&POWERS, note) as f32,
+            gives: along(&GIVES, note) as f32,
+            steps: ((8.0 + 6.0 * hard) * 48_000.0 / rate)
+                .ceil()
+                .clamp(4.0, 40.0) as u32,
+            left: (LONGEST * rate) as u32,
+        };
         // (The board hears a string's swing across it less than its
         // swing up and down.)
         key.hear = match one {
@@ -505,8 +746,10 @@ impl Piano {
             (false, _, true) => [0.0, 0.76, 0.88],
         };
         // (An eighth of the way along, nearer the end at the top.)
-        let place = 0.125 - 0.045 * top;
+        let top = ((note - 84.0) / 24.0).clamp(0.0, 1.0);
+        let place = (PLACE.0 - 0.04 * top) * PLACE.1.powf(blow.place);
         key.gap = ((place * rate / f).round() as usize).clamp(1, COMB - 1);
+        key.round = ((rate / f).round() as usize).saturating_sub(key.gap + 1);
         // (Until it has come round the string once, its strings read
         // silent: it sounds.)
         key.pushing = key.hammer.left + key.gap as u32 + (rate / f) as u32;
@@ -521,9 +764,6 @@ impl Piano {
         let (l, r) = equal_power(pan);
         key.pan = (l * std::f32::consts::SQRT_2, r * std::f32::consts::SQRT_2);
         key.level = key.level.max(STILL * 2.0);
-        if key.pedalled {
-            self.down = true;
-        }
         // The key on its bed: a hard stroke knocks.
         self.thump += THUMP.0 * vel * vel * vel;
         Pressed::Took { from_held: took }
@@ -607,16 +847,33 @@ impl Piano {
         }
     }
 
-    /// The sustain pedal pressed (`true`) or let up by hand; a pedalled
-    /// note ([`Touch::Pedalled`]) holds it down too while its key is.
-    pub fn pedal(&mut self, down: bool) {
-        self.held = down;
+    /// The sustain pedal: 0 up, 1 down, between them the dampers brush the
+    /// strings; a pedalled note ([`Touch::Pedalled`]) holds it down too while
+    /// its key is.
+    pub fn pedal(&mut self, down: f32) {
+        self.stand(Stand {
+            pedal: down,
+            ..self.stand
+        });
+    }
+
+    /// Sets the whole piano, sounding or not.
+    pub fn stand(&mut self, stand: Stand) {
+        let stand = stand.held();
+        let was = std::mem::replace(&mut self.stand, stand);
+        if (was.ring, was.release) != (stand.ring, stand.release) {
+            for key in self.keys.iter_mut().filter(|k| k.count > 0 && !k.choked) {
+                key.sets(&stand);
+            }
+            // (Set again where they are heard next.)
+            self.sympathy_damper = -1.0;
+        }
     }
 
     /// Every key and the pedal let go, and every string damped at once.
     pub fn choke(&mut self) {
-        self.held = false;
-        self.down = false;
+        self.stand.pedal = 0.0;
+        self.down = 0.0;
         self.thump = 0.0;
         for k in &mut self.keys {
             k.hold = 0;
@@ -624,7 +881,7 @@ impl Piano {
             k.pushing = 0;
             k.hammer.left = 0;
             k.comb.clear();
-            k.damper = true;
+            k.damper = 1.0;
             k.choked = true;
             for s in k.strings.iter_mut().take(k.count) {
                 s.damp(HUSHED);
@@ -633,7 +890,8 @@ impl Piano {
         for s in &mut self.sympathy {
             s.damp(HUSHED);
         }
-        self.sympathy_rings = false;
+        self.sympathy_damper = 1.0;
+        self.wood.silence();
     }
 
     /// How loud it rings now (its strings' peak).
@@ -646,9 +904,13 @@ impl Piano {
 
     /// One sample: left and right.
     pub fn run(&mut self) -> (f32, f32) {
-        let down = self.held || self.keys.iter().any(|k| k.pedalled && k.hold > 0);
+        let pedalled = self.keys.iter().any(|k| k.pedalled && k.hold > 0);
+        let down = if pedalled { 1.0 } else { self.stand.pedal };
         self.down = down;
         let (mut left, mut right) = (0.0f32, 0.0f32);
+        // What every string brings the bridge.
+        let mut bridge = 0.0f32;
+        let mut struck = 0u32;
         for key in &mut self.keys {
             // (A key gone silent stops rendering, but a pedalled key keeps
             // holding the sustain pedal until its written hold expires.)
@@ -669,56 +931,89 @@ impl Piano {
                 key.hold -= 1;
             }
             if !key.choked {
-                let free = key.hold > 0 || down || key.note >= UNDAMPED;
-                key.damp(!free);
+                let free = key.hold > 0 || key.note >= UNDAMPED;
+                key.damp(if free { 0.0 } else { 1.0 - down }, &self.stand);
+            }
+            let at = key.note - SYMPATHY_LOW;
+            if (0.0..SYMPATHY as f32 - 0.5).contains(&at) {
+                struck |= 1 << at.round() as u32;
+            }
+            let mut sum = 0.0;
+            for (s, came) in key.strings.iter_mut().zip(&mut key.came).take(key.count) {
+                *came = s.arrive();
+                sum += *came;
+            }
+            bridge += key.gives * sum;
+        }
+        // The pedal's strings: free while it is down (but for those a key
+        // has struck: they are that key's).
+        let damper = 1.0 - down;
+        if damper != self.sympathy_damper {
+            self.sympathy_damper = damper;
+            let on = damper * damper;
+            for (k, s) in self.sympathy.iter_mut().enumerate() {
+                let rings = along(&RINGS, SYMPATHY_LOW + k as f32) as f32 * self.stand.ring;
+                let shut = DAMPED.0 * self.stand.release;
+                s.damp((rings.ln() * (1.0 - on) + shut.min(rings).ln() * on).exp());
+            }
+        }
+        let answers = down > 0.0 || self.sympathy_level > STILL;
+        if answers {
+            let all = self.sympathy.iter_mut().zip(&mut self.sympathy_came);
+            for ((s, came), gives) in all.zip(self.sympathy_gives) {
+                *came = s.arrive();
+                bridge += gives * *came;
+            }
+        }
+        // And what it gives each back: less what they bring it together.
+        let mut knock = 0.0;
+        for key in self.keys.iter_mut().filter(|k| k.count > 0) {
+            let count = key.count;
+            let (mut sum, mut heard, mut under) = (0.0, 0.0, 0.0);
+            for ((s, came), hear) in key.strings.iter().zip(key.came).zip(key.hear).take(count) {
+                sum += came;
+                heard += hear * came;
+                under += came - s.sent(key.round);
             }
             // The hammer's push, less itself come back from the near end.
-            let push = key.hammer.push();
             let back = key.comb.back(key.gap.saturating_sub(1));
+            let under = under / count as f32 - back;
+            let push = key.hammer.push(under, self.rate);
             key.comb.push(push);
             key.pushing = key.pushing.saturating_sub(1);
-            let input = key.loud * (push - back);
-            // The strings and their bridge.
-            let count = key.count;
-            let (mut sum, mut heard) = (0.0, 0.0);
-            for (s, hear) in key.strings.iter_mut().zip(key.hear).take(count) {
-                let y = s.arrive();
-                sum += y;
-                heard += hear * y;
-            }
+            knock += push * key.gain;
+            let input = push - back;
+            let takes = key.gives * ((1.0 - SHARED) * key.gives * sum + SHARED * bridge);
             let mut level = 0.0f32;
             for (s, share) in key.strings.iter_mut().zip(key.share).take(count) {
-                s.leave(share * input - key.gives * sum);
+                s.leave(share * input - takes);
                 level = level.max(s.level());
             }
             key.level = level;
-            left += key.pan.0 * heard * key.gain;
-            right += key.pan.1 * heard * key.gain;
-        }
-        // The pedal's strings: free while it is down, damped once it is up.
-        if down != self.sympathy_rings {
-            self.sympathy_rings = down;
-            for (s, f) in self.sympathy.iter_mut().zip(self.sympathy_freq) {
-                match down {
-                    true => s.tune(f, SYMPATHY_RING),
-                    false => s.damp(DAMPED.0),
-                }
-            }
+            // (A low string stretches as it swings, and pulls the bridge by
+            // the square of its swing.)
+            let heard = if key.note < 60.0 {
+                heard + PHANTOM * heard * heard
+            } else {
+                heard
+            };
+            left += key.pan.0 * heard * key.gain * key.loud;
+            right += key.pan.1 * heard * key.gain * key.loud;
         }
         let mut sympathy = 0.0;
-        let drive = match down {
-            true => SYMPATHY_IN * (left + right),
-            false => 0.0,
-        };
-        if down || self.sympathy_level > STILL {
+        if answers {
             let mut level = 0.0f32;
-            for s in &mut self.sympathy {
-                sympathy += s.run(drive);
+            let all = self.sympathy.iter_mut().zip(self.sympathy_came);
+            let voiced = self.sympathy_gives.into_iter().zip(self.sympathy_loud);
+            for (k, ((s, came), (gives, loud))) in all.zip(voiced).enumerate() {
+                let its = struck & (1 << k) == 0;
+                let brought = (1.0 - SHARED) * gives * came + SHARED * bridge;
+                s.leave(if its { -gives * brought } else { -0.02 * came });
+                sympathy += if its { loud * came } else { 0.0 };
                 level = level.max(s.level());
             }
             self.sympathy_level = level;
         }
-        let sympathy = SYMPATHY_OUT * sympathy;
         // The key on its bed: a moment of low noise into the board.
         let mut thump = 0.0;
         if self.thump > 1e-6 {
@@ -731,9 +1026,15 @@ impl Piano {
             (self.thump, self.thump_lp) = (0.0, (0.0, 0.0));
         }
         let board = [
-            left + 0.5 * sympathy + thump,
-            right + 0.5 * sympathy + thump,
+            left + 0.7 * sympathy + thump,
+            right + 0.7 * sympathy + thump,
         ];
+        self.knock += self.glide * (self.stand.knock - self.knock);
+        self.lid += self.glide * (self.stand.lid - self.lid);
+        let wood = WOODEN * self.knock * self.wood.run(knock);
+        let shut = 1.0 - self.lid;
+        let direct = DIRECT.0 * (1.0 - (1.0 - SHUT.1) * shut);
+        let edge = self.direct + (self.shut - self.direct) * shut;
         let heard = [self.board.0.run(board[0]), self.board.1.run(board[1])];
         let mut out = [0.0f32; 2];
         for (((o, b), h), (top, steady)) in out
@@ -742,14 +1043,19 @@ impl Piano {
             .zip(heard)
             .zip(self.top.iter_mut().zip(self.steady.iter_mut()))
         {
-            top.0 += self.direct * (b - top.0);
-            top.1 += self.direct * (top.0 - top.1);
+            top.0 += edge * (b - top.0);
+            top.1 += edge * (top.0 - top.1);
             if top.0.abs() < 1e-20 && top.1.abs() < 1e-20 {
                 *top = (0.0, 0.0);
             }
-            let moved = DIRECT.0 * top.1 + h;
+            let moved = direct * top.1 + h + wood;
             *steady += self.slow * (moved - *steady);
-            *o = GAIN * (moved - *steady);
+            *o = moved - *steady;
+        }
+        // (A board this size hardly moves the air at its lowest notes.)
+        for (o, air) in out.iter_mut().zip(&mut self.air) {
+            *air += self.airy * (*o - *air);
+            *o = GAIN * (*o - *air);
         }
         let [l, r] = out;
         if !(l.is_finite() && r.is_finite()) {
@@ -767,7 +1073,8 @@ impl Piano {
             self.sympathy_level = 0.0;
             self.thump_lp = (0.0, 0.0);
             self.top = [(0.0, 0.0); 2];
-            self.steady = [0.0; 2];
+            (self.steady, self.air) = ([0.0; 2], [0.0; 2]);
+            self.wood.silence();
             self.board.0.silence();
             self.board.1.silence();
             return (0.0, 0.0);
@@ -797,10 +1104,13 @@ pub fn stiffness(note: f32) -> f32 {
     b.clamp(1e-4, 1e-2)
 }
 
-/// How long a string of `f` Hz rings undamped (seconds, its aftersound;
-/// the prompt sound's a quarter of that, 0.6 s to 3 s).
-fn rings(f: f32) -> f32 {
-    (16.0 * (261.6 / f.max(1.0)).powf(0.8)).clamp(1.2, 25.0)
+/// The root of what the bridge takes a pass of what `count` strings of a note
+/// at `f` Hz bring it together, from each: what makes its first sound fall
+/// faster ([`PROMPT`]) than its last ([`RINGS`]).
+fn bridge(note: f32, f: f32, count: usize) -> f32 {
+    let pass = |t60: f64| 0.001f64.powf(1.0 / (t60 * f64::from(f.max(1.0))));
+    let takes = pass(along(&RINGS, note)) - pass(along(&PROMPT, note));
+    (takes.max(0.0) / count.max(1) as f64).sqrt() as f32
 }
 
 /// How bright a note's strings are (their loss over their partials).
@@ -819,15 +1129,25 @@ fn voiced(note: f32) -> f32 {
 crate::restore_fields!(Piano {
     rate,
     keys,
-    held,
+    stand,
     down,
     sympathy,
     sympathy_freq,
-    sympathy_rings,
+    sympathy_gives,
+    sympathy_came,
+    sympathy_loud,
+    sympathy_damper,
     sympathy_level,
+    wood,
+    knock,
+    lid,
+    glide,
+    air,
+    airy,
     board,
     top,
     direct,
+    shut,
     steady,
     slow,
     thump,
@@ -842,6 +1162,7 @@ crate::restore_fields!(Key {
     share,
     hear,
     gives,
+    came,
     loud,
     note,
     freq,
@@ -853,6 +1174,7 @@ crate::restore_fields!(Key {
     damper,
     choked,
     hammer,
+    round,
     comb,
     gap,
     pushing,
@@ -861,4 +1183,4 @@ crate::restore_fields!(Key {
     gain,
     tilt
 });
-crate::restore_copy!(Hammer);
+crate::restore_copy!(Hammer, Stand);

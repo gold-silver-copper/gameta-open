@@ -16,15 +16,17 @@
 //! so a grand never needs more than its 88).
 //!
 //! **Ports:** per note `GAIN` (dB) and `TIMBRE` (its strings brighter or
-//! darker); the sustain `PEDAL` (block rate: down from 0.5). No `PITCH`: a
-//! piano's strings are not bent.
+//! darker); read at each stroke `HAMMER`, `STRIKE`, `MUTE`, `SPREAD` and `AGE`
+//! ([`Blow`]); for the whole piano its `PEDAL` (between up and down the dampers
+//! brush the strings), `RING`, `RELEASE`, `KNOCK` and `LID` ([`Stand`]). No
+//! `PITCH`: a piano's strings are not bent.
 //!
 //! **Outputs:** one stereo pair (the board heard by two microphones).
 
 use super::{Listed, Outs};
-use dsp::Restore as _;
-use dsp::piano::{KEYS, Piano, Pressed, RANGE, Touch};
 use crate::song::{Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Shape, What};
+use dsp::Restore as _;
+use dsp::piano::{Blow, KEYS, Piano, Pressed, RANGE, Stand, Touch};
 
 /// A note on the grand: its pitch (MIDI) and how its key is played.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,6 +59,15 @@ crate::song::kind!(Grand {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
         PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
+        HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre],
+        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre],
+        MUTE: Ratio = Strike(0.0, 1.0, 0.0) [Timbre],
+        SPREAD: Ratio = Strike(0.0, 8.0, 1.0) [Timbre],
+        AGE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre],
+        RING: Ratio = Block(0.05, 2.0, 1.0) [Timbre],
+        RELEASE: Ratio = Block(0.25, 16.0, 1.0) [Timbre],
+        KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
+        LID: Ratio = Block(0.0, 1.0, 1.0) [Timbre],
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -110,7 +121,7 @@ pub struct Grands {
     /// back as made.
     silent: u32,
     settled: bool,
-    pedal: Option<bool>,
+    stand: Option<Stand>,
     out: Outs<2>,
 }
 
@@ -123,7 +134,7 @@ impl Grands {
             piano,
             silent: 0,
             settled: true,
-            pedal: None,
+            stand: None,
             out: Outs::new(),
         }
     }
@@ -139,14 +150,22 @@ fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32) {
 impl Node for Grands {
     fn reset(&mut self) {
         self.piano.restore(&self.made);
-        (self.silent, self.settled, self.pedal) = (0, true, None);
+        (self.silent, self.settled, self.stand) = (0, true, None);
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let down = cx.value(Grand::PEDAL).at(0) >= 0.5;
-        if self.pedal != Some(down) {
-            self.pedal = Some(down);
-            self.piano.pedal(down);
+        let at = |port: Port<Grand, Ratio>| cx.value(port).at(0);
+        let stand = Stand {
+            pedal: at(Grand::PEDAL),
+            ring: at(Grand::RING),
+            release: at(Grand::RELEASE),
+            knock: at(Grand::KNOCK),
+            lid: at(Grand::LID),
+        };
+        let down = stand.pedal > 0.0;
+        if self.stand != Some(stand) {
+            self.stand = Some(stand);
+            self.piano.stand(stand);
             if down {
                 self.settled = false;
             }
@@ -162,9 +181,18 @@ impl Node for Grands {
                     What::On { hit, velocity, .. } => {
                         if let Some(k) = cx.hit::<Keyed>(hit) {
                             let hz = dsp::hz(k.pitch);
+                            let at = |port: Port<Grand, Ratio>| cx.note_value(e.occ, port).at(i);
+                            let blow = Blow {
+                                hammer: at(Grand::HAMMER),
+                                place: at(Grand::STRIKE),
+                                mute: at(Grand::MUTE),
+                                spread: at(Grand::SPREAD),
+                                age: at(Grand::AGE),
+                            };
+                            let (hold, owner) = (u64::MAX, Some(e.occ.0));
                             match self
                                 .piano
-                                .play(k.touch, hz, velocity, u64::MAX, Some(e.occ.0))
+                                .play_with(k.touch, hz, velocity, hold, owner, blow)
                             {
                                 Pressed::Refused => {}
                                 Pressed::Took { from_held } => {
@@ -202,7 +230,7 @@ impl Node for Grands {
                 };
                 if self.silent >= SETTLE_FRAMES {
                     self.piano.restore(&self.made);
-                    self.piano.pedal(down);
+                    self.piano.stand(stand);
                     (self.silent, self.settled) = (0, true);
                 }
             }

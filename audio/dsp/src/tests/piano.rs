@@ -170,13 +170,13 @@ fn a_damper_stops_a_note_but_the_top_rings_on() {
 #[test]
 fn the_pedal_holds_what_is_let_go_until_it_comes_up() {
     let mut p = Piano::new(R, 3);
-    p.pedal(true);
+    p.pedal(1.0);
     let _ = p.play(Keystroke::Note, hz(55.0), 0.8, (0.2 * R) as u64, None);
     let under = mono(&take2((1.2 * R) as usize, || p.run()));
-    p.pedal(false);
+    p.pedal(0.0);
     let after = mono(&take2((1.0 * R) as usize, || p.run()));
     let mut p = Piano::new(R, 3);
-    p.pedal(true);
+    p.pedal(1.0);
     let _ = p.play(Keystroke::Note, hz(55.0), 0.8, (3.0 * R) as u64, None);
     let held = mono(&take2((1.2 * R) as usize, || p.run()));
     let (u, h) = (level(&under, 1.0, 1.2), level(&held, 1.0, 1.2));
@@ -203,7 +203,7 @@ fn the_pedal_holds_what_is_let_go_until_it_comes_up() {
 /// where one of them is its own pitch.
 #[test]
 fn under_the_pedal_free_strings_answer() {
-    let tail = |pedal: bool, note: f32| {
+    let tail = |pedal: f32, note: f32| {
         let mut p = Piano::new(R, 5);
         p.pedal(pedal);
         let _ = p.play(Keystroke::Note, hz(note), 0.9, (3.0 * R) as u64, None);
@@ -211,7 +211,7 @@ fn under_the_pedal_free_strings_answer() {
         level(&x, 0.5, 2.0)
     };
     for (note, least) in [(55.0, 2.0), (60.0, 0.5)] {
-        let (down, up) = (tail(true, note), tail(false, note));
+        let (down, up) = (tail(1.0, note), tail(0.0, note));
         assert!(
             down > up + least && down < up + 10.0,
             "{note}: pedal down {down}, up {up}"
