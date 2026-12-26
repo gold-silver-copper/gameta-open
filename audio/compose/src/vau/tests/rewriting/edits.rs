@@ -81,6 +81,11 @@ const EDITS: &[(&str, &str)] = &[
     ("(harmonised-closely theme 2)", CHORDS),
     ("(dread theme 2)", CHORDS),
     ("(harmonised-over 2 theme 2)", CHORDS),
+    ("(harmonised-over 1 theme 4)", CHORDS),
+    ("(harmonised-over 4 theme 3)", CHORDS),
+    ("(dread theme 5)", CHORDS),
+    ("(kicked-like theme)", BEAT),
+    ("(late-by 3/2)", TUNE),
     ("brought-home", CHORDS),
     ("homeward", CHORDS),
     ("(against way)", TUNE),
@@ -497,4 +502,43 @@ fn a_name_for_strokes_is_edited_as_strokes() {
     let text = page_of("fuller", STEPS, "1", "(rest 32)");
     let own = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
     assert_eq!(p.versions[0].text, own.versions[0].text);
+}
+
+/// Scratch: what every edit makes of many things, for old and new side by side.
+#[test]
+fn told_edits() {
+    let mut state = 77_u64;
+    let mut roll = |n: u64| {
+        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (state >> 33) % n
+    };
+    const LONG: [&[&str]; 8] = [&["1", "1", "1", "1"], &["2", "2"], &["3/2", "1/2", "2"], &["1/2", "1/2", "1", "2"], &["4"], &["1", "1/4", "3/4", "2"], &["3", "1"], &["3/4", "3/4", "1/2", "1", "1"]];
+    let mut some = |bars: usize| -> String {
+        let bars: Vec<String> = (0..bars).map(|_| {
+            let notes: Vec<String> = LONG[roll(8) as usize].iter().map(|b| match roll(12) {
+                0 => format!("(- {b})"),
+                1 => format!("(^5 {b})"),
+                d => format!("({} {b}{})", d as i64 - 3, if roll(6) == 0 { " hard" } else { "" }),
+            }).collect();
+            format!("(tune {})", notes.join(" "))
+        }).collect();
+        format!("(seq {})", bars.join(" "))
+    };
+    for round in 0..12 {
+        let (theme, other) = (some(4), some(4));
+        for (k, (edit, of)) in EDITS.iter().enumerate() {
+            for meter in ["1", "3/4"] {
+                let text = page_of(edit, if *of == TUNE { &other } else { of }, meter, "(rest 32)");
+                let i = text.find("(phrase theme ").unwrap();
+                let j = i + text[i..].find('\n').unwrap();
+                let text = format!("{}(phrase theme {theme}){}", &text[..i], &text[j..]);
+                let said = match piece_of("test", 0, page(&fitted(read("page", &text).unwrap()))) {
+                    Ok(p) => p.versions.iter().find(|v| v.phrase == "it").map(|v| v.text.split_whitespace().collect::<Vec<_>>().join(" ")).unwrap_or_default(),
+                    Err(e) => format!("REFUSED {}", e.split(": ").last().unwrap_or("")),
+                };
+                println!("TOLD {round} {k} {meter} {edit} => {said}");
+            }
+        }
+    }
+    panic!("shown");
 }
