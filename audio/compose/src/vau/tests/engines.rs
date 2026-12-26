@@ -142,6 +142,13 @@ fn a_page_of_forty_lines_is_a_whole_song() {
                 let whole = now.split(' ').filter(|w| w.trim_end_matches(')') == "run");
                 say(whole.count() >= 2, format!("bar {from}: all cut: {now}"));
             }
+            // Of its big scenes one at most is without the tune: the first.
+            let bare: Vec<usize> = (scenes(&p.page).iter().enumerate())
+                .filter(|(_, s)| s.role == "full")
+                .filter(|(_, s)| !s.written.to_string().contains("(free theme)"))
+                .map(|(k, _)| k)
+                .collect();
+            say(bare.len() <= 1, format!("no tune in scenes {bare:?}"));
             // In the finale there is another voice to the tune, on its chords.
             let shadow = became(&p, "shadow");
             let said = scenes(&p.page)[heats.len() - 2].written.to_string();
