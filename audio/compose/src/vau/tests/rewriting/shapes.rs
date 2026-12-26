@@ -281,11 +281,12 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
             }
             done.push(key);
             let render = |set: &str, shape: &str| -> Vec<f32> {
+                // (One pair is joined: what is done between two notes is asked too.)
                 let tune = match i {
                     Instrument::Kit(_) => {
                         r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------"))"#
                     }
-                    _ => "(tune (1 1) (3 1) (5 2) (4 4))",
+                    _ => "(tune (1 1) (3 1 joined) (5 2) (4 4))",
                 };
                 let line = match shape {
                     "" => tune.to_owned(),
