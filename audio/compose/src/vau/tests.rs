@@ -1605,14 +1605,23 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     forms.dedup();
     let least = mark(5, 30, asked.len());
     assert!(forms.len() >= least, "songs switch up in ways of their own");
-    // As it is heard: four places at least, and mostly home at the end. (A
-    // page may walk home and leave its bridge's chords there.)
+    // As it is heard: four places, and mostly home at the end. (A page may walk
+    // home and leave its bridge's chords there.) Two of the thirty may have
+    // three, and none fewer: a tune worn to its bones often bears one chord
+    // only, and three held long are black metal too. Of 750 songs 14 had three
+    // and none had two; so thirty have more than two such by chance about one
+    // time in fifty.
     let mut closed = 0;
+    let mut three = Vec::new();
     for (n, h) in Heard::all("black metal", 30).iter().enumerate() {
         let (places, home) = heard::places(h);
-        assert!(places >= 4, "{n}: {places} places");
+        assert!(places >= 3, "{n}: {places} places");
+        if places == 3 {
+            three.push(n);
+        }
         closed += usize::from(home);
     }
+    assert!(three.len() <= 2, "only three places in {three:?}");
     println!("{closed} of 30 end where they began");
     assert!(closed >= 15, "{closed} of 30 end where they began");
 }
