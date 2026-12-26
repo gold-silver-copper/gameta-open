@@ -418,15 +418,16 @@ fn no_edit_writes_what_was_there() {
 
 /// Nothing is written on the page that nobody plays or reads.
 #[test]
-fn every_phrase_of_mashcore_is_used() {
-    for n in 93_040..93_080 {
-        let page = super::super::page_as("breakcore", "mashcore", n).unwrap();
+fn every_phrase_written_is_used() {
+    let numbers = (93_040..93_080).flat_map(|n| [("mashcore", n), ("metal", n)]);
+    for (world, n) in numbers {
+        let page = super::super::page_as("breakcore", world, n).unwrap();
         let words: Vec<&str> = (page.split(|c: char| c.is_whitespace() || "()".contains(c)))
             .filter(|w| !w.is_empty())
             .collect();
         for w in words.windows(2).filter(|w| w[0] == "phrase") {
             let said = words.iter().filter(|x| **x == w[1]).count();
-            assert!(said > 1, "{n}: {}", w[1]);
+            assert!(said > 1, "{world} {n}: {}", w[1]);
         }
     }
 }

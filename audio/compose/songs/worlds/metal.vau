@@ -10,7 +10,7 @@
 (op a-tempo () here (between 125 145))
 (op a-meter () here (pick 1 1 1 1 7/8))
 (op a-key () here
-  '(key ,(pick 'e 'd 'c# 'b 'c 'f) ,(pick 'phrygian 'minor 'locrian 'phrygian 'harmonic)))
+  '(key ,(pick 'e 'd 'c# 'b 'd# 'f) ,(pick 'phrygian 'minor 'locrian 'phrygian 'harmonic)))
 ; Four sixteenths of a picking hand, always from the first: a cell can stand
 ; anywhere, and the riff still lands on one.
 (op metal-cell () here (pick "x.x." "x.xx" "xxx." "x-x." "x..." "xx.x" "x.x-" "xx.." "x..x"))
@@ -99,13 +99,13 @@
         (doing (at 4 (rewrite break (cut-half 4 ,how))) (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
 ; A blast: every cell full for four bars, and the riff slammed back in.
-(op metal-blast (hot how turn) here
+(op metal-blast (hot how turn away) here
   '(s (rewrite scene as-written (so 8 full ,(metal-hot hot)) (given (held (loop (low way))))
         (doing (rewrite picking tremolo) (at 2 (rewrite break (cut-half 2 ,how))) (at 5 (rewrite picking (as-before 1)))))
       scene
-      ,@(if (= (pick 0 1 2) 1) '(s) '(s ,(metal-elsewhere) ,(metal-chords turn)
-        (rewrite scene ,@(pick '(l) '(l longer)) (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
-        scene))))
+      ,@(if away '(e ,(metal-elsewhere) ,(metal-chords turn)) '(e))
+      (rewrite scene ,@(pick '(l) '(l longer)) (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
+      scene))
 ; The breakdown, and the riff grown back: by the same road, `as-before`.
 (op metal-breakdown () here
   '(s (rewrite scene as-written (so 16 full ,(metal-hot 0.88)) (given (drums (loop falling)))
@@ -133,17 +133,18 @@
       scene))
 ; Home, in one of three ways: twice, the second lead with it the second time;
 ; in one long go, both leads from the start; or slammed down to half the pace.
-(op metal-finale (turn how) here
+(op metal-finale (turn) here
   (let two-leads '(given (lead (loop (free theme))) (held (loop (low way))) (second (loop (with (shift 2) (free theme))))))
   (let one-lead '(given (lead (loop (free theme))) (held (loop (low way)))))
   (let riff-home '(at 3 (rewrite picking (back-to first-picking))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       ,@(pick
         '(s (rewrite scene as-written (so 8 full 0.95) ,one-lead (doing ,riff-home (at 5 (rewrite break along)))) scene
-            (rewrite scene (so ,(pick 8 16) full 0.99) ,two-leads (doing (at 5 (rewrite break (cut-half 6 ,how))))) scene)
-        '(s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (cut-half 2 ,how))))) scene)
-        '(s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break along)))) scene
-            (rewrite scene (so ,(pick 8 16) full 0.99) (but second) (given (drums (loop falling))) (doing (at 5 (rewrite break (cut-half 6 ,how))))) scene))))
+            (rewrite break (back-to first-break))
+            (rewrite scene (so ,(pick 8 16) full 0.99) ,two-leads) scene)
+        '(s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (back-to first-break))))) scene)
+        '(s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break (back-to first-break))))) scene
+            (rewrite scene (so ,(pick 8 16) full 0.99) (but second) (given (drums (loop falling)))) scene))))
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending () here
   '(s (rewrite theme let-go) (rewrite way brought-home)
@@ -174,7 +175,8 @@
   (let first-one (pick 0 1))
   (let still-one (if first-one ringing chugging))
   (let still-two (if first-one chugging ringing))
-  (let blast (metal-blast 0.83 (metal-how first 2) turn))
+  (let blast (vau (away) there (metal-blast 0.83 (metal-how first 2) turn away)))
+  (let blast-two (metal-blast 0.86 (metal-how first 4) turn 1))
   (let verse (metal-verse 1 8 turn (metal-how first 1)))
   (let verse-two (metal-verse 2 8 turn (metal-how first 3)))
   ; (Room for a climb before the first drop, if it began with four.)
@@ -182,14 +184,16 @@
   (let sooner (if (= opens 4) climbs '(s)))
   ; (The first drop comes within sixteen bars, half a minute, and no more than
   ; sixteen lie between two.)
+  ; (The tune is said as it is, is away twice, and then comes home.)
   (let middle (pick
-    '(s ,@verse ,@sooner ,@blast ,@still-one ,@verse-two ,@(metal-breakdown) ,@still-two)
-    '(s ,@verse ,@(metal-breakdown) ,@blast ,@still-one ,@verse-two ,@(metal-blast 0.86 (metal-how first 4) turn) ,@still-two)
-    '(s ,@climbs ,@blast ,@still-one ,@(metal-solo turn) ,@(metal-breakdown) ,@still-two)
-    '(s ,@verse ,@sooner ,@blast ,@still-one ,@(metal-solo turn) ,@(metal-breakdown) ,@still-two)
-    '(s ,@climbs ,@blast ,@verse ,@still-one ,@(metal-breakdown) ,@still-two)
-    '(s ,@verse ,@(metal-breakdown) ,@still-one ,@blast ,@still-two)
-    '(s ,@climbs ,@blast ,@still-one ,@(metal-breakdown) ,@still-two ,@(metal-blast 0.86 (metal-how first 4) turn) ,@(metal-solo turn))))
+    '(s ,@verse ,@sooner ,@(blast 1) ,@still-one ,@verse-two ,@(metal-breakdown) ,@still-two)
+    '(s ,@verse ,@(metal-breakdown) ,@(blast 1) ,@still-one ,@verse-two ,@blast-two ,@still-two)
+    '(s ,@climbs ,@(blast 0) ,@still-one ,@(metal-solo turn) ,@(metal-breakdown) ,@still-two)
+    '(s ,@verse ,@sooner ,@(blast 1) ,@still-one ,@(metal-solo turn) ,@(metal-breakdown) ,@still-two)
+    '(s ,@climbs ,@(blast 0) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)
+    '(s ,@verse ,@(metal-breakdown) ,@still-one ,@(blast 1) ,@still-two)
+    '(s ,@climbs ,@(blast 0) ,@still-one ,@(metal-breakdown) ,@still-two ,@blast-two ,@(metal-solo turn))))
+  (let begins (metal-opening opens))
   '(page
     (use "scene")
     (use "editor")
@@ -208,19 +212,20 @@
         (,(pick 'hats 'ride 'china) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "--x---x---x---x-")) (crash "X---------------|----------------|----------------|----------------")))
     (phrase riff (pulse (struck kick (their drums)) (loop (fifths (low (low way))))))
     (phrase riff-below (pulse (struck kick (their drums)) (loop (roots (low (low (low way)))))))
-    (phrase riff-alone (build 4 (pulse picking (fifths (low (low way))))))
+    ,@(if (names-it begins 'riff-alone) '(p (phrase riff-alone (build 4 (pulse picking (fifths (low (low way))))))) '(p))
     (phrase rung (pulse "X---------------" (fifths (low (low way)))))
     (phrase chug (pulse ,(pick "x.xx............" "xx.x............" "x..x..x.........") (fifths (low (low way)))))
     (phrase answer (pulse ,(pick "....X-----------" "........X-------") (low way)))
-    (phrase break (spliced (reel ,bpm 0.15 (drums groove)) ,@(scene-uncut)))
-    (phrase climb (closing ,(if (= short 8) '(laps 1 1 1/2 1/2 1/4 1/4 1/8) '(laps 1 1/2 1/4)) break))
+    (phrase first-break (spliced (reel ,bpm 0.15 (drums groove))))
+    (phrase break first-break)
+    ,@(if (names-it middle 'climb) '(p (phrase climb (closing ,(if (= short 8) '(laps 1 1 1/2 1/2 1/4 1/4 1/8) '(laps 1 1/2 1/4)) break))) '(p))
     ; What the riff falls apart on: nothing is cut in it.
     (phrase falling (reel ,bpm 0.35 (drums (grid (kick picking) (snare ,(pick "--------X-------" "--------X-----x-" "--------X--x----")) (china "X---X---X---X---")))))
     ; The one scene of this song.
     (phrase scene (section 8 quiet 0.6 (over way) (drums (loop break)) (guitars (loop riff)) (twin (loop riff)) (bass (loop riff-below))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 54))
-      ,@(metal-opening opens)
+      ,@begins
       ,@middle
-      ,@(metal-finale turn (metal-how first 5))
+      ,@(metal-finale turn)
       ,@(metal-ending))))
