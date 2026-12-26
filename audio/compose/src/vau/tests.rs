@@ -588,11 +588,11 @@ fn the_sections_played_are_the_sections_written() {
     println!("{all} sections written out; {named} songs say some by name");
     // And one said by name is there as often as it is played, as it then is.
     let page = "(use \"forms\")
-(phrase drop (section 1 full 3/4 (lead (tune (1 4)))))
+(phrase drop (section 1 full 0.5 (lead (tune (1 4)))))
 (song t (bpm 120) (key d minor) (players (lead cello))
   drop
   (section 2 quiet 0.2 (lead (tune (1 4))))
-  (rewrite drop longer (hotter 1/10))
+  (rewrite drop longer (hotter 1/4))
   drop)";
     let said: Vec<_> = (scenes(page).into_iter())
         .map(|s| (s.bars, s.role, s.heat, s.lines.len()))
@@ -601,9 +601,9 @@ fn the_sections_played_are_the_sections_written() {
     assert_eq!(
         said,
         [
-            of(1.0, "full", 0.75),
+            of(1.0, "full", 0.5),
             of(2.0, "quiet", 0.2),
-            of(2.0, "full", 0.85)
+            of(2.0, "full", 0.75)
         ]
     );
     assert_eq!(scenes_astray(page), None);
