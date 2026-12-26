@@ -127,6 +127,12 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     // Expressions, taken apart unplayed.
     ("source", source),
+    ("written-out", |ev, c, x, h| {
+        Ok(match source(ev, c, x, h)? {
+            Value::Code(n) => Value::Code(written_out(&n)),
+            v => v,
+        })
+    }),
     ("played", played_once),
     ("handed", handed),
     ("is", |ev, c, x, h| {
@@ -134,9 +140,14 @@ const PRIMS: &[(&str, Prim)] = &[
             return c.fault("(is this that)");
         };
         let same = match (ev.eval(a, h)?, ev.eval(b, h)?) {
-            (Value::Code(a), Value::Code(b)) => a.form == b.form,
+            // (As they are written, wherever that is.)
+            (Value::Code(a), Value::Code(b)) => same(&a, &b),
             (Value::Num(a), Value::Num(b)) => a == b,
             (Value::Text(a), Value::Text(b)) => a == b,
+            // (A text taken from what is written is one.)
+            (Value::Code(n), Value::Text(t)) | (Value::Text(t), Value::Code(n)) => {
+                matches!(&n.form, Form::Text(o) if *o == t)
+            }
             _ => false,
         };
         Ok(Value::Num(Q::bars(i64::from(same))))
@@ -201,6 +212,8 @@ const PRIMS: &[(&str, Prim)] = &[
     ("override", override_lines),
     ("reword", reword),
     ("item-by-item", item_by_item),
+    ("past", past),
+    ("letters", letters),
     ("restruck", restruck),
     ("fittest", super::grow::fittest),
     ("rewrite", |_, c, _, _| {
@@ -1463,6 +1476,50 @@ fn source(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         (node, names) = (p.0.clone(), p.1.clone());
     }
     Ok(Value::Code(node))
+}
+
+/// The same, every note of its tunes in a list with its beats: a note alone,
+/// `5`, lasts one, and is `(5 1)`, as `(5 hard)` is `(5 1 hard)`.
+pub fn written_out(n: &Node) -> Node {
+    let Some(items) = n.list() else {
+        return n.clone();
+    };
+    let list = |l: Vec<Node>| Node {
+        at: n.at.clone(),
+        form: Form::List(l.into()),
+    };
+    if n.head() != Some("tune") {
+        return list(items.iter().map(written_out).collect());
+    }
+    let note = |x: &Node| {
+        let (what, more) = match x.list() {
+            None => (x, &[][..]),
+            Some([what, more @ ..]) => (what, more),
+            Some([]) => return x.clone(),
+        };
+        // (Its beats come next, if it has them: a mark is a word or a bend.)
+        let long = (more.first()).is_some_and(|b| b.word().is_none() && b.head() != Some("bend"));
+        // (What is no note, a remark or a list spliced in, is let be.)
+        let is_one = matches!(what.form, Form::Word(_) | Form::Num(..));
+        if long || !is_one || matches!(x.head(), Some("splice" | "unquote" | "quote")) {
+            return x.clone();
+        }
+        let beat = Node {
+            at: what.at.clone(),
+            form: Form::Num(Q::BAR, "1".into()),
+        };
+        Node {
+            at: x.at.clone(),
+            form: Form::List(
+                [what.clone(), beat]
+                    .into_iter()
+                    .chain(more.iter().cloned())
+                    .collect(),
+            ),
+        }
+    };
+    let (head, notes) = items.split_at(1);
+    list(head.iter().cloned().chain(notes.iter().map(note)).collect())
 }
 
 fn items(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Node> {
@@ -3227,13 +3284,15 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         .and_then(|v| ev.firsts.get(&v).cloned())
         .unwrap_or_else(|| old.0.clone());
     let mut now = old.0.clone();
+    let a_text = matches!(now.form, Form::Text(_)) || now.head() == Some("join");
+    let a_number = matches!(now.form, Form::Num(..));
     for edit in &all {
         // (Home, wherever it has been since.)
         if edit.word() == Some("as-written") {
             now = first.clone();
             continue;
         }
-        // (Quoted: it is handed over as it is written.)
+        // (Quoted: it is handed over as it is written, its notes written out.)
         let quoted = Node {
             at: line.at.clone(),
             form: Form::List(
@@ -3242,13 +3301,19 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
                         at: line.at.clone(),
                         form: Form::Word("quote".into()),
                     },
-                    now,
+                    written_out(&now),
                 ]
                 .into(),
             ),
         };
-        now = match ev.eval(&given_last(edit, quoted), here)? {
+        let outer = ev.rewriting.replace(word.into());
+        let made = ev.eval(&given_last(edit, quoted), here);
+        ev.rewriting = outer;
+        now = match made? {
             Value::Code(n) => n,
+            // (A text becomes a text, and a number a number; a tune does not.)
+            v @ Value::Text(_) if a_text => written(line, v)?,
+            v @ Value::Num(_) if a_number => written(line, v)?,
             other => {
                 return edit.fault(format!(
                     "an edit gives back an expression, and this gave {}",
@@ -3263,6 +3328,7 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     let nth = ev.song.versions.len();
     ev.firsts.insert(nth, first);
     let (now, text) = ev.version(&now)?;
+    ev.made_of.insert(nth, now.clone());
     let wrote = now.to_string();
     let place = |at: &At| (at.line, at.col);
     // (By where it stands and not by its name: an operator may have a phrase
@@ -3322,6 +3388,91 @@ pub(super) fn size(n: &Node) -> u64 {
     1 + n.list().map_or(0, |l| l.iter().map(size).sum())
 }
 
+/// Whether two expressions are one, wherever they stand. (The word `5` is not
+/// the number: a note's own word tells it from a degree.)
+fn same(a: &Node, b: &Node) -> bool {
+    match (a.list(), b.list()) {
+        (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
+        _ => a.form == b.form,
+    }
+}
+
+/// `(past theme)`: all that a phrase of the page has been, the first thing
+/// first and what it is now last, as a written list `(past was was is)`;
+/// `(past)`, in an edit, of the phrase being rewritten. So a rule can read what
+/// it has done.
+fn past(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let name: Rc<str> = match (x, &ev.rewriting) {
+        ([n], _) if n.word().is_some() => n.word().unwrap_or_default().into(),
+        ([], Some(name)) => name.clone(),
+        _ => return call.fault("(past phrase), or (past) where one is being rewritten"),
+    };
+    let Some(Value::Phrase(now)) = here.names.get(&name) else {
+        return call.fault(format!("`{name}` is no phrase: it has no past"));
+    };
+    // (Told from another of its name by what it was first.)
+    let last = super::eval::version_of(&now.0.at);
+    let first = last.and_then(|v| ev.firsts.get(&v)).cloned();
+    let mut all = vec![Node {
+        at: call.at.clone(),
+        form: Form::Word("past".into()),
+    }];
+    match first {
+        None => all.push(followed(&now.0, &now.1)),
+        Some(first) => {
+            let versions = ev.song.versions.iter().enumerate();
+            let own = versions.filter(|(k, v)| {
+                v.phrase == *name && ev.firsts.get(k).is_some_and(|f| f.at == first.at)
+            });
+            let own: Vec<Node> = own
+                .filter_map(|(k, _)| ev.made_of.get(&k).cloned())
+                .collect();
+            all.push(followed(&first, &now.1));
+            all.extend(own.iter().map(|n| followed(n, &now.1)));
+        }
+    }
+    Ok(Value::Code(Node {
+        at: call.at.clone(),
+        form: Form::List(all.into()),
+    }))
+}
+
+/// What a phrase that is another's name stands for.
+fn followed(n: &Node, names: &Rc<Names>) -> Node {
+    let (mut node, mut names) = (n.clone(), names.clone());
+    for _ in 0..64 {
+        let Some(Value::Phrase(p)) = node.word().and_then(|w| names.get(w)) else {
+            break;
+        };
+        (node, names) = (p.0.clone(), p.1.clone());
+    }
+    written_out(&node)
+}
+
+/// `(letters "X.x")`: a text taken apart, `(letters "X" "." "x")`; `join` puts
+/// it together again.
+fn letters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [text] = x else {
+        return call.fault("(letters text)");
+    };
+    let t = match ev.eval(text, here)? {
+        Value::Text(t) => t,
+        Value::Code(Node {
+            form: Form::Text(t),
+            ..
+        }) => t,
+        other => return text.fault(format!("{text} is {}, not a text", other.kind())),
+    };
+    ev.making(call, t.chars().count() as u64)?;
+    let made = |form| Node {
+        at: call.at.clone(),
+        form,
+    };
+    let mut all = vec![made(Form::Word("letters".into()))];
+    all.extend(t.chars().map(|c| made(Form::Text(c.to_string().into()))));
+    Ok(Value::Code(made(Form::List(all.into()))))
+}
+
 /// `(item-by-item how written)`: each part of a written list handed to `how`
 /// with its place and how many there are, `(how part k n)`, and what it gives
 /// back put there: one part, `(several ...)`, or `(none)`.
@@ -3346,8 +3497,10 @@ fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value>
         let asked = made(Form::List(
             vec![how.clone(), quoted, count(k + 1), count(parts.len())].into(),
         ));
-        let Value::Code(n) = ev.eval(&asked, here)? else {
-            return how.fault("this should give back a written part");
+        let n = match ev.eval(&asked, here)? {
+            Value::Code(n) => n,
+            v @ (Value::Text(_) | Value::Num(_)) => written(how, v)?,
+            _ => return how.fault("this should give back a written part"),
         };
         match (n.head(), n.list()) {
             (Some("several" | "none"), Some([_, more @ ..])) => out.extend(more.iter().cloned()),
