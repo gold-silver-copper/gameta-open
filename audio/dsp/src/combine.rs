@@ -707,14 +707,3 @@ impl<const D: usize> Part for Late<D> {
         self.ring.silent()
     }
 }
-
-impl<P: Part> std::fmt::Debug for Delayed<P> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Delayed")
-    }
-}
-impl<P: Part> std::fmt::Debug for Mute<P> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Mute")
-    }
-}
