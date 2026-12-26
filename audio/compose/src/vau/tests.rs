@@ -490,19 +490,82 @@ fn scenes_of(song: &Song, page: &str) -> Vec<Scene> {
     on.iter().map(scene).collect()
 }
 
+/// The scenes a song's own lines ask for, in order: a section by its place on
+/// the page, a phrase that is one by its name; and whether that is all of
+/// them (an `until` plays what is in it as often as it has to).
+fn asked_for(page: &str) -> (Vec<String>, bool) {
+    let trees = read("page", page).unwrap();
+    let phrase = |t: &&read::Node| {
+        let l = t.list().unwrap();
+        t.head() == Some("phrase") && l[2].head() == Some("section")
+    };
+    let named: Vec<&str> = (trees.iter().filter(phrase))
+        .filter_map(|t| t.list().unwrap()[1].word())
+        .collect();
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    let song = &song.list().unwrap()[1..];
+    let of = |l: &read::Node| match l.word() {
+        Some(w) => named.contains(&w).then(|| w.to_owned()),
+        None => (l.head() == Some("section")).then(|| l.at.to_string()),
+    };
+    let whole = !song.iter().any(|l| l.head() == Some("until"));
+    (song.iter().filter_map(of).collect(), whole)
+}
+
+/// What is wrong with how a song's scenes are found, if anything is: that they
+/// are not those its lines ask for, or do not follow on one another to its end.
+fn scenes_astray(page: &str) -> Option<String> {
+    let song = told("page", page, books, true).unwrap().0;
+    let trees = read("page", page).unwrap();
+    // (By the phrase it is or has become a version of, if it is of one.)
+    let called = |s: &Scene| -> String {
+        let at = &s.written.at;
+        let body = |t: &&read::Node| {
+            t.head() == Some("phrase") && t.list().unwrap().get(2).is_some_and(|b| b.at == *at)
+        };
+        if let Some(k) = eval::version_of(at) {
+            return song.versions[k].phrase.clone();
+        }
+        let phrase = trees.iter().find(body);
+        phrase.map_or_else(|| at.to_string(), |t| t.list().unwrap()[1].to_string())
+    };
+    let played = scenes_of(&song, page);
+    let names: Vec<String> = played.iter().map(called).collect();
+    let (asked, whole) = asked_for(page);
+    let mut left = names.iter();
+    if (whole && names != asked) || !asked.iter().all(|a| left.any(|n| n == a)) {
+        return Some(format!("asked for {asked:?}, played {names:?}"));
+    }
+    let mut at = 0.0;
+    for (s, name) in played.iter().zip(&names) {
+        if (s.from - at).abs() > 1e-6 {
+            return Some(format!("{name} begins at {}, not {at}", s.from));
+        }
+        at += s.bars * song.meter.to_f64();
+    }
+    let end = song.music.len.0.to_f64();
+    ((end - at).abs() > 1e-6).then(|| format!("scenes to {at} in a song of {end}"))
+}
+
 #[test]
 fn the_sections_played_are_the_sections_written() {
-    let mut all = 0;
-    // (Those whose songs write every section out where it is played.)
-    for genre in GENRES.into_iter().filter(|g| *g != "living") {
+    let (mut all, mut named) = (0, 0);
+    for genre in GENRES {
         for n in 0..40 {
             let page = super::page(genre, n).unwrap();
+            assert_eq!(scenes_astray(&page), None, "{genre} {n}");
+            // (Written out where they are played, they are the very same.)
             let trees = read("page", &page).unwrap();
             let song = trees.iter().find(|n| n.head() == Some("song")).unwrap();
             let written: Vec<_> = (song.list().unwrap().iter())
                 .filter(|n| n.head() == Some("section"))
                 .cloned()
                 .collect();
+            let (asked, whole) = asked_for(&page);
+            if !whole || asked.len() != written.len() {
+                named += 1;
+                continue;
+            }
             all += written.len();
             let played = scenes(&page);
             assert!(
@@ -512,21 +575,24 @@ fn the_sections_played_are_the_sections_written() {
             // (And what comes out is what stands there.)
             for s in &played {
                 let l = s.written.list().unwrap();
-                let heat: f64 = l[3].to_string().parse().unwrap();
-                assert_eq!(l[1].to_string(), s.bars.to_string(), "{genre} {n}");
+                assert_eq!(beats_in(&l[1]), s.bars, "{genre} {n}");
                 assert_eq!(l[2].to_string(), s.role, "{genre} {n}");
-                assert_eq!((heat, &l[4..]), (s.heat, &s.lines[..]), "{genre} {n}");
+                assert_eq!(
+                    (beats_in(&l[3]), &l[4..]),
+                    (s.heat, &s.lines[..]),
+                    "{genre} {n}"
+                );
             }
         }
     }
-    println!("{all} sections of 280 songs, the same both ways");
+    println!("{all} sections written out; {named} songs say some by name");
     // And one said by name is there as often as it is played, as it then is.
     let page = "(use \"forms\")
-(phrase drop (section 1 full 0.5 (lead (tune (1 4)))))
+(phrase drop (section 1 full 3/4 (lead (tune (1 4)))))
 (song t (bpm 120) (key d minor) (players (lead cello))
   drop
   (section 2 quiet 0.2 (lead (tune (1 4))))
-  (rewrite drop longer (hotter 1/4))
+  (rewrite drop longer (hotter 1/10))
   drop)";
     let said: Vec<_> = (scenes(page).into_iter())
         .map(|s| (s.bars, s.role, s.heat, s.lines.len()))
@@ -535,11 +601,23 @@ fn the_sections_played_are_the_sections_written() {
     assert_eq!(
         said,
         [
-            of(1.0, "full", 0.5),
+            of(1.0, "full", 0.75),
             of(2.0, "quiet", 0.2),
-            of(2.0, "full", 0.75)
+            of(2.0, "full", 0.85)
         ]
     );
+    assert_eq!(scenes_astray(page), None);
+    // In an `until` too; and a hole between two scenes is found out.
+    let until = page.replace(
+        "  drop\n  (section",
+        "  (until 20 seconds drop)\n  (section",
+    );
+    assert!(until != page && scenes_astray(&until).is_none());
+    assert_eq!(asked_for(&until).0.last().map(String::as_str), Some("drop"));
+    assert!(scenes(&until).len() > scenes(page).len());
+    let hole = page.replace("  (rewrite drop", "  (rest 4)\n  (rewrite drop");
+    let said = scenes_astray(&hole).unwrap();
+    assert!(said.contains("begins at"), "{said}");
 }
 
 /// Whether a line of a section only rewrites something: nobody plays it.

@@ -14,6 +14,9 @@ use synth::instruments::Kind;
 /// A bar in ticks: sixteenths and triplets are whole.
 const BAR: f64 = 96.0;
 
+/// A tune as it is heard: when (ticks) and how high.
+type Tune = Vec<(i64, i32)>;
+
 pub struct Heard {
     scenes: Vec<Scene>,
     beats: Vec<Beat>,
@@ -103,10 +106,10 @@ impl Heard {
     /// What one player sings in a scene's first `bars`: the top of what is
     /// struck at once, a note struck again and again being one; when
     /// (ticks from the scene's start) and how high.
-    fn line(&self, s: &Scene, who: &str, bars: f64) -> Vec<(i64, i32)> {
+    fn line(&self, s: &Scene, who: &str, bars: f64) -> Tune {
         let (from, to) = self.span(s);
         let to = to.min(from + bars * self.keep());
-        let mut out: Vec<(i64, i32)> = Vec::new();
+        let mut out: Tune = Vec::new();
         for b in self
             .beats
             .iter()
@@ -125,7 +128,7 @@ impl Heard {
 
     /// Who sings in a scene, and what: not the low end, nor who has too few
     /// notes to be known by.
-    fn sung(&self, s: &Scene) -> Vec<(String, Vec<(i64, i32)>)> {
+    fn sung(&self, s: &Scene) -> Vec<(String, Tune)> {
         let mut who: Vec<&str> = self.song.players.iter().map(|p| &*p.name).collect();
         who.retain(|w| self.chair(w) != Some(Kind::Bass));
         (who.into_iter())
@@ -172,17 +175,17 @@ fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
 
 /// What a song sings most: the line most of its other lines are like, the
 /// first of them.
-fn tune_of(h: &Heard) -> Option<(String, Vec<(i64, i32)>)> {
+fn tune_of(h: &Heard) -> Option<(String, Tune)> {
     let all: Vec<_> = h.scenes.iter().flat_map(|s| h.sung(s)).collect();
-    let count = |t: &Vec<(i64, i32)>| all.iter().filter(|(_, l)| likeness(t, l) >= 0.8).count();
-    let mut best: Option<(usize, &(String, Vec<(i64, i32)>))> = None;
+    let count = |t: &Tune| all.iter().filter(|(_, l)| likeness(t, l) >= 0.8).count();
+    let (mut best, mut most) = (None, 0);
     for x in &all {
         let n = count(&x.1);
-        if best.is_none_or(|b| n > b.0) {
-            best = Some((n, x));
+        if n > most {
+            (best, most) = (Some(x), n);
         }
     }
-    best.map(|b| b.1.clone())
+    best.cloned()
 }
 
 impl Heard {
@@ -290,7 +293,7 @@ pub enum Of {
 }
 
 /// The first four bars of a song's first big scene, as these play them.
-fn drop_of(h: &Heard, of: Of) -> Vec<(i64, i32)> {
+fn drop_of(h: &Heard, of: Of) -> Tune {
     let Some(s) = h.scenes.iter().find(|s| s.role == "full") else {
         return Vec::new();
     };
@@ -342,7 +345,7 @@ pub fn feet_on(h: &Heard, guitars: &Heard) -> Option<f64> {
         on += k.intersection(g).count();
         of += k.len();
     }
-    (of > 0).then(|| on as f64 / of as f64)
+    (of > 0).then_some(on as f64 / of as f64)
 }
 
 /// Whether a guitar of the wall has a tune somewhere: at least eight notes in
