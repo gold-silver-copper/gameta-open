@@ -51,10 +51,10 @@
 (op an-edge ('who) here
   (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 (op a-key ('...modes) here
-  '(key ,(pick 'c 'c# 'd 'eb 'e 'f 'f# 'g) ,(eval (nth modes (between 1 (count modes))) here)))
+  '(key ,(pick 'c 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
 ; (No lower than a bass guitar goes.)
 (op a-low-key ('...modes) here
-  '(key ,(pick 'c# 'd 'eb 'e 'f 'f#) ,(eval (nth modes (between 1 (count modes))) here)))
+  '(key ,(pick 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
 ; ---- Kinds ----
 (op write () here
   (pick (a-razor) (a-weight) (a-night) (a-tide) (an-iron)))
@@ -98,8 +98,8 @@
         ,(a-drummer break bpm 6)
         (sub ,(pick 'long-808 '808-bass) (level 5))
         (growl ,(pick 'reese-bass 'deep-bass) (level 3) (cut 80) (room -20))
-        (lead ,(hire 'viola 'epiano 'cello 'lead-guitar 'clarinet) (level 4) (room -10) (echo -16))
-        (upper ,(hire 'violin 'clean 'viola) (level 1) (pan 0.18) (room -9))
+        (lead ,(hire 'viola 'epiano 'lead-guitar 'clarinet 'picked-lead) (level 4) (room -10) (echo -16))
+        (upper ,(hire 'clean 'viola 'epiano 'clean-keys) (level 1) (pan 0.18) (room -9))
         (held ,(hire 'dark-pads 'pad 'pipe-pad 'air-pads) (level 0) (room -8))
         (keys ,(hire 'grand 'clean-keys 'vibes) (level 0) (pan -0.18) (room -10))
         (wind noise (level -7) (room -12)))
@@ -187,8 +187,8 @@
         (guitars ,(pick 'thall 'djent 'eight-string) (level 5) (room -26))
         (bass bassgtr (level 11))
         (sub 808-bass (level 7))
-        (lead ,(hire 'lead-guitar 'viola 'picked-lead 'cello) (level 2) (room -9) (echo -16))
-        (upper ,(hire 'violin 'clean 'viola) (level -1) (pan 0.18) (room -9))
+        (lead ,(hire 'lead-guitar 'viola 'picked-lead) (level 2) (room -9) (echo -16))
+        (upper ,(hire 'clean 'viola 'epiano) (level -1) (pan 0.18) (room -9))
         (held ,(hire 'dark-pads 'pipe-pad 'darkpad) (level -4) (room -6)))
       ,@(pick
         '(s (section 8 open ,(about 0.32) (over way) (held (loop (low way))) (lead (loop (far theme))) ,@(an-edge held)))
@@ -261,7 +261,7 @@
         ,(a-machine clap 6)
         (hats ,(pick 'tr808 'tr909) (level 5) (pan 0.08) (room -20))
         (lead ,(hire 'epiano 'vibes 'clean-keys 'square-lead) (level 8) (room -10) (echo -14))
-        (upper ,(hire 'violin 'saw-pluck 'clean-keys 'epiano) (level 2) (pan -0.18) (room -8) (echo -14))
+        (upper ,(hire 'saw-pluck 'clean-keys 'epiano 'clean) (level 2) (pan -0.18) (room -8) (echo -14))
         (held ,(hire 'dark-pads 'darkpad 'air-pads 'pad) (level -2) (room -7))
         (wind noise (level -8) (room -12)))
       ,@(pick
@@ -293,7 +293,7 @@
       (rewrite drop (hotter 0.03) (given-to upper lead))
       drop
       (rewrite bounce fuller)
-      (rewrite drop the-finale (joined-by (upper (loop ,(pick 'shadow '(high shadow))))) (joined-by (held (loop (low way)))))
+      (rewrite drop the-finale (joined-by (upper (loop shadow))) (joined-by (held (loop (low way)))))
       drop
       ,(an-end-of (kick (loop feet)) (low808 (loop low-line))))))
 ; Strings and keys: the tune is said, goes out, is worn to its bones, and is
@@ -311,7 +311,7 @@
     (phrase low-line (pulse ,(pick "X---------------" "X-------X-------" "X-----------X---") (roots (low (low way)))))
     (phrase beat (grid (kick ,(pick "X-------x-------" "X-----x---x-----" "X---------x-----")) (snare ,(pick "----X-------X---" "--------X-------")) (ride ,(pick "x-x-x-x-x-x-x-x-" "x---x-x-x---x-x-"))))
     (phrase verse (section 8 quiet ,(about 0.42) (over way) (figures (loop figure)) (contra (loop low-line)) (lead (loop theme))))
-    (phrase air (section 8 still ,(about 0.31) (over way) (upper (loop (far theme))) ,@(pick '(l (held (loop way))) '(l (figures (far (loop figure)))) '(l (held (loop way)) (contra (loop (roots (low (low way)))))))))
+    (phrase air (section 8 still ,(about 0.31) (over way) (lead (loop (far theme))) ,@(pick '(l (held (loop way))) '(l (figures (far (loop figure)))) '(l (held (loop way)) (contra (loop (roots (low (low way)))))))))
     (phrase climb (section 4 rise ,(about 0.59) (over way) (drums (build 4 (loop beat))) (figures (loop figure)) (lead (loop theme)) ,@(an-edge drums)))
     (song ,(a-name)
       (style tide)
@@ -326,8 +326,8 @@
         (contra double-bass (level 6) (room -18))
         (sub deep-bass (level 3) (room -24))
         (figures ,(hire 'grand 'vibes 'epiano 'clean) (level 2) (pan -0.15) (room -10))
-        (lead ,(hire 'cello 'viola 'clarinet) (level 4) (room -8) (echo -20))
-        (upper ,(hire 'violin 'clean-keys 'epiano) (level 1) (pan 0.18) (room -7))
+        (lead ,(hire 'viola 'clarinet) (level 4) (room -8) (echo -20))
+        (upper violin (level 1) (pan 0.18) (room -7))
         (held ,(hire 'air-pads 'pipe-pad 'pad) (level -2) (room -7)))
       ,@(pick
         '(s (section 8 open ,(about 0.28) (over way) (figures (loop figure)) (lead (loop theme))))
@@ -348,7 +348,7 @@
       (rewrite theme (home-in 2 motif) (home-in 3 motif))
       (rewrite figure (struck-like motif))
       (rewrite beat (kicked-like motif))
-      (rewrite verse (hotter 0.08) (joined-by (sub (loop low-line))) ,@(maybe (joined-by (held (loop (low way))))) (given-to lead upper))
+      (rewrite verse (hotter 0.08) (joined-by (sub (loop low-line))) (joined-by (held (loop (low way)))))
       verse
       (rewrite theme (back-to motif))
       (rewrite figure (back-to (arp 1/4 way)))
@@ -398,8 +398,8 @@
         (guitars ,(hire 'scooped 'djent 'baritone) (level 4) (pan -0.5) (room -22))
         (twin ,(hire 'sludge 'eight-string 'scooped) (level 4) (pan 0.5) (room -22))
         (bass bassgtr (level 8))
-        (lead ,(hire 'lead-guitar 'picked-lead 'violin) (level 3) (room -10) (echo -18))
-        (upper ,(hire 'viola 'clean 'violin) (level 1) (pan 0.18) (room -8))
+        (lead ,(hire 'lead-guitar 'picked-lead 'viola) (level 3) (room -10) (echo -18))
+        (upper ,(hire 'viola 'clean 'epiano) (level 1) (pan 0.18) (room -8))
         (held ,(hire 'pipe-pad 'dark-pads 'darkpad) (level -3) (room -6)))
       ,@(pick
         '(s (section 8 open ,(about 0.33) (over way) (held (loop (low way))) (lead (loop (far theme))) ,@(an-edge held)))
