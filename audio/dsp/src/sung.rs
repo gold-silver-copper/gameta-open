@@ -1616,8 +1616,7 @@ impl Singers {
     pub fn play_from(&mut self, sing: Sing, hz: f32, vel: f32, hold: u64, span: u64, age: u64) {
         self.play_owned(
             sing,
-            hz,
-            vel,
+            (hz, vel),
             (hold, span, age),
             None,
             (1.0, 0.0, 0.0, 1.0, -1.0),
@@ -1631,8 +1630,7 @@ impl Singers {
     pub fn play_owned(
         &mut self,
         sing: Sing,
-        hz: f32,
-        vel: f32,
+        (hz, vel): (f32, f32),
         (hold, span, age): (u64, u64, u64),
         owner: Option<u64>,
         (gain, timbre, pitch_semi, vibrato, shape): (f32, f32, f32, f32, f32),
