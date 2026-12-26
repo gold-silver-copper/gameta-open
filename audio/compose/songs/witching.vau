@@ -40,8 +40,8 @@
 ; ---- The string that the kick and the 808 read ----
 ; A stroke of each bar goes, and what is left comes down as hard as it can.
 (op heavier (m) here
-  (let fewer (restruck 'drop 1 (eval (written-out m here) here)))
-  '(join ,(eval '(join ,@(item-by-item (vau (c k all) there (if (is c "x") "X" (if (is c "o") "-" c))) (letters fewer))) here)))
+  (let all (item-by-item (vau (c k all) there (if (is c "|") '(none) (if (is c "x") "X" c))) (letters (eval (written-out m here) here))))
+  '(join ,@(each b (/ (count all) 16) (restruck 'drop 1 (eval '(join ,@(each i 16 (nth all (+ i (* 16 (- b 1)))))) here)))))
 ; ---- What the low end takes from a tune ----
 ; Bar `which` of the tune, sung by the 808 where it had a note as long as the
 ; bar; and that bar of the tune, silent.
@@ -115,7 +115,7 @@
       (let next (if (< k all) (nth notes (+ k 1)) n))
       (let to-it (if (if (< k all) (note-slid next) 0) (waiting n next slowed scale-of there) 0))
       (if (+ (note-slid n) (if (< k all) (note-slid next) 0))
-        '(,(called n) ,(+ (- (note-beats n) own) to-it) ,@(if (< 1 (count n)) (tail n) '(m))) n)) notes))
+        '(,(called n) ,(the-larger 1/16 (+ (- (note-beats n) own) to-it)) ,@(if (< 1 (count n)) (tail n) '(m))) n)) notes))
 (op note-slid (n) here (is (nth n 2) 'joined))
 (op waiting (from to slowed scale-of there) here
   (let far-off (- (steps-up-to scale-of (eval (called to) here)) (steps-up-to scale-of (eval (called from) here))))
@@ -124,21 +124,24 @@
 (op steps-up-to (scale-of d) here
   (+ (* 12 (floor (/ (- d 1) 7)))
      (eval (nth (if (is scale-of 'harmonic) '(s 0 2 3 5 7 8 11) (if (is scale-of 'locrian) '(s 0 1 3 5 6 8 10) '(s 0 1 3 5 7 8 10))) (+ 1 (mod (- d 1) 7))) here)))
-; The steps once taken apart, half a bar at a time: the text of it, when it
-; strikes, and whether hard. (A string of two bars is said four times over.)
+; The steps once taken apart, half a bar at a time: when it strikes, and by what
+; letter. (A string of two bars is said four times over.)
 (op steps-in (steps) here
   (let all (item-by-item (vau (c k all) there (if (is c "|") '(none) c)) (letters steps)))
   '(halves ,@(each k (/ (count all) 8) (half-taken all (* 8 (- k 1)) (- 1 (mod k 2))))))
+; Its text alone, for those who only get out of the way.
+(op texts-in (steps) here
+  (let all (item-by-item (vau (c k all) there (if (is c "|") '(none) c)) (letters steps)))
+  '(halves ,@(each k (/ (count all) 8) (half-text all (* 8 (- k 1))))))
+(op half-text (all from) here (eval '(join ,@(each i 8 (nth all (+ from i)))) here))
 (op half-taken (all from later) here
-  '(half ,(eval '(join ,@(each i 8 (nth all (+ from i)))) here)
-     (at ,@(item-by-item (vau (c k many) there (if (= k 1) c (if (is-struck c) '(,(+ (- k 2) (* 8 later)) ,(is c "X")) '(none))))
-             '(at at ,@(each i 8 (nth all (+ from i))))))))
-(op half-of (halves b later) here (nth halves (+ 1 later (* 2 (- b 1)))))
-(op text-of (halves b later) here (eval (nth (half-of halves b later) 1) here))
+  (item-by-item (vau (c k many) there (if (= k 1) c (if (is c "-") '(none) '(,(+ (- k 2) (* 8 later)) ,c))))
+    '(at at ,@(each i 8 (nth all (+ from i))))))
+(op nth-half (halves b later) here (nth halves (+ 1 later (* 2 (- b 1)))))
 (op strokes-at (halves b from to) here
   '(l ,@(if (< from 8) (tail-of-half halves b 0) '(l)) ,@(if (< 8 to) (tail-of-half halves b 1) '(l))))
 (op tail-of-half (halves b later) here
-  (let found (nth (half-of halves b later) 2))
+  (let found (nth-half halves b later))
   (if (< 1 (count found)) (tail found) '(l)))
 (op root-at (ways b) here (eval (called (nth ways b)) here))
 (op slides-whole (how) here (+ (is how 'down) (is how 'up)))
@@ -148,34 +151,36 @@
   (let root (root-at ways b))
   (if (slides-whole how)
     '(l (,(if (* (is how 'up) (< 2 (- (+ root 7) (root-at ways (- b 1)))) (< (- (+ root 7) (root-at ways (- b 1))) 11)) (+ root 7) root) 4 joined))
-    (low-blows halves ways b root (if (is before 'into) 8 0) (if (is how 'into) 8 16) (nth slides (+ b 1)))))
+    (low-blows halves ways b root (if (is before 'into) 8 0) (if (is how 'into) 8 16) (nth slides (+ b 1))
+      (if (< b 7) (slides-whole (nth slides (+ b 2))) 0))))
 ; What it strikes in a bar; and its last blow is an octave up where a slide
 ; from there would be too short to be heard, or is to fall.
-(op low-blows (halves ways b root from to next) here
+(op low-blows (halves ways b root from to next then-slid) here
   (let leaning (= to 8))
   (let slid-after (+ leaning (if (< b 8) (slides-whole next) 0)))
   (let found (strokes-at halves b from to))
-  (let blows (if (* slid-after (= (count found) 0)) '(l (,from 1)) found))
+  (let blows (if (* slid-after (= (count found) 0)) '(l (,from "X")) found))
   (let to-root (if slid-after (root-at ways (+ b 1)) root))
   (let raised (if (is next 'up) 0 (* slid-after (< to-root (+ root 5)) (+ (is next 'down) (* leaning (< (- root 3) to-root))))))
   (let first (if (count blows) (step-of (nth blows 1) here) to))
   '(l ,@(if (= from 8) '(l) (if (< 0 first) '(l (- ,(/ first 4))) '(l)))
       ,@(each k (count blows) (low-blow (nth blows k) root
           (if (< k (count blows)) (step-of (nth blows (+ k 1)) here) to) (* raised (= k (count blows))) slid-after))
-      ,@(if leaning '(l (,to-root ,(+ 2 (/ (first-step (strokes-at halves (+ b 1) 8 16)) 4)) joined)) '(l))))
+      ,@(if leaning '(l (,to-root ,(+ 2 (/ (first-step (strokes-at halves (+ b 1) 8 16) (if then-slid 8 16)) 4)) joined)) '(l))))
 (op step-of (blow there) here (eval (called blow) there))
-(op first-step (found) here (if (count found) (step-of (nth found 1) here) 16))
+; (Where a second slide follows and nothing strikes between, one blow does.)
+(op first-step (found or-else) here (if (count found) (step-of (nth found 1) here) or-else))
 (op low-blow (blow root to raised hard-too) here
-  '(,(if raised (+ root 7) root) ,(/ (- to (step-of blow here)) 4) ,@(if (+ hard-too (eval (nth blow 1) here)) '(m hard) '(m))))
+  '(,(if raised (+ root 7) root) ,(/ (- to (step-of blow here)) 4) ,@(if (+ hard-too (is (nth blow 1) "X")) '(m hard) '(m))))
 ; The same steps for the feet, and for what growls: out of the way of a slide
 ; (`.` stops what rings), and there where it arrives.
 (op making-way ('slides 'steps) here
   (let slides (source slides here))
-  (let halves (steps-in (eval steps here)))
+  (let halves (texts-in (eval steps here)))
   (eval '(join ,@(each b 8 (way-made halves b (nth slides b) (if (= b 1) '- (nth slides (- b 1)))))) here))
 (op way-made (halves b how before) here
   (if (slides-whole how) ".-------X-------"
-    (join (if (is before 'into) "X-------" (text-of halves b 0)) (if (is how 'into) ".-------" (text-of halves b 1)))))
+    (join (if (is before 'into) "X-------" (eval (nth-half halves b 0) here)) (if (is how 'into) ".-------" (eval (nth-half halves b 1) here)))))
 ; ---- Hats, and what is hung over the beat ----
 (op thinned (n m) here (strokes-by 'drop n m))
 (op low-words (long said) here
