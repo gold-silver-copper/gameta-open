@@ -156,6 +156,7 @@
 (op lolicore-has (parts kind how k) here
   (if (< (count parts) k) 0 (+ (* (is (nth (nth parts k) 1) kind) (is (nth (nth parts k) 2) how)) (lolicore-has parts kind how (+ k 1)))))
 ; ---- The form ----
+; (In every one a drop is long: the jingle at twice its pace is in its second half.)
 (op lolicore-form () here
   (let opens '(scene open ,(pick 'alone 'cold 'keys) ,(pick 4 9)))
   (let climbs '(scene build plain 5))
@@ -166,8 +167,8 @@
       '(f ,opens ,climbs (scene assault plain ,(pick 9 18)) (scene ride plain 9) (scene switch plain 18) (scene bridge back 9) (scene relief plain ,(pick 4 9)) ,@maybe-climbs)
       '(f (scene open alone 4) (scene ride plain 9) (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene switch plain 18) (scene ride plain 9) (scene assault plain 9) (scene bridge back 9) ,climbs)
       '(f ,opens (scene ride plain 9) (scene assault plain 18) (scene bridge back 9) ,@maybe-climbs (scene switch plain 18) (scene ride plain 9) ,@maybe-climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)))
-      '(f ,opens (scene ride plain 9) (scene switch plain ,(pick 9 18)) (scene relief plain ,(pick 4 9)) (scene ride plain 9) (scene bridge back 9) ,climbs (scene assault plain ,(pick 9 18)) ,climbs)
-      '(f ,opens ,climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene ride plain ,(pick 9 18)) (scene switch plain ,(pick 9 18)) (scene bridge back ,(pick 9 18)) (scene relief plain 4)))
+      '(f ,opens (scene ride plain 9) (scene switch plain ,(pick 9 18)) (scene relief plain ,(pick 4 9)) (scene ride plain 9) (scene bridge back 9) ,climbs (scene assault plain 18) ,climbs)
+      '(f ,opens ,climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene ride plain ,(pick 9 18)) (scene switch plain 18) (scene bridge back ,(pick 9 18)) (scene relief plain 4)))
     (scene finale plain ,(pick 18 18 27)) (scene close ,(pick 'tape 'alone) 9)))
 (op a-band (bpm lead-is keys-is) here
   '(players
