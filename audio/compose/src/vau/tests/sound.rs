@@ -1139,8 +1139,8 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
             4096,
             &[(20.0, 400.0), (400.0, 2000.0), (2000.0, 5000.0)],
         );
-        let tot = (b[0] + b[1] + b[2]).max(1e-20);
-        (100.0 * b[1] / tot, 100.0 * b[2] / tot)
+        let tot = f64::from(b[0] + b[1] + b[2]).max(1e-20);
+        (100.0 * f64::from(b[1]) / tot, 100.0 * f64::from(b[2]) / tot)
     };
 
     let bro_iso = heard(&make("brostep-bass"), 4);
