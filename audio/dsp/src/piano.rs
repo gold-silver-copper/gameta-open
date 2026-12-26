@@ -148,10 +148,10 @@ const VOICE: f32 = 2.2;
 /// Where a wound string loses its top as it rings (Hz, by the note; none from
 /// C5 up): its high partials are gone first.
 const WOUND: [(f32, f32); 5] = [
-    (21.0, 4_500.0),
-    (36.0, 6_500.0),
-    (48.0, 10_000.0),
-    (60.0, 17_000.0),
+    (21.0, 8_000.0),
+    (36.0, 11_000.0),
+    (48.0, 15_000.0),
+    (60.0, 20_000.0),
     (72.0, 24_000.0),
 ];
 const KEEPS: f32 = 0.12;
@@ -260,7 +260,7 @@ const WORN: (f32, f32) = (24.0, 9.0);
 const FELTED: f32 = 0.22;
 /// The bridge's sound heard past the board's modes, and where its top
 /// is taken off (Hz).
-const DIRECT: (f32, f32) = (0.55, 5500.0);
+const DIRECT: (f32, f32) = (1.35, 6500.0);
 /// How far the bass is to the left and the top to the right (-1..1).
 const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
