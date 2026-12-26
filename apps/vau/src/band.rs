@@ -167,6 +167,8 @@ pub struct Plan {
     wrote: u64,
     takes: Option<Recordings>,
     recording: Duration,
+    /// When its last turn ended.
+    turned: Option<Instant>,
     /// The song is out, and lacks takes it plays later: from when.
     early: Option<radio::Due>,
 }
@@ -182,6 +184,7 @@ impl Tune {
             layout: None,
             takes: None,
             recording: Duration::ZERO,
+            turned: None,
             early: None,
         })
     }
@@ -206,7 +209,14 @@ impl Plan {
         tapes: &mut Tapes,
         active: &AtomicBool,
     ) -> Result<radio::Turn<Page>, String> {
+        // (While he waits for the song, as long a turn as the page took for
+        // itself since the last: on a busy machine a frame takes long, and five
+        // milliseconds between two of them would never get done. While one
+        // plays, no longer than nobody sees.)
         const SLICE: Duration = Duration::from_millis(5);
+        const MOST: Duration = Duration::from_millis(40);
+        let rested = self.turned.map_or(SLICE, |t| t.elapsed());
+        let waited_for = rested.clamp(SLICE, MOST);
         // Layout is another whole-page pass. On a browser give input and
         // audio a turn after it, before committing to any recording.
         if cfg!(target_family = "wasm") && self.layout.is_none() && self.early.is_none() {
@@ -239,10 +249,11 @@ impl Plan {
         let ready = takes
             .start_while(|| {
                 active.load(Ordering::Acquire)
-                    && (!cfg!(target_family = "wasm") || began.elapsed() < SLICE)
+                    && (!cfg!(target_family = "wasm") || began.elapsed() < waited_for)
             })
             .map_err(|e| e.to_string())?;
         self.recording += began.elapsed();
+        self.turned = Some(Instant::now());
         if !ready {
             return Ok(radio::Turn::Pending);
         }
