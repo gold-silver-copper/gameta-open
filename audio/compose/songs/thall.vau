@@ -131,11 +131,57 @@
   (+ 1 (new-at way 2 1) (* (new-at way 3 1) (new-at way 3 2)) (* (new-at way 4 1) (new-at way 4 2) (new-at way 4 3))))
 (op new-at (way k than) here
   (- 1 (= (eval (called (nth way k)) here) (eval (called (nth way than)) here))))
-; ---- A tune's four bars from one ----
-; The bar; that bar from higher up, or its head alone taken up twice, a step
-; further each time; the bar again; and a way home.
-(op thall-tune (one higher third-bar way-home) here
-  '(seq ,one ,(if (pick 0 1) (moved higher one) (two-in-one (window 0 2 (moved 1 one)) (window 0 2 (moved 2 one)))) ,(moved third-bar one) ,way-home))
+; ---- A tune's four bars ----
+; Out of a bar, `one`, another, `two`, and a way home; each style has its own
+; choice of these. A question, an answer, the question and another answer.
+(op tune-asks (one two way-home) here '(seq ,one ,two ,one ,way-home))
+; The bar, that bar higher, its head opened out to twice its length, higher
+; again, and the answer.
+(op tune-opens (one two way-home) here
+  '(seq ,one ,(moved 1 one) (tune ,@(paced 2 (window 0 2 (moved 2 one)))) ,way-home))
+; It loses its end, and then more of it, and finds the way home all the same.
+(op tune-loses (one two way-home) here
+  '(seq ,one ,(two-in-one (window 0 3 one) '(tune (- 1))) ,(two-in-one (window 0 2 one) '(tune (- 2))) ,way-home))
+; A few notes and a great silence, twice.
+(op tune-waits (one two way-home) here
+  '(seq ,(two-in-one (window 0 2 one) '(tune (- 2))) (tune (- 4)) ,(two-in-one (window 0 2 two) '(tune (- 2))) ,way-home))
+; The same bar, higher, and from where it began.
+(op tune-climbs (one two way-home) here '(seq ,one ,(moved (pick 1 2 3) one) ,one ,way-home))
+; One long line over all four.
+(op tune-line () here
+  (pick '(seq (tune (1 2) (3 2)) (tune (4 7/2) (3 1/2)) (tune (5 2) (6 1/2) (5 3/2)) (tune (3 3/2) (2 1/2) (1 2)))
+        '(seq (tune (5 4)) (tune (6 7/2) (5 1/2)) (tune (8 3) (6 1)) (tune (5 3/2) (4 1/2) (3 2)))
+        '(seq (tune (1 3) (3 1)) (tune (5 7/2) (4 1/2)) (tune (6 2) (4 2)) (tune (2 1/2) (1 7/2)))
+        '(seq (tune (3 7/2) (2 1/2)) (tune (4 3) (6 1)) (tune (7 2) (5 2)) (tune (3 1) (1 3)))
+        '(seq (tune (8 3) (7 1/2) (6 1/2)) (tune (5 3) (3 1)) (tune (6 5/2) (5 1/2) (4 1)) (tune (3 2) (1 2)))
+        '(seq (tune (1 4)) (tune (4 3) (2 1)) (tune (5 7/2) (6 1/2)) (tune (3 1) (2 1/2) (1 5/2)))
+        '(seq (tune (3 2) (5 2)) (tune (6 3) (5 1/2) (4 1/2)) (tune (2 5/2) (3 1/2) (4 1)) (tune (3 1/2) (2 1/2) (1 3)))
+        '(seq (tune (- 1) (5 3)) (tune (4 7/2) (3 1/2)) (tune (6 3) (4 1)) (tune (3 1/2) (2 1/2) (1 3)))))
+; ---- Room to breathe ----
+; Its scenes, and after so many hard ones on end (`most`) a rest, if another
+; hard one comes: nobody pounds on without a breath. A name that is among
+; neither the hard ones nor the edits is a rest already.
+(op with-rests (goes hard most 'rest-is) here
+  (item-by-item (vau (x k all) there
+    (if (* (hard-scene x hard) (= 0 (mod (hard-on-end goes k hard) most)) (hard-next goes (+ k 1) hard)) '(several ,x ,(eval rest-is there)) x)) goes))
+(op hard-scene (x hard) here (if (count x) 0 (said-in hard x)))
+(op hard-on-end (goes k hard) here
+  (if (< k 1) 0
+    (if (is-edit (nth goes k)) (hard-on-end goes (- k 1) hard)
+      (if (hard-scene (nth goes k) hard) (+ 1 (hard-on-end goes (- k 1) hard)) 0))))
+(op hard-next (goes k hard) here
+  (if (< (count goes) k) 0 (if (is-edit (nth goes k)) (hard-next goes (+ k 1) hard) (hard-scene (nth goes k) hard))))
+(op is-edit (x) here (if (count x) (is (called x) 'rewrite) 0))
+; ---- Who sings ----
+; Everyone at the level where they stand before the band and not over it (what
+; is bowed or blown is louder than a plucked string), and in their own octave:
+; for the low ones the whole page has the tune an octave down.
+(op sings-at (who) here (+ (between -1 1) (if (+ (is who 'lead-guitar) (is who 'picked-lead)) 5 0)))
+(op sings-low (who) here (+ (is who 'cello) (is who 'trombone) (is who 'horn) (is who 'tuba)))
+(op in-its-octave (who the-page) here (if (sings-low who) (tune-down the-page) the-page))
+(op tune-down (x) here
+  (if (count x)
+    (if (is x '(free theme)) '(low (free theme)) (item-by-item (vau (y k all) there (tune-down y)) x)) x))
 ; An edit done while the song is being written.
 (op thall-after (sung by-what) here
   (if (count by-what) (if (is (called by-what) 'then) (thall-from sung by-what 1) (thall-once sung by-what)) (thall-once sung by-what)))

@@ -277,31 +277,29 @@ fn the_riff_walks_with_the_chords(p: &Piece) -> Wrong {
     (all < 8 || 10 * on < 8 * all).then(|| format!("{on} of {all} bars on their chord"))
 }
 
-/// How a void gets out of its breakdown: two guitars, one of them, a bar at a
-/// time, or the feet.
-fn way_out(p: &Piece) -> Option<usize> {
-    let said = [
-        "(rewrite stomp (with-also",
-        "(phrase missing",
-        "(home-in 3 first-riff)",
-        "(phrase feet-alone",
+/// What a void may do about its breakdown: two guitars, one of them, a bar at a
+/// time, the feet, or nothing: it runs into the close.
+fn ways_out(p: &Piece) -> [bool; 5] {
+    let said = |w: &str| p.page.contains(w);
+    [
+        said("(rewrite stomp (with-also"),
+        said("(phrase missing"),
+        said("(home-in 3 first-riff)"),
+        said("(phrase feet-alone"),
+        !said("the-finale"),
     ]
-    .map(|w| p.page.contains(w));
-    let mut on = (0..4).filter(|k| said[*k]);
-    on.next().filter(|_| on.next().is_none())
 }
 
 /// Out of the breakdown, between them, the two guitars strike all that the
 /// first riff did, where that is the way out.
 fn two_guitars_make_it_whole(p: &Piece) -> Wrong {
-    let (first, _) = lives(p);
-    let Some(way) = way_out(p) else {
-        return Some("no way out, or two".into());
-    };
-    if way != 0 {
+    if !ways_out(p)[0] {
         return None;
     }
-    let v = (p.versions.iter()).find(|v| v.said.contains("the-missing"));
+    let (first, _) = lives(p);
+    let k = (p.versions.iter()).position(|v| v.said.contains("(rewrite stomp (with-also"));
+    let k = k.unwrap();
+    let v = (p.versions[..k].iter()).rfind(|v| v.said.contains("the-missing"));
     let v = v.unwrap();
     let all = scenes(p);
     let s = all.iter().find(|s| (s.from - v.from).abs() < 0.01).unwrap();
@@ -381,11 +379,16 @@ fn void_is_one_string_on_its_chords() {
 #[test]
 fn void_is_made_whole_by_two() {
     hold("void", two_guitars_make_it_whole);
-    let mut ways = [0; 4];
+    let mut ways = [0; 5];
     for n in SONGS {
-        ways[way_out(&styled("thall", "void", n).unwrap()).unwrap()] += 1;
+        let p = styled("thall", "void", n).unwrap();
+        let said = ways_out(&p);
+        assert!(said.contains(&true), "{n}: no way out");
+        for (all, one) in ways.iter_mut().zip(said) {
+            *all += usize::from(one);
+        }
     }
-    assert!(ways.iter().all(|w| *w >= 5), "ways out: {ways:?}");
+    assert!(ways.iter().all(|w| *w >= 4), "ways out: {ways:?}");
 }
 
 #[test]
@@ -410,6 +413,31 @@ fn go_their_own_ways(style: &str) {
         ways.insert(way.join("|"));
     }
     assert!(ways.len() >= 36, "{style}: {} ways of 40", ways.len());
+}
+
+/// Nobody pounds on without a breath: after two full scenes on end, and after
+/// one where a bar is slow, comes something else.
+fn there_is_room_to_breathe(p: &Piece) -> Wrong {
+    let most = if p.score.chart.bpm.get() < 100.0 {
+        1
+    } else {
+        2
+    };
+    let mut on_end = 0;
+    for s in scenes(p) {
+        on_end = if s.role == "full" { on_end + 1 } else { 0 };
+        if on_end > most {
+            return Some(format!("bar {}: {on_end} full scenes on end", s.from + 1.0));
+        }
+    }
+    None
+}
+
+#[test]
+fn every_thall_has_room_to_breathe() {
+    for style in ["void", "doom", "deathcore", "melodeath"] {
+        hold(style, there_is_room_to_breathe);
+    }
 }
 
 #[test]
