@@ -16,10 +16,13 @@
 ; ---- A tune of eight bars, from the style's own bars ----
 ; A call, its answer a step or two off, the call, a half close; the two again, the one
 ; peak, and home.
+; Where the call stays low (under four), so do the half close and the peak: it
+; creeps, and never jumps into the light.
 (op a-hook () here
   (let call '(tune ,@(a-call)))
   (let answer (moved (pick -1 1 -1 -2) call))
-  '(seq ,call ,answer ,call (tune ,@(a-half-close)) ,call ,answer (tune ,@(a-peak)) (tune ,@(a-home))))
+  (let how-far (if (< (reaches call 1 here) 4) -3 0))
+  '(seq ,call ,answer ,call ,(moved how-far '(tune ,@(a-half-close))) ,call ,answer ,(moved how-far '(tune ,@(a-peak))) (tune ,@(a-home))))
 ; What a song says when its tune changes: the tune, the chords from it, and the
 ; answer in its holes; and when it comes home, for good.
 (op it-becomes (hows turn mark) here

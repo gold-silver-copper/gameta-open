@@ -8,7 +8,8 @@
   '(chords ,@(chords-on (source what here) 1 0 turn mark here)))
 (op chords-on (sung k was turn mark there) here
   (if (< 8 k) '(c) (chords-with sung k (chord-at (leaned-on (source (nth sung k) there)) k was turn (is mark 'seven)) turn mark there)))
-; The longest note of a bar: its neighbours, a semitone off, may rub on the chord.
+; The first note of a bar held for a beat: its neighbours, a semitone off, may
+; rub on the chord.
 (op leaned-on (bar) here '(tune ,(nth bar (long-note bar 1 1))))
 (op chords-with (sung k now turn mark there) here
   '(c ,(if (is mark 'plain) '(,now 1) '(,now 1 ,mark)) ,@(chords-on sung (+ k 1) now turn mark there)))
@@ -65,7 +66,8 @@
 (op answering ('what m) here
   (item-by-item (vau (b k all) there (if (= (mod k 2) 0) (gaps-of (source b here)) '(tune (- 4)))) (source what here)))
 (op gaps-of (bar) here
-  (let about (eval (called (nth bar (long-note bar 1 1))) here))
+  (if (note-rests (nth bar (long-note bar 1 1))) '(tune (- 4)) (gaps-about bar (eval (called (nth bar (long-note bar 1 1))) here))))
+(op gaps-about (bar about) here
   (item-by-item (vau (n k all) there
       (if (* (note-rests n) (< 3/4 (note-beats n))) (gap-filled about (note-beats n)) '(- ,(note-beats n)))) bar))
 (op gap-filled (d long) here
