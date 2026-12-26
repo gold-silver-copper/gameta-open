@@ -7,10 +7,15 @@
 //! run until done, like the drums of [`crate::drum`]; the knobs are read at
 //! each hit.
 //!
-//! The 808 voices and the 909's metal are after the drum models of Mutable
-//! Instruments' Plaits (`plaits/dsp/drums/analog_bass_drum.h`,
-//! `analog_snare_drum.h` and `hi_hat.h`), rewritten here for any sample
-//! rate and with their times in seconds:
+//! The 808's bass drum (and its toms, and the bass played on it,
+//! [`crate::bass808`]) is its circuit, part by part, after K. J. Werner,
+//! J. S. Abel and J. O. Smith, "A physically-informed, circuit-bendable,
+//! digital model of the Roland TR-808 bass drum circuit", DAFx-14 ([`Bridged`]).
+//!
+//! The 808's snare and metal and the 909's metal are after the drum models
+//! of Mutable Instruments' Plaits (`plaits/dsp/drums/analog_snare_drum.h`
+//! and `hi_hat.h`), rewritten here for any sample rate and with their times
+//! in seconds:
 //!
 //! Copyright 2016 Emilie Gillet.
 //!
@@ -54,17 +59,6 @@ fn accent(vel: f32) -> (f32, f32) {
 /// dB) once kicked.
 fn rings(hz: f32, seconds: f32) -> f32 {
     (std::f32::consts::PI * hz * within(seconds, 0.0, LONGEST) / 6.9).max(0.5)
-}
-
-/// A transistor's junction: what goes one way passes, what goes the other
-/// is held under 0.7.
-fn diode(x: f32) -> f32 {
-    if x >= 0.0 {
-        x
-    } else {
-        let x = 2.0 * x;
-        0.7 * x / (1.0 + x.abs())
-    }
 }
 
 /// The 808's voltage-controlled amplifier, which swings one way far more
@@ -195,138 +189,240 @@ impl Pulse {
     }
 }
 
-/// The bridged T itself: a two-pole filter whose pitch can move every
-/// sample (a state-variable filter, as [`Svf`] is, with its tangent from
-/// a short series and not worked out: right to a part in a million under
-/// a tenth of the rate, which is where drums are).
-#[derive(Clone, Copy, Debug, Default)]
-struct Ringer {
-    ic1: f32,
-    ic2: f32,
-}
+/// The bridged T at rest, from the values on the schematic: C41 and C42 are
+/// 15 nF, R167 1 M, R165 47 k, R166 6.8 k, R170 470 k, R161 1 M. What each
+/// conductance to the T's middle does to its charge in a second is that
+/// conductance over 15 nF: all of them with the transistor off, and with it
+/// on (R165 shorted: the attack), and the bridge's and the trigger's (R167,
+/// R161: the same value).
+const SLACK: f32 = 1447.7;
+const TIGHT: f32 = 10_012.0;
+const BRIDGE: f32 = 66.6667;
+/// The note that makes, Hz: the root of `BRIDGE * SLACK` over a turn.
+const HOME: f32 = 49.443;
+/// How far the bridged T's middle swings against its output on its note:
+/// `BRIDGE` over the angle it turns in a second.
+const QUARTER: f32 = 0.214_59;
+/// The leak through the transistor that is meant to be off, once the middle
+/// swings under a junction's drop below ground (Werner's fit to the circuit
+/// simulated): where it starts (V), how sharply, and how much it pulls.
+const LEAK_FROM: f32 = -0.556;
+const LEAK_SHARP: f32 = 14.315;
+const LEAK_PULL: f32 = 859.9;
+/// A silicon junction's drop (V), and the supply (V).
+const DROP: f32 = 0.71;
+const SUPPLY: f32 = 15.0;
+/// How much of the trigger is left on the T once C40 has charged through
+/// R162 (R163 over the two of them is what C40 takes), and in how long; and
+/// the seconds C39 takes to let the retrigger go through R161.
+const SHELF: f32 = 0.955_11;
+const SHELF_TIME: f32 = 67.3e-6;
+const SIGH_TIME: f32 = 0.033;
+/// Seconds the leak takes to fall to a third (1.2 to 1.6 semitones up at
+/// 30 ms, a third of one at 80, as recorded).
+const LEAK_TIME: f32 = 0.07;
+/// Seconds the trigger lasts, and seconds the attack's transistor holds.
+const TRIGGER: f32 = 0.001;
+const HELD: f32 = 0.006;
 
-impl Ringer {
-    /// One sample at `turn` (half the angle it turns a sample: pi times
-    /// its pitch over the rate, under a third), damped by `k` (one over
-    /// its resonance): what passes its band, and what passes under it.
-    fn run(&mut self, turn: f32, k: f32, x: f32) -> (f32, f32) {
-        let w2 = turn * turn;
-        let g = turn * (1.0 + w2 * (1.0 / 3.0 + w2 * (2.0 / 15.0 + w2 * (17.0 / 315.0))));
-        let a1 = 1.0 / (1.0 + g * (g + k));
-        let a2 = g * a1;
-        let v3 = x - self.ic2;
-        let v1 = a1 * self.ic1 + a2 * v3;
-        let v2 = self.ic2 + a2 * self.ic1 + g * a2 * v3;
-        self.ic1 = 2.0 * v1 - self.ic1;
-        self.ic2 = 2.0 * v2 - self.ic2;
-        (v1, v2)
-    }
-}
-
-/// The 808's drum: a bridged-T filter on the edge of ringing, kicked by
-/// the trigger's pulse. The pulse also pushes its pitch up for a few ms
-/// (the attack), and the filter's own swing pushes it up a little on
-/// every cycle for as long as it is loud (which is the 808 kick's slow
-/// sigh down).
+/// The 808's bass drum circuit: an op-amp with a bridged T in its feedback
+/// (which rings), kicked by a shaped pulse, with an inverting buffer that
+/// feeds some of the ring back (the decay knob), a transistor that shorts
+/// one of the T's two resistors for 6 ms (the attack: 2.6 times as high),
+/// and a capacitor that kicks it once more as that lets go and then leaks
+/// for a tenth of a second through the transistor's junction, which holds
+/// the pitch up a little: the sigh. In the circuit simulated the leak also
+/// goes on for as long as the ring is loud, and a long note would stand a
+/// quarter tone sharp for a second; three machines recorded are on their
+/// note, within a sixteenth of a semitone, 0.15 s in, however long they
+/// ring. So the leak is let die away in [`LEAK_TIME`].
+///
+/// It is reckoned in volts, at [`HOME`]. To play it at another note both its
+/// capacitors are turned at once, which plays the same circuit faster or
+/// slower: every voltage in it is what it was, so it can be tuned while it
+/// rings and only its pitch moves. The feedback is worked out from the
+/// seconds asked, at every note. (C43, in series with the decay knob, is
+/// taken as a wire: it blocks what is under a tenth of a Hz.)
+///
+/// What it was doing is still in its capacitors when it is struck again, so
+/// no two strokes of a roll are the same.
 #[derive(Clone, Copy, Debug)]
-struct Bridged {
+pub(crate) struct Bridged {
     rate: f32,
-    pulse: Pulse,
-    edge: Lag,
-    push_left: u32,
-    push: Lag,
-    back: f32,
-    back_fall: f32,
-    body: Ringer,
-    low: f32,
-    /// As last struck: half the angle it turns a sample at its note, what
-    /// its pulse is scaled by, its damping there, and how far the pulse
-    /// and its own swing push its pitch.
-    turn: f32,
-    scale: f32,
-    damp: f32,
+    /// The trigger: samples left of it and how high it is; samples left of
+    /// the attack.
+    trigger: u32,
+    height: f32,
+    held: u32,
+    /// The charge on C40, C39 and the T's two capacitors (V).
+    shelf: f32,
+    kick: f32,
+    x: [f32; 2],
+    /// The T's middle a sample ago.
+    middle: f32,
+    /// How fast it is played against [`HOME`], and what is fed back.
+    speed: f32,
+    fed: f32,
     attack: f32,
-    own: f32,
+    sigh: f32,
+    shelf_by: f32,
+    kick_by: f32,
+    leak_by: f32,
 }
 
-/// How far the filter's own swing holds its pitch up at rest, for each
-/// part of `own`: a note is tuned down by it, so that it settles on the
-/// note asked.
-const OWN_AT_REST: f32 = 0.08 * (0.7 - 0.7 * 2.0 / 3.0);
+/// What the circuit gives in a sample (V): its output, the same ring a
+/// quarter turn on, and the shaped pulse that is in the output (the click).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rung {
+    pub out: f32,
+    pub quarter: f32,
+    pub pulse: f32,
+}
 
 impl Bridged {
-    fn new(rate: f32) -> Bridged {
+    /// How high it rings against the pulse that kicks it.
+    pub(crate) const RINGS: f32 = 0.92;
+
+    pub(crate) fn new(rate: f32) -> Bridged {
         Bridged {
             rate,
-            pulse: Pulse::new(rate, 0.0002),
-            edge: Lag::new(rate, 1592.0),
-            push_left: 0,
-            push: Lag::new(rate, 1592.0),
-            back: 0.0,
-            back_fall: fall(rate, 0.05),
-            body: Ringer::default(),
-            low: 0.0,
-            turn: 0.0,
-            scale: 0.0,
-            damp: 1.0,
-            attack: 0.0,
-            own: 0.0,
+            trigger: 0,
+            height: 0.0,
+            held: 0,
+            shelf: 0.0,
+            kick: 0.0,
+            x: [0.0; 2],
+            middle: 0.0,
+            speed: 1.0,
+            fed: 0.0,
+            attack: 1.0,
+            sigh: 0.0,
+            leak_by: fall(rate, LEAK_TIME),
+            shelf_by: 1.0 - (-1.0 / (SHELF_TIME * rate)).exp(),
+            kick_by: 1.0 - (-1.0 / (SIGH_TIME * rate)).exp(),
         }
     }
 
-    /// Strikes it with a pulse of `height`, at `hz`, to ring `seconds`,
-    /// its pitch pushed `attack` (0..1) by the pulse and `own` by itself.
-    fn fire(&mut self, height: f32, hz: f32, seconds: f32, attack: f32, own: f32) {
-        self.pulse.fire(height);
-        self.push_left = (0.006 * self.rate) as u32;
-        self.low = 0.0;
-        let (attack, own) = (within(attack, 0.0, 1.0), within(own, 0.0, 1.0));
-        let hz = within(hz, 10.0, 0.03 * self.rate) / (1.0 + OWN_AT_REST * own);
-        self.turn = std::f32::consts::PI * hz / self.rate;
-        // (A pulse rings a filter by the turn it makes a sample: scaled
-        // by its pitch, a low drum is as loud as a high one.)
-        self.scale = 48.0 / hz;
-        self.damp = 1.0 / rings(hz, seconds);
-        (self.attack, self.own) = (attack, own);
+    /// Strikes it with a pulse of `height` volts (the machine's are 4 to
+    /// 14), its attack knocked up by `attack` (0..1) of the circuit's and
+    /// sighing `sigh` times as far.
+    pub(crate) fn fire(&mut self, height: f32, attack: f32, sigh: f32) {
+        self.trigger = ((TRIGGER * self.rate) as u32).max(1);
+        self.held = ((HELD * self.rate / self.speed) as u32).max(1);
+        self.height = height;
+        self.attack = within(attack, 0.0, 1.0);
+        self.sigh = within(sigh, 0.0, 2.0);
     }
 
-    /// One sample of it: what rings, and the pulse that kicked it (its
-    /// click).
-    fn run(&mut self) -> (f32, f32) {
-        let pulse = self.pulse.next();
-        let pulse = diode(self.edge.hp(pulse) + 0.044 * pulse);
-        let pushed = if self.push_left > 0 {
-            self.push_left -= 1;
-            self.back = if self.push_left > 0 { 0.0 } else { -0.8 };
-            1.0
+    /// Tunes it to `hz`, to ring for `seconds` (to -60 dB; as short as it is
+    /// with nothing fed back). It may be ringing.
+    pub(crate) fn tune(&mut self, hz: f32, seconds: f32) {
+        self.speed = within(hz, 10.0, 0.03 * self.rate) / HOME;
+        let falls = 6.908 / within(seconds, 0.001, LONGEST) / self.speed;
+        self.fed = (2.0 * (BRIDGE - falls)).max(0.0);
+    }
+
+    /// Stops it dead: every capacitor empty.
+    pub(crate) fn still(&mut self) {
+        (self.trigger, self.held) = (0, 0);
+        (self.shelf, self.kick, self.x, self.middle) = (0.0, 0.0, [0.0; 2], 0.0);
+    }
+
+    /// Ringing already, `volts` high, at the top of nothing: a note come in
+    /// on late.
+    pub(crate) fn ringing(&mut self, volts: f32) {
+        self.still();
+        self.x = [-volts * QUARTER, volts * QUARTER];
+        self.middle = volts * QUARTER;
+    }
+
+    pub(crate) fn run(&mut self) -> Rung {
+        let trigger = if self.trigger > 0 {
+            self.trigger -= 1;
+            self.height
         } else {
-            self.back = fallen(self.back, self.back_fall);
             0.0
         };
-        let pushed = self.push.lp(pushed);
-        let punch = 0.7 + diode(10.0 * self.low - 1.0);
-        // (Pushed up, it turns that much faster and is damped that much
-        // less: it rings as long at any pitch.)
-        let up = (1.0 + 1.7 * self.attack * pushed + 0.08 * self.own * punch).clamp(0.5, 4.0);
-        let kick = (pulse - 0.2 * self.back) * self.scale;
-        let k = (self.damp / up).min(2.0);
-        let (band, low) = self.body.run((self.turn * up).min(0.33), k, kick);
-        self.low = low;
-        (band, pulse)
+        let on = self.held > 0;
+        self.held = self.held.saturating_sub(1);
+        // The pulse shaper: C40 passes the edges, D53 holds the falling one.
+        self.shelf += self.shelf_by * (trigger * SHELF - self.shelf);
+        self.shelf = fallen(self.shelf.min(trigger + DROP), 1.0);
+        let pulse = trigger - self.shelf;
+        // The retrigger: C39 charged through D52 while the attack is held,
+        // then let down at once and leaking away.
+        let supply = if on { SUPPLY } else { 0.0 };
+        self.kick = self.kick.max(supply - DROP);
+        let again = supply - self.kick;
+        self.kick = fallen(self.kick + self.kick_by * again, 1.0);
+        // The transistor's leak, at the middle's place half a sample on.
+        // (Played faster, the T takes the same kick in less of its time.)
+        let kick = pulse / self.speed;
+        let [x, y] = self.x;
+        let middle = kick + y;
+        let half = 1.5 * middle - 0.5 * self.middle;
+        self.middle = middle;
+        let leak = if on {
+            0.0
+        } else {
+            let under = LEAK_SHARP * (LEAK_FROM - half);
+            let pull = if under > 30.0 {
+                under
+            } else if under < -20.0 {
+                0.0
+            } else {
+                under.exp().ln_1p()
+            };
+            self.sigh = fallen(self.sigh, self.leak_by);
+            self.sigh * LEAK_PULL * pull / LEAK_SHARP
+        };
+        // The T, by the trapezoid rule (in tune and as long as asked at any
+        // rate).
+        let ground = if on {
+            SLACK + self.attack * (TIGHT - SLACK)
+        } else {
+            SLACK
+        };
+        let step = self.speed / self.rate;
+        let m = 0.5 * step;
+        let (a, b) = (self.fed - BRIDGE, ground + self.fed - BRIDGE);
+        let push = (ground + self.fed) * kick - BRIDGE * again - leak;
+        let rx = x + m * (a * x + b * y) + step * push;
+        let ry = y - m * BRIDGE * (x + y);
+        let (c, d) = (1.0 - m * a, 1.0 + m * BRIDGE);
+        let whole = c * d + m * m * BRIDGE * b;
+        self.x = [
+            fallen((rx * d + m * b * ry) / whole, 1.0),
+            fallen((c * ry - m * BRIDGE * rx) / whole, 1.0),
+        ];
+        let [x, y] = self.x;
+        Rung {
+            out: pulse + x + y,
+            quarter: y / QUARTER,
+            pulse,
+        }
     }
 }
 
-/// The 808's bass drum: the bridged T, a little of the pulse's click, and
-/// a filter that takes the edge off both.
+/// The volts a stroke's accent stands at (the machine's 4 to 14), and what
+/// the voice is turned by afterwards so that it is as loud as the stroke.
+pub(crate) fn volts(vel: f32) -> (f32, f32) {
+    let height = 4.0 + 10.0 * vel;
+    (height, vel / (Bridged::RINGS * height))
+}
+
+/// The 808's bass drum: its circuit ([`Bridged`]), the tone knob's low-pass
+/// and the output's high-pass.
 ///
-/// Knobs: `tune` Hz, `decay` seconds (to -60 dB), `tone` 0..1 (how much
-/// top is left on, and click), `attack` 0..1 (how far the pulse knocks
-/// the pitch up), `sigh` 0..1 (how far its own swing holds it up while
-/// loud), `drive` 0..1 (into a soft clipper).
+/// Knobs: `tune` Hz, `decay` seconds (to -60 dB), `tone` 0..1 (305 Hz to
+/// 7.2 kHz, as the knob is wired), `attack` 0..1 (how far the pulse knocks
+/// the pitch up: 1 the machine's), `sigh` (how far its leak holds it up as
+/// it starts: 1 the machine's), `drive` 0..1 (into a soft clipper).
 #[derive(Clone, Copy, Debug)]
 pub struct Kick808 {
     drum: Bridged,
     top: OnePole,
+    out: Lag,
     life: Life,
     gain: f32,
     pub tune: f32,
@@ -343,26 +439,29 @@ impl Kick808 {
         Kick808 {
             drum: Bridged::new(rate),
             top: OnePole::new(rate, 700.0),
+            out: Lag::new(rate, 3.4),
             life: Life::new(rate),
             gain: 0.0,
-            tune: 50.0,
+            tune: HOME,
             decay: 0.6,
             tone: 0.5,
-            attack: 0.5,
-            sigh: 0.6,
+            attack: 1.0,
+            sigh: 1.0,
             drive: 0.2,
         }
     }
 
     /// Strikes at `vel` 0..1.
     pub fn hit(&mut self, vel: f32) {
-        let (height, gain) = accent(unit(vel));
+        let (height, gain) = volts(unit(vel));
         self.gain = gain;
-        self.drum
-            .fire(height, self.tune, self.decay, self.attack, self.sigh);
-        let tone = within(self.tone, 0.0, 1.0);
-        let top = 0.64 * within(self.tune, 10.0, 1000.0) * (9.0 * tone).exp2();
-        self.top.set(&[top]);
+        self.drum.tune(self.tune, self.decay);
+        self.drum.fire(height, self.attack, self.sigh);
+        // (R171, 220 ohm, and the 10 k knob beside R172, 10 k, into C45,
+        // 0.1 uF.)
+        let knob = 10_000.0 * (1.0 - within(self.tone, 0.0, 1.0));
+        let ohms = 220.0 + 10_000.0 * knob / (10_000.0 + knob);
+        self.top.set(&[1.0e7 / (std::f32::consts::TAU * ohms)]);
         self.life.start();
     }
 
@@ -375,16 +474,14 @@ impl Kick808 {
             return 0.0;
         }
         let knob = |x: f32| within(x, 0.0, 1.0);
-        let (band, pulse) = self.drum.run();
-        let click = 0.08 * (knob(self.tone) + 0.25) * pulse;
-        let y = self.top.run(click + band) * self.gain;
+        let y = self.out.hp(self.top.run(self.drum.run().out)) * self.gain;
         let drive = 1.0 + 3.0 * knob(self.drive);
         self.life.hears(soft(y * drive) / soft(drive))
     }
 }
 
 /// The 808's tom (and conga): the same bridged T as its kick, higher,
-/// knocked further up by the pulse and soon back.
+/// knocked up by the pulse and soon back.
 ///
 /// Knobs: `tune` Hz (a low tom 80, a high one 165), `decay` seconds,
 /// `attack` 0..1.
@@ -393,6 +490,8 @@ pub struct Tom808 {
     drum: Bridged,
     life: Life,
     gain: f32,
+    /// A high tom is mixed a little over a low one.
+    level: f32,
     pub tune: f32,
     pub decay: f32,
     pub attack: f32,
@@ -405,6 +504,7 @@ impl Tom808 {
             drum: Bridged::new(rate),
             life: Life::new(rate),
             gain: 0.0,
+            level: 1.0,
             tune: 120.0,
             decay: 0.4,
             attack: 0.35,
@@ -412,10 +512,11 @@ impl Tom808 {
     }
 
     pub fn hit(&mut self, vel: f32) {
-        let (height, gain) = accent(unit(vel));
+        let (height, gain) = volts(unit(vel));
         self.gain = gain;
-        self.drum
-            .fire(height, self.tune, self.decay, self.attack, 0.3);
+        self.drum.tune(self.tune, self.decay);
+        self.drum.fire(height, self.attack, 0.3);
+        self.level = 1.116 * (within(self.tune, 40.0, 400.0) / 85.0).powf(0.293);
         self.life.start();
     }
 
@@ -427,9 +528,9 @@ impl Tom808 {
         if self.done() {
             return 0.0;
         }
-        let (band, pulse) = self.drum.run();
-        self.life
-            .hears(soft((band + 0.02 * pulse) * self.gain * 1.7))
+        let rung = self.drum.run();
+        let y = rung.out - 0.8 * rung.pulse;
+        self.life.hears(soft(y * self.gain * 1.7) * self.level)
     }
 }
 
