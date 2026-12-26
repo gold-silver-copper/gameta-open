@@ -339,3 +339,111 @@ fn a_mouth_held_open_is_heard_open_and_a_shut_one_shut() {
     let with: f64 = level[150..225].iter().sum();
     assert!((with / still(2) - 1.0).abs() < 0.25, "{with} {}", still(2));
 }
+
+/// How open a mouth is, each eight-thousandth of a bar of `bars`: as the
+/// engine swings it, from the score.
+fn openness(m: &Mouth, bars: usize) -> Vec<f64> {
+    let line = |l: &crate::pattern::form::Line, t: f64, none: f64| -> f64 {
+        let pts = l.points();
+        let k = pts.partition_point(|p| p.0.to_f64() <= t);
+        let Some(a) = k.checked_sub(1).map(|k| pts[k]) else {
+            return pts.first().map_or(none, |p| f64::from(p.1));
+        };
+        let Some(b) = pts.get(k) else {
+            return f64::from(a.1);
+        };
+        let along = (t - a.0.to_f64()) / (b.0.to_f64() - a.0.to_f64());
+        f64::from(a.1) + f64::from(b.1 - a.1) * along
+    };
+    let (mut phase, mut p, mut s) = (0.0, 0, 0);
+    let mut period = m.periods[0].1.to_f64();
+    let step = 1.0 / 8192.0;
+    (0..bars * 8192)
+        .map(|i| {
+            let t = i as f64 * step;
+            phase += step / period;
+            while m.periods.get(p).is_some_and(|x| x.0.to_f64() <= t) {
+                let new = m.periods[p].1.to_f64();
+                if new != period {
+                    phase = (t - m.periods[p].0.to_f64()) / new;
+                }
+                (period, p) = (new, p + 1);
+            }
+            while m.struck.get(s).is_some_and(|x| x.to_f64() <= t) {
+                phase = (t - m.struck[s].to_f64()) / period;
+                s += 1;
+            }
+            let swing = 0.5 - 0.5 * (std::f64::consts::TAU * phase).cos();
+            line(&m.open, t, 0.0) + line(&m.depth, t, 1.0) * swing
+        })
+        .collect()
+}
+
+/// It never jumps: not into a beat held open or out of one, nor where a swing
+/// is cut by the next beat, by a stroke or by the end of what is written.
+#[test]
+fn a_mouth_never_jumps() {
+    let swayed = |rates: &str, line: &str| {
+        let line = format!("(section 4 full (wub (wobbled (rates {rates}) (low (low {line})))))");
+        mouth(&wub("", &line).unwrap())
+    };
+    let long = "(tune (1 16))";
+    // (At eight a beat it moves by an eightieth in such a step, and a
+    // shutting one by a hundredth and a quarter.)
+    let most = 0.026;
+    for (rates, line) in [
+        ("0 4 0 - 0 0 2 (0 1/2)", long),
+        ("3/2 3/2 5/2 1/2 4 1/2 1/2 1/2", long),
+        ("8 0 8 1/2 8 3/2 - 8", long),
+        ("1 2 3 1/2", "(loop (tune (1 3/2) (1 3/4) (3 3/4) (4 1)))"),
+        (
+            "0 1 1/2 1/2",
+            "(loop (tune (1 1/2) (1 1/2) (3 3/4) (- 1/4) (4 2)))",
+        ),
+        ("3/2 0", "(then (tune (1 5)) (rest 2))"),
+    ] {
+        let m = swayed(rates, line);
+        let open = openness(&m, 4);
+        for (i, w) in open.windows(2).enumerate() {
+            let at = i as f64 / 2048.0;
+            assert!(
+                (w[1] - w[0]).abs() < most,
+                "{rates}: {w:?} at beat {at}: {m:?}"
+            );
+            assert!(
+                (-1e-6..=1.0 + 1e-6).contains(&w[1]),
+                "{rates}: {w:?} at beat {at}"
+            );
+        }
+        // And each beat of this many starts shut, but a held one and one that
+        // goes on.
+        crate::pattern::lower::lower(
+            &wub(
+                "",
+                &format!("(section 4 full (wub (wobbled (rates {rates}) (low (low {line})))))"),
+            )
+            .unwrap()
+            .score,
+        )
+        .unwrap_or_else(|e| panic!("{rates}: {e}"));
+    }
+    // A fault that must be seen: the same mouth without its slopes.
+    let mut m = swayed("3/2 3/2 0 3/2", long);
+    m.depth = crate::pattern::form::Line::new();
+    let open = openness(&m, 1);
+    assert!(open.windows(2).any(|w| (w[1] - w[0]).abs() > 10.0 * most));
+}
+
+/// A stroke starts it shut, also where the beat before was the same.
+#[test]
+fn a_stroke_in_a_beat_starts_the_swing_anew() {
+    let line =
+        "(section 1 full (wub (wobbled (rates 1 1 1 1) (low (low (tune (1 1/2) (1 7/2)))))))";
+    let m = mouth(&wub("", line).unwrap());
+    let struck: Vec<f64> = m.struck.iter().map(|t| 4.0 * t.to_f64()).collect();
+    assert!(struck.contains(&0.5), "{struck:?}");
+    let open = openness(&m, 1);
+    // Shut at the stroke, and open half a beat later but for being cut there.
+    assert!(open[1024] < 0.01, "{}", open[1024]);
+    assert!(open[1024 + 512] > 0.4, "{}", open[1024 + 512]);
+}

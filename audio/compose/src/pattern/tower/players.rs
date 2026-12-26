@@ -581,6 +581,7 @@ impl Player for WobblePlayer {
                     periods: rides.periods,
                     depth: rides.depth,
                     open: Curve::new(),
+                    struck: Vec::new(),
                 }),
                 fold: rides.fold,
                 throat: rides.throat,
