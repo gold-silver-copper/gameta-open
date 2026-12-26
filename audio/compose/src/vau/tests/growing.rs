@@ -1266,7 +1266,7 @@ fn repeating_a_chord_is_not_a_change() {
 // names every song it afflicts, without keeping the next style from running.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
     let mut wrong = Vec::new();
-    for n in 93040..93080 {
+    for n in 93040..93100 {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
@@ -1317,5 +1317,5 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
-    crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
+    fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
 }
