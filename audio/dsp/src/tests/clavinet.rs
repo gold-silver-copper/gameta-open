@@ -131,6 +131,31 @@ fn the_mute_bar_shortens_and_dulls_even_what_rings() {
     assert!(step(&after) <= step(&before), "the bar clicks");
 }
 
+/// Bent, a note is where it is bent to, and the mute bar still lies on it.
+#[test]
+fn a_bent_note_stays_muted() {
+    let of = |bend: f32| {
+        let mut it = Clavinet::new(RATE, 7);
+        it.set(Panel { mute: 0.7, ..CLEAN });
+        assert!(it.play(48.0, 0.8, 1, TRUE));
+        take((0.8 * RATE) as usize, || {
+            it.express(|_| (bend, 1.0, 0.0));
+            it.run()
+        })
+    };
+    let (own, bent) = (of(0.0), of(2.0));
+    let hz = crate::hz(50.0);
+    let at = middle(part(&bent, 0.05, 0.4), RATE, hz, 0.03);
+    assert!((1200.0 * (at / hz).log2()).abs() < 8.0, "{at} Hz");
+    let fell = |x: &[f32]| loud(x, 0.05, 0.1) - loud(x, 0.6, 0.8);
+    assert!(
+        (fell(&own) - fell(&bent)).abs() < 6.0,
+        "{} {}",
+        fell(&own),
+        fell(&bent)
+    );
+}
+
 /// A voicer has evened it: no key 3 dB louder or softer than the next.
 #[test]
 fn it_is_even_from_key_to_key() {
