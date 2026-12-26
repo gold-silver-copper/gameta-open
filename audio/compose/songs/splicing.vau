@@ -18,7 +18,7 @@
       (spl-bar-to one b i whole))))
 (op spl-whole (one) here (* (is (nth one 1) '1) (is (nth one 2) '2) (is (nth one 3) '3) (is (nth one 4) '4)))
 ; What is written of beat `b` (a half that is one gesture is made of its own).
-(op spl-beat-of (one b) here (if (* (= (count one) 3) (< 2 b)) b (nth one b)))
+(op spl-beat-of (one b) here (if (* (= (count one) 3) (< 2 b)) (nth '(own 1 2 3 4) b) (nth one b)))
 ; And up to beat `b`.
 (op spl-bar-to (one b i whole) here
   (if (< b 1) '(skip ,(- i 1) (take ,i ,whole))
