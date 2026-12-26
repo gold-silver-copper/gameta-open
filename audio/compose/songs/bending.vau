@@ -103,6 +103,23 @@
     (if (is (nth plan k) 'drop) (+ 1 (drops-till plan (- k 1)))
       (if (+ (is (nth plan k) 'up) (is-a-scene (nth plan k))) 0 (drops-till plan (- k 1))))))
 (op is-a-scene (x) here (if (count x) (is (called x) 'section) 0))
+; A page whose song has its scenes written out in it, `(section ...)`, with a
+; phrase for each of them instead, and one for those that are the same: the
+; first is the `opening`, the last the `leaving`, and between them are calms.
+(op named-scenes (page) here
+  (let lines (nth page (count page)))
+  (let found (scenes-found lines 1 '(found first)))
+  '(page ,@(each k (- (count page) 1) (nth page k)) ,@(tail found)
+     ,(item-by-item (vau (x k all) there (if (is-a-scene x) (nth (nth found (scene-among x found 2)) 1) x)) lines)))
+(op scenes-found (lines k found) here
+  (if (< (count lines) k) found
+    (scenes-found lines (+ k 1)
+      (if (is-a-scene (nth lines k))
+        (if (scene-among (nth lines k) found 2) found '(found ,@found (phrase ,(scene-name (nth lines k) found) ,(nth lines k)))) found))))
+(op scene-among (x found k) here
+  (if (< (count found) k) 0 (if (is (nth (nth found k) 2) x) k (scene-among x found (+ k 1)))))
+(op scene-name (x found) here
+  (if (is (nth x 2) 'open) 'opening (if (is (nth x 2) 'close) 'leaving (nth '(names calm lull drift haze vale) (- (count found) 1)))))
 ; ---- The wobble, `(rates 1 2 4 ...)`, a beat an item ----
 ; Every mouth twice as quick, or half; a bass that wobbles as another's sway
 ; will be when that is done to it: one string moves both.
