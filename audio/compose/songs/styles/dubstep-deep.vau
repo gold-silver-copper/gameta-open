@@ -1,9 +1,9 @@
 ; Dubstep — deep: a sub, and the room round it. The sub has one line, `riff`,
 ; a long root to a bar, and what is done to it is mostly taking away: a bar let
 ; go in the middle, a last beat that lifts, a stroke said again and
-; left. The wub takes up what the sub does in the second bar of four, higher
-; and in a rhythm of its own; in the fourth something growls back, low, soft
-; and from far off. The keys are off the beat. The finale begins at its
+; left. The wub takes up what the sub does, higher and in a rhythm of its own,
+; in every other bar; between them something growls back, low, soft and from
+; far off, its mouth half as quick. The keys are off the beat. The finale begins at its
 ; emptiest and then the line is as it was.
 (use "bending")
 
@@ -19,16 +19,17 @@
   (let under-it (source chords-of here))
   (item-by-item (vau (b k all) there
       (moved (- (eval (called (nth under-it k)) here) (eval (bass-root b) here)) (source b here))) (source m here)))
-; What the sub does in the second bar, its root and where it goes from there,
-; a beat late and in the rhythm `sway`; and in the fourth the answer.
-(op in-its-bar (which m said) here
+; What the sub does in a bar, its root and where it goes from there, a beat
+; late and in the rhythm `patter`: the wub in the first and the third; and in
+; the second the answer, from far off.
+(op in-its-bars (from by m said) here
   (item-by-item (vau (b k all) there
-    (if (= k which) (item-by-item (vau (n i of) there
+    (if (= (mod (- k from) by) 0) (item-by-item (vau (n i of) there
         (if (note-rests n) n '(,(if (< i of) (bass-root b) (last-of b here)) ,(note-beats n)))) said) '(tune (- 4)))) m))
-(op swell-of ('line 'sway) here
-  (step '(low (low (free ,(in-its-bar 2 (source line here) (source sway here))))) here))
-(op answer-from-afar ('line 'sway) here
-  (step '(far (low (low (free ,(in-its-bar 4 (source line here) (source sway here)))))) here))
+(op swell-of ('line 'patter) here
+  (step '(low (low (free ,(in-its-bars 1 2 (source line here) (source patter here))))) here))
+(op answer-from-afar ('line 'patter) here
+  (step '(far (low (low (free ,(in-its-bars 2 4 (source line here) (source patter here)))))) here))
 (op last-of (bar there) here (last-sounding (source bar there) (count (source bar there))))
 (op a-key () here
   '(key ,(pick 'd 'eb 'e 'f 'f# 'g) ,(pick 'minor 'dorian 'phrygian 'dorian)))
@@ -90,12 +91,18 @@
           (sub (seq (take 7 (loop (low (low (low (free riff)))))) (low (low (low (free (tune (1 4)))))))))))
 )
 
+; ---- The wobble: two bars of it ----
+(op a-sway () here '(rates ,@(pick '(l 1 1 2 3) '(l 1/2 1/2 1 2) '(l 1 2 2 1) '(l 1 1 3 3) '(l 2 1 2 1) '(l 1 1/2 1/2 3))
+                          ,@(pick '(l 1 2 3 2) '(l 1 1 2 4) '(l 1/2 1/2 3 1) '(l 2 2 1 1) '(l 1 3 1 2) '(l 1 1 1/2 1/2))))
+
 (op whole-song () here
+  (let the-sway (a-sway))
+  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
   (let the-tune (a-theme))
   (let turn (between 1 6))
   (let first-chords (eval '(four-of ,the-tune ,turn 0) here))
   (let let-go-of '(rewrite riff (next-of airs) (standing-on way)))
-  (let singing '(rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))))
+  (let singing '(several (rewrite sway ,moved-sway) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))))
   (let to-there (one-that-moves (pick '(l (in-bar 2 (moved 3)) (in-bar 3 mirrored)) '(l (in-bar 3 (moved 3)) (in-bar 2 (moved 3))) '(l (in-bar 3 (moved 2)) (in-bar 3 (moved 3))) '(l (in-bar 2 mirrored) (in-bar 3 (moved 3)))) 1 the-tune '(past ,the-tune)))
   (let second-tune (done-to to-there the-tune))
   (let second-turn (a-turn-for 'four-of second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
@@ -109,9 +116,9 @@
   (let wide '(section 8 quiet ,(nearly 0.41) (over way) (held (loop (low way))) (keys (loop skank)) (lead (loop (free theme)))))
   (let wide-and-down '(section 8 quiet ,(nearly 0.4) (over way) (held (loop (low way))) (keys (loop skank)) (lead (loop (free theme))) (out ,(pick 2 4) held keys)))
   (let rested '(section 4 still ,(nearly 0.29) (over way) (held (loop way))))
-  (let turning '(l (rewrite skank turned-round) (rewrite sway retrograde)))
+  (let turning '(l (rewrite skank turned-round) (rewrite patter retrograde)))
   (let first-air '(l (rewrite beats (in-bar 4 (snared ,(pick "--------X-----o-" "--------X---o---" "----o---X-------")))) ,let-go-of (rewrite drop (hotter 0.02) (joined-by (held (loud -6 (loop (low way)))))) drop))
-  (let sung-air '(l ,let-go-of ,singing drop))
+  (let sung-air '(l ,let-go-of ,@singing drop))
   (let one-air '(l ,let-go-of (rewrite drop (left-by keys)) drop))
   (let plan (pick
     '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,calm up ,@turning ,@sung-air ,@one-air ,@further ,wide up)
@@ -129,8 +136,9 @@
     (phrase way ,first-chords)
     (phrase theme ,the-tune)
     (phrase riff ,(eval '(standing-on ,first-chords (quote ,(a-riff))) here))
+    (phrase sway ,the-sway)
     (phrase airs ,(some-airs))
-    (phrase sway ,(pick '(tune (- 1) (1 1/2) (1 1/2) (1 1) (1 1)) '(tune (- 1) (1 3/4) (1 3/4) (1 1/2) (1 1)) '(tune (- 1) (1 1) (1 1/2) (1 1/2) (1 1)) '(tune (- 1) (1 1/2) (1 1) (1 1/2) (1 1)) '(tune (- 1/2) (1 1/2) (1 1) (1 1/2) (1 1/2) (1 1))))
+    (phrase patter ,(pick '(tune (- 1) (1 1/2) (1 1/2) (1 1) (1 1)) '(tune (- 1) (1 3/4) (1 3/4) (1 1/2) (1 1)) '(tune (- 1) (1 1) (1 1/2) (1 1/2) (1 1)) '(tune (- 1) (1 1/2) (1 1) (1 1/2) (1 1)) '(tune (- 1/2) (1 1/2) (1 1) (1 1/2) (1 1/2) (1 1))))
     (phrase reply ,(pick '(tune (- 1) (1 3/2) (1 1/2) (- 1)) '(tune (- 2) (1 1) (1 1)) '(tune (- 1) (1 1) (- 1/2) (1 3/2)) '(tune (- 2) (1 1/2) (1 3/2))))
     (phrase skank (pulse ,(pick "----x-----------|------------x---" "------x---------|----x-----------" "----x-----------|------x---------" "------------x---|----x-----------" "------x---------|------------x---" "----x-----------|--------------x-") way))
     (phrase beat
@@ -145,7 +153,7 @@
         (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge)))
     (phrase drop
       (section 8 full ,(nearly 0.77) (over way)
-        (drums (loop beats)) (sub (loop (low (low (low (free riff)))))) (wub (loop (swell-of riff sway))) (growl (loop (answer-from-afar riff reply))) (keys (loop skank))))
+        (drums (loop beats)) (sub (loop (low (low (low (free riff)))))) (wub (loop (wobbled sway (swell-of riff patter)))) (growl (loop (wobbled-as slower sway (answer-from-afar riff reply)))) (keys (loop skank))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,(between 134 139))
@@ -166,11 +174,13 @@
         (wind noise (level ,(between -8 -5)) (room ,(between -12 -6))))
       ,@(built plan)
       (rewrite riff as-written airs (standing-on way))
+      (rewrite sway as-written faster)
       (rewrite drop (hotter 0.03) (left-by lead) (joined-by (held (loud -4 (loop (low way))))))
       drop
       (rewrite riff as-written)
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
+      (rewrite sway as-written)
       (rewrite drop the-finale (joined-by (keys (loop skank))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))

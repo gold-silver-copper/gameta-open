@@ -109,7 +109,7 @@
         '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.43) (over way) (held (loop (low way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.71) (over way) (drums (loop beat)) (lead (loop (free theme))))
-        '(section 4 open ,(nearly 0.68) (over way) (growl (loop (low (low (free riff))))) (lead (loop (free theme))))))
+        '(section 4 open ,(nearly 0.68) (over way) (growl (loop (wobbled sway (low (low (free riff)))))) (lead (loop (free theme))))))
 ; One that falls into the drop as it is: the tune is alone at its end.
 (op a-falling-in () here
   (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))))
@@ -124,10 +124,16 @@
     '(l (section 8 close ,(nearly 0.7) (over way)
           (drums (seq (take 7 (loop beat)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 3 way)))))))
-          (growl (take 7 (loop (low (low (free riff))))))
-          (wub (seq (take 7 (loop (echo-of riff))) (low (low (free (tune (1 4 hard)))))))))))
+          (growl (take 7 (loop (wobbled sway (low (low (free riff)))))))
+          (wub (seq (take 7 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (low (low (free (tune (1 4 hard)))))))))))
+
+; ---- The wobble: two bars of it ----
+(op a-sway () here '(rates ,@(pick '(l 4 4 2 4) '(l 4 2 4 6) '(l 2 4 4 3) '(l 4 6 4 2) '(l 4 4 6 2) '(l 3 3 4 4))
+                          ,@(pick '(l 4 4 2 1) '(l 2 4 6 4) '(l 4 3 3 4) '(l 6 4 2 4) '(l 1 4 4 6) '(l 4 2 2 4))))
 
 (op whole-song () here
+  (let the-sway (a-sway))
+  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
   (let bpm (between 150 156))
   (let the-tune (a-theme))
   (let turn (between 1 6))
@@ -152,8 +158,8 @@
   (let hit-drop '(l ,@hit-it (rewrite drop (joined-by (held (loud -8 (loop (low way)))))) drop))
   (let crushed-drop '(l ,crush-it (rewrite drop (joined-by (held (loud -8 (loop (low way)))))) drop))
   (let first-hit '(l ,@hit-it ,recutting (rewrite drop (hotter 0.02) (joined-by (tape (loop (seq (rest 6) (skip 1/2 cuts) (rest 8)))))) drop))
-  (let sung-hit '(l ,@hit-it ,singing drop))
-  (let sung-crush '(l ,crush-it ,singing drop))
+  (let sung-hit '(l ,@hit-it (rewrite sway ,moved-sway) ,singing drop))
+  (let sung-crush '(l ,crush-it (rewrite sway ,moved-sway) ,singing drop))
   (let plan (pick
     '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,lone up ,@sung-crush (rewrite riff (in-bar 1 (burst 4))) (rewrite drop (joined-by (held (loud -8 (loop (low way)))))) drop ,@further ,wide up)
     '(l ,(an-opening) up drop ,@elsewhere ,lone up ,@first-hit ,@hit-drop ,@further ,wide up ,@sung-crush ,short up)
@@ -161,10 +167,10 @@
     '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,wide up ,@sung-hit ,@further ,lone up ,@crushed-drop)
     ; (In cold; and the crush gives out into the calm.)
     '(l ,(a-falling-in) drop ,@first-hit ,@crushed-drop ,@elsewhere ,wide up
-        (rewrite riff as-written (in-bar 1 (burst 2)) (in-bar 3 (swapped 2 4)) (re-rooted way)) ,singing drop ,@further ,lone up)
+        (rewrite riff as-written (in-bar 1 (burst 2)) (in-bar 3 (swapped 2 4)) (re-rooted way)) (rewrite sway ,moved-sway) ,singing drop ,@further ,lone up)
     '(l ,(a-falling-in) drop ,@elsewhere ,lone ,@first-hit ,@hit-drop ,@further ,wide-and-down ,@sung-crush ,short up)
     '(l ,(an-opening) up drop ,@elsewhere ,short up ,@first-hit ,@crushed-drop ,@further ,wide-and-down
-        (rewrite riff as-written (in-bar 3 (burst 2)) (in-bar 1 (swapped 3 4)) (re-rooted way)) ,singing drop ,lone up)))
+        (rewrite riff as-written (in-bar 3 (burst 2)) (in-bar 1 (swapped 3 4)) (re-rooted way)) (rewrite sway ,moved-sway) ,singing drop ,lone up)))
   '(page
     ; tearout: one bar of stabs, and all of them are on it
     (use "forms")
@@ -173,6 +179,7 @@
     (phrase way ,first-chords)
     (phrase theme ,the-tune)
     (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-riff))) here))
+    (phrase sway ,the-sway)
     (phrase blows ,(some-blows))
     (phrase low-line (pulse (strokes-of (both-of riff)) (roots (low (low (low way))))))
     (phrase beat
@@ -193,7 +200,7 @@
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
         (drums (par (loop beats) crash-in)) (sub (loop low-line))
-        (growl (loop (low (low (free riff))))) (wub (loop (echo-of riff)))))
+        (growl (loop (wobbled sway (low (low (free riff)))))) (wub (loop (wobbled-as (then turned-round faster) sway (echo-of riff))))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -215,12 +222,14 @@
         (wind noise (level ,(between -6 -4)) (room ,(between -14 -8))))
       ,@(built plan)
       (rewrite riff as-written blows (re-rooted way) (by-halves way))
+      (rewrite sway as-written faster)
       (rewrite cuts (flipped 4))
       (rewrite drop (hotter 0.03) (left-by lead) (joined-by (keys (loop (pulse "X-----X---------" way)))))
       drop
       (rewrite riff as-written)
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
+      (rewrite sway as-written)
       (rewrite drop the-finale (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
