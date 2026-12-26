@@ -91,7 +91,11 @@ fn it_slides(p: &Piece) -> Wrong {
         let there = arrives(s);
         let rests = seconds(p, s.to - s.from) - there;
         // (A hymn's last word is as long as it is sung.)
-        let least = if p.page.contains("last-word-falls") { 0.5 } else { 0.8 };
+        let least = if p.page.contains("last-word-falls") {
+            0.5
+        } else {
+            0.8
+        };
         if rests < least {
             return Some(format!("bar {bar:.2}: a slide rests {rests:.2} s"));
         }
