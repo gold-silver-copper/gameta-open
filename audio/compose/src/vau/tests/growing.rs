@@ -415,11 +415,12 @@ fn a_page_put_another_way_changes_only_there() {
 
 // A second reading of the same page. No rewriting the page as text: a
 // repeated section, even a rewritten section, must still have all its turns.
-fn reading(p: &Piece, omit: Option<usize>) -> R<play::Song> {
-    read_through(p, omit, None)
-}
-
-fn read_through(p: &Piece, omit: Option<usize>, scenes: Option<&[Node]>) -> R<play::Song> {
+fn read_through(
+    p: &Piece,
+    page: &[Node],
+    omit: Option<usize>,
+    scenes: Option<&[Node]>,
+) -> R<play::Song> {
     let mut ev = Eval::new(Box::new(shelf));
     ev.page = "page".into();
     let words = Here {
@@ -455,16 +456,19 @@ fn read_through(p: &Piece, omit: Option<usize>, scenes: Option<&[Node]>) -> R<pl
         names: Names::under(&words.names),
         ..words
     };
-    for mut n in read("page", &p.page)? {
+    for n in page {
         if n.head() == Some("song")
             && let Some(lines) = scenes
         {
-            n.form = Form::List(lines.to_vec().into());
+            let mut prefix = n.clone();
+            prefix.form = Form::List(lines.to_vec().into());
+            if omit.is_some() {
+                mark(&mut prefix);
+            }
+            ev.eval(&prefix, &here)?;
+        } else {
+            ev.eval(n, &here)?;
         }
-        if omit.is_some() {
-            mark(&mut n);
-        }
-        ev.eval(&n, &here)?;
     }
     Ok(std::mem::take(&mut ev.song))
 }
@@ -578,25 +582,56 @@ fn compare_scenes(mut a: play::Song, mut b: play::Song, count: usize) -> Option<
     Some(play::score(&a).ok()?.0.parts() != play::score(&b).ok()?.0.parts())
 }
 
+// Several omissions can need the same original prefix. Keep its reading
+// per song, distinguishing the ordinary and extended until below.
+#[derive(Default)]
+struct Originals {
+    prefixes: BTreeMap<(usize, bool), play::Song>,
+    whole: std::cell::OnceCell<play::Song>,
+}
+
+impl Originals {
+    fn prefix(
+        &mut self,
+        p: &Piece,
+        page: &[Node],
+        lines: &[Node],
+        extended: bool,
+    ) -> R<play::Song> {
+        let entry = self.prefixes.entry((lines.len(), extended));
+        Ok(match entry {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => {
+                e.insert(read_through(p, page, None, Some(lines))?)
+            }
+        }
+        .clone())
+    }
+}
+
 // Closing a shortened ritornello with its seventh and eighth bars can
 // fail before we get a score. Stop both readings after the last scene
 // both can play, never before the edit we mean to hear.
-fn through_last_scene(p: &Piece, k: usize) -> Option<bool> {
-    let page = read("page", &p.page).ok()?;
+fn through_last_scene(
+    p: &Piece,
+    page: &[Node],
+    k: usize,
+    original: &mut Originals,
+) -> Option<bool> {
     let song = page.iter().find(|n| n.head() == Some("song"))?.list()?;
     for end in (2..song.len()).rev() {
         let scene = &song[end - 1];
         if scene.word().is_none() && !matches!(scene.head(), Some("section" | "until")) {
             continue;
         }
-        let Ok(written) = read_through(p, None, Some(&song[..end])) else {
+        let Ok(written) = original.prefix(p, page, &song[..end], false) else {
             continue;
         };
         if written.versions.len() <= k || written.music.len.0.to_f64() <= p.versions[k].from {
             break;
         }
         let count = scene_ends(&written).len();
-        if let Ok(other) = read_through(p, Some(k), Some(&song[..end]))
+        if let Ok(other) = read_through(p, page, Some(k), Some(&song[..end]))
             && left_out(p, k, &other)
             && scene_ends(&other).len() == count
             && let Some(changed) = compare_scenes(written, other, count)
@@ -616,8 +651,8 @@ fn through_last_scene(p: &Piece, k: usize) -> Option<bool> {
             let longer = n.plus(Q::bars(8)).ok()?;
             args[1].form = Form::Num(longer, longer.floor().to_string().into());
             lines[end - 1].form = Form::List(args.into());
-            let a = read_through(p, None, Some(&lines)).ok()?;
-            let b = read_through(p, Some(k), Some(&lines)).ok()?;
+            let a = original.prefix(p, page, &lines, true).ok()?;
+            let b = read_through(p, page, Some(k), Some(&lines)).ok()?;
             if left_out(p, k, &b)
                 && let Some(changed) = compare_scenes(a, b, count)
             {
@@ -631,7 +666,7 @@ fn through_last_scene(p: &Piece, k: usize) -> Option<bool> {
 // Only for interdependent baroque lines with no playable alternative.
 // Compare the first sounding of the new version with the last of the old
 // one. A light alone, or a change in another player's part, is not enough.
-fn heard_by_sight(p: &Piece, k: usize) -> bool {
+fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
     let v = &p.versions[k];
     let old = p.versions[..k].iter().rposition(|u| u.phrase == v.phrase);
     let lights = |version: Option<usize>| {
@@ -657,9 +692,9 @@ fn heard_by_sight(p: &Piece, k: usize) -> bool {
     };
     let ticks = |x: f64| (x * 960.).round() as i64;
     if matches!(v.phrase.as_str(), "ground" | "way") {
-        let Ok(s) = song("page", &p.page, shelf) else {
-            return false;
-        };
+        let s = original
+            .whole
+            .get_or_init(|| song("page", &p.page, shelf).unwrap());
         let chords = |l: &super::super::Lit| {
             s.music
                 .events
@@ -700,6 +735,12 @@ fn heard_by_sight(p: &Piece, k: usize) -> bool {
 }
 
 fn every_edit_is_heard(p: &Piece) -> Wrong {
+    // The score in p is our reference for every omission. Parse and mark
+    // the page once; only the evaluator's changing names need a fresh start.
+    let page = read("page", &p.page).unwrap();
+    let mut marked = page.clone();
+    marked.iter_mut().for_each(mark);
+    let mut original = Originals::default();
     let mut faults = Vec::new();
     for (k, v) in p.versions.iter().enumerate() {
         // In the fugue the subject and counter bring their ground with
@@ -720,7 +761,7 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
                 faults.push(format!("{}: {reason}", at()));
                 return;
             }
-            let heard = match through_last_scene(p, k) {
+            let heard = match through_last_scene(p, &page, k, &mut original) {
                 Some(changed) => {
                     eprintln!(
                         "{} {k} through last scene: {} {changed}",
@@ -729,7 +770,7 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
                     changed
                 }
                 None => {
-                    let changed = heard_by_sight(p, k);
+                    let changed = heard_by_sight(p, k, &original);
                     eprintln!("{} {k} judged by sight: {} {changed}", p.number, v.phrase);
                     changed
                 }
@@ -738,7 +779,7 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
                 faults.push(format!("{} is not heard ({reason})", at()));
             }
         };
-        let mut other = match reading(p, Some(k)) {
+        let mut other = match read_through(p, &marked, Some(k), None) {
             Ok(s) if p.genre == "baroque" && !left_out(p, k, &s) => {
                 fallback("omission missed");
                 continue;
@@ -806,7 +847,7 @@ fn free_tune(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 fn contour(p: &Piece, who: &str) -> Wrong {
-    let raw = reading(p, None).unwrap();
+    let raw = read_through(p, &read("page", &p.page).unwrap(), None, None).unwrap();
     let bars = |beats: &[Beat]| {
         let mut out = BTreeMap::<i64, Vec<i32>>::new();
         for b in beats {
@@ -1451,12 +1492,18 @@ fn neither_a_shorter_reading_nor_a_light_excuses_a_silent_edit() {
         (section 4 close (lead (loop (free theme)))))"#;
     let piece =
         |edit: &str| piece_of("baroque", 0, page.replace("turned-round) verse\n", edit)).unwrap();
-    let changed = piece("turned-round) verse\n");
-    assert_eq!(through_last_scene(&changed, 1), Some(true));
-    assert!(heard_by_sight(&changed, 1));
-    let still = piece("(then)) verse\n");
-    assert_eq!(through_last_scene(&still, 1), Some(false));
-    assert!(!heard_by_sight(&still, 1));
+    for (p, changed) in [
+        (piece("turned-round) verse\n"), true),
+        (piece("(then)) verse\n"), false),
+    ] {
+        let mut original = Originals::default();
+        let page = read("page", &p.page).unwrap();
+        assert_eq!(
+            through_last_scene(&p, &page, 1, &mut original),
+            Some(changed)
+        );
+        assert_eq!(heard_by_sight(&p, 1, &original), changed);
+    }
 }
 
 #[test]
@@ -1787,11 +1834,12 @@ fn repeating_a_chord_is_not_a_change() {
     assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
 }
 
-// A separate test per converted style: a refusal or a fault in one song
-// names every song it afflicts, without keeping the next style from running.
-fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
+// Deal the forty songs round eight tests so expensive omissions can run
+// on different nextest workers and shards. Each song is still asked every law.
+fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
+    let start = std::time::Instant::now();
     let mut wrong = Vec::new();
-    for n in 93040..93080 {
+    for n in (93040..93080).skip(hand).step_by(8) {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
@@ -1835,12 +1883,27 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             wrong.push(format!("{n}: {w}"));
         }
     }
+    eprintln!(
+        "{genre} {style} hand {}: {:.3}s",
+        hand + 1,
+        start.elapsed().as_secs_f64()
+    );
     assert!(wrong.is_empty(), "{genre} {style}:\n{}", wrong.join("\n"));
 }
 
 macro_rules! converted {
     ($($name:ident: ($genre:literal,$style:literal,$phrase:literal,$player:literal),)*) => {
-        $(#[test] fn $name() { growing($genre,$style,$phrase,$player); })*
+        $(mod $name {
+            fn hand(i: usize) { super::growing($genre, $style, $phrase, $player, i); }
+            #[test] fn first() { hand(0); }
+            #[test] fn second() { hand(1); }
+            #[test] fn third() { hand(2); }
+            #[test] fn fourth() { hand(3); }
+            #[test] fn fifth() { hand(4); }
+            #[test] fn sixth() { hand(5); }
+            #[test] fn seventh() { hand(6); }
+            #[test] fn eighth() { hand(7); }
+        })*
     };
 }
 
