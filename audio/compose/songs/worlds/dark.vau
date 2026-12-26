@@ -74,16 +74,18 @@
 (op dark-gathering (long) here
   '(s (rewrite scene as-written (so ,long quiet ,(dark-hot 0.55)) (given (toll (loop tolling)) (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing ,(dark-slips long))) scene))
 ; The rave: the break under the two of them, cut twice, on the gabber kick or
-; under the bell.
+; under the bell; and the voice over it, in a long one when it is half gone.
 (op dark-rave (hot long gabber one other odd) here
-  '(s (rewrite rave as-written (so ,long full ,(dark-hot hot)) ,@(if gabber '(e) '(e (but kick) (given (toll (loop tolling)))))
+  '(s (rewrite rave as-written (so ,long full ,(dark-hot hot)) ,@(if gabber '(e) '(e (but kick)))
+        (given ,(if (< long 16) '(lead (loop (low (free theme)))) '(lead (enters 9 (loop (low (free theme)))))) ,@(if gabber '(l) '(l (toll (loop tolling)))))
         (doing ,(dark-slips long)
           (at ,(if odd 2 5) (rewrite break ,@(if odd '(e) '(e along)) (cut-half ,(if odd 2 1) ,one))) (at ,(if odd 6 7) (rewrite break (cut-half ,(if odd 4 3) ,other)))
           ,@(if (< long 16) '(e) '(e (at 11 (rewrite deep ,(if odd '(struck-like beat) 'fuller)))))))
       rave))
 ; The drums gone from under them: the voice, and the pattern bare.
-(op dark-hollow (long turn turned) here
-  '(s (rewrite theme (back-to motif) ,turned) ,(dark-chords turn)
+; (Its bones on the chords it had; or it goes somewhere, if there is time.)
+(op dark-hollow (long turn bones) here
+  '(s ,@(if bones '(e (rewrite theme bare)) '(e (rewrite theme (back-to motif) ,(dark-turned)) ,(dark-chords turn)))
       (rewrite scene as-written (so ,long still ,(dark-hot 0.36)) (given (toll (loop tolling)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
 ; Breath: one bow and the bell, and the brass holds the changes.
 (op dark-vigil (long) here
@@ -126,7 +128,7 @@
 ; Ways through: how many bars there are between the opening and the finale if
 ; both breaths are short, and what comes after what. The voice says its tune as
 ; it is, is away twice, and comes home.
-(op dark-ways () here '(bars 56 60 60 56 60 52 52 60))
+(op dark-ways () here '(bars 56 60 60 56 60 52 52 60 68 56 52 52))
 (op dark-way (k gathers one two three bridging climbing-up breath-one breath-two) here
   (nth '(ways
     (s ,@gathers ,@(one 16) ,@breath-one ,@(two 16) ,@bridging ,@breath-two)
@@ -136,10 +138,14 @@
     (s ,@gathers ,@breath-one ,@(one 16) ,@bridging ,@climbing-up ,@(two 16) ,@breath-two)
     (s ,@gathers ,@climbing-up ,@(one 8) ,@bridging ,@breath-one ,@(two 16) ,@breath-two)
     (s ,@gathers ,@(one 16) ,@breath-one ,@bridging ,@climbing-up ,@(two 8) ,@breath-two)
-    (s ,@gathers ,@(one 8) ,@bridging ,@(two 16) ,@breath-one ,@climbing-up ,@(three 8) ,@breath-two)) k))
+    (s ,@gathers ,@(one 8) ,@bridging ,@(two 16) ,@breath-one ,@climbing-up ,@(three 8) ,@breath-two)
+    (s ,@gathers ,@(one 16) ,@breath-one ,@(two 8) ,@bridging ,@climbing-up ,@(three 16) ,@breath-two)
+    (s ,@gathers ,@climbing-up ,@(one 8) ,@breath-one ,@bridging ,@climbing-up ,@(two 16) ,@breath-two)
+    (s ,@gathers ,@breath-one ,@(one 8) ,@bridging ,@(two 16) ,@breath-two ,@climbing-up)
+    (s ,@gathers ,@climbing-up ,@(one 16) ,@bridging ,@breath-one ,@(two 8) ,@breath-two)) k))
 ; Four bars or eight: eight if the song would be too short, four if too long.
 (op dark-long (bars bar-secs) here
-  (if (< 150 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 114) 8 (pick 4 8))))
+  (if (< 150 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 110) 8 (pick 4 8))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let the-tune (dark-tune))
@@ -153,7 +159,7 @@
   ; How long: the opening, the way, the finale and the close; and then what there
   ; is time for.
   (let bar-secs (/ 240 bpm))
-  (let k (pick 1 2 3 4 5 6 7 8))
+  (let k (pick 1 2 3 4 5 6 7 8 9 10 11 12))
   (let least (+ 28 (eval (nth (dark-ways) k) here)))
   (let last-long (if (< (* bar-secs least) 104) 16 (pick 8 16)))
   (let so-far (+ least (- last-long 8)))
@@ -162,7 +168,7 @@
   (let next-breath (dark-long (+ so-far (- opens 4) (- first-breath 4)) bar-secs))
   ; Two breaths a song: the pattern bare under the voice, and one bow with the
   ; bell; whichever is first.
-  (let hollow (vau (long) there (dark-hollow long turn (pick 'bare (dark-turned)))))
+  (let hollow (vau (long) there (dark-hollow long turn (if (< long 8) 1 (pick 0 1)))))
   (let hollow-first (pick 0 1))
   (let breath-one (if hollow-first (hollow first-breath) (dark-vigil first-breath)))
   (let breath-two (if hollow-first (dark-vigil next-breath) (hollow next-breath)))
