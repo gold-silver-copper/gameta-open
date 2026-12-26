@@ -60,7 +60,7 @@
 ; One bar of it, on one root, is slid into: from the bar before as that ends;
 ; or from an octave over it, down; or up an octave. Where it was before, it is
 ; struck again: a line has one slide.
-(op slid (which m) here (bar-slid '(^1 4 joined) which 0 m))
+(op slid-into (which m) here (bar-slid '(^1 4 joined) which 0 m))
 (op slid-down (which m) here (bar-slid '(^1 4 joined) which 1 m))
 (op slid-up (which m) here (bar-slid '(^8 4 joined) which 0 m))
 (op bar-slid (note which from-over m) here
