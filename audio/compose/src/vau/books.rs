@@ -87,11 +87,7 @@ pub(super) const STYLES: &[(&str, &str, &str)] = &[
 
 /// Kinds a book can write by name ([`write_as`]) and never draws, as above; a
 /// world of breakcore's is ("breakcore", NAME, text).
-pub(super) const HELD: &[(&str, &str, &str)] = &[(
-    "thall",
-    "riven",
-    include_str!("../../songs/styles/thall-riven.vau"),
-)];
+pub(super) const HELD: &[(&str, &str, &str)] = &[];
 
 /// What is held under the name a book asks for it by.
 fn held(name: &str) -> Option<&'static str> {
@@ -170,7 +166,6 @@ pub fn shelf(name: &str) -> Option<String> {
         "craft" => include_str!("../../songs/craft.vau"),
         "living" => include_str!("../../songs/living.vau"),
         "living-engines" => include_str!("../../songs/living-engines.vau"),
-        "breaking" => include_str!("../../songs/breaking.vau"),
         "rewriting" => include_str!("../../songs/rewriting.vau"),
         "forms" => include_str!("../../songs/forms.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
