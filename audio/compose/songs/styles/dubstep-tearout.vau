@@ -119,8 +119,8 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (a-last-blow (growl (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
+    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
+          (closing-blow (growl (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.28) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.25) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
@@ -185,8 +185,10 @@
     '(l ,(a-falling-in) drop ,@first-hit ,@elsewhere ,short up ,@sung-hit ,@further ,wide-and-down ,@crushed-drop ,@halves)
     '(l ,(a-falling-in) drop ,@elsewhere ,wide-and-down ,@first-hit ,@sung-crush ,@halves ,@further ,@to-the-last)
     '(l ,(an-opening) up drop ,@elsewhere ,short up ,@first-hit ,@struck-anew ,@further ,wide-and-down ,@crushed-drop ,@halves)))
-  ; (A breath, where there would be three drops on end. Its chords, and the tune in them.)
-  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) (out 2 held)))
+  ; (A breath, where there would be three drops on end. The tune over its
+  ; chords, the tape snaps at it twice, and all of them stop.)
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme))))
+    (tape (seq (rest 6) (skip 1/2 cuts) (rest 4) (skip 1/2 cuts) (rest 2))) (breath 2)))
   '(page
     ; tearout: one bar of stabs, and all of them are on it
     (use "forms")

@@ -10,10 +10,10 @@
 ; ---- What its pages say, of one chord ----
 (op richer (c) here (if (= (count c) 1) '(,(called c) ,(nth c 1) seven) (thinned c)))
 ; (One that has its seventh already gives it up in its second half.)
-(op thinned (c) here '(several (,(called c) ,(/ (chord-long c) 2) seven) (,(called c) ,(/ (chord-long c) 2))))
-(op shared (c) here (if (= (count c) 1) '(several (,(called c) ,(/ (chord-long c) 2)) (,(third-below c) ,(/ (chord-long c) 2) seven)) (thinned c)))
+(op thinned (c) here '(several (,(called c) ,(/ (colour-long c) 2) seven) (,(called c) ,(/ (colour-long c) 2))))
+(op shared (c) here (if (= (count c) 1) '(several (,(called c) ,(/ (colour-long c) 2)) (,(third-below c) ,(/ (colour-long c) 2) seven)) (thinned c)))
 (op stood-lower (c) here (if (= (count c) 1) '(,(third-below c) ,(nth c 1) seven) (thinned c)))
-(op chord-long (c) here (eval (nth c 1) here))
+(op colour-long (c) here (eval (nth c 1) here))
 (op third-below (c) here
   (let stands-at (eval (called c) here))
   (if (< stands-at 3) (+ stands-at 5) (- stands-at 2)))
@@ -22,18 +22,18 @@
 (op at-chord (which 'how m) here
   (let m (source m here))
   (item-by-item (vau (c k all) there (if (= (starts-at m k) (- which 1)) (eval (handed how '(quote ,c)) here) c)) m))
-(op starts-at (m k) here (if (= k 1) 0 (+ (chord-long (nth m (- k 1))) (starts-at m (- k 1)))))
+(op starts-at (m k) here (if (= k 1) 0 (+ (colour-long (nth m (- k 1))) (starts-at m (- k 1)))))
 ; Everybody on the one chord they come home to.
 (op gathered (m) here '(chords (1 1 seven) (1 1 seven) (1 1 seven) (1 1 seven)))
-(op by-the-bar (m) here '(chords ,@(each b 4 (chord-over m 1 0 (- b 1)))))
-(op chord-over (m k from at-bar) here
-  (if (< at-bar (+ from (chord-long (nth m k)))) '(,(called (nth m k)) 1)
-    (chord-over m (+ k 1) (+ from (chord-long (nth m k))) at-bar)))
+(op by-the-bar (m) here '(chords ,@(each b 4 (colour-over m 1 0 (- b 1)))))
+(op colour-over (m k from at-bar) here
+  (if (< at-bar (+ from (colour-long (nth m k)))) '(,(called (nth m k)) 1)
+    (colour-over m (+ k 1) (+ from (colour-long (nth m k))) at-bar)))
 ; A line above a root, on each of those; and a word in its holes.
 (op leaping (line) here (eval '(re-rooted ,(by-the-bar (source 'way here)) (quote ,line)) here))
 (op leaps-of ('line) here (step '(low (low (free ,(leaping (source line here))))) here))
 (op replies-of ('line 'word) here
-  (step '(low (low (free ,(answering (leaping (source line here)) (source word here))))) here))
+  (step '(low (low (free ,(answering-with (leaping (source line here)) (source word here))))) here))
 
 (op a-key () here
   '(key ,(pick 'd 'eb 'e 'f 'f# 'g) ,(pick 'major 'lydian 'major 'dorian)))
@@ -89,8 +89,8 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (a-last-blow (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
+    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
+          (closing-blow (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.29) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4)))))))
@@ -107,8 +107,10 @@
 (op whole-song () here
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
+  ; (Said back to front, if that is any other wobble.)
+  (let said-back (one-that-moves '(l last-first turned-round) 1 the-sway '(past ,the-sway)))
   ; (What becomes of the wobble: in the middle of the song, and before the end.)
-  (let sways (pick '(l ,moved-sway faster) '(l faster ,moved-sway) '(l last-first faster) '(l faster slower)))
+  (let sways (pick '(l ,moved-sway faster) '(l faster ,moved-sway) '(l ,said-back faster) '(l faster slower)))
   (let the-tune (a-theme))
   (let turn (between 1 6))
   (let first-chords (eval '(four-of ,the-tune ,turn 0) here))

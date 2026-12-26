@@ -131,12 +131,7 @@ impl Heard {
         who.retain(|w| self.chair(w) != Some(Kind::Bass));
         (who.into_iter())
             .map(|w| (w.to_owned(), self.line(s, w, 4.0)))
-            .filter(|(_, l)| {
-                let mut pitches: Vec<i32> = l.iter().map(|n| n.1).collect();
-                pitches.sort_unstable();
-                pitches.dedup();
-                l.len() >= 5 && pitches.len() >= 3
-            })
+            .filter(|(_, l)| is_a_tune(l))
             .collect()
     }
 
@@ -160,15 +155,29 @@ impl Heard {
     }
 }
 
-/// How much of a tune (0 to 1) another line says, at the same times and in
-/// whatever octave.
-fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
+/// Whether a line has notes enough to be known by.
+fn is_a_tune(l: &[(i64, i32)]) -> bool {
+    l.len() >= 5 && different(l.iter().map(|n| n.1)) >= 3
+}
+
+/// How many notes of a tune another line has, at the same times and in whatever
+/// octave.
+fn in_both(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
     let same = |a: &(i64, i32)| {
         line.iter()
             .any(|b| (a.0 - b.0).abs() <= 1 && (a.1 - b.1) % 12 == 0)
     };
-    let n = tune.iter().filter(|a| same(a)).count();
-    n as f64 / tune.len().max(line.len()).max(1) as f64
+    tune.iter().filter(|a| same(a)).count() as f64
+}
+
+/// How much of a tune (0 to 1) another line says, and nothing else.
+fn likeness(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
+    in_both(tune, line) / tune.len().max(line.len()).max(1) as f64
+}
+
+/// How much of it, whatever else the line goes on to say.
+fn told(tune: &[(i64, i32)], line: &[(i64, i32)]) -> f64 {
+    in_both(tune, line) / tune.len().max(1) as f64
 }
 
 /// Of these lines, the one most of the others are like, the first of them.
@@ -283,6 +292,8 @@ impl Heard {
 
     /// Whether it goes anywhere but home, in its chords, its tune or whatever
     /// it says most (which may be a riff), and whether it is home again after.
+    /// (A guard against a page that forgets to come home, and no measure of how
+    /// well one does: every page that brings its tune and its chords back passes.)
     pub fn goes(&self) -> (bool, bool) {
         let home = self.home();
         let chords = self.scenes.iter().map(|s| {
@@ -305,7 +316,79 @@ impl Heard {
         for line in [tune_of(self), commonest(&lines.concat())] {
             all.extend(line.map(|(_, t)| of(sung(&t))));
         }
-        (all.iter().any(|x| x.0), all.iter().any(|x| x.1))
+        let home =
+            all.iter().any(|x| x.1) || self.ends_on_a_cadence(&lines) || self.closes_at_home();
+        (all.iter().any(|x| x.0), home)
+    }
+
+    /// What everybody plays in a scene's first four bars, the bass as well.
+    fn anyone(&self, s: &Scene) -> Vec<Tune> {
+        let all = self.song.players.iter();
+        all.map(|p| self.line(s, &p.name, 4.0)).collect()
+    }
+
+    /// Whether it ends in a `close` on the home chord, straight after a scene
+    /// that was home with the tune in it, whoever had it: such a close is a
+    /// cadence, and goes nowhere.
+    fn closes_at_home(&self) -> bool {
+        let [.., before, end] = &self.scenes[..] else {
+            return false;
+        };
+        let last_bar = end.from + (end.bars - 0.99) * self.keep();
+        end.role == "close" && self.chord_at(last_bar) == 1 && self.is_home(before)
+    }
+
+    fn is_home(&self, s: &Scene) -> bool {
+        let there = self.chords(s).iter().zip(&self.home()).all(|(a, b)| a == b);
+        let sung = |(_, tune): (String, Tune)| {
+            let all = self.anyone(s);
+            all.iter().any(|l| likeness(&tune, l) >= 0.5)
+        };
+        // (The chords most scenes stand on can be an episode's: the tune the song
+        // began with, all of it and at its own height, is home over any.)
+        let again = |tune: Tune| self.anyone(s).iter().any(|l| told(&tune, l) >= 0.8);
+        (there && tune_of(self).is_some_and(sung)) || self.opening().is_some_and(again)
+    }
+
+    /// The tune it begins with: the first that is sung, be it by the bass if
+    /// nobody else sings there.
+    fn opening(&self) -> Option<Tune> {
+        self.scenes.iter().find_map(|s| {
+            let sung = self.sung(s).into_iter().next().map(|(_, l)| l);
+            sung.or_else(|| {
+                let mut lows = self.lows().into_iter().map(|w| self.line(s, w, 4.0));
+                lows.find(|l| is_a_tune(l))
+            })
+        })
+    }
+
+    /// What the bass begins with where nobody else sings, if somebody sings it
+    /// after: a tune, then, and no riff.
+    fn begun_by_the_bass(&self) -> Option<Tune> {
+        let first = (self.scenes.iter()).find(|s| self.anyone(s).iter().any(|l| is_a_tune(l)))?;
+        let tune = self.opening().filter(|_| self.sung(first).is_empty())?;
+        let mut after = self.scenes.iter().flat_map(|s| self.sung(s));
+        after
+            .any(|(_, l)| in_any_key(&tune, &l) >= 0.8)
+            .then_some(tune)
+    }
+
+    /// Whether its last scene is home but for a last bar or more on the tonic,
+    /// which is how a song ends and not where it goes; and its tune (`lines`
+    /// are what is sung in each scene) has come back since it was away.
+    fn ends_on_a_cadence(&self, lines: &[Vec<(String, Tune)>]) -> bool {
+        let home = self.home();
+        let away = |c: &[i32]| c.iter().zip(&home).any(|(a, b)| a != b);
+        let chords: Vec<Vec<i32>> = self.scenes.iter().map(|s| self.chords(s)).collect();
+        let (Some((end, before)), Some((_, tune))) = (chords.split_last(), tune_of(self)) else {
+            return false;
+        };
+        let left = end.iter().rposition(|d| *d != 1).map_or(0, |k| k + 1);
+        let Some(last) = before.iter().rposition(|c| away(c)) else {
+            return false;
+        };
+        let said = |all: &Vec<(String, Tune)>| all.iter().any(|(_, l)| likeness(&tune, l) >= 0.5);
+        left < end.len() && !away(&end[..left]) && lines[last + 1..].iter().any(said)
     }
 }
 
@@ -443,20 +526,38 @@ fn moved_likeness(h: &Heard, tune: &Tune, line: &Tune) -> f64 {
     most as f64 / tune.len().max(line.len()).max(1) as f64
 }
 
+/// How much of a tune (0 to 1) a line says, in whatever key and whatever it goes
+/// on to say: half step for half step (the answer of a fugue is no line of the
+/// home key's).
+fn in_any_key(tune: &Tune, line: &Tune) -> f64 {
+    let from = |up: i32| {
+        let moved: Tune = tune.iter().map(|n| (n.0, n.1 + up)).collect();
+        told(&moved, line)
+    };
+    (0..12).map(from).fold(0.0, f64::max)
+}
+
 /// Of a song's big scenes, how many say its tune (half of it at least) as it
-/// was first said, how many from whatever step, and how many there are.
+/// was first said, how many from whatever step or in another key, be it the
+/// bass that has it, and how many there are.
 pub fn says_its_tune(h: &Heard) -> [usize; 3] {
+    let tune = (h.begun_by_the_bass()).or_else(|| tune_of(h).map(|(_, tune)| tune));
+    big_scenes_with(h, &tune.unwrap_or_default())
+}
+
+fn big_scenes_with(h: &Heard, tune: &Tune) -> [usize; 3] {
     let full: Vec<&Scene> = h.scenes.iter().filter(|s| s.role == "full").collect();
-    let Some((_, tune)) = tune_of(h) else {
-        return [0, 0, full.len()];
+    let sung =
+        |s: &Scene, like: &dyn Fn(&Tune) -> f64| h.sung(s).iter().any(|(_, l)| like(l) >= 0.5);
+    let as_first = |s: &&&Scene| sung(s, &|l| likeness(tune, l));
+    // (Twelve keys are twelve chances, and a riff of few notes has some of any
+    // tune's: there it is asked for nearly whole.)
+    let moved = |s: &&&Scene| {
+        sung(s, &|l| moved_likeness(h, tune, l))
+            || h.anyone(s).iter().any(|l| in_any_key(tune, l) >= 0.8)
     };
-    let says = |like: &dyn Fn(&Tune) -> f64| {
-        let said = |s: &&&Scene| h.sung(s).iter().any(|(_, l)| like(l) >= 0.5);
-        full.iter().filter(said).count()
-    };
-    let as_first = says(&|l| likeness(&tune, l));
-    let moved = says(&|l| moved_likeness(h, &tune, l));
-    [as_first, moved, full.len()]
+    let count = |says: &dyn Fn(&&&Scene) -> bool| full.iter().filter(|s| says(s)).count();
+    [count(&as_first), count(&moved), full.len()]
 }
 
 /// Of the big scenes, how many have the wall of guitars in them.
@@ -564,6 +665,40 @@ fn a_faulty_song_is_told_from_a_sound_one() {
         let said = says_its_tune(&small(&line, &tune.repeat(2)));
         assert_eq!(said, [0, says, 1], "{notes}");
     }
+    // In another key it is the tune, and so it is in the bass alone, or both; its
+    // rhythm is not, nor another song's tune, whoever has them.
+    let theme = "(5 1) (3 1) (4 1) (6 1) (8 2) (7 1) (5 1) (3 1) (4 1) (2 1) (1 1) (2 2) (1 2)";
+    let strange = "(1 2) (5 1) (6 1) (4 1/2) (3 1/2) (2 3) (7 1) (8 3) (6 1) (3 3)";
+    for (notes, says) in [(theme, 1), (other, 0), (strange, 0)] {
+        for (who, down) in [("lead", ""), ("bass", "(low (low ")] {
+            for key in ["", "(with (key a) ", "(with (key f#) "] {
+                let ends = ")".repeat(down.matches('(').count() + key.matches("(with").count());
+                let line = format!("({who} (loop {down}{key}(free (tune {notes})){ends}))");
+                let [_, said, of] = says_its_tune(&small(&line, &tune.repeat(2)));
+                assert_eq!([said, of], [says, 1], "{line}");
+            }
+        }
+    }
+    // Whoever has said all of it may go on; who says half of it has not said it.
+    let short: Tune = vec![(0, 63), (36, 58), (48, 65), (72, 67), (96, 62), (108, 70)];
+    let mut on: Tune = short.iter().map(|n| (n.0, n.1 - 17)).collect();
+    on.extend((10..30).map(|k| (12 * k, 40 + k as i32 % 7)));
+    assert!((in_any_key(&short, &on) - 1.0).abs() < 1e-9);
+    assert!(in_any_key(&short, &on[..3].to_vec()) < 0.8);
+    // A bass that begins alone has begun the tune if somebody sings it after,
+    // though more is made of its answer; and only a riff if nobody does.
+    let quiet = |line: &str| format!("(section 8 quiet 0.4 (over way) {line})");
+    let low = |line: &str| format!("(bass (loop (low (low {line}))))");
+    let answer = quiet("(lead (loop (with (key a) (free theme))))").repeat(2);
+    let begun = |line: &str, then: &str| {
+        let big = format!("(section 8 full 0.9 (over way) {})", low(line));
+        let page = small(&low(line), &(then.to_owned() + &big));
+        (page.begun_by_the_bass().is_some(), says_its_tune(&page))
+    };
+    let sung = quiet("(lead (loop (free theme)))").repeat(2);
+    assert_eq!(begun("(free theme)", &answer), (true, [0, 2, 2]));
+    let own = format!("(free (tune {strange}))");
+    assert_eq!(begun(&own, &sung), (false, [0, 0, 2]));
     // Nor is a riff that two guitars play together the tune, however often.
     let two = "(guitars (loop (free theme))) (twin (loop (free theme)))";
     let page = |line: &str| {
@@ -604,6 +739,64 @@ fn whether_a_song_goes_anywhere_is_heard() {
         let back = "(rewrite theme as-written) (over way) (lead (loop (free theme)))";
         let back = small(BAND, &(tune(home) + &tune(&away) + &tune(back)));
         assert_eq!(back.goes(), (true, true), "{away}");
+    }
+    // A last bar on the tonic is an end, if the tune is back as well.
+    let cadence = "(over (seq (take 7 (loop way)) (chords (1 1))))";
+    let there = tune(home) + &tune(&format!("{over} (lead (loop (free theme)))"));
+    let ended = small(
+        BAND,
+        &(there.clone() + &tune(&format!("{cadence} (lead (loop (free theme)))"))),
+    );
+    assert_eq!(ended.goes(), (true, true));
+    // One that wanders off and strikes the tonic in its last bar has gone; and
+    // so has one whose chords come home to another tune.
+    let strikes = "(over (chords (4 4) (2 3) (1 1))) (lead (loop (free theme)))";
+    assert_eq!(
+        small(BAND, &(tune(home) + &tune(strikes))).goes(),
+        (true, false)
+    );
+    let other = format!("(rewrite theme (moved 2) mirrored) {cadence} (lead (loop (free theme)))");
+    assert_eq!(small(BAND, &(there + &tune(&other))).goes(), (true, false));
+    // Nor is one home whose tune was sung only before it left, or while it was
+    // away, however well its chords end.
+    let nobody_sings = tune(&format!("{cadence} (drums (loop stomp)) (sub (loop riff))"));
+    let away_unsung = tune(&format!("{over} (drums (loop stomp)) (sub (loop riff))"));
+    for left in [
+        away_unsung,
+        tune(&format!("{over} (lead (loop (free theme)))")),
+    ] {
+        let long_ago = small(BAND, &(tune(home) + &left + &nobody_sings));
+        assert_eq!(long_ago.goes(), (true, false), "{left}");
+    }
+    // A close on the home chord right after a scene at home goes nowhere, be the
+    // tune in the bass; one that ends elsewhere does, and one after a scene in
+    // which nobody has the tune, or the bass its own line.
+    let there = tune(home) + &tune(&format!("{over} (lead (loop (free theme)))"));
+    let closes =
+        |chords: &str| format!("(section 4 close 0.3 (over (chords {chords})) (sub (loop riff)))");
+    let (cadence, wanders) = (closes("(4 1) (5 1) (1 2)"), closes("(1 1) (5 1) (2 2)"));
+    let low = "(over way) (bass (loop (low (low (free theme)))))";
+    let own = "(over way) (drums (loop stomp)) (bass (loop riff))";
+    for (before, end, is_home) in [
+        (home, &cadence, true),
+        (low, &cadence, true),
+        (home, &wanders, false),
+        (own, &cadence, false),
+    ] {
+        let song = small(BAND, &(there.clone() + &tune(before) + end));
+        assert_eq!(song.goes(), (true, is_home), "{before} {end}");
+    }
+    // Where most of a song stands on an episode's chords, its first tune brings
+    // it home on its own, though the bass alone began with it; not without it.
+    let episode = "(over (chords (4 4) (2 4))) (drums (loop stomp))";
+    for first in [
+        "(lead (loop (free theme)))",
+        "(bass (loop (low (low (free theme)))))",
+    ] {
+        for (before, is_home) in [(home, true), (own, false)] {
+            let song = small(first, &(tune(episode).repeat(3) + &tune(before) + &cadence));
+            assert_eq!(song.goes(), (true, is_home), "{first} {before}");
+        }
     }
     let ends = small(BAND, &tune(over));
     assert_eq!((places(&ends), ends_away(&ends)), ((2, false), true));

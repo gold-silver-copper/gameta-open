@@ -41,7 +41,11 @@
 ; and it never says a bar three times running; else another is looked for.
 (op a-haunted-hook (mode least left) here
   (let made (a-hook))
-  (if (+ (< left 1) (* (< (- least 1) (creeping made 1 mode here)) (= (thrice made 1 here) 0))) made (a-haunted-hook mode least (- left 1))))
+  (if (if (+ (< left 1) (* (< (- least 1) (creeping made 1 mode here)) (= (thrice made 1 here) 0))) (if (< left 1) 1 (- 1 (thin made here))) 0) made (a-haunted-hook mode least (- left 1))))
+; (And one that is not thin.)
+(op a-full-hook (left) here
+  (let made (a-hook))
+  (if (if (< left 1) 1 (- 1 (thin made here))) made (a-full-hook (- left 1))))
 (op thrice (sung k there) here
   (if (< 6 k) 0 (+ (* (alike sung k there) (alike sung (+ k 1) there)) (thrice sung (+ k 1) there))))
 (op alike (sung k there) here (is (words-of (written-out (nth sung k) there)) (words-of (written-out (nth sung (+ k 1)) there))))
@@ -90,11 +94,13 @@
 ; answered more fully.
 ; (A page that asks for the same chords each time has a name for the asking.)
 (op chords-by (turn mode mark) here (if (+ (is mark 'plain) (is mark 'seven)) '(chorded theme ,turn ,mode ,mark) mark))
+; (Held twice as long it is meant to stand still.)
+(op still-moving (hows) here (if (is (nth hows (count hows)) 'augmented) '(e) '(e (kept-moving drop))))
 (op it-becomes (hows turn mode mark) here
   (if (is mark 'seven)
     ; (Where its chords would be what they were, they are without their sevenths.)
-    '(l (rewrite theme ,@hows) (rewrite way (anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain))))
-    '(l (rewrite theme ,@hows) (rewrite way ,(chords-by turn mode mark)))))
+    '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way (anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain))))
+    '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way ,(chords-by turn mode mark)))))
 ; The same, and all of it a semitone down.
 (op it-sinks (hows turn mode mark) here
   '(l (rewrite theme ,@hows sunken) (rewrite way ,(chords-by turn mode mark) sunken)))

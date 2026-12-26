@@ -242,7 +242,7 @@ fn a_living_page_has_nothing_ready_in_advance() {
 
 /// Nobody is given what they cannot reach, however far the rule has carried
 /// it: no note is left out, and the tune is written where its player has it.
-fn every_part_is_in_reach(p: &Piece) -> Wrong {
+pub(super) fn every_part_is_in_reach(p: &Piece) -> Wrong {
     // (A test has a process of its own: nobody else writes here.)
     play::REACHED.lock().unwrap().clear();
     let (_, said) = score("page", &p.page, shelf).unwrap();
@@ -2009,6 +2009,33 @@ fn repeating_a_chord_is_not_a_change() {
     assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
 }
 
+/// Forty songs seldom draw the one bar that is too high. (A player is hired
+/// before the tune is written.)
+#[test]
+fn nobody_in_two_hundred_marches_and_crypts_is_out_of_reach() {
+    let mut wrong = Vec::new();
+    for style in ["procession", "crypt"] {
+        for n in 93040..93240 {
+            let p = styled("dungeon synth", style, n).unwrap();
+            wrong.extend(every_part_is_in_reach(&p).map(|w| format!("{style} {n}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The jingle is heard to its end before it changes, and comes home as it
+/// was: in more songs than the forty.
+#[test]
+fn the_jingle_comes_home_in_two_hundred_lolicores() {
+    let wrong: Vec<String> = (93040..93240)
+        .filter_map(|n| {
+            let p = styled("breakcore", "lolicore", n).unwrap();
+            journey(&p, "theme", "lead").map(|w| format!("{n}: {w}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 // Deal the forty songs round eight tests so expensive omissions can run
 // on different nextest workers and shards. Each song is still asked every law.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
@@ -2035,7 +2062,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
             match style {
-                "mashcore" | "dark" => journey(&p, "break", "drums|deck"),
+                "mashcore" => journey(&p, "break", "drums|deck"),
                 "neurofunk" => journey(&p, "theme", "lead"),
                 "metal" => journey(&p, "break", "drums"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
@@ -2086,7 +2113,6 @@ converted! {
     raggacore: ("breakcore", "raggacore", "theme", "lead"),
     neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     metal: ("breakcore", "metal", "theme", "lead"),
-    dark: ("breakcore", "dark", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),

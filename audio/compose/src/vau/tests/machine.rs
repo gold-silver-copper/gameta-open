@@ -14,7 +14,7 @@ use synth::tape::Speed;
 
 /// The worlds whose tape the book's own editor still writes. (One that writes
 /// itself has laws of its own, and leaves this list.)
-const EDITED: [&str; 1] = ["witch"];
+const EDITED: [&str; 2] = ["dark", "witch"];
 
 /// How many of their songs are asked.
 const MANY: usize = 24;
