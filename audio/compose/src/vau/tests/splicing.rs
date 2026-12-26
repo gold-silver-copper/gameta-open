@@ -292,27 +292,31 @@ fn no_two_quiet_places_are_alike() {
     }
 }
 
-/// In the finale's second half the drums play the first break as the first
-/// ride played it, and a tape-deck what it has become.
+/// In the finale's second half the drums play the first break whole, a head
+/// that runs over it from its first sixteenth on; and a tape-deck what it has
+/// become.
 #[test]
 fn the_first_break_comes_back_whole_over_what_it_has_become() {
     for n in SONGS {
         let (_, s) = mashcore(n);
         let all = sections(&s);
-        let ride = all.iter().find(|x| x.0 == "quiet").unwrap();
         let last = all.iter().rfind(|x| x.0 == "full").unwrap();
         let strokes = |who: &str, from: f64, bars: f64| -> Vec<(i64, i64)> {
             let own = (s.music.events.iter()).filter(|e| e.part.as_deref() == Some(who));
             let bars = bars * s.meter.to_f64();
             own.filter(|e| (from - 1e-9..from + bars - 1e-9).contains(&e.at.to_f64()))
                 .filter_map(|e| match &e.what {
-                    What::Read(r) => Some((((e.at.to_f64() - from) * 64.0).round() as i64, r.cue)),
+                    What::Read(r) => Some((((e.at.to_f64() - from) * 16.0).round() as i64, r.cue)),
                     _ => None,
                 })
                 .collect()
         };
-        // (Three bars: the song's own flight of stairs is in the ride's fourth.)
-        assert_eq!(strokes("drums", ride.2, 3.0), strokes("drums", last.2, 3.0));
+        // (Of a bar cut short the tape's last sixteenths are not heard.)
+        let kept = (16.0 * s.meter.to_f64()).round() as i64;
+        let whole: Vec<(i64, i64)> = (0..4)
+            .flat_map(|bar| (0..kept).map(move |k| (kept * bar + k, 16 * bar + k)))
+            .collect();
+        assert_eq!(strokes("drums", last.2, 4.0), whole, "{n}");
         let became = strokes("deck", last.2, 8.0);
         assert!(!became.is_empty(), "{n}");
         assert_ne!(became, strokes("drums", last.2, 8.0), "{n}");
