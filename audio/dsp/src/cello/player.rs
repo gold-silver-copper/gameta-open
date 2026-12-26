@@ -27,7 +27,7 @@
 //! wander, and every finger lands a few cents from true.
 
 use super::string::{STOPS, Stop};
-use super::{Bow, Cello, Hand, STRINGS, Size};
+use super::{Bow, Cello, Feel, Hand, STRINGS, Size};
 use crate::noise::White;
 
 /// A note as the score has it.
@@ -269,6 +269,11 @@ pub struct Cellist {
     phase: f32,
     wander: [Wander; 4],
     lies: Vec<Lies>,
+    /// Which string each note is on, its period (seconds) and when it starts;
+    /// which of them is played, and what the arm feels of it.
+    notes: Vec<(f64, usize, f32)>,
+    note: usize,
+    feel: Feel,
     /// The bow as it last was.
     bow: Bow,
     /// How far from true each finger was put down (cents; 0 for an open
@@ -695,6 +700,9 @@ impl Cellist {
             s.at.ready();
             s.firm.ready();
         }
+        let notes = (asks.iter().zip(&lies))
+            .map(|(a, l)| (a.at, usize::from(l.string), 1.0 / crate::hz(a.pitch)))
+            .collect();
         let ends = asks.iter().map(|a| a.at + a.len).fold(0.0, f64::max);
         Cellist {
             cello,
@@ -715,6 +723,9 @@ impl Cellist {
                 Wander::new(rate, 0.8, seed ^ 0x4444),
             ],
             lies,
+            notes,
+            note: 0,
+            feel: Feel::NEW,
             bow: Bow::UP,
             missed,
             frame: 0,
@@ -728,6 +739,18 @@ impl Cellist {
         match under {
             Some(under) if lies.finger != 0 => 2f32.powf(-(ask.pitch - under).max(0.0) / 12.0),
             _ => 1.0,
+        }
+    }
+
+    /// The arm feels the string of the note that is played, as the sample just
+    /// run left it.
+    fn feels(&mut self, t: f64, dt: f32) {
+        while self.notes.get(self.note + 1).is_some_and(|n| n.0 <= t) {
+            self.note += 1;
+        }
+        if let Some((_, string, period)) = self.notes.get(self.note).copied() {
+            let slides = self.cello.felt(string).1 != 0.0;
+            self.feel.step(slides, period, dt);
         }
     }
 
@@ -804,9 +827,14 @@ impl Cellist {
                 };
             }
         }
+        let how = &self.cello.size().player;
+        let (force, place) = how.leaning(bow.force, bow.place, self.feel.lean());
+        let bow = Bow { force, place, ..bow };
         self.bow = bow;
         let a = self.cello.run(&bow, &hand);
+        self.feels(t, 1.0 / rate);
         let b = self.cello.run(&bow, &hand);
+        self.feels(t, 1.0 / rate);
         [a, b]
     }
 
@@ -858,8 +886,13 @@ impl Cellist {
                 };
             }
         }
+        let how = &self.cello.size().player;
+        let (force, place) = how.leaning(bow.force, bow.place, self.feel.lean());
+        let bow = Bow { force, place, ..bow };
         self.bow = bow;
-        self.cello.run(&bow, &hand)
+        let heard = self.cello.run(&bow, &hand);
+        self.feels(t, 1.0 / rate);
+        heard
     }
 }
 
@@ -896,6 +929,7 @@ impl crate::Restore for Cellist {
         self.rocking = made.rocking;
         self.phase = made.phase;
         self.wander.restore(&made.wander);
+        (self.note, self.feel) = (made.note, made.feel);
         self.bow = made.bow;
         self.frame = made.frame;
     }

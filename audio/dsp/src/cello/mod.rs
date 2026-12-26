@@ -27,6 +27,7 @@
 //! corner is sharper than half an ordinary rate holds.
 
 pub mod body;
+pub mod feel;
 pub mod friction;
 pub mod player;
 pub mod size;
@@ -34,6 +35,7 @@ pub mod string;
 pub mod stroke;
 
 pub use body::{Body, EARS, STRINGS};
+pub use feel::Feel;
 pub use player::{Ask, Cellist, Ear, Lies};
 pub use size::{Playing, Size, Wood};
 pub use string::{STOPS, Stop, Strung};

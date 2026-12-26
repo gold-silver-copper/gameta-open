@@ -1000,6 +1000,8 @@ fn main() -> ExitCode {
                     "flat" => p.flat = *value,
                     "catches" => p.catches = *value,
                     "lets" => p.lets = *value,
+                    "feel" => p.feels.0 = *value,
+                    "nearer" => p.feels.1 = *value,
                     "wander" => p.wander = *value,
                     "stiff" => size.strings.iter_mut().for_each(|s| s.stiff *= *value),
                     "leans" => p.leans = *value,
@@ -1019,7 +1021,7 @@ fn main() -> ExitCode {
                     }
                     "plates" => size.body.plates = f64::from(*value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, leans, out, catches, lets, wander, stiff, grit, hill, bridge, solid, bounce, plates or ready");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, leans, out, catches, lets, feel, nearer, wander, stiff, grit, hill, bridge, solid, bounce, plates or ready");
                         return ExitCode::FAILURE;
                     }
                 }

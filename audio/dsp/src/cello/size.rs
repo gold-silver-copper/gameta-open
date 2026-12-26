@@ -139,6 +139,10 @@ pub struct Playing {
     /// How long a held note is let in, times the ordinary
     /// ([`Playing::gathers`]).
     pub lets: f32,
+    /// What the arm does when the string lets go twice a period
+    /// ([`super::Feel`]): how much heavier it leans in (a share of the
+    /// weight), and how much nearer the bridge (a share of the way there).
+    pub feels: (f32, f32),
     /// How unsteady the hands are, times the ordinary (0: a machine's).
     pub wander: f32,
     /// A stroke starts with this many times the weight it goes on with.
@@ -158,6 +162,12 @@ pub struct Playing {
 }
 
 impl Playing {
+    /// A bow of `force` at `place` under an arm that leans in by `lean`.
+    pub fn leaning(&self, force: f32, place: f32, lean: f32) -> (f32, f32) {
+        let nearer = 1.0 - self.feels.1 * lean.max(0.0);
+        (force * (1.0 + self.feels.0 * lean).max(0.2), place * nearer)
+    }
+
     /// How long a string of impedance `z` (kg/s) wants its bow to gather
     /// speed, drawn at `near` of its sounding length (seconds).
     pub fn rises(&self, z: f32, near: f32) -> f32 {
@@ -377,6 +387,7 @@ impl Size {
             catches: 0.9,
             lets: 1.0,
             wander: 1.0,
+            feels: (1.0, 0.0),
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -500,6 +511,7 @@ impl Size {
             catches: 0.9,
             lets: 1.0,
             wander: 1.0,
+            feels: (1.0, 0.0),
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
@@ -609,6 +621,7 @@ impl Size {
             catches: 0.9,
             lets: 1.0,
             wander: 1.0,
+            feels: (1.0, 0.0),
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
@@ -744,6 +757,7 @@ impl Size {
             catches: 0.9,
             lets: 1.0,
             wander: 1.0,
+            feels: (1.0, 0.0),
             bite: 1.4,
             rise: 0.35,
             even: 1.83,

@@ -43,8 +43,8 @@ use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
 use dsp::cello::{
-    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Hand, Lies, Pluck, Pull, STOPS,
-    STRINGS, Size, Stop,
+    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Pluck, Pull,
+    STOPS, STRINGS, Size, Stop,
 };
 use dsp::{Resampler, Restore};
 use std::sync::Arc;
@@ -425,6 +425,8 @@ pub struct CelloNode {
     plucked: (usize, f32),
     /// Currently held note (mono bow), plus frozen expression for release.
     active: Option<ActiveNote>,
+    /// What the arm feels of the string it draws.
+    feel: Feel,
     /// Whether it came in in the middle of its note (a seek), and the bow is
     /// to be found drawing it.
     enters: bool,
@@ -469,6 +471,7 @@ impl CelloNode {
             pluck: Pluck::NONE,
             plucked: (0, 0.0),
             active: None,
+            feel: Feel::NEW,
             enters: false,
             vib_phase: 0.0,
             expr_pitch: 0.0,
@@ -494,6 +497,7 @@ impl CelloNode {
         self.active_slot = [0; STRINGS];
         self.pluck = Pluck::NONE;
         self.active = None;
+        self.feel = Feel::NEW;
         self.enters = false;
         self.vib_phase = 0.0;
         self.expr_pitch = 0.0;
@@ -904,15 +908,22 @@ impl CelloNode {
             }
         }
 
+        let (force, place) = how.leaning(self.bow_force.max(0.0), self.bow_place, self.feel.lean());
         let bow = Bow {
             speed: self.bow_speed,
-            force: self.bow_force.max(0.0),
-            place: self.bow_place,
+            force,
+            place,
             angle: self.bow_angle,
             along: self.bow_along,
             flat: self.bow_flat,
         };
-        self.cello.run(&bow, &hand)
+        let heard = self.cello.run(&bow, &hand);
+        if let Some(a) = self.active.filter(|a| a.bowing != Bowing::Pizzicato) {
+            let slides = self.cello.felt(a.string).1 != 0.0;
+            let period = 1.0 / dsp::hz(a.pitch + self.expr_pitch);
+            self.feel.step(slides, period, dt);
+        }
+        heard
     }
 }
 
