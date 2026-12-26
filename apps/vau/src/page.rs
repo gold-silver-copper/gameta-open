@@ -511,7 +511,7 @@ impl Page {
                 role: s.role,
             })
             .collect();
-        let chords = song_chords(&piece.page, meter);
+        let chords = song_chords(&piece.chords, meter);
         let (slides, durations) = score_gestures(&piece.score, &players, meter);
         let beats: Vec<Beat> = (piece.beats.iter())
             .filter_map(|b| {
@@ -1199,14 +1199,12 @@ pub(crate) fn compute_knocks(
 }
 
 /// Sounding chords from `vau`'s own symbolic ground, converted to real bars.
-pub(crate) fn song_chords(text: &str, meter: f64) -> Vec<(f64, String)> {
-    let Ok(facts) = compose::vau::facts::facts("page", text, compose::vau::shelf) else {
-        return Vec::new();
-    };
-    let mut raw: Vec<(f64, String)> = facts
-        .sections
+pub(crate) fn song_chords(
+    chords: &[compose::vau::ground::Chord],
+    meter: f64,
+) -> Vec<(f64, String)> {
+    let mut raw: Vec<(f64, String)> = chords
         .iter()
-        .flat_map(|s| s.chords.iter())
         .map(|c| (c.at.to_f64() / meter, format_chord(*c)))
         .filter(|(_, name)| !name.is_empty())
         .collect();

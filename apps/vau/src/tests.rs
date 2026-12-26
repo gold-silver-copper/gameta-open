@@ -1040,53 +1040,36 @@ fn export_writes_non_silent_wav_and_refuses_overwrite() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// The chords handed over with a song are those its page is read to stand on
+/// (`facts`, which plays it again as it is written): the same ones in every
+/// genre, at the same bars until the last two, which slow down as they are played.
 #[test]
-fn song_chords_loads_books_from_shelf() {
-    // A page that genuinely relies on `(use "hymn")` (`hymn-chords` lives in
-    // the "hymn" book on `compose::vau::shelf`): without the shelf loader
-    // `facts` fails, while `song_chords` resolves the chords.
-    let page = r#"
-(use "hymn")
-(song shelf-test
-  (bpm 96)
-  (key d dorian)
-  (seed 1)
-  (players (held pad (level 0)))
-  (section 4 open 0.4
-    (over hymn-chords)
-    (held (loop hymn-chords))))
-"#;
-    assert!(
-        compose::vau::facts::facts("page", page, |_| None).is_err(),
-        "without shelf loader, (use \"hymn\") must fail"
-    );
-    let chords = crate::page::song_chords(page, 1.0);
-    assert!(
-        chords.len() >= 3,
-        "page using a book from shelf must resolve chords, got {chords:?}"
-    );
-    assert!(
-        chords
-            .iter()
-            .all(|(_, c)| !c.is_empty() && !c.contains('?')),
-        "invalid chord symbols: {chords:?}"
-    );
-    // Measure the extra evaluation cost of `song_chords` across all genres.
-    let mut total_us = 0u128;
-    let mut per_genre = Vec::new();
-    for &genre in GENRES.iter() {
-        let piece = compose::vau::piece(genre, 1).unwrap();
-        let t = std::time::Instant::now();
-        let c = crate::page::song_chords(&piece.page, 1.0);
-        let us = t.elapsed().as_micros();
-        total_us += us;
-        per_genre.push(format!("{genre}={}us({}ch)", us, c.len()));
+fn a_song_s_chords_are_those_its_page_stands_on() {
+    for genre in GENRES {
+        for number in 58_000..58_003 {
+            let piece = compose::vau::piece(genre, number).unwrap();
+            let facts =
+                compose::vau::facts::facts("page", &piece.page, compose::vau::shelf).unwrap();
+            let read: Vec<_> = facts
+                .sections
+                .iter()
+                .flat_map(|s| s.chords.clone())
+                .collect();
+            let [ours, theirs] = [&piece.chords, &read].map(|c| crate::page::song_chords(c, 1.0));
+            assert!(!ours.is_empty(), "{genre} {number} stands on nothing");
+            let names = |c: &[(f64, String)]| c.iter().map(|c| c.1.clone()).collect::<Vec<_>>();
+            assert_eq!(names(&ours), names(&theirs), "{genre} {number}");
+            let end = facts.sections.last().map_or(0.0, |s| s.to as f64);
+            for (a, b) in ours.iter().zip(&theirs) {
+                let same = (a.0 - b.0).abs() < 1e-6;
+                let slowing = b.0 > end - 2.0 && a.0 > b.0;
+                assert!(
+                    same || slowing,
+                    "{genre} {number}: {a:?} for {b:?} of {end}"
+                );
+            }
+        }
     }
-    eprintln!(
-        "DIAG song_chords cost: mean={}us [{}]",
-        total_us / GENRES.len() as u128,
-        per_genre.join(", ")
-    );
 }
 
 #[test]
