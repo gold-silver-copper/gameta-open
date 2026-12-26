@@ -17,6 +17,8 @@ mod meter;
 mod moving;
 mod page;
 mod read;
+#[allow(warnings, clippy::all)]
+mod readout;
 mod view;
 
 #[cfg(test)]
@@ -860,6 +862,9 @@ fn launch_seed(asked: Option<u64>, windowed: bool) -> u64 {
 }
 
 fn main() -> Result<(), String> {
+    if readout::asked() {
+        return Ok(());
+    }
     let launch = Launch::from_env(Seeded::Yes)?;
     let asked = parse(&launch.args)?;
     let seed = launch_seed(launch.seed()?, asked.job == Job::Window);
