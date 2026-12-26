@@ -253,6 +253,10 @@ const fn specs(table: &dsp::Table) -> Specs {
                 default: p.default,
                 dry_default: p.default,
                 roles: &[],
+                word: "",
+                says: "",
+                least: p.lo,
+                habit: "",
             };
         }
         i += 1;
