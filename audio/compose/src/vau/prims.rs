@@ -2754,7 +2754,7 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     };
     // (A phrase rewritten since is another take by the same words.)
     let base = format!("{node} at {force}");
-    let name: Rc<str> = match ev.rewrites {
+    let name: Rc<str> = match ev.song.versions.len() {
         0 => base.as_str().into(),
         n => format!("{base}, rewritten {n}").into(),
     };
@@ -2806,9 +2806,11 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
         return node.fault("a take is of drums and notes");
     }
     let name = if tunes { sung } else { name };
-    // (The song was rewritten, but not this: it is the take there is.)
+    // (The song was rewritten, but not this: it is the take there is. What
+    // an edit left as it was stands somewhere else all the same.)
+    let moved = !ev.song.versions.is_empty();
     let same = (ev.takes.values())
-        .find(|t| t.reel.is_none() && t.name.starts_with(&base) && t.music == m)
+        .find(|t| t.reel.is_none() && t.name.starts_with(&base) && alike(&t.music, &m, moved))
         .cloned();
     if let Some(t) = same {
         ev.takes.insert(name, t.clone());
@@ -2821,6 +2823,18 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     });
     ev.takes.insert(name, t.clone());
     Ok(Source::Take(t))
+}
+
+/// Whether two musics are the same, `moved` wherever they were written.
+fn alike(a: &Music, b: &Music, moved: bool) -> bool {
+    let same = |(a, b): (&Event, &Event)| {
+        (a.at, a.len, &a.part, a.pull) == (b.at, b.len, &b.part, b.pull) && a.what == b.what
+    };
+    a == b
+        || (moved
+            && a.len == b.len
+            && a.events.len() == b.events.len()
+            && a.events.iter().zip(&b.events).all(same))
 }
 
 /// `(reel 140 0.35 groove)`: drums played once onto a tape of their own, at
@@ -3177,21 +3191,39 @@ fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>> {
         };
         ev.making(line, size(&now))?;
     }
-    // (What it wrote is written here; what it left alone stands where it
-    // was.)
-    let page = ev.page.clone();
-    let now = homed(&now, &page, &line.at);
+    // (It stands in a text of its own from here on, all of it: the page has
+    // only what it was at first.)
+    let nth = ev.song.versions.len();
+    let (now, text) = ev.version(&now)?;
     let wrote = now.to_string();
+    let place = |at: &At| (at.line, at.col);
+    let first = (ev.song.versions.iter().find(|v| v.phrase == word))
+        .map(|v| (v.line, v.col))
+        .or_else(|| (old.0.at.file == ev.page).then(|| place(&old.0.at)));
+    let (row, col) = first.unwrap_or_default();
+    ev.song.versions.push(super::Version {
+        phrase: word.to_owned(),
+        from: here.world.now.to_f64() * ev.song.meter.to_f64(),
+        line: row,
+        col,
+        text,
+        said: line.to_string(),
+        by: place(&line.at),
+        within: super::eval::version_of(&line.at).map(|v| v as u32),
+    });
     here.names
         .change(word, Value::Phrase(Rc::new((now, old.1.clone()))));
-    ev.rewrites += 1;
     let outer = ev.site.clone();
-    if line.at.file == ev.page {
+    if ev.on_page(&line.at) {
         ev.site = Some(line.at.clone());
     }
     let told = ev.wrote(&line.to_string(), &wrote, Q::ZERO, len, here);
     ev.site = outer;
-    Ok(told.into_iter().collect())
+    let made = |t: Told| Told {
+        made: Some(nth),
+        ..t
+    };
+    Ok(told.into_iter().map(made).collect())
 }
 
 /// The edits an expression names, in order.
@@ -3215,19 +3247,6 @@ fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
 
 fn size(n: &Node) -> u64 {
     1 + n.list().map_or(0, |l| l.iter().map(size).sum())
-}
-
-/// The same expression, all that was not written on the page put at `at`.
-fn homed(n: &Node, page: &str, at: &At) -> Node {
-    let form = match n.list() {
-        Some(l) => Form::List(l.iter().map(|x| homed(x, page, at)).collect()),
-        None => n.form.clone(),
-    };
-    let at = if *n.at.file == *page { &n.at } else { at };
-    Node {
-        at: at.clone(),
-        form,
-    }
 }
 
 /// `(item-by-item how written)`: each part of a written list handed to `how`

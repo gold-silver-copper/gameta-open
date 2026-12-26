@@ -85,6 +85,25 @@ pub(super) const STYLES: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Kinds a book can write by name ([`write_as`]) and never draws, as above; a
+/// world of breakcore's is ("breakcore", NAME, text).
+pub(super) const HELD: &[(&str, &str, &str)] = &[];
+
+/// What is held under the name a book asks for it by.
+fn held(name: &str) -> Option<&'static str> {
+    let asked = |(book, kind, _): &&(&str, &str, &str)| kind_book(book, kind) == name;
+    HELD.iter().find(asked).map(|h| h.2)
+}
+
+/// The name of the book that is a genre's `kind`.
+fn kind_book(book: &str, kind: &str) -> String {
+    match book {
+        "breakcore" => format!("world-{kind}"),
+        "dubstep" | "trap" => format!("style-{book}-{kind}"),
+        _ => format!("{book}-{kind}"),
+    }
+}
+
 /// The draw of a book's kinds.
 fn styles_of(book: &str) -> Option<String> {
     let kinds: Vec<&str> = (STYLES.iter())
@@ -139,10 +158,14 @@ pub(super) const TRAP_STYLES: &[(&str, &str)] = &[
 
 /// A book by its name.
 pub fn shelf(name: &str) -> Option<String> {
+    if let Some(text) = held(name) {
+        return Some(text.to_owned());
+    }
     let text = match name {
         "hymn" => include_str!("../../songs/hymn.vau"),
         "craft" => include_str!("../../songs/craft.vau"),
         "living" => include_str!("../../songs/living.vau"),
+        "breaking" => include_str!("../../songs/breaking.vau"),
         "rewriting" => include_str!("../../songs/rewriting.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
         "editor" => include_str!("../../songs/editor.vau"),
@@ -212,6 +235,33 @@ pub(super) fn hired(song: &Node) -> Node {
 
 /// The page of song `number` of a genre, as its book writes it.
 pub fn write(genre: &str, number: u64) -> Result<String, String> {
+    written(genre, number, shelf)
+}
+
+/// The page of song `number` of a genre in the style (or world) named, drawn
+/// or held.
+pub fn write_as(genre: &str, style: &str, number: u64) -> Result<String, String> {
+    let book = genre.replace(' ', "-");
+    if shelf(&kind_book(&book, style)).is_none() {
+        return Err(format!("no {genre} is `{style}`"));
+    }
+    let (draw, word) = match &*book {
+        "breakcore" => ("worlds".to_owned(), "dialect"),
+        "dubstep" | "trap" => (format!("{book}-styles"), "dialect"),
+        _ => (format!("{book}-styles"), "style"),
+    };
+    let drawn = format!("(let {word} '{style})");
+    written(genre, number, move |name| match name == draw {
+        true => Some(drawn.clone()),
+        false => shelf(name),
+    })
+}
+
+fn written(
+    genre: &str,
+    number: u64,
+    shelf: impl Fn(&str) -> Option<String> + 'static,
+) -> Result<String, String> {
     let book = genre.replace(' ', "-");
     let text = shelf(&book).ok_or_else(|| format!("no book of {genre}"))?;
     let told = |f: Fault| format!("{genre} {number}: {f}");

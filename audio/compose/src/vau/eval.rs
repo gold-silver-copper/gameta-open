@@ -270,8 +270,6 @@ pub struct Eval {
     pub site: Option<At>,
     /// The calls that are something else next time round, and what.
     pub became: Vec<(Node, Node)>,
-    /// How many times the song has rewritten a phrase of its own.
-    pub rewrites: u32,
     /// The calls being evaluated.
     pub calls: Vec<Node>,
     /// The word book's words: a song may not call something else by one.
@@ -328,7 +326,6 @@ impl Eval {
             page: "".into(),
             site: None,
             became: Vec::new(),
-            rewrites: 0,
             calls: Vec::new(),
             words: Default::default(),
             defined: Vec::new(),
@@ -376,7 +373,7 @@ impl Eval {
             return node.fault(format!("{DEEPEST} deep: does this call itself forever?"));
         }
         self.depth += 1;
-        let mine = node.at.file == self.page;
+        let mine = self.on_page(&node.at);
         let outer = self.site.clone();
         if mine {
             self.site = Some(node.at.clone());
@@ -392,6 +389,7 @@ impl Eval {
                     len: m.len.0,
                     who: here.world.who.clone(),
                     wrote: None,
+                    made: None,
                 };
                 Rc::make_mut(&mut m).told.insert(0, told);
                 Ok(Value::Music(m))
@@ -556,7 +554,7 @@ impl Eval {
 
     /// The light of a note `node` writes, if it is on the page.
     pub fn light(&self, node: &Node, here: &Here) -> Option<Light> {
-        (node.at.file == self.page).then(|| Light {
+        self.on_page(&node.at).then(|| Light {
             who: here.world.who.clone(),
         })
     }
@@ -569,7 +567,28 @@ impl Eval {
             len,
             who: here.world.who.clone(),
             wrote: Some((said.into(), wrote.into())),
+            made: None,
         })
+    }
+
+    /// Whether that is written on the page, or in what the page became.
+    pub fn on_page(&self, at: &At) -> bool {
+        (at.file.strip_prefix(&*self.page)).is_some_and(|v| v.is_empty() || v.starts_with(VERSION))
+    }
+
+    /// `n` as the song's next version of something: laid out as a page is,
+    /// each of its expressions where it stands in that text, and the text.
+    pub fn version(&self, n: &Node) -> R<(Node, String)> {
+        let file = format!("{}{VERSION}{}", self.page, self.song.versions.len());
+        let text = super::read::page(std::slice::from_ref(n));
+        let text = text.trim_end();
+        let laid = read(&file, text)?;
+        // (Only its places are taken from there: music played already has no
+        // text that says it.)
+        Ok((
+            laid.first().map_or_else(|| n.clone(), |l| stood(n, l)),
+            text.to_owned(),
+        ))
     }
 
     // ---- What an operand must come to ----------------------------------
@@ -638,6 +657,30 @@ impl Eval {
             all.over(&m, Q::ZERO).map_err(|e| refused(n, e))?;
         }
         Ok(all)
+    }
+}
+
+/// Between a page's name and the number of a version of one of its phrases.
+const VERSION: char = '~';
+
+/// The version a place is in, if it is not on the page itself.
+pub fn version_of(at: &At) -> Option<usize> {
+    at.file.rsplit_once(VERSION)?.1.parse().ok()
+}
+
+/// `n`, each expression of it where it stands in `laid`, which is the same
+/// written out.
+fn stood(n: &Node, laid: &Node) -> Node {
+    let form = match (n.list(), laid.list()) {
+        (Some(a), Some(b)) if a.len() == b.len() => {
+            Form::List(a.iter().zip(b).map(|(a, b)| stood(a, b)).collect())
+        }
+        (Some(a), _) => Form::List(a.iter().map(|x| stood(x, laid)).collect()),
+        _ => n.form.clone(),
+    };
+    Node {
+        at: laid.at.clone(),
+        form,
     }
 }
 

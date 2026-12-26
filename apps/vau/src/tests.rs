@@ -80,6 +80,7 @@ fn stepped(genre: &'static str) -> Page {
     ];
     for (l, wrote) in wrote {
         p.steps.push(Step {
+            version: None,
             from,
             to,
             who: None,
@@ -1916,6 +1917,7 @@ fn metered_captions_map_on_offsets_in_three_four() {
     p.page = "(song (meter 3/4) (break x))".into();
     p.lit.clear();
     p.steps = vec![Step {
+        version: None,
         from: 6.0,
         to: 12.0,
         who: Some("break".into()),
