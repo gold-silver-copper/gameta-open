@@ -67,7 +67,7 @@
   (item-by-item (vau (n k all) there
       (if (* (note-rests n) (< 3/4 (note-beats n))) (gap-filled about (note-beats n)) '(- ,(note-beats n)))) bar))
 (op gap-filled (d long) here
-  (if (< long 3/2) '(several (,(+ d 2) 1/2) (,(+ d 1) ,(- long 1/2)))
+  (if (< long 2) '(several (,(+ d 2) 1/2) (,(+ d 1) ,(- long 1/2)))
     (if (< long 5/2) '(several (- 1/2) (,(+ d 2) 1/2) (,(+ d 3) 1/2) (,(+ d 2) ,(- long 3/2)))
       '(several (- 1/2) (,(+ d 2) 1/2) (,(+ d 3) 1/2) (,(+ d 2) 1/2) (- ,(- long 2))))))
 ; ---- Hats ----
