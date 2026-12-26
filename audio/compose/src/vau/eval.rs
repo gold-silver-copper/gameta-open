@@ -441,12 +441,6 @@ impl Eval {
         Ok(())
     }
 
-    /// How many steps it has taken: what a page costs, whoever's machine it is.
-    #[cfg(test)]
-    pub fn steps(&self) -> u32 {
-        self.steps
-    }
-
     pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
         self.steps += 1;
         if self.steps > MOST {
@@ -512,13 +506,7 @@ impl Eval {
                 let Some((head, operands)) = items.split_first() else {
                     return Ok(Value::Nothing);
                 };
-                // (A player is who the page says: a book that has an operator of
-                // the name calls that.)
-                let player = |w: &str| {
-                    self.on_page(&head.at) && matches!(here.names.get(w), Some(Value::Player(_)))
-                };
-                let word = head.word().filter(|w| !player(w));
-                let under = word.and_then(|w| here.names.under_it(w));
+                let under = head.word().and_then(|w| here.names.under_it(w));
                 let head_is = match under {
                     Some(op) => op,
                     None => self.eval(head, here)?,

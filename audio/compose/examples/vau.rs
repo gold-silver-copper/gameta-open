@@ -11,7 +11,6 @@
 //! cargo run --release -p compose --example vau -- --same GENRE 1 60 ; how much of one the last 20 told
 //! cargo run --release -p compose --example vau -- --idle GENRE 1 5   ; what does nothing in it
 //! cargo run --release -p compose --example vau -- --who              ; the instruments
-//! cargo run --release -p compose --example vau -- --turns [cello..]  ; what is turned on them
 //! ```
 
 use compose::pattern::measure;
@@ -35,14 +34,6 @@ fn run(args: &[String]) -> Result<(), String> {
     let read = |p: &str| std::fs::read_to_string(p).map_err(|e| format!("{p}: {e}"));
     match args {
         [who] if who == "--who" => println!("{}", vau::play::instruments().join("\n")),
-        [turns, on @ ..] if turns == "--turns" => {
-            let all = vau::play::instruments();
-            for name in if on.is_empty() { &all[..] } else { on } {
-                let (i, _) = (vau::play::instrument(name))
-                    .ok_or_else(|| format!("no instrument `{name}`"))?;
-                println!("{name}\n  {}", vau::turned::listed(i).join("\n  "));
-            }
-        }
         [page, file] if page == "--page" => {
             let trees = vau::read::read(file, &read(file)?).map_err(|e| e.to_string())?;
             print!("{}", vau::read::page(&trees));

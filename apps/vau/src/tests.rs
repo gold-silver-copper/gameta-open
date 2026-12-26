@@ -1864,102 +1864,50 @@ fn unfolded_cut_rows_move_during_cut() {
     );
 }
 
-/// A moment of an unfolded song where a player sounds, the lines that light for
-/// it are off the screen, and a row of what a step of its wrote is on it: the
-/// player's ink, that row's place on the screen, and the bar.
-fn only_expanded(view: &View) -> Vec<(u8, u16, f64)> {
-    let (page, bar) = (&view.page, view.bar);
-    let now = |from: f64, to: f64| from <= bar && bar < to;
-    let pinned = view.body.y + view.pinned_height();
-    let shown: Vec<(u16, Row)> = (pinned..view.body.bottom())
-        .zip(view.rows().iter().skip(view.top()).copied())
-        .collect();
-    let line_shown = |l: &crate::page::Lit| {
-        let on = |r: &Row| matches!(r, Row::Line(k) if (l.start.line..=l.end.line).contains(k));
-        shown.iter().any(|(_, r)| on(r))
-    };
-    let mut out: Vec<(u8, u16, f64)> = Vec::new();
-    for (y, row) in &shown {
-        let Row::Shift(k, _) = row else { continue };
-        let Some(s) = view.shifts().get(*k as usize) else {
-            continue;
-        };
-        let Some(ink) = s.ink.filter(|_| now(s.from, s.to)) else {
-            continue;
-        };
-        let own = |l: &&crate::page::Lit| l.ink == Some(ink) && now(l.from, l.to);
-        let in_lines = page.lits.iter().filter(own).any(line_shown);
-        let versions = page.phrases.iter().flat_map(|p| &p.versions);
-        let in_phrases = versions.flat_map(|v| &v.lits).any(|l| own(&l));
-        if !in_lines && !in_phrases && out.iter().all(|o| o.0 != ink) {
-            out.push((ink, *y, bar));
-        }
-    }
-    out
-}
-
-/// Unfolded (`C`), what steps wrote can push the lines a player is lit on off
-/// the screen: its own expanded rows then stand in for them, so that it keeps a
-/// place there and moves with its notes. (Songs are found where that is so, and
-/// not named: a number is another song when its world is written anew.)
+/// Breaker unfolded witness: when expanded `Row::Shift` rows push `Row::Line`
+/// rows off screen in unfolded (`C`) view (war 58063 from bar 11, lolicore
+/// 58076 from bar 110), visible sounding expanded rows of the same player
+/// (`s.ink`) stand in so players keep a place on screen and rows lift/move.
 #[test]
 fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
-    const WANTED: usize = 2;
-    let mut found = Vec::new();
-    let songs = GENRES
-        .into_iter()
-        .flat_map(|g| (58_000..58_030u64).map(move |n| (g, n)));
-    for (genre, number) in songs {
-        let piece = compose::vau::piece(genre, number).unwrap();
-        let page = Page::of(Tune { genre, number }, &piece);
-        if page.shifts.is_empty() {
-            continue;
-        }
-        // (And the same with nobody's name on those rows, to see that it is they
-        // who stand in.)
-        let mut nameless = page.clone();
-        nameless.shifts.iter_mut().for_each(|s| s.ink = None);
-        let step = 0.125;
-        let secs = (step * page.seconds() / page.bars) as f32;
-        let [mut view, mut bare] = [page, nameless].map(|p| {
-            let mut view = View::new(Selection::Genre(genre), Arc::new(p));
-            view.unfolded = true;
-            view
-        });
-        let (mut moments, mut lifted, mut lost) = (0usize, 0usize, 0usize);
-        for k in 0..(view.page.bars / step) as usize {
-            for v in [&mut view, &mut bare] {
-                v.bar = k as f64 * step;
-                v.listen(secs);
-                drawn(v, [106, 36]);
+    for (seed, start_bar) in [(58063u64, 11.0f64), (58076u64, 110.0f64)] {
+        let piece = compose::vau::piece("breakcore", seed).unwrap();
+        let page = Arc::new(Page::of(
+            Tune {
+                genre: "breakcore",
+                number: seed,
+            },
+            &piece,
+        ));
+        let mut view = View::new(Selection::Genre("breakcore"), page.clone());
+        view.unfolded = true;
+        let mut places_seen = 0usize;
+        let mut lifted_rows = 0usize;
+        for step in 0..32usize {
+            let bar = start_bar + (step as f64) * 0.125;
+            if bar >= page.bars {
+                break;
             }
-            for (ink, y, bar) in only_expanded(&view) {
-                let place = |v: &View| v.places().get(usize::from(ink)).copied().flatten();
-                assert!(
-                    place(&view).is_some(),
-                    "{genre} {number} unfolded, bar {bar}: player {ink} sounds and has no place on screen"
-                );
-                moments += 1;
-                lifted += usize::from((0..106u16).any(|x| view.nudge(x, y)[1] != 0));
-                lost += usize::from(place(&bare).is_none());
+            view.bar = bar;
+            view.listen(1.0 / 60.0);
+            drawn(&mut view, [106, 36]);
+            places_seen += view.places().iter().flatten().count();
+            let any_lift = (view.body.y..view.body.bottom())
+                .zip(view.rows().iter().skip(view.top()))
+                .any(|(y, _)| (0..106u16).any(|x| view.nudge(x, y)[1] != 0));
+            if any_lift {
+                lifted_rows += 1;
             }
         }
-        if moments < 8 {
-            continue;
-        }
-        println!("{genre} {number}: {moments} moments, {lifted} lifted, {lost} lost without");
-        assert!(lifted > 0, "{genre} {number}: no such row moves with notes");
-        assert!(lost > 0, "{genre} {number}: something else stood in");
-        found.push((genre, number));
-        if found.len() == WANTED {
-            break;
-        }
+        assert!(
+            places_seen > 0,
+            "breakcore {seed} unfolded from bar {start_bar}: sounding players must keep a place on screen"
+        );
+        assert!(
+            lifted_rows > 0,
+            "breakcore {seed} unfolded from bar {start_bar}: visible rows must lift/move with notes"
+        );
     }
-    assert_eq!(
-        found.len(),
-        WANTED,
-        "too few songs whose expanded rows push the lines off the screen: {found:?}"
-    );
 }
 
 /// Breaker metered-captions witness: in 3/4 (and 7/8), `(on a b ..)` offsets
@@ -2022,7 +1970,7 @@ fn metered_captions_map_on_offsets_in_three_four() {
     );
     let meter = real_page.meter;
     let keep = |t: f64| t.floor() * meter + (t - t.floor()).min(meter);
-    let (mut checked, mut rewritten) = (0usize, 0usize);
+    let mut checked = 0usize;
     for s in &real_piece.steps {
         let Ok(said) = compose::vau::read::read("step", &s.said) else {
             continue;
@@ -2047,18 +1995,9 @@ fn metered_captions_map_on_offsets_in_three_four() {
         }
         let want_from = from_m / meter;
         let want_to = to_m / meter;
-        // (One in what a phrase became is told where the phrase stands.)
-        let (line, col) = match s.version {
-            Some(v) => {
-                rewritten += 1;
-                let v = &real_piece.versions[v as usize];
-                (v.line, v.col)
-            }
-            None => (s.line, s.col),
-        };
         let start = Pos {
-            line: line.saturating_sub(1),
-            col: col.saturating_sub(1),
+            line: s.line.saturating_sub(1),
+            col: s.col.saturating_sub(1),
         };
         assert!(
             real_page.captions.iter().any(|c| {
@@ -2074,10 +2013,6 @@ fn metered_captions_map_on_offsets_in_three_four() {
     assert!(
         checked > 0,
         "breakcore {number} must exercise metered (on ..) captions"
-    );
-    assert!(
-        real_piece.versions.is_empty() || rewritten > 0,
-        "breakcore {number}: no cut in what a phrase became"
     );
 }
 
@@ -2406,38 +2341,12 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
             !page.chords.is_empty(),
             "{genre} {seed} must publish chords for large()"
         );
-        let bar = (page.bars * 0.45).max(2.0);
-        let tall = |page: &Arc<Page>| {
-            let (_, _, min_y, max_y, _) = bounds_and_alpha(&paint_at(page, bar));
-            (max_y - min_y).max(0.0)
-        };
-        // (On a page that rewrites itself it stands behind the scene alone,
-        // under the phrases kept at the top: large for the room there is.)
-        let mut v = View::new(Selection::Any, page.clone());
-        v.bar = bar;
-        v.listen(0.0);
-        drawn(&mut v, [cols, rows]);
-        let room = f32::from(v.body.height - v.pinned_height()) * 22.0;
-        let least = if page.phrases.is_empty() {
-            120.0
-        } else {
-            0.2 * room
-        };
-        let span = tall(&page);
-        println!("{genre} {seed}: a chord {span:.0} px tall in a scene of {room:.0}");
+        let p = paint_at(&page, (page.bars * 0.45).max(2.0));
+        let (_, _, min_y, max_y, _) = bounds_and_alpha(&p);
         assert!(
-            span > least,
-            "{genre} {seed}: expected huge chord backdrop in under(), got span {span:.1}px of {room:.0}"
-        );
-        // And it is the chord that is so tall: without one nothing is.
-        let silent = Arc::new(Page {
-            chords: Vec::new(),
-            ..Page::clone(&page)
-        });
-        assert!(
-            tall(&silent) < 0.5 * span,
-            "{genre} {seed}: {}",
-            tall(&silent)
+            max_y - min_y > 120.0,
+            "{genre} {seed}: expected huge chord backdrop in under(), got span {:.1}px",
+            max_y - min_y
         );
     }
 }

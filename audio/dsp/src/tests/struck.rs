@@ -2,9 +2,9 @@
 //! sound.
 
 use super::*;
-use crate::struck::{Idiophone, Stroke, Struck};
+use crate::struck::{Idiophone, Stroke, Struck, Tremolo};
 
-const ALL: [(&str, Idiophone); 15] = [
+const ALL: [(&str, Idiophone); 16] = [
     ("marimba", Idiophone::MARIMBA),
     ("vibes", Idiophone::VIBES),
     ("glockenspiel", Idiophone::GLOCKENSPIEL),
@@ -18,6 +18,7 @@ const ALL: [(&str, Idiophone); 15] = [
     ("bell", Idiophone::BELL),
     ("temple bell", Idiophone::TEMPLE_BELL),
     ("bowl", Idiophone::BOWL),
+    ("tine", Idiophone::TINE),
     ("tooth", Idiophone::TOOTH),
     ("timpani", Idiophone::TIMPANI),
 ];
@@ -750,6 +751,63 @@ fn centroid_of(x: &[f32]) -> f32 {
 fn t60(x: &[f32], f: f32, (from, to): (f32, f32), wide: f32) -> f32 {
     let at = |t: f32| db(tone(part(x, t, t + wide), RATE, f));
     60.0 * (to - from) / (at(from) - at(to)).max(1e-6)
+}
+
+/// A Rhodes tine barks when played hard: its spectrum's middle at least
+/// 30% higher at full loudness than at a quarter (the hammer is shorter on
+/// the tine, and the tine swings past the pickup's field). Its clang (the
+/// tine's second mode, 6.27 times the note) is gone within 0.3 s, and its
+/// note rings 2 to 4 s (60 dB down).
+#[test]
+fn a_tine_barks_when_hard_its_clang_dies_and_its_note_rings() {
+    let note = 60.0;
+    let f = crate::hz(note);
+    let soft = stroke(Idiophone::TINE, Stroke::Note, note, 0.25, 0.5);
+    let hard = stroke(Idiophone::TINE, Stroke::Note, note, 1.0, 0.5);
+    let (cs, ch) = (centroid_of(&soft), centroid_of(&hard));
+    assert!(ch >= 1.3 * cs, "centroid {cs} Hz soft, {ch} Hz hard");
+    // (The clang read on the tine's own modes: what the pickup adds at
+    // the note's harmonics lies a few percent from it.)
+    let mut s = Struck::new(RATE, Idiophone::TINE, 7);
+    s.play(Stroke::Ring, f, 0.6, 3 * RATE as u64, None);
+    let clang = |s: &Struck| {
+        let modes = s.ringing();
+        let near = modes
+            .iter()
+            .filter(|(hz, _)| (hz / f64::from(6.267 * f) - 1.0).abs() < 0.01);
+        near.map(|(_, e)| *e).sum::<f64>()
+    };
+    let _ = take((0.05 * RATE) as usize, || s.run());
+    let early = clang(&s);
+    let _ = take((0.3 * RATE) as usize, || s.run());
+    let fell = 10.0 * (early / clang(&s).max(1e-300)).log10();
+    assert!(
+        early > 0.0 && fell >= 60.0,
+        "the clang fell {fell} dB in 0.3 s"
+    );
+    let x = stroke(Idiophone::TINE, Stroke::Ring, note, 0.6, 3.0);
+    assert_finite(&x);
+    let ring = t60(&x, f, (0.5, 2.5), 0.2);
+    assert!((2.0..=4.0).contains(&ring), "the note rings {ring} s");
+}
+
+/// A tremolo moves the sound from side to side and back, keeping what the
+/// two sides add up to: the sound itself, as deep as it is set, never
+/// louder.
+#[test]
+fn a_tremolo_swings_side_to_side_and_keeps_the_sum() {
+    let mut t = Tremolo::new(RATE, 5.0, 0.8);
+    let (l, r) = take2(48_000, || t.run(1.0));
+    for (a, b) in l.iter().zip(&r) {
+        assert_near(a + b, 1.2, 1.0001);
+    }
+    assert!(peak(&l) <= 1.0 + 1e-5 && l.iter().copied().fold(1.0, f32::min) < 0.25);
+    // (Five times a second: the left side at its least five times.)
+    let lows = l.windows(3).filter(|w| w[1] < w[0] && w[1] <= w[2]).count();
+    assert_eq!(lows, 5);
+    let mut t = Tremolo::new(RATE, f32::NAN, f32::NAN);
+    let (a, b) = t.run(f32::INFINITY);
+    assert!(a.is_finite() && b.is_finite());
 }
 
 /// A music box's tooth rings in a cantilever's modes (6.27 and 17.55
