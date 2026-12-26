@@ -2018,16 +2018,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             },
             matches!(
                 style,
-                "mashcore"
-                    | "procession"
-                    | "crypt"
-                    | "atmospheric"
-                    | "drag"
-                    | "atlanta"
-                    | "pluggnb"
-                    | "ukdrill"
-                    | "phonk"
-                    | "rage"
+                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
             )
             .then(|| more_than_one_chord(&p))
             .flatten(),
@@ -2073,9 +2064,4 @@ converted! {
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
-    atlanta: ("trap", "atlanta", "theme", "lead"),
-    pluggnb: ("trap", "pluggnb", "theme", "lead"),
-    ukdrill: ("trap", "ukdrill", "theme", "lead"),
-    phonk: ("trap", "phonk", "theme", "lead"),
-    rage: ("trap", "rage", "theme", "lead"),
 }

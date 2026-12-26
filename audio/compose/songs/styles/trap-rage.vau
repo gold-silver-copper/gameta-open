@@ -1,189 +1,672 @@
-; Trap: rage. A wall of low saws stabbing the same chord, a lead that says one
-; thing down where the wall is until it is a chant, and a blown 808 jumping
-; octaves under both. Straight, fast and hostile: nothing in it is bright.
-;   What is edited: how often the lead says the same bar; where the wall stabs,
-; until it stabs where the lead does; the hats, torn up a piece at a time; and
-; the chant itself, until its top is gone and all of it has sunk.
-; (One in three is slower, and leans harder.)
-(op a-tempo () here (+ (between 0 6) (pick 138 146 148)))
-(op a-mode () here (pick 'phrygian 'locrian 'phrygian 'harmonic 'minor))
-(op a-key (mode) here '(key ,(pick 'c# 'd 'eb 'e 'f) ,mode))
-; ---- The chant ----
-(op a-call () here
-  (pick '(c (1 3/2) (2 1/2) (1 1) (- 1)) '(c (2 3/2) (1 3/2) (- 1)) '(c (5 1) (6 1) (5 1) (- 1)) '(c (1 1/2) (- 1) (2 1) (1 1/2) (- 1)) '(c (6 1) (5 3/2) (- 3/2))
-        '(c (1 1) (- 1/2) (0 1/2) (1 1) (- 1)) '(c (5 1) (5 1/2) (2 1) (- 3/2)) '(c (2 1/2) (- 1/2) (1 2) (- 1)) '(c (- 1/2) (2 1) (1 1) (- 3/2)) '(c (3 3/2) (2 1) (- 3/2))))
-(op a-half-close () here
-  (pick '(c (4 1/2) (4 1/2) (3 1/2) (- 1/2) (2 1) (- 1)) '(c (3 1) (2 3/2) (- 3/2)) '(c (6 1/2) (6 1/2) (5 1) (- 2)) '(c (2 2) (- 2))))
-(op a-peak () here
-  (pick '(c (7 1/2) (7 1/2) (- 1/2) (8 3/2) (- 1)) '(c (8 1) (7 1) (6 1) (- 1)) '(c (6 1/2) (7 1/2) (8 3/2) (- 3/2)) '(c (- 1/2) (7 1/2) (7 1/2) (8 1) (- 3/2))))
-(op a-home () here
-  (pick '(c (3 1/2) (3 1/2) (2 1/2) (- 1/2) (1 1) (- 1)) '(c (2 1) (1 2) (- 1)) '(c (2 1/2) (0 1/2) (1 3/2) (- 3/2)) '(c (3 1/2) (2 1/2) (1 1) (- 2))))
-(op far-off () here (pick '(then darkened (moved 1)) '(then darkened (moved -1)) '(then darkened insisted) '(then mirrored darkened)))
-; ---- The 808: up and down its octave ----
-(op a-slide-bar () here
-  (pick '(c (^1 1 hard) (^8 1) (^1 1/2) (^1 1/2 hard) (^8 1 (bend -12))) '(c (^1 3/2 hard) (^8 1/2) (^1 1/2) (^1 1/2 hard) (^1 1 (bend -1))) '(c (^1 1/2 hard) (^1 1/2 hard) (^8 3/2) (^1 1/2 hard) (^8 1))
-        '(c (^1 1 hard) (^1 1/2 hard) (^8 1) (^1 1/2 hard) (^8 1 (bend -12))) '(c (^1 3/4 hard) (^8 3/4) (^1 1 hard) (^1 1/2 hard) (^8 1)) '(c (^1 5/2 hard) (^1 1/2 hard) (^8 1 (bend -12)))))
-; The fourth bar, which turns round to the first.
-(op a-turning-bar () here
-  (pick '(c (^1 1/2 hard) (^1 1/2) (^1 1/2 hard) (^8 1/2) (^1 1 hard) (^8 1))
-        '(c (^1 1 hard) (^8 1/2) (^1 1/2 hard) (^8 1/2) (^1 1/2 hard) (^8 1))
-        '(c (^1 3/4 hard) (^1 3/4 hard) (^8 1/2) (^1 1 hard) (^8 1))
-        '(c (^1 3/2 hard) (^1 1 hard) (^1 1/2 hard) (^8 1))
-        '(c (^1 1/2 hard) (^8 1) (^1 1/2 hard) (^1 1) (^8 1))))
-(op a-low-line () here
-  (let one '(tune ,@(a-slide-bar)))
-  (let two '(tune ,@(a-slide-bar)))
-  '(seq ,one ,two ,one (tune ,@(a-turning-bar))))
-; (Between 100 and 400 Hz there is the 808, and the tune; the others keep out.)
-; (What growls is the 808 an octave up and driven: what of it a small speaker
-; has.)
+; Trap — rage: straight mechanical 16th-note driving hats with bar-4/8 bursts,
+; buzzing supersaw chord wall, anthemic 8-bar power progressions (no alternating
+; chord 1), stomping 8-bar octave-jumping 808s, and 5 staccato synth hook contours.
+;
+; Hard-section jobs:
+;   drop-1: buzzing synth wall + stomping 8-bar `bass-alt` + relentless 16th hats
+;           — `hook` GONE! `keys` wall + `held` + phrase-turning drums out front.
+;   drop-2: staccato `hook` + sharp saw-pluck `other` duel — `held` & `keys` strip
+;           away while `lead (loop hook)` trades rests with `other` over `feet-2`,
+;           `hats-2`, and octave-jumping `line` 808.
+;   finale: payoff — full buzzing `keys` + `held` wall SLAMS BACK behind evolved
+;           `lead` (`turns` into octave lift or `other-hook`) + `other` duel +
+;           stomping `line` 808 + tearing `hats-fin`!
+
+(op a-tempo () here (between 144 156))
+
+(op a-swing () here 50)
+
+(op a-key () here
+  '(key ,(pick 'd 'eb 'e 'f 'f# 'g 'a) ,(pick 'minor 'phrygian 'minor 'harmonic)))
+
+; ---- Anthemic 8-bar driving power progressions (no alternating chord 1, zero duplicate chords) ----
+(op rage-way () here
+  (let a (pick 6 4))
+  (let b (pick 7 5))
+  (let c (pick 3 2))
+  (pick '(chords (,a 2) (,b 2) (,c 2) (1 2))
+        '(chords (1 2) (,c 2) (,a 2) (,b 2))
+        '(chords (,a 1) (,b 1) (1 2) (,c 2) (,a 1) (,b 1))
+        '(chords (,c 2) (,a 2) (,b 2) (1 2))
+        '(chords (1 2) (,a 2) (,b 1) (,c 2) (,b 1))
+        '(chords (,a 2) (,c 2) (,b 1) (1 2) (,b 1))
+        '(chords (1 1) (,c 1) (,a 2) (,b 2) (,c 1) (,b 1))
+        '(chords (,b 2) (,a 2) (,c 2) (1 2))))
+
+; ---- Relentless fast 16th driving hats with bar-4 & bar-8 bursts (true 16th-note pulse) ----
+(op rage-hat-base () here
+  (pick "xoxoxoxoxoxoxoxo|xoxoxox2xoxoxoxo"
+        "xoxoxoxoxoxo2oxo|xoxoxoxoxoxo3oxo"
+        "xoxo2oxoxoxoxoxo|xoxoxoxo2oxoxoxo"
+        "xoxoxoxoxoxoxoxo|xoxo4oxoxoxo2oxo"
+        "xoxoxoxo2oxoxoxo|xoxoxoxox2xoxoxo"))
+
+(op rage-hat-t4 () here
+  (pick "xoxoxoxox3o4xoxo"
+        "xoxo2oxoxoxo4o4o"
+        "xoxox3xoxoxo3o4o"
+        "xoxoxoxo3o4ox3xo"))
+
+(op rage-hat-t8 () here
+  (pick "xoxo4oxo4o6oxo4o"
+        "xo3oxo4o6oxo4o4o"
+        "xoxo4o4o6o4o3oxo"
+        "xo4oxo3oxo6o4o3o"))
+
+(op rage-hat-fin-t8 () here
+  (pick "xo4o4oxo6o6o4o3o"
+        "xo3o4o4o6o4o6o4o"
+        "xo4o3o4o6o6oxo4o"))
+
+; ---- Heavy stomping rage kicks with bar-4 & bar-8 stomp fills ----
+(op rage-kick-base () here
+  (pick "X---x-----x-----|X---x---x---x---"
+        "X-----x---x-----|X---x-----x-x---"
+        "X---x-------x---|X-----x-x---x---"
+        "X-------x-x-----|X---x---x-----x-"
+        "X---x---x-------|X-----x---x---x-"))
+
+(op rage-kick-t4 () here
+  (pick "X---x---x-x-x---"
+        "X-----x-x---x-x-"
+        "X---x-x---x---x-"
+        "X-------x-x-x-x-"))
+
+(op rage-kick-t8 () here
+  (pick "X---x-x-x-x-x-x-"
+        "X-x-x---x-x-x-x-"
+        "X---x---x-x-x-x-"
+        "X-x---x-x-x-x---"))
+
+(op rage-kick-fin-t8 () here
+  (pick "X-x-x-x-x-x-x-X-"
+        "X---x-x-x-x-X-X-"
+        "X-x---x-x-x-x-X-"
+        "X--x-x-x-x-x-X--"))
+
+(op rage-clap-base () here
+  (pick "--------X-------|--------X---X---"
+        "--------X-------|--------X--X----"
+        "--------X-----X-|--------X-------"))
+
+(op rage-clap-fin-base () here
+  (pick "--------X---X---|------X-X---X---"
+        "------X-X-------|--------X-X-X---"
+        "--------X-X---X-|--------X---X---"))
+
+(op rage-clap-t8 () here
+  (pick "--------X-X-X-X-"
+        "------X-X---X-X-"
+        "--------X---X-X-"))
+
+(op rage-wall-pat () here
+  (pick "X---X---..X-X---|X---X---..X-X-x-"
+        "X---..X-X---X---|X---..X-X-x-X---"
+        "X-x-X---X---X---|X-x-X---..X-X---"
+        "X-----X-X---X---|X---X---X---..X-"))
+
+; ---- Combinatorial staccato rage synth hooks (6 motifs x 6 peak-bar arches = 36, 32 beats) ----
+(op rage-hook () here
+  (let end (pick 1 3 5))
+  (let m
+    (pick
+      '(notes (5 1/2) (4 1/2) (3 1) (- 2) (4 1/2) (3 1/2) (2 1) (- 2))
+      '(notes (1 3/4) (2 3/4) (3 1/2) (- 2) (4 3/4) (3 3/4) (2 1/2) (- 2))
+      '(notes (- 1/2) (2 1/2) (3 1/2) (4 1/2) (- 2) (- 1/2) (3 1/2) (2 1) (- 2))
+      '(notes (3 1/2) (2 1/2) (1 1/2) (- 5/2) (2 1/2) (3 1/2) (2 1) (- 2))
+      '(notes (1 1) (2 1/2) (3 1/2) (- 2) (3 1) (2 1/2) (1 1/2) (- 2))
+      '(notes (4 1/2) (5 1/2) (4 1) (- 2) (3 1/2) (2 1/2) (3 1) (- 2))))
+  (pick
+    ; Arch 1: Bar-2 peak, sharp staccato eighth bursts.
+    '(tune
+       (5 1/2) (6 1/2) (7 1/2) (- 5/2)
+       (8 1 hard) (7 1/2) (6 1/2) (- 2)
+       ,@m ,@m
+       (3 1/2) (2 1/2) (1 1) (- 2)
+       (2 1/2) (3 1/2) (,end 1) (- 2))
+    ; Arch 2: Bar-4 anthem crest.
+    '(tune
+       ,@m
+       (4 3/4) (5 3/4) (6 1/2) (- 2)
+       (8 1 hard) (6 1/2) (5 1/2) (- 2)
+       ,@m
+       (4 1/2) (3 1/2) (2 1) (- 2)
+       (3 1/2) (2 1/2) (,end 1) (- 2))
+    ; Arch 3: Bar-6 pendulum peak.
+    '(tune
+       ,@m
+       (- 1) (4 1/2) (5 1/2) (- 2)
+       (- 1/2) (4 1/2) (3 1) (- 2)
+       (- 1/2) (5 1/2) (6 1) (- 2)
+       (8 3/2 hard) (6 1/2) (- 2)
+       ,@m)
+    ; Arch 4: Bold bar-1 high synth slam.
+    '(tune
+       (8 3/2 hard) (7 1/2) (- 2)
+       (6 1/2) (5 1/2) (4 1) (- 2)
+       ,@m
+       (4 1/2) (5 1/2) (4 1) (- 2)
+       (3 1/2) (2 1/2) (- 3)
+       ,@m)
+    ; Arch 5: Patient bar-7 climax.
+    '(tune
+       ,@m
+       (3 1) (4 1/2) (5 1/2) (- 2)
+       (4 1) (3 1) (- 2)
+       ,@m
+       (5 1/2) (6 1/2) (8 1 hard) (- 2)
+       (6 1/2) (5 1/2) (,end 1) (- 2))
+    ; Arch 6: Bar-3 laser-saw spike then double stomp refrain.
+    '(tune
+       (3 1/2) (4 1/2) (5 1) (- 2)
+       (4 1/2) (5 1/2) (6 1) (- 2)
+       (7 1/2) (8 3/2 hard) (- 2)
+       (6 1/2) (5 1/2) (4 1) (- 2)
+       ,@m ,@m)))
+
+; ---- Disjoint contrasting rage counter-hook for `hook-b` (6 x 6 = 36, never collides with `hook`) ----
+(op rage-hook-b () here
+  (let end (pick 1 3 5))
+  (let a
+    (pick
+      '(notes
+         (6 1/2) (7 1/2) (8 1 hard) (- 2)
+         (6 1/2) (5 1/2) (4 1) (- 2)
+         (5 3/4) (6 3/4) (5 1/2) (- 2)
+         (4 1/2) (3 1/2) (2 1) (- 2))
+      '(notes
+         (- 1) (7 1/2) (6 1/2) (- 2)
+         (5 1/2) (6 1/2) (7 1) (- 2)
+         (6 1/2) (5 1/2) (4 1) (- 2)
+         (5 1) (3 1) (- 2))
+      '(notes
+         (7 1) (6 1/2) (5 1/2) (- 2)
+         (4 3/4) (5 3/4) (6 1/2) (- 2)
+         (5 1/2) (4 1/2) (3 1) (- 2)
+         (4 1/2) (2 1/2) (3 1) (- 2))
+      '(notes
+         (5 1) (6 1/2) (7 1/2) (- 2)
+         (8 1/2) (7 1/2) (6 1) (- 2)
+         (5 1/2) (3 1/2) (4 1) (- 2)
+         (3 1/2) (2 1/2) (1 1) (- 2))
+      '(notes
+         (- 1/2) (6 1/2) (5 1) (- 2)
+         (7 1/2) (6 1/2) (5 1) (- 2)
+         (4 1) (5 1/2) (4 1/2) (- 2)
+         (3 1/2) (4 1/2) (2 1) (- 2))
+      '(notes
+         (6 3/4) (5 3/4) (4 1/2) (- 2)
+         (5 1/2) (6 1/2) (7 1) (- 2)
+         (8 1/2) (6 1/2) (5 1) (- 2)
+         (4 1) (3 1) (- 2))))
+  (let b
+    (pick
+      '(notes
+         (7 1/2) (8 1/2 hard) (6 1) (- 2)
+         (5 1/2) (4 1/2) (3 1) (- 2)
+         (4 3/4) (5 3/4) (3 1/2) (- 2)
+         (2 1) (,end 1) (- 2))
+      '(notes
+         (- 1/2) (7 1/2) (6 1) (- 2)
+         (5 1/2) (4 1/2) (3 1) (- 2)
+         (4 1/2) (5 1/2) (6 1) (- 2)
+         (5 1/2) (3 1/2) (,end 1) (- 2))
+      '(notes
+         (6 1) (5 1/2) (4 1/2) (- 2)
+         (7 1/2) (8 3/2 hard) (- 2)
+         (6 1/2) (5 1/2) (4 1) (- 2)
+         (3 1/2) (2 1/2) (,end 1) (- 2))
+      '(notes
+         (5 3/4) (6 3/4) (7 1/2) (- 2)
+         (6 1/2) (5 1/2) (4 1) (- 2)
+         (3 1/2) (4 1/2) (5 1) (- 2)
+         (3 1) (,end 1) (- 2))
+      '(notes
+         (- 1) (6 1/2) (7 1/2) (- 2)
+         (8 1 hard) (6 1/2) (5 1/2) (- 2)
+         (4 1/2) (3 1/2) (2 1) (- 2)
+         (3 1/2) (2 1/2) (,end 1) (- 2))
+      '(notes
+         (7 1/2) (6 1/2) (5 1) (- 2)
+         (4 1/2) (3 1/2) (2 1) (- 2)
+         (5 1/2) (6 1/2) (4 1) (- 2)
+         (3 1/2) (2 1/2) (,end 1) (- 2))))
+  '(tune ,@a ,@b))
+
+; ---- Combinatorial sharp syncopated saw-pluck duel counter-line for `other` (6 x 6 = 36, 32 beats) ----
+(op rage-answer () here
+  (let a
+    (pick
+      '(notes (- 2) (5 1/2) (6 1/2) (8 1/2) (- 1/2) (- 2) (6 1/2) (5 1/2) (3 1)
+              (- 2) (4 1/2) (5 1/2) (6 1/2) (- 1/2) (- 2) (5 1/2) (3 1/2) (- 1))
+      '(notes (- 2) (8 1/2) (6 1/2) (5 1) (- 5/2) (5 1/2) (3 1)
+              (- 2) (7 1/2) (5 1/2) (4 1) (- 5/2) (4 1/2) (2 1))
+      '(notes (- 5/2) (5 1/2) (8 1/2) (- 1/2) (- 2) (6 1/2) (5 1/2) (- 1)
+              (- 5/2) (4 1/2) (6 1/2) (- 1/2) (- 2) (5 1/2) (3 1/2) (- 1))
+      '(notes (- 2) (6 1/2) (- 1/2) (5 1/2) (3 1/2) (- 2) (5 1/2) (6 1/2) (- 1)
+              (- 2) (5 1/2) (- 1/2) (4 1/2) (2 1/2) (- 2) (4 1/2) (5 1/2) (- 1))
+      '(notes (- 5/2) (7 1/2) (8 1/2) (- 1/2) (- 2) (6 1/2) (4 1/2) (- 1)
+              (- 2) (5 1/2) (6 1/2) (4 1) (- 5/2) (3 1/2) (2 1))
+      '(notes (- 2) (7 1/2) (5 1/2) (6 1) (- 2) (5 1/2) (3 1/2) (- 1)
+              (- 5/2) (6 1/2) (4 1) (- 2) (5 1/2) (3 1/2) (- 1))))
+  (let b
+    (pick
+      '(notes (- 2) (5 1/2) (7 1/2) (8 1/2) (- 1/2) (- 2) (6 1/2) (5 1/2) (4 1)
+              (- 2) (6 1/2) (7 1/2) (8 1) (- 2) (5 1/2) (3 1/2) (- 1))
+      '(notes (- 2) (8 1/2) (7 1/2) (5 1) (- 5/2) (6 1/2) (5 1)
+              (- 2) (7 1/2) (6 1/2) (5 1) (- 2) (3 1/2) (1 1/2) (- 1))
+      '(notes (- 5/2) (5 1/2) (7 1/2) (- 1/2) (- 2) (6 1/2) (4 1/2) (- 1)
+              (- 2) (5 1/2) (6 1/2) (8 1) (- 2) (5 1) (- 1))
+      '(notes (- 2) (7 1/2) (- 1/2) (6 1/2) (5 1/2) (- 2) (6 1/2) (8 1/2) (- 1)
+              (- 2) (5 1/2) (6 1/2) (5 1) (- 2) (3 1/2) (1 1/2) (- 1))
+      '(notes (- 2) (8 1/2) (6 1/2) (7 1) (- 5/2) (5 1/2) (4 1)
+              (- 2) (6 1/2) (5 1/2) (3 1) (- 5/2) (3 1/2) (1 1))
+      '(notes (- 5/2) (6 1/2) (8 1/2) (- 1/2) (- 2) (7 1/2) (5 1/2) (- 1)
+              (- 2) (5 1/2) (4 1/2) (3 1) (- 2) (5 1/2) (1 1/2) (- 1))))
+  '(tune ,@a ,@b))
+
+; ---- Combinatorial 8-bar stomping octave-jumping rage 808 lines (6 x 6 = 36, 32 beats) ----
+(op rage-808 () here
+  (let a
+    (pick
+      '(notes
+         (^1 1 hard) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 1 hard) (^1 1) (^5 1/2) (^8 1/2 (bend 12)) (^5 1)
+         (^1 1 hard) (^1 1) (^8 1/2) (^5 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend 12)))
+      '(notes
+         (^1 3/4 hard) (^1 3/4) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 3/2 hard) (^5 1/2) (^8 1/2 (bend 12)) (^1 1/2) (^5 1)
+         (^1 3/4 hard) (^1 3/4) (^3 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+         (^1 1 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend -12)))
+      '(notes
+         (^1 1/2 hard) (^1 1/2) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 1/2 hard) (^1 1) (^5 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 1/2 hard) (^1 1/2) (^3 1) (^5 1/2) (^8 1/2 (bend 12)) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1/2) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/2 hard) (- 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 1 hard) (^1 1) (- 1/2) (^5 1/2) (^8 1 (bend 12))
+         (^1 3/2 hard) (- 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^3 1)
+         (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (- 1/2) (^5 1/2) (^8 1 (bend -12)))
+      '(notes
+         (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 3/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1)
+         (^1 1 hard) (^3 1/2) (^1 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 2 hard) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 3/2 hard) (^5 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 2 hard) (^5 1/2 (bend 7)) (^8 1/2) (^3 1)
+         (^1 3/2 hard) (^1 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))))
+  (let b
+    (pick
+      '(notes
+         (^1 1 hard) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^3 1)
+         (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/4 hard) (^1 3/4) (^5 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 3/2 hard) (^3 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 3/4 hard) (^5 3/4) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 3/4 hard) (^1 3/4) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend -12)))
+      '(notes
+         (^1 1/2 hard) (^1 1/2) (^1 1) (^5 1/2 (bend 7)) (^8 1/2) (^5 1)
+         (^1 1/2 hard) (^1 1) (^3 1/2) (^8 1 (bend 12)) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend 12)))
+      '(notes
+         (^1 3/2 hard) (- 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 1 hard) (^1 1) (- 1/2) (^8 1/2 (bend 12)) (^5 1)
+         (^1 3/2 hard) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 1 hard) (^1 1/2) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend -12)))
+      '(notes
+         (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^1 1)
+         (^1 1 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^3 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^8 1/2) (^8 1 (bend -12)))
+      '(notes
+         (^1 2 hard) (^5 1/2) (^8 1/2 (bend 12)) (^3 1)
+         (^1 3/2 hard) (^3 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 2 hard) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend 12)) (^8 1 (bend -12)))))
+  '(low (low (low (tune ,@a ,@b)))))
+
+; ---- Combinatorial stomping grounded 8-bar bass-alt for drop-1 wall assault (6 x 6 = 36, 32 beats) ----
+(op rage-bass-alt () here
+  (let a
+    (pick
+      '(notes
+         (^1 3/2 hard) (^1 1) (^5 1/2) (^1 1)
+         (^1 1 hard) (^1 1) (^1 1) (^5 1)
+         (^1 3/2 hard) (^1 1) (^3 1/2) (^1 1)
+         (^1 1 hard) (^1 1) (^5 1/2) (^8 1/2 (bend 12)) (^5 1))
+      '(notes
+         (^1 1 hard) (^1 3/2) (^5 1/2) (^1 1)
+         (^1 3/2 hard) (^1 1) (^3 1/2) (^5 1)
+         (^1 1 hard) (^1 3/2) (^3 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2) (^1 1/2) (^8 1 (bend 12)) (^5 1))
+      '(notes
+         (^1 3/4 hard) (^1 3/4) (^5 1/2) (- 1) (^1 1)
+         (^1 2 hard) (^5 1/2) (^3 1/2) (^1 1)
+         (^1 3/4 hard) (^1 3/4) (^3 1/2) (- 1) (^5 1)
+         (^1 3/2 hard) (^5 1/2) (^8 1 (bend 12)) (^5 1))
+      '(notes
+         (^1 1/2 hard) (^1 1/2) (^1 1) (- 1) (^5 1)
+         (^1 3/2 hard) (- 1/2) (^5 1) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^3 1) (- 1) (^5 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1) (^8 1 (bend -12)))
+      '(notes
+         (^1 2 hard) (^1 1) (^5 1)
+         (^1 3/2 hard) (^5 1/2) (^1 1) (^3 1)
+         (^1 2 hard) (^3 1) (^5 1)
+         (^1 3/2 hard) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1))
+      '(notes
+         (^1 1 hard) (- 1/2) (^1 1/2) (^5 1) (^1 1)
+         (^1 2 hard) (^1 1) (^3 1)
+         (^1 1 hard) (- 1/2) (^1 1/2) (^3 1) (^5 1)
+         (^1 3/2 hard) (^1 1/2) (^8 1 (bend 12)) (^5 1))))
+  (let b
+    (pick
+      '(notes
+         (^1 3/2 hard) (^1 1) (^5 1/2) (^1 1)
+         (^1 1 hard) (^1 1) (^3 1) (^5 1)
+         (^1 3/2 hard) (^1 1) (^5 1/2) (^3 1)
+         (^1 1 hard) (^1 1/2) (^5 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 1 hard) (^1 3/2) (^5 1/2) (^1 1)
+         (^1 3/2 hard) (^1 1) (^5 1/2) (^3 1)
+         (^1 1 hard) (^1 1) (^5 1) (^3 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/4 hard) (^1 3/4) (^5 1/2) (- 1) (^3 1)
+         (^1 2 hard) (^3 1) (^5 1)
+         (^1 3/4 hard) (^5 3/4) (^1 1/2) (- 1) (^3 1)
+         (^1 3/4 hard) (^1 3/4) (^5 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 1/2 hard) (^1 1/2) (^1 1) (- 1) (^3 1)
+         (^1 3/2 hard) (- 1/2) (^3 1) (^5 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1) (- 1) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend 12)) (^5 1))
+      '(notes
+         (^1 2 hard) (^5 1) (^1 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1) (^1 1)
+         (^1 2 hard) (^5 1) (^3 1)
+         (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (^5 1) (^8 1 (bend -12)))
+      '(notes
+         (^1 1 hard) (- 1/2) (^1 1/2) (^5 1) (^3 1)
+         (^1 2 hard) (^5 1) (^1 1)
+         (^1 1 hard) (- 1/2) (^1 1/2) (^5 1) (^1 1)
+         (^1 1 hard) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend 12)) (^8 1 (bend -12)))))
+  '(low (low (low (tune ,@a ,@b)))))
+
+; ---- Escalated finale 8-bar stomping rage 808 (4 x 4 = 16, disjoint from rage-808, 32 beats) ----
+(op rage-808-fin () here
+  (let a
+    (pick
+      '(notes
+         (^1 1/2 hard) (^5 1/2 (bend 12)) (^1 1) (^8 1/2 (bend 12)) (^5 1/2) (^1 1)
+         (^1 1 hard) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^5 1) (^1 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/4 hard) (^5 3/4 (bend 12)) (^8 1/2) (^5 1) (^1 1)
+         (^1 1 hard) (^1 1/2) (^5 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1)
+         (^1 3/4 hard) (^1 3/4) (^8 1/2 (bend 12)) (^5 1/2) (^3 1/2) (^1 1)
+         (^1 1 hard) (^3 1/2) (^5 1/2 (bend 12)) (^8 1 (bend 12)) (^5 1))
+      '(notes
+         (^1 1 hard) (^8 1/2 (bend 12)) (^1 1/2) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+         (^1 3/2 hard) (^5 1/2 (bend 12)) (^8 1 (bend 12)) (^5 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^3 1/2) (^8 1 (bend 12)) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^8 1/2 (bend 12)) (^5 1))
+      '(notes
+         (^1 3/2 hard) (^8 1/2 (bend 12)) (^5 1/2 (bend 7)) (^8 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^1 1/2) (^8 1 (bend 12)) (^5 1)
+         (^1 3/2 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2) (^3 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2 (bend 7)) (^8 1 (bend 12)) (^5 1))))
+  (let b
+    (pick
+      '(notes
+         (^1 1/2 hard) (^5 1/2 (bend 12)) (^1 1) (^8 1 (bend 12)) (^5 1)
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^8 1/2 (bend 12)) (^5 1/2) (^3 1) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/4 hard) (^5 3/4 (bend 7)) (^8 1/2 (bend 12)) (^5 1) (^3 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2) (^5 1) (^1 1)
+         (^1 3/4 hard) (^3 3/4) (^5 1/2 (bend 12)) (^8 1 (bend 12)) (^5 1)
+         (^1 3/4 hard) (^5 3/4) (^8 1/2 (bend 12)) (^5 1/2) (^8 1/2 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 1 hard) (^8 1/2 (bend 12)) (^5 1/2) (^8 1 (bend 12)) (^3 1)
+         (^1 3/2 hard) (^3 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^1 1)
+         (^1 1 hard) (^5 1/2 (bend 7)) (^8 1/2 (bend 12)) (^5 1) (^3 1)
+         (^1 1 hard) (^5 1/2 (bend 12)) (^8 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))
+      '(notes
+         (^1 3/2 hard) (^5 1/2 (bend 12)) (^8 1 (bend 12)) (^3 1)
+         (^1 1 hard) (^8 1/2 (bend 12)) (^5 1/2) (^3 1) (^1 1)
+         (^1 3/2 hard) (^8 1/2 (bend 12)) (^5 1) (^1 1)
+         (^1 1/2 hard) (^1 1/2) (^5 1/2 (bend 12)) (^8 1/2) (^8 1 (bend 12)) (^8 1 (bend -12)))))
+  '(low (low (low (tune ,@a ,@b)))))
+
+(op themes (bpm) here
+  (let way (rage-way))
+  (let way2 (progress other))
+  (let kb (rage-kick-base))
+  (let kb2 (rage-kick-base))
+  (let kbfin (rage-kick-base))
+  (let kt4 (rage-kick-t4))
+  (let kt8 (rage-kick-t8))
+  (let kft8 (rage-kick-fin-t8))
+  (let cb (rage-clap-base))
+  (let cbfin (rage-clap-fin-base))
+  (let ct8 (rage-clap-t8))
+  (let wpat (rage-wall-pat))
+  (let hb (rage-hat-base))
+  (let hb2 (rage-hat-base))
+  (let ht4 (rage-hat-t4))
+  (let ht8 (rage-hat-t8))
+  (let hft8 (rage-hat-fin-t8))
+  (let gain (pick 1.05 1.15 1.25))
+  (let ease (pick 0.75 0.85 0.95))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase hook ,(rage-hook))
+    (phrase hook-b ,(rage-hook-b))
+    (phrase other-hook ,(rage-hook))
+    (phrase other-hook-b ,(rage-hook-b))
+    (phrase line ,(rage-808))
+    (phrase other-line ,(rage-808))
+    (phrase line-fin ,(rage-808-fin))
+    (phrase other-line-fin ,(rage-808-fin))
+    (phrase bass-alt ,(rage-bass-alt))
+    (phrase other-bass-alt ,(rage-bass-alt))
+    (phrase answer ,(rage-answer))
+    (phrase other-answer ,(rage-answer))
+    (phrase comp-keys ,wpat)
+    (phrase feet ,(trap-8bar '(grid (kick ,kb)) '(grid (kick ,kt4)) '(grid (kick ,kt8))))
+    (phrase feet-2 ,(trap-8bar '(grid (kick ,kb2)) '(grid (kick ,(rage-kick-t4))) '(grid (kick ,(rage-kick-t8)))))
+    (phrase feet-fin ,(trap-8bar '(grid (kick ,kbfin)) '(grid (kick ,(rage-kick-t4))) '(grid (kick ,kft8))))
+    (phrase hats-1 (pocket ,gain ,ease feet ,(trap-8bar '(grid (hats ,hb)) '(grid (hats ,ht4)) '(grid (hats ,ht8)))))
+    (phrase hats-2 (pocket ,gain ,ease feet-2 ,(trap-8bar '(grid (hats ,hb2) (open "----o-----------"))
+                                                          '(grid (hats ,(rage-hat-t4)) (open "------------o---"))
+                                                          '(grid (hats ,(rage-hat-t8)) (open "----o-------o---")))))
+    (phrase hats-fin (pocket ,gain ,ease feet-fin ,(trap-8bar '(grid (hats ,hb) (open "----o-------o---"))
+                                                              '(grid (hats ,ht4) (open "------------o---"))
+                                                              '(grid (hats ,hft8) (open "----o---------o-")))))
+    (phrase rage-claps ,(trap-8bar '(grid (clap ,cb) (snare "--------X-------"))
+                                   '(grid (clap ,cb) (snare "--------X---o---"))
+                                   '(grid (clap ,ct8) (snare "--------X-o-X---"))))
+    (phrase rage-claps-fin ,(trap-8bar '(grid (clap ,cbfin) (snare "--------X---o---"))
+                                       '(grid (clap ,cbfin) (snare "------o-X-o-X---"))
+                                       '(grid (clap ,ct8) (snare "------o-X-o-X-X-"))))))
+
 (op a-band (bpm) here
   '(players
-    (low808 808-blown (level ,(between 2 4)) (room ,(between -32 -26)))
-    (growl 808-zay (cut 110) (level ,(between 1 3)) (room -30))
-    (toll gong (level ,(between -1 2)) (room -4))
-    (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 8 10)) (skins ,(between -4 -1) 0 0 0) (room ,(between -30 -22)))
-    (clap low-clap (level ,(between 8 10)) (skins 0 ,(between -3 2) 0 0) (wide 1.8) (room ,(between -14 -8)))
-    (hats dull-hat (level ,(between 3 5))
-      (afterimage ,(/ (between 30 60) 100)) (skins 0 0 0 ,(between -3 2))
+    (low808 long-808 (level ,(between 1 3)) (room ,(between -28 -22)))
+    ,(a-machine kick (between 6 8))
+    ,(a-machine clap (between 7 9))
+    (hats ,(pick 'tr909 'tight-kit 'tr808) (level ,(between 7 9))
+      (afterimage ,(/ (between 30 70) 100)) ,(some-skins)
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -26 -20)))
-    (lead ,(hire 'saw-lead 'square-lead) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
-      (pan ,(pick 0 0.04 -0.04)) (room ,(between -18 -12)) (echo ,(between -24 -18)))
-    (other ,(hire 'square-lead 'trombone 'saw-lead) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
-      (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -14 -8)) (echo ,(between -22 -16)))
-    ,(if (a-voice)
-      '(held ,(pick 'choir-pads 'choir) (cut 400) (pump 0.5 0.1) (level -3) (room -4))
-      '(held ,(hire 'dark-pads 'darkpad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -5 -2)) (room ,(between -9 -5))))
-    (keys ,(hire 'saw-lead 'djent 'saw-pluck) (cut 400) (pump 0.5 0.1) (level ,(between -1 1))
-      (pan ,(pick -0.10 0.10 -0.08 0.08)) (wide 1.4) (room ,(between -18 -12)))))
-(op whole-song () here
-  (let mode (a-mode))
-  (let bpm (a-tempo))
-  (let the-hook (a-hook))
-  (let turn (between 1 6))
-  (let stabbing '(keys (loop wall)))
-  ; What a drop has that the one before had not; no two of a song the same.
-  (let seven-things '(all
-    (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 (torn 4 1)) (in-bar 4 (torn 2 3))))
-    (l (rewrite hat-bars (back-to all-ticks) thinned))
-    (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid ,(pick -1 -2)))))
-    (l (rewrite low-line (in-bar 2 leant-on) (in-bar 3 leant-on)))
-    (l (rewrite claps (in-bar 2 (snared "--------X-----X-")) (in-bar 6 (snared "--------X---X---"))))
-    (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
-    (l (rewrite low-line (in-bar 1 talkative) (in-bar 3 talkative)))))
-  (let from (between 0 6))
-  (let by (pick 1 2 3))
-  (let first-thing (the-switch seven-things from by 0))
-  (let second-thing (the-switch seven-things from by 1))
-  (let third-thing (the-switch seven-things from by 2))
-  (let the-way (eval '(chorded ,the-hook ,turn ,mode plain 0) here))
-  ; (Besides its drops: the 808 by itself, a drop that breaks off, both of them
-  ; or neither; soon after the hook has come in, or late, before the last build.)
-  (let soon (pick '(l) '(l) '(l alone) '(l feint)))
-  (let at-last (pick '(l alone) '(l) '(l feint)))
-  (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
-  (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
-  '(page
-    (use "rewriting")
-    (use "forms")
-    (use "trapping")
-    (phrase motif ,the-hook)
-    (phrase theme motif)
-    (phrase reply ,(eval '(answering ,the-hook ,the-way 0) here))
-    (phrase way ,the-way)
-    (phrase wall (pulse (join ,(pick "x--x" "x-x-") ,(pick "--x-" "-x--") ,(pick "x--x" "--x-") ,(pick "--x-" "x-x-")) (low way)))
-    (phrase low-line ,(a-low-line))
-    (phrase deep (low (low (low low-line))))
-    (phrase feet (grid (kick (struck-by low-line))))
-    (phrase snap (grid (clap "--------X-------") (snare ,(pick "--------X-------" "--------x-------"))))
-    (phrase claps (seq ,@(each k 8 'snap)))
-    (phrase tick (grid (hats (join ,(pick "xxxx" "x2xx") ,(pick "x-xx" "xx--") ,(pick "xxxx" "xx2x") ,(pick "x-x-" "xx--" "x-xx")))))
-    (phrase all-ticks (seq ,@(each k 8 'tick)))
-    (phrase hat-bars all-ticks)
-    (phrase hat-line (pocket ,(pick 0.9 1.0 1.1) ,(pick 0.8 0.95) feet hat-bars))
-    (phrase finger (then (in-bar 5 (torn ,(pick 2 3 4) ,(pick 1 2)))))
-    (phrase climb (section 4 rise ,(warmish 0.6) (over way)
-      (clap (gathering clap ,(pick 2 3))) (hats (gathering hats ,(pick 4 5))) (keys (build 4 (loop wall))) ,@(pick '(l (breath 1)) '(l (out 1 clap hats)) '(l (out 1 clap hats keys)))))
-    (phrase drop (section 8 full ,(warmish 0.8) (over way)
-      (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) ,stabbing (held (moving 0.9 (loop (low way))))
-      (at 5 (rewrite finger next-roll) (rewrite hat-bars finger))))
-    ,@(if has-alone '(l (phrase alone (section 4 still ,(warmish 0.36) (over way) (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) ,@(pick '(l) '(l (held (loop (low way)))))))) '(l))
-    ,@(if has-feint '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (breath 2)))) '(l))
-    (phrase bare-chant (section 8 still ,(warmish 0.34) (over way)
-      (lead (loop (free theme))) ,@(pick '(l (held (loop (low way)))) '(l (keys (far (loop wall)))) '(l (low808 (loop deep))))))
-    (song ,(a-name)
-      (style ,dialect)
-      (bpm ,bpm)
-      ,(a-key mode)
-      (swing 50)
-      (seed ,(between 1 9999))
-      (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.7))
-      (press 1 0.2)
-      ,(a-world)
-      ,(a-band bpm)
-      ,(pick
-        '(section 8 open ,(warmish 0.44) (over way) (low808 (take 1 deep)) (lead (loop (free theme))) (keys (far (loop wall))) (breath 1))
-        '(section 8 open ,(warmish 0.38) (over way) (low808 (take 1 deep)) (lead (loop (free theme))) (held (loop (low way))) (breath 1))
-        '(section 8 open ,(warmish 0.48) (over way) (lead (loop (free theme))) (low808 (loop deep)) (out 1 low808))
-        '(section 8 open ,(warmish 0.7) (over way) (lead (loop (free theme))) (keys (loop wall)) (low808 (loop deep)) (hats (loop hat-line)) (out 1 low808 hats keys)))
-      climb
-      drop
-      ,@(pick
-        ; (The wall steps back for the lead; it chants; then the wall chants too.)
-        '(s
-          ,@(it-becomes '(e (in-bar 4 mirrored) (in-bar 8 (moved 1))) turn mode 'plain)
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by keys) (left-by held))
-          drop
-          ,@soon
-          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode 'plain)
-          (rewrite wall (struck-like motif))
-          bare-chant
-          climb
-          ,@second-thing
-          (rewrite reply (answering theme way) sunken)
-          (rewrite drop (hotter 0.03) (joined-by ,stabbing) (joined-by (other (loop reply))))
-          drop)
-        ; (The chant alone at once, and said twice as often when it comes back.)
-        '(s
-          ,@(it-becomes '(e insisted (in-bar 8 (moved 1))) turn mode 'plain)
-          bare-chant
-          climb
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by held))
-          drop
-          ,@soon
-          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode 'plain)
-          (rewrite wall (struck-like motif))
-          ,@second-thing
-          (rewrite reply (answering theme way) sunken)
-          (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
-          drop)
-        ; (Three drops with hardly a breath between them.)
-        '(s
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by held))
-          drop
-          ,@soon
-          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode 'plain)
-          (rewrite wall (struck-like motif))
-          ,@second-thing
-          (rewrite reply (answering theme way) sunken)
-          (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
-          drop
-          ,@(it-becomes '(e (back-to motif) insisted (in-bar 1 mirrored)) turn mode 'plain)
-          bare-chant))
-      (rewrite tick (torn 1 5))
-      ,@at-last
-      climb
-      ,@(it-comes-home turn mode 'plain)
-      (rewrite wall (struck-like motif) ,(pick 'fuller '(then fuller fuller)))
-      (rewrite claps (in-bar 4 (snared "----X---X---X-X-")) (in-bar 8 (snared ,(pick "X---X-X-X-X-XXXX" "----X---X-X-XXXX" "X-X-X---X-X-X-XX"))))
-      ,@third-thing
-      (rewrite drop the-finale (joined-by (lead (loop (free theme)))) (joined-by ,stabbing) (joined-by (other (loop reply))) (joined-by (held (moving 0.9 (loop (low way))))))
-      drop
-      ,(pick
-        '(section 8 close ,(warmish 0.33) (over way) (keys (leave 4 (loop wall))) (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(warmish 0.25) (over way) (lead (leave 4 (loop (far (free theme))))))
-        '(section 8 close ,(warmish 0.36) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))) (hats (leave 4 (loop hat-bars))))
-        '(section 8 close ,(warmish 0.64) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (keys (loop wall)) (lead (loop (free theme))) (out 3 low808 kick clap keys))))))
+    (lead ,(hire 'saw-lead 'square-lead 'picked-lead) (level ,(between 7 9))
+      (pan ,(pick 0 0.04 -0.04)) (room ,(between -18 -10)) (echo ,(between -24 -16)))
+    (other ,(hire 'saw-pluck 'saw-lead 'square-lead) (level ,(between 4 6))
+      (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -16 -10)) (echo ,(between -22 -14)))
+    (held ,(hire 'dark-pads 'pad 'pipe-pad 'darkpad) (level ,(between -2 1)) (room ,(between -12 -8)))
+    (keys ,(hire 'saw-pluck 'tonewheels 'harpsichord) (level ,(between 1 3))
+      (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -14 -8)))))
+
+(op rage-drop-edge (climb) here
+  (if climb
+    (pick '(lines (out 2 kick hats))
+          '(lines (out 2 clap hats))
+          '(lines (breath 2)))
+    '(lines)))
+
+(op rage-build-clap () here
+  (pick
+    '(seq (grid (clap "----X-------X---"))
+          (grid (clap "X---X---X---X---"))
+          (grid (clap "X-x-X-x-X-x-X-x-"))
+          (grid (clap "X-X-X-X-X-X-----") (snare "xXxXxXxX--------")))
+    '(seq (grid (clap "--------X---X---"))
+          (grid (clap "X---X---X---X---"))
+          (grid (clap "X--xX--xX-x-X---"))
+          (grid (clap "X-X-X-X---------") (snare "3-X-3-X-4-X-----")))
+    '(seq (grid (clap "--------X-------"))
+          (grid (clap "----X---X---X-X-"))
+          (grid (clap "X-X-X-X-X-X-X-X-"))
+          (grid (clap "X---X-X---------") (snare "xXxXxXxX--------")))))
+
+(op rage-build-hats () here
+  (pick
+    '(seq (grid (hats "x---x---x---x---"))
+          (grid (hats "x-x-x-x-x-x-x-x-"))
+          (grid (hats "x-2-x-2-x-2-x-2-"))
+          (grid (hats "4-4-4-4-6-6-----")))
+    '(seq (grid (hats "x-x---x-x-x---x-"))
+          (grid (hats "x-x-x-2-x-x-x-2-"))
+          (grid (hats "x-2-2-x-2-2-2-2-"))
+          (grid (hats "3-3-6-6-6-6-----")))
+    '(seq (grid (hats "x---x---x---x---"))
+          (grid (hats "x-x-x-x-x-x-x-2-"))
+          (grid (hats "x-2-x-2-x-2-x-3-"))
+          (grid (hats "2-4-4-6-6-4-----")))))
+
+(op plays (kind how climb bars) here
+  (let ans-lead '(pocket 1.3 0.8 (their lead) (loop answer)))
+  (let fin-lead (pick '(loop (turns hook-b (high hook)))
+                      '(loop (turns (high hook) hook-b))
+                      '(loop (turns hook-b (high hook-b)))))
+  (if (is kind 'open)
+    (if (is how 'alone)
+      (pick '(lines ,@(if climb (pick '(lines (out 2 keys)) '(lines (out 2 keys)) '(lines (breath 2))) '(lines))
+                    (keys (loop (pulse comp-keys (low way)))))
+            '(lines ,@(if climb (pick '(lines (out 2 held)) '(lines (out 2 held)) '(lines (breath 2))) '(lines))
+                    (held (build 4 (loop (low way))))))
+    (if (is how 'cold)
+      '(lines
+         ,@(if climb (pick '(lines (out 2 hats)) '(lines (out 2 clap)) '(lines (breath 2))) '(lines))
+         (clap rage-claps)
+         (hats hats-1)
+         (keys (far (loop (pulse comp-keys (low way))))))
+      '(lines
+         ,@(if climb (pick '(lines (out 2 keys)) '(lines (out 3 keys)) '(lines (breath 2))) '(lines))
+         (held (build 4 (loop (low way))))
+         (keys (loop (pulse comp-keys (low way)))))))
+  (if (is kind 'build)
+    '(lines
+       ,@(if climb (pick '(lines (out 1 clap hats)) '(lines (out 2 clap hats)) '(lines (out 2 hats)) '(lines (breath 1))) '(lines))
+       (clap ,(rage-build-clap))
+       (hats ,(rage-build-hats))
+       (keys (build 4 (loop (pulse comp-keys (low way))))))
+  (if (is kind 'drop-1)
+    ; Job 1: buzzing synth wall + stomping 8-bar bass-alt + relentless 16th hats — hook GONE!
+    '(lines
+       ,@(rage-drop-edge climb)
+       (low808 (loop bass-alt))
+       (kick feet)
+       (clap rage-claps)
+       (hats hats-1)
+       (keys (loop (pulse comp-keys (low way))))
+       (held (moving 0.9 (loop (low way)))))
+  (if (is kind 'drop-2)
+    ; Job 2: staccato hook + sharp saw-pluck other duel — wall strips away, feet-2 + hats-2 + octave line!
+    '(lines
+       ,@(rage-drop-edge climb)
+       (low808 (loop line))
+       (kick feet-2)
+       (clap rage-claps)
+       (hats hats-2)
+       (lead (loop hook))
+       (other ,(if (= (pick 0 1) 1) '(enters 5 ,ans-lead) ans-lead)))
+  (if (is kind 'finale)
+    ; Job 3: payoff — buzzing keys + held wall + finale drums + escalated finale 808 SLAM BACK behind evolved lead + other duel + hats-fin!
+    '(lines
+       (low808 (loop line-fin))
+       (kick feet-fin)
+       (clap rage-claps-fin)
+       (hats hats-fin)
+       (keys (loop (pulse comp-keys (low way))))
+       (held (moving 0.9 (loop (low way))))
+       (lead ,fin-lead)
+       (other ,ans-lead))
+  (if (is kind 'bridge)
+    '(lines
+       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 hats)) '(lines (out 2 clap)) '(lines (breath 2))) '(lines))
+       (clap rage-claps)
+       (hats hats-2)
+       (lead (loop (far hook)))
+       (other ,ans-lead))
+  (if (is kind 'relief)
+    '(lines
+       ,@(if climb (pick '(lines (out 2 held)) '(lines (out 3 held)) '(lines (breath 2))) '(lines))
+       (held (moving 0.6 (loop (low way))))
+       (keys (loop (pulse comp-keys (low way)))))
+    ; Close: strip-down dissolve or explosive beat-1 button slam.
+    (if (is how 'alone)
+      (pick '(lines (keys (leave 4 (loop (pulse comp-keys (low way))))))
+            '(lines (lead (leave 4 (far (loop hook))))))
+    (if (is how 'cut)
+      '(lines
+         (low808 (loop line))
+         (kick feet)
+         (clap rage-claps)
+         (hats (take 4 hats-1))
+         (lead (loop hook)))
+      '(lines
+         (low808 (take 4 (loop bass-alt)))
+         (held (leave 4 (loop (low way))))
+         (keys (leave 4 (loop (pulse comp-keys (low way))))))))))))))))
+
+; Explosive high-energy short opens, relentless high full share.
+(op form () here
+  (let o-how (pick 'alone 'alone 'fade 'fade 'cold 'cold))
+  (let c-how (pick 'alone 'alone 'fade 'fade 'cut 'cut))
+  (let b-how (pick 'back 'back 'back 'gone))
+  (let o-s (pick 14 16 18))
+  (let d1 (pick 24 28 30))
+  (let d2 (pick 16 24 28))
+  (let d3 (pick 24 28 36))
+  (let br (pick 18 20 22))
+  (let c-s (pick 14 16 18))
+  (pick
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 6)
+       (scene drop-1 plain ,d1)
+       (scene drop-2 plain ,d2)
+       (scene bridge ,b-how ,br)
+       (scene build plain 6)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene drop-1 plain ,d1)
+       (scene bridge ,b-how ,br)
+       (scene build plain 6)
+       (scene drop-2 plain ,d2)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))))
