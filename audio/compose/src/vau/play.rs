@@ -344,7 +344,9 @@ fn line(
         return seam.over(&m, Q::ZERO).map_err(|e| refused(l, e));
     }
     let m = match ev.seam.take() {
-        Some(seam) => Rc::new(super::seam::joined(music, &seam, &m).map_err(|e| refused(l, e))?),
+        Some(seam) => Rc::new(
+            super::seam::joined(music, &seam, &m, ev.song.meter).map_err(|e| refused(l, e))?,
+        ),
         None => m,
     };
     music.then(&m).map_err(|e| refused(l, e))

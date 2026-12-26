@@ -6,7 +6,7 @@
 //!   (The words here only say where music goes. What it is, a page's seams
 //! write themselves, from the two scenes they join: `songs/seams.vau`.)
 
-use super::eval::{Eval, Here, R, Value, changed, refused};
+use super::eval::{Eval, Here, R, Value, changed, refused, version_of};
 use super::ground::Chord;
 use super::music::{Event, Music, Pull, What};
 use super::prims::{bars, before_the_end};
@@ -48,6 +48,12 @@ fn mark(call: &Node, part: Option<Rc<str>>, at: Q, len: Q, what: What) -> Event 
 fn glanced(ev: &mut Eval, call: &Node, lines: &[Node], here: &Here) -> R<Music> {
     let mut m = ev.imagined(here, |ev, here| ev.together(lines, here))?;
     ev.forget_what_is_not(call, &mut m);
+    // (What a phrase has become is in force from the line on: what is heard of
+    // it before is the seam's, and is lit there.)
+    m.told.retain(|t| version_of(&t.site).is_none());
+    for e in m.events.iter_mut().filter(|e| version_of(&e.by).is_some()) {
+        e.by = call.at.clone();
+    }
     Ok(m)
 }
 
@@ -234,7 +240,12 @@ fn cut(events: &mut Vec<Event>, who: &str, from: Q, to: Q) -> Result<(), Refused
 
 /// The seam laid over the end of the song so far, and `scene` as it begins
 /// after that.
-pub(super) fn joined(song: &mut Music, seam: &Music, scene: &Music) -> Result<Music, Refused> {
+pub(super) fn joined(
+    song: &mut Music,
+    seam: &Music,
+    scene: &Music,
+    keep: Q,
+) -> Result<Music, Refused> {
     let line = song.len.0;
     let mut scene = scene.clone();
     let first = scene.events.iter().find_map(|e| match e.what {
@@ -259,7 +270,7 @@ pub(super) fn joined(song: &mut Music, seam: &Music, scene: &Music) -> Result<Mu
             }
             What::Over(who) => {
                 for w in who.iter() {
-                    if hold(&mut song.events, w, line, e.len, first)? {
+                    if hold(&mut song.events, w, (line, e.len), first, keep)? {
                         cut(&mut scene.events, w, Q::ZERO, e.len)?;
                     }
                 }
@@ -291,16 +302,17 @@ pub(super) fn joined(song: &mut Music, seam: &Music, scene: &Music) -> Result<Mu
 }
 
 /// What `who` struck last, if that was in the last bar, held over the line for
-/// `len`. Whether there was anything.
+/// `len`. Whether there was anything. (Of each bar `keep` of it is heard.)
 fn hold(
     events: &mut [Event],
     who: &str,
-    line: Q,
-    len: Q,
+    (line, len): (Q, Q),
     on: Option<Chord>,
+    keep: Q,
 ) -> Result<bool, Refused> {
+    let heard = |t: Q| t.minus(Q::bars(t.floor())).is_ok_and(|t| t < keep);
     let note = |e: &Event| match e.what {
-        What::Note { pitch, .. } if e.part.as_deref() == Some(who) => Some(pitch),
+        What::Note { pitch, .. } if e.part.as_deref() == Some(who) && heard(e.at) => Some(pitch),
         _ => None,
     };
     let last = (events.iter())
