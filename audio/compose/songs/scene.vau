@@ -337,9 +337,6 @@
   (if (is kind 'finale) (if (is how 'against) 0.95 0.99)
     (+ (if (is kind 'ride) 0.52 (if (is kind 'build) 0.62 (if (is kind 'close) 0.35 (scene-heat kind how))))
        (/ (pick -4 -3 -2 -1 1 2 3 4) 100)))))
-; Whether a word is said anywhere in it.
-(op names-it (m what) here (if (count m) (names-any m what 1) (is m what)))
-(op names-any (m what k) here (if (< (count m) k) 0 (if (names-it (nth m k) what) 1 (names-any m what (+ k 1)))))
 ; Whether any part is of this kind, or goes so.
 (op scene-any (parts what) here (scene-any-from parts what 1))
 (op scene-any-from (parts what k) here

@@ -45,6 +45,13 @@ pub enum What {
     /// How a bass's mouth moves while this lasts: open and shut once in every
     /// `period` bars, so deep (0..1); held open that far, if in none.
     Sway { period: Q, depth: f32 },
+    /// What its player turns while this lasts: from where to where (none: as
+    /// the player has it); said by a note, or as a gesture.
+    Turn {
+        word: Rc<str>,
+        to: Option<(f32, f32)>,
+        note: bool,
+    },
     /// Everyone stops.
     Hush,
     /// These of the players silent, the others going on.
@@ -104,6 +111,20 @@ impl Event {
             What::Read(r) => {
                 let r = r.window(self.len, a.minus(self.at)?, b.minus(self.at)?)?;
                 What::Read(Box::new(r))
+            }
+            // (Of a way from here to there the part that is left.)
+            What::Turn {
+                word,
+                to: Some((x, y)),
+                note,
+            } if x != y => {
+                let long = self.len.to_f64().max(1e-9);
+                let on = |t: Q| x + (y - x) * ((t.to_f64() - self.at.to_f64()) / long) as f32;
+                What::Turn {
+                    word: word.clone(),
+                    to: Some((on(a), on(b))),
+                    note: *note,
+                }
             }
             what => what.clone(),
         };
