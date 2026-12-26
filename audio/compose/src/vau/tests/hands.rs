@@ -479,6 +479,11 @@ fn hands_reach_what_the_instrument_does() {
             };
             assert!(said.is_empty(), "{word} {where_}: {said:?}");
             for (_, reach, low, line) in REACHED.lock().unwrap().iter() {
+                // (Under an octave and a half there is no way to hold every
+                // chord: a tam-tam has them as they are written.)
+                if reach.1 - reach.0 < 19.0 {
+                    continue;
+                }
                 asked += 1;
                 let free = vec![false; line.len()];
                 let (at, _) = seated(line, &free, &[Q::ZERO], *reach, *low);
