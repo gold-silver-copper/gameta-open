@@ -45,7 +45,7 @@
     (growl 808-blown (cut 110) (level ,(between 1 3)) (room -30))
     (toll gong (level ,(between -1 2)) (room -4))
     (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 6 8)) (skins ,(between -6 -3) 0 0 0) (room ,(between -30 -22)))
-    (clap low-clap (level ,(between 7 9)) (skins 0 ,(between -3 2) 0 0) (wide 1.4) (room ,(between -14 -8)))
+    (clap low-clap (level ,(between 6 8)) (skins 0 ,(between -7 -3) 0 0) (wide 1.4) (room ,(between -14 -8)))
     (hats dull-hat (level ,(between 4 6))
       (afterimage ,(/ (between 40 75) 100)) (skins 0 0 0 ,(between -3 2))
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -22 -16)))

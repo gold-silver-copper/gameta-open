@@ -44,7 +44,7 @@
     (growl 808-spinz (cut 110) (level ,(between 1 3)) (room -30))
     (toll gong (level ,(between -1 2)) (room -4))
     (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 7 9)) (skins ,(between -5 -2) 0 0 0) (room ,(between -30 -22)))
-    (clap low-clap (level ,(between 8 10)) (skins 0 ,(between -3 2) 0 0) (wide 1.6) (room ,(between -14 -8)))
+    (clap low-clap (level ,(between 7 9)) (skins 0 ,(between -7 -3) 0 0) (wide 1.6) (room ,(between -14 -8)))
     (hats dull-hat (level ,(between 4 6))
       (afterimage ,(/ (between 35 70) 100)) (skins 0 0 0 ,(between -3 2))
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -24 -18)))
@@ -55,7 +55,7 @@
     ,(if (a-voice)
       '(held ,(pick 'choir-pads 'choir) (cut 400) (pump 0.5 0.1) (level -3) (room -4))
       '(held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -6 -3)) (room ,(between -7 -3))))
-    (keys ,(hire 'grand 'harpsichord 'clean-keys) (cut 400) (pump 0.5 0.1) (level ,(between -3 0))
+    (keys ,(hire 'grand 'worn-keys 'tonewheels 'pipes) (cut 400) (pump 0.5 0.1) (level ,(between -3 0))
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -9 -5)))))
 (op whole-song () here
   (let mode (a-mode))

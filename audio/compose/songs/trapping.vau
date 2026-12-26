@@ -145,10 +145,11 @@
 (op sunken (m) here
   (let m (source m here))
   (if (is (called m) 'seq) (item-by-item (vau (b k all) there '(fallen ,b)) m) '(fallen ,m)))
-; Every second bar says the one before it again.
+; The second bar says the first again, the sixth the fifth, the last the one
+; before it: no more, or a call that comes back every other bar never stops.
 (op insisted (m) here
   (let m (source m here))
-  (item-by-item (vau (b k all) there (if (= (mod k 2) 0) (nth m (- k 1)) b)) m))
+  (item-by-item (vau (b k all) there (if (+ (= (mod k 4) 2) (= k all)) (nth m (- k 1)) b)) m))
 ; ---- Where the clap falls ----
 ; So many steps later (nobody else of the bar moves).
 (op later (by m) here
