@@ -267,6 +267,17 @@ const BELL: [Partial; 9] = [
     p(4.0, 0.6, 0.5, 0.9, 0.0),
 ];
 
+/// A heavy dark cast bell: the hum, prime and minor third carry the ring
+/// while upper clang modes fall away quickly.
+const DARK_BELL_PARTIALS: [Partial; 6] = [
+    p(0.5, 0.95, 0.85, 9.0, 0.0018),
+    p(1.0, 1.0, 1.0, 6.0, 0.0014),
+    p(1.2, 0.85, 0.75, 4.8, 0.0014),
+    p(1.5, 0.45, 0.35, 2.2, 0.0),
+    p(2.0, 0.50, 0.40, 2.0, 0.0008),
+    p(2.5, 0.22, 0.16, 0.9, 0.0),
+];
+
 /// A hung temple bell: wide partials not tuned to one another, the
 /// hum slowly beating.
 const TEMPLE: [Partial; 6] = [
@@ -676,6 +687,29 @@ impl Idiophone {
         stops: false,
         damped: 0.25,
         gain: (0.396, -0.12),
+        pickup: None,
+    };
+
+    /// A dark bronze bell struck with a heavy padded beam: deep hum and minor
+    /// third without harsh upper clang. C2 to C6.
+    pub const DARK_BELL: Idiophone = Idiophone {
+        modes: Modes::Shell {
+            partials: &DARK_BELL_PARTIALS,
+            scale: 1.0,
+        },
+        mallet: Mallet {
+            mass: (14.0, -3.0),
+            contact: (0.0014, -1.0),
+            power: 2.0,
+        },
+        tube: None,
+        sheet: None,
+        pair: 0.0,
+        mass: (500.0, -3.0),
+        range: (36.0, 84.0),
+        stops: false,
+        damped: 0.3,
+        gain: (0.48, -0.12),
         pickup: None,
     };
 
