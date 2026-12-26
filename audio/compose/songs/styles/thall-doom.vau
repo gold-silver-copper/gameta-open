@@ -58,16 +58,16 @@
         '(s (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (free theme)))))
         '(s (section 4 open ,(about 0.4) (over way) (guitars (loud -4 (loop wall))) (held (far (loop (low way))))))
         '(s (section 4 open ,(about 0.45) (over way) (guitars (far (loop wall))) (drums (far (loop stomp)))))))
-(op doom-ways (shape said over-it) here
+(op doom-ways (figure said over-it) here
   (let trip '(s ,@(moves-whole (nth said 4) (nth said 3))))
   (let end-of-it '(s ,@(moves-whole (nth said 2) (nth said 1))))
   ; Buried, let go, buried deeper, and slower; slower at once, and up again from
   ; it; the whole weight from the first bar; twice buried, and slower, and home,
   ; where it goes on when everyone has gone; or slow before it is fast.
-  (if (= shape 1) '(s ,@(doom-opens) weight still ,@trip (rewrite rule (and-then (rings-on 1 2))) (rewrite weight (hotter 0.04)) weight ,@(sinks over-it) ,@(comes-back over-it))
-  (if (= shape 2) '(s ,@(doom-opens) weight ,@(sinks over-it) (rewrite theme (back-to motif) bare) (rewrite way (back-to first-way)) still ,@end-of-it (rewrite weight ,@(if over-it '(e (left-by twin)) '(e)) (joined-by (at 5 (rewrite riff rule)))) weight ,@(comes-back over-it))
-  (if (= shape 3) '(s weight alone ,@end-of-it (rewrite weight (hotter 0.04)) weight (rewrite theme (back-to motif) bare) still ,@(sinks over-it) ,@(comes-back over-it))
-  (if (= shape 4) '(s ,@(doom-opens) weight still ,@trip (rewrite rule (and-then (rings-on 1 2))) (rewrite weight (hotter 0.05)) weight ,@(sinks over-it) ,@(comes-back over-it))
+  (if (= figure 1) '(s ,@(doom-opens) weight still ,@trip (rewrite rule (and-then (rings-on 1 2))) (rewrite weight (hotter 0.04)) weight ,@(sinks over-it) ,@(comes-back over-it))
+  (if (= figure 2) '(s ,@(doom-opens) weight ,@(sinks over-it) (rewrite theme (back-to motif) bare) (rewrite way (back-to first-way)) still ,@end-of-it (rewrite weight ,@(if over-it '(e (left-by twin)) '(e)) (joined-by (at 5 (rewrite riff rule)))) weight ,@(comes-back over-it))
+  (if (= figure 3) '(s weight alone ,@end-of-it (rewrite weight (hotter 0.04)) weight (rewrite theme (back-to motif) bare) still ,@(sinks over-it) ,@(comes-back over-it))
+  (if (= figure 4) '(s ,@(doom-opens) weight still ,@trip (rewrite rule (and-then (rings-on 1 2))) (rewrite weight (hotter 0.05)) weight ,@(sinks over-it) ,@(comes-back over-it))
     '(s (section 4 open ,(about 0.38) (over way) (guitars (loud -4 (loop wall))) (lead (loop (free theme)))) ,@(sinks over-it) still ,@trip (rewrite weight ,@(if over-it '(e (left-by twin)) '(e)) (joined-by (at 5 (rewrite riff rule)))) weight alone ,@end-of-it (rewrite weight (hotter 0.02)) weight still ,@(comes-back over-it)))))))
 (op doom-home-close (long way) here
   '(section ,long close ,(about 0.33) (over way) (guitars (loop wall)) (held (loop (low way))) (lead (loop (free theme)))
@@ -83,12 +83,12 @@
   (let way (homed (nth six turn)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let bpm (a-tempo))
-  (let shape (pick 1 2 3 4 5))
+  (let figure (pick 1 2 3 4 5))
   ; (A song that is not the slowest has time for something to go on longer: its
   ; rests, or its close.)
   (let longer (if (< 69 bpm) (pick 0 2 3) (if (< 66 bpm) (pick 0 3) 0)))
   (let who (hire 'cello 'trombone 'horn 'lead-guitar 'clarinet))
-  (let goes (with-rests (doom-ways shape said over-it) '(hard weight) 1 (pick 'still 'alone)))
+  (let goes (with-rests (doom-ways figure said over-it) '(hard weight) 1 (pick 'still 'alone)))
   '(page
     ; doom: a riff that takes longer and longer
     ,@(in-its-octave who '(p
@@ -109,7 +109,7 @@
     (phrase stomp (par (loop (stomped riff)) (loop hands)))
     (phrase weight (section 8 full ,(about 0.85) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) ,@(maybe (held (loop (low way)))) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
     ,@(if (said-in goes 'alone) '(p (phrase alone (section 4 quiet ,(about 0.42) (over way) (guitars (loud -4 (loop wall))) ,@(maybe (held (far (loop (low way)))))))) '(p))
-    (phrase still (section ,(if (* (= longer 2) (- 1 (= shape 2)) (- 1 (= shape 4))) 8 4) still ,(about 0.28) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way))))))) ,@(thall-edge held)))
+    (phrase still (section ,(if (* (= longer 2) (- 1 (= figure 2)) (- 1 (= figure 4))) 8 4) still ,(about 0.28) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way))))))) ,@(thall-edge held)))
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
@@ -127,4 +127,4 @@
         (lead ,who (level ,(sings-at who)) (room ,(between -10 -4)) (echo ,(between -24 -14)))
         (held ,(hire 'pipes 'pipe-pad 'tonewheels 'dark-pads 'pipes 'tonewheels 'dark-choir) (level ,(between -11 -7)) (room -4)))
       ,@goes
-      ,(if (= shape 4) (doom-home-close (if (< 65 bpm) 8 4) way) (doom-close (if (= longer 3) 8 4) way)))))))
+      ,(if (= figure 4) (doom-home-close (if (< 65 bpm) 8 4) way) (doom-close (if (= longer 3) 8 4) way)))))))
