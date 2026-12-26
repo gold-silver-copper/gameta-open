@@ -28,7 +28,11 @@
 //! `ring3` and `top3` (the top string's alone); and a bow whose hair is
 //! narrower or stiffer, on strings that twist less: `ribbon`, `stretch`
 //! (times the hair's width and its stiffness), `twist` (times how hard
-//! the strings are to twist). `--only N` keeps `--tuning`, `--settle` and
+//! the strings are to twist), `grit` (its rosin's); `spread` (how much
+//! brighter each string is than the one under it); and the body's `hill`,
+//! `bridge`, `solid`, `bounce` and `plates` ([`dsp::cello::Wood`]). `--notes`
+//! writes a file for every combination, its hand rocking by `--vibrato`
+//! (0 where nothing is said). `--only N` keeps `--tuning`, `--settle` and
 //! `--weights` to string N.
 
 use std::process::ExitCode;
@@ -145,6 +149,7 @@ struct Lab {
     episodes: bool,
     long: f32,
     only: Option<usize>,
+    vibrato: f32,
 }
 
 /// A size on the bench: its figures, and how its player's stand to the
@@ -690,7 +695,7 @@ const LONG: (f64, f64) = (1.6, 2.2);
 
 /// The player's separate notes up each string, as recordings of an
 /// instrument have them. (Whether they were written.)
-fn notes(b: &Bench, out: &str) -> bool {
+fn notes(b: &Bench, vibrato: f32, out: &str) -> bool {
     let ups = (0..=18).step_by(2);
     let mut asks = Vec::new();
     for loud in LOUD {
@@ -699,7 +704,7 @@ fn notes(b: &Bench, out: &str) -> bool {
                 let at = 0.2 + LONG.1 * asks.len() as f64;
                 asks.push(Ask {
                     loud,
-                    vibrato: 0.6,
+                    vibrato,
                     string: Some(string as u8),
                     ..Ask::new(at, LONG.0, b.size.midi(string) + up as f32)
                 });
@@ -789,12 +794,13 @@ fn main() -> ExitCode {
         episodes: std::env::var("EPISODES").is_ok(),
         long: after("--long").and_then(|a| a.parse().ok()).unwrap_or(0.6),
         only: after("--only").and_then(|a| a.parse().ok()),
+        vibrato: after("--vibrato").and_then(|a| a.parse().ok()).unwrap_or(0.0),
     };
     let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--notes", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
-        for with in combinations(&tries) {
+        for (n, with) in combinations(&tries).into_iter().enumerate() {
             let mut size = size;
             for (key, value) in &with {
                 let p = &mut size.player;
@@ -811,14 +817,24 @@ fn main() -> ExitCode {
                     "twist" => size.strings.iter_mut().for_each(|s| s.twist *= *value),
                     "ribbon" => size.ribbon *= *value,
                     "stretch" => size.hair_ea *= *value,
+                    "grit" => size.grit = *value,
+                    // (The lowest string's top divided by this, the
+                    // highest's times it, those between between.)
+                    "spread" => (size.strings.iter_mut().zip([-1.0f32, -1.0 / 3.0, 1.0 / 3.0, 1.0]))
+                        .for_each(|(s, k)| s.top *= value.powf(k)),
+                    "hill" => size.body.hill = f64::from(*value),
+                    "bridge" => size.body.bridge = f64::from(*value),
+                    "solid" => size.body.solid = f64::from(*value),
+                    "bounce" => size.body.bounce = f64::from(*value),
+                    "plates" => size.body.plates = f64::from(*value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, twist, ribbon or stretch");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, grit, hill, bridge, solid, bounce or plates");
                         return ExitCode::FAILURE;
                     }
                 }
             }
             let p = size.player;
-            println!("== {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
+            println!("== {n} {with:?} {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
             if with.iter().any(|w| w.0.starts_with("ring") || w.0.starts_with("top")) {
                 println!("   strings' ring at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.1, s.top)));
             }
@@ -849,7 +865,9 @@ fn main() -> ExitCode {
                         "--tuning" => tuning(&b, &lab),
                         "--settle" => settle(&b, &lab),
                         "--notes" => {
-                            if !notes(&b, out.as_deref().unwrap_or("notes.wav")) {
+                            let name = out.as_deref().unwrap_or("notes.wav");
+                            let name = if n == 0 { name.to_string() } else { name.replace(".wav", &format!("-{n}.wav")) };
+                            if !notes(&b, lab.vibrato, &name) {
                                 return ExitCode::FAILURE;
                             }
                         }

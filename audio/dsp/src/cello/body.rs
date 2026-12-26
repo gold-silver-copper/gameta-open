@@ -82,6 +82,8 @@ pub struct Body {
     air_a: f64,
     hill: [[f64; 2]; EARS],
     hill_c: [f64; 5],
+    bounce: [f64; EARS],
+    bounce_a: f64,
     scale: f64,
     follow: f64,
 }
@@ -125,7 +127,9 @@ impl Body {
             air_state: [0.0; EARS],
             air_a: 1.0 / (1.0 + TAU * wood.large / rate),
             hill: [[0.0; 2]; EARS],
-            hill_c: lowpass(bridge / rate, wood.hill),
+            hill_c: passes(bridge / rate, wood.hill, wood.solid),
+            bounce: [0.0; EARS],
+            bounce_a: 1.0 - (-TAU * wood.bounce / rate).exp(),
             scale: 1.0,
             follow: 0.0,
         };
@@ -140,7 +144,8 @@ impl Body {
             let rock = if k < wood.signature.len() { 0.15 } else { 0.6 } * one();
             let lobed = (hz / wood.lobed).powi(2) / (1.0 + (hz / wood.lobed).powi(2));
             let passed = (1.0 + (hz / bridge).powi(4)).min(1.0 / 0.05);
-            let level = breath * passed / (ready * passed).sqrt();
+            let drawn = if k < wood.signature.len() { 1.0 } else { wood.plates };
+            let level = drawn * breath * passed / (ready * passed).sqrt();
             let mut air = [0.0; EARS];
             let (same, sign) = (one(), if one() < 0.0 { -1.0 } else { 1.0 });
             for a in &mut air {
@@ -289,15 +294,17 @@ impl Body {
         self.follow = peak.max(self.follow * 0.9998);
         let sums = [s0, s1];
         let mut heard = [0.0f32; EARS];
-        let filters = (self.last.iter_mut().zip(&mut self.air_state)).zip(&mut self.hill);
-        for ((h, sum), ((last, air), hill)) in heard.iter_mut().zip(&sums).zip(filters) {
+        let filters = (self.last.iter_mut().zip(&mut self.air_state))
+            .zip(self.hill.iter_mut().zip(&mut self.bounce));
+        for ((h, sum), ((last, air), (hill, bounce))) in heard.iter_mut().zip(&sums).zip(filters) {
             *air = self.air_a * (*air + sum - *last);
             *last = *sum;
             let [b0, b1, b2, a1, a2] = self.hill_c;
             let y = b0 * *air + hill[0];
             hill[0] = b1 * *air - a1 * y + hill[1];
             hill[1] = b2 * *air - a2 * y;
-            *h = (self.scale * y) as f32;
+            *bounce += self.bounce_a * (y - *bounce);
+            *h = (self.scale * *bounce) as f32;
         }
         if !s0.is_finite() || !s1.is_finite() {
             self.still();
@@ -349,6 +356,7 @@ impl Body {
         self.last = [0.0; EARS];
         self.air_state = [0.0; EARS];
         self.hill = [[0.0; 2]; EARS];
+        self.bounce = [0.0; EARS];
         self.follow = 0.0;
     }
 }
@@ -391,14 +399,22 @@ fn inverse(mut m: [[f64; STRINGS]; STRINGS]) -> [[f64; STRINGS]; STRINGS] {
     inv
 }
 
-/// A resonant low-pass at `f` (as a share of the rate) of sharpness `q`:
-/// b0, b1, b2, a1, a2.
-fn lowpass(f: f64, q: f64) -> [f64; 5] {
+/// What a bridge passes on to the body, its resonance at `f` (as a share of
+/// the rate) of sharpness `q`: all of what is slower than it; of what is
+/// much faster, which it takes the other way round, `solid`. b0, b1, b2, a1,
+/// a2.
+fn passes(f: f64, q: f64, solid: f64) -> [f64; 5] {
     let w = TAU * f.min(0.45);
     let alpha = w.sin() / (2.0 * q);
     let a0 = 1.0 + alpha;
-    let b = (1.0 - w.cos()) / 2.0;
-    [b / a0, 2.0 * b / a0, b / a0, -2.0 * w.cos() / a0, (1.0 - alpha) / a0]
+    let (low, high) = ((1.0 - w.cos()) / 2.0, solid * (1.0 + w.cos()) / 2.0);
+    [
+        (low - high) / a0,
+        2.0 * (low + high) / a0,
+        (low - high) / a0,
+        -2.0 * w.cos() / a0,
+        (1.0 - alpha) / a0,
+    ]
 }
 
 impl crate::Restore for Body {
@@ -412,6 +428,7 @@ impl crate::Restore for Body {
         self.last = made.last;
         self.air_state = made.air_state;
         self.hill = made.hill;
+        self.bounce = made.bounce;
         self.follow = made.follow;
     }
 }

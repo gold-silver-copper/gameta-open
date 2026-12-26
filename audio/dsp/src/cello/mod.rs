@@ -215,6 +215,7 @@ impl Cello {
                 force: *force,
                 at: bow.place / size.length * s.open(),
                 wide: size.ribbon * bow.flat.clamp(0.05, 1.0) / size.length * s.open(),
+                grit: size.grit,
                 spring,
             });
             *out = s.arrive(stops, hair);

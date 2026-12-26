@@ -67,10 +67,17 @@ pub struct Wood {
     pub many: f64,
     /// How readily the bridge moves a drawn mode on average (1 / kg).
     pub ready: f64,
+    /// How much air a drawn mode moves against what its readiness alone
+    /// says (1): the small patches a plate moves in up there cancel.
+    pub plates: f64,
     /// The bridge's own resonance (Hz), above which it gives way and
     /// passes less on, and how sharp that resonance is.
     pub bridge: f64,
     pub hill: f64,
+    /// What the bridge still passes on far above its resonance, moving as
+    /// one solid piece (a share), and where that falls away too (Hz).
+    pub solid: f64,
+    pub bounce: f64,
     /// How sharp the drawn modes are, low and high.
     pub sharp: (f64, f64),
     /// The pitch whose wavelength is the size of the box (Hz).
@@ -146,6 +153,9 @@ pub struct Size {
     pub hair: f32,
     pub ribbon: f32,
     pub hair_ea: f32,
+    /// How uneven the rosin on the hair is: its friction wanders by this
+    /// share.
+    pub grit: f32,
     /// How stiff the hair and a string are together against the bow's
     /// weight (N/m): what says how far a pressed bow sinks, and so when it
     /// reaches a second string. (About a string's tension over the bow's
@@ -265,8 +275,11 @@ impl Size {
             to: 12_000.0,
             many: 5900.0,
             ready: 4.6,
+            plates: 1.0,
             bridge: 2500.0,
             hill: 2.5,
+            solid: 0.0,
+            bounce: 40_000.0,
             sharp: (36.0, 24.0),
             large: 850.0,
             lobed: 1060.0,
@@ -276,6 +289,7 @@ impl Size {
         hair: 0.65,
         ribbon: 0.008,
         hair_ea: 3.4e4,
+        grit: 0.02,
         spring: 1800.0,
         bow: 0.060,
         player: Playing {
@@ -361,11 +375,14 @@ impl Size {
             ],
             from: 980.0,
             apart: 40.0,
-            to: 12_000.0,
+            to: 16_000.0,
             many: 4700.0,
             ready: 3.3,
+            plates: 0.5,
             bridge: 2300.0,
-            hill: 2.5,
+            hill: 0.8,
+            solid: 0.6,
+            bounce: 12_000.0,
             sharp: (36.0, 24.0),
             large: 730.0,
             lobed: 915.0,
@@ -375,6 +392,7 @@ impl Size {
         hair: 0.65,
         ribbon: 0.009,
         hair_ea: 3.8e4,
+        grit: 0.02,
         spring: 1500.0,
         bow: 0.070,
         player: Playing {
@@ -452,8 +470,11 @@ impl Size {
             to: 12_000.0,
             many: 2000.0,
             ready: 0.7,
+            plates: 1.0,
             bridge: 3200.0,
             hill: 2.5,
+            solid: 0.0,
+            bounce: 40_000.0,
             sharp: (36.0, 24.0),
             large: 400.0,
             lobed: 500.0,
@@ -463,6 +484,7 @@ impl Size {
         hair: 0.65,
         ribbon: 0.010,
         hair_ea: 4.5e4,
+        grit: 0.02,
         spring: 2500.0,
         bow: 0.080,
         player: Playing {
@@ -570,8 +592,11 @@ impl Size {
             to: 9000.0,
             many: 1300.0,
             ready: 0.225,
+            plates: 1.0,
             bridge: 2200.0,
             hill: 2.5,
+            solid: 0.0,
+            bounce: 40_000.0,
             sharp: (36.0, 24.0),
             large: 270.0,
             lobed: 340.0,
@@ -581,6 +606,7 @@ impl Size {
         hair: 0.56,
         ribbon: 0.013,
         hair_ea: 6.0e4,
+        grit: 0.02,
         spring: 2500.0,
         bow: 0.135,
         player: Playing {

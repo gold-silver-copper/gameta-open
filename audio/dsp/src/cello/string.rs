@@ -52,8 +52,6 @@ const PAD_DAMP: f32 = 1.0;
 /// twist is lost quickly: little of it rings.)
 const TWIST_FAST: f32 = 5.0;
 const TWIST_DAMP: f32 = 0.3;
-/// How uneven the rosin is: sliding friction wanders by this share.
-const GRIT: f32 = 0.02;
 /// The most places across the hair's width that are taken one by one: the
 /// ribbon of hair is a centimetre wide, and the string under its two edges
 /// does not move alike.
@@ -167,6 +165,7 @@ pub struct Hair {
     pub force: f32,
     pub at: f32,
     pub wide: f32,
+    pub grit: f32,
     pub spring: f32,
 }
 
@@ -453,7 +452,7 @@ impl Str {
         for ((gap, grit), (p, held)) in (gaps.iter_mut().zip(&mut grits)).zip(points.iter().zip(&self.held)).take(n) {
             let surface = self.speed(*p) + from_bridge + from_far;
             *gap = h.speed - surface + held * stretch;
-            *grit = GRIT * self.grit.sample();
+            *grit = h.grit * self.grit.sample();
         }
         let mut force = self.held;
         let mut slips = [0.0f32; HAIRS];
