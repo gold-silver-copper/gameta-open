@@ -458,12 +458,14 @@ fn beats(tune: &Node) -> f64 {
 #[test]
 fn a_style_by_its_name_is_the_one_drawn() {
     use super::super::{page, page_as, style};
-    for genre in super::super::GENRES {
+    // (The kinds of living songs are ops of one book: none is on the shelf.)
+    let named = super::super::GENRES.into_iter().filter(|g| *g != "living");
+    for genre in named {
         for n in 0..6 {
             // (Whoever is drawn, asked for by name, writes the same song.)
             let drawn = style(genre, n).unwrap_or_else(|| panic!("{genre} {n}: no style said"));
-            let (drawn, named) = (page(genre, n), page_as(genre, &drawn, n));
-            assert_eq!(drawn, named, "{genre} {n}");
+            let (drawn, asked) = (page(genre, n), page_as(genre, &drawn, n));
+            assert_eq!(drawn, asked, "{genre} {n}");
         }
         assert!(page_as(genre, "nobody's", 0).is_err(), "{genre}");
     }
@@ -909,4 +911,43 @@ fn a_line_is_another_once_what_it_says_has_been_rewritten() {
     // (Written anew as it was, it is the same; and come home, as it was then.)
     let was = [None, Some(0), Some(1), None, Some(3), Some(2)];
     assert_eq!(same, was);
+}
+
+#[test]
+fn a_page_that_rewrites_itself_is_laid_out_close_and_says_the_same() {
+    let living = (0..40).map(|n| (format!("living {n}"), living(n).page));
+    let short = SHORT
+        .iter()
+        .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()));
+    for (name, text) in living.chain(short) {
+        let trees = read("page", &text).unwrap();
+        let laid = page(&trees);
+        let again = read("page", &laid).unwrap();
+        let said = |l: &[Node]| l.iter().map(Node::to_string).collect::<Vec<String>>();
+        assert_eq!(said(&trees), said(&again), "{name}");
+        assert_eq!(page(&again), laid, "{name}: once is enough");
+        assert!(!laid.contains("\n\n\n"), "{name}");
+        for l in laid.lines() {
+            assert!(l.chars().count() <= 90, "{name}: {l}");
+        }
+        // (Every line of a section begins a line.)
+        for s in trees.iter().flat_map(|t| t.list().unwrap_or_default()) {
+            if s.head() != Some("section") || laid.contains(&s.to_string()) {
+                continue;
+            }
+            for l in &s.list().unwrap()[4..] {
+                let l = l.to_string();
+                let start = l.get(..l.len().min(12)).unwrap_or(&l);
+                let begins = |x: &str| x.trim_start().starts_with(start);
+                let kept = l.starts_with("(over") || laid.lines().any(begins);
+                assert!(kept, "{name}: {l}");
+            }
+        }
+    }
+    // Remarks stay remarks.
+    let text = "; what it is\n(phrase a (tune 1)) ; the end\n(song t (until 1 bars a ; round\n a))";
+    let laid = page(&read("t", text).unwrap());
+    let again = read("t", &laid).unwrap();
+    assert_eq!(page(&again), laid);
+    assert!(laid.contains("; round\n"), "{laid}");
 }

@@ -1,0 +1,150 @@
+//! Thall that breaks its one riff: what it is made of, and what becomes of it.
+
+use super::super::music::What;
+use super::super::read::{Node, read};
+use super::super::{Piece, Sound, shelf, song as song_of, styled};
+use std::collections::BTreeSet;
+
+const ALL: std::ops::Range<u64> = 85_000..85_060;
+
+fn song(n: u64) -> Piece {
+    styled("thall", "riven", n).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The bars of a riff as written: each its strokes (sixteenth and fret) and
+/// how long it is.
+fn bars(riff: &Node) -> Vec<(Vec<(i64, i64)>, i64)> {
+    let whole = |n: &Node| n.to_string().parse::<i64>().unwrap();
+    let one = |bar: &Node| {
+        let (mut at, mut strokes) = (0, Vec::new());
+        for s in bar.list().unwrap().iter().skip(1) {
+            let l = s.list().unwrap();
+            if s.head() == Some("hole") {
+                at += whole(&l[1]);
+            } else {
+                strokes.push((at, whole(&l[1])));
+                at += whole(&l[2]);
+            }
+        }
+        (strokes, at)
+    };
+    riff.list().unwrap().iter().skip(1).map(one).collect()
+}
+
+fn phrase(p: &Piece, name: &str) -> Node {
+    let trees = read("page", &p.page).unwrap();
+    let named = |t: &&Node| t.list().is_some_and(|l| l[1].word() == Some(name));
+    trees.iter().find(named).unwrap().list().unwrap()[2].clone()
+}
+
+/// The sixteenths of the song `who` strikes (hands are a little late).
+fn struck(p: &Piece, who: &str, what: fn(&Sound) -> bool) -> BTreeSet<i64> {
+    (p.beats.iter().filter(|b| b.who == who && what(&b.what)))
+        .map(|b| (b.at * 16.0 - 0.02).round() as i64)
+        .collect()
+}
+
+#[test]
+fn a_riven_song_breaks_one_riff_and_ends_with_it() {
+    let mut said = Vec::new();
+    for n in ALL {
+        let p = song(n);
+        let first = bars(&phrase(&p, "first-riff"));
+        assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
+        let became: Vec<_> = (p.versions.iter())
+            .filter(|v| v.phrase == "riff")
+            .map(|v| bars(&read("v", &v.text).unwrap()[0]))
+            .collect();
+        for riff in became.iter().chain([&first]) {
+            assert_eq!(riff.len(), 4, "{n}");
+            assert!(
+                riff.iter().all(|b| b.1 == 16 && !b.0.is_empty()),
+                "{n}: {riff:?}"
+            );
+            assert_eq!(riff[0].0[0].0, 0, "{n}: nobody on the one");
+        }
+        let strokes = |riff: &[(Vec<_>, i64)]| riff.iter().map(|b| b.0.len()).sum::<usize>();
+        let (whole, last) = became.split_last().unwrap();
+        // (Whatever it is told, it is another riff for it.)
+        let mut was = &first;
+        for (k, riff) in became.iter().enumerate() {
+            assert_ne!(riff, was, "{n}: rewritten {k} and still the same");
+            was = riff;
+        }
+        // (Never mended on the way, and at the end less than half is left.)
+        let counts: Vec<usize> = last.iter().map(|r| strokes(r)).collect();
+        assert!(counts.windows(2).all(|w| w[1] <= w[0]), "{n}: {counts:?}");
+        let ruin = *counts.last().unwrap();
+        assert!(
+            2 * ruin < strokes(&first),
+            "{n}: {ruin} of {}",
+            strokes(&first)
+        );
+        assert_eq!(whole[..3], first[..3], "{n}: it does not come back");
+        said.push(whole[3] == first[3]);
+        // (The tune is moved once at the most, and comes home with the riff.)
+        let line: Vec<_> = p.versions.iter().filter(|v| v.phrase == "line").collect();
+        assert!(matches!(line.len(), 0 | 2), "{n}: {}", line.len());
+        if let Some(v) = line.last() {
+            let home = read("v", &v.text).unwrap()[0].to_string();
+            assert_eq!(home, phrase(&p, "line").to_string(), "{n}");
+        }
+    }
+    // (Some come back whole and some with the scar.)
+    assert!(said.contains(&true) && said.contains(&false));
+}
+
+#[test]
+fn feet_and_low_end_strike_what_the_hand_strikes() {
+    for n in ALL {
+        let p = song(n);
+        let secs = 240.0 / p.score.chart.bpm.get();
+        let long = p.score.chart.end.to_f64() * secs;
+        assert!((90.0..215.0).contains(&long), "{n}: {long:.0} s");
+        let hand = struck(&p, "guitars", |s| matches!(s, Sound::Note(_)));
+        let kick = struck(&p, "drums", |s| *s == Sound::Kick);
+        assert!(kick.len() > 100 && kick.is_subset(&hand), "{n}");
+        assert!(
+            quiet(&p) * secs <= 2.0,
+            "{n}: silent {:.2} s",
+            quiet(&p) * secs
+        );
+    }
+}
+
+/// The hands are the clock: snare on three in every bar the feet play, and
+/// whatever falls after a climb lands on a kick.
+#[test]
+fn the_hands_go_on_over_the_holes() {
+    for n in ALL {
+        let p = song(n);
+        let kick = struck(&p, "drums", |s| *s == Sound::Kick);
+        let snare = struck(&p, "drums", |s| *s == Sound::Snare);
+        let bars: BTreeSet<i64> = kick.iter().map(|k| k / 16).collect();
+        let bare: Vec<_> = (bars.iter())
+            .filter(|b| !snare.contains(&(*b * 16 + 8)))
+            .collect();
+        assert!(bare.is_empty(), "{n}: no snare on three in {bare:?}");
+        // (Where feet begin again after bars without.)
+        for b in bars.iter().filter(|b| !bars.contains(&(*b - 1))) {
+            assert!(kick.contains(&(b * 16)), "{n}: bar {b} lands on nothing");
+        }
+    }
+}
+
+/// The longest nobody at all sounds, in bars, before the last bar.
+fn quiet(p: &Piece) -> f64 {
+    let s = song_of("page", &p.page, shelf).unwrap();
+    let mut heard: Vec<(f64, f64)> = (s.music.events.iter())
+        .filter(|e| matches!(e.what, What::Note { .. } | What::Hit { .. }))
+        .map(|e| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64()))
+        .collect();
+    heard.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let last = s.music.len.0.to_f64() - 1.0;
+    let (mut upto, mut most) = (0.0f64, 0.0f64);
+    for (at, end) in heard {
+        most = most.max(at.min(last) - upto);
+        upto = upto.max(end);
+    }
+    most.max(last - upto)
+}

@@ -102,7 +102,9 @@
 ; then the other tape is let in. In its second half the tune comes in, cut by
 ; the same rule, and the blade cuts the bars the rule did not. From the third
 ; on a drop begins by copying the break, cuts and all, and cuts the copy: at
-; half its speed, once, where there is a kick of its own under it.
+; half its speed, once, where there is a kick of its own under it. The bass has
+; a stroke more there; in a shorter bar, where that might fall past the end,
+; its strokes are turned round.
 (op splicecore-edits (d kind how meter) here
   (if (is how 'leaves)
     '(edits
@@ -116,7 +118,7 @@
     '(edits
       (rewrite break ,(if (* (= d 3) (= meter 1) (is kind 'assault)) '(slowed 0.55) (if (= d 3) '(dubbed 0.55) '(dubbed 0.75))))
       (at 3 (rewrite break rule))
-      (at 5 (rewrite deep fuller))))))
+      (at 5 (rewrite deep ,(if (= meter 1) 'fuller 'turned-round)))))))
 ; And in the air before a drop, where nobody is cutting, how it will be cut:
 ; the rule and the blade change places, and cut another way.
 (op splicecore-plans () here

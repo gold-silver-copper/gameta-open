@@ -376,3 +376,70 @@ fn no_cut_of_the_break_buzzes() {
         }
     }
 }
+
+/// Who begins what from one bar to another, before anyone's hands are in it.
+fn heard(page: &str, from: f64, to: f64) -> Vec<String> {
+    let s = super::super::as_written("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
+    let mut all: Vec<String> = (s.music.events.iter())
+        .filter(|e| from <= e.at.to_f64() && e.at.to_f64() < to)
+        .filter_map(|e| match &e.what {
+            What::Note { pitch, .. } => Some(format!("{:?} {:?} {pitch}", e.at, e.part)),
+            What::Read(r) => Some(format!("{:?} {:?} {}", e.at, e.part, r.said())),
+            _ => None,
+        })
+        .collect();
+    all.sort();
+    all
+}
+
+/// No edit is without effect: each makes another text of its phrase, and one
+/// of anything that is played (a rule and a blade are not) is heard before the
+/// next one of it: with that line doing nothing, something else sounds.
+#[test]
+fn no_edit_is_without_effect() {
+    let mut idle = Vec::new();
+    let mut edits = 0;
+    for n in 84_000..84_040 {
+        let (p, _) = splicecore(n);
+        let end = p.score.chart.end.to_f64();
+        let mut now: std::collections::BTreeMap<&str, String> = Default::default();
+        for (k, v) in p.versions.iter().enumerate() {
+            edits += 1;
+            let text = read("version", &v.text).unwrap().remove(0).to_string();
+            if now.insert(&v.phrase, text.clone()) == Some(text) {
+                idle.push(format!("{n} bar {}: {} writes the same", v.from, v.said));
+            }
+            // (Every fourth song is played again without each of its edits.)
+            if n % 4 > 0 || matches!(&*v.phrase, "rule" | "blade") {
+                continue;
+            }
+            let next = p.versions[k + 1..].iter().find(|o| o.phrase == v.phrase);
+            let until = next.map_or(end, |o| o.from);
+            let place: usize = (p.page.split_inclusive('\n'))
+                .take(v.by.0 as usize - 1)
+                .map(str::len)
+                .sum::<usize>()
+                + v.by.1 as usize
+                - 1;
+            let mut deep = 0;
+            let len = p.page[place..]
+                .find(|c| {
+                    deep += i32::from(c == '(') - i32::from(c == ')');
+                    deep == 0
+                })
+                .unwrap();
+            let without = format!(
+                "{}(rewrite {} (then)){}",
+                &p.page[..place],
+                v.phrase,
+                &p.page[place + len + 1..]
+            );
+            // (A copy is heard in its tape, whether or not a stroke moves.)
+            if heard(&p.page, v.from, until) == heard(&without, v.from, until) {
+                idle.push(format!("{n} bar {}: {} is not heard", v.from, v.said));
+            }
+        }
+    }
+    println!("{edits} edits, {} idle", idle.len());
+    assert!(idle.is_empty(), "{} of {edits}: {idle:#?}", idle.len());
+}
