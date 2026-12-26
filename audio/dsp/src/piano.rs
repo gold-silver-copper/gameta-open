@@ -109,7 +109,7 @@ const HEADS: [(f32, f32); 7] = [
     (36.0, 0.0102),
     (53.0, 0.009),
     (60.0, 0.0085),
-    (73.0, 0.0041),
+    (73.0, 0.0036),
     (91.0, 0.0038),
     (108.0, 0.003),
 ];
@@ -119,7 +119,7 @@ const FELTS: [(f32, f32); 7] = [
     (27.0, 1.6e9),
     (36.0, 7.0e9),
     (53.0, 3.0e9),
-    (73.0, 4.4e11),
+    (73.0, 1.2e12),
     (91.0, 2.5e12),
     (96.0, 6.0e12),
     (108.0, 2.0e13),
@@ -248,7 +248,7 @@ const RINGS: [(f32, f32); 8] = [
 const PROMPT: [(f32, f32); 8] = [
     (21.0, 2.6),
     (36.0, 2.9),
-    (48.0, 5.2),
+    (48.0, 4.0),
     (60.0, 4.2),
     (72.0, 3.4),
     (84.0, 2.1),
@@ -272,10 +272,10 @@ const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
 const VOICED: [(f32, f32); 8] = [
     (24.0, 2.8),
-    (36.0, 2.5),
-    (48.0, 1.35),
+    (36.0, 2.8),
+    (48.0, 1.5),
     (60.0, 0.95),
-    (72.0, 0.88),
+    (72.0, 0.95),
     (84.0, 0.82),
     (96.0, 0.68),
     (108.0, 4.0),
@@ -284,7 +284,7 @@ const VOICED: [(f32, f32); 8] = [
 /// (Hz), how fast it dies (seconds).
 const THUMP: (f32, f32, f32) = (4.5, 220.0, 0.012);
 /// The whole instrument's loudness.
-const GAIN: f32 = 0.0106;
+const GAIN: f32 = 0.0102;
 
 /// What a key asked of [`Piano::play`] came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -792,9 +792,9 @@ impl Piano {
                 * vel.powf(LAYER * (1.0 - ((note - 72.0) / 14.0).clamp(0.0, 1.0))),
             power: along(&POWERS, note) as f32,
             gives: along(&GIVES, note) as f32,
-            steps: ((8.0 + 6.0 * hard) * 48_000.0 / rate)
+            steps: ((16.0 + 8.0 * hard) * 48_000.0 / rate)
                 .ceil()
-                .clamp(4.0, 40.0) as u32,
+                .clamp(4.0, 64.0) as u32,
             left: (LONGEST * rate) as u32,
         };
         // (The board hears a string's swing across it less than its
@@ -805,7 +805,7 @@ impl Piano {
         };
         key.share = match (one, count, soft) {
             (true, ..) => [1.0, 0.95, 0.0],
-            (false, 2, false) => [1.0, 0.72, 0.0],
+            (false, 2, false) => [1.0, 0.5, 0.0],
             (false, 2, true) => [0.3, 0.72, 0.0],
             (false, _, false) => [1.0, 0.76, 0.88],
             (false, _, true) => [0.0, 0.76, 0.88],
