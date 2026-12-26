@@ -111,13 +111,15 @@
       ,@(if (= long 8) '(e) '(e
         (rewrite scene (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
         scene))))
-; The breakdown, and the riff grown back: by the same road, `as-before`.
-(op metal-breakdown () here
+; The breakdown, and the riff grown back: by the same road, `as-before`, in
+; eight bars or four.
+(op metal-breakdown (grows) here
   '(s (rewrite scene as-written (so 16 full ,(metal-hot 0.88)) (given (drums (loop falling)))
         (doing (rewrite picking thinner) (every 4 (rewrite picking thinner))))
       scene
-      (rewrite scene as-written (so 8 rise ,(metal-hot 0.63)) (but twin) (given (drums (loop falling)) (held (build 4 (loop holding))))
-        (doing (rewrite picking (as-before 1)) (at 3 (rewrite picking (as-before 3))) (at 5 (rewrite picking (as-before 5))) (at 7 (rewrite picking (as-before 7)))))
+      (rewrite scene as-written (so ,grows rise ,(metal-hot 0.63)) (but twin) (given (drums (loop falling)) (held (build 4 (loop holding))))
+        (doing (rewrite picking (as-before 1)) ,@(if (= grows 8) '(e (at 3 (rewrite picking (as-before 3))) (at 5 (rewrite picking (as-before 5))) (at 7 (rewrite picking (as-before 7))))
+          '(e (at 2 (rewrite picking (as-before 3))) (at 3 (rewrite picking (as-before 5))) (at 4 (rewrite picking (as-before 7)))))))
       scene))
 ; Breath: a chug and nothing, brass to answer it; and the tune far off, if there
 ; is time.
@@ -138,10 +140,11 @@
       (rewrite scene as-written (so 8 quiet ,(metal-hot 0.57)) (given (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))
         (doing (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
-; Home, in one of three ways: twice, the second lead with it the second time;
-; in one long go, both leads from the start; or slammed down to half the pace.
-; The first two go over the top: for the last four bars every cell is full.
-(op metal-finale (turn which) here
+; Home, in one of four ways: twice, the second lead with it the second time;
+; in one long go, both leads from the start; slammed down to half the pace at
+; the last; or landing at half the pace and then let go. All but the third go
+; over the top: for the last four bars every cell is full.
+(op metal-finale (turn which slam) here
   (let two-leads '(given (lead (loop (free theme))) (held (loop holding)) (second (loop (with (shift 2) (free theme))))))
   (let one-lead '(given (lead (loop (free theme))) (held (loop holding))))
   (let riff-home '(at 3 (rewrite picking (back-to first-picking))))
@@ -152,11 +155,14 @@
             (rewrite scene (so 8 full 0.99) ,two-leads (doing (at 5 (rewrite picking tremolo)))) scene)
         (s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (back-to first-break))) (at 13 (rewrite picking tremolo)))) scene)
         (s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break (back-to first-break))))) scene
-            (rewrite scene as-written (so 8 full 0.99) (given (drums (loop falling)) (lead (loop (free theme))) (held (loop holding)))) scene)) which)))
+            (rewrite scene as-written (so ,slam full 0.99) (given (drums (loop falling)) (lead (loop (free theme))) (held (loop holding)))) scene)
+        (s (rewrite picking (back-to first-picking)) (rewrite break (back-to first-break))
+            (rewrite scene as-written (so ,slam full 0.95) (given (drums (loop falling)) (lead (loop (free theme))) (held (loop holding)))) scene
+            (rewrite scene as-written (so 8 full 0.99) ,two-leads (doing (at 5 (rewrite picking tremolo)))) scene)) which)))
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending (which) here
   '(s (rewrite theme let-go) (rewrite way brought-home)
-      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing ,@(if (< which 3) '(e (rewrite picking (back-to first-picking))) '(e)) (at 5 (rewrite picking thinner))) all-leave)
+      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing ,@(if (= which 3) '(e) '(e (rewrite picking (back-to first-picking)))) (at 5 (rewrite picking thinner))) all-leave)
              '(rewrite scene as-written (so 8 close ,(metal-hot 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
       scene))
 (op a-band (bpm) here
@@ -173,22 +179,22 @@
 ; is, is away twice, and comes home; no more than sixteen bars lie between two
 ; drops; and after the breakdown there are two full scenes at most.
 (op metal-ways () here '(bars 56 56 60 56 48 52 56 60 56 52 60 60 60 52))
-(op metal-way (k verse verse-two blast solo climbing-up still-one still-two) here
+(op metal-way (k verse verse-two blast solo climbing-up falling-apart still-one still-two) here
   (nth '(ways
-    (s ,@verse ,@(blast 1 16) ,@still-one ,@(metal-breakdown) ,@still-two)
-    (s ,@(blast 0 16) ,@still-one ,@verse-two ,@(metal-breakdown) ,@still-two)
-    (s ,@climbing-up ,@(blast 0 16) ,@still-one ,@solo ,@(metal-breakdown) ,@still-two)
-    (s ,@verse ,@(blast 1 8) ,@still-one ,@solo ,@(metal-breakdown) ,@still-two)
-    (s ,@verse ,@(metal-breakdown) ,@still-one ,@(blast 1 8) ,@still-two)
-    (s ,@climbing-up ,@(blast 0 8) ,@solo ,@still-one ,@(metal-breakdown) ,@still-two)
-    (s ,@(blast 0 16) ,@solo ,@still-one ,@(metal-breakdown) ,@still-two)
-    (s ,@verse ,@climbing-up ,@(blast 1 16) ,@still-one ,@(metal-breakdown) ,@still-two)
-    (s ,@verse ,@(blast 1 8) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)
-    (s ,@climbing-up ,@(blast 0 8) ,@still-one ,@solo ,@(metal-breakdown) ,@still-two)
-    (s ,@verse ,@climbing-up ,@(blast 1 8) ,@still-one ,@solo ,@(metal-breakdown) ,@still-two)
-    (s ,@climbing-up ,@(blast 0 16) ,@solo ,@still-one ,@(metal-breakdown) ,@still-two)
-    (s ,@verse ,@climbing-up ,@(blast 1 8) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)
-    (s ,@verse ,@climbing-up ,@(metal-breakdown) ,@still-one ,@(blast 1 8) ,@still-two)) k))
+    (s ,@verse ,@(blast 1 16) ,@still-one ,@falling-apart ,@still-two)
+    (s ,@(blast 0 16) ,@still-one ,@verse-two ,@falling-apart ,@still-two)
+    (s ,@climbing-up ,@(blast 0 16) ,@still-one ,@solo ,@falling-apart ,@still-two)
+    (s ,@verse ,@(blast 1 8) ,@still-one ,@solo ,@falling-apart ,@still-two)
+    (s ,@verse ,@falling-apart ,@still-one ,@(blast 1 8) ,@still-two)
+    (s ,@climbing-up ,@(blast 0 8) ,@solo ,@still-one ,@falling-apart ,@still-two)
+    (s ,@(blast 0 16) ,@solo ,@still-one ,@falling-apart ,@still-two)
+    (s ,@verse ,@climbing-up ,@(blast 1 16) ,@still-one ,@falling-apart ,@still-two)
+    (s ,@verse ,@(blast 1 8) ,@verse-two ,@still-one ,@falling-apart ,@still-two)
+    (s ,@climbing-up ,@(blast 0 8) ,@still-one ,@solo ,@falling-apart ,@still-two)
+    (s ,@verse ,@climbing-up ,@(blast 1 8) ,@still-one ,@solo ,@falling-apart ,@still-two)
+    (s ,@climbing-up ,@(blast 0 16) ,@solo ,@still-one ,@falling-apart ,@still-two)
+    (s ,@verse ,@climbing-up ,@(blast 1 8) ,@verse-two ,@still-one ,@falling-apart ,@still-two)
+    (s ,@verse ,@climbing-up ,@falling-apart ,@still-one ,@(blast 1 8) ,@still-two)) k))
 ; Four bars or eight: eight if the song would be too short, four if too long.
 (op metal-long (bars bar-secs) here
   (if (< 165 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 132) 8 (pick 4 8))))
@@ -200,10 +206,15 @@
   (let turn (pick 0 1 2))
   (let eights (= meter 7/8))
   (let first (pick 0 1 2 3 4))
-  (let k (pick 1 2 3 4 5 6 7 8 9 10 11 12 13 14))
+  ; (Without a climb some of the ways are one and the same.)
+  (let k (if eights (pick 1 2 4 5 6 7 9 10) (pick 1 2 3 4 5 6 7 8 9 10 11 12 13 14)))
+  ; (Where a blast has come after the breakdown the finale is one long scene.)
+  (let which (if (+ (= k 5) (= k 14)) 2 (pick 1 2 3 4)))
+  (let grows (if eights 8 (pick 4 8)))
+  (let slam (if eights 8 (if (= which 3) (pick 4 8) (if (= which 4) 4 8))))
   ; How long: the opening, the way, the finale and the close; and then what
   ; there is time for.
-  (let least (+ 28 (eval (nth (metal-ways) k) here)))
+  (let least (+ 12 grows slam (eval (nth (metal-ways) k) here)))
   (let opens (if eights 8 (metal-long least bar-secs)))
   (let so-far (+ least (- opens 4)))
   (let one (if eights 8 (metal-long so-far bar-secs)))
@@ -219,12 +230,10 @@
     (metal-solo turn)
     ; (In seven eighths a climb is eight bars, and there is no time for one.)
     (if eights '(s) '(s (rewrite scene as-written (so 4 rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop holding))))) scene))
-    still-one still-two))
+    (metal-breakdown grows) still-one still-two))
   ; What the left hand plays.
   (let hands (pick "----X--x-x--X--x" "----X-x--x--X-xx" "--x-X--x--x-X--x" "----X--xx---X-x-|--x-X--x-x--X-xx"))
   (let begins (metal-opening opens))
-  ; (Where a blast has come after the breakdown the finale is one long scene.)
-  (let which (if (+ (= k 5) (= k 14)) 2 (pick 1 2 3)))
   (let setting (scene-setting bpm meter (between 50 54)))
   '(page
     (use "scene")
@@ -261,5 +270,5 @@
       ,@setting
       ,@begins
       ,@middle
-      ,@(metal-finale turn which)
+      ,@(metal-finale turn which slam)
       ,@(metal-ending which))))
