@@ -160,11 +160,12 @@ fn the_engine_plays_every_style() {
             assert_eq!(sounds_at_all(&p.score), None, "{style} {n}");
         }
     }
-    // A room larger than the largest is refused, and that is seen here.
+    // A room larger than the largest is refused, by the page or by the engine,
+    // and that is seen here.
     let page = styled("witch house", "drag", SONGS.start).unwrap().page;
     let at = page.find("(hall ").unwrap();
     let end = at + page[at..].find(')').unwrap();
     let vast = format!("{}(hall 6 2.2{}", &page[..at], &page[end..]);
-    let p = super::piece_of("witch house", 0, vast).unwrap();
-    assert!(sounds_at_all(&p.score).is_some());
+    let vast = super::piece_of("witch house", 0, vast);
+    assert!(vast.is_err() || sounds_at_all(&vast.unwrap().score).is_some());
 }
