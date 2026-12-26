@@ -55,6 +55,31 @@ pub struct Node {
 }
 
 impl Node {
+    /// The parts of a list, its remarks left out.
+    pub fn parts(&self) -> Option<Vec<&Node>> {
+        let said = |n: &&Node| !matches!(n.form, Form::Remark(_));
+        Some(self.list()?.iter().filter(said).collect())
+    }
+
+    /// Counts what is written here off `left`; false if that is not enough, or
+    /// it goes more than `deep` down.
+    pub fn counted(&self, left: &mut u64, deep: u32) -> bool {
+        let (Some(rest), Some(deep)) = (left.checked_sub(1), deep.checked_sub(1)) else {
+            return false;
+        };
+        *left = rest;
+        (self.list().unwrap_or_default().iter()).all(|n| n.counted(left, deep))
+    }
+
+    /// As it is written, or how it begins if that is long.
+    pub fn short(&self) -> String {
+        let all = self.to_string();
+        match all.char_indices().nth(100) {
+            Some((end, _)) => format!("{}..", all.get(..end).unwrap_or_default()),
+            None => all,
+        }
+    }
+
     pub fn word(&self) -> Option<&str> {
         match &self.form {
             Form::Word(w) => Some(w),

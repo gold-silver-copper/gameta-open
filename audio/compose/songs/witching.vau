@@ -52,7 +52,7 @@
 ; The feet are wherever that line strikes, but where the clap is.
 (op under-feet ('line) here
   (let m (written-out line here))
-  (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (strokes-but (written-out (nth m k) here) 1 0 1)))) here))
+  (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (strokes-but (written-out (nth m k) here) 0 1)))) here))
 ; And it comes down on the one of every bar, whatever the tune does there.
 (op on-every-one (m) here
   (item-by-item (vau (b k all) there

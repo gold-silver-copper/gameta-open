@@ -274,17 +274,31 @@ pub fn taken(n: &Node) -> Value {
     }
 }
 
+/// The same of a part of a list that was given.
+pub fn of_a_list(v: &Value) -> Value {
+    match v {
+        Value::Code(n) => taken(n),
+        v => v.clone(),
+    }
+}
+
+/// `names`, all that `n` gives, each of them once.
+pub fn once(n: &Node, mut names: Vec<Rc<str>>) -> R<()> {
+    names.sort();
+    match names.windows(2).find(|w| w.first() == w.get(1)) {
+        Some([twice, ..]) => n.fault(format!("`{twice}` stands twice in {}", n.short())),
+        _ => Ok(()),
+    }
+}
+
 impl Tree {
     /// The tree a page writes; no name in it stands twice.
     pub fn of(n: &Node) -> R<Tree> {
         let tree = Tree::read(n)?;
         let mut names = Vec::new();
         tree.names(&mut names);
-        names.sort();
-        match names.windows(2).find(|w| w.first() == w.get(1)) {
-            Some([twice, ..]) => n.fault(format!("`{twice}` stands twice in {n}")),
-            _ => Ok(tree),
-        }
+        once(n, names)?;
+        Ok(tree)
     }
 
     fn read(n: &Node) -> R<Tree> {
@@ -297,15 +311,17 @@ impl Tree {
             Form::List(l) => l,
             Form::Remark(_) | Form::Played(..) => return n.fault("this is no pattern"),
         };
-        if let (Some("quote"), [_, word]) = (n.head(), &parts[..]) {
+        let mut parts: Vec<&Node> = (parts.iter())
+            .filter(|p| !matches!(p.form, Form::Remark(_)))
+            .collect();
+        if let [quote, word] = parts[..]
+            && quote.word() == Some("quote")
+        {
             return match word.word() {
                 Some(_) => Ok(Tree::Same(word.clone())),
                 None => word.fault("only a word is quoted in a pattern"),
             };
         }
-        let mut parts: Vec<&Node> = (parts.iter())
-            .filter(|p| !matches!(p.form, Form::Remark(_)))
-            .collect();
         let left = parts.last().and_then(|p| p.word()?.strip_prefix("..."));
         let left: Option<Rc<str>> = left.map(Rc::from);
         if left.is_some() {
@@ -315,7 +331,7 @@ impl Tree {
         Ok(Tree::List(all?, left))
     }
 
-    fn names(&self, out: &mut Vec<Rc<str>>) {
+    pub fn names(&self, out: &mut Vec<Rc<str>>) {
         match self {
             Tree::Name(w) => out.push(w.clone()),
             Tree::Same(_) => {}
@@ -344,12 +360,9 @@ impl Tree {
             },
             (Tree::List(all, left), v) => {
                 let parts: Vec<Value> = match v {
-                    Value::List(l) => l.to_vec(),
-                    Value::Code(c) => match c.list() {
-                        Some(l) => (l.iter())
-                            .filter(|p| !matches!(p.form, Form::Remark(_)))
-                            .map(taken)
-                            .collect(),
+                    Value::List(l) => l.iter().map(of_a_list).collect(),
+                    Value::Code(c) => match c.parts() {
+                        Some(l) => l.into_iter().map(taken).collect(),
                         None => return false,
                     },
                     _ => return false,
@@ -403,6 +416,11 @@ const DEEPEST: u32 = 160;
 /// The most one song may write out by going round: copies of events, bars
 /// of tape, steps of a pattern or an arpeggio.
 const MOST_MADE: u64 = 1_000_000;
+/// The most parts of one expression an operator may write, and of all that a
+/// song's write together. (One within another twice, thirty times over, is a
+/// thousand million, and no work at all to say.)
+const MOST_WRITTEN: u64 = 100_000;
+const ALL_WRITTEN: u64 = 100_000_000;
 
 /// A section's lines and the place they are played in.
 pub struct Section {
@@ -452,6 +470,7 @@ pub struct Eval {
     steps: u32,
     depth: u32,
     made: u64,
+    written: u64,
     pub song: super::play::Song,
     pub takes: BTreeMap<Rc<str>, Rc<Taken>>,
     /// What the words of each take's expression stood for as it was played.
@@ -523,6 +542,7 @@ impl Eval {
             steps: 0,
             depth: 0,
             made: 0,
+            written: 0,
             song: super::play::Song::default(),
             takes: BTreeMap::new(),
             meant: BTreeMap::new(),
@@ -566,6 +586,32 @@ impl Eval {
             return node.fault(format!(
                 "this writes out more than a song may ({MOST_MADE} notes, bars and steps)"
             ));
+        }
+        Ok(())
+    }
+
+    /// What an operator writes or gathers is told apart part by part, by whoever
+    /// reads it: no more than a page could be, and no deeper.
+    pub fn writing(&mut self, call: &Node, v: &Value) -> R<()> {
+        fn counted(v: &Value, left: &mut u64, deep: u32) -> bool {
+            match v {
+                Value::Code(n) => n.counted(left, deep),
+                Value::List(l) => {
+                    let (Some(rest), Some(deep)) = (left.checked_sub(1), deep.checked_sub(1))
+                    else {
+                        return false;
+                    };
+                    *left = rest;
+                    l.iter().all(|v| counted(v, left, deep))
+                }
+                _ => true,
+            }
+        }
+        let mut left = MOST_WRITTEN;
+        let fine = counted(v, &mut left, DEEPEST);
+        self.written = self.written.saturating_add(MOST_WRITTEN - left);
+        if !fine || self.written > ALL_WRITTEN {
+            return call.fault("this writes something too long or too deep to be read");
         }
         Ok(())
     }
@@ -706,7 +752,7 @@ impl Eval {
             let mut taken = Vec::new();
             if !p.tree.fits(&v, &mut taken) {
                 let what = match &v {
-                    Value::Code(n) => n.to_string(),
+                    Value::Code(n) => n.short(),
                     v => v.kind().to_owned(),
                 };
                 let who = call.head().unwrap_or("this");

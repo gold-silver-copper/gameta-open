@@ -545,6 +545,14 @@ fn every_edit_makes_what_it_made() {
                     }
                 })
                 .collect();
+            // (Chords are found by a bar's degrees: each has one.)
+            let mut notes = notes;
+            if !notes
+                .iter()
+                .any(|n| n[1..].starts_with(|c: char| c.is_ascii_digit()))
+            {
+                notes[0] = format!("(1 {})", long[0]);
+            }
             bars.push(format!("(tune {})", notes.join(" ")));
         }
         format!("(seq {})", bars.join(" "))
@@ -569,7 +577,7 @@ fn every_edit_makes_what_it_made() {
                         let words = made.map(|v| v.text.split_whitespace().collect::<Vec<_>>());
                         words.unwrap_or_default().join(" ")
                     }
-                    Err(e) => format!("REFUSED {}", e.split(": ").last().unwrap_or("")),
+                    Err(e) => panic!("{round} in {meter}: {edit} is refused: {e}"),
                 };
                 now.push(format!("{round} in {meter}: {edit} => {said}"));
             }

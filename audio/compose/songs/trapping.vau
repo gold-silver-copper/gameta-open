@@ -43,7 +43,7 @@
 ; `(- 1 hard)`, a silence struck hard, is the kick by itself, for the 808 to
 ; answer.
 (op struck-by ('line) here (eval (hard-of (source line here)) here))
-(op hard-of (m) here '(join ,@(each k (count m) (strokes-but (only-hard (nth m k)) 1 0 1))))
+(op hard-of (m) here '(join ,@(each k (count m) (strokes-but (only-hard (nth m k)) 0 1))))
 (op only-hard (bar) here
   (item-by-item (vau (n k all) there (if (is (nth n 2) 'hard) '(1 ,(nth n 1)) (note-gone n))) bar))
 ; Its strokes with none of its leaps: what growls over it stays on the root.

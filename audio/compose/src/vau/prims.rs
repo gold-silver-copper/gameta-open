@@ -470,11 +470,13 @@ fn operator(x: &[Node], here: &Here) -> R<Option<Value>> {
     let [params, place, body @ ..] = x else {
         return Ok(None);
     };
-    let (Some(params), Some(place)) = (params.list(), place.word()) else {
+    let list = params;
+    let (Some(params), Some(place)) = (params.parts(), place.word()) else {
         return Ok(None);
     };
     let mut rest = false;
     let mut all = Vec::new();
+    let mut names = vec![Rc::from(place)];
     for p in params {
         if rest {
             return p.fault("nothing can follow the operand that takes the rest");
@@ -499,8 +501,10 @@ fn operator(x: &[Node], here: &Here) -> R<Option<Value>> {
             None if inner.list().is_some() => Tree::of(inner)?,
             None => return p.fault(format!("{p} is not an operand's name")),
         };
+        tree.names(&mut names);
         all.push(Param { tree, played });
     }
+    super::eval::once(list, names)?;
     Ok(Some(Value::Op(Rc::new(Op {
         params: all,
         rest,
@@ -550,9 +554,13 @@ fn matched(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         v => v,
     };
     for way in ways.iter().filter(|w| !matches!(w.form, Form::Remark(_))) {
-        let Some([pattern, body @ ..]) = way.list().filter(|l| l.len() > 1) else {
+        let parts = way.parts().unwrap_or_default();
+        let [pattern, body @ ..] = &parts[..] else {
             return way.fault("a way of a match is (pattern body...)");
         };
+        if body.is_empty() {
+            return way.fault("a way of a match is (pattern body...)");
+        }
         let mut taken = Vec::new();
         if !Tree::of(pattern)?.fits(&v, &mut taken) {
             continue;
@@ -572,7 +580,7 @@ fn matched(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return Ok(last);
     }
     let said = match &v {
-        Value::Code(n) => n.to_string(),
+        Value::Code(n) => n.short(),
         Value::Num(q) => chance::spelt(*q),
         v => v.kind().to_owned(),
     };
@@ -595,9 +603,9 @@ fn folded(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let mut so_far = ev.eval(from, here)?;
     let parts: Vec<Value> = match ev.eval(list, here)? {
-        Value::List(l) => l.to_vec(),
-        Value::Code(c) if c.list().is_some() => (c.list().unwrap_or_default().iter().skip(1))
-            .filter(|n| !matches!(n.form, Form::Remark(_)))
+        Value::List(l) => l.iter().map(super::eval::of_a_list).collect(),
+        Value::Code(c) if c.list().is_some() => (c.parts().unwrap_or_default().into_iter())
+            .skip(1)
             .map(super::eval::taken)
             .collect(),
         other => return list.fault(format!("{list} is {}, not a list", other.kind())),
@@ -607,6 +615,9 @@ fn folded(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let mut given = vec![so_far, one, Value::Num(Q::bars(k as i64 + 1))];
         given.truncate(how.params.len());
         so_far = ev.enter(&how, call, given, here)?;
+        if matches!(so_far, Value::List(_)) {
+            ev.writing(call, &so_far)?;
+        }
     }
     Ok(so_far)
 }
@@ -620,7 +631,9 @@ fn handed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let (Value::Code(f), Value::Code(m)) = (ev.eval(how, here)?, ev.eval(what, here)?) else {
         return call.fault("(handed 'how 'what)");
     };
-    Ok(Value::Code(given_last(&f, m)))
+    let given = Value::Code(given_last(&f, m));
+    ev.writing(call, &given)?;
+    Ok(given)
 }
 
 /// `what` as the last operand of the call `how` is waiting to be.
@@ -718,7 +731,11 @@ fn played(ev: &mut Eval, v: Value, there: &Here) -> R<Value> {
 /// comes to, `,@x` with all of a list's.
 fn quote(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     match x {
-        [n] => Ok(Value::Code(filled(ev, n, here)?)),
+        [n] => {
+            let said = Value::Code(filled(ev, n, here)?);
+            ev.writing(call, &said)?;
+            Ok(said)
+        }
         _ => call.fault("' takes one expression"),
     }
 }

@@ -93,3 +93,71 @@ fn a_list_is_folded_from_its_first_part_to_its_last() {
     let e = sung("", "(fold (vau (one) here one) 0 '(l 1))").unwrap_err();
     assert!(e.contains("folded by an operator of (so-far one)"), "{e}");
 }
+
+/// A name stands once among all that an operator is given, its place too.
+#[test]
+fn no_name_is_given_twice() {
+    for bad in [
+        "(op bad ((a) a) here a)",
+        "(op bad (a a) here a)",
+        "(op bad ((here)) here here)",
+        "(op bad (here) here here)",
+        "(op bad ((a) ...a) here a)",
+        "(op bad ((a ...b) (c (b))) here a)",
+    ] {
+        let e = sung(bad, "'(tune (1 1))").unwrap_err();
+        assert!(e.contains("stands twice"), "{bad}: {e}");
+    }
+}
+
+/// Remarks are for who reads, wherever they stand; and a numeral is a number
+/// however the list it is in came.
+#[test]
+fn a_remark_changes_nothing() {
+    for (ops, made) in [
+        (
+            "(op up ((d ; the degree\n beats) ; and how far\n by) here '(tune (,(+ d by) ,beats)))",
+            "(up '(1 1) 2)",
+        ),
+        (
+            "(op kind (x) here '(tune (,(match x ('- 1) ((; one\n d beats ; more\n) (+ d 2) ; so\n)) 1)))",
+            "(kind '(1 1))",
+        ),
+        (
+            "(op all-of (m) here '(tune (,(fold (vau (s x) there (+ s x)) 0 m) 1)))",
+            "(all-of '(; first\n l 1 ; then\n 2))",
+        ),
+        (
+            "(op rest-of ('...all) here '(tune (,(match all ((a b) (+ a b))) 1)))",
+            "(rest-of 1 2)",
+        ),
+        (
+            "(op rest-of ('...all) here '(tune (,(fold (vau (s x) there (+ s x)) 0 all) 1)))",
+            "(rest-of 1 2)",
+        ),
+    ] {
+        assert_eq!(sung(ops, made).unwrap(), [64.0], "{ops}");
+    }
+}
+
+/// What grows by itself is refused before it is read, not after.
+#[test]
+fn what_an_operator_writes_has_an_end() {
+    let of = |how: &str, times: u32| {
+        let page = format!("(match (fold (vau (s x) there {how}) 'z (each k {times} k)) (0 1))");
+        sung("", &page).unwrap_err()
+    };
+    for (how, times) in [
+        ("'(pair ,s ,s)", 30),
+        ("'(pair ,s)", 1000),
+        ("(each k 2 s)", 40),
+        ("(each k 1 s)", 1000),
+        ("(handed 's s)", 1000),
+    ] {
+        let e = of(how, times);
+        assert!(e.contains("too long or too deep"), "{how}: {e}");
+    }
+    // What is only long is said shortly.
+    let e = of("'(l ,x ,@(match s ('z '(l)) (all all)))", 500);
+    assert!(e.contains("no pattern here") && e.len() < 400, "{e}");
+}
