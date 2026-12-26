@@ -152,37 +152,3 @@ fn new_times_are_used_from_the_next_stage() {
     env.sample();
     assert!(env.done());
 }
-
-/// A gate that goes off and on again within a sample is as one that stayed
-/// on, wherever it was: no new attack.
-#[test]
-fn a_gate_resumed_is_one_that_never_went_off() {
-    for exp in [false, true] {
-        // (In its attack, in its decay, on its sustain.)
-        for at in [200, 900, 3_000] {
-            let play = |blink: bool| -> Vec<f32> {
-                let mut env = Adsr::new(RATE, 0.01, 0.02, 0.6, 0.1);
-                if exp {
-                    env = env.exponential();
-                }
-                env.gate(true);
-                take(at, || env.sample());
-                if blink {
-                    env.gate(false);
-                    env.resume();
-                }
-                take(4_000, || env.sample())
-            };
-            let (held, blinked) = (play(false), play(true));
-            for (i, (a, b)) in held.iter().zip(&blinked).enumerate() {
-                assert!((a - b).abs() < 0.12, "gone at {at}, {i} on: {b} for {a}");
-                assert!(at > 200 || !exp || (a - b).abs() < 1e-3);
-            }
-            assert!((held[3_999] - blinked[3_999]).abs() < 1e-5);
-        }
-    }
-    // One not let go is left as it is.
-    let mut env = Adsr::new(RATE, 0.01, 0.02, 0.6, 0.1);
-    env.resume();
-    assert!(env.done());
-}

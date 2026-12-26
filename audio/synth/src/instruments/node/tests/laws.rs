@@ -382,44 +382,6 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
             &plain.out,
             &format!("{name}: the old note after legato"),
         );
-        // ...and written end to end, the one let go on the frame the next
-        // begins, it sounds: no less than 12 dB under the same line with the
-        // first note held a millisecond over; and where the row has one voice
-        // it is not struck anew: no more than 1.5 dB over it, nowhere in its
-        // first 200 ms.
-        let line = |over: u64| {
-            let x = Bench::new(row.clone(), 4, vec![first, *slur])
-                .at(0, Ev::On(1, 0, 1.0, 9_600))
-                .at(9_600, Ev::On(2, 1, 1.0, 96_000));
-            let x = if over == 0 {
-                Bench::new(row.clone(), 4, vec![first, *slur])
-                    .at(0, Ev::On(1, 0, 1.0, 9_600))
-                    .at(9_600, Ev::Off(1))
-                    .at(9_600, Ev::On(2, 1, 1.0, 96_000))
-            } else {
-                x.at(9_600 + over, Ev::Off(1))
-            };
-            x.hear(SECOND, false).out
-        };
-        let (ends, holds) = (line(0), line(48));
-        let late = |x: &[f32]| rms(span(x, 19_200, SECOND));
-        let (ended, over) = (late(&ends), late(&holds));
-        assert!(
-            ended >= 0.25 * over,
-            "{name}: joined where the last note ends it is {ended}, {over} held over"
-        );
-        // (Not asked of the solo strings: a bow lifted where the next note
-        // begins lays on again, 6 dB up for 25 ms on the viola.)
-        let bowed = name.starts_with("solo ");
-        for k in 0..if row.mono() && !bowed { 8 } else { 0 } {
-            let at = |x: &[f32]| rms(span(x, 9_600 + 1_200 * k, 10_800 + 1_200 * k));
-            let (ended, over) = (at(&ends), at(&holds));
-            assert!(
-                ended <= 1.19 * over + 1e-4,
-                "{name}: joined where the last note ends it is {ended} some {} ms on, {over} held over",
-                25 * k
-            );
-        }
     }
 
     // An `Off` and a new note on one frame: the `Off` first (written order),

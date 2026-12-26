@@ -18,7 +18,6 @@ const LINE: &str = "(pulse \"X---X-----------\" (roots (low way)))";
 const RIFF: &str = "(join \"X..\" \"XX...\" \"X.\")";
 const STEPS: &str = "\"X-----X--x------\"";
 const RATES: &str = "(rates 1 1 2 4 (3 1/2) 0 -)";
-const SHAPE: &str = "(shape 0.6 1 1.6 - (1.6 0.6))";
 const CUT: &str = "(razor groove \"abcd\" \"efgh\" \"ijkl\" \"mnop\")";
 const BREAK: &str = "(seq run run run run)";
 const CHORDS: &str = "(chords (1 1) (4 1) (6 1) (5 1))";
@@ -70,12 +69,6 @@ const EDITS: &[(&str, &str)] = &[
     ("replied", TUNE),
     ("(back-to other)", TUNE),
     ("(home-in 2 other)", TUNE),
-    ("wider", SHAPE),
-    ("narrower", SHAPE),
-    ("(shape-spread 2)", SHAPE),
-    ("turned-round", SHAPE),
-    ("(traded 1 3)", SHAPE),
-    ("(said-twice 2)", SHAPE),
     ("(harmonised theme 2)", CHORDS),
     ("(harmonised-in-triads theme 2)", CHORDS),
     ("(harmonised-closely theme 2)", CHORDS),

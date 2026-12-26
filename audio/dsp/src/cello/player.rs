@@ -70,46 +70,6 @@ impl Ask {
     }
 }
 
-/// What the player is asked to turn while playing, each as a line over time
-/// (seconds, and where it is then), read before anything is planned: how hard
-/// the bow leans (1 the player's own), where it is drawn (-1 an octave of the
-/// way toward the fingerboard, 1 toward the bridge), and how wide the finger
-/// rocks (1 its own).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Turns {
-    pub force: Vec<(f64, f32)>,
-    pub place: Vec<(f64, f32)>,
-    pub vibrato: Vec<(f64, f32)>,
-}
-
-/// Where a line is at `t`; `own` if there is none.
-fn turned(line: &[(f64, f32)], t: f64, own: f32) -> f32 {
-    let k = line.partition_point(|p| p.0 <= t);
-    match (k.checked_sub(1).and_then(|k| line.get(k)), line.get(k)) {
-        (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((t - a.0) / (b.0 - a.0).max(1e-9)) as f32,
-        (Some(p), None) | (None, Some(p)) => p.1,
-        (None, None) => own,
-    }
-}
-
-impl Turns {
-    /// How near the bridge the bow is at `t`, times where it would be.
-    fn near(&self, t: f64) -> f32 {
-        2f32.powf(-turned(&self.place, t, 0.0))
-    }
-
-    /// Whether the bow's hand is moved between these.
-    fn moves(&self, from: f64, to: f64) -> bool {
-        [&self.force, &self.place].into_iter().any(|l| {
-            let (a, b) = (turned(l, from, 0.0), turned(l, to, 0.0));
-            a != b || l.iter().any(|p| from < p.0 && p.0 < to && p.1 != a)
-        })
-    }
-}
-
-/// How often a bow that is turned within a note is put anew (seconds).
-const PUT: f64 = 0.04;
-
 /// A stroke starts with more weight than it goes on with (a string
 /// speaks sooner under a bow that bites: [`super::Playing::bite`]), let
 /// off over this long (seconds).
@@ -298,8 +258,6 @@ pub struct Cellist {
     slots: Vec<[Slot; STOPS]>,
     rocked: Vec<Rocked>,
     rocking: usize,
-    /// How wide it rocks, times what was planned.
-    shake: Track,
     phase: f32,
     wander: [Wander; 4],
     lies: Vec<Lies>,
@@ -402,12 +360,7 @@ pub fn fingering_of(size: &Size, asks: &[Ask]) -> Vec<Lies> {
     let mut table: Vec<Vec<(Lies, f32, usize)>> = Vec::with_capacity(asks.len());
     for (i, ask) in asks.iter().enumerate() {
         let before = i.checked_sub(1).and_then(|j| Some((table.get(j)?, asks.get(j)?)));
-        // (A string it cannot be played on is not insisted on.)
-        let mut all = ways(ask, size);
-        if all.is_empty() && ask.string.is_some() {
-            all = ways(&Ask { string: None, ..*ask }, size);
-        }
-        let row = (all.into_iter())
+        let row = (ways(ask, size).into_iter())
             .map(|(lies, own)| match before {
                 None => (lies, own, 0),
                 Some((prev, was)) => {
@@ -469,22 +422,10 @@ impl Cellist {
         asks: &[Ask],
         times: usize,
     ) -> (Cellist, Ear) {
-        Cellist::rehearsed_turned(size, rate, seed, asks, times, &Turns::default())
-    }
-
-    /// The same, turning what is asked while playing: known from the start.
-    pub fn rehearsed_turned(
-        size: &Size,
-        rate: f32,
-        seed: u32,
-        asks: &[Ask],
-        times: usize,
-        turns: &Turns,
-    ) -> (Cellist, Ear) {
         let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut ear = Ear::NEW;
         for _ in 0..times {
-            let mut player = Cellist::planned(size, rate, seed, asks, &ear, turns);
+            let mut player = Cellist::with_ear_of(size, rate, seed, asks, &ear);
             let rate = player.cello.rate();
             let mut heard: Vec<Vec<f32>> = vec![Vec::new(); STRINGS * Ear::PLACES];
             let mut pull = Vec::new();
@@ -524,7 +465,7 @@ impl Cellist {
                 }
             }
         }
-        (Cellist::planned(size, rate, seed, asks, &ear, turns), ear)
+        (Cellist::with_ear_of(size, rate, seed, asks, &ear), ear)
     }
 
     /// [`Cellist::new`], with what an ear has learned of the instrument.
@@ -534,18 +475,6 @@ impl Cellist {
 
     /// [`Cellist::with_ear`], on an instrument of `size`.
     pub fn with_ear_of(size: &Size, rate: f32, seed: u32, asks: &[Ask], ear: &Ear) -> Cellist {
-        Cellist::planned(size, rate, seed, asks, ear, &Turns::default())
-    }
-
-    /// The whole part planned, with what is to be turned while playing it.
-    fn planned(
-        size: &Size,
-        rate: f32,
-        seed: u32,
-        asks: &[Ask],
-        ear: &Ear,
-        turns: &Turns,
-    ) -> Cellist {
         let how = size.player;
         let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut cello = Cello::of(size, rate, seed);
@@ -592,10 +521,6 @@ impl Cellist {
                     // arm evens them half way.)
                     let drive = how.plain * 10f32.powf(a.loud / 20.0) * (how.even / z).sqrt();
                     let near = (how.place * 10f32.powf(-a.loud / 45.0)).clamp(0.05, 0.17);
-                    let near = match turns.place.is_empty() {
-                        true => near,
-                        false => (near * turns.near(a.at)).clamp(0.04, 0.2),
-                    };
                     (drive * near, near)
                 })
                 .collect();
@@ -618,8 +543,7 @@ impl Cellist {
                 } else {
                     2f32.powf(-(a.pitch - open.get(s).copied().unwrap_or(a.pitch)) / 12.0)
                 };
-                let lean = turned(&turns.force, a.at, 1.0);
-                let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
+                let press = how.weight * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
                 let on = a.at;
                 if k == 0 {
                     let bite = press * (how.bite + 0.3 * a.accent);
@@ -653,20 +577,6 @@ impl Cellist {
                     force.key(on - 0.02, press, 0.05);
                 }
                 place.key(on - 0.05, near * size.length, 0.12);
-                // (Turned within the note: the bow is put anew as it goes,
-                // slower and heavier the nearer the bridge it comes, as it was
-                // for where the note began.)
-                let (from, to) = (on + 0.12, a.at + a.len - PUT);
-                if turns.moves(a.at, to) {
-                    let steps = ((to - from) / PUT).floor().max(0.0) as usize;
-                    for t in (0..steps).map(|k| from + PUT * k as f64) {
-                        let then = (near * turns.near(t + PUT) / turns.near(a.at)).clamp(0.04, 0.2);
-                        let by = turned(&turns.force, t + PUT, 1.0) / lean.max(1e-3);
-                        force.key(t, press * by * near / then, PUT);
-                        speed.key(t, way * v * then / near, PUT);
-                        place.key(t, then * size.length, PUT);
-                    }
-                }
                 t_bow += way * v * a.len as f32;
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
@@ -753,13 +663,6 @@ impl Cellist {
         for t in [&mut speed, &mut force, &mut place, &mut angle] {
             t.ready();
         }
-        let mut shake = Track::new(turned(&turns.vibrato, 0.0, 1.0));
-        for w in turns.vibrato.windows(2) {
-            if let [a, b] = w {
-                shake.key(a.0, b.1, b.0 - a.0);
-            }
-        }
-        shake.ready();
         for s in slots.iter_mut().flatten() {
             s.at.ready();
             s.firm.ready();
@@ -775,7 +678,6 @@ impl Cellist {
             slots,
             rocked,
             rocking: 0,
-            shake,
             phase: 0.0,
             wander: [
                 Wander::new(rate, 2.5, seed ^ 0x1111),
@@ -840,7 +742,6 @@ impl Cellist {
         while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
             self.rocking += 1;
         }
-        let shake = self.shake.at(t);
         let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
         let mut hand = Hand::OFF;
         for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
@@ -849,7 +750,7 @@ impl Cellist {
                 if let Some(r) = rock.filter(|r| r.string == s && r.slot == k) {
                     let grown = (((t - r.from) / GROWS) as f32).clamp(0.0, 1.0);
                     let fades = (((r.to - t) / 0.06) as f32).clamp(0.0, 1.0);
-                    let cents = shake * r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
+                    let cents = r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
                     if cents.abs() <= 25.0 {
                         let x = -cents * (std::f32::consts::LN_2 / 1200.0);
                         at *= 1.0 + x * (1.0 + 0.5 * x);
@@ -889,7 +790,6 @@ impl Cellist {
         while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
             self.rocking += 1;
         }
-        let shake = self.shake.at(t);
         let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
         let mut hand = Hand::OFF;
         for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
@@ -898,7 +798,7 @@ impl Cellist {
                 if let Some(r) = rock.filter(|r| r.string == s && r.slot == k) {
                     let grown = (((t - r.from) / GROWS) as f32).clamp(0.0, 1.0);
                     let fades = (((r.to - t) / 0.06) as f32).clamp(0.0, 1.0);
-                    let cents = shake * r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
+                    let cents = r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
                     // (A longer string is a lower note.)
                     // Quadratic exp on the ordinary vibrato range (the
                     // omitted terms cost under 0.001 cent at 25 cents).
@@ -947,7 +847,6 @@ impl crate::Restore for Cellist {
         self.force.restore(&made.force);
         self.place.restore(&made.place);
         self.angle.restore(&made.angle);
-        self.shake.restore(&made.shake);
         for (a, b) in self.slots.iter_mut().zip(&made.slots) {
             a.restore(b);
         }

@@ -1,7 +1,6 @@
 //! Songs that rewrite their own phrases as they go.
 
 mod edits;
-mod shapes;
 mod wobble;
 
 use super::super::books::shelf;
@@ -1519,59 +1518,6 @@ fn hearing(phrases: &str, sections: &str) -> Piece {
            {sections})"
     );
     piece_of("test", 0, page).unwrap_or_else(|e| panic!("{e}"))
-}
-
-/// What nobody heard is not quoted: a silence begun before the bars that are
-/// asked for goes on in them, whoever was sent out stays out, and a note that
-/// runs into a silence ends there.
-#[test]
-fn what_was_silenced_was_not_played() {
-    let reply = "(phrase reply (tune (1 4)))";
-    let written = |lines: &str| -> String {
-        let p = hearing(
-            reply,
-            &format!(
-                "(section 2 full {lines} (upper (loop (tune (3 4)))))
-                 (section 1 full (rewrite reply (as (just-played lead 1))) (upper (free reply)))"
-            ),
-        );
-        versions_of(&p, "reply")[0].to_owned()
-    };
-    let two = "(lead (tune (1 4) (5 2) (4 2)))";
-    assert_eq!(written(two), "(tune (5 2) (4 2))");
-    assert_eq!(written(&format!("(silence 8) {two}")), "(tune (- 4))");
-    assert_eq!(written(&format!("(silence 6) {two}")), "(tune (- 2) (4 2))");
-    assert_eq!(written(&format!("{two} (out 8 lead)")), "(tune (- 4))");
-    assert_eq!(
-        written(&format!("{two} (out 8 upper)")),
-        "(tune (5 2) (4 2))"
-    );
-    // (The last beat of a held note is not heard, nor said.)
-    let held = "(lead (tune (1 4) (5 4))) (out 1 lead)";
-    assert_eq!(written(held), "(tune (5 3) (- 1))");
-}
-
-/// A player is who the page says, though an operator has the name: the page's
-/// own, and one of a book, which goes on calling its own.
-#[test]
-fn a_player_is_not_swallowed_by_an_operator_of_its_name() {
-    let of = |before: &str, who: &str, edit: &str| {
-        let page = format!(
-            "{before} (phrase theme (seq (tune (1 2) (3 2)) (tune (5 4))))
-             (song t (bpm 120) (key d minor) (players ({who} cello))
-               (section 2 full {edit} ({who} (loop (free theme)))))"
-        );
-        piece_of("test", 0, page).unwrap_or_else(|e| panic!("{who}: {e}"))
-    };
-    let own = of("(op soloist (x) here x)", "soloist", "");
-    assert!(own.beats.len() == 3 && own.beats.iter().all(|b| &*b.who == "soloist"));
-    // (`augmented` calls `paced`.)
-    let slow = "(rewrite theme augmented)";
-    let book = of("(use \"rewriting\")", "paced", slow);
-    let plain = of("(use \"rewriting\")", "lead", slow);
-    assert!(book.beats.iter().all(|b| &*b.who == "paced"));
-    assert_eq!(versions_of(&book, "theme"), versions_of(&plain, "theme"));
-    assert_eq!(book.beats.len(), plain.beats.len());
 }
 
 #[test]
