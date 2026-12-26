@@ -85,7 +85,7 @@ pub fn start_staged<B: Band, S: Sheet, P: Send + 'static>(
     let (host, engine) = synth::mixer::Host::new(&sound::engine_config(rate))
         .map_err(|e| format!("the engine: {e:?}"))?;
     let stats = Stats::new(opening.gain);
-    stats.paused.store(opening.paused, Ordering::Relaxed);
+    stats.pause(opening.paused);
     let deck = Deck::new(engine, stats.clone(), rate, ear);
     let output = sound::start(device, rate, deck, stats.clone())?;
     let (asks, asked_rx) = mpsc::channel();
@@ -129,7 +129,7 @@ impl<B: Band, S: Sheet> Live<B, S> {
     }
 
     pub fn toggle(&self) {
-        self.stats.paused.fetch_xor(true, Ordering::Relaxed);
+        self.stats.pause(!self.paused());
     }
 
     pub fn paused(&self) -> bool {
@@ -138,7 +138,7 @@ impl<B: Band, S: Sheet> Live<B, S> {
 
     pub fn set_gain(&self, to: f32) {
         let to = to.clamp(0.0, 1.0);
-        self.stats.gain.store(to.to_bits(), Ordering::Relaxed);
+        self.stats.set_gain(to);
     }
 
     pub fn gain(&self) -> f32 {
