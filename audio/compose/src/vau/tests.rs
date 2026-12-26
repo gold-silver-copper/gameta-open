@@ -261,11 +261,12 @@ fn a_piece_says_which_expressions_sound_and_when() {
             "{genre} {number}"
         );
         let end = p.score.chart.end.to_f64();
-        let lines: Vec<&str> = p.page.lines().collect();
         assert!(p.lit.iter().any(|l| l.who.is_some()));
         for l in &p.lit {
             assert!(l.from >= 0.0 && l.to <= end + 1e-9, "{l:?}");
-            let line = lines[l.line as usize - 1];
+            // (What stands in a version of a phrase has its place in that text.)
+            let text = l.version.map_or(&p.page, |v| &p.versions[v as usize].text);
+            let line = text.lines().nth(l.line as usize - 1).unwrap();
             let c = line.chars().nth(l.col as usize - 1).unwrap();
             assert!(!c.is_whitespace(), "{l:?}: {line}");
         }
