@@ -1324,24 +1324,18 @@ fn just_played(
         for s in ev.stretches.iter().filter(|s| s.from < to && s.to > from) {
             let (a, b) = (s.from.max(from), s.to.min(to));
             for line in &s.lines {
-                // (Whoever is silent may have been so before these bars.)
-                for e in &line.events {
+                let part = line.slice(a.minus(s.begun)?, b.minus(s.begun)?)?;
+                let at = a.minus(from)?;
+                for e in &part.events {
+                    let there = at.plus(e.at)?;
                     let still = match &e.what {
                         What::Hush => true,
                         What::Out(who) => who.iter().any(|w| **w == *name),
                         _ => false,
                     };
-                    let since = s.begun.plus(e.at)?;
-                    let until = since.plus(e.len)?.min(b);
-                    if still && since.max(a) < until {
-                        silent.push((since.max(a).minus(from)?, until.minus(from)?));
-                    }
-                }
-                let part = line.slice(a.minus(s.begun)?, b.minus(s.begun)?)?;
-                let at = a.minus(from)?;
-                for e in &part.events {
-                    let there = at.plus(e.at)?;
-                    if e.part.as_deref() == Some(name) {
+                    if still {
+                        silent.push((there, there.plus(e.len)?));
+                    } else if e.part.as_deref() == Some(name) {
                         out.events.push(Event {
                             at: there,
                             part: None,
@@ -1355,18 +1349,6 @@ fn just_played(
         }
         out.events
             .retain(|e| !silent.iter().any(|(a, b)| *a <= e.at && e.at < *b));
-        // (What ran into a silence was over there.)
-        for e in &mut out.events {
-            let end = e.at.plus(e.len)?;
-            let first = silent
-                .iter()
-                .map(|s| s.0)
-                .filter(|a| e.at < *a && *a < end)
-                .min();
-            if let Some(a) = first {
-                e.len = a.minus(e.at)?;
-            }
-        }
         out.events.sort_by_key(|e| e.at);
         Ok(out)
     };

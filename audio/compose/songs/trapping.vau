@@ -128,10 +128,6 @@
 ; They hear the kick, and give way to it: more, or less.
 (op deeper (by m) here '(pocket ,(+ by (eval (nth m 1) here)) ,(nth m 2) ,(nth m 3) ,(nth m 4)))
 ; ---- Tape, and time ----
-; A drop where the tape's habit has moved on so many times by its fifth bar.
-(op tape-turns (n m) here
-  (item-by-item (vau (l k all) there
-    (if (if (count l) (is (called l) 'at) 0) '(at 5 (rewrite habit ,@(each j n 'moved-on)) (rewrite cuts as-written habit)) l)) m))
 ; A break at half its speed, and as much lower: its first half, over all of it.
 (op screwed (m) here
   (let m (source m here))

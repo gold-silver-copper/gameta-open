@@ -26,7 +26,7 @@
   (let b (raggacore-pause))
   (let c (raggacore-peak))
   (let d (raggacore-home))
-  (pick '(seq ,a ,b ,lower ,b ,a ,b ,c ,d) '(seq ,a ,b ,a ,d ,a ,b ,c ,d) '(seq ,a ,a ,b ,lower ,a ,b ,c ,d)
+  (pick '(seq ,a ,b ,lower ,b ,a ,b ,c ,d) '(seq ,a ,b ,a ,d ,a ,b ,c ,d) '(seq ,a ,a ,b ,lower ,a ,a ,c ,d)
         '(seq ,b ,a ,b ,lower ,b ,a ,c ,d) '(seq ,a ,lower ,b ,b ,a ,lower ,c ,d) '(seq ,a ,b ,b ,lower ,a ,b ,c ,d)))
 ; A version: a bar of the toast gone, or cut down to its first word.
 (op unsaid (m) here '(tune (- 4)))
@@ -43,9 +43,9 @@
 (op raggacore-journey () here (pick '(then inverted (moved 1)) '(then (moved 2) (in-bar 4 unsaid) (in-bar 5 mirrored)) '(then inverted turned-round (moved 1)) '(then (moved 3) turned-round) '(then mirrored (in-bar 2 unsaid))))
 ; ---- What the horns say, in the holes ----
 ; Wherever the toast stops for a beat or more, stabs off the beat about the note
-; it dwelt on, in the chord there is; `(horns-answering theme way 2)` has the second of
+; it dwelt on, in the chord there is; `(answering theme way 2)` has the second of
 ; four figures, so that no two versions are answered alike.
-(op horns-answering ('what 'standing figure m) here
+(op answering ('what 'standing figure m) here
   (let said (source what here))
   (let chords-there (source standing here))
   '(seq ,@(each k 8 (horns-in (written-out (nth said (+ 1 (mod (- k 1) (count said)))) here) (nth chords-there k) figure))))
@@ -81,7 +81,7 @@
   (vau (kind how d n) there
     (let odd (= (mod d 2) 1))
     (let new-chords '(rewrite way (bar-chorded-anew theme ,turn)))
-    (let horns-again '(at 2 (rewrite reply (horns-answering theme way ,(+ 1 (mod d 4))))))
+    (let horns-again '(at 2 (rewrite reply (answering theme way ,(+ 1 (mod d 4))))))
     (let new-toast '(e (rewrite theme as-written ,(raggacore-version (if (is kind 'ride) (* 2 d) (- (* 2 d) 1)))) ,new-chords))
     (if (is kind 'ride) (if (= d 0) '(e (at 5 (rewrite chops turned-round))) '(e ,@new-toast (at 5 (rewrite chops as-written chops-doubled))))
     (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
@@ -100,7 +100,7 @@
     (if (is kind 'relief) '(e (at ,(+ 2 (mod d 3)) (rewrite chops as-written chops-thinned)))
     (if (is how 'against)
       '(e (rewrite theme as-written) (rewrite way (bar-chorded theme ,turn)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.8 1)))) (at 5 (rewrite chops as-written)))
-    (if (is how 'whole) '(e (rewrite reply (horns-answering theme way ,(+ 1 (mod (+ d 1) 4)))) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
+    (if (is how 'whole) '(e (rewrite reply (answering theme way ,(+ 1 (mod (+ d 1) 4)))) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
     (if (is kind 'close) '(e (at 5 (rewrite chops chops-thinned))) '(e))))))))))))))
 ; ---- Who plays what: the desk ----
 ; (`toasts` is the line of whoever has the tune.)
@@ -149,8 +149,8 @@
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -12)))
     (bass ,(hire 'long-808 '808-bass 'double-bass) (level ,(between 5 6)) (room ,(between -24 -18)))
     (deck tape-deck (level 0) (room ,(between -14 -8)))
-    (lead ,(hire who) (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -8)) (echo ,(between -16 -10)))
-    (answer ,(hire 'trombone 'horn 'tonewheels) (level 1) (pan ,(* side 0.2)) (room -8) (echo -14))
+    (lead ,who (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -8)) (echo ,(between -16 -10)))
+    (answer ,(if (is who 'horn) (pick 'trombone 'tonewheels) (pick 'trombone 'horn 'tonewheels)) (level 1) (pan ,(* side 0.2)) (room -8) (echo -14))
     (keys ,(hire 'clean 'tonewheels 'epiano 'clean-keys 'worn-keys) (level 3) (pan ,(* side -0.2)) (room -12) (echo -14))
     (pad ,(hire 'pipe-pad 'pad 'dark-pads 'air-pads 'cello) (level ,(between -3 0)) (pan ,(* side 0.4)) (room -8))))
 (op whole-song () here
@@ -160,9 +160,9 @@
   (let first (pick 0 1 2 3 4))
   (let bar-secs (/ 240 bpm))
   (let parts (scene-grown (scene-parts (raggacore-form) bar-secs 0) bar-secs))
-  ; (In one song in eight there is a deejay, and not in every key. Only a trumpet
-  ; has the tune where it is written; the others an octave lower.)
-  (let who (pick 'deejay 'trumpet 'horn 'trombone 'trumpet 'horn 'trumpet 'trombone))
+  ; (A deejay or a horn has the tune an octave lower than a trumpet, and a
+  ; deejay not in every key.)
+  (let who (pick 'deejay 'deejay 'trumpet 'horn))
   (let said-low (- 1 (is who 'trumpet)))
   (let plays-it (raggacore-lines (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme))))))
   ; The three scenes of a song: the riddim whole, the walk to it, and the dub.

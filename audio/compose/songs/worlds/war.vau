@@ -1,155 +1,104 @@
-; War: a front that is blown open. Four bars are written as sixteen beats,
-; `front`, and everybody reads it: the feet, the guns, both walls and the bass.
-; A charge knocks a hole in it, twice as wide as the last, one beat, two, a
-; bar, two bars; the guns run up to its edge and then there is nobody, only a
-; drone. At the end the front is whole. What the walls pick is one low tune
-; that crawls by semitones, in bare fifths; no third is ever played.
-(use "rewriting")
-(use "splicing")
-(op a-tempo () here (between 219 228))
-(op a-meter () here (pick 1 1 1 1 7/8))
-; (No lower than this: the crawl goes a step under home, and the bass with it.)
-(op a-key () here '(key ,(pick 'd# 'e 'f 'f# 'g) phrygian))
-; ---- The crawl: four bars, low, and hardly a step wide ----
-(op war-bar (kind x y) here
-  (if (= kind 1) '(tune (,x 2) (,y 2)) (if (= kind 2) '(tune (,x 5/2) (,y 3/2)) (if (= kind 3) '(tune (,x 3/2) (,y 1/2) (,x 2)) '(tune (,x 4))))))
-; (The top of a crawl is touched once.)
-(op war-fall (kind x y) here (war-bar (if (= kind 3) 2 kind) x y))
+; War: bare fifths crawling low, a semitone at a time, under drums that
+; never stop. No third is ever played and nobody sings: what is said whole
+; is the crawl itself, and the tape is the wall of it.
+(op a-tempo () here (between 215 245))
+(op a-meter () here (pick 1 1 1 7/8))
+(op a-key () here '(key ,(pick 'c 'c# 'd 'b 'bb) ,(pick 'phrygian 'hijaz 'phrygian)))
+; Fifths only; each held for long, the next a step (or the tritone) away.
 (op war-crawl () here
-  (let one (pick 1 2 3))
-  (let two (pick 3 1 2 4))
-  (let first (war-bar one 1 2))
-  (let home (pick '(tune (3 3/2) (2 1/2) (1 2)) '(tune (2 2) (1 2)) '(tune (2 5/2) (1 3/2))))
-  (pick '(seq ,first ,(war-bar two 1 0) ,first ,(war-fall one 3 2))
-        '(seq ,first ,first ,(war-bar two 3 4) ,home)
-        '(seq ,first ,(war-bar two 3 2) ,(war-bar 1 3 4) ,home)
-        '(seq ,(war-bar 4 1 1) ,(war-bar one 2 3) ,(war-bar two 1 0) ,(war-bar one 1 2))
-        '(seq ,(war-bar two 0 1) ,(war-bar one 2 1) ,(war-bar two 0 1) ,(war-fall one 3 2))
-        '(seq ,first ,(war-bar 4 1 1) ,(war-bar one 2 3) ,(war-fall two 5 4))
-        '(seq ,(war-fall one 5 4) ,(war-bar two 3 2) ,(war-bar one 3 2) ,(war-bar two 1 2))
-        '(seq ,first ,(war-bar 4 0 0) ,(war-bar one 2 3) ,(war-bar two 2 1))))
-; It ends at home: its last bar, or all of it.
-(op come-down (m) here (item-by-item (vau (b k all) there (if (= k all) '(tune (1 4)) b)) (source m here)))
-(op laid-down (m) here '(seq (tune (1 4))))
-; ---- The front ----
-; So many beats of it from there on are gone.
-(op blown-out (from n m) here
-  (item-by-item (vau (c k all) there (if (* (< (- from 1) k) (< k (+ from n))) '(several "----") c)) (source m here)))
-; A bar of beats, wherever the front stands.
-(op along-the ('front 'beats) here
-  (let s (source front here))
-  (let b (source beats here))
-  (eval '(join ,@(each k (count s) (if (is (eval (nth s k) here) "----") "----" (nth b (+ 1 (mod (- k 1) (count b))))))) here))
-; The guns: the same, and all they have in the beat before there is nothing.
-(op guns ('front 'beats) here
-  (let s (source front here))
-  (let b (source beats here))
-  (eval '(join ,@(each k (count s)
-    (if (is (eval (nth s k) here) "----") "----" (if (is (eval (nth s (+ 1 (mod k (count s)))) here) "----") "XXXX" (nth b (+ 1 (mod (- k 1) (count b)))))))) here))
-(op war-picks () here (pick "xxxx" "xxxx" "xxx-" "x-xx" "xx-x"))
-; Where it is hit: a beat, two, a bar and two bars, each time wider.
-; (In seven eighths the last beat of a bar is half a one, and is never hit alone.)
-(op war-hits (meter) here
-  (if (< meter 1) (pick '(hits (h 6 1) (h 10 2) (h 9 4) (h 5 8)) '(hits (h 14 1) (h 6 2) (h 5 4) (h 7 8)))
-  (pick '(hits (h 8 1) (h 7 2) (h 5 4) (h 5 8)) '(hits (h 12 1) (h 11 2) (h 9 4) (h 5 8)) '(hits (h 6 1) (h 11 2) (h 9 4) (h 7 8)) '(hits (h 14 1) (h 7 2) (h 11 4) (h 5 8)))))
-; ---- The hands ----
-(op war-hands (k) here
-  (nth '(ways (join "--x-" "--x-" "--x-" "--x-") (join "X---" "X---" "X---" "X---") (join "--x-" "X---" "--x-" "X--x") (join "----" "X---" "--x-" "X-x-")
-    (join "-x-x" "-x-x" "-x-x" "-x-x") (join "x-x-" "x-x-" "x-x-" "x-xx") (join "-x-x" "-x-x" "-x-x" "xx-x")) k))
-; Another weapon.
-(op armed ('a 'b 'c 'd m) here '(join ,a ,b ,c ,d))
-(op war-hot (hot) here
-  (let warm (+ hot (/ (pick -2 -1 1 2) 100)))
-  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
-(op a-band () here
-  (let side (pick 1 -1))
-  (let wide (pick 0.4 0.55 0.7))
+  (let long (pick 4 2 3))
+  (let a '(1 ,long open))
+  (let b '(2 ,(- 6 long) open))
+  (let c '(,(pick 5 7 6 4 3) 2 open))
+  (pick '(chords ,a ,b ,c) '(chords ,b ,c ,a) '(chords ,c ,a ,b)))
+(op themes () here
+  (let way (war-crawl))
+  ; (How the crawl is picked: all sixteenths, or with a breath of its own.)
+  (let picking (join (pick "xxxx" "xxx-") (pick "xxxx" "xx-x") (pick "xxxx" "xxx-" "x-xx") (pick "xxxx" "xx--")))
+  (let beat (join (pick "x-x-" "xxx-" "x-xx" "xxxx") (pick "x-x-" "x---" "xx-x") (pick "x-x-" "xxx-" "x-xx") (pick "x---" "x-x-" "xxxx")))
+  (let other '(chords (,(pick 5 7) 4 open) (,(pick 2 6) 4 open)))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,other)
+    ; The crawl, said whole, low and picked.
+    (phrase theme (pulse ,picking (low (low way))))
+    (phrase other-theme (pulse ,picking (low (low other-way))))
+    (phrase deep (pulse ,beat (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,beat (roots (low (low (low other-way))))))
+    (phrase tape (reel song-bpm 0.6 (saw theme)))
+    (phrase war-blast (reel song-bpm 0.4
+      (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx" "x-xxx-xxx-xxx-xx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-" "-x-x-x-x-x-xx-x-")) (china "x---x---x---x---"))))
+    (phrase war-hammer (reel song-bpm 0.4
+      (grid (kick ,(join (pick "xxxx" "x-xx" "xx-x") (pick "xxxx" "x-x-") (pick "xxxx" "xx-x") (pick "xxxx" "x-xx"))) (snare ,(pick "X---X---X---X---" "----X-------X---" "X-x-X-x-X-x-X-x-")) (crash "X-------X-------"))))
+    (phrase war-march (reel song-bpm 0.5
+      (grid (kick ,(join "X---" (pick "X---" "x-x-" "----") "X---" (pick "X---" "--x-" "x---"))) (snare ,(pick "--------X-------" "--------X-----x-")) (tom3 "--------------xx"))))
+    (phrase war-dbeat (reel song-bpm 0.45
+      (grid (kick ,(pick "X-X---X-X-X---X-" "X-x-X---X-x-X---" "X-X-X---X-X-X-x-")) (snare "----X-------X---") (crash "X---------------|----------------"))))))
+(op a-band (bpm) here
   '(players
-    (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (feet 2) (room ,(between -18 -12)))
-    (saw ,(hire 'sludge 'scooped 'baritone 'eight-string) (level ,(between 4 6)) (pan ,(* side wide)) (room ,(between -16 -10)))
-    (wall ,(hire 'sludge 'scooped 'baritone 'thall) (level ,(between 4 6)) (pan ,(* side (- 0 wide))) (room ,(between -16 -10)))
+    (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -16 -9)))
+    (saw ,(hire 'sludge 'scooped 'baritone 'eight-string) (level ,(between 4 6)) (pan ,(pick -0.12 -0.16 -0.2)) (room ,(between -16 -10)))
+    (wall ,(hire 'sludge 'scooped 'baritone 'thall) (level ,(between 3 5)) (pan ,(pick 0.12 0.16 0.2)) (room ,(between -16 -10)))
     (bass bassgtr (level ,(between 4 6)) (room ,(between -22 -14)))
-    (drone ,(hire 'pipe-pad 'dark-pads 'darkpad) (level ,(between -5 -2)) (room -4))
-    (horn ,(hire 'trombone 'horn 'cello) (level ,(between 0 2)) (room ,(between -6 -3)))
-    (deck tape-deck (level ,(between -1 1)) (room ,(between -12 -6)))))
-(op whole-song () here
-  (let meter (a-meter))
-  (let bpm (a-tempo))
-  (let the-crawl (war-crawl))
-  (let hits (war-hits meter))
-  (let eights (< meter 1))
-  (let some (vau () there (if eights 8 (pick 4 8))))
-  (let first (pick 0 1 2))
-  ; (Never `backwards`: whoever comes in early after a hole would be heard in it.)
-  (let how (vau (k) there (way-of '(ways (roll 4 1 0) (again 1/8) (roll 3 1 0)) first k)))
-  (let which-hands (pick 1 2 3 4))
-  (let hit (vau (k) there '(rewrite front (back-to first-front) (blown-out ,@(nth hits k)))))
-  ; Charge `k`: it goes in on the front as the last one left it, and is hit
-  ; half way. (The first has no drone under its hole, the last a horn over it.)
-  (let charge (vau (k long hot) there
-    '(s (rewrite blast as-written (so ,long full ,(war-hot hot)) ,@(if (= k 1) '(l (but drone)) (if (= k 4) '(l (given (horn (loop (low (free theme)))))) '(l))) (doing (at ,(if (= long 16) 9 5) ,(hit k)) (at ,(if (= k 2) 4 3) (rewrite break ,@(if (= k 1) '(e) '(e along)) (cut-half 1 ,(how k))))))
-        blast)))
-  ; Nobody: the drone, and at times the crawl far off on a horn.
-  (let crater (vau (k) there
-    '(s ,@(if (= k 1) '(s (rewrite theme ,(pick '(moved 1) '(moved 2) 'turned-round))) '(s (rewrite theme (back-to motif) ,(pick '(moved 3) '(moved 4) 'mirrored))))
-        (rewrite hollow as-written (so ,(some) still ,(war-hot (if (= k 1) 0.34 0.27)))) hollow)))
-  (let march (vau (k) there
-    '(s (rewrite blast as-written (so 8 quiet ,(war-hot 0.55)) (but bass drone) (given (drums (loop marching)) (saw (pulse (struck kick (their drums)) (loop (fifths (low (low (free theme))))))) (wall (loop (fifths (low (low (free theme))))))))
-        blast)))
-  (let long (vau () there (pick 8 16)))
-  ; (Before the front is whole there is nobody: never three storms on end.)
-  (let nobody '(s (rewrite hollow (so ,(some) still 0.22)) hollow))
-  '(page
-    (use "scene")
-    (use "editor")
-    (use "rewriting")
-    (use "splicing")
-    (use "world-war")
-    (phrase motif ,the-crawl)
-    (phrase theme motif)
-    (phrase way ,(eval '(chorded ,the-crawl ,(pick 0 1 2) 0) here))
-    ; The front, beat by beat: everybody is where it stands.
-    (phrase first-front (join ,(pick "xxxx" "xxx-") ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks))))
-    (phrase front first-front)
-    (phrase hands ,(war-hands which-hands))
-    (phrase metal (join ,(pick "x---" "x-x-") "x---" ,(pick "x---" "x-x-") "x---"))
-    (phrase beat (grid (kick front) (snare (guns front hands)) (,(pick 'china 'ride 'crash) (along-the front metal))))
-    (phrase first-break (spliced (reel ,bpm 0.4 (drums beat))))
-    (phrase break first-break)
-    (phrase marching (grid (kick ,(join "X---" (pick "X---" "x-x-" "----") "X---" (pick "X---" "--x-" "x---"))) (snare ,(pick "--------X-------" "--------X-----x-")) (tom3 "--------------xx") (crash "X---------------|----------------")))
-    (phrase riff (pulse front (fifths (low (low (free theme))))))
-    (phrase riff-low (pulse front (low (low (low (free theme))))))
-    ; The two scenes of this song: everybody, and nobody.
-    (phrase blast (section 8 full 0.8 (over way) (drums (loop break)) (saw (loop riff)) (wall (loop riff)) (bass (loop riff-low)) (drone (loop (fifths (low (low (free theme))))))))
-    (phrase hollow (section 8 still 0.3 (over way) (drone (loop (fifths (low (low (tune (1 4))))))) (horn (far (loop (low (free theme)))))))
-    (song ,(a-name)
-      (style ,dialect)
-      (bpm ,bpm)
-      ,(a-key)
-      (swing 50)
-      (seed ,(between 1 9999))
-      (hall ,(pick 2.2 3 4) ,(pick 1 1.4 1.8))
-      (press ,(pick 2.5 3 3.5) ,(pick 0.3 0.4 0.5))
-      (meter ,meter)
-      ,(a-world)
-      ,(a-band)
-      ,@(pick
-        '(s (rewrite blast (so ,(some) open ,(war-hot 0.7)) (but bass)) blast)
-        '(s (rewrite blast (so 8 open ,(war-hot 0.42)) (but drums bass) (given (saw (build 4 (loop riff))) (wall (build 4 (loop riff))))) blast)
-        '(s (rewrite blast (so ,(some) open ,(war-hot 0.6)) (but wall bass)) blast))
-      ,@(pick
-        '(s ,@(charge 1 (long) 0.8) ,@(crater 1) ,@(charge 2 16 0.84) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9) ,@nobody)
-        '(s ,@(charge 1 (long) 0.8) ,@(march 1) ,@(charge 2 (long) 0.84) ,@(crater 1) ,@(charge 3 16 0.87) ,@(charge 4 8 0.9) ,@(crater 2))
-        '(s ,@(charge 1 (long) 0.8) ,@(crater 1) ,@(charge 2 8 0.83) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(charge 4 8 0.9) ,@(crater 2))
-        '(s ,@(charge 1 8 0.8) ,@(charge 2 (long) 0.84) ,@(march 1) ,@(crater 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9) ,@nobody)
-        '(s ,@(charge 1 8 0.8) ,@(crater 1) ,@(charge 2 8 0.83) ,@(charge 3 16 0.87) ,@(crater 2) ,@(march 1) ,@(charge 4 (long) 0.9) ,@nobody)
-        '(s ,@(charge 1 (long) 0.8) ,@(charge 2 8 0.84) ,@(crater 1) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(charge 4 8 0.9) ,@(crater 2)))
-      ; The front whole again, the crawl where it began; half way the guns go twice
-      ; as fast; and then over it what is left of the break.
-      (rewrite theme (back-to motif)) (rewrite front (back-to first-front))
-      (rewrite blast as-written (so 16 full 0.96) (given (drums (loop first-break))) (doing (at 9 (rewrite hands (armed ,@(war-hands (pick 5 6 7))))))) blast
-      (rewrite blast as-written (so 16 full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) (horn (loop (low (free theme)))))) blast
-      ,@(pick
-        '(s (rewrite blast as-written (so 8 close ,(war-hot 0.4)) (given (over (chords (1 8))) (drums (loop first-break))) (doing (at 3 (rewrite front (blown-out 9 8))) (at 5 (rewrite front (blown-out 3 14)) (rewrite theme laid-down))) all-leave) blast)
-        '(s (rewrite theme come-down) (rewrite hollow (so 8 close ,(war-hot 0.25)) (given (over (chords (1 8)))) all-leave) hollow)
-        '(s (rewrite theme come-down) (rewrite blast as-written (so 8 close ,(war-hot 0.33)) (but drums) (given (over (chords (1 8))) (saw (loop (fifths (low (low (free theme)))))) (wall (loop (fifths (low (low (free theme)))))) (bass (loop (low (low (low (free theme))))))) all-leave) blast)))))
+    (drone ,(hire 'pipe-pad 'dark-pads 'darkpad) (level ,(between -8 -4)) (room -5))
+    (deck tape-deck (level ,(between 1 3)) (room ,(between -12 -6)))))
+(op kit (kind how) here
+  (if (is kind 'relief) '(loop (ring ,(between 0 9) war-march))
+  (if (is kind 'bridge) '(loop war-march)
+  (if (is kind 'assault) '(loop war-hammer)
+  (if (is kind 'switch) '(loop war-dbeat)
+  (if (is kind 'open) (if (is how 'cold) '(loop war-blast) 0)
+  (if (is kind 'close) (if (is how 'cut) '(loop war-blast) (if (is how 'tape) '(loop war-blast) 0))
+    '(loop war-blast))))))))
+; Everyone on the crawl; in a march the fifths are struck with the feet.
+; Three hard jobs: a switch strikes the crawl with the hands of its d-beat,
+; the wall gone and the bass on its feet; an assault hammers it four bars with no
+; bass, which then comes in and holds; the finale is the first
+; blast again under the printed crawl, the saw holding its fifths.
+(op plays (kind how) here
+  (let feet '(pulse (struck kick (their drums)) (loop (low (low way)))))
+  (if (is kind 'relief)
+    '(lines (saw (pulse (struck snare (their drums)) (loop (low (low way))))) (bass (pulse (struck kick (their drums)) (loop deep))) (drone (loop (low way))))
+  (if (is kind 'bridge)
+    '(lines (saw ,feet) (wall (loop (low way))) (bass (loop deep)) (drone (loop (low way))))
+  (if (is kind 'open)
+    (if (is how 'alone) '(lines (saw (build 4 (loop theme))) (wall (build 4 (loop theme))))
+    (if (is how 'drone) '(lines (drone (build 4 (loop (low way)))))
+      '(lines (saw (loop theme)) (wall (loop theme)) (bass (loop deep)))))
+  (if (is kind 'close)
+    (if (is how 'alone) '(lines (saw (leave 4 (loop theme))) (wall (leave 4 (loop theme))))
+    (if (is how 'drone) '(lines (drone (leave 4 (loop (low way)))))
+      '(lines (saw (loop theme)) (wall (loop theme)) (bass (sub-under drums (loop deep))))))
+  (if (is kind 'switch)
+    '(lines (saw ,feet) (bass (pulse (struck kick (their drums)) (loop deep))) (drone (loop (low way))))
+  (if (is kind 'assault)
+    '(lines (saw (loop (developed 8 theme))) (wall (band-under drums (loop theme))) (bass (enters 5 (loop (roots (low (low (low way))))))) (drone (loop (low way))))
+  (if (is kind 'ride)
+    '(lines (saw ,feet) (wall (loop (low way))) (bass (loop deep)))
+  (if (is kind 'finale)
+    (if (is how 'home)
+      '(lines (saw (loop (low (low way)))) (wall (loop theme)) (bass (sub-under drums (loop deep))) (drone (loop (low way))))
+      '(lines (saw (loop (low (low way)))) (wall ,(pick '(loop (low way)) '(loop (pulse "x-x-x-x-x-x-x-x-" (low (low way)))))) (bass (sub-under drums (loop deep))) (drone (loop (low way)))))
+  (if (is kind 'build)
+    '(lines (saw (loop theme)) (bass (develop build (stutter 4) (loop deep))) (drone (loop (low way))))
+    '(lines (saw (loop (low (low way)))) (wall ,(pick '(loop (low way)) '(loop (pulse "x-x-x-x-x-x-x-x-" (low (low way)))))) (bass (sub-under drums (loop deep))) (drone (loop (low way))))))))))))))
+(op cut (kind) here
+  (if (is kind 'assault) (pick '(crush 5 8) '(stutter 4) '(again 1/16))
+  (if (is kind 'build) '(stutter 4)
+    '(crush 6 6))))
+; Straight in and at war: an assault, a march, the switch, a second charge
+; one way or another, a bridge, and the first blast again.
+(op form () here
+  (let later (pick '(s (scene assault plain ,(between 12 18)))
+                   '(s (scene relief plain ,(between 8 10)) (scene assault plain ,(between 12 16)))
+                   '(s (scene build plain ,(between 6 9)) (scene assault plain ,(between 12 16)))))
+  '(scenes
+    (scene open ,(pick 'cold 'cold 'alone 'drone) ,(between 6 10))
+    (scene assault plain ,(between 14 20))
+    (scene relief plain ,(between 8 12))
+    (scene switch plain ,(between 10 14))
+    ,@later
+    (scene bridge ,(pick 'gone 'back 'back) ,(between 12 16))
+    ,@(pick '(s (scene build plain ,(between 6 10))) '(s))
+    (scene finale plain ,(between 18 26))
+    (scene close ,(pick 'cut 'alone 'tape 'drone) ,(between 4 8))))
