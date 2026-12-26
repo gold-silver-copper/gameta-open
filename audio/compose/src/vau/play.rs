@@ -52,10 +52,18 @@ pub struct Player {
     /// Sidechain ducking by the song's kicks: depth (0..0.7488, <= 12 dB) and
     /// recovery time (seconds, clamped before the next beat).
     pub pump: Option<(f32, f32)>,
+    /// What it turns on its instrument for the whole song (see `turned`).
+    pub turned: Vec<(&'static str, f32)>,
     pub at: At,
 }
 
 impl Player {
+    /// Where it has what is turned on its instrument, if nothing else is said.
+    pub fn own(&self, knob: &synth::song::PortSpec) -> f32 {
+        let said = self.turned.iter().rev().find(|t| t.0 == knob.word);
+        said.map_or(knob.default, |t| t.1)
+    }
+
     /// Whether it is somebody at a kit, and not a machine.
     pub fn sits_at_a_kit(&self) -> bool {
         match self.instrument {
@@ -621,6 +629,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         cut: None,
         tape: None,
         pump: None,
+        turned: Vec::new(),
         at: p.at.clone(),
     };
     for s in settings {
@@ -679,11 +688,15 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("pump", [amount, release]) => {
                 out.pump = Some((amount.clamp(0.0, 0.7488), release.clamp(0.01, 2.0)));
             }
-            _ => {
-                return s.fault(format!(
-                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage"
-                ));
-            }
+            _ => match super::turned::setting(instrument, called, s, &v)? {
+                Some(turned) => out.turned.push(turned),
+                None => {
+                    return s.fault(format!(
+                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage; and on its instrument {}",
+                        super::turned::there_are(instrument)
+                    ));
+                }
+            },
         }
     }
     Ok(out)
@@ -691,9 +704,9 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 
 /// An instrument by its catalogue name, spaces written `-`, and the chair
 /// it sits in.
-fn instrument(word: &str) -> Option<(Instrument, Kind)> {
+pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, bowed, gabber, guitar, kit, pad, struck, sung};
+    use node::{band, blown, bowed, eight, gabber, guitar, kit, pad, struck, sung};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -726,12 +739,6 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
-        "long-808" => Some((Sound::Tone(band::split_808(5200, 420, 80)), Kind::Bass)),
-        "808-spinz" => Some((Sound::Tone(band::EIGHT_SPINZ), Kind::Bass)),
-        "808-zay" => Some((Sound::Tone(band::EIGHT_ZAY), Kind::Bass)),
-        "808-glide" => Some((Sound::Tone(band::EIGHT_GLIDE), Kind::Bass)),
-        "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
-        "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
         "worn-keys" => Some((Sound::Bars(&struck::WORN_KEYS), Kind::Chords)),
         "bowed-low" => Some((Sound::Bowed(&bowed::BOWED_LOW), Kind::Pad)),
         "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
@@ -756,6 +763,9 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     }
     if let Some(g) = gabber::PRESETS.iter().find(|g| is(g.name)) {
         return Some((I::Gabber(*g), Kind::Bass));
+    }
+    if let Some(b) = eight::PRESETS.iter().find(|b| is(b.name)) {
+        return sound(Sound::Eight(*b), Kind::Bass);
     }
     if let Some(b) = band::PRESETS.iter().find(|b| is(b.name)) {
         return sound(Sound::Tone(*b), b.kind);
@@ -795,18 +805,6 @@ fn bend_reach(i: Instrument) -> f32 {
 /// The catalogue's measured level of an instrument, by its own row: at a
 /// level of 0 any two are about as loud.
 fn own_level(i: Instrument) -> f32 {
-    // Driven 808s: measured against `long-808` in trap drops (15 songs across
-    // all five styles) so swapping one for another keeps drop loudness steady.
-    if let Instrument::Sound(Sound::Tone(p)) = i {
-        match p.name {
-            "808 spinz" => return -2.5,
-            "808 zay" => return -3.4,
-            "808 glide" => return -2.1,
-            "808 blown" => return -2.5,
-            "808 screw" => return -3.9,
-            _ => {}
-        }
-    }
     let row = match i {
         Instrument::Kit(k) if matches!(k.name, "low clap" | "dull hat") => "808",
         Instrument::Kit(k) => k.name,
@@ -814,7 +812,7 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Noise | Instrument::Deck => "noise riser",
         Instrument::Brass(b) => b.name,
         Instrument::Sound(s) => match s {
-            Sound::Tone(p) if p.name.starts_with("808") => "808 bass",
+            Sound::Eight(p) => p.name,
             Sound::Tone(p) => p.name,
             Sound::Guitar(p) => p.name,
             Sound::Wub(p) | Sound::Formant(p, _) => p.name,
@@ -855,6 +853,8 @@ fn own_level(i: Instrument) -> f32 {
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
         Instrument::Sound(Sound::Tone(p)) if p.name == "epiano" => 6.0,
+        // (The 808s of trap drops stand over a plain one.)
+        Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
         _ => 0.0,
     };
     node::levels::of(row).unwrap_or(0.0) + held
@@ -862,7 +862,7 @@ fn own_level(i: Instrument) -> f32 {
 
 /// Every instrument there is, as a song writes it.
 pub fn instruments() -> Vec<String> {
-    use node::{band, blown, gabber, guitar, kit, pad, struck, sung};
+    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung};
     let fixed = [
         "cello",
         "viola",
@@ -874,12 +874,6 @@ pub fn instruments() -> Vec<String> {
         "supersaw-pad",
         "supersaw-lead",
         "tonewheels",
-        "long-808",
-        "808-spinz",
-        "808-zay",
-        "808-glide",
-        "808-blown",
-        "808-screw",
         "low-clap",
         "dull-hat",
         "worn-keys",
@@ -899,6 +893,7 @@ pub fn instruments() -> Vec<String> {
         .collect());
     add(vec!["tr808", "tr909"]);
     add(gabber::PRESETS.iter().map(|p| p.name).collect());
+    add(eight::PRESETS.iter().map(|p| p.name).collect());
     add(band::PRESETS.iter().map(|p| p.name).collect());
     add(guitar::PRESETS.iter().map(|p| p.name).collect());
     add(pad::PRESETS.iter().map(|p| p.name).collect());
@@ -988,6 +983,16 @@ pub(super) fn scored(
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
+            let turns = |e: &&Event| matches!(e.what, What::Turn { .. });
+            if let Some(at) = live.iter().find(turns).map(|e| &e.by).or_else(|| {
+                let set = !p.turned.is_empty() && live.is_empty();
+                set.then_some(&p.at)
+            }) {
+                return Err(Refused(format!(
+                    "{at}: {} plays from tape, and what is on it cannot be turned",
+                    p.name
+                )));
+            }
             for (part, mut t) in taped(song, p, name, &tape, &plan, &mut moves)? {
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
@@ -1001,11 +1006,18 @@ pub(super) fn scored(
             } else {
                 lasting(&format!("{name} live"))
             };
+            let turned = super::turned::lines(p, &live)?;
             for (part, mut t) in played(song, p, name, &live, &plan, &mut said)? {
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
                 }
+                // (A player's sweeps are wind, whatever is played.)
+                let wind = matches!(&t, Part::Voiced { voice, .. }
+                    if voice.any().is::<Voiced<node::Riser>>());
                 score.push::<Part>(part, t)?;
+                if !wind || matches!(p.instrument, Instrument::Noise) {
+                    score.turn(&turned);
+                }
             }
         }
     }
@@ -1395,7 +1407,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                         | Sound::Cello
                         | Sound::Acid,
                     ) => (BASE + SUST_OFF + said + vdb + low + high, dur),
-                    Instrument::Sound(Sound::Tone(_))
+                    Instrument::Sound(Sound::Tone(_) | Sound::Eight(_))
                         if matches!(pl.chair, Kind::Lead | Kind::Pad) =>
                     {
                         (BASE + SUST_OFF + said + vdb + low + high, dur)
@@ -2086,6 +2098,7 @@ fn played(
                     vel: Vel::new(f64::from(*vel))?,
                 },
             }),
+            What::Turn { .. } => {}
             What::Sway { period, depth } => sways.push(Sway {
                 at: e.at,
                 end: e.at.plus(e.len)?,

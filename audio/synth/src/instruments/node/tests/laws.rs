@@ -382,6 +382,28 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
             &plain.out,
             &format!("{name}: the old note after legato"),
         );
+        // ...and written end to end, the one let go on the frame the next
+        // begins, it sounds: no less than 12 dB under the same line with the
+        // first note held a millisecond over.
+        let line = |over: u64| {
+            let x = Bench::new(row.clone(), 4, vec![first, *slur])
+                .at(0, Ev::On(1, 0, 1.0, 9_600))
+                .at(9_600, Ev::On(2, 1, 1.0, 96_000));
+            let x = if over == 0 {
+                Bench::new(row.clone(), 4, vec![first, *slur])
+                    .at(0, Ev::On(1, 0, 1.0, 9_600))
+                    .at(9_600, Ev::Off(1))
+                    .at(9_600, Ev::On(2, 1, 1.0, 96_000))
+            } else {
+                x.at(9_600 + over, Ev::Off(1))
+            };
+            rms(span(&x.hear(SECOND, false).out, 19_200, SECOND))
+        };
+        let (ended, over) = (line(0), line(48));
+        assert!(
+            ended >= 0.25 * over,
+            "{name}: joined where the last note ends it is {ended}, {over} held over"
+        );
     }
 
     // An `Off` and a new note on one frame: the `Off` first (written order),
@@ -583,6 +605,31 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                 };
                 same(&chord(true), &chord(false)).is_err()
             });
+        // (And one that is heard only on the way from a note to the next: a
+        // held one, and one joined to it a little higher.)
+        let moves = moves
+            || (p.scope == Scope::Note && {
+                let joined = |along| {
+                    let hits = row.hits(pitch_of(&row, along));
+                    hits.into_iter().map(|h| h.1).find(|h| row.legato(h))
+                };
+                let line = |bound: bool| {
+                    let (from, to) = (joined(0.4)?, joined(0.6)?);
+                    let song = solo(row.clone(), |s, n| {
+                        s.note(n, note(1, 0, 12_000, from));
+                        let mut next = note(2, 12_000, 24_000, to);
+                        if bound {
+                            next = curve_any(next, i, &[(Beat::ZERO, v)]);
+                        }
+                        s.note(n, next);
+                    });
+                    Some(play(&song, SECOND))
+                };
+                match (line(true), line(false)) {
+                    (Some(a), Some(b)) => same(&a, &b).is_err(),
+                    _ => false,
+                }
+            });
         if moves {
             moved.insert(p.name);
         }
@@ -658,7 +705,12 @@ fn every_synth_row_keeps_the_voices_laws() {
 
 #[test]
 fn every_band_row_keeps_the_voices_laws() {
-    use crate::instruments::node::{Band, Supersaws, band};
+    use crate::instruments::node::{Band, Eights, Supersaws, band, eight};
+    rows_laws(
+        eight::PRESETS
+            .iter()
+            .map(|p| (Eights::new(*p), p.name.to_string())),
+    );
     rows_laws(
         band::PRESETS
             .iter()
@@ -823,6 +875,7 @@ const KINDS: &[&str] = &[
     "WaveSynth",
     "AcidSynth",
     "Band",
+    "Eights",
     "Supersaws",
     "Strings",
     "Cello",

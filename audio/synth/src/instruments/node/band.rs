@@ -1,5 +1,5 @@
 //! The storm band's voices as nodes, on the voices shape
-//! ([`super::voices`]): [`Band`], its basses (picked, 808, reese), its mono
+//! ([`super::voices`]): [`Band`], its basses (picked, reese), its mono
 //! leads (square, saw) and its keys (harpsichord, a saw pluck, a clean
 //! picked string); and [`Supersaws`], its supersaws (lead, pad), whose
 //! detune is a port and whose pad sounds through a string machine's
@@ -8,7 +8,7 @@
 //! **Hit:** a [`Tone`]: a pitch, legato or not.
 //!
 //! **Ownership:** the shape's. The basses and the leads are mono: a new note
-//! takes the player over; legato, the 808, the reese and the leads glide
+//! takes the player over; legato, the reese and the leads glide
 //! there without starting again (the picked bass is picked again: a hand
 //! cannot slide a picked note here). The supersaws and the keys are a voice
 //! a note, and say no legato: a legato hit is a new note.
@@ -20,7 +20,7 @@
 //! **Outputs:** one stereo pair.
 
 use super::voices::{Family, Player, Tilt, Tone, Voices};
-use crate::instruments::storm::{self, BassKind, Eight, MonoKind, SupersawKind};
+use crate::instruments::storm::{self, BassKind, MonoKind, SupersawKind};
 use crate::instruments::{Family as Group, Kind as Role};
 use dsp::{Biquad, Harpsichord, KsString, Osc, Part as _, Restore, Svf, Wave};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
@@ -41,8 +41,7 @@ impl BandSound {
     fn slides(self) -> bool {
         matches!(
             self,
-            BandSound::Bass(BassKind::Sub | BassKind::Eight(_) | BassKind::Reese)
-                | BandSound::Lead(_)
+            BandSound::Bass(BassKind::Reese) | BandSound::Lead(_)
         )
     }
 
@@ -96,65 +95,6 @@ pub const PICKED_BASS: BandPreset = row(
     "a picked electric low string, clear enough to follow a riff",
     BandSound::Bass(BassKind::Picked),
 );
-pub const SUB_808: BandPreset = row(
-    "808 bass",
-    Group::Synth,
-    Role::Bass,
-    "a deep hum that drops into its note and rings on",
-    BandSound::Bass(BassKind::Sub),
-);
-const fn eight(name: &'static str, says: &'static str, kind: Eight) -> BandPreset {
-    row(
-        name,
-        Group::Synth,
-        Role::Bass,
-        says,
-        BandSound::Bass(BassKind::Eight(kind)),
-    )
-}
-
-/// A bass with a separately timed harmonic return. For example,
-/// `split_808(3400, 250, 210)` sheds most of its bite in half a second
-/// without shortening the low note. Not in the random palette.
-pub const fn split_808(body_ms: u16, edge_ms: u16, grit: u8) -> BandPreset {
-    eight(
-        "split 808",
-        "a sine and a separately ringing upper voice",
-        Eight::Split {
-            body_ms,
-            edge_ms,
-            grit,
-        },
-    )
-}
-
-/// The trap 808s: the sub driven so that it is heard on small speakers.
-pub const EIGHT_SPINZ: BandPreset = eight(
-    "808 spinz",
-    "a tight driven 808 with a little grit and a click",
-    Eight::Spinz,
-);
-pub const EIGHT_ZAY: BandPreset = eight(
-    "808 zay",
-    "a long, warm, distorted 808",
-    Eight::Zay,
-);
-pub const EIGHT_GLIDE: BandPreset = eight(
-    "808 glide",
-    "a smooth 808 made to slide",
-    Eight::Glide,
-);
-pub const EIGHT_BLOWN: BandPreset = eight(
-    "808 blown",
-    "an 808 blown out nearly to a square",
-    Eight::Blown,
-);
-pub const EIGHT_SCREW: BandPreset = eight(
-    "808 screw",
-    "a slow, low, very long 808",
-    Eight::Screw,
-);
-
 pub const REESE: BandPreset = row(
     "reese bass",
     Group::Synth,
@@ -215,7 +155,6 @@ pub const CLEAN_KEYS: BandPreset = row(
 /// The rows of [`Band`].
 pub const PRESETS: &[BandPreset] = &[
     PICKED_BASS,
-    SUB_808,
     REESE,
     SQUARE_LEAD,
     SAW_LEAD,
@@ -531,6 +470,15 @@ pub struct BandPlayer {
     supersaw: f32,
 }
 
+/// A stroke's strength, 0..1 (none for no number).
+fn unit(vel: f32) -> f32 {
+    if vel.is_finite() {
+        vel.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 /// The pitches the keys and leads are scaled by (the old rack's levels).
 const KEYS: f32 = 0.3;
 
@@ -557,11 +505,7 @@ impl Player for BandPlayer {
 
     fn start(&mut self, hit: &Tone, vel: f32, _span: u64, elapsed: u64) {
         let pitch = hit.pitch.clamp(0.0, 127.0);
-        let vel = if vel.is_finite() {
-            vel.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let vel = unit(vel);
         (self.base, self.offset, self.pitch) = (pitch, 0.0, 0.0);
         let hz = dsp::hz(pitch);
         // (A sustained voice entered late is where it would be by then; a
@@ -598,15 +542,12 @@ impl Player for BandPlayer {
         let pitch = hit.pitch.clamp(0.0, 127.0);
         match &mut self.voice {
             Voice::Bass(b) if !matches!(b.kind(), BassKind::Picked) => {
+                b.hold(unit(vel));
                 self.offset = pitch - self.base;
                 self.tune();
             }
             Voice::Lead(m) => {
-                let vel = if vel.is_finite() {
-                    vel.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
+                let vel = unit(vel);
                 self.base = pitch;
                 m.note(pitch, vel, 1.0e6, true);
             }
