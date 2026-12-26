@@ -51,7 +51,7 @@
   (if (= kind 1) '(tune (,x 4))
   (if (= kind 2) '(tune (,x 3) (,(beside x y) 1))
   (if (< kind 5) (turning-bar x (if (= kind 4) (- x 1) (if (< (+ x 1) top) (+ x 1) (- x 1))) meter)
-    '(tune (,x 3) (,(beside x y) 1/2) (,(beside (beside x y) y) 1/2))))))
+    '(tune (,x 3) (,(beside x y) 1/2) (,(if (= (beside x y) y) x (beside (beside x y) y)) 1/2))))))
 ; (In three the turn is quicker: there are only three beats of it.)
 (op turning-bar (x near-it meter) here
   (if (< meter 1) '(tune (,x 3/2) (,near-it 1/2) (,x 2)) '(tune (,x 1) (,near-it 1) (,x 2))))
@@ -104,17 +104,27 @@
   (item-by-item (vau (b k all) there (nth m (+ k (/ all 2)))) m))
 ; ---- Its chords ----
 ; One to every two bars, with the notes both of them stand on; another than
-; the one before it and than there was, if there is one; `turn` is where it
-; begins to look.
+; the one beside it and than there was, if there is one. `turn` is where it
+; begins to look: from 0, the last of them is home.
 (op carried ('what turn m) here
   (let sung (source what here))
   (let was (source m here))
   (let two-bars (vau (k) there '(tune (,(called (nth (nth sung k) 1)) 4) (,(called (nth (nth sung (+ k 1)) 1)) 4))))
   (let had (vau (k) there (eval (called (nth was k)) here)))
-  (let c1 (fit-but (two-bars 1) turn 1 (had 1) (had 1)))
-  (let c2 (fit-but (two-bars 3) (* 2 turn) 1 c1 (had 2)))
-  (let c3 (fit-but (two-bars 5) (* 3 turn) 1 c2 (had 3)))
-  '(chords (,c1 2) (,c2 2) (,c3 2) (,(fit-but (two-bars 7) (* 4 turn) 1 c3 c1) 2)))
+  (let c4 (chord-for (two-bars 7) (* 4 turn) (if (= turn 0) '(but 0) '(but ,(had 4)))))
+  (let c1 (chord-for (two-bars 1) turn '(but ,c4 ,(had 1))))
+  (let c2 (chord-for (two-bars 3) (* 2 turn) '(but ,c1 ,(had 2))))
+  '(chords (,c1 2) (,c2 2) (,(chord-for (two-bars 5) (* 3 turn) '(but ,c2 ,c4 ,(had 3))) 2) (,c4 2)))
+; A triad that holds them, and is none of `nots`; if there is none, the last of
+; those does not count.
+(op chord-for (two from nots) here (chord-try two from 1 nots))
+(op chord-try (two from j nots) here
+  (if (< j 8) (chord-or two (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here) from j nots)
+    (if (< (count nots) 2) (fit-from two from 1) (chord-for two from (but-last nots)))))
+(op chord-or (two d from j nots) here
+  (if (* (all-in two d 1) (- 1 (among d nots 1))) d (chord-try two from (+ j 1) nots)))
+(op among (d nots k) here
+  (if (< (count nots) k) 0 (if (= d (eval (nth nots k) here)) 1 (among d nots (+ k 1)))))
 (op chord-at (c k) here (eval (called (nth c (floor (/ (+ k 1) 2)))) here))
 ; ---- The other two guitars, written from the first ----
 ; The chord's next note under it.
@@ -185,12 +195,12 @@
   ; (A bar of three is shorter: there is time for one scene more.)
   (let one-more (if (< meter 1) 1 (pick 0 0 1)))
   (let bowed '(bow (loop (free theme))))
-  (let gathering '(section 8 rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(way-out drums)))
+  (let gathering '(section ,(pick 8 8 4) rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(way-out drums)))
   (let lone '(section 8 still ,(warmth 0.3) (over way) (guitars (loop sung))))
   (let at-first (eval '(carried ,the-tune ,turn (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
   (let singer (pick 'upper 'bow 'upper))
   (let the-other (if (is singer 'bow) 'upper 'bow))
-  (let quiet-lines '(l (held (loop (low way))) ,@(pick '(l) '(l (guitars (loop (arp 1/2 way)))) '(l)) (,singer (loop (far (free theme))))))
+  (let quiet-lines '(l (held (loop (low way))) ,@(pick '(l) '(l (guitars (loop (arp 1/2 (low way))))) '(l)) (,singer (loop (far (free theme))))))
   '(page
     ; atmospheric: one long tune, and what the band makes of it
     (use "black-metal-atmospheric")
@@ -210,7 +220,7 @@
       (section 16 full ,(warmth 0.88) (over way) (drums (loop (eight beat))) (guitars (loop sung)) ,@(both '(loop shade)) (bass (loop low-end)) ,@bed
         (at 9 (rewrite theme swell) ,refit ,below-it)))
     (phrase drifting
-      (section 8 quiet ,(warmth 0.52) (over way) (drums (loop (eight beat))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed))
+      (section 8 quiet ,(warmth 0.52) (over way) (drums (loop (eight beat))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
     (phrase air
       (section 8 still ,(warmth 0.29) (over way)
         ,@quiet-lines))
@@ -228,7 +238,7 @@
       ,@(pick
         '(l (section 8 open ,(warmth 0.3) (over way) (guitars (loop sung))))
         '(l (section 8 open ,(warmth 0.27) (over way) ,@quiet-lines))
-        '(l (section 8 open ,(warmth 0.48) (over way) (drums (loop (eight beat))) (bass (loop low-end)) ,bowed))
+        '(l (section 8 open ,(warmth 0.48) (over way) (drums (loop (eight beat))) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
         '(l (section 8 open ,(warmth 0.68) (over way) (drums (loop (eight beat))) (guitars (loop sung)) (bass (loop low-end)))))
       ,@(pick
         ; Out to sea, still water, another shore, and back.
@@ -255,7 +265,7 @@
           (rewrite theme worn)
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit
-          ,@(if one-more '(l ,swaying-on drifting (rewrite theme halves-traded) ,refit ,blasting) '(l))
+          ,@(if one-more '(l ,swaying-on drifting (rewrite theme (raised 2)) ,refit ,blasting) '(l))
           ,gathering)
         ; A long climb, one wave, a long way down, another.
         '(l
@@ -272,7 +282,7 @@
           (rewrite theme worn)
           air))
       ; Home, with everybody.
-      (rewrite theme (back-to motif)) (rewrite way (carried theme ,turn) brought-home) ,above-it
+      (rewrite theme (back-to motif)) (rewrite way (carried theme 0)) ,above-it
       (rewrite wrist quickened)
       (rewrite wave the-finale (left-by at) (joined-by (at 9 ,below-it)) (joined-by ,bowed) (joined-by (upper (loop (high (free line))))) (joined-by (held (loop (low way)))))
       wave

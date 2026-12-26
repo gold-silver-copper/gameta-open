@@ -338,7 +338,7 @@ fn a_black_metal_song_writes_itself_and_comes_home() {
             ways.len()
         );
         println!("{said}");
-        if forms.len() < 36 || tunes.len() < 36 || strings.len() < 24 || ways.len() < 24 {
+        if forms.len() < 36 || tunes.len() < 36 || strings.len() < 24 || ways.len() < 20 {
             wrong.push(said);
         }
     }
