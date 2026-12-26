@@ -36,11 +36,15 @@
 (op spl-own (x) here (if (< (count x) 1) x (spl-own (nth x (count x)))))
 (op spl-said (how x) here
   (if (< (count how) 1) '(,how ,(spl-own x)) '(,(called how) ,@how ,(spl-own x))))
-; One beat of one bar, cut so: `(cut-at 4 4 (roll 4 0.85 0))`.
+; One beat of one bar, cut so: `(cut-at 4 4 (roll 4 0.85 0))`. (A bar has one
+; beat taken out of it at the most: it is a break still.)
 (op cut-at (line spot 'how m) here
   (let on-beat (if (< (spl-heard here) spot) (spl-heard here) spot))
   (spl-lines (vau (one i) there
-    (if (= i line) '(bar ,@(each b 4 (if (= b on-beat) (spl-said how (nth one b)) (nth one b)))) one)) m))
+    (if (* (= i line) (- 1 (* (is how 'taken-out) (spl-holed one 1))))
+      '(bar ,@(each b 4 (if (= b on-beat) (spl-said how (nth one b)) (nth one b)))) one)) m))
+(op spl-holed (one b) here
+  (if (< 4 b) 0 (if (< 0 (count (nth one b))) (if (is (called (nth one b)) 'taken-out) 1 (spl-holed one (+ b 1))) (spl-holed one (+ b 1)))))
 ; Two beats of a bar change places, and what was done to them goes with them.
 (op swapped (line a b m) here
   (let short (< (spl-heard here) b))
@@ -62,6 +66,10 @@
 (op dubbed (worn m) here
   (let src (source m here))
   '(spliced (dub ,worn ,src) ,@(each k (- (count src) 1) '(bar 1 2 3 4))))
+; The same copied at half the speed: it is heard twice as slow, an octave down.
+(op slowed (worn m) here
+  (let src (source m here))
+  '(spliced (dub ,worn (stretch 2 ,src)) ,@(each k (- (count src) 1) '(bar 1 2 3 4))))
 ; ---- What is done to a rule ----
 ; Every place it cuts, so many bars and beats further on. (The first beat of
 ; a bar is the tape's own: round again is the second.)

@@ -75,6 +75,11 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
             "(let-in rush 2)",
             "(bar 1 2 3 4) (bar 1 2 (from rush 3) (from rush 4))",
         ),
+        // (One beat of a bar is taken out, and no more.)
+        (
+            "(cut-at 1 2 taken-out) (cut-at 1 3 taken-out)",
+            "(bar 1 (taken-out 2) 3 4) (bar 1 2 3 4)",
+        ),
         ("rule", "(bar 1 2 3 (roll 2 1 0 4)) (bar 1 3 2 4)"),
     ] {
         assert_eq!(
@@ -83,8 +88,8 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
             "{edit}"
         );
     }
-    let worn = became("1", "break", "(worn-by 0.2)");
-    assert!(worn.starts_with("(spliced (reel 150 0.5 "), "{worn}");
+    let worn = became("1", "break", "(worn-by 0.15)");
+    assert!(worn.starts_with("(spliced (reel 150 0.45 "), "{worn}");
     let copy = became("1", "break", "(cut-at 1 2 backwards) (dubbed 0.6)");
     assert_eq!(
         copy,

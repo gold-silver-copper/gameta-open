@@ -97,16 +97,17 @@
          (cut-at 8 4 (roll 4 0.85 0))))
 ; What drop `d` rewrites before it is played: first the rule, then by it the
 ; break and the tune; and the break is worn, let into, and in the third drop
-; copied before it is cut.
-(op splicecore-edits (d) here
+; copied before it is cut. (A drop lands without the tune; it is cut where it
+; comes in.)
+(op splicecore-edits (d how meter) here
   '(edits
     ,@(if (< d 2) '(e) '(e (rewrite rule (moved-on ,(pick 3 5) 1))))
     ,@(if (= (mod d 2) 0) '(e (rewrite rule (and-then (cut-at ,(between 1 8) ,(pick 2 3 4) ,(splicecore-how))))) '(e))
-    ,@(if (= d 3) '(e (rewrite break (dubbed 0.5)))
+    ,@(if (= d 3) '(e (rewrite break ,(if (= meter 1) (pick '(dubbed 0.55) '(slowed 0.55)) '(dubbed 0.55))))
         (if (< d 2) '(e) '(e (rewrite break (worn-by ,(pick 0.09 0.13 0.17))))))
     ,@(if (= (mod d 2) 0) '(e (rewrite break (let-in rush ,(pick 4 8 2 6)))) '(e))
     (rewrite break rule)
-    (rewrite singing rule)))
+    ,@(if (is how 'leaves) '(e (rewrite singing rule)) '(e))))
 
 (op themes () here
   (let way (progress))
@@ -165,6 +166,7 @@
 (op splicecore-plays (kind how) here
   (let sung '(lead (dark 0.45 (loop singing))))
   (let whole '(lead (dark 0.45 (loop theme))))
+  (let sung-there (if (is how 'leaves) '(l ,sung) '(l)))
   (let organ-on '(keys (dark 0.45 (loop organ))))
   (let pushes '(pad (loop (pulse "X.x.X.x.X.x.X.x." way))))
   (if (is kind 'open)
@@ -174,9 +176,9 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(splicecore-cut 11) (loop deep))) ,organ-on (pad (loop (pulse "X..x..X..x..X..." way))))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop deep))) ,sung (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
+    '(lines (bass (sub-under drums (loop deep))) ,@sung-there (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
   (if (is kind 'assault)
-    '(lines (bass (sub-under drums (loop deep))) (kick (kick-under drums gallop (low (low (roots way))))) ,sung (keys (band-under drums (loop organ))))
+    '(lines (bass (sub-under drums (loop deep))) (kick (kick-under drums gallop (low (low (roots way))))) ,@sung-there (keys (band-under drums (loop organ))))
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (keys (far (loop (high way)))))
   (if (is kind 'bridge)
@@ -232,7 +234,7 @@
   (let lands (* (- 1 (splicecore-hot one)) (splicecore-hot (nth all (+ k 1)))))
   '(section ,(if short 4 8) ,(scene-role kind how) ,(splicecore-heat kind how d)
      (over ,(if (is kind 'bridge) 'other-way 'way))
-     ,@(if (splicecore-drop one) (splicecore-edits d) '(e))
+     ,@(if (splicecore-drop one) (splicecore-edits d how meter) '(e))
      ,@(scene-edge lands lines)
      ,@lines
      ,@(if (is kind 'close) (scene-air kind how) '(lines))))
