@@ -14,7 +14,7 @@ use crate::pattern::form::Placed;
 use crate::pattern::score::{Fretted, Mark, Pitch, Rigged, Sounding, Vel, Voice, Voiced};
 use crate::pattern::time::{Q, Refused, refuse};
 use ::synth::instruments::Played;
-use ::synth::instruments::node::bowed::{self, Bow, BowedPreset, Strings};
+use ::synth::instruments::node::cello::{self, Cello, CelloPreset, Drawn};
 use ::synth::instruments::node::guitar::{self, Guitar};
 use ::synth::instruments::node::struck::{self, Bars, Struck, StruckPreset};
 use ::synth::instruments::node::sung::{self, ChoirPreset};
@@ -1041,16 +1041,16 @@ fn shifted<T>(notes: &mut [(Q, u32, i32, f64, T)], by: i32, (lo, hi): (i32, i32)
 }
 
 fn bowed(
-    preset: BowedPreset,
+    preset: CelloPreset,
     notes: &[(Q, u32, i32, f64, Bowing)],
 ) -> Result<Box<dyn Voice>, Refused> {
     let notes = (notes.iter())
-        .map(|(at, len, p, loud, how)| sounding(*at, *len, Bow::at(*p as f32).bowing(*how), *loud))
+        .map(|(at, len, p, loud, how)| sounding(*at, *len, Drawn::at(*p as f32).bowing(*how), *loud))
         .collect::<Result<Vec<_>, Refused>>()?;
     Ok(Box::new(Voiced {
-        recipe: Strings::new(preset),
+        recipe: Cello::new(preset),
         notes,
-        pitch: Some(Strings::PITCH),
+        pitch: Some(Cello::PITCH),
         levels: Vec::new(),
     }))
 }
@@ -1250,11 +1250,11 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         Ok(Some(match who {
             Lead::Violin | Lead::Viola | Lead::Cello => {
                 let (preset, centre) = match who {
-                    Lead::Violin => (bowed::VIOLIN, 74),
-                    Lead::Viola => (bowed::VIOLA, 67),
-                    _ => (bowed::CELLO, 55),
+                    Lead::Violin => (cello::VIOLIN, 74),
+                    Lead::Viola => (cello::VIOLA, 67),
+                    _ => (cello::CELLO, 55),
                 };
-                let compass = range(&Strings::new(preset));
+                let compass = range(&Cello::new(preset));
                 seated(&mut notes, centre, compass);
                 if !shifted(&mut notes, shift, compass) {
                     return Ok(None);
@@ -1433,8 +1433,8 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         }
     }
     let (centre, compass) = match figure {
-        Figure::Violin => (64, range(&Strings::new(bowed::VIOLIN))),
-        Figure::Viola => (64, range(&Strings::new(bowed::VIOLA))),
+        Figure::Violin => (64, range(&Cello::new(cello::VIOLIN))),
+        Figure::Viola => (64, range(&Cello::new(cello::VIOLA))),
         Figure::Bell => (70, range(&Bars::new(struck::BELL))),
         Figure::Kenong => (70, range(&Bars::new(struck::KENONG))),
         Figure::MusicBox => (79, range(&Bars::new(struck::MUSIC_BOX))),
@@ -1449,8 +1449,8 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         .map(|(at, len, p, l, ())| (*at, *len, *p, *l, Bowing::Staccato))
         .collect();
     players.push(match figure {
-        Figure::Violin => bowed(bowed::VIOLIN, &staccato)?,
-        Figure::Viola => bowed(bowed::VIOLA, &staccato)?,
+        Figure::Violin => bowed(cello::VIOLIN, &staccato)?,
+        Figure::Viola => bowed(cello::VIOLA, &staccato)?,
         Figure::Bell => rung(struck::BELL, &struck_fig)?,
         Figure::Kenong => rung(struck::KENONG, &struck_fig)?,
         Figure::MusicBox => rung(struck::MUSIC_BOX, &struck_fig)?,
@@ -1586,18 +1586,18 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         pitched.extend(notes.iter().map(|x| (bar_of(x.0), x.2)));
         players.push(match counter {
             Counter::DoubleBass => {
-                seated(&mut notes, 40, range(&Strings::new(bowed::DOUBLE_BASS)));
+                seated(&mut notes, 40, range(&Cello::new(cello::BASS)));
                 let bows: Vec<(Q, u32, i32, f64, Bowing)> = (notes.iter())
                     .map(|(at, len, p, l, ())| (*at, *len, *p, *l, Bowing::Long))
                     .collect();
-                bowed(bowed::DOUBLE_BASS, &bows)?
+                bowed(cello::BASS, &bows)?
             }
             Counter::Cello => {
-                seated(&mut notes, 48, range(&Strings::new(bowed::CELLO)));
+                seated(&mut notes, 48, range(&Cello::new(cello::CELLO)));
                 let bows: Vec<(Q, u32, i32, f64, Bowing)> = (notes.iter())
                     .map(|(at, len, p, l, ())| (*at, *len, *p, *l, Bowing::Long))
                     .collect();
-                bowed(bowed::CELLO, &bows)?
+                bowed(cello::CELLO, &bows)?
             }
             Counter::Chant => {
                 // (Seated a fifth higher and sung out: at 46 and 0.62 the

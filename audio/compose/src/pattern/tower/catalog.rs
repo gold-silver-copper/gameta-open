@@ -21,7 +21,7 @@ use synth::instruments::{
     node::{
         self,
         Drum::{self, *},
-        band, bowed, eight, guitar, kit, pad, struck, sung, tines, wobble,
+        band, cello, eight, guitar, kit, pad, struck, sung, tines, wobble,
     },
 };
 
@@ -947,8 +947,8 @@ fn chamber() -> Band {
             ListedPlayer {
                 role: Colour,
                 name: "viola",
-                recipe: node::Strings::new(bowed::VIOLA),
-                pitch: Some(node::Strings::PITCH),
+                recipe: node::Cello::new(cello::VIOLA),
+                pitch: Some(node::Cello::PITCH),
             },
             Strip::plain(Track {
                 level: -7.5,
@@ -962,8 +962,8 @@ fn court() -> Band {
         ListedPlayer {
             role: Lead,
             name: "violin",
-            recipe: node::Strings::new(bowed::VIOLIN),
-            pitch: Some(node::Strings::PITCH),
+            recipe: node::Cello::new(cello::VIOLIN),
+            pitch: Some(node::Cello::PITCH),
         },
         Strip::plain(Track {
             level: -5.0,

@@ -5,7 +5,7 @@
 //! Each family keeps its rows as typed constants in its own module (its
 //! `PRESETS`); a row added there is in the catalogue with no other edit. A
 //! family is one line of [`catalogue`]. Typed use goes through the family's
-//! own types (`FmSynth::new(synth::BASS)`, `Strings::named("cello")`); this is
+//! own types (`FmSynth::new(synth::BASS)`, `Cello::named("cello")`); this is
 //! the erased view: what a list shows, and what a tour plays.
 
 use super::Listed;
@@ -15,8 +15,8 @@ use super::{
 };
 use super::{
     Band, Bars, Brass, Cello, Chip, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine,
-    Pad, Pick, Pipes, Strings, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, bowed, cello,
-    chip, eight, guitar, kit, machine, pad, played, struck, sung, synth, tines, wobble,
+    Pad, Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, chip, eight, guitar,
+    kit, machine, pad, played, struck, sung, synth, tines, wobble,
 };
 use crate::instruments::Kind as Role;
 use crate::instruments::Played;
@@ -27,7 +27,7 @@ use crate::song::{Beat, Kind, Note, Pair, PortSpec, SongBuilder};
 pub trait Entry: Send + Sync {
     fn name(&self) -> &'static str;
     fn says(&self) -> &'static str;
-    /// The node kind the row is a preset of (`Synth`, `Strings`...).
+    /// The node kind the row is a preset of (`Synth`, `Cello`...).
     fn kind(&self) -> &'static str;
     /// The shape the kind sits on.
     fn shape(&self) -> &'static str;
@@ -472,9 +472,6 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     }));
     all.extend(rows(band::SUPERSAWS, "Supersaws", |p| {
         (Supersaws::new(*p), p.name, p.says, p.kind)
-    }));
-    all.extend(rows(bowed::PRESETS, "Strings", |p| {
-        (Strings::new(*p), p.name, p.says, p.kind)
     }));
     all.extend(rows(cello::PRESETS, "Cello", |p| {
         (Cello::new(*p), p.name, p.says, p.kind)

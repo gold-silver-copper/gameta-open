@@ -706,7 +706,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 /// it sits in.
 pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, bowed, eight, gabber, guitar, kit, pad, struck, sung, tines};
+    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, tines};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -740,7 +740,7 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
-        "bowed-low" => Some((Sound::Bowed(&bowed::BOWED_LOW), Kind::Pad)),
+        "bowed-low" => Some((Sound::BowedLow, Kind::Pad)),
         "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
         _ => None,
     };
@@ -825,15 +825,14 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Lute(p) => p.name,
             Sound::Bars(p) if p.name == "dark bell" => "bell",
             Sound::Bars(p) => p.name,
+            Sound::BowedLow => "bowed low",
             Sound::Tines(p) => p.name,
-            Sound::Bowed(p) if p.name == "bowed low" => "cello",
-            Sound::Bowed(p) => p.name,
             Sound::Choir(p) => p.name,
             Sound::Wood(p) => p.name,
-            Sound::Violin => "solo violin",
-            Sound::Viola => "solo viola",
-            Sound::Cello => "solo cello",
-            Sound::Upright => "solo bass",
+            Sound::Violin => "violin",
+            Sound::Viola => "viola",
+            Sound::Cello => "cello",
+            Sound::Upright => "double bass",
             Sound::Grand => "grand piano",
             Sound::Harpsichord => "harpsichord",
             Sound::Pipes => "organ",
@@ -853,7 +852,8 @@ fn own_level(i: Instrument) -> f32 {
     // rows are intentionally left unboosted.)
     let held = match i {
         Instrument::Sound(Sound::Wheels) => 14.0,
-        Instrument::Sound(Sound::Viola) => 6.5,
+        Instrument::Sound(Sound::Violin) => 2.0,
+        Instrument::Sound(Sound::Upright) => 3.0,
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
@@ -1410,7 +1410,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                     | Instrument::Sound(
                         Sound::Cloud(_)
                         | Sound::Choir(_)
-                        | Sound::Bowed(_)
+                        | Sound::BowedLow
                         | Sound::Pipes
                         | Sound::PipePad
                         | Sound::Wheels
@@ -2499,7 +2499,9 @@ fn played(
                 stepped(p.instrument, &mut voices, range)?;
                 let bowed = matches!(
                     p.instrument,
-                    Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright)
+                    Instrument::Sound(
+                        Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright | Sound::BowedLow
+                    )
                 );
                 match voices {
                     Line::Notes(role, voices) if bowed || single => {

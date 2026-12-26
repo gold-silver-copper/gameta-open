@@ -123,7 +123,7 @@ fn what_is_not_there_is_refused_where_it_stands() {
         (
             "cello (palm 1)",
             play(tune),
-            "there are bright, bow-force, bow-place, vibrato, string",
+            "there are bright, bow-force, bow-place, vibrato, mute, slide, string",
         ),
         (
             "clean (drive 6)",

@@ -74,7 +74,7 @@ fn voice_events(voice: &dyn Voice) -> Vec<Event> {
         Band,
         Eights,
         Supersaws,
-        Strings,
+        Cello,
         Bars,
         Tines,
         Harpsichord,
