@@ -2065,3 +2065,382 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
         "roll sub-strokes should have distinct per-stroke draws: {tunes:?}"
     );
 }
+
+/// Trap drum machines vary from song to song within each style (>= 2.5 dB on
+/// the 24-ERB drum bus), separate the five trap styles farther than songs
+/// within one (`between > within`), keep one fixed machine per song, keep
+/// ukdrill kicks short under 808 glides, and stay dark (`2–6 kHz` no higher
+/// than the pre-palette baseline per style, rage allowed slightly sharper).
+/// Includes two planted faults: forcing all songs onto one fixed machine must
+/// fail the distance law, and brightening hats/hammer must fail the dark bound.
+#[test]
+fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
+    use crate::vau::music::What;
+
+    fn hz_to_erb(hz: f64) -> f64 {
+        21.4 * (0.004_37 * hz + 1.0).log10()
+    }
+    fn erb_to_hz(e: f64) -> f64 {
+        (10.0f64.powf(e / 21.4) - 1.0) / 0.004_37
+    }
+
+    #[derive(Clone)]
+    struct BusFeat {
+        erb_db: [f64; 24],
+        band_2_6k: f64,
+        band_hi6k: f64,
+        t20_ms: f64,
+    }
+
+    let analyze = |audio: &[f32]| -> BusFeat {
+        let m: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 4096usize;
+        let hop = 2048usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let mut avg = vec![0.0f64; n / 2 + 1];
+        let mut frames_n = 0usize;
+        dsp::measure::spectra(&m, n, hop, |bins| {
+            for (dst, &p) in avg.iter_mut().zip(bins.iter()) {
+                *dst += f64::from(p);
+            }
+            frames_n += 1;
+        });
+        let inv = 1.0 / frames_n.max(1) as f64;
+        for v in &mut avg {
+            *v *= inv;
+        }
+        let e0 = hz_to_erb(35.0);
+        let e1 = hz_to_erb(12_000.0);
+        let mut erb_e = [0.0f64; 24];
+        let mut tot = 0.0f64;
+        let mut e26 = 0.0f64;
+        let mut e6p = 0.0f64;
+        for (k, &p) in avg.iter().enumerate().skip(1) {
+            let hz = k as f64 * bin_hz;
+            tot += p;
+            if (2000.0..6000.0).contains(&hz) {
+                e26 += p;
+            } else if hz >= 6000.0 {
+                e6p += p;
+            }
+            if (35.0..=12_000.0).contains(&hz) {
+                let idx = (((hz_to_erb(hz) - e0) / (e1 - e0)) * 24.0).floor() as usize;
+                erb_e[idx.min(23)] += p;
+            }
+        }
+        let tot = tot.max(1e-24);
+        let mut erb_db = [0.0f64; 24];
+        let mut mean_db = 0.0;
+        for i in 0..24 {
+            let lo = erb_to_hz(e0 + (e1 - e0) * (i as f64) / 24.0);
+            let hi = erb_to_hz(e0 + (e1 - e0) * ((i + 1) as f64) / 24.0);
+            let bw = (hi - lo).max(1.0);
+            let d = 10.0 * (erb_e[i] / (tot * bw) + 1e-18).log10();
+            erb_db[i] = d;
+            mean_db += d;
+        }
+        mean_db /= 24.0;
+        for d in &mut erb_db {
+            *d -= mean_db;
+        }
+
+        let win = (0.005 * f64::from(RATE_F)) as usize;
+        let env: Vec<f64> = m
+            .chunks(win.max(1))
+            .map(|c| {
+                let s: f64 = c.iter().map(|&x| f64::from(x) * f64::from(x)).sum();
+                (s / c.len().max(1) as f64).sqrt()
+            })
+            .collect();
+        let (pk_i, pk_v) = env
+            .iter()
+            .copied()
+            .enumerate()
+            .fold((0usize, 0.0f64), |a, b| if b.1 > a.1 { b } else { a });
+        let t20_ms = if pk_v > 1e-6 {
+            let thr = pk_v * 0.1;
+            let mut end_i = pk_i;
+            for (i, &v) in env.iter().enumerate().skip(pk_i) {
+                if v >= thr {
+                    end_i = i;
+                }
+            }
+            (end_i - pk_i) as f64 * 5.0
+        } else {
+            0.0
+        };
+
+        BusFeat {
+            erb_db,
+            band_2_6k: 100.0 * e26 / tot,
+            band_hi6k: 100.0 * e6p / tot,
+            t20_ms,
+        }
+    };
+
+    let erb_dist = |a: &BusFeat, b: &BusFeat| -> f64 {
+        a.erb_db
+            .iter()
+            .zip(&b.erb_db)
+            .map(|(x, y)| (x - y).abs())
+            .sum::<f64>()
+            / 24.0
+    };
+
+    let avg = |xs: &[f64]| -> f64 {
+        if xs.is_empty() {
+            0.0
+        } else {
+            xs.iter().sum::<f64>() / xs.len() as f64
+        }
+    };
+
+    let bus_of = |mut song: Song| -> BusFeat {
+        let keep: Vec<String> = song
+            .players
+            .iter()
+            .filter(|p| matches!(p.instrument, Instrument::Kit(_)))
+            .map(|p| p.name.to_string())
+            .collect();
+        let first_full = song
+            .music
+            .events
+            .iter()
+            .filter_map(|e| match &e.what {
+                What::Section { role, .. } if &**role == "full" => Some(e.at.to_f64()),
+                _ => None,
+            })
+            .fold(f64::INFINITY, f64::min);
+        let start = if first_full.is_finite() {
+            first_full.floor() as i64
+        } else {
+            0
+        };
+        song.players.retain(|p| keep.iter().any(|k| k == &*p.name));
+        song.music.events.retain(|e| match e.part.as_deref() {
+            None => true,
+            Some(who) => keep.iter().any(|k| k == who),
+        });
+        let mut sc = play::score(&song).unwrap().0;
+        cut(&mut sc, start + 4);
+        let audio = render(&sc, 0.2).unwrap();
+        let (i, j) = frames(
+            &audio,
+            f64::from(song.bpm),
+            (start as f64, (start + 4) as f64),
+        );
+        analyze(&audio[2 * i..2 * j])
+    };
+
+    // Bounds from pre-palette baseline on 5b147efa (`2–6 kHz` no higher than
+    // today per style; `rage` allowed slightly sharper).
+    let specs: [(&str, f64, f64); 5] = [
+        ("atlanta", 3.36, 2.78),
+        ("ukdrill", 2.67, 2.20),
+        ("pluggnb", 2.06, 1.57),
+        ("phonk", 7.32, 0.55),
+        ("rage", 3.50, 1.85),
+    ];
+    let mut all_feats: Vec<(&str, BusFeat)> = Vec::new();
+    let mut atlanta_songs: Vec<Song> = Vec::new();
+
+    for &(st, max_26k, max_6p) in &specs {
+        let mut feats = Vec::new();
+        for seed in 93040..93046u64 {
+            let page = crate::vau::page_as("trap", st, seed).unwrap();
+            let song = crate::vau::song("t", &page, crate::vau::books::shelf).unwrap();
+            // One machine per song: no mid-song knob automation on drum chairs,
+            // and only drum machine presets (never acoustic kits) on kick/clap/hats.
+            for chair in ["kick", "clap", "hats"] {
+                let p = song
+                    .players
+                    .iter()
+                    .find(|p| &*p.name == chair)
+                    .unwrap_or_else(|| panic!("trap/{st} #{seed}: missing {chair}"));
+                let Instrument::Kit(k) = p.instrument else {
+                    panic!("trap/{st} #{seed}: {chair} is not a kit");
+                };
+                assert!(
+                    !k.is_acoustic(),
+                    "trap/{st} #{seed}: {chair} must stay a drum machine, not acoustic"
+                );
+                let has_mid_turn = song.music.events.iter().any(|e| {
+                    e.part.as_deref() == Some(chair) && matches!(e.what, What::Turn { .. })
+                });
+                assert!(
+                    !has_mid_turn,
+                    "trap/{st} #{seed}: {chair} must stay one machine through the song"
+                );
+            }
+            if st == "atlanta" {
+                atlanta_songs.push(song.clone());
+            }
+            let f = bus_of(song);
+            feats.push(f.clone());
+            all_feats.push((st, f));
+        }
+
+        let consec: Vec<f64> = feats.windows(2).map(|w| erb_dist(&w[0], &w[1])).collect();
+        let mean_consec = avg(&consec);
+        assert!(
+            mean_consec >= 2.5,
+            "trap/{st}: consecutive drum-bus ERB dist {mean_consec:.2} dB < 2.5 dB ({consec:?})"
+        );
+        let mean_26k = avg(&feats.iter().map(|f| f.band_2_6k).collect::<Vec<_>>());
+        let mean_6p = avg(&feats.iter().map(|f| f.band_hi6k).collect::<Vec<_>>());
+        assert!(
+            mean_26k <= max_26k,
+            "trap/{st}: mean 2-6k share {mean_26k:.2}% exceeds dark bound {max_26k:.2}%"
+        );
+        assert!(
+            mean_6p <= max_6p,
+            "trap/{st}: mean >6k share {mean_6p:.2}% exceeds dark bound {max_6p:.2}%"
+        );
+    }
+
+    let cross = |items: &[(&str, BusFeat)]| -> (f64, f64) {
+        let (mut w, mut b) = (Vec::new(), Vec::new());
+        for i in 0..items.len() {
+            for j in (i + 1)..items.len() {
+                let d = erb_dist(&items[i].1, &items[j].1);
+                if items[i].0 == items[j].0 {
+                    w.push(d);
+                } else {
+                    b.push(d);
+                }
+            }
+        }
+        (avg(&w), avg(&b))
+    };
+
+    let (within_all, between_all) = cross(&all_feats);
+    assert!(
+        between_all > within_all + 0.4,
+        "trap 5-style between ({between_all:.2} dB) must exceed within ({within_all:.2} dB)"
+    );
+    let non_phonk: Vec<(&str, BusFeat)> = all_feats
+        .iter()
+        .filter(|(s, _)| *s != "phonk")
+        .cloned()
+        .collect();
+    let (within_np, between_np) = cross(&non_phonk);
+    assert!(
+        between_np > within_np + 0.3,
+        "trap 4-style (no phonk) between ({between_np:.2} dB) must exceed within ({within_np:.2} dB)"
+    );
+
+    // Kick & 808 one instrument: ukdrill kicks stay tight under 808-glide.
+    for seed in 93040..93046u64 {
+        let page = crate::vau::page_as("trap", "ukdrill", seed).unwrap();
+        let mut song = crate::vau::song("k", &page, crate::vau::books::shelf).unwrap();
+        let kick = song
+            .players
+            .iter()
+            .find(|p| &*p.name == "kick")
+            .cloned()
+            .unwrap();
+        let hit = crate::vau::song(
+            "h",
+            r#"(use "forms") (song t (bpm 120) (key d minor) (swing 50) (seed 1)
+  (players (kick tr808))
+  (section 1 full (kick (grid (kick "X---------------")))))"#,
+            crate::vau::books::shelf,
+        )
+        .unwrap();
+        song.players = vec![kick];
+        song.music = hit.music;
+        song.bpm = 120;
+        let mut sc = play::score(&song).unwrap().0;
+        cut(&mut sc, 1);
+        let audio = render(&sc, 0.2).unwrap();
+        let cap = (RATE as usize * 7 / 10 * 2).min(audio.len());
+        let kf = analyze(&audio[..cap]);
+        assert!(
+            kf.t20_ms <= 80.0,
+            "ukdrill #{seed} kick T20 {:.0} ms > 80 ms (muddies 808-glide)",
+            kf.t20_ms
+        );
+    }
+
+    // Plant 1: forcing all consecutive atlanta songs onto one fixed machine
+    // must FAIL the 2.5 dB consecutive distance law.
+    let frozen_template = crate::vau::song(
+        "f",
+        r#"(song t (bpm 128) (key d minor)
+  (players
+    (kick tr808 (level 9) (skins -4 0 0 0) (room -26))
+    (clap low-clap (level 8) (skins 0 -5 0 0) (wide 1.6) (room -11))
+    (hats dull-hat (level 5) (skins 0 0 0 0) (room -23)))
+  (section 1 full (kick (grid (kick "X---------------")))))"#,
+        crate::vau::books::shelf,
+    )
+    .unwrap();
+    let mut frozen_feats = Vec::new();
+    for mut s in atlanta_songs {
+        for p in &mut s.players {
+            if let Some(fixed) = frozen_template.players.iter().find(|f| f.name == p.name) {
+                p.instrument = fixed.instrument;
+                p.skins = fixed.skins;
+                p.turned = fixed.turned.clone();
+                p.channel.level = fixed.channel.level;
+                p.channel.room = fixed.channel.room;
+                p.channel.width = fixed.channel.width;
+            }
+        }
+        frozen_feats.push(bus_of(s));
+    }
+    let frozen_consec = avg(&frozen_feats
+        .windows(2)
+        .map(|w| erb_dist(&w[0], &w[1]))
+        .collect::<Vec<_>>());
+    assert!(
+        frozen_consec < 2.5,
+        "plant failed: identical frozen machine still cleared 2.5 dB ({frozen_consec:.2} dB)"
+    );
+
+    // Plant 2: brightening the drum machine on a fixed page must FAIL the dark
+    // 2–6 kHz bound, while our dark machine passes it.
+    let fixed_page = |hat: &str, clap_cfg: &str, hat_cfg: &str| -> BusFeat {
+        let txt = format!(
+            r#"(song t (bpm 128) (key d minor) (swing 52) (seed 7)
+  (players
+    (kick tr808 (level 9) (skins -5 0 0 0) (ring 0.78) (damp 0.22) (hammer 0.60) (room -24))
+    (clap low-clap (level 8) {clap_cfg} (wide 1.6) (room -12))
+    (hats {hat} (level 5) {hat_cfg} (room -22)))
+  (section 4 full
+    (kick (loop (grid (kick "X---------X-----"))))
+    (clap (loop (grid (clap "--------X-------") (snare "--------X-------"))))
+    (hats (loop (grid (hats "x-x-x-x-x-x-x-x-"))))))"#
+        );
+        let song = crate::vau::song("p", &txt, crate::vau::books::shelf).unwrap();
+        let mut sc = play::score(&song).unwrap().0;
+        cut(&mut sc, 4);
+        let audio = render(&sc, 0.2).unwrap();
+        analyze(&audio)
+    };
+    let dark_ref = fixed_page(
+        "dull-hat",
+        "(skins 0 -6 0 0) (ring 0.75) (damp 0.36) (hammer 0.66) (wires 0.42)",
+        "(skins 0 0 0 -4) (ring 0.85) (damp 0.35) (hammer 0.58)",
+    );
+    let bright_plant = fixed_page(
+        "tr909",
+        "(skins 0 4 0 0) (hammer 2.2) (wires 1.8)",
+        "(skins 0 0 0 4) (hammer 2.2)",
+    );
+    assert!(
+        dark_ref.band_2_6k <= 3.36,
+        "fixed dark machine should stay under 3.36% 2-6k (got {:.2}%)",
+        dark_ref.band_2_6k
+    );
+    assert!(
+        bright_plant.band_2_6k > 3.36,
+        "plant failed: bright tr909/hammer machine stayed under 3.36% 2-6k ({:.2}%)",
+        bright_plant.band_2_6k
+    );
+}
