@@ -198,7 +198,7 @@
         (drums ,(pick 'tr909 'tight-kit 'tr808) (level ,(between 11 13)) ,(some-skins) (room ,(between -22 -16)))
         (sub long-808 (level ,(between 3 5)) (room ,(between -28 -22)))
         (wub ,(hire 'smooth-wobble 'smooth-wobble 'deep-bass) (level ,(between 12 14)) (cut ,(pick 80 90 110)))
-        (growl ,(hire 'smooth-growl) (level ,(between 8 9))
+        (growl ,(hire 'smooth-growl) (level ,(between 10 11))
           (cut ,(pick 100 120 140)) (room ,(between -24 -18)))
         (lead ,(hire 'square-lead 'picked-lead 'clean-keys 'viola 'clarinet 'epiano) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
