@@ -102,7 +102,7 @@ impl Setup {
         treble: 0.0,
         rate: 4.6,
         depth: 0.5,
-        level: 8.4,
+        level: 9.1,
     };
 
     /// Everything in its range; what is no number, as [`Setup::STAGE`] has
