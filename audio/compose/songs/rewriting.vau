@@ -170,6 +170,10 @@
 ; first as well: not every song sets out from home; and the last stands near
 ; home, and at home itself only when it is `brought-home` (or with its seventh,
 ; where a bar rests on home and the note under it).
+; Sevenths too many: it is the tune that asks for them, with two neighbours to
+; rest on in one bar, `(5 2) (4 2)`. One of them shorter than a beat, or off the
+; first beat and the third, or a third apart, and the bar has a triad again; or
+; `harmonised-in-triads`, which has none.
 (op harmonised ('what turn m) here (chords-from (harmony (written-out what here) turn 0)))
 ; The same in triads alone, for a style that has no sevenths: such a bar has two
 ; of them, half a bar each.
