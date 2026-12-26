@@ -16,10 +16,8 @@ const IN_TEN: usize = 4;
 /// list only gets shorter: none may have fewer still, and one that has enough
 /// has to be taken out. (Living's were counted again when its eighth kind drew
 /// every number anew: the same kinds, in other songs.)
-const NARROW: &[(&str, &str, usize, usize)] = &[
-    ("living", "razor", 5, 3),
-    ("living", "weight", 5, 2),
-];
+const NARROW: &[(&str, &str, usize, usize)] =
+    &[("living", "razor", 5, 3), ("living", "weight", 5, 2)];
 
 /// The first forty songs of each style of a genre, by their forms.
 fn forms(genre: &str) -> BTreeMap<String, Vec<String>> {
