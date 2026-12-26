@@ -18,8 +18,14 @@
 //!   numbers of the bar, not another table. How long each mode rings
 //!   is the stuff's loss: one law a material (rosewood gives up its
 //!   highs in a tenth of a second, aluminium and steel ring for
-//!   seconds). The numbers of those laws are fitted to how long such
-//!   bars are heard to ring; the plain bar's ratios and shapes are the
+//!   seconds), and the cords it lies on, at the lowest mode's nodes,
+//!   which take from every mode but that one. The marimba's, the
+//!   vibraphone's and the glockenspiel's losses, contact times and how
+//!   loud their higher modes are heard are read from recorded bars
+//!   (Iowa's): in the low half of a marimba or a vibraphone the third
+//!   mode is the loudest thing at the stroke, and gone in a fifth of a
+//!   second or so. The other bars' laws are fitted to how long such bars
+//!   are heard to ring; the plain bar's ratios and shapes are the
 //!   beam equation's. An arched bar is given the plain bar's shapes
 //!   (its nodes lie a little elsewhere: an approximation), and its
 //!   fourth and fifth modes are assumed to go up as its third did.
@@ -154,7 +160,7 @@ pub enum Moves {
     /// its edge: each mode as a round membrane's (Bessel's J0; an
     /// approximation: a mode with lines across it is not one of those).
     Plate,
-    /// A tine or a tooth: struck in one place.
+    /// A tooth: struck in one place.
     Rod,
 }
 
@@ -164,13 +170,19 @@ pub enum Modes {
     /// A bar free at both ends: where its second and third modes are
     /// (2.756 and 5.404 uncut; 4 and 10 with a marimba's arch), where
     /// along it the mallet lands (0 an end, 0.5 the middle), and its
-    /// stuff's loss: a mode at `f` Hz rings 1 / (loss.0 + loss.1 f)
-    /// seconds.
+    /// losses: a mode at `f` Hz rings 1 / (loss.0 + loss.1 f + cord c² f²)
+    /// seconds, `c` how far the mode moves where the bar lies on its cords
+    /// (at the lowest mode's nodes: that one alone does not feel them).
+    /// `over` is how much better than the lowest its second and third are
+    /// heard: the first number times the mode's ratio to the power of the
+    /// second. (Those above them are faint, [`FAINTER`].)
     Bar {
         second: f32,
         third: f32,
         at: f32,
         loss: (f32, f32),
+        cord: f32,
+        over: (f32, f32),
     },
     /// A shell or a plate by its partials. A thing twice as high rings
     /// `2^-scale` as long.
@@ -194,6 +206,11 @@ pub struct Mallet {
     pub contact: (f32, f32),
     /// Hertz's power: 1.5 for what is hard, more for yarn and felt.
     pub power: f32,
+    /// What it swallows as it is squeezed (s/m): it pushes harder going in
+    /// than coming out. (One that gives all back pushes in an even pulse,
+    /// with holes in its spectrum: a mode can fall into one as the stroke
+    /// grows harder.)
+    pub loss: f32,
 }
 
 /// A tube or a gourd under a bar.
@@ -250,6 +267,11 @@ pub struct Idiophone {
     damped: f32,
     /// How loud, and how that leans with the pitch (a power).
     gain: (f32, f32),
+    /// How loud its octave is against the note at a full stroke, where what
+    /// it stands on does not follow it evenly (a music box's box): that goes
+    /// with the square of the swing, so it is less and less of a softer
+    /// stroke and dies away twice as fast. 0: none.
+    octave: f32,
 }
 
 /// A church bell's partials, read from two of the cathedral's at Szeged (the
@@ -343,7 +365,9 @@ const TAM_TAM: [Partial; 6] = [
 /// A music box's tooth: a steel cantilever, its modes at the squares of
 /// 1.875, 4.694, 7.855 and 10.996 (1 : 6.27 : 17.55 : 34.39, nearly the
 /// squares of the odd numbers), the first ringing long and glassy, the
-/// others a bright ping.
+/// others a bright ping. (Read against four recorded music boxes: they ring
+/// as long, their second mode lies at 6.1 to 7.5; and the note's octave is
+/// heard on many, 16 to 35 dB under it: [`Idiophone::TOOTH`].)
 const TOOTH: [Partial; 4] = [
     p(1.0, 1.0, 1.0, 5.0, 0.0),
     p(6.267, 0.9, 0.6, 1.0, 0.0),
@@ -389,18 +413,21 @@ impl Idiophone {
         modes: Modes::Bar {
             second: 4.0,
             third: 10.0,
-            at: 0.42,
-            loss: (0.2, 0.003),
+            at: 0.48,
+            loss: (0.11, 0.0014),
+            cord: 5e-7,
+            over: (4.9, 0.0),
         },
         mallet: Mallet {
             mass: (0.03, 0.0),
-            contact: (0.0016, -0.35),
+            contact: (0.00056, -0.47),
             power: 2.3,
+            loss: 0.2,
         },
         tube: Some(Tube {
-            tie: 0.015,
+            tie: 0.0087,
             q: 20.0,
-            heard: 8.0,
+            heard: 25.3,
             ..NO_TUBE
         }),
         sheet: None,
@@ -409,7 +436,8 @@ impl Idiophone {
         range: (36.0, 96.0),
         stops: false,
         damped: 0.09,
-        gain: (0.13, -0.33),
+        gain: (0.0508, -0.33),
+        octave: 0.0,
     };
 
     /// A vibraphone: aluminium bars arched to 1 : 4 : 10, tubes with
@@ -419,17 +447,20 @@ impl Idiophone {
         modes: Modes::Bar {
             second: 4.0,
             third: 10.0,
-            at: 0.43,
-            loss: (0.1, 0.0003),
+            at: 0.488,
+            loss: (0.05, 0.00002),
+            cord: 2e-7,
+            over: (1.6, 0.65),
         },
         mallet: Mallet {
             mass: (0.03, 0.0),
-            contact: (0.0011, -0.25),
+            contact: (0.00058, -0.2),
             power: 2.0,
+            loss: 0.2,
         },
         tube: Some(Tube {
-            tie: 0.006,
-            heard: 20.0,
+            tie: 0.0013,
+            heard: 144.0,
             motor: 2.5,
             ..NO_TUBE
         }),
@@ -439,7 +470,8 @@ impl Idiophone {
         range: (53.0, 89.0),
         stops: true,
         damped: 0.12,
-        gain: (0.125, -0.3),
+        gain: (0.0605, -0.45),
+        octave: 0.0,
     };
 
     /// A glockenspiel: plain steel bars (1 : 2.756 : 5.404), small
@@ -449,12 +481,15 @@ impl Idiophone {
             second: 2.756,
             third: 5.404,
             at: 0.45,
-            loss: (0.15, 0.00015),
+            loss: (0.09, 0.00002),
+            cord: 1e-7,
+            over: (1.0, 0.0),
         },
         mallet: Mallet {
             mass: (0.012, 0.0),
             contact: (0.00018, 0.0),
             power: 1.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -463,7 +498,8 @@ impl Idiophone {
         range: (79.0, 108.0),
         stops: false,
         damped: 0.08,
-        gain: (0.567, -0.13),
+        gain: (0.36, -0.13),
+        octave: 0.0,
     };
 
     /// A balafon: wooden bars a little arched, a gourd under each with
@@ -474,11 +510,14 @@ impl Idiophone {
             third: 9.2,
             at: 0.4,
             loss: (0.4, 0.005),
+            cord: 0.0,
+            over: (1.0, -0.3),
         },
         mallet: Mallet {
             mass: (0.025, 0.0),
             contact: (0.0009, -0.25),
             power: 1.8,
+            loss: 0.0,
         },
         tube: Some(Tube {
             tie: 0.014,
@@ -494,6 +533,7 @@ impl Idiophone {
         stops: false,
         damped: 0.07,
         gain: (0.218, -0.66),
+        octave: 0.0,
     };
 
     /// A saron: bronze slabs over a trough, a wooden hammer, each note
@@ -505,11 +545,14 @@ impl Idiophone {
             third: 5.2,
             at: 0.45,
             loss: (0.25, 0.0004),
+            cord: 0.0,
+            over: (1.0, -0.36),
         },
         mallet: Mallet {
             mass: (0.12, 0.0),
             contact: (0.00045, 0.0),
             power: 1.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -519,6 +562,7 @@ impl Idiophone {
         stops: true,
         damped: 0.1,
         gain: (0.157, 0.0),
+        octave: 0.0,
     };
 
     /// A bonang: small bronze kettles on cords, a cord-wound stick;
@@ -533,6 +577,7 @@ impl Idiophone {
             mass: (0.08, 0.0),
             contact: (0.0015, -0.3),
             power: 2.0,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -542,6 +587,7 @@ impl Idiophone {
         stops: false,
         damped: 0.1,
         gain: (1.063, -0.7),
+        octave: 0.0,
     };
 
     /// A kenong: big bronze kettles, a padded stick. C4 to C5.
@@ -555,6 +601,7 @@ impl Idiophone {
             mass: (0.15, 0.0),
             contact: (0.002, -0.3),
             power: 2.2,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -564,6 +611,7 @@ impl Idiophone {
         stops: false,
         damped: 0.12,
         gain: (1.386, -0.78),
+        octave: 0.0,
     };
 
     /// A kempul: hanging bossed gongs, a padded beater. C3 to C4.
@@ -577,6 +625,7 @@ impl Idiophone {
             mass: (0.25, 0.0),
             contact: (0.0033, -0.5),
             power: 2.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -586,6 +635,7 @@ impl Idiophone {
         stops: false,
         damped: 0.15,
         gain: (0.668, -1.3),
+        octave: 0.0,
     };
 
     /// The great gong: a heavy bossed gong, its low pair beating, a
@@ -600,6 +650,7 @@ impl Idiophone {
             mass: (0.1, -1.0),
             contact: (0.0017, -1.0),
             power: 2.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: Some(Sheet {
@@ -615,6 +666,7 @@ impl Idiophone {
         stops: false,
         damped: 0.3,
         gain: (0.4, -0.6),
+        octave: 0.0,
     };
 
     /// A tam-tam: a big flat gong with no boss and no one pitch, a
@@ -631,6 +683,7 @@ impl Idiophone {
             mass: (0.1, -1.0),
             contact: (0.0012, -1.0),
             power: 2.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: Some(Sheet {
@@ -646,6 +699,7 @@ impl Idiophone {
         stops: false,
         damped: 0.4,
         gain: (0.153, -0.65),
+        octave: 0.0,
     };
 
     /// Cast bells, one a note, each with its clapper: a great
@@ -666,6 +720,7 @@ impl Idiophone {
             mass: (18.0, -3.0),
             contact: (0.0025, -1.0),
             power: 4.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -675,6 +730,7 @@ impl Idiophone {
         stops: false,
         damped: 0.25,
         gain: (0.81, -0.06),
+        octave: 0.0,
     };
 
     /// The same bells ([`Idiophone::BELL`]) struck from outside with a heavy
@@ -686,6 +742,7 @@ impl Idiophone {
             mass: (14.0, -3.0),
             contact: (0.003, -1.0),
             power: 2.0,
+            loss: 0.0,
         },
         range: (36.0, 84.0),
         gain: (1.28, -0.44),
@@ -704,6 +761,7 @@ impl Idiophone {
             mass: (10.0, -3.0),
             contact: (0.0011, -1.0),
             power: 2.0,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -713,6 +771,7 @@ impl Idiophone {
         stops: false,
         damped: 0.3,
         gain: (0.806, -0.1),
+        octave: 0.0,
     };
 
     /// A singing bowl struck on its rim with a padded stick. C3 to C6.
@@ -726,6 +785,7 @@ impl Idiophone {
             mass: (0.05, 0.0),
             contact: (0.0015, -0.5),
             power: 2.2,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -735,6 +795,7 @@ impl Idiophone {
         stops: false,
         damped: 0.2,
         gain: (0.36, -1.29),
+        octave: 0.0,
     };
 
     /// A music box: a steel comb whose teeth ([`TOOTH`]) are plucked by
@@ -749,6 +810,7 @@ impl Idiophone {
             mass: (0.004, 0.0),
             contact: (0.00012, -0.2),
             power: 1.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -758,6 +820,7 @@ impl Idiophone {
         stops: false,
         damped: 0.1,
         gain: (0.5, -0.2),
+        octave: 0.1,
     };
 
     /// Timpani: kettle drums ([`KETTLE`]) struck with felt mallets, the
@@ -774,6 +837,7 @@ impl Idiophone {
             mass: (0.05, 0.0),
             contact: (0.008, 0.0),
             power: 5.0,
+            loss: 0.0,
         },
         tube: None,
         // (The head's modes over those, a thinned set up to 3 kHz:
@@ -792,6 +856,7 @@ impl Idiophone {
         stops: false,
         damped: 0.15,
         gain: (0.5, 0.0),
+        octave: 0.0,
     };
 
     /// The lowest and the highest note it has a bar for (MIDI).
@@ -980,6 +1045,13 @@ const BEAM: [f64; 5] = [
     17.278_759_657_399_48,
 ];
 
+/// How much of a bar's fourth and fifth modes is heard.
+const FAINTER: f64 = 0.3;
+/// Where a bar lies on its cords: the free beam's lowest nodes, this share
+/// of its length from each end.
+const CORDS: f64 = 0.2242;
+/// Half the length a cord touches, as a share of the bar's.
+const CORD_HALF: f64 = 0.03;
 /// The nearest to a bar's end that a mallet still lands on it.
 const BAR_END: f64 = 0.03;
 
@@ -1104,6 +1176,9 @@ struct Bar {
     awake: usize,
     /// The lowest mode of the first instrument.
     first: usize,
+    /// How much of its octave is heard, for a metre a second of the lowest
+    /// mode.
+    octave: f64,
     /// The tube: its turn, its state, its tie to the bar a sample.
     tube: Mode,
     tie: f64,
@@ -1119,6 +1194,7 @@ struct Bar {
     stiff: f64,
     contact: f64,
     power: f64,
+    swallows: f64,
     /// A roll's next stroke: samples until it.
     next: Option<u32>,
     /// The plate's stiffening (N for a metre cubed of swing; 0: none),
@@ -1714,6 +1790,8 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
                 third,
                 at,
                 loss,
+                cord,
+                over,
             } => {
                 // (The modes over the third go up with it.)
                 let lift = f64::from(third) / 5.404;
@@ -1724,10 +1802,18 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
                     8.933 * lift,
                     13.34 * lift,
                 ];
-                let heard = [1.0, 0.7, 0.5, 0.35, 0.25];
-                for (n, (ratio, heard)) in ratios.into_iter().zip(heard).enumerate() {
+                for (n, ratio) in ratios.into_iter().enumerate() {
                     let fm = (f + shift) * ratio;
-                    let ring = 1.0 / (f64::from(loss.0) + f64::from(loss.1) * fm);
+                    let heard = match n {
+                        0 => 1.0,
+                        1 | 2 => f64::from(over.0) * ratio.powf(f64::from(over.1)),
+                        _ => FAINTER,
+                    };
+                    // (A cord touches the bar over a little of its length.)
+                    let sides = [CORDS - CORD_HALF, CORDS + CORD_HALF];
+                    let moves = sides.map(|x| beam(n, x).powi(2)).iter().sum::<f64>() / 2.0;
+                    let rub = f64::from(cord) * moves * fm * fm;
+                    let ring = 1.0 / (f64::from(loss.0) + f64::from(loss.1) * fm + rub);
                     listed.push((fm, beam(n, f64::from(at)), heard, ring, second));
                 }
             }
@@ -1828,6 +1914,10 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         ..Mode::default()
     };
     let contact = f64::from(m.contact.0) * up.powf(f64::from(m.contact.1));
+    // (A full stroke gives the lowest mode at most twice the mallet's push;
+    // its two halves of a swing multiplied are half as big as either.)
+    let swings = 2.0 * head * SPEED / mass;
+    let octave = 2.0 * f64::from(body.octave) / swings;
     let power = f64::from(m.power);
     // (At 1 m/s on a rigid thing it is on it for `contact`.)
     let squeeze = contact / hertz(power);
@@ -1837,6 +1927,7 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
     Bar {
         awake: 0,
         first,
+        octave,
         tube,
         tie: f64::from(t.tie) * TAU * f / rate,
         steady: 0.0,
@@ -1845,6 +1936,7 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         stiff,
         contact,
         power,
+        swallows: f64::from(m.loss),
         next: None,
         feed: body.sheet.map_or(0.0, |s| f64::from(s.feed)),
         feeds,
@@ -2066,6 +2158,7 @@ impl Bar {
         // The mallets: on their way, landing, on the bar.
         let mut jolt = [0.0f64; 2];
         let (power, awake) = (self.power, self.awake);
+        let swallows = self.swallows;
         let (mut landed, mut any) = (false, false);
         for blow in self.blows.iter_mut() {
             let second = blow.second;
@@ -2098,12 +2191,24 @@ impl Bar {
             }
             // The head on its spring against the bar where it is now.
             let w = under(&self.modes);
+            // (How fast the bar moves away under it: a mode's speed there.)
+            let moves: f64 = if swallows > 0.0 {
+                let ringing = self.modes.iter().take(awake);
+                ringing
+                    .filter(|m| m.second == second)
+                    .map(|m| m.push * m.place * m.re)
+                    .sum::<f64>()
+                    * self.mass
+            } else {
+                0.0
+            };
             let h = dt / f64::from(blow.steps.max(1));
             let (mut squeeze, mut gave) = (0.0, 0.0);
             for _ in 0..blow.steps.max(1) {
                 squeeze = blow.y - w;
                 let force = if squeeze > 0.0 {
-                    blow.stiff * squeeze.powf(power)
+                    let held = 1.0 + swallows * (blow.u - moves);
+                    blow.stiff * squeeze.powf(power) * held.max(0.0)
                 } else {
                     0.0
                 };
@@ -2179,6 +2284,13 @@ impl Bar {
         }
         if self.bow > 0.0 || self.leans > 0.0 {
             heard += self.drawn_across(dt);
+        }
+        if self.octave > 0.0
+            && let Some(m) = self.modes.get(self.first)
+        {
+            // (The one half times the other is the octave alone, and
+            // nothing steady.)
+            heard += self.octave * m.heard * m.re * m.im;
         }
         self.swing = swing;
         // The tube and the bar's lowest mode, each pushed by the
@@ -2309,6 +2421,7 @@ crate::restore_fields!(Bar {
     modes,
     awake,
     first,
+    octave,
     tube,
     tie,
     steady,
@@ -2317,6 +2430,7 @@ crate::restore_fields!(Bar {
     stiff,
     contact,
     power,
+    swallows,
     next,
     cube,
     mass,
