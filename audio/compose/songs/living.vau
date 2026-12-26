@@ -408,8 +408,8 @@
 ; over; and what comes before the finale is another thing in every song.
 (op night-ways (from to nth-of at-last) here
   (if at-last '(some (w (leans 2 5 held) (upbeat 2 upper) (stop-short 1/2 lead upper held)) (w (swells 4 upper held)) (w (stop-short 2 lead)) (w (closing-in 4 kick low808) (stop-short 1/2 lead)) (w (calls 4 upper) (closing-in 2 hats)))
-  (if (is to 'leaving) '(some (w (lands 6 low808 kick clap) (hinge 4 upper held lead)) (w (hinge 8 low808)) (w (stays-on 1 hats clap) (hinge 6 upper held)) (w (hinge 6 held upper lead)))
-  (if (is to 'calm) '(some (w (lands 8 low808 kick clap)) (w (stays-on 3 hats clap)) (w (hinge 8 low808)) (w (hinge 6 upper lead) (stays-on 1 hats)) (w (lands 4 kick clap)))
+  (if (is to 'leaving) '(some (w (lands 6 low808 kick) (hinge 4 upper held lead)) (w (hinge 8 low808)) (w (stays-on 1 hats clap) (hinge 6 upper held)) (w (hinge 6 held upper lead)))
+  (if (is to 'calm) '(some (w (lands 8 low808 kick)) (w (stays-on 3 hats clap)) (w (hinge 8 low808)) (w (hinge 6 upper lead) (stays-on 1 hats)) (w (lands 4 kick)))
   (if (is to 'climb) '(some (w (hinge 4 lead upper)) (w (hinge 6 low808 held)) (w (stays-on 2 low808 kick)) (w (swells 4 hats) (hinge 4 lead upper)))
   (if (is from 'climb) '(some (w (upbeat 2 lead upper) (stop-short 1 lead upper)) (w (already 1 low808) (closing-in 2 hats)) (w (closing-in 4 hats) (stop-short 1/2)) (w (swells 2 low808) (stop-short 1/2)) (w (stop-short 1)))
   (if (is from 'drop) '(some (w (stop-short 2 lead upper hats)) (w (closing-in 2 hats kick)) (w (stop-short 1 lead upper)) (w (closing-in 4 hats)))
@@ -624,7 +624,7 @@
   (if (is to 'leaving) '(some (w (lands 8 break guitars twin bass) (hinge 4 upper held lead)) (w (winds-down 2 break) (lands 8 guitars twin bass)) (w (hinge 8 guitars twin) (lands 4 break bass)) (w (hinge 6 upper held lead)))
   (if (is to 'climb) '(some (w (hinge 4 upper)) (w (hinge 6 upper) (spins-back 1 break)) (w (stays-on 2 bass) (hinge 2 upper)) (w (hinge 6 held bass)))
   (if (is to 'air) '(some (w (lands 4 break) (hinge 4 lead)) (w (winds-down 4 break) (hinge 6 lead)) (w (stays-on 1 break) (hinge 4 lead)) (w (winds-down 2 break)) (w (stop-short 1 lead)))
-  (if (is from 'climb) '(some (w (upbeat 2 lead) (stop-short 1 lead)) (w (closing-in 4 break) (stop-short 1/2)) (w (spins-back 1 break) (upbeat 2 lead)) (w (already 1 bass) (stop-short 1/2 bass)) (w (stop-short 1)))
+  (if (is from 'climb) '(some (w (upbeat 2 lead) (stop-short 1 lead)) (w (closing-in 4 break) (stop-short 1/2)) (w (spins-back 1 break) (upbeat 2 lead)) (w (already 2 bass)) (w (stop-short 1)))
   (if (is from 'air) '(some (w (already 2 break bass)) (w (upbeat 2 lead) (already 1 break)) (w (closing-in 4 break guitars twin bass)) (w (swells 4 break)) (w (stop-short 1 upper)))
   (if (is from 'opening) '(some (w (already 1 break bass)) (w (already 2 break guitars twin bass)) (w (closing-in 4 break guitars twin)) (w (swells 4 guitars twin)) (w (stop-short 1 lead)))
     '(some (w (stop-short 1 lead)) (w (closing-in 2 break guitars twin)) (w (winds-down 1 break)) (w (spins-back 1 break)))))))))))
