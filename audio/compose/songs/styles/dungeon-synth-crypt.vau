@@ -36,6 +36,10 @@
   (item-by-item (vau (c k all) there (if (= k next-one) '(several "X-------") c)) m))
 (op cr-next (m k) here
   (if (< (count m) k) 0 (if (is (eval (nth m k) here) "--------") k (cr-next m (+ k 1)))))
+; And in the last vault, however few the verses were, it strikes in every bar but
+; the last of its four.
+(op ringing (m) here
+  (item-by-item (vau (c k all) there (if (< k (- all 1)) '(several "X-------") c)) (source m here)))
 ; ---- The chant ----
 ; A bar on three notes, one that goes over it, the first again, and its end.
 (op cr-verse () here
@@ -83,8 +87,6 @@
   ; vault; and who is not, and is in the last.
   (let round-of (pick '(l ,harp-line ,monks-line ,organ-line) '(l ,harp-line ,organ-line ,monks-line) '(l ,monks-line ,harp-line ,organ-line) '(l ,organ-line ,harp-line ,monks-line)))
   (let guest-of (vau (nth-one) there (nth round-of nth-one)))
-  (let vault-guest (pick harp-line monks-line harp-line))
-  (let last-guest (if (is (called vault-guest) 'harp) monks-line harp-line))
   ; ---- How long ----
   ; How many fours of bars there is time for, over the fewest.
   (let spare (- (floor (/ (* (between 165 190) bpm) 960)) 9))
@@ -102,6 +104,11 @@
   ; somebody comes into and where the chant turns while it lasts; 5: as the first,
   ; but the vault is soon, and two rooms are after it.
   (let order (if second-verse (between 1 5) (pick 1 3 4)))
+  ; (Out of a vault that is there at once its guest goes on into the first room; the
+  ; organ is in every vault.)
+  (let drawn-guest (pick harp-line monks-line harp-line))
+  (let vault-guest (if (* (= order 3) (- 1 (is (called (guest-of 1)) 'organ))) (guest-of 1) drawn-guest))
+  (let last-guest (if (is (called vault-guest) 'harp) monks-line harp-line))
   (let long-one (if (= order 4) 1 (if (= order 3) 0 long-room)))
   ; (6: nothing before the first room. Before a vault there is always something.
   ; Before a room it is never organ and bell with nobody singing: one alone, far off.)
@@ -192,7 +199,7 @@
       ; Home, everyone there, and against itself.
       (rewrite theme (back-to motif))
       (rewrite way (harmonised-in-triads theme ,turn) brought-home)
-      (rewrite toll counted)
+      (rewrite toll ringing)
       (rewrite shadow ,(nth voices-of voice))
       (rewrite vault the-finale (left-by at) (joined-by ,last-guest) (joined-by (enters 5 ,beside-it)))
       vault
