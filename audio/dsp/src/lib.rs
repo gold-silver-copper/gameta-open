@@ -81,7 +81,7 @@ pub use master::{Clip, Glue, Master, MasterSettings, master};
 pub use modal::Modal;
 pub use modulate::Vibrato;
 pub use noise::{Brown, Pink, White};
-pub use organ::{Kind as Pipe, Organ, Press, Rank, Registration, Stop};
+pub use organ::{Kind as Pipe, Loft, Organ, Press, Rank, Registration, Stop};
 pub use osc::{FmPair, Osc, Phase, Unison, Wave};
 pub use pan::equal_power;
 pub use part::{Changed, Control, Driven, Frame, Io, Key, Onset, Param, Part, Rate, Table};

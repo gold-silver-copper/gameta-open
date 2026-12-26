@@ -82,7 +82,7 @@ fn d1_a_constant_node_port_survives_a_rest() {
         press: dsp::Press::Note,
     };
     rest_keeps("organ stop", Pipes::new(), key, |s, n| {
-        s.bind(n, Pipes::STOP_1, Curve::constant(0.0))
+        s.bind(n, Pipes::EIGHT, Curve::constant(0.0))
     });
     rest_keeps("hammond 16'", Tonewheels::new(), Tone::at(60.0), |s, n| {
         s.bind(n, Tonewheels::BAR_16, Curve::constant(0.0))
@@ -630,8 +630,8 @@ fn b2_an_organ_reed_bends() {
     let hear = |bend: f32| {
         play(
             &solo(crate::instruments::node::PipePedal::new(), |s, n| {
-                s.bind(n, crate::instruments::node::PipePedal::STOP_1, Curve::constant(0.0));
-                s.bind(n, crate::instruments::node::PipePedal::STOP_2, Curve::constant(0.0));
+                s.bind(n, crate::instruments::node::PipePedal::SIXTEEN, Curve::constant(0.0));
+                s.bind(n, crate::instruments::node::PipePedal::EIGHT, Curve::constant(0.0));
                 let k = note(
                     1,
                     0,
