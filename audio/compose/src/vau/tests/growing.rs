@@ -1003,11 +1003,14 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     // own light is the span of the music actually given to the player.
     match (phrase, n.head()) {
         ("theme", Some("pulse"))
-            if player == "guitars"
+            if player.split('|').any(|w| w == "guitars")
                 && arg(1) == Some("wrist")
-                && n.list()
-                    .and_then(|l| l.get(2))
-                    .is_some_and(|m| m.to_string() == "(free theme)") =>
+                && n.list().and_then(|l| l.get(2)).is_some_and(|m| {
+                    matches!(
+                        m.to_string().as_str(),
+                        "(free theme)" | "(low (free theme))"
+                    )
+                }) =>
         {
             out.insert(
                 site,
@@ -1258,6 +1261,8 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
     let handoff = p.genre == "dungeon synth" && phrase == "theme" && player == "lead|second";
+    let picked = phrase == "theme" && player.split('|').any(|w| w == "guitars");
+    let depressive = picked && p.genre == "black metal" && p.page.contains("(style depressive)");
     let mut first_singer = None;
     let mut first_chords = Vec::new();
     let mut coda = None;
@@ -1309,7 +1314,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         }
         // The wrist strikes one note many times. A single changed stroke
         // inside a run makes two extra turns, not a different picking rate.
-        if phrase == "theme" && player == "guitars" {
+        if picked {
             notes.dedup();
         }
         // A subject can be handed to another desk. Move a whole entry,
@@ -1370,7 +1375,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             // A breath can silence the last note without shortening the
             // call. Before the first rewrite, let a plain repeat finish it.
             if opening.as_ref().is_none_or(|head| {
-                phrase == "theme" && notes.len() > head.len() && notes.starts_with(head)
+                // Depressive can open with half a statement on guitar,
+                // then give the whole unedited tune to a lower bow.
+                phrase == "theme"
+                    && notes.len() > head.len()
+                    && (notes.starts_with(head)
+                        || (depressive
+                            && who == "bow"
+                            && first_singer == Some("guitars")
+                            && notes.iter().zip(head).all(|(n, h)| n.1 == h.1 - 12)))
             }) {
                 first_chords = chords;
                 opening = Some(notes);
@@ -1388,14 +1401,16 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let seed_call = changes[k - 1].1 == seed || call.first_break;
         let completes =
             !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
-        let handed_on = handoff
-            && Some(who) != first_singer
+        let shift = notes[0].1 - home[0].1;
+        let octave = shift.abs() == 12
             && notes.len() == home.len()
-            && (notes[0].1 - home[0].1).abs() == 12
             && notes
                 .iter()
                 .zip(home.iter())
-                .all(|(n, h)| n.1 - h.1 == notes[0].1 - home[0].1);
+                .all(|(n, h)| n.1 - h.1 == shift);
+        let handed_on = octave
+            && ((handoff && Some(who) != first_singer)
+                || (depressive && who == "guitars" && shift == -12));
         if (notes == *home || completes || handed_on)
             && chords == first_chords
             && (phrase != "break" || seed_call)
@@ -1414,6 +1429,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 }
             }
         } else if back && !(phrase == "break" && who == "deck" && l.from < kit_until) {
+            // After home, a second voice can keep the octave doubling alone.
+            // An echo neither establishes home nor erases an earlier fault.
+            if octave
+                && seed_call
+                && phrase == "theme"
+                && matches!(p.genre, "black metal" | "dungeon synth")
+            {
+                continue;
+            }
             if concerto
                 && l.to >= song.music.len.0.to_f64() - 1e-6
                 && short_ritornello(
@@ -1857,6 +1881,57 @@ fn the_break_is_what_the_kit_and_deck_strike() {
         ")))) (section 4 full (drums (loop first-break)))\n        (section",
     );
     assert!(check(unheard).unwrap().contains("only 1"));
+}
+
+#[test]
+fn only_the_depressive_guitars_may_bring_the_whole_theme_down_an_octave() {
+    let page = r#"(use "rewriting")
+    (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase wrist "xxxxxxxxxxxxxxxx")
+    (phrase sung (pulse wrist (low (free theme))))
+    (phrase verse (section 4 full (bow (loop (free theme)))))
+    (song t (style depressive) (bpm 120) (key d minor) (players (bow cello) (guitars cello))
+        verse (rewrite theme turned-round) verse (rewrite theme (lifted 2)) verse
+        (rewrite theme as-written) (section 4 full (guitars (loop sung))))"#;
+    let check = |page: String| {
+        journey(
+            &piece_of("black metal", 0, page).unwrap(),
+            "theme",
+            "bow|upper|guitars",
+        )
+    };
+    assert_eq!(check(page.into()), None);
+    for style in ["atmospheric", "raw"] {
+        assert!(
+            check(page.replace("depressive", style))
+                .unwrap()
+                .contains("never comes home")
+        );
+    }
+    let echo = page
+        .replace("depressive", "atmospheric")
+        .replace("as-written) (section 4", "as-written) verse (section 2");
+    assert_eq!(check(echo.clone()), None);
+    let mut wrong = piece_of("black metal", 0, echo).unwrap();
+    if let Sound::Note(x) = &mut wrong.beats.last_mut().unwrap().what {
+        *x += 1.;
+    }
+    assert!(
+        journey(&wrong, "theme", "bow|upper|guitars")
+            .unwrap()
+            .contains("new theme")
+    );
+    let mut partial = piece_of("black metal", 0, page.into()).unwrap();
+    let mut first = None;
+    for beat in &mut partial.beats {
+        if beat.who == "guitars"
+            && let Sound::Note(x) = &mut beat.what
+            && *x == *first.get_or_insert(*x)
+        {
+            *x += 12.;
+        }
+    }
+    assert!(journey(&partial, "theme", "bow|upper|guitars").is_some());
 }
 
 #[test]
