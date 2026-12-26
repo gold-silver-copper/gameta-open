@@ -97,7 +97,9 @@
   (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (by-turn turn '(w (already 2 drums bass sub)) '(w (already 4 drums)))
   (if (is to 'peak)
     (if (is from 'peak) (by-turn turn '(w (stop-short 1/2 lead)) '(w (closing-in 2 drums guitars bass sub)))
-      (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)) '(w (swells 4 drums guitars bass sub))))
+      ; (Where the riff has gone on, softly, there is nobody to swell in.)
+      (if (is from 'near) (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)))
+      (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)) '(w (swells 4 drums guitars bass sub)))))
     (by-turn turn '(w (lands 4 drums guitars bass)) '(w (stays-on 2 drums guitars bass))))))))))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
