@@ -18,7 +18,7 @@ fn wub(phrases: &str, sections: &str) -> Result<Piece, String> {
 }
 
 fn mouth(p: &Piece) -> Mouth {
-    let found = (p.score.parts().iter()).find_map(|held| match &held.part {
+    let found = (p.score.parts().iter()).find_map(|(_, part)| match part {
         Part::Wobble(w) => w.mouth.clone(),
         _ => None,
     });
