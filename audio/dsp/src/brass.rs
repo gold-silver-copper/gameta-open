@@ -265,7 +265,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.65,
         eases: 0.0,
-        gain: 7.5e-4,
+        gain: 1.45e-3,
     };
     /// A horn in F (the French horn).
     pub const HORN: Patch = Patch {
@@ -293,7 +293,7 @@ impl Patch {
         hand: 0.25,
         turned: 0.35,
         eases: 2.5,
-        gain: 2.07e-3,
+        gain: 2.24e-3,
     };
     /// A tuba in B flat.
     pub const TUBA: Patch = Patch {
@@ -318,7 +318,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.8,
         eases: 0.0,
-        gain: 3.4e-3,
+        gain: 4.9e-3,
     };
 
     /// The lowest and the highest note it plays (MIDI): the second
