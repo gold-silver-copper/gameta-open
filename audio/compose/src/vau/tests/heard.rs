@@ -620,3 +620,15 @@ pub fn where_told(h: &Heard) -> String {
     };
     format!("{who:?} {} notes; {}", tune.len(), h.scenes.iter().map(say).collect::<Vec<_>>().join(" "))
 }
+
+pub fn lead_lines(h: &Heard, n: u64) -> Vec<String> {
+    (h.scenes.iter())
+        .map(|s| {
+            let l: Vec<String> = (h.beats.iter())
+                .filter(|b| b.who == "lead" && b.at >= s.from - 0.01 && b.at < s.from + 4.0 - 0.01)
+                .map(|b| format!("{:.2}{:?}", b.at - s.from, b.what))
+                .collect();
+            format!("LEAD {n} {:.0} {}{} {}", s.from + 1.0, s.role, s.bars, l.join(" "))
+        })
+        .collect()
+}
