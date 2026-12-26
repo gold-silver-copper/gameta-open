@@ -50,7 +50,8 @@
   (pick '(hits (h 8 1) (h 7 2) (h 5 4) (h 5 8)) '(hits (h 12 1) (h 11 2) (h 9 4) (h 5 8)) '(hits (h 6 1) (h 11 2) (h 9 4) (h 7 8)) '(hits (h 14 1) (h 7 2) (h 11 4) (h 5 8)))))
 ; ---- The hands ----
 (op war-hands (k) here
-  (nth '(ways (join "-x-x" "-x-x" "-x-x" "-x-x") (join "--x-" "--x-" "--x-" "--x-") (join "X---" "X---" "X---" "X---") (join "x-x-" "X---" "x-x-" "X--x") (join "----" "X---" "----" "X-x-")) k))
+  (nth '(ways (join "--x-" "--x-" "--x-" "--x-") (join "X---" "X---" "X---" "X---") (join "--x-" "X---" "--x-" "X--x") (join "----" "X---" "--x-" "X-x-")
+    (join "-x-x" "-x-x" "-x-x" "-x-x") (join "x-x-" "x-x-" "x-x-" "x-xx") (join "-x-x" "-x-x" "-x-x" "xx-x")) k))
 ; Another weapon.
 (op armed ('a 'b 'c 'd m) here '(join ,a ,b ,c ,d))
 (op war-hot (hot) here
@@ -76,7 +77,7 @@
   (let some (vau () there (if eights 8 (pick 4 8))))
   (let first (pick 0 1 2 3 4))
   (let how (vau (k) there (way-of (cut-ways) first k)))
-  (let which-hands (pick 1 2))
+  (let which-hands (pick 1 2 3 4))
   (let hit (vau (k) there '(rewrite front (back-to first-front) (blown-out ,@(nth hits k)))))
   ; Charge `k`: it goes in on the front as the last one left it, and is hit
   ; half way.
@@ -136,11 +137,11 @@
         '(s ,@(charge 1 8 0.8) ,@(charge 2 (long) 0.84) ,@(march 1) ,@(crater 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9))
         '(s ,@(charge 1 8 0.8) ,@(crater 1) ,@(charge 2 8 0.83) ,@(charge 3 16 0.87) ,@(crater 2) ,@(march 1) ,@(charge 4 (long) 0.9) (rewrite hollow (so ,(some) still 0.22)) hollow)
         '(s ,@(charge 1 (long) 0.8) ,@(charge 2 8 0.84) ,@(crater 1) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(charge 4 8 0.9) ,@(crater 2)))
-      ; The front whole again, the crawl where it began, the guns as fast as
-      ; they go; and over it what is left of the break.
-      (rewrite theme (back-to motif)) (rewrite front (back-to first-front)) (rewrite hands (armed ,@(war-hands (if (= which-hands 1) 3 4))))
-      (rewrite blast as-written (so 16 full 0.96) (given (drums (loop first-break)))) blast
-      (rewrite blast (so 16 full 0.99) (given (deck (only-cut break)) (horn (loop (low (free theme)))))) blast
+      ; The front whole again, the crawl where it began; half way the guns go twice
+      ; as fast; and then over it what is left of the break.
+      (rewrite theme (back-to motif)) (rewrite front (back-to first-front))
+      (rewrite blast as-written (so 16 full 0.96) (given (drums (loop first-break))) (doing (at 9 (rewrite hands (armed ,@(war-hands (pick 5 6 7))))))) blast
+      (rewrite blast as-written (so 16 full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) (horn (loop (low (free theme)))))) blast
       ,@(pick
         '(s (rewrite blast as-written (so 8 close ,(war-hot 0.4)) (given (drums (loop first-break))) (doing (at 3 (rewrite front (blown-out 9 8))) (at 5 (rewrite front (blown-out 3 14)))) all-leave) blast)
         '(s (rewrite hollow (so 8 close ,(war-hot 0.25)) all-leave) hollow)

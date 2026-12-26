@@ -110,7 +110,7 @@
     (rewrite wave as-written (so ,long full ,(gaze-hot 0.85)) (given ,line ,sky-too) (doing (rewrite break along) (at 2 (rewrite break (cut-half 2 ,(how 2))))))
     wave)))
   (let wave-three (vau (long) there '(s (rewrite theme (back-to motif) ,(pick '(moved-by 2) 'halves-traded '(moved-by -2))) ,refit ,(strings-now 4)
-    (rewrite wave as-written (so ,long full ,(gaze-hot 0.89)) (given ,line ,sky-too (held (loop way))) (doing (rewrite break further) (at 3 (rewrite break (cut-half 3 ,(how 3)))) (at 6 (rewrite deep (struck-like beat)))))
+    (rewrite wave as-written (so ,long full ,(gaze-hot 0.89)) (given ,line ,sky-too (held (loop way))) (doing (rewrite break further) (at 3 (rewrite break (cut-half 3 ,(how 3)))) (at 5 (rewrite break (let-in rush 5))) (at 6 (rewrite deep (struck-like beat)))))
     wave)))
   ; A clearing: one string, and what the line stands on.
   (let clearing (vau (k long) there '(s ,@(if (= k 1) '(s (rewrite theme bare)) '(s (rewrite theme (back-to motif) turned-under) ,refit)) ,(strings-now 1)
@@ -138,6 +138,8 @@
     (phrase beat ,(gaze-beat))
     (phrase first-break (spliced (dark ,(pick 0.2 0.3) (reel ,(pick 158 164 170) 0.25 (drums beat)))))
     (phrase break first-break)
+    ; The same with the feet and the hands all over the bar.
+    (phrase rush (dark 0.3 (reel ,bpm 0.3 (drums (rushing beat)))))
     ; The one scene of this song.
     (phrase wave (section 8 quiet 0.6 (over way) (drums (loop break)) (wall (loop (low (low (curtain strings wrist))))) (bass (loop deep))))
     (song ,(a-name)
@@ -164,10 +166,11 @@
         '(s ,@gather ,@(wave-one 8 3) ,@adrift ,@(wave-two 16) ,@(clearing 1 (some)) ,@(wave-three 16) ,@(clearing 2 (some)))
         '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 8) ,@(clearing 2 (some)) ,@(wave-three 16))
         '(s ,@(wave-one one 2) ,@(wave-two 8) ,@(clearing 1 (some)) ,@(wave-three two) ,@(clearing 2 (some))))
-      ; All of it open: five strings at either hand, the line home, the first
-      ; break whole over what has become of it.
+      ; All of it open: five strings at either hand and the line home; the first
+      ; break by turns with a rush of it, and then whole over what has become of it.
       (rewrite theme (back-to motif)) (rewrite way as-written) ,(strings-now 5)
-      (rewrite wave as-written (so 16 full 0.98) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,(gaze-reach other tonic-is '(free theme))))) (held (loop way))))
+      (rewrite wave as-written (so 8 full 0.95) (given (drums (by-turns first-break rush)) ,sky-too ,line)) wave
+      (rewrite wave as-written (so ,(pick 8 16 16) full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,(gaze-reach other tonic-is '(free theme))))) (held (loop way))))
       wave
       ,@(pick
         '(s ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)

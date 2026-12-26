@@ -21,20 +21,21 @@ fn strings(a: &Asked, s: &Scene) -> usize {
     at_once.values().map(BTreeSet::len).max().unwrap_or(0)
 }
 
-/// Each storm has more strings than the one before, the last has most of all,
-/// and in a clearing there is one.
+/// Each storm has more strings than the one before (but the last, which has all
+/// there were), and in a clearing there is one.
 fn opens(page: String) -> Vec<String> {
     let p = piece_of("breakcore", 0, page).unwrap();
     let a = asked(&p);
     let mut wrong = Vec::new();
     let mut most = 1;
-    for s in &a.scenes {
+    let end = a.scenes.iter().rposition(|s| s.role == "full");
+    for (k, s) in a.scenes.iter().enumerate() {
         let n = strings(&a, s);
         if s.role == "still" && n != 1 {
             wrong.push(format!("bar {}: {n} strings in a clearing", s.from + 1.0));
         }
         if s.role == "full" {
-            if n <= most {
+            if n < most || n == most && Some(k) != end {
                 wrong.push(format!("bar {}: {n} strings after {most}", s.from + 1.0));
             }
             most = most.max(n);
