@@ -58,7 +58,7 @@
 (op a-crack () here (pick '(then (hollow 1)) '(then (cut-short 1)) '(then (hollow 1) (shoved 2 1)) '(then (cut-short 1) (widened 2 1))))
 (op riff-strokes (m k) here (if (< (count m) k) 0 (+ (strokes-from (nth m k) 1) (riff-strokes m (+ k 1)))))
 (op a-worse () here (pick '(and-then (shoved 2 1)) '(and-then (hollow 1)) '(and-then (shoved 2 2)) '(and-then (widened 2 1))))
-(op the-worst () here (pick '(and-then (widened 1 2)) '(and-then (hollow 1)) '(and-then (widened 1 1))))
+(op the-worst () here (pick '(and-then (hollow 1)) '(and-then (cut-short 1))))
 ; (Every note with its length, so that an edit finds one.)
 (op spelt-out (m) here (item-by-item (vau (n k all) there (if (= 0 (count n)) '(,n 1) n)) m))
 (op themes () here
