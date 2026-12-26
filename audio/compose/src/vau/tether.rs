@@ -247,10 +247,10 @@ pub fn perform(
             What::Read(_)
             | What::Sweep { .. }
             | What::Sway { .. }
+            | What::Turn { .. }
             | What::Out(_)
             | What::Over(_)
-            | What::Grows
-            | What::Lingers => {}
+            | What::Joins(_) => {}
         }
     }
 

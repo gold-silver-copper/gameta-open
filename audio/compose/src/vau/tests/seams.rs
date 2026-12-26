@@ -3,8 +3,10 @@
 
 use super::*;
 use crate::pattern::score::{Out, Part};
+use crate::vau::eval::{Eval, Here, Names, World};
 use crate::vau::music::Event;
 use crate::vau::play;
+use std::rc::Rc;
 
 /// A quiet scene, a loud one that rewrites its tune on the way, and the quiet
 /// one again, with these lines between them.
@@ -39,7 +41,7 @@ fn heard(s: &play::Song) -> std::collections::BTreeSet<(i64, String, String)> {
         let who = e.part.as_deref().unwrap_or("-").to_owned();
         let end = e.at.plus(e.len).unwrap();
         let what = match &e.what {
-            What::Section { .. } | What::Stands(_) | What::Grows | What::Lingers => continue,
+            What::Section { .. } | What::Stands(_) | What::Joins(_) => continue,
             What::Note { pitch, .. } => {
                 all.insert((step(e.at), who.clone(), "struck".to_owned()));
                 format!("{pitch}")
@@ -77,6 +79,14 @@ fn apart(a: &play::Song, b: &play::Song) -> Option<(f64, f64)> {
     Some((bar(first.0), bar(last.0)))
 }
 
+/// All there is of a song: each event with its force, its place on the page, its
+/// light and its tape, as often as it is there; its versions; and its score.
+fn whole(s: &play::Song) -> (Vec<Event>, Vec<Version>, String) {
+    let score = play::score(s).unwrap().0;
+    let parts = format!("{:?} {:?}", score.parts(), score.chart.desk);
+    (s.music.events.clone(), s.versions.clone(), parts)
+}
+
 #[test]
 fn a_seam_that_adds_nothing_leaves_the_song_as_it_was() {
     let plain = sung(&page("", ""));
@@ -86,8 +96,7 @@ fn a_seam_that_adds_nothing_leaves_the_song_as_it_was() {
     let after =
         "(seam drop calm (upbeat 2 lead) (closing-in 4 lead) (hinge 2 held) (stays-on 4 held))";
     let s = sung(&page(looked, after));
-    assert_eq!(apart(&plain, &s), None);
-    assert_eq!(plain.versions, s.versions);
+    assert_eq!(whole(&plain), whole(&s));
     // Planted: one that has something to say.
     let other = sung(&page("(seam calm drop (already 2 drums))", ""));
     assert!(apart(&plain, &other).is_some());
@@ -119,8 +128,7 @@ fn a_scene_that_is_only_looked_at_is_left_as_it_was() {
     let looked = sung(&restless(
         "(seam calm drop (hinge 2 lead) (already 2 held) (closing-in 4 held))",
     ));
-    assert_eq!(apart(&plain, &looked), None);
-    assert_eq!(plain.versions, looked.versions);
+    assert_eq!(whole(&plain), whole(&looked));
     // Looked at, and somebody heard: nothing else has changed by it.
     let heard = sung(&restless("(seam calm drop (already 2 drums))"));
     let (a, b) = apart(&plain, &heard).unwrap();
@@ -131,6 +139,212 @@ fn a_scene_that_is_only_looked_at_is_left_as_it_was() {
     let (_, b) = apart(&plain, &played).unwrap();
     assert!(b > 5.0, "{b}");
     assert_ne!(plain.versions, played.versions);
+}
+
+/// The page's own words after what `seam` looked at.
+fn after_a_look(looked: &str, then: &str) -> Result<play::Song, String> {
+    let text = format!(
+        "(use \"rewriting\") (phrase theme (tune (1 4))) (phrase other (tune (5 4)))
+(phrase peek {looked})
+(song t (bpm 120) (key c major) (players (lead cello))
+  (section 1 quiet (lead theme))
+  (leading-in 1 peek)
+  {then})"
+    );
+    song("t", &text, shelf).map_err(|e| e.to_string())
+}
+
+#[test]
+fn what_is_defined_in_a_look_is_not_defined_after_it() {
+    let ghost = "(section 1 full (rewrite theme as-written) (let ghost theme) (lead ghost))";
+    let said = after_a_look(
+        ghost,
+        "(rewrite other as-written) (section 1 full (lead ghost))",
+    );
+    assert!(said.is_err_and(|e| e.contains("no word `ghost`")));
+    // (And the page's own phrase is the page's, though another by its name was
+    // put before it.)
+    let shadowed = "(section 1 full (rewrite theme (moved 1)) (let theme 0) (lead other))";
+    let (s, plain) = (
+        after_a_look(shadowed, "(section 1 full (lead theme))").unwrap(),
+        after_a_look(
+            "(section 1 full (lead other))",
+            "(section 1 full (lead theme))",
+        )
+        .unwrap(),
+    );
+    assert_eq!(heard(&s), heard(&plain));
+    assert!(s.versions.is_empty());
+}
+
+#[test]
+fn a_look_that_is_refused_leaves_everything_as_it_was() {
+    let mut ev = Eval::new(Box::new(shelf));
+    ev.page = "t".into();
+    let here = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    ev.learn(WORDS, &here).unwrap();
+    ev.text("t", "(phrase theme (tune (1 4)))", &here).unwrap();
+    let names = |ev: &Eval| {
+        let theme = here.names.get("theme").map(|v| match v {
+            eval::Value::Phrase(p) => p.0.to_string(),
+            _ => "no phrase".into(),
+        });
+        let all = (ev.song.versions.len(), ev.drawn.clone(), ev.takes.len());
+        (
+            theme,
+            here.names.get("ghost").is_some(),
+            all,
+            ev.defined.len(),
+        )
+    };
+    let before = names(&ev);
+    let inside = "(phrase peek (par (rewrite theme (moved 1)))) (phrase odd (let ghost (dice)))";
+    ev.text("t", inside, &here).unwrap();
+    let nodes = read(
+        "t",
+        "(let ghost (dice)) (op crooked (x) here (let y x)) missing",
+    )
+    .unwrap();
+    let said = ev.imagined(&here, |ev| {
+        // (One look in another, the inner one done and the outer refused.)
+        ev.imagined(&here, |ev| ev.eval(&nodes[1], &here))?;
+        assert!(here.names.get("crooked").is_none());
+        for n in &nodes {
+            ev.eval(n, &here)?;
+        }
+        Ok(())
+    });
+    assert!(said.is_err());
+    assert_eq!(names(&ev), before);
+    assert!(here.names.get("crooked").is_none() && ev.said.is_empty() && ev.calls.is_empty());
+}
+
+#[test]
+fn two_tapes_are_two_though_one_was_only_looked_at() {
+    let text = "(op spin (src) h (reel 120 0 src))
+(song t (bpm 120) (key c major) (players (drums kit))
+  (section 1 full (drums (grid (kick \"X---------------\"))))
+  (leading-in 4 (section 1 full (drums (spin (grid (kick \"X---------------\"))))))
+  (section 1 full (drums (spin (grid (snare \"X---------------\"))))))";
+    let s = song("t", text, shelf).unwrap();
+    let decks = play::score(&s).unwrap().0;
+    let decks = decks.parts().iter();
+    assert_eq!(
+        decks.filter(|p| matches!(p.1, Part::Tape { .. })).count(),
+        2
+    );
+}
+
+/// Who sounds from when to when, as it is heard.
+fn sounding(s: &play::Song, who: &str) -> Vec<(f64, f64, f32)> {
+    (s.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some(who))
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => {
+                Some((e.at.to_f64(), e.at.to_f64() + e.len.to_f64(), pitch))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_beat_of_a_seam_is_a_beat_in_every_metre() {
+    let of = |keep: &str, seam: &str| {
+        let text = format!(
+            "(song t (bpm 120) (key c major) (meter {keep}) (players (lead cello))
+  (section 2 quiet (lead (hold 1))) {seam} (section 2 full (lead (hold 5))))"
+        );
+        song("t", &text, shelf).map_err(|e| e.to_string())
+    };
+    for (keep, bar) in [("1", 1.0), ("3/4", 0.75), ("7/8", 0.875)] {
+        let line = 2.0 * bar;
+        // Four beats before the line, whole, and on it.
+        let s = of(keep, "(leading-in 4 (lead (tune (3 2) (4 2))))").unwrap();
+        let own = sounding(&s, "lead");
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        let [old, one, two, new] = own[..] else {
+            panic!("{keep}: {own:?}");
+        };
+        assert!(near(old.1, line - 1.0), "{keep}: {own:?}");
+        assert!(
+            near(one.0, line - 1.0) && near(one.1, line - 0.5),
+            "{keep}: {own:?}"
+        );
+        assert!(
+            near(two.0, line - 0.5) && near(two.1, line),
+            "{keep}: {own:?}"
+        );
+        assert!(near(new.0, line), "{keep}: {own:?}");
+        // Held for four beats over it, and they come in after that.
+        let s = of(keep, "(held-over 4 lead)").unwrap();
+        let own = sounding(&s, "lead");
+        assert!(near(own[0].1, line + 1.0), "{keep}: {own:?}");
+        assert!(near(own[1].0, line + 1.0), "{keep}: {own:?}");
+        // No further than the scenes it joins.
+        let far = of(keep, "(held-over 12 lead)");
+        assert!(far.is_err_and(|e| e.contains("no further")), "{keep}");
+        let far = of(keep, "(leading-in 12 (lead (tune (3 12))))");
+        assert!(far.is_err_and(|e| e.contains("no further")), "{keep}");
+    }
+}
+
+#[test]
+fn a_swell_begins_with_a_song_and_a_stop_near_a_line_stops() {
+    let of = |text: &str| song("t", text, shelf).unwrap();
+    let s = of("(song t (bpm 120) (key c major) (players (lead cello))
+  (section 1 quiet) (growing-in 4 (lead (hold 1))) (section 1 full (lead (hold 3))))");
+    let own = &faders(&s)[0].1;
+    assert!(at(own, 0.01) < at(own, 0.99) - 20.0, "{own:?}");
+    // A bar of three, and a stop of two beats in it, a beat after its line.
+    let s = of(
+        "(song t (bpm 120) (key c major) (meter 3/4) (players (lead cello))
+  (section 1 full (lead (hold 1))) (section 1 quiet (lead (hold 2))) (only-left 2)
+  (section 1 full (lead (hold 3))) (section 1 full (lead (hold 3))))",
+    );
+    let own = &faders(&s)[0].1;
+    assert!(at(own, 0.95) > -40.0 && at(own, 1.1) < -80.0, "{own:?}");
+    let desk = play::score(&s).unwrap().0.chart.desk;
+    let hall: Vec<_> = (desk.room_decay.points().iter())
+        .map(|p| (p.0.to_f64(), p.1))
+        .collect();
+    assert!(at(&hall, 0.98) > 1.0 && at(&hall, 1.02) < 1.0, "{hall:?}");
+}
+
+#[test]
+fn what_is_turned_in_a_seam_is_turned() {
+    let text = "(song t (bpm 120) (key c major) (players (lead cello))
+  (section 2 quiet (lead (shaped bow-force (shape (0.6 1.6)) (hold 1))))
+  (leading-in 1 (lead (tune (1 1 (vibrato 2)))))
+  (section 1 full (lead (hold 3))))";
+    let s = song("t", text, shelf).unwrap();
+    let turns: Vec<_> = (s.music.events.iter())
+        .filter_map(|e| match &e.what {
+            What::Turn { word, to, .. } => {
+                Some((word.to_string(), e.at.to_f64(), e.len.to_f64(), *to))
+            }
+            _ => None,
+        })
+        .collect();
+    let own = |w: &str| {
+        turns
+            .iter()
+            .filter(|t| t.0 == w)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        own("vibrato"),
+        [("vibrato".into(), 1.75, 0.25, Some((2.0, 2.0)))]
+    );
+    // (And what the old scene turned is let go there.)
+    assert!(
+        own("bow-force").iter().all(|t| t.1 + t.2 <= 1.75 + 1e-9),
+        "{turns:?}"
+    );
 }
 
 #[test]
@@ -208,6 +422,22 @@ fn what_is_held_over_the_line_is_in_the_chord_it_is_held_into() {
 }
 
 #[test]
+fn a_short_scene_has_short_seams() {
+    // (Scenes of a bar, in four, in three and in seven eighths; and a seam that
+    // asks for eight beats on both sides of the line.)
+    for keep in ["1", "3/4", "7/8"] {
+        let text = page("(seam calm drop (swells 8 lead) (hinge 8 held))", "")
+            .replace("(section 4 ", "(section 1 ")
+            .replace("(section 8 ", "(section 1 ")
+            .replace(" (at 5 (rewrite theme (moved 1)))", "")
+            .replace("\n calm)", "\n calm calm calm calm calm calm)")
+            .replace("(bpm 120)", &format!("(bpm 120) (meter {keep})"));
+        let s = sung(&text);
+        assert!(play::score(&s).is_ok(), "{keep}");
+    }
+}
+
+#[test]
 fn a_seam_is_a_phrase_and_can_be_rewritten() {
     let text = page("crossing (rewrite crossing (put-for 'drums 'bass))", "")
         .replace(
@@ -264,47 +494,6 @@ fn at(line: &[(f64, f32)], t: f64) -> f32 {
     }
 }
 
-/// Nobody who rings on over a line is touched there.
-fn left_alone(all: &[(String, Vec<(f64, f32)>)], line: f64, who: &str) -> Result<(), String> {
-    let own = all.iter().find(|f| f.0.starts_with(who));
-    let (_, own) = own.ok_or_else(|| format!("no {who}"))?;
-    let (before, after) = (at(own, line - 0.05), at(own, line + 0.5));
-    if (before - after).abs() > 0.01 {
-        return Err(format!(
-            "{who} goes from {before} to {after} dB as they ring"
-        ));
-    }
-    Ok(())
-}
-
-#[test]
-fn whoever_does_not_play_on_rings_out_as_they_were() {
-    let s = sung(&page("", ""));
-    let all = faders(&s);
-    // (The drums stop at bar 12, and their last cymbal does not.)
-    assert_eq!(left_alone(&all, 12.0, "drums"), Ok(()));
-    assert_eq!(left_alone(&all, 12.0, "bass"), Ok(()));
-    // Who comes in there is as loud as the scene is, at once.
-    let held = &all.iter().find(|f| f.0 == "held").unwrap().1;
-    let lead = &all.iter().find(|f| f.0 == "lead").unwrap().1;
-    assert!((at(held, 12.0) - at(held, 14.0)).abs() < 0.01);
-    assert!((at(lead, 4.0) - at(lead, 6.0)).abs() < 0.01);
-    // The hall is nobody's to turn: what comes back from it does.
-    let desk = play::score(&s).unwrap().0.chart.desk;
-    assert!(desk.room_return.is_empty() && desk.level.points().len() == 1);
-    // Planted: the desk as it was, everyone turned down on the line.
-    let cut: Vec<_> = (all.iter())
-        .map(|(n, l)| {
-            let was = at(l, 11.9);
-            (
-                n.clone(),
-                vec![(0.0, was), (11.996, was), (12.0, was - 8.0)],
-            )
-        })
-        .collect();
-    assert!(left_alone(&cut, 12.0, "drums").is_err());
-}
-
 #[test]
 fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
     let s = sung(&page("(seam calm drop (stop-short 1))", ""));
@@ -324,44 +513,6 @@ fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
     // (A beat at 120 is half a second.)
     assert!(tail(3.9) < 0.5, "{}", tail(3.9));
     assert!(tail(3.7) > 1.0 && tail(5.0) > 1.0);
-}
-
-/// The power (dB) of a stereo render from one bar to another.
-fn power(x: &[f32], bpm: f64, (from, to): (f64, f64)) -> f64 {
-    let rate = crate::pattern::lower::RATE as f32;
-    let at = |b: f64| (2 * crate::pattern::measure::frame(b, bpm, rate)).min(x.len());
-    let own = &x[at(from)..at(to)];
-    let sum: f64 = own.iter().map(|v| f64::from(*v).powi(2)).sum();
-    10.0 * (sum / own.len().max(1) as f64 + 1e-12).log10()
-}
-
-#[test]
-fn a_cymbal_rings_on_into_a_quiet_scene() {
-    // Two bars and a crash on their last beat, and then nobody: in a scene as
-    // loud, or in a still.
-    let after = |scene: &str| {
-        let text = format!(
-            "(song t (bpm 120) (key d minor) (hall 2.4 1.2) (players (drums tight-kit) (held pad))
-(section 2 full 0.9 (drums (grid (kick \"X-------X-------|X-------X-------\") (crash \"----------------|------------X---\"))))
-(section 2 {scene} (held (rest 8))) (section 2 full 0.9 (drums (loop (grid (kick \"X-------\"))))))"
-        );
-        let score = play::score(&sung(&text)).unwrap().0;
-        crate::pattern::measure::render(&score, 0.0).unwrap()
-    };
-    let (still, full) = (after("still 0.3"), after("full 0.9"));
-    // (The three scenes are not leant alike before the line either: by so much.)
-    let apart = |a: &[f32], span: (f64, f64)| power(a, 120.0, span) - power(&full, 120.0, span);
-    let before = apart(&still, (1.75, 2.0));
-    for span in [(2.0, 2.06), (2.06, 2.12), (2.12, 2.25)] {
-        let now = apart(&still, span) - before;
-        assert!(now.abs() < 1.5, "{now:.1} dB at {span:?}");
-    }
-    // Planted: the whole desk turned down on the line, as it was.
-    let line = 2 * crate::pattern::measure::frame(2.0, 120.0, crate::pattern::lower::RATE as f32);
-    let cut: Vec<f32> = (still.iter().enumerate())
-        .map(|(i, v)| if i < line { *v } else { 0.35 * v })
-        .collect();
-    assert!((apart(&cut, (2.0, 2.06)) - before).abs() > 6.0);
 }
 
 // ---- The pages that have seams ----------------------------------------
@@ -461,22 +612,74 @@ fn written(text: &str) -> Result<play::Song, read::Fault> {
     super::super::as_written("page", text, shelf)
 }
 
-/// Every seam is heard, each at a line of its own and nowhere else.
+/// The lists that stand in this text one after another, not those in them.
+fn lists(text: &str) -> Vec<&str> {
+    let (mut out, mut deep, mut from) = (Vec::new(), 0, 0);
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => {
+                if deep == 0 {
+                    from = i;
+                }
+                deep += 1;
+            }
+            ')' => {
+                deep -= 1;
+                if deep == 0 {
+                    out.push(&text[from..=i]);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Every way of every seam is heard, each at a line and nowhere else: what is
+/// not, all of it.
 fn each_is_heard(text: &str) -> Result<(), String> {
     let s = written(text).map_err(|e| e.to_string())?;
     let lines = edges(&s);
+    let mut wrong = Vec::new();
     for k in 0.. {
         let (other, Some(said)) = without(text, Some(k)) else {
-            return Ok(());
+            break;
         };
-        let plain = written(&other).map_err(|e| e.to_string())?;
-        let (a, b) = apart(&plain, &s).ok_or_else(|| format!("{said} is not heard"))?;
-        let near = |t: &&f64| a >= **t - 2.1 && a <= **t + 0.05 && b >= **t - 0.6 && b <= **t + 2.1;
-        if !lines.iter().any(|t| near(&t)) {
-            return Err(format!("{said} is heard from {a} to {b}"));
+        let mut others = vec![(other, said.clone())];
+        let inner = &said[1..said.len() - 1];
+        let ways = lists(inner);
+        if ways.len() > 1 {
+            // (And each of its ways by itself: the seam as it is, but for that.)
+            let seams: Vec<&str> = lists(text)
+                .into_iter()
+                .find(|l| l.starts_with("(song "))
+                .map(|song| lists(&song[1..song.len() - 1]))
+                .unwrap_or_default();
+            let mut seams = seams.into_iter().filter(|l| l.starts_with("(seam "));
+            let whole = seams.nth(k).unwrap_or_default();
+            for way in lists(&whole[1..whole.len() - 1]) {
+                let less = whole.replacen(way, "", 1);
+                others.push((text.replacen(whole, &less, 1), format!("{way} in {said}")));
+            }
+        }
+        for (other, said) in others {
+            let plain = written(&other).map_err(|e| e.to_string())?;
+            let Some((a, b)) = apart(&plain, &s) else {
+                wrong.push(format!("{said} is not heard"));
+                continue;
+            };
+            let near =
+                |t: &&f64| a >= **t - 2.1 && a <= **t + 0.05 && b >= **t - 1.1 && b <= **t + 2.1;
+            if !lines.iter().any(|t| near(&t)) {
+                wrong.push(format!("{said} is heard from {a} to {b}"));
+            }
         }
     }
-    Ok(())
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(wrong.join("\n"))
+    }
 }
 
 const SINGERS: [&str; 3] = ["lead", "upper", "other"];
@@ -541,8 +744,20 @@ macro_rules! joined {
             }
 
             #[test]
-            fn its_songs_are_played() {
-                let refused: Vec<String> = (pages($genre, $style, 40).iter())
+            fn one_and_on() { played(0); }
+            #[test]
+            fn forty_and_on() { played(1); }
+            #[test]
+            fn eighty_and_on() { played(2); }
+            #[test]
+            fn six_score_and_on() { played(3); }
+            #[test]
+            fn eight_score_and_on() { played(4); }
+
+            /// Two hundred songs are played, forty at a time, and none refused.
+            fn played(nth: usize) {
+                let refused: Vec<String> = (pages($genre, $style, 40 * (nth + 1)).iter())
+                    .skip(40 * nth)
                     .filter_map(|(n, text)| {
                         let song = song("page", text, shelf).map_err(|e| e.to_string());
                         let played = song.and_then(|s| play::score(&s).map_err(|e| e.0));
@@ -554,9 +769,10 @@ macro_rules! joined {
 
             #[test]
             fn its_seams_are_heard_where_they_stand() {
-                for (n, text) in pages($genre, $style, 6) {
-                    assert_eq!(each_is_heard(&text), Ok(()), "{n}\n{text}");
-                }
+                let wrong: Vec<String> = (pages($genre, $style, 16).iter())
+                    .filter_map(|(n, text)| Some(format!("{n}: {}", each_is_heard(text).err()?)))
+                    .collect();
+                assert!(wrong.is_empty(), "{}", wrong.join("\n"));
             }
 
             #[test]

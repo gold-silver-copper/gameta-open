@@ -99,9 +99,9 @@ fn sounds(e: &Event) -> bool {
         What::Hush
         | What::Out(_)
         | What::Over(_)
-        | What::Grows
-        | What::Lingers
+        | What::Joins(_)
         | What::Sway { .. }
+        | What::Turn { .. }
         | What::Section { .. }
         | What::Stands(_) => false,
     }

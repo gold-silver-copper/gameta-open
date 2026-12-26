@@ -45,20 +45,38 @@ pub enum What {
     /// How a bass's mouth moves while this lasts: open and shut once in every
     /// `period` bars, so deep (0..1); held open that far, if in none.
     Sway { period: Q, depth: f32 },
+    /// What its player turns while this lasts: from where to where (none: as
+    /// the player has it); said by a note, or as a gesture.
+    Turn {
+        word: Rc<str>,
+        to: Option<(f32, f32)>,
+        note: bool,
+    },
     /// Everyone stops.
     Hush,
     /// These of the players silent, the others going on.
     Out(Rc<[Rc<str>]>),
     /// Between two sections: what these struck last is held on.
     Over(Rc<[Rc<str>]>),
-    /// Its player comes out of nothing, louder and louder.
-    Grows,
-    /// Its player is still in the section before.
-    Lingers,
+    /// While this lasts its player joins two sections.
+    Joins(Joint),
     /// A section of the song, `heat` its energy.
     Section { role: Rc<str>, heat: f32 },
     /// The chord a section stands on from here (its own time is not used).
     Stands(super::ground::Chord),
+}
+
+/// How a player joins two sections.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joint {
+    /// There before the line already.
+    Early,
+    /// The same, out of nothing, louder and louder.
+    Grown,
+    /// Still in the section before.
+    Late,
+    /// Holding what they struck there, and it dies away.
+    Held,
 }
 
 /// What is on a reel: told from another by its own text.
@@ -72,11 +90,21 @@ pub struct Taken {
 
 /// (A reel is itself, and no note on it need be looked at to say so: every
 /// head on a tape says which reel it is on, and a tape is compared whole with
-/// what it was before each edit, copies of copies and all.)
+/// what it was before each edit, copies of copies and all. Two of one name may
+/// be two all the same, if one was only imagined; and one is the same wherever
+/// on the page it was written.)
 impl PartialEq for Taken {
     fn eq(&self, other: &Self) -> bool {
+        let alike = |a: &Event, b: &Event| {
+            (a.at, a.len, a.pull) == (b.at, b.len, b.pull) && a.part == b.part && a.what == b.what
+        };
+        let (a, b) = (&self.music, &other.music);
         std::ptr::eq(self, other)
-            || (self.name == other.name && self.reel == other.reel && self.music == other.music)
+            || (self.name == other.name
+                && self.reel == other.reel
+                && a.len == b.len
+                && a.events.len() == b.events.len()
+                && a.events.iter().zip(&b.events).all(|(a, b)| alike(a, b)))
     }
 }
 
@@ -110,6 +138,20 @@ impl Event {
             What::Read(r) => {
                 let r = r.window(self.len, a.minus(self.at)?, b.minus(self.at)?)?;
                 What::Read(Box::new(r))
+            }
+            // (Of a way from here to there the part that is left.)
+            What::Turn {
+                word,
+                to: Some((x, y)),
+                note,
+            } if x != y => {
+                let long = self.len.to_f64().max(1e-9);
+                let on = |t: Q| x + (y - x) * ((t.to_f64() - self.at.to_f64()) / long) as f32;
+                What::Turn {
+                    word: word.clone(),
+                    to: Some((on(a), on(b))),
+                    note: *note,
+                }
             }
             what => what.clone(),
         };
@@ -213,7 +255,7 @@ impl Music {
     /// The time of every event `to` says, starts and ends both; what starts
     /// where there is no time left is gone. A tape runs as fast as its time
     /// goes: where that changes (`turns`, in order) it is two.
-    fn retimed(&self, turns: &[Q], to: impl Fn(Q) -> R<(Q, bool)>) -> R<Music> {
+    pub(super) fn retimed(&self, turns: &[Q], to: impl Fn(Q) -> R<(Q, bool)>) -> R<Music> {
         let mut out = Music::rest(to(self.len.0)?.0);
         let mut events = Vec::with_capacity(self.events.len());
         for e in &self.events {
@@ -233,7 +275,10 @@ impl Music {
         for e in &events {
             let ((at, there), end) = (to(e.at)?, to(e.at.plus(e.len)?)?.0);
             // (A chord come where there is no time left is the next bar's.)
-            let marks = matches!(e.what, What::Section { .. } | What::Stands(_));
+            let marks = matches!(
+                e.what,
+                What::Section { .. } | What::Stands(_) | What::Over(_)
+            );
             if (there && end > at) || marks {
                 let len = end.minus(at)?;
                 let what = match &e.what {

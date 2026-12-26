@@ -6,7 +6,7 @@
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::score::{
     Bpm, BusDecl, Chain, Chart, Dubbed, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play,
-    Score, Stretch, Strip, Take, Voice, Voiced,
+    Score, Stretch, Strip, Take, Turned, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::lowend::Cure;
@@ -129,6 +129,45 @@ fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
         out.to(t, (at(depth, t, 1.0) + at(open, t, 0.0)).min(1.0))?;
     }
     Ok(out)
+}
+
+/// What a player turns, on the node it is turned on: what moves is driven by
+/// its line; what is read where a note is struck goes to each note ([`struck`]).
+pub(crate) fn turn<K: Kind>(
+    s: &mut SongBuilder,
+    node: NodeRef<K>,
+    turned: &[Turned],
+) -> Result<(), Refused> {
+    for t in turned {
+        let mut line = Vec::new();
+        for (at, v) in t.line.points() {
+            line.push((beat(*at)?, *v));
+        }
+        if !s.turn(node, t.word, line) {
+            return refuse(format!("`{}` cannot be turned on this", t.word));
+        }
+    }
+    Ok(())
+}
+
+/// A note with what is turned as it is struck. (Read a hair into it: a hand
+/// early on the beat has turned it already.)
+fn struck<K: Kind>(
+    mut note: Note<K>,
+    at: Q,
+    len: Q,
+    turned: &[Turned],
+) -> Result<Note<K>, Refused> {
+    if turned.is_empty() {
+        return Ok(note);
+    }
+    let into = at.plus(len.over(Q::bars(2))?.min(Q::ratio::<1, 48>()))?;
+    for t in turned {
+        if let Some(x) = t.at(into) {
+            note = note.turn(t.word, x);
+        }
+    }
+    Ok(note)
 }
 
 /// A gate's thresholds held from each time, a tick's edge between (a later
@@ -722,11 +761,13 @@ fn lower_parts(
         if door_silence.is_some_and(|parts| parts.contains(&i)) {
             continue;
         }
+        let turned = score.turned(i);
         match p {
             Part::Kit(k) => {
                 let Some(Some(node)) = kits.get(i).copied() else {
                     return refuse("a kit with no node");
                 };
+                turn(&mut s, node, &turned)?;
                 let g = &k.groups;
                 let track = |x: synth::instruments::storm::Group| {
                     use synth::instruments::storm::Group as KG;
@@ -778,16 +819,18 @@ fn lower_parts(
                         stroke = stroke.roll(r);
                     }
                     let note = Note::new(beat(n.at)?, beat(n.len)?, stroke);
+                    let note = struck(note, n.at, n.len, &turned)?;
                     s.note(node, note.velocity(n.v.vel.get()));
                 }
             }
             Part::Guitars(g) => {
-                let sound = guitars(&mut s, (g.guitar, g.takes, 1.0), &g.notes)?;
+                let sound = guitars(&mut s, (g.guitar, g.takes, 1.0), &g.notes, &turned)?;
                 let sound = level(&mut s, sound, door_silence.is_some(), tap, i);
                 out(&mut s, &desk, sound, &g.out, &built, score, &kits)?;
             }
             Part::Wobble(w) => {
                 let node = s.add(Wobble::new(w.preset));
+                turn(&mut s, node, &turned)?;
                 for n in &w.notes {
                     let len = beat(n.len)?;
                     let mut note = Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32))
@@ -798,6 +841,7 @@ fn lower_parts(
                     if n.v.gain != 0.0 {
                         note = note.curve(Wobble::GAIN, Curve::constant(n.v.gain));
                     }
+                    note = struck(note, n.at, n.len, &turned)?;
                     s.note(node, note);
                 }
                 if let Some(m) = &w.mouth {
@@ -836,7 +880,7 @@ fn lower_parts(
                 out(&mut s, &desk, sound, &w.out, &built, score, &kits)?;
             }
             Part::Voiced { voice, out: o } => {
-                let sound = play_voice(&mut s, voice.as_ref(), tapes)?;
+                let sound = play_voice(&mut s, voice.as_ref(), tapes, &turned)?;
                 let sound = level(&mut s, sound, door_silence.is_some(), tap, i);
                 let sound = match &meeting {
                     Some(m) if m.kick == i || m.sub == i => {
@@ -867,6 +911,7 @@ fn lower_parts(
             Part::Pads(p) => {
                 let (node, chorus) = pad::ensembled(&mut s, played_pad(p.setting));
                 s.voices(node, VOICES);
+                turn(&mut s, node, &turned)?;
                 let keys: Vec<(Q, u32)> = (p.notes.iter())
                     .map(|n| (n.at, n.v.pitch.get() as u32))
                     .collect();
@@ -877,6 +922,7 @@ fn lower_parts(
                     };
                     let mut note =
                         Note::new(beat(n.at)?, beat(n.len)?, hit).velocity(n.v.vel.get());
+                    note = struck(note, n.at, n.len, &turned)?;
                     if let Some(id) = ids.as_ref().and_then(|ids| ids.get(k)) {
                         note = note.id(*id);
                     }
@@ -1010,13 +1056,18 @@ pub(crate) fn dubbed(
     copy(s, d, &taken)
 }
 
-fn play_voice(s: &mut SongBuilder, voice: &dyn Voice, tapes: &Tapes) -> Result<Pair, Refused> {
+fn play_voice(
+    s: &mut SongBuilder,
+    voice: &dyn Voice,
+    tapes: &Tapes,
+    turned: &[Turned],
+) -> Result<Pair, Refused> {
     if let Some(dub) = voice.any().downcast_ref::<Dubbed>()
         && let Some(taken) = tapes.find(&dub.tape.take)
     {
         return copy(s, dub, taken);
     }
-    voice.sound(s)
+    voice.sound_turned(s, turned)
 }
 
 fn copy(s: &mut SongBuilder, d: &Dubbed, taken: &Captured) -> Result<Pair, Refused> {
@@ -1098,17 +1149,25 @@ fn names(scope: Option<u32>, keys: &[(Q, u32)]) -> Option<Vec<NoteId>> {
 
 /// A voiced part's node and notes in a song; its sound, every output pair
 /// of the node summed (a mono node's one output on both sides).
-pub(crate) fn voiced<K: Kind + Clone>(s: &mut SongBuilder, v: &Voiced<K>) -> Result<Pair, Refused>
+pub(crate) fn voiced<K: Kind + Clone>(
+    s: &mut SongBuilder,
+    v: &Voiced<K>,
+    turned: &[Turned],
+) -> Result<Pair, Refused>
 where
     K::Hit: Clone,
 {
-    voiced_node(s, v).map(|(_, pair)| pair)
+    voiced_node(s, v, turned).map(|(_, pair)| pair)
 }
 
 /// A gabber cut within a few milliseconds of each note's end (its `CUT` at
 /// 1): a barrage a row of kicks, not a buzz (s5/instruments.md 0b2fdd1e0).
-pub(crate) fn cut_kick(s: &mut SongBuilder, v: &Voiced<Gabber>) -> Result<Pair, Refused> {
-    let (node, pair) = voiced_node(s, v)?;
+pub(crate) fn cut_kick(
+    s: &mut SongBuilder,
+    v: &Voiced<Gabber>,
+    turned: &[Turned],
+) -> Result<Pair, Refused> {
+    let (node, pair) = voiced_node(s, v, turned)?;
     s.bind(node, Gabber::CUT, Curve::constant(1.0));
     Ok(pair)
 }
@@ -1117,6 +1176,7 @@ pub(crate) fn cut_kick(s: &mut SongBuilder, v: &Voiced<Gabber>) -> Result<Pair, 
 fn voiced_node<K: Kind + Clone>(
     s: &mut SongBuilder,
     v: &Voiced<K>,
+    turned: &[Turned],
 ) -> Result<(NodeRef<K>, Pair), Refused>
 where
     K::Hit: Clone,
@@ -1124,6 +1184,7 @@ where
     let outs = v.recipe.shape().audio_out;
     let node = s.add(v.recipe.clone());
     s.voices(node, VOICES);
+    turn(s, node, turned)?;
     for (port, level) in &v.levels {
         s.bind(node, *port, Curve::constant(*level));
     }
@@ -1138,6 +1199,7 @@ where
             };
             note = note.curve(port, glide(g, len)?);
         }
+        note = struck(note, n.at, n.len, turned)?;
         if let Some(id) = ids.as_ref().and_then(|ids| ids.get(k)) {
             note = note.id(*id);
         }
@@ -1264,7 +1326,7 @@ fn staged(t: &Take, tapes: &Tapes) -> Result<(Song, Pair), Refused> {
     let mut s = SongBuilder::new(map(t.bpm)?);
     let sum = s.add(Utility::new());
     for p in &t.players {
-        let sound = play_voice(&mut s, p.as_ref(), tapes)?;
+        let sound = play_voice(&mut s, p.as_ref(), tapes, &[])?;
         s.wire(sound, sum.pair());
     }
     let out = chain(&mut s, sum.pair(), &t.chain);
@@ -1590,6 +1652,7 @@ pub(crate) fn guitars(
     s: &mut SongBuilder,
     (guitar, takes, spread): (Guitar, u8, f32),
     notes: &[Placed<Fretted>],
+    turned: &[Turned],
 ) -> Result<Pair, Refused> {
     if takes == 0 {
         return refuse("a guitar part with no take");
@@ -1600,6 +1663,9 @@ pub(crate) fn guitars(
             guitar::rigged(s, guitar.seed(seed))
         })
         .collect();
+    for (node, _) in &rigs {
+        turn(s, *node, turned)?;
+    }
     for n in notes {
         let len = beat(n.len)?;
         for (node, _) in &rigs {
@@ -1608,6 +1674,7 @@ pub(crate) fn guitars(
             if let Some(gl) = n.v.glide {
                 note = note.curve(Guitar::PITCH, glide(gl, len)?);
             }
+            note = struck(note, n.at, n.len, turned)?;
             s.note(*node, note);
         }
     }

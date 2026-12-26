@@ -6,9 +6,9 @@
 //!   (The words here only say where music goes. What it is, a page's seams
 //! write themselves, from the two scenes they join: `songs/seams.vau`.)
 
-use super::eval::{Eval, Here, R, Value, changed, refused, version_of};
+use super::eval::{Eval, Here, R, Value, changed, disowned, refused, version_of};
 use super::ground::Chord;
-use super::music::{Event, Music, Pull, What};
+use super::music::{Event, Joint, Music, Pull, What};
 use super::prims::{bars, before_the_end};
 use super::read::Node;
 use crate::pattern::time::{Q, Refused};
@@ -21,12 +21,24 @@ const HAIR: Q = Q::ratio::<1, 64>();
 fn sounds(e: &Event) -> bool {
     matches!(
         e.what,
-        What::Note { .. }
-            | What::Hit { .. }
-            | What::Read(_)
-            | What::Sweep { .. }
-            | What::Sway { .. }
+        What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. }
     )
+}
+
+/// What a player's hands do besides, while something sounds.
+fn turns(e: &Event) -> bool {
+    matches!(e.what, What::Sway { .. } | What::Turn { .. })
+}
+
+/// `len` heard after a line, in bars written in four: of each bar the song's
+/// metre keeps only so much.
+fn after_the_line(ev: &Eval, len: Q) -> Result<Q, Refused> {
+    let keep = ev.song.meter;
+    if keep <= Q::ZERO || keep >= Q::BAR {
+        return Ok(len);
+    }
+    let whole = Q::bars(len.over(keep)?.floor());
+    whole.plus(len.minus(keep.scale(whole)?)?)
 }
 
 /// Something of the seam's own that is no sound, over these bars.
@@ -46,14 +58,11 @@ fn mark(call: &Node, part: Option<Rc<str>>, at: Q, len: Q, what: What) -> Event 
 /// Lines played as they will be, and nothing left of it: what a scene rewrites
 /// on its way it has not rewritten yet.
 fn glanced(ev: &mut Eval, call: &Node, lines: &[Node], here: &Here) -> R<Music> {
-    let mut m = ev.imagined(here, |ev, here| ev.together(lines, here))?;
+    let mut m = ev.imagined(here, |ev| ev.together(lines, here))?;
     ev.forget_what_is_not(call, &mut m);
     // (What a phrase has become is in force from the line on: what is heard of
     // it before is the seam's, and is lit there.)
-    m.told.retain(|t| version_of(&t.site).is_none());
-    for e in m.events.iter_mut().filter(|e| version_of(&e.by).is_some()) {
-        (e.by, e.light) = (call.at.clone(), None);
-    }
+    disowned(call, &mut m, &|at| version_of(at).is_some());
     Ok(m)
 }
 
@@ -81,24 +90,32 @@ pub(super) fn leading_in(
     let (len, lines) = beats(ev, call, x, here)?;
     let m = glanced(ev, call, lines, &changed(here, |w| w.bars = len))?;
     let of = |ev: &Eval| -> Result<Music, Refused> {
-        let back = before_the_end(ev, len)?;
-        let (mut piece, from) = if m.len.0 > len {
-            let from = m.len.0.minus(back)?;
-            (m.through(from, from.plus(len)?)?, Q::ZERO.minus(back)?)
+        let (mut piece, back) = if m.len.0 > len {
+            // (A scene is in the song's bars already.)
+            let back = before_the_end(ev, len)?;
+            (m.through(m.len.0.minus(back)?, m.len.0)?, back)
         } else {
-            let late = len.minus(m.len.0)?;
-            (m.clone(), Q::ZERO.minus(back)?.plus(late)?)
+            // (And these are beats, each to be heard: they go into its bars.)
+            let back = before_the_end(ev, m.len.0)?;
+            let mut lines = Vec::new();
+            let mut line = m.len.0;
+            while ev.song.meter < Q::BAR && line > ev.song.meter {
+                line = line.minus(ev.song.meter)?;
+                lines.push(line);
+            }
+            lines.reverse();
+            let to = |t: Q| Ok((back.minus(before_the_end(ev, m.len.0.minus(t)?)?)?, true));
+            (m.retimed(&lines, to)?, back)
         };
-        piece.events.retain(sounds);
+        let from = Q::ZERO.minus(back)?;
+        piece.events.retain(|e| sounds(e) || turns(e));
         let mut out = Music::default();
         out.over(&piece, from)?;
         out.len = Default::default();
-        if grows {
-            for (who, _) in given(&out.events)? {
-                let part = Some(who);
-                out.events
-                    .push(mark(call, part, Q::ZERO.minus(back)?, back, What::Grows));
-            }
+        let how = if grows { Joint::Grown } else { Joint::Early };
+        for (who, _) in given(&out.events)? {
+            out.events
+                .push(mark(call, Some(who), from, back, What::Joins(how)));
         }
         Ok(out)
     };
@@ -110,13 +127,14 @@ pub(super) fn leading_in(
 /// as loud as the one that ends.
 pub(super) fn overhanging(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let (len, lines) = beats(ev, call, x, here)?;
+    let len = after_the_line(ev, len).map_err(|e| refused(call, e))?;
     let m = glanced(ev, call, lines, &changed(here, |w| w.bars = len))?;
     let of = || -> Result<Music, Refused> {
         let mut out = m.slice(Q::ZERO, len)?;
-        out.events.retain(sounds);
+        out.events.retain(|e| sounds(e) || turns(e));
         for (who, (_, to)) in given(&out.events)? {
             out.events
-                .push(mark(call, Some(who), Q::ZERO, to, What::Lingers));
+                .push(mark(call, Some(who), Q::ZERO, to, What::Joins(Joint::Late)));
         }
         out.len = Default::default();
         Ok(out)
@@ -146,6 +164,7 @@ pub(super) fn held_over(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> 
     if who.is_empty() {
         return call.fault("(held-over beats player...)");
     }
+    let len = after_the_line(ev, len).map_err(|e| refused(call, e))?;
     let mut out = Music::default();
     let over = What::Over(who.into());
     out.events.push(mark(call, None, Q::ZERO, len, over));
@@ -200,9 +219,11 @@ pub(super) fn only_for(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R
 pub(super) fn one_blow(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let m = ev.together(x, here)?;
     let mut out = Music::rest(here.world.bars);
-    for e in m.events.iter().filter(|e| sounds(e) && e.at <= HAIR) {
+    for e in m.events.iter().filter(|e| e.at <= HAIR) {
         let len = match e.what {
-            What::Note { .. } => here.world.bars.minus(e.at).map_err(|x| refused(call, x))?,
+            What::Note { .. } | What::Turn { note: true, .. } => {
+                here.world.bars.minus(e.at).map_err(|x| refused(call, x))?
+            }
             _ => e.len,
         };
         out.events.push(Event { len, ..e.clone() });
@@ -226,15 +247,16 @@ fn given(events: &[Event]) -> Result<Spans, Refused> {
     Ok(out)
 }
 
-/// What `who` plays from `from` to `to` gone; what they hold as that is over
-/// they come in on.
+/// What `who` plays from `from` to `to` gone, and what their hands do; what they
+/// hold as that is over they come in on.
 fn cut(events: &mut Vec<Event>, who: &str, from: Q, to: Q) -> Result<(), Refused> {
     let mut kept = Vec::with_capacity(events.len());
     for mut e in events.drain(..) {
         let end = e.at.plus(e.len)?;
-        if e.part.as_deref() != Some(who) || !sounds(&e) || end <= from || e.at >= to {
+        let theirs = e.part.as_deref() == Some(who) && (sounds(&e) || turns(&e));
+        if !theirs || end <= from || e.at >= to {
             kept.push(e);
-        } else if matches!(e.what, What::Read(_)) {
+        } else if turns(&e) || matches!(e.what, What::Read(_)) {
             kept.extend(e.within(e.at, from)?);
             kept.extend(e.within(to, end)?);
         } else if e.at < from {
@@ -250,18 +272,20 @@ fn cut(events: &mut Vec<Event>, who: &str, from: Q, to: Q) -> Result<(), Refused
 
 /// The seam laid over the end of the song so far, and `scene` as it begins
 /// after that.
-pub(super) fn joined(
-    song: &mut Music,
-    seam: &Music,
-    scene: &Music,
-    keep: Q,
-) -> Result<Music, Refused> {
+pub(super) fn joined(song: &mut Music, seam: &Music, scene: &Music) -> Result<Music, Refused> {
     let line = song.len.0;
     let mut scene = scene.clone();
-    let first = scene.events.iter().find_map(|e| match e.what {
-        What::Stands(c) if e.at == Q::ZERO => Some(c),
-        _ => None,
-    });
+    let mut last = song.events.iter().rev();
+    let last = last.find(|e| matches!(e.what, What::Section { .. }));
+    let before = Q::ZERO.minus(last.map_or(line, |e| e.len))?;
+    for e in &seam.events {
+        if e.at < before || e.at.plus(e.len)? > scene.len.0 {
+            return Err(Refused(format!(
+                "{}: a seam reaches no further than the two scenes it joins",
+                e.by
+            )));
+        }
+    }
     for (who, (from, to)) in given(&seam.events)? {
         if from < Q::ZERO {
             cut(&mut song.events, &who, line.plus(from)?, line)?;
@@ -271,24 +295,16 @@ pub(super) fn joined(
         }
     }
     for e in &seam.events {
-        match &e.what {
-            What::Out(who) => {
-                let from = line.plus(e.at)?;
-                for w in who.iter() {
-                    cut(&mut song.events, w, from, from.plus(e.len)?)?;
-                }
+        let from = line.plus(e.at)?;
+        if let What::Out(who) = &e.what {
+            for w in who.iter() {
+                cut(&mut song.events, w, from, from.plus(e.len)?)?;
             }
-            What::Over(who) => {
-                for w in who.iter() {
-                    if hold(&mut song.events, w, (line, e.len), first, keep)? {
-                        cut(&mut scene.events, w, Q::ZERO, e.len)?;
-                    }
-                }
-            }
-            _ => song.events.push(Event {
-                at: line.plus(e.at)?,
+        } else {
+            song.events.push(Event {
+                at: from,
                 ..e.clone()
-            }),
+            });
         }
     }
     // (A seam lasts no time, and is told for as long as it is heard.)
@@ -311,39 +327,96 @@ pub(super) fn joined(
     Ok(scene)
 }
 
-/// What `who` struck last, if that was in the last bar, held over the line for
-/// `len`. Whether there was anything. (Of each bar `keep` of it is heard.)
+/// What is held over a line, held: last of all, when every note is what will be
+/// heard.
+pub(super) fn held(music: &mut Music) -> Result<(), Refused> {
+    let over: Vec<Event> = (music.events.iter())
+        .filter(|e| matches!(e.what, What::Over(_)))
+        .cloned()
+        .collect();
+    music.events.retain(|e| !matches!(e.what, What::Over(_)));
+    for o in &over {
+        let What::Over(who) = &o.what else {
+            continue;
+        };
+        let on = (music.events.iter())
+            .filter_map(|e| match e.what {
+                What::Stands(c) if e.at <= o.at => Some((e.at, c)),
+                _ => None,
+            })
+            .max_by_key(|c| c.0);
+        for w in who.iter() {
+            if hold(music, w, (o.at, o.len), on.map(|c| c.1))? {
+                music.events.push(Event {
+                    part: Some(w.clone()),
+                    what: What::Joins(Joint::Held),
+                    ..o.clone()
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What `who` struck last before bar `line` (a 64th apart is together), as places
+/// in `music`, low to high: of those the ones in the chord `on`, or the highest
+/// if none is.
+pub(super) fn staying(music: &Music, who: &str, line: Q, on: Option<Chord>) -> Vec<usize> {
+    let mut all: Vec<(Q, f32, usize)> = (music.events.iter().enumerate())
+        .filter_map(|(i, e)| match e.what {
+            What::Note { pitch, .. } if e.part.as_deref() == Some(who) && e.at < line => {
+                Some((e.at, pitch, i))
+            }
+            _ => None,
+        })
+        .collect();
+    let Some(last) = all.iter().map(|n| n.0).max() else {
+        return Vec::new();
+    };
+    all.retain(|n| last.minus(n.0).is_ok_and(|d| d <= HAIR));
+    all.sort_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some(on) = on {
+        if all.iter().any(|n| on.has(n.1)) {
+            all.retain(|n| on.has(n.1));
+        } else {
+            all = all.split_off(all.len().saturating_sub(1));
+        }
+    }
+    all.into_iter().map(|n| n.2).collect()
+}
+
+/// What `who` struck last before the line, if it still sounds in the last bar,
+/// held over it for `len`; and whatever they play there comes after that.
+/// Whether anything was.
 fn hold(
-    events: &mut [Event],
+    music: &mut Music,
     who: &str,
     (line, len): (Q, Q),
     on: Option<Chord>,
-    keep: Q,
 ) -> Result<bool, Refused> {
-    let heard = |t: Q| t.minus(Q::bars(t.floor())).is_ok_and(|t| t < keep);
-    let note = |e: &Event| match e.what {
-        What::Note { pitch, .. } if e.part.as_deref() == Some(who) && heard(e.at) => Some(pitch),
-        _ => None,
-    };
-    let last = (events.iter())
-        .filter(|e| note(e).is_some() && e.at < line)
-        .map(|e| e.at)
-        .max();
-    let Some(last) = last.filter(|t| line.minus(*t).is_ok_and(|d| d <= Q::BAR)) else {
+    let ago = |e: &Event| e.at.plus(e.len).and_then(|t| line.minus(t));
+    let sounds_on = (staying(music, who, line, on).iter())
+        .filter_map(|i| music.events.get(*i))
+        .any(|e| ago(e).is_ok_and(|d| d < Q::BAR));
+    if !sounds_on {
         return Ok(false);
-    };
-    let with = |e: &Event| e.at <= last && last.minus(e.at).is_ok_and(|d| d <= HAIR);
-    let struck: Vec<f32> = (events.iter())
-        .filter(|e| with(e))
-        .filter_map(&note)
-        .collect();
-    let top = struck.iter().copied().fold(f32::MIN, f32::max);
-    let fits = |p: f32| on.is_none_or(|c| c.has(p));
-    let any = struck.iter().any(|p| fits(*p));
-    for e in events.iter_mut().filter(|e| with(e)) {
-        let stays = note(e).is_some_and(|p| if any { fits(p) } else { p == top });
-        if stays {
-            e.len = line.plus(len)?.minus(e.at)?;
+    }
+    let to = line.plus(len)?;
+    cut(&mut music.events, who, line, to)?;
+    for i in staying(music, who, line, on) {
+        let Some(at) = music.events.get_mut(i).map(|e| {
+            e.len = to.minus(e.at)?;
+            Ok::<Q, Refused>(e.at)
+        }) else {
+            continue;
+        };
+        // (And what its own hand does goes on as long.)
+        let at = at?;
+        for e in &mut music.events {
+            let own = e.at == at && e.part.as_deref() == Some(who);
+            if own && matches!(e.what, What::Turn { note: true, .. }) {
+                e.len = to.minus(at)?;
+            }
         }
     }
     Ok(true)

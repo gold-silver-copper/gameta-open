@@ -2,7 +2,7 @@
 //! plays.
 
 use super::eval::{Eval, Here, R, Value, changed, refused};
-use super::music::{Air, Event, Music, Taken, What};
+use super::music::{Air, Event, Joint, Music, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Form, Node};
 use super::tape::{self, How};
@@ -52,10 +52,18 @@ pub struct Player {
     /// Sidechain ducking by the song's kicks: depth (0..0.7488, <= 12 dB) and
     /// recovery time (seconds, clamped before the next beat).
     pub pump: Option<(f32, f32)>,
+    /// What it turns on its instrument for the whole song (see `turned`).
+    pub turned: Vec<(&'static str, f32)>,
     pub at: At,
 }
 
 impl Player {
+    /// Where it has what is turned on its instrument, if nothing else is said.
+    pub fn own(&self, knob: &synth::song::PortSpec) -> f32 {
+        let said = self.turned.iter().rev().find(|t| t.0 == knob.word);
+        said.map_or(knob.default, |t| t.1)
+    }
+
     /// Whether it is somebody at a kit, and not a machine.
     pub fn sits_at_a_kit(&self) -> bool {
         match self.instrument {
@@ -352,9 +360,7 @@ fn line(
     }
     ev.scene = Some(said);
     let m = match ev.seam.take() {
-        Some(seam) => Rc::new(
-            super::seam::joined(music, &seam, &m, ev.song.meter).map_err(|e| refused(l, e))?,
-        ),
+        Some(seam) => Rc::new(super::seam::joined(music, &seam, &m).map_err(|e| refused(l, e))?),
         None => m,
     };
     music.then(&m).map_err(|e| refused(l, e))
@@ -443,7 +449,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((name, lines)) = x.split_first() else {
         return call.fault("(song name ...)");
     };
-    if ev.undone.is_some() {
+    if ev.imagining {
         return call.fault("a song is played, and never only imagined");
     }
     ev.song.name = name.to_string().into();
@@ -574,6 +580,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if slows && !taped && end > Q::bars(4) && !ev.as_written {
         music = music.slowed().map_err(|e| refused(call, e))?;
     }
+    super::seam::held(&mut music).map_err(|e| refused(call, e))?;
     for p in ev.song.players.iter().filter(|_| !ev.as_written) {
         if let Some(air) = p.air() {
             super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm)
@@ -646,6 +653,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         cut: None,
         tape: None,
         pump: None,
+        turned: Vec::new(),
         at: p.at.clone(),
     };
     for s in settings {
@@ -704,11 +712,15 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("pump", [amount, release]) => {
                 out.pump = Some((amount.clamp(0.0, 0.7488), release.clamp(0.01, 2.0)));
             }
-            _ => {
-                return s.fault(format!(
-                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage"
-                ));
-            }
+            _ => match super::turned::setting(instrument, called, s, &v)? {
+                Some(turned) => out.turned.push(turned),
+                None => {
+                    return s.fault(format!(
+                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage; and on its instrument {}",
+                        super::turned::there_are(instrument)
+                    ));
+                }
+            },
         }
     }
     Ok(out)
@@ -716,7 +728,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 
 /// An instrument by its catalogue name, spaces written `-`, and the chair
 /// it sits in.
-fn instrument(word: &str) -> Option<(Instrument, Kind)> {
+pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
     use node::{band, blown, bowed, gabber, guitar, kit, pad, struck, sung};
     if word == "tape-deck" {
@@ -1006,8 +1018,7 @@ pub(super) fn scored(
         }
         own.sort_by_key(|e| e.at);
         let marks: Vec<Event>;
-        (marks, own) =
-            (own.into_iter()).partition(|e| matches!(e.what, What::Grows | What::Lingers));
+        (marks, own) = (own.into_iter()).partition(|e| matches!(e.what, What::Joins(_)));
         if own.is_empty() {
             said.push(format!("{}: {} never plays", p.at, p.name));
             continue;
@@ -1020,6 +1031,16 @@ pub(super) fn scored(
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
+            let turns = |e: &&Event| matches!(e.what, What::Turn { .. });
+            if let Some(at) = live.iter().find(turns).map(|e| &e.by).or_else(|| {
+                let set = !p.turned.is_empty() && live.is_empty();
+                set.then_some(&p.at)
+            }) {
+                return Err(Refused(format!(
+                    "{at}: {} plays from tape, and what is on it cannot be turned",
+                    p.name
+                )));
+            }
             let ride = Ride::of(song, &plan, &short, &leans, &tape, &marks)?;
             for (part, mut t) in taped(song, p, name, &tape, &plan, &mut moves)? {
                 ride.over(&mut t)?;
@@ -1035,13 +1056,20 @@ pub(super) fn scored(
             } else {
                 lasting(&format!("{name} live"))
             };
+            let turned = super::turned::lines(p, &live)?;
             let ride = Ride::of(song, &plan, &short, &leans, &live, &marks)?;
             for (part, mut t) in played(song, p, name, &live, &plan, &mut said)? {
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
                 }
+                // (A player's sweeps are wind, whatever is played.)
+                let wind = matches!(&t, Part::Voiced { voice, .. }
+                    if voice.any().is::<Voiced<node::Riser>>());
                 score.push::<Part>(part, t)?;
+                if !wind || matches!(p.instrument, Instrument::Noise) {
+                    score.turn(&turned);
+                }
             }
         }
     }
@@ -1354,8 +1382,17 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
     let bar_sec = 240.0 / f64::from(song.bpm.max(1));
     let mut power = vec![0.0f64; plan.sections.len()];
 
+    // (Who only joins it to the next is no measure of how loud a section is.)
+    let joins: Vec<(&Event, Q)> = (song.music.events.iter())
+        .filter(|e| matches!(e.what, What::Joins(_)))
+        .filter_map(|e| Some((e, e.at.plus(e.len).ok()?)))
+        .collect();
+    let joining = |e: &Event| {
+        let own = |j: &(&Event, Q)| j.0.part == e.part && j.0.at <= e.at && e.at < j.1;
+        joins.iter().any(own)
+    };
     for e in &song.music.events {
-        if hushed.iter().any(|h| h.holds(e.at)) {
+        if hushed.iter().any(|h| h.holds(e.at)) || joining(e) {
             continue;
         }
         let (Some(&(pl, said)), Some(at)) = (
@@ -1470,19 +1507,38 @@ fn bars_of(secs: f64, bpm: u32) -> Result<Q, Refused> {
 /// Seconds in which hands stop everything for a breath: quick, and no cut.
 const CHOKE: f64 = 0.08;
 
+/// How far what is held over a line has died away by its end (dB).
+const DIES: f32 = 12.0;
+
 /// How far under itself whoever grows begins (dB).
 const FAINT: f32 = -30.0;
 
-/// Knots put down one after another, one that is not after the last left out.
+/// Knots put down in order: what is put down later takes over from where it
+/// begins.
 #[derive(Default)]
-struct Knots(Curve);
+struct Knots(Vec<(Q, f32)>);
 
 impl Knots {
-    fn to(&mut self, t: Q, v: f32) -> Result<(), Refused> {
-        if self.0.points().last().is_none_or(|p| p.0 < t) {
-            self.0.to(t, v)?;
+    fn to(&mut self, t: Q, v: f32) {
+        while self.0.last().is_some_and(|p| p.0 >= t) {
+            self.0.pop();
         }
-        Ok(())
+        self.0.push((t, v));
+    }
+
+    /// On to there, if nothing has gone further yet.
+    fn on(&mut self, t: Q, v: f32) {
+        if self.0.last().is_none_or(|p| p.0 < t) {
+            self.0.push((t, v));
+        }
+    }
+
+    fn line(self) -> Result<Curve, Refused> {
+        let mut out = Curve::new();
+        for (t, v) in self.0 {
+            out.to(t, v)?;
+        }
+        Ok(out)
     }
 }
 
@@ -1510,14 +1566,16 @@ impl Ride {
     ) -> Result<Ride, Refused> {
         let s = &plan.sections;
         let mut lingers = Vec::new();
-        for m in marks.iter().filter(|m| m.what == What::Lingers) {
+        for m in marks.iter().filter(|m| m.what == What::Joins(Joint::Late)) {
             lingers.push(Span::new(m.at, m.at.plus(m.len)?)?);
         }
         // Where they first play in each section they play in.
         let mut enters: BTreeMap<usize, Q> = BTreeMap::new();
         for e in events {
-            // (Who lingers is as loud as they were in the section before.)
-            if lingers.iter().any(|l| l.holds(e.at)) {
+            // (Who lingers is as loud as they were in the section before; and
+            // what is only turned is not played yet.)
+            let turned = matches!(e.what, What::Turn { .. } | What::Sway { .. });
+            if turned || lingers.iter().any(|l| l.holds(e.at)) {
                 continue;
             }
             if let Some(k) = s.iter().rposition(|s| s.span.from() <= e.at) {
@@ -1558,54 +1616,60 @@ impl Ride {
         let ridden = |of: &dyn Fn(&Lean) -> (f32, f32)| -> Result<Curve, Refused> {
             let mut out = Knots::default();
             let first = enters.keys().next().copied().unwrap_or_default();
-            out.to(Q::ZERO, on(first, Q::ZERO, of))?;
+            out.to(Q::ZERO, on(first, Q::ZERO, of));
             for (j, k, from, to) in &turns {
                 let (Some(was), Some(is)) = (s.get(*j), s.get(*k)) else {
                     continue;
                 };
-                if was.span.from() < *from {
-                    out.to(was.span.from(), on(*j, was.span.from(), of))?;
+                for t in [was.span.from(), was.span.to()] {
+                    if t < *from {
+                        out.on(t, on(*j, t, of));
+                    }
                 }
-                if was.span.to() < *from {
-                    out.to(was.span.to(), on(*j, was.span.to(), of))?;
-                }
-                out.to(*from, on(*j, *from, of))?;
-                out.to(*to, on(*k, *to, of))?;
-                if *to < is.span.from() {
-                    out.to(is.span.from(), on(*k, is.span.from(), of))?;
-                }
+                out.to(*from, on(*j, *from, of));
+                out.to(*to, on(*k, *to, of));
+                out.on(is.span.from(), on(*k, is.span.from(), of));
             }
             if let Some(k) = enters.keys().next_back().copied()
                 && let Some(last) = s.get(k)
             {
-                out.to(last.span.to(), on(k, last.span.to(), of))?;
+                // (Who plays in one section only has gone over to none.)
+                out.on(last.span.from(), on(k, last.span.from(), of));
+                out.on(last.span.to(), on(k, last.span.to(), of));
             }
-            Ok(out.0)
+            out.line()
         };
-        let mut stopped = Knots::default();
+        let mut level = ridden(&level)?;
+        // (Each of these is a hand of its own on the same fader.)
         for h in hushes {
             let len = h.to().minus(h.from())?;
             let quick = bars_of(CHOKE, song.bpm)?.min(len.over(Q::bars(2))?);
-            stopped.to(h.from(), 0.0)?;
-            stopped.to(h.from().plus(quick)?, -90.0)?;
-            stopped.to(h.to().minus(EDGE.min(quick))?, -90.0)?;
-            stopped.to(h.to(), 0.0)?;
+            let mut stopped = Knots::default();
+            stopped.to(h.from(), 0.0);
+            stopped.to(h.from().plus(quick)?, -90.0);
+            stopped.to(h.to().minus(EDGE.min(quick))?, -90.0);
+            stopped.to(h.to(), 0.0);
+            level = both(&level, &stopped.line()?, |a, b| a + b)?;
         }
-        let mut played = ridden(&level)?;
-        for m in marks.iter().filter(|m| m.what == What::Grows) {
-            let mut out_of_nothing = Knots::default();
-            out_of_nothing.to(Q::ZERO, 0.0)?;
-            out_of_nothing.to(m.at.minus(EDGE.min(m.at))?, 0.0)?;
-            out_of_nothing.to(m.at, FAINT)?;
-            out_of_nothing.to(m.at.plus(m.len)?, 0.0)?;
-            played = together(&played, &out_of_nothing.0)?.map_or_else(Curve::new, |c| *c);
+        for m in marks.iter().filter(|m| m.what == What::Joins(Joint::Grown)) {
+            let mut grown = Knots::default();
+            if m.at > Q::ZERO {
+                grown.to(m.at.minus(EDGE.min(m.at))?, 0.0);
+            }
+            grown.to(m.at, FAINT);
+            grown.to(m.at.plus(m.len)?, 0.0);
+            level = both(&level, &grown.line()?, |a, b| a + b)?;
+        }
+        for m in marks.iter().filter(|m| m.what == What::Joins(Joint::Held)) {
+            let end = m.at.plus(m.len)?;
+            let mut dies = Knots::default();
+            dies.to(m.at, 0.0);
+            dies.to(end, -DIES);
+            dies.to(end.plus(EDGE)?, 0.0);
+            level = both(&level, &dies.line()?, |a, b| a + b)?;
         }
         Ok(Ride {
-            level: if hushes.is_empty() {
-                played
-            } else {
-                together(&played, &stopped.0)?.map_or_else(Curve::new, |c| *c)
-            },
+            level,
             room: ridden(&|l| (l.room, l.room))?,
             echo: ridden(&|l| (l.echo, l.echo))?,
         })
@@ -1636,8 +1700,7 @@ impl Ride {
             (Bus::Echo, &self.echo, strip.track.echo),
         ] {
             if let Some((_, ride)) = strip.rides.iter_mut().find(|r| r.0 == bus) {
-                let both = together(lean, ride)?.map_or_else(Curve::new, |c| *c);
-                *ride = on(&both, 0.0)?;
+                *ride = on(&both(lean, ride, |a, b| a + b)?, 0.0)?;
             } else if let Some(held) = held {
                 strip.rides.push((bus, on(lean, held)?));
             }
@@ -1656,33 +1719,27 @@ fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<
         (song.hall.0 * by).clamp(0.3, 8.0)
     };
     let mut out = Knots::default();
-    out.to(Q::ZERO, tail(0))?;
+    out.to(Q::ZERO, tail(0));
+    for (k, s) in plan.sections.iter().enumerate().skip(1) {
+        out.to(s.span.from(), tail(k.saturating_sub(1)));
+        out.to(s.span.from().plus(Q::ratio::<1, 2>())?, tail(k));
+    }
+    let mut out = out.line()?;
     let falls = |h: &&Span| {
         let hard = |s: &&PlannedSection| s.role == Role::Hard;
         (plan.sections.iter().filter(hard)).any(|s| s.span.from() == h.to())
     };
-    let mut stops = hushes.iter().filter(falls).peekable();
-    let mut now = tail(0);
-    let mut stop = |out: &mut Knots, until: Option<Q>, now: f32| -> Result<(), Refused> {
-        while let Some(h) = stops.next_if(|h| until.is_none_or(|t| h.from() < t)) {
-            let secs = (h.to().to_f64() - h.from().to_f64()) * 240.0 / f64::from(song.bpm.max(1));
-            let short = (0.9 * secs as f32).clamp(0.3, 8.0).min(now);
-            out.to(h.from(), now)?;
-            out.to(h.from().plus(EDGE)?, short)?;
-            out.to(h.to(), short)?;
-            out.to(h.to().plus(Q::ratio::<1, 8>())?, now)?;
-        }
-        Ok(())
-    };
-    for (k, s) in plan.sections.iter().enumerate().skip(1) {
-        stop(&mut out, Some(s.span.from()), now)?;
-        out.to(s.span.from(), now)?;
-        now = tail(k);
-        out.to(s.span.from().plus(Q::ratio::<1, 2>())?, now)?;
+    for h in hushes.iter().filter(falls) {
+        let secs = (h.to().to_f64() - h.from().to_f64()) * 240.0 / f64::from(song.bpm.max(1));
+        let short = (0.9 * secs as f32).clamp(0.3, 8.0);
+        let mut most = Knots::default();
+        most.to(h.from(), 8.0);
+        most.to(h.from().plus(EDGE)?, short);
+        most.to(h.to(), short);
+        most.to(h.to().plus(Q::ratio::<1, 8>())?, 8.0);
+        out = both(&out, &most.line()?, f32::min)?;
     }
-    stop(&mut out, None, now)?;
-    out.to(plan.end, now)?;
-    Ok(out.0)
+    Ok(out)
 }
 
 /// The hall, the master, and how long the hall rings: what each player gives
@@ -1710,13 +1767,13 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
     }
     d.level.to(Q::ZERO, -HEADROOM)?;
     // (An echo has no end of its own to be told: over a stop it is let go.)
-    let mut echoes = Knots::default();
     for h in hushes {
-        echoes.to(h.from(), 0.0)?;
-        echoes.to(h.to(), -30.0)?;
-        echoes.to(h.to().plus(Q::ratio::<1, 2>())?, 0.0)?;
+        let mut echoes = Knots::default();
+        echoes.to(h.from(), 0.0);
+        echoes.to(h.to(), -30.0);
+        echoes.to(h.to().plus(Q::ratio::<1, 2>())?, 0.0);
+        d.echo_return = both(&d.echo_return, &echoes.line()?, f32::min)?;
     }
-    d.echo_return = echoes.0;
     d.room_decay = ringing(song, plan, hushes, leans)?;
     Ok(d)
 }
@@ -1940,16 +1997,24 @@ fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<
 
 /// Two simultaneous fader moves, in dB.
 fn together(ride: &Curve, was: &Curve) -> Result<Option<Box<Curve>>, Refused> {
-    let mut at: Vec<Q> = (ride.points().iter().chain(was.points()))
+    Ok(Some(Box::new(both(ride, was, |a, b| a + b)?)))
+}
+
+/// Two lines at once, `how` one and the other come to (nothing said is 0).
+fn both(one: &Curve, other: &Curve, how: impl Fn(f32, f32) -> f32) -> Result<Curve, Refused> {
+    let mut at: Vec<Q> = (one.points().iter().chain(other.points()))
         .map(|p| p.0)
         .collect();
     at.sort();
     at.dedup();
-    let mut both = Curve::new();
+    let mut out = Curve::new();
     for t in at {
-        both.to(t, sample_curve(ride, t, 0.0) + sample_curve(was, t, 0.0))?;
+        out.to(
+            t,
+            how(sample_curve(one, t, 0.0), sample_curve(other, t, 0.0)),
+        )?;
     }
-    Ok(Some(Box::new(both)))
+    Ok(out)
 }
 
 /// Every sounding kick stroke in the song (live kits, taped kits, and gabber
@@ -2307,6 +2372,7 @@ fn played(
                     vel: Vel::new(f64::from(*vel))?,
                 },
             }),
+            What::Turn { .. } => {}
             What::Sway { period, depth } => sways.push(Sway {
                 at: e.at,
                 end: e.at.plus(e.len)?,
@@ -2317,8 +2383,7 @@ fn played(
             | What::Hush
             | What::Out(_)
             | What::Over(_)
-            | What::Grows
-            | What::Lingers
+            | What::Joins(_)
             | What::Section { .. }
             | What::Stands(_) => {}
         }
@@ -3125,7 +3190,7 @@ fn reels(events: &[Event]) -> Vec<(Rc<Taken>, Vec<Event>)> {
     let mut decks: Vec<(Rc<Taken>, Vec<Event>)> = Vec::new();
     for e in events {
         if let What::Read(r) = &e.what {
-            match decks.iter_mut().find(|d| d.0.name == r.reel.name) {
+            match decks.iter_mut().find(|d| d.0 == r.reel) {
                 Some(deck) => deck.1.push(e.clone()),
                 None => decks.push((r.reel.clone(), vec![e.clone()])),
             }

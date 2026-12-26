@@ -2076,4 +2076,8 @@ converted! {
     brostep: ("dubstep", "brostep", "riff", "wub"),
     deep: ("dubstep", "deep", "riff", "sub"),
     colorbass: ("dubstep", "colorbass", "way", "held"),
+    void: ("thall", "void", "riff", "guitars"),
+    doom: ("thall", "doom", "riff", "guitars"),
+    deathcore: ("thall", "deathcore", "riff", "guitars"),
+    melodeath: ("thall", "melodeath", "riff", "guitars"),
 }
