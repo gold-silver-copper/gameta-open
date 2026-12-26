@@ -253,6 +253,9 @@ pub struct Patch {
     /// How slowly the pick lets the string go, against a guitar's plectrum
     /// ([`KsString::plectrum`]); 0: at once.
     pub slip: f32,
+    /// What the strings wear off their top, in dB a second at 1 kHz
+    /// ([`KsString::wear`]): round-wound steel some 8.
+    pub wear: f32,
     /// Seconds an open note rings.
     pub ring: f32,
     /// Notes held shorter than this many seconds are palm-muted: picked as
@@ -331,6 +334,7 @@ impl Patch {
         stiff: 1e-4,
         place: 0.065,
         slip: 1.0,
+        wear: 0.0,
         ring: 3.0,
         palm: 0.2,
         mute: 400.0,
@@ -497,6 +501,7 @@ impl Patch {
             hand: held(self.hand, 1.0),
             contact: held(self.contact, LONGEST_CONTACT),
             slip: held(self.slip, 4.0),
+            wear: held(self.wear, 100.0),
             octave: if self.single { 0.0 } else { self.octave },
             double: if self.single { 0.0 } else { self.double },
             ..self
@@ -946,14 +951,18 @@ impl Guitar {
                 owner: None,
                 released: false,
                 base: 0.0,
-                ks: KsString::new(
+                ks: {
+                    let mut ks = KsString::new(
                     rate,
                     lowest * 2f32.powf(-f32::from(Touch::FAR) / 12.0),
                     110.0,
                     patch.ring,
                     patch.bright,
                     seed,
-                ),
+                );
+                    ks.wear(patch.wear);
+                    ks
+                },
                 take: i / per,
                 hz: 110.0,
                 // No note yet: an unplayed string is at no pitch.
