@@ -22,3 +22,5 @@
 ; How far an amp has to be turned up to be as loud as the others (measured;
 ; a baritone falls away on high notes, and is never one of the two).
 (op amp-trim (amp) here (if (is amp 'thall) 1 0))
+; Who holds the chords. (An organ's pad is some 9 dB louder than the others.)
+(op a-pad (pad level) here '(held ,pad (level ,(- level (if (is pad 'pipe-pad) 9 0))) (room -4)))

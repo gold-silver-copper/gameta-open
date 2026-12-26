@@ -338,6 +338,8 @@ fn not_itself(p: &Piece) -> Vec<String> {
 fn hold(style: &str) {
     let mut wrong = Vec::new();
     let mut unlike: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let mut band: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let (mut waltzes, mut bars) = (0, 0.0);
     for n in FORTY {
         let p = match styled("black metal", style, n) {
             Ok(p) => p,
@@ -355,6 +357,28 @@ fn hold(style: &str) {
         unlike.entry("form").or_default().insert(form);
         let all = not_itself(&p).into_iter();
         wrong.extend(all.map(|w| format!("{n}: {w}")));
+        // Who is in it, and in how much of it (a held chord sounds on).
+        waltzes += usize::from(a.keep < 1.0);
+        bars += p.score.chart.end.to_f64() / a.keep;
+        let song = crate::vau::as_written("page", &p.page, books::shelf).unwrap();
+        let mut there: BTreeMap<String, BTreeSet<i64>> = BTreeMap::new();
+        for e in &song.music.events {
+            let (from, long) = (e.at.to_f64() / a.keep, e.len.to_f64() / a.keep);
+            if let Some(who) = e.part.as_deref() {
+                let to = (from + long - 1e-3).max(from).floor() as i64;
+                let own = there.entry(who.to_owned()).or_default();
+                own.extend((from + 1e-3).floor() as i64..=to);
+            }
+        }
+        for (who, own) in there {
+            let of = band.entry(who).or_default();
+            *of = (of.0 + 1, of.1 + own.len());
+        }
+    }
+    println!("{style}: {waltzes} of 40 are in three");
+    for (who, (songs, own)) in &band {
+        let share = 100.0 * *own as f64 / bars;
+        println!("{style}: {who} in {songs} songs, {share:.0} % of all bars");
     }
     for (what, least) in [("form", 36), ("motif", 36), ("wrist", 24), ("way", 20)] {
         let n = unlike.get(what).map_or(0, BTreeSet::len);

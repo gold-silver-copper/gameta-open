@@ -177,5 +177,6 @@
       ,@(pick
         '(l (rewrite way homeward) (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe)))))
         '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (breath 3)))
+        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (breath 3)))
         '(l (rewrite way homeward) (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
         '(l (section 8 close ,(warmth 0.27) (over way) (guitars (leave 4 (far (loop sung))))))))))
