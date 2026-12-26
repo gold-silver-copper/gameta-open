@@ -72,8 +72,9 @@ fn voice_events(voice: &dyn Voice) -> Vec<Event> {
     }
     pitch_field!(
         Band,
+        Eights,
         Supersaws,
-        Strings,
+        Cello,
         Bars,
         Tines,
         Harpsichord,

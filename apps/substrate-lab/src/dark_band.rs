@@ -9,7 +9,7 @@ use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
 use dsp::MasterSettings;
 use synth::fx::desk::{Desk, Space, Track};
 use synth::instruments::node::{
-    Bars, Bow, Key, Pad, PipePedal, Strings, Struck, Swell, bowed, pad, struck,
+    Bars, Cello, Drawn, Key, Pad, PipePedal, Struck, Swell, cello, pad, struck,
 };
 use synth::song::{Beat, Note, Song, SongBuilder};
 
@@ -44,9 +44,9 @@ fn song() -> Result<Song, Refused> {
     let mut s = SongBuilder::new(map(170_000)?);
     let desk = Desk::with_master(&mut s, Space::default(), MasterSettings::DARK);
     let (pads, cloud) = pad::ensembled(&mut s, Pad::of(pad::DARK_PADS));
-    let viola = s.add(Strings::new(bowed::VIOLA));
+    let viola = s.add(Cello::new(cello::VIOLA));
     let pedal = s.add(PipePedal::new());
-    let cello = s.add(Strings::new(bowed::CELLO));
+    let cello = s.add(Cello::new(cello::CELLO));
     let bell = s.add(Bars::new(struck::BELL));
     let place = |level: f32, room: f32| Track {
         level,
@@ -73,11 +73,11 @@ fn song() -> Result<Song, Refused> {
                 Note::new(pos(b, 0), bar, Swell { pitch: p }).velocity(0.7),
             );
         }
-        let tremolo = Bow::at(high).bowing(dsp::Bowing::Tremolo);
+        let tremolo = Drawn::at(high).bowing(dsp::Bowing::Tremolo);
         s.note(viola, Note::new(pos(b, 0), bar, tremolo).velocity(0.55));
         s.note(pedal, Note::new(pos(b, 0), bar, Key::at(root)));
         for (q, p) in line.iter().enumerate() {
-            let n = Note::new(pos(b, 4 * q), sixteenths(4), Bow::at(*p));
+            let n = Note::new(pos(b, 4 * q), sixteenths(4), Drawn::at(*p));
             s.note(cello, n.velocity(0.75));
         }
         for at in [0, 8] {

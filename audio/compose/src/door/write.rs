@@ -29,7 +29,7 @@ use crate::pattern::tower::{
 use synth::fx::desk::{Space, Track};
 use synth::instruments::Kind as RoleKind;
 use synth::instruments::node::{
-    Band as Keys, Drum, Guitar, Harpsichord, ModelKit, PipePads, PipePedal, Strings, band, bowed,
+    Band as Keys, Cello, Drum, Guitar, Harpsichord, ModelKit, PipePads, PipePedal, band, cello,
     guitar, levels, pad,
 };
 
@@ -808,7 +808,7 @@ fn seat_hand(
     seed: u64,
 ) -> TowerBand {
     let role = chair_role(c);
-    let (kp, sp) = (Some(Keys::PITCH), Some(Strings::PITCH));
+    let (kp, sp) = (Some(Keys::PITCH), Some(Cello::PITCH));
     macro_rules! put {
         ($p:expr) => {{
             let p = $p;
@@ -838,9 +838,9 @@ fn seat_hand(
         Hand::OrganPad => put!("organ pads", PipePads::new(), None),
         Hand::Picked => put!("picked bass", Keys::new(band::PICKED_BASS), kp),
         Hand::Harpsichord => put!("harpsichord", Harpsichord::new(), Some(Harpsichord::PITCH)),
-        Hand::Continuo => put!("cello", Strings::new(bowed::CELLO), sp),
-        Hand::Consort => put!("viola", Strings::new(bowed::VIOLA), sp),
-        Hand::Violin => put!("violin", Strings::new(bowed::VIOLIN), sp),
+        Hand::Continuo => put!("cello", Cello::new(cello::CELLO), sp),
+        Hand::Consort => put!("viola", Cello::new(cello::VIOLA), sp),
+        Hand::Violin => put!("violin", Cello::new(cello::VIOLIN), sp),
         Hand::Tremolo | Hand::LeadGuitar => {
             let (name, patch, takes) = if hand == Hand::Tremolo {
                 ("guitar", guitar::GUITAR.patch, 2)

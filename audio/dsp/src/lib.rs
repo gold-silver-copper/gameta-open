@@ -5,7 +5,7 @@
 pub const SR: f32 = 44_100.0;
 
 pub mod amp;
-pub mod bowed;
+pub mod bass808;
 pub mod brass;
 pub mod cello;
 pub mod chorus;
@@ -57,8 +57,9 @@ pub mod wind;
 pub mod wobble;
 
 pub use amp::{Amp, Cab, Triodes};
-pub use bowed::{Bowed, Bowing, Patch as BowedPatch};
+pub use bass808::{Bass808, Tone808};
 pub use brass::{Brass, Breath, Patch as BrassPatch};
+pub use cello::Bowing;
 pub use chorus::{Chorus, Ensemble, Phaser, Rotary};
 pub use clavinet::{Blow as ClavinetBlow, Clavinet, Panel};
 pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo, WetDry};
@@ -97,7 +98,7 @@ pub use ring::Ring;
 pub use shape::{AdaaSoftClip, AdaaTanh, fold, soft};
 pub use smooth::{Smoother, coef, glide, lerp};
 pub use string::KsString;
-pub use struck::{Idiophone, Stroke, Struck};
+pub use struck::{Idiophone, Moves, Stick, Stroke, Struck};
 pub use sung::{Choir, Part as VoicePart, Sing, Singers, Vowel};
 pub use tape::Tape;
 pub use tines::{Press as TinePress, Setup as TineSetup, Tines, Tremolo};

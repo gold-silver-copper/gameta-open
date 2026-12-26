@@ -255,3 +255,61 @@ fn what_a_rewriting_leaves_alone_stays_lit() {
         "no rewriting leaves anything alone that sounds on"
     );
 }
+
+/// While a phrase grows, all below it glides down to its new place, and the
+/// light behind a player's line goes with its letters.
+#[test]
+fn light_glides_with_its_letters() {
+    use tui::ratatui::layout::Rect;
+    let cell = (window::font::ADVANCE as f32, window::font::LINE as f32);
+    let pixels = |r: Rect| {
+        let [x, y, w, h] = [r.x, r.y, r.width, r.height].map(f32::from);
+        gpu::Rect::new(x * cell.0, y * cell.1, w * cell.0, h * cell.1)
+    };
+    let mut asked = 0;
+    for (genre, style, n) in songs() {
+        let page = Arc::new(page_of(genre, n));
+        let mut view = View::new(Selection::Any, page.clone());
+        view.player_levels = vec![1.0; page.players.len()];
+        let versions = page.phrases.iter().flat_map(|p| &p.versions);
+        for v in versions.filter(|v| v.anim_end > v.anim_start) {
+            view.bar = v.anim_start + 0.15 * (v.anim_end - v.anim_start);
+            view.listen(0.0);
+            let mut terminal = Terminal::new(TestBackend::new(106, 36)).unwrap();
+            terminal.draw(|f| view.draw(f)).unwrap();
+            let area = pixels(Rect::new(0, 0, 106, 36));
+            let mut below = gpu::Paint::new(area, 1.0);
+            view.under(&pixels, &mut below);
+            // (The first marks are the players' lines, two triangles each: from
+            // which column and at which row they are painted.)
+            let places: Vec<_> = view.places().iter().flatten().copied().collect();
+            let painted: Vec<[f32; 2]> = (below.marks.iter().take(2 * places.len()))
+                .map(|mark| {
+                    let least = |k: usize| {
+                        let at = mark.corners().map(|c| c[k]);
+                        at.fold(f32::INFINITY, f32::min)
+                    };
+                    [least(0) / cell.0, least(1) / cell.1]
+                })
+                .collect();
+            for (y, from, _) in places {
+                let off = view.nudge(from, y)[1] as f32 / 88.0;
+                if off.abs() < 0.7 {
+                    continue;
+                }
+                let letters = [f32::from(from), f32::from(y) + off];
+                let near = |p: &[f32; 2]| {
+                    (p[0] - letters[0]).abs() < 0.5 && (p[1] - letters[1]).abs() < 0.35
+                };
+                assert!(
+                    painted.iter().any(near),
+                    "{genre} {style} {n}, bar {:.2}: letters at {letters:?}, light at {painted:?}",
+                    view.bar
+                );
+                asked += 1;
+            }
+        }
+    }
+    println!("{asked} asked");
+    assert!(asked > 0, "no line glides while it sounds");
+}
