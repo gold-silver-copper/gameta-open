@@ -568,8 +568,8 @@ impl Size {
     ///
     /// Its D string's stiffness and twist are a measured one's (a Dominant
     /// cello D: 111 N, EI 3e-4 N m2, its twist's impedance 3.3 times its
-    /// own; Woodhouse, Euphonics 9.6.3); the other strings' go as they went
-    /// before with it.
+    /// own; Woodhouse, Euphonics 9.6.3); the other strings' are near it (not
+    /// known: a thick string is wound to be no stiffer).
     ///
     /// **Heard beside a real one** (TinySOL's cello): it stands up at 1 kHz
     /// and at 1.6 to 2, and falls from 2.5, as Woodhouse has a cello's
@@ -582,7 +582,7 @@ impl Size {
                 hz: 65.406,
                 z: 1.44,
                 ring: (3.2, 1.2),
-                stiff: 1.1e-4,
+                stiff: 7e-5,
                 top: 1500.0,
                 twist: 3.3,
             },
@@ -718,7 +718,7 @@ impl Size {
                 hz: 41.203,
                 z: 3.32,
                 ring: (4.5, 1.0),
-                stiff: 1.1e-4,
+                stiff: 7e-5,
                 top: 1300.0,
                 twist: 2.5,
             },

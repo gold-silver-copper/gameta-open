@@ -119,16 +119,16 @@ pub const BASS: CelloPreset = CelloPreset {
     habit: Habit::PLAIN,
 };
 
-/// The violin as a fiddler plays it: the bow nearer the bridge and pressed
-/// harder, no vibrato, the finger sliding up into each note.
+/// The violin as a fiddler plays it: the bow nearer the bridge and so
+/// pressed harder, no vibrato, the finger sliding up into each note.
 pub const FIDDLE: CelloPreset = CelloPreset {
     name: "fiddle",
     says: "a folk violin: bright, no vibrato, scooping up into notes",
     habit: Habit {
         vibrato: 0.0,
         scoop: 0.7,
-        place: 0.75,
-        weight: 1.1,
+        place: 0.8,
+        weight: 1.0,
     },
     ..VIOLIN
 };

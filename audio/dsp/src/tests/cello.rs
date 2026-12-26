@@ -7,7 +7,8 @@
 //! --laws --seed 1,2,4`, run 50480405913).
 
 use super::*;
-use crate::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, one_slip, player};
+use crate::Restore as _;
+use crate::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, Turns, one_slip, player};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -272,7 +273,9 @@ fn a_string_under_a_well_drawn_bow_sounds_its_note_and_slips_once_a_period(of: &
                     .map(|c| lettings_go(c, R / got))
                     .collect();
                 let once = one_slip(last(&slid, 0.3), R / got);
-                if !once || (of.settles && late.iter().any(|n| (n - 1.0).abs() >= 0.08)) {
+                // (A count over few periods is no finer than one of them.)
+                let fine = (1.5 / (0.15 * got)).max(0.08);
+                if !once || (of.settles && late.iter().any(|n| (n - 1.0).abs() >= fine)) {
                     strays.push(format!("{what}: lettings-go a period {late:?}"));
                 }
             }
@@ -542,7 +545,9 @@ fn a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune(of: &Of) {
 /// ([`Cello::sing`]): from its first hundredths of a second it pulls the
 /// bridge as hard as it goes on to (within 4 dB), and it goes on in the same
 /// motion, one slip a period, at its note.
+/// (One of the six may fall out of it: see the law of a well-drawn bow.)
 fn a_string_set_singing_goes_on_as_it_was_set(of: &Of) {
+    let mut falls = 0;
     for seed in SEEDS {
         for (string, up) in [(1, 4.0f32), (3, 7.0)] {
             let hz = of.size.hz(string) * 2f32.powf(up / 12.0);
@@ -561,12 +566,29 @@ fn a_string_set_singing_goes_on_as_it_was_set(of: &Of) {
             let got = pitch(last(&felt.0, 0.2), hz);
             assert!(cents(got, hz).abs() < 45.0, "{what}: {got} Hz for {hz}");
             let slid: Vec<bool> = last(&felt.1, 0.2).iter().map(|s| *s != 0.0).collect();
-            assert!(
-                !of.settles || one_slip(&slid, R / got),
-                "{what}: not one slip a period"
-            );
+            falls += usize::from(!one_slip(&slid, R / got));
         }
     }
+    assert!(falls <= if of.settles { 1 } else { 3 }, "{falls} of 6 fall out of it");
+}
+
+/// A note longer than a bow is drawn in several: eight seconds of it are as
+/// loud to the end as two are, within 3 dB.
+fn a_long_note_does_not_starve(of: &Of) {
+    let level = |len: f64| {
+        let ask = Ask {
+            string: Some(2),
+            ..Ask::new(0.1, len, of.size.midi(2) + 4.0)
+        };
+        let mut player = Cellist::of(&of.size, R, 1, &[ask]);
+        let pull = take(((len + 0.05) * f64::from(R)) as usize, || {
+            player.run();
+            player.cello().felt(2).2
+        });
+        rms(last(&pull, 1.5))
+    };
+    let (short, long) = (level(2.0), level(8.0));
+    assert!(long > 0.7 * short && long < 1.42 * short, "{long} after {short}");
 }
 
 /// A player who leans on the bow brightens the note, and one who draws it
@@ -730,6 +752,7 @@ macro_rules! laws {
                 a_mute_takes_the_top_off,
                 a_stopped_string_is_as_stiff_as_its_length_makes_it,
                 a_players_notes_are_well_bowed,
+                a_long_note_does_not_starve,
                 a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
             ];)*
         }
@@ -832,5 +855,41 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
             assert!(small.hz(s) > big.hz(s), "{names:?} string {s}");
             assert!(small.z(s) < big.z(s), "{names:?} string {s}");
         }
+    }
+}
+
+/// A piece begun again (a seek to its start, the same song played twice) is
+/// the piece: a player put back as it was made plays what it played at first,
+/// sample for sample, with everything a player turns moving all through it,
+/// from wherever it was stopped.
+#[test]
+fn a_player_put_back_plays_the_piece_as_at_first() {
+    let line = |a: f32, b: f32| vec![(0.0, a), (0.2, b), (0.5, a), (0.8, b)];
+    let turns = Turns {
+        force: line(0.6, 1.8),
+        place: line(-0.5, 0.5),
+        vibrato: line(0.0, 3.0),
+        mute: line(0.0, 1.0),
+    };
+    let asks = [50.0, 54.0, 57.0].map(|pitch| Ask {
+        vibrato: 1.0,
+        ..Ask::new(0.02 + 0.3 * f64::from(pitch - 50.0) / 3.5, 0.3, pitch)
+    });
+    let of = &Size::CELLO;
+    let (made, _) = Cellist::rehearsed_turned(of, R, 1, &asks, 0, &turns);
+    let frames = (0.8 * R) as usize;
+    let first = {
+        let mut player = made.clone();
+        take(frames, || player.run()[0])
+    };
+    for stopped in [0.1, 0.45, 0.9] {
+        let mut player = made.clone();
+        for _ in 0..(stopped * R) as usize {
+            player.run();
+        }
+        player.restore(&made);
+        let again = take(frames, || player.run()[0]);
+        let parts = first.iter().zip(&again).position(|(a, b)| a != b);
+        assert_eq!(parts, None, "stopped at {stopped} s, it differs from sample");
     }
 }

@@ -53,10 +53,10 @@ impl Bowing {
             Bowing::Tremolo => (1.0, 1.0, 0.7),
             // (By the bridge a bow is slower as well as nearer: the string
             // takes only so much weight there.)
-            Bowing::Ponticello => (0.4, 0.8, 1.2),
+            Bowing::Ponticello => (0.4, 1.0, 1.2),
             // (No further out than this: beyond it a string lets go twice, and
             // whistles where it should be soft.)
-            Bowing::Tasto => (1.35, 1.0, 0.75),
+            Bowing::Tasto => (1.35, 0.6, 0.75),
         };
         Drawing {
             place,

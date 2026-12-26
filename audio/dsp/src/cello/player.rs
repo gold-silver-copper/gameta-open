@@ -109,6 +109,11 @@ impl Turns {
     }
 }
 
+/// How long each of the `bows` a note is drawn in lasts (seconds).
+fn each_of(ask: &Ask, bows: usize) -> f32 {
+    ask.len as f32 / bows.max(1) as f32
+}
+
 /// How often a bow that is turned within a note is put anew (seconds).
 const PUT: f64 = 0.04;
 /// How often a mute that is moved is put anew (samples).
@@ -630,6 +635,20 @@ impl Cellist {
             // bow is slowed (and brought nearer the bridge, to be as loud)
             // where it would run out, and steered toward its middle.
             let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * a.len as f32).sum();
+            // (A note longer than a bow is drawn in several, turned within it,
+            // never quite evenly: on one it would creep, and hardly sound.)
+            let hair = how.hair - 2.0 * how.ends;
+            let bows = if n == 1 { (spend / hair).ceil().clamp(1.0, 64.0) as usize } else { 1 };
+            let each = ask.len / bows as f64;
+            let spend = spend / bows as f32;
+            let turns_at: Vec<f64> = (1..bows)
+                .map(|b| ask.at + each * (b as f64 + 0.12 * f64::from(hands.sample())))
+                .collect();
+            let start = way;
+            let way_at = |t: f64| {
+                let turned = turns_at.iter().filter(|at| **at <= t).count();
+                if turned % 2 == 0 { start } else { -start }
+            };
             let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
             let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
             let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
@@ -695,6 +714,14 @@ impl Cellist {
                     speed.key(on - 0.02, way * v, 0.05);
                     force.key(on - 0.02, press, 0.05);
                 }
+                for at in turns_at.iter().copied() {
+                    let rise = f64::from(how.rises(z, near)).clamp(0.04, 0.14);
+                    let firm = press.max(how.catches * how.weight * z * v / near);
+                    speed.key(at - 0.5 * rise, 0.0, 0.5 * rise);
+                    speed.key(at, way_at(at) * v, rise);
+                    force.key(at - 0.5 * rise, firm, 0.5 * rise);
+                    force.key(at + rise, press, BITES);
+                }
                 place.key(on - 0.05, near * sounding * size.length, 0.12);
                 flat.key(on - 0.05, how.tilted(10f32.powf(a.loud / 20.0), sounding), 0.12);
                 // (Turned within the note: the bow is put anew as it goes,
@@ -708,11 +735,12 @@ impl Cellist {
                         let then = (near * turns.near(t + PUT) / turns.near(a.at)).clamp(0.04, 0.2);
                         let by = turned(&turns.force, t + PUT, 1.0) / lean.max(1e-3);
                         force.key(t, press * by * near / then, PUT);
-                        speed.key(t, way * v * then / near, PUT);
+                        speed.key(t, way_at(t + PUT) * v * then / near, PUT);
                         place.key(t, then * sounding * size.length, PUT);
                     }
                 }
-                t_bow += way * v * a.len as f32;
+                // (Two bows end where they began.)
+                t_bow += if bows % 2 == 1 { way * v * each_of(a, bows) } else { 0.0 };
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
                 let from = was.and_then(|j| lies.get(j)).map_or(l.string, |p| p.string);
@@ -786,6 +814,7 @@ impl Cellist {
                 }
             }
             along = t_bow.clamp(how.ends, how.hair - how.ends);
+            way = way_at(f64::INFINITY);
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
             let next = asks.get(i + n).map_or(f64::INFINITY, |a| a.at);
