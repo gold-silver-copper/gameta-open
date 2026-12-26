@@ -7,8 +7,14 @@
 ; on is a semitone from; if it can, the one whose third the tune sings. `mode`
 ; is the key's, to know where its semitones are; `mark` is `plain`, or `seven`:
 ; then the chords on one, four and five have theirs.
+; (Where a tune has hardly changed they would be what they are: then it is asked
+; from a triad further on.)
 (op chorded ('what turn 'mode 'mark m) here
-  '(chords ,@(chords-on (source what here) 1 0 0 turn mode mark here)))
+  (let made (chords-found (source what here) turn mode mark here))
+  (if (is mark 'plain) (chords-but m (source what here) turn mode made 1 here) made))
+(op chords-found (sung turn mode mark there) here '(chords ,@(chords-on sung 1 0 0 turn mode mark there)))
+(op chords-but (now sung turn mode made tries there) here
+  (if (if (< tries 6) (is made now) 0) (chords-but now sung turn mode (chords-found sung (+ turn tries) mode 'plain there) (+ tries 1) there) made))
 (op chords-on (sung k was before turn mode mark there) here
   (if (< 8 k) '(c)
     (chords-with sung k (unsunk (written-out (nth sung k) there)) was before turn mode mark there)))
@@ -67,7 +73,9 @@
 ; Its last note slides so far; its fifths are its root on top, and back.
 (op slid (by m) here
   (let m (source m here))
-  (item-by-item (vau (n k all) there (if (* (= k all) (- 1 (note-rests n))) '(,(called n) ,(nth n 1) (bend ,by)) n)) m))
+  (item-by-item (vau (n k all) there (if (* (= k all) (- 1 (note-rests n)))
+      ; (If it slides so already, further.)
+      '(,(called n) ,(nth n 1) (bend ,(if (is n '(,(called n) ,(nth n 1) (bend ,by))) (- by 2) by))) n)) m))
 (op jumped (m) here
   (let m (source m here))
   (item-by-item (vau (n k all) there
@@ -136,6 +144,32 @@
 (op screwed (m) here
   (let m (source m here))
   '(stretch 2 (seq ,@(each k (/ (count m) 2) (nth m k)))))
+; ---- A tune that is told by its first four bars ----
+; It has three notes there at least, and moves five times: or it is thin.
+(op thin (m there) here
+  (let words-said (said-in m 1 1 there))
+  (+ (< (moves-in words-said 2) 5) (- 1 (has-third words-said (second-word words-said 2) 1))))
+(op said-in (m b k there) here (if (< 4 b) '(h) (said-on m b k (written-out (nth m b) there) there)))
+(op said-on (m b k bar there) here
+  (if (< (count bar) k) (said-in m (+ b 1) 1 there)
+    (if (note-rests (nth bar k)) (said-on m b (+ k 1) bar there) '(h ,(called (nth bar k)) ,@(said-on m b (+ k 1) bar there)))))
+(op moves-in (all k) here (if (< (count all) k) 1 (+ (- 1 (is (nth all k) (nth all (- k 1)))) (moves-in all (+ k 1)))))
+(op second-word (all k) here (if (< (count all) k) (nth all 1) (if (is (nth all k) (nth all 1)) (second-word all (+ k 1)) (nth all k))))
+(op has-third (all other k) here
+  (if (< (count all) k) 0 (if (+ (is (nth all k) (nth all 1)) (is (nth all k) other)) (has-third all other (+ k 1)) 1)))
+; Where a version of it has become so, its second bar goes one step on, into
+; its own silence.
+(op kept-moving (m) here
+  (let m (written-out m here))
+  (if (thin m here) (item-by-item (vau (b k all) there (if (= k 2) (a-step-more (written-out b here)) b)) m) m))
+(op a-step-more (bar) here
+  (let at-that (rest-after bar 2))
+  (if at-that (item-by-item (vau (n k all) there (if (= k at-that) (stepped-on (eval (called (nth bar (- k 1))) here) (note-beats n)) n)) bar) bar))
+(op rest-after (bar k) here
+  (if (< (count bar) k) 0 (if (if (note-rests (nth bar k)) (- 1 (note-rests (nth bar (- k 1)))) 0) k (rest-after bar (+ k 1)))))
+(op stepped-on (d long) here
+  (let next (if (< d 0) (+ d 1) (- d 1)))
+  (if (< 1/2 long) '(several (,next 1/2) (- ,(- long 1/2))) '(,next ,long)))
 ; ---- Darker ----
 ; Its bright notes gone: what stood over the fifth is as far under it.
 (op darkened (m) here
