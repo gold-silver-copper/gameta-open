@@ -692,10 +692,16 @@ fn lower_parts(
             }
             Part::Wobble(w) => {
                 let node = s.add(Wobble::new(w.preset));
+                // (A mouth that is held open at times is an open one that is
+                // drawn shut: the port has room for that, and none over open.)
+                let opens = w.mouth.as_ref().is_some_and(|m| !m.open.is_empty());
                 for n in &w.notes {
                     let len = beat(n.len)?;
-                    let mut note = Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32))
-                        .velocity(n.v.vel.get());
+                    let mut wub = Wub::at(n.v.pitch.get() as f32);
+                    if opens {
+                        wub = wub.mouth(dsp::wobble::Mouth::Open);
+                    }
+                    let mut note = Note::new(beat(n.at)?, len, wub).velocity(n.v.vel.get());
                     if let Some(gl) = n.v.glide {
                         note = note.curve(Wobble::PITCH, glide(gl, len)?);
                     }
@@ -715,7 +721,9 @@ fn lower_parts(
                     let depth = curve::<Ratio>(&m.depth)?
                         .map_or(Source::from(Curve::constant(1.0)), Source::from);
                     let mouth = match curve::<Ratio>(&m.open)? {
-                        Some(open) => wub * depth + Source::from(open),
+                        Some(open) => {
+                            wub * depth + Source::from(open) + Source::from(Curve::constant(-1.0))
+                        }
                         None => wub * depth,
                     };
                     s.bind(node, Wobble::MOUTH, mouth);

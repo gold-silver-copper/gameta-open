@@ -305,3 +305,35 @@ fn the_bass_that_is_heard_moves_as_the_page_says() {
         assert_eq!(of(rates), said, "{rates}");
     }
 }
+
+#[test]
+fn a_mouth_held_open_is_heard_open_and_a_shut_one_shut() {
+    let of = |rates: &str| {
+        let line =
+            format!("(section 4 full (wub (wobbled (rates {rates}) (low (low (tune (1 16)))))))");
+        wub("", &line).unwrap()
+    };
+    let p = of("0 - 4 0 - 2 0 -");
+    let level = brightness(&p);
+    // (The middle of a beat, away from where it changes.)
+    let bright =
+        |b: usize| -> f64 { level[b * 75 + 20..(b + 1) * 75 - 10].iter().sum::<f64>() / 45.0 };
+    let all: Vec<f64> = (0..8).map(bright).collect();
+    println!("{all:?}");
+    for (open, shut) in [(0, 1), (3, 4), (6, 7)] {
+        assert!(
+            all[open] > 4.0 * all[shut],
+            "beats {open} and {shut}: {all:?}"
+        );
+    }
+    // And between them it swings as it does without them.
+    let heard = openings(&p, 8);
+    assert_eq!((heard[2], heard[5]), (4, 2));
+    // A list with no 0 sounds as it did before there was one to write.
+    let still = |b: usize| -> f64 {
+        let own = brightness(&of("4 4 4 4 4 4 4 4"));
+        own[b * 75..(b + 1) * 75].iter().sum::<f64>()
+    };
+    let with: f64 = level[150..225].iter().sum();
+    assert!((with / still(2) - 1.0).abs() < 0.25, "{with} {}", still(2));
+}
