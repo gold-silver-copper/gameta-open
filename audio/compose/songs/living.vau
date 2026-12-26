@@ -587,7 +587,7 @@
 ; And home: over a climb or at once, in two scenes; or over one straight into both
 ; at once, said softly before it if it was not `rested`: two hushes are a hole.
 (op an-irons-home (turn rested) here
-  (let above '(s (rewrite way brought-home) (rewrite shadow (back-to motif) ,@(a-second-voice))))
+  (let above '(s (rewrite way brought-home) (rewrite shadow (back-to motif) (against way))))
   (let beds '(l (joined-by (held (loop (low way))))))
   (let another-cut '(s (rewrite habit moved-on)))
   (let last-two (the-last-scenes 'drop above another-cut '(s (rewrite groove fuller) (rewrite habit moved-on)) '(bass (loop (low (low (free theme))))) beds
