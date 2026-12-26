@@ -21,7 +21,6 @@ pub mod eval;
 pub mod facts;
 pub mod ground;
 pub mod grow;
-pub mod hands;
 mod metre;
 pub mod music;
 pub mod play;

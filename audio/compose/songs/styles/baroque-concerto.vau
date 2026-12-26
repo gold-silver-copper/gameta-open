@@ -282,7 +282,7 @@
     (violas ,(hire 'viola 'horn) (level ,(between -2 1)) (pan ,(pick 0.3 0.2)) (room ,(between -14 -8)))
     (cellos cello (level ,(between 0 3)) (pan ,(pick 0.1 -0.1)) (room -12))
     (bass ,(hire 'double-bass 'tuba) (level ,(between 2 4)) (room -12))
-    (keys ,(hire 'harpsichord 'grand 'pipes) (hands four) (level ,(between -3 0)) (pan ,(pick 0.25 -0.25)) (room -10))))
+    (keys ,(hire 'harpsichord 'grand 'pipes) (level ,(between -3 0)) (pan ,(pick 0.25 -0.25)) (room -10))))
 ; What each soloist has, but for its shrillest notes.
 (op ct-compass (who) here
   (if (is who 'flute) '(from-to 60 89) (if (is who 'violin) '(from-to 55 88) (if (is who 'oboe) '(from-to 58 86)
