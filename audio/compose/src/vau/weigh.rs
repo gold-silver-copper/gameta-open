@@ -155,7 +155,7 @@ pub fn worth(text: &str, books: fn(&str) -> Option<String>) -> Result<Vec<Worth>
     for l in lines.iter().filter(|l| l.head() == Some("section")) {
         // (What it stands on is another matter.)
         for x in l.list().unwrap_or_default() {
-            if x.head() != Some("over") {
+            if !matches!(x.head(), Some("over" | "rewrite")) {
                 wrapped(x, &names, &mut all);
             }
         }

@@ -1,15 +1,17 @@
 //! The page in cells: each row the view laid out, its letters in the ink
 //! of what they are and when.
 
-use crate::page::{Line, Page, Shift};
+use crate::page::{Line, Page, Phrase, PhraseVersion, Shift};
 use crate::read::{Class, Pos};
-use crate::view::{GUTTER, Row, View, ink, put, written_letters};
+use crate::view::{
+    GUTTER, MorphCell, MorphKind, Row, View, ink, morph_row_cells, put, written_letters,
+};
 use tui::ratatui::buffer::Buffer;
 use tui::ratatui::layout::Rect;
 use tui::ratatui::style::Modifier;
 
-/// The page into `r`: the rows from the view's scroll, centred as a
-/// block if there is room beside it.
+/// The page into `r`: pinned living phrases (when present) above the
+/// scrolling rows, centred as a block if there is room beside it.
 pub fn page(view: &View, buf: &mut Buffer, r: Rect) {
     let page = &view.page;
     if page.lines.is_empty() {
@@ -33,18 +35,31 @@ pub fn page(view: &View, buf: &mut Buffer, r: Rect) {
     }
     let left = margin_at(page, r);
     let text = left + GUTTER;
-    for (y, row) in (r.y..r.bottom()).zip(view.rows().iter().skip(view.top())) {
-        match *row {
-            Row::Line(l) => line(view, buf, l, (text, y), r.right()),
-            Row::Shift(k, row) => {
-                if let Some(s) = view.shifts().get(k as usize) {
-                    shift(view, buf, (k, s, row), (text, y), r.right());
-                }
-            }
-        }
-        if let Row::Line(l) = *row {
+    let pinned_h = view.pinned_height().min(r.height);
+    let mut morph_buf: Vec<MorphCell> = Vec::new();
+    let mut draw_row = |y: u16, row: Row| match row {
+        Row::Line(l) => {
+            line(view, buf, l, (text, y), r.right());
             margin(page, buf, l, view.bar, (left, y));
         }
+        Row::Shift(k, row) => {
+            if let Some(s) = view.shifts().get(k as usize) {
+                shift(view, buf, (k, s, row), (text, y), r.right());
+            }
+        }
+        Row::Phrase(p, row) => {
+            phrase(view, buf, (p, row), (text, y), r.right(), &mut morph_buf);
+            if row == 0 {
+                phrase_margin(view, buf, p, (left, y));
+            }
+        }
+        Row::Rule => divider(buf, (text, y), r.right(), page.widest),
+    };
+    for (y, &row) in (r.y..r.y + pinned_h).zip(view.pinned().iter()) {
+        draw_row(y, row);
+    }
+    for (y, &row) in (r.y + pinned_h..r.bottom()).zip(view.rows().iter().skip(view.top())) {
+        draw_row(y, row);
     }
 }
 
@@ -137,14 +152,241 @@ fn letter(view: &View, line: &Line, at: Pos, cell_at: (u16, u16)) -> (u32, Optio
         return (base, None, false);
     }
     let wave = view.wave(cell_at.0, cell_at.1);
-    let mut lit = ink::mix(base, ink::player(g.ink), 0.25 + 0.75 * g.heat);
+    let who = ink::player(g.ink);
+    let mut lit = ink::mix(base, who, 0.25 + 0.75 * g.heat);
     if wave > 0.15 && class != Class::Open && class != Class::Close {
         lit = ink::mix(lit, ink::TITLE, 0.55 * wave);
     }
+    let bg = if g.leaf && g.heat > 0.35 {
+        Some(ink::mix(ink::PAPER, who, 0.24 * g.heat))
+    } else {
+        None
+    };
     (
         lit,
-        None,
-        (g.heat > 0.85 || wave > 0.45) && class != Class::Open && class != Class::Close,
+        bg,
+        (g.heat > 0.85 || g.leaf || wave > 0.45) && class != Class::Open && class != Class::Close,
+    )
+}
+
+/// Quiet divider separating the pinned living phrases from the scrolling section.
+fn divider(buf: &mut Buffer, (x, y): (u16, u16), right: u16, widest: u16) {
+    let end = (x + widest.max(48)).min(right.saturating_sub(1));
+    let color = ink::mix(ink::PAPER, ink::FRAME, 0.56);
+    for cx in x..end {
+        set(buf, (cx, y), '─', color, None, false);
+    }
+}
+
+/// Small version badge in the margin of a living phrase (`v2`, `v3`, ...),
+/// or a quiet marker when rewriting.
+fn phrase_margin(view: &View, buf: &mut Buffer, p: u32, (x, y): (u16, u16)) {
+    let Some(st) = view.phrase_state(p) else {
+        return;
+    };
+    let Some(ph) = view.page.phrases.get(p as usize) else {
+        return;
+    };
+    if st.ver == 0 && st.morph.is_none() {
+        return;
+    }
+    let badge = format!("{:>4}", format!("v{}", st.ver + 1));
+    let who = ph.ink.map_or(ink::ALERT, |k| ink::player(Some(k)));
+    let color = if st.morph.is_some() {
+        who
+    } else if st.fresh > 0.05 {
+        ink::mix(ink::QUIET, who, st.fresh)
+    } else {
+        ink::PASSED
+    };
+    put(buf, x, y, &badge, color, st.morph.is_some(), x + GUTTER - 1);
+}
+
+/// One visual row of a living phrase (possibly wrapped onto continuation lines):
+/// either smoothly morphing in place from the previous version into the new one,
+/// or settled and lit note-by-note / stroke-by-stroke as it sounds.
+fn phrase(
+    view: &View,
+    buf: &mut Buffer,
+    (p, vrow): (u32, u32),
+    (x, y): (u16, u16),
+    right: u16,
+    morph_buf: &mut Vec<MorphCell>,
+) {
+    let Some(ph) = view.page.phrases.get(p as usize) else {
+        return;
+    };
+    let Some(st) = view.phrase_state(p) else {
+        return;
+    };
+    let Some(pv) = ph.versions.get(st.ver) else {
+        return;
+    };
+    let Some(wl) = view.phrase_wrap(p, vrow) else {
+        return;
+    };
+    if let Some(t) = st.morph
+        && let Some(diff) = pv.diff.as_ref()
+    {
+        let max_logical = usize::from(wl.col_end)
+            .max(usize::from(right.saturating_sub(x)))
+            .min(256);
+        morph_row_cells(diff, wl.src_row, t, max_logical, morph_buf);
+        let who = ph.ink.map_or(ink::ALERT, |k| ink::player(Some(k)));
+        for mc in morph_buf.iter() {
+            let is_caret_at_end = matches!(mc.kind, MorphKind::Caret) && mc.col == wl.col_end;
+            if mc.col < wl.col_start || (mc.col >= wl.col_end && !is_caret_at_end) {
+                continue;
+            }
+            let cx = x + wl.indent + (mc.col - wl.col_start);
+            if cx >= right {
+                continue;
+            }
+            let (fg, bg, bold) = match mc.kind {
+                MorphKind::Kept(class) => {
+                    let base = match class {
+                        Class::Remark => ink::REMARK,
+                        Class::Open | Class::Close => ink::mix(ink::SOUNDING, ink::PAPER, 0.4),
+                        _ => ink::mix(ink::SOUNDING, who, 0.25),
+                    };
+                    (base, None, false)
+                }
+                MorphKind::Added(class) => {
+                    let bright = ink::mix(who, ink::TITLE, 0.42);
+                    let fg = if matches!(class, Class::Open | Class::Close) {
+                        ink::mix(bright, ink::PAPER, 0.25)
+                    } else {
+                        bright
+                    };
+                    (
+                        fg,
+                        Some(ink::mix(ink::PAPER, who, 0.18)),
+                        !matches!(class, Class::Open | Class::Close),
+                    )
+                }
+                MorphKind::Caret => (ink::mix(who, ink::TITLE, 0.55), None, true),
+                MorphKind::Gone(alpha) => {
+                    let a = f32::from(alpha) / 255.0;
+                    (ink::mix(ink::PAPER, ink::SOUNDING, 0.72 * a), None, false)
+                }
+            };
+            set(buf, (cx, y), mc.ch, fg, bg, bold);
+        }
+        return;
+    }
+
+    let Some(chars) = pv.rows.get(wl.src_row as usize) else {
+        return;
+    };
+    let classes = pv.class.get(wl.src_row as usize);
+    let row_names = pv.names.get(wl.src_row as usize);
+    let fresh = st.fresh;
+    let c_start = usize::from(wl.col_start);
+    let c_end = usize::from(wl.col_end).min(chars.len());
+    for c in c_start..c_end {
+        let Some(&ch) = chars.get(c) else {
+            continue;
+        };
+        let cx = x + wl.indent + (c - c_start) as u16;
+        if cx >= right {
+            break;
+        }
+        let at = Pos {
+            line: wl.src_row,
+            col: c as u32,
+        };
+        let (fg, bg, bold) = phrase_letter(
+            view,
+            ph,
+            pv,
+            p,
+            at,
+            ch,
+            classes
+                .and_then(|v| v.get(c).copied())
+                .unwrap_or(Class::Space),
+            row_names.and_then(|n| {
+                n.iter()
+                    .find(|(a, b, _)| (*a..*b).contains(&(c as u32)))
+                    .map(|n| n.2)
+            }),
+            fresh,
+            (cx, y),
+        );
+        set(buf, (cx, y), ch, fg, bg, bold);
+    }
+}
+
+/// Ink, background, and weight for one character of a settled living phrase.
+#[allow(clippy::too_many_arguments)]
+fn phrase_letter(
+    view: &View,
+    ph: &Phrase,
+    pv: &PhraseVersion,
+    p: u32,
+    at: Pos,
+    ch: char,
+    class: Class,
+    named: Option<u8>,
+    fresh: f32,
+    cell_at: (u16, u16),
+) -> (u32, Option<u32>, bool) {
+    // 1. Exact 16th-note step in a grid or pulse string.
+    if let Some(who_ink) = view.phrase_lit_at(p, at) {
+        return played(ch, ink::player(who_ink.or(ph.ink)));
+    }
+    let base = if ph.is_rule || pv.lits.is_empty() {
+        ink::FRAME
+    } else {
+        ink::TO_COME
+    };
+    let mut base = match (class, named) {
+        (Class::Remark, _) => ink::REMARK,
+        (Class::Open | Class::Close, _) => ink::mix(base, ink::PAPER, 0.4),
+        (_, Some(who)) => ink::mix(base, ink::player(Some(who)), 0.45),
+        _ => base,
+    };
+    // Subtle fading highlight on tokens that were just added in the latest rewrite.
+    if fresh > 0.05
+        && let Some(diff) = pv.diff.as_ref()
+        && diff
+            .added
+            .iter()
+            .any(|a| u32::from(a.row) == at.line && u32::from(a.col) == at.col)
+    {
+        let who = ph.ink.map_or(ink::ALERT, |k| ink::player(Some(k)));
+        base = ink::mix(base, ink::mix(who, ink::TITLE, 0.35), 0.65 * fresh);
+    }
+    let g = view.phrase_glow(p, at);
+    if g.heat <= 0.0 || class == Class::Remark {
+        return (base, None, false);
+    }
+    let who = ink::player(g.ink.or(ph.ink));
+    let wave = view.wave(cell_at.0, cell_at.1);
+    let mut lit = if g.leaf {
+        let base_lit = ink::mix(base, who, 0.35 + 0.65 * g.heat);
+        if g.heat > 0.4 && class != Class::Open && class != Class::Close {
+            ink::mix(base_lit, ink::TITLE, 0.42 * g.heat)
+        } else {
+            base_lit
+        }
+    } else {
+        ink::mix(base, who, 0.20 + 0.55 * g.heat)
+    };
+    if wave > 0.15 && class != Class::Open && class != Class::Close {
+        lit = ink::mix(lit, ink::TITLE, 0.50 * wave);
+    }
+    let bg = if g.leaf && g.heat > 0.35 {
+        Some(ink::mix(ink::PAPER, who, 0.30 * g.heat))
+    } else {
+        None
+    };
+    (
+        lit,
+        bg,
+        (g.leaf && g.heat > 0.35 || g.heat > 0.85 || wave > 0.45)
+            && class != Class::Open
+            && class != Class::Close,
     )
 }
 

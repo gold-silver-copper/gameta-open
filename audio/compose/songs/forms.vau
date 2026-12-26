@@ -1,0 +1,58 @@
+; Edits for a whole section: `(phrase drop (section 8 full 0.8 ...))` is said
+; by name in the song, and rewritten between two sayings, `(rewrite drop
+; longer (joined-by (bass (loop low-line))))`, or by itself for the next time.
+; Every section edited here says its heat. An edit is asked where it is said:
+; `(the along here)` is how far an `until` has got.
+(use "rewriting")
+(op form-bars (m) here (eval (nth m 1) here))
+(op form-heat (m) here (eval (nth m 3) here))
+(op form-of (long kind hot m) here '(section ,long ,kind ,hot ,@(tail (tail (tail m)))))
+; Whether `l` is a line of that player's, or a call of that name.
+(op form-says (l name) here (if (count l) (is (called l) name) 0))
+; How many of its lines are a player's, from beginning to end.
+(op form-goes-on (l) here
+  (if (+ (form-says l 'over) (form-says l 'rewrite) (form-says l 'at) (form-says l 'every)
+         (form-says l 'last) (form-says l 'out) (form-says l 'breath) (form-says l 'silence)) 0 1))
+(op form-players (m) here
+  (- (count (item-by-item (vau (l k all) there (if (+ (< k 4) (form-goes-on l)) l '(none))) m)) 3))
+; ---- How long ----
+; Twice as long, and half: 4, 8 or 16 bars, as loops are.
+(op longer (m) here
+  (let b (* 2 (form-bars m)))
+  (form-of (if (< 16 b) 16 b) (nth m 2) (nth m 3) m))
+(op shorter (m) here
+  (let b (/ (form-bars m) 2))
+  (form-of (if (< b 4) 4 b) (nth m 2) (nth m 3) m))
+; ---- How hot ----
+; Only a finale is hotter than 0.95.
+(op form-heated (h m) here
+  (form-of (nth m 1) (nth m 2) (if (< 0.95 h) 0.95 (if (< h 0.2) 0.2 h)) m))
+(op hotter (by m) here (form-heated (+ (form-heat m) by) m))
+(op cooler (by m) here (form-heated (- (form-heat m) by) m))
+; From one heat to another as the song goes on.
+(op hotter-with-time (from to m) here
+  (form-heated (/ (floor (* 100 (+ from (* (- to from) (the along here))))) 100) m))
+(op the-finale (m) here (form-of (nth m 1) 'full 1 m))
+; ---- What it is ----
+(op as-a ('kind m) here (form-of (nth m 1) kind (nth m 3) m))
+; ---- Who is in it ----
+; Somebody enters, or has something else to play.
+(op joined-by ('what m) here (override m (each k 1 what)))
+; Somebody leaves, if they are there and are not the last.
+(op left-by ('name m) here
+  (let less (item-by-item (vau (l k all) there (if (form-says l name) '(none) l)) m))
+  (if (form-players less) less m))
+; ---- At what pace ----
+; Somebody's line at half its pace, and at its own again.
+(op half-paced ('name m) here
+  (item-by-item
+    (vau (l k all) there
+      (if (form-says l name)
+        (if (form-says (nth l 1) 'half-time) l '(,name (half-time (seq ,@l))))
+        l)) m))
+(op full-paced ('name m) here
+  (item-by-item
+    (vau (l k all) there
+      (if (form-says l name)
+        (if (form-says (nth l 1) 'half-time) '(,name ,@(nth (nth l 1) 1)) l)
+        l)) m))

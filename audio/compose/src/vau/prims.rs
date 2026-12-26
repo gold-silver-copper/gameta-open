@@ -5,8 +5,8 @@ use super::chance;
 use super::eval::{
     Eval, Here, Names, Op, Param, R, SETTINGS, Section, Value, changed, later, refused,
 };
-use super::music::{Event, Length, Music, Pull, Taken, What};
-use super::read::{Form, Node};
+use super::music::{Event, Length, Music, Pull, Taken, Told, What};
+use super::read::{At, Form, Node};
 use super::tape::{self, Read};
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
@@ -200,6 +200,22 @@ const PRIMS: &[(&str, Prim)] = &[
     ("count", count),
     ("override", override_lines),
     ("reword", reword),
+    ("item-by-item", item_by_item),
+    ("restruck", restruck),
+    ("fittest", super::grow::fittest),
+    ("rewrite", |_, c, _, _| {
+        c.fault(
+            "(rewrite phrase edit...) changes a phrase from here on, and is a line of a section or of the song",
+        )
+    }),
+    ("as-written", |_, c, _, _| {
+        c.fault("(rewrite phrase as-written) is the phrase as the page has it, and only that")
+    }),
+    ("until", |_, c, _, _| {
+        c.fault(
+            "(until 150 seconds line...) goes on until the song is so long, and is a line of it",
+        )
+    }),
     // Numbers.
     ("+", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.plus(b))),
     ("-", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.minus(b))),
@@ -507,7 +523,7 @@ fn handed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `what` as the last operand of the call `how` is waiting to be.
-fn given_last(how: &Node, what: Node) -> Node {
+pub(super) fn given_last(how: &Node, what: Node) -> Node {
     let mut all = match how.list() {
         Some(l) if how.head().is_some_and(|h| h != "vau") => l.to_vec(),
         _ => vec![how.clone()],
@@ -1173,6 +1189,7 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("key") => Q::bars(i64::from(w.key)),
         Some("octave") => Q::bars(w.octave),
         Some("pass") => Q::bars(w.pass),
+        Some("along") => fine(w.along)?,
         Some("shift") => Q::bars(w.shift),
         Some("flip") => Q::bars(i64::from(w.flip)),
         Some("bars") => w.bars,
@@ -2745,17 +2762,40 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
         h if h < 0.65 => 0.55,
         _ => 0.85,
     };
-    let name: Rc<str> = format!("{node} at {force}").into();
-    // (A tune is another in another key: drums are not.)
+    // (A phrase rewritten since is another take by the same words.)
+    let base = format!("{node} at {force}");
+    let named = match ev.song.versions.len() {
+        0 => base.clone(),
+        n => format!("{base}, rewritten {n}"),
+    };
+    // (An operator's operand is another each time it is called: so the same
+    // words can be of other music, and are another take then.)
+    let mut stands = Vec::new();
+    stood_for(node, here, &mut stands);
     let w = &here.world;
-    let sung: Rc<str> = format!(
-        "{name} in {} {:?} {} {} {}",
-        w.key, w.mode, w.octave, w.shift, w.flip
-    )
-    .into();
-    if let Some(t) = ev.takes.get(&name).or_else(|| ev.takes.get(&sung)) {
-        return Ok(Source::Take(t.clone()));
-    }
+    let mut nth = 0;
+    let (name, sung) = loop {
+        let name: Rc<str> = match nth {
+            0 => named.as_str().into(),
+            n => format!("{named}, otherwise {n}").into(),
+        };
+        // (A tune is another in another key: drums are not.)
+        let sung: Rc<str> = format!(
+            "{name} in {} {:?} {} {} {}",
+            w.key, w.mode, w.octave, w.shift, w.flip
+        )
+        .into();
+        let known = [&name, &sung]
+            .into_iter()
+            .find_map(|n| Some((n, ev.takes.get(n)?)));
+        let Some((key, t)) = known else {
+            break (name, sung);
+        };
+        if (ev.meant.get(key)).is_none_or(|was| stand_alike(was, &stands)) {
+            return Ok(Source::Take(t.clone()));
+        }
+        nth += 1;
+    };
     let there = changed(here, |w| {
         (w.now, w.pass, w.heat, w.bars) = (Q::ZERO, 0, force, Q::bars(4));
         (w.loud, w.room, w.echo, w.dark) = (0.0, 0.0, 0.0, 0.0);
@@ -2794,6 +2834,17 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
         return node.fault("a take is of drums and notes");
     }
     let name = if tunes { sung } else { name };
+    ev.meant.insert(name.clone(), stands);
+    // (The song was rewritten, but not this: it is the take there is. What
+    // an edit left as it was stands somewhere else all the same.)
+    let moved = !ev.song.versions.is_empty();
+    let same = (ev.takes.values())
+        .find(|t| t.reel.is_none() && t.name.starts_with(&base) && alike(&t.music, &m, moved))
+        .cloned();
+    if let Some(t) = same {
+        ev.takes.insert(name, t.clone());
+        return Ok(Source::Take(t));
+    }
     let t = Rc::new(Taken {
         name: name.clone(),
         music: m,
@@ -2801,6 +2852,46 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     });
     ev.takes.insert(name, t.clone());
     Ok(Source::Take(t))
+}
+
+/// What the words of `n` that are operands stand for here.
+fn stood_for(n: &Node, here: &Here, out: &mut Vec<(Rc<str>, Value)>) {
+    match &n.form {
+        Form::Word(w) => {
+            if let Some(v @ (Value::Code(_) | Value::Num(_) | Value::Text(_) | Value::Music(_))) =
+                here.names.get(w)
+            {
+                out.push((w.clone(), v));
+            }
+        }
+        Form::List(l) => l.iter().for_each(|x| stood_for(x, here, out)),
+        _ => {}
+    }
+}
+
+fn stand_alike(a: &[(Rc<str>, Value)], b: &[(Rc<str>, Value)]) -> bool {
+    let of = |v: &[(Rc<str>, Value)]| v.iter().map(|w| w.1.clone()).collect::<Vec<Value>>();
+    let same = |(a, b): (&Value, &Value)| match (a, b) {
+        (Value::Code(a), Value::Code(b)) => a.to_string() == b.to_string(),
+        (Value::Num(a), Value::Num(b)) => a == b,
+        (Value::Text(a), Value::Text(b)) => a == b,
+        (Value::Music(a), Value::Music(b)) => Rc::ptr_eq(a, b) || alike(a, b, true),
+        _ => false,
+    };
+    let (a, b) = (of(a), of(b));
+    a.len() == b.len() && a.iter().zip(&b).all(same)
+}
+
+/// Whether two musics are the same, `moved` wherever they were written.
+fn alike(a: &Music, b: &Music, moved: bool) -> bool {
+    let same = |(a, b): (&Event, &Event)| {
+        (a.at, a.len, &a.part, a.pull) == (b.at, b.len, &b.part, b.pull) && a.what == b.what
+    };
+    a == b
+        || (moved
+            && a.len == b.len
+            && a.events.len() == b.events.len()
+            && a.events.iter().zip(&b.events).all(same))
 }
 
 /// `(reel 140 0.35 groove)`: drums played once onto a tape of their own, at
@@ -3108,6 +3199,341 @@ fn mangle(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 // ---- Form --------------------------------------------------------------
 
+/// `(rewrite phrase edit...)`, a line of a section or of the song: the
+/// phrase's own source is handed to each edit in turn, and what they give
+/// back is the phrase from here to the end of the song (`become` is the other
+/// way to change: a call in a loop, which the loop forgets as it ends). An edit is a call waiting for its last
+/// operand, `(lifted 2)`; or a phrase that is one; or several, `(then ...)`:
+/// so a song may rewrite the way it rewrites itself. `as-written` among them
+/// is the phrase as the page has it.
+pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>> {
+    let Some([_, name, edits @ ..]) = line.list() else {
+        return line.fault("(rewrite phrase edit...)");
+    };
+    let (Some(word), false) = (name.word(), edits.is_empty()) else {
+        return line.fault("(rewrite phrase edit...)");
+    };
+    let Some(Value::Phrase(old)) = here.names.get(word) else {
+        return name.fault(format!(
+            "`{name}` is no phrase: there is nothing to rewrite"
+        ));
+    };
+    let mut all = Vec::new();
+    for e in edits {
+        edits_in(e, here, 0, &mut all)?;
+    }
+    let first = super::eval::version_of(&old.0.at)
+        .filter(|v| (ev.song.versions.get(*v)).is_some_and(|v| v.phrase == word))
+        .and_then(|v| ev.firsts.get(&v).cloned())
+        .unwrap_or_else(|| old.0.clone());
+    let mut now = old.0.clone();
+    for edit in &all {
+        // (Home, wherever it has been since.)
+        if edit.word() == Some("as-written") {
+            now = first.clone();
+            continue;
+        }
+        // (Quoted: it is handed over as it is written.)
+        let quoted = Node {
+            at: line.at.clone(),
+            form: Form::List(
+                vec![
+                    Node {
+                        at: line.at.clone(),
+                        form: Form::Word("quote".into()),
+                    },
+                    now,
+                ]
+                .into(),
+            ),
+        };
+        now = match ev.eval(&given_last(edit, quoted), here)? {
+            Value::Code(n) => n,
+            other => {
+                return edit.fault(format!(
+                    "an edit gives back an expression, and this gave {}",
+                    other.kind()
+                ));
+            }
+        };
+        ev.making(line, size(&now))?;
+    }
+    // (It stands in a text of its own from here on, all of it: the page has
+    // only what it was at first.)
+    let nth = ev.song.versions.len();
+    ev.firsts.insert(nth, first);
+    let (now, text) = ev.version(&now)?;
+    let wrote = now.to_string();
+    let place = |at: &At| (at.line, at.col);
+    // (By where it stands and not by its name: an operator may have a phrase
+    // of its own by the same one.)
+    let first = match super::eval::version_of(&old.0.at) {
+        Some(v) => (ev.song.versions.get(v))
+            .filter(|v| v.phrase == word)
+            .map(|v| (v.line, v.col)),
+        None => (old.0.at.file == ev.page).then(|| place(&old.0.at)),
+    };
+    let (row, col) = first.unwrap_or_default();
+    ev.song.versions.push(super::Version {
+        phrase: word.to_owned(),
+        from: here.world.now.to_f64() * ev.song.meter.to_f64(),
+        line: row,
+        col,
+        text,
+        said: line.to_string(),
+        by: place(&line.at),
+        within: super::eval::version_of(&line.at).map(|v| v as u32),
+    });
+    here.names
+        .change(word, Value::Phrase(Rc::new((now, old.1.clone()))));
+    let outer = ev.site.clone();
+    if ev.on_page(&line.at) {
+        ev.site = Some(line.at.clone());
+    }
+    let told = ev.wrote(&line.to_string(), &wrote, Q::ZERO, len, here);
+    ev.site = outer;
+    let made = |t: Told| Told {
+        made: Some(nth),
+        ..t
+    };
+    Ok(told.into_iter().map(made).collect())
+}
+
+/// The edits an expression names, in order.
+pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
+    if deep > 16 || out.len() > 64 {
+        return e.fault("a rule of rules without end");
+    }
+    if let Some(Value::Phrase(p)) = e.word().and_then(|w| here.names.get(w)) {
+        return edits_in(&p.0, here, deep + 1, out);
+    }
+    match e.list() {
+        Some([_, parts @ ..]) if e.head() == Some("then") => {
+            for p in parts {
+                edits_in(p, here, deep + 1, out)?;
+            }
+        }
+        _ => out.push(e.clone()),
+    }
+    Ok(())
+}
+
+pub(super) fn size(n: &Node) -> u64 {
+    1 + n.list().map_or(0, |l| l.iter().map(size).sum())
+}
+
+/// `(item-by-item how written)`: each part of a written list handed to `how`
+/// with its place and how many there are, `(how part k n)`, and what it gives
+/// back put there: one part, `(several ...)`, or `(none)`.
+fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [how, what] = x else {
+        return call.fault("(item-by-item how written)");
+    };
+    let c = items(ev, call, std::slice::from_ref(what), here)?;
+    let Some((word, parts)) = c.list().and_then(<[Node]>::split_first) else {
+        return call.fault("an empty list has no parts");
+    };
+    let made = |form| Node {
+        at: call.at.clone(),
+        form,
+    };
+    let count = |n: usize| made(Form::Num(Q::bars(n as i64), n.to_string().into()));
+    let mut out = vec![word.clone()];
+    for (k, part) in parts.iter().enumerate() {
+        let quoted = made(Form::List(
+            vec![made(Form::Word("quote".into())), part.clone()].into(),
+        ));
+        let asked = made(Form::List(
+            vec![how.clone(), quoted, count(k + 1), count(parts.len())].into(),
+        ));
+        let Value::Code(n) = ev.eval(&asked, here)? else {
+            return how.fault("this should give back a written part");
+        };
+        match (n.head(), n.list()) {
+            (Some("several" | "none"), Some([_, more @ ..])) => out.extend(more.iter().cloned()),
+            _ => out.push(n),
+        }
+    }
+    if out.len() < 2 {
+        return call.fault(format!("that would leave nothing of {c}"));
+    }
+    Ok(Value::Code(Node {
+        at: c.at.clone(),
+        form: Form::List(out.into()),
+    }))
+}
+
+/// `(restruck 'turn 3 "X--x--x-")`: a string of steps struck otherwise. `turn`
+/// moves the strokes so many steps on, bar by bar, round one on the first; `add` strikes so many
+/// empty steps of each bar, as far from the others as it can; `drop` leaves
+/// out so many, the soft ones first and never the first of all; `back` plays
+/// each bar from its end, one on the first staying there.
+fn restruck(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [how, n, text] = x else {
+        return call.fault("(restruck how n steps)");
+    };
+    let Value::Code(verb) = ev.eval(how, here)? else {
+        return how.fault("how is a word: 'turn, 'add, 'drop or 'back");
+    };
+    let n = ev.whole(n, here)?;
+    let Value::Text(t) = ev.eval(text, here)? else {
+        return text.fault("steps are a text");
+    };
+    let struck = |c: char| matches!(c, 'X' | 'x' | 'o');
+    let mut bars: Vec<Vec<char>> = t.split('|').map(|b| b.chars().collect()).collect();
+    for (k, bar) in bars.iter_mut().enumerate() {
+        let len = bar.len();
+        if len == 0 {
+            continue;
+        }
+        match verb.word() {
+            // (Whoever is on the one stays there, and the rest goes round it.)
+            Some(way @ ("turn" | "back")) => {
+                let from = usize::from(bar.first().copied().is_some_and(struck));
+                let Some(rest) = bar.get_mut(from..).filter(|r| !r.is_empty()) else {
+                    continue;
+                };
+                if way == "back" {
+                    rest.reverse();
+                } else {
+                    rest.rotate_right(n.rem_euclid(rest.len() as i64) as usize);
+                }
+            }
+            Some("add") => {
+                for _ in 0..n.clamp(0, 16) {
+                    let far = |i: usize| {
+                        (1..=len)
+                            .find(|d| {
+                                let near = |j: usize| bar.get(j % len).copied().is_some_and(struck);
+                                near(i + d) || near(i + len - d)
+                            })
+                            .unwrap_or(len)
+                    };
+                    let empty = (0..len).filter(|i| bar.get(*i).is_some_and(|c| !struck(*c)));
+                    // (Of those as far, one off the beat.)
+                    let Some(i) = empty.max_by_key(|i| (far(*i), i % 4 != 0, i % 2 == 0, *i))
+                    else {
+                        break;
+                    };
+                    if let Some(c) = bar.get_mut(i) {
+                        *c = 'x';
+                    }
+                }
+            }
+            Some("drop") => {
+                for _ in 0..n.clamp(0, 16) {
+                    let first = |i: usize| k == 0 && i == 0;
+                    let soft = |c: char| match c {
+                        'o' => 0,
+                        'x' => 1,
+                        _ => 2,
+                    };
+                    let gone = (bar.iter().enumerate())
+                        .filter(|(i, c)| struck(**c) && !first(*i))
+                        .min_by_key(|(i, c)| (soft(**c), std::cmp::Reverse(*i)))
+                        .map(|(i, _)| i);
+                    if let Some(c) = gone.and_then(|i| bar.get_mut(i)) {
+                        *c = '-';
+                    }
+                }
+            }
+            _ => return how.fault("steps are struck otherwise by turn, add, drop or back"),
+        }
+    }
+    let text: Vec<String> = bars.into_iter().map(|b| b.into_iter().collect()).collect();
+    Ok(Value::Text(text.join("|").into()))
+}
+
+/// How a section goes from one rewriting in it to the next.
+struct Way {
+    from: Q,
+    to: Q,
+    place: Here,
+    /// Each of its lines, played as if all of the section were so.
+    played: Vec<Rc<Music>>,
+}
+
+/// The k-th line of a section over what there is of it, each way it goes
+/// heard for its own bars: who is not changed by a rewriting plays on.
+fn changing(all: &mut Music, ways: &[Way], k: usize) -> Result<(), crate::pattern::time::Refused> {
+    let line = |w: &Way| w.played.get(k).cloned();
+    let mut rest = ways;
+    while let Some((first, more)) = rest.split_first() {
+        let Some(m) = line(first) else {
+            break;
+        };
+        let same = |w: &&Way| line(w).is_some_and(|o| *o == *m);
+        let on = more.iter().take_while(same).count();
+        let (_, after) = more.split_at(on);
+        match after.first() {
+            None if first.from == Q::ZERO => all.over(&m, Q::ZERO)?,
+            next => {
+                let to = next.map_or(m.len.0, |w| w.from).min(m.len.0);
+                if first.from < to {
+                    all.over(&m.through(first.from, to)?, first.from)?;
+                }
+            }
+        }
+        rest = after;
+    }
+    Ok(())
+}
+
+/// The rewriting a section's line is, and at which of its bars it is done:
+/// `(rewrite ...)` before anyone plays, `(at 5 (rewrite ...))` as the fifth
+/// begins, `(every 2 (rewrite ...))` each time two have gone by. None if the
+/// line is another.
+fn rewriting_in(ev: &mut Eval, l: &Node, len: Q, here: &Here) -> R<Option<(Node, Vec<Q>)>> {
+    if l.head() == Some("rewrite") {
+        return Ok(Some((l.clone(), vec![Q::ZERO])));
+    }
+    let (Some("at" | "every"), Some([word, n, line])) = (l.head(), l.list()) else {
+        return Ok(None);
+    };
+    if line.head() != Some("rewrite") {
+        return Ok(None);
+    }
+    let by = ev.num(n, here)?;
+    if word.word() == Some("at") {
+        let from = by.minus(Q::BAR).map_err(|e| refused(l, e))?;
+        if from < Q::ZERO || from >= len {
+            return n.fault("that is not a bar of this section");
+        }
+        return Ok(Some((line.clone(), vec![from])));
+    }
+    if by < Q::BAR {
+        return n.fault("a rewriting every bar is as many as there can be");
+    }
+    let mut times = Vec::new();
+    let mut at = by;
+    while at < len {
+        times.push(at);
+        at = at.plus(by).map_err(|e| refused(l, e))?;
+    }
+    if times.len() > 64 {
+        return n.fault("more than 64 rewritings in one section");
+    }
+    Ok(Some((line.clone(), times)))
+}
+
+/// A section's place on the chords it stands on, if it says any: worked out
+/// before anyone plays.
+fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
+    let Some(over) = over else {
+        return Ok(there.clone());
+    };
+    let [_, chords @ ..] = over.list().unwrap_or_default() else {
+        return over.fault("(over chords)");
+    };
+    let Value::Music(m) = looped(ev, over, chords, there)? else {
+        return over.fault("a section stands on chords");
+    };
+    let w = &there.world;
+    let ground =
+        super::ground::Ground::of(&m, w.now, w.key, w.mode).map_err(|e| refused(over, e))?;
+    Ok(changed(there, |w| w.ground = Some(Rc::new(ground))))
+}
+
 /// `(section 16 full lines...)`: its lines all at once, over 16 bars.
 fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [n, role, lines @ ..] = x else {
@@ -3140,59 +3566,114 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         _ => (there, lines, heat),
     };
-    // (What it stands on is worked out before anyone plays.)
-    let (stands, lines): (Vec<Node>, Vec<Node>) =
-        (lines.iter().cloned()).partition(|l| l.head() == Some("over"));
-    let there = match &*stands {
-        [] => there,
-        [over] => {
-            let [_, chords @ ..] = over.list().unwrap_or_default() else {
-                return over.fault("(over chords)");
-            };
-            let Value::Music(m) = looped(ev, over, chords, &there)? else {
-                return over.fault("a section stands on chords");
-            };
-            let w = &there.world;
-            let ground = super::ground::Ground::of(&m, w.now, w.key, w.mode)
-                .map_err(|e| refused(over, e))?;
-            changed(&there, |w| w.ground = Some(Rc::new(ground)))
+    // (What it has rewritten is so before anyone plays, and stays so.)
+    let mut changes: std::collections::BTreeMap<Q, Vec<Node>> = Default::default();
+    changes.insert(Q::ZERO, Vec::new());
+    let mut kept = Vec::new();
+    for l in lines {
+        match rewriting_in(ev, l, len, &there)? {
+            Some((line, times)) => {
+                for at in times {
+                    changes.entry(at).or_default().push(line.clone());
+                }
+            }
+            None => kept.push(l.clone()),
         }
-        [_, two, ..] => return two.fault("a section stands on one thing"),
-    };
-    let lines = lines.as_slice();
-    let outer = ev.section.replace(Section {
-        lines: lines.to_vec(),
-        place: there.clone(),
-        heard: Default::default(),
-        asked: Vec::new(),
-        windows: Vec::new(),
-        read_off: Vec::new(),
-    });
-    let played = ev.together(lines, &there);
-    ev.section = outer;
-    let mut all = played?;
+    }
+    let (stands, lines): (Vec<Node>, Vec<Node>) =
+        (kept.into_iter()).partition(|l| l.head() == Some("over"));
+    if let [_, two, ..] = &*stands {
+        return two.fault("a section stands on one thing");
+    }
+    let mut rewrote = std::mem::take(&mut ev.between);
+    let mut ways: Vec<Way> = Vec::new();
+    let mut times = changes.keys().copied().skip(1).collect::<Vec<Q>>();
+    times.push(len);
+    for (nth, ((from, edits), to)) in changes.iter().zip(times).enumerate() {
+        let long = to.minus(*from).map_err(|e| refused(call, e))?;
+        let now = changed(&later(call, &there, *from)?, |w| w.pass = nth as i64);
+        for l in edits {
+            // (An edit can listen to who plays here, as they are before it.)
+            let place = ways.last().map_or(&there, |w| &w.place);
+            let outer = ev.section.replace(Section::of(&lines, place));
+            let told = rewritten(ev, l, long, &now);
+            ev.section = outer;
+            rewrote.extend((told?.into_iter()).map(|t| Told { at: *from, ..t }));
+        }
+        let place = stood_on(ev, stands.first(), &there)?;
+        let outer = ev.section.replace(Section::of(&lines, &place));
+        let mut played = Vec::with_capacity(lines.len());
+        let mut wrong = None;
+        for l in &lines {
+            match ev.music(l, &place) {
+                Ok(m) => played.push(m),
+                Err(e) => {
+                    wrong = Some(e);
+                    break;
+                }
+            }
+        }
+        ev.section = outer;
+        if let Some(e) = wrong {
+            return Err(e);
+        }
+        ways.push(Way {
+            from: *from,
+            to,
+            place,
+            played,
+        });
+    }
+    // (What was rewritten before it began is told for as long as the rest of
+    // what it begins with.)
+    let first = ways.first().map_or(len, |w| w.to);
+    for t in rewrote.iter_mut().filter(|t| t.len <= Q::ZERO) {
+        t.len = first;
+    }
+    let mut all = Music::default();
+    for (k, l) in lines.iter().enumerate() {
+        changing(&mut all, &ways, k).map_err(|e| refused(l, e))?;
+    }
     all = all.slice(Q::ZERO, len).map_err(|e| refused(call, e))?;
+    all.told.extend(rewrote);
     leave(&mut all).map_err(|e| refused(call, e))?;
     if role.word() == Some("rise") {
         swell(&mut all);
     }
     trade(&mut all, &ev.song.players, there.world.now).map_err(|e| refused(call, e))?;
     // (And it is written down, for whoever reads the song.)
-    if let Some(ground) = &there.world.ground {
-        let mut chords = ground.chords.iter().peekable();
-        while let Some(c) = chords.next() {
-            let end = chords.peek().map_or(len, |n| n.at);
-            all.events.push(Event {
-                at: c.at,
-                len: end.minus(c.at).map_err(|e| refused(call, e))?,
-                part: None,
-                what: What::Stands(*c),
-                by: call.at.clone(),
-                light: None,
-                line: None,
-                pull: Pull::Settles,
-            });
+    let mut chords: Vec<(super::ground::Chord, Q)> = Vec::new();
+    for w in &ways {
+        let Some(ground) = &w.place.world.ground else {
+            continue;
+        };
+        let mut own = ground.chords.iter().peekable();
+        while let Some(c) = own.next() {
+            let end = own.peek().map_or(len, |n| n.at);
+            if ways.len() == 1 {
+                chords.push((*c, end));
+                continue;
+            }
+            let (at, end) = (c.at.max(w.from), end.min(w.to));
+            match chords.last_mut() {
+                _ if at >= end => {}
+                // (The same chord going on.)
+                Some((was, to)) if *to == at && at > c.at && was.tones == c.tones => *to = end,
+                _ => chords.push((super::ground::Chord { at, ..*c }, end)),
+            }
         }
+    }
+    for (c, end) in chords {
+        all.events.push(Event {
+            at: c.at,
+            len: end.minus(c.at).map_err(|e| refused(call, e))?,
+            part: None,
+            what: What::Stands(c),
+            by: call.at.clone(),
+            light: None,
+            line: None,
+            pull: Pull::Settles,
+        });
     }
     all.events.insert(
         0,

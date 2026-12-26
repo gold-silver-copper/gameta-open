@@ -20,6 +20,7 @@ mod chance;
 pub mod eval;
 pub mod facts;
 pub mod ground;
+pub mod grow;
 mod metre;
 pub mod music;
 pub mod play;
@@ -41,6 +42,7 @@ use crate::pattern::score::Score;
 use eval::{Eval, Here, Names, World};
 use music::Told;
 use play::Song;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// The word book every song starts with.
@@ -92,7 +94,38 @@ fn told(
     let mut song = std::mem::take(&mut ev.song);
     let mut told = std::mem::take(&mut song.music.told);
     told.extend(song.music.lights());
+    // (When each was first in force, where the song has it: a bar cut short
+    // is shorter.)
+    let mut first = BTreeMap::new();
+    for t in &told {
+        if let Some(k) = t.made {
+            let at = first.entry(k).or_insert(t.at);
+            *at = t.at.min(*at);
+        }
+    }
+    for (k, at) in first {
+        if let Some(v) = song.versions.get_mut(k) {
+            v.from = at.to_f64();
+        }
+    }
     Ok((song, told))
+}
+
+/// The versions in time order, and which of those each was before.
+fn in_time(versions: Vec<Version>) -> (Vec<Version>, Vec<u32>) {
+    let mut all: Vec<(usize, Version)> = versions.into_iter().enumerate().collect();
+    all.sort_by(|a, b| a.1.from.total_cmp(&b.1.from));
+    let mut now = vec![0; all.len()];
+    for (k, (was, _)) in all.iter().enumerate() {
+        if let Some(n) = now.get_mut(*was) {
+            *n = k as u32;
+        }
+    }
+    let mut all: Vec<Version> = all.into_iter().map(|v| v.1).collect();
+    for v in &mut all {
+        v.within = v.within.and_then(|w| now.get(w as usize).copied());
+    }
+    (all, now)
 }
 
 /// The song a text writes as the engine plays it, and what its players
@@ -107,7 +140,7 @@ pub fn score(
 }
 
 /// The genres there is a book for, as a listener reads them.
-pub const GENRES: [&str; 7] = [
+pub const GENRES: [&str; 8] = [
     "breakcore",
     "trap",
     "dubstep",
@@ -115,7 +148,28 @@ pub const GENRES: [&str; 7] = [
     "black metal",
     "dungeon synth",
     "baroque",
+    "living",
 ];
+
+/// What a song has made of one of its phrases: the phrase from there on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Version {
+    pub phrase: String,
+    /// Bars from the song's start: when it is first in force.
+    pub from: f64,
+    /// Where what the phrase first was opens on the page (from 1; the
+    /// phrase's own opening if it is of several things, and 0 if it is not
+    /// on the page).
+    pub line: u32,
+    pub col: u32,
+    /// All of it, laid out as a page is.
+    pub text: String,
+    /// The line that rewrote it, and where that stands (from 1): on the
+    /// page, or in the text of the version it is `within`.
+    pub said: String,
+    pub by: (u32, u32),
+    pub within: Option<u32>,
+}
 
 /// An expression of a page that sounds: from its opening character (line
 /// and column, from 1), in bars from the song's start.
@@ -127,6 +181,9 @@ pub struct Lit {
     pub to: f64,
     /// The player it is given to, if one is.
     pub who: Option<String>,
+    /// Which of the piece's versions it stands in, line and column being
+    /// places in its text; none if it stands on the page.
+    pub version: Option<u32>,
 }
 
 /// An expression stepping into another while the song plays.
@@ -141,6 +198,8 @@ pub struct Step {
     pub col: u32,
     pub said: String,
     pub wrote: String,
+    /// As a [`Lit`]'s: where the expression stands.
+    pub version: Option<u32>,
 }
 
 /// What is heard of a player at one moment, whoever or whatever makes it:
@@ -238,6 +297,8 @@ pub struct Piece {
     /// In the order they start, an outer expression before its inner ones.
     pub lit: Vec<Lit>,
     pub steps: Vec<Step>,
+    /// What the song made of its own phrases, in time.
+    pub versions: Vec<Version>,
     /// What is struck and sung, in time.
     pub beats: Vec<Beat>,
 }
@@ -261,9 +322,41 @@ pub fn style(genre: &str, number: u64) -> Option<String> {
 pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     let known = GENRES.iter().find(|g| **g == genre);
     let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
-    let page = books::write(genre, number)?;
-    let (song, told) =
+    piece_of(genre, number, books::write(genre, number)?)
+}
+
+/// The self-writing song `number`.
+pub fn living(number: u64) -> Result<Piece, String> {
+    piece("living", number)
+}
+
+/// The page of a genre's song in a style (or a world) by its name, whether
+/// the genre draws that style or not. (`living` draws its kinds in its own
+/// book: a song of it is asked for only by the kind it is.)
+pub fn page_as(genre: &str, style: &str, number: u64) -> Result<String, String> {
+    let known = GENRES.iter().find(|g| **g == genre);
+    let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
+    if genre == "living" {
+        return match self::style(genre, number) {
+            Some(is) if is == style => books::write(genre, number),
+            _ => Err(format!("living {number} is not `{style}`")),
+        };
+    }
+    books::write_as(genre, style, number)
+}
+
+/// Song `number` of a genre in a style by its name.
+pub fn styled(genre: &str, style: &str, number: u64) -> Result<Piece, String> {
+    let known = GENRES.iter().find(|g| **g == genre);
+    let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
+    piece_of(genre, number, page_as(genre, style, number)?)
+}
+
+/// What a page is, played.
+fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, String> {
+    let (mut song, told) =
         told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
+    let (versions, now) = in_time(std::mem::take(&mut song.versions));
     let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
     let beats = sounds(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
     let mut lit = Vec::new();
@@ -273,6 +366,7 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
         let to = from + t.len.to_f64();
         let who = t.who.map(|w| w.to_string());
         let (line, col) = (t.site.line, t.site.col);
+        let version = eval::version_of(&t.site).and_then(|v| now.get(v).copied());
         match t.wrote {
             None => lit.push(Lit {
                 line,
@@ -280,6 +374,7 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
                 from,
                 to,
                 who,
+                version,
             }),
             Some((said, wrote)) => steps.push(Step {
                 from,
@@ -289,6 +384,7 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
                 col,
                 said: said.to_string(),
                 wrote: wrote.to_string(),
+                version,
             }),
         }
     }
@@ -302,6 +398,7 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
         page,
         lit,
         steps,
+        versions,
         beats,
     })
 }

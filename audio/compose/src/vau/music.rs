@@ -53,12 +53,22 @@ pub enum What {
 }
 
 /// What is on a reel: told from another by its own text.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Taken {
     pub name: Rc<str>,
     pub music: Music,
     /// Its own speed (bpm) and wear, if it is not its player's.
     pub reel: Option<(u32, f32)>,
+}
+
+/// (A reel is itself, and no note on it need be looked at to say so: every
+/// head on a tape says which reel it is on, and a tape is compared whole with
+/// what it was before each edit, copies of copies and all.)
+impl PartialEq for Taken {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+            || (self.name == other.name && self.reel == other.reel && self.music == other.music)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -133,6 +143,8 @@ pub struct Told {
     pub who: Option<Rc<str>>,
     /// What was said and what it was rewritten to, where it was.
     pub wrote: Option<(Rc<str>, Rc<str>)>,
+    /// Which of the song's versions that was, if it was one.
+    pub made: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -337,6 +349,7 @@ impl Music {
                 len: e.len,
                 who: l.who.clone(),
                 wrote: None,
+                made: None,
             });
         }
         out

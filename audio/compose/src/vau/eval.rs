@@ -47,6 +47,8 @@ pub struct World {
     pub bars: Q,
     pub now: Q,
     pub pass: i64,
+    /// How far a song that goes on `until` it is long enough has got (0..1).
+    pub along: f64,
     /// What kind of section this is, how many of the kind there have been
     /// (this one among them), and what kind comes after it, if one does.
     pub role: Rc<str>,
@@ -77,6 +79,7 @@ impl Default for World {
             bars: Q::BAR,
             now: Q::ZERO,
             pass: 0,
+            along: 0.0,
             role: "".into(),
             round: 0,
             next: "".into(),
@@ -164,6 +167,16 @@ impl Names {
         self.own.borrow_mut().insert(name, v);
     }
 
+    /// Changes what a name means where it was defined: everyone who says it
+    /// from now on says the new thing. Whether there is such a name.
+    pub fn change(&self, name: &str, v: Value) -> bool {
+        if let Some(old) = self.own.borrow_mut().get_mut(name) {
+            *old = v;
+            return true;
+        }
+        self.up.as_ref().is_some_and(|up| up.change(name, v))
+    }
+
     fn all(&self, out: &mut Vec<Rc<str>>) {
         out.extend(self.own.borrow().keys().cloned());
         if let Some(up) = &self.up {
@@ -245,6 +258,19 @@ pub struct Section {
     pub read_off: Vec<(Rc<Music>, Rc<str>, Rc<str>)>,
 }
 
+impl Section {
+    pub fn of(lines: &[Node], place: &Here) -> Self {
+        Self {
+            lines: lines.to_vec(),
+            place: place.clone(),
+            heard: BTreeMap::new(),
+            asked: Vec::new(),
+            windows: Vec::new(),
+            read_off: Vec::new(),
+        }
+    }
+}
+
 /// Finds the text a `(use "name")` names.
 pub type Books = Box<dyn Fn(&str) -> Option<String>>;
 
@@ -254,6 +280,8 @@ pub struct Eval {
     made: u64,
     pub song: super::play::Song,
     pub takes: BTreeMap<Rc<str>, Rc<Taken>>,
+    /// What the words of each take's expression stood for as it was played.
+    pub meant: BTreeMap<Rc<str>, Vec<(Rc<str>, Value)>>,
     /// The page's own name: what is evaluated on it is told.
     pub page: Rc<str>,
     /// The innermost expression of the page being evaluated.
@@ -274,6 +302,10 @@ pub struct Eval {
     pub aside: Vec<Vec<Told>>,
     /// The section being played: its lines, for whoever listens to another.
     pub section: Option<Section>,
+    /// What each version was a version of, as the page has it.
+    pub firsts: BTreeMap<usize, Node>,
+    /// What was rewritten since the last section: told with the next.
+    pub between: Vec<Told>,
     /// Which of its book's songs is being written.
     pub number: u64,
     /// Which book is writing: no two draw alike.
@@ -313,6 +345,7 @@ impl Eval {
             made: 0,
             song: super::play::Song::default(),
             takes: BTreeMap::new(),
+            meant: BTreeMap::new(),
             page: "".into(),
             site: None,
             became: Vec::new(),
@@ -322,6 +355,8 @@ impl Eval {
             said: Vec::new(),
             aside: Vec::new(),
             section: None,
+            between: Vec::new(),
+            firsts: BTreeMap::new(),
             number: 0,
             book: 0,
             hired: Vec::new(),
@@ -363,7 +398,7 @@ impl Eval {
             return node.fault(format!("{DEEPEST} deep: does this call itself forever?"));
         }
         self.depth += 1;
-        let mine = node.at.file == self.page;
+        let mine = self.on_page(&node.at);
         let outer = self.site.clone();
         if mine {
             self.site = Some(node.at.clone());
@@ -379,6 +414,7 @@ impl Eval {
                     len: m.len.0,
                     who: here.world.who.clone(),
                     wrote: None,
+                    made: None,
                 };
                 Rc::make_mut(&mut m).told.insert(0, told);
                 Ok(Value::Music(m))
@@ -543,7 +579,7 @@ impl Eval {
 
     /// The light of a note `node` writes, if it is on the page.
     pub fn light(&self, node: &Node, here: &Here) -> Option<Light> {
-        (node.at.file == self.page).then(|| Light {
+        self.on_page(&node.at).then(|| Light {
             who: here.world.who.clone(),
         })
     }
@@ -556,7 +592,28 @@ impl Eval {
             len,
             who: here.world.who.clone(),
             wrote: Some((said.into(), wrote.into())),
+            made: None,
         })
+    }
+
+    /// Whether that is written on the page, or in what the page became.
+    pub fn on_page(&self, at: &At) -> bool {
+        (at.file.strip_prefix(&*self.page)).is_some_and(|v| v.is_empty() || v.starts_with(VERSION))
+    }
+
+    /// `n` as the song's next version of something: laid out as a page is,
+    /// each of its expressions where it stands in that text, and the text.
+    pub fn version(&self, n: &Node) -> R<(Node, String)> {
+        let file = version_file(&self.page, self.song.versions.len());
+        let text = super::read::close(std::slice::from_ref(n));
+        let text = text.trim_end();
+        let laid = read(&file, text)?;
+        // (Only its places are taken from there: music played already has no
+        // text that says it.)
+        Ok((
+            laid.first().map_or_else(|| n.clone(), |l| stood(n, l)),
+            text.to_owned(),
+        ))
     }
 
     // ---- What an operand must come to ----------------------------------
@@ -625,6 +682,35 @@ impl Eval {
             all.over(&m, Q::ZERO).map_err(|e| refused(n, e))?;
         }
         Ok(all)
+    }
+}
+
+/// Between a page's name and the number of a version of one of its phrases.
+const VERSION: char = '~';
+
+/// The file the k-th version of a page's phrases stands in.
+pub fn version_file(page: &str, k: usize) -> String {
+    format!("{page}{VERSION}{k}")
+}
+
+/// The version a place is in, if it is not on the page itself.
+pub fn version_of(at: &At) -> Option<usize> {
+    at.file.rsplit_once(VERSION)?.1.parse().ok()
+}
+
+/// `n`, each expression of it where it stands in `laid`, which is the same
+/// written out.
+fn stood(n: &Node, laid: &Node) -> Node {
+    let form = match (n.list(), laid.list()) {
+        (Some(a), Some(b)) if a.len() == b.len() => {
+            Form::List(a.iter().zip(b).map(|(a, b)| stood(a, b)).collect())
+        }
+        (Some(a), _) => Form::List(a.iter().map(|x| stood(x, laid)).collect()),
+        _ => n.form.clone(),
+    };
+    Node {
+        at: laid.at.clone(),
+        form,
     }
 }
 
