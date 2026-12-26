@@ -2465,6 +2465,23 @@ fn a_hand_does_what_it_is_told() {
     let off = |x: &[f32]| tone(&x[second..], RATE, 220.0) / rms(&x[second..]);
     assert!(off(&rocked) < 0.9 * off(&plain), "{} {}", off(&rocked), off(&plain));
 
+    // Drive: so many times as hard into what follows. Ring: longer, shorter.
+    // Bright: more top, less.
+    let set = |turn: &dyn Fn(&mut Guitar)| {
+        let mut g = Guitar::for_node(RATE, PICKUP, 40.0, 5, 8);
+        turn(&mut g);
+        g.start(1, Touch::Picked, (110.0, 0.8), long, false, 0);
+        take(2 * second, || g.run_takes()[0])
+    };
+    let itself = set(&|_| ());
+    let driven = set(&|g| g.drive(2.0));
+    assert_near(rms(&driven[second / 10..]), 2.0 * rms(&itself[second / 10..]), 1.02);
+    let tail = |x: &[f32]| rms(&x[second..]) / rms(&x[..second / 10]);
+    let ring = |by: f32| tail(&set(&move |g| g.voice(0.0, by, 1.0)));
+    assert!(ring(0.3) < 0.5 * tail(&itself) && ring(3.0) > 1.3 * tail(&itself));
+    let top = |by: f32| bright(&set(&move |g| g.voice(by, 1.0, 1.0)));
+    assert!(top(-0.6) < 0.7 * bright(&itself) && top(0.2) > 1.05 * bright(&itself));
+
     // A slide is under way half through its time and there at the end; at 0 it
     // is there at once.
     let slid = |slide: f32| {
