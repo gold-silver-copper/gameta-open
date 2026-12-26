@@ -2112,4 +2112,6 @@ converted! {
     depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
     melodic: ("breakcore", "melodic", "theme", "lead"),
     lolicore: ("breakcore", "lolicore", "theme", "lead"),
+    gaze: ("breakcore", "gaze", "theme", "lead"),
+    war: ("breakcore", "war", "front", "saw"),
 }
