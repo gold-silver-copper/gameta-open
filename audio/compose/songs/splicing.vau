@@ -123,7 +123,7 @@
 ; way has not been, or if it has been all of them, its sevenths:
 ; `(rewrite way (chorded-anew theme 1))`.
 (op chorded-anew ('sung-by turn m) here
-  (eval '(anew (chorded ,sung-by ,turn) (chorded ,sung-by ,(+ turn 1)) (chorded ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
+  (eval '(anew (chorded-twice ,sung-by ,turn) (chorded-twice ,sung-by ,(+ turn 1)) (chorded-twice ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
 ; The same for a tune of four bars, by the rule they all have.
 (op harmonised-anew ('sung-by turn m) here
   (eval '(anew (harmonised ,sung-by ,turn) (harmonised ,sung-by ,(+ turn 1)) (harmonised ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
@@ -211,7 +211,7 @@
 ; the tune ends at home, whatever is before. `turn` is where among the three
 ; triads there are it begins to look; a tune of four bars has other chords the
 ; second time it is said.
-(op chorded ('what turn m) here (chd-twice (source what here) turn 0))
+(op chorded-twice ('what turn m) here (chd-twice (source what here) turn 0))
 ; The same with one chord a bar, for whoever answers bar by bar (`against`).
 (op bar-chorded ('what turn m) here (chd-twice (source what here) turn 1))
 (op chd-twice (sung turn by-bars) here
@@ -242,7 +242,7 @@
 (op sevenths (m) here (item-by-item (vau (c k all) there '(,(called c) ,(nth c 1) seven)) (source m here)))
 ; ---- The end of a tune ----
 ; In every second bar every other note let go of, and the last of all home.
-(op let-go (m) here
+(op every-other-gone (m) here
   (item-by-item (vau (b k all) there
     (if (= k all) (item-by-item (vau (n j last-one) further (if (= j last-one) '(1 ,@n) n)) b)
       (if (= (mod k 2) 0) (item-by-item (vau (n j last-one) further (if (= (mod j 2) 0) (note-gone n) n)) b) b))) (source m here)))
