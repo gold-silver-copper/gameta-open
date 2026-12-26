@@ -1877,6 +1877,36 @@ impl View {
         }
     }
 
+    /// The rows on the screen in `r`, and how far each is off its place (eighths
+    /// of a dot): below a phrase that grows or shrinks everything glides along
+    /// with it, letters and light alike.
+    fn glides(&self, r: Rect) -> Vec<(u16, Row, f32)> {
+        let pinned_h = self.pinned_h.min(r.height);
+        let pinned = (r.y..r.y + pinned_h).zip(self.pinned.iter());
+        let rows = self.rows.iter().skip(self.top());
+        let mut below = 0.0f32;
+        let mut slide: Option<(u32, f32)> = None;
+        let mut out = Vec::with_capacity(usize::from(r.height));
+        for (y, row) in pinned.chain((r.y + pinned_h..r.bottom()).zip(rows)) {
+            // (Once all rows of that phrase are passed.)
+            if let Some((p, dy)) = slide
+                && !matches!(*row, Row::Phrase(q, _) if q == p)
+            {
+                below += dy;
+                slide = None;
+            }
+            if let Row::Phrase(p, _) = *row
+                && slide.is_none()
+                && let Some(st) = self.phrase_state.get(p as usize)
+                && st.below_dy.abs() > 0.1
+            {
+                slide = Some((p, st.below_dy));
+            }
+            out.push((y, *row, below));
+        }
+        out
+    }
+
     /// Behind the text: a slow-breathing merged percussion glow (never
     /// flashing), small crisp sparks for hits and notes, real-note accents
     /// for non-cut genres (sliding 808 curves, chasing fugue contours,
@@ -1904,15 +1934,27 @@ impl View {
         let bar_secs = now.bar_secs();
         let ink_of = |k: u8| gpu::rgb(ink::player(Some(k)));
         let place = |k: u8| self.places.get(usize::from(k)).copied().flatten();
-        let row_y = |y: u16| px(Rect::new(self.body.x, y, 1, 1)).y;
+        let glides = self.glides(self.body);
+        // (Within the page, as the letters are kept.)
+        let slid = |y: u16| {
+            let dy = glides.iter().find(|g| g.0 == y).map_or(0.0, |g| g.2);
+            let up = f32::from(y.saturating_sub(self.body.y));
+            let down = f32::from(self.body.bottom().saturating_sub(1 + y));
+            cell.h * (dy / 88.0).clamp(-up, down)
+        };
+        let row_y = |y: u16| px(Rect::new(self.body.x, y, 1, 1)).y + slid(y);
+        let line = |(y, from, to): Place| {
+            let r = px(Rect::new(from, y, to.saturating_sub(from).max(1), 1));
+            gpu::Rect::new(r.x, r.y + slid(y), r.w, r.h)
+        };
         paint.push_clip(body);
 
         // 1. Quiet per-player line glow driven by real audio peak levels.
         for (k, p) in self.places.iter().enumerate() {
-            let (Some((y, a, b)), Some(level)) = (p, self.player_levels.get(k)) else {
+            let (Some(place), Some(level)) = (p, self.player_levels.get(k)) else {
                 continue;
             };
-            let r = px(Rect::new(*a, *y, b.saturating_sub(*a).max(1), 1));
+            let r = line(*place);
             let c = gpu::rgb(ink::player(u8::try_from(k).ok()));
             let lit = c.with_alpha(0.14 * level.clamp(0.0, 1.0).sqrt());
             let none = c.with_alpha(0.0);
@@ -1920,20 +1962,11 @@ impl View {
         }
 
         // 1b. Subtle left accent bar and faint text-column wash behind any
-        //     living phrase actively rewriting itself, tracking `cum_below_dy`.
+        //     living phrase actively rewriting itself, gliding with its rows.
         if !page.phrases.is_empty() {
-            let pinned_h = self.pinned_h.min(self.body.height);
             let text_col = crate::draw::margin_at(page, self.body) + GUTTER;
             let text_w = self.body.right().saturating_sub(text_col).max(1);
-            let visible = (self.body.y..self.body.y + pinned_h)
-                .zip(self.pinned.iter())
-                .chain(
-                    (self.body.y + pinned_h..self.body.bottom())
-                        .zip(self.rows.iter().skip(self.top())),
-                );
             let mut active_p: Option<(u32, u16, u16, f32)> = None;
-            let mut cum_below_dy = 0.0f32;
-            let mut active_slide: Option<(u32, f32)> = None;
             let flush = |span: Option<(u32, u16, u16, f32)>, paint: &mut gpu::Paint| {
                 let Some((p, y0, y1, dy_eighths)) = span else {
                     return;
@@ -1973,22 +2006,8 @@ impl View {
                     ],
                 );
             };
-            for (y, row) in visible {
-                if let Some((prev_p, prev_dy)) = active_slide {
-                    let same = matches!(*row, Row::Phrase(p, _) if p == prev_p);
-                    if !same {
-                        cum_below_dy += prev_dy;
-                        active_slide = None;
-                    }
-                }
-                if let Row::Phrase(p, _) = *row
-                    && active_slide.is_none()
-                    && let Some(st) = self.phrase_state.get(p as usize)
-                    && st.below_dy.abs() > 0.1
-                {
-                    active_slide = Some((p, st.below_dy));
-                }
-                match *row {
+            for &(y, row, below) in &glides {
+                match row {
                     Row::Phrase(p, _)
                         if self
                             .phrase_state
@@ -2001,7 +2020,7 @@ impl View {
                             }
                             prev => {
                                 flush(prev, paint);
-                                active_p = Some((p, y, y, cum_below_dy));
+                                active_p = Some((p, y, y, below));
                             }
                         }
                     }
@@ -2159,10 +2178,10 @@ impl View {
         // 4. Real-note accents for genres without tape cuts (small area, smooth, zero flashing).
         // 4a. Real 808 / guitar slides: smooth segmented pitch-bend curve along the line.
         for s in now.active_slides() {
-            let Some((py, from, to)) = place(s.ink) else {
+            let Some(stands) = place(s.ink) else {
                 continue;
             };
-            let r = px(Rect::new(from, py, to.saturating_sub(from).max(1), 1));
+            let r = line(stands);
             let span = (s.to - s.from).max(1e-6);
             let p = ((self.bar - s.from) / span).clamp(0.0, 1.0) as f32;
             let fade = if self.bar <= s.to {
@@ -2202,10 +2221,10 @@ impl View {
             let mut held_drawn = [false; 16];
             for (b, age) in now.melody() {
                 let Sound::Note(pitch) = b.what else { continue };
-                let Some((py, from, to)) = place(b.ink) else {
+                let Some(stands) = place(b.ink) else {
                     continue;
                 };
-                let r = px(Rect::new(from, py, to.saturating_sub(from).max(1), 1));
+                let r = line(stands);
                 let c = ink_of(b.ink);
                 let dur_s = (f64::from(b.len) * bar_secs) as f32;
                 // Sustained held chord / drone glow tightly hugging its line.
@@ -2778,28 +2797,8 @@ impl View {
             })
             .collect();
         let mut morph_buf: Vec<MorphCell> = Vec::new();
-        let mut cum_below_dy = 0.0f32;
-        let mut active_slide_phrase: Option<(u32, f32)> = None;
-        let all_visible = (r.y..r.y + pinned_h)
-            .zip(self.pinned.iter())
-            .chain((r.y + pinned_h..r.bottom()).zip(self.rows.iter().skip(self.top())));
-        for (y, row) in all_visible {
-            // Once we pass all rows of a height-changing phrase, add its slide offset
-            // to `cum_below_dy` so every row below glides smoothly in lockstep.
-            if let Some((prev_p, prev_dy)) = active_slide_phrase {
-                let same_phrase = matches!(*row, Row::Phrase(p, _) if p == prev_p);
-                if !same_phrase {
-                    cum_below_dy += prev_dy;
-                    active_slide_phrase = None;
-                }
-            }
-            if let Row::Phrase(p, _) = *row
-                && active_slide_phrase.is_none()
-                && let Some(st) = self.phrase_state.get(p as usize)
-                && st.below_dy.abs() > 0.1
-            {
-                active_slide_phrase = Some((p, st.below_dy));
-            }
+        for (y, row, cum_below_dy) in self.glides(r) {
+            let row = &row;
             let first = usize::from(y - area.y) * usize::from(area.width);
             let min_dy = -(f32::from(y.saturating_sub(r.y)) * 88.0);
             let max_dy = f32::from(r.bottom().saturating_sub(1 + y)) * 88.0;
