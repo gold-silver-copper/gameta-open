@@ -1327,8 +1327,8 @@ fn print_song_report(
                 let nearest_bar = bar_f.round() as i64;
                 let off_ms = (bar_f - nearest_bar as f64) * meter * secs_per_q * 1000.0;
                 println!(
-                    "  PLAYED_KIT {k:<6} at_bar={bar_f:7.4} (off B{nearest_bar:03} {off_ms:+6.2}ms) drum={:?} vel={:.2}",
-                    n.v.hit.drum, n.v.vel.0
+                    "  PLAYED_KIT {k:<6} at_bar={bar_f:7.4} (off B{nearest_bar:03} {off_ms:+6.2}ms) drum={:?} vel={:?}",
+                    n.v.hit.drum, n.v.vel
                 );
             }
         }
