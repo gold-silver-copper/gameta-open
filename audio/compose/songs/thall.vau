@@ -147,6 +147,20 @@
   '(seq ,(two-in-one (window 0 2 one) '(tune (- 2))) (tune (- 4)) ,(two-in-one (window 0 2 two) '(tune (- 2))) ,way-home))
 ; The same bar, higher, and from where it began.
 (op tune-climbs (one two way-home) here '(seq ,one ,(moved (pick 1 2 3) one) ,one ,way-home))
+; A lament: a long note and its sigh, and again from lower, and lower.
+(op tune-laments (one two way-home) here
+  (let high-one (pick 8 7 5))
+  '(seq ,(a-sigh high-one) ,(a-sigh (- high-one 1)) ,(a-sigh (- high-one 3)) ,way-home))
+(op a-sigh (d) here
+  (pick '(tune (,d 3) (,(- d 1) 1/2) (,(- d 2) 1/2)) '(tune (- 1/2) (,d 5/2) (,(- d 1) 1/2) (,(- d 2) 1/2)) '(tune (,d 5/2) (,(+ d 1) 1/2) (,d 1/2) (,(- d 2) 1/2))))
+; A cry, and nothing; the cry higher, and nothing.
+(op tune-cries (one two way-home) here
+  '(seq ,(two-in-one (window 0 2 one) '(tune (- 2))) ,(two-in-one '(tune (- 2)) (window 0 2 (moved 2 one))) ,(two-in-one (window 0 2 one) '(tune (- 2))) ,way-home))
+; Question, answer, the question higher, and home; and one that never says a
+; bar again.
+(op tune-asks-higher (one two way-home) here '(seq ,one ,two ,(moved (pick 1 2) one) ,way-home))
+(op tune-runs-on (one two way-home) here
+  '(seq ,one ,two ,(two-in-one (window 2 4 one) (window 0 2 (moved 1 two))) ,way-home))
 ; One long line over all four.
 (op tune-line () here
   (pick '(seq (tune (1 2) (3 2)) (tune (4 7/2) (3 1/2)) (tune (5 2) (6 1/2) (5 3/2)) (tune (3 3/2) (2 1/2) (1 2)))
@@ -172,6 +186,11 @@
 (op hard-next (goes k hard) here
   (if (< (count goes) k) 0 (if (is-edit (nth goes k)) (hard-next goes (+ k 1) hard) (hard-scene (nth goes k) hard))))
 (op is-edit (x) here (if (count x) (is (called x) 'rewrite) 0))
+; ---- Who drums ----
+; One of two kits, and nobody's own: the skins tuned as they like them, the
+; microphones where they hang in that room.
+(op a-thall-drummer (level-of feet nearest furthest) here
+  '(drums ,(pick 'kit 'tight-kit) (level ,level-of) (skins ,(between -6 4) ,(between -6 7) ,(between -6 4) ,(between -5 3)) ,(some-mics) (feet ,feet) (room ,(between nearest furthest))))
 ; ---- Who sings ----
 ; Everyone at the level where they stand before the band and not over it (what
 ; is bowed or blown is louder than a plucked string), and in their own octave:

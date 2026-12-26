@@ -15,7 +15,8 @@
 ; The feet have no part of their own: they read the riff, whatever it has
 ; become, and a stroke of the hand is one of theirs.
 (op foot (n) here (foot-at 0 n))
-(op foot-at (by n) here (take (/ n 16) (grid (kick (if (< n 2) "x---------------" "X---------------")))))
+; (And they are on it exactly: the hands may be late, the feet are the riff.)
+(op foot-at (by n) here (with (loose 0) (take (/ n 16) (grid (kick (if (< n 2) "x---------------" "X---------------"))))))
 (op stomped ('m) here (eval (reword (source m here) (hit foot) (up foot-at) (rung foot-at) (run foot-run) (run-at foot-run-at)) here))
 ; ---- Where a riff is on the neck: on its chords ----
 ; Each bar begins on the root of the chord under it: when the chords change,
@@ -188,7 +189,7 @@
 (op run (n) here (run-at 0 n))
 (op run-at (by n) here (free (pulse "x" (chords ((+ 1 by) (/ n 16) open)))))
 (op foot-run (n) here (foot-run-at 0 n))
-(op foot-run-at (by n) here (take (/ n 16) (grid (kick "xxxxxxxxxxxxxxxx"))))
+(op foot-run-at (by n) here (with (loose 0) (take (/ n 16) (grid (kick "xxxxxxxxxxxxxxxx")))))
 ; Every run is one blow, as long as it was: the same riff, slammed; or every
 ; other bar of it, and it runs between.
 (op slammed (m) here (slammed-in 1 m))

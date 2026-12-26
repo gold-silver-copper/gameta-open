@@ -33,7 +33,7 @@
   (let one '(tune ,@(doom-cell)))
   (let two (moved (pick 1 2 3) '(tune ,@(doom-cell))))
   (let way-home '(tune ,@(pick '(c (3 1) (2 1/2) (1 5/2)) '(c (3 1/2) (2 1/2) (1 3)) '(c (3 3/2) (2 1/2) (1 2)) '(c (4 1/2) (3 1/2) (2 1/2) (1 5/2)))))
-  (pick (tune-line) (tune-waits one two way-home) (tune-asks one two way-home) (tune-loses one two way-home) (tune-line)))
+  (pick (tune-line) (tune-laments one two way-home) (tune-waits one two way-home) (tune-loses one two way-home)))
 (op new-end () here (pick '(in-bar 4 (moved 1)) '(then (in-bar 4 (moved 2)) (in-bar 3 (moved 1))) '(in-bar 4 (moved -1))))
 (op journey () here
   (pick '(then mirrored (in-bar 4 (moved 2))) '(then (moved -3) (in-bar 3 (moved 2))) '(then inverted (in-bar 4 (moved 1))) '(then retrograde (in-bar 4 (moved 1))) '(then (climbing -1) (moved 2))))
@@ -111,7 +111,7 @@
       (slows ,(pick 0 0 1))
       ,(a-world)
       (players
-        (drums ,(pick 'kit 'tight-kit) (level ,(between 8 10)) ,(some-skins) ,(some-mics) (room ,(between -14 -8)))
+        ,(a-thall-drummer (between 8 10) 1 -14 -8)
         (guitars ,(hire 'sludge 'thall 'eight-string 'baritone) (level ,(between 4 6)) (pan -0.15) (room ,(between -22 -16)))
         (twin ,(hire 'baritone 'scooped 'sludge) (level ,(between 2 4)) (pan 0.4) (room -18))
         (bass bassgtr (level ,(between 10 12)))

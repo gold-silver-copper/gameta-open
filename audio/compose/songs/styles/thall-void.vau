@@ -187,7 +187,7 @@
       (slows ,(pick 0 0 1))
       ,(a-world)
       (players
-        (drums ,(pick 'tight-kit 'kit) (level 9) ,(some-skins) ,(some-mics) (feet 2) (room ,(between -20 -12)))
+        ,(a-thall-drummer 9 2 -20 -12)
         (guitars ,(hire 'thall 'djent 'eight-string 'sludge) (level ,(between 4 6)) (pan -0.18) (room -26))
         (twin ,(hire 'baritone 'scooped 'djent 'thall) (level ,(between 3 5)) (pan 0.4) (room -22))
         (bass bassgtr (level ,(between 10 12)))
