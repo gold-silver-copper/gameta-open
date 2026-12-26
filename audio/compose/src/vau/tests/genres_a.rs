@@ -687,7 +687,9 @@ fn written_tune(n: &Node, key: i32) -> Option<(i32, Vec<(i64, f64)>)> {
         return written_tune(list.last()?, crate::vau::prims::tonic(word)?);
     }
     let note = |n: &Node| -> Option<(i64, f64)> {
-        let l = n.list()?;
+        let Some(l) = n.list() else {
+            return Some((n.to_string().parse().ok()?, 1.0));
+        };
         let beats = match &l.get(1)?.form {
             Form::Num(q, _) => q.to_f64(),
             _ => return None,
@@ -696,6 +698,112 @@ fn written_tune(n: &Node, key: i32) -> Option<(i32, Vec<(i64, f64)>)> {
     };
     (n.head() == Some("tune")).then_some(())?;
     Some((key, list[1..].iter().map(note).collect::<Option<_>>()?))
+}
+
+/// A line of several tunes, one after another, `(seq (with ...) (tune ...))`.
+fn written_line(n: &Node, key: i32) -> Option<Vec<(i32, Vec<(i64, f64)>)>> {
+    match n.list() {
+        Some([_, all @ ..]) if n.head() == Some("seq") => {
+            all.iter().map(|x| written_tune(x, key)).collect()
+        }
+        _ => Some(vec![written_tune(n, key)?]),
+    }
+}
+
+/// How `who` from bar `from` on differs from a written line, if it does: every
+/// note there is time for in this metre, when it is written, up where it goes
+/// up and down where it goes down, and its tonic its key's. (A rest is `-`.)
+fn sung_as_written(
+    who: &[(Q, Q, f32)],
+    from: f64,
+    keep: f64,
+    line: &[(i32, Vec<(i64, f64)>)],
+) -> Option<String> {
+    let mut at = 0.0;
+    for (key, tune) in line {
+        let mut before: Option<(i64, f32)> = None;
+        for (d, beats) in tune {
+            let (bar, beat) = ((at / 4.0 + 1e-9_f64).floor(), at.rem_euclid(4.0));
+            at += beats;
+            if beat > 4.0 * keep - 1e-6 && beat < 4.0 - 1e-6 {
+                continue;
+            }
+            let time = from + bar * keep + beat / 4.0;
+            let Some(n) = who.iter().find(|n| (n.0.to_f64() - time).abs() < 1e-6) else {
+                return Some(format!("nothing at {time:.3} for {d}"));
+            };
+            let home = d.rem_euclid(7) != 1 || (n.2.round() as i32 - key).rem_euclid(12) == 0;
+            let same = before.is_none_or(|b| {
+                let heard = (n.2 - b.1).partial_cmp(&0.0);
+                heard == (d - b.0).partial_cmp(&0)
+            });
+            if !home || !same {
+                return Some(format!("{} at {time:.3} for {d}", n.2));
+            }
+            before = Some((*d, n.2));
+        }
+    }
+    None
+}
+
+struct Concerto {
+    wrong: Vec<String>,
+    /// The ritornello: whole at home first and last, and elsewhere between.
+    round: bool,
+    /// How many different figures its solos are made of.
+    figures: usize,
+    /// Leaps of more than an octave within a solo or a tutti.
+    leaps: Vec<f32>,
+}
+
+fn concerto(p: &Played) -> Concerto {
+    let lines = parts(&p.song);
+    let keep = p.song.meter.to_f64();
+    let none = Vec::new();
+    let of = |who: &str| line_of(lines.get(who).unwrap_or(&none));
+    let (solo, violins) = (of("solo"), of("violins"));
+    let page = as_it_is(p, "ritornello", -1.0);
+    let whole = page.as_ref().map(ToString::to_string);
+    let (mut wrong, mut leaps) = (Vec::new(), Vec::new());
+    let (mut tuttis, mut figures) = (Vec::new(), std::collections::BTreeSet::new());
+    // (Its last bars are drawn out: they are not measured.)
+    let scenes = super::scenes(&p.page);
+    for s in &scenes[..scenes.len() - 1] {
+        let said = s.written.to_string();
+        let (who, phrase) = match () {
+            () if said.contains("(solo (free flight))") => (&solo, "flight"),
+            () if said.contains("(solo (high (free flight)))") => (&solo, "flight"),
+            () if said.contains("(violins (sung-by") => (&violins, "ritornello"),
+            // (The two bars before the first tutti.)
+            () => continue,
+        };
+        let now = as_it_is(p, phrase, s.from);
+        let line = now.as_ref().and_then(|n| written_line(n, p.song.key));
+        match line.map(|l| sung_as_written(who, s.from, keep, &l)) {
+            Some(None) => {}
+            Some(Some(w)) => wrong.push(format!("{phrase}: {w}")),
+            None => wrong.push(format!("{phrase} is no tune")),
+        }
+        if phrase == "ritornello" {
+            tuttis.push(now.map(|n| n.to_string()));
+        } else {
+            figures.insert(as_it_is(p, "figure", s.from).map(|n| n.to_string()));
+        }
+        let (from, to) = (s.from - 1e-6, s.from + s.bars * keep - 1e-6);
+        let own: Vec<f32> = (who.iter())
+            .filter(|n| (from..to).contains(&n.0.to_f64()))
+            .map(|n| n.2)
+            .collect();
+        let far = own.windows(2).map(|w| w[1] - w[0]);
+        leaps.extend(far.filter(|x| x.abs() > 12.0));
+    }
+    let away = (tuttis.iter().flatten()).any(|t| t.starts_with("(with (key "));
+    Concerto {
+        wrong,
+        round: tuttis.first() == Some(&whole) && tuttis.last() == Some(&whole) && away,
+        figures: figures.len(),
+        leaps,
+    }
 }
 
 /// The notes of bar `k` of a tune (from 0), one that goes over its edge cut.
@@ -1219,6 +1327,35 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             );
         }
         if kind == "concerto" {
+            let all: Vec<Concerto> = of.played.iter().map(concerto).collect();
+            let wrong: Vec<String> = (all.iter().zip(ALL))
+                .flat_map(|(c, n)| c.wrong.iter().map(move |w| format!("{n} {w}")))
+                .collect();
+            check(
+                wrong.is_empty(),
+                format!(
+                    "K1 what is sung is what the ritornello has become: {} wrong {:?}",
+                    wrong.len(),
+                    wrong.iter().take(12).collect::<Vec<_>>()
+                ),
+            );
+            let round = share(&all, |c| c.round);
+            check(
+                round == 1.0,
+                format!("K2 whole at home, elsewhere, and whole at home {round:.2}"),
+            );
+            let grows = share(&all, |c| c.figures >= 2);
+            check(
+                grows == 1.0,
+                format!("K3 no solo is spun like the one before {grows:.2}"),
+            );
+            // (7 of 19 when each was written out.)
+            let far = share(&all, |c| !c.leaps.is_empty());
+            let first = all.iter().find_map(|c| c.leaps.first());
+            check(
+                far <= 0.1,
+                format!("K4 leaps over an octave in {far:.2} {first:?}"),
+            );
             // (A beat: the keys may come in after one, and no pattern of
             // theirs leaves more.)
             let bare = |of: &Of| -> Vec<String> {
