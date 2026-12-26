@@ -204,8 +204,8 @@
   (let which (between 1 7))
   (let holds (+ from-where (pick 3 1 -1 2)))
   (let held-bar (pick '(tune (,holds 4)) '(tune (,holds 3) (,(- holds 1) 1)) '(tune (,holds 7/2) (,(+ holds 1) 1/2))))
-  (let again (sets-out (+ from-where (pick 1 2 3 -1)) which))
-  '(seq ,(sets-out from-where which) ,@(pick '(b ,held-bar ,again) '(b ,again ,held-bar)) ,way-home))
+  (let set-out-again (sets-out (+ from-where (pick 1 2 3 -1)) which))
+  '(seq ,(sets-out from-where which) ,@(pick '(b ,held-bar ,set-out-again) '(b ,set-out-again ,held-bar)) ,way-home))
 (op sets-out (d which) here
   (nth '(lines (tune (,d 2) (,(+ d 1) 1) (,(+ d 2) 1)) (tune (,d 5/2) (,(+ d 1) 1/2) (,(- d 1) 1)) (tune (,d 3) (,(- d 1) 1/2) (,(+ d 1) 1/2))
     (tune (,d 1) (,(+ d 2) 2) (,(+ d 1) 1)) (tune (- 1/2) (,d 2) (,(+ d 1) 1/2) (,(+ d 2) 1)) (tune (,d 3/2) (,(+ d 2) 3/2) (,d 1)) (tune (,d 2) (,(+ d 2) 3/2) (,(+ d 1) 1/2))) which))
