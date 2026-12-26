@@ -404,6 +404,14 @@ fn until(
     Ok(())
 }
 
+/// What the engine has no more of is refused where it stands.
+fn within(at: &Node, x: f64, (lo, hi): (f64, f64), what: &str, of: &str) -> R<()> {
+    if (lo..=hi).contains(&x) {
+        return Ok(());
+    }
+    at.fault(format!("{what} {lo} to {hi} {of}, not {x}"))
+}
+
 /// `(song name settings... music...)`
 pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((name, lines)) = x.split_first() else {
@@ -418,7 +426,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let known = l.list().and_then(|i| Some((l.head()?, i.get(1..)?)));
         match known {
             Some(("bpm", [n])) => {
-                ev.song.bpm = u32::try_from(ev.whole(n, &there)?).unwrap_or(0);
+                let bpm = ev.whole(n, &there)?;
+                within(n, bpm as f64, (20.0, 400.0), "a tempo is", "beats a minute")?;
+                ev.song.bpm = u32::try_from(bpm).unwrap_or(0);
             }
             Some(("swing", [n])) => ev.song.swing = ev.num(n, &there)?.to_f64(),
             Some(("seed", [n])) => ev.song.seed = ev.whole(n, &there)?.unsigned_abs(),
@@ -433,12 +443,22 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 there = changed(&there, |w| (w.key, w.mode) = (key.rem_euclid(12), m));
             }
             Some(("hall", [secs, size])) => {
-                let (a, b) = (ev.num(secs, &there)?, ev.num(size, &there)?);
-                ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
+                let (a, b) = (
+                    ev.num(secs, &there)?.to_f64(),
+                    ev.num(size, &there)?.to_f64(),
+                );
+                within(secs, a, (0.1, 30.0), "a hall dies away in", "seconds")?;
+                within(size, b, (0.1, 2.0), "a hall is", "times the usual size")?;
+                ev.song.hall = (a as f32, b as f32);
             }
             Some(("press", [db, drive])) => {
-                let (a, b) = (ev.num(db, &there)?, ev.num(drive, &there)?);
-                ev.song.press = (a.to_f64() as f32, b.to_f64() as f32);
+                let (a, b) = (
+                    ev.num(db, &there)?.to_f64(),
+                    ev.num(drive, &there)?.to_f64(),
+                );
+                within(db, a, (-24.0, 24.0), "a song is pressed by", "dB")?;
+                within(drive, b, (0.0, 1.0), "a song is driven", "of the way")?;
+                ev.song.press = (a as f32, b as f32);
             }
             Some(("weight", [db])) => {
                 ev.song.weight = (ev.num(db, &there)?.to_f64() as f32).clamp(-6.0, 6.0);
