@@ -384,7 +384,6 @@ pub fn kick_pump(k: NodeRef<Kit>) -> Pump<Kit> {
 }
 
 /// A kit's strips, one a group (each with one owner).
-#[derive(Debug)]
 pub struct Strips {
     pub kick: Strip,
     pub snare: Strip,
