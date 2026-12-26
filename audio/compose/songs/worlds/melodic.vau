@@ -1,6 +1,7 @@
 ; Melodic: a tune one can whistle, and variations on it. It is said plainly;
 ; then ornamented, turned over, gone away with, worn to its bones in a clearing,
-; and brought home. The keys pick their chords in a pattern of their own until
+; and brought home. One in six is a waltz, with rhythms, a beat and a period of
+; its own. The keys pick their chords in a pattern of their own until
 ; they have learnt its rhythm; another mallet answers it where it is highest; and
 ; the chords, with their sevenths, are written from it each time. The break under
 ; it is light and busy, and cut with a small knife.
@@ -16,6 +17,10 @@
 ; as often as not in the same rhythm. What nobody would whistle is thrown away.
 (op melodic-rhythms () here
   '(ways (r 1 1 2) (r 3/2 1/2 2) (r 1/2 1/2 1 2) (r 1 1/2 1/2 2) (r 1/2 1/2 1/2 1/2 2) (r 2 1 1) (r 2 1/2 1/2 1) (r 3/2 1/2 1 1)))
+; Of three beats: the first is leant on, and the last note is as long as it is
+; written but for a beat, which nobody hears. (`metre` would only cut a four.)
+(op melodic-rhythms-in-three () here
+  '(ways (r 2 2) (r 1 1 2) (r 3/2 1/2 2) (r 2 1/2 3/2) (r 1 1/2 1/2 2) (r 1/2 1/2 1 2) (r 1/2 1/2 1/2 1/2 2)))
 (op melodic-moves () here
   '(ways (m 1 1 -1 -1) (m 1 1 1 -1) (m -1 -1 1 1) (m -1 -1 -1 1) (m 2 -1 -1 1) (m 2 1 -1 -1) (m -2 1 1 1) (m -2 -1 1 1) (m 4 -1 -1 -1) (m 1 2 -1 -1) (m -1 2 1 -1) (m 1 -2 -1 1)))
 (op melodic-made (rhythm sets-out goes) here
@@ -23,13 +28,13 @@
 (op melodic-degree (sets-out goes k) here
   (if (< k 2) sets-out (+ (eval (nth goes (- k 1)) here) (melodic-degree sets-out goes (- k 1)))))
 (op melodic-at (all k) here (eval (called (nth all k)) here))
-(op melodic-opening (go) here
+(op melodic-opening (rhythms go) here
   (let thrown (vau (n k) there (scene-thrown n (+ 7000 (* 10 go) k))))
-  (let rhythm (nth (melodic-rhythms) (thrown 8 1)))
+  (let rhythm (nth rhythms (thrown (count rhythms) 1)))
   (let one (melodic-made rhythm (- (* 2 (thrown 3 2)) 1) (nth (melodic-moves) (thrown 12 3))))
-  (let two (melodic-made (if (< (thrown 5 4) 3) rhythm (nth (melodic-rhythms) (thrown 8 5)))
+  (let two (melodic-made (if (< (thrown 5 4) 3) rhythm (nth rhythms (thrown (count rhythms) 5)))
     (+ (melodic-at one (count one)) (eval (nth '(ways -2 -1 1 2) (thrown 4 6)) here)) (nth (melodic-moves) (thrown 12 7))))
-  (if (melodic-whistled '(all ,@one ,@two)) '(two ,one ,two) (melodic-opening (+ go 1))))
+  (if (melodic-whistled '(all ,@one ,@two)) '(two ,one ,two) (melodic-opening rhythms (+ go 1))))
 ; All of it between home and the seventh, four different notes or more in it, a
 ; leap or two and no more, and not left hanging on the seventh.
 (op melodic-whistled (all) here
@@ -40,12 +45,16 @@
   (* (= out-of-it 0) (< 0 leaps) (< leaps 3) (< 3 others) (< (melodic-at all n) 7)))
 (op melodic-leap (x) here (+ (< x -1) (< 1 x)))
 (op melodic-theme () here
-  (let a (melodic-opening 0))
-  (let mid (pick 2 3 4))
-  (let b (pick '(two (tune (4 1) (3 1) (2 2)) (tune (1 2) (,mid 2)))
-               '(two (tune (6 3/2) (5 1/2) (4 2)) (tune (3 1) (2 1) (,mid 2)))
-               '(two (tune (2 1/2) (3 1/2) (4 1) (5 2)) (tune (4 2) (,mid 2)))
-               '(two (tune (4 2) (5 2)) (tune (6 1/2) (5 1/2) (4 1) (,mid 2)))))
+  (let a (melodic-opening (melodic-rhythms) 0))
+  ; Half way it rests on the second, the third or the fourth, and goes there in
+  ; one of three ways from where the bar before has left it.
+  (let mid (+ 1 (scene-thrown 3 6960)))
+  (let way-there (scene-thrown 3 6970))
+  (let b (nth '(ways
+      (two (tune (4 1) (3 1) (2 2)) ,(nth '(ways (tune (1 2) (,mid 2)) (tune (3 1) (4 1) (,mid 2)) (tune (1 1/2) (2 1/2) (3 1) (,mid 2))) way-there))
+      (two (tune (6 3/2) (5 1/2) (4 2)) ,(nth '(ways (tune (3 1) (2 1) (,mid 2)) (tune (5 1) (3 1) (,mid 2)) (tune (3 3/2) (4 1/2) (,mid 2))) way-there))
+      (two (tune (2 1/2) (3 1/2) (4 1) (5 2)) ,(nth '(ways (tune (4 2) (,mid 2)) (tune (6 1) (4 1) (,mid 2)) (tune (4 1/2) (3 1/2) (4 1) (,mid 2))) way-there))
+      (two (tune (4 2) (5 2)) ,(nth '(ways (tune (6 1/2) (5 1/2) (4 1) (,mid 2)) (tune (4 3/2) (3 1/2) (,mid 2)) (tune (6 2) (,mid 2))) way-there))) (scene-thrown 4 6980)))
   (let end (pick 1 3 5))
   (let c (pick '(two (tune (5 1) (6 1) (7 2)) (tune (9 2 hard) (,end 2)))
                '(two (tune (6 3/2) (7 1/2) (8 2)) (tune (10 2 hard) (,end 2)))
@@ -53,6 +62,16 @@
                '(two (tune (4 1) (5 1) (6 2)) (tune (9 2 hard) (7 1) (,end 1)))))
   ; (Now and then what is said again goes a step further.)
   '(seq ,@a ,@b ,(nth a 1) ,(if (* (= (scene-thrown 4 6990) 1) (< (furthest (nth a 2) 1 1) 7)) (moved 1 (nth a 2)) (nth a 2)) ,@c))
+; In three: said, a bar that goes on and one that is held; said again, a leap to
+; the peak on a first beat, and one that is held.
+(op melodic-waltz () here
+  (let a (melodic-opening (melodic-rhythms-in-three) 0))
+  (let goes-on (nth '(ways (tune (4 1) (3 1) (2 2)) (tune (6 3/2) (5 1/2) (4 2)) (tune (2 1/2) (3 1/2) (4 1) (5 2)) (tune (4 2) (5 2)) (tune (5 2) (3 2)) (tune (3 1) (4 1) (6 2))) (scene-thrown 6 6980)))
+  (let peak (nth '(ways (tune (9 2 hard) (6 2)) (tune (10 2 hard) (7 2)) (tune (9 1 hard) (8 1) (6 2)) (tune (10 3/2 hard) (9 1/2) (7 2))) (scene-thrown 4 6970)))
+  '(seq ,@a ,goes-on (tune (,(+ 1 (scene-thrown 3 6960)) 4)) ,@a ,peak (tune (,(- (* 2 (scene-thrown 3 6950)) 1) 4))))
+; Its chords: each has the note of the first beat in it, and asks no other.
+(op melodic-leaning ('what turn m) here
+  (chd-twice (item-by-item (vau (b k all) there '(tune (,(called (nth b 1)) 4))) (written-out what here)) turn 1))
 ; ---- Who can play it where ----
 ; A music box has the tune an octave higher where that is not shrill: in E and F.
 ; (No glockenspiel sings it: it has no two octaves but the ones that squeak.)
@@ -75,11 +94,12 @@
               (anew (both (in-bar 3 mirrored) (in-bar 4 fuller)) (both (in-bar 2 mirrored) (in-bar 6 fuller)) (in-bar 4 (moved 1)))) k))
 (op melodic-journey () here (pick '(then mirrored (moved 1)) '(then (moved 2) (in-bar 3 fuller)) '(then replied (moved -1)) '(then replied (moved 1))))
 ; (Its chords, with their sevenths, and never any that have been; home has its own.)
-(op melodic-edits-of (turn first cast) here
+(op melodic-edits-of (turn first cast three) here
   (vau (kind how d n) there
     (let odd (= (mod d 2) 1))
-    (let new-chords '(rewrite way (anew ,@(each k 3 '(both (bar-chorded theme ,(+ turn k -1)) sevenths)))))
-    (let home-chords '(rewrite way (bar-chorded theme ,turn) sevenths))
+    (let chorder (if three 'melodic-leaning 'bar-chorded))
+    (let new-chords '(rewrite way (anew ,@(each k 3 '(both (,chorder theme ,(+ turn k -1)) sevenths)))))
+    (let home-chords '(rewrite way (,chorder theme ,turn) sevenths))
   (if (is kind 'ride) (if (= n 1) '(e (at 5 (rewrite comp (struck-like theme)))) '(e (rewrite theme ,(melodic-varied (between 1 3))) ,new-chords (at 5 (rewrite comp (anew fuller turned-round emptier)))))
   (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
   (if (+ (is how 'lands) (is how 'at-once)) '(e ,@(if (is kind 'switch) '(e) '(e (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(melodic-how first (* 2 d)))))) (at 5 (rewrite deep ,(if (= d 1) '(struck-like beat) '(anew turned-round fuller emptier)))))
@@ -88,7 +108,7 @@
   (if (is how 'bones) '(e (rewrite theme bare))
   (if (is kind 'relief) '(e (at 3 (rewrite comp (struck-like theme) (anew emptier turned-round fuller))))
   (if (is how 'against) '(e (rewrite theme (back-to motif)) ,home-chords ,@(if (= cast 1) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.85 0)))))
-  (if (is how 'whole) '(e ,@(if (= cast 2) '(e (rewrite shadow (back-to theme) (late-by 2))) '(e)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
+  (if (is how 'whole) '(e ,@(if (= cast 2) '(e (rewrite shadow (back-to theme) ,(if three 'turned-round '(late-by 2)))) '(e)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
   (if (is kind 'close) '(e (rewrite theme let-go) (rewrite way brought-home))
     '(e)))))))))))))
 ; ---- Who plays what ----
@@ -154,11 +174,12 @@
   (let lead-is (hire 'vibes 'marimba 'music-box))
   (let keys-is (hire 'epiano 'clean-keys 'grand 'harpsichord))
   (let sung (melodic-seat lead-is tonic '(free theme)))
-  (let the-tune (melodic-theme))
+  (let three (= (scene-thrown 6 6940) 1))
+  (let the-tune (if three (melodic-waltz) (melodic-theme)))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2))
   (let cast (between 1 3))
-  (let bar-secs (/ 240 bpm))
+  (let bar-secs (/ (if three 180 240) bpm))
   (let parts (scene-grown (scene-parts (melodic-form) bar-secs 0) bar-secs))
   '(page
     (use "scene")
@@ -166,21 +187,24 @@
     (use "rewriting")
     (use "splicing")
     (use "world-melodic")
-    (phrase way ,(eval '(sevenths (bar-chorded ,the-tune ,turn 0)) here))
+    (phrase way ,(eval '(sevenths (,(if three 'melodic-leaning 'bar-chorded) ,the-tune ,turn 0)) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
     ,@(if (+ (< cast 3) (scene-any parts 'leaves)) '(p (phrase shadow motif)) '(p))
     ; The keys, under the tune: chords picked in a pattern of their own, until they know it.
-    (phrase comp ,(pick '(pulse "X--x--x---x-x---" (low (melodic-hands way))) '(pulse "X-----x---x-----" (low (melodic-hands way))) '(pulse "X---x---x---x-x-" (low (melodic-hands way))) '(arp 1 (low (melodic-hands way))) '(arp 1/2 (low (melodic-hands way))) '(arp 3/2 (low (melodic-hands way)))))
-    (phrase deep (pulse ,(pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---") (bottom (low (low (low way))))))
+    (phrase comp ,(if three (pick '(pulse "----X---X-------" (low (melodic-hands way))) '(pulse "X---x---x-------" (low (melodic-hands way))) '(pulse "----X-x-X-------" (low (melodic-hands way))) '(arp 1 (low (melodic-hands way))) '(arp 1/2 (low (melodic-hands way))))
+      (pick '(pulse "X--x--x---x-x---" (low (melodic-hands way))) '(pulse "X-----x---x-----" (low (melodic-hands way))) '(pulse "X---x---x---x-x-" (low (melodic-hands way))) '(arp 1 (low (melodic-hands way))) '(arp 1/2 (low (melodic-hands way))) '(arp 3/2 (low (melodic-hands way))))))
+    (phrase deep (pulse ,(if three (pick "X---------------" "X-------x-------" "X---------------|X-------x-------") (pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---")) (bottom (low (low (low way))))))
     (phrase beat
-      (grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "----" "--x-") "|" "X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
+      ,(if three '(grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "----" "x---") "----|X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
+          (snare ,(pick "----X---x-------" "----X---X-------")) (ghost ,(pick "--o----o--o-----" "-------o-o------" "---o--o----o----")) (ride ,(pick "x---x-x-x-x-----" "x-x-x-x-x-x-----")))
+        '(grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "----" "--x-") "|" "X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
         (snare "----X-------X---") (ghost ,(pick "-------o-o-----o" "---o---o-o----o-" "--o----o--o----o" "-------o-o--o---"))
-        (ride ,(pick "x---x-x-x---x-x-" "x-x---x-x-x---x-" "x-x-x-x-x-x-x-x-"))))
-    (phrase first-break (spliced (reel ,(pick 146 152 160) 0.2 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-x-xx" "----X-----x-x-xx" "--x-X--x-x--x-xx") beat)))))))
+        (ride ,(pick "x---x-x-x---x-x-" "x-x---x-x-x---x-" "x-x-x-x-x-x-x-x-")))))
+    (phrase first-break (spliced (reel ,(pick 146 152 160) 0.2 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(if three (pick "----X---x-xx----" "----X-x-X-xx----" "--x-X--xx-xx----") (pick "----X--x--x-x-xx" "----X-----x-x-xx" "--x-X--x-x--x-xx")) beat)))))))
     (phrase break first-break)
     ; (A drop is half as fast, or has a rush of hands in it.)
-    ,@(if (scene-any parts 'switch) '(p (phrase easy (reel ,(pick 138 144 150) 0.25 (drums (seq (take 3 (loop (turned-over "--------X-------" beat))) (take 1 (turned-over ,(pick "--------X---x-x-" "--------X-----xx" "----x---X--x--x-") beat))))))) '(p))
+    ,@(if (scene-any parts 'switch) '(p (phrase easy (reel ,(pick 138 144 150) 0.25 (drums (seq (take 3 (loop (turned-over "--------X-------" beat))) (take 1 (turned-over ,(if three (pick "--------X-x-----" "--------X--x----" "----x---X-xx----") (pick "--------X---x-x-" "--------X-----xx" "----x---X--x--x-")) beat))))))) '(p))
     ,@(if (melodic-rushes parts 1) '(p (phrase rush (reel ,(pick 142 150 158) 0.3 (drums (rushing beat))))) '(p))
     ,@(if (scene-any parts 'relief) '(p (phrase air (reel ,bpm 0.4 (airy beat)))) '(p))
     ,@(if (scene-any parts 'build) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
@@ -191,5 +215,5 @@
     (song ,(a-name)
       (style ,dialect) (bpm ,bpm) ,key-of (swing ,(between 50 56)) (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
-      (meter 1) ,(a-world) ,(a-band bpm lead-is keys-is)
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (melodic-spree sung) (if (is (nth one 1) 'relief) (melodic-hush) (melodic-scene sung)))) (melodic-lines-of cast lead-is tonic) (melodic-edits-of turn first cast)))))
+      (meter ,(if three 3/4 1)) ,(a-world) ,(a-band bpm lead-is keys-is)
+      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (melodic-spree sung) (if (is (nth one 1) 'relief) (melodic-hush) (melodic-scene sung)))) (melodic-lines-of cast lead-is tonic) (melodic-edits-of turn first cast three)))))
