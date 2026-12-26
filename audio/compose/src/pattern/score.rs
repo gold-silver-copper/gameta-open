@@ -115,6 +115,9 @@ pub struct Fretted {
     pub vel: Vel,
     pub touch: Touch,
     pub glide: Option<Glide>,
+    /// Written as slurred: picked on the way up, or slurred where a page says
+    /// how long the `slide` is.
+    pub joined: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

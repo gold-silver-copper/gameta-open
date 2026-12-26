@@ -21,7 +21,7 @@ use synth::instruments::{
     node::{
         self,
         Drum::{self, *},
-        band, bowed, eight, guitar, kit, pad, struck, sung, tines, wobble,
+        band, cello, eight, guitar, kit, pad, struck, sung, tines, wobble,
     },
 };
 
@@ -177,8 +177,8 @@ const KEYS_AND_STRINGS: Palette = Palette {
     name: "keys and strings",
     drums: &[Kit(kit::STAGE), Kit(kit::TIGHT)],
     bass: &[Upright, Tone(band::PICKED_BASS), Cello],
-    chords: &[Tone(band::HARPSICHORD), Grand, Pipes],
-    lead: &[Violin, Viola, Lute(struck::OUD), Tone(band::HARPSICHORD)],
+    chords: &[Harpsichord, Grand, Pipes],
+    lead: &[Violin, Viola, Lute(struck::OUD), Harpsichord],
     pad: &[PipePad, Choir(&sung::CHOIR_PADS), Cloud(&pad::WARM)],
     colour: &[
         Bars(&struck::GLOCKENSPIEL),
@@ -192,8 +192,8 @@ const COURT_PALETTE: Palette = Palette {
     name: "baroque court",
     drums: &[Kit(kit::STAGE)],
     bass: &[Cello, Upright, Tone(band::PICKED_BASS)],
-    chords: &[Tone(band::HARPSICHORD), Grand, Pipes],
-    lead: &[Violin, Viola, Tone(band::HARPSICHORD), Lute(struck::OUD)],
+    chords: &[Harpsichord, Grand, Pipes],
+    lead: &[Violin, Viola, Harpsichord, Lute(struck::OUD)],
     pad: &[PipePad, Choir(&sung::CHOIR_PADS), Cloud(&pad::WARM)],
     colour: &[Viola, Violin, Lute(struck::OUD), Lute(struck::KANUN)],
 };
@@ -919,7 +919,12 @@ fn chamber() -> Band {
             }),
         )
         .seat(
-            keys(Chords, "plucked keys", band::HARPSICHORD),
+            ListedPlayer {
+                role: Chords,
+                name: "plucked keys",
+                recipe: node::Harpsichord::new(),
+                pitch: Some(node::Harpsichord::PITCH),
+            },
             Strip::plain(Track {
                 level: -6.5,
                 room: Some(-12.0),
@@ -942,8 +947,8 @@ fn chamber() -> Band {
             ListedPlayer {
                 role: Colour,
                 name: "viola",
-                recipe: node::Strings::new(bowed::VIOLA),
-                pitch: Some(node::Strings::PITCH),
+                recipe: node::Cello::new(cello::VIOLA),
+                pitch: Some(node::Cello::PITCH),
             },
             Strip::plain(Track {
                 level: -7.5,
@@ -957,8 +962,8 @@ fn court() -> Band {
         ListedPlayer {
             role: Lead,
             name: "violin",
-            recipe: node::Strings::new(bowed::VIOLIN),
-            pitch: Some(node::Strings::PITCH),
+            recipe: node::Cello::new(cello::VIOLIN),
+            pitch: Some(node::Cello::PITCH),
         },
         Strip::plain(Track {
             level: -5.0,
@@ -1108,7 +1113,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         loudness_lu: 2.5,
         palette: Palette {
             name: "keep",
-            chords: &[Tone(band::HARPSICHORD), Wheels, Lute(struck::OUD), Pipes],
+            chords: &[Harpsichord, Wheels, Lute(struck::OUD), Pipes],
             lead: &[Tone(band::SQUARE_LEAD), Viola, Pluck, Violin],
             ..KEYS_AND_STRINGS
         },

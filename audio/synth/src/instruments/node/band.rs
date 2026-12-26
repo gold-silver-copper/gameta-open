@@ -1,7 +1,7 @@
 //! The storm band's voices as nodes, on the voices shape
 //! ([`super::voices`]): [`Band`], its basses (picked, reese), its mono
-//! leads (square, saw) and its keys (harpsichord, a saw pluck); and
-//! [`Supersaws`], its supersaws (lead, pad), whose
+//! leads (square, saw) and its keys (a saw pluck); and [`Supersaws`],
+//! its supersaws (lead, pad), whose
 //! detune is a port and whose pad sounds through a string machine's
 //! ensemble (the kind's room).
 //!
@@ -22,7 +22,7 @@
 use super::voices::{Family, Player, Tilt, Tone, Voices};
 use crate::instruments::storm::{self, BassKind, MonoKind, SupersawKind};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::{Harpsichord, Osc, Part as _, Restore, Svf, Wave};
+use dsp::{Osc, Part as _, Restore, Svf, Wave};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
 
 /// What a band row is.
@@ -31,7 +31,6 @@ pub enum BandSound {
     Bass(BassKind),
     Lead(MonoKind),
     Supersaw(SupersawKind),
-    Harpsichord,
     Pluck,
 }
 
@@ -54,7 +53,6 @@ impl BandSound {
         match self {
             BandSound::Bass(_) | BandSound::Lead(_) => 1.0,
             BandSound::Supersaw(_) => 4.0,
-            BandSound::Harpsichord => 3.0,
             BandSound::Pluck => 0.2,
         }
     }
@@ -128,13 +126,6 @@ pub const SUPERSAW_PAD: BandPreset = row(
     "seven detuned saws, slow and lush, breathing on top",
     BandSound::Supersaw(SupersawKind::Pad),
 );
-pub const HARPSICHORD: BandPreset = row(
-    "harpsichord",
-    Group::Keys,
-    Role::Chords,
-    "bright plucked keys with a higher string ringing along",
-    BandSound::Harpsichord,
-);
 pub const SAW_PLUCK: BandPreset = row(
     "saw pluck",
     Group::Synth,
@@ -148,7 +139,6 @@ pub const PRESETS: &[BandPreset] = &[
     REESE,
     SQUARE_LEAD,
     SAW_LEAD,
-    HARPSICHORD,
     SAW_PLUCK,
 ];
 
@@ -171,7 +161,6 @@ impl BandPreset {
             BandSound::Bass(k) => Voice::Bass(storm::Bass::new(rate, k, seed)),
             BandSound::Lead(k) => Voice::Lead(storm::Mono::new(rate, k)),
             BandSound::Supersaw(k) => Voice::Supersaw(storm::Supersaw::new(rate, k, seed)),
-            BandSound::Harpsichord => Voice::Harpsichord(Harpsichord::new(rate, seed)),
             BandSound::Pluck => Voice::Pluck(Pluck::new(rate)),
         };
         BandPlayer {
@@ -201,7 +190,6 @@ impl BandPreset {
             BandSound::Bass(_) => (24.0, 60.0),
             BandSound::Lead(_) | BandSound::Supersaw(SupersawKind::Lead) => (48.0, 96.0),
             BandSound::Supersaw(SupersawKind::Pad) => (36.0, 84.0),
-            BandSound::Harpsichord => (36.0, 89.0),
             BandSound::Pluck => (36.0, 96.0),
         }
     }
@@ -419,7 +407,6 @@ enum Voice {
     Bass(storm::Bass),
     Lead(storm::Mono),
     Supersaw(storm::Supersaw),
-    Harpsichord(Harpsichord),
     Pluck(Pluck),
 }
 
@@ -460,7 +447,6 @@ impl BandPlayer {
             }
             Voice::Lead(m) => m.push = ratio,
             Voice::Supersaw(s) => s.push(ratio),
-            Voice::Harpsichord(h) => h.bend(ratio),
             Voice::Pluck(p) => p.push = ratio,
         }
     }
@@ -491,7 +477,6 @@ impl Player for BandPlayer {
                 s.note_on(pitch, vel);
                 s.enter(elapsed);
             }
-            Voice::Harpsichord(h) => h.note_on(pitch, vel),
             Voice::Pluck(p) => {
                 (p.age, p.vel, p.hz, p.push, p.fade) = (0, vel, hz, 1.0, 1.0);
                 p.filter = Svf::new(p.rate, 5_500.0, 1.8);
@@ -521,7 +506,6 @@ impl Player for BandPlayer {
             Voice::Bass(b) => b.release(),
             Voice::Lead(m) => m.release(),
             Voice::Supersaw(s) => s.note_off(),
-            Voice::Harpsichord(h) => h.note_off(),
             Voice::Pluck(p) => p.fade = p.fade.min(0.999_9),
         }
     }
@@ -559,10 +543,6 @@ impl Player for BandPlayer {
                 (y, y)
             }
             Voice::Supersaw(s) => s.run(),
-            Voice::Harpsichord(h) => {
-                let y = h.run() * KEYS;
-                (y, y)
-            }
             Voice::Pluck(p) => {
                 let y = p.run() * KEYS;
                 (y, y)
@@ -585,7 +565,6 @@ impl Player for BandPlayer {
             (Voice::Bass(a), Voice::Bass(b)) => a.restore(b),
             (Voice::Lead(a), Voice::Lead(b)) => a.restore(b),
             (Voice::Supersaw(a), Voice::Supersaw(b)) => a.restore(b),
-            (Voice::Harpsichord(a), Voice::Harpsichord(b)) => a.restore(b),
             (Voice::Pluck(a), Voice::Pluck(b)) => *a = *b,
             _ => {}
         }

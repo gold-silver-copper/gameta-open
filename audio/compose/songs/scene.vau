@@ -85,8 +85,9 @@
 ; and its end; a finale at the end of every fourth bar; an assault all over,
 ; its own way each time round. Elsewhere it is left as it is.
 ; Where the song's own flight of stairs is (every eight bars the fourth and
-; the seventh) the edit gives way: a switch's middle comes a bar later, a
-; finale's only every eighth bar.
+; the seventh) the edit gives way: a finale's comes only every eighth bar. And
+; where the hand has cut stairs of whatever kind in a switch's middle, that comes
+; a bar later, or two; if there are stairs all the way, not at all.
 (op develop ('kind 'how 'm) here
   (let n (the bars here))
   ; (The last bar of a shorter metre is over before it is written to be.)
@@ -98,8 +99,8 @@
             (on ,(- n 1) ,(- n 3/4) ,eased-how
             (on ,(- heard-end 1/4) ,(- heard-end 1/8) ,eased-how ,m)))) here)
   (if (is kind 'switch)
-    (step '(on ,(- (scene-middle n) 1/2) ,(scene-middle n) ,eased-how
-            (on ,(- n 1) ,n ,eased-how ,m)) here)
+    (step (scene-in-the-middle (scene-middle (eval (nth m 1) here) (floor (/ n 2)) n here) eased-how
+            '(on ,(- n 1) ,n ,eased-how ,m)) here)
   (if (is kind 'finale)
     (step '(where ,(if (ed-about-stairs)
                      "................|................|................|................|................|................|................|........x-------"
@@ -107,10 +108,20 @@
   (if (is kind 'assault)
     (step '(where ,(pick "x---....x-..x-x-|....x---..x-x---" "..x-x-....x---..|x-x-..x-....x-x-" "x-..x-..x-..x---|........x-x-x-x-") ,eased-how ,m) here)
     (eval m here))))))
-; Where the middle of `n` bars ends: a bar later if a flight ends there.
-(op scene-middle (n) here
-  (let half (floor (/ n 2)))
-  (+ half (ed-flies half n here)))
+; Where the middle of `n` bars ends: with bar `i`, or the first after it that
+; the hand has cut no stairs in the end of; none before the last: 0.
+(op scene-middle (kinds i n there) here
+  (if (< (- n 1) i) 0
+    (if (scene-has-stairs (ed-bar-moves kinds i n there)) (scene-middle kinds (+ i 1) n there) i)))
+(op scene-in-the-middle (ends how m) here
+  (if (= ends 0) m '(on ,(- ends 1/2) ,ends ,how ,m)))
+; Whether one of a bar's moves is a flight of stairs that goes past its half.
+(op scene-has-stairs (moves) here
+  (< 0 (eval '(+ 0 ,@(each k (count moves) (scene-is-stairs (nth moves k)))) here)))
+(op scene-is-stairs (mv) here
+  (let kind (nth mv 1))
+  (* (< 8 (+ (ed-field mv 2) (ed-field mv 3)))
+     (+ (is kind 'staircase) (is kind 'climbing) (is kind 'falling) (is kind 'doubled) (is kind 'broken) (is kind 'stairs))))
 ; The hearing of `m` as far into the song as this is: plainly the first
 ; two times, then by the song's order of changes (the editor's
 ; `developing`), counted on across the scenes by where the song has got to,
