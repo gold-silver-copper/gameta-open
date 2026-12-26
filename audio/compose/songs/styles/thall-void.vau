@@ -144,13 +144,14 @@
   (let air-long (if quick (pick 4 8) 4))
   (let motif-is (void-tune))
   (let six (ways-under motif-is))
-  (let turn (turn-for six (between 1 6) '(ways) 18 1))
+  (let turn (turn-for six (between 1 3) '(ways) 9 1))
   (let way (nth six turn))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let goes (with-rests (void-ways shape said way-out quick) '(hard peak ruin) (if (< bpm 100) 1 2) (pick 'air 'near)))
   (let long (if (= meter 1) 8 (if (odd-fours goes '(fours climb near missing feet-alone ,@(if (= air-long 4) '(f air) '(f)))) 4 8)))
-  (in-its-octave who '(page
+  '(page
     ; void: a riff that is broken, and what was missing
+    ,@(in-its-octave who '(p
     (use "rewriting")
     (use "forms")
     (use "breaking")
@@ -196,4 +197,4 @@
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes
-      ,(if (= shape 4) (void-home-close long way) (void-close long way))))))
+      ,(if (= shape 4) (void-home-close long way) (void-close long way)))))))

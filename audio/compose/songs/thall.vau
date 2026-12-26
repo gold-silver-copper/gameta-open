@@ -109,24 +109,24 @@
 ; twice its pace, where there is a `solo`.
 (op thall-moves (sung way turn end-of-it trip solo) here
   (let six-one (ways-under (thall-after sung end-of-it)))
-  (let t1 (turn-for six-one turn '(ways ,way) 18 0))
+  (let t1 (turn-for six-one turn '(ways ,way) 9 0))
   (let six-two (ways-under (thall-after sung trip)))
-  (let t2 (turn-for six-two turn '(ways ,way ,(nth six-one t1)) 18 0))
-  '(moves ,end-of-it ,t1 ,trip ,t2
-     ,(if solo (turn-for (ways-under (thall-after sung 'diminished)) turn '(ways ,way ,(nth six-one t1) ,(nth six-two t2)) 18 0) 1)))
-; The four chords a tune can stand on, from each of the six places to look from;
+  (let t2 (turn-for six-two turn '(ways ,way ,(nth six-one t1)) 9 0))
+  '(moves ,end-of-it ,(* 2 t1) ,trip ,(* 2 t2)
+     ,(if solo (* 2 (turn-for (ways-under (thall-after sung 'diminished)) turn '(ways ,way ,(nth six-one t1) ,(nth six-two t2)) 9 0)) 1)))
+; The four chords a tune can stand on, looked for from three places (2, 4 and 6);
 ; and which of those is taken.
-(op ways-under (sung) here '(six ,@(each turn 6 (eval '(in-four (harmonised ,sung ,turn 0)) here))))
+(op ways-under (sung) here '(ways ,@(each k 3 (eval '(in-four (harmonised ,sung ,(* 2 k) 0)) here))))
 (op turn-for (six turn but-not tries home) here
   (if (< tries 1) turn
-    (if (+ (turned-down (nth six turn) but-not (if (< 12 tries) 4 (if (< 6 tries) 3 0))) (* home (- 1 (stands-home (nth six turn)))))
-      (turn-for six (+ 1 (mod turn 6)) but-not (- tries 1) home) turn)))
+    (if (+ (turned-down (nth six turn) but-not (if (< 6 tries) 4 (if (< 3 tries) 3 0))) (* home (- 1 (stands-home (nth six turn)))))
+      (turn-for six (+ 1 (mod turn 3)) but-not (- tries 1) home) turn)))
 ; (The first chords have the song's home among them, wherever they begin.)
 (op stands-home (way) here (if (eval '(+ 0 ,@(each k (count way) (= 1 (eval (called (nth way k)) here)))) here) 1 0))
 (op turned-down (way but-not least) here
   (+ (< (chords-in way) least) (eval '(+ 0 ,@(each k (count but-not) (is way (nth but-not k)))) here)))
 ; How many different chords four bars have. (Four, where the tune lets them:
-; six times round it is asked for that, six for three, and six for any.)
+; three times round it is asked for that, three for three, and three for any.)
 (op chords-in (way) here
   (+ 1 (new-at way 2 1) (* (new-at way 3 1) (new-at way 3 2)) (* (new-at way 4 1) (new-at way 4 2) (new-at way 4 3))))
 (op new-at (way k than) here

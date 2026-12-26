@@ -5,7 +5,7 @@
 (use "breaking")
 (use "rewriting")
 (op a-tempo () here (between 132 152))
-(op a-key () here '(key ,(pick 'c# 'd 'eb 'e 'f) ,(pick 'phrygian 'phrygian 'harmonic 'minor)))
+(op a-key () here '(key ,(pick 'c# 'd 'eb 'e) ,(pick 'phrygian 'phrygian 'harmonic 'minor)))
 (op a-room () here '(s (hall ,(pick 1.2 1.6 2.0) 0.9) (press ,(pick 3.5 4) ,(pick 0.42 0.56))))
 ; ---- The riff ----
 ; A bar of runs that breaks off for a note up the neck, `e` or the one next
@@ -90,7 +90,7 @@
   (let hush-long (pick 4 8 8))
   (let motif-is (core-tune))
   (let six (ways-under motif-is))
-  (let turn (turn-for six (between 1 6) '(ways) 18 1))
+  (let turn (turn-for six (between 1 3) '(ways) 9 1))
   (let way (nth six turn))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let by-two (pick 0 1))
@@ -98,8 +98,9 @@
   (let dead (pick 0 1 0 1 0))
   (let who (hire 'lead-guitar 'picked-lead 'violin 'square-lead 'horn 'clarinet))
   (let goes (with-rests (core-ways said by-two low-first) '(hard verse slam whiplash) 2 (pick 'gap 'hush 'gap)))
-  (in-its-octave who '(page
+  '(page
     ; deathcore: runs, and the slams they are cut to
+    ,@(in-its-octave who '(p
     (use "rewriting")
     (use "forms")
     (use "breaking")
@@ -141,4 +142,4 @@
         (keys ,(hire 'clean 'grand 'clean-keys) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
       ,(core-end-of-it way dead
-        (if (= meter 1) (if dead 4 8) (if (odd-fours goes '(fours low-end gap ,@(if (= hush-long 4) '(f hush) '(f)))) 4 8)))))))
+        (if (= meter 1) (if dead 4 8) (if (odd-fours goes '(fours low-end gap ,@(if (= hush-long 4) '(f hush) '(f)))) 4 8))))))))
