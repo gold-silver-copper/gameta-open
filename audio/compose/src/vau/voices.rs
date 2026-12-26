@@ -1,5 +1,5 @@
 //! Voices that go together: what is free in a fugue is written against what
-//! is given, note for note, for the whole song at once.
+//! is given, note for note, a scene at a time and all of it together.
 //!
 //! A free line is a path through half bars: in each a figure (one of a few
 //! common ones, or one of the subject's own, or that upside down) from some
@@ -30,10 +30,6 @@ type Written = (Option<i64>, usize);
 /// it held on; and half a bar of them.
 type Sung = (Option<i32>, usize, bool);
 type Slot = Vec<Sung>;
-/// What is given, or echoed: how many octaves off, how late, how many steps up.
-type Way = (i32, usize, i64);
-/// Who has a line, and what is written there.
-type Given = (Rc<str>, Node);
 /// A figure as listed: held on, its cost, its notes.
 type Plain = (bool, f32, &'static [(usize, i32)]);
 /// A figure: whether its first note is the last one held on, and each
@@ -184,6 +180,8 @@ struct Desk<'a> {
     inverts: bool,
     low: i32,
     table: Vec<Cost>,
+    /// How many of the others begin a note at each time.
+    busy: Vec<usize>,
     seed: u64,
 }
 
@@ -207,6 +205,7 @@ impl<'a> Desk<'a> {
             inverts,
             low: seat - REACH,
             table: Vec::new(),
+            busy: Vec::new(),
             seed,
         };
         let mut table = Vec::new();
@@ -216,6 +215,8 @@ impl<'a> Desk<'a> {
             }
         }
         desk.table = table;
+        let begin = |t: usize| desk.others.iter().filter(|l| l.struck(t)).count();
+        desk.busy = (0..under.chord.len()).map(begin).collect();
         desk
     }
 
@@ -388,7 +389,7 @@ impl<'a> Desk<'a> {
 }
 
 /// Where a line has got to.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct State {
     cost: f32,
     last: Option<i32>,
@@ -398,9 +399,10 @@ struct State {
     /// A clash held into, still to be resolved.
     pending: f32,
     figure: usize,
-    /// Which state it came from, and what it wrote since.
+    /// Which state it came from, and where among what was tried is what it
+    /// wrote since.
     from: usize,
-    wrote: Slot,
+    wrote: (usize, usize),
 }
 
 impl State {
@@ -413,13 +415,13 @@ impl State {
             pending: 0.0,
             figure: usize::MAX,
             from: 0,
-            wrote: Vec::new(),
+            wrote: (0, 0),
         }
     }
 
     /// On through a slot from eighth `t`, singing `notes`.
     fn sing(&self, desk: &Desk, t: usize, notes: &[Sung]) -> State {
-        let mut s = self.clone();
+        let mut s = *self;
         let mut at = 2 * t;
         for (p, len, tied) in notes {
             let Some(p) = *p else {
@@ -457,7 +459,7 @@ impl State {
                 if !begins && c.sour > 1.0 && e.is_multiple_of(2) {
                     s.pending += c.sour;
                 }
-                let others = desk.others.iter().filter(|l| l.struck(e)).count();
+                let others = desk.busy.get(e).copied().unwrap_or(0);
                 s.cost += match (begins, others, e.is_multiple_of(2)) {
                     (true, 0, true) => -1.2,
                     (true, 0, false) => -0.5,
@@ -475,7 +477,6 @@ impl State {
             s.last = Some(p);
             at += len;
         }
-        s.wrote = notes.to_vec();
         s
     }
 }
@@ -596,19 +597,29 @@ enum Part {
 
 /// The cheapest line through `parts`, a slot each.
 fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
-    let mut all: Vec<Vec<State>> = Vec::new();
+    let mut all: Vec<Vec<(usize, Slot)>> = Vec::new();
     let mut now = vec![State::begin()];
+    let mut tried: Vec<Sung> = Vec::new();
     for (slot, part) in parts.iter().enumerate() {
         let t = slot * SLOT;
         let mut next: Vec<State> = Vec::new();
+        tried.clear();
         for (from, s) in now.iter().enumerate() {
-            let mut keep = |mut n: State, figure: usize| {
-                (n.from, n.figure) = (from, figure);
+            let begin = tried.len();
+            let mut keep = |mut n: State, figure: usize, wrote: (usize, usize)| {
+                (n.from, n.figure, n.wrote) = (from, figure, wrote);
                 next.push(n);
             };
             match part {
-                Part::Silent => keep(s.sing(desk, t, &[(None, 2 * SLOT, false)]), usize::MAX),
-                Part::Given(notes) => keep(s.sing(desk, t, notes), usize::MAX),
+                Part::Silent => {
+                    tried.push((None, 2 * SLOT, false));
+                    let n = s.sing(desk, t, &[(None, 2 * SLOT, false)]);
+                    keep(n, usize::MAX, (begin, tried.len()));
+                }
+                Part::Given(notes) => {
+                    tried.extend(notes);
+                    keep(s.sing(desk, t, notes), usize::MAX, (begin, tried.len()));
+                }
                 Part::Free(manner) => {
                     let fresh = desk.under.fresh.get(t).copied().unwrap_or(true);
                     let resting = t >= desk.under.rest;
@@ -661,13 +672,13 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                                 continue;
                             }
                             let (mut p, mut at) = (first, 2 * t);
-                            let mut notes = Vec::with_capacity(figure.notes.len());
+                            let begin = tried.len();
                             for (k, (len, by)) in figure.notes.iter().enumerate() {
                                 p = desk.step(p, *by, at / 2);
-                                notes.push((Some(p), *len, held && k == 0));
+                                tried.push((Some(p), *len, held && k == 0));
                                 at += len;
                             }
-                            let mut n = s.sing(desk, t, &notes);
+                            let mut n = s.sing(desk, t, tried.get(begin..).unwrap_or_default());
                             let own = seed::mix(desk.seed, (slot * 64 + f) as u64) % 1000;
                             n.cost += figure.cost + own as f32 / 1000.0 * 2.4;
                             if s.figure == f {
@@ -676,7 +687,7 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                             if resting && held && !into {
                                 n.cost -= 6.0;
                             }
-                            keep(n, f);
+                            keep(n, f, (begin, tried.len()));
                         }
                     }
                 }
@@ -693,15 +704,18 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                 kept.push(n);
             }
         }
-        all.push(kept.clone());
+        let wrote = |n: &State| tried.get(n.wrote.0..n.wrote.1).unwrap_or_default().to_vec();
+        all.push(kept.iter().map(|n| (n.from, wrote(n))).collect());
         now = kept;
     }
     let mut out = Vec::new();
     let mut at = 0;
-    for states in all.iter().rev() {
-        let Some(s) = states.get(at) else { break };
-        out.push(s.wrote.clone());
-        at = s.from;
+    for states in all.iter_mut().rev() {
+        let Some((from, wrote)) = states.get_mut(at) else {
+            break;
+        };
+        out.push(std::mem::take(wrote));
+        at = *from;
     }
     out.reverse();
     out
@@ -750,7 +764,6 @@ fn sixteenths(node: &Node) -> R<usize> {
 /// A key and its steps: where degree 1 is, about middle c.
 struct Key {
     tonic: i32,
-    mode: Rc<str>,
     steps: Vec<i32>,
 }
 
@@ -768,7 +781,6 @@ impl Key {
     fn of(node: &Node, here: &Here) -> R<Key> {
         Ok(Key {
             tonic: here.world.key.rem_euclid(12),
-            mode: "".into(),
             steps: seven(node, here.world.mode)?,
         })
     }
@@ -777,7 +789,6 @@ impl Key {
     fn set(&self, settings: &[Node]) -> R<Key> {
         let mut out = Key {
             tonic: self.tonic,
-            mode: self.mode.clone(),
             steps: self.steps.clone(),
         };
         for s in settings {
@@ -794,7 +805,7 @@ impl Key {
                     let Some(scale) = mode(word) else {
                         return m.fault(format!("no mode `{word}`"));
                     };
-                    (out.mode, out.steps) = (word.into(), seven(m, scale)?);
+                    out.steps = seven(m, scale)?;
                 }
                 _ => return s.fault("voices know (key g) and (mode minor)"),
             }
@@ -818,7 +829,6 @@ impl Key {
         };
         Ok(Key {
             tonic: (q.num() as i32).rem_euclid(12),
-            mode: word.into(),
             steps: seven(named, scale)?,
         })
     }
@@ -833,13 +843,6 @@ impl Key {
     fn degree(&self, p: i32) -> Option<i64> {
         (-35..=35).find(|d| self.pitch(*d) == p)
     }
-}
-
-/// One stretch of the song: its key, its chords, and who does what.
-struct Block {
-    key: Key,
-    from: usize,
-    len: usize,
 }
 
 /// The chords `node` says, laid under the song after what is there.
@@ -1013,26 +1016,19 @@ fn slots(notes: &[(Option<i32>, usize)], n: usize) -> Vec<Slot> {
 }
 
 /// `(voices against subject chords key mode)`: a countersubject: a line that
-/// goes with the subject over it and under it. `(voices fill cell blocks)`:
-/// the free voices of `(block key mode chords (who part)...)`, one after
-/// another. A part is `free`; `(given say tune)`, `tune` where the page is to
-/// `say` it, in the octave that suits; or `(echo tune)`, that tune after
-/// half a bar or a bar, on the step where it goes best. A bass may be
-/// `walking`, `running` or `broad`; `(threes ...)` for `(blocks ...)` is for
-/// a song in three.
+/// goes with the subject over it and under it. `(voices turned tune)`: that
+/// tune with what leaps more than an octave, or climbs past the ninth, an
+/// octave nearer.
 ///
-/// And in a song that writes itself, of what its phrases have become by then:
+/// In a song that writes itself, of what its phrases have become by then:
 /// `(voices weave cast ground was)`: everyone in `(cast (alto subject) (bass
 /// free) ...)` over the chords `ground`, as `(par (alto ...) (bass ...) (left
-/// ...))`, on from where `was` left them (see [`weave`]); `(voices chase subject ground)`:
-/// the subject itself close behind the subject; `(voices stand subject counter)`:
-/// chords that hold both.
-/// `(voices turned tune)` is that tune with what leaps
-/// more than an octave, or climbs past the ninth, an octave nearer. What comes of it is
-/// `(lines (who music)...)` for each block.
+/// ...))`, on from where `was` left them (see [`weave`]); `(voices chase
+/// subject ground)`: the subject itself close behind the subject; `(voices
+/// stand subject counter)`: chords that hold both.
 pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((what, rest)) = x.split_first() else {
-        return call.fault("(voices against ...) or (voices fill ...)");
+        return call.fault("(voices against ...), (voices weave ...), chase, stand or turned");
     };
     let mut given = Vec::new();
     for n in rest {
@@ -1051,11 +1047,6 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             against(call, subject, chords, &Key::read(tonic, mode)?, own)?
         }
         (Some("turned"), [line]) => turned(line)?,
-        (Some("fill"), [cell, blocks]) => {
-            let bars = blocks.list().map_or(0, <[Node]>::len) as u64;
-            ev.making(call, 64 * bars)?;
-            fill(call, cell, blocks, own)?
-        }
         (Some("weave"), [cast, ground, was]) => {
             ev.making(call, 64 * cast.list().map_or(0, <[Node]>::len) as u64)?;
             let three = ev.song.meter < Q::BAR;
@@ -1066,8 +1057,9 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         (Some("chase"), [leader, ground]) => chase(call, leader, Some(ground), here)?,
         (Some("stand"), [one, other]) => stand(call, [one, other], here)?,
         _ => {
-            return call
-                .fault("(voices against subject chords key mode) or (voices fill subject blocks)");
+            return call.fault(
+                "(voices against subject chords key mode) or (voices weave cast ground was)",
+            );
         }
     };
     Ok(Value::Code(made))
@@ -1155,230 +1147,13 @@ struct Voice {
     wrote: Vec<Slot>,
 }
 
-/// What a given or echoed line costs beside the others there.
+/// What a given line costs beside the others there.
 fn beside(desk: &Desk, from: usize, slots: &[Slot]) -> f32 {
     let mut s = State::begin();
     for (k, notes) in slots.iter().enumerate() {
         s = s.sing(desk, from + k * SLOT, notes);
     }
     s.cost
-}
-
-fn fill(call: &Node, cell: &Node, blocks: &Node, own: u64) -> R<Node> {
-    let pen = Pen {
-        at: call.at.clone(),
-    };
-    let mut under = Under {
-        three: blocks.head() == Some("threes"),
-        ..Under::default()
-    };
-    let mut read: Vec<(Block, Vec<Given>)> = Vec::new();
-    for b in blocks.list().unwrap_or_default().iter().skip(1) {
-        let Some([_, tonic, mode, chords, lines @ ..]) = b.list() else {
-            return b.fault("(block key mode chords (who part)...)");
-        };
-        let key = Key::read(tonic, mode)?;
-        let from = under.chord.len();
-        let len = lay(&mut under, chords, &key)?;
-        let mut who = Vec::new();
-        for l in lines {
-            match l.list() {
-                Some([w, part]) if w.word().is_some() => {
-                    who.push((w.word().unwrap_or("").into(), part.clone()));
-                }
-                _ => return l.fault("(who part)"),
-            }
-        }
-        read.push((Block { key, from, len }, who));
-    }
-    let all = under.chord.len();
-    let mut voices: Vec<Voice> = Vec::new();
-    for (who, _) in read.iter().flat_map(|b| &b.1) {
-        if !voices.iter().any(|v| v.who == *who) {
-            voices.push(Voice {
-                who: who.clone(),
-                seat: seat(who),
-                parts: vec![Part::Silent; all / SLOT],
-                line: Line::silent(all),
-                wrote: Vec::new(),
-            });
-        }
-    }
-    voices.sort_by_key(|v| v.seat);
-    // What is given, where it lies best; then what echoes it.
-    let mut said: Vec<Vec<Given>> = read.iter().map(|_| Vec::new()).collect();
-    for echoes in [false, true] {
-        for ((block, lines), out) in read.iter().zip(&mut said) {
-            for (who, part) in lines {
-                let is_echo = part.head() == Some("echo");
-                let (say, notes) = match part.list() {
-                    Some([_, notes]) if is_echo => (notes, notes),
-                    Some([_, say, notes]) if part.head() == Some("given") => (say, notes),
-                    _ if Manner::named(part).is_some() => continue,
-                    _ => return part.fault("free, (given say tune) or (echo tune)"),
-                };
-                if is_echo != echoes {
-                    continue;
-                }
-                let sung = tune(notes)?;
-                let Some(me) = voices.iter().position(|v| v.who == *who) else {
-                    continue;
-                };
-                let seat = seat(who);
-                let others: Vec<(&Line, i32)> = (voices.iter())
-                    .filter(|v| v.who != *who)
-                    .map(|v| (&v.line, v.seat))
-                    .collect();
-                let desk = Desk::new(
-                    &under,
-                    others.iter().map(|o| o.0).collect(),
-                    seat,
-                    others.iter().map(|o| o.1).collect(),
-                    false,
-                    own,
-                );
-                let n = block.len / SLOT;
-                let mut ways: Vec<Way> = Vec::new();
-                for octave in -4..=3 {
-                    if echoes {
-                        for late in [8, 16] {
-                            ways.extend((0..7).map(|by| (octave, late, by)));
-                        }
-                    } else {
-                        ways.push((octave, 0, 0));
-                    }
-                }
-                let mut best: Option<(f32, Way)> = None;
-                let laid = |(octave, late, by): Way| {
-                    let mut notes: Vec<(Option<i32>, usize)> = Vec::new();
-                    if late > 0 {
-                        notes.push((None, late));
-                    }
-                    let up = 12 * octave;
-                    let of = |n: &Written| (n.0.map(|d| block.key.pitch(d + by) + up), n.1);
-                    notes.extend(sung.iter().map(of));
-                    // (Not past the end of the block.)
-                    let mut at = 0;
-                    for x in &mut notes {
-                        x.1 = x.1.min((2 * block.len).saturating_sub(at));
-                        at += x.1;
-                    }
-                    notes.retain(|x| x.1 > 0);
-                    notes
-                };
-                for w in ways {
-                    let c = beside(&desk, block.from, &slots(&laid(w), n));
-                    if best.is_none_or(|b| c < b.0) {
-                        best = Some((c, w));
-                    }
-                }
-                let Some((_, way)) = best else { continue };
-                let notes = laid(way);
-                let code = if echoes {
-                    let octave = (seat - 66).div_euclid(12) + 1;
-                    let octave = octave.clamp(-2, 1);
-                    let free = pen.tune(&block.key, octave, &notes);
-                    pen.octaves(octave, pen.list(vec![pen.word("free"), free]))
-                } else {
-                    pen.octaves(way.0, say.clone())
-                };
-                out.push((who.clone(), code));
-                if let Some(v) = voices.get_mut(me) {
-                    for (k, s) in slots(&notes, n).into_iter().enumerate() {
-                        let slot = block.from / SLOT + k;
-                        v.line.write(slot * SLOT, all, &s);
-                        if let Some(p) = v.parts.get_mut(slot) {
-                            *p = Part::Given(s);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    for (block, lines) in &read {
-        for (who, part) in lines {
-            let Some(manner) = Manner::named(part) else {
-                continue;
-            };
-            if let Some(v) = voices.iter_mut().find(|v| v.who == *who) {
-                let from = block.from / SLOT;
-                for p in v.parts.iter_mut().skip(from).take(block.len / SLOT) {
-                    *p = Part::Free(manner);
-                }
-            }
-        }
-    }
-    // The free voices: the outer ones first, then again, each knowing all.
-    let figures = figures(&cells(&tune(cell)?));
-    let mut order: Vec<usize> = (0..voices.len()).collect();
-    if order.len() > 2
-        && let Some(top) = order.pop()
-    {
-        order.insert(1, top);
-    }
-    for round in 0..3 {
-        for me in &order {
-            let Some(v) = voices.get(*me) else { continue };
-            if !v.parts.iter().any(|p| matches!(p, Part::Free(_))) {
-                continue;
-            }
-            let (mut lines, mut seats) = (Vec::new(), Vec::new());
-            for (k, o) in voices.iter().enumerate() {
-                if k != *me {
-                    lines.push(&o.line);
-                    seats.push(o.seat);
-                }
-            }
-            let own = seed::mix(own, (*me + 16 * round) as u64);
-            let desk = Desk::new(&under, lines, v.seat, seats, false, own);
-            let made = path(&desk, &v.parts, &figures);
-            if let Some(v) = voices.get_mut(*me) {
-                for (k, s) in made.iter().enumerate() {
-                    v.line.write(k * SLOT, all, s);
-                }
-                v.wrote = made;
-            }
-        }
-    }
-    let home = read.first().map(|b| (b.0.key.tonic, b.0.key.mode.clone()));
-    let mut out = vec![pen.word("filled")];
-    for ((block, lines), given) in read.iter().zip(&said) {
-        let mut here = vec![pen.word("lines")];
-        for (who, part) in lines {
-            let code = match given.iter().find(|g| g.0 == *who) {
-                Some(g) => g.1.clone(),
-                None => {
-                    let Some(v) = voices.iter().find(|v| v.who == *who) else {
-                        continue;
-                    };
-                    let octave = ((v.seat - 66).div_euclid(12) + 1).clamp(-2, 1);
-                    let from = block.from / SLOT;
-                    let own = v.wrote.get(from..from + block.len / SLOT);
-                    let notes = joined(own.unwrap_or_default());
-                    let free = pen.tune(&block.key, octave, &notes);
-                    pen.octaves(octave, pen.list(vec![pen.word("free"), free]))
-                }
-            };
-            let away = home
-                .as_ref()
-                .is_some_and(|h| h.0 != block.key.tonic || h.1 != block.key.mode);
-            let own = given.iter().any(|g| g.0 == *who) && part.head() == Some("given");
-            let code = if away && !own {
-                let pair = |w: &str, n: Node| pen.list(vec![pen.word(w), n]);
-                pen.list(vec![
-                    pen.word("with"),
-                    pair("key", pen.whole(i64::from(block.key.tonic))),
-                    pair("mode", pen.word(&block.key.mode)),
-                    code,
-                ])
-            } else {
-                code
-            };
-            here.push(pen.list(vec![pen.word(who), code]));
-        }
-        out.push(pen.list(here));
-    }
-    Ok(pen.list(out))
 }
 
 // ---- In a song that writes itself -----------------------------------------

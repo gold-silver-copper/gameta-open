@@ -94,8 +94,9 @@ fn strokes(line: &str, keep: f64) -> String {
     bars.join("|")
 }
 
-/// A note: what it is, its beats, and how it is meant.
-type Sung = (Node, f64, Vec<Node>);
+/// A note: what it is, its beats, how it is meant, and whether its beats were
+/// written.
+type Sung = (Node, f64, Vec<Node>, bool);
 
 /// A tune whose every bar is `cut` beats shorter; its last note is written
 /// on into what is not played. None if a note goes over a bar's end.
@@ -117,7 +118,8 @@ fn tune(notes: &[Node], cut: f64) -> Option<Vec<Node>> {
             return None;
         }
         bars.resize_with(bars.len().max(bar + 1), Vec::new);
-        bars.get_mut(bar)?.push((what, len, marks));
+        bars.get_mut(bar)?
+            .push((what, len, marks, n.list().is_some()));
         at += len;
     }
     let mut out = Vec::new();
@@ -151,8 +153,9 @@ fn shorten(bar: &mut Vec<Sung>, mut cut: f64) {
     }
 }
 
-fn written((what, len, marks): Sung) -> Node {
-    if (len - 1.0).abs() < 1e-9 && marks.is_empty() {
+fn written((what, len, marks, said): Sung) -> Node {
+    // (Beats that were said still are: whoever edits a note finds them.)
+    if !said && (len - 1.0).abs() < 1e-9 && marks.is_empty() {
         return what;
     }
     let at = what.at.clone();
