@@ -98,6 +98,12 @@ fn turned(line: &[(f64, f32)], t: f64, own: f32) -> f32 {
     }
 }
 
+/// Bench only.
+pub static KNOBS: [std::sync::atomic::AtomicU32; 3] = [const { std::sync::atomic::AtomicU32::new(0) }; 3];
+fn knob(k: usize) -> f32 {
+    KNOBS.get(k).map_or(0.0, |x| f32::from_bits(x.load(std::sync::atomic::Ordering::Relaxed)))
+}
+
 impl Turns {
     /// How near the bridge the bow is at `t`, times where it would be.
     fn near(&self, t: f64) -> f32 {
@@ -708,7 +714,7 @@ impl Cellist {
                 let from = i.checked_sub(1)?;
                 let (was, a) = (asks.get(from)?, asks.get(i)?);
                 let stays = lies.get(from)?.string == lies.get(i)?.string && was.pitch == a.pitch;
-                (a.slur && stays).then(|| LETS_UP.0.min(LETS_UP.1 * was.len))
+                (a.slur && stays).then(|| LETS_UP.0.max(f64::from(knob(0) / crate::hz(a.pitch))).min(0.4 * was.len))
             };
             for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(&wants).enumerate() {
                 let s = usize::from(l.string);
@@ -772,13 +778,13 @@ impl Cellist {
                     // (It never stops nor leaves the string, and lets up more
                     // of its speed than of its weight: too light for its
                     // speed, the string would go over to its octave.)
-                    let rise = f64::from(how.rises(z, near)).clamp(0.05, 0.14).min(0.35 * a.len);
+                    let rise = f64::from(how.rises(z, near)).clamp(0.05, 0.14).max(f64::from(knob(2) / crate::hz(a.pitch))).min(0.35 * a.len);
                     let turn = on - EARLY * rise;
                     let into = 10f32.powf((LEANS_IN.0 + LEANS_IN.1 * a.loud) / 20.0);
                     let into = into.clamp(1.05, 1.6) * (1.0 + 0.2 * a.accent);
                     let ease = EASES.1.min(0.4 * a.len);
                     speed.key(turn - over, way * how.dips * v.min(drawn), over);
-                    force.key(turn - over, how.dips.sqrt() * press.min(leant), over);
+                    force.key(turn - over, how.dips.powf(knob(1)) * press.min(leant), over);
                     speed.key(turn, way * v * into, rise);
                     force.key(turn, press * into, rise);
                     v *= EASES.0;
