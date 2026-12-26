@@ -448,7 +448,20 @@ fn a_stumble_is_on_no_page_and_its_song_is_made_of_it() {
         // In the finale it is answered: its second bar is another.
         let reply = became(&p, "reply");
         say(!reply.is_empty(), "nothing answers it".into());
-        answers += usize::from(reply.iter().any(|r| r.1 != *figure));
+        // (Two strokes or more from it, at the last: else it only repeats.)
+        if let Some((_, last)) = reply.last() {
+            let steps = |s: &str| -> Vec<bool> {
+                let s = s.trim_matches('"').to_lowercase();
+                s.chars().map(|c| c == 'x').collect()
+            };
+            let (a, b) = (steps(figure), steps(last));
+            let apart = a.iter().zip(&b).filter(|(a, b)| a != b).count();
+            say(
+                a.len() != b.len() || apart > 1,
+                format!("{figure} is answered by {last}"),
+            );
+            answers += 1;
+        }
         when.push(from / p.beats.iter().map(|b| b.at).fold(1.0, f64::max));
         let page = read("page", &p.page).unwrap();
         let song = page.iter().find(|t| t.head() == Some("song")).unwrap();

@@ -215,7 +215,7 @@
       '(l ,@walk-on ,in-between (rewrite walks (hotter 0.05) (joined-by ,below-it)) walks topples ,heard ,hanging ,@snare-first alone
           (rewrite stumble landed) (rewrite theme ,(a-stride)) ,follow together (rewrite reply ,grown))
       '(l ,@walk-on topples ,heard ,hanging alone (rewrite stumble landed) together
-          (rewrite theme ,(a-stride)) ,follow (rewrite trip ,(pick '(traded 2 4) '(traded 2 3) 'turned-round)) topples
+          (rewrite theme ,(a-stride)) ,follow (rewrite trip ,(pick '(traded 1 2) '(traded 1 3) '(traded 1 4) 'turned-round)) topples
           (rewrite reply (accident break snare ,usual)) ,hanging alone)
       '(l ,@walk-on topples ,heard ,hanging (section 4 quiet ,(about 0.44) (over way) (break (loop said)) (bass (loop (roots (low riff)))))
           alone (rewrite stumble landed) together ,@grow-on)))
