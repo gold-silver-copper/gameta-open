@@ -230,8 +230,12 @@
   (let other (if eights 8 (metal-long (+ so-far (- one 4)) bar-secs)))
   ; Two breaths a song, one of each kind, whichever is first.
   (let rings-first (pick 0 1))
-  (let still-one (if rings-first (metal-air one) (metal-breath one)))
-  (let still-two (if rings-first (metal-breath other) (metal-air other)))
+  ; (After a leap of four bars the breath that follows it is four as well.)
+  (let falls-first (+ (= k 5) (= k 14)))
+  (let long-one (if (* falls-first (= grows 4)) 4 one))
+  (let long-two (if (* (- 1 falls-first) (= grows 4)) 4 other))
+  (let still-one (if rings-first (metal-air long-one) (metal-breath long-one)))
+  (let still-two (if rings-first (metal-breath long-two) (metal-air long-two)))
   (let middle (metal-way k
     (metal-verse 1 8 turn (metal-how first 1))
     (metal-verse 2 8 turn (metal-how first 3))
