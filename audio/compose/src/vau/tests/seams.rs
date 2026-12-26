@@ -836,7 +836,7 @@ fn early_ones_are_on_the_chords(
     let lines = edges(&s);
     for (k, line) in lines.iter().enumerate().skip(1) {
         // (Only who comes so: a chord that leans is meant to be another.)
-        let Some(seam) = seam_before(text, k) else {
+        let Some(seam) = seam_before(text, k, lines.len()) else {
             continue;
         };
         let ways = ["(already ", "(closing-in ", "(swells "];
@@ -864,17 +864,40 @@ fn early_ones_are_on_the_chords(
     Ok(())
 }
 
-/// The seam before a song's `k`-th scene (the first is 0).
-fn seam_before(text: &str, k: usize) -> Option<String> {
-    let (mut seam, mut scenes) = (None, 0);
-    for l in lines(text) {
+/// The seam before a song's `k`-th scene (the first is 0) of so many: what goes
+/// round `until` it is long enough goes round as often as that asks.
+fn seam_before(text: &str, k: usize, scenes: usize) -> Option<String> {
+    let scene = |l: &&String| !l.starts_with('(') || l.starts_with("(section ");
+    let trees = read::read("page", text).unwrap();
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    let all: Vec<_> = song.list().unwrap().iter().skip(2).collect();
+    let until = all.iter().position(|l| l.head() == Some("until"));
+    let said = |l: &[&read::Node]| l.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+    let (mut played, after) = match until {
+        Some(at) => (said(&all[..at]), said(&all[at + 1..])),
+        None => (said(&all), Vec::new()),
+    };
+    if let Some(body) = until.and_then(|at| all[at].list()) {
+        let body: Vec<String> = body[3..].iter().map(ToString::to_string).collect();
+        let round = scenes - (played.iter().chain(&after)).filter(scene).count();
+        let mut said = 0;
+        for l in body.iter().cycle() {
+            if said == round {
+                break;
+            }
+            said += usize::from(scene(&l));
+            played.push(l.clone());
+        }
+    }
+    let (mut seam, mut so_far) = (None, 0);
+    for l in played.into_iter().chain(after) {
         if l.starts_with("(seam ") {
             seam = Some(l);
-        } else if !l.starts_with('(') || l.starts_with("(section ") {
-            if scenes == k {
+        } else if scene(&&l) {
+            if so_far == k {
                 return seam;
             }
-            (seam, scenes) = (None, scenes + 1);
+            (seam, so_far) = (None, so_far + 1);
         }
     }
     None
