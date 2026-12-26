@@ -1143,12 +1143,90 @@ fn cmd_near() {
     }
 }
 
+/// `thall NAME..`: void and doom with their sub played by each of these.
+fn cmd_thall(names: &[String]) {
+    let low = |x: &[f32]| -> Vec<f32> {
+        let mut f = [
+            dsp::Biquad::highpass(RATE_F, 28.0, 0.707),
+            dsp::Biquad::lowpass(RATE_F, 100.0, 0.707),
+            dsp::Biquad::lowpass(RATE_F, 100.0, 0.707),
+        ];
+        (mono_of(x).iter())
+            .map(|v| f.iter_mut().fold(*v, |y, b| dsp::Part::run(b, y)))
+            .collect()
+    };
+    for (style, n) in [("void", 1), ("doom", 1), ("doom", 2)] {
+        let page = vau::page_as("thall", style, n).expect("page");
+        for name in names {
+            let text = page.replace("808-bass", name);
+            let song = vau::song("song", &text, vau::shelf).unwrap_or_else(|e| panic!("{e}"));
+            let mut sub = song.clone();
+            sub.music
+                .events
+                .retain(|e| e.part.as_deref().is_none_or(|p| p == "sub"));
+            sub.press = (0.0, 0.0);
+            let play = |s: &vau::play::Song| {
+                let score = vau::play::score(s).unwrap_or_else(|e| panic!("{}", e.0)).0;
+                let bpm = score.chart.bpm.get();
+                let x = compose::pattern::measure::render(&score, 1.0)
+                    .unwrap_or_else(|e| panic!("{}", e.0));
+                (x, bpm)
+            };
+            let (mix, bpm) = play(&song);
+            let (alone, _) = play(&sub);
+            let (lm, la) = (low(&mix), low(&alone));
+            let step = (0.25 * RATE_F) as usize;
+            let levels = |x: &[f32]| -> Vec<f64> {
+                x.chunks(step)
+                    .map(|c| amp_db(f64::from(dsp::measure::rms(c))))
+                    .collect()
+            };
+            let bar = 240.0 / bpm;
+            // The sub's notes: how far down it is as each ends, and the mix's
+            // bottom in the last quarter second of the long ones.
+            let mut notes: Vec<(f64, f64)> = (sub.music.events.iter())
+                .filter(|e| matches!(e.what, vau::music::What::Note { .. }))
+                .map(|e| (e.at.to_f64() * bar, e.len.to_f64() * bar))
+                .collect();
+            notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let at = |x: &[f32], t: f64| -> f64 {
+                let i = ((t * f64::from(RATE_F)) as usize).min(x.len());
+                amp_db(f64::from(dsp::measure::rms(&x[i..(i + step).min(x.len())])))
+            };
+            let long: Vec<&(f64, f64)> = notes.iter().filter(|n| n.1 >= 2.0).collect();
+            let falls: Vec<f64> = long
+                .iter()
+                .map(|n| at(&la, n.0 + n.1 - 0.3) - at(&la, n.0 + 0.1))
+                .collect();
+            let ends: Vec<f64> = long.iter().map(|n| at(&lm, n.0 + n.1 - 0.3)).collect();
+            let longest = notes.iter().map(|n| n.1).fold(0.0, f64::max);
+            let sounding: Vec<f64> = levels(&lm);
+            println!(
+                "THALL {style} {n} {name}: mix {:.2} LUFS, sub alone {:.2} LUFS, its bottom {:.2} dB | mix bottom p10 {:.1} p25 {:.1} p50 {:.1} | notes {} longest {longest:.1} s, long {} fall p50 {:.1} p90 {:.1} | mix bottom at their ends p10 {:.1} p50 {:.1}",
+                dsp::measure::loudness(&mix, RATE_F),
+                dsp::measure::loudness(&alone, RATE_F),
+                amp_db(f64::from(dsp::measure::rms(&la))),
+                percentile(sounding.clone(), 0.10),
+                percentile(sounding.clone(), 0.25),
+                percentile(sounding, 0.50),
+                notes.len(),
+                long.len(),
+                percentile(falls.clone(), 0.5),
+                percentile(falls, 0.1),
+                percentile(ends.clone(), 0.1),
+                percentile(ends, 0.5),
+            );
+        }
+    }
+}
+
 fn main() {
     println!("REFERENCE: {:.1} us", reference());
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("songs") => return cmd_songs(&args[1..]),
         Some("near") => return cmd_near(),
+        Some("thall") => return cmd_thall(&args[1..]),
         _ => {}
     }
     if args.is_empty() {
