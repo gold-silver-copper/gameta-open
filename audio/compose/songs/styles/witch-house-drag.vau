@@ -24,6 +24,8 @@
   (let chords-too '(l (rewrite way (beneath theme ,shade))))
   (let rolls (pick '(in-bar 2 (in-line hats (rolled 4))) '(in-bar 4 (in-line hats (rolled 2))) '(in-bar 3 (in-line hats (rolled 3)))))
   (let sinks '(l (rewrite slab sunken) (rewrite toll heavier)))
+  ; Whether it is home for a while before its finale, or lands there in it.
+  (let first-alone (pick 0 1))
   ; The three hard scenes that are not home.
   (let sticking (vau (stopped) there '(l ,@sticks (rewrite hat-bars ,rolls)
     (rewrite slam (hotter 0.04) ,@(if stopped '(l (joined-by (drums (loop slab)))) '(l)) (joined-by (hats (loop hat-bars)))) slam)))
@@ -61,7 +63,7 @@
       (style ,style)
       (bpm ,bpm)
       ; (No lower than its lead can be dragged.)
-      (key ,(pick 'e 'f 'f# 'g 'g#) ,(pick 'phrygian 'harmonic 'locrian 'phrygian))
+      (key ,(pick 'f 'f# 'g 'g#) ,(pick 'phrygian 'harmonic 'locrian 'phrygian))
       (swing ,(pick 50 54 57))
       (seed ,(between 1 9999))
       (hall ,(pick 4.2 5 5.8) 1.6)
@@ -93,11 +95,10 @@
       ,@chords-too
       (rewrite toll (back-to first-toll))
       (rewrite slab sunken)
-      (rewrite slam (hotter 0.03) (joined-by (drums (loop slab))) (left-by out) (left-by upper) (joined-by ,voice))
-      slam
+      ,@(if first-alone '(l (rewrite slam (hotter 0.03) (joined-by (drums (loop slab))) (left-by out) (left-by upper) (joined-by ,voice)) slam) '(l))
       (rewrite shadow (against way))
       (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))))
-      (rewrite slam the-finale (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed) (joined-by (hats (loop hat-bars))) (stopping drums))
+      (rewrite slam the-finale ,@(if first-alone '(l) '(l (left-by out) (joined-by ,voice))) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed) (joined-by (hats (loop hat-bars))) (stopping drums))
       slam
       ,@(pick
         '(l (section 8 close ,(about 0.7) (over way) (drums (on 4 8 brake (loop slab))) (low808 (loop low-line)) ,voice))

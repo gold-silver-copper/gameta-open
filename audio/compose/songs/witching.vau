@@ -39,6 +39,17 @@
 (op heavier (m) here
   (let fewer (restruck 'drop 1 (eval (written-out m here) here)))
   '(join ,(eval '(join ,@(item-by-item (vau (c k all) there (if (is c "x") "X" (if (is c "o") "-" c))) (letters fewer))) here)))
+; ---- What the low end takes from a tune ----
+; Bar `which` of the tune, sung by the 808 where it had a note as long as the
+; bar; and that bar of the tune, silent.
+(op taking ('what which m) here
+  (let sung (written-out what here))
+  (item-by-item (vau (b k all) there (if (= k which) (nth sung k) b)) (written-out m here)))
+(op hushed (m) here '(tune (- 4)))
+; The feet are wherever that line strikes, but where the clap is.
+(op under-feet ('line) here
+  (let m (written-out line here))
+  (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (strokes-but (written-out (nth m k) here) 1 0 1)))) here))
 ; ---- Hats, and what is hung over the beat ----
 (op thinned (n m) here (strokes-by 'drop n m))
 ; ---- The tape the drums are on ----
@@ -46,8 +57,9 @@
 (op sunken (m) here
   (let m (source m here))
   '(reel ,(floor (* 9/8 (eval (nth m 1) here))) ,(+ 1/10 (eval (nth m 2) here)) ,(nth m 3)))
-; Somebody's hand on it, in the last bar of a section.
+; Somebody's hand on it, in the last bar of a section
+; (once: a tape that stops cannot be stopped).
 (op stopping ('who m) here
   (let long (form-bars m))
   (item-by-item (vau (l k all) there
-      (if (form-says l who) '(,who (on ,(- long 1) ,long brake ,@l)) l)) m))
+      (if (* (form-says l who) (- 1 (form-says (nth l 1) 'on))) '(,who (on ,(- long 1) ,long brake ,@l)) l)) m))

@@ -4,7 +4,7 @@
 use super::{Piece, Sound, styled};
 use std::collections::BTreeSet;
 
-const STYLES: &[&str] = &["drag"];
+const STYLES: &[&str] = &["drag", "chapel"];
 const SONGS: std::ops::Range<u64> = 96000..96040;
 
 type Wrong = Option<String>;
@@ -94,6 +94,11 @@ fn hold(style: &str) {
 #[test]
 fn drag_is_witch_house() {
     hold("drag");
+}
+
+#[test]
+fn chapel_is_witch_house() {
+    hold("chapel");
 }
 
 /// Each mark catches the song that has not got it.
