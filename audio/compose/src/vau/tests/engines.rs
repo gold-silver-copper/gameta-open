@@ -116,7 +116,7 @@ fn a_page_of_forty_lines_is_a_whole_song() {
             }
             // Nothing is rewritten to what it was.
             for name in [
-                "theme", "picking", "cuts", "rule", "pit", "rush", "air", "stomp",
+                "theme", "picking", "cuts", "blades", "guests", "pit", "rush", "air", "way",
             ] {
                 let mut was = None;
                 for (from, now) in became(&p, name) {
@@ -125,6 +125,36 @@ fn a_page_of_forty_lines_is_a_whole_song() {
                     say(before != now, format!("bar {from}: {name} changes nothing"));
                 }
             }
+            // No time round is like one before: nothing that is played is ever
+            // again what it was, but for coming home.
+            for name in ["theme", "picking", "pit", "rush"] {
+                let mut all = became(&p, name);
+                if home.contains(&name) {
+                    all.pop();
+                }
+                let mut seen: BTreeSet<String> = BTreeSet::new();
+                for (from, now) in all {
+                    let again = !seen.insert(now.clone());
+                    say(!again, format!("bar {from}: {name} is what it was: {now}"));
+                }
+            }
+            // Two bars of a break of four stay whole.
+            for (from, now) in became(&p, "cuts") {
+                let whole = now.split(' ').filter(|w| w.trim_end_matches(')') == "run");
+                say(whole.count() >= 2, format!("bar {from}: all cut: {now}"));
+            }
+            // Another player says in the finale what the tune had become.
+            let shadow = became(&p, "shadow");
+            let theme = became(&p, "theme");
+            let said = |k: usize| scenes(&p.page)[k].to_string();
+            say(
+                shadow.len() == 1 && shadow[0].1 == theme[theme.len() - 2].1,
+                "no shadow".into(),
+            );
+            say(
+                said(heats.len() - 2).contains("shadow"),
+                "nobody says it".into(),
+            );
         }
         long.sort_unstable();
         println!(
@@ -151,7 +181,7 @@ fn no_two_of_a_kind_are_alike() {
         let tunes = unlike(&|p| first(p, "theme"));
         let strings = match kind {
             "a-hammer" => unlike(&|p| first(p, "picking")),
-            _ => unlike(&|p| first(p, "groove") + &first(p, "rule")),
+            _ => unlike(&|p| first(p, "groove") + &first(p, "blades")),
         };
         let edits = unlike(&|p| {
             let said: Vec<&str> = p.versions.iter().map(|v| v.said.as_str()).collect();
@@ -213,8 +243,14 @@ fn contour(p: &Piece) -> (usize, Vec<String>) {
                 b.who
             ));
         }
+        // (Another scene may say it an octave up.)
+        let scene = |at: f64| {
+            let mut all = p.score.chart.sections.iter();
+            all.rposition(|s| s.span.from().to_f64() <= at + 1e-6)
+        };
         if let Some((at, was, before)) = last.insert(&b.who, (b.at, d, pitch))
             && b.at - at <= 1.0
+            && scene(at) == scene(b.at)
             && (d - was).signum() != ((pitch - before) as i64).signum()
         {
             wrong.push(format!("bar {}: {was} {d} is {before} {pitch}", b.at + 1.0));

@@ -1,25 +1,19 @@
 (use "forms")
 (phrase way (chords (1 2) (4 2) (6 1) (5 1) (1 2)))
-(phrase theme
-  (seq (tune (1 3/2) (2 1/2) (3 2)) (tune (5 3) (4 1)) (tune (3 3/2) (4 1/2) (2 2)) (tune (2 1) (0 1) (1 2))))
-(phrase rule (then (in-bar 2 mirrored) (in-bar 3 (moved 2)) turned-round))
-(phrase verse
-  (section 8 quiet 0.45 (over way) (keys (loop (arp 1/2 way))) (bass (loop (roots (low (low way))))) (lead (loop (free theme)))))
+(phrase theme (seq (tune (1 3/2) (2 1/2) (3 2)) (tune (5 3) (4 1)) (tune (3 3/2) (4 1/2) (2 2)) (tune (2 1) (0 1) (1 2))))
+(phrase shadow theme)
+(phrase rule (then (in-bar 2 (moved -2)) (in-bar 3 (moved 2)) turned-round))
+(phrase verse (section 8 quiet 0.45 (over way) (held (loop (low way))) (bass (loop (roots (low (low way))))) (lead (loop (free theme)))))
 (phrase answer
-  (section 8 full 0.65 (over way) (keys (loop (arp 1/2 way))) (bass (loop (roots (low (low way)))))
-    (held (loop (low way))) (second (loop (low (free theme)))) (every 4 (rewrite theme rule))))
+  (section 8 full 0.65 (over way) (keys (loop (arp 1/2 way))) (bass (loop (roots (low (low way))))) (second (loop (low (free theme))))
+    (every 4 (rewrite theme rule))))
 (song lamp-river
   (bpm 92) (key d dorian) (seed 80130) (hall 2.6 1.1) (press 1.5 0.1) (world (varied 0.5) (loose 0.4) (moving 0.3))
-  (players (keys harpsichord (level -2) (pan 0.2) (room -9)) (bass double-bass (level 2) (room -12))
+  (players (keys harpsichord (level -2) (pan 0.18) (room -9)) (bass double-bass (level 2) (room -12))
     (held pipe-pad (level -3) (room -7)) (second cello (level 3) (room -8)) (lead flute (level 3) (room -8)))
   verse
-  (until 110 seconds
-    answer
-    (rewrite verse (hotter 0.05))
-    verse
-    (rewrite theme as-written (climbing 1)) (rewrite answer (hotter 0.05)))
-  (rewrite theme as-written)
-  (rewrite answer the-finale (left-by every) (joined-by (lead (loop (high (free theme))))))
-  answer
-  (rewrite verse (as-a close) (cooler 0.3))
-  verse)
+  (until 110 seconds answer (rewrite verse (hotter 0.05) (left-by held)) verse
+    (rewrite rule (and-then (in-bar 4 crowned))) (rewrite answer (hotter 0.05) (joined-by (held (loop (low way))))))
+  (rewrite shadow (back-to theme)) (rewrite theme as-written)
+  (rewrite answer the-finale (left-by every) (joined-by (lead (loop (high (free theme))))) (joined-by (second (loop (low (free shadow))))))
+  answer (rewrite way homeward) (rewrite verse (as-a close) (cooler 0.3) let-go) verse)
