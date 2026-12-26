@@ -403,6 +403,12 @@ pub const BELL: StruckPreset = bars(
     "cast bronze, one a note: a minor-third clang, a long hum",
     Idiophone::BELL,
 );
+pub const DARK_BELL: StruckPreset = bars(
+    "dark bell",
+    Group::Gong,
+    "a dark heavy cast bell: deep hum and minor third without upper clang",
+    Idiophone::DARK_BELL,
+);
 pub const TEMPLE_BELL: StruckPreset = bars(
     "temple bell",
     Group::Gong,
