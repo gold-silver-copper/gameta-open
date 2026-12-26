@@ -4052,3 +4052,22 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+#[test]
+fn scratch_lolicore_29() {
+    let h = Heard::of("breakcore", 29);
+    let mut out = heard::every_line(&h, 29);
+    out.push(format!("PAGE29\n{}", super::page("breakcore", 29).unwrap()));
+    panic!("{}", out.join("\n"));
+}
+
+#[test]
+fn scratch_lolicore_200() {
+    let mut out = Vec::new();
+    for n in 93_000..93_200u64 {
+        let h = Heard::read(crate::vau::page_as("breakcore", "lolicore", n).unwrap());
+        let [as_first, says, of] = heard::says_its_tune(&h);
+        out.push(format!("HIDE {n} {as_first} {says} {of} | {}", heard::where_told(&h)));
+    }
+    panic!("{}", out.join("\n"));
+}

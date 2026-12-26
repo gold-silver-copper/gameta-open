@@ -804,3 +804,23 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+pub fn where_told(h: &Heard) -> String {
+    let Some((who, tune)) = tune_of(h) else { return "no tune".into() };
+    let say = |s: &Scene| {
+        let l = h.sung(s).iter().map(|(_, l)| moved_likeness(h, &tune, l)).fold(0.0, f64::max);
+        format!("{}{}:{l:.2}", s.role, s.bars)
+    };
+    format!("{who:?} {} notes; {}", tune.len(), h.scenes.iter().map(say).collect::<Vec<_>>().join(" "))
+}
+
+
+pub fn every_line(h: &Heard, n: u64) -> Vec<String> {
+    let Some((_, tune)) = tune_of(h) else { return vec![format!("LINE {n} no tune")] };
+    let mut out = vec![format!("LINE {n} TUNE {tune:?}")];
+    for s in &h.scenes {
+        for (who, l) in h.sung(s) {
+            out.push(format!("LINE {n} {:.0} {}{} {who} as first {:.2} moved {:.2}: {l:?}", s.from + 1.0, s.role, s.bars, likeness(&tune, &l), moved_likeness(h, &tune, &l)));
+        }
+    }
+    out
+}
