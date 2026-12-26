@@ -80,6 +80,8 @@
   ; (Besides its drops: the 808 by itself, a drop that breaks off, both of them
   ; or neither; soon after the hook has come in, or late, before the last build.)
   (let soon (pick '(l) '(l) '(l alone) '(l feint)))
+  ; (Where the tune hardly changes its chords might not: then it has others.)
+  (let others '(anew (chorded theme ,turn ,mode plain) (chorded theme ,(+ turn 1) ,mode plain)))
   ; (The third order chants just before the last build: nobody is alone after it.)
   (let order (between 1 3))
   ; (Never the same one twice.)
@@ -95,7 +97,7 @@
     (phrase theme motif)
     (phrase reply (tune (- 4)))
     (phrase way ,the-way)
-    (phrase around (chorded theme ,turn ,mode plain))
+    (phrase around (then (chorded theme ,turn ,mode plain)))
     (phrase wall (pulse (join ,(pick "x--x" "x-x-") ,(pick "--x-" "-x--") ,(pick "x--x" "--x-") ,(pick "--x-" "x-x-")) (low way)))
     (phrase low-line ,(a-low-line))
     (phrase deep (low (low (low low-line))))
@@ -135,7 +137,7 @@
       ,@(if (= order 1)
         ; (The wall steps back for the lead; it chants; then the wall chants too.)
         '(s
-          ,@(it-becomes '(e (in-bar 4 mirrored) (in-bar 8 (moved 1))) turn mode 'around)
+          ,@(it-becomes '(e (in-bar 4 mirrored) (in-bar 8 (moved 1))) turn mode others)
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by keys) (left-by held))
           drop
@@ -150,7 +152,7 @@
           drop)
         ; (The chant alone at once, and said twice as often when it comes back.)
         (if (= order 2) '(s
-          ,@(it-becomes '(e insisted (in-bar 8 (moved 1))) turn mode 'around)
+          ,@(it-becomes '(e insisted (in-bar 8 (moved 1))) turn mode others)
           bare-chant
           climb
           ,@first-thing
@@ -175,7 +177,7 @@
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
           drop
-          ,@(it-becomes '(e as-written insisted (in-bar 1 mirrored)) turn mode 'around)
+          ,@(it-becomes '(e as-written insisted (in-bar 1 mirrored)) turn mode others)
           bare-chant)))
       (rewrite tick (torn 1 5))
       ,@at-last
