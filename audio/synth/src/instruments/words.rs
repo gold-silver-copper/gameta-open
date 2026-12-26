@@ -72,6 +72,32 @@ pub const COMMON: &[(&str, &str, &str)] = &[
         "its top: dark at -1, 0 its own, bright at 1",
     ),
     (
+        "pedal",
+        "Ratio",
+        "the right pedal: 0 up, 1 down, halfway the dampers brush",
+    ),
+    (
+        "hammer",
+        "Ratio",
+        "how hard what strikes is, times its own: hammer, mallet or stick",
+    ),
+    (
+        "knock",
+        "Ratio",
+        "how loud its mechanism is heard, times its own",
+    ),
+    ("age", "Ratio", "new at -1, 0 its own, worn out at 1"),
+    (
+        "tremolo",
+        "Ratio",
+        "how deep its loudness swings: 0 not at all, 1 to nothing",
+    ),
+    (
+        "tremolo-speed",
+        "Ratio",
+        "how quick its loudness swings, times its own",
+    ),
+    (
         "bite",
         "Ratio",
         "how sharply it rings where its top is cut: -1 not at all, 0 its own, 1 most",
