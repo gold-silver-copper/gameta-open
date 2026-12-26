@@ -821,7 +821,9 @@ impl Size {
             Strung { hz: 92.499, top: 1650.0, ring: (2.6, 1.0), ..Size::CELLO.strings[2] },
             Strung { hz: 138.591, top: 2100.0, ring: (2.6, 1.0), ..Size::CELLO.strings[3] },
         ],
-        body: Wood { apart: 30.0, to: 6000.0, ..Size::BASS.body },
+        // (Several boxes sounding together: no mode of one of them stands
+        // out, so they are few, and broad enough to meet.)
+        body: Wood { apart: 30.0, to: 6000.0, sharp: (14.0, 10.0), ..Size::BASS.body },
         player: Playing {
             up: 22,
             top: 18,

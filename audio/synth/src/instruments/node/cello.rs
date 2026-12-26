@@ -107,7 +107,7 @@ pub const CELLO: CelloPreset = CelloPreset {
     kind: Role::Lead,
     says: "a big bowed string held between the knees: warm and low",
     size: &Size::CELLO,
-    gain: 27.0,
+    gain: 23.8,
     habit: Habit::PLAIN,
 };
 pub const BASS: CelloPreset = CelloPreset {
@@ -139,7 +139,7 @@ pub const BOWED_LOW: CelloPreset = CelloPreset {
     kind: Role::Pad,
     says: "dark sul-tasto low cellos and basses: deep, warm, no rosin bite",
     size: &Size::LOW,
-    gain: 50.0,
+    gain: 58.0,
     habit: Habit::PLAIN,
 };
 
