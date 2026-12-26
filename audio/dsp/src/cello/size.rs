@@ -293,7 +293,7 @@ impl Size {
                 ring: (1.9, 0.5),
                 stiff: 9e-5,
                 top: 9000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 293.665,
@@ -301,7 +301,7 @@ impl Size {
                 ring: (1.7, 0.6),
                 stiff: 6e-5,
                 top: 13_000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 440.0,
@@ -309,7 +309,7 @@ impl Size {
                 ring: (1.5, 0.8),
                 stiff: 4e-5,
                 top: 24_000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 659.255,
@@ -416,7 +416,7 @@ impl Size {
                 ring: (2.4, 0.35),
                 stiff: 8e-5,
                 top: 3600.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 195.998,
@@ -424,7 +424,7 @@ impl Size {
                 ring: (2.1, 0.35),
                 stiff: 6e-5,
                 top: 8000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 293.665,
@@ -432,7 +432,7 @@ impl Size {
                 ring: (1.8, 0.55),
                 stiff: 4e-5,
                 top: 24_000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 440.0,
@@ -440,7 +440,7 @@ impl Size {
                 ring: (1.5, 0.30),
                 stiff: 3e-5,
                 top: 28_000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
         ],
         length: 0.37,
@@ -507,6 +507,11 @@ impl Size {
     /// The cello. C2, G2, D3, A3 on strings of 0.69 m: the instrument the
     /// model was built on, every figure as it was then.
     ///
+    /// Its D string's stiffness and twist are a measured one's (a Dominant
+    /// cello D: 111 N, EI 3e-4 N m2, its twist's impedance 3.3 times its
+    /// own; Woodhouse, Euphonics 9.6.3); the other strings' go as they went
+    /// before with it.
+    ///
     /// **Heard beside a real one** (TinySOL's cello): it stands up at 1 kHz
     /// and at 1.6 to 2, and falls from 2.5, as Woodhouse has a cello's
     /// bridge (its two resonances near 1 and 2 to 2.3 kHz; it was at 3.2
@@ -518,33 +523,33 @@ impl Size {
                 hz: 65.406,
                 z: 1.44,
                 ring: (3.2, 0.35),
-                stiff: 6e-5,
+                stiff: 1.1e-4,
                 top: 5000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 97.999,
                 z: 1.0,
                 ring: (2.8, 0.4),
-                stiff: 4e-5,
+                stiff: 7.5e-5,
                 top: 6000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 146.832,
                 z: 0.67,
                 ring: (2.2, 0.5),
-                stiff: 3e-5,
+                stiff: 5.6e-5,
                 top: 9000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 220.0,
                 z: 0.56,
                 ring: (1.8, 0.6),
-                stiff: 2e-5,
+                stiff: 3.7e-5,
                 top: 15_000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
         ],
         length: 0.69,
@@ -641,6 +646,9 @@ impl Size {
     /// speed after a turn in half the time the cellist's rule would give
     /// strings so heavy (a note is over before a slower bow has spoken).
     ///
+    /// Its strings' stiffness is taken as a cello's, string for string (not
+    /// known).
+    ///
     /// **Heard beside a real one** (TinySOL's contrabass): even to 1.2 kHz,
     /// then falling, by 2.5 kHz 13 dB on the E string and 5 on the G.
     pub const BASS: Size = Size {
@@ -650,33 +658,33 @@ impl Size {
                 hz: 41.203,
                 z: 3.32,
                 ring: (4.5, 0.3),
-                stiff: 2e-4,
+                stiff: 1.1e-4,
                 top: 2500.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 55.0,
                 z: 2.49,
                 ring: (4.0, 0.35),
-                stiff: 1.4e-4,
+                stiff: 7.5e-5,
                 top: 3000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 73.416,
                 z: 1.83,
                 ring: (3.5, 0.4),
-                stiff: 1e-4,
+                stiff: 5.6e-5,
                 top: 4500.0,
-                twist: 2.5,
+                twist: 3.3,
             },
             Strung {
                 hz: 97.999,
                 z: 1.35,
                 ring: (3.0, 0.45),
-                stiff: 7e-5,
+                stiff: 3.7e-5,
                 top: 7000.0,
-                twist: 2.5,
+                twist: 3.3,
             },
         ],
         length: 1.06,

@@ -735,7 +735,7 @@ fn the_old_names_mean_the_cello_it_was_built_as() {
     for (s, (hz, z)) in strung.into_iter().enumerate() {
         assert_eq!((Cello::open(s), cello.z(s)), (hz, z));
         assert_eq!(cello.midi(s), 36.0 + 7.0 * s as f32);
-        assert_eq!(cello.strings[s].twist, 2.5);
+        assert_eq!(cello.strings[s].twist, 3.3);
     }
     assert_eq!((cello.length, cello.apart, cello.hair), (0.69, 0.25, 0.65));
     assert_eq!(cello.body.signature[3], (192.0, 40.0, 2.4, 1.8));

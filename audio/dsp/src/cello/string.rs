@@ -630,7 +630,7 @@ fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
     }
     let want = TAU / w * (1.0 - 1.0 / stretch) / STIFF as f32;
     let spread = |c: f32| allpass_delay(c, w) - allpass_delay(c, high);
-    let (mut near, mut far) = (0.0f32, -0.9f32);
+    let (mut near, mut far) = (0.0f32, -0.985f32);
     if spread(far) < want {
         return far;
     }
