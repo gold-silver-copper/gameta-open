@@ -454,9 +454,15 @@ fn mark(n: &mut Node) {
             at: n.at.clone(),
             form: Form::Word("keep-one".into()),
         };
+        let mut args = vec![op, l[1].clone()];
+        // With order held still, passed-on would drop the only singer
+        // before the last edit could restore the cast. Defer that call.
+        if l.len() == 3 && l[1].word() == Some("cast") && l[2].head() == Some("passed-on") {
+            args.push(l.pop().unwrap());
+        }
         l.push(Node {
             at: n.at.clone(),
-            form: Form::List(vec![op, l[1].clone()].into()),
+            form: Form::List(args.into()),
         });
     } else {
         l.iter_mut().for_each(mark);
@@ -471,7 +477,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 fn keep_one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, edited] = x else {
+    let [name, deferred @ .., edited] = x else {
         return call.fault("expected a name and source");
     };
     let Some(Value::Num(k)) = here.names.get("leave-out") else {
@@ -485,6 +491,9 @@ fn keep_one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             return name.fault("not a phrase");
         };
         return Ok(Value::Code(old.0.clone()));
+    }
+    if let [edit] = deferred {
+        return ev.eval(&prims::given_last(edit, edited.clone()), here);
     }
     ev.eval(edited, here)
 }
