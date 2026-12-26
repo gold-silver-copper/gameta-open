@@ -3890,7 +3890,7 @@ mod tests {
             let bar = (song.meter.to_f64() * 16.0).round() as i64;
             let ms_per_bar = 240_000.0 / f64::from(song.bpm);
             let hushed = hushes(&song.music).unwrap();
-            let mut written_ones: BTreeSet<i64> = BTreeSet::new();
+            let mut written_ones: BTreeMap<i64, f64> = BTreeMap::new();
             let mut written_at: BTreeSet<i64> = BTreeSet::new();
             for p in song.players.iter().filter(|p| p.sits_at_a_kit()) {
                 let mut own: Vec<Event> = song
@@ -3917,13 +3917,16 @@ mod tests {
                     if frac < 0.5 {
                         written_at.insert(sf);
                         if sf.rem_euclid(bar) == 0 {
-                            written_ones.insert(sf);
+                            let due = e.at.to_f64();
+                            written_ones
+                                .entry(sf)
+                                .and_modify(|t| *t = t.min(due))
+                                .or_insert(due);
                         }
                     }
                 }
             }
-            for step in &written_ones {
-                let due = *step as f64 / 16.0;
+            for (&step, &due) in &written_ones {
                 let near = kick_times
                     .iter()
                     .copied()

@@ -1984,7 +1984,7 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
 (phrase flam (grid (snare \"X---------------\") (ghost \"o---------------\")))
 (song t (bpm 120) (key d minor) (seed 42)
   (players (d kit (level 0)))
-  (section 2 full (d (then lead_hit flam))))";
+  (section 2 full (d lead_hit flam)))";
     let gap_sc = play::score(&crate::vau::song("t", gap_flam, |_| None).unwrap())
         .unwrap()
         .0;
@@ -2006,7 +2006,7 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
     (b 808-bass (level -4))
     (g clean-keys (level -4))
     (p dark-pads (level -4)))
-  (section 2 full (d (then lead_in slam)) (b (rest 4) (tune (1 4 hard))) (g (rest 4) (tune (1 4 hard))) (p (rest 4) (tune (1 4 hard)))))";
+  (section 2 full (d lead_in slam) (b (rest 4) (tune (1 4 hard))) (g (rest 4) (tune (1 4 hard))) (p (rest 4) (tune (1 4 hard)))))";
     let slam_song = crate::vau::song("t", slam_text, |_| None).unwrap();
     let slam_sc = play::score(&slam_song).unwrap().0;
     let kick_at = kit_strokes(&slam_sc, "d")
