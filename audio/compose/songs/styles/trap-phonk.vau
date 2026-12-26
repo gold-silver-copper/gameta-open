@@ -78,7 +78,7 @@
   (if (is to 'alone) '(some (w (winds-down 2 tape)) (w (stop-short 1 low808 growl)) (w (lands 4 kick clap) (hinge 4 lead)))
   (if (is from 'feint) '(some (w (stop-short 2 lead)) (w (already 1 tape) (stop-short 1/2 tape)) (w (already 2 tape)))
   (if (is from 'drop) '(some (w (spins-back 1 tape)) (w (stop-short 1 lead tape)) (w (closing-in 2 tape hats)) (w (stop-short 1/2 tape low808)))
-    '(some (w (closing-in 4 hats clap)) (w (spins-back 2 tape)) (w (swells 4 growl) (stop-short 1/2 tape lead)) (w (already 2 kick clap)) (w (winds-down 2 tape) (already 1 low808))))))))))))
+    '(some (w (closing-in 4 hats)) (w (spins-back 2 tape)) (w (swells 4 growl) (stop-short 1/2 tape lead)) (w (already 2 kick clap)) (w (winds-down 2 tape) (already 1 low808))))))))))))
 ; ---- The song ----
 (op whole-song () here
   (let mode (a-mode))
