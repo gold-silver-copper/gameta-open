@@ -2018,10 +2018,13 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
                 _ => None,
             },
             (matches!(genre, "trap" | "witch house")
-                || matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric"))
+                || matches!(
+                    style,
+                    "mashcore" | "neurofunk" | "procession" | "crypt" | "atmospheric"
+                ))
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            matches!(genre, "dubstep" | "thall")
+            (matches!(genre, "dubstep" | "thall") || style == "neurofunk")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
