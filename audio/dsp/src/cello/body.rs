@@ -148,7 +148,7 @@ fn total<T: Real, const N: usize>(lanes: &[T; N]) -> T {
 }
 
 /// Samples between two looks through the modes ([`Body::run`]).
-const LOOKS: u32 = 128;
+const LOOKS: u32 = 256;
 
 /// The body: its modes, driven at the bridge by four strings.
 #[derive(Clone, Debug)]
