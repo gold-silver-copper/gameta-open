@@ -116,6 +116,8 @@
   ; (Three of them, and nobody at either hand.)
   (let thinly '(rewrite grind (left-by wall) (left-by mate)))
   (let one-left (vau (role hot) there '(section ,(if (< meter 1) 8 (pick 4 4 8)) ,role ,(warmth hot) (over way) (guitars (loop axe)))))
+  ; (The tune with nobody but the bass under it.)
+  (let lone-howl '(section 8 quiet ,(warmth 0.4) (over way) (guitars (loop sung)) (bass (loop axe-low))))
   '(page
     ; raw: two bars of riff, hacked at while they run
     (use "black-metal-raw")
@@ -219,25 +221,23 @@
           ,(one-left 'still 0.36)
           ,hammer ,(walking 2) ,@(if (< 0 (count stretched)) '(l (rewrite grind longer)) '(l))
           grind
-          ,blast (rewrite theme (moved-by 2)) ,refit
-          howl
-          (rewrite theme (back-to motif) (moved-by -1)) ,refit ,break-off (rewrite storm (joined-by ,howled) ,(torn-by 'turned-under))
+          ,blast ,break-off ,refit (rewrite storm (joined-by ,howled) ,(torn-by 'turned-under))
           storm
+          (rewrite theme (back-to motif) (moved-by -1)) ,refit
+          ,lone-howl
           ,march)
         ; It storms, is left alone with its riff, and is torn in the middle.
         '(l
           ,thinly
           grind
-          (rewrite theme (moved-by 1)) ,refit ,blast
-          howl
-          (rewrite theme (moved-by 1)) ,refit (rewrite storm (cooler 0.02) ,(torn-by 'halves-traded))
+          ,blast (rewrite storm (cooler 0.02) ,(torn-by 'halves-traded))
           storm
           ,hacking ,(walking 3)
           ,(one-left 'still 0.33)
           ,hammer ,break-off ,(walking 2) (rewrite grind (hotter 0.05) (joined-by (wall (loop axe))) (joined-by (mate (loop axe)))) ,@(if (< 0 (count stretched)) '(l (rewrite grind longer)) '(l))
           grind
-          ,(walking -4)
-          ,(one-left 'quiet 0.4)
+          (rewrite theme (back-to motif) (moved-by 1)) ,refit
+          ,lone-howl
           ,march))
       ; It stops; and all of it is back as it was, the riff too, at half the pace of
       ; the hands; which then break loose under it.
@@ -251,4 +251,4 @@
         '(l (rewrite way homeward) (rewrite riff landed) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
         '(l (rewrite way homeward) (rewrite riff landed) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
         '(l ,@homing (rewrite riff landed) (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
-        '(l (section 8 close ,(warmth 0.27) (over (chords (1 8))) (guitars (leave 4 (far (loop sung))))))))))
+        '(l (section 8 close ,(warmth 0.27) (over ,(brought-home at-first)) (guitars (leave 4 (far (loop sung))))))))))
