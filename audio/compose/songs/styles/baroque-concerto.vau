@@ -30,7 +30,7 @@
     (ct-and-on line-of size which k was
       '(tune ,@(fg-between line-of (* size (- (eval (nth which k) here) 1)) (* size (eval (nth which k) here)) 1 (count line-of) 0)))))
 (op ct-and-on (line-of size which k was piece) here
-  (let piece (if (+ (= k 1) (fg-stands line-of)) piece (ct-nearer piece was)))
+  (let piece (if (+ (= k 1) (fg-stands line-of)) piece (ct-reached (ct-nearer piece was) 1 9)))
   '(all ,@piece ,@(ct-pieces line-of size which (+ k 1) (ct-last piece))))
 (op ct-degree (n) here (if (is (called n) '-) 0 (eval (called n) here)))
 (op ct-last (piece) here (ct-degree (nth piece (count piece))))
@@ -93,8 +93,8 @@
     (ct-flight quoted unit shifts (ct-lowest (fg-key-now quoted here)))))
 (op ct-flight (quoted unit shifts low-edge) here
   (let line-of (fg-plain quoted))
-  (let one (ct-reached (ct-seated '(tune ,@(fg-between line-of 0 4 1 (count line-of) 0)) low-edge) low-edge))
-  (let two (ct-reached (ct-nearer (ct-seated '(tune ,@(fg-between line-of 4 8 1 (count line-of) 0)) low-edge) (ct-last one)) low-edge))
+  (let one (ct-reached (ct-seated '(tune ,@(fg-between line-of 0 4 1 (count line-of) 0)) low-edge) low-edge (+ low-edge 12)))
+  (let two (ct-reached (ct-nearer (ct-seated '(tune ,@(fg-between line-of 4 8 1 (count line-of) 0)) low-edge) (ct-last one)) low-edge (+ low-edge 12)))
   '(seq ,(fg-kept quoted '(tune ,@one ,@two))
     (tune ,@(ct-spun unit shifts 1 (+ (ct-last two) (ct-between-keys quoted here))))))
 ; How many steps higher the same degree is there than at home.
@@ -103,7 +103,7 @@
 (op ct-spun (unit shifts k was) here
   (if (< (count shifts) k) '(none)
     (ct-spun-on unit shifts k
-      (ct-reached (ct-nearer (ct-seated (fg-stepped unit (eval (nth shifts k) here)) (ct-lowest (the key here))) was) (ct-lowest (the key here))))))
+      (ct-reached (ct-nearer (ct-seated (fg-stepped unit (eval (nth shifts k) here)) (ct-lowest (the key here))) was) (ct-lowest (the key here)) (+ 12 (ct-lowest (the key here)))))))
 (op ct-spun-on (unit shifts k piece) here
   '(all ,@piece ,@(ct-spun unit shifts (+ k 1) (ct-last piece))))
 ; The degree that is about middle c in a key: no soloist lacks what is from
@@ -111,9 +111,9 @@
 (op ct-lowest (key-there) here (- 1 (* 7/12 key-there)))
 (op ct-seated (piece low-edge) here
   (if (< (- 0 (furthest piece 1 -1)) low-edge) (fg-stepped piece 7)
-    (if (< (+ low-edge 25/2) (furthest piece 1 1)) (fg-stepped piece -7) piece)))
-(op ct-reached (piece low-edge) here
-  (item-by-item (vau (n k all) there '(,(ct-folded (ct-degree n) low-edge (+ low-edge 25/2)) ,@n)) piece))
+    (if (< (+ low-edge 12) (furthest piece 1 1)) (fg-stepped piece -7) piece)))
+(op ct-reached (piece low-edge high-edge) here
+  (item-by-item (vau (n k all) there '(,(ct-folded (ct-degree n) low-edge high-edge) ,@n)) piece))
 ; ---- The band ----
 ; One player's part of what is woven.
 (op sung-by ('who 'woven-now) here (eval (nth (ct-part (source woven-now here) who 1) 1) here))
