@@ -419,7 +419,7 @@ fn reading(p: &Piece, omit: Option<usize>) -> R<play::Song> {
     read_through(p, omit, None)
 }
 
-fn read_through(p: &Piece, omit: Option<usize>, end: Option<usize>) -> R<play::Song> {
+fn read_through(p: &Piece, omit: Option<usize>, scenes: Option<&[Node]>) -> R<play::Song> {
     let mut ev = Eval::new(Box::new(shelf));
     ev.page = "page".into();
     let words = Here {
@@ -448,7 +448,7 @@ fn read_through(p: &Piece, omit: Option<usize>, end: Option<usize>) -> R<play::S
         }
         words.names.set("keep-one".into(), Value::Prim(keep_one));
         words.names.set("section".into(), Value::Prim(section));
-    } else if end.is_none() {
+    } else if scenes.is_none() {
         words.names.set("tune".into(), Value::Prim(free_tune));
     }
     let here = Here {
@@ -457,9 +457,9 @@ fn read_through(p: &Piece, omit: Option<usize>, end: Option<usize>) -> R<play::S
     };
     for mut n in read("page", &p.page)? {
         if n.head() == Some("song")
-            && let Some(end) = end
+            && let Some(lines) = scenes
         {
-            n.form = Form::List(n.list().unwrap()[..end].to_vec().into());
+            n.form = Form::List(lines.to_vec().into());
         }
         if omit.is_some() {
             mark(&mut n);
@@ -541,6 +541,43 @@ fn left_out(p: &Piece, k: usize, other: &play::Song) -> bool {
     })
 }
 
+fn scene_ends(s: &play::Song) -> Vec<Q> {
+    s.music
+        .events
+        .iter()
+        .filter(|e| matches!(e.what, What::Section { .. }))
+        .map(|e| e.at.plus(e.len).unwrap())
+        .collect()
+}
+
+// A whole scene in three-four can end partway through a chart bar.
+// Finish that bar in silence for the planner. No player's line is extended.
+fn finish_bar(s: &mut play::Song) {
+    let end = s.music.len.0;
+    if end.den() != 1
+        && let Some(last) = s
+            .music
+            .events
+            .iter_mut()
+            .rev()
+            .find(|e| matches!(e.what, What::Section { .. }))
+    {
+        s.music.len.0 = Q::bars(end.floor() + 1);
+        last.len = s.music.len.0.minus(last.at).unwrap();
+    }
+}
+
+fn compare_scenes(mut a: play::Song, mut b: play::Song, count: usize) -> Option<bool> {
+    for s in [&mut a, &mut b] {
+        let end = *scene_ends(s).get(count.checked_sub(1)?)?;
+        if end < s.music.len.0 {
+            s.music = s.music.slice(Q::ZERO, end).ok()?;
+        }
+        finish_bar(s);
+    }
+    Some(play::score(&a).ok()?.0.parts() != play::score(&b).ok()?.0.parts())
+}
+
 // Closing a shortened ritornello with its seventh and eighth bars can
 // fail before we get a score. Stop both readings after the last scene
 // both can play, never before the edit we mean to hear.
@@ -552,20 +589,40 @@ fn through_last_scene(p: &Piece, k: usize) -> Option<bool> {
         if scene.word().is_none() && !matches!(scene.head(), Some("section" | "until")) {
             continue;
         }
-        let Ok(written) = read_through(p, None, Some(end)) else {
+        let Ok(written) = read_through(p, None, Some(&song[..end])) else {
             continue;
         };
         if written.versions.len() <= k || written.music.len.0.to_f64() <= p.versions[k].from {
             break;
         }
-        let Ok(other) = read_through(p, Some(k), Some(end)) else {
-            continue;
-        };
-        if left_out(p, k, &other)
-            && let Ok((a, _)) = play::score(&written)
-            && let Ok((b, _)) = play::score(&other)
+        let count = scene_ends(&written).len();
+        if let Ok(other) = read_through(p, Some(k), Some(&song[..end]))
+            && left_out(p, k, &other)
+            && scene_ends(&other).len() == count
+            && let Some(changed) = compare_scenes(written, other, count)
         {
-            return Some(a.parts() != b.parts());
+            return Some(changed);
+        }
+        // A longer tutti may not fit before the until. Give BOTH readings
+        // headroom, retaining the pass number, then stop at the original
+        // number of whole scenes, not at the original number of bars.
+        if scene.head() == Some("until")
+            && let Some([_, limit, unit, ..]) = scene.list()
+            && unit.word() == Some("bars")
+            && let Form::Num(n, _) = limit.form
+        {
+            let mut lines = song[..end].to_vec();
+            let mut args = scene.list()?.to_vec();
+            let longer = n.plus(Q::bars(8)).ok()?;
+            args[1].form = Form::Num(longer, longer.floor().to_string().into());
+            lines[end - 1].form = Form::List(args.into());
+            let a = read_through(p, None, Some(&lines)).ok()?;
+            let b = read_through(p, Some(k), Some(&lines)).ok()?;
+            if left_out(p, k, &b)
+                && let Some(changed) = compare_scenes(a, b, count)
+            {
+                return Some(changed);
+            }
         }
     }
     None
@@ -581,7 +638,12 @@ fn heard_by_sight(p: &Piece, k: usize) -> bool {
         p.lit.iter().filter(move |l| {
             l.version == version.map(|i| i as u32)
                 && l.to > l.from
-                && (version.is_some() || (l.line, l.col) == (v.line, v.col))
+                && (l.line, l.col)
+                    == if version.is_some() {
+                        (1, 1)
+                    } else {
+                        (v.line, v.col)
+                    }
         })
     };
     let Some(now) = lights(Some(k)).find(|l| l.from >= v.from) else {
@@ -707,6 +769,10 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
             && &**role == "rise"
         {
             *role = "close".into();
+            relabelled = true;
+        }
+        if p.genre == "baroque" && other.music.len.0.den() != 1 {
+            finish_bar(&mut other);
             relabelled = true;
         }
         let Ok((s, _)) = play::score(&other) else {
