@@ -40,7 +40,7 @@ fn moves(m: &Mouth, to: i64) -> Vec<(f64, f64)> {
 
 #[test]
 fn a_mouth_moves_as_its_list_says_inside_one_note() {
-    // One note of four bars, and a beat for each item; 1/2 has its two.
+    // One note of four bars, and a beat for each item.
     let p = wub(
         "(phrase sway (rates 1 2 4 3 1/2 0 - (4 1/2)))",
         "(section 4 full (wub (wobbled sway (low (low (tune (1 16)))))))",
@@ -54,12 +54,10 @@ fn a_mouth_moves_as_its_list_says_inside_one_note() {
         (2.0, 4.0),
         (3.0, 3.0),
         (4.0, 0.5),
-        (8.0, 4.0),
+        (7.0, 4.0),
     ];
-    // (Between the sixth beat and the eighth it does not swing at all.)
-    let swings: Vec<_> = said.iter().filter(|s| !(6.0..8.0).contains(&s.0)).collect();
-    let of_first: Vec<_> = want[..5].iter().collect();
-    assert_eq!(swings[..5], of_first[..], "{said:?}");
+    // (In the sixth beat and the seventh it does not swing at all.)
+    assert_eq!(said, want);
     let at = |line: &crate::pattern::form::Line, beat: f64| -> f32 {
         let t = beat / 4.0;
         let pts = line.points();
@@ -71,23 +69,77 @@ fn a_mouth_moves_as_its_list_says_inside_one_note() {
     for (beat, depth, open) in [
         (0.5, 1.0, 0.0),
         (4.5, 1.0, 0.0),
-        (6.5, 0.0, 1.0),
-        (7.5, 0.0, 0.0),
-        (8.5, 0.5, 0.0),
-        (9.5, 1.0, 0.0),
+        (5.5, 0.0, 1.0),
+        (6.5, 0.0, 0.0),
+        (7.5, 0.5, 0.0),
+        (8.5, 1.0, 0.0),
     ] {
         assert_eq!(at(&m.depth, beat), depth, "deep at beat {beat}");
         assert_eq!(at(&m.open, beat), open, "open at beat {beat}");
     }
     // Each is lit while it moves, where it stands.
     let shown: Vec<(f64, String)> = (p.lit.iter())
-        .filter(|l| l.who.as_deref() == Some("wub") && l.from < 2.25)
+        .filter(|l| l.who.as_deref() == Some("wub") && l.from < 2.0)
         .map(|l| (4.0 * l.from, lit(&p, l)))
         .filter(|l| !l.1.contains("tune") && !l.1.contains("low") && !l.1.contains("wobbled"))
         .filter(|l| l.1 != "(1 16)")
         .collect();
     let items: Vec<&str> = shown.iter().map(|s| s.1.as_str()).collect();
     assert_eq!(items, ["1", "2", "4", "3", "1/2", "0", "-", "(4 1/2)"]);
+}
+
+#[test]
+fn a_swell_goes_on_in_the_next_beat_if_that_is_one_too() {
+    let of = |rates: &str| {
+        let line =
+            format!("(section 1 full (wub (wobbled (rates {rates}) (low (low (tune (1 4)))))))");
+        moves(&mouth(&wub("", &line).unwrap()), 1)
+    };
+    assert_eq!(of("1/2 1/2"), [(0.0, 0.5)]);
+    // Alone it is cut where the next begins, shut.
+    assert_eq!(
+        of("1/2 4 1/2 2"),
+        [(0.0, 0.5), (1.0, 4.0), (2.0, 0.5), (3.0, 2.0)]
+    );
+    assert_eq!(of("2 2"), [(0.0, 2.0), (1.0, 2.0), (2.0, 2.0), (3.0, 2.0)]);
+}
+
+/// Whatever is done to eight of them, they are two bars; and one more goes
+/// round against the bar.
+#[test]
+fn no_edit_of_a_list_moves_the_bar() {
+    let line = "(wub (loop (wobbled sway (low (low (tune (1 16)))))))";
+    for (edit, many) in [
+        ("(traded 3 4)", 8),
+        ("turned-round", 8),
+        ("(piece-at 4 8)", 8),
+        ("(piece-at 2 1/2)", 8),
+        ("(anew turned-round (traded 1 8))", 8),
+        ("(then (without 3) (said-twice 4))", 8),
+        ("(and-a 3)", 9),
+        ("(without 1)", 7),
+    ] {
+        let p = wub(
+            "(phrase sway (rates 1 1 2 4 1 1/2 3 (3 1/2)))",
+            &format!("(section 4 full (rewrite sway {edit}) {line})"),
+        )
+        .unwrap();
+        let now = super::read("t", versions_of(&p, "sway")[0]).unwrap()[0].clone();
+        let items: Vec<String> = (now.list().unwrap()[1..].iter())
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(items.len(), many, "{edit}");
+        let mut shown: Vec<(i64, String)> = (p.lit.iter())
+            .filter(|l| l.version == Some(0))
+            .map(|l| ((4.0 * l.from).round() as i64, lit(&p, l)))
+            .filter(|l| !l.1.starts_with("(rates"))
+            .collect();
+        shown.sort();
+        let want: Vec<(i64, String)> = (0..16)
+            .map(|b| (b, items[b as usize % many].clone()))
+            .collect();
+        assert_eq!(shown, want, "{edit}");
+    }
 }
 
 #[test]

@@ -2024,7 +2024,9 @@ struct Sway {
 }
 
 /// A wobble's mouth as its page writes it, where it does, and elsewhere as its
-/// player moves it. It starts shut at each new one, and at each note struck.
+/// player moves it. It starts shut at each new one, and at each note struck;
+/// but a swing longer than its own time goes on in the next, if that is one of
+/// the same.
 fn swayed(
     w: &crate::pattern::score::Wobble,
     sways: &[Sway],
@@ -2065,7 +2067,11 @@ fn swayed(
         }
     };
     let mut done = Q::ZERO;
+    let mut last: Option<(Q, Q)> = None;
     for s in &sways {
+        let long = s.period > s.end.minus(s.at)?;
+        let goes_on = long && last == Some((s.at, s.period));
+        last = Some((s.end, s.period));
         if s.at > done {
             as_theirs(&mut depth, done, Some(s.at))?;
             go(&mut open, done, 0.0)?;
@@ -2080,7 +2086,9 @@ fn swayed(
             go(line, s.end, v)?;
         }
         if !held {
-            periods.insert(s.at, s.period);
+            if !goes_on {
+                periods.insert(s.at, s.period);
+            }
             for n in w.notes.iter().filter(|n| s.at < n.at && n.at < s.end) {
                 periods.insert(n.at, s.period);
             }

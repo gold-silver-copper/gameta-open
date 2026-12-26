@@ -3172,9 +3172,10 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
 /// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
-/// from where the music begins, round and round. 3 is a triplet; 1/2 one swell
-/// over two beats; 0 stays open, `-` stays shut; `(4 1/2)` is four at half the
-/// depth. Each is lit while it moves.
+/// from where the music begins, round and round. Every item is a beat, so that
+/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
+/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
+/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
 fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [sway, x @ ..] = x else {
         return call.fault("(wobbled (rates 1 2 4) music)");
@@ -3199,7 +3200,7 @@ fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let mut m = ev.in_turn(x, here)?;
     let beat = Q::ratio::<1, 4>();
-    // (Each: how long it lasts, how long one swing of it is, how deep.)
+    // (Each: how long one swing of it is, how deep.)
     let mut each = Vec::new();
     for r in &rates {
         let (rate, depth) = match r.list() {
@@ -3211,7 +3212,7 @@ fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             return r.fault("a mouth opens from 0 to 1");
         }
         if rate.word() == Some("-") {
-            each.push((r, beat, Q::ZERO, 0.0));
+            each.push((r, Q::ZERO, 0.0));
             continue;
         }
         let n = ev.num(rate, &there)?;
@@ -3222,16 +3223,16 @@ fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             true => beat.over(n).map_err(|e| refused(r, e))?,
             false => Q::ZERO,
         };
-        each.push((r, beat.max(period), period, depth as f32));
+        each.push((r, period, depth as f32));
     }
     let mut at = Q::ZERO;
     let mut turn = each.iter().cycle();
     while at < m.len.0 {
-        let Some((node, long, period, depth)) = turn.next() else {
+        let Some((node, period, depth)) = turn.next() else {
             break;
         };
         ev.making(call, 1)?;
-        let end = at.plus(*long).map_err(|e| refused(call, e))?.min(m.len.0);
+        let end = at.plus(beat).map_err(|e| refused(call, e))?.min(m.len.0);
         m.events.push(Event {
             at,
             len: end.minus(at).map_err(|e| refused(call, e))?,
