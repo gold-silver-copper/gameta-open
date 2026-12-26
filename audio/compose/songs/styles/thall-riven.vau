@@ -10,16 +10,16 @@
 (op a-key () here '(key ,(pick 'd 'c 'eb 'b 'c# 'bb) ,(pick 'phrygian 'locrian 'minor 'hijaz)))
 (op a-room () here '(s (hall ,(pick 1.6 2.4 3.4) 1.2) (press ,(pick 4.5 5.0 5.5) ,(pick 0.25 0.15 0.3))))
 ; ---- The riff ----
-; So many sixteenths of a right hand; and the last of a cell, which goes to
-; the song's own fret, `e`, and stops there.
+; So many sixteenths of a right hand, a stroke or two and air; and the last of
+; a cell, which goes to the song's own fret, `e`, and leaves a hole there.
 (op riven-hand (n) here
-  (if (= n 3) (pick '(c (hit 1 3)) '(c (hit 1 1) (hit 1 2)) '(c (hit 1 2) (hit 1 1)) '(c (hit 1 3)))
+  (if (= n 3) (pick '(c (hit 1 3)) '(c (hit 1 1) (hit 1 2)) '(c (hit 1 3)))
   (if (= n 4) (pick '(c (hit 1 4)) '(c (hit 1 3) (hit 1 1)) '(c (hit 1 2) (hit 1 2)) '(c (hit 1 1) (hit 1 1) (hole 2)))
-    (pick '(c (hit 1 3) (hit 1 2)) '(c (hit 1 2) (hit 1 3)) '(c (hit 1 5)) '(c (hit 1 1) (hit 1 1) (hit 1 3))))))
+    (pick '(c (hit 1 3) (hit 1 2)) '(c (hit 1 5)) '(c (hit 1 1) (hit 1 1) (hole 3))))))
 (op riven-end (n e) here
-  (if (= n 3) (pick '(c (hit ,e 3)) '(c (hit ,e 1) (hit 1 2)))
-  (if (= n 4) (pick '(c (hit ,e 2) (hole 2)) '(c (hit 1 2) (hit ,e 2)) '(c (hit ,e 4)))
-    (pick '(c (hit ,e 2) (hit 1 3)) '(c (hit ,e 3) (hole 2)) '(c (hit 1 2) (hit ,e 3))))))
+  (if (= n 3) '(c (hit ,e 1) (hole 2))
+  (if (= n 4) (pick '(c (hit ,e 1) (hole 3)) '(c (hit ,e 2) (hole 2)))
+    (pick '(c (hit ,e 1) (hole 4)) '(c (hit 1 1) (hit ,e 1) (hole 3)) '(c (hit ,e 2) (hole 3))))))
 (op riven-cell (shape k e) here
   (if (= k (count shape)) (riven-end (eval (nth shape k) here) e)
     '(c ,@(riven-hand (eval (nth shape k) here)) ,@(riven-cell shape (+ k 1) e))))
@@ -79,9 +79,9 @@
   (let long (eval (nth (nth way k) 1) here))
   (if (< bars-on long) (eval (called (nth way k)) here) (root-under way (- bars-on long) (+ k 1))))
 (op a-way () here
-  (pick '(chords (1 4 open) (6 2 open) (7 2 open)) '(chords (1 4 open) (4 2 open) (6 2 open))
-        '(chords (1 2 open) (6 2 open) (1 2 open) (4 2 open)) '(chords (1 4 open) (3 2 open) (4 2 open))
-        '(chords (1 2 open) (3 2 open) (6 2 open) (4 2 open))))
+  (pick '(chords (1 4) (6 2) (7 2)) '(chords (1 4) (4 2) (6 2))
+        '(chords (1 2) (6 2) (1 2) (4 2)) '(chords (1 4) (3 2) (4 2))
+        '(chords (1 2) (3 2) (6 2) (4 2))))
 (op themes (sung way enough) here
   (let played-first (a-riff))
   '(phrases
@@ -107,7 +107,7 @@
     (sub 808-bass (level ,(between 6 8)))
     (lead ,(hire 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level ,(between 0 2)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
     (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(between -7 -3)) (room -6))
-    (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -2 2)) (pan ,(pick 0.3 -0.3 0.2)) (room -7))))
+    (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -10 -6)) (pan ,(pick 0.3 -0.3 0.2)) (room -7))))
 ; ---- Scenes ----
 (op riven-plays (kind) here
   (let all-in '(l (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep))))
@@ -116,16 +116,16 @@
   (if (is kind 'sung) '(l ,@all-in (held (loop (low way))) (lead (loop (free line))))
   (if (is kind 'void) '(l (bass (loop drone)) (sub (loop drone)) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (far (free line)))))
   (if (is kind 'thin) '(l (sub (loop drone)) (held (loop way)) (lead (loop (far (free line)))))
-  (if (is kind 'climb) '(l (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop way)) (keys (loop (arp 1/4 way))))
+  (if (is kind 'climb) '(l (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop way)) (keys (loop (arp 1/2 way))))
   (if (is kind 'bare) '(l (guitars (loud -3 (loop wall))) (keys (loop (arp 1/2 way))) (held (loop (low way))))
   (if (is kind 'close) '(l (guitars (loud -3 (loop wall))) (keys (loop (arp 1/2 way))) (held (loop (low way))) (lead (loop (far (free line)))))
-  (if (is kind 'risen) '(l ,@all-in (held (loop (low way))) (keys (loop (arp 1/4 way))) (lead (loop (free line))))
+  (if (is kind 'risen) '(l ,@all-in (held (loop (low way))) (keys (loop (arp 1/2 way))) (lead (loop (free line))))
   (if (is kind 'ruin) '(l ,@all-in (lead (loop (far (free line)))))
     '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))))))))))))))
 ; `becoming`: what is rewritten before it is played, or while it is.
 (op scene (kind role hot bars becoming) here
   '(section ,bars ,role ,hot (over way) ,@becoming ,@(riven-plays kind)))
-(op an-edge () here (pick '(out 2 drums) '(breath 1) '(out 2 guitars)))
+(op an-edge () here (pick '(out 2 guitars keys) '(breath 1) '(out 2 guitars)))
 ; ---- What is done to it in a scene ----
 (op crack () here '(e (rewrite riff rule)))
 (op cracks () here '(e (rewrite riff rule) (at 5 (rewrite riff rule))))
@@ -160,54 +160,57 @@
 (op ruined (hot) here
   '(all ,(scene 'heavy 'full 0.95 4 '(e ,@(on-metal) (rewrite rule ,(the-worst)) (rewrite riff (dragged 4) rule)))
         ,(last-fall hot '(e))))
-; How it comes home: with everyone, and fading; with everyone, and stopped
-; dead; close by first; or the song first and then everyone.
+; How it comes home: with everyone; close by first; or the song first and then
+; everyone. And it fades to one blow.
+(op fades () here (scene (pick 'leaving 'alone) 'close 0.24 4 '(e (at 4 (rewrite riff ended)))))
 (op comes-home () here
-  (pick '(all ,(scene 'risen 'full 0.99 8 (mended)) ,(scene 'leaving 'close 0.24 4 '(e)))
-        '(all ,(scene 'risen 'full 0.99 8 (mended)) ,(scene 'heavy 'close 0.81 4 '(e)))
-        '(all ,(scene 'bare 'quiet 0.43 4 (mended)) ,(scene 'risen 'full 0.99 8 '(e)) ,(scene 'leaving 'close 0.24 4 '(e)))
-        '(all ,(scene 'sung 'full 0.98 4 (mended)) ,(scene 'risen 'full 0.99 8 '(e)))))
+  (pick '(all ,(scene 'risen 'full 0.99 8 (mended)) ,(fades))
+        '(all ,(scene 'bare 'quiet 0.43 4 (mended)) ,(scene 'risen 'full 0.99 8 '(e)) ,(fades))
+        '(all ,(scene 'sung 'full 0.98 4 (mended)) ,(scene 'risen 'full 0.99 8 '(e)) ,(fades))))
 ; ---- Eight ways through ----
 ; Which one it is; and how many strokes a riff has at the least for the rule
 ; to take two at a time there: the oftener it goes by, the more.
 (op riven-way () here (pick 1 2 3 4 5 6 7 8))
-(op enough-for (which) here (eval (nth '(n 24 22 22 22 26 20 26 20) which) here))
-(op sections (bpm which) here
+(op enough-for (which) here (eval (nth '(n 24 26 22 22 26 20 26 20) which) here))
+; (Up to where the open string's fifth is the key's as well.)
+(op neck-up (up mode-is) here
+  (if (* up (+ (is mode-is 'hijaz) (* (= up 4) (is mode-is 'phrygian)))) 3 up))
+(op sections (bpm which mode-is) here
   (let quick (< 106 bpm))
-  (let up (pick 3 0 4 2 0 3))
+  (let up (neck-up (pick 3 0 4 2 0 3) mode-is))
   (let still-long (pick 4 8))
   (eval '(,(nth '(ways way-down way-twice way-tune way-early way-late way-false way-steps way-after) which) ,quick ,up ,still-long) here))
 ; All the way down, and at the bottom of it the breakdown.
 (op way-down (quick up still-long) here
-  '(all ,@(opens) ,(scene 'sung 'full 0.88 (pick 4 8) (crack)) ,(calm still-long) ,(climb-to) ,(up-there up)
+  '(all ,@(opens) ,(scene 'sung 'full 0.88 8 (cracks)) ,(calm still-long) ,(climb-to) ,(up-there up)
         ,@(if quick '(all ,(home-close up) ,(scene 'heavy 'full 0.92 4 (worse-now))) '(all ,(home-hard up)))
         ,@(ruined 0.97) ,@(comes-home)))
 ; It breaks down early, and once more.
 (op way-twice (quick up still-long) here
-  '(all ,@(opens) ,(scene 'sung 'full 0.88 4 (crack)) ,(first-fall) ,(calm still-long)
+  '(all ,@(opens) ,(scene 'sung 'full 0.88 8 (cracks)) ,(first-fall) ,(calm still-long)
         ,(up-there up) ,(home-hard up) ,(climb-to)
         ,(last-fall 0.97 '(e (rewrite rule ,(the-worst)))) ,@(comes-home)))
 ; The tune is there before the riff, which comes from far off and lands.
 (op way-tune (quick up still-long) here
   '(all ,(scene 'void 'open 0.29 4 '(e)) ,(scene 'climb 'rise 0.6 4 '(e ,(an-edge)))
-        ,(scene (pick 'heavy 'sung) 'full 0.86 8 (first-hole)) ,(scene (pick 'sung 'heavy) 'full 0.88 4 (crack))
+        ,(scene (pick 'heavy 'sung) 'full 0.86 8 (first-hole)) ,(scene 'sung 'full 0.88 8 (cracks))
         ,(up-there up) ,(calm still-long) ,(home-hard up)
         ,@(ruined 0.97) ,@(comes-home)))
 ; No rest until it has broken down, in the middle; then the long calm, where
 ; it comes back by itself, and everyone after it.
 (op way-early (quick up still-long) here
-  '(all ,(scene (pick 'heavy 'sung) 'full 0.84 8 (first-hole)) ,(scene (pick 'sung 'heavy) 'full 0.88 8 (cracks)) ,(up-there up) ,(home-hard up)
+  '(all ,(scene (pick 'heavy 'sung) 'full 0.84 8 (first-hole)) ,(scene (pick 'sung 'heavy) 'full 0.88 8 (cracks)) ,(up-there up) ,(home-close up)
         ,@(ruined 0.96) ,(calm still-long) ,(scene (pick 'bare 'alone) 'quiet 0.44 4 (mended))
         ,@(pick '(all) '(all ,(scene 'climb 'rise 0.63 4 '(e ,(an-edge)))))
-        ,@(pick '(all ,(scene 'sung 'full 0.98 8 '(e)) ,(scene 'risen 'full 0.99 4 '(e)))
-                '(all ,(scene 'heavy 'full 0.97 4 '(e)) ,(scene 'risen 'full 0.99 8 '(e)))
-                '(all ,(scene 'risen 'full 0.99 8 '(e)) ,(scene 'leaving 'close 0.24 4 '(e))))))
+        ,@(pick '(all ,(scene 'sung 'full 0.98 8 '(e)) ,(scene 'risen 'full 0.99 4 '(e)) ,(fades))
+                '(all ,(scene 'heavy 'full 0.97 4 '(e)) ,(scene 'risen 'full 0.99 8 '(e)) ,(fades))
+                '(all ,(scene 'risen 'full 0.99 8 '(e)) ,(fades)))))
 ; The breakdown is the last of it: when everyone has gone the riff is there,
 ; alone and far off, as it was.
 (op way-late (quick up still-long) here
   '(all ,@(opens) ,(scene 'sung 'full 0.87 8 (cracks)) ,(calm still-long) ,(up-there up)
         ,(scene 'close 'quiet 0.45 4 (both-home up)) ,(scene 'heavy 'full 0.92 4 (worse-now)) ,(scene (pick 'sung 'heavy) 'full 0.93 8 (cracks))
-        ,@(ruined 0.99) ,(scene 'alone 'close 0.27 (pick 4 8) (mended))))
+        ,@(ruined 0.99) ,(scene 'alone 'close 0.27 8 '(e ,@(mended) (at 8 (rewrite riff ended))))))
 ; Down at once; a calm and a climb as if it were over; and down again.
 (op way-false (quick up still-long) here
   '(all ,@(opens) ,(first-fall) ,(calm still-long) ,(scene 'climb 'rise 0.62 4 '(e ,(an-edge))) ,(up-there up) ,(home-hard up)
@@ -217,7 +220,7 @@
 (op way-steps (quick up still-long) here
   '(all ,@(opens) ,(scene 'bare 'quiet 0.47 4 (crack)) ,(scene 'sung 'full 0.88 8 (cracks)) ,(climb-to) ,(up-there up) ,(home-close up)
         ,@(ruined 0.97) ,(calm still-long) ,(scene 'risen 'full 0.99 8 (mended))
-        ,(pick (scene 'leaving 'close 0.24 4 '(e)) (scene 'heavy 'close 0.81 4 '(e)))))
+        ,(fades)))
 ; The breakdown first, of a riff nobody has heard yet; then the riff.
 (op way-after (quick up still-long) here
   '(all ,(scene 'heavy 'full 0.94 8 '(e ,@(on-metal) (rewrite riff (dragged 4) (hollow ,(pick 5 6 7))) (at 5 (rewrite riff rule rung-out))))
@@ -228,10 +231,9 @@
   (let bpm (a-tempo))
   (let which (riven-way))
   (let way (a-way))
-  ; (Who stops dead does not slow down first: see `slows`.)
-  (let all (sections bpm which))
   (let key-line (a-key))
-  (let sung (agreeing (spelt-out (invent way (pick 'plain 'broad))) way (is (nth key-line 2) 'locrian)))
+  (let all (sections bpm which (nth key-line 2)))
+  (let sung (agreeing (spelt-out (invent way (pick 'plain 'broad))) way 0))
   '(page
     (use "rewriting")
     (use "breaking")
@@ -242,7 +244,7 @@
       ,key-line
       (seed ,(between 1 9999))
       ,@(a-room)
-      (slows ,(if (< (eval (nth (nth all (count all)) 3) here) 0.5) (pick 0 1) 0))
+      (slows ,(pick 0 0 1))
       ,(a-world)
       ,(a-band)
       ,@all)))

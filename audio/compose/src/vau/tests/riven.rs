@@ -80,7 +80,10 @@ fn a_riven_song_breaks_one_riff_and_ends_with_it() {
             "{n}: whole to bar {}",
             became[0].1.from
         );
-        let ((whole, home), last) = became.split_last().unwrap();
+        // (Then one last blow is all that comes after it is home.)
+        let ((ended, blow), rest) = became.split_last().unwrap();
+        assert!(blow.said.contains("ended") && ended[3].0 == [(0, 1)], "{n}");
+        let ((whole, home), last) = rest.split_last().unwrap();
         assert!(home.said.contains("first-riff"), "{n}: never home");
         // (And at the end less than half of it is left.)
         let ruin = strokes(&last.last().unwrap().0);
