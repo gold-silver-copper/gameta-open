@@ -248,7 +248,7 @@
       ; (Where it stops dead, the room rings on.)
       ,@(pick
         '(l ,@homing (rewrite riff landed) (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe))) (bass (leave 4 (loop axe-low)))))
-        '(l (rewrite way homeward) (rewrite riff landed) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
-        '(l (rewrite way homeward) (rewrite riff landed) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
+        '(l (rewrite way homeward) (rewrite riff landed) (section ,(if (< meter 1) 8 4) close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
+        '(l (rewrite way homeward) (rewrite riff landed) (section ,(if (< meter 1) 8 4) close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (out 3 drums guitars wall mate bass)))
         '(l ,@homing (rewrite riff landed) (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
         '(l (section 8 close ,(warmth 0.27) (over ,(brought-home at-first)) (guitars (leave 4 (far (loop sung))))))))))
