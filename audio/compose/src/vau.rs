@@ -408,3 +408,12 @@ mod tests;
 #[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
+pub fn old_rag(n: u64) -> Result<play::Song, String> {
+    let old = |name: &str| match name {
+        "world-raggacore" => Some(include_str!("old_rag.vau").to_string()),
+        "worlds" => Some("(let dialect 'raggacore)".to_string()),
+        _ => shelf(name),
+    };
+    let page = books::written("breakcore", n, old)?;
+    song("page", &page, old).map_err(|e| e.to_string())
+}
