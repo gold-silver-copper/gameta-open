@@ -307,7 +307,13 @@ impl Sound {
             ),
             Lute(p) => row!(p.name, node::Lutes::new(p), Some(node::Lutes::PITCH)),
             Bars(p) => row!(p.name, node::Bars::new(*p), Some(node::Bars::PITCH)),
-            Choir(p) => row!(p.name, node::Choirs::new(*p), Some(node::Choirs::PITCH)),
+            Tines(p) => row!(p.name, node::Tines::new(*p), Some(node::Tines::PITCH)),
+            Bowed(p) => row!(p.name, node::Strings::new(*p), Some(node::Strings::PITCH)),
+            Choir(p) => row!(
+                p.name,
+                node::Choirs::new(*p).seed(seed as u32),
+                Some(node::Choirs::PITCH)
+            ),
             Tone(p) => row!(p.name, node::Band::new(p), Some(node::Band::PITCH)),
             Grand => row!("grand", node::Grand::new(), None),
             Pipes => row!("pipes", node::Pipes::new(), None),

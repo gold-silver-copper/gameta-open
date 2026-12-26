@@ -1479,3 +1479,589 @@ fn worn_keys_sits_darker_than_epiano_at_matched_level() {
     );
     assert!(wk_tp <= -1.0, "worn-keys true peak {wk_tp:.2} dBTP");
 }
+
+#[test]
+fn supersaw_pad_and_lead_hire_and_render_finite_audio() {
+    let names = crate::vau::play::instruments();
+    assert!(names.iter().any(|n| n == "supersaw-pad"));
+    assert!(names.iter().any(|n| n == "supersaw-lead"));
+
+    let render_line = |voice: &str, pat: &str| -> (f64, f64) {
+        let text = format!(
+            "(song t (bpm 110) (key d minor)
+  (players (v {voice} (level 0)))
+  (section 4 full (v {pat})))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let audio = heard(&song, 4);
+        assert!(
+            audio.iter().all(|s| s.is_finite()),
+            "{voice} rendered non-finite sample"
+        );
+        let l = lufs(&audio, 110.0, (0.0, 4.0));
+        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
+        (l, tp)
+    };
+
+    let (pad_lufs, pad_tp) = render_line("supersaw-pad", "(chords (1 4) (6 4) (4 4) (5 4))");
+    let (ref_lufs, _) = render_line("dark-pads", "(chords (1 4) (6 4) (4 4) (5 4))");
+    let (lead_lufs, lead_tp) = render_line("supersaw-lead", "(tune (1 2) (3 2) (5 2) (4 2))");
+
+    assert!(
+        pad_lufs.is_finite() && pad_lufs > -40.0,
+        "supersaw-pad loudness {pad_lufs:.1} LUFS"
+    );
+    assert!(
+        (pad_lufs - ref_lufs).abs() <= 4.5,
+        "supersaw-pad ({pad_lufs:.1}) should sit near dark-pads ({ref_lufs:.1})"
+    );
+    assert!(pad_tp <= -1.0, "supersaw-pad true peak {pad_tp:.2} dBTP");
+    assert!(
+        lead_lufs.is_finite() && lead_lufs > -40.0,
+        "supersaw-lead loudness {lead_lufs:.1} LUFS"
+    );
+    assert!(lead_tp <= -1.0, "supersaw-lead true peak {lead_tp:.2} dBTP");
+}
+
+#[test]
+fn every_listed_instrument_is_hireable_and_speaks() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let names = crate::vau::play::instruments();
+    let next = AtomicUsize::new(0);
+    let failures = std::sync::Mutex::new(Vec::<String>::new());
+    let threads = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(2)
+        .min(8);
+
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(name) = names.get(i) else {
+                        break;
+                    };
+                    let text = match name.as_str() {
+                        "noise" => "(song t (bpm 120) (key d minor) \
+                            (players (v noise (level 0))) \
+                            (section 1 full (v (rise 4))))"
+                            .to_owned(),
+                        "tape-deck" => "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) \
+                            (phrase print (reel 120 0.2 (lead hook))) \
+                            (song t (bpm 120) (key d minor) \
+                            (players (lead cello) (v tape-deck (level 0))) \
+                            (section 4 full (v (loop print))))"
+                            .to_owned(),
+                        _ => format!(
+                            "(song t (bpm 120) (key d minor) \
+                            (players (v {name} (level 0))) \
+                            (section 1 full (v (tune (1 4)))))"
+                        ),
+                    };
+                    let song = match crate::vau::song("t", &text, |_| None) {
+                        Ok(song) => song,
+                        Err(e) => {
+                            failures.lock().unwrap().push(format!("{name}: parse {e:?}"));
+                            continue;
+                        }
+                    };
+                    let scored = match play::score(&song) {
+                        Ok((sc, _)) => sc,
+                        Err(e) if e.0.contains("is a kit") => {
+                            let kit_text = format!(
+                                "(phrase p (grid (kick \"X---\") (snare \"-X--\") (clap \"--X-\") (hats \"---X\"))) \
+                                (song t (bpm 120) (key d minor) \
+                                (players (v {name} (level 0))) \
+                                (section 1 full (v (loop p))))"
+                            );
+                            let kit_song = match crate::vau::song("t", &kit_text, |_| None) {
+                                Ok(s) => s,
+                                Err(e2) => {
+                                    failures
+                                        .lock()
+                                        .unwrap()
+                                        .push(format!("{name}: kit parse {e2:?}"));
+                                    continue;
+                                }
+                            };
+                            match play::score(&kit_song) {
+                                Ok((sc, _)) => sc,
+                                Err(e2) => {
+                                    failures
+                                        .lock()
+                                        .unwrap()
+                                        .push(format!("{name}: kit score {e2:?}"));
+                                    continue;
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            failures.lock().unwrap().push(format!("{name}: score {e:?}"));
+                            continue;
+                        }
+                    };
+                    let mut sc = scored;
+                    transparent(&mut sc);
+                    cut(&mut sc, 1);
+                    let audio = match render(&sc, 0.0) {
+                        Ok(a) => a,
+                        Err(e) => {
+                            failures
+                                .lock()
+                                .unwrap()
+                                .push(format!("{name}: render {e:?}"));
+                            continue;
+                        }
+                    };
+                    if !audio.iter().all(|x| x.is_finite()) {
+                        failures
+                            .lock()
+                            .unwrap()
+                            .push(format!("{name}: non-finite sample"));
+                        continue;
+                    }
+                    let peak = audio.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+                    if peak <= 1e-4 {
+                        failures
+                            .lock()
+                            .unwrap()
+                            .push(format!("{name}: silent (peak {peak:.2e})"));
+                    }
+                }
+            });
+        }
+    });
+
+    let bad = failures.into_inner().unwrap();
+    assert!(
+        bad.is_empty(),
+        "unhireable/silent/non-finite instruments:\n{}",
+        bad.join("\n")
+    );
+}
+
+#[test]
+fn bowed_low_holds_low_chords_dark_and_matched_to_dark_pads() {
+    assert!(
+        crate::vau::play::instruments()
+            .iter()
+            .any(|n| n == "bowed-low")
+    );
+
+    let measure = |voice: &str| -> (f64, f64, f64, f64, f64) {
+        let text = format!(
+            "(song t (bpm 110) (key d minor)
+  (players (v {voice} (level 0)))
+  (section 4 full (v (low (chords (1 4) (6 4) (4 4) (5 4))))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let audio = heard(&song, 4);
+        assert!(
+            audio.iter().all(|s| s.is_finite()),
+            "{voice} rendered non-finite sample"
+        );
+        let l = lufs(&audio, 110.0, (0.0, 4.0));
+        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
+        let sm = low_side(&audio, 110.0, &[(0.0, 4.0)]);
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 4096usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut tot, mut low200, mut hi3k) = (0.0, 0.0, 0.0);
+        dsp::measure::spectra(&mono, n, 2048, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let hz = k as f64 * bin_hz;
+                let pf = f64::from(p);
+                tot += pf;
+                if hz < 200.0 {
+                    low200 += pf;
+                }
+                if hz >= 3000.0 {
+                    hi3k += pf;
+                }
+            }
+        });
+        (
+            l,
+            tp,
+            sm,
+            100.0 * low200 / tot.max(1e-20),
+            100.0 * hi3k / tot.max(1e-20),
+        )
+    };
+
+    let (pad_lufs, _, _, _, _) = measure("dark-pads");
+    let (bow_lufs, bow_tp, bow_sm, bow_low, bow_hi3k) = measure("bowed-low");
+
+    assert!(
+        bow_low > 40.0,
+        "bowed-low <200 Hz share ({bow_low:.1}%) should carry deep low-register weight"
+    );
+    assert!(
+        bow_hi3k < 0.5,
+        "bowed-low >=3 kHz share ({bow_hi3k:.2}%) should stay free of rosin harshness"
+    );
+    assert!(
+        (bow_lufs - pad_lufs).abs() <= 2.5,
+        "bowed-low loudness ({bow_lufs:.1}) should match dark-pads ({pad_lufs:.1})"
+    );
+    assert!(bow_tp <= -1.0, "bowed-low true peak {bow_tp:.2} dBTP");
+    assert!(bow_sm <= -20.0, "bowed-low S/M120 {bow_sm:.1} dB");
+}
+
+#[test]
+fn dark_bell_tolls_darker_than_bell_at_matched_level() {
+    assert!(
+        crate::vau::play::instruments()
+            .iter()
+            .any(|n| n == "dark-bell")
+    );
+
+    let measure = |voice: &str| -> (f64, f64, f64, f64, f64) {
+        let text = format!(
+            "(song t (bpm 110) (key d minor)
+  (players (v {voice} (level 0)))
+  (section 4 full (v (tune (1 4) (6 4) (5 4) (1 4)))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let audio = heard(&song, 4);
+        assert!(
+            audio.iter().all(|s| s.is_finite()),
+            "{voice} rendered non-finite sample"
+        );
+        let l = lufs(&audio, 110.0, (0.0, 4.0));
+        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 4096usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut tot, mut low200, mut hi1k, mut mf, mut ms) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        dsp::measure::spectra(&mono, n, 2048, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let hz = k as f64 * bin_hz;
+                let pf = f64::from(p);
+                tot += pf;
+                if hz < 200.0 {
+                    low200 += pf;
+                }
+                if hz >= 1000.0 {
+                    hi1k += pf;
+                }
+                let mag = pf.sqrt();
+                mf += hz * mag;
+                ms += mag;
+            }
+        });
+        (
+            l,
+            tp,
+            mf / ms.max(1e-20),
+            100.0 * low200 / tot.max(1e-20),
+            100.0 * hi1k / tot.max(1e-20),
+        )
+    };
+
+    let (bell_lufs, _, bell_cent, bell_low, _) = measure("bell");
+    let (dark_lufs, dark_tp, dark_cent, dark_low, dark_hi1k) = measure("dark-bell");
+
+    assert!(
+        dark_cent + 150.0 < bell_cent,
+        "dark-bell centroid ({dark_cent:.0} Hz) should sit well below bell ({bell_cent:.0} Hz)"
+    );
+    assert!(
+        dark_low > bell_low + 5.0,
+        "dark-bell <200 Hz share ({dark_low:.1}%) should carry deeper hum than bell ({bell_low:.1}%)"
+    );
+    assert!(
+        dark_hi1k < 0.5,
+        "dark-bell >=1 kHz share ({dark_hi1k:.2}%) should stay free of upper clang"
+    );
+    assert!(
+        (dark_lufs - bell_lufs).abs() <= 2.5,
+        "dark-bell loudness ({dark_lufs:.1}) should match bell ({bell_lufs:.1})"
+    );
+    assert!(dark_tp <= -1.0, "dark-bell true peak {dark_tp:.2} dBTP");
+}
+
+#[test]
+fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
+    let mono = |audio: &[f32]| -> Vec<f32> {
+        audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect()
+    };
+
+    // 1. Live (mics ...) actually shapes live acoustic kits and keeps sub mono.
+    let kit_mics = |mics: &str| {
+        let text = format!(
+            "(phrase p (grid (kick \"X-----x---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players (d kit (level 0) {mics}))
+  (section 2 full (d (loop p))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        heard(&song, 2)
+    };
+    let dry = kit_mics("(mics -20 0.25 6000 0.1)");
+    let wet = kit_mics("(mics -6 1.4 15000 0.8)");
+    let max_diff = dry
+        .iter()
+        .zip(&wet)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        max_diff > 1e-3,
+        "live (mics ...) should shape live kits (max diff {max_diff:.6})"
+    );
+    let sm_wet = low_side(&wet, 120.0, &[(0.0, 2.0)]);
+    assert!(sm_wet <= -20.0, "live mics sub S/M120 {sm_wet:.1} dB");
+
+    // 2. Early strokes happen, timing SD is natural, and machines stay exact.
+    let beat_onsets = |kit: &str, world: &str| -> Vec<f64> {
+        let text = format!(
+            "(phrase p (grid (hats \"x-x-x-x-x-x-x-x-\")))
+(song t (bpm 120) (key d minor) (seed 42) {world}
+  (players (d {kit} (level 0)))
+  (section 2 full (d (loop p))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let m = mono(&heard(&song, 2));
+        let step_f = (0.25 * RATE_F) as usize; // 8th notes @ 120 BPM = 250 ms
+        let mut offs = Vec::new();
+        for h in 1..16 {
+            let ideal = h * step_f;
+            let pre = (0.040 * RATE_F) as usize;
+            let post = (0.060 * RATE_F) as usize;
+            let s0 = ideal.saturating_sub(pre);
+            let s1 = (ideal + post).min(m.len());
+            let pk = m[s0..s1].iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+            if let Some(rel) = m[s0..s1].iter().position(|x| x.abs() >= pk * 0.05) {
+                let dt = ((s0 + rel) as f64 - ideal as f64) * 1000.0 / f64::from(RATE_F);
+                offs.push(dt);
+            }
+        }
+        offs
+    };
+    let live_def = beat_onsets("kit", "");
+    assert!(
+        live_def.iter().any(|&dt| dt < -0.5),
+        "live acoustic drummer should allow early strokes (<0 ms): {live_def:?}"
+    );
+    let live_mid = beat_onsets("kit", "(world (loose 0.35) (varied 0.65))");
+    let mean_m = live_mid.iter().sum::<f64>() / live_mid.len() as f64;
+    let sd_m =
+        (live_mid.iter().map(|x| (x - mean_m).powi(2)).sum::<f64>() / live_mid.len() as f64).sqrt();
+    assert!(
+        (3.5..=10.0).contains(&sd_m),
+        "live kit middling loose timing SD ({sd_m:.2} ms) out of natural range"
+    );
+    for machine in ["tr808", "tr909", "dull-hat"] {
+        let mach_def = beat_onsets(machine, "");
+        let mach_max = mach_def.iter().map(|x| x.abs()).fold(0.0f64, f64::max);
+        assert!(
+            mach_max < 1.0,
+            "{machine} machine should stay locked to grid (max {mach_max:.2} ms)"
+        );
+    }
+
+    // 3. Flams stay whole (~15–35 ms separation, two distinct attacks) mid-bar,
+    //    at song start (step 0), and immediately after a 16-step silent gap.
+    let kit_strokes = |sc: &Score, name: &str| -> Vec<(f64, synth::instruments::node::Drum, f32)> {
+        let (_, crate::pattern::score::Part::Voiced { voice, .. }) = sc
+            .parts()
+            .iter()
+            .find(|(n, _)| *n == name)
+            .expect("drum part")
+        else {
+            panic!("expected voiced kit for {name}");
+        };
+        let kv = voice
+            .any()
+            .downcast_ref::<crate::pattern::score::Voiced<synth::instruments::node::Kit>>()
+            .expect("Voiced<Kit>");
+        let mut out: Vec<_> = kv
+            .notes
+            .iter()
+            .map(|n| (n.at.to_f64(), n.v.hit.drum, n.v.vel.get()))
+            .collect();
+        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out
+    };
+    let snare_pair = |strokes: &[(f64, synth::instruments::node::Drum, f32)],
+                      min_bar: f64,
+                      max_bar: f64|
+     -> ((f64, f32), (f64, f32)) {
+        let hits: Vec<(f64, f32)> = strokes
+            .iter()
+            .filter(|&&(at, d, _)| {
+                matches!(
+                    d,
+                    synth::instruments::node::Drum::Snare | synth::instruments::node::Drum::Ghost
+                ) && at >= min_bar
+                    && at <= max_bar
+            })
+            .map(|&(at, _, v)| (at, v))
+            .collect();
+        assert_eq!(
+            hits.len(),
+            2,
+            "expected grace + main flam pair in {min_bar}..={max_bar}, got {hits:?}"
+        );
+        (hits[0], hits[1])
+    };
+    let ms_per_bar = 2000.0; // 120 BPM
+
+    // 3a. Mid-bar flam on beat 2: two compiled strokes AND two attacks in audio.
+    let flam_text = "(phrase p (grid (snare \"----X-----------\") (ghost \"----o-----------\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players (d kit (level 0)))
+  (section 1 full (d p)))";
+    let flam_song = crate::vau::song("t", flam_text, |_| None).unwrap();
+    let flam_sc = play::score(&flam_song).unwrap().0;
+    let ((g_at, g_v), (m_at, m_v)) = snare_pair(&kit_strokes(&flam_sc, "d"), 0.15, 0.35);
+    let sep_ms = (m_at - g_at) * ms_per_bar;
+    assert!(
+        (10.0..=45.0).contains(&sep_ms) && g_v < m_v,
+        "mid-bar flam must keep two separated strokes (grace {g_at:.4} v={g_v:.2}, main {m_at:.4} v={m_v:.2}, sep={sep_ms:.1} ms)"
+    );
+    let flam_m = mono(&heard(&flam_song, 1));
+    let beat2 = (0.5 * RATE_F) as usize;
+    let s0 = beat2 - (0.045 * RATE_F) as usize;
+    let s1 = beat2 + (0.045 * RATE_F) as usize;
+    let win = &flam_m[s0..s1];
+    let pk = win.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+    let first = win.iter().position(|x| x.abs() >= pk * 0.04).unwrap();
+    let grace_ms = ((s0 + first) as f64 - beat2 as f64) * 1000.0 / f64::from(RATE_F);
+    assert!(
+        grace_ms < -10.0,
+        "flam grace note should land well ahead of beat 2 (got {grace_ms:+.1} ms)"
+    );
+    // Second louder attack must arrive >= 10 ms after the grace onset.
+    let after_grace = (first + (0.010 * RATE_F) as usize).min(win.len());
+    let grace_pk = win[first..after_grace]
+        .iter()
+        .map(|x| x.abs())
+        .fold(0.0f32, f32::max);
+    let main_pk = win[after_grace..]
+        .iter()
+        .map(|x| x.abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        main_pk > grace_pk * 1.4,
+        "flam main attack missing or collapsed into grace (grace_pk={grace_pk:.4}, main_pk={main_pk:.4})"
+    );
+
+    // 3b. Flam at step 0 (song start): pair shifts together, zero collapse.
+    let start_flam = "(phrase p (grid (snare \"X---------------\") (ghost \"o---------------\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players (d kit (level 0)))
+  (section 1 full (d p)))";
+    let start_sc = play::score(&crate::vau::song("t", start_flam, |_| None).unwrap())
+        .unwrap()
+        .0;
+    let ((sg_at, sg_v), (sm_at, sm_v)) = snare_pair(&kit_strokes(&start_sc, "d"), 0.0, 0.1);
+    let start_sep_ms = (sm_at - sg_at) * ms_per_bar;
+    assert!(
+        sg_at >= 0.0 && (10.0..=45.0).contains(&start_sep_ms) && sg_v < sm_v,
+        "step-0 flam collapsed (grace={sg_at:.5}, main={sm_at:.5}, sep={start_sep_ms:.1} ms)"
+    );
+
+    // 3c. Flam after a 16-step silent gap: stays out of the silent bar and keeps spacing.
+    let gap_flam = "(phrase lead_hit (grid (kick \"X---------------\")))
+(phrase flam (grid (snare \"X---------------\") (ghost \"o---------------\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players (d kit (level 0)))
+  (section 2 full (d lead_hit flam)))";
+    let gap_sc = play::score(&crate::vau::song("t", gap_flam, |_| None).unwrap())
+        .unwrap()
+        .0;
+    let ((gg_at, gg_v), (gm_at, gm_v)) = snare_pair(&kit_strokes(&gap_sc, "d"), 0.9, 1.1);
+    let gap_sep_ms = (gm_at - gg_at) * ms_per_bar;
+    assert!(
+        gg_at >= 1.0 - 1e-6 && (10.0..=45.0).contains(&gap_sep_ms) && gg_v < gm_v,
+        "post-gap flam collapsed or bled into rest (grace={gg_at:.5}, main={gm_at:.5}, sep={gap_sep_ms:.1} ms)"
+    );
+
+    // 4. Whole-band slam locks drummer within 3 ms of the beat, verified on the
+    //    drum part alone (with a drum stroke < 16 steps earlier so post_gap
+    //    cannot mask the lock, and without keys/bass hiding a late kick).
+    let slam_text = "(phrase lead_in (grid (hats \"----x-------x---\")))
+(phrase slam (grid (kick \"X---------------\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players
+    (d kit (level 0))
+    (b 808-bass (level -4))
+    (g clean-keys (level -4))
+    (p dark-pads (level -4)))
+  (section 2 full (d lead_in slam) (b (rest 4) (tune (1 4 hard))) (g (rest 4) (tune (1 4 hard))) (p (rest 4) (tune (1 4 hard)))))";
+    let slam_song = crate::vau::song("t", slam_text, |_| None).unwrap();
+    let slam_sc = play::score(&slam_song).unwrap().0;
+    let kick_at = kit_strokes(&slam_sc, "d")
+        .into_iter()
+        .find(|&(at, d, _)| d == synth::instruments::node::Drum::Kick && (at - 1.0).abs() < 0.1)
+        .expect("compiled band-slam kick at bar 1")
+        .0;
+    let compiled_err_ms = (kick_at - 1.0).abs() * ms_per_bar;
+    assert!(
+        compiled_err_ms <= 3.0,
+        "compiled drum kick on mid-groove band slam must lock within 3 ms (got {compiled_err_ms:.2} ms)"
+    );
+    // Also render the compiled drum part solo (no keys/bass/pads) and check audio onset.
+    let mut solo_drums = Score::new(slam_sc.chart.clone());
+    let (_, d_part) = slam_sc
+        .parts()
+        .iter()
+        .find(|(n, _)| *n == "d")
+        .expect("drum part");
+    solo_drums
+        .push::<crate::pattern::score::Part>("d", d_part.clone())
+        .unwrap();
+    transparent(&mut solo_drums);
+    let slam_audio = render(&solo_drums, 0.0).unwrap();
+    let sm_m = mono(&slam_audio);
+    let bar1 = (2.0 * RATE_F) as usize;
+    let pre = (0.030 * RATE_F) as usize;
+    let post = (0.030 * RATE_F) as usize;
+    let sw = &sm_m[bar1 - pre..bar1 + post];
+    let spk = sw.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+    let on = sw.iter().position(|x| x.abs() >= spk * 0.05).unwrap();
+    let err_ms = ((bar1 - pre + on) as f64 - bar1 as f64).abs() * 1000.0 / f64::from(RATE_F);
+    assert!(
+        err_ms <= 3.0,
+        "solo drum audio on band slam should be within 3 ms (got {err_ms:.2} ms)"
+    );
+
+    // 5. Roll sub-strokes under varied world get distinct tuning/level draws.
+    let roll_text = "(phrase p (grid (snare \"4---------------\")))
+(song t (bpm 120) (key d minor) (seed 42) (world (varied 0.7))
+  (players (d kit (level 0)))
+  (section 1 full (d p)))";
+    let roll_song = crate::vau::song("t", roll_text, |_| None).unwrap();
+    let tunes: Vec<f32> = roll_song
+        .music
+        .events
+        .iter()
+        .filter_map(|e| match e.what {
+            crate::vau::music::What::Hit { tune, .. } => Some(tune),
+            _ => None,
+        })
+        .collect();
+    assert!(tunes.len() >= 4, "expected 4 roll sub-strokes");
+    assert!(
+        tunes.windows(2).any(|w| (w[0] - w[1]).abs() > 1e-3),
+        "roll sub-strokes should have distinct per-stroke draws: {tunes:?}"
+    );
+}

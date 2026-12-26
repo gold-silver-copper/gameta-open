@@ -52,30 +52,3 @@
 (op ds-leading (who other tonic least most) here
   (let up (ds-octave who tonic least most))
   (if (+ (< up 0) (= up 9)) other who))
-; ---- How four bars are put together ----
-; From an `idea`, a `reply` that has the top of the tune, a `setting-out` that
-; ends at home, and a way home; `from-note` is where a chant lies, and `top`
-; what its opening goes up to.
-;   1: the idea, its reply, the idea, home. 2: the idea twice, and the reply. 3:
-; it ends as it set out. 4: the reply first, as a question, and the idea twice
-; under it. 5: a chant on one note, that opens. 6: one long line: up a fifth, by
-; steps or at a leap, a fall, and the same from a step lower. 7: three notes and
-; a silence, twice.
-(op ds-tune (built idea reply setting-out way-home from-note top) here
-  (let leaps (pick 0 1))
-  (if (= built 1) '(seq ,idea ,reply ,idea ,way-home)
-  (if (= built 2) '(seq ,idea ,idea ,reply ,way-home)
-  (if (= built 3) '(seq ,setting-out ,reply ,idea ,setting-out)
-  (if (= built 4) '(seq ,reply ,idea ,idea ,way-home)
-  (if (= built 5) '(seq ,(ds-chant from-note from-note) ,(ds-chant from-note (+ from-note 2)) ,reply ,way-home)
-  (if (= built 6) (ds-long-line (if (< from-note 1) 1 from-note) leaps way-home)
-    (ds-broken (+ from-note 2) top way-home))))))))
-(op ds-chant (on-note then-on) here '(tune (,on-note 1/2) (,on-note 1/2) (,on-note 1/2) (,on-note 1/2) (,then-on 2)))
-(op ds-long-line (from-note leaps way-home) here
-  '(seq ,(ds-rising from-note leaps) (tune (,(+ from-note 3) 2) (,(+ from-note 1) 2)) ,(ds-rising (- from-note 1) leaps) ,way-home))
-(op ds-rising (low-one leaps) here
-  (if leaps '(tune (,low-one 3/2) (,(+ low-one 4) 1/2) (,(+ low-one 3) 1/2) (,(+ low-one 2) 3/2))
-    '(tune (,low-one 1) (,(+ low-one 1) 1/2) (,(+ low-one 2) 1/2) (,(+ low-one 4) 2))))
-(op ds-broken (high-one top way-home) here
-  (let three '(tune (,high-one 1/2) (,(- high-one 1) 1/2) (,(- high-one 2) 1) (- 2)))
-  '(seq ,three ,three (tune (,high-one 1/2) (,(+ high-one 1) 1/2) (,top 3)) ,way-home))

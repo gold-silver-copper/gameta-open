@@ -50,16 +50,21 @@ jobs:
           INPUT_SHARDS: ${{ inputs.shards }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          import json, os, subprocess
+          import json, os, subprocess, sys
 
           ALL_SHARDS = [
               "engine",
               "audio",
-              "audio-pattern",
+              "audio-pattern-1",
+              "audio-pattern-2",
               "audio-vau-1",
               "audio-vau-2",
               "audio-vau-3",
               "audio-vau-4",
+              "audio-vau-5",
+              "audio-vau-6",
+              "audio-vau-7",
+              "audio-vau-8",
               "physics-shapes-world",
               "gunfight-sim",
               "gunfight-app",
@@ -69,6 +74,7 @@ jobs:
               "games-b",
               "demos-skywatch",
               "apps",
+              "apps-vau",
               "universe-1",
               "universe-2",
               "universe-3",
@@ -89,7 +95,11 @@ jobs:
               elif raw == "none" or not raw:
                   shards = []
               else:
-                  shards = [s.strip() for s in raw.split(",") if s.strip() in ALL_SHARDS]
+                  asked = [s.strip() for s in raw.split(",") if s.strip()]
+                  unknown = [s for s in asked if s not in ALL_SHARDS]
+                  if unknown or not asked:
+                      sys.exit(f"::error::no such shard: {unknown or raw!r}; there are {', '.join(ALL_SHARDS)}")
+                  shards = asked
           elif event == "pull_request":
               repo = os.environ["REPO"]
               pr = os.environ["PR_NUMBER"]
@@ -106,6 +116,9 @@ jobs:
               picked = set()
               saw_lock = False
               for f in files:
+                  # The radio plays what audio/ writes and sounds.
+                  if f.startswith(("audio/", "apps/vau/", "apps/radio/")):
+                      picked.add("apps-vau")
                   if f == "Cargo.toml":
                       picked.update(["engine", "physics-shapes-world", "gunfight-sim", "gunfight-app"])
                   elif f == "Cargo.lock":
@@ -115,7 +128,7 @@ jobs:
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/compose/"):
-                      picked.update(["audio-pattern", "audio-vau-1", "audio-vau-2", "audio-vau-3", "audio-vau-4"])
+                      picked.update(s for s in ALL_SHARDS if s.startswith(("audio-pattern-", "audio-vau-")))
                   elif f.startswith("audio/"):
                       picked.add("audio")
                   elif f.startswith(("physics/", "shapes/", "world/")):
@@ -134,7 +147,7 @@ jobs:
                       picked.add("demos-skywatch")
                   elif f.startswith("apps/universe/"):
                       picked.update(["universe-1", "universe-2", "universe-3", "universe-4", "universe-5", "universe-6"])
-                  elif f.startswith("apps/"):
+                  elif f.startswith("apps/") and not f.startswith("apps/vau/"):
                       picked.add("apps")
                   elif f.startswith("film/"):
                       picked.add("film")
@@ -255,13 +268,15 @@ jobs:
               cargo nextest run --profile ci \
                 -p dsp -p synth
               ;;
-            audio-pattern)
-              cargo nextest run --profile ci -p compose -E 'not test(/^vau::/)'
+            audio-pattern-[12])
+              part="${{ matrix.shard }}"
+              cargo nextest run --profile ci -p compose -E 'not test(/^vau::/)' \
+                --partition "count:${part#audio-pattern-}/2"
               ;;
-            audio-vau-1|audio-vau-2|audio-vau-3|audio-vau-4)
+            audio-vau-[1-8])
               part="${{ matrix.shard }}"
               cargo nextest run --profile ci -p compose -E 'test(/^vau::/)' \
-                --partition "count:${part#audio-vau-}/4"
+                --partition "count:${part#audio-vau-}/8"
               ;;
             physics-shapes-world)
               cargo nextest run --profile ci \
@@ -299,6 +314,9 @@ jobs:
             apps)
               cargo nextest run --profile ci \
                 -p breakcore-a -p desk -p night-radio -p substrate-lab -p wardrobe
+              ;;
+            apps-vau)
+              cargo nextest run --profile ci -p vau -p radio
               ;;
             universe-1|universe-2|universe-3|universe-4|universe-5|universe-6)
               part="${{ matrix.shard }}"
