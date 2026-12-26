@@ -575,6 +575,16 @@ fn main() -> std::process::ExitCode {
                 Ok(())
             })
         }),
+        "look" => specs.iter().try_for_each(|s| {
+            asked(s)?.iter().try_for_each(|a| {
+                let (page, song) = song(a)?;
+                println!("==== {}/{} {}\n{page}\n---- seams", a.genre, a.style, a.n);
+                for x in seams(&song, true)? {
+                    println!("{}", x.text);
+                }
+                Ok(())
+            })
+        }),
         "same" => specs.iter().try_for_each(|s| {
             asked(s)?.iter().try_for_each(|a| {
                 let (_, s) = song(a)?;
