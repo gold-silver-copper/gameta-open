@@ -25,8 +25,8 @@
 //! resonance against the mouth's) and gives the sound its nasal colour.
 //!
 //! The folds let the breath through in a pulse a period: they open,
-//! shut faster than they opened, and stay shut for the rest of it. How
-//! much of the period they are open and how sharply they shut go with
+//! shut in an eighth of the time, and stay shut for the rest of it. How
+//! much of the period they are open and how sharp its corners are go with
 //! the effort (the pressure under them): sung softly they are open two
 //! thirds of the period and close gently, and breath hisses through
 //! while they are open (breathy, dull); sung hard they are open under
@@ -133,7 +133,7 @@ const DRIFTS: (f32, f32) = (0.12, 0.3);
 const COLLAR: f32 = 0.13;
 /// What the pockets either side of the collar (the piriform sinuses) take
 /// out where they ring themselves: dB, and how sharply.
-const POCKETS: (f32, f32) = (-14.0, 1.8);
+const POCKETS: (f32, f32) = (-14.0, 2.6);
 const WANDERS: (f32, f32) = (0.17, 0.33);
 
 /// A vowel: the tract's widths for it.
@@ -154,7 +154,7 @@ impl Vowel {
     fn areas(self) -> ([f32; 10], f32) {
         match self {
             Vowel::Aah => (
-                [1.2, 0.83, 0.58, 0.59, 1.2, 3.42, 6.21, 7.0, 5.15, 2.83],
+                [1.56, 0.95, 0.58, 0.59, 1.2, 3.42, 6.21, 7.0, 5.15, 2.83],
                 0.35,
             ),
             Vowel::Ooh => (
@@ -462,7 +462,8 @@ impl Person {
             long,
             throat: 1.0 + 0.1 * near(2),
             bends,
-            collar: between(3, 0.75, 1.3),
+            // (A shorter tract's collar is wider for it: women ring less.)
+            collar: between(3, 0.75, 1.3) * (0.19 / long).max(1.0).powi(2),
             pockets: 4500.0 * 0.19 / long * (1.0 + 0.08 * near(4)),
             velum: between(41, 0.7, 1.3),
             off: 24.0 * near(5),
@@ -872,7 +873,7 @@ impl Singer {
         // harder.
         let e = self.press.clamp(0.0, 1.0);
         let open = 0.72 - 0.32 * e;
-        let shuts = open * (0.3 - 0.2 * e);
+        let shuts = open * (0.14 - 0.02 * e);
         let opens = open - shuts;
         let p = self.phase;
         let flow = if p < opens {
@@ -901,7 +902,7 @@ impl Singer {
             self.back.first().copied().unwrap_or(0.0),
             self.out.get(n - 1).copied().unwrap_or(0.0),
         );
-        let at_folds = 0.85 - 0.25 * through_folds;
+        let at_folds = 0.88 - 0.25 * through_folds;
         // The lips: long waves turn back upside down, the rest is let
         // out.
         self.lips += self.lip * (last - self.lips);
