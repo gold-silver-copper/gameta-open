@@ -2,7 +2,6 @@
 //! done".
 
 use super::*;
-use crate::measure::spectra;
 use crate::*;
 
 fn share_above(x: &[f32], freq: f32) -> f32 {
@@ -16,18 +15,6 @@ fn on_pitch(x: &[f32], rate: f32, freq: f32) -> f32 {
         .map(|k| tone(x, rate, freq * (k as f32 + 0.5)))
         .sum();
     on / off
-}
-
-/// The middle of the power of the 2048 samples of `x` from `from` (Hz).
-fn spectral_centroid(x: &[f32], rate: f32, from: usize) -> f32 {
-    let (mut all, mut at) = (0.0f64, 0.0f64);
-    spectra(&x[from..from + 2048], 2048, 2048, |bins| {
-        for (k, p) in bins.iter().enumerate() {
-            all += f64::from(*p);
-            at += f64::from(*p) * k as f64 * f64::from(rate) / 2048.0;
-        }
-    });
-    (at / all.max(1e-30)) as f32
 }
 
 /// The side against the middle (dB) of what is above `above` Hz, or under

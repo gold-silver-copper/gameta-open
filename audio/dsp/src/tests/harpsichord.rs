@@ -135,7 +135,7 @@ fn a_damper_stops_the_strings_and_the_jack_is_heard() {
         knock: 0.0,
         ..Stand::PLAIN
     });
-    let mut fall = |it: &mut Harpsichord| {
+    let fall = |it: &mut Harpsichord| {
         it.play(88.0, 0.8, false, Some(1), Pluck::PLAIN);
         let _ = take((3.0 * RATE) as usize, || it.run());
         it.let_go(1);

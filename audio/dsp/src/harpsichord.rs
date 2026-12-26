@@ -112,14 +112,14 @@ const WOOD: [(f32, f32, f32); 28] = [
 /// knocks it, a key's own noise, and a jack falling back.
 const BODY: f32 = 0.012;
 const KNOCK: f32 = 0.02;
-const ACTION: (f32, f32) = (0.10, 0.004);
-const FALLS: (f32, f32) = (0.16, 0.006);
+const ACTION: (f32, f32) = (0.016, 0.004);
+const FALLS: (f32, f32) = (0.03, 0.006);
 /// Seconds a quill bends the string before it slips, and seconds the slip
 /// takes (a hard quill's).
 const LOADS: f32 = 0.004;
 const SLIPS: f32 = 0.000_05;
 /// How much the quill scrapes.
-const SCRAPE: f32 = 0.03;
+const SCRAPE: f32 = 0.05;
 /// Under what pitch the board hardly moves the air (Hz), and where its top
 /// falls away.
 const AIR: (f32, f32) = (55.0, 9_000.0);
@@ -131,6 +131,10 @@ const SHORT: f32 = 0.05;
 /// Under this a key is over.
 const STILL: f32 = 1e-4;
 const GAIN: f32 = 0.3;
+/// How little a wire loses its top, and how much more a thin board gives of
+/// what lies over 2 kHz (fitted to the first 40 ms measured).
+const BRIGHT: f32 = 0.97;
+const CRISP: f32 = 1.4;
 
 /// Which registers sound, each from 0 (in) to 1 (drawn), and the buff stop.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -240,7 +244,7 @@ impl Wire {
         // (No two choirs are one: a cent or so apart.)
         let freq = hz(pitch + 0.012 * own(1));
         let open = along(&RINGS, pitch) as f32 * (1.0 + 0.15 * own(2));
-        let mut string = KsString::new(rate, freq * 0.45, freq, open, 0.94, seed ^ choir as u32);
+        let mut string = KsString::new(rate, freq * 0.45, freq, open, BRIGHT, seed ^ choir as u32);
         string.stiffen(along(&STIFF, pitch) as f32);
         let pass = |t60: f64| 0.001f64.powf(1.0 / (t60 * f64::from(freq)));
         let takes = pass(along(&RINGS, pitch)) - pass(along(&PROMPT, pitch));
@@ -323,6 +327,7 @@ pub struct Harpsichord {
     fades: (f32, f32),
     falls: f32,
     act: f32,
+    crisp: f32,
     top: (f32, f32),
     air: (f32, f32),
     poles: (f32, f32, f32),
@@ -377,6 +382,7 @@ impl Harpsichord {
             ),
             falls: 0.0,
             act: 0.0,
+            crisp: 0.0,
             top: (0.0, 0.0),
             air: (0.0, 0.0),
             poles: (pole(rate, AIR.0), pole(rate, AIR.1), pole(rate, 2_200.0)),
@@ -439,7 +445,7 @@ impl Harpsichord {
             wire.on = wire.pull > 1e-3;
             // (Its leather lies on the 8' strings.)
             let buff = if c == 2 { 0.0 } else { buff };
-            wire.string.set_bright(0.94 - 0.4 * buff);
+            wire.string.set_bright(BRIGHT - 0.4 * buff);
             let tuned = wire.freq * ((cents * (1.0 - 0.4 * c as f32)) / 1200.0).exp2();
             wire.string.tune(tuned, wire.open);
             if wire.on {
@@ -563,6 +569,8 @@ impl Harpsichord {
         any |= self.wood.level() > 1e-5;
         // The board's own reach: neither the lowest nor the highest.
         let y = out + wood;
+        self.crisp += self.poles.2 * (y - self.crisp);
+        let y = y + CRISP * (y - self.crisp);
         self.top.0 += self.poles.1 * (y - self.top.0);
         self.air.0 += self.poles.0 * (self.top.0 - self.air.0);
         let y = self.top.0 - self.air.0;
@@ -578,7 +586,8 @@ impl Harpsichord {
                 }
             }
             self.wood.silence();
-            (self.top, self.air, self.act) = ((0.0, 0.0), (0.0, 0.0), 0.0);
+            (self.top, self.air) = ((0.0, 0.0), (0.0, 0.0));
+            (self.act, self.crisp) = (0.0, 0.0);
             self.silent = true;
             return 0.0;
         }
@@ -630,7 +639,7 @@ impl Key {
             self.tilt = tilt;
             for (c, wire) in self.wires.iter_mut().enumerate() {
                 let buff = if c == 2 { 0.0 } else { self.buff };
-                let bright = 0.94 - 0.4 * buff + if tilt < 0.0 { 0.3 } else { 0.06 } * tilt;
+                let bright = BRIGHT - 0.4 * buff + if tilt < 0.0 { 0.3 } else { 0.06 } * tilt;
                 wire.string.set_bright(bright.clamp(0.3, 1.0));
             }
         }
@@ -648,6 +657,7 @@ crate::restore_fields!(Harpsichord {
     fades,
     falls,
     act,
+    crisp,
     top,
     air,
     poles,
