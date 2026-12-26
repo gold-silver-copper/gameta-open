@@ -1180,9 +1180,8 @@ fn dubstep_exits(text: &str, s: &Song) -> Option<String> {
     // (A hole: a beat and more of nobody at all, right before a scene.)
     let holes = seams.iter().filter(|(at, ..)| {
         let from = at.minus(Q::ratio::<1, 4>()).unwrap();
-        let hushed = (s.music.events.iter())
-            .any(|e| e.what == What::Hush && e.at <= from && e.at.plus(e.len).unwrap() >= *at);
-        hushed
+        (s.music.events.iter())
+            .any(|e| e.what == What::Hush && e.at <= from && e.at.plus(e.len).unwrap() >= *at)
     });
     let holes = holes.count();
     (holes > 3).then(|| format!("{holes} holes"))
