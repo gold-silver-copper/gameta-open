@@ -853,4 +853,5 @@ converted! {
     living: ("living", "all", "theme", "lead|upper"),
     riddim: ("dubstep", "riddim", "riff", "wub"),
     tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
 }
