@@ -39,9 +39,9 @@
     '(seq ,(gaze-hang 1 (at-bar 2) 1 meter) ,first ,(gaze-hang 1 (at-bar 3) 1 meter) ,(gaze-leap one (at-bar 3) (at-bar 5)) ,(gaze-hang two (at-bar 5) 1 meter) ,(gaze-climb top) ,(gaze-hang two 4 2 meter) ,home)))
 ; ---- The curtain ----
 ; Every string of `strings` picked by one hand over the chord there is.
-(op curtain ('strings 'hand) here
+(op curtain ('strings 'by-wrist) here
   (let s (source strings here))
-  (step '(par ,@(each k (count s) '(pulse ,hand (loop (tune (,(nth s k) 4)))))) here))
+  (step '(par ,@(each k (count s) '(pulse ,by-wrist (loop (tune (,(nth s k) 4)))))) here))
 ; The first so many strings of the harp: `(rewrite strings (strung 3 harp))`.
 (op strung (n 'harp m) here (let all (source harp here)) '(strings ,@(each k n (nth all k))))
 (op gaze-harp () here
@@ -96,7 +96,7 @@
   (let at-first (first-chords the-tune turn sour))
   (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(s) '(s (rewrite way brought-home))))
   (let strings-now (vau (n) there '(rewrite strings (strung ,n harp))))
-  (let sky-too '(sky (loop (low (curtain strings hand)))))
+  (let sky-too '(sky (loop (low (curtain strings wrist)))))
   ; ---- What there is to put together ----
   (let gather '(s ,(strings-now 2) (rewrite wave as-written (so ,(some) quiet ,(gaze-hot 0.56)) (given ,line)) wave))
   ; A wave: the line, one string more, the break cut a little further.
@@ -114,7 +114,7 @@
     (rewrite wave as-written (so ,long still ,(gaze-hot (if (= k 1) 0.32 0.36))) (but drums bass) (given ,far-line ,@(pick '(l (held (loop way))) '(l))))
     wave)))
   ; It drifts: the break in front, two strings, nobody sings.
-  (let drift '(s ,(strings-now 2)
+  (let adrift '(s ,(strings-now 2)
     (rewrite wave as-written (so ,(some) quiet ,(gaze-hot 0.6)) (given (second (loop ,(gaze-reach other tonic-is '(free theme))))) (doing (rewrite break along)))
     wave))
   (let one (pick 8 16 16))
@@ -130,13 +130,13 @@
     ; The strings there are, and those that are picked now.
     (phrase harp ,harp)
     (phrase strings (strings ,(nth harp 1)))
-    (phrase hand ,(pick "xxxxxxxxxxxxxxxx" "Xxxxxxxxxxxxxxxx" "X-xxx-xxX-xxx-xx"))
+    (phrase wrist ,(pick "xxxxxxxxxxxxxxxx" "Xxxxxxxxxxxxxxxx" "X-xxx-xxX-xxx-xx"))
     (phrase deep (pulse ,(pick "X-------x-------" "X-----X---------" "X---------x-----" "X-----x---x-----") (roots (low (low (low way))))))
     (phrase beat ,(gaze-beat))
     (phrase first-break (spliced (dark ,(pick 0.2 0.3) (reel ,(pick 158 164 170) 0.25 (drums beat)))))
     (phrase break first-break)
     ; The one scene of this song.
-    (phrase wave (section 8 quiet 0.6 (over way) (drums (loop break)) (wall (loop (low (low (curtain strings hand))))) (bass (loop deep))))
+    (phrase wave (section 8 quiet 0.6 (over way) (drums (loop break)) (wall (loop (low (low (curtain strings wrist))))) (bass (loop deep))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -154,12 +154,12 @@
         '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line)) wave)
         '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)))) wave))
       ,@(pick
-        '(s ,@gather ,@(wave-one one 3) ,@(clearing 1 (some)) ,@(wave-two two) ,@drift ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
-        '(s ,@(wave-one one 3) ,@(clearing 1 (some)) ,@drift ,@(wave-two 16) ,@(clearing 2 (some)) ,@(wave-three 8))
+        '(s ,@gather ,@(wave-one one 3) ,@(clearing 1 (some)) ,@(wave-two two) ,@adrift ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
+        '(s ,@(wave-one one 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 16) ,@(clearing 2 (some)) ,@(wave-three 8))
         '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 16) ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
-        '(s ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 8) ,@drift ,@(wave-three 16) ,@(clearing 2 (some)))
-        '(s ,@gather ,@(wave-one 8 3) ,@drift ,@(wave-two 16) ,@(clearing 1 (some)) ,@(wave-three 16) ,@(clearing 2 (some)))
-        '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@drift ,@(wave-two 8) ,@(clearing 2 (some)) ,@(wave-three 16))
+        '(s ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 8) ,@adrift ,@(wave-three 16) ,@(clearing 2 (some)))
+        '(s ,@gather ,@(wave-one 8 3) ,@adrift ,@(wave-two 16) ,@(clearing 1 (some)) ,@(wave-three 16) ,@(clearing 2 (some)))
+        '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 8) ,@(clearing 2 (some)) ,@(wave-three 16))
         '(s ,@(wave-one one 2) ,@(wave-two 8) ,@(clearing 1 (some)) ,@(wave-three two) ,@(clearing 2 (some))))
       ; All of it open: five strings at either hand, the line home, the first
       ; break whole over what has become of it.

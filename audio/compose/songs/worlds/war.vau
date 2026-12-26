@@ -76,7 +76,7 @@
   (let some (vau () there (if eights 8 (pick 4 8))))
   (let first (pick 0 1 2 3 4))
   (let how (vau (k) there (way-of (cut-ways) first k)))
-  (let hand (pick 1 2))
+  (let which-hands (pick 1 2))
   (let hit (vau (k) there '(rewrite front (back-to first-front) (blown-out ,@(nth hits k)))))
   ; Charge `k`: it goes in on the front as the last one left it, and is hit
   ; half way.
@@ -103,16 +103,16 @@
     ; The front, beat by beat: everybody is where it stands.
     (phrase first-front (join ,(pick "xxxx" "xxx-") ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks))))
     (phrase front first-front)
-    (phrase hands ,(war-hands hand))
+    (phrase hands ,(war-hands which-hands))
     (phrase metal (join ,(pick "x---" "x-x-") "x---" ,(pick "x---" "x-x-") "x---"))
     (phrase beat (grid (kick front) (snare (guns front hands)) (,(pick 'china 'ride 'crash) (along-the front metal))))
     (phrase first-break (spliced (reel ,bpm 0.4 (drums beat))))
     (phrase break first-break)
     (phrase marching (grid (kick ,(join "X---" (pick "X---" "x-x-" "----") "X---" (pick "X---" "--x-" "x---"))) (snare ,(pick "--------X-------" "--------X-----x-")) (tom3 "--------------xx") (crash "X---------------|----------------")))
-    (phrase picked (pulse front (fifths (low (low (free theme))))))
-    (phrase picked-low (pulse front (low (low (low (free theme))))))
+    (phrase riff (pulse front (fifths (low (low (free theme))))))
+    (phrase riff-low (pulse front (low (low (low (free theme))))))
     ; The two scenes of this song: everybody, and nobody.
-    (phrase blast (section 8 full 0.8 (over way) (drums (loop break)) (saw (loop picked)) (wall (loop picked)) (bass (loop picked-low)) (drone (loop (fifths (low (low (roots way))))))))
+    (phrase blast (section 8 full 0.8 (over way) (drums (loop break)) (saw (loop riff)) (wall (loop riff)) (bass (loop riff-low)) (drone (loop (fifths (low (low (roots way))))))))
     (phrase hollow (section 8 still 0.3 (over way) (drone (loop (fifths (low (low (roots way)))))) (horn (far (loop (low (free theme)))))))
     (song ,(a-name)
       (style ,dialect)
@@ -127,7 +127,7 @@
       ,(a-band)
       ,@(pick
         '(s (rewrite blast (so ,(some) open ,(war-hot 0.7))) blast)
-        '(s (rewrite blast (so 8 open ,(war-hot 0.42)) (but drums bass) (given (saw (build 4 (loop picked))) (wall (build 4 (loop picked))))) blast)
+        '(s (rewrite blast (so 8 open ,(war-hot 0.42)) (but drums bass) (given (saw (build 4 (loop riff))) (wall (build 4 (loop riff))))) blast)
         '(s (rewrite blast (so ,(some) open ,(war-hot 0.6)) (but wall bass)) blast))
       ,@(pick
         '(s ,@(charge 1 (long) 0.8) ,@(crater 1) ,@(charge 2 16 0.84) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9) (rewrite hollow (so ,(some) still 0.22)) hollow)
@@ -138,7 +138,7 @@
         '(s ,@(charge 1 (long) 0.8) ,@(charge 2 8 0.84) ,@(crater 1) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(charge 4 8 0.9) ,@(crater 2)))
       ; The front whole again, the crawl where it began, the guns as fast as
       ; they go; and over it what is left of the break.
-      (rewrite theme (back-to motif)) (rewrite front (back-to first-front)) (rewrite hands (armed ,@(war-hands (if (= hand 1) 3 4))))
+      (rewrite theme (back-to motif)) (rewrite front (back-to first-front)) (rewrite hands (armed ,@(war-hands (if (= which-hands 1) 3 4))))
       (rewrite blast as-written (so 16 full 0.96) (given (drums (loop first-break)))) blast
       (rewrite blast (so 16 full 0.99) (given (deck (only-cut break)) (horn (loop (low (free theme)))))) blast
       ,@(pick
