@@ -10,7 +10,6 @@ mod genres_b;
 mod growing;
 mod machine;
 mod rewriting;
-mod riven;
 mod sound;
 mod tape;
 mod worlds;
