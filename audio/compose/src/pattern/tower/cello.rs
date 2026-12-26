@@ -139,6 +139,15 @@ impl Voice for PerformedCello {
                 "bow-place" => part.turns.place = line,
                 "vibrato" => part.turns.vibrato = line,
                 "mute" => part.turns.mute = line,
+                "slide" => {
+                    let mut asks = part.asks.to_vec();
+                    for (a, n) in asks.iter_mut().zip(&self.notes) {
+                        let into =
+                            n.at.plus(n.len.over(Q::bars(2))?.min(Q::ratio::<1, 48>()))?;
+                        a.slide = t.at(into).unwrap_or(0.0);
+                    }
+                    part.asks = asks.into();
+                }
                 "string" => {
                     let mut asks = part.asks.to_vec();
                     for (a, n) in asks.iter_mut().zip(&self.notes) {
@@ -277,6 +286,7 @@ impl Player for CelloPlayer {
                     len,
                     pitch,
                     slur,
+                    slide: 0.0,
                     loud,
                     tone,
                     accent,

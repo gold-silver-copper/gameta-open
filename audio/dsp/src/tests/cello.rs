@@ -866,6 +866,46 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
     }
 }
 
+/// A finger slides into a note it is slurred to, late in the note before, and
+/// the string sings all the way: half way it is between the two (within a
+/// semitone and a half: it is on its way), no more than 9 dB under the note it
+/// left, and it arrives on time and in tune. Under a new bow it does not slide:
+/// that is the piece without it, sample for sample.
+#[test]
+fn a_finger_slides_into_a_slurred_note() {
+    for size in &Size::ALL {
+        let (from, to) = (size.midi(2) + 7.0, size.midi(2) + 2.0);
+        let line = |slur: bool, slide: f32| {
+            let string = Some(2);
+            let asks = [
+                Ask { string, ..Ask::new(0.1, 1.0, from) },
+                Ask { string, slur, slide, ..Ask::new(1.1, 0.9, to) },
+            ];
+            let mut player = Cellist::of(size, R, 1, &asks);
+            take((2.0 * R) as usize, || {
+                player.run();
+                player.cello().felt(2).2
+            })
+        };
+        let at = |x: &[f32], t: f32, long: f32| x[(t * R) as usize..((t + long) * R) as usize].to_vec();
+        let (hz, low) = (crate::hz(from), crate::hz(to));
+        // (Half way along the string.)
+        let half = 2.0 / (1.0 / hz + 1.0 / low);
+        let (slid, plain) = (line(true, 0.5), line(true, 0.0));
+        let said = |what: &str, x: &[f32], hz: f32, within: f32| {
+            let off = cents(pitch(x, hz), hz);
+            assert!(off.abs() < within, "{}: {what} {off:.0} cents off", size.name);
+        };
+        said("before it", &at(&slid, 0.35, 0.22), hz, 40.0);
+        said("half way", &at(&slid, 0.81, 0.08), half, 150.0);
+        said("arrived", &at(&slid, 1.5, 0.4), low, 40.0);
+        said("without it, then", &at(&plain, 0.81, 0.08), hz, 60.0);
+        let (sings, sang) = (rms(&at(&slid, 0.75, 0.2)), rms(&at(&slid, 0.35, 0.2)));
+        assert!(sings > 0.35 * sang, "{}: {sings} on the way, {sang} before", size.name);
+        assert_eq!(line(false, 0.5), line(false, 0.0), "{}", size.name);
+    }
+}
+
 /// A piece begun again (a seek to its start, the same song played twice) is
 /// the piece: a player put back as it was made plays what it played at first,
 /// sample for sample, with everything a player turns moving all through it,

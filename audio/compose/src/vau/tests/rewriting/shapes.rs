@@ -123,7 +123,7 @@ fn what_is_not_there_is_refused_where_it_stands() {
         (
             "cello (palm 1)",
             play(tune),
-            "there are bright, bow-force, bow-place, vibrato, mute, string",
+            "there are bright, bow-force, bow-place, vibrato, mute, slide, string",
         ),
         (
             "cello",
@@ -281,7 +281,8 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
             }
             done.push(key);
             let render = |set: &str, shape: &str| -> Vec<f32> {
-                let tune = "(tune (1 1) (3 1) (5 2) (4 4))";
+                // (One pair is joined: what is done between two notes is asked too.)
+                let tune = "(tune (1 1) (3 1 joined) (5 2) (4 4))";
                 let line = match shape {
                     "" => tune.to_owned(),
                     _ => format!("(shaped {} {shape} {tune})", k.word),
