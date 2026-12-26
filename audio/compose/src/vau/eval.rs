@@ -605,7 +605,7 @@ impl Eval {
     /// each of its expressions where it stands in that text, and the text.
     pub fn version(&self, n: &Node) -> R<(Node, String)> {
         let file = version_file(&self.page, self.song.versions.len());
-        let text = super::read::page(std::slice::from_ref(n));
+        let text = super::read::close(std::slice::from_ref(n));
         let text = text.trim_end();
         let laid = read(&file, text)?;
         // (Only its places are taken from there: music played already has no
