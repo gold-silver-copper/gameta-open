@@ -37,6 +37,10 @@
   (let m (source m here))
   (item-by-item (vau (b k all) there
     (item-by-item (vau (n j many) there (if (+ (is (nth n 2) 'hard) (note-rests n)) n (note-split n))) b)) m))
+; Its last note struck hard as well: the kick comes in on it.
+(op leant-on (m) here
+  (let m (source m here))
+  (item-by-item (vau (n k all) there (if (* (= k all) (- 1 (note-rests n))) '(,(called n) ,(nth n 1) hard) n)) m))
 ; Its last note slides so far; its fifths are its root on top, and back.
 (op slid (by m) here
   (let m (source m here))

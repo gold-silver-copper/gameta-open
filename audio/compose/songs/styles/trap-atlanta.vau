@@ -37,7 +37,7 @@
 (op a-low-line () here
   (let one '(tune ,@(a-slide-bar)))
   (let two '(tune ,@(a-slide-bar)))
-  '(seq ,one ,two ,one (tune (^1 1 hard) (^5 1/2) (- 1/2) (- 1/2 hard) (^1 1/2) (^5 1))))
+  '(seq ,one ,two ,one (tune (^1 1 hard) (^5 1/2) (- 1/2 hard) (- 1/2) (^1 1/2 hard) (^5 1))))
 (op a-band (bpm) here
   '(players
     (low808 long-808 (level ,(between 0 2)) (room ,(between -28 -20)))
@@ -117,7 +117,7 @@
           air
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
-          (rewrite low-line talkative)
+          (rewrite low-line (in-bar 2 leant-on) talkative)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (free reply)))) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 2))
@@ -135,7 +135,7 @@
           drop
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
-          (rewrite low-line talkative)
+          (rewrite low-line (in-bar 2 leant-on) talkative)
           (rewrite drop (hotter 0.03) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 2))
@@ -153,11 +153,12 @@
           (rewrite tick (ratchet 4 2))
           climb
           ,@(it-comes-home turn mark)
-          (rewrite low-line talkative)
+          (rewrite low-line (in-bar 2 leant-on) talkative)
           (rewrite drop (hotter 0.08) (joined-by ,bed))
           drop
           (rewrite reply (answering theme))))
       (rewrite claps (in-bar 4 (snared "--------X-----x-")) (in-bar 8 (snared ,(pick "--------X---X-X-" "------X-X-----XX" "--------X--X--XX"))))
+      (rewrite low-line (in-bar 1 leant-on) (in-bar 4 leant-on))
       (rewrite hat-line (deeper 0.2))
       (rewrite drop the-finale (joined-by (other (loop (free reply)))) (joined-by (keys (loop comping))) (joined-by (held (loop (low way)))))
       drop
