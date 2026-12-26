@@ -3,43 +3,46 @@
 //! itself: it gets ever smaller, until it is a number that some machines
 //! (Intel's) reckon with a hundred times as slowly, and there it stays. So
 //! everything that dies away does it by one of these two, and is nothing once it
-//! is under [`FLOOR`].
+//! is next to nothing: so far down that a song is the same without it to the last
+//! bit of every sample (what is heard beside it is rounded far over it).
 
-/// Under this there is nothing (-300 dB: far under anything heard; and what is
-/// over it can be turned down 70 dB and squared, as a clip or a level does,
-/// and is still a whole number to a float).
-pub(crate) const FLOOR: f64 = 1e-15;
+/// A level under this is none (-360 dB: its square is still a whole number to a
+/// float).
+const LEVEL: f64 = 1e-18;
+/// What is kept of a sound is nothing under this (-480 dB: one that dies away
+/// alone, and is then played into again, must not know the difference).
+pub(crate) const SOUND: f64 = 1e-24;
 
 /// What can come to rest: a number, single or double.
 pub(crate) trait Rests: Copy + std::ops::Mul<Output = Self> {
-    /// `self`, or nothing once it is next to nothing.
-    fn rested(self) -> Self;
+    /// `self`, or nothing where it is under `floor`.
+    fn over(self, floor: f64) -> Self;
 }
 
 impl Rests for f32 {
     #[inline]
-    fn rested(self) -> f32 {
-        if self.abs() < FLOOR as f32 { 0.0 } else { self }
+    fn over(self, floor: f64) -> f32 {
+        if self.abs() < floor as f32 { 0.0 } else { self }
     }
 }
 
 impl Rests for f64 {
     #[inline]
-    fn rested(self) -> f64 {
-        if self.abs() < FLOOR { 0.0 } else { self }
+    fn over(self, floor: f64) -> f64 {
+        if self.abs() < floor { 0.0 } else { self }
     }
 }
 
 /// A level a sample on: `by` times itself.
 #[inline]
 pub(crate) fn fallen<T: Rests>(level: T, by: T) -> T {
-    (level * by).rested()
+    (level * by).over(LEVEL)
 }
 
 /// What a filter or a feedback path keeps for the next sample.
 #[inline]
 pub(crate) fn kept<T: Rests>(state: T) -> T {
-    state.rested()
+    state.over(SOUND)
 }
 
 #[cfg(test)]
@@ -48,16 +51,17 @@ mod tests {
 
     #[test]
     fn what_dies_away_comes_to_nothing_and_nothing_heard_is_touched() {
-        let (mut level, mut wide) = (1.0f32, 1.0f64);
+        let (mut level, mut wide, mut sound) = (1.0f32, 1.0f64, 1.0f32);
         for _ in 0..1_000_000 {
             level = fallen(level, 0.999);
             wide = fallen(wide, 0.999);
-            let turned_down = 3e-4 * level;
-            assert!(level == 0.0 || (turned_down * turned_down).is_normal());
+            sound = kept(0.999 * sound);
+            assert!(level == 0.0 || (level * level).is_normal());
+            assert!(sound == 0.0 || sound.is_normal());
         }
-        assert!(level == 0.0 && wide == 0.0);
-        // (-280 dB, and what is no number, pass as they are.)
-        for x in [1.0f32, -1e-10, 1e-14] {
+        assert!(level == 0.0 && wide == 0.0 && sound == 0.0);
+        // (-440 dB, and what is no number, pass as they are.)
+        for x in [1.0f32, -1e-10, 1e-22] {
             assert_eq!(kept(x).to_bits(), x.to_bits());
         }
         assert!(kept(f32::NAN).is_nan());
