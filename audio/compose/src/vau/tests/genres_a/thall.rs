@@ -590,13 +590,14 @@ fn void_is_one_string_on_its_chords() {
     hold("void", one_string_joins_the_scenes);
     // (Planted, in every place it can stand in: the guitars swell in by
     // themselves, and the feet otherwise.)
-    let whole = "(closing-in 4 drums guitars twin bass sub)";
+    let whole = "(closing-in 4 drums guitars ";
     let (mut planted, mut missed) = (0, Vec::new());
-    for n in SONGS.take(20) {
+    for n in SONGS.take(40) {
         let page = styled("thall", "void", n).unwrap().page;
         for (at, _) in page.match_indices(whole) {
             let (before, after) = page.split_at(at);
-            let after = after.replacen(whole, "(closing-in 4 drums) (swells 4 guitars)", 1);
+            let end = after.find(')').unwrap() + 1;
+            let after = format!("(closing-in 4 drums) (swells 4 guitars){}", &after[end..]);
             let p = piece_of("thall", n, format!("{before}{after}")).unwrap();
             planted += 1;
             if one_string_joins_the_scenes(&p).is_none() {
