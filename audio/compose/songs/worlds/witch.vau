@@ -1,125 +1,129 @@
-; Witch: a slow call sung from far off, and an answer that goes the other
-; way: where the call falls the answer rises. The drums are in half time
-; and the relief is half of that again; the call is put on a worn tape and
-; comes back slowed, stammered and whole.
-(op a-tempo () here (between 148 164))
+; Witch: a call sung from far off, and another voice that answers it the other
+; way, within the same chords: where the call falls the answer rises, whatever
+; the call has become. The call is also on a tape, and the tape is played until
+; it is worn: it stammers, and is copied. The drums are fast, with little rolls
+; in the hats, and burst.
+(use "rewriting")
+(use "splicing")
+(op a-tempo () here (between 156 166))
 (op a-meter () here (pick 1 1 1 7/8))
 (op a-key () here '(key ,(pick 'd 'e 'f 'g 'c#) ,(pick 'harmonic 'hijaz 'phrygian 'harmonic)))
-; The call: four bars, a long last note, and one of three shapes: held notes
-; falling from `a` and a turn; up to `a` by steps and further down again; or leaning on
-; the note under `a`, that `a` never settles. The answer is the call upside down, said lower by another voice.
-(op witch-call (a down r shape) here
-  (let steps-of (nth '(ways
-    (n ,a ,(- a 1) ,(- a down) ,(+ (- a down) 1) ,(- a down) ,(- a down 1))
-    (n ,(- a 2) ,(- a 1) ,a ,(- a 1) ,(- a down) ,(- a down 1))
-    (n ,(- a 1) ,a ,(- a 1) ,(- a 2) ,(- a 1) ,(- a 2))) shape))
-  '(tune ,@(each k 6 '(,(nth steps-of k) ,(nth r k))) (- 2)))
-; A quarter of a bar of the feet, between their downbeats.
-(op witch-cell () here (pick "x---" "--x-" "x-x-" "----" "-x--"))
-(op themes () here
-  (let a (pick 5 5 6 6))
-  (let down (pick 2 3))
-  (let shape (pick 1 2 3))
-  (let turned (if (= shape 1) '(low (mirror witch-said)) '(mirror witch-said)))
-  ; (How long each note of the call is held: fourteen beats.)
-  (let r (pick '(r 3 1 2 1 1 6) '(r 2 2 2 1 1 6) '(r 4 1 1 1 1 6) '(r 2 1 3 1 1 6) '(r 3 1 2 0.5 1.5 6) '(r 2 2 2 0.5 1.5 6) '(r 4 1 1 0.5 1.5 6) '(r 2 1 3 0.5 1.5 6)))
-  (let b (pick 6 2 4))
-  (let c (pick 5 7))
-  (let d (pick 4 6 3))
-  (let low-beat (join "X-------" (pick "------x-" "--------" "----x---") "|" (pick "X-------" "--------" "X-----x-") (pick "--------" "----x---" "------x-")))
-  '(phrases
-    (phrase way ,(pick '(chords (1 2) (,b 2) (,c 2 major) (,d 2)) '(chords (,b 2) (,c 2 major) (,d 2) (1 2)) '(chords (,c 2 major) (,d 2) (1 2) (,b 2)) '(chords (,d 2) (1 2) (,b 2) (,c 2 major))))
-    (phrase other-way (chords (,(pick 4 6) 4) (5 4 major)))
-    (phrase witch-said ,(witch-call a down r shape))
-    (phrase witch-risen ,(witch-call (+ a 1) down r shape))
-    ; Call, answer (from below a call that begins high, beside one that begins
-    ; low); the call a step higher, the one peak; the answer again, and home.
-    (phrase theme (seq witch-said ,turned witch-risen ,turned))
-    (phrase other-theme (low theme))
-    (phrase deep (pulse ,low-beat (roots (low (low (low way))))))
-    (phrase other-deep (pulse ,low-beat (roots (low (low (low other-way))))))
-    (phrase tape (reel song-bpm 0.6 (lead theme)))
-    (phrase witch-step (reel song-bpm 0.35
-      (grid (kick ,(join "X-----" (witch-cell) "X-----" "|" "X-----" (witch-cell) (witch-cell) "--")) (snare ,(pick "--------X-------" "--------X------x" "--------X---x---" "--------X-----x-")) (hats "x-x-x-x-x-x-x3x-|x-x-x-x-x3x-x-x-"))))
-    (phrase witch-air (reel song-bpm 0.5 ,(some-air)))
-    (phrase witch-hurry (reel song-bpm 0.3
-      (grid (kick ,(join "X-" (witch-cell) "--" (witch-cell) (witch-cell))) (snare ,(pick "----X-------X--x" "----X-------X---" "----X--x----X---")) (hats "xxxxxxxxxxxxxxxx"))))
-    (phrase witch-rush (reel song-bpm 0.3
-      (grid (kick ,(join "X-" (witch-cell) "X-" (witch-cell) "X-" (pick "--" "x-"))) (snare ,(pick "----X---X---X-3-" "--x-X-x---x-X--x")) (hats "x3x3x3x3x3x3x3x3"))))))
+; ---- The call: four bars, held, and a breath at its end ----
+(op witch-call () here
+  (let a (pick 5 5 6 8))
+  (let one (pick '(tune (,a 3) (,(- a 1) 1)) '(tune (,a 2) (,(- a 1) 2)) '(tune (,(- a 2) 1) (,(- a 1) 1) (,a 2)) '(tune (,(- a 1) 3/2) (,a 5/2)) '(tune (,a 1) (,(- a 1) 1) (,(- a 2) 2))))
+  '(seq ,one
+        ,(pick '(tune (,(- a 2) 2) (,(- a 1) 1) (,(- a 2) 1)) '(tune (,(- a 3) 2) (,(- a 2) 2)) '(tune (,(- a 2) 1) (,(- a 3) 3)) '(tune (,(- a 1) 1/2) (,(- a 2) 5/2) (,(- a 3) 1)))
+        ,(moved (pick 1 -1 -2) one)
+        ,(pick '(tune (2 1) (1 2) (- 1)) '(tune (3 1) (1 2) (- 1)) '(tune (0 1/2) (1 5/2) (- 1)) '(tune (3 1/2) (2 1/2) (1 2) (- 1)))))
+; ---- What is done, and to what ----
+(op witch-how (first k) here (way-of '(ways (roll 4 1 0) (again 1/8) backwards (roll 4 0.85 0) (roll 3 1 0)) first k))
+(op witch-turned () here
+  (pick '(then (in-bar 1 mirrored) (in-bar 3 (moved -2))) '(then (in-bar 2 (moved 2)) (in-bar 3 mirrored)) '(then (in-bar 1 (moved 1)) (in-bar 2 (moved -2))) '(then (in-bar 3 (moved 2)) (in-bar 1 fuller))))
+(op witch-journey () here (pick '(climbing -1) '(then mirrored (moved 2)) '(climbing 1) '(then (moved -3) (in-bar 2 mirrored))))
+; Whenever the call is another the chords are, and the answer to it is.
+(op witch-edits-of (turn first) here
+  (vau (kind how d n) there
+    (let odd (= (mod d 2) 1))
+    (let new-chords '(rewrite way (anew (bar-chorded theme ,turn) (bar-chorded theme ,(+ turn 1)) (bar-chorded theme ,(+ turn 2)))))
+    (let home-chords '(rewrite way (bar-chorded theme ,turn)))
+    (let answered-so '(at 2 (rewrite reply (back-to theme) (against way))))
+    (if (is kind 'ride) (if (= n 1) '(e (at 5 (rewrite bells-line turned-round))) '(e (rewrite theme ,(witch-turned)) ,new-chords ,answered-so))
+    (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
+    (if (+ (is how 'lands) (is how 'at-once))
+      '(e (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(witch-how first (* 2 d))))
+          (at 3 (rewrite worn-call (worn-by 0.15) ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 4 3) ,(witch-how first (+ 3 (* 2 d))))))
+          (at 5 (rewrite beat (in-line hats (rolled ,(+ 2 d))))))
+    (if (is how 'leaves)
+      '(e (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(witch-how first (+ 1 (* 2 d)))))) (at 5 (rewrite bells-line (anew fuller turned-round))))
+    (if (is kind 'bridge)
+      '(e (rewrite theme ,(witch-journey)) ,new-chords ,answered-so (at 5 (rewrite worn-call (dubbed 0.7))))
+    (if (is how 'bones) '(e (rewrite theme bare) ,new-chords ,answered-so)
+    (if (is kind 'relief) '(e (at 3 (rewrite bells-line emptier)))
+    (if (is how 'against)
+      '(e (rewrite theme (back-to motif)) ,home-chords ,answered-so (at 5 (rewrite beat (back-to first-beat))))
+    (if (is how 'whole) '(e (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
+    (if (is kind 'close) '(e (rewrite way brought-home) (at 5 (rewrite bells-line emptier))) '(e)))))))))))))
+; ---- Who plays what ----
+(op witch-lines (kind how) here
+  (let now-is '(drums (loop break)))
+  (let calls '(lead (loop (free theme))))
+  (let calls-far '(lead (loop (far (free theme)))))
+  (let replies '(answer (loop (free reply))))
+  (let low-end '(bass (loop deep)))
+  (let mist '(held (loop way)))
+  (let rings '(bells (loop bells-line)))
+  (let bursts '(kick (loop stomps)))
+  (if (is kind 'open)
+    (if (is how 'cold) '(lines ,now-is ,calls ,low-end)
+      (if (is how 'alone) '(lines ,calls-far) (if (is how 'bells) '(lines ,rings ,calls-far) '(lines (held (build 4 (loop way))) ,calls-far))))
+  (if (is kind 'ride) '(lines ,now-is ,calls ,mist ,low-end ,rings)
+  (if (is kind 'build) '(lines (drums climb) ,replies ,mist ,low-end)
+  (if (is how 'lands) '(lines ,now-is ,low-end (deck (loop worn-call)) ,@(if (is kind 'assault) '(l ,bursts) '(l ,mist)))
+  (if (is how 'at-once) '(lines ,now-is ,low-end (deck (loop worn-call)) ,rings ,@(if (is kind 'assault) '(l ,bursts) '(l ,mist)))
+  (if (is how 'leaves) '(lines ,now-is ,low-end ,calls ,replies ,rings ,@(if (is kind 'assault) '(l ,bursts) '(l)))
+  (if (is how 'bones) '(lines ,mist ,calls ,replies)
+  (if (is kind 'relief) '(lines (drums (loop air)) ,mist ,rings (answer (loop (far (free reply)))))
+  (if (is kind 'bridge) '(lines ,now-is ,calls ,replies ,low-end ,mist)
+  (if (is how 'against) '(lines (drums (by-turns first-break break)) ,calls ,replies ,low-end ,mist)
+  (if (is how 'whole) '(lines (drums (loop first-break)) (deck (only-cut break)) ,calls ,replies ,low-end ,mist ,rings ,bursts)
+  (if (is how 'bells) '(lines (bells (leave 4 (loop bells-line))) (lead (leave 4 (loop (free theme)))) (held (leave 4 (loop way))))
+    '(lines (drums (leave 4 (scene-stops (loop first-break)))) (lead (leave 4 (loop (free theme)))) (answer (leave 4 (loop (free reply)))) (held (leave 4 (loop way))) (bass (leave 4 (loop deep)))))))))))))))))
+; ---- The form ----
+(op witch-form () here
+  (let one-way (pick 'switch 'assault))
+  (let other-one (if (is one-way 'switch) 'assault 'switch))
+  (let opens '(scene open ,(pick 'alone 'fade 'bells 'cold) ,(pick 6 12)))
+  (let climbs '(scene build plain 6))
+  (let maybe-climbs (pick '(f) '(f (scene build plain 6))))
+  '(scenes
+    ,@(pick
+      '(f ,opens (scene ride plain ,(pick 12 24)) (scene ,one-way plain 24) (scene relief plain ,(pick 6 12)) ,@maybe-climbs (scene ,other-one plain ,(pick 12 24)) (scene bridge back 12) ,@(pick '(f) '(f (scene relief plain 12))) ,@maybe-climbs)
+      '(f ,opens ,climbs (scene ,one-way plain ,(pick 12 24)) (scene ride plain 12) (scene ,other-one plain 24) (scene relief plain ,(pick 6 12)) (scene bridge back 12))
+      '(f ,opens (scene ride plain 12) (scene ,one-way plain 12) (scene relief plain ,(pick 6 12)) (scene ,other-one plain 24) (scene ride plain 12) ,@maybe-climbs (scene bridge back 12))
+      '(f (scene open ,(pick 'alone 'bells) 6) (scene ride plain 12) ,climbs (scene ,one-way plain 24) (scene bridge back 12) ,@maybe-climbs (scene ,other-one plain 12) (scene relief plain 12)))
+    (scene finale plain 24) (scene close ,(pick 'tape 'bells) 12)))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tr808 'tr909 'kit) (level 6) ,(some-skins) (room ,(between -18 -10)))
     (bass ,(pick 'long-808 '808-bass 'long-808) (level ,(between 4 6)))
-    (lead ,(hire 'dark-choir 'oboe 'ney 'choir 'bansuri) (level 3) (room ,(between -4 2)) (echo ,(between -16 -8)))
-    (answer ,(hire 'cello 'viola 'clarinet 'horn) (level ,(between 2 4)) (pan ,(pick -0.35 0.35)) (room -6))
+    (lead ,(hire 'dark-choir 'oboe 'ney 'choir 'bansuri) (level 4) (room ,(between -4 2)) (echo ,(between -18 -12)))
+    (answer ,(hire 'cello 'viola 'clarinet 'horn) (level ,(between 1 3)) (pan ,(pick -0.35 0.35)) (room -6))
     (held ,(hire 'dark-pads 'darkpad 'pad) (level ,(between -5 -1)) (room -4))
     (bells ,(hire 'music-box 'epiano 'clean) (level ,(between -6 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
-    (deck tape-deck (level ,(between 1 3)) (room ,(between -6 0)))))
-(op kit (kind how) here
-  (if (is kind 'open) (if (is how 'cold) '(loop witch-step) 0)
-  (if (is kind 'relief) '(loop witch-air)
-  (if (is kind 'switch) '(loop witch-hurry)
-  (if (is kind 'assault) '(loop witch-rush)
-  (if (is kind 'close) (if (is how 'alone) 0 (if (is how 'bells) 0 '(loop witch-step)))
-    '(loop witch-step)))))))
-; The call is the lead's; the answer, contrary, is another's. Three hard
-; jobs: a switch hurries, the call said plainly over a bass on the kick; an
-; assault rushes, a pitched kick and a bass answering each kind of cut, the
-; answer alone; the finale is the first step home under the printed call,
-; the live one with it, and the answer in the gaps it leaves.
-(op plays (kind how) here
-  (let call '(lead (loop (far theme))))
-  (let answer '(answer (after 2 (loop (low (mirror theme))))))
-  ; (Four bars each, turn about, neither over the other; the second answer is
-  ; cut short by the call, which has the last word.)
-  (let calling '(lead (loop (seq witch-said (rest 16) witch-risen (rest 8) (take 2 witch-said)))))
-  (let answering '(answer (loop (seq (rest 16) (low (mirror witch-said)) (rest 16) (take 2 (low (mirror witch-said))) (rest 8)))))
-  (if (is kind 'open)
-    (if (is how 'cold) '(lines ,call (bass (loop deep)))
-      (if (is how 'alone) '(lines ,call)
-      (if (is how 'bells) '(lines (bells (build 4 (loop (phase 5 16 0 (high way))))))
-        '(lines (held (build 4 (loop way))) ,call))))
-  (if (is kind 'relief)
-    '(lines (held (loop way)) (bells (loop (phase ,(pick 5 7 9) 16 0 (high way)))) ,call)
-  (if (is kind 'bridge)
-    '(lines (held (loop way)) ,answer (bass (loop deep)) (bells (loop (arp 1/2 (high way)))))
-  (if (is kind 'close)
-    (if (is how 'alone) '(lines (lead (leave 4 (loop (far theme)))))
-    (if (is how 'bells) '(lines (bells (leave 4 (loop (phase 7 16 0 (high way))))))
-      '(lines ,call (held (leave 4 (loop way))) (bass (loop deep)))))
-  (if (is kind 'assault)
-    '(lines (kick (kick-under drums layer (low (low (roots way))))) (bass (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep)))) ,answer)
-  (if (is kind 'ride)
-    '(lines (lead (loop (developed 16 (far theme)))) (held (loop way)) (bass (loop deep)))
-  ; (The call is kept for the drop: a climb has only its answer.)
-  (if (is kind 'build)
-    '(lines ,answer (held (loop way)) (bass (loop deep)))
-  (if (is kind 'switch)
-    '(lines (lead (loop theme)) (bass (pulse (struck kick (their drums)) (loop deep))))
-    (if (is how 'home)
-      '(lines ,calling ,answering (held (loop way)) (bells (loop (arp 1/2 (high way)))) (bass (loop deep)))
-      '(lines ,calling ,answering (held (loop way)) (bass (loop deep)))))))))))))
-(op cut (kind) here
-  (if (is kind 'build) '(again 1/32)
-  (if (is kind 'assault) (pick '(stutter 8) 'backwards '(again 1/16))
-    '(stutter 4))))
-; Slow and haunted: the call alone or not, a ride, a switch soon answered
-; by the half-time relief, one way or another into the rush, a bridge, and
-; the call whole at last.
-(op form () here
-  (let into (pick '(s (scene build plain ,(between 8 12)) (scene assault plain ,(between 8 12)))
-                  '(s (scene assault plain ,(between 8 12)))))
-  (let ending (pick '(s (scene relief plain ,(between 8 12)) (scene build plain ,(between 8 12)))
-                    '(s (scene build plain ,(between 8 12)))
-                    '(s)))
-  '(scenes
-    (scene open ,(pick 'alone 'fade 'bells 'cold) ,(between 10 16))
-    (scene ride plain ,(between 16 24))
-    (scene switch plain ,(between 10 14))
-    (scene relief plain ,(between 12 18))
-    ,@into
-    (scene bridge ,(pick 'back 'gone 'back) ,(between 12 18))
-    ,@ending
-    (scene finale plain ,(between 26 34))
-    (scene close ,(pick 'alone 'fade 'tape 'bells) ,(between 8 14))))
+    (deck tape-deck (level ,(between 0 2)) (room ,(between -6 0)))))
+(op whole-song () here
+  (let meter (a-meter))
+  (let bpm (a-tempo))
+  (let the-tune (witch-call))
+  (let turn (between 0 2))
+  (let first (pick 0 1 2 3 4))
+  (let bar-secs (/ (* 240 meter) bpm))
+  (let parts (scene-grown (scene-parts (witch-form) bar-secs (= meter 7/8)) bar-secs))
+  '(page
+    (use "scene")
+    (use "editor")
+    (use "rewriting")
+    (use "splicing")
+    (phrase way ,(eval '(bar-chorded ,the-tune ,turn 0) here))
+    (phrase motif ,the-tune)
+    (phrase theme motif)
+    ; The answer: the call upside down within each chord. And the call on tape.
+    (phrase reply ,(eval '(against (bar-chorded ,the-tune ,turn 0) ,the-tune) here))
+    (phrase worn-call (spliced (reel ,bpm 0.3 (lead (free theme))) ,@(scene-uncut)))
+    (phrase bells-line (pulse ,(pick "x-----x-----x---" "x--x-----x--x---" "----x-----x---x-" "x---x-----x-----") (high way)))
+    (phrase stomps (pulse "X---X---X---X---" (low (low (roots way)))))
+    (phrase deep (pulse ,(pick "X-------------x-|X-----x---------" "X---------x-----|X-------x-------" "X-------x-----x-|X---------x-----") (roots (low (low (low way))))))
+    (phrase first-beat
+      (grid (kick ,(join "X-" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "--x-" "x-x-" "----") (pick "--x-" "----") "|" "X-" (pick "--" "-x") "--" (pick "--" "x-") (pick "x---" "--x-") (pick "--x-" "-x--")))
+        (snare ,(pick "----X-------X---" "----X--x----X---" "----X-------X--x" "--------X-------"))
+        (hats (join "x-x-" "x-x-" "x-x-" "x-x-" "x-x-" "x-x-" "x-x-" "x-x-"))))
+    (phrase beat first-beat)
+    (phrase first-break (spliced (reel ,bpm 0.3 first-beat) ,@(scene-uncut)))
+    (phrase break (spliced (reel ,bpm 0.3 (drums beat)) ,@(scene-uncut)))
+    (phrase air (reel ,bpm 0.5 (airy first-beat)))
+    (phrase climb (closing (laps 1 1/2 1/4) break))
+    (song ,(a-name)
+      ,@(scene-setting bpm meter (between 50 54))
+      ,@(scene-sections parts witch-lines (witch-edits-of turn first)))))
