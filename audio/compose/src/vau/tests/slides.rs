@@ -246,9 +246,9 @@ fn a_glide_that_swings_is_late() {
 }
 
 /// One long glide, where the 808 is by itself, in about half of the slow songs
-/// and a few of drill's; it falls far, it takes its time, and nobody low is
-/// struck on its way; it is there on the beat, however the band swings; and it leads into a rise, if it is not the only breath
-/// between three drops.
+/// and a few of drill's; it falls far, it takes its time, nobody low is struck
+/// on its way, and it is there on the beat, however the band swings. It leads
+/// into a rise, if it is not the only breath between three drops.
 #[test]
 fn a_slow_trap_has_one_long_glide_or_none() {
     let mut wrong = Vec::new();
