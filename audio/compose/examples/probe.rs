@@ -363,6 +363,12 @@ struct CostMetrics {
     p95_us: f64,
     p99_us: f64,
     max_us: f64,
+    /// The dearest 0.3 s on end, and the dearest block, as shares of the time
+    /// they last.
+    worst_third: f64,
+    worst_block: f64,
+    /// Where the dearest 0.3 s is (s).
+    worst_at: f64,
 }
 
 /// Renders `frames` frames in 256-frame blocks via `Engine` and returns audio + per-block cost.
@@ -397,6 +403,18 @@ fn render_timed(song: &Song, frames: usize) -> Result<(Vec<f32>, CostMetrics), S
         done += take;
     }
     let (mean_us, _) = mean_sd(&times_us);
+    let lasts = BLOCK_FRAMES as f64 / f64::from(RATE_F) * 1e6;
+    let many = ((0.3 * f64::from(RATE_F)) / BLOCK_FRAMES as f64).round() as usize;
+    let (mut worst_third, mut worst_at) = (0.0f64, 0.0);
+    let mut sum: f64 = times_us.iter().take(many).sum();
+    for k in 0..times_us.len().saturating_sub(many) {
+        let share = sum / (many as f64 * lasts);
+        if share > worst_third {
+            (worst_third, worst_at) = (share, k as f64 * lasts / 1e6);
+        }
+        sum += times_us[k + many] - times_us[k];
+    }
+    let worst_block = times_us.iter().copied().fold(0.0, f64::max) / lasts;
     let p95_us = percentile(times_us.clone(), 0.95);
     let p99_us = percentile(times_us.clone(), 0.99);
     let max_us = times_us.iter().copied().fold(0.0f64, f64::max);
@@ -407,6 +425,9 @@ fn render_timed(song: &Song, frames: usize) -> Result<(Vec<f32>, CostMetrics), S
             p95_us,
             p99_us,
             max_us,
+            worst_third,
+            worst_block,
+            worst_at,
         },
     ))
 }
@@ -1053,7 +1074,7 @@ fn cmd_songs(list: &[String]) {
             .collect();
         let hard = if hard.is_empty() { full } else { &hard[..] };
         println!(
-            "SONG {genre} | {style} | {n} | lufs {:.2} | hard {:.2} | tp {:.2} | mean {:.0} p99 {:.0} machine {machine:.0} | r_mean {:.3} r_p99 {:.3} | bad {} | bowed {bowed} {players}",
+            "SONG {genre} | {style} | {n} | lufs {:.2} | hard {:.2} | tp {:.2} | mean {:.0} p99 {:.0} machine {machine:.0} | r_mean {:.3} r_p99 {:.3} | third {:.3} at {:.1} block {:.3} | bad {} | bowed {bowed} {players}",
             dsp::measure::loudness(full, RATE_F),
             dsp::measure::loudness(hard, RATE_F),
             amp_db(f64::from(dsp::measure::true_peak(full))),
@@ -1061,6 +1082,9 @@ fn cmd_songs(list: &[String]) {
             cost.p99_us,
             cost.mean_us / machine,
             cost.p99_us / machine,
+            cost.worst_third,
+            cost.worst_at,
+            cost.worst_block,
             click_metrics(full).non_finite
         );
     }
