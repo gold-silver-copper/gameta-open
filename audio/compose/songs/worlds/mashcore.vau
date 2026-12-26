@@ -108,7 +108,7 @@
     ; (An edit stands in the bar where it is heard, but not in a drop's first.)
     (let rule-at (if (= ruled 5) 5 (- ruled 4)))
     (let blade-at (if (= bladed 5) 5 (- bladed 4)))
-    (let new-chords '(rewrite way (anew (chorded theme ,turn) (chorded theme ,(+ turn 1)) (chorded theme ,(+ turn 2)))))
+    (let new-chords '(rewrite way (chorded-anew theme ,turn)))
     (let home-chords '(rewrite way (chorded theme ,turn)))
     (if (is kind 'ride)
       ; (The first flight is up a break nobody has cut.)
@@ -117,7 +117,7 @@
     (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
     (if (+ (is how 'lands) (is how 'at-once))
       '(e ,@(if (= d 1) '(e (at 2 (rewrite break rule)))
-              '(e (rewrite break ,(if (* (= d 2) (= meter 1) (is kind 'assault)) '(slowed 0.55) '(anew along (both along along))))
+              '(e (rewrite break ,(if (* (= d 2) (= meter 1) (is kind 'assault)) '(slowed 0.55) 'further))
                   (at ,rule-at (rewrite rule next-cut) (rewrite break rule))))
           ,@(if (is how 'at-once)
               '(e ,@(if (= (mod d 4) 0) '(e) '(e (at ,(if (= (mod d 4) 2) 4 5) (rewrite singing ,@(if (= d 1) '(e) '(e along)) rule)))) (at ,bladed ,@(if (= d 1) '(e) '(e (rewrite blade next-cut))) (rewrite break blade)))
@@ -136,11 +136,14 @@
     (if (is kind 'close) '(e (rewrite theme let-go)) '(e))))))))))))
 
 ; ---- Who plays what ----
-; The two scenes of a song: the tune sung over the break, and the blitz.
+; The three scenes of a song: the tune sung over the break, the blitz, and the
+; air between.
 (op mashcore-scene () here
   '(scene (drums (loop break)) (bass (with-stairs break (loop deep))) (lead (dark 0.45 (loop (free singing)))) (keys (dark 0.45 (loop organ)))))
 (op mashcore-blitz () here
   '(blitz (drums (loop break)) (bass (with-stairs break (loop deep))) (kick (loop stomps)) (lead (dark 0.45 (loop (free singing)))) (keys stabs)))
+(op mashcore-hush () here
+  '(hush (drums (loop air)) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
 ; (A drop lands without the tune, and the organ is struck with its hands. The reels say who drums on
 ; them: at the end a tape-deck plays one.)
 (op mashcore-lines (kind how) here
@@ -246,9 +249,10 @@
     ; What cuts the break and the tune, and what cuts the bars it leaves.
     (phrase rule (then (cut-half 2 ,(mashcore-how first))))
     (phrase blade (then (cut-half 4 ,(mashcore-how (+ first 1)))))
-    ; The two scenes of this song.
-    (phrase scene (section 8 quiet 0.52 (over way) ,@(tail (mashcore-scene))))
-    (phrase blitz (section 8 full 0.8 (over way) ,@(tail (mashcore-blitz))))
+    ; The scenes of this song.
+    (phrase scene (section 8 quiet 0.52 (over way) ,@(mashcore-scene)))
+    (phrase blitz (section 8 full 0.8 (over way) ,@(mashcore-blitz)))
+    (phrase hush (section 8 still 0.33 (over way) ,@(mashcore-hush)))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -260,4 +264,4 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band bpm)
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (mashcore-blitz) (mashcore-scene))) mashcore-lines (mashcore-edits-of stairs meter turn)))))
+      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (mashcore-blitz) (if (is (nth one 1) 'relief) (mashcore-hush) (mashcore-scene)))) mashcore-lines (mashcore-edits-of stairs meter turn)))))
