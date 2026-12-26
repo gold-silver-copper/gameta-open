@@ -38,6 +38,21 @@
       (if (< 4 k) '(none)
         (if (* (+ (= k 1) (= k 4)) (all-in (long-in (source (nth sung k) here)) 1 1)) '(1 1) c)))
     (eval '(harmonised ,what ,turn 0) here)))
+; The first four bars of the chords a tune asks for.
+(op four-of ('what turn m) here
+  (item-by-item (vau (c k all) there (if (< 4 k) '(none) c)) (eval '(harmonised ,what ,turn 0) here)))
+; For a book, that writes only what will be heard: a phrase as an edit, or
+; several, will have made it; and by which `turn` its chords, a `vamp` or
+; `four-of` it, are none that have been. (0 if there are no others.)
+(op done-to (how m) here
+  (if (if (count how) (is (called how) 'then) 0) (done-in-turn how 1 m) (eval (handed how '(quote ,m)) here)))
+(op done-in-turn (how k m) here
+  (if (< (count how) k) m (done-in-turn how (+ k 1) (done-to (nth how k) m))))
+(op chords-by (kind sung turn) here (eval '(,kind ,sung ,turn 0) here))
+(op a-turn-for (kind sung turn tried been) here
+  (if (< 6 tried) 0
+    (if (has-been (chords-by kind sung turn) been) (a-turn-for kind sung (+ 1 (mod turn 6)) (+ tried 1) been) turn)))
+(op follow-by (kind turn) here (if (= turn 0) '(l) '(l (rewrite way (,kind theme ,turn)))))
 ; A word in every hole of a line, as long as the hole is, and nowhere else: on
 ; the root its bar begins on.
 (op answering (line word) here
