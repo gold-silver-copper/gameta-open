@@ -1,81 +1,39 @@
 name: Web
-
-# The programs that run in a browser (web/programs.json), compiled to
-# WebAssembly; from main, published at https://grift.rs/gameta-open/.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: web-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 env:
   CARGO_TERM_COLOR: never
-  RUSTC_COLOR: never
   CARGO_INCREMENTAL: "0"
-
+  CARGO_PROFILE_RELEASE_STRIP: none
+  CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
 jobs:
-  plan:
+  where:
     runs-on: ubuntu-latest
-    outputs:
-      packages: ${{ steps.list.outputs.packages }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - id: list
-        run: echo "packages=$(jq -c '[.[].package] | unique' web/programs.json)" >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Build ${{ matrix.package }}
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJSON(needs.plan.outputs.packages) }}
-    steps:
       - uses: actions/checkout@v7
+        with: { ref: 9ec97031ce6f29ae4d5b7cea0c87e55014cb4d21, path: A }
+      - uses: actions/checkout@v7
+        with: { ref: eb91ab7ea1dc458502652c453fcd980f443e5270, path: B }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev pkg-config > /dev/null
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: v1-web
-          key: ${{ matrix.package }}
-          cache-on-failure: true
-      - run: web/build.sh ${{ matrix.package }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-${{ matrix.package }}
-          path: dist/
-          retention-days: 7
-
-  publish:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: web-*
-          path: dist
-          merge-multiple: true
-      - run: web/site.sh dist
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - id: deploy
-        uses: actions/deploy-pages@v4
+      - name: Build both
+        run: |
+          for v in A B; do
+            sed -nE 's/^(pub )?(pub\(crate\) )?const (DESK|KITS|BUSES|PARTS): u32 = ([0-9_a-fx <]+);.*/\3 \4/p' $v/audio/compose/src/pattern/lower.rs | python3 -c "import sys; [print(a, eval(b)) for a, b in (l.strip().split(' ', 1) for l in sys.stdin)]" > scopes-$v.txt; cat scopes-$v.txt
+            python3 bench/patch.py $v; cp bench/where.rs $v/audio/compose/examples/; (cd $v && cargo build --locked --release -p compose --example where && cp target/release/examples/where ../where-$v)
+          done
+      - name: Where the time goes
+        run: |
+          s="black-metal:1 baroque:1 thall:2 dungeon-synth:2 breakcore:1 trap:2"; lscpu | grep "Model name"
+          for v in A B; do ./where-$v $s > where-$v.tsv; done; python3 bench/table.py | tee table.txt
+      - name: Which functions
+        run: |
+          sudo apt-get install -y -qq linux-tools-common linux-tools-$(uname -r) > /dev/null || true; sudo sysctl -q kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+          for s in black-metal:1 baroque:1; do perf record -q -e cpu-clock -F 499 -o p.data ./where-B --plain $s && perf report -i p.data --stdio --no-children -g none --percent-limit 0.8 2>/dev/null | grep -v "^#" | head -45 | cut -c1-170 | sed "s/^/$s /" | tee -a functions.txt; done || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: where, path: "*.t*" }
