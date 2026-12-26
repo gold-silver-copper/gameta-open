@@ -31,10 +31,10 @@
 ; (From G on up the broken chords are an octave lower: the keys end there.)
 (op lolicore-chords-for (tonic) here
   (if (+ (is tonic 'g) (is tonic 'a) (is tonic 'bb)) '(low way) 'way))
-; (The others have it an octave up where they can: this is all bells.)
-(op lolicore-sung (who tonic 'what) here
-  (if (is who 'glockenspiel) '(high (high (free ,what)))
-  (if (* (- 1 (is who 'music-box)) (+ (is tonic 'a) (is tonic 'bb))) '(free ,what) '(high (free ,what)))))
+; (The tune is an octave up where that is not shrill: this is all bells. No
+; glockenspiel sings it: it has no two octaves but the ones that squeak.)
+(op lolicore-sung (tonic 'what) here
+  (if (+ (is tonic 'a) (is tonic 'bb)) '(free ,what) '(high (free ,what))))
 ; ---- What is done, and to what ----
 (op lolicore-how (first k) here (way-of '(ways (roll 4 1 0) (again 1/8) (roll 4 0.85 0) (roll 3 1 0) backwards) first k))
 (op lolicore-varied (k) here
@@ -62,12 +62,12 @@
 ; ---- Who plays what ----
 ; (`cast` is who has the tune when it is home, before everybody has it: the bells
 ; and somebody against them, the strings, or the keys.)
-(op lolicore-lines-of (cast lead-is tonic) here
+(op lolicore-lines-of (cast tonic) here
   (vau (kind how) there
     (let now-is '(drums (loop break)))
-    (let sung (lolicore-sung lead-is tonic theme))
+    (let sung (lolicore-sung tonic theme))
     (let jingles '(lead (loop ,sung)))
-    (let quick '(lead (loop ,(lolicore-sung lead-is tonic hurried))))
+    (let quick '(lead (loop ,(lolicore-sung tonic hurried))))
     (let glitters '(keys (loop sparkle)))
     (let low-end '(bass (with-stairs break (loop jumps))))
     (let four '(kick (loop stomps)))
@@ -117,10 +117,9 @@
   (let bpm (a-tempo))
   (let key-of (a-key))
   (let tonic (nth key-of 1))
-  ; (From A on up it would go off the glockenspiel's end.)
-  (let lead-is (if (+ (is tonic 'a) (is tonic 'bb)) (hire 'music-box 'square-lead 'saw-pluck) (hire 'glockenspiel 'music-box 'square-lead 'saw-pluck)))
+  (let lead-is (hire 'music-box 'square-lead 'saw-pluck))
   (let keys-is (if (+ (is tonic 'g) (is tonic 'a) (is tonic 'bb)) (hire 'harpsichord 'epiano 'clean-keys 'grand) (hire 'harpsichord 'epiano 'clean-keys 'vibes 'grand)))
-  (let sung (lolicore-sung lead-is tonic theme))
+  (let sung (lolicore-sung tonic theme))
   (let the-tune (lolicore-theme))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2 3 4))
@@ -160,4 +159,4 @@
       (style ,dialect) (bpm ,bpm) ,key-of (swing ,(between 50 57)) (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
       (meter 1) ,(a-world) ,(a-band bpm lead-is keys-is)
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (lolicore-blitz sung) (if (is (nth one 1) 'relief) (lolicore-hush) (lolicore-scene sung)))) (lolicore-lines-of cast lead-is tonic) (lolicore-edits-of turn first cast)))))
+      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (lolicore-blitz sung) (if (is (nth one 1) 'relief) (lolicore-hush) (lolicore-scene sung)))) (lolicore-lines-of cast tonic) (lolicore-edits-of turn first cast)))))
