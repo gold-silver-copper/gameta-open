@@ -58,6 +58,11 @@ fn phrase(p: &Piece, name: &str) -> Node {
     trees.iter().find(is).unwrap().list().unwrap()[2].clone()
 }
 
+/// How long a bar of the riff is, in bars of four beats.
+fn room_of(riff: &[Bar]) -> f64 {
+    riff[0].2 as f64 / 16.0
+}
+
 /// What the riff was at first, and what it became.
 fn lives(p: &Piece) -> (Vec<Bar>, Vec<(&Version, Vec<Bar>)>) {
     let became = (p.versions.iter())
@@ -163,9 +168,10 @@ fn a_riff_comes_home(p: &Piece) -> Wrong {
     if tune != phrase(p, "motif").to_string() {
         return Some("the tune ends as another".into());
     }
-    // (Where nobody but who sings is left, there is no last blow.)
-    let all = scenes(p);
-    let left = struck(p, all.last().unwrap(), "guitars", a_note);
+    // (Where nobody but who sings is left at the end, there is no last blow.)
+    let mut end = scenes(p).pop().unwrap();
+    end.from = end.to - room_of(&first);
+    let left = struck(p, &end, "guitars", a_note);
     let blown = blow[3].1 == [0] && blow[3].0 == 1;
     (!left.is_empty() && !blown).then(|| format!("ends on {:?}", blow[3]))
 }
@@ -559,6 +565,12 @@ fn two_guitars_make_it_whole(p: &Piece) -> Wrong {
     let v = v.unwrap();
     let all = scenes(p);
     let s = all.iter().find(|s| (s.from - v.from).abs() < 0.01).unwrap();
+    // (Its last bar may be the coming scene's already, where they are as one.)
+    let s = &Scene {
+        from: s.from,
+        to: s.to - room_of(&first),
+        role: s.role.clone(),
+    };
     let left = struck(p, s, "guitars", a_note);
     let right = struck(p, s, "twin", a_note);
     if right.is_empty() || !left.is_disjoint(&right) {
