@@ -895,6 +895,45 @@ fn a_waltz_leans_on_its_first_beat() {
     assert!((12..=34).contains(&waltzes), "{waltzes} of 130");
 }
 
+/// Where melodic's tune stands on the root of its chord, the pad has let go of
+/// the seventh, a half step right under it.
+#[test]
+fn no_pad_of_melodic_holds_a_seventh_right_under_the_tune() {
+    let (mut bars, mut sour, mut sevenths) = (0, Vec::new(), 0);
+    for n in 93040..93120 {
+        let p = crate::vau::styled("breakcore", "melodic", n).unwrap();
+        let s = song("page", &p.page, books::shelf).unwrap();
+        let bar = s.meter.to_f64();
+        let mut by: BTreeMap<i64, (Vec<(f64, i32)>, Vec<i32>)> = BTreeMap::new();
+        for b in &p.beats {
+            let crate::vau::Sound::Note(x) = b.what else {
+                continue;
+            };
+            let here = by.entry(((b.at + 0.02) / bar).floor() as i64).or_default();
+            match &*b.who {
+                "lead" => here.0.push((b.at, x.round() as i32)),
+                "pad" => here.1.push(x.round() as i32),
+                _ => {}
+            }
+        }
+        for (k, (tune, mut pad)) in by {
+            pad.sort_unstable();
+            sevenths += usize::from(pad.len() == 4);
+            let end = (k + 1) as f64 * bar;
+            let next = tune.iter().skip(1).map(|t| t.0).chain([end]);
+            let long = tune.iter().zip(next).filter(|(t, to)| to - t.0 > 0.23);
+            let Some(top) = pad.get(3) else { continue };
+            bars += 1;
+            if long.map(|(t, _)| t.1).any(|x| x == top + 1) {
+                sour.push(format!("{n} bar {}", k + 1));
+            }
+        }
+    }
+    assert!(sevenths > 500, "{sevenths} sevenths");
+    let few = sour.len() * 200 <= bars;
+    assert!(few, "{} of {bars}: {}", sour.len(), sour.join(", "));
+}
+
 /// The marks and a page of each world, for reporting.
 #[test]
 #[ignore = "a report, run by hand"]
