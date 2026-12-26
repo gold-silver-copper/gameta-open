@@ -112,7 +112,7 @@ crate::song::kind!(Choirs {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato],
+        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
         VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Timbre],
     },
     shape: |_| Shape {
