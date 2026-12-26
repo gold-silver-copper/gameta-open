@@ -1263,6 +1263,13 @@ fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
         let alone = p.beats.iter().filter(here).all(drums);
         say(!alone, format!("bar {}: the drum alone", s.from));
     }
+    // (One drummer and one more: a side drum taken up is not taken up again.)
+    let mut struck: BTreeMap<i64, usize> = BTreeMap::new();
+    for b in p.beats.iter().filter(|b| &*b.who == "drums") {
+        *struck.entry((b.at * 16.0).round() as i64).or_default() += 1;
+    }
+    let most = struck.values().max().copied().unwrap_or(0);
+    say(most <= 2, format!("{most} strokes on the drums at once"));
     // From its second minute most of what is sung stands in rewritten text.
     let late: Vec<&crate::vau::Beat> = (p.beats.iter())
         .filter(|b| secs(b.at) >= 60.0 && matches!(b.what, Sound::Note(_)))

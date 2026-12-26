@@ -206,20 +206,20 @@
       ,@(if (+ (* early chords-there) new-chords) '(l ,(follow turn)) '(l))
       (rewrite march (thickened ,full-beat))
       ,@(if answered-by '(l (rewrite shadow (back-to theme) said-after)) '(l))
-      (rewrite road (as-a full) (hotter 0.27) (left-by out) (given-to lead second) (joined-by (at 5 (rewrite march (thickened ,(- 5 full-beat))) ,@(if (is change 'graced) '(l) '(l ,sung-again))))
+      (rewrite road (as-a full) (hotter 0.27) (left-by out) (left-by at) (given-to lead second) (joined-by (at 5 (rewrite march (thickened ,(- 5 full-beat))) ,@(if (is change 'graced) '(l) '(l ,sung-again))))
         ,@(if (count joins) '(l (joined-by ,(nth joins 1))) '(l))
         ,@(if answered-by '(l (joined-by (enters 5 (lead (loop (free shadow)))))) '(l)))
       road
       ,@(if twice '(l
           (rewrite theme (back-to motif) ,journey)
           ,(follow other-turn)
-          (rewrite road (hotter 0.04) (given-to second lead) (joined-by (at 5 (rewrite march (thickened 1)) ,sung-again)) ,@(if answered-by '(l (left-by enters)) '(l))
+          (rewrite road (hotter 0.04) (given-to second lead) (left-by at) (joined-by (at 5 (rewrite march (thickened 1)) ,sung-again)) ,@(if answered-by '(l (left-by enters)) '(l))
              ,@(if (< (count joins) 2) '(l) '(l (left-by ,(called (nth joins 1))) (joined-by ,(nth joins 2)))))
           road) '(l))
       ,@(if early '(l) the-chapel)
       (rewrite theme (back-to motif))
-      ; (Now and then it is heard from the next street first.)
       ,@(if returns '(l
+          ; It is heard from the next street first.
           ,@(if (* bed-on-road (+ new-chords twice (* (- 1 early) chords-there))) '(l ,(follow turn)) '(l))
           (rewrite stride bare-skinned)
           (rewrite road (as-a quiet) (cooler 0.31) (left-by at) (left-by bass) (left-by enters) (given-to ,@(pick '(l second lead) '(l lead second))))
@@ -229,7 +229,7 @@
       (rewrite way (chorded theme ,turn) brought-home)
       (rewrite march drawn-near)
       (rewrite shadow (back-to motif) ,(nth voices-of voice))
-      (rewrite road the-finale (left-by enters) (given-to second lead) (joined-by ,second-line) ,@(if returns '(l (joined-by ,bass-line)) '(l))
+      (rewrite road the-finale (left-by at) (left-by enters) (given-to second lead) (joined-by ,second-line) ,@(if returns '(l (joined-by ,bass-line)) '(l))
         ,@(if (< (count joins) 2) '(l) '(l (joined-by ,(nth joins (if twice 1 2)))))
         ,@(if long-finale '(l longer) '(l))
         (joined-by (at ,(if long-finale 9 5) (rewrite shadow (back-to motif) ,(nth voices-of (+ voice 1))) ,sung-again)))
