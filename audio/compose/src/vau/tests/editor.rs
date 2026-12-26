@@ -1609,7 +1609,7 @@ fn scratch_five_o_two() {
     for (name, s) in [("EDITED", &a), ("PLAIN", &b)] {
         let end = s.song.music.len.0.to_f64();
         out.push(format!("{name} 502 key {} {:?} end {end}", s.song.key, s.song.mode));
-        for x in notes(&of_part(&s.song, "lead")).iter().filter(|x| x.0.to_f64() > end - 12.0) {
+        for x in notes(&of_part(&s.song, "lead")).iter().filter(|x| x.0 > 16.0 * (end - 12.0)) {
             out.push(format!("{name} 502 {x:?}"));
         }
     }
