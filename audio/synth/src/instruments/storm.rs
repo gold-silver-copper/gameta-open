@@ -178,6 +178,8 @@ pub struct Bass {
     age: u32,
     amp: Smoother,
     target: f32,
+    /// How hard it was last struck.
+    struck: f32,
     pub level: f32,
     /// The 808's level as it last sounded, and where a note that took it
     /// over while it sounded started from (none: struck from silence).
@@ -255,6 +257,7 @@ impl Bass {
             age: 0,
             amp: Smoother::new(rate, 0.02, 0.0),
             target: 0.0,
+            struck: 0.0,
             level: 0.4,
             env: 0.0,
             from: None,
@@ -285,7 +288,7 @@ impl Bass {
         self.bend_step = 0.0;
         self.bend_left = 0;
         self.age = 0;
-        self.target = vel;
+        (self.target, self.struck) = (vel, vel);
         self.from = (self.env > 1e-6 || self.grit_env > 1e-6).then_some(self.env);
         self.grit_from = self.grit_env;
         self.ring = 1.0;
@@ -341,6 +344,12 @@ impl Bass {
         self.bend_step = (target - cur) / over as f32;
         self.bend_left = over;
         true
+    }
+
+    /// Held on: a note let go where the next is joined to it does not fade,
+    /// and is as loud as it was struck.
+    pub fn hold(&mut self) {
+        self.target = self.struck;
     }
 
     /// Lets go: held basses fade, a picked one is stopped by the hand.
@@ -2032,7 +2041,8 @@ impl Mono {
     /// opening from the start), or slurred (`legato`: the pitch glides
     /// there from the sounding note, the filter's contour carries on).
     pub fn note(&mut self, midi: f32, vel: f32, seconds: f32, legato: bool) {
-        let slurred = legato && self.target > 0.0;
+        // (Held, or let go this moment: the last note ended where this begins.)
+        let slurred = legato && (self.target > 0.0 || self.amp.value() > 0.5);
         if !slurred {
             self.freq.set(hz(midi));
             self.age = 0;
@@ -2191,6 +2201,7 @@ dsp::restore_fields!(Bass {
     age,
     amp,
     target,
+    struck,
     level,
     env,
     from,

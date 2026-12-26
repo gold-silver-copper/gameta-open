@@ -363,7 +363,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
             ),
         );
     }
-    // Main: told apart, and not when the words are shuffled.
+    // Main: told apart, and not when the names are shuffled.
     let rows: Vec<(usize, Vec<f64>)> = (ours.iter())
         .flat_map(|(k, of)| of.played.iter().map(|p| (*k, features(&p.song))))
         .collect();
@@ -377,6 +377,21 @@ fn marks() -> (Vec<String>, Vec<String>) {
             "MAIN told apart {acc:.3} (chance 0.20), recall {}",
             recall_s.join(" ")
         ),
+    );
+    // Shuffle just the names: the same songs and forty of each name remain.
+    // Even the best of sixteen draws must lose the distinction.
+    let mut best = 0.0_f64;
+    for trial in 0..16 {
+        let mut shuffled = rows.clone();
+        for i in (1..shuffled.len()).rev() {
+            let j = seed::mix(trial, i as u64) as usize % (i + 1);
+            (shuffled[i].0, shuffled[j].0) = (shuffled[j].0, shuffled[i].0);
+        }
+        best = best.max(told_apart(&shuffled).0);
+    }
+    check(
+        best <= 0.35,
+        format!("CONTROL shuffled names best of 16 {best:.3} (chance 0.20)"),
     );
     // (Not a mark: how much each kind of feature tells alone.)
     let mut aside = Vec::new();

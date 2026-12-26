@@ -56,7 +56,8 @@
 (op dark-turned () here
   (pick '(then (in-bar 2 (moved 1)) (in-bar 3 (moved -2))) '(then (in-bar 1 fuller) (in-bar 3 (moved 2))) '(in-bar 2 (moved -3)) '(then (in-bar 2 mirrored) (in-bar 3 (moved 1)))))
 (op dark-journey () here
-  (pick '(climbing -1) '(climbing 1) '(then mirrored (moved 1)) '(then (moved -3) (in-bar 3 mirrored)) '(then replied (moved 2))))
+  (pick '(anew (climbing -1) (climbing 1)) '(anew (climbing 1) (climbing -1)) '(anew (both mirrored (moved 1)) (climbing -1))
+        '(anew (both (moved -3) (in-bar 3 mirrored)) (climbing 1)) '(anew (both replied (moved 2)) (climbing 1))))
 ; (A tune can leave but one chord to a bar: then two of them, half a bar each.)
 (op dark-chords (turn) here
   '(rewrite way (anew (harmonised theme ,turn) (harmonised theme ,(+ turn 1)) (harmonised theme ,(+ turn 2)) (harmonised-in-triads theme ,turn) sevenths)))
@@ -94,8 +95,10 @@
 (op dark-bridge (turn) here
   '(s (rewrite theme (back-to motif) ,(dark-journey)) ,(dark-chords turn)
       (rewrite scene as-written (so 8 quiet ,(dark-hot 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
-(op dark-climb () here
-  '(s (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow (slipped figure))))) scene))
+; (The second time the laps are half as long.)
+(op dark-climb (closer) here
+  '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
+      (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow (slipped figure))))) scene))
 ; Together, in one of three ways: the second bow finds the first and then the
 ; first break is whole over what it has become; it finds it only in the middle
 ; of one long rave; or they meet, and slip again to the end.
@@ -130,7 +133,7 @@
 ; both breaths are short, and what comes after what. The voice says its tune as
 ; it is, is away twice, and comes home.
 (op dark-ways () here '(bars 56 60 60 56 60 52 52 60 68 56 52 52))
-(op dark-way (k gathers one two three bridging climbing-up breath-one breath-two) here
+(op dark-way (k gathers one two three bridging climbing-up climbing-on breath-one breath-two) here
   (nth '(ways
     (s ,@gathers ,@(one 16) ,@breath-one ,@(two 16) ,@bridging ,@breath-two)
     (s ,@gathers ,@climbing-up ,@(one 16) ,@breath-one ,@bridging ,@(two 16) ,@breath-two)
@@ -141,7 +144,7 @@
     (s ,@gathers ,@(one 16) ,@breath-one ,@bridging ,@climbing-up ,@(two 8) ,@breath-two)
     (s ,@gathers ,@(one 8) ,@bridging ,@(two 16) ,@breath-one ,@climbing-up ,@(three 8) ,@breath-two)
     (s ,@gathers ,@(one 16) ,@breath-one ,@(two 8) ,@bridging ,@climbing-up ,@(three 16) ,@breath-two)
-    (s ,@gathers ,@climbing-up ,@(one 8) ,@breath-one ,@bridging ,@climbing-up ,@(two 16) ,@breath-two)
+    (s ,@gathers ,@climbing-up ,@(one 8) ,@breath-one ,@bridging ,@climbing-on ,@(two 16) ,@breath-two)
     (s ,@gathers ,@breath-one ,@(one 8) ,@bridging ,@(two 16) ,@breath-two ,@climbing-up)
     (s ,@gathers ,@climbing-up ,@(one 16) ,@bridging ,@breath-one ,@(two 8) ,@breath-two)) k))
 ; Four bars or eight: eight if the song would be too short, four if too long.
@@ -173,7 +176,7 @@
   (let hollow-first (pick 0 1))
   (let breath-one (if hollow-first (hollow first-breath) (dark-vigil first-breath)))
   (let breath-two (if hollow-first (dark-vigil next-breath) (hollow next-breath)))
-  (let middle (dark-way k (dark-gathering 8) one two three (dark-bridge turn) (dark-climb) breath-one breath-two))
+  (let middle (dark-way k (dark-gathering 8) one two three (dark-bridge turn) (dark-climb 0) (dark-climb 1) breath-one breath-two))
   '(page
     (use "scene")
     (use "editor")
