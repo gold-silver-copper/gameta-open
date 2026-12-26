@@ -124,7 +124,7 @@
     '(l (growl (loop (pulse "X----" (roots (low (low way)))))) (keys (loop (arp 1 way))) (held (loop (low way))))
     '(l (upper (loop (free theme))) (held (loop (low way))) (keys (loop (arp 1/2 way))))))
   (let floor-line '(sub (loop (pulse ,(pick "X--X------X-----" "X-----X---------" "X---------X--X--" "X-----X-----X---" "X-X-------X-----") (roots (low (low (low way))))))))
-  (let joining '(several (rewrite guests turned-round) (rewrite rush (welcoming guests) (hotter-with-time 0.81 0.95))))
+  (let joining '(several (rewrite guests turned-round) (rewrite rush (welcoming guests) (hotter 0.08))))
   (let how-often (pick 4 4 2))
   ; (Either is heard at once: before the blades are read again they have turned.
   ; A blade more, and it cuts; or it cuts and is none of theirs.)

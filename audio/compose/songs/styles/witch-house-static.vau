@@ -29,21 +29,21 @@
   (let ticks-on (pick 0 1))
   (let edge (pick '(l) '(l (out 4 drums clap low808 growl)) '(l (out 2 low808 growl drums)) '(l)))
   (let sticks (pick '(e (in-bar 4 (stuck 2))) '(e (in-bar 2 (stuck 1))) '(e (in-bar 3 (stuck 2))) '(e (in-bar 1 chopped) (in-bar 4 (stuck 1)))))
-  (let away (pick '(e mirrored) '(e (climbing -1)) '(e (moved -3) (in-bar 3 chopped)) '(e (dragged 1)) '(e turned-round (moved -2))))
-  (let drags '(e (dragged 2)))
+  (let away (pick '(e mirrored) '(e (climbing -1)) '(e (moved -3) (in-bar 3 chopped)) '(e (dragged-down 1)) '(e turned-round (moved -2))))
+  (let drags '(e (dragged-down 2)))
   ; Three hard scenes that are not home: it sticks, it is somebody else's, and
   ; there are only blows. The tape loses more in each.
   (let order (pick '(o stick stray blows) '(o stray stick blows) '(o stick blows stray) '(o stray blows stick)))
   (let edits-of (vau (what) there (if (is what 'stick) sticks (if (is what 'stray) away drags))))
   ; And the chords that each stands on, found once.
-  (let found-for (vau (what) there (eval '(dread ,(if (is what 'home) song-line (eval '(then-all ,song-line ,@(edits-of what)) here)) ,shade 0) here)))
+  (let found-for (vau (what) there (eval '(gloom ,(if (is what 'home) song-line (eval '(then-all ,song-line ,@(edits-of what)) here)) ,shade 0) here)))
   (let at-home (found-for 'home))
   (let when-stuck (found-for 'stick))
   (let when-astray (found-for 'stray))
   (let when-blown (found-for 'blows))
   (let way-of (vau (what) there (if (is what 'home) at-home (if (is what 'stick) when-stuck (if (is what 'stray) when-astray when-blown)))))
   (let before (vau (k) there (if (= k 1) 'home (nth order (- k 1)))))
-  (let tape-line '(deck (loop (mask (four-of gaps) tape))))
+  (let tape-line '(deck (loop (mask (four-times gaps) tape))))
   (let with-it (vau (what k) there
     (if (is what 'blows) '(l (left-by deck) ,@(if (is (before k) 'stray) '(l (given-to upper lead)) '(l)))
       '(l ,@(if (is (before k) 'blows) '(l (joined-by ,tape-line)) '(l))
@@ -114,7 +114,7 @@
       ,@(chords-if (way-of (nth order 3)) at-home shade)
       (rewrite gaps (back-to first-gaps))
       (rewrite tape (back-to (crush 12 1 (reel ,bpm 0.3 (lead (low (free theme)))))))
-      (rewrite shadow (against way) (moved 0))
+      (rewrite shadow (against way) (moved 0) (over-its-floor 6))
       (rewrite wreck the-finale (left-by out) ,@(if (is (nth order 3) 'blows) '(l (joined-by ,tape-line)) (if (is (nth order 3) 'stray) '(l (given-to upper lead)) '(l))) (joined-by (upper (loop (low (free shadow))))))
       wreck
       (rewrite way grounded)
