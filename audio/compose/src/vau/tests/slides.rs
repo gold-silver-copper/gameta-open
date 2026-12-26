@@ -176,7 +176,7 @@ fn a_glide_told_another_time_is_another_glide() {
 
 /// One long glide, where the 808 is by itself, in about half of the slow songs
 /// and a few of drill's; it falls far, it takes its time, and nobody low is
-/// struck on its way.
+/// struck on its way; and it leads into a rise.
 #[test]
 fn a_slow_trap_has_one_long_glide_or_none() {
     let mut wrong = Vec::new();
@@ -198,6 +198,18 @@ fn a_slow_trap_has_one_long_glide_or_none() {
             let bar = 240.0 / p.score.chart.bpm.get();
             for glide in all {
                 let (from, to, down) = glide;
+                let scenes = &p.score.chart.sections;
+                let there = |s: &crate::pattern::score::Section| {
+                    let span = s.span;
+                    span.from().to_f64() * bar <= from && from < span.to().to_f64() * bar
+                };
+                let next = scenes
+                    .iter()
+                    .position(there)
+                    .and_then(|k| scenes.get(k + 1));
+                if !next.is_some_and(|s| s.name.starts_with("rise")) {
+                    wrong.push(format!("{style} {n}: its glide leads into no rise"));
+                }
                 if is_none(&glide) {
                     let long = to - from;
                     wrong.push(format!("{style} {n}: {down} half steps in {long:.2} s"));

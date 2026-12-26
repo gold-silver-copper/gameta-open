@@ -90,6 +90,11 @@
   (let soon (pick '(l) '(l) '(l alone) '(l feint)))
   ; (Never the same one twice.)
   (let at-last (if (count soon) (pick '(l) (if (is (nth soon 1) 'alone) '(l feint) '(l alone))) (pick '(l alone) '(l) '(l feint))))
+  ; (Its long fall leads into a rise: where it was to be alone early it is so
+  ; late, before the last build.)
+  (let too-early (is (nth '(x ,@soon none) 1) 'alone))
+  (let at-last (if too-early '(l alone) at-last))
+  (let soon (if too-early '(l) soon))
   (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
   (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
   ; (Alone, it glides: once in the song, and as long as a bar.)
