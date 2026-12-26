@@ -48,21 +48,22 @@ fn main() -> std::io::Result<()> {
                         let mut f = std::io::BufWriter::new(std::fs::File::create(format!(
                             "{name}_{say}_{midi}_{loud}_{kind}.wav"
                         ))?);
-                        let n = (x.len() * 4) as u32;
+                        let n = (x.len() * 3) as u32;
                         f.write_all(b"RIFF")?;
                         f.write_all(&(36 + n).to_le_bytes())?;
                         f.write_all(b"WAVEfmt ")?;
                         f.write_all(&16u32.to_le_bytes())?;
-                        f.write_all(&3u16.to_le_bytes())?;
+                        f.write_all(&1u16.to_le_bytes())?;
                         f.write_all(&1u16.to_le_bytes())?;
                         f.write_all(&48_000u32.to_le_bytes())?;
-                        f.write_all(&192_000u32.to_le_bytes())?;
-                        f.write_all(&4u16.to_le_bytes())?;
-                        f.write_all(&32u16.to_le_bytes())?;
+                        f.write_all(&144_000u32.to_le_bytes())?;
+                        f.write_all(&3u16.to_le_bytes())?;
+                        f.write_all(&24u16.to_le_bytes())?;
                         f.write_all(b"data")?;
                         f.write_all(&n.to_le_bytes())?;
                         for v in x {
-                            f.write_all(&v.to_le_bytes())?;
+                            let i = (v / 8.0 * 8_388_607.0).clamp(-8_388_607.0, 8_388_607.0) as i32;
+                            f.write_all(i.to_le_bytes().get(..3).unwrap_or_default())?;
                         }
                     }
                 }
