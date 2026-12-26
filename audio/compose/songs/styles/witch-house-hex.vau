@@ -74,7 +74,7 @@
       (bpm ,bpm)
       (key ,(pick 'c 'c# 'd 'c# 'd) ,(pick 'phrygian 'locrian 'harmonic 'phrygian 'locrian))
       (seed ,(between 1 9999))
-      (hall ,(pick 6.5 7.4 8.2) 2)
+      (hall ,(pick 6.5 7.4 8.2) 2 0.85)
       (press 0 0.1)
       ,(a-world)
       (players
@@ -82,15 +82,16 @@
         (clap ,(pick 'tr808 'tr909) (level ,(between 10 12)) (skins 0 ,(between -8 -5) 0 0) (wide 1.6) (room -3))
         (low808 808-zay (level ,(between 3 5)))
         (growl ,(pick '808-blown '808-spinz '808-screw) (level ,(between 5 7)) (cut 90) (room -24))
-        (lead ,(nth sings-it 1) (level ,(between -1 2)) (cut 170) (room ,(between -5 -1)) (echo ,(between -14 -9)))
-        (upper ,(nth sings-it 2) (level ,(between -4 -1)) (cut 170) (pan ,(pick -0.16 0.16)) (room -4))
-        (held ,(hire 'darkpad 'pipe-pad 'tonewheels 'air-pads) (level ,(between -4 -1)) (cut 240) (room -4)))
+        (lead ,(nth sings-it 1) (level ,(between -1 2)) (pump 0.3 0.35) (cut 170) (room ,(between -5 -1)) (echo ,(between -14 -9)))
+        (upper ,(nth sings-it 2) (level ,(between -4 -1)) (pump 0.45 0.4) (cut 170) (pan ,(pick -0.16 0.16)) (room -4))
+        (held ,(hire 'darkpad 'pipe-pad 'tonewheels 'air-pads) (level ,(between -4 -1)) (pump 0.72 0.5) (cut 240) (room -4)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick
         '(section 4 open ,(about 0.3) (over way) ,haze (low808 (take 1 low-line)) (lead (loop (far (low (free theme))))))
         '(section ,(pick 4 8) open ,(about 0.36) (over way) ,haze (low808 (loop low-line)) ,voice ,@(pick '(l) '(l (out 4 low808))))
         '(section 4 open ,(about 0.42) (over way) ,haze (low808 (take 1 low-line)) (drums (far (loop toms))) ,voice ,@(pick '(l) '(l (out 4 drums))))
         '(section 4 open ,(about 0.68) (over way) ,haze (drums (loop toms)) ,@the-blow ,voice)
+        '(section 4 open ,(about 0.69) (over way) ,haze (drums (loop toms)) (low808 (loop low-line)) ,voice)
         '(section 4 open ,(about 0.27) (over way) (low808 (loop low-line))))
       circle
       ,@(turn-of 1) ,@(turn-of 2) ,@(turn-of 3) ,@(gap 4)

@@ -49,6 +49,9 @@ pub struct Player {
     pub cut: Option<f32>,
     /// The takes it records: at this tempo, this worn (0..1).
     pub tape: Option<(u32, f32)>,
+    /// Sidechain ducking by the song's kicks: depth (0..0.7488, <= 12 dB) and
+    /// recovery time (seconds, clamped before the next beat).
+    pub pump: Option<(f32, f32)>,
     pub at: At,
 }
 
@@ -127,6 +130,9 @@ pub struct Song {
     pub mode: Scale,
     /// Seconds of the hall's tail and how large it is.
     pub hall: (f32, f32),
+    /// Optional high-frequency damping of the hall (0..1); when given on a
+    /// long hall (> 3.5 s), also raises the room return low-cut up to 400 Hz.
+    pub hall_damp: Option<f32>,
     /// dB of make-up into the master, and how hard it is driven (0..1).
     pub press: (f32, f32),
     /// dB more (or less) of the bottom under 90 Hz, out of the master.
@@ -157,6 +163,7 @@ impl Default for Song {
             key: 0,
             mode: Scale::Aeolian,
             hall: (2.2, 1.0),
+            hall_damp: None,
             press: (0.0, 0.0),
             weight: 0.0,
             stage: false,
@@ -435,6 +442,16 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             Some(("hall", [secs, size])) => {
                 let (a, b) = (ev.num(secs, &there)?, ev.num(size, &there)?);
                 ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
+                ev.song.hall_damp = None;
+            }
+            Some(("hall", [secs, size, damp])) => {
+                let (a, b, c) = (
+                    ev.num(secs, &there)?,
+                    ev.num(size, &there)?,
+                    ev.num(damp, &there)?,
+                );
+                ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
+                ev.song.hall_damp = Some((c.to_f64() as f32).clamp(0.0, 1.0));
             }
             Some(("press", [db, drive])) => {
                 let (a, b) = (ev.num(db, &there)?, ev.num(drive, &there)?);
@@ -589,6 +606,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         afterimage: None,
         cut: None,
         tape: None,
+        pump: None,
         at: p.at.clone(),
     };
     for s in settings {
@@ -626,9 +644,12 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("feet", [n]) => out.feet = *n as u32,
             ("cut", [hz]) => out.cut = Some(hz.clamp(20.0, 2_000.0)),
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
+            ("pump", [amount, release]) => {
+                out.pump = Some((amount.clamp(0.0, 0.7488), release.clamp(0.01, 2.0)));
+            }
             _ => {
                 return s.fault(format!(
-                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, skins, mics, feet, afterimage"
+                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage"
                 ));
             }
         }
@@ -859,6 +880,11 @@ pub(super) fn scored(
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
     let mut moves = Vec::new();
+    let kicks = if song.players.iter().any(|p| p.pump.is_some()) {
+        kick_hits(song, &hushes)?
+    } else {
+        Vec::new()
+    };
     for p in &song.players {
         let mut own: Vec<Event> = (song.music.events.iter())
             .filter(|e| e.part.as_ref() == Some(&p.name))
@@ -879,11 +905,18 @@ pub(super) fn scored(
             said.push(format!("{}: {} never plays", p.at, p.name));
             continue;
         }
+        let pump = match p.pump {
+            Some((amount, release)) => pump_curve(&kicks, song.bpm, amount, release)?,
+            None => None,
+        };
         let name = lasting(&p.name);
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
-            for (part, t) in taped(song, p, name, &tape, &plan, &mut moves)? {
+            for (part, mut t) in taped(song, p, name, &tape, &plan, &mut moves)? {
+                if let Some(ref c) = pump {
+                    apply_pump(&mut t, c)?;
+                }
                 score.push::<Part>(part, t)?;
             }
         }
@@ -893,7 +926,10 @@ pub(super) fn scored(
             } else {
                 lasting(&format!("{name} live"))
             };
-            for (part, t) in played(song, p, name, &live, &plan, &mut said)? {
+            for (part, mut t) in played(song, p, name, &live, &plan, &mut said)? {
+                if let Some(ref c) = pump {
+                    apply_pump(&mut t, c)?;
+                }
                 score.push::<Part>(part, t)?;
             }
         }
@@ -1356,6 +1392,13 @@ fn ridden(plan: &Plan, hushes: &[Span], shut: f32, of: &[(f32, f32)]) -> Result<
 fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Desk, Refused> {
     let mut d = plain_desk();
     (d.space.decay, d.space.size) = song.hall;
+    if let Some(damp) = song.hall_damp {
+        d.space.damp = damp;
+        if song.hall.0 > 3.5 {
+            let u = ((song.hall.0 - 3.5) / 2.5).clamp(0.0, 1.0);
+            d.room_low_cut = Some(240.0 + 160.0 * u);
+        }
+    }
     d.space.echo = (45.0 / f64::from(song.bpm)) as f32;
     d.master.glue_db = -13.0;
     d.master.ratio = 2.2;
@@ -1609,6 +1652,153 @@ fn together(ride: &Curve, was: &Curve) -> Result<Option<Box<Curve>>, Refused> {
     Ok(Some(Box::new(both)))
 }
 
+/// Every sounding kick stroke in the song (live kits, taped kits, and gabber
+/// kicks), deduplicated to the strongest hit within a 256th of a bar.
+fn kick_hits(song: &Song, hushes: &[Span]) -> Result<Vec<(Q, f32)>, Refused> {
+    let gabbers: BTreeSet<&Rc<str>> = song
+        .players
+        .iter()
+        .filter(|p| matches!(p.instrument, Instrument::Gabber(_)))
+        .map(|p| &p.name)
+        .collect();
+    let mut raw: Vec<(Q, f32)> = Vec::new();
+    for p in &song.players {
+        let mut own: Vec<Event> = song
+            .music
+            .events
+            .iter()
+            .filter(|e| e.part.as_ref() == Some(&p.name))
+            .cloned()
+            .collect();
+        hush(&mut own, hushes)?;
+        for e in &own {
+            match &e.what {
+                What::Hit {
+                    drum: Drum::Kick,
+                    vel,
+                    ..
+                } => raw.push((e.at, *vel)),
+                What::Note { vel, .. } if gabbers.contains(&p.name) => raw.push((e.at, *vel)),
+                What::Read(r)
+                    if r.onward() && r.speed > Q::ZERO && !matches!(r.how, How::Brakes(_)) =>
+                {
+                    let reel_start = Q::sixteenths(r.cue)
+                        .plus(r.from)?
+                        .plus(r.speed.scale(r.into)?)?;
+                    let reel_end = reel_start.plus(e.len.scale(r.speed)?)?;
+                    for k in &r.reel.music.events {
+                        if let What::Hit {
+                            drum: Drum::Kick,
+                            vel,
+                            ..
+                        } = k.what
+                            && k.at >= reel_start
+                            && k.at < reel_end
+                        {
+                            let at = e.at.plus(k.at.minus(reel_start)?.over(r.speed)?)?;
+                            raw.push((at, vel));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    raw.sort_by_key(|&(at, _)| at);
+    let min_gap = Q::ratio::<1, 256>();
+    let mut out: Vec<(Q, f32)> = Vec::new();
+    for (at, vel) in raw {
+        if let Some(last) = out.last_mut()
+            && at.minus(last.0)? < min_gap
+        {
+            last.1 = last.1.max(vel);
+        } else {
+            out.push((at, vel));
+        }
+    }
+    Ok(out)
+}
+
+/// Sidechain gain-reduction curve (dB) driven by `hits`: ducks up to 12 dB
+/// with a click-free attack and exponential-shaped recovery finishing before
+/// the next beat.
+fn pump_curve(
+    hits: &[(Q, f32)],
+    bpm: u32,
+    amount: f32,
+    release: f32,
+) -> Result<Option<Curve>, Refused> {
+    let depth = amount.clamp(0.0, 0.7488);
+    if depth <= 0.0 || hits.is_empty() {
+        return Ok(None);
+    }
+    let bpm = f64::from(bpm.max(1));
+    let bar_sec = 240.0 / bpm;
+    let max_rel = 0.85 * (60.0 / bpm);
+    let rel_sec = f64::from(release).clamp(0.01, max_rel);
+    let rel_ticks = (rel_sec / bar_sec * 512.0).round().max(4.0) as i64;
+    let tick = |n: i64| Q::bars(n).over(Q::bars(512));
+    let q1 = tick((rel_ticks / 4).max(1))?;
+    let q2 = tick(((rel_ticks * 11) / 20).max(2))?;
+    let q3 = tick(rel_ticks)?;
+    let half_atk = Q::ratio::<1, 1024>();
+
+    let sample = |pts: &[(Q, f32)], t: Q| -> f32 {
+        match pts.binary_search_by_key(&t, |p| p.0) {
+            Ok(i) => pts.get(i).map_or(0.0, |p| p.1),
+            Err(0) => 0.0,
+            Err(i) => match (pts.get(i - 1), pts.get(i)) {
+                (Some(&(t0, v0)), Some(&(t1, v1))) => {
+                    let u = (t.to_f64() - t0.to_f64()) / (t1.to_f64() - t0.to_f64()).max(1e-12);
+                    v0 + (v1 - v0) * u as f32
+                }
+                _ => 0.0,
+            },
+        }
+    };
+
+    let mut pts: Vec<(Q, f32)> = Vec::new();
+    for &(at, vel) in hits {
+        let g = (1.0 - depth * vel.clamp(0.0, 1.0)).max(0.2512);
+        let dip = 20.0 * g.log10();
+        let pre = if at > half_atk {
+            at.minus(half_atk)?
+        } else {
+            Q::ZERO
+        };
+        let peak = at.plus(half_atk)?;
+        let pre_db = sample(&pts, pre);
+        while pts.last().is_some_and(|&(t, _)| t >= pre) {
+            pts.pop();
+        }
+        pts.push((pre, pre_db));
+        let bot = dip.min(pre_db);
+        pts.push((peak, bot));
+        pts.push((peak.plus(q1)?, 0.50 * bot));
+        pts.push((peak.plus(q2)?, 0.20 * bot));
+        pts.push((peak.plus(q3)?, 0.0));
+    }
+    let mut curve = Curve::new();
+    for (t, db) in pts {
+        curve.to(t, db)?;
+    }
+    Ok(Some(curve))
+}
+
+fn apply_pump(part: &mut Part, pump: &Curve) -> Result<(), Refused> {
+    let out = match part {
+        Part::Voiced { out, .. } | Part::Tape { out, .. } => Some(out),
+        Part::Pads(p) => Some(&mut p.out),
+        Part::Wobble(w) => Some(&mut w.out),
+        Part::Guitars(g) => Some(&mut g.out),
+        Part::Kit(_) => None,
+    };
+    if let Some(Out::Strip(strip)) = out {
+        strip.gain = together(pump, &strip.gain.take().unwrap_or_default())?;
+    }
+    Ok(())
+}
+
 /// Two singing strings at most. When a third enters, the inside one lets
 /// go (or never starts). A pair shares the power of one only while paired.
 fn duet(notes: &mut Vec<Placed<Note>>, strip: &mut Strip) -> Result<(), Refused> {
@@ -1753,6 +1943,10 @@ fn played(
     let mut notes = Vec::new();
     let mut hits = Vec::new();
     let mut sweeps = Vec::new();
+    let sung = |e: &&Event| matches!(e.what, What::Note { .. });
+    let free: Vec<bool> = (events.iter().filter(sung))
+        .map(|e| e.pull == super::music::Pull::Free)
+        .collect();
     for e in events {
         match &e.what {
             What::Note { pitch, .. } if !(0.0..128.0).contains(pitch) => {
@@ -1889,8 +2083,22 @@ fn played(
                         notes.iter().map(|n| (n.at, n.len, n.v.pitch)).collect();
                     let low = p.chair == Kind::Bass;
                     heard_reach(|| (p.name.to_string(), reach, low, line.clone()));
-                    for (n, to) in notes.iter_mut().zip(gathered(&line, reach, low)) {
+                    let cuts: Vec<Q> = plan.sections.iter().map(|s| s.span.from()).collect();
+                    let (seats, wide) = seated(&line, &free, &cuts, reach, low);
+                    for (n, to) in notes.iter_mut().zip(seats) {
                         n.v.pitch = to;
+                    }
+                    for (at, from, to) in wide {
+                        let by = events.iter().filter(sung).find(|e| e.at == at);
+                        said.push(format!(
+                            "{}: {} has no octave for this tune: it goes from {from} to {to}, \
+                             and {} to {} is in reach (bar {:.2})",
+                            by.map_or(&p.at, |e| &e.by),
+                            p.name,
+                            reach.0,
+                            reach.1,
+                            at.to_f64() + 1.0
+                        ));
                     }
                 }
                 // (A bow or a single singing string holds one line.)
@@ -2024,14 +2232,8 @@ fn heard_reach(written: impl FnOnce() -> Written) {
 #[cfg(not(test))]
 fn heard_reach<W>(_: impl FnOnce() -> W) {}
 
-/// Where a player plays each note of a line within its reach `lo..=hi`:
-/// what belongs together moves together. A phrase (notes with less than a
-/// beat of rest between them) moves as one by the fewest octaves that bring
-/// all of it within reach; the whole part moves only where most of its
-/// phrases need the same move, so a few strays never carry the rest; and
-/// only a phrase wider than the reach, or a long one with a stray note in
-/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
-pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
+/// The phrases of a line: notes with less than a beat of rest between them.
+fn phrases(line: &[(Q, Q, f32)]) -> Vec<Vec<usize>> {
     let mut order: Vec<usize> = (0..line.len()).collect();
     order.sort_by(|a, b| {
         let at = |i: &usize| line.get(*i).map(|n| n.0).unwrap_or(Q::ZERO);
@@ -2052,6 +2254,100 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
         let to = at.plus(len).unwrap_or(at);
         end = Some(end.map_or(to, |e| e.max(to)));
     }
+    phrases
+}
+
+/// Where a tune that is `free` lies wider than its player reaches: from when,
+/// and between which notes.
+pub(super) type Wide = (Q, f32, f32);
+
+/// As [`gathered`], but no note of a `free` phrase is moved without the rest:
+/// what is said note for note as it is written goes up where it is written up.
+/// It is seated whole, in the octave nearest where it is written that has all
+/// of it; if none has, each scene of it (they begin at `cuts`), or eight bars
+/// of one, or four. Four bars wider than the player are named.
+pub(super) fn seated(
+    line: &[(Q, Q, f32)],
+    free: &[bool],
+    cuts: &[Q],
+    reach: (f32, f32),
+    low: bool,
+) -> (Vec<f32>, Vec<Wide>) {
+    let mut out = gathered(line, reach, low);
+    let mut wide = Vec::new();
+    let pitch = |i: usize| line.get(i).map_or(0.0, |n| n.2);
+    let octave = |p: &[usize]| {
+        let fits = |k: i32| {
+            let there = |i: &usize| pitch(*i) + 12.0 * k as f32;
+            p.iter().all(|i| (reach.0..=reach.1).contains(&there(i)))
+        };
+        // (Between as far up and down, a part that keeps low goes down.)
+        (-10..=10)
+            .filter(|k| fits(*k))
+            .min_by_key(|k| (k.abs(), if low { *k } else { -*k }))
+    };
+    // (Which scene a note is in, and which eight or four bars of it.)
+    let part = |i: usize, bars: i64| {
+        let at = line.get(i).map_or(Q::ZERO, |n| n.0);
+        let scene = cuts.partition_point(|c| *c <= at);
+        let from = (scene.checked_sub(1).and_then(|s| cuts.get(s))).map_or(0.0, |c| c.to_f64());
+        let nth = match bars {
+            0 => 0,
+            n => ((at.to_f64() - from + 1e-6) / n as f64).floor() as i64,
+        };
+        (scene, nth)
+    };
+    for p in phrases(line) {
+        let moved = |i: usize| out.get(i).map_or(0.0, |o| o - pitch(i));
+        let one = p.first().map_or(0.0, |i| moved(*i));
+        if !p.iter().all(|i| free.get(*i) == Some(&true)) || p.iter().all(|i| moved(*i) == one) {
+            continue;
+        }
+        let mut todo = vec![(p, -1i64)];
+        while let Some((p, bars)) = todo.pop() {
+            if let Some(k) = octave(&p) {
+                for i in &p {
+                    if let Some(o) = out.get_mut(*i) {
+                        *o = pitch(*i) + 12.0 * k as f32;
+                    }
+                }
+                continue;
+            }
+            let less = match bars {
+                -1 => 0,
+                0 => 8,
+                8 => 4,
+                _ => {
+                    let all = || p.iter().map(|i| pitch(*i));
+                    let from = p
+                        .first()
+                        .and_then(|i| line.get(*i))
+                        .map_or(Q::ZERO, |n| n.0);
+                    let lowest = all().fold(f32::INFINITY, f32::min);
+                    let highest = all().fold(f32::NEG_INFINITY, f32::max);
+                    wide.push((from, lowest, highest));
+                    continue;
+                }
+            };
+            todo.extend(
+                p.chunk_by(|a, b| part(*a, less) == part(*b, less))
+                    .map(|c| (c.to_vec(), less)),
+            );
+        }
+    }
+    wide.sort_by_key(|w| w.0);
+    (out, wide)
+}
+
+/// Where a player plays each note of a line within its reach `lo..=hi`:
+/// what belongs together moves together. A phrase (notes with less than a
+/// beat of rest between them) moves as one by the fewest octaves that bring
+/// all of it within reach; the whole part moves only where most of its
+/// phrases need the same move, so a few strays never carry the rest; and
+/// only a phrase wider than the reach, or a long one with a stray note in
+/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
+pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
+    let phrases = phrases(line);
     let pitch = |i: usize| line.get(i).map_or(0.0, |n| n.2);
     let fits = |p: &[usize], k: i32| {
         p.iter()
