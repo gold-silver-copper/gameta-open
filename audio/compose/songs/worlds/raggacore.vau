@@ -126,21 +126,23 @@
   (if (is how 'alone) '(lines (bass (leave 4 (loop deep))) (keys (leave 4 (loop skank))) (lead (leave 4 ,(nth toasts 1))))
     '(lines (drums (leave 4 (scene-stops (loop first-break)))) (bass (leave 4 (loop deep))) (keys (leave 4 (loop skank))) (lead (leave 4 ,(nth toasts 1)))))))))))))))))
 ; ---- The form: the riddim, dub, a clash, dub again ----
-; (Under two minutes and three quarters, all of it.)
+; (Under two minutes and three quarters, all of it. Of its two stills one may be
+; four bars, and never both.)
 (op raggacore-form () here
   (let maybe-climbs (pick '(f) '(f (scene build plain 5))))
   (let climbs '(scene build plain 5))
   (let ride '(scene ride plain 10))
-  (let still '(scene relief plain 10))
+  (let stills (pick '(long 10 10) '(long 5 10) '(long 10 5)))
+  (let still '(scene relief plain ,(nth stills 2)))
   (let bridge '(scene bridge back 10))
   '(scenes
-    ,@(pick '(f (scene open ,(pick 'alone 'dub 'cold) 5) ,ride) '(f (scene open ,(pick 'dub 'cold) 10) ,climbs) '(f (scene open cold 10)) '(f ,ride ,climbs))
-    (scene switch plain ,(pick 10 20)) ,still (scene assault plain ,(pick 10 20 20))
+    ,@(pick '(f (scene open ,(pick 'alone 'dub 'cold) 5) ,ride) '(f (scene open ,(pick 'dub 'cold) 10) ,climbs) '(f (scene open cold ,(pick 5 10))) '(f ,ride ,climbs))
+    (scene switch plain ,(pick 10 20)) (scene relief plain ,(nth stills 1)) (scene assault plain ,(pick 10 20))
     ,@(pick
       '(f ,ride ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,bridge ,still ,@maybe-climbs)
-      '(f ,bridge ,@maybe-climbs (scene switch plain 20) ,still (scene assault plain ,(pick 10 20)) ,@maybe-climbs)
+      '(f ,bridge ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,still (scene assault plain ,(pick 10 20)))
       '(f ,ride (scene switch plain ,(pick 10 20)) ,still (scene assault plain 10) ,bridge ,climbs)
-      '(f ,still ,@maybe-climbs (scene switch plain 20) ,bridge ,@maybe-climbs (scene assault plain 10))
+      '(f ,still ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,bridge ,@maybe-climbs (scene assault plain ,(pick 10 20)))
       '(f ,bridge (scene switch plain ,(pick 10 20)) ,ride ,still (scene assault plain 10) ,@maybe-climbs))
     (scene finale plain 20) (scene close ,(pick 'tape 'tape 'alone) 10)))
 (op a-band (bpm who) here
