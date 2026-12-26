@@ -453,7 +453,7 @@ fn a_wobble_runs_down_over_the_line() {
         swings(&s, 12.0),
         [(12.0, 4.0), (12.25, 2.0), (12.5, 1.0), (12.75, 1.0)]
     );
-    // Before the line it is as it was, and the note is one note, to a bar after.
+    // Before the line it is as it was.
     let plain = song("t", &of("(hinge 4 bass)"), shelf).unwrap();
     // (And half as hard from the line on, as what is only held is not.)
     let level = |s: &play::Song, t: f64| {
@@ -472,14 +472,23 @@ fn a_wobble_runs_down_over_the_line() {
         all
     };
     assert_eq!(before(&s), before(&plain));
-    let last = (s.music.events.iter())
-        .filter(|e| e.part.as_deref() == Some("bass") && matches!(e.what, What::Note { .. }))
-        .max_by_key(|e| e.at)
-        .unwrap();
-    assert_eq!(
-        (last.at.to_f64(), last.at.plus(last.len).unwrap().to_f64()),
-        (11.0, 13.0)
-    );
+    // (Its note is not in the chord there: at the line it steps to the root.)
+    let mut own: Vec<(f64, f64, f32)> = (s.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("bass"))
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => {
+                Some((e.at.to_f64(), e.at.plus(e.len).unwrap().to_f64(), pitch))
+            }
+            _ => None,
+        })
+        .collect();
+    own.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let [.., last, over] = own[..] else {
+        panic!("{own:?}");
+    };
+    assert_eq!((last.0, last.1), (11.0, 12.0), "{own:?}");
+    assert_eq!((over.0, over.1), (12.0, 13.0), "{own:?}");
+    assert_eq!(over.2 as i32 % 12, 2, "{own:?}");
     assert!(play::score(&s).is_ok());
     // (Longer than its rates: the last of them goes on. Shorter: so many.)
     let long = song("t", &of("(runs-down 8 bass)"), shelf).unwrap();
@@ -984,13 +993,15 @@ fn who_hangs_over_a_foreign_chord_is_caught() {
         let text = shelf(book)?.replace("(taken-over ,scene", "(only-for ,scene");
         Some(text.replace("'(follows ,w)", "'(several ,w)"))
     };
+    // (The quiet scene has chords of its own.)
     let of = |way: &str| {
-        // (From the first scene's chords into one that begins on another.)
-        page(
-            "",
-            &format!("(rewrite way (chords (2 1) (6 1) (4 1) (5 1))) (seam drop calm {way})"),
+        page("", &format!("(seam drop calm {way})")).replace(
+            "(phrase calm (section 4 quiet 0.4 (over way) (held (loop (low way)))))",
+            "(phrase other (chords (2 1) (6 1) (4 1) (5 1)))
+(phrase calm (section 4 quiet 0.4 (over other) (held (loop (low other)))))",
         )
     };
+    assert!(of("").contains("(over other)"));
     for way in [
         "(hinge 4 bass)",
         "(lands 4 bass)",
