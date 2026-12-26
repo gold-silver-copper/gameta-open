@@ -94,6 +94,14 @@
   (eval '(anew (riddim-chords ,sung-by ,turn) (riddim-chords ,sung-by ,(+ turn 1)) (riddim-chords ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
 ; ---- What is done, and to what ----
 (op raggacore-how (first k) here (way-of '(ways (roll 3 1 0) (again 1/8) backwards (roll 4 0.85 0) (roll 4 1 0)) first k))
+; The way out of a drop: the second half of a bar from the other tape; or, where
+; that is there already from a drop before, all of the bar.
+(op hands-in ('other line m) here
+  (let src (spl-source m here))
+  (let bar (nth src (+ line 1)))
+  (if (* (is (nth bar 3) '(from ,other 3)) (- 1 (is (nth bar 1) '(from ,other 1))))
+    (spl-lines (vau (one i) there (if (= i line) '(bar ,@(each b 4 '(from ,other ,b))) one)) src)
+    (eval '(let-in ,other ,line (quote ,m)) here)))
 ; (In the `d`th drop or after it; no bar has more than two edits in it.)
 (op raggacore-edits-of (turn first) here
   (vau (kind how d n) there
@@ -106,13 +114,13 @@
     (if (is how 'lands)
       '(e (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(raggacore-how first (* 2 d))))
           ,@(if (is kind 'switch) '(e (at 5 (rewrite deep (anew fuller turned-round emptier)))) '(e))
-          (at ,(if odd 8 7) (rewrite break (let-in rush ,(if odd 8 7)))))
+          (at ,(if odd 8 7) (rewrite break (hands-in rush ,(if odd 8 7)))))
     (if (is how 'leaves)
       '(e ,@(if (= d 1) '(e) new-toast) ,horns-again (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(raggacore-how first (+ 1 (* 2 d))))))
           ,@(if (is kind 'switch) '(e (at 5 (rewrite chops as-written chops-doubled))) '(e)))
     (if (is how 'at-once)
       '(e ,@(if (= d 1) '(e) new-toast) ,horns-again (at 3 (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(raggacore-how first (* 2 d)))))
-          (at ,(if odd 8 7) (rewrite break (let-in rush ,(if odd 8 7)))))
+          (at ,(if odd 8 7) (rewrite break (hands-in rush ,(if odd 8 7)))))
     (if (is kind 'bridge) '(e (rewrite theme as-written ,(raggacore-journey)) ,new-chords (at 5 (rewrite beat half-timed)) (at 8 (rewrite beat as-written)))
     (if (is how 'bones) '(e (rewrite theme as-written (in-bar 1 first-word) (in-bar 3 first-word) (in-bar 5 first-word)) ,new-chords (at 3 (rewrite chops as-written chops-thinned)))
     (if (is kind 'relief) '(e (at ,(+ 2 (mod d 3)) (rewrite chops as-written chops-thinned)))
