@@ -39,7 +39,7 @@
   (let wishes (pick '(w (slid-down 4) (slid 3) (slid-down 2) (slid-up 4) (slid-down 3) (slid 2) (slid 4) (slid-up 3)) '(w (slid 3) (slid-down 4) (slid-up 4) (slid 2) (slid-down 3) (slid-down 2) (slid 4) (slid-up 2))
     '(w (slid-down 3) (slid 4) (slid-down 4) (slid-up 3) (slid 2) (slid-down 2) (slid 3) (slid-up 4))))
   (let blow '(l (drums (loop beat)) (clap (loop claps)) (low808 (loop (landing ,scale-of buried way))) (growl (loop (low (low (growling buried)))))))
-  (let dug (pick '(out 4 drums low808 growl) '(out 2 drums low808 growl) '(out 4 drums clap low808 growl)))
+  (let dug (pick '(out 4 drums growl) '(out 2 drums growl) '(out 4 drums clap growl)))
   (let gone (vau (n) there (each k n '(in-bar ,(nth order k) hushed))))
   ; What lies between the hard scenes, and where: the hymn otherwise, each time
   ; in another way, or the bell and the organ alone (and one of them rings on).
@@ -65,6 +65,8 @@
     (a-slide-of (eval '(then-all ,under-all ,@(each i (count taken) '(taking ,hymn ,(nth taken i)))) here) at-home '(w ,@(each i 8 (nth wishes (+ i round)))) 1)))
   (let taken-by (vau (n) there '(t ,@(each i n (nth order i)))))
   (let low-floor (eval '(then-all ,low-end ,(slide-with low-end '(t) 0)) here))
+  ; (The last one goes a whole octave, or more: it is heard on one chord too.)
+  (let last-slide (a-slide-of (eval '(then-all ,low-floor (taking ,hymn 1)) here) at-home (pick '(w (slid-down 4) (slid-down 3) (slid-up 4) (slid-up 3)) '(w (slid-down 3) (slid-up 4) (slid-down 4) (slid-up 3))) 1))
   (let first-guest (pick bell-line '(upper (after 2 (loop (low (free theme)))))))
   ; A hard scene: so many bars of the hymn are the 808's, and it has nobody
   ; else to sing it if it has them all.
@@ -115,9 +117,9 @@
         (bells ,(hire 'temple-bell 'bell 'bowl) (level ,(between -4 -1)) (pump 0.45 0.5) (cut 200) (pan ,(pick -0.12 0.12)) (room -2)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick
-        '(section 4 open ,(about 0.31) (over way) ,organ-line (low808 (take 1 (landing ,scale-of grave way))) (lead (loop (low (free theme)))))
+        '(section 4 open ,(about 0.31) (over way) ,organ-line (low808 (take 1 (roots (low (low (low way)))))) (lead (loop (low (free theme)))))
         '(section 8 open ,(about 0.35) (over way) ,organ-line (low808 (loop (landing ,scale-of grave way))) ,@choir ,@(pick '(l) '(l (out 4 low808)) '(l (breath 1))))
-        '(section 4 open ,(about 0.4) (over way) ,bell-line ,organ-line (low808 (take 1 (landing ,scale-of grave way))) ,@choir)
+        '(section 4 open ,(about 0.4) (over way) ,bell-line ,organ-line (low808 (take 1 (roots (low (low (low way)))))) ,@choir)
         '(section 4 open ,(about 0.67) (over way) ,organ-line ,@blow ,@choir)
         '(section 4 open ,(about 0.28) (over way) (low808 (loop (landing ,scale-of grave way)))))
       nave
@@ -125,7 +127,7 @@
       ; It is whole, and against itself.
       (rewrite theme (back-to motif)) ,@(mended 4)
       (rewrite shadow (against way) (moved 0))
-      (rewrite buried (back-to grave) (taking motif 1) ,(slide-with low-floor '(t 1) 4))
+      (rewrite buried (back-to grave) (taking motif 1) ,last-slide)
       (rewrite nave the-finale (left-by out) ,@(if (= (lost-at 3) 4) (each k 2 '(joined-by ,(nth choir k))) '(l)) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bell-line))
       nave
       (rewrite way grounded)
@@ -134,5 +136,5 @@
         '(l (section 4 close ,(about 0.36) (over way) ,organ-line ,bell-line ,@choir))
         '(l (section 4 close ,(about 0.68) (over way) ,organ-line ,@blow ,@choir))
         '(l (section 4 close ,(about 0.22) (over way) (organ (leave 4 (loop (low way))))))
-        '(l (rewrite theme bare) (section 4 close ,(about 0.33) (over way) ,organ-line (low808 (take 1 (landing ,scale-of grave way))) (lead (leave 4 (loop (low (free theme)))))))
+        '(l (rewrite theme bare) (section 4 close ,(about 0.33) (over way) ,organ-line (low808 (take 1 (roots (low (low (low way)))))) (lead (leave 4 (loop (low (free theme)))))))
         '(l (rewrite theme bare) (section 8 close ,(about 0.39) (over way) ,organ-line ,bell-line (alto (leave 4 (loop (transpose -5 (low (free theme)))))) (lead (leave 4 (loop (low (free theme)))))))))))
