@@ -352,8 +352,8 @@ fn not_itself(p: &Piece) -> Vec<String> {
     let alone = !close.lines.iter().any(|l| {
         let said = l.to_string();
         said.contains("way") && !said.starts_with("(over")
-            || said.contains("low")
-            || said.contains("axe")
+            // (A tune an octave down, `(low (free theme))`, is still a tune.)
+            || ["low-end", "fingers", "axe"].iter().any(|w| said.contains(w))
     });
     say(
         last.is_some_and(home) || alone && sung.is_some_and(home),
