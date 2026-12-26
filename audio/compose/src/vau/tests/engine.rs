@@ -5,14 +5,17 @@
 //! hottest scene: a few seconds, not the song.
 
 use super::super::books::shelf;
-use super::super::{GENRES, page, score, style};
-use super::scenes;
+use super::super::music::What;
+use super::super::play::{self, Song};
+use super::super::{GENRES, page, score, style, told};
 use crate::pattern::lower::{RATE, Tapes};
 use crate::pattern::measure::frame;
+use crate::pattern::score::Score;
+use crate::pattern::time::Q;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use synth::mixer::{Config, Host, Render};
-use synth::song::{EngineFrame, Song, SongFrame};
+use synth::song::{EngineFrame, SongFrame};
 
 /// Songs of each style.
 const EACH: usize = 3;
@@ -20,9 +23,19 @@ const EACH: usize = 3;
 /// The loudest sample there may be: what is over it is cut off by the card.
 const MOST: f32 = 1.0;
 
-/// `frames` of a song from its frame `from`, in an engine such as the app's
-/// (`radio::sound::engine_config`).
-fn played(song: &Song, from: usize, frames: usize) -> Result<Vec<f32>, String> {
+/// The first `bars` of a score as an engine such as the app's
+/// (`radio::sound::engine_config`) plays them, everything that is on tape
+/// recorded first. (Never from its middle: who bows or blows has a part that
+/// is only right from its beginning, and the app does not do it either.)
+fn played(score: &Score, bars: f64) -> Result<Vec<f32>, String> {
+    let mut tapes = Tapes::default();
+    let mut takes = tapes.prepare(score);
+    let done = takes.record_while(|| true);
+    if !done.map_err(|e| format!("its takes: {e}"))? {
+        return Err("its takes were not recorded".into());
+    }
+    let lowered = takes.lower(score, None, &mut tapes);
+    let (song, _) = lowered.map_err(|e| format!("it cannot be lowered: {e}"))?;
     let config = Config {
         rate: RATE,
         channels: 2,
@@ -32,8 +45,9 @@ fn played(song: &Song, from: usize, frames: usize) -> Result<Vec<f32>, String> {
         ..Config::default()
     };
     let (mut host, engine) = Host::new(&config).map_err(|e| format!("no engine: {e:?}"))?;
-    host.seek_at(song, EngineFrame(0), SongFrame(from as u64))
+    host.seek_at(&song, EngineFrame(0), SongFrame(0))
         .map_err(|e| format!("the engine refuses it: {e:?}"))?;
+    let frames = frame(bars, score.chart.bpm.get(), RATE as f32);
     let late = song.latency() as usize;
     let mut out = vec![0.0; 2 * (frames + late)];
     Render::new(engine).pull(&mut out, 2);
@@ -57,28 +71,29 @@ fn unsound(what: &str, x: &[f32], quietest: f32) -> Result<(), String> {
 
 /// Whether the engine takes a page's song and what it plays is sound.
 fn goes_all_the_way(page: &str) -> Result<(), String> {
-    let (score, _) = score("page", page, shelf)?;
-    let mut tapes = Tapes::default();
-    let mut takes = tapes.prepare(&score);
-    let done = takes.record_while(|| true);
-    if !done.map_err(|e| format!("its takes: {e}"))? {
-        return Err("its takes were not recorded".into());
-    }
-    let lowered = takes.lower(&score, None, &mut tapes);
-    let (song, _) = lowered.map_err(|e| format!("it cannot be lowered: {e}"))?;
-    let at = |bar: f64| frame(bar, score.chart.bpm.get(), RATE as f32);
-    unsound("its first four bars", &played(&song, 0, at(4.0))?, 0.003)?;
-    // (The second bar of it, begun a bar before so that it is under way.)
-    let all = scenes(page);
-    let hottest = all.iter().max_by(|a, b| a.heat.total_cmp(&b.heat));
-    let from = hottest.map_or(0.0, |s| s.from);
-    let two = played(&song, at(from), at(2.0))?;
-    let second = two.get(2 * at(1.0)..).unwrap_or(&[]);
-    unsound(
-        &format!("bar {} of its hottest scene", from + 2.0),
-        second,
-        0.03,
-    )
+    let (song, _) = told("page", page, shelf, false).map_err(|f| f.to_string())?;
+    let score = |s: &Song| play::score(s).map(|s| s.0).map_err(|e| e.0);
+    let start = played(&score(&song)?, 4.0)?;
+    unsound("its first four bars", &start, 0.003)?;
+    // (Four bars of its hottest scene, a song of their own; the second is
+    // heard, once all is under way.)
+    let hottest = (song.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Section { heat, .. } => Some((heat, e.at, e.len)),
+            _ => None,
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    let (_, from, len) = hottest.ok_or("no scene in it")?;
+    let to = from.plus(len.min(Q::bars(4))).map_err(|e| e.0)?;
+    let mut few = song.clone();
+    few.music = few.music.slice(from, to).map_err(|e| e.0)?;
+    few.tether_rides = None;
+    let few = score(&few)?;
+    let bar = 2 * frame(1.0, few.chart.bpm.get(), RATE as f32);
+    let x = played(&few, 2.0)?;
+    let second = x.get(bar..).unwrap_or(&[]);
+    let what = format!("bar {} of its hottest scene", from.to_f64() + 2.0);
+    unsound(&what, second, 0.03)
 }
 
 #[test]
@@ -139,7 +154,7 @@ fn a_song_the_engine_refuses_or_nobody_hears_is_caught() {
     let large = page("2.4 2.2", band);
     assert!(score("t", &large, shelf).is_ok());
     let why = goes_all_the_way(&large).unwrap_err();
-    println!("{why}");
+    assert!(why.contains("SIZE"), "{why}");
     // And a hottest scene in which nobody plays.
     let why = goes_all_the_way(&page("2.4 1", "(lead (rest 32))")).unwrap_err();
     assert!(why.contains("silent"), "{why}");
