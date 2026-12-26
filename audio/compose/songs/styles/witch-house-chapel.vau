@@ -58,7 +58,7 @@
       (bpm ,bpm)
       (key ,(pick 'd 'eb 'e 'f) ,(pick 'harmonic 'phrygian 'locrian 'phrygian 'harmonic))
       (seed ,(between 1 9999))
-      (hall ,(pick 7 7.8 8.6) 2.2)
+      (hall ,(pick 7 7.8 8.6) 2)
       (press 4 0.4)
       ,(a-world)
       (players
