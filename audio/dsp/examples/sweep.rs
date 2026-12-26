@@ -79,7 +79,12 @@ fn main() {
     let whole = BrassPatch::HORN;
     let slide = BrassPatch::TROMBONE;
     let mut jobs: Vec<(&str, String, BrassPatch)> = Vec::new();
-    for (who, p) in [("horn", whole), ("trombone", slide)] {
+    let _ = slide;
+    for (who, p) in [
+        ("trumpet", BrassPatch::TRUMPET),
+        ("tuba", BrassPatch::TUBA),
+        ("horn", whole),
+    ] {
         jobs.push((who, "as-is".into(), p));
         let mut seed = 12345u64;
         let mut pick = |lo: f32, hi: f32| {
@@ -88,14 +93,14 @@ fn main() {
                 .wrapping_add(1442695040888963407);
             lo + (hi - lo) * ((seed >> 40) as f32 / (1u64 << 24) as f32)
         };
-        for _ in 0..3000 {
-            let gentle = pick(2.0, 7.0);
-            let free = pick(6.0, 26.0);
+        for _ in 0..2500 {
+            let gentle = pick(2.0, 12.0);
+            let free = pick(4.0, 40.0);
             let leak = pick(0.7, 2.6);
-            let cylinder = pick(0.3, 1.2f32).min(1.0);
+            let cylinder = pick(0.05, 1.3f32).min(1.0);
             let hard = pick(6000.0, 16000.0);
-            let soft = pick(700.0, 2400.0);
-            let late = pick(0.8, 3.5);
+            let soft = pick(700.0, 3500.0);
+            let late = pick(0.5, 5.0);
             let struck = pick(0.4, 4.0);
             let hand = p.hand;
             let q = BrassPatch {
@@ -121,7 +126,12 @@ fn main() {
             return;
         }
         let mut out = String::new();
-        for n in [41.0f32, 47.0, 53.0, 59.0, 65.0, 71.0] {
+        let notes = match *who {
+            "trumpet" => [54.0f32, 60.0, 66.0, 72.0, 78.0, 83.0],
+            "tuba" => [29.0, 34.0, 39.0, 45.0, 51.0, 57.0],
+            _ => [38.0, 45.0, 53.0, 60.0, 65.0, 71.0],
+        };
+        for n in notes {
             for vel in [0.15f32, 0.5, 1.0] {
                 let mut b = made.clone();
                 b.play(Breath::Long, dsp::hz(n), vel, (1.2 * R) as u64);
