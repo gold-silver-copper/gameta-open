@@ -1868,7 +1868,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             },
             matches!(
                 style,
-                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag" | "atlanta"
+                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
             )
             .then(|| more_than_one_chord(&p))
             .flatten(),
@@ -1909,7 +1909,6 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
-    atlanta: ("trap", "atlanta", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),

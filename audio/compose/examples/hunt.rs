@@ -1030,25 +1030,7 @@ fn gate(p: &Piece, c: &Chart<'_>, song: &vau::play::Song, tr: &Probe) -> Vec<Fla
             }
         }
     }
-    if p.genre == "trap" {
-        let attacks = |who: &str| {
-            p.beats
-                .iter()
-                .filter(|b| b.who == who)
-                .map(|b| (b.at * 3840.).round() as i64)
-                .collect::<BTreeSet<_>>()
-        };
-        let kick = attacks("kick");
-        let low = attacks("low808");
-        println!(
-            "GRID {} {} {} {}",
-            p.number,
-            kick.len(),
-            low.len(),
-            kick.intersection(&low).count()
-        );
-    }
-    if matches!(p.genre, "witch house" | "trap") {
+    if p.genre == "witch house" {
         let kick: BTreeSet<_> = c
             .hits
             .iter()
@@ -2598,7 +2580,7 @@ mod shared {
                 "theme",
                 match style {
                     "procession" | "crypt" => "lead|second",
-                    "atlanta" | "drag" | "void" | "doom" | "deathcore" | "melodeath" => "lead",
+                    "drag" | "void" | "doom" | "deathcore" | "melodeath" => "lead",
                     "atmospheric" => "guitars",
                     _ => "lead|bow|second|upper",
                 },

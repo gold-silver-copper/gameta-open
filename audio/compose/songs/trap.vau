@@ -1,55 +1,11 @@
 ; Trap.
 (use "craft")
-(use "rewriting")
-(use "trapping")
 (use "trap-styles")
 (use (join 'style-trap dialect))
 (op a-name () here
   (title (cold night chrome velvet ghost lowlight black silent wet north spare)
          (concrete signal money window station mirror water flowers hours engine tax)))
 
-; ---- What differs from song to song ----
-(op maybe ('line) here (if (= (pick 0 1) 1) '(l ,line) '(l)))
-(op warmish (hot) here
-  (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
-  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
-; ---- A tune of eight bars, from the style's own bars ----
-; A call, what follows it, a half close, the one peak, and home; how they are
-; put together is one of seven ways. Where the call stays low (under four), so do
-; the half close and the peak: it creeps, and never jumps into the light.
-(op a-hook () here
-  (let call '(tune ,@(a-call)))
-  ; (Another, which lies where the call does; the call a step or two off; and
-  ; one note of it, left to ring.)
-  (let another '(tune ,@(a-call)))
-  (let next (moved (- (reaches call 1 here) (reaches another 1 here)) another))
-  (let answer (moved (pick -1 1 -1 -2) call))
-  (let one-note '(tune (,(called (nth call (long-note call 1 1))) 1) (- 3)))
-  (let how-far (if (< (reaches call 1 here) 4) -3 0))
-  (let half (moved how-far '(tune ,@(a-half-close))))
-  (let peak (moved how-far '(tune ,@(a-peak))))
-  (let home '(tune ,@(a-home)))
-  (pick
-    '(seq ,call ,answer ,call ,half ,call ,answer ,peak ,home)
-    '(seq ,call ,call ,next ,half ,call ,call ,peak ,home)
-    '(seq ,call ,next ,(moved 1 call) ,half ,call ,next ,peak ,home)
-    '(seq ,one-note ,call ,next ,peak ,one-note ,call ,next ,home)
-    '(seq ,call ,(moved -1 call) ,(moved -2 call) ,half ,call ,(moved -1 call) ,peak ,home)
-    '(seq ,call ,one-note ,call ,one-note ,next ,half ,peak ,home)
-    '(seq ,call ,next ,call ,next ,call ,half ,peak ,home)))
-; What changes from one drop to the next: a style has seven such things, and a
-; song goes round them from one of its own, by steps of its own. No two songs
-; need have the same, or the same in the same order.
-(op the-switch (all from by k) here (nth all (+ 1 (mod (+ from (* by k)) 7))))
-; One song in six is sung, by one player; in the others it is somebody else.
-(op a-voice () here (= (between 1 6) 1))
-; What a song says when its tune changes: the tune, and the chords from it (the
-; answer in its holes where somebody answers); and when it comes home, for good,
-; answered more fully.
-(op it-becomes (hows turn mode mark) here
-  '(l (rewrite theme ,@hows) (rewrite way (chorded theme ,turn ,mode ,mark))))
-(op it-comes-home (turn mode mark) here
-  '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mode ,mark) brought-home) (rewrite reply (answering theme way) fuller)))
 ; ---- Shared trap form walker ----
 ; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
 ; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,
