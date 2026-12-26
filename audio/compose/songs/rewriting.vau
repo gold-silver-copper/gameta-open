@@ -118,13 +118,18 @@
   (if (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join))
     '(,(called m) ,@(tail m) ,(nth m 1))
     (strokes-by 'turn 3 m)))
-; Its bones: of each bar the first note and the last, and of two the first.
+; Its bones: of each bar the first note of a beat or more, and the last.
 (op bare (m) here
   (let m (source m here))
   (if (tuneful m)
-    (if (< (count m) 3) '(tune (,(called (nth m 1)) 4))
-    '(tune (,(called (nth m 1)) 2) (,(called (nth m (count m))) 2)))
+    (boned m (long-note m 1 1) (long-note m (count m) -1))
     (item-by-item (vau (b k all) there (bare b)) m)))
+(op boned (m from to) here
+  (if (= from to) '(tune (,(called (nth m from)) 4))
+    '(tune (,(called (nth m from)) 2) (,(called (nth m to)) 2))))
+(op long-note (m k by) here
+  (if (+ (< k 1) (< (count m) k)) 1
+    (if (+ (note-rests (nth m k)) (< (note-beats (nth m k)) 1)) (long-note m (+ k by) by) k)))
 ; Broken chords twice as fast.
 (op quicker (m) here
   (let m (source m here))
