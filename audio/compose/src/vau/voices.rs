@@ -254,7 +254,7 @@ impl<'a> Desk<'a> {
         };
         let (lowest, highest) = within(self.seat);
         if !self.inverts && !(lowest..=highest).contains(&p) {
-            own += 25.0;
+            own += 60.0;
         }
         let chord = self.under.chord.get(t).copied().unwrap_or(0xFFF);
         let third = self.under.third.get(t).copied().unwrap_or(0);
@@ -1426,7 +1426,12 @@ fn weave(
             let moved: Vec<_> = notes.iter().map(up).collect();
             let mut made = arriving([v.line.at(LEAD - 1), v.line.at(LEAD - 2)]).to_vec();
             made.extend(slots(&moved, here_too));
-            let cost = beside(&desk, 0, &made);
+            // (What is given is given whole: before all else, in an octave
+            // where whoever sings it has every note of it.)
+            let (low, high) = within(v.seat);
+            let outside = |p: i32| (low - p).max(p - high).max(0);
+            let out: i32 = moved.iter().filter_map(|n| n.0).map(outside).sum();
+            let cost = beside(&desk, 0, &made) + 1000.0 * out as f32;
             if best.as_ref().is_none_or(|b| cost < b.0) {
                 best = Some((cost, octave, made));
             }
