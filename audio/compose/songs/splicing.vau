@@ -50,6 +50,17 @@
       (spl-cut-from (+ 1 (mod line (- (count src) 1))) 2 how heard src (- left 1)))
     (spl-lines (vau (x i) there
       (if (= i line) '(bar ,@(each b 4 (if (= b spot) cut-now (nth x b)))) x)) src)))
+; The last two beats of a bar, and of the bar four on, each cut so: heard at
+; once, and heard again. Cut so already, it is two bars on: the bars between
+; are never cut, so that there is a break to hear it against.
+(op cut-half (line 'how m) here (spl-half line how (spl-heard here) (source m here) 4))
+(op spl-half (line how heard src left) here
+  (let last-of (nth (nth src (+ line 1)) heard))
+  (if (* (< 1 left) (spl-same last-of (spl-said how last-of)))
+    (spl-half (+ 1 (mod (+ line 1) 8)) how heard src (- left 1))
+    (spl-lines (vau (one i) there
+      (if (= (mod i 4) (mod line 4))
+        '(bar ,@(each b 4 (if (+ (= b heard) (= b (- heard 1))) (spl-said how (nth one b)) (nth one b)))) one)) src)))
 ; Whether two things are written alike, part by part.
 (op spl-same (a b) here
   (if (= (count a) (count b))
@@ -94,13 +105,15 @@
   (item-by-item (vau (e k all) there (spl-moved e by spots)) m))
 (op spl-moved (e by spots) here
   (let line (+ 1 (mod (+ (eval (nth e 1) here) by -1) 8)))
+  (if (is (called e) 'cut-half) '(cut-half ,line ,(nth e 2))
   (if (is (called e) 'cut-at)
     '(cut-at ,line ,(+ 2 (mod (+ (eval (nth e 2) here) spots -2) 3)) ,(nth e 3))
-    '(swapped ,line ,(nth e 2) ,(nth e 3))))
+    '(swapped ,line ,(nth e 2) ,(nth e 3)))))
 ; The same places cut another way.
 (op cut-by ('how m) here
   (item-by-item (vau (e k all) there
-    (if (is (called e) 'cut-at) '(cut-at ,(nth e 1) ,(nth e 2) ,how) e)) m))
+    (if (is (called e) 'cut-half) '(cut-half ,(nth e 1) ,how)
+      (if (is (called e) 'cut-at) '(cut-at ,(nth e 1) ,(nth e 2) ,how) e))) m))
 ; ---- One tape against another ----
 ; Two bars of the one, two of the other, each running on where it is.
 (op against ('one 'other) here

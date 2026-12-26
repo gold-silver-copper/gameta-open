@@ -91,52 +91,38 @@
     (china "X---x---X---x---")))
 
 ; ---- The rule ----
-; What is done to a beat, whether it is of a drum or of the tune. (Four
-; strokes a beat at most: at this pace more of them would be a tone.)
+; What is done to a half bar, whether it is of drums or of the tune: only what
+; moves its strokes, for a cut is to be heard. (Four strokes a beat at most: at
+; this pace more of them would be a tone. No scratch and no brake: a build or a
+; way out may put its own on this tape, and a tape has one hand on it at a time.)
 (op splicecore-how () here
-  (pick '(roll 4 0.85 0) '(again 1/8) 'backwards '(roll 3 1 0) '(transpose -12) '(roll 4 1 0) 'taken-out '(gate 2 1/2)))
-(op splicecore-rule () here
-  '(then (cut-at ,(pick 2 3) ,(pick 2 3 4) ,(splicecore-how))
-         (swapped ,(pick 4 5) ,(pick 2 3) 4)
-         (cut-at ,(pick 6 7) ,(pick 2 3) ,(splicecore-how))
-         (cut-at 8 4 (roll 4 0.85 0))))
-; And the blade: one cut at a time, in the bar about to be heard.
-; (No scratch and no brake: a build or a way out may put its own on this tape,
-; and a tape has one hand on it at a time.)
-(op splicecore-by-hand () here
-  (pick '(roll 4 0.85 1) 'backwards '(transpose 7) '(roll 3 1 2) '(again 1/8) '(transpose -12)))
-; What drop `d` rewrites, one thing or two at a time, each in a bar of its own.
-; It lands on the break as the last drop left it, and then the rule cuts it. In
-; its second half the tune comes in, cut by the same rule, and the blade is at
-; the tape as it runs, every two bars. The third begins by copying the break,
-; cuts and all: at half its speed where there is a kick of its own under it;
-; and there the band is rewritten too, the bass a stroke more, the organ
-; turned round.
+  (pick '(roll 4 0.85 0) 'backwards '(roll 3 1 0) '(again 1/8) 'staircase 'threes))
+; What drop `d` rewrites, one thing at a time, each a half bar in two of the
+; eight. It lands on the break as the last drop left it, cut once by the rule;
+; then the other tape is let in. In its second half the tune comes in, cut by
+; the same rule, and the blade cuts the bars the rule did not. From the third
+; on a drop begins by copying the break, cuts and all, and cuts the copy: at
+; half its speed, once, where there is a kick of its own under it.
 (op splicecore-edits (d kind how meter) here
   (if (is how 'leaves)
     '(edits
       (rewrite singing rule)
-      (rewrite blade (moved-on 2 1))
-      (at 2 (rewrite break (worn-by ,(pick 0.09 0.13 0.17))))
-      (every 2 (rewrite blade (moved-on 2 1)))
-      (every 2 (rewrite break blade))
-      (at 4 (rewrite break (let-in rush ,(pick 4 8 6)))))
+      (at 3 (rewrite break blade))
+      (at 7 (rewrite break (let-in rush 8))))
   (if (< d 2)
     '(edits
       (rewrite break rule)
-      (at 3 (rewrite break (let-in rush 4))))
+      (at 5 (rewrite break (let-in rush 6))))
     '(edits
-      ,@(if (= d 3) '(e (rewrite break ,(if (* (= meter 1) (is kind 'assault)) '(slowed 0.55) '(dubbed 0.55)))) '(e))
-      (at 2 (rewrite break rule))
-      (at 5 (rewrite deep fuller))
-      (at 6 (rewrite organ turned-round))))))
+      (rewrite break ,(if (* (= d 3) (= meter 1) (is kind 'assault)) '(slowed 0.55) (if (= d 3) '(dubbed 0.55) '(dubbed 0.75))))
+      (at 3 (rewrite break rule))
+      (at 5 (rewrite deep fuller))))))
 ; And in the air before a drop, where nobody is cutting, how it will be cut:
-; the rule moves on and has one cut more, and the blade cuts another way.
+; the rule and the blade change places, and cut another way.
 (op splicecore-plans () here
   '(edits
-    (at 3 (rewrite rule (moved-on ,(pick 3 5) 1)))
-    (at 5 (rewrite rule (and-then (cut-at ,(between 1 8) ,(pick 2 3 4) ,(splicecore-how)))))
-    (at 7 (rewrite blade (cut-by ,(splicecore-by-hand))))))
+    (at 3 (rewrite rule (then (moved-on 2 0) (cut-by ,(splicecore-how)))))
+    (at 5 (rewrite blade (then (moved-on 2 0) (cut-by ,(splicecore-how)))))))
 
 (op themes () here
   (let way (progress))
@@ -162,8 +148,8 @@
     (phrase first-break (spliced (reel ,(pick 150 156 162) 0.35 (drums (seq (take 3 (loop beat)) turn))) ,@plain))
     (phrase break first-break)
     (phrase singing (spliced theme ,@plain))
-    (phrase rule ,(splicecore-rule))
-    (phrase blade (then (cut-at 7 ,(pick 2 3 4) ,(splicecore-by-hand))))))
+    (phrase rule (then (cut-half 4 ,(splicecore-how))))
+    (phrase blade (then (cut-half 2 ,(splicecore-how))))))
 
 (op a-band (bpm) here
   (let side (pick 1 -1))
@@ -207,11 +193,11 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(splicecore-cut 11) (loop deep))) ,organ-on (pad (loop (pulse "X..x..X..x..X..." way))))
   (if (is kind 'switch)
-    '(lines (bass (sub-under drums (loop deep))) ,@sung-there (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
+    '(lines (bass (sub-under drums (loop deep))) ,@sung-there (keys (band-under drums (loop organ))))
   (if (is kind 'assault)
     '(lines (bass (sub-under drums (loop deep))) (kick (kick-under drums gallop (low (low (roots way))))) ,@sung-there (keys (band-under drums (loop organ))))
   (if (is kind 'relief)
-    '(lines (bass (loop (roots (low (low (low way)))))) (keys (far (loop (high way)))))
+    '(lines (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ))))
   (if (is kind 'bridge)
     (reword '(lines (bass (loop deep)) (lead (dark 0.45 (loop (wander 1 theme)))) ,organ-on) (way other-way) (theme other-theme) (deep other-deep) (organ other-organ))
   (if (is kind 'finale)

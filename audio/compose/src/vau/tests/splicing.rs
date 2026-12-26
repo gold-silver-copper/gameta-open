@@ -94,6 +94,10 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
             "(let-in rush 2) (let-in rush 2)",
             "(bar 1 2 (from rush 3) (from rush 4)) (bar 1 2 (from rush 3) (from rush 4))",
         ),
+        (
+            "(cut-half 2 backwards)",
+            "(bar 1 2 3 4) (bar 1 2 (backwards 3) (backwards 4))",
+        ),
         ("rule", "(bar 1 2 3 (roll 2 1 0 4)) (bar 1 3 2 4)"),
     ] {
         assert_eq!(
@@ -229,13 +233,25 @@ fn a_drop_starts_from_what_the_last_one_left() {
             .filter(|s| s.said.starts_with("(rewrite break "))
             .map(|s| (s.from, s.said.as_str(), cut(&s.wrote)))
             .collect();
-        assert!(became.len() >= 12, "{n}: {}", became.len());
+        assert!(became.len() >= 7, "{n}: {}", became.len());
         for w in became.windows(2) {
             // (A copy is not cut yet; else no cut is ever undone, but where
             // two that changed places change back, or a beat is let in.)
             let copied = w[1].1.contains("(dubbed ") || w[1].1.contains("(slowed ");
             assert_eq!(copied, w[1].2 == 0, "{n}: {w:?}");
             assert!(copied || w[1].2 + 2 >= w[0].2, "{n}: {w:?}");
+        }
+        // Two bars of four are the tape's own, on whatever tape that is.
+        for s in p
+            .steps
+            .iter()
+            .filter(|s| s.said.starts_with("(rewrite break "))
+        {
+            let trees = read("t", &s.wrote).unwrap();
+            for (k, bar) in trees[0].list().unwrap().iter().skip(2).enumerate() {
+                let whole = bar.to_string() == "(bar 1 2 3 4)";
+                assert!(whole || k % 2 == 1, "{n} bar {}: {bar}", k + 1);
+            }
         }
         // Every edit changes something, and few fall on one bar.
         let mut at: std::collections::BTreeMap<i64, usize> = Default::default();
@@ -251,9 +267,7 @@ fn a_drop_starts_from_what_the_last_one_left() {
             *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
         }
         assert!(at.values().all(|k| *k <= 2), "{n}: {at:?}");
-        let copies = became.iter().filter(|b| b.2 == 0).count();
-        assert_eq!(copies, 1, "{n}: {became:?}");
-        let at = became.iter().position(|b| b.2 == 0).unwrap();
+        let at = became.iter().rposition(|b| b.2 == 0).unwrap();
         let (before, after) = (became[at - 1].2, became.last().unwrap().2);
         assert!(before >= 6 && after >= 6, "{n}: {before} {after}");
         // The tune is cut by the same rule, and says itself whole at last.
