@@ -89,6 +89,8 @@ const COMB: usize = 1024;
 /// The strings the pedal frees to answer the bridge: one a pitch from C2.
 const SYMPATHY: usize = 24;
 const SYMPATHY_LOW: f32 = 36.0;
+/// How loud they are heard: each stands for some ten of a grand's strings.
+const SYMPATHY_OUT: f32 = 2.0;
 /// How much of the bridge is one for all strings (0: each note has its own).
 const SHARED: f32 = 0.3;
 /// The hammers (Chabassier, Chaigne and Joly 2013, table III: D#1, C2, F3,
@@ -110,9 +112,9 @@ const FELTS: [(f32, f32); 7] = [
     (36.0, 2.0e9),
     (53.0, 1.0e9),
     (73.0, 3.5e10),
-    (91.0, 6.0e11),
-    (96.0, 1.5e12),
-    (108.0, 5.0e12),
+    (91.0, 2.0e12),
+    (96.0, 6.0e12),
+    (108.0, 2.0e13),
 ];
 const POWERS: [(f32, f32); 5] = [
     (27.0, 2.4),
@@ -133,7 +135,11 @@ const GIVES: [(f32, f32); 5] = [
 const SPEED: f32 = 4.5;
 const LONGEST: f32 = 0.03;
 /// How a hammer's speed goes with the loudness asked (a power).
-const FORCE: f32 = 1.4;
+const FORCE: f32 = 1.2;
+/// How much softer the felt's outer layer is, which a soft stroke hardly gets
+/// through (a power of the loudness; the small hard hammers of the top have
+/// none).
+const LAYER: f32 = 0.9;
 const KEEPS: f32 = 0.12;
 /// Where along the string the hammer lands, and how many times nearer the
 /// end or the middle it can be set to.
@@ -202,7 +208,7 @@ const KNOCKS: [(f32, f32); 5] = [
     (60.0, 1.3),
     (72.0, 1.0),
     (84.0, 0.56),
-    (96.0, 0.28),
+    (96.0, 0.35),
 ];
 /// How much of what a low string's stretching gives the bridge is heard: the
 /// sums and differences of its partials (Bank and Chabassier's phantoms).
@@ -220,9 +226,9 @@ const RINGS: [(f32, f32); 8] = [
     (108.0, 2.5),
 ];
 const PROMPT: [(f32, f32); 8] = [
-    (21.0, 10.0),
-    (36.0, 8.5),
-    (48.0, 7.0),
+    (21.0, 7.0),
+    (36.0, 6.5),
+    (48.0, 6.0),
     (60.0, 4.2),
     (72.0, 3.4),
     (84.0, 2.1),
@@ -251,8 +257,8 @@ const VOICED: [(f32, f32); 8] = [
     (60.0, 1.0),
     (72.0, 0.85),
     (84.0, 1.2),
-    (96.0, 2.2),
-    (108.0, 3.5),
+    (96.0, 1.7),
+    (108.0, 2.6),
 ];
 /// The key's knock on the keybed: how loud played hardest, its corner
 /// (Hz), how fast it dies (seconds).
@@ -754,7 +760,9 @@ impl Piano {
             mass: along(&HEADS, note) as f32,
             // (How long it lies on the strings goes with the felt's
             // stiffness to about a third: a third as long is as hard again.)
-            stiff: along(&FELTS, note) as f32 * hard.powi(3),
+            stiff: along(&FELTS, note) as f32
+                * hard.powi(3)
+                * vel.powf(LAYER * (1.0 - ((note - 66.0) / 18.0).clamp(0.0, 1.0))),
             power: along(&POWERS, note) as f32,
             gives: along(&GIVES, note) as f32,
             steps: ((8.0 + 6.0 * hard) * 48_000.0 / rate)
@@ -769,7 +777,7 @@ impl Piano {
             false => [1.0; STRINGS],
         };
         key.share = match (one, count, soft) {
-            (true, ..) => [1.0, 0.3, 0.0],
+            (true, ..) => [1.0, 0.45, 0.0],
             (false, 2, false) => [1.0, 0.72, 0.0],
             (false, 2, true) => [0.3, 0.72, 0.0],
             (false, _, false) => [1.0, 0.76, 0.88],
@@ -1056,8 +1064,8 @@ impl Piano {
             (self.thump, self.thump_lp) = (0.0, (0.0, 0.0));
         }
         let board = [
-            left + 0.7 * sympathy + thump,
-            right + 0.7 * sympathy + thump,
+            left + SYMPATHY_OUT * sympathy + thump,
+            right + SYMPATHY_OUT * sympathy + thump,
         ];
         self.knock += self.glide * (self.stand.knock - self.knock);
         self.lid += self.glide * (self.stand.lid - self.lid);
