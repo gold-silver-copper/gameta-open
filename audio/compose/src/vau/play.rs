@@ -206,14 +206,7 @@ fn scene_of(l: &Node, here: &Here) -> Option<Scene> {
         let first = lines.iter().find_map(|l| scene_of(l, here));
         return first.map(|s| (s.0, None));
     }
-    let mut node = l.clone();
-    let mut names = here.names.clone();
-    for _ in 0..64 {
-        let Some(Value::Phrase(p)) = node.word().and_then(|w| names.get(w)) else {
-            break;
-        };
-        (node, names) = (p.0.clone(), p.1.clone());
-    }
+    let node = said_by(l, here);
     let Some([_, bars, role, ..]) = node.list().filter(|_| node.head() == Some("section")) else {
         return None;
     };
@@ -222,6 +215,19 @@ fn scene_of(l: &Node, here: &Here) -> Option<Scene> {
         _ => None,
     };
     Some((role.word()?.into(), bars))
+}
+
+/// What a line that is a phrase's name says by now.
+fn said_by(l: &Node, here: &Here) -> Node {
+    let mut node = l.clone();
+    let mut names = here.names.clone();
+    for _ in 0..64 {
+        let Some(Value::Phrase(p)) = node.word().and_then(|w| names.get(w)) else {
+            break;
+        };
+        (node, names) = (p.0.clone(), p.1.clone());
+    }
+    node
 }
 
 /// The place as it is once line `l`, begun at bar `now`, is over, and when
@@ -337,14 +343,18 @@ fn line(
             (w.role, w.round, w.next) = (role, *round, next.clone());
         });
     }
+    let said = said_by(l, there);
     let m = ev.music(l, &changed(there, |w| w.now = from))?;
     if m.len.0 == Q::ZERO {
         // (What lasts no time joins what was to what comes.)
         let seam = ev.seam.get_or_insert_with(Music::default);
         return seam.over(&m, Q::ZERO).map_err(|e| refused(l, e));
     }
+    ev.scene = Some(said);
     let m = match ev.seam.take() {
-        Some(seam) => Rc::new(super::seam::joined(music, &seam, &m).map_err(|e| refused(l, e))?),
+        Some(seam) => Rc::new(
+            super::seam::joined(music, &seam, &m, ev.song.meter).map_err(|e| refused(l, e))?,
+        ),
         None => m,
     };
     music.then(&m).map_err(|e| refused(l, e))

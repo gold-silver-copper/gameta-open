@@ -72,18 +72,18 @@
 ; The 808 is what one waits for: it comes a beat too soon and is cut off, or a
 ; hole is left for it; it goes by ringing on alone under what follows. Hats and
 ; clap close in with what they will play. Whoever has the hook ends it, always.
-(op atlanta-ways (from to nth-of all) here
+(op atlanta-ways (from to nth-of all turn) here
   (if (= nth-of (- all 1)) '(w (leans 2 2 held keys) (closing-in 2 hats) (stop-short 1/2 lead held keys))
-  (if (is to 'leaving) (pick '(w (lands 6 low808 growl kick) (hinge 4 other)) '(w (stays-on 1 clap kick) (hinge 8 low808 growl)))
-  (if (is to 'air) (pick '(w (lands 4 low808 growl kick)) '(w (stays-on 2 clap hats) (hinge 6 low808)) '(w (hinge 8 low808) (calls 2 other)))
-  (if (is to 'climb) (pick '(w (hinge 4 lead other held)) '(w (stays-on 4 held) (hinge 4 other lead)))
-  (if (is from 'climb) (pick '(w (stop-short 1 keys)) '(w (already 2 low808 growl) (stop-short 1/2 low808 growl)) '(w (upbeat 2 lead other) (stop-short 1 lead other)))
+  (if (is to 'leaving) (by-turn turn '(w (lands 6 low808 growl kick) (hinge 4 other)) '(w (stays-on 1 clap kick) (hinge 8 low808 growl)))
+  (if (is to 'air) (by-turn turn '(w (lands 4 low808 growl kick)) '(w (stays-on 2 clap hats) (hinge 6 low808)) '(w (hinge 8 low808) (calls 2 other)))
+  (if (is to 'climb) (if (is from 'alone) '(w (hinge 4 low808)) (by-turn turn '(w (hinge 4 lead other held)) '(w (stays-on 4 held) (hinge 4 other lead))))
+  (if (is from 'climb) (by-turn turn '(w (stop-short 1 keys)) '(w (already 2 low808 growl) (stop-short 1/2 low808 growl)) '(w (upbeat 2 lead other) (stop-short 1 lead other)))
   (if (is to 'alone) '(w (stop-short 1 low808 lead other))
   (if (is from 'feint) '(w (stop-short 2 lead))
-  (if (is from 'alone) (pick '(w (closing-in 4 hats clap)) '(w (upbeat 2 lead other) (closing-in 2 hats)))
-  (if (is from 'air) (pick '(w (closing-in 4 hats clap) (already 1 low808)) '(w (swells 4 low808) (stop-short 1/2 lead other low808)))
-  (if (is from 'opening) (pick '(w (closing-in 4 hats clap)) '(w (upbeat 2 other) (closing-in 2 hats clap)))
-    (pick '(w (stop-short 1 lead other)) '(w (closing-in 2 hats kick clap))))))))))))))
+  (if (is from 'alone) (by-turn turn '(w (closing-in 4 hats clap)) '(w (upbeat 2 lead other) (closing-in 2 hats)))
+  (if (is from 'air) (by-turn turn '(w (closing-in 4 hats clap) (already 1 low808)) '(w (swells 4 low808) (stop-short 1/2 lead other low808)))
+  (if (is from 'opening) (by-turn turn '(w (closing-in 4 hats clap)) '(w (upbeat 2 other) (closing-in 2 hats clap)))
+    (by-turn turn '(w (stop-short 1 lead other)) '(w (closing-in 2 hats kick clap))))))))))))))
 ; ---- The song ----
 (op whole-song () here
   (let mode (a-mode))

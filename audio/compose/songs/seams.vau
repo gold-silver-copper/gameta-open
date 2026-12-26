@@ -4,12 +4,12 @@
 ;     (rewrite theme (moved 2))
 ;     (seam climb drop (upbeat 2 lead) (hinge 4 held) (stop-short 1 lead held))
 ;     drop
-; It is handed the scenes as they are written, the coming one as it will be, and
-; hands them to each of its ways: an operator that takes the two first, and
-; writes what is heard before the line, or over it. Whoever a seam gives
+; It names the two scenes, and hands them as they are written, the one as it was
+; just played and the coming one as it will be, to each of its ways: an operator
+; that takes the two first, and writes what is heard before the line, or over it. Whoever a seam gives
 ; something to does that and nothing else as long as it lasts.
 (op seam ('old 'new '...ways) here
-  (step '(par ,@(item-by-item (vau (way k all) there (eval '(,(called way) ,old ,new ,@way) here)) '(ways ,@ways))) here))
+  (step '(par ,@(item-by-item (vau (way k all) there (eval '(,(called way) ,(just-said) ,new ,@way) here)) '(ways ,@ways))) here))
 ; ---- Reading a scene ----
 (op line-of (scene who there) here (line-from (source scene there) who 1))
 (op line-from (said who k) here
@@ -41,19 +41,21 @@
   (let singer (if (count coming) (nth coming 1) 0))
   (if singer
     '(leading-in ,beats (heat ,(heat-of new here)
-       ,(upbeat-of (line-of new singer here) (sung-word (line-of new singer here) '(all theme shadow motif) 1) beats here)))
+       ,(upbeat-of (line-of new singer here) (sung-word (line-of new singer here) '(all theme shadow reply motif) 1) beats here)))
     '(par)))
 (op upbeat-of (line-said word beats there) here
-  (put-for word '(tune ,@(backwards-into (sung-first (source word there) there) (* 2 beats))) line-said))
+  (let sung (sung-first (source word there) there))
+  (put-for word '(tune ,@(if (count sung) (backwards-into sung (* 2 beats)) '(none (- ,beats)))) line-said))
 ; Which of these words is said in a line.
 (op sung-word (m words k) here
   (if (< k (count words)) (if (says-it m (nth words k)) (nth words k) (sung-word m words (+ k 1))) (nth words k)))
 (op says-it (m word) here
   (if (count m) (eval '(+ 0 ,@(each k (count m) (says-it (nth m k) word))) here) (is m word)))
-; What two bars sing, without the rests.
-(op sung-first (m there) here
-  (let bars-of (written-out m there))
-  '(sung ,@(only-from (written-out (nth bars-of 1) there) 1) ,@(only-from (written-out (nth bars-of 2) there) 1)))
+; All it sings, without the rests.
+(op sung-first (m there) here (sung-from (written-out m there) 1 there))
+(op sung-from (bars-of k there) here
+  (if (< (count bars-of) k) '(sung)
+    '(sung ,@(only-from (written-out (nth bars-of k) there) 1) ,@(sung-from bars-of (+ k 1) there))))
 (op only-from (bar k) here
   (if (< (count bar) k) '(sung) (if (note-rests (nth bar k)) (only-from bar (+ k 1)) '(sung ,(nth bar k) ,@(only-from bar (+ k 1))))))
 (op backwards-into (sung many) here
@@ -61,26 +63,26 @@
 ; They play already, as if the scene had begun: the end of what goes round in it.
 (op already ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
-  (if (count those) '(leading-in ,beats (only-for ,(tail those) ,new)) '(par)))
+  (if (count those) '(leading-in ,beats (only-for ,new ,@those)) '(par)))
 ; What they will begin with, broken off sooner each time: so much of it as half
 ; of these beats, a quarter, and twice an eighth; softly first.
 (op closing-in ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
   (if (count those)
     '(leading-in ,beats (dynamics ((0 -9) (,(/ beats 4) 0))
-       (seq ,@(item-by-item (vau (n k all) there '(take ,(/ beats (eval n there)) (only-for ,(tail those) ,new))) '(parts 8 16 32 32)))))
+       (seq ,@(item-by-item (vau (n k all) there '(take ,(/ beats (eval n there)) (only-for ,new ,@those))) '(parts 8 16 32 32)))))
     '(par)))
 ; What they will begin with, out of nothing, louder and louder until they do.
 (op swells ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
-  (if (count those) '(growing-in ,beats (take ,(/ beats 4) (only-for ,(tail those) ,new))) '(par)))
+  (if (count those) '(growing-in ,beats (take ,(/ beats 4) (only-for ,new ,@those))) '(par)))
 ; Their tape, or their drums, slower and lower to a stop.
 (op winds-down ('old 'new beats 'who) here
-  (if (line-of old who here) '(leading-in ,beats (brake (take ,(/ beats 4) (only-for (,who) ,old)))) '(par)))
+  (if (line-of old who here) '(leading-in ,beats (heat ,(heat-of old here) (,who (brake (take ,(/ beats 4) (seq ,@(line-of old who here))))))) '(par)))
 ; Whoever sings next calls the first of it from far off.
 (op calls ('old 'new beats '...who) here
   (let coming (who-comes old new who here))
-  (if (count coming) '(leading-in ,beats (far (take ,(/ beats 4) (only-for (,(nth coming 1)) ,new)))) '(par)))
+  (if (count coming) '(leading-in ,beats (far (take ,(/ beats 4) (only-for ,new ,(nth coming 1))))) '(par)))
 ; The chord before the coming one, so many steps over it (5: it falls a fifth
 ; home; 2: a step down), by whoever has the chords.
 (op leans ('old 'new beats up '...who) here
@@ -99,20 +101,24 @@
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (one-blow (only-for ,(tail those) ,old))) '(par)))
+  (if (count those) '(overhanging ,beats (one-blow (only-for ,old ,@those))) '(par)))
 ; They go on into the new scene for so long, and only then are gone.
 (op stays-on ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (only-for ,(tail those) ,old)) '(par)))
+  (if (count those) '(overhanging ,beats (only-for ,old ,@those)) '(par)))
 ; ---- For a book that writes a song ----
 ; The scenes and rewritings of a song, `(l climb (rewrite ..) drop ..)`, with
 ; a seam before each scene but the first: made in the ways that `ways-for`
-; says, handed the two names, which scene it is and how many there are; and
-; none where it says none.
+; says, handed the two names, which scene it is, how many there are, and a
+; turn; and none where it says none.
+; (`turn` goes round from a place of the song's own: of several ways for the
+; same two scenes, `(by-turn turn 'one 'other)`, no two come one after another.)
 (op with-seams (goes ways-for) here
+  (let from-where (between 0 5))
   (item-by-item (vau (x k all) there
     (let was (scene-before goes (- k 1)))
-    (if (+ (count x) (is was 'none)) x (seam-or-not was x (ways-for was x (scenes-to goes k) (scenes-to goes all))))) goes))
+    (if (+ (count x) (is was 'none)) x (seam-or-not was x (ways-for was x (scenes-to goes k) (scenes-to goes all) (+ from-where (scenes-to goes k)))))) goes))
+(op by-turn (turn ...ways) here (nth ways turn))
 (op seam-or-not (was x ways) here (if (count ways) '(several (seam ,was ,x ,@ways) ,x) x))
 (op scene-before (goes k) here
   (if (< k 1) 'none (if (count (nth goes k)) (scene-before goes (- k 1)) (nth goes k))))

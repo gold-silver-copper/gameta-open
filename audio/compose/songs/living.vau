@@ -279,13 +279,13 @@
 ; drop, or slides out from under it; hats close in; the tune's last note hangs
 ; over; and before the finale the chords lean home, the tune is come to by its
 ; own notes, and there is a stop.
-(op night-ways (from to nth-of all) here
+(op night-ways (from to nth-of all turn) here
   (if (= nth-of (- all 1)) '(w (leans 2 5 held) (upbeat 2 upper lead) (stop-short 1/2 lead upper held))
-  (if (is to 'leaving) (pick '(w (lands 6 low808 kick clap) (hinge 4 upper lead)) '(w (stays-on 1 hats kick clap) (hinge 8 low808)))
-  (if (is to 'calm) (pick '(w (lands 8 low808 kick) (hinge 4 upper lead)) '(w (stays-on 2 hats) (hinge 8 low808)))
-  (if (is to 'climb) (if (is from 'calm) (pick '(w) '(w (hinge 4 lead upper))) '(w (hinge 4 lead)))
-  (if (is from 'climb) (pick '(w (upbeat 2 lead upper) (stop-short 1 lead upper)) '(w (already 1 low808) (closing-in 2 clap)) '(w (closing-in 4 hats clap) (stop-short 1/2)))
-  (if (is from 'drop) (pick '(w (stop-short 2 lead upper hats)) '(w (closing-in 2 hats clap kick)))
+  (if (is to 'leaving) (by-turn turn '(w (lands 6 low808 kick clap) (hinge 4 upper held lead)) '(w (stays-on 1 hats kick clap) (hinge 8 low808 upper held)))
+  (if (is to 'calm) (by-turn turn '(w (lands 8 low808 kick clap) (hinge 4 held upper lead)) '(w (stays-on 2 hats) (hinge 8 low808)))
+  (if (is to 'climb) (if (is from 'calm) (by-turn turn '(w) '(w (hinge 4 lead upper))) '(w (hinge 4 upper lead)))
+  (if (is from 'climb) (by-turn turn '(w (upbeat 2 lead upper) (stop-short 1 lead upper)) '(w (already 1 low808) (closing-in 2 clap)) '(w (closing-in 4 hats clap) (stop-short 1/2)))
+  (if (is from 'drop) (by-turn turn '(w (stop-short 2 lead upper hats)) '(w (closing-in 2 hats clap kick)))
     '(w (already 1 low808) (closing-in 4 hats clap)))))))))
 ; Trap: the kick and the 808 read one pattern, whatever becomes of it.
 (op a-night () here
@@ -480,15 +480,15 @@
 ; How iron goes from one scene to the next: the band strikes once more and it
 ; rings, the break is wound down by hand or closes in, the tune's singer comes in
 ; before the rest; and before the finale all of that at once.
-(op iron-ways (from to nth-of all) here
+(op iron-ways (from to nth-of all turn) here
   (if (= nth-of (- all 1)) '(w (leans 2 5 held) (upbeat 2 upper) (stop-short 1/2 lead upper held))
-  (if (is to 'leaving) (pick '(w (lands 8 break guitars twin bass) (hinge 4 upper lead)) '(w (winds-down 2 break) (lands 8 guitars twin bass)))
-  (if (is to 'climb) (pick '(w (hinge 4 upper)) '(w (hinge 2 upper) (stays-on 4 bass)))
+  (if (is to 'leaving) (by-turn turn '(w (lands 8 break guitars twin bass) (hinge 4 upper held lead)) '(w (winds-down 2 break) (lands 8 guitars twin bass)))
+  (if (is to 'climb) (by-turn turn '(w (hinge 4 upper)) '(w (hinge 2 upper) (stays-on 4 bass)))
   (if (is to 'air) (if (< nth-of 5) '(w (lands 4 break) (hinge 4 lead)) '(w (winds-down 4 break) (hinge 6 lead)))
-  (if (is from 'climb) (pick '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (closing-in 4 break) (stop-short 1/2)))
-  (if (is from 'air) (pick '(w (already 2 break bass)) '(w (upbeat 2 lead) (already 1 break)))
-  (if (is from 'opening) (pick '(w (already 1 break bass)) '(w (already 2 break guitars twin bass)) '(w (closing-in 4 break guitars twin)))
-    (pick '(w (stop-short 1 lead)) '(w (closing-in 2 break guitars twin)))))))))))
+  (if (is from 'climb) (by-turn turn '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (closing-in 4 break) (stop-short 1/2)))
+  (if (is from 'air) (by-turn turn '(w (already 2 break bass)) '(w (upbeat 2 lead) (already 1 break)))
+  (if (is from 'opening) (by-turn turn '(w (already 1 break bass)) '(w (already 2 break guitars twin bass)) '(w (closing-in 4 break guitars twin)))
+    (by-turn turn '(w (stop-short 1 lead)) '(w (closing-in 2 break guitars twin)))))))))))
 ; Metal over a cut break: the riff is wherever the kick is, so that a cut of
 ; the tape is a cut of the guitars and the bass; and where it breaks down the
 ; kick has the tune's own rhythm, and so has everyone.
