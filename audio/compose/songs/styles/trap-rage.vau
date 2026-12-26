@@ -64,8 +64,8 @@
   (let stabbing '(keys (loop wall)))
   ; What a drop has that the one before had not; no two of a song the same.
   (let seven-things '(all
-    (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 (torn 4 1)) (in-bar 4 (torn 2 3))))
-    (l (rewrite hat-bars (back-to all-ticks) thinned))
+    (l (rewrite hat-bars as-written (in-bar 2 (torn 4 1)) (in-bar 4 (torn 2 3))))
+    (l (rewrite hat-bars as-written thinned))
     (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid ,(pick -1 -2)))))
     (l (rewrite low-line (in-bar 2 leant-on) (in-bar 3 leant-on)))
     (l (rewrite claps (in-bar 2 (snared "--------X-----X-")) (in-bar 6 (snared "--------X---X---"))))
@@ -80,7 +80,8 @@
   ; (Besides its drops: the 808 by itself, a drop that breaks off, both of them
   ; or neither; soon after the hook has come in, or late, before the last build.)
   (let soon (pick '(l) '(l) '(l alone) '(l feint)))
-  (let at-last (pick '(l alone) '(l) '(l feint)))
+  ; (Never the same one twice.)
+  (let at-last (if (count soon) (pick '(l) (if (is (nth soon 1) 'alone) '(l feint) '(l alone))) (pick '(l alone) '(l) '(l feint))))
   (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
   (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
   '(page
@@ -89,7 +90,8 @@
     (use "trapping")
     (phrase motif ,the-hook)
     (phrase theme motif)
-    (phrase reply ,(eval '(answering ,the-hook ,the-way 0) here))
+    ; (Nobody hears it before the song has written it.)
+    (phrase reply (tune (- 4)))
     (phrase way ,the-way)
     (phrase wall (pulse (join ,(pick "x--x" "x-x-") ,(pick "--x-" "-x--") ,(pick "x--x" "--x-") ,(pick "--x-" "x-x-")) (low way)))
     (phrase low-line ,(a-low-line))
@@ -98,8 +100,7 @@
     (phrase snap (grid (clap "--------X-------") (snare ,(pick "--------X-------" "--------x-------"))))
     (phrase claps (seq ,@(each k 8 'snap)))
     (phrase tick (grid (hats (join ,(pick "xxxx" "x2xx") ,(pick "x-xx" "xx--") ,(pick "xxxx" "xx2x") ,(pick "x-x-" "xx--" "x-xx")))))
-    (phrase all-ticks (seq ,@(each k 8 'tick)))
-    (phrase hat-bars all-ticks)
+    (phrase hat-bars (seq ,@(each k 8 'tick)))
     (phrase hat-line (pocket ,(pick 0.9 1.0 1.1) ,(pick 0.8 0.95) feet hat-bars))
     (phrase finger (then (in-bar 5 (torn ,(pick 2 3 4) ,(pick 1 2)))))
     (phrase climb (section 4 rise ,(warmish 0.6) (over way)
@@ -136,7 +137,7 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by keys) (left-by held))
           drop
           ,@soon
-          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'plain)
           (rewrite wall (struck-like motif))
           bare-chant
           climb
@@ -153,7 +154,7 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by held))
           drop
           ,@soon
-          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'plain)
           (rewrite wall (struck-like motif))
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
@@ -165,13 +166,13 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by held))
           drop
           ,@soon
-          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'plain)
           (rewrite wall (struck-like motif))
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
           drop
-          ,@(it-becomes '(e (back-to motif) insisted (in-bar 1 mirrored)) turn mode 'plain)
+          ,@(it-becomes '(e as-written insisted (in-bar 1 mirrored)) turn mode 'plain)
           bare-chant))
       (rewrite tick (torn 1 5))
       ,@at-last
