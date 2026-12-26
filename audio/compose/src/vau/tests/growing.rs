@@ -1375,7 +1375,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             // A breath can silence the last note without shortening the
             // call. Before the first rewrite, let a plain repeat finish it.
             if opening.as_ref().is_none_or(|head| {
-                phrase == "theme" && notes.len() > head.len() && notes.starts_with(head)
+                // Depressive can open with half a statement on guitar,
+                // then give the whole unedited tune to a lower bow.
+                phrase == "theme"
+                    && notes.len() > head.len()
+                    && (notes.starts_with(head)
+                        || (depressive
+                            && who == "bow"
+                            && first_singer == Some("guitars")
+                            && notes.iter().zip(head).all(|(n, h)| n.1 == h.1 - 12)))
             }) {
                 first_chords = chords;
                 opening = Some(notes);
@@ -1394,13 +1402,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let completes =
             !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
         let shift = notes[0].1 - home[0].1;
-        let handed_on = ((handoff && Some(who) != first_singer && shift.abs() == 12)
-            || (depressive && who == "guitars" && shift == -12))
+        let octave = shift.abs() == 12
             && notes.len() == home.len()
             && notes
                 .iter()
                 .zip(home.iter())
                 .all(|(n, h)| n.1 - h.1 == shift);
+        let handed_on = octave
+            && ((handoff && Some(who) != first_singer)
+                || (depressive && who == "guitars" && shift == -12));
         if (notes == *home || completes || handed_on)
             && chords == first_chords
             && (phrase != "break" || seed_call)
@@ -1419,6 +1429,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 }
             }
         } else if back && !(phrase == "break" && who == "deck" && l.from < kit_until) {
+            // After home, a second voice can keep the octave doubling alone.
+            // An echo neither establishes home nor erases an earlier fault.
+            if octave
+                && seed_call
+                && phrase == "theme"
+                && matches!(p.genre, "black metal" | "dungeon synth")
+            {
+                continue;
+            }
             if concerto
                 && l.to >= song.music.len.0.to_f64() - 1e-6
                 && short_ritornello(
@@ -1889,6 +1908,19 @@ fn only_the_depressive_guitars_may_bring_the_whole_theme_down_an_octave() {
                 .contains("never comes home")
         );
     }
+    let echo = page
+        .replace("depressive", "atmospheric")
+        .replace("as-written) (section 4", "as-written) verse (section 2");
+    assert_eq!(check(echo.clone()), None);
+    let mut wrong = piece_of("black metal", 0, echo).unwrap();
+    if let Sound::Note(x) = &mut wrong.beats.last_mut().unwrap().what {
+        *x += 1.;
+    }
+    assert!(
+        journey(&wrong, "theme", "bow|upper|guitars")
+            .unwrap()
+            .contains("new theme")
+    );
     let mut partial = piece_of("black metal", 0, page.into()).unwrap();
     let mut first = None;
     for beat in &mut partial.beats {
