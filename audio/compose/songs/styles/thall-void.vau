@@ -35,18 +35,18 @@
     (cell-from cell (+ k 1) (+ at-now n) from left)))
 (op cell-put (cell k at-now left m one) here
   '(c ,(as-long-as one m) ,@(cell-from cell (+ k 1) at-now at-now (- left m))))
-(op void-bar (cell n root) here
-  '(bar ,root ,@(tidied '(bar ,@(cell-from cell 1 0 (mod (* 16 n) (long-from cell 1)) 16)) 1 16 0)))
+(op void-bar (cell n root room) here
+  '(bar ,root ,@(tidied '(bar ,@(cell-from cell 1 0 (mod (* room n) (long-from cell 1)) room)) 1 room 0)))
 ; The fourth bar cuts it off: what is left to ring is a note of the chord.
 (op void-turn (e f) here
   (pick '(b (hit 6) (up ,e 4) (hit 6)) '(b (hole 4) (hit 4) (hit 3) (rung ,f 5)) '(b (hit 3) (hit 3) (hit 3) (hit 3) (up ,e 4))
         '(b (hit 2) (hit 2) (hit 4) (up ,e 4) (rung ,f 4)) '(b (hit 4) (hole 4) (up ,e 4) (rung ,f 4))
         '(b (up ,f 3) (hit 3) (up ,e 3) (hit 3) (hit 1) (hit 1) (hit 2))))
-(op void-riff (way) here
+(op void-riff (way room) here
   (let e (pick 1 1 4 3 7))
   (let cell (void-cell (pick '(s 3 4) '(s 5 4) '(s 4 5) '(s 3 3 4) '(s 4 3 3) '(s 3 3 5) '(s 4 4 3) '(s 5 3 5) '(s 4 5 4) '(s 5 5 4) '(s 3 3 3 4 4)) 1 e))
-  '(seq ,@(each k 3 (void-bar cell (- k 1) (called (nth way k))))
-        (bar ,(called (nth way 4)) ,@(void-turn e (pick 2 4 7)))))
+  '(seq ,@(each k 3 (void-bar cell (- k 1) (called (nth way k)) room))
+        (bar ,(called (nth way 4)) ,@(tidied (void-turn e (pick 2 4 7)) 1 room 0))))
 ; ---- The tune ----
 ; Four bars of long notes: a bar, that bar from elsewhere, the first or on from
 ; there, and a way home.
@@ -111,6 +111,7 @@
 (op whole-song () here
   (let bpm (a-tempo))
   (let quick (< 106 bpm))
+  (let meter (pick 1 1 1 7/8))
   (let motif-is (void-tune))
   (let turn (between 1 6))
   (let way (eval '(in-four (harmonised ,motif-is ,turn 0)) here))
@@ -122,7 +123,7 @@
     (phrase motif ,motif-is)
     (phrase theme motif)
     (phrase way ,way)
-    (phrase first-riff ,(void-riff way))
+    (phrase first-riff ,(void-riff way (floor (* 16 meter))))
     (phrase riff first-riff)
     (phrase answer first-riff)
     (phrase rule (then (holed ,(pick 2 4) ,(pick 2 3 4)) (hollow ,(pick 1 2))))
@@ -139,13 +140,14 @@
     (phrase near (section 4 quiet ,(about 0.45) (over way) (guitars (loud -3 (loop wall))) (keys (loop figure)) (lead (loop (far (free theme))))))
     (phrase air (section ,(if quick (pick 4 8) 4) still ,(about 0.3) (over way) (sub (loop drone)) (held (loop way)) (lead (loop (far (free theme)))) ,@(maybe (keys (loop figure)))))
     (phrase climb (section 4 rise ,(about 0.54) (over way) (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop (low way))) ,@(void-edge)))
-    (phrase ruin (section 8 full 0.95 (over way) (rewrite riff (dragged 4) (gutted ,(pick 3 4))) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5)) rung-out)) (breath 1)))
+    (phrase ruin (section 8 full 0.95 (over way) (rewrite riff (dragged ,(pick 4 2 1)) (gutted ,(pick 2 3))) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5)) rung-out)) (breath 1)))
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
       ,(a-key)
       (seed ,(between 1 9999))
       ,@(a-room)
+      (meter ,meter)
       (slows ,(pick 0 0 1))
       ,(a-world)
       (players

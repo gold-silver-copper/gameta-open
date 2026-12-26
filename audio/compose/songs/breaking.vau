@@ -8,8 +8,10 @@
 (op up (by n) here (free (pulse (if (< n 2) "x" "X...............") (chords ((+ 1 by) (/ n 16) open)))))
 (op rung (by n) here (free (pulse "X---------------" (chords ((+ 1 by) (/ n 16) open)))))
 (op hole (n) here (rest (/ n 4)))
+; (A bar of seven eighths is fourteen of them, and what is written is heard.)
 (op bar (root '...strokes) here
-  (eval '(seq ,@strokes) (under here (shift (+ (the shift here) (- root 1))))))
+  (take 1 (seq (eval '(seq ,@strokes) (under here (shift (+ (the shift here) (- root 1))))) (rest 4))))
+(op room-in (there) here (floor (* 16 (the meter there))))
 ; The feet have no part of their own: they read the riff, whatever it has
 ; become, and a stroke of the hand is one of theirs.
 (op foot (n) here (foot-at 0 n))
@@ -33,7 +35,7 @@
 (op as-long-as (one n) here
   (item-by-item (vau (x k all) there (if (= k all) '(several ,n) x)) one))
 (op long-from (b k) here (if (< (count b) k) 0 (+ (long-of (nth b k)) (long-from b (+ k 1)))))
-(op begins-at (b k) here (- 16 (long-from b k)))
+(op begins-at (b k) here (- (long-from b 1) (long-from b k)))
 ; So many sixteenths of it from its k-th stroke on, holes that touch made one.
 (op tidied (b k left gap) here
   (if (+ (= left 0) (< (count b) k))
@@ -44,7 +46,7 @@
   (if (struck-there one)
     '(b ,@(if (= gap 0) '(b) '(b (hole ,gap))) ,(as-long-as one n) ,@(tidied b (+ k 1) (- left n) 0))
     (tidied b (+ k 1) (- left n) (+ gap n))))
-(op whole-bar (b) here '(bar ,@(tidied b 1 16 0)))
+(op whole-bar (b) here '(bar ,@(tidied b 1 (room-in here) 0)))
 ; ---- Which bar, and which stroke of it ----
 ; `which`: 1 every bar, 2 the second and the fourth, 4 the last. (Two bars of
 ; four stay as they are until the breakdown: a riff is known by them.) No bar
@@ -73,7 +75,7 @@
 (op stroke-gone (b i) here
   (whole-bar (item-by-item (vau (one k all) there (if (= k i) '(hole ,(long-of one)) one)) b)))
 (op come-later (b i) here
-  '(bar ,@(tidied '(bar (hole ,(mod (+ 3 (begins-at b i)) 16)) ,(as-long-as (nth b i) 16)) 1 16 0)))
+  (whole-bar '(bar (hole ,(mod (+ 3 (begins-at b i)) (room-in here))) ,(as-long-as (nth b i) 16))))
 ; The stroke nearest beat three, where the snare is; but one up the neck is
 ; kept longer, being what the riff is known by.
 (op middlemost (b k best near-by) here
@@ -110,7 +112,7 @@
 ; Half of the bar, at half its pace.
 (op dragged (which m) here
   (bars-of which m (vau (b k) there
-    (item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one)))) '(bar ,@(tidied b 1 8 0))))))
+    (item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one)))) '(bar ,@(tidied b 1 (/ (room-in there) 2) 0))))))
 ; The last stroke of it is not choked but let go.
 (op rung-out (m) here
   (bars-of 4 m (vau (b k) there (let-go b (last-stroke b (count b))))))
@@ -120,14 +122,14 @@
 (op steps-up (one) here (if (is (called one) 'hit) 0 (eval (nth one 1) here)))
 ; One last blow, and nothing after it.
 (op ended (m) here
-  (item-by-item (vau (b k all) there (if (= k all) '(bar ,(nth b 1) (rung 0 16)) b)) (source m here)))
+  (item-by-item (vau (b k all) there (if (= k all) '(bar ,(nth b 1) (rung 0 ,(room-in there))) b)) (source m here)))
 ; ---- A riff made of another ----
 ; What `broken` no longer strikes of `whole`, an octave up, wherever `broken`
 ; is on the neck: the two of them together are the whole riff again.
 (op the-missing ('whole 'broken m) here
   (let all-of-it (source whole here))
   (item-by-item (vau (b k all) there
-    '(bar ,(nth b 1) ,@(tidied (gone-from (tail (nth all-of-it k)) (tail b)) 1 16 0))) (source broken here)))
+    '(bar ,(nth b 1) ,@(tidied (gone-from (tail (nth all-of-it k)) (tail b)) 1 (room-in there) 0))) (source broken here)))
 (op gone-from (b other) here
   (item-by-item (vau (one i all) there
     (if (* (struck-there one) (- 1 (struck-at other (begins-at b i) 1)))
