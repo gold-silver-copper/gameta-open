@@ -416,6 +416,10 @@ fn a_page_put_another_way_changes_only_there() {
 // A second reading of the same page. No rewriting the page as text: a
 // repeated section, even a rewritten section, must still have all its turns.
 fn reading(p: &Piece, omit: Option<usize>) -> R<play::Song> {
+    read_through(p, omit, None)
+}
+
+fn read_through(p: &Piece, omit: Option<usize>, scenes: Option<&[Node]>) -> R<play::Song> {
     let mut ev = Eval::new(Box::new(shelf));
     ev.page = "page".into();
     let words = Here {
@@ -444,7 +448,7 @@ fn reading(p: &Piece, omit: Option<usize>) -> R<play::Song> {
         }
         words.names.set("keep-one".into(), Value::Prim(keep_one));
         words.names.set("section".into(), Value::Prim(section));
-    } else {
+    } else if scenes.is_none() {
         words.names.set("tune".into(), Value::Prim(free_tune));
     }
     let here = Here {
@@ -452,6 +456,11 @@ fn reading(p: &Piece, omit: Option<usize>) -> R<play::Song> {
         ..words
     };
     for mut n in read("page", &p.page)? {
+        if n.head() == Some("song")
+            && let Some(lines) = scenes
+        {
+            n.form = Form::List(lines.to_vec().into());
+        }
         if omit.is_some() {
             mark(&mut n);
         }
@@ -517,7 +526,181 @@ fn keep_one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     ev.eval(edited, here)
 }
 
+// An until may take back a batch of edits if omitting one makes the
+// next scene too long. The same index can then be a different edit.
+fn left_out(p: &Piece, k: usize, other: &play::Song) -> bool {
+    let v = &p.versions[k];
+    other.versions.get(k).is_some_and(|w| {
+        w.phrase == v.phrase
+            && w.by == v.by
+            && p.versions[..k]
+                .iter()
+                .rev()
+                .find(|u| u.phrase == v.phrase)
+                .is_none_or(|u| w.text == u.text)
+    })
+}
+
+fn scene_ends(s: &play::Song) -> Vec<Q> {
+    s.music
+        .events
+        .iter()
+        .filter(|e| matches!(e.what, What::Section { .. }))
+        .map(|e| e.at.plus(e.len).unwrap())
+        .collect()
+}
+
+// A whole scene in three-four can end partway through a chart bar.
+// Finish that bar in silence for the planner. No player's line is extended.
+fn finish_bar(s: &mut play::Song) {
+    let end = s.music.len.0;
+    if end.den() != 1
+        && let Some(last) = s
+            .music
+            .events
+            .iter_mut()
+            .rev()
+            .find(|e| matches!(e.what, What::Section { .. }))
+    {
+        s.music.len.0 = Q::bars(end.floor() + 1);
+        last.len = s.music.len.0.minus(last.at).unwrap();
+    }
+}
+
+fn compare_scenes(mut a: play::Song, mut b: play::Song, count: usize) -> Option<bool> {
+    for s in [&mut a, &mut b] {
+        let end = *scene_ends(s).get(count.checked_sub(1)?)?;
+        if end < s.music.len.0 {
+            s.music = s.music.slice(Q::ZERO, end).ok()?;
+        }
+        finish_bar(s);
+    }
+    Some(play::score(&a).ok()?.0.parts() != play::score(&b).ok()?.0.parts())
+}
+
+// Closing a shortened ritornello with its seventh and eighth bars can
+// fail before we get a score. Stop both readings after the last scene
+// both can play, never before the edit we mean to hear.
+fn through_last_scene(p: &Piece, k: usize) -> Option<bool> {
+    let page = read("page", &p.page).ok()?;
+    let song = page.iter().find(|n| n.head() == Some("song"))?.list()?;
+    for end in (2..song.len()).rev() {
+        let scene = &song[end - 1];
+        if scene.word().is_none() && !matches!(scene.head(), Some("section" | "until")) {
+            continue;
+        }
+        let Ok(written) = read_through(p, None, Some(&song[..end])) else {
+            continue;
+        };
+        if written.versions.len() <= k || written.music.len.0.to_f64() <= p.versions[k].from {
+            break;
+        }
+        let count = scene_ends(&written).len();
+        if let Ok(other) = read_through(p, Some(k), Some(&song[..end]))
+            && left_out(p, k, &other)
+            && scene_ends(&other).len() == count
+            && let Some(changed) = compare_scenes(written, other, count)
+        {
+            return Some(changed);
+        }
+        // A longer tutti may not fit before the until. Give BOTH readings
+        // headroom, retaining the pass number, then stop at the original
+        // number of whole scenes, not at the original number of bars.
+        if scene.head() == Some("until")
+            && let Some([_, limit, unit, ..]) = scene.list()
+            && unit.word() == Some("bars")
+            && let Form::Num(n, _) = limit.form
+        {
+            let mut lines = song[..end].to_vec();
+            let mut args = scene.list()?.to_vec();
+            let longer = n.plus(Q::bars(8)).ok()?;
+            args[1].form = Form::Num(longer, longer.floor().to_string().into());
+            lines[end - 1].form = Form::List(args.into());
+            let a = read_through(p, None, Some(&lines)).ok()?;
+            let b = read_through(p, Some(k), Some(&lines)).ok()?;
+            if left_out(p, k, &b)
+                && let Some(changed) = compare_scenes(a, b, count)
+            {
+                return Some(changed);
+            }
+        }
+    }
+    None
+}
+
+// Only for interdependent baroque lines with no playable alternative.
+// Compare the first sounding of the new version with the last of the old
+// one. A light alone, or a change in another player's part, is not enough.
+fn heard_by_sight(p: &Piece, k: usize) -> bool {
+    let v = &p.versions[k];
+    let old = p.versions[..k].iter().rposition(|u| u.phrase == v.phrase);
+    let lights = |version: Option<usize>| {
+        p.lit.iter().filter(move |l| {
+            l.version == version.map(|i| i as u32)
+                && l.to > l.from
+                && (l.line, l.col)
+                    == if version.is_some() {
+                        (1, 1)
+                    } else {
+                        (v.line, v.col)
+                    }
+        })
+    };
+    let Some(now) = lights(Some(k)).find(|l| l.from >= v.from) else {
+        return false;
+    };
+    let Some(was) = lights(old)
+        .rev()
+        .find(|l| l.from < v.from && l.who == now.who)
+    else {
+        return false;
+    };
+    let ticks = |x: f64| (x * 960.).round() as i64;
+    if matches!(v.phrase.as_str(), "ground" | "way") {
+        let Ok(s) = song("page", &p.page, shelf) else {
+            return false;
+        };
+        let chords = |l: &super::super::Lit| {
+            s.music
+                .events
+                .iter()
+                .filter_map(|e| {
+                    let at = e.at.to_f64();
+                    if let What::Stands(c) = e.what
+                        && (l.from..l.to).contains(&at)
+                    {
+                        Some((ticks(at - l.from), c.root, c.tones))
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        let (a, b) = (chords(was), chords(now));
+        !a.is_empty() && !b.is_empty() && a != b
+    } else {
+        let notes = |l: &super::super::Lit| {
+            p.beats
+                .iter()
+                .filter_map(|b| {
+                    if let Sound::Note(x) = b.what
+                        && (l.from..l.to).contains(&b.at)
+                        && l.who.as_ref().is_none_or(|w| *w == b.who)
+                    {
+                        Some((ticks(b.at - l.from), b.who.as_str(), x))
+                    } else {
+                        None
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        let (a, b) = (notes(was), notes(now));
+        !a.is_empty() && !b.is_empty() && a != b
+    }
+}
+
 fn every_edit_is_heard(p: &Piece) -> Wrong {
+    let mut faults = Vec::new();
     for (k, v) in p.versions.iter().enumerate() {
         // In the fugue the subject and counter bring their ground with
         // them. Both voices are checked independently below: a silent
@@ -532,9 +715,39 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
             continue;
         }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
+        let mut fallback = |reason: &str| {
+            if p.genre != "baroque" {
+                faults.push(format!("{}: {reason}", at()));
+                return;
+            }
+            let heard = match through_last_scene(p, k) {
+                Some(changed) => {
+                    eprintln!(
+                        "{} {k} through last scene: {} {changed}",
+                        p.number, v.phrase
+                    );
+                    changed
+                }
+                None => {
+                    let changed = heard_by_sight(p, k);
+                    eprintln!("{} {k} judged by sight: {} {changed}", p.number, v.phrase);
+                    changed
+                }
+            };
+            if !heard {
+                faults.push(format!("{} is not heard ({reason})", at()));
+            }
+        };
         let mut other = match reading(p, Some(k)) {
+            Ok(s) if p.genre == "baroque" && !left_out(p, k, &s) => {
+                fallback("omission missed");
+                continue;
+            }
             Ok(s) => s,
-            Err(e) => return Some(format!("{}: cannot isolate: {e}", at())),
+            Err(e) => {
+                fallback(&format!("cannot isolate: {e}"));
+                continue;
+            }
         };
         // Omitting the rewrite of a final rise into a close leaves an
         // illegal last rise. Keep only the label needed by the planner;
@@ -558,14 +771,22 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
             *role = "close".into();
             relabelled = true;
         }
+        if p.genre == "baroque" && other.music.len.0.den() != 1 {
+            finish_bar(&mut other);
+            relabelled = true;
+        }
         let Ok((s, _)) = play::score(&other) else {
-            return Some(format!("{}: cannot score without it", at()));
+            fallback("cannot score without it");
+            continue;
         };
         // Compare whole parts: editing sway changes the wobble's mouth
         // (periods and depth), not the notes it plays.
         if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
-            return Some(format!("{} is not heard", at()));
+            faults.push(format!("{} is not heard", at()));
         }
+    }
+    if !faults.is_empty() {
+        return Some(faults.join("; "));
     }
     (p.versions.len() < 5).then(|| format!("only {} edits", p.versions.len()))
 }
@@ -1221,6 +1442,24 @@ fn one_edit_of_many_can_be_silent() {
 }
 
 #[test]
+fn neither_a_shorter_reading_nor_a_light_excuses_a_silent_edit() {
+    let page = r#"(use "rewriting")
+    (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase verse (section 4 full (lead (loop (free theme)))))
+    (song t (bpm 120) (key d minor) (players (lead cello))
+        verse (rewrite theme turned-round) verse (rewrite theme turned-round) verse
+        (section 4 close (lead (loop (free theme)))))"#;
+    let piece =
+        |edit: &str| piece_of("baroque", 0, page.replace("turned-round) verse\n", edit)).unwrap();
+    let changed = piece("turned-round) verse\n");
+    assert_eq!(through_last_scene(&changed, 1), Some(true));
+    assert!(heard_by_sight(&changed, 1));
+    let still = piece("(then)) verse\n");
+    assert_eq!(through_last_scene(&still, 1), Some(false));
+    assert!(!heard_by_sight(&still, 1));
+}
+
+#[test]
 fn the_ground_cannot_change_silently_on_its_own() {
     let page = WHOLE
         .replace("(song whole", "(song whole (style fugue)")
@@ -1610,4 +1849,5 @@ converted! {
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
+    concerto: ("baroque", "concerto", "ritornello", "violins"),
 }
