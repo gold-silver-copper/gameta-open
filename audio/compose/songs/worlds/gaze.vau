@@ -41,11 +41,14 @@
 ; Every string of `strings` picked by one hand over the chord there is.
 (op curtain ('strings 'by-wrist) here
   (let s (source strings here))
-  (step '(par ,@(each k (count s) '(pulse ,by-wrist (loop (tune (,(nth s k) 4)))))) here))
+  (step '(par ,@(each k (count s) (gaze-string (nth s k) by-wrist))) here))
+; (A chord has a string of each name; `(high ^3)` is the one an octave up.)
+(op gaze-string (one by-wrist) here
+  (if (count one) '(high (pulse ,by-wrist (loop (tune (,(nth one 1) 4))))) '(pulse ,by-wrist (loop (tune (,one 4))))))
 ; The first so many strings of the harp: `(rewrite strings (strung 3 harp))`.
 (op strung (n 'harp m) here (let all (source harp here)) '(strings ,@(each k n (nth all k))))
 (op gaze-harp () here
-  (pick '(harp ^1 ^5 ^8 ^10 ^12) '(harp ^1 ^8 ^5 ^10 ^12) '(harp ^5 ^1 ^8 ^12 ^10) '(harp ^8 ^5 ^1 ^10 ^12) '(harp ^1 ^5 ^10 ^8 ^12)))
+  (pick '(harp ^1 ^5 ^8 (high ^3) (high ^5)) '(harp ^1 ^8 ^5 (high ^3) (high ^5)) '(harp ^5 ^1 ^8 (high ^5) (high ^3)) '(harp ^8 ^5 ^1 (high ^3) (high ^5)) '(harp ^1 ^5 (high ^3) ^8 (high ^5))))
 ; ---- The break ----
 (op gaze-feet () here (join "X-" (pick "--" "-x" "x-") (pick "--x-" "----" "--xx") (pick "--x-" "x---" "-x--" "-xx-") (pick "--x-" "x---" "----")))
 (op gaze-beat () here
