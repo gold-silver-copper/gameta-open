@@ -631,6 +631,11 @@ fn a_stroke_is_struck_whatever_it_is_slurred_to() {
         slurred("(pulse \"x-x-x-x-x-x-x-x-\" (tune (2 2) (1 2 joined)))"),
         0
     );
+    // Under `=` the notes are the music's own, and stay slurred.
+    assert_eq!(
+        slurred("(pulse \"================\" (tune (2 2) (1 2 joined)))"),
+        1
+    );
 }
 
 /// Every time what is forgotten moves on, it is heard before it moves again:
