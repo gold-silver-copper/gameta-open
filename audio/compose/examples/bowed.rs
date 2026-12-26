@@ -1,0 +1,66 @@
+//! Bench only (never merged): each bowed instrument alone on one tune, low,
+//! high, soft and in chords, with its loudness, its peak and what it costs.
+use compose::pattern::measure;
+use compose::vau;
+
+const PAGE: &str = r#"
+(phrase way (chords (1 2) (7 2) (4 2) (1 1) (5 1)))
+(phrase theme
+  (tune (1 1.5) (2 0.5) (3 2) (5 3) 3 (2 1.5) (4 0.5) (7 2) (4 4)
+        (6 1.5) (5 0.5) (4 2) (8 3) 6 (5 2) (3 2) (2 4)))
+(phrase far-way (chords (3 2) (7 2) (6 2) (5 2)))
+(phrase far-theme
+  (tune (5 2) (3 2) (7 4) (4 2) (2 2) (7 4) 6 5 (3 2) (1 4) (2 2) (5 2) (- 4)))
+(song bench (bpm 84) (key g dorian) (seed 67) (hall 0.8 0.5) (press 0 0)
+  (players (v WHO (level 0) (room -20)))
+  (section 8 low 0.5 (over way) (v (OCT (free theme))))
+  (section 8 high 0.8 (over far-way) (v (OCT (high (free far-theme)))))
+  (section 8 soft 0.2 (over way) (v (OCT (far (free theme)))))
+  (section 8 quick 0.9 (over way) (v (OCT (arp 1/2 way))))
+  (section 4 held 0.6 (over way) (v (LOW (chords (1 1) (6 1) (4 1) (5 1))))))
+"#;
+
+fn cpu() -> f64 {
+    let s = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
+    s.split_whitespace().next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) * 1e-9
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let tag = args.first().cloned().unwrap_or_default();
+    for (who, oct, low) in [
+        ("viola", "s", "s"),
+        ("violin", "s", "s"),
+        ("cello", "low", "low"),
+        ("double-bass", "low", "low"),
+        ("bowed-low", "low", "low"),
+    ] {
+        let oct = if oct == "s" { "seq" } else { oct };
+        let low = if low == "s" { "seq" } else { low };
+        let text = PAGE.replace("WHO", who).replace("OCT", oct).replace("LOW", low);
+        let (score, said) = match vau::score(who, &text, |_| None) {
+            Ok(s) => s,
+            Err(e) => {
+                println!("{who}: {e}");
+                continue;
+            }
+        };
+        let before = cpu();
+        let audio = measure::render(&score, 3.0).unwrap();
+        let took = cpu() - before;
+        let rate = compose::pattern::lower::RATE as f32;
+        let bpm = score.chart.bpm.get();
+        let secs = f64::from(audio.len() as f32 / 2.0 / rate);
+        let peak = 20.0 * dsp::measure::true_peak(&audio).max(1e-9).log10();
+        print!("{who:12} {:6.1} LUFS {peak:5.1} dBTP cost {:.3} s/s |", dsp::measure::loudness(&audio, rate), took / secs);
+        for s in &score.chart.sections {
+            let (a, b) = (s.span.from().to_f64(), s.span.to().to_f64());
+            print!(" {} {:.1}", s.name, measure::loudness(&audio, rate, bpm, (a, b)));
+        }
+        println!("{}", if said.is_empty() { String::new() } else { format!(" ({} things said)", said.len()) });
+        for s in said.iter().take(3) {
+            println!("    {s}");
+        }
+        synth::play::wav::write(std::path::Path::new(&format!("{tag}-{who}.wav")), &audio).unwrap();
+    }
+}
