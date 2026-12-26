@@ -98,6 +98,11 @@ pub const COMMON: &[(&str, &str, &str)] = &[
         "how quick its loudness swings, times its own",
     ),
     (
+        "strike",
+        "Ratio",
+        "where it is struck: -1 at its edge or end, thin, 0 its own, 1 further in, round",
+    ),
+    (
         "bite",
         "Ratio",
         "how sharply it rings where its top is cut: -1 not at all, 0 its own, 1 most",
