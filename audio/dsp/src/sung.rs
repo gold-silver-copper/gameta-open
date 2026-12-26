@@ -1432,6 +1432,12 @@ impl Singers {
         self.singers.iter().map(note).collect()
     }
 
+    /// Singer `k`'s own vibrato: semitones either way, and times a second.
+    #[cfg(test)]
+    pub(crate) fn shakes(&self, k: usize) -> (f32, f32) {
+        (self.singers[k].who.depth, self.singers[k].who.rate)
+    }
+
     /// The same people, their breath another day's.
     #[cfg(test)]
     pub(crate) fn breathes(&mut self, seed: u32) {

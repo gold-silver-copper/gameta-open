@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::measure::amp_db;
+use crate::sung::Manner;
 use crate::*;
 
 const R: f32 = 44_100.0;
@@ -1252,14 +1253,8 @@ fn another_seed_is_another_singer() {
         let singers = Singers::new(R, solo, seed);
         let (rate, ring) = singers.rings(0, 0, Vowel::Aah, 4096);
         let found = formants(rate, &ring);
-        let person = singers.singers[0].who;
-        [
-            found[0],
-            found[1],
-            found[2],
-            100.0 * person.depth,
-            100.0 * person.rate,
-        ]
+        let (depth, rate) = singers.shakes(0);
+        [found[0], found[1], found[2], 100.0 * depth, 100.0 * rate]
     };
     let all: Vec<[f32; 5]> = (1..=20).map(|k| who(2 * k + 1)).collect();
     for (k, a) in all.iter().enumerate() {
