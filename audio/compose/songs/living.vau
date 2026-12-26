@@ -249,7 +249,7 @@
       hit
       (rewrite theme (back-to motif) ,(a-journey))
       (rewrite way (harmonised theme ,turn))
-      (rewrite air ,(pick 'longer 'shorter) (as-a quiet) (hotter 0.12) (joined-by (upper (loop (free theme)))) (left-by lead))
+      (rewrite air (as-a quiet) (hotter 0.12) (joined-by (upper (loop (free theme)))) (left-by lead))
       air
       (rewrite picking turned-round)
       climb
