@@ -197,11 +197,23 @@ pub(super) fn held_over(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> 
 }
 
 /// `(only-left 1 hats lead)`: for the last beat nobody but those; and if it
-/// names nobody, a stop, in which the hall is heard.
-pub(super) fn only_left(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+/// names nobody, a stop, in which the hall is heard. `(silent-are 4 guitars)`:
+/// for the last four beats those are silent, and everybody else plays on.
+pub(super) fn only_left(
+    ev: &mut Eval,
+    call: &Node,
+    x: &[Node],
+    here: &Here,
+    but: bool,
+) -> R<Value> {
     let (len, left) = beats(ev, call, x, here)?;
     let left = players(ev, left)?;
-    let what = if left.is_empty() {
+    let what = if but {
+        if left.is_empty() {
+            return call.fault("(silent-are beats player...)");
+        }
+        What::Out(left.into())
+    } else if left.is_empty() {
         What::Hush
     } else {
         let others = ev.song.players.iter().map(|p| p.name.clone());

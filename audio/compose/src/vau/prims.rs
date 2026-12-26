@@ -428,7 +428,12 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("overhanging", super::seam::overhanging),
     ("held-over", super::seam::held_over),
-    ("only-left", super::seam::only_left),
+    ("only-left", |ev, c, x, h| {
+        super::seam::only_left(ev, c, x, h, false)
+    }),
+    ("silent-are", |ev, c, x, h| {
+        super::seam::only_left(ev, c, x, h, true)
+    }),
     ("only-for", |ev, c, x, h| {
         super::seam::only_for(ev, c, x, h, super::seam::Taken::AsItIs)
     }),

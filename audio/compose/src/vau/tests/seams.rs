@@ -356,6 +356,7 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
     for (way, from, to) in [
         ("(upbeat 2 lead)", 3.5, 4.0),
         ("(already 1 drums)", 3.75, 4.0),
+        ("(goes-ahead 4 drums bass)", 3.0, 4.0),
         ("(already 2 bass drums)", 3.5, 4.0),
         ("(closing-in 4 drums)", 3.0, 4.0),
         ("(swells 4 lead)", 3.0, 4.0),
@@ -375,6 +376,7 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
         ("(stays-on 2 drums)", 12.0, 12.5),
         ("(hinge 4 lead)", 11.0, 13.0),
         ("(stop-short 2 lead)", 11.0, 12.0),
+        ("(leaves-early 2 bass)", 11.5, 12.0),
     ] {
         let s = sung(&page("", &format!("(seam drop calm {way})")));
         let Some((a, b)) = apart(&plain, &s) else {
@@ -382,6 +384,37 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
         };
         assert!(a >= from - 0.02 && b <= to + 0.02, "{way}: {a} to {b}");
     }
+}
+
+/// Hand over hand: one lets go and all the others end the scene; one has begun
+/// the next, with the first of it, while they do.
+#[test]
+fn one_lets_go_and_one_goes_ahead() {
+    let struck = |s: &play::Song, who: &str, from: f64, to: f64| -> Vec<f64> {
+        let mut all: Vec<f64> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who))
+            .filter(|e| matches!(e.what, What::Note { .. } | What::Hit { .. }))
+            .map(|e| e.at.to_f64())
+            .filter(|t| (from..to).contains(t))
+            .map(|t| t - from)
+            .collect();
+        all.sort_by(f64::total_cmp);
+        all
+    };
+    let plain = sung(&page("", ""));
+    let s = sung(&page("", "(seam drop calm (leaves-early 4 bass))"));
+    assert!(!struck(&plain, "bass", 11.0, 12.0).is_empty());
+    assert!(struck(&s, "bass", 11.0, 12.0).is_empty());
+    for who in ["drums", "lead"] {
+        assert_eq!(struck(&s, who, 11.0, 12.0), struck(&plain, who, 11.0, 12.0));
+    }
+    let s = sung(&page("(seam calm drop (goes-ahead 4 bass))", ""));
+    assert_eq!(struck(&s, "bass", 3.0, 4.0), struck(&s, "bass", 4.0, 5.0));
+    assert!(!struck(&s, "bass", 3.0, 4.0).is_empty());
+    assert_eq!(
+        struck(&s, "held", 3.0, 4.0),
+        struck(&plain, "held", 3.0, 4.0)
+    );
 }
 
 #[test]
@@ -873,7 +906,7 @@ fn early_ones_are_on_the_chords(
         let Some(seam) = seam_before(text, k) else {
             continue;
         };
-        let ways = ["(already ", "(closing-in ", "(swells "];
+        let ways = ["(already ", "(goes-ahead ", "(closing-in ", "(swells "];
         let named: Vec<&str> = (lists(&seam[1..seam.len() - 1]).into_iter())
             .filter(|w| ways.iter().any(|x| w.starts_with(x)))
             .flat_map(|w| w.trim_end_matches(')').split_whitespace().skip(2))
