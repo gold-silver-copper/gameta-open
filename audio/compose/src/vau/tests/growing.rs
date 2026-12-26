@@ -971,4 +971,6 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
+    procession: ("dungeon synth", "procession", "theme", "lead|second"),
+    crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
 }

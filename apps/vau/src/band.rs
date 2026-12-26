@@ -277,11 +277,7 @@ fn next_visits_the_whole_shelf_without_adjacent_repeats() {
             Selection::Genre("thall") => 4,
             Selection::Genre("black metal") => 3,
             Selection::Genre("dungeon synth" | "baroque") => 2,
-            // (One that has come since: as many as its songs say.)
-            Selection::Genre(g) => {
-                let kinds = (0..400).filter_map(|n| compose::vau::style(g, n));
-                kinds.collect::<std::collections::BTreeSet<_>>().len()
-            }
+            _ => panic!("add the new genre's styles: {selection:?}"),
         };
         assert_eq!(seen.len(), count, "{selection:?}: {seen:?}");
     }
