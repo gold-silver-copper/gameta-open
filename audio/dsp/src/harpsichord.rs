@@ -118,6 +118,8 @@ const FALLS: (f32, f32) = (0.03, 0.006);
 /// takes (a hard quill's).
 const LOADS: f32 = 0.004;
 const SLIPS: f32 = 0.000_05;
+/// A stroke whose force is the quill's own.
+const ORDINARY: f32 = 0.8;
 /// How much the quill scrapes.
 const SCRAPE: f32 = 0.05;
 /// Under what pitch the board hardly moves the air (Hz), and where its top
@@ -466,7 +468,8 @@ impl Harpsichord {
         (key.owner, key.down, key.live) = (owner, true, true);
         key.short = short.then_some((SHORT * rate) as u32);
         (key.bend, key.gain, key.tilt) = (0.0, 1.0, 0.0);
-        let force = 1.0 - how.touch * (1.0 - vel);
+        // (From an ordinary stroke: a harder one is louder, a softer softer.)
+        let force = (1.0 + how.touch * (vel / ORDINARY - 1.0)).max(0.0);
         let Stops {
             eight,
             second,

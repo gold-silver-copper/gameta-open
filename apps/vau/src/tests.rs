@@ -1,6 +1,7 @@
 //! Laws of the page, the view and the radio.
 
 mod flash;
+mod followed;
 mod living;
 
 use crate::band::{Selection, Tune};
@@ -58,11 +59,71 @@ fn page(genre: &'static str) -> Page {
     Page::of(Tune { genre, number: 1 }, &piece(genre))
 }
 
+/// A page of lines alone: no phrase of it rewrites itself, and its strings
+/// and what steps write stand in the lines, whatever the books of today do.
+const BY_HAND: &str = r#"(song by-hand
+  (bpm 120) (key a minor) (seed 1)
+  (players (drums kit (level 0)))
+  (section 8 full 0.8
+    (drums (loop (grid
+      (kick "X---X---X---X---")
+      (snare "----X-------X-x-")
+      (hats "x-x-x-x-x-x-x-x-"))))))
+"#;
+
+/// Where `what` is written in [`BY_HAND`]: its line and column, from 1.
+fn by_hand_at(what: &str) -> (u32, u32) {
+    let mut lines = BY_HAND.lines().enumerate();
+    let found = lines.find_map(|(l, line)| Some((l, line.find(what)?)));
+    let (l, c) = found.unwrap_or_else(|| panic!("{what} is not on the page"));
+    (l as u32 + 1, c as u32 + 1)
+}
+
+/// The song of [`BY_HAND`]: the section, its drums and their loop sound for
+/// eight bars, the grid and its three strings a bar at a time. (Its length and
+/// tempo are another song's: only the page is asked about.)
+fn by_hand() -> Piece {
+    let mut lit = Vec::new();
+    let mut sounds = |what: &str, from: f64, to: f64, who: Option<&str>| {
+        let (line, col) = by_hand_at(what);
+        lit.push(compose::vau::Lit {
+            line,
+            col,
+            from,
+            to,
+            who: who.map(str::to_owned),
+            version: None,
+        });
+    };
+    sounds("(section", 0.0, 8.0, None);
+    for what in ["(drums (", "(loop"] {
+        sounds(what, 0.0, 8.0, Some("drums"));
+    }
+    for bar in 0..8 {
+        for what in ["(grid", "(kick", "(snare", "(hats"] {
+            sounds(what, f64::from(bar), f64::from(bar + 1), Some("drums"));
+        }
+    }
+    Piece {
+        name: "by hand".into(),
+        page: BY_HAND.into(),
+        lit,
+        steps: Vec::new(),
+        versions: Vec::new(),
+        beats: Vec::new(),
+        chords: Vec::new(),
+        ..piece(GENRES[0])
+    }
+}
+
 /// Two steps faked into a page in place of the book's own, at known
 /// places: one at an expression of several lines, one at an expression
 /// inside it, the outer writing a grid of steps.
 fn stepped(genre: &'static str) -> Page {
-    let mut p = piece(genre);
+    with_steps(genre, piece(genre))
+}
+
+fn with_steps(genre: &'static str, mut p: Piece) -> Page {
     p.steps.clear();
     let plain = Page::of(Tune { genre, number: 1 }, &p);
     let lits = &plain.lits;
@@ -259,8 +320,12 @@ fn a_row_with_nowhere_to_break_is_still_broken() {
 /// the deepest expression sounding around it began reach.
 #[test]
 fn a_string_s_letters_light_one_sixteenth_at_a_time() {
-    let genre = GENRES[0];
-    let page = Arc::new(page(genre));
+    let tune = Tune {
+        genre: GENRES[0],
+        number: 1,
+    };
+    let page = Arc::new(Page::of(tune, &by_hand()));
+    assert_eq!(page.steps.len(), 3, "the page's strings are its own");
     let mut view = View::new(Selection::Any, page.clone());
     let mut checked = 0;
     for steps in &page.steps {
@@ -285,23 +350,23 @@ fn a_string_s_letters_light_one_sixteenth_at_a_time() {
             let want = steps
                 .at(page.step_at(steps.cells.len(), view.bar - lit.from))
                 .unwrap();
-            let lit: Vec<Pos> = view.lit_letters().iter().map(|(p, ..)| *p).collect();
-            assert!(
-                lit.contains(&want),
-                "{want:?} at {}: not in {lit:?}",
-                view.bar
-            );
+            // (It alone in its string: the letter before or after would be wrong.)
+            let own = |p: &Pos| steps.cells.contains(p);
+            let lit = view.lit_letters().iter().map(|(p, ..)| *p);
+            let lit: Vec<Pos> = lit.filter(own).collect();
+            assert_eq!(lit, [want], "at {}", view.bar);
             checked += 1;
         }
     }
-    assert!(checked > 4, "strings were checked ({checked})");
+    assert_eq!(checked, 12, "four moments of each string");
 }
 
 /// A step's rows are written in its lead, whole as it sounds, then fold
 /// away; a step inside another is written under the same line, further in.
 #[test]
 fn steps_are_written_under_their_expression_and_fold_away() {
-    let page = stepped(GENRES[0]);
+    let page = with_steps(GENRES[0], by_hand());
+    assert_eq!(page.shifts.len(), 2);
     let [outer, inner] = [&page.shifts[0], &page.shifts[1]];
     assert!(inner.indent > outer.indent, "the inner step nests");
     for s in [outer, inner] {
@@ -337,6 +402,8 @@ fn steps_are_written_under_their_expression_and_fold_away() {
             s.rows.len(),
             "step {k}: its rows right under its line"
         );
+        let all = |r: &&Row| matches!(r, Row::Shift(j, _) if *j == k as u32);
+        assert_eq!(rows.iter().filter(all).count(), own.len(), "and only there");
     }
     let shifted = view.page.lines.len() as u32;
     assert!(
@@ -443,8 +510,8 @@ fn the_page_is_laid_out_at_every_size_through_the_song() {
                     .collect();
                 assert_eq!(picks, Selection::all().collect::<Vec<_>>());
                 assert!(view.hits().iter().any(|(_, a)| *a == Act::Next));
-                let room =
-                    (view.rows().len()).saturating_sub(usize::from(view.body.height) * 3 / 4);
+                let below = view.body.height - view.pinned_height();
+                let room = (view.rows().len()).saturating_sub(usize::from(below) * 3 / 4);
                 assert!(view.top() <= room, "{genre} {size:?}: past the end");
             }
         }
@@ -1762,47 +1829,47 @@ fn tremolo_counts_distinct_moments_and_moves_in_time() {
 /// rows of another player do not.
 #[test]
 fn unfolded_cut_rows_move_during_cut() {
-    let p = compose::vau::piece("breakcore", 57001).unwrap();
-    let page = Arc::new(Page::of(
-        Tune {
-            genre: "breakcore",
-            number: 57001,
-        },
-        &p,
-    ));
-    let cut =
-        page.captions
-            .iter()
-            .find(|c| {
-                let text: String = c
-                    .rows
-                    .first()
-                    .map(|r| r.iter().collect())
-                    .unwrap_or_default();
-                !crate::moving::word(&text).is_empty()
-                    && page.shifts.iter().any(|s| {
-                        s.start == c.start && s.ink == c.ink && s.from < c.to && c.from < s.to
-                    })
-            })
-            .expect("a breakcore cut with a matching unfolded shift");
+    // (A tape turned back for its second bar of four.)
+    let mut p = by_hand();
+    let (line, col) = by_hand_at("(grid");
+    p.steps.push(Step {
+        version: None,
+        from: 2.0,
+        to: 6.0,
+        who: Some("drums".into()),
+        line,
+        col,
+        said: "(on 1 2 backwards)".into(),
+        wrote: "(grid (snare \"--X-\"))".into(),
+    });
+    let tune = Tune {
+        genre: "breakcore",
+        number: 1,
+    };
+    let page = Arc::new(Page::of(tune, &p));
+    let ([cut], [shift]) = (&page.captions[..], &page.shifts[..]) else {
+        panic!("{:?} {:?}", page.captions, page.shifts);
+    };
+    let said: String = cut.rows[0].iter().collect();
+    assert_eq!(crate::moving::word(&said), "backwards");
+    assert_eq!((cut.from, cut.to), (3.0, 4.0));
+    assert_eq!((cut.start, cut.ink), (shift.start, shift.ink));
     let mut view = View::new(Selection::Genre("breakcore"), page.clone());
     view.unfolded = true;
-    view.bar = cut.from + (cut.to - cut.from) * 0.4;
-    view.listen(0.0);
-    drawn(&mut view, [106, 36]);
-    let shift_moved = (view.body.y..view.body.bottom())
-        .zip(view.rows().iter().skip(view.top()))
-        .any(|(y, row)| {
-            matches!(row, Row::Shift(..))
-                && (0..106u16).any(|x| {
-                    let n = view.nudge(x, y);
-                    n[0] != 0 || n[1] != 0
-                })
-        });
-    assert!(
-        shift_moved,
-        "unfolded shift rows written by a cut must move during the cut"
-    );
+    // (Before the cut the same rows stand there, and stand still.)
+    for (bar, moves) in [(2.5, false), (3.4, true)] {
+        view.bar = bar;
+        view.listen(0.0);
+        drawn(&mut view, [106, 36]);
+        let rows = (view.body.y..view.body.bottom()).zip(view.rows().iter().skip(view.top()));
+        let written: Vec<u16> = rows
+            .filter(|(_, row)| matches!(row, Row::Shift(..)))
+            .map(|(y, _)| y)
+            .collect();
+        assert!(!written.is_empty(), "what the step wrote is shown");
+        let nudged = |y: &u16| (0..106u16).any(|x| view.nudge(x, *y) != [0, 0]);
+        assert_eq!(written.iter().any(nudged), moves, "at bar {bar}");
+    }
 
     // Unrelated expanded shift (same `start` but different `ink`) must NOT move from this cut.
     use crate::page::{Line, Shift};
@@ -2129,7 +2196,8 @@ fn scroll_stays_put_at_song_tail_when_nothing_is_lit() {
         view.listen(1.0 / 60.0);
     }
     let after = view.top();
-    let most = (view.rows().len() as f64 - f64::from(view.body.height) * 0.75).max(0.0);
+    let below = view.body.height - view.pinned_height();
+    let most = (view.rows().len() as f64 - f64::from(below) * 0.75).max(0.0);
     let expected = (before as f64).min(most);
     assert!(
         (after as f64 - expected).abs() <= 1.5,
