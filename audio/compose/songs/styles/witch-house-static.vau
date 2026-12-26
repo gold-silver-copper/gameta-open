@@ -85,7 +85,7 @@
       ,(a-world)
       (players
         (deck tape-deck (level ,(between 0 2)) (pump 0.5 0.3) (room ,(between -12 -8)))
-        (drums ,(pick 'tr909 'tr808 'tight-kit) (level ,(between 7 9)) (skins ,(between -6 -3) ,(between -8 -5) -6 -7) (room ,(between -22 -16)))
+        (drums ,(pick 'tr909 'tr808 'tight-kit) (level ,(between 7 9)) (skins ,(between -6 -3) ,(between -8 -5) -6 -7) (mics -11 0.7 5000 0.45) (room ,(between -22 -16)))
         (clap low-clap (level ,(between 11 13)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
         (hats dull-hat (level ,(between 10 12)) (skins 0 0 0 ,(between -4 0)) (pan 0.08) (room -16))
         (low808 808-blown (level ,(between 3 5)))
