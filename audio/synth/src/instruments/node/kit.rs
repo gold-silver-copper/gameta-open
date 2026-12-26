@@ -435,7 +435,7 @@ crate::song::kind!(Kit {
         HANDS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         // Expressive per-strike ports (read where each stroke lands):
-        PLACE: Ratio = Strike(-1.0, 1.0, -1.0) [Timbre] as "spot" own 0.0 "where the stick naturally lands": "where the drum or cymbal is struck: 0 middle or bell, 1 rim or edge",
+        PLACE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
         DAMP: Ratio = Strike(0.0, 1.0, 0.0) [Timbre] as "damp",
         HAMMER: Ratio = Strike(0.25, 2.5, 1.0) [Timbre] as "hammer",
         RING: Ratio = Strike(0.25, 2.5, 1.0) [Timbre] as "ring",
@@ -719,8 +719,14 @@ impl Node for KitNode {
                 } else {
                     0.0
                 };
+                let strike = cx.note_value(e.occ, Kit::PLACE).at(i);
+                let place = if !strike.is_finite() || strike.abs() < 1e-4 {
+                    -1.0
+                } else {
+                    (0.5 - 0.5 * strike).clamp(0.0, 1.0)
+                };
                 let art = Articulation {
-                    place: cx.note_value(e.occ, Kit::PLACE).at(i),
+                    place,
                     damp: cx.note_value(e.occ, Kit::DAMP).at(i),
                     bright,
                     ring: cx.note_value(e.occ, Kit::RING).at(i),
