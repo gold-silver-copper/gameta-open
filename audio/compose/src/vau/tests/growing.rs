@@ -1,13 +1,17 @@
-//! What later work on the living songs has to keep: that they go on growing
+//! What songs that write themselves have to keep: that they go on growing
 //! where it is heard, and are whole songs while they do. Each law is asked of
 //! forty songs, and of a page it was broken in on purpose.
 
 use super::super::books::shelf;
-use super::super::music::{Event, What};
-use super::super::read::{Node, read};
-use super::super::{Beat, Piece, as_written, piece_of, play, score};
+use super::super::eval::{Eval, Here, Names, R, Value, version_of};
+use super::super::music::{Event, Pull, What};
+use super::super::read::{Form, Node, read};
+use super::super::{
+    Beat, Piece, Sound, WORDS, as_written, piece_of, play, prims, score, song, sounds, styled,
+};
 use crate::pattern::time::Q;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 /// The forty.
 const SONGS: std::ops::Range<u64> = 80500..80540;
@@ -190,19 +194,36 @@ fn a_living_phrase_is_never_rewritten_to_what_it_was() {
 
 fn words(n: &Node, out: &mut Vec<String>) {
     out.extend(n.word().map(str::to_owned));
-    for x in n.list().unwrap_or_default() {
+    let skip = if n.head() == Some("rewrite") { 2 } else { 0 };
+    for x in n.list().unwrap_or_default().iter().skip(skip) {
         words(x, out);
     }
 }
 
 /// Nothing is prepared: the page has no second way of anything ready.
 fn nothing_is_prepared(p: &Piece) -> Wrong {
-    let mut all = Vec::new();
-    for t in read("page", &p.page).unwrap() {
-        words(&t, &mut all);
+    let mut pending = Vec::new();
+    let mut left = phrases(p);
+    if let Some(other) = left.keys().find(|w| w.starts_with("other-")) {
+        return Some(format!("`{other}` is on the page"));
     }
-    let other = all.iter().find(|w| w.starts_with("other-"));
-    other.map(|w| format!("`{w}` is on the page"))
+    for t in read("page", &p.page).unwrap() {
+        if t.head() == Some("song") {
+            words(&t, &mut pending);
+        }
+    }
+    // Rewriting a spare phrase does not count as playing it.
+    while let Some(name) = pending.pop() {
+        if name.starts_with("other-") {
+            return Some(format!("`{name}` is on the page"));
+        }
+        if let Some(body) = left.remove(&name) {
+            words(&body, &mut pending);
+        }
+    }
+    left.keys()
+        .next()
+        .map(|w| format!("`{w}` prepared but never used"))
 }
 
 #[test]
@@ -210,6 +231,8 @@ fn a_living_page_has_nothing_ready_in_advance() {
     hold(nothing_is_prepared);
     let two = broken("(phrase ", "(phrase other-theme (tune 1))\n(phrase ");
     assert!(nothing_is_prepared(&two).is_some());
+    let spare = broken("(phrase ", "(phrase spare (tune 1))\n(phrase ");
+    assert!(nothing_is_prepared(&spare).is_some());
 }
 
 /// Nobody is given what they cannot reach, however far the rule has carried
@@ -297,13 +320,23 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
         .filter_map(Node::head)
         .collect();
     // (Noise swept up or down is heard, and is no beat.)
-    let song = as_written("page", &p.page, shelf).unwrap();
-    let sweeps: Vec<_> = (song.music.events.iter())
+    let played = super::super::song("page", &p.page, shelf).unwrap();
+    let sweeps: Vec<_> = (played.music.events.iter())
         .filter(|e| matches!(e.what, What::Sweep { .. }))
         .collect();
+    // Count the span actually played, including short metres and a slowing close.
+    let mut spans = played
+        .music
+        .events
+        .iter()
+        .filter(|e| matches!(e.what, What::Section { .. }));
     let mut end = 0.0;
     for s in super::scenes(&p.page) {
-        let (from, to) = (s.from, s.from + s.bars);
+        let Some(span) = spans.next() else {
+            return Some("section not played".into());
+        };
+        let from = span.at.to_f64();
+        let to = from + span.len.to_f64();
         let mut named = Vec::new();
         for line in s.lines.iter().filter(|x| !super::edits(&x.to_string())) {
             given(line, &mut named);
@@ -354,4 +387,588 @@ fn a_page_put_another_way_changes_only_there() {
         idle("(s (rewrite theme (lifted 2) rule) (lead theme))"),
         "(s (rewrite theme (lifted 0)) (lead theme))"
     );
+}
+
+// A second reading of the same page. No rewriting the page as text: a
+// repeated section, even a rewritten section, must still have all its turns.
+fn reading(p: &Piece, omit: Option<usize>) -> R<play::Song> {
+    let mut ev = Eval::new(Box::new(shelf));
+    ev.page = "page".into();
+    let words = Here {
+        names: Rc::default(),
+        world: Rc::default(),
+    };
+    ev.learn(WORDS, &words)?;
+    if let Some(k) = omit {
+        words
+            .names
+            .set("leave-out".into(), Value::Num(Q::bars(k as i64)));
+        words.names.set("keep-one".into(), Value::Prim(keep_one));
+        words.names.set("section".into(), Value::Prim(section));
+    } else {
+        words.names.set("tune".into(), Value::Prim(free_tune));
+    }
+    let here = Here {
+        names: Names::under(&words.names),
+        ..words
+    };
+    for mut n in read("page", &p.page)? {
+        if omit.is_some() {
+            mark(&mut n);
+        }
+        ev.eval(&n, &here)?;
+    }
+    Ok(std::mem::take(&mut ev.song))
+}
+
+// Append a last edit to each rewrite, only where it is about to be done.
+// A phrase that contains a section must not itself be changed by the test.
+fn mark(n: &mut Node) {
+    let head = n.head();
+    if !matches!(head, Some("rewrite" | "song" | "until" | "at" | "every")) {
+        return;
+    }
+    let mut l = n.list().unwrap().to_vec();
+    if head == Some("rewrite") {
+        let op = Node {
+            at: n.at.clone(),
+            form: Form::Word("keep-one".into()),
+        };
+        l.push(Node {
+            at: n.at.clone(),
+            form: Form::List(vec![op, l[1].clone()].into()),
+        });
+    } else {
+        l.iter_mut().for_each(mark);
+    }
+    n.form = Form::List(l.into());
+}
+
+fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let mut lines = x.to_vec();
+    lines.iter_mut().for_each(mark);
+    prims::named("section").unwrap()(ev, call, &lines, here)
+}
+
+fn keep_one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [name, edited] = x else {
+        return call.fault("expected a name and source");
+    };
+    let Some(Value::Num(k)) = here.names.get("leave-out") else {
+        return call.fault("which edit?");
+    };
+    if ev.song.versions.len() == k.floor() as usize {
+        let Some(Value::Phrase(old)) = name.word().and_then(|w| here.names.get(w)) else {
+            return name.fault("not a phrase");
+        };
+        return Ok(Value::Code(old.0.clone()));
+    }
+    ev.eval(edited, here)
+}
+
+fn every_edit_is_heard(p: &Piece) -> Wrong {
+    for (k, v) in p.versions.iter().enumerate() {
+        let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
+        let other = match reading(p, Some(k)) {
+            Ok(s) => s,
+            Err(e) => return Some(format!("{}: cannot isolate: {e}", at())),
+        };
+        let Ok((s, _)) = play::score(&other) else {
+            return Some(format!("{}: cannot score without it", at()));
+        };
+        if s.parts() == p.score.parts() && s.chart.end == p.score.chart.end {
+            return Some(format!("{} is not heard", at()));
+        }
+    }
+    (p.versions.len() < 5).then(|| format!("only {} edits", p.versions.len()))
+}
+
+/// Before the player settles notes onto chords. Explicit chord degrees keep
+/// their meaning; only the default pull of a tune is turned off.
+fn free_tune(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let mut value = prims::named("tune").unwrap()(ev, call, x, here)?;
+    if let Value::Music(m) = &mut value {
+        for e in &mut Rc::make_mut(m).events {
+            if e.pull == Pull::Settles {
+                e.pull = Pull::Free;
+            }
+        }
+    }
+    Ok(value)
+}
+
+fn contour(p: &Piece, who: &str) -> Wrong {
+    let raw = reading(p, None).unwrap();
+    let bars = |beats: &[Beat]| {
+        let mut out = BTreeMap::<i64, Vec<i32>>::new();
+        for b in beats {
+            if b.who == who
+                && let Sound::Note(pitch) = b.what
+            {
+                let bar = (b.at / raw.meter.to_f64() + 1e-8).floor() as i64;
+                out.entry(bar).or_default().push(pitch.round() as i32);
+            }
+        }
+        out
+    };
+    let written = bars(&sounds(&raw).unwrap());
+    let played = bars(&p.beats);
+    let shape = |a: &[i32]| a.windows(2).map(|w| w[1].cmp(&w[0])).collect::<Vec<_>>();
+    for k in written.keys().chain(played.keys()) {
+        let a = written.get(k).map_or(&[][..], Vec::as_slice);
+        let b = played.get(k).map_or(&[][..], Vec::as_slice);
+        if a.len() != b.len() || shape(a) != shape(b) {
+            return Some(format!("bar {}: {who} {a:?} became {b:?}", k + 1));
+        }
+    }
+    None
+}
+
+/// The share after one minute. Count attacks, not lines. A note's source,
+/// or the player's call which gave it the note, may have been rewritten.
+/// A stroke on a tape comes from the read head covering it.
+fn after_one_minute(p: &Piece, played: &play::Song) -> (usize, usize, usize, usize) {
+    let mut by = 0;
+    let mut line = 0;
+    let mut either = 0;
+    let mut total = 0;
+    let mut attacks = BTreeMap::new();
+    let mut reads = Vec::new();
+    for e in &played.music.events {
+        let Some(who) = e.part.as_deref() else {
+            continue;
+        };
+        let at = e.at.to_f64();
+        match e.what {
+            What::Read(_) => reads.push((who, at, at + e.len.to_f64(), e)),
+            What::Hit { .. } | What::Note { .. } => attacks
+                .entry((who, at.to_bits()))
+                .or_insert_with(Vec::new)
+                .push(e),
+            _ => (),
+        }
+    }
+    for b in p
+        .beats
+        .iter()
+        .filter(|b| b.at * 240. >= 60. * p.score.chart.bpm.get())
+    {
+        total += 1;
+        let event = attacks
+            .get_mut(&(b.who.as_str(), b.at.to_bits()))
+            .and_then(Vec::pop)
+            .or_else(|| {
+                reads
+                    .iter()
+                    .find(|(who, a, z, _)| *who == b.who && *a <= b.at && b.at < *z)
+                    .map(|r| r.3)
+            });
+        if let Some(e) = event {
+            let direct = version_of(&e.by).is_some();
+            let call = e.line.as_ref().and_then(version_of).is_some();
+            by += usize::from(direct);
+            line += usize::from(call);
+            either += usize::from(direct || call);
+        }
+    }
+    (by, line, either, total)
+}
+
+fn mostly_rewritten(p: &Piece) -> Wrong {
+    let s = song("page", &p.page, shelf).unwrap();
+    let (by, line, either, total) = after_one_minute(p, &s);
+    (2 * either <= total)
+        .then(|| format!("after 1:00 {either}/{total} rewritten ({by} directly, {line} by line)"))
+}
+
+/// The calls of a phrase (including in scenes rewritten at play time).
+/// Looking at the call rather than the scene lets us follow, for example,
+/// the subject passed between players in a rewritten weave.
+fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(u32, u32), bool>) {
+    let site = (n.at.line, n.at.col);
+    let arg = |k: usize| n.list()?.get(k)?.word();
+    if n.word() == Some(phrase) || (phrase == "break" && n.word() == Some("first-break")) {
+        out.insert(site, plain);
+    }
+    // These words read SOURCE rather than evaluating their argument. Their
+    // own light is the span of the music actually given to the player.
+    match (phrase, n.head()) {
+        ("riff", Some("bass-of" | "on-roots"))
+            if n.list().and_then(|l| l.last()).and_then(Node::word) == Some(phrase) =>
+        {
+            out.insert(site, plain);
+            return;
+        }
+        ("theme", Some("spliced")) | ("break", Some("only-cut" | "by-turns"))
+            if arg(1) == Some(phrase) || arg(2) == Some(phrase) =>
+        {
+            out.insert(site, false);
+            return;
+        }
+        _ => (),
+    }
+    let plain = match n.head() {
+        Some(
+            "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend",
+        ) => plain,
+        Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
+        Some(h) => player.split('|').any(|w| w == h),
+        None => false,
+    };
+    for x in n.list().unwrap_or_default() {
+        calls(x, phrase, player, plain, out);
+    }
+}
+
+/// Follow both the written states (A B A C A is fine; A B A B isn't)
+/// and what the player actually gives us, once per sounding call.
+fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
+    let first = phrases(p);
+    let Some(body) = first.get(phrase) else {
+        return Some(format!("no {phrase}"));
+    };
+    let resolve = |mut text: String| {
+        for _ in 0..first.len() {
+            let Some(n) = first.get(&text) else { break };
+            text = n.to_string();
+        }
+        text
+    };
+    let seed = resolve(body.to_string());
+    let song = song("page", &p.page, shelf).unwrap();
+    let bar = |at: f64| (at / song.meter.to_f64() + 1e-8).floor() as usize + 1;
+    let late = song.music.len.0.to_f64() * 2. / 3.;
+    let mut sites = BTreeMap::new();
+    for n in read("page", &p.page).unwrap() {
+        calls(&n, phrase, player, false, sites.entry(None).or_default());
+    }
+    let mut changes = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (i, v) in p.versions.iter().enumerate() {
+        let n = &read("v", &v.text).unwrap()[0];
+        calls(
+            n,
+            phrase,
+            player,
+            false,
+            sites.entry(Some(i as u32)).or_default(),
+        );
+        if v.phrase == phrase {
+            let state = resolve(n.to_string());
+            if state != seed && !seen.insert(state.clone()) {
+                return Some(format!(
+                    "bar {} L{}: {phrase} repeats a departure",
+                    bar(v.from),
+                    v.by.0
+                ));
+            }
+            changes.push((v.from, state));
+        }
+    }
+    if p.genre == "living"
+        && let Some(((_, last), earlier)) = changes.split_last()
+        && (last != &seed || earlier.iter().any(|(_, v)| v == &seed))
+    {
+        return Some(format!("{phrase} must come home once, at its last change"));
+    }
+    let mut opening = None;
+    let mut heard = BTreeSet::new();
+    let mut away = BTreeSet::new();
+    let mut back = false;
+    for l in &p.lit {
+        let Some(who) = l
+            .who
+            .as_deref()
+            .filter(|who| player.split('|').any(|w| w == *who))
+        else {
+            continue;
+        };
+        let Some(plain) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
+            continue;
+        };
+        let start = p.beats.partition_point(|b| b.at < l.from);
+        // Compare the break as rhythm, counting the cut deck over the kit,
+        // never the bass that reads its pattern. A tune compares pitches.
+        let notes: Vec<_> = p.beats[start..]
+            .iter()
+            .take_while(|b| b.at < l.to)
+            .filter_map(|b| {
+                if phrase == "break" && player.split('|').any(|w| w == b.who) {
+                    let stroke = match b.what {
+                        Sound::Kick => 0,
+                        Sound::Snare => 1,
+                        Sound::Drum => 2,
+                        Sound::Note(_) => return None,
+                    };
+                    Some((((b.at - l.from) * 960.).round() as i64, stroke))
+                } else if phrase != "break"
+                    && b.who == who
+                    && let Sound::Note(x) = b.what
+                {
+                    Some((0, x.round() as i32))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if notes.is_empty() {
+            continue;
+        }
+        let k = changes.partition_point(|(at, _)| *at <= l.from);
+        if k == 0 && *plain {
+            opening.get_or_insert(notes);
+            continue;
+        }
+        let Some(home) = &opening else { continue };
+        if k == 0 {
+            continue;
+        }
+        if notes == *home {
+            if l.from >= late && away.len() >= 2 {
+                back = true;
+            }
+        } else if back {
+            // A slower or thinned coda may retain just some notes in order.
+            let mut rest = home.iter();
+            if !notes.iter().all(|n| rest.any(|x| x == n)) {
+                return Some(format!(
+                    "bar {} L{}: new {phrase} after its return by {who}",
+                    bar(l.from),
+                    l.line
+                ));
+            }
+        } else if changes[k - 1].1 != seed && heard.insert(k) {
+            away.insert(notes);
+        }
+    }
+    if opening.is_none() {
+        return Some(format!(
+            "{player} never says {phrase} plainly before it changes"
+        ));
+    }
+    if away.len() < 2 {
+        return Some(format!(
+            "{phrase}: only {} different departures heard",
+            away.len()
+        ));
+    }
+    (!back).then(|| format!("{phrase}: {player} never comes home from bar {}", bar(late)))
+}
+
+#[test]
+fn one_edit_of_many_can_be_silent() {
+    let still = broken("(rewrite theme rule)", "(rewrite theme (then))");
+    assert!(every_edit_is_heard(&still).unwrap().contains("not heard"));
+    let page = "(use \"rewriting\") (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase verse (section 8 full (lead (loop (free theme))) (every 2 (rewrite theme turned-round))))
+    (song t (bpm 120) (key d minor) (players (lead cello)) verse (rewrite verse as-written) verse)";
+    let p = by_hand(page.replace("(rewrite verse as-written)", ""));
+    assert_eq!(p.versions.len(), 6);
+    assert_eq!(every_edit_is_heard(&p), None);
+    let p = by_hand(page.into());
+    assert!(every_edit_is_heard(&p).unwrap().contains("rewrite verse"));
+}
+
+#[test]
+fn a_tune_can_be_lost_to_its_chords() {
+    let p = broken("(1 1) (2 1)", "(2 1) (2 1)");
+    assert!(contour(&p, "lead").unwrap().contains("bar 1:"));
+    let free = by_hand(p.page.replace("(loop theme)", "(loop (free theme))"));
+    assert_eq!(contour(&free, "lead"), None);
+}
+
+#[test]
+fn going_home_is_not_going_back_and_forth() {
+    let page = "(use \"rewriting\") (phrase seed-line (tune (1 1) (2 1) (3 1) (4 1))) (phrase theme seed-line)
+    (phrase verse (section 8 full (lead (loop (free theme)))))
+    (song t (bpm 120) (key d minor) (players (lead cello)) verse
+      (rewrite theme (back-to seed-line) turned-round) verse
+      (rewrite theme as-written) verse)";
+    let check = |page: String| journey(&piece_of("trap", 0, page).unwrap(), "theme", "lead");
+    assert!(check(page.into()).unwrap().contains("only 1"));
+    let refrain = page.replace("as-written)","as-written) verse (rewrite theme (back-to seed-line) (lifted 2)) verse (rewrite theme (back-to seed-line))");
+    assert_eq!(check(refrain.clone()), None);
+    assert!(
+        check(refrain.replace("(lifted 2)", "turned-round"))
+            .unwrap()
+            .contains("repeats")
+    );
+    assert!(
+        check(refrain.replacen("verse\n      (rewrite", "\n      (rewrite", 1))
+            .unwrap()
+            .contains("plainly")
+    );
+    let coda = |t: &str| {
+        refrain.replace(
+            "verse)",
+            &format!("verse (rewrite theme (back-to (tune {t}))) verse)"),
+        )
+    };
+    assert_eq!(check(coda("(1 2) (3 2)")), None);
+    assert!(
+        check(coda("(1 2) (5 2)"))
+            .unwrap()
+            .contains("after its return")
+    );
+    let late = refrain.replace("verse)", "verse (section 24 close (lead (hold 1))))");
+    assert!(check(late).unwrap().contains("never comes home"));
+    let fugue = refrain
+        .replace("theme", "subject")
+        .replace("lead", "treble");
+    assert_eq!(
+        journey(
+            &piece_of("baroque", 0, fugue.clone()).unwrap(),
+            "subject",
+            "treble"
+        ),
+        None
+    );
+    let elsewhere = fugue.replace(
+        "verse)",
+        "(section 8 full (treble (loop (high (free subject))))))",
+    );
+    assert!(
+        journey(
+            &piece_of("baroque", 0, elsewhere).unwrap(),
+            "subject",
+            "treble"
+        )
+        .unwrap()
+        .contains("never comes home")
+    );
+    // The alias put back by as-written still points at the original notes.
+    // Copying the notes into the version makes the same music from new source.
+    let long = page.replace("verse)", "verse verse verse)");
+    let alias = by_hand(long.clone());
+    let copy = by_hand(long.replace("as-written", "(back-to seed-line)"));
+    assert_eq!(alias.beats, copy.beats);
+    assert!(mostly_rewritten(&alias).is_some());
+    assert_eq!(mostly_rewritten(&copy), None);
+}
+
+/// A wrapper that reads its argument as source, as bass-of does, leaves
+/// no light at the name. The same riff over different roots is not home.
+#[test]
+fn a_riff_comes_home_in_the_players_hands() {
+    let page = r#"(use "rewriting")
+    (phrase riff (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase wall (bend -1 (low (low riff))))
+    (phrase verse (section 4 full (guitars (loop wall))))
+    (song t (bpm 120) (key d minor) (players (guitars cello)) verse
+        (rewrite riff turned-round) verse
+        (rewrite riff (lifted 2)) verse
+        (rewrite riff as-written) verse)"#;
+    let check =
+        |page: String, player| journey(&piece_of("thall", 0, page).unwrap(), "riff", player);
+    assert_eq!(check(page.into(), "guitars"), None);
+    assert!(check(page.replace("(low riff)", "(low (tune (1 4)))"), "guitars").is_some());
+    let bass = page
+        .replace("guitars", "wub")
+        .replace(
+            "(phrase wall (bend -1 (low (low riff))))",
+            "(op bass-of ('line) here (step '(free ,(source line here)) here))",
+        )
+        .replace("loop wall", "loop (bass-of riff)");
+    assert_eq!(check(bass.clone(), "wub"), None);
+    let shifted = bass.replace(
+        "verse)",
+        "(section 4 full (wub (loop (high (bass-of riff))))))",
+    );
+    assert!(check(shifted, "wub").unwrap().contains("never comes home"));
+}
+
+#[test]
+fn a_spliced_theme_is_heard_but_not_plain() {
+    let page = r#"(use "rewriting")
+    (op spliced ('line) here (step '(free ,(source line here)) here))
+    (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase singing (spliced theme))
+    (phrase verse (section 4 full (lead (dark 0.4 (loop singing)))))
+    (song t (bpm 120) (key d minor) (players (lead cello))
+        (section 4 open (lead (dark 0.4 (loop (free theme)))))
+        (rewrite theme turned-round) verse
+        (rewrite theme (lifted 2)) verse
+        (rewrite theme as-written) verse)"#;
+    let check = |page: String| journey(&piece_of("breakcore", 0, page).unwrap(), "theme", "lead");
+    assert_eq!(check(page.into()), None);
+    assert!(
+        check(page.replace("loop (free theme)", "loop singing"))
+            .unwrap()
+            .contains("plainly")
+    );
+}
+
+#[test]
+fn the_break_is_what_the_kit_and_deck_strike() {
+    let page = r#"(use "rewriting")
+    (phrase first-break (grid (kick "X-------X-------")))
+    (phrase break first-break)
+    (phrase verse (section 4 full (drums (dark 0.4 (loop break)))))
+    (song t (bpm 120) (key d minor) (players (drums tight-kit)) verse
+        (rewrite break (back-to (grid (kick "X---X-----------")))) verse
+        (rewrite break (back-to (grid (kick "X-----------X---")))) verse
+        (section 4 full (drums (loop first-break))))"#;
+    let check = |page: String| {
+        journey(
+            &piece_of("breakcore", 0, page).unwrap(),
+            "break",
+            "drums|deck",
+        )
+    };
+    assert_eq!(check(page.into()), None);
+    let unheard = page.replace(
+        ")))) verse\n        (section",
+        ")))) (section 4 full (drums (loop first-break)))\n        (section",
+    );
+    assert!(check(unheard).unwrap().contains("only 1"));
+}
+
+// A separate test per converted style: a refusal or a fault in one song
+// names every song it afflicts, without keeping the next style from running.
+fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
+    let mut wrong = Vec::new();
+    for n in 93040..93080 {
+        let result = if genre == "living" {
+            super::super::living(n)
+        } else {
+            styled(genre, style, n)
+        };
+        let p = match result {
+            Ok(p) => p,
+            Err(e) => {
+                wrong.push(format!("{n}: {e}"));
+                continue;
+            }
+        };
+        let faults = [
+            no_version_follows_itself(&p),
+            nothing_is_prepared(&p),
+            every_part_is_in_reach(&p),
+            it_ends_by_itself(&p),
+            nobody_is_named_and_silent(&p),
+            journey(&p, phrase, player),
+            if style == "mashcore" {
+                journey(&p, "break", "drums|deck")
+            } else {
+                None
+            },
+            player.split('|').find_map(|who| contour(&p, who)),
+            mostly_rewritten(&p),
+            every_edit_is_heard(&p),
+        ];
+        for w in faults.into_iter().flatten() {
+            wrong.push(format!("{n}: {w}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{genre} {style}:\n{}", wrong.join("\n"));
+}
+
+macro_rules! converted {
+    ($($name:ident: ($genre:literal,$style:literal,$phrase:literal,$player:literal),)*) => {
+        $(#[test] fn $name() { growing($genre,$style,$phrase,$player); })*
+    };
+}
+
+converted! {
+    living: ("living", "all", "theme", "lead|upper"),
 }

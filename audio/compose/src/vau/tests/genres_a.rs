@@ -1525,6 +1525,56 @@ fn baroque_kinds_are_told_apart_and_a_fugue_is_one() {
     assert!(failed.is_empty(), "{}", said.join("\n"));
 }
 
+/// Who is given a note that its instrument does not have, and which: it would
+/// be played an octave off, and the line it is in another line.
+fn not_theirs(p: &Played) -> Vec<String> {
+    play::REACHED.lock().unwrap().clear();
+    play::score(&p.song).unwrap();
+    let written = std::mem::take(&mut *play::REACHED.lock().unwrap());
+    assert!(!written.is_empty(), "nobody's reach is known");
+    let mut out = Vec::new();
+    for (who, (lo, hi), _, line) in written {
+        for (at, _, pitch) in line.iter().filter(|n| !(lo..=hi).contains(&n.2)) {
+            let bar = at.to_f64() + 1.0;
+            out.push(format!("{who} {pitch} at {bar:.2}, has {lo}..{hi}"));
+        }
+    }
+    out
+}
+
+/// (93079, an oboe's entry: its last note was seated an octave under the rest.)
+#[test]
+fn every_voice_of_a_fugue_has_every_note_it_is_given() {
+    let g = &GENRES[3];
+    let all = (700..899).chain([93_079]);
+    let wrong: Vec<String> = all
+        .flat_map(|n| {
+            let p = played(g, Draw::Kind("fugue"), n).unwrap_or_else(|e| panic!("{e}"));
+            let mut of = not_theirs(&p);
+            of.truncate(3);
+            of.into_iter().map(move |w| format!("{n}: {w}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    // Sung two octaves up it is caught.
+    let page = written(g, Draw::Kind("fugue"), 700).unwrap();
+    let up = page.replacen(
+        "(rewrite weave (woven cast ground)) weave",
+        "(high (high weave))",
+        1,
+    );
+    assert_ne!(up, page);
+    let s = song("page", &up, books::shelf).unwrap();
+    let high = Played {
+        page: up,
+        song: s,
+        said: Vec::new(),
+        moved: Vec::new(),
+        seconds: 0.0,
+    };
+    assert!(!not_theirs(&high).is_empty());
+}
+
 /// The marks and a page of each kind, for whoever is writing them.
 #[test]
 #[ignore = "a report, run by hand"]
