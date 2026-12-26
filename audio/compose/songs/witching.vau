@@ -70,11 +70,21 @@
   (item-by-item (vau (b k all) there (if (is-slid b) '(tune (^1 4))
       (item-by-item (vau (n j many) here (if (is (called n) '^8) '(^1 ,(nth n 1)) n)) b))) (written-out m here)))
 (op ends-over (bar) here (item-by-item (vau (n k all) there (if (= k all) '(^8 ,(nth n 1)) n)) bar))
+; Of a tune that is all its own: down onto its last word, from an octave over
+; the one before. (The slide is as slow as that one is long.)
+(op last-word-falls (m) here
+  (let m (written-out m here))
+  (item-by-item (vau (b k all) there (if (= k all) (word-falls b) b)) m))
+(op word-falls (bar) here
+  (item-by-item (vau (n k all) there
+    (if (= k all) '(,(called n) ,(nth n 1) joined) (if (= k (- all 1)) '(,(+ 7 (eval (called n) here)) ,(nth n 1)) n))) bar))
 ; What growls does not slide: it is silent there, and strikes at the arrival.
 (op growling ('line) here
   (step '(free ,(item-by-item (vau (b k all) there (if (is-slid b) '(tune (- 2) (^1 2)) b)) (growls-under (written-out line here)))) here))
 (op growls-under (m) here
-  (item-by-item (vau (b k all) there (if (is-slid b) b (item-by-item (vau (n j many) here (if (is (called n) '^8) '(^1 ,(nth n 1)) n)) b))) m))
+  (item-by-item (vau (b k all) there (if (is-slid b) b (item-by-item (vau (n j many) here
+      (if (is (called n) '^8) '(^1 ,(nth n 1)) (if (note-slid n) '(,(called n) ,(nth n 1))
+        (if (if (< j many) (note-slid (nth b (+ j 1))) 0) (note-gone n) n)))) b))) m))
 ; And it comes down on the one of every bar, whatever the tune does there.
 (op on-every-one (m) here
   (item-by-item (vau (b k all) there
@@ -87,17 +97,18 @@
 ; 808; and nothing low strikes in its way but the kick, where it arrives.
 (op slid-at (which 'how m) here
   (item-by-item (vau (c k all) there (if (= k which) how c)) (source m here)))
-(op sliding ('scale-of 'slides 'steps 'chords-of) here
-  (step (sung-low (on-time (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1) 1 scale-of here)) here))
+(op sliding ('scale-of 'gliding 'slides 'steps 'chords-of) here
+  (step (sung-low (on-time (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1) 1 (seconds-of gliding here) scale-of here)) here))
 ; The same for a scene at half its pace, where a slide is no slower.
-(op sliding-at-half ('scale-of 'slides 'steps 'chords-of) here
-  (step (sung-low (on-time (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1) 2 scale-of here)) here))
+(op sliding-at-half ('scale-of 'gliding 'slides 'steps 'chords-of) here
+  (step (sung-low (on-time (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1) 2 (seconds-of gliding here) scale-of here)) here))
 ; A line that is written, its roots put in (eight bars of chords), and its slides
 ; on time.
+(op seconds-of (gliding there) here (eval (nth (source gliding there) 1) there))
 (op landing ('scale-of 'line 'chords-of) here
   (let m (written-out line here))
   (let ways (source chords-of here))
-  (step (sung-low (on-time (rooted-from m ways 1) 1 scale-of here)) here))
+  (step (sung-low (on-time (rooted-from m ways 1) 1 0.9 scale-of here)) here))
 (op rooted-from (m ways b) here
   (if (< 8 b) '(l) '(l ,@(rooted-bar (nth m b) (root-at ways b)) ,@(rooted-from m ways (+ b 1)))))
 (op rooted-bar (bar root) here
@@ -105,22 +116,36 @@
       (if (is (called n) '^1) (renamed n root) (if (is (called n) '^8) (renamed n (+ root 7)) n))) bar))
 (op renamed (n d) here '(,d ,(nth n 1) ,@(if (< 1 (count n)) (tail n) '(m))))
 (op sung-low (notes) here '(free (low (low (low (tune ,@notes))))))
-; ---- When a slide sets out ----
-; It is written two beats before the blow that it is to meet. A slow 808 is
-; within half a half step of where it goes the sooner the nearer that is: so
-; long before the blow, and no longer, it sets out.
-(op on-time (notes slowed scale-of there) here
+; ---- When a slide sets out, and how slow it is ----
+; The blow that it is to meet stays where it is. A slide that takes so many
+; seconds is within half a half step of where it goes the sooner the nearer
+; that is; so long before the blow it sets out, if the note before it leaves
+; room (a quarter of a beat of it is struck and heard); else it is as slow as
+; there is room for. A bar of it, or more, is written two beats before that blow;
+; a shorter note where the blow is.
+(op on-time (notes slowed seconds scale-of there) here
   (item-by-item (vau (n k all) here
-      (let own (if (note-slid n) (waiting (nth notes (- k 1)) n slowed scale-of there) 0))
       (let next (if (< k all) (nth notes (+ k 1)) n))
-      (let to-it (if (if (< k all) (note-slid next) 0) (waiting n next slowed scale-of there) 0))
-      (if (+ (note-slid n) (if (< k all) (note-slid next) 0))
-        '(,(called n) ,(the-larger 1/16 (+ (- (note-beats n) own) to-it)) ,@(if (< 1 (count n)) (tail n) '(m))) n)) notes))
+      (let more (if (if (< k all) (note-slid next) 0) (waiting n next slowed seconds scale-of there) 0))
+      (if (note-slid n) (slid-note n more (setting-out (nth notes (- k 1)) n slowed seconds scale-of there) (half-steps-off (nth notes (- k 1)) n scale-of) slowed there)
+        (if (is more 0) n '(,(called n) ,(+ (note-beats n) more) ,@(if (< 1 (count n)) (tail n) '(m)))))) notes))
 (op note-slid (n) here (is (nth n 2) 'joined))
-(op waiting (from to slowed scale-of there) here
+(op written-before (n) here (if (< (note-beats n) 4) 0 2))
+(op waiting (from to slowed seconds scale-of there) here
+  (- (written-before to) (setting-out from to slowed seconds scale-of there)))
+(op setting-out (from to slowed seconds scale-of there) here
+  (let wished (/ (* seconds (half-steps-off from to scale-of) (the bpm there)) (* 5400 slowed)))
+  (let room-for (- (+ (written-before to) (note-beats from)) 1/4))
+  (/ (floor (* 16 (if (< wished room-for) wished room-for))) 16))
+(op slid-note (n more lead distance slowed there) here
+  '(,(called n) ,(+ (- (note-beats n) (written-before n)) lead more) joined
+     (slide ,(/ (floor (+ 1/2 (/ (* 540000 lead slowed) (* distance (the bpm there))))) 100))))
+; A hundred times the seconds until it is there, if it slides in nine tenths.
+(op half-steps-off (from to scale-of) here
   (let far-off (- (steps-up-to scale-of (eval (called to) here)) (steps-up-to scale-of (eval (called from) here))))
-  (let hundredths (eval (nth '(for-half-steps 21 42 54 62 69 75 79 83 87 90 93 95 98 100 102 104 106 108 109 111 112 114 115 116) (if (< far-off 0) (- 0 far-off) far-off)) here))
-  (- 2 (/ (floor (+ 1/2 (/ (* 16 hundredths (the bpm there)) (* 6000 slowed)))) 16)))
+  (eval (nth '(for-half-steps 21 42 54 62 69 75 79 83 87 90 93 95 98 100 102 104 106 108 109 111 112 114 115 116) (if (< far-off 0) (- 0 far-off) far-off)) here))
+; Slower: `(seconds 0.9)` is how long an 808 takes to slide.
+(op longer-by (more m) here '(seconds ,(+ more (eval (nth (source m here) 1) here))))
 (op steps-up-to (scale-of d) here
   (+ (* 12 (floor (/ (- d 1) 7)))
      (eval (nth (if (is scale-of 'harmonic) '(s 0 2 3 5 7 8 11) (if (is scale-of 'locrian) '(s 0 1 3 5 6 8 10) '(s 0 1 3 5 7 8 10))) (+ 1 (mod (- d 1) 7))) here)))
@@ -177,10 +202,14 @@
 (op making-way ('slides 'steps) here
   (let slides (source slides here))
   (let halves (texts-in (eval steps here)))
-  (eval '(join ,@(each b 8 (way-made halves b (nth slides b) (if (= b 1) '- (nth slides (- b 1)))))) here))
-(op way-made (halves b how before) here
+  (eval '(join ,@(each b 8 (way-made halves b (nth slides b) (if (= b 1) '- (nth slides (- b 1))) (if (< b 8) (nth slides (+ b 1)) '-)))) here))
+(op way-made (halves b how before next) here
   (if (slides-whole how) ".-------X-------"
-    (join (if (is before 'into) "X-------" (eval (nth-half halves b 0) here)) (if (is how 'into) ".-------" (eval (nth-half halves b 1) here)))))
+    (join (if (is before 'into) "X-------" (if (is how 'into) (let-go-of (nth-half halves b 0)) (eval (nth-half halves b 0) here)))
+          (if (is how 'into) ".-------" (if (slides-whole next) (let-go-of (nth-half halves b 1)) (eval (nth-half halves b 1) here))))))
+; (Nobody rings on under a slide that sets out.)
+(op let-go-of (steps) here
+  (eval '(join ,@(item-by-item (vau (c k all) there (if (is c "-") "." c)) (letters steps))) here))
 ; ---- Hats, and what is hung over the beat ----
 (op thinned (n m) here (strokes-by 'drop n m))
 (op low-words (long said) here

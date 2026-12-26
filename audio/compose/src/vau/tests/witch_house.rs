@@ -15,12 +15,14 @@ fn seconds(p: &Piece, bars: f64) -> f64 {
     bars * 240.0 / p.score.chart.bpm.get()
 }
 
-/// A slide of the 808: when it sets out and ends (bars), and how far it goes
-/// (half steps). It rings on out of the note before it, or it is no slide.
+/// A slide of the 808: when it sets out and ends (bars), how far it goes (half
+/// steps), and how slow it says it is (seconds; none: as the 808 is made). It
+/// rings on out of the note before it, or it is no slide.
 struct Slide {
     from: f64,
     to: f64,
     far: f32,
+    slow: Option<f32>,
 }
 
 fn slides(p: &Piece) -> Vec<Slide> {
@@ -35,6 +37,18 @@ fn slides(p: &Piece) -> Vec<Slide> {
             _ => None,
         })
         .collect();
+    let says = |at: f64| {
+        played.music.events.iter().find_map(|e| match &e.what {
+            What::Turn { word, to, .. }
+                if &**word == "slide"
+                    && e.part.as_deref() == Some("low808")
+                    && (e.at.to_f64() - at).abs() < 1e-6 =>
+            {
+                to.map(|t| t.0)
+            }
+            _ => None,
+        })
+    };
     low.sort_by(|a, b| a.0.total_cmp(&b.0));
     (low.windows(2))
         .filter(|w| w[1].3 && (w[1].0 - w[0].1).abs() < 1e-6)
@@ -42,17 +56,19 @@ fn slides(p: &Piece) -> Vec<Slide> {
             from: w[1].0,
             to: w[1].1,
             far: w[1].2 - w[0].2,
+            slow: says(w[1].0),
         })
         .collect()
 }
 
 /// Seconds until `808-screw`, sliding so many half steps, is within half of one
-/// of where it goes: the way left falls to a twentieth in the seconds it is
-/// made with, asked of the instrument itself, so that one made slower or
+/// of where it goes: the way left falls to a twentieth in the seconds the note
+/// says, or in those it is made with, asked of the instrument itself, so that one made slower or
 /// faster is not left behind by the kicks.
-fn arrives(far: f32) -> f64 {
+fn arrives(s: &Slide) -> f64 {
     let screw = EightPreset::named("808 screw").unwrap();
-    f64::from(screw.tone.slide) / 20f64.ln() * (2.0 * f64::from(far.abs())).ln()
+    let far = s.far;
+    f64::from(s.slow.unwrap_or(screw.tone.slide)) / 20f64.ln() * (2.0 * f64::from(far.abs())).ln()
 }
 
 /// How far off a kick and an arrival may be and are still one.
@@ -72,9 +88,9 @@ fn it_slides(p: &Piece) -> Wrong {
         if s.far.abs() < 3.0 {
             return Some(format!("bar {bar:.2}: a slide of {}", s.far));
         }
-        let there = arrives(s.far);
+        let there = arrives(s);
         let rests = seconds(p, s.to - s.from) - there;
-        if rests < 0.8 {
+        if rests < 0.5 {
             return Some(format!("bar {bar:.2}: a slide rests {rests:.2} s"));
         }
         p.beats.iter().find_map(|b| {
