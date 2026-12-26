@@ -82,7 +82,7 @@ fn d1_a_constant_node_port_survives_a_rest() {
         press: dsp::Press::Note,
     };
     rest_keeps("organ stop", Pipes::new(), key, |s, n| {
-        s.bind(n, Pipes::STOP_1, Curve::constant(0.0))
+        s.bind(n, Pipes::EIGHT, Curve::constant(0.0))
     });
     rest_keeps("hammond 16'", Tonewheels::new(), Tone::at(60.0), |s, n| {
         s.bind(n, Tonewheels::BAR_16, Curve::constant(0.0))
@@ -193,14 +193,13 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
         ),
         enters_held(crate::instruments::node::Hands::new(crate::instruments::Played::Erhu), "erhu"),
         enters_held(crate::instruments::node::Tonewheels::new(), "hammond"),
-        enters_held(band("808 bass"), "808 bass"),
+        enters_held(crate::instruments::node::Eights::new(crate::instruments::node::eight::PLAIN), "808 bass"),
         enters_held(band("reese bass"), "reese bass"),
         enters_held(band("saw lead"), "saw lead"),
         enters_held(band("square lead"), "square lead"),
         enters_held(Modelled::new(crate::instruments::Model::Pad), "modelled pad"),
         enters_held(Modelled::new(crate::instruments::Model::Reese), "modelled reese"),
         enters_held(Modelled::new(crate::instruments::Model::Lead), "modelled lead"),
-        rises_fresh(band("808 bass"), "808 bass"),
         rises_fresh(band("reese bass"), "reese bass"),
         rises_fresh(band("saw lead"), "saw lead"),
         rises_fresh(band("square lead"), "square lead"),
@@ -630,8 +629,8 @@ fn b2_an_organ_reed_bends() {
     let hear = |bend: f32| {
         play(
             &solo(crate::instruments::node::PipePedal::new(), |s, n| {
-                s.bind(n, crate::instruments::node::PipePedal::STOP_1, Curve::constant(0.0));
-                s.bind(n, crate::instruments::node::PipePedal::STOP_2, Curve::constant(0.0));
+                s.bind(n, crate::instruments::node::PipePedal::SIXTEEN, Curve::constant(0.0));
+                s.bind(n, crate::instruments::node::PipePedal::EIGHT, Curve::constant(0.0));
                 let k = note(
                     1,
                     0,

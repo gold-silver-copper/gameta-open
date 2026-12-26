@@ -242,7 +242,7 @@ fn a_living_page_has_nothing_ready_in_advance() {
 
 /// Nobody is given what they cannot reach, however far the rule has carried
 /// it: no note is left out, and the tune is written where its player has it.
-fn every_part_is_in_reach(p: &Piece) -> Wrong {
+pub(super) fn every_part_is_in_reach(p: &Piece) -> Wrong {
     // (A test has a process of its own: nobody else writes here.)
     play::REACHED.lock().unwrap().clear();
     let (_, said) = score("page", &p.page, shelf).unwrap();
@@ -1314,7 +1314,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                     && b.who == who
                     && let Sound::Note(x) = b.what
                 {
-                    let at = if entry || phrase == "front" {
+                    let at = if entry || matches!(phrase, "way" | "front") {
                         ((b.at - l.from) * 960.).round() as i64
                     } else {
                         0
@@ -1332,6 +1332,19 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             .collect();
         if notes.is_empty() {
             continue;
+        }
+        // Chords come home as the chords they are: which note is on top is
+        // for the hands that hold them, and another tune over them has it
+        // otherwise.
+        if phrase == "way" {
+            for (_, pitch) in &mut notes {
+                *pitch = pitch.rem_euclid(12);
+            }
+            notes.sort_unstable();
+            notes.dedup();
+            for (at, _) in &mut notes {
+                *at = 0;
+            }
         }
         // The wrist strikes one note many times. A single changed stroke
         // inside a run makes two extra turns, not a different picking rate.
@@ -1772,6 +1785,40 @@ fn going_home_is_not_going_back_and_forth() {
     assert_eq!(mostly_rewritten(&copy), None);
 }
 
+/// Chords that are what one follows come home as chords, whatever hands and
+/// whatever tune over them make of them; and as no others.
+#[test]
+fn chords_come_home_however_they_are_held() {
+    let page = r#"(use "rewriting")
+    (phrase way (chords (1 1) (6 1) (4 1) (5 1)))
+    (phrase tune-of (tune (5 4) (6 4) (4 4) (2 4)))
+    (phrase verse (section 4 full (over way) (held (loop way))))
+    (song t (bpm 120) (key d minor) (players (held pad) (lead cello)) verse
+        (rewrite way (back-to (chords (1 1) (3 1) (4 1) (5 1)))) verse
+        (rewrite way (back-to (chords (1 1) (4 1) (7 1) (5 1)))) verse
+        (rewrite way as-written)
+        (section 4 full (over way) (held (loop way)) (lead (free tune-of))))"#;
+    let check = |page: String| journey(&by_hand(page), "way", "held");
+    assert_eq!(check(page.to_owned()), None);
+    // (Held otherwise at the end than at first: that is what this is about.)
+    let highest = |p: &Piece, from: f64| -> i32 {
+        let own = p.beats.iter().filter(|b| b.who == "held");
+        let there = own.filter(|b| (from..from + 4.0).contains(&b.at));
+        let notes = there.filter_map(|b| match b.what {
+            Sound::Note(x) => Some(x.round() as i32),
+            _ => None,
+        });
+        notes.max().unwrap()
+    };
+    let p = by_hand(page.to_owned());
+    assert_ne!(highest(&p, 0.0), highest(&p, 12.0));
+    let other = page.replace(
+        "(rewrite way as-written)",
+        "(rewrite way (back-to (chords (1 1) (6 1) (4 1) (7 1))))",
+    );
+    assert!(check(other).is_some());
+}
+
 /// A wrapper that reads its argument as source, as bass-of does, leaves
 /// no light at the name. The same riff over different roots is not home.
 #[test]
@@ -2012,6 +2059,33 @@ fn repeating_a_chord_is_not_a_change() {
     assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
 }
 
+/// Forty songs seldom draw the one bar that is too high. (A player is hired
+/// before the tune is written.)
+#[test]
+fn nobody_in_two_hundred_marches_and_crypts_is_out_of_reach() {
+    let mut wrong = Vec::new();
+    for style in ["procession", "crypt"] {
+        for n in 93040..93240 {
+            let p = styled("dungeon synth", style, n).unwrap();
+            wrong.extend(every_part_is_in_reach(&p).map(|w| format!("{style} {n}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The jingle is heard to its end before it changes, and comes home as it
+/// was: in more songs than the forty.
+#[test]
+fn the_jingle_comes_home_in_two_hundred_lolicores() {
+    let wrong: Vec<String> = (93040..93240)
+        .filter_map(|n| {
+            let p = styled("breakcore", "lolicore", n).unwrap();
+            journey(&p, "theme", "lead").map(|w| format!("{n}: {w}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 // Deal the forty songs round eight tests so expensive omissions can run
 // on different nextest workers and shards. Each song is still asked every law.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
@@ -2086,6 +2160,7 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    raggacore: ("breakcore", "raggacore", "theme", "lead"),
     neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     metal: ("breakcore", "metal", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),

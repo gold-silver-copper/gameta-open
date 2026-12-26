@@ -5,14 +5,14 @@
 
 use super::*;
 use crate::instruments::storm::{GROUPS, Group};
-use dsp::Touch;
-use dsp::wobble::Mouth;
 use crate::mixer::{Host, Render, render};
 use crate::song::{
     Activity, Beat, Context, Curve, EngineFrame, Event, HitRef, Kind, NodeId, NodeRef, Note,
     NoteId, Occurrence, PortSpec, Prepare, Q, Run, Song, SongBuilder, SongFrame, Tempo, TempoMap,
     Value, What,
 };
+use dsp::Touch;
+use dsp::wobble::Mouth;
 use std::any::Any;
 
 mod fix;
@@ -65,8 +65,6 @@ fn apart<K: Kind + Clone>(recipe: K, write: impl FnOnce(&mut SongBuilder, NodeRe
 fn play(song: &Song, frames: usize) -> Vec<f32> {
     render(song, frames, 2).unwrap()
 }
-
-
 
 /// Whether `a` and `b` are the same bit for bit; where not, what differs
 /// first (frame and side) and how much, for the message.
@@ -574,6 +572,191 @@ fn same_frame_strokes_go_in_written_order() {
     assert!(choked < 0.1 * rings, "{choked} against {rings}");
 }
 
+/// All five acoustic kits (`kit`, `tight kit`, `metal kit`, `garage kit`,
+/// `studio kit`) are genuinely distinct and keep the node laws; expressive
+/// Strike/Held/Block ports (`PLACE`, `DAMP`, `BRIGHT`, `RING`, `TUNE`,
+/// `CHOKE`, `PEDAL`, `WIRES`, `DRIVE`) all move the sound cleanly with zero NaN.
+#[test]
+fn acoustic_kits_are_distinct_and_expressive_ports_work() {
+    let presets = [kit::STAGE, kit::TIGHT, kit::METAL, kit::GARAGE, kit::STUDIO];
+    let mut renders = Vec::new();
+    for p in presets {
+        let k = Kit::new(p);
+        let song = solo(k, |s, n| {
+            s.note(n, note(1, 0, 2_000, Stroke::of(Drum::Kick)).velocity(0.9));
+            s.note(
+                n,
+                note(2, 12_000, 2_000, Stroke::of(Drum::Snare)).velocity(0.9),
+            );
+            s.note(
+                n,
+                note(3, 24_000, 2_000, Stroke::of(Drum::Crash)).velocity(0.9),
+            );
+        });
+        let audio = play(&song, (3 * RATE as usize) / 2);
+        assert!(audio.iter().all(|v| v.is_finite()), "{} non-finite", p.name);
+        assert!(rms(&audio) > 1e-3, "{} silent", p.name);
+        renders.push((p.name, audio));
+    }
+    for i in 0..renders.len() {
+        for j in (i + 1)..renders.len() {
+            let d = rms(&diff(&renders[i].1, &renders[j].1));
+            let base = rms(&renders[i].1).max(1e-6);
+            assert!(
+                d > 0.15 * base,
+                "{} and {} are too close (diff {d:.4} vs rms {base:.4})",
+                renders[i].0,
+                renders[j].0
+            );
+        }
+    }
+
+    // Expressive Strike/Held/Block ports all move the sound cleanly.
+    let base_snare = play(
+        &solo(kit(), |s, k| {
+            s.note(k, note(1, 0, 12_000, Stroke::of(Drum::Snare)).velocity(0.9));
+        }),
+        RATE as usize,
+    );
+    for (label, render) in [
+        (
+            "PLACE",
+            play(
+                &solo(kit(), |s, k| {
+                    let n = note(1, 0, 12_000, Stroke::of(Drum::Snare))
+                        .velocity(0.9)
+                        .curve(Kit::PLACE, Curve::constant(-0.85));
+                    s.note(k, n);
+                }),
+                RATE as usize,
+            ),
+        ),
+        (
+            "DAMP",
+            play(
+                &solo(kit(), |s, k| {
+                    let n = note(1, 0, 12_000, Stroke::of(Drum::Snare))
+                        .velocity(0.9)
+                        .curve(Kit::DAMP, Curve::constant(0.85));
+                    s.note(k, n);
+                }),
+                RATE as usize,
+            ),
+        ),
+        (
+            "HAMMER",
+            play(
+                &solo(kit(), |s, k| {
+                    let n = note(1, 0, 12_000, Stroke::of(Drum::Snare))
+                        .velocity(0.9)
+                        .curve(Kit::HAMMER, Curve::constant(2.2));
+                    s.note(k, n);
+                }),
+                RATE as usize,
+            ),
+        ),
+        (
+            "RING",
+            play(
+                &solo(kit(), |s, k| {
+                    let n = note(1, 0, 12_000, Stroke::of(Drum::Snare))
+                        .velocity(0.9)
+                        .curve(Kit::RING, Curve::constant(2.0));
+                    s.note(k, n);
+                }),
+                RATE as usize,
+            ),
+        ),
+        (
+            "TUNE",
+            play(
+                &solo(kit(), |s, k| {
+                    let n = note(1, 0, 12_000, Stroke::of(Drum::Snare))
+                        .velocity(0.9)
+                        .curve(Kit::TUNE, Curve::constant(4.0));
+                    s.note(k, n);
+                }),
+                RATE as usize,
+            ),
+        ),
+        (
+            "WIRES",
+            play(
+                &solo(kit(), |s, k| {
+                    s.bind(k, Kit::WIRES, Curve::constant(0.0));
+                    s.note(k, note(1, 0, 12_000, Stroke::of(Drum::Snare)).velocity(0.9));
+                }),
+                RATE as usize,
+            ),
+        ),
+        (
+            "OVERHEAD",
+            play(
+                &solo(kit(), |s, k| {
+                    s.bind(k, Kit::OVERHEAD, Curve::constant(2.0));
+                    s.note(k, note(1, 0, 12_000, Stroke::of(Drum::Snare)).velocity(0.9));
+                }),
+                RATE as usize,
+            ),
+        ),
+        (
+            "DRIVE",
+            play(
+                &solo(kit(), |s, k| {
+                    s.bind(k, Kit::DRIVE, Curve::constant(12.0));
+                    s.note(k, note(1, 0, 12_000, Stroke::of(Drum::Snare)).velocity(0.9));
+                }),
+                RATE as usize,
+            ),
+        ),
+    ] {
+        assert!(render.iter().all(|v| v.is_finite()), "{label} non-finite");
+        assert!(
+            rms(&diff(&render, &base_snare)) > 1e-3,
+            "{label} did not move snare sound"
+        );
+    }
+    // CHOKE Held port chokes a ringing crash mid-note.
+    let free_crash = play(
+        &solo(kit(), |s, k| {
+            s.note(k, note(1, 0, 36_000, Stroke::of(Drum::Crash)).velocity(0.9));
+        }),
+        RATE as usize,
+    );
+    let choked_crash = play(
+        &solo(kit(), |s, k| {
+            let n = note(1, 0, 36_000, Stroke::of(Drum::Crash))
+                .velocity(0.9)
+                .curve(Kit::CHOKE, Curve::new([(at(0), 0.0), (at(12_000), 1.0)]));
+            s.note(k, n);
+        }),
+        RATE as usize,
+    );
+    assert!(
+        rms(span(&choked_crash, 20_000, 40_000)) < 0.35 * rms(span(&free_crash, 20_000, 40_000)),
+        "CHOKE Held port did not choke ringing crash"
+    );
+    // PEDAL Block port opens a closed hat.
+    let closed_hat = play(
+        &solo(kit(), |s, k| {
+            s.bind(k, Kit::PEDAL, Curve::constant(0.0));
+            s.note(k, note(1, 0, 2_000, Stroke::of(Drum::Hat)).velocity(0.9));
+        }),
+        RATE as usize,
+    );
+    let open_hat = play(
+        &solo(kit(), |s, k| {
+            s.bind(k, Kit::PEDAL, Curve::constant(1.0));
+            s.note(k, note(1, 0, 2_000, Stroke::of(Drum::Hat)).velocity(0.9));
+        }),
+        RATE as usize,
+    );
+    assert!(
+        rms(span(&open_hat, 10_000, 30_000)) > 2.5 * rms(span(&closed_hat, 10_000, 30_000)),
+        "PEDAL port did not open hat"
+    );
+}
+
 /// A roll's strokes land where single strokes written on the frames it
 /// states would (stroke `k` at the start plus `k / rate` seconds, rounded;
 /// every second stroke at 0.88), bit for bit, across quantum ends.
@@ -610,7 +793,7 @@ fn the_kits_ports_are_neutral_at_rest_and_bounded() {
     // (A stroke reads its gain at its strike; a roll at each of its strokes
     // while it is held.)
     let snare = Stroke::of(Drum::Snare);
-    laws::reads_as_declared(&kit(), &[snare, snare.roll(13.0)], "kit");
+    laws::reads_as_declared(&kit(), &[snare, snare.roll(13.0)], "kit", &|_| true);
     let frames = 3 * RATE as usize;
     let with = |trims: Option<(f32, f32)>| {
         let song = solo(kit(), |s, k| {
@@ -846,7 +1029,7 @@ fn fundamentals<const N: usize>(x: &[f32], from: usize, to: usize, hz: [f32; N])
 /// stays finite and bounded.
 #[test]
 fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
-    laws::reads_as_declared(&guitar(), &[Pick::at(40.0)], "guitar");
+    laws::reads_as_declared(&guitar(), &[Pick::at(40.0)], "guitar", &|_| true);
     let with = |ports: Option<[f32; 5]>| {
         let song = solo(guitar(), |s, g| {
             let n = note(1, 0, 12_000, Pick::at(40.0));
@@ -954,21 +1137,22 @@ fn a_driven_mouth_is_the_mouth() {
     let (from, len) = (17i64, 24_031i64);
     let ramp = || Curve::new([(at(0), 0.1), (at(len), 0.9)]);
     let bound_ramp = || Curve::new([(at(from), 0.1), (at(from + len), 0.9)]);
-    let hear =
-        |mouth: Mouth, own: Option<Curve<crate::song::Ratio>>, bound: Option<Curve<crate::song::Ratio>>| {
-            let song = solo(wobble(), |s, w| {
-                let n = note(1, from, len, wub(28.0, mouth));
-                let n = match own {
-                    Some(c) => n.curve(Wobble::MOUTH, c),
-                    None => n,
-                };
-                if let Some(c) = bound {
-                    s.bind(w, Wobble::MOUTH, c);
-                }
-                s.note(w, n);
-            });
-            play(&song, RATE as usize)
-        };
+    let hear = |mouth: Mouth,
+                own: Option<Curve<crate::song::Ratio>>,
+                bound: Option<Curve<crate::song::Ratio>>| {
+        let song = solo(wobble(), |s, w| {
+            let n = note(1, from, len, wub(28.0, mouth));
+            let n = match own {
+                Some(c) => n.curve(Wobble::MOUTH, c),
+                None => n,
+            };
+            if let Some(c) = bound {
+                s.bind(w, Wobble::MOUTH, c);
+            }
+            s.note(w, n);
+        });
+        play(&song, RATE as usize)
+    };
     // A shut note's mouth is what drives it, sample by sample: its own
     // curve, or the same curve bound for every note, alike.
     assert_same(
@@ -1042,7 +1226,7 @@ fn a_driven_mouth_is_the_mouth() {
 
 #[test]
 fn the_wobbles_ports_are_neutral_at_rest_and_bounded() {
-    laws::reads_as_declared(&wobble(), &[wub(28.0, Mouth::Wub)], "wobble");
+    laws::reads_as_declared(&wobble(), &[wub(28.0, Mouth::Wub)], "wobble", &|_| true);
     let with = |ports: Option<[f32; 6]>| {
         let song = solo(wobble(), |s, w| {
             let n = note(1, 0, 24_000, wub(28.0, Mouth::TwoWubs));
@@ -1211,7 +1395,7 @@ fn a_pad_notes_expression_is_its_own() {
 
 #[test]
 fn the_pads_ports_are_neutral_at_rest_and_bounded() {
-    laws::reads_as_declared(&pad(), &[swell(52.0)], "pad");
+    laws::reads_as_declared(&pad(), &[swell(52.0)], "pad", &|_| true);
     let with = |ports: Option<[f32; 6]>| {
         let song = solo(pad(), |s, p| {
             let n = note(1, 0, 24_000, swell(52.0));
@@ -2358,8 +2542,8 @@ fn a_source_of_one_value_stays_in_a_dry_song() {
         "an oscillator of one value",
     );
     // (Six decibels, and an oscillator times nothing beside them.)
-    let none =
-        Source::lfo(lfo(), Map::onto(0.0, 1.0)) * Source::from(Curve::<crate::song::Ratio>::constant(0.0));
+    let none = Source::lfo(lfo(), Map::onto(0.0, 1.0))
+        * Source::from(Curve::<crate::song::Ratio>::constant(0.0));
     let six = Source::from(Curve::constant(6.0)) + none;
     assert_same(&with(six), &constant, "a sum with a product of nothing");
 }

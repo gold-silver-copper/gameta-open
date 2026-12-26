@@ -70,15 +70,22 @@
     (bow ,howler (level ,(+ (between 2 4) (if a-bow 2 0))) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (upper ,(hire 'clean 'clean-keys 'grand 'clean) (level ,(between -2 1)) (pan ,(pick 0 0.05 -0.05)) (room ,(between -6 -2)))
     ,(a-pad (hire 'dark-pads 'pipe-pad 'darkpad 'air-pads) (between -7 -4))))
+; Eight bars of a bow and nobody else are how some of these songs end: one that
+; begins so has the clean guitar with it.
+(op not-bare (figure begun) here
+  (let first-scene (nth begun 1))
+  (if (* (= (eval (nth first-scene 1) here) 8) (= (count first-scene) 5) (is (called (nth first-scene 5)) 'bow))
+    '(l (section ,@first-scene (upper (loop ,figure)))) begun))
 (op whole-song () here
   (let meter (a-meter))
   (let key-line (a-key))
   (let sour (sour-in key-line))
   (let tonic-is (nth key-line 1))
   ; (One song in three has a cello in it: a viola that was hired is one in three
-  ; times a cello after all.)
+  ; times a cello after all; and in A always, where it is all an octave down and
+  ; a viola does not go so low.)
   (let hired (hire 'lead-guitar 'cello 'viola 'picked-lead))
-  (let howler (if (is hired 'viola) (pick 'viola 'cello 'viola) hired))
+  (let howler (if (is hired 'viola) (if (is tonic-is 'a) 'cello (pick 'viola 'cello 'viola)) hired))
   (let a-cello (is howler 'cello))
   (let a-bow (+ a-cello (is howler 'viola)))
   ; (In the highest keys all of it is an octave down: nothing here is shrill.)
@@ -176,11 +183,11 @@
       ,(a-world)
       ,(a-band howler a-bow)
       ; (A cello is alone with it at first in every other song that has one.)
-      ,@(if (* a-cello (pick 1 0)) '(l (section ,opens open ,(warmth 0.28) (over way) ,bowed)) (pick
+      ,@(not-bare figure (if (* a-cello (pick 1 0)) '(l (section 4 open ,(warmth 0.28) (over way) ,bowed)) (pick
         '(l (section 4 open ,(warmth 0.29) (over way) (upper (loop ,figure)) ,@padded))
         '(l (section ,opens open ,(warmth 0.31) (over way) ,bowed ,@(pick '(l) '(l (upper (loop ,figure))) padded)))
         '(l (section ,opens open ,(warmth 0.27) (over way) (guitars (loop sung))))
-        '(l (section ,opens open ,(warmth 0.7) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end))))))
+        '(l (section ,opens open ,(warmth 0.7) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))))))
       ; 1 three falls, each from lower, and a clean guitar between them; 2 it storms
       ; at once, and is left with less each time; 3 the tune alone, then the wall,
       ; and down; 4 two storms with a hollow between them, and a third that has

@@ -80,6 +80,10 @@
 (op pr-beneath (b d) here
   (item-by-item (vau (n k all) there (if (note-stays n) n '(,(pr-step-under (eval (called n) here) d) ,@n))) b))
 (op pr-step-under (x d) here (if (of-triad (mod (- x 2 d) 7)) (- x 2) (if (of-triad (mod (- x 3 d) 7)) (- x 3) (- x 2))))
+; Or its other way round, `against`; but a bar that goes over the twelfth step is
+; an octave down: whoever has it was hired for no more.
+(op facing ('chords-of m) here
+  (item-by-item (vau (b k all) there (if (< 12 (reaches '(seq ,b) 1 here)) (moved-by -7 b) b)) (eval '(against ,chords-of (quote ,m)) here)))
 ; An answer: while a bar's last note is held, the bar again in two notes.
 (op said-after (m) here
   (item-by-item (vau (b k all) there
@@ -178,7 +182,7 @@
   (let whole-hymn (eval '(grown ,its-answer (quote ,the-tune)) here))
   (let way-on (eval '(chorded ,whole-hymn ,turn 0) here))
   (let follow (vau (how-far) there '(rewrite way (chorded theme ,how-far))))
-  (let voices-of '(l (beneath way) (against way) said-after))
+  (let voices-of '(l (beneath way) (facing way) said-after))
   (let voice (between 1 3))
   (let first-voice (if (= voice 3) 1 voice))
   ; ---- Who is there when ----
@@ -223,11 +227,11 @@
       (slows ,(pick 0 1 1))
       ,(a-world)
       (players
-        (organ ,organ-is (level ,(between -4 -1)) (room -6))
+        (organ ,organ-is (hands four) (level ,(between -4 -1)) (room -6))
         (bass ,bass-is (level ,(between 3 5)) (room -12))
         (lead ,lead-is (level ,(between 3 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -4)))
         (second ,second-is (level ,(between 1 3)) (pan ,(pick -0.14 0.14)) (room -8))
-        (monks ,monks-are (level ,(between -6 -3)) (room -5))
+        (monks ,monks-are (hands four) (level ,(between -6 -3)) (room -5))
         (bell ,bell-is (level ,(between -1 2)) (room -4))
         (drums kit (level ,(between 4 6)) ,(some-skins) (room ,(between -8 -4))))
       ,@(pr-coming the-edge far-drum bass-line (from-far organ-line) (from-far monks-line) bell-line (from-far (by-lead '(free theme))) (by-lead '(free theme)) organ-line)

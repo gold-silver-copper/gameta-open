@@ -9,6 +9,7 @@ use crate::pattern::measure;
 use crate::pattern::time::Q;
 use std::collections::BTreeMap;
 use synth::instruments::words;
+use synth::song::PortSpec;
 
 fn of(players: &str, phrases: &str, sections: &str) -> Result<Piece, String> {
     let page = format!(
@@ -124,6 +125,11 @@ fn what_is_not_there_is_refused_where_it_stands() {
             "cello (palm 1)",
             play(tune),
             "there are bright, bow-force, bow-place, vibrato, mute, slide, string",
+        ),
+        (
+            "clean (drive 6)",
+            play(tune),
+            "there are bright, ring, palm, pick-place, pick-hardness, slide, vibrato, feedback",
         ),
         (
             "cello",
@@ -258,21 +264,20 @@ fn loud(x: &[f32]) -> f64 {
     (x.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / x.len().max(1) as f64).sqrt()
 }
 
-/// Every word on every instrument is heard at one of its ends or the other,
-/// is sound at both, and does not click when it is swept from end to end and
-/// put from one to the other.
-#[test]
-fn all_that_is_turned_is_heard_and_nothing_clicks() {
-    let mut wrong = Vec::new();
+/// What is asked: each word, of the first three instruments of a kind that have
+/// it, in their order. (Many rows are one instrument.)
+fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
+    let mut all = Vec::new();
     let mut done: Vec<String> = Vec::new();
     for name in instruments() {
         let Some((i, _)) = instrument(&name) else {
             continue;
         };
         for k in knobs(i) {
-            // (Many rows are one instrument: a word is asked of three.)
             let kind = match i {
                 Instrument::Sound(s) => format!("{:?}", std::mem::discriminant(&s)),
+                Instrument::Kit(k) if k.is_acoustic() => "KitAcoustic".to_owned(),
+                Instrument::Kit(_) => "KitMachine".to_owned(),
                 other => format!("{:?}", std::mem::discriminant(&other)),
             };
             let key = format!("{} {kind}", k.word);
@@ -280,59 +285,107 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
                 continue;
             }
             done.push(key);
-            let render = |set: &str, shape: &str| -> Vec<f32> {
-                // (One pair is joined: what is done between two notes is asked too.)
-                let tune = "(tune (1 1) (3 1 joined) (5 2) (4 4))";
-                let line = match shape {
-                    "" => tune.to_owned(),
-                    _ => format!("(shaped {} {shape} {tune})", k.word),
-                };
-                let line = format!("(section 2 full (it {line}))");
-                let p = of(&format!("(it {name} {set})"), "", &line)
-                    .unwrap_or_else(|e| panic!("{name} {}: {e}", k.word));
-                measure::render(&p.score, 0.5).unwrap_or_else(|e| panic!("{name} {}: {e}", k.word))
-            };
-            let plain = render("", "");
-            let ends = [k.least, k.hi].map(|x| render(&format!("({} {x})", k.word), ""));
-            let (lo, hi) = (k.least, k.hi);
-            let swept = render("", &format!("(shape ({lo} {hi}) {lo} {hi} -)"));
-            // (The player's own, asked for, is what it is unasked.)
-            if render("", "(shape -)") != plain {
-                wrong.push(format!("{name}: {} by itself is not as without it", k.word));
-            }
-            let all = [&plain, &ends[0], &ends[1], &swept];
-            if all.iter().any(|x| x.iter().any(|x| !x.is_finite())) {
-                wrong.push(format!("{name}: {} makes what is no number", k.word));
-                continue;
-            }
-            let apart = |x: &[f32]| {
-                let off: Vec<f32> = x.iter().zip(&plain).map(|(a, b)| a - b).collect();
-                loud(&off) / loud(&plain).max(1e-9)
-            };
-            let mut heard = ends.iter().map(|e| apart(e)).fold(0.0, f64::max);
-            // (An end may be what this tune cannot have: a string too low.)
-            for third in [1.0, 2.0] {
-                if heard < 0.02 {
-                    let x = lo + (hi - lo) * third / 3.0;
-                    heard = apart(&render(&format!("({} {x})", k.word), ""));
+            all.push((name.clone(), i, k));
+        }
+    }
+    assert!(done.len() > 8, "{done:?}");
+    all
+}
+
+/// Every word on every instrument is heard at one of its ends or the other,
+/// is sound at both, and does not click when it is swept from end to end and
+/// put from one to the other. (Asked in [`PARTS`], for the clock: the parts
+/// together ask all of them.)
+fn heard_and_no_click(part: usize) {
+    let mut wrong = Vec::new();
+    for (name, i, k) in asked().into_iter().skip(part).step_by(PARTS) {
+        // (How quick a swing is that by itself does not swing is heard
+        // while it does: the one word is turned with the other drawn.)
+        let swing = (k.word.strip_suffix("-speed"))
+            .and_then(|w| (knobs(i).into_iter()).find(|k| k.word == w && k.default == 0.0))
+            .map_or(String::new(), |k| format!("({} 0.5)", k.word));
+        let render = |set: &str, shape: &str| -> Vec<f32> {
+            // (One pair is joined: what is done between two notes is asked too.)
+            let tune = match i {
+                Instrument::Kit(_) => {
+                    r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------"))"#
                 }
-            }
+                _ => "(tune (1 1) (3 1 joined) (5 2) (4 4))",
+            };
+            let line = match shape {
+                "" => tune.to_owned(),
+                _ => format!("(shaped {} {shape} {tune})", k.word),
+            };
+            let line = format!("(section 2 full (it {line}))");
+            let p = of(&format!("(it {name} {swing} {set})"), "", &line)
+                .unwrap_or_else(|e| panic!("{name} {}: {e}", k.word));
+            measure::render(&p.score, 0.5).unwrap_or_else(|e| panic!("{name} {}: {e}", k.word))
+        };
+        let plain = render("", "");
+        let ends = [k.least, k.hi].map(|x| render(&format!("({} {x})", k.word), ""));
+        let (lo, hi) = (k.least, k.hi);
+        let swept = render("", &format!("(shape ({lo} {hi}) {lo} {hi} -)"));
+        // (The player's own, asked for, is what it is unasked.)
+        if render("", "(shape -)") != plain {
+            wrong.push(format!("{name}: {} by itself is not as without it", k.word));
+        }
+        let all = [&plain, &ends[0], &ends[1], &swept];
+        if all.iter().any(|x| x.iter().any(|x| !x.is_finite())) {
+            wrong.push(format!("{name}: {} makes what is no number", k.word));
+            continue;
+        }
+        let apart = |x: &[f32]| {
+            let off: Vec<f32> = x.iter().zip(&plain).map(|(a, b)| a - b).collect();
+            loud(&off) / loud(&plain).max(1e-9)
+        };
+        let mut heard = ends.iter().map(|e| apart(e)).fold(0.0, f64::max);
+        // (An end may be what this tune cannot have: a string too low.)
+        for third in [1.0, 2.0] {
             if heard < 0.02 {
-                wrong.push(format!("{name}: {} does nothing ({heard:.4})", k.word));
+                let x = lo + (hi - lo) * third / 3.0;
+                heard = apart(&render(&format!("({} {x})", k.word), ""));
             }
-            let usual = corner(&plain).max(corner(&ends[0])).max(corner(&ends[1]));
-            let by = corner(&swept) / usual.max(1e-6);
-            println!("{name} {}: apart {heard:.3}, corner {by:.2}", k.word);
-            if by > 2.5 {
-                wrong.push(format!(
-                    "{name}: {} clicks when it is swept ({by:.1})",
-                    k.word
-                ));
-            }
+        }
+        if heard < 0.02 {
+            wrong.push(format!("{name}: {} does nothing ({heard:.4})", k.word));
+        }
+        let usual = corner(&plain).max(corner(&ends[0])).max(corner(&ends[1]));
+        let by = corner(&swept) / usual.max(1e-6);
+        println!("{name} {}: apart {heard:.3}, corner {by:.2}", k.word);
+        if by > 2.5 {
+            wrong.push(format!(
+                "{name}: {} clicks when it is swept ({by:.1})",
+                k.word
+            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert!(done.len() > 8, "{done:?}");
+}
+
+const PARTS: usize = 6;
+
+macro_rules! parts {
+    ($($name:ident $part:literal)*) => {
+        $(#[test]
+        fn $name() {
+            heard_and_no_click($part);
+        })*
+
+        /// None is left out.
+        #[test]
+        fn every_part_is_asked() {
+            assert_eq!([$($part),*], std::array::from_fn::<usize, PARTS, _>(|k| k));
+        }
+    };
+}
+
+parts! {
+    all_that_is_turned_is_heard_and_nothing_clicks_0 0
+    all_that_is_turned_is_heard_and_nothing_clicks_1 1
+    all_that_is_turned_is_heard_and_nothing_clicks_2 2
+    all_that_is_turned_is_heard_and_nothing_clicks_3 3
+    all_that_is_turned_is_heard_and_nothing_clicks_4 4
+    all_that_is_turned_is_heard_and_nothing_clicks_5 5
 }
 
 /// The measure hears a click that is planted.
@@ -377,5 +430,98 @@ fn a_cellist_plans_with_what_is_turned() {
     assert!(
         before < 0.25 && after > 0.75,
         "it goes from {before:.2} to {after:.2}"
+    );
+}
+
+/// Cut anywhere, a gesture goes on from where it is, and no faster: through a
+/// window of the music, a take too short for its last item, a rewriting in the
+/// middle of a section, and into a silence.
+#[test]
+fn a_gesture_that_is_cut_goes_on_as_it_went() {
+    let of = |bars: i64, lines: &str| {
+        let line = format!("(section {bars} full {lines})");
+        of("(lead cello)", "(phrase theme (tune (1 8)))", &line)
+            .unwrap_or_else(|e| panic!("{lines}: {e}"))
+    };
+    // (Over eight beats from 0.5 to 2.)
+    let long = "(shaped (bow-force 8) (shape (0.5 2)) theme)";
+    let whole = [0.6875, 1.0625, 1.4375, 1.8125];
+    let at_odd = |p: &Piece, n: usize| {
+        let beats: Vec<f64> = (0..n).map(|k| 2.0 * k as f64 + 1.0).collect();
+        at(p, "bow-force", &beats)
+    };
+    let all = at_odd(&of(2, &format!("(lead {long})")), 4);
+    assert!(near(&all, &whole), "whole: {all:?}");
+    for (lines, want) in [
+        (format!("(lead (through 0 1 {long}))"), &whole[..2]),
+        (format!("(lead (through 1 2 {long}))"), &whole[2..]),
+        (
+            "(lead (shaped (bow-force 8) (shape (0.5 2)) (tune (1 4))))".to_owned(),
+            &whole[..2],
+        ),
+    ] {
+        let got = at_odd(&of(1, &lines), 2);
+        assert!(near(&got, want), "{lines}: {got:?}");
+    }
+    let turned = of(
+        2,
+        &format!("(lead {long}) (at 2 (rewrite theme (as (quote (tune (3 8))))))"),
+    );
+    let got = at_odd(&turned, 4);
+    assert!(near(&got, &whole), "rewritten: {got:?}");
+    let hushed = of(2, &format!("(lead {long}) (at 2 (silence 4))"));
+    let got = at_odd(&hushed, 2);
+    assert!(near(&got, &whole[..2]), "into a silence: {got:?}");
+    let sent_out = of(2, &format!("(lead {long}) (out 4 lead)"));
+    let got = at_odd(&sent_out, 2);
+    assert!(near(&got, &whole[..2]), "sent out: {got:?}");
+}
+
+/// What a note says of itself is its own, though another sounds with it.
+#[test]
+fn a_mark_is_of_its_own_note_alone() {
+    let of = |who: &str, a: &str, b: &str| {
+        let line = format!("(section 1 full (lead (par (tune (1 4{a})) (tune (5 4{b})))))");
+        let p = of(&format!("(lead {who})"), "", &line).unwrap();
+        measure::render(&p.score, 0.5).unwrap()
+    };
+    for (who, still, wide) in [
+        ("cello", " (vibrato 0)", " (vibrato 4)"),
+        ("choir", " (vibrato 0)", " (vibrato 4)"),
+    ] {
+        // (Two alike, two otherwise, and each way round: four sounds.)
+        let all = [
+            of(who, still, still),
+            of(who, still, wide),
+            of(who, wide, still),
+            of(who, wide, wide),
+        ];
+        for i in 0..4 {
+            for j in 0..i {
+                let off: Vec<f32> = all[i].iter().zip(&all[j]).map(|(a, b)| a - b).collect();
+                let apart = loud(&off) / loud(&all[j]);
+                assert!(apart > 0.02, "{who}: {i} and {j} are one ({apart:.4})");
+            }
+        }
+    }
+}
+
+/// Many short items over a long section are drawn in no time: a page that asks
+/// for them must not stop whoever opens it.
+#[test]
+fn a_long_gesture_of_short_items_is_drawn_at_once() {
+    let of = |bars: i64| {
+        let line = format!(
+            "(section {bars} full (lead (shaped (bow-force 1/8) (shape 0.5 2) (loop (tune (1 4))))))"
+        );
+        let from = std::time::Instant::now();
+        of("(lead cello)", "", &line).unwrap();
+        from.elapsed().as_secs_f64()
+    };
+    let (short, long) = (of(50), of(400));
+    println!("50 bars {short:.2} s, 400 bars {long:.2} s");
+    assert!(
+        long < 24.0 * short.max(0.02),
+        "{short:.2} s, and eight times as long {long:.2} s"
     );
 }

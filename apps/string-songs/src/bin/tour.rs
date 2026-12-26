@@ -24,8 +24,8 @@ use dsp::{Bowing, Keystroke, MasterSettings, Pluck};
 use ::synth::fx::desk::{Desk, Track};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::{
-    Band, Cello, Drawn, Fingered, FmSynth, Grand, Guitar, Hands, Keyed, Lutes, Nylon, Pick,
-    Plucked, Tone, band, cello, guitar, levels, struck, synth,
+    Cello, Drawn, Fingered, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes, Nylon, Pick,
+    Plucked, Tone, cello, guitar, levels, struck, synth,
 };
 use ::synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
 use string_songs::{
@@ -79,7 +79,7 @@ enum Voice {
     Lute(NodeRef<Lutes>),
     Nylon(NodeRef<Nylon>),
     Grand(NodeRef<Grand>),
-    Band(NodeRef<Band>),
+    Harpsichord(NodeRef<Harpsichord>),
     Fm(NodeRef<FmSynth>),
     Guitar(NodeRef<Guitar>),
 }
@@ -148,7 +148,13 @@ impl Voice {
                 };
                 s.note(n, Note::new(at, len, hit).velocity(loud));
             }
-            Voice::Band(n) => s.note(n, Note::new(at, len, Tone::at(pitch)).velocity(loud)),
+            Voice::Harpsichord(n) => {
+                let hit = Keyed {
+                    pitch,
+                    touch: Keystroke::Note,
+                };
+                s.note(n, Note::new(at, len, hit).velocity(loud));
+            }
             Voice::Fm(n) => s.note(n, Note::new(at, len, Tone::at(pitch)).velocity(loud)),
             Voice::Guitar(n) => s.note(n, Note::new(at, len, Pick::at(pitch)).velocity(loud)),
         }
@@ -286,9 +292,9 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
     }
     let grand = seat(s, desk, Grand::new(), "grand piano", (0.0, pan(false)));
     add("keyed", "grand piano", Voice::Grand(grand), 0.0, Solo::TwoHands);
-    let harpsichord = Band::new(band::HARPSICHORD);
+    let harpsichord = Harpsichord::new();
     let node = seat(s, desk, harpsichord, "harpsichord", (0.0, pan(false)));
-    add("keyed", "harpsichord", Voice::Band(node), 0.0, Solo::TwoHands);
+    add("keyed", "harpsichord", Voice::Harpsichord(node), 0.0, Solo::TwoHands);
     let clavinet = Hands::new(Played::Clavinet);
     let node = seat(s, desk, clavinet, "clavinet", (0.0, pan(false)));
     add("keyed", "clavinet", Voice::Hand(node), 0.0, Solo::TwoHands);

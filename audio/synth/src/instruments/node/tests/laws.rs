@@ -64,7 +64,12 @@ pub(super) fn curve_any<K: Kind>(n: Note<K>, i: u16, c: &[(Beat, f32)]) -> Note<
 /// source that moves, and the note's own value stepping while held leaves
 /// it bit for bit. (Each port to either end of its range; it moves where one
 /// hit at one end moves, and is left where every hit at both ends is.)
-pub(super) fn reads_as_declared<K: Kind<Hit: Copy> + Clone>(row: &K, hits: &[K::Hit], name: &str) {
+pub(super) fn reads_as_declared<K: Kind<Hit: Copy> + Clone>(
+    row: &K,
+    hits: &[K::Hit],
+    name: &str,
+    asked: &dyn Fn(&str) -> bool,
+) {
     const LEN: i64 = 12_000;
     let (held, let_go) = (LEN / 2, LEN + 48);
     let step = |from: i64, d: f32, v: f32| [(at(from), d), (at(from + 1), v)];
@@ -90,7 +95,7 @@ pub(super) fn reads_as_declared<K: Kind<Hit: Copy> + Clone>(row: &K, hits: &[K::
         play(&song, SECOND)
     };
     for (i, p) in K::PORTS.iter().enumerate() {
-        if p.scope != Scope::Note {
+        if p.scope != Scope::Note || !asked(p.name) {
             continue;
         }
         let i = i as u16;
@@ -624,6 +629,31 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                 };
                 same(&chord(true), &chord(false)).is_err()
             });
+        // (And one that is heard only on the way from a note to the next: a
+        // held one, and one joined to it a little higher.)
+        let moves = moves
+            || (p.scope == Scope::Note && {
+                let joined = |along| {
+                    let hits = row.hits(pitch_of(&row, along));
+                    hits.into_iter().map(|h| h.1).find(|h| row.legato(h))
+                };
+                let line = |bound: bool| {
+                    let (from, to) = (joined(0.4)?, joined(0.6)?);
+                    let song = solo(row.clone(), |s, n| {
+                        s.note(n, note(1, 0, 12_000, from));
+                        let mut next = note(2, 12_000, 24_000, to);
+                        if bound {
+                            next = curve_any(next, i, &[(Beat::ZERO, v)]);
+                        }
+                        s.note(n, next);
+                    });
+                    Some(play(&song, SECOND))
+                };
+                match (line(true), line(false)) {
+                    (Some(a), Some(b)) => same(&a, &b).is_err(),
+                    _ => false,
+                }
+            });
         if moves {
             moved.insert(p.name);
         }
@@ -632,30 +662,49 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
 }
 
 /// The voices laws over rows of one kind (by name), and each row's promise
-/// for its ports: every per-note port in its table moves its note, and on a
+/// for its ports: every per-note port in its table that it has
+/// ([`Listed::turns`]) moves its note, one it has not moves nothing, and on a
 /// row with pitches every node port moves its sound (a kit's group ports
 /// move their own group: their own law). A port no row could hear is no
 /// port of the row. Each note port is heard where its kind says it is read
 /// ([`reads_as_declared`], on its first row: a kind's reading is its code's).
 fn rows_laws<F: Listed>(rows: impl IntoIterator<Item = (F, String)>) {
-    for (k, (row, name)) in rows.into_iter().enumerate() {
+    let mut read: BTreeSet<&str> = BTreeSet::new();
+    for (row, name) in rows {
         let (lo, hi) = row.range();
         let kit = lo == hi;
-        // (When a port is read is its kind's: its first row says it.)
-        if k == 0 {
+        // (When a port is read is its kind's: the first row that has the port
+        // says it.)
+        let asked: BTreeSet<&str> = F::PORTS
+            .iter()
+            .filter(|p| row.turns(p.word) && read.insert(p.name))
+            .map(|p| p.name)
+            .collect();
+        if !asked.is_empty() {
             let hits: Vec<F::Hit> = row
                 .hits(pitch_of(&row, 0.5))
                 .into_iter()
                 .map(|h| h.1)
                 .collect();
-            reads_as_declared(&row, &hits, &name);
+            reads_as_declared(&row, &hits, &name, &|port| asked.contains(port));
         }
-        let moved = voices_laws(row, &name);
+        let moved = voices_laws(row.clone(), &name);
         for p in F::PORTS {
             if p.scope == Scope::Node && kit {
                 continue;
             }
-            assert!(moved.contains(p.name), "{name}: {} moves nothing", p.name);
+            // (One word a row says it has not moves nothing on it at all.)
+            let (moves, turns) = (moved.contains(p.name), row.turns(p.word));
+            assert!(
+                moves == turns,
+                "{name}: {} moves {}",
+                p.name,
+                if moves {
+                    "it, and it has no such thing"
+                } else {
+                    "nothing"
+                }
+            );
         }
     }
 }
@@ -699,7 +748,12 @@ fn every_synth_row_keeps_the_voices_laws() {
 
 #[test]
 fn every_band_row_keeps_the_voices_laws() {
-    use crate::instruments::node::{Band, Supersaws, band};
+    use crate::instruments::node::{Band, Eights, Supersaws, band, eight};
+    rows_laws(
+        eight::PRESETS
+            .iter()
+            .map(|p| (Eights::new(*p), p.name.to_string())),
+    );
     rows_laws(
         band::PRESETS
             .iter()
@@ -747,7 +801,7 @@ fn every_organ_row_keeps_the_voices_laws() {
     rows_laws([(PipePedal::new(), "organ pedal".to_string())]);
     // (A stop port a stop: as many as each registration draws.)
     let stops =
-        |ports: &[crate::song::PortSpec]| ports.iter().filter(|p| p.name.starts_with("STOP_")).count();
+        |ports: &[crate::song::PortSpec]| ports.iter().filter(|p| p.says.ends_with("1 drawn")).count();
     assert_eq!(stops(Pipes::PORTS), dsp::Registration::ORGAN.stops.len());
     assert_eq!(stops(PipePads::PORTS), dsp::Registration::PADS.stops.len());
     assert_eq!(
@@ -855,6 +909,7 @@ const KINDS: &[&str] = &[
     "WaveSynth",
     "AcidSynth",
     "Band",
+    "Eights",
     "Supersaws",
     "Cello",
     "Brass",
