@@ -35,11 +35,26 @@ pub struct Version {
 }
 
 #[derive(PartialEq)]
+enum Kind {
+    Degree(i64),
+    Written(String),
+    Stroke(char),
+}
+
+impl Kind {
+    fn degree(&self) -> Option<i64> {
+        match self {
+            Self::Degree(d) => Some(*d),
+            _ => None,
+        }
+    }
+}
+
+#[derive(PartialEq)]
 struct Attack {
-    degree: Option<i64>,
+    kind: Kind,
     len: Q,
     contour: Ordering,
-    stroke: char,
 }
 
 #[derive(PartialEq)]
@@ -52,43 +67,54 @@ struct Phrase {
     busiest: f64,
 }
 
-fn notes(n: &Node, out: &mut Phrase, run: &mut usize, last: &mut Option<i64>) -> Option<()> {
+fn notes(n: &Node, out: &mut Phrase) -> Option<()> {
     let lane: Rc<str> = "tune".into();
-    for item in n.list()?.iter().skip(1) {
-        let [what, beats, ..] = item.list()? else {
-            return None;
+    let mut run = 0;
+    let mut item = |note: &Node| {
+        if matches!(note.form, Form::Remark(_)) {
+            return Some(());
+        }
+        let (what, more) = note
+            .list()
+            .and_then(<[Node]>::split_first)
+            .unwrap_or((note, &[]));
+        let beats = match more.first().map(|b| &b.form) {
+            Some(Form::Num(b, _)) => *b,
+            _ => Q::BAR,
         };
-        let Form::Num(b, _) = beats.form else {
-            return None;
-        };
-        let len = b.over(Q::bars(4)).ok().filter(|l| *l > Q::ZERO)?;
-        if what.word() == Some("-") {
-            *run = 0;
+        let len = beats.over(Q::bars(4)).ok().filter(|l| *l > Q::ZERO)?;
+        if matches!(what.word(), Some("-" | "rest")) {
+            run = 0;
         } else {
-            let Form::Num(d, _) = what.form else {
-                return None;
+            let kind = match what.form {
+                Form::Num(d, _) if d.den() == 1 => Kind::Degree(d.num()),
+                _ => Kind::Written(what.to_string()),
             };
-            if d.den() != 1 {
-                return None;
-            }
-            let d = d.num();
-            let contour = d.cmp(&last.unwrap_or(d));
-            *run = if *last == Some(d) { *run + 1 } else { 1 };
-            out.longest_run = out.longest_run.max(*run);
-            *last = Some(d);
-            out.attacks.insert(
-                (out.bars, lane.clone()),
-                Attack {
-                    degree: Some(d),
-                    len,
-                    contour,
-                    stroke: ' ',
-                },
-            );
+            let last = out.attacks.last_key_value().map(|(_, a)| &a.kind);
+            let contour = match (kind.degree(), last.and_then(Kind::degree)) {
+                (Some(d), Some(prev)) => d.cmp(&prev),
+                _ => Ordering::Equal,
+            };
+            run = if last == Some(&kind) { run + 1 } else { 1 };
+            out.longest_run = out.longest_run.max(run);
+            out.attacks
+                .insert((out.bars, lane.clone()), Attack { kind, len, contour });
         }
         out.bars = out.bars.plus(len).ok()?;
+        Some(())
+    };
+    if n.head() == Some("tune") {
+        n.list()?.iter().skip(1).try_for_each(item)
+    } else {
+        for part in n.list()?.iter().skip(1) {
+            if part.head() == Some("tune") {
+                part.list()?.iter().skip(1).try_for_each(&mut item)?;
+            } else {
+                item(part)?;
+            }
+        }
+        Some(())
     }
-    Some(())
 }
 
 fn steps(text: &Node) -> Option<Vec<char>> {
@@ -127,10 +153,9 @@ fn strokes(lines: Vec<(Rc<str>, Vec<char>)>, out: &mut Phrase) -> Option<()> {
                 out.attacks.insert(
                     (at, lane.clone()),
                     Attack {
-                        degree: None,
+                        kind: Kind::Stroke(stroke),
                         len,
                         contour: Ordering::Equal,
-                        stroke,
                     },
                 );
             }
@@ -149,16 +174,7 @@ fn phrase(n: &Node) -> Option<Phrase> {
     };
     let parts = n.list()?.iter().skip(1);
     match n.head()? {
-        "tune" => notes(n, &mut out, &mut 0, &mut None)?,
-        "seq" => {
-            let (mut run, mut last) = (0, None);
-            for item in parts {
-                if item.head() != Some("tune") {
-                    return None;
-                }
-                notes(item, &mut out, &mut run, &mut last)?;
-            }
-        }
+        "tune" | "seq" => notes(n, &mut out)?,
         "pulse" => strokes(vec![("pulse".into(), steps(n.list()?.get(1)?)?)], &mut out)?,
         "grid" => {
             let mut lines = Vec::new();
@@ -190,12 +206,12 @@ fn compare(a: &Phrase, b: &Phrase) -> (f64, f64) {
         let Some(y) = b.attacks.get(key) else {
             continue;
         };
-        if x.degree == y.degree && x.len == y.len && x.stroke == y.stroke {
+        if x.kind == y.kind && x.len == y.len {
             same += 1;
         }
-        let pitch = match (x.degree, y.degree) {
+        let pitch = match (x.kind.degree(), y.kind.degree()) {
             (Some(d), Some(e)) => d.abs_diff(e).min(4) as f64 / 4.0,
-            _ => flag(x.stroke != y.stroke),
+            _ => flag(x.kind != y.kind),
         };
         credit +=
             1.0 - 0.5 * pitch - 0.25 * flag(x.len != y.len) - 0.25 * flag(x.contour != y.contour);
@@ -214,7 +230,9 @@ fn compare(a: &Phrase, b: &Phrase) -> (f64, f64) {
 /// ...)`, `(grid (drum "...") ...)` or `(pulse "..." music)`. Four beats
 /// per bar. Compare written attacks, not spelling, expression marks, rests
 /// subdivided into shorter rests, bar grouping, or the music under a pulse.
-/// Ghosts count even when cool players would omit them. No evaluation.
+/// Ghosts count even when cool players would omit them. Unknown pitches
+/// (including chord words) are opaque attacks without a numeric range or
+/// contour. Missing or unevaluated durations count as one beat. No evaluation.
 pub fn describe(row: &[Node]) -> Option<Growth> {
     let phrases: Vec<_> = row.iter().map(phrase).collect::<Option<_>>()?;
     let first = phrases.first()?;
@@ -223,7 +241,7 @@ pub fn describe(row: &[Node]) -> Option<Growth> {
     let mut distinct = 0;
     let mut period = None;
     for (i, p) in phrases.iter().enumerate() {
-        let earlier = phrases.iter().take(i).position(|q| q == p);
+        let earlier = phrases.iter().take(i).rposition(|q| q == p);
         if let Some(j) = earlier {
             if period.is_none()
                 && phrases
@@ -237,14 +255,15 @@ pub fn describe(row: &[Node]) -> Option<Growth> {
         } else {
             distinct += 1;
         }
-        let degrees = p.attacks.values().filter_map(|a| a.degree);
+        let degrees = p.attacks.values().filter_map(|a| a.kind.degree());
         let range = degrees.clone().min().zip(degrees.max());
         let per_bar = p.attacks.len() as f64 / p.bars.to_f64();
-        let bounded = match range {
-            Some((lo, hi)) => {
-                lo >= -1 && hi <= 9 && (1.0..=6.0).contains(&per_bar) && p.longest_run <= 4
-            }
-            None => per_bar >= 2.0 && p.busiest <= 12.0,
+        let bounded = if p.longest_run > 0 {
+            range.is_none_or(|(lo, hi)| lo >= -1 && hi <= 9)
+                && (1.0..=6.0).contains(&per_bar)
+                && p.longest_run <= 4
+        } else {
+            per_bar >= 2.0 && p.busiest <= 12.0
         };
         let (from_first, kept) = compare(first, p);
         versions.push(Version {
@@ -381,6 +400,24 @@ mod tests {
         assert_eq!(v.from_first, g.versions[3].from_last);
         assert_eq!(g.versions[3].from_first, 0.0);
         assert_eq!(study(&format!("{one} {two} {two}")).period, Some(1));
+        assert_eq!(
+            study(&format!("{one} {two} {one} {one} {one}")).period,
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn marks_are_not_edits_and_chord_words_are_opaque() {
+        let g = study(
+            "(seq (tune (8 2 hard) (3 1 soft) (5 1 (bend -2))) (rest 2) (tune (^5 2)))
+                     (tune (8 2) 3 5 (- 2) (^5 2))
+                     (tune (8 2) 3 5 (- 2) (^7 2))",
+        );
+        assert_eq!(g.distinct, 2);
+        assert_eq!(g.versions[1].from_last, 0.0);
+        assert_eq!(g.versions[2].kept, 0.75);
+        assert_eq!(g.versions[2].range, Some((3, 8)));
+        assert_eq!(g.versions[2].per_bar, 2.0);
     }
 
     #[test]
