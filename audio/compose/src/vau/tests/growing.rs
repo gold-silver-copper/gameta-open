@@ -2013,16 +2013,18 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
+                "neurofunk" => journey(&p, "theme", "lead"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            matches!(
-                style,
-                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
-            )
+            (matches!(genre, "trap" | "witch house")
+                || matches!(
+                    style,
+                    "mashcore" | "neurofunk" | "procession" | "crypt" | "atmospheric"
+                ))
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            matches!(genre, "dubstep" | "thall")
+            (matches!(genre, "dubstep" | "thall") || style == "neurofunk")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -2060,8 +2062,30 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    atlanta: ("trap", "atlanta", "theme", "lead"),
+    pluggnb: ("trap", "pluggnb", "theme", "lead"),
+    ukdrill: ("trap", "ukdrill", "theme", "lead"),
+    phonk: ("trap", "phonk", "theme", "lead"),
+    rage: ("trap", "rage", "theme", "lead"),
+    drag: ("witch house", "drag", "theme", "lead"),
+    chapel: ("witch house", "chapel", "theme", "lead"),
+    r#static: ("witch house", "static", "theme", "lead"),
+    hex: ("witch house", "hex", "theme", "lead"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
+    tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
+    deep: ("dubstep", "deep", "riff", "sub"),
+    colorbass: ("dubstep", "colorbass", "way", "held"),
+    void: ("thall", "void", "riff", "guitars"),
+    doom: ("thall", "doom", "riff", "guitars"),
+    deathcore: ("thall", "deathcore", "riff", "guitars"),
+    melodeath: ("thall", "melodeath", "riff", "guitars"),
+    raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
+    atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
+    depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
 }
