@@ -6226,9 +6226,12 @@ mod tests {
         );
 
         // 2. Marked note on even sixteenth that lengthens under swing 60
-        //    (written [0, 1/16) -> swung [0, 1.2/16)) keeps bow-force=1.6 past
-        //    1.0/16 (at 1.10/16), switches to 0.6 on swung odd note (1.50/16),
-        //    and returns to default 1.0 at 2.20/16.
+        //    (written [0, 1/16) -> swung [0, 1.2/16)): `turned::drawn` ramps
+        //    over 1/64 bar (0.25 sixteenths) ending at the next cut, so with
+        //    the lengthened end at 1.2/16 the ramp runs [0.95/16, 1.20/16]:
+        //    at 0.90/16 bow-force is still 1.6 (an un-lengthened 1.0/16 clamp
+        //    would already have dropped to 1.24), at 1.05/16 it is still >1.15
+        //    (clamp drops to 0.84), at 1.50/16 it is 0.6, and at 2.20/16 1.0.
         let marked_page = r#"(use "forms")
 (song t (bpm 120) (key d minor) (swing 60) (seed 1)
   (players (kick tr808) (lead cello (bow-force 1.0)))
@@ -6243,22 +6246,25 @@ mod tests {
             .find(|t| t.word == "bow-force")
             .expect("bow-force curve on cello");
         let q_of = |num: i64, den: i64| Q::bars(num).over(Q::bars(den)).unwrap();
-        let check_marks = |at_110: f32, at_150: f32, at_220: f32| -> bool {
-            (at_110 - 1.6).abs() < 0.05
+        let check_marks = |at_090: f32, at_105: f32, at_150: f32, at_220: f32| -> bool {
+            (at_090 - 1.6).abs() < 0.05
+                && at_105 > 1.15
                 && (at_150 - 0.6).abs() < 0.05
                 && (at_220 - 1.0).abs() < 0.05
         };
-        let v_110 = line.at(q_of(11, 160)).unwrap();
+        let v_090 = line.at(q_of(9, 160)).unwrap();
+        let v_105 = line.at(q_of(105, 1600)).unwrap();
         let v_150 = line.at(q_of(15, 160)).unwrap();
         let v_220 = line.at(q_of(22, 160)).unwrap();
         assert!(
-            check_marks(v_110, v_150, v_220),
-            "lengthened even-to-odd mark failed: at 1.10/16={v_110}, 1.50/16={v_150}, 2.20/16={v_220}"
+            check_marks(v_090, v_105, v_150, v_220),
+            "lengthened even-to-odd mark failed: at 0.90/16={v_090}, 1.05/16={v_105}, 1.50/16={v_150}, 2.20/16={v_220}"
         );
-        // Planted fault: clamping the mark to un-swung 1.0/16 drops at 1.10/16 to 1.0.
+        // Planted fault: clamping the mark to un-swung 1.0/16 gives 1.24 at
+        // 0.90/16 and 0.84 at 1.05/16, failing the check.
         assert!(
-            !check_marks(1.0, v_150, v_220),
-            "planted early mark release at 1.10/16 was missed"
+            !check_marks(1.24, 0.84, v_150, v_220),
+            "planted early mark release was missed"
         );
 
         // 3. Sub-sixteenth runs (32nd notes and 16th triplets) under swing 60:
