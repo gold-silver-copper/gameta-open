@@ -49,11 +49,13 @@
         (bar ,(called (nth way 4)) ,@(tidied (void-turn e (pick 2 4 7)) 1 room 0))))
 ; ---- The tune ----
 ; Four bars of long notes: a bar, that bar from elsewhere, the first or on from
-; there, and a way home.
+; there, and a way home. (What lasts a beat or more in a bar is of one chord:
+; the chords are made from it.)
 (op void-tune () here
-  (let one (moved (pick 0 2 4 -2 1 3) '(tune ,@(pick '(c (5 3) (6 1)) '(c (1 2) (5 2)) '(c (5 2) (3 2)) '(c (1 3) (2 1)) '(c (3 3/2) (2 1/2) (1 2)) '(c (5 5/2) (4 1/2) (3 1)) '(c (1 3/2) (3 1/2) (5 2)) '(c (- 1/2) (5 3/2) (6 2)) '(c (3 2) (4 1) (5 1)) '(c (8 3) (7 1))))))
+  (let one (moved (pick 0 2 4 -2 1 3) '(tune ,@(pick '(c (5 3) (3 1)) '(c (1 2) (5 2)) '(c (5 2) (3 2)) '(c (1 3) (3 1)) '(c (3 3/2) (2 1/2) (1 2)) '(c (5 5/2) (4 1/2) (3 1))
+    '(c (1 3/2) (2 1/2) (5 2)) '(c (- 1/2) (5 3/2) (8 2)) '(c (3 2) (4 1/2) (3 1/2) (5 1)) '(c (8 3) (6 1)) '(c (6 3/2) (5 1/2) (3 2)) '(c (- 1) (5 5/2) (6 1/2))))))
   '(seq ,one ,(moved (pick -2 -1 1 2) one) ,(moved (pick 0 -1 3 -3) one)
-        (tune ,@(pick '(c (4 1) (2 1) (1 2)) '(c (3 3/2) (2 1/2) (1 2)) '(c (2 1) (1 3)) '(c (5 1) (3 1) (1 2)) '(c (3 1) (1 3))))))
+        (tune ,@(pick '(c (4 1/2) (2 1/2) (1 3)) '(c (3 3/2) (2 1/2) (1 2)) '(c (5 1) (3 1) (1 2)) '(c (3 1) (1 3)) '(c (2 1/2) (1 7/2))))))
 (op new-end () here (pick '(in-bar 4 (moved 1)) '(in-bar 4 (moved -1)) '(then (in-bar 3 (moved 2)) (in-bar 4 (moved 1)))))
 (op journey () here
   (pick '(then (climbing 1) (moved -2)) '(then (climbing -1) (moved 2)) '(then mirrored (climbing -1)) '(then (moved -3) (climbing 2)) '(then mirrored (in-bar 4 (moved 2)))))
@@ -85,29 +87,29 @@
       ruin
       (rewrite answer (the-missing first-riff riff))
       (rewrite stomp (with-also (loop (stomped answer))))
-      (rewrite hit (left-by at) (hotter 0.05) (joined-by (twin (loop wall-two))))
-      hit
+      (rewrite peak (left-by at) (hotter 0.05) (joined-by (twin (loop wall-two))))
+      peak
       ,@(if quick (maybe air) '(s))
       (rewrite theme (back-to motif))
       (rewrite way (harmonised theme ,turn) in-four brought-home)
       (rewrite riff (back-to first-riff) (upon way))
       (rewrite answer (back-to riff) (up-the-neck 7))
-      (rewrite hit the-finale (joined-by (keys (loop figure))) (joined-by (held (loop (low way)))))
-      hit))
+      (rewrite peak the-finale (joined-by (keys (loop figure))) (joined-by (held (loop (low way)))))
+      peak))
 (op void-ways (turn quick) here
   (pick
     ; Two peaks, the calm between them, and down.
-    '(s hit ,@(moves-all turn '(e ,(new-end))) (rewrite rule (and-then (cut-short 1))) (rewrite hit (hotter 0.04) (joined-by (held (loop (low way))))) hit
-        (rewrite theme bare) air climb ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite hit (hotter 0.03) (left-by held)) hit ,@(falls turn quick))
+    '(s peak ,@(moves-all turn '(e ,(new-end))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.04) (joined-by (held (loop (low way))))) peak
+        (rewrite theme bare) air climb ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite peak (hotter 0.03) (left-by held)) peak ,@(falls turn quick))
     ; Calm at once, and then no rest.
-    '(s hit (rewrite theme bare) air ,@(maybe climb) ,@(moves-all turn '(e (back-to motif) ,(new-end))) (rewrite hit (hotter 0.04)) hit
-        ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite rule (and-then (cut-short 1))) (rewrite hit (hotter 0.03) (joined-by (keys (loop figure)))) hit (rewrite hit (left-by keys)) ,@(falls turn quick))
+    '(s peak (rewrite theme bare) air ,@(maybe climb) ,@(moves-all turn '(e (back-to motif) ,(new-end))) (rewrite peak (hotter 0.04)) peak
+        ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.03) (joined-by (keys (loop figure)))) peak (rewrite peak (left-by keys)) ,@(falls turn quick))
     ; It breaks down early, as if that were all of it.
-    '(s hit (rewrite ruin (cooler 0.05)) ruin (rewrite riff (back-to first-riff)) air ,@(moves-all turn '(e ,(journey)))
-        climb (rewrite hit (hotter 0.05) (joined-by (held (loop (low way))))) hit ,@(moves-all turn '(e (back-to motif) ,(new-end))) (rewrite ruin (hotter 0.05) ) ,@(falls turn quick))
+    '(s peak (rewrite ruin (cooler 0.05)) ruin (rewrite riff (back-to first-riff)) air ,@(moves-all turn '(e ,(journey)))
+        climb (rewrite peak (hotter 0.05) (joined-by (held (loop (low way))))) peak ,@(moves-all turn '(e (back-to motif) ,(new-end))) (rewrite ruin (hotter 0.05) ) ,@(falls turn quick))
     ; A long climb: hard, close by, harder, close by.
-    '(s hit ,@(moves-all turn '(e ,(new-end))) near (rewrite hit (hotter 0.04)) hit (rewrite theme bare) air
-        ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite near (hotter 0.1) (joined-by (drums (far (loop run-up))))) near (rewrite rule (and-then (cut-short 1))) (rewrite hit (hotter 0.03)) hit ,@(falls turn quick))))
+    '(s peak ,@(moves-all turn '(e ,(new-end))) near (rewrite peak (hotter 0.04)) peak (rewrite theme bare) air
+        ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite near (hotter 0.1) (joined-by (drums (far (loop run-up))))) near (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.03)) peak ,@(falls turn quick))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let quick (< 106 bpm))
@@ -136,7 +138,7 @@
     (phrase run-up (grid (tom3 ,(pick "X-------X-------|X---X---X---X---|X---X---X---X---|X-X-X-X-X-X-XXXX" "X---------------|X-------X-------|X---X---X---X---|X-X-X-X-XXXXXXXX")) (tom2 "----------------|--------------X-|--X-----------X-|---X---X---X----")))
     (phrase drone (roots (pulse ,(pick "X-----------X-X-|X-------X-------" "X---------------|......X---------" "X---------X-----|X---------------") (low (low (low way))))))
     (phrase figure ,(pick '(arp 1/2 way) '(arp 1 way) '(pulse "x--x--x---x-----" way) '(phase 5 16 0 way)))
-    (phrase hit (section 8 full ,(about 0.84) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
+    (phrase peak (section 8 full ,(about 0.84) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
     (phrase near (section 4 quiet ,(about 0.45) (over way) (guitars (loud -3 (loop wall))) (keys (loop figure)) (lead (loop (far (free theme))))))
     (phrase air (section ,(if quick (pick 4 8) 4) still ,(about 0.3) (over way) (sub (loop drone)) (held (loop way)) (lead (loop (far (free theme)))) ,@(maybe (keys (loop figure)))))
     (phrase climb (section 4 rise ,(about 0.54) (over way) (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop (low way))) ,@(void-edge)))
