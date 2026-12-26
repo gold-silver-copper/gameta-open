@@ -901,7 +901,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
     };
     let forms = all.iter().map(|p| {
         // (Scenes that are phrases, as they are played.)
-        if p.page.contains("(until ") {
+        if p.page.contains("(rewrite ") {
             let all = super::scenes(&p.page).into_iter();
             let s: Vec<String> = all.map(|s| format!("{} {}", s.role, s.bars)).collect();
             return s.join(" ");
