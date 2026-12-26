@@ -439,6 +439,14 @@ fn a_slur_is_one_breath_and_a_tongued_note_a_new_one() {
 #[test]
 fn a_sung_note_is_begun_gently_and_has_vibrato_once_held() {
     for (which, patch) in BLOWN.iter().enumerate() {
+        // (Vibrato is asked of a player who does not drift.)
+        let patch = &WindPatch {
+            habits: Habits {
+                wanders: 0.0,
+                ..patch.habits
+            },
+            ..*patch
+        };
         let n = middle(patch);
         let plain = note(*patch, Blowing::Long, n, 0.7, 2.0, 2.0);
         let sung = note(*patch, Blowing::Sung, n, 0.7, 2.0, 2.0);
@@ -659,7 +667,11 @@ fn a_quick_note_speaks_and_is_its_pitch() {
         // (From the oboe's lowest notes, where its breath gathers
         // longest.)
         let low = patch.range().0.max(58.0) as i32;
-        for n in (low..low + 4).chain((62..=84).step_by(2)).map(|n| n as f32) {
+        let top = patch.range().1.min(84.0) as i32;
+        for n in (low..low + 4)
+            .chain((62..=top).step_by(2))
+            .map(|n| n as f32)
+        {
             let x = note(*patch, Blowing::Long, n, 0.4, 0.14, 0.3);
             let held = level(&note(*patch, Blowing::Long, n, 0.4, 1.0, 1.0), 0.6, 1.0);
             let (most, _) = swing(&x, 0.04, 0.16, 0.01);

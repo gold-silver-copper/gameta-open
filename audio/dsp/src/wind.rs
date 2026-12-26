@@ -846,7 +846,9 @@ impl Player {
         // before the reed has begun, and growing faster than the note.)
         self.hush += shop.hush * (self.noise.sample() - self.hush);
         let air = self.rush.run(self.hush) * self.mouth * self.mouth;
-        heard + patch.gain * habits.air * air
+        // (As near as the note is heard from: a high one, which carries, from
+        // farther off, and its breath with it.)
+        heard + self.level.min(patch.gain) * habits.air * air
     }
 
     /// Whether anything of it is left to hear.
