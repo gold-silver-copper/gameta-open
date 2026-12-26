@@ -35,8 +35,13 @@
   ; there are only blows. The tape loses more in each.
   (let order (pick '(o stick stray blows) '(o stray stick blows) '(o stick blows stray) '(o stray blows stick)))
   (let edits-of (vau (what) there (if (is what 'stick) sticks (if (is what 'stray) away drags))))
-  (let way-of (vau (what) there (eval '(dread ,(if (is what 'home) song-line (eval '(then-all ,song-line ,@(edits-of what)) here)) ,shade 0) here)))
-  (let at-home (way-of 'home))
+  ; And the chords that each stands on, found once.
+  (let found-for (vau (what) there (eval '(dread ,(if (is what 'home) song-line (eval '(then-all ,song-line ,@(edits-of what)) here)) ,shade 0) here)))
+  (let at-home (found-for 'home))
+  (let when-stuck (found-for 'stick))
+  (let when-astray (found-for 'stray))
+  (let when-blown (found-for 'blows))
+  (let way-of (vau (what) there (if (is what 'home) at-home (if (is what 'stick) when-stuck (if (is what 'stray) when-astray when-blown)))))
   (let before (vau (k) there (if (= k 1) 'home (nth order (- k 1)))))
   (let tape-line '(deck (loop (mask (four-of gaps) tape))))
   (let with-it (vau (what k) there
@@ -59,7 +64,7 @@
     ; static: a tape that drops out, and blows that fall where it does
     (use "forms")
     (use "witching")
-    (phrase way ,(eval '(dread ,song-line ,shade 0) here))
+    (phrase way ,at-home)
     (phrase motif ,song-line)
     (phrase theme motif)
     (phrase shadow motif)
@@ -85,9 +90,9 @@
       ,(a-world)
       (players
         (deck tape-deck (level ,(between 0 2)) (pump 0.5 0.3) (room ,(between -12 -8)))
-        (drums ,(pick 'tr909 'tr808 'tight-kit) (level ,(between 7 9)) (skins ,(between -6 -3) ,(between -8 -5) -6 -7) (room ,(between -22 -16)))
-        (clap ,(pick 'tr808 'tr909) (level ,(between 10 12)) (skins 0 ,(between -7 -4) 0 0) (wide 1.6) (room ,(between -8 -4)))
-        (hats ,(pick 'tr808 'tr909 'tight-kit) (level ,(between 7 9)) (skins 0 0 0 ,(between -8 -4)) (pan 0.08) (room -16))
+        (drums ,(pick 'tr909 'tr808 'tight-kit) (level ,(between 7 9)) (skins ,(between -6 -3) ,(between -8 -5) -6 -7) (mics -11 0.7 5000 0.45) (room ,(between -22 -16)))
+        (clap low-clap (level ,(between 11 13)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
+        (hats dull-hat (level ,(between 10 12)) (skins 0 0 0 ,(between -4 0)) (pan 0.08) (room -16))
         (low808 808-blown (level ,(between 3 5)))
         (growl ,(pick '808-zay '808-spinz '808-screw) (level ,(between 2 4)) (cut 90) (room -24))
         (lead ,(hire 'saw-lead 'square-lead 'saw-lead 'square-lead 'tonewheels 'lead-guitar) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))

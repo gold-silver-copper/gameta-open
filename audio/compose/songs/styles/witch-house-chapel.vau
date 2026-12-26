@@ -11,17 +11,22 @@
     '(tune (4 2) (3 1) (1 1)) '(tune (6 3) (5 1)) '(tune (2 2) (4 2)) '(tune (7 2) (6 1) (5 1)) '(tune (4 3) (2 1)) '(tune (3 1) (4 1) (6 2)) '(tune (1 2) (4 2))))
   (let three (pick
     '(tune (5 2) (4 2)) '(tune (2 1) (3 1) (4 2)) '(tune (6 2) (4 1) (3 1)) '(tune (3 3) (4 1)) '(tune (4 1) (3 1) (2 2)) '(tune (5 3) (2 1)) '(tune (7 3) (5 1))))
-  ; Long lines: straight on; an arch; the first again a step under; said twice;
-  ; one note held in the middle; or going down by steps.
-  '(seq ,@(pick '(b ,one ,two ,three) '(b ,one ,(moved 1 one) ,(moved 2 one)) '(b ,one ,two ,(moved -1 one)) '(b ,one ,one ,three)
-                '(b ,one (tune (,(called (nth two 1)) 4)) ,three) '(b ,two ,(moved -1 two) ,(moved -2 two)))
+  (let stride (pick 1 -1 2))
+  ; Long lines: straight on; by steps, up or down; the first again a step under; said twice;
+  ; there and back over one held note; or staying where it went.
+  '(seq ,@(pick '(b ,one ,two ,three) '(b ,one ,(moved stride one) ,(moved (* 2 stride) one)) '(b ,one ,two ,(moved -1 one)) '(b ,one ,one ,three)
+                '(b ,one (tune (,(called (nth two 1)) 4)) ,one) '(b ,one ,two ,two))
         ,(pick '(tune (2 2) (1 2)) '(tune (3 1) (2 1) (1 2)) '(tune (0 2) (1 2)) '(tune (4 1) (2 1) (1 2)) '(tune (2 3) (1 1)))))
 (op whole-song () here
   (let bpm (between 104 118))
   (let hymn (a-hymn))
   (let shade (between 1 6))
-  ; Which bar goes under first, second and third.
+  ; Which bar goes under first, second and third, and the first of all last;
+  ; and how many are gone in each of three hard scenes: more and more; all at
+  ; once, and dug up again; or down, and back, and down.
   (let order (pick '(o 3 2 4) '(o 2 4 3) '(o 4 3 2) '(o 3 4 2) '(o 2 3 4)))
+  (let path (pick '(p 1 3 4) '(p 4 3 1) '(p 2 4 1) '(p 1 4 2) '(p 3 1 4)))
+  (let lost-at (vau (k) there (eval (nth path k) here)))
   (let organ-line '(organ (loop ,(pick '(low way) '(pulse "X-------X-------" (low way)) '(pulse "X-----------X---" (low way))))))
   (let bell-line '(bells (loop (pulse knell (roots (low way))))))
   ; (Real voices in one song of four; the others hire their choir elsewhere.)
@@ -40,18 +45,31 @@
   (let way-of (vau (how) there (eval '(dread ,(eval '(then-all ,hymn ,@how) here) ,shade 0) here)))
   (let at-home (way-of '(e)))
   ; Whether its chords are others, in the bars that are heard of it.
-  (let moves (vau (i) there (< (alike at-home (way-of '(e ,(nth asides i))) long) long)))
+  (let moving-there '(m ,@(each i 4 (if (sung-there i) (< (alike at-home (way-of '(e ,(nth asides i))) long) long) 0))))
+  (let moves (vau (i) there (eval (nth moving-there i) here)))
   (let gap (vau (i) there
     (if (sung-there i) '(l (rewrite theme (back-to motif) ,(nth asides i)) ,@(if (moves i) '(l (rewrite way (dread theme ,shade))) '(l)) crypt-room)
       (if (is-gap gaps i) '(l toll-room) '(l)))))
   ; Home again after it, if it was away; but for the bars that are gone.
   (let mended (vau (i) there (if (* (sung-there i) (moves i)) '(l (rewrite way (dread motif ,shade))) '(l))))
   (let first-guest (pick bell-line '(upper (after 2 (loop (low (free theme)))))))
+  ; A hard scene: so many bars of the hymn are the 808's, and it has nobody
+  ; else to sing it if it has them all.
+  (let scene-of (vau (k) there
+    '(l ,@(gap k)
+        ,@(if (= (lost-at k) 4) '(l) '(l (rewrite theme (back-to motif) ,@(gone (lost-at k)))))
+        ,@(mended k)
+        (rewrite buried ,@(if (= (lost-at k) 4) '(l (back-to motif)) '(l (back-to grave) ,@(each i (lost-at k) '(taking motif ,(nth order i))))))
+        (rewrite nave (hotter 0.03)
+          ,@(if (= (lost-at k) 4) '(l (left-by lead) (left-by alto) (left-by upper))
+              (if (= k 1) (pick '(l) '(l (joined-by ,first-guest)))
+                (if (= (lost-at (- k 1)) 4) (each i 2 '(joined-by ,(nth choir i))) '(l (left-by upper) (joined-by ,bell-line))))))
+        nave)))
   '(page
     ; chapel: a hymn that an 808 buries, a bar at a time
     (use "forms")
     (use "witching")
-    (phrase way ,(eval '(dread ,hymn ,shade 0) here))
+    (phrase way ,at-home)
     (phrase motif ,hymn)
     (phrase theme motif)
     (phrase shadow motif)
@@ -74,11 +92,11 @@
       ,(a-world)
       (players
         (drums ,(pick 'tr808 'kit 'tr909) (level ,(between 7 9)) (skins ,(between -7 -4) -6 -7 -6) (room ,(between -16 -11)))
-        (clap ,(pick 'tr808 'tr909) (level ,(between 11 13)) (skins 0 ,(between -8 -5) 0 0) (wide 1.6) (room ,(between -5 -1)))
+        (clap low-clap (level ,(between 12 14)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
         (low808 808-screw (level ,(between 4 6)))
         (growl ,(pick '808-blown '808-zay '808-spinz) (level ,(between 2 4)) (cut 90) (room -24))
-        (lead ,(if real-ones (hire 'dark-choir 'choir-pads) (hire 'pipe-pad 'saw-lead 'cello 'dark-pads 'horn 'square-lead 'tonewheels)) (level ,(between -1 1)) (pump 0.3 0.35) (cut 170) (room ,(between -5 -1)) (echo ,(between -20 -14)))
-        (alto ,(hire 'cello 'darkpad 'trombone 'dark-pads 'horn) (level ,(between -4 -1)) (pump 0.4 0.4) (cut 150) (room -3))
+        (lead ,(if real-ones (hire 'dark-choir 'choir-pads) (hire 'pipe-pad 'saw-lead 'cello 'dark-pads 'horn 'square-lead 'tonewheels)) (level ,(between 2 4)) (pump 0.3 0.35) (cut 230) (room ,(between -5 -1)) (echo ,(between -20 -14)))
+        (alto ,(hire 'cello 'darkpad 'trombone 'dark-pads 'horn) (level ,(between -2 1)) (pump 0.4 0.4) (cut 210) (room -3))
         (upper ,(hire 'cello 'horn 'trombone 'lead-guitar) (level ,(between -2 0)) (pump 0.45 0.4) (cut 220) (pan ,(pick -0.16 0.16)) (room -4))
         (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'air-pads) (level ,(between -7 -4)) (pump 0.72 0.5) (cut 240) (room -5))
         (bells ,(hire 'temple-bell 'bell 'bowl) (level ,(between -4 -1)) (pump 0.45 0.5) (cut 200) (pan ,(pick -0.12 0.12)) (room -2)))
@@ -90,25 +108,12 @@
         '(section 4 open ,(about 0.67) (over way) ,organ-line ,@blow ,@choir)
         '(section 4 open ,(about 0.28) (over way) (low808 (loop (low (low (low (free grave))))))))
       nave
-      ,@(gap 1)
-      (rewrite theme (back-to motif) ,@(gone 1)) ,@(mended 1) (rewrite buried (taking motif ,(nth order 1)))
-      (rewrite nave (hotter 0.03) ,@(pick '(l) '(l (joined-by ,first-guest))))
-      nave
-      ,@(gap 2)
-      (rewrite theme (back-to motif) ,@(gone 3)) ,@(mended 2) (rewrite buried (taking motif ,(nth order 2)) (taking motif ,(nth order 3)))
-      (rewrite nave (hotter 0.03) (left-by upper) (joined-by ,bell-line))
-      nave
-      ,@(gap 3)
-      ; All of it is under the ground; and it is dug up.
-      ,@(mended 3)
-      (rewrite buried (back-to motif))
-      (rewrite nave (hotter 0.03) (left-by lead) (left-by alto) ,@(pick '(l) '(l (left-by bells))))
-      nave
-      ,@(gap 4)
+      ,@(scene-of 1) ,@(scene-of 2) ,@(scene-of 3) ,@(gap 4)
+      ; It is whole, and against itself.
       (rewrite theme (back-to motif)) ,@(mended 4)
       (rewrite shadow (against way) (moved 0))
-      (rewrite buried (back-to grave) (taking motif 4))
-      (rewrite nave the-finale (left-by out) ,@(each k 2 '(joined-by ,(nth choir k))) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bell-line))
+      (rewrite buried (back-to grave) (taking motif 1))
+      (rewrite nave the-finale (left-by out) ,@(if (= (lost-at 3) 4) (each k 2 '(joined-by ,(nth choir k))) '(l)) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bell-line))
       nave
       (rewrite way grounded)
       ,@(pick
