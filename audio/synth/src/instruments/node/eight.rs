@@ -11,8 +11,8 @@
 //! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `BRIGHT` (its top:
 //! an octave and a half down to as much up) and what a player turns while it
 //! sounds: `DRIVE` (dB into the clip), `HOLD` (how long the dirt lasts),
-//! `OCTAVE` (the octave above), `SLIDE` (seconds; under 0 its own); and what
-//! is read where a note is struck: `DROP` (semitones more it falls from),
+//! `OCTAVE` (the octave above); and what is read where a note begins: `SLIDE`
+//! (seconds the way to it takes where it is joined; under 0 its own), `DROP` (semitones more it falls from),
 //! `PUNCH` and `SIGH` (times its own). For the node `RING`, `RELEASE`,
 //! `CLICK`, `UNSTEADY` and `FALL` (each times its own), `KNEE` and `UNEVEN`
 //! (added to its own), `WEIGHT` (dB under 90 Hz) and `TUNE` (semitones).
@@ -49,7 +49,7 @@ pub const PLAIN: EightPreset = EightPreset {
         drop: 7.0,
         drive: 13.0,
         bias: 0.2,
-        level: 0.38,
+        level: 0.3,
         ..Tone808::PLAIN
     },
 };
@@ -62,7 +62,7 @@ pub const LONG: EightPreset = EightPreset {
         drive: 14.0,
         bias: 0.3,
         tone: 1_800.0,
-        level: 0.257,
+        level: 0.242,
         ..Tone808::PLAIN
     },
 };
@@ -79,7 +79,7 @@ pub const SPINZ: EightPreset = EightPreset {
         hold: 0.2,
         tone: 3_500.0,
         weight: 2.0,
-        level: 0.178,
+        level: 0.164,
         ..Tone808::PLAIN
     },
 };
@@ -96,7 +96,7 @@ pub const ZAY: EightPreset = EightPreset {
         hold: 0.3,
         tone: 2_000.0,
         weight: 3.0,
-        level: 0.176,
+        level: 0.165,
         ..Tone808::PLAIN
     },
 };
@@ -113,7 +113,7 @@ pub const GLIDE: EightPreset = EightPreset {
         hold: 0.2,
         tone: 2_200.0,
         weight: 1.5,
-        level: 0.198,
+        level: 0.181,
         ..Tone808::PLAIN
     },
 };
@@ -130,7 +130,7 @@ pub const BLOWN: EightPreset = EightPreset {
         hold: 0.5,
         tone: 4_000.0,
         weight: 1.0,
-        level: 0.226,
+        level: 0.222,
         ..Tone808::PLAIN
     },
 };
@@ -148,7 +148,7 @@ pub const SCREW: EightPreset = EightPreset {
         hold: 0.35,
         tone: 1_000.0,
         weight: 4.5,
-        level: 0.18,
+        level: 0.166,
         ..Tone808::PLAIN
     },
 };
@@ -185,7 +185,7 @@ crate::song::kind!(Eights {
         DRIVE: Db = Held(-24.0, 24.0, 0.0) [Drive],
         HOLD: Ratio = Held(0.0, 1.0, 0.0) [Drive],
         OCTAVE: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
-        SLIDE: Seconds = Held(-1.0, 10.0, -1.0) [Pitch],
+        SLIDE: Seconds = Strike(-1.0, 10.0, -1.0) [Pitch],
         DROP: Semitones = Strike(0.0, 36.0, 0.0) [Pitch],
         PUNCH: Ratio = Strike(0.0, 1.0, 1.0) [Timbre],
         SIGH: Ratio = Strike(0.0, 2.0, 1.0) [Pitch],
