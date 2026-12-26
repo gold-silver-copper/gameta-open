@@ -47,7 +47,9 @@
 ; answer in its holes where somebody answers); and when it comes home, for good,
 ; answered more fully.
 (op it-becomes (hows turn mode mark) here
-  '(l (rewrite theme ,@hows) (rewrite way (chorded theme ,turn ,mode ,mark))))
+  '(l (rewrite theme ,@hows) (rewrite way
+      ; (Where its chords would be what they were, they are without their sevenths.)
+      ,(if (is mark 'seven) '(anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain)) '(chorded theme ,turn ,mode plain)))))
 (op it-comes-home (turn mode mark) here
   '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mode ,mark) brought-home) (rewrite reply (answering theme way) fuller)))
 ; ---- Shared trap form walker ----
