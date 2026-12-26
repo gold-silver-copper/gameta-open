@@ -555,8 +555,26 @@ fn a_living_song_goes_somewhere_and_comes_home() {
             assert!(long == 16.0 || long == 32.0, "{n}: {long} beats: {t}");
         }
         // (Every hard section lands: a kick, and a low end, on its one.)
+        // (It is under way by its thirteenth bar, no scene of it is an earlier
+        // one again, and its last chord is home.)
+        let way = versions_of(&p, "way");
+        assert!(way.last().unwrap().ends_with(" (1 1))"), "{n}: {way:?}");
+        let scenes = sections(&song("page", &p.page, shelf).unwrap());
+        let first = scenes.iter().take_while(|s| s.1 != "full").map(|s| s.0);
+        assert!(first.sum::<f64>() <= 12.0, "{n}: {scenes:?}");
+        let mut played = std::collections::BTreeSet::new();
         let mut at = 0.0;
-        for (long, kind, _) in sections(&song("page", &p.page, shelf).unwrap()) {
+        for (long, kind, _) in scenes {
+            let step = |b: f64| ((b - at) * 16.0 + 0.1).floor() as i64;
+            let all: std::collections::BTreeSet<String> = (p.beats.iter())
+                .filter(|b| at <= b.at && b.at < at + long)
+                .map(|b| format!("{} {} {:?}", step(b.at), b.who, b.what))
+                .collect();
+            assert!(
+                played.insert(all),
+                "{n}: bar {} is said again as it was",
+                at + 1.0
+            );
             if kind == "full" {
                 let there = |hit: &dyn Fn(&Sound) -> bool| {
                     (p.beats.iter()).any(|b| (b.at - at).abs() < 0.02 && hit(&b.what))
