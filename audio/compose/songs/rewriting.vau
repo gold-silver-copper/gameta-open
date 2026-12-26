@@ -114,6 +114,10 @@
   (if (tuneful m)
     '(tune (,(called (nth m 1)) 2) (,(called (nth m (count m))) 2))
     (item-by-item (vau (b k all) there (bare b)) m)))
+; Broken chords twice as fast.
+(op quicker (m) here
+  (let m (source m here))
+  '(arp ,(/ (eval (nth m 1) here) 2) ,(nth m 2)))
 ; ---- One bar of it, or one bar as another ----
 (op in-bar (which 'how m) here
   (item-by-item (vau (b k all) there
@@ -180,7 +184,7 @@
 ; ---- Things in pieces ----
 ; A break cut by hand, a bar in four pieces of four sixteenths (the letters
 ; of `chop`): `(razor groove "abcd" "efgh" "ijkl" "mnop")` is as it was.
-(op razor ('groove '...pieces) here (chop ,groove (join ,@pieces)))
+(op razor ('groove '...pieces) here (step '(chop ,groove (join ,@pieces)) here))
 (op piece-at (which new m) here
   (let m (source m here))
   (let at-piece (+ which (is (called m) 'razor)))

@@ -5,7 +5,7 @@
 ; that it can be followed, and comes home to it in the finale, while another
 ; player says over it what it had become.
 ;   There are kinds of them, told apart by what is edited most: `razor` a
-; break cut by hand, `weight` a riff in cells of odd lengths, `night` a beat
+; break cut by hand, `iron` the same with the guitars wherever its kick is, `weight` a riff in cells of odd lengths, `night` a beat
 ; that thickens under a tune with holes in it, `tide` a tune of which only
 ; the bones are known at first.
 (use "craft")
@@ -37,7 +37,7 @@
 (op a-journey () here (pick '(climbing 1) '(climbing -1) '(climbing 2) 'replied))
 ; ---- Kinds ----
 (op write () here
-  (pick (a-razor) (a-weight) (a-night) (a-tide)))
+  (pick (a-razor) (a-weight) (a-night) (a-tide) (an-iron)))
 ; Breakcore: the hand that cuts the break is what changes.
 (op a-razor () here
   (let bpm (between 168 182))
@@ -110,7 +110,7 @@
       (section 8 full 0.99 (over way)
         (rewrite cuts (in-bar 1 (hiccuped 3)) (in-bar 4 (stuttered 3)))
         (break (loop cuts)) (sub (loop low-line)) (growl (loop low-line)) (held (loop (low way))) (keys (loop (arp 1/2 way)))
-        (lead (loop theme)) (upper (loop (high shadow))))
+        (lead (loop theme)) (upper (loop shadow)))
       (section 8 close 0.27 (over way)
         (held (leave 4 (loop (low way)))) (lead (leave 4 (loop theme)))))))
 ; Thall: a riff in cells. The guitars, the low end and the feet all read the
@@ -177,7 +177,7 @@
       (section 8 full 1 (over way)
         (rewrite stomp half-timed)
         (rewrite picking (without 3))
-        (drums (loop stomp)) (guitars (loop riff)) (bass (loop deep)) (sub (loop deep)) (lead (loop theme)) (upper (loop (high shadow))) (held (loop (low way))))
+        (drums (loop stomp)) (guitars (loop riff)) (bass (loop deep)) (sub (loop deep)) (lead (loop theme)) (upper (loop shadow)) (held (loop (low way))))
       (section 8 close 0.26 (over way)
         (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far theme))))))))
 ; Trap: the 808 strikes where the feet do, whatever becomes of them.
@@ -247,7 +247,7 @@
       (section 8 full 0.99 (over way)
         (rewrite feet (in-bar 2 fuller))
         (rewrite low-line (struck-like feet))
-        (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) (low808 (loop low-line)) (lead (loop theme)) (upper (loop (high shadow))) (held (loop (low way))))
+        (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) (low808 (loop low-line)) (lead (loop theme)) (upper (loop shadow)) (held (loop (low way))))
       (section 8 close 0.28 (over way)
         (held (leave 4 (loop (low way)))) (lead (leave 4 (loop theme)))))))
 ; Strings and keys: the tune is found, a bar at a time.
@@ -303,3 +303,69 @@
         (drums (loop beat)) (figures (loop figure)) (contra (loop low-line)) (sub (loop low-line)) (lead (loop theme)) (upper (loop (high theme))) (held (loop (low way))))
       (section 8 close 0.25 (over way)
         (figures (leave 4 (loop figure))) (lead (leave 4 (loop theme)))))))
+; Metal over a cut break: the riff is wherever the kick is, so that a cut of
+; the tape is a cut of the guitars and the bass.
+(op an-iron () here
+  '(page
+    (use "rewriting")
+    (phrase way ,(progress slow open))
+    (phrase motif ,(a-motif (pick (a-bar) (a-broad-bar)) (an-end)))
+    (phrase theme motif)
+    (phrase shadow motif)
+    (phrase groove
+      (grid (kick ,(pick "X-X-X-XXX-X-X---" "X-XXX-X-X-XXX---" "XXX-X-X-XX--X-X-" "X--X--X-X-XX--X-" "X-XX--X-XXX---X-"))
+            (snare "----X-------X---")
+            (,(pick 'hats 'ride) "x-x-x-x-x-x-x-x-")))
+    (phrase run (razor groove "abcd" "efgh" "ijkl" "mnop"))
+    (phrase cuts (seq run run run run))
+    (phrase axe (free (pulse (struck kick (their break)) (loop (low (low way))))))
+    (phrase axe-low (free (pulse (struck kick (their break)) (loop (roots (low (low (low way))))))))
+    (song ,(a-name)
+      (style iron)
+      (bpm ,(between 138 156))
+      ,(pick '(key e phrygian) '(key d minor) '(key c# phrygian) '(key e harmonic) '(key c minor))
+      (seed ,(between 1 9999))
+      (hall ,(pick 1.6 2.2) 1)
+      (press 4 0.35)
+      ,(a-world)
+      (players
+        (break tight-kit (level 8) ,(some-skins) (feet 2) (room -18))
+        (guitars ,(pick 'scooped 'djent 'baritone) (level 4) (pan -0.5) (room -22))
+        (twin ,(pick 'sludge 'eight-string) (level 4) (pan 0.5) (room -22))
+        (bass bassgtr (level 8))
+        (lead ,(pick 'lead-guitar 'picked-lead 'violin) (level 3) (room -10) (echo -18))
+        (upper ,(pick 'viola 'clean 'cello) (level 1) (pan 0.18) (room -8))
+        (held ,(pick 'dark-choir 'pipe-pad 'dark-pads) (level -3) (room -6)))
+      (section 8 open 0.33 (over way) (held (loop (low way))) (lead (loop (far theme))) (breath 1))
+      (section 8 full 0.86 (over way)
+        (rewrite cuts (in-bar 4 (stuttered 4)))
+        (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low))
+      (section 8 full 0.9 (over way)
+        (rewrite cuts (in-bar 2 ,(pick '(stuttered 3) '(traded 2 4) '(hiccuped 3))))
+        (rewrite theme ,(a-new-end))
+        (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low) (lead (loop theme)))
+      (section 8 quiet 0.43 (over way)
+        (rewrite theme (back-to motif) ,(a-journey))
+        (upper (loop theme)) (held (loop (low way))) (bass (loop (pulse "X-----X---------" (roots (low (low (low way))))))) (breath 1))
+      (section 8 full 0.94 (over way)
+        (rewrite groove half-timed emptier emptier)
+        (rewrite cuts (back-to (seq run run run run)) (in-bar 4 (stopped 4)))
+        (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low) (held (loop (low way))))
+      (section 8 still 0.3 (over way)
+        (rewrite theme bare)
+        (lead (loop (far theme))) (held (loop way)))
+      (section 4 rise 0.63 (over way)
+        (rewrite groove full-timed fuller)
+        (rewrite theme (back-to motif) ,(pick '(in-bar 2 mirrored) '(in-bar 3 mirrored)))
+        (break (build 4 (loop cuts))) (guitars (far axe)) (upper (loop theme)) (breath 1))
+      (section 8 full 0.97 (over way)
+        (rewrite cuts (in-bar 2 (rolled 4)) (in-bar 4 (flipped 2)))
+        (rewrite shadow (back-to theme))
+        (rewrite theme (back-to motif))
+        (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low) (lead (loop theme)) (held (loop (low way))))
+      (section 8 full 1 (over way)
+        (rewrite groove fuller)
+        (rewrite cuts (in-bar 1 (stuttered 4)) (in-bar 3 (hiccuped 3)))
+        (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low) (lead (loop theme)) (upper (loop shadow)) (held (loop (low way))))
+      (section 8 close 0.26 (over way)
+        (held (leave 4 (loop (low way)))) (upper (leave 4 (loop theme)))))))
