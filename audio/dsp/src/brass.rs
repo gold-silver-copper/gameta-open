@@ -44,7 +44,8 @@
 //! it: a hand (a horn player's is always there), a plunger, a straight, a
 //! cup or a harmon mute. Each turns waves back of its own; the player
 //! follows with tube and lips, and a listener goes nearer by half of what
-//! is lost. A rolled tongue, a growling throat and a voice sung into it
+//! is lost. Over its corner a bell beams: who stands before it hears more
+//! of the top, until it is turned away. A rolled tongue, a growling throat and a voice sung into it
 //! are the breath's pressure broken or swung before it meets the lips.
 //!
 //! Sources: McIntyre, Schumacher and Woodhouse 1983 (an instrument as a
@@ -193,6 +194,10 @@ pub struct Patch {
     /// for nothing (0 out, 1 stopped).
     pub hand_in: bool,
     pub hand: f32,
+    /// How many times stronger the top of it is before the bell than all
+    /// round: over its corner a bell beams. (A trumpet and a trombone point
+    /// at who listens, a horn away and a tuba up: what comes off the wall.)
+    pub beams: f32,
     /// What a listener gets of the wave the bell lets out.
     pub gain: f32,
 }
@@ -219,6 +224,7 @@ impl Patch {
         cylinder: 1.0,
         hand_in: false,
         hand: 0.0,
+        beams: 2.5,
         gain: 8.2e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
@@ -246,6 +252,7 @@ impl Patch {
         cylinder: 0.37,
         hand_in: false,
         hand: 0.0,
+        beams: 2.0,
         gain: 1.3e-3,
     };
     /// A horn in F (the French horn).
@@ -272,6 +279,7 @@ impl Patch {
         // Hz, as Dell and others 2010 measured them. On one of the places
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
+        beams: 1.7,
         gain: 2.27e-3,
     };
     /// A tuba in B flat.
@@ -295,6 +303,7 @@ impl Patch {
         cylinder: 0.14,
         hand_in: false,
         hand: 0.0,
+        beams: 1.7,
         gain: 4.4e-3,
     };
 
@@ -1601,6 +1610,9 @@ pub struct Brass {
     bell: Bell,
     /// The bell turned away: a low-pass, and its state.
     aside: f32,
+    /// The beam: what is under it, and the pole of that low-pass.
+    beam: f32,
+    beam_pole: f32,
     /// What has reached the players' bells, each as near as it is heard
     /// from (as a player's own), and the samples since any of them sounded.
     reached: Ring<f32>,
@@ -1679,6 +1691,8 @@ impl Brass {
             quiet: 0,
             bell,
             aside: 0.0,
+            beam: 0.0,
+            beam_pole: tube::pole(rate, patch.beams.max(1.0) * C / (1.2266 * TAU * patch.bell)),
             middle: 1.0,
             clock: 0,
             reach: (crate::hz(low - 0.5), crate::hz(top + 0.5)),
@@ -2141,6 +2155,11 @@ impl Brass {
         let heard = self.bell.of(self.reached.window(half), 1);
         // Turned away, a bell keeps its top to itself: what is shorter than
         // it is wide goes where it points.
+        // In its beam: more of what is over the corner where its end begins to
+        // let waves go, none of that more from behind.
+        self.beam += (heard - self.beam) * self.beam_pole;
+        let more = (self.patch.beams - 1.0).max(0.0) * (1.0 - horn.turns.away);
+        let heard = heard + more * (heard - self.beam);
         if horn.turns.away <= 0.0 {
             self.aside = heard;
             return heard;
@@ -2156,6 +2175,8 @@ crate::restore_fields!(Brass {
     players,
     bell,
     aside,
+    beam,
+    beam_pole,
     reached,
     quiet,
     middle,
