@@ -797,3 +797,43 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+fn bq_nine(genres: &[&str]) {
+    let mut out = Vec::new();
+    for genre in genres {
+        let mut sums = [[0usize; 4]; 6];
+        let mut red = Vec::new(); let mut lows = 0;
+        let mut before: Option<[Tune; 2]> = None;
+        for n in 0..100 {
+            let h = Heard::of(genre, n);
+            let old = tune_of(&h).map(|x| x.1).unwrap_or_default();
+            let low = h.begun_by_the_bass(); lows += usize::from(low.is_some());
+            let new = low.unwrap_or_else(|| old.clone());
+            let full: Vec<&Scene> = h.scenes.iter().filter(|s| s.role == "full").collect();
+            let was = |t: &Tune| full.iter().filter(|s| h.sung(s).iter().any(|(_, l)| moved_likeness(&h, t, l) >= 0.5)).count();
+            let now = |t: &Tune| big_scenes_with(&h, t)[1];
+            let lax = |t: &Tune| full.iter().filter(|s| h.sung(s).iter().any(|(_, l)| moved_likeness(&h, t, l) >= 0.5) || h.anyone(s).iter().any(|l| (0..12).any(|up| told(&t.iter().map(|n| (n.0, n.1 + up)).collect::<Tune>(), l) >= 0.8 && t.len() >= 5))).count();
+            let own = [was(&old), now(&new), lax(&new)];
+            let mut all = own.to_vec();
+            if let Some([o, w]) = &before { all.extend([was(o), now(w), lax(w)]); }
+            for (k, says) in all.iter().enumerate() {
+                let s = &mut sums[k]; s[0] += usize::from(*says >= 1 && 4 * says >= full.len()); s[1] += says; s[2] += full.len(); s[3] += 1;
+            }
+            let ok = |says: usize| says >= 1 && 4 * says >= full.len();
+            if !ok(own[0]) || !ok(own[1]) || !ok(own[2]) { red.push(format!("{n}:{}>{}>{}/{}{}", own[0], own[1], own[2], full.len(), if h.rewrites() { "" } else { "w" })); }
+            if *genre == "baroque" && n == 45 {
+                out.push(format!("NINE 45 | tune {new:?}"));
+                for s in &full { for (w, l) in h.sung(s).into_iter().chain([("bass".to_owned(), h.line(s, "bass", 4.0))]) { out.push(format!("NINE 45 | {} {w} {} notes any {:.2} told {:.2} {:?}", s.bars, l.len(), in_any_key(&new, &l), (0..12).map(|up| told(&new.iter().map(|n| (n.0, n.1 + up)).collect::<Tune>(), &l)).fold(0.0, f64::max), &l[..l.len().min(9)])); } }
+            }
+            before = Some([old, new]);
+        }
+        out.push(format!("NINE {genre} | own was {:?} now {:?} lax {:?} | other's was {:?} now {:?} lax {:?} | bass began {lows} | {}", sums[0], sums[1], sums[2], sums[3], sums[4], sums[5], red.join(" ")));
+    }
+    panic!("NINE\n{}", out.join("\n"));
+}
+#[test]
+fn bq_nine_a() { bq_nine(&super::GENRES[..3]); }
+#[test]
+fn bq_nine_b() { bq_nine(&super::GENRES[3..6]); }
+#[test]
+fn bq_nine_c() { bq_nine(&super::GENRES[6..]); }
