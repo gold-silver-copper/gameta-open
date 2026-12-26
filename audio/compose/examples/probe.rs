@@ -1014,6 +1014,7 @@ fn main() {
     match pos.as_slice() {
         ["list"] => cmd_list(),
         ["struck"] => cmd_struck(),
+        ["reviews", names @ ..] => names.iter().for_each(|n| cmd_review(n, false, None)),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
             let n: u64 = n.parse().expect("song number");
