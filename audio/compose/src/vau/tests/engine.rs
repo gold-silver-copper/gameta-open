@@ -407,3 +407,20 @@ fn a_song_may_begin_before_its_tapes_are_done_and_never_lacks_one() {
         "begun at once on a slow recorder, nothing was missed"
     );
 }
+
+#[test]
+fn early_cost() {
+    for genre in ["breakcore", "living", "witch house", "trap"] {
+        for n in 95_000..95_024u64 {
+            let s = super::super::piece(genre, n).unwrap().score;
+            let kind = super::super::style(genre, n).unwrap_or_default();
+            let takes = Tapes::default().prepare(&s).unwrap();
+            let r = f64::from(RATE);
+            let t: Vec<(f64, f64)> = takes.missing().iter().map(|x| (x.0 as f64 / r, x.1 as f64 / r)).collect();
+            if t.is_empty() { println!("EARLY {genre} {n} {kind}: no tape"); continue; }
+            let total: f64 = t.iter().map(|x| x.0).sum();
+            println!("EARLY {genre} {n} {kind}: tape {total:.0} s {} | {}", t.iter().map(|x| format!("{:.0}@{:.0}", x.0, x.1)).collect::<Vec<_>>().join(" "), [8.0, 15.0, 30.0].map(|x| format!("x{x}: {:.1}->{:.1}", total / x, takes.wait(1.0 / x / r))).join(", "));
+        }
+    }
+    panic!("(printed)");
+}
