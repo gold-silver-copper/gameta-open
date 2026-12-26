@@ -157,10 +157,10 @@
   (let first (pick 0 1 2 3 4))
   (let bar-secs (/ 240 bpm))
   (let parts (scene-grown (scene-parts (raggacore-form) bar-secs 0) bar-secs))
-  ; (A deejay toasts an octave lower, and not in every key; else a trumpet or a
-  ; horn has the tune.)
+  ; (A deejay or a horn has the tune an octave lower than a trumpet, and a
+  ; deejay not in every key.)
   (let who (pick 'deejay 'deejay 'trumpet 'horn))
-  (let said-low (is who 'deejay))
+  (let said-low (- 1 (is who 'trumpet)))
   (let plays-it (raggacore-lines (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme))))))
   ; The three scenes of a song: the riddim whole, the walk to it, and the dub.
   (let riddim-is '(riddim ,@(plays-it 'switch 'leaves)))
@@ -194,7 +194,7 @@
     (phrase dub-out (section 8 still 0.33 (over way) ,@dub-is))
     (song ,(a-name)
       (style ,dialect) (bpm ,bpm)
-      (key ,(if said-low (pick 'f# 'e 'g 'f) (pick 'f# 'e 'g 'a 'b 'f)) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian))
+      (key ,(if (is who 'deejay) (pick 'f# 'g 'f) (pick 'f# 'e 'g 'a 'b 'f)) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian))
       (swing ,(between 52 58)) (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56)) (meter 1)
       ,(a-world) ,(a-band bpm who)
