@@ -6,7 +6,7 @@
 (use "breaking")
 (use "rewriting")
 (op a-tempo () here (between 57 72))
-(op a-key () here '(key ,(pick 'c 'b 'd 'c# 'bb 'a) ,(pick 'phrygian 'minor 'phrygian 'minor 'harmonic)))
+(op a-key () here '(key ,(pick 'd 'c# 'eb 'e) ,(pick 'phrygian 'minor 'phrygian 'minor 'harmonic)))
 (op a-room () here '(s (hall ,(pick 3.4 4.5 5.5) 1.6) (press ,(pick 2 3) ,(pick 0.3 0.42))))
 ; ---- The riff ----
 ; A bar left to ring, always struck on three again; the song's own step up the
@@ -25,9 +25,10 @@
         (bar ,(called (nth way 3)) ,@one) (bar ,(called (nth way 4)) ,@(doom-end e))))
 ; ---- The tune ----
 ; It crawls: a long note and a turn from it, higher, the first again, and down.
+; (Its first bar is of the chord of home, and the song sets out from there.)
 (op doom-tune () here
-  (let one (moved (pick 0 1 2 -1 3) '(tune ,@(pick '(c (5 5/2) (6 1/2) (5 1/2) (3 1/2)) '(c (3 2) (4 1/2) (3 1/2) (1 1)) '(c (1 2) (2 1/2) (3 1/2) (1 1)) '(c (3 1) (5 2) (4 1/2) (3 1/2))
-    '(c (1 1) (3 2) (2 1/2) (1 1/2)) '(c (5 2) (4 1/2) (3 1/2) (1 1)) '(c (1 5/2) (2 1/2) (3 1/2) (2 1/2)) '(c (3 3/2) (4 1/2) (5 3/2) (4 1/2))))))
+  (let one '(tune ,@(pick '(c (5 5/2) (6 1/2) (5 1/2) (3 1/2)) '(c (3 2) (4 1/2) (3 1/2) (1 1)) '(c (1 2) (2 1/2) (3 1/2) (1 1)) '(c (3 1) (5 2) (4 1/2) (3 1/2))
+    '(c (1 1) (3 2) (2 1/2) (1 1/2)) '(c (5 2) (4 1/2) (3 1/2) (1 1)) '(c (1 5/2) (2 1/2) (3 1/2) (2 1/2)) '(c (3 3/2) (4 1/2) (5 3/2) (4 1/2)))))
   '(seq ,one ,(moved (pick 1 2 1 3 2) one) ,one
         (tune ,@(pick '(c (3 1) (2 1/2) (1 5/2)) '(c (3 1/2) (2 1/2) (1 3)) '(c (3 3/2) (2 1/2) (1 2)) '(c (4 1/2) (3 1/2) (2 1/2) (1 5/2))))))
 (op new-end () here (pick '(in-bar 4 (moved 1)) '(then (in-bar 4 (moved 2)) (in-bar 3 (moved 1))) '(in-bar 4 (moved -1))))
@@ -46,10 +47,10 @@
           '(s (rewrite weight (left-by at) (hotter 0.05))))
       weight))
 (op comes-back (over-it) here
-  '(s (rewrite theme (back-to motif)) (rewrite way (back-to first-way)) (rewrite riff (back-to first-riff)) (rewrite weight ,@(if over-it '(e (left-by twin)) '(e)) (left-by at) the-finale) weight))
+  '(s (rewrite theme (back-to motif)) (rewrite way (back-to first-way)) (rewrite riff (back-to first-riff)) (rewrite weight ,@(if over-it '(e (left-by twin)) '(e)) (left-by at) the-finale (joined-by (held (loop (low way))))) weight))
 (op doom-opens () here
   (pick '(s (section 4 open ,(about 0.36) (over way) (guitars (loud -4 (loop wall)))))
-        '(s (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (free theme)))))
+        '(s (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (low (free theme))))))
         '(s (section 4 open ,(about 0.4) (over way) (guitars (loud -4 (loop wall))) (held (far (loop (low way))))))
         '(s (section 4 open ,(about 0.45) (over way) (guitars (far (loop wall))) (drums (far (loop stomp)))))))
 (op doom-ways (said over-it) here
@@ -63,8 +64,8 @@
     ; Twice buried without a breath, and a long calm.
     '(s ,@(doom-opens) weight ,@(moves-whole (nth said 4) (nth said 3)) (rewrite rule (and-then (rings-on 1 2))) (rewrite weight (hotter 0.05)) weight (rewrite still longer) still ,@(sinks over-it) ,@(comes-back over-it))))
 (op doom-close (way) here
-  '(section 8 close ,(about 0.24) (over way) ,@(pick '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))) '(l (guitars (leave 4 (loop wall))) (lead (leave 4 (loop (far (free theme)))))) '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (free theme)))))))
-     ,@(thall-last 8 way)))
+  '(section 4 close ,(about 0.24) (over way) ,@(pick '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))) '(l (guitars (leave 4 (loop wall))) (lead (leave 4 (loop (far (low (free theme))))))) '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (low (free theme))))))))
+     ,@(thall-last 4 way)))
 (op whole-song () here
   (let motif-is (doom-tune))
   (let turn (between 1 6))
@@ -89,9 +90,9 @@
     ,@(if over-it '(p (phrase above first-riff) (phrase wall-two (low (low above)))) '(p))
     (phrase hands (grid (snare ,(pick "--------X-------" "--------X-------|--------X-----o-" "--------X-------|--------X---o---")) (,(pick 'crash 'china 'ride) ,(pick "X-------X-------" "X---X---X---X---" "X---------------"))))
     (phrase stomp (par (loop (stomped riff)) (loop hands)))
-    (phrase weight (section 8 full ,(about 0.85) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) ,@(maybe (held (loop (low way)))) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
+    (phrase weight (section 8 full ,(about 0.85) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) ,@(maybe (held (loop (low way)))) (lead (loop (low (free theme)))) (at 5 (rewrite riff rule))))
     ,@(if (said-in goes 'alone) '(p (phrase alone (section 4 quiet ,(about 0.42) (over way) (guitars (loud -4 (loop wall))) ,@(maybe (held (far (loop (low way)))))))) '(p))
-    (phrase still (section 4 still ,(about 0.28) (over way) (held (loop ,(pick 'way '(low way)))) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way))))))) ,@(thall-edge held)))
+    (phrase still (section 4 still ,(about 0.28) (over way) (held (loop (low way))) (lead (loop (far (low (free theme))))) ,@(maybe (sub (loop (roots (low (low (low way))))))) ,@(thall-edge held)))
     (song ,(a-name)
       (style ,style)
       (bpm ,(a-tempo))
@@ -106,7 +107,7 @@
         (twin ,(hire 'baritone 'scooped 'sludge) (level ,(between 2 4)) (pan 0.4) (room -18))
         (bass bassgtr (level ,(between 10 12)))
         (sub 808-bass (level ,(between 5 7)))
-        (lead ,(hire 'cello 'trombone 'horn 'lead-guitar 'viola) (level ,(between 4 6)) (room ,(between -10 -4)) (echo ,(between -24 -14)))
+        (lead ,(hire 'cello 'trombone 'horn 'lead-guitar) (level ,(between 4 6)) (room ,(between -10 -4)) (echo ,(between -24 -14)))
         (held ,(hire 'pipes 'pipe-pad 'tonewheels 'dark-choir 'dark-pads) (level ,(between -11 -7)) (room -4)))
       ,@goes
       ,(doom-close way))))
