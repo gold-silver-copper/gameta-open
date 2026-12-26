@@ -945,7 +945,7 @@ fn cmd_compare(ref_path: &str, ours_path: &str) {
 
 /// Scratch: the kick's 50-100 Hz over the bass's at each stroke, both alone,
 /// for each way the bass is set; and the band's balance.
-fn cmd_kick() {
+fn cmd_kick(which: &str) {
     use compose::pattern::score::Part;
     use vau::music::What;
     let low = |x: &[f32]| -> f64 {
@@ -958,7 +958,7 @@ fn cmd_kick() {
     for (genre, style, n) in [
         ("thall", "doom", 1), ("thall", "doom", 2), ("thall", "deathcore", 1), ("thall", "void", 1), ("thall", "melodeath", 1),
         ("black metal", "raw", 1), ("black metal", "atmospheric", 1), ("breakcore", "metal", 1), ("breakcore", "metal", 2),
-    ] {
+    ].into_iter().skip(which.parse::<usize>().unwrap_or(0)).take(3) {
         let Ok(page) = vau::page_as(genre, style, n) else { println!("no page {genre} {style}"); continue };
         let song = vau::song("song", &page, vau::shelf).expect("song");
         let whole = vau::play::score(&song).expect("score").0;
@@ -969,7 +969,8 @@ fn cmd_kick() {
             (What::Hit { drum: synth::instruments::node::Drum::Kick, .. }, Some(p)) => Some((e.at.to_f64(), p.clone())),
             _ => None,
         }).collect();
-        let Some(kit) = kicks.first().map(|k| k.1.clone()) else { println!("{genre} {style} {n}: no kick"); continue };
+        let taped = song.music.events.iter().find(|e| matches!(e.what, What::Read(_))).and_then(|e| e.part.clone());
+        let Some(kit) = kicks.first().map(|k| k.1.clone()).or(taped) else { println!("{genre} {style} {n}: no kick"); continue };
         let alone = |who: &str| {
             let mut a = song.clone();
             a.music.events.retain(|e| e.part.is_none() || e.part.as_deref() == Some(who));
@@ -977,7 +978,19 @@ fn cmd_kick() {
             vau::play::score(&a).expect("score").0
         };
         let drums = compose::pattern::measure::render(&alone(&kit), 1.0).expect("render");
-        for (tag, slip, eases) in [("s50e0", 0.5, 0.0), ("s25e0", 0.25, 0.0), ("s0e0", 0.0, 0.0), ("s50e3", 0.5, 3.0), ("s25e4", 0.25, 4.0)] {
+        // (Off a tape: the sixteenths whose lows are the loudest tenth.)
+        let kicks = if kicks.is_empty() {
+            let step = 1.0 / 16.0;
+            let mut all: Vec<(f64, f64)> = (1..(whole.chart.end.to_f64() / step) as usize).filter_map(|k| {
+                let at = k as f64 * step;
+                let i = 2 * frame(at, bpm, RATE_F);
+                drums.get(i.saturating_sub(2 * 3840)..i + 2 * 3840).map(|w| (low(w), at))
+            }).collect();
+            all.sort_by(|a, b| b.0.total_cmp(&a.0));
+            all.truncate(all.len() / 10);
+            all.into_iter().map(|a| (a.1, kit.clone())).collect()
+        } else { kicks };
+        for (tag, slip, eases) in [("e3", 0.0, 3.0), ("e5", 0.0, 5.0)] {
             let set = |score: &mut compose::pattern::score::Score| {
                 for (_, part) in score.parts_mut() {
                     if let Part::Guitars(g) = part && g.guitar.patch.ring == bass_ring(&bass) { let patch = &mut g.guitar.patch; patch.slip = slip; patch.eases = eases; }
@@ -1208,7 +1221,7 @@ fn main() {
         ["list"] => cmd_list(),
         ["guitars"] => cmd_guitars(),
         ["parts"] => cmd_parts(),
-        ["kick"] => cmd_kick(),
+        ["kick", which] => cmd_kick(which),
         ["joined"] => cmd_joined(),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
