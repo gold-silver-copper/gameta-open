@@ -358,6 +358,49 @@ fn a_rule_that_undoes_itself_is_caught() {
     assert!(swings("a", &["b", "c", "b", "a"]).is_some());
 }
 
+/// The phrases of a page that come to nothing: that the song does not say, nor
+/// anything it says. (To rewrite one is not to say it.)
+fn never_said(trees: &[Node]) -> Vec<String> {
+    fn words(n: &Node, out: &mut Vec<String>) {
+        out.extend(n.word().map(str::to_owned));
+        let named = if n.head() == Some("rewrite") { 2 } else { 0 };
+        for x in n.list().unwrap_or_default().iter().skip(named) {
+            words(x, out);
+        }
+    }
+    let named = |t: &Node| Some((t.list()?.get(1)?.word()?.to_owned(), t.clone()));
+    let phrases: std::collections::BTreeMap<String, Node> = (trees.iter())
+        .filter(|t| t.head() == Some("phrase"))
+        .filter_map(named)
+        .collect();
+    let mut left = Vec::new();
+    for t in trees.iter().filter(|t| t.head() == Some("song")) {
+        words(t, &mut left);
+    }
+    let mut said = std::collections::BTreeSet::new();
+    while let Some(w) = left.pop() {
+        if let Some(p) = phrases.get(&w)
+            && said.insert(w)
+        {
+            words(&p.list().unwrap()[2], &mut left);
+        }
+    }
+    (phrases.keys().filter(|p| !said.contains(*p)))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_phrase_only_rewritten_is_never_said() {
+    let of = |song: &str| {
+        let text =
+            format!("(phrase a (tune (1 1))) (phrase b (seq a a)) (phrase c b) (song t {song})");
+        never_said(&read("t", &text).unwrap())
+    };
+    assert_eq!(of("(rewrite c fuller) (lead b)"), ["c"]);
+    assert_eq!(of("(rewrite a fuller) (lead c)"), Vec::<String>::new());
+}
+
 /// A page without the expression that opens at a line and column.
 fn without(n: &Node, at: (u32, u32)) -> Node {
     use super::super::read::Form;
@@ -397,6 +440,7 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         let p = living(n);
         assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
         let trees = read("page", &p.page).unwrap();
+        assert_eq!(never_said(&trees), Vec::<String>::new(), "{n}");
         let phrase = |name: &str| {
             let is =
                 |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);

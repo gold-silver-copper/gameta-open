@@ -138,7 +138,7 @@
       (rewrite drop (hotter 0.03) (given-to upper lead) (joined-by (at 5 (rewrite habit moved-on))) (joined-by (at 5 (rewrite cuts habit))))
       drop
       (rewrite habit moved-on)
-      (rewrite drop the-finale (joined-by (upper (loop shadow))) (joined-by ,low-bed))
+      (rewrite drop the-finale (joined-by (upper (loop shadow))) (joined-by ,low-bed) (joined-by (keys (loop figure))))
       drop
       ,(an-end-of (break (loop cuts)) (sub (loop low-line))))))
 ; How it is left: the tune and its chords going away, one of them alone, or
