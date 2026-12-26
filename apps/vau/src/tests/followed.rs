@@ -280,19 +280,30 @@ fn light_glides_with_its_letters() {
             let area = pixels(Rect::new(0, 0, 106, 36));
             let mut below = gpu::Paint::new(area, 1.0);
             view.under(&pixels, &mut below);
-            // (The first marks are the players' lines, in their order.)
-            let places = view.places().iter().flatten();
-            for ((y, from, _), mark) in places.zip(&below.marks) {
-                let off = view.nudge(*from, *y)[1] as f32 / 88.0;
+            // (The first marks are the players' lines, those that are in sight:
+            // from which column and at which row each is painted.)
+            let places: Vec<_> = view.places().iter().flatten().copied().collect();
+            let painted: Vec<[f32; 2]> = (below.marks.iter().take(places.len()))
+                .map(|mark| {
+                    let least = |k: usize| {
+                        let at = mark.corners().map(|c| c[k]);
+                        at.fold(f32::INFINITY, f32::min)
+                    };
+                    [least(0) / cell.0, least(1) / cell.1]
+                })
+                .collect();
+            for (y, from, _) in places {
+                let off = view.nudge(from, y)[1] as f32 / 88.0;
                 if off.abs() < 0.7 {
                     continue;
                 }
-                let top = mark.corners().into_iter().map(|c| c[1]);
-                let top = top.fold(f32::INFINITY, f32::min) / cell.1;
-                let letters = f32::from(*y) + off;
+                let letters = [f32::from(from), f32::from(y) + off];
+                let near = |p: &[f32; 2]| {
+                    (p[0] - letters[0]).abs() < 0.5 && (p[1] - letters[1]).abs() < 0.35
+                };
                 assert!(
-                    (top - letters).abs() < 0.35,
-                    "{genre} {style} {n}, bar {:.2}: light at row {top:.2}, letters at {letters:.2}",
+                    painted.iter().any(near),
+                    "{genre} {style} {n}, bar {:.2}: letters at {letters:?}, light at {painted:?}",
                     view.bar
                 );
                 asked += 1;

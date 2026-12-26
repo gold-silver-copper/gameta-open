@@ -2769,7 +2769,6 @@ impl View {
             return (cells, wave);
         }
         let text = usize::from(crate::draw::margin_at(page, r) + GUTTER - area.x);
-        let pinned_h = self.pinned_h.min(r.height);
         // Whose line each is: whoever is lit brightest on it.
         let whose = |l: u32| {
             let glow = self.glow.get(l as usize)?;
