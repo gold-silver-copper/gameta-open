@@ -13,7 +13,7 @@ use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, styled};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The styles that write themselves.
-const WRITING: &[&str] = &["atmospheric"];
+const WRITING: &[&str] = &["atmospheric", "depressive", "raw"];
 const FORTY: std::ops::Range<u64> = 93_300..93_340;
 
 /// A song, and what is asked of it more than once.

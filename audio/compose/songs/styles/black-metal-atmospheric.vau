@@ -105,16 +105,17 @@
 ; ---- Its chords ----
 ; One to every two bars, with the notes both of them stand on; another than
 ; the one beside it and than there was, if there is one. `turn` is where it
-; begins to look: from 0, the last of them is home.
-(op carried ('what turn m) here
+; begins to look: from 0, the last of them is home; `sour` the degree whose fifth
+; is not a fifth, which is left alone while there is another.
+(op carried ('what turn sour m) here
   (let sung (source what here))
   (let was (source m here))
   (let two-bars (vau (k) there '(tune (,(called (nth (nth sung k) 1)) 4) (,(called (nth (nth sung (+ k 1)) 1)) 4))))
   (let had (vau (k) there (eval (called (nth was k)) here)))
-  (let c4 (chord-for (two-bars 7) (* 4 turn) (if (= turn 0) '(but 0) '(but ,(had 4)))))
-  (let c1 (chord-for (two-bars 1) turn '(but ,c4 ,(had 1))))
-  (let c2 (chord-for (two-bars 3) (* 2 turn) '(but ,c1 ,(had 2))))
-  '(chords (,c1 2) (,c2 2) (,(chord-for (two-bars 5) (* 3 turn) '(but ,c2 ,c4 ,(had 3))) 2) (,c4 2)))
+  (let c4 (chord-for (two-bars 7) (* 4 turn) (if (= turn 0) '(but ,sour) '(but ,sour ,(had 4)))))
+  (let c1 (chord-for (two-bars 1) turn '(but ,sour ,c4 ,(had 1))))
+  (let c2 (chord-for (two-bars 3) (* 2 turn) '(but ,sour ,c1 ,(had 2) ,c4)))
+  '(chords (,c1 2) (,c2 2) (,(chord-for (two-bars 5) (* 3 turn) '(but ,sour ,c2 ,c4 ,(had 3) ,c1)) 2) (,c4 2)))
 ; A triad that holds them, and is none of `nots`; if there is none, the last of
 ; those does not count.
 (op chord-for (two from nots) here (chord-try two from 1 nots))
@@ -126,6 +127,10 @@
 (op among (d nots k) here
   (if (< (count nots) k) 0 (if (= d (eval (nth nots k) here)) 1 (among d nots (+ k 1)))))
 (op chord-at (c k) here (eval (called (nth c (floor (/ (+ k 1) 2)))) here))
+; Which that is, by the mode.
+(op sour-in (key-line) here
+  (let mode-of (nth key-line 2))
+  (if (is mode-of 'dorian) 6 (if (is mode-of 'phrygian) 5 2)))
 ; ---- The other two guitars, written from the first ----
 ; The chord's next note under it.
 (op beneath ('chords-of m) here
@@ -179,12 +184,14 @@
 (op way-out ('who) here (pick '(l (out 2 ,who)) '(l) '(l (breath 1)) '(l (out 1 ,who)) '(l) '(l (out 4 ,who))))
 (op whole-song () here
   (let meter (a-meter))
+  (let key-line (a-key))
+  (let sour (sour-in key-line))
   (let the-tune (a-long-tune meter))
   (let turn (between 1 6))
   (let far-off (a-far-shore))
   (let first-voice (pick 'beneath 'countering 'beneath))
   (let last-voice (if (is first-voice 'beneath) 'countering 'beneath))
-  (let refit '(rewrite way (carried theme ,turn)))
+  (let refit '(rewrite way (carried theme ,turn ,sour)))
   (let below-it '(rewrite line (back-to theme) (,first-voice way)))
   (let across-it '(rewrite line (back-to theme) crossing))
   (let above-it '(rewrite line (back-to theme) (,last-voice way)))
@@ -197,7 +204,7 @@
   (let bowed '(bow (loop (free theme))))
   (let gathering '(section ,(pick 8 8 4) rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(way-out drums)))
   (let lone '(section 8 still ,(warmth 0.3) (over way) (guitars (loop sung))))
-  (let at-first (eval '(carried ,the-tune ,turn (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
+  (let at-first (eval '(carried ,the-tune ,turn ,sour (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
   (let singer (pick 'upper 'bow 'upper))
   (let the-other (if (is singer 'bow) 'upper 'bow))
   (let quiet-lines '(l (held (loop (low way))) ,@(pick '(l) '(l (guitars (loop (arp 1/2 (low way))))) '(l)) (,singer (loop (far (free theme))))))
@@ -211,7 +218,7 @@
     (phrase wrist (join "X-x-" ,(pick "x-x-" "X-x-" "x-xx" "X-xx") ,(pick "X-x-" "x-x-" "X-xx" "x-xx") ,(pick "x-x-" "x-xx" "X-x-" "X-xx")))
     (phrase sung (pulse wrist (free theme)))
     (phrase shade (pulse wrist (free line)))
-    (phrase tremolo (pulse wrist (fifths (low (low way)))))
+    (phrase tremolo (pulse wrist (free (fifths (low (low way))))))
     (phrase low-end (pulse (heavy wrist) (low (low (low (free (led way)))))))
     (phrase beat (grid (kick (heavy wrist)) (snare (swaying wrist)) (,(pick 'ride 'crash 'ride) ,(pick "X---x---" "x-x-x-x-" "X-------"))))
     (phrase spill (grid (snare ,(pick "----x-------xxxx" "x---x---x-x-x-x-" "--------x-x-xxxx" "----x--x--x-xxxx")) (tom2 ,(pick "------x-x-------" "--x---x---------" "------x---x-----")) (tom3 ,(pick "----------x---xx" "---------x-x----" "--------x---x---"))))
@@ -227,7 +234,7 @@
     (song ,(a-name)
       (style ,style)
       (bpm ,(a-tempo))
-      ,(a-key)
+      ,key-line
       (seed ,(between 1 9999))
       ,@(a-room)
       (tether ,(/ (between 48 100) 100) ,(/ (between 12 28) 100))
@@ -244,7 +251,7 @@
         ; Out to sea, still water, another shore, and back.
         '(l
           drifting
-          (rewrite wrist quickened)
+          (rewrite wrist quickened) ,blasting
           wave
           (rewrite theme worn) (rewrite wrist slackened)
           air
@@ -265,7 +272,7 @@
           (rewrite theme worn)
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit
-          ,@(if one-more '(l ,swaying-on drifting (rewrite theme (raised 2)) ,refit ,blasting) '(l))
+          ,@(if one-more '(l ,swaying-on drifting (rewrite theme (moved-by 1)) ,refit ,blasting) '(l))
           ,gathering)
         ; A long climb, one wave, a long way down, another.
         '(l
@@ -282,7 +289,7 @@
           (rewrite theme worn)
           air))
       ; Home, with everybody.
-      (rewrite theme (back-to motif)) (rewrite way (carried theme 0)) ,above-it
+      (rewrite theme (back-to motif)) (rewrite way (carried theme 0 ,sour)) ,above-it
       (rewrite wrist quickened)
       (rewrite wave the-finale (left-by at) (joined-by (at 9 ,below-it)) (joined-by ,bowed) (joined-by (upper (loop (high (free line))))) (joined-by (held (loop (low way)))))
       wave
