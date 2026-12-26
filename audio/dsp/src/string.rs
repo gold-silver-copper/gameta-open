@@ -244,8 +244,9 @@ impl KsString {
     pub fn palm_on(&mut self, hz: Option<f32>) {
         let was = self.palm;
         self.lay(hz);
+        // (Laid on a string that rings: it takes over from where that is.)
         if was >= 1.0 {
-            self.palm_y = 0.0;
+            self.palm_y = self.prev;
         }
         self.tune(self.freq, self.t60);
     }

@@ -126,6 +126,11 @@ fn what_is_not_there_is_refused_where_it_stands() {
             "there are bright, bow-force, bow-place, vibrato, string",
         ),
         (
+            "clean (drive 6)",
+            play(tune),
+            "there are bright, ring, palm, pick-place, pick-hardness, slide, vibrato, feedback",
+        ),
+        (
             "cello",
             play("(shaped bow-force (shape 1 9) (tune (1 4)))"),
             "goes from 0.4 to 2.2, not 9",

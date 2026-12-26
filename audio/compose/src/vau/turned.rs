@@ -37,7 +37,12 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Kit(k) => kit_knobs(k),
             Sound::Reel(..) => of::<node::Kit>(),
             Sound::Wub(_) | Sound::Formant(..) => of::<node::Wobble>(),
-            Sound::Guitar(_) => of::<node::Guitar>(),
+            // (With no amp after it there is nothing to drive it into.)
+            Sound::Guitar(g) => {
+                let mut all = of::<node::Guitar>();
+                all.retain(|k| k.word != "drive" || g.patch.voicing.is_some());
+                all
+            }
             Sound::Cloud(_) => of::<node::Pad>(),
             Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright => {
                 of::<node::CellistPart>()
