@@ -141,7 +141,10 @@ const FORCE: f32 = 1.2;
 /// How much softer the felt's outer layer is, which a soft stroke hardly gets
 /// through (a power of the loudness; the small hard hammers of the top have
 /// none).
-const LAYER: f32 = 0.9;
+const LAYER: f32 = 1.4;
+/// How much stiffer the felt is than the table's, struck hard (fitted to how
+/// bright the measured Steinway is then).
+const VOICE: f32 = 2.2;
 const KEEPS: f32 = 0.12;
 /// Where along the string the hammer lands, and how many times nearer the
 /// end or the middle it can be set to.
@@ -763,8 +766,9 @@ impl Piano {
             // (How long it lies on the strings goes with the felt's
             // stiffness to about a third: a third as long is as hard again.)
             stiff: along(&FELTS, note) as f32
+                * VOICE
                 * hard.powi(3)
-                * vel.powf(LAYER * (1.0 - ((note - 66.0) / 18.0).clamp(0.0, 1.0))),
+                * vel.powf(LAYER * (1.0 - ((note - 72.0) / 14.0).clamp(0.0, 1.0))),
             power: along(&POWERS, note) as f32,
             gives: along(&GIVES, note) as f32,
             steps: ((8.0 + 6.0 * hard) * 48_000.0 / rate)
