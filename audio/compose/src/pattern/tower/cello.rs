@@ -302,6 +302,10 @@ impl Player for CelloPlayer {
             }
         }
 
+        if asks.len() != 128 {
+            let again = asks.windows(2).filter(|w| w[1].slur && w[1].pitch == w[0].pitch).count();
+            println!("AGAIN {} {} of {}", self.name.replace(' ', "-"), again, asks.len());
+        }
         let part = CellistPart::new(self.preset, asks)
             .seed(self.seed)
             .rehearse(self.rehearse);
