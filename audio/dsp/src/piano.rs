@@ -89,8 +89,10 @@ const COMB: usize = 1024;
 /// The strings the pedal frees to answer the bridge: one a pitch from C2.
 const SYMPATHY: usize = 24;
 const SYMPATHY_LOW: f32 = 36.0;
+/// How firmly they are tied to it, against a struck note's.
+const LOOSE: f32 = 0.5;
 /// How loud they are heard: each stands for some ten of a grand's strings.
-const SYMPATHY_OUT: f32 = 2.0;
+const SYMPATHY_OUT: f32 = 3.0;
 /// How much of the bridge is one for all strings (0: each note has its own).
 const SHARED: f32 = 0.3;
 /// The hammers (Chabassier, Chaigne and Joly 2013, table III: D#1, C2, F3,
@@ -207,8 +209,8 @@ const KNOCKS: [(f32, f32); 5] = [
     (36.0, 1.6),
     (60.0, 1.3),
     (72.0, 1.0),
-    (84.0, 0.56),
-    (96.0, 0.35),
+    (84.0, 0.6),
+    (96.0, 0.8),
 ];
 /// How much of what a low string's stretching gives the bridge is heard: the
 /// sums and differences of its partials (Bank and Chabassier's phantoms).
@@ -216,8 +218,8 @@ const PHANTOM: f32 = 0.02;
 /// Seconds a string rings undamped, in the end and at first, while its
 /// strings move together (a Steinway B, measured, by the note).
 const RINGS: [(f32, f32); 8] = [
-    (21.0, 32.0),
-    (36.0, 25.0),
+    (21.0, 45.0),
+    (36.0, 32.0),
     (48.0, 20.0),
     (60.0, 17.0),
     (72.0, 14.0),
@@ -600,7 +602,7 @@ impl Piano {
             let mut s = KsString::new(rate, *f * 0.9, *f, rings, bright(note), seed ^ 0x51ab_0000);
             s.stiffen(stiffness(note));
             s.damp(DAMPED.0);
-            *gives = bridge(note, *f, 1);
+            *gives = LOOSE * bridge(note, *f, 1);
             *loud = voiced(note);
             sympathy.push(s);
         }
@@ -977,9 +979,12 @@ impl Piano {
                 struck |= 1 << at.round() as u32;
             }
             let mut sum = 0.0;
-            for (s, came) in key.strings.iter_mut().zip(&mut key.came).take(key.count) {
+            // (A one-string note's sideways swing is tied to the bridge as
+            // loosely as it is heard: it rings on when the other is gone.)
+            let strings = key.strings.iter_mut().zip(&mut key.came).zip(key.hear);
+            for ((s, came), hear) in strings.take(key.count) {
                 *came = s.arrive();
-                sum += *came;
+                sum += hear * *came;
             }
             bridge += key.gives * sum;
         }
@@ -1003,13 +1008,15 @@ impl Piano {
                 bridge += gives * *came;
             }
         }
+        // (What a free string answers is turned over against what drives it, and
+        // it is heard from another place of the board: taken as adding.)
         // And what it gives each back: less what they bring it together.
         let mut knock = 0.0;
         for key in self.keys.iter_mut().filter(|k| k.count > 0) {
             let count = key.count;
             let (mut sum, mut heard, mut under) = (0.0, 0.0, 0.0);
             for ((s, came), hear) in key.strings.iter().zip(key.came).zip(key.hear).take(count) {
-                sum += came;
+                sum += hear * came;
                 heard += hear * came;
                 under += came - s.sent(key.round);
             }
@@ -1023,8 +1030,9 @@ impl Piano {
             let input = push - back;
             let takes = key.gives * ((1.0 - SHARED) * key.gives * sum + SHARED * bridge);
             let mut level = 0.0f32;
-            for (s, share) in key.strings.iter_mut().zip(key.share).take(count) {
-                s.leave(share * input - takes);
+            let strings = key.strings.iter_mut().zip(key.share).zip(key.hear);
+            for ((s, share), hear) in strings.take(count) {
+                s.leave(share * input - hear * takes);
                 level = level.max(s.level());
             }
             key.level = level;
@@ -1064,8 +1072,8 @@ impl Piano {
             (self.thump, self.thump_lp) = (0.0, (0.0, 0.0));
         }
         let board = [
-            left + SYMPATHY_OUT * sympathy + thump,
-            right + SYMPATHY_OUT * sympathy + thump,
+            left - SYMPATHY_OUT * sympathy + thump,
+            right - SYMPATHY_OUT * sympathy + thump,
         ];
         self.knock += self.glide * (self.stand.knock - self.knock);
         self.lid += self.glide * (self.stand.lid - self.lid);
