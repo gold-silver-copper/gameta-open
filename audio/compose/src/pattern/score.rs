@@ -954,7 +954,7 @@ impl Score {
 
     /// Change the players without reordering the original parts: a pump
     /// must still find its kit. New seats are named by the usual push.
-    pub(crate) fn parts_mut(&mut self) -> &mut [Held] {
+    pub fn parts_mut(&mut self) -> &mut [Held] {
         &mut self.parts
     }
 

@@ -943,6 +943,80 @@ fn cmd_compare(ref_path: &str, ours_path: &str) {
     );
 }
 
+/// Scratch: the kick's 50-100 Hz over the bass's at each stroke, both alone,
+/// for each way the bass is set; and the band's balance.
+fn cmd_kick() {
+    use compose::pattern::score::Part;
+    use vau::music::What;
+    let low = |x: &[f32]| -> f64 {
+        let m = mono_of(x);
+        let (mut h1, mut h2) = (dsp::Biquad::highpass(RATE_F, 50.0, 0.707), dsp::Biquad::highpass(RATE_F, 50.0, 0.707));
+        let (mut l1, mut l2) = (dsp::Biquad::lowpass(RATE_F, 100.0, 0.707), dsp::Biquad::lowpass(RATE_F, 100.0, 0.707));
+        let y: Vec<f32> = m.iter().map(|v| l2.run(l1.run(h2.run(h1.run(*v))))).collect();
+        y.get(y.len() / 2..).unwrap_or(&[]).iter().map(|v| f64::from(*v).powi(2)).sum::<f64>()
+    };
+    for (genre, style, n) in [
+        ("thall", "doom", 1), ("thall", "doom", 2), ("thall", "deathcore", 1), ("thall", "void", 1), ("thall", "melodeath", 1),
+        ("black metal", "raw", 1), ("black metal", "atmospheric", 1), ("breakcore", "metal", 1), ("breakcore", "metal", 2),
+    ] {
+        let Ok(page) = vau::page_as(genre, style, n) else { println!("no page {genre} {style}"); continue };
+        let song = vau::song("song", &page, vau::shelf).expect("song");
+        let whole = vau::play::score(&song).expect("score").0;
+        let bpm = whole.chart.bpm.get();
+        let is_bass = |p: &vau::play::Player| matches!(p.instrument, vau::play::Instrument::Sound(compose::pattern::tower::genre::Sound::Guitar(g)) if g.name == "bassgtr");
+        let Some(bass) = song.players.iter().find(|p| is_bass(p)).cloned() else { println!("{genre} {style} {n}: no bassgtr"); continue };
+        let kicks: Vec<(f64, std::rc::Rc<str>)> = song.music.events.iter().filter_map(|e| match (&e.what, &e.part) {
+            (What::Hit { drum: synth::instruments::node::Drum::Kick, .. }, Some(p)) => Some((e.at.to_f64(), p.clone())),
+            _ => None,
+        }).collect();
+        let Some(kit) = kicks.first().map(|k| k.1.clone()) else { println!("{genre} {style} {n}: no kick"); continue };
+        let alone = |who: &str| {
+            let mut a = song.clone();
+            a.music.events.retain(|e| e.part.is_none() || e.part.as_deref() == Some(who));
+            a.press = (0.0, 0.0);
+            vau::play::score(&a).expect("score").0
+        };
+        let drums = compose::pattern::measure::render(&alone(&kit), 1.0).expect("render");
+        for (tag, slip, eases) in [("old", 0.0f32, 0.0f32)] {
+            let set = |score: &mut compose::pattern::score::Score| {
+                for (_, part) in score.parts_mut() {
+                    if let Part::Guitars(g) = part && g.guitar.patch.ring == bass_ring(&bass) { let patch = &mut g.guitar.patch; let _ = (slip, eases); }
+                }
+            };
+            let mut b = alone(&bass.name);
+            set(&mut b);
+            let b = compose::pattern::measure::render(&b, 1.0).expect("render");
+            let mut over: Vec<f64> = Vec::new();
+            for (at, _) in kicks.iter().filter(|k| k.1 == kit) {
+                let i = 2 * frame(*at, bpm, RATE_F);
+                // (150 ms before for the filters, 80 ms of the stroke: the later half is read.)
+                let w = i.saturating_sub(2 * 3840)..i + 2 * 3840;
+                let (Some(k), Some(b)) = (drums.get(w.clone()), b.get(w)) else { continue };
+                let (k, b) = (low(k), low(b));
+                if b > 1e-9 { over.push(db(k / b)) }
+            }
+            over.sort_by(f64::total_cmp);
+            let q = |p: f64| over.get((p * over.len().saturating_sub(1) as f64) as usize).copied().unwrap_or(f64::NAN);
+            let mut all = whole.clone();
+            set(&mut all);
+            let x = compose::pattern::measure::render(&all, 1.0).expect("render");
+            let drops: Vec<f32> = all.chart.sections.iter().filter(|s| s.role == ScoreRole::Hard).flat_map(|s| {
+                let (i, j) = (2 * frame(s.span.from().to_f64(), bpm, RATE_F), 2 * frame(s.span.to().to_f64(), bpm, RATE_F));
+                x.get(i.min(x.len())..j.min(x.len())).unwrap_or(&[]).to_vec()
+            }).collect();
+            let (sb, sa) = (spectrum_of(&mono_of(&b), RATE_F), spectrum_of(&mono_of(&drops), RATE_F));
+            println!("KICK {genre} {style} {n} {tag}: kicks over bass {} : p10 {:.1} median {:.1} p90 {:.1} dB | bass alone {:.1} LUFS 2-6k {:.2}% | band {:.1} LUFS shares {:?}", over.len(), q(0.1), q(0.5), q(0.9), dsp::measure::loudness(&b, RATE_F), sb.shares[4], dsp::measure::loudness(&x, RATE_F), sa.shares.map(|v| (v * 10.0).round() / 10.0));
+        }
+    }
+}
+
+fn bass_ring(p: &vau::play::Player) -> f32 {
+    match p.instrument {
+        vau::play::Instrument::Sound(compose::pattern::tower::genre::Sound::Guitar(g)) => g.patch.ring,
+        _ => f32::NAN,
+    }
+}
+
 /// Scratch: guitar notes written joined, 20 songs a genre: how many there are,
 /// how many start as another note of that player ends (within a 64th).
 fn cmd_joined() {
@@ -1134,6 +1208,7 @@ fn main() {
         ["list"] => cmd_list(),
         ["guitars"] => cmd_guitars(),
         ["parts"] => cmd_parts(),
+        ["kick"] => cmd_kick(),
         ["joined"] => cmd_joined(),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
