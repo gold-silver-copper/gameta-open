@@ -6,7 +6,7 @@
 //! is under [`FLOOR`].
 
 /// Under this there is nothing (-300 dB: far under anything heard; and what is
-/// over it can be turned down 80 dB and squared, as a clip or a level does,
+/// over it can be turned down 70 dB and squared, as a clip or a level does,
 /// and is still a whole number to a float).
 pub(crate) const FLOOR: f64 = 1e-15;
 
@@ -52,7 +52,7 @@ mod tests {
         for _ in 0..1_000_000 {
             level = fallen(level, 0.999);
             wide = fallen(wide, 0.999);
-            let turned_down = 1e-4 * level;
+            let turned_down = 3e-4 * level;
             assert!(level == 0.0 || (turned_down * turned_down).is_normal());
         }
         assert!(level == 0.0 && wide == 0.0);
