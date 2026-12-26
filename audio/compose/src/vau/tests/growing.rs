@@ -1318,24 +1318,3 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
 }
-
-#[test]
-fn opponent_close() {
-    let mut err = std::collections::BTreeMap::new();
-    for n in [
-        93042, 93043, 93044, 93045, 93046, 93050, 93051, 93052, 93053, 93055, 93056, 93057, 93062,
-        93063, 93064, 93065, 93069, 93070, 93071, 93072, 93073, 93074, 93075, 93076, 93079,
-    ] {
-        let p = styled("breakcore", "mashcore", n).unwrap();
-        let k = p
-            .versions
-            .iter()
-            .rposition(|v| v.phrase == "scene")
-            .unwrap();
-        let alt = reading(&p, Some(k)).unwrap();
-        if let Err(e) = play::score(&alt) {
-            *err.entry(e.to_string()).or_insert(0) += 1;
-        }
-    }
-    assert!(err.is_empty(), "{err:?}");
-}

@@ -1011,6 +1011,25 @@ fn gate(p: &Piece, c: &Chart<'_>, song: &vau::play::Song, tr: &Probe) -> Vec<Fla
     // Count the union of bars spanned by the player's seated notes,
     // including held bars but not a release exactly on the next downbeat.
     println!("PLAYED {} {bars}", p.number);
+    if p.genre == "thall" {
+        let low: BTreeSet<_> = busy
+            .iter()
+            .filter(|(w, _)| matches!(**w, "sub" | "bass"))
+            .flat_map(|(_, b)| b.range(..bars).copied())
+            .collect();
+        println!("PRESENCE {} @low {}", p.number, low.len());
+        for e in &song.music.events {
+            if let What::Stands(ch) = e.what {
+                println!(
+                    "CHORD {} {} {} {}",
+                    p.number,
+                    e.at.to_f64() / meter,
+                    ch.root,
+                    ch.tones
+                );
+            }
+        }
+    }
     if p.genre == "witch house" {
         let kick: BTreeSet<_> = c
             .hits
@@ -2561,7 +2580,7 @@ mod shared {
                 "theme",
                 match style {
                     "procession" | "crypt" => "lead|second",
-                    "drag" => "lead",
+                    "drag" | "void" | "doom" | "deathcore" | "melodeath" => "lead",
                     "atmospheric" => "guitars",
                     _ => "lead|bow|second|upper",
                 },
