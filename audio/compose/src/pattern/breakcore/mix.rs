@@ -344,28 +344,6 @@ pub(super) fn live(
     score.cut_kick("barrage", kick(barrage), low.clone())?;
     let kick = score.voiced("kick", kick(kicks), low)?;
     let under = silent(spec.sub, Track::LOW, |g| g == Gesture::Cut)?;
-    let sub = match treatment.sound {
-        SubSound::Eight(preset) => score.voiced(
-            "sub",
-            Voiced {
-                recipe: Eights::new(preset),
-                notes: live.sub,
-                pitch: Some(Eights::PITCH),
-                levels: Vec::new(),
-            },
-            under,
-        ),
-        SubSound::Tone(preset) => score.voiced(
-            "sub",
-            Voiced {
-                recipe: Band::new(preset),
-                notes: live.sub,
-                pitch: Some(Band::PITCH),
-                levels: Vec::new(),
-            },
-            under,
-        ),
-    }?;
     // (The two are on one note and know nothing of each other's phase.
     // Where the kick is the louder of them in the bottom (a gabber or a
     // hard kick over the 808, the witch's boom) the sub ducks under its
@@ -376,7 +354,28 @@ pub(super) fn live(
     // louder away, and where they hardly coincide (metal) there is
     // nothing to cure: there they pass as they come.)
     let (cure, lift) = treatment.low_pair;
-    score.meet(kick, sub, cure, lift)?;
+    match treatment.sound {
+        SubSound::Eight(preset) => {
+            let sub = Voiced {
+                recipe: Eights::new(preset),
+                notes: live.sub,
+                pitch: Some(Eights::PITCH),
+                levels: Vec::new(),
+            };
+            let sub = score.voiced("sub", sub, under)?;
+            score.meet(kick, sub, cure, lift)?;
+        }
+        SubSound::Tone(preset) => {
+            let sub = Voiced {
+                recipe: Band::new(preset),
+                notes: live.sub,
+                pitch: Some(Band::PITCH),
+                levels: Vec::new(),
+            };
+            let sub = score.voiced("sub", sub, under)?;
+            score.meet(kick, sub, cure, lift)?;
+        }
+    }
     score.pads(
         "pad",
         Pads {

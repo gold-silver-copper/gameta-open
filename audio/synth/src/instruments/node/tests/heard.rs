@@ -293,6 +293,32 @@ fn dives<F: Listed>(row: F, name: &str) {
     );
 }
 
+/// An 808 is struck, not blown up: each of them is within 10 ms as loud as
+/// half of what it is 50 ms on (recorded machines peak in 1 to 20 ms), and
+/// its attack has a knock over the note: what of it is over 1 kHz is loudest
+/// in its first 10 ms.
+#[test]
+fn an_808_is_struck() {
+    use crate::instruments::node::{Eights, eight};
+    for row in eight::PRESETS {
+        let tone = Eights::new(*row).hits(36.0)[0].1;
+        let x = Bench::new(Eights::new(*row), 1, vec![tone])
+            .at(0, Ev::On(1, 0, 1.0, 48_000))
+            .hear(SECOND / 2, false)
+            .out;
+        let x = side(&x, 0, SECOND / 2);
+        let top = |x: &[f32]| x.iter().fold(0.0f32, |t, v| t.max(v.abs()));
+        let (soon, on) = (top(&x[..480]), top(&x[2_400..4_800]));
+        assert!(soon >= 0.5 * on, "{}: {soon} in 10 ms, then {on}", row.name);
+        let mut over = [dsp::Biquad::highpass(RATE as f32, 1_000.0, 0.7); 2];
+        let knock: Vec<f32> = (x.iter())
+            .map(|v| over.iter_mut().fold(*v, |y, f| dsp::Part::run(f, y)))
+            .collect();
+        let (first, after) = (top(&knock[..480]), top(&knock[2_400..]));
+        assert!(first > after, "{}: a knock of {first}, {after} after", row.name);
+    }
+}
+
 /// A pitched row is what it promises its listener:
 /// - the 808 and the reese dive an octave with one attack: struck once and
 ///   bent down 12 semitones, no 20 ms of it after the bend is louder than a
