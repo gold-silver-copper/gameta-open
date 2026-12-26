@@ -99,7 +99,7 @@
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (hinge 2 lead) (stays-on 4 keys sub)))
   ; (The riff is said whole the first time it is said, in the opening or in the
   ; climb after it: nobody stops there, and the low end and the feet fall in.)
-  (if (is from 'climb) (if (= nth-of 3) '(some (w (upbeat 2 lead) (already 2 bass sub))) '(some (w (upbeat 2 lead) (stop-short 1 lead)) (w (already 2 bass sub) (stop-short 1/2 bass sub guitars))))
+  (if (is from 'climb) (if (= nth-of 3) '(some (w (upbeat 2 lead) (already 2 bass sub))) '(some (w (upbeat 2 lead) (stop-short 1 lead)) (w (already 4 bass sub))))
   (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (if (line-from first-one 'drums 1) '(some (w (upbeat 2 lead) (already 4 sub))) '(some (w (already 4 drums bass sub)) (w (already 4 drums))))
   (if (is to 'peak)
     (if (is from 'peak) '(some (w (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))
