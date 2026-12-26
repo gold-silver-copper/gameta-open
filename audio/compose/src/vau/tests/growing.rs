@@ -301,12 +301,11 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
     let sweeps: Vec<_> = (song.music.events.iter())
         .filter(|e| matches!(e.what, What::Sweep { .. }))
         .collect();
-    let mut from = 0.0;
+    let mut end = 0.0;
     for s in super::scenes(&p.page) {
-        let l = s.list().unwrap();
-        let to = from + l[1].to_string().parse::<f64>().unwrap();
+        let (from, to) = (s.from, s.from + s.bars);
         let mut named = Vec::new();
-        for line in l[2..].iter().filter(|x| !super::edits(&x.to_string())) {
+        for line in s.lines.iter().filter(|x| !super::edits(&x.to_string())) {
             given(line, &mut named);
         }
         for who in players.iter().filter(|w| named.iter().any(|n| n == *w)) {
@@ -319,10 +318,10 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
                 return Some(format!("bar {}: {who} is silent to bar {to}", from + 1.0));
             }
         }
-        from = to;
+        end = to;
     }
-    let end = p.score.chart.end.to_f64();
-    ((from - end).abs() > 1e-9).then(|| format!("sections of {from} bars in a song of {end}"))
+    let long = p.score.chart.end.to_f64();
+    ((long - end).abs() > 1e-9).then(|| format!("sections of {end} bars in a song of {long}"))
 }
 
 #[test]
