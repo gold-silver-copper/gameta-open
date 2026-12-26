@@ -24,27 +24,32 @@ fn main() {
     let mut jobs: Vec<(&str, String, BrassPatch)> = Vec::new();
     for (who, p) in [("horn", whole), ("trombone", slide)] {
         jobs.push((who, "as-is".into(), p));
-        for gentle in [1.3, 1.7, 2.5, 4.0] {
-            for free in [6.0, 9.0, 14.0] {
-                for leak in [1.0, 1.5, 2.2] {
-                    for cylinder in [p.cylinder, 0.8] {
-                        for hard in [9000.0, 14000.0] {
-                            for soft in [500.0, 1200.0] {
-                                let q = BrassPatch {
-                                    lips: (p.lips.0, (gentle, free), leak),
-                                    cylinder,
-                                    breath: (soft, hard),
-                                    ..p
-                                };
-                                let name = format!(
-                                    "g{gentle} f{free} l{leak} c{cylinder} h{hard} s{soft}"
-                                );
-                                jobs.push((who, name, q));
-                            }
-                        }
-                    }
-                }
-            }
+        let mut seed = 12345u64;
+        let mut pick = |lo: f32, hi: f32| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            lo + (hi - lo) * ((seed >> 40) as f32 / (1u64 << 24) as f32)
+        };
+        for _ in 0..500 {
+            let gentle = pick(1.2, 5.0);
+            let free = pick(3.0, 14.0);
+            let leak = pick(0.7, 2.6);
+            let cylinder = pick(0.3, 1.2f32).min(1.0);
+            let hard = pick(6000.0, 16000.0);
+            let soft = pick(400.0, 1800.0);
+            let hand = if p.hand_in { pick(0.2, 0.7) } else { 0.0 };
+            let q = BrassPatch {
+                lips: (p.lips.0, (gentle, free), leak),
+                cylinder,
+                breath: (soft, hard),
+                hand,
+                ..p
+            };
+            let name = format!(
+                "g{gentle:.2} f{free:.1} l{leak:.2} c{cylinder:.2} h{hard:.0} s{soft:.0} hand{hand:.2}"
+            );
+            jobs.push((who, name, q));
         }
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
