@@ -14,15 +14,29 @@
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 ; ---- A tune of eight bars, from the style's own bars ----
-; A call, its answer a step or two off, the call, a half close; the two again, the one
-; peak, and home.
-; Where the call stays low (under four), so do the half close and the peak: it
-; creeps, and never jumps into the light.
+; A call, what follows it, a half close, the one peak, and home; how they are
+; put together is one of seven ways. Where the call stays low (under four), so do
+; the half close and the peak: it creeps, and never jumps into the light.
 (op a-hook () here
   (let call '(tune ,@(a-call)))
+  ; (Another, which lies where the call does; the call a step or two off; and
+  ; one note of it, left to ring.)
+  (let another '(tune ,@(a-call)))
+  (let next (moved (- (reaches call 1 here) (reaches another 1 here)) another))
   (let answer (moved (pick -1 1 -1 -2) call))
+  (let one-note '(tune (,(called (nth call (long-note call 1 1))) 1) (- 3)))
   (let how-far (if (< (reaches call 1 here) 4) -3 0))
-  '(seq ,call ,answer ,call ,(moved how-far '(tune ,@(a-half-close))) ,call ,answer ,(moved how-far '(tune ,@(a-peak))) (tune ,@(a-home))))
+  (let half (moved how-far '(tune ,@(a-half-close))))
+  (let peak (moved how-far '(tune ,@(a-peak))))
+  (let home '(tune ,@(a-home)))
+  (pick
+    '(seq ,call ,answer ,call ,half ,call ,answer ,peak ,home)
+    '(seq ,call ,call ,next ,half ,call ,call ,peak ,home)
+    '(seq ,call ,next ,(moved 1 call) ,half ,call ,next ,peak ,home)
+    '(seq ,one-note ,call ,next ,peak ,one-note ,call ,next ,home)
+    '(seq ,call ,(moved -1 call) ,(moved -2 call) ,half ,call ,(moved -1 call) ,peak ,home)
+    '(seq ,call ,one-note ,call ,one-note ,next ,half ,peak ,home)
+    '(seq ,call ,next ,call ,next ,call ,half ,peak ,home)))
 ; What changes from one drop to the next: a style has seven such things, and a
 ; song goes round them from one of its own, by steps of its own. No two songs
 ; need have the same, or the same in the same order.
