@@ -205,6 +205,11 @@ pub struct Mallet {
     pub contact: (f32, f32),
     /// Hertz's power: 1.5 for what is hard, more for yarn and felt.
     pub power: f32,
+    /// What it swallows as it is squeezed (s/m): it pushes harder going in
+    /// than coming out. (One that gives all back pushes in an even pulse,
+    /// with holes in its spectrum: a mode can fall into one as the stroke
+    /// grows harder.)
+    pub loss: f32,
 }
 
 /// A tube or a gourd under a bar.
@@ -438,7 +443,7 @@ impl Idiophone {
             second: 4.0,
             third: 10.0,
             at: 0.48,
-            loss: (0.12, 0.0016),
+            loss: (0.11, 0.0014),
             cord: 5e-7,
             over: (4.9, 0.0),
         },
@@ -446,11 +451,12 @@ impl Idiophone {
             mass: (0.03, 0.0),
             contact: (0.00056, -0.47),
             power: 2.3,
+            loss: 0.2,
         },
         tube: Some(Tube {
-            tie: 0.005,
+            tie: 0.008,
             q: 20.0,
-            heard: 44.0,
+            heard: 27.5,
             ..NO_TUBE
         }),
         sheet: None,
@@ -459,7 +465,7 @@ impl Idiophone {
         range: (36.0, 96.0),
         stops: false,
         damped: 0.09,
-        gain: (0.13, -0.33),
+        gain: (0.048, -0.33),
         pickup: None,
     };
 
@@ -479,6 +485,7 @@ impl Idiophone {
             mass: (0.03, 0.0),
             contact: (0.00058, -0.2),
             power: 2.0,
+            loss: 0.2,
         },
         tube: Some(Tube {
             tie: 0.0013,
@@ -492,7 +499,7 @@ impl Idiophone {
         range: (53.0, 89.0),
         stops: true,
         damped: 0.12,
-        gain: (0.125, -0.3),
+        gain: (0.058, -0.3),
         pickup: None,
     };
 
@@ -511,6 +518,7 @@ impl Idiophone {
             mass: (0.012, 0.0),
             contact: (0.00018, 0.0),
             power: 1.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -519,7 +527,7 @@ impl Idiophone {
         range: (79.0, 108.0),
         stops: false,
         damped: 0.08,
-        gain: (0.567, -0.13),
+        gain: (0.312, -0.13),
         pickup: None,
     };
 
@@ -538,6 +546,7 @@ impl Idiophone {
             mass: (0.025, 0.0),
             contact: (0.0009, -0.25),
             power: 1.8,
+            loss: 0.0,
         },
         tube: Some(Tube {
             tie: 0.014,
@@ -572,6 +581,7 @@ impl Idiophone {
             mass: (0.12, 0.0),
             contact: (0.00045, 0.0),
             power: 1.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -596,6 +606,7 @@ impl Idiophone {
             mass: (0.08, 0.0),
             contact: (0.0015, -0.3),
             power: 2.0,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -619,6 +630,7 @@ impl Idiophone {
             mass: (0.15, 0.0),
             contact: (0.002, -0.3),
             power: 2.2,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -642,6 +654,7 @@ impl Idiophone {
             mass: (0.25, 0.0),
             contact: (0.0033, -0.5),
             power: 2.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -666,6 +679,7 @@ impl Idiophone {
             mass: (0.1, -1.0),
             contact: (0.0017, -1.0),
             power: 2.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: Some(Sheet {
@@ -698,6 +712,7 @@ impl Idiophone {
             mass: (0.1, -1.0),
             contact: (0.0012, -1.0),
             power: 2.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: Some(Sheet {
@@ -734,6 +749,7 @@ impl Idiophone {
             mass: (18.0, -3.0),
             contact: (0.0015, -0.8),
             power: 3.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -755,6 +771,7 @@ impl Idiophone {
             mass: (14.0, -3.0),
             contact: (0.003, -1.0),
             power: 2.0,
+            loss: 0.0,
         },
         range: (36.0, 84.0),
         gain: (1.32, -0.2),
@@ -773,6 +790,7 @@ impl Idiophone {
             mass: (10.0, -3.0),
             contact: (0.0011, -1.0),
             power: 2.0,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -796,6 +814,7 @@ impl Idiophone {
             mass: (0.05, 0.0),
             contact: (0.0015, -0.5),
             power: 2.2,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -825,6 +844,7 @@ impl Idiophone {
             mass: (0.02, 0.0),
             contact: (0.0012, -0.3),
             power: 2.6,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -852,6 +872,7 @@ impl Idiophone {
             mass: (0.025, 0.0),
             contact: (0.0028, -0.3),
             power: 2.2,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -879,6 +900,7 @@ impl Idiophone {
             mass: (0.004, 0.0),
             contact: (0.00012, -0.2),
             power: 1.5,
+            loss: 0.0,
         },
         tube: None,
         sheet: None,
@@ -905,6 +927,7 @@ impl Idiophone {
             mass: (0.05, 0.0),
             contact: (0.008, 0.0),
             power: 5.0,
+            loss: 0.0,
         },
         tube: None,
         // (The head's modes over those, a thinned set up to 3 kHz:
@@ -1256,6 +1279,7 @@ struct Bar {
     stiff: f64,
     contact: f64,
     power: f64,
+    swallows: f64,
     /// A roll's next stroke: samples until it.
     next: Option<u32>,
     /// The plate's stiffening (N for a metre cubed of swing; 0: none),
@@ -2009,6 +2033,7 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         stiff,
         contact,
         power,
+        swallows: f64::from(m.loss),
         next: None,
         feed: body.sheet.map_or(0.0, |s| f64::from(s.feed)),
         feeds,
@@ -2239,6 +2264,7 @@ impl Bar {
         // The mallets: on their way, landing, on the bar.
         let mut jolt = [0.0f64; 2];
         let (power, awake) = (self.power, self.awake);
+        let swallows = self.swallows;
         let (mut landed, mut any) = (false, false);
         for blow in self.blows.iter_mut() {
             let second = blow.second;
@@ -2271,12 +2297,24 @@ impl Bar {
             }
             // The head on its spring against the bar where it is now.
             let w = under(&self.modes);
+            // (How fast the bar moves away under it: a mode's speed there.)
+            let moves: f64 = if swallows > 0.0 {
+                let ringing = self.modes.iter().take(awake);
+                ringing
+                    .filter(|m| m.second == second)
+                    .map(|m| m.push * m.place * m.re)
+                    .sum::<f64>()
+                    * self.mass
+            } else {
+                0.0
+            };
             let h = dt / f64::from(blow.steps.max(1));
             let (mut squeeze, mut gave) = (0.0, 0.0);
             for _ in 0..blow.steps.max(1) {
                 squeeze = blow.y - w;
                 let force = if squeeze > 0.0 {
-                    blow.stiff * squeeze.powf(power)
+                    let held = 1.0 + swallows * (blow.u - moves);
+                    blow.stiff * squeeze.powf(power) * held.max(0.0)
                 } else {
                     0.0
                 };
@@ -2541,6 +2579,7 @@ crate::restore_fields!(Bar {
     stiff,
     contact,
     power,
+    swallows,
     next,
     cube,
     mass,
