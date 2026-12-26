@@ -10,6 +10,7 @@
 ; the bones are known at first.
 (use "craft")
 (use "rewriting")
+(use "living-engines")
 (op a-name () here
   (title (self growing second waking feral mutant open restless living green)
          (source cell engine root graft theorem hand mirror seed branch loop)))
@@ -73,7 +74,7 @@
   '(key ,(pick 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
 ; ---- Kinds ----
 (op write () here
-  (pick (a-razor) (a-weight) (a-night) (a-tide) (an-iron)))
+  (pick (a-razor) (a-weight) (a-night) (a-tide) (an-iron) (a-hammer) (an-engine)))
 ; Breakcore: the hand that cuts the break is what changes.
 (op a-razor () here
   (let the-tune (a-motif (a-bar) (an-end)))
