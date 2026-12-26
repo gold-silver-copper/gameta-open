@@ -879,9 +879,10 @@ fn a_player_put_back_plays_the_piece_as_at_first() {
         vibrato: line(0.0, 3.0),
         mute: line(0.0, 1.0),
     };
-    let asks = [50.0, 54.0, 57.0].map(|pitch| Ask {
+    // (Stopped notes, the first too: an open string has no finger to rock.)
+    let asks = [(0.02, 52.0), (0.3, 54.0), (0.6, 59.0)].map(|(at, pitch)| Ask {
         vibrato: 1.0,
-        ..Ask::new(0.02 + 0.3 * f64::from(pitch - 50.0) / 3.5, 0.3, pitch)
+        ..Ask::new(at, 0.29, pitch)
     });
     let of = &Size::CELLO;
     let (made, _) = Cellist::rehearsed_turned(of, R, 1, &asks, 0, &turns);
