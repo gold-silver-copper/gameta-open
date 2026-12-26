@@ -570,27 +570,28 @@ fn a_tongued_takeover_leaves_one_driven_tube() {
     );
 }
 
-/// SCRATCH: does a chant glide through the node when notes touch?
+/// A chant's notes that touch in the score are one breath through the node
+/// too, where a note ends by its `Off` (which comes before the next `On` of
+/// the same frame): the sound does not dip at the join as it does where a
+/// written rest parts them, and a choir that does not glide begins anew.
 #[test]
-fn scratch_touching_notes_glide_through_the_node() {
-    for (name, row) in [("chant", sung::CHANT), ("monks", sung::MONKS)] {
-        for (how, sing) in [("note", Sing::Note), ("legato", Sing::Legato)] {
-            for overlap in [0i64, 480] {
-                let song = solo(Choirs::new(row), |s, n| {
-                    s.note(n, note(1, 0, 48_000 + overlap, Sung::at(48.0)));
-                    s.note(n, note(2, 48_000, 48_000, Sung::at(53.0).sing(sing)));
-                });
-                let x = mono_left(&play_no_alloc(&song, 100_000));
-                let lev = |a: usize, b: usize| 20.0 * rms(&x[a..b]).max(1e-9).log10();
-                let before = lev(33_600, 45_600);
-                let least = (0..30)
-                    .map(|k| lev(45_600 + k * 480, 47_040 + k * 480))
-                    .fold(f64::MAX, |a, b| a.min(f64::from(b)));
-                eprintln!(
-                    "JOIN {name} {how} overlap {overlap}: dip {:.1} dB",
-                    least - f64::from(before)
-                );
-            }
-        }
+fn scratch_touching() {
+    let dip = |row: ChoirPreset, rest: i64| {
+        let song = solo(Choirs::new(row), |s, n| {
+            s.note(n, note(1, 0, 48_000 - rest, Sung::at(48.0)));
+            s.note(n, note(2, 48_000, 48_000, Sung::at(53.0)));
+        });
+        let x = mono_left(&play_no_alloc(&song, 96_000));
+        let level = |from: usize, len: usize| 20.0 * rms(&x[from..from + len]).max(1e-9).log10();
+        let least = (0..30)
+            .map(|k| level(45_600 + k * 480, 1_440))
+            .fold(f32::MAX, f32::min);
+        least - level(33_600, 9_600)
+    };
+    for row in [sung::CHANT, sung::MONKS] {
+        let (touching, parted) = (dip(row, 0), dip(row, 1_920));
+        eprintln!("{}: touching {touching:.1} dB, parted {parted:.1}", row.name);
     }
+    let anew = dip(sung::DARK_CHOIR, 0);
+    panic!("FIGURES dark choir touching {anew:.1} dB");
 }
