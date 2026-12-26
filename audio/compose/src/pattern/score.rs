@@ -144,6 +144,7 @@ pub struct Swelled {
 
 /// Where a part goes: its own strip, or into a shared bus.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Out {
     Strip(Strip),
     Bus {

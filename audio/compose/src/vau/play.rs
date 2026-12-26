@@ -2687,8 +2687,22 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTr
     locks
 }
 
-fn same_drum_group(a: Drum, b: Drum) -> bool {
-    a == b || (matches!(a, Drum::Snare | Drum::Ghost) && matches!(b, Drum::Snare | Drum::Ghost))
+fn drum_group(d: Drum) -> u8 {
+    match d {
+        Drum::Snare | Drum::Ghost => 1,
+        Drum::Kick => 2,
+        Drum::Hat | Drum::OpenHat => 3,
+        Drum::Ride => 4,
+        Drum::Crash => 5,
+        Drum::China => 6,
+        Drum::HighTom => 7,
+        Drum::MidTom => 8,
+        Drum::FloorTom => 9,
+        Drum::Clap => 10,
+        Drum::Cowbell => 11,
+        Drum::Agogo => 12,
+        Drum::Timpani => 13,
+    }
 }
 
 /// Strokes as they are really played, in bars: by a drummer with two arms
@@ -2741,19 +2755,16 @@ fn drummed(
         // (What the drummer adds of their own is between strokes that are
         // written: where nobody asked for drums they sit still.)
         let asked: Vec<i64> = written.iter().map(|s| s.step).collect();
-        // Steps immediately after a silent gap (or the very first stroke): never
-        // let an early offset or flam bleed back into the silent bars before it.
+        // Steps immediately after a silent gap (>= 1 bar): never let an early
+        // offset or flam bleed back into the silent bars before it.
         let mut after_gap = BTreeSet::new();
         {
             let mut uniq = asked.clone();
             uniq.sort_unstable();
             uniq.dedup();
-            if let Some(&first) = uniq.first() {
-                after_gap.insert(first);
-            }
             for w in uniq.windows(2) {
                 if let [a, b] = *w
-                    && b - a >= 8
+                    && b - a >= 16
                 {
                     after_gap.insert(b);
                 }
@@ -2763,6 +2774,14 @@ fn drummed(
         let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
         let snares = written.iter().any(|s| snare(s.piece));
         let perf = drummer.perform(&written, clock);
+        let mut latest_at: BTreeMap<(i64, u8), f64> = BTreeMap::new();
+        for o in &perf.played {
+            let key = (o.step, drum_group(o.piece));
+            latest_at
+                .entry(key)
+                .and_modify(|t| *t = t.max(o.at))
+                .or_insert(o.at);
+        }
         for h in &perf.played {
             if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
                 continue;
@@ -2777,9 +2796,9 @@ fn drummed(
                     .from
                     .and_then(|i| strokes.get(i))
                     .map_or(clock.at(h.step, 0), |s| clock.at(s.0.step, s.0.late) + s.2);
-                let is_flam_grace = perf.played.iter().any(|o| {
-                    o.step == h.step && same_drum_group(o.piece, h.piece) && o.at > h.at + 0.010
-                });
+                let is_flam_grace = latest_at
+                    .get(&(h.step, drum_group(h.piece)))
+                    .is_some_and(|&t| t > h.at + 0.010);
                 let post_gap = after_gap.contains(&h.step);
                 if post_gap {
                     at_s = at_s.max(grid_s);

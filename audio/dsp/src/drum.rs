@@ -388,7 +388,7 @@ const LANDS: f32 = 0.3;
 const SCATTER: f32 = 0.11;
 /// How far one stroke's pitch is from the next (the stick lands on a
 /// little more or less of the head's tension), and its time on the head.
-const DRIFT: f32 = 0.006;
+const DRIFT: f32 = 0.005;
 const GRIP: f32 = 0.18;
 
 /// The head under the drum against the one struck: tuned this much
@@ -1319,20 +1319,19 @@ impl Metal {
     /// to an eighth to eight times, and to what the rate carries).
     pub fn hit_tuned(&mut self, vel: f32, ratio: f32) {
         let vel = unit(vel);
-        let [pitch_v, bright_v, ring_v, level_v] = if self.steady {
-            [0.0; 4]
+        let [pitch_v, ring_v, level_v] = if self.steady {
+            [0.0; 3]
         } else {
-            [(); 4].map(|()| self.vary.sample())
+            [(); 3].map(|()| self.vary.sample())
         };
         let ratio = if ratio.is_finite() {
-            (ratio * (1.0 + 0.005 * pitch_v)).clamp(0.125, 8.0)
+            (ratio * (1.0 + 0.003 * pitch_v)).clamp(0.125, 8.0)
         } else {
             1.0
         };
         let t = MetalTone {
             low: self.tone.low * ratio,
             shimmer: (self.tone.shimmer * ratio).min(0.45 * self.rate),
-            body: self.tone.body * (1.0 + 0.06 * bright_v),
             ..self.tone
         };
         let ring = t.ring.max(1e-3) * (1.0 + 0.025 * ring_v);
@@ -1369,7 +1368,7 @@ impl Metal {
         // The shimmer's modes, struck as far up as the stick is hard:
         // above `hard` Hz it leaves less and less. Then set to be rung
         // by what moves up the plate, which favours the top.
-        let hard = t.shimmer * (1.0 + 1.2 * vel) * (1.0 + 0.03 * bright_v);
+        let hard = t.shimmer * (1.0 + 1.2 * vel);
         let carried = |hz: f32| hz < 0.45 * self.rate;
         let hills = |steep: f32| {
             self.ratios.map(|r| {
@@ -1396,7 +1395,12 @@ impl Metal {
         let struck = unit(&hills) * (2.0 * (1.0 - wash)).sqrt();
         for (k, ((hz, lasts), hill)) in pitches.into_iter().zip(hills).enumerate() {
             let left = 1.0 / (1.0 + (hz / hard) * (hz / hard));
-            self.high.set(k, hz, lasts, hill * left * struck);
+            let mode_v = if self.steady {
+                1.0
+            } else {
+                1.0 + 0.22 * self.vary.sample()
+            };
+            self.high.set(k, hz, lasts, hill * left * struck * mode_v);
         }
         self.high.strike(vel);
         let moved = unit(&risen) * (2.0 * wash).sqrt();
@@ -1407,7 +1411,7 @@ impl Metal {
         let bloom = t.bloom.max(0.0);
         self.wave = if bloom > 0.0 { vel } else { 0.0 };
         self.wave_fall = fall(self.rate, 2.0 * bloom);
-        self.tick = vel * (0.4 + 0.6 * vel) * (1.0 + 0.12 * bright_v);
+        self.tick = vel * (0.4 + 0.6 * vel);
     }
 
     pub fn choke(&mut self) {

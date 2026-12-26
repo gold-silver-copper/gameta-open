@@ -1868,12 +1868,14 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
         (3.5..=10.0).contains(&sd_m),
         "live kit middling loose timing SD ({sd_m:.2} ms) out of natural range"
     );
-    let mach_def = beat_onsets("tr808", "");
-    let mach_max = mach_def.iter().map(|x| x.abs()).fold(0.0f64, f64::max);
-    assert!(
-        mach_max < 1.0,
-        "tr808 machine should stay locked to grid (max {mach_max:.2} ms)"
-    );
+    for machine in ["tr808", "tr909", "dull-hat"] {
+        let mach_def = beat_onsets(machine, "");
+        let mach_max = mach_def.iter().map(|x| x.abs()).fold(0.0f64, f64::max);
+        assert!(
+            mach_max < 1.0,
+            "{machine} machine should stay locked to grid (max {mach_max:.2} ms)"
+        );
+    }
 
     // 3. Flams stay whole (~20+ ms separation, not crushed onto 0 ms).
     let flam_text = "(phrase p (grid (snare \"----X-----------\") (ghost \"----o-----------\")))
