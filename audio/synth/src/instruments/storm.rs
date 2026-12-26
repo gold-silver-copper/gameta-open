@@ -1204,7 +1204,7 @@ impl Kit {
         let mut kit = Kit::new(rate, seed);
         let rate = kit.rate;
         kit.kind = KitKind::Tr808;
-        kit.kicks = Pieces::new(rate, 1.3, KICKS, |i| {
+        kit.kicks = Pieces::new(rate, 1.105, KICKS, |i| {
             let mut k = Kick808::new(rate, s(i));
             k.decay = 0.9;
             Piece::Kick808(k)
