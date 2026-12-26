@@ -18,6 +18,18 @@ struct Low {
     slow: Option<f32>,
 }
 
+/// How slowly a note says it slides (seconds), if it says so.
+fn told_to_slide(note: &What) -> Option<f32> {
+    let What::Note {
+        marks: Some(marks), ..
+    } = note
+    else {
+        return None;
+    };
+    let slide = marks.iter().find(|m| &*m.word == "slide");
+    slide.map(|m| m.to)
+}
+
 /// Eight bars of an 808 that is brought in by `landing-in`, bar `onto` of them
 /// slid onto (0: none).
 fn low(scale: &str, seconds: f64, onto: usize, way: &str) -> Result<Vec<Low>, String> {
@@ -42,12 +54,7 @@ fn low(scale: &str, seconds: f64, onto: usize, way: &str) -> Result<Vec<Low>, St
                 to: e.at.to_f64() + e.len.to_f64(),
                 pitch,
                 joined,
-                slow: events.iter().find_map(|t| match &t.what {
-                    What::Turn { word, to, .. } if &**word == "slide" && t.at == e.at => {
-                        to.map(|t| t.0)
-                    }
-                    _ => None,
-                }),
+                slow: told_to_slide(&e.what),
             }),
             _ => None,
         })
@@ -118,10 +125,7 @@ fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
         if e.part.as_deref() != Some("low808") {
             continue;
         }
-        let slow = played.music.events.iter().find_map(|t| match &t.what {
-            What::Turn { word, to, .. } if &**word == "slide" && t.at == e.at => to.map(|t| t.0),
-            _ => None,
-        });
+        let slow = told_to_slide(&e.what);
         low.push((
             e.at.to_f64() * bar,
             pitch,
