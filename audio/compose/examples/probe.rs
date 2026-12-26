@@ -974,6 +974,13 @@ fn reference() -> f64 {
     best
 }
 
+/// The page's players as it hires them.
+fn built_players(page: &str) -> String {
+    let from = page.find("(players").map_or("", |i| &page[i..]);
+    let line: String = from.chars().take(260).collect();
+    line.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// `songs GENRE N [GENRE N]..`: each song's loudness and cost, one line each.
 fn cmd_songs(list: &[String]) {
     for pair in list.chunks_exact(2) {
@@ -1005,6 +1012,25 @@ fn cmd_songs(list: &[String]) {
                 continue;
             }
         };
+        let page = match &asked {
+            Some(s) => vau::page_as(&genre, s, n),
+            None => vau::page(&genre, n),
+        }
+        .unwrap_or_default();
+        let bowed = [
+            "(lead cello",
+            " cello)",
+            " viola)",
+            " violin)",
+            "double-bass",
+            "bowed-low",
+            " cello ",
+            " viola ",
+            " violin ",
+        ]
+        .iter()
+        .any(|w| page.contains(w));
+        let players = built_players(&page);
         let bpm = score.chart.bpm.get();
         let end = frame(score.chart.end.to_f64(), bpm, RATE_F) + (1.5 * RATE_F) as usize;
         let late = built.latency() as usize;
@@ -1027,7 +1053,7 @@ fn cmd_songs(list: &[String]) {
             .collect();
         let hard = if hard.is_empty() { full } else { &hard[..] };
         println!(
-            "SONG {genre} | {style} | {n} | lufs {:.2} | hard {:.2} | tp {:.2} | mean {:.0} p99 {:.0} machine {machine:.0} | r_mean {:.3} r_p99 {:.3} | bad {}",
+            "SONG {genre} | {style} | {n} | lufs {:.2} | hard {:.2} | tp {:.2} | mean {:.0} p99 {:.0} machine {machine:.0} | r_mean {:.3} r_p99 {:.3} | bad {} | bowed {bowed} {players}",
             dsp::measure::loudness(full, RATE_F),
             dsp::measure::loudness(hard, RATE_F),
             amp_db(f64::from(dsp::measure::true_peak(full))),
