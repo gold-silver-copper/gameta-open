@@ -868,7 +868,7 @@ fn a_bell_has_its_shimmer() {
 /// over its hum.
 #[test]
 fn a_bell_is_dark_softly_and_bright_hard() {
-    for note in [55.0, 62.0] {
+    for note in [48.0, 55.0, 62.0] {
         let read = |vel: f32| {
             let x = stroke(Idiophone::BELL, Stroke::Note, note, vel, 1.0);
             let (mut sum, mut all) = (0.0f64, 0.0f64);
