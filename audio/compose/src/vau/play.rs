@@ -3000,10 +3000,19 @@ fn swung(at: Q, swing: f64) -> Result<Q, Refused> {
 
 /// Sixteenths where the whole band strikes together (a slam or stab) or
 /// enters after a silence: a real drummer locks exact (within 3 ms) there.
-fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTreeSet<i64> {
-    let mut locks = BTreeSet::new();
+/// `entries` are hard section/post-silence entrances where even `behind(loose)`
+/// slop snaps to the grid; `all` adds mid-bar band slams which stay locked
+/// around their written (possibly loose) stroke.
+#[derive(Default)]
+struct SlamLocks {
+    entries: BTreeSet<i64>,
+    all: BTreeSet<i64>,
+}
+
+fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> SlamLocks {
+    let mut entries = BTreeSet::new();
     for s in &plan.sections {
-        locks.insert((s.span.from().to_f64() * 16.0).round() as i64);
+        entries.insert((s.span.from().to_f64() * 16.0).round() as i64);
     }
     let mut drum_steps: Vec<i64> = own_events
         .iter()
@@ -3013,13 +3022,13 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTr
     drum_steps.sort_unstable();
     drum_steps.dedup();
     if let Some(&first) = drum_steps.first() {
-        locks.insert(first);
+        entries.insert(first);
     }
     for w in drum_steps.windows(2) {
         if let [a, b] = *w
             && b - a >= 16
         {
-            locks.insert(b);
+            entries.insert(b);
         }
     }
     for e in &song.music.events {
@@ -3028,10 +3037,11 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTr
         {
             let hush_end = (end.to_f64() * 16.0).floor() as i64;
             if let Some(&next) = drum_steps.iter().find(|&&s| s >= hush_end) {
-                locks.insert(next);
+                entries.insert(next);
             }
         }
     }
+    let mut all = entries.clone();
     let mut band_at: BTreeMap<i64, (BTreeSet<&str>, bool)> = BTreeMap::new();
     for e in &song.music.events {
         if e.part.as_deref() == Some(p.name.as_ref()) {
@@ -3052,10 +3062,10 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTr
     }
     for (step, (who, heavy)) in band_at {
         if who.len() >= 3 || (who.len() >= 2 && heavy) {
-            locks.insert(step);
+            all.insert(step);
         }
     }
-    locks
+    SlamLocks { entries, all }
 }
 
 fn drum_group(d: Drum) -> u8 {
@@ -3089,7 +3099,7 @@ fn drummed(
     clock: Clock,
     bar: i64,
     seed: u64,
-    live: Option<(Q, &BTreeSet<i64>)>,
+    live: Option<(Q, &SlamLocks)>,
 ) -> Result<Drummed, Refused> {
     let mut notes = Vec::new();
     let mut marks = Vec::new();
@@ -3155,7 +3165,7 @@ fn drummed(
         let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
         let snares = written.iter().any(|s| snare(s.piece));
         let empty = BTreeSet::new();
-        let anchors = live.map_or(&empty, |(_, locks)| locks);
+        let anchors = live.map_or(&empty, |(_, locks)| &locks.all);
         let perf = drummer.perform_in(&written, clock, bar, anchors);
         let kept: Vec<bool> = perf
             .played
@@ -3217,31 +3227,34 @@ fn drummed(
                     .map_or((0, 0.0, clock.at(h.step, 0)), |s| {
                         (s.0.late, s.3, clock.at(s.0.step, s.0.late) + s.2)
                     });
-                // At a locked entrance or band slam, the primary stroke of a
-                // sixteenth (including one nudged late by `behind(loose)` or
-                // `stretch 2 (behind loose)`, always < 0.5 sixteenths) locks
-                // to the true grid `clock.at(h.step, 0)` with only the
-                // drummer's own human offset preserved.
-                let primary_on_grid = written_frac < 0.5
+                // At a hard entrance (section start, post-gap, post-hush), the
+                // primary stroke of a sixteenth snaps to the true grid
+                // `clock.at(h.step, 0)` even when `behind(loose)` nudged it,
+                // keeping only the drummer's own human offset; mid-bar band
+                // slams lock around their written (possibly loose) stroke so
+                // the groove keeps its loose feel.
+                let post_gap = after_gap.contains(&h.step);
+                let is_entry = post_gap || locks.entries.contains(&h.step);
+                let snap_to_grid = is_entry
+                    && written_frac < 0.5
                     && first_late
                         .get(&(h.step, drum_group(h.piece)))
                         .is_none_or(|&l| l == written_late);
-                let lock_s = if primary_on_grid {
+                let lock_s = if snap_to_grid {
                     clock.at(h.step, 0)
                 } else {
                     grid_s
                 };
                 lock_all[idx] = lock_s;
-                let post_gap = after_gap.contains(&h.step);
                 if !is_flam_grace[idx]
-                    && (locks.contains(&h.step) || post_gap)
+                    && (locks.all.contains(&h.step) || post_gap)
                     && matches!(
                         h.piece,
                         Drum::Kick | Drum::Snare | Drum::Crash | Drum::China | Drum::FloorTom
                     )
                 {
                     let lo = if post_gap { 0.0 } else { -0.0022 };
-                    let delta = if primary_on_grid {
+                    let delta = if snap_to_grid {
                         h.at - clock.at(h.step, written_late)
                     } else {
                         at_s - lock_s
@@ -3742,7 +3755,7 @@ mod tests {
                 clock,
                 16,
                 song.seed,
-                Some((Q::bars(24), &BTreeSet::new())),
+                Some((Q::bars(24), &SlamLocks::default())),
             )
             .unwrap();
             let still = |at: f64| (8.0..16.0).contains(&at) || at >= 23.0;
