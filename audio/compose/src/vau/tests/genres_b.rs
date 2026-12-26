@@ -967,11 +967,18 @@ fn run_genre_suite(
                 *tunes.entry(phrase_text(&pg, tune_name)).or_default() += 1;
                 *forms.entry(form_sig(&pg)).or_default() += 1;
 
-                // Shuffled-contract control song.
+                // Shuffled-contract control song. (Where every style writes
+                // its songs wholly itself there are no parts to mix: the same
+                // songs, each under a style dealt to it.)
                 let draw = (idx as u64) * 1000 + n;
-                let (_, sc_ctrl) = write_mode(genre, Mode::Mixed(draw), n)
-                    .unwrap_or_else(|e| panic!("{genre} ctrl {draw}: {e}"));
-                ctrl_rows.push((idx, features(&sc_ctrl)));
+                if styles.iter().all(|(s, _)| writes_itself(genre, s)) {
+                    let dealt = (seed::mix(draw, 0xDEA1) % styles.len() as u64) as usize;
+                    ctrl_rows.push((dealt, features(&s)));
+                } else {
+                    let (_, sc_ctrl) = write_mode(genre, Mode::Mixed(draw), n)
+                        .unwrap_or_else(|e| panic!("{genre} ctrl {draw}: {e}"));
+                    ctrl_rows.push((idx, features(&sc_ctrl)));
+                }
             }
         }
         let max_share =

@@ -69,13 +69,11 @@
 (op answer-of ('line 'word) here
   (step '(low (low (free ,(answering (source line here) (source word here))))) here))
 ; The kick of each bar where a line strikes, but not on the snare.
-(op begun-at (m k) here (if (= k 1) 0 (+ (note-beats (nth m (- k 1))) (begun-at m (- k 1)))))
-(op but-the-snare (m) here
-  (let m (source m here))
-  (item-by-item (vau (n k all) there (if (= (begun-at m k) 2) (note-gone n) n)) m))
 (op kicked-with ('what m) here
   (let whole (source what here))
-  (item-by-item (vau (d k all) there (kicked-as (but-the-snare (nth whole k)) (source d here))) (source m here)))
+  (item-by-item (vau (d k all) there
+    (item-by-item (vau (r i of) there
+      (if (is (called r) 'kick) '(kick ,(strokes-but (source (nth whole k) here) 1 0 1)) r)) (source d here))) (source m here)))
 (op twice-as-fast (m) here '(stretch 1/2 ,m))
 ; ---- What differs from song to song ----
 (op nearly (hot) here
@@ -88,3 +86,13 @@
     (if (is x 'up) (if (ups-before plan k) '(several (rewrite tap as-written) climb) 'climb) x)) plan))
 (op ups-before (plan k) here
   (if (= k 1) 0 (+ (is (nth plan (- k 1)) 'up) (ups-before plan (- k 1)))))
+; ---- A bar of half-time drums ----
+; A kick on the one and some more, none under the snare; the snare on three,
+; and what a hand does before and after it. (Put together of small pieces: a
+; song seldom has another's.)
+(op a-kick () here
+  (join "X" (pick "---" "--X" "-X-" "---") (pick "----" "--X-" "X---" "-X--" "---X") (pick "----" "--X-" "---X" "-X--") (pick "X---" "----" "--X-" "-X--" "X-X-")))
+(op a-few-kicks () here
+  (join "X---" (pick "----" "--X-" "----" "---x") (pick "----" "--X-" "---x" "-X--") (pick "----" "--X-" "x---" "-x--" "---x")))
+(op a-snare () here
+  (join (pick "--------" "----o---" "------o-" "-------o" "--o-----" "--------") (pick "X-------" "X-----x-" "X--x----" "X----x--" "X------x" "X---x---" "X--o--o-")))
