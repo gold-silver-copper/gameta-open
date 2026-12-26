@@ -166,7 +166,7 @@ impl Vowel {
                 0.18,
             ),
             Vowel::Oh => (
-                [1.2, 0.5, 0.3, 0.28, 0.57, 1.8, 2.97, 3.23, 1.62, 0.45],
+                [1.2, 0.53, 0.34, 0.36, 0.77, 2.4, 4.28, 4.7, 2.75, 0.94],
                 0.5,
             ),
         }
@@ -1233,7 +1233,7 @@ fn enters(s: &mut Singer, asked: &Asked) {
 /// singer's own, and this note's.
 fn parts_for(inside: f32, s: &Singer) -> u32 {
     let own = own(s.who.id, 0, 4) + 0.3 * s.who.today(s.sang, 1);
-    ((0.03 + 0.016 * own) * inside) as u32
+    ((0.022 + 0.014 * own) * inside) as u32
 }
 
 /// A singer begins a note: from silence with breath; still sounding, it

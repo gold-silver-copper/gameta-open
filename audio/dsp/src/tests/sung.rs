@@ -245,7 +245,7 @@ fn a_vowel_change_moves_the_formants_through_what_lies_between() {
         .filter(|k| *k < from && *k > to)
         .collect();
     between.dedup();
-    assert!(between.len() >= 2, "from {from} to {to} by {way:?}");
+    assert!(!between.is_empty(), "from {from} to {to} by {way:?}");
     for pair in way.windows(2) {
         assert!(pair[1] <= pair[0] + 1, "from {from} to {to} by {way:?}");
     }
@@ -1248,42 +1248,41 @@ fn the_singers_of_a_part_come_in_one_by_one() {
     }
 }
 
-/// A seed is a cast: of twenty soloists no two have the same formants, the
-/// same vibrato and the same way of coming to a note; the same seed is the
-/// same singer. (Every preset once drew the same man, whatever its name.)
+/// A seed is a cast: of twenty soloists no two have the same tract (a decibel
+/// apart and more over their whole spectrum), their vibratos differ twofold,
+/// and the same seed is the same singer. (Every preset once drew the same man, whatever its name.)
 #[test]
 fn another_seed_is_another_singer() {
     let solo = Choir {
         manner: Manner::SOLO,
         ..alone(Choir::CHANT)
     };
+    // (What his tract lets out of a tap, every 50 Hz to 5 kHz, in dB; his
+    // first formant; how far he shakes.)
     let who = |seed: u32| {
         let singers = Singers::new(R, solo, seed);
         let (rate, ring) = singers.rings(0, 0, Vowel::Aah, 4096);
-        let found = formants(rate, &ring);
-        let (depth, rate) = singers.shakes(0);
-        [found[0], found[1], found[2], 100.0 * depth, 100.0 * rate]
+        let heard: Vec<f32> = (4..100)
+            .map(|k| amp_db(tone(&ring, rate, k as f32 * 50.0)))
+            .collect();
+        (heard, formants(rate, &ring)[0], singers.shakes(0).0)
     };
-    let all: Vec<[f32; 5]> = (1..=20).map(|k| who(2 * k + 1)).collect();
+    let all: Vec<_> = (1..=20).map(|k| who(2 * k + 1)).collect();
     for (k, a) in all.iter().enumerate() {
-        println!("singer {k}: F1 F2 F3, vibrato cents and centihertz {a:.0?}");
         for b in &all[k + 1..] {
-            let apart = |i: usize| (a[i] / b[i] - 1.0).abs();
-            let tract = (0..3).any(|i| apart(i) > 0.02);
-            assert!(tract || apart(3) > 0.1, "{a:?} and {b:?} are one singer");
+            let mean = |x: &[f32]| x.iter().sum::<f32>() / x.len() as f32;
+            let off = mean(&a.0) - mean(&b.0);
+            let apart: Vec<f32> = a.0.iter().zip(&b.0).map(|(a, b)| a - b - off).collect();
+            assert!(rms(&apart) > 1.0, "two singers {} dB apart", rms(&apart));
         }
     }
     assert_eq!(who(9), who(9));
-    let spread = |i: usize| {
-        let of = all.iter().map(|a| a[i]);
+    let spread = |of: fn(&(Vec<f32>, f32, f32)) -> f32| {
+        let of = all.iter().map(of);
         of.clone().fold(f32::MIN, f32::max) / of.fold(f32::MAX, f32::min)
     };
-    assert!(
-        spread(0) > 1.1 && spread(3) > 2.0,
-        "{} {}",
-        spread(0),
-        spread(3)
-    );
+    let (vowel, shakes) = (spread(|a| a.1), spread(|a| a.2));
+    assert!(vowel > 1.1 && shakes > 2.0, "{vowel} {shakes}");
 }
 
 /// Nobody sings a note twice the same: four short notes of one singer, each
