@@ -621,12 +621,18 @@ pub fn lay(music: &mut Music, players: &[Player], key: i32) {
         .map(|p| (p, strikes(music, &p.name, &lines)))
         .filter(|h| !h.1.is_empty())
         .collect();
-    let holds: BTreeSet<&str> = hands.iter().map(|h| &*h.0.name).collect();
-    let heights = heights(&sung);
-    let height = |who: &str| heights.get(who).copied().unwrap_or(f64::INFINITY);
+    // (Who has the bottom is asked scene by scene: what somebody plays in one
+    // is nothing to the chords of another.)
+    let scene = |at: f64| lines.partition_point(|l| *l <= at);
+    let mut holds: BTreeSet<(usize, &str)> = BTreeSet::new();
+    for (p, lines_of) in &hands {
+        holds.extend(lines_of.iter().flatten().map(|s| (s.section, &*p.name)));
+    }
+    let heights = heights(&sung, scene);
     for s in &mut sung {
-        if let Some(who) = s.who.filter(|w| !holds.contains(w)) {
-            s.height = height(who);
+        let there = s.who.map(|w| (scene(s.at), w));
+        if let Some(there) = there.filter(|t| !holds.contains(t)) {
+            s.height = heights.get(&there).copied().unwrap_or(f64::INFINITY);
         }
     }
     // (Which note each event of a chord is now, and those there are besides.)
@@ -634,7 +640,7 @@ pub fn lay(music: &mut Music, players: &[Player], key: i32) {
     for (p, lines_of) in &hands {
         let others: Vec<&Sung> = sung.iter().filter(|s| s.who != Some(&*p.name)).collect();
         for chords in lines_of {
-            hold(chords, &others, (p, height(&p.name)), key, &mut now, music);
+            hold(chords, &others, (p, &heights), key, &mut now, music);
         }
     }
     if now.is_empty() {
@@ -665,28 +671,31 @@ struct Sung<'a> {
     pitch: i32,
     /// Whether it is a tune's, and not one of a chord.
     tune: bool,
-    /// How high its player is on the whole; one who holds chords is out of
-    /// this.
+    /// How high its player is in that scene; one who holds chords in it is out
+    /// of this.
     height: f64,
 }
 
-/// A player lower than this on the whole has the bottom, under every hand that
+/// A player lower than this in a scene has the bottom, under every hand that
 /// is higher than he is: g under middle c. (A hand that is lower is a bass
 /// itself, by whatever name: monks on their fifths under a cello.)
 const LOW: f64 = 55.0;
 
-/// How high everybody is on the whole.
-fn heights<'a>(sung: &[Sung<'a>]) -> BTreeMap<&'a str, f64> {
-    let mut all: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+/// How high somebody is in one scene, on the whole.
+type Heights<'a> = BTreeMap<(usize, &'a str), f64>;
+
+fn heights<'a>(sung: &[Sung<'a>], scene: impl Fn(f64) -> usize) -> Heights<'a> {
+    let mut all: BTreeMap<(usize, &str), (f64, f64)> = BTreeMap::new();
     for s in sung {
         if let Some(who) = s.who {
-            let (sum, time) = all.entry(who).or_default();
+            let (sum, time) = all.entry((scene(s.at), who)).or_default();
             *sum += f64::from(s.pitch) * (s.end - s.at);
             *time += s.end - s.at;
         }
     }
-    let mean =
-        |(who, (sum, time)): (&'a str, (f64, f64))| (time > 0.0).then_some((who, sum / time));
+    let mean = |(who, (sum, time)): ((usize, &'a str), (f64, f64))| {
+        (time > 0.0).then_some((who, sum / time))
+    };
     all.into_iter().filter_map(mean).collect()
 }
 
@@ -714,7 +723,7 @@ fn bottom(notes: &[&Sung], from: f64, to: f64) -> Vec<(i32, f32)> {
 fn hold(
     strikes: &[Strike],
     others: &[&Sung],
-    (p, height): (&Player, f64),
+    (p, heights): (&Player, &Heights),
     key: i32,
     now: &mut BTreeMap<usize, Vec<i32>>,
     music: &Music,
@@ -724,6 +733,9 @@ fn hold(
     let mut sounding: Vec<&Sung> = Vec::new();
     let mut coming = others.iter().copied().peekable();
     for scene in strikes.chunk_by(|a, b| a.section == b.section) {
+        let there = scene.first().map_or(0, |s| s.section);
+        let height = heights.get(&(there, &*p.name)).copied();
+        let height = height.unwrap_or(f64::INFINITY);
         // Where the page has them, all of the scene's chords together.
         let (mut sum, mut time) = (0.0f64, 0.0f64);
         for s in scene {
