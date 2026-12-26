@@ -403,6 +403,8 @@ const PRIMS: &[(&str, Prim)] = &[
         c.fault("(rates 1 2 4) is how often a bass's mouth opens in each beat: (wobbled (rates 1 2 4) music)")
     }),
     ("wobbled", wobbled),
+    ("shape", super::turned::shape),
+    ("shaped", super::turned::shaped),
     // The song.
     ("section", section),
     ("song", super::play::song),
@@ -416,7 +418,7 @@ pub fn words() -> impl Iterator<Item = &'static str> {
     PRIMS.iter().map(|(n, _)| *n)
 }
 
-fn music(m: Music) -> R<Value> {
+pub(super) fn music(m: Music) -> R<Value> {
     Ok(Value::Music(Rc::new(m)))
 }
 
@@ -2013,9 +2015,14 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 (Some("hard"), _) => (accent, vel) = (true, 1.0),
                 (Some("soft"), _) => vel = 0.55,
                 (_, Some([b, by])) if b.word() == Some("bend") => {
-                    bend = ev.num(by, here)?.to_f64() as f32;
+                    let far = ev.num(by, here)?.to_f64();
+                    super::play::within(by, far, (-24.0, 24.0), "a note is bent by", "half steps")?;
+                    bend = far as f32;
                 }
-                _ => return m.fault(format!("a note is not `{m}`")),
+                _ => match super::turned::mark(ev, m, out.len.0, len, here)? {
+                    Some(turned) => out.events.push(turned),
+                    None => return m.fault(format!("a note is not `{m}`")),
+                },
             }
         }
         let at = (here.world.now.plus(out.len.0)).map_err(|e| refused(n, e))?;
@@ -2045,7 +2052,8 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `(chords (1 2) (6 1) (5 1 major))`: triads on degrees of the key, each
-/// so many bars.
+/// so many bars. `dark` is the key's own but where that is major, and not on
+/// the fifth degree: there it is a bare fifth.
 fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut out = Music::default();
     for n in x {
@@ -2062,6 +2070,12 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 Some("major") => all = vec![root, above(4)?, above(7)?],
                 Some("minor") => all = vec![root, above(3)?, above(7)?],
                 Some("open") => all = vec![root, above(7)?, above(12)?],
+                Some("dark") => {
+                    let major = [root, above(4)?, above(7)?];
+                    if all == major && d.rem_euclid(7) != 5 {
+                        all = vec![root, above(7)?, above(12)?];
+                    }
+                }
                 Some("seven") => all.push(up(6)?),
                 _ => return m.fault(format!("a chord is not `{m}`")),
             }
@@ -2132,17 +2146,23 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
             };
             let at = Q::sixteenths(i as i64);
             let w = &here.world;
-            let own = |k: u64| {
-                let place = (w.now.to_f64() * 16.0) as u64 + i as u64;
-                chance::dice(ev.song.seed ^ (drum as u64) << 40, place << 3 | k)
-            };
-            // (Never two strokes alike: how hard, and where on the head.)
-            let hand = 1.0 - 0.4 * w.varied * own(1);
             let strokes = c.to_digit(10).map_or(1, i64::from);
             let one = Q::sixteenths(1)
                 .over(Q::bars(strokes))
                 .map_err(|e| refused(node, e))?;
             for k in 0..strokes {
+                let own = |j: u64| {
+                    let place = (w.now.to_f64() * 16.0) as u64 + i as u64;
+                    let slot = if k == 0 {
+                        place << 3 | j
+                    } else {
+                        ((place * 16 + k as u64) << 3) | j
+                    };
+                    chance::dice(ev.song.seed ^ (drum as u64) << 40, slot)
+                };
+                // (Never two strokes alike: how hard, and where on the head;
+                // each sub-stroke of a roll gets its own draw.)
+                let hand = 1.0 - 0.4 * w.varied * own(1);
                 let into = one
                     .times(k)
                     .and_then(|t| at.plus(t)?.plus(behind(w.loose, own(2))));
@@ -2365,6 +2385,9 @@ fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
 
 fn sweep(ev: &mut Eval, call: &Node, x: &[Node], here: &Here, up: bool) -> R<Value> {
     let len = one(ev, call, x, here)?;
+    if len <= Q::ZERO {
+        return call.fault(format!("{call} lasts no time"));
+    }
     let vel = here.world.vel(0.8);
     single(call, len, What::Sweep { up, vel })
 }
@@ -3170,23 +3193,30 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     music(out)
 }
 
-/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
-/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
-/// from where the music begins, round and round. Every item is a beat, so that
-/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
-/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
-/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
-fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [sway, x @ ..] = x else {
-        return call.fault("(wobbled (rates 1 2 4) music)");
-    };
-    let (mut list, mut names) = (sway.clone(), here.names.clone());
+/// A list as it is written, where it is said by a phrase's name, and the names
+/// it was written among.
+pub(super) fn said_as(n: &Node, here: &Here) -> (Node, Rc<super::eval::Names>) {
+    let (mut list, mut names) = (n.clone(), here.names.clone());
     for _ in 0..64 {
         let Some(Value::Phrase(p)) = list.word().and_then(|w| names.get(w)) else {
             break;
         };
         (list, names) = (p.0.clone(), p.1.clone());
     }
+    (list, names)
+}
+
+/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
+/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
+/// from where the music begins, round and round. Every item is a beat, so that
+/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
+/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
+/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
+pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [sway, x @ ..] = x else {
+        return call.fault("(wobbled (rates 1 2 4) music)");
+    };
+    let (list, names) = said_as(sway, here);
     let rates: Vec<Node> = match list.list() {
         Some([_, all @ ..]) if list.head() == Some("rates") && !all.is_empty() => (all.iter())
             .filter(|n| !matches!(n.form, Form::Remark(_)))
@@ -3527,9 +3557,19 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         .filter(|v| (ev.song.versions.get(*v)).is_some_and(|v| v.phrase == word))
         .and_then(|v| ev.firsts.get(&v).cloned())
         .unwrap_or_else(|| old.0.clone());
-    let mut now = old.0.clone();
-    let a_text = matches!(now.form, Form::Text(_)) || now.head() == Some("join");
-    let a_number = matches!(now.form, Form::Num(..));
+    // (A phrase that is only another's name is what that one is.)
+    let (mut said, mut far) = (old.0.clone(), 0);
+    while let Some(Value::Phrase(p)) = said.word().and_then(|w| here.names.get(w)) {
+        said = p.0.clone();
+        far += 1;
+        if far > 64 {
+            return name.fault(format!("`{name}` is only ever another name for itself"));
+        }
+    }
+    // (What it is comes from there, as if it were written here.)
+    let mut now = said.clone();
+    let a_text = matches!(said.form, Form::Text(_)) || said.head() == Some("join");
+    let a_number = matches!(said.form, Form::Num(..));
     for edit in &all {
         // (Home, wherever it has been since.)
         if edit.word() == Some("as-written") {
@@ -3567,6 +3607,16 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         };
         ev.making(line, size(&now))?;
     }
+    // (What an edit made is played in the metre the page is.)
+    let keep = ev.song.meter.to_f64();
+    let now = match super::metre::refitted(&now, &first, keep) {
+        Ok(now) => now,
+        Err(note) => {
+            return line.fault(format!(
+                "in this metre there is no time for {note}: it begins after its bar has ended, in {now}"
+            ));
+        }
+    };
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();
@@ -3609,13 +3659,31 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     Ok(told.into_iter().map(made).collect())
 }
 
+/// Whether what a phrase says is an edit: a rule, another's name, or a call
+/// that still waits for its last operand.
+fn an_edit(n: &Node, here: &Here) -> bool {
+    let Some([head, given @ ..]) = n.list() else {
+        return n.word().is_some();
+    };
+    let Some(word) = head.word() else {
+        return false;
+    };
+    let op = here.names.under_it(word).or_else(|| here.names.get(word));
+    let waits = matches!(op, Some(Value::Op(op)) if !op.rest && given.len() + 1 == op.params.len());
+    word == "then" || waits
+}
+
 /// The edits an expression names, in order.
 pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
     if deep > 16 || out.len() > 64 {
         return e.fault("a rule of rules without end");
     }
     if let Some(Value::Phrase(p)) = e.word().and_then(|w| here.names.get(w)) {
-        return edits_in(&p.0, here, deep + 1, out);
+        // (A tune called what an edit of a book is called is no edit: that is.)
+        let hides = e.word().and_then(|w| here.names.under_it(w)).is_some();
+        if !hides || an_edit(&p.0, here) {
+            return edits_in(&p.0, here, deep + 1, out);
+        }
     }
     match e.list() {
         Some([_, parts @ ..]) if e.head() == Some("then") => {
