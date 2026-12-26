@@ -115,7 +115,7 @@ pub struct HarpsichordNode {
 
 impl HarpsichordNode {
     fn new(h: &Harpsichord, prep: Prepare) -> HarpsichordNode {
-        let it = dsp::Harpsichord::new(prep.rate as f32, h.seed);
+        let it = dsp::Harpsichord::new(prep.rate as f32, h.seed).handed(prep.pool);
         HarpsichordNode {
             made: it.clone(),
             it,
@@ -202,6 +202,9 @@ impl Node for HarpsichordNode {
             }
             self.out.put(0, i, y);
             self.out.put(1, i, y);
+        }
+        for _ in 0..self.it.steals() {
+            cx.steal();
         }
         self.out.send(cx);
         if self.settled {

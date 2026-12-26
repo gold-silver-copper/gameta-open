@@ -41,17 +41,17 @@ const RINGS: [(f32, f32); 5] = [
 const STIFF: [(f32, f32); 3] = [(29.0, 9.0e-5), (60.0, 4.0e-5), (88.0, 1.0e-4)];
 /// Where it loses its top as it rings (Hz).
 const DULLS: [(f32, f32); 4] = [
-    (29.0, 5_000.0),
-    (48.0, 9_000.0),
-    (60.0, 14_000.0),
+    (29.0, 9_000.0),
+    (48.0, 15_000.0),
+    (60.0, 20_000.0),
     (72.0, 22_000.0),
 ];
-const BRIGHT: f32 = 0.9;
+const BRIGHT: f32 = 0.96;
 /// How even the keys are made (a level, by the note).
 const LEVELS: [(f32, f32); 3] = [(29.0, 1.0), (60.0, 1.0), (88.0, 1.0)];
 /// How sharply rubber meets the anvil: the top it leaves (Hz), struck as soft
 /// and as hard as can be.
-const MEETS: (f32, f32) = (1_800.0, 11_000.0);
+const MEETS: (f32, f32) = (450.0, 12_000.0);
 /// Seconds a string rings in the yarn at middle C, and what a key that comes
 /// up stirs of it.
 const YARN: f32 = 0.045;
@@ -66,8 +66,9 @@ const TONE: (f32, f32) = (260.0, 2_200.0);
 const LOWEST: f32 = 45.0;
 const LEAN: f32 = 0.15;
 const PUSH: f32 = 0.7;
+const EVENS: f32 = 0.35;
 const STILL: f32 = 1e-4;
-const GAIN: f32 = 0.2;
+const GAIN: f32 = 0.08;
 
 /// How a key is struck.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -109,7 +110,7 @@ pub struct Panel {
 impl Panel {
     pub const PLAIN: Panel = Panel {
         thin: 1.0,
-        round: 0.5,
+        round: 0.35,
         mute: 0.0,
         ring: 1.0,
         release: 1.0,
@@ -162,10 +163,11 @@ struct Key {
     throws: f32,
     thrown: u32,
     sharp: f32,
-    pushed: f32,
+    pushed: (f32, f32),
     live: bool,
     owner: Option<u64>,
     down: bool,
+    when: u64,
     bend: f32,
     gain: f32,
     tilt: f32,
@@ -197,10 +199,11 @@ impl Key {
             throws: 0.0,
             thrown: u32::MAX,
             sharp: 1.0,
-            pushed: 0.0,
+            pushed: (0.0, 0.0),
             live: false,
             owner: None,
             down: false,
+            when: 0,
             bend: 0.0,
             gain: 1.0,
             tilt: 0.0,
@@ -233,12 +236,16 @@ impl Key {
         } else {
             0.0
         };
-        self.pushed += self.sharp * (to - self.pushed);
-        self.pushed
+        // (Rubber gives and comes back: twelve decibels an octave.)
+        self.pushed.0 += self.sharp * (to - self.pushed.0);
+        self.pushed.1 += self.sharp * (self.pushed.0 - self.pushed.1);
+        self.pushed.1
     }
 
     fn sounds(&self) -> bool {
-        self.thrown < self.period as u32 || self.pushed.abs() > STILL || self.string.level() > STILL
+        self.thrown < self.period as u32
+            || self.pushed.1.abs() > STILL
+            || self.string.level() > STILL
     }
 
     fn up(&mut self, panel: &Panel) {
@@ -266,10 +273,15 @@ impl Key {
 pub struct Clavinet {
     rate: f32,
     keys: Vec<Key>,
+    /// How many keys it is played with at once, and who was taken from.
+    hands: usize,
+    pressed: u64,
+    steals: usize,
     panel: Panel,
-    /// What of it glides: the pickups, the drive, the bottom and the top.
-    now: [f32; 5],
-    to: [f32; 5],
+    /// What of it glides: the pickups, the drive and what evens it, the bottom
+    /// and the top.
+    now: [f32; 6],
+    to: [f32; 6],
     glide: f32,
     noise: White,
     knock: (f32, f32),
@@ -285,14 +297,22 @@ pub struct Clavinet {
 
 impl Clavinet {
     pub fn new(rate: f32, seed: u32) -> Clavinet {
+        Clavinet::handed(rate, seed, KEYS)
+    }
+
+    /// One on which `hands` keys are held at once at most.
+    pub fn handed(rate: f32, seed: u32, hands: usize) -> Clavinet {
         let rate = crate::tube::rate(rate);
         let d = Panel::PLAIN;
-        let now = [d.thin, d.round, 1.0, 1.0, 1.0];
+        let now = [d.thin, d.round, 1.0, 1.0, 1.0, 1.0];
         Clavinet {
             rate,
             keys: (0..KEYS)
                 .map(|k| Key::new(rate, RANGE.0 + k as f32, seed))
                 .collect(),
+            hands: hands.clamp(1, KEYS),
+            pressed: 0,
+            steals: 0,
             panel: d,
             now,
             to: now,
@@ -321,6 +341,8 @@ impl Clavinet {
             panel.thin,
             panel.round,
             factor(panel.drive),
+            // (Driven, it is louder a little, and breaks up.)
+            factor(-EVENS * panel.drive),
             factor(panel.bass),
             factor(panel.treble),
         ];
@@ -346,9 +368,13 @@ impl Clavinet {
         }
         let (rate, panel) = (self.rate, self.panel);
         let at = (note - RANGE.0).round().max(0.0) as usize;
+        self.frees(at);
+        self.pressed += 1;
+        let when = self.pressed;
         let Some(key) = self.keys.get_mut(at) else {
             return false;
         };
+        key.when = when;
         (key.owner, key.down, key.live) = (Some(owner), true, true);
         (key.bend, key.gain, key.tilt) = (0.0, 1.0, 0.0);
         let hammer = held(how.hammer, 0.25, 4.0, 1.0);
@@ -366,6 +392,26 @@ impl Clavinet {
         self.knock.0 = self.knock.0.max(KNOCK.0 * vel * panel.knock);
         self.silent = false;
         true
+    }
+
+    /// The oldest key comes up where as many are down as there are hands for,
+    /// if the key about to be played is not one of them.
+    fn frees(&mut self, at: usize) {
+        let down = self.keys.iter().filter(|k| k.down).count();
+        if down < self.hands || self.keys.get(at).is_none_or(|k| k.down) {
+            return;
+        }
+        let of = self.panel;
+        let held = self.keys.iter_mut().filter(|k| k.down);
+        if let Some(key) = held.min_by_key(|k| k.when) {
+            key.up(&of);
+            self.steals += 1;
+        }
+    }
+
+    /// Keys taken from under a hand since the last call.
+    pub fn steals(&mut self) -> usize {
+        std::mem::take(&mut self.steals)
     }
 
     /// The key `owner` holds comes up. True if there is one.
@@ -406,7 +452,7 @@ impl Clavinet {
         for (now, to) in self.now.iter_mut().zip(self.to) {
             *now += self.glide * (to - *now);
         }
-        let [thin, round, drive, bass, treble] = self.now;
+        let [thin, round, drive, evens, bass, treble] = self.now;
         let (mut sum, mut any) = (0.0f32, false);
         for key in self.keys.iter_mut().filter(|k| k.live) {
             any = true;
@@ -429,7 +475,7 @@ impl Clavinet {
                 (key.live, key.owner) = (false, None);
                 key.string.silence();
                 key.line.clear();
-                (key.heard, key.dark, key.pushed) = (0.0, 0.0, 0.0);
+                (key.heard, key.dark, key.pushed) = (0.0, 0.0, (0.0, 0.0));
                 key.thrown = u32::MAX;
             }
         }
@@ -448,7 +494,7 @@ impl Clavinet {
         self.tone.1 += self.poles.1 * (sum - self.tone.1);
         let y = sum + (bass - 1.0) * self.tone.0 + (treble - 1.0) * (sum - self.tone.1);
         let push = PUSH * drive;
-        let y = (soft(push * y + LEAN) - soft(LEAN)) / (PUSH * (drive * drive.sqrt()).sqrt());
+        let y = (soft(push * y + LEAN) - soft(LEAN)) * evens / PUSH;
         self.blocked += self.blocks * (y - self.blocked);
         let y = GAIN * (y - self.blocked);
         if !y.is_finite() {
@@ -456,7 +502,7 @@ impl Clavinet {
                 (key.live, key.owner, key.down) = (false, None, false);
                 key.string.silence();
                 key.line.clear();
-                (key.heard, key.dark, key.pushed) = (0.0, 0.0, 0.0);
+                (key.heard, key.dark, key.pushed) = (0.0, 0.0, (0.0, 0.0));
             }
             (self.tone, self.knock, self.blocked) = ((0.0, 0.0), (0.0, 0.0), 0.0);
             self.silent = true;
@@ -486,6 +532,7 @@ crate::restore_fields!(Key {
     live,
     owner,
     down,
+    when,
     bend,
     gain,
     tilt,
@@ -494,6 +541,9 @@ crate::restore_fields!(Key {
 crate::restore_fields!(Clavinet {
     rate,
     keys,
+    hands,
+    pressed,
+    steals,
     panel,
     now,
     to,
