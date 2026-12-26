@@ -164,7 +164,7 @@ fn fit(n: &Node, keep: f64) -> Node {
         form: Form::List(l.into()),
     };
     if let (Some("tune"), Some((head, notes))) = (n.head(), l.split_first()) {
-        let sung = tune(notes, BEATS * (1.0 - keep), 16).unwrap_or_else(|| notes.to_vec());
+        let sung = tune(notes, BEATS * (1.0 - keep), 48).unwrap_or_else(|| notes.to_vec());
         return list(std::iter::once(head.clone()).chain(sung).collect());
     }
     let struck = |x: &Node| match &x.form {
