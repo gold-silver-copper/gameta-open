@@ -44,8 +44,8 @@ use crate::instruments::{Family, Kind};
 use dsp::{GuitarPatch, Touch, Voicing};
 use crate::fx::{Rig, StereoRig};
 use crate::song::{
-    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Prepare, Ratio, Run, Seconds, Semitones,
-    Shape, SongBuilder, What,
+    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Plain, Prepare, Ratio, Run, Seconds,
+    Semitones, Shape, SongBuilder, Value, What,
 };
 
 use super::{Outs, Step, gain, steps};
@@ -519,7 +519,28 @@ struct GuitarNode {
     /// The guitar as made: what a reset puts it back to.
     made: dsp::Guitar,
     voiced: [f32; 3],
+    /// Which strings' values move within a stretch without events.
+    moves: Vec<bool>,
     out: Outs<2>,
+}
+
+/// What is done to string `k` for its note `owner`, `i` frames into the slice.
+/// Whether it stands still all through the slice.
+fn hands(cx: &Run<'_>, guitar: &mut dsp::Guitar, k: usize, owner: u64, i: usize) -> bool {
+    let occ = Occurrence(owner);
+    let mut still = true;
+    let mut held = |v: Value<'_>| {
+        still &= matches!(v, Value::One(Plain::Static(_)));
+        v.at(i)
+    };
+    let pitch = held(cx.note_value(occ, Guitar::PITCH));
+    let level = gain(held(cx.note_value(occ, Guitar::GAIN)));
+    let palm = held(cx.note_value(occ, Guitar::PALM));
+    let vibrato = held(cx.note_value(occ, Guitar::VIBRATO));
+    let feedback = held(cx.note_value(occ, Guitar::FEEDBACK));
+    guitar.express_string(k, pitch, level);
+    guitar.handle_string(k, palm, vibrato, feedback);
+    still
 }
 
 impl GuitarNode {
@@ -535,6 +556,7 @@ impl GuitarNode {
         let guitar = if g.strings.is_none() { guitar.as_keys() } else { guitar };
         GuitarNode {
             made: guitar.clone(),
+            moves: vec![false; guitar.strings_total()],
             guitar,
             voiced: [0.0, 1.0, 1.0],
             out: Outs::new(),
@@ -560,25 +582,27 @@ impl Node for GuitarNode {
             self.guitar.voice(b, r, m);
         }
         self.guitar.drive(gain(cx.value(Guitar::DRIVE).at(0)));
-        let GuitarNode { guitar, out, .. } = self;
+        let GuitarNode {
+            guitar, out, moves, ..
+        } = self;
         steps(cx, |step| match step {
             Step::Frames(a, b) => {
+                // (Each string its owner's values: the strings are the one
+                // table of who holds what, and between two events nobody
+                // takes one. What stands still is said once.)
+                let mut any = false;
+                for (k, moves) in moves.iter_mut().enumerate() {
+                    *moves = guitar
+                        .held_by(k)
+                        .is_some_and(|owner| !hands(cx, guitar, k, owner, a));
+                    any |= *moves;
+                }
                 for i in a..b {
-                    // (Each string its owner's values: the strings are the
-                    // one table of who holds what.)
-                    for k in 0..guitar.strings_total() {
-                        if let Some(owner) = guitar.held_by(k) {
-                            let occ = Occurrence(owner);
-                            let pitch = cx.note_value(occ, Guitar::PITCH).at(i);
-                            let level = gain(cx.note_value(occ, Guitar::GAIN).at(i));
-                            guitar.express_string(k, pitch, level);
-                            let held = |port| cx.note_value(occ, port).at(i);
-                            guitar.handle_string(
-                                k,
-                                held(Guitar::PALM),
-                                held(Guitar::VIBRATO),
-                                held(Guitar::FEEDBACK),
-                            );
+                    if any {
+                        for (k, _) in moves.iter().enumerate().filter(|m| *m.1) {
+                            if let Some(owner) = guitar.held_by(k) {
+                                hands(cx, guitar, k, owner, i);
+                            }
                         }
                     }
                     let [l, r] = guitar.run_takes();
