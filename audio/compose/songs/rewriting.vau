@@ -343,11 +343,11 @@
 (op inverted (m) here
   (let m (source m here))
   (let axis (eval (first-degree m here) here))
-  (if (tuneful m) (moved 0 (about axis m))
+  (if (tuneful m) (moved 0 (turned-about axis m))
   (if (sung-in m here)
-    (moved 0 (item-by-item (vau (b k all) there (about axis (source b here))) m))
+    (moved 0 (item-by-item (vau (b k all) there (turned-about axis (source b here))) m))
     (strokes-by 'back 0 m))))
-(op about (axis m) here
+(op turned-about (axis m) here
   (item-by-item (vau (n k all) there
       (if (note-stays n) n '(,(- (* 2 axis) (eval (called n) here)) ,@n))) m))
 (op first-degree (m there) here
