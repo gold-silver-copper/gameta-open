@@ -114,3 +114,10 @@ fn a_style_of_three_forms_is_caught_and_the_list_only_gets_shorter() {
         assert!(written, "{genre} has no {style}");
     }
 }
+#[test]
+fn joy_form_sample() {
+    for (name, all) in forms("breakcore") {
+        let (a, b) = different(&all);
+        println!("NATURAL {name} {a} {b}");
+    }
+}
