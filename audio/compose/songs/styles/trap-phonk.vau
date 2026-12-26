@@ -53,15 +53,15 @@
       (tape ,(floor (* bpm (pick 1.12 1.2 1.3))) ,(pick 0.7 0.8 0.9)))
     (lead ,(hire 'dark-bell 'bowl 'tonewheels 'worn-keys 'temple-bell) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -11 -6)) (echo ,(between -18 -12)))
-    (other ,(hire 'cello 'horn 'trombone) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
+    (other ,(hire 'cello 'horn 'trombone 'dark-bell 'tonewheels) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -10 -6)) (echo ,(between -18 -12)))
     ,(if (a-voice)
       '(held ,(pick 'choir-pads 'choir) (cut 400) (pump 0.5 0.1) (level -3) (room -4))
-      '(held ,(hire 'dark-pads 'darkpad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -6 -3)) (room ,(between -7 -3))))))
+      '(held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -6 -3)) (room ,(between -7 -3))))))
 (op whole-song () here
   (let mode (a-mode))
   (let bpm (a-tempo))
-  (let the-hook (a-haunted-hook mode 2 12))
+  (let the-hook (a-haunted-hook mode 3 12))
   (let turn (between 1 6))
   (let haze '(held (loop (low way))))
   ; What a drop has that the one before had not; no two of a song the same.
@@ -94,6 +94,7 @@
     (phrase theme ,the-hook)
     (phrase reply (tune (- 4)))
     (phrase way ,the-way)
+    (phrase around (chorded theme ,turn ,mode plain))
     (phrase break-beat ,(groove-of (pick 'half 'back)))
     (phrase run (razor break-beat "abcd" "efgh" "ijkl" "mnop"))
     (phrase cuts (seq run run run run))
@@ -141,10 +142,10 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
           drop
           ,@soon
-          ,@(it-becomes '(e augmented) turn mode 'plain)
+          ,@(it-becomes '(e augmented) turn mode 'around)
           (rewrite cuts as-written screwed)
           syrup
-          ,@(it-becomes '(e as-written ,(new-ends)) turn mode 'plain)
+          ,@(it-becomes '(e as-written ,(new-ends)) turn mode 'around)
           (rewrite cuts as-written habit)
           climb
           ,@second-thing
@@ -153,10 +154,10 @@
           drop)
         ; (Slow at once; then twice at speed, the second time far off.)
         '(s
-          ,@(it-becomes '(e augmented) turn mode 'plain)
+          ,@(it-becomes '(e augmented) turn mode 'around)
           (rewrite cuts as-written screwed)
           syrup
-          ,@(it-becomes '(e as-written ,(new-ends)) turn mode 'plain)
+          ,@(it-becomes '(e as-written ,(new-ends)) turn mode 'around)
           (rewrite cuts as-written habit)
           climb
           (rewrite habit moved-on)
@@ -164,7 +165,7 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
           drop
           ,@soon
-          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'around)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
@@ -176,26 +177,27 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
           drop
           ,@soon
-          ,@(it-sinks '(e ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e ,(far-off)) turn mode 'around)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
           drop
-          ,@(it-becomes '(e as-written augmented) turn mode 'plain)
+          ,@(it-becomes '(e as-written augmented) turn mode 'around)
           (rewrite cuts as-written screwed)
           syrup
           (rewrite cuts as-written habit)))
       (rewrite tick (ratchet 4 6))
       ,@at-last
       climb
-      ,@(it-comes-home turn mode 'plain)
+      ,@(it-comes-home turn mode 'around)
       (rewrite habit moved-on)
       (rewrite claps (in-bar 4 (snared "--------X--o--x-")) (in-bar 8 (snared ,(pick "-------oX--oX--X" "------x-X--o--XX" "-------oX-x-X--X"))))
       ,@third-thing
       (rewrite drop the-finale (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.5 (loop (low way))))))
       drop
+      ; (The tape is the last to stop: it runs on by itself, and is braked.)
       ,(pick
-        '(section 8 close ,(warmish 0.29) (over way) (tape (leave 4 (loop cuts))) (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(warmish 0.24) (over way) (lead (leave 4 (loop (far (free theme))))))
-        '(section 8 close ,(warmish 0.33) (over way) ,haze (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(warmish 0.45) (over way) (tape (loop cuts)) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (out 3 tape low808 kick clap))))))
+        '(section 8 close ,(warmish 0.33) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (lead (leave 4 (loop (free theme)))) (out 2 lead))
+        '(section 8 close ,(warmish 0.24) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (lead (loop (far (free theme)))) (out 4 lead))
+        '(section 8 close ,(warmish 0.33) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (held (leave 4 (loop (low way)))) (lead (loop (free theme))) (out 3 held lead))
+        '(section 8 close ,(warmish 0.42) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (low808 (loop deep)) (kick (loop feet)) (lead (loop (free theme))) (out 4 low808 kick lead))))))

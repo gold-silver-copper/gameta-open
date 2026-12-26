@@ -93,6 +93,7 @@
     (phrase theme ,the-hook)
     (phrase reply (tune (- 4)))
     (phrase way ,the-way)
+    (phrase around (chorded theme ,turn ,mode plain))
     (phrase low-line ,(a-low-line))
     (phrase deep (low (low (low low-line))))
     (phrase feet (grid (kick (struck-by low-line))))
@@ -138,10 +139,10 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by held) (left-by keys))
           drop
           ,@soon
-          ,@(it-becomes '(e ,(new-ends)) turn mode 'plain)
+          ,@(it-becomes '(e ,(new-ends)) turn mode 'around)
           (rewrite late (later 2))
           cold
-          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'around)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
@@ -149,10 +150,10 @@
           (rewrite tick (ratchet 4 6))
           ,@at-last
           climb
-          ,@(it-comes-home turn mode 'plain))
+          ,@(it-comes-home turn mode 'around))
         ; (Cold at once; the 808 slides first, and the snare is later each time.)
         '(s
-          ,@(it-becomes '(e ,(new-ends)) turn mode 'plain)
+          ,@(it-becomes '(e ,(new-ends)) turn mode 'around)
           cold
           climb
           (rewrite late (later 1))
@@ -160,7 +161,7 @@
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
           drop
           ,@soon
-          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'around)
           (rewrite late (later 2))
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
@@ -169,21 +170,21 @@
           (rewrite tick (ratchet 4 6))
           ,@at-last
           climb
-          ,@(it-comes-home turn mode 'plain))
+          ,@(it-comes-home turn mode 'around))
         ; (Two drops of it, the cold far off, and home for twice as long.)
         '(s
-          ,@(it-becomes '(e ,(new-ends)) turn mode 'plain)
+          ,@(it-becomes '(e ,(new-ends)) turn mode 'around)
           (rewrite late (later 2))
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
           drop
           ,@soon
-          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'around)
           cold
           (rewrite tick (ratchet 4 6))
           ,@at-last
           climb
-          ,@(it-comes-home turn mode 'plain)
+          ,@(it-comes-home turn mode 'around)
           ,@second-thing
           (rewrite drop (hotter 0.08) (left-by held) (left-by keys) (joined-by (other (loop reply))))
           drop))
