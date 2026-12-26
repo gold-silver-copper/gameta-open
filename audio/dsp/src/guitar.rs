@@ -122,8 +122,8 @@ impl Voicing {
         level: 1.64,
     };
     /// A baritone or an 8-string doubled, huge and tight: the lowest
-    /// octave cut before the drive, mids scooped after, the mic off the
-    /// cone's centre; the low end under it is the bass's and the kick's.
+    /// octave cut before the drive, the mic off the cone's centre where its
+    /// upper mids dip; the low end under it is the bass's and the kick's.
     pub const WIDE: Voicing = Voicing {
         gain: 0.6,
         tight: 0.55,
@@ -167,8 +167,9 @@ impl Voicing {
         master: 0.5,
         level: 1.33,
     };
-    /// The scooped sound of death metal's old records: bass and treble
-    /// up, the mid knob all the way down after the drive.
+    /// The scooped sound of death metal's old records: the bass up
+    /// and the mid knob nearly all the way down after the drive, off a cone
+    /// that adds no edge of its own.
     pub const SCOOPED: Voicing = Voicing {
         gain: 0.65,
         tight: 0.45,
