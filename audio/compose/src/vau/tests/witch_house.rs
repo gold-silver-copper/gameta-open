@@ -63,8 +63,8 @@ fn slides(p: &Piece) -> Vec<Slide> {
 
 /// Seconds until `808-screw`, sliding so many half steps, is within half of one
 /// of where it goes: the way left falls to a twentieth in the seconds the note
-/// says, or in those it is made with, asked of the instrument itself, so that one made slower or
-/// faster is not left behind by the kicks.
+/// says, or in those it is made with, asked of the instrument itself, so that
+/// one made slower or faster is not left behind by the kicks.
 fn arrives(s: &Slide) -> f64 {
     let screw = EightPreset::named("808 screw").unwrap();
     let far = s.far;
