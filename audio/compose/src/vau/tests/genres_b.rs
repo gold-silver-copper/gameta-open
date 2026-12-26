@@ -1264,6 +1264,10 @@ fn dubstep_breathes_before_a_third_drop_and_ends_at_home() {
     for (style, _) in DUBSTEP_STYLES {
         for n in 93_040..93_080 {
             let text = crate::vau::page_as("dubstep", style, n).unwrap();
+            // (And its headline is there: what is done to a page can lose it.)
+            if !text.starts_with(&format!("; {style}: ")) {
+                faults.push(format!("{style} {n}: no headline"));
+            }
             let all = super::scenes(&text);
             let roles: Vec<&str> = all.iter().map(|s| s.role.as_str()).collect();
             let most = dubstep_full_on_end(&roles);

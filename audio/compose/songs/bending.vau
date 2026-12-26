@@ -125,6 +125,11 @@
 (op goes-far ('old 'new beats '...who) here
   (let those (who-goes old new who here))
   (if (count those) '(overhanging ,beats (far (only-for ,old ,@those))) '(par)))
+; A page with something done to each seam of its song, `(how seam)`.
+(op each-seam ('how page) here
+  '(page ,@(but-last page)
+     ,(item-by-item (vau (x k all) there
+         (if (if (count x) (is (called x) 'seam) 0) (eval (handed how '(quote ,x)) here) x)) (nth page (count page)))))
 ; A page whose song has its scenes written out in it, `(section ...)`, with a
 ; phrase for each of them instead, and one for those that are the same: the
 ; first is the `opening`, the last the `leaving`, and between them are calms.
