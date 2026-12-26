@@ -1,5 +1,5 @@
 //! Scratch (never merged): single notes of an instrument, dry, as wavs.
-use dsp::{Biquad, Idiophone, KsString, Stroke, Struck};
+use dsp::{Biquad, Idiophone, KsString, Part as _, Stroke, Struck};
 use std::io::Write;
 
 const RATE: u32 = 48_000;
