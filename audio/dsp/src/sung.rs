@@ -1286,13 +1286,15 @@ impl Singers {
     }
 
     /// Releases the note owned by `owner`: its singers breathe out while
-    /// other held notes keep singing. Returns true if found.
+    /// other held notes keep singing. This is the note's written end, not a
+    /// hush: a note begun on it can be glided to. Returns true if found.
     pub fn release_note(&mut self, owner: u64) -> bool {
         let mut found = false;
+        let now = self.now;
         for s in &mut self.singers {
             if s.owner == Some(owner) {
                 s.owner = None;
-                s.cut = true;
+                s.until = now;
                 s.hold = 0;
                 found = true;
             }
