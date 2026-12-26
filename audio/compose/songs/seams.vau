@@ -9,7 +9,7 @@
 ; that takes the two first, and writes what is heard before the line, or over it. Whoever a seam gives
 ; something to does that and nothing else as long as it lasts.
 (op seam ('old 'new '...ways) here
-  (step '(par ,@(item-by-item (vau (way k all) there (eval '(,(called way) ,(just-said) ,new ,(no-longer (eval (nth way 1) here) (just-said) new here) ,@(tail way)) here)) '(ways ,@ways))) here))
+  (step '(par ,@(item-by-item (vau (way k all) there (eval '(,(called way) ,(just-said) ,new ,(no-longer (eval (nth way 1) here) (just-said) new here) ,@(if (< 1 (count way)) (tail way) '(nobody))) here)) '(ways ,@ways))) here))
 ; (So many beats, or as many as the shorter of the two scenes has: a short scene
 ; has short seams.)
 (op no-longer (beats old new there) here

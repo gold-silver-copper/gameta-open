@@ -144,7 +144,7 @@ fn a_scene_that_is_only_looked_at_is_left_as_it_was() {
 /// The page's own words after what `seam` looked at.
 fn after_a_look(looked: &str, then: &str) -> Result<play::Song, String> {
     let text = format!(
-        "(phrase theme (tune (1 4))) (phrase other (tune (5 4)))
+        "(use \"rewriting\") (phrase theme (tune (1 4))) (phrase other (tune (5 4)))
 (phrase peek {looked})
 (song t (bpm 120) (key c major) (players (lead cello))
   (section 1 quiet (lead theme))
@@ -303,7 +303,7 @@ fn a_swell_begins_with_a_song_and_a_stop_near_a_line_stops() {
     let s = of(
         "(song t (bpm 120) (key c major) (meter 3/4) (players (lead cello))
   (section 1 full (lead (hold 1))) (section 1 quiet (lead (hold 2))) (only-left 2)
-  (section 1 full (lead (hold 3))))",
+  (section 1 full (lead (hold 3))) (section 1 full (lead (hold 3))))",
     );
     let own = &faders(&s)[0].1;
     assert!(at(own, 0.95) > -40.0 && at(own, 1.1) < -80.0, "{own:?}");
@@ -430,6 +430,7 @@ fn a_short_scene_has_short_seams() {
             .replace("(section 4 ", "(section 1 ")
             .replace("(section 8 ", "(section 1 ")
             .replace(" (at 5 (rewrite theme (moved 1)))", "")
+            .replace("\n calm)", "\n calm calm calm calm calm calm)")
             .replace("(bpm 120)", &format!("(bpm 120) (meter {keep})"));
         let s = sung(&text);
         assert!(play::score(&s).is_ok(), "{keep}");
