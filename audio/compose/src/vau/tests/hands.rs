@@ -93,7 +93,7 @@ fn same_chords(s: &Song, m: &Music) -> Result<(), String> {
 fn slid(c: &Count) -> Option<String> {
     let wrong = c.changes > 0
         && (share(c.one_way, c.changes) > 0.25
-            || mean(&c.far) > 2.5
+            || mean(&c.led) > 2.5
             || share(c.mud, c.strikes) > 0.02);
     wrong.then(|| c.to_string())
 }
