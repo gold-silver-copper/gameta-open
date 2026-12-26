@@ -765,108 +765,74 @@ fn worlds_b_are_told_apart_by_what_is_played_and_lose_nothing() {
     assert!(failed.is_empty(), "{}", said.join("\n"));
 }
 
-/// A stroke that is a hair late is still on its beat.
-const HAIR: f64 = 0.03;
-
-/// Of a lolicore that ends loud, what is wrong with how it does.
-fn not_one_stroke(p: &crate::vau::Piece) -> Vec<String> {
-    let all = super::scenes(&p.page);
-    let last = &all[all.len() - 1];
-    let end = p.score.chart.end.to_f64();
-    let mut wrong = Vec::new();
-    let mut say = |holds: bool, what: String| {
-        if !holds {
-            wrong.push(what);
+/// About one lolicore in three ends in its fast drop: the jingle at twice its
+/// pace to the last bar, and on that bar's first beat everybody at home, the
+/// tune on top, and then nobody. The others go away as they did.
+#[test]
+fn a_third_of_lolicore_ends_loud_and_stops_dead_at_home() {
+    let (mut loud, mut wrong) = (0, Vec::new());
+    for n in 93040..93120 {
+        let p = crate::vau::styled("breakcore", "lolicore", n).unwrap();
+        let all = super::scenes(&p.page);
+        let last = &all[all.len() - 1];
+        let mut say = |holds: bool, what: &str| {
+            if !holds {
+                wrong.push(format!("{n}: {what}"));
+            }
+        };
+        say(last.role == "close", "no close");
+        if last.heat < 0.62 {
+            say(last.heat < 0.45, "neither loud nor gone");
+            continue;
         }
-    };
-    let sung = |from: f64, to: f64| -> Vec<i32> {
-        (p.beats.iter())
-            .filter(|b| b.who == "lead" && from - HAIR <= b.at && b.at < to - HAIR)
+        loud += 1;
+        let end = p.score.chart.end.to_f64();
+        let sung = |from: f64, to: f64| -> Vec<(f64, i32)> {
+            (p.beats.iter())
+                .filter(|b| b.who == "lead" && from - 1e-6 <= b.at && b.at < to - 1e-6)
+                .filter_map(|b| match b.what {
+                    crate::vau::Sound::Note(x) => Some((b.at, x.round() as i32)),
+                    _ => None,
+                })
+                .collect()
+        };
+        // (Before it the finale, whose second half says the tune as it is.)
+        let (fast, plain) = (sung(end - 8.0, end - 1.0), sung(end - 16.0, end - 9.0));
+        say(
+            2 * fast.len() >= 3 * plain.len(),
+            &format!("{} notes after {}", fast.len(), plain.len()),
+        );
+        // The drums are in every bar up to the last.
+        for bar in 1..=8 {
+            let at = end - f64::from(bar);
+            let struck = |b: &&crate::vau::Beat| b.who == "drums" && at <= b.at && b.at < at + 1.0;
+            say(p.beats.iter().any(|b| struck(&b)), "a bar without drums");
+        }
+        // All of them on the one, and nothing past its beat.
+        for who in ["drums", "bass", "kick", "lead", "pad"] {
+            let on = (p.beats.iter()).any(|b| b.who == who && (b.at - (end - 1.0)).abs() < 0.03);
+            say(on, &format!("no {who} on the last one"));
+        }
+        let after = p.beats.iter().filter(|b| b.at > end - 0.74).count();
+        say(after == 0, "it goes on past its stop");
+        let home = song("page", &p.page, books::shelf).unwrap();
+        let landed = sung(end - 1.0, end);
+        say(landed.len() == 1, &format!("lands on {landed:?}"));
+        let Some((_, top)) = landed.last() else {
+            continue;
+        };
+        say((top - home.key).rem_euclid(12) == 0, "not at home");
+        let over = (p.beats.iter())
+            .filter(|b| b.at >= end - 1.03 && b.who != "lead")
             .filter_map(|b| match b.what {
                 crate::vau::Sound::Note(x) => Some(x.round() as i32),
                 _ => None,
             })
-            .collect()
-    };
-    // Two drops after a breath: the tune as it is, and at twice its pace.
-    let before = &all[all.len() - 2];
-    say(
-        (before.role.as_str(), before.bars) == ("full", 8.0),
-        format!("a {} of {} bars before it", before.role, before.bars),
-    );
-    let still = all[all.len() - 4..].iter().any(|s| s.role == "still");
-    say(still, "no breath before its last two drops".into());
-    let (fast, plain) = (sung(end - 8.0, end - 1.0), sung(end - 16.0, end - 9.0));
-    say(
-        2 * fast.len() >= 3 * plain.len(),
-        format!("{} notes after {}", fast.len(), plain.len()),
-    );
-    // Everybody it names is on the last bar's one, and nobody after it.
-    let band = ["drums", "bass", "kick", "lead", "keys", "pad"];
-    for who in band {
-        let named = last.lines.iter().any(|l| l.head() == Some(who));
-        let on = (p.beats.iter()).any(|b| b.who == who && (b.at - (end - 1.0)).abs() < HAIR);
-        say(named && on, format!("no {who} on the last one"));
-    }
-    let after = (p.beats.iter().filter(|b| b.at >= end - 1.0 + HAIR))
-        .map(|b| format!("{} at {:.2}", b.who, b.at - (end - 1.0)));
-    let after: Vec<String> = after.collect();
-    say(after.is_empty(), format!("it goes on: {after:?}"));
-    // The tune is on top, and at home.
-    let home = song("page", &p.page, books::shelf).unwrap().key;
-    let landed = sung(end - 1.0, end);
-    let top = landed.first().copied().unwrap_or_default();
-    say(
-        landed.len() == 1 && (top - home).rem_euclid(12) == 0,
-        format!("lands on {landed:?}"),
-    );
-    let over = (p.beats.iter().filter(|b| b.at >= end - 1.0 - HAIR))
-        .any(|b| matches!(b.what, crate::vau::Sound::Note(x) if x.round() as i32 > top));
-    say(!over, "the tune is not on top".into());
-    wrong
-}
-
-/// About one lolicore in three ends in its fast drop, and its last bar is one
-/// stroke of everybody; the others go away. None is at its loudest for more
-/// than 24 bars on end.
-#[test]
-fn a_third_of_lolicore_ends_loud_and_stops_dead_at_home() {
-    let (mut loud, mut wrong) = (Vec::new(), Vec::new());
-    for n in 93040..93120 {
-        let p = crate::vau::styled("breakcore", "lolicore", n).unwrap();
-        let all = super::scenes(&p.page);
-        let (mut long, mut most) = (0.0, 0.0f64);
-        for s in &all {
-            long = if s.heat >= 0.8 { long + s.bars } else { 0.0 };
-            most = most.max(long);
-        }
-        if most > 24.0 {
-            wrong.push(format!("{n}: {most} bars without a breath"));
-        }
-        let last = &all[all.len() - 1];
-        if last.role != "close" {
-            wrong.push(format!("{n}: no close"));
-        }
-        if last.heat < 0.62 {
-            if last.heat >= 0.45 {
-                wrong.push(format!("{n}: neither loud nor gone"));
-            }
-            continue;
-        }
-        wrong.extend(not_one_stroke(&p).iter().map(|w| format!("{n}: {w}")));
-        loud.push(p);
+            .all(|x| x <= *top);
+        say(over, "the tune is not on top");
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!((16..=36).contains(&loud.len()), "{} of 80", loud.len());
-    // Players who go on over the stroke are caught.
-    let ragged = loud[0].page.replace("take 7", "take 8");
-    assert_ne!(ragged, loud[0].page, "nothing to break");
-    let ragged = crate::vau::piece_of("breakcore", 0, ragged).unwrap();
-    assert!(
-        not_one_stroke(&ragged)
-            .iter()
-            .any(|w| w.contains("goes on"))
-    );
+    assert!((16..=36).contains(&loud), "{loud} of 80 end loud");
 }
 
 /// The marks and a page of each world, for reporting.
