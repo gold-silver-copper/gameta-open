@@ -84,7 +84,8 @@ pub enum What {
     Out(Rc<[Rc<str>]>),
     /// Between two sections: what these struck last is held on, and how their
     /// mouths move meanwhile, beat by beat (none: as they stay).
-    Over(Rc<[Rc<str>]>, Rc<[Swing]>),
+    /// (And whether each follows the chords, or hangs on its own.)
+    Over(Rc<[(Rc<str>, bool)]>, Rc<[Swing]>),
     /// While this lasts its player joins two sections.
     Joins(Joint),
     /// A section of the song, `heat` its energy.
