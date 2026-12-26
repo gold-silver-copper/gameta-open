@@ -1102,7 +1102,18 @@ fn nobody_sits_in_two_chairs() {
     for genre in GENRES {
         for n in 0..40 {
             let mut who: Vec<String> = instruments_of(genre, n).into_iter().map(|p| p.1).collect();
-            who.retain(|w| !matches!(&**w, "kit" | "tight-kit" | "tr808" | "tr909"));
+            who.retain(|w| {
+                !matches!(
+                    &**w,
+                    "kit"
+                        | "tight-kit"
+                        | "metal-kit"
+                        | "garage-kit"
+                        | "studio-kit"
+                        | "tr808"
+                        | "tr909"
+                )
+            });
             let all = who.len();
             who.sort();
             who.dedup();
