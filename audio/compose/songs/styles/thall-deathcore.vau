@@ -91,7 +91,7 @@
     (phrase stomp (grid (snare ,(pick "--------X-------" "--------X-------|--------X---x---")) (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------"))))
     (phrase verse (section 8 full ,(about 0.85) (over way) (drums (par (loop (stomped riff)) (loop blast))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
     (phrase slam (section 8 full ,(about 0.89) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5 6)))) ,@(maybe (breath 1))))
-    ,@(if (said-in goes 'hush) '(p (phrase hush (section ,(pick 4 8 8) still ,(about 0.3) (over way) (held (loop way)) (lead (loop (far (free theme)))) ,@(maybe (keys (loop (arp 1/2 way))))))) '(p))
+    ,@(if (said-in goes 'hush) '(p (phrase hush (section ,(pick 4 8 8) still ,(about 0.3) (over way) (held (loop way)) (lead (loop (far (free theme)))) ,@(maybe (keys (loop (arp 1/2 way)))) ,@(thall-edge held)))) '(p))
     (song ,(a-name)
       (style ,style)
       (bpm ,(a-tempo))

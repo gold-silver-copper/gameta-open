@@ -6,7 +6,7 @@
 
 use crate::pattern::time::Q;
 use crate::vau::music::What;
-use crate::vau::read::{Node, page, read};
+use crate::vau::read::{Node, read};
 use crate::vau::{books, facts, play, song, tape};
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -38,7 +38,7 @@ const GENRES: [Genre; 4] = [
     Genre {
         book: "thall",
         kinds: &["void", "doom", "deathcore", "melodeath"],
-        // (A kind that writes itself calls its tune `theme`: see `tune_of`.)
+        // (A kind that writes itself calls its tune `theme`: see `thall_tune_of`.)
         tune: "line",
         old: Some(include_str!("genres_a/old-thall.vau")),
         groups: METAL_GROUPS,
@@ -93,13 +93,13 @@ fn kind_text(g: &Genre, kind: &str) -> String {
 
 /// Whether a kind writes its songs wholly itself: then its words are no
 /// longer the others', and there is nothing to shuffle.
-fn writes_itself(g: &Genre, kind: &str) -> bool {
+fn thall_writes_itself(g: &Genre, kind: &str) -> bool {
     kind_text(g, kind).contains("(op whole-song ")
 }
 
 /// The phrase that is a kind's tune.
-fn tune_of(g: &Genre, kind: &str) -> &'static str {
-    match writes_itself(g, kind) && g.tune == "line" {
+fn thall_tune_of(g: &Genre, kind: &str) -> &'static str {
+    match thall_writes_itself(g, kind) && g.tune == "line" {
         true => "theme",
         false => g.tune,
     }
@@ -763,7 +763,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
             .unwrap_or_default()
     });
     let rhythms = all.iter().map(|p| {
-        let t = alone(p, g, d, tune_of(g, kind)).unwrap_or_default();
+        let t = alone(p, g, d, thall_tune_of(g, kind)).unwrap_or_default();
         let l: Vec<String> = t
             .iter()
             .map(|x| format!("{}", x.1.to_f64() * 4.0))
@@ -771,7 +771,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
         l.join(" ")
     });
     let tunes = all.iter().map(|p| {
-        let t = alone(p, g, d, tune_of(g, kind)).unwrap_or_default();
+        let t = alone(p, g, d, thall_tune_of(g, kind)).unwrap_or_default();
         let l: Vec<String> = t
             .windows(2)
             .map(|x| format!("{}", x[1].2 - x[0].2))
@@ -853,7 +853,7 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
         let mut refused = 0;
         // (Of kinds that write themselves the songs change names instead:
         // what tells them apart must not tell those.)
-        let own = g.kinds.iter().any(|k| writes_itself(g, k));
+        let own = g.kinds.iter().any(|k| thall_writes_itself(g, k));
         if own {
             for (i, (_, row)) in rows.iter().enumerate() {
                 let any = seed::mix(seed::from_text(g.book), i as u64) % g.kinds.len() as u64;
@@ -892,7 +892,7 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             continue;
         }
         let fails: Vec<String> = (of.played.iter())
-            .filter_map(|p| match alone(p, g, d, tune_of(g, kind)) {
+            .filter_map(|p| match alone(p, g, d, thall_tune_of(g, kind)) {
                 Some(t) => singable(&t).err(),
                 None => Some("no tune".into()),
             })

@@ -103,6 +103,9 @@
 (op about (hot) here
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; Into a hotter scene somebody drops out for its last beats, or all hold their
+; breath, or it runs straight in.
+(op thall-edge ('who) here (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 (op maybe ('line-of-it) here (if (= (pick 0 1) 1) '(l ,line-of-it) '(l)))
 ; (What a song never says is not written on its page.)
 (op said-in (goes name) here
