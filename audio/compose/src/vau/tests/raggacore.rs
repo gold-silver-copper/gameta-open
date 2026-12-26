@@ -55,20 +55,36 @@ fn a_toast_moves_with_its_chords() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The most drops on end.
-fn drops_on_end(roles: &[&str]) -> usize {
-    let drops = roles.chunk_by(|a, b| a == b).filter(|r| r[0] == "full");
-    drops.map(<[&str]>::len).max().unwrap_or(0)
+/// A stroke that is a hair late is still on its beat.
+const HAIR: f64 = 0.03;
+
+/// The most drops on end (an end that is loud is one), and the most bars at
+/// the top of a song's voice.
+fn without_a_breath(scenes: &[(&str, f64, f64)]) -> (usize, f64) {
+    let (mut drops, mut bars, mut most) = (0, 0.0, (0, 0.0f64));
+    for (role, heat, long) in scenes {
+        let drop = *role == "full" || (*role == "close" && *heat >= 0.62);
+        drops = if drop { drops + 1 } else { 0 };
+        bars = if *heat >= 0.8 { bars + long } else { 0.0 };
+        most = (most.0.max(drops), most.1.max(bars));
+    }
+    most
 }
 
 #[test]
 fn there_is_a_breath_before_a_third_drop() {
-    assert_eq!(drops_on_end(&["full", "full", "rise", "full"]), 2);
-    assert_eq!(drops_on_end(&["still", "full", "full", "full", "close"]), 3);
+    let full = ("full", 0.9, 8.0);
+    let two = [full, full, ("rise", 0.6, 4.0), full, ("close", 0.97, 8.0)];
+    assert_eq!(without_a_breath(&two), (2, 16.0));
+    let three = [("still", 0.3, 8.0), full, full, ("close", 0.97, 8.0)];
+    assert_eq!(without_a_breath(&three), (3, 24.0));
     for n in SONGS {
         let (_, all) = raggacore(n);
-        let roles: Vec<&str> = all.iter().map(|s| s.role.as_str()).collect();
-        assert!(drops_on_end(&roles) < 3, "{n}: {roles:?}");
+        let of = |s: &Scene| (s.role.clone(), s.heat, s.bars);
+        let own: Vec<(String, f64, f64)> = all.iter().map(of).collect();
+        let seen: Vec<_> = own.iter().map(|s| (s.0.as_str(), s.1, s.2)).collect();
+        let (drops, bars) = without_a_breath(&seen);
+        assert!(drops < 3 && bars <= 24.0, "{n}: {drops}, {bars}: {seen:?}");
     }
 }
 
@@ -86,6 +102,9 @@ fn skanks(beats: &[Beat]) -> (usize, usize) {
 fn no_chord_comes_down_on_a_beat() {
     for n in SONGS {
         let (mut p, _) = raggacore(n);
+        // (But for the last stroke of all, where a song stops dead.)
+        let top = p.score.chart.end.to_f64() - 1.0;
+        p.beats.retain(|b| b.at < top - HAIR);
         let (all, on) = skanks(&p.beats);
         assert!(all > 100 && on == 0, "{n}: {on} of {all}");
         // (An eighth later they all would.)
@@ -96,31 +115,48 @@ fn no_chord_comes_down_on_a_beat() {
     }
 }
 
-/// Some songs do not go away: they end hot, and in the last bar, after its
-/// first beat, nobody begins anything.
+/// Of a song that ends loud, what is wrong with how it does: its last drop is
+/// its end and its peak, and its last bar one stroke of everybody.
+fn not_one_stroke(p: &Piece) -> Vec<String> {
+    let all = scenes(&p.page);
+    let last = &all[all.len() - 1];
+    let top = p.score.chart.end.to_f64() - 1.0;
+    let mut wrong = Vec::new();
+    if all.iter().any(|s| s.heat > last.heat) {
+        wrong.push("the end is not the peak".into());
+    }
+    for who in ["drums", "bass", "keys", "lead", "answer", "pad"] {
+        let named = last.lines.iter().any(|l| l.head() == Some(who));
+        let on = (p.beats.iter()).any(|b| b.who == who && (b.at - top).abs() < HAIR);
+        if !(named && on) {
+            wrong.push(format!("no {who} on the last one"));
+        }
+    }
+    for b in p.beats.iter().filter(|b| b.at >= top + HAIR) {
+        wrong.push(format!("it goes on: {} at {:.2}", b.who, b.at - top));
+    }
+    wrong
+}
+
 #[test]
-fn some_riddims_stop_dead_at_home() {
-    let mut dead = 0;
-    for n in SONGS {
+fn a_third_of_the_riddims_stop_dead_at_home() {
+    let (mut loud, mut wrong) = (Vec::new(), Vec::new());
+    for n in 95_100..95_180 {
         let (p, all) = raggacore(n);
         let last = all.last().unwrap();
         assert_eq!(last.role, "close", "{n}");
         if last.heat < 0.62 {
             continue;
         }
-        dead += 1;
-        let top = last.from + last.bars - 1.0;
-        let after = p.beats.iter().filter(|b| b.at > top + 0.24).count();
-        assert_eq!(after, 0, "{n}: somebody goes on");
-        let at_the_top = |who: &str| {
-            let near = |b: &&Beat| b.who == who && (b.at - top).abs() < 0.04;
-            p.beats.iter().any(|b| near(&b))
-        };
-        assert!(
-            at_the_top("bass") && at_the_top("drums"),
-            "{n}: no last blow"
-        );
+        wrong.extend(not_one_stroke(&p).iter().map(|w| format!("{n}: {w}")));
+        loud.push(p);
     }
-    println!("{dead} of 40 stop dead");
-    assert!((6..=22).contains(&dead), "{dead} of 40 stop dead");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!((16..=36).contains(&loud.len()), "{} of 80", loud.len());
+    // Players who go on over the stroke are caught.
+    let ragged = loud[0].page.replace("take 7", "take 8");
+    assert_ne!(ragged, loud[0].page, "nothing to break");
+    let ragged = crate::vau::piece_of("breakcore", 0, ragged).unwrap();
+    let said = not_one_stroke(&ragged);
+    assert!(said.iter().any(|w| w.contains("goes on")), "{said:?}");
 }

@@ -164,12 +164,28 @@
       '(f ,still ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,bridge (scene assault plain ,(pick 10 20)) ,climbs)
       '(f ,bridge (scene switch plain ,(pick 10 20)) ,ride ,still (scene assault plain 10) ,climbs))
     (scene finale plain 20) (scene close ,(pick 'tape 'tape 'alone) 10)))
-; One song in three does not go away: the riddim goes round once more, whole, and
-; on the last bar's first beat it stops dead, at home.
+; One song in three does not go away. Its last drop is its end: the riddim with
+; everybody in it over its first break, seven bars; and the eighth is one stroke
+; of them all, at home, the skank with it, and nothing.
 ; (Drawn from the song's own seed: no other song is another for it.)
-(op raggacore-stops-dead () here
-  '(p (rewrite riddim as-written (so 8 close ,(/ (+ 89 (scene-thrown 5 6991)) 100)) (given (drums (loop first-break)))
-        (doing (at 8 (rewrite theme (in-bar 8 (back-to (tune (1 4)))))) (breath 3)))
+(op raggacore-loud () here (= 1 (scene-thrown 3 6990)))
+(op raggacore-loud-parts (parts) here (item-by-item (vau (one k n) there (if (is (nth one 2) 'whole) '(none) one)) parts))
+; (And nobody is hired to play what is not in it.)
+(op raggacore-hired (dead-stop players-are) here
+  (if dead-stop (item-by-item (vau (l k all) there (if (is (called l) 'deck) '(none) l)) players-are) players-are))
+(op raggacore-stops-dead (toasts) here
+  (let till-then (vau (what blow) there '(seq (take 7 (loop ,what)) ,blow)))
+  (let sung (nth (nth toasts 1) 1))
+  (let shout (if (is (called sung) 'low) '(low (free (tune (8 1) (- 3)))) '(free (tune (8 1) (- 3)))))
+  '(p (rewrite riddim as-written (so 8 close ,(/ (+ 96 (scene-thrown 3 6991)) 100))
+        (given (drums ,(till-then 'first-break '(grid (kick "X---------------") (snare "X---------------") (crash "X---------------"))))
+          (bass ,(till-then 'deep '(low (low (low (free last-blow))))))
+          (keys ,(till-then 'skank '(seq (low (chords (1 1/4))) (rest 3))))
+          (lead ,(till-then sung shout))
+          (answer ,(till-then '(low (free reply)) '(low (free last-blow))))
+          (pad ,(till-then '(low way) '(seq (low (chords (1 1/4))) (rest 3)))))
+        (doing (rewrite reply (anew (horns-answering theme way 1) (horns-answering theme way 2) (horns-answering theme way 3) (horns-answering theme way 4)))
+          (at 5 (rewrite chops as-written chops-doubled))))
       riddim))
 (op a-band (bpm who) here
   (let side (pick 1 -1))
@@ -187,13 +203,15 @@
   (let turn (between 0 2))
   (let first (pick 0 1 2 3 4))
   (let bar-secs (/ 240 bpm))
-  (let parts (scene-grown (scene-parts (raggacore-form) bar-secs 0) bar-secs))
+  (let dead-stop (raggacore-loud))
+  (let all-parts (scene-parts (raggacore-form) bar-secs 0))
+  (let parts (scene-grown (if dead-stop (raggacore-loud-parts all-parts) all-parts) bar-secs))
   ; (In one song in eight there is a deejay, and not in every key. Only a trumpet
   ; has the tune where it is written; the others an octave lower.)
   (let who (pick 'deejay 'trumpet 'horn 'trombone 'trumpet 'horn 'trumpet 'trombone))
   (let said-low (- 1 (is who 'trumpet)))
-  (let plays-it (raggacore-lines (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme))))))
-  (let dead-stop (= 1 (scene-thrown 3 6990)))
+  (let toasts (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme)))))
+  (let plays-it (raggacore-lines toasts))
   ; The three scenes of a song: the riddim whole, the walk to it, and the dub.
   (let riddim-is '(riddim ,@(plays-it 'switch 'leaves)))
   (let walk-is '(walk ,@(plays-it 'ride 'plain)))
@@ -207,6 +225,7 @@
     (phrase way ,(eval '(riddim-chords ,the-tune ,turn 0) here))
     (phrase theme ,the-tune)
     (phrase reply (tune (- 4)))
+    ,@(if dead-stop '(p (phrase last-blow (tune (1 1) (- 3)))) '(p))
     (phrase chops (join ,@(pick '(c "--X-" "--x-" "--X-" "--xx") '(c "--x-" "--X-" "----" "--X-") '(c "--X-" "--xx" "--X-" "--x-") '(c "--X-" "----" "--x-" "--X-") '(c "----" "--X-" "--x-" "--X-"))))
     (phrase skank (pulse chops way))
     (phrase deep (pulse ,(pick "X-----x---x-----|X-----------x-x-" "X---------x-x---|X-----x---x-----" "X-----x-x-------|X---------x---x-" "X--x------x-----|X-----x-----x---") (bottom (low (low (low way))))))
@@ -229,6 +248,6 @@
       (key ,(if (is who 'deejay) (pick 'f# 'g 'f) (pick 'f# 'e 'g 'a 'b 'f)) ,(pick 'minor 'dorian 'minor 'hijaz 'dorian))
       (swing ,(between 52 58)) (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56)) (meter 1)
-      ,(a-world) ,(a-band bpm who)
+      ,(a-world) ,(raggacore-hired dead-stop (a-band bpm who))
       ,@(scene-parts-said (if dead-stop '(scenes ,@(each k (- (count parts) 1) (nth parts k))) parts) (vau (one) there (if (scene-hot one) riddim-is (if (is (nth one 1) 'relief) dub-is walk-is))) plays-it (raggacore-edits-of turn first))
-      ,@(if dead-stop (raggacore-stops-dead) '(p)))))
+      ,@(if dead-stop (raggacore-stops-dead toasts) '(p)))))
