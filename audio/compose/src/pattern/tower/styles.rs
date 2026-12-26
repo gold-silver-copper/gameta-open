@@ -213,6 +213,7 @@ const BROSTEP_BASS: super::genre::Vowel = super::genre::Vowel {
     drive_db: 6.0,
     ceiling_hz: 6600.0,
     width: 1.35,
+    smooth: false,
 };
 const DUB_BASS: super::genre::PartSpec = super::genre::PartSpec {
     glide: 0.0,
@@ -408,6 +409,7 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
                     drive_db: -2.0,
                     ceiling_hz: 2300.0,
                     width: 0.65,
+                    smooth: false,
                 },
             )],
             ..DUBSTEP.band.palette
