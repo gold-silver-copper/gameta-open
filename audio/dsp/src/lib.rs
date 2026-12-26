@@ -52,6 +52,7 @@ pub mod truepeak;
 mod tube;
 pub mod width;
 pub mod wind;
+pub mod wind_old;
 pub mod wobble;
 
 pub use amp::{Amp, Cab, Triodes};
