@@ -5,7 +5,7 @@
 use super::super::books::shelf;
 use super::super::ground::Chord;
 use super::super::hands::{Asked, Hand, Manner, muddy, sounding, voiced};
-use super::super::music::{Music, Pull, What};
+use super::super::music::{Event, Music, Pull, What};
 use super::super::play::{Song, held};
 use super::super::{as_written, page_as, song, style};
 use super::count::{Count, Tone, mean, share};
@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const SONGS: std::ops::Range<u64> = 98100..98112;
 
 fn tones(m: &Music) -> Vec<Tone> {
-    let note = |e: &super::super::music::Event| match (&e.what, &e.part) {
+    let note = |e: &Event| match (&e.what, &e.part) {
         (What::Note { pitch, .. }, Some(who)) => Some(Tone {
             who: who.to_string(),
             at: e.at.to_f64(),
@@ -50,7 +50,7 @@ fn with_hands(s: &Song) -> Vec<String> {
 /// notes of the scale in it, no more and no fewer; and nobody else is touched.
 fn same_chords(s: &Song, m: &Music) -> Result<(), String> {
     type Struck = BTreeMap<(String, Q, Q), BTreeSet<i32>>;
-    let read = |m: &Music, own: &dyn Fn(&str) -> bool| -> (Struck, Vec<String>) {
+    let read = |m: &Music, own: &dyn Fn(&str) -> bool| -> (Struck, Vec<Event>) {
         let (mut chords, mut rest) = (Struck::new(), Vec::new());
         for e in &m.events {
             let who = e.part.as_deref().unwrap_or("");
@@ -59,7 +59,7 @@ fn same_chords(s: &Song, m: &Music) -> Result<(), String> {
                     let at = chords.entry((who.to_owned(), e.at, e.len)).or_default();
                     at.insert((pitch as i32).rem_euclid(12));
                 }
-                _ => rest.push(format!("{e:?}")),
+                _ => rest.push(e.clone()),
             }
         }
         (chords, rest)
@@ -96,9 +96,10 @@ fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
         let (s, m) = both(&page);
         same_chords(&s, &m).unwrap_or_else(|e| panic!("{genre} {name} {n}: {e}"));
         let bar = s.meter.to_f64();
+        let (page, heard) = (tones(&s.music), tones(&m));
         for who in with_hands(&s) {
-            old.add(&Count::of(&tones(&s.music), &who, bar));
-            new.add(&Count::of(&tones(&m), &who, bar));
+            old.add(&Count::of(&page, &who, bar));
+            new.add(&Count::of(&heard, &who, bar));
         }
     }
     println!("{name}\n  was {old}\n  is  {new}");
@@ -298,9 +299,8 @@ fn a_page_can_ask_for_the_block() {
         let keys = all.into_iter().filter(|t| t.who == "keys");
         keys.map(|t| (t.pitch, t.at)).collect()
     };
-    let free = page("", way).replace("(keys (chords", "(keys (free (chords");
-    let free = free.replace("(1 1)) (bass", "(1 1))) (bass");
-    let free = free.replace("(1 1)) (lead", "(1 1))) (lead");
+    let free = PAGE.replace("(keys WAY)", "(keys (free WAY))");
+    let free = free.replace("HANDS", "").replace("WAY", way);
     assert_eq!(own(struck(&free)), own(written));
     let why = song("t", &page("(hands wild)", way), shelf).unwrap_err();
     assert!(why.to_string().contains("hands"), "{why}");
