@@ -35,10 +35,9 @@
 (op vamp ('what turn m) here
   (let sung (source what here))
   (item-by-item (vau (c k all) there
-      (if (< 4 k) '(none)
-        (if (* (+ (= k 1) (= k 4)) (all-in (long-in (source (nth sung k) here)) 1 1)) '(1 1) c)))
-    (eval '(harmonised ,what ,turn 0) here)))
-; The first four bars of the chords a tune asks for.
+      (if (* (+ (= k 1) (= k 4)) (all-in (long-in (source (nth sung k) here)) 1 1)) '(1 1) c))
+    (eval '(four-of ,what ,turn 0) here)))
+; The first four of the eight bars of chords a tune asks for.
 (op four-of ('what turn m) here
   (item-by-item (vau (c k all) there (if (< 4 k) '(none) c)) (eval '(harmonised ,what ,turn 0) here)))
 ; For a book, that writes only what will be heard: a phrase as an edit, or
@@ -69,13 +68,11 @@
 (op answer-of ('line 'word) here
   (step '(low (low (free ,(answering (source line here) (source word here))))) here))
 ; The kick of each bar where a line strikes, but not on the snare.
-(op begun-at (m k) here (if (= k 1) 0 (+ (note-beats (nth m (- k 1))) (begun-at m (- k 1)))))
-(op but-the-snare (m) here
-  (let m (source m here))
-  (item-by-item (vau (n k all) there (if (= (begun-at m k) 2) (note-gone n) n)) m))
 (op kicked-with ('what m) here
   (let whole (source what here))
-  (item-by-item (vau (d k all) there (kicked-as (but-the-snare (nth whole k)) (source d here))) (source m here)))
+  (item-by-item (vau (d k all) there
+    (item-by-item (vau (r i of) there
+      (if (is (called r) 'kick) '(kick ,(strokes-but (source (nth whole k) here) 1 0 1)) r)) (source d here))) (source m here)))
 (op twice-as-fast (m) here '(stretch 1/2 ,m))
 ; ---- What differs from song to song ----
 (op nearly (hot) here
@@ -88,3 +85,44 @@
     (if (is x 'up) (if (ups-before plan k) '(several (rewrite tap as-written) climb) 'climb) x)) plan))
 (op ups-before (plan k) here
   (if (= k 1) 0 (+ (is (nth plan (- k 1)) 'up) (ups-before plan (- k 1)))))
+; ---- The wobble, `(rates 1 2 4 ...)`, a beat an item ----
+; Every mouth twice as quick, or half; a bass that wobbles as another's sway
+; will be when that is done to it: one string moves both.
+(op faster (m) here (item-by-item (vau (r k all) there (rate-by 2 r)) (source m here)))
+(op slower (m) here (item-by-item (vau (r k all) there (rate-by 1/2 r)) (source m here)))
+(op rate-by (by r) here
+  (if (count r) '(,(rate-by by (called r)) ,(nth r 1))
+    (if (is r '-) r (a-rate (* by (eval r here)) (eval r here)))))
+(op a-rate (new was) here (if (= was 0) 0 (if (+ (< 8 new) (< new 1/2)) was new)))
+(op wobbled-as ('how 'sway 'm) here (step '(wobbled ,(done-to how (source sway here)) ,m) here))
+; ---- How a tune is made of two bars and an end ----
+; One bar comes back as it was, so that it can be followed; the other goes over
+; it, whole or half of it and a silence, and has the one highest place. Seven
+; ways to set them; in two of them a bar of the tune itself goes home.
+(op half-said (m) here '(tune ,@(window 0 2 m) (- 2)))
+(op raised-over (bar other) here
+  (let by (- (+ (furthest other 1 1) 1) (furthest bar 1 1)))
+  (if (< 0 by) (moved by bar) bar))
+(op last-sounding (bar k) here
+  (if (note-rests (nth bar k)) (last-sounding bar (- k 1)) (called (nth bar k))))
+(op homing (m) here (moved (- 1 (eval (last-sounding m (count m)) here)) m))
+(op a-tune-of (bar other end) here
+  (let over-it (raised-over (if (= (pick 0 0 1) 1) (half-said other) other) bar))
+  (let up (moved (pick 1 2 1 2 3) bar))
+  (pick '(seq ,bar ,up ,bar ,end)
+        '(seq ,bar ,over-it ,bar ,end)
+        '(seq ,bar ,bar ,over-it ,end)
+        '(seq ,over-it ,bar ,bar ,end)
+        '(seq ,bar ,bar ,over-it ,(homing bar))
+        '(seq ,bar ,over-it ,bar ,(homing over-it))
+        '(seq ,(half-said bar) ,bar ,over-it ,end)))
+; ---- A bar of half-time drums ----
+; A kick on the one and some more, none under the snare; the snare on three,
+; and what a hand does before and after it. (Put together of small pieces: a
+; song seldom has another's.)
+(op a-kick () here
+  (join "X" (pick "---" "--X" "-X-" "---") (pick "----" "--X-" "X---" "-X--" "---X") (pick "----" "--X-" "---X" "-X--") (pick "X---" "----" "--X-" "-X--" "X-X-")))
+(op a-few-kicks () here
+  (join "X---" (pick "----" "--X-" "----" "---x") (pick "----" "--X-" "---x" "-X--") (pick "----" "--X-" "x---" "-x--" "---x")))
+(op a-snare () here
+  (join (pick "--------" "----o---" "------o-" "-------o" "--o-----" "--------") (pick "X-------" "X-----x-" "X--x----" "X----x--" "X------x" "X---x---" "X--o--o-")))
