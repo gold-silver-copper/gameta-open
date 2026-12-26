@@ -10,9 +10,10 @@
 (op a-tempo () here (between 185 205))
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'e 'f 'g 'a) ,(pick 'minor 'harmonic 'minor 'dorian)))
-; A bar of its own shape and its own bow, all of it the chord's.
+; A bar of its own shape and its own bow, all of it the chord's. (None that is the
+; same again, turned round by a few notes: the bows would meet too soon.)
 (op dark-figure () here
-  (let outline (pick '(n ^1 ^5 ^3 ^5 ^8 ^5 ^3 ^5) '(n ^1 ^3 ^5 ^3 ^1 ^5 ^3 ^8) '(n ^5 ^1 ^3 ^1 ^5 ^8 ^5 ^3) '(n ^1 ^1 ^5 ^3 ^1 ^1 ^8 ^5) '(n ^8 ^5 ^3 ^1 ^3 ^5 ^3 ^1)))
+  (let outline (pick '(n ^1 ^5 ^3 ^5 ^8 ^3 ^5 ^3) '(n ^1 ^3 ^5 ^3 ^1 ^5 ^3 ^8) '(n ^5 ^1 ^3 ^1 ^5 ^8 ^5 ^3) '(n ^1 ^1 ^5 ^3 ^1 ^1 ^8 ^5) '(n ^8 ^5 ^3 ^1 ^3 ^5 ^3 ^1)))
   (let bow (pick '(b 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2) '(b 3/4 3/4 1/2 3/4 3/4 1/2) '(b 1 1/2 1/2 1 1/2 1/2) '(b 1/2 1/4 1/4 1/2 1/2 1/2 1/2 1) '(b 1 1/4 1/4 1/2 1/2 1/2 1/2 1/2)))
   '(tune ,@(each k (count bow) '(,(nth outline k) ,(nth bow k)))))
 ; ---- The voice: four bars of long notes, home at the end ----
@@ -68,10 +69,10 @@
 (op dark-slips (long) here (if (< long 8) '(at 3 (rewrite shadow (slipped figure))) '(every 4 (rewrite shadow (slipped figure)))))
 ; One bow; sometimes somebody far off with it.
 (op dark-opening (long) here
-  '(s (rewrite scene (so ,long open ,(dark-hot 0.35)) (but upper) ,@(pick '(e) '(e (given (toll (loop tolling)))) '(e (given (lead (far (loop (free theme)))))))) scene))
+  '(s (rewrite scene (so ,long open ,(dark-hot 0.35)) (but upper) ,@(pick '(e) '(e (given (toll (loop tolling)))) '(e (given (lead (far (loop (low (free theme))))))))) scene))
 ; The other bow, the bell, the break and the voice, one on top of the other.
 (op dark-gathering (long) here
-  '(s (rewrite scene as-written (so ,long quiet ,(dark-hot 0.55)) (given (toll (loop tolling)) (drums (loop break)) (bass (loop deep)) (lead (loop (free theme)))) (doing ,(dark-slips long))) scene))
+  '(s (rewrite scene as-written (so ,long quiet ,(dark-hot 0.55)) (given (toll (loop tolling)) (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing ,(dark-slips long))) scene))
 ; The rave: the break under the two of them, cut twice, on the gabber kick or
 ; under the bell.
 (op dark-rave (hot long gabber one other odd) here
@@ -83,20 +84,20 @@
 ; The drums gone from under them: the voice, and the pattern bare.
 (op dark-hollow (long turn turned) here
   '(s (rewrite theme (back-to motif) ,turned) ,(dark-chords turn)
-      (rewrite scene as-written (so ,long still ,(dark-hot 0.36)) (given (toll (loop tolling)) (lead (loop (free theme)))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
+      (rewrite scene as-written (so ,long still ,(dark-hot 0.36)) (given (toll (loop tolling)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
 ; Breath: one bow and the bell, and the brass holds the changes.
 (op dark-vigil (long) here
   '(s (rewrite scene as-written (so ,long still ,(dark-hot 0.31)) (but upper) (given (toll (loop tolling)) (lead (loop (roots (low way)))))) scene))
 (op dark-bridge (turn) here
   '(s (rewrite theme (back-to motif) ,(dark-journey)) ,(dark-chords turn)
-      (rewrite scene as-written (so 8 quiet ,(dark-hot 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (free theme)))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
+      (rewrite scene as-written (so 8 quiet ,(dark-hot 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
 (op dark-climb () here
   '(s (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow (slipped figure))))) scene))
 ; Together, in one of three ways: the second bow finds the first and then the
 ; first break is whole over what it has become; it finds it only in the middle
 ; of one long rave; or they meet, and slip again to the end.
 (op dark-finale (turn long) here
-  (let everybody '(given (lead (loop (free theme))) (toll (loop tolling))))
+  (let everybody '(given (lead (loop (low (free theme)))) (toll (loop tolling))))
   (let last-word '(given (drums (loop first-break)) (deck (only-cut break))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       ,@(pick
@@ -109,17 +110,17 @@
 ; and starting under them.
 (op dark-ending () here
   '(s (rewrite theme let-go) (rewrite way brought-home)
-      ,(pick '(rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (free theme))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave)
-             '(rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (free theme))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave))
+      ,(pick '(rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave)
+             '(rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave))
       scene))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
-    (bows ,(hire 'cello 'viola 'double-bass) (level ,(between 3 5)) (pan ,(pick -0.14 -0.17 -0.2)) (room ,(between -10 -6)))
-    (upper ,(hire 'viola 'cello) (level ,(between 1 3)) (pan ,(pick 0.2 0.3 0.4)) (room ,(between -8 -4)))
+    (bows cello (level ,(between 3 5)) (pan ,(pick -0.14 -0.17 -0.2)) (room ,(between -10 -6)))
+    (upper viola (level ,(between 1 3)) (pan ,(pick 0.2 0.3 0.4)) (room ,(between -8 -4)))
     (bass ,(hire 'reese-bass 'deep-bass 'wobble) (level ,(between 4 6)) (room ,(between -22 -16)))
     (toll ,(hire 'grand 'pipes 'epiano) (level ,(between -3 1)) (room -2))
-    (lead ,(hire 'horn 'trombone 'cello 'oboe) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
+    (lead ,(hire 'horn 'trombone 'horn 'trombone 'cello) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
     (deck tape-deck (level 0) (room ,(between -10 -4)))))
 ; Ways through: how many bars there are between the opening and the finale if
@@ -191,8 +192,8 @@
     (phrase break first-break)
     ,@(if (names-it middle 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; The two scenes of this song: the two bows; and the rave under them.
-    (phrase scene (section 8 quiet 0.55 (over way) (bows (loop (low figure))) (upper (loop (low shadow)))))
-    (phrase rave (section 8 full 0.8 (over way) (bows (loop (low figure))) (upper (loop (low shadow))) (drums (loop break)) (bass (loop deep)) (kick (loop stomps))))
+    (phrase scene (section 8 quiet 0.55 (over way) (bows (loop (low (low figure)))) (upper (loop (low shadow)))))
+    (phrase rave (section 8 full 0.8 (over way) (bows (loop (low (low figure)))) (upper (loop (low shadow))) (drums (loop break)) (bass (loop deep)) (kick (loop stomps))))
     (song ,(a-name)
       ,@(scene-setting bpm 1 (between 50 56))
       ,@(dark-opening opens)
