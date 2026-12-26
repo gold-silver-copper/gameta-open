@@ -828,8 +828,8 @@ fn bows(p: &Piece, bars: usize) -> Vec<(usize, bool)> {
 }
 
 /// The second bow begins with the first, slips away from it, and is with it again
-/// once: in the finale, from the bar where it is written, and for four bars at
-/// least. In no bar between is what they play the same.
+/// once: in the finale, from the bar where it is written, and until the close.
+/// In no bar between is what they play the same.
 #[test]
 fn the_bows_of_dark_meet_once_and_late() {
     let mut wrong = Vec::new();
@@ -858,14 +858,89 @@ fn the_bows_of_dark_meet_once_and_late() {
             .filter(|b| (first..meet).contains(&b.0) && b.1)
             .map(|b| b.0 + 1)
             .collect();
-        let together = all.iter().filter(|b| (meet..meet + 4).contains(&b.0));
-        let met = together.clone().count() == 4 && together.clone().all(|b| b.1);
+        let close = sections(&s).last().unwrap().2.round() as usize;
+        let mut together = all.iter().filter(|b| (meet..close).contains(&b.0));
+        let met = together.clone().count() == close - meet && together.all(|b| b.1);
         if !before || !apart.is_empty() || !met || home[0] < finale - 1e-6 {
             wrong.push(format!(
                 "{n}: slips at {}, together already in {apart:?}, home at {} of {end}, finale {finale}, met {met}",
                 first + 1,
                 meet + 1
             ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Where a song of dark is cut dead everybody strikes once, on the first beat of
+/// the bar before the last, the kit with kick, snare and crash and none of them
+/// late; nothing comes after it, and the voice and the bell hang over it to the end.
+#[test]
+fn dark_stops_on_one_blow_and_lets_it_ring() {
+    let (mut wrong, mut dead) = (Vec::new(), 0);
+    for n in 93_900..93_940 {
+        let p = super::super::styled("breakcore", "dark", n).unwrap_or_else(|e| panic!("{e}"));
+        let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let last = sections(&s).pop().unwrap();
+        if last.1 < 0.9 {
+            continue;
+        }
+        dead += 1;
+        let (blow, end) = (last.3 - 2.0, last.3);
+        let (mut kit, mut ringing) = (Vec::new(), Vec::new());
+        for e in &s.music.events {
+            let (at, stops) = (e.at.to_f64(), e.at.to_f64() + e.len.to_f64());
+            let who = e.part.as_deref().unwrap_or("-");
+            match &e.what {
+                What::Read(_) if stops > blow + 1e-9 => wrong.push(format!("{n}: tape at {at}")),
+                What::Hit { drum, .. } if at > blow - 0.03 => {
+                    kit.push(format!("{drum:?}"));
+                    if e.at.num() != blow as i64 || e.at.den() != 1 {
+                        wrong.push(format!("{n}: {drum:?} at {at}, not {blow}"));
+                    }
+                }
+                What::Note { .. } if at > blow - 0.03 => {
+                    if (at - blow).abs() > 1e-9 {
+                        wrong.push(format!("{n}: {who} at {at}, not {blow}"));
+                    }
+                    if stops > end - 0.1 {
+                        ringing.push(who);
+                    }
+                }
+                _ => {}
+            }
+        }
+        kit.sort();
+        ringing.sort_unstable();
+        if kit != ["Crash", "Kick", "Snare"] || ringing != ["lead", "toll"] {
+            wrong.push(format!("{n}: {kit:?} struck, {ringing:?} ring"));
+        }
+    }
+    assert!(wrong.is_empty() && dead > 9, "{dead} cut dead: {wrong:#?}");
+}
+
+/// The voice of dark is waited for: it is not in the opening, and is away for one
+/// whole still or full at least.
+#[test]
+fn the_voice_of_dark_is_waited_for() {
+    let mut wrong = Vec::new();
+    for n in 93_900..93_940 {
+        let p = super::super::styled("breakcore", "dark", n).unwrap_or_else(|e| panic!("{e}"));
+        let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let sung = |from: f64, to: f64| {
+            (s.music.events.iter()).any(|e| {
+                let at = e.at.to_f64();
+                e.part.as_deref() == Some("lead")
+                    && matches!(e.what, What::Note { .. })
+                    && at + e.len.to_f64() > from + 1e-6
+                    && at < to - 1e-6
+            })
+        };
+        let all = sections(&s);
+        let opens = sung(all[0].2, all[0].3);
+        let away = (all.iter()).any(|x| (x.0 == "still" || x.0 == "full") && !sung(x.2, x.3));
+        if opens || !away {
+            wrong.push(format!("{n}: sung at once {opens}, away {away}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
