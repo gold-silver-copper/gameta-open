@@ -3340,6 +3340,7 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
     let least = mark(50, 16, asked.len());
     let (plain, moved) = (plain - first.0, moved - first.1);
     assert!(plain >= least && moved >= least, "{plain} {moved}");
+    panic!("(printed) {} old thall songs asked", asked.len());
 }
 
 #[test]
