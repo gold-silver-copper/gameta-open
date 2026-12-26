@@ -28,28 +28,38 @@
 //! shut in some seventh of the time, and stay shut for the rest of it. How
 //! much of the period they are open and how sharp its corners are go with
 //! the effort (the pressure under them): sung softly they are open two
-//! thirds of the period and close gently, and breath hisses through
+//! thirds of the period, the corners round, and breath hisses through
 //! while they are open (breathy, dull); sung hard they are open under
-//! half of it and snap shut (pressed, bright). How often they open is
+//! half of it and snap shut (pressed, bright). Over them lie the false
+//! folds: where a singer growls they close over every other pulse, and he
+//! has the octave under his note.
+//! How often they open is
 //! the singer's to set (the folds' tension): it is a phase that goes
 //! round, not two masses on springs. What is modelled of the folds is
 //! the flow they give, what the pressure does to it, and its noise.
+//!
+//! Just over the folds is a narrow collar that opens at once into the
+//! throat and rings by itself near 3 kHz: the singer's formant, by which
+//! a strong voice carries; beside it two pockets that take a dip out over
+//! 4 kHz. The lips let the more of the top go the wider they are open.
 //!
 //! A note starts with breath: the pressure comes up through folds not
 //! yet together, then they catch, over some hundredths of a second.
 //! It ends with the folds parting and the breath running out. A note
 //! sung legato has neither: the singers go on, the pitch glides and the
-//! tract moves. Vibrato is the singer's: five to six times a second, a
-//! quarter to a third of a semitone, once a note has been held a
-//! while.
+//! tract moves: the pitch gathers, goes and settles, with some singers a
+//! little past the note first. Vibrato is the singer's: some five times a
+//! second, from a quarter of a semitone to more than one either way (a
+//! choir's people let less than half of theirs), once a note has been held
+//! a while.
 //!
 //! A choir is singers. Each part (bass, tenor, alto, soprano; a section
 //! of men for chant) has its range and its length of tract, and so
-//! many singers, each with a tract a little longer or shorter and a
-//! little differently shaped (so no two have quite the same formants),
-//! a vibrato of its own, a few cents off, a moment late, drifting a
-//! little: by its part and its number, always the same singer (only
-//! the breath's hiss is the seed's).
+//! many singers, each somebody (`Person`): a tract longer or shorter
+//! and shaped his own way (so no two have quite the same formants), a
+//! vibrato, a breath, a way of coming to a note, some cents off, a moment
+//! late, drifting a little. The seed casts them: the same seed is the same
+//! people, another is others. And nobody sings a note twice the same.
 //!
 //! Who sings which note. A part is its singers, so many and always the
 //! same, and they divide over the notes the part sings at once: three
