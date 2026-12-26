@@ -161,7 +161,7 @@
   ; (Everybody goes as the tape runs down, and the tune is home at the end.)
   (if (is how 'alone) '(lines (keys (leave 4 (loop organ))) (lead (leave 4 (dark 0.45 (loop (free theme))))))
     '(lines (drums (leave 4 (scene-stops (dark 0.35 (loop first-break))))) (bass (leave 4 (loop deep)))
-       (lead (leave 4 (dark 0.45 (loop (free theme))))) (keys (leave 4 (loop organ))))))))))))))))
+       (lead (leave 4 (dark 0.45 (loop (free theme))))) (keys (leave 4 (loop organ)))))))))))))))
 
 ; ---- The form ----
 ; Impatient: a first drop soon, the two kinds of it by turns, a bridge, home.
