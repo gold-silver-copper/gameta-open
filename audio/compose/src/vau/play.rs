@@ -597,6 +597,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             c.room = c.room.or(Some(STAGED_ROOM));
         }
     }
+    if !ev.as_written {
+        held(&mut music, &ev.song).map_err(|e| refused(call, e))?;
+    }
     // (A tape played slower and slower would sink with it: a song that ends
     // on one stays at its pace.)
     let end = music.len.0;
@@ -608,10 +611,6 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         music = music.slowed().map_err(|e| refused(call, e))?;
     }
     super::seam::held(&mut music).map_err(|e| refused(call, e))?;
-    // (The hands lay what a seam holds over as well: after it.)
-    if !ev.as_written {
-        held(&mut music, &ev.song).map_err(|e| refused(call, e))?;
-    }
     for p in ev.song.players.iter().filter(|_| !ev.as_written) {
         if let Some(air) = p.air() {
             super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm)

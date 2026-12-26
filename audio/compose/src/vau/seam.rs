@@ -8,6 +8,7 @@
 
 use super::eval::{Eval, Here, R, Value, changed, refused};
 use super::ground::{Chord, Ground, nearest};
+use super::hands::staying;
 use super::music::{Event, Joint, Music, Pull, Swing, What};
 use super::prims::{bars, before_the_end};
 use super::read::Node;
@@ -529,33 +530,6 @@ fn run_on(o: &Event, who: &Rc<str>, swings: &[Swing]) -> Result<Vec<Event>, Refu
         at = to;
     }
     Ok(out)
-}
-
-/// What `who` struck last before bar `line` (a 64th apart is together), as places
-/// in `music`, low to high: of those the ones in the chord `on`, or the highest
-/// if none is.
-pub(super) fn staying(music: &Music, who: &str, line: Q, on: Option<Chord>) -> Vec<usize> {
-    let mut all: Vec<(Q, f32, usize)> = (music.events.iter().enumerate())
-        .filter_map(|(i, e)| match e.what {
-            What::Note { pitch, .. } if e.part.as_deref() == Some(who) && e.at < line => {
-                Some((e.at, pitch, i))
-            }
-            _ => None,
-        })
-        .collect();
-    let Some(last) = all.iter().map(|n| n.0).max() else {
-        return Vec::new();
-    };
-    all.retain(|n| last.minus(n.0).is_ok_and(|d| d <= HAIR));
-    all.sort_by(|a, b| a.1.total_cmp(&b.1));
-    if let Some(on) = on {
-        if all.iter().any(|n| on.has(n.1)) {
-            all.retain(|n| on.has(n.1));
-        } else {
-            all = all.split_off(all.len().saturating_sub(1));
-        }
-    }
-    all.into_iter().map(|n| n.2).collect()
 }
 
 /// What `who` struck last before the line, if it still sounds in the last bar,
