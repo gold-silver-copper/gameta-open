@@ -1855,6 +1855,7 @@ fn process(
         &look,
     );
     *dormant = node.run(&mut run) == Activity::Dormant;
+    crate::song::scan::look(cx.t + a as u64, id, *dormant, &**node);
     r.steals += u64::from(run.steals());
     if run.misused() {
         r.faults |= fault::NODE_MISUSE;
@@ -1917,6 +1918,7 @@ fn run_fading(slot: &mut Slot, cx: &Shared, r: &mut Readout) {
     };
     let mut run = Run::new(EngineFrame(cx.t), 0, n, &[], ins, outs, *audio_out, &look);
     *dormant = node.run(&mut run) == Activity::Dormant;
+    crate::song::scan::look(cx.t, usize::MAX, *dormant, &**node);
     r.steals += u64::from(run.steals());
 }
 

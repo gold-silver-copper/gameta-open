@@ -297,7 +297,7 @@ impl<P, U> Key<P, U> {
 }
 
 /// One frame of samples: mono `f32`, or a coupled stereo pair.
-pub trait Frame: Copy + Default + PartialEq + std::fmt::Debug + Send + Sync + 'static {
+pub trait Frame: std::fmt::Debug + Copy + Default + PartialEq + std::fmt::Debug + Send + Sync + 'static {
     const CHANNELS: usize;
     /// Channel `c` (0 for anything past the last).
     fn channel(self, c: usize) -> f32;
@@ -346,7 +346,7 @@ impl Frame for [f32; 2] {
 }
 
 /// The one shape of DSP. See the module's documentation for the rules a part keeps.
-pub trait Part: Send {
+pub trait Part: std::fmt::Debug + Send {
     /// What one frame is: `f32`, or `[f32; 2]` for coupled stereo.
     type Frame: Frame;
     /// The parameters, in key order.
@@ -777,4 +777,10 @@ macro_rules! params {
         pub const $name: $crate::part::Key<$part, $crate::part::unit::$unit> = $crate::part::Key::new($i);
         $crate::params!(@keys $part; $i + 1; $($rest: $ru),*);
     };
+}
+
+impl<P: Part> std::fmt::Debug for Driven<P> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.part.fmt(f)
+    }
 }

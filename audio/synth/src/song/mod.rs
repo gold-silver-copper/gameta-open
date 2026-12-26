@@ -87,6 +87,7 @@
 //! ```
 
 mod build;
+pub mod scan;
 mod delay;
 mod dry;
 mod node;

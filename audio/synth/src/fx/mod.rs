@@ -387,7 +387,17 @@ struct FxNode<P: Part> {
     curves: Box<[[f32; Q]; MOST]>,
 }
 
+impl<P: Part> std::fmt::Debug for FxNode<P> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?} passing: {:?}", self.driven, self.frames)
+    }
+}
+
 impl<P: Part> Node for FxNode<P> {
+    fn held(&self) -> Option<&dyn std::fmt::Debug> {
+        Some(self)
+    }
+
     fn reset(&mut self) {
         self.driven.reset();
     }
