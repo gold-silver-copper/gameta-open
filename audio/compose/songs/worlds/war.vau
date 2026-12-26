@@ -107,7 +107,7 @@
     (use "world-war")
     (phrase motif ,the-crawl)
     (phrase theme motif)
-    (phrase way ,(eval '(chorded ,the-crawl ,(pick 0 1 2) 0) here))
+    (phrase way ,(eval '(chorded-twice ,the-crawl ,(pick 0 1 2) 0) here))
     ; The front, beat by beat: everybody is where it stands.
     (phrase first-front (join ,(pick "xxxx" "xxx-") ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks)) "xxxx" ,@(each k 3 (war-picks))))
     (phrase front first-front)
