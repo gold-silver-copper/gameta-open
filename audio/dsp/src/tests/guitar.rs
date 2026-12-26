@@ -949,16 +949,20 @@ fn a_pickup_hears_a_pick_as_a_pulse() {
 #[test]
 fn a_plectrum_slips_off_and_a_soft_one_slower() {
     for freq in [82.4, 330.0] {
+        let started = std::cell::Cell::new(0.0f32);
         let tops = |go: &dyn Fn(&mut KsString)| {
             let mut string = KsString::new(RATE, 40.0, freq, 6.0, 1.0, 3);
             go(&mut string);
             let x = take(9600, || string.run(0.0));
             assert_finite(&x);
+            started.set(x[..2].iter().fold(0.0, |m: f32, v| m.max(v.abs())) / peak(&x));
             band(&x, 2000.0, 5000.0) / band(&x, 60.0, 700.0)
         };
         let pulse = tops(&|s| s.pulse(1.0, 0.1, 0.9));
         let [hard, soft] =
             [0.9, 0.4].map(|h| tops(&move |s: &mut KsString| s.plectrum(1.0, 0.1, h, 1.0, false)));
+        // From rest it starts from rest: no step.
+        assert!(started.get() < 0.1, "starts at {}", started.get());
         assert!(hard < 0.8 * pulse && soft < 0.6 * hard, "{pulse} {hard} {soft}");
     }
     // Nonsense is no NaN.
@@ -2178,7 +2182,8 @@ fn the_low_course_takes_over_and_a_fretting_finger_has_no_pick_attack() {
         let attack = |legato| {
             let mut g = Guitar::for_node(RATE, patch, 46.25, 7, 8);
             g.start(1, Touch::Picked, (from, 0.9), 48_000, false, 0);
-            for _ in 0..4800 {
+            // (The old note's own top has rung away: only the attack is left.)
+            for _ in 0..72_000 {
                 g.run_takes();
             }
             g.start(2, Touch::Picked, (to, 0.9), 48_000, legato, 0);

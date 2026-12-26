@@ -114,12 +114,12 @@ impl Voicing {
         boost: 0.0,
         bass: 0.61,
         mid: 0.25,
-        treble: 0.71,
+        treble: 0.45,
         presence: 0.0,
         mic: 0.3,
         cone: -0.6,
         master: 0.5,
-        level: 1.56,
+        level: 1.75,
     };
     /// A baritone or an 8-string doubled, huge and tight: the lowest
     /// octave cut before the drive, mids scooped after, the mic off the
