@@ -322,6 +322,8 @@ fn what_is_turned_in_a_seam_is_turned() {
   (section 1 full (lead (hold 3))))";
     let s = song("t", text, shelf).unwrap();
     let turns: Vec<_> = (s.music.events.iter())
+        // (What a note says of itself is in the note.)
+        .flat_map(|e| [vec![e.clone()], crate::vau::turned::own(e)].concat())
         .filter_map(|e| match &e.what {
             What::Turn { word, to, .. } => {
                 Some((word.to_string(), e.at.to_f64(), e.len.to_f64(), *to))
