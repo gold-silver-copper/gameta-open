@@ -17,9 +17,12 @@
 (op third-below (c) here
   (let stands-at (eval (called c) here))
   (if (< stands-at 3) (+ stands-at 5) (- stands-at 2)))
-; Which of them it is done to; the chord each bar begins on.
+; Done to the chord a bar begins with, however many there are before it; the
+; chord each bar begins on.
 (op at-chord (which 'how m) here
-  (item-by-item (vau (c k all) there (if (= k which) (eval (handed how '(quote ,c)) here) c)) (source m here)))
+  (let m (source m here))
+  (item-by-item (vau (c k all) there (if (= (starts-at m k) (- which 1)) (eval (handed how '(quote ,c)) here) c)) m))
+(op starts-at (m k) here (if (= k 1) 0 (+ (chord-long (nth m (- k 1))) (starts-at m (- k 1)))))
 (op by-the-bar (m) here '(chords ,@(each b 4 (chord-over m 1 0 (- b 1)))))
 (op chord-over (m k from at-bar) here
   (if (< at-bar (+ from (chord-long (nth m k)))) '(,(called (nth m k)) 1)
@@ -98,6 +101,8 @@
 (op whole-song () here
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
+  ; (What becomes of the wobble: in the middle of the song, and before the end.)
+  (let sways (pick '(l ,moved-sway faster) '(l faster ,moved-sway) '(l last-first faster) '(l faster slower)))
   (let the-tune (a-theme))
   (let turn (between 1 6))
   (let first-chords (eval '(four-of ,the-tune ,turn 0) here))
@@ -117,15 +122,17 @@
   (let lush-and-down '(section 8 quiet ,(nearly 0.44) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out ,(pick 2 4) keys lead)))
   (let filling '(rewrite beats (in-bar 4 (snared ,(pick "--------X-----x-" "--------X---X---" "--------X-----XX")))))
   (let coloured '(l ,filling ,colour-it (rewrite drop (hotter 0.02) (joined-by (keys (loop (arp 1/2 way))))) drop))
-  (let sung '(l ,colour-it (rewrite sway ,moved-sway) (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))) drop))
+  (let sung '(l ,colour-it (rewrite sway ,(nth sways 1)) (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))) drop))
   (let bared '(l ,colour-it (rewrite drop (hotter 0.01) (left-by keys)) drop))
+  ; (The last calm, and what is between it and the last drop: a build or nothing.)
+  (let to-the-last (pick '(l ,lush up) '(l ,lush-and-down)))
   (let plan (pick
-    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,sparkling up ,@sung ,@bared ,@further ,lush up)
-    '(l ,(an-opening) up drop ,@elsewhere ,lush up ,@coloured ,@bared ,@further ,short up ,@sung ,sparkling up)
-    '(l ,(an-opening) up drop ,@coloured ,@bared ,@elsewhere ,lush up ,@sung ,@further ,lush up)
-    '(l ,(a-falling-in) drop ,@coloured ,@elsewhere ,lush-and-down ,@sung ,@bared ,@further ,lush up)
-    '(l ,(a-falling-in) drop ,@elsewhere ,short ,@coloured ,@bared ,@sung ,@further ,lush up)
-    '(l ,(an-opening) up drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@further ,lush-and-down)))
+    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,sparkling up ,@sung ,@bared ,@further ,@to-the-last)
+    '(l ,(an-opening) up drop ,@elsewhere ,lush up ,@coloured ,@bared ,@further ,short up ,@sung ,@to-the-last)
+    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,short up ,@sung ,@further ,@to-the-last)
+    '(l ,(a-falling-in) drop ,@coloured ,@elsewhere ,lush-and-down ,@sung ,@bared ,@further ,@to-the-last)
+    '(l ,(a-falling-in) drop ,@elsewhere ,short ,@coloured ,@bared ,@sung ,@further ,@to-the-last)
+    '(l ,(an-opening) up drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@further ,@to-the-last)))
   '(page
     ; colorbass: the chords change colour, and everybody is made of them
     (use "forms")
@@ -174,7 +181,7 @@
       ,@(built plan)
       (rewrite theme as-written)
       (rewrite way as-written colours)
-      (rewrite sway as-written faster)
+      (rewrite sway as-written ,(nth sways 2))
       (rewrite bark ,(pick 'turned-round 'retrograde))
       (rewrite drop (hotter 0.03) (left-by lead) (joined-by (keys (loop (arp 1/4 way)))))
       drop
