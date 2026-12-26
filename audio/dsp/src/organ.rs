@@ -169,6 +169,9 @@ pub struct Rank {
     pub cut: f32,
     /// What a listener gets of what its mouths let out.
     pub gain: f32,
+    /// The harmonic over which a listener gets less of it: 2.5 a flute behind
+    /// its fellows, 1000 all there is.
+    pub far: f32,
 }
 
 impl Rank {
@@ -176,11 +179,12 @@ impl Rank {
     pub const GEDACKT: Rank = Rank {
         kind: Kind::Stopped,
         wide: 0.13,
-        thrown: 5.0,
+        thrown: 6.0,
         aimed: 0.5,
-        noise: 0.12,
+        noise: 0.08,
         cut: 1.0,
-        gain: 0.05,
+        gain: 0.085,
+        far: 2.2,
     };
     /// A principal: the organ's own voice.
     pub const PRINCIPAL: Rank = Rank {
@@ -190,7 +194,8 @@ impl Rank {
         aimed: 1.0,
         noise: 0.05,
         cut: 8.0,
-        gain: 0.1,
+        gain: 0.066,
+        far: 1000.0,
     };
     /// The pedal's stopped bass (Subbass): wide, and voiced to speak as
     /// soon as so large a pipe can.
@@ -202,6 +207,7 @@ impl Rank {
         noise: 0.08,
         cut: 2.0,
         gain: 0.1,
+        far: 1000.0,
     };
     /// A mixture's pipes: principals a little narrower and softer.
     pub const MIXTURE: Rank = Rank {
@@ -212,6 +218,7 @@ impl Rank {
         noise: 0.05,
         cut: 8.0,
         gain: 0.05,
+        far: 1000.0,
     };
     /// A reed (a trumpet; on the pedal a bombarde). Its `thrown` is how
     /// wide its tongue stands off the shallot, its `aimed` the wind as
@@ -225,10 +232,11 @@ impl Rank {
         noise: 0.03,
         cut: 10.0,
         gain: 0.03,
+        far: 1000.0,
     };
     /// The same on the manual, as loud as its principals.
     pub const TROMPETTE: Rank = Rank {
-        gain: 1.1,
+        gain: 1.0,
         ..Rank::TRUMPET
     };
     /// A string (Salicional): narrow, keen.
@@ -240,6 +248,7 @@ impl Rank {
         noise: 0.05,
         cut: 20.0,
         gain: 0.025,
+        far: 1000.0,
     };
 }
 
@@ -429,6 +438,8 @@ struct Voiced {
     /// How much of the wind it takes, sounding.
     draws: f32,
     level: f32,
+    /// The low-pass a listener hears it through.
+    far: f32,
 }
 
 /// One pipe of the pool.
@@ -481,6 +492,7 @@ struct Pipe {
     tremulant: bool,
     /// Its stop is in: it waits for its wind.
     asleep: bool,
+    heard: f32,
 }
 
 impl Pipe {
@@ -513,6 +525,7 @@ impl Pipe {
                 dies: 0.1,
                 draws: 0.0,
                 level: 0.0,
+                far: 1.0,
             },
             wall: 0.0,
             far: 0.0,
@@ -544,6 +557,7 @@ impl Pipe {
             tilt_lp: 0.0,
             tremulant: false,
             asleep: false,
+            heard: 0.0,
         }
     }
 
@@ -734,7 +748,8 @@ impl Pipe {
             (self.wall, self.far, self.lip, self.lean, self.follow) = (0.0, 0.0, 0.0, 0.0, 0.0);
             (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
             (self.off, self.moves, self.wire, self.valve) = (1.0, 0.0, 0.0, 0.0);
-            (self.last, self.since, self.tilt_lp) = (0.0, 0.0, 0.0);
+            (self.last, self.since) = (0.0, 0.0);
+            (self.tilt_lp, self.heard) = (0.0, 0.0);
         }
         self.hold = self.hold.saturating_sub(1);
     }
@@ -798,7 +813,7 @@ const DEEPEST: f32 = 0.25;
 /// The wind in the chest and its trunks, heard while keys are down (against a
 /// pipe), and where its top falls away (Hz); a key's action as it goes down and
 /// comes up, and how fast that dies (s).
-const BREATH: (f32, f32) = (0.03, 900.0);
+const BREATH: (f32, f32) = (0.018, 900.0);
 const ACTION: (f32, f32) = (0.10, 0.005);
 /// Seconds a stop takes to come on or go.
 const SLIDES: f32 = 0.03;
@@ -1176,6 +1191,7 @@ impl Organ {
             // over middle C: found by measuring its notes.
             level: rank.gain * thrown * least * (1.5 * corner).hypot(hz) / hz
                 * (hz / 262.0).max(1.0).powf(0.35),
+            far: pole(rate, rank.far * hz),
         }
     }
 
@@ -1221,6 +1237,7 @@ impl Organ {
             dies: 1.0 / rank.cut.max(0.5),
             draws: 0.1 * (2.0 * EIGHT / hz).sqrt(),
             level: rank.gain * (corner.hypot(hz) / hz) * (hz / 262.0).max(1.0).powf(0.35),
+            far: pole(rate, rank.far * hz),
         }
     }
 
@@ -1404,7 +1421,7 @@ impl Organ {
             p.gain = pipe_gain;
             p.push = pipe_push;
             p.timbre = pipe_timbre;
-            p.tilt_lp = 0.0;
+            (p.tilt_lp, p.heard) = (0.0, 0.0);
             p.tremulant = tremulant;
             p.asleep = false;
             if age > 0 {
@@ -1515,7 +1532,9 @@ impl Organ {
                 continue;
             }
             p.wakes();
-            let mut y = p.run(rate, wind, flat, push * p.push, how) * stop;
+            let y = p.run(rate, wind, flat, push * p.push, how) * stop;
+            p.heard += p.voiced.far * (y - p.heard);
+            let mut y = p.heard;
             p.tilt_lp += tilt_a * (y - p.tilt_lp);
             if p.timbre != 0.0 {
                 y = p.tilt_lp + (1.0 + p.timbre) * (y - p.tilt_lp);
@@ -1624,7 +1643,8 @@ crate::restore_fields!(Pipe {
     timbre,
     tilt_lp,
     tremulant,
-    asleep
+    asleep,
+    heard
 });
 crate::restore_copy!(Registration, Loft);
 crate::restore_copy!(Voiced);

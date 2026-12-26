@@ -28,9 +28,10 @@ const FLUES: [Rank; 4] = [Rank::GEDACKT, Rank::SUBBASS, Rank::PRINCIPAL, Rank::S
 /// `seconds` of a key of MIDI `note` held `held` seconds.
 fn note(registration: Registration, press: Press, note: f32, held: f32, seconds: f32) -> Vec<f32> {
     let mut organ = Organ::new(R, registration);
-    // (The pipes themselves, without the key's action.)
+    // (The pipes themselves, without the key's action and the trunks' wind.)
     organ.loft(Loft {
         knock: 0.0,
+        air: 0.0,
         ..Loft::PLAIN
     });
     organ.play(press, hz(note), (held * R) as u64);
