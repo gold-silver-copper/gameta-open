@@ -3657,9 +3657,6 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         by: place(&line.at),
         within: super::eval::version_of(&line.at).map(|v| v as u32),
     });
-    if let Some(undone) = &mut ev.undone {
-        undone.push((here.names.clone(), word.into(), Value::Phrase(old.clone())));
-    }
     here.names
         .change(word, Value::Phrase(Rc::new((now, old.1.clone()))));
     let outer = ev.site.clone();

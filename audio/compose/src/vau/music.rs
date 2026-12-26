@@ -79,11 +79,21 @@ pub struct Taken {
 
 /// (A reel is itself, and no note on it need be looked at to say so: every
 /// head on a tape says which reel it is on, and a tape is compared whole with
-/// what it was before each edit, copies of copies and all.)
+/// what it was before each edit, copies of copies and all. Two of one name may
+/// be two all the same, if one was only imagined; and one is the same wherever
+/// on the page it was written.)
 impl PartialEq for Taken {
     fn eq(&self, other: &Self) -> bool {
+        let alike = |a: &Event, b: &Event| {
+            (a.at, a.len, a.pull) == (b.at, b.len, b.pull) && a.part == b.part && a.what == b.what
+        };
+        let (a, b) = (&self.music, &other.music);
         std::ptr::eq(self, other)
-            || (self.name == other.name && self.reel == other.reel && self.music == other.music)
+            || (self.name == other.name
+                && self.reel == other.reel
+                && a.len == b.len
+                && a.events.len() == b.events.len()
+                && a.events.iter().zip(&b.events).all(|(a, b)| alike(a, b)))
     }
 }
 
@@ -234,7 +244,7 @@ impl Music {
     /// The time of every event `to` says, starts and ends both; what starts
     /// where there is no time left is gone. A tape runs as fast as its time
     /// goes: where that changes (`turns`, in order) it is two.
-    fn retimed(&self, turns: &[Q], to: impl Fn(Q) -> R<(Q, bool)>) -> R<Music> {
+    pub(super) fn retimed(&self, turns: &[Q], to: impl Fn(Q) -> R<(Q, bool)>) -> R<Music> {
         let mut out = Music::rest(to(self.len.0)?.0);
         let mut events = Vec::with_capacity(self.events.len());
         for e in &self.events {
@@ -254,7 +264,10 @@ impl Music {
         for e in &events {
             let ((at, there), end) = (to(e.at)?, to(e.at.plus(e.len)?)?.0);
             // (A chord come where there is no time left is the next bar's.)
-            let marks = matches!(e.what, What::Section { .. } | What::Stands(_));
+            let marks = matches!(
+                e.what,
+                What::Section { .. } | What::Stands(_) | What::Over(_)
+            );
             if (there && end > at) || marks {
                 let len = end.minus(at)?;
                 let what = match &e.what {
