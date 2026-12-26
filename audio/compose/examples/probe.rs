@@ -882,9 +882,9 @@ fn cmd_ears(tag: &str, names: &str) {
         (8 1.5) (8 0.5) (6 2) - (5 0.5) (6 0.5) (4 2)
         (7 1.5) (6 0.5) (5 2) (- 2) (5 2)))
 (song ears (bpm 142) (key f# minor) (hall 2.8 1.2)
-  (players (tune {name} (level 2) (room -14)) (keys {name} (level -3) (pan -0.3) (room -12)))
-  (section 8 full 0.8 (over way) (tune hook) (keys (low way)))
-  (section 8 quiet 0.4 (over way) (tune hook) (keys (arp 1 way))))"#
+  (players (lead {name} (level 2) (room -14)) (keys {name} (level -3) (pan -0.3) (room -12)))
+  (section 8 full 0.8 (over way) (lead hook) (keys (low way)))
+  (section 8 quiet 0.4 (over way) (lead hook) (keys (arp 1 way))))"#
         );
         let (_, audio, cost) = vau_render(&text, false, 2.5).expect("ears");
         let (raw, eq) = write_wav_equal_lufs(&format!("{name}-{tag}.wav"), &audio, RATE, -18.0);
