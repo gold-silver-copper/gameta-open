@@ -60,16 +60,17 @@
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 (op metal-chords (turn) here '(rewrite way (anew (chorded theme ,turn) (chorded theme ,(+ turn 1)) (chorded theme ,(+ turn 2)))))
+; (Where a bar is cut short by an eighth only eights are whole bars.)
 ; How it begins: the riff alone, or the feet and the tune, or all of the wall.
-(op metal-opening () here
-  (let long (pick 4 8))
+(op metal-opening (short) here
+  (let long (pick short 8))
   '(s ,(pick '(rewrite scene (so ,long open ,(metal-hot 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone))))
              '(rewrite scene (so ,long open ,(metal-hot 0.4)) (but guitars twin bass) (given (lead (loop (free theme)))))
              '(rewrite scene (so ,long open ,(metal-hot 0.68)))) scene))
 ; A verse: one guitar rings while the other picks, and the tune is said.
-(op metal-verse (nth-time turn how) here
+(op metal-verse (nth-time long turn how) here
   '(s ,@(if (= nth-time 1) '(e) '(e (rewrite theme (back-to motif) ,(metal-turned)) ,(metal-chords turn)))
-      (rewrite scene as-written (given (twin (loop rung)) (lead (loop (free theme))))
+      (rewrite scene as-written (so ,long quiet ,(metal-hot 0.6)) (given (twin (loop rung)) (lead (loop (free theme))))
         (doing (at 4 (rewrite break (cut-half 4 ,how))) (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
 ; A blast: every cell full for four bars, and the riff slammed back in.
@@ -130,15 +131,16 @@
   (let bpm (a-tempo))
   (let the-tune (metal-lead))
   (let turn (pick 0 1 2))
+  (let short (if (= meter 7/8) 8 4))
   (let first (pick 0 1 2 3 4))
-  (let climbs (pick '(s) '(s (rewrite scene as-written (so 4 rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene)))
+  (let climbs (pick '(s) '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene)))
   ; One breakdown a song, and where it stands: after two verses and a blast; as
   ; the first thing that happens; or after the leads have been away.
   (let middle (pick
-    '(s ,@(metal-verse 1 turn (metal-how first 1)) ,@climbs ,@(metal-blast 0.83 (metal-how first 2)) ,@(metal-air (pick 4 8) turn) ,@(metal-verse 2 turn (metal-how first 3)) ,@(metal-breakdown))
-    '(s ,@(metal-verse 1 turn (metal-how first 1)) ,@(metal-breakdown) ,@(metal-blast 0.84 (metal-how first 2)) ,@(metal-solo turn) ,@(pick '(s) (metal-air 4 turn)) ,@climbs)
-    '(s ,@climbs ,@(metal-blast 0.82 (metal-how first 2)) ,@(metal-verse 1 turn (metal-how first 3)) ,@(metal-solo turn) ,@(metal-breakdown))
-    '(s ,@(metal-verse 1 turn (metal-how first 1)) ,@(metal-blast 0.83 (metal-how first 2)) ,@(metal-solo turn) ,@(pick '(s) (metal-air 4 turn)) ,@(metal-breakdown))))
+    '(s ,@(metal-verse 1 (pick 8 16) turn (metal-how first 1)) ,@climbs ,@(metal-blast 0.83 (metal-how first 2)) ,@(metal-air (pick short 8) turn) ,@(metal-verse 2 8 turn (metal-how first 3)) ,@(metal-breakdown))
+    '(s ,@(metal-verse 1 (pick 8 16) turn (metal-how first 1)) ,@(metal-breakdown) ,@(metal-blast 0.84 (metal-how first 2)) ,@(metal-solo turn) ,@(pick '(s) (metal-air short turn)) ,@climbs)
+    '(s ,@climbs ,@(metal-blast 0.82 (metal-how first 2)) ,@(metal-verse 1 8 turn (metal-how first 3)) ,@(metal-solo turn) ,@(metal-breakdown))
+    '(s ,@(metal-verse 1 (pick 8 16) turn (metal-how first 1)) ,@(metal-blast 0.83 (metal-how first 2)) ,@(metal-solo turn) ,@(pick '(s) (metal-air short turn)) ,@(metal-breakdown))))
   '(page
     (use "scene")
     (use "editor")
@@ -164,7 +166,7 @@
     (phrase scene (section 8 quiet 0.6 (over way) (drums (loop break)) (guitars (loop riff)) (twin (loop riff)) (bass (loop riff-below))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 54))
-      ,@(metal-opening)
+      ,@(metal-opening short)
       ,@middle
       ,@(metal-finale turn (metal-how first 5))
       ,@(metal-ending))))
