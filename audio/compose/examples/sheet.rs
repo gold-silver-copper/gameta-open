@@ -189,5 +189,13 @@ fn mixed(world: &str, n: u64) {
             })
             .collect();
         println!("{:<8}{}", who.name, each.join(""));
+        if &*who.name == "deck" {
+            let end = score.chart.end.to_f64();
+            let fours: Vec<String> = (0..(end / 4.0) as usize)
+                .map(|k| (4.0 * k as f64, 4.0 * (k + 1) as f64))
+                .map(|b| format!("{:.0}", measure::loudness(&audio, rate, bpm, b)))
+                .collect();
+            println!("deck, each four: {}", fours.join(" "));
+        }
     }
 }

@@ -90,12 +90,12 @@
       burst))
 ; The tape by itself, as far as it has come.
 (op witch-alone (long) here
-  '(s (rewrite rite as-written (so ,long still ,(witch-hot 0.3)) (but drums bass)) rite))
+  '(s (rewrite rite as-written (so ,long still ,(witch-hot 0.3)) (but drums bass) (given (held (loop (low way))))) rite))
 ; The singer is somewhere else, and the answer with them; nobody drums.
 (op witch-still (long turn) here
   '(s (rewrite theme ,(pick 'bare '(then (in-bar 1 mirrored) (in-bar 3 (moved -2))) '(then (in-bar 2 (moved 2)) (in-bar 3 mirrored)))) ,(witch-chords turn)
       (rewrite rite as-written (so ,long still ,(witch-hot 0.35)) (but drums deck bass)
-        (given (lead (loop (far (free theme)))) (answer (enters 3 (loop (free reply)))) (bells (loop bells-line))) (doing (at 3 ,(answering-now))))
+        (given (held (loop (low way))) (lead (loop (far (free theme)))) (answer (enters 3 (loop (free reply)))) (bells (loop bells-line))) (doing (at 3 ,(answering-now))))
       rite))
 ; And further away still, over the drums. (The answer waits till it knows the chords.)
 (op witch-stray (turn) here
@@ -134,7 +134,7 @@
     (held ,(hire 'dark-pads 'darkpad 'pad) (level ,(between -5 -1)) (room -4))
     (bells ,(hire 'music-box 'epiano 'clean) (level ,(between -5 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
-    (deck tape-deck (level ,(between 0 2)) (room ,(between -6 0)))))
+    (deck tape-deck (level ,(between 10 12)) (room ,(between -6 0)))))
 ; Ways round: how many bars there are between the opening and the finale if both
 ; stills are short, and what comes after what. All the returns come before the
 ; singer strays, and no more than twenty bars lie between two bursts.
@@ -182,9 +182,10 @@
     (phrase motif ,the-tune)
     (phrase theme motif)
     ; The answer: the call upside down within each chord. And the call on tape,
-    ; as it was first sung, whatever becomes of it.
+    ; as it was first sung, whatever becomes of it. (A copy from the start: a copy is
+    ; so much softer than the first tape that the next would be lost.)
     (phrase reply ,(eval '(against ,the-way (quote ,the-tune)) here))
-    (phrase worn-call (spliced (reel ,bpm 0.3 (lead (free motif))) (bar 1 2 3 4) (bar 1 2 3 4) (bar 1 2 3 4) (bar 1 2 3 4)))
+    (phrase worn-call (spliced (dub 0.3 (reel ,bpm 0.3 (lead (free motif)))) (bar 1 2 3 4) (bar 1 2 3 4) (bar 1 2 3 4) (bar 1 2 3 4)))
     (phrase bells-line (pulse ,(pick "x-----x-----x---" "x--x-----x--x---" "----x-----x---x-" "x---x-----x-----") (high way)))
     (phrase stomps (pulse "X---X---X---X---" (low (low (roots way)))))
     (phrase deep (pulse ,(pick "X-------------x-|X-----x---------" "X---------x-----|X-------x-------" "X-------x-----x-|X---------x-----") (roots (low (low (low way))))))
