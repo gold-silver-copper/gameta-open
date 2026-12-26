@@ -27,6 +27,12 @@
   '(seq ,@(item-by-item (vau (c k all) there (moved (- (eval (called c) there) 1) (nth line k))) under-it)))
 (op bass-of ('line) here
   (step '(low (low (free ,(walking (source line here) (source 'way here))))) here))
+; Chords that are home in every bar where the tune they were written from can
+; stand on it: a vamp, and the tune says where it leaves.
+(op homely ('what m) here
+  (let sung (source what here))
+  (item-by-item (vau (c k all) there
+    (if (all-in (long-in (source (nth sung k) here)) 1 1) '(1 ,(nth c 1)) c)) m))
 ; A word in every hole of a line, as long as the hole is, and nowhere else.
 (op answering (line word) here
   (item-by-item (vau (b k all) there
