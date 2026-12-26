@@ -137,7 +137,7 @@ fn made(edit: &str, of: &str, meter: &str) -> Result<(String, String), String> {
          (phrase guests (then (keys (loop (arp 1 way)))))
          (phrase it {of})
          (song t (bpm 120) (meter {meter}) (key d minor) (players (lead cello))
-           (section 4 full (lead (rest 16)) (rewrite it {edit})))"
+           (section 8 full (lead (rest 32)) (rewrite it {edit})))"
     );
     let trees = fitted(read("page", &text).unwrap());
     let it = |t: &&Node| t.list().unwrap()[1].word() == Some("it");
