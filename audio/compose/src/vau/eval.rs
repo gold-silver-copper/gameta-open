@@ -147,12 +147,15 @@ pub struct Here {
 /// What names mean in one place.
 type Frame = Rc<RefCell<BTreeMap<Rc<str>, Value>>>;
 
-/// What was written among the names while it was only imagined: where, which,
-/// and what was there before, if anything was.
+/// A name that was written: where, which, and what was there before, if anything
+/// was.
+type Written = (Frame, Rc<str>, Option<Value>);
+
+/// What was written among the names while it was only imagined.
 #[derive(Default)]
 struct Journal {
     open: Cell<u32>,
-    written: RefCell<Vec<(Frame, Rc<str>, Option<Value>)>>,
+    written: RefCell<Vec<Written>>,
 }
 
 #[derive(Default)]

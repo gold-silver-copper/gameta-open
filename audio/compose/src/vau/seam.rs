@@ -366,13 +366,15 @@ fn settled(events: &mut [Event], song: &Music, key: u16) -> Result<(), Refused> 
         .collect();
     for who in &early {
         let own = |e: &Event| e.part.as_ref() == Some(who) && e.at < Q::ZERO;
-        let mut theirs = Music::default();
-        theirs.events = (events.iter().filter(|e| own(e)))
-            .map(|e| Event {
-                part: None,
-                ..e.clone()
-            })
-            .collect();
+        let mut theirs = Music {
+            events: (events.iter().filter(|e| own(e)))
+                .map(|e| Event {
+                    part: None,
+                    ..e.clone()
+                })
+                .collect(),
+            ..Music::default()
+        };
         ground.settle(&mut theirs, line)?;
         let mut notes = theirs.events.into_iter();
         for e in events.iter_mut().filter(|e| own(e)) {
