@@ -654,6 +654,28 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                     _ => false,
                 }
             });
+        // (A node port that says how another of the note's is done, as where
+        // a voice sings: heard with that one turned up.)
+        let moves = moves
+            || (p.scope == Scope::Node
+                && F::PORTS.iter().enumerate().any(|(k, other)| {
+                    let up = |bound: bool| {
+                        play(
+                            &solo(row.clone(), |s, n| {
+                                if bound {
+                                    bind_any(s, n, i, &[(Beat::ZERO, v)]);
+                                }
+                                if let Some((_, hit)) = hits.first() {
+                                    let held = note(1, 0, 36_000, *hit);
+                                    let at = [(Beat::ZERO, other.hi)];
+                                    s.note(n, curve_any(held, k as u16, &at));
+                                }
+                            }),
+                            3 * SECOND / 2,
+                        )
+                    };
+                    other.scope == Scope::Note && same(&up(true), &up(false)).is_err()
+                }));
         if moves {
             moved.insert(p.name);
         }
