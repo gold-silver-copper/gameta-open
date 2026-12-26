@@ -526,6 +526,38 @@ fn wall(p: &Piece, from: f64, to: f64, meter: f64) -> Vec<usize> {
         .collect()
 }
 
+/// Whether a riff of two bars grows back, by its strokes in each bar. In eight
+/// bars every time round is thicker than the one before. In four it is thicker
+/// by the bar, and its two bars are not alike: each is held against the same one
+/// the time before, none is thinner and one or both are thicker. At the end there
+/// is twice as much as there was, or more.
+fn grows(up: &[usize]) -> bool {
+    let rounds: Vec<&[usize]> = up.chunks(2).collect();
+    let all = |r: &[usize]| r.iter().sum::<usize>();
+    let rises = rounds.windows(2).all(|w| {
+        let falls = w[0].iter().zip(w[1]).any(|(was, is)| is < was);
+        all(w[1]) > all(w[0]) && !(up.len() == 4 && falls)
+    });
+    rounds.len() > 1 && rises && all(rounds[rounds.len() - 1]) >= 2 * all(rounds[0])
+}
+
+#[test]
+fn a_regrowth_is_told_from_none() {
+    for up in [&[3, 4, 9, 8][..], &[2, 4, 4, 8], &[2, 2, 4, 4, 6, 6, 8, 8]] {
+        assert!(grows(up), "{up:?}");
+    }
+    for up in [
+        &[2, 2, 2, 2][..],
+        // (A bar thinner than it was; not twice as much.)
+        &[4, 2, 3, 12],
+        &[4, 4, 5, 6],
+        // (In eight bars no time round may stand still.)
+        &[2, 2, 4, 4, 4, 4, 8, 8],
+    ] {
+        assert!(!grows(up), "{up:?}");
+    }
+}
+
 /// The breakdown is heard: cells of the riff fall silent till the wall strikes
 /// half as often and less, once in a bar at last; and it grows as thick again.
 #[test]
@@ -542,16 +574,9 @@ fn a_metal_riff_falls_silent_and_grows_back() {
         let (down, up) = (&all[falls[0]], &all[falls[0] + 1]);
         let (down, up) = (wall(&p, down.2, down.3, meter), wall(&p, up.2, up.3, meter));
         let steps: Vec<f64> = down.chunks(4).map(mean).collect();
-        let back: Vec<f64> = up.chunks(up.len() / 4).map(mean).collect();
         let falling = steps.windows(2).all(|w| w[1] < w[0]) && steps[3] <= 1.0;
-        // (In four bars it is a bar to a step, and the riff's two bars are not
-        // as thick as one another: there one step may stand still. None falls,
-        // and there is twice as much at the end as there was.)
-        let stands = back.windows(2).filter(|w| w[1] == w[0]).count();
-        let rising = back.windows(2).all(|w| w[1] >= w[0])
-            && stands <= usize::from(up.len() == 4)
-            && back[3] >= 2.0 * back[0];
-        if !falling || !rising || steps[3] * 2.0 > steps[0] || back[3] < steps[0] {
+        let back = mean(&up[up.len() - up.len() / 4..]) >= steps[0];
+        if !falling || !grows(&up) || !back || steps[3] * 2.0 > steps[0] {
             wrong.push(format!("{n}: {down:?} {up:?}"));
         }
     }
