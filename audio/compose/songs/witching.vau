@@ -87,15 +87,43 @@
 ; 808; and nothing low strikes in its way but the kick, where it arrives.
 (op slid-at (which 'how m) here
   (item-by-item (vau (c k all) there (if (= k which) how c)) (source m here)))
-(op sliding ('slides 'steps 'chords-of) here
-  (step '(free (low (low (low (tune ,@(low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1)))))) here))
-; The same at half its pace: a slide is no slower there, so it sets out a beat
-; later, and is still where it goes as the kick comes down.
-(op sliding-late ('slides 'steps 'chords-of) here
-  (let line (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1))
-  (step '(free (low (low (low (tune ,@(item-by-item (vau (n k all) there
-      (if (is (nth n 2) 'joined) '(,(called n) ,(- (note-beats n) 1) joined)
-        (if (if (< k all) (is (nth (nth line (+ k 1)) 2) 'joined) 0) '(,(called n) ,(+ (note-beats n) 1) hard) n))) line)))))) here))
+(op sliding ('scale-of 'slides 'steps 'chords-of) here
+  (step (sung-low (on-time (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1) 1 scale-of here)) here))
+; The same for a scene at half its pace, where a slide is no slower.
+(op sliding-at-half ('scale-of 'slides 'steps 'chords-of) here
+  (step (sung-low (on-time (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1) 2 scale-of here)) here))
+; A line that is written, its roots put in (eight bars of chords), and its slides
+; on time.
+(op landing ('scale-of 'line 'chords-of) here
+  (let m (written-out line here))
+  (let ways (source chords-of here))
+  (step (sung-low (on-time (rooted-from m ways 1) 1 scale-of here)) here))
+(op rooted-from (m ways b) here
+  (if (< 8 b) '(l) '(l ,@(rooted-bar (nth m b) (root-at ways b)) ,@(rooted-from m ways (+ b 1)))))
+(op rooted-bar (bar root) here
+  (item-by-item (vau (n k all) there
+      (if (is (called n) '^1) (renamed n root) (if (is (called n) '^8) (renamed n (+ root 7)) n))) bar))
+(op renamed (n d) here '(,d ,(nth n 1) ,@(if (< 1 (count n)) (tail n) '(m))))
+(op sung-low (notes) here '(free (low (low (low (tune ,@notes))))))
+; ---- When a slide sets out ----
+; It is written two beats before the blow that it is to meet. A slow 808 is
+; within half a half step of where it goes the sooner the nearer that is: so
+; long before the blow, and no longer, it sets out.
+(op on-time (notes slowed scale-of there) here
+  (item-by-item (vau (n k all) here
+      (let own (if (note-slid n) (waiting (nth notes (- k 1)) n slowed scale-of there) 0))
+      (let next (if (< k all) (nth notes (+ k 1)) n))
+      (let to-it (if (if (< k all) (note-slid next) 0) (waiting n next slowed scale-of there) 0))
+      (if (+ (note-slid n) (if (< k all) (note-slid next) 0))
+        '(,(called n) ,(+ (- (note-beats n) own) to-it) ,@(if (< 1 (count n)) (tail n) '(m))) n)) notes))
+(op note-slid (n) here (is (nth n 2) 'joined))
+(op waiting (from to slowed scale-of there) here
+  (let far-off (- (steps-up-to scale-of (eval (called to) here)) (steps-up-to scale-of (eval (called from) here))))
+  (let hundredths (eval (nth '(for-half-steps 21 42 54 62 69 75 79 83 87 90 93 95 98 100 102 104 106 108 109 111 112 114 115 116) (if (< far-off 0) (- 0 far-off) far-off)) here))
+  (- 2 (/ (floor (+ 1/2 (/ (* 16 hundredths (the bpm there)) (* 6000 slowed)))) 16)))
+(op steps-up-to (scale-of d) here
+  (+ (* 12 (floor (/ (- d 1) 7)))
+     (eval (nth (if (is scale-of 'harmonic) '(s 0 2 3 5 7 8 11) (if (is scale-of 'locrian) '(s 0 1 3 5 6 8 10) '(s 0 1 3 5 7 8 10))) (+ 1 (mod (- d 1) 7))) here)))
 ; The steps once taken apart, half a bar at a time: the text of it, when it
 ; strikes, and whether hard. (A string of two bars is said four times over.)
 (op steps-in (steps) here
@@ -119,7 +147,7 @@
 (op low-bar (slides halves ways b how before) here
   (let root (root-at ways b))
   (if (slides-whole how)
-    '(l (,(if (* (is how 'up) (< 2 (- (+ root 7) (root-at ways (- b 1))))) (+ root 7) root) 4 joined))
+    '(l (,(if (* (is how 'up) (< 2 (- (+ root 7) (root-at ways (- b 1)))) (< (- (+ root 7) (root-at ways (- b 1))) 11)) (+ root 7) root) 4 joined))
     (low-blows halves ways b root (if (is before 'into) 8 0) (if (is how 'into) 8 16) (nth slides (+ b 1)))))
 ; What it strikes in a bar; and its last blow is an octave up where a slide
 ; from there would be too short to be heard, or is to fall.

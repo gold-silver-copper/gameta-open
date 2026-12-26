@@ -52,9 +52,12 @@
 (op on-its-root (bar) here (is (called (nth bar 1)) '^1))
 (op goes-far (m ways how b later) here
   (let before (root-at ways (+ b later -1)))
+  ; (From a fifth of a chord it is not known how far it is.)
+  (let from-fifth (if (is how 'slid-down) 0 (let-be-fifth (nth m (- b 1)))))
   (let distance (- (+ (root-at ways (+ b later)) (if (is how 'slid-up) 7 0))
               (if (is how 'slid-down) (+ before 7) (last-step (nth m (- b 1)) before here))))
-  (+ (< 1 distance) (< distance -1)))
+  (* (- 1 from-fifth) (+ (* (< 1 distance) (< distance 11)) (* (< distance -1) (< -11 distance)))))
+(op let-be-fifth (bar) here (is (called (nth bar (count bar))) '^5))
 (op last-step (bar root there) here
   (let last-word (called (nth bar (count bar))))
   (if (is last-word '^1) root (if (is last-word '^5) (+ root 4) (eval last-word there))))
