@@ -42,6 +42,9 @@ pub enum What {
     Read(Box<Tape>),
     /// Noise swept up or down.
     Sweep { up: bool, vel: f32 },
+    /// How a bass's mouth moves while this lasts: open and shut once in every
+    /// `period` bars, so deep (0..1); held open that far, if in none.
+    Sway { period: Q, depth: f32 },
     /// Everyone stops.
     Hush,
     /// These of the players silent, the others going on.
@@ -424,6 +427,10 @@ impl Music {
                 len: e.len.scale(by)?,
                 what: match &e.what {
                     What::Read(r) => What::Read(Box::new(r.stretched(by)?)),
+                    What::Sway { period, depth } => What::Sway {
+                        period: period.scale(by)?,
+                        depth: *depth,
+                    },
                     what => what.clone(),
                 },
                 ..e.clone()
