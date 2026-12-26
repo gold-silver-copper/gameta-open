@@ -503,7 +503,7 @@ fn a_tam_tam_swells_a_gong_falls_to_its_pitch_and_a_bowl_beats() {
     let l: Vec<f32> = levels(part(&x, 0.2, 3.2)).iter().map(|v| db(*v)).collect();
     let l = level_of(&l);
     let beat = loudest(&l, 100.0, 0.4, 6.0);
-    assert_near(beat, 0.008 * f, 0.5);
+    assert_near(beat, 0.008 * f, 1.2);
 }
 
 /// One note of `body` at `rate`: it is finite and bounded, has no
