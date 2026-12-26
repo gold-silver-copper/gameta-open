@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
 
+mod black_metal;
 mod thall;
 
 /// A genre: the book, its kinds, the phrase that is its tune, and the
@@ -268,7 +269,8 @@ fn mixed(g: &'static Genre, draw: u64) -> String {
     let mut out = Vec::new();
     for forms in &kinds {
         for f in forms {
-            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
+            // (With the books they are written in.)
+            if f.head() == Some("use") || op_name(f).is_some_and(|n| !contract.contains(&n)) {
                 out.push(f.to_string());
             }
         }
@@ -1256,6 +1258,10 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
 const NUMBERS: std::ops::Range<u64> = 500..540;
 const ALL: std::ops::Range<u64> = 500..560;
 
+/// The steps half the songs of a kind are written in, at the most. (The dearest
+/// is thall's melodeath with 190,000 of the 2,000,000 any song may take.)
+const STEPS: f64 = 250_000.0;
+
 struct Of {
     played: Vec<Played>,
     faults: Vec<String>,
@@ -1544,10 +1550,16 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                     size(old)
                 ),
             );
-            let secs = of.secs * 40.0 / 60.0;
+            // (What it costs to write is counted in steps: a clock tells as
+            // much of who else is on the machine, and is only read out.)
+            let steps = median(of.played.iter().map(|p| f64::from(p.steps)).collect());
             check(
-                secs <= 10.0,
-                format!("Q7 {kind} {secs:.2} s for 40 (old {:.2})", old.secs),
+                steps <= STEPS,
+                format!(
+                    "Q7 {kind} takes {steps:.0} steps to write, {:.2} s for 40 (old {:.2})",
+                    of.secs * 40.0 / 60.0,
+                    old.secs
+                ),
             );
             let slows = |of: &Of| share(&of.played, |p| p.page.contains("(slows 1)"));
             check(

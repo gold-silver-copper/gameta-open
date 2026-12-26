@@ -370,6 +370,30 @@ fn feet_that_are_late_or_missing_are_caught() {
     assert!(wrong.contains("somebody is missing"), "{wrong}");
 }
 
+/// No song may take more than 2,000,000 steps to write, and one that does is
+/// refused: thall keeps well away from it. These are the dearest of 1,000 of each
+/// style: where a tune finds no chords of its own the search goes on longest.
+#[test]
+fn no_thall_is_dear_to_write() {
+    const HALF: u32 = 1_050_000;
+    for (style, numbers) in [
+        ("void", [538, 568, 336]),
+        ("doom", [466, 133, 568]),
+        ("deathcore", [526, 223, 474]),
+        ("melodeath", [586, 826, 252]),
+    ] {
+        for n in numbers {
+            let (_, steps) =
+                super::written(&super::GENRES[0], super::Draw::Kind(style), n).unwrap();
+            println!("{style} {n}: {steps} steps");
+            assert!(
+                (50_000..HALF).contains(&steps),
+                "{style} {n}: {steps} steps"
+            );
+        }
+    }
+}
+
 /// Of the bars the bass plays, how many have the root of their chord for its
 /// lowest note.
 fn on_its_chords(p: &Piece) -> (usize, usize) {
