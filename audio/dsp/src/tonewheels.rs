@@ -97,7 +97,7 @@ const SIDE: f32 = 0.38;
 const LOOKS: u32 = 16;
 const SOUND: f32 = 343.0;
 
-const GAIN: f32 = 0.0245;
+const GAIN: f32 = 0.0211;
 
 /// Wheel `n`'s pitch (Hz), 1 to 91. The last seven have 192 teeth, and the
 /// gears of the notes a fourth over theirs.
