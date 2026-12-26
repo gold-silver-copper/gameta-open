@@ -79,7 +79,7 @@
      ,@(thall-last 8 way)))
 (op whole-song () here
   (let motif-is (core-tune))
-  (let turn (turn-for motif-is (between 1 6) '(ways) 12))
+  (let turn (turn-for motif-is (between 1 6) '(ways) 18))
   (let way (way-under motif-is turn))
   (let said (thall-moves motif-is way turn (new-end) (journey)))
   (let by-two (pick 0 1))

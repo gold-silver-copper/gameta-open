@@ -64,12 +64,12 @@
     ; Twice buried without a breath, and a long calm.
     '(s ,@(doom-opens) weight ,@(moves-whole (nth said 4) (nth said 3)) (rewrite rule (and-then (rings-on 1 2))) (rewrite weight (hotter 0.05)) weight (rewrite still longer) still ,@(sinks over-it) ,@(comes-back over-it))))
 (op doom-close (way) here
-  '(section 4 close ,(about 0.24) (over way) ,@(pick '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))) '(l (guitars (leave 4 (loop wall))) (lead (leave 4 (loop (far (low (free theme))))))) '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (low (free theme))))))))
+  '(section 4 close ,(about 0.24) (over way) ,@(pick '(l (guitars (leave 4 (loop wall)))) '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))) '(l (guitars (leave 4 (loop wall))) (lead (leave 4 (loop (far (low (free theme))))))) '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (low (free theme))))))))
      ,@(thall-last 4 way)))
 (op whole-song () here
   (let motif-is (doom-tune))
   (let over-it (pick 0 1 1))
-  (let turn (turn-for motif-is (between 1 6) '(ways) 12))
+  (let turn (turn-for motif-is (between 1 6) '(ways) 18))
   (let way (way-under motif-is turn))
   (let said (thall-moves motif-is way turn (new-end) (journey)))
   (let goes (doom-ways said over-it))
