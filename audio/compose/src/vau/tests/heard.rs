@@ -537,3 +537,33 @@ fn whether_a_song_goes_anywhere_is_heard() {
     let ends = small(BAND, &tune(over));
     assert_eq!(places(&ends), (2, false));
 }
+
+#[test]
+fn look() {
+    for (genre, kinds) in [("dubstep", 40), ("trap", 40)] {
+        for n in 0..kinds {
+            let h = Heard::of(genre, n);
+            let kind = super::super::style(genre, n).unwrap_or_default();
+            let tune = tune_of(&h);
+            let home = h.home();
+            let went: Vec<String> = h
+                .scenes
+                .iter()
+                .map(|s| {
+                    let c = h.chords(s);
+                    let away = !c.iter().zip(&home).all(|(a, b)| a == b);
+                    let like = tune.as_ref().and_then(|t| {
+                        let all = h.sung(s);
+                        all.iter().map(|(_, l)| likeness(&t.1, l)).max_by(f64::total_cmp)
+                    });
+                    format!("{}{}{}", s.role, if away { "!" } else { "" }, like.map_or(String::new(), |x| format!(" {x:.2}")))
+                })
+                .collect();
+            println!("GOES {genre} {n} {kind} writes itself {} {:?}", h.rewrites(), h.goes());
+            if !h.goes().1 {
+                println!("  home {home:?}, tune by {:?}: {}", tune.map(|t| t.0), went.join(" | "));
+            }
+        }
+    }
+    panic!("(printed)");
+}
