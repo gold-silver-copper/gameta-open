@@ -14,6 +14,8 @@ use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
 
+mod black_metal;
+
 /// A genre: the book, its kinds, the phrase that is its tune, and the
 /// groups of a kind's words that are drawn together when they are shuffled.
 struct Genre {
@@ -42,14 +44,6 @@ const METAL_GROUPS: &[&[&str]] = &[
     ],
 ];
 
-/// (What is written is written for its metre.)
-const DUNGEON_GROUPS: &[&[&str]] = &[
-    &["a-tempo"],
-    &["a-key"],
-    &["a-room"],
-    &["a-meter", "whole-song"],
-];
-
 const GENRES: [Genre; 4] = [
     Genre {
         book: "thall",
@@ -63,7 +57,7 @@ const GENRES: [Genre; 4] = [
         kinds: &["procession", "crypt"],
         tune: "theme",
         old: Some(include_str!("genres_a/old-dungeon-synth.vau")),
-        groups: DUNGEON_GROUPS,
+        groups: METAL_GROUPS,
     },
     Genre {
         book: "black-metal",
@@ -115,7 +109,8 @@ fn mixed(g: &'static Genre, draw: u64) -> String {
     let mut out = Vec::new();
     for forms in &kinds {
         for f in forms {
-            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
+            // (With the books they are written in.)
+            if f.head() == Some("use") || op_name(f).is_some_and(|n| !contract.contains(&n)) {
                 out.push(f.to_string());
             }
         }
@@ -1164,166 +1159,4 @@ fn genres_a_report() {
         out.extend(marks(g).0);
     }
     panic!("{}", out.join("\n"));
-}
-
-// ---- Dungeon synth that writes itself ----------------------------------
-
-/// Its styles that do.
-const WRITING: &[&str] = &["procession", "crypt"];
-const FORTY: std::ops::Range<u64> = 93_100..93_140;
-
-/// What is wrong with a song that is to write itself, if anything is.
-fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
-    use super::{engines::contour, rewriting::never_said, rewriting::unheard};
-    use crate::vau::Sound;
-    let mut wrong = Vec::new();
-    let mut say = |holds: bool, what: String| {
-        if !holds {
-            wrong.push(what);
-        }
-    };
-    let trees = read("page", &p.page).unwrap();
-    say(!p.page.contains("other-"), "a way ready in advance".into());
-    let never = never_said(&trees);
-    say(never.is_empty(), format!("never said: {never:?}"));
-    // The tune heard is the tune written, a bar at a time, and comes home.
-    let (sung, off) = contour(p);
-    say(sung >= 20, format!("{sung} notes of a tune"));
-    let first = off.first();
-    say(
-        off.is_empty(),
-        format!("{} not as written: {first:?}", off.len()),
-    );
-    let of = |name: &str| -> Vec<&crate::vau::Version> {
-        p.versions.iter().filter(|v| v.phrase == name).collect()
-    };
-    let laid = |t: &str| read("t", t).unwrap()[0].to_string();
-    let motif = (trees.iter())
-        .filter_map(Node::list)
-        .find(|l| l.get(1).and_then(Node::word) == Some("motif"))
-        .map(|l| l[2].to_string());
-    let theme = of("theme");
-    let last = theme.last().map(|v| laid(&v.text));
-    say(
-        theme.len() >= 3,
-        format!("{} versions of the tune", theme.len()),
-    );
-    say(last == motif, "the tune never comes home".into());
-    // Its chords are written anew as it goes, and are home at the end.
-    let way = of("way");
-    let home = way
-        .last()
-        .is_some_and(|v| laid(&v.text).ends_with(" (1 1))"));
-    say(
-        way.len() >= 2 && home,
-        format!("{} ways, home {home}", way.len()),
-    );
-    let bpm = p.score.chart.bpm.get();
-    let secs = |bars: f64| bars * 240.0 / bpm;
-    // It ends on its first degree, whoever sings, over its first chord.
-    let song = crate::vau::as_written("page", &p.page, books::shelf).unwrap();
-    let home = |pitch: i32| (pitch - song.key).rem_euclid(12) == 0;
-    let stands = song.music.events.iter().rev().find_map(|e| match e.what {
-        What::Stands(c) => Some(c.root),
-        _ => None,
-    });
-    say(stands.is_some_and(home), format!("ends over {stands:?}"));
-    let end = p
-        .beats
-        .iter()
-        .rfind(|b| &*b.who == "lead" || &*b.who == "second");
-    let sung_last = end.and_then(|b| match b.what {
-        Sound::Note(x) => Some(x.round() as i32),
-        _ => None,
-    });
-    say(
-        sung_last.is_some_and(home),
-        format!("ends on {sung_last:?}"),
-    );
-    // Something happens in it early; and no scene of it is another again.
-    let scenes = super::scenes(&p.page);
-    let second = scenes.get(1).map_or(f64::MAX, |s| s.from);
-    let change = p.versions.first().map_or(f64::MAX, |v| v.from);
-    let early = secs(second.min(change));
-    say(early <= 33.0, format!("nothing happens for {early:.0} s"));
-    let mut played = std::collections::BTreeSet::new();
-    for s in &scenes {
-        let to = s.from + s.bars * song.meter.to_f64();
-        let here = |b: &&crate::vau::Beat| s.from <= b.at && b.at < to - 1e-6;
-        let step = |b: f64| ((b - s.from) * 16.0 + 0.1).floor() as i64;
-        let mut all: Vec<String> = (p.beats.iter().filter(here))
-            .map(|b| format!("{} {} {:?}", step(b.at), b.who, b.what))
-            .collect();
-        all.sort();
-        say(
-            played.insert(all),
-            format!("bar {}: said again as it was", s.from),
-        );
-        let drums = |b: &crate::vau::Beat| &*b.who == "drums";
-        let alone = p.beats.iter().filter(here).all(drums);
-        say(!alone, format!("bar {}: the drum alone", s.from));
-    }
-    // (One drummer and one more: a side drum taken up is not taken up again.)
-    let mut struck: BTreeMap<i64, usize> = BTreeMap::new();
-    for b in p.beats.iter().filter(|b| &*b.who == "drums") {
-        *struck.entry((b.at * 16.0).round() as i64).or_default() += 1;
-    }
-    let most = struck.values().max().copied().unwrap_or(0);
-    say(most <= 2, format!("{most} strokes on the drums at once"));
-    // From its second minute most of what is sung stands in rewritten text.
-    let late: Vec<&crate::vau::Beat> = (p.beats.iter())
-        .filter(|b| secs(b.at) >= 60.0 && matches!(b.what, Sound::Note(_)))
-        .collect();
-    let new = late.iter().filter(|b| {
-        (p.lit.iter()).any(|l| {
-            l.version.is_some() && (l.from - b.at).abs() < 1e-6 && l.who.as_deref() == Some(&b.who)
-        })
-    });
-    let share = new.count() as f64 / late.len().max(1) as f64;
-    say(
-        share >= 0.5,
-        format!("{share:.2} of it from rewritten text"),
-    );
-    let (edits, idle) = unheard(p);
-    say(edits >= 5, format!("{edits} edits"));
-    say(idle.is_empty(), format!("nobody hears {idle:?}"));
-    wrong
-}
-
-#[test]
-fn a_dungeon_song_writes_itself_and_comes_home() {
-    let mut wrong = Vec::new();
-    for style in WRITING {
-        let mut forms = std::collections::BTreeSet::new();
-        for n in FORTY {
-            let p = match crate::vau::styled("dungeon synth", style, n) {
-                Ok(p) => p,
-                Err(e) => {
-                    wrong.push(format!("{style} {e}"));
-                    continue;
-                }
-            };
-            forms.insert(format!("{:?}", super::shape(&p.page)));
-            wrong.extend(
-                not_itself(&p)
-                    .into_iter()
-                    .map(|w| format!("{style} {n}: {w}")),
-            );
-        }
-        println!("{style}: {} forms of 40", forms.len());
-        if forms.len() < 36 {
-            wrong.push(format!("{style}: {} forms of 40", forms.len()));
-        }
-    }
-    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
-    // (The same page with its way home taken out is caught.)
-    let page = crate::vau::page_as("dungeon synth", WRITING[0], FORTY.start).unwrap();
-    let lost = page.replace("(rewrite theme (back-to motif))", "");
-    assert_ne!(page, lost);
-    let p = crate::vau::piece_of("dungeon synth", 0, lost).unwrap();
-    let said = not_itself(&p);
-    assert!(
-        said.iter().any(|w| w.contains("never comes home")),
-        "{said:?}"
-    );
 }

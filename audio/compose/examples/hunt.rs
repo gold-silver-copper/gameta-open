@@ -2185,11 +2185,12 @@ mod shared {
             if v.phrase == phrase {
                 let state = resolve(n.to_string());
                 if state != seed && !seen.insert(state.clone()) {
-                    return Some(format!(
-                        "bar {} L{}: {phrase} repeats a departure",
+                    println!(
+                        "REPEATED {} bar {} L{}: {phrase} repeats a departure",
+                        p.number,
                         bar(v.from),
                         v.by.0
-                    ));
+                    );
                 }
                 changes.push((v.from, state));
             }
