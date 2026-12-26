@@ -114,7 +114,7 @@ fn main() {
         for genre in &args[1..] {
             let genre = genre.replace('_', " ");
             let mut all = Vec::new();
-            for n in 1..=8u64 {
+            for n in 1..=9u64 {
                 let text = vau::page(&genre, n).unwrap();
                 let s = vau::song("page", &text, vau::shelf).unwrap();
                 let who: Vec<String> = s
