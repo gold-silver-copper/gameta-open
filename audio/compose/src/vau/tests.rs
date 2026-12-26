@@ -2405,6 +2405,42 @@ fn a_beat_is_a_beat() {
     }
 }
 
+/// Whether so many of these songs do it as `least` to `most` of forty would.
+fn a_share(so_many: usize, of: usize, least: usize, most: usize) -> bool {
+    (least * of..=most * of).contains(&(40 * so_many))
+}
+
+/// One in twenty at least begins, or ends, with one player alone, and eleven in
+/// twenty at the most.
+fn some_alone(alone: usize, of: usize) -> bool {
+    a_share(alone, of, 2, 22)
+}
+
+/// How many songs a genre is asked for. (Breakcore is ten worlds, and eight of
+/// them never leave one player alone: 13 of 200 ended so when this was written,
+/// and 17 with a way of dark's own. Two of forty are too much to ask of that: one
+/// set of dice in four has fewer, or one in seven. Of two hundred it is ten, the
+/// same share: then one set in six has fewer, or one in 46.)
+fn asked_how_it_ends(genre: &str) -> u64 {
+    if genre == "breakcore" { 200 } else { 40 }
+}
+
+/// Ten worlds by turns, of which one now and then ends with somebody alone: that
+/// is not enough, and two of them that do it every other time are.
+#[test]
+fn one_world_alone_now_and_then_is_too_few() {
+    let of = asked_how_it_ends("breakcore") as usize;
+    let alone = |worlds: usize, every: usize| {
+        (0..of)
+            .filter(|n| n % 10 < worlds && n / 10 % every == 0)
+            .count()
+    };
+    assert!(!some_alone(alone(1, 3), of) && !some_alone(0, of));
+    assert!(some_alone(alone(2, 2), of));
+    assert!(!some_alone(alone(6, 1), of));
+    assert!(!some_alone(1, 40) && some_alone(2, 40) && some_alone(22, 40) && !some_alone(23, 40));
+}
+
 #[test]
 fn songs_begin_and_end_in_ways_of_their_own() {
     // (All that is wrong, in every genre: the first one hides no other.)
@@ -2413,7 +2449,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
     for genre in GENRES.into_iter().filter(|g| *g != "baroque") {
         let mut first = Vec::new();
         let mut last = Vec::new();
-        for n in 0..40 {
+        for n in 0..asked_how_it_ends(genre) {
             let page = piece(genre, n).unwrap().page;
             let of = scenes(&page);
             let end = |s: &Scene| {
@@ -2432,13 +2468,13 @@ fn songs_begin_and_end_in_ways_of_their_own() {
             last.push(end(&of[of.len() - 1]));
         }
         for (what, ends) in [("begin", first), ("end", last)] {
+            let (alone, of) = (ends.iter().filter(|e| e.1 == 1).count(), ends.len());
             let hot = ends.iter().filter(|e| e.0 >= 62).count();
-            let alone = ends.iter().filter(|e| e.1 == 1).count();
             let mut heats: Vec<i64> = ends.iter().map(|e| e.0).collect();
             heats.sort_unstable();
             heats.dedup();
             println!(
-                "{genre} {what}: hot {hot}, alone {alone}, {} heats",
+                "{genre} {what}: hot {hot}, alone {alone} of {of}, {} heats",
                 heats.len()
             );
             // (A deathcore song ends in its slam, a concerto in its tutti.)
@@ -2452,9 +2488,13 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                     wrong.push(format!("{genre} {what}: {had}"));
                 }
             };
-            law((3..=most).contains(&hot), format!("{hot} hot"));
-            law((2..=22).contains(&alone), format!("{alone} alone"));
-            law(heats.len() >= 12, format!("{heats:?}"));
+            law(a_share(hot, of, 3, most), format!("{hot} hot of {of}"));
+            law(some_alone(alone, of), format!("{alone} alone of {of}"));
+            // (Five times the songs have not five times the heats: sets of forty
+            // had 18 to 25, the two hundred 39 and 48. Twelve is three in five of
+            // the 20 a set of forty ends with, and 24 three in five of 39.)
+            let least = if of == 200 { 24 } else { 12 };
+            law(heats.len() >= least, format!("{heats:?}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
