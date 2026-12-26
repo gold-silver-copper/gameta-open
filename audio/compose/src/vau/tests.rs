@@ -3011,9 +3011,12 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
     // scenes say its tune, at least half of it as it was first said.
     for genre in GENRES {
         let all = Heard::all(genre, 40);
-        let mut shares = Vec::new();
+        let (mut shares, mut told) = (Vec::new(), [0; 3]);
         for (n, h) in all.iter().enumerate() {
-            let (says, of) = heard::says_its_tune(h);
+            let [as_first, says, of] = heard::says_its_tune(h);
+            for (sum, x) in told.iter_mut().zip([as_first, says, of]) {
+                *sum += x;
+            }
             shares.push(says as f64 / of.max(1) as f64);
             let (walls, full) = heard::walls(h);
             if matches!(genre, "thall" | "black metal") {
@@ -3028,8 +3031,9 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             }
         }
         shares.sort_by(f64::total_cmp);
+        let [as_first, says, of] = told;
         println!(
-            "{genre}: the tune in {:.2} {:.2} of the big scenes",
+            "{genre}: the tune in {:.2} {:.2} of the big scenes; {as_first} of {of} as first said, {says} from any step",
             shares[0], shares[20]
         );
     }
