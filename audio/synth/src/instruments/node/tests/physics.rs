@@ -450,7 +450,7 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
     // STOPPED on the G string (string 1), then lift the bow. The unbowed open
     // D3 string (string 2) must ring sympathetically through the shared bridge.
     let symp = solo(Cello::cello(), |s, n| {
-        s.note(n, note(1, 0, 36_000, Drawn::at(50.0).on(1)));
+        s.note(n, note(1, 0, 36_000, Drawn::at(50.0).vibrato(0.0).on(1)));
     });
     let sx = mono_left(&play_no_alloc(&symp, 72_000));
     let ring_d3 = tone_amp(&sx[42_000..66_000], f64::from(dsp::hz(50.0)));
@@ -458,7 +458,7 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
     // open string at 49). Its ring at 49 Hz after bow-off should decay faster
     // than the sympathetically coupled D3 open string.
     let ctrl = solo(Cello::cello(), |s, n| {
-        s.note(n, note(1, 0, 36_000, Drawn::at(49.0).on(1)));
+        s.note(n, note(1, 0, 36_000, Drawn::at(49.0).vibrato(0.0).on(1)));
     });
     let cx = mono_left(&play_no_alloc(&ctrl, 72_000));
     let ring_cs3 = tone_amp(&cx[42_000..66_000], f64::from(dsp::hz(49.0)));
@@ -554,4 +554,65 @@ fn a_tongued_takeover_leaves_one_driven_tube() {
         },
         "horn",
     );
+}
+
+/// Every way of drawing a note is what its name says, on every bowed row: a
+/// short stroke stops however long the note is written; a tremolo goes on for
+/// as long as its note, in pulses, in tune; a plucked string is let go and
+/// dies away, and is stopped with its note; by the bridge a bow is brighter
+/// than over the fingerboard; a slide lands where it was asked.
+#[test]
+fn a_bow_draws_every_way_it_has_a_name_for() {
+    use dsp::Bowing;
+    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
+    for preset in crate::instruments::node::cello::PRESETS {
+        let (name, pitch) = (preset.name, preset.size.midi(1) + 5.0);
+        let hear = |hit: Drawn, held: f32, frames: f32| {
+            let song = solo(Cello::new(*preset), |s, n| {
+                s.note(n, note(1, 0, ms(held) as i64, hit.vibrato(0.0)).velocity(0.7));
+            });
+            mono_left(&play_no_alloc(&song, ms(frames)))
+        };
+        let level = |x: &[f32], from: f32, to: f32| rms(&x[ms(from)..ms(to)]);
+        let tuned = |x: &[f32], from: f32, to: f32, pitch: f32| {
+            let hz = dsp::hz(pitch);
+            let got = super::laws::pitch_between(&x[ms(from)..ms(to)], hz * 0.92, hz * 1.08);
+            1200.0 * (got / hz).log2()
+        };
+        let at = |bowing| Drawn::at(pitch).bowing(bowing);
+
+        let long = hear(at(Bowing::Long), 1.0, 1.2);
+        let short = hear(at(Bowing::Staccato), 1.0, 1.2);
+        let left = level(&short, 0.6, 0.9) / level(&short, 0.03, 0.13);
+        assert!(left < 0.25, "{name}: a short stroke goes on: {left}");
+
+        let shaken = hear(at(Bowing::Tremolo), 1.0, 1.2);
+        let held = level(&shaken, 0.6, 0.95) / level(&long, 0.6, 0.95);
+        assert!(held > 0.15 && held < 3.0, "{name}: a tremolo against a long bow: {held}");
+        let off = tuned(&shaken, 0.4, 0.95, pitch);
+        assert!(off.abs() < 60.0, "{name}: a tremolo is {off:.0} cents off");
+        let pulses: Vec<f32> = (0..50).map(|k| level(&shaken, 0.4 + 0.01 * k as f32, 0.42 + 0.01 * k as f32)).collect();
+        let (most, least) = (pulses.iter().fold(0.0f32, |m, v| m.max(*v)), pulses.iter().fold(f32::MAX, |m, v| m.min(*v)));
+        assert!(most > 1.25 * least, "{name}: a tremolo has no pulse: {least} to {most}");
+
+        let plucked = hear(at(Bowing::Pizzicato), 0.5, 1.2);
+        let (struck, later, stopped) = (level(&plucked, 0.012, 0.06), level(&plucked, 0.3, 0.45), level(&plucked, 0.85, 1.0));
+        assert!(later < 0.6 * struck, "{name}: a plucked string does not die away: {struck} then {later}");
+        assert!(stopped < 0.12 * struck, "{name}: a plucked string is not stopped: {stopped} of {struck}");
+        let off = tuned(&plucked, 0.06, 0.3, pitch);
+        assert!(off.abs() < 40.0, "{name}: plucked, it is {off:.0} cents off");
+
+        let bright = |x: &[f32]| {
+            let from = 5.0 * dsp::hz(pitch);
+            let of = [(from, 12_000.0), (20.0, 12_000.0)];
+            let power = dsp::measure::band_power(&x[ms(0.4)..ms(0.95)], RATE as f32, 4_096, 1_024, &of);
+            (power[0] / power[1]).sqrt()
+        };
+        let (near, far) = (bright(&hear(at(Bowing::Ponticello), 1.0, 1.0)), bright(&hear(at(Bowing::Tasto), 1.0, 1.0)));
+        assert!(near > 1.5 * far, "{name}: by the bridge {near}, over the board {far}");
+
+        let slid = hear(at(Bowing::Slide(4)), 0.8, 0.8);
+        let off = tuned(&slid, 0.74, 0.8, pitch + 4.0);
+        assert!(off.abs() < 60.0, "{name}: a slide lands {off:.0} cents off");
+    }
 }

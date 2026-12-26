@@ -294,10 +294,10 @@ impl Size {
         bow: 0.060,
         player: Playing {
             fingers: FOURTH,
-            up: 19,
+            up: 24,
             low: 2,
             high: 8,
-            top: 14,
+            top: 19,
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
@@ -397,10 +397,10 @@ impl Size {
         bow: 0.070,
         player: Playing {
             fingers: FOURTH,
-            up: 17,
+            up: 24,
             low: 2,
             high: 8,
-            top: 13,
+            top: 19,
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
@@ -627,6 +627,30 @@ impl Size {
             rock: 5.0,
             wide: 15.0,
         },
+    };
+
+    /// A low section's instrument, between a cello and a bass: E1, B1, F#2,
+    /// C#3 on a cello's strings tuned down on a bass's box, bowed far from
+    /// the bridge. It is no instrument one buys: it is what one player of a
+    /// low choir plays any note of a low chord on.
+    pub const LOW: Size = Size {
+        name: "low",
+        strings: [
+            Strung { hz: 41.203, ..Size::CELLO.strings[0] },
+            Strung { hz: 61.735, ..Size::CELLO.strings[1] },
+            Strung { hz: 92.499, ..Size::CELLO.strings[2] },
+            Strung { hz: 138.591, ..Size::CELLO.strings[3] },
+        ],
+        body: Wood { apart: 30.0, to: 6000.0, ..Size::BASS.body },
+        player: Playing {
+            up: 22,
+            top: 18,
+            place: 0.16,
+            weight: 0.75,
+            wide: 8.0,
+            ..Size::CELLO.player
+        },
+        ..Size::CELLO
     };
 
     /// The family, smallest first.

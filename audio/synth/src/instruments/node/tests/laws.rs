@@ -672,15 +672,6 @@ fn every_band_row_keeps_the_voices_laws() {
 }
 
 #[test]
-fn every_bowed_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::bowed::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Strings::new(*p), p.name.to_string())),
-    );
-}
-
-#[test]
 fn every_cello_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::cello::PRESETS
@@ -824,7 +815,6 @@ const KINDS: &[&str] = &[
     "AcidSynth",
     "Band",
     "Supersaws",
-    "Strings",
     "Cello",
     "Brass",
     "Woodwind",
@@ -1179,15 +1169,15 @@ fn each_played_instrument_keeps_its_own_habit() {
 /// nothing, it is the note begun afresh, sample for sample.
 #[test]
 fn a_slurred_bow_goes_on_to_any_note() {
-    use crate::instruments::node::{Bow, Strings, bowed};
+    use crate::instruments::node::{Cello, Drawn, cello};
     let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
-    for preset in bowed::PRESETS {
-        let row = Strings::new(*preset);
+    for preset in cello::PRESETS {
+        let row = Cello::new(*preset);
         let a = Listed::range(&row).0 + 7.0;
         for b in [a + 16.0, a - 7.0] {
             let song = solo(row, |s, n| {
-                s.note(n, note(1, 0, ms(0.62) as i64, Bow::at(a)));
-                let slur = Bow::at(b).slurred();
+                s.note(n, note(1, 0, ms(0.62) as i64, Drawn::at(a)));
+                let slur = Drawn::at(b).slurred();
                 s.note(n, note(2, ms(0.6) as i64, ms(0.8) as i64, slur));
             });
             let x = play(&song, ms(1.4));
@@ -1202,13 +1192,13 @@ fn a_slurred_bow_goes_on_to_any_note() {
                 .fold(f32::MAX, f32::min);
             assert!(least > 0.25 * steady, "{name} {a} to {b}: {least} under {steady}");
         }
-        let alone = |hit: Bow| {
+        let alone = |hit: Drawn| {
             let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
             play(&song, ms(0.6))
         };
         assert_same(
-            &alone(Bow::at(a).slurred()),
-            &alone(Bow::at(a)),
+            &alone(Drawn::at(a).slurred()),
+            &alone(Drawn::at(a)),
             &format!("{}: slurred to nothing", preset.name),
         );
     }

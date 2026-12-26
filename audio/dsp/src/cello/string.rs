@@ -42,6 +42,9 @@ const FIRM: f32 = 32.0;
 /// most a damper takes).
 const PAD: f32 = 2.0;
 const PAD_DAMP: f32 = 1.0;
+/// Where a fingertip pushes on a string it pulls aside: across its width,
+/// in samples of travel.
+const TIP: [f32; 4] = [-1.5, -0.5, 0.5, 1.5];
 /// The twist (its wave impedance at the string's surface is
 /// [`Strung::twist`] times the string's own): how many times faster it
 /// runs than the string's waves. What comes back of it
@@ -364,6 +367,44 @@ impl Str {
         let v = self.speed(p);
         let wave = -damp * v / (1.0 + p.own * damp);
         self.push(p, wave);
+    }
+
+    /// The string set going as it goes under a well-drawn bow that has been
+    /// on it for a while (Helmholtz's motion): stopped `at` samples of
+    /// travel from the bridge, the hair at `share` of that length moving at
+    /// `speed` (m/s). Its velocity waves are then two sawteeth, one each
+    /// way; for a player who comes in in the middle of a note.
+    pub fn sing(&mut self, at: f32, speed: f32, share: f32) {
+        self.still();
+        let period = 2.0 * at.clamp(4.0, self.nut);
+        let slope = speed / (share.clamp(0.02, 0.5) * period);
+        // (A quarter of the way round: the corner far from bow and finger.)
+        let saw = |u: f32| {
+            let turn = u / period + 0.25;
+            -slope * period * (turn - (turn + 0.5).floor())
+        };
+        let last = (0.5 * period) as usize;
+        for k in 1..last {
+            let back = self.nut - k as f32 - 1.0;
+            if back < 0.0 {
+                break;
+            }
+            self.plus.add(k - 1, saw(-(k as f32)));
+            Tap::at(back).spread(&mut self.minus, -saw(k as f32));
+        }
+        let arriving = -saw(0.0);
+        (self.lp, self.lp2) = (arriving, (arriving, arriving));
+        self.follow = arriving.abs().max(1e-3);
+    }
+
+    /// A push of `force` (N) at `at`, by something as wide as a fingertip:
+    /// before the first half of a sample.
+    pub fn pull_aside(&mut self, at: f32, force: f32) {
+        let wave = force / (2.0 * TIP.len() as f32 * self.made.z);
+        for off in TIP {
+            let p = self.point(at + off);
+            self.push(p, wave);
+        }
     }
 
     /// The first half of a sample: the fingers and the bow act, and the

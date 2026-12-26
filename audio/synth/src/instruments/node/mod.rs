@@ -181,7 +181,6 @@
 
 pub mod band;
 pub mod blown;
-pub mod bowed;
 pub mod cello;
 pub mod catalogue;
 pub mod chip;
@@ -208,7 +207,6 @@ pub mod wobble;
 
 pub use band::{Band, BandPreset, Supersaws};
 pub use blown::{Blow, Brass, BrassPreset, WoodPreset, Woodwind};
-pub use bowed::{Bow, BowedPreset, Strings};
 pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
 pub use catalogue::{Entry, catalogue};
 pub use chip::{Bleep, Chip, ChipDrums, ChipPreset};

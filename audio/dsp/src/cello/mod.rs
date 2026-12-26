@@ -31,11 +31,13 @@ pub mod friction;
 pub mod player;
 pub mod size;
 pub mod string;
+pub mod stroke;
 
 pub use body::{Body, EARS, STRINGS};
 pub use player::{Ask, Cellist, Ear, Lies};
 pub use size::{Playing, Size, Wood};
 pub use string::{STOPS, Stop, Strung};
+pub use stroke::{Bowing, Drawing, Pluck};
 use string::{Hair, Str};
 
 /// The cello's own figures ([`Size::CELLO`]): its strings' sounding
@@ -87,16 +89,33 @@ impl Bow {
     }
 }
 
-/// The left hand this sample: the fingers on each string.
+/// The hands this sample: the left hand's fingers on each string, and what
+/// pulls each string aside, a fingertip's pluck or the stick's blow (none
+/// under the ordinary bow).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hand {
     pub stops: [[Stop; STOPS]; STRINGS],
+    pub pulls: [Pull; STRINGS],
+}
+
+/// A push across a string: how far from the bridge (m), and how hard (N,
+/// its sign the way it goes). What is pulled aside slowly and let go at
+/// once is plucked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pull {
+    pub place: f32,
+    pub force: f32,
+}
+
+impl Pull {
+    pub const NONE: Pull = Pull { place: 0.1, force: 0.0 };
 }
 
 impl Hand {
     /// A hand off the strings.
     pub const OFF: Hand = Hand {
         stops: [[Stop::OFF; STOPS]; STRINGS],
+        pulls: [Pull::NONE; STRINGS],
     };
 }
 
@@ -160,6 +179,24 @@ impl Cello {
         }
     }
 
+    /// Where a finger that stops a string leaves `hz` sounding is, as a
+    /// share of the string from the bridge (1 for an open string).
+    pub fn sounding(&self, string: usize, hz: f32) -> f32 {
+        let open = self.strings.get(string).map_or(1.0, Str::open);
+        (self.stop(string, hz) / open.max(1.0)).clamp(0.0, 1.0)
+    }
+
+    /// `string` already singing `hz` under `bow`, as if it had been drawn for
+    /// a while ([`Str::sing`]).
+    pub fn sing(&mut self, string: usize, hz: f32, bow: &Bow) {
+        let at = self.stop(string, hz);
+        let (place, whole) = (bow.place, self.size.length * self.sounding(string, hz));
+        if let Some(s) = self.strings.get_mut(string) {
+            s.sing(at, bow.speed, place / whole.max(1e-3));
+        }
+        self.in_flight = (self.rate / 20.0) as u32 + 16;
+    }
+
     /// The wave impedance of `string` (kg/s).
     pub fn z(&self, string: usize) -> f32 {
         self.strings.get(string).map_or(1.0, Str::z)
@@ -180,7 +217,8 @@ impl Cello {
     pub fn run(&mut self, bow: &Bow, hand: &Hand) -> [f32; EARS] {
         // (A bow that is nowhere is off the strings; one that asks for
         // more than an arm has is held to an arm's most.)
-        if bow.force <= 0.0 && !self.sounds() {
+        let pulled = hand.pulls.iter().any(|p| p.force != 0.0);
+        if bow.force <= 0.0 && !pulled && !self.sounds() {
             return [0.0; EARS];
         }
         let whole = [bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat];
@@ -205,11 +243,18 @@ impl Cello {
             self.in_flight = self.in_flight.saturating_sub(1);
             [0.0; STRINGS]
         };
+        if pulled {
+            self.in_flight = (self.rate / 20.0) as u32 + 16;
+        }
         let a = bow.along.clamp(0.03, size.hair - 0.03);
         let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
         let mut arriving = [0.0f32; STRINGS];
-        let played = hand.stops.iter().zip(&weight).zip(&mut arriving);
-        for (s, ((stops, force), out)) in self.strings.iter_mut().zip(played) {
+        let played = (hand.stops.iter().zip(&hand.pulls)).zip(&weight).zip(&mut arriving);
+        for (s, (((stops, pull), force), out)) in self.strings.iter_mut().zip(played) {
+            if pull.force != 0.0 && pull.force.is_finite() && pull.place.is_finite() {
+                let at = pull.place.clamp(0.0, size.length) / size.length * s.open();
+                s.pull_aside(at, pull.force.clamp(-40.0, 40.0));
+            }
             let hair = (*force > 0.0).then(|| Hair {
                 speed: bow.speed,
                 force: *force,
@@ -301,6 +346,7 @@ pub fn one_slip(slipping: &[bool], period: f32) -> bool {
 crate::restore_copy!(Size);
 crate::restore_copy!(Bow);
 crate::restore_copy!(Hand);
+crate::restore_copy!(Pull);
 crate::restore_fields!(Cello {
     size,
     normals,

@@ -305,9 +305,12 @@ impl Sound {
                 CelloPlayer::bass(role, "double bass").seed(seed as u32),
                 out,
             ),
+            BowedLow => band.seat(
+                CelloPlayer::new(role, "bowed low", node::cello::BOWED_LOW).seed(seed as u32),
+                out,
+            ),
             Lute(p) => row!(p.name, node::Lutes::new(p), Some(node::Lutes::PITCH)),
             Bars(p) => row!(p.name, node::Bars::new(*p), Some(node::Bars::PITCH)),
-            Bowed(p) => row!(p.name, node::Strings::new(*p), Some(node::Strings::PITCH)),
             Choir(p) => row!(p.name, node::Choirs::new(*p), Some(node::Choirs::PITCH)),
             Tone(p) => row!(p.name, node::Band::new(p), Some(node::Band::PITCH)),
             Grand => row!("grand", node::Grand::new(), None),
