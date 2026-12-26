@@ -975,7 +975,7 @@ fn g_goes_round_every_station_and_each_has_its_picture() {
     let mut all: Vec<_> = Selection::all().skip(1).collect();
     all.push(Selection::Any);
     assert_eq!(round, all);
-    assert_eq!(crate::CONTACT.map(|(genre, _)| genre), GENRES);
+    assert!(crate::contact().map(|(genre, _)| genre).eq(GENRES));
 }
 
 #[test]

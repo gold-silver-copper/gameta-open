@@ -83,7 +83,7 @@
   (let drone (pick '(organ (loop (low way))) '(monks (loop (low way))) '(monks (loop (fifths (low way)))) '(organ (loop way))))
   (let harped (pick 0 1 1))
   (let harp-line '(harp (loop figure)))
-  (let bell-line '(bell (pulse toll (loop (roots (high way))))))
+  (let bell-line '(bell (pulse toll (loop (roots way)))))
   (let bass-line '(bass (loop (low (low ground)))))
   (let guest (if harped (pick drone harp-line) drone))
   (let next-guest (if harped (if (is (called guest) 'harp) drone harp-line) drone))

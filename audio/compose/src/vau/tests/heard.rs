@@ -33,7 +33,7 @@ impl Heard {
         Self::read(super::super::page(genre, n).unwrap())
     }
 
-    fn read(page: String) -> Self {
+    pub fn read(page: String) -> Self {
         let song = as_written("page", &page, shelf).unwrap_or_else(|f| panic!("{f}"));
         Self {
             scenes: scenes_of(&song, &page),
@@ -236,6 +236,28 @@ impl Heard {
 }
 
 impl Heard {
+    /// How many of its scenes go on just as the one before: the same players,
+    /// notes and strokes, for as long as both last.
+    pub fn goes_on(&self) -> usize {
+        let played = |s: &Scene, bars: f64| -> Vec<(i64, &str, String)> {
+            let (from, _) = self.span(s);
+            let mut all: Vec<_> = (self.beats.iter())
+                .filter(|b| from <= b.at && b.at < from + bars * self.keep())
+                .map(|b| {
+                    let at = ((b.at - from) * BAR).round() as i64;
+                    (at, b.who.as_str(), format!("{:?}", b.what))
+                })
+                .collect();
+            all.sort();
+            all
+        };
+        let same = |w: &&[Scene]| {
+            let bars = w[0].bars.min(w[1].bars);
+            played(&w[0], bars) == played(&w[1], bars)
+        };
+        self.scenes.windows(2).filter(same).count()
+    }
+
     /// Whether it goes anywhere but home, in its chords or its tune, and
     /// whether it is home again after.
     pub fn goes(&self) -> (bool, bool) {
@@ -364,15 +386,52 @@ pub fn a_guitar_sings(h: &Heard) -> bool {
     })
 }
 
-/// Of a song's big scenes, how many say its tune (half of it at least, as it
-/// was first said), and how many there are.
-pub fn says_its_tune(h: &Heard) -> (usize, usize) {
+/// A line on the steps of its song's scale, two to a step: a note between two
+/// steps has a place of its own.
+fn on_steps(h: &Heard, line: &Tune) -> Tune {
+    let steps = h.song.mode.steps();
+    let place = |p: i32| {
+        let (octave, up) = (
+            (p - h.song.key).div_euclid(12),
+            (p - h.song.key).rem_euclid(12),
+        );
+        let k = steps.iter().rposition(|s| *s <= up).unwrap_or(0);
+        let between = i32::from(steps[k] != up);
+        2 * (octave * steps.len() as i32 + k as i32) + between
+    };
+    line.iter().map(|n| (n.0, place(n.1))).collect()
+}
+
+/// How much of a tune (0 to 1) a line says from whatever step of the scale it
+/// sets out: a tune said again a step up is that tune.
+fn moved_likeness(h: &Heard, tune: &Tune, line: &Tune) -> f64 {
+    let round = 2 * h.song.mode.steps().len() as i32;
+    let (tune, line) = (on_steps(h, tune), on_steps(h, line));
+    let from = |by: i32| {
+        let same = |a: &(i64, i32)| {
+            let there = |b: &(i64, i32)| (a.0 - b.0).abs() <= 1 && (a.1 + by - b.1) % round == 0;
+            line.iter().any(there)
+        };
+        tune.iter().filter(|a| same(a)).count()
+    };
+    let most = (0..round).step_by(2).map(from).max().unwrap_or(0);
+    most as f64 / tune.len().max(line.len()).max(1) as f64
+}
+
+/// Of a song's big scenes, how many say its tune (half of it at least) as it
+/// was first said, how many from whatever step, and how many there are.
+pub fn says_its_tune(h: &Heard) -> [usize; 3] {
     let full: Vec<&Scene> = h.scenes.iter().filter(|s| s.role == "full").collect();
     let Some((_, tune)) = tune_of(h) else {
-        return (0, full.len());
+        return [0, 0, full.len()];
     };
-    let says = |s: &&&Scene| h.sung(s).iter().any(|(_, l)| likeness(&tune, l) >= 0.5);
-    (full.iter().filter(says).count(), full.len())
+    let says = |like: &dyn Fn(&Tune) -> f64| {
+        let said = |s: &&&Scene| h.sung(s).iter().any(|(_, l)| like(l) >= 0.5);
+        full.iter().filter(said).count()
+    };
+    let as_first = says(&|l| likeness(&tune, l));
+    let moved = says(&|l| moved_likeness(h, &tune, l));
+    [as_first, moved, full.len()]
 }
 
 /// Of the big scenes, how many have the wall of guitars in them.
@@ -456,13 +515,22 @@ fn a_faulty_song_is_told_from_a_sound_one() {
     assert!(!a_guitar_sings(&sound));
     assert!(a_guitar_sings(&small("(guitars (loop (free theme)))", "")));
     // A tune said in the big scenes, and one said everywhere but there.
-    assert_eq!(says_its_tune(&sound), (1, 1));
+    assert_eq!(says_its_tune(&sound), [1, 1, 1]);
     let tune = "(section 8 quiet 0.4 (over way) (lead (loop (free theme))))";
     let without = small(
         "(drums (loop stomp)) (guitars (loop riff))",
         &tune.repeat(2),
     );
-    assert_eq!(says_its_tune(&without), (0, 1));
+    assert_eq!(says_its_tune(&without), [0, 0, 1]);
+    // Said a step up it is the tune; another in its rhythm is not.
+    let up = "(5 1) (4 1) (5 1) (7 1) (9 2) (8 1) (6 1) (4 1) (5 1) (3 1) (2 1) (3 2) (2 2)";
+    let up = up.replacen("(5 1)", "(6 1)", 1);
+    let other = "(8 1) (1 1) (7 1) (2 1) (6 2) (1 1) (5 1) (8 1) (2 1) (7 1) (1 1) (4 2) (8 2)";
+    for (notes, says) in [(up.as_str(), 1), (other, 0)] {
+        let line = format!("(lead (loop (free (tune {notes}))))");
+        let said = says_its_tune(&small(&line, &tune.repeat(2)));
+        assert_eq!(said, [0, says, 1], "{notes}");
+    }
     assert_eq!(walls(&sound), (1, 1));
     assert_eq!(walls(&small("(drums (loop stomp))", "")), (0, 1));
 }
