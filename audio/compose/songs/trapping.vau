@@ -1,31 +1,19 @@
 ; What trap does to a tune, a beat and an 808: edits its five styles share, and
 ; words their pages say. (The page has `rewriting` too.)
 ; ---- The chords, from the tune ----
-; Eight bars, one for each: the one there is where it holds the note the bar
-; leans on, in every second bar; else another. `mark` is `plain`, or `seven` for rich ones:
-; then a bar's note may be a chord's seventh, and the same bar stands on more.
+; Eight bars, each looked for on its own: whatever a bar rests on is in its
+; chord. Where the tune creeps by a semitone no triad has both notes, and a
+; seventh with both is sweet: such a bar has two triads, half a bar each, and
+; they go down with it. `mark` is `plain`, or `seven` for sevenths everywhere.
 (op chorded ('what turn 'mark m) here
-  '(chords ,@(chords-on (source what here) 1 0 turn mark here)))
-(op chords-on (sung k was turn mark there) here
-  (if (< 8 k) '(c) (chords-with sung k (chord-at (leaned-on (source (nth sung k) there)) k was turn (is mark 'seven)) turn mark there)))
-; The first note of a bar held for a beat: its neighbours, a semitone off, may
-; rub on the chord.
-(op leaned-on (bar) here '(tune ,(nth bar (long-note bar 1 1))))
-(op chords-with (sung k now turn mark there) here
-  '(c ,(if (is mark 'plain) '(,now 1) '(,now 1 ,mark)) ,@(chords-on sung (+ k 1) now turn mark there)))
-(op chord-at (bar k was turn rich) here
-  (if (= k 8) (chord-but bar 1 1 was 1 rich)
-    (if (* (= (mod k 2) 0) (holds bar was 1 rich)) was (chord-but bar (* turn k) 1 was was rich))))
-(op chord-but (bar from j not-this nor-this rich) here
-  (if (< 7 j) (fit-from bar from 1)
-    (chord-or bar (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here) from j not-this nor-this rich)))
-(op chord-or (bar d from j not-this nor-this rich) here
-  (if (* (holds bar d 1 rich) (- 1 (+ (= d not-this) (* (- 1 (= not-this nor-this)) (= d nor-this))))) d
-    (chord-but bar from (+ j 1) not-this nor-this rich)))
-(op holds (bar d k rich) here
-  (if (< (count bar) k) 1 (if (held-in (nth bar k) d rich) (holds bar d (+ k 1) rich) 0)))
-(op held-in (n d rich) here
-  (if (is-in n d) 1 (* rich (= (mod (- (eval (called n) here) d) 7) 6))))
+  '(chords ,@(chords-on (source what here) 1 0 0 turn mark here)))
+(op chords-on (sung k was before turn mark there) here
+  (if (< 8 k) '(c)
+    (chords-with sung k (written-out (nth sung k) there) was before turn mark there)))
+(op chords-with (sung k bar was before turn mark there) here
+  (let now (chord-for bar (if (= k 8) 1 (* turn k)) 1 was before 0))
+  '(c ,@(if (is mark 'seven) '(l (,(called now) 1 seven)) (in-halves '(sung ,bar) '(found ,now) 1))
+      ,@(chords-on sung (+ k 1) now was turn mark there)))
 ; ---- The 808, and the kick that hears it ----
 ; When it is struck hard, as a kick's strokes (the clap's place is the clap's).
 ; `(- 1 hard)`, a silence struck hard, is the kick by itself, for the 808 to
@@ -89,6 +77,9 @@
   '(in-bar ,bar (,(called how) ,(+ 2 (mod (- (eval (nth how 1) here) 1) 3)) ,(+ 1 (mod (eval (nth how 2) here) 5)))))
 ; One opened, on the offbeat.
 (op opened (text m) here '(grid ,@(source m here) (open ,text)))
+; Every second bar of them one stroke, and then nothing.
+(op thinned (m) here
+  (item-by-item (vau (b k all) there (if (= (mod k 2) 0) '(grid (hats "x---------------")) b)) (source m here)))
 ; They hear the kick, and give way to it: more, or less.
 (op deeper (by m) here '(pocket ,(+ by (eval (nth m 1) here)) ,(nth m 2) ,(nth m 3) ,(nth m 4)))
 ; ---- Tape, and time ----

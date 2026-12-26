@@ -1144,7 +1144,7 @@ fn trap_unrewritten(n: &Node) -> Node {
                 x.head() == Some("rewrite")
                     && matches!(
                         x.list().and_then(|l| l.get(1)).and_then(Node::word),
-                        Some("drop" | "low-line" | "hat-bars" | "hat-line")
+                        Some("drop" | "low-line" | "hat-bars" | "hat-line" | "tick" | "claps")
                     )
             };
             Form::List(l.iter().filter(|x| !drop(x)).cloned().collect())
