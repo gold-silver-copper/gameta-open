@@ -341,17 +341,18 @@
 (op scene-any (parts what) here (scene-any-from parts what 1))
 (op scene-any-from (parts what k) here
   (if (< (count parts) k) 0 (if (+ (is (nth (nth parts k) 1) what) (is (nth (nth parts k) 2) what)) 1 (scene-any-from parts what (+ k 1)))))
-; The parts of a song of one scene (see `splicing`): each is told what it is
-; now, and said. A world says who plays, `(lines kind how)`, and what is
+; The parts of a song of a scene or two (see `splicing`): each is told what it
+; is now, and said. `(base-of part)` is the scene it is, `(blitz lines...)`. A world says who plays, `(lines kind how)`, and what is
 ; rewritten there, `(edits kind how d n)`: in the `d`th drop or after it, the
-; `n`th part of its kind. Of who plays only what is not in `base`, the scene as
-; it stands on the page, is written.
-(op scene-parts-said (parts base lines-of edits-of) here
-  '(said ,@(scene-from parts 1 base lines-of edits-of)))
-(op scene-from (parts k base lines-of edits-of) here
-  (if (< (count parts) k) '(p) '(p ,@(scene-told parts k base lines-of edits-of) ,@(scene-from parts (+ k 1) base lines-of edits-of))))
-(op scene-told (parts k base lines-of edits-of) here
+; `n`th part of its kind. Of who plays only what is not in the
+; scene as it stands on the page is written.
+(op scene-parts-said (parts base-of lines-of edits-of) here
+  '(said ,@(scene-from parts 1 base-of lines-of edits-of)))
+(op scene-from (parts k base-of lines-of edits-of) here
+  (if (< (count parts) k) '(p) '(p ,@(scene-told parts k base-of lines-of edits-of) ,@(scene-from parts (+ k 1) base-of lines-of edits-of))))
+(op scene-told (parts k base-of lines-of edits-of) here
   (let one (nth parts k))
+  (let base (base-of one))
   (let kind (nth one 1))
   (let how (nth one 2))
   (let d (scene-hards parts k))
@@ -360,9 +361,9 @@
   (let gone (scene-gone base lines 1))
   (let lands (if (= k (count parts)) 0 (* (- 1 (scene-hot one)) (scene-hot (nth parts (+ k 1))))))
   (let done-here '(e ,@(edits-of kind how d (scene-nth parts k kind)) ,@(scene-edge lands lines)))
-  '(p (rewrite scene as-written (so ,(nth one 3) ,(scene-role kind how) ,(scene-warmth kind how d))
+  '(p (rewrite ,(called base) as-written (so ,(nth one 3) ,(scene-role kind how) ,(scene-warmth kind how d))
         ,@(if (count gone) '(e (but ,@gone)) '(e)) ,@(if (count more) '(e (given ,@more)) '(e)) ,@(if (count done-here) '(e (doing ,@done-here)) '(e)))
-      scene))
+      ,(called base)))
 ; The lines that are not in `base` as they are; and who is in it and does not
 ; play.
 (op scene-more (base lines k) here

@@ -258,7 +258,10 @@ fn a_drop_starts_from_what_the_last_one_left() {
             let what = s.said.split(' ').nth(1).unwrap();
             let was = now.insert(what, &s.wrote);
             assert_ne!(was, Some(&*s.wrote), "{n}: {}", s.said);
-            *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
+            // (What scene it is now is not an edit in it.)
+            if !matches!(what, "scene" | "blitz") {
+                *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
+            }
         }
         assert!(at.values().all(|k| *k <= 2), "{n}: {at:?}");
         // The tune is cut by the same rule, goes away, and is home at last.
@@ -441,6 +444,27 @@ fn heard(page: &str) -> Vec<(f64, String)> {
         .collect()
 }
 
+/// Where that line and column (from 1) are in a page.
+fn place_of(page: &str, by: (u32, u32)) -> usize {
+    let lines = page.split_inclusive('\n').take(by.0 as usize - 1);
+    lines.map(str::len).sum::<usize>() + by.1 as usize - 1
+}
+
+/// The call that opens there, to its closing bracket.
+fn call_at(page: &str, from: usize) -> &str {
+    let mut deep = 0;
+    let len = page[from..].find(|c| {
+        deep += i32::from(c == '(') - i32::from(c == ')');
+        deep == 0
+    });
+    &page[from..=from + len.unwrap()]
+}
+
+/// A text as one line, however it was laid out.
+fn plain(text: &str) -> String {
+    read("line", text).unwrap().remove(0).to_string()
+}
+
 /// And each edit of anything that is played (a rule and a blade are not) is
 /// heard before the next one of it: with that line doing nothing, something
 /// else sounds.
@@ -457,20 +481,26 @@ fn every_edit_is_heard() {
             }
             let next = p.versions[k + 1..].iter().find(|o| o.phrase == v.phrase);
             let until = next.map_or(f64::MAX, |o| o.from);
-            let lines = p.page.split_inclusive('\n').take(v.by.0 as usize - 1);
-            let place = lines.map(str::len).sum::<usize>() + v.by.1 as usize - 1;
-            let mut deep = 0;
-            let len = p.page[place..]
-                .find(|c| {
-                    deep += i32::from(c == '(') - i32::from(c == ')');
-                    deep == 0
-                })
-                .unwrap();
+            // (A line of a scene stands in what the scene was told to be.)
+            let place = match v.within {
+                None => place_of(&p.page, v.by),
+                Some(w) => {
+                    let from = place_of(&p.page, p.versions[w as usize].by);
+                    let told = call_at(&p.page, from);
+                    let own = (told.match_indices("(rewrite "))
+                        .find(|(i, _)| *i > 0 && plain(call_at(told, *i)) == plain(&v.said));
+                    let Some((i, _)) = own else {
+                        panic!("{n}: {} is not in {told}", v.said)
+                    };
+                    from + i
+                }
+            };
+            let len = call_at(&p.page, place).len();
             let without = format!(
                 "{}(rewrite {} (then)){}",
                 &p.page[..place],
                 v.phrase,
-                &p.page[place + len + 1..]
+                &p.page[place + len..]
             );
             let within = |all: &[(f64, String)]| -> std::collections::BTreeSet<String> {
                 (all.iter())
@@ -582,4 +612,39 @@ fn a_metal_riff_comes_apart_and_grows_back() {
         let home = |c: &(String, usize)| first.starts_with(&c.0);
         assert!(cells.iter().rev().take(2).any(home), "{n}: {cells:?}");
     }
+}
+
+/// Mashcore does not wait: the gabber kick is in its first drop, twenty
+/// seconds in; it is still for eight bars twice at least, the first time before
+/// fifty, and each falls straight back into a drop; and somebody plays over the
+/// break in every drop.
+#[test]
+fn mashcore_is_impatient() {
+    let mut late = Vec::new();
+    for n in 95_100..95_140 {
+        let (p, s) = mashcore(n);
+        let bar = 240.0 / f64::from(s.bpm);
+        let all = sections(&s);
+        let in_it = |who: &str, x: &(String, f32, f64, f64)| {
+            (p.beats.iter()).any(|b| b.who == who && (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at))
+        };
+        let first = all.iter().find(|x| x.0 == "full").unwrap();
+        if first.2 * bar > 20.0 || !in_it("kick", first) {
+            late.push(format!("{n}: first drop at {:.1} s", first.2 * bar));
+        }
+        let fall: Vec<f64> = (all.windows(2))
+            .filter(|w| w[0].0 == "still" && w[1].0 == "full")
+            .filter(|w| w[0].3 - w[0].2 >= 8.0 * s.meter.to_f64() - 1e-6)
+            .map(|w| w[0].2 * bar)
+            .collect();
+        if fall.len() < 2 || fall[0] > 50.0 {
+            late.push(format!("{n}: stills at {fall:.0?} s"));
+        }
+        for x in all.iter().filter(|x| x.0 == "full") {
+            if !in_it("keys", x) && !in_it("lead", x) {
+                late.push(format!("{n} bar {}: nobody over the break", x.2));
+            }
+        }
+    }
+    assert!(late.is_empty(), "{late:#?}");
 }

@@ -366,27 +366,12 @@ fn phrase_text(page_text: &str, name: &str) -> String {
         .unwrap_or_default()
 }
 
-fn role_sequence(page_text: &str) -> String {
-    let Ok(trees) = read("page", page_text) else {
-        return String::new();
-    };
-    let Some(song_node) = trees.iter().find(|t| t.head() == Some("song")) else {
-        return String::new();
-    };
-    song_node
-        .list()
-        .unwrap_or_default()
-        .iter()
-        .filter(|n| n.head() == Some("section"))
-        .map(|s| {
-            s.list()
-                .unwrap_or_default()
-                .get(2)
-                .map(ToString::to_string)
-                .unwrap_or_default()
-        })
-        .collect::<Vec<_>>()
-        .join("-")
+fn role_sequence(song: &play::Song) -> String {
+    let roles = song.music.events.iter().filter_map(|e| match &e.what {
+        What::Section { role, .. } => Some(role.to_string()),
+        _ => None,
+    });
+    roles.collect::<Vec<_>>().join("-")
 }
 
 fn theme_rhythm(page_text: &str) -> String {
@@ -451,26 +436,15 @@ fn max_share(items: &[String]) -> (usize, f64) {
     (counts.len(), top as f64 / items.len().max(1) as f64)
 }
 
-fn form_signature(page_text: &str) -> String {
-    let Ok(trees) = read("page", page_text) else {
-        return String::new();
-    };
-    let Some(song_node) = trees.iter().find(|t| t.head() == Some("song")) else {
-        return String::new();
-    };
-    song_node
-        .list()
-        .unwrap_or_default()
-        .iter()
-        .filter(|n| n.head() == Some("section"))
-        .map(|s| {
-            let l = s.list().unwrap_or_default();
-            let bars = l.get(1).map(ToString::to_string).unwrap_or_default();
-            let role = l.get(2).map(ToString::to_string).unwrap_or_default();
-            format!("{bars}:{role}")
-        })
-        .collect::<Vec<_>>()
-        .join("|")
+fn form_signature(song: &play::Song) -> String {
+    let parts = song.music.events.iter().filter_map(|e| match &e.what {
+        What::Section { role, .. } => {
+            let bars = e.len.to_f64() / song.meter.to_f64();
+            Some(format!("{bars:.0}:{role}"))
+        }
+        _ => None,
+    });
+    parts.collect::<Vec<_>>().join("|")
 }
 
 // ---- The marks --------------------------------------------------------------
@@ -657,8 +631,8 @@ fn marks() -> (Vec<String>, Vec<String>) {
             .iter()
             .map(|p| phrase_text(&p.page, "theme"))
             .collect();
-        let forms: Vec<String> = of.played.iter().map(|p| form_signature(&p.page)).collect();
-        let roles: Vec<String> = of.played.iter().map(|p| role_sequence(&p.page)).collect();
+        let forms: Vec<String> = of.played.iter().map(|p| form_signature(&p.song)).collect();
+        let roles: Vec<String> = of.played.iter().map(|p| role_sequence(&p.song)).collect();
         let drums: Vec<String> = of.played.iter().map(|p| drum_phrases(&p.page)).collect();
         let trhy: Vec<String> = of.played.iter().map(|p| theme_rhythm(&p.page)).collect();
         let bass: Vec<String> = of
