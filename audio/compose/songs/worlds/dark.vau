@@ -48,9 +48,9 @@
 ; The second bow, a note on. (After as many slips as the bar has notes it would
 ; be together with the first: it goes past that by a note more. They meet when the
 ; song is home, and not before.)
-(op slipped (m) here
+(op slipped ('first-bow m) here
   (let a-note-on (turned-round m))
-  (if (is a-note-on (source figure here)) (turned-round a-note-on) a-note-on))
+  (if (is a-note-on (source first-bow here)) (turned-round a-note-on) a-note-on))
 (op dark-how (first k) here (way-of '(ways (roll 4 0.85 0) (roll 4 1 0) backwards (again 1/8) (roll 3 1 0)) first k))
 (op dark-turned () here
   (pick '(then (in-bar 2 (moved 1)) (in-bar 3 (moved -2))) '(then (in-bar 1 fuller) (in-bar 3 (moved 2))) '(in-bar 2 (moved -3)) '(then (in-bar 2 mirrored) (in-bar 3 (moved 1)))))
@@ -65,7 +65,7 @@
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 ; The bows are in all of them, and in nearly all the second slips.
-(op dark-slips (long) here (if (< long 8) '(at 3 (rewrite shadow slipped)) '(every 4 (rewrite shadow slipped))))
+(op dark-slips (long) here (if (< long 8) '(at 3 (rewrite shadow (slipped figure))) '(every 4 (rewrite shadow (slipped figure)))))
 ; One bow; sometimes somebody far off with it.
 (op dark-opening (long) here
   '(s (rewrite scene (so ,long open ,(dark-hot 0.35)) (but upper) ,@(pick '(e) '(e (given (toll (loop tolling)))) '(e (given (lead (far (loop (free theme)))))))) scene))
@@ -83,15 +83,15 @@
 ; The drums gone from under them: the voice, and the pattern bare.
 (op dark-hollow (long turn turned) here
   '(s (rewrite theme (back-to motif) ,turned) ,(dark-chords turn)
-      (rewrite scene as-written (so ,long still ,(dark-hot 0.36)) (given (toll (loop tolling)) (lead (loop (free theme)))) (doing (at 4 (rewrite shadow slipped)))) scene))
+      (rewrite scene as-written (so ,long still ,(dark-hot 0.36)) (given (toll (loop tolling)) (lead (loop (free theme)))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
 ; Breath: one bow and the bell, and the brass holds the changes.
 (op dark-vigil (long) here
   '(s (rewrite scene as-written (so ,long still ,(dark-hot 0.31)) (but upper) (given (toll (loop tolling)) (lead (loop (roots (low way)))))) scene))
 (op dark-bridge (turn) here
   '(s (rewrite theme (back-to motif) ,(dark-journey)) ,(dark-chords turn)
-      (rewrite scene as-written (so 8 quiet ,(dark-hot 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (free theme)))) (doing (at 4 (rewrite shadow slipped)))) scene))
+      (rewrite scene as-written (so 8 quiet ,(dark-hot 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (free theme)))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
 (op dark-climb () here
-  '(s (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow slipped)))) scene))
+  '(s (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow (slipped figure))))) scene))
 ; Together, in one of three ways: the second bow finds the first and then the
 ; first break is whole over what it has become; it finds it only in the middle
 ; of one long rave; or they meet, and slip again to the end.
@@ -104,13 +104,13 @@
             (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break (cut-half 5 (roll 4 0.8 1)))))) rave)
         '(s (rewrite rave as-written (so 16 full 0.99) ,everybody (doing (at 5 (rewrite break along)) (at 9 (rewrite shadow (back-to figure)) (rewrite break (back-to first-break))))) rave)
         '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
-            (rewrite rave (so ,long full 0.99) ,last-word (doing (every 4 (rewrite shadow slipped)))) rave))))
+            (rewrite rave (so ,long full 0.99) ,last-word (doing (every 4 (rewrite shadow (slipped figure))))) rave))))
 ; Its end: the bows alone at last, thinner and thinner; or the break stopping
 ; and starting under them.
 (op dark-ending () here
   '(s (rewrite theme let-go) (rewrite way brought-home)
-      ,(pick '(rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (free theme))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier slipped)))) all-leave)
-             '(rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (free theme))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier slipped)))) all-leave))
+      ,(pick '(rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (free theme))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave)
+             '(rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (free theme))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave))
       scene))
 (op a-band (bpm) here
   '(players
