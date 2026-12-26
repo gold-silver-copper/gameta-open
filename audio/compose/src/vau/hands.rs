@@ -318,8 +318,9 @@ fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
     // Where the page has it.
     let mean = notes.iter().sum::<i32>() as f32 / notes.len() as f32;
     let off = mean - hand.middle;
-    // (Lower costs less than higher.)
-    cost += off * off * if off < 0.0 { 0.06 } else { 0.12 };
+    // (Lower costs less than higher, but not where little is left of it.)
+    let lower = if hand.down < 5.0 { 0.25 } else { 0.06 };
+    cost += off * off * if off < 0.0 { lower } else { 0.12 };
     // Clear below, and spaced as the manner has it.
     for (a, b) in notes.iter().zip(notes.iter().skip(1)) {
         cost += 10.0 * (clear(*a) - (b - a)).max(0) as f32;

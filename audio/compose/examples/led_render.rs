@@ -109,6 +109,46 @@ fn alone(text: &str) -> Vec<f32> {
 fn main() {
     // GENRE STYLE NAME, `_` for a space, `-` for any style: the first songs of the app.
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // `solo GENRE..`: the chord players alone, eight songs of each, a minute and a half of it.
+    if args.first().map(String::as_str) == Some("solo") {
+        for genre in &args[1..] {
+            let genre = genre.replace('_', " ");
+            let mut all = Vec::new();
+            for n in 1..=8u64 {
+                let text = vau::page(&genre, n).unwrap();
+                let s = vau::song("page", &text, vau::shelf).unwrap();
+                let who: Vec<String> = s
+                    .players
+                    .iter()
+                    .filter(|p| p.hands != vau::hands::Manner::Block)
+                    .filter(|p| {
+                        s.music.events.iter().any(|e| {
+                            e.pull == compose::vau::music::Pull::Chord
+                                && e.part.as_ref() == Some(&p.name)
+                        })
+                    })
+                    .map(|p| format!("{} {:?}", p.name, p.hands))
+                    .collect();
+                let l: Vec<f32> = [blocked(&text), text.clone()]
+                    .iter()
+                    .map(|t| dsp::measure::loudness(&alone(t), RATE as f32))
+                    .collect();
+                all.push(l[1] - l[0]);
+                println!(
+                    "{genre} {n} ({}) {who:?}: {:.1} as blocks, {:.1} held, {:+.1} dB",
+                    vau::style(&genre, n).unwrap_or_default(),
+                    l[0],
+                    l[1],
+                    l[1] - l[0]
+                );
+            }
+            println!(
+                "== {genre}: mean {:+.1} dB",
+                all.iter().sum::<f32>() / all.len() as f32
+            );
+        }
+        return;
+    }
     let rate = RATE as f32;
     for a in args.chunks(3) {
         let [genre, style, name] = a else { continue };

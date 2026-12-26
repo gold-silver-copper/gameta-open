@@ -29,6 +29,8 @@ pub struct Count {
     /// Strikes, and those with mud in them.
     pub strikes: usize,
     pub mud: usize,
+    /// How high the hands are, strike by strike.
+    pub height: Vec<f64>,
     /// Bars of a tune over a chord; those in which a voice has the tune's own
     /// note, and those in which the tune is in the midst of the chord.
     pub sung: f64,
@@ -80,6 +82,7 @@ impl Count {
         self.far.extend(&o.far);
         self.strikes += o.strikes;
         self.mud += o.mud;
+        self.height.extend(&o.height);
         self.sung += o.sung;
         self.doubled += o.doubled;
         self.covered += o.covered;
@@ -139,6 +142,8 @@ impl Count {
                 out.covered += time * f64::from(u8::from(within));
             }
             out.strikes += 1;
+            out.height
+                .push(f64::from(s.2.iter().sum::<i32>()) / s.2.len() as f64);
             out.mud += usize::from(s.2.windows(2).any(|w| w[1] - w[0] < 5 && w[0] < 48));
         }
         for w in full.windows(2) {
@@ -157,7 +162,7 @@ impl std::fmt::Display for Count {
         let per = |n, of| 100.0 * share(n, of);
         write!(
             f,
-            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} %",
+            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} % | at {:.1}",
             self.lines,
             per(self.lines_one_way, self.lines),
             per(self.lines_root, self.lines),
@@ -171,6 +176,7 @@ impl std::fmt::Display for Count {
             100.0 * self.doubled / self.sung.max(1e-9),
             100.0 * self.covered / self.sung.max(1e-9),
             100.0 * self.masked / self.sung.max(1e-9),
+            mean(&self.height),
         )
     }
 }
