@@ -79,9 +79,9 @@
 (op opened (text m) here '(grid ,@(source m here) (open ,text)))
 ; A bar of them that ends in five to a beat, against everybody's four.
 (op quinted (m) here '(seq (take 3/4 ,(source m here)) (stretch 4/5 (grid (hats "xxxxx")))))
-; Every second bar of them one stroke, and then nothing.
+; Every second bar of them one stroke, and then nothing; but not the last.
 (op thinned (m) here
-  (item-by-item (vau (b k all) there (if (= (mod k 2) 0) '(grid (hats "x---------------")) b)) (source m here)))
+  (item-by-item (vau (b k all) there (if (* (= (mod k 2) 0) (< k all)) '(grid (hats "x---------------")) b)) (source m here)))
 ; They hear the kick, and give way to it: more, or less.
 (op deeper (by m) here '(pocket ,(+ by (eval (nth m 1) here)) ,(nth m 2) ,(nth m 3) ,(nth m 4)))
 ; ---- Tape, and time ----
