@@ -295,7 +295,8 @@ pub const BASSGTR: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         bright: 0.5,
         place: 0.14,
-        slip: 0.5,
+        // (Let go at once: thall's bass is heard by its clank.)
+        slip: 0.0,
         // (As one real bass rings: its lows 7 dB a second, 53 at 2.5 kHz.)
         wear: 8.0,
         ring: 9.0,

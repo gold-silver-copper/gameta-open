@@ -257,7 +257,7 @@ pub struct Patch {
     /// ([`KsString::wear`]): round-wound steel some 8.
     pub wear: f32,
     /// How much softer a long note is struck than a short one, in dB: none up
-    /// to 0.4 s, all of it from 2 s. (A hand digs into a riff, and lets a note
+    /// to a quarter of a second, all of it from a whole one. (A hand digs into a riff, and lets a note
     /// that is to be held swell under it.)
     pub eases: f32,
     /// Seconds an open note rings.
@@ -1361,7 +1361,7 @@ impl Guitar {
             s.dead = dead;
             s.node = node;
             s.way = way;
-            let long = ((hold as f32 / self.rate - 0.4) / 1.6).clamp(0.0, 1.0);
+            let long = ((hold as f32 / self.rate - 0.25) / 0.75).clamp(0.0, 1.0);
             s.force = 10f32.powf(-p.eases * long / 20.0);
             s.tremolo = own;
             s.brushed = brushed;
