@@ -165,7 +165,11 @@
 ; home itself only when it is `brought-home`.
 (op harmonised ('what turn m) here
   (let sung (source what here))
-  '(chords ,@(each k 8 '(,(fit-from (source (nth sung k) here) (if (= k 8) (+ 1 (mod turn 2)) (if (= k 4) (mod turn 3) (* turn (- k 1)))) 1) 1))))
+  '(chords ,@(each k 8 '(,(fit-from (long-in (source (nth sung k) here)) (if (= k 8) (+ 1 (mod turn 2)) (if (= k 4) (mod turn 3) (* turn (- k 1)))) 1) 1))))
+; (Where no note is as long as that, the first is what counts.)
+(op long-in (bar) here
+  (let one (nth bar (long-note bar 1 1)))
+  (if (+ (note-rests one) (< (note-beats one) 1)) '(tune (,(called one) 4)) bar))
 (op brought-home (m) here (item-by-item (vau (c k all) there (if (= k all) '(1 ,(nth c 1)) c)) m))
 (op fit-from (bar from j) here
   (if (< 7 j) 1 (fit-at bar (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here) from j)))
