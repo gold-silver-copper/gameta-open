@@ -77,12 +77,12 @@
         '(section 4 open ,(nearly 0.44) (over way) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out 2 keys))))
 (op a-parting () here
   (pick
-    '(l (section 8 close ,(nearly 0.28) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme))))))
+    '(l (section 8 close ,(nearly 0.28) (over way) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.25) (over way) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (section 8 close ,(nearly 0.35) (over way) (keys (leave 4 (loop (arp 1 way)))) (lead (leave 4 (loop (far (free theme)))))))
+    '(l (section 8 close ,(nearly 0.35) (over way) (keys (leave 4 (till-home (arp 1 way) (arp 1 (chords (1 1)))))) (lead (leave 4 (loop (far (free theme)))))))
     '(l (section 8 close ,(nearly 0.7) (over way)
           (drums (seq (take 7 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 3 way)))))))
+          (sub (seq (take 7 (loop low-line)) (low (low (low (free (tune (1 4))))))))
           (growl (take 7 (loop (wobbled sway (low (low (free reply)))))))
           (wub (seq (take 7 (loop (wobbled sway (low (low (free riff)))))) (low (low (free (tune (1 4 hard)))))))))))
 
@@ -171,7 +171,7 @@
         (drums ,(pick 'tight-kit 'kit 'tr909) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -13)))
         (sub long-808 (level ,(between 4 6)) (room ,(between -28 -20)))
         (wub ,(hire 'smooth-wobble) (level ,(between 13 15)) (cut ,(pick 70 80 90)))
-        (growl ,(hire 'smooth-growl 'smooth-growl 'colorbass-bass) (level ,(between 12 14)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
+        (growl ,(hire 'smooth-growl) (level ,(between 12 14)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
         (lead ,(hire 'picked-lead 'lead-guitar 'viola 'square-lead) (level ,(between -2 1))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -16 -6)) (echo ,(between -24 -12)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (level ,(between -9 -6)) (room ,(between -9 -5)))

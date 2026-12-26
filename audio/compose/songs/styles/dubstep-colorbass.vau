@@ -86,12 +86,12 @@
         '(section 4 open ,(nearly 0.36) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 lead))))
 (op a-parting () here
   (pick
-    '(l (section 8 close ,(nearly 0.29) (over way) (held (leave 4 (loop way))) (lead (leave 4 (loop (free theme))))))
-    '(l (section 8 close ,(nearly 0.26) (over way) (held (leave 4 (loop way)))))
-    '(l (section 8 close ,(nearly 0.33) (over way) (held (leave 4 (loop way))) (keys (leave 4 (loop (arp 1 way))))))
-    '(l (section 8 close ,(nearly 0.67) (over way) (held (loop way))
+    '(l (section 8 close ,(nearly 0.29) (over way) (held (leave 4 (till-home way (chords (1 1))))) (lead (leave 4 (loop (free theme))))))
+    '(l (section 8 close ,(nearly 0.26) (over way) (held (leave 4 (till-home way (chords (1 1)))))))
+    '(l (section 8 close ,(nearly 0.33) (over way) (held (leave 4 (till-home way (chords (1 1))))) (keys (leave 4 (till-home (arp 1 way) (arp 1 (chords (1 1))))))))
+    '(l (section 8 close ,(nearly 0.67) (over way) (held (till-home way (chords (1 1))))
           (drums (seq (take 7 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 3 way)))))))
+          (sub (seq (take 7 (loop low-line)) (low (low (low (free (tune (1 4))))))))
           (wub (take 7 (loop (wobbled sway (leaps-of leap)))))))))
 
 ; ---- The wobble: two bars of it ----
@@ -171,7 +171,7 @@
       (players
         (drums ,(pick 'tight-kit 'tr909 'kit) (level ,(between 10 12)) ,(some-skins) (room ,(between -16 -10)))
         (sub long-808 (level ,(between 4 6)) (room ,(between -28 -20)))
-        (wub ,(hire 'colorbass-bass 'smooth-wobble) (level ,(between 12 14)) (cut ,(pick 90 110 130)))
+        (wub ,(hire 'smooth-wobble 'smooth-wobble 'deep-bass) (level ,(between 12 14)) (cut ,(pick 90 110 130)))
         (growl ,(hire 'smooth-growl) (level ,(between 11 13)) (cut ,(pick 110 130 150)) (room ,(between -20 -14)))
         (lead ,(hire 'saw-lead 'violin 'picked-lead 'epiano) (level ,(between 0 3))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -14 -6)) (echo ,(between -20 -12)))
