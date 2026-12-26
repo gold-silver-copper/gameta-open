@@ -159,8 +159,8 @@ const LIGHTER: f32 = 0.8;
 const LETS_UP: (f64, f64, f64) = (0.09, 12.0, 0.4);
 const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
-const LEANS_IN: (f32, f32) = (3.0, 0.5);
-const EASES: (f32, f64) = (0.88, 0.25);
+const LEANS_IN: (f32, f32) = (4.5, 0.5);
+const EASES: (f32, f64) = (0.78, 0.4);
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
 /// How long before a separate bow its finger is down.
@@ -782,7 +782,7 @@ impl Cellist {
                     let rise = rise.max(long).min(0.35 * a.len);
                     let turn = on - EARLY * rise;
                     let into = 10f32.powf((LEANS_IN.0 + LEANS_IN.1 * a.loud) / 20.0);
-                    let into = into.clamp(1.05, 1.6) * (1.0 + 0.2 * a.accent);
+                    let into = into.clamp(1.1, 1.9) * (1.0 + 0.2 * a.accent);
                     let ease = EASES.1.min(0.4 * a.len);
                     speed.key(turn - over, way * how.dips * v.min(drawn), over);
                     force.key(turn - over, how.dips.sqrt() * press.min(leant), over);
