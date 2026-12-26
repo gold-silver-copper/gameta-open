@@ -2,6 +2,7 @@
 //! the other from any page that reads both, and nobody is told until a page
 //! needs the one that is hidden.
 
+use super::super::GENRES;
 use super::super::read::{Node, read};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -35,7 +36,7 @@ fn twice(books: &[(String, String)]) -> Vec<String> {
 }
 
 /// All books that lie on the shelf itself and write no songs: a new one is
-/// asked as soon as it is there. (A book that writes songs, a style's or a
+/// asked as soon as it is there. (A genre's own book, a style's or a
 /// world's has words of its own, and may have another's name for them.)
 fn shared() -> Vec<(String, String)> {
     let shelf = Path::new(env!("CARGO_MANIFEST_DIR")).join("songs");
@@ -47,7 +48,8 @@ fn shared() -> Vec<(String, String)> {
         }
         let name = path.file_stem().unwrap().to_string_lossy().into_owned();
         let text = std::fs::read_to_string(&path).unwrap();
-        let writes = defined(&name, &text).iter().any(|w| w.0 == "write");
+        let writes = GENRES.iter().any(|g| g.replace(' ', "-") == name)
+            || defined(&name, &text).iter().any(|w| w.0 == "write");
         let song = (read(&name, &text).unwrap().iter()).any(|n| n.head() == Some("song"));
         if !writes && !song {
             all.push((name, text));
@@ -72,7 +74,9 @@ fn no_word_stands_in_two_shared_books() {
     ] {
         assert!(names.contains(&known), "{known} is not asked: {names:?}");
     }
-    assert!(!names.contains(&"trap") && !names.contains(&"living"));
+    for own in ["trap", "living", "witch-house"] {
+        assert!(!names.contains(&own), "{own} writes songs");
+    }
     let wrong = twice(&books);
     assert!(wrong.is_empty(), "rename one of each: {wrong:#?}");
 }
