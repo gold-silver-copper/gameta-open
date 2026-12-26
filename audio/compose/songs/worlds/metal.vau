@@ -134,22 +134,24 @@
       scene))
 ; Home, in one of three ways: twice, the second lead with it the second time;
 ; in one long go, both leads from the start; or slammed down to half the pace.
-(op metal-finale (turn) here
+; The first two go over the top: for the last four bars every cell is full.
+(op metal-finale (turn which) here
+  (let long (pick 8 16))
   (let two-leads '(given (lead (loop (free theme))) (held (loop holding)) (second (loop (with (shift 2) (free theme))))))
   (let one-lead '(given (lead (loop (free theme))) (held (loop holding))))
   (let riff-home '(at 3 (rewrite picking (back-to first-picking))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
-      ,@(pick
-        '(s (rewrite scene as-written (so 8 full 0.95) ,one-lead (doing ,riff-home (at 5 (rewrite break along)))) scene
+      ,@(nth '(ways
+        (s (rewrite scene as-written (so 8 full 0.95) ,one-lead (doing ,riff-home (at 5 (rewrite break along)))) scene
             (rewrite break (back-to first-break))
-            (rewrite scene (so ,(pick 8 16) full 0.99) ,two-leads) scene)
-        '(s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (back-to first-break))))) scene)
-        '(s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break (back-to first-break))))) scene
-            (rewrite scene (so ,(pick 8 16) full 0.99) (but second) (given (drums (loop falling)))) scene))))
+            (rewrite scene (so ,long full 0.99) ,two-leads (doing (at ,(- long 3) (rewrite picking tremolo)))) scene)
+        (s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (back-to first-break))) (at 13 (rewrite picking tremolo)))) scene)
+        (s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break (back-to first-break))))) scene
+            (rewrite scene (so ,long full 0.99) (but second) (given (drums (loop falling)))) scene)) which)))
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
-(op metal-ending () here
+(op metal-ending (which) here
   '(s (rewrite theme let-go) (rewrite way brought-home)
-      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking thinner))) all-leave)
+      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing ,@(if (< which 3) '(e (rewrite picking (back-to first-picking))) '(e)) (at 5 (rewrite picking thinner))) all-leave)
              '(rewrite scene as-written (so 8 close ,(metal-hot 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
       scene))
 (op a-band (bpm) here
@@ -190,13 +192,14 @@
   ; (The tune is said as it is, is away twice, and then comes home.)
   (let middle (pick
     '(s ,@verse ,@sooner ,@(blast 1) ,@still-one ,@verse-two ,@(metal-breakdown) ,@still-two)
-    '(s ,@verse ,@(metal-breakdown) ,@(blast 1) ,@still-one ,@verse-two ,@blast-two ,@still-two)
+    '(s ,@verse ,@sooner ,@(metal-breakdown) ,@(blast 1) ,@still-one ,@verse-two ,@blast-two ,@still-two)
     '(s ,@climbs ,@(blast 0) ,@still-one ,@(metal-solo turn) ,@(metal-breakdown) ,@still-two)
     '(s ,@verse ,@sooner ,@(blast 1) ,@still-one ,@(metal-solo turn) ,@(metal-breakdown) ,@still-two)
     '(s ,@climbs ,@(blast 0) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)
-    '(s ,@verse ,@(metal-breakdown) ,@still-one ,@(blast 1) ,@still-two)
+    '(s ,@verse ,@sooner ,@(metal-breakdown) ,@still-one ,@(blast 1) ,@still-two)
     '(s ,@climbs ,@(blast 0) ,@still-one ,@(metal-breakdown) ,@still-two ,@blast-two ,@(metal-solo turn))))
   (let begins (metal-opening opens))
+  (let which (pick 1 2 3))
   (let setting (scene-setting bpm meter (between 50 54)))
   '(page
     (use "scene")
@@ -233,5 +236,5 @@
       ,@setting
       ,@begins
       ,@middle
-      ,@(metal-finale turn)
-      ,@(metal-ending))))
+      ,@(metal-finale turn which)
+      ,@(metal-ending which))))
