@@ -359,7 +359,10 @@ fn while_recorded(score: &Score, seconds: f64, pace: f64, at_once: bool) -> (Vec
     let mut block = vec![0.0; 2 * 1024];
     let blocks = (seconds * f64::from(RATE) / 1024.0) as usize;
     for k in 0..blocks {
-        while (k * 1024) as f64 / f64::from(RATE) >= there {
+        // (Those due after what is listened to may stay away.)
+        let last = (seconds * f64::from(RATE)) as u64;
+        let wanted = |takes: &Recordings| takes.missing().first().is_some_and(|m| m.1 <= last);
+        while (k * 1024) as f64 / f64::from(RATE) >= there && wanted(&takes) {
             record(&mut takes);
             there += next(&takes);
         }
@@ -377,18 +380,21 @@ fn while_recorded(score: &Score, seconds: f64, pace: f64, at_once: bool) -> (Vec
 fn a_song_may_begin_before_its_tapes_are_done_and_never_lacks_one() {
     let secs = |frames: u64| frames as f64 / f64::from(RATE);
     let slow = 1.0 / 3.0 / f64::from(RATE);
-    // (One with a take due at its opening and another later, short ones,
-    // whatever its number is.)
+    // (One that needs a take at its opening, only that one before it may begin,
+    // and the next some seconds later, whatever its number is.)
     let found = (58_000..58_400).find_map(|n| {
         let score = super::super::piece("breakcore", n).ok()?.score;
         let takes = Tapes::default().prepare(&score).ok()?;
         let missing = takes.missing();
-        let (first, last) = (secs(missing.first()?.1), secs(missing.last()?.1));
-        let all = secs(missing.iter().map(|t| t.0).sum());
-        let fits = first < 2.0 && (10.0..25.0).contains(&last) && all < 45.0;
-        (fits && takes.wait(slow) < all / 3.0 - 1.0).then_some((n, score, takes, last))
+        let [first, second, ..] = missing.as_slice() else {
+            return None;
+        };
+        let next = secs(second.1);
+        let fits = secs(first.1) < 2.0 && (6.0..25.0).contains(&next);
+        let alone = (takes.wait(slow) - first.0 as f64 * slow).abs() < 1e-6;
+        (fits && alone).then_some((n, score, takes, next))
     });
-    let (number, score, takes, last) = found.expect("a song with one take early, one late");
+    let (number, score, takes, next) = found.expect("a song with one take at once, one later");
     let waits = [60.0, 10.0, 3.0].map(|x| takes.wait(1.0 / x / f64::from(RATE)));
     println!(
         "breakcore {number}: {:?}, begins after {waits:.1?} s",
@@ -397,8 +403,8 @@ fn a_song_may_begin_before_its_tapes_are_done_and_never_lacks_one() {
     assert!(waits.is_sorted(), "a slower recorder begins later");
     assert!(waits[2] > 0.0, "the slow one has to be waited for");
 
-    let (whole, _) = while_recorded(&score, last + 2.0, 0.0, false);
-    let (early, missed) = while_recorded(&score, last + 2.0, slow, false);
+    let (whole, _) = while_recorded(&score, next + 2.0, 0.0, false);
+    let (early, missed) = while_recorded(&score, next + 2.0, slow, false);
     assert!(!missed, "a take was read before it was there");
     assert!(early == whole, "begun early it sounds otherwise");
     let (_, missed) = while_recorded(&score, 4.0, slow, true);
