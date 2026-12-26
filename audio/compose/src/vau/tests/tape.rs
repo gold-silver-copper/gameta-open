@@ -784,7 +784,9 @@ fn a_dive_goes_over_less_tape_than_a_tape_that_runs() {
 
 #[test]
 fn a_mask_is_open_where_it_says() {
-    let m = music(&format!("(within 1/2 (mask \"XX-xX--X\" (take 1/2 {REEL})))"));
+    let m = music(&format!(
+        "(within 1/2 (mask \"XX-xX--X\" (take 1/2 {REEL})))"
+    ));
     let spans: Vec<(f64, f64)> = (heads(&m.events).unwrap().iter())
         .map(|(at, len, _)| (16.0 * at.to_f64(), 16.0 * len.to_f64()))
         .collect();
@@ -834,4 +836,64 @@ fn a_hand_on_the_tape_sounds() {
             "{hand}: {moved} of {plain}"
         );
     }
+}
+
+/// What a drummer does of their own to a take hangs on that take: no edit of
+/// anything else moves it, and one stroke changed moves no other.
+#[test]
+fn a_take_is_played_by_its_own_hand() {
+    let strokes = |before: &str, body: &str| -> Vec<Vec<(Q, Q, f32)>> {
+        let page = format!(
+            "(use \"rewriting\") (phrase theme (tune (1 1) (2 1) (3 2)))
+             (phrase groove (grid (kick \"X-------X-------\") (snare \"----X-------X---\")))
+             {before}
+             (song t (bpm 120) (key d minor) (players (drums tight-kit (tape 120 0.2)) (lead cello))
+               {body})"
+        );
+        let (s, _) = score("t", &page, books).unwrap_or_else(|e| panic!("{body}: {e}"));
+        (decks(&s).iter())
+            .flat_map(|t| t.take.players.iter().map(|p| p.placed()))
+            .collect()
+    };
+    let cut = format!("(chop groove \"{BAR}\")");
+    let song = |edit: &str, groove: &str| {
+        format!(
+            "(section 1 full (drums {cut}) (lead theme)) {edit}
+             (rewrite groove {groove}) (section 1 full (drums {cut}) (lead theme))"
+        )
+    };
+    let plain = strokes("", &song("", "(in-line kick (lifted 1))"));
+    let edited = strokes(
+        "",
+        &song(
+            "(rewrite theme (moved 1) (moved 2))",
+            "(in-line kick (lifted 1))",
+        ),
+    );
+    assert_eq!(plain.len(), 2, "two takes");
+    assert_eq!(plain, edited);
+    // (Nor does what the tape is called where it is cut.)
+    let by = "(op spun (src) here (reel 120 0 src)) (op other-one (thing) here (reel 120 0 thing))";
+    let reel = |edit: &str| {
+        strokes(
+            by,
+            &format!(
+                "(section 1 full (drums (spun groove)) (lead theme)) {edit} (section 1 full (drums (spun (grid (snare \"X---\")))) (lead theme))"
+            ),
+        )
+    };
+    assert_eq!(reel(""), reel("(rewrite theme (moved 1))"));
+    // One stroke more: what was there is played as it was.
+    let more = |kick: &str| {
+        let own = format!("(as (quote (grid (kick \"{kick}\") (snare \"----X-------X---\"))))");
+        strokes("", &song("", &own)).pop().unwrap()
+    };
+    let (few, many) = (more("X-----X---------"), more("X-----X-------X-"));
+    let near = |a: &(Q, Q, f32)| {
+        (many.iter()).any(|b| (a.0.to_f64() - b.0.to_f64()).abs() < 1e-6 && a.2 == b.2)
+    };
+    let kept = few.iter().filter(|a| near(a)).count();
+    assert!(kept * 4 >= few.len() * 3, "{kept} of {} stay", few.len());
+    // And another version of it is another take.
+    assert_ne!(plain[0], plain[1]);
 }
