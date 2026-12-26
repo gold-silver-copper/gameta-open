@@ -59,6 +59,24 @@
 ; song goes round them from one of its own, by steps of its own. No two songs
 ; need have the same, or the same in the same order.
 (op the-switch (all from by k) here (nth all (+ 1 (mod (+ from (* by k)) 7))))
+; A song's lines, where each change is said where it is heard: a drop or a clap
+; that is rewritten twice, and nothing sounds between, is rewritten once.
+(op said-once (lines) here
+  (item-by-item (vau (l k all) there
+    (if (if (a-rewrite l) (heard-late (nth l 1)) 0)
+      (if (said-again (nth l 1) lines (+ k 1)) '(none)
+        '(rewrite ,(nth l 1) ,@(edits-before (nth l 1) lines (- k 1)) ,@(tail l)))
+      l)) lines))
+(op a-rewrite (l) here (if (count l) (is (called l) 'rewrite) 0))
+(op heard-late (what) here (+ (is what 'drop) (is what 'claps) (is what 'snares-of)))
+(op said-again (what lines k) here
+  (if (< (count lines) k) 0
+    (if (a-rewrite (nth lines k)) (if (is (nth (nth lines k) 1) what) 1 (said-again what lines (+ k 1))) 0)))
+(op edits-before (what lines k) here
+  (if (< k 1) '(e)
+    (if (a-rewrite (nth lines k))
+      '(e ,@(edits-before what lines (- k 1)) ,@(if (is (nth (nth lines k) 1) what) (tail (nth lines k)) '(e)))
+      '(e))))
 ; An end with no fade: the hook goes home by itself, and then one blow of
 ; everybody rings out in the hall.
 (op one-last-blow () here

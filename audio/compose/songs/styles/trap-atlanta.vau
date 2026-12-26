@@ -158,7 +158,7 @@
         '(section 8 open ,(warmish 0.46) (over way) (lead (loop (free theme))) (low808 (loop deep)))
         '(section 8 open ,(warmish 0.69) (over way) (lead (loop (free theme))) (low808 (loop deep)) (clap (loop claps)) (hats (loop hat-line)))))
     (phrase leaving ,last-one)
-    (song ,(a-name)
+    (song ,@(said-once '(l ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
       ,(a-key mode)
@@ -231,4 +231,4 @@
       (rewrite claps (in-bar 4 (snared "--------X-----x-")) (in-bar 8 (snared ,(pick "--------X---X-X-" "------X-X-----XX" "--------X--X--XX"))))
       (rewrite drop the-finale (joined-by (other (loop reply))) (joined-by (keys (loop comping))) (joined-by (held (loop (low way)))))
       drop
-      leaving) (vau (from to nth-of all turn) there (atlanta-ways last-one from to nth-of all turn))))))
+      leaving) (vau (from to nth-of all turn) there (atlanta-ways last-one from to nth-of all turn))))))))
