@@ -2334,7 +2334,10 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
             let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
             // (One that writes itself has no other way ready: its chords are
             // written again as it goes, and end at home.)
-            if !page.contains("(phrase other-way ") {
+            let ready = trees.iter().any(|t| {
+                t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some("other-way")
+            });
+            if !ready {
                 let p = piece(genre, n).unwrap();
                 let ways = p.versions.iter().filter(|v| v.phrase == "way");
                 let last = ways.clone().last().map(|v| v.text.trim_end().to_owned());
@@ -3480,7 +3483,11 @@ fn nothing_is_written_where_there_is_no_time_for_it() {
                 let mut at = 0.0f64;
                 for x in &tune.list().unwrap()[1..] {
                     let len: f64 = match x.list() {
-                        Some(l) => l[1].to_string().parse().unwrap(),
+                        // (`1/2` where it is as it was written.)
+                        Some(l) => match &l[1].form {
+                            read::Form::Num(q, _) => q.to_f64(),
+                            other => panic!("{genre} {n}: {other:?}"),
+                        },
                         None => 1.0,
                     };
                     assert!(at % 4.0 < keep - 1e-9, "{genre} {n}: {tune}");
