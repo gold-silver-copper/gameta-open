@@ -588,7 +588,9 @@ fn a_metal_riff_falls_silent_and_grows_back() {
 #[test]
 fn metal_breathes_twice_and_comes_home() {
     let mut wrong = Vec::new();
-    for n in 93_800..93_840 {
+    // (And five in locrian, whose own fifth is none.)
+    let locrian = [93_042, 93_049, 93_052, 93_055, 93_063];
+    for n in (93_800..93_840).chain(locrian) {
         let (p, s) = metal(n);
         let all = sections(&s);
         let has = |who: &str, x: &(String, f32, f64, f64)| {
@@ -608,6 +610,14 @@ fn metal_breathes_twice_and_comes_home() {
                     _ => None,
                 })
         };
+        // The wall ends on the root and its true fifth, and nothing else.
+        for x in (p.beats.iter()).filter(|b| b.at >= end - s.meter.to_f64() - 1e-6) {
+            if let ("guitars" | "twin", Sound::Note(m)) = (x.who.as_str(), x.what)
+                && !matches!((m.round() as i32 - s.key).rem_euclid(12), 0 | 7)
+            {
+                wrong.push(format!("{n}: {} ends with {m}", x.who));
+            }
+        }
         for who in ["lead", "bass"] {
             if last(who).is_some_and(|x| x != 0) || last("lead").is_none() {
                 wrong.push(format!("{n}: {who} ends on {:?}", last(who)));
