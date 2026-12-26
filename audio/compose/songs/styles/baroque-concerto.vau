@@ -55,10 +55,11 @@
 ; The second half of a bar kept for them, the first left to somebody else.
 (op kept-back (m) here '(tune (- 2) ,@(source m here)))
 ; ---- A solo ----
-; What was there, and then `unit` on one step after another.
-(op going-on ('unit 'shifts m) here
+; The first two bars of what the band has just said, as it said them, and then
+; `unit` on one step after another.
+(op spun-from ('what 'unit 'shifts m) here
   (let unit (source unit here))
-  '(seq ,(source m here) (,(called unit) ,@(fg-on-steps unit shifts 1))))
+  '(seq ,(in-pieces (bars 1 2) (source what here)) (,(called unit) ,@(fg-on-steps unit shifts 1))))
 ; ---- The band ----
 ; One player's part of what is woven.
 (op sung-by ('who 'woven-now) here (eval (nth (ct-part (source woven-now here) who 1) 1) here))
@@ -67,6 +68,12 @@
   (if (is stroke 'plain) (eval m here)
     (if (is stroke 'octaves) (eval '(par (pulse "x-------x-------" ,m) (pulse "----x-x-----x-x-" (high ,m))) here)
       (eval '(pulse ,stroke ,m) here))))
+; Whoever strikes again and again holds the last chord with the others.
+(op last-chord-held (m) here
+  (let whole-bars (- (eval (nth m 1) here) 1))
+  (item-by-item (vau (l k all) there
+      (if (form-says l 'bass) '(bass (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars (sung-by bass weave))))
+        (if (form-says l 'keys) '(keys (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars ,(nth (nth l 1) 2)))) l))) m))
 ; ==== Writing one ====
 ; The plan: tonic, mode, the fifth's key and the other key (semitones
 ; from home, its mode, its degree here), and what the song is made of: two
@@ -177,8 +184,8 @@
   (let last-one (= k (- n 1)))
   '(l
     (rewrite figure ,@(ct-spin k last-one ways))
-    (rewrite flight (back-to ritornello) (in-pieces (bars 1 2)) (going-on figure ,steps-on))
-    (rewrite way (back-to ground) (in-pieces (bars 1 2)) (going-on (chords (1 1)) ,steps-on))
+    (rewrite flight (spun-from ritornello figure ,steps-on))
+    (rewrite way (spun-from ground (chords (1 1)) ,steps-on))
     ,@(if (= k 1) '(l) '(l
       (rewrite knock (back-to ritornello) (first-notes 4) kept-back
         (in-sequence (steps - - ,@(each i (- long 2) (if (= (mod i 2) 1) (nth steps-on i) '-)))))
@@ -257,8 +264,6 @@
       ; (The head and the close, and then home, held.)
       (rewrite ritornello (in-pieces (bars 1 2 7 8)) (and-then-home (tune (6 1) (4 1) (2 2) (1 4))))
       (rewrite ground (in-pieces (bars 1 2 7 8)) (and-then-home (chords (4 1/2) (5 1/2 major) (1 1 major))))
-      (rewrite tutti (as-a close) (as-long-as ground) (cooler ,(pick 0.24 0.46 0.3))
-        (joined-by (bass (seq (take 5 (struck-by ,stroke (sung-by bass weave))) (skip 5 (sung-by bass weave)))))
-        (joined-by (keys (seq (take 5 (pulse ,chord-stroke (low ground))) (skip 5 (low ground))))))
+      (rewrite tutti (as-a close) (as-long-as ground) (cooler ,(pick 0.24 0.46 0.3)) last-chord-held)
       tutti)))
 (op ct-edge () here (pick '(s (out 1 cellos)) '(s (out 2 cellos)) '(s (breath 1)) '(s)))

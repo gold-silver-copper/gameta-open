@@ -161,13 +161,10 @@ fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
     let call = read(g.book, call).map_err(told)?;
     match ev.eval(&call[0], &here).map_err(told)? {
         Value::Code(c) => {
-            let all = c
-                .list()
-                .unwrap_or_default()
-                .iter()
-                .skip(1)
-                .map(|n| books::hired(n, &[]));
-            Ok(page(&crate::vau::metre::fitted(all.collect())))
+            // (A player may be named in a phrase alone.)
+            let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
+            let hired = all.iter().map(|n| books::hired(n, all));
+            Ok(page(&crate::vau::metre::fitted(hired.collect())))
         }
         other => Err(format!("{number}: wrote {}", other.kind())),
     }
