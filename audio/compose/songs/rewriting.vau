@@ -260,12 +260,15 @@
 (op chord-long (rests begun from x y never) here
   (either (sought rests from 1 0 x y never) (sought rests from 1 0 x x never) (sought rests from 1 1 x x never)
           (sought begun from 1 0 x y never) (sought begun from 1 0 x x never)
-          (sought begun from 1 1 x x never) (sought begun from 1 1 0 0 0)
-          (sought '(tune ,(nth begun 1)) from 1 0 x x never)))
+          (sought begun from 1 1 x x never)
+          ; (Rather on to one that has its first note alone than the same again.)
+          (sought '(tune ,(first-of-them begun)) from 1 0 x x never) (sought begun from 1 1 0 0 0)
+          (sought '(tune ,(first-of-them begun)) from 1 0 0 0 0)))
+(op first-of-them (bar) here (if (count bar) (nth bar 1) '(- 4)))
 (op rests-over (sung at-bar span) here
   (fold (vau (so-far b) there '(l ,@so-far ,@(resting (written-out b here) 0))) '(l) (bars-from sung at-bar span)))
 (op begun-over (sung at-bar span) here
-  (fold (vau (so-far b) there '(l ,@so-far (,(called (nth (resting (written-out b here) 0) 1)) 4))) '(l) (bars-from sung at-bar span)))
+  (fold (vau (so-far b) there '(l ,@so-far (,(called (first-of-them (resting (written-out b here) 0))) 4))) '(l) (bars-from sung at-bar span)))
 (op bars-from (sung at-bar span) here (each k span (nth sung (+ at-bar (- k 1)))))
 ; The first of these that comes to something; the others are not looked for.
 (op either ('...ways) here (either-from ways 1 here))
@@ -303,7 +306,8 @@
   (let chord (nth found k))
   (let d (root-of chord))
   (let under-seven (+ 1 (mod (- d 4) 7)))
-  (let x (eval (called (nth (resting (written-out (nth sung k) here) 0) 1)) here))
+  (let begins (called (first-of-them (resting (written-out (nth sung k) here) 0))))
+  (let x (if (is begins '-) d (eval begins here)))
   (if (< (count chord) 2) '(l ,chord)
   (if (= (mod (- x d) 7) 6) '(l (,under-seven 1/2) (,d 1/2)) '(l (,d 1/2) (,under-seven 1/2)))))
 ; The notes a bar rests on (`which` 0): that on its first beat, and on its third

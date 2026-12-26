@@ -1386,6 +1386,35 @@ fn a_whole_tune_has_chords_as_long_as_is_said() {
         same += chords.windows(2).filter(|w| w[0].0 == w[1].0).count();
     }
     println!("{same} of {all} chords are the one before");
+    // Also with four bars to a chord it goes on; and a bar with no degree of the
+    // scale in it, a rest or a note of the chord, asks for none and refuses none.
+    for (k, bar) in ["(tune (- 4))", "(tune (^5 4))", "(tune (- 2) (^3 2))"]
+        .iter()
+        .enumerate()
+    {
+        for word in [
+            "harmonised",
+            "harmonised-in-triads",
+            "harmonised-closely",
+            "dread",
+            "harmonised-over 1",
+            "harmonised-over 2",
+            "harmonised-over 4",
+        ] {
+            let page = format!(
+                "(use \"rewriting\") (phrase theme (seq (tune (1 2) (4 2)) {bar} (tune (2 4)) (tune (7 1) (5 3)))) (phrase way (chords (1 8)))
+                 (song t (bpm 120) (key d minor) (players (lead cello))
+                   (section 8 full (rewrite way ({word} theme {})) (lead (loop (free theme)))))",
+                k + 1
+            );
+            let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{word} {bar}: {e}"));
+            let way = read("t", versions_of(&p, "way")[0]).unwrap()[0].clone();
+            let roots: std::collections::BTreeSet<String> = (way.list().unwrap()[1..].iter())
+                .map(|c| c.list().unwrap()[0].to_string())
+                .collect();
+            assert!(roots.len() > 1, "{word}: {way}");
+        }
+    }
     assert!(20 * same < all, "{same} of {all}");
 }
 
