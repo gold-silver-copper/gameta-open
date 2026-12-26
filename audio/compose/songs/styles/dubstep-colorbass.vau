@@ -73,14 +73,14 @@
 (op an-opening () here
   (pick '(section 4 open ,(nearly 0.35) (over way) (held (loop way)) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.38) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (at 5 (lead (loop (free theme)))))
-        '(section 4 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/4 way))))
+        '(section 4 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/4 way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.7) (over way) (held (loop way)) (wub (loop (leaps-of leap))) (lead (loop (free theme))))
-        '(section 4 open ,(nearly 0.67) (over way) (held (loop way)) (drums (loop beats)) (keys (loop (arp 1/2 way))))))
+        '(section 4 open ,(nearly 0.67) (over way) (held (loop way)) (drums (loop beats)) (lead (loop (free theme))))))
 ; One that falls into the drop as it is: the chords are alone at its end.
 (op a-falling-in () here
   (pick '(section 8 open ,(nearly 0.39) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 lead))
         '(section 8 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out 2 keys lead))
-        '(section 4 open ,(nearly 0.36) (over way) (held (loop way)))))
+        '(section 4 open ,(nearly 0.36) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 lead))))
 (op a-parting () here
   (pick
     '(l (section 8 close ,(nearly 0.29) (over way) (held (leave 4 (loop way))) (lead (leave 4 (loop (free theme))))))
@@ -100,10 +100,11 @@
   (let second-tune (done-to to-there the-tune))
   (let second-turn (a-turn-for 'four-of second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
   (let second-chords (if (= second-turn 0) first-chords (chords-by 'four-of second-tune second-turn)))
-  (let and-on (one-that-moves (pick '(l (climbing 1) (climbing -1) (then mirrored (climbing -1))) '(l (climbing -1) (then mirrored (climbing -1)) (climbing 1)) '(l (then mirrored (climbing -1)) (climbing 1) (climbing -1))) 1 second-tune '(past ,the-tune ,second-tune)))
-  (let third-turn (a-turn-for 'four-of (done-to and-on second-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
+  ; (From the tune as it was first: never further from it than a bar.)
+  (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (climbing 1) (in-bar 3 mirrored)) '(l (climbing 1) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 3 mirrored) (in-bar 3 (moved 2)) (in-bar 2 (moved 1)))) 1 the-tune '(past ,the-tune ,second-tune)))
+  (let third-turn (a-turn-for 'four-of (done-to and-on the-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
   (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn)))
-  (let further '(l (rewrite theme ,and-on) ,@(follow-by 'four-of third-turn)))
+  (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn)))
   (let lush '(section 8 quiet ,(nearly 0.42) (over way) (held (loop way)) (lead (loop (free theme)))))
   (let sparkling '(section 8 still ,(nearly 0.34) (over way) (held (loop way)) (keys (loop (arp 1/2 way)))))
   (let short '(section 4 still ,(nearly 0.3) (over way) (held (loop way))))
@@ -111,14 +112,13 @@
   (let filling '(rewrite beats (in-bar 4 (snared ,(pick "--------X-----x-" "--------X---X---" "--------X-----XX")))))
   (let coloured '(l ,filling ,colour-it (rewrite drop (hotter 0.02) (joined-by (growl (loop (replies-of leap bark))))) drop))
   (let sung '(l ,colour-it (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))) drop))
-  (let one-more '(l ,colour-it drop))
   (let sparkled '(l ,colour-it (rewrite drop (hotter 0.01) (joined-by (keys (loop (arp 1/4 way))))) drop))
   (let plan (pick
-    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,sparkling up ,@sung ,@one-more ,@further ,lush up)
+    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,sparkling up ,@sung ,@sparkled ,@further ,lush up)
     '(l ,(an-opening) up drop ,@elsewhere ,lush up ,@coloured ,@sparkled ,@further ,short up ,@sung ,sparkling up)
-    '(l ,(an-opening) up drop ,@coloured ,@one-more ,@elsewhere ,lush up ,@sung ,@further ,sparkling up)
-    '(l ,(a-falling-in) drop ,@coloured ,@elsewhere ,lush-and-down ,@sung ,@sparkled ,@further ,short up)
-    '(l ,(a-falling-in) drop ,@elsewhere ,short ,@coloured ,@one-more ,@sung ,@further ,lush up)
+    '(l ,(an-opening) up drop ,@coloured ,@sparkled ,@elsewhere ,lush up ,@sung ,@further ,lush up)
+    '(l ,(a-falling-in) drop ,@coloured ,@elsewhere ,lush-and-down ,@sung ,@sparkled ,@further ,lush up)
+    '(l ,(a-falling-in) drop ,@elsewhere ,short ,@coloured ,@sparkled ,@sung ,@further ,lush up)
     '(l ,(an-opening) up drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@further ,lush-and-down)))
   '(page
     ; colorbass: the chords change colour, and everybody is made of them
@@ -132,8 +132,8 @@
     (phrase bark ,(pick '(tune (8 1/4) (5 1/4) (8 1/2)) '(tune (8 1/2) (5 1/4) (3 1/4)) '(tune (5 1/4) (5 1/4) (8 1/4) (5 1/4)) '(tune (8 1/4) (8 1/4) (5 1/2))))
     (phrase low-line (pulse ,(pick "X-------x-------" "X-----x---------" "X-----x---x-----" "X---x-------x---") (roots (low (low (low way))))))
     (phrase beat
-      (grid (kick ,(pick "X-----X---X-----" "X--X------X-----" "X---------X-X---" "X-X-------X-----" "X-----X-----X---"))
-            (snare "--------X-------")
+      (grid (kick ,(a-kick))
+            (snare ,(a-snare))
             (hats ,(pick "x-x-x-x-x-x-x-x-" "x---x-x-x---x-x-" "--x---x---x---x-" "x-xxx-x-x-x-x-x-"))
             (ride ,(pick "X---X---X---X---" "--x---x---x---x-" "X-------X-------"))))
     (phrase beats (seq beat beat beat beat))
@@ -160,16 +160,16 @@
         (growl wobble (level ,(between 11 13)) (cut ,(pick 110 130 150)) (room ,(between -20 -14)))
         (lead ,(hire 'saw-lead 'violin 'picked-lead 'epiano) (level ,(between 0 3))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -14 -6)) (echo ,(between -20 -12)))
-        (held ,(hire 'pad 'air-pads 'pipe-pad 'choir-pads) (level ,(between -7 -4)) (room ,(between -8 -4)))
-        (keys ,(hire 'vibes 'music-box 'saw-pluck 'epiano) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
+        (held ,(hire 'pad 'air-pads 'pipe-pad) (level ,(between -7 -4)) (room ,(between -8 -4)))
+        (keys ,(hire 'music-box 'saw-pluck 'epiano) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
         (wind noise (level ,(between -8 -5)) (room ,(between -14 -8))))
       ,@(built plan)
       (rewrite theme as-written)
       (rewrite way as-written colours)
       (rewrite bark ,(pick 'turned-round 'retrograde))
-      (rewrite drop (hotter 0.03) (joined-by (growl (loop (replies-of leap bark)))) (joined-by (keys (loop (arp 1/4 way)))))
+      (rewrite drop (hotter 0.03) (left-by lead) (joined-by (growl (loop (replies-of leap bark)))) (joined-by (keys (loop (arp 1/4 way)))))
       drop
       (rewrite way as-written)
-      (rewrite drop the-finale)
+      (rewrite drop the-finale (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
