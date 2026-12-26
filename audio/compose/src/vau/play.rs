@@ -3157,23 +3157,59 @@ fn drummed(
         let empty = BTreeSet::new();
         let anchors = live.map_or(&empty, |(_, locks)| locks);
         let perf = drummer.perform_in(&written, clock, bar, anchors);
-        let mut latest_at: BTreeMap<(i64, u8), f64> = BTreeMap::new();
-        for o in &perf.played {
-            let key = (o.step, drum_group(o.piece));
-            latest_at
-                .entry(key)
-                .and_modify(|t| *t = t.max(o.at))
-                .or_insert(o.at);
-        }
-        for h in &perf.played {
-            if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
+        let kept: Vec<bool> = perf
+            .played
+            .iter()
+            .map(|h| {
+                !(h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)))
+            })
+            .collect();
+        // Identify true flam pairs (a softer grace + louder main on the same
+        // step and non-kick group, 10–40 ms apart and written within 2/8 of a
+        // sixteenth) so both strokes are placed as one unit at song start or
+        // post-gap boundaries without collapsing their spacing.
+        let mut group_span: BTreeMap<(i64, u8), (f64, usize, f64, usize)> = BTreeMap::new();
+        for (idx, o) in perf.played.iter().enumerate() {
+            if !kept[idx] || o.piece == Drum::Kick {
                 continue;
             }
-            let (own, residual_s) = h
-                .from
-                .and_then(|i| strokes.get(i))
-                .map_or((0.0, 0.0), |s| (s.1, s.2));
-            let at = if let Some((end, locks)) = live {
+            let key = (o.step, drum_group(o.piece));
+            group_span
+                .entry(key)
+                .and_modify(|(lo_t, lo_i, hi_t, hi_i)| {
+                    if o.at < *lo_t {
+                        (*lo_t, *lo_i) = (o.at, idx);
+                    }
+                    if o.at > *hi_t {
+                        (*hi_t, *hi_i) = (o.at, idx);
+                    }
+                })
+                .or_insert((o.at, idx, o.at, idx));
+        }
+        let mut flam_pairs: Vec<(usize, usize, f64, i64)> = Vec::new();
+        let mut is_flam_grace = vec![false; perf.played.len()];
+        for ((step, _), (lo_t, lo_i, hi_t, hi_i)) in group_span {
+            let sep = hi_t - lo_t;
+            if hi_i == lo_i || !(sep > 0.010 && sep < 0.040) {
+                continue;
+            }
+            let lo = &perf.played[lo_i];
+            let hi = &perf.played[hi_i];
+            let lo_late = lo.from.and_then(|i| strokes.get(i)).map_or(0, |s| s.0.late);
+            let hi_late = hi.from.and_then(|i| strokes.get(i)).map_or(0, |s| s.0.late);
+            if lo.loud < hi.loud && (lo_late - hi_late).abs() <= 2 {
+                is_flam_grace[lo_i] = true;
+                flam_pairs.push((lo_i, hi_i, sep, step));
+            }
+        }
+        let live_placed: Option<Vec<f64>> = if let Some((_, locks)) = live {
+            let mut at_all = vec![0.0f64; perf.played.len()];
+            let mut lock_all = vec![0.0f64; perf.played.len()];
+            for (idx, h) in perf.played.iter().enumerate() {
+                if !kept[idx] {
+                    continue;
+                }
+                let residual_s = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.2);
                 let mut at_s = h.at + residual_s;
                 let (written_late, written_frac, grid_s) = h
                     .from
@@ -3195,12 +3231,9 @@ fn drummed(
                 } else {
                     grid_s
                 };
-                let is_flam_grace = h.piece != Drum::Kick
-                    && latest_at
-                        .get(&(h.step, drum_group(h.piece)))
-                        .is_some_and(|&t| t > h.at + 0.010 && t < h.at + 0.040);
+                lock_all[idx] = lock_s;
                 let post_gap = after_gap.contains(&h.step);
-                if !is_flam_grace
+                if !is_flam_grace[idx]
                     && (locks.contains(&h.step) || post_gap)
                     && matches!(
                         h.piece,
@@ -3214,9 +3247,40 @@ fn drummed(
                         at_s - lock_s
                     };
                     at_s = lock_s + delta.clamp(lo, 0.0022);
-                } else if post_gap {
+                } else if post_gap && !is_flam_grace[idx] {
                     at_s = at_s.max(lock_s);
                 }
+                at_all[idx] = at_s;
+            }
+            // Place each flam pair as a unit: grace leads main by `sep`, and
+            // at song start (0.0) or a post-gap boundary (`lock_s`) the grace
+            // owns the boundary while the main shifts forward to keep `sep`.
+            for (lo_i, hi_i, sep, step) in flam_pairs {
+                let main_at = at_all[hi_i];
+                let grace_at = main_at - sep;
+                let floor_s = if after_gap.contains(&step) {
+                    lock_all[hi_i]
+                } else {
+                    0.0
+                };
+                if grace_at < floor_s {
+                    at_all[lo_i] = floor_s;
+                    at_all[hi_i] = floor_s + sep;
+                } else {
+                    at_all[lo_i] = grace_at;
+                }
+            }
+            Some(at_all)
+        } else {
+            None
+        };
+        for (idx, h) in perf.played.iter().enumerate() {
+            if !kept[idx] {
+                continue;
+            }
+            let own = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.1);
+            let at = if let Some((end, _)) = live {
+                let at_s = live_placed.as_ref().unwrap()[idx];
                 let max_six = (end.to_f64() * 16.0 - 0.1).max(0.0);
                 let pos_six = (at_s / sixteenth).clamp(0.0, max_six);
                 let ticks = (pos_six * 256.0).round() as i64;
