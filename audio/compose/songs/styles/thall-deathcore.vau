@@ -69,8 +69,8 @@
     ; A hush early, and no rest after it.
     '(s ,@(core-opens) verse hush ,@(moves-whole (nth said 4) (nth said 3)) (rewrite verse (hotter 0.05)) verse ,@(breaks-down) ,@(moves-whole (nth said 2) (nth said 1)) verse ,@(last-slam by-two) ,@(comes-back))))
 ; It fades; or it goes on as hard as it was, and in its last bar everyone
-; strikes once and lets it ring.
-(op core-end-of-it (way) here (pick (core-close way) (core-dead way) (core-close way) (core-dead way) (core-close way)))
+; strikes once and lets it ring (and nobody slows down for that).
+(op core-end-of-it (way dead) here (if dead (core-dead way) (core-close way)))
 (op core-dead (way) here
   '(section 4 close ,(about 0.78) (over way) (drums (par (loop (stomped riff)) (loop blast))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme)))
      ,@(thall-last 4 way) (at 4 (rewrite blast (back-to (grid (crash "X---------------")))))))
@@ -79,10 +79,11 @@
      ,@(thall-last 8 way)))
 (op whole-song () here
   (let motif-is (core-tune))
-  (let turn (between 1 6))
-  (let way (eval '(in-four (harmonised ,motif-is ,turn 0)) here))
+  (let turn (turn-for motif-is (between 1 6) '(ways) 12))
+  (let way (way-under motif-is turn))
   (let said (thall-moves motif-is way turn (new-end) (journey)))
   (let by-two (pick 0 1))
+  (let dead (pick 0 1 0 1 0))
   (let goes (core-ways said by-two))
   '(page
     ; deathcore: runs, and the slams they are cut to
@@ -102,7 +103,7 @@
     (phrase blast (grid (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-" "----X-------X---")) (,(pick 'china 'ride 'hats) "x-x-x-x-x-x-x-x-")))
     (phrase stomp (grid (snare ,(pick "--------X-------" "--------X-------|--------X---x---")) (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------"))))
     (phrase verse (section 8 full ,(about 0.85) (over way) (drums (par (loop (stomped riff)) (loop blast))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
-    (phrase slam (section 8 full ,(about 0.89) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5 6)))) ,@(maybe (breath 1))))
+    (phrase slam (section 8 full ,(about 0.89) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5 6)))) ,@(maybe (held (loop (low way)))) ,@(maybe (breath 1))))
     ,@(if (said-in goes 'hush) '(p (phrase hush (section ,(pick 4 8 8) still ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (keys (loop (arp 1/2 way)))) ,@(thall-edge held)))) '(p))
     (song ,(a-name)
       (style ,style)
@@ -110,7 +111,7 @@
       ,(a-key)
       (seed ,(between 1 9999))
       ,@(a-room)
-      (slows ,(pick 0 0 1))
+      (slows ,(if dead 0 (pick 0 0 1)))
       ,(a-world)
       (players
         (drums tight-kit (level ,(between 8 10)) ,(some-skins) (feet 2) (room ,(between -22 -14)))
@@ -122,4 +123,4 @@
         (held ,(hire 'dark-choir 'darkpad 'dark-pads 'pipe-pad) (level ,(between -12 -8)) (room -6))
         (keys ,(hire 'clean 'grand 'clean-keys) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
-      ,(core-end-of-it way))))
+      ,(core-end-of-it way dead))))

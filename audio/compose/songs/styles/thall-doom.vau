@@ -68,9 +68,9 @@
      ,@(thall-last 4 way)))
 (op whole-song () here
   (let motif-is (doom-tune))
-  (let turn (between 1 6))
   (let over-it (pick 0 1 1))
-  (let way (eval '(in-four (harmonised ,motif-is ,turn 0)) here))
+  (let turn (turn-for motif-is (between 1 6) '(ways) 12))
+  (let way (way-under motif-is turn))
   (let said (thall-moves motif-is way turn (new-end) (journey)))
   (let goes (doom-ways said over-it))
   '(page
