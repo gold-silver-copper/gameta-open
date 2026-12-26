@@ -126,8 +126,10 @@
   (let floor-line '(sub (loop (pulse ,(pick "X--X------X-----" "X-----X---------" "X---------X--X--" "X-----X-----X---" "X-X-------X-----") (roots (low (low (low way))))))))
   (let joining '(several (rewrite guests turned-round) (rewrite rush (welcoming guests) (hotter-with-time 0.81 0.95))))
   (let how-often (pick 4 4 2))
-  ; (It cuts at once: before it is read again the blades have turned.)
+  ; (Either is heard at once: before the blades are read again they have turned.
+  ; A blade more, and it cuts; or one cut that is none of theirs.)
   (let new-blade '(several (rewrite blades (and-another ,(more-cuts)) turned-round) (rewrite cuts (recut blades))))
+  (let odd-cut '(rewrite cuts (recut (then ,(pick '(stopped 4) '(flipped 4) '(rolled 2) '(hiccuped 2))))))
   (let follow '(rewrite way (harmonised theme ,turn)))
   (let step-on '(several (rewrite theme ,(a-side-step)) ,follow))
   (let stride-on '(several (rewrite theme ,(a-stride)) ,follow))
@@ -172,7 +174,7 @@
         '(l (section 8 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (,singer (loop (free theme)))))
         '(l (section 8 open ,(about 0.45) (over way) (break (far (loop cuts))) (held (loop (low way))))))
       ,(pick
-        '(until ,(between 84 98) seconds rush ,@step-on ,@joining rush air ,@new-blade ,@stride-on)
+        '(until ,(between 84 98) seconds rush ,@step-on ,@joining rush air ,odd-cut ,@stride-on)
         '(until ,(between 84 98) seconds rush ,@new-blade ,@joining rush ,@step-on air ,@stride-on))
       ,@(pick '(l)
         '(l (section 4 rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) ,@(an-edge break)))

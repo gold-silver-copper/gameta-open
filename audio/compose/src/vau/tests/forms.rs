@@ -17,10 +17,7 @@ const IN_TEN: usize = 4;
 /// has to be taken out. (Living's were counted again when its eighth kind drew
 /// every number anew: the same kinds, in other songs.)
 const NARROW: &[(&str, &str, usize, usize)] = &[
-    ("living", "iron", 7, 3),
-    ("living", "night", 11, 4),
     ("living", "razor", 5, 3),
-    ("living", "tide", 13, 4),
     ("living", "weight", 5, 2),
 ];
 
