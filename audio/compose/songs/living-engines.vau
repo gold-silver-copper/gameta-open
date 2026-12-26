@@ -1,4 +1,4 @@
-; Two kinds of living song on a page of forty lines, for `living.vau`, whose
+; Three kinds of living song on short pages, for `living.vau`, whose
 ; words they are written in. Their scenes are phrases, said by name in an
 ; `until` and rewritten between two sayings.
 ;   `hammer`: one string of strokes read by the guitars, the low end and the
@@ -182,7 +182,7 @@
       rush
       ,@(a-parting singer (break (loop cuts))))))
 ; ---- Stumble ----
-; (Not drawn yet.) A break falls over itself, and what it stumbled on, which is
+; A break falls over itself, and what it stumbled on, which is
 ; on no page, is written down: the guitars have it alone, then everybody, and
 ; it runs under the tune when that has come home.
 (op a-stumble () here
@@ -246,6 +246,9 @@
       (rewrite stumble (as-before 1))
       (rewrite alone ,@(pick '(l) '(l longer)) (left-by guitars) (joined-by (bass (loop (roots (low riff))))) (joined-by (upper (loop (free theme)))))
       alone
+      ,@(pick '(l) '(l)
+        '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop feet))) ,@(an-edge drums)))
+        '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (keys (loop (arp 1/2 way))) (breath 1))))
       (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home) (rewrite shadow (against way))
       (rewrite together the-finale longer (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
       together

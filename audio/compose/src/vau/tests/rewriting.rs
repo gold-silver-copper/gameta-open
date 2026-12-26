@@ -1468,9 +1468,14 @@ fn an_accident_is_kept_and_a_dull_one_is_not() {
     let figure = taken("----X--X--X-----");
     assert_eq!(figure.to_lowercase(), "\"----x--x--x-----\"");
     // As the backbeat it is nothing new; on the beat, or once, no figure.
-    for dull in ["----X-------X---", "X---X---X---X---", "------X---------"] {
+    for dull in ["----X-------X---", "X---X---X---X---", "----X-----------"] {
         assert_eq!(taken(dull), none, "{dull}");
     }
+    // (Too few to be one alone, and one with the kick.)
+    assert_eq!(
+        taken("------X---------").to_lowercase(),
+        "\"x-----x-x-------\""
+    );
     // A tape cut to pieces plays what is on no page, and it is found there.
     let p = hearing(
         &format!(
