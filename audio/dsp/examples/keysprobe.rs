@@ -1,5 +1,5 @@
 //! Scratch (never merged): single notes of an instrument, dry, as wavs.
-use dsp::{Biquad, Idiophone, KsString, Part as _, Stroke, Struck};
+use dsp::{TinePress, TineSetup, Tines};
 use std::io::Write;
 
 const RATE: u32 = 48_000;
@@ -27,39 +27,32 @@ fn wav(name: &str, x: &[f32]) {
 
 fn main() {
     let rate = RATE as f32;
-    let secs = 5 * RATE as usize;
-    let hold = 4 * u64::from(RATE);
-    for (name, body) in [("epiano", Idiophone::TINE), ("worn", Idiophone::WORN_KEYS)] {
-        for p in [29, 35, 41, 47, 53, 59, 65, 71, 77, 83, 89, 95] {
-            for v in [20, 40, 60, 80, 100] {
-                let mut s = Struck::new(rate, body, 1);
-                s.play(
-                    Stroke::Note,
-                    dsp::hz(p as f32),
-                    v as f32 / 100.0,
-                    hold,
-                    None,
-                );
-                let x: Vec<f32> = (0..secs).map(|_| s.run()).collect();
-                wav(&format!("{name}_{p:03}_{v:03}.wav"), &x);
-            }
-        }
-    }
-    for p in [41, 53, 65, 77, 89] {
-        for v in [20, 60, 100] {
-            let mut k = KsString::new(rate, 50.0, 220.0, 1.5, 0.75, 1);
-            let mut b = Biquad::highpass(rate, 120.0, 0.7);
-            k.tune(dsp::hz(p as f32), 3.0);
-            k.pick(0.5 + 0.4 * v as f32 / 100.0, 0.25, 0.5);
-            let x: Vec<f32> = (0..secs)
+    let new = TineSetup {
+        depth: 0.0,
+        ..TineSetup::STAGE
+    };
+    let mut left = std::time::Duration::ZERO;
+    for p in [
+        29, 35, 40, 45, 50, 55, 59, 62, 65, 71, 76, 81, 86, 91, 96, 103,
+    ] {
+        for v in [25, 47, 66, 81, 100] {
+            let mut t = Tines::new(rate, new, 1);
+            t.play(TinePress::Note, p as f32, v as f32 / 100.0, Some(1));
+            let at = std::time::Instant::now();
+            let x: Vec<f32> = (0..6 * RATE)
                 .map(|i| {
-                    if i as u64 == hold {
-                        k.tune(dsp::hz(p as f32), 0.08);
+                    if i == 5 * RATE {
+                        t.let_go(1);
                     }
-                    0.3 * b.run(k.run(0.0))
+                    t.run().0
                 })
                 .collect();
-            wav(&format!("clean_{p:03}_{v:03}.wav"), &x);
+            left += at.elapsed();
+            wav(&format!("tines_{p:03}_{v:03}.wav"), &x);
         }
     }
+    println!(
+        "one key: {:.2} % of real time",
+        100.0 * left.as_secs_f64() / (80.0 * 6.0)
+    );
 }
