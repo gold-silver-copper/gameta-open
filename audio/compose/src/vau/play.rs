@@ -2309,23 +2309,30 @@ fn played(
                 accent,
                 bend,
                 ..
-            } => notes.push(Placed {
-                at: e.at,
-                len: e.len,
-                v: Note {
-                    pitch: *pitch,
-                    vel: Vel::new(f64::from(*vel))?,
-                    intent: Intent {
-                        joined: *joined,
-                        accent: *accent,
-                        short: *short,
-                        tremolo: false,
-                        glide: (*bend != 0.0)
-                            .then(|| Glide::new(0.0, *bend, Q::ratio::<1, 2>(), Q::BAR))
-                            .transpose()?,
+            } => {
+                let (at, len) = if player_swings(song, p) {
+                    swung_span(e.at, e.len, song.swing)?
+                } else {
+                    (e.at, e.len)
+                };
+                notes.push(Placed {
+                    at,
+                    len,
+                    v: Note {
+                        pitch: *pitch,
+                        vel: Vel::new(f64::from(*vel))?,
+                        intent: Intent {
+                            joined: *joined,
+                            accent: *accent,
+                            short: *short,
+                            tremolo: false,
+                            glide: (*bend != 0.0)
+                                .then(|| Glide::new(0.0, *bend, Q::ratio::<1, 2>(), Q::BAR))
+                                .transpose()?,
+                        },
                     },
-                },
-            }),
+                });
+            }
             What::Hit {
                 drum, vel, tune, ..
             } => hits.push(Placed {
@@ -3298,6 +3305,54 @@ fn goes_on(asked: &[i64], step: i64) -> bool {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwingScope {
+    Off,
+    Bass,
+    Band,
+}
+
+thread_local! {
+    static SWING_SCOPE: std::cell::Cell<SwingScope> = const { std::cell::Cell::new(SwingScope::Off) };
+}
+
+pub fn set_swing_scope(scope: SwingScope) {
+    SWING_SCOPE.with(|c| c.set(scope));
+}
+
+fn swing_scope() -> SwingScope {
+    SWING_SCOPE.with(|c| c.get())
+}
+
+fn has_swung_machine(song: &Song) -> bool {
+    song.swing > 50.0
+        && song.players.iter().any(|p| {
+            p.tape.is_none() && matches!(p.instrument, Instrument::Kit(_)) && !p.sits_at_a_kit()
+        })
+}
+
+fn player_swings(song: &Song, p: &Player) -> bool {
+    if !has_swung_machine(song) {
+        return false;
+    }
+    match swing_scope() {
+        SwingScope::Off => false,
+        SwingScope::Bass => p.chair == Kind::Bass,
+        SwingScope::Band => !matches!(p.chair, Kind::Pad),
+    }
+}
+
+fn swung_span(at: Q, len: Q, swing: f64) -> Result<(Q, Q), Refused> {
+    let s_at = swung(at, swing)?;
+    let s_end = swung(at.plus(len)?, swing)?;
+    let s_len = if s_end > s_at {
+        s_end.minus(s_at)?
+    } else {
+        len
+    };
+    Ok((s_at, s_len))
+}
+
 /// Where a machine that swings strikes what is written `at` (bars): the
 /// first sixteenth of every two is so much longer than the second (50: none),
 /// and what is struck inside one keeps its place in it.
@@ -3419,9 +3474,14 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
                 && step.den() == 1
             {
                 let sf = step.num();
+                let target = if has_swung_machine(song) && swing_scope() != SwingScope::Off {
+                    swung(e.at, song.swing).unwrap_or(e.at)
+                } else {
+                    e.at
+                };
                 bass.entry(sf)
-                    .and_modify(|t| *t = (*t).min(e.at))
-                    .or_insert(e.at);
+                    .and_modify(|t| *t = (*t).min(target))
+                    .or_insert(target);
             }
             let step = (e.at.to_f64() * 16.0).round() as i64;
             let entry = band_at.entry(step).or_default();
@@ -3750,7 +3810,7 @@ fn drummed(
                 let sf = step.floor();
                 let frac = step.minus(Q::bars(sf))?.to_f64();
                 let swung_odd = clock.swing > 50.0 && sf.rem_euclid(2) == 1;
-                if swung_odd {
+                if swung_odd && swing_scope() == SwingScope::Off {
                     if *drum == Drum::Kick
                         && frac < 0.5
                         && locks.all.contains(&sf)
