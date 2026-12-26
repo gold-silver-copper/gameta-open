@@ -25,7 +25,7 @@
 (op abroad ('its-key 'its-mode m) here '(with (key ,its-key) (mode ,its-mode) ,(source m here)))
 ; The answer: the same, in the key of the fifth of where it is.
 (op at-the-fifth (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (let up '(key ,(fg-key-name (+ 7 (fg-key-now m here)))))
   (if (is (called m) 'with) '(with ,up ,@(tail m)) '(with ,up ,m)))
 (op fg-key-name (k) here (nth '(names c c# d eb e f f# g ab a bb b) (+ 1 (mod k 12))))
@@ -33,19 +33,19 @@
 (op fg-key-number (its-key k) here (if (is its-key (fg-key-name (- k 1))) (- k 1) (fg-key-number its-key (+ k 1))))
 ; ---- Upside down: 1 for 5, 2 for 4, and each chord for the one that has those ----
 (op in-mirror (m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (let line-of (fg-plain m))
   (fg-kept m (item-by-item
     (if (fg-stands line-of) (vau (c k all) there '(,(fg-deg (- 2 (eval (called c) here))) ,@c))
       (vau (n k all) there (if (is (called n) '-) n '(,(- 6 (eval (called n) here)) ,@n)))) line-of)))
 ; ---- Twice as slow, twice as fast ----
-(op broadened (m) here (fg-paced 2 (source m here)))
-(op quickened (m) here (fg-paced 1/2 (source m here)))
+(op broadened (m) here (fg-paced 2 (written-out m here)))
+(op quickened (m) here (fg-paced 1/2 (written-out m here)))
 (op fg-paced (by m) here
   (fg-kept m (item-by-item (vau (n k all) there '(,(called n) ,(* by (eval (nth n 1) here)))) (fg-plain m))))
 ; ---- One bar of it, and that on one step after another (`-`: a bar of rest) ----
 (op only-bar (which m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (let line-of (fg-plain m))
   (let size (if (fg-stands line-of) 1 4))
   (fg-kept m '(,(called line-of) ,@(fg-between line-of (* size (- which 1)) (* size which) 1 (count line-of) 0))))
@@ -66,7 +66,7 @@
   (let ends (if (< high-edge to) high-edge to))
   (if (< starts ends) '(one (,(called n) ,(- ends starts) ,@(if (< (count n) 2) '(none) (tail n)))) '(none)))
 (op in-sequence ('shifts m) here
-  (let m (source m here))
+  (let m (written-out m here))
   (let line-of (fg-plain m))
   (fg-kept m '(,(called line-of) ,@(fg-on-steps line-of shifts 1))))
 (op fg-on-steps (line-of shifts k) here
