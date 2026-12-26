@@ -1209,6 +1209,15 @@ fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
         format!("{} versions of the tune", theme.len()),
     );
     say(last == motif, "the tune never comes home".into());
+    // Its chords are written anew as it goes, and are home at the end.
+    let way = of("way");
+    let home = way
+        .last()
+        .is_some_and(|v| laid(&v.text).ends_with(" (1 1))"));
+    say(
+        way.len() >= 2 && home,
+        format!("{} ways, home {home}", way.len()),
+    );
     let bpm = p.score.chart.bpm.get();
     let secs = |bars: f64| bars * 240.0 / bpm;
     // It ends on its first degree, whoever sings, over its first chord.
@@ -1254,6 +1263,13 @@ fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
         let alone = p.beats.iter().filter(here).all(drums);
         say(!alone, format!("bar {}: the drum alone", s.from));
     }
+    // (One drummer and one more: a side drum taken up is not taken up again.)
+    let mut struck: BTreeMap<i64, usize> = BTreeMap::new();
+    for b in p.beats.iter().filter(|b| &*b.who == "drums") {
+        *struck.entry((b.at * 16.0).round() as i64).or_default() += 1;
+    }
+    let most = struck.values().max().copied().unwrap_or(0);
+    say(most <= 2, format!("{most} strokes on the drums at once"));
     // From its second minute most of what is sung stands in rewritten text.
     let late: Vec<&crate::vau::Beat> = (p.beats.iter())
         .filter(|b| secs(b.at) >= 60.0 && matches!(b.what, Sound::Note(_)))
