@@ -78,6 +78,7 @@ use crate::filter::Biquad;
 use crate::noise::White;
 use crate::osc::sin_turns;
 use crate::part::Part as _;
+use crate::rest::{fallen, kept};
 use crate::ring::Ring;
 use crate::shape::soft;
 use crate::tube::{self, C, lag, pole};
@@ -356,7 +357,7 @@ pub enum Press {
 }
 
 /// A pipe, as it is voiced for the note it has been given.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Voiced {
     stopped: bool,
     hz: f32,
@@ -396,7 +397,7 @@ struct Voiced {
 }
 
 /// One pipe of the pool.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Pipe {
     tube: Ring<f32>,
     jet: Ring<f32>,
@@ -521,8 +522,8 @@ impl Pipe {
         // it and what the walls took; and the stub's.
         let reach = (v.round - self.lean * v.round) / push;
         let came = self.tube.read(reach - 1.0);
-        self.far += v.top * (came - self.far);
-        self.wall += v.walls * (-self.far - self.wall);
+        self.far = kept(self.far + v.top * (came - self.far));
+        self.wall = kept(self.wall + v.walls * (-self.far - self.wall));
         let back = v.kept * self.wall;
         let stub = -0.985 * self.jet.back(v.stub.max(1) - 1);
         let still = back + stub;
@@ -550,8 +551,10 @@ impl Pipe {
             (self.off, self.moves, self.wall, self.far) = (1.0, 0.0, 0.0, 0.0);
         }
         let (down, short) = (p - back, p - stub);
-        self.tube.push(if down.is_finite() { down } else { 0.0 });
-        self.jet.push(if short.is_finite() { short } else { 0.0 });
+        self.tube
+            .push(if down.is_finite() { kept(down) } else { 0.0 });
+        self.jet
+            .push(if short.is_finite() { kept(short) } else { 0.0 });
         // The ear moves the tuning wire: the tongue's own note.
         self.follow = p.abs().max(self.follow * 0.9995);
         let heard = v.level * (came - self.far);
@@ -592,18 +595,18 @@ impl Pipe {
         let turned = if v.stopped {
             came
         } else {
-            self.far += v.top * (came - self.far);
+            self.far = kept(self.far + v.top * (came - self.far));
             -self.far
         };
-        self.wall += v.walls * (turned - self.wall);
+        self.wall = kept(self.wall + v.walls * (turned - self.wall));
         let back = v.kept * self.wall;
         // The mouth is an open end: long waves turn back upside down,
         // the rest goes out.
-        self.lip += v.lips * (back - self.lip);
+        self.lip = kept(self.lip + v.lips * (back - self.lip));
         // The jet: pushed by how far the air has swung, the push riding
         // it to the lip, where it goes into the pipe or past it.
-        self.swing += v.sums * (back - self.swing);
-        self.swung += v.sums * (self.swing - self.swung);
+        self.swing = kept(self.swing + v.sums * (back - self.swing));
+        self.swung = kept(self.swung + v.sums * (self.swing - self.swung));
         // (Written before it is read: what crossed `whole` samples ago is
         // `whole` back from this one.)
         self.jet.push(self.swung);
@@ -614,7 +617,7 @@ impl Pipe {
         // (As the wind arrives the jet is still forming, and rough: for
         // that moment it is many times as noisy. That is the first push
         // the tube gets: the pipe's chiff.)
-        self.forming *= v.forms;
+        self.forming = fallen(self.forming, v.forms);
         let rough = v.noise * (1.0 + FORMS * self.forming.max(1.0 - self.valve) * open);
         let aside = near + (next - near) * part + rough * breath * self.noise.sample();
         // (The share of the jet that goes into the pipe with nothing
@@ -622,10 +625,10 @@ impl Pipe {
         // moves nothing: but it takes some periods to be steady. Until
         // then the wind's arrival is a step of air into the pipe, which
         // is what a pipe first speaks from.)
-        self.steady += v.settles * (breath * v.rests - self.steady);
+        self.steady = kept(self.steady + v.settles * (breath * v.rests - self.steady));
         let drive = breath * soft(v.near * aside + v.aimed) - self.steady;
         // (A jet broad at the lip goes over it smoothly.)
-        self.edge += v.cut * (drive - self.edge);
+        self.edge = kept(self.edge + v.cut * (drive - self.edge));
         let drive = self.edge;
         let sent = drive - self.lip;
         let sound = [
@@ -641,7 +644,8 @@ impl Pipe {
             (self.wall, self.far, self.lip) = (0.0, 0.0, 0.0);
             (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
         }
-        self.tube.push(if sent.is_finite() { sent } else { 0.0 });
+        self.tube
+            .push(if sent.is_finite() { kept(sent) } else { 0.0 });
         // The ear: a period each time what it hears rises through
         // nothing; the pipe is trimmed by a share of how far that is
         // from the note's.
@@ -677,11 +681,13 @@ impl Pipe {
     /// pipe, 0 while it is up; the valve follows.
     fn key_down(&mut self) -> f32 {
         let open = if self.hold > 0 { 1.0 } else { 0.0 };
-        self.valve += (open - self.valve) * self.voiced.speaks;
+        self.valve = kept(self.valve + (open - self.valve) * self.voiced.speaks);
         self.hold = self.hold.saturating_sub(1);
         open
     }
 
+    /// (What it listens by falls more slowly than a small pipe's sound: that
+    /// has long come to rest, by [`kept`], when it stops.)
     fn sounds(&self) -> bool {
         self.hold > 0 || self.follow > 1e-4 || self.valve > 1e-3
     }
@@ -689,7 +695,7 @@ impl Pipe {
 
 /// A pipe organ with some stops drawn: pipes for ten notes at once, on
 /// one wind. Mono; nothing allocates after [`Organ::new`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Organ {
     registration: Registration,
     rate: f32,
@@ -1288,7 +1294,7 @@ impl Organ {
             0.0
         };
         self.rocking = self.rocking.saturating_sub(1);
-        self.rocked += (rocks - self.rocked) / (EASES * rate);
+        self.rocked = kept(self.rocked + (rocks - self.rocked) / (EASES * rate));
         if self.rocked > 1e-4 {
             self.rocks = (self.rocks + TREMULANT.1 / rate).fract();
             wind *= 1.0 + TREMULANT.0 * self.rocked * sin_turns(self.rocks);
@@ -1300,7 +1306,7 @@ impl Organ {
         for p in self.pipes.iter_mut().filter(|p| p.sounds()) {
             let stop = self.drawn_out.get(p.stop).copied().unwrap_or(1.0);
             let mut y = p.run(rate, wind, flat, push * p.push) * stop;
-            p.tilt_lp += tilt_a * (y - p.tilt_lp);
+            p.tilt_lp = kept(p.tilt_lp + tilt_a * (y - p.tilt_lp));
             if p.timbre != 0.0 {
                 y = p.tilt_lp + (1.0 + p.timbre) * (y - p.tilt_lp);
             }
@@ -1319,7 +1325,7 @@ impl Organ {
         }
         if self.shut > 0.0 {
             let corner = 250.0 + 1500.0 * (1.0 - self.shut) + 18_000.0 * (1.0 - self.shut).powi(4);
-            self.boxed += pole(rate, corner) * (out - self.boxed);
+            self.boxed = kept(self.boxed + pole(rate, corner) * (out - self.boxed));
             return (1.0 - 0.75 * self.shut) * self.boxed;
         }
         self.boxed = out;

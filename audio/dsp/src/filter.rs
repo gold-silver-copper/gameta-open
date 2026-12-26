@@ -6,15 +6,14 @@
 //! slide.
 //!
 //! Every filter lets its state go to exact zero once it is under
-//! [`TINY`] (some -480 dB), inside `run`: a filter fed silence ends quiet.
+//! [`TINY`] (-300 dB), inside `run`: a filter fed silence ends quiet.
 
 use crate::part::{Part, Table};
 use crate::unit;
 use std::f32::consts::{PI, TAU};
 
-/// State under this is let go to exact zero (far under anything heard, far
-/// over a denormal).
-pub(crate) const TINY: f32 = 1e-24;
+/// State under this is let go to exact zero ([`crate::rest`]).
+pub(crate) const TINY: f32 = crate::rest::FLOOR as f32;
 
 /// Which response a [`Biquad`] has (fixed when it is made).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

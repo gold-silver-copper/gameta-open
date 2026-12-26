@@ -26,6 +26,7 @@
 
 use super::friction::friction;
 use crate::noise::White;
+use crate::rest::{fallen, kept};
 use std::f32::consts::TAU;
 
 /// The allpasses that make the string stiff.
@@ -60,7 +61,7 @@ const GRIT: f32 = 0.02;
 pub const HAIRS: usize = 3;
 
 /// A line of waves: the last values pushed, each a sample further on.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Line {
     buf: Vec<f32>,
     mask: usize,
@@ -80,7 +81,7 @@ impl Line {
     fn push(&mut self, x: f32) {
         self.at = (self.at + 1) & self.mask;
         if let Some(s) = self.buf.get_mut(self.at) {
-            *s = if x.is_finite() { x } else { 0.0 };
+            *s = if x.is_finite() { kept(x) } else { 0.0 };
         }
     }
 
@@ -103,7 +104,7 @@ impl Line {
 
 /// A place on a line between two of its samples: the nearer one, and the
 /// share of the further.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Tap {
     ago: usize,
     w: f32,
@@ -136,7 +137,7 @@ impl Tap {
 /// A point on the string: its place on each line, and how much of a push
 /// there the point itself feels at once (the rest reaches it a sample
 /// later): what keeps a point from making energy.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Point {
     plus: Tap,
     minus: Tap,
@@ -190,7 +191,7 @@ pub struct Strung {
     pub twist: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Str {
     plus: Line,
     minus: Line,
@@ -398,15 +399,15 @@ impl Str {
             }
         }
         // What a string loses going its length and back, then its stiffness.
-        self.lp += self.a * (back - self.lp);
-        self.lp2.0 += self.a2 * (self.lp - self.lp2.0);
-        self.lp2.1 += self.a2 * (self.lp2.0 - self.lp2.1);
+        self.lp = kept(self.lp + self.a * (back - self.lp));
+        self.lp2.0 = kept(self.lp2.0 + self.a2 * (self.lp - self.lp2.0));
+        self.lp2.1 = kept(self.lp2.1 + self.a2 * (self.lp2.0 - self.lp2.1));
         let mut x = self.gain * self.lp2.1;
         if self.ap != 0.0 {
             let c = self.ap;
             for (x1, y1) in &mut self.turned {
                 let y = c * x + *x1 - c * *y1;
-                (*x1, *y1) = (x, y);
+                (*x1, *y1) = (x, kept(y));
                 x = y;
             }
         }
@@ -417,7 +418,7 @@ impl Str {
             self.turned = [(0.0, 0.0); STIFF];
         }
         self.arrived = x;
-        self.follow = x.abs().max(self.follow * 0.9998);
+        self.follow = x.abs().max(fallen(self.follow, 0.9998));
         x
     }
 

@@ -20,6 +20,7 @@
 
 use super::size::{Size, Wood};
 use crate::noise::White;
+use crate::rest::{fallen, kept};
 use std::f64::consts::TAU;
 
 /// The strings on the bridge.
@@ -35,7 +36,7 @@ const ARM: [f64; STRINGS] = [-1.5, -0.5, 0.5, 1.5];
 /// coupling is rank-2 (`1 + rock * ARM[s]`), both string-force projection
 /// and held-state readback reduce to two scalars (`sum` and `tilt`) in
 /// one fused pass.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 #[repr(C, align(32))]
 struct Mode4 {
     b: [f64; 4],
@@ -63,8 +64,11 @@ impl Mode4 {
     };
 }
 
+/// Samples between two looks through the modes ([`Body::run`]).
+const LOOKS: u32 = 256;
+
 /// The body: its modes, driven at the bridge by four strings.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Body {
     groups: Vec<Mode4>,
     count: usize,
@@ -84,6 +88,8 @@ pub struct Body {
     hill_c: [f64; 5],
     scale: f64,
     follow: f64,
+    /// Samples until its modes are looked through for what has died away.
+    looks: u32,
 }
 
 impl Body {
@@ -128,6 +134,7 @@ impl Body {
             hill_c: lowpass(bridge / rate, wood.hill),
             scale: 1.0,
             follow: 0.0,
+            looks: LOOKS,
         };
         let mut g = [[0.0; STRINGS]; STRINGS];
         for (k, (hz, q, ready, breath)) in raw.into_iter().enumerate() {
@@ -286,17 +293,27 @@ impl Body {
         self.h_sum = (hs0 + hs1) + (hs2 + hs3);
         self.h_tilt = (ht0 + ht1) + (ht2 + ht3);
         let peak = s0.abs().max(s1.abs()).max(self.h_sum.abs()).max(self.h_tilt.abs());
-        self.follow = peak.max(self.follow * 0.9998);
+        self.follow = peak.max(fallen(self.follow, 0.9998));
+        // (The quickest modes die away in milliseconds, long before the body
+        // is still: looked through now and then, which is as good as always
+        // and costs next to nothing.)
+        self.looks -= 1;
+        if self.looks == 0 {
+            self.looks = LOOKS;
+            for g in &mut self.groups {
+                (g.s1, g.s2) = (g.s1.map(kept), g.s2.map(kept));
+            }
+        }
         let sums = [s0, s1];
         let mut heard = [0.0f32; EARS];
         let filters = (self.last.iter_mut().zip(&mut self.air_state)).zip(&mut self.hill);
         for ((h, sum), ((last, air), hill)) in heard.iter_mut().zip(&sums).zip(filters) {
-            *air = self.air_a * (*air + sum - *last);
+            *air = kept(self.air_a * (*air + sum - *last));
             *last = *sum;
             let [b0, b1, b2, a1, a2] = self.hill_c;
             let y = b0 * *air + hill[0];
-            hill[0] = b1 * *air - a1 * y + hill[1];
-            hill[1] = b2 * *air - a2 * y;
+            hill[0] = kept(b1 * *air - a1 * y + hill[1]);
+            hill[1] = kept(b2 * *air - a2 * y);
             *h = (self.scale * y) as f32;
         }
         if !s0.is_finite() || !s1.is_finite() {
@@ -413,5 +430,6 @@ impl crate::Restore for Body {
         self.air_state = made.air_state;
         self.hill = made.hill;
         self.follow = made.follow;
+        self.looks = made.looks;
     }
 }
