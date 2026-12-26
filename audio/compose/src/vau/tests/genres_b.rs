@@ -535,7 +535,10 @@ fn dubstep_jobs_in(s: &Song, spans: &[(Q, Q)]) -> Vec<DubstepJob> {
 /// AND payoff arc order (drop 1 missing `lead`, drop 2 bringing `lead`, and
 /// last drop having strictly more players than drop 1 or uniting `lead` with the fuller band).
 fn has_three_different_jobs_and_arc(s: &Song) -> (bool, bool) {
-    let jobs = hard_section_jobs(s);
+    three_different_jobs_and_arc(&hard_section_jobs(s))
+}
+
+fn three_different_jobs_and_arc(jobs: &[DubstepJob]) -> (bool, bool) {
     let distinct = {
         let unique: BTreeSet<_> = jobs.iter().cloned().collect();
         unique.len() >= 3
@@ -1057,6 +1060,51 @@ fn genres_b_dubstep_marks_and_laws() {
     run_genre_suite("dubstep", DUBSTEP_STYLES, "voice", &["sub", "wub", "growl"]);
 }
 
+/// The most full scenes on end.
+fn dubstep_full_on_end(roles: &[&str]) -> usize {
+    let runs = roles.split(|r| *r != "full");
+    runs.map(<[&str]>::len).max().unwrap_or(0)
+}
+
+/// Two drops on end are a surge; three are a wall, and the last of them is
+/// heard as more of the same. And a close is named by the chord it stands on.
+#[test]
+fn dubstep_breathes_before_a_third_drop_and_ends_at_home() {
+    assert_eq!(
+        dubstep_full_on_end(&["rise", "full", "full", "still", "full"]),
+        2
+    );
+    assert_eq!(
+        dubstep_full_on_end(&["open", "full", "full", "full", "close"]),
+        3
+    );
+    let mut faults = Vec::new();
+    for (style, _) in DUBSTEP_STYLES {
+        for n in 93_040..93_080 {
+            let text = crate::vau::page_as("dubstep", style, n).unwrap();
+            let all = super::scenes(&text);
+            let roles: Vec<&str> = all.iter().map(|s| s.role.as_str()).collect();
+            let most = dubstep_full_on_end(&roles);
+            if most > 2 {
+                faults.push(format!("{style} {n}: {most} full scenes on end"));
+            }
+            let s = song("page", &text, books::shelf).unwrap();
+            let named = (s.music.events.iter()).filter_map(|e| match &e.what {
+                What::Stands(c) => Some((e.at, c.root)),
+                _ => None,
+            });
+            let last = named.max_by_key(|x| x.0).unwrap().1;
+            if (last - s.key).rem_euclid(12) != 0 {
+                faults.push(format!(
+                    "{style} {n}: its close is named {last}, in {}",
+                    s.key
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Whether a style writes its songs itself, and what its tune is called.
 fn trap_tune(style: &str) -> (bool, &'static str) {
     let text = TRAP_STYLES.iter().find(|s| s.0 == style).unwrap().1;
@@ -1070,12 +1118,37 @@ fn trap_song(style: &str, n: u64) -> (String, Song) {
     (pg, s)
 }
 
+/// How many of 200 songs of a style may hire a singer: one in six.
+const TRAP_SUNG: usize = 33;
+
+/// How many of these pages hire one, and what is wrong with that.
+fn trap_sung(style: &str, pages: &[String]) -> (usize, Option<String>) {
+    let sung = pages.iter().filter(|p| uses_sung_voice(p)).count();
+    let wrong = (sung > TRAP_SUNG).then(|| {
+        format!(
+            "{style}: {sung} of {} songs hire a singer, over {TRAP_SUNG}",
+            pages.len()
+        )
+    });
+    (sung, wrong)
+}
+
+/// The same page with a choir in the place of whoever holds its chords.
+fn trap_with_a_choir(page: &str) -> String {
+    // (In the band: a scene has a line of that name too.)
+    let (before, band) = page.split_once("(players").expect("no band");
+    let (others, held) = band.split_once("(held ").expect("nobody holds the chords");
+    let (_, after) = held.split_once(' ').unwrap();
+    format!("{before}(players{others}(held choir {after}")
+}
+
 /// The marks of the five styles, each asked of forty of its own songs: as they
 /// were asked of all two hundred, now of every style alone.
 fn trap_marks() -> String {
     let mut log = String::new();
     let mut wrong = Vec::new();
     let mut rows: Vec<(usize, Vec<f64>)> = Vec::new();
+    let (mut flat_jobs, mut shuffled_arcs) = (0, 0);
     for (idx, &(style, _)) in TRAP_STYLES.iter().enumerate() {
         let (own, tune) = trap_tune(style);
         let (mut sing, mut three, mut arc) = (0, 0, 0);
@@ -1123,6 +1196,37 @@ fn trap_marks() -> String {
         if shortest < 95.0 || longest > 215.0 {
             wrong.push(format!("{style}: {shortest:.0} to {longest:.0} s"));
         }
+        // (Singers, over 200 songs; and a style where every fifth song that has
+        // none is given one is caught.)
+        let pages: Vec<String> = (500..700u64)
+            .map(|n| books::write_as("trap", style, n).unwrap())
+            .collect();
+        let (sung, too_many) = trap_sung(style, &pages);
+        wrong.extend(too_many);
+        let planted: Vec<String> = (pages.iter().enumerate())
+            .map(|(k, p)| match k % 5 {
+                0 => trap_with_a_choir(p),
+                _ => p.clone(),
+            })
+            .collect();
+        let (more, caught) = trap_sung(style, &planted);
+        log += &format!("  {style:<10} sung={sung}/200, with a choir in every fifth {more}/200\n");
+        if caught.is_none() {
+            wrong.push(format!(
+                "{style}: {more} singers in 200 songs are not caught"
+            ));
+        }
+        // (The drops of ten songs in another order: how many still pay off.)
+        let shuffled = (500..510u64).filter(|n| {
+            let (_, s) = trap_song(style, *n);
+            let mut jobs: Vec<(u64, DubstepJob)> = (hard_section_jobs(&s).into_iter().enumerate())
+                .map(|(k, j)| (seed::mix(seed::mix(*n, 0x70B5), k as u64), j))
+                .collect();
+            jobs.sort_by_key(|j| j.0);
+            let jobs: Vec<DubstepJob> = jobs.into_iter().map(|j| j.1).collect();
+            three_different_jobs_and_arc(&jobs).1
+        });
+        shuffled_arcs += shuffled.count();
         // (Its drops never rewritten, all of them have one job, and are caught.)
         if own {
             let caught = (500..510u64).filter(|n| {
@@ -1131,6 +1235,7 @@ fn trap_marks() -> String {
                 let still: Vec<Node> = trees.iter().map(trap_unrewritten).collect();
                 let s = song("page", &page(&still), books::shelf).unwrap();
                 let (d, a) = has_three_different_jobs_and_arc(&s);
+                flat_jobs += usize::from(d);
                 !d && !a
             });
             let caught = caught.count();
@@ -1152,6 +1257,9 @@ fn trap_marks() -> String {
         })
         .collect();
     let (control, _) = told_apart(&dealt);
+    log += &format!(
+        "trap: three jobs in {flat_jobs}/50 with their drops left as they are, a payoff in {shuffled_arcs}/50 with them shuffled\n"
+    );
     log += &format!("trap told apart {acc:.3} {each:.2?}, dealt {control:.3}\n");
     if acc < 0.70 || each.iter().any(|r| *r < 0.50) || control > 0.35 {
         wrong.push("told apart".into());

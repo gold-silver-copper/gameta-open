@@ -15,6 +15,7 @@ mod heard;
 mod machine;
 mod neurofunk;
 mod rewriting;
+mod ringing;
 mod sound;
 mod splicing;
 mod sung;
