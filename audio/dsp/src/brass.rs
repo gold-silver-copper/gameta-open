@@ -205,6 +205,9 @@ pub struct Patch {
     /// at them the less of its beam ([`BEAM`]) they stand in, and the more of
     /// its top goes elsewhere.
     pub turned: f32,
+    /// How much softer it is an octave over the middle of its range (dB): a
+    /// player who does not let the top stand out.
+    pub eases: f32,
     /// What a listener gets of the wave the bell lets out.
     pub gain: f32,
 }
@@ -232,6 +235,7 @@ impl Patch {
         hand_in: false,
         hand: 0.0,
         turned: 0.0,
+        eases: 0.0,
         gain: 5.6e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
@@ -260,6 +264,7 @@ impl Patch {
         hand_in: false,
         hand: 0.0,
         turned: 0.5,
+        eases: 0.0,
         gain: 7.5e-4,
     };
     /// A horn in F (the French horn).
@@ -286,7 +291,8 @@ impl Patch {
         // Hz, as Dell and others 2010 measured them. On one of the places
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
-        turned: 0.65,
+        turned: 0.35,
+        eases: 4.0,
         gain: 2.07e-3,
     };
     /// A tuba in B flat.
@@ -311,6 +317,7 @@ impl Patch {
         hand_in: false,
         hand: 0.0,
         turned: 0.8,
+        eases: 0.0,
         gain: 3.4e-3,
     };
 
@@ -1953,7 +1960,10 @@ impl Brass {
         // even, and the microphone is where it sounds even).
         let nearer = (3000.0 / p.press).powf(0.5);
         p.near_to = comes;
-        p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0);
+        let (low, top) = patch.range();
+        let over = (hz / crate::hz(0.5 * (low + top))).log2().max(0.0);
+        let eased = 10f32.powf(-patch.eases * over / 20.0);
+        p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0) * eased;
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
         let start = match breath {
