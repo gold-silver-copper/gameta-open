@@ -69,7 +69,9 @@
 ; How much later than it is written it sets out, and what it says of its slide.
 (op slide-into (to from distance slowed seconds said there) here
   (let written (if (< (note-beats to) 4) 0 2))
-  (let wished (/ (floor (+ 1/2 (/ (* 16 seconds distance (the bpm there)) (* 5400 slowed)))) 16))
+  (let beats (/ (* seconds distance (the bpm there)) (* 5400 slowed)))
+  ; (Onto a short note it is never late: there is little left to rest on.)
+  (let wished (if written (/ (floor (+ 1/2 (* 16 beats))) 16) (- 0 (/ (floor (* -64 beats)) 64))))
   (let room-for (- (+ written (note-beats from)) (if said 1/4 1/16)))
   (if (< room-for wished)
     '(way ,(- written room-for) (m (slide ,(/ (floor (/ (* 540000 room-for slowed) (* distance (the bpm there)))) 100))))
