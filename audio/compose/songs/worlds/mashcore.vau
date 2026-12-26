@@ -214,7 +214,7 @@
       (pan ,(* side 0.12)) (room -16) (echo -22))
     (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level -3)
       (pan 0) (room -14))
-    (pad ,(hire 'dark-pads 'darkpad 'violin 'viola) (level ,(between -2 1)) (room -10))))
+    (pad ,(hire 'dark-pads 'darkpad 'viola 'viola) (level ,(between -2 1)) (room -10))))
 
 (op whole-song () here
   (let meter (a-meter))
@@ -222,7 +222,8 @@
   (let bar-secs (/ (* 240 meter) bpm))
   (let the-tune (mashcore-theme))
   (let turn (pick 0 1 2))
-  (let first (pick 0 1 2 3 4))
+  ; (The tune is cut by the rule too, and a held note backwards is the same.)
+  (let first (pick 0 1 3 3 4))
   ; (Two songs in three are about a flight of stairs.)
   (let stairs (pick 1 1 0))
   (let parts (scene-grown (scene-parts (mashcore-form (= meter 7/8)) bar-secs (= meter 7/8)) bar-secs))
@@ -245,7 +246,7 @@
     (phrase break first-break)
     ,@(if (scene-any parts 'leaves) '(p (phrase rush (dark 0.35 (reel ,(pick 146 154 160) 0.45 (drums (rushing beat)))))) '(p))
     ,@(if (scene-any parts 'air) '(p (phrase air (dark 0.35 (reel ,bpm 0.4 (airy beat))))) '(p))
-    (phrase climb (closing (laps 1 1/2 1/4) break))
+    ,@(if (scene-any parts 'build) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; What cuts the break and the tune, and what cuts the bars it leaves.
     (phrase rule (then (cut-half 2 ,(mashcore-how first))))
     (phrase blade (then (cut-half 4 ,(mashcore-how (+ first 1)))))

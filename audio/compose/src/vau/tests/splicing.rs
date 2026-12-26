@@ -259,7 +259,7 @@ fn a_drop_starts_from_what_the_last_one_left() {
             let was = now.insert(what, &s.wrote);
             assert_ne!(was, Some(&*s.wrote), "{n}: {}", s.said);
             // (What scene it is now is not an edit in it.)
-            if !matches!(what, "scene" | "blitz" | "hush") {
+            if read("edit", &s.wrote).unwrap()[0].head() != Some("section") {
                 *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
             }
         }
@@ -411,6 +411,21 @@ fn no_edit_writes_what_was_there() {
     assert!(idle.is_empty(), "{} of {edits}: {idle:#?}", idle.len());
 }
 
+/// Nothing is written on the page that nobody plays or reads.
+#[test]
+fn every_phrase_of_mashcore_is_used() {
+    for n in 93_040..93_080 {
+        let page = super::super::page_as("breakcore", "mashcore", n).unwrap();
+        let words: Vec<&str> = (page.split(|c: char| c.is_whitespace() || "()".contains(c)))
+            .filter(|w| !w.is_empty())
+            .collect();
+        for w in words.windows(2).filter(|w| w[0] == "phrase") {
+            let said = words.iter().filter(|x| **x == w[1]).count();
+            assert!(said > 1, "{n}: {}", w[1]);
+        }
+    }
+}
+
 /// Nor does the break ever become again what it once was.
 #[test]
 fn a_break_is_never_what_it_has_been() {
@@ -471,9 +486,12 @@ fn plain(text: &str) -> String {
 #[test]
 fn every_edit_is_heard() {
     let mut idle = Vec::new();
-    // (One in four, one in three and one in seven eighths.)
-    for n in [84_103, 84_105, 84_102] {
-        let (p, _) = mashcore(n);
+    // (One in four, one in three and one in seven eighths; one that has had all
+    // the chords there are, and one that is cut backwards.)
+    // And of metal one for each of its three ways home.
+    let ours = [84_103, 84_105, 84_102, 93_049, 93_077].map(|n| (n, mashcore(n).0));
+    let walls = [93_800, 93_805, 93_811].map(|n| (n, metal(n).0));
+    for (n, p) in ours.into_iter().chain(walls) {
         let all = heard(&p.page);
         for (k, v) in p.versions.iter().enumerate() {
             if matches!(&*v.phrase, "rule" | "blade") {
@@ -647,4 +665,32 @@ fn mashcore_is_impatient() {
         }
     }
     assert!(late.is_empty(), "{late:#?}");
+}
+
+/// Under the wall is a chopped break and no plain backbeat: four snares in a
+/// bar and more, in most bars of most drops, and nine kicks.
+#[test]
+fn metal_is_chopped_under_the_wall() {
+    let (mut hands, mut feet) = (Vec::new(), Vec::new());
+    for n in SONGS {
+        let (p, s) = metal(n);
+        let meter = s.meter.to_f64();
+        for x in sections(&s).iter().filter(|x| x.0 == "full") {
+            for k in 0..((x.3 - x.2) / meter).round() as usize {
+                let from = x.2 + k as f64 * meter - 1e-6;
+                let count = |what: &Sound| {
+                    (p.beats.iter())
+                        .filter(|b| b.who == "drums" && b.what == *what)
+                        .filter(|b| (from..from + meter).contains(&b.at))
+                        .count()
+                };
+                hands.push(count(&Sound::Snare));
+                feet.push(count(&Sound::Kick));
+            }
+        }
+    }
+    hands.sort_unstable();
+    feet.sort_unstable();
+    let (few, half) = (hands[hands.len() / 5], feet[feet.len() / 2]);
+    assert!(few >= 4 && half >= 9, "snares {few}, kicks {half}");
 }
