@@ -644,12 +644,12 @@ fn acoustic_kits_are_distinct_and_expressive_ports_work() {
             ),
         ),
         (
-            "BRIGHT",
+            "HAMMER",
             play(
                 &solo(kit(), |s, k| {
                     let n = note(1, 0, 12_000, Stroke::of(Drum::Snare))
                         .velocity(0.9)
-                        .curve(Kit::BRIGHT, Curve::constant(0.9));
+                        .curve(Kit::HAMMER, Curve::constant(2.2));
                     s.note(k, n);
                 }),
                 RATE as usize,
@@ -684,6 +684,16 @@ fn acoustic_kits_are_distinct_and_expressive_ports_work() {
             play(
                 &solo(kit(), |s, k| {
                     s.bind(k, Kit::WIRES, Curve::constant(0.0));
+                    s.note(k, note(1, 0, 12_000, Stroke::of(Drum::Snare)).velocity(0.9));
+                }),
+                RATE as usize,
+            ),
+        ),
+        (
+            "OVERHEAD",
+            play(
+                &solo(kit(), |s, k| {
+                    s.bind(k, Kit::OVERHEAD, Curve::constant(2.0));
                     s.note(k, note(1, 0, 12_000, Stroke::of(Drum::Snare)).velocity(0.9));
                 }),
                 RATE as usize,

@@ -1093,7 +1093,7 @@ impl Plate {
         p
     }
 
-    fn run(&mut self, pan: f32) -> (f32, f32) {
+    fn run(&mut self, pan: f32, overhead: f32) -> (f32, f32) {
         let close = self.metal.run();
         self.way.push(close);
         let way = &self.way;
@@ -1105,9 +1105,10 @@ impl Plate {
         let (left, right) = (heard(1.0), heard(-1.0));
         let [a, b] = &mut self.air;
         let (gl, gr) = equal_power(pan);
+        let over = OVER_LEVEL * overhead;
         (
-            close * gl + a.run(left) * OVER_LEVEL,
-            close * gr + b.run(right) * OVER_LEVEL,
+            close * gl + a.run(left) * over,
+            close * gr + b.run(right) * over,
         )
     }
 }
@@ -1356,14 +1357,14 @@ impl Piece {
 
     /// One sample, placed at `pan`: a head through its close microphone
     /// and the pair over the kit, anything else at its place.
-    fn run(&mut self, pan: f32) -> (f32, f32) {
+    fn run(&mut self, pan: f32, overhead: f32) -> (f32, f32) {
         let y = match self {
-            Piece::Drum(p) => return p.run_stereo(pan),
+            Piece::Drum(p) => return p.run_over(pan, 0.3 * overhead),
             Piece::Close(p) => {
-                let (l, r) = p.run_over(pan, SNARE_OVER);
+                let (l, r) = p.run_over(pan, SNARE_OVER * overhead);
                 return (l * SNARE_MICS, r * SNARE_MICS);
             }
-            Piece::Metal(p) => return p.run(pan),
+            Piece::Metal(p) => return p.run(pan, overhead),
             Piece::Kick808(p) => p.run(),
             Piece::Snare808(p) => p.run(),
             Piece::Clap808(p) => p.run(),
@@ -1478,7 +1479,7 @@ impl<const N: usize> Pieces<N> {
         }
     }
 
-    fn run(&mut self, l: &mut f32, r: &mut f32) {
+    fn run(&mut self, l: &mut f32, r: &mut f32, overhead: f32) {
         let step = 1.0 / (0.015 * self.rate);
         let gain = self.gain * self.trim;
         for (((p, pan), fade), level) in (self.each.iter_mut().zip(self.pans))
@@ -1488,7 +1489,7 @@ impl<const N: usize> Pieces<N> {
             if *fade <= 0.0 || p.done() {
                 continue;
             }
-            let (a, b) = p.run(pan);
+            let (a, b) = p.run(pan, overhead);
             *l += a * gain * level * *fade;
             *r += b * gain * level * *fade;
             if *fade < 1.0 {
@@ -1526,8 +1527,13 @@ pub struct Kit {
     wires: f32,
     /// Kit-wide hi-hat pedal openness (`< 0` = own closed/open, `0..1` = closed..open).
     pedal: f32,
-    /// Kit-wide preamp saturation drive (linear gain >= 1.0, `1.0` = clean).
+    /// Kit-wide preamp saturation drive (linear gain >= 1.0, `1.0` = clean),
+    /// smoothed per sample so sweeping drive never clicks.
     drive: f32,
+    drive_cur: f32,
+    /// Overhead microphone blend (`0..2`, `1.0` = kit's own), smoothed per sample.
+    overhead: f32,
+    overhead_cur: f32,
     kind: KitKind,
     rate: f32,
     /// Each group's tuning (a ratio) and level, as a song sets them.
@@ -1771,6 +1777,9 @@ impl Kit {
             wires: 1.0,
             pedal: -1.0,
             drive: 1.0,
+            drive_cur: 1.0,
+            overhead: 1.0,
+            overhead_cur: 1.0,
             kind,
             rate,
             trims: Trims::NONE,
@@ -2013,6 +2022,15 @@ impl Kit {
             1.0
         } else {
             10f32.powf(db / 20.0)
+        };
+    }
+
+    /// Sets the kit's overhead microphone blend (`0` = close alone, `1` = own, `2` = far).
+    pub fn set_overhead(&mut self, overhead: f32) {
+        self.overhead = if overhead.is_finite() {
+            overhead.clamp(0.0, 2.0)
+        } else {
+            1.0
         };
     }
 
@@ -2306,16 +2324,22 @@ impl Kit {
         }
         let mut out = [(0.0f32, 0.0f32); GROUPS];
         let [kick, snare, hats, toms, cymbals, hands] = &mut out;
-        self.kicks.run(&mut kick.0, &mut kick.1);
-        self.snares.run(&mut snare.0, &mut snare.1);
-        self.toms.run(&mut toms.0, &mut toms.1);
-        self.hats.run(&mut hats.0, &mut hats.1);
-        self.open.run(&mut hats.0, &mut hats.1);
-        self.rides.run(&mut cymbals.0, &mut cymbals.1);
-        self.crashes.run(&mut cymbals.0, &mut cymbals.1);
-        self.chinas.run(&mut cymbals.0, &mut cymbals.1);
-        self.bells.run(&mut cymbals.0, &mut cymbals.1);
-        self.claps.run(&mut hands.0, &mut hands.1);
+        if (self.overhead - self.overhead_cur).abs() > 1e-5 {
+            self.overhead_cur += (self.overhead - self.overhead_cur) * 0.005;
+        } else {
+            self.overhead_cur = self.overhead;
+        }
+        let over = self.overhead_cur;
+        self.kicks.run(&mut kick.0, &mut kick.1, over);
+        self.snares.run(&mut snare.0, &mut snare.1, over);
+        self.toms.run(&mut toms.0, &mut toms.1, over);
+        self.hats.run(&mut hats.0, &mut hats.1, over);
+        self.open.run(&mut hats.0, &mut hats.1, over);
+        self.rides.run(&mut cymbals.0, &mut cymbals.1, over);
+        self.crashes.run(&mut cymbals.0, &mut cymbals.1, over);
+        self.chinas.run(&mut cymbals.0, &mut cymbals.1, over);
+        self.bells.run(&mut cymbals.0, &mut cymbals.1, over);
+        self.claps.run(&mut hands.0, &mut hands.1, over);
         let hand_trim = self
             .trims
             .level
@@ -2329,7 +2353,12 @@ impl Kit {
             hands.1 += y * gr;
         }
         let level = self.level;
-        let drive = self.drive;
+        if (self.drive - self.drive_cur).abs() > 1e-5 {
+            self.drive_cur += (self.drive - self.drive_cur) * 0.005;
+        } else {
+            self.drive_cur = self.drive;
+        }
+        let drive = self.drive_cur;
         if drive > 1.0001 {
             let inv = 1.0 / soft(drive);
             out.map(|(l, r)| (soft(l * level * drive) * inv, soft(r * level * drive) * inv))
@@ -2392,6 +2421,9 @@ impl Kit {
             wires: self.wires,
             pedal: self.pedal,
             drive: self.drive,
+            drive_cur: self.drive_cur,
+            overhead: self.overhead,
+            overhead_cur: self.overhead_cur,
             kind: self.kind,
             rate: self.rate,
             trims: self.trims,
@@ -2418,7 +2450,19 @@ impl Kit {
             self.wires,
             self.pedal,
             self.drive,
-        ) = (t.level, t.kick_pitch, t.wires, t.pedal, t.drive);
+            self.drive_cur,
+            self.overhead,
+            self.overhead_cur,
+        ) = (
+            t.level,
+            t.kick_pitch,
+            t.wires,
+            t.pedal,
+            t.drive,
+            t.drive_cur,
+            t.overhead,
+            t.overhead_cur,
+        );
         self.trim(t.trims);
     }
 }

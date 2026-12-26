@@ -435,16 +435,17 @@ crate::song::kind!(Kit {
         HANDS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         // Expressive per-strike ports (read where each stroke lands):
-        PLACE: Ratio = Strike(-1.0, 1.0, -1.0) [Timbre],
-        DAMP: Ratio = Strike(0.0, 1.0, 0.0) [Timbre],
-        BRIGHT: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre],
-        RING: Ratio = Strike(0.25, 2.5, 1.0) [Timbre],
-        TUNE: Semitones = Strike(-12.0, 12.0, 0.0) [Pitch],
-        // Expressive moving ports (cymbal/drum choke, hi-hat pedal, snare wires, preamp drive):
-        CHOKE: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
-        PEDAL: Ratio = Block(-1.0, 1.0, -1.0) [Timbre],
-        WIRES: Ratio = Block(0.0, 2.0, 1.0) [Timbre],
-        DRIVE: Db = Block(0.0, 18.0, 0.0) [Drive],
+        PLACE: Ratio = Strike(-1.0, 1.0, -1.0) [Timbre] as "spot" own 0.0 "where the stick naturally lands": "where the drum or cymbal is struck: 0 middle or bell, 1 rim or edge",
+        DAMP: Ratio = Strike(0.0, 1.0, 0.0) [Timbre] as "damp",
+        HAMMER: Ratio = Strike(0.25, 2.5, 1.0) [Timbre] as "hammer",
+        RING: Ratio = Strike(0.25, 2.5, 1.0) [Timbre] as "ring",
+        TUNE: Semitones = Strike(-12.0, 12.0, 0.0) [Pitch] as "tune",
+        // Expressive moving ports (cymbal/drum choke, hi-hat pedal, snare wires, overhead mics, preamp drive):
+        CHOKE: Ratio = Held(0.0, 1.0, 0.0) [Timbre] as "choke": "a hand grabbing the cymbal or head: 0 rings on, 1 stops it",
+        PEDAL: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "hat-open" own 0.0 "closed on a hat, open on an open hat": "how open the hi-hat is: 0 tight shut, 1 wide open",
+        WIRES: Ratio = Block(0.0, 2.0, 1.0) [Timbre] as "wires": "how hard the snare wires rattle: 0 off, 1 its own, 2 loose and heavy",
+        OVERHEAD: Ratio = Block(0.0, 2.0, 1.0) [Space] as "overhead": "how much of the microphones over the kit is heard: 0 close alone, 1 its own, 2 far",
+        DRIVE: Db = Block(0.0, 18.0, 0.0) [Drive] as "drive",
     },
     shape: |_| Shape {
         audio_out: 2 * GROUPS as u16,
@@ -550,6 +551,7 @@ struct KitNode {
     trims: [f32; 2 * GROUPS],
     pedal: f32,
     wires: f32,
+    overhead: f32,
     drive: f32,
     /// Each drum's own trim.
     pieces: PieceTrims,
@@ -570,6 +572,7 @@ impl KitNode {
             trims: [0.0; 2 * GROUPS],
             pedal: -1.0,
             wires: 1.0,
+            overhead: 1.0,
             drive: 0.0,
             pieces: k.trims,
             out: Outs::new(),
@@ -594,6 +597,7 @@ impl Node for KitNode {
         self.trims = [0.0; 2 * GROUPS];
         self.pedal = -1.0;
         self.wires = 1.0;
+        self.overhead = 1.0;
         self.drive = 0.0;
     }
 
@@ -635,6 +639,11 @@ impl Node for KitNode {
         if wires.to_bits() != self.wires.to_bits() {
             self.wires = wires;
             self.kit.set_wires(wires);
+        }
+        let overhead = cx.value(Kit::OVERHEAD).at(0);
+        if overhead.to_bits() != self.overhead.to_bits() {
+            self.overhead = overhead;
+            self.kit.set_overhead(overhead);
         }
         let drive = cx.value(Kit::DRIVE).at(0);
         if drive.to_bits() != self.drive.to_bits() {
@@ -704,10 +713,16 @@ impl Node for KitNode {
                 );
                 let trim = pieces.gain(at);
                 let level = gain(cx.note_value(e.occ, Kit::GAIN).at(i));
+                let hammer = cx.note_value(e.occ, Kit::HAMMER).at(i);
+                let bright = if hammer.is_finite() {
+                    hammer.clamp(0.25, 2.5).log2().clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                };
                 let art = Articulation {
                     place: cx.note_value(e.occ, Kit::PLACE).at(i),
                     damp: cx.note_value(e.occ, Kit::DAMP).at(i),
-                    bright: cx.note_value(e.occ, Kit::BRIGHT).at(i),
+                    bright,
                     ring: cx.note_value(e.occ, Kit::RING).at(i),
                 };
                 if s.roll <= 0.0 {

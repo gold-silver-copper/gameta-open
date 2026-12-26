@@ -761,7 +761,7 @@ impl Drum {
         self.beat_tone = Biquad::lowpass(self.rate, bright, BEAT_Q);
         // Acoustic beater-head chest air thump (120-340 Hz, kicks only): gives
         // real shell/port chest weight and genuine per-stroke waveform life.
-        self.puff = if t.beater > 0.0 {
+        self.puff = if t.beater > 0.0 && t.stick > 0.0 {
             vel * (0.5 + 0.5 * vel) * (1.0 + 0.28 * tension_v)
         } else {
             0.0
