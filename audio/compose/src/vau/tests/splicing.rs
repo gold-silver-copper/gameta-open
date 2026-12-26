@@ -83,7 +83,16 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
         // (One beat of a bar is taken out, and no more.)
         (
             "(cut-at 1 2 taken-out) (cut-at 1 3 taken-out)",
-            "(bar 1 (taken-out 2) 3 4) (bar 1 2 3 4)",
+            "(bar 1 (taken-out 2) 3 4) (bar 1 (taken-out 2) 3 4)",
+        ),
+        // (What is so already is done to the next.)
+        (
+            "(cut-at 1 3 backwards) (cut-at 1 3 backwards)",
+            "(bar 1 2 (backwards 3) (backwards 4)) (bar 1 2 3 4)",
+        ),
+        (
+            "(let-in rush 2) (let-in rush 2)",
+            "(bar 1 2 (from rush 3) (from rush 4)) (bar 1 2 (from rush 3) (from rush 4))",
         ),
         ("rule", "(bar 1 2 3 (roll 2 1 0 4)) (bar 1 3 2 4)"),
     ] {
@@ -228,6 +237,20 @@ fn a_drop_starts_from_what_the_last_one_left() {
             assert_eq!(copied, w[1].2 == 0, "{n}: {w:?}");
             assert!(copied || w[1].2 + 2 >= w[0].2, "{n}: {w:?}");
         }
+        // Every edit changes something, and few fall on one bar.
+        let mut at: std::collections::BTreeMap<i64, usize> = Default::default();
+        let mut now: std::collections::BTreeMap<&str, &str> = Default::default();
+        for s in p.steps.iter().filter(|s| s.said.starts_with("(rewrite ")) {
+            let what = s.said.split(' ').nth(1).unwrap();
+            assert_ne!(
+                now.insert(what, &s.wrote),
+                Some(&*s.wrote),
+                "{n}: {}",
+                s.said
+            );
+            *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
+        }
+        assert!(at.values().all(|k| *k <= 2), "{n}: {at:?}");
         let copies = became.iter().filter(|b| b.2 == 0).count();
         assert_eq!(copies, 1, "{n}: {became:?}");
         let at = became.iter().position(|b| b.2 == 0).unwrap();

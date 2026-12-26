@@ -36,13 +36,20 @@
 (op spl-own (x) here (if (< (count x) 1) x (spl-own (nth x (count x)))))
 (op spl-said (how x) here
   (if (< (count how) 1) '(,how ,(spl-own x)) '(,(called how) ,@how ,(spl-own x))))
-; One beat of one bar, cut so: `(cut-at 4 4 (roll 4 0.85 0))`. (A bar has one
-; beat taken out of it at the most: it is a break still.)
+; One beat of one bar, cut so: `(cut-at 4 4 (roll 4 0.85 0))`. If that beat is
+; cut so already it is the next one, and so on: an edit does something. (And a
+; bar has one beat taken out of it at the most: it is a break still.)
 (op cut-at (line spot 'how m) here
-  (let on-beat (if (< (spl-heard here) spot) (spl-heard here) spot))
-  (spl-lines (vau (one i) there
-    (if (* (= i line) (- 1 (* (is how 'taken-out) (spl-holed one 1))))
-      '(bar ,@(each b 4 (if (= b on-beat) (spl-said how (nth one b)) (nth one b)))) one)) m))
+  (let heard (spl-heard here))
+  (spl-cut-from line (if (< heard spot) heard spot) how heard (source m here) 12))
+(op spl-cut-from (line spot how heard src left) here
+  (let one (nth src (+ line 1)))
+  (let cut-now (spl-said how (nth one spot)))
+  (if (* (< 0 left) (+ (is cut-now (nth one spot)) (* (is how 'taken-out) (spl-holed one 1))))
+    (if (< spot heard) (spl-cut-from line (+ spot 1) how heard src (- left 1))
+      (spl-cut-from (+ 1 (mod line (- (count src) 1))) 2 how heard src (- left 1)))
+    (spl-lines (vau (x i) there
+      (if (= i line) '(bar ,@(each b 4 (if (= b spot) cut-now (nth x b)))) x)) src)))
 (op spl-holed (one b) here
   (if (< 4 b) 0 (if (< 0 (count (nth one b))) (if (is (called (nth one b)) 'taken-out) 1 (spl-holed one (+ b 1))) (spl-holed one (+ b 1)))))
 ; Two beats of a bar change places, and what was done to them goes with them.
@@ -52,10 +59,14 @@
   (let two-of (if short 3 b))
   (spl-lines (vau (one i) there
     (if (= i line) '(bar ,@(each k 4 (nth one (if (= k one-of) two-of (if (= k two-of) one-of k))))) one)) m))
-; The second half of a bar from another tape.
-(op let-in ('other line m) here
-  (spl-lines (vau (one i) there
-    (if (= i line) '(bar ,(nth one 1) ,(nth one 2) (from ,other 3) (from ,other 4)) one)) m))
+; The second half of a bar from another tape; of the next bar that has none of
+; it, if that one has.
+(op let-in ('other line m) here (spl-let other line (source m here) 8))
+(op spl-let (other line src left) here
+  (if (* (< 1 left) (is (nth (nth src (+ line 1)) 3) '(from ,other 3)) (is (nth (nth src (+ line 1)) 4) '(from ,other 4)))
+    (spl-let other (+ 1 (mod line (- (count src) 1))) src (- left 1))
+    (spl-lines (vau (one i) there
+      (if (= i line) '(bar ,(nth one 1) ,(nth one 2) (from ,other 3) (from ,other 4)) one)) src)))
 ; The same cuts of a tape more worn.
 (op worn-by (more m) here
   (item-by-item (vau (x k all) there (if (= k 1) (spl-worn (source x there) more) x)) (source m here)))
