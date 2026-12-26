@@ -38,7 +38,8 @@
   (nth '(ways (then (in-bar 2 first-word) (in-bar 5 (moved 1)) (in-bar 6 first-word)) (then (in-bar 3 first-word) (in-bar 4 (moved 1)) (in-bar 7 first-word))
               (then (in-bar 1 first-word) (in-bar 5 first-word) (in-bar 8 (moved 2))) (then (in-bar 4 first-word) (in-bar 6 (moved -1)) (in-bar 7 unsaid))
               (then (in-bar 1 (moved 2)) (in-bar 2 unsaid) (in-bar 5 (moved 2))) (then (in-bar 3 (moved -2)) (in-bar 6 first-word) (in-bar 7 (moved -1)))) (+ 1 (mod k 6))))
-(op raggacore-journey () here (pick '(then inverted (moved 1)) '(climbing 1) '(climbing -1) '(then (moved 3) turned-round) '(then mirrored (in-bar 2 unsaid))))
+; Over the bridge all of it goes away, and keeps its holes.
+(op raggacore-journey () here (pick '(then inverted (moved 1)) '(then (moved 2) (in-bar 4 unsaid) (in-bar 5 mirrored)) '(then inverted turned-round) '(then (moved 3) turned-round) '(then mirrored (in-bar 2 unsaid))))
 ; ---- What the horns say, in the holes ----
 ; Wherever the toast stops for a beat or more, stabs off the beat about the note
 ; it dwelt on, in the chord there is; `(answering theme way 2)` has the second of
