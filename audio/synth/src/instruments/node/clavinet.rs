@@ -111,7 +111,7 @@ pub struct ClavinetNode {
 
 impl ClavinetNode {
     fn new(c: &Clavinet, prep: Prepare) -> ClavinetNode {
-        let it = dsp::Clavinet::new(prep.rate as f32, c.seed);
+        let it = dsp::Clavinet::handed(prep.rate as f32, c.seed, prep.pool);
         ClavinetNode {
             made: it.clone(),
             it,
@@ -197,6 +197,9 @@ impl Node for ClavinetNode {
             }
             self.out.put(0, i, y);
             self.out.put(1, i, y);
+        }
+        for _ in 0..self.it.steals() {
+            cx.steal();
         }
         self.out.send(cx);
         if self.settled {
