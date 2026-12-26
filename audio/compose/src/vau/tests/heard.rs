@@ -611,3 +611,26 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+#[test]
+fn bq_home() {
+    let mut out = Vec::new();
+    for n in 0..100 {
+        let h = Heard::of("baroque", n);
+        let style = super::super::style("baroque", n).unwrap();
+        let with_bass = |s: &Scene| { let mut all = h.sung(s); all.push(("bass".to_owned(), h.line(s, "bass", 4.0))); all };
+        // What was first said: a fugue's opening line, a concerto's violins in the first tutti.
+        let first = if style == "fugue" { with_bass(&h.scenes[0]).into_iter().find(|x| x.1.len() > 4).map(|x| x.1) } else {
+            h.scenes.iter().find(|s| s.role == "full").and_then(|s| h.sung(s).into_iter().find(|x| x.0 == "violins").map(|x| x.1)) }.unwrap_or_default();
+        let law = tune_of(&h).map(|x| x.1).unwrap_or_default();
+        let as_law: Vec<String> = h.scenes.iter().map(|s| format!("{:.1}", h.sung(s).iter().map(|(_, l)| likeness(&law, l)).fold(0.0, f64::max))).collect();
+        // How many of its notes are said in a scene, by one voice, from any beat of the scene on.
+        let has = |s: &Scene| with_bass(s).iter().flat_map(|(_, l)| (0..=(l.last().map_or(0, |x| x.0))).step_by(12).map(|by| {
+            let k = first.iter().filter(|a| l.iter().any(|b| (a.0 + by - b.0).abs() <= 1 && (a.1 - b.1) % 12 == 0)).count();
+            k as f64 / first.len().max(1) as f64 }).collect::<Vec<_>>()).fold(0.0, f64::max);
+        let said: Vec<String> = h.scenes.iter().map(|s| format!("{}{:.1}", &s.role[..1], has(s))).collect();
+        let last = h.song.music.events.iter().filter_map(|e| match &e.what { What::Stands(c) => Some((e.at, c.root)), _ => None }).max_by(|a, b| a.0.cmp(&b.0)).map_or(-1, |c| (c.1 - h.song.key).rem_euclid(12));
+        out.push(format!("CENSUS {n} {style} goes {:?} last {last} law {} said {}", h.goes(), as_law.join(","), said.join(",")));
+    }
+    panic!("HOME\n{}", out.join("\n"));
+}
