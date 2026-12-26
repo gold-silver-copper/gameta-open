@@ -89,7 +89,7 @@ pub use ring::Ring;
 pub use shape::{AdaaSoftClip, AdaaTanh, fold, soft};
 pub use smooth::{Smoother, coef, glide, lerp};
 pub use string::KsString;
-pub use struck::{Idiophone, Pickup, Stick, Stroke, Struck, Tremolo};
+pub use struck::{Idiophone, Moves, Pickup, Stick, Stroke, Struck, Tremolo};
 pub use sung::{Choir, Part as VoicePart, Sing, Singers, Vowel};
 pub use tape::Tape;
 pub use truepeak::TruePeak;

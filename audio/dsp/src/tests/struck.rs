@@ -2,7 +2,7 @@
 //! sound.
 
 use super::*;
-use crate::struck::{Idiophone, Stick, Stroke, Struck, Tremolo};
+use crate::struck::{Idiophone, Modes, Stick, Stroke, Struck, Tremolo, beam};
 
 const ALL: [(&str, Idiophone); 16] = [
     ("marimba", Idiophone::MARIMBA),
@@ -907,7 +907,11 @@ fn a_mallet_is_picked_and_a_hand_is_laid() {
             400_000,
             Some(1),
             shade,
-            Stick { hard, weight },
+            Stick {
+                hard,
+                weight,
+                ..Stick::OWN
+            },
         );
         take((0.25 * RATE) as usize, || s.run())
     };
@@ -969,7 +973,10 @@ fn a_plate_makes_no_energy() {
             for weight in [1.0, 4.0] {
                 let mut s = Struck::new(RATE, body, 7);
                 let (hz, shade) = (crate::hz(note), (1.0, 0.0, 0.0));
-                let stick = Stick { hard: 1.0, weight };
+                let stick = Stick {
+                    weight,
+                    ..Stick::OWN
+                };
                 s.play_at(Stroke::Ring, hz, 1.0, 400_000, Some(1), shade, stick);
                 let mut held = Vec::new();
                 for _ in 0..75 {
@@ -983,5 +990,138 @@ fn a_plate_makes_no_energy() {
                 );
             }
         }
+    }
+}
+
+/// Where it is struck and how long it rings. Up a bell's wall and towards a
+/// gong's edge the note itself gives way: less of it is rung; near a bar's
+/// end its higher modes ring more against it than in the middle. A shorter
+/// ring is shorter, and the longest of anything lasts no more than a minute.
+#[test]
+fn a_stroke_is_moved_and_its_ring_is_chosen() {
+    let hit = |body: Idiophone, note: f32, stick: Stick, seconds: f32| {
+        let mut s = Struck::new(RATE, body, 7);
+        let shade = (1.0, 0.0, 0.0);
+        s.play_at(
+            Stroke::Ring,
+            crate::hz(note),
+            0.6,
+            4_000_000,
+            Some(1),
+            shade,
+            stick,
+        );
+        take((seconds * RATE) as usize, || s.run())
+    };
+    let at = |place: f32| Stick {
+        place,
+        ..Stick::OWN
+    };
+    for (body, note) in [
+        (Idiophone::BELL, 60.0),
+        (Idiophone::BOWL, 60.0),
+        (Idiophone::GONG, 40.0),
+    ] {
+        let low = |place: f32| tone(&hit(body, note, at(place), 1.0), RATE, crate::hz(note));
+        let (own, half, far) = (low(0.0), low(0.5), low(1.0));
+        assert!(
+            own > 1.1 * half && half > 1.1 * far && far > 0.0,
+            "{note}: {own} {half} {far}"
+        );
+    }
+    // (As much more as the beam's second mode moves there, against its first.)
+    let over = |place: f32| {
+        let x = hit(Idiophone::VIBES, 60.0, at(place), 0.3);
+        tone(&x, RATE, 4.0 * crate::hz(60.0)) / tone(&x, RATE, crate::hz(60.0))
+    };
+    let Modes::Bar { at: own, .. } = Idiophone::VIBES.modes() else {
+        panic!("a vibraphone has bars");
+    };
+    let shape = |x: f64| (beam(1, x) / beam(0, x)).abs() as f32;
+    let (more, beams) = (over(1.0) / over(0.0), shape(0.03) / shape(f64::from(own)));
+    assert!(beams > 1.2);
+    assert_near(more, beams, 1.15);
+    let left = |ring: f32| {
+        let x = hit(Idiophone::BELL, 60.0, Stick { ring, ..Stick::OWN }, 3.0);
+        rms(part(&x, 2.5, 3.0)) / rms(part(&x, 0.0, 0.5))
+    };
+    assert!(left(0.2) < 0.3 * left(1.0) && left(1.0) < left(2.0));
+    let mut s = Struck::new(RATE, Idiophone::BELL, 7);
+    let stick = Stick {
+        ring: 2.0,
+        ..Stick::OWN
+    };
+    s.play_at(
+        Stroke::Ring,
+        crate::hz(36.0),
+        1.0,
+        9,
+        None,
+        (1.0, 0.0, 0.0),
+        stick,
+    );
+    let first = s.energy();
+    let _ = take(5 * RATE as usize, || s.run());
+    let from = s.energy();
+    let _ = take(6 * RATE as usize, || s.run());
+    assert!(
+        first == 0.0 && s.energy() < 0.25 * from,
+        "it rings over a minute"
+    );
+}
+
+/// Bowed, a thing swings itself up and stays: a vibraphone's bar, a bowl and
+/// a bell come in later than struck, are as loud a second later as two
+/// seconds later (within 2 dB; two halves of a pair that beat, 6), near the
+/// loudness of their stroke, at their own lowest pitch or one of their modes,
+/// and ring on when the bow is lifted. Leaning harder is sooner.
+#[test]
+fn a_bow_makes_it_swing_and_stay() {
+    for (name, body, note) in [
+        ("vibes", Idiophone::VIBES, 60.0),
+        ("bowl", Idiophone::BOWL, 60.0),
+        ("bell", Idiophone::BELL, 60.0),
+        ("gong", Idiophone::GONG, 40.0),
+    ] {
+        let play = |bow: f32| {
+            let mut s = Struck::new(RATE, body, 7);
+            let shade = (1.0, 0.0, 0.0);
+            let stick = Stick { bow, ..Stick::OWN };
+            s.play_at(
+                Stroke::Ring,
+                crate::hz(note),
+                0.7,
+                4_000_000,
+                Some(1),
+                shade,
+                stick,
+            );
+            let mut x = take(4 * RATE as usize, || s.run());
+            s.release_owner(1);
+            x.extend(take((0.2 * RATE) as usize, || s.run()));
+            x
+        };
+        let (hard, light, struck) = (play(1.0), play(0.5), play(0.0));
+        assert_finite(&hard);
+        let l = |x: &[f32], a: f32, b: f32| db(rms(part(x, a, b)));
+        let (early, there, later) = (l(&hard, 0.0, 0.03), l(&hard, 2.0, 3.0), l(&hard, 3.0, 4.0));
+        println!(
+            "{name}: {early:.1} {there:.1} {later:.1}, struck {:.1}",
+            l(&struck, 0.0, 0.5)
+        );
+        assert!(early < there - 10.0, "{name}: it is there at once");
+        assert!((there - later).abs() < 6.0, "{name}: it does not stay");
+        assert!(
+            (there - l(&struck, 0.0, 0.5)).abs() < 10.0,
+            "{name}: {there}"
+        );
+        assert!(
+            l(&hard, 0.1, 0.4) > l(&light, 0.1, 0.4),
+            "{name}: no sooner"
+        );
+        assert!(
+            l(&hard, 4.05, 4.2) > later - 12.0 || body.stops(),
+            "{name}: cut off"
+        );
     }
 }

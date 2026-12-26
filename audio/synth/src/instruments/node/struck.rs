@@ -25,10 +25,13 @@
 //! Pitches outside what a row's courses or bars sound are refused when the
 //! song is built.
 //!
-//! **Ports (bars and bells):** the mallet a stroke is given with: `MALLET`
-//! (how hard its head is) and `WEIGHT` (how heavy), each against the one the
-//! instrument comes with; and `HAND`, a hand laid on the ringing bar (0 none,
-//! 1 as firm as its damper).
+//! **Ports (bars and bells):** what a page turns ([`StruckPreset::turns`] says
+//! which of them an instrument has). The stroke's: `HAMMER` (how hard the
+//! mallet's head is), `WEIGHT` (how heavy), `PLACE` (how far from the usual
+//! place it lands) and `RING` (how long it rings). While it rings: `DAMP`, a
+//! hand laid on it (1 as firm as its damper), `BOW`, a bow drawn over it, and `WATER` in a bowl. The whole
+//! instrument's: `MOTOR`, how fast a vibraphone's discs turn (0: they stand
+//! open).
 //!
 //! **Ports (both):** per note `PITCH` (semitones: a lute's finger slides; a
 //! bar's ring is turned, every mode as one), `GAIN` (dB) and `TIMBRE` (-1
@@ -477,6 +480,18 @@ pub const STRUCK_PRESETS: &[StruckPreset] = &[
 ];
 
 impl StruckPreset {
+    /// Whether a page's word turns anything on it: only a bowl holds water,
+    /// only a vibraphone has a motor, and a tine or a tooth is struck in one
+    /// place and never bowed. (The other words are for all.)
+    pub fn turns(&self, word: &str) -> bool {
+        match word {
+            "water" => self.body == Idiophone::BOWL,
+            "tremolo-speed" => self.body.motor(),
+            "strike-place" | "bow" => self.body.moves(),
+            _ => true,
+        }
+    }
+
     pub fn named(name: &str) -> Option<&'static StruckPreset> {
         STRUCK_PRESETS.iter().find(|p| p.name == name)
     }
@@ -515,9 +530,18 @@ crate::song::kind!(Bars {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        MALLET: Ratio = Strike(Stick::HARD.0, Stick::HARD.1, 1.0) [Timbre],
-        WEIGHT: Ratio = Strike(Stick::WEIGHT.0, Stick::WEIGHT.1, 1.0) [Timbre],
-        HAND: Ratio = Held(0.0, 1.0, 0.0),
+        HAMMER: Ratio = Strike(Stick::HARD.0, Stick::HARD.1, 1.0) [Timbre] as "hammer",
+        WEIGHT: Ratio = Strike(Stick::WEIGHT.0, Stick::WEIGHT.1, 1.0) [Drive]
+            as "mallet-weight": "how heavy the head of the mallet is, times its own",
+        PLACE: Ratio = Strike(0.0, 1.0, 0.0) [Timbre]
+            as "strike-place": "how far from its usual place it is struck: 1 is a bar's end, a gong's edge, half way up a bell",
+        RING: Ratio = Strike(Stick::RING.0, Stick::RING.1, 1.0) as "ring",
+        DAMP: Ratio = Held(0.0, 1.0, 0.0) as "damp",
+        BOW: Ratio = Held(0.0, 1.0, 0.0) [Drive]
+            as "bow": "how hard a bow leans on its edge, a stick round a bowl's rim: over 0 nothing strikes it",
+        WATER: Ratio = Held(0.0, 1.0, 0.0) [Pitch]
+            as "water": "how full of water a bowl is: the fuller the lower, a third at the brim",
+        MOTOR: Ratio = Block(0.0, 3.0, 1.0) [Vibrato] as "tremolo-speed",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -563,6 +587,10 @@ impl Listed for Bars {
         self.preset.body.bar(hit.pitch).map(|k| k as i32)
     }
 
+    fn turns(&self, word: &str) -> bool {
+        self.preset.turns(word)
+    }
+
     fn shape_name(&self) -> &'static str {
         "bars: one bank of bars on one motor shaft"
     }
@@ -571,6 +599,11 @@ impl Listed for Bars {
 /// One persistent bars-and-bells node backed by a single [`dsp::Struck`]
 /// and optional shared stereo [`Tremolo`].
 pub struct BarsNode {
+    /// Which of the words that not all have this one has: it holds water, it
+    /// has a motor, a bow is drawn on it.
+    holds: bool,
+    motor: bool,
+    bowed: bool,
     struck: dsp::Struck,
     made: dsp::Struck,
     tremolo: Option<Tremolo>,
@@ -590,6 +623,9 @@ impl BarsNode {
             .tremolo
             .map(|(hz, depth)| Tremolo::new(rate, hz, depth));
         BarsNode {
+            holds: b.preset.turns("water"),
+            motor: b.preset.turns("tremolo-speed"),
+            bowed: b.preset.turns("bow"),
             made: struck.clone(),
             struck,
             tremolo_made: tremolo,
@@ -601,24 +637,51 @@ impl BarsNode {
     }
 }
 
+/// How far water lowers a bowl filled to `full` of its height (semitones):
+/// the wall has the water before it to move as well, and that goes with the
+/// fill's fourth power (French's wine glass; Terwagne and Bush, 2011, eq. 4,
+/// their bowls' wall and width: the pitch squared is 1.62 times less at the
+/// brim).
+fn sunk(full: f32) -> f32 {
+    if full > 0.0 {
+        -6.0 * (1.0 + 0.62 * full.min(1.0).powi(4)).log2()
+    } else {
+        0.0
+    }
+}
+
 /// A bar note's own bend, linear gain, and timbre at frame `at`.
-fn bar_shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    let pitch = cx.note_value(occ, Bars::PITCH).at(at);
+fn bar_shade(cx: &Run<'_>, occ: Occurrence, at: usize, holds: bool) -> (f32, f32, f32) {
+    let water = match holds {
+        true => sunk(cx.note_value(occ, Bars::WATER).at(at)),
+        false => 0.0,
+    };
+    let pitch = cx.note_value(occ, Bars::PITCH).at(at) + water;
     let level = gain(cx.note_value(occ, Bars::GAIN).at(at));
     let timbre = cx.note_value(occ, Port::<Bars, Ratio>::new(2)).at(at);
     (pitch, level, timbre)
 }
 
-/// Applies per-note expression to every bar held by `owner` (or all held bars).
-fn express_bars(struck: &mut dsp::Struck, cx: &Run<'_>, owner: Option<u64>, at: usize) {
+/// Applies per-note expression to every bar held by `owner` (or all held
+/// bars); `holds` water and is `bowed` if it can be.
+fn express_bars(
+    struck: &mut dsp::Struck,
+    cx: &Run<'_>,
+    owner: Option<u64>,
+    at: usize,
+    (holds, bowed): (bool, bool),
+) {
     for k in 0..struck.bars_total() {
         let Some(held) = struck.held_by(k) else {
             continue;
         };
         if owner.is_none_or(|o| o == held) {
-            let (pitch, level, timbre) = bar_shade(cx, Occurrence(held), at);
+            let (pitch, level, timbre) = bar_shade(cx, Occurrence(held), at, holds);
             struck.express_bar(k, pitch, level, timbre);
-            struck.lay_hand(k, cx.note_value(Occurrence(held), Bars::HAND).at(at));
+            struck.lay_hand(k, cx.note_value(Occurrence(held), Bars::DAMP).at(at));
+            if bowed {
+                struck.bow(k, cx.note_value(Occurrence(held), Bars::BOW).at(at));
+            }
         }
     }
 }
@@ -635,6 +698,10 @@ impl Node for BarsNode {
         let events = cx.events();
         let mut next = 0;
         let mut steals = 0u32;
+        let has = (self.holds, self.bowed);
+        if self.motor {
+            self.struck.motor(cx.value(Bars::MOTOR).at(0));
+        }
         for i in 0..n {
             while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
                 next += 1;
@@ -644,10 +711,16 @@ impl Node for BarsNode {
                             continue;
                         };
                         self.settled = false;
-                        let (pitch, level, timbre) = bar_shade(cx, e.occ, i);
+                        let (pitch, level, timbre) = bar_shade(cx, e.occ, i, has.0);
                         let stick = Stick {
-                            hard: cx.note_value(e.occ, Bars::MALLET).at(i),
+                            hard: cx.note_value(e.occ, Bars::HAMMER).at(i),
                             weight: cx.note_value(e.occ, Bars::WEIGHT).at(i),
+                            place: cx.note_value(e.occ, Bars::PLACE).at(i),
+                            ring: cx.note_value(e.occ, Bars::RING).at(i),
+                            bow: match self.bowed {
+                                true => cx.note_value(e.occ, Bars::BOW).at(i),
+                                false => 0.0,
+                            },
                         };
                         self.struck.play_at(
                             s.stroke,
@@ -660,13 +733,13 @@ impl Node for BarsNode {
                         );
                     }
                     What::Off => {
-                        express_bars(&mut self.struck, cx, Some(e.occ.0), i);
+                        express_bars(&mut self.struck, cx, Some(e.occ.0), i, has);
                         self.struck.release_owner(e.occ.0);
                     }
                     What::Onset { .. } => {}
                 }
             }
-            express_bars(&mut self.struck, cx, None, i);
+            express_bars(&mut self.struck, cx, None, i, has);
             let (l, r) = if self.settled {
                 (0.0, 0.0)
             } else {
