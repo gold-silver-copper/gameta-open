@@ -532,14 +532,36 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
             continue;
         }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
-        let other = match reading(p, Some(k)) {
+        let mut other = match reading(p, Some(k)) {
             Ok(s) => s,
             Err(e) => return Some(format!("{}: cannot isolate: {e}", at())),
         };
+        // Omitting the rewrite of a final rise into a close leaves an
+        // illegal last rise. Keep only the label needed by the planner;
+        // the alternative still has to sound different, not just end sooner.
+        let mut relabelled = false;
+        if v.text.starts_with("(section ")
+            && read("scene", &v.text).unwrap()[0]
+                .list()
+                .and_then(|l| l.get(2))
+                .and_then(Node::word)
+                == Some("close")
+            && let Some(last) = other
+                .music
+                .events
+                .iter_mut()
+                .rfind(|e| matches!(e.what, What::Section { .. }))
+            && last.at.to_f64() == v.from
+            && let What::Section { role, .. } = &mut last.what
+            && &**role == "rise"
+        {
+            *role = "close".into();
+            relabelled = true;
+        }
         let Ok((s, _)) = play::score(&other) else {
             return Some(format!("{}: cannot score without it", at()));
         };
-        if s.parts() == p.score.parts() && s.chart.end == p.score.chart.end {
+        if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
             return Some(format!("{} is not heard", at()));
         }
     }
@@ -1089,6 +1111,28 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         ));
     }
     (!back).then(|| format!("{phrase}: {player} never comes home from bar {}", bar(late)))
+}
+
+#[test]
+fn calling_a_rise_a_close_is_not_heard() {
+    let page = WHOLE
+        .replace(
+            "(use \"rewriting\")",
+            "(use \"forms\") (phrase last-scene (section 8 rise 0.3 (lead (loop theme))))",
+        )
+        .replace(
+            "(section 8 close 0.3 (over way) (rewrite theme rule) (lead (loop theme)))",
+            "(rewrite last-scene (as-a close)) last-scene",
+        );
+    let still = by_hand(page.clone());
+    assert!(
+        every_edit_is_heard(&still)
+            .unwrap()
+            .contains("is not heard")
+    );
+    let changed =
+        by_hand(page.replace("(as-a close)", "(as-a close) (joined-by (held (loop way)))"));
+    assert_eq!(every_edit_is_heard(&changed), None);
 }
 
 #[test]
