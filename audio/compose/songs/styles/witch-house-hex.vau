@@ -1,0 +1,94 @@
+; Hex: a ritual of few notes over war toms and one great blow. The spell has
+; more silence in it than words; each time it is said it has a word more, and
+; low voices answer in what silence is left; the ring of toms turns and
+; thickens with it, until there is no silence, and then nothing else.
+(op a-spell () here
+  (let one (pick
+    '(tune (1 1) (2 1) (- 2)) '(tune (5 1) (4 1) (- 2)) '(tune (3 3/2) (2 1/2) (- 2)) '(tune (2 1) (1 1) (- 2)) '(tune (1 1/2) (1 1/2) (5 1) (- 2))
+    '(tune (4 1) (5 1) (- 2)) '(tune (6 1) (5 1) (- 2)) '(tune (5 3/2) (6 1/2) (- 2)) '(tune (1 2) (- 2)) '(tune (3 1) (4 1) (- 2))))
+  (let two (pick
+    '(tune (4 1) (2 1) (- 2)) '(tune (6 1) (4 1) (- 2)) '(tune (2 2) (- 2)) '(tune (7 1) (6 1) (- 2)) '(tune (5 1) (2 1) (- 2)) '(tune (4 3/2) (3 1/2) (- 2)) '(tune (0 1) (2 1) (- 2))))
+  (let three (pick
+    '(tune (3 1) (1 1) (- 2)) '(tune (5 2) (- 2)) '(tune (6 3/2) (5 1/2) (- 2)) '(tune (4 1) (3 1) (- 2)) '(tune (7 1) (5 1) (- 2)) '(tune (2 1) (3 1) (- 2))))
+  '(seq ,one ,(pick two one two) ,three ,(pick '(tune (2 1) (1 3)) '(tune (3 1) (1 3)) '(tune (0 1) (1 3)) '(tune (4 1) (1 3)) '(tune (2 2) (1 2)))))
+(op whole-song () here
+  (let bpm (between 104 118))
+  (let spell (a-spell))
+  (let shade (between 1 6))
+  (let on-by (pick 1 -1))
+  (let drone '(held (loop (low way))))
+  (let voice '(lead (loop (low (free theme)))))
+  (let reply-line '(upper (loop (low (free reply)))))
+  (let chords-too '(l (rewrite way (beneath theme ,shade))))
+  (let home-chords '(l (rewrite way (beneath motif ,shade))))
+  (let the-blow '(l (low808 (loop low-line)) (growl (loop grind))))
+  (let edge (pick '(l) '(l (out 4 drums low808 growl)) '(l (out 2 drums low808 growl)) '(l (breath 1))))
+  ; Each turn of the circle: the spell, what answers, the ring.
+  (let turn-of (vau (how wheel-how more) there
+    '(l (rewrite theme ,@how) (rewrite reply (answered-low theme)) (rewrite wheel ,@wheel-how) (rewrite circle (hotter 0.04) ,@more) circle)))
+  (let word '(l (one-word-more ,on-by)))
+  (let the-void (vau (how more) there '(l (rewrite theme ,@how) ,@more the-dark)))
+  (let undoing (pick '(l mirrored) '(l turned-round) '(l (climbing -1)) '(l retrograde)))
+  (let war '(l (rewrite blow (the-rhythm-of theme)) (rewrite wheel (thicker 3))
+    (rewrite circle (hotter 0.03) (left-by upper) (joined-by (clap (loop claps)))) circle))
+  '(page
+    ; hex: a spell with a word more each time, in a ring of toms
+    (use "forms")
+    (use "witching")
+    (phrase way ,(eval '(beneath ,spell ,shade 0) here))
+    (phrase motif ,spell)
+    (phrase theme motif)
+    (phrase shadow motif)
+    (phrase reply motif)
+    ; The blow is one string: the kick, the 808, what growls. The ring is four
+    ; pieces that change places.
+    (phrase first-blow (join ,(pick "X---------------" "X-----------X---" "X-----X---------" "X--X------------") "|" ,(pick "----------------" "X---------------" "----------X-----" "X-------------X-")))
+    (phrase blow first-blow)
+    (phrase wheel (join ,(pick "x--x" "X---" "x-x-") ,(pick "--x-" "x---" "----") ,(pick "X--x" "--X-" "x---") ,(pick "x-x-" "--xx" "--x-")))
+    (phrase toms (grid (kick blow) (tom3 wheel) (,(pick 'tom2 'timpani) ,(pick "------------x-x-" "----x-----------" "----------x----x" "--------X-------"))))
+    (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X-----X-" "------------X---"))))
+    (phrase low-line (pulse blow (roots (low (low (low way))))))
+    (phrase grind (pulse blow (roots (low (low way)))))
+    (phrase circle (section 8 full ,(about 0.77) (over way) (drums (loop toms)) ,@the-blow ,voice ,@edge (at 5 (rewrite wheel turned-round))))
+    (phrase the-dark (section ,(pick 4 4 8) still ,(about 0.29) (over way) (lead (loop (far (low (free theme))))) ,drone ,@(pick '(l) '(l (out 4 held)) '(l (breath 2)))))
+    (song ,(a-name)
+      (style ,style)
+      (bpm ,bpm)
+      (key ,(pick 'c 'c# 'd 'c# 'd) ,(pick 'phrygian 'locrian 'harmonic 'phrygian 'hijaz))
+      (seed ,(between 1 9999))
+      (hall ,(pick 5 6 7) 1.8)
+      (press 4 0.45)
+      ,(a-world)
+      (players
+        (drums ,(pick 'kit 'tight-kit 'tr808) (level ,(between 7 9)) (skins ,(between -8 -5) -6 ,(between -9 -5) -6) (room ,(between -14 -9)))
+        (clap ,(pick 'tr808 'tr909) (level ,(between 5 7)) (skins 0 ,(between -8 -5) 0 0) (wide 1.6) (room -3))
+        (low808 long-808 (level ,(between 4 6)))
+        (growl ,(pick 'reese-bass '808-bass) (level ,(between 1 3)) (cut 80) (room -20))
+        (lead ,(hire 'witch-voice 'cello 'lead-guitar 'trombone) (level ,(between 1 4)) (room ,(between -5 -1)) (echo ,(between -14 -9)))
+        (upper ,(hire 'monks 'cello 'trombone 'tonewheels) (level ,(between -2 1)) (pan ,(pick -0.16 0.16)) (room -4))
+        (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -7 -4)) (room -4)))
+      ,(pick
+        '(section 4 open ,(about 0.25) (over way) (lead (loop (far (low (free theme))))))
+        '(section 4 open ,(about 0.31) (over way) ,drone ,voice ,@(pick '(l) '(l (out 4 held))))
+        '(section 4 open ,(about 0.42) (over way) (drums (far (loop toms))) ,voice ,@(pick '(l) '(l (out 4 drums))))
+        '(section 4 open ,(about 0.68) (over way) (drums (loop toms)) ,@the-blow ,voice)
+        '(section 8 open ,(about 0.28) (over way) (low808 (loop low-line)) ,voice))
+      circle
+      ,@(pick
+        '(l ,@(turn-of word '(l (thicker 2)) '(l (joined-by ,reply-line))) ,@(the-void '(l (back-to motif) ,@undoing) chords-too) ,@war
+            ,@(turn-of word '(l (thicker 4)) '(l (left-by clap) (joined-by ,drone) (joined-by ,reply-line))) ,@home-chords)
+        '(l ,@(turn-of word '(l (thicker 2)) '(l (joined-by ,reply-line))) ,@(turn-of word '(l (thicker 4)) '(l (joined-by ,drone))) ,@(the-void '(l bare) '(l))
+            (rewrite theme (back-to motif) ,@undoing) ,@chords-too ,@war ,@home-chords)
+        '(l ,@(the-void '(l (back-to motif) droned) '(l)) (rewrite theme (back-to motif) ,@undoing) ,@chords-too ,@war ,@home-chords
+            ,@(turn-of '(l (back-to motif) ,@word) '(l (thicker 2)) '(l (left-by clap) (joined-by ,reply-line))) ,@(turn-of word '(l (thicker 4)) '(l (joined-by ,drone)))))
+      ; As it was first said, everyone in the ring.
+      (rewrite theme (back-to motif))
+      (rewrite blow (back-to first-blow) fuller)
+      (rewrite shadow (against way))
+      (rewrite circle the-finale (left-by out) (left-by breath) (joined-by ,voice) (joined-by (upper (loop (low (free shadow))))) (joined-by (clap (loop claps))) (joined-by ,drone))
+      circle
+      ,@(pick
+        '(l (section 4 close ,(about 0.24) (over way) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (section 8 close ,(about 0.3) (over way) ,drone (lead (leave 4 (loop (low (free theme)))))))
+        '(l (section 4 close ,(about 0.69) (over way) (drums (loop toms)) ,@the-blow ,voice))
+        '(l (section 4 close ,(about 0.35) (over way) (low808 (loop low-line)) ,drone))))))

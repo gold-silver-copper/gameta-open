@@ -52,11 +52,46 @@
   (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (strokes-but (written-out (nth m k) here) 1 0 1)))) here))
 ; ---- Hats, and what is hung over the beat ----
 (op thinned (n m) here (strokes-by 'drop n m))
+(op low-words (long) here (if (< 1 long) '(several (- 1/2) (2 1/2) (1 ,(- long 1))) '(several (- 1/2) (2 1/2))))
 ; ---- The tape the drums are on ----
 ; Recorded faster, and so played slower: lower, longer, and more worn.
 (op sunken (m) here
   (let m (source m here))
   '(reel ,(floor (* 9/8 (eval (nth m 1) here))) ,(+ 1/10 (eval (nth m 2) here)) ,(nth m 3)))
+; Two bits of it gone, and what is left held twice as long.
+(op ruined (m) here
+  (let m (source m here))
+  '(crush ,(- (eval (nth m 1) here) 2) ,(* 2 (eval (nth m 2) here)) ,(nth m 3)))
+; ---- Where a tape drops out, and who strikes there ----
+; A bar of steps, `X` where the tape is heard: it loses one more of them; four
+; bars of it; and what falls into its holes, but where the clap is.
+(op losing (which m) here
+  (let steps-of (letters (eval m here)))
+  '(join ,(eval '(join ,@(item-by-item (vau (c k all) there (if (= k which) "-" c)) steps-of)) here)))
+(op four-of (steps-of) here (join steps-of steps-of steps-of steps-of))
+(op in-the-holes (steps-of) here
+  (eval '(join ,@(item-by-item (vau (c k all) there (if (+ (= k 9) (is c "X")) "-" "X")) (letters steps-of))) here))
+; ---- A spell, and who answers it ----
+; It is said with one word more: the first silence of each bar gives half a
+; beat to the note before it, a step on.
+(op one-word-more (by m) here
+  (item-by-item (vau (b k all) there (word-more (written-out b here) by (first-rest (written-out b here) 1))) (written-out m here)))
+(op word-more (bar by at-that) here
+  (item-by-item (vau (n k all) there
+      (if (= k at-that)
+        (if (< 1/2 (note-beats n)) '(several (,(folded (+ by (word-before bar k))) 1/2) (- ,(- (note-beats n) 1/2))) '(,(folded (+ by (word-before bar k))) 1/2))
+        n)) bar))
+(op first-rest (bar k) here (if (< (count bar) k) 0 (if (note-rests (nth bar k)) k (first-rest bar (+ k 1)))))
+(op word-before (bar k) here (if (< k 2) 1 (eval (called (nth bar (- k 1))) here)))
+; A piece of a string of steps with one stroke more in it.
+(op thicker (which m) here
+  (item-by-item (vau (p k all) there (if (= k which) (restruck 'add 1 (eval p here)) p)) (source m here)))
+; Where a tune is silent for a beat or more, two low words; else nothing.
+(op answered-low ('what m) here
+  (item-by-item (vau (b k all) there
+      (item-by-item (vau (n j many) there
+          (if (* (note-rests n) (< 3/4 (note-beats n))) (low-words (note-beats n)) '(- ,(note-beats n)))) (written-out b here)))
+    (written-out what here)))
 ; Somebody's hand on it, in the last bar of a section
 ; (once: a tape that stops cannot be stopped).
 (op stopping ('who m) here
