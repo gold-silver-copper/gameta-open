@@ -201,6 +201,7 @@ impl FmVoice {
         if !hz.is_finite() {
             return;
         }
+        self.env.iter_mut().for_each(super::reopen);
         self.target = hz;
         self.vel = self.vel.max(finite(vel, 0.0) * 0.8);
         if self.patch.glide <= 0.0 {
