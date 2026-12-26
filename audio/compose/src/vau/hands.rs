@@ -430,9 +430,7 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
     if up == pairs.len() || down == pairs.len() {
         cost += 9.0;
     }
-    // Fifths and octaves side by side: one voice where there were two. (A
-    // chord that is nothing else has nothing else to go by.)
-    let bare = chord.tones.count_ones() == 2;
+    // Fifths and octaves side by side: one voice where there were two.
     let strict = if hand.manner == Manner::Four {
         4.0
     } else {
@@ -441,7 +439,7 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
     for (i, (a, b)) in pairs.iter().enumerate() {
         for (c, d) in pairs.iter().skip(i + 1) {
             let hollow = matches!((c - a).rem_euclid(12), 0 | 7);
-            if hollow && c - a == d - b && b != a && !bare {
+            if hollow && c - a == d - b && b != a {
                 cost += strict;
             }
         }

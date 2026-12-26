@@ -89,6 +89,13 @@ fn slid(c: &Count) -> Option<String> {
     wrong.then(|| c.to_string())
 }
 
+/// Whether they cover the tune, with its own note or one close over it, more
+/// than the chords as they are written do.
+fn covers(old: &Count, new: &Count) -> bool {
+    let over = |c: &Count| (c.doubled + c.masked) / c.sung.max(1e-9);
+    new.sung > 8.0 && over(new) > over(old) + 0.1
+}
+
 fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
     let (mut old, mut new) = (Count::default(), Count::default());
     for n in songs {
@@ -104,6 +111,10 @@ fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
     }
     println!("{name}\n  was {old}\n  is  {new}");
     assert_eq!(slid(&new), None, "{name} was {old}");
+    assert!(
+        !covers(&old, &new),
+        "{name} covers its tune: was {old}, is {new}"
+    );
     // (And the count sees a chord button where there was one.)
     assert!(
         old.changes < 10 || slid(&old).is_some(),
@@ -284,6 +295,26 @@ const PAGE: &str = "(song t (bpm 120) (key c minor)
 
 fn page(hands: &str, way: &str) -> String {
     PAGE.replace("HANDS", hands).replace("WAY", way)
+}
+
+#[test]
+fn a_hand_on_the_tune_covers_it() {
+    let tone = |who: &str, pitch, chord| Tone {
+        who: who.into(),
+        at: 0.0,
+        end: 16.0,
+        pitch,
+        chord,
+    };
+    let song = |hand: [i32; 3]| {
+        let mut all = vec![tone("lead", 67, false)];
+        all.extend(hand.map(|p| tone("keys", p, true)));
+        Count::of(&all, "keys", 1.0)
+    };
+    let under = song([55, 60, 63]);
+    assert!(!covers(&under, &song([51, 55, 60])));
+    assert!(covers(&under, &song([60, 63, 67])));
+    assert!(covers(&under, &song([60, 63, 72])));
 }
 
 #[test]
