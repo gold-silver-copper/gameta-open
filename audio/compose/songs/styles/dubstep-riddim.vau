@@ -79,7 +79,11 @@
         '(section 8 open ,(nearly 0.39) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (out 2 held))
         '(section 4 open ,(nearly 0.35) (over way) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.43) (over way) (held (loop (low way))) (lead (loop (free theme))) (out 4 held))))
+; (One song in four ends on a blow.)
 (op a-parting () here
+  (if (= (between 1 4) 1)
+    (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
+          (a-last-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.27) (over way) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.24) (over way) (lead (leave 4 (loop (far (free theme)))))))
@@ -87,7 +91,7 @@
     '(l (section 8 close ,(nearly 0.48) (over way)
           (drums (seq (take 7 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 7 (loop low-line)) (low (low (low (free (tune (1 4))))))))
-          (wub (seq (take 7 (loop (wobbled sway (low (low (free riff)))))) (low (low (free (tune (1 4 hard)))))))))))
+          (wub (seq (take 7 (loop (wobbled sway (low (low (free riff)))))) (low (low (free (tune (1 4 hard))))))))))))
 
 ; ---- The wobble: two bars of it ----
 (op a-sway () here '(rates ,@(pick '(l 2 2 2 4) '(l 1 2 2 4) '(l 2 2 4 2) '(l 2 4 2 3) '(l 1 1 2 4) '(l 2 2 1 1) '(l 3 3 2 4) '(l 2 1 2 1))
