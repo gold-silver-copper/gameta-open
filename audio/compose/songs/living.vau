@@ -22,13 +22,14 @@
   (let one (moved (pick 0 1 2 3 0 -1 -2 -3) '(tune ,@bar)))
   (let far-off (pick -2 -1 1 2 3 -3))
   (let up (pick 1 -1))
-  (let other (pick (mirrored one) (mirrored (turned-round one)) (moved far-off (turned-round one))))
+  ; (Upside down it may be the same chord: where it stands alone it is moved.)
+  (let elsewhere (pick (moved up (mirrored one)) (moved up (mirrored (turned-round one))) (moved far-off (turned-round one))))
   (let begun (two-in-one (window 0 2 one) '(l (- 2))))
   (pick
     '(seq ,one ,(moved far-off one) ,(moved (pick 0 0 -1 2) one) (tune ,@way-home))
-    '(seq ,one ,other ,one (tune ,@way-home))
+    '(seq ,one ,elsewhere ,one (tune ,@way-home))
     '(seq ,one ,(moved up one) ,(moved (* 2 up) one) (tune ,@way-home))
-    '(seq ,one ,one ,other (tune ,@way-home))
+    '(seq ,one ,one ,elsewhere (tune ,@way-home))
     '(seq ,one ,(held-on one up) ,(moved far-off one) (tune ,@way-home))
     '(seq ,begun ,(moved up begun) ,one (tune ,@way-home))))
 ; The first of these ways and no other, for `razor` and `weight`.
@@ -42,11 +43,13 @@
   (let far-off (pick -2 -1 1 2 3 -3))
   (let up (pick 1 -1))
   (let other (pick (mirrored one) (mirrored (turned-round one)) (moved far-off (turned-round one))))
+  ; (Upside down it may be the same chord: where it stands alone it is moved.)
+  (let elsewhere (pick (moved up (mirrored one)) (moved up (mirrored (turned-round one))) (moved far-off (turned-round one))))
   (pick
     '(seq ,one ,(moved far-off one) ,(moved (pick 0 0 -1 2) one) (tune ,@way-home))
-    '(seq ,one ,other ,one (tune ,@way-home))
+    '(seq ,one ,elsewhere ,one (tune ,@way-home))
     '(seq ,one ,(moved up one) ,(moved (* 2 up) one) (tune ,@way-home))
-    '(seq ,one ,one ,other (tune ,@way-home))
+    '(seq ,one ,one ,elsewhere (tune ,@way-home))
     '(seq ,one ,other ,(moved up other) (tune ,@way-home))))
 ; What a bar begins on, held, and a neighbour that leads on.
 (op held-on (one up) here
