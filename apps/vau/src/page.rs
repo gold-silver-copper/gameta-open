@@ -2115,7 +2115,7 @@ fn build_phrases(
     }
 
     for phrase in &mut phrases {
-        carry_lits(phrase);
+        if false { carry_lits(phrase); }
     }
 
     // 4. Resolve `by_site`, compute rewrite timings (with rule-first stagger), and precompute diffs.
