@@ -1,5 +1,5 @@
 //! A short piece for string quintet in D minor, written as data and played
-//! on the bowed-string models (`synth::instruments::node::Strings`: two violins, a
+//! on the bowed-string models (`synth::instruments::node::Cello`: two violins, a
 //! viola, a cello and a double bass), each through a strip of one desk into
 //! a hall and a master.
 //!
@@ -20,7 +20,7 @@ use std::process::ExitCode;
 
 use dsp::{Bowing, MasterSettings};
 use synth::fx::desk::{Desk, Track};
-use synth::instruments::node::{Bow, Strings, bowed};
+use synth::instruments::node::{Cello, Drawn, cello};
 use synth::song::{NodeRef, Note, Song, SongBuilder};
 use string_songs::{ANSWER, GRID, HALL, ROUND, TUNE, asked, broken, finish, seconds, sixteenths, swell, tempo};
 
@@ -45,23 +45,23 @@ const SHIMMER: [f32; 8] = [57.0, 58.0, 57.0, 55.0, 58.0, 57.0, 53.0, 57.0];
 
 /// The five players.
 struct Quintet {
-    first: NodeRef<Strings>,
-    second: NodeRef<Strings>,
-    viola: NodeRef<Strings>,
-    cello: NodeRef<Strings>,
-    bass: NodeRef<Strings>,
+    first: NodeRef<Cello>,
+    second: NodeRef<Cello>,
+    viola: NodeRef<Cello>,
+    cello: NodeRef<Cello>,
+    bass: NodeRef<Cello>,
 }
 
 /// One note of `who`, at sixteenth `step` of `bar`.
 fn bow(
     s: &mut SongBuilder,
-    who: NodeRef<Strings>,
+    who: NodeRef<Cello>,
     (bar, step, len): (usize, usize, usize),
     (pitch, bowing): (f32, Bowing),
     loud: f32,
 ) {
     let at = sixteenths(bar * GRID + step);
-    let hit = Bow::at(pitch).bowing(bowing);
+    let hit = Drawn::at(pitch).bowing(bowing);
     s.note(who, Note::new(at, sixteenths(len), hit).velocity(loud));
 }
 
@@ -164,7 +164,7 @@ fn song() -> Result<Song, String> {
     // Each player its own bow noise, seated left to right as a quartet
     // sits, the bass behind the cello.
     let mut seat = |preset, seed, level, pan, room| {
-        let player = s.add(Strings::new(preset).seed(seed));
+        let player = s.add(Cello::new(preset).seed(seed));
         let track = Track {
             level,
             pan,
@@ -175,11 +175,11 @@ fn song() -> Result<Song, String> {
         player
     };
     let q = Quintet {
-        first: seat(bowed::VIOLIN, 11, 2.0, -0.3, -10.0),
-        second: seat(bowed::VIOLIN, 23, 0.0, -0.12, -10.0),
-        viola: seat(bowed::VIOLA, 37, 1.0, 0.15, -10.0),
-        cello: seat(bowed::CELLO, 41, 4.0, 0.35, -12.0),
-        bass: seat(bowed::DOUBLE_BASS, 53, 2.0, 0.2, -16.0),
+        first: seat(cello::VIOLIN, 11, 2.0, -0.3, -10.0),
+        second: seat(cello::VIOLIN, 23, 0.0, -0.12, -10.0),
+        viola: seat(cello::VIOLA, 37, 1.0, 0.15, -10.0),
+        cello: seat(cello::CELLO, 41, 4.0, 0.35, -12.0),
+        bass: seat(cello::BASS, 53, 2.0, 0.2, -16.0),
     };
     first_half(&mut s, &q);
     second_half(&mut s, &q);
