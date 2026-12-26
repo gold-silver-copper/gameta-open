@@ -263,8 +263,7 @@ impl Node for ChoirsNode {
                         let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
                         self.singers.play_owned(
                             s.sing,
-                            dsp::hz(s.pitch),
-                            velocity,
+                            (dsp::hz(s.pitch), velocity),
                             (HELD, span, elapsed),
                             Some(e.occ.0),
                             (level, timbre, pitch, vibrato, vowel),

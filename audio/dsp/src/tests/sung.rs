@@ -1404,7 +1404,7 @@ fn led(choir: Choir, sing: Sing, notes: &[f32], long: f32, led: Led) -> Vec<f32>
     let own = (1.0, 0.0, 0.0, 1.0, -1.0);
     (notes.iter())
         .flat_map(|n| {
-            singers.play_owned(sing, hz(*n), 0.7, (hold, 0, 0), Some(1), own, led);
+            singers.play_owned(sing, (hz(*n), 0.7), (hold, 0, 0), Some(1), own, led);
             take(hold as usize, || singers.run())
         })
         .collect()
