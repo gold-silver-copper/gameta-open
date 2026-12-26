@@ -42,6 +42,7 @@ use crate::pattern::score::Score;
 use eval::{Eval, Here, Names, World};
 use music::Told;
 use play::Song;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// The word book every song starts with.
@@ -95,9 +96,15 @@ fn told(
     told.extend(song.music.lights());
     // (When each was first in force, where the song has it: a bar cut short
     // is shorter.)
-    for (k, v) in song.versions.iter_mut().enumerate() {
-        let of = told.iter().filter(|t| t.made == Some(k));
-        if let Some(at) = of.map(|t| t.at).min() {
+    let mut first = BTreeMap::new();
+    for t in &told {
+        if let Some(k) = t.made {
+            let at = first.entry(k).or_insert(t.at);
+            *at = t.at.min(*at);
+        }
+    }
+    for (k, at) in first {
+        if let Some(v) = song.versions.get_mut(k) {
             v.from = at.to_f64();
         }
     }

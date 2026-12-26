@@ -124,6 +124,12 @@ pub fn facts(
             .collect()
     };
     let phrases = names("phrase");
+    // (A section can stand in what a phrase has become.)
+    let mut texts = trees.clone();
+    for (k, v) in song.versions.iter().enumerate() {
+        let file = super::eval::version_file(file, k);
+        texts.extend(read(&file, &v.text).map_err(|f| f.to_string())?);
+    }
     let players: BTreeSet<&str> = song.players.iter().map(|p| &*p.name).collect();
     // (Where bars are cut short, a strong beat is where the cut bar has it.)
     let keep = song.meter;
@@ -160,7 +166,7 @@ pub fn facts(
         };
         let end = e.at.plus(e.len).map_err(|e| e.0)?;
         let mut own = Vec::new();
-        for l in (find(&trees, &e.by).and_then(Node::list).unwrap_or_default()).iter() {
+        for l in (find(&texts, &e.by).and_then(Node::list).unwrap_or_default()).iter() {
             given(l, &players, &mut own);
         }
         // (Who only rests does not play; and what no line of the page gave
