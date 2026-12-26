@@ -1169,7 +1169,7 @@ fn bars_ring_as_long_as_recorded_ones() {
     ] {
         let mut s = Struck::new(RATE, body, 7);
         s.play(Stroke::Still, crate::hz(note), 0.9, 4_000_000, None);
-        let long = (0.5 * real).min(3.0);
+        let long = f32::min(0.5 * real, 3.0);
         let x = take((long * RATE) as usize, || s.run());
         let ring = t60(&x, crate::hz(note), (0.1 * long, 0.9 * long), 0.1 * long);
         println!("{name} {note}: {ring:.1} s, {real} recorded");
