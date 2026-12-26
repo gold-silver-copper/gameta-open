@@ -117,15 +117,12 @@
   (if (sung-in m here)
     (item-by-item (vau (b k all) there (emptier b)) m)
     (strokes-by 'drop 1 m))))
-; Begun one further on, and so with a rule's own edits, a riff's cells, bars, a
-; cut break's beats.
+; Begun one further on, and so with a rule's own edits, a riff's cells, bars.
 (op turned-round (m) here
   (let m (written-out m here))
-  (if (if (count m) (is (called m) 'razor) 0)
-    '(razor ,(nth m 1) ,@(tail (tail m)) ,(nth m 2))
   (if (if (count m) (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join) (is (called m) 'rates)) 0)
     '(,(called m) ,@(tail m) ,(nth m 1))
-    (strokes-by 'turn 3 m))))
+    (strokes-by 'turn 3 m)))
 ; Its bones: of each bar the first note of a beat or more, and the last.
 (op bare (m) here
   (let m (written-out m here))
@@ -191,32 +188,6 @@
 ; long, is in its chord, if that takes a seventh in one bar of three.
 (op harmonised-closely ('what turn m) here (chords-from (harmony (written-out what here) turn 1)))
 (op chords-from (found) here '(chords ,@found))
-; For a tune that creeps by half steps in a dark style (witch house's word):
-; the roots as `harmonised` finds them and no seventh on any. Where a bar rests
-; on two neighbours, its chord has the one that is sung longer, and the other
-; rubs. What the tune sings the chord need not say: its third sung, it is a bare
-; fifth; its fifth sung, it is the key's own, if that is not bright (`dark`);
-; and else it is minor, whatever the key has.
-(op dread ('what turn m) here
-  (let sung (written-out what here))
-  (item-by-item (vau (c k all) there
-      (let bar (written-out (nth sung (+ 1 (mod (- k 1) 4))) here))
-      (let d (longer-sung bar (root-of c) (< 1 (count c))))
-      '(,d ,(nth c 1) ,(if (beats-on bar (+ d 4) 1) 'dark (if (beats-on bar (+ d 2) 1) 'open 'minor))))
-    (chords-from (harmony sung turn 0))))
-; Of a seventh chord the root, or, if its seventh is sung longer, the triad that
-; has it on top; but not home, which is not come to on the way.
-(op longer-sung (bar d has-seven) here
-  (let above (+ 1 (mod (+ d 1) 7)))
-  (if (* has-seven (< (beats-on bar d 1) (beats-on bar (- d 1) 1)))
-    (if (= above 1) (+ 1 (mod (- d 2) 7)) above)
-    d))
-; For how many beats this step of the key is sung, high or low.
-(op beats-on (bar d k) here
-  (if (< (count bar) k) 0
-    (+ (if (note-stays (nth bar k)) 0
-         (if (= (mod (- (eval (called (nth bar k)) here) d) 7) 0) (note-beats (nth bar k)) 0))
-       (beats-on bar d (+ k 1)))))
 (op harmony (sung turn close) here
   (let one (written-out (nth sung 1) here))
   (let two (written-out (nth sung 2) here))
@@ -230,36 +201,6 @@
   (let c6 (chord-for two (* 5 turn) close c5 c2 0))
   (let c7 (chord-for three (+ 2 turn) close c6 c3 0))
   '(found ,c1 ,c2 ,c3 ,c4 ,c5 ,c6 ,c7 ,(chord-for four 1 close c4 c4 1)))
-; The chords of a tune of any length, each of `span` bars: one that has what
-; every one of its bars rests on, if there is one; or what each begins on; or at
-; least what the first does. A tune shorter than eight bars goes round until
-; there are eight, on other chords each time. The last is not home.
-(op harmonised-over (span 'what turn m) here
-  (let sung (written-out what here))
-  (let long (if (< (count sung) 8) 8 (count sung)))
-  (chords-from (chords-over sung span turn 1 (floor (/ (+ long span -1) span)) (floor (/ (+ (count sung) span -1) span)) '(found))))
-(op chords-over (sung span turn k all-of round so-far) here
-  (if (< all-of k) so-far
-    (chords-over sung span turn (+ k 1) all-of round
-      '(found ,@so-far ,(as-long-as span (chord-over sung span turn k (= k all-of) (chord-ago so-far k 1) (chord-ago so-far k (if (< round k) round 2))))))))
-(op as-long-as (span chord) here '(,(called chord) ,span ,@(if (< 1 (count chord)) '(l seven) '(l))))
-; (0 where there is none yet.)
-(op chord-ago (so-far k ago) here (if (< ago k) (nth so-far (- k ago)) 0))
-(op chord-over (sung span turn k at-end before ago) here
-  (let from-bar (+ 1 (* span (- k 1))))
-  (let from (if at-end 1 (* k turn)))
-  (let never (if at-end 1 0))
-  (chord-long '(tune ,@(rests-over sung from-bar span)) '(tune ,@(begun-over sung from-bar span)) from (root-of before) (root-of ago) never))
-(op chord-long (rests begun from x y never) here
-  (either (sought rests from 1 0 x y never) (sought rests from 1 0 x x never) (sought rests from 1 1 x x never)
-          (sought begun from 1 0 x y never) (sought begun from 1 0 x x never)
-          (sought begun from 1 1 x x never) (sought begun from 1 1 0 0 0)
-          (sought '(tune ,(nth begun 1)) from 1 0 x x never)))
-(op rests-over (sung at-bar left) here
-  (if (< left 1) '(l) '(l ,@(resting (written-out (nth sung at-bar) here) 0) ,@(rests-over sung (+ at-bar 1) (- left 1)))))
-(op begun-over (sung at-bar left) here
-  (if (< left 1) '(l)
-    '(l (,(called (nth (resting (written-out (nth sung at-bar) here) 0) 1)) 4) ,@(begun-over sung (+ at-bar 1) (- left 1)))))
 ; The first of these that comes to something; the others are not looked for.
 (op either ('...ways) here (either-from ways 1 here))
 (op either-from (ways k there) here
@@ -548,18 +489,16 @@
 (op strikes (steps) here (strikes-in (letters steps)))
 (op strikes-in (all) here (eval '(+ 0 ,@(each k (count all) (is-struck (nth all k)))) here))
 (op is-struck (c) here (+ (is c "X") (is c "x")))
-; Whether any falls between two eighths: that one is no backbeat's.
-(op between-eighths (steps) here
+(op off-beats (steps) here
   (let all (letters steps))
-  (< 0 (eval '(+ 0 ,@(each k (count all) (* (is-struck (nth all k)) (= 0 (mod k 2))))) here)))
-; At how many steps of a bar one of two is struck and the other is not.
-(op strokes-apart (one other) here
+  (eval '(+ 0 ,@(each k (count all) (* (is-struck (nth all k)) (< 0 (mod (- k 1) 4))))) here))
+; Whether two are struck at the same steps, however hard.
+(op struck-alike (one other) here
   (let a (letters one))
   (let b (letters other))
-  (eval '(+ 0 ,@(each k 16 (- 1 (= (is-struck (nth a k)) (is-struck (nth b k)))))) here))
+  (= 0 (eval '(+ 0 ,@(each k 16 (- 1 (= (is-struck (nth a k)) (is-struck (nth b k)))))) here)))
 ; An accident: of a player's last bars the latest whose strokes make a figure,
-; three to eight of them and one or more between the eighths, two strokes or
-; more from being `but`.
+; three to eight of them and one or more off the beat, struck as `but` is not.
 ; If there was none, with the kick among them; and if there is none of these
 ; either, the phrase stays what it is.
 (op accident ('who 'drum but m) here
@@ -570,5 +509,5 @@
 (op accident-from (ago who drum but m there) here
   (let steps (eval '(just-struck ,who ,drum 1 ,ago) there))
   (let many (strikes steps))
-  (if (* (< 2 many) (< many 9) (between-eighths steps) (< 1 (strokes-apart steps but))) steps
+  (if (* (< 2 many) (< many 9) (< 0 (off-beats steps)) (- 1 (struck-alike steps but))) steps
     (if (< ago 7) (accident-from (+ ago 1) who drum but m there) m)))

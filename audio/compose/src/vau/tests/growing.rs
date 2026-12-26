@@ -1991,22 +1991,7 @@ fn repeating_a_chord_is_not_a_change() {
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
     let start = std::time::Instant::now();
     let mut wrong = Vec::new();
-    let sample: Vec<u64> = match style {
-        "iron" => vec![
-            93041, 93044, 93047, 93059, 93062, 93078, 93085, 93087, 93092, 93099, 93105, 93108,
-            93126, 93129, 93132, 93140, 93147, 93159, 93166, 93179, 93182, 93185, 93187, 93194,
-            93206, 93208, 93215, 93216, 93223, 93230, 93237, 93239, 93246, 93248, 93251, 93254,
-            93267, 93274, 93280, 93289,
-        ],
-        "night" => vec![
-            93042, 93045, 93048, 93058, 93061, 93071, 93074, 93081, 93089, 93096, 93103, 93109,
-            93112, 93130, 93133, 93143, 93155, 93162, 93175, 93178, 93181, 93184, 93191, 93198,
-            93203, 93212, 93219, 93226, 93233, 93240, 93242, 93250, 93263, 93271, 93278, 93284,
-            93286, 93293, 93304, 93307,
-        ],
-        _ => (93040..93080).collect(),
-    };
-    for n in sample.into_iter().skip(hand).step_by(8) {
+    for n in (93040..93080).skip(hand).step_by(8) {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
@@ -2073,12 +2058,15 @@ macro_rules! converted {
 }
 
 converted! {
-    iron: ("living", "iron", "theme", "lead|upper"),
-    night: ("living", "night", "theme", "lead|upper"),
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
+    tearout: ("dubstep", "tearout", "riff", "growl"),
+    brostep: ("dubstep", "brostep", "riff", "wub"),
+    deep: ("dubstep", "deep", "riff", "sub"),
+    colorbass: ("dubstep", "colorbass", "way", "held"),
 }

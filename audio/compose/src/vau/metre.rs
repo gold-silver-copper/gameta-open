@@ -35,125 +35,6 @@ pub fn fitted(page: Vec<Node>) -> Vec<Node> {
     }
 }
 
-/// What an edit made of `first`, made to fit the metre as its page was: of an
-/// expression that fits already nothing is changed. (A page that was not
-/// fitted, being written past its bars, is let be, and so is what it becomes.)
-/// Else the first note there is no time for, and it is left as it was.
-pub fn refitted(now: &Node, first: &Node, keep: f64) -> Result<Node, Node> {
-    if keep <= 0.0 || keep >= 1.0 || fit(first, keep) != *first {
-        return Ok(now.clone());
-    }
-    let new = refit(now, keep);
-    match lost(&new, keep) {
-        Some(note) => Err(note),
-        None => Ok(new),
-    }
-}
-
-/// As [`fit`], but a tune all of whose notes are heard is let be: its last one
-/// may be short, and nothing before it need give way.
-fn refit(n: &Node, keep: f64) -> Node {
-    match n.list() {
-        Some(l) if n.head() == Some("tune") => match (lost(n, keep), l.split_first()) {
-            (Some(_), Some((head, notes))) => Node {
-                at: n.at.clone(),
-                form: Form::List(
-                    std::iter::once(head.clone())
-                        .chain(bar_by_bar(notes, keep))
-                        .collect::<Vec<Node>>()
-                        .into(),
-                ),
-            },
-            _ => n.clone(),
-        },
-        Some(l) if n.head() != Some("use") => {
-            let part = |x: &Node| match &x.form {
-                Form::Text(t) => Form::Text(strokes(t, keep).into()),
-                _ => refit(x, keep).form,
-            };
-            let all: Vec<Node> = (l.iter())
-                .map(|x| Node {
-                    at: x.at.clone(),
-                    form: part(x),
-                })
-                .collect();
-            Node {
-                at: n.at.clone(),
-                form: Form::List(all.into()),
-            }
-        }
-        _ => fit(n, keep),
-    }
-}
-
-/// The notes of a tune, only those bars fitted that would lose one; the others
-/// to the letter. (One that goes over a bar's end is let be, with all of it.)
-fn bar_by_bar(notes: &[Node], keep: f64) -> Vec<Node> {
-    let mut bars: Vec<Vec<Node>> = Vec::new();
-    let mut at = 0.0;
-    for n in notes {
-        let long = beats(n);
-        let bar = ((at + 1e-6) / BEATS) as usize;
-        if at + long > (bar + 1) as f64 * BEATS + 1e-6 {
-            return notes.to_vec();
-        }
-        if bars.len() <= bar {
-            bars.push(Vec::new());
-        }
-        if let Some(last) = bars.last_mut() {
-            last.push(n.clone());
-        }
-        at += long;
-    }
-    let cut = BEATS * (1.0 - keep);
-    let heard = |bar: &[Node]| {
-        let mut at = 0.0;
-        bar.iter().all(|n| {
-            let from = at;
-            at += beats(n);
-            is_rest(n) || from + 1e-6 < keep * BEATS
-        })
-    };
-    (bars.into_iter())
-        .flat_map(|bar| match heard(&bar) {
-            true => bar,
-            false => tune(&bar, cut, 48).unwrap_or(bar),
-        })
-        .collect()
-}
-
-/// How many beats a note of a tune has: one, if it does not say.
-fn beats(n: &Node) -> f64 {
-    match n.list() {
-        Some([_, long, ..]) => match &long.form {
-            Form::Num(q, _) => q.to_f64(),
-            _ => 1.0,
-        },
-        _ => 1.0,
-    }
-}
-
-fn is_rest(n: &Node) -> bool {
-    n.list().and_then(<[Node]>::first).unwrap_or(n).word() == Some("-")
-}
-
-/// The first note of a tune in `n` that begins where a bar has ended.
-fn lost(n: &Node, keep: f64) -> Option<Node> {
-    let l = n.list()?;
-    if n.head() != Some("tune") {
-        return l.iter().find_map(|x| lost(x, keep));
-    }
-    let mut at = 0.0;
-    for x in l.iter().skip(1) {
-        // (Thirds do not add up to whole beats, but for a hair.)
-        if !is_rest(x) && (at + 1e-6) % BEATS >= keep * BEATS {
-            return Some(x.clone());
-        }
-        at += beats(x);
-    }
-    None
-}
-
 fn fit(n: &Node, keep: f64) -> Node {
     // (The name of a book is no line of strokes, however long it is.)
     let Some(l) = n.list().filter(|_| n.head() != Some("use")) else {
@@ -164,7 +45,7 @@ fn fit(n: &Node, keep: f64) -> Node {
         form: Form::List(l.into()),
     };
     if let (Some("tune"), Some((head, notes))) = (n.head(), l.split_first()) {
-        let sung = tune(notes, BEATS * (1.0 - keep), 16).unwrap_or_else(|| notes.to_vec());
+        let sung = tune(notes, BEATS * (1.0 - keep)).unwrap_or_else(|| notes.to_vec());
         return list(std::iter::once(head.clone()).chain(sung).collect());
     }
     let struck = |x: &Node| match &x.form {
@@ -219,7 +100,7 @@ type Sung = (Node, f64, Vec<Node>);
 /// A tune whose every bar is `cut` beats shorter; its last note is written
 /// on into what is not played. None if a note goes over a bar's end, or if
 /// they are so already: what fits is let be, as it is written.
-fn tune(notes: &[Node], cut: f64, parts: i64) -> Option<Vec<Node>> {
+fn tune(notes: &[Node], cut: f64) -> Option<Vec<Node>> {
     let mut bars: Vec<Vec<Sung>> = Vec::new();
     let mut at = 0.0;
     for n in notes {
@@ -253,7 +134,7 @@ fn tune(notes: &[Node], cut: f64, parts: i64) -> Option<Vec<Node>> {
     if out.len() == was.len() && out.iter().zip(&was).all(same) {
         return None;
     }
-    Some(out.into_iter().map(|n| written(n, parts)).collect())
+    Some(out.into_iter().map(written).collect())
 }
 
 /// `bar`, `cut` beats shorter: the last note long enough gives them up; if
@@ -276,20 +157,16 @@ fn shorten(bar: &mut Vec<Sung>, mut cut: f64) {
     }
 }
 
-fn written((what, len, marks): Sung, parts: i64) -> Node {
+fn written((what, len, marks): Sung) -> Node {
     if (len - 1.0).abs() < 1e-9 && marks.is_empty() {
         return what;
     }
     let at = what.at.clone();
-    // (To so many parts of a beat: sixteenths, as pages have always been, or
-    // forty-eighths, which thirds are too.)
-    let beats = Q::bars((len * parts as f64).round() as i64)
-        .over(Q::bars(parts))
+    // (To a sixteenth of a beat: everything written here is.)
+    let beats = Q::bars((len * 16.0).round() as i64)
+        .over(Q::bars(16))
         .unwrap_or(Q::BAR);
-    let spelt: Rc<str> = match beats.den() % 3 {
-        0 => format!("{}/{}", beats.num(), beats.den()).into(),
-        _ => beats.to_f64().to_string().into(),
-    };
+    let spelt: Rc<str> = beats.to_f64().to_string().into();
     let len = Node {
         at: at.clone(),
         form: Form::Num(beats, spelt),
@@ -340,39 +217,5 @@ mod tests {
         assert_eq!(fitted(book)[0].to_string(), "(use \"baroque-concerto\")");
         let own = "(pulse \"X.xx..X\" way)";
         assert_eq!(of("7/8", own), format!("(phrase a {own})"));
-    }
-
-    /// Thirds of a beat add up to whole bars, and what comes after them is in
-    /// its bar; and what is not is still told.
-    #[test]
-    fn a_bar_of_thirds_is_a_bar() {
-        let one = |s: &str| read("t", s).unwrap()[0].clone();
-        let first = fit(&one("(tune (1 4) (5 4))"), 0.75);
-        let thirds = "(0 1/3) (1 1/3) (0 1/3) (2 1/3) (0 1/3) (1 1/3) (0 1/3) (2 1/3) (1 4/3)";
-        let now = one(&format!(
-            "(tune {thirds} {thirds} {thirds} {thirds} (7 1/4) (4 15/4))"
-        ));
-        let now = refitted(&now, &first, 0.75);
-        assert!(now.is_ok(), "{:?}", now.err().map(|n| n.to_string()));
-        // (A grace before the last note, both of them heard: let be.)
-        let graced = one("(seq (tune (1 5/2) (2 1/4) (1 5/4)) (tune (1 2) (2 1) (3 1)))");
-        let got = refitted(&graced, &first, 0.75).unwrap().to_string();
-        assert!(
-            got.starts_with("(seq (tune (1 5/2) (2 1/4) (1 5/4)) (tune "),
-            "{got}"
-        );
-        assert!(!got.contains("(3 1)"), "{got}");
-        // Of a bar that loses a note the others keep their thirds.
-        let losing = one(&format!(
-            "(tune {thirds} (1 1) (2 1/3) (3 5/3) (4 1/2) (5 1/2) {thirds})"
-        ));
-        let got = refitted(&losing, &first, 0.75).unwrap().to_string();
-        assert!(got.contains(&format!("(tune {thirds} ")), "{got}");
-        assert!(got.ends_with(&format!(" {thirds})")), "{got}");
-        assert!(!got.contains("(5 1/2)") && got.contains("(2 1/3)"), "{got}");
-        // (Over the end of its bar: nothing can be fitted, and the 3 is lost.)
-        let over = one("(tune (1 2) (2 3/2) (3 5/2) (4 2))");
-        let lost = refitted(&over, &first, 0.75).unwrap_err();
-        assert_eq!(lost.to_string(), "(3 5/2)");
     }
 }
