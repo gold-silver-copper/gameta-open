@@ -711,8 +711,8 @@ impl Idiophone {
         },
         mallet: Mallet {
             mass: (18.0, -3.0),
-            contact: (0.0015, -0.8),
-            power: 3.5,
+            contact: (0.0023, -1.0),
+            power: 4.5,
         },
         tube: None,
         sheet: None,
@@ -721,7 +721,7 @@ impl Idiophone {
         range: (36.0, 108.0),
         stops: false,
         damped: 0.25,
-        gain: (0.76, -0.2),
+        gain: (0.84, 0.14),
         pickup: None,
     };
 
