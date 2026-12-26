@@ -105,15 +105,16 @@
   (let shifts (ct-first-of steps-by here))
   ; (No more of them than there are bars for.)
   (let wanted (if (= many 1) (- (count shifts) 1) (+ 2 (* 2 (floor (/ (- (count shifts) 2) 4))))))
-  (let spinnings '(spinnings ,@(each k (if (< (count kinds) wanted) (count kinds) wanted) (ct-known (fg-done (nth kinds k) at-first here)))))
-  (ct-flight quoted spinnings (ct-known (source last-bar here)) shifts many (ct-edges (source reach-of here) (fg-key-now quoted here)) (ct-edges (source reach-of here) (the key here))))
+  (let spinnings '(spinnings ,@(each k (if (< (count kinds) wanted) (count kinds) wanted) (fg-done (nth kinds k) at-first here))))
+  (ct-flight quoted spinnings (source last-bar here) shifts many (ct-edges (source reach-of here) (fg-key-now quoted here)) (ct-edges (source reach-of here) (the key here))))
 ; The lowest and the highest degree of a key that a compass of pitches has.
 (op ct-edges (reach-of key-there) here
   '(edges ,(+ 1 (* 7/12 (- (eval (nth reach-of 1) here) 60 key-there))) ,(+ 1 (* 7/12 (- (eval (nth reach-of 2) here) 60 key-there)))))
+(op ct-in-edges (piece edges) here (ct-reached piece (eval (nth edges 1) here) (eval (nth edges 2) here)))
 (op ct-flight (quoted spinnings last-bar shifts many edges-there edges) here
   (let line-of (fg-plain quoted))
-  (let one (ct-laid (ct-known '(tune ,@(fg-between line-of 0 4 1 (count line-of) 0))) 0 'nothing edges-there))
-  (let two (ct-laid (ct-known '(tune ,@(fg-between line-of 4 8 1 (count line-of) 0))) 0 (ct-last one) edges-there))
+  (let one (ct-in-edges (ct-seated '(tune ,@(fg-between line-of 0 4 1 (count line-of) 0)) edges-there) edges-there))
+  (let two (ct-in-edges (ct-nearer (ct-seated '(tune ,@(fg-between line-of 4 8 1 (count line-of) 0)) edges-there) (ct-last one)) edges-there))
   '(seq ,(fg-kept quoted '(tune ,@one ,@two))
     (tune ,@(ct-spun spinnings last-bar shifts many 1 (+ (ct-last two) (ct-between-keys quoted here)) edges))))
 ; How many steps higher the same degree is there than at home.
@@ -124,35 +125,23 @@
   (if (< (count shifts) k) '(none)
     (if (= k (count shifts)) (ct-runs last-bar by was edges)
       (ct-spun-on spinnings last-bar shifts many k edges
-        (ct-laid (nth spinnings (ct-turn-of k many)) by was edges)))))
+        (ct-in-edges (ct-nearer (ct-seated (fg-stepped (nth spinnings (ct-turn-of k many)) by) edges) was) edges)))))
 ; The last bar from the root of its chord, or from the third over it or under
 ; it, in whichever octave it fits and is nearest: a run is not to be broken.
 (op ct-runs (last-bar by was edges) here
-  (ct-put last-bar (ct-fittest last-bar by was edges 1 by (ct-misfit last-bar by was edges)) edges))
-(op ct-fittest (last-bar by was edges k best least) here
+  (let one (fg-stepped last-bar by))
+  (ct-in-edges (ct-fittest one was edges 1 one (ct-misfit one was edges)) edges))
+(op ct-fittest (one was edges k best least) here
   (if (+ (= least 0) (< 5 k)) best
-    (ct-fitter last-bar by was edges k best least (+ by (eval (nth '(by 7 -7 2 -2 -5) k) here)))))
-(op ct-fitter (last-bar by was edges k best least other) here
-  (let now-is (ct-misfit last-bar other was edges))
-  (if (< now-is least) (ct-fittest last-bar by was edges (+ k 1) other now-is) (ct-fittest last-bar by was edges (+ k 1) best least)))
+    (ct-fitter one was edges k best least (fg-stepped one (eval (nth '(by 7 -7 2 -2 -5) k) here)))))
+(op ct-fitter (one was edges k best least other) here
+  (let now-is (ct-misfit other was edges))
+  (if (< now-is least) (ct-fittest one was edges (+ k 1) other now-is) (ct-fittest one was edges (+ k 1) best least)))
 (op ct-over (d most) here (if (< most d) (- d most) 0))
-(op ct-misfit (known by was edges) here
-  (let far-off (- (+ by (ct-of known 3)) was))
-  (+ (* 9 (ct-over (+ by (ct-of known 2)) (ct-of edges 2))) (* 9 (ct-over (ct-of edges 1) (+ by (ct-of known 1))))
+(op ct-misfit (piece was edges) here
+  (let far-off (- (ct-degree (nth piece 1)) was))
+  (+ (* 9 (ct-over (furthest piece 1 1) (eval (nth edges 2) here))) (* 9 (ct-over (furthest piece 1 -1) (- 0 (eval (nth edges 1) here))))
      (* 4 (ct-over (if (< far-off 0) (- 0 far-off) far-off) 7))))
-; A bar and what is asked of it: its lowest degree, its highest and its first.
-(op ct-known (piece) here '(known ,(- 0 (furthest piece 1 -1)) ,(furthest piece 1 1) ,(ct-degree (nth piece 1)) ,piece))
-(op ct-of (known k) here (eval (nth known k) here))
-; It so many steps on, in the octave where all of it is in reach and no more
-; than one from the note before, `was`; and a stray note an octave nearer.
-(op ct-laid (known by was edges) here
-  (let seated (+ by (if (< (+ by (ct-of known 1)) (ct-of edges 1)) 7 (if (< (ct-of edges 2) (+ by (ct-of known 2))) -7 0))))
-  (let far-off (if (is was 'nothing) 0 (- (+ seated (ct-of known 3)) was)))
-  (ct-put known (+ seated (if (< 7 far-off) -7 (if (< far-off -7) 7 0))) edges))
-(op ct-put (known by edges) here
-  (let moved-on (if (= by 0) (nth known 4) (fg-stepped (nth known 4) by)))
-  (if (+ (< (+ by (ct-of known 1)) (ct-of edges 1)) (< (ct-of edges 2) (+ by (ct-of known 2))))
-    (ct-reached moved-on (ct-of edges 1) (ct-of edges 2)) moved-on))
 ; Two ways answer each other, twice, and then the next two; or `freely`, each bar
 ; another.
 (op ct-turn-of (k many) here (if (= many 1) k (+ 1 (* 2 (floor (/ (- k 1) 4))) (mod (- k 1) 2))))
@@ -163,7 +152,7 @@
 (op along ('what 'steps-by m) here
   '(seq ,(in-pieces (bars 1 2) (source what here)) (chords ,@(fg-on-steps '(chords (1 1)) (ct-first-of steps-by here) 1))))
 (op knocks ('what 'steps-by) here
-  (let bar-of (ct-known (ct-kept-back (nth (eval '(past ,what) here) 1) here)))
+  (let bar-of (ct-kept-back (nth (eval '(past ,what) here) 1) here))
   (eval '(free (tune (- 4) (- 4) ,@(ct-strewn bar-of (ct-first-of steps-by here) 1 (ct-edges '(reach 60 82) (the key here))))) here))
 ; Whoever joins the soloist does so from the second solo on.
 (op joined-later ('line-of m) here (if (< 0 (the pass here)) (override m (each k 1 line-of)) m))
@@ -175,8 +164,12 @@
   (item-by-item (vau (n k all) there (if (= k all) '(,(called n) ,(+ extra (eval (nth n 1) here))) n)) m))
 (op ct-strewn (bar-of shifts k edges) here
   (if (< (count shifts) k) '(none)
-    '(all ,@(if (= (mod k 2) 0) '(tune (- 4)) (ct-laid bar-of (eval (nth shifts k) here) 'nothing edges))
+    '(all ,@(if (= (mod k 2) 0) '(tune (- 4)) (ct-in-edges (ct-seated (fg-stepped bar-of (eval (nth shifts k) here)) edges) edges))
       ,@(ct-strewn bar-of shifts (+ k 1) edges))))
+; A bar in the octave where all of it is in reach; and a stray note an octave nearer.
+(op ct-seated (piece edges) here
+  (if (< (- 0 (furthest piece 1 -1)) (eval (nth edges 1) here)) (fg-stepped piece 7)
+    (if (< (eval (nth edges 2) here) (furthest piece 1 1)) (fg-stepped piece -7) piece)))
 (op ct-reached (piece low-edge high-edge) here
   (item-by-item (vau (n k all) there
     (if (is (called n) '-) n '(,(ct-folded (ct-degree n) low-edge high-edge) ,@n))) piece))
@@ -207,10 +200,10 @@
 ; Four steps over the root of a chord (0 the root, 7 its octave)...
 (op ct-shape () here
   (pick '(u 0 2 4 2) '(u 0 4 2 4) '(u 4 2 0 2) '(u 7 4 2 0) '(u 0 2 4 7) '(u 0 0 2 4) '(u 4 4 2 0)
-        '(u 0 1 2 4) '(u 4 3 2 0) '(u 0 4 7 4) '(u 7 7 4 2) '(u 0 1 0 2) '(u 4 7 4 2) '(u 2 0 4 2)))
-; ... and the time four notes take, two beats: the k-th way of it.
-(op ct-beats (k) here
-  (nth '(ways (b 0.5 0.5 0.5 0.5) (b 0.5 0.25 0.25 1) (b 1 0.5 0.25 0.25) (b 0.75 0.25 0.5 0.5) (b 0.25 0.25 0.5 1) (b 0.5 0.5 0.75 0.25)) k))
+        '(u 0 1 2 4) '(u 4 3 2 0) '(u 0 4 7 4) '(u 7 7 4 2) '(u 0 -1 0 2) '(u 4 7 4 2) '(u 2 0 4 2)))
+; ... and the time four notes take, two beats.
+(op ct-beats () here
+  (pick '(b 0.5 0.5 0.5 0.5) '(b 0.5 0.25 0.25 1) '(b 1 0.5 0.25 0.25) '(b 0.75 0.25 0.5 0.5) '(b 0.25 0.25 0.5 1) '(b 0.5 0.5 0.75 0.25)))
 ; A shape on degree `d`, in that time; and backwards.
 (op ct-on (d shape beats) here
   '(n ,@(each i 4 '(,(+ d (eval (nth shape i) here)) ,(nth beats i)))))
@@ -223,35 +216,18 @@
 ; The third of a harmonic key's own scale is no chord to stand on.)
 (op ct-ch (d long mode) here
   (if (is mode 'harmonic) (if (= (ct-deg d) 3) '(3 ,long major) '(,(ct-deg d) ,long)) '(,(ct-deg d) ,long)))
-; Which cells its first six bars are made of, two to a bar: 1, 2 and 3 are three
-; shapes, each in a time of its own, and 0 is one note held. The head is two
-; bars, the circle four: all alike; a question and its answer; a cell held back
-; and let go; the same thing again before each new one; or a line that is
-; always going on.
-(op ct-bars () here
-  (pick '(b (c 1 2) (c 1 2) (c 2 1) (c 2 1) (c 2 1) (c 2 1))
-        '(b (c 1 1) (c 2 3) (c 1 1) (c 2 3) (c 1 1) (c 2 3))
-        '(b (c 1 0) (c 2 1) (c 1 0) (c 2 3) (c 3 1) (c 3 1))
-        '(b (c 1 2) (c 3 0) (c 2 2) (c 2 2) (c 3 0) (c 1 2))
-        '(b (c 1 2) (c 3 1) (c 2 3) (c 1 0) (c 2 3) (c 1 0))
-        '(b (c 1 0) (c 2 3) (c 2 3) (c 1 0) (c 2 3) (c 1 0))
-        '(b (c 1 2) (c 1 2) (c 1 2) (c 3 0) (c 1 2) (c 3 0))))
-; Cell `which` on degree `d`, there or back.
-(op ct-cell (which d there-is all) here
-  (if (= which 0) '(n (,d 2))
-    (if there-is (ct-on d (nth (nth all which) 1) (nth (nth all which) 2)) (ct-back d (nth (nth all which) 1) (nth (nth all which) 2)))))
-(op ct-bar-of (bars k d second-on turned all) here
-  '(n ,@(ct-cell (eval (nth (nth bars k) 1) here) d (- 1 turned) all) ,@(ct-cell (eval (nth (nth bars k) 2) here) second-on 0 all)))
+; (In three the second half of a bar is one note: written two beats long, it
+; is heard for one.)
+(op ct-half (four d half-bar) here (if four half-bar '(n (,d 2))))
 (op ct-material (mode four) here
-  (let in-time (between 1 6))
-  (let all '(cells-of (c ,(ct-shape) ,(ct-beats in-time)) (c ,(ct-shape) ,(ct-beats (+ in-time (pick 1 2)))) (c ,(ct-shape) ,(ct-beats (+ in-time (pick 3 4))))))
-  ; (In three the second half of a bar is one note, whatever it was to be.)
-  (let drawn (ct-bars))
-  (let bars (if four drawn '(b ,@(each k 6 '(c ,(nth (nth drawn k) 1) 0)))))
+  (let x (ct-shape))
+  (let y (ct-shape))
+  (let r1 (ct-beats))
+  (let r2 (ct-beats))
   (let q (pick 1 6 3 4))
   (let turned (pick 0 1))
   (let going (each i 4 (+ q (* 3 (- i 1)))))
-  (let opening '(n ,@(ct-bar-of bars 1 1 (pick 5 8 3) 0 all) ,@(ct-bar-of bars 2 (pick 5 -2) (pick 5 7) 0 all)))
+  (let opening '(n ,@(ct-on 1 x r1) ,@(ct-half four (pick 5 8 3) (ct-on 1 y r2)) ,@(ct-on (pick 5 -2) x r1) ,@(ct-half four (pick 5 7) (ct-back 5 y r2))))
   (let ending (if four '(n ,@(pick '(n (6 0.5) (8 0.5) (6 0.5) (4 0.5) (5 0.5) (4 0.5) (2 1)) '(n (4 0.5) (6 0.5) (8 1) (5 0.5) (5 0.5) (2 0.5) (2 0.5))
                             '(n (8 1) (6 0.5) (4 0.5) (2 1.5) (1 0.5)) '(n (4 0.5) (5 0.5) (6 0.5) (4 0.5) (5 1) (2 1))
                             '(n (6 0.75) (5 0.25) (4 0.5) (6 0.5) (5 0.5) (4 0.5) (3 0.5) (2 0.5)))
@@ -259,13 +235,15 @@
     '(n ,@(pick '(n (6 0.75) (5 0.25) (4 1) (2 2)) '(n (4 0.5) (6 0.5) (8 1) (5 2)) '(n (6 0.5) (5 0.5) (4 0.5) (3 0.5) (2 2)) '(n (8 1.5) (6 0.5) (5 2)))
         ,@(pick '(n (1 4)) '(n (3 0.5) (2 0.5) (1 3)) '(n (3 0.75) (2 0.25) (1 3))))))
   (let circling (each i 4 (ct-near (nth going i))))
-  '(material ,all ,bars
-     ,(voices turned '(tune ,@opening ,@(ct-circle circling bars turned all 1) ,@ending))
-     (chords (1 1) (5 1) ,@(each i 4 (ct-ch (nth going i) 1 mode)) (4 1/2) (5 1/2 major) (1 1))))
-; The bars that go down the circle, each on its chord.
-(op ct-circle (circling bars turned all k) here
-  (if (< (count circling) k) '(n)
-    '(n ,@(ct-bar-of bars (+ k 2) (nth circling k) (+ (nth circling k) 2) turned all) ,@(ct-circle circling bars turned all (+ k 1)))))
+  '(material ,x ,y
+     ,(voices turned '(tune ,@opening ,@(ct-circle circling x y r1 r2 turned four 1) ,@ending))
+     (chords (1 1) (5 1) ,@(each i 4 (ct-ch (nth going i) 1 mode)) (4 1/2) (5 1/2 major) (1 1))
+     ,r1))
+; The bar that goes down the circle: one shape turned round, then the other.
+(op ct-circle (going x y r1 r2 turned four k) here
+  (if (< (count going) k) '(n)
+    '(n ,@(if turned (ct-back (nth going k) y r2) (ct-on (nth going k) y r1)) ,@(ct-half four (+ (nth going k) 2) (ct-back (nth going k) x r2))
+        ,@(ct-circle going x y r1 r2 turned four (+ k 1)))))
 (op a-band (plan soloist) here
   '(players
     (solo ,soloist (level ,(between 2 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)))
@@ -407,8 +385,7 @@
     (phrase way ground)
     (phrase tread (pulse "x-------x-------" (roots (low (low way)))))
     (phrase continuo (pulse ,(if (= meter 1) "x---------------" "x-------x-------") (low way)))
-    (phrase solo-scene (section 8 quiet ,(pick 0.38 0.4 0.42) (over way)
-      (rewrite flight (spun-from ritornello ways courses flourish compass 2)) (solo (free flight)) (keys continuo) (cellos tread) ,@(ct-edge)))
+    (phrase solo-scene (section 8 quiet ,(pick 0.38 0.4 0.42) (over way) (solo (free flight)) (keys continuo) (cellos tread) ,@(ct-edge)))
     (song ,(a-name)
       (style ,style)
       (bpm ,(if (< quickest bpm) quickest bpm))
@@ -422,7 +399,7 @@
       ,@(if (= start 1) '(s (section 2 open 0.3 (over way) (solo (take 2 (free flight))) (keys (take 2 continuo)))) '(s))
       (until ,(+ (if (= start 1) 2 0) (- (ct-sum form drawn 1 n) (ct-long (ct-much form n)) (eval (nth drawn (- n 1)) here))) bars
         tutti
-        (rewrite way (along ground courses))
+        (rewrite flight (spun-from ritornello ways courses flourish compass 2)) (rewrite way (along ground courses))
         (rewrite solo-scene (as-long-as way) (hotter ,(pick 0.03 0.04 0.05)) (joined-later (violins (with (loud -5) (knocks ritornello courses)))))
         solo-scene
         (rewrite courses turned-round) (rewrite ways turned-round turned-round) (rewrite flourish in-mirror)
@@ -430,9 +407,8 @@
         (rewrite plan turned-round)
         (rewrite ritornello as-written (as-planned plan)) (rewrite ground as-written (as-planned plan))
         (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground)))))
-      (rewrite way (along ground courses))
-      (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (rewrite flight (spun-from ritornello ways courses flourish compass 1)))
-        (joined-by (violins (with (loud -5) (knocks ritornello courses))))
+      (rewrite flight (spun-from ritornello ways courses flourish compass 1)) (rewrite way (along ground courses))
+      (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (violins (with (loud -5) (knocks ritornello courses))))
         (joined-by (violas (with (loud -4) (pulse "x-------x-------" (low way)))))
         (joined-by (bass (low (free (tune (- ,(* 4 (- (eval (nth drawn (- n 1)) here) 3))) (-2 12)))))))
       solo-scene
