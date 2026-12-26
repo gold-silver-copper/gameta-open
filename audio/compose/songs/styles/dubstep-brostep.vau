@@ -51,10 +51,8 @@
 (op a-way-home () here
   (pick '(t (3 1/2) (2 1/2) (1 3)) '(t (2 1/2) (0 1/2) (1 3)) '(t (3 3/4) (2 3/4) (1 5/2))
         '(t (1 1/2) (2 1/2) (1 3)) '(t (3 1/2) (2 1/2) (0 1/2) (1 5/2)) '(t (0 1/2) (2 1/2) (1 3))))
-; (Said, said higher, said again, and home: one place is the highest.)
 (op a-theme () here
-  (let one (moved (pick 0 0 1 -1) '(tune ,@(a-line))))
-  '(seq ,one ,(moved (pick 1 2 1 2 3) one) ,(moved (pick 0 0 0 0 -1) one) (tune ,@(a-way-home))))
+  (a-tune-of (moved (pick 0 0 1 -1) '(tune ,@(a-line))) '(tune ,@(a-line)) '(tune ,@(a-way-home))))
 
 ; ---- What differs from song to song ----
 (op an-edge () here
@@ -100,7 +98,7 @@
   (let first-taken (pick 1 3))
   (let then-taken (- 4 first-taken))
   (let singing '(l (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))))
-  (let to-there (pick '(in-bar 2 mirrored) '(in-bar 3 (moved 3)) '(in-bar 2 (moved -2)) '(in-bar 2 (moved 3))))
+  (let to-there (one-that-moves (pick '(l (in-bar 2 (moved 3)) (in-bar 3 mirrored)) '(l (in-bar 3 (moved 3)) (in-bar 2 (moved 3))) '(l (in-bar 2 (moved -2)) (in-bar 3 (moved 3))) '(l (in-bar 2 mirrored) (in-bar 3 (moved 3)))) 1 the-tune '(past ,the-tune)))
   (let second-tune (done-to to-there the-tune))
   (let second-turn (a-turn-for 'four-of second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
   (let second-chords (if (= second-turn 0) first-chords (chords-by 'four-of second-tune second-turn)))
@@ -163,8 +161,8 @@
       (players
         (drums ,(pick 'tight-kit 'kit 'tr909) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -13)))
         (sub long-808 (level ,(between 4 6)) (room ,(between -28 -20)))
-        (wub wobble (level ,(between 13 15)) (cut ,(pick 70 80 90)))
-        (growl colorbass-bass (level ,(between 12 14)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
+        (wub ,(hire 'smooth-wobble) (level ,(between 13 15)) (cut ,(pick 70 80 90)))
+        (growl ,(hire 'smooth-growl 'smooth-growl 'colorbass-bass) (level ,(between 12 14)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
         (lead ,(hire 'picked-lead 'lead-guitar 'viola 'square-lead) (level ,(between -2 1))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -16 -6)) (echo ,(between -24 -12)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (level ,(between -9 -6)) (room ,(between -9 -5)))

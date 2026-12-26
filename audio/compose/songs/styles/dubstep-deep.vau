@@ -9,29 +9,27 @@
 
 ; ---- What its pages say, of a bar of the sub ----
 ; Let go in the middle; its last beat up on the third; said again, and left.
-(op let-ring (m) here '(tune (,(root-of m) 2) (- 2)))
-(op leaning (m) here '(tune (,(root-of m) 3) (,(+ 2 (eval (root-of m) here)) 1)))
-(op said-again (m) here '(tune (,(root-of m) 3/2) (,(root-of m) 1) (- 3/2)))
-(op held-out (m) here '(tune (,(root-of m) 4)))
-(op root-of (m) here (first-degree (source m here) here))
+(op let-ring (m) here '(tune (,(bass-root m) 2) (- 2)))
+(op leaning (m) here '(tune (,(bass-root m) 3) (,(+ 2 (eval (bass-root m) here)) 1)))
+(op said-again (m) here '(tune (,(bass-root m) 3/2) (,(bass-root m) 1) (- 3/2)))
+(op held-out (m) here '(tune (,(bass-root m) 4)))
+(op bass-root (m) here (first-degree (source m here) here))
 ; Each bar on its chord's root, and above home, where a sub can be heard.
 (op standing-on ('chords-of m) here
   (let under-it (source chords-of here))
   (item-by-item (vau (b k all) there
-      (moved (- (eval (called (nth under-it k)) here) (eval (root-of b) here)) (source b here))) (source m here)))
+      (moved (- (eval (called (nth under-it k)) here) (eval (bass-root b) here)) (source b here))) (source m here)))
 ; What the sub does in the second bar, its root and where it goes from there,
 ; a beat late and in the rhythm `sway`; and in the fourth the answer.
 (op in-its-bar (which m said) here
   (item-by-item (vau (b k all) there
     (if (= k which) (item-by-item (vau (n i of) there
-        (if (note-rests n) n '(,(if (< i of) (root-of b) (last-of b here)) ,(note-beats n)))) said) '(tune (- 4)))) m))
+        (if (note-rests n) n '(,(if (< i of) (bass-root b) (last-of b here)) ,(note-beats n)))) said) '(tune (- 4)))) m))
 (op swell-of ('line 'sway) here
   (step '(low (low (free ,(in-its-bar 2 (source line here) (source sway here))))) here))
 (op answer-from-afar ('line 'sway) here
   (step '(far (low (low (free ,(in-its-bar 4 (source line here) (source sway here)))))) here))
 (op last-of (bar there) here (last-sounding (source bar there) (count (source bar there))))
-(op last-sounding (bar k) here
-  (if (note-rests (nth bar k)) (last-sounding bar (- k 1)) (called (nth bar k))))
 (op a-key () here
   '(key ,(pick 'd 'eb 'e 'f 'f# 'g) ,(pick 'minor 'dorian 'phrygian 'dorian)))
 
@@ -60,10 +58,8 @@
 (op a-way-home () here
   (pick '(t (3 1/2) (2 1/2) (1 3)) '(t (2 1/2) (0 1/2) (1 3)) '(t (3 3/4) (2 3/4) (1 5/2))
         '(t (1 1/2) (2 1/2) (1 3)) '(t (3 1/2) (2 1/2) (0 1/2) (1 5/2)) '(t (0 1/2) (2 1/2) (1 3))))
-; (Said, said higher, said again, and home: one place is the highest.)
 (op a-theme () here
-  (let one (moved (pick 0 0 1 -1) '(tune ,@(a-breath))))
-  '(seq ,one ,(moved (pick 1 2 1 2 3) one) ,(moved (pick 0 0 0 0 -1) one) (tune ,@(a-way-home))))
+  (a-tune-of (moved (pick 0 0 1 -1) '(tune ,@(a-breath))) '(tune ,@(a-breath)) '(tune ,@(a-way-home))))
 
 ; ---- What differs from song to song ----
 (op an-edge () here
@@ -100,7 +96,7 @@
   (let first-chords (eval '(four-of ,the-tune ,turn 0) here))
   (let let-go-of '(rewrite riff (next-of airs) (standing-on way)))
   (let singing '(rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))))
-  (let to-there (pick '(in-bar 2 mirrored) '(in-bar 3 (moved 3)) '(in-bar 3 (moved 2)) '(in-bar 2 (moved 3))))
+  (let to-there (one-that-moves (pick '(l (in-bar 2 (moved 3)) (in-bar 3 mirrored)) '(l (in-bar 3 (moved 3)) (in-bar 2 (moved 3))) '(l (in-bar 3 (moved 2)) (in-bar 3 (moved 3))) '(l (in-bar 2 mirrored) (in-bar 3 (moved 3)))) 1 the-tune '(past ,the-tune)))
   (let second-tune (done-to to-there the-tune))
   (let second-turn (a-turn-for 'four-of second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
   (let second-chords (if (= second-turn 0) first-chords (chords-by 'four-of second-tune second-turn)))
@@ -161,8 +157,8 @@
       (players
         (drums ,(pick 'kit 'tight-kit 'tr808) (level ,(between 9 11)) ,(some-skins) (room ,(between -14 -8)))
         (sub long-808 (level ,(between 5 7)) (room ,(between -26 -18)))
-        (wub deep-bass (level ,(between 8 10)) (cut ,(pick 60 70 80)) (room ,(between -12 -8)) (echo ,(between -16 -12)))
-        (growl wobble (level ,(between 2 4)) (cut ,(pick 60 70)) (room ,(between -10 -6)))
+        (wub ,(hire 'deep-bass 'smooth-wobble) (level ,(between 8 10)) (cut ,(pick 60 70 80)) (room ,(between -12 -8)) (echo ,(between -16 -12)))
+        (growl ,(hire 'smooth-growl) (level ,(between 2 4)) (cut ,(pick 60 70)) (room ,(between -10 -6)))
         (lead ,(hire 'viola 'flute 'clarinet 'epiano) (level ,(between -1 2))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -12 -5)) (echo ,(between -18 -10)))
         (held ,(hire 'dark-pads 'darkpad 'air-pads 'pipe-pad 'pad) (level ,(between -8 -5)) (room ,(between -7 -3)))
