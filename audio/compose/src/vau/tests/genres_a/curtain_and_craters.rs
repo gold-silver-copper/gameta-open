@@ -269,14 +269,30 @@ fn breaks_off(p: &Piece) -> Vec<String> {
 fn half_of_the_wars_break_off_at_their_top() {
     let loud = |p: &Piece| asked(p).scenes.last().unwrap().heat >= 0.62;
     let (mut tops, mut wrong) = (0, Vec::new());
+    // How many there are, and how many break off, in seven eighths and in four.
+    let mut metres = BTreeMap::from([(false, (0, 0)), (true, (0, 0))]);
     for n in FORTY {
-        let p = styled("breakcore", "war", n).unwrap();
+        // (All of them play: a close of half a bar is refused.)
+        let p = match styled("breakcore", "war", n) {
+            Ok(p) => p,
+            Err(e) => {
+                wrong.push(format!("{n}: {e}"));
+                continue;
+            }
+        };
+        let of = metres.entry(asked(&p).keep < 1.0).or_default();
+        of.0 += 1;
         if loud(&p) {
             tops += 1;
+            of.1 += 1;
             wrong.extend(breaks_off(&p).into_iter().map(|w| format!("{n}: {w}")));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(
+        metres.values().all(|(all, top)| *top > 0 && top < all),
+        "in seven eighths or not, how many and how many break off: {metres:?}"
+    );
     assert!((13..=27).contains(&tops), "{tops} of forty");
     // One where the bass is not told of the blow is caught.
     let bass = "(low (low (low (free last-blow))))";
