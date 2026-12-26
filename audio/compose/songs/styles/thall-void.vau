@@ -90,10 +90,12 @@
 ; the guitars do before a line, or over it, the drums do. (`twin` is named with
 ; them: after a breakdown the two guitars have the riff between them.)
 (op void-seams (first-one from to nth-of all) here
-  (if (= nth-of (- all 1)) (if (is to 'ruin) '(some (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead))) (if (is from 'ruin) '(some (w (upbeat 2 lead) (stop-short 1 lead))) '(some (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))))
+  (if (= nth-of (- all 1)) (if (is to 'ruin) '(some (w (closing-in 1 drums guitars twin bass sub))) (if (is from 'ruin) '(some (w (upbeat 2 lead) (stop-short 1 lead))) '(some (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (closing-in 2 drums guitars twin bass sub)))))
   (if (is from 'ruin) '(some (w (stop-short 1)))
   (if (is to 'leaving) '(some (w (lands 8 drums guitars bass sub) (hinge 4 twin)))
-  (if (is to 'ruin) '(some (w (stop-short 1 lead)) (w (closing-in 2 drums guitars twin bass sub) (stop-short 1/2 lead)))
+  ; (What the riff has come to, its last bar cut short, is heard first: only a
+  ; beat is taken from it.)
+  (if (is to 'ruin) '(some (w (stop-short 1 lead)) (w (closing-in 1 drums guitars twin bass sub)))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (hinge 2 lead) (stays-on 4 keys sub)))
   ; (The riff is said whole the first time it is said, in the opening or in the
   ; climb after it: nobody stops there, and the low end and the feet fall in.)
