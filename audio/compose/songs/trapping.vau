@@ -86,7 +86,8 @@
   (item-by-item (vau (n k all) there
       (if (* (note-rests n) (< 3/4 (note-beats n))) (gap-filled about (note-beats n) chord) '(- ,(note-beats n)))) bar))
 (op gap-filled (d long chord) here
-  (let up (near-in (+ d 2) chord))
+  ; (About a low note, an octave over it.)
+  (let up (near-in (+ d (if (< d 1) 9 2)) chord))
   (let down (near-in (- up 1) chord))
   (if (< long 2) '(several (,up 1/2) (,down ,(- long 1/2)))
     (if (< long 5/2) '(several (- 1/2) (,up 1/2) (,(+ up 1) 1/2) (,down ,(- long 3/2)))
