@@ -38,9 +38,9 @@
 //! - Kettles and gongs (bonang, kenong, kempul, the great gong) are
 //!   bossed plates with a few low modes; their ratios are the ones the
 //!   voices before these had, fitted by ear and kept. The temple
-//!   bell's and the bowl's ratios are of the kind measured on such
-//!   things (a bowl's 1 : 2.8 : 5.2 : 8.1, each a pair that beats),
-//!   and fitted.
+//!   bell's ratios are of the kind measured on such things, and
+//!   fitted. A bowl's are read from recordings of three of them
+//!   (1 : 2.82 : 5.26 : 8.2 : 11.6 : 15.4, each a pair that beats).
 //!
 //! The mallet is a mass thrown at the bar on a spring that stiffens as
 //! it is squeezed (Hertz: the force is the squeeze to a power: 1.5
@@ -289,13 +289,21 @@ const TEMPLE: [Partial; 6] = [
     p(8.7, 0.3, 0.07, 0.4, 0.0),
 ];
 
-/// A singing bowl: the rim's modes of two, three, four and five waves
-/// round it, each a pair.
-const BOWL: [Partial; 4] = [
-    p(1.0, 1.0, 1.0, 9.0, 0.0050),
-    p(2.77, 0.8, 0.5, 5.0, 0.0022),
-    p(5.17, 0.6, 0.2, 2.4, 0.0012),
-    p(8.14, 0.4, 0.08, 1.2, 0.0),
+/// A singing bowl: the rim's modes of two to seven waves round it, each a
+/// pair (a bowl hammered by hand is not round). Pitches, ring times and how
+/// far the two of the lowest pair stand apart are read from three struck
+/// bowls (100, 352 and 358 Hz). Each mode moves the rim alike, and is heard
+/// the better the higher it is, 2.2 dB an octave (`ratio^0.36`): with that
+/// one law and a stick's time on the rim, the levels of all three come out
+/// within 2 dB (rms). A wooden stick is on it for a third of a millisecond,
+/// a padded one some ten times as long.
+const BOWL: [Partial; 6] = [
+    p(1.0, 1.0, 1.0, 28.0, 0.0080),
+    p(2.82, 1.0, 1.45, 20.0, 0.0050),
+    p(5.26, 1.0, 1.82, 12.0, 0.0040),
+    p(8.2, 1.0, 2.13, 8.0, 0.0030),
+    p(11.6, 1.0, 2.42, 4.5, 0.0030),
+    p(15.4, 1.0, 2.68, 1.9, 0.0025),
 ];
 
 const BONANG: [Partial; 4] = [
@@ -740,7 +748,7 @@ impl Idiophone {
     pub const BOWL: Idiophone = Idiophone {
         modes: Modes::Shell {
             partials: &BOWL,
-            scale: 1.0,
+            scale: 0.5,
         },
         mallet: Mallet {
             mass: (0.05, 0.0),
