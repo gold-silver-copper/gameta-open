@@ -267,7 +267,7 @@ fn louder_is_louder_and_brighter_and_soft_is_still_heard() {
             // (Recorded, from pp to ff: a trumpet's by 1.15 to 1.26, a horn's
             // high up by 1.28, lower by more.)
             let more = match name {
-                "trumpet" => 1.12,
+                "trumpet" => 1.15,
                 "horn" => 1.2,
                 _ => 1.25,
             };
