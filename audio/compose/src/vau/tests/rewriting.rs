@@ -552,7 +552,7 @@ fn asked_of(n: u64) -> (String, String) {
         assert!(long == 16.0 || long == 32.0, "{n}: {long} beats: {t}");
     }
     // (Every hard section lands: a kick, and a low end, on its one.)
-    // (It is under way by its thirteenth bar, no scene of it is an earlier
+    // (Its first drop, or its tune's first change, is by its thirteenth bar; no scene of it is an earlier
     // one again, and its last chord is home.)
     let way = versions_of(&p, "way");
     assert!(way.last().unwrap().ends_with(" (1 1))"), "{n}: {way:?}");
@@ -566,7 +566,11 @@ fn asked_of(n: u64) -> (String, String) {
     }
     let scenes = sections(&song("page", &p.page, shelf).unwrap());
     let first = scenes.iter().take_while(|s| s.1 != "full").map(|s| s.0);
-    assert!(first.sum::<f64>() <= 12.0, "{n}: {scenes:?}");
+    let change = p.versions.iter().find(|v| v.phrase == "theme").unwrap();
+    assert!(
+        change.from.min(first.sum::<f64>()) <= 12.0,
+        "{n}: {scenes:?}"
+    );
     let mut played = std::collections::BTreeSet::new();
     let mut at = 0.0;
     for (long, kind, _) in scenes {

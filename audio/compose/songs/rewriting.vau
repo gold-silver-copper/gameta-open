@@ -160,12 +160,31 @@
   (item-by-item (vau (b k all) there (if (= k which) (nth first k) b)) (source m here)))
 ; ---- The chords come from the tune ----
 ; Eight bars of chords for the four of `what`: under each a triad that has
-; every note in it of a beat or more; `turn` is where among the chords there
-; are each bar begins to look. Under its end stands a chord near home, and
-; home itself only when it is `brought-home`.
+; every note in it of a beat or more, another than the bar before if there is
+; one; `turn` is where among the chords there are each bar begins to look.
+; Under its end stands a chord near home, and home itself only when it is
+; `brought-home`.
 (op harmonised ('what turn m) here
   (let sung (source what here))
-  '(chords ,@(each k 8 '(,(fit-from (long-in (source (nth sung k) here)) (if (= k 8) (if (= (mod turn 3) 1) 2 1) (if (= k 4) (mod turn 3) (* turn (- k 1)))) 1) 1))))
+  (let one (long-in (source (nth sung 1) here)))
+  (let two (long-in (source (nth sung 2) here)))
+  (let three (long-in (source (nth sung 3) here)))
+  (let four (long-in (source (nth sung 4) here)))
+  (let c1 (fit-but one 0 1 0 0))
+  (let c2 (fit-but two turn 1 c1 c1))
+  (let c3 (fit-but three (* 2 turn) 1 c2 c2))
+  (let c4 (fit-but four (mod turn 3) 1 c1 c2))
+  (let c5 (fit-but one (* 4 turn) 1 c4 c4))
+  (let c6 (fit-but two (* 5 turn) 1 c5 c5))
+  (let c7 (fit-but three (* 6 turn) 1 c6 c6))
+  '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but four 1 1 c4 1) 1)))
+; One that is neither `not-this` nor `nor-this`; or one of them after all.
+(op fit-but (bar from j not-this nor-this) here
+  (if (< 7 j) (fit-from bar from 1)
+    (fit-other bar (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here) from j not-this nor-this)))
+(op fit-other (bar d from j not-this nor-this) here
+  (if (* (all-in bar d 1) (- 1 (+ (= d not-this) (* (- 1 (= not-this nor-this)) (= d nor-this))))) d
+    (fit-but bar from (+ j 1) not-this nor-this)))
 ; (Where no note is as long as that, the first is what counts.)
 (op long-in (bar) here
   (let one (nth bar (long-note bar 1 1)))
