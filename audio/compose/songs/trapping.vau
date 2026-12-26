@@ -32,6 +32,14 @@
   (let m (source m here))
   (item-by-item (vau (n k all) there
     (if (is (called n) '^5) '(^8 ,(nth n 1)) (if (is (called n) '^8) '(^5 ,(nth n 1)) (if (is (called n) '^3) '(^5 ,(nth n 1)) n)))) m))
+; Its soft notes on their way somewhere: from on top down, from below up.
+(op gliding (m) here
+  (item-by-item (vau (n k all) there
+    (if (+ (is (nth n 2) 'hard) (note-rests n)) n
+      '(,(called n) ,(nth n 1) (bend ,(if (is (called n) '^8) -12 12))))) (source m here)))
+; Nothing in it struck hard: the kick lets that bar go by.
+(op softened (m) here
+  (item-by-item (vau (n k all) there (if (is (nth n 2) 'hard) '(,(called n) ,(nth n 1)) n)) (source m here)))
 ; ---- An answer, in the holes ----
 ; In every other bar, where the hook is silent for a beat or more, somebody
 ; else says two or three notes about the one it dwelt on; elsewhere nothing.
@@ -60,8 +68,13 @@
 (op opened (text m) here '(grid ,@(source m here) (open ,text)))
 ; They hear the kick, and give way to it: more, or less.
 (op deeper (by m) here '(pocket ,(+ by (eval (nth m 1) here)) ,(nth m 2) ,(nth m 3) ,(nth m 4)))
+; ---- Where the clap falls ----
+; So many steps later (nobody else of the bar moves).
+(op later (by m) here
+  (item-by-item (vau (d k all) there
+    (if (is (called d) 'clap) '(clap ,(restruck 'turn by (eval (nth d 1) here))) d)) (source m here)))
 ; ---- What gathers before a drop ----
 ; Four bars, each with more in it than the one before.
 (op gathering ('drum few) here
   (step '(seq (grid (,drum ,(euclid few 16 0))) (grid (,drum ,(euclid (+ few 2) 16 0))) (grid (,drum ,(euclid (+ few 5) 16 0)))
-              (grid (,drum ,(if (is drum 'hats) "x-x-x-x-3-3-4-4-" (euclid (+ few 8) 16 0))))) here))
+              (grid (,drum ,(if (is drum 'hats) "3-3-4-4-4-4-x-x-" (euclid (+ few 8) 16 0))))) here))

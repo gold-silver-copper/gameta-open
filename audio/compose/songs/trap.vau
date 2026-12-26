@@ -13,6 +13,19 @@
 (op warmish (hot) here
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; ---- A tune of eight bars, from the style's own bars ----
+; A call, its answer lower down, the call, a half close; the two again, the one
+; peak, and home.
+(op a-hook () here
+  (let call '(tune ,@(a-call)))
+  (let answer (moved (pick -2 -1 -3) call))
+  '(seq ,call ,answer ,call (tune ,@(a-half-close)) ,call ,answer (tune ,@(a-peak)) (tune ,@(a-home))))
+; What a song says when its tune changes: the tune, the chords from it, and the
+; answer in its holes; and when it comes home, for good.
+(op it-becomes (hows turn mark) here
+  '(l (rewrite theme ,@hows) (rewrite way (chorded theme ,turn ,mark)) (rewrite reply (answering theme))))
+(op it-comes-home (turn mark) here
+  '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mark) brought-home) (rewrite reply (against way))))
 ; ---- Shared trap form walker ----
 ; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
 ; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,

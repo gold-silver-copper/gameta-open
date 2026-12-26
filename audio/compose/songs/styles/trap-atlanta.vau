@@ -21,10 +21,6 @@
   (pick '(c (8 1) (7 1/2) (6 1/2) (5 1) (- 1)) '(c (- 1/2) (7 1/2) (8 1) (7 1/2) (6 1/2) (5 1)) '(c (6 1/2) (7 1/2) (8 1) (- 2)) '(c (- 1) (8 1) (7 1/2) (6 1/2) (5 1))))
 (op a-home () here
   (pick '(c (3 1/2) (2 1/2) (1 1) (- 2)) '(c (- 1) (3 1/2) (2 1/2) (1 1) (- 1)) '(c (2 1/2) (3 1/2) (2 1/2) (0 1/2) (1 1) (- 1)) '(c (4 1/2) (3 1/2) (2 1/2) (1 3/2) (- 1))))
-(op a-hook () here
-  (let call '(tune ,@(a-call)))
-  (let answer (moved (pick -2 -1 -3) call))
-  '(seq ,call ,answer ,call (tune ,@(a-half-close)) ,call ,answer (tune ,@(a-peak)) (tune ,@(a-home))))
 ; What becomes of it: its two ends; then all of it somewhere else, and back.
 (op new-ends () here
   (pick '(then (in-bar 4 (moved 2)) (in-bar 8 (moved 1))) '(then (in-bar 2 mirrored) (in-bar 8 (moved -1))) '(then (in-bar 6 (moved 2)) (in-bar 8 (moved 1)))))
@@ -116,62 +112,46 @@
           (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid 12)))
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by other))
           drop
-          (rewrite theme ,(new-ends))
-          (rewrite way (chorded theme ,turn ,mark))
-          (rewrite reply (answering theme))
+          ,@(it-becomes '(e ,(new-ends)) turn mark)
           air
-          (rewrite theme (back-to motif) ,(far-off))
-          (rewrite way (chorded theme ,turn ,mark))
-          (rewrite reply (answering theme))
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
           (rewrite low-line talkative)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (free reply)))) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 2))
           climb
-          (rewrite theme (back-to motif))
-          (rewrite way (chorded theme ,turn ,mark) brought-home)
-          (rewrite reply (against way))
+          ,@(it-comes-home turn mark)
 )
         ; (The air first, and the hook out of it.)
         '(s
-          (rewrite theme ,(new-ends))
-          (rewrite way (chorded theme ,turn ,mark))
-          (rewrite reply (answering theme))
+          ,@(it-becomes '(e ,(new-ends)) turn mark)
           (rewrite hat-bars (back-to all-ticks) (in-bar 4 (ratchet 4 1)))
           air
           climb
           (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid 12)))
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
           drop
-          (rewrite theme (back-to motif) ,(far-off))
-          (rewrite way (chorded theme ,turn ,mark))
-          (rewrite reply (answering theme))
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
           (rewrite low-line talkative)
           (rewrite drop (hotter 0.03) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 2))
           climb
-          (rewrite theme (back-to motif))
-          (rewrite way (chorded theme ,turn ,mark) brought-home)
-          (rewrite reply (against way))
+          ,@(it-comes-home turn mark)
 )
         ; (Far off in the air, and home for twice as long.)
         '(s
           (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid 7)))
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by other))
           drop
-          (rewrite theme (back-to motif) ,(far-off))
-          (rewrite way (chorded theme ,turn ,mark))
-          (rewrite reply (answering theme))
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---")))
           air
           (rewrite tick (ratchet 4 2))
           climb
-          (rewrite theme (back-to motif))
-          (rewrite way (chorded theme ,turn ,mark) brought-home)
-          (rewrite reply (against way))
+          ,@(it-comes-home turn mark)
           (rewrite low-line talkative)
           (rewrite drop (hotter 0.08) (joined-by ,bed))
           drop
