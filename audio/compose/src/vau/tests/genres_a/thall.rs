@@ -777,3 +777,97 @@ fn melodeath_is_a_song_and_no_two_go_one_way() {
     hold("melodeath", it_is_a_song);
     go_their_own_ways("melodeath");
 }
+
+// (Scratch: at the lines, every stroke of the feet that no guitar has, and the
+// other way about; a single blow apart. And the bass's root in the first beats.)
+#[test]
+fn fist_at_the_lines() {
+    let (mut songs, mut lines, mut bad, mut silent) = (0, 0, 0, 0);
+    let mut roots = 0;
+    for n in 94_000..94_100 {
+        let p = styled("thall", "void", n).unwrap();
+        let plain = seamless(&p);
+        let (all, at_first) = (scenes(&p), song("page", &p.page, shelf).unwrap());
+        let bar = 16.0 * at_first.meter.to_f64();
+        let bar = bar.round() as i64;
+        let mut any = false;
+        for (i, s) in all.iter().enumerate() {
+            let end = ((s.to - s.from) * 16.0).round() as i64;
+            let of = |p: &Piece, who: &[&str], kick: bool| -> BTreeSet<i64> {
+                let what: fn(&Sound) -> bool = if kick { |x| *x == Sound::Kick } else { a_note };
+                who.iter().flat_map(|w| struck(p, s, w, what)).collect()
+            };
+            for (side, from) in [("after", 0), ("before", end - bar)] {
+                if s.role == "rise"
+                    || (side == "after" && i == 0)
+                    || (side == "before" && i + 1 == all.len())
+                {
+                    continue;
+                }
+                let cut = |x: BTreeSet<i64>| x.range(from..from + bar).copied().collect::<Vec<_>>();
+                let hand = cut(of(&p, &["guitars", "twin"], false));
+                let feet = cut(of(&p, &["drums"], true));
+                let same = hand == cut(of(&plain, &["guitars", "twin"], false))
+                    && feet == cut(of(&plain, &["drums"], true));
+                lines += 1;
+                if same {
+                    silent += 1;
+                    continue;
+                }
+                let lone: Vec<_> = feet.iter().filter(|x| !hand.contains(x)).collect();
+                if lone.len() > 1 {
+                    bad += 1;
+                    any = true;
+                    if bad <= 24 {
+                        let seam = if side == "before" { i + 1 } else { i };
+                        println!(
+                            "FIST {n} {side} the line into {} (scene {seam}) bar {:.2}: feet alone at {lone:?}; hand {hand:?}",
+                            all[seam].role,
+                            s.from + from as f64 / 16.0 + 1.0
+                        );
+                    }
+                }
+                // The bass in the first two beats after a line, off the chord.
+                if side == "after" {
+                    let root = (at_first.music.events.iter())
+                        .filter_map(|e| match e.what {
+                            What::Stands(c) if (e.at.to_f64() - s.from).abs() < 0.01 => {
+                                Some(c.root)
+                            }
+                            _ => None,
+                        })
+                        .next_back();
+                    let old = i.checked_sub(1).is_some();
+                    let low: Vec<i32> = (p.beats.iter())
+                        .filter(|b| {
+                            b.who == "bass" && b.at + 0.002 >= s.from && b.at < s.from + 0.5
+                        })
+                        .filter_map(|b| match b.what {
+                            Sound::Note(x) => Some(x.round() as i32),
+                            _ => None,
+                        })
+                        .collect();
+                    if let Some(root) = root
+                        && old
+                        && !low.is_empty()
+                        && low.iter().all(|x| (x - root).rem_euclid(12) != 0)
+                    {
+                        roots += 1;
+                        if roots <= 8 {
+                            println!(
+                                "ROOT {n} into {} bar {:.2}: bass {low:?} over {root}",
+                                s.role,
+                                s.from + 1.0
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        songs += usize::from(any);
+    }
+    println!(
+        "FISTSUM {lines} sides of lines, {silent} as without seams; feet alone at {bad} in {songs} of 100 songs; bass off the new chord at {roots}"
+    );
+    panic!("printed");
+}
