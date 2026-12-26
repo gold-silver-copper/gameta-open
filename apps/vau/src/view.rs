@@ -755,7 +755,7 @@ impl View {
                     usize::MAX - pi,
                 )
             };
-            rest.sort_by(|&a, &b| rank(b).cmp(&rank(a)));
+            rest.sort_by_key(|&a| std::cmp::Reverse(rank(a)));
             let mut picked_non_rule = false;
             for &pi in &rest {
                 let h = self

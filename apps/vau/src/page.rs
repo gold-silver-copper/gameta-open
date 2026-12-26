@@ -1834,16 +1834,14 @@ fn build_phrases(
     for (pi, d) in drafts.iter().enumerate() {
         let p_u32 = pi as u32;
         phrase_by_name.insert(d.name.clone(), p_u32);
-        for span in [d.page_span, d.v0_span] {
-            if let Some((a, b)) = span {
-                for slot in line_phrase
-                    .iter_mut()
-                    .take((b as usize + 1).min(chars.len()))
-                    .skip(a as usize)
-                {
-                    if slot.is_none() {
-                        *slot = Some(p_u32);
-                    }
+        for (a, b) in [d.page_span, d.v0_span].into_iter().flatten() {
+            for slot in line_phrase
+                .iter_mut()
+                .take((b as usize + 1).min(chars.len()))
+                .skip(a as usize)
+            {
+                if slot.is_none() {
+                    *slot = Some(p_u32);
                 }
             }
         }
