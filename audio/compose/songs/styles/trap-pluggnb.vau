@@ -84,7 +84,7 @@
     (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
     (l (rewrite laid (struck-like motif)))
     (l (rewrite hat-bars (back-to all-ticks) thinned))
-    (l (rewrite low-line (in-bar 1 leant-on) (in-bar 3 leant-on)))))
+    (l (rewrite low-line (in-bar 2 leant-on)))))
   (let from (between 0 6))
   (let by (pick 1 2 3))
   ; (No two of them the same: seven is prime.)

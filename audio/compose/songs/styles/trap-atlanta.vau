@@ -151,7 +151,7 @@
           (rewrite reply (answering theme) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))) (joined-by ,bed))
           drop
-          (rewrite tick (ratchet 4 2))
+          (rewrite tick (ratchet 4 6))
           climb
           ,@(it-comes-home turn mark))
         ; (The air first, and the hook out of it.)
@@ -169,7 +169,7 @@
           (rewrite reply (answering theme) sunken)
           (rewrite drop (hotter 0.03) (joined-by ,bed))
           drop
-          (rewrite tick (ratchet 4 2))
+          (rewrite tick (ratchet 4 6))
           climb
           ,@(it-comes-home turn mark))
         ; (Far off in the air, and home for twice as long.)
@@ -182,13 +182,12 @@
           ,@all-of-it-sinks
           (rewrite reply (answering theme) sunken)
           air
-          (rewrite tick (ratchet 4 2))
+          (rewrite tick (ratchet 4 6))
           climb
           ,@(it-comes-home turn mark)
           ,@second-thing
           (rewrite drop (hotter 0.08) (joined-by ,bed))
-          drop
-          (rewrite reply (answering theme))))
+          drop))
       ,@third-thing
       (rewrite claps (in-bar 4 (snared "--------X-----x-")) (in-bar 8 (snared ,(pick "--------X---X-X-" "------X-X-----XX" "--------X--X--XX"))))
       (rewrite hat-line (deeper 0.2))
