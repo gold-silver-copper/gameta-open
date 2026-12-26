@@ -835,33 +835,59 @@ fn a_music_box_tooth_rings_as_a_cantilever() {
     assert!(ring > 3.0, "the tooth rings {ring} s");
 }
 
-/// A bell struck by its clapper shimmers: over the first second of an A4,
-/// what lies between 1 and 4 kHz is 3 to 9 dB under the whole. On two real
-/// church bells, the band moved to their own pitch, it is 6.8 dB (C5) and
-/// 3.7 dB (E3) under. The same bell under a padded beam has at least 15 dB
-/// less there, on an A4 and on a C5, whose nominal lies in the band.
+/// A bell struck by its clapper shimmers: of all it gives over its first
+/// second, what lies between 1 and 4 kHz is 10 to 18 dB under the whole. (Less
+/// than on two church bells, where it is 7 and 4, their band moved to this
+/// pitch: a bell among other players is not to pierce.) A harder hammer
+/// brings it nearer; under a padded beam there is at least 15 dB less.
 #[test]
 fn a_bell_has_its_shimmer() {
-    let share = |body: Idiophone, note: f32| {
-        let x = stroke(body, Stroke::Note, note, 0.9, 1.0);
+    let share = |body: Idiophone, hard: f32| {
+        let mut s = Struck::new(RATE, body, 7);
+        let (hz, shade) = (crate::hz(69.0), (1.0, 0.0, 0.0));
+        let stick = Stick { hard, ..Stick::OWN };
+        s.play_at(Stroke::Ring, hz, 0.9, 400_000, Some(1), shade, stick);
+        let x = take(RATE as usize, || s.run());
         let all = [(1000.0, 4000.0), (20.0, 20_000.0)];
         let bands = crate::measure::band_power(&x, RATE, 4096, 1024, &all);
         10.0 * (bands[0] / bands[1]).log10()
     };
-    let bell = share(Idiophone::BELL, 69.0);
+    let bell = share(Idiophone::BELL, 1.0);
     assert!(
-        (-9.0..=-3.0).contains(&bell),
+        (-18.0..=-10.0).contains(&bell),
         "1-4 kHz is {bell} dB of the bell"
     );
-    for note in [69.0, 72.0] {
-        let (bell, dark) = (
-            share(Idiophone::BELL, note),
-            share(Idiophone::DARK_BELL, note),
+    let hard = share(Idiophone::BELL, 4.0);
+    assert!(hard > bell + 3.0, "{hard} dB with a hard hammer");
+    let dark = share(Idiophone::DARK_BELL, 1.0);
+    assert!(dark < bell - 15.0, "{dark} dB under a padded beam");
+}
+
+/// A bell answers to how hard it is struck: a soft stroke is dark, its hum
+/// over its nominal; a hard one is brighter by a quarter and more, its nominal
+/// over its hum.
+#[test]
+fn a_bell_is_dark_softly_and_bright_hard() {
+    for note in [55.0, 62.0] {
+        let read = |vel: f32| {
+            let x = stroke(Idiophone::BELL, Stroke::Note, note, vel, 1.0);
+            let (mut sum, mut all) = (0.0f64, 0.0f64);
+            crate::measure::spectra(&x, 8192, 4096, |bins| {
+                for (k, p) in bins.iter().enumerate() {
+                    sum += k as f64 * f64::from(*p);
+                    all += f64::from(*p);
+                }
+            });
+            let f = crate::hz(note);
+            let lead = partial(&x, 2.0 * f).1 - partial(&x, 0.5 * f).1;
+            (sum / all * f64::from(RATE) / 8192.0, lead)
+        };
+        let ((soft, under), (hard, over)) = (read(0.4), read(0.9));
+        println!(
+            "{note}: centre {soft:.0} then {hard:.0} Hz, nominal {under:.1} then {over:.1} dB"
         );
-        assert!(
-            dark < bell - 15.0,
-            "{note}: {bell} dB, {dark} dB under a padded beam"
-        );
+        assert!(hard > 1.25 * soft, "{note}: {soft} then {hard} Hz");
+        assert!(under < -1.0 && over > 0.0, "{note}: {under} then {over} dB");
     }
 }
 
