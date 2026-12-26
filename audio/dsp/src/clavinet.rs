@@ -59,7 +59,7 @@ const STIRS: f32 = 0.07;
 /// Under the mute bar: what of its ring and of its top (Hz) is left.
 const MUTED: (f32, f32) = (0.04, 500.0);
 /// The keys' noise in its case: how loud, how low (Hz), how short (s).
-const KNOCK: (f32, f32, f32) = (0.05, 900.0, 0.006);
+const KNOCK: (f32, f32, f32) = (0.4, 900.0, 0.012);
 /// The amplifier: where its bottom and its top are turned (Hz), what is too
 /// low for it, and how far it leans.
 const TONE: (f32, f32) = (260.0, 2_200.0);
