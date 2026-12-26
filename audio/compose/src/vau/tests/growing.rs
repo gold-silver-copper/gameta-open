@@ -219,6 +219,11 @@ fn nothing_is_prepared(p: &Piece) -> Wrong {
         }
         if let Some(body) = left.remove(&name) {
             words(&body, &mut pending);
+            // A player in a rewritten weave may be the first to name a
+            // counter-subject. Follow only versions of reachable phrases.
+            for v in p.versions.iter().filter(|v| v.phrase == name) {
+                words(&read("version", &v.text).unwrap()[0], &mut pending);
+            }
         }
     }
     left.keys()
@@ -319,10 +324,10 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
     let players: Vec<&str> = (players.list().unwrap().iter())
         .filter_map(Node::head)
         .collect();
-    // (Noise swept up or down is heard, and is no beat.)
+    // Sweeps and a deck playing a recorded tune need not leave any beats.
     let played = super::super::song("page", &p.page, shelf).unwrap();
-    let sweeps: Vec<_> = (played.music.events.iter())
-        .filter(|e| matches!(e.what, What::Sweep { .. }))
+    let sounds: Vec<_> = (played.music.events.iter())
+        .filter(|e| matches!(e.what, What::Sweep { .. } | What::Read(_)))
         .collect();
     // Count the span actually played, including short metres and a slowing close.
     let mut spans = played
@@ -343,11 +348,11 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
         }
         for who in players.iter().filter(|w| named.iter().any(|n| n == *w)) {
             let heard = |b: &Beat| b.who == *who && from <= b.at && b.at < to;
-            let swept = |e: &&Event| {
+            let sounded = |e: &&Event| {
                 let at = e.at.to_f64();
                 e.part.as_deref() == Some(*who) && from <= at && at < to
             };
-            if !p.beats.iter().any(heard) && !sweeps.iter().any(swept) {
+            if !p.beats.iter().any(heard) && !sounds.iter().any(sounded) {
                 return Some(format!("bar {}: {who} is silent to bar {to}", from + 1.0));
             }
         }
@@ -380,6 +385,25 @@ fn whoever_a_living_section_names_is_heard_in_it() {
 }
 
 #[test]
+fn a_deck_must_read_in_the_section_that_names_it() {
+    let tape = "(deck (loop (reel 120 0.2 (lead theme))))";
+    let page = WHOLE
+        .replace("(held pad)", "(held pad) (deck tape-deck)")
+        .replace(
+            "(lead (loop theme))",
+            &format!("(lead (loop theme)) {tape}"),
+        );
+    let playing = by_hand(page.clone());
+    assert_eq!(nobody_is_named_and_silent(&playing), None);
+    let idle = by_hand(page.replacen(tape, "(deck (rest 32))", 1));
+    assert!(
+        nobody_is_named_and_silent(&idle)
+            .unwrap()
+            .contains("deck is silent")
+    );
+}
+
+#[test]
 fn a_page_put_another_way_changes_only_there() {
     let text = "(song t\n  (a (b 1) (c 2))\n  (d))\n";
     assert_eq!(put(text, (2, 12), "x"), "(song t\n  (a (b 1) x)\n  (d))\n");
@@ -403,6 +427,21 @@ fn reading(p: &Piece, omit: Option<usize>) -> R<play::Song> {
         words
             .names
             .set("leave-out".into(), Value::Num(Q::bars(k as i64)));
+        // The next voice and the cast that hands it the subject are one
+        // decision. Changing either alone can leave an empty cast.
+        let v = &p.versions[k];
+        if p.genre == "baroque"
+            && matches!(v.phrase.as_str(), "cast" | "order")
+            && let Some(j) = p.versions.iter().position(|w| {
+                w.from == v.from
+                    && w.phrase != v.phrase
+                    && matches!(w.phrase.as_str(), "order" | "cast")
+            })
+        {
+            words
+                .names
+                .set("leave-pair".into(), Value::Num(Q::bars(j as i64)));
+        }
         words.names.set("keep-one".into(), Value::Prim(keep_one));
         words.names.set("section".into(), Value::Prim(section));
     } else {
@@ -434,9 +473,15 @@ fn mark(n: &mut Node) {
             at: n.at.clone(),
             form: Form::Word("keep-one".into()),
         };
+        let mut args = vec![op, l[1].clone()];
+        // With order held still, passed-on would drop the only singer
+        // before the last edit could restore the cast. Defer that call.
+        if l.len() == 3 && l[1].word() == Some("cast") && l[2].head() == Some("passed-on") {
+            args.push(l.pop().unwrap());
+        }
         l.push(Node {
             at: n.at.clone(),
-            form: Form::List(vec![op, l[1].clone()].into()),
+            form: Form::List(args.into()),
         });
     } else {
         l.iter_mut().for_each(mark);
@@ -451,23 +496,41 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 fn keep_one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, edited] = x else {
+    let [name, deferred @ .., edited] = x else {
         return call.fault("expected a name and source");
     };
     let Some(Value::Num(k)) = here.names.get("leave-out") else {
         return call.fault("which edit?");
     };
-    if ev.song.versions.len() == k.floor() as usize {
+    let at = ev.song.versions.len();
+    let paired =
+        matches!(here.names.get("leave-pair"), Some(Value::Num(n)) if n.floor() as usize == at);
+    if paired || at == k.floor() as usize {
         let Some(Value::Phrase(old)) = name.word().and_then(|w| here.names.get(w)) else {
             return name.fault("not a phrase");
         };
         return Ok(Value::Code(old.0.clone()));
+    }
+    if let [edit] = deferred {
+        return ev.eval(&prims::given_last(edit, edited.clone()), here);
     }
     ev.eval(edited, here)
 }
 
 fn every_edit_is_heard(p: &Piece) -> Wrong {
     for (k, v) in p.versions.iter().enumerate() {
+        // In the fugue the subject and counter bring their ground with
+        // them. Both voices are checked independently below: a silent
+        // change to one of them still fails, as does a silent ground alone.
+        if v.phrase == "ground"
+            && p.genre == "baroque"
+            && p.page.contains("(style fugue)")
+            && p.versions.iter().any(|other| {
+                other.from == v.from && matches!(other.phrase.as_str(), "subject" | "counter")
+            })
+        {
+            continue;
+        }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
         let other = match reading(p, Some(k)) {
             Ok(s) => s,
@@ -649,6 +712,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
         Some(
             "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend",
         ) => plain,
+        Some("seq") if n.list().is_some_and(|l| l.len() == 2) => plain,
         Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
         Some(h) => player.split('|').any(|w| w == h),
         None => false,
@@ -693,7 +757,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         );
         if v.phrase == phrase {
             let state = resolve(n.to_string());
-            if state != seed && !seen.insert(state.clone()) {
+            if phrase != "subject" && state != seed && !seen.insert(state.clone()) {
                 return Some(format!(
                     "bar {} L{}: {phrase} repeats a departure",
                     bar(v.from),
@@ -710,11 +774,22 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         return Some(format!("{phrase} must come home once, at its last change"));
     }
     let entry = matches!(phrase, "subject" | "ritornello");
+    let mut entering: BTreeSet<_> = first
+        .get("order")
+        .and_then(Node::list)
+        .unwrap_or_default()
+        .iter()
+        .skip(1)
+        .filter_map(Node::word)
+        .collect();
+    let mut subject_states = BTreeSet::new();
+    let mut checked = BTreeSet::new();
     let mut opening = None;
     let mut span = 0.;
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
-    let handoff = p.genre == "dungeon synth" && player == "lead|second";
+    let handoff = p.genre == "dungeon synth" && phrase == "theme" && player == "lead|second";
+    let mut first_singer = None;
     let mut coda = None;
     let mut back = false;
     let mut kit_until = 0.;
@@ -777,9 +852,39 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             notes.push((((l.to - l.from) * 960.).round() as i64, i32::MIN));
         }
         let k = changes.partition_point(|(at, _)| *at <= l.from);
+        if phrase == "subject" && checked.insert(k) {
+            // During the exposition everyone gets the subject or answer
+            // once. After it distinguish key, transformation and singer.
+            let opening_voice = entering.remove(who);
+            if !opening_voice && k > 0 && changes[k - 1].1 != seed {
+                let state = &changes[k - 1].1;
+                let n = &read("subject", state).unwrap()[0];
+                let abroad = n.head() == Some("with")
+                    && n.list()
+                        .and_then(|l| l.last())
+                        .is_some_and(|t| t.to_string() == seed);
+                let company = if abroad {
+                    p.versions
+                        .iter()
+                        .rev()
+                        .find(|v| v.phrase == "cast" && v.from <= l.from)
+                        .map(|v| &v.text)
+                } else {
+                    None
+                };
+                if !subject_states.insert((who, state.clone(), company)) {
+                    return Some(format!(
+                        "bar {} L{}: {who} repeats a departure of the subject",
+                        bar(l.from),
+                        l.line
+                    ));
+                }
+            }
+        }
         if k == 0 && call.plain {
             if opening.is_none() {
                 opening = Some(notes);
+                first_singer = Some(who);
                 span = l.to - l.from;
             }
             continue;
@@ -793,11 +898,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let seed_call = changes[k - 1].1 == seed || call.first_break;
         let completes =
             !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
-        let lower = handoff
-            && who == "second"
+        let handed_on = handoff
+            && Some(who) != first_singer
             && notes.len() == home.len()
-            && notes.iter().zip(home.iter()).all(|(n, h)| n.1 + 12 == h.1);
-        if (notes == *home || completes || lower) && (phrase != "break" || seed_call) {
+            && (notes[0].1 - home[0].1).abs() == 12
+            && notes
+                .iter()
+                .zip(home.iter())
+                .all(|(n, h)| n.1 - h.1 == notes[0].1 - home[0].1);
+        if (notes == *home || completes || handed_on) && (phrase != "break" || seed_call) {
             if l.from >= late && away.len() >= 2 {
                 // An earlier refrain is not the last return. Only what
                 // follows the last complete statement has to be a coda.
@@ -868,6 +977,23 @@ fn one_edit_of_many_can_be_silent() {
 }
 
 #[test]
+fn the_ground_cannot_change_silently_on_its_own() {
+    let page = WHOLE
+        .replace("(song whole", "(song whole (style fugue)")
+        .replace("theme", "subject")
+        .replace("(held (loop way))", "")
+        .replace("way", "ground")
+        .replace("(loop subject)", "(loop (free subject))");
+    let change = "(rewrite ground (back-to (chords (6 4) (2 4))))";
+    let check = |what: &str| {
+        let song = page.replacen("(rewrite subject rule)", what, 1);
+        every_edit_is_heard(&piece_of("baroque", 0, song).unwrap())
+    };
+    assert_eq!(check(&format!("{change} (rewrite subject rule)")), None);
+    assert!(check(change).unwrap().contains("is not heard"));
+}
+
+#[test]
 fn a_tune_can_be_lost_to_its_chords() {
     let p = broken("(1 1) (2 1)", "(2 1) (2 1)");
     assert!(contour(&p, "lead").unwrap().contains("bar 1:"));
@@ -924,6 +1050,40 @@ fn going_home_is_not_going_back_and_forth() {
     assert_eq!(check(short), None);
     let late = refrain.replace("verse)", "verse (section 24 close (lead (hold 1))))");
     assert!(check(late).unwrap().contains("never comes home"));
+    let handed_on = refrain
+        .replace("(song t", "(song t (style procession)")
+        .replace(
+            "(players (lead cello))",
+            "(players (lead cello) (second cello))",
+        )
+        .replace(
+            "verse)",
+            "(section 8 full (second (loop (low (free theme))))))",
+        );
+    let march = |page: String| {
+        journey(
+            &piece_of("dungeon synth", 0, page).unwrap(),
+            "theme",
+            "lead|second",
+        )
+    };
+    assert_eq!(march(handed_on.clone()), None);
+    let crypt = handed_on.replace("(style procession)", "(style crypt)");
+    assert_eq!(march(crypt.clone()), None);
+    assert!(march(crypt.replace("(second (loop", "(lead (loop")).is_some());
+    // The opening is sung by the second, not the lead in the next room.
+    let from_far = refrain
+        .replace("(song t", "(song t (style crypt)")
+        .replace(
+            "(players (lead cello))",
+            "(players (lead cello) (second cello))",
+        )
+        .replacen(
+            "verse\n      (rewrite",
+            "(section 8 open (second (far (seq (loop (low (free theme)))))))\n      (rewrite",
+            1,
+        );
+    assert_eq!(march(from_far), None);
     let fugue = refrain
         .replace("theme", "subject")
         .replace("lead", "treble");
@@ -951,6 +1111,18 @@ fn going_home_is_not_going_back_and_forth() {
         let change = format!("(rewrite subject (back-to (tune {body})))");
         assert!(last(&change).unwrap().contains("never comes home"));
     }
+    let mirror = fugue
+        .replace("turned-round", "mirrored")
+        .replace("(lifted 2)", "mirrored");
+    assert!(
+        journey(
+            &piece_of("baroque", 0, mirror).unwrap(),
+            "subject",
+            "treble"
+        )
+        .unwrap()
+        .contains("repeats")
+    );
     // The alias put back by as-written still points at the original notes.
     // Copying the notes into the version makes the same music from new source.
     let long = page.replace("verse)", "verse verse verse)");
@@ -1119,9 +1291,12 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
                 "riddim" => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            matches!(style, "mashcore" | "procession" | "atmospheric")
-                .then(|| more_than_one_chord(&p))
-                .flatten(),
+            matches!(
+                style,
+                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
+            )
+            .then(|| more_than_one_chord(&p))
+            .flatten(),
             (style == "riddim").then(|| contour(&p, "lead")).flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
             mostly_rewritten(&p),
