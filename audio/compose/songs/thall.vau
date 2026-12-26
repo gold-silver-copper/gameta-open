@@ -106,14 +106,15 @@
 ; What a song will make of its tune, twice (`end-of-it`, `trip`), and from which
 ; chord each time the chords are looked for, so that no two of its tunes stand
 ; on the same ones: `(moves edit turn edit turn turn)`, the last for the tune at
-; twice its pace, where there is a `solo`.
+; twice its pace, which goes over chords of the tune as it is (`solo`, the ways
+; it can stand on; or 0): its notes are too short to lean on any.
 (op thall-moves (sung way turn end-of-it trip solo) here
   (let six-one (ways-under (thall-after sung end-of-it)))
   (let t1 (turn-for six-one turn '(ways ,way) 9 0))
   (let six-two (ways-under (thall-after sung trip)))
   (let t2 (turn-for six-two turn '(ways ,way ,(nth six-one t1)) 9 0))
   '(moves ,end-of-it ,(* 2 t1) ,trip ,(* 2 t2)
-     ,(if solo (* 2 (turn-for (ways-under (thall-after sung 'diminished)) turn '(ways ,way ,(nth six-one t1) ,(nth six-two t2)) 9 0)) 1)))
+     ,(if (count solo) (* 2 (turn-for solo turn '(ways ,way ,(nth six-one t1) ,(nth six-two t2)) 9 0)) 1)))
 ; The four chords a tune can stand on, looked for from three places (2, 4 and 6);
 ; and which of those is taken.
 (op ways-under (sung) here '(ways ,@(each k 3 (eval '(in-four (harmonised ,sung ,(* 2 k) 0)) here))))
