@@ -2080,4 +2080,7 @@ converted! {
     doom: ("thall", "doom", "riff", "guitars"),
     deathcore: ("thall", "deathcore", "riff", "guitars"),
     melodeath: ("thall", "melodeath", "riff", "guitars"),
+    raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
+    atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
+    depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
 }
