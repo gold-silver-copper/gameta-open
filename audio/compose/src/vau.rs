@@ -331,12 +331,16 @@ pub fn living(number: u64) -> Result<Piece, String> {
 }
 
 /// The page of a genre's song in a style (or a world) by its name, whether
-/// the genre draws that style or not. (A genre of one style is that style.)
+/// the genre draws that style or not. (`living` draws its kinds in its own
+/// book: a song of it is asked for only by the kind it is.)
 pub fn page_as(genre: &str, style: &str, number: u64) -> Result<String, String> {
     let known = GENRES.iter().find(|g| **g == genre);
     let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
-    if genre == "living" && style == genre {
-        return books::write(genre, number);
+    if genre == "living" {
+        return match self::style(genre, number) {
+            Some(is) if is == style => books::write(genre, number),
+            _ => Err(format!("living {number} is not `{style}`")),
+        };
     }
     books::write_as(genre, style, number)
 }
