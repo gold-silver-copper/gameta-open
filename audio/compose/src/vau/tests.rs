@@ -13,6 +13,7 @@ mod genres_b;
 mod growing;
 mod heard;
 mod machine;
+mod neurofunk;
 mod rewriting;
 mod sound;
 mod splicing;
