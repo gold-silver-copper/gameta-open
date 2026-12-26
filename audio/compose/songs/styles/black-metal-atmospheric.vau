@@ -116,16 +116,16 @@
   (let c1 (chord-for (two-bars 1) turn '(but ,sour ,c4 ,(had 1))))
   (let c2 (chord-for (two-bars 3) (* 2 turn) '(but ,sour ,c1 ,(had 2) ,c4)))
   '(chords (,c1 2) (,c2 2) (,(chord-for (two-bars 5) (* 3 turn) '(but ,sour ,c2 ,c4 ,(had 3) ,c1)) 2) (,c4 2)))
-; A triad that holds them, and is none of `nots`; if there is none, the last of
-; those does not count.
-(op chord-for (two from nots) here (chord-try two from 1 nots))
-(op chord-try (two from j nots) here
-  (if (< j 8) (chord-or two (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here) from j nots)
-    (if (< (count nots) 2) (fit-from two from 1) (chord-for two from (but-last nots)))))
-(op chord-or (two d from j nots) here
-  (if (* (all-in two d 1) (- 1 (among d nots 1))) d (chord-try two from (+ j 1) nots)))
-(op among (d nots k) here
-  (if (< (count nots) k) 0 (if (= d (eval (nth nots k) here)) 1 (among d nots (+ k 1)))))
+; Of the seven triads the one that costs least: not to hold them costs most,
+; then to be the first of `nots`, or the second.
+(op chord-for (two from nots) here (cheapest two from nots 1 1 999))
+(op cheapest (two from nots j best least) here
+  (if (< 7 j) best (cheaper two from nots j best least (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here))))
+(op cheaper (two from nots j best least d) here
+  (let costs (+ (if (all-in two d 1) 0 64) (cost-of d nots)))
+  (if (< costs least) (cheapest two from nots (+ j 1) d costs) (cheapest two from nots (+ j 1) best least)))
+(op cost-of (d nots) here
+  (eval '(+ 0 ,@(each k (count nots) (if (= d (eval (nth nots k) here)) (eval (nth '(some 32 16 8 4 2 1) k) here) 0))) here))
 (op chord-at (c k) here (eval (called (nth c (floor (/ (+ k 1) 2)))) here))
 ; Which that is, by the mode.
 (op sour-in (key-line) here
