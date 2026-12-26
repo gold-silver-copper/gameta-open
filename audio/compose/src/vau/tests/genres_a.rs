@@ -1267,7 +1267,7 @@ fn wrong_band(
         }
     }
     if march {
-        say(hardest <= 18.5, format!("{hardest:.1} strokes a bar"));
+        say(hardest <= 17.0, format!("{hardest:.1} strokes a bar"));
         let share = with_organ / whole;
         say(share >= 0.5, format!("the organ in {share:.2} of it"));
     }
