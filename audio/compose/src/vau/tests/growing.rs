@@ -195,7 +195,7 @@ fn every_part_is_in_reach(p: &Piece) -> Wrong {
     if parts.is_empty() {
         return Some("nobody's reach is known".into());
     }
-    parts.iter().find_map(|(who, (lo, hi), _, line)| {
+    let of = |(who, (lo, hi), _, line): &play::Written| {
         let out: Vec<f32> = (line.iter().map(|n| n.2))
             .filter(|n| !(lo..=hi).contains(&n))
             .collect();
@@ -207,7 +207,9 @@ fn every_part_is_in_reach(p: &Piece) -> Wrong {
                 out[0]
             )
         })
-    })
+    };
+    let all: Vec<String> = parts.iter().filter_map(of).collect();
+    (!all.is_empty()).then(|| all.join("; "))
 }
 
 #[test]
