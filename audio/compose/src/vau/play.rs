@@ -1033,18 +1033,6 @@ pub(super) fn scored(
             };
             let ride = Ride::of(song, &plan, &short, &leans, &live)?;
             for (part, mut t, own) in played(song, p, name, &live, &plan, true, &mut said)? {
-                if !own.is_empty() {
-                    use std::io::Write;
-                    let mut f = std::io::BufWriter::new(
-                        std::fs::OpenOptions::new()
-                            .append(true)
-                            .open("drums.txt")
-                            .unwrap(),
-                    );
-                    for e in &own {
-                        writeln!(f, "TURN {part}|{} {}", e.at.to_f64(), e.len.to_f64()).unwrap();
-                    }
-                }
                 let turned = super::turned::lines(p, &live, &own)?;
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
@@ -2300,44 +2288,6 @@ fn played(
     let free: Vec<bool> = (events.iter().filter(sung))
         .map(|e| e.pull == super::music::Pull::Free)
         .collect();
-    if live && !old_score() && (song.swing > 50.0 || band_swings(song)) {
-        use std::io::Write;
-        let mut f = std::io::BufWriter::new(
-            std::fs::OpenOptions::new()
-                .append(true)
-                .open("drums.txt")
-                .unwrap(),
-        );
-        for e in events {
-            match &e.what {
-                What::Note {
-                    pitch,
-                    joined,
-                    short,
-                    bend,
-                    marks,
-                    ..
-                } => writeln!(
-                    f,
-                    "NOTE {} {} {} {} {} {} {} {} {}",
-                    p.name,
-                    e.at.to_f64(),
-                    e.len.to_f64(),
-                    pitch,
-                    *joined as u8,
-                    *short as u8,
-                    bend,
-                    (e.pull == super::music::Pull::Free) as u8,
-                    marks.is_some() as u8
-                )
-                .unwrap(),
-                What::Hit { drum, .. } => {
-                    writeln!(f, "ASK {} {:?} {}", p.name, drum, e.at.to_f64()).unwrap()
-                }
-                _ => (),
-            }
-        }
-    }
     let swing_band = live && !matches!(p.chair, Kind::Pad) && band_swings(song);
     for e in events {
         match &e.what {
@@ -2563,9 +2513,7 @@ fn played(
                         continue;
                     };
                     for e in &mut own {
-                        if !old_score() {
-                            e.at = n.at;
-                        }
+                        e.at = n.at;
                         e.len = e.len.min(n.len);
                     }
                     marked.entry(key(n)).or_default().push(own);
@@ -3371,17 +3319,7 @@ fn odd_swing_ms(song: &Song) -> f64 {
 /// machine kick coincides with an exact-sixteenth bass strike on an odd
 /// sixteenth. Tape-drum worlds (no live machine kit) and tiny-lean fast breaks
 /// (<= 6 ms with no odd kick+bass pair, such as neurofunk) stay untouched.
-static OLD_SCORE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn prior(on: bool) {
-    OLD_SCORE.store(on, std::sync::atomic::Ordering::Relaxed)
-}
-fn old_score() -> bool {
-    OLD_SCORE.load(std::sync::atomic::Ordering::Relaxed)
-}
-pub fn band_swings(song: &Song) -> bool {
-    if old_score() {
-        return false;
-    }
+fn band_swings(song: &Song) -> bool {
     if song.swing <= 50.0 {
         return false;
     }
