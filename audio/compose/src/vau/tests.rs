@@ -2410,6 +2410,8 @@ fn a_beat_is_a_beat() {
 
 #[test]
 fn songs_begin_and_end_in_ways_of_their_own() {
+    // (All that is wrong, in every genre: the first one hides no other.)
+    let mut wrong = Vec::new();
     // (A fugue begins with one voice and ends with all, every time.)
     for genre in GENRES.into_iter().filter(|g| *g != "baroque") {
         let mut first = Vec::new();
@@ -2448,11 +2450,17 @@ fn songs_begin_and_end_in_ways_of_their_own() {
             } else {
                 18
             };
-            assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
-            assert!((2..=22).contains(&alone), "{genre} {what}: {alone} alone");
-            assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
+            let mut law = |is_so: bool, had: String| {
+                if !is_so {
+                    wrong.push(format!("{genre} {what}: {had}"));
+                }
+            };
+            law((3..=most).contains(&hot), format!("{hot} hot"));
+            law((2..=22).contains(&alone), format!("{alone} alone"));
+            law(heats.len() >= 12, format!("{heats:?}"));
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -3163,7 +3171,9 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
         }
     }
     // As it is played, of every song that writes itself: a quarter of its big
-    // scenes say its tune, at least half of it as it was first said.
+    // scenes say its tune, at least half of it as it was first said. (All that
+    // is wrong, in every genre: the first one hides no other.)
+    let mut wrong = Vec::new();
     for genre in GENRES {
         let all = Heard::all(genre, 40);
         let (mut shares, mut told) = (Vec::new(), [0; 3]);
@@ -3174,15 +3184,17 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             }
             shares.push(says as f64 / of.max(1) as f64);
             let (walls, full) = heard::walls(h);
-            if matches!(genre, "thall" | "black metal") {
-                assert!(walls + 1 >= full, "{genre} {n}: {walls} of {full}");
+            if matches!(genre, "thall" | "black metal") && walls + 1 < full {
+                wrong.push(format!("{genre} {n}: guitars in {walls} of {full}"));
             }
             if genre == "thall" {
                 let one = heard::as_one(h, "bass", "sub");
-                assert!(one >= 0.95, "{n}: the low end is one in {one:.2}");
+                if one < 0.95 {
+                    wrong.push(format!("{genre} {n}: the low end is one in {one:.2}"));
+                }
             }
-            if h.rewrites() {
-                assert!(says >= 1 && 4 * says >= of, "{genre} {n}: {says} of {of}");
+            if h.rewrites() && (says < 1 || 4 * says < of) {
+                wrong.push(format!("{genre} {n}: the tune in {says} of {of}"));
             }
         }
         shares.sort_by(f64::total_cmp);
@@ -3192,6 +3204,7 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             shares[0], shares[20]
         );
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
