@@ -145,6 +145,32 @@ fn is_none(&(from, to, down): &(f64, f64, f32)) -> bool {
     down < 5.0 || to - from < 1.2
 }
 
+/// Whether the scene with the glide leads into a rise, or is the only breath
+/// between drops that would be three on end without it.
+fn leads_on(scenes: &[&str], k: usize) -> bool {
+    let is_drop = |s: &&&str| s.starts_with("full");
+    let before = scenes[..k].iter().rev().take_while(is_drop).count();
+    let after = scenes[k + 1..].iter().take_while(is_drop).count();
+    let rises = scenes.get(k + 1).is_some_and(|s| s.starts_with("rise"));
+    rises || before > 0 && after > 0 && before + after >= 3
+}
+
+/// A glide that could have stood before the rise and does not is found.
+#[test]
+fn a_glide_that_leads_nowhere_is_heard() {
+    let at = |form: &str| {
+        let scenes: Vec<&str> = form.split(' ').collect();
+        let k = scenes.iter().position(|s| *s == "still").unwrap();
+        leads_on(&scenes, k)
+    };
+    assert!(at("open full full quiet full still rise full close"));
+    assert!(at("open full full still full quiet rise full close"));
+    assert!(!at("open full full still quiet full rise full close"));
+    assert!(!at("open full still full quiet rise full close"));
+    assert!(!at("open full full full still quiet rise full close"));
+    assert!(!at("open rise full full still"));
+}
+
 /// How long a glide takes is what its note says, and only where it says nothing
 /// what its 808 is made with: told another time it is another glide, and told a
 /// quick one it is no long one.
@@ -176,7 +202,8 @@ fn a_glide_told_another_time_is_another_glide() {
 
 /// One long glide, where the 808 is by itself, in about half of the slow songs
 /// and a few of drill's; it falls far, it takes its time, and nobody low is
-/// struck on its way; and it leads into a rise.
+/// struck on its way; and it leads into a rise, if it is not the only breath
+/// between three drops.
 #[test]
 fn a_slow_trap_has_one_long_glide_or_none() {
     let mut wrong = Vec::new();
@@ -203,11 +230,9 @@ fn a_slow_trap_has_one_long_glide_or_none() {
                     let span = s.span;
                     span.from().to_f64() * bar <= from && from < span.to().to_f64() * bar
                 };
-                let next = scenes
-                    .iter()
-                    .position(there)
-                    .and_then(|k| scenes.get(k + 1));
-                if !next.is_some_and(|s| s.name.starts_with("rise")) {
+                let names: Vec<&str> = scenes.iter().map(|s| s.name).collect();
+                let k = scenes.iter().position(there).unwrap();
+                if !leads_on(&names, k) {
                     wrong.push(format!("{style} {n}: its glide leads into no rise"));
                 }
                 if is_none(&glide) {
