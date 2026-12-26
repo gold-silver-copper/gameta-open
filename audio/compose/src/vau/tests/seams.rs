@@ -848,7 +848,7 @@ macro_rules! joined {
 
             #[test]
             fn its_seams_are_heard_where_they_stand() {
-                let wrong: Vec<String> = (pages($genre, $style, 8).iter())
+                let wrong: Vec<String> = (pages($genre, $style, 16).iter())
                     .filter_map(|(n, text)| Some(format!("{n}: {}", each_is_heard(text).err()?)))
                     .collect();
                 assert!(wrong.is_empty(), "{}", wrong.join("\n"));

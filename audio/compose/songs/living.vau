@@ -279,12 +279,12 @@
 ; drop, or slides out from under it; hats close in; the tune's last note hangs
 ; over; and before the finale the chords lean home, the tune is come to by its
 ; own notes, and there is a stop.
-(op night-ways (from to nth-of all turn) here
+(op night-ways (last-one from to nth-of all turn) here
   (if (= nth-of (- all 1)) '(w (leans 2 5 held) (upbeat 2 upper lead) (stop-short 1/2 lead upper held))
-  (if (is to 'leaving) (by-turn turn '(w (lands 6 low808 kick clap) (hinge 4 upper held lead)) '(w (stays-on 1 hats kick clap) (hinge 8 low808 upper held)))
-  (if (is to 'calm) (by-turn turn '(w (lands 8 low808 kick clap) (hinge 4 held upper lead)) '(w (stays-on 2 hats) (hinge 8 low808)))
+  (if (is to 'leaving) (if (line-from last-one 'kick 1) '(w (hinge 4 upper held)) (by-turn turn '(w (lands 6 low808 kick clap) (hinge 4 upper held lead)) '(w (stays-on 1 hats kick clap) (hinge 8 low808 upper held))))
+  (if (is to 'calm) (by-turn turn '(w (lands 8 low808 kick clap)) '(w (stays-on 2 hats clap)))
   (if (is to 'climb) (if (is from 'calm) (by-turn turn '(w) '(w (hinge 4 lead upper))) '(w (hinge 4 upper lead)))
-  (if (is from 'climb) (by-turn turn '(w (upbeat 2 lead upper) (stop-short 1 lead upper)) '(w (already 1 low808) (closing-in 2 clap)) '(w (closing-in 4 hats clap) (stop-short 1/2)))
+  (if (is from 'climb) (by-turn turn '(w (upbeat 2 lead upper) (stop-short 1 lead upper)) '(w (already 1 low808) (closing-in 2 hats)) '(w (closing-in 4 hats clap) (stop-short 1/2)))
   (if (is from 'drop) (by-turn turn '(w (stop-short 2 lead upper hats)) '(w (closing-in 2 hats clap kick)))
     '(w (already 1 low808) (closing-in 4 hats clap)))))))))
 ; Trap: the kick and the 808 read one pattern, whatever becomes of it.
@@ -294,6 +294,7 @@
   (let beat-of '(l (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) (low808 (loop low-line))))
   (let air (maybe (held (loop (low way)))))
   (let who (hire 'epiano 'vibes 'square-lead))
+  (let last-one (an-end-of (kick (loop feet)) (low808 (loop low-line))))
   '(page
     ; night: one bounce under a tune with holes in it
     (use "rewriting")
@@ -321,7 +322,7 @@
         '(section 4 open ,(about 0.28) (over way) (lead (loop (free theme))))
         '(section 4 open ,(about 0.68) (over way) (clap (loop claps)) (hats (loop hat-bars)) (lead (loop (free theme))))
         '(section 4 open ,(about 0.38) (over way) (lead (loop (free theme))) (hats (far (loop hat-bars))))))
-    (phrase leaving ,(an-end-of (kick (loop feet)) (low808 (loop low-line))))
+    (phrase leaving ,last-one)
     (song ,(a-name)
       (style night)
       (bpm ,(between 126 152))
@@ -372,7 +373,7 @@
       (rewrite shadow (back-to motif) (against way))
       (rewrite drop the-finale (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
       drop
-      leaving) night-ways))))
+      leaving) (vau (from to nth-of all turn) there (night-ways last-one from to nth-of all turn))))))
 ; Strings and keys: the tune is said, goes out, is worn to its bones, and is
 ; found again, the first bar last.
 (op a-tide () here
