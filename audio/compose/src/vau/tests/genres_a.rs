@@ -2248,3 +2248,24 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
         "{said:?}"
     );
 }
+
+#[test]
+fn bq_scan() {
+    let mut out = Vec::new();
+    for kind in ["fugue", "concerto"] {
+        for n in 92300..(if kind == "fugue" { 93600u64 } else { 92300 + 400 }) {
+            let p = played(&GENRES[3], Draw::Kind(kind), n).unwrap_or_else(|e| panic!("{e}"));
+            let mut of = not_theirs(&p);
+            of.retain(|w| !w.starts_with("keys"));
+            if n > 0 {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                format!("{:?}", p.song.music.events.iter().map(|e| (e.at, e.len, e.part.clone(), format!("{:?}", e.what))).collect::<Vec<_>>()).hash(&mut h);
+                format!("{:?}", p.song.players.iter().map(|x| format!("{:?}", x.instrument)).collect::<Vec<_>>()).hash(&mut h);
+                out.push(format!("PRINT {kind} {n} {:x}", h.finish()));
+            }
+            if !of.is_empty() { out.push(format!("SCAN {kind} {n}: {} {}", of.len(), of[0])); }
+        }
+    }
+    panic!("SCANNED\n{}", out.join("\n"));
+}
