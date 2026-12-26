@@ -23,6 +23,9 @@
 (define! steps-left (lambda! () (subtract 16 (divide (remainder (now) bar) step))))
 (define! to-the-bar-line (lambda! () (wait (remainder (steps (steps-left)) bar))))
 (define! quiet? (lambda! (whom span) (empty-list? (heard whom span))))
+; Not a note for a whole bar.
+(define! rests? (lambda! (whom) (quiet? whom (subtract bar 1))))
+(define! until-quiet (lambda! (whom span) (when! (pair? (hear whom span)) (until-quiet whom span))))
 (define! struck? (lambda! (x) (or!? (integer? x) (pair? x))))
 (define! time-of last)
 ; A fret, or a slide from one to another, on a string tuned to `open-string`.
@@ -37,8 +40,8 @@
 ; ---- The guitarist ----
 ; He is given the name of his riff, not the riff: each time round he looks what
 ; it is by now. Every other round, what was answered in a bar he writes into that
-; bar. When the tune is home he stops to listen, but says first what he has just
-; learned; when it is home again he brings the riff back as he first had it, and
+; bar. When the tune is home he says once what he has learned, and stops to
+; listen; when it is home again he brings the riff back as he first had it, and
 ; ends on what the two of them made of it.
 (define! guitarist
   (vau! (part) room
@@ -46,28 +49,27 @@
       (hear-it-come-home)
       (hear strings ever)
       (to-the-bar-line)
-      (say part room at-first at-first 1 #false)
-      (one-chord)
+      (say part room at-first at-first 1)
+      (say-bar a-chord silence)
       (let! ((made-together (evaluate part room)))
         (hear-it-come-home)
         (bind room (list part (quote! next-bar)) (list at-first (first at-first)))
         (to-the-bar-line)
         (wait bar)
-        (say part room at-first at-first 1 #false)
+        (say part room at-first at-first 1)
         (say-through made-together)
-        (one-chord)))))
+        (say-bar a-chord silence)))))
 
 (define! say
-  (lambda! (part room whole (this . more) round done)
+  (lambda! (part room whole (this . more) round)
     (say-bar this (first (if! (empty-list? more) (evaluate part room) more)))
     (when! (and!? (same? (remainder round 2) 0) (answered?))
       (bind room part (rewritten (evaluate part room) this (with-answers this (subtract (now) bar)))))
-    (if! (pair? more)
-      (say part room whole more round done)
-      (let! ((again (evaluate part room))
-             (done (or!? done (any? home? (heard lead (bars (length whole)))))))
-        (when! (not? (and!? done (same? again whole)))
-          (say part room again again (add round 1) done))))))
+    (let! ((again (evaluate part room)))
+      (conditional!
+        ((pair? more) (say part room whole more round))
+        ((not? (any? home? (heard lead (bars (length whole))))) (say part room again again (add round 1)))
+        ((not? (same? again whole)) (say-through again))))))
 (define! say-through
   (lambda! ((this . more))
     (say-bar this (if! (empty-list? more) this (first more)))
@@ -114,28 +116,24 @@
     (when! (less-than? step length)
       (play (on 7 what) length force)
       (play (on 12 what) length force))))
-(define! one-chord
-  (lambda! ()
-    (bind here (quote! (this-bar next-bar)) (quote! ((0) (-))))
-    (pluck 37 (bars 2) 100)))
+(define! a-chord (quote! (0 = = = = = = = = = = = = = = =)))
+(define! silence (quote! (- - - - - - - - - - - - - - - -)))
 
 ; ---- The drummer ----
 ; His feet hear the guitar and are with it. His hands know which bars they have
 ; heard: before one that is new they play its opening in the hole that is left.
 ; They beat time on the china alone, on the ride under a singer, and on the crash
-; under one who sings out. Where the guitar has stopped they rest until the tune is home, for they know
+; under one who sings out. Where he nods that he stops they let it ring, and rest until the tune is home, for they know
 ; by then what comes after that.
 (define! drummer
   (vau! (whom) room
     (hear whom ever)
     (wait bar)
-    (until-quiet (steps 4))
+    (until-quiet whom (steps 4))
     (begin drums (lambda! () (feet)))
     (fill next-bar (steps-left) (list tom1 tom2 tom3 snare))
     (hands riff)))
 
-(define! until-quiet
-  (lambda! (span) (when! (pair? (hear guitar span)) (until-quiet span))))
 (define! feet
   (lambda! ()
     (let! (((#ignore #ignore #ignore force #ignore) (hear guitar ever)))
@@ -144,19 +142,23 @@
 
 (define! hands
   (lambda! (known)
-    (if! (quiet? guitar 0)
-      (sequence!
-        (hear-it-come-home)
-        (to-the-bar-line)
-        (wait (steps 8))
-        (fill next-bar 8 (list tom1 tom1 tom2 tom3))
-        (play crash step 100)
-        (hands known))
-      (let! ((this this-bar) (knew-it (member? this known)))
-        (play (if! knew-it china crash) step 100)
-        (keep-time 0 this (not? (member? next-bar known)) (what-to-ride (heard lead bar)))
-        (hands (if! knew-it known (pair this known)))))))
-
+    (conditional!
+      ((rests? guitar)
+       (hear-it-come-home)
+       (to-the-bar-line)
+       (wait (steps 8))
+       (fill next-bar 8 (list tom1 tom1 tom2 tom3))
+       (play crash step 100)
+       (hands known))
+      ((not? (any? sounds? next-bar))
+       (play crash step 100)
+       (wait bar)
+       (hands known))
+      (#true
+       (let! ((this this-bar) (knew-it (member? this known)))
+         (play (if! knew-it china crash) step 100)
+         (keep-time 0 this (not? (member? next-bar known)) (what-to-ride (heard lead bar)))
+         (hands (if! knew-it known (pair this known))))))))
 (define! what-to-ride
   (lambda! (sung)
     (if! (empty-list? sung)
@@ -216,19 +218,20 @@
 ; He leaves room: he sings where the guitar is quiet. If he gets no word in for
 ; two bars he takes the guitarist's riff, makes it half as fast, and begins again;
 ; he asks once, and the next time sings over him. A riff he does not know he hears
-; out first; one he has sung against before he sings over.
+; out first, one he has sung against before he sings over; and when he is home he
+; lets the guitarist finish.
 (define! singer
   (vau! (tune) room (verses tune room ())))
 (define! verses
   (lambda! (tune room known)
-    (let! ((busy (not? (quiet? guitar bar))) (knows-it (member? riff known)))
+    (let! ((busy (not? (rests? guitar))) (knows-it (member? riff known)))
       (when! (and!? busy (not? knows-it)) (wait (bars 2)))
       (let! ((his riff) (whole (evaluate tune room)))
         (sing whole whole (and!? busy knows-it) #false)
         (hear strings ever)
-        (to-the-bar-line)
-        (wait (bars 2))
         (when! (not? (and!? busy knows-it))
+          (to-the-bar-line)
+          (if! busy (until-quiet guitar bar) (wait (bars 2)))
           (verses tune room (if! busy (pair his known) known)))))))
 
 (define! sing
