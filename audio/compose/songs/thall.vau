@@ -122,10 +122,19 @@
 ; is heard to be there from the third on.
 (op starts-alike (way other) here
   (* (= (eval (called (nth way 1)) here) (eval (called (nth other 1)) here)) (= (eval (called (nth way 2)) here) (eval (called (nth other 2)) here))))
-; The four chords a tune can stand on, looked for from one of six places, or from
-; all of them.
-(op first-ways (sung) here '(ways ,@(each k 6 (way-from sung k))))
-(op way-from (sung turn) here (eval '(in-four (harmonised ,sung ,turn 0)) here))
+; The four chords a tune can stand on, looked for from one of six places: what
+; `(harmonised tune turn) in-four` gives on the page. That finds eight, and these
+; are its first three and its last; the three that nobody hears are not looked
+; for here, since a song may ask this from a dozen places.
+(op way-from (sung turn) here
+  (let sung (written-out sung here))
+  (let two (written-out (nth sung 2) here))
+  (let four (written-out (nth sung 4) here))
+  (let c1 (chord-for (written-out (nth sung 1) here) turn 0 0 0 0))
+  (let c2 (chord-for two (* 2 turn) 0 c1 0 0))
+  (let c3 (chord-for (written-out (nth sung 3) here) (* 3 turn) 0 c2 0 0))
+  (let c4 (chord-for four (mod turn 3) 0 c1 c2 0))
+  '(chords ,c1 ,c2 ,c3 ,(chord-for four 1 0 c4 c4 1)))
 ; From where to look for chords under a tune that are none of these, and what is
 ; found there: `(place 4 (chords ..))`. The three places are looked from one at a
 ; time, since the first mostly does. Where none does, less is asked of what was
@@ -139,8 +148,9 @@
   (if (turned-down found but-not 4) (place-next sung start but-not (+ k 1) '(seen ,@seen ,found)) '(place ,(* 2 (round-from start k 3)) ,found)))
 (op place-again (sung start but-not seen) here
   (let k (turn-for seen 1 but-not 6 0))
-  (if (turned-down (nth seen k) but-not 0) (place-of-six sung start but-not (first-ways sung)) '(place ,(* 2 (round-from start k 3)) ,(nth seen k))))
-(op place-of-six (sung start but-not six) here
+  (if (turned-down (nth seen k) but-not 0) (place-of-six sung start but-not seen) '(place ,(* 2 (round-from start k 3)) ,(nth seen k))))
+(op place-of-six (sung start but-not seen) here
+  (let six '(ways ,@(each k 6 (if (mod k 2) (way-from sung k) (nth seen (+ 1 (mod (- (/ k 2) start) 3)))))))
   (let k (turn-for six start but-not 18 0))
   '(place ,k ,(nth six k)))
 ; The `k`-th of `many` places, going round from `start`.

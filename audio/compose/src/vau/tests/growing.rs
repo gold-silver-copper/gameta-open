@@ -1008,6 +1008,16 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     // These words read SOURCE rather than evaluating their argument. Their
     // own light is the span of the music actually given to the player.
     match (phrase, n.head()) {
+        ("front", Some("pulse")) if arg(1) == Some(phrase) => {
+            out.insert(
+                site,
+                Call {
+                    plain: true,
+                    first_break: false,
+                },
+            );
+            return;
+        }
         ("theme", Some("pulse"))
             if player.split('|').any(|w| w == "guitars")
                 && arg(1) == Some("wrist")
@@ -1304,12 +1314,17 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                     && b.who == who
                     && let Sound::Note(x) = b.what
                 {
-                    let at = if entry {
+                    let at = if entry || phrase == "front" {
                         ((b.at - l.from) * 960.).round() as i64
                     } else {
                         0
                     };
-                    Some((at, x.round() as i32))
+                    let pitch = if phrase == "front" {
+                        0
+                    } else {
+                        x.round() as i32
+                    };
+                    Some((at, pitch))
                 } else {
                     None
                 }
@@ -1320,7 +1335,8 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         }
         // The wrist strikes one note many times. A single changed stroke
         // inside a run makes two extra turns, not a different picking rate.
-        if picked {
+        // War's front is a rhythm: the saw strikes a chord as one blow.
+        if picked || phrase == "front" {
             notes.dedup();
         }
         // A subject can be handed to another desk. Move a whole entry,
@@ -1419,7 +1435,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 || (depressive && who == "guitars" && shift == -12));
         if (notes == *home || completes || handed_on)
             && chords == first_chords
-            && (phrase != "break" || seed_call)
+            && (!matches!(phrase, "front" | "break") || seed_call)
         {
             if l.from >= late && away.len() >= required {
                 // An earlier refrain is not the last return. Only what
@@ -1484,7 +1500,9 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             // replaces a note; it cannot be appended to a complete tune.
             let mut rest = home.iter();
             let thinned = notes.iter().enumerate().all(|(i, n)| {
-                if i + 1 == notes.len() && phrase != "break" && (n.1 - song.key).rem_euclid(12) == 0
+                if i + 1 == notes.len()
+                    && !matches!(phrase, "front" | "break")
+                    && (n.1 - song.key).rem_euclid(12) == 0
                 {
                     rest.next().is_some()
                 } else {
@@ -2065,6 +2083,7 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    raggacore: ("breakcore", "raggacore", "theme", "lead"),
     neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     metal: ("breakcore", "metal", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
@@ -2092,4 +2111,8 @@ converted! {
     raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
     atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
     depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
+    melodic: ("breakcore", "melodic", "theme", "lead"),
+    lolicore: ("breakcore", "lolicore", "theme", "lead"),
+    gaze: ("breakcore", "gaze", "theme", "lead"),
+    war: ("breakcore", "war", "front", "saw"),
 }
