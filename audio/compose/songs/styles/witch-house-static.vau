@@ -80,7 +80,7 @@
       (bpm ,bpm)
       (key ,(pick 'f# 'g 'g# 'g) ,(pick 'phrygian 'locrian 'harmonic 'phrygian))
       (seed ,(between 1 9999))
-      (hall ,(pick 5 6 6.8) 1.8)
+      (hall ,(pick 5 6 6.8) 1.8 0.85)
       (press 0 0.1)
       ,(a-world)
       (players
@@ -99,6 +99,7 @@
         '(section 8 open ,(about 0.3) (over way) ,haze (low808 (take 1 low-line)) (lead (loop (far (low (free theme))))))
         '(section 4 open ,(about 0.35) (over way) (wind (fall 4)) ,haze (low808 (loop low-line)) ,voice)
         '(section 4 open ,(about 0.69) (over way) ,haze (drums (loop beat)) (low808 (loop low-line)) ,voice)
+        '(section 4 open ,(about 0.68) (over way) ,haze (drums (loop beat)) (clap (loop claps)) (low808 (loop low-line)) (growl (loop grind)) ,voice)
         '(section ,(pick 4 8) open ,(about 0.4) (over way) ,haze (deck (loop tape)) (low808 (take 1 low-line)) ,voice ,@(pick '(l) '(l (out 4 deck))))
         '(section 4 open ,(about 0.27) (over way) (low808 (loop low-line))))
       wreck
