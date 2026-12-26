@@ -195,7 +195,11 @@ fn not_itself(p: &Piece) -> Vec<String> {
     // again at the end: the tune, or the chords under it.
     let place = |at: f64| {
         let of = |name| a.now(name, at).unwrap().to_string();
-        (of("theme"), of("way"))
+        (
+            of("theme"),
+            of("way"),
+            a.now("riff", at).map(|n| n.to_string()),
+        )
     };
     let end = p.score.chart.end.to_f64();
     let all: BTreeSet<_> = (p.versions.iter().map(|v| place(v.from))).collect();
@@ -275,13 +279,34 @@ fn not_itself(p: &Piece) -> Vec<String> {
             );
         }
     }
-    // It ends over its first chord.
+    // The tune comes home over the chords it set out on, and all of it ends at
+    // home: its chords, or whoever sings the tune alone.
+    let back = p.versions.iter().rfind(|v| v.phrase == "theme").unwrap();
+    say(
+        place(back.from).1 == place(0.0).1,
+        format!("bar {}: home, over other chords", back.from + 1.0),
+    );
     let song = crate::vau::as_written("page", &p.page, books::shelf).unwrap();
+    let home = |pitch: i32| (pitch - song.key).rem_euclid(12) == 0;
     let last = song.music.events.iter().rev().find_map(|e| match e.what {
-        What::Stands(c) => Some((c.root - song.key).rem_euclid(12)),
+        What::Stands(c) => Some(c.root),
         _ => None,
     });
-    say(last == Some(0), format!("ends {last:?} over its key"));
+    let close = a.scenes.last().unwrap();
+    let sung = p.beats.iter().rev().find_map(|b| match b.what {
+        Sound::Note(p) => Some(p.round() as i32),
+        _ => None,
+    });
+    let alone = !close.lines.iter().any(|l| {
+        let said = l.to_string();
+        said.contains("way") && !said.starts_with("(over")
+            || said.contains("low")
+            || said.contains("axe")
+    });
+    say(
+        last.is_some_and(home) || alone && sung.is_some_and(home),
+        format!("ends on {sung:?} over {last:?}"),
+    );
     // From its second minute most of what is played stands in what has been
     // rewritten.
     let news: BTreeSet<&str> = p.versions.iter().map(|v| v.phrase.as_str()).collect();

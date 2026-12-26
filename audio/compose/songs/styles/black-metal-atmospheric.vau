@@ -105,14 +105,14 @@
 ; ---- Its chords ----
 ; One to every two bars, with the notes both of them stand on; another than
 ; the one beside it and than there was, if there is one. `turn` is where it
-; begins to look: from 0, the last of them is home; `sour` the degree whose fifth
+; begins to look; `sour` the degree whose fifth
 ; is not a fifth, which is left alone while there is another.
 (op carried ('what turn sour m) here
   (let sung (source what here))
   (let was (source m here))
   (let two-bars (vau (k) there '(tune (,(called (nth (nth sung k) 1)) 4) (,(called (nth (nth sung (+ k 1)) 1)) 4))))
   (let had (vau (k) there (eval (called (nth was k)) here)))
-  (let c4 (chord-for (two-bars 7) (* 4 turn) (if (= turn 0) '(but ,sour) '(but ,sour ,(had 4)))))
+  (let c4 (chord-for (two-bars 7) (* 4 turn) '(but ,sour ,(had 4))))
   (let c1 (chord-for (two-bars 1) turn '(but ,sour ,c4 ,(had 1))))
   (let c2 (chord-for (two-bars 3) (* 2 turn) '(but ,sour ,c1 ,(had 2) ,c4)))
   '(chords (,c1 2) (,c2 2) (,(chord-for (two-bars 5) (* 3 turn) '(but ,sour ,c2 ,c4 ,(had 3) ,c1)) 2) (,c4 2)))
@@ -192,6 +192,9 @@
   (let first-voice (pick 'beneath 'countering 'beneath))
   (let last-voice (if (is first-voice 'beneath) 'countering 'beneath))
   (let refit '(rewrite way (carried theme ,turn ,sour)))
+  ; (A step under home, all of it, before it is home: no chord of the one is one
+  ; of the other.)
+  (let under-home '(l (rewrite theme (back-to motif) (moved-by -1)) ,refit))
   (let below-it '(rewrite line (back-to theme) (,first-voice way)))
   (let across-it '(rewrite line (back-to theme) crossing))
   (let above-it '(rewrite line (back-to theme) (,last-voice way)))
@@ -208,6 +211,8 @@
   (let singer (pick 'upper 'bow 'upper))
   (let the-other (if (is singer 'bow) 'upper 'bow))
   (let quiet-lines '(l (held (loop (low way))) ,@(pick '(l) '(l (guitars (loop (arp 1/2 (low way))))) '(l)) (,singer (loop (far (free theme))))))
+  ; (Its chords may stop short of home: they get there as it leaves.)
+  (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
   '(page
     ; atmospheric: one long tune, and what the band makes of it
     (use "black-metal-atmospheric")
@@ -259,7 +264,7 @@
           ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.05) (joined-by ,bowed))
           wave
           ,@(if one-more '(l (rewrite theme halves-traded) ,refit ,swaying-on drifting) '(l))
-          (rewrite theme (back-to motif) halves-traded) ,refit (rewrite wrist quickened) ,blasting
+          ,@under-home (rewrite wrist quickened) ,blasting
           ,gathering)
         ; The same tune over other chords; then further off each time.
         '(l
@@ -272,7 +277,8 @@
           (rewrite theme worn)
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit
-          ,@(if one-more '(l ,swaying-on drifting (rewrite theme (moved-by 1)) ,refit ,blasting) '(l))
+          ,swaying-on drifting
+          ,@under-home ,blasting
           ,gathering)
         ; A long climb, one wave, a long way down, another.
         '(l
@@ -286,15 +292,15 @@
           ,lone
           (rewrite theme (back-to motif)) ,refit ,across-it (rewrite wrist quickened) ,blasting (rewrite swell (and-then grown)) (rewrite wave (hotter 0.04) (joined-by ,bowed))
           wave
-          (rewrite theme worn)
+          (rewrite theme worn (moved-by -1)) ,refit
           air))
       ; Home, with everybody.
-      (rewrite theme (back-to motif)) (rewrite way (carried theme 0 ,sour)) ,above-it
+      (rewrite theme (back-to motif)) (rewrite way as-written) ,above-it
       (rewrite wrist quickened)
       (rewrite wave the-finale (left-by at) (joined-by (at 9 ,below-it)) (joined-by ,bowed) (joined-by (upper (loop (high (free line))))) (joined-by (held (loop (low way)))))
       wave
       ,@(pick
         '(l (rewrite wrist slackened) (section 8 close ,(warmth 0.26) (over way) (guitars (leave 4 (loop sung)))))
-        '(l (rewrite air (as-a close) (cooler 0.05) (given-to ,singer ,the-other) let-go) air)
-        '(l ,rolling (rewrite wrist slackened) (section 8 close ,(warmth 0.54) (over way) (drums (leave 4 (loop (eight beat spill)))) (bass (leave 4 (loop low-end))) (guitars (leave 4 (loop sung)))))
-        '(l (section 8 close ,(warmth 0.66) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end))))))))
+        '(l ,@homing (rewrite air (as-a close) (cooler 0.05) (given-to ,singer ,the-other) let-go) air)
+        '(l ,@homing ,rolling (rewrite wrist slackened) (section 8 close ,(warmth 0.54) (over way) (drums (leave 4 (loop (eight beat spill)))) (bass (leave 4 (loop low-end))) (guitars (leave 4 (loop sung)))))
+        '(l ,@homing (section 8 close ,(warmth 0.66) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end))))))))

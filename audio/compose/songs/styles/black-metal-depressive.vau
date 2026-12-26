@@ -21,7 +21,9 @@
 (op a-lament (meter) here
   (let path (pick '(p 8 6 4 2 3) '(p 8 6 4 6 3) '(p 8 5 3 5 5) '(p 7 5 3 5 3) '(p 9 7 5 3 3) '(p 9 7 5 2 3) '(p 8 6 3 5 5) '(p 8 5 2 4 3)
                   '(p 9 6 4 2 3) '(p 7 4 2 5 3) '(p 8 6 4 1 5) '(p 9 7 4 6 5) '(p 8 5 3 1 3) '(p 9 6 3 5 3) '(p 7 5 2 4 3) '(p 9 5 3 6 5)))
-  (let at-bar (vau (k) there (eval (nth path k) here)))
+  ; (Where it falls from is the song's own; where it ends is home.)
+  (let higher (pick 0 0 1 -1))
+  (let at-bar (vau (k) there (+ (eval (nth path k) here) (if (< k 5) higher 0))))
   (let one (pick 1 2 3 4 5))
   (let two (pick 3 4 1 2 5))
   (let second (a-sigh two (at-bar 2) meter))
@@ -151,17 +153,17 @@
           (section 8 still ,(warmth 0.28) (over way) (guitars (loop sung)))
           (rewrite wrist quickened) ,(struck-by 'steady 'halving) ,@sinking-on (rewrite grief (cooler 0.04) (joined-by ,bowed))
           grief))
-      ; What is left of it; then all of it, the deepest.
+      ; What is left of it, on the chords it had; then all of it, the deepest.
       (rewrite theme hollowed)
-      ,@(pick '(l ,refit ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop fingers)) ,bowed))
+      ,@(pick '(l ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop fingers)) ,bowed))
              '(l (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
-             '(l ,refit (section 4 rise ,(warmth 0.58) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) (bass (loop low-end)) (out 2 drums))))
-      (rewrite theme (back-to motif)) (rewrite way (carried theme 0 ,sour)) (rewrite line (back-to theme) (,(pick 'beneath 'countering) way))
+             '(l (section 4 rise ,(warmth 0.58) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) (bass (loop low-end)) (out 2 drums))))
+      (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(pick 'beneath 'countering) way))
       (rewrite sung an-octave-down)
       (rewrite grief the-finale (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,bowed))
       grief
       ,@(pick
-        '(l ,fingered (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop fingers))) (held (leave 4 (loop (low way))))))
+        '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop fingers))) (held (leave 4 (loop (low way))))))
         '(l (section 8 close ,(warmth 0.26) (over way) (bow (leave 4 (loop (far (free theme)))))))
-        '(l ,fingered (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
-        '(l (section 4 close ,(warmth 0.78) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end))))))))
+        '(l ,fingered (rewrite way homeward) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
+        '(l (rewrite way homeward) (section 4 close ,(warmth 0.78) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end))))))))

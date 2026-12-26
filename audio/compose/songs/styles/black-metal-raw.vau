@@ -110,7 +110,9 @@
       (section 8 full ,(warmth 0.82) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low))
         (at 5 ,@hacking)))
     (phrase howl
-      (section 8 quiet ,(warmth 0.5) (over way) (guitars (loop axe)) ,howled))
+      ,(pick '(section 8 quiet ,(warmth 0.5) (over way) (guitars (loop axe)) ,howled)
+             '(section 4 quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (breath 2))
+             '(section 4 rise ,(warmth 0.6) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop axe)) (out 2 drums))))
     (song ,(a-name)
       (style ,style)
       (bpm ,(if (< meter 1) (between 166 180) (a-tempo)))
@@ -164,15 +166,15 @@
           grind
           ,(pick blast hammer)))
       ; (A bar of three is shorter: there is time for the tune alone.)
-      ,@(if (< meter 1) '(l ,@hacking howl) '(l))
+      ,@(if (< meter 1) '(l (rewrite riff (hacked hacks)) howl) '(l))
       ; It stops; and all of it is back, the tune on both hands too.
-      (rewrite theme (back-to motif)) (rewrite way (carried theme 0 ,sour)) (rewrite riff (back-to first-riff)) (rewrite wrist as-written)
-      ,(pick 'howl '(section 4 quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (breath 2)) '(section 4 rise ,(warmth 0.6) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop axe)) (out 2 drums)))
+      (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite riff (back-to first-riff)) (rewrite wrist as-written)
+      howl
       (rewrite line (back-to theme) (,voice way))
       (rewrite storm the-finale (left-by at) (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,howled) (joined-by (at 9 (rewrite line (back-to theme) (,(if (is voice 'beneath) 'countering 'beneath) way)))))
       storm
       ,@(pick
-        '(l (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe)))))
-        '(l (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (breath 3)))
-        '(l (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
+        '(l (rewrite way homeward) (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe)))))
+        '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (breath 3)))
+        '(l (rewrite way homeward) (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
         '(l (section 8 close ,(warmth 0.27) (over way) (guitars (leave 4 (far (loop sung))))))))))
