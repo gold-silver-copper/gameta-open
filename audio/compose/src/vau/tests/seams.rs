@@ -985,12 +985,81 @@ fn late_ones_are_on_the_chords(
     Ok(())
 }
 
+/// Whoever sings what is to come, or was, on the other side of a line leans on the
+/// chords there: no long note of it, on a strong beat, is beside them.
+fn singers_lean_on_the_chords(text: &str, books: fn(&str) -> Option<String>) -> Result<(), String> {
+    let of = |text: &str| super::super::as_written("page", text, books).map_err(|e| e.to_string());
+    let (s, plain) = (of(text)?, of(&without(text, None).0)?);
+    let sung = |s: &play::Song, leaning: bool| -> Vec<(String, Q, f32)> {
+        let leans = |e: &&Event| {
+            e.len >= Q::ratio::<1, 4>() && super::super::ground::Ground::leans(e.at, e)
+        };
+        (s.music.events.iter())
+            .filter(|e| !leaning || leans(e))
+            .filter_map(|e| match (&e.what, e.part.as_deref()) {
+                (What::Note { pitch, .. }, Some(who)) if SINGERS.contains(&who) => {
+                    Some((who.to_owned(), e.at, *pitch))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let had = sung(&plain, false);
+    for n in sung(&s, true) {
+        let on = (s.music.events.iter())
+            .filter_map(|e| match e.what {
+                What::Stands(c) if e.at <= n.1 => Some((e.at, c)),
+                _ => None,
+            })
+            .max_by_key(|c| c.0);
+        // (What is only held longer is as it was struck.)
+        let struck = had.iter().any(|h| h.0 == n.0 && h.1 == n.1 && h.2 == n.2);
+        if !struck && on.is_some_and(|c| !c.1.has(n.2)) {
+            return Err(format!(
+                "{} sings {} at {} beside {on:?}",
+                n.0,
+                n.2,
+                n.1.to_f64()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Planted: a tune is heard before its line as if its chords were there. (An iron
+/// song's second voice did, half a bar long: living 5.)
+#[test]
+fn who_sings_beside_the_chords_is_caught() {
+    let as_it_is = |book: &str| Some(shelf(book)?.replace("(sung-over ", "(only-for "));
+    // (The tune begins on the fifth step, and the last chord before is the second.)
+    let of = |way: &str| {
+        page(&format!("(seam calm drop {way})"), "").replace(
+            "(phrase calm (section 4 quiet 0.4 (over way) (held (loop (low way)))))",
+            "(phrase other (chords (5 1) (6 1) (4 1) (2 1)))
+(phrase calm (section 4 quiet 0.4 (over other) (held (loop (low other)))))",
+        )
+    };
+    assert!(of("").contains("(over other)"));
+    for way in ["(calls 4 lead)", "(swells 4 lead)"] {
+        assert_eq!(singers_lean_on_the_chords(&of(way), shelf), Ok(()), "{way}");
+        assert!(
+            singers_lean_on_the_chords(&of(way), as_it_is).is_err(),
+            "{way}"
+        );
+    }
+    let own = super::super::page("living", 5).unwrap();
+    assert_eq!(singers_lean_on_the_chords(&own, shelf), Ok(()));
+}
+
 /// Planted: what is held is held whatever comes, and the old scene's blow is
 /// struck as it was. (A growl held a bar's c# under the chord of f.)
 #[test]
 fn who_hangs_over_a_foreign_chord_is_caught() {
     let hangs = |book: &str| {
-        let text = shelf(book)?.replace("(taken-over ,scene", "(only-for ,scene");
+        let text = shelf(book)?.replace(
+            "(taken-over ,scene ,@others)",
+            "(free (only-for ,scene ,@others))",
+        );
         Some(text.replace("'(follows ,w)", "'(several ,w)"))
     };
     // (The quiet scene has chords of its own.)
@@ -1137,6 +1206,7 @@ macro_rules! joined {
             fn who_goes_late_is_on_the_chords() {
                 for (n, text) in pages($genre, $style, 40) {
                     assert_eq!(late_ones_are_on_the_chords(&text, shelf), Ok(()), "{n}\n{text}");
+                    assert_eq!(singers_lean_on_the_chords(&text, shelf), Ok(()), "{n}\n{text}");
                 }
             }
 

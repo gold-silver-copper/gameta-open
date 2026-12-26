@@ -77,12 +77,13 @@
 (op backwards-into (sung many) here
   '(notes ,@(each k many '(,(called (nth sung (+ 2 (- many k)))) 1/2))))
 ; What some of a scene play, taken out of it to be heard before it or after. Who
-; sings sings what is written; the hands and the low end go with the chords that
-; are there, each note as far from their roots as it is from its own.
+; sings sings what is written, but leans on the chords that are there; the hands
+; and the low end go with them, each note as far from their roots as it is from
+; its own.
 (op taken-from (scene who there) here
   (let singers (who-sings scene who 1 there 1))
   (let others (who-sings scene who 1 there 0))
-  '(par ,@(if (count singers) '(one (only-for ,scene ,@singers)) '(none-of-them)) ,@(if (count others) '(one (taken-over ,scene ,@others)) '(none-of-them))))
+  '(par ,@(if (count singers) '(one (sung-over ,scene ,@singers)) '(none-of-them)) ,@(if (count others) '(one (taken-over ,scene ,@others)) '(none-of-them))))
 (op who-sings (new who k there yes) here
   (if (< (count who) k) '(those)
     '(those ,@(if (= yes (sings-it (line-of new (nth who k) there))) '(one ,(nth who k)) '(none-of-them))
@@ -115,7 +116,7 @@
 ; Whoever sings next calls the first of it from far off.
 (op calls ('old 'new beats '...who) here
   (let coming (who-comes old new who here))
-  (if (count coming) '(leading-in ,beats (far (take ,(/ beats 4) (only-for ,new ,(nth coming 1))))) '(par)))
+  (if (count coming) '(leading-in ,beats (far (take ,(/ beats 4) (sung-over ,new ,(nth coming 1))))) '(par)))
 ; The chord before the coming one, so many steps over it (5: it falls a fifth
 ; home; 2: a step down), by whoever has the chords.
 (op leans ('old 'new beats up '...who) here
