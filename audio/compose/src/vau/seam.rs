@@ -7,7 +7,7 @@
 //! write themselves, from the two scenes they join: `songs/seams.vau`.)
 
 use super::eval::{Eval, Here, R, Value, changed, refused};
-use super::ground::{Chord, Ground};
+use super::ground::{Chord, Ground, nearest};
 use super::music::{Event, Joint, Music, Pull, What};
 use super::prims::{bars, before_the_end};
 use super::read::Node;
@@ -205,15 +205,31 @@ pub(super) fn just_said(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<V
     }
 }
 
-/// `(only-for drop drums hats)`: of a scene, what those play.
-pub(super) fn only_for(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+/// `(only-for drop drums hats)`: of a scene, what those play. `(taken-over drop
+/// bass keys)`: the same, to be heard elsewhere: over the chords there they play
+/// what they play over their own.
+pub(super) fn only_for(
+    ev: &mut Eval,
+    call: &Node,
+    x: &[Node],
+    here: &Here,
+    goes: bool,
+) -> R<Value> {
     let [m, who @ ..] = x else {
-        return call.fault("(only-for music player...)");
+        let word = call.head().unwrap_or("only-for");
+        return call.fault(format!("({word} music player...)"));
     };
     let who = players(ev, who)?;
     let mut m = ev.music(m, here)?;
     let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
+    let chords = chords(&m);
     let own = Rc::make_mut(&mut m);
+    for e in own.events.iter_mut().filter(|_| goes) {
+        if let Some(c) = under(&chords, e.at) {
+            let free = e.pull == Pull::Free;
+            e.pull = Pull::Over { root: c.root, free };
+        }
+    }
     own.events.retain(theirs);
     let others = |t: &super::music::Told| t.who.as_ref().is_some_and(|p| !who.contains(p));
     own.told.retain(|t| !others(t));
@@ -340,30 +356,84 @@ pub(super) fn joined(
     Ok(scene)
 }
 
-/// Whoever is there before the line stands on the chords that are there still:
-/// what they come with goes to those, but what is told to stand on its own feet,
-/// and what swells into the chord to come.
-fn settled(events: &mut [Event], song: &Music, key: u16) -> Result<(), Refused> {
-    let line = song.len.0;
-    let mut chords: Vec<Chord> = (song.events.iter())
+/// The chords a music stands on, in order.
+fn chords(m: &Music) -> Vec<Chord> {
+    let mut out: Vec<Chord> = (m.events.iter())
         .filter_map(|e| match e.what {
             What::Stands(c) => Some(Chord { at: e.at, ..c }),
             _ => None,
         })
         .collect();
-    chords.sort_by_key(|c| c.at);
-    if chords.is_empty() {
-        return Ok(());
+    out.sort_by_key(|c| c.at);
+    out
+}
+
+/// The one there is at bar `t`.
+fn under(chords: &[Chord], t: Q) -> Option<Chord> {
+    let past = chords.partition_point(|c| c.at <= t);
+    chords.get(past.saturating_sub(1)).copied()
+}
+
+/// The lowest note there is no reason to go under: a bass guitar's.
+const LOW: f32 = 28.0;
+
+/// What is taken here from a scene, each note as far from the root of the chord
+/// there is at its time as it was from its own, on the nearest step there is. The
+/// nearer way, unless that is under all they play and lower than a bass goes.
+/// Whether anything was.
+fn moved_over(events: &mut [Event], who: &Rc<str>, on: &Ground, line: Q) -> Result<bool, Refused> {
+    let mut any = false;
+    let own = |e: &Event| e.part.as_ref() == Some(who) && e.at < Q::ZERO;
+    let pitch_of = |e: &Event| match e.what {
+        What::Note { pitch, .. } => Some(pitch),
+        _ => None,
+    };
+    let lowest = (events.iter().filter(|e| own(e)))
+        .filter_map(pitch_of)
+        .fold(LOW, f32::min);
+    for e in events.iter_mut().filter(|e| own(e)) {
+        let Pull::Over { root, free } = e.pull else {
+            continue;
+        };
+        e.pull = if free { Pull::Free } else { Pull::Settles };
+        any = true;
+        let on = under(&on.chords, line.plus(e.at)?).map(|c| (c, on.key | c.tones));
+        if let (What::Note { pitch, .. }, Some((on, steps))) = (&mut e.what, on) {
+            let up = (on.root - root).rem_euclid(12) as f32;
+            let to = *pitch + if up > 6.0 { up - 12.0 } else { up };
+            *pitch = nearest(if to < lowest { to + 12.0 } else { to }, steps, None);
+        }
     }
+    Ok(any)
+}
+
+/// Whoever is there before the line stands on the chords that are there still.
+/// What is taken there has gone with their roots; and what they come with goes
+/// to those chords, but what is told to stand on its own feet, and what somebody
+/// swells into the chord to come with, who sings.
+fn settled(events: &mut [Event], song: &Music, key: u16) -> Result<(), Refused> {
+    let line = song.len.0;
     let ground = Ground {
         from: Q::ZERO,
-        chords,
+        chords: chords(song),
         key,
     };
-    let early: Vec<Rc<str>> = (events.iter())
-        .filter(|e| e.what == What::Joins(Joint::Early))
-        .filter_map(|e| e.part.clone())
-        .collect();
+    let of = |how: Joint| -> Vec<Rc<str>> {
+        let own = events.iter().filter(|e| e.what == What::Joins(how));
+        own.filter_map(|e| e.part.clone()).collect()
+    };
+    let (mut early, grown) = (of(Joint::Early), of(Joint::Grown));
+    for who in &early {
+        moved_over(events, who, &ground, line)?;
+    }
+    for who in grown {
+        if moved_over(events, &who, &ground, line)? {
+            early.push(who);
+        }
+    }
+    if ground.chords.is_empty() {
+        return Ok(());
+    }
     for who in &early {
         let own = |e: &Event| e.part.as_ref() == Some(who) && e.at < Q::ZERO;
         let mut theirs = Music {

@@ -174,6 +174,10 @@ pub enum Pull {
     Free,
     /// To be this note of it (1 its root, 3 its third).
     Of(i64),
+    /// It is a scene's, over a chord with this root there, and is taken out of
+    /// that scene: heard over another it goes as far as the root does. (And
+    /// then stands on its own feet, if it did.)
+    Over { root: i32, free: bool },
 }
 
 /// That a note is lit on the page, and for whom it was written.
