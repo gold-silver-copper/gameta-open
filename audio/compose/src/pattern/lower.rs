@@ -588,6 +588,22 @@ impl Recordings {
         each.map(|t| (t.awaited.reel().frames(), t.due)).collect()
     }
 
+    /// The seconds of recording at `pace` before the song may start.
+    #[cfg(test)]
+    pub(crate) fn wait(&self, pace: f64) -> f64 {
+        let takes = self.missing();
+        let mut rest = takes.as_slice();
+        let mut waited = 0.0;
+        while !in_time(rest.iter().copied(), pace) {
+            let Some(((frames, _), after)) = rest.split_first() else {
+                break;
+            };
+            waited += *frames as f64 * pace;
+            rest = after;
+        }
+        waited
+    }
+
     /// Whether a play has read a take before it was there.
     #[cfg(test)]
     pub(crate) fn missed(&self) -> bool {
