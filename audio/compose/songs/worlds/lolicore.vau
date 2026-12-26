@@ -26,7 +26,13 @@
                '(two (tune (6 1) (7 1/2) (8 1/2) (9 2 hard)) (tune (8 1/2) (7 1/2) (6 1) (,end 2)))
                '(two (tune (5 1/2) (6 1/2) (7 1/2) (9 1/2) (10 2 hard)) (tune (8 1) (6 1) (,end 2)))
                '(two (tune (4 1/2) (5 1/2) (6 1/2) (7 1/2) (9 2 hard)) (tune (7 1/2) (6 1/2) (5 1) (,end 2)))))
-  '(seq ,@a ,@b ,@a ,@c))
+  (let one (nth a 1))
+  (let lower (moved -1 one))
+  ; (Said, answered, said, and up; or asked twice, and answered otherwise; or two
+  ; quick bars, the second a step down, and two slow ones.)
+  (pick '(seq ,@a ,@b ,@a ,@c) '(seq ,@a ,@b ,@a ,@c)
+        '(seq ,@a ,one ,(nth b 2) ,@a ,@c)
+        '(seq ,one ,lower ,(nth a 2) ,(nth b 2) ,one ,lower ,@c)))
 ; ---- Who can play it where ----
 ; (From G on up the broken chords are an octave lower: the keys end there.)
 (op lolicore-chords-for (tonic) here
@@ -101,7 +107,7 @@
       '(f ,opens ,climbs (scene assault plain ,(pick 9 18)) (scene ride plain 9) (scene switch plain 18) (scene bridge back 9) (scene relief plain ,(pick 4 9)) ,@maybe-climbs)
       '(f (scene open alone 4) (scene ride plain 9) (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene switch plain 18) (scene ride plain 9) (scene assault plain 9) (scene bridge back 9) ,climbs)
       '(f ,opens (scene ride plain 9) (scene assault plain 18) (scene bridge back 9) ,@maybe-climbs (scene switch plain 18) (scene ride plain 9) ,@maybe-climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)))
-      '(f ,opens (scene ride plain 9) (scene switch plain ,(pick 9 18)) (scene relief plain ,(pick 4 9)) (scene ride plain 9) (scene bridge back 9) ,climbs (scene assault plain ,(pick 9 18)) ,@maybe-climbs)
+      '(f ,opens (scene ride plain 9) (scene switch plain ,(pick 9 18)) (scene relief plain ,(pick 4 9)) (scene ride plain 9) (scene bridge back 9) ,climbs (scene assault plain ,(pick 9 18)) ,climbs)
       '(f ,opens ,climbs (scene assault plain 9) (scene relief plain ,(pick 4 9)) (scene ride plain ,(pick 9 18)) (scene switch plain ,(pick 9 18)) (scene bridge back ,(pick 9 18)) (scene relief plain 4)))
     (scene finale plain ,(pick 18 18 27)) (scene close ,(pick 'tape 'alone) 9)))
 (op a-band (bpm lead-is keys-is) here
