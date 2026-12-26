@@ -661,7 +661,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 /// it sits in.
 fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, gabber, guitar, kit, pad, struck, sung};
+    use node::{band, blown, bowed, gabber, guitar, kit, pad, struck, sung};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -689,6 +689,8 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "grand" => Some((Sound::Grand, Kind::Chords)),
         "pipes" => Some((Sound::Pipes, Kind::Chords)),
         "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
+        "supersaw-pad" => Some((Sound::SawPad, Kind::Pad)),
+        "supersaw-lead" => Some((Sound::SawLead, Kind::Lead)),
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
@@ -699,6 +701,8 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
         "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
         "worn-keys" => Some((Sound::Bars(&struck::WORN_KEYS), Kind::Chords)),
+        "bowed-low" => Some((Sound::Bowed(&bowed::BOWED_LOW), Kind::Pad)),
+        "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
         _ => None,
     };
     if let Some((s, k)) = fixed {
@@ -772,8 +776,11 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Wub(p) | Sound::Formant(p, _) => p.name,
             Sound::Cloud(p) => p.name,
             Sound::Lute(p) => p.name,
+            Sound::Bars(p) if p.name == "dark bell" => "bell",
             Sound::Bars(p) if p.name == "worn keys" => "epiano",
             Sound::Bars(p) => p.name,
+            Sound::Bowed(p) if p.name == "bowed low" => "cello",
+            Sound::Bowed(p) => p.name,
             Sound::Choir(p) => p.name,
             Sound::Wood(p) => p.name,
             Sound::Violin => "solo violin",
@@ -783,6 +790,8 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Grand => "grand piano",
             Sound::Pipes => "organ",
             Sound::PipePad => "organ pads",
+            Sound::SawPad => "supersaw pad",
+            Sound::SawLead => "supersaw lead",
             Sound::Wheels => "tonewheels",
             _ => "",
         },
@@ -818,6 +827,8 @@ pub fn instruments() -> Vec<String> {
         "grand",
         "pipes",
         "pipe-pad",
+        "supersaw-pad",
+        "supersaw-lead",
         "tonewheels",
         "long-808",
         "808-spinz",
@@ -828,6 +839,8 @@ pub fn instruments() -> Vec<String> {
         "low-clap",
         "dull-hat",
         "worn-keys",
+        "bowed-low",
+        "dark-bell",
         "noise",
         "tape-deck",
         "wobble",
@@ -1326,6 +1339,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                     | Instrument::Sound(
                         Sound::Cloud(_)
                         | Sound::Choir(_)
+                        | Sound::Bowed(_)
                         | Sound::Pipes
                         | Sound::PipePad
                         | Sound::Wheels

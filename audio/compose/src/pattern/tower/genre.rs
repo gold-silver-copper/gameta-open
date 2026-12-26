@@ -512,6 +512,7 @@ pub enum Sound {
     Cloud(&'static node::PadPreset),
     Lute(node::LutePreset),
     Bars(&'static node::StruckPreset),
+    Bowed(&'static node::BowedPreset),
     Choir(&'static node::ChoirPreset),
     Grand,
     Pipes,
