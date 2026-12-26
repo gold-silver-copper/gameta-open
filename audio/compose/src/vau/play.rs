@@ -704,6 +704,11 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
         "long-808" => Some((Sound::Tone(band::split_808(5200, 420, 80)), Kind::Bass)),
+        "808-spinz" => Some((Sound::Tone(band::EIGHT_SPINZ), Kind::Bass)),
+        "808-zay" => Some((Sound::Tone(band::EIGHT_ZAY), Kind::Bass)),
+        "808-glide" => Some((Sound::Tone(band::EIGHT_GLIDE), Kind::Bass)),
+        "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
+        "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
         _ => None,
     };
     if let Some((s, k)) = fixed {
@@ -752,6 +757,18 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
 /// The catalogue's measured level of an instrument, by its own row: at a
 /// level of 0 any two are about as loud.
 fn own_level(i: Instrument) -> f32 {
+    // Driven 808s: measured against `long-808` in trap drops (15 songs across
+    // all five styles) so swapping one for another keeps drop loudness steady.
+    if let Instrument::Sound(Sound::Tone(p)) = i {
+        match p.name {
+            "808 spinz" => return -2.5,
+            "808 zay" => return -3.4,
+            "808 glide" => return -2.1,
+            "808 blown" => return -2.5,
+            "808 screw" => return -3.9,
+            _ => {}
+        }
+    }
     let row = match i {
         Instrument::Kit(k) => k.name,
         Instrument::Gabber(g) => g.name,
@@ -805,6 +822,11 @@ pub fn instruments() -> Vec<String> {
         "pipe-pad",
         "tonewheels",
         "long-808",
+        "808-spinz",
+        "808-zay",
+        "808-glide",
+        "808-blown",
+        "808-screw",
         "noise",
         "tape-deck",
         "wobble",
