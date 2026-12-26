@@ -489,7 +489,7 @@ impl Eval {
             Form::Num(n, _) => Ok(Value::Num(*n)),
             Form::Text(t) => Ok(Value::Text(t.clone())),
             Form::Played(m, _) => Ok(Value::Music(m.clone())),
-            Form::Word(w) => match self.lookup(w, here) {
+            Form::Word(w) => match prof::timed("#finding a word", || self.lookup(w, here)) {
                 Some(Value::Phrase(p)) => self.eval(
                     &p.0,
                     &Here {
@@ -505,10 +505,12 @@ impl Eval {
                 None => node.fault(unknown(w, here)),
             },
             Form::List(items) => {
-                let items: Vec<Node> = (items.iter())
-                    .filter(|x| !matches!(x.form, Form::Remark(_)))
-                    .cloned()
-                    .collect();
+                let items: Vec<Node> = prof::timed("#copying the call", || {
+                    (items.iter())
+                        .filter(|x| !matches!(x.form, Form::Remark(_)))
+                        .cloned()
+                        .collect()
+                });
                 let Some((head, operands)) = items.split_first() else {
                     return Ok(Value::Nothing);
                 };
@@ -518,14 +520,22 @@ impl Eval {
                     self.on_page(&head.at) && matches!(here.names.get(w), Some(Value::Player(_)))
                 };
                 let word = head.word().filter(|w| !player(w));
-                let under = word.and_then(|w| here.names.under_it(w));
+                let under = prof::timed("#finding who is meant", || {
+                    word.and_then(|w| here.names.under_it(w))
+                });
                 let head_is = match under {
                     Some(op) => op,
                     None => self.eval(head, here)?,
                 };
                 match head_is {
-                    Value::Op(op) => self.operate(&op, node, operands, here),
-                    Value::Prim(p) => p(self, node, operands, here),
+                    Value::Op(op) => {
+                        prof::timed(&format!("({})", head.word().unwrap_or("vau")), || {
+                            self.operate(&op, node, operands, here)
+                        })
+                    }
+                    Value::Prim(p) => {
+                        prof::timed(head.word().unwrap_or("?"), || p(self, node, operands, here))
+                    }
                     Value::Player(name) => prims::given(self, node, &name, operands, here),
                     other => head.fault(format!("{head} is {}, not an operator", other.kind())),
                 }
@@ -584,7 +594,8 @@ impl Eval {
             names,
             world: here.world.clone(),
         };
-        self.said.push(call.to_string());
+        let said = prof::timed("#writing the call out", || call.to_string());
+        self.said.push(said);
         self.calls.push(call.clone());
         self.aside.push(Vec::new());
         let mut last = Ok(Value::Nothing);
@@ -852,4 +863,42 @@ pub fn distance(a: &str, b: &str) -> usize {
         row = next;
     }
     row.last().copied().unwrap_or(0)
+}
+
+/// Scratch: where the time goes, each its own without what it calls.
+pub mod prof {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::time::Instant;
+    thread_local! {
+        static INNER: RefCell<Vec<u128>> = const { RefCell::new(Vec::new()) };
+        static ALL: RefCell<BTreeMap<String, (u64, u128)>> = const { RefCell::new(BTreeMap::new()) };
+    }
+    pub fn timed<T>(name: &str, f: impl FnOnce() -> T) -> T {
+        INNER.with(|i| i.borrow_mut().push(0));
+        let from = Instant::now();
+        let out = f();
+        let took = from.elapsed().as_nanos();
+        let inner = INNER.with(|i| {
+            let mut i = i.borrow_mut();
+            let own = i.pop().unwrap_or(0);
+            if let Some(up) = i.last_mut() {
+                *up += took;
+            }
+            own
+        });
+        ALL.with(|a| {
+            let mut a = a.borrow_mut();
+            if let Some(e) = a.get_mut(name) {
+                e.0 += 1;
+                e.1 += took.saturating_sub(inner);
+            } else {
+                a.insert(name.to_owned(), (1, took.saturating_sub(inner)));
+            }
+        });
+        out
+    }
+    pub fn take() -> BTreeMap<String, (u64, u128)> {
+        ALL.with(|a| std::mem::take(&mut *a.borrow_mut()))
+    }
 }
