@@ -312,27 +312,16 @@ const CLOSE: usize = 88;
 /// Trees laid out close: what is short shares a line, two bars of a tune at
 /// the most, but every line of a section, and every drum of a beat that is
 /// not all on one, has its own. Trees of a kind follow each other with no
-/// blank line between, and the shortest of them share one.
+/// blank line between.
 pub fn close(nodes: &[Node]) -> String {
     let mut out = String::new();
     let mut before: Option<&Node> = None;
-    let mut col = 0;
-    let tiny = |n: &Node| !remarked(n) && n.to_string().chars().count() <= CLOSE * 2 / 5;
     for n in nodes {
         let of_a_kind = |b: &Node| b.head() == n.head() && n.head().is_some();
-        let long = n.to_string().chars().count();
-        if before.is_some_and(|b| of_a_kind(b) && tiny(b) && tiny(n)) && col + 1 + long <= CLOSE {
-            out.pop();
-            out.push(' ');
-            col = lay_close(n, 0, col + 1, 0, &mut out);
-            out.push('\n');
-            before = Some(n);
-            continue;
-        }
         if before.is_some_and(|b| !matches!(b.form, Form::Remark(_)) && !of_a_kind(b)) {
             out.push('\n');
         }
-        col = lay_close(n, 0, 0, 0, &mut out);
+        lay_close(n, 0, 0, 0, &mut out);
         out.push('\n');
         before = Some(n);
     }
