@@ -105,6 +105,32 @@ fn curve<U: Unit>(line: &Line) -> Result<Option<Curve<U>>, Refused> {
     Ok((!out.is_empty()).then(|| Curve::new(out)))
 }
 
+/// Two lines on top of each other, at most 1 (a depth of no points is 1).
+fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
+    let at = |line: &Line, t: Q, none: f32| -> f32 {
+        let pts = line.points();
+        let k = pts.partition_point(|p| p.0 <= t);
+        match (k.checked_sub(1).and_then(|k| pts.get(k)), pts.get(k)) {
+            (Some(a), Some(b)) => {
+                let along = (t.to_f64() - a.0.to_f64()) / (b.0.to_f64() - a.0.to_f64());
+                a.1 + (b.1 - a.1) * along as f32
+            }
+            (Some(p), None) | (None, Some(p)) => p.1,
+            (None, None) => none,
+        }
+    };
+    let mut times: Vec<Q> = (depth.points().iter().chain(open.points()))
+        .map(|p| p.0)
+        .collect();
+    times.sort();
+    times.dedup();
+    let mut out = Line::new();
+    for t in times {
+        out.to(t, (at(depth, t, 1.0) + at(open, t, 0.0)).min(1.0))?;
+    }
+    Ok(out)
+}
+
 /// A gate's thresholds held from each time, a tick's edge between (a later
 /// value at the same time replaces the earlier; a step to the value held is
 /// none).
@@ -183,6 +209,43 @@ fn strip(
         None => sound,
     };
     let sound = crushed(s, sound, st.crush.as_deref())?;
+    let sound = match st.mics.as_deref() {
+        Some(&[room_db, tail, top, press]) => {
+            let press_node = s.add(Compressor::new());
+            s.bind(
+                press_node,
+                Compressor::THRESHOLD,
+                Curve::constant(-12.0 - 16.0 * press),
+            );
+            s.bind(
+                press_node,
+                Compressor::RATIO,
+                Curve::constant(2.5 + 5.0 * press),
+            );
+            s.bind(press_node, Compressor::ATTACK, Curve::constant(0.004));
+            s.bind(press_node, Compressor::RELEASE, Curve::constant(0.08));
+            s.bind(press_node, Compressor::MAKEUP, Curve::constant(2.5 * press));
+            let send = s.add(synth::fx::Send::new());
+            s.bind(send, synth::fx::Send::GAIN, Curve::constant(room_db));
+            let room = s.add(Room::new());
+            s.bind(room, Room::DECAY, Curve::constant(tail));
+            s.bind(
+                room,
+                Room::SIZE,
+                Curve::constant(0.25 + 0.35 * tail.min(2.0)),
+            );
+            s.bind(room, Room::DAMP, Curve::constant(0.4));
+            s.bind(room, Room::LOW_CUT, Curve::constant(250.0));
+            s.wire(sound, press_node.pair());
+            let sent = s.chain(sound, send);
+            let wet = s.chain(sent, room);
+            s.wire(wet, press_node.pair());
+            let tone = s.add(LowPass::new());
+            s.bind(tone, LowPass::CUTOFF, Curve::constant(top));
+            s.chain(press_node.pair(), tone)
+        }
+        None => sound,
+    };
     let mut made: DeskStrip = match st.pump {
         Some(p) => {
             let Some(Some(k)) = kits.get(score.kit_index(p.by)?).copied() else {
@@ -520,6 +583,32 @@ pub fn lower_seen(
     lower_parts(score, tap, tapes, None)
 }
 
+/// A score lowered whole with nothing recorded: every take is set up as it
+/// would be, and an empty reel of its length stands in for it. The builder
+/// sees each note and each knot of every line, to the last bar, for next to no
+/// time; what comes out is not to be heard.
+#[cfg(test)]
+pub(crate) fn lower_unrecorded(score: &Score) -> Result<Song, Refused> {
+    let mut batch = Tapes::default().prepare(score);
+    for take in std::mem::take(&mut batch.todo) {
+        staged(&take, &batch.done)?;
+        let mut s = SongBuilder::new(map(take.bpm)?);
+        let empty = s.add(Utility::new());
+        let song = s.build().map_err(|e| Refused(format!("{e:?}")))?;
+        let what = Capture {
+            from: Beat::ZERO,
+            to: beat(take.length)?,
+            tail: beat(take.tail)?,
+            tap: Tap::Node(empty.pair()),
+        };
+        let reel = Recording::new(&song, what).and_then(Recording::finish);
+        let reel = Arc::new(reel.map_err(taped)?);
+        batch.done.kept.push((take, reel));
+    }
+    let lowered = batch.lower(score, None, &mut Tapes::default());
+    lowered.map(|(song, _)| song)
+}
+
 /// Games use per-part live words for their chair controls. A part of a
 /// chair absent from the current game arrangement can be skipped entirely.
 pub(crate) fn lower_for_door(
@@ -710,11 +799,22 @@ fn lower_parts(
                         .iter()
                         .map(|(t, p)| Ok((beat(*t)?, beat(*p)?)))
                         .collect();
-                    let lfo = Lfo::new(Wave::Sine, periods?).phase(0.75).restart();
-                    let wub = Source::lfo(lfo, Map::onto(0.0, 1.0));
+                    let mut lfo = Lfo::new(Wave::Sine, periods?).phase(0.75).restart();
+                    for t in &m.struck {
+                        lfo = lfo.retrigger(beat(*t)?);
+                    }
                     let depth = curve::<Ratio>(&m.depth)?
                         .map_or(Source::from(Curve::constant(1.0)), Source::from);
-                    s.bind(node, Wobble::MOUTH, wub * depth);
+                    // (Held open besides, it hangs from how far it opens at
+                    // most: from there down to shut the port has room, and
+                    // for the two of them on top of each other it has none.)
+                    let mouth = match curve::<Ratio>(&both(&m.depth, &m.open)?)? {
+                        Some(top) if !m.open.points().is_empty() => {
+                            Source::lfo(lfo, Map::onto(-1.0, 0.0)) * depth + Source::from(top)
+                        }
+                        _ => Source::lfo(lfo, Map::onto(0.0, 1.0)) * depth,
+                    };
+                    s.bind(node, Wobble::MOUTH, mouth);
                 }
                 if let Some(c) = curve(&w.fold)? {
                     s.bind(node, Wobble::FOLD, c);
