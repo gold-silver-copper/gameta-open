@@ -1,5 +1,6 @@
 //! Thall that breaks its one riff: what it is made of, and what becomes of it.
 
+use super::super::ground::Ground;
 use super::super::music::What;
 use super::super::read::{Node, read};
 use super::super::{Piece, Sound, shelf, song as song_of, styled};
@@ -53,9 +54,9 @@ fn a_riven_song_breaks_one_riff_and_ends_with_it() {
         assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
         let became: Vec<_> = (p.versions.iter())
             .filter(|v| v.phrase == "riff")
-            .map(|v| bars(&read("v", &v.text).unwrap()[0]))
+            .map(|v| (bars(&read("v", &v.text).unwrap()[0]), v))
             .collect();
-        for riff in became.iter().chain([&first]) {
+        for riff in became.iter().map(|b| &b.0).chain([&first]) {
             assert_eq!(riff.len(), 4, "{n}");
             assert!(
                 riff.iter().all(|b| b.1 == 16 && !b.0.is_empty()),
@@ -63,18 +64,26 @@ fn a_riven_song_breaks_one_riff_and_ends_with_it() {
             );
             assert_eq!(riff[0].0[0].0, 0, "{n}: nobody on the one");
         }
+        // (Whatever it is told, it is another riff for it; and between one
+        // homecoming and the next it only ever loses.)
         let strokes = |riff: &[(Vec<_>, i64)]| riff.iter().map(|b| b.0.len()).sum::<usize>();
-        let (whole, last) = became.split_last().unwrap();
-        // (Whatever it is told, it is another riff for it.)
         let mut was = &first;
-        for (k, riff) in became.iter().enumerate() {
+        for (k, (riff, v)) in became.iter().enumerate() {
             assert_ne!(riff, was, "{n}: rewritten {k} and still the same");
+            let home = v.said.contains("first-riff");
+            assert!(home || strokes(riff) <= strokes(was), "{n}: {k} mends it");
             was = riff;
         }
-        // (Never mended on the way, and at the end less than half is left.)
-        let counts: Vec<usize> = last.iter().map(|r| strokes(r)).collect();
-        assert!(counts.windows(2).all(|w| w[1] <= w[0]), "{n}: {counts:?}");
-        let ruin = *counts.last().unwrap();
+        // (The first break is heard while the riff is new.)
+        assert!(
+            became[0].1.from < 13.0,
+            "{n}: whole to bar {}",
+            became[0].1.from
+        );
+        let ((whole, home), last) = became.split_last().unwrap();
+        assert!(home.said.contains("first-riff"), "{n}: never home");
+        // (And at the end less than half of it is left.)
+        let ruin = strokes(&last.last().unwrap().0);
         assert!(
             2 * ruin < strokes(&first),
             "{n}: {ruin} of {}",
@@ -82,12 +91,12 @@ fn a_riven_song_breaks_one_riff_and_ends_with_it() {
         );
         assert_eq!(whole[..3], first[..3], "{n}: it does not come back");
         said.push(whole[3] == first[3]);
-        // (The tune is moved once at the most, and comes home with the riff.)
+        // (The tune is moved once at the most, and comes home.)
         let line: Vec<_> = p.versions.iter().filter(|v| v.phrase == "line").collect();
         assert!(matches!(line.len(), 0 | 2), "{n}: {}", line.len());
         if let Some(v) = line.last() {
             let home = read("v", &v.text).unwrap()[0].to_string();
-            assert_eq!(home, phrase(&p, "line").to_string(), "{n}");
+            assert_eq!(home, phrase(&p, "first-line").to_string(), "{n}");
         }
     }
     // (Some come back whole and some with the scar.)
@@ -141,6 +150,41 @@ fn no_two_riven_songs_go_the_same_way() {
     println!("{} ways, {} orders of roles", ways.len(), roles.len());
     assert!(ways.len() >= 36, "{} ways of 40", ways.len());
     assert!(roles.len() >= 20, "{} orders of roles of 40", roles.len());
+}
+
+/// The tune is heard as it is written, and what leans in it is of its chord
+/// (but for the odd fifth or third the key has another way).
+#[test]
+fn a_riven_tune_agrees_with_its_chords() {
+    let (mut leant, mut off, mut sung) = (0, 0, 0);
+    for n in ALL {
+        let p = song(n);
+        let s = song_of("page", &p.page, shelf).unwrap();
+        let chords: Vec<_> = (s.music.events.iter())
+            .filter_map(|e| match e.what {
+                What::Stands(c) => Some((e.at, c)),
+                _ => None,
+            })
+            .collect();
+        for e in s
+            .music
+            .events
+            .iter()
+            .filter(|e| e.part.as_deref() == Some("lead"))
+        {
+            let What::Note { pitch, .. } = e.what else {
+                continue;
+            };
+            sung += 1;
+            if Ground::leans(e.at, e) {
+                let under = chords.iter().filter(|c| c.0 <= e.at).max_by_key(|c| c.0);
+                leant += 1;
+                off += usize::from(!under.unwrap().1.has(pitch));
+            }
+        }
+    }
+    println!("{sung} notes, {leant} lean, {off} off their chord");
+    assert!(20 * off <= leant, "{off} of {leant} off their chord");
 }
 
 /// The hands are the clock: snare on three in every bar the feet play, and

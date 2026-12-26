@@ -86,6 +86,13 @@
   (out-of-fullest n now-is (vau (b) there (middlemost b 1 0 1 99 home))))
 ; It stops sooner.
 (op cut-short (n m) here (out-of-fullest n (source m here) (vau (b) there (last-stroke b (count b)))))
+; A beat of a bar is not played at all: nobody misses that it is missing.
+(op holed (which-bar beat m) here
+  (bars-of 1 m (vau (b k) there
+    (if (= k which-bar)
+      (whole-bar (item-by-item (vau (one i all) there
+          (if (= beat (+ 1 (floor (/ (- 16 (long-from b i)) 4)))) '(hole ,(long-of one)) one)) b))
+      b))))
 ; What was widest gapes wider, and all after it comes later; what no longer
 ; fits before the line is lost.
 (op widened (nth-bars more m) here
