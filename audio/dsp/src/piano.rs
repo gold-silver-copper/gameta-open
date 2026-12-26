@@ -127,6 +127,8 @@ const GIVES: [(f32, f32); 5] = [
 /// the strings (seconds), and how much the felt keeps of what squeezes it (s/m).
 const SPEED: f32 = 4.5;
 const LONGEST: f32 = 0.03;
+/// How a hammer's speed goes with the loudness asked (a power).
+const FORCE: f32 = 1.4;
 const KEEPS: f32 = 0.12;
 /// Where along the string the hammer lands, and how many times nearer the
 /// end or the middle it can be set to.
@@ -161,34 +163,42 @@ const BOARD_RIGHT: f32 = 1.035;
 /// seconds to 60 dB under, level), and over 650 Hz a thinned set of its kind.
 const WOOD: [(f32, f32, f32); 26] = [
     (61.0, 0.67, 0.35),
-    (76.0, 0.8, 0.9),
-    (96.0, 0.76, 0.6),
-    (113.0, 0.95, 0.8),
-    (153.0, 0.54, 0.5),
-    (176.0, 0.7, 0.45),
-    (186.0, 0.58, 0.45),
-    (216.0, 0.55, 0.6),
-    (229.0, 0.75, 0.5),
-    (246.0, 0.7, 0.45),
-    (271.0, 0.48, 0.5),
-    (303.0, 0.57, 0.7),
-    (322.0, 0.45, 0.5),
-    (349.0, 0.4, 0.75),
-    (358.0, 0.38, 0.5),
-    (407.0, 0.34, 0.55),
-    (478.0, 0.38, 0.45),
-    (513.0, 0.5, 0.45),
-    (567.0, 0.4, 0.45),
-    (621.0, 0.3, 0.5),
-    (742.0, 0.28, 0.6),
-    (893.0, 0.24, 0.6),
-    (1_087.0, 0.2, 0.65),
-    (1_342.0, 0.17, 0.7),
-    (1_690.0, 0.14, 0.75),
-    (2_130.0, 0.11, 0.75),
+    (76.0, 0.8, 0.90),
+    (96.0, 0.76, 0.60),
+    (113.0, 0.95, 0.64),
+    (153.0, 0.54, 0.35),
+    (176.0, 0.7, 0.32),
+    (186.0, 0.58, 0.32),
+    (216.0, 0.55, 0.48),
+    (229.0, 0.75, 0.40),
+    (246.0, 0.7, 0.36),
+    (271.0, 0.48, 0.40),
+    (303.0, 0.57, 0.88),
+    (322.0, 0.45, 0.63),
+    (349.0, 0.4, 0.94),
+    (358.0, 0.38, 0.63),
+    (407.0, 0.34, 1.23),
+    (478.0, 0.38, 1.01),
+    (513.0, 0.5, 1.13),
+    (567.0, 0.4, 1.13),
+    (621.0, 0.3, 1.26),
+    (742.0, 0.28, 2.13),
+    (893.0, 0.24, 2.13),
+    (1_087.0, 0.2, 5.79),
+    (1_342.0, 0.17, 6.24),
+    (1_690.0, 0.14, 16.79),
+    (2_130.0, 0.11, 16.79),
 ];
 /// How hard the hammers knock the wood.
-const WOODEN: f32 = 0.05;
+const WOODEN: f32 = 0.0016;
+/// And by the note, against its strings: a small hammer knocks less.
+const KNOCKS: [(f32, f32); 5] = [
+    (36.0, 1.6),
+    (60.0, 1.3),
+    (72.0, 1.0),
+    (84.0, 0.56),
+    (96.0, 0.28),
+];
 /// How much of what a low string's stretching gives the bridge is heard: the
 /// sums and differences of its partials (Bank and Chabassier's phantoms).
 const PHANTOM: f32 = 0.02;
@@ -410,6 +420,8 @@ struct Key {
     came: [f32; STRINGS],
     /// How loud the note is voiced for its place on the keys.
     loud: f32,
+    /// How much of its hammer the wood takes.
+    knocks: f32,
     /// The note (MIDI), its tuning (Hz) and how long its strings ring
     /// undamped and damped.
     note: f32,
@@ -453,6 +465,7 @@ impl Key {
             share: [0.0; STRINGS],
             hear: [1.0; STRINGS],
             loud: 1.0,
+            knocks: 1.0,
             gives: 0.0,
             came: [0.0; STRINGS],
             note: 0.0,
@@ -707,6 +720,7 @@ impl Piano {
         key.note = note;
         key.rings = rings;
         key.loud = voiced(note);
+        key.knocks = along(&KNOCKS, note) as f32;
         let at = ((note - RANGE.0) / (UNDAMPED - RANGE.0)).clamp(0.0, 1.0);
         let staccato = touch == Touch::Staccato;
         key.damped =
@@ -720,7 +734,7 @@ impl Piano {
         let hard = blow.hammer * (1.0 + 0.6 * worn) * if soft { 0.6 } else { 1.0 };
         key.hammer = Hammer {
             squeeze: 0.0,
-            speed: SPEED * vel * if soft { 0.8 } else { 1.0 },
+            speed: SPEED * vel.powf(FORCE) * if soft { 0.8 } else { 1.0 },
             mass: along(&HEADS, note) as f32,
             // (How long it lies on the strings goes with the felt's
             // stiffness to about a third: a third as long is as hard again.)
@@ -981,7 +995,7 @@ impl Piano {
             let push = key.hammer.push(under, self.rate);
             key.comb.push(push);
             key.pushing = key.pushing.saturating_sub(1);
-            knock += push * key.gain;
+            knock += push * key.gain * key.knocks;
             let input = push - back;
             let takes = key.gives * ((1.0 - SHARED) * key.gives * sum + SHARED * bridge);
             let mut level = 0.0f32;
@@ -1164,6 +1178,7 @@ crate::restore_fields!(Key {
     gives,
     came,
     loud,
+    knocks,
     note,
     freq,
     rings,
