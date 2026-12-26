@@ -63,10 +63,72 @@ impl Mode4 {
     };
 }
 
+/// Above this (Hz) a mode is held in single precision, eight at a time: its
+/// pitch and its ring are exact to under a hundredth of a cent and a
+/// hundredth of a dB there. (Lower, the nearness of its poles to one another
+/// asks for more.)
+const FINE: f64 = 800.0;
+
+/// Eight of the upper modes, as [`Mode4`] has four of the lower.
+#[derive(Clone, Copy)]
+#[repr(C, align(32))]
+struct Mode8 {
+    b: [f32; 8],
+    br: [f32; 8],
+    a1: [f32; 8],
+    a2: [f32; 8],
+    rock: [f32; 8],
+    air0: [f32; 8],
+    air1: [f32; 8],
+    s1: [f32; 8],
+    s2: [f32; 8],
+}
+
+impl Mode8 {
+    const ZERO: Mode8 = Mode8 {
+        b: [0.0; 8],
+        br: [0.0; 8],
+        a1: [0.0; 8],
+        a2: [0.0; 8],
+        rock: [0.0; 8],
+        air0: [0.0; 8],
+        air1: [0.0; 8],
+        s1: [0.0; 8],
+        s2: [0.0; 8],
+    };
+
+    /// One sample under the strings' `sum` and `tilt`, what it gives put on
+    /// `to`: the two ears, and what is held of the sum and of the tilt.
+    #[inline(always)]
+    fn run(&mut self, sum: f32, tilt: f32, to: &mut [[f32; 8]; 4]) {
+        let bx = each(self.b, self.br, |b, br| b * sum + br * tilt);
+        let y = each(bx, self.s1, |x, p| x + p);
+        self.s1 = each(self.s2, each(self.a1, y, |a, y| a * y), |p, x| p - x);
+        self.s2 = each(bx, each(self.a2, y, |a, y| a * y), |x, z| -x - z);
+        let [ear0, ear1, held, rocked] = to;
+        *ear0 = each(*ear0, each(self.air0, y, |e, y| e * y), |a, x| a + x);
+        *ear1 = each(*ear1, each(self.air1, y, |e, y| e * y), |a, x| a + x);
+        *held = each(*held, self.s1, |a, x| a + x);
+        *rocked = each(*rocked, each(self.rock, self.s1, |r, n| r * n), |a, x| a + x);
+    }
+}
+
+/// `f` of each two of `a` and `b`.
+#[inline(always)]
+fn each(mut a: [f32; 8], b: [f32; 8], f: impl Fn(f32, f32) -> f32) -> [f32; 8] {
+    for (x, y) in a.iter_mut().zip(&b) {
+        *x = f(*x, *y);
+    }
+    a
+}
+
 /// The body: its modes, driven at the bridge by four strings.
 #[derive(Clone)]
 pub struct Body {
+    /// The first `low` of its modes, and the rest ([`FINE`]).
     groups: Vec<Mode4>,
+    upper: Vec<Mode8>,
+    low: usize,
     count: usize,
     /// Cached `sum_k s1[k]` and `sum_k rock[k] * s1[k]` from the previous
     /// sample, giving `held[s] = h_sum + ARM[s] * h_tilt` in O(1).
@@ -119,9 +181,11 @@ impl Body {
             hz += wide * wood.apart * (1.0 + 0.7 * one()).max(0.25);
         }
         let n = raw.len();
-        let n_groups = n.div_ceil(4);
+        let low = raw.iter().filter(|m| m.0 < FINE).count().next_multiple_of(4).min(n);
         let mut body = Body {
-            groups: vec![Mode4::ZERO; n_groups],
+            groups: vec![Mode4::ZERO; low.div_ceil(4)],
+            upper: vec![Mode8::ZERO; (n - low).div_ceil(8)],
+            low,
             count: n,
             h_sum: 0.0,
             h_tilt: 0.0,
@@ -160,15 +224,19 @@ impl Body {
                 let lobe = sign * (0.4 + 0.6 * (0.6 * same + 0.8 * own).abs());
                 *a = level * ((1.0 - lobed) + lobed * lobe * if own < -0.5 { -1.0 } else { 1.0 });
             }
-            if let Some(blk) = body.groups.get_mut(k / 4) {
-                let lane = k % 4;
-                if let Some(dst) = blk.b.get_mut(lane) { *dst = b; }
-                if let Some(dst) = blk.br.get_mut(lane) { *dst = b * rock; }
-                if let Some(dst) = blk.a1.get_mut(lane) { *dst = a1; }
-                if let Some(dst) = blk.a2.get_mut(lane) { *dst = a2; }
-                if let Some(dst) = blk.rock.get_mut(lane) { *dst = rock; }
-                if let Some(dst) = blk.air0.get_mut(lane) { *dst = air[0]; }
-                if let Some(dst) = blk.air1.get_mut(lane) { *dst = air[1]; }
+            let made = [b, b * rock, a1, a2, rock, air[0], air[1]];
+            if let Some(k) = k.checked_sub(low) {
+                if let Some(m) = body.upper.get_mut(k / 8) {
+                    let to = [&mut m.b, &mut m.br, &mut m.a1, &mut m.a2, &mut m.rock, &mut m.air0, &mut m.air1];
+                    for (dst, x) in to.into_iter().filter_map(|t| t.get_mut(k % 8)).zip(made) {
+                        *dst = x as f32;
+                    }
+                }
+            } else if let Some(m) = body.groups.get_mut(k / 4) {
+                let to = [&mut m.b, &mut m.br, &mut m.a1, &mut m.a2, &mut m.rock, &mut m.air0, &mut m.air1];
+                for (dst, x) in to.into_iter().filter_map(|t| t.get_mut(k % 4)).zip(made) {
+                    *dst = x;
+                }
             }
             let pull = [
                 1.0 + rock * ARM[0],
@@ -310,10 +378,15 @@ impl Body {
             ht2 += r2 * n12;
             ht3 += r3 * n13;
         }
-        let s0 = (sum0_0 + sum0_1) + (sum0_2 + sum0_3);
-        let s1 = (sum1_0 + sum1_1) + (sum1_2 + sum1_3);
-        self.h_sum = (hs0 + hs1) + (hs2 + hs3);
-        self.h_tilt = (ht0 + ht1) + (ht2 + ht3);
+        let mut upper = [[0.0f32; 8]; 4];
+        for g in &mut self.upper {
+            g.run(f_sum as f32, f_tilt as f32, &mut upper);
+        }
+        let [u0, u1, held, rocked] = upper.map(|v| f64::from(v.iter().sum::<f32>()));
+        let s0 = (sum0_0 + sum0_1) + (sum0_2 + sum0_3) + u0;
+        let s1 = (sum1_0 + sum1_1) + (sum1_2 + sum1_3) + u1;
+        self.h_sum = (hs0 + hs1) + (hs2 + hs3) + held;
+        self.h_tilt = (ht0 + ht1) + (ht2 + ht3) + rocked;
         let peak = s0.abs().max(s1.abs()).max(self.h_sum.abs()).max(self.h_tilt.abs());
         self.follow = peak.max(self.follow * 0.9998);
         let sums = [s0, s1];
@@ -346,14 +419,17 @@ impl Body {
         let (c2, s2) = ((2.0 * w).cos(), -(2.0 * w).sin());
         let arm = ARM.get(string).copied();
         for k in 0..self.count {
-            let Some(blk) = self.groups.get(k / 4) else {
+            let made = match k.checked_sub(self.low) {
+                Some(k) => self.upper.get(k / 8).map(|m| {
+                    [&m.b, &m.a1, &m.a2, &m.rock].map(|x| x.get(k % 8).map_or(0.0, |x| f64::from(*x)))
+                }),
+                None => self.groups.get(k / 4).map(|m| {
+                    [&m.b, &m.a1, &m.a2, &m.rock].map(|x| x.get(k % 4).copied().unwrap_or(0.0))
+                }),
+            };
+            let Some([b, a1, a2, rock]) = made else {
                 continue;
             };
-            let lane = k % 4;
-            let b = blk.b.get(lane).copied().unwrap_or(0.0);
-            let a1 = blk.a1.get(lane).copied().unwrap_or(0.0);
-            let a2 = blk.a2.get(lane).copied().unwrap_or(0.0);
-            let rock = blk.rock.get(lane).copied().unwrap_or(0.0);
             let p = arm.map_or(0.0, |a| 1.0 + rock * a);
             // b (1 - z^-2) / (1 + a1 z^-1 + a2 z^-2).
             let (nr, ni) = (b * (1.0 - c2), -b * s2);
@@ -374,6 +450,9 @@ impl Body {
         for g in &mut self.groups {
             g.s1 = [0.0; 4];
             g.s2 = [0.0; 4];
+        }
+        for g in &mut self.upper {
+            (g.s1, g.s2) = ([0.0; 8], [0.0; 8]);
         }
         self.h_sum = 0.0;
         self.h_tilt = 0.0;
@@ -446,6 +525,9 @@ impl crate::Restore for Body {
         for (dst, src) in self.groups.iter_mut().zip(&made.groups) {
             dst.s1 = src.s1;
             dst.s2 = src.s2;
+        }
+        for (dst, src) in self.upper.iter_mut().zip(&made.upper) {
+            (dst.s1, dst.s2) = (src.s1, src.s2);
         }
         self.h_sum = made.h_sum;
         self.h_tilt = made.h_tilt;
