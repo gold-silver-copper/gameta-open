@@ -1,0 +1,38 @@
+//! Scratch: a minute of trap songs as WAV at -18 LUFS. `minute NAME [STYLE NUMBER FROM]...`
+use compose::pattern::lower::RATE;
+use compose::pattern::measure;
+use compose::vau;
+use std::io::Write as _;
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    for w in a[1..].chunks(3) {
+        let (style, n, from): (&str, u64, f64) = (&w[0], w[1].parse().unwrap(), w[2].parse().unwrap());
+        let p = vau::styled("trap", style, n).unwrap();
+        let (score, _) = vau::score("page", &p.page, vau::shelf).unwrap();
+        let audio = measure::render(&score, 2.0).unwrap();
+        let rate = RATE as usize;
+        let a = 2 * ((from * rate as f64) as usize).min(audio.len() / 2);
+        let b = (a + 2 * 60 * rate).min(audio.len());
+        let mut cut: Vec<f32> = audio[a..b].to_vec();
+        let frames = cut.len() / 2;
+        for (k, x) in cut.iter_mut().enumerate() {
+            let k = k / 2;
+            let into = (k as f32 / (0.4 * rate as f32)).min(1.0);
+            let out = ((frames - k) as f32 / (1.5 * rate as f32)).min(1.0);
+            *x *= into * out;
+        }
+        let was = dsp::measure::loudness(&cut, rate as f32);
+        let gain = 10f32.powf((-18.0 - was) / 20.0);
+        for x in &mut cut { *x *= gain; }
+        let now = dsp::measure::loudness(&cut, rate as f32);
+        println!("MINUTE {} {style} {n} {} from {from}: {:.1} s, {was:.2} to {now:.2} LUFS, true peak {:.2} dBTP", a_name(&w[0]), p.name, frames as f64 / rate as f64, dsp::measure::true_peak(&cut).max(1e-9).log10() * 20.0);
+        let mut f = std::io::BufWriter::new(std::fs::File::create(format!("{}-{style}-{n}.wav", std::env::args().nth(1).unwrap())).unwrap());
+        let bytes = (cut.len() * 2) as u32;
+        f.write_all(b"RIFF").unwrap(); f.write_all(&(36 + bytes).to_le_bytes()).unwrap(); f.write_all(b"WAVEfmt ").unwrap();
+        f.write_all(&16u32.to_le_bytes()).unwrap(); f.write_all(&1u16.to_le_bytes()).unwrap(); f.write_all(&2u16.to_le_bytes()).unwrap();
+        f.write_all(&(RATE as u32).to_le_bytes()).unwrap(); f.write_all(&(RATE as u32 * 4).to_le_bytes()).unwrap(); f.write_all(&4u16.to_le_bytes()).unwrap(); f.write_all(&16u16.to_le_bytes()).unwrap();
+        f.write_all(b"data").unwrap(); f.write_all(&bytes.to_le_bytes()).unwrap();
+        for x in &cut { f.write_all(&((x.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes()).unwrap(); }
+    }
+}
+fn a_name(s: &str) -> &str { s }
