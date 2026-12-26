@@ -149,6 +149,30 @@ fn it_is_even_from_key_to_key() {
     assert!(high - low < 12.0, "{low} to {high}");
 }
 
+/// As many keys as there are hands for: one more lets the oldest go.
+#[test]
+fn it_has_so_many_hands() {
+    let mut it = Clavinet::handed(RATE, 7, 2);
+    for (k, note) in [48.0, 52.0, 55.0].into_iter().enumerate() {
+        assert!(it.play(note, 0.8, k as u64, TRUE));
+    }
+    assert_eq!(it.steals(), 1);
+    assert!(!it.let_go(0) && it.let_go(1) && it.let_go(2));
+}
+
+#[test]
+fn driven_it_is_louder_a_little() {
+    let of = |drive: f32| {
+        let x = struck(Panel { drive, ..CLEAN }, TRUE, (48.0, 0.8), (0.5, 0.5));
+        loud(&x, 0.0, 0.5)
+    };
+    let (own, full) = (of(0.0), of(36.0));
+    assert!(
+        (0.0..14.0).contains(&(full - own)),
+        "{own}, driven {full} dB"
+    );
+}
+
 #[test]
 fn all_its_keys_driven_hard_stay_bounded_and_go_out() {
     let mut it = Clavinet::new(RATE, 7);

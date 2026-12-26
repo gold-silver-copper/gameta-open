@@ -287,6 +287,29 @@ fn a_full_manual_driven_hard_stays_bounded_and_goes_out() {
     assert!(span_level(&x, 0.8, 1.0) < -80.0);
 }
 
+/// Driven, a chord breaks up and is about as loud.
+#[test]
+fn driven_it_is_about_as_loud() {
+    let of = |drive: f32| {
+        let x = held(
+            Drawn {
+                drive,
+                ..Drawn::JAZZ
+            },
+            &[48.0, 55.0, 60.0, 64.0],
+            1.5,
+        );
+        span_level(&x, 0.3, 1.5)
+    };
+    let (own, half, full) = (of(0.0), of(18.0), of(36.0));
+    for driven in [half, full] {
+        assert!(
+            (driven - own).abs() < 6.0,
+            "{own}, then {half} and {full} dB"
+        );
+    }
+}
+
 /// A key bent by its note is where it is bent to.
 #[test]
 fn a_note_bends() {
