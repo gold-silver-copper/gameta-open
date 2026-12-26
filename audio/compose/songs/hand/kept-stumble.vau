@@ -11,7 +11,7 @@
 (phrase feet (grid (kick stumble) (snare "--------X-------") (china "X---")))
 (phrase before (section 8 full 0.7 (over way) (break (loop (unravel 1 groove))) (sub (loop (pulse "X-----X---------" (roots (low (low (low way))))))) (lead (loop (free theme)))))
 (phrase alone (section 4 quiet 0.45 (over way) (guitars (loop riff)) (held (loop (low way)))))
-(phrase after (section 8 full 0.85 (over way) (drums (loop feet)) (guitars (loop riff)) (bass (loop (roots (low riff)))) (lead (loop (free theme)))))
+(phrase together (section 8 full 0.85 (over way) (drums (loop feet)) (guitars (loop riff)) (bass (loop (roots (low riff)))) (lead (loop (free theme)))))
 (song kept-stumble
   (bpm 150) (key e minor) (seed 80160) (hall 2.2 1.1) (press 3 0.35) (world (varied 0.7) (loose 0.3) (moving 0.4))
   (players (break tight-kit (level 7) (room -18) (tape 150 0.35)) (drums tight-kit (level 8) (feet 2) (room -18)) (sub long-808 (level 5))
@@ -20,10 +20,10 @@
   (section 4 open 0.3 (over way) (held (loop (low way))) (lead (loop (free theme))))
   before (rewrite before (hotter 0.06)) before
   (rewrite stumble (accident break snare "----X-------X---"))
-  alone after
-  (rewrite theme (in-bar 2 (moved 1)) (in-bar 4 (moved -1))) (rewrite way (harmonised theme 3)) (rewrite stumble fuller) (rewrite after (hotter 0.04)) after
+  alone together
+  (rewrite theme (in-bar 2 (moved 1)) (in-bar 4 (moved -1))) (rewrite way (harmonised theme 3)) (rewrite stumble fuller) (rewrite together (hotter 0.04)) together
   (rewrite stumble (as-before 1)) (rewrite alone longer (left-by guitars) (joined-by (bass (loop (roots (low riff))))) (joined-by (lead (loop (far (free theme)))))) alone
   (rewrite theme (back-to motif)) (rewrite way (harmonised theme 3) brought-home) (rewrite shadow (against way))
-  (rewrite after the-finale longer (joined-by (upper (loop (free shadow)))))
-  after
+  (rewrite together the-finale longer (joined-by (upper (loop (free shadow)))))
+  together
   (section 8 close 0.3 (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))) (bass (leave 4 (loop (roots (low riff)))))))
