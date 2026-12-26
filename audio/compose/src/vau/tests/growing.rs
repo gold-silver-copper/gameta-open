@@ -2092,4 +2092,6 @@ converted! {
     raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
     atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
     depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
+    melodic: ("breakcore", "melodic", "theme", "lead"),
+    lolicore: ("breakcore", "lolicore", "theme", "lead"),
 }
