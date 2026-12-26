@@ -148,12 +148,16 @@ const LIFT: f64 = 0.022;
 /// How much lighter the bow leans while a finger slides under it (a share).
 const LIGHTER: f32 = 0.8;
 /// A note slurred from one of its own pitch is leaned on anew (portato). How
-/// long the bow takes to let up before it (seconds, and at most this share of
-/// the note before); how much of the stroke's rise has gone by on the beat;
+/// long the bow takes to let up before it (seconds, periods of the note where
+/// that is longer, and at most this share of the note before): a heavy string
+/// is slow to lose its swing, and under a bow that slows sooner than it does
+/// it slips more than once a period. How many periods at least the bow leans
+/// in over; how much of the stroke's rise has gone by on the beat;
 /// how far over its level it leans in at no more than a mezzo-forte (dB), and
 /// how much of how loud the note is goes into the lean as well; and the share
 /// of its level that is left once it has eased off, over how long.
-const LETS_UP: (f64, f64) = (0.09, 0.3);
+const LETS_UP: (f64, f64, f64) = (0.09, 12.0, 0.4);
+const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
 const LEANS_IN: (f32, f32) = (3.0, 0.5);
 const EASES: (f32, f64) = (0.88, 0.25);
@@ -708,7 +712,8 @@ impl Cellist {
                 let from = i.checked_sub(1)?;
                 let (was, a) = (asks.get(from)?, asks.get(i)?);
                 let stays = lies.get(from)?.string == lies.get(i)?.string && was.pitch == a.pitch;
-                (a.slur && stays).then(|| LETS_UP.0.min(LETS_UP.1 * was.len))
+                let period = 1.0 / f64::from(crate::hz(a.pitch));
+                (a.slur && stays).then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
             };
             for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(&wants).enumerate() {
                 let s = usize::from(l.string);
@@ -772,7 +777,9 @@ impl Cellist {
                     // (It never stops nor leaves the string, and lets up more
                     // of its speed than of its weight: too light for its
                     // speed, the string would go over to its octave.)
-                    let rise = f64::from(how.rises(z, near)).clamp(0.05, 0.14).min(0.35 * a.len);
+                    let long = GOES_IN / f64::from(crate::hz(a.pitch));
+                    let rise = f64::from(how.rises(z, near)).clamp(0.05, 0.14);
+                    let rise = rise.max(long).min(0.35 * a.len);
                     let turn = on - EARLY * rise;
                     let into = 10f32.powf((LEANS_IN.0 + LEANS_IN.1 * a.loud) / 20.0);
                     let into = into.clamp(1.05, 1.6) * (1.0 + 0.2 * a.accent);
