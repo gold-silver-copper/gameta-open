@@ -853,6 +853,23 @@ fn the_concerto_may_leave_out_the_middle_but_not_move_the_tail() {
     assert!(!short_ritornello(&home, &close, 1, 2));
 }
 
+/// The last guitar stroke, not an arpeggio or three separate notes.
+fn tonic_blow(strokes: &[(f64, i32)], key: i32) -> bool {
+    let &[(a, low), (b, fifth), (c, high)] = strokes else {
+        return false;
+    };
+    a == b && b == c && (low - key).rem_euclid(12) == 0 && fifth == low + 7 && high == low + 12
+}
+
+#[test]
+fn only_one_tonic_power_chord_may_end_the_riff() {
+    let mut chord = [(4., 37), (4., 44), (4., 49)];
+    assert!(tonic_blow(&chord, 1));
+    assert!(!tonic_blow(&chord, 2));
+    chord[1].0 = 4.5;
+    assert!(!tonic_blow(&chord, 1));
+}
+
 /// Follow both the written states (A B A C A is fine; A B A B isn't)
 /// and what the player actually gives us, once per sounding call.
 fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
@@ -1088,6 +1105,31 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 )
             {
                 continue;
+            }
+            // On the last blow the fifth and octave reinforce one note.
+            if matches!(p.genre, "thall" | "black metal") && who == "guitars" && notes.len() >= 3 {
+                let mut last = p.beats[start..]
+                    .iter()
+                    .rev()
+                    .filter_map(|b| {
+                        if b.who == who
+                            && let Sound::Note(x) = b.what
+                        {
+                            Some((b.at, x.round() as i32))
+                        } else {
+                            None
+                        }
+                    })
+                    .peekable();
+                if let Some(&(at, _)) = last.peek()
+                    && at < l.to
+                {
+                    let mut blow: Vec<_> = last.take_while(|n| n.0 == at).collect();
+                    blow.reverse();
+                    if tonic_blow(&blow, song.key) {
+                        notes.truncate(notes.len() - 2);
+                    }
+                }
             }
             // Only the final sounding note may turn to the tonic. It
             // replaces a note; it cannot be appended to a complete tune.
