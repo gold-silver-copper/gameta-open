@@ -1419,3 +1419,63 @@ fn low_clap_and_dull_hat_darken_spectrum_and_register() {
         "dull-hat >7k share ({hi_dull_h:.1}%) should drop sharply vs tr808 ({hi_808_h:.1}%)"
     );
 }
+
+#[test]
+fn worn_keys_sits_darker_than_epiano_at_matched_level() {
+    assert!(
+        crate::vau::play::instruments()
+            .iter()
+            .any(|n| n == "worn-keys")
+    );
+
+    let measure = |voice: &str| -> (f64, f64, f64, f64) {
+        let text = format!(
+            "(song t (bpm 110) (key d minor)
+  (players (v {voice} (level 0)))
+  (section 4 full (v (chords (1 4) (6 4) (4 4) (5 4)))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let audio = heard(&song, 4);
+        let l = lufs(&audio, 110.0, (0.0, 4.0));
+        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 4096usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut tot, mut hi3k, mut mf, mut ms) = (0.0, 0.0, 0.0, 0.0);
+        dsp::measure::spectra(&mono, n, 2048, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let hz = k as f64 * bin_hz;
+                let pf = f64::from(p);
+                tot += pf;
+                if hz >= 3000.0 {
+                    hi3k += pf;
+                }
+                let mag = pf.sqrt();
+                mf += hz * mag;
+                ms += mag;
+            }
+        });
+        (l, tp, mf / ms.max(1e-20), 100.0 * hi3k / tot.max(1e-20))
+    };
+
+    let (ep_lufs, _, ep_cent, _) = measure("epiano");
+    let (wk_lufs, wk_tp, wk_cent, wk_hi3k) = measure("worn-keys");
+    assert!(
+        wk_cent + 80.0 < ep_cent,
+        "worn-keys centroid ({wk_cent:.0} Hz) should sit clearly below epiano ({ep_cent:.0} Hz)"
+    );
+    assert!(
+        wk_hi3k < 0.1,
+        "worn-keys >3k share ({wk_hi3k:.2}%) should stay near zero"
+    );
+    assert!(
+        (wk_lufs - ep_lufs).abs() <= 2.0,
+        "worn-keys loudness ({wk_lufs:.1}) should match epiano ({ep_lufs:.1})"
+    );
+    assert!(wk_tp <= -1.0, "worn-keys true peak {wk_tp:.2} dBTP");
+}

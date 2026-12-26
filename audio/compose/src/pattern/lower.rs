@@ -105,6 +105,32 @@ fn curve<U: Unit>(line: &Line) -> Result<Option<Curve<U>>, Refused> {
     Ok((!out.is_empty()).then(|| Curve::new(out)))
 }
 
+/// Two lines on top of each other, at most 1 (a depth of no points is 1).
+fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
+    let at = |line: &Line, t: Q, none: f32| -> f32 {
+        let pts = line.points();
+        let k = pts.partition_point(|p| p.0 <= t);
+        match (k.checked_sub(1).and_then(|k| pts.get(k)), pts.get(k)) {
+            (Some(a), Some(b)) => {
+                let along = (t.to_f64() - a.0.to_f64()) / (b.0.to_f64() - a.0.to_f64());
+                a.1 + (b.1 - a.1) * along as f32
+            }
+            (Some(p), None) | (None, Some(p)) => p.1,
+            (None, None) => none,
+        }
+    };
+    let mut times: Vec<Q> = (depth.points().iter().chain(open.points()))
+        .map(|p| p.0)
+        .collect();
+    times.sort();
+    times.dedup();
+    let mut out = Line::new();
+    for t in times {
+        out.to(t, (at(depth, t, 1.0) + at(open, t, 0.0)).min(1.0))?;
+    }
+    Ok(out)
+}
+
 /// A gate's thresholds held from each time, a tick's edge between (a later
 /// value at the same time replaces the earlier; a step to the value held is
 /// none).
@@ -710,11 +736,22 @@ fn lower_parts(
                         .iter()
                         .map(|(t, p)| Ok((beat(*t)?, beat(*p)?)))
                         .collect();
-                    let lfo = Lfo::new(Wave::Sine, periods?).phase(0.75).restart();
-                    let wub = Source::lfo(lfo, Map::onto(0.0, 1.0));
+                    let mut lfo = Lfo::new(Wave::Sine, periods?).phase(0.75).restart();
+                    for t in &m.struck {
+                        lfo = lfo.retrigger(beat(*t)?);
+                    }
                     let depth = curve::<Ratio>(&m.depth)?
                         .map_or(Source::from(Curve::constant(1.0)), Source::from);
-                    s.bind(node, Wobble::MOUTH, wub * depth);
+                    // (Held open besides, it hangs from how far it opens at
+                    // most: from there down to shut the port has room, and
+                    // for the two of them on top of each other it has none.)
+                    let mouth = match curve::<Ratio>(&both(&m.depth, &m.open)?)? {
+                        Some(top) if !m.open.points().is_empty() => {
+                            Source::lfo(lfo, Map::onto(-1.0, 0.0)) * depth + Source::from(top)
+                        }
+                        _ => Source::lfo(lfo, Map::onto(0.0, 1.0)) * depth,
+                    };
+                    s.bind(node, Wobble::MOUTH, mouth);
                 }
                 if let Some(c) = curve(&w.fold)? {
                     s.bind(node, Wobble::FOLD, c);

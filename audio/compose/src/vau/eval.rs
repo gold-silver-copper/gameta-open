@@ -271,6 +271,19 @@ impl Section {
     }
 }
 
+/// What a section's lines played over some of its bars, before anyone's hands
+/// or breath were in it, for whoever asks what was just heard.
+pub struct Stretch {
+    /// Bars of the song, as they are written: these, of a section begun there.
+    pub from: Q,
+    pub to: Q,
+    pub begun: Q,
+    pub lines: Vec<Rc<Music>>,
+}
+
+/// How many of those are kept.
+const KEPT: usize = 32;
+
 /// Finds the text a `(use "name")` names.
 pub type Books = Box<dyn Fn(&str) -> Option<String>>;
 
@@ -307,6 +320,8 @@ pub struct Eval {
     /// Each version itself, and the phrase being rewritten, if one is.
     pub made_of: BTreeMap<usize, Node>,
     pub rewriting: Option<Rc<str>>,
+    /// What was played last, the latest at the end.
+    pub stretches: Vec<Stretch>,
     /// What was rewritten since the last section: told with the next.
     pub between: Vec<Told>,
     /// Which of its book's songs is being written.
@@ -358,6 +373,7 @@ impl Eval {
             said: Vec::new(),
             aside: Vec::new(),
             section: None,
+            stretches: Vec::new(),
             between: Vec::new(),
             firsts: BTreeMap::new(),
             made_of: BTreeMap::new(),
@@ -599,6 +615,14 @@ impl Eval {
             wrote: Some((said.into(), wrote.into())),
             made: None,
         })
+    }
+
+    /// That this was played, for whoever asks later.
+    pub fn keep(&mut self, played: Stretch) {
+        if self.stretches.len() >= KEPT {
+            self.stretches.remove(0);
+        }
+        self.stretches.push(played);
     }
 
     /// Whether that is written on the page, or in what the page became.
