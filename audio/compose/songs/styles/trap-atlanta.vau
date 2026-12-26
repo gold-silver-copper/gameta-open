@@ -51,9 +51,9 @@
   '(players
     (low808 808-spinz (level ,(between 2 4)) (room ,(between -30 -24)))
     (kick ,(pick 'tr808 'tr909) (level ,(between 7 9)) (skins ,(between -5 -2) 0 0 0) (room ,(between -30 -22)))
-    (clap ,(pick 'tr808 'tr909) (level ,(between 8 10)) (skins 0 ,(between -6 -3) -3 -4) (wide 1.6) (room ,(between -14 -8)))
-    (hats ,(pick 'tr808 'tr909 'tight-kit) (level ,(between 5 7))
-      (afterimage ,(/ (between 38 80) 100)) (skins 0 0 0 ,(between -7 -4))
+    (clap low-clap (level ,(between 8 10)) (skins 0 ,(between -3 2) 0 0) (wide 1.6) (room ,(between -14 -8)))
+    (hats dull-hat (level ,(between 7 9))
+      (afterimage ,(/ (between 38 80) 100)) (skins 0 0 0 ,(between -3 2))
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -26 -20)))
     (lead ,(hire 'temple-bell 'bell 'epiano 'grand) (level ,(between 6 8))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -10 -5)) (echo ,(between -20 -12)))
@@ -73,13 +73,15 @@
   (let turn (between 1 6))
   ; (Bare triads: sevenths would be kind.)
   (let mark 'plain)
+  ; (In half the songs: one stroke of it at every drop, and it rings out.)
+  (let gong (pick '(l (toll bell-once)) '(l)))
   ; What a drop has that the one before had not; no two of a song the same.
   (let seven-things '(all
     (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 (opened "----o-------o---"))))
     (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 (ratchet 4 1)) (in-bar 4 (ratchet 2 5))))
     (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid ,(pick -1 -2 -5)))))
     (l (rewrite claps (in-bar 2 (snared "--------X-----x-")) (in-bar 6 (snared "--------X---x---"))))
-    (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
+    (l (rewrite low-line (in-bar 1 talkative) (in-bar 3 talkative)))
     (l (rewrite hat-bars (back-to all-ticks) thinned))
     (l (rewrite low-line (in-bar 2 leant-on) (in-bar 3 leant-on)))))
   (let from (between 0 6))
@@ -88,7 +90,6 @@
   (let second-thing (the-switch seven-things from by 1))
   (let third-thing (the-switch seven-things from by 2))
   (let the-way (eval '(chorded ,the-hook ,turn ,mode ,mark 0) here))
-  (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite way sunken)))
   (let bed (pick '(held (loop (low way))) '(keys (loop comping))))
   '(page
     (use "rewriting")
@@ -101,25 +102,22 @@
     (phrase low-line ,(a-low-line))
     (phrase deep (low (low (low low-line))))
     (phrase feet (grid (kick (struck-by low-line))))
-    (phrase clap-bar (grid (clap "--------X-------") (snare "--------X-------")))
-    (phrase claps (seq ,@(each k 8 'clap-bar)))
+    (phrase snap (grid (clap "--------X-------") (snare "--------X-------")))
+    (phrase claps (seq ,@(each k 8 'snap)))
     (phrase tick (grid (hats (join ,(pick "x-x-" "x---" "x--x") ,(pick "x-x-" "--3-" "--x-") ,(pick "x-x-" "x-3-" "----") ,(pick "x---" "--x-" "x-3-")))))
     (phrase all-ticks (seq ,@(each k 8 'tick)))
     (phrase hat-bars all-ticks)
-    ; Which piece is rolled next, and how fast.
     (phrase finger (then (in-bar 5 (ratchet ,(pick 2 3 4) ,(pick 1 2 3)))))
     (phrase hat-line (pocket ,(pick 0.9 1.0 1.1 1.2) ,(pick 0.8 0.95 1.1) feet hat-bars))
     (phrase comping (pulse (join "X---" ,(pick "----" "--x-") ,(pick "----" "--x-") "----") (low way)))
-    ; One stroke of the gong, and it rings out.
-    (phrase bell-once (low (low (tune (1 4) (- 28)))))
-    ; (Before every drop there is a hole.)
+    ,@(if (count gong) '(l (phrase bell-once (low (low (tune (1 4) (- 28)))))) '(l))
     (phrase climb (section 4 rise ,(warmish 0.58) (over way)
       (clap (gathering clap ,(pick 1 2))) (hats (gathering hats ,(pick 2 3))) (keys (build 4 (loop comping))) ,@(pick '(l (breath 1)) '(l (out 1 clap hats)) '(l (out 1 clap hats keys)))))
     (phrase drop (section 8 full ,(warmish 0.79) (over way)
-      (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) (toll bell-once) (other (loop (low reply)))
+      (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) ,@gong (other (loop (low reply)))
       (at 5 (rewrite finger next-roll)) (at 5 (rewrite hat-bars finger))))
     (phrase air (section 8 quiet ,(warmish 0.43) (over way)
-      (lead (loop (far (low (free theme))))) (other (loop (low reply))) (held (loop (low way))) ,@(pick '(l (clap (loop claps)) (hats (far (loop hat-line)))) '(l) '(l (toll bell-once))) ,@(pick '(l) '(l (out 2 other)) '(l (out 2 lead)))))
+      (lead (loop (far (low (free theme))))) (other (loop (low reply))) (held (loop (low way))) ,@(pick '(l (clap (loop claps)) (hats (far (loop hat-line)))) '(l)) ,@(pick '(l) '(l (out 2 other)) '(l (out 2 lead)))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -130,14 +128,12 @@
       (press ,(pick 2 2.5 3) ,(pick 0.35 0.45))
       ,(a-world)
       ,(a-band bpm)
-      ; The hook, as it is, and what it will stand on.
       ,(pick
-        '(section 8 open ,(warmish 0.24) (over way) (lead (loop (low (free theme)))))
-        '(section 8 open ,(warmish 0.38) (over way) (lead (loop (low (free theme)))) (held (loop (low way))) (breath 1))
-        '(section 8 open ,(warmish 0.33) (over way) (toll bell-once) (lead (loop (low (free theme)))) (held (loop (low way))))
+        '(section 4 open ,(warmish 0.24) (over way) (lead (loop (low (free theme)))))
+        '(section 8 open ,(warmish 0.38) (over way) (low808 (take 1 deep)) (lead (loop (low (free theme)))) (held (loop (low way))) (breath 1))
+        '(section 8 open ,(warmish 0.33) (over way) (low808 (take 1 deep)) (lead (loop (low (free theme)))) (held (loop (low way))))
         '(section 8 open ,(warmish 0.46) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (out 1 low808))
         '(section 8 open ,(warmish 0.69) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (clap (loop claps)) (hats (loop hat-line)) (out 1 low808 clap hats)))
-      ; (No build before the first: the 808 is there within twenty seconds.)
       drop
       ,@(pick
         ; (The hook at once, its ends changed in the air, and all of it far off.)
@@ -148,8 +144,7 @@
           ,@(it-becomes '(e ,(new-ends)) turn mode mark)
           (rewrite reply (answering theme way))
           air
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
-          ,@all-of-it-sinks
+          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))) (joined-by ,bed))
@@ -166,8 +161,7 @@
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
-          ,@all-of-it-sinks
+          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by ,bed))
@@ -181,8 +175,7 @@
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by other))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
-          ,@all-of-it-sinks
+          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode mark)
           (rewrite reply (answering theme way) sunken)
           air
           (rewrite tick (ratchet 4 6))
@@ -193,11 +186,10 @@
           drop))
       ,@third-thing
       (rewrite claps (in-bar 4 (snared "--------X-----x-")) (in-bar 8 (snared ,(pick "--------X---X-X-" "------X-X-----XX" "--------X--X--XX"))))
-      (rewrite hat-line (deeper 0.2))
       (rewrite drop the-finale (joined-by (other (loop (low reply)))) (joined-by (keys (loop comping))) (joined-by (held (loop (low way)))))
       drop
       ,(pick
         '(section 8 close ,(warmish 0.28) (over way) (keys (leave 4 (loop comping))) (lead (leave 4 (loop (low (free theme))))))
         '(section 8 close ,(warmish 0.24) (over way) (lead (leave 4 (loop (far (low (free theme)))))))
         '(section 8 close ,(warmish 0.32) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (low (free theme))))) (hats (leave 4 (loop hat-line))))
-        '(section 8 close ,(warmish 0.69) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (low (free theme)))) (out 3 low808 kick clap))))))
+        '(section 8 close ,(warmish 0.5) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (low (free theme)))) (out 3 low808 kick clap))))))

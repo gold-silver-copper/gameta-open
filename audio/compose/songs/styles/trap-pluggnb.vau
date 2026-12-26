@@ -45,16 +45,15 @@
     (hats dull-hat (level ,(between 6 8))
       (afterimage ,(/ (between 42 80) 100)) (skins 0 0 0 ,(between -3 2))
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -16 -10)))
-    (lead ,(hire 'pipes 'cello 'horn 'bell 'tonewheels) (level ,(between 6 8))
+    (lead ,(hire 'pipes 'cello 'temple-bell 'grand 'tonewheels) (level ,(between 6 8))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -5 -1)) (echo ,(between -16 -10)))
-    (other ,(hire 'cello 'epiano 'temple-bell 'trombone) (cut 240) (pump 0.45 0.1) (level ,(between 3 5))
+    (other ,(hire 'cello 'epiano 'temple-bell 'tonewheels) (cut 240) (pump 0.45 0.1) (level ,(between 3 5))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -5 -2)) (echo ,(between -14 -9)))
     ,(if (a-voice)
       '(held ,(pick 'choir-pads 'choir) (cut 360) (pump 0.45 0.1) (level -1) (room -2))
       '(held ,(hire 'dark-pads 'darkpad 'pad) (cut 360) (pump 0.45 0.1) (level ,(between -3 0)) (room ,(between -4 -1))))
-    (keys ,(hire 'grand 'epiano 'harpsichord) (cut 360) (pump 0.45 0.1) (level ,(between -1 1))
-      (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -5 -2)) (echo ,(between -16 -10)))
-    (toll gong (level ,(between -1 2)) (room -2))))
+    (keys ,(hire 'epiano 'harpsichord 'clean-keys) (cut 360) (pump 0.45 0.1) (level ,(between -1 1))
+      (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -5 -2)) (echo ,(between -16 -10)))))
 (op whole-song () here
   (let mode (a-mode))
   (let bpm (a-tempo))
@@ -68,13 +67,12 @@
   (let plush '(keys (loop laid)))
   (let bed '(held (moving 0.5 (loop (low way)))))
   (let the-way (eval '(chorded ,the-tune ,turn ,mode ,mark 0) here))
-  (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite way sunken)))
   ; What a drop has that the one before had not.
   (let seven-things '(all
     (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 quinted) (in-bar 6 quinted)))
     (l (rewrite claps (in-bar 2 (snared "--------X-----x-")) (in-bar 6 (snared "--------X---x---"))))
     (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid ,(pick -1 -2 -5)))))
-    (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
+    (l (rewrite drop (joined-by (out 2 kick clap hats))))
     (l (rewrite laid (struck-like motif)))
     (l (rewrite hat-bars (back-to all-ticks) thinned))
     (l (rewrite low-line (in-bar 2 leant-on)))))
@@ -92,15 +90,13 @@
     (phrase theme motif)
     (phrase reply ,(eval '(answering ,the-tune ,the-way 0) here))
     (phrase way ,the-way)
-    ; Where the keys lay the chord.
     (phrase laid (pulse (join "X---" ,(pick "----" "--x-") ,(pick "--x-" "----") "----") (low way)))
     (phrase low-line ,(a-low-line))
     (phrase deep (low (low (low low-line))))
     (phrase feet (grid (kick (struck-by low-line))))
-    (phrase clap-bar (grid (clap "--------X-------") (snare "--------x-------")))
-    (phrase claps (seq ,@(each k 8 'clap-bar)))
+    (phrase snap (grid (clap "--------X-------") (snare "--------x-------")))
+    (phrase claps (seq ,@(each k 8 'snap)))
     (phrase tick (grid (hats (join "x-x-" ,(pick "x-x-" "x---") ,(pick "x-x-" "--x-") ,(pick "x-x-" "x-xx"))) (open ,(pick "------------o---" "----o-----------" "--------------o-"))))
-    ; Every fourth bar ends in five to a beat.
     (phrase in-fives (seq (take 3/4 tick) (stretch 4/5 (grid (hats "xxxxx")))))
     (phrase all-ticks (seq tick tick tick in-fives tick tick tick in-fives))
     (phrase hat-bars all-ticks)
@@ -110,7 +106,7 @@
     (phrase drop (section 8 full ,(warmish 0.78) (over way)
       (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) ,plush ,bed))
     (phrase dreaming (section 8 quiet ,(warmish 0.41) (over way)
-      (lead (loop (low (free theme)))) ,@(pick '(l ,bed) '(l ,plush) '(l (low808 (loop deep))) '(l (toll (loop (low (low (tune (1 4)))))) ,bed)) ,@(pick '(l) '(l (breath 1)) '(l (out 2 lead)))))
+      (lead (loop (low (free theme)))) ,@(pick '(l ,bed) '(l ,plush) '(l (low808 (loop deep)))) ,@(pick '(l) '(l (breath 1)) '(l (out 2 lead)))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -121,14 +117,12 @@
       (press ,(pick 2 2.5) ,(pick 0.3 0.4))
       ,(a-world)
       ,(a-band bpm)
-      ; The tune on its first chords.
       ,(pick
-        '(section 8 open ,(warmish 0.24) (over way) (lead (loop (low (free theme)))))
-        '(section 8 open ,(warmish 0.38) (over way) (lead (loop (low (free theme)))) ,plush (breath 1))
-        '(section 8 open ,(warmish 0.33) (over way) (lead (loop (low (free theme)))) ,bed (breath 1))
+        '(section 4 open ,(warmish 0.24) (over way) (lead (loop (low (free theme)))))
+        '(section 8 open ,(warmish 0.38) (over way) (low808 (take 2 deep)) (lead (loop (low (free theme)))) ,plush (breath 1))
+        '(section 8 open ,(warmish 0.33) (over way) (low808 (take 2 deep)) (lead (loop (low (free theme)))) ,bed)
         '(section 8 open ,(warmish 0.46) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (out 1 low808))
         '(section 8 open ,(warmish 0.67) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) (out 1 low808 kick clap hats)))
-      ; (No build before the first: the 808 is there within twenty seconds.)
       drop
       ,@(pick
         ; (The tune comes in on new chords; dreams on others; goes far off.)
@@ -139,8 +133,7 @@
           drop
           ,@(it-becomes '(e (back-to motif) ,(other-ends)) turn-three mode mark)
           dreaming
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
-          ,@all-of-it-sinks
+          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode mark)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by ,plush) (joined-by (other (loop (low reply)))))
@@ -154,8 +147,7 @@
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by held))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn-three mode mark)
-          ,@all-of-it-sinks
+          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn-three mode mark)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))))
@@ -171,8 +163,7 @@
           (rewrite reply (answering theme way))
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))) (left-by keys))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mode mark)
-          ,@all-of-it-sinks
+          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode mark)
           dreaming
           climb))
       ,@(it-comes-home turn mode mark)
