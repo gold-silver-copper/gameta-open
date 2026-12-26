@@ -79,6 +79,12 @@
                     (tune (5 1) (4 1/2 short) (3 1/2 short) (,end 2)))))
   '(seq ,@a ,@b ,@a ,@c))
 
+; (Fitted to a shorter bar a note of one beat is written without its beats, and
+; an edit could not read it: there each says it is not bent, which it is not.)
+(op mashcore-spelt (m meter) here
+  (if (= meter 1) m
+    (item-by-item (vau (bar k all) there
+      (item-by-item (vau (n j many) further (if (* (< 0.9 (eval (nth n 1) further)) (< (count n) 2)) '(,(called n) ,(nth n 1) (bend 0)) n)) bar)) m)))
 ; ---- What is done, and to what ----
 ; To half a bar, of the drums or of the tune: only what moves its strokes, for
 ; a cut is to be heard. (Four strokes a beat at most: at this pace more of them
@@ -215,7 +221,7 @@
   (let meter (a-meter))
   (let bpm (a-tempo))
   (let bar-secs (/ (* 240 meter) bpm))
-  (let the-tune (mashcore-theme))
+  (let the-tune (mashcore-spelt (mashcore-theme) meter))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2 3 4))
   ; (Two songs in three are about a flight of stairs.)
