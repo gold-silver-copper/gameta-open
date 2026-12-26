@@ -88,6 +88,21 @@
     (if (is x 'up) (if (ups-before plan k) '(several (rewrite tap as-written) climb) 'climb) x)) plan))
 (op ups-before (plan k) here
   (if (= k 1) 0 (+ (is (nth plan (- k 1)) 'up) (ups-before plan (- k 1)))))
+; Never three drops on end, the last one of the song among them: before a third
+; the scene `between-them` is played. (`breathed` a plan, and what is to be said
+; after it, before the last.)
+(op breathed (between-them plan) here
+  (item-by-item (vau (x k all) there
+    (if (is x 'drop) (if (a-third (drops-till plan k)) '(several ,between-them drop) x) x)) plan))
+(op breath-after (between-them plan) here
+  (if (a-third (+ 1 (drops-till plan (count plan)))) '(l ,between-them) '(l)))
+(op a-third (many) here (* (< 2 many) (= (mod many 2) 1)))
+; How many drops there are on end up to the `k`th thing of a plan.
+(op drops-till (plan k) here
+  (if (< k 1) 0
+    (if (is (nth plan k) 'drop) (+ 1 (drops-till plan (- k 1)))
+      (if (+ (is (nth plan k) 'up) (is-a-scene (nth plan k))) 0 (drops-till plan (- k 1))))))
+(op is-a-scene (x) here (if (count x) (is (called x) 'section) 0))
 ; ---- The wobble, `(rates 1 2 4 ...)`, a beat an item ----
 ; Every mouth twice as quick, or half; a bass that wobbles as another's sway
 ; will be when that is done to it: one string moves both.
@@ -126,7 +141,7 @@
 ; of it; and then everybody strikes once, at home, and it rings out with its
 ; mouth still moving.
 (op a-last-blow ('...lines) here
-  '(l (section 8 close ,(nearly 0.7) (over way) ,@lines
+  '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
         (sub (seq (rest 24) (low (low (low (free (tune (1 8 hard)))))))))))
 ; ---- A bar of half-time drums ----
