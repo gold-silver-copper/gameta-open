@@ -1300,7 +1300,7 @@ fn the_chords_of_a_tune_have_every_note_it_rests_on() {
         // (Home is where it is brought, and not before.)
         // (But for half a bar, in triads.)
         let last = under.last().unwrap();
-        assert!(plain || last.2 != 1, "{way}");
+        assert!(plain || last.2 != 1 || last.3, "{way}");
         for k in 0..8 {
             let mut at = 0.0;
             for (d, long) in &bars[k % 4] {

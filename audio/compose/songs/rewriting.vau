@@ -168,7 +168,8 @@
 ; if there is one. Two neighbours, which no triad has, stand in one seventh
 ; chord. `turn` is where among the chords there are each bar begins to look, the
 ; first as well: not every song sets out from home; and the last stands near
-; home, and at home itself only when it is `brought-home`.
+; home, and at home itself only when it is `brought-home` (or with its seventh,
+; where a bar rests on home and the note under it).
 (op harmonised ('what turn m) here (chords-from (harmony (written-out what here) turn 0)))
 ; The same in triads alone, for a style that has no sevenths: such a bar has two
 ; of them, half a bar each.
@@ -208,10 +209,10 @@
   (if close
     (either (sought all-asked from 1 0 x y never) (sought all-asked from 1 0 0 0 never)
             (sought all-asked from 1 1 x y never) (sought all-asked from 1 1 0 0 never)
-            (sought rests from 1 0 x y never) (sought rests from 1 0 0 0 never) (sought rests from 1 1 0 0 never) '(1 1))
+            (sought rests from 1 0 x y never) (sought rests from 1 0 0 0 never) (sought rests from 1 1 0 0 never) (sought rests from 1 1 0 0 0))
     (either (sought all-asked from 1 0 x y never) (sought long-ones from 1 0 x y never)
             (sought all-asked from 1 0 0 0 never) (sought long-ones from 1 0 0 0 never)
-            (sought rests from 1 0 x y never) (sought rests from 1 0 0 0 never) (sought rests from 1 1 0 0 never) '(1 1))))
+            (sought rests from 1 0 x y never) (sought rests from 1 0 0 0 never) (sought rests from 1 1 0 0 never) (sought rests from 1 1 0 0 0))))
 ; (0 is none.)
 (op root-of (chord) here (if (is chord 0) 0 (eval (called chord) here)))
 ; A chord with all these notes, a seventh one if `sevens`, and none of three.
