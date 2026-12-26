@@ -39,7 +39,7 @@ fn main() {
             let hard = pick(6000.0, 16000.0);
             let soft = pick(700.0, 2400.0);
             let late = pick(0.8, 3.5);
-            let hand = if p.hand_in { pick(0.2, 0.7) } else { 0.0 };
+            let hand = p.hand;
             let q = BrassPatch {
                 lips: (p.lips.0, (gentle, free), leak),
                 cylinder,
