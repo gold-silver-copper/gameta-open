@@ -304,3 +304,53 @@ fn sung(n: &Node, out: &mut Vec<Node>) {
     }
     l.iter().for_each(|x| sung(x, out));
 }
+
+/// A page may call its phrases what it likes, also what an operator of its
+/// books is called: every edit does what it does, though each such name is
+/// taken at once.
+#[test]
+fn a_phrase_takes_no_operator_from_a_book() {
+    let mut taken = String::new();
+    let mut many = 0;
+    for book in ["rewriting", "forms"] {
+        for op in read(book, &shelf(book).unwrap()).unwrap() {
+            let ours = |n: &str| {
+                [
+                    "way", "theme", "other", "groove", "run", "blades", "guests", "it",
+                ]
+                .contains(&n)
+            };
+            if let Some([head, name, ..]) = op.list()
+                && head.word() == Some("op")
+                && let Some(name) = name.word().filter(|n| !ours(n))
+            {
+                taken += &format!("(phrase {name} (tune (1 4)))");
+                many += 1;
+            }
+        }
+    }
+    assert!(many > 60, "{many}");
+    let mut wrong = Vec::new();
+    for (edit, of) in EDITS {
+        let text = page_of(edit, of, "1", "(rest 32)");
+        let of_page = |text: &str| -> Result<String, String> {
+            let p = piece_of("test", 0, page(&read("page", text).unwrap()))?;
+            let v = p.versions.iter().find(|v| v.phrase == "it");
+            v.map(|v| v.text.clone()).ok_or_else(|| "no version".into())
+        };
+        let was = of_page(&text).unwrap();
+        let use_it = "(use \"forms\")";
+        assert!(text.contains(use_it));
+        match of_page(&text.replacen(use_it, &format!("{use_it} {taken}"), 1)) {
+            Ok(now) if now == was => {}
+            Ok(now) => wrong.push(format!("{edit}: {was} is now {now}")),
+            Err(e) => wrong.push(format!("{edit}: {e}")),
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {}: {wrong:#?}",
+        wrong.len(),
+        EDITS.len()
+    );
+}
