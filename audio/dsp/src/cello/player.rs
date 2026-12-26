@@ -553,7 +553,8 @@ impl Cellist {
                 let s = usize::from(l.string);
                 let z = cello.z(s);
                 let v = v * fit;
-                let near = (near * fit).clamp(0.04, 0.2);
+                let near = near * (1.0 + (fit - 1.0) * if fit > 1.0 { how.out } else { 1.0 });
+                let near = near.clamp(0.04, 0.2);
                 let sounding = Self::sounding(a, l, &open);
                 let press = how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
                 let on = a.at;

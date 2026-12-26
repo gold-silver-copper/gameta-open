@@ -855,6 +855,8 @@ fn main() -> ExitCode {
                     "ribbon" => size.ribbon *= *value,
                     "stretch" => size.hair_ea *= *value,
                     "flat" => p.flat = *value,
+                    "leans" => p.leans = *value,
+                    "out" => p.out = *value,
                     "grit" => size.grit = *value,
                     // (The lowest string's top divided by this, the
                     // highest's times it, those between between.)
@@ -870,7 +872,7 @@ fn main() -> ExitCode {
                     }
                     "plates" => size.body.plates = f64::from(*value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, grit, hill, bridge, solid, bounce, plates or ready");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, leans, out, grit, hill, bridge, solid, bounce, plates or ready");
                         return ExitCode::FAILURE;
                     }
                 }

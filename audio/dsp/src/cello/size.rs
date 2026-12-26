@@ -121,6 +121,13 @@ pub struct Playing {
     /// How much of the hair's ribbon lies on the string (1 flat, less as the
     /// stick is tilted).
     pub flat: f32,
+    /// How much further the stick is tilted as the finger shortens the
+    /// string: the share of the hair on it goes as this power of the length
+    /// that sounds (0: not at all).
+    pub leans: f32,
+    /// How much further from the bridge, as well as faster, the bow is drawn
+    /// on a stroke that brings it back to its middle (0: only faster).
+    pub out: f32,
     /// A stroke starts with this many times the weight it goes on with.
     pub bite: f32,
     /// How long the bow takes to gather its speed after a turn: this many
@@ -176,7 +183,7 @@ impl Playing {
     /// string and so the nearer the bridge the bow: a ribbon wide against
     /// its distance from the bridge slips at its edge, in noisy spikes.
     pub fn tilted(&self, loud: f32, sounding: f32) -> f32 {
-        self.flat * (0.4 + 0.6 * loud.clamp(0.0, 1.5)).min(1.2) * sounding.clamp(0.1, 1.0).sqrt()
+        self.flat * (0.4 + 0.6 * loud.clamp(0.0, 1.5)).min(1.2) * sounding.clamp(0.1, 1.0).powf(self.leans)
     }
 }
 
@@ -359,6 +366,8 @@ impl Size {
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
+            leans: 0.5,
+            out: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -477,6 +486,8 @@ impl Size {
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
+            leans: 0.5,
+            out: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
@@ -576,6 +587,8 @@ impl Size {
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
+            leans: 0.5,
+            out: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
@@ -703,6 +716,8 @@ impl Size {
             place: 0.085,
             weight: 0.9,
             flat: 0.6,
+            leans: 0.5,
+            out: 1.0,
             bite: 1.4,
             rise: 0.35,
             even: 1.83,
