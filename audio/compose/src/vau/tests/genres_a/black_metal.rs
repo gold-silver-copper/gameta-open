@@ -1,0 +1,375 @@
+//! What black metal that writes itself has to keep: one tune worn, taken
+//! elsewhere and brought home, that is heard as it is written; the other
+//! guitars and the chords written from it again each time; and a string that
+//! guitars, feet and bass all read.
+
+use crate::vau::eval::version_file;
+use crate::vau::music::What;
+use crate::vau::prims::{mode, tonic};
+use crate::vau::read::{Node, read};
+use crate::vau::tests::rewriting::{never_said, unheard};
+use crate::vau::tests::{Scene, scenes, shape};
+use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, styled};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The styles that write themselves.
+const WRITING: &[&str] = &["atmospheric"];
+const FORTY: std::ops::Range<u64> = 93_300..93_340;
+
+/// A song, and what is asked of it more than once.
+struct Asked<'a> {
+    p: &'a Piece,
+    page: Vec<Node>,
+    scenes: Vec<Scene>,
+    /// How much of a bar of four is kept.
+    keep: f64,
+}
+
+fn asked(p: &Piece) -> Asked<'_> {
+    let page = read("page", &p.page).unwrap();
+    let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
+    let meter = song.list().unwrap().iter();
+    let meter = meter.filter(|l| l.head() == Some("meter")).next_back();
+    let keep = meter.map_or(1.0, |m| match m.list().unwrap()[1].to_string().as_str() {
+        "1" => 1.0,
+        "3/4" | "0.75" => 0.75,
+        other => panic!("a metre of {other}"),
+    });
+    Asked {
+        p,
+        scenes: scenes(&p.page),
+        page,
+        keep,
+    }
+}
+
+impl Asked<'_> {
+    fn song(&self) -> &[Node] {
+        let song = self.page.iter().find(|t| t.head() == Some("song"));
+        song.unwrap().list().unwrap()
+    }
+
+    /// What a phrase is as the page has it, a name for another followed.
+    fn first(&self, name: &str) -> Option<Node> {
+        let is =
+            |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
+        let body = self.page.iter().find(is)?.list().unwrap()[2].clone();
+        match body.word() {
+            Some(other) => self.first(other),
+            None => Some(body),
+        }
+    }
+
+    /// What it has become by the bar `at`.
+    fn now(&self, name: &str, at: f64) -> Option<Node> {
+        let all = self.p.versions.iter();
+        let last = (all.filter(|v| v.phrase == name && v.from <= at + 1e-6)).next_back();
+        match last {
+            Some(v) => Some(read("v", &v.text).unwrap().remove(0)),
+            None => self.first(name),
+        }
+    }
+
+    fn end(&self, s: &Scene) -> f64 {
+        s.from + s.bars * self.keep
+    }
+
+    fn within(&self, from: f64, to: f64) -> impl Iterator<Item = &Beat> {
+        let beats = self.p.beats.iter();
+        beats.filter(move |b| from - 1e-6 <= b.at && b.at < to - 1e-6)
+    }
+
+    /// The pitch classes a tune goes through in this song's key, as often as
+    /// it moves: what is written where a short bar has no time is not there.
+    fn classes(&self, tune: &Node) -> Vec<Vec<i32>> {
+        let key = self.song().iter().find(|l| l.head() == Some("key"));
+        let key = key.unwrap().list().unwrap();
+        let mode = mode(key[2].word().unwrap()).unwrap();
+        let home = tonic(key[1].word().unwrap()).unwrap();
+        let steps: Vec<i32> = mode.steps().iter().map(|s| *s as i32).collect();
+        let bars = tune.list().unwrap().iter().skip(1);
+        bars.map(|bar| {
+            let mut at = 0.0;
+            let mut out = Vec::new();
+            for n in bar.list().unwrap().iter().skip(1) {
+                let (what, long) = match n.list() {
+                    Some([what, long, ..]) => (what, long.to_string()),
+                    _ => (n, "1".to_owned()),
+                };
+                if at < 4.0 * self.keep - 1e-6
+                    && let Ok(d) = what.to_string().parse::<i32>()
+                {
+                    out.push((home + steps[(d - 1).rem_euclid(steps.len() as i32) as usize]) % 12);
+                }
+                at += beats(&long);
+            }
+            out
+        })
+        .collect()
+    }
+}
+
+/// A length as it is spelt: `2`, `1.5` or `3/2`.
+fn beats(spelt: &str) -> f64 {
+    match spelt.split_once('/') {
+        Some((a, b)) => beats(a) / beats(b),
+        None => spelt.parse().unwrap(),
+    }
+}
+
+/// The first of each run of the same.
+fn moves(all: impl IntoIterator<Item = i32>) -> Vec<i32> {
+    let mut all: Vec<i32> = all.into_iter().collect();
+    all.dedup();
+    all
+}
+
+/// Whoever says the tune says it as it is written, in every bar: the bars
+/// asked, and those that were otherwise.
+fn sung(a: &Asked) -> (usize, Vec<String>) {
+    let (mut of, mut wrong) = (0, Vec::new());
+    for s in &a.scenes {
+        // (Who leaves is cut into steps, and struck again at each.)
+        if s.role == "close" {
+            continue;
+        }
+        for l in &s.lines {
+            let said = l.to_string();
+            let Some(who) = l.head() else { continue };
+            if !said.contains("(loop sung)") && !said.contains("(free theme)") {
+                continue;
+            }
+            for k in 0..s.bars as usize {
+                let (from, to) = (s.from + k as f64 * a.keep, s.from + (k + 1) as f64 * a.keep);
+                // (Told to be out, or to hold their breath: it breaks off.)
+                let last = k + 1 == s.bars as usize;
+                let hushed = |l: &Node| matches!(l.head(), Some("out" | "breath"));
+                if last && s.lines.iter().any(hushed) {
+                    continue;
+                }
+                let tune = a.classes(&a.now("theme", from).unwrap());
+                let written = moves(tune[k % tune.len()].iter().copied());
+                let heard =
+                    moves(a.within(from, to).filter(|b| b.who == who).filter_map(
+                        |b| match b.what {
+                            Sound::Note(p) => Some((p.round() as i32).rem_euclid(12)),
+                            _ => None,
+                        },
+                    ));
+                of += 1;
+                if heard != written {
+                    wrong.push(format!(
+                        "bar {}: {who} plays {heard:?} for {written:?}",
+                        from / a.keep + 1.0
+                    ));
+                }
+            }
+        }
+    }
+    (of, wrong)
+}
+
+/// What is wrong with a song that is to write itself, if anything is.
+fn not_itself(p: &Piece) -> Vec<String> {
+    let a = asked(p);
+    let mut wrong = Vec::new();
+    let mut say = |holds: bool, what: String| {
+        if !holds {
+            wrong.push(what);
+        }
+    };
+    say(!p.page.contains("other-"), "a way ready in advance".into());
+    let never = never_said(&a.page);
+    say(never.is_empty(), format!("never said: {never:?}"));
+    let (bars, off) = sung(&a);
+    say(bars >= 24, format!("{bars} bars of a tune"));
+    say(
+        off.is_empty(),
+        format!(
+            "{} of {bars} bars are not the page's: {:?}",
+            off.len(),
+            off.first()
+        ),
+    );
+    // It sets out from home, is in four other places at least, and is home
+    // again at the end: the tune, or the chords under it.
+    let place = |at: f64| {
+        let of = |name| a.now(name, at).unwrap().to_string();
+        (of("theme"), of("way"))
+    };
+    let end = p.score.chart.end.to_f64();
+    let all: BTreeSet<_> = (p.versions.iter().map(|v| place(v.from))).collect();
+    say(
+        all.len() >= 5,
+        format!("it is only ever in {} places", all.len()),
+    );
+    let home = a.first("motif").unwrap().to_string();
+    say(
+        place(0.0).0 == home,
+        "it does not set out from its tune".into(),
+    );
+    say(place(end).0 == home, "the tune never comes home".into());
+    // Nothing is rewritten to what it was, and all of it is heard.
+    let mut now: BTreeMap<&str, String> = BTreeMap::new();
+    for v in &p.versions {
+        let text = read("v", &v.text).unwrap()[0].to_string();
+        let was = (now.insert(&v.phrase, text.clone()))
+            .or_else(|| a.first(&v.phrase).map(|n| n.to_string()));
+        say(
+            was != Some(text),
+            format!("bar {}: {} changes nothing", v.from + 1.0, v.said),
+        );
+    }
+    let (edits, idle) = unheard(p);
+    say(edits >= 8, format!("{edits} edits"));
+    say(idle.is_empty(), format!("nobody hears {idle:?}"));
+    // The guitars at either hand and whoever sings strike where the first
+    // guitar does.
+    for s in a.scenes.iter().filter(|s| s.role == "full") {
+        let on = |who: &str| -> BTreeSet<i64> {
+            (a.within(s.from, a.end(s)).filter(|b| b.who == who))
+                .map(|b| ((b.at - s.from) * 16.0 + 0.3).floor() as i64)
+                .collect()
+        };
+        let first = on("guitars");
+        for who in ["wall", "mate", "bow"] {
+            let stray = on(who).difference(&first).count();
+            say(
+                stray == 0,
+                format!("bar {}: {who} strikes {stray} times alone", s.from + 1.0),
+            );
+        }
+    }
+    let bpm = p.score.chart.bpm.get();
+    let secs = |bars: f64| bars * 240.0 / bpm;
+    let long = secs(end);
+    say((90.0..=215.0).contains(&long), format!("{long:.0} s"));
+    let second = a.scenes.get(1).map_or(f64::MAX, |s| s.from);
+    let change = p.versions.first().map_or(f64::MAX, |v| v.from);
+    let early = secs(second.min(change));
+    say(early <= 25.0, format!("nothing happens for {early:.0} s"));
+    // No scene is another again, and whoever plays in the last four bars of
+    // one plays all of them.
+    let mut played = BTreeSet::new();
+    for s in &a.scenes {
+        let step = |b: f64| ((b - s.from) * 16.0 + 0.1).floor() as i64;
+        let mut all: Vec<String> = (a.within(s.from, a.end(s)))
+            .map(|b| format!("{} {} {:?}", step(b.at), b.who, b.what))
+            .collect();
+        all.sort();
+        say(
+            played.insert(all),
+            format!("bar {}: said again as it was", s.from + 1.0),
+        );
+        let mut there: BTreeMap<&str, BTreeSet<i64>> = BTreeMap::new();
+        for b in a.within(s.from, a.end(s)) {
+            let bar = ((b.at - s.from) / a.keep) as i64;
+            there.entry(&b.who).or_default().insert(bar);
+        }
+        for (who, bars) in there {
+            // (A chord is held for two bars or more.)
+            let last = bars.iter().next_back().copied().unwrap_or(0);
+            say(
+                last + 2 >= s.bars as i64 || (who == "held" && last + 8 >= s.bars as i64),
+                format!("bar {}: {who} stops after {last}", s.from + 1.0),
+            );
+        }
+    }
+    // It ends over its first chord.
+    let song = crate::vau::as_written("page", &p.page, books::shelf).unwrap();
+    let last = song.music.events.iter().rev().find_map(|e| match e.what {
+        What::Stands(c) => Some((c.root - song.key).rem_euclid(12)),
+        _ => None,
+    });
+    say(last == Some(0), format!("ends {last:?} over its key"));
+    // From its second minute most of what is played stands in what has been
+    // rewritten.
+    let news: BTreeSet<&str> = p.versions.iter().map(|v| v.phrase.as_str()).collect();
+    let (mut old, mut new) = (0, 0);
+    for e in song
+        .music
+        .events
+        .iter()
+        .filter(|e| secs(e.at.to_f64()) >= 60.0)
+    {
+        if matches!(e.what, What::Note { .. } | What::Hit { .. }) {
+            let by = (0..p.versions.len()).any(|k| *e.by.file == *version_file("page", k));
+            // (A tune written while it is played stands nowhere: it is told by
+            // the line it is in.)
+            match by || &*e.by.file != "page" {
+                true => new += 1,
+                false => old += 1,
+            }
+        }
+    }
+    let share = f64::from(new) / f64::from((old + new).max(1));
+    say(
+        share >= 0.5 && news.len() >= 5,
+        format!("{share:.2} of it from what {news:?} became"),
+    );
+    wrong
+}
+
+#[test]
+fn a_black_metal_song_writes_itself_and_comes_home() {
+    let mut wrong = Vec::new();
+    for style in WRITING {
+        let (mut forms, mut tunes, mut strings, mut ways) =
+            <[BTreeSet<String>; 4]>::default().into();
+        for n in FORTY {
+            let p = styled("black metal", style, n).unwrap_or_else(|e| panic!("{style} {e}"));
+            forms.insert(format!("{:?}", shape(&p.page)));
+            let a = asked(&p);
+            for (all, name) in [
+                (&mut tunes, "motif"),
+                (&mut strings, "wrist"),
+                (&mut ways, "way"),
+            ] {
+                all.extend(a.first(name).map(|n| n.to_string()));
+            }
+            let all = not_itself(&p).into_iter();
+            wrong.extend(all.map(|w| format!("{style} {n}: {w}")));
+        }
+        let said = format!(
+            "{style}: of 40, {} forms, {} tunes, {} strings, {} loops of chords",
+            forms.len(),
+            tunes.len(),
+            strings.len(),
+            ways.len()
+        );
+        println!("{said}");
+        if forms.len() < 36 || tunes.len() < 36 || strings.len() < 24 || ways.len() < 24 {
+            wrong.push(said);
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+}
+
+#[test]
+fn a_black_metal_song_that_does_not_is_caught() {
+    let page = page_as("black metal", WRITING[0], FORTY.start).unwrap();
+    let broken = |was: &str, is: &str, all: bool| {
+        let other = page.replacen(was, is, if all { usize::MAX } else { 1 });
+        assert_ne!(page, other, "no `{was}` to break");
+        not_itself(&piece_of("black metal", 0, other).unwrap())
+    };
+    for (was, is, all, said) in [
+        ("(back-to motif)", "(moved-by 1)", true, "never comes home"),
+        ("(free theme)", "theme", true, "not the page's"),
+        (
+            "(pulse wrist (free line))",
+            "(pulse \"--x-\" (free line))",
+            false,
+            "strikes",
+        ),
+        (
+            "(rewrite wrist quickened)",
+            "(rewrite wrist (then))",
+            false,
+            "changes nothing",
+        ),
+    ] {
+        let found = broken(was, is, all);
+        assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
+    }
+}

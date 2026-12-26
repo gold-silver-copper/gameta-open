@@ -14,6 +14,8 @@ use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
 
+mod black_metal;
+
 /// A genre: the book, its kinds, the phrase that is its tune, and the
 /// groups of a kind's words that are drawn together when they are shuffled.
 struct Genre {
@@ -29,8 +31,16 @@ const METAL_GROUPS: &[&[&str]] = &[
     &["a-meter"],
     &["a-key"],
     &["a-room"],
+    // (One that writes its songs itself has all of these in one.)
     &[
-        "themes", "a-band", "sections", "form", "walk", "kit", "plays",
+        "whole-song",
+        "themes",
+        "a-band",
+        "sections",
+        "form",
+        "walk",
+        "kit",
+        "plays",
     ],
 ];
 
@@ -149,16 +159,14 @@ fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
     let told = |f: crate::vau::read::Fault| format!("{number}: {f}");
     ev.learn(crate::vau::WORDS, &here).map_err(told)?;
     ev.text(g.book, &text, &here).map_err(told)?;
-    let call = read(g.book, "(write)").map_err(told)?;
+    let own = here.names.get("whole-song").is_some();
+    let call = if own { "(whole-song)" } else { "(write)" };
+    let call = read(g.book, call).map_err(told)?;
     match ev.eval(&call[0], &here).map_err(told)? {
         Value::Code(c) => {
-            let all = c
-                .list()
-                .unwrap_or_default()
-                .iter()
-                .skip(1)
-                .map(|n| books::hired(n, &[]));
-            Ok(page(&crate::vau::metre::fitted(all.collect())))
+            let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
+            let hired = all.iter().map(|n| books::hired(n, all));
+            Ok(page(&crate::vau::metre::fitted(hired.collect())))
         }
         other => Err(format!("{number}: wrote {}", other.kind())),
     }
@@ -472,11 +480,8 @@ fn singable(t: &[(Q, Q, f32)]) -> Result<(), String> {
 }
 
 fn song_sections(page: &str) -> Vec<Node> {
-    let trees = read("page", page).unwrap_or_default();
-    (trees.iter())
-        .filter(|t| t.head() == Some("song"))
-        .flat_map(|t| t.list().unwrap_or_default().to_vec())
-        .filter(|t| t.head() == Some("section"))
+    (super::scenes(page).into_iter())
+        .map(|s| s.written)
         .collect()
 }
 
