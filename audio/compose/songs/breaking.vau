@@ -33,7 +33,9 @@
 ; ---- Which bar, and which stroke of it ----
 ; A stroke is always missed where there are most (of two bars as full, the
 ; later), so that one rule, gone by again and again, is somewhere else each
-; time, and the first bar is the last to go. No bar is left with nothing.
+; time, and the first bar is the last to go. No bar is left with nothing, and
+; the stroke a riff begins with is never missed: a scene lands on it. Where
+; there is no more to miss, what is left comes later.
 (op fullest (m k best most) here
   (if (< (count m) k) best
     (fullest-on m k best most (strokes-from (nth m k) 1))))
@@ -42,7 +44,11 @@
 (op out-of-fullest (n m how) here
   (if (< n 1) m (out-of-fullest (- n 1) (one-out-of m (fullest m 1 1 0) how) how)))
 (op one-out-of (m i how) here
-  (item-by-item (vau (b k all) there (if (= k i) (stroke-gone b (how b)) b)) m))
+  (item-by-item (vau (b k all) there (if (= k i) (one-less b k (how b)) b)) m))
+(op one-less (b k i) here
+  (if (< (strokes-from b 1) 2)
+    (if (= k 1) b (or-as-it-was (whole-bar '(bar (hole 3) ,@b)) b))
+    (stroke-gone b (if (* (= k 1) (= i 1)) (last-stroke b (count b)) i))))
 ; Other edits say which: 1 is every bar, 2 the second and the fourth, 4 the
 ; last.
 (op bars-of (nth-bars m how) here

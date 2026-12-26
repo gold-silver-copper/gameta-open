@@ -65,6 +65,12 @@ fn a_riven_song_breaks_one_riff_and_ends_with_it() {
         }
         let strokes = |riff: &[(Vec<_>, i64)]| riff.iter().map(|b| b.0.len()).sum::<usize>();
         let (whole, last) = became.split_last().unwrap();
+        // (Whatever it is told, it is another riff for it.)
+        let mut was = &first;
+        for (k, riff) in became.iter().enumerate() {
+            assert_ne!(riff, was, "{n}: rewritten {k} and still the same");
+            was = riff;
+        }
         // (Never mended on the way, and at the end less than half is left.)
         let counts: Vec<usize> = last.iter().map(|r| strokes(r)).collect();
         assert!(counts.windows(2).all(|w| w[1] <= w[0]), "{n}: {counts:?}");
