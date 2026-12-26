@@ -92,6 +92,17 @@
 (op screwed (m) here
   (let m (source m here))
   '(stretch 2 (seq ,@(each k (/ (count m) 2) (nth m k)))))
+; ---- Darker ----
+; Its bright notes gone: what stood over the fifth is as far under it.
+(op darkened (m) here
+  (let m (source m here))
+  (if (tuneful m)
+    (item-by-item (vau (n k all) there
+      (if (note-stays n) n (if (< 5 (eval (called n) here)) '(,(- 10 (eval (called n) here)) ,@n) n))) m)
+    (item-by-item (vau (b k all) there (darkened (source b here))) m)))
+; All of it a semitone down, the key with it: a tune, or the chords.
+(op fallen ('m) here (eval m (under here (key (- (the key here) 1)))))
+(op sunken (m) here '(fallen ,(source m here)))
 ; Every second bar says the one before it again.
 (op insisted (m) here
   (let m (source m here))
