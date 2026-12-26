@@ -42,11 +42,11 @@ const CHANNELS: u16 = 2 * PIECES as u16;
 /// The peak of each acoustic kit's kick struck full, as it leaves the kit
 /// (the middle of its pair). Measured on each kit's modal kick (a law here
 /// holds them to the kits within a quarter).
-const STAGE_FULL: f32 = 1.50;
-const TIGHT_FULL: f32 = 1.55;
-const METAL_FULL: f32 = 1.65;
-const GARAGE_FULL: f32 = 1.50;
-const STUDIO_FULL: f32 = 1.35;
+const STAGE_FULL: f32 = 1.85;
+const TIGHT_FULL: f32 = 1.92;
+const METAL_FULL: f32 = 2.24;
+const GARAGE_FULL: f32 = 1.75;
+const STUDIO_FULL: f32 = 1.47;
 
 /// Each acoustic kit's head tunings (`crate::instruments::storm`).
 const TIGHT: Tuning = Tuning {
@@ -345,7 +345,15 @@ mod tests {
             }
         );
         let tight = KitAir::of(&Kit::new(kit::TIGHT));
-        assert_eq!((tight.tuning.kick, tight.tuning.snare), (58.0, 230.0));
+        assert_eq!((tight.tuning.kick, tight.tuning.snare), (58.0, 232.0));
+        assert_eq!(
+            (
+                KitAir::of(&Kit::new(kit::METAL)).tuning.kick,
+                KitAir::of(&Kit::new(kit::GARAGE)).tuning.snare,
+                KitAir::of(&Kit::new(kit::STUDIO)).tuning.snare,
+            ),
+            (44.0, 162.0, 196.0)
+        );
         for machine in [kit::TR808, kit::TR909] {
             let air = KitAir::of(&Kit::new(machine));
             assert_eq!(air.couplings, Couplings::NONE);

@@ -615,14 +615,15 @@ const QUEUE: usize = 32;
 /// CrocellKit (CC BY 4.0) with 60-120 Hz chest modes alongside the 48 Hz sub.
 const STAGE_KICK: DrumTone = DrumTone {
     hz: 48.0,
-    ring: 0.52,
-    damp: 1.1,
-    dull: 0.95,
-    drop: 0.65,
+    ring: 0.42,
+    damp: 0.85,
+    dull: 0.60,
+    drop: 0.72,
     drop_time: 0.007,
-    stick: 0.55,
-    beater: 0.35,
-    press: 0.6,
+    contact: 0.0014,
+    stick: 0.60,
+    beater: 0.40,
+    press: 0.45,
     ..DrumTone::KICK
 };
 
@@ -630,15 +631,15 @@ const STAGE_KICK: DrumTone = DrumTone {
 const TIGHT_KICK: DrumTone = DrumTone {
     hz: 58.0,
     ring: 0.28,
-    damp: 1.1,
-    dull: 0.90,
-    drop: 0.78,
+    damp: 0.95,
+    dull: 0.58,
+    drop: 0.82,
     drop_time: 0.006,
-    contact: 0.0011,
-    stick: 0.65,
+    contact: 0.0010,
+    stick: 0.70,
     knock: 4200.0,
     beater: 0.55,
-    press: 0.7,
+    press: 0.65,
     ..DrumTone::KICK
 };
 
@@ -647,15 +648,15 @@ const TIGHT_KICK: DrumTone = DrumTone {
 const METAL_KICK: DrumTone = DrumTone {
     hz: 44.0,
     ring: 0.24,
-    damp: 1.5,
-    dull: 0.80,
-    drop: 0.95,
+    damp: 1.15,
+    dull: 0.50,
+    drop: 0.98,
     drop_time: 0.005,
-    contact: 0.0009,
-    stick: 0.85,
+    contact: 0.0008,
+    stick: 0.90,
     knock: 4600.0,
-    beater: 0.75,
-    press: 1.1,
+    beater: 0.78,
+    press: 1.0,
     ..DrumTone::KICK
 };
 
@@ -663,31 +664,31 @@ const METAL_KICK: DrumTone = DrumTone {
 /// calibrated against ShittyKit (CC BY 4.0).
 const GARAGE_KICK: DrumTone = DrumTone {
     hz: 53.0,
-    ring: 0.95,
-    damp: 0.65,
-    dull: 1.10,
-    drop: 0.45,
-    drop_time: 0.010,
-    contact: 0.0024,
-    stick: 0.35,
+    ring: 0.68,
+    damp: 0.55,
+    dull: 0.72,
+    drop: 0.50,
+    drop_time: 0.009,
+    contact: 0.0018,
+    stick: 0.42,
     knock: 2200.0,
-    beater: 0.18,
-    press: 0.9,
+    beater: 0.26,
+    press: 0.55,
     ..DrumTone::KICK
 };
 
 /// Studio kit (20" warm felt jazz-funk kick: round chest, controlled ring).
 const STUDIO_KICK: DrumTone = DrumTone {
     hz: 52.0,
-    ring: 0.48,
-    damp: 0.95,
-    dull: 1.15,
-    drop: 0.40,
+    ring: 0.46,
+    damp: 0.80,
+    dull: 0.75,
+    drop: 0.45,
     drop_time: 0.008,
-    contact: 0.0022,
-    stick: 0.30,
+    contact: 0.0017,
+    stick: 0.38,
     knock: 2600.0,
-    beater: 0.20,
+    beater: 0.28,
     press: 0.35,
     ..DrumTone::KICK
 };
@@ -705,7 +706,7 @@ const STORM_SNARE: DrumTone = DrumTone {
     knock: 2500.0,
     wires: 0.48,
     rattle: 0.25,
-    press: 2.0,
+    press: 1.45,
     ..DrumTone::SNARE
 };
 
@@ -909,7 +910,7 @@ const METAL_CYMBALS: [MetalTone; 4] = [
     },
     MetalTone {
         low: 390.0,
-        shimmer: 3400.0,
+        shimmer: 2950.0,
         wash: 0.66,
         clang: 0.06,
         trash: 0.36,
@@ -917,8 +918,8 @@ const METAL_CYMBALS: [MetalTone; 4] = [
         bloom: 0.032,
         ring: 2.6,
         sizzle: 0.0,
-        body: 1.20,
-        body_ring: 0.70,
+        body: 1.45,
+        body_ring: 0.72,
     },
     MetalTone {
         low: 290.0,
@@ -964,7 +965,7 @@ const GARAGE_CYMBALS: [MetalTone; 4] = [
     },
     MetalTone {
         low: 330.0,
-        shimmer: 2400.0,
+        shimmer: 2100.0,
         wash: 0.72,
         clang: 0.12,
         trash: 0.48,
@@ -972,8 +973,8 @@ const GARAGE_CYMBALS: [MetalTone; 4] = [
         bloom: 0.065,
         ring: 4.0,
         sizzle: 0.0,
-        body: 1.85,
-        body_ring: 1.10,
+        body: 2.10,
+        body_ring: 1.15,
     },
     MetalTone {
         low: 310.0,

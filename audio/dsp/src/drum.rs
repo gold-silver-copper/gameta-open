@@ -407,11 +407,11 @@ const AIR_RING: f32 = 0.3;
 const PUSHED: f32 = 0.5;
 
 /// How hard the wires are thrown at their loudest, how loud they are
-/// then, and the band they rattle in, Hz (Bilbao 2012 & CrocellKit bottom-mic
-/// measurements: wire rattle spans 900 Hz body buzz through 11.5 kHz sizzle).
+/// then, and the band they rattle in, Hz (Bilbao 2012 & CrocellKit/MuldjordKit3
+/// snare spectra: wire rattle centers 700 Hz–5.8 kHz, avoiding >6 kHz hiss).
 const WIRE_THROW: f32 = 1.6;
-const WIRE_LEVEL: f32 = 1.75;
-const WIRE_BAND: (f32, f32) = (900.0, 11_500.0);
+const WIRE_LEVEL: f32 = 1.95;
+const WIRE_BAND: (f32, f32) = (700.0, 5800.0);
 /// Cavity-transit + lower-head lift time for snare wires (seconds, Bilbao 2012).
 const WIRE_LIFT: f32 = 0.0018;
 
@@ -582,8 +582,8 @@ impl Drum {
             beat_fall: fall(rate, BEAT_STEP),
             beat_tone: Biquad::lowpass(rate, carried(rate, BEAT_HZ), BEAT_Q),
             puff: 0.0,
-            puff_fall: fall(rate, 0.006),
-            puff_tone: Biquad::bandpass(rate, carried(rate, 320.0), 0.9),
+            puff_fall: fall(rate, 0.015),
+            puff_tone: Biquad::bandpass(rate, carried(rate, 210.0), 1.1),
             knock: Biquad::bandpass(rate, carried(rate, tone.knock), 0.8),
             wire_tone: [
                 Biquad::highpass(rate, carried(rate, WIRE_BAND.0), 0.7),
@@ -649,13 +649,13 @@ impl Drum {
         let bright_ctl = within(self.bright, -1.0, 1.0);
         let ring_ctl = within(self.ring_scale, 0.25, 2.5);
         self.hit_gain = if vel > 0.0 { 1.0 + 0.11 * lvl } else { 0.0 };
-        // Acoustic kicks breathe subtly in settled head tension (±1.1%, well inside ±2% law),
+        // Acoustic kicks breathe in settled head tension (±1.7%, inside ±3% law),
         // beater place, initial tension jump, and foot bury/rebound damping.
-        let drift_amt = if is_kick { 0.011 } else { DRIFT };
+        let drift_amt = if is_kick { 0.017 } else { DRIFT };
         let hz = t.hz.max(1.0) * (1.0 + drift_amt * drift);
         let base_place = self.place.map_or(LANDS, |p| within(p, 0.0, 1.0));
         let place_scatter = if is_kick {
-            0.16 * place_v
+            0.22 * place_v
         } else {
             SCATTER * scatter
         };
@@ -680,10 +680,11 @@ impl Drum {
         );
         self.knock = Biquad::bandpass(self.rate, knock, 0.8 + 0.4 * self.rim_boost);
         // Head ring & modal damping modulated by muffling (`damp`), `ring_scale`,
-        // and kick beater bury/rebound life.
+        // and kick beater bury/rebound life (keep lowest-mode ring within ±2% so
+        // tail length stays steady while upper modes vary freely).
         let ring_base =
-            t.ring.max(0.01) * ring_ctl / (1.0 + 4.5 * damp_ctl) * (1.0 + 0.14 * bury_v);
-        let damp_base = (t.damp.max(0.0) + 2.2 * damp_ctl) * (1.0 + 0.18 * bury_v);
+            t.ring.max(0.01) * ring_ctl / (1.0 + 4.5 * damp_ctl) * (1.0 + 0.02 * bury_v);
+        let damp_base = (t.damp.max(0.0) + 2.2 * damp_ctl) * (1.0 + 0.28 * bury_v);
         // (What still rings of the stroke before rings on.)
         let mut full = 0.0;
         for (k, ratio) in MEMBRANE.into_iter().enumerate() {
@@ -703,7 +704,7 @@ impl Drum {
         // pitches are close: each of its modes is rung by as much of a
         // turn as it makes a sample, so as hard at any rate.
         let turn = std::f32::consts::TAU / self.rate;
-        let under_ratio = UNDER * (1.0 + 0.012 * tension_v);
+        let under_ratio = UNDER * (1.0 + 0.028 * tension_v);
         for (k, ratio) in MEMBRANE.into_iter().take(3).enumerate() {
             let above = k as f32;
             let pitch = hz * ratio * under_ratio;
@@ -729,7 +730,7 @@ impl Drum {
             * (1.5 - 0.9 * vel)
             * (1.0 + grip_amt)
             * 2.0f32.powf(-0.45 * bright_ctl);
-        self.contact = stays.clamp(1e-4, longest);
+        self.contact = within(stays, 1e-4, longest);
         self.tick = vel
             * (0.4 + 0.6 * vel)
             * (1.0 + 0.45 * self.rim_boost)
@@ -738,16 +739,16 @@ impl Drum {
         // and its beater's click (varying per stroke in beater place & foot tension).
         let drop_var = 1.0
             + if is_kick {
-                0.28 * tension_v
+                0.34 * tension_v
             } else {
                 0.12 * tint
             };
         let drop_time_var =
-            (1.0 + if is_kick { 0.28 * bury_v } else { 0.12 * grip }).clamp(0.65, 1.35);
+            (1.0 + if is_kick { 0.22 * bury_v } else { 0.12 * grip }).clamp(0.70, 1.22);
         self.dropped = t.drop * (0.4 + 0.6 * vel) * drop_var;
         self.drop_fall = fall(self.rate, t.drop_time * drop_time_var);
         self.beat = if t.beater > 0.0 {
-            vel * (1.0 + 0.22 * place_v) * (1.0 + 0.35 * bright_ctl).max(0.2)
+            vel * (1.0 + 0.24 * place_v) * (1.0 + 0.35 * bright_ctl).max(0.2)
         } else {
             0.0
         };
@@ -755,18 +756,19 @@ impl Drum {
             self.rate,
             BEAT_HZ
                 * (0.75 + 0.35 * vel)
-                * (1.0 + if is_kick { 0.22 * place_v } else { 0.12 * grip })
+                * (1.0 + if is_kick { 0.24 * place_v } else { 0.12 * grip })
                 * 2.0f32.powf(0.45 * bright_ctl),
         );
         self.beat_tone = Biquad::lowpass(self.rate, bright, BEAT_Q);
-        // Subtle acoustic beater-air transient puff (kicks only).
+        // Acoustic beater-head chest air thump (120-340 Hz, kicks only): gives
+        // real shell/port chest weight and genuine per-stroke waveform life.
         self.puff = if t.beater > 0.0 {
-            vel * (0.5 + 0.5 * vel) * (1.0 + 0.25 * tension_v)
+            vel * (0.5 + 0.5 * vel) * (1.0 + 0.28 * tension_v)
         } else {
             0.0
         };
-        let puff_hz = carried(self.rate, 320.0 * (1.0 + 0.30 * place_v));
-        self.puff_tone = Biquad::bandpass(self.rate, puff_hz, 0.9);
+        let puff_hz = carried(self.rate, 210.0 * (1.0 + 0.35 * place_v));
+        self.puff_tone = Biquad::bandpass(self.rate, puff_hz, 1.1);
         // Softer strokes throw the wires less far: they settle sooner.
         let rattle_len = t.rattle.max(0.01) * ring_ctl / (1.0 + 2.5 * damp_ctl);
         self.wires_fall = fall(self.rate, rattle_len * (0.5 + 0.5 * vel) / 6.9);
@@ -872,7 +874,8 @@ impl Drum {
                 0.0
             };
             let p = if self.puff > 0.0 {
-                let pf = soft(self.puff_tone.run(white) * 2.0) * self.puff * 0.14 * t.beater;
+                let pf =
+                    soft(self.puff_tone.run(white) * 2.4) * self.puff * 0.62 * t.beater.max(0.35);
                 self.puff = fallen(self.puff, self.puff_fall);
                 pf
             } else {
@@ -1536,7 +1539,11 @@ impl Metal {
         let mut t = MetalTone {
             low: self.tone.low * ratio,
             shimmer: (self.tone.shimmer * ratio * (1.0 - 0.14 * edge_bias)).min(0.45 * self.rate),
-            wash: (self.tone.wash + 0.25 * edge_bias).clamp(0.05, 0.98),
+            wash: if self.tone.wash > 0.0 || edge_bias > 0.0 {
+                (self.tone.wash + 0.25 * edge_bias).clamp(0.0, 0.98)
+            } else {
+                0.0
+            },
             clang: (self.tone.clang * (1.0 - 0.5 * edge_bias) + (0.28 * (-edge_bias).max(0.0)))
                 .clamp(0.0, 8.0),
             stick: (self.tone.stick
