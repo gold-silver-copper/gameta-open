@@ -124,22 +124,26 @@
 ; there is room for. A bar of it, or more, is written two beats before that blow;
 ; a shorter note where the blow is.
 (op on-time (notes slowed seconds scale-of there) here
+  (let slides-in (item-by-item (vau (n k all) here
+      (if (note-slid n) (slide-into n (nth notes (- k 1)) slowed seconds scale-of there) 0)) notes))
   (item-by-item (vau (n k all) here
-      (let next (if (< k all) (nth notes (+ k 1)) n))
-      (let more (if (if (< k all) (note-slid next) 0) (waiting n next slowed seconds scale-of there) 0))
-      (if (note-slid n) (slid-note n more (setting-out (nth notes (- k 1)) n slowed seconds scale-of there) (half-steps-off (nth notes (- k 1)) n scale-of) slowed there)
+      (let next (if (< k all) (nth slides-in (+ k 1)) 0))
+      (let more (if (is next 0) 0 (- (eval (nth next 1) here) (eval (nth next 2) here))))
+      (if (note-slid n) (slid-note n more (nth slides-in k) slowed there)
         (if (is more 0) n '(,(called n) ,(+ (note-beats n) more) ,@(if (< 1 (count n)) (tail n) '(m)))))) notes))
 (op note-slid (n) here (is (nth n 2) 'joined))
-(op written-before (n) here (if (< (note-beats n) 4) 0 2))
-(op waiting (from to slowed seconds scale-of there) here
-  (- (written-before to) (setting-out from to slowed seconds scale-of there)))
-(op setting-out (from to slowed seconds scale-of there) here
-  (let wished (/ (* seconds (half-steps-off from to scale-of) (the bpm there)) (* 5400 slowed)))
-  (let room-for (- (+ (written-before to) (note-beats from)) 1/4))
-  (/ (floor (* 16 (if (< wished room-for) wished room-for))) 16))
-(op slid-note (n more lead distance slowed there) here
-  '(,(called n) ,(+ (- (note-beats n) (written-before n)) lead more) joined
-     (slide ,(/ (floor (+ 1/2 (/ (* 540000 lead slowed) (* distance (the bpm there))))) 100))))
+; Once for each, since the note before it asks too: the beats it is written
+; before its blow, the beats it sets out before it, and how far off it is.
+(op slide-into (to from slowed seconds scale-of there) here
+  (let written (if (< (note-beats to) 4) 0 2))
+  (let distance (half-steps-off from to scale-of))
+  (let wished (/ (* seconds distance (the bpm there)) (* 5400 slowed)))
+  (let room-for (- (+ written (note-beats from)) 1/4))
+  '(way ,written ,(/ (floor (* 16 (if (< wished room-for) wished room-for))) 16) ,distance))
+(op slid-note (n more way slowed there) here
+  (let lead (eval (nth way 2) here))
+  '(,(called n) ,(+ (- (note-beats n) (eval (nth way 1) here)) lead more) joined
+     (slide ,(/ (floor (+ 1/2 (/ (* 540000 lead slowed) (* (eval (nth way 3) here) (the bpm there))))) 100))))
 ; A hundred times the seconds until it is there, if it slides in nine tenths.
 (op half-steps-off (from to scale-of) here
   (let far-off (- (steps-up-to scale-of (eval (called to) here)) (steps-up-to scale-of (eval (called from) here))))
