@@ -11,7 +11,6 @@
 use super::{Band, KitPlayer, ListedPlayer, Plan, Player, Reason, Report, Seating, plain_desk};
 use crate::pattern::form::Placed;
 use crate::pattern::line::{Line, Note};
-use crate::pattern::lower::beat;
 use crate::pattern::score::{Out, Part, Strip, Turned, Voice};
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::cello::Ask;
@@ -19,7 +18,7 @@ use std::any::Any;
 use synth::fx::desk::Track;
 use synth::instruments::Kind as Role;
 use synth::instruments::node::{self, CellistPart, CelloPreset, cello, kit, struck};
-use synth::song::{Beat, NodeRef, Note as SongNote, Pair, SongBuilder};
+use synth::song::{Pair, SongBuilder};
 
 /// Whole-part coupled bowed-string player for any of the four sizes
 /// (`violin`, `viola`, `cello`, `bass`).
@@ -97,29 +96,10 @@ impl PerformedCello {
     }
 }
 
-impl PerformedCello {
-    /// `part` in the song, and the one note over all of it that tells its
-    /// player where the song is (a seek lands within it).
-    fn seated(
-        &self,
-        s: &mut SongBuilder,
-        part: CellistPart,
-    ) -> Result<NodeRef<CellistPart>, Refused> {
-        let node = s.add(part);
-        let mut end = Q::ZERO;
-        for n in &self.notes {
-            end = end.max(n.at.plus(n.len)?);
-        }
-        if end > Q::ZERO {
-            s.note(node, SongNote::new(Beat::ZERO, beat(end)?, ()));
-        }
-        Ok(node)
-    }
-}
-
 impl Voice for PerformedCello {
     fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
-        Ok(self.seated(s, self.part.clone())?.pair())
+        let node = s.add(self.part.clone());
+        Ok(node.pair())
     }
 
     /// The player reads what is to be turned before anything is planned.
@@ -138,16 +118,6 @@ impl Voice for PerformedCello {
                 "bow-force" => part.turns.force = line,
                 "bow-place" => part.turns.place = line,
                 "vibrato" => part.turns.vibrato = line,
-                "mute" => part.turns.mute = line,
-                "slide" => {
-                    let mut asks = part.asks.to_vec();
-                    for (a, n) in asks.iter_mut().zip(&self.notes) {
-                        let into =
-                            n.at.plus(n.len.over(Q::bars(2))?.min(Q::ratio::<1, 48>()))?;
-                        a.slide = t.at(into).unwrap_or(0.0);
-                    }
-                    part.asks = asks.into();
-                }
                 "string" => {
                     let mut asks = part.asks.to_vec();
                     for (a, n) in asks.iter_mut().zip(&self.notes) {
@@ -161,7 +131,7 @@ impl Voice for PerformedCello {
                 _ => live.push(t.clone()),
             }
         }
-        let node = self.seated(s, part)?;
+        let node = s.add(part);
         crate::pattern::lower::turn(s, node, &live)?;
         Ok(node.pair())
     }
@@ -217,7 +187,7 @@ impl Player for CelloPlayer {
             }
         };
 
-        let (lo, hi) = self.preset.sings();
+        let (lo, hi) = self.preset.range();
         let fits = |pitch: f32| pitch.is_finite() && (lo..=hi).contains(&pitch);
         let sec_per_bar = 240.0 / plan.bpm.get().max(1.0);
 
@@ -286,7 +256,6 @@ impl Player for CelloPlayer {
                     len,
                     pitch,
                     slur,
-                    slide: 0.0,
                     loud,
                     tone,
                     accent,
@@ -617,36 +586,5 @@ mod tests {
         let audio = render(&score, 0.0).unwrap();
         assert!(audio.iter().all(|v| v.is_finite()));
         assert!(audio.iter().any(|v| v.abs() > 1e-3));
-    }
-
-    /// A tune over where a viola sings is played an octave lower, all of it;
-    /// one that goes just up to there is played where it is written.
-    #[test]
-    fn a_tune_too_high_to_sing_is_played_an_octave_lower() {
-        for (top, octaves) in [(86.0, 0), (87.0, -1), (91.0, -1)] {
-            let notes = [79.0, 82.0, top]
-                .into_iter()
-                .enumerate()
-                .map(|(k, pitch)| Placed {
-                    at: Q::sixteenths(4 * k as i64),
-                    len: Q::sixteenths(4),
-                    v: Note {
-                        pitch,
-                        vel: Vel::pct::<80>(),
-                        intent: Intent::default(),
-                    },
-                });
-            let music = Line::pitched(Role::Lead, notes.collect()).unwrap();
-            let player = CelloPlayer::viola(Role::Lead, "viola");
-            let (_, report) = player
-                .perform(&music, &two_bars(), Out::Strip(strip(0.0, None)))
-                .unwrap();
-            assert_eq!(
-                report.voices[0].as_ref().map(|s| s.octaves),
-                Some(octaves),
-                "up to {top}"
-            );
-            assert!(report.missed.is_empty(), "up to {top}: {:?}", report.missed);
-        }
     }
 }

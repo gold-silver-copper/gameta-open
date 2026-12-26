@@ -106,7 +106,7 @@ fn spanned<K: Kind<Hit: Copy> + Clone>(row: &K, hit: K::Hit, span: u64, off: u64
 /// The written span shapes the gesture: the same note let go at the same
 /// frame, written one second or ten seconds long, is not the same.
 fn d2_a_written_span_shapes_its_gesture() {
-    use crate::instruments::node::{Cello, Choirs, Drawn, Key, Pipes, Sung, sung};
+    use crate::instruments::node::{Bow, Choirs, Key, Pipes, Strings, Sung, bowed, sung};
     let off = SECOND as u64;
     let (short, long) = (SECOND as u64, 10 * SECOND as u64);
     let turn = Sung {
@@ -119,8 +119,8 @@ fn d2_a_written_span_shapes_its_gesture() {
         &spanned(&choir, turn, long, off),
         "a turn",
     );
-    let slide = Drawn::at(67.0).bowing(dsp::Bowing::Slide(2));
-    let violin = Cello::violin();
+    let slide = Bow::at(67.0).bowing(dsp::Bowing::Slide(2));
+    let violin = Strings::new(bowed::VIOLIN);
     assert_differ(
         &spanned(&violin, slide, short, off),
         &spanned(&violin, slide, long, off),
@@ -174,10 +174,10 @@ fn rises_fresh<F: Listed>(row: F, what: &str) -> Option<String> {
 /// D2, K1, K3: a sustained note entered late (a seek) sounds as held, on
 /// every shape (the parts shape's held models too); struck afresh it rises.
 fn d2_a_late_sustained_note_enters_at_its_age() {
-    use crate::instruments::node::{Brass, Cello, Choirs, Modelled, Pipes, WaveSynth, blown, sung};
+    use crate::instruments::node::{Brass, Choirs, Modelled, Pipes, Strings, WaveSynth, blown, bowed, sung};
     let band = |name: &str| crate::instruments::node::Band::named(name).unwrap_or_else(|| panic!("{name}"));
     let failed: Vec<String> = [
-        enters_held(Cello::violin(), "violin"),
+        enters_held(Strings::new(bowed::VIOLIN), "violin"),
         enters_held(Pipes::new(), "organ"),
         enters_held(Choirs::new(sung::CHOIR), "choir"),
         enters_held(WaveSynth::new(crate::instruments::rack::patch::STRINGS), "synth strings"),

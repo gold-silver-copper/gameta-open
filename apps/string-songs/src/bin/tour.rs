@@ -24,8 +24,8 @@ use dsp::{Bowing, Keystroke, MasterSettings, Pluck};
 use ::synth::fx::desk::{Desk, Track};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::{
-    Band, Cello, Drawn, Fingered, FmSynth, Grand, Guitar, Hands, Keyed, Lutes, Nylon, Pick,
-    Plucked, Tone, band, cello, guitar, levels, struck, synth,
+    Band, Bow, Fingered, FmSynth, Grand, Guitar, Hands, Keyed, Lutes, Nylon, Pick, Plucked,
+    Strings, Tone, band, bowed, guitar, levels, struck, synth,
 };
 use ::synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
 use string_songs::{
@@ -74,7 +74,7 @@ const TOGETHER: f32 = 0.5;
 /// An instrument in the song, by the kind of node it is.
 #[derive(Clone, Copy)]
 enum Voice {
-    Bow(NodeRef<Cello>),
+    Bow(NodeRef<Strings>),
     Hand(NodeRef<Hands>),
     Lute(NodeRef<Lutes>),
     Nylon(NodeRef<Nylon>),
@@ -122,7 +122,7 @@ impl Voice {
                     Touch::Pizzicato => Bowing::Pizzicato,
                     Touch::Plain | Touch::Slurred => Bowing::Long,
                 };
-                let hit = Drawn::at(pitch).bowing(bowing);
+                let hit = Bow::at(pitch).bowing(bowing);
                 s.note(n, Note::new(at, len, hit).velocity(loud));
             }
             Voice::Hand(n) => {
@@ -248,14 +248,14 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         }
     };
     for (preset, shift) in [
-        (cello::VIOLIN, 0.0),
-        (cello::VIOLA, -12.0),
-        (cello::CELLO, -24.0),
-        (cello::BASS, -24.0),
-        (cello::FIDDLE, 0.0),
+        (bowed::VIOLIN, 0.0),
+        (bowed::VIOLA, -12.0),
+        (bowed::CELLO, -24.0),
+        (bowed::DOUBLE_BASS, -24.0),
+        (bowed::FIDDLE, 0.0),
     ] {
         let at = (0.0, pan(shift < -12.0 && preset.name != "cello"));
-        let node = seat(s, desk, Cello::new(preset), preset.name, at);
+        let node = seat(s, desk, Strings::new(preset), preset.name, at);
         add("bowed", preset.name, Voice::Bow(node), shift, Solo::Tune);
     }
     let erhu = seat(s, desk, Hands::new(Played::Erhu), "erhu", (0.0, pan(false)));
@@ -304,14 +304,14 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         add("electric", name, Voice::Guitar(node), shift, Solo::Tune);
     }
     // The backing is its own three players, quieter and further back.
-    let back = |s: &mut SongBuilder, preset: cello::CelloPreset, seed, pan| {
-        let recipe = Cello::new(preset).seed(seed);
+    let back = |s: &mut SongBuilder, preset: bowed::BowedPreset, seed, pan| {
+        let recipe = Strings::new(preset).seed(seed);
         Voice::Bow(seat(s, desk, recipe, preset.name, (-5.0, pan)))
     };
     let under = [
-        back(s, cello::BASS, 7, 0.0),
-        back(s, cello::VIOLIN, 13, -0.3),
-        back(s, cello::VIOLA, 17, 0.3),
+        back(s, bowed::DOUBLE_BASS, 7, 0.0),
+        back(s, bowed::VIOLIN, 13, -0.3),
+        back(s, bowed::VIOLA, 17, 0.3),
     ];
     Players { all, under }
 }

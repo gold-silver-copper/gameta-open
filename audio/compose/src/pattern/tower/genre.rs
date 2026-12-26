@@ -514,6 +514,7 @@ pub enum Sound {
     Bars(&'static node::StruckPreset),
     /// An electric piano.
     Tines(&'static node::TinesPreset),
+    Bowed(&'static node::BowedPreset),
     Choir(&'static node::ChoirPreset),
     Grand,
     Pipes,
@@ -535,8 +536,6 @@ pub enum Sound {
     Viola,
     Cello,
     Upright,
-    /// Low strings bowed together: a player a line.
-    BowedLow,
 }
 
 #[derive(Clone, Copy, Debug)]

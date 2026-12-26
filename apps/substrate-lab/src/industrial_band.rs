@@ -14,7 +14,7 @@ use dsp::MasterSettings;
 use synth::fx::desk::{Desk, Space, Track};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::{
-    Bars, Cello, Drawn, Pad, Riser, Struck, Sweep, Swell, Way, Wobble, Wub, cello, pad, riser,
+    Bars, Bow, Pad, Riser, Strings, Struck, Sweep, Swell, Way, Wobble, Wub, bowed, pad, riser,
     struck, wobble,
 };
 use synth::instruments::storm::Group;
@@ -50,7 +50,7 @@ fn song() -> Result<Song, Refused> {
     let k = s.add(Kit::new(kit::TR909));
     let bass = s.add(Wobble::new(wobble::GROWL));
     let (pads, cloud) = pad::ensembled(&mut s, Pad::of(pad::DARK_PADS));
-    let lead = s.add(Cello::new(cello::VIOLIN));
+    let lead = s.add(Strings::new(bowed::VIOLIN));
     let tam = s.add(Bars::new(struck::TAM_TAM));
     let siren = s.add(Riser::new(riser::RAVE));
     let bed = s.add(Riser::new(riser::NOISE));
@@ -133,7 +133,7 @@ fn song() -> Result<Song, Refused> {
             }
         }
         {
-            let tremolo = Drawn::at(high).bowing(dsp::Bowing::Tremolo);
+            let tremolo = Bow::at(high).bowing(dsp::Bowing::Tremolo);
             s.note(lead, Note::new(pos(b, 0), bar, tremolo).velocity(0.8));
         }
     }

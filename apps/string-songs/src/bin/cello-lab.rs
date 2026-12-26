@@ -6,14 +6,6 @@
 //! cello-lab [OUT.wav] [--size violin,viola,cello,bass|all] [SECTIONS] [--with KEY=A,B,..]
 //! ```
 //!
-//! `--count` counts the player's well-bowed notes, `--fresh` each by a player
-//! who plays it alone, `--bare` under a bow without a player, `--sung` on a
-//! string that already sings; with `--each` every value
-//! of `--with` is tried alone, the rest as it is.
-//!
-//! `--ear` prints what a player learns of a size by ear ([`dsp::cello::Ear`]),
-//! the mean of the instruments of `--seed`.
-//!
 //! With no section named it prints the first four (in tune, the weights a
 //! string takes, the bridge, a note left alone) and writes a scale to
 //! `OUT.wav`. The sections, any number of them, each run for each size:
@@ -21,10 +13,7 @@
 //! period), `--clean` (steady notes by weight), `--laws` (what the tests
 //! ask), `--tuning` (how far from its note each semitone of each string
 //! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
-//! `--attacks`, `--spectrum`, and `--notes` (what a recording of the
-//! instrument has: the player's separate notes up each string, three
-//! semitones apart, very soft, plain and very loud, into `OUT.wav`, and the
-//! string's own pull on the bridge and the hair's slipping beside it). `--rows` prints every start of `--start`;
+//! `--attacks`, `--spectrum`. `--rows` prints every start of `--start`;
 //! `--seed N,M,..` is other instruments of the same size, each in turn.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
@@ -36,13 +25,7 @@
 //! `ring3` and `top3` (the top string's alone); and a bow whose hair is
 //! narrower or stiffer, on strings that twist less: `ribbon`, `stretch`
 //! (times the hair's width and its stiffness), `twist` (times how hard
-//! the strings are to twist), `flat` (how much of the hair's width lies on the string), `grit` (its
-//! rosin's); `spread` (how much
-//! brighter each string is than the one under it); and the body's `hill`,
-//! `bridge`, `solid`, `bounce`, `plates` and
-//! `ready` (times how readily the bridge moves it: [`dsp::cello::Wood`]). `--notes`
-//! writes a file for every size and combination, its hand rocking by `--vibrato`
-//! (0 where nothing is said). `--only N` keeps `--tuning`, `--settle` and
+//! the strings are to twist). `--only N` keeps `--tuning`, `--settle` and
 //! `--weights` to string N.
 
 use std::process::ExitCode;
@@ -159,7 +142,6 @@ struct Lab {
     episodes: bool,
     long: f32,
     only: Option<usize>,
-    vibrato: f32,
 }
 
 /// A size on the bench: its figures, and how its player's stand to the
@@ -698,233 +680,6 @@ fn alone(b: &Bench, out: Option<&str>) -> bool {
     true
 }
 
-/// What a player learns of the size by ear: every semitone of every string
-/// under a plain bow, played through three times on each of the instruments
-/// of `seeds`, and the mean of what is learned, as [`dsp::cello::Ear`]'s rows.
-fn ear(size: &Size, seeds: &[u32]) {
-    let mut asks = Vec::new();
-    for string in 0..STRINGS {
-        for up in 0..=usize::from(size.player.up.unsigned_abs()) {
-            asks.push(Ask {
-                string: Some(string as u8),
-                ..Ask::new(0.2 + 0.55 * asks.len() as f64, 0.5, size.midi(string) + up as f32)
-            });
-        }
-    }
-    let ears: Vec<_> = (seeds.iter())
-        .map(|seed| Cellist::rehearsed_of(size, RATE, *seed, &asks, 3).1)
-        .collect();
-    println!("    ear: &Ear {{ off: [");
-    for string in 0..STRINGS {
-        let row: Vec<String> = (0..dsp::cello::Ear::PLACES)
-            .map(|k| {
-                let heard: Vec<f32> = ears.iter().filter_map(|e| e.off.get(string)?.get(k).copied()).collect();
-                format!("{:.0}.0", heard.iter().sum::<f32>() / heard.len().max(1) as f32)
-            })
-            .collect();
-        println!("        [{}],", row.join(", "));
-    }
-    println!("    ] }},");
-    for (seed, e) in seeds.iter().zip(&ears) {
-        println!("   seed {seed}: {:?}", e.off.iter().map(|s| s.iter().step_by(4).map(|c| c.round() as i32).collect::<Vec<_>>()).collect::<Vec<_>>());
-    }
-}
-
-/// How loud `--notes` plays (dB from a plain mezzo-forte), how long each
-/// note is and how long after it the next one comes (seconds).
-const LOUD: [f32; 3] = [-12.0, 0.0, 5.0];
-const LONG: (f64, f64) = (1.0, 1.6);
-
-/// The player's separate notes up each string, as recordings of an
-/// instrument have them. (Whether they were written.)
-fn notes(b: &Bench, vibrato: f32, out: &str) -> bool {
-    let ups = (0..=usize::from(b.size.player.up.unsigned_abs())).step_by(3);
-    let mut asks = Vec::new();
-    for loud in LOUD {
-        for string in 0..STRINGS {
-            for up in ups.clone() {
-                let at = 0.2 + LONG.1 * asks.len() as f64;
-                asks.push(Ask {
-                    loud,
-                    vibrato,
-                    string: Some(string as u8),
-                    ..Ask::new(at, LONG.0, b.size.midi(string) + up as f32)
-                });
-            }
-        }
-    }
-    let mut player = Cellist::of(&b.size, RATE, b.seed, &asks);
-    let frames = ((player.ends() + 1.0) * f64::from(RATE)) as usize;
-    let mut down = [dsp::Resampler::<2>::new(), dsp::Resampler::<2>::new()];
-    let (mut heard, mut felt) = (Vec::new(), Vec::new());
-    for i in 0..frames / 2 {
-        let t = 2.0 * i as f64 / f64::from(RATE);
-        let n = asks.partition_point(|a| a.at - 0.1 <= t).saturating_sub(1);
-        let string = asks.get(n).and_then(|a| a.string).map_or(0, usize::from);
-        let mut now = (0.0, 0.0);
-        for _ in 0..2 {
-            let h = player.run();
-            for (d, h) in down.iter_mut().zip(h) {
-                d.push(h);
-            }
-            let (_, slip, pull) = player.cello().felt(string);
-            now = (pull, if slip == 0.0 { 0.0 } else { 0.5 });
-        }
-        heard.extend(down.iter().map(dsp::Resampler::down));
-        felt.extend([now.0, now.1]);
-    }
-    let most = |x: &[f32]| x.iter().fold(1e-9f32, |m, v| m.max(v.abs()));
-    let (loudest, pulled) = (most(&heard), most(felt.as_chunks::<2>().0.iter().map(|f| f[0]).collect::<Vec<_>>().as_slice()));
-    heard.iter_mut().for_each(|v| *v *= 0.9 / loudest);
-    felt.iter_mut().step_by(2).for_each(|v| *v *= 0.9 / pulled);
-    println!("{} notes, {} s from one to the next, the first at 0.2; peak {loudest} and {pulled} N before they were set to 0.9", asks.len(), LONG.1);
-    for (name, wav) in [(out.to_string(), heard), (out.replace(".wav", "-pull.wav"), felt)] {
-        if let Err(e) = synth::play::wav::write(std::path::Path::new(&name), &wav) {
-            eprintln!("{name}: {e}");
-            return false;
-        }
-    }
-    true
-}
-
-/// How many of the player's separate notes are well bowed, every third
-/// semitone of every string, by loudness: the string lets go of the hair once
-/// a period (within a tenth) from 0.45 s into the note on.
-fn count(b: &Bench, fresh: bool) {
-    let ups: Vec<f32> = (0..=usize::from(b.size.player.up.unsigned_abs())).step_by(3).map(|up| up as f32).collect();
-    let played = |string: usize| -> Vec<Vec<bool>> {
-        let asks: Vec<Ask> = (LOUD.iter())
-            .flat_map(|loud| ups.iter().map(move |up| (*loud, *up)))
-            .enumerate()
-            .map(|(i, (loud, up))| Ask {
-                loud,
-                string: Some(string as u8),
-                ..Ask::new(0.2 + 1.2 * i as f64, 0.8, b.size.midi(string) + up)
-            })
-            .collect();
-        let mut slips = vec![Vec::new(); asks.len()];
-        if fresh {
-            for (a, s) in asks.iter().zip(&mut slips) {
-                let mut player = Cellist::of(&b.size, RATE, b.seed, &[Ask { at: 0.2, ..*a }]);
-                for i in 0..(0.96 * RATE) as usize {
-                    player.run();
-                    if i > (0.65 * RATE) as usize {
-                        s.push(player.cello().felt(string).1 != 0.0);
-                    }
-                }
-            }
-        }
-        let mut player = Cellist::of(&b.size, RATE, b.seed, if fresh { &[] } else { &asks });
-        for i in 0..(player.ends() * f64::from(RATE)) as usize {
-            player.run();
-            let t = i as f64 / f64::from(RATE) - 0.2;
-            if (0.45..0.76).contains(&(t % 1.2))
-                && let Some(s) = slips.get_mut((t / 1.2) as usize)
-            {
-                s.push(player.cello().felt(string).1 != 0.0);
-            }
-        }
-        let clean: Vec<bool> = (asks.iter().zip(&slips))
-            .map(|(a, s)| (slips_a_period(s, 440.0 * 2f32.powf((a.pitch - 69.0) / 12.0)) - 1.0).abs() < 0.1)
-            .collect();
-        clean.chunks(ups.len()).map(<[bool]>::to_vec).collect()
-    };
-    let strings: Vec<Vec<Vec<bool>>> = std::thread::scope(|s| {
-        let all: Vec<_> = (0..STRINGS).map(|string| {
-            let played = &played;
-            s.spawn(move || played(string))
-        }).collect();
-        all.into_iter().filter_map(|h| h.join().ok()).collect()
-    });
-    let good = |of: &dyn Fn(usize, usize) -> bool| -> usize {
-        (strings.iter().enumerate())
-            .flat_map(|(s, l)| l.iter().enumerate().map(move |(d, n)| (s, d, n)))
-            .filter(|(s, d, _)| of(*s, *d))
-            .map(|(_, _, n)| n.iter().filter(|c| **c).count())
-            .sum()
-    };
-    let whole = STRINGS * LOUD.len() * ups.len();
-    println!(
-        "   {} {} of {whole} | pp {} mf {} ff {} | strings {:?}",
-        if fresh { "FRESH" } else { "COUNT" },
-        good(&|_, _| true),
-        good(&|_, d| d == 0),
-        good(&|_, d| d == 1),
-        good(&|_, d| d == 2),
-        (0..STRINGS).map(|k| good(&|s, _| s == k)).collect::<Vec<_>>()
-    );
-}
-
-/// The same notes under a bare bow, no player's hands in it: brought to its
-/// speed as a player's is, or (`sung`) found drawing a string that already
-/// sings. How many are well bowed, by when it is asked (0.1 to 0.3 s, 0.45 to
-/// 0.75, 1.2 to 1.5); then what the notes that are not are, and how many
-/// times a period each lets go.
-fn bare(b: &Bench, sung: bool) {
-    let p = &b.size.player;
-    let one = |string: usize, up: f32, loud: f32| -> [f32; 3] {
-        let (z, hz) = (b.z(string), b.hz(string, up));
-        let sounding = 2f32.powf(-up / 12.0);
-        let loud = 10f32.powf(loud / 20.0);
-        let near = (p.place * loud.powf(-20.0 / 45.0)).clamp(0.05, 0.17);
-        let v = p.plain * loud * (p.even / z).sqrt() * sounding.sqrt() * near;
-        let press = p.weight * z * v / near;
-        let mut cello = b.cello();
-        let hand = stopped(&cello, string, hz);
-        let bow = Bow {
-            speed: v,
-            force: press,
-            place: near * sounding * b.size.length,
-            angle: b.size.on(string as f32),
-            flat: p.tilted(loud, sounding),
-            ..Bow::UP
-        };
-        if sung {
-            cello.sing(string, hz, &bow);
-        }
-        let mut slips = Vec::new();
-        for i in 0..(1.5 * RATE) as usize {
-            let s = if sung { 1.0 } else { (i as f32 / RATE / 0.11).min(1.0) };
-            let up = s * s * s * (10.0 + s * (6.0 * s - 15.0));
-            cello.run(&Bow { speed: v * up, force: press * if s < 1.0 { p.catches.min(1.0) } else { 1.0 }, ..bow }, &hand);
-            slips.push(cello.felt(string).1 != 0.0);
-        }
-        [(0.1, 0.3), (0.45, 0.75), (1.2, 1.5)].map(|(from, to): (f32, f32)| {
-            let part = slips.get((from * RATE) as usize..(to * RATE) as usize).unwrap_or(&[]);
-            slips_a_period(part, hz)
-        })
-    };
-    let one = &one;
-    let all: Vec<(f32, f32, [f32; 3])> = std::thread::scope(|s| {
-        let strings: Vec<_> = (0..STRINGS)
-            .map(|string| {
-                s.spawn(move || {
-                    let ups = (0..=usize::from(b.size.player.up.unsigned_abs())).step_by(3).map(|up| up as f32);
-                    ups.flat_map(|up| LOUD.map(|loud| (b.size.midi(string) + up, loud, one(string, up, loud))))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        strings.into_iter().filter_map(|h| h.join().ok()).flatten().collect()
-    });
-    let well = |x: f32| (x - 1.0).abs() < 0.1;
-    let by = [0usize, 1, 2].map(|k| all.iter().filter(|n| n.2.get(k).is_some_and(|x| well(*x))).count());
-    println!("   {} {by:?} of {}", if sung { "SUNG" } else { "BARE" }, all.len());
-    for (pitch, loud, x) in all.iter().filter(|n| !n.2.iter().all(|x| well(*x))) {
-        print!(" {pitch}/{loud}:{:.1},{:.1},{:.1}", x[0], x[1], x[2]);
-    }
-    println!();
-}
-
-/// The figures as they are, then each value of each key of `tries` alone.
-fn singly(tries: &[(String, Vec<f32>)]) -> Vec<Vec<(String, f32)>> {
-    let mut all = vec![Vec::new()];
-    for (key, values) in tries {
-        all.extend(values.iter().map(|v| vec![(key.clone(), *v)]));
-    }
-    all
-}
-
 /// Every way of taking one value for each key of `tries`.
 fn combinations(tries: &[(String, Vec<f32>)]) -> Vec<Vec<(String, f32)>> {
     let mut all = vec![Vec::new()];
@@ -974,13 +729,12 @@ fn main() -> ExitCode {
         episodes: std::env::var("EPISODES").is_ok(),
         long: after("--long").and_then(|a| a.parse().ok()).unwrap_or(0.6),
         only: after("--only").and_then(|a| a.parse().ok()),
-        vibrato: after("--vibrato").and_then(|a| a.parse().ok()).unwrap_or(0.0),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--notes", "--count", "--fresh", "--bare", "--sung", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
-        for (n, with) in (if has("--each") { singly(&tries) } else { combinations(&tries) }).into_iter().enumerate() {
+        for with in combinations(&tries) {
             let mut size = size;
             for (key, value) in &with {
                 let p = &mut size.player;
@@ -997,47 +751,19 @@ fn main() -> ExitCode {
                     "twist" => size.strings.iter_mut().for_each(|s| s.twist *= *value),
                     "ribbon" => size.ribbon *= *value,
                     "stretch" => size.hair_ea *= *value,
-                    "flat" => p.flat = *value,
-                    "catches" => p.catches = *value,
-                    "lets" => p.lets = *value,
-                    "feel" => p.feels.0 = *value,
-                    "back" => p.feels.2 = *value,
-                    "nearer" => p.feels.1 = *value,
-                    "wander" => p.wander = *value,
-                    "stiff" => size.strings.iter_mut().for_each(|s| s.stiff *= *value),
-                    "leans" => p.leans = *value,
-                    "out" => p.out = *value,
-                    "grit" => size.grit = *value,
-                    // (The lowest string's top divided by this, the
-                    // highest's times it, those between between.)
-                    "spread" => (size.strings.iter_mut().zip([-1.0f32, -1.0 / 3.0, 1.0 / 3.0, 1.0]))
-                        .for_each(|(s, k)| s.top *= value.powf(k)),
-                    "hill" => size.body.hill = f64::from(*value),
-                    "bridge" => size.body.bridge = f64::from(*value),
-                    "solid" => size.body.solid = f64::from(*value),
-                    "bounce" => size.body.bounce = f64::from(*value),
-                    "ready" => {
-                        size.body.ready *= f64::from(*value);
-                        size.body.signature.iter_mut().for_each(|m| m.2 *= f64::from(*value));
-                    }
-                    "plates" => size.body.plates = f64::from(*value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, leans, out, catches, lets, feel, nearer, back, wander, stiff, grit, hill, bridge, solid, bounce, plates or ready");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, twist, ribbon or stretch");
                         return ExitCode::FAILURE;
                     }
                 }
             }
             let p = size.player;
-            println!("== {n} {with:?} {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
+            println!("== {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
             if with.iter().any(|w| w.0.starts_with("ring") || w.0.starts_with("top")) {
                 println!("   strings' ring at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.1, s.top)));
             }
             if with.iter().any(|w| ["twist", "ribbon", "stretch"].contains(&w.0.as_str())) {
                 println!("   the hair {} m wide, {} N stiff; the strings' twist {:?}", size.ribbon, size.hair_ea, size.strings.map(|s| s.twist));
-            }
-            if has("--ear") {
-                ear(&size, &seeds);
-                continue;
             }
             for seed in seeds.iter().copied() {
                 if seeds.len() > 1 {
@@ -1062,18 +788,6 @@ fn main() -> ExitCode {
                         "--clean" => clean(&b, &lab),
                         "--tuning" => tuning(&b, &lab),
                         "--settle" => settle(&b, &lab),
-                        "--count" => count(&b, false),
-                        "--fresh" => count(&b, true),
-                        "--bare" => bare(&b, false),
-                        "--sung" => bare(&b, true),
-                        "--notes" => {
-                            let name = out.as_deref().unwrap_or("notes.wav");
-                            let of = if n == 0 { size.name.to_string() } else { format!("{}-{n}", size.name) };
-                            let name = name.replace(".wav", &format!("-{of}.wav"));
-                            if !notes(&b, lab.vibrato, &name) {
-                                return ExitCode::FAILURE;
-                            }
-                        }
                         _ => laws(&b),
                     }
                 }
