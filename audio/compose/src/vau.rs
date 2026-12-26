@@ -408,17 +408,3 @@ mod tests;
 #[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
-
-pub fn prior(style: &'static str, n: u64, now: &Piece) -> Result<(bool, bool, bool), String> {
-    let old = move |name: &str| match name {
-        "world-war" => Some(include_str!("old_war.vau").to_string()),
-        "worlds" => Some(format!("(let dialect '{style})")),
-        _ => shelf(name),
-    };
-    let page = books::written("breakcore", n, old)?;
-    let original = song("page", &page, old).map_err(|e| e.to_string())?;
-    let beats = sounds(&original).map_err(|e| e.0)?;
-    let (score, _) = play::score(&original).map_err(|e| e.0)?;
-    let parts = score.parts().into_iter().eq(now.score.parts());
-    Ok((page == now.page, beats == now.beats, parts))
-}
