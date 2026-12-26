@@ -181,6 +181,38 @@
   (item-by-item (vau (n k all) there
     (if (is (called n) '-) n '(,(ct-folded (ct-degree n) low-edge high-edge) ,@n))) piece))
 (op ct-folded (d low-edge high-edge) here (if (< d low-edge) (+ d 7) (if (< high-edge d) (- d 7) d)))
+; ---- Where a solo lands ----
+; The soloist has the first beat of the band's scene too: from the last note of
+; `flown` to a note of the first chord of `beneath`. By step if one is so near,
+; the way the run was going before the other; else on to the next that way, or
+; back to one that is much nearer. (In half steps: the band may be in another
+; key. `its-mode` is the song's.)
+(op lands-on ('flown 'beneath 'reach-of 'its-mode) here
+  (let chords-there (source beneath here))
+  (let flown-now (source flown here))
+  (let run (if (is (called flown-now) 'seq) (nth flown-now 2) (fg-plain flown-now)))
+  (let last-one (ct-last run))
+  (let mode-there (if (= (count chords-there) 3) (if (is (called chords-there) 'with) (nth (nth chords-there 2) 1) its-mode) its-mode))
+  (let about-it (- last-one (ct-between-keys chords-there here)))
+  (let asked '(asked ,(+ (fg-key-now flown-now here) (fg-half-steps last-one its-mode))
+    ,(if (< last-one (ct-degree (nth run (- (count run) 1)))) -1 1) ,(source reach-of here) ,(fg-key-now chords-there here) ,mode-there))
+  (eval (fg-kept chords-there '(free (tune (,(ct-land (- about-it 6) (+ about-it 6) about-it 999 (nth (fg-plain chords-there) 1) asked) 1)))) here))
+(op ct-land (d top best least one-chord asked) here
+  (if (< top d) best (ct-lander d top best least one-chord asked (ct-landing d one-chord asked))))
+(op ct-lander (d top best least one-chord asked now-is) here
+  (if (< now-is least) (ct-land (+ d 1) top d now-is one-chord asked) (ct-land (+ d 1) top best least one-chord asked)))
+; What it costs to land on degree `d`: nothing by step that way. (The fifth of a
+; chord that is made major can be another than the key's.)
+(op ct-landing (d one-chord asked) here
+  (let root (eval (called one-chord) here))
+  (let height (+ (ct-of asked 4) (fg-half-steps d (nth asked 5))))
+  (if (fg-in root d)
+    (+ (* 50 (+ (< (+ 60 height) (ct-of (nth asked 3) 1)) (< (ct-of (nth asked 3) 2) (+ 60 height))))
+       (if (* (< 1 (count one-chord)) (= (mod (- d root) 7) 4)) 30 0)
+       (ct-far (* (ct-of asked 2) (- height (ct-of asked 1)))))
+    900))
+(op ct-far (x) here
+  (if (= x 0) 20 (if (< 0 x) (if (< x 3) 0 x) (if (< -3 x) 1 (- 3 x)))))
 ; ---- The band ----
 ; One player's part of what is woven.
 (op sung-by ('who 'woven-now) here (eval (nth (ct-part (source woven-now here) who 1) 1) here))
@@ -440,7 +472,7 @@
         (rewrite tread fuller fuller) ,@(if (= meter 1) '(l (rewrite continuo fuller)) '(l))
         (rewrite plan turned-round)
         (rewrite ritornello as-written (as-planned plan)) (rewrite ground as-written (as-planned plan))
-        (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground)))))
+        (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground))) (joined-by (solo (lands-on flight ground compass ,(nth plan 2))))))
       (rewrite way (along ground courses))
       (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (rewrite flight (spun-from ritornello ways courses flourish compass 1)))
         (joined-by (violins (with (loud -5) (knocks ritornello courses))))
@@ -451,6 +483,8 @@
       (rewrite tutti (as-long-as ground) (hotter 0.12)) tutti
       (rewrite ritornello (closing (tune (6 1) (4 1) (2 2) (1 4))))
       (rewrite ground (closing (chords (4 1/2) (5 1/2 major) (1 1 major))))
-      (rewrite tutti (as-a close) (as-long-as ground) (cooler ,(pick 0.24 0.46 0.3)) last-chord-held)
+      (rewrite tutti (as-a close) (as-long-as ground) (cooler ,(pick 0.24 0.46 0.3)) (left-by solo) last-chord-held)
       tutti)))
-(op ct-edge () here (pick '(s (out 1 cellos)) '(s (out 2 cellos)) '(s (breath 1)) '(s)))
+; How a solo ends: with less under it for a beat or two, or nothing for the last:
+; the soloist's run is never broken off.
+(op ct-edge () here (pick '(s (out 1 cellos)) '(s (out 2 cellos)) '(s (out 1 cellos keys)) '(s)))
