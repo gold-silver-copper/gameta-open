@@ -50,7 +50,6 @@
         (rewrite slam (hotter ,(pick 0.02 0.03 0.04)) ,@(mended k) ,@(with-it (nth order k) k) ,@(nth ways-out (how-left (+ k 1))))
         slam
         ,@(if (eval (nth quiet-after k) here) '(l (rewrite theme (anew bare droned turned-round)) hollow) '(l)))))
-  (let first-alone (pick 0 1))
   (let coming-home '(l ,@(mended 4) ,@(if (is (nth order 3) 'stray) '(l (given-to upper lead)) '(l))))
   '(page
     ; drag: drums on a tape that is slowed, under a tune that sticks
@@ -102,19 +101,18 @@
         '(section 4 open ,(about 0.42) (over way) (drums (far (loop slab))) ,voice ,@(pick '(l) '(l (out 4 drums)))))
       slam
       ,@(turn-of 1) ,@(turn-of 2) ,@(turn-of 3)
-      ; Home, and what it had become over it.
+      ; Home, once, and against itself; and what is left of it.
       (rewrite theme (back-to motif))
       ,@(chords-if (sung-in-it (nth order 3)) at-home shade)
       (rewrite toll (back-to first-toll))
       (rewrite slab sunken)
-      ,@(if first-alone '(l (rewrite slam (hotter 0.03) ,@coming-home) slam) '(l))
       (rewrite shadow (against way) (moved 0))
       (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))))
-      (rewrite slam the-finale ,@(if first-alone '(l) coming-home) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed) (joined-by (hats (loop hat-bars))) ,@(pick '(l) '(l (stopping drums))))
+      (rewrite slam the-finale ,@coming-home (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed) (joined-by (hats (loop hat-bars))) ,@(pick '(l) '(l (stopping drums))))
       slam
       ,@(pick
         '(l (section 4 close ,(about 0.7) (over way) (drums (on 2 4 brake (loop slab))) (low808 (loop low-line)) ,voice))
         '(l (rewrite theme bare) (section 8 close ,(about 0.26) (over way) (lead (leave 4 (loop (far (low (free theme))))))))
         '(l (rewrite theme bare) (section 4 close ,(about 0.32) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (low (free theme)))))))
-        '(l (section 4 close ,(about 0.36) (over way) ,(if tolls bell-line '(low808 (loop low-line))) ,bed ,voice))
+        '(l (rewrite theme bare) (section 8 close ,(about 0.36) (over way) (low808 (loop low-line)) ,(if tolls bell-line bed) (lead (leave 4 (loop (far (low (free theme))))))))
         '(l (section 4 close ,(about 0.24) (over way) (held (leave 4 (loop (low way))))))))))
