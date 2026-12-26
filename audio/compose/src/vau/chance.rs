@@ -135,17 +135,51 @@ pub fn infinity(n: u64) -> i64 {
     x
 }
 
+/// How far a choice is at least, in sixteenths of its range (round the ring),
+/// from where it was a song ago.
+const APART: u64 = 3;
+
 /// What choice `which` comes to in song `number`, 0..1: songs are dealt in
 /// hands of sixteen, and in each hand every choice goes through the sixteenths
-/// of its range once, in an order of its own for that hand, five or more
-/// apart from one song to the next: neighbours are not alike. (The choices
-/// used to go round evenly for ever, each by its own step: two whose steps
-/// were near went round together, and within the songs of one style a choice
-/// tied to the style's could come out the same twenty times running.)
+/// of its range once, in an order of its own for that hand, [`APART`] or more
+/// from one song to the next: neighbours are not alike. (The choices used to
+/// go round evenly for ever, each by its own step: two whose steps were near
+/// went round together, and within the songs of one style a choice tied to the
+/// style's could come out the same twenty times running. Then each hand had
+/// one of four steps, and two songs 3, 7, 9 or 13 apart had half of all their
+/// choices one sixteenth from each other: near twins.)
 pub fn share(which: u64, number: u64) -> f64 {
     let (hand, k) = (number / 16, number % 16);
     let deal = seed::mix(which, seed::mix(0x5EED, hand));
-    let stride = [5, 7, 9, 11].get((deal & 3) as usize).copied().unwrap_or(7);
-    let place = (k * stride + (deal >> 2)) % 16;
+    let place = order(deal).get(k as usize).copied().unwrap_or(0);
     (place as f64 + dice(deal, k)) / 16.0
+}
+
+/// The sixteen places in an order drawn from `deal`, each [`APART`] or more from
+/// the one before it. (One drawn blindly can end where nothing fits: then it is
+/// drawn again.)
+fn order(deal: u64) -> [u64; 16] {
+    let near = |a: u64, b: u64| {
+        let off = (a + 16 - b) % 16;
+        off.min(16 - off) < APART
+    };
+    'again: for go in 0..64 {
+        let mut left: Vec<u64> = (0..16).collect();
+        let mut out = [0; 16];
+        let mut last = None;
+        for (i, slot) in out.iter_mut().enumerate() {
+            let fits: Vec<u64> = (left.iter().copied())
+                .filter(|x| last.is_none_or(|l| !near(*x, l)))
+                .collect();
+            let k = (dice(seed::mix(deal, go), i as u64) * fits.len() as f64) as usize;
+            let Some(x) = fits.get(k).copied() else {
+                continue 'again;
+            };
+            *slot = x;
+            last = Some(x);
+            left.retain(|y| *y != x);
+        }
+        return out;
+    }
+    std::array::from_fn(|k| (k as u64 * 7) % 16)
 }
