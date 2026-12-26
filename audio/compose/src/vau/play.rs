@@ -698,6 +698,7 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "808-glide" => Some((Sound::Tone(band::EIGHT_GLIDE), Kind::Bass)),
         "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
         "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
+        "worn-keys" => Some((Sound::Bars(&struck::WORN_KEYS), Kind::Chords)),
         _ => None,
     };
     if let Some((s, k)) = fixed {
@@ -771,6 +772,7 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Wub(p) | Sound::Formant(p, _) => p.name,
             Sound::Cloud(p) => p.name,
             Sound::Lute(p) => p.name,
+            Sound::Bars(p) if p.name == "worn keys" => "epiano",
             Sound::Bars(p) => p.name,
             Sound::Choir(p) => p.name,
             Sound::Wood(p) => p.name,
@@ -825,6 +827,7 @@ pub fn instruments() -> Vec<String> {
         "808-screw",
         "low-clap",
         "dull-hat",
+        "worn-keys",
         "noise",
         "tape-deck",
         "wobble",
