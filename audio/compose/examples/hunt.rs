@@ -1442,19 +1442,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut loops = 0;
         let mut sections = 0;
         let mut passed = 0;
-        let living = genre.strip_prefix("living/");
-        let mut drawn = 0;
-        for n in from..if living.is_some() { from + 1200 } else { to } {
-            if let Some(kind) = living {
-                if drawn == to - from {
-                    break;
-                }
-                if vau::style("living", n).as_deref() != Some(kind) {
-                    continue;
-                }
-                drawn += 1;
-            }
-            let result = if genre == "living" || living.is_some() {
+        for n in from..to {
+            let result = if genre == "living" {
                 vau::living(n)
             } else if let Some((genre, style)) = genre.split_once('/') {
                 vau::styled(genre, style, n)
@@ -1502,7 +1491,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             sections += tr.pages.len();
             let mut flags = gate(&p, &c, &song, &tr);
             if !p.versions.is_empty() {
-                flags.extend(versions(&p, &song, deep)?);
+                flags.extend(versions(&p, &song, deep && style != "raw")?);
+                for scene in c.sections.iter().filter(|s| s.role == "full") {
+                    let bar = song.meter.to_f64();
+                    let beats = p.beats.iter().filter(|b| {
+                        b.at + 1e-6 >= scene.from as f64 * bar
+                            && b.at + 1e-6 < scene.to as f64 * bar
+                    });
+                    println!(
+                        "STORM {} {} {} {} {} {}",
+                        n,
+                        scene.from + 1,
+                        scene.to,
+                        beats.clone().count(),
+                        beats.clone().filter(|b| b.who == "guitars").count(),
+                        beats.filter(|b| b.who == "mate" || b.who == "wall").count()
+                    );
+                }
             }
             if deep {
                 shared::survey(&p, &song, style, &mut flags);
@@ -2229,11 +2234,14 @@ mod shared {
         // own light is the span of the music actually given to the player.
         match (phrase, n.head()) {
             ("theme", Some("pulse"))
-                if player == "guitars"
+                if player.split('|').any(|w| w == "guitars")
                     && arg(1) == Some("wrist")
-                    && n.list()
-                        .and_then(|l| l.get(2))
-                        .is_some_and(|m| m.to_string() == "(free theme)") =>
+                    && n.list().and_then(|l| l.get(2)).is_some_and(|m| {
+                        matches!(
+                            m.to_string().as_str(),
+                            "(free theme)" | "(low (free theme))"
+                        )
+                    }) =>
             {
                 out.insert(
                     site,
@@ -2400,7 +2408,20 @@ mod shared {
             if phrase == "theme" && matches!(p.genre, "dungeon synth" | "black metal") {
                 let until = l.to;
                 let at = l.from;
-                let tone: Vec<_> = notes.iter().map(|n| n.1).collect();
+                let mut tone: Vec<_> = notes.iter().map(|n| n.1).collect();
+                tone.dedup();
+                if phrase == "theme" {
+                    println!(
+                        "SINGER {} {} {who} {} {} {} {} {:?}",
+                        p.number,
+                        bar(at),
+                        l.line,
+                        at,
+                        until,
+                        call.plain,
+                        tone
+                    );
+                }
                 let mut standing = BTreeSet::new();
                 for e in &song.music.events {
                     if let What::Stands(c) = e.what
@@ -2430,7 +2451,7 @@ mod shared {
             }
             // The wrist strikes one note many times. A single changed stroke
             // inside a run makes two extra turns, not a different picking rate.
-            if phrase == "theme" && player == "guitars" {
+            if phrase == "theme" && player.split('|').any(|w| w == "guitars") {
                 notes.dedup();
             }
             // A subject can be handed to another desk. Move a whole entry,
@@ -2592,8 +2613,7 @@ mod shared {
                 match style {
                     "procession" | "crypt" => "lead|second",
                     "drag" | "void" | "doom" | "deathcore" | "melodeath" => "lead",
-                    "atmospheric" => "guitars",
-                    "weight" | "iron" | "tide" | "razor" | "night" => "lead|upper",
+                    "atmospheric" | "raw" | "depressive" => "bow|upper|guitars",
                     _ => "lead|bow|second|upper",
                 },
             ),

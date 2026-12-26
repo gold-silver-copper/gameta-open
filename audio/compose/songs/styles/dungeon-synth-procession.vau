@@ -42,10 +42,14 @@
   (let at-end (pr-last m))
   (eval '(join ,@(each k (count m) (if (= k at-end) new (eval '(,else-it (quote ,(nth m k))) here)))) here))
 ; A side drum takes the march up; the skin alone has it again; and a great
-; drum puts its weight on every foot of it.
+; drum puts its weight on the first beat, and on the third where there is one
+; more after it.
 (op with-sticks ('side m) here '(grid ,@(source m here) (,side (sticks-on march))))
 (op bare-skinned (m) here '(grid ,(nth (source m here) 1)))
-(op with-weight (m) here '(grid ,@(source m here) (kick (feet-of march))))
+(op with-weight (m) here '(grid ,@(source m here) (kick (weight-of march))))
+(op weight-of ('m) here
+  (let m (source m here))
+  (eval '(join ,@(each k (count m) (if (is (eval (nth m k) here) "....") "...." (if (= (mod k 2) 1) "X---" "----")))) here))
 ; ---- What is done to the tune ----
 ; Eight bars of its four: they end open, a step up, and are answered by
 ; themselves as `how` makes them, which ends as they did.
@@ -101,8 +105,7 @@
   (let c7 (fit-but (long-of 7) (+ 2 turn) 1 c6 c3))
   '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but (long-of 8) (+ 1 (mod turn 2)) 1 c4 1) 1)))
 ; ---- The tune ----
-; An idea, a reply over the top of it, one that ends at home, and a way home;
-; and seven ways of putting them together (`ds-tune`).
+; An idea, its answer over the top of it, the idea again, and the way home.
 ; (The last note of a bar is long: a bar of three loses none. Its long notes
 ; are of one chord.)
 (op pr-idea () here
@@ -119,9 +122,9 @@
   (pick '(tune (3 1/2) (2 1/2) (1 3)) '(tune (5 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(tune (2 1/2) (3 1/2) (1 3)) '(tune (3 1/2) (2 1/2) (1 1) (1 2))
         '(tune (5 1/2) (3 1/2) (2 1/2) (2 1/2) (1 2)) '(tune (1 1/2) (0 1/2) (1 3)) '(tune (4 1/2) (3 1/2) (2 1/2) (0 1/2) (1 2)) '(tune (3 1/2) (2 1/2) (0 1/2) (1 5/2))
         '(tune (1 1/2) (2 1/2) (3 1/2) (2 1/2) (1 2))))
-(op pr-setting-out () here
-  (pick '(tune (4 1/2) (2 1/2) (3 1) (1 2)) '(tune (3 1) (2 1/2) (0 1/2) (1 2)) '(tune (5 1) (4 1/2) (2 1/2) (1 2)) '(tune (3 1) (4 1/2) (2 1/2) (1 2)) '(tune (5 1/2) (4 1/2) (3 1) (1 2))))
-(op pr-tune () here (ds-tune (between 1 7) (pr-idea) (pr-reply) (pr-setting-out) (pr-way-home) (pick 1 2 3 2) (pick 7 8)))
+(op pr-tune () here
+  (let idea (pr-idea))
+  '(seq ,idea ,(pr-reply) ,idea ,(pr-way-home)))
 ; ---- The march as it is first heard ----
 ; A stroke or two in a bar, and a beat with nobody on it.
 (op pr-march (meter) here
@@ -138,7 +141,7 @@
   (let side (pick 'snare 'tom3 'tom2))
   (let full-beat (pick 2 3))
   ; ---- Who walks in it, each where all of their part can be played ----
-  (let lead-is (ds-leading (hire 'oboe 'horn 'trumpet 'flute 'clarinet 'violin 'viola 'ney) 'trumpet tonic -5 12))
+  (let lead-is (ds-leading (hire 'oboe 'horn 'trumpet 'flute 'clarinet 'violin 'oboe 'horn) 'trumpet tonic -5 12))
   (let second-is (ds-able (hire 'trombone 'horn 'viola 'cello 'trombone) (if (is lead-is 'horn) 'cello 'horn) tonic -11 19))
   (let bass-is (hire 'double-bass 'tuba 'cello))
   (let monks-are (ds-able (hire 'monks 'cello 'trombone 'pipe-pad 'tuba 'dark-pads 'viola) 'dark-pads (- tonic 12) 0 19))
@@ -150,10 +153,6 @@
   (let bass-line '(bass (pulse (feet-of march) (loop ,(ds-seated bass-is (- tonic 24) 0 18 '(low (low ground)))))))
   (let by-lead (vau (m) there '(lead (loop ,(ds-seated lead-is tonic -5 12 m)))))
   (let by-second (vau (m) there '(second (loop ,(ds-seated second-is tonic -5 12 m)))))
-  ; (Who has it at the very end: the second, unless they sit two octaves under
-  ; the first, where nobody would know it again.)
-  (let too-far (< 1 (- (ds-octave lead-is tonic -5 12) (ds-octave second-is tonic -5 12))))
-  (let by-last (if too-far by-lead by-second))
   (let beside-it '(second (loop ,(ds-seated second-is tonic -11 19 '(free shadow)))))
   (let from-far (vau (l) there '(,(called l) (far (seq ,@l)))))
   (let leaving (vau (l) there '(,(called l) (leave 4 (seq ,@l)))))
@@ -171,7 +170,7 @@
   (let early (pick 0 0 1))
   (let chapel-long (if (= meter 1) (pick 4 4 8) 8))
   ; ---- What the hymn's answer is made of, and another time ----
-  (let answers '(l mirrored (moved -2) turned-round))
+  (let answers '(l mirrored (moved -2) (traded 1 2)))
   (let how (between 1 3))
   (let its-answer (nth answers how))
   (let other-answer (nth answers (+ how (between 1 2))))
@@ -259,11 +258,9 @@
             ,@(if (* bell-stops (- 1 twice)) '(l (joined-by ,bell-line)) '(l)))
           road
           (rewrite stride (with-sticks ,side))) '(l))
-      ; Home, at its nearest: not more strokes but all its weight on them, and
-      ; the hymn against itself.
+      ; Home, at its nearest, all its weight on it, and against itself.
       (rewrite theme (back-to motif) (grown ,its-answer) (answered-gracing -1))
       (rewrite way (chorded theme ,turn) brought-home)
-      (rewrite march drawn-off)
       (rewrite stride with-weight)
       (rewrite shadow (back-to theme) ,(nth voices-of first-voice))
       (rewrite road the-finale (left-by at) ,@(if (* twice (- 1 returns)) '(l) '(l (left-by second) (left-by lead) (joined-by ,(by-lead '(free theme))))) (joined-by ,beside-it)
@@ -274,7 +271,7 @@
       ; And away.
       (rewrite theme (back-to motif))
       (rewrite way (chorded theme ,turn) brought-home)
-      ,(pr-going far-drum full-beat (going (by-lead '(free theme))) (if too-far '(l) '(l ,(going (by-second '(free theme))))) (going (by-last '(free theme))) (from-far (by-lead '(free theme))) (going bass-line) (from-far organ-line) (from-far monks-line) bell-line
+      ,(pr-going far-drum full-beat (going (by-lead '(free theme))) (going (by-second '(free theme))) (from-far (by-lead '(free theme))) (going bass-line) (from-far organ-line) (from-far monks-line) bell-line
         '(l ,(leaving '(drums (loop parade))) ,(leaving bass-line) ,(leaving (by-lead '(free theme))) ,(leaving organ-line) ,(leaving monks-line))))))
 ; Far off: drum, organ and bell; organ and bell alone, and nobody marches yet;
 ; the hymn already, over them; or somewhere in the middle of it.
@@ -286,17 +283,17 @@
     '(l (section 4 open ,(warmth 0.22) (over way) ,organ-far ,bell-line))
     '(l (section 4 open ,(warmth 0.3) (over way) ,far-drum ,lead-far ,organ-far ,@under-tune))
     '(l (section 4 open ,(warmth 0.69) (over way) (drums (loop parade)) ,bass-line ,organ-near ,bell-line ,lead-near))
-    '(l (section 4 open ,(warmth 0.21) (over way) ,far-drum ,monks-far ,bell-line) (section 4 quiet ,(warmth 0.38) (over way) ,far-drum ,lead-far ,organ-far ,@under-tune))
+    '(l (section 4 open ,(warmth 0.21) (over way) ,far-drum ,bell-line) (section 4 quiet ,(warmth 0.38) (over way) ,far-drum ,lead-far ,organ-far ,@under-tune))
     '(l (section 4 open ,(warmth 0.33) (over way) (drums (build 4 (loop (grid (timpani march))))) ,bass-line ,monks-far ,@the-edge))
     '(l (section 4 open ,(warmth 0.25) (over way) ,monks-far ,bell-line ,far-drum))))
-; Away: the march loses a beat, and another; with it one or another
+; Away: the march loses a stroke, a beat, another; with it one or another
 ; going, or all of them from where they are.
-(op pr-going (far-drum full-beat lead-goes company-goes last-goes lead-far bass-goes organ-far monks-far bell-line all-leaving) here
-  (let thinner '(l (at 3 (rewrite march (left-out ,full-beat))) (at 5 (rewrite march (left-out ,(- 5 full-beat))))))
+(op pr-going (far-drum full-beat lead-goes second-goes lead-far bass-goes organ-far monks-far bell-line all-leaving) here
+  (let thinner '(l (at 3 (rewrite march drawn-off)) (at 5 (rewrite march (left-out ,full-beat))) (at 7 (rewrite march (left-out ,(- 5 full-beat))))))
   (pick
     '(section 8 close ,(warmth 0.35) (over way) ,far-drum ,lead-goes ,organ-far ,bell-line ,@thinner)
-    '(section 8 close ,(warmth 0.32) (over way) ,far-drum ,bass-goes ,last-goes ,monks-far ,bell-line ,@thinner)
-    '(section 8 close ,(warmth 0.29) (over way) ,far-drum ,lead-far ,@company-goes ,organ-far ,@thinner)
-    '(section 8 close ,(warmth 0.26) (over way) ,far-drum ,last-goes ,monks-far ,organ-far ,bell-line ,@thinner)
+    '(section 8 close ,(warmth 0.32) (over way) ,far-drum ,bass-goes ,second-goes ,monks-far ,bell-line ,@thinner)
+    '(section 8 close ,(warmth 0.29) (over way) ,far-drum ,lead-far ,second-goes ,organ-far ,@thinner)
+    '(section 8 close ,(warmth 0.26) (over way) ,far-drum ,second-goes ,monks-far ,organ-far ,bell-line ,@thinner)
     '(section 8 close ,(warmth 0.68) (over way) ,@all-leaving ,bell-line
-       (at 3 (rewrite march (left-out ,full-beat))) (at 5 (rewrite march (left-out ,(- 5 full-beat))) (rewrite stride bare-skinned)) (at 7 (rewrite corner (back-to stride))))))
+       (at 3 (rewrite march drawn-off)) (at 5 (rewrite march (left-out ,full-beat)) (rewrite stride bare-skinned)) (at 7 (rewrite march (left-out ,(- 5 full-beat))) (rewrite corner (back-to stride))))))

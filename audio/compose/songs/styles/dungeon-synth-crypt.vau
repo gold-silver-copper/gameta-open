@@ -37,8 +37,7 @@
 (op cr-next (m k) here
   (if (< (count m) k) 0 (if (is (eval (nth m k) here) "--------") k (cr-next m (+ k 1)))))
 ; ---- The chant ----
-; A bar on three notes, one that goes over it, one that ends at home, and an
-; end; and seven ways of putting them together (`ds-tune`).
+; A bar on three notes, one that goes over it, the first again, and its end.
 (op cr-verse () here
   (pick '(tune (0 2) (1 1/2) (2 1/2) (2 1)) '(tune (4 3/2) (3 1/2) (2 1/2) (2 3/2)) '(tune (3 2) (2 1/2) (1 1/2) (3 1)) '(tune (2 1) (1 1/2) (0 1/2) (4 2))
         '(tune (2 3/2) (1 1/2) (2 1/2) (4 3/2)) '(tune (3 1/2) (4 1/2) (2 1) (4 2)) '(tune (1 3/2) (0 1/2) (1 1/2) (3 3/2)) '(tune (4 2) (3 1/2) (4 1/2) (2 1))
@@ -51,9 +50,9 @@
 (op cr-close () here
   (pick '(tune (2 1/2) (3 1/2) (1 3)) '(tune (3 1/2) (2 1/2) (0 1/2) (1 5/2)) '(tune (2 1/2) (1 1/2) (0 1/2) (1 5/2)) '(tune (4 1/2) (3 1/2) (2 1/2) (2 1/2) (1 2))
         '(tune (3 1/2) (4 1/2) (2 1/2) (1 5/2)) '(tune (3 1/2) (2 1/2) (1 3)) '(tune (0 1/2) (2 1/2) (1 3)) '(tune (1 1/2) (0 1/2) (1 3))))
-(op cr-setting-out () here
-  (pick '(tune (4 1/2) (2 1/2) (3 1) (1 2)) '(tune (3 1) (2 1/2) (0 1/2) (1 2)) '(tune (1 1) (2 1/2) (0 1/2) (1 2)) '(tune (3 1) (4 1/2) (2 1/2) (1 2)) '(tune (0 1/2) (1 1/2) (3 1) (1 2))))
-(op cr-chant () here (ds-tune (between 1 7) (cr-verse) (cr-over-it) (cr-setting-out) (cr-close) (pick 0 1 2 1) 6))
+(op cr-chant () here
+  (let verse (cr-verse))
+  '(seq ,verse ,(cr-over-it) ,verse ,(cr-close)))
 (op whole-song () here
   (let bpm (a-tempo))
   (let key-of (a-key))
@@ -112,20 +111,19 @@
   (let first-room '(section ,(if long-one 8 4) still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line ,@(if (+ first-bare (= order 4)) '(l) '(l ,(guest-of 1)))
     ,@(if (= order 4) '(l (enters 5 ,(guest-of 1)) (at 5 (rewrite theme wheeled))) '(l))))
   ; The `nth-one` room: the other sings, and somebody else is there; in the
-  ; fourth whoever was in the third as well. (Whoever stops early, it is never
-  ; the lament: its last note would be lost.)
+  ; fourth whoever was in the third as well.
   (let next-room (vau (nth-one more) there
     '(rewrite room ,@(if (* long-one (= nth-one 2)) '(l shorter) '(l)) ,@(if (* (= order 4) (= nth-one 2)) '(l (left-by at) (left-by enters)) '(l)) ,@more
       (left-by ,(called (singer (+ nth-one 1)))) (joined-by ,(singer nth-one))
       ,@(if (if (= nth-one 4) 1 (if (= nth-one 2) (+ first-bare (= order 4)) 0)) '(l) '(l (left-by ,(called (guest-of (- nth-one 1))))))
       (joined-by ,(guest-of nth-one))
-      ,@(pick '(l) '(l) '(l (left-by out) (joined-by (out 2 ,(called (guest-of nth-one)))))))))
+      ,@(pick '(l) '(l) '(l (left-by out) (joined-by (out 2 ,(called (singer nth-one)))))))))
   (let one-more (vau (nth-one) there '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room nth-one '(l)) room)))
   (let upside-down (vau (nth-one) there '(l
     (rewrite theme (back-to motif) mirrored)
     (rewrite way (harmonised-in-triads theme ,other-turn))
     (rewrite toll counted)
-    ,(next-room nth-one '(l (cooler 0.05)))
+    ,(next-room nth-one '(l (cooler 0.05) ,@(pick '(l) '(l (joined-by (breath 1))) '(l))))
     room
     ,@(if deeper '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room (+ nth-one 1) '(l (as-a quiet) (hotter 0.14))) room) '(l)))))
   (let the-vault '(l (rewrite theme wheeled) (rewrite toll counted) vault))
@@ -171,7 +169,7 @@
       ,(nth '(l
         (section 4 open ,(warmth 0.24) (over way) ,bell-line ,organ-line)
         (section 4 open ,(warmth 0.22) (over way) ,(from-far (singer 2)))
-        (section 4 open ,(warmth 0.29) (over way) ,organ-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (out 1 organ))))
+        (section 4 open ,(warmth 0.29) (over way) ,organ-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (breath 1))))
         (section 4 open ,(warmth 0.69) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)))
         (section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks))))) opening)
       ; (In the vault the chant goes a note further round, twice.)
