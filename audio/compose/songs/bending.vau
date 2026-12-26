@@ -1,1 +1,51 @@
-; What dubstep does to a bass that bends: its own edits, from source to source.
+; What the dubstep styles do to a bass loop, a bar at a time, and how one line
+; is written in another's holes and on the chords' roots; for their pages,
+; `(use "bending")`, and for their books. A loop is `(seq (tune ...) ...)` in
+; steps above a root, 1 the root itself; whose chords it goes with are the
+; phrase `way`, one to a bar.
+(use "rewriting")
+; The next edit of a list of them.
+(op next-of ('rule m) here (eval (handed (nth (source rule here) 1) '(quote ,m)) here))
+; One stroke left out; the end falling to the root and further; the first
+; half of a bar at half its pace.
+(op opened (which m) here
+  (item-by-item (vau (n k all) there (if (= k which) (note-gone n) n)) (source m here)))
+(op sunk (m) here
+  (item-by-item (vau (n k all) there (if (= k all) '(1 ,(note-beats n) (bend -12)) n)) (source m here)))
+(op dragged (m) here '(tune ,@(drawn (source m here) 1 4)))
+(op drawn (m k left) here
+  (let long (* 2 (note-beats (nth m k))))
+  (if (< long left)
+    '(l (,(called (nth m k)) ,long) ,@(drawn m (+ k 1) (- left long)))
+    '(l (,(called (nth m k)) ,left))))
+; Done to its first bar and its third.
+(op in-odd ('how m) here
+  (item-by-item (vau (b k all) there
+    (if (= (mod k 2) 1) (eval (handed how '(quote ,b)) here) b)) (source m here)))
+; A line written above a root, on the root of the chord of each bar.
+(op walking (line under-it) here
+  '(seq ,@(item-by-item (vau (c k all) there (moved (- (eval (called c) there) 1) (nth line k))) under-it)))
+(op bass-of ('line) here
+  (step '(low (low (free ,(walking (source line here) (source 'way here))))) here))
+; A word in every hole of a line, as long as the hole is, and nowhere else.
+(op answering (line word) here
+  (item-by-item (vau (b k all) there
+    (item-by-item (vau (n i of) there
+      (if (note-rests n)
+        '(several ,@(item-by-item (vau (w j more) there '(,(called w) ,(* (note-beats n) (note-beats w)))) word))
+        '(- ,(note-beats n)))) (source b here))) line))
+(op answer-of ('line 'word) here
+  (step '(low (low (free ,(walking (answering (source line here) (source word here)) (source 'way here))))) here))
+; The kick of each bar where a line strikes, but not on the snare.
+(op begun-at (m k) here (if (= k 1) 0 (+ (note-beats (nth m (- k 1))) (begun-at m (- k 1)))))
+(op but-the-snare (m) here
+  (let m (source m here))
+  (item-by-item (vau (n k all) there (if (= (begun-at m k) 2) (note-gone n) n)) m))
+(op kicked-with ('what m) here
+  (let whole (source what here))
+  (item-by-item (vau (d k all) there (kicked-as (but-the-snare (nth whole k)) (source d here))) (source m here)))
+(op twice-as-fast (m) here '(stretch 1/2 ,m))
+; ---- What differs from song to song ----
+(op nearly (hot) here
+  (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
