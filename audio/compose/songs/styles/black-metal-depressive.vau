@@ -146,8 +146,13 @@
         '(l (section ,opens open ,(warmth 0.31) (over way) ,bowed ,@(pick '(l) '(l (upper (loop ,figure))) padded)))
         '(l (section ,opens open ,(warmth 0.27) (over way) (guitars (loop sung))))
         '(l (section ,opens open ,(warmth 0.7) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))))
+      ; 1 three falls, each from lower, and a clean guitar between them; 2 it storms
+      ; at once, and is left with less each time; 3 the tune alone, then the wall,
+      ; and down; 4 two storms with a hollow between them, and a third that has
+      ; forgotten how; 5 it is forgotten in the middle of the storm, which goes on
+      ; without it; 6 quiet for long, one storm, and quieter still. (In the list
+      ; itself a remark would be counted as one of them.)
       ,@(nth '(ways
-        ; Three falls, each from lower, and a clean guitar between them.
         (l
           lament
           ,@sinking ,(struck-by 'treading 'halving)
@@ -158,7 +163,6 @@
           lament
           ,@sinking-on ,@faded
           grief)
-        ; It storms at once, and is left with less each time.
         (l
           ,(struck-by 'treading 'halving)
           grief
@@ -168,7 +172,6 @@
           grief
           ,@sinking-last ,fingered ,@hollow-cut
           hollow)
-        ; The tune alone, then the wall; and down.
         (l
           hollow
           ,@sinking ,@lament-cut
@@ -179,8 +182,6 @@
           (section 8 still ,(warmth 0.28) (over way) (guitars (loop sung)))
           ,@sinking-on ,@faded
           grief)
-        ; Two storms with a place between them where there is none, and a third
-        ; that has forgotten how.
         (l
           ,(struck-by 'treading 'halving)
           grief
@@ -192,7 +193,6 @@
           lament
           ,@sinking-on ,@faded
           grief)
-        ; It is forgotten in the middle of the storm, which goes on without it.
         (l
           lament
           ,@sinking ,(struck-by 'treading 'blasted)
@@ -201,7 +201,6 @@
           grief
           ,@sinking-last ,fingered ,@hollow-cut
           hollow)
-        ; Quiet for long; one storm; quieter still.
         (l
           lament
           ,@sinking ,fingered ,@hollow-cut
