@@ -921,7 +921,7 @@ fn who_copies_the_coming_bar_is_caught() {
     assert_eq!(early_ones_are_on_the_chords(&own, shelf), Ok(()));
     let of = |way: &str| {
         page(&format!("(seam calm drop {way})"), "")
-            .replace("(6 1) (4 1) (5 1)))", "(6 1) (4 1) (2 1)))")
+            .replace("(6 1) (4 1) (5 1)))", "(6 1) (4 1) (3 1)))")
     };
     for way in ["(closing-in 4 bass)", "(swells 4 bass)", "(already 2 bass)"] {
         let text = of(way);
