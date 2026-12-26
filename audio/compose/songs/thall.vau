@@ -108,16 +108,22 @@
 ; on the same ones: `(moves edit turn edit turn turn)`, the last for the tune at
 ; twice its pace.
 (op thall-moves (sung way turn end-of-it trip) here
-  (let t1 (turn-for (thall-after sung end-of-it) turn '(ways ,way) 6))
+  (let t1 (turn-for (thall-after sung end-of-it) turn '(ways ,way) 12))
   (let way-one (way-under (thall-after sung end-of-it) t1))
-  (let t2 (turn-for (thall-after sung trip) turn '(ways ,way ,way-one) 6))
+  (let t2 (turn-for (thall-after sung trip) turn '(ways ,way ,way-one) 12))
   (let way-two (way-under (thall-after sung trip) t2))
-  '(moves ,end-of-it ,t1 ,trip ,t2 ,(turn-for (thall-after sung 'diminished) turn '(ways ,way ,way-one ,way-two) 6)))
+  '(moves ,end-of-it ,t1 ,trip ,t2 ,(turn-for (thall-after sung 'diminished) turn '(ways ,way ,way-one ,way-two) 12)))
 (op way-under (sung turn) here (eval '(in-four (harmonised ,sung ,turn 0)) here))
 (op turn-for (sung turn but-not tries) here
   (if (< tries 1) turn
-    (if (eval '(+ 0 ,@(each k (count but-not) (is (way-under sung turn) (nth but-not k)))) here)
+    (if (+ (* (< 6 tries) (< (chords-in (way-under sung turn)) 3)) (eval '(+ 0 ,@(each k (count but-not) (is (way-under sung turn) (nth but-not k)))) here))
       (turn-for sung (+ 1 (mod turn 6)) but-not (- tries 1)) turn)))
+; How many different chords four bars have. (Three at the least, where the tune
+; lets them: six times round it is asked for that, and six times without.)
+(op chords-in (way) here
+  (+ 1 (new-at way 2 1) (* (new-at way 3 1) (new-at way 3 2)) (* (new-at way 4 1) (new-at way 4 2) (new-at way 4 3))))
+(op new-at (way k than) here
+  (- 1 (= (eval (called (nth way k)) here) (eval (called (nth way than)) here))))
 ; An edit done while the song is being written.
 (op thall-after (sung by-what) here
   (if (count by-what) (if (is (called by-what) 'then) (thall-from sung by-what 1) (thall-once sung by-what)) (thall-once sung by-what)))

@@ -118,9 +118,12 @@
 (op dragged (which m) here
   (bars-of which m (vau (b k) there
     (item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one)))) '(bar ,@(tidied b 1 (/ (room-in there) 2) 0))))))
-; The last stroke of it is not choked but let go.
+; The last stroke of it is not choked but let go; and where it is the only one,
+; it is on the one.
 (op rung-out (m) here
-  (bars-of 4 m (vau (b k) there (left-to-ring b (last-stroke b (count b))))))
+  (bars-of 4 m (vau (b k) there
+    (if (< (strokes-from b 1) 2) '(bar (rung ,(steps-up (nth b (last-stroke b (count b)))) ,(room-in there)))
+      (left-to-ring b (last-stroke b (count b)))))))
 (op left-to-ring (b i) here
   (item-by-item (vau (one k all) there
     (if (< k i) one (if (= k i) '(rung ,(steps-up one) ,(long-from b i)) '(none)))) b))

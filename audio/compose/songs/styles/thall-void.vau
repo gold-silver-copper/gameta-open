@@ -68,7 +68,7 @@
 (op moves-whole (turn by-what) here
   '(s (rewrite theme ,@by-what) (rewrite way (harmonised theme ,turn) in-four) (rewrite riff (back-to first-riff) (upon way))))
 ; ---- What differs from song to song ----
-(op void-edge () here (pick '(l (breath 1)) '(l) '(l (out 2 guitars)) '(l)))
+(op void-edge () here (pick '(l (breath 1)) '(l) '(l (out 2 held)) '(l)))
 ; How it opens: the riff behind a wall, the tune with no riff, the two of them
 ; far off, or the riff at once with everyone under it. (The first peak is there
 ; within twenty seconds: a slow song has no time for a climb before it.)
@@ -127,10 +127,10 @@
   (let bpm (a-tempo))
   (let quick (< 106 bpm))
   (let meter (pick 1 1 1 7/8))
-  (let turn (between 1 6))
   (let air-long (if quick (pick 4 8) 4))
   (let motif-is (void-tune))
-  (let way (eval '(in-four (harmonised ,motif-is ,turn 0)) here))
+  (let turn (turn-for motif-is (between 1 6) '(ways) 12))
+  (let way (way-under motif-is turn))
   (let said (thall-moves motif-is way turn (new-end) (journey)))
   (let goes '(s ,@(void-opens quick) ,@(void-ways said quick)))
   '(page
