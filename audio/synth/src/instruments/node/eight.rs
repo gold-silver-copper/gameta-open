@@ -345,8 +345,13 @@ impl Player for EightPlayer {
     fn express(&mut self, pitch: f32, timbre: f32, extras: &[f32]) {
         let [bright, rest @ ..] = &mut self.played;
         let turned = news(std::slice::from_mut(bright), &[timbre]) | news(rest, extras);
-        if news(std::slice::from_mut(&mut self.pitch), &[pitch]) || turned {
+        let bent = news(std::slice::from_mut(&mut self.pitch), &[pitch]);
+        if turned {
             self.turn();
+        } else if bent {
+            // (A bend moves the pitch alone, every sample of it.)
+            let [.., tune] = self.built;
+            self.bass.push(self.pitch + tune);
         }
     }
 
