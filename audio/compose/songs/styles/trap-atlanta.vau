@@ -132,6 +132,7 @@
       ,(a-band bpm)
       ; The hook, as it is, and what it will stand on.
       ,(pick
+        '(section 8 open ,(warmish 0.24) (over way) (lead (loop (low (free theme)))))
         '(section 8 open ,(warmish 0.38) (over way) (lead (loop (low (free theme)))) (held (loop (low way))) (breath 1))
         '(section 8 open ,(warmish 0.33) (over way) (toll bell-once) (lead (loop (low (free theme)))) (held (loop (low way))))
         '(section 8 open ,(warmish 0.46) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (out 1 low808))

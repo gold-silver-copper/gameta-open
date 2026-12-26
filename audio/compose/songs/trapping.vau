@@ -89,7 +89,7 @@
   (let down (near-in (- up 1) chord))
   (if (< long 2) '(several (,up 1/2) (,down ,(- long 1/2)))
     (if (< long 5/2) '(several (- 1/2) (,up 1/2) (,(+ up 1) 1/2) (,down ,(- long 3/2)))
-      '(several (- 1/2) (,up 1/2) (,(+ up 1) 1/2) (,down 1/2) (- ,(- long 2))))))
+      '(several (- 1) (,up 1/2) (,(+ up 1) 1/2) (,down ,(- long 2))))))
 ; The nearest step, going down, that is in a chord of the page: `(6 1)`, or a
 ; bare one, `(6 1 open)`.
 (op near-in (d chord) here

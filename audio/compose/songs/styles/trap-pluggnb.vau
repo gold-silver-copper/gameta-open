@@ -123,6 +123,7 @@
       ,(a-band bpm)
       ; The tune on its first chords.
       ,(pick
+        '(section 8 open ,(warmish 0.24) (over way) (lead (loop (low (free theme)))))
         '(section 8 open ,(warmish 0.38) (over way) (lead (loop (low (free theme)))) ,plush (breath 1))
         '(section 8 open ,(warmish 0.33) (over way) (lead (loop (low (free theme)))) ,bed (breath 1))
         '(section 8 open ,(warmish 0.46) (over way) (lead (loop (low (free theme)))) (low808 (loop deep)) (out 1 low808))
