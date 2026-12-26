@@ -200,9 +200,10 @@
     ; The keys, under the tune: chords picked in a pattern of their own, until they know it.
     (phrase comp ,(if three (pick '(pulse "----X---X-------" (low (melodic-hands way))) '(pulse "X---x---x-------" (low (melodic-hands way))) '(pulse "----X-x-X-------" (low (melodic-hands way))) '(arp 1 (low (melodic-hands way))) '(arp 1/2 (low (melodic-hands way))))
       (pick '(pulse "X--x--x---x-x---" (low (melodic-hands way))) '(pulse "X-----x---x-----" (low (melodic-hands way))) '(pulse "X---x---x---x-x-" (low (melodic-hands way))) '(arp 1 (low (melodic-hands way))) '(arp 1/2 (low (melodic-hands way))) '(arp 3/2 (low (melodic-hands way))))))
-    (phrase deep (pulse ,(if three (pick "X---------------" "X-------x-------" "X---------------|X-------x-------") (pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---")) (bottom (low (low (low way))))))
+    ; (In three the low end lets go of the third beat: it is up to the next first.)
+    (phrase deep (pulse ,(if three (pick "X---------------" "X-----x---------" "X---------------|X---------x-----") (pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---")) (bottom (low (low (low way))))))
     (phrase beat
-      ,(if three '(grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "----" "x---") "----|X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
+      ,(if three '(grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "----" "---x") "----|X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "---x") "----"))
           (snare ,(pick "----X---x-------" "----X---X-------")) (ghost ,(pick "--o----o--o-----" "-------o-o------" "---o--o----o----")) (ride ,(pick "x---x-x-x-x-----" "x-x-x-x-x-x-----")))
         '(grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "----" "--x-") "|" "X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
         (snare "----X-------X---") (ghost ,(pick "-------o-o-----o" "---o---o-o----o-" "--o----o--o----o" "-------o-o--o---"))

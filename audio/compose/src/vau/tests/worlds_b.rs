@@ -869,6 +869,32 @@ fn a_third_of_lolicore_ends_loud_and_stops_dead_at_home() {
     );
 }
 
+/// A melodic in three is a waltz: the bass is on the first beat of its bars,
+/// and seldom on the third.
+#[test]
+fn a_waltz_leans_on_its_first_beat() {
+    let (mut waltzes, mut wrong) = (0, Vec::new());
+    for n in 98600..98730 {
+        let p = crate::vau::styled("breakcore", "melodic", n).unwrap();
+        if !p.page.contains("(meter 3/4)") {
+            continue;
+        }
+        waltzes += 1;
+        let on = |beat: f64| {
+            (p.beats.iter().filter(|b| b.who == "bass"))
+                .filter(|b| matches!(b.what, crate::vau::Sound::Note(_)))
+                .filter(|b| ((b.at / 0.75).fract() * 3.0 - beat).abs() < 0.1)
+                .count()
+        };
+        let (first, third) = (on(0.0), on(2.0));
+        if first < 3 * third {
+            wrong.push(format!("{n}: {first} on the first, {third} on the third"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!((12..=34).contains(&waltzes), "{waltzes} of 130");
+}
+
 /// The marks and a page of each world, for reporting.
 #[test]
 #[ignore = "a report, run by hand"]
