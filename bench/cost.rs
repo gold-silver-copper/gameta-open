@@ -30,14 +30,15 @@ fn main() {
         host.seek_at(&made, EngineFrame(0), SongFrame(0)).expect("sought");
         let mut render = Render::new(engine);
         let mut second = vec![0.0f32; 2 * RATE as usize];
-        let (mut took, mut peak) = (Vec::new(), 0.0f32);
+        let (mut took, mut peak, mut mark) = (Vec::new(), 0.0f32, 0xcbf2_9ce4_8422_2325u64);
         for _ in 0..secs.ceil() as usize {
             let began = Instant::now();
             render.pull(&mut second, 2);
             took.push(format!("{:.2}", began.elapsed().as_secs_f64() * 1000.0));
             peak = second.iter().fold(peak, |p, x| p.max(x.abs()));
+            for x in &second { mark = (mark ^ u64::from(x.to_bits())).wrapping_mul(0x100_0000_01b3); }
             host.drain();
         }
-        println!("{{\"song\":\"{song}\",\"peak\":{peak:.3},\"ms\":[{}]}}", took.join(","));
+        println!("{{\"song\":\"{song}\",\"peak\":{peak:.3},\"mark\":\"{mark:016x}\",\"ms\":[{}]}}", took.join(","));
     }
 }
