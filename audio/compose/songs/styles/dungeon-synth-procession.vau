@@ -123,9 +123,9 @@
   (let side (pick 'snare 'tom3 'tom2))
   (let full-beat (pick 2 3))
   ; Who else walks in it: somebody who holds the chords, a bell that strikes
-  ; the first note of each bar of the tune, both, or neither.
+  ; the tune's first note every other bar, both, or neither.
   (let bed (pick '(organ (loop way)) '(monks (loop (fifths (low way)))) '(organ (loop (low way)))))
-  (let bell-line '(bell (pulse "X---------------" (loop (high (free theme))))))
+  (let bell-line '(bell (pulse "X---------------|----------------" (loop (high (free theme))))))
   ; (No song stays on its first chords, though its tune is only graced.)
   (let company (pick '(l bed bell) '(l bell bed) '(l bed) '(l bed bell) '(l bell) '(l bed) '(l)))
   (let joins (each k (count company) (if (is (nth company k) 'bed) bed bell-line)))
@@ -237,7 +237,7 @@
         (joined-by (at ,(if long-finale 9 5) (rewrite shadow (back-to motif) ,(nth voices-of (+ voice 1))) ,sung-again)))
       road
       (rewrite theme (back-to motif))
-      ,@(pr-going has-bed bed bass-line far-drum chapel-singer (if long-finale '(l shorter shorter) '(l shorter)) to-home (if (= chapel-long 4) to-home '(l))))))
+      ,@(pr-going has-bed bed bass-line far-drum chapel-singer (if long-finale '(l shorter shorter) '(l shorter)) to-home (if (= chapel-long 4) (if chords-there to-home 'longer) '(l))))))
 ; Far off: the drum and whoever holds the chords, the drum and its bass, the
 ; tune alone, or somewhere in the middle of it.
 (op pr-coming (few the-edge has-bed bed bass-line far-drum) here
@@ -258,7 +258,7 @@
     '(l (section 8 close ,(warmth 0.35) (over way) ,far-drum (lead (leave 4 (loop (far (free theme))))) ,@the-bed ,@thinner))
     '(l (section 8 close ,(warmth 0.32) (over way) ,far-drum (bass (leave 4 (seq ,@bass-line))) (second (leave 4 (loop (far (free theme))))) ,@thinner))
     '(l (section 8 close ,(warmth 0.29) (over way) ,far-drum (lead (loop (far (free theme)))) (second (loop (far (low (free theme))))) ,@thinner))
-    '(l ,@chapel-home (rewrite chapel (as-a close) (cooler 0.08) (left-by out) (given-to ,singer ,(if (is singer 'lead) 'second 'lead))) chapel)
+    '(l ,@(if (is chapel-home 'longer) '(l) chapel-home) (rewrite chapel (as-a close) (cooler 0.08) ,@(if (is chapel-home 'longer) '(l longer) '(l)) (left-by out) (given-to ,singer ,(if (is singer 'lead) 'second 'lead))) chapel)
     '(l (section 8 close ,(warmth 0.23) (over way) (lead (leave 4 (loop (far (free theme)))))))
     '(l ,@to-home (rewrite march drawn-off) (rewrite road (as-a close) (cooler 0.31) ,@whole-again (left-by at) (left-by second)) road)
     '(l ,@to-home (rewrite march drawn-off) (rewrite road (as-a close) (cooler 0.29) ,@whole-again (left-by at) (left-by second) (given-to lead second)) road)))

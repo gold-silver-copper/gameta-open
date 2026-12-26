@@ -496,14 +496,13 @@ fn scenes_of(song: &Song, page: &str) -> Vec<Scene> {
 fn asked_for(page: &str) -> (Vec<String>, bool) {
     let trees = read("page", page).unwrap();
     let phrase = |t: &&read::Node| {
-        let l = t.list().unwrap();
-        t.head() == Some("phrase") && l[2].head() == Some("section")
+        t.head() == Some("phrase") && t.list().unwrap()[2].head() == Some("section")
     };
     let named: Vec<&str> = (trees.iter().filter(phrase))
         .filter_map(|t| t.list().unwrap()[1].word())
         .collect();
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
-    let song = &song.list().unwrap()[1..];
+    let song = &song.list().unwrap()[2..];
     let of = |l: &read::Node| match l.word() {
         Some(w) => named.contains(&w).then(|| w.to_owned()),
         None => (l.head() == Some("section")).then(|| l.at.to_string()),

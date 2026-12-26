@@ -304,6 +304,9 @@ pub struct Eval {
     pub section: Option<Section>,
     /// What each version was a version of, as the page has it.
     pub firsts: BTreeMap<usize, Node>,
+    /// Each version itself, and the phrase being rewritten, if one is.
+    pub made_of: BTreeMap<usize, Node>,
+    pub rewriting: Option<Rc<str>>,
     /// What was rewritten since the last section: told with the next.
     pub between: Vec<Told>,
     /// Which of its book's songs is being written.
@@ -357,6 +360,8 @@ impl Eval {
             section: None,
             between: Vec::new(),
             firsts: BTreeMap::new(),
+            made_of: BTreeMap::new(),
+            rewriting: None,
             number: 0,
             book: 0,
             hired: Vec::new(),
