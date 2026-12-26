@@ -81,11 +81,11 @@
         '(section 4 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/4 way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.7) (over way) (held (loop way)) (wub (loop (wobbled sway (leaps-of leap)))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.67) (over way) (held (loop way)) (drums (loop beats)) (lead (loop (free theme))))))
-; One that falls into the drop as it is: the chords are alone at its end.
+; One that falls into the drop as it is: the tune is alone at its end.
 (op a-falling-in () here
-  (pick '(section 8 open ,(nearly 0.39) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 lead))
-        '(section 8 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out 2 keys lead))
-        '(section 4 open ,(nearly 0.36) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 lead))))
+  (pick '(section 8 open ,(nearly 0.39) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 held))
+        '(section 8 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out 2 held keys))
+        '(section 4 open ,(nearly 0.36) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 held))))
 (op a-parting () here
   (pick
     '(l (section 8 close ,(nearly 0.29) (over way) (held (leave 4 (till-home way (tune (1 4))))) (lead (leave 4 (loop (free theme))))))
@@ -119,7 +119,7 @@
   (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn)))
   (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn)))
   (let lush '(section 8 quiet ,(nearly 0.42) (over way) (held (loop way)) (lead (loop (free theme)))))
-  (let sparkling '(section 8 still ,(nearly 0.34) (over way) (held (loop way)) (keys (loop (arp 1/2 way)))))
+  (let sparkling '(section ,(pick 4 8) still ,(nearly 0.34) (over way) (held (loop way)) (keys (loop (arp 1/2 way)))))
   (let short '(section 4 still ,(nearly 0.3) (over way) (held (loop way))))
   (let lush-and-down '(section 8 quiet ,(nearly 0.44) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out ,(pick 2 4) keys lead)))
   (let filling '(rewrite beats (in-bar 4 (snared ,(pick "--------X-----x-" "--------X---X---" "--------X-----XX")))))
@@ -155,7 +155,10 @@
     '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,short up ,@sung ,@way-out)
     '(l ,(a-falling-in) drop ,@coloured ,@elsewhere ,lush-and-down ,@sung ,@bared ,@way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,short ,@coloured ,@bared ,@sung ,@late-way-out)
-    '(l ,(an-opening) up drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@way-out)))
+    '(l ,(an-opening) up drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@way-out))
+    '(l ,(an-opening) up drop ,@elsewhere ,lush ,@coloured ,@sung ,@way-out)
+    '(l ,(a-falling-in) drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@way-out)
+    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,lush-and-down ,@bared ,@sung ,@way-out))
   '(page
     ; colorbass: the chords change colour, and everybody is made of them
     (use "forms")
