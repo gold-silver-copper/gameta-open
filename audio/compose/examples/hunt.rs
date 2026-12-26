@@ -1362,6 +1362,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if !p.versions.is_empty() {
                 flags.extend(versions(&p, &song, deep)?);
             }
+            if deep {
+                shared::survey(&p, &song, style, &mut flags);
+            }
             let duration = p.score.chart.end.to_f64() * 240. / p.score.chart.bpm.get();
             println!(
                 "CASE {input} {n} {style} {duration:.3}s {} sections",
@@ -1551,8 +1554,8 @@ pub mod contour {
         rc::Rc,
     };
     type Any<T> = Result<T, Box<dyn std::error::Error>>;
-    const VOICES: [&str; 9] = [
-        "lead", "bow", "solo", "treble", "alto", "tenor", "violins", "upper", "second",
+    const VOICES: [&str; 10] = [
+        "lead", "bow", "solo", "treble", "alto", "tenor", "violins", "upper", "second", "saw",
     ];
     fn unsnap(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let Some(Value::Prim(section)) = here.names.get("real-section") else {
@@ -1753,5 +1756,259 @@ pub mod contour {
         out.flush()?;
         println!("Summary {target} {count} pages");
         Ok(())
+    }
+}
+// Style laws shared with growing.rs
+mod shared {
+    use super::*;
+    use compose::vau::{eval::version_of, facts, play, read::read, shelf, song};
+    type Wrong = Option<String>;
+    fn phrases(p: &Piece) -> BTreeMap<String, Node> {
+        (read("page", &p.page).unwrap().iter())
+            .filter(|t| t.head() == Some("phrase"))
+            .map(|t| match t.list().unwrap() {
+                [_, name, body, ..] => (name.to_string(), body.clone()),
+                other => panic!("not a phrase: {other:?}"),
+            })
+            .collect()
+    }
+
+    fn words(n: &Node, out: &mut Vec<String>) {
+        out.extend(n.word().map(str::to_owned));
+        let skip = if n.head() == Some("rewrite") { 2 } else { 0 };
+        for x in n.list().unwrap_or_default().iter().skip(skip) {
+            words(x, out);
+        }
+    }
+
+    /// Nothing is prepared: the page has no second way of anything ready.
+    fn nothing_is_prepared(p: &Piece) -> Wrong {
+        let mut pending = Vec::new();
+        let mut left = phrases(p);
+        if let Some(other) = left.keys().find(|w| w.starts_with("other-")) {
+            return Some(format!("`{other}` is on the page"));
+        }
+        for t in read("page", &p.page).unwrap() {
+            if t.head() == Some("song") {
+                words(&t, &mut pending);
+            }
+        }
+        // Rewriting a spare phrase does not count as playing it.
+        while let Some(name) = pending.pop() {
+            if name.starts_with("other-") {
+                return Some(format!("`{name}` is on the page"));
+            }
+            if let Some(body) = left.remove(&name) {
+                words(&body, &mut pending);
+            }
+        }
+        left.keys()
+            .next()
+            .map(|w| format!("`{w}` prepared but never used"))
+    }
+
+    fn after_one_minute(p: &Piece, played: &play::Song) -> (usize, usize, usize, usize) {
+        let mut by = 0;
+        let mut line = 0;
+        let mut either = 0;
+        let mut total = 0;
+        let mut attacks = BTreeMap::new();
+        let mut reads = Vec::new();
+        for e in &played.music.events {
+            let Some(who) = e.part.as_deref() else {
+                continue;
+            };
+            let at = e.at.to_f64();
+            match e.what {
+                What::Read(_) => reads.push((who, at, at + e.len.to_f64(), e)),
+                What::Hit { .. } | What::Note { .. } => attacks
+                    .entry((who, at.to_bits()))
+                    .or_insert_with(Vec::new)
+                    .push(e),
+                _ => (),
+            }
+        }
+        for b in p
+            .beats
+            .iter()
+            .filter(|b| b.at * 240. >= 60. * p.score.chart.bpm.get())
+        {
+            total += 1;
+            let event = attacks
+                .get_mut(&(b.who.as_str(), b.at.to_bits()))
+                .and_then(Vec::pop)
+                .or_else(|| {
+                    reads
+                        .iter()
+                        .find(|(who, a, z, _)| *who == b.who && *a <= b.at && b.at < *z)
+                        .map(|r| r.3)
+                });
+            if let Some(e) = event {
+                let direct = version_of(&e.by).is_some();
+                let call = e.line.as_ref().and_then(version_of).is_some();
+                by += usize::from(direct);
+                line += usize::from(call);
+                either += usize::from(direct || call);
+            }
+        }
+        (by, line, either, total)
+    }
+
+    fn mostly_rewritten(p: &Piece) -> Wrong {
+        let s = song("page", &p.page, shelf).unwrap();
+        let (by, line, either, total) = after_one_minute(p, &s);
+        (2 * either <= total).then(|| {
+            format!("after 1:00 {either}/{total} rewritten ({by} directly, {line} by line)")
+        })
+    }
+
+    /// Follow the one phrase the listener is to recognise, including versions
+    /// made in a rewritten scene. A return to the seed is not a second seed.
+    fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
+        let first = phrases(p);
+        let Some(body) = first.get(phrase) else {
+            return Some(format!("no {phrase}"));
+        };
+        let home = |mut text: String| {
+            for _ in 0..first.len() {
+                let Some(n) = first.get(&text) else { break };
+                text = n.to_string();
+            }
+            text
+        };
+        let seed = home(body.to_string());
+        let mut seen = BTreeSet::from([seed.clone()]);
+        let changes: Vec<_> = p.versions.iter().filter(|v| v.phrase == phrase).collect();
+        let [start, .., end] = changes.as_slice() else {
+            return Some(format!("{phrase} never goes away and back"));
+        };
+        for v in &changes[..changes.len() - 1] {
+            let next = home(read("v", &v.text).unwrap()[0].to_string());
+            if !seen.insert(next) {
+                return Some(format!(
+                    "bar {} L{}: {phrase} repeats an earlier version",
+                    v.from + 1.,
+                    v.by.0
+                ));
+            }
+        }
+        if home(read("v", &end.text).unwrap()[0].to_string()) != seed {
+            return Some(format!(
+                "bar {} L{}: {phrase} does not come home",
+                end.from + 1.,
+                end.by.0
+            ));
+        }
+        let s = song("page", &p.page, shelf).unwrap();
+        let meter = s.meter.to_f64();
+        let facts = facts::facts("page", &p.page, shelf).unwrap();
+        let mut plain = false;
+        let mut back = false;
+        for section in &facts.sections {
+            let from = section.from as f64 * meter;
+            let to = section.to as f64 * meter;
+            for l in section
+                .lines
+                .iter()
+                .filter(|l| l.phrase.as_deref() == Some(phrase))
+            {
+                let heard = p
+                    .beats
+                    .iter()
+                    .filter(|b| b.who == l.who && from <= b.at && b.at < to);
+                if player.split('|').any(|w| w == l.who)
+                    && l.plain()
+                    && heard.clone().any(|b| b.at < start.from)
+                {
+                    plain = true;
+                }
+                if heard.clone().any(|b| b.at >= end.from) {
+                    back = true;
+                }
+            }
+        }
+        if !plain {
+            return Some(format!(
+                "bar {}: {phrase} changed before {player} said it plainly",
+                start.from + 1.
+            ));
+        }
+        if !back {
+            return Some(format!(
+                "bar {}: nobody plays the return of {phrase}",
+                end.from + 1.
+            ));
+        }
+        None
+    }
+
+    pub fn survey(p: &Piece, s: &play::Song, style: &str, flags: &mut Vec<Flag>) {
+        let (a, b, c, n) = after_one_minute(p, s);
+        println!("SOURCE {style} {} {a} {b} {c} {n}", p.number);
+        let mut notes = p.clone();
+        notes.beats.retain(|b| matches!(b.what, Sound::Note(_)));
+        let (u, v, w, m) = after_one_minute(&notes, s);
+        println!("NOTES {style} {} {u} {v} {w} {m}", p.number);
+        let mut say = |kind, why| {
+            flags.push(Flag {
+                kind,
+                bar: 1,
+                line: 1,
+                why,
+            })
+        };
+        let defs = phrases(p);
+        let choices = [
+            ("theme", "lead"),
+            ("line", "lead"),
+            ("subject", "treble"),
+            ("ritornello", "solo"),
+            (
+                "riff",
+                if p.genre == "dubstep" {
+                    "wub"
+                } else {
+                    "guitars"
+                },
+            ),
+        ];
+        let mut count = 0;
+        for (q, who) in choices {
+            if defs.contains_key(q) && p.versions.iter().any(|v| v.phrase == q) {
+                count += 1;
+                if let Some(w) = journey(p, q, who) {
+                    say("journey", format!("{q} {w}"));
+                }
+            }
+        }
+        if count == 0 {
+            say("journey", "unknown phrase".into())
+        }
+        if let Some(w) = nothing_is_prepared(p) {
+            say("prepared", w)
+        }
+        if 2 * c <= n {
+            say("share", format!("after 1:00 {c}/{n} rewritten"))
+        }
+        if let Some(e) = s
+            .music
+            .events
+            .iter()
+            .filter(|e| matches!(e.what, What::Stands(_)))
+            .max_by_key(|e| e.at)
+            && let What::Stands(chord) = e.what
+            && (chord.root - s.key).rem_euclid(12) != 0
+        {
+            say(
+                "home",
+                format!(
+                    "{} {} at {} L{}",
+                    chord.root,
+                    s.key,
+                    e.at.to_f64(),
+                    e.by.line
+                ),
+            )
+        }
     }
 }
