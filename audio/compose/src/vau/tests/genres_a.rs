@@ -744,14 +744,87 @@ fn sung_as_written(who: &[(Q, Q, f32)], from: f64, keep: f64, line: &[InKey]) ->
     None
 }
 
+/// A solo in numbers: its intervals and how many of them are a step, whether
+/// its last bar is a run, whether it goes by threes or off the beat, its bars,
+/// how many are like the one before (as long and as high in turn, or the same
+/// notes coming back in the same order) and how long such a row is at most.
+struct Solo {
+    intervals: usize,
+    steps: usize,
+    runs: bool,
+    swings: bool,
+    bars: usize,
+    alike: usize,
+    longest: usize,
+}
+
+fn solo_of(line: &[(Q, Q, f32)], (from, to): (f64, f64), keep: f64) -> Solo {
+    let count = ((to - from) / keep).round() as usize;
+    let bars: Vec<Vec<(f64, f32)>> = (0..count)
+        .map(|k| {
+            let a = from + k as f64 * keep - 1e-6;
+            let notes = line.iter().map(|n| (n.0.to_f64() - a, n.2));
+            notes.filter(|n| (0.0..keep).contains(&n.0)).collect()
+        })
+        .collect();
+    let step = |a: f32, b: f32| (1.0..=2.0).contains(&(b - a).abs());
+    let of = |bar: &[(f64, f32)]| bar.windows(2).filter(|w| step(w[0].1, w[1].1)).count();
+    let all: Vec<(f64, f32)> = bars.iter().flatten().copied().collect();
+    let last = bars.last().map_or(&[][..], Vec::as_slice);
+    // (In sixteenths: a third of a beat is none, and off the beat is where most
+    // of its notes are when they begin on none.)
+    let swings = bars.iter().any(|b| {
+        let at: Vec<f64> = b.iter().map(|n| (n.0 - 1e-6) * 16.0).collect();
+        let threes = at.iter().any(|x| (x - x.round()).abs() > 0.1);
+        let on = |by: i64| at.iter().filter(|x| x.round() as i64 % 4 == by).count();
+        threes || (on(2) >= 3 || keep < 1.0 && on(2) >= 2) && on(0) <= 1
+    });
+    let when =
+        |b: &[(f64, f32)]| -> Vec<i64> { b.iter().map(|n| (n.0 * 960.0).round() as i64).collect() };
+    let way = |b: &[(f64, f32)]| -> Vec<i8> {
+        let up = |w: &[(f64, f32)]| (w[1].1 > w[0].1) as i8 - (w[1].1 < w[0].1) as i8;
+        b.windows(2).map(up).collect()
+    };
+    let order = |b: &[(f64, f32)]| -> Vec<usize> {
+        let mut seen: Vec<f32> = Vec::new();
+        let place = |n: &(f64, f32)| match seen.iter().position(|p| *p == n.1) {
+            Some(k) => k,
+            None => {
+                seen.push(n.1);
+                seen.len() - 1
+            }
+        };
+        b.iter().map(place).collect()
+    };
+    let (mut alike, mut row, mut longest) = (0, 1, 1);
+    for w in bars.windows(2) {
+        let (a, b) = (&w[0], &w[1]);
+        let same = when(a) == when(b) && (way(a) == way(b) || order(a) == order(b));
+        alike += usize::from(same);
+        row = if same { row + 1 } else { 1 };
+        longest = longest.max(row);
+    }
+    Solo {
+        intervals: all.len().saturating_sub(1),
+        steps: of(&all),
+        runs: last.len() >= 6 && 5 * of(last) >= 4 * (last.len() - 1),
+        swings,
+        bars: bars.len(),
+        alike,
+        longest,
+    }
+}
+
 struct Concerto {
     wrong: Vec<String>,
     /// Notes their players do not have.
     outside: Vec<String>,
     /// The ritornello: whole at home first and last, and elsewhere between.
     round: bool,
-    /// How many different figures its solos are made of.
+    /// How many different lists of ways its solos go by.
     figures: usize,
+    /// Its solos after what they quote, in numbers.
+    solos: Vec<Solo>,
     /// Leaps of more than an octave within a solo or a tutti.
     leaps: Vec<f32>,
 }
@@ -766,6 +839,7 @@ fn concerto(p: &Played) -> Concerto {
     let whole = page.as_ref().map(ToString::to_string);
     let (mut wrong, mut leaps) = (Vec::new(), Vec::new());
     let (mut tuttis, mut figures) = (Vec::new(), std::collections::BTreeSet::new());
+    let mut solos = Vec::new();
     // (Its last bars are drawn out: they are not measured.)
     let scenes = super::scenes(&p.page);
     for s in &scenes[..scenes.len() - 1] {
@@ -787,7 +861,10 @@ fn concerto(p: &Played) -> Concerto {
         if phrase == "ritornello" {
             tuttis.push(now.map(|n| n.to_string()));
         } else {
-            figures.insert(as_it_is(p, "figure", s.from).map(|n| n.to_string()));
+            figures.insert(as_it_is(p, "ways", s.from).map(|n| n.to_string()));
+            let from = s.from + 2.0 * keep;
+            let to = s.from + s.bars * keep;
+            solos.push(solo_of(&solo, (from, to), keep));
         }
         let (from, to) = (s.from - 1e-6, s.from + s.bars * keep - 1e-6);
         let own: Vec<f32> = (who.iter())
@@ -814,6 +891,7 @@ fn concerto(p: &Played) -> Concerto {
         outside,
         round: tuttis.first() == Some(&whole) && tuttis.last() == Some(&whole) && away,
         figures: figures.len(),
+        solos,
         leaps,
     }
 }
@@ -1371,6 +1449,39 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             check(
                 grows == 1.0,
                 format!("K3 no solo is spun like the one before {grows:.2}"),
+            );
+            // (In brackets the concertos before this one, 13 of them: solos
+            // written out, chord after chord.)
+            let solos: Vec<&Solo> = all.iter().flat_map(|c| &c.solos).collect();
+            let sum = |of: fn(&Solo) -> usize| solos.iter().map(|s| of(s)).sum::<usize>() as f64;
+            let steps = sum(|s| s.steps) / sum(|s| s.intervals).max(1.0);
+            check(
+                steps >= 0.4,
+                format!("K6 steps in the solos {steps:.2} (0.23)"),
+            );
+            let alike = sum(|s| s.alike) / sum(|s| s.bars).max(1.0);
+            let row = solos.iter().map(|s| s.longest).max().unwrap_or(0);
+            check(
+                alike < 0.1 && row <= 3,
+                format!("K7 bars of a solo like the one before {alike:.3} (0.01), {row} in a row"),
+            );
+            let runs = share(&solos, |s| s.runs);
+            check(
+                runs >= 0.9,
+                format!("K8 solos that run into the band {runs:.2} (0.76)"),
+            );
+            let swing = share(&all, |c| c.solos.iter().any(|s| s.swings));
+            check(
+                swing == 1.0,
+                format!("K9 songs with threes or notes off the beat {swing:.2} (0.23)"),
+            );
+            let early: Vec<u64> = (of.played.iter().zip(ALL))
+                .filter(|(p, _)| p.song.versions.iter().any(|v| v.from <= 0.0))
+                .map(|(_, n)| n)
+                .collect();
+            check(
+                early.is_empty(),
+                format!("K10 written again before it is heard: {early:?}"),
             );
             // (7 of 19 when each was written out.)
             let far = share(&all, |c| !c.leaps.is_empty());

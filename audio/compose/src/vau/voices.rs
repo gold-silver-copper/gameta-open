@@ -1030,7 +1030,7 @@ fn slots(notes: &[(Option<i32>, usize)], n: usize) -> Vec<Slot> {
 /// octave nearer.
 ///
 /// In a song that writes itself, of what its phrases have become by then:
-/// `(voices weave cast ground was)`: everyone in `(cast (alto subject) (bass
+/// `(voices weave cast ground was metre)`: everyone in `(cast (alto subject) (bass
 /// free) ...)` over the chords `ground`, as `(par (alto ...) (bass ...) (left
 /// ...))`, on from where `was` left them (see [`weave`]); `(voices chase
 /// subject ground pedal)`: the subject itself close behind the subject; `(voices
@@ -1045,7 +1045,7 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             Value::Code(c) => c,
             Value::Num(q) => Node {
                 at: n.at.clone(),
-                form: Form::Num(q, q.num().to_string().into()),
+                form: Form::Num(q, super::chance::spelt(q).into()),
             },
             other => return n.fault(format!("{n} is {}", other.kind())),
         });
@@ -1056,10 +1056,14 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             against(call, subject, chords, &Key::read(tonic, mode)?, own)?
         }
         (Some("turned"), [line]) => turned(line)?,
-        (Some("weave"), [cast, ground, was]) => {
+        (Some("weave"), [cast, ground, was, metre @ ..]) => {
             ev.making(call, 64 * cast.list().map_or(0, <[Node]>::len) as u64)?;
-            let three = ev.song.meter < Q::BAR;
-            let own = (seed::mix(own, ev.song.seed), three);
+            // (A book that writes a song says its metre: the song does not yet.)
+            let metre = match metre.first().map(|n| &n.form) {
+                Some(Form::Num(q, _)) => *q,
+                _ => ev.song.meter,
+            };
+            let own = (seed::mix(own, ev.song.seed), metre < Q::BAR);
             weave(call, [cast, ground, was], here, own)?
         }
         (Some("chase"), [leader]) => chase(call, leader, (None, false), here)?,
