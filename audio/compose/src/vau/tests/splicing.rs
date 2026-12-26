@@ -750,3 +750,71 @@ fn metal_does_not_outstay() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+// ---- Dark: two bows that part, and meet once ----
+
+/// Of the bars in which both bows play, from when to when, and whether what the
+/// two of them play is the same: the same notes, in whatever octave, together.
+fn bows(p: &Piece, bars: usize) -> Vec<(usize, bool)> {
+    let of = |who: &str, bar: usize| -> std::collections::BTreeSet<(i64, i64)> {
+        (p.beats.iter())
+            .filter(|b| b.who == who && b.at >= bar as f64 - 1e-6 && b.at < bar as f64 + 1.0 - 1e-6)
+            .filter_map(|b| match b.what {
+                Sound::Note(m) => Some((
+                    ((b.at - bar as f64) * 32.0).round() as i64,
+                    (m.round() as i64).rem_euclid(12),
+                )),
+                _ => None,
+            })
+            .collect()
+    };
+    (0..bars)
+        .map(|k| (k, of("bows", k), of("upper", k)))
+        .filter(|(_, a, b)| !a.is_empty() && !b.is_empty())
+        .map(|(k, a, b)| (k, a == b))
+        .collect()
+}
+
+/// The second bow begins with the first, slips away from it, and is with it again
+/// once: in the finale, from the bar where it is written, and for four bars at
+/// least. In no bar between is what they play the same.
+#[test]
+fn the_bows_of_dark_meet_once_and_late() {
+    let mut wrong = Vec::new();
+    for n in 93_900..93_940 {
+        let p = super::super::styled("breakcore", "dark", n).unwrap_or_else(|e| panic!("{e}"));
+        let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let slip = p.versions.iter().find(|v| v.phrase == "shadow").unwrap();
+        let home: Vec<f64> = (p.versions.iter())
+            .filter(|v| v.phrase == "shadow" && v.said.contains("(back-to figure)"))
+            .map(|v| v.from)
+            .collect();
+        if home.len() != 1 {
+            wrong.push(format!("{n}: home {} times", home.len()));
+            continue;
+        }
+        let end = s.music.len.0.to_f64().round() as usize;
+        let all = bows(&p, end);
+        let late = sections(&s)
+            .iter()
+            .rposition(|x| x.0 != "full" && x.0 != "close")
+            .unwrap();
+        let finale = sections(&s)[late].3;
+        let (first, meet) = (slip.from as usize, home[0] as usize);
+        let before = all.iter().filter(|b| b.0 < first).all(|b| b.1);
+        let apart: Vec<usize> = (all.iter())
+            .filter(|b| (first..meet).contains(&b.0) && b.1)
+            .map(|b| b.0 + 1)
+            .collect();
+        let together = all.iter().filter(|b| (meet..meet + 4).contains(&b.0));
+        let met = together.clone().count() == 4 && together.clone().all(|b| b.1);
+        if !before || !apart.is_empty() || !met || home[0] < finale - 1e-6 {
+            wrong.push(format!(
+                "{n}: slips at {}, together already in {apart:?}, home at {} of {end}, finale {finale}, met {met}",
+                first + 1,
+                meet + 1
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
