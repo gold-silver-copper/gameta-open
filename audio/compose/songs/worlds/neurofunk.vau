@@ -103,10 +103,10 @@
         '(section 8 open ,(nearly 0.47) (over way) (drums (loud -6 (loop break))) (lead (loop (free theme))) (out 2 drums))))
 (op a-parting () here
   (pick
-    '(l (section 8 close ,(nearly 0.3) (over way) (pad (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
-    '(l (section 8 close ,(nearly 0.26) (over way) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (section 8 close ,(nearly 0.42) (over way) (bass (leave 4 (till-home deep (low (low (low (tune (1 4)))))))) (growl (leave 4 (till-home (wobbled sway (low (low (free snarl)))) (wobbled sway (low (low (tune (1 4)))))))))))
-    '(l (section 8 close ,(nearly 0.47) (over way)
+    '(l (section 8 close ,(nearly 0.3) (over (seq (take 7 (loop way)) (chords (1 1)))) (pad (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
+    '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
+    '(l (section 8 close ,(nearly 0.42) (over (seq (take 7 (loop way)) (chords (1 1)))) (bass (leave 4 (till-home deep (low (low (low (tune (1 4)))))))) (growl (leave 4 (till-home (wobbled sway (low (low (free snarl)))) (wobbled sway (low (low (tune (1 4)))))))))))
+    '(l (section 8 close ,(nearly 0.47) (over (seq (take 7 (loop way)) (chords (1 1))))
           (drums (seq (take 7 (loop break)) (grid (kick "X---------------") (crash "X---------------"))))
           (bass (till-home deep (low (low (low (tune (1 4)))))))
           (growl (till-home (wobbled sway (low (low (free snarl)))) (low (low (tune (1 4 hard)))))))))
