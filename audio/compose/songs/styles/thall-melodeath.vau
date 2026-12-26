@@ -58,10 +58,10 @@
     ; A calm early, and then no rest.
     '(s ,@(md-opens) verse chorus (rewrite theme bare) calm ,@(moves-whole turn (new-end)) (rewrite verse (hotter 0.04)) verse (rewrite chorus (hotter 0.02)) chorus ,@(runs-ahead turn) ,@(moves-whole turn (journey)) ,@(sings-as-one) ,@(comes-back))
     ; The solo in the middle, and the verse once more after it.
-    '(s ,@(md-opens) verse chorus ,@(runs-ahead turn) (rewrite theme (back-to motif) bare) calm ,@(moves-whole turn (journey)) (rewrite rule (and-then (stops 1 1))) (rewrite verse (hotter 0.03)) verse ,@(sings-as-one) ,@(comes-back))))
+    '(s ,@(md-opens) verse chorus ,@(runs-ahead turn) (rewrite theme (back-to motif) bare) calm ,@(moves-whole turn (journey)) (rewrite rule (and-then (stops 2 2))) (rewrite verse (hotter 0.03)) verse ,@(sings-as-one) ,@(comes-back))))
 (op md-close (way) here
-  '(section 4 close ,(about 0.29) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (keys (leave 4 (loop figure)))) '(l (lead (leave 4 (loop (far (free theme)))))) '(l (keys (leave 4 (loop figure))) (lead (leave 4 (loop (far (free theme)))))))
-     ,@(if (= 1 (eval (called (nth way 4)) here)) '(l) '(l (rewrite way brought-home) (rewrite riff (upon way)))) (at 4 (rewrite riff ended))))
+  '(section 8 close ,(about 0.29) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (keys (leave 4 (loop figure)))) '(l (lead (leave 4 (loop (far (free theme)))))) '(l (keys (leave 4 (loop figure))) (lead (leave 4 (loop (far (free theme)))))))
+     ,@(if (= 1 (eval (called (nth way 4)) here)) '(l) '(l (rewrite way brought-home) (rewrite riff (upon way)))) (at 8 (rewrite riff ended))))
 (op whole-song () here
   (let motif-is (md-tune))
   (let turn (between 1 6))

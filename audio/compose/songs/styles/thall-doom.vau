@@ -14,9 +14,9 @@
 (op doom-bar (e) here
   (pick '(b (rung 0 6) (rung 1 2) (rung 0 8)) '(b (rung 0 4) (rung ,e 4) (rung 0 8)) '(b (rung 0 8) (rung 0 4) (rung ,e 4))
         '(b (rung 0 8) (rung ,e 6) (rung 1 2)) '(b (hit 4) (rung 0 4) (rung 0 8)) '(b (rung 0 3) (rung 0 3) (rung 1 2) (rung 0 8))
-        '(b (rung 0 8) (hit 4) (rung ,e 4)) '(b (rung 0 6) (rung 0 2) (rung ,e 8)) '(b (rung 0 4) (hit 4) (rung 0 4) (rung ,e 4))))
+        '(b (rung 0 8) (hit 4) (rung ,e 4)) '(b (rung 0 6) (rung ,e 2) (rung 0 8)) '(b (rung 0 4) (hit 4) (rung 0 4) (rung ,e 4))))
 (op doom-end (e) here
-  (pick '(b (rung ,e 8) (rung 0 8)) '(b (rung 0 4) (rung 0 4) (rung ,e 8)) '(b (rung ,e 4) (rung 1 4) (rung 0 8)) '(b (hole 4) (rung 0 4) (rung ,e 8))
+  (pick '(b (rung 0 4) (rung ,e 4) (rung 0 8)) '(b (rung 0 4) (rung 0 4) (rung ,e 8)) '(b (rung ,e 4) (rung 1 4) (rung 0 8)) '(b (hole 4) (rung 0 4) (rung ,e 8))
         '(b (rung 0 8) (hit 4) (hit 4)) '(b (rung 0 6) (rung ,e 6) (rung 1 4))))
 (op doom-riff (way) here
   (let e (pick 2 4 2 7))
@@ -45,8 +45,8 @@
       ,@(if over-it '(s (rewrite above (back-to first-riff) (upon way) (up-the-neck 7)) (rewrite weight (left-by at) (hotter 0.05) (joined-by (twin (loop wall-two)))))
           '(s (rewrite weight (left-by at) (hotter 0.05))))
       weight))
-(op comes-back () here
-  '(s (rewrite theme (back-to motif)) (rewrite way (back-to first-way)) (rewrite riff (back-to first-riff)) (rewrite weight (left-by twin) the-finale) weight))
+(op comes-back (over-it) here
+  '(s (rewrite theme (back-to motif)) (rewrite way (back-to first-way)) (rewrite riff (back-to first-riff)) (rewrite weight ,@(if over-it '(e (left-by twin)) '(e)) the-finale) weight))
 (op doom-opens () here
   (pick '(s (section 4 open ,(about 0.36) (over way) (guitars (loud -4 (loop wall)))))
         '(s (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (free theme)))))
@@ -55,13 +55,13 @@
 (op doom-ways (turn over-it) here
   (pick
     ; Buried, let go, buried deeper, and slower.
-    '(s ,@(doom-opens) weight still ,@(moves-whole turn (journey)) (rewrite rule (and-then (rings-on 1 1))) (rewrite weight (hotter 0.04)) weight ,@(sinks over-it) ,@(comes-back))
+    '(s ,@(doom-opens) weight still ,@(moves-whole turn (journey)) (rewrite rule (and-then (rings-on 1 2))) (rewrite weight (hotter 0.04)) weight ,@(sinks over-it) ,@(comes-back over-it))
     ; Slower at once; then a calm, and up again from it.
-    '(s ,@(doom-opens) weight ,@(sinks over-it) (rewrite theme (back-to motif) bare) (rewrite way (back-to first-way)) still ,@(moves-whole turn (new-end)) (rewrite weight (left-by twin) (joined-by (at 5 (rewrite riff rule)))) weight ,@(comes-back))
+    '(s ,@(doom-opens) weight ,@(sinks over-it) (rewrite theme (back-to motif) bare) (rewrite way (back-to first-way)) still ,@(moves-whole turn (new-end)) (rewrite weight ,@(if over-it '(e (left-by twin)) '(e)) (joined-by (at 5 (rewrite riff rule)))) weight ,@(comes-back over-it))
     ; The whole weight from the first bar.
-    '(s weight alone ,@(moves-whole turn (new-end)) (rewrite weight (hotter 0.04)) weight still ,@(sinks over-it) ,@(comes-back))
+    '(s weight alone ,@(moves-whole turn (new-end)) (rewrite weight (hotter 0.04)) weight still ,@(sinks over-it) ,@(comes-back over-it))
     ; Twice buried without a breath, and a long calm.
-    '(s ,@(doom-opens) weight ,@(moves-whole turn (journey)) (rewrite rule (and-then (rings-on 1 1))) (rewrite weight (hotter 0.05)) weight (rewrite still longer) still ,@(sinks over-it) ,@(comes-back))))
+    '(s ,@(doom-opens) weight ,@(moves-whole turn (journey)) (rewrite rule (and-then (rings-on 1 2))) (rewrite weight (hotter 0.05)) weight (rewrite still longer) still ,@(sinks over-it) ,@(comes-back over-it))))
 (op doom-close (way) here
   '(section 4 close ,(about 0.24) (over way) ,@(pick '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))) '(l (guitars (leave 4 (loop wall))) (lead (leave 4 (loop (far (free theme)))))) '(l (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (free theme)))))))
      ,@(if (= 1 (eval (called (nth way 4)) here)) '(l) '(l (rewrite way brought-home) (rewrite riff (upon way)))) (at 4 (rewrite riff ended))))
