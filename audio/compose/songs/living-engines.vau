@@ -142,7 +142,7 @@
     (phrase blades (then ,(a-swap) ,@(some-cuts)))
     (phrase rush
       (section 8 full ,(about 0.77) (over way) (break (loop cuts)) ,floor-line (lead (loop (free theme)))
-        (every ,how-often (rewrite cuts (recut blades)) (rewrite blades turned-round))))
+        (every ,how-often (rewrite blades turned-round) (rewrite cuts (recut blades)))))
     (phrase air ,(a-hush singer (pick 4 8)))
     (song ,(a-name)
       (style engine)
