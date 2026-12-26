@@ -72,6 +72,16 @@ pub const COMMON: &[(&str, &str, &str)] = &[
         "its top: dark at -1, 0 its own, bright at 1",
     ),
     (
+        "bite",
+        "Ratio",
+        "how sharply it rings where its top is cut: -1 not at all, 0 its own, 1 most",
+    ),
+    (
+        "opens",
+        "Ratio",
+        "how far a stroke opens its top before it shuts again, times its own",
+    ),
+    (
         "drive",
         "Db",
         "how hard it is driven into what breaks it, from its own",
