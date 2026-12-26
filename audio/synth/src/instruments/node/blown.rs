@@ -32,7 +32,7 @@
 
 use super::voices::{Family, Player, Tilt, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use crate::song::{Class, Db, Ratio, Seconds, Semitones, Shape};
 use dsp::{Blowing, BrassPatch, BrassTurns, Breath, Restore, WindPatch};
 use std::fmt::Debug;
 
@@ -388,23 +388,23 @@ crate::song::kind!(Brass {
         PITCH: Semitones = Held(-2.0, 2.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre],
-        EMBOUCHURE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato],
-        FLUTTER: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
-        GROWL: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
-        SING: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
-        TONGUE: Ratio = Strike(0.0, 2.0, 1.0) [Drive],
-        SLIDE: Seconds = Strike(0.005, 2.0, 0.03) [Pitch],
-        HAND: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
-        MUTE: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
-        CUP: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
-        HARMON: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
-        AWAY: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
-        AIR: Ratio = Block(0.0, 6.0, 1.0) [Timbre],
-        UNSTEADY: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
-        SUNG_AT: Semitones = Block(-12.0, 24.0, 7.0) [Timbre],
-        VIBRATO_SPEED: Ratio = Block(0.25, 2.5, 1.0) [Vibrato],
+        BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre] as "breath",
+        EMBOUCHURE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "embouchure",
+        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+        FLUTTER: Ratio = Held(0.0, 1.0, 0.0) [Timbre] as "flutter": "how much the tongue is rolled in it: 0 not at all, 1 all of it",
+        GROWL: Ratio = Held(0.0, 1.0, 0.0) [Timbre] as "growl",
+        SING: Ratio = Held(0.0, 1.0, 0.0) [Timbre] as "sing": "how loud the player sings into it: 0 silent, 1 as loud as a voice goes",
+        TONGUE: Ratio = Strike(0.0, 2.0, 1.0) [Drive] as "tongue": "how hard the tongue lets a note go: 0 breath alone, 1 the player's own, 2 as hard as it goes",
+        SLIDE: Seconds = Strike(0.005, 2.0, 0.03) [Pitch] as "slide",
+        HAND: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "hand": "the hand in the bell, or a plunger before it: -1 out, 0 the player's own, 1 shut",
+        MUTE: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "mute",
+        CUP: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "cup": "how far a cup mute is in: 0 out, 1 in",
+        HARMON: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "harmon": "how far a harmon mute is in: 0 out, 1 in",
+        AWAY: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "away",
+        AIR: Ratio = Block(0.0, 6.0, 1.0) [Timbre] as "air",
+        UNSTEADY: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "unsteady",
+        SUNG_AT: Semitones = Block(-12.0, 24.0, 7.0) [Timbre] as "sung-at": "how many half steps over the note the player sings, where `sing` is turned up",
+        VIBRATO_SPEED: Ratio = Block(0.25, 2.5, 1.0) [Vibrato] as "vibrato-speed",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -426,9 +426,9 @@ crate::song::kind!(Woodwind {
         PITCH: Semitones = Held(-2.0, 2.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre],
-        EMBOUCHURE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato],
+        BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre] as "breath",
+        EMBOUCHURE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "embouchure",
+        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
     },
     shape: |_| Shape {
         audio_out: 2,
