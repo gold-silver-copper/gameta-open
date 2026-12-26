@@ -1172,6 +1172,30 @@ fn genres_a_report() {
 const WRITING: &[&str] = &["procession", "crypt"];
 const FORTY: std::ops::Range<u64> = 93_100..93_140;
 
+/// How a song's tune is put together: a letter for each of its bars, the same
+/// for the same, and a rest where one has a silence in it.
+fn build_of(page: &str) -> String {
+    let trees = read("page", page).unwrap();
+    let motif = (trees.iter().filter_map(Node::list))
+        .find(|l| l.get(1).and_then(Node::word) == Some("motif"))
+        .map(|l| l[2].clone())
+        .unwrap();
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = String::new();
+    for bar in &motif.list().unwrap()[1..] {
+        let said = bar.to_string();
+        let k = seen.iter().position(|s| *s == said).unwrap_or_else(|| {
+            seen.push(said.clone());
+            seen.len() - 1
+        });
+        out.push((b'A' + k as u8) as char);
+        if said.contains("(- ") {
+            out.push('-');
+        }
+    }
+    out
+}
+
 /// The share of a song's bars in which that player begins a note.
 fn bars_with(p: &crate::vau::Piece, who: &str) -> f64 {
     let three = p.page.contains("(meter 3/4)");
@@ -1415,6 +1439,7 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
     for style in WRITING {
         let mut forms = std::collections::BTreeSet::new();
         let mut there: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+        let mut built: BTreeMap<String, usize> = BTreeMap::new();
         for n in FORTY {
             let p = match crate::vau::styled("dungeon synth", style, n) {
                 Ok(p) => p,
@@ -1424,6 +1449,7 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
                 }
             };
             forms.insert(format!("{:?}", super::shape(&p.page)));
+            *built.entry(build_of(&p.page)).or_default() += 1;
             for who in ["organ", "bell", "monks", "harp", "lead", "second", "bass"] {
                 there.entry(who).or_default().push(bars_with(&p, who));
             }
@@ -1434,6 +1460,12 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
             );
         }
         println!("{style}: {} forms of 40", forms.len());
+        // (Nor are its tunes all put together one way.)
+        let commonest = built.values().max().copied().unwrap_or(0);
+        println!("{style}: tunes built {built:?}");
+        if built.len() < 5 || commonest > 16 {
+            wrong.push(format!("{style}: tunes built {built:?}"));
+        }
         for (who, of) in &there {
             let songs = of.iter().filter(|x| **x > 0.0).count();
             let bars = 100.0 * of.iter().sum::<f64>() / of.len().max(1) as f64;
