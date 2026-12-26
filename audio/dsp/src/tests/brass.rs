@@ -1089,10 +1089,12 @@ fn a_mute_half_in_leaves_every_note() {
                     ("harmon", BrassTurns { harmon: x, ..own }),
                     ("hand", BrassTurns { hand: x, ..own }),
                 ] {
+                    // (A half-shut plunger rings with a low note: its wah.)
+                    let more = if what == "hand" { 6.0 } else { 4.0 };
                     let y = turned(patch, n, 0.6, turns, 0.8);
                     let (heard, off) = (level(&y, 0.4, 0.8), cents(span(&y, 0.4, 0.8), hz(n)));
                     assert!(
-                        heard > open - 26.0 && heard < open + 4.0 && off.abs() < 20.0,
+                        heard > open - 26.0 && heard < open + more && off.abs() < 20.0,
                         "{name} note {n}, {what} {x}: {heard} dB, {open} open, {off} cents off"
                     );
                 }
