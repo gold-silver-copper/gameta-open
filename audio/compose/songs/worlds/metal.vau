@@ -103,13 +103,20 @@
       (rewrite scene as-written (so 8 quiet ,(metal-hot 0.57)) (given (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))
         (doing (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
-(op metal-finale (turn how) here
+; Home, in one of three ways: twice, the second lead with it the second time;
+; in one long go, both leads from the start; or slammed down to half the pace.
+(op metal-finale (turn how hands) here
+  (let two-leads '(given (lead (loop (free theme))) (held (loop (low way))) (second (loop (with (shift 2) (free theme))))))
+  (let one-lead '(given (lead (loop (free theme))) (held (loop (low way)))))
+  (let riff-home '(at 3 (rewrite picking (back-to first-picking))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
-      (rewrite scene as-written (so 8 full 0.95) (given (lead (loop (free theme))) (held (loop (low way))))
-        (doing (at 3 (rewrite picking (back-to first-picking))) (at 5 (rewrite break along))))
-      scene
-      (rewrite scene (so ,(pick 8 16) full 0.99) (given (second (loop (with (shift 2) (free theme))))) (doing (at 5 (rewrite break (cut-half 6 ,how)))))
-      scene))
+      ,@(pick
+        '(s (rewrite scene as-written (so 8 full 0.95) ,one-lead (doing ,riff-home (at 5 (rewrite break along)))) scene
+            (rewrite scene (so ,(pick 8 16) full 0.99) ,two-leads (doing (at 5 (rewrite break (cut-half 6 ,how))))) scene)
+        '(s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (cut-half 2 ,how))))) scene)
+        '(s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break along)))) scene
+            (rewrite groove (snared ,(nth hands 2)))
+            (rewrite scene (so ,(pick 8 16) full 0.99) (but second) (doing (at 5 (rewrite break (cut-half 6 ,how))))) scene))))
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending () here
   '(s (rewrite theme let-go)
@@ -184,5 +191,5 @@
       ,@(scene-setting bpm meter (between 50 54))
       ,@(metal-opening opens)
       ,@middle
-      ,@(metal-finale turn (metal-how first 5))
+      ,@(metal-finale turn (metal-how first 5) hands)
       ,@(metal-ending))))
