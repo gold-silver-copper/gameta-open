@@ -131,6 +131,15 @@ fn moved_songs(n: u64) {
     }
 }
 
+/// Who holds chords, but for blocks.
+fn hands_of(s: &Song) -> Vec<String> {
+    let own = s
+        .players
+        .iter()
+        .filter(|p| p.hands != vau::hands::Manner::Block);
+    own.map(|p| p.name.to_string()).collect()
+}
+
 /// The app's first songs of each genre, all their hands together: `genres N`.
 fn by_genre(n: u64) {
     for g in vau::GENRES {
@@ -152,8 +161,14 @@ fn by_genre(n: u64) {
                 if !a.iter().any(|t| t.who == *p.name && t.chord) {
                     continue;
                 }
-                sum[0].add(&Count::of(&a, &a, &p.name, new.meter.to_f64()));
-                let c = Count::of(&b, &a, &p.name, new.meter.to_f64());
+                sum[0].add(&Count::of(
+                    &a,
+                    &a,
+                    &hands_of(&new),
+                    &p.name,
+                    new.meter.to_f64(),
+                ));
+                let c = Count::of(&b, &a, &hands_of(&new), &p.name, new.meter.to_f64());
                 if c.under > worst.0 {
                     worst = (c.under, k, p.name.to_string());
                 }
@@ -222,8 +237,8 @@ fn main() {
                 let name = format!("{}{}", p.name, if block { " (block)" } else { "" });
                 let bar = new.meter.to_f64();
                 let c = all.entry(name).or_default();
-                c[0].add(&Count::of(&a, &a, &p.name, bar));
-                c[1].add(&Count::of(&b, &a, &p.name, bar));
+                c[0].add(&Count::of(&a, &a, &hands_of(&new), &p.name, bar));
+                c[1].add(&Count::of(&b, &a, &hands_of(&new), &p.name, bar));
             }
             if *k == numbers[0] {
                 for p in new
