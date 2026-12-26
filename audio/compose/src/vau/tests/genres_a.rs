@@ -748,6 +748,8 @@ fn sung_as_written(
 
 struct Concerto {
     wrong: Vec<String>,
+    /// Notes of the solo and the violins their players do not have.
+    outside: Vec<String>,
     /// The ritornello: whole at home first and last, and elsewhere between.
     round: bool,
     /// How many different figures its solos are made of.
@@ -798,8 +800,20 @@ fn concerto(p: &Played) -> Concerto {
         leaps.extend(far.filter(|x| x.abs() > 12.0));
     }
     let away = (tuttis.iter().flatten()).any(|t| t.starts_with("(with (key "));
+    play::REACHED.lock().unwrap().clear();
+    let _ = play::score(&p.song);
+    let written = std::mem::take(&mut *play::REACHED.lock().unwrap());
+    let outside = (written.iter())
+        .filter(|(who, ..)| matches!(&**who, "solo" | "violins"))
+        .filter_map(|(who, (lo, hi), _, line)| {
+            let out = line.iter().filter(|n| !(*lo..=*hi).contains(&n.2));
+            let n = out.count();
+            (n > 0).then(|| format!("{who} {n} of {} not in {lo}..{hi}", line.len()))
+        })
+        .collect();
     Concerto {
         wrong,
+        outside,
         round: tuttis.first() == Some(&whole) && tuttis.last() == Some(&whole) && away,
         figures: figures.len(),
         leaps,
@@ -1337,6 +1351,17 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                     "K1 what is sung is what the ritornello has become: {} wrong {:?}",
                     wrong.len(),
                     wrong.iter().take(12).collect::<Vec<_>>()
+                ),
+            );
+            let outside: Vec<String> = (all.iter().zip(ALL))
+                .flat_map(|(c, n)| c.outside.iter().map(move |w| format!("{n} {w}")))
+                .collect();
+            check(
+                outside.is_empty(),
+                format!(
+                    "K5 notes a player does not have, in {} parts: {:?}",
+                    outside.len(),
+                    outside.iter().take(12).collect::<Vec<_>>()
                 ),
             );
             let round = share(&all, |c| c.round);

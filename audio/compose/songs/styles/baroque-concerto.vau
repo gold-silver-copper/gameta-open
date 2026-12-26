@@ -75,10 +75,14 @@
 ; and no more than one from the note before.
 (op spun-from ('what 'unit 'shifts m) here
   (let unit (written-out unit here))
-  (let quoted (in-pieces (bars 1 2) (source what here)))
+  (let quoted (ct-within (in-pieces (bars 1 2) (source what here)) here))
   '(seq ,quoted (,(called unit)
     ,@(if (fg-stands unit) (fg-on-steps unit shifts 1)
         (ct-spun unit shifts 1 (+ (ct-last (fg-plain quoted)) (ct-between-keys quoted here)))))))
+; (A tune in a key far over home is quoted an octave down: a soloist has it then.)
+(op ct-within (quoted there) here
+  (if (* (is (called (fg-plain quoted)) 'tune) (< 3 (ct-between-keys quoted there)))
+    (fg-kept quoted (fg-stepped (fg-plain quoted) -7)) quoted))
 ; How many steps higher the same degree is there than at home.
 (op ct-between-keys (m there) here
   (floor (+ 1/2 (* 7/12 (- (fg-key-now m there) (the key there))))))
@@ -86,7 +90,10 @@
   (if (< (count shifts) k) '(none)
     (ct-spun-on unit shifts k (ct-nearer (ct-seated (fg-stepped unit (eval (nth shifts k) here))) was))))
 (op ct-spun-on (unit shifts k piece) here
-  '(all ,@piece ,@(ct-spun unit shifts (+ k 1) (ct-last piece))))
+  '(all ,@piece ,@(ct-spun unit shifts (+ k 1) (ct-last (ct-heard piece (* 4 (the meter here)))))))
+; Of a bar, what there is time for in this metre.
+(op ct-heard (piece beats) here
+  (if (< beats 4) '(tune ,@(fg-between piece 0 beats 1 (count piece) 0)) piece))
 (op ct-seated (piece) here
   (if (< 0 (furthest piece 1 -1)) (fg-stepped piece 7) (if (< 10 (furthest piece 1 1)) (fg-stepped piece -7) piece)))
 ; ---- The band ----

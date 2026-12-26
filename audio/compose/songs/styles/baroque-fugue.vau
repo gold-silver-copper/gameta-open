@@ -100,13 +100,14 @@
 ; ---- Who does what ----
 ; The next in order has the subject; who had it goes on with what goes with
 ; it, and the others are free. In an episode who was longest without it rests,
-; before coming in with it; and while all goes twice as slow, that one runs.
+; before coming in with it; and while all goes upside down or twice as slow, that
+; one runs.
 (op passed-on ('who-next 'rules m) here
   (let who (nth (source who-next here) 1))
   (let others (item-by-item (vau (l k all) there
       (if (is (called l) who) '(none) '(,(called l) ,(if (is (nth l 1) 'subject) 'counter 'free)))) m))
   (let now-done (nth (source rules here) 1))
-  (let last-does (if (fg-episodic now-done) 'rests (if (fg-says now-done 'broadened 1) 'running 'free)))
+  (let last-does (if (fg-episodic now-done) 'rests (if (+ (fg-says now-done 'broadened 1) (fg-says now-done 'in-mirror 1)) 'running 'free)))
   '(cast (,who subject)
     ,@(item-by-item (vau (l k all) there (if (* (= k all) (< 1 all)) '(,(called l) ,last-does) l)) others)))
 (op fg-says (how what k) here
@@ -245,6 +246,8 @@
   (let n (pick 3 4))
   (let out-way '(i ,m (then (only-bar 1) (in-sequence ,(fg-round m (+ (eval (nth plan 7) here) 4) (eval (nth plan 12) here))))))
   (let back '(i ,n (then (only-bar 2) (in-sequence ,(fg-round n 5 (eval (nth plan 15) here))))))
+  ; (Not so long before all of it goes twice as slow.)
+  (let short-back '(i 3 (then (only-bar 2) (in-sequence ,(fg-round 3 5 (eval (nth plan 15) here))))))
   (let there '(abroad ,(fg-key-name (+ (eval (nth plan 1) here) (eval (nth plan 5) here))) ,(nth plan 6)))
   (let entry-there '(i ,long ,there))
   (let mirrored-there '(i ,long (then ,there in-mirror)))
@@ -254,18 +257,21 @@
   (let quick '(i 2 (then (only-bar 1) quickened (in-sequence ,(pick '(steps 3 2 1 0) '(steps 0 1 2 3) '(steps 2 0 1 -1))))))
   (let slow (if (= long 2) '(i 4 broadened) mirror-here))
   (let slow-answer (if (= long 2) '(i 4 (then broadened at-the-fifth)) mirror-answered))
+  ; (Upside down or twice as slow, or both, in every one.)
   (if (= long 2)
-    (pick '(d ,out-way ,entry-there ,answer-there ,back ,mirror-here)
-          '(d ,out-way ,entry-there ,mirrored-there ,back ,slow)
+    (pick '(d ,out-way ,entry-there ,answer-there ,short-back ,slow)
+          '(d ,out-way ,entry-there ,mirrored-there ,short-back ,slow)
           '(d ,mirror-here ,mirror-answered ,out-way ,entry-there ,answer-there ,quick)
-          '(d ,quick ,mirror-here ,out-way ,entry-there ,back ,slow)
+          '(d ,quick ,mirror-here ,out-way ,entry-there ,short-back ,slow)
           '(d ,out-way ,entry-there ,quick ,mirror-here ,mirror-answered)
-          '(d ,mirror-here ,out-way ,entry-there ,back ,slow-answer)
-          '(d ,out-way ,mirrored-there ,entry-there ,back ,slow ,quick))
+          '(d ,mirror-here ,out-way ,entry-there ,short-back ,slow-answer)
+          '(d ,out-way ,entry-there ,answer-there ,back ,mirror-here)
+          '(d ,out-way ,mirrored-there ,entry-there ,short-back ,slow ,quick)
+          '(d ,out-way ,entry-there ,mirror-here ,quick ,slow))
     (pick '(d ,out-way ,entry-there ,back ,mirror-here)
           '(d ,mirror-here ,out-way ,entry-there ,quick)
           '(d ,out-way ,entry-there ,mirrored-there ,quick)
-          '(d ,quick ,entry-there ,answer-there ,back))))
+          '(d ,quick ,entry-there ,mirrored-there ,back))))
 (op fg-bars (items k) here
   (if (< (count items) k) 0 (+ (eval (nth (nth items k) 1) here) (fg-bars items (+ k 1)))))
 ; ---- The song ----
