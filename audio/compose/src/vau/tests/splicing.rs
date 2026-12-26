@@ -259,7 +259,7 @@ fn a_drop_starts_from_what_the_last_one_left() {
             let was = now.insert(what, &s.wrote);
             assert_ne!(was, Some(&*s.wrote), "{n}: {}", s.said);
             // (What scene it is now is not an edit in it.)
-            if !matches!(what, "scene" | "blitz" | "hush") {
+            if read("edit", &s.wrote).unwrap()[0].head() != Some("section") {
                 *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
             }
         }
@@ -411,6 +411,21 @@ fn no_edit_writes_what_was_there() {
     assert!(idle.is_empty(), "{} of {edits}: {idle:#?}", idle.len());
 }
 
+/// Nothing is written on the page that nobody plays or reads.
+#[test]
+fn every_phrase_of_mashcore_is_used() {
+    for n in 93_040..93_080 {
+        let page = super::super::page_as("breakcore", "mashcore", n).unwrap();
+        let words: Vec<&str> = (page.split(|c: char| c.is_whitespace() || "()".contains(c)))
+            .filter(|w| !w.is_empty())
+            .collect();
+        for w in words.windows(2).filter(|w| w[0] == "phrase") {
+            let said = words.iter().filter(|x| **x == w[1]).count();
+            assert!(said > 1, "{n}: {}", w[1]);
+        }
+    }
+}
+
 /// Nor does the break ever become again what it once was.
 #[test]
 fn a_break_is_never_what_it_has_been() {
@@ -471,8 +486,9 @@ fn plain(text: &str) -> String {
 #[test]
 fn every_edit_is_heard() {
     let mut idle = Vec::new();
-    // (One in four, one in three and one in seven eighths.)
-    for n in [84_103, 84_105, 84_102] {
+    // (One in four, one in three and one in seven eighths; one that has had all
+    // the chords there are, and one that is cut backwards.)
+    for n in [84_103, 84_105, 84_102, 93_049, 93_077] {
         let (p, _) = mashcore(n);
         let all = heard(&p.page);
         for (k, v) in p.versions.iter().enumerate() {
