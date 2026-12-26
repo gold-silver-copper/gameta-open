@@ -2,9 +2,17 @@
 ; same steps, and the kick and the 808 strike in its holes and nowhere else:
 ; so each piece that the tape loses is one more blow, until there are only
 ; blows. Cold, crushed, no hats that swing; then the tune, whole.
+; A scrap of a tune, that repeats and rots: three times the same, or in halves,
+; or with another end each time.
+(op a-scrap () here
+  (let one (a-first-bar))
+  (let two (a-second-bar))
+  (let spliced (two-in-one (window 0 2 one) (window 2 4 two)))
+  '(seq ,@(pick '(b ,one ,one ,one) '(b ,one ,(chopped one) ,one) '(b ,one ,one ,spliced) '(b ,one ,spliced ,one) '(b ,one ,spliced ,(chopped two)) '(b ,one ,(chopped one) ,two))
+        ,(a-way-down)))
 (op whole-song () here
   (let bpm (between 114 126))
-  (let song-line (a-dirge))
+  (let song-line (a-scrap))
   (let shade (between 1 6))
   (let voice '(lead (loop (low (free theme)))))
   (let haze '(held (loop (low way))))
