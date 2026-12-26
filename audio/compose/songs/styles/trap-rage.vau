@@ -64,7 +64,7 @@
   (if (= nth-of (- all 1)) '(some (w (closing-in 4 keys hats) (stop-short 1/2)) (w (stop-short 2 lead)) (w (closing-in 4 low808 growl kick) (upbeat 2 lead)) (w (swells 4 keys held) (stop-short 1 lead)) (w (closing-in 2 keys kick) (stop-short 1/2 lead)))
   (if (is to 'leaving) '(some (w (lands 6 low808 growl kick clap) (hinge 4 other held)) (w (hinge 8 low808 growl)) (w (stays-on 1 hats clap) (hinge 4 other held)))
   (if (is to 'bare-chant) '(some (w (lands 4 kick clap growl)) (w (stays-on 2 hats) (lands 4 growl kick)) (w (stop-short 1/2 lead)) (w (hinge 6 growl)))
-  (if (is to 'climb) '(some (w (hinge 4 lead other held keys)) (w (stop-short 1/2)) (w (swells 4 keys) (hinge 4 lead other held keys)) (w (stays-on 2 low808)))
+  (if (is to 'climb) '(some (w (hinge 4 lead other held keys low808)) (w (stop-short 1/2)) (w (swells 4 keys) (hinge 4 lead other held keys low808)) (w (stays-on 2 low808)))
   (if (is from 'climb) '(some (w (closing-in 4 keys)) (w (stop-short 1)) (w (upbeat 2 lead other) (stop-short 1/2 lead other)) (w (closing-in 2 low808 kick) (stop-short 1/2 low808)) (w (swells 2 low808 growl) (stop-short 1/2)) (w (already 1 kick low808 growl)))
   (if (is to 'alone) '(some (w (stop-short 1 lead)) (w (lands 4 kick clap keys)) (w (stays-on 2 hats)))
   (if (is from 'feint) '(some (w (stop-short 2 lead)) (w (closing-in 4 hats keys)) (w (stop-short 1)))

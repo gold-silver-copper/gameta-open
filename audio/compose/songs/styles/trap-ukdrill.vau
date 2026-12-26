@@ -63,8 +63,8 @@
 (op ukdrill-ways (from to nth-of all) here
   (if (= nth-of (- all 1)) '(some (w (slides 1 -5 low808) (closing-in 4 hats) (stop-short 1/2 low808 lead)) (w (calls 4 lead) (stop-short 1 lead other)) (w (closing-in 4 hats) (leans 2 2 keys held) (stop-short 1/2)) (w (swells 4 low808 growl) (upbeat 2 lead)) (w (stop-short 2 held keys)))
   (if (is to 'leaving) '(some (w (hinge 8 low808 growl) (stays-on 1 clap hats)) (w (lands 6 low808 growl kick) (hinge 4 other keys)) (w (hinge 6 other keys held)))
-  (if (is to 'cold) '(some (w (lands 4 kick clap growl) (hinge 4 other keys)) (w (stays-on 2 hats clap)) (w (hinge 6 growl) (stays-on 1 kick)) (w (stop-short 1/2 low808 lead)) (w (calls 2 toll held)))
-  (if (is to 'climb) '(some (w (hinge 4 lead other held keys)) (w (hinge 6 low808 held keys lead)) (w (stays-on 2 low808 kick)) (w (swells 4 held) (hinge 4 lead other)))
+  (if (is to 'cold) '(some (w (lands 4 kick clap growl) (hinge 4 other keys)) (w (stays-on 3 hats clap)) (w (hinge 6 growl) (stays-on 1 kick)) (w (stop-short 1/2 low808 lead)) (w (calls 2 toll held)))
+  (if (is to 'climb) '(some (w (hinge 4 lead other held keys low808)) (w (hinge 6 low808 held keys lead)) (w (stays-on 2 low808 kick)) (w (swells 4 held) (hinge 4 lead other)))
   (if (is from 'climb) '(some (w (slides 1 -7 low808)) (w (stop-short 1 held)) (w (upbeat 2 lead other) (stop-short 1/2 lead other)) (w (slides 1 -5 low808) (stop-short 1/2 low808)) (w (swells 2 low808 growl) (stop-short 1/2)) (w (closing-in 2 hats) (already 1 low808)))
   (if (is to 'alone) '(some (w (stop-short 1 low808 growl lead other)) (w (lands 4 kick clap) (hinge 4 lead other)) (w (stays-on 2 hats)))
   (if (is from 'feint) '(some (w (stop-short 2 lead)) (w (stop-short 1)) (w (closing-in 4 hats)))
