@@ -21,7 +21,8 @@
   (let bell-line '(bells (loop (pulse knell (roots (low way))))))
   (let choir '(lead (loop (low (free theme)))))
   (let blow '(l (drums (loop beat)) (clap (loop claps)) (low808 (loop (low (low (low (free buried)))))) (growl (loop (low (low (free buried)))))))
-  (let chords-too '(l (rewrite way (beneath theme ,shade))))
+  ; (Of the whole hymn, whoever sings which bar of it.)
+  (let chords-too '(l (rewrite way (beneath motif ,shade))))
   (let dug (pick '(out 4 drums low808 growl) '(out 2 drums low808 growl) '(out 4 drums clap low808 growl)))
   ; One bar more under the ground, by its place in the order.
   (let buries (vau (n) there
