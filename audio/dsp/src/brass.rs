@@ -88,6 +88,9 @@ const RHO: f32 = 1.2;
 const STEEPEN: f32 = 8.46e-6;
 /// How uneven the air through the lips is: the hiss in a blown note.
 const HISS: f32 = 0.13;
+/// Over what pitch (Hz) that dies away: recorded, a trumpet's breath is 25 dB
+/// weaker over 4 kHz than from one to four.
+const RUSH: f32 = 2500.0;
 /// How far the breath and the lips drift, as shares of the breath and of
 /// the lips' frequency, and how many times a second.
 const DRIFT: [(f32, f32); 2] = [(0.03, 2.0), (0.004, 3.0)];
@@ -1158,6 +1161,8 @@ struct Horn {
     /// The samples a tongue shuts off a breath that goes on: longer on a
     /// longer tube, which rings longer.
     shut: u32,
+    /// The breath's low-pass, a sample.
+    rush: f32,
     /// How fast a listener goes nearer to a muted bell, a sample.
     nearer: f32,
     /// How fast a tongue shuts the breath off, a sample.
@@ -1212,6 +1217,8 @@ struct Player {
     grows: f32,
     /// How far its lips wander.
     wanders: f32,
+    /// The unevenness of its breath now.
+    rush: f32,
     /// How many times a second this note is rocked, vibrato asked.
     rocks: f32,
     lp: f32,
@@ -1314,6 +1321,7 @@ impl Player {
             roll: [0.0; 3],
             grows: 1.0,
             wanders: 1.0,
+            rush: 0.0,
             rocks: VIBRATO.1,
             lp: 0.0,
             note: 440.0,
@@ -1442,7 +1450,8 @@ impl Player {
         let each = m * over;
         // Bernoulli: the flow is the opening times the speed the
         // pressure across it gives the air.
-        let hiss = 1.0 + HISS * horn.turns.air * self.noise.sample();
+        self.rush += horn.rush * (self.noise.sample() - self.rush);
+        let hiss = 1.0 + HISS * horn.turns.air * self.rush;
         // (The opening is not a slit of one width: as the lips part it
         // widens too, the more so high and soft.)
         let apart = self.apart.max(1e-6);
@@ -1684,6 +1693,7 @@ impl Brass {
                 wait: (0.25 * rate) as u32,
                 short: (0.09 * size.powf(-0.3) * rate) as u64,
                 shut: (0.012 * size.powf(-0.4) * rate) as u32,
+                rush: tube::pole(rate, RUSH),
                 nearer: coef(rate, 0.02),
                 quick: coef(rate, 0.002),
                 ear: 0.15,
@@ -2208,6 +2218,7 @@ crate::restore_fields!(Player {
     roll,
     grows,
     wanders,
+    rush,
     rocks,
     lp,
     note,
