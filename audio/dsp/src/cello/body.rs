@@ -524,7 +524,7 @@ mod tests {
         let mut least = (f64::INFINITY, String::new());
         for size in Size::ALL.iter().chain([&Size::LOW]) {
             for rate in [44_100.0, 88_200.0, 96_000.0] {
-                let body = Body::of(&size.wood, rate, size.strings.map(|s| s.z), 1);
+                let body = Body::of(&size.body, rate, size.strings.map(|s| s.z), 1);
                 for g in &body.upper {
                     let small = [g.b, g.br, g.rock, g.air0, g.air1];
                     for lane in 0..8 {
