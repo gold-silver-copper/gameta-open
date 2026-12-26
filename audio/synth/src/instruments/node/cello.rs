@@ -856,7 +856,7 @@ impl CelloNode {
             // weight it starts letting go twice a period, and goes on so.)
             let eased =
                 target_force * (0.45 + 0.55 * (self.bow_speed / target_speed).clamp(0.0, 1.0));
-            eased.max(dsp::cello::Playing::CATCHES * plain)
+            eased.max(how.catches * plain)
         } else {
             target_force
         };

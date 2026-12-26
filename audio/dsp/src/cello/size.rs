@@ -128,6 +128,14 @@ pub struct Playing {
     /// How much further from the bridge, as well as faster, the bow is drawn
     /// on a stroke that brings it back to its middle (0: only faster).
     pub out: f32,
+    /// The least weight a stroke starts with, of a plain bow's, until the
+    /// string has settled.
+    pub catches: f32,
+    /// How long a held note is let in, times the ordinary
+    /// ([`Playing::gathers`]).
+    pub lets: f32,
+    /// How unsteady the hands are, times the ordinary (0: a machine's).
+    pub wander: f32,
     /// A stroke starts with this many times the weight it goes on with.
     pub bite: f32,
     /// How long the bow takes to gather its speed after a turn: this many
@@ -145,13 +153,6 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// The least weight a stroke starts with, of a plain bow's, until the
-    /// string has settled: under it a low string starts letting go twice a
-    /// period, and goes on so for as long as it is bowed; once caught it
-    /// holds its note under a third. (A string alone, simulated: clean on
-    /// every string at 0.9, at 0.75 not on the lowest.)
-    pub const CATCHES: f32 = 0.9;
-
     /// How long a string of impedance `z` (kg/s) wants its bow to gather
     /// speed, drawn at `near` of its sounding length (seconds).
     pub fn rises(&self, z: f32, near: f32) -> f32 {
@@ -173,7 +174,7 @@ impl Playing {
     /// (A violist's held notes, on two instruments, take 50 to 350 ms from
     /// 20 dB under their level to it; this model's, bowed at once, took 15.)
     pub fn gathers(&self, len: f32, accent: f32) -> f32 {
-        (0.04 + 0.085 * ((len - 0.2) / 0.8).clamp(0.0, 1.0)) * (1.0 - 0.6 * accent.clamp(0.0, 1.0))
+        self.lets * (0.04 + 0.085 * ((len - 0.2) / 0.8).clamp(0.0, 1.0)) * (1.0 - 0.6 * accent.clamp(0.0, 1.0))
     }
 
     /// How much of the hair lies on the string at a loudness (a factor on a
@@ -368,6 +369,9 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
+            catches: 0.9,
+            lets: 1.0,
+            wander: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -488,6 +492,9 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
+            catches: 0.9,
+            lets: 1.0,
+            wander: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
@@ -589,6 +596,9 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
+            catches: 0.9,
+            lets: 1.0,
+            wander: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
@@ -718,6 +728,9 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
+            catches: 0.9,
+            lets: 1.0,
+            wander: 1.0,
             bite: 1.4,
             rise: 0.35,
             even: 1.83,

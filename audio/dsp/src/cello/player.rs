@@ -568,7 +568,7 @@ impl Cellist {
                     // plain bow's weight it starts letting go twice a
                     // period, and goes on so for as long as it is drawn.
                     // Once caught, it holds under a quarter.)
-                    let catches = super::Playing::CATCHES * how.weight * z * v / near;
+                    let catches = how.catches * how.weight * z * v / near;
                     let eased = |quick: f64| {
                         let start = (bite * (quick / gathers) as f32).clamp(0.45 * press, bite);
                         start.max(catches)
@@ -764,7 +764,8 @@ impl Cellist {
         let t = (self.frame as f64 + 0.5) / f64::from(rate);
         self.frame += 2;
         let [w_speed, w_force, w_place, w_rock] = &mut self.wander;
-        let wander = WANDER;
+        let by = self.cello.size().player.wander;
+        let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
         let bow = Bow {
             speed: self.speed.at(t) * (1.0 + wander.0 * w_speed.step()),
             force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
@@ -815,7 +816,8 @@ impl Cellist {
         let t = self.frame as f64 / f64::from(rate);
         self.frame += 1;
         let [w_speed, w_force, w_place, w_rock] = &mut self.wander;
-        let wander = WANDER;
+        let by = self.cello.size().player.wander;
+        let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
         let bow = Bow {
             speed: self.speed.at(t) * (1.0 + wander.0 * w_speed.step()),
             force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),

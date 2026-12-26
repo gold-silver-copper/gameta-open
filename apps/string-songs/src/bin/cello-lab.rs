@@ -6,6 +6,9 @@
 //! cello-lab [OUT.wav] [--size violin,viola,cello,bass|all] [SECTIONS] [--with KEY=A,B,..]
 //! ```
 //!
+//! `--count` counts the player's well-bowed notes; with `--each` every value
+//! of `--with` is tried alone, the rest as it is.
+//!
 //! `--ear` prints what a player learns of a size by ear ([`dsp::cello::Ear`]),
 //! the mean of the instruments of `--seed`.
 //!
@@ -782,6 +785,71 @@ fn notes(b: &Bench, vibrato: f32, out: &str) -> bool {
     true
 }
 
+/// How many of the player's separate notes are well bowed, every third
+/// semitone of every string, by loudness: the string lets go of the hair once
+/// a period (within a tenth) from 0.45 s into the note on.
+fn count(b: &Bench) {
+    let ups: Vec<f32> = (0..=usize::from(b.size.player.up.unsigned_abs())).step_by(3).map(|up| up as f32).collect();
+    let played = |string: usize| -> Vec<Vec<bool>> {
+        let asks: Vec<Ask> = (LOUD.iter())
+            .flat_map(|loud| ups.iter().map(move |up| (*loud, *up)))
+            .enumerate()
+            .map(|(i, (loud, up))| Ask {
+                loud,
+                string: Some(string as u8),
+                ..Ask::new(0.2 + 1.2 * i as f64, 0.8, b.size.midi(string) + up)
+            })
+            .collect();
+        let mut player = Cellist::of(&b.size, RATE, b.seed, &asks);
+        let mut slips = vec![Vec::new(); asks.len()];
+        for i in 0..(player.ends() * f64::from(RATE)) as usize {
+            player.run();
+            let t = i as f64 / f64::from(RATE) - 0.2;
+            if (0.45..0.76).contains(&(t % 1.2))
+                && let Some(s) = slips.get_mut((t / 1.2) as usize)
+            {
+                s.push(player.cello().felt(string).1 != 0.0);
+            }
+        }
+        let clean: Vec<bool> = (asks.iter().zip(&slips))
+            .map(|(a, s)| (slips_a_period(s, 440.0 * 2f32.powf((a.pitch - 69.0) / 12.0)) - 1.0).abs() < 0.1)
+            .collect();
+        clean.chunks(ups.len()).map(<[bool]>::to_vec).collect()
+    };
+    let strings: Vec<Vec<Vec<bool>>> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..STRINGS).map(|string| {
+            let played = &played;
+            s.spawn(move || played(string))
+        }).collect();
+        all.into_iter().filter_map(|h| h.join().ok()).collect()
+    });
+    let good = |of: &dyn Fn(usize, usize) -> bool| -> usize {
+        (strings.iter().enumerate())
+            .flat_map(|(s, l)| l.iter().enumerate().map(move |(d, n)| (s, d, n)))
+            .filter(|(s, d, _)| of(*s, *d))
+            .map(|(_, _, n)| n.iter().filter(|c| **c).count())
+            .sum()
+    };
+    let whole = STRINGS * LOUD.len() * ups.len();
+    println!(
+        "   COUNT {} of {whole} | pp {} mf {} ff {} | strings {:?}",
+        good(&|_, _| true),
+        good(&|_, d| d == 0),
+        good(&|_, d| d == 1),
+        good(&|_, d| d == 2),
+        (0..STRINGS).map(|k| good(&|s, _| s == k)).collect::<Vec<_>>()
+    );
+}
+
+/// The figures as they are, then each value of each key of `tries` alone.
+fn singly(tries: &[(String, Vec<f32>)]) -> Vec<Vec<(String, f32)>> {
+    let mut all = vec![Vec::new()];
+    for (key, values) in tries {
+        all.extend(values.iter().map(|v| vec![(key.clone(), *v)]));
+    }
+    all
+}
+
 /// Every way of taking one value for each key of `tries`.
 fn combinations(tries: &[(String, Vec<f32>)]) -> Vec<Vec<(String, f32)>> {
     let mut all = vec![Vec::new()];
@@ -833,11 +901,11 @@ fn main() -> ExitCode {
         only: after("--only").and_then(|a| a.parse().ok()),
         vibrato: after("--vibrato").and_then(|a| a.parse().ok()).unwrap_or(0.0),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--notes", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--notes", "--count", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
-        for (n, with) in combinations(&tries).into_iter().enumerate() {
+        for (n, with) in (if has("--each") { singly(&tries) } else { combinations(&tries) }).into_iter().enumerate() {
             let mut size = size;
             for (key, value) in &with {
                 let p = &mut size.player;
@@ -855,6 +923,10 @@ fn main() -> ExitCode {
                     "ribbon" => size.ribbon *= *value,
                     "stretch" => size.hair_ea *= *value,
                     "flat" => p.flat = *value,
+                    "catches" => p.catches = *value,
+                    "lets" => p.lets = *value,
+                    "wander" => p.wander = *value,
+                    "stiff" => size.strings.iter_mut().for_each(|s| s.stiff *= *value),
                     "leans" => p.leans = *value,
                     "out" => p.out = *value,
                     "grit" => size.grit = *value,
@@ -872,7 +944,7 @@ fn main() -> ExitCode {
                     }
                     "plates" => size.body.plates = f64::from(*value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, leans, out, grit, hill, bridge, solid, bounce, plates or ready");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, leans, out, catches, lets, wander, stiff, grit, hill, bridge, solid, bounce, plates or ready");
                         return ExitCode::FAILURE;
                     }
                 }
@@ -912,6 +984,7 @@ fn main() -> ExitCode {
                         "--clean" => clean(&b, &lab),
                         "--tuning" => tuning(&b, &lab),
                         "--settle" => settle(&b, &lab),
+                        "--count" => count(&b),
                         "--notes" => {
                             let name = out.as_deref().unwrap_or("notes.wav");
                             let of = if n == 0 { size.name.to_string() } else { format!("{}-{n}", size.name) };
