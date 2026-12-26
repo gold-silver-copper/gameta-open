@@ -3990,3 +3990,29 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+/// Scratch: two limits counted over two hundred songs, forty by forty.
+fn two_hundred(old: bool) {
+    chance::OLD.store(old, std::sync::atomic::Ordering::Relaxed);
+    let which = if old { "OLD" } else { "NEW" };
+    let odd = |n: &u64| {
+        let page = super::page("thall", *n).unwrap();
+        page.contains("(meter ") && !page.contains("(meter 1)")
+    };
+    let by: Vec<usize> = (0..5u64).map(|k| (40 * k..40 * k + 40).filter(odd).count()).collect();
+    println!("COUNT {which} thall not in four {by:?} of 40 each");
+    let loops: Vec<_> = ready("dubstep", 200).iter().map(|n| loop_of("dubstep", *n)).collect();
+    let by: Vec<String> = loops.chunks(40).map(|c| format!("{:.3}", heard::on_one_chord(c))).collect();
+    println!("COUNT {which} dubstep written on one chord {by:?}, all {:.3} of {}", heard::on_one_chord(&loops), loops.len());
+    panic!("shown");
+}
+
+#[test]
+fn two_hundred_old() {
+    two_hundred(true);
+}
+
+#[test]
+fn two_hundred_new() {
+    two_hundred(false);
+}
