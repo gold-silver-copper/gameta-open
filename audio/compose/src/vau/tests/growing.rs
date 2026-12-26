@@ -585,11 +585,33 @@ fn mostly_rewritten(p: &Piece) -> Wrong {
 /// Looking at the call rather than the scene lets us follow, for example,
 /// the subject passed between players in a rewritten weave.
 fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(u32, u32), bool>) {
-    if n.word() == Some(phrase) {
-        out.insert((n.at.line, n.at.col), plain);
+    let site = (n.at.line, n.at.col);
+    let arg = |k: usize| n.list()?.get(k)?.word();
+    if n.word() == Some(phrase) || (phrase == "break" && n.word() == Some("first-break")) {
+        out.insert(site, plain);
+    }
+    // These words read SOURCE rather than evaluating their argument. Their
+    // own light is the span of the music actually given to the player.
+    match (phrase, n.head()) {
+        ("riff", Some("bass-of" | "on-roots"))
+            if n.list().and_then(|l| l.last()).and_then(Node::word) == Some(phrase) =>
+        {
+            out.insert(site, plain);
+            return;
+        }
+        ("theme", Some("spliced")) | ("break", Some("only-cut" | "by-turns"))
+            if arg(1) == Some(phrase) || arg(2) == Some(phrase) =>
+        {
+            out.insert(site, false);
+            return;
+        }
+        _ => (),
     }
     let plain = match n.head() {
-        Some("free" | "loop" | "low" | "high" | "far" | "with" | "enters") => plain,
+        Some(
+            "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend",
+        ) => plain,
+        Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
         Some(h) => player.split('|').any(|w| w == h),
         None => false,
     };
@@ -665,12 +687,28 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             continue;
         };
         let start = p.beats.partition_point(|b| b.at < l.from);
+        // Compare the break as rhythm, counting the cut deck over the kit,
+        // never the bass that reads its pattern. A tune compares pitches.
         let notes: Vec<_> = p.beats[start..]
             .iter()
             .take_while(|b| b.at < l.to)
-            .filter_map(|b| match b.what {
-                Sound::Note(x) if b.who == who => Some(x.round() as i32),
-                _ => None,
+            .filter_map(|b| {
+                if phrase == "break" && player.split('|').any(|w| w == b.who) {
+                    let stroke = match b.what {
+                        Sound::Kick => 0,
+                        Sound::Snare => 1,
+                        Sound::Drum => 2,
+                        Sound::Note(_) => return None,
+                    };
+                    Some((((b.at - l.from) * 960.).round() as i64, stroke))
+                } else if phrase != "break"
+                    && b.who == who
+                    && let Sound::Note(x) = b.what
+                {
+                    Some((0, x.round() as i32))
+                } else {
+                    None
+                }
             })
             .collect();
         if notes.is_empty() {
@@ -808,6 +846,83 @@ fn going_home_is_not_going_back_and_forth() {
     assert_eq!(mostly_rewritten(&copy), None);
 }
 
+/// A wrapper that reads its argument as source, as bass-of does, leaves
+/// no light at the name. The same riff over different roots is not home.
+#[test]
+fn a_riff_comes_home_in_the_players_hands() {
+    let page = r#"(use "rewriting")
+    (phrase riff (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase wall (bend -1 (low (low riff))))
+    (phrase verse (section 4 full (guitars (loop wall))))
+    (song t (bpm 120) (key d minor) (players (guitars cello)) verse
+        (rewrite riff turned-round) verse
+        (rewrite riff (lifted 2)) verse
+        (rewrite riff as-written) verse)"#;
+    let check =
+        |page: String, player| journey(&piece_of("thall", 0, page).unwrap(), "riff", player);
+    assert_eq!(check(page.into(), "guitars"), None);
+    assert!(check(page.replace("(low riff)", "(low (tune (1 4)))"), "guitars").is_some());
+    let bass = page
+        .replace("guitars", "wub")
+        .replace(
+            "(phrase wall (bend -1 (low (low riff))))",
+            "(op bass-of ('line) here (step '(free ,(source line here)) here))",
+        )
+        .replace("loop wall", "loop (bass-of riff)");
+    assert_eq!(check(bass.clone(), "wub"), None);
+    let shifted = bass.replace(
+        "verse)",
+        "(section 4 full (wub (loop (high (bass-of riff))))))",
+    );
+    assert!(check(shifted, "wub").unwrap().contains("never comes home"));
+}
+
+#[test]
+fn a_spliced_theme_is_heard_but_not_plain() {
+    let page = r#"(use "rewriting")
+    (op spliced ('line) here (step '(free ,(source line here)) here))
+    (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase singing (spliced theme))
+    (phrase verse (section 4 full (lead (dark 0.4 (loop singing)))))
+    (song t (bpm 120) (key d minor) (players (lead cello))
+        (section 4 open (lead (dark 0.4 (loop (free theme)))))
+        (rewrite theme turned-round) verse
+        (rewrite theme (lifted 2)) verse
+        (rewrite theme as-written) verse)"#;
+    let check = |page: String| journey(&piece_of("breakcore", 0, page).unwrap(), "theme", "lead");
+    assert_eq!(check(page.into()), None);
+    assert!(
+        check(page.replace("loop (free theme)", "loop singing"))
+            .unwrap()
+            .contains("plainly")
+    );
+}
+
+#[test]
+fn the_break_is_what_the_kit_and_deck_strike() {
+    let page = r#"(use "rewriting")
+    (phrase first-break (grid (kick "X-------X-------")))
+    (phrase break first-break)
+    (phrase verse (section 4 full (drums (dark 0.4 (loop break)))))
+    (song t (bpm 120) (key d minor) (players (drums tight-kit)) verse
+        (rewrite break (back-to (grid (kick "X---X-----------")))) verse
+        (rewrite break (back-to (grid (kick "X-----------X---")))) verse
+        (section 4 full (drums (loop first-break))))"#;
+    let check = |page: String| {
+        journey(
+            &piece_of("breakcore", 0, page).unwrap(),
+            "break",
+            "drums|deck",
+        )
+    };
+    assert_eq!(check(page.into()), None);
+    let unheard = page.replace(
+        ")))) verse\n        (section",
+        ")))) (section 4 full (drums (loop first-break)))\n        (section",
+    );
+    assert!(check(unheard).unwrap().contains("only 1"));
+}
+
 // A separate test per converted style: a refusal or a fault in one song
 // names every song it afflicts, without keeping the next style from running.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
@@ -832,6 +947,11 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             it_ends_by_itself(&p),
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
+            if style == "mashcore" {
+                journey(&p, "break", "drums|deck")
+            } else {
+                None
+            },
             player.split('|').find_map(|who| contour(&p, who)),
             mostly_rewritten(&p),
             every_edit_is_heard(&p),
