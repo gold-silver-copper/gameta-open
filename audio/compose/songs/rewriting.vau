@@ -184,7 +184,7 @@
 (op piece-at (which new m) here
   (let m (source m here))
   (let at-piece (+ which (is (called m) 'razor)))
-  (item-by-item (vau (p k all) there (if (= k at-piece) new p)) m))
+  (item-by-item (vau (p k all) there (if (= k at-piece) '(several ,new) p)) m))
 (op stuttered (which m) here (piece-at which (nth '(some "aaaa" "eeee" "iiii" "mmmm") which) m))
 (op flipped (which m) here (piece-at which (nth '(some "DCBA" "HGFE" "LKJI" "PONM") which) m))
 (op hiccuped (which m) here (piece-at which (nth '(some "a-a!" "e-e!" "i-i!" "m-m!") which) m))
