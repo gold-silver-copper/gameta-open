@@ -3,7 +3,7 @@
 ; so each piece that the tape loses is one more blow, until there are only
 ; blows. Cold, crushed, no hats that swing; then the tune, whole.
 (op whole-song () here
-  (let bpm (between 126 140))
+  (let bpm (between 116 130))
   (let song-line (a-dirge))
   (let shade (between 1 6))
   (let voice '(lead (loop (low (free theme)))))
@@ -57,7 +57,7 @@
       (bpm ,bpm)
       (key ,(pick 'f 'f# 'g 'g#) ,(pick 'phrygian 'locrian 'harmonic 'phrygian))
       (seed ,(between 1 9999))
-      (hall ,(pick 3.4 4.2 5) 1.4)
+      (hall ,(pick 5 6 6.8) 1.8)
       (press 5 0.6)
       ,(a-world)
       (players
@@ -66,9 +66,9 @@
         (clap ,(pick 'tr808 'tr909) (level ,(between 5 7)) (skins 0 ,(between -7 -4) 0 0) (wide 1.6) (room ,(between -8 -4)))
         (low808 long-808 (level ,(between 3 5)))
         (growl ,(pick 'reese-bass '808-bass) (level ,(between 2 4)) (cut 80) (room -24))
-        (lead ,(hire 'saw-lead 'square-lead) (level ,(between 1 3)) (room ,(between -10 -6)) (echo ,(between -18 -13)))
-        (upper ,(hire 'cello 'saw-lead 'square-lead 'trombone) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -6))
-        (held ,(hire 'darkpad 'dark-pads 'tonewheels) (level ,(between -4 -1)) (room -5))
+        (lead ,(hire 'saw-lead 'lead-guitar 'epiano 'square-lead 'cello) (level ,(between 1 3)) (room ,(between -10 -6)) (echo ,(between -18 -13)))
+        (upper ,(hire 'horn 'cello 'saw-lead 'trombone 'clarinet) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -6))
+        (held ,(hire 'darkpad 'dark-pads 'tonewheels 'pipe-pad 'air-pads) (level ,(between -4 -1)) (room -5))
         (wind noise (level -9) (room -8)))
       ,(pick
         '(section 8 open ,(about 0.26) (over way) (lead (loop (far (low (free theme))))))
