@@ -480,6 +480,9 @@ impl Str {
         match hair {
             Some(h) if h.force > 1e-5 => self.bow(h, far),
             _ => {
+                // (No hair holds it twisted: it has turned back.)
+                self.twist_bridge.push(0.0);
+                self.twist_far.push(0.0);
                 self.twist_lp = (0.0, 0.0);
                 self.stuck = [true; HAIRS];
                 self.held = [0.0; HAIRS];

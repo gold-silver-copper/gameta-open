@@ -6,7 +6,9 @@
 //! cello-lab [OUT.wav] [--size violin,viola,cello,bass|all] [SECTIONS] [--with KEY=A,B,..]
 //! ```
 //!
-//! `--count` counts the player's well-bowed notes; with `--each` every value
+//! `--count` counts the player's well-bowed notes, `--fresh` each by a player
+//! who plays it alone, `--bare` under a bow without a player, `--sung` on a
+//! string that already sings; with `--each` every value
 //! of `--with` is tried alone, the rest as it is.
 //!
 //! `--ear` prints what a player learns of a size by ear ([`dsp::cello::Ear`]),
@@ -788,7 +790,7 @@ fn notes(b: &Bench, vibrato: f32, out: &str) -> bool {
 /// How many of the player's separate notes are well bowed, every third
 /// semitone of every string, by loudness: the string lets go of the hair once
 /// a period (within a tenth) from 0.45 s into the note on.
-fn count(b: &Bench) {
+fn count(b: &Bench, fresh: bool) {
     let ups: Vec<f32> = (0..=usize::from(b.size.player.up.unsigned_abs())).step_by(3).map(|up| up as f32).collect();
     let played = |string: usize| -> Vec<Vec<bool>> {
         let asks: Vec<Ask> = (LOUD.iter())
@@ -800,8 +802,19 @@ fn count(b: &Bench) {
                 ..Ask::new(0.2 + 1.2 * i as f64, 0.8, b.size.midi(string) + up)
             })
             .collect();
-        let mut player = Cellist::of(&b.size, RATE, b.seed, &asks);
         let mut slips = vec![Vec::new(); asks.len()];
+        if fresh {
+            for (a, s) in asks.iter().zip(&mut slips) {
+                let mut player = Cellist::of(&b.size, RATE, b.seed, &[Ask { at: 0.2, ..*a }]);
+                for i in 0..(0.96 * RATE) as usize {
+                    player.run();
+                    if i > (0.65 * RATE) as usize {
+                        s.push(player.cello().felt(string).1 != 0.0);
+                    }
+                }
+            }
+        }
+        let mut player = Cellist::of(&b.size, RATE, b.seed, if fresh { &[] } else { &asks });
         for i in 0..(player.ends() * f64::from(RATE)) as usize {
             player.run();
             let t = i as f64 / f64::from(RATE) - 0.2;
@@ -832,13 +845,75 @@ fn count(b: &Bench) {
     };
     let whole = STRINGS * LOUD.len() * ups.len();
     println!(
-        "   COUNT {} of {whole} | pp {} mf {} ff {} | strings {:?}",
+        "   {} {} of {whole} | pp {} mf {} ff {} | strings {:?}",
+        if fresh { "FRESH" } else { "COUNT" },
         good(&|_, _| true),
         good(&|_, d| d == 0),
         good(&|_, d| d == 1),
         good(&|_, d| d == 2),
         (0..STRINGS).map(|k| good(&|s, _| s == k)).collect::<Vec<_>>()
     );
+}
+
+/// The same notes under a bare bow, no player's hands in it: brought to its
+/// speed as a player's is, or (`sung`) found drawing a string that already
+/// sings. How many are well bowed, by when it is asked (0.1 to 0.3 s, 0.45 to
+/// 0.75, 1.2 to 1.5); then what the notes that are not are, and how many
+/// times a period each lets go.
+fn bare(b: &Bench, sung: bool) {
+    let p = &b.size.player;
+    let one = |string: usize, up: f32, loud: f32| -> [f32; 3] {
+        let (z, hz) = (b.z(string), b.hz(string, up));
+        let sounding = 2f32.powf(-up / 12.0);
+        let loud = 10f32.powf(loud / 20.0);
+        let near = (p.place * loud.powf(-20.0 / 45.0)).clamp(0.05, 0.17);
+        let v = p.plain * loud * (p.even / z).sqrt() * sounding.sqrt() * near;
+        let press = p.weight * z * v / near;
+        let mut cello = b.cello();
+        let hand = stopped(&cello, string, hz);
+        let bow = Bow {
+            speed: v,
+            force: press,
+            place: near * sounding * b.size.length,
+            angle: b.size.on(string as f32),
+            flat: p.tilted(loud, sounding),
+            ..Bow::UP
+        };
+        if sung {
+            cello.sing(string, hz, &bow);
+        }
+        let mut slips = Vec::new();
+        for i in 0..(1.5 * RATE) as usize {
+            let s = if sung { 1.0 } else { (i as f32 / RATE / 0.11).min(1.0) };
+            let up = s * s * s * (10.0 + s * (6.0 * s - 15.0));
+            cello.run(&Bow { speed: v * up, force: press * if s < 1.0 { p.catches.min(1.0) } else { 1.0 }, ..bow }, &hand);
+            slips.push(cello.felt(string).1 != 0.0);
+        }
+        [(0.1, 0.3), (0.45, 0.75), (1.2, 1.5)].map(|(from, to): (f32, f32)| {
+            let part = slips.get((from * RATE) as usize..(to * RATE) as usize).unwrap_or(&[]);
+            slips_a_period(part, hz)
+        })
+    };
+    let one = &one;
+    let all: Vec<(f32, f32, [f32; 3])> = std::thread::scope(|s| {
+        let strings: Vec<_> = (0..STRINGS)
+            .map(|string| {
+                s.spawn(move || {
+                    let ups = (0..=usize::from(b.size.player.up.unsigned_abs())).step_by(3).map(|up| up as f32);
+                    ups.flat_map(|up| LOUD.map(|loud| (b.size.midi(string) + up, loud, one(string, up, loud))))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        strings.into_iter().filter_map(|h| h.join().ok()).flatten().collect()
+    });
+    let well = |x: f32| (x - 1.0).abs() < 0.1;
+    let by = [0usize, 1, 2].map(|k| all.iter().filter(|n| n.2.get(k).is_some_and(|x| well(*x))).count());
+    println!("   {} {by:?} of {}", if sung { "SUNG" } else { "BARE" }, all.len());
+    for (pitch, loud, x) in all.iter().filter(|n| !n.2.iter().all(|x| well(*x))) {
+        print!(" {pitch}/{loud}:{:.1},{:.1},{:.1}", x[0], x[1], x[2]);
+    }
+    println!();
 }
 
 /// The figures as they are, then each value of each key of `tries` alone.
@@ -901,7 +976,7 @@ fn main() -> ExitCode {
         only: after("--only").and_then(|a| a.parse().ok()),
         vibrato: after("--vibrato").and_then(|a| a.parse().ok()).unwrap_or(0.0),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--notes", "--count", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--notes", "--count", "--fresh", "--bare", "--sung", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
@@ -984,7 +1059,10 @@ fn main() -> ExitCode {
                         "--clean" => clean(&b, &lab),
                         "--tuning" => tuning(&b, &lab),
                         "--settle" => settle(&b, &lab),
-                        "--count" => count(&b),
+                        "--count" => count(&b, false),
+                        "--fresh" => count(&b, true),
+                        "--bare" => bare(&b, false),
+                        "--sung" => bare(&b, true),
                         "--notes" => {
                             let name = out.as_deref().unwrap_or("notes.wav");
                             let of = if n == 0 { size.name.to_string() } else { format!("{}-{n}", size.name) };
