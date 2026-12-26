@@ -37,6 +37,17 @@
     '(seq ,call ,(moved -1 call) ,(moved -2 call) ,half ,call ,(moved -1 call) ,peak ,home)
     '(seq ,call ,one-note ,answer ,call ,one-note ,answer ,peak ,home)
     '(seq ,call ,next ,call ,(moved -1 next) ,call ,next ,peak ,home)))
+; One that is haunted: in so many of its bars, or more, it creeps by a semitone;
+; else another is looked for.
+(op a-haunted-hook (mode least left) here
+  (let made (a-hook))
+  (if (+ (< left 1) (< (- least 1) (creeping made 1 mode here))) made (a-haunted-hook mode least (- left 1))))
+(op creeping (sung k mode there) here
+  (if (< 8 k) 0 (+ (bar-creeps (written-out (nth sung k) there) 1 mode) (creeping sung (+ k 1) mode there))))
+(op bar-creeps (bar k mode) here
+  (if (< (count bar) (+ k 1)) 0
+    (if (+ (note-rests (nth bar k)) (note-rests (nth bar (+ k 1)))) (bar-creeps bar (+ k 1) mode)
+      (if (beside (eval (called (nth bar k)) here) (eval (called (nth bar (+ k 1))) here) mode) 1 (bar-creeps bar (+ k 1) mode)))))
 ; What changes from one drop to the next: a style has seven such things, and a
 ; song goes round them from one of its own, by steps of its own. No two songs
 ; need have the same, or the same in the same order.

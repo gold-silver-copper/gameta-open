@@ -59,7 +59,7 @@
 (op whole-song () here
   (let mode (a-mode))
   (let bpm (a-tempo))
-  (let the-hook (a-hook))
+  (let the-hook (a-haunted-hook mode 2 12))
   (let turn (between 1 6))
   (let stabbing '(keys (loop wall)))
   ; What a drop has that the one before had not; no two of a song the same.
@@ -187,4 +187,4 @@
         '(section 8 close ,(warmish 0.33) (over way) (keys (leave 4 (loop wall))) (lead (leave 4 (loop (free theme)))))
         '(section 8 close ,(warmish 0.25) (over way) (lead (leave 4 (loop (far (free theme))))))
         '(section 8 close ,(warmish 0.36) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))) (hats (leave 4 (loop hat-bars))))
-        '(section 8 close ,(warmish 0.64) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (keys (loop wall)) (lead (loop (free theme))) (out 3 low808 kick clap keys))))))
+        '(section 8 close ,(warmish 0.45) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (keys (loop wall)) (lead (loop (free theme))) (out 3 low808 kick clap keys))))))

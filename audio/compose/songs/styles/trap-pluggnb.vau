@@ -26,17 +26,6 @@
 (op other-ends () here
   (pick '(then (in-bar 1 mirrored) (in-bar 4 mirrored)) '(then (in-bar 2 mirrored) (in-bar 7 (moved -1))) '(then (in-bar 4 mirrored) (in-bar 5 (moved 1)) (in-bar 6 (moved 1)))))
 (op far-off () here (pick '(then darkened (moved 1)) '(then darkened (moved -1)) '(then darkened (in-bar 2 mirrored)) '(then darkened (in-bar 6 mirrored))))
-; (It is haunted: in three bars of the eight, or more, it creeps by a semitone;
-; else another is looked for.)
-(op a-haunted-hook (mode left) here
-  (let made (a-hook))
-  (if (+ (< left 1) (< 2 (creeping made 1 mode here))) made (a-haunted-hook mode (- left 1))))
-(op creeping (sung k mode there) here
-  (if (< 8 k) 0 (+ (bar-creeps (written-out (nth sung k) there) 1 mode) (creeping sung (+ k 1) mode there))))
-(op bar-creeps (bar k mode) here
-  (if (< (count bar) (+ k 1)) 0
-    (if (+ (note-rests (nth bar k)) (note-rests (nth bar (+ k 1)))) (bar-creeps bar (+ k 1) mode)
-      (if (beside (eval (called (nth bar k)) here) (eval (called (nth bar (+ k 1))) here) mode) 1 (bar-creeps bar (+ k 1) mode)))))
 ; ---- The 808: held, and slow to fall ----
 ; Two bars of it: a root left to ring; then one struck again an octave or a
 ; fifth up, that takes as long as the bar has left to fall back home.
@@ -71,7 +60,7 @@
 (op whole-song () here
   (let mode (a-mode))
   (let bpm (a-tempo))
-  (let the-tune (a-haunted-hook mode 12))
+  (let the-tune (a-haunted-hook mode 3 12))
   (let turn (between 1 3))
   ; (Rich chords, or bare ones.)
   (let mark (pick 'seven 'seven 'plain))
