@@ -1,5 +1,7 @@
+use compose::pattern::score::Voiced;
+use compose::vau::music::What;
 use compose::{pattern::score::Part, vau};
-use synth::instruments::Kind;
+use synth::instruments::node::Kit;
 fn main() {
     use std::io::Write;
     let mut output = std::fs::File::create("drums.txt").unwrap();
@@ -10,17 +12,10 @@ fn main() {
         .unwrap();
     macro_rules! dump{($($t:tt)*)=>{{let line=format!($($t)*);writeln!(output,"{}",line).unwrap();}}}
     for (genre, styles) in [
-        ("thall", "melodeath deathcore doom void"),
-        ("black metal", "raw atmospheric depressive"),
-        ("trap", "atlanta ukdrill pluggnb phonk rage"),
+        ("breakcore", "neurofunk"),
+        ("trap", "atlanta phonk pluggnb rage ukdrill"),
         ("witch house", "hex drag chapel static"),
-        (
-            "breakcore",
-            "gaze war witch dark metal mashcore melodic lolicore neurofunk raggacore ",
-        ),
         ("dubstep", "deep brostep tearout riddim colorbass"),
-        ("dungeon synth", "crypt procession"),
-        ("baroque", "concerto fugue"),
         ("living", "living"),
     ] {
         for style in styles.split_whitespace() {
@@ -51,32 +46,44 @@ fn main() {
                     dump!("REFUSED {style} {n} score");
                     continue;
                 };
-                if matches!(genre, "trap" | "witch house" | "dubstep") {
-                    for p in &song.players {
-                        if p.chair != Kind::Bass {
-                            continue;
-                        }
-                        for (name, part) in score.parts() {
-                            if name.split_whitespace().next() != Some(p.name.as_ref()) {
-                                continue;
+                for p in &song.players {
+                    dump!("ROLE {} {:?}", p.name, p.chair);
+                }
+                for e in &song.music.events {
+                    if let Some(w) = e.part.as_deref() {
+                        match e.what {
+                            What::Note { .. } => dump!("ASK {} Note {}", w, e.at.to_f64()),
+                            What::Hit { drum, .. } => {
+                                dump!("ASK {} {:?} {}", w, drum, e.at.to_f64())
                             }
-                            let t: Vec<_> = match part {
-                                Part::Voiced { voice, .. } => voice
-                                    .placed()
-                                    .into_iter()
-                                    .map(|(a, _, _)| a.to_f64())
-                                    .collect(),
-                                Part::Wobble(w) => w.notes.iter().map(|q| q.at.to_f64()).collect(),
-                                Part::Guitars(g) => g.notes.iter().map(|q| q.at.to_f64()).collect(),
-                                Part::Pads(w) => w.notes.iter().map(|q| q.at.to_f64()).collect(),
-                                _ => {
-                                    dump!("OTHER {name}");
-                                    continue;
-                                }
-                            };
-                            dump!("BASS {name}|{t:?}");
+                            _ => (),
                         }
                     }
+                }
+                for (name, part) in score.parts() {
+                    if let Part::Voiced { voice, .. } = part
+                        && let Some(kit) = voice.any().downcast_ref::<Voiced<Kit>>()
+                    {
+                        for h in &kit.notes {
+                            dump!("HIT {}|{:?} {}", name, h.v.hit.drum, h.at.to_f64());
+                        }
+                        continue;
+                    }
+                    let t: Vec<_> = match part {
+                        Part::Voiced { voice, .. } => voice
+                            .placed()
+                            .into_iter()
+                            .map(|(a, _, _)| a.to_f64())
+                            .collect(),
+                        Part::Wobble(w) => w.notes.iter().map(|q| q.at.to_f64()).collect(),
+                        Part::Guitars(g) => g.notes.iter().map(|q| q.at.to_f64()).collect(),
+                        Part::Pads(w) => w.notes.iter().map(|q| q.at.to_f64()).collect(),
+                        _ => {
+                            dump!("OTHER {name}");
+                            continue;
+                        }
+                    };
+                    dump!("PART {name}|{t:?}");
                 }
                 println!("DONE {style} {n}");
                 dump!("DONE {style} {n}");
