@@ -130,6 +130,9 @@ pub struct Song {
     pub mode: Scale,
     /// Seconds of the hall's tail and how large it is.
     pub hall: (f32, f32),
+    /// Optional high-frequency damping of the hall (0..1); when given on a
+    /// long hall (> 3.5 s), also raises the room return low-cut up to 400 Hz.
+    pub hall_damp: Option<f32>,
     /// dB of make-up into the master, and how hard it is driven (0..1).
     pub press: (f32, f32),
     /// dB more (or less) of the bottom under 90 Hz, out of the master.
@@ -160,6 +163,7 @@ impl Default for Song {
             key: 0,
             mode: Scale::Aeolian,
             hall: (2.2, 1.0),
+            hall_damp: None,
             press: (0.0, 0.0),
             weight: 0.0,
             stage: false,
@@ -438,6 +442,16 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             Some(("hall", [secs, size])) => {
                 let (a, b) = (ev.num(secs, &there)?, ev.num(size, &there)?);
                 ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
+                ev.song.hall_damp = None;
+            }
+            Some(("hall", [secs, size, damp])) => {
+                let (a, b, c) = (
+                    ev.num(secs, &there)?,
+                    ev.num(size, &there)?,
+                    ev.num(damp, &there)?,
+                );
+                ev.song.hall = (a.to_f64() as f32, b.to_f64() as f32);
+                ev.song.hall_damp = Some((c.to_f64() as f32).clamp(0.0, 1.0));
             }
             Some(("press", [db, drive])) => {
                 let (a, b) = (ev.num(db, &there)?, ev.num(drive, &there)?);
@@ -1378,6 +1392,13 @@ fn ridden(plan: &Plan, hushes: &[Span], shut: f32, of: &[(f32, f32)]) -> Result<
 fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Desk, Refused> {
     let mut d = plain_desk();
     (d.space.decay, d.space.size) = song.hall;
+    if let Some(damp) = song.hall_damp {
+        d.space.damp = damp;
+        if song.hall.0 > 3.5 {
+            let u = ((song.hall.0 - 3.5) / 2.5).clamp(0.0, 1.0);
+            d.room_low_cut = Some(240.0 + 160.0 * u);
+        }
+    }
     d.space.echo = (45.0 / f64::from(song.bpm)) as f32;
     d.master.glue_db = -13.0;
     d.master.ratio = 2.2;
