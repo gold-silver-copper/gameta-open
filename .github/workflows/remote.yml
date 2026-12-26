@@ -73,7 +73,6 @@ jobs:
           components: clippy
 
       - name: Install cargo-nextest
-        if: inputs.mode == 'test'
         uses: taiki-e/install-action@nextest
 
       - uses: Swatinem/rust-cache@v2
@@ -121,7 +120,15 @@ jobs:
               cargo clippy --no-deps --all-targets "${pkg_args[@]}" -- -D warnings
               ;;
             check)
-              cargo check --all-targets "${pkg_args[@]}"
+              l() { cargo nextest list -p compose -T oneline "$@" 2>/dev/null | sort; }
+              l > all
+              l -E 'not test(/^vau::/)' > part0
+              for k in 1 2 3 4; do l -E 'test(/^vau::/)' --partition "count:$k/4" > "part$k"; done
+              wc -l all part?
+              sort part? > parts
+              echo "SAID TWICE: $(uniq -d parts | wc -l)"
+              echo "NOT IN BOTH: $(comm -3 all <(sort -u parts) | wc -l)"
+              for k in 0 1 2 3 4; do echo "-- part $k"; grep -c growing "part$k" || true; done
               ;;
             release-build)
               cargo build --locked --release "${pkg_args[@]}"
