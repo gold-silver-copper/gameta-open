@@ -19,9 +19,9 @@ use std::rc::Rc;
 
 /// Eighths in a slot (half a bar); a figure's notes are in sixteenths.
 const SLOT: usize = 4;
-const BEAM: usize = 14;
+const BEAM: usize = 10;
 /// First notes tried from each state.
-const FIRSTS: usize = 6;
+const FIRSTS: usize = 5;
 const PARALLEL: f32 = 60.0;
 
 /// A written note: its degree (none for a rest) and its sixteenths.
@@ -1490,7 +1490,7 @@ fn freed(under: &Under, voices: &mut [Voice], figures: &[Figure], own: u64) {
         order.insert(1, top);
     }
     order.retain(|k| voices.get(*k).is_some_and(free));
-    let rounds = if order.len() > 1 { 3 } else { 1 };
+    let rounds = order.len().min(2);
     for round in 0..rounds {
         for me in &order {
             let Some(v) = voices.get(*me) else { continue };
