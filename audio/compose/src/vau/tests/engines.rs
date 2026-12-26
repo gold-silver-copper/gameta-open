@@ -52,7 +52,12 @@ fn each(kind: &str) -> Vec<(u64, Piece)> {
 fn first(p: &Piece, name: &str) -> String {
     let trees = read("page", &p.page).unwrap();
     let is = |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
-    trees.iter().find(is).unwrap().list().unwrap()[2].to_string()
+    let first = trees.iter().find(is).unwrap().list().unwrap()[2].clone();
+    // (`(phrase theme motif)` is what the motif is.)
+    match first.word() {
+        Some(other) => self::first(p, other),
+        None => first.to_string(),
+    }
 }
 
 /// What it has become, one after another, each from its bar.
@@ -143,18 +148,11 @@ fn a_page_of_forty_lines_is_a_whole_song() {
                 let whole = now.split(' ').filter(|w| w.trim_end_matches(')') == "run");
                 say(whole.count() >= 2, format!("bar {from}: all cut: {now}"));
             }
-            // Another player says in the finale what the tune had become.
+            // In the finale there is another voice to the tune, on its chords.
             let shadow = became(&p, "shadow");
-            let theme = became(&p, "theme");
-            let said = |k: usize| scenes(&p.page)[k].to_string();
-            say(
-                shadow.len() == 1 && shadow[0].1 == theme[theme.len() - 2].1,
-                "no shadow".into(),
-            );
-            say(
-                said(heats.len() - 2).contains("shadow"),
-                "nobody says it".into(),
-            );
+            let said = scenes(&p.page)[heats.len() - 2].to_string();
+            let two = said.contains("(free theme)") && said.contains("(free shadow)");
+            say(two && shadow.len() == 1, format!("one voice: {said}"));
         }
         long.sort_unstable();
         println!(
