@@ -62,7 +62,7 @@ fn nothing_in_an_organ_is_next_to_nothing() {
 #[test]
 fn nothing_in_a_bowed_string_is_next_to_nothing() {
     const R: f32 = 88_200.0;
-    for size in Size::ALL {
+    for size in Size::ALL.into_iter().chain([Size::LOW]) {
         let mut cello = Cello::of(&size, R, 1);
         let second = R as usize;
         for k in 0..14 * second {

@@ -20,8 +20,10 @@
 
 use super::size::{Size, Wood};
 use crate::noise::White;
-use crate::rest::{fallen, kept};
+use crate::rest::{Rests, fallen, kept};
 use std::f64::consts::TAU;
+use std::iter::Sum;
+use std::ops::{Add, Mul, Neg, Sub};
 
 /// The strings on the bridge.
 pub const STRINGS: usize = 4;
@@ -31,37 +33,118 @@ pub const EARS: usize = 2;
 /// Bridge lever arm per string: `pull[k][s] = 1.0 + rock[k] * ARM[s]`.
 const ARM: [f64; STRINGS] = [-1.5, -0.5, 0.5, 1.5];
 
-/// Four resonant plate/air modes packed in AoSoA-4 layout for SIMD
-/// auto-vectorization with zero `unsafe`. Because every mode's bridge
-/// coupling is rank-2 (`1 + rock * ARM[s]`), both string-force projection
-/// and held-state readback reduce to two scalars (`sum` and `tilt`) in
-/// one fused pass.
+/// Below this (Hz) a mode is held in double precision, above it in single,
+/// where its pitch and its ring are exact to under a hundredth of a cent and a
+/// hundredth of a dB. (Lower, the nearness of its poles to one another asks
+/// for more.)
+const FINE: f64 = 800.0;
+
+/// `N` resonant plate/air modes side by side, for SIMD auto-vectorization
+/// with zero `unsafe`. Because every mode's bridge coupling is rank-2
+/// (`1 + rock * ARM[s]`), both string-force projection and held-state
+/// readback reduce to two scalars (`sum` and `tilt`) in one fused pass.
 #[derive(Clone, Copy, Debug)]
 #[repr(C, align(32))]
-struct Mode4 {
-    b: [f64; 4],
-    br: [f64; 4],
-    a1: [f64; 4],
-    a2: [f64; 4],
-    rock: [f64; 4],
-    air0: [f64; 4],
-    air1: [f64; 4],
-    s1: [f64; 4],
-    s2: [f64; 4],
+struct Modes<T, const N: usize> {
+    b: [T; N],
+    br: [T; N],
+    a1: [T; N],
+    a2: [T; N],
+    rock: [T; N],
+    air0: [T; N],
+    air1: [T; N],
+    s1: [T; N],
+    s2: [T; N],
 }
 
-impl Mode4 {
-    const ZERO: Mode4 = Mode4 {
-        b: [0.0; 4],
-        br: [0.0; 4],
-        a1: [0.0; 4],
-        a2: [0.0; 4],
-        rock: [0.0; 4],
-        air0: [0.0; 4],
-        air1: [0.0; 4],
-        s1: [0.0; 4],
-        s2: [0.0; 4],
-    };
+/// What a mode is counted in: `f32` or `f64`.
+trait Real: Rests + Default + Sum + Neg<Output = Self> + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {}
+impl Real for f32 {}
+impl Real for f64 {}
+
+impl<T: Real, const N: usize> Modes<T, N> {
+    fn rest() -> Modes<T, N> {
+        let none = [T::default(); N];
+        Modes {
+            b: none,
+            br: none,
+            a1: none,
+            a2: none,
+            rock: none,
+            air0: none,
+            air1: none,
+            s1: none,
+            s2: none,
+        }
+    }
+
+    /// Mode `lane` made: its drive, its rock times that, its two poles, its
+    /// rock, and how each ear hears it.
+    fn make(&mut self, lane: usize, made: [T; 7]) {
+        let to = [
+            &mut self.b,
+            &mut self.br,
+            &mut self.a1,
+            &mut self.a2,
+            &mut self.rock,
+            &mut self.air0,
+            &mut self.air1,
+        ];
+        for (dst, x) in to.into_iter().filter_map(|t| t.get_mut(lane)).zip(made) {
+            *dst = x;
+        }
+    }
+
+    /// Mode `lane`'s drive, its two poles and its rock.
+    fn made(&self, lane: usize) -> [T; 4] {
+        [&self.b, &self.a1, &self.a2, &self.rock].map(|x| x.get(lane).copied().unwrap_or_default())
+    }
+
+    /// One sample of all of `banks` under the strings' `sum` and `tilt`: what
+    /// the two ears hear, and what is held of the sum and of the tilt.
+    fn run(banks: &mut [Modes<T, N>], sum: T, tilt: T) -> [T; 4] {
+        let none = [T::default(); N];
+        let (mut ear0, mut ear1, mut held, mut rocked) = (none, none, none, none);
+        for g in banks {
+            let bx = each(g.b, g.br, |b, br| b * sum + br * tilt);
+            let y = each(bx, g.s1, |x, p| x + p);
+            g.s1 = each(g.s2, each(g.a1, y, |a, y| a * y), |p, x| p - x);
+            g.s2 = each(bx, each(g.a2, y, |a, y| a * y), |x, z| -x - z);
+            ear0 = each(ear0, each(g.air0, y, |e, y| e * y), |a, x| a + x);
+            ear1 = each(ear1, each(g.air1, y, |e, y| e * y), |a, x| a + x);
+            held = each(held, g.s1, |a, x| a + x);
+            rocked = each(rocked, each(g.rock, g.s1, |r, n| r * n), |a, x| a + x);
+        }
+        [total(&ear0), total(&ear1), total(&held), total(&rocked)]
+    }
+
+    fn still(&mut self) {
+        (self.s1, self.s2) = ([T::default(); N], [T::default(); N]);
+    }
+
+    /// What has died away in them is nothing ([`crate::rest`]). (Beside
+    /// [`Modes::run`], not in it: its lanes stay as they are.)
+    fn rests(&mut self) {
+        (self.s1, self.s2) = (self.s1.map(kept), self.s2.map(kept));
+    }
+}
+
+/// `f` of each two of `a` and `b`.
+#[inline(always)]
+fn each<T: Real, const N: usize>(mut a: [T; N], b: [T; N], f: impl Fn(T, T) -> T) -> [T; N] {
+    for (x, y) in a.iter_mut().zip(&b) {
+        *x = f(*x, *y);
+    }
+    a
+}
+
+/// The sum of `lanes`. (Never inlined: beside the loop that fills them, the
+/// compiler lays the four sums of a lane side by side to add them up at
+/// once, gathers every one of them by itself in the loop for it, and a bank
+/// takes two and a half times as long.)
+#[inline(never)]
+fn total<T: Real, const N: usize>(lanes: &[T; N]) -> T {
+    lanes.iter().copied().sum()
 }
 
 /// Samples between two looks through the modes ([`Body::run`]).
@@ -70,7 +153,10 @@ const LOOKS: u32 = 256;
 /// The body: its modes, driven at the bridge by four strings.
 #[derive(Clone, Debug)]
 pub struct Body {
-    groups: Vec<Mode4>,
+    /// The first `low` of its modes, and the rest ([`FINE`]).
+    groups: Vec<Modes<f64, 4>>,
+    upper: Vec<Modes<f32, 8>>,
+    low: usize,
     count: usize,
     /// Cached `sum_k s1[k]` and `sum_k rock[k] * s1[k]` from the previous
     /// sample, giving `held[s] = h_sum + ARM[s] * h_tilt` in O(1).
@@ -125,9 +211,11 @@ impl Body {
             hz += wide * wood.apart * (1.0 + 0.7 * one()).max(0.25);
         }
         let n = raw.len();
-        let n_groups = n.div_ceil(4);
+        let low = raw.iter().filter(|m| m.0 < FINE).count().next_multiple_of(4).min(n);
         let mut body = Body {
-            groups: vec![Mode4::ZERO; n_groups],
+            groups: vec![Modes::rest(); low.div_ceil(4)],
+            upper: vec![Modes::rest(); (n - low).div_ceil(8)],
+            low,
             count: n,
             h_sum: 0.0,
             h_tilt: 0.0,
@@ -167,15 +255,13 @@ impl Body {
                 let lobe = sign * (0.4 + 0.6 * (0.6 * same + 0.8 * own).abs());
                 *a = level * ((1.0 - lobed) + lobed * lobe * if own < -0.5 { -1.0 } else { 1.0 });
             }
-            if let Some(blk) = body.groups.get_mut(k / 4) {
-                let lane = k % 4;
-                if let Some(dst) = blk.b.get_mut(lane) { *dst = b; }
-                if let Some(dst) = blk.br.get_mut(lane) { *dst = b * rock; }
-                if let Some(dst) = blk.a1.get_mut(lane) { *dst = a1; }
-                if let Some(dst) = blk.a2.get_mut(lane) { *dst = a2; }
-                if let Some(dst) = blk.rock.get_mut(lane) { *dst = rock; }
-                if let Some(dst) = blk.air0.get_mut(lane) { *dst = air[0]; }
-                if let Some(dst) = blk.air1.get_mut(lane) { *dst = air[1]; }
+            let made = [b, b * rock, a1, a2, rock, air[0], air[1]];
+            if let Some(k) = k.checked_sub(low) {
+                if let Some(m) = body.upper.get_mut(k / 8) {
+                    m.make(k % 8, made.map(|x| x as f32));
+                }
+            } else if let Some(m) = body.groups.get_mut(k / 4) {
+                m.make(k % 4, made);
             }
             let pull = [
                 1.0 + rock * ARM[0],
@@ -262,65 +348,12 @@ impl Body {
         let f_sum = f0 + f1 + f2 + f3;
         let f_tilt = ARM[0] * f0 + ARM[1] * f1 + ARM[2] * f2 + ARM[3] * f3;
 
-        let (mut sum0_0, mut sum0_1, mut sum0_2, mut sum0_3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        let (mut sum1_0, mut sum1_1, mut sum1_2, mut sum1_3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        let (mut hs0, mut hs1, mut hs2, mut hs3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        let (mut ht0, mut ht1, mut ht2, mut ht3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        for g in &mut self.groups {
-            let [b0, b1, b2, b3] = g.b;
-            let [br0, br1, br2, br3] = g.br;
-            let [a10, a11, a12, a13] = g.a1;
-            let [a20, a21, a22, a23] = g.a2;
-            let [r0, r1, r2, r3] = g.rock;
-            let [e00, e01, e02, e03] = g.air0;
-            let [e10, e11, e12, e13] = g.air1;
-            let [p10, p11, p12, p13] = g.s1;
-            let [p20, p21, p22, p23] = g.s2;
-
-            let bx0 = b0 * f_sum + br0 * f_tilt;
-            let bx1 = b1 * f_sum + br1 * f_tilt;
-            let bx2 = b2 * f_sum + br2 * f_tilt;
-            let bx3 = b3 * f_sum + br3 * f_tilt;
-
-            let y0 = bx0 + p10;
-            let y1 = bx1 + p11;
-            let y2 = bx2 + p12;
-            let y3 = bx3 + p13;
-
-            let n10 = p20 - a10 * y0;
-            let n11 = p21 - a11 * y1;
-            let n12 = p22 - a12 * y2;
-            let n13 = p23 - a13 * y3;
-
-            g.s1 = [n10, n11, n12, n13];
-            g.s2 = [
-                -bx0 - a20 * y0,
-                -bx1 - a21 * y1,
-                -bx2 - a22 * y2,
-                -bx3 - a23 * y3,
-            ];
-
-            sum0_0 += e00 * y0;
-            sum0_1 += e01 * y1;
-            sum0_2 += e02 * y2;
-            sum0_3 += e03 * y3;
-            sum1_0 += e10 * y0;
-            sum1_1 += e11 * y1;
-            sum1_2 += e12 * y2;
-            sum1_3 += e13 * y3;
-            hs0 += n10;
-            hs1 += n11;
-            hs2 += n12;
-            hs3 += n13;
-            ht0 += r0 * n10;
-            ht1 += r1 * n11;
-            ht2 += r2 * n12;
-            ht3 += r3 * n13;
-        }
-        let s0 = (sum0_0 + sum0_1) + (sum0_2 + sum0_3);
-        let s1 = (sum1_0 + sum1_1) + (sum1_2 + sum1_3);
-        self.h_sum = (hs0 + hs1) + (hs2 + hs3);
-        self.h_tilt = (ht0 + ht1) + (ht2 + ht3);
+        let [low0, low1, held, rocked] = Modes::run(&mut self.groups, f_sum, f_tilt);
+        let upper = Modes::run(&mut self.upper, f_sum as f32, f_tilt as f32);
+        let [up0, up1, held_up, rocked_up] = upper.map(f64::from);
+        let (s0, s1) = (low0 + up0, low1 + up1);
+        self.h_sum = held + held_up;
+        self.h_tilt = rocked + rocked_up;
         let peak = s0.abs().max(s1.abs()).max(self.h_sum.abs()).max(self.h_tilt.abs());
         self.follow = peak.max(fallen(self.follow, 0.9998));
         // (The quickest modes die away in milliseconds, long before the body
@@ -329,9 +362,8 @@ impl Body {
         self.looks -= 1;
         if self.looks == 0 {
             self.looks = LOOKS;
-            for g in &mut self.groups {
-                (g.s1, g.s2) = (g.s1.map(kept), g.s2.map(kept));
-            }
+            self.groups.iter_mut().for_each(Modes::rests);
+            self.upper.iter_mut().for_each(Modes::rests);
         }
         let sums = [s0, s1];
         let mut heard = [0.0f32; EARS];
@@ -363,14 +395,13 @@ impl Body {
         let (c2, s2) = ((2.0 * w).cos(), -(2.0 * w).sin());
         let arm = ARM.get(string).copied();
         for k in 0..self.count {
-            let Some(blk) = self.groups.get(k / 4) else {
+            let made = match k.checked_sub(self.low) {
+                Some(k) => self.upper.get(k / 8).map(|m| m.made(k % 8).map(f64::from)),
+                None => self.groups.get(k / 4).map(|m| m.made(k % 4)),
+            };
+            let Some([b, a1, a2, rock]) = made else {
                 continue;
             };
-            let lane = k % 4;
-            let b = blk.b.get(lane).copied().unwrap_or(0.0);
-            let a1 = blk.a1.get(lane).copied().unwrap_or(0.0);
-            let a2 = blk.a2.get(lane).copied().unwrap_or(0.0);
-            let rock = blk.rock.get(lane).copied().unwrap_or(0.0);
             let p = arm.map_or(0.0, |a| 1.0 + rock * a);
             // b (1 - z^-2) / (1 + a1 z^-1 + a2 z^-2).
             let (nr, ni) = (b * (1.0 - c2), -b * s2);
@@ -389,8 +420,10 @@ impl Body {
 
     pub fn still(&mut self) {
         for g in &mut self.groups {
-            g.s1 = [0.0; 4];
-            g.s2 = [0.0; 4];
+            g.still();
+        }
+        for g in &mut self.upper {
+            g.still();
         }
         self.h_sum = 0.0;
         self.h_tilt = 0.0;
@@ -464,6 +497,9 @@ impl crate::Restore for Body {
             dst.s1 = src.s1;
             dst.s2 = src.s2;
         }
+        for (dst, src) in self.upper.iter_mut().zip(&made.upper) {
+            (dst.s1, dst.s2) = (src.s1, src.s2);
+        }
         self.h_sum = made.h_sum;
         self.h_tilt = made.h_tilt;
         self.last = made.last;
@@ -473,5 +509,43 @@ impl crate::Restore for Body {
         (self.hill_c, self.bounce_a, self.muted) = (made.hill_c, made.bounce_a, made.muted);
         self.follow = made.follow;
         self.looks = made.looks;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A mode falls on from the floor until it is next looked at, and what it
+    /// is then goes through its smallest coefficient: that too is a whole
+    /// number to a float, and not next to nothing.
+    #[test]
+    fn no_mode_falls_next_to_nothing_between_two_looks() {
+        let mut least = (f64::INFINITY, String::new());
+        for size in Size::ALL.iter().chain([&Size::LOW]) {
+            for rate in [44_100.0, 88_200.0, 96_000.0] {
+                let body = Body::of(&size.body, rate, size.strings.map(|s| s.z), 1);
+                for g in &body.upper {
+                    let small = [g.b, g.br, g.rock, g.air0, g.air1];
+                    for lane in 0..8 {
+                        let small = (small.iter().filter_map(|c| c.get(lane)))
+                            .filter(|c| **c != 0.0)
+                            .fold(1.0f32, |a, c| a.min(c.abs()));
+                        let Some(a2) = g.a2.get(lane).filter(|a| **a != 0.0) else {
+                            continue;
+                        };
+                        let falls = f64::from(a2.abs()).sqrt().powi(LOOKS as i32);
+                        let left = crate::rest::SOUND * falls * f64::from(small);
+                        if left < least.0 {
+                            let of = size.name;
+                            let what = format!("{of} at {rate}: falls {falls:e}, times {small:e}");
+                            least = (left, what);
+                        }
+                    }
+                }
+            }
+        }
+        println!("least: {least:?}");
+        assert!(least.0 > 100.0 * f64::from(f32::MIN_POSITIVE), "{least:?}");
     }
 }
