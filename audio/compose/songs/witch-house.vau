@@ -33,6 +33,9 @@
 (op then-all ('m '...hows) here (then-from m hows 1 here))
 (op then-from (m hows k there) here
   (if (< (count hows) k) m (then-from (eval (handed (nth hows k) '(quote ,m)) there) hows (+ k 1) there)))
+; That, wherever it is written in there, is this.
+(op put-for (that this code) here
+  (if (is code that) this (if (count code) (item-by-item (vau (c k all) there (put-for that this c)) code) code)))
 ; The chords again, if the tune is on others (`now`) than it `was`.
 (op chords-if (was now shade) here (if (is was now) '(l) '(l (rewrite way (dread theme ,shade)))))
 ; Where the 808 slides now (`new-ones`), told by the bars that are others.

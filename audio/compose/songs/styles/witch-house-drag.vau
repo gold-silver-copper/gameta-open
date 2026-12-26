@@ -76,6 +76,9 @@
         (rewrite slam (hotter ,(pick 0.02 0.03 0.04)) ,@(mended k) ,@(with-it (nth order k) k) ,@(nth ways-out (how-left (+ k 1))))
         slam)))
   (let coming-home '(l ,@(mended 4) ,@(if (is (nth order 3) 'stray) '(l (given-to upper lead)) '(l))))
+  ; (A slide that has all of its fourth bar is heard: the 808 is not out then.)
+  (let opening (vau (scene) there
+    (if (slides-whole (nth (nth slid-in 1) 4)) (put-for '(out 4 low808) '(none) scene) scene)))
   '(page
     ; drag: drums on a tape that is slowed, under a tune that sticks
     (use "forms")
@@ -121,13 +124,13 @@
         (upper ,(hire 'cello 'saw-lead 'square-lead 'viola 'horn 'tonewheels) (level ,(between -2 0)) (pump 0.45 0.4) (cut 220) (pan ,(pick -0.16 0.16)) (room -3))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'tonewheels 'air-pads 'pipes) (level ,(between -3 0)) (pump 0.72 0.5) (cut 260) (room -4))
         (bells ,(hire 'temple-bell 'bell 'bowl 'vibes) (level ,(between 3 6)) (pump 0.45 0.5) (pan ,(pick -0.14 0.14)) (room -1)))
-      ,(pick
+      ,(opening (pick
         '(section 8 open ,(about 0.3) (over way) ,haze (low808 (take 1 low-line)) (lead (loop (far (low (free theme))))))
         '(section 4 open ,(about 0.36) (over way) ,haze (low808 (loop low-line)) ,voice ,@(pick '(l) '(l (out 4 low808)) '(l (breath 1))))
         '(section 4 open ,(about 0.68) (over way) ,haze (drums (loop slab)) (clap (loop claps)) (low808 (loop low-line)) ,voice)
         '(section 4 open ,(about 0.69) (over way) ,haze (drums (loop slab)) (low808 (loop low-line)) (growl (loop grind)) ,voice)
         '(section 4 open ,(about 0.42) (over way) ,haze (low808 (take 1 low-line)) (drums (far (loop slab))) ,voice ,@(pick '(l) '(l (out 4 drums))))
-        '(section 4 open ,(about 0.33) (over way) (low808 (loop low-line))))
+        '(section 4 open ,(about 0.33) (over way) (low808 (loop low-line)))))
       slam
       ,@(turn-of 1) ,@(turn-of 2) ,@(turn-of 3)
       ,@(gap 4)
