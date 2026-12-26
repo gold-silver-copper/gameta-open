@@ -145,3 +145,47 @@ fn a_scrambled_tune_has_no_idea() {
     #[allow(unreachable_code)]
     assert!(50 * by_steps <= tunes, "{by_steps} of {tunes} scrambled");
 }
+
+#[test]
+fn figures() {
+    use super::super::music::What;
+    use super::super::{GENRES, as_written, books::shelf, page, style};
+    use std::collections::BTreeMap;
+    let mut out = String::new();
+    for genre in GENRES {
+        let mut by: BTreeMap<String, [usize; 5]> = BTreeMap::new();
+        for n in 94_000..94_200u64 {
+            let kind = style(genre, n).unwrap_or_default();
+            let row = by.entry(kind).or_default();
+            if row[0] == 40 { continue; }
+            let page = page(genre, n).unwrap();
+            let Some(name) = ["motif", "theme", "hook", "voice", "line", "subject", "hymn"].into_iter()
+                .find(|p| page.contains(&format!("(phrase {p} "))  || page.contains(&format!("(phrase {p}\n"))) else { continue };
+            let start = page.find("(song ").unwrap();
+            let key = &page[start + page[start..].find("(key ").unwrap()..];
+            let key = &key[..=key.find(')').unwrap()];
+            let text = format!("{}\n(song t (bpm 120) {key} (players (lead cello)) (section 16 full (lead {name})))", &page[..start]);
+            let Ok(s) = as_written("t", &text, shelf) else { continue };
+            let mut top: BTreeMap<Q, Note> = BTreeMap::new();
+            for e in &s.music.events {
+                if let What::Note { pitch, .. } = e.what {
+                    let x = top.entry(e.at).or_insert((e.at, e.len, pitch));
+                    if pitch > x.2 { *x = (e.at, e.len, pitch); }
+                }
+            }
+            let t: Vec<Note> = top.into_values().collect();
+            let law = singable(&t, s.key, s.mode);
+            let rest = match &law { Ok(()) => true, Err(e) => e == "no idea said twice" };
+            row[0] += 1;
+            row[1] += usize::from(said_twice_exactly(&t));
+            row[2] += usize::from(said_twice(&t, s.key, s.mode));
+            row[3] += usize::from(rest && said_twice_exactly(&t));
+            row[4] += usize::from(law.is_ok());
+        }
+        for (k, r) in by {
+            out += &format!("SUNG {genre} {k}: of {} twice {} -> {}, whole law {} -> {}\n", r[0], r[1], r[2], r[3], r[4]);
+        }
+    }
+    println!("{out}");
+    panic!("(printed)");
+}
