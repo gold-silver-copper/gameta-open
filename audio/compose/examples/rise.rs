@@ -2,7 +2,7 @@
 use compose::vau::{self, music::What};
 use std::hash::{DefaultHasher, Hash, Hasher};
 fn main() {
-    for st in ["pluggnb", "ukdrill", "atlanta"] { for n in (500..530u64) {
+    for st in ["pluggnb", "ukdrill", "atlanta"] { for n in (93000..93200u64).chain(500..530) {
         let p = match vau::styled("trap", st, n) { Ok(p) => p, Err(e) => { println!("RISE {st} {n} REFUSED {}", e.replace('\n', " ")); continue } };
         let s = vau::song("page", &p.page, vau::shelf).unwrap();
         let glide = s.music.events.iter().find(|e| e.part.as_deref() == Some("low808") && matches!(e.what, What::Note { joined: true, .. })).map(|e| e.at.to_f64());
