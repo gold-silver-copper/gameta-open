@@ -638,6 +638,93 @@ fn a_stroke_is_struck_whatever_it_is_slurred_to() {
     );
 }
 
+/// What is wrong with where a bow's finger slides: it does so only down, a
+/// fifth at the most, into a note under the same bow; and while all of the tune
+/// is there, in one bar of four to one of two. How many slides there are, too.
+fn slides(p: &Piece) -> (usize, Vec<String>) {
+    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
+    let mine = |e: &&crate::vau::music::Event| e.part.as_deref() == Some("bow");
+    let mut notes: Vec<(f64, f64, f32, bool)> = (song.music.events.iter().filter(mine))
+        .filter_map(|e| match e.what {
+            What::Note { pitch, joined, .. } => Some((
+                e.at.to_f64(),
+                e.at.plus(e.len).unwrap().to_f64(),
+                pitch,
+                joined,
+            )),
+            _ => None,
+        })
+        .collect();
+    notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut wrong = Vec::new();
+    let mut at = Vec::new();
+    for e in song.music.events.iter().filter(mine) {
+        let What::Turn { word, to, .. } = &e.what else {
+            continue;
+        };
+        if &**word != "slide" || to.is_none_or(|(a, b)| a.max(b) <= 0.0) {
+            continue;
+        }
+        let from = e.at.to_f64();
+        at.push(from);
+        let Some(k) = notes.iter().position(|n| (n.0 - from).abs() < 1e-6) else {
+            wrong.push(format!("bar {:.2}: a slide into nothing", from + 1.0));
+            continue;
+        };
+        let (_, _, pitch, joined) = notes[k];
+        let before = k.checked_sub(1).map(|j| notes[j]);
+        let fall = before.map_or(0.0, |b| b.2 - pitch);
+        if !joined || before.is_none_or(|b| b.1 < from - 1e-6) || !(0.5..=7.5).contains(&fall) {
+            wrong.push(format!(
+                "bar {:.2}: a slide over {fall} half steps",
+                from + 1.0
+            ));
+        }
+    }
+    let a = asked(p);
+    let last = a.scenes.iter().rfind(|s| s.role == "full").unwrap();
+    let there = at.iter().filter(|x| (last.from..a.end(last)).contains(x));
+    let share = there.count() as f64 / last.bars;
+    if !(0.25..=0.5).contains(&share) {
+        wrong.push(format!("it slides in {share:.2} of the last storm's bars"));
+    }
+    (at.len(), wrong)
+}
+
+#[test]
+fn a_finger_slides_only_where_a_lament_falls() {
+    let (mut wrong, mut bowed) = (Vec::new(), None);
+    for n in FORTY {
+        let page = page_as("black metal", "depressive", n).unwrap();
+        if !page.contains("bow-force") {
+            assert!(
+                !page.contains("(slide "),
+                "{n}: a guitar that slides as a bow"
+            );
+            continue;
+        }
+        let (_, faults) = slides(&piece_of("black metal", 0, page.clone()).unwrap());
+        wrong.extend(faults.into_iter().map(|w| format!("{n}: {w}")));
+        bowed = Some(page);
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // The tune upside down, its marks where they were: it slides up.
+    let page = bowed.expect("a lament with a bow");
+    let other = page.replacen(
+        "(phrase theme motif)",
+        "(phrase theme (turned-under motif))",
+        1,
+    );
+    assert_ne!(page, other);
+    let faults = piece_of("black metal", 0, other).map(|p| slides(&p).1);
+    assert!(
+        faults
+            .as_ref()
+            .is_ok_and(|f| f.iter().any(|w| w.contains("half steps"))),
+        "{faults:?}"
+    );
+}
+
 /// Every time what is forgotten moves on, it is heard before it moves again:
 /// how often it does in a song, and where nobody hears of it.
 fn forgets_aloud(p: &Piece) -> (usize, Vec<String>) {

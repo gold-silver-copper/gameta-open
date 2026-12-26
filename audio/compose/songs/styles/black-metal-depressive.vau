@@ -33,6 +33,21 @@
   (let third (bar-of 3 (at-bar 3)))
   '(seq ,(bar-of 1 (at-bar 1)) ,second ,third ,(bar-of 4 (at-bar 4))
         ,second ,third ,(bar-of 4 (at-bar 5)) (tune (1 4))))
+; Into three of its sighs the finger slides: only where the tune falls, a fifth
+; at the most, and never far in time: longer for a wider fall and for a note
+; that is held. `how-fast` is beats a minute, a slide is told in seconds. (It stands
+; on the note, and goes wherever the note goes; what is forgotten slides no more.)
+(op with-slides (tune-of how-fast) here
+  (let which (pick '(s 2 4 7) '(s 1 4 6) '(s 2 4 6) '(s 1 3 7)))
+  (item-by-item (vau (b k all) there
+    (if (eval '(+ 0 ,@(each i 3 (if (= k (eval (nth which i) here)) 1 0))) here) (slid-at-its-end b how-fast) b)) tune-of))
+(op slid-at-its-end (bar how-fast) here
+  (let last-one (count bar))
+  (item-by-item (vau (n k all) there (if (* (< 1 k) (= k last-one))
+    (drawn-into n (- (eval (called (nth bar (- k 1))) here) (eval (called n) here)) how-fast) n)) bar))
+(op drawn-into (n down-by how-fast) here
+  (if (* (< 0 down-by) (< down-by 5))
+    '(,(called n) ,@n (slide ,(/ (floor (* (/ 6000 how-fast) (+ 0.13 (* 0.04 down-by) (* 0.06 (note-beats n))))) 100))) n))
 ; ---- Forgetting ----
 ; A bar with only the note it stands on; and every other bar gone, the one
 ; before it held.
@@ -85,7 +100,8 @@
   (let too-high (+ (is tonic-is 'a) (is tonic-is 'b)))
   (let howl (if too-high '(low (free theme)) (in-their-reach howler tonic-is '(free theme))))
   (let figure '(low fingers))
-  (let the-tune (a-lament meter a-bow))
+  (let how-fast (if (< meter 1) (between 72 84) (a-tempo)))
+  (let the-tune (if a-bow (with-slides (a-lament meter 1) how-fast) (a-lament meter 0)))
   (let turn (between 1 6))
   (let at-first (first-chords the-tune turn sour))
   (let refit '(rewrite way (carried theme ,turn ,sour)))
@@ -96,15 +112,16 @@
   ; has been held a while (in three both let go a beat sooner, the fourth is not
   ; heard): softly; over the fingerboard, hardly at all; and
   ; with all it has, when all of it is back.
-  ; From the note it stands on to its sigh the finger slides, in some bars and
-  ; not in others: far off, slowly and once; at the end each time.
-  (let drawn-as (vau (weight shaking slides) there
-    '(bow (loop ,(if a-bow '(shaped bow-force ,weight (shaped vibrato ,shaking (shaped (slide 4) ,slides ,howl))) howl)))))
+  (let drawn-as (vau (weight shaking) there
+    '(bow (loop ,(if a-bow '(shaped bow-force ,weight (shaped vibrato ,shaking ,howl)) howl)))))
   ; Where a bow has the tune the guitars are under it: it is the voice.
   (let under-it (vau (by what) there (if a-bow '(loud ,by ,what) what)))
-  (let bowed (drawn-as 'leaning 'rocking 'sliding))
-  (let with-all-of-it (drawn-as 'pressing 'shaking '(shape 0.16 0.22 0.16 0.3)))
-  (let howl-says (if a-bow '(shaped bow-place (shape -0.6) (shaped vibrato (shape 0 0 (0 0.8) 0.8) (shaped (slide 4) (shape 0 0 0.4 0) ,howl))) howl))
+  ; (A bow that is an octave down has the guitars' lowest place: at the end they
+  ; stay over it, softer, or its low bars would melt into them.)
+  (let with-the-bow (* a-bow (is (called howl) 'low)))
+  (let bowed (drawn-as 'leaning 'rocking))
+  (let with-all-of-it (drawn-as 'pressing 'shaking))
+  (let howl-says (if a-bow '(shaped bow-place (shape -0.6) (shaped vibrato (shape 0 0 (0 0.8) 0.8) ,howl)) howl))
   (let cymbal (pick 'ride 'hats 'ride))
   (let struck-by (vau (feet hands) there '(rewrite beat (played-by kick ,feet) (played-by snare ,hands))))
   ; One song in three has nobody who only holds.
@@ -152,7 +169,6 @@
     ,@(if a-bow
       '(l (phrase leaning ,(if (< meter 1) '(shape (0.7 1.4) 1.4 (1.3 0.7) 0.7) (pick '(shape (0.7 1.1) (1.1 1.4) 1.4 (1.3 0.7)) '(shape (0.8 1.3) 1.3 (1.3 1) (1 0.7)) '(shape 0.8 (0.8 1.2) (1.2 1.5) (1.5 0.8)))))
           (phrase rocking ,(if (< meter 1) '(shape 0 (0 1.4) (1.4 0.5) 0.5) (pick '(shape 0 (0 1) (1 1.6) (1.6 0.6)) '(shape 0.3 (0.3 1.4) 1.4 (1.4 0.4)))))
-          (phrase sliding ,(pick '(shape 0.18 0 0.25 0) '(shape 0 0.2 0 0.14) '(shape 0 0 0.25 0.12) '(shape 0.2 0 0 0.3)))
           (phrase pressing ,(if (< meter 1) '(shape (1.1 1.8) 1.8 (1.8 1.2) 1.2) '(shape (1.1 1.5) (1.5 1.8) 1.8 (1.8 1.2))))
           (phrase shaking ,(if (< meter 1) '(shape (0.6 2) 2 (2 1.2) 1.2) '(shape (0.6 1.4) (1.4 2) 2 (2 1.2)))))
       '(l))
@@ -166,7 +182,7 @@
       (section 8 still ,(warmth 0.31) (over way) (upper (loop ,figure)) ,@(pick padded '(l) padded) (bow (loop (far ,howl-says)))))
     (song ,(a-name)
       (style ,style)
-      (bpm ,(if (< meter 1) (between 72 84) (a-tempo)))
+      (bpm ,how-fast)
       ,key-line
       (seed ,(between 1 9999))
       ,@(a-room)
@@ -253,8 +269,8 @@
              '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
              '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.33) (over way) (drums (loop beat)) (guitars (loop sung)))))
       (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(if (count returns) 'countering (pick 'beneath 'countering)) way))
-      (rewrite sung an-octave-down) (rewrite wrist as-written) (rewrite beat as-written (played-by kick treading) (played-by snare blasted))
-      (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) (joined-by (wall ,(under-it -3 '(loop shade)))) (joined-by (mate ,(under-it -3 '(loop shade)))) (joined-by ,with-all-of-it) ,@returns)
+      ,@(if with-the-bow '(l) '(l (rewrite sung an-octave-down))) (rewrite wrist as-written) (rewrite beat as-written (played-by kick treading) (played-by snare blasted))
+      (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) ,@(if with-the-bow '(l (joined-by (guitars (loud -3 (loop sung))))) '(l)) (joined-by (wall ,(under-it -3 '(loop shade)))) (joined-by (mate ,(under-it -3 '(loop shade)))) (joined-by ,with-all-of-it) ,@returns)
       grief
       ,@(pick
         '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) ,@(if (< 0 (count padded)) '(l (held (leave 4 (loop (low way))))) '(l))))
