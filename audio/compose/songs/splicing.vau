@@ -7,10 +7,11 @@
 ; staircase))`. A tune is spliced in the same way as a drum, by the same edits.
 ; (A page that says these words begins (use "editor") and (use "splicing").)
 (use "forms")
+; (One that nobody has cut yet is eight bars, and need not say so.)
 (op spliced ('tape '...lines) here
-  (let n (count lines))
+  (let n (if (count lines) (count lines) 8))
   (let whole (played '(within ,n (loop ,tape)) here))
-  (step '(seq ,@(each i n (spl-bar (nth lines i) 4 i whole))) here))
+  (step (if (count lines) '(seq ,@(each i n (spl-bar (nth lines i) 4 i whole))) '(take ,n ,whole)) here))
 ; Bar `i` with its beats as they are said. (Beats in their own places are left
 ; as they lie, so a note held over them is one note; and most bars are whole.)
 (op spl-bar (one b i whole) here
@@ -37,9 +38,13 @@
   '(borrowed (through ,(- end 1/4) ,end ,whole)))
 (op spl-how (said) here (if (< (count said) 2) (called said) (but-last said)))
 ; ---- Edits, from what is written to what is written ----
+; What is written, every bar of it said.
+(op spl-source (m there) here
+  (let src (source m there))
+  (if (< (count src) 2) '(spliced ,(nth src 1) ,@(each k 8 '(bar 1 2 3 4))) src))
 ; Each line of it given to `how`, `(how line i)`; the tape stays.
 (op spl-lines (how m) here
-  (item-by-item (vau (x k all) there (if (= k 1) x (how x (- k 1)))) (source m here)))
+  (item-by-item (vau (x k all) there (if (= k 1) x (how x (- k 1)))) (spl-source m here)))
 ; The last beat there is time for in this metre.
 (op spl-heard (there) here (if (< (the meter there) 4/5) 3 4))
 ; Which beat of the tape it is, whatever is done to it.
@@ -49,7 +54,7 @@
 ; The last two beats of a bar, and of the bar four on, each cut so: heard at
 ; once, and heard again. Cut so already, it is two bars on: the bars between
 ; are never cut, so that there is a break to hear it against.
-(op cut-half (line 'how m) here (spl-half line how (spl-heard here) (source m here) 4))
+(op cut-half (line 'how m) here (spl-half line how (spl-heard here) (spl-source m here) 4))
 (op spl-half (line how heard src left) here
   (let last-of (spl-beat-of (nth src (+ line 1)) heard))
   (if (* (< 1 left) (is last-of (spl-said how last-of)))
@@ -65,11 +70,11 @@
 ; Every cut a bar further on, and the last bar's in the first: the bars that
 ; were whole are cut now, and those that were cut are whole.
 (op along (m) here
-  (let src (source m here))
+  (let src (spl-source m here))
   (item-by-item (vau (x k all) there (if (= k 1) x (if (= k 2) (nth src all) (nth src (- k 1))))) src))
 ; The second half of a bar from another tape; of the next bar that has none of
 ; it, if that one has.
-(op let-in ('other line m) here (spl-let other line (source m here) 8))
+(op let-in ('other line m) here (spl-let other line (spl-source m here) 8))
 (op spl-let (other line src left) here
   (if (* (< 1 left) (is (nth (nth src (+ line 1)) 3) '(from ,other 3)) (is (nth (nth src (+ line 1)) 4) '(from ,other 4)))
     (spl-let other (+ 1 (mod line (- (count src) 1))) src (- left 1))
@@ -82,17 +87,19 @@
   (let worn (+ more (eval (nth r (- (count r) 1)) here)))
   '(,(called r) ,@(each k (count r) (if (= k (- (count r) 1)) (if (< 0.9 worn) 0.9 worn) (nth r k)))))
 ; All of it copied, cuts and all, onto one new tape that is not cut yet.
-(op dubbed (worn m) here
-  (let src (source m here))
-  '(spliced (dub ,worn ,src) ,@(each k (- (count src) 1) '(bar 1 2 3 4))))
+(op dubbed (worn m) here '(spliced (dub ,worn ,(source m here))))
 ; The same copied at half the speed: it is heard twice as slow, an octave down.
-(op slowed (worn m) here
-  (let src (source m here))
-  '(spliced (dub ,worn (stretch 2 ,src)) ,@(each k (- (count src) 1) '(bar 1 2 3 4))))
+(op slowed (worn m) here '(spliced (dub ,worn (stretch 2 ,(source m here)))))
 ; ---- What is done to a rule ----
 ; Every place it cuts, so many bars further on.
 (op shifted (by m) here (item-by-item (vau (e k all) there (spl-moved e by)) m))
 (op spl-moved (e by) here '(cut-half ,(+ 1 (mod (+ (eval (nth e 1) here) by -1) 8)) ,(nth e 2)))
+; A rule's next cut: a bar further on, and the way after the next in the order
+; there is, so that it is never the one it used last.
+(op next-cut (m) here
+  (item-by-item (vau (e k all) there '(cut-half ,(+ 1 (mod (eval (nth e 1) there) 8)) ,(way-after (nth e 2) 1))) (source m here)))
+(op cut-ways () here '(ways (roll 4 0.85 0) backwards (roll 3 1 0) (again 1/8) (roll 4 1 0)))
+(op way-after (how k) here (if (is (nth (cut-ways) k) how) (nth (cut-ways) (+ k 2)) (way-after how (+ k 1))))
 ; The same places cut another way.
 (op cut-by ('how m) here (item-by-item (vau (e k all) there '(cut-half ,(nth e 1) ,how)) m))
 ; The `k`th way to cut of a song that goes round the ways in its own order,
@@ -130,7 +137,7 @@
 ; it, a step of the scale a stair, from the root of the chord there is; and
 ; down one that falls.
 (op with-stairs ('tape 'line) here
-  (let src (source tape here))
+  (let src (spl-source tape here))
   (let whole (played line here))
   (let lines (- (count src) 1))
   (step '(seq ,@(each k (floor (the bars here))
@@ -152,7 +159,7 @@
 ; Of a tape spliced, the bars that have been cut, where they are: over the
 ; tape as it was, it is what is not in that.
 (op only-cut ('tape) here
-  (let src (source tape here))
+  (let src (spl-source tape here))
   (let whole (played '(loop ,tape) here))
   (step '(seq ,@(each k (floor (the bars here))
     (if (spl-whole (nth src (+ 2 (mod (- k 1) (- (count src) 1))))) '(rest 4) '(through ,(- k 1) ,k ,whole)))) here))
