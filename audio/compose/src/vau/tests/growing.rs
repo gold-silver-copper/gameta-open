@@ -2115,3 +2115,37 @@ converted! {
     gaze: ("breakcore", "gaze", "theme", "lead"),
     war: ("breakcore", "war", "front", "saw"),
 }
+
+#[test]
+fn split() {
+    use super::super::cost;
+    for (genre, style) in [("trap", "pluggnb"), ("trap", "atlanta"), ("breakcore", "metal"), ("breakcore", "mashcore"), ("thall", "doom"), ("thall", "deathcore"), ("living", "razor"), ("baroque", "concerto"), ("black metal", "raw")] {
+        let songs: Vec<u64> = (93040..94000).filter(|n| genre != "living" || super::super::style(genre, *n).as_deref() == Some(style)).take(3).collect();
+        let (mut all, mut edits) = (vec![(0.0, 0u64); 7], 0usize);
+        let (mut write, mut score, mut mark_ms) = (0.0, 0.0, 0.0);
+        for n in songs {
+            let p = if genre == "living" { super::super::living(n) } else { styled(genre, style, n) }.unwrap();
+            let t = std::time::Instant::now();
+            let mut page = read("page", &p.page).unwrap();
+            page.iter_mut().for_each(mark);
+            mark_ms += t.elapsed().as_secs_f64() * 1e3;
+            cost::take();
+            for k in 0..p.versions.len() {
+                let t = std::time::Instant::now();
+                let got = read_through(&p, &page, Some(k), None);
+                write += t.elapsed().as_secs_f64() * 1e3;
+                edits += 1;
+                if let Ok(s) = got {
+                    let t = std::time::Instant::now();
+                    let _ = play::score(&s);
+                    score += t.elapsed().as_secs_f64() * 1e3;
+                }
+            }
+            for (a, b) in all.iter_mut().zip(cost::take()) { a.0 += b.0; a.1 += b.1; }
+        }
+        let e = edits as f64;
+        let of = |k: usize| format!("{} {:.2} ms ({:.1}x)", cost::NAMES[k], all[k].0 / e, all[k].1 as f64 / e);
+        println!("SPLIT {genre} {style}: {edits} edits in 3 songs; per edit: play {:.1} ms, of it {}, {}; score {:.1} ms, of it {}; page read once {mark_ms:.1}", write / e, of(2), of(4), score / e, of(5));
+    }
+    panic!("(printed)");
+}

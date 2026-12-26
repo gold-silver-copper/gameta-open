@@ -17,6 +17,7 @@ mod beats;
 mod books;
 mod breathe;
 mod chance;
+pub mod cost;
 pub mod eval;
 pub mod facts;
 pub mod ground;
@@ -354,10 +355,10 @@ pub fn styled(genre: &str, style: &str, number: u64) -> Result<Piece, String> {
 /// What a page is, played.
 fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, String> {
     let (mut song, told) =
-        told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
+        cost::timed(0, || told("page", &page, books::shelf, false)).map_err(|f| format!("{genre} {number}: {f}"))?;
     let (versions, now) = in_time(std::mem::take(&mut song.versions));
     let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
-    let beats = sounds(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
+    let beats = cost::timed(6, || sounds(&song)).map_err(|e| format!("{genre} {number}: {}", e.0))?;
     let mut lit = Vec::new();
     let mut steps = Vec::new();
     for t in told {

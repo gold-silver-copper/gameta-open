@@ -957,7 +957,7 @@ fn lasting(name: &str) -> &'static str {
 
 /// The song as the engine plays it, and what its players could not do.
 pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
-    scored(song, &|l: Vec<Lean>| l)
+    super::cost::timed(1, || scored(song, &|l: Vec<Lean>| l))
 }
 
 /// The song as the engine plays it, its leans as `lean` makes them of the
@@ -2421,7 +2421,7 @@ fn played(
                 // where the player can reach it, and nobody else's notes
                 // move: before the band seats them, which moves whole
                 // parts.)
-                let range = reach(bench(p.chair, strip.clone()), p.chair, plan)?;
+                let range = super::cost::timed(5, || reach(bench(p.chair, strip.clone()), p.chair, plan))?;
                 if let Some(reach) = range {
                     let line: Vec<(Q, Q, f32)> =
                         notes.iter().map(|n| (n.at, n.len, n.v.pitch)).collect();

@@ -112,6 +112,11 @@ const DEEPEST: u32 = 100;
 
 /// Every tree of `text`, in order; remarks among them.
 pub fn read(file: &str, text: &str) -> Result<Vec<Node>, Fault> {
+    let k = if file.contains('~') { 4 } else if file == "page" { 3 } else { 2 };
+    super::cost::timed(k, || read_all(file, text))
+}
+
+fn read_all(file: &str, text: &str) -> Result<Vec<Node>, Fault> {
     let mut r = Reader {
         file: file.into(),
         left: text.chars().peekable(),
