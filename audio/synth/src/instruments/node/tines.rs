@@ -21,7 +21,7 @@ use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Keyed, Listed, Outs};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{
-    Activity, Class, Db, Hz, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
+    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
 use dsp::Restore as _;
 use dsp::piano::Touch;
@@ -52,6 +52,7 @@ pub const CLEAN_KEYS: TinesPreset = TinesPreset {
         close: 0.35,
         age: 0.1,
         depth: 0.0,
+        level: -3.8,
         ..Setup::STAGE
     },
 };
@@ -71,6 +72,7 @@ pub const WORN_KEYS: TinesPreset = TinesPreset {
         treble: -9.0,
         rate: 2.8,
         depth: 0.35,
+        level: 10.2,
         ..Setup::STAGE
     },
 };
@@ -126,7 +128,7 @@ crate::song::kind!(Tines {
         BASS: Db = Block(-18.0, 18.0, 0.0) [Timbre],
         TREBLE: Db = Block(-18.0, 18.0, 0.0) [Timbre],
         TREMOLO: Ratio = Block(-1.0, 1.0, -1.0) [Timbre],
-        TREMOLO_RATE: Hz = Block(-1.0, 12.0, -1.0) [Timbre],
+        TREMOLO_SPEED: Ratio = Block(0.1, 4.0, 1.0) [Timbre],
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -205,7 +207,7 @@ impl TinesNode {
         let at = |port: Port<Tines, Ratio>| cx.value(port).at(0);
         let db = |port: Port<Tines, Db>| cx.value(port).at(0);
         let own = self.own;
-        let (depth, rate) = (at(Tines::TREMOLO), cx.value(Tines::TREMOLO_RATE).at(0));
+        let depth = at(Tines::TREMOLO);
         Setup {
             close: own.close * at(Tines::PICKUP),
             voicing: own.voicing * at(Tines::VOICING),
@@ -217,7 +219,7 @@ impl TinesNode {
             bass: own.bass + db(Tines::BASS),
             treble: own.treble + db(Tines::TREBLE),
             depth: if depth < 0.0 { own.depth } else { depth },
-            rate: if rate < 0.0 { own.rate } else { rate },
+            rate: own.rate * at(Tines::TREMOLO_SPEED),
             ..own
         }
         .held()
