@@ -2,9 +2,14 @@
 //! that what is written is what is heard.
 
 use super::super::books::shelf;
-use super::super::music::What;
+use super::super::music::{Event, What};
 use super::super::play::Song;
-use super::super::song;
+use super::super::read::read;
+use super::super::tape::heads;
+use super::super::{Beat, Piece, Sound, song};
+
+/// Songs of the world about one break.
+const SONGS: std::ops::Range<u64> = 84_000..84_016;
 
 const PAGE: &str = "(use \"editor\") (use \"rewriting\") (use \"splicing\")
 (phrase amen (reel 150 0.3 (grid (kick \"X---------------\") (snare \"----X-------X---\"))))
@@ -172,5 +177,153 @@ fn two_tapes_take_turns_by_two_bars() {
             [0, 8, 4, 12]
         };
         assert_eq!(own, want.map(Some), "bar {}", bar + 1);
+    }
+}
+
+// ---- The world about one break ----
+
+/// A song of it: what the radio would play, and its music.
+fn splicecore(n: u64) -> (Piece, Song) {
+    let p = super::super::styled("breakcore", "splicecore", n).unwrap_or_else(|e| panic!("{e}"));
+    let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+    (p, s)
+}
+
+/// Its sections: role, heat, from and to (bars of four beats).
+fn sections(s: &Song) -> Vec<(String, f32, f64, f64)> {
+    (s.music.events.iter())
+        .filter_map(|e| match &e.what {
+            What::Section { role, heat } => {
+                let at = e.at.to_f64();
+                Some((role.to_string(), *heat, at, at + e.len.to_f64()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// How many beats of what a break has become are not simply the tape's own,
+/// in their own places, on the outermost tape there is.
+fn cut(break_: &str) -> usize {
+    let trees = read("t", break_).unwrap();
+    let bars = trees[0].list().unwrap().iter().skip(2);
+    bars.flat_map(|b| b.list().unwrap().iter().enumerate().skip(1))
+        .filter(|(k, beat)| beat.to_string() != k.to_string())
+        .count()
+}
+
+#[test]
+fn a_drop_starts_from_what_the_last_one_left() {
+    for n in SONGS {
+        let (p, _) = splicecore(n);
+        let became: Vec<(f64, &str, usize)> = (p.steps.iter())
+            .filter(|s| s.said.starts_with("(rewrite break "))
+            .map(|s| (s.from, s.said.as_str(), cut(&s.wrote)))
+            .collect();
+        assert!(became.len() >= 12, "{n}: {}", became.len());
+        for w in became.windows(2) {
+            // (A copy is not cut yet; else no cut is ever undone, but where
+            // two that changed places change back, or a beat is let in.)
+            let copied = w[1].1.contains("(dubbed ") || w[1].1.contains("(slowed ");
+            assert_eq!(copied, w[1].2 == 0, "{n}: {w:?}");
+            assert!(copied || w[1].2 + 2 >= w[0].2, "{n}: {w:?}");
+        }
+        let copies = became.iter().filter(|b| b.2 == 0).count();
+        assert_eq!(copies, 1, "{n}: {became:?}");
+        let at = became.iter().position(|b| b.2 == 0).unwrap();
+        let (before, after) = (became[at - 1].2, became.last().unwrap().2);
+        assert!(before >= 6 && after >= 6, "{n}: {before} {after}");
+        // The tune is cut by the same rule, and says itself whole at last.
+        let tune = p
+            .steps
+            .iter()
+            .filter(|s| s.said == "(rewrite singing rule)");
+        assert!(tune.count() >= 2, "{n}");
+        let last = p.page.rfind("(lead (dark 0.45 (loop theme)))");
+        assert!(last > p.page.rfind("(loop singing)"), "{n}");
+        // Nothing is said a second way in advance.
+        assert!(!p.page.contains("(phrase other-break"), "{n}");
+    }
+}
+
+/// In the finale's second half the drums play the first break as the first
+/// ride played it, and a tape-deck what it has become.
+#[test]
+fn the_first_break_comes_back_whole_over_what_it_has_become() {
+    for n in SONGS {
+        let (_, s) = splicecore(n);
+        let all = sections(&s);
+        let ride = all.iter().find(|x| x.0 == "quiet").unwrap();
+        let last = all.iter().rfind(|x| x.0 == "full").unwrap();
+        let strokes = |who: &str, from: f64| -> Vec<(i64, i64)> {
+            let own = (s.music.events.iter()).filter(|e| e.part.as_deref() == Some(who));
+            let bars = 2.0 * s.meter.to_f64();
+            own.filter(|e| (from - 1e-9..from + bars - 1e-9).contains(&e.at.to_f64()))
+                .filter_map(|e| match &e.what {
+                    What::Read(r) => Some((((e.at.to_f64() - from) * 64.0).round() as i64, r.cue)),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(strokes("drums", ride.2), strokes("drums", last.2), "{n}");
+        assert!(!strokes("deck", last.2).is_empty(), "{n}");
+        assert_ne!(strokes("deck", last.2), strokes("drums", last.2), "{n}");
+    }
+}
+
+/// What the ten worlds are held to.
+#[test]
+fn a_song_about_one_break_keeps_what_the_others_keep() {
+    for n in SONGS {
+        let (p, s) = splicecore(n);
+        let all = sections(&s);
+        let bar = 240.0 / f64::from(s.bpm);
+        let secs = s.music.len.0.to_f64() * bar;
+        assert!((90.0..=225.0).contains(&secs), "{n}: {secs:.0} s");
+        // The finale is the hottest, and nobody waits long for a drop.
+        let hot: Vec<_> = all.iter().filter(|x| x.0 == "full").collect();
+        let last = hot.last().unwrap();
+        assert!(all.iter().all(|x| x.1 <= last.1), "{n}");
+        for w in hot.windows(2) {
+            let wait = (w[1].2 - w[0].3) * bar;
+            assert!(wait <= 32.0, "{n}: {wait:.0} s without a drop");
+        }
+        for x in &hot {
+            // It lands with a kick, on a low note.
+            let on = |b: &&Beat| (b.at - x.2).abs() < 0.04;
+            let kick = p.beats.iter().filter(on).any(|b| b.what == Sound::Kick);
+            let low = (p.beats.iter().filter(on))
+                .any(|b| matches!(b.what, Sound::Note(m) if m < 48.0 && b.who == "bass"));
+            assert!(kick && low, "{n} bar {}: {kick} {low}", x.2);
+            // Its drums play to its last bar.
+            let own = |b: &&Beat| b.who == "drums" && b.at >= x.3 - s.meter.to_f64() - 1e-6;
+            assert!(p.beats.iter().filter(own).any(|b| b.at < x.3), "{n}");
+        }
+    }
+}
+
+/// No stroke is struck so often in so little time that it is a tone.
+#[test]
+fn no_cut_of_the_break_buzzes() {
+    for n in SONGS {
+        let (_, s) = splicecore(n);
+        for who in ["drums", "deck"] {
+            let reads: Vec<Event> = (s.music.events.iter())
+                .filter(|e| e.part.as_deref() == Some(who))
+                .cloned()
+                .collect();
+            let all = heads(&reads).unwrap();
+            let mut run = 0;
+            for w in all.windows(2) {
+                let ((at, len, a), (next, more, b)) = (&w[0], &w[1]);
+                let again = at.plus(*len).unwrap() == *next
+                    && a.cue == b.cue
+                    && a.reel.name == b.reel.name
+                    && a.start(*len).unwrap() == b.start(*more).unwrap();
+                let ms = more.to_f64() * 240_000.0 / f64::from(s.bpm);
+                run = if again && ms < 40.0 { run + 1 } else { 0 };
+                assert!(run < 3, "{n} {who} bar {:.2}: {ms:.0} ms", at.to_f64());
+            }
+        }
     }
 }
