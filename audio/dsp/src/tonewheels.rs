@@ -97,7 +97,7 @@ const SIDE: f32 = 0.38;
 const LOOKS: u32 = 16;
 const SOUND: f32 = 343.0;
 
-const GAIN: f32 = 0.039;
+const GAIN: f32 = 0.0245;
 
 /// Wheel `n`'s pitch (Hz), 1 to 91. The last seven have 192 teeth, and the
 /// gears of the notes a fourth over theirs.
@@ -293,16 +293,16 @@ const HORN_BUILD: Build = Build {
     speeds: HORN,
     takes: HORN_TAKES,
     way: 1.0,
-    behind: 0.5,
-    walls: 0.16,
+    behind: 0.55,
+    walls: 0.12,
 };
 const DRUM_BUILD: Build = Build {
     reach: DRUM_REACH,
     speeds: DRUM,
     takes: DRUM_TAKES,
     way: -1.0,
-    behind: 0.7,
-    walls: 0.2,
+    behind: 0.8,
+    walls: 0.12,
 };
 
 impl Rotor {
