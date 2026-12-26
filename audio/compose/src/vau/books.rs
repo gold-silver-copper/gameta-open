@@ -100,7 +100,7 @@ fn held(name: &str) -> Option<&'static str> {
 }
 
 /// The name of the book that is a genre's `kind`.
-fn kind_book(book: &str, kind: &str) -> String {
+pub(super) fn kind_book(book: &str, kind: &str) -> String {
     match book {
         "breakcore" => format!("world-{kind}"),
         "dubstep" | "trap" => format!("style-{book}-{kind}"),
@@ -169,6 +169,7 @@ pub fn shelf(name: &str) -> Option<String> {
         "hymn" => include_str!("../../songs/hymn.vau"),
         "craft" => include_str!("../../songs/craft.vau"),
         "living" => include_str!("../../songs/living.vau"),
+        "living-engines" => include_str!("../../songs/living-engines.vau"),
         "rewriting" => include_str!("../../songs/rewriting.vau"),
         "forms" => include_str!("../../songs/forms.vau"),
         "scene" => include_str!("../../songs/scene.vau"),
@@ -292,7 +293,13 @@ pub fn write_as(genre: &str, style: &str, number: u64) -> Result<String, String>
     })
 }
 
-fn written(
+/// What a style defines to write its songs itself, all of the page, where its
+/// genre's own `write` is not for it: `(op whole-song () here '(page ...))`.
+/// It is drawn as any other, and has its genre's words, and its page can
+/// `use` its book for the edits that are its own.
+const WHOLE: &str = "whole-song";
+
+pub(super) fn written(
     genre: &str,
     number: u64,
     shelf: impl Fn(&str) -> Option<String> + 'static,
@@ -310,7 +317,9 @@ fn written(
     };
     ev.learn(super::WORDS, &here).map_err(told)?;
     ev.text(&book, &text, &here).map_err(told)?;
-    let call: Vec<Node> = read(&book, "(write)").map_err(told)?;
+    let own = here.names.get(WHOLE).is_some();
+    let call = format!("({})", if own { WHOLE } else { "write" });
+    let call: Vec<Node> = read(&book, &call).map_err(told)?;
     let Some(call) = call.first() else {
         return Err("no call to write".into());
     };
