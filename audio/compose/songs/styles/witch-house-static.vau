@@ -3,11 +3,14 @@
 ; so each piece that the tape loses is one more blow, until there are only
 ; blows. Cold, crushed, no hats that swing; then the tune, whole.
 (op whole-song () here
-  (let bpm (between 134 150))
+  (let bpm (between 126 140))
   (let song-line (a-dirge))
   (let shade (between 1 6))
   (let voice '(lead (loop (low (free theme)))))
   (let bed '(held (loop (low way))))
+  ; Whether it is whole for a while before its finale, or only there.
+  (let room (pick 4 8 8))
+  (let first-alone (if (= room 4) 1 (pick 0 1)))
   (let chords-too '(l (rewrite way (dread theme ,shade))))
   (let home-chords '(l (rewrite way (dread motif ,shade))))
   ; Where it drops out at first, never less than three times a bar; and the
@@ -46,9 +49,9 @@
     (phrase beat (grid (kick (in-the-holes gaps)) (snare "--------X-------") (,(pick 'crash 'china 'open) ,(pick "X---------------|----------------" "----------------|----------------|----------------|------------X---" "------------x---|----------------"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------XX------" "--------X-------|--------X-----X-"))))
     (phrase low-line (pulse (in-the-holes gaps) (roots (low (low (low way))))))
-    (phrase grind (pulse (in-the-holes gaps) (,(pick 'roots 'fifths) (low (low way)))))
+    (phrase grind (pulse (in-the-holes gaps) (roots (low (low way)))))
     (phrase wreck (section 8 full ,(about 0.79) (over way) (deck (loop (mask (four-of gaps) tape))) (drums (loop beat)) (clap (loop claps)) (low808 (loop low-line)) (growl (loop grind)) ,@edge))
-    (phrase cold (section 8 still ,(about 0.3) (over way) (lead (loop (far (low (free theme))))) ,@(pick '(l ,bed) '(l (wind (fall 4))) '(l ,bed (out 4 held)))))
+    (phrase cold (section ,room still ,(about 0.3) (over way) (lead (loop (far (low (free theme))))) ,@(pick '(l ,bed) '(l (wind (fall 4))) '(l ,bed (out 4 held)))))
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
@@ -83,10 +86,9 @@
       (rewrite theme (back-to motif))
       (rewrite gaps (back-to first-gaps))
       (rewrite tape (back-to (crush 12 1 (reel ,bpm 0.3 (lead (low (free theme)))))))
-      (rewrite wreck (hotter 0.02) (left-by out) (joined-by (deck (loop (mask (four-of gaps) tape)))) (joined-by ,voice))
-      wreck
-      (rewrite shadow (against way))
-      (rewrite wreck the-finale (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed))
+      ,@(if first-alone '(l (rewrite wreck (hotter 0.02) (left-by out) (joined-by (deck (loop (mask (four-of gaps) tape)))) (joined-by ,voice)) wreck) '(l))
+      (rewrite shadow (against way) (moved 0))
+      (rewrite wreck the-finale ,@(if first-alone '(l) '(l (left-by out) (joined-by (deck (loop (mask (four-of gaps) tape)))) (joined-by ,voice))) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed))
       wreck
       ,@(pick
         '(l (section 8 close ,(about 0.7) (over way) (drums (loop beat)) (low808 (loop low-line)) (growl (loop grind)) ,voice))

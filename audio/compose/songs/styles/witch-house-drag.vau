@@ -96,7 +96,7 @@
       (rewrite toll (back-to first-toll))
       (rewrite slab sunken)
       ,@(if first-alone '(l (rewrite slam (hotter 0.03) (joined-by (drums (loop slab))) (left-by out) (left-by upper) (joined-by ,voice)) slam) '(l))
-      (rewrite shadow (against way))
+      (rewrite shadow (against way) (moved 0))
       (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))))
       (rewrite slam the-finale ,@(if first-alone '(l) '(l (left-by out) (joined-by ,voice))) (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed) (joined-by (hats (loop hat-bars))) (stopping drums))
       slam
