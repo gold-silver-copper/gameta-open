@@ -130,6 +130,10 @@ const WAYS: usize = 24;
 /// last, and its voices): the cheapest way through all of them. None for a
 /// chord that has no way under this hand: it is played as it is written.
 pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) -> Vec<Vec<i32>> {
+    let hand = &Hand {
+        middle: under(chords, hand),
+        ..*hand
+    };
     let mut all: Vec<Vec<Way>> = Vec::with_capacity(chords.len());
     let mut last = before.map(|b| b.0);
     let first = [Way {
@@ -179,6 +183,32 @@ pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) ->
     }
     out.reverse();
     out
+}
+
+/// Where the middle of a hand goes: where the page has it, or as far under
+/// that as leaves the tune its own place, but not down to the bass.
+fn under(chords: &[Asked], hand: &Hand) -> f32 {
+    let mut sung: Vec<(i32, f32)> = (chords.iter().flat_map(|c| &c.tune))
+        .filter(|t| t.0 as f32 >= hand.middle - 2.0)
+        .copied()
+        .collect();
+    sung.sort_by(|a, b| a.0.cmp(&b.0));
+    let time: f32 = sung.iter().map(|t| t.1).sum();
+    if time < 0.2 * chords.len() as f32 {
+        return hand.middle;
+    }
+    // (Its lowest notes but for a few.)
+    let mut left = 0.2 * time;
+    let low = sung.iter().find(|t| {
+        left -= t.1;
+        left <= 0.0
+    });
+    let (room, floor) = match hand.manner {
+        Manner::Close | Manner::Block => (6.0, 53.0),
+        Manner::Wide | Manner::Four => (8.0, 54.0),
+    };
+    let to = low.map_or(hand.middle, |l| l.0 as f32 - room);
+    hand.middle.min(to.max(hand.middle - 8.0).max(floor))
 }
 
 /// The best ways to hold a chord by itself, each at its own cost.
@@ -254,9 +284,10 @@ fn fill(
 fn clear(low: i32) -> i32 {
     match low {
         ..40 => 12,
-        40..48 => 7,
-        48..52 => 5,
-        52..55 => 3,
+        40..46 => 7,
+        46..48 => 5,
+        48..50 => 4,
+        50..53 => 3,
         _ => 0,
     }
 }
@@ -280,7 +311,7 @@ fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
     cost += 0.1 * off * off;
     // Clear below, and spaced as the manner has it.
     for (a, b) in notes.iter().zip(notes.iter().skip(1)) {
-        cost += 4.0 * (clear(*a) - (b - a)).max(0) as f32;
+        cost += 10.0 * (clear(*a) - (b - a)).max(0) as f32;
         cost += match hand.manner {
             Manner::Wide => 0.8 * (5 - (b - a)).max(0) as f32,
             Manner::Four => 0.6 * (3 - (b - a)).max(0) as f32,
@@ -328,13 +359,13 @@ fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
         for p in notes {
             cost += share
                 * match (p - t).abs() {
-                    0 => 4.0,
-                    1 => 1.5,
-                    2 => 0.6,
+                    0 => 7.0,
+                    1 => 2.5,
+                    2 => 1.0,
                     _ => 0.0,
                 };
             if p > t && *t as f32 >= hand.middle - 2.0 {
-                cost += share * (1.2 + 0.15 * (p - t) as f32);
+                cost += share * (3.0 + 0.3 * (p - t) as f32);
             }
         }
     }
