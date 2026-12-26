@@ -76,14 +76,14 @@ impl Voicing {
         gain: 0.2,
         tight: 0.55,
         boost: 0.0,
-        bass: 0.5,
+        bass: 1.0,
         mid: 0.65,
-        treble: 0.7,
-        presence: 0.6,
+        treble: 0.65,
+        presence: 0.21,
         mic: 0.6,
         cone: 1.0,
         master: 0.5,
-        level: 1.46,
+        level: 1.26,
     };
     /// Downtuned thall: saturated, with an overdrive pedal in front
     /// (`boost`) and everything under 83 Hz cut before the drive: the
@@ -96,14 +96,14 @@ impl Voicing {
         gain: 0.75,
         tight: 0.48,
         boost: 12.0,
-        bass: 0.2,
+        bass: 0.44,
         mid: 0.55,
-        treble: 0.85,
-        presence: 0.6,
+        treble: 0.61,
+        presence: 0.48,
         mic: 0.85,
         cone: 1.0,
         master: 0.5,
-        level: 0.54,
+        level: 0.61,
     };
     /// A very low string, huge and tight: the lowest octave cut before the
     /// drive, or it clips first and smears every chug; the low end is the
@@ -112,14 +112,14 @@ impl Voicing {
         gain: 0.3,
         tight: 0.5,
         boost: 0.0,
-        bass: 0.6,
+        bass: 0.61,
         mid: 0.25,
-        treble: 0.4,
-        presence: 0.3,
+        treble: 0.71,
+        presence: 0.0,
         mic: 0.3,
         cone: -0.6,
         master: 0.5,
-        level: 1.71,
+        level: 1.56,
     };
     /// A baritone or an 8-string doubled, huge and tight: the lowest
     /// octave cut before the drive, mids scooped after, the mic off the
@@ -128,14 +128,14 @@ impl Voicing {
         gain: 0.6,
         tight: 0.55,
         boost: 0.0,
-        bass: 0.6,
+        bass: 0.39,
         mid: 0.3,
-        treble: 0.5,
-        presence: 0.3,
+        treble: 0.61,
+        presence: 0.14,
         mic: 0.25,
         cone: -0.4,
         master: 0.5,
-        level: 1.47,
+        level: 1.45,
     };
     /// Djent: everything under the low mids cut before the drive, mids
     /// forward after it. Dry, hard, all pick and no boom.
@@ -143,14 +143,14 @@ impl Voicing {
         gain: 0.5,
         tight: 0.72,
         boost: 0.0,
-        bass: 0.4,
+        bass: 0.99,
         mid: 0.85,
-        treble: 0.6,
-        presence: 0.5,
+        treble: 0.46,
+        presence: 0.36,
         mic: 0.5,
         cone: 1.0,
         master: 0.5,
-        level: 1.18,
+        level: 1.13,
     };
     /// Sludge and doom: all the gain there is into a loose low end, the
     /// mic at the cone's edge. Woolly, slow to stop.
@@ -158,14 +158,14 @@ impl Voicing {
         gain: 0.9,
         tight: 0.12,
         boost: 0.0,
-        bass: 0.75,
+        bass: 0.97,
         mid: 0.6,
-        treble: 0.3,
-        presence: 0.1,
+        treble: 0.75,
+        presence: 0.0,
         mic: 0.2,
         cone: 1.0,
         master: 0.5,
-        level: 1.26,
+        level: 1.11,
     };
     /// The scooped sound of death metal's old records: bass and treble
     /// up, the mid knob all the way down after the drive.
@@ -173,28 +173,28 @@ impl Voicing {
         gain: 0.65,
         tight: 0.45,
         boost: 0.0,
-        bass: 0.8,
+        bass: 0.32,
         mid: 0.0,
-        treble: 0.8,
-        presence: 0.7,
+        treble: 0.7,
+        presence: 0.47,
         mic: 0.55,
         cone: 1.0,
         master: 0.5,
-        level: 1.19,
+        level: 1.24,
     };
     /// A singing lead: mids forward, less tight.
     pub const LEAD: Voicing = Voicing {
         gain: 0.35,
         tight: 0.3,
         boost: 0.0,
-        bass: 0.4,
+        bass: 0.43,
         mid: 0.85,
-        treble: 0.6,
-        presence: 0.5,
+        treble: 0.74,
+        presence: 0.1,
         mic: 0.55,
         cone: 1.0,
         master: 0.5,
-        level: 1.02,
+        level: 0.94,
     };
     /// An electric bass into a bass amp: nothing cut under it (the low
     /// string's fundamental is the band's floor), a little drive that
