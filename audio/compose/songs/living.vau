@@ -23,8 +23,7 @@
   (let far-off (pick -2 -1 1 2 3 -3))
   (let up (pick 1 -1))
   (let other (pick (mirrored one) (mirrored (turned-round one)) (moved far-off (turned-round one))))
-  (let long (if (< (note-beats (nth one 1)) 2) 2 3))
-  (let begun (two-in-one (window 0 long one) '(l (- ,(- 4 long)))))
+  (let begun (two-in-one (window 0 2 one) '(l (- 2))))
   (pick
     '(seq ,one ,(moved far-off one) ,(moved (pick 0 0 -1 2) one) (tune ,@way-home))
     '(seq ,one ,other ,(pick one (fuller one)) (tune ,@way-home))
@@ -55,13 +54,14 @@
         '(c (5 3) (3 1)) '(c (1 2) (5 2)) '(c (8 2) (5 2))
         '(c (3 3) (5 1)) '(c (6 2) (3 2)) '(c (5 3/2) (4 1/2) (3 2))
         '(c (1 5/2) (2 1/2) (3 1)) '(c (6 3) (8 1)) '(c (5 5/2) (6 1/2) (8 1))))
-; For a riff: broad, with a turn in it. Never two notes and no more.
+; For a riff: broad, with a turn in it, never two notes and no more. Its long
+; ones are mostly a third apart: two a fifth apart stand in one chord and no other.
 (op a-heavy-bar () here
   (pick '(c (1 5/2) (2 1/2) (3 1)) '(c (5 2) (6 1/2) (5 1/2) (3 1)) '(c (3 2) (2 1/2) (3 1/2) (5 1))
-        '(c (8 2) (7 1/2) (6 1/2) (5 1)) '(c (5 3/2) (4 1/2) (3 2)) '(c (6 2) (5 1/2) (4 1/2) (3 1))
-        '(c (3 3/2) (4 1/2) (5 2)) '(c (1 2) (3 1) (5 1)) '(c (5 5/2) (6 1/2) (8 1))
-        '(c (6 5/2) (7 1/2) (8 1)) '(c (1 3/2) (0 1/2) (1 1/2) (3 3/2)) '(c (8 3/2) (7 1/2) (5 2))
-        '(c (3 3/2) (5 1/2) (4 1/2) (3 3/2)) '(c (5 1) (3 1) (1 2)) '(c (1 1) (5 2) (3 1)) '(c (8 1) (5 3/2) (6 1/2) (5 1))))
+        '(c (8 2) (7 1/2) (5 1/2) (6 1)) '(c (5 3/2) (4 1/2) (3 2)) '(c (6 2) (5 1/2) (3 1/2) (4 1))
+        '(c (3 3/2) (4 1/2) (5 2)) '(c (1 2) (3 1) (5 1)) '(c (5 5/2) (8 1/2) (7 1))
+        '(c (6 5/2) (7 1/2) (8 1)) '(c (1 3/2) (0 1/2) (1 1/2) (3 3/2)) '(c (8 3/2) (5 1/2) (6 2))
+        '(c (3 3/2) (5 1/2) (4 1/2) (3 3/2)) '(c (5 1) (3 1) (1 2)) '(c (1 1) (5 1/2) (4 1/2) (3 2)) '(c (8 1) (6 3/2) (5 1/2) (6 1))))
 (op an-end () here
   (pick '(c (3 1/2) (2 1/2) (1 3)) '(c (5 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(c (1 1/2) (2 1/2) (1 3)) '(c (3 3/4) (2 3/4) (1 5/2))
         '(c (1 1/2) (0 1/2) (1 3)) '(c (8 1/2) (7 1/2) (5 1/2) (3 1/2) (1 2)) '(c (3 1/2) (5 1/2) (3 1/2) (2 1/2) (1 2)) '(c (5 1/2) (3 1/2) (1 3))))
@@ -91,8 +91,8 @@
 (op gone-far (turn) here '(s (rewrite theme (back-to motif) ,(a-journey)) ,(the-chords turn)))
 (op come-home (turn) here '(s (rewrite theme (back-to motif)) ,(the-chords turn)))
 ; Who sings with the tune when it is home: one that goes down where it goes up,
-; one a third above it, or one with long notes alone.
-(op a-second-voice () here (pick '(l (against way)) '(l (moved 2)) '(l (against way) bare)))
+; one with long notes alone, or a round: each of its bars begun a note further on.
+(op a-second-voice () here (pick '(l (against way)) '(l (in-bar 1 turned-round) (in-bar 2 turned-round) (in-bar 3 turned-round)) '(l (against way) bare)))
 (op an-edge ('who) here
   (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 (op a-key ('...modes) here
