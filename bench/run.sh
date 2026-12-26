@@ -6,14 +6,24 @@ export DISPLAY=:7 XDG_RUNTIME_DIR=$here/rt; mkdir -p -m 700 $XDG_RUNTIME_DIR
 Xvfb :7 -screen 0 1280x800x24 +extension GLX > out/xvfb.log 2>&1 &
 pulseaudio --daemonize=yes --exit-idle-time=-1 -n -L "module-null-sink sink_name=nobody" -L module-native-protocol-unix; pactl info | grep Default
 (cd site && exec python3 ../bench/serve.py $here/out/out.jsonl) &
-# Every core busy, as on a machine with other work.
-echo 'while :; do :; done' > spin.sh; for k in $(seq $(nproc)); do sh spin.sh & done
 sleep 1; nproc; firefox --version
-for r in "$@"; do name=${r%%=*}; page=${r#*=}; P=$(mktemp -d)
-  printf '%s\n' 'user_pref("media.autoplay.default", 0);' 'user_pref("media.autoplay.blocking_policy", 0);' 'user_pref("webgl.force-enabled", true);' 'user_pref("browser.shell.checkDefaultBrowser", false);' 'user_pref("browser.aboutwelcome.enabled", false);' 'user_pref("datareporting.policy.dataSubmissionEnabled", false);' > $P/user.js
-  date +%H:%M:%S; firefox --no-remote --profile $P --width 1280 --height 800 "http://localhost:8099/$page/vau/#run=$name-stub-auto-quick" > out/firefox-$name.log 2>&1 & F=$!
-  sleep 25; import -window root out/$name.png || true; uptime
-  for k in $(seq 100); do grep -q "\"name\":\"$name-stub-auto-quick\",\"all\":true" out/out.jsonl 2>/dev/null && break; sleep 5; done
-  uptime; kill $F; wait $F || true; sleep 3
-done
-python3 bench/sum.py out/out.jsonl
+prefs() { printf '%s\n' 'user_pref("media.autoplay.default", 0);' 'user_pref("media.autoplay.blocking_policy", 0);' 'user_pref("webgl.force-enabled", true);' 'user_pref("browser.shell.checkDefaultBrowser", false);' 'user_pref("browser.aboutwelcome.enabled", false);' 'user_pref("datareporting.policy.dataSubmissionEnabled", false);'; }
+end=$((SECONDS + 3300))
+while read -r song; do g=${song%%:*}; n=${song#*:}
+  s=$(python3 -c "import json,sys;print(min(170,next(len(json.loads(l)['ms']) for l in open('cost-B.jsonl') if json.loads(l)['song']==sys.argv[1])))" "$song")
+  for v in A B; do [ $SECONDS -lt $end ] || { echo "no time left for $song $v"; continue; }
+    P=$(mktemp -d); prefs > $P/user.js; tag=$g-$n-$v
+    firefox --no-remote --profile $P --width 1280 --height 800 "http://localhost:8099/$v/vau/?--genre&$g&--seed&$n#listen=$tag,$s" > out/firefox.log 2>&1 < /dev/null & F=$!
+    sleep 30; import -window root out/$tag.png || true
+    for k in $(seq $((s + 60))); do grep -q "\"listen\":\"$tag\"" out/out.jsonl 2>/dev/null && break; sleep 1; done
+    kill $F; wait $F || true; sleep 2
+  done
+done < browser.txt
+python3 - <<'E2'
+import json, statistics as S
+for l in open('out/out.jsonl'):
+    r = json.loads(l)
+    if 'listen' not in r: continue
+    H = r['holes']; b = [v for k, v in sorted((int(k), v) for k, v in r['making'].items()) if 0 <= k < r['secs']] or [0]
+    print('%-24s %3d s | holes %3d, %.2f %%, longest %d ms, at s %s | making the sound: median %d, worst %d ms a second | picture stopped %d %%' % (r['listen'], r['secs'], len(H), sum(h[1] for h in H) / r['secs'] / 10, max([h[1] for h in H] or [0]), sorted({h[0] // 1000 for h in H})[:12], S.median(b), max(b), r['froze'] / r['secs'] / 10))
+E2
