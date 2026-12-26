@@ -118,7 +118,7 @@ const HEADS: [(f32, f32); 7] = [
 const FELTS: [(f32, f32); 7] = [
     (27.0, 1.6e9),
     (36.0, 7.0e9),
-    (53.0, 3.0e9),
+    (53.0, 4.0e9),
     (73.0, 1.2e12),
     (91.0, 2.5e12),
     (96.0, 6.0e12),
@@ -147,7 +147,7 @@ const FORCE: f32 = 1.2;
 /// How much softer the felt's outer layer is, which a soft stroke hardly gets
 /// through (a power of the loudness; the small hard hammers of the top have
 /// none).
-const LAYER: f32 = 2.4;
+const LAYER: f32 = 3.2;
 /// How much stiffer the felt is than the table's, struck hard (fitted to how
 /// bright the measured Steinway is then).
 const VOICE: f32 = 2.2;
@@ -248,7 +248,7 @@ const RINGS: [(f32, f32); 8] = [
 const PROMPT: [(f32, f32); 8] = [
     (21.0, 2.6),
     (36.0, 2.9),
-    (48.0, 4.0),
+    (48.0, 4.4),
     (60.0, 4.2),
     (72.0, 3.4),
     (84.0, 2.1),
@@ -272,11 +272,11 @@ const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
 const VOICED: [(f32, f32); 8] = [
     (24.0, 2.8),
-    (36.0, 2.8),
-    (48.0, 1.5),
+    (36.0, 3.2),
+    (48.0, 1.75),
     (60.0, 0.95),
     (72.0, 0.95),
-    (84.0, 0.82),
+    (84.0, 0.88),
     (96.0, 0.68),
     (108.0, 4.0),
 ];
@@ -799,13 +799,16 @@ impl Piano {
         };
         // (The board hears a string's swing across it less than its
         // swing up and down.)
-        key.hear = match one {
-            true => [1.0, 1.0, 0.0],
-            false => [1.0; STRINGS],
+        // (Nor two strings of a note alike: were they, what they do against
+        // each other, which rings on, would never be heard.)
+        key.hear = match (one, count) {
+            (true, _) => [1.0, 1.0, 0.0],
+            (_, 2) => [1.25, 0.35, 0.0],
+            _ => [1.15, 0.85, 1.0],
         };
         key.share = match (one, count, soft) {
             (true, ..) => [1.0, 0.95, 0.0],
-            (false, 2, false) => [1.0, 0.5, 0.0],
+            (false, 2, false) => [1.0, 0.45, 0.0],
             (false, 2, true) => [0.3, 0.72, 0.0],
             (false, _, false) => [1.0, 0.76, 0.88],
             (false, _, true) => [0.0, 0.76, 0.88],
