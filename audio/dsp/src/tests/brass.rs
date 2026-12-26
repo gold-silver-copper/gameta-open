@@ -1027,27 +1027,35 @@ fn a_horn_is_dark_until_it_is_blown_hard() {
     }
 }
 
-/// A mute mutes, and one taken out of the bell in a held note leaves the note
+/// A mute mutes: every note a little at the least (it takes more of one than
+/// of another), and all of them together plainly; and one taken out of the bell in a held note leaves the note
 /// it was without it.
 #[test]
 fn a_mute_is_softer_and_comes_out_again() {
     let own = BrassTurns::default();
     for (name, patch) in FAMILY {
         let (low, top) = patch.range();
+        let mut taken = [0.0f32; 3];
         for n in [low + 7.0, ((low + top) / 2.0).round(), top - 6.0] {
             let open = level(&turned(patch, n, 0.6, own, 1.0), 0.5, 1.0);
-            for (what, turns) in [
+            for (which, (what, turns)) in [
                 ("mute", BrassTurns { mute: 1.0, ..own }),
                 ("cup", BrassTurns { cup: 1.0, ..own }),
                 ("harmon", BrassTurns { harmon: 1.0, ..own }),
-            ] {
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let mut b = Brass::new(R, patch, 7);
                 b.turn(turns);
                 let _ = take((0.1 * R) as usize, || b.run());
                 b.play(Breath::Long, hz(n), 0.6, (3.0 * R) as u64);
                 let muted = level(&take(R as usize, || b.run()), 0.5, 1.0);
+                if let Some(taken) = taken.get_mut(which) {
+                    *taken += (open - muted) / 3.0;
+                }
                 assert!(
-                    muted < open - 2.0,
+                    muted < open - 1.0,
                     "{name} note {n}: {open} dB open, {muted} dB with a {what}"
                 );
                 b.turn(own);
@@ -1058,5 +1066,7 @@ fn a_mute_is_softer_and_comes_out_again() {
                 );
             }
         }
+        println!("{name}: straight, cup and harmon take {taken:?} dB");
+        assert!(taken.iter().all(|t| *t > 3.0), "{name}: {taken:?}");
     }
 }
