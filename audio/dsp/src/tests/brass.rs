@@ -1073,3 +1073,30 @@ fn a_mute_is_softer_and_comes_out_again() {
         assert!(taken.iter().all(|t| *t > 3.0), "{name}: {taken:?}");
     }
 }
+
+/// A mute or a hand anywhere on its way in leaves a note a note: it speaks, in
+/// tune, softer than the open one by no more than would lose it.
+#[test]
+fn a_mute_half_in_leaves_every_note() {
+    let own = BrassTurns::default();
+    for (name, patch) in FAMILY {
+        for n in notes(&patch, 5) {
+            let open = level(&turned(patch, n, 0.6, own, 0.8), 0.4, 0.8);
+            for x in [0.25, 0.5, 0.75, 1.0] {
+                for (what, turns) in [
+                    ("mute", BrassTurns { mute: x, ..own }),
+                    ("cup", BrassTurns { cup: x, ..own }),
+                    ("harmon", BrassTurns { harmon: x, ..own }),
+                    ("hand", BrassTurns { hand: x, ..own }),
+                ] {
+                    let y = turned(patch, n, 0.6, turns, 0.8);
+                    let (heard, off) = (level(&y, 0.4, 0.8), cents(span(&y, 0.4, 0.8), hz(n)));
+                    assert!(
+                        heard > open - 26.0 && heard < open + 4.0 && off.abs() < 20.0,
+                        "{name} note {n}, {what} {x}: {heard} dB, {open} open, {off} cents off"
+                    );
+                }
+            }
+        }
+    }
+}

@@ -618,18 +618,34 @@ fn of_sines(rate: f32, back: &[f32], out: &[f32], top: f32) -> Vec<[f32; 4]> {
 /// gets), and how much of it goes out.
 type Sines = Vec<(f32, f32, f32)>;
 
+/// How much nearer a listener goes to a note of which the bell lets out
+/// `heard` where the player's own lets out `own`: half of the loss in dB, as
+/// to a soft one, so that a mute mutes and is still there.
+fn nearer(own: f32, heard: f32) -> f32 {
+    (own / heard.max(1e-9)).sqrt().clamp(0.5, 12.0)
+}
+
+/// The way there is most of. What comes back up the tube is this one's alone:
+/// half of one bell's wave and half of another's can cancel (a mute's hollow
+/// body turns some pitches over), and then the lips have nothing to lock to.
+fn nearest(mix: &[f32; WAYS]) -> usize {
+    let most = mix.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1));
+    most.map_or(0, |(k, _)| k)
+}
+
 /// Those of so much of each way (`mix`), into `sines`.
 fn sines_of(ways: &[Out], mix: &[f32; WAYS], sines: &mut Sines) {
     let mut lag = PI;
+    let near = ways.get(nearest(mix));
     for (k, sine) in sines.iter_mut().enumerate() {
-        let mut sums = [0.0f32; 4];
+        let (mut ore, mut oim) = (0.0f32, 0.0f32);
         for (way, share) in ways.iter().zip(mix).filter(|(_, share)| **share > 0.0) {
-            let of = way.sines.get(k).copied().unwrap_or([0.0; 4]);
-            for (sum, x) in sums.iter_mut().zip(of) {
-                *sum += share * x;
-            }
+            let [.., re, im] = way.sines.get(k).copied().unwrap_or([0.0; 4]);
+            ore += share * re;
+            oim += share * im;
         }
-        let [re, im, ore, oim] = sums;
+        let of = near.and_then(|w| w.sines.get(k)).copied();
+        let [re, im, ..] = of.unwrap_or([0.0; 4]);
         let now = -im.atan2(re);
         lag += (now - lag + PI).rem_euclid(TAU) - PI;
         *sine = (re.hypot(im), lag, ore.hypot(oim));
@@ -745,16 +761,17 @@ impl Bell {
         bell
     }
 
-    /// What it is moving to: so much of each way.
+    /// What it is moving to: so much of each way let out, and the nearest
+    /// one's wave sent back.
     fn mix(&mut self, mix: &[f32; WAYS]) {
         for to in &mut self.to {
             to.fill(0.0);
         }
         let [back, gone] = &mut self.to;
+        if let Some(way) = self.ways.get(nearest(mix)) {
+            back.copy_from_slice(&way.back);
+        }
         for (way, share) in self.ways.iter().zip(mix).filter(|(_, s)| **s > 0.0) {
-            for (to, tap) in back.iter_mut().zip(&way.back) {
-                *to += share * tap;
-            }
             for (to, tap) in gone.iter_mut().zip(&way.gone) {
                 *to += share * tap;
             }
@@ -927,6 +944,8 @@ struct Horn {
     wait: u32,
     /// The samples a short note is blown, at the least.
     short: u64,
+    /// How fast a listener goes nearer to a muted bell, a sample.
+    nearer: f32,
     /// How fast a tongue shuts the breath off, a sample.
     quick: f32,
     /// How much of what it hears the ear trims, a period.
@@ -1046,8 +1065,11 @@ struct Player {
     /// from now it reaches it, and its pressure.
     ahead: f32,
     was: f32,
-    /// What a listener gets of this note's pressure at the bell.
+    /// What a listener gets of this note's pressure at the bell; and how much
+    /// nearer the listener is for what is in the bell, now and soon.
     level: f32,
+    near: f32,
+    near_to: f32,
     noise: White,
     follow: f32,
     age: u64,
@@ -1114,6 +1136,8 @@ impl Player {
             ahead: 0.0,
             was: 0.0,
             level: 0.0,
+            near: 1.0,
+            near_to: 1.0,
             noise: White::new(seed),
             follow: 0.0,
             age: 0,
@@ -1347,7 +1371,8 @@ impl Player {
         }
         self.t += 1;
         self.follow = self.cup.abs().max(self.follow * 0.9995);
-        self.level * arrived
+        self.near += (self.near_to - self.near) * horn.nearer;
+        self.level * self.near * arrived
     }
 
     /// Whether anything of it is left to hear.
@@ -1430,6 +1455,7 @@ impl Brass {
                 swell: coef(rate, 0.2),
                 wait: (0.25 * rate) as u32,
                 short: (0.09 * size.powf(-0.3) * rate) as u64,
+                nearer: coef(rate, 0.02),
                 quick: coef(rate, 0.002),
                 ear: 0.15,
                 cylinder: match patch.cylinder.is_finite() {
@@ -1680,6 +1706,7 @@ impl Brass {
         // bell lets little of a low note out: the player blows a line
         // even, and the microphone is where it sounds even).
         let nearer = (3000.0 / p.press).powf(0.5);
+        p.near_to = self::nearer(lets_out, tube.heard);
         p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0);
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
@@ -1739,6 +1766,7 @@ impl Brass {
         }
         p.vib.depth = 0.0;
         p.lean = 0.0;
+        p.near = p.near_to;
         (p.sliding, p.mode, p.round) = (0, mode, tube.round);
         // (The tongue's stroke sets the lips going, as hard as it is.)
         // (A rip is let slip in, not struck.)
@@ -1831,7 +1859,9 @@ impl Brass {
                 continue;
             };
             let tube = self.tube(note, mode);
+            let lets_out = self.tube_at(note, mode, &self.bell.own).heard;
             if let Some(p) = self.players.get_mut(k) {
+                p.near_to = nearer(lets_out, tube.heard);
                 let harder = tube.against / p.tube.against.max(1.0);
                 p.stiff *= harder;
                 p.apart /= harder.max(1e-3);
@@ -1973,6 +2003,8 @@ crate::restore_fields!(Player {
     ahead,
     was,
     level,
+    near,
+    near_to,
     noise,
     follow,
     age
