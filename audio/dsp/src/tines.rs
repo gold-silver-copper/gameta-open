@@ -110,7 +110,7 @@ impl Setup {
             |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
         Setup {
             hammer: to(self.hammer, 0.25, 4.0, d.hammer),
-            strike: to(self.strike, 0.2, 0.78, d.strike),
+            strike: to(self.strike, PLACES.0, PLACES.1, d.strike),
             close: to(self.close, 0.2, 3.0, d.close),
             voicing: to(self.voicing, 0.0, 3.0, d.voicing),
             ring: to(self.ring, 0.05, 2.0, d.ring),
@@ -167,6 +167,10 @@ const UPPER: [f64; 2] = [0.45, 0.2];
 /// Widths a tine rests off its pickup's middle (the measured mean), and how
 /// far the keys lie to either side of it.
 const OFFSET: (f64, f64) = (0.68, 0.45);
+
+/// Where along a tine a hammer can be set to land: by its root, and by its
+/// second mode's still point.
+pub const PLACES: (f32, f32) = (0.2, 0.78);
 
 /// The cantilever's wave numbers.
 const WAVES: [f64; MODES] = [1.875_104_07, 4.694_091_13, 7.854_757_44, 10.995_540_73];

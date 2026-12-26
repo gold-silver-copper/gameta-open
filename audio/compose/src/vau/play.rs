@@ -661,7 +661,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 /// it sits in.
 fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, bowed, gabber, guitar, kit, pad, struck, sung};
+    use node::{band, blown, bowed, gabber, guitar, kit, pad, struck, sung, tines};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -700,7 +700,6 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "808-glide" => Some((Sound::Tone(band::EIGHT_GLIDE), Kind::Bass)),
         "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
         "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
-        "worn-keys" => Some((Sound::Bars(&struck::WORN_KEYS), Kind::Chords)),
         "bowed-low" => Some((Sound::Bowed(&bowed::BOWED_LOW), Kind::Pad)),
         "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
         _ => None,
@@ -741,6 +740,9 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if let Some(p) = struck::STRUCK_PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Bars(p), Kind::Colour);
     }
+    if let Some(p) = tines::PRESETS.iter().find(|p| is(p.name)) {
+        return sound(Sound::Tines(p), p.kind);
+    }
     if let Some(p) = struck::LUTE_PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Lute(*p), Kind::Colour);
     }
@@ -777,8 +779,8 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Cloud(p) => p.name,
             Sound::Lute(p) => p.name,
             Sound::Bars(p) if p.name == "dark bell" => "bell",
-            Sound::Bars(p) if p.name == "worn keys" => "epiano",
             Sound::Bars(p) => p.name,
+            Sound::Tines(p) => p.name,
             Sound::Bowed(p) if p.name == "bowed low" => "cello",
             Sound::Bowed(p) => p.name,
             Sound::Choir(p) => p.name,
@@ -810,7 +812,6 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
-        Instrument::Sound(Sound::Tone(p)) if p.name == "epiano" => 6.0,
         _ => 0.0,
     };
     node::levels::of(row).unwrap_or(0.0) + held
@@ -818,7 +819,7 @@ fn own_level(i: Instrument) -> f32 {
 
 /// Every instrument there is, as a song writes it.
 pub fn instruments() -> Vec<String> {
-    use node::{band, blown, gabber, guitar, kit, pad, struck, sung};
+    use node::{band, blown, gabber, guitar, kit, pad, struck, sung, tines};
     let fixed = [
         "cello",
         "viola",
@@ -838,7 +839,6 @@ pub fn instruments() -> Vec<String> {
         "808-screw",
         "low-clap",
         "dull-hat",
-        "worn-keys",
         "bowed-low",
         "dark-bell",
         "noise",
@@ -860,6 +860,7 @@ pub fn instruments() -> Vec<String> {
     add(pad::PRESETS.iter().map(|p| p.name).collect());
     add(sung::PRESETS.iter().map(|p| p.name).collect());
     add(struck::STRUCK_PRESETS.iter().map(|p| p.name).collect());
+    add(tines::PRESETS.iter().map(|p| p.name).collect());
     add(struck::LUTE_PRESETS.iter().map(|p| p.name).collect());
     add(blown::BRASS_PRESETS.iter().map(|p| p.name).collect());
     add(blown::WOOD_PRESETS.iter().map(|p| p.name).collect());

@@ -21,7 +21,7 @@ use synth::instruments::{
     node::{
         self,
         Drum::{self, *},
-        band, bowed, guitar, kit, pad, struck, sung, wobble,
+        band, bowed, guitar, kit, pad, struck, sung, tines, wobble,
     },
 };
 
@@ -112,7 +112,7 @@ const MACHINE: Palette = Palette {
     name: "machine",
     drums: &[Kit(kit::TR808), Kit(kit::TR909)],
     bass: &[Tone(band::SUB_808), Tone(band::REESE), Acid],
-    chords: &[Grand, Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS)],
+    chords: &[Grand, Tines(&tines::EPIANO), Tines(&tines::CLEAN_KEYS)],
     lead: &[Pluck, SawLead, Tone(band::SAW_LEAD), Violin],
     pad: &[
         Cloud(&pad::WARM),
@@ -131,7 +131,7 @@ const SUBS: Palette = Palette {
     name: "sub pressure",
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
-    chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
+    chords: &[Tines(&tines::EPIANO), Tines(&tines::CLEAN_KEYS), Grand],
     lead: &[
         SawLead,
         Tone(band::SAW_LEAD),
