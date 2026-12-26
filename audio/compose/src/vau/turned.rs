@@ -129,7 +129,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         if beats != Q::bars(1) {
             return what.fault("a mouth is swung a beat at a time");
         }
-        return super::prims::wobbled(ev, call, &[&[how.clone()], x].concat(), here);
+        return super::prims::wobbled(ev, call, &[std::slice::from_ref(how), x].concat(), here);
     }
     let items: Vec<Node> = match list.list() {
         Some([_, all @ ..]) if list.head() == Some("shape") && !all.is_empty() => (all.iter())
