@@ -1033,6 +1033,18 @@ pub(super) fn scored(
             };
             let ride = Ride::of(song, &plan, &short, &leans, &live)?;
             for (part, mut t, own) in played(song, p, name, &live, &plan, true, &mut said)? {
+                if !own.is_empty() {
+                    use std::io::Write;
+                    let mut f = std::io::BufWriter::new(
+                        std::fs::OpenOptions::new()
+                            .append(true)
+                            .open("drums.txt")
+                            .unwrap(),
+                    );
+                    for e in &own {
+                        writeln!(f, "TURN {part}|{} {}", e.at.to_f64(), e.len.to_f64()).unwrap();
+                    }
+                }
                 let turned = super::turned::lines(p, &live, &own)?;
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
@@ -2288,6 +2300,45 @@ fn played(
     let free: Vec<bool> = (events.iter().filter(sung))
         .map(|e| e.pull == super::music::Pull::Free)
         .collect();
+    if live && !old_score() && (song.swing > 50.0 || band_swings(song)) {
+        use std::io::Write;
+        let mut f = std::io::BufWriter::new(
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open("drums.txt")
+                .unwrap(),
+        );
+        for e in events {
+            match &e.what {
+                What::Note {
+                    pitch,
+                    joined,
+                    short,
+                    bend,
+                    marks,
+                    ..
+                } => writeln!(
+                    f,
+                    "NOTE {} {} {} {} {} {} {} {} {}",
+                    p.name,
+                    e.at.to_f64(),
+                    e.len.to_f64(),
+                    pitch,
+                    *joined as u8,
+                    *short as u8,
+                    bend,
+                    (e.pull == super::music::Pull::Free) as u8,
+                    marks.is_some() as u8
+                )
+                .unwrap(),
+                What::Hit { drum, .. } => {
+                    writeln!(f, "ASK {} {:?} {}", p.name, drum, e.at.to_f64()).unwrap()
+                }
+                _ => (),
+            }
+        }
+    }
+    let swing_band = live && !matches!(p.chair, Kind::Pad) && band_swings(song);
     for e in events {
         match &e.what {
             What::Note { pitch, .. } if !(0.0..128.0).contains(pitch) => {
@@ -2309,23 +2360,30 @@ fn played(
                 accent,
                 bend,
                 ..
-            } => notes.push(Placed {
-                at: e.at,
-                len: e.len,
-                v: Note {
-                    pitch: *pitch,
-                    vel: Vel::new(f64::from(*vel))?,
-                    intent: Intent {
-                        joined: *joined,
-                        accent: *accent,
-                        short: *short,
-                        tremolo: false,
-                        glide: (*bend != 0.0)
-                            .then(|| Glide::new(0.0, *bend, Q::ratio::<1, 2>(), Q::BAR))
-                            .transpose()?,
+            } => {
+                let (at, len) = if swing_band {
+                    swung_span(e.at, e.len, song.swing)?
+                } else {
+                    (e.at, e.len)
+                };
+                notes.push(Placed {
+                    at,
+                    len,
+                    v: Note {
+                        pitch: *pitch,
+                        vel: Vel::new(f64::from(*vel))?,
+                        intent: Intent {
+                            joined: *joined,
+                            accent: *accent,
+                            short: *short,
+                            tremolo: false,
+                            glide: (*bend != 0.0)
+                                .then(|| Glide::new(0.0, *bend, Q::ratio::<1, 2>(), Q::BAR))
+                                .transpose()?,
+                        },
                     },
-                },
-            }),
+                });
+            }
             What::Hit {
                 drum, vel, tune, ..
             } => hits.push(Placed {
@@ -2505,6 +2563,9 @@ fn played(
                         continue;
                     };
                     for e in &mut own {
+                        if !old_score() {
+                            e.at = n.at;
+                        }
                         e.len = e.len.min(n.len);
                     }
                     marked.entry(key(n)).or_default().push(own);
@@ -3298,6 +3359,106 @@ fn goes_on(asked: &[i64], step: i64) -> bool {
     }
 }
 
+/// Odd-sixteenth swing lean in milliseconds (`0.0` when straight).
+fn odd_swing_ms(song: &Song) -> f64 {
+    let late = (2.0 * (song.swing - 50.0) / 100.0).clamp(0.0, 0.9);
+    late * (240_000.0 / f64::from(song.bpm.max(1)) / 16.0)
+}
+
+/// Whether a song's `(swing n)` leans the pitched band (all non-`Pad` players)
+/// alongside its live drum machines: true whenever live drum machines swing
+/// (`swing > 50`) and either the odd-sixteenth lean exceeds 6 ms or a live
+/// machine kick coincides with an exact-sixteenth bass strike on an odd
+/// sixteenth. Tape-drum worlds (no live machine kit) and tiny-lean fast breaks
+/// (<= 6 ms with no odd kick+bass pair, such as neurofunk) stay untouched.
+static OLD_SCORE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn prior(on: bool) {
+    OLD_SCORE.store(on, std::sync::atomic::Ordering::Relaxed)
+}
+fn old_score() -> bool {
+    OLD_SCORE.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub fn band_swings(song: &Song) -> bool {
+    if old_score() {
+        return false;
+    }
+    if song.swing <= 50.0 {
+        return false;
+    }
+    let machines: BTreeSet<&str> = song
+        .players
+        .iter()
+        .filter(|p| {
+            p.tape.is_none() && matches!(p.instrument, Instrument::Kit(_)) && !p.sits_at_a_kit()
+        })
+        .map(|p| &*p.name)
+        .collect();
+    if machines.is_empty() {
+        return false;
+    }
+    if odd_swing_ms(song) > 6.0 {
+        return true;
+    }
+    let basses: BTreeSet<&str> = song
+        .players
+        .iter()
+        .filter(|p| p.chair == Kind::Bass)
+        .map(|p| &*p.name)
+        .collect();
+    if basses.is_empty() {
+        return false;
+    }
+    let hushed = hushes(&song.music).unwrap_or_default();
+    let mut odd_bass: BTreeSet<i64> = BTreeSet::new();
+    let mut odd_kick: BTreeSet<i64> = BTreeSet::new();
+    for e in &song.music.events {
+        if hushed.iter().any(|h| h.holds(e.at)) {
+            continue;
+        }
+        let Some(who) = e.part.as_deref() else {
+            continue;
+        };
+        match e.what {
+            What::Note { .. } if basses.contains(who) => {
+                if let Ok(st) = e.at.times(16)
+                    && st.den() == 1
+                    && st.num().rem_euclid(2) == 1
+                {
+                    odd_bass.insert(st.num());
+                }
+            }
+            What::Hit {
+                drum: Drum::Kick, ..
+            } if machines.contains(who) => {
+                if let Ok(st) = e.at.times(16) {
+                    let sf = st.floor();
+                    if sf.rem_euclid(2) == 1
+                        && st.minus(Q::bars(sf)).is_ok_and(|f| f.to_f64() < 0.5)
+                    {
+                        odd_kick.insert(sf);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    odd_bass.iter().any(|sf| odd_kick.contains(sf))
+}
+
+/// Maps `[at, at + len)` monotonically through [`swung`] so notes starting on
+/// an odd sixteenth end on the next even place without overlapping the next
+/// note, and touching/sliding notes keep their exact meeting point.
+fn swung_span(at: Q, len: Q, swing: f64) -> Result<(Q, Q), Refused> {
+    let s_at = swung(at, swing)?;
+    let s_end = swung(at.plus(len)?, swing)?;
+    let s_len = if s_end > s_at {
+        s_end.minus(s_at)?
+    } else {
+        len
+    };
+    Ok((s_at, s_len))
+}
+
 /// Where a machine that swings strikes what is written `at` (bars): the
 /// first sixteenth of every two is so much longer than the second (50: none),
 /// and what is struck inside one keeps its place in it.
@@ -3337,6 +3498,10 @@ struct SlamLocks {
     /// (`frac < 0.5`), so every piece struck on that step (same kit or another
     /// machine player such as `hats`/`clap`) moves together with the kick.
     machine_kicks: BTreeSet<i64>,
+    /// Whether the pitched band swings on this song ([`band_swings`]), so
+    /// swung odd-sixteenth bass targets are already swung and machine steps
+    /// lock onto them alongside the band.
+    band_swings: bool,
 }
 
 fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> SlamLocks {
@@ -3384,6 +3549,7 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
         .map(|q| &*q.name)
         .collect();
     let hushed = hushes(&song.music).unwrap_or_default();
+    let swings = band_swings(song);
     let mut bass: BTreeMap<i64, Q> = BTreeMap::new();
     let mut machine_kicks: BTreeSet<i64> = BTreeSet::new();
     let mut all = entries.clone();
@@ -3419,9 +3585,14 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
                 && step.den() == 1
             {
                 let sf = step.num();
+                let target = if swings {
+                    swung(e.at, song.swing).unwrap_or(e.at)
+                } else {
+                    e.at
+                };
                 bass.entry(sf)
-                    .and_modify(|t| *t = (*t).min(e.at))
-                    .or_insert(e.at);
+                    .and_modify(|t| *t = (*t).min(target))
+                    .or_insert(target);
             }
             let step = (e.at.to_f64() * 16.0).round() as i64;
             let entry = band_at.entry(step).or_default();
@@ -3441,6 +3612,7 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
         all,
         bass,
         machine_kicks,
+        band_swings: swings,
     }
 }
 
@@ -3477,24 +3649,6 @@ fn drummed(
     seed: u64,
     live: Option<(Q, &SlamLocks)>,
 ) -> Result<Drummed, Refused> {
-    use std::hash::{Hash, Hasher};
-    use std::io::Write;
-    let mut output = std::io::BufWriter::new(
-        std::fs::OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open("drums.txt")
-            .unwrap(),
-    );
-    macro_rules! dump{($($t:tt)*)=>{writeln!(output,$($t)*).unwrap()}}
-    let mut sig = std::collections::hash_map::DefaultHasher::new();
-    dump!(
-        "KIT {} {} {} {}",
-        p.name,
-        clock.bpm,
-        live.is_some(),
-        p.sits_at_a_kit()
-    );
     let mut notes = Vec::new();
     let mut marks = Vec::new();
     if let Some(drummer) = p.drummer(seed) {
@@ -3560,17 +3714,6 @@ fn drummed(
         let snares = written.iter().any(|s| snare(s.piece));
         let empty = BTreeSet::new();
         let anchors = live.map_or(&empty, |(_, locks)| &locks.all);
-        dump!("DOUBLE {}", drummer.double);
-        for (i, s) in written.iter().enumerate() {
-            if matches!(s.piece, Drum::Kick | Drum::OpenHat | Drum::Hat) {
-                dump!(
-                    "W {i} {:?} {} {}",
-                    s.piece,
-                    s.step,
-                    clock.at(s.step, s.late)
-                );
-            }
-        }
         let perf = drummer.perform_in(&written, clock, bar, anchors);
         let kept: Vec<bool> = perf
             .played
@@ -3735,24 +3878,6 @@ fn drummed(
                     glide: None,
                 },
             });
-            format!(
-                "{:?} {} {} {}",
-                h.piece,
-                at.to_f64(),
-                h.loud.clamp(0., 1.),
-                own
-            )
-            .hash(&mut sig);
-            if matches!(h.piece, Drum::Kick | Drum::OpenHat | Drum::Hat) {
-                dump!(
-                    "P {} {:?} {} {} {}",
-                    h.from.unwrap_or(usize::MAX),
-                    h.piece,
-                    at.to_f64(),
-                    h.limb == drummer.limb(true, false),
-                    h.rebound
-                );
-            }
             marks.push((at, mark(h.piece)));
         }
     } else {
@@ -3765,11 +3890,6 @@ fn drummed(
                 _ => None,
             })
             .collect();
-        for (at, drum, _, _, _) in &hits {
-            if *drum == Drum::Kick {
-                dump!("M {}", at.to_f64());
-            }
-        }
         hits.sort_by_key(|h| h.0);
         // On a live drum machine, `behind(loose)` (<= 1/48 bar = 1/3 sixteenth)
         // must not smear a kick against a section entrance, band slam, or
@@ -3777,10 +3897,12 @@ fn drummed(
         // never a +1/32 subdivision like a delayed wub); and every machine
         // piece struck on that same step (same kit or separate `hats`/`clap`
         // player) moves together with the kick so kits never tear apart.
-        // On odd sixteenths of a swung song (`swing > 50`), keep the exact
-        // prior rule (only a kick on `locks.all` snaps before `swung()`) so no
-        // seated machine stroke moves relative to the live page and swung hats
-        // keep one uniform lean until bass swings too.
+        // On odd sixteenths of a swung song (`swing > 50`): when the band
+        // swings (`locks.band_swings`), `locks.bass[sf]` is already swung so
+        // the whole machine step locks onto it together with bass and melody;
+        // when the band does not swing (e.g. tiny-lean fast breaks <= 6 ms),
+        // keep the exact prior rule (only a kick on `locks.all` snaps before
+        // `swung()`).
         // Note: if a page later introduces an intentional kick-drag primitive
         // distinct from `behind(loose)`, it should carry an explicit event flag
         // so `locks.bass` preserves its written lateness.
@@ -3802,7 +3924,7 @@ fn drummed(
                 let sf = step.floor();
                 let frac = step.minus(Q::bars(sf))?.to_f64();
                 let swung_odd = clock.swing > 50.0 && sf.rem_euclid(2) == 1;
-                if swung_odd {
+                if swung_odd && !locks.band_swings {
                     if *drum == Drum::Kick
                         && frac < 0.5
                         && locks.all.contains(&sf)
@@ -3852,15 +3974,9 @@ fn drummed(
                     glide: None,
                 },
             });
-            format!("{:?} {} {} {}", drum, at.to_f64(), vel, tune).hash(&mut sig);
-            if drum == Drum::Kick {
-                dump!("K {}", at.to_f64());
-            }
-            dump!("STROKE {:?} {}", drum, at.to_f64());
             marks.push((at, mark(drum)));
         }
     }
-    dump!("SIG {} {}", sig.finish(), notes.len());
     let voice = Voiced {
         recipe: Kit::new(kit).seed(seed as u32 | 1),
         notes,
@@ -4885,6 +5001,7 @@ mod tests {
         let check_bass = |song: &Song, kick_times: &[f64]| -> (usize, Vec<String>) {
             let ms_per_bar = 240_000.0 / f64::from(song.bpm);
             let hushed = hushes(&song.music).unwrap_or_default();
+            let swings = band_swings(song);
             let basses: BTreeSet<&str> = song
                 .players
                 .iter()
@@ -4897,9 +5014,15 @@ mod tests {
                     && let Some(who) = e.part.as_deref()
                     && basses.contains(who)
                     && !hushed.iter().any(|h| h.holds(e.at))
+                    && let Ok(st) = e.at.times(16)
+                    && st.den() == 1
                 {
-                    let sf = (e.at.to_f64() * 16.0).floor() as i64;
-                    let t = e.at.to_f64();
+                    let sf = st.num();
+                    let t = if swings {
+                        swung(e.at, song.swing).unwrap().to_f64()
+                    } else {
+                        e.at.to_f64()
+                    };
                     bass_at.entry(sf).and_modify(|x| *x = x.min(t)).or_insert(t);
                 }
             }
@@ -4934,9 +5057,7 @@ mod tests {
                 if !written_kicks.contains(&sf) {
                     continue;
                 }
-                // Swung odd sixteenths keep their swing (with hats/snare) until
-                // bass swings too; all straight songs and all even sixteenths lock.
-                if song.swing > 50.0 && sf.rem_euclid(2) == 1 {
+                if !swings && song.swing > 50.0 && sf.rem_euclid(2) == 1 {
                     continue;
                 }
                 pairs += 1;
@@ -5166,9 +5287,13 @@ mod tests {
                     }
                 }
             }
+            let swings = band_swings(song);
             let mut checked = 0usize;
             let mut faults = Vec::new();
             for (sf, drum, w_o) in w_others {
+                if !swings && song.swing > 50.0 && sf.rem_euclid(2) == 1 {
+                    continue;
+                }
                 let Some(&w_k) = w_kicks.get(&sf) else {
                     continue;
                 };
@@ -5316,10 +5441,11 @@ mod tests {
                     let sf = (wf * 16.0).floor() as i64;
                     let frac = wf * 16.0 - sf as f64;
                     if sf.rem_euclid(2) == 1 && frac < 0.5 {
-                        let exp = swung(e.at, song.swing).unwrap().to_f64();
+                        let exp_own = swung(e.at, song.swing).unwrap().to_f64();
+                        let exp_grid = swung(Q::sixteenths(sf), song.swing).unwrap().to_f64();
                         let best_ms = hats
                             .iter()
-                            .map(|&t| (t - exp).abs() * ms_per_bar)
+                            .map(|&t| ((t - exp_own).abs().min((t - exp_grid).abs())) * ms_per_bar)
                             .fold(f64::INFINITY, f64::min);
                         if best_ms > 1.5 {
                             faults.push(format!(
@@ -5375,26 +5501,29 @@ mod tests {
         );
     }
 
-    /// On odd sixteenths of swung songs, every seated live machine stroke stays
-    /// identical to the prior rule (kick snaps on `locks.all` before `swung()`,
-    /// other strokes keep `swung(e.at)`), and no kick+bass pair anywhere stands
+    /// On odd sixteenths of swung songs where the band does not swing
+    /// (tiny-lean breaks <= 6 ms), every seated live machine stroke stays
+    /// identical to the prior rule; where the band swings, every kick+bass
+    /// pair (even or odd) meets on the swung subdivision and never stands
     /// farther apart than before. Includes a planted fault on `atlanta 93046`
-    /// step 243 (skipping `locks.all` on a swung odd sixteenth).
+    /// step 243.
     #[test]
     fn swung_odd_steps_match_prior_rule_and_no_kick_bass_pair_gets_farther() {
+        type PlayedByPart = BTreeMap<String, Vec<(Drum, f64)>>;
         let check_song = |song: &Song,
-                          played_by_part: &BTreeMap<String, Vec<(Drum, f64)>>|
+                          played_by_part: &PlayedByPart|
          -> (Vec<String>, Vec<String>) {
             let ms_per_bar = 240_000.0 / f64::from(song.bpm);
             let hushed = hushes(&song.music).unwrap();
             let p_plan = plan(song).unwrap();
+            let swings = band_swings(song);
             let basses: BTreeSet<&str> = song
                 .players
                 .iter()
                 .filter(|p| p.chair == Kind::Bass)
                 .map(|p| &*p.name)
                 .collect();
-            let mut bass_grid: BTreeMap<i64, f64> = BTreeMap::new();
+            let mut bass_grid: BTreeMap<i64, (f64, f64)> = BTreeMap::new();
             for e in &song.music.events {
                 if matches!(e.what, What::Note { .. })
                     && let Some(who) = e.part.as_deref()
@@ -5403,7 +5532,13 @@ mod tests {
                     && let Ok(st) = e.at.times(16)
                     && st.den() == 1
                 {
-                    bass_grid.insert(st.num(), e.at.to_f64());
+                    let raw = e.at.to_f64();
+                    let seated_b = if swings {
+                        swung(e.at, song.swing).unwrap().to_f64()
+                    } else {
+                        raw
+                    };
+                    bass_grid.insert(st.num(), (raw, seated_b));
                 }
             }
 
@@ -5472,6 +5607,7 @@ mod tests {
                     let old_t = swung(old_pre, song.swing).unwrap().to_f64();
 
                     if song.swing > 50.0 && sf.rem_euclid(2) == 1 {
+                        let exp_grid = swung(Q::sixteenths(sf), song.swing).unwrap().to_f64();
                         let best_ms = played
                             .iter()
                             .filter(|(d, _)| {
@@ -5479,11 +5615,18 @@ mod tests {
                                     || (matches!(drum, Drum::Hat | Drum::OpenHat)
                                         && matches!(*d, Drum::Hat | Drum::OpenHat))
                             })
-                            .map(|(_, t)| (*t - old_t).abs() * ms_per_bar)
+                            .map(|(_, t)| {
+                                let d_old = (*t - old_t).abs();
+                                if swings {
+                                    d_old.min((*t - exp_grid).abs()) * ms_per_bar
+                                } else {
+                                    d_old * ms_per_bar
+                                }
+                            })
                             .fold(f64::INFINITY, f64::min);
                         if best_ms > 0.05 {
                             odd_faults.push(format!(
-                                "{} step {sf} {drum:?} moved {best_ms:.2} ms from prior rule",
+                                "{} step {sf} {drum:?} moved {best_ms:.2} ms from swung target",
                                 p.name
                             ));
                         }
@@ -5491,16 +5634,16 @@ mod tests {
                     if drum == Drum::Kick
                         && frac < 0.5
                         && first_kick.get(&sf).copied() == Some(e.at)
-                        && let Some(&b_t) = bass_grid.get(&sf)
+                        && let Some(&(raw_b, seated_b)) = bass_grid.get(&sf)
                     {
-                        let old_gap = (old_t - b_t).abs() * ms_per_bar;
+                        let old_gap = (old_t - raw_b).abs() * ms_per_bar;
                         let now_t = played
                             .iter()
                             .filter(|(d, _)| *d == Drum::Kick)
                             .map(|(_, t)| *t)
-                            .min_by(|a, b| (*a - old_t).abs().total_cmp(&(*b - old_t).abs()))
+                            .min_by(|a, b| (*a - seated_b).abs().total_cmp(&(*b - seated_b).abs()))
                             .expect("seated kick");
-                        let now_gap = (now_t - b_t).abs() * ms_per_bar;
+                        let now_gap = (now_t - seated_b).abs() * ms_per_bar;
                         if now_gap > old_gap + 0.05 {
                             farther_faults.push(format!(
                                 "{} step {sf} kick+bass grew from {old_gap:.2} ms to {now_gap:.2} ms",
@@ -5513,8 +5656,8 @@ mod tests {
             (odd_faults, farther_faults)
         };
 
-        let collect = |song: &Song, sc: &Score| -> BTreeMap<String, Vec<(Drum, f64)>> {
-            let mut map: BTreeMap<String, Vec<(Drum, f64)>> = BTreeMap::new();
+        let collect = |song: &Song, sc: &Score| -> PlayedByPart {
+            let mut map: PlayedByPart = BTreeMap::new();
             for (name, part) in sc.parts() {
                 let base = name.split_whitespace().next().unwrap_or(*name);
                 let is_mach = song.players.iter().any(|p| {
@@ -5536,7 +5679,7 @@ mod tests {
             map
         };
 
-        let mut planted: Option<(Song, BTreeMap<String, Vec<(Drum, f64)>>)> = None;
+        let mut planted: Option<(Song, PlayedByPart)> = None;
         for (genre, style, seed) in [
             ("trap", "atlanta", 93046u64),
             ("trap", "atlanta", 93048),
@@ -5545,6 +5688,7 @@ mod tests {
             ("trap", "phonk", 93056),
             ("trap", "phonk", 93075),
             ("living", "", 93046),
+            ("breakcore", "neurofunk", 93042),
         ] {
             let page = if style.is_empty() {
                 crate::vau::piece(genre, seed).unwrap().page
@@ -5566,7 +5710,7 @@ mod tests {
         }
 
         // Planted fault: leaving atlanta 93046 step 243's kick un-snapped
-        // (15.18872 -> 15.20020, 2.5 ms -> 26.3 ms) must fail both laws.
+        // (15.18872 -> 15.20020) must fail both laws.
         let (song, mut by_part) = planted.expect("atlanta 93046");
         let kicks = by_part.get_mut("kick").expect("kick part");
         let target = kicks
@@ -5583,5 +5727,320 @@ mod tests {
             !far_f.is_empty(),
             "planted farther kick+bass gap on atlanta 93046 step 243 was missed"
         );
+    }
+
+    /// `(swing n)` swings the whole non-`Pad` pitched band together with live
+    /// drum machines across trap (including pluggnb), drag, and swung living:
+    /// 1. Nobody stands apart on an odd sixteenth beyond looseness (pads stay
+    ///    un-swung; tape-drum worlds and tiny-lean neurofunk <= 6 ms stay untouched).
+    /// 2. Notes ending on an even sixteenth still end on that even place.
+    /// 3. Touching/sliding notes keep their exact meeting point (<= 0.1 ms).
+    /// 4. Non-overlapping written notes never overlap after swinging.
+    ///
+    /// Includes planted faults for every law.
+    #[test]
+    fn swung_band_leans_together_keeps_slides_and_ends_without_overlap() {
+        type PitchedByPart = BTreeMap<String, Vec<(f64, f64)>>;
+        #[derive(Default)]
+        struct SwungBandFaults {
+            odd: Vec<String>,
+            end: Vec<String>,
+            slide: Vec<String>,
+            overlap: Vec<String>,
+        }
+
+        let collect_pitched = |song: &Song, sc: &Score| -> PitchedByPart {
+            let mut map: PitchedByPart = BTreeMap::new();
+            for (name, part) in sc.parts() {
+                let base = name.split_whitespace().next().unwrap_or(*name);
+                let is_pitched = song
+                    .players
+                    .iter()
+                    .any(|p| &*p.name == base && !matches!(p.instrument, Instrument::Kit(_)));
+                if is_pitched && let Part::Voiced { voice, .. } = part {
+                    let entry = map.entry(base.to_string()).or_default();
+                    for (at, len, _) in voice.placed() {
+                        entry.push((at.to_f64(), len.to_f64()));
+                    }
+                }
+            }
+            map
+        };
+
+        let check_swung_band = |song: &Song, pitched: &PitchedByPart| -> SwungBandFaults {
+            let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+            let hushed = hushes(&song.music).unwrap();
+            let braked = stops(&song.music).unwrap();
+            let mut out = SwungBandFaults::default();
+
+            for p in &song.players {
+                if matches!(p.instrument, Instrument::Kit(_)) {
+                    continue;
+                }
+                let mut own: Vec<Event> = song
+                    .music
+                    .events
+                    .iter()
+                    .filter(|e| {
+                        e.part.as_ref() == Some(&p.name) && matches!(e.what, What::Note { .. })
+                    })
+                    .cloned()
+                    .collect();
+                hush(&mut own, &hushed).unwrap();
+                if p.chair == Kind::Bass {
+                    let falls = |e: &Event| matches!(e.what, What::Note { bend, .. } if bend < 0.0);
+                    let (falling, mut still): (Vec<Event>, Vec<Event>) =
+                        own.into_iter().partition(falls);
+                    hush(&mut still, &braked).unwrap();
+                    still.extend(falling);
+                    own = still;
+                }
+                own.sort_by_key(|e| e.at);
+                if own.is_empty() {
+                    continue;
+                }
+                let seated = pitched.get(&*p.name).map(Vec::as_slice).unwrap_or(&[]);
+                let expect_swung = !matches!(p.chair, Kind::Pad) && band_swings(song);
+
+                let mut w_groups: Vec<(Q, Q, bool, bool)> = Vec::new();
+                for e in &own {
+                    let (short, bent) = match e.what {
+                        What::Note { short, bend, .. } => (short, bend.abs() > 0.01),
+                        _ => (false, false),
+                    };
+                    let w_end = e.at.plus(e.len).unwrap();
+                    if let Some(last) = w_groups.last_mut()
+                        && last.0 == e.at
+                    {
+                        last.1 = last.1.max(w_end);
+                        last.2 |= short;
+                        last.3 |= bent;
+                    } else {
+                        w_groups.push((e.at, w_end, short, bent));
+                    }
+                }
+
+                let mut matched: Vec<(Q, Q, f64, f64, bool, bool)> = Vec::new();
+                for &(w_at, w_end, short, bent) in &w_groups {
+                    let exp_at = if expect_swung {
+                        swung(w_at, song.swing).unwrap().to_f64()
+                    } else {
+                        w_at.to_f64()
+                    };
+                    let near = seated
+                        .iter()
+                        .copied()
+                        .min_by(|a, b| (a.0 - exp_at).abs().total_cmp(&(b.0 - exp_at).abs()));
+                    let Some((s_at, _)) = near else {
+                        continue;
+                    };
+                    if let Ok(st) = w_at.times(16)
+                        && st.den() == 1
+                        && st.num().rem_euclid(2) == 1
+                    {
+                        let err_ms = (s_at - exp_at).abs() * ms_per_bar;
+                        if err_ms > 0.2 {
+                            out.odd.push(format!(
+                                "{} step {} off by {err_ms:.2} ms",
+                                p.name,
+                                st.num()
+                            ));
+                        }
+                    }
+                    let s_end = seated
+                        .iter()
+                        .filter(|(a, _)| (*a - s_at).abs() * ms_per_bar < 0.2)
+                        .map(|(a, l)| a + l)
+                        .fold(s_at, f64::max);
+
+                    if expect_swung
+                        && !short
+                        && !bent
+                        && let Ok(end_st) = w_end.times(16)
+                        && end_st.den() == 1
+                        && end_st.num().rem_euclid(2) == 0
+                    {
+                        let end_err_ms = (s_end - w_end.to_f64()).abs() * ms_per_bar;
+                        if end_err_ms > 0.25 {
+                            out.end.push(format!(
+                                "{} end at step {} drifted by {end_err_ms:.2} ms",
+                                p.name,
+                                end_st.num()
+                            ));
+                        }
+                    }
+                    matched.push((w_at, w_end, s_at, s_end, short, bent));
+                }
+
+                for w in matched.windows(2) {
+                    let [
+                        (_, a_wend, _, a_send, a_short, a_bent),
+                        (b_wat, _, b_sat, _, _, _),
+                    ] = *w
+                    else {
+                        continue;
+                    };
+                    if a_wend <= b_wat {
+                        let ov_ms = (a_send - b_sat) * ms_per_bar;
+                        if ov_ms > 0.1 {
+                            out.overlap.push(format!(
+                                "{} overlap of {ov_ms:.2} ms at bar {:.3}",
+                                p.name,
+                                b_wat.to_f64()
+                            ));
+                        }
+                        if a_wend == b_wat && !a_short && !a_bent {
+                            let gap_ms = (a_send - b_sat).abs() * ms_per_bar;
+                            if gap_ms > 0.25 {
+                                out.slide.push(format!(
+                                    "{} touch/slide seam off by {gap_ms:.2} ms at bar {:.3}",
+                                    p.name,
+                                    b_wat.to_f64()
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            out
+        };
+
+        let mut phonk_plant: Option<(Song, PitchedByPart)> = None;
+        let mut drag_plant: Option<(Song, PitchedByPart)> = None;
+        for (genre, style, seed) in [
+            ("trap", "phonk", 93052u64),
+            ("trap", "phonk", 93063),
+            ("trap", "atlanta", 93046),
+            ("trap", "atlanta", 93048),
+            ("trap", "pluggnb", 93040),
+            ("trap", "pluggnb", 93042),
+            ("witch house", "drag", 93048),
+            ("witch house", "drag", 93055),
+            ("witch house", "drag", 93059),
+            ("living", "", 93046),
+        ] {
+            let page = if style.is_empty() {
+                crate::vau::piece(genre, seed).unwrap().page
+            } else {
+                crate::vau::page_as(genre, style, seed).unwrap()
+            };
+            let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+            assert!(
+                band_swings(&song),
+                "{genre}/{style} {seed} expected band_swings == true (swing={}, bpm={})",
+                song.swing,
+                song.bpm
+            );
+            let (sc, _) = score(&song).unwrap();
+            let pitched = collect_pitched(&song, &sc);
+            let f = check_swung_band(&song, &pitched);
+            assert!(f.odd.is_empty(), "{genre}/{style} {seed} odd: {:?}", f.odd);
+            assert!(f.end.is_empty(), "{genre}/{style} {seed} end: {:?}", f.end);
+            assert!(
+                f.slide.is_empty(),
+                "{genre}/{style} {seed} slide: {:?}",
+                f.slide
+            );
+            assert!(
+                f.overlap.is_empty(),
+                "{genre}/{style} {seed} overlap: {:?}",
+                f.overlap
+            );
+            if genre == "trap" && style == "phonk" && seed == 93052 {
+                phonk_plant = Some((song, pitched));
+            } else if genre == "witch house" && style == "drag" && seed == 93048 {
+                drag_plant = Some((song, pitched));
+            }
+        }
+
+        // Scope guard: tape-drum breakcore worlds and tiny-lean neurofunk (<= 6 ms)
+        // must stay un-swung.
+        for (genre, style, seed) in [
+            ("breakcore", "neurofunk", 93042u64),
+            ("breakcore", "lolicore", 93040),
+            ("breakcore", "mashcore", 93040),
+            ("breakcore", "melodic", 93040),
+            ("breakcore", "gaze", 93040),
+        ] {
+            let page = crate::vau::page_as(genre, style, seed).unwrap();
+            let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+            assert!(
+                !band_swings(&song),
+                "{genre}/{style} {seed} must not swing pitched band (swing={}, bpm={})",
+                song.swing,
+                song.bpm
+            );
+            let (sc, _) = score(&song).unwrap();
+            let pitched = collect_pitched(&song, &sc);
+            let f = check_swung_band(&song, &pitched);
+            assert!(
+                f.odd.is_empty(),
+                "{genre}/{style} {seed} unexpected pitched swing: {:?}",
+                f.odd
+            );
+        }
+
+        // Plant 1: un-swing phonk 93052's lead on odd sixteenths (Version A flam) -> must fail Law 1.
+        let (p_song, p_pitched) = phonk_plant.expect("phonk 93052");
+        {
+            let mut bad = p_pitched.clone();
+            let lead = bad.get_mut("lead").expect("phonk lead");
+            let mut moved = 0usize;
+            for (at, _) in lead.iter_mut() {
+                let sf = (*at * 16.0).floor() as i64;
+                if sf.rem_euclid(2) == 1 {
+                    *at = sf as f64 / 16.0;
+                    moved += 1;
+                }
+            }
+            assert!(moved > 0, "phonk 93052 must have swung odd lead notes");
+            assert!(
+                !check_swung_band(&p_song, &bad).odd.is_empty(),
+                "planted un-swung phonk lead was missed"
+            );
+        }
+
+        // Plant 2 & 4: push a swung odd note's length past the next even place -> must fail Laws 2 & 4.
+        {
+            let mut bad = p_pitched.clone();
+            let ms_per_bar = 240_000.0 / f64::from(p_song.bpm);
+            let low = bad.get_mut("low808").expect("phonk low808");
+            let target = low
+                .iter_mut()
+                .find(|(at, _)| ((*at * 16.0).floor() as i64).rem_euclid(2) == 1)
+                .expect("odd low808 note in phonk 93052");
+            target.1 += 28.0 / ms_per_bar;
+            let f = check_swung_band(&p_song, &bad);
+            assert!(
+                !f.end.is_empty(),
+                "planted un-shortened odd-note length past even boundary was missed"
+            );
+            assert!(!f.overlap.is_empty(), "planted note overlap was missed");
+        }
+
+        // Plant 3: shorten the note before a swung odd-sixteenth slide in drag 93048 -> must fail Law 3.
+        let (d_song, d_pitched) = drag_plant.expect("drag 93048");
+        {
+            let mut bad = d_pitched.clone();
+            let ms_per_bar = 240_000.0 / f64::from(d_song.bpm);
+            let low = bad.get_mut("low808").expect("drag low808");
+            low.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut mutated = false;
+            for i in 0..low.len().saturating_sub(1) {
+                let next_sf = (low[i + 1].0 * 16.0).floor() as i64;
+                if next_sf.rem_euclid(2) == 1
+                    && (low[i].0 + low[i].1 - low[i + 1].0).abs() * ms_per_bar < 0.5
+                {
+                    low[i].1 -= 18.0 / ms_per_bar;
+                    mutated = true;
+                    break;
+                }
+            }
+            assert!(mutated, "expected a touching odd-16th slide in drag 93048");
+            assert!(
+                !check_swung_band(&d_song, &bad).slide.is_empty(),
+                "planted broken slide seam in drag 93048 was missed"
+            );
+        }
     }
 }

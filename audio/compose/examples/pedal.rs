@@ -50,54 +50,83 @@ fn main() {
                 };
                 dump!("BPM {}", song.bpm);
                 dump!("SWING {}", song.swing);
-                let Ok((score, _)) = vau::play::score(&song) else {
-                    dump!("REFUSED {style} {n} score");
-                    continue;
-                };
-                if !matches!(genre, "trap" | "dubstep" | "witch house" | "living")
-                    && style != "neurofunk"
-                {
-                    dump!("DONE {style} {n}");
-                    continue;
-                }
+                dump!("SWINGS {}", vau::play::band_swings(&song));
                 for p in &song.players {
-                    dump!("ROLE {} {:?}", p.name, p.chair);
+                    dump!(
+                        "ROLE {} {:?} {} {}",
+                        p.name,
+                        p.chair,
+                        p.sits_at_a_kit(),
+                        matches!(p.instrument, vau::play::Instrument::Kit(_))
+                    );
                 }
-                for e in &song.music.events {
-                    if let Some(w) = e.part.as_deref() {
-                        match e.what {
-                            What::Note { .. } => dump!("ASK {} Note {}", w, e.at.to_f64()),
-                            What::Hit { drum, .. } => {
-                                dump!("ASK {} {:?} {}", w, drum, e.at.to_f64())
-                            }
-                            _ => (),
-                        }
-                    }
-                }
-                for (name, part) in score.parts() {
-                    if let Part::Voiced { voice, .. } = part
-                        && let Some(kit) = voice.any().downcast_ref::<Voiced<Kit>>()
-                    {
-                        for h in &kit.notes {
-                            dump!("HIT {}|{:?} {}", name, h.v.hit.drum, h.at.to_f64());
-                        }
-                        continue;
-                    }
-                    let t: Vec<_> = match part {
-                        Part::Voiced { voice, .. } => voice
-                            .placed()
-                            .into_iter()
-                            .map(|(a, _, _)| a.to_f64())
-                            .collect(),
-                        Part::Wobble(w) => w.notes.iter().map(|q| q.at.to_f64()).collect(),
-                        Part::Guitars(g) => g.notes.iter().map(|q| q.at.to_f64()).collect(),
-                        Part::Pads(w) => w.notes.iter().map(|q| q.at.to_f64()).collect(),
-                        _ => {
-                            dump!("OTHER {name}");
+                let mut base: Option<compose::pattern::score::Score> = None;
+                for old in [true, false] {
+                    vau::play::prior(old);
+                    dump!("OLD {old}");
+                    let (score, said) = match vau::play::score(&song) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            dump!("REFUSED {style} {n} {old} {}", e.0);
                             continue;
                         }
                     };
-                    dump!("PART {name}|{t:?}");
+                    for w in said {
+                        dump!("SAY {w}");
+                    }
+                    if let Some(ref b) = base {
+                        dump!("EQ {}", b == &score);
+                        for (x, y) in b.parts().iter().zip(score.parts()) {
+                            if x != y {
+                                dump!("CHANGED {}|{}", x.0, y.0);
+                            }
+                        }
+                        dump!("SIZE {} {}", b.parts().len(), score.parts().len());
+                    }
+                    if song.swing > 50.0 {
+                        for (name, part) in score.parts() {
+                            if let Part::Voiced { voice, .. } = part
+                                && let Some(kit) = voice.any().downcast_ref::<Voiced<Kit>>()
+                            {
+                                for h in &kit.notes {
+                                    dump!("HIT {}|{:?} {}", name, h.v.hit.drum, h.at.to_f64());
+                                }
+                                continue;
+                            }
+                            let t: Vec<_> = match part {
+                                Part::Voiced { voice, .. } => voice
+                                    .placed()
+                                    .into_iter()
+                                    .map(|(a, l, _)| (a.to_f64(), l.to_f64()))
+                                    .collect(),
+                                Part::Wobble(w) => w
+                                    .notes
+                                    .iter()
+                                    .map(|q| (q.at.to_f64(), q.len.to_f64()))
+                                    .collect(),
+                                Part::Guitars(g) => g
+                                    .notes
+                                    .iter()
+                                    .map(|q| (q.at.to_f64(), q.len.to_f64()))
+                                    .collect(),
+                                Part::Pads(w) => w
+                                    .notes
+                                    .iter()
+                                    .map(|q| (q.at.to_f64(), q.len.to_f64()))
+                                    .collect(),
+                                _ => {
+                                    dump!("OTHER {name}");
+                                    continue;
+                                }
+                            };
+                            for (a, l) in t {
+                                dump!("PART {name}|{a} {l}");
+                            }
+                        }
+                    }
+                    if old {
+                        base = Some(score);
+                    }
                 }
                 println!("DONE {style} {n}");
                 dump!("DONE {style} {n}");
