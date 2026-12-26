@@ -130,11 +130,12 @@
 ; more, or less.
 (op wider (m) here (shape-spread 3/2 (written-out m here)))
 (op narrower (m) here (shape-spread 2/3 (written-out m here)))
-(op shape-spread (by m) here
+(op shape-spread (by m) here ; (3/2: half as far again)
   (let about (/ (shape-sum m 1) (shape-many m 1)))
-  (let put (vau (x) there (+ about (* by (- (eval x here) about)))))
   (item-by-item (vau (x k all) there
-      (if (is x '-) x (if (count x) '(,(put (called x)) ,(put (nth x 1))) (put x)))) m))
+      (if (is x '-) x
+        (if (count x) '(,(shape-put (called x) by about) ,(shape-put (nth x 1) by about)) (shape-put x by about)))) m))
+(op shape-put (x by about) here (+ about (* by (- (eval x here) about))))
 (op shape-sum (m k) here
   (if (< (count m) k) 0
     (+ (if (is (nth m k) '-) 0 (eval (if (count (nth m k)) (called (nth m k)) (nth m k)) here)) (shape-sum m (+ k 1)))))

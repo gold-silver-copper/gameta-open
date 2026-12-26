@@ -297,7 +297,7 @@ crate::song::kind!(Brass {
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
         BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre] as "breath",
         EMBOUCHURE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "embouchure",
-        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato],
     },
     shape: |_| Shape {
         audio_out: 2,

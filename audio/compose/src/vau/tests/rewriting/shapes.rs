@@ -1,7 +1,7 @@
 //! What a player turns while playing: from the page to the score, and out of
 //! the instrument.
 
-use super::super::super::play::{instrument, instruments};
+use super::super::super::play::{Instrument, instrument, instruments};
 use super::super::super::turned::{knobs, listed};
 use super::super::super::{Piece, piece_of};
 use super::{lit, versions_of};
@@ -262,7 +262,11 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
         };
         for k in knobs(i) {
             // (Many rows are one instrument: a word is asked of three.)
-            let key = format!("{} {:?}", k.word, std::mem::discriminant(&i));
+            let kind = match i {
+                Instrument::Sound(s) => format!("{:?}", std::mem::discriminant(&s)),
+                other => format!("{:?}", std::mem::discriminant(&other)),
+            };
+            let key = format!("{} {kind}", k.word);
             if done.iter().filter(|d| **d == key).count() >= 3 {
                 continue;
             }
@@ -326,8 +330,8 @@ fn a_planted_click_is_found() {
     assert!(corner(&x) > 2.5 * was, "{} {was}", corner(&x));
 }
 
-/// A part planned ahead obeys the hand: a heavier bow is planned heavier, and
-/// one that leans in within a note goes on leaning.
+/// A part planned ahead obeys the hand: a light bow and a hard one are two
+/// sounds, and one that leans in within a note goes from the one to the other.
 #[test]
 fn a_cellist_plans_with_what_is_turned() {
     let of_force = |shape: &str| -> Vec<f64> {
@@ -349,12 +353,12 @@ fn a_cellist_plans_with_what_is_turned() {
     let grown = of_force("(shape 0.5 0.5 0.5 0.5 2 2 2 2)");
     println!("light {light:.2?}\nhard {hard:.2?}\ngrown {grown:.2?}");
     let of = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
+    let (a, b) = (of(&light[1..7]), of(&hard[1..7]));
+    assert!(a.max(b) > 1.3 * a.min(b), "light {a:.3}, hard {b:.3}");
+    let along = |x: f64| (x - a) / (b - a);
+    let (before, after) = (along(of(&grown[1..4])), along(of(&grown[5..7])));
     assert!(
-        of(&hard[1..7]) > 1.1 * of(&light[1..7]),
-        "a hard bow is no brighter"
-    );
-    assert!(
-        of(&grown[5..7]) > 1.05 * of(&grown[1..4]),
-        "it does not lean in"
+        before < 0.25 && after > 0.75,
+        "it goes from {before:.2} to {after:.2}"
     );
 }

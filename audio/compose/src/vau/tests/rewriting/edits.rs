@@ -72,6 +72,7 @@ const EDITS: &[(&str, &str)] = &[
     ("(home-in 2 other)", TUNE),
     ("wider", SHAPE),
     ("narrower", SHAPE),
+    ("(shape-spread 2)", SHAPE),
     ("turned-round", SHAPE),
     ("(traded 1 3)", SHAPE),
     ("(said-twice 2)", SHAPE),
