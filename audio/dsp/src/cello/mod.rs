@@ -186,6 +186,11 @@ impl Cello {
         (self.stop(string, hz) / open.max(1.0)).clamp(0.0, 1.0)
     }
 
+    /// A mute on the bridge ([`Body::mute`]): 0 none, 1 a heavy one.
+    pub fn mute(&mut self, on: f32) {
+        self.body.mute(on);
+    }
+
     /// `string` already singing `hz` under `bow`, as if it had been drawn for
     /// a while ([`Str::sing`]).
     pub fn sing(&mut self, string: usize, hz: f32, bow: &Bow) {

@@ -441,15 +441,15 @@ fn no_block_allocates_while_it_processes() {
                 piano.let_go(3);
                 // (A bow on each string in turn, a finger under it, and
                 // another string plucked.)
-                let string = key as usize % 4;
+                let on = key as usize % 4;
                 bow = crate::cello::Bow {
                     speed: 0.25,
                     force: 1.0,
-                    angle: crate::cello::Bow::on(string as f32),
+                    angle: crate::cello::Bow::on(on as f32),
                     ..crate::cello::Bow::UP
                 };
-                hand.stops[string][0] = crate::cello::Stop {
-                    at: cello.stop(string, 330.0),
+                hand.stops[on][0] = crate::cello::Stop {
+                    at: cello.stop(on, 330.0),
                     firm: 1.0,
                 };
                 pluck = crate::cello::Pluck::new(2.0);

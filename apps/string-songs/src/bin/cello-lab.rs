@@ -14,7 +14,7 @@
 //! ask), `--tuning` (how far from its note each semitone of each string
 //! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
 //! `--attacks`, `--spectrum`, and `--notes` (what a recording of the
-//! instrument has: the player's separate notes up each string, two
+//! instrument has: the player's separate notes up each string, three
 //! semitones apart, very soft, plain and very loud, into `OUT.wav`, and the
 //! string's own pull on the bridge and the hair's slipping beside it). `--rows` prints every start of `--start`;
 //! `--seed N,M,..` is other instruments of the same size, each in turn.
@@ -28,7 +28,8 @@
 //! `ring3` and `top3` (the top string's alone); and a bow whose hair is
 //! narrower or stiffer, on strings that twist less: `ribbon`, `stretch`
 //! (times the hair's width and its stiffness), `twist` (times how hard
-//! the strings are to twist), `grit` (its rosin's); `spread` (how much
+//! the strings are to twist), `flat` (how much of the hair's width lies on the string), `grit` (its
+//! rosin's); `spread` (how much
 //! brighter each string is than the one under it); and the body's `hill`,
 //! `bridge`, `solid`, `bounce` and `plates` ([`dsp::cello::Wood`]). `--notes`
 //! writes a file for every combination, its hand rocking by `--vibrato`
@@ -691,12 +692,12 @@ fn alone(b: &Bench, out: Option<&str>) -> bool {
 /// How loud `--notes` plays (dB from a plain mezzo-forte), how long each
 /// note is and how long after it the next one comes (seconds).
 const LOUD: [f32; 3] = [-12.0, 0.0, 5.0];
-const LONG: (f64, f64) = (1.6, 2.2);
+const LONG: (f64, f64) = (1.0, 1.6);
 
 /// The player's separate notes up each string, as recordings of an
 /// instrument have them. (Whether they were written.)
 fn notes(b: &Bench, vibrato: f32, out: &str) -> bool {
-    let ups = (0..=18).step_by(2);
+    let ups = (0..=usize::from(b.size.player.up.unsigned_abs())).step_by(3);
     let mut asks = Vec::new();
     for loud in LOUD {
         for string in 0..STRINGS {
@@ -817,6 +818,7 @@ fn main() -> ExitCode {
                     "twist" => size.strings.iter_mut().for_each(|s| s.twist *= *value),
                     "ribbon" => size.ribbon *= *value,
                     "stretch" => size.hair_ea *= *value,
+                    "flat" => p.flat = *value,
                     "grit" => size.grit = *value,
                     // (The lowest string's top divided by this, the
                     // highest's times it, those between between.)
@@ -828,7 +830,7 @@ fn main() -> ExitCode {
                     "bounce" => size.body.bounce = f64::from(*value),
                     "plates" => size.body.plates = f64::from(*value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, grit, hill, bridge, solid, bounce or plates");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, grit, hill, bridge, solid, bounce or plates");
                         return ExitCode::FAILURE;
                     }
                 }

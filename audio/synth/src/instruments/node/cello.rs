@@ -58,7 +58,7 @@ pub struct CelloPreset {
     pub name: &'static str,
     pub kind: Role,
     pub says: &'static str,
-    pub size: Size,
+    pub size: &'static Size,
     /// Nominal microphone gain bringing physical body output to line level.
     pub gain: f32,
     pub habit: Habit,
@@ -90,7 +90,7 @@ pub const VIOLIN: CelloPreset = CelloPreset {
     name: "violin",
     kind: Role::Lead,
     says: "the highest bowed string: it sings, vibrato on held notes",
-    size: Size::VIOLIN,
+    size: &Size::VIOLIN,
     gain: 100.0,
     habit: Habit::PLAIN,
 };
@@ -98,7 +98,7 @@ pub const VIOLA: CelloPreset = CelloPreset {
     name: "viola",
     kind: Role::Lead,
     says: "a bigger violin a fifth lower: warm, dark, a little nasal",
-    size: Size::VIOLA,
+    size: &Size::VIOLA,
     gain: 30.0,
     habit: Habit::PLAIN,
 };
@@ -106,7 +106,7 @@ pub const CELLO: CelloPreset = CelloPreset {
     name: "cello",
     kind: Role::Lead,
     says: "a big bowed string held between the knees: warm and low",
-    size: Size::CELLO,
+    size: &Size::CELLO,
     gain: 35.0,
     habit: Habit::PLAIN,
 };
@@ -114,7 +114,7 @@ pub const BASS: CelloPreset = CelloPreset {
     name: "double bass",
     kind: Role::Bass,
     says: "the largest bowed string: deep, and slow to speak",
-    size: Size::BASS,
+    size: &Size::BASS,
     gain: 24.0,
     habit: Habit::PLAIN,
 };
@@ -138,7 +138,7 @@ pub const BOWED_LOW: CelloPreset = CelloPreset {
     name: "bowed low",
     kind: Role::Pad,
     says: "dark sul-tasto low cellos and basses: deep, warm, no rosin bite",
-    size: Size::LOW,
+    size: &Size::LOW,
     gain: 30.0,
     habit: Habit::PLAIN,
 };
@@ -439,7 +439,7 @@ pub struct CelloNode {
 impl CelloNode {
     fn new(c: &Cello, prep: Prepare) -> CelloNode {
         let rate = prep.rate as f32;
-        let cello = DspCello::of(&c.preset.size, rate * OVER as f32, c.seed);
+        let cello = DspCello::of(c.preset.size, rate * OVER as f32, c.seed);
         let tilt = Tilt::new(rate, 1_500.0);
         let init_place = c.preset.size.player.place * c.preset.size.length;
         let init_along = 0.5 * c.preset.size.player.hair;
@@ -525,7 +525,7 @@ impl CelloNode {
     }
 
     fn start_note(&mut self, hit: &Drawn, velocity: f32, owner: u64, (elapsed, span): (u64, u64)) {
-        let size = &self.preset.size;
+        let size = self.preset.size;
         let string = self.preset.string_of(hit.pitch, hit.string);
         let was_held = self.active.is_some();
         let drawn = |b: Bowing| {
@@ -720,7 +720,7 @@ impl CelloNode {
     fn step_over(&mut self) -> [f32; 2] {
         let over_rate = self.rate * OVER as f32;
         let dt = 1.0 / over_rate;
-        let size = &self.preset.size;
+        let size = self.preset.size;
         let how = &size.player;
 
         // Compute target bow & finger state from current active note.
@@ -864,7 +864,7 @@ impl CelloNode {
             place: self.bow_place,
             angle: self.bow_angle,
             along: self.bow_along,
-            flat: 1.0,
+            flat: self.preset.size.player.flat,
         };
         self.cello.run(&bow, &hand)
     }
@@ -1059,9 +1059,9 @@ impl CellistNode {
     ) -> CellistNode {
         let over_rate = rate * OVER as f32;
         let cellist = if rehearse > 0 {
-            DspCellist::rehearsed_of(&preset.size, over_rate, seed, asks, rehearse).0
+            DspCellist::rehearsed_of(preset.size, over_rate, seed, asks, rehearse).0
         } else {
-            DspCellist::of(&preset.size, over_rate, seed, asks)
+            DspCellist::of(preset.size, over_rate, seed, asks)
         };
         let tilt = Tilt::new(rate, 1_500.0);
         let empty = asks.is_empty();

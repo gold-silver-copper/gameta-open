@@ -84,6 +84,11 @@ pub struct Body {
     hill_c: [f64; 5],
     bounce: [f64; EARS],
     bounce_a: f64,
+    /// What the bridge is without a mute (its resonance as a share of the
+    /// rate, how sharp, what it passes as one piece, its bounce as a share
+    /// of the rate), and the mute on it now.
+    bare: [f64; 4],
+    muted: f64,
     scale: f64,
     follow: f64,
 }
@@ -130,6 +135,8 @@ impl Body {
             hill_c: passes(bridge / rate, wood.hill, wood.solid),
             bounce: [0.0; EARS],
             bounce_a: 1.0 - (-TAU * wood.bounce / rate).exp(),
+            bare: [bridge / rate, wood.hill, wood.solid, wood.bounce / rate],
+            muted: 0.0,
             scale: 1.0,
             follow: 0.0,
         };
@@ -187,6 +194,23 @@ impl Body {
         body.solve = inverse(m);
         body.scale = 1.0;
         body
+    }
+
+    /// A mute on the bridge, `on` of a heavy one (0 none, 1 about 5 g on a
+    /// violin's): weight there, so its resonances fall and it passes less on
+    /// above them (Woodhouse's bridge with a mass added: a heavy one takes
+    /// up to 12 dB off the top).
+    pub fn mute(&mut self, on: f32) {
+        let on = f64::from(crate::unit(on));
+        if on == self.muted {
+            return;
+        }
+        self.muted = on;
+        let [bridge, hill, solid, bounce] = self.bare;
+        let heavier = 1.0 + 2.5 * on;
+        let slower = heavier.sqrt();
+        self.hill_c = passes(bridge / slower, hill, solid / heavier);
+        self.bounce_a = 1.0 - (-TAU * bounce / slower).exp();
     }
 
     /// One sample: the strings bring `arriving` (the wave each has at the
@@ -429,6 +453,7 @@ impl crate::Restore for Body {
         self.air_state = made.air_state;
         self.hill = made.hill;
         self.bounce = made.bounce;
+        (self.hill_c, self.bounce_a, self.muted) = (made.hill_c, made.bounce_a, made.muted);
         self.follow = made.follow;
     }
 }

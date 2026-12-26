@@ -118,6 +118,9 @@ pub struct Playing {
     /// The weight a string wants: this times its impedance times the
     /// bow's speed over its place (as a share of the length that sounds).
     pub weight: f32,
+    /// How much of the hair's ribbon lies on the string (1 flat, less as the
+    /// stick is tilted).
+    pub flat: f32,
     /// A stroke starts with this many times the weight it goes on with.
     pub bite: f32,
     /// How long the bow takes to gather its speed after a turn: this many
@@ -304,6 +307,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
+            flat: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -324,6 +328,16 @@ impl Size {
     /// cello, by this box's size (its modes 4.7 times as ready as the
     /// cello's and 2.4 times as far apart).
     ///
+    /// **Heard beside a real one** (University of Iowa's anechoic viola,
+    /// every string from pp to ff, its partials against a sawtooth's): what
+    /// the bridge passes on goes on almost evenly to 10 kHz, with no peak
+    /// at its hill, so the hill is broad and the bridge passes the top as
+    /// one solid piece; and the strings are not alike: at 8 kHz the wound C
+    /// has lost some 25 dB more than the A has, so each has a top of its
+    /// own. (With the cello's filter, a peak of 8 dB at 2.3 kHz and 12 dB
+    /// an octave down from there, the C string was 17 dB too strong at
+    /// 2 kHz and the A 35 too weak at 8.)
+    ///
     /// Its player's bow is the cellist's, as the violin's is.
     pub const VIOLA: Size = Size {
         name: "viola",
@@ -333,7 +347,7 @@ impl Size {
                 z: 0.475,
                 ring: (2.4, 0.35),
                 stiff: 8e-5,
-                top: 9000.0,
+                top: 3000.0,
                 twist: 2.5,
             },
             Strung {
@@ -341,7 +355,7 @@ impl Size {
                 z: 0.33,
                 ring: (2.1, 0.35),
                 stiff: 6e-5,
-                top: 9000.0,
+                top: 4500.0,
                 twist: 2.5,
             },
             Strung {
@@ -349,7 +363,7 @@ impl Size {
                 z: 0.235,
                 ring: (1.8, 0.32),
                 stiff: 4e-5,
-                top: 9000.0,
+                top: 18_000.0,
                 twist: 2.5,
             },
             Strung {
@@ -357,7 +371,7 @@ impl Size {
                 z: 0.215,
                 ring: (1.5, 0.30),
                 stiff: 3e-5,
-                top: 9000.0,
+                top: 28_000.0,
                 twist: 2.5,
             },
         ],
@@ -378,11 +392,11 @@ impl Size {
             to: 16_000.0,
             many: 4700.0,
             ready: 3.3,
-            plates: 0.5,
+            plates: 0.7,
             bridge: 2300.0,
             hill: 0.8,
-            solid: 0.6,
-            bounce: 12_000.0,
+            solid: 1.0,
+            bounce: 30_000.0,
             sharp: (36.0, 24.0),
             large: 730.0,
             lobed: 915.0,
@@ -407,6 +421,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
+            flat: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
@@ -499,6 +514,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
+            flat: 1.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
@@ -621,6 +637,7 @@ impl Size {
             plain: 2.4,
             place: 0.085,
             weight: 0.9,
+            flat: 1.0,
             bite: 1.4,
             rise: 0.35,
             even: 1.83,

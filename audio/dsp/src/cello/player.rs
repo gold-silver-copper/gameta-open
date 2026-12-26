@@ -732,6 +732,7 @@ impl Cellist {
             force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
             place: self.place.at(t) * (1.0 + wander.2 * w_place.step()),
             angle: self.angle.at(t),
+            flat: self.cello.size().player.flat,
             ..Bow::UP
         };
         let _ = (w_speed.step(), w_force.step(), w_place.step());
@@ -782,6 +783,7 @@ impl Cellist {
             force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
             place: self.place.at(t) * (1.0 + wander.2 * w_place.step()),
             angle: self.angle.at(t),
+            flat: self.cello.size().player.flat,
             ..Bow::UP
         };
         // The hand's rocking: one hand, so one phase, a little unsteady.

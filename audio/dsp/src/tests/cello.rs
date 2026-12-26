@@ -527,6 +527,55 @@ fn a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune(of: &Of) {
     }
 }
 
+/// A player who comes in in the middle of a note finds the string singing
+/// ([`Cello::sing`]): from its first hundredths of a second it pulls the
+/// bridge as hard as it goes on to (within 4 dB), and it goes on in the same
+/// motion, one slip a period, at its note.
+fn a_string_set_singing_goes_on_as_it_was_set(of: &Of) {
+    for seed in SEEDS {
+        for (string, up) in [(1, 4.0f32), (3, 7.0)] {
+            let hz = of.size.hz(string) * 2f32.powf(up / 12.0);
+            let mut cello = of.cello(seed);
+            let bow = of.plain(string, up);
+            let hand = stopped(&cello, string, hz);
+            cello.sing(string, hz, &bow);
+            let felt = take2((0.4 * R) as usize, || {
+                cello.run(&bow, &hand);
+                let (_, slip, pull) = cello.felt(string);
+                (pull, if slip == 0.0 { 0.0 } else { 1.0 })
+            });
+            let what = format!("seed {seed} string {string}");
+            let (first, last_) = (rms(&felt.0[..(0.04 * R) as usize]), rms(last(&felt.0, 0.1)));
+            assert!(first > 0.63 * last_ && first < 1.6 * last_, "{what}: {first} N then {last_}");
+            let got = pitch(last(&felt.0, 0.2), hz);
+            assert!(cents(got, hz).abs() < 45.0, "{what}: {got} Hz for {hz}");
+            let slid: Vec<bool> = last(&felt.1, 0.2).iter().map(|s| *s != 0.0).collect();
+            assert!(one_slip(&slid, R / got), "{what}: not one slip a period");
+        }
+    }
+}
+
+/// A mute is weight on the bridge: the heavier, the less comes through above
+/// the bridge's resonance (a heavy one a third or less of the level that
+/// came through without), while what is far under it goes on as it was.
+fn a_mute_takes_the_top_off(of: &Of) {
+    let hz = of.size.hz(2);
+    let bridge = of.size.body.bridge as f32;
+    let heard = |on: f32| {
+        let mut cello = of.cello(1);
+        cello.mute(on);
+        let (_, _, heard) = stroke(&mut cello, 2, hz, of.plain(2, 0.0), 1.0);
+        let bands = [(20.0, 0.25 * bridge), (1.5 * bridge, 6.0 * bridge)];
+        let power = crate::measure::band_power(last(&heard, 0.6), R, 8192, 2048, &bands);
+        [power[0].sqrt(), power[1].sqrt()]
+    };
+    let (open, half, heavy) = (heard(0.0), heard(0.5), heard(1.0));
+    assert!(heavy[1] < 0.36 * open[1], "{open:?} {heavy:?}");
+    assert!(heavy[1] < half[1] && half[1] < open[1], "{open:?} {half:?} {heavy:?}");
+    let low = heavy[0] / open[0];
+    assert!(low > 0.7 && low < 1.4, "under the bridge's resonance {low}");
+}
+
 /// Every law, on every size: a module a size, a test a law.
 macro_rules! family {
     ($($name:ident: $of:expr, [$($law:ident),* $(,)?];)*) => {
@@ -550,6 +599,8 @@ macro_rules! laws {
                 the_bow_presses_the_strings_it_leans_on,
                 it_is_its_seed_allocates_nothing_and_takes_any_hands,
                 a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune,
+                a_string_set_singing_goes_on_as_it_was_set,
+                a_mute_takes_the_top_off,
             ];)*
         }
     };
