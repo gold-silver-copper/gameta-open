@@ -55,6 +55,8 @@
   (pick '(then (hollow 2)) '(then (cut-short 2)) '(then (widened 2 2)) '(then (shoved 2 1) (hollow 4)) '(then (hollow 4) (widened 2 1))))
 (op a-worse () here (pick '(and-then (shoved 2 1)) '(and-then (hollow 2)) '(and-then (cut-short 4)) '(and-then (widened 4 2))))
 (op the-worst () here (pick '(and-then (hollow 1)) '(and-then (cut-short 1))))
+; (Every note with its length, so that an edit finds one.)
+(op spelt-out (m) here (item-by-item (vau (n k all) there (if (= 0 (count n)) '(,n 1) n)) m))
 (op themes () here
   (let way (pick '(chords (1 4 open) (6 2 open) (7 2 open)) '(chords (1 4 open) (4 2 open) (6 2 open))
                  '(chords (1 2 open) (6 2 open) (1 2 open) (4 2 open)) '(chords (1 4 open) (3 2 open) (4 2 open))
@@ -69,7 +71,7 @@
     (phrase hands (grid (snare ,(pick "--------X-------" "--------X-------|--------X-----x-" "--------X-------|--------X---x---"))
                         (,(pick 'ride 'hats 'open) ,(pick "X---x---X---x---" "x-x-X-x-x-x-X-x-" "--X---X---X---X-"))))
     (phrase way ,way)
-    (phrase line ,(invent way (pick 'plain 'broad)))
+    (phrase line ,(spelt-out (invent way (pick 'plain 'broad))))
     (phrase drone (roots (pulse ,(pick "X-----------X-X-|X-------X-------" "X---------------|......X---------" "X---------X-----|X---------------") (low (low (low way))))))))
 (op a-band () here
   '(players
