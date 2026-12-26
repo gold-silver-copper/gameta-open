@@ -255,9 +255,9 @@ fn the_first_break_comes_back_whole_over_what_it_has_become() {
         let all = sections(&s);
         let ride = all.iter().find(|x| x.0 == "quiet").unwrap();
         let last = all.iter().rfind(|x| x.0 == "full").unwrap();
-        let strokes = |who: &str, from: f64| -> Vec<(i64, i64)> {
+        let strokes = |who: &str, from: f64, bars: f64| -> Vec<(i64, i64)> {
             let own = (s.music.events.iter()).filter(|e| e.part.as_deref() == Some(who));
-            let bars = 2.0 * s.meter.to_f64();
+            let bars = bars * s.meter.to_f64();
             own.filter(|e| (from - 1e-9..from + bars - 1e-9).contains(&e.at.to_f64()))
                 .filter_map(|e| match &e.what {
                     What::Read(r) => Some((((e.at.to_f64() - from) * 64.0).round() as i64, r.cue)),
@@ -265,9 +265,11 @@ fn the_first_break_comes_back_whole_over_what_it_has_become() {
                 })
                 .collect()
         };
-        assert_eq!(strokes("drums", ride.2), strokes("drums", last.2), "{n}");
-        assert!(!strokes("deck", last.2).is_empty(), "{n}");
-        assert_ne!(strokes("deck", last.2), strokes("drums", last.2), "{n}");
+        // (Three bars: the song's own flight of stairs is in the ride's fourth.)
+        assert_eq!(strokes("drums", ride.2, 3.0), strokes("drums", last.2, 3.0));
+        let became = strokes("deck", last.2, 8.0);
+        assert!(!became.is_empty(), "{n}");
+        assert_ne!(became, strokes("drums", last.2, 8.0), "{n}");
     }
 }
 
@@ -302,11 +304,13 @@ fn a_song_about_one_break_keeps_what_the_others_keep() {
     }
 }
 
-/// No stroke is struck so often in so little time that it is a tone.
+/// No stroke is struck so often in so little time that it is a tone, but one
+/// tuned to the key's own root (as `machine.rs` holds every world to).
 #[test]
 fn no_cut_of_the_break_buzzes() {
     for n in SONGS {
         let (_, s) = splicecore(n);
+        let root = 41.2034 * 2f64.powf(f64::from((s.key - 4).rem_euclid(12)) / 12.0);
         for who in ["drums", "deck"] {
             let reads: Vec<Event> = (s.music.events.iter())
                 .filter(|e| e.part.as_deref() == Some(who))
@@ -321,7 +325,15 @@ fn no_cut_of_the_break_buzzes() {
                     && a.reel.name == b.reel.name
                     && a.start(*len).unwrap() == b.start(*more).unwrap();
                 let ms = more.to_f64() * 240_000.0 / f64::from(s.bpm);
-                run = if again && ms < 40.0 { run + 1 } else { 0 };
+                let tuned = (0..4).any(|o| {
+                    let hz = root * 2f64.powi(o);
+                    (1200.0 * (1000.0 / ms / hz).log2()).abs() < 60.0
+                });
+                run = if again && ms < 40.0 && !tuned {
+                    run + 1
+                } else {
+                    0
+                };
                 assert!(run < 3, "{n} {who} bar {:.2}: {ms:.0} ms", at.to_f64());
             }
         }

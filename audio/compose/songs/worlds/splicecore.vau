@@ -209,9 +209,10 @@
   (ed-of '(ways (stutter 8) (roll 7 0.78 0) (again 1/32) (roll 8 0.82 0)) (ed-lot key)))
 
 ; ---- The form ----
-; (s KIND HOW): eight bars each, a build or a way out four (eight in 7/8,
-; where only eights are whole). Two drops of two kinds, each twice eight,
-; the second eight cut from where the first got to; a short song has another.
+; (s KIND HOW): eight bars each, a build or an opening four (eight in 7/8,
+; where only eights are whole). Two drops of two kinds, each twice eight, the
+; second eight cut from where the first got to; a short song has another. The
+; end is eight, for the tune is, and it ends there.
 (op splicecore-form (bar-secs) here
   (let one-way (pick 'switch 'assault))
   (let other-one (if (is one-way 'switch) 'assault 'switch))
@@ -245,12 +246,11 @@
   (let kind (nth one 1))
   (let how (nth one 2))
   (let d (splicecore-dropped all k))
-  (let short (* (+ (is kind 'open) (is kind 'build) (is kind 'close)) (if (= meter 7/8) 0 1)))
+  (let short (* (+ (is kind 'open) (is kind 'build)) (if (= meter 7/8) 0 1)))
   (let lines '(lines ,@(splicecore-drums kind how) ,@(splicecore-plays kind how)))
   (let lands (* (- 1 (splicecore-hot one)) (splicecore-hot (nth all (+ k 1)))))
   '(section ,(if short 4 8) ,(scene-role kind how) ,(splicecore-heat kind how d)
      (over ,(if (is kind 'bridge) 'other-way 'way))
      ,@(if (splicecore-drop one) (splicecore-edits d kind how meter) '(e))
      ,@(scene-edge lands lines)
-     ,@lines
-     ,@(if (is kind 'close) (scene-air kind how) '(lines))))
+     ,@lines))
