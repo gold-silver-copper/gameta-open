@@ -328,7 +328,11 @@
 (op scene-hot (one) here (+ (is (nth one 1) 'switch) (is (nth one 1) 'assault) (is (nth one 1) 'finale)))
 ; Each drop hotter than the last, a build hotter than the ride before it, the
 ; finale hottest, and the end cool.
+; (Never a quarter, which would be written so.)
 (op scene-warmth (kind how d) here
+  (let warm (scene-warm kind how d))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+(op scene-warm (kind how d) here
   (if (+ (is kind 'switch) (is kind 'assault)) (/ (+ 76 (* 3 d) (if (is how 'leaves) 2 0) (pick 0 1)) 100)
   (if (is kind 'finale) (if (is how 'against) 0.95 0.99)
     (+ (if (is kind 'ride) 0.52 (if (is kind 'build) 0.62 (if (is kind 'close) 0.35 (scene-heat kind how))))
