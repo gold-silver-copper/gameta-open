@@ -44,7 +44,7 @@
     '(seq ,(dark-bar 6 5 4 5 how) ,(dark-bar 5 4 3 4 how) ,(dark-bar 4 3 2 3 how) ,going-home)
     '(seq ,(dark-bar 1 2 1 0 how) ,(dark-bar 2 3 2 1 how) ,(dark-bar 3 4 3 2 how) (tune (2 1) (1 3)))
     ; One long line.
-    '(seq (tune (5 4)) ,(dark-hold 4 3) (tune (6 4)) (tune (2 1) (1 3)))))
+    '(seq (tune (5 3/2) (4 1/2) (3 1) (4 1)) (tune (3 2) (4 1) (5 1)) (tune (6 5/2) (5 1/2) (4 1)) (tune (2 1) (1 3)))))
 ; ---- What is done, and to what ----
 ; The second bow, a note on. (After as many slips as the bar has notes it would
 ; be together with the first: it goes past that by a note more. They meet when the
@@ -52,7 +52,7 @@
 (op slipped ('first-bow m) here
   (let a-note-on (turned-round m))
   (if (is a-note-on (source first-bow here)) (turned-round a-note-on) a-note-on))
-(op dark-how (first k) here (way-of '(ways (roll 4 0.85 0) (roll 4 1 0) backwards (again 1/8) (roll 3 1 0)) first k))
+(op dark-how (first k) here (way-of '(ways (roll 4 0.85 0) (roll 6 1 0) backwards (again 1/8) (roll 3 1 0)) first k))
 (op dark-turned () here
   (pick '(then (in-bar 2 (moved 1)) (in-bar 3 (moved -2))) '(then (in-bar 1 fuller) (in-bar 3 (moved 2))) '(in-bar 2 (moved -3)) '(then (in-bar 2 mirrored) (in-bar 3 (moved 1)))))
 (op dark-journey () here
@@ -75,12 +75,13 @@
   '(s (rewrite scene as-written (so ,long quiet ,(dark-hot 0.55)) (given (toll (loop tolling)) (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing ,(dark-slips long))) scene))
 ; The rave: the break under the two of them, cut twice, on the gabber kick or
 ; under the bell; and the voice over it, in a long one when it is half gone.
-(op dark-rave (hot long gabber one other odd) here
+(op dark-rave (n hot long gabber one other) here
+  (let odd (mod n 2))
   '(s (rewrite rave as-written (so ,long full ,(dark-hot hot)) ,@(if gabber '(e) '(e (but kick)))
         (given ,(if (< long 16) '(lead (loop (low (free theme)))) '(lead (enters 9 (loop (low (free theme)))))) ,@(if gabber '(l) '(l (toll (loop tolling)))))
         (doing ,(dark-slips long)
           (at ,(if odd 2 5) (rewrite break ,@(if odd '(e) '(e along)) (cut-half ,(if odd 2 1) ,one))) (at ,(if odd 6 7) (rewrite break (cut-half ,(if odd 4 3) ,other)))
-          ,@(if (< long 16) '(e) '(e (at 11 (rewrite deep ,(if odd '(struck-like beat) 'fuller)))))))
+          ,@(if (< long 16) '(e) '(e (at 11 (rewrite deep ,(nth '(ways (struck-like beat) fuller turned-round) n)))))))
       rave))
 ; The drums gone from under them: the voice, and the pattern bare.
 ; (Its bones on the chords it had; or it goes somewhere, if there is time.)
@@ -153,9 +154,9 @@
   (let first (pick 0 1 2 3 4))
   (let how (vau (k) there (dark-how first k)))
   (let gabber (pick 0 1))
-  (let one (vau (long) there (dark-rave 0.82 long gabber (how 1) (how 2) 1)))
-  (let two (vau (long) there (dark-rave 0.87 long (- 1 gabber) (how 3) (how 4) 0)))
-  (let three (vau (long) there (dark-rave 0.91 long 1 (how 5) (how 6) 1)))
+  (let one (vau (long) there (dark-rave 1 0.82 long gabber (how 1) (how 2))))
+  (let two (vau (long) there (dark-rave 2 0.87 long (- 1 gabber) (how 3) (how 4))))
+  (let three (vau (long) there (dark-rave 3 0.91 long 1 (how 5) (how 6))))
   ; How long: the opening, the way, the finale and the close; and then what there
   ; is time for.
   (let bar-secs (/ 240 bpm))
@@ -190,8 +191,8 @@
     (phrase deep (pulse ,(pick "X-----X---------|X-----X-----x---" "X---------X-----|X-------X-----x-" "X---x-----x-----|X-----X---------") (roots (low (low (low way))))))
     (phrase beat
       (grid
-        (kick ,(join "X-" (pick "--" "x-") (pick "----" "--X-" "-x--") (pick "X---" "--X-") (pick "----" "--x-" "---x") "|" "X-" (pick "--" "-x") "--" (pick "--" "x-" "-x") (pick "X---" "--X-" "x-X-") (pick "----" "--x-")))
-        (snare ,(pick "----X-------X---|----X--x----X--x" "----X--x-x--X---|----X-------X-x-" "----X-------X--x|-x-----x----X---" "----X-------X---|----X--x-x--X---"))
+        (kick ,(join "X-" (pick "x-" "-x" "xx") (pick "----" "--x-") (pick "X---" "--X-" "-x--" "x-X-") (pick "--x-" "---x" "x-x-") "|" "X-" (pick "x-" "-x") (pick "--x-" "-x--") (pick "X-x-" "--X-" "x-Xx") (pick "--x-" "-xx-")))
+        (snare ,(pick "----X--x-x--X--x|----X--x-x--X-xx" "--x-X--x-x--X---|--x-X--x----X-xx" "----X-xx-x--X--x|-x--X--x----X-x-" "----X--x-x--X-x-|----X--x-xx-X---"))
         (ghost "--x----x---x-x--")
         (ride "x-x-x-x-x-x-x-x-")))
     (phrase first-break (spliced (reel ,(pick 160 170 176) 0.45 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-X-xx" "--x-X-x---x-X-xx" "----X---x-x-xXxx") beat)))))))
