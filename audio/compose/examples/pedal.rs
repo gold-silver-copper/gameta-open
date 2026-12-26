@@ -12,10 +12,17 @@ fn main() {
         .unwrap();
     macro_rules! dump{($($t:tt)*)=>{{let line=format!($($t)*);writeln!(output,"{}",line).unwrap();}}}
     for (genre, styles) in [
-        ("breakcore", "neurofunk"),
-        ("trap", "atlanta phonk pluggnb rage ukdrill"),
+        ("thall", "melodeath deathcore doom void"),
+        ("black metal", "raw atmospheric depressive"),
+        ("trap", "atlanta ukdrill pluggnb phonk rage"),
         ("witch house", "hex drag chapel static"),
+        (
+            "breakcore",
+            "gaze war witch dark metal mashcore melodic lolicore neurofunk raggacore",
+        ),
         ("dubstep", "deep brostep tearout riddim colorbass"),
+        ("dungeon synth", "crypt procession"),
+        ("baroque", "concerto fugue"),
         ("living", "living"),
     ] {
         for style in styles.split_whitespace() {
@@ -42,10 +49,17 @@ fn main() {
                     continue;
                 };
                 dump!("BPM {}", song.bpm);
+                dump!("SWING {}", song.swing);
                 let Ok((score, _)) = vau::play::score(&song) else {
                     dump!("REFUSED {style} {n} score");
                     continue;
                 };
+                if !matches!(genre, "trap" | "dubstep" | "witch house" | "living")
+                    && style != "neurofunk"
+                {
+                    dump!("DONE {style} {n}");
+                    continue;
+                }
                 for p in &song.players {
                     dump!("ROLE {} {:?}", p.name, p.chair);
                 }
