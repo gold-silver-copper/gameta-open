@@ -276,12 +276,16 @@ const DIRECT: (f32, f32) = (3.2, 6500.0);
 /// How far the bass is to the left and the top to the right (-1..1).
 const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
-const VOICED: [(f32, f32); 14] = [
+const VOICED: [(f32, f32); 20] = [
     (24.0, 2.8),
-    (36.0, 3.2),
-    (44.0, 2.4),
+    (29.0, 2.4),
+    // (The last key of one string, and the first of two.)
+    (35.0, 2.15),
+    (36.0, 3.6),
+    (40.0, 3.1),
+    (44.0, 2.5),
     (48.0, 2.23),
-    // (The last key of two strings, and the first of three.)
+    // (The last of two, and the first of three.)
     (53.0, 2.43),
     (54.0, 1.41),
     (57.0, 1.41),
@@ -291,7 +295,10 @@ const VOICED: [(f32, f32); 14] = [
     (78.0, 1.19),
     (84.0, 1.02),
     (96.0, 0.66),
-    (108.0, 4.0),
+    (101.0, 2.05),
+    (102.0, 1.25),
+    (106.0, 1.45),
+    (108.0, 2.0),
 ];
 /// The key's knock on the keybed: how loud played hardest, its corner
 /// (Hz), how fast it dies (seconds).
