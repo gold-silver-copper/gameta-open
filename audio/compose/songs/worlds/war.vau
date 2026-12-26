@@ -109,15 +109,15 @@
   ; In one of two it is not let down: the storm goes on past its end and stops
   ; dead, and everybody strikes once, at home, and that is all. (Or there is a
   ; hole first, two bars of nobody, when it seems to be over. In seven eighths
-  ; there always is, of three, and eight bars are kept: four would end on half
-  ; a one.)
+  ; there always is, after four bars of storm: four in all would end on half a
+  ; one.)
   (let at-its-top (is (pick 'breaks-off 'goes-down) 'breaks-off))
   (let after-a-hole (is (pick 'after-a-hole 'at-once) 'after-a-hole))
   (let till-the-blow (vau (what blow) there
-    (if eights '(seq (take 3 (loop ,what)) (rest 12) ,blow (rest 4))
+    (if eights '(seq (take 4 (loop ,what)) (rest 8) ,blow (rest 4))
     (if after-a-hole '(seq (take 1 (loop ,what)) (rest 8) ,blow) '(seq (take 2 (loop ,what)) ,blow (rest 4))))))
   (let the-blow (vau (how-low) there (if (= how-low 3) '(low (low (low (free last-blow)))) '(fifths (low (low (free last-blow)))))))
-  (let breaking-off '(s ,@(if eights '(s (rewrite front (blown-out 13 4))) (if after-a-hole '(s (rewrite front (blown-out 5 12))) '(s)))
+  (let breaking-off '(s ,@(if eights '(s) (if after-a-hole '(s (rewrite front (blown-out 5 12))) '(s)))
     (rewrite blast as-written (so ,(if eights 8 4) close ,(pick 0.88 0.91 0.93 0.96)) (but drone)
       (given (over (chords (1 ,(if eights 8 4))))
         (drums ,(till-the-blow 'first-break '(grid (kick "X---------------") (snare "X---------------") (crash "X---------------"))))
