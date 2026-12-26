@@ -1100,7 +1100,12 @@ fn the_five_driven_808s_match_long_808_and_stay_mono_and_clean() {
         assert!(tp <= -1.0, "{name}: true peak {tp:.2} dBTP");
         let side = low_side(&full, 140.0, &[(0.0, 4.0)]);
         assert!(side <= -20.0, "{name}: sub side/mid {side:.1} dB");
-        let mono: Vec<f32> = iso.chunks_exact(2).map(|c| 0.5 * (c[0] + c[1])).collect();
+        let mono: Vec<f32> = iso
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
         let bands =
             dsp::measure::band_power(&mono, RATE_F, 8192, 4096, &[(20.0, 100.0), (100.0, 400.0)]);
         assert!(
