@@ -68,7 +68,7 @@
   '(phrases
     (phrase first-riff ,played-first)
     (phrase riff first-riff)
-    (phrase rule ,(if (< (riff-strokes played-first 1) 22) (a-crack) (a-breaking)))
+    (phrase rule ,(if (< (riff-strokes played-first 1) 26) (a-crack) (a-breaking)))
     (phrase wall (bend ,(pick -1 -2 -2 1) (low (low riff))))
     ; (The low end is the riff's own roots, an octave down.)
     (phrase deep (roots (low wall)))

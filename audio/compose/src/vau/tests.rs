@@ -9,6 +9,7 @@ mod genres_a;
 mod genres_b;
 mod machine;
 mod rewriting;
+mod riven;
 mod sound;
 mod tape;
 mod worlds;
