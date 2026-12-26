@@ -139,14 +139,14 @@ fn read_out(p: &vau::Piece) {
                 .iter()
                 .filter(|b| {
                     b.at > w[1].0 + 1e-3
-                        && (b.at - w[1].0) * sec < 0.85
+                        && (b.at - w[1].0) * sec < 0.45
                         && matches!(b.what, Sound::Kick) | (b.who == "low808" || b.who == "growl")
                         && b.at > w[1].0 + 1e-3
-                        && (b.at - w[1].0) * sec < 0.85
+                        && (b.at - w[1].0) * sec < 0.45
                 })
                 .count();
             println!(
-                "SLIDE bar {:.2} {:+.0} from {:.0} to {:.0}, {:.2} s long, off the note before by {:.3}, kick after {:.2} s, {} low strokes in its way",
+                "SLIDE bar {:.2} {:+.0} from {:.0} to {:.0}, {:.2} s long, off the note before by {:.3}, kick after {:.2} s, {:+.0} ms off its arrival, {} low strokes in its way",
                 w[1].0 + 1.0,
                 w[1].2 - w[0].2,
                 w[0].2,
@@ -154,6 +154,8 @@ fn read_out(p: &vau::Piece) {
                 w[1].1 * sec,
                 w[1].0 - w[0].0 - w[0].1,
                 kick,
+                1000.0
+                    * (kick - 0.9 / 20f64.ln() * (2.0 * f64::from((w[1].2 - w[0].2).abs())).ln()),
                 hits
             );
         }
