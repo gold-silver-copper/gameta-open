@@ -4,10 +4,11 @@
 
 use super::super::books::shelf;
 use super::super::music::What;
-use super::super::play::{Instrument, Song, Sound as Voice};
+use super::super::play::{Instrument, Song};
 use super::super::{Beat, Sound, as_written, sounds};
 use super::{Scene, scenes};
-use crate::pattern::tower::Kind;
+use crate::pattern::tower::genre::Sound as Voice;
+use synth::instruments::Kind;
 
 /// A bar in ticks: sixteenths and triplets are whole.
 const BAR: f64 = 96.0;
@@ -291,4 +292,5 @@ fn survey() {
             });
         }
     });
+    panic!("(so that it is printed)");
 }
