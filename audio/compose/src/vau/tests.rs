@@ -698,6 +698,13 @@ fn mark(least: usize, of: usize, n: usize) -> usize {
     least * n / of
 }
 
+/// Whether a player has nothing in a scene but the beat its line before arrives
+/// on: a soloist who lands as the band comes in is not one of the band, and that
+/// peak has no more in it than it had.
+fn only_lands(line: &read::Node) -> bool {
+    matches!(line.list(), Some([_, what]) if what.head() == Some("landed"))
+}
+
 /// A page's sections: bars, kind, and the lines that play.
 fn shape(page: &str) -> Vec<(String, Vec<String>)> {
     let song = told("page", page, books, true).unwrap().0;
@@ -711,7 +718,7 @@ fn shape(page: &str) -> Vec<(String, Vec<String>)> {
                 .collect();
             let played = (s.lines.iter())
                 .filter(|x| x.word().is_none())
-                .filter(|x| !edits(&x.to_string()));
+                .filter(|x| !edits(&x.to_string()) && !only_lands(x));
             let who = played.map(|x| match x.head() {
                 Some("at" | "enters") => x.list().unwrap()[2].head().unwrap_or("").to_owned(),
                 h => h.unwrap_or("").to_owned(),
@@ -3849,6 +3856,26 @@ fn a_voice_named_by_a_phrase_and_silent_is_caught() {
     let sound = page("(tune (3 2) (5 2))");
     assert!(named_and_silent(&sound).is_empty());
     assert_eq!(shape(&sound)[0].1, ["alto", "lead"]);
+    // Who only lands in a scene is not in it; who lands and plays on is, in one
+    // line or in two; and a scene that all play in is as full as it was.
+    let land = "(landed theme way reach minor)";
+    let page = |solo: &str| {
+        format!(
+            "(use \"rewriting\") (use \"baroque-concerto\")
+(phrase theme (tune (1 1) (2 1) (3 1) (4 1))) (phrase way (chords (1 1)))
+(phrase reach (from-to 40 80))
+(song t (bpm 120) (key d minor) (players (solo cello) (alto viola))
+(section 1 full 0.8 (alto theme) {solo}))"
+        )
+    };
+    for (solo, who) in [
+        (format!("(solo {land})"), &["alto"][..]),
+        (format!("(solo (seq {land} theme))"), &["alto", "solo"]),
+        (format!("(solo {land}) (solo theme)"), &["alto", "solo"]),
+        ("(solo theme)".to_owned(), &["alto", "solo"]),
+    ] {
+        assert_eq!(shape(&page(&solo))[0].1, who, "{solo}");
+    }
     // (The same words twice, and not the same music.)
     assert_eq!(Heard::read(sound.clone()).goes_on(), 0);
     let same = sound.replace("(rewrite tune-of turned-round) ", "");
