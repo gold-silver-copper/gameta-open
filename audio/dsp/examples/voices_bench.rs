@@ -1,5 +1,5 @@
 //! Scratch: every sung row on one timeline (48 kHz, 24 bit), for measuring.
-use dsp::sung::Part;
+use dsp::sung::{Manner, Part};
 use dsp::{Choir, Sing, Singers, Vowel, hz};
 
 const R: f32 = 48_000.0;
@@ -36,99 +36,40 @@ impl Tape {
     }
 }
 
-type Row = (
-    &'static str,
-    &'static [Part],
-    usize,
-    Vowel,
-    (f32, f32),
-    bool,
-    f32,
-    f32,
-);
+type Row = (&'static str, &'static [Part], usize, Vowel, (f32, f32), bool, f32, f32, Manner, u32);
 
 fn main() -> std::io::Result<()> {
     use Vowel::{Aah, Eeh, Oh, Ooh};
-    let (b, t, a, s, m) = (
-        Part::BASS,
-        Part::TENOR,
-        Part::ALTO,
-        Part::SOPRANO,
-        Part::MEN,
-    );
+    let (b, t, a, s, m) = (Part::BASS, Part::TENOR, Part::ALTO, Part::SOPRANO, Part::MEN);
     let all: &'static [Part] = Box::leak(Box::new([b, t, a, s]));
     let one = |p: Part| -> &'static [Part] { Box::leak(Box::new([p])) };
     let two = |p: Part, q: Part| -> &'static [Part] { Box::leak(Box::new([p, q])) };
-    let rows: Vec<Row> = vec![
-        ("choir", all, 3, Aah, (0.25, 0.9), false, 0.0, 2.5),
-        ("choir-pads", all, 3, Ooh, (0.15, 0.55), false, 0.08, 1.14),
-        ("chant", one(m), 3, Oh, (0.3, 0.8), true, 0.0, 2.6),
-        ("diva", one(s), 2, Aah, (0.4, 1.0), true, 0.0, 3.2),
-        ("ghetto-chant", one(m), 2, Eeh, (0.4, 0.9), false, 0.04, 2.9),
-        (
-            "girl-group",
-            two(a, s),
-            2,
-            Aah,
-            (0.35, 0.85),
-            false,
-            0.0,
-            2.6,
-        ),
-        ("bass-shout", one(m), 4, Aah, (0.4, 1.0), false, 0.0, 2.6),
-        ("funk-mc", one(m), 2, Eeh, (0.4, 0.95), false, 0.06, 3.2),
-        ("deejay", one(t), 2, Eeh, (0.4, 0.9), true, 0.05, 3.2),
-        ("dark-choir", two(b, t), 3, Oh, (0.2, 0.7), false, 0.0, 2.5),
-        ("dub-vocal", one(a), 2, Ooh, (0.25, 0.75), true, 0.03, 3.2),
-        ("ebm-shout", one(m), 2, Aah, (0.4, 1.0), false, 0.0, 3.2),
-        ("vocal-chop", one(a), 2, Eeh, (0.4, 0.9), false, 0.02, 3.2),
-        ("ewe-call", two(t, a), 3, Aah, (0.35, 0.85), false, 0.0, 2.6),
-        ("rnb-vocal", one(s), 2, Ooh, (0.3, 0.85), true, 0.06, 3.2),
-        ("gqom-chant", one(m), 3, Aah, (0.4, 0.95), false, 0.0, 2.6),
-        ("pitched-vocal", one(s), 2, Eeh, (0.35, 0.9), true, 0.1, 3.2),
-        ("jersey-chop", one(a), 2, Oh, (0.4, 0.95), false, 0.0, 2.9),
-        ("juke-loop", one(m), 2, Oh, (0.4, 0.9), false, 0.03, 3.2),
-        ("kuduro-mc", one(t), 2, Eeh, (0.4, 1.0), false, 0.05, 2.9),
-        ("howl", one(m), 2, Aah, (0.4, 1.0), true, 0.0, 3.2),
-        ("memphis-chant", one(b), 2, Ooh, (0.3, 0.7), false, 0.1, 2.9),
-        (
-            "funky-vocal",
-            two(a, s),
-            2,
-            Aah,
-            (0.3, 0.85),
-            true,
-            0.02,
-            2.6,
-        ),
-        ("loa", one(m), 2, Aah, (0.4, 0.9), true, 0.0, 3.2),
-        ("coro", two(t, a), 4, Aah, (0.35, 0.8), false, 0.0, 2.6),
-        ("hardcore-mc", one(m), 2, Eeh, (0.4, 1.0), false, 0.04, 3.2),
-        ("monks", one(b), 3, Ooh, (0.2, 0.6), true, 0.05, 2.5),
-        ("witch-voice", one(m), 2, Ooh, (0.2, 0.6), true, 0.08, 3.2),
-        ("puxador", one(t), 2, Aah, (0.4, 0.95), true, 0.02, 3.2),
-        (
-            "perreo-chant",
-            one(m),
-            2,
-            Eeh,
-            (0.4, 0.95),
-            false,
-            0.05,
-            2.9,
-        ),
-        // (One singer of each part, all else the same: for the solo voice.)
-        ("solo-bass", one(b), 1, Aah, (0.25, 0.9), false, 0.0, 2.5),
-        ("solo-men", one(m), 1, Aah, (0.25, 0.9), false, 0.0, 2.5),
-        ("solo-tenor", one(t), 1, Aah, (0.25, 0.9), false, 0.0, 2.5),
-        ("solo-alto", one(a), 1, Aah, (0.25, 0.9), false, 0.0, 2.5),
-        ("solo-soprano", one(s), 1, Aah, (0.25, 0.9), false, 0.0, 2.5),
+    let (choir, chant, solo) = (Manner::CHOIR, Manner::CHANT, Manner::SOLO);
+    let slowed = Part { long: 0.228, ..Part::MEN };
+    let mut rows: Vec<Row> = vec![
+        ("choir", all, 3, Aah, (0.25, 0.9), false, 0.0, 2.5, choir, 7),
+        ("choir-pads", all, 3, Ooh, (0.15, 0.55), false, 0.08, 1.14, choir, 7),
+        ("chant", one(m), 3, Oh, (0.3, 0.8), true, 0.0, 2.6, chant, 7),
+        ("diva", one(s), 1, Aah, (0.4, 1.0), true, 0.0, 3.2, solo, 7),
+        ("deejay", one(t), 1, Eeh, (0.4, 0.9), true, 0.05, 3.2, Manner { swing: 0.4, ..solo }, 7),
+        ("dark-choir", two(b, t), 4, Oh, (0.2, 0.7), false, 0.0, 2.5, choir, 7),
+        ("dub-vocal", one(a), 4, Ooh, (0.25, 0.75), true, 0.03, 3.2, choir, 7),
+        ("howl", one(m), 1, Aah, (0.4, 1.0), true, 0.0, 3.2, Manner { scoop: 2.5, growl: 0.35, ..solo }, 7),
+        ("monks", one(b), 5, Ooh, (0.2, 0.6), true, 0.05, 2.5, chant, 7),
+        ("monks-growl", one(b), 5, Ooh, (0.2, 0.6), true, 0.05, 2.5, Manner { growl: 0.9, ..chant }, 7),
+        ("witch-voice", one(slowed), 1, Ooh, (0.2, 0.6), true, 0.08, 3.2, Manner { swing: 0.7, air: 0.35, age: 0.6, ..solo }, 7),
     ];
-    for (name, parts, n, v, eff, glides, nose, gain) in rows {
-        let choir = Choir::of(parts, n, v, eff, glides, nose, gain);
+    for (k, name) in ["solo-men-1", "solo-men-2", "solo-men-3", "solo-men-4", "solo-men-5", "solo-men-6"].into_iter().enumerate() {
+        rows.push((name, one(m), 1, Aah, (0.25, 0.9), false, 0.0, 2.5, solo, 2 * k as u32 + 1));
+    }
+    for (name, p) in [("solo-bass", b), ("solo-tenor", t), ("solo-alto", a), ("solo-soprano", s)] {
+        rows.push((name, one(p), 1, Aah, (0.25, 0.9), false, 0.0, 2.5, solo, 7));
+    }
+    for (name, parts, n, v, eff, glides, nose, gain, manner, seed) in rows {
+        let choir = Choir::of(parts, n, v, eff, glides, nose, gain).manner(manner);
         let (lo, hi) = choir.range();
         let mid = (0.5 * (lo + hi)).round();
-        let mut x = Tape(Singers::new(R, choir, 7), Vec::new());
+        let mut x = Tape(Singers::new(R, choir, seed), Vec::new());
         // 0: held 4 of 5 s.
         x.sing(Sing::Note, mid, 0.7, 4.0, 5.0);
         // 5, 8, 11: three efforts, 2 of 3 s.
