@@ -20,7 +20,7 @@
   (section 4 open 0.3 (over way) (held (loop (low way))) (lead (loop (free theme))))
   before (rewrite before (hotter 0.06)) before
   (rewrite stumble (accident break snare "----X-------X---"))
-  alone together
+  alone (rewrite stumble landed) together
   (rewrite theme (in-bar 2 (moved 1)) (in-bar 4 (moved -1))) (rewrite way (harmonised theme 3)) (rewrite stumble fuller) (rewrite together (hotter 0.04)) together
   (rewrite stumble (as-before 1)) (rewrite alone longer (left-by guitars) (joined-by (bass (loop (roots (low riff))))) (joined-by (lead (loop (far (free theme)))))) alone
   (rewrite theme (back-to motif)) (rewrite way (harmonised theme 3) brought-home) (rewrite shadow (against way))

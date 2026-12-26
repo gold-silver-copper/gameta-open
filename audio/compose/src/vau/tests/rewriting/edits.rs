@@ -35,6 +35,7 @@ const EDITS: &[(&str, &str)] = &[
     ("mirrored", STEPS),
     ("turned-round", STEPS),
     ("holes", STEPS),
+    ("landed", "\"----X--X--X-----\""),
     ("(as (quote (tune (1 4))))", TUNE),
     ("(lifted 1)", TUNE),
     ("(lifted 1)", BAR),

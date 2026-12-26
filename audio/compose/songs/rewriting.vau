@@ -498,9 +498,14 @@
   (let b (letters other))
   (= 0 (eval '(+ 0 ,@(each k 16 (- 1 (= (is-struck (nth a k)) (is-struck (nth b k)))))) here)))
 ; An accident: of a player's last bars the latest whose strokes make a figure,
-; three to eight of them and one or more off the beat, struck as `but` is not;
-; the phrase stays what it is if there was none.
-(op accident ('who 'drum but m) here (accident-from 0 who drum but m here))
+; three to eight of them and one or more off the beat, struck as `but` is not.
+; If there was none, with the kick among them; and if there is none of these
+; either, the phrase stays what it is.
+(op accident ('who 'drum but m) here
+  (accident-from 0 who drum but (accident-from 0 who '(,drum kick) but m here) here))
+; Steps with the one struck, for a scene that lands on them.
+(op landed (m) here
+  (eval '(join ,@(item-by-item (vau (c k all) there (if (= k 1) "X" c)) (letters (eval (written-out m here) here)))) here))
 (op accident-from (ago who drum but m there) here
   (let steps (eval '(just-struck ,who ,drum 1 ,ago) there))
   (let many (strikes steps))
