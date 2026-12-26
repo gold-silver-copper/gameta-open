@@ -700,3 +700,32 @@ fn metal_is_chopped_under_the_wall() {
     let (few, half) = (hands[hands.len() / 5], feet[feet.len() / 2]);
     assert!(few >= 4 && half >= 9, "snares {few}, kicks {half}");
 }
+
+/// How the four bars of its tune are built, `abac` or `aaab`: metal has five
+/// ways and more, and no more than a third of its songs have the same.
+#[test]
+fn metal_tunes_are_built_in_many_ways() {
+    let mut ways: std::collections::BTreeMap<String, usize> = Default::default();
+    for n in 93_800..93_840 {
+        let page = super::super::page_as("breakcore", "metal", n).unwrap();
+        let from = page.find("(phrase motif ").unwrap();
+        let said = read("motif", call_at(&page, from)).unwrap().remove(0);
+        let tune = said.list().unwrap()[2].clone();
+        let mut bars: Vec<String> = Vec::new();
+        let mut built = String::new();
+        for b in tune.list().unwrap().iter().skip(1) {
+            let b = b.to_string();
+            let k = bars.iter().position(|x| *x == b).unwrap_or_else(|| {
+                bars.push(b);
+                bars.len() - 1
+            });
+            built.push((b'a' + k as u8) as char);
+        }
+        assert_eq!(built.len(), 4, "{n}: {built}");
+        *ways.entry(built).or_default() += 1;
+    }
+    assert!(
+        ways.len() >= 5 && ways.values().all(|k| *k * 3 <= 40),
+        "{ways:?}"
+    );
+}
