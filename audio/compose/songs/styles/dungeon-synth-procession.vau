@@ -1,10 +1,12 @@
-; Procession: a march and a tune, heard from far off, near, and going by. The
+; Procession: a march and a hymn, heard from far off, near, and going by. The
 ; march is one string of strokes, a beat at a time: the bass treads where it
-; does, the side drum is a stroke ahead of it, and it is thickened as it comes
-; and thinned as it leaves. The tune is said plainly, handed to another old
-; instrument, graced by it, turned about in a chapel where nobody marches, and
-; comes home against a second voice made of itself. Its chords are written
-; from it each time. Often in three.
+; does, the side drum is a stroke ahead of it; it is thickened as it comes, has
+; its weight when it is nearest, and is thinned as it leaves. The hymn is four
+; bars said plainly, and at once an answer grown from them; it is handed to
+; another old instrument while the first answers it, worn down in a chapel
+; where nobody marches, and comes home against a second voice made of itself.
+; Its chords are written from it each time. Organ, bells and monks walk with
+; it, not all of them all the way. Often in three.
 (op a-tempo () here (between 60 84))
 (op a-meter () here (pick 3/4 3/4 1 1))
 (op a-key () here '(key ,(pick 'd 'e 'c 'g 'a 'f) ,(pick 'dorian 'minor 'dorian 'harmonic)))
@@ -13,14 +15,12 @@
 ; `(join "X---" "----" "x---" "....")`: its beats; the last is dots where a bar
 ; has three.
 (op pr-struck (how beat-now) here (if (is beat-now "....") beat-now (restruck how 1 beat-now)))
-(op pr-every (how m) here
-  (item-by-item (vau (b k all) there '(several ,(pr-struck how (eval b here)))) (source m here)))
-; One beat of it a stroke fuller; all of them; all of them a stroke thinner,
-; down to the first of each beat; one beat left out.
+; One beat of it a stroke fuller; all of them a stroke thinner, down to the
+; first of each beat; one beat left out.
 (op thickened (which m) here
   (item-by-item (vau (b k all) there (if (= k which) '(several ,(pr-struck 'add (eval b here))) b)) (source m here)))
-(op drawn-near (m) here (pr-every 'add m))
-(op drawn-off (m) here (pr-every 'drop m))
+(op drawn-off (m) here
+  (item-by-item (vau (b k all) there '(several ,(pr-struck 'drop (eval b here)))) (source m here)))
 (op left-out (which m) here
   (item-by-item (vau (b k all) there (if (= k which) '(several "----") b)) (source m here)))
 ; It walks: a foot down on every beat that had none.
@@ -41,19 +41,33 @@
 (op pr-ending (new 'else-it m) here
   (let at-end (pr-last m))
   (eval '(join ,@(each k (count m) (if (= k at-end) new (eval '(,else-it (quote ,(nth m k))) here)))) here))
-; A side drum takes the march up; and the skin alone has it again.
+; A side drum takes the march up; the skin alone has it again; and a great
+; drum puts its weight on the first beat, and on the third where there is one
+; more after it.
 (op with-sticks ('side m) here '(grid ,@(source m here) (,side (sticks-on march))))
 (op bare-skinned (m) here '(grid ,(nth (source m here) 1)))
+(op with-weight (m) here '(grid ,@(source m here) (kick (weight-of march))))
+(op weight-of ('m) here
+  (let m (source m here))
+  (eval '(join ,@(each k (count m) (if (is (eval (nth m k) here) "....") "...." (if (= (mod k 2) 1) "X---" "----")))) here))
 ; ---- What is done to the tune ----
+; Eight bars of its four: they end open, a step up, and are answered by
+; themselves as `how` makes them, which ends as they did.
+(op grown ('how m) here
+  (let m (source m here))
+  (let said '(seq ,(nth m 1) ,(nth m 2) ,(nth m 3)))
+  (let at-its-end (nth m 4))
+  '(seq ,@said ,(moved 1 at-its-end) ,@(eval (handed how '(quote ,said)) here) ,at-its-end))
 ; As whoever has sung it for years sings it: the first long note of a bar
-; turns on the one above.
-(op graced (m) here
-  (item-by-item (vau (b k all) there (pr-grace b (pr-long b 1))) (source m here)))
+; turns on the one `by` steps from it (from within, at either end of it).
+(op graced (by m) here
+  (item-by-item (vau (b k all) there (pr-grace by b (pr-long b 1))) (source m here)))
 (op pr-long (b k) here
   (if (< (count b) k) 0 (if (+ (note-rests (nth b k)) (< (note-beats (nth b k)) 1)) (pr-long b (+ k 1)) k)))
-(op pr-grace (b which) here
+(op pr-grace (by b which) here
   (item-by-item (vau (n k all) there
-      (if (= k which) '(several (,(called n) 1/2) (,(+ 1 (eval (called n) here)) 1/4) (,(called n) ,(- (note-beats n) 3/4))) n)) b))
+      (if (= k which) '(several (,(called n) 1/2) (,(pr-beside by (eval (called n) here)) 1/4) (,(called n) ,(- (note-beats n) 3/4))) n)) b))
+(op pr-beside (by d) here (if (< 7 d) (- d 1) (if (< d 0) (+ d 1) (+ d by))))
 ; A second voice under it: a third below where that is in the chord, a fourth
 ; where it is not.
 (op beneath ('chords-of m) here
@@ -67,7 +81,7 @@
 (op said-after (m) here
   (item-by-item (vau (b k all) there
       '(tune (- 2) (,(called (nth b 1)) 1/2) (,(called (nth b (long-note b (count b) -1))) 3/2))) (source m here)))
-; Its chords, one a bar, written from it as `harmonised` writes them, but the
+; Its chords, one a bar for eight bars of it or twice its four, written from it as `harmonised` writes them, but the
 ; first is looked for from `turn` on too, and home is passed over where that is
 ; odd: half the songs set out from somewhere else.
 (op chorded ('what turn m) here
@@ -77,13 +91,10 @@
   (let c2 (fit-but (long-of 2) (* 2 turn) 1 c1 c1))
   (let c3 (fit-but (long-of 3) (* 3 turn) 1 c2 c2))
   (let c4 (fit-but (long-of 4) (mod turn 3) 1 c1 c2))
-  (let c5 (fit-but (long-of 1) (+ 1 turn) 1 c4 c1))
-  (let c6 (fit-but (long-of 2) (* 5 turn) 1 c5 c2))
-  (let c7 (fit-but (long-of 3) (+ 2 turn) 1 c6 c3))
-  '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but (long-of 4) (+ 1 (mod turn 2)) 1 c4 1) 1)))
-; Its chords home wherever its end is, where a way out is of four bars.
-(op at-home (m) here
-  (item-by-item (vau (c k all) there (if (= (mod k 4) 0) '(1 ,(nth c 1)) c)) (source m here)))
+  (let c5 (fit-but (long-of 5) (+ 1 turn) 1 c4 c1))
+  (let c6 (fit-but (long-of 6) (* 5 turn) 1 c5 c2))
+  (let c7 (fit-but (long-of 7) (+ 2 turn) 1 c6 c3))
+  '(chords (,c1 1) (,c2 1) (,c3 1) (,c4 1) (,c5 1) (,c6 1) (,c7 1) (,(fit-but (long-of 8) (+ 1 (mod turn 2)) 1 c4 1) 1)))
 ; ---- The tune ----
 ; An idea, its answer over the top of it, the idea again, and the way home.
 ; (The last note of a bar is long: a bar of three loses none. Its long notes
@@ -113,28 +124,36 @@
 (op whole-song () here
   (let meter (a-meter))
   (let bpm (a-tempo))
-  (let few (if (= meter 1) 4 8))
+  (let key-of (a-key))
+  (let tonic (ds-tonic (nth key-of 1)))
   (let the-tune (pr-tune))
   (let turn (between 1 6))
-  (let way-out (eval '(chorded ,the-tune ,turn 0) here))
-  (let to-home (if (= 1 (eval (called (nth way-out 4)) here)) '(l) '(l (rewrite way at-home))))
-  (let chapel-long (pick few few 8))
   (let other-turn (+ 1 (mod (+ turn (between 0 4)) 6)))
   (let side (pick 'snare 'tom3 'tom2))
   (let full-beat (pick 2 3))
-  ; Who else walks in it: somebody who holds the chords, a bell that strikes
-  ; the tune's first note every other bar, both, or neither.
-  (let bed (pick '(organ (loop way)) '(monks (loop (fifths (low way)))) '(organ (loop (low way)))))
-  (let bell-line '(bell (pulse "X---------------|----------------" (loop (high (free theme))))))
-  ; (No song stays on its first chords, though its tune is only graced.)
-  (let company (pick '(l bed bell) '(l bell bed) '(l bed) '(l bed bell) '(l bell) '(l bed) '(l)))
-  (let joins (each k (count company) (if (is (nth company k) 'bed) bed bell-line)))
-  (let has-bed (if (count company) (+ (is (nth company 1) 'bed) (is (nth company 2) 'bed)) 0))
-  (let bass-line '(bass (pulse (feet-of march) (loop (low (low ground))))))
+  ; ---- Who walks in it, each where all of their part can be played ----
+  (let lead-is (hire 'oboe 'horn 'trumpet 'flute 'clarinet 'violin 'oboe 'horn))
+  (let second-is (ds-able (hire 'trombone 'horn 'viola 'cello 'trombone) (if (is lead-is 'horn) 'viola 'horn) tonic -11 14))
+  (let bass-is (hire 'double-bass 'tuba 'cello 'tuba))
+  (let monks-are (hire 'monks 'dark-pads 'monks 'dark-choir))
+  (let bell-is (hire 'bell 'temple-bell 'gong 'temple-bell))
+  (let organ-line '(organ (loop ,(pick 'way '(low way)))))
+  ; (In fifths where they have them; pads an octave over men.)
+  (let monks-line '(monks (loop ,(if (is monks-are 'monks)
+    (if (< 66 tonic) '(low (low way)) (pick '(fifths (low (low way))) '(low (low way)) '(fifths (low (low way)))))
+    (pick '(fifths (low way)) '(low way) '(fifths (low way)))))))
+  (let bell-line '(bell (pulse "X---------------|----------------" (loop (roots ,(ds-seated bell-is (- tonic 12) 0 11 '(low way)))))))
+  (let bass-line '(bass (pulse (feet-of march) (loop ,(ds-seated bass-is (- tonic 24) 0 18 '(low (low ground)))))))
+  (let by-lead (vau (m) there '(lead (loop ,(ds-seated lead-is tonic -5 12 m)))))
+  (let by-second (vau (m) there '(second (loop ,(ds-seated second-is tonic -5 12 m)))))
+  (let beside-it '(second (loop ,(ds-seated second-is tonic -11 14 '(free shadow)))))
+  (let from-far (vau (l) there '(,(called l) (far (seq ,@l)))))
+  (let leaving (vau (l) there '(,(called l) (leave 4 (seq ,@l)))))
+  (let going (vau (l) there '(,(called l) (leave 4 (far (seq ,@l))))))
   (let far-drum '(drums (far (loop (grid (timpani march))))))
-  (let second-line '(second (loop (free shadow))))
+  ; ---- How long ----
   ; How many eights of bars there is time for, over the fewest; what fills them.
-  (let spare (- (floor (+ 1/2 (/ (* (between 135 165) bpm) (* 240 meter 8)))) (+ 4 (/ few 4))))
+  (let spare (- (floor (+ 1/2 (/ (* (between 128 156) bpm) (* 240 meter 8)))) 5))
   (let first-extra (pick 1 2 3))
   (let second-extra (+ 1 (mod (+ first-extra (between 0 1)) 3)))
   (let extra (vau (n) there (+ (* (< 0 spare) (= n first-extra)) (* (< 1 spare) (= n second-extra)) (< 2 spare))))
@@ -142,33 +161,36 @@
   (let long-finale (extra 2))
   (let returns (extra 3))
   (let early (pick 0 0 1))
-  ; What the tune becomes when it goes by; further off; and in the chapel.
-  (let change (pick 'graced '(in-bar 4 (moved 1)) '(in-bar 3 (moved 1)) '(in-bar 3 (moved -1)) 'graced))
-  (let journey (pick '(traded 2 3) '(climbing 1) '(then (in-bar 1 (moved -3)) (in-bar 3 (moved -3))) '(then (in-bar 2 mirrored) (in-bar 4 (moved 1)))))
-  (let worn (pick 'bare 'mirrored '(then mirrored bare) '(then bare (in-bar 2 (moved 1)))))
-  ; (Said again in the same scene, it is said as an old hand would.)
-  (let sung-again '(rewrite theme graced))
-  (let follow (vau (how) there '(rewrite way (chorded theme ,how))))
+  (let chapel-long (if (= meter 1) (pick 4 4 8) 8))
+  ; ---- What the hymn's answer is made of, and another time ----
+  (let answers '(l mirrored (moved -2) (traded 1 2)))
+  (let how (between 1 3))
+  (let its-answer (nth answers how))
+  (let other-answer (nth answers (+ how (between 1 2))))
+  (let follow (vau (how-far) there '(rewrite way (chorded theme ,how-far))))
   (let voices-of '(l (beneath way) (against way) said-after))
-  (let answered-by (pick 0 1 1))
-  (let voice (between 1 (if answered-by 2 3)))
-  (let chapel-singer (if (+ early twice) 'second 'lead))
-  ; (Its chords are written anew only where somebody plays them.)
-  (let chapel-line (if (count company) (pick '(l ,(nth joins 1)) '(l ,(nth joins 2)) '(l ,(nth joins 1)) '(l)) '(l)))
-  (let is-bed (vau (l) there (- 1 (is (called l) 'bell))))
-  (let chords-there (if (count chapel-line) (is-bed (nth chapel-line 1)) 0))
-  (let new-chords (- 1 (is change 'graced)))
-  (let bed-on-road (if (count company) (is-bed (nth joins (if (if twice (< 1 (count company)) 0) 2 1))) 0))
+  (let voice (between 1 3))
+  (let first-voice (if (= voice 3) 1 voice))
+  ; ---- Who is there when ----
+  ; The bell may be still while it goes by; when it goes by again the monks
+  ; are, or the organ; and from the next street only organ, bell and one voice.
+  (let bell-stops (pick 1 0 0))
+  (let stops (if twice (pick 'monks 'organ) 'nobody))
+  (let missing-of (vau (who) there
+    (if returns (+ (is who 'bass) (is who 'monks)) (if twice (is who stops) (* bell-stops (is who 'bell))))))
+  (let back-again (vau (who l) there (if (missing-of who) '(l (joined-by ,l)) '(l))))
+  (let in-chapel (pick '(l ,monks-line ,bell-line) '(l ,monks-line ,organ-line) '(l ,monks-line ,organ-line ,bell-line)))
+  (let chapel-singer (pick by-lead by-second))
   (let the-chapel '(l
-    (rewrite theme (back-to motif) ,worn)
-    ,@(if chords-there '(l ,(follow (if (if early 0 twice) turn other-turn))) '(l))
+    (rewrite theme (back-to motif) ,@(if (= chapel-long 8) '(l (grown ,its-answer)) '(l)) ,@(pick '(l bare) '(l mirrored) '(l mirrored bare)))
+    ,(follow (if (if early 0 twice) turn other-turn))
     chapel))
   (let the-edge (pick '(l) '(l (out 2 drums)) '(l) '(l (out 1 drums)) '(l (breath 1))))
   '(page
-    ; procession: one march and one tune, from far off, near, and going by
+    ; procession: one march and one hymn, from far off, near, and going by
     (use "forms")
     (use "dungeon-synth-procession")
-    (phrase way ,way-out)
+    (phrase way ,(eval '(chorded ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
     (phrase shadow motif)
@@ -178,87 +200,87 @@
     (phrase parade (seq stride stride stride corner))
     (phrase ground (tune ,@(pick '(n (^1 2) (^5 2)) '(n (^1 4)) '(n (^1 2) (^3 2)) '(n (^1 1) (^3 1) (^5 2)) '(n (^1 3) (^5 1)))
                          ,@(pick '(n (^1 4)) '(n (^3 2) (^1 2)) '(n (^5 1) (^3 1) (^1 2)) '(n (^5 2) (^3 2)) '(n (^1 2) (^5 2)))))
-    (phrase road (section 8 quiet ,(warmth 0.55) (over way) (drums (loop parade)) ,bass-line (lead (loop (free theme)))
-      (at 5 (rewrite stride (with-sticks ,side))) ,@(pick '(l) '(l (out 2 drums)) '(l (out 2 bass)))))
-    (phrase chapel
-      (section ,chapel-long still ,(warmth 0.32) (over way) (,chapel-singer (loop (free theme))) ,@chapel-line ,@(pick '(l) '(l (out 1 ,chapel-singer)))))
+    (phrase road (section 8 quiet ,(warmth 0.55) (over way) (drums (loop parade)) ,bass-line ,organ-line ,bell-line ,(by-lead '(free theme))
+      (at 5 (rewrite stride (with-sticks ,side)) (rewrite theme (grown ,its-answer)) ,(follow turn)) ,@(pick '(l) '(l (out 2 drums)) '(l (out 2 bass)))))
+    (phrase chapel (section ,chapel-long still ,(warmth 0.32) (over way) ,(chapel-singer '(free theme)) ,@in-chapel ,@(pick '(l) '(l (out 1 monks)))))
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
-      ,(a-key)
+      ,key-of
       (seed ,(between 1 9999))
       ,@(a-room)
       (meter ,meter)
       (slows ,(pick 0 1 1))
       ,(a-world)
       (players
-        (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'pipes) (level ,(between -5 -1)) (room -6))
-        (bass ,(hire 'double-bass 'tuba 'cello) (level ,(between 3 5)) (room -12))
-        (lead ,(hire 'oboe 'horn 'trumpet 'flute 'gaida 'clarinet 'violin) (level ,(between 3 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -4)))
-        (second ,(hire 'trombone 'horn 'viola 'cello 'clarinet) (level ,(between 1 3)) (pan ,(pick -0.14 0.14)) (room -8))
-        (monks ,(hire 'monks 'dark-pads 'trombone 'pipe-pad 'horn) (level ,(between -7 -3)) (room -5))
-        (bell ,(hire 'bell 'temple-bell 'gong 'kenong) (level ,(between -2 2)) (room -4))
+        (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'pipes) (level ,(between -4 -1)) (room -6))
+        (bass ,bass-is (level ,(between 3 5)) (room -12))
+        (lead ,lead-is (level ,(between 3 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -4)))
+        (second ,second-is (level ,(between 1 3)) (pan ,(pick -0.14 0.14)) (room -8))
+        (monks ,monks-are (level ,(between -6 -3)) (room -5))
+        (bell ,bell-is (level ,(between -1 2)) (room -4))
         (drums kit (level ,(between 4 6)) ,(some-skins) (room ,(between -8 -4))))
-      ,@(pr-coming few the-edge has-bed bed bass-line far-drum)
+      ,@(pr-coming the-edge far-drum bass-line (from-far organ-line) (from-far monks-line) bell-line (from-far (by-lead '(free theme))) (by-lead '(free theme)) organ-line)
       (rewrite march afoot)
       road
       ,@(if early the-chapel '(l))
-      ; It goes by, and somebody else has the tune.
-      (rewrite theme (back-to motif) ,change)
-      ,@(if (+ (* early chords-there) new-chords) '(l ,(follow turn)) (if (+ twice chords-there) '(l) '(l ,(follow other-turn))))
+      ; It goes by: another has the hymn, and the first answers it.
+      (rewrite theme ,@(if early '(l (back-to motif) (grown ,its-answer)) '(l)) (graced 1))
+      ,@(if early '(l ,(follow turn)) '(l))
       (rewrite march (thickened ,full-beat))
-      ,@(if answered-by '(l (rewrite shadow (back-to theme) said-after)) '(l))
-      (rewrite road (as-a full) (hotter 0.27) (left-by out) (left-by at) (given-to lead second) (joined-by (at 5 (rewrite march (thickened ,(- 5 full-beat))) ,@(if (is change 'graced) '(l) '(l ,sung-again))))
-        ,@(if (count joins) '(l (joined-by ,(nth joins 1))) '(l))
-        ,@(if answered-by '(l (joined-by (enters 5 (lead (loop (free shadow)))))) '(l)))
+      (rewrite shadow (back-to theme) said-after)
+      (rewrite road (as-a full) (hotter 0.27) (left-by out) (left-by at) (left-by lead)
+        (joined-by ,(by-second '(free theme))) (joined-by ,(by-lead '(free shadow))) (joined-by ,monks-line) ,@(if bell-stops '(l (left-by bell)) '(l))
+        (joined-by (at 5 (rewrite march (thickened ,(- 5 full-beat))))))
       road
       ,@(if twice '(l
-          (rewrite theme (back-to motif) ,journey)
+          (rewrite theme (back-to motif) (grown ,other-answer))
           ,(follow other-turn)
-          (rewrite road (hotter 0.04) (given-to second lead) (left-by at) (joined-by (at 5 (rewrite march (thickened 1)) ,sung-again)) ,@(if answered-by '(l (left-by enters)) '(l))
-             ,@(if (< (count joins) 2) '(l) '(l (left-by ,(called (nth joins 1))) (joined-by ,(nth joins 2)))))
+          (rewrite road (hotter 0.04) (left-by at) (left-by second) (left-by lead) (left-by ,stops) (joined-by ,(by-lead '(free theme))) ,@(if bell-stops '(l (joined-by ,bell-line)) '(l))
+            (joined-by (at 5 (rewrite theme (graced 1)))))
           road) '(l))
       ,@(if early '(l) the-chapel)
-      (rewrite theme (back-to motif))
       ,@(if returns '(l
           ; It is heard from the next street first.
-          ,@(if (* bed-on-road (+ new-chords twice (* (- 1 early) chords-there))) '(l ,(follow turn)) '(l))
           (rewrite stride bare-skinned)
-          (rewrite road (as-a quiet) (cooler 0.31) (left-by at) (left-by bass) (left-by enters) (given-to ,@(pick '(l second lead) '(l lead second))))
+          (rewrite road (as-a quiet) (cooler 0.31) (left-by at) (left-by bass) (left-by monks) (left-by lead)
+            ,@(if twice '(l (joined-by ,(by-second '(free theme)))) '(l)) ,@(if (is stops 'organ) '(l (joined-by ,organ-line)) '(l))
+            ,@(if (* bell-stops (- 1 twice)) '(l (joined-by ,bell-line)) '(l)))
           road
           (rewrite stride (with-sticks ,side))) '(l))
-      ; Home, at its nearest, and against itself.
+      ; Home, at its nearest, all its weight on it, and against itself.
+      (rewrite theme (back-to motif) (grown ,its-answer) (graced -1))
       (rewrite way (chorded theme ,turn) brought-home)
-      (rewrite march drawn-near)
-      (rewrite shadow (back-to motif) ,(nth voices-of voice))
-      (rewrite road the-finale (left-by at) (left-by enters) (given-to second lead) (joined-by ,second-line) ,@(if returns '(l (joined-by ,bass-line)) '(l))
-        ,@(if (< (count joins) 2) '(l) '(l (joined-by ,(nth joins (if twice 1 2)))))
+      (rewrite stride with-weight)
+      (rewrite shadow (back-to theme) ,(nth voices-of first-voice))
+      (rewrite road the-finale (left-by at) ,@(if (* twice (- 1 returns)) '(l) '(l (left-by second) (left-by lead) (joined-by ,(by-lead '(free theme))))) (joined-by ,beside-it)
+        ,@(back-again 'bass bass-line) ,@(back-again 'organ organ-line) ,@(back-again 'monks monks-line) ,@(back-again 'bell bell-line)
         ,@(if long-finale '(l longer) '(l))
-        (joined-by (at ,(if long-finale 9 5) (rewrite shadow (back-to motif) ,(nth voices-of (+ voice 1))) ,sung-again)))
+        (joined-by (at ,(if long-finale 9 5) (rewrite shadow (back-to theme) ,(nth voices-of (+ first-voice 1))))))
       road
+      ; And away.
       (rewrite theme (back-to motif))
-      ,@(pr-going has-bed bed bass-line far-drum chapel-singer (if long-finale '(l shorter shorter) '(l shorter)) to-home (if (= chapel-long 4) (if chords-there to-home 'longer) '(l))))))
-; Far off: the drum and whoever holds the chords, the drum and its bass, the
-; tune alone, or somewhere in the middle of it.
-(op pr-coming (few the-edge has-bed bed bass-line far-drum) here
-  (let who-holds (if has-bed bed '(organ (loop way))))
+      (rewrite way (chorded theme ,turn) brought-home)
+      ,(pr-going far-drum full-beat (going (by-lead '(free theme))) (going (by-second '(free theme))) (from-far (by-lead '(free theme))) (going bass-line) (from-far organ-line) (from-far monks-line) bell-line
+        '(l ,(leaving '(drums (loop parade))) ,(leaving bass-line) ,(leaving (by-lead '(free theme))) ,(leaving organ-line) ,(leaving monks-line))))))
+; Far off: drum, organ and bell; organ and bell alone, and nobody marches yet;
+; the hymn already, over them; or somewhere in the middle of it.
+(op pr-coming (the-edge far-drum bass-line organ-far monks-far bell-line lead-far lead-near organ-near) here
   (pick
-    '(l (section ,few open ,(warmth 0.28) (over way) ,far-drum (,(called who-holds) (far (seq ,@who-holds))) ,@the-edge))
-    '(l (section ,few open ,(warmth 0.24) (over way) (lead (loop (far (free theme))))))
-    '(l (section ,few open ,(warmth 0.33) (over way) (drums (build 4 (loop (grid (timpani march))))) ,bass-line ,@the-edge))
-    '(l (section ,few open ,(warmth 0.3) (over way) ,far-drum (lead (loop (far (free theme)))) ,@the-edge))
-    '(l (section ,few open ,(warmth 0.69) (over way) (drums (loop parade)) ,bass-line (lead (loop (free theme)))))
-    '(l (section 4 open ,(warmth 0.21) (over way) ,far-drum ,bass-line) (section 4 quiet ,(warmth 0.38) (over way) ,far-drum (lead (loop (far (free theme)))) ,@the-edge))))
-; Away: the march thinned as it goes; the chapel again, passed; the tune
-; alone, going; or all of it gone by and stopped.
-(op pr-going (has-bed bed bass-line far-drum singer whole-again to-home chapel-home) here
-  (let thinner '(l (at 3 (rewrite march drawn-off)) (at 5 (rewrite march drawn-off)) (at 7 (rewrite march (left-out 2)))))
-  (let the-bed (if has-bed '(l (,(called bed) (far (seq ,@bed)))) '(l)))
+    '(l (section 4 open ,(warmth 0.28) (over way) ,far-drum ,organ-far ,bell-line ,@the-edge))
+    '(l (section 4 open ,(warmth 0.22) (over way) ,organ-far ,bell-line))
+    '(l (section 4 open ,(warmth 0.3) (over way) ,far-drum ,lead-far ,organ-far ,@the-edge))
+    '(l (section 4 open ,(warmth 0.69) (over way) (drums (loop parade)) ,bass-line ,organ-near ,bell-line ,lead-near))
+    '(l (section 4 open ,(warmth 0.21) (over way) ,far-drum ,bell-line) (section 4 quiet ,(warmth 0.38) (over way) ,far-drum ,lead-far ,organ-far ,@the-edge))
+    '(l (section 4 open ,(warmth 0.33) (over way) (drums (build 4 (loop (grid (timpani march))))) ,bass-line ,monks-far ,@the-edge))
+    '(l (section 4 open ,(warmth 0.25) (over way) ,monks-far ,bell-line ,far-drum))))
+; Away: the march loses a stroke, a beat, another; with it one or another
+; going, or all of them from where they are.
+(op pr-going (far-drum full-beat lead-goes second-goes lead-far bass-goes organ-far monks-far bell-line all-leaving) here
+  (let thinner '(l (at 3 (rewrite march drawn-off)) (at 5 (rewrite march (left-out ,full-beat))) (at 7 (rewrite march (left-out ,(- 5 full-beat))))))
   (pick
-    '(l (section 8 close ,(warmth 0.35) (over way) ,far-drum (lead (leave 4 (loop (far (free theme))))) ,@the-bed ,@thinner))
-    '(l (section 8 close ,(warmth 0.32) (over way) ,far-drum (bass (leave 4 (seq ,@bass-line))) (second (leave 4 (loop (far (free theme))))) ,@thinner))
-    '(l (section 8 close ,(warmth 0.29) (over way) ,far-drum (lead (loop (far (free theme)))) (second (loop (far (low (free theme))))) ,@thinner))
-    '(l ,@(if (is chapel-home 'longer) '(l) chapel-home) (rewrite chapel (as-a close) (cooler 0.08) ,@(if (is chapel-home 'longer) '(l longer) '(l)) (left-by out) (given-to ,singer ,(if (is singer 'lead) 'second 'lead))) chapel)
-    '(l (section 8 close ,(warmth 0.23) (over way) (lead (leave 4 (loop (far (free theme)))))))
-    '(l ,@to-home (rewrite march drawn-off) (rewrite road (as-a close) (cooler 0.31) ,@whole-again (left-by at) (left-by second)) road)
-    '(l ,@to-home (rewrite march drawn-off) (rewrite road (as-a close) (cooler 0.29) ,@whole-again (left-by at) (left-by second) (given-to lead second)) road)))
+    '(section 8 close ,(warmth 0.35) (over way) ,far-drum ,lead-goes ,organ-far ,bell-line ,@thinner)
+    '(section 8 close ,(warmth 0.32) (over way) ,far-drum ,bass-goes ,second-goes ,monks-far ,bell-line ,@thinner)
+    '(section 8 close ,(warmth 0.29) (over way) ,far-drum ,lead-far ,second-goes ,organ-far ,@thinner)
+    '(section 8 close ,(warmth 0.26) (over way) ,far-drum ,second-goes ,monks-far ,organ-far ,bell-line ,@thinner)
+    '(section 8 close ,(warmth 0.68) (over way) ,@all-leaving ,bell-line ,@thinner)))
