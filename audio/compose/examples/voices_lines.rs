@@ -978,7 +978,7 @@ fn cmd_seats() {
     for name in ["monks", "choir-pads", "dark-choir", "deejay", "howl"] {
         for (song, text, chair) in [
             ("toll-road", toll, if matches!(name, "deejay" | "howl") { "lead" } else { "monks" }),
-            ("nine-winters", winters, if matches!(name, "deejay" | "howl") { "lead" } else { "held" }),
+            ("nine-winters", winters, if matches!(name, "deejay" | "howl") { "bow" } else { "held" }),
         ] {
             let from = text.find("(players").expect("players");
             let to = from + text[from..].find("(section").expect("section");
@@ -989,7 +989,7 @@ fn cmd_seats() {
                 match c {
                     '(' => { depth += 1; if depth == 2 { who.clear(); word = 0; } page.push(c); }
                     ')' => {
-                        if depth == 2 && who != chair { page.push_str(" (level -90)"); n += 1; }
+                        if depth == 2 && who != chair { page.push_str(" (level -75)"); n += 1; }
                         depth -= 1; page.push(c);
                     }
                     ' ' | '\n' => { if depth == 2 { word += 1; } page.push(c); }
