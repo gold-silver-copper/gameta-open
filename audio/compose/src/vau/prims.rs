@@ -399,6 +399,10 @@ const PRIMS: &[(&str, Prim)] = &[
         Ok(Value::Text(text.into()))
     }),
     ("mangle", mangle),
+    ("rates", |_, c, _, _| {
+        c.fault("(rates 1 2 4) is how often a bass's mouth opens in each beat: (wobbled (rates 1 2 4) music)")
+    }),
+    ("wobbled", wobbled),
     // The song.
     ("section", section),
     ("song", super::play::song),
@@ -3164,6 +3168,86 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             .map_err(|e| refused(call, e))?;
     }
     music(out)
+}
+
+/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
+/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
+/// from where the music begins, round and round. 3 is a triplet; 1/2 one swell
+/// over two beats; 0 stays open, `-` stays shut; `(4 1/2)` is four at half the
+/// depth. Each is lit while it moves.
+fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [sway, x @ ..] = x else {
+        return call.fault("(wobbled (rates 1 2 4) music)");
+    };
+    let (mut list, mut names) = (sway.clone(), here.names.clone());
+    for _ in 0..64 {
+        let Some(Value::Phrase(p)) = list.word().and_then(|w| names.get(w)) else {
+            break;
+        };
+        (list, names) = (p.0.clone(), p.1.clone());
+    }
+    let rates: Vec<Node> = match list.list() {
+        Some([_, all @ ..]) if list.head() == Some("rates") && !all.is_empty() => (all.iter())
+            .filter(|n| !matches!(n.form, Form::Remark(_)))
+            .cloned()
+            .collect(),
+        _ => return sway.fault(format!("{sway} is no list of rates: (rates 1 2 4)")),
+    };
+    let there = Here {
+        names,
+        world: here.world.clone(),
+    };
+    let mut m = ev.in_turn(x, here)?;
+    let beat = Q::ratio::<1, 4>();
+    // (Each: how long it lasts, how long one swing of it is, how deep.)
+    let mut each = Vec::new();
+    for r in &rates {
+        let (rate, depth) = match r.list() {
+            None => (r, 1.0),
+            Some([rate, depth]) => (rate, ev.num(depth, &there)?.to_f64()),
+            Some(_) => return r.fault("a rate is a number, or (number depth)"),
+        };
+        if !(0.0..=1.0).contains(&depth) {
+            return r.fault("a mouth opens from 0 to 1");
+        }
+        if rate.word() == Some("-") {
+            each.push((r, beat, Q::ZERO, 0.0));
+            continue;
+        }
+        let n = ev.num(rate, &there)?;
+        if n < Q::ZERO || n > Q::bars(8) || (n > Q::ZERO && n < Q::ratio::<1, 2>()) {
+            return r.fault("a mouth opens from once in two beats, 1/2, to eight times in one");
+        }
+        let period = match n > Q::ZERO {
+            true => beat.over(n).map_err(|e| refused(r, e))?,
+            false => Q::ZERO,
+        };
+        each.push((r, beat.max(period), period, depth as f32));
+    }
+    let mut at = Q::ZERO;
+    let mut turn = each.iter().cycle();
+    while at < m.len.0 {
+        let Some((node, long, period, depth)) = turn.next() else {
+            break;
+        };
+        ev.making(call, 1)?;
+        let end = at.plus(*long).map_err(|e| refused(call, e))?.min(m.len.0);
+        m.events.push(Event {
+            at,
+            len: end.minus(at).map_err(|e| refused(call, e))?,
+            part: None,
+            what: What::Sway {
+                period: *period,
+                depth: *depth,
+            },
+            by: node.at.clone(),
+            light: ev.light(node, here),
+            line: None,
+            pull: Pull::Free,
+        });
+        at = end;
+    }
+    music(m)
 }
 
 /// `(crush 6 4 music)`: tape to six bits, each sample held for four.

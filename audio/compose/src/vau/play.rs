@@ -1731,6 +1731,7 @@ fn played(
     let mut notes = Vec::new();
     let mut hits = Vec::new();
     let mut sweeps = Vec::new();
+    let mut sways: Vec<Sway> = Vec::new();
     let sung = |e: &&Event| matches!(e.what, What::Note { .. });
     let free: Vec<bool> = (events.iter().filter(sung))
         .map(|e| e.pull == super::music::Pull::Free)
@@ -1785,6 +1786,12 @@ fn played(
                     to_hz: if *up { 9_000.0 } else { 250.0 },
                     vel: Vel::new(f64::from(*vel))?,
                 },
+            }),
+            What::Sway { period, depth } => sways.push(Sway {
+                at: e.at,
+                end: e.at.plus(e.len)?,
+                period: *period,
+                depth: *depth,
             }),
             What::Read(_) | What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_) => {}
         }
@@ -1990,10 +1997,111 @@ fn played(
             } else {
                 lasting(&format!("{name} {n} {k}"))
             };
-            out.push((n, part.clone()));
+            let mut part = part.clone();
+            if let Part::Wobble(w) = &mut part {
+                w.mouth = swayed(w, &sways)?;
+            }
+            out.push((n, part));
         }
     }
+    if let Some(first) = events.iter().find(|e| matches!(e.what, What::Sway { .. }))
+        && !out.iter().any(|(_, p)| matches!(p, Part::Wobble(_)))
+    {
+        return Err(Refused(format!(
+            "{}: {} has no mouth to open and shut: only a bass that wobbles is wobbled",
+            first.by, p.name
+        )));
+    }
     Ok(out)
+}
+
+/// How a mouth moves from one time to another, as the page says.
+struct Sway {
+    at: Q,
+    end: Q,
+    period: Q,
+    depth: f32,
+}
+
+/// A wobble's mouth as its page writes it, where it does, and elsewhere as its
+/// player moves it. It starts shut at each new one, and at each note struck.
+fn swayed(
+    w: &crate::pattern::score::Wobble,
+    sways: &[Sway],
+) -> Result<Option<crate::pattern::score::Mouth>, Refused> {
+    let (Some(own), false) = (&w.mouth, sways.is_empty()) else {
+        return Ok(w.mouth.clone());
+    };
+    let mut sways: Vec<&Sway> = sways.iter().filter(|s| s.end > s.at).collect();
+    sways.sort_by_key(|s| s.at);
+    let written = |t: Q| sways.iter().any(|s| s.at <= t && t < s.end);
+    let theirs = |t: Q| (own.periods.iter()).rfind(|p| p.0 <= t).map(|p| p.1);
+    let mut periods: BTreeMap<Q, Q> = (own.periods.iter())
+        .filter(|p| !written(p.0))
+        .copied()
+        .collect();
+    let mut depth = Curve::new();
+    let mut open = Curve::new();
+    // (A step a two-thousandth of a bar long, while the mouth is shut.)
+    let edge = Q::ratio::<1, 2048>();
+    let go = |line: &mut Curve, t: Q, v: f32| match line.points().last().copied() {
+        Some((last, was)) if last >= t => match was == v {
+            true => Ok(()),
+            false => line.to(last.plus(edge)?, v),
+        },
+        _ => line.to(t, v),
+    };
+    let sampled = |t: Q| sample_curve(&own.depth, t, 1.0);
+    let as_theirs = |line: &mut Curve, from: Q, to: Option<Q>| -> Result<(), Refused> {
+        go(line, from, sampled(from))?;
+        for (t, v) in own.depth.points() {
+            if *t > from.plus(edge)? && to.is_none_or(|to| *t < to) {
+                line.to(*t, *v)?;
+            }
+        }
+        match to {
+            Some(to) if to > from.plus(edge)? => line.to(to, sampled(to)),
+            _ => Ok(()),
+        }
+    };
+    let mut done = Q::ZERO;
+    for s in &sways {
+        if s.at > done {
+            as_theirs(&mut depth, done, Some(s.at))?;
+            go(&mut open, done, 0.0)?;
+            go(&mut open, s.at, 0.0)?;
+        }
+        let held = s.period <= Q::ZERO;
+        for (line, v) in [
+            (&mut depth, if held { 0.0 } else { s.depth }),
+            (&mut open, if held { s.depth } else { 0.0 }),
+        ] {
+            go(line, s.at, v)?;
+            go(line, s.end, v)?;
+        }
+        if !held {
+            periods.insert(s.at, s.period);
+            for n in w.notes.iter().filter(|n| s.at < n.at && n.at < s.end) {
+                periods.insert(n.at, s.period);
+            }
+        }
+        if !written(s.end)
+            && let Some(p) = theirs(s.end)
+        {
+            periods.entry(s.end).or_insert(p);
+        }
+        done = done.max(s.end);
+    }
+    as_theirs(&mut depth, done, None)?;
+    go(&mut open, done, 0.0)?;
+    if sways.iter().all(|s| s.period > Q::ZERO || s.depth == 0.0) {
+        open = Curve::new();
+    }
+    Ok(Some(crate::pattern::score::Mouth {
+        periods: periods.into_iter().collect(),
+        depth,
+        open,
+    }))
 }
 
 /// What the players moved from where it is written, kept for the

@@ -1,0 +1,250 @@
+//! A bass's mouth, written on the page: what is said is what moves, beat by
+//! beat, in the score and in what comes out of it.
+
+use super::super::super::{Piece, piece_of};
+use super::{lit, versions_of};
+use crate::pattern::measure;
+use crate::pattern::score::{Mouth, Part};
+use crate::pattern::time::Q;
+
+fn wub(phrases: &str, sections: &str) -> Result<Piece, String> {
+    let page = format!(
+        "(use \"forms\") {phrases}
+         (song t (bpm 120) (key d minor)
+           (players (wub wobble (level 6)) (sub long-808) (lead cello))
+           {sections})"
+    );
+    piece_of("test", 0, page)
+}
+
+fn mouth(p: &Piece) -> Mouth {
+    let found = (p.score.parts().iter()).find_map(|held| match &held.part {
+        Part::Wobble(w) => w.mouth.clone(),
+        _ => None,
+    });
+    found.expect("a mouth")
+}
+
+/// A beat, in bars.
+fn beats(n: i64) -> Q {
+    Q::bars(n).over(Q::bars(4)).unwrap()
+}
+
+/// How often it opens in a bar, and from when, up to a bar.
+fn moves(m: &Mouth, to: i64) -> Vec<(f64, f64)> {
+    (m.periods.iter())
+        .filter(|p| p.0 < Q::bars(to))
+        .map(|(at, period)| (4.0 * at.to_f64(), 0.25 / period.to_f64()))
+        .collect()
+}
+
+#[test]
+fn a_mouth_moves_as_its_list_says_inside_one_note() {
+    // One note of four bars, and a beat for each item; 1/2 has its two.
+    let p = wub(
+        "(phrase sway (rates 1 2 4 3 1/2 0 - (4 1/2)))",
+        "(section 4 full (wub (wobbled sway (low (low (tune (1 16)))))))",
+    )
+    .unwrap();
+    let m = mouth(&p);
+    let said = moves(&m, 2);
+    let want = [
+        (0.0, 1.0),
+        (1.0, 2.0),
+        (2.0, 4.0),
+        (3.0, 3.0),
+        (4.0, 0.5),
+        (8.0, 4.0),
+    ];
+    // (Between the sixth beat and the eighth it does not swing at all.)
+    let swings: Vec<_> = said.iter().filter(|s| !(6.0..8.0).contains(&s.0)).collect();
+    let of_first: Vec<_> = want[..5].iter().collect();
+    assert_eq!(swings[..5], of_first[..], "{said:?}");
+    let at = |line: &crate::pattern::form::Line, beat: f64| -> f32 {
+        let t = beat / 4.0;
+        let pts = line.points();
+        let k = pts.partition_point(|p| p.0.to_f64() <= t);
+        let (a, b) = (pts[k - 1], pts.get(k).copied().unwrap_or(pts[k - 1]));
+        let span = (b.0.to_f64() - a.0.to_f64()).max(1e-9);
+        a.1 + (b.1 - a.1) * ((t - a.0.to_f64()) / span).min(1.0) as f32
+    };
+    for (beat, depth, open) in [
+        (0.5, 1.0, 0.0),
+        (4.5, 1.0, 0.0),
+        (6.5, 0.0, 1.0),
+        (7.5, 0.0, 0.0),
+        (8.5, 0.5, 0.0),
+        (9.5, 1.0, 0.0),
+    ] {
+        assert_eq!(at(&m.depth, beat), depth, "deep at beat {beat}");
+        assert_eq!(at(&m.open, beat), open, "open at beat {beat}");
+    }
+    // Each is lit while it moves, where it stands.
+    let shown: Vec<(f64, String)> = (p.lit.iter())
+        .filter(|l| l.who.as_deref() == Some("wub") && l.from < 2.25)
+        .map(|l| (4.0 * l.from, lit(&p, l)))
+        .filter(|l| !l.1.contains("tune") && !l.1.contains("low") && !l.1.contains("wobbled"))
+        .filter(|l| l.1 != "(1 16)")
+        .collect();
+    let items: Vec<&str> = shown.iter().map(|s| s.1.as_str()).collect();
+    assert_eq!(items, ["1", "2", "4", "3", "1/2", "0", "-", "(4 1/2)"]);
+}
+
+#[test]
+fn a_stroke_starts_the_mouth_shut_and_a_half_time_wobble_is_half_as_fast() {
+    // A note struck between beats: the same rate, begun again there.
+    let p = wub(
+        "",
+        "(section 1 full (wub (wobbled (rates 2) (low (low (tune (1 1/2) (1 1) (1 5/2)))))))",
+    )
+    .unwrap();
+    let starts: Vec<f64> = moves(&mouth(&p), 1).iter().map(|m| m.0).collect();
+    assert_eq!(starts, [0.0, 0.5, 1.0, 1.5, 2.0, 3.0]);
+    let p = wub(
+        "",
+        "(section 2 full (wub (half-time (wobbled (rates 4) (low (low (tune (1 4))))))))",
+    )
+    .unwrap();
+    let all = moves(&mouth(&p), 2);
+    assert!(all.iter().all(|m| m.1 == 2.0), "{all:?}");
+}
+
+#[test]
+fn a_wobble_is_rewritten_like_any_riff() {
+    let line = "(wub (loop (wobbled sway (low (low (tune (1 8)))))))";
+    let p = wub(
+        "(phrase sway (rates 1 1 2 4 1 1 3 3))",
+        &format!(
+            "(section 2 full {line})
+             (section 2 full (rewrite sway (traded 3 4)) {line})
+             (section 2 full (rewrite sway turned-round) {line})
+             (section 2 full (rewrite sway (anew turned-round (said-twice 2))) {line})
+             (section 2 full (rewrite sway as-written) {line})"
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        versions_of(&p, "sway"),
+        [
+            "(rates 1 1 4 2 1 1 3 3)",
+            "(rates 1 4 2 1 1 3 3 1)",
+            "(rates 4 2 1 1 3 3 1 1)",
+            "(rates 1 1 2 4 1 1 3 3)"
+        ]
+    );
+    let all = moves(&mouth(&p), 10);
+    let rates = |bar: i64| -> Vec<f64> {
+        let from = 4.0 * bar as f64;
+        (all.iter())
+            .filter(|m| from <= m.0 && m.0 < from + 8.0)
+            .map(|m| m.1)
+            .collect()
+    };
+    assert_eq!(rates(0), [1.0, 1.0, 2.0, 4.0, 1.0, 1.0, 3.0, 3.0]);
+    assert_eq!(rates(2), [1.0, 1.0, 4.0, 2.0, 1.0, 1.0, 3.0, 3.0]);
+    assert_eq!(rates(8), rates(0));
+    // (Lit in the version it is.)
+    assert!((p.lit.iter()).any(|l| l.version == Some(0) && lit(&p, l) == "4"));
+}
+
+#[test]
+fn where_nothing_is_written_the_player_moves_as_ever() {
+    let of = |second: &str| {
+        let p = wub(
+            "",
+            &format!(
+                "(section 2 full (wub (loop (low (low (tune (1 4)))))))
+                 (section 2 full {second})
+                 (section 2 full (wub (loop (low (low (tune (1 4)))))))"
+            ),
+        );
+        mouth(&p.unwrap())
+    };
+    let own = of("(wub (loop (low (low (tune (1 4))))))");
+    let some = of("(wub (wobbled (rates 8) (loop (low (low (tune (1 4)))))))");
+    let outside = |m: &Mouth| -> Vec<(Q, Q)> {
+        let in_it = |t: Q| t >= Q::bars(2) && t < Q::bars(4);
+        (m.periods.iter().copied())
+            .filter(|p| !in_it(p.0))
+            .collect()
+    };
+    assert_eq!(outside(&own), outside(&some));
+    assert!(own.open.is_empty());
+    let within: Vec<_> = (some.periods.iter())
+        .filter(|p| p.0 >= Q::bars(2) && p.0 < Q::bars(4))
+        .collect();
+    assert_eq!(within.len(), 8);
+    assert!(
+        within
+            .iter()
+            .all(|p| p.1 == beats(1).over(Q::bars(8)).unwrap())
+    );
+}
+
+#[test]
+fn what_cannot_wobble_says_so_where_it_stands() {
+    for (line, said) in [
+        ("(lead (wobbled (rates 1 2) (tune (1 4))))", "no mouth"),
+        ("(wub (wobbled (tune 1) (tune (1 4))))", "no list of rates"),
+        ("(wub (wobbled (rates 1 9) (tune (1 4))))", "eight times"),
+        (
+            "(wub (wobbled (rates 1/4) (tune (1 4))))",
+            "once in two beats",
+        ),
+        ("(wub (wobbled (rates (2 3)) (tune (1 4))))", "from 0 to 1"),
+        ("(wub (rates 1 2))", "wobbled"),
+    ] {
+        let e = wub("", &format!("(section 1 full {line})")).unwrap_err();
+        assert!(e.contains(said), "{line}: {e}");
+    }
+}
+
+/// How often the top of a sound opens in each beat, from its rendered noise:
+/// its highs, in steps of a hundred and fiftieth of a second, over their
+/// middle.
+fn openings(p: &Piece, beats: usize) -> Vec<usize> {
+    let audio = measure::render(&p.score, 0.5).unwrap();
+    let rate = crate::pattern::lower::RATE as f64;
+    let mono: Vec<f32> = audio.chunks_exact(2).map(|c| 0.5 * (c[0] + c[1])).collect();
+    // (Twice the difference of neighbours: what is high in it.)
+    let high: Vec<f32> = mono.windows(3).map(|w| w[2] - 2.0 * w[1] + w[0]).collect();
+    let step = (rate / 150.0) as usize;
+    let level: Vec<f64> = (high.chunks(step))
+        .map(|c| (c.iter().map(|x| f64::from(x * x)).sum::<f64>() / c.len() as f64).sqrt())
+        .collect();
+    (0..beats)
+        .map(|b| {
+            // (Half a second a beat.)
+            let own = &level[b * 75..(b + 1) * 75];
+            let (lo, hi) = own
+                .iter()
+                .fold((f64::MAX, 0.0f64), |(l, h), x| (l.min(*x), h.max(*x)));
+            let (up, down) = (lo + 0.55 * (hi - lo), lo + 0.3 * (hi - lo));
+            let mut open = false;
+            let mut n = 0;
+            for x in own {
+                if !open && *x > up {
+                    (open, n) = (true, n + 1);
+                } else if open && *x < down {
+                    open = false;
+                }
+            }
+            n
+        })
+        .collect()
+}
+
+#[test]
+fn the_bass_that_is_heard_moves_as_the_page_says() {
+    let of = |rates: &str| {
+        let line =
+            format!("(section 4 full (wub (wobbled (rates {rates}) (low (low (tune (1 16)))))))");
+        openings(&wub("", &line).unwrap(), 8)
+    };
+    let said = [1, 2, 4, 3, 2, 1, 3, 4];
+    let heard = of("1 2 4 3 2 1 3 4");
+    println!("{heard:?}");
+    assert_eq!(heard, said);
+    // One item not followed is heard, and caught.
+    assert_ne!(of("1 2 4 4 2 1 3 4"), said);
+}

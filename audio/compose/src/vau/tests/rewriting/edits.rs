@@ -17,6 +17,7 @@ const BEAT: &str = "(grid (kick \"X-----X---------\") (snare \"----X--X--------\
 const LINE: &str = "(pulse \"X---X-----------\" (roots (low way)))";
 const RIFF: &str = "(join \"X..\" \"XX...\" \"X.\")";
 const STEPS: &str = "\"X-----X--x------\"";
+const RATES: &str = "(rates 1 1 2 4 (3 1/2) 0 -)";
 const CUT: &str = "(razor groove \"abcd\" \"efgh\" \"ijkl\" \"mnop\")";
 const BREAK: &str = "(seq run run run run)";
 const CHORDS: &str = "(chords (1 1) (4 1) (6 1) (5 1))";
@@ -29,6 +30,12 @@ const EDITS: &[(&str, &str)] = &[
     ("(strokes-by 'add 1)", LINE),
     ("(strokes-by 'turn 1)", BEAT),
     ("(strokes-by 'add 1)", STEPS),
+    ("turned-round", RATES),
+    ("(traded 3 4)", RATES),
+    ("(said-twice 2)", RATES),
+    ("(piece-at 4 8)", RATES),
+    ("(without 1)", RATES),
+    ("(and-a 3)", RATES),
     ("(lifted 3)", STEPS),
     ("fuller", STEPS),
     ("emptier", STEPS),

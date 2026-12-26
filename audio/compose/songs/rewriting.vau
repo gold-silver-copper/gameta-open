@@ -120,7 +120,7 @@
 ; Begun one further on, and so with a rule's own edits, a riff's cells, bars.
 (op turned-round (m) here
   (let m (written-out m here))
-  (if (if (count m) (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join)) 0)
+  (if (if (count m) (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join) (is (called m) 'rates)) 0)
     '(,(called m) ,@(tail m) ,(nth m 1))
     (strokes-by 'turn 3 m)))
 ; Its bones: of each bar the first note of a beat or more, and the last.

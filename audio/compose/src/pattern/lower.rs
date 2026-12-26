@@ -714,7 +714,11 @@ fn lower_parts(
                     let wub = Source::lfo(lfo, Map::onto(0.0, 1.0));
                     let depth = curve::<Ratio>(&m.depth)?
                         .map_or(Source::from(Curve::constant(1.0)), Source::from);
-                    s.bind(node, Wobble::MOUTH, wub * depth);
+                    let mouth = match curve::<Ratio>(&m.open)? {
+                        Some(open) => wub * depth + Source::from(open),
+                        None => wub * depth,
+                    };
+                    s.bind(node, Wobble::MOUTH, mouth);
                 }
                 if let Some(c) = curve(&w.fold)? {
                     s.bind(node, Wobble::FOLD, c);

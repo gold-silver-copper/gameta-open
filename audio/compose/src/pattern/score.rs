@@ -258,6 +258,8 @@ pub struct KitStrips {
 pub struct Mouth {
     pub periods: Vec<(Q, Q)>,
     pub depth: Line,
+    /// How far it is held open besides, 0..1 (nothing: not at all).
+    pub open: Line,
 }
 
 #[derive(Clone, Debug, PartialEq)]
