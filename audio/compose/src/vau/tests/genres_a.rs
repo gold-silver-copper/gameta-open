@@ -4,7 +4,9 @@
 //! for it; a fugue's entries are its subject. The marks were fixed before
 //! any result was seen: ~/code/notes/gameta-open/vau/better/genres-a.md.
 
+use super::sung;
 use crate::pattern::time::Q;
+use crate::pattern::tower::Scale;
 use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
@@ -425,7 +427,12 @@ fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
 // ---- Quality ---------------------------------------------------------------
 
 /// A phrase of a page alone, one note at a time (the top of a chord).
-fn alone(p: &Played, g: &'static Genre, d: Draw, phrase: &str) -> Option<Vec<(Q, Q, f32)>> {
+fn alone(
+    p: &Played,
+    g: &'static Genre,
+    d: Draw,
+    phrase: &str,
+) -> Option<(Vec<sung::Note>, i32, Scale)> {
     let start = p.page.find("(song ")?;
     let key = p.page[start..].find("(key ")?;
     let end = p.page[start + key..].find(')')?;
@@ -444,53 +451,7 @@ fn alone(p: &Played, g: &'static Genre, d: Draw, phrase: &str) -> Option<Vec<(Q,
             }
         }
     }
-    Some(top.into_values().collect())
-}
-
-fn singable(t: &[(Q, Q, f32)]) -> Result<(), String> {
-    let d: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
-    let k = d.len().max(1) as f64;
-    let steps = d.iter().filter(|x| x.abs() <= 2.0).count() as f64 / k;
-    let leaps = d.iter().filter(|x| x.abs() > 7.0).count() as f64 / k;
-    let held = t.iter().any(|x| x.1 >= Q::ratio::<1, 4>());
-    let cells: Vec<String> = (0..t.len().saturating_sub(3))
-        .map(|i| {
-            let w = &t[i..i + 4];
-            let iv: Vec<String> = w
-                .windows(2)
-                .map(|p| format!("{}", p[1].2 - p[0].2))
-                .collect();
-            let ls: Vec<String> = w.iter().map(|x| format!("{}", x.1.to_f64())).collect();
-            format!("{iv:?}{ls:?}")
-        })
-        .collect();
-    let twice = cells
-        .iter()
-        .enumerate()
-        .any(|(i, c)| cells[i + 1..].contains(c));
-    let peak = t.iter().map(|x| x.2).fold(f32::MIN, f32::max);
-    let peaks = t.iter().filter(|x| x.2 == peak).count();
-    let mut no = Vec::new();
-    if steps < 0.5 {
-        no.push(format!("steps {steps:.2}"));
-    }
-    if leaps > 0.1 {
-        no.push(format!("leaps {leaps:.2}"));
-    }
-    if !held {
-        no.push("nothing held".into());
-    }
-    if !twice {
-        no.push("no idea said twice".into());
-    }
-    if peaks != 1 {
-        no.push(format!("{peaks} peaks"));
-    }
-    if no.is_empty() {
-        Ok(())
-    } else {
-        Err(no.join(", "))
-    }
+    Some((top.into_values().collect(), s.key, s.mode))
 }
 
 fn song_sections(page: &str) -> Vec<Node> {
@@ -1084,7 +1045,7 @@ fn grating(p: &Played, scenes: &[super::Scene]) -> usize {
 }
 
 fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
-    let subject = alone(p, g, d, "subject")?;
+    let subject = alone(p, g, d, "subject")?.0;
     let voices: Vec<Vec<(Q, Q, f32)>> = (parts(&p.song).into_iter())
         .filter(|(who, _)| matches!(&**who, "treble" | "alto" | "tenor" | "bass"))
         .map(|(_, v)| line_of(&v))
@@ -1217,7 +1178,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
             .unwrap_or_default()
     });
     let rhythms = all.iter().map(|p| {
-        let t = alone(p, g, d, g.tune).unwrap_or_default();
+        let t = alone(p, g, d, g.tune).map_or(Vec::new(), |t| t.0);
         let l: Vec<String> = t
             .iter()
             .map(|x| format!("{}", x.1.to_f64() * 4.0))
@@ -1225,7 +1186,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
         l.join(" ")
     });
     let tunes = all.iter().map(|p| {
-        let t = alone(p, g, d, g.tune).unwrap_or_default();
+        let t = alone(p, g, d, g.tune).map_or(Vec::new(), |t| t.0);
         let l: Vec<String> = t
             .windows(2)
             .map(|x| format!("{}", x[1].2 - x[0].2))
@@ -1338,7 +1299,7 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
         }
         let fails: Vec<String> = (of.played.iter())
             .filter_map(|p| match alone(p, g, d, g.tune) {
-                Some(t) => singable(&t).err(),
+                Some((t, key, mode)) => sung::singable(&t, key, mode).err(),
                 None => Some("no tune".into()),
             })
             .collect();
