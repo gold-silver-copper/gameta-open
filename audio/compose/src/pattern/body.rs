@@ -36,8 +36,8 @@
 //! comment says so. Everything is in seconds and metres.
 
 pub use synth::instruments::node::Drum;
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The shortest time between two wrist strokes of one hand, fresh
 /// (seconds): eight a second a hand, sixteen for the pair, the top of what
@@ -336,15 +336,35 @@ fn sane(loud: f64) -> f64 {
     }
 }
 
-/// What a stroke is worth to the bar: what is lost when it is left out.
-/// It goes as the stroke's energy, so the softest goes first; a backbeat
-/// (an accented snare) is worth more than everything else in a passage
-/// together. (In a passage a flam's grace note is worth [`GRACE`] more:
-/// see [`Performance::lost`].)
-pub fn worth(stroke: &Stroke) -> u64 {
+/// What a kick on the one of a bar is worth over its own loudness: it is
+/// kept before its neighbours are, in any metre.
+pub const DOWNBEAT: u64 = 100_000;
+
+/// What a kick at a scene entrance or band slam is worth over its own
+/// loudness: the last kick to go, beside the backbeat.
+pub const ANCHOR: u64 = 1_000_000;
+
+/// What a stroke is worth to a bar of `bar` sixteenths: what is lost when it
+/// is left out. It goes as the stroke's energy, so the softest goes first; a
+/// kick on the one (`step % bar == 0`, on the sixteenth) is worth [`DOWNBEAT`]
+/// more; a backbeat (an accented snare) is worth more than everything else in
+/// a passage together. (In a passage a flam's grace note is worth [`GRACE`]
+/// more, and an anchored kick [`ANCHOR`] more: see [`Performance::lost`].)
+pub fn worth_in(stroke: &Stroke, bar: i64) -> u64 {
     let loud = sane(stroke.loud);
     let backbeat = stroke.piece == Drum::Snare && loud >= 0.9;
-    10 + (1000.0 * loud * loud).round() as u64 + if backbeat { 1_000_000 } else { 0 }
+    let one = bar > 0
+        && stroke.piece == Drum::Kick
+        && stroke.late == 0
+        && stroke.step.rem_euclid(bar) == 0;
+    10 + (1000.0 * loud * loud).round() as u64
+        + if backbeat { 1_000_000 } else { 0 }
+        + if one { DOWNBEAT } else { 0 }
+}
+
+/// What a stroke is worth in a 4/4 bar (`16` sixteenths): [`worth_in`].
+pub fn worth(stroke: &Stroke) -> u64 {
+    worth_in(stroke, 16)
 }
 
 /// What a flam's grace note is worth over its own loudness: a stroke
@@ -606,13 +626,27 @@ impl Drummer {
         })
     }
 
-    /// The passage as this drummer plays it at `clock`'s tempo: planned,
-    /// then played. The strokes may be in any order.
+    /// The passage as this drummer plays it at `clock`'s tempo (4/4, no
+    /// external band anchors): planned, then played. The strokes may be in
+    /// any order.
     pub fn perform(&self, strokes: &[Stroke], clock: Clock) -> Performance {
+        self.perform_in(strokes, clock, 16, &BTreeSet::new())
+    }
+
+    /// The passage as this drummer plays it in bars of `bar` sixteenths,
+    /// where `anchors` are sixteenths a scene enters or the band strikes
+    /// together (a kick there is the last to go, before its neighbours).
+    pub fn perform_in(
+        &self,
+        strokes: &[Stroke],
+        clock: Clock,
+        bar: i64,
+        anchors: &BTreeSet<i64>,
+    ) -> Performance {
         let mut out = Performance::default();
         if self.body {
             for feet in [false, true] {
-                let notes = self.notes(strokes, clock, feet);
+                let notes = self.notes(strokes, clock, feet, bar, anchors);
                 let limbs = [self.limb(feet, true), self.limb(feet, false)];
                 let did = self.plan(&notes, limbs);
                 self.play(&notes, &did, limbs, clock, &mut out);
@@ -649,7 +683,14 @@ impl Drummer {
     /// due, each with how tired its limbs are by then: tiredness is the
     /// work asked so far, less what has been rested off, past the half a
     /// limb carries freely.
-    fn notes(&self, strokes: &[Stroke], clock: Clock, feet: bool) -> Vec<Note> {
+    fn notes(
+        &self,
+        strokes: &[Stroke],
+        clock: Clock,
+        feet: bool,
+        bar: i64,
+        anchors: &BTreeSet<i64>,
+    ) -> Vec<Note> {
         let mut notes: Vec<Note> = (strokes.iter().enumerate())
             .filter(|(_, s)| (s.piece == Drum::Kick) == feet)
             .map(|(index, s)| Note {
@@ -658,7 +699,12 @@ impl Drummer {
                 loud: sane(s.loud),
                 tired: 0.0,
                 shut: false,
-                worth: worth(s),
+                worth: worth_in(s, bar)
+                    + if s.piece == Drum::Kick && s.late == 0 && anchors.contains(&s.step) {
+                        ANCHOR
+                    } else {
+                        0
+                    },
                 wrote: *s,
             })
             .collect();
@@ -2366,5 +2412,73 @@ mod tests {
         assert!((clock.at(2, 0) - 0.2).abs() < 1e-12);
         assert!((clock.at(1, 0) - 0.112).abs() < 1e-12);
         assert!((clock.at(4, -2) - 0.375).abs() < 1e-12);
+    }
+
+    /// A kick on the one (in 4/4, 7/8, or 3/4) or at an anchor (a scene
+    /// entrance or band slam) is the last kick to go: even when written
+    /// softer than the sixteenth before or after it, its neighbours are
+    /// dropped instead. Includes a planted fault check.
+    #[test]
+    fn a_kick_on_the_one_or_an_anchor_is_kept_over_its_neighbours() {
+        let one_faults = |perf: &Performance, bar: i64, anchors: &BTreeSet<i64>| -> usize {
+            perf.dropped
+                .iter()
+                .filter(|d| {
+                    d.stroke.piece == Drum::Kick
+                        && d.stroke.late == 0
+                        && (d.stroke.step.rem_euclid(bar) == 0 || anchors.contains(&d.stroke.step))
+                })
+                .count()
+        };
+
+        for bar in [16i64, 14, 12] {
+            let mut strokes = Vec::new();
+            let mut anchors = BTreeSet::new();
+            for b in 0..6i64 {
+                let one = b * bar;
+                anchors.insert(one);
+                // Soft kick on the ONE surrounded by louder neighbours before & after,
+                // plus a closed hat so the weak foot stays on the hat pedal.
+                if one > 0 {
+                    strokes.push(s(one - 1, Drum::Kick, 0.85));
+                }
+                strokes.push(s(one, Drum::Kick, 0.52));
+                strokes.push(s(one + 1, Drum::Kick, 0.82));
+                strokes.push(s(one, Drum::Hat, 0.7));
+            }
+            // Mid-bar anchored band slam surrounded by louder neighbours.
+            let slam = 2 * bar + 6;
+            anchors.insert(slam);
+            strokes.push(s(slam - 1, Drum::Kick, 0.88));
+            strokes.push(s(slam, Drum::Kick, 0.50));
+            strokes.push(s(slam + 1, Drum::Kick, 0.88));
+
+            for bpm in [150.0, 180.0, 220.0] {
+                for double in [false, true] {
+                    let mut d = Drummer::new(7).plain();
+                    d.double = double;
+                    let perf = d.perform_in(&strokes, Clock::straight(bpm), bar, &anchors);
+                    assert_eq!(
+                        one_faults(&perf, bar, &anchors),
+                        0,
+                        "bar={bar} bpm={bpm} double={double}: dropped={:?}",
+                        perf.dropped
+                    );
+                    assert!(
+                        !perf.dropped.is_empty(),
+                        "bar={bar} bpm={bpm} double={double}: expected neighbour drop"
+                    );
+                }
+            }
+
+            // Planted fault: dropping a kick on the one must trip the law.
+            let mut faulted = Performance::default();
+            faulted.dropped.push(Dropped {
+                index: 0,
+                stroke: s(bar, Drum::Kick, 0.52),
+                why: Why::Fast,
+            });
+            assert_eq!(one_faults(&faulted, bar, &anchors), 1);
+        }
     }
 }
