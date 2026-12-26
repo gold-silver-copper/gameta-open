@@ -31,12 +31,43 @@ fn hold(law: impl Fn(&Piece) -> Wrong) {
     );
 }
 
-/// The first of the forty with its page changed, for a law to catch.
-fn broken(change: impl Fn(&str) -> String) -> Piece {
-    let whole = super::super::page("living", SONGS.start).unwrap();
-    let page = change(&whole);
-    assert_ne!(page, whole, "nothing was broken");
-    piece_of("living", SONGS.start, page).unwrap_or_else(|e| panic!("{e}"))
+/// A small living song that keeps every law here, and is broken by hand for
+/// each to catch: whatever the book comes to write, this stays.
+const WHOLE: &str = "(use \"rewriting\")
+(phrase way (chords (1 4) (4 4)))
+(phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+(phrase rule (then (lifted 2) turned-round))
+(song whole (bpm 120) (key d minor) (players (lead cello) (held pad))
+(section 8 open 0.3 (over way) (lead (loop theme)))
+(section 8 full 0.7 (over way) (rewrite theme rule) (held (loop way)) (lead (loop theme)))
+(section 8 full 0.8 (over way) (rewrite theme rule) (held (loop way)) (lead (loop theme)))
+(section 8 quiet 0.4 (over way) (rewrite theme rule) (held (loop way)) (lead (loop theme)))
+(section 8 full 0.9 (over way) (rewrite theme rule) (held (loop way)) (lead (loop theme)))
+(section 8 close 0.3 (over way) (rewrite theme rule) (lead (loop theme))))";
+
+fn by_hand(page: String) -> Piece {
+    piece_of("living", 0, page).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The small song broken: the first of `what` is `other`.
+fn broken(what: &str, other: &str) -> Piece {
+    assert!(WHOLE.contains(what), "nothing to break");
+    by_hand(WHOLE.replacen(what, other, 1))
+}
+
+#[test]
+fn a_small_song_keeps_every_law_until_it_is_broken() {
+    let p = by_hand(WHOLE.into());
+    for law in [
+        five_rewrites_are_heard,
+        no_version_follows_itself,
+        nothing_is_prepared,
+        every_part_is_in_reach,
+        it_ends_by_itself,
+        nobody_is_named_and_silent,
+    ] {
+        assert_eq!(law(&p), None);
+    }
 }
 
 /// The phrases as the page first says them.
@@ -44,7 +75,7 @@ fn phrases(p: &Piece) -> BTreeMap<String, Node> {
     (read("page", &p.page).unwrap().iter())
         .filter(|t| t.head() == Some("phrase"))
         .map(|t| match t.list().unwrap() {
-            [_, name, body] => (name.to_string(), body.clone()),
+            [_, name, body, ..] => (name.to_string(), body.clone()),
             other => panic!("not a phrase: {other:?}"),
         })
         .collect()
@@ -128,7 +159,7 @@ fn five_rewrites_are_heard(p: &Piece) -> Wrong {
 #[test]
 fn a_living_song_is_heard_to_change() {
     hold(five_rewrites_are_heard);
-    let still = broken(idle);
+    let still = by_hand(idle(WHOLE));
     assert!(!still.versions.is_empty());
     assert_eq!(
         five_rewrites_are_heard(&still),
@@ -153,7 +184,7 @@ fn no_version_follows_itself(p: &Piece) -> Wrong {
 #[test]
 fn a_living_phrase_is_never_rewritten_to_what_it_was() {
     hold(no_version_follows_itself);
-    let once = broken(|page| page.replacen("(rewrite theme rule)", "(rewrite theme (then))", 1));
+    let once = broken("(rewrite theme rule)", "(rewrite theme (then))");
     assert!(no_version_follows_itself(&once).is_some());
 }
 
@@ -177,8 +208,7 @@ fn nothing_is_prepared(p: &Piece) -> Wrong {
 #[test]
 fn a_living_page_has_nothing_ready_in_advance() {
     hold(nothing_is_prepared);
-    let two =
-        broken(|page| page.replacen("(phrase ", "(phrase other-theme (tune 1))\n(phrase ", 1));
+    let two = broken("(phrase ", "(phrase other-theme (tune 1))\n(phrase ");
     assert!(nothing_is_prepared(&two).is_some());
 }
 
@@ -216,7 +246,7 @@ fn every_part_is_in_reach(p: &Piece) -> Wrong {
 fn a_living_tune_stays_where_it_can_be_played() {
     hold(every_part_is_in_reach);
     let up = "(high (high (high (high (loop theme)))))";
-    let far = broken(|page| page.replacen("(lead (loop theme))", &format!("(lead {up})"), 1));
+    let far = broken("(lead (loop theme))", &format!("(lead {up})"));
     assert!(every_part_is_in_reach(&far).is_some());
 }
 
@@ -235,24 +265,13 @@ fn it_ends_by_itself(p: &Piece) -> Wrong {
 #[test]
 fn a_living_song_comes_to_an_end_of_its_own() {
     hold(it_ends_by_itself);
-    let drop_last = |page: &str, n: usize| {
-        let mut out = page.to_owned();
-        for _ in 0..n {
-            let at = out.rfind("(section ").unwrap();
-            let line = out[..at].matches('\n').count() as u32 + 1;
-            let col = (at - out[..at].rfind('\n').unwrap()) as u32;
-            out = put(&out, (line, col), "");
-        }
-        out
-    };
-    let short = broken(|page| drop_last(page, 8));
+    let last = WHOLE.rfind("(section ").unwrap();
+    let short = by_hand(format!("{})", &WHOLE[..last]));
     assert!(it_ends_by_itself(&short).is_some());
-    let empty = "(section 8 close 0.3 (lead (rest 32))) (section 4 still 0.2 (lead (rest 16)))";
-    let trails = broken(|page| {
-        let page = drop_last(page, 1);
-        let end = page.trim_end().rfind(')').unwrap();
-        format!("{} {empty})", &page[..end])
-    });
+    let trails = by_hand(format!(
+        "{}(section 8 close 0.3 (lead (rest 32))))",
+        &WHOLE[..last]
+    ));
     let said = it_ends_by_itself(&trails).unwrap();
     assert!(said.starts_with("last heard"), "{said}");
 }
@@ -267,11 +286,11 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
         .filter_map(Node::head)
         .collect();
     let mut from = 0.0;
-    for s in song.iter().filter(|l| l.head() == Some("section")) {
+    for s in super::scenes(&p.page) {
         let l = s.list().unwrap();
         let to = from + l[1].to_string().parse::<f64>().unwrap();
         let mut named = Vec::new();
-        for line in &l[2..] {
+        for line in l[2..].iter().filter(|x| !super::edits(&x.to_string())) {
             words(line, &mut named);
         }
         for who in players.iter().filter(|w| named.iter().any(|n| n == *w)) {
@@ -282,7 +301,6 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
         }
         from = to;
     }
-    // (A song whose sections are said some other way is not read by this.)
     let end = p.score.chart.end.to_f64();
     ((from - end).abs() > 1e-9).then(|| format!("sections of {from} bars in a song of {end}"))
 }
@@ -290,7 +308,7 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
 #[test]
 fn whoever_a_living_section_names_is_heard_in_it() {
     hold(nobody_is_named_and_silent);
-    let mute = broken(|page| page.replacen("(lead (loop theme))", "(lead (rest 16))", 1));
+    let mute = broken("(lead (loop theme))", "(lead (rest 32))");
     let said = nobody_is_named_and_silent(&mute).unwrap();
     assert!(said.contains("lead is silent"), "{said}");
 }
