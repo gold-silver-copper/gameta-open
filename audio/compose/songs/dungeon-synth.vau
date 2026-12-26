@@ -52,3 +52,6 @@
 (op ds-leading (who other tonic least most) here
   (let up (ds-octave who tonic least most))
   (if (+ (< up 0) (= up 9)) other who))
+; How loud a chair that holds chords is: men and the soft pipes are far louder
+; than the rest for the same number.
+(op ds-held (who level-of) here (if (+ (is who 'monks) (is who 'pipe-pad)) (- level-of 9) level-of))
