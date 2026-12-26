@@ -1,11 +1,10 @@
 ; Dubstep — riddim: one bass loop of four bars that is bent a little further
-; every eight bars of a drop, for good. It is written in steps above a root
-; and said on the root of each chord, and the chords are written from the
-; tune: `riff` has the rhythm, the tune says where it goes, and it stays at home wherever the tune lets it.
-; The growl says its
-; word in the rests of the loop, however long they have become; the sub is
-; struck where the loop is. In the finale the loop is as it was, and then it
-; takes all its bends at once, with one more that nobody has heard.
+; every eight bars of a drop, for good. Its chords are a vamp written from the
+; tune, and each bar of it begins on its chord's root. The growl says its word
+; in the rests of the loop, however long they have become; the sub is struck
+; where the loop is. The finale begins with all its bends at once, and one more
+; that nobody has heard; and then the loop is as it was, on the chords it had,
+; and stays so.
 (use "bending")
 
 (op a-key () here
@@ -36,7 +35,8 @@
 (op a-loop () here
   (let one (a-full-bar))
   '(seq ,one ,(a-holed-bar) ,one ,(a-turning-bar)))
-; Three for the drops, and the fourth for the finale.
+; Three for the drops, and the fourth for the finale. (A stroke left out is
+; the last thing done to a bar, or it would be filled again.)
 (op some-bends () here
   (let gap '(in-odd (opened ,(pick 3 4))))
   '(then ,@(pick '(l ,gap (in-bar 4 dragged) (in-bar 2 sunk))
@@ -44,7 +44,7 @@
                  '(l (in-bar 4 dragged) ,gap (in-bar 2 sunk))
                  '(l ,gap (in-bar 4 dragged) (in-bar 2 dragged))
                  '(l (in-bar 2 fuller) ,gap (in-bar 4 dragged)))
-     ,(pick '(in-odd fuller) '(in-bar 3 sunk))))
+     (in-odd fuller)))
 
 ; ---- The tune: a chant ----
 (op a-chant () here
@@ -72,24 +72,23 @@
         '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.68) (over way) (drums (loop beats)) (lead (loop (free theme))))
-        '(section 4 open ,(nearly 0.7) (over way) (wub (loop (bass-of riff))) (lead (loop (free theme))))))
+        '(section 4 open ,(nearly 0.7) (over way) (wub (loop (low (low (free riff))))) (lead (loop (free theme))))))
 (op a-parting () here
   (pick
     '(l (section 8 close ,(nearly 0.27) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.24) (over way) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (rewrite riff as-written)
-        (section 8 close ,(nearly 0.36) (over way) (held (leave 4 (loop (low way)))) (wub (leave 4 (loop (bass-of riff))))))
-    '(l (rewrite riff as-written)
-        (section 8 close ,(nearly 0.68) (over way)
+    '(l (section 8 close ,(nearly 0.36) (over way) (held (leave 4 (loop (low way)))) (wub (leave 4 (loop (low (low (free riff))))))))
+    '(l (section 8 close ,(nearly 0.68) (over way)
           (drums (seq (take 7 (loop beats)) one-stroke))
-          (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 7 way)))))))
-          (wub (seq (take 7 (loop (bass-of riff))) (low (low (free (tune (1 4 hard)))))))))))
+          (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 3 way)))))))
+          (wub (seq (take 7 (loop (low (low (free riff))))) (low (low (free (tune (1 4 hard)))))))))))
 
 (op whole-song () here
   (let the-tune (a-theme))
   (let turn (between 1 6))
-  (let bend-it '(l (rewrite riff (next-of bends)) (rewrite bends turned-round)))
-  (let follow '(rewrite way (harmonised theme ,turn) (homely theme)))
+  (let first-chords (eval '(vamp ,the-tune ,turn 0) here))
+  (let bend-it '(l (rewrite riff (next-of bends) (re-rooted way))))
+  (let follow '(rewrite way (anew (vamp theme ,turn) (vamp theme ,(+ turn 1)) (vamp theme ,(+ turn 3)) (vamp theme ,(+ turn 4)))))
   (let growling '(rewrite drop (hotter 0.02) (joined-by (growl (loop (answer-of riff bark))))))
   (let singing '(l (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))))
   (let once-more '(l (rewrite tap as-written) climb))
@@ -101,9 +100,9 @@
     ; riddim: one loop, bent further every eight bars
     (use "forms")
     (use "bending")
-    (phrase way ,(eval '(homely ,the-tune (harmonised ,the-tune ,turn 0)) here))
+    (phrase way ,first-chords)
     (phrase theme ,the-tune)
-    (phrase riff ,(a-loop))
+    (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-loop))) here))
     (phrase bends ,(some-bends))
     (phrase bark ,(pick '(tune (8 1/2) (7 1/4) (8 1/4)) '(tune (8 1/4) (8 1/4) (5 1/2)) '(tune (8 1/4) (5 1/4) (8 1/4) (7 1/4)) '(tune (8 1/4) (8 1/4) (8 1/4) (5 1/4))))
     (phrase low-line (pulse (strokes-of 'riff) (roots (low (low (low way))))))
@@ -121,7 +120,7 @@
         (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge)))
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
-        (drums (par (loop beats) crash-in)) (sub (loop low-line)) (wub (loop (bass-of riff)))))
+        (drums (par (loop beats) crash-in)) (sub (loop low-line)) (wub (loop (low (low (free riff)))))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,(between 140 144))
@@ -159,15 +158,14 @@
             ,@elsewhere ,wide ,@once-more
             ,@bend-it ,@singing drop
             ,@further ,lone ,@once-more))
-      (rewrite riff as-written)
-      (rewrite bark ,(pick 'turned-round '(moved -2)))
+      (rewrite riff as-written bends (re-rooted way))
+      (rewrite bark ,(pick 'turned-round 'retrograde))
       (rewrite beats (kicked-with riff))
-      (rewrite theme as-written)
-      (rewrite way (harmonised theme ,(+ turn 2)) (homely theme) brought-home)
       (rewrite drop (hotter 0.03) (joined-by (held (loud -8 (loop (low way))))))
       drop
-      (rewrite bends turned-round)
-      (rewrite riff bends)
+      (rewrite riff as-written)
+      (rewrite theme as-written)
+      (rewrite way as-written)
       (rewrite beats (kicked-with riff))
       (rewrite drop the-finale)
       drop
