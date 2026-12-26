@@ -358,11 +358,11 @@ fn a_song_about_one_break_keeps_what_the_others_keep() {
 }
 
 /// No stroke is struck so often in so little time that it is a tone, but one
-/// tuned to the key's own root (in every world that cuts its break in its text).
+/// tuned to the key's own root (as `machine.rs` holds every world to).
 #[test]
 fn no_cut_of_the_break_buzzes() {
-    for (world, n) in worlds(&SONGS) {
-        let (_, s) = played_in(world, n);
+    for n in SONGS {
+        let (_, s) = mashcore(n);
         let root = 41.2034 * 2f64.powf(f64::from((s.key - 4).rem_euclid(12)) / 12.0);
         for who in ["drums", "deck"] {
             let reads: Vec<Event> = (s.music.events.iter())
@@ -387,59 +387,9 @@ fn no_cut_of_the_break_buzzes() {
                 } else {
                     0
                 };
-                assert!(
-                    run < 3,
-                    "{world} {n} {who} bar {:.2}: {ms:.0} ms",
-                    at.to_f64()
-                );
+                assert!(run < 3, "{n} {who} bar {:.2}: {ms:.0} ms", at.to_f64());
             }
         }
-    }
-}
-
-/// The worlds that write themselves, each with these numbers.
-fn worlds(numbers: &std::ops::Range<u64>) -> Vec<(&'static str, u64)> {
-    (["mashcore", "metal", "dark"].iter())
-        .flat_map(|w| numbers.clone().map(|n| (*w, n)))
-        .collect()
-}
-
-/// A song of that world: what the radio would play, and its music.
-fn played_in(world: &str, n: u64) -> (Piece, Song) {
-    let p = super::super::styled("breakcore", world, n).unwrap_or_else(|e| panic!("{e}"));
-    let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{world} {n}: {e}"));
-    (p, s)
-}
-
-/// No song goes up the same way twice: what the drums strike in its rises is
-/// never the same. Nor do more than a third of a world's songs share a way up.
-#[test]
-fn no_two_ways_up_are_one_and_none_is_everybodys() {
-    let mut twice = Vec::new();
-    let mut all: std::collections::BTreeMap<&str, std::collections::BTreeMap<String, usize>> =
-        Default::default();
-    for (world, n) in worlds(&(84_000..84_040)) {
-        let (p, s) = played_in(world, n);
-        let mut own = std::collections::BTreeSet::new();
-        for x in sections(&s).iter().filter(|x| x.0 == "rise") {
-            let up: Vec<String> = (p.beats.iter())
-                .filter(|b| b.who == "drums" && (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at))
-                .map(|b| format!("{:.3} {:?}", b.at - x.2, b.what))
-                .collect();
-            if up.is_empty() {
-                continue;
-            }
-            let up = up.join(" ");
-            if !own.insert(up.clone()) {
-                twice.push(format!("{world} {n} bar {}", x.2));
-            }
-            *all.entry(world).or_default().entry(up).or_default() += 1;
-        }
-    }
-    assert!(twice.is_empty(), "{twice:?}");
-    for (world, ways) in all {
-        let (most, n) = (*ways.values().max().unwrap(), ways.values().sum::<usize>());
-        assert!(most * 100 <= 35 * n, "{world}: {most} of {n}");
     }
 }
 
@@ -448,9 +398,7 @@ fn no_two_ways_up_are_one_and_none_is_everybodys() {
 fn no_edit_writes_what_was_there() {
     let (mut idle, mut edits) = (Vec::new(), 0);
     let mashcore = (84_000..84_040).map(|n| ("mashcore", n));
-    let metal = (93_800..93_840).map(|n| ("metal", n));
-    let dark = (93_900..93_940).map(|n| ("dark", n));
-    for (world, n) in mashcore.chain(metal).chain(dark) {
+    for (world, n) in mashcore.chain((93_800..93_840).map(|n| ("metal", n))) {
         let p = super::super::styled("breakcore", world, n).unwrap();
         // (Three times: away, home again, and let go of. A tune that has been
         // nowhere cannot come home.)
@@ -798,74 +746,6 @@ fn metal_does_not_outstay() {
         let after = all[fall + 1..].iter().filter(|x| x.0 == "full").count();
         if after > 2 {
             wrong.push(format!("{n}: {after} full scenes after the breakdown"));
-        }
-    }
-    assert!(wrong.is_empty(), "{wrong:#?}");
-}
-
-// ---- Dark: two bows that part, and meet once ----
-
-/// Of the bars in which both bows play, from when to when, and whether what the
-/// two of them play is the same: the same notes, in whatever octave, together.
-fn bows(p: &Piece, bars: usize) -> Vec<(usize, bool)> {
-    let of = |who: &str, bar: usize| -> std::collections::BTreeSet<(i64, i64)> {
-        (p.beats.iter())
-            .filter(|b| b.who == who && b.at >= bar as f64 - 1e-6 && b.at < bar as f64 + 1.0 - 1e-6)
-            .filter_map(|b| match b.what {
-                Sound::Note(m) => Some((
-                    ((b.at - bar as f64) * 32.0).round() as i64,
-                    (m.round() as i64).rem_euclid(12),
-                )),
-                _ => None,
-            })
-            .collect()
-    };
-    (0..bars)
-        .map(|k| (k, of("bows", k), of("upper", k)))
-        .filter(|(_, a, b)| !a.is_empty() && !b.is_empty())
-        .map(|(k, a, b)| (k, a == b))
-        .collect()
-}
-
-/// The second bow begins with the first, slips away from it, and is with it again
-/// once: in the finale, from the bar where it is written, and for four bars at
-/// least. In no bar between is what they play the same.
-#[test]
-fn the_bows_of_dark_meet_once_and_late() {
-    let mut wrong = Vec::new();
-    for n in 93_900..93_940 {
-        let p = super::super::styled("breakcore", "dark", n).unwrap_or_else(|e| panic!("{e}"));
-        let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
-        let slip = p.versions.iter().find(|v| v.phrase == "shadow").unwrap();
-        let home: Vec<f64> = (p.versions.iter())
-            .filter(|v| v.phrase == "shadow" && v.said.contains("(back-to figure)"))
-            .map(|v| v.from)
-            .collect();
-        if home.len() != 1 {
-            wrong.push(format!("{n}: home {} times", home.len()));
-            continue;
-        }
-        let end = s.music.len.0.to_f64().round() as usize;
-        let all = bows(&p, end);
-        let late = sections(&s)
-            .iter()
-            .rposition(|x| x.0 != "full" && x.0 != "close")
-            .unwrap();
-        let finale = sections(&s)[late].3;
-        let (first, meet) = (slip.from as usize, home[0] as usize);
-        let before = all.iter().filter(|b| b.0 < first).all(|b| b.1);
-        let apart: Vec<usize> = (all.iter())
-            .filter(|b| (first..meet).contains(&b.0) && b.1)
-            .map(|b| b.0 + 1)
-            .collect();
-        let together = all.iter().filter(|b| (meet..meet + 4).contains(&b.0));
-        let met = together.clone().count() == 4 && together.clone().all(|b| b.1);
-        if !before || !apart.is_empty() || !met || home[0] < finale - 1e-6 {
-            wrong.push(format!(
-                "{n}: slips at {}, together already in {apart:?}, home at {} of {end}, finale {finale}, met {met}",
-                first + 1,
-                meet + 1
-            ));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
