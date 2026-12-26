@@ -157,7 +157,7 @@ fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
                 .unwrap_or_default()
                 .iter()
                 .skip(1)
-                .map(books::hired);
+                .map(|n| books::hired(n, &[]));
             Ok(page(&crate::vau::metre::fitted(all.collect())))
         }
         other => Err(format!("{number}: wrote {}", other.kind())),

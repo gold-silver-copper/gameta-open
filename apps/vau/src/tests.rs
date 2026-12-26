@@ -100,9 +100,11 @@ fn every_genre_s_page_sounds_where_its_text_is() {
         let p = piece(genre);
         let page = Page::of(Tune { genre, number: 1 }, &p);
         assert_eq!(page.lines.len(), p.page.lines().count());
+        // (What a phrase became has its places in a text of its own.)
+        let on_page = p.lit.iter().filter(|l| l.version.is_none()).count();
         assert_eq!(
             page.lits.len(),
-            p.lit.len(),
+            on_page,
             "{genre}: every expression is found"
         );
         // (Each is heard while some expression around it sounds, or is
@@ -920,6 +922,58 @@ fn narrow_window_with_seven_plus_genres_keeps_all_controls_clickable() {
             );
         }
     }
+}
+
+/// The foot as the app draws it, from a phone's width to a wide window (a
+/// window 640 dots wide holds 100 columns or fewer): every station, pause and
+/// Next are there to press, none on another, and what a station's place reads
+/// is its whole name.
+#[test]
+fn every_station_can_be_pressed_in_any_window() {
+    let page = Arc::new(page("living"));
+    for size in [[48, 16], [60, 20], [80, 24], [91, 29], LEAST, [106, 36]] {
+        let mut view = View::new(Selection::Any, page.clone());
+        view.playing = true;
+        let mut terminal = Terminal::new(TestBackend::new(size[0], size[1])).unwrap();
+        terminal.draw(|f| view.draw(f)).unwrap();
+        let buf = terminal.backend().buffer();
+        let read =
+            |r: &Rect| -> String { (r.x..r.right()).map(|x| buf[(x, r.y)].symbol()).collect() };
+        let screen = Rect::new(0, 0, size[0], size[1]);
+        let mut picks = Vec::new();
+        for (i, (r, act)) in view.hits().iter().enumerate() {
+            assert_eq!(screen.intersection(*r), *r, "{size:?} {act:?}");
+            let on = |(o, _): &(Rect, Act)| !r.intersection(*o).is_empty();
+            assert!(!view.hits()[i + 1..].iter().any(on), "{size:?} {act:?}");
+            if let Act::Pick(s) = act {
+                assert_eq!(read(r), s.name(), "{size:?}");
+                picks.push(*s);
+            }
+        }
+        assert_eq!(picks, Selection::all().collect::<Vec<_>>(), "{size:?}");
+        for act in [Act::Next, Act::Toggle] {
+            assert!(view.hits().iter().any(|(_, a)| *a == act), "{size:?}");
+        }
+    }
+}
+
+/// G goes round every station and comes back to any; the contact suite
+/// draws a song of each.
+#[test]
+fn g_goes_round_every_station_and_each_has_its_picture() {
+    let mut view = View::new(Selection::Any, Arc::default());
+    let mut round = Vec::new();
+    for _ in Selection::all() {
+        view.key(KeyCode::Char('g'), false);
+        let Some(Ask::Genre(to)) = view.asked.pop() else {
+            panic!("G asks for a station")
+        };
+        round.push(to);
+    }
+    let mut all: Vec<_> = Selection::all().skip(1).collect();
+    all.push(Selection::Any);
+    assert_eq!(round, all);
+    assert_eq!(crate::CONTACT.map(|(genre, _)| genre), GENRES);
 }
 
 #[test]

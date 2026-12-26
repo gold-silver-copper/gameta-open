@@ -275,46 +275,521 @@ fn living(n: u64) -> Piece {
 }
 
 #[test]
-fn a_living_song_is_never_done_writing_itself() {
-    let (mut last, mut few) = (std::collections::BTreeSet::new(), Vec::new());
+fn a_note_that_is_no_degree_stays_where_it_is() {
+    let p = shown(
+        "(phrase theme (seq (tune (1 2) (^5 1) (eb5 1)) (tune (- 2) (3 2))))",
+        "(section 2 full (rewrite theme (moved 1) mirrored) (lead theme))",
+    );
+    assert_eq!(
+        versions_of(&p, "theme"),
+        ["(seq (tune (4 2) (^5 1) (eb5 1)) (tune (- 2) (2 2)))"]
+    );
+}
+
+#[test]
+fn one_edit_does_for_a_tune_a_beat_and_a_line() {
+    let p = shown(
+        "(phrase theme (tune (1 1) (2 1) (3 1) (4 1))) (phrase line (pulse \"X---x---\" theme))
+         (phrase beat (seq (grid (kick \"X---X---\")) (grid (kick \"X-------\"))))",
+        "(section 1 full (rewrite theme fuller) (rewrite line fuller) (rewrite beat fuller)
+          (rewrite line (struck-like theme)) (lead line) (drums beat))",
+    );
+    assert_eq!(
+        versions_of(&p, "line"),
+        [
+            // (Of the places as far from the others, the last.)
+            "(pulse \"X---x-x-\" theme)",
+            "(pulse \"X-X-X---X---X-X-\" theme)"
+        ]
+    );
+    assert_eq!(versions_of(&p, "beat").len(), 1);
+}
+
+/// What a tune's versions do that no song may: say the same twice running,
+/// or come back to what it was, but for the last coming home to where it set
+/// out from. (Two edits that undo each other swing between two tunes.)
+fn swings(first: &str, versions: &[&str]) -> Option<String> {
+    let all: Vec<&str> = std::iter::once(first)
+        .chain(versions.iter().copied())
+        .collect();
+    all.iter().enumerate().find_map(|(k, now)| {
+        let was = all.iter().take(k).position(|x| x == now)?;
+        let home = was == 0 && k > 1 && k + 1 == all.len();
+        (!home).then(|| format!("version {k} is version {was} again: {now}"))
+    })
+}
+
+fn versions_of<'a>(p: &'a Piece, phrase: &str) -> Vec<&'a str> {
+    let said = format!("(rewrite {phrase} ");
+    (p.steps.iter())
+        .filter(|s| s.said.starts_with(&said))
+        .map(|s| s.wrote.as_str())
+        .collect()
+}
+
+#[test]
+fn a_rule_that_undoes_itself_is_caught() {
+    let again = "(section 1 full (rewrite theme (then (lifted 2) mirrored)) (lead theme))";
+    let p = shown(TUNE, &again.repeat(6));
+    let versions = versions_of(&p, "theme");
+    assert_eq!(versions.len(), 6);
+    let first = "(tune (1 1) (2 1) (3 1) (4 1))";
+    assert!(swings(first, &versions).is_some(), "{versions:#?}");
+    // (Another goes on, and one that goes home and stays has done both.)
+    assert_eq!(swings("a", &["b", "c", "d", "a"]), None);
+    assert!(swings("a", &["b", "a", "c"]).is_some());
+    assert!(swings("a", &["b", "b", "a"]).is_some());
+    assert!(swings("a", &["b", "c", "b", "a"]).is_some());
+}
+
+fn scenes(trees: &[Node]) -> Vec<Node> {
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    let lines = song.list().unwrap().iter();
+    lines
+        .filter(|l| l.head() == Some("section"))
+        .cloned()
+        .collect()
+}
+
+/// A page without the expression that opens at a line and column.
+fn without(n: &Node, at: (u32, u32)) -> Node {
+    use super::super::read::Form;
+    let form = match n.list() {
+        Some(l) => Form::List(
+            (l.iter().filter(|x| (x.at.line, x.at.col) != at))
+                .map(|x| without(x, at))
+                .collect(),
+        ),
+        None => n.form.clone(),
+    };
+    Node {
+        at: n.at.clone(),
+        form,
+    }
+}
+
+/// The edits of a song, and those nobody hears: it is played the same without.
+fn unheard(p: &Piece) -> (usize, Vec<String>) {
+    let trees = read("page", &p.page).unwrap();
+    let idle = (p.versions.iter())
+        .filter(|v| v.within.is_none())
+        .filter(|v| {
+            let less: Vec<Node> = trees.iter().map(|t| without(t, v.by)).collect();
+            piece_of("living", p.number, page(&less)).is_ok_and(|q| q.beats == p.beats)
+        })
+        .map(|v| format!("bar {}: {}", v.from + 1.0, v.said))
+        .collect();
+    (p.versions.len(), idle)
+}
+
+#[test]
+fn a_living_song_goes_somewhere_and_comes_home() {
+    let mut journeys = std::collections::BTreeSet::new();
+    let mut kinds = std::collections::BTreeSet::new();
     for n in 0..40 {
         let p = living(n);
         assert!(!p.page.contains("other-"), "{n}: a way prepared in advance");
-        let became = |phrase: &str| -> Vec<&str> {
-            let said = format!("(rewrite {phrase} ");
-            (p.steps.iter())
-                .filter(|s| s.said.starts_with(&said))
-                .map(|s| s.wrote.as_str())
-                .collect()
+        let trees = read("page", &p.page).unwrap();
+        let phrase = |name: &str| {
+            let is =
+                |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
+            trees.iter().find(is).unwrap().list().unwrap()[2].clone()
         };
-        let theme = became("theme");
-        assert_eq!(theme.len(), 11, "{n}");
-        assert!(theme.windows(2).all(|w| w[0] != w[1]), "{n}: {theme:#?}");
-        assert_eq!(became("rule").len(), 3, "{n}");
-        // (It still fills its four bars, and can still be sung.)
-        for (what, beats) in theme.iter().map(|t| (t, beats(t))) {
-            assert!((beats - 16.0).abs() < 1e-9, "{n}: {beats} beats: {what}");
+        let motif = phrase("motif");
+        let set_out = match phrase("theme") {
+            t if t.word() == Some("motif") => motif.clone(),
+            t => t,
+        };
+        let theme = versions_of(&p, "theme");
+        assert!((3..=8).contains(&theme.len()), "{n}: {theme:#?}");
+        assert_eq!(
+            swings(&set_out.to_string(), &theme),
+            None,
+            "{n}: {theme:#?}"
+        );
+        let motif = motif.to_string();
+        assert_eq!(theme.last(), Some(&motif.as_str()), "{n}: never home");
+        // (It fills four bars or eight, however it is written.)
+        for t in &theme {
+            let long = beats(&read("t", t).unwrap()[0]);
+            assert!(long == 16.0 || long == 32.0, "{n}: {long} beats: {t}");
         }
-        // (And goes on: a rule that undoes itself says two tunes in turn.)
-        let ways: std::collections::BTreeSet<&str> = theme.iter().copied().collect();
-        println!("{n} {}: {} tunes of 11", p.name, ways.len());
-        few.extend((ways.len() < 8).then_some((n, ways.len())));
-        // (The bass keeps the one it began on.)
-        for line in became("low-line") {
-            assert!(line.contains("(pulse \"X"), "{n}: {line}");
+        // (Every hard section lands: a kick, and a low end, on its one.)
+        let mut at = 0.0;
+        for s in scenes(&trees) {
+            let s = s.list().unwrap();
+            if s[2].word() == Some("full") {
+                let there = |hit: &dyn Fn(&Sound) -> bool| {
+                    (p.beats.iter()).any(|b| (b.at - at).abs() < 0.02 && hit(&b.what))
+                };
+                assert!(there(&|w| *w == Sound::Kick), "{n}: no kick at bar {at}");
+                let low = |w: &Sound| matches!(w, Sound::Note(p) if *p < 48.0);
+                assert!(there(&low), "{n}: no low end at bar {at}");
+            }
+            at += s[1].to_string().parse::<f64>().unwrap();
         }
-        last.insert(theme[10].to_owned());
+        journeys.insert(theme.concat());
+        let style = p.page.split("(style ").nth(1).unwrap();
+        kinds.insert(style.split(')').next().unwrap().to_owned());
+        if n % 4 == 0 {
+            let (edits, idle) = unheard(&p);
+            assert!(idle.is_empty(), "{n}: nobody hears {idle:#?}");
+            assert!(edits >= 5, "{n}: {edits} edits are heard");
+        }
     }
-    assert!(few.is_empty(), "songs that go round: {few:?}");
-    assert!(last.len() >= 36, "{} ends in 40 songs", last.len());
+    assert!(journeys.len() >= 36, "{} ways of 40", journeys.len());
+    assert!(kinds.len() >= 4, "{kinds:?}");
 }
 
-fn beats(tune: &str) -> f64 {
-    let trees = super::super::read::read("t", tune).unwrap();
-    (trees[0].list().unwrap().iter().skip(1))
+fn beats(tune: &Node) -> f64 {
+    use super::super::read::Form;
+    let parts = tune.list().unwrap().iter().skip(1);
+    if tune.head() == Some("seq") {
+        return parts.map(beats).sum();
+    }
+    parts
         .map(|n| match &n.list().unwrap()[1].form {
-            super::super::read::Form::Num(q, _) => q.to_f64(),
+            Form::Num(q, _) => q.to_f64(),
             other => panic!("{other:?}"),
         })
         .sum()
+}
+
+#[test]
+fn a_style_by_its_name_is_the_one_drawn() {
+    use super::super::{page, page_as, style};
+    for genre in super::super::GENRES {
+        for n in 0..6 {
+            // (Whoever is drawn, asked for by name, writes the same song.)
+            let drawn = style(genre, n).unwrap_or_else(|| panic!("{genre} {n}: no style said"));
+            let (drawn, named) = (page(genre, n), page_as(genre, &drawn, n));
+            assert_eq!(drawn, named, "{genre} {n}");
+        }
+        assert!(page_as(genre, "nobody's", 0).is_err(), "{genre}");
+    }
+}
+
+#[test]
+fn a_phrase_is_told_from_an_operators_own_of_the_same_name() {
+    let p = shown(
+        "(op own () here (phrase theme (tune (5 4)))
+           (section 1 full (rewrite theme fuller) (lead theme)))
+         (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))",
+        "(own) (section 1 full (rewrite theme (lifted 1)) (lead theme))",
+    );
+    for v in &p.versions {
+        let first = opens(&p.page, v.line, v.col).to_string();
+        assert!(first.starts_with("(tune "), "{v:?} was {first}");
+    }
+    let last = p.versions.last().unwrap();
+    let first = opens(&p.page, last.line, last.col).to_string();
+    assert_eq!(first, "(tune (1 1) (2 1) (3 1) (4 1))");
+}
+
+/// A page with a section of its own that is said by name.
+const DROP: &str = "(use \"forms\")
+    (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase beat (grid (kick \"X-------X-------\") (snare \"----X-------X---\")))
+    (phrase drop (section 4 full 0.7 (drums (loop beat)) (lead (loop theme))))";
+
+/// The sections of a song: bars, kind, heat.
+fn sections(s: &Song) -> Vec<(f64, String, f32)> {
+    let of = |e: &super::super::music::Event| match &e.what {
+        What::Section { role, heat } => Some((e.len.to_f64(), role.to_string(), *heat)),
+        _ => None,
+    };
+    s.music.events.iter().filter_map(of).collect()
+}
+
+/// Whether that player plays anything from one bar to another.
+fn plays(s: &Song, who: &str, from: i64, to: i64) -> bool {
+    use crate::pattern::time::Q;
+    s.music
+        .events
+        .iter()
+        .any(|e| e.part.as_deref() == Some(who) && e.at >= Q::bars(from) && e.at < Q::bars(to))
+}
+
+#[test]
+fn a_song_rewrites_between_its_sections() {
+    let s = write(
+        TUNE,
+        "(section 1 full (lead theme)) (rewrite theme (lifted 1)) (section 1 full (lead theme))",
+    );
+    assert_eq!(pitches(&s.unwrap())[4..], [62.0, 64.0, 67.0, 69.0]);
+    let p = shown(
+        TUNE,
+        "(section 1 full (lead theme)) (rewrite theme (lifted 1)) (section 1 full (lead theme))",
+    );
+    let step = p.steps.iter().find(|s| s.said.starts_with("(rewrite"));
+    let step = step.expect("the page is told");
+    assert_eq!((step.from, step.to), (1.0, 2.0));
+    assert_eq!(p.versions[0].from, 1.0);
+    assert_eq!(sung(&p)[4].1, Some(0));
+}
+
+#[test]
+fn a_section_is_a_phrase_and_is_rewritten() {
+    let song = |edits: &str| write(DROP, &format!("drop (rewrite drop {edits}) drop")).unwrap();
+    let second = |edits: &str| sections(&song(edits))[1].clone();
+    let full = |bars, heat| (bars, "full".to_owned(), heat);
+    assert_eq!(second("longer"), full(8.0, 0.7));
+    assert_eq!(second("longer longer longer"), full(16.0, 0.7));
+    assert_eq!(second("longer shorter"), full(4.0, 0.7));
+    assert_eq!(second("shorter"), full(4.0, 0.7));
+    assert_eq!(second("(hotter 0.1)"), full(4.0, 0.8));
+    assert_eq!(second("(hotter 1)"), full(4.0, 0.95));
+    assert_eq!(second("(cooler 1)"), full(4.0, 0.2));
+    assert_eq!(second("the-finale"), full(4.0, 1.0));
+    assert_eq!(second("(as-a still)"), (4.0, "still".to_owned(), 0.7));
+    let s = song("(joined-by (deck (tune (1 4))))");
+    assert!(!plays(&s, "deck", 0, 4) && plays(&s, "deck", 4, 8));
+    let s = song("(left-by drums)");
+    assert!(plays(&s, "drums", 0, 4) && !plays(&s, "drums", 4, 8));
+    let s = song("(left-by drums) (left-by lead)");
+    assert!(plays(&s, "lead", 4, 8), "somebody is left");
+    // (A line that rewrites is nobody.)
+    let s = song(
+        "(joined-by (rewrite theme fuller)) (joined-by (every 2 (rewrite theme fuller))) (left-by drums) (left-by lead)",
+    );
+    assert!(plays(&s, "lead", 4, 8), "somebody is left");
+    let count = |edits: &str| pitches(&song(edits)).len();
+    assert_eq!(count("(half-paced lead)"), 16 + 8);
+    assert_eq!(count("(half-paced lead) (half-paced lead)"), 16 + 8);
+    assert_eq!(count("(half-paced lead) (full-paced lead)"), 32);
+}
+
+#[test]
+fn a_section_can_rewrite_itself_for_the_next_time() {
+    let before = DROP.replace("0.7 ", "0.7 (rewrite drop (hotter 0.1)) ");
+    let s = write(&before, "drop drop drop").unwrap();
+    let heats: Vec<f32> = sections(&s).iter().map(|s| s.2).collect();
+    assert_eq!(heats, [0.7, 0.8, 0.9]);
+    // (What the second says is said in the first version, and lit there.)
+    let p = shown(&before, "drop drop drop");
+    let drops: Vec<Option<u32>> = p.versions.iter().map(|v| v.within).collect();
+    assert_eq!(drops, [None, Some(0), Some(1)]);
+    for v in &p.versions {
+        let text = v.within.map_or(&p.page, |w| &p.versions[w as usize].text);
+        assert_eq!(opens(text, v.by.0, v.by.1).to_string(), v.said);
+        assert_eq!(opens(&p.page, v.line, v.col).head(), Some("section"));
+    }
+    let late = p.lit.iter().filter(|l| l.from >= 4.0 && l.from < 8.0);
+    assert!(late.clone().any(|l| l.version == Some(0)));
+    for l in late {
+        lit(&p, l);
+    }
+}
+
+#[test]
+fn a_song_goes_on_until_it_is_long_enough() {
+    // 90 seconds at 120 are 45 bars: 11 fours are as near as it comes.
+    let s = write(
+        DROP,
+        "(until 90 seconds drop (rewrite drop (hotter-with-time 0.3 0.9))) (section 4 close (lead theme))",
+    );
+    let all = sections(&s.unwrap());
+    assert_eq!(all.len(), 12);
+    assert_eq!(all[11].1, "close");
+    assert!(all[1..11].windows(2).all(|w| w[0].2 < w[1].2), "{all:?}");
+    let bars = |line: &str| -> f64 {
+        let s = write(DROP, line).unwrap();
+        sections(&s).iter().map(|s| s.0).sum()
+    };
+    assert_eq!(bars("(until 16 bars drop)"), 16.0);
+    assert_eq!(bars("(until 20 bars drop (rewrite drop longer))"), 12.0);
+    assert_eq!(bars("drop (until 4 bars drop)"), 4.0);
+    // (Measured as it will be said, and rewritten only to be said.)
+    let eight = DROP.replace("(section 4", "(section 8");
+    let until = |before: &str, body: &str| {
+        write(before, &format!("{body} (section 1 close (lead theme))")).unwrap()
+    };
+    let s = until(&eight, "(until 4 bars (rewrite drop shorter) drop)");
+    assert_eq!((sections(&s)[0].0, sections(&s).len()), (4.0, 2));
+    let s = until(
+        DROP,
+        "(until 4 bars (rewrite drop longer) (rewrite theme turned-round) drop)",
+    );
+    assert_eq!(sections(&s).len(), 1);
+    assert!(s.versions.is_empty(), "rewritten, and never said");
+    assert_eq!(pitches(&s), [62.0, 64.0, 65.0, 67.0]);
+    // (And leaves no tape behind for a later one to find.)
+    let tape = "(phrase tape (reel 120 0.2 (lead theme))) (phrase heard (seq (rest 0)))
+        (op recorded (m) here (count (each k 1 (eval 'tape here))) m)";
+    let of = |body: &str| {
+        let s = write(&format!("{DROP} {tape}"), body).unwrap();
+        let on = s.music.events.iter().filter_map(|e| match &e.what {
+            What::Read(r) => Some(r.reel.music.clone()),
+            _ => None,
+        });
+        on.collect::<Vec<_>>()
+    };
+    let end = "(rewrite theme turned-round) (section 4 full (deck tape))";
+    let tried = of(&format!(
+        "(until 4 bars drop (rewrite theme (lifted 1)) (rewrite heard recorded)) {end}"
+    ));
+    assert!(!tried.is_empty());
+    assert_eq!(tried, of(&format!("drop {end}")));
+    // What an edit asks of the clock is foreseen as it will be.
+    let late = "(op by-time (m) here (if (< (the now here) 4) (as-a quiet m) (as-a still m)))
+        (op last-round (m) here (if (is (the pass here) 1) (as-a still m) m))
+        (op loud-before (kind 'm) here (if (is (the next here) kind) (eval m here) (rest 16)))
+        (phrase one (section 4 full 0.7 (lead (loud-before 'still (loop theme)))))";
+    for body in [
+        "one (rewrite drop by-time) drop",
+        "(until 8 bars (rewrite one last-round) one)",
+    ] {
+        let s = write(&format!("{DROP} {late}"), body).unwrap();
+        assert_eq!(sections(&s)[1].1, "still", "{body}");
+        assert!(plays(&s, "lead", 0, 4), "{body}: it knew what came next");
+    }
+    // (And one written in terms of itself is refused, not followed for ever.)
+    let round = format!("{DROP} (phrase again-and-again (until 8 bars again-and-again))");
+    assert!(write(&round, "(until 8 bars again-and-again)").is_err());
+    // (Its sections know what comes next, the last what comes after.)
+    let next =
+        "(op loud-before (kind 'm) here (if (is (the next here) kind) (eval m here) (rest 16)))
+        (phrase one (section 4 full 0.7 (lead (loud-before 'close (loop theme)))))";
+    let s = write(
+        &format!("{DROP} {next}"),
+        "(until 12 bars one) (section 4 close (drums (loop beat)))",
+    );
+    let s = s.unwrap();
+    assert!(!plays(&s, "lead", 0, 8) && plays(&s, "lead", 8, 12));
+    for (line, said) in [
+        (
+            "(until 90 seconds (rewrite theme (lifted 1)))",
+            "never gets any longer",
+        ),
+        ("(until 90 beats drop)", "seconds"),
+        ("(until 90000 bars drop)", "more than"),
+        (
+            "(section 4 full (lead (until 8 bars theme)))",
+            "a line of it",
+        ),
+    ] {
+        let f = write(DROP, line).unwrap_err();
+        assert!(f.said.contains(said), "{line}: {f}");
+    }
+}
+
+#[test]
+fn a_phrase_changes_inside_a_section_and_stays_so() {
+    let s = write(
+        TUNE,
+        "(section 4 full (lead (loop theme)) (every 2 (rewrite theme (lifted 1))))
+         (section 1 full (lead theme))",
+    );
+    let was = [62.0, 64.0, 65.0, 67.0];
+    let is = [62.0, 64.0, 67.0, 69.0];
+    assert_eq!(pitches(&s.unwrap()), [was, was, is, is, is].concat());
+    // From a bar on, and everyone else plays on: the pad is one note.
+    let line = "(section 4 full (lead (loop theme)) (deck (tune (1 16))) (at 4 (rewrite theme (lifted 1))))";
+    let s = write(TUNE, line).unwrap();
+    let held: Vec<f64> = (s.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("deck"))
+        .map(|e| e.len.to_f64())
+        .collect();
+    assert_eq!(held, [4.0]);
+    // Each note is lit in the version it is a note of.
+    let p = shown(
+        TUNE,
+        "(section 3 full (lead (loop theme)) (every 1 (rewrite theme (lifted 1))))",
+    );
+    let versions: Vec<Option<u32>> = sung(&p).iter().map(|n| n.1).collect();
+    let four = |v| [v; 4];
+    assert_eq!(
+        versions,
+        [four(None), four(Some(0)), four(Some(1))].concat()
+    );
+    let from: Vec<f64> = p.versions.iter().map(|v| v.from).collect();
+    assert_eq!(from, [1.0, 2.0]);
+}
+
+#[test]
+fn what_a_section_stands_on_can_change_inside_it() {
+    let before = "(phrase way (chords (1 1))) (op to-the (d m) here '(chords (,d 1)))";
+    let s = write(
+        before,
+        "(section 4 full (over way) (lead (loop way)) (at 3 (rewrite way (to-the 5))))",
+    )
+    .unwrap();
+    let stands: Vec<(f64, f64, i32)> = (s.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Stands(c) => Some((e.at.to_f64(), e.len.to_f64(), c.root)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        stands.iter().filter(|s| s.0 < 2.0).all(|s| s.2 == 2),
+        "{stands:?}"
+    );
+    assert!(
+        stands.iter().filter(|s| s.0 >= 2.0).all(|s| s.2 == 9),
+        "{stands:?}"
+    );
+    let long: f64 = stands.iter().map(|s| s.1).sum();
+    assert_eq!(long, 4.0);
+}
+
+#[test]
+fn an_edit_asks_where_it_is_and_who_plays() {
+    let asks = "(op if-hot (m) here (if (< 0.8 (the heat here)) (lifted 1 m) m))
+        (op by-round (m) here (lifted (the round here) m))
+        (op if-before (kind m) here (if (is (the next here) kind) (lifted 1 m) m))
+        (op as-kicked (m) here '(pulse ,(struck kick (their drums)) (tune (1 4))))
+        (phrase beat (grid (kick \"X--X------------\")))";
+    let before = format!("{TUNE} {asks}");
+    let up = [62.0, 64.0, 67.0, 69.0];
+    let was = [62.0, 64.0, 65.0, 67.0];
+    let of = |sections: &str| pitches(&write(&before, sections).unwrap());
+    let hot = |h: &str| {
+        of(&format!(
+            "(section 1 full {h} (rewrite theme if-hot) (lead theme))"
+        ))
+    };
+    assert_eq!((hot("0.9"), hot("0.5")), (up.to_vec(), was.to_vec()));
+    let round =
+        of("(section 1 full (lead theme)) (section 1 full (rewrite theme by-round) (lead theme))");
+    assert_eq!(round[4..], [62.0, 64.0, 69.0, 70.0]);
+    let next = of(
+        "(section 1 full (rewrite theme (if-before 'still)) (lead theme)) (section 1 still (lead theme))",
+    );
+    assert_eq!(next[..4], up);
+    let kicked = of("(section 1 full (drums beat) (rewrite theme as-kicked) (lead theme))");
+    assert_eq!(kicked.len(), 2, "a note on each kick: {kicked:?}");
+}
+
+#[test]
+fn a_song_of_phrases_keeps_whom_it_hires_and_can_be_read() {
+    use super::super::{books, facts};
+    let text = format!(
+        "{DROP} (phrase entering (then (joined-by (bass (loop (low theme))))))
+         (song t (bpm 120) (key d minor)
+           (players (lead cello) (drums tight-kit) (bass deep-bass) (horn horn))
+           drop (rewrite drop entering) drop)"
+    );
+    let trees = read("page", &format!("(use \"rewriting\") {text}")).unwrap();
+    let kept: Vec<Node> = trees.iter().map(|n| books::hired(n, &trees)).collect();
+    let page = page(&kept);
+    let players = page.split("(players").nth(1).unwrap();
+    assert!(
+        players.contains("(bass ") && !players.contains("(horn "),
+        "{page}"
+    );
+    let f = facts::facts("page", &page, shelf).unwrap();
+    let said = |k: usize| -> Vec<String> {
+        let mut all: Vec<String> = f.sections[k].lines.iter().map(|l| l.said.clone()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(said(0), ["(drums (loop beat))", "(lead (loop theme))"]);
+    assert_eq!(
+        said(1),
+        [
+            "(bass (loop (low theme)))",
+            "(drums (loop beat))",
+            "(lead (loop theme))"
+        ]
+    );
 }
