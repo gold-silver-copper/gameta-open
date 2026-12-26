@@ -118,12 +118,31 @@ pub struct Asked {
     /// The lowest note anybody else has under it from moment to moment, each
     /// with its share of the chord's time: the bass, where one plays.
     pub bottom: Vec<(i32, f32)>,
+    /// Whether it is struck, once or each time, with nobody there.
+    pub bare: bool,
 }
 
 impl Asked {
-    /// Whether somebody has the bottom, most of the time.
-    fn floor(&self) -> bool {
-        self.bottom.iter().map(|b| b.1).sum::<f32>() >= 0.5
+    /// What all of it has to be over: the bass's highest note, but for one
+    /// that is gone at once.
+    fn floor(&self) -> i32 {
+        let mut above = 0.0;
+        let mut high = self.bottom.iter().rev();
+        let floor = high.find(|b| {
+            above += b.1;
+            above > 0.01
+        });
+        floor.map_or(i32::MIN, |b| b.0)
+    }
+
+    /// Whether these notes stand where they have to: over the bass, and on the
+    /// root where there is none or the song begins.
+    fn stands(&self, notes: &[i32], opens: bool) -> (bool, bool) {
+        let Some(low) = notes.first() else {
+            return (true, true);
+        };
+        let root = (low - self.chord.root).rem_euclid(12) == 0;
+        (*low > self.floor(), root || !(self.bare || opens))
     }
 }
 
@@ -254,12 +273,20 @@ fn ways(asked: &Asked, hand: &Hand, place: (bool, bool), found: &mut Found) -> V
     let n = if four { least.max(4) } else { least };
     let mut out = held_in(n, asked, hand, place, found);
     // (Over a bass the fourth part can be his.)
-    if least < n && asked.floor() {
+    if least < n && !asked.bare {
         let fewer = held_in(least, asked, hand, place, found).into_iter();
         out.extend(fewer.map(|w| Way {
             cost: w.cost + 1.5,
             ..w
         }));
+    }
+    // (Under the bass, or on no root without one, only where there is no other
+    // way.)
+    if out.iter().any(|w| asked.stands(&w.notes, place.0).0) {
+        out.retain(|w| asked.stands(&w.notes, place.0).0);
+    }
+    if out.iter().any(|w| asked.stands(&w.notes, place.0).1) {
+        out.retain(|w| asked.stands(&w.notes, place.0).1);
     }
     out.sort_by(|a, b| a.cost.total_cmp(&b.cost));
     out.truncate(WAYS);
@@ -292,7 +319,7 @@ fn held_in(
         out
     });
     let out = (all.iter()).map(|notes| Way {
-        cost: alone(notes, asked, hand, place),
+        cost: alone(notes, asked, hand, place.1),
         notes: notes.clone(),
         from: 0,
     });
@@ -357,7 +384,7 @@ pub fn muddy(low: i32, high: i32) -> bool {
 }
 
 /// What there is against a way of holding a chord, whatever came before.
-fn alone(notes: &[i32], asked: &Asked, hand: &Hand, (opens, arrives): (bool, bool)) -> f32 {
+fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
     let (Some(low), Some(top)) = (notes.first().copied(), notes.last().copied()) else {
         return 0.0;
     };
@@ -410,12 +437,8 @@ fn alone(notes: &[i32], asked: &Asked, hand: &Hand, (opens, arrives): (bool, boo
             _ if is(top, &[3, 4]) => 0.4,
             _ => 0.8,
         };
-    } else if asked.floor() && is(low, &[0]) {
+    } else if !asked.bare && is(low, &[0]) {
         cost += 0.6;
-    }
-    // (And so does what a song begins on, and what comes home.)
-    if (opens || !asked.floor()) && !is(low, &[0]) {
-        cost += if is(low, &[3, 4]) { 5.0 } else { 9.0 };
     }
     // Over the bass, all of it: a voice under him turns the chord round.
     for (b, share) in &asked.bottom {
@@ -730,11 +753,16 @@ fn hold(
                     (o.pitch, share as f32)
                 });
                 let low: Vec<&Sung> = over().filter(|o| o.low).copied().collect();
+                let bare = |s: &Strike| {
+                    let there = bottom(&low, s.at, s.end);
+                    there.iter().map(|b| b.1).sum::<f32>() < 0.5
+                };
                 Some(Asked {
                     chord: one.chord,
                     notes: one.notes.len(),
                     tune: tune.collect(),
                     bottom: bottom(&low, one.at, end),
+                    bare: h.iter().any(bare),
                 })
             })
             .collect();

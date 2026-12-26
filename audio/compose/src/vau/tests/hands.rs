@@ -216,7 +216,8 @@ fn asked(chord: Chord) -> Asked {
         chord,
         notes: 3,
         tune: Vec::new(),
-        bottom: vec![(38, 1.0)],
+        bottom: vec![(30, 1.0)],
+        bare: false,
     }
 }
 
@@ -583,13 +584,14 @@ fn a_chord_without_a_bass_stands_on_its_root() {
         let held = |low: Vec<(i32, f32)>| {
             let way = [1, 6, 4, 5, 1].map(|d| Asked {
                 bottom: low.clone(),
+                bare: low.is_empty(),
                 ..asked(minor(d, false))
             });
             let v = voiced(&way, &hand(manner), None);
             v.iter().map(|v| v[0].rem_euclid(12)).collect::<Vec<_>>()
         };
         assert_eq!(held(Vec::new()), roots, "{manner:?}");
-        let over = held(vec![(36, 1.0)]);
+        let over = held(vec![(30, 1.0)]);
         assert_eq!(over[0], 0, "{manner:?}: it begins");
         // (Over a bass they are free of it: that is what the rule is for.)
         assert_ne!(over, roots, "{manner:?}");
