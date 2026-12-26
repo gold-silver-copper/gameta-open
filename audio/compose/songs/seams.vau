@@ -148,23 +148,6 @@
   (let those (who-goes old new who here))
   (if (count those) '(overhanging ,beats (only-for ,old ,@those)) '(par)))
 ; ---- For a book that writes a song ----
-; The scenes and rewritings of a song, `(l climb (rewrite ..) drop ..)`, with
-; a seam before each scene but the first: made in the ways that `ways-for`
-; says, handed the two names, which scene it is, how many there are, and a
-; turn; and none where it says none.
-; (`turn` goes round from a place of the song's own: of several ways for the
-; same two scenes, `(by-turn turn 'one 'other)`, no two come one after another.)
-(op with-seams (goes ways-for) here
-  (let from-where (between 0 5))
-  (item-by-item (vau (x k all) there
-    (let was (last-scene-of goes (- k 1)))
-    (if (+ (count x) (is was 'none)) x (seam-or-not was x (ways-for was x (scenes-to goes k) (scenes-to goes all) (+ from-where (scenes-to goes k)))))) goes))
-(op by-turn (turn ...ways) here (nth ways turn))
-(op seam-or-not (was x ways) here (if (count ways) '(several (seam ,was ,x ,@ways) ,x) x))
-(op last-scene-of (goes k) here
-  (if (< k 1) 'none (if (count (nth goes k)) (last-scene-of goes (- k 1)) (nth goes k))))
-(op scenes-to (goes k) here (if (< k 1) 0 (+ (if (count (nth goes k)) 0 1) (scenes-to goes (- k 1)))))
-; Or, where songs differ in who plays when, by who is really there.
 ; A page as it is written, `'(page (phrase climb (section ...)) ... (song ...))`,
 ; with a seam before every scene of its song but the first. `ways-for` is asked
 ; what may stand there, handed the two names, which scene it is and whether it
@@ -204,7 +187,8 @@
 (op ways-between (was is-now i scenes lines ways-for so-far) here
   (let old-cast (cast-of (nth was 1) scenes lines (nth was 2)))
   (let new-cast (cast-of (nth is-now 1) scenes lines (nth is-now 2)))
-  (let can (item-by-item (vau (one k n) there (if (= k 1) one (if-any (fitted-ways one old-cast new-cast))))
+  (let tunes (who-has-it (nth is-now 1) scenes lines (nth is-now 2)))
+  (let can (item-by-item (vau (one k n) there (if (= k 1) one (if-any (fitted-ways one old-cast new-cast tunes))))
       '(can first ,@(ways-for (nth was 1) (nth is-now 1) i (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale)))))
   (if (< (count can) 2) '(w) (not-yet-said can so-far (between 0 11) 0)))
 (op if-any (ways) here (if (count ways) ways '(none)))
@@ -221,6 +205,14 @@
 ; it, and who was joined to it, taken out of it or given another's line since.
 (op cast-of (name scenes lines at-line) here
   (recast (players-of (nth (nth scenes (scene-is name scenes 2)) 2)) (edits-of name lines (eval at-line here)) 2))
+; Who has a tune in it, whoever that is: a bass may.
+(op who-has-it (name scenes lines at-line) here
+  (let since (edits-of name lines (eval at-line here)))
+  (item-by-item (vau (l k all) there
+      (if (= k 1) 'nobody (tune-of (if (if (count l) (is (called l) 'joined-by) 0) (nth l 1) l))))
+    '(tunes first ,@(nth (nth scenes (scene-is name scenes 2)) 2) ,@since)))
+(op tune-of (l) here
+  (if (if (is-player l) (sings-it l '(all theme shadow reply motif) 1) 0) (called l) '(none)))
 (op players-of (scene) here
   (item-by-item (vau (l k all) there
       (if (= k 1) 'nobody (if (is-player l) (called l) '(none)))) '(cast first ,@scene)))
@@ -243,29 +235,32 @@
 (op cast-but (cast name) here (item-by-item (vau (w k all) there (if (is w name) '(none) w)) cast))
 (op in-cast (cast name k) here (if (< (count cast) k) 0 (if (is (nth cast k) name) 1 (in-cast cast name (+ k 1)))))
 ; Of some ways those that somebody can go, each with nobody named who cannot.
-(op fitted-ways (ways old-cast new-cast) here
-  (all-but-first (item-by-item (vau (way k all) there (if (= k 1) way (fitted-way way old-cast new-cast))) '(w first ,@ways))))
+(op fitted-ways (ways old-cast new-cast tunes) here
+  (all-but-first (item-by-item (vau (way k all) there (if (= k 1) way (fitted-way way old-cast new-cast tunes))) '(w first ,@ways))))
 (op all-but-first (l) here (if (< (count l) 2) '(,(called l)) (tail l)))
 (op with-singers (way) here
   (all-but-first (item-by-item (vau (w k all) there (if (< k (+ 2 (count way))) w (if (in-cast way w 1) '(none) w))) '(stop-short stop-short ,@way lead upper other))))
 ; (Whoever has the tune ends it, whoever else stops; and it takes somebody new to
 ; be there already.)
-(op fitted-way (asked old-cast new-cast) here
+(op fitted-way (asked old-cast new-cast tunes) here
   (let how (called asked))
   (let way (if (is how 'stop-short) (with-singers asked) asked))
   (let two (is how 'leans))
   (let first-name (+ 2 two))
   (let who (item-by-item (vau (w k all) there
-      (if (= k 1) w (if (< (- k 1) first-name) '(none) (if (can-go how w old-cast new-cast) w '(none))))) '(who first ,@way)))
+      (if (= k 1) w (if (< (- k 1) first-name) '(none) (if (can-go how w old-cast new-cast tunes) w '(none))))) '(who first ,@way)))
   (let one-only (+ (is how 'upbeat) (is how 'calls) two (is how 'winds-down) (is how 'spins-back)))
   (if (is how 'stop-short) (if (< (count who) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first who)) '(none))
     (if (+ (< (count who) 2) (* (is how 'already) (nobody-new who old-cast 2))) '(none)
       '(,how ,(nth way 1) ,@(if two '(up ,(nth way 2)) '(up)) ,@(if one-only '(one ,(nth who 2)) (tail who))))))
 (op nobody-new (who old-cast k) here
   (if (< (count who) k) 1 (if (in-cast old-cast (nth who k) 1) (nobody-new who old-cast (+ k 1)) 0)))
-(op can-go (how w old-cast new-cast) here
+; (A tune is not begun before it begins: the low end does not come early when it
+; has it.)
+(op can-go (how w old-cast new-cast tunes) here
   (let was (in-cast old-cast w 1))
   (let is-now (in-cast new-cast w 1))
+  (if (* (in-cast tunes w 1) (- 1 (in-cast '(all lead upper other) w 1)) (+ (is how 'already) (is how 'closing-in) (is how 'swells))) 0
   (if (+ (is how 'upbeat) (is how 'calls) (is how 'swells)) (* is-now (- 1 was))
   (if (+ (is how 'hinge) (is how 'runs-down) (is how 'lands) (is how 'stays-on)) (* was (- 1 is-now))
-  (if (+ (is how 'winds-down) (is how 'spins-back) (is how 'stop-short)) was is-now))))
+  (if (+ (is how 'winds-down) (is how 'spins-back) (is how 'stop-short)) was is-now)))))
