@@ -12,7 +12,8 @@
 //! an octave and a half down to as much up) and what a player turns while it
 //! sounds: `DRIVE` (dB into the clip), `HOLD` (how long the dirt lasts),
 //! `OCTAVE` (the octave above); and what is read where a note begins: `SLIDE`
-//! (seconds the way to it takes where it is joined; under 0 its own), `DROP` (semitones more it falls from),
+//! (seconds the way to it takes where it is joined; under 0 its own), `DROP`
+//! (semitones more it falls from),
 //! `PUNCH` and `SIGH` (times its own). For the node `RING`, `RELEASE`,
 //! `CLICK`, `UNSTEADY` and `FALL` (each times its own), `KNEE` and `UNEVEN`
 //! (added to its own), `WEIGHT` (dB under 90 Hz) and `TUNE` (semitones).
