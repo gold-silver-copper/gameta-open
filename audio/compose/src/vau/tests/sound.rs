@@ -1548,11 +1548,11 @@ fn every_listed_instrument_is_hireable_and_speaks() {
                             (players (v noise (level 0))) \
                             (section 1 full (v (rise 4))))"
                             .to_owned(),
-                        "tape-deck" => "(phrase hook (tune (1 2) (3 2))) \
+                        "tape-deck" => "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) \
                             (phrase print (reel 120 0.2 (lead hook))) \
                             (song t (bpm 120) (key d minor) \
                             (players (lead cello) (v tape-deck (level 0))) \
-                            (section 1 full (v (loop print))))"
+                            (section 4 full (v (loop print))))"
                             .to_owned(),
                         _ => format!(
                             "(song t (bpm 120) (key d minor) \
