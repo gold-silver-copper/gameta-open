@@ -21,7 +21,7 @@ const IN_TEN: usize = 4;
 /// still, and one that has enough has to be taken out. (Counted on the dice
 /// that keep neighbours three places apart; other dice, other songs.)
 const NARROW: &[(&str, &str, usize, usize)] =
-    &[("living", "razor", 79, 19), ("living", "weight", 79, 19)];
+    &[("living", "razor", 35, 15), ("living", "weight", 28, 15)];
 
 /// The first songs of each style of a genre, by their forms: of the styles that
 /// fall to this part of `parts`.
