@@ -59,7 +59,7 @@
 (op witch-burst (n long gabber one other) here
   '(s (rewrite burst as-written (so ,long full ,(witch-hot (+ 0.78 (* 0.04 n)))) ,@(if gabber '(e (given (kick (loop stomps)))) '(e))
         (doing ,@(nth '(ways
-            (e (at 2 (rewrite break (cut-half 2 ,one))) (at 6 (rewrite break (cut-half 4 ,other))))
+            (e (at 6 (rewrite break (cut-half 2 ,one))) (at 8 (rewrite break (cut-half 4 ,other))))
             (e (at 3 (rewrite break along (cut-half 1 ,one))) (at 7 (rewrite break (cut-half 3 ,other))))
             (e (at 2 (rewrite break along)) (at 6 (rewrite break (cut-half 4 ,other))))) n)
           ,@(if (= n 1) '(e) '(e (at 5 (rewrite bells-line (anew turned-round fuller emptier)))))
@@ -72,12 +72,12 @@
 (op witch-still (long turn) here
   '(s (rewrite theme ,(pick 'bare '(then (in-bar 1 mirrored) (in-bar 3 (moved -2))) '(then (in-bar 2 (moved 2)) (in-bar 3 mirrored)))) (rewrite way (harmonised-anew theme ,turn))
       (rewrite rite as-written (so ,long still ,(witch-hot 0.35)) (but drums deck bass)
-        (given (lead (loop (far (free theme)))) (answer (loop (free reply))) (bells (loop bells-line))) (doing (at 2 ,(answering-now))))
+        (given (lead (loop (far (free theme)))) (answer (enters 3 (loop (free reply)))) (bells (loop bells-line))) (doing (at 3 ,(answering-now))))
       rite))
-; And further away still, over the drums.
+; And further away still, over the drums. (The answer waits till it knows the chords.)
 (op witch-stray (turn) here
   '(s (rewrite theme (back-to motif) ,(pick '(anew (climbing -1) (climbing 1)) '(anew (both mirrored (moved 2)) (climbing 1)) '(anew (climbing 1) (climbing -1)) '(anew (both (moved -3) (in-bar 2 mirrored)) (climbing 1)))) (rewrite way (harmonised-anew theme ,turn))
-      (rewrite burst as-written (so 8 quiet ,(witch-hot 0.56)) (but bells) (given (lead (loop (free theme)))) (doing (at 2 ,(answering-now))))
+      (rewrite burst as-written (so 8 quiet ,(witch-hot 0.56)) (but bells) (given (lead (loop (free theme))) (answer (enters 3 (loop (free reply))))) (doing (at 3 ,(answering-now))))
       burst))
 (op witch-climb () here
   '(s (rewrite rite as-written (so 4 rise ,(witch-hot 0.64)) (but deck) (given (drums climb) (held (build 4 (loop way))))) rite))
@@ -85,13 +85,14 @@
 ; break whole and the last of the tape with them; all of it in one; or the torn
 ; tape alone against the drums, and the voice in its place.
 (op witch-finale (turn which how) here
+  (let waits '(answer (enters 3 (loop (free reply)))))
   (let duel '(l (lead (loop (free theme))) (held (loop way)) (kick (loop stomps))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       ,@(nth '(ways
-        (s (rewrite burst as-written (so 8 full 0.95) (given ,@duel) (doing (at 3 ,(answering-now)) (at 5 ,(witch-copied 4 how)))) burst
+        (s (rewrite burst as-written (so 8 full 0.95) (given ,@duel ,waits) (doing (at 3 ,(answering-now)) (at 5 ,(witch-copied 4 how)))) burst
            (rewrite break (back-to first-break))
            (rewrite burst as-written (so 8 full 0.99) (given ,@duel (deck (loop worn-call)))) burst)
-        (s (rewrite burst as-written (so 16 full 0.99) (given ,@duel (deck (loop worn-call))) (doing (at 3 ,(answering-now)) (at 5 ,(witch-copied 4 how)) (at 9 (rewrite break (back-to first-break))))) burst)
+        (s (rewrite burst as-written (so 16 full 0.99) (given ,@duel ,waits (deck (loop worn-call))) (doing (at 3 ,(answering-now)) (at 5 ,(witch-copied 4 how)) (at 9 (rewrite break (back-to first-break))))) burst)
         (s (rewrite burst as-written (so 8 full 0.95) (but answer) (given (kick (loop stomps)) (deck (loop worn-call)) (held (loop way))) (doing (at 5 ,(witch-copied 4 how)))) burst
            (rewrite break (back-to first-break)) ,(answering-now)
            (rewrite burst as-written (so 8 full 0.99) (given ,@duel)) burst)) which)))
@@ -114,7 +115,7 @@
 ; Ways round: how many bars there are between the opening and the finale if both
 ; stills are short, and what comes after what. All the returns come before the
 ; singer strays, and no more than twenty bars lie between two bursts.
-(op witch-ways () here '(bars 64 60 68 64 72 60))
+(op witch-ways () here '(bars 64 60 68 64 72 60 68 64))
 (op witch-round (k back-again breaks-out by-itself elsewhere straying climbing-up) here
   (nth '(ways
     (s ,@(back-again 1) ,@(breaks-out 1 16) ,@by-itself ,@(back-again 2) ,@(breaks-out 2 8) ,@elsewhere ,@(breaks-out 3 8) ,@straying)
@@ -122,7 +123,9 @@
     (s ,@(back-again 1) ,@(breaks-out 1 8) ,@(back-again 2) ,@(breaks-out 2 8) ,@by-itself ,@(back-again 3) ,@(breaks-out 3 8) ,@elsewhere ,@straying ,@climbing-up)
     (s ,@(back-again 1) ,@(breaks-out 1 8) ,@by-itself ,@(back-again 2) ,@(breaks-out 2 16) ,@elsewhere ,@(breaks-out 3 8) ,@straying)
     (s ,@(back-again 1) ,@(breaks-out 1 8) ,@(back-again 2) ,@(breaks-out 2 16) ,@by-itself ,@(back-again 3) ,@(breaks-out 3 8) ,@elsewhere ,@straying)
-    (s ,@(back-again 1) ,@(breaks-out 1 8) ,@by-itself ,@(back-again 2) ,@climbing-up ,@(breaks-out 2 8) ,@elsewhere ,@(breaks-out 3 8) ,@straying)) k))
+    (s ,@(back-again 1) ,@(breaks-out 1 8) ,@by-itself ,@(back-again 2) ,@climbing-up ,@(breaks-out 2 8) ,@elsewhere ,@(breaks-out 3 8) ,@straying)
+    (s ,@(back-again 1) ,@climbing-up ,@(breaks-out 1 16) ,@by-itself ,@(back-again 2) ,@(breaks-out 2 8) ,@elsewhere ,@(breaks-out 3 8) ,@straying)
+    (s ,@(back-again 1) ,@(breaks-out 1 8) ,@by-itself ,@(back-again 2) ,@(breaks-out 2 8) ,@elsewhere ,@(breaks-out 3 16) ,@straying)) k))
 ; Four bars or eight: eight if the song would be too short, four if too long.
 (op witch-long (bars bar-secs) here
   (if (< 163 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 130) 8 (pick 4 8))))
@@ -137,7 +140,7 @@
   (let gabber (pick 0 1))
   (let eights (= meter 7/8))
   ; (In seven eighths a climb is eight bars, and there is no time for one.)
-  (let k (if eights (pick 1 4 5) (pick 1 2 3 4 5 6)))
+  (let k (if eights (pick 1 4 5 8) (pick 1 2 3 4 5 6 7 8)))
   (let least (+ 28 (eval (nth (witch-ways) k) here)))
   (let opens (if eights 8 (witch-long least bar-secs)))
   (let one (if eights 8 (witch-long (+ least (- opens 4)) bar-secs)))
@@ -162,15 +165,22 @@
     (phrase bells-line (pulse ,(pick "x-----x-----x---" "x--x-----x--x---" "----x-----x---x-" "x---x-----x-----") (high way)))
     (phrase stomps (pulse "X---X---X---X---" (low (low (roots way)))))
     (phrase deep (pulse ,(pick "X-------------x-|X-----x---------" "X---------x-----|X-------x-------" "X-------x-----x-|X---------x-----") (roots (low (low (low way))))))
+    ; Under the tape a slow beat, its snare on the third; and what bursts out of
+    ; it, a break at twice the pace.
+    (phrase slow-beat
+      (grid (kick ,(pick "X-----x---------|X-----x-----x---" "X---------x-----|X--x------x-----" "X------x--------|X------x--x-----"))
+        (snare "--------X-------")
+        (hats ,(pick "x---x---x---x---" "x---x---x---x-x-" "--x---x---x---x-"))))
     (phrase beat
-      (grid (kick ,(join "X-" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "--x-" "x-x-" "----") (pick "--x-" "----") "|" "X-" (pick "--" "-x") "--" (pick "--" "x-") (pick "x---" "--x-") (pick "--x-" "-x--")))
-        (snare ,(pick "----X-------X---" "----X--x----X---" "----X-------X--x" "--------X-------"))
-        (hats (join "x-x-" "x-x-" "x-x-" "x-x-" "x-x-" "x-x-" "x-x-" "x-x-"))))
+      (grid (kick ,(join "X-" (pick "x-" "-x" "xx") "----" (pick "X-x-" "--X-" "-xX-") (pick "--x-" "---x" "----") "|" "X-" (pick "x-" "-x") (pick "--x-" "-x--") (pick "X-x-" "--X-" "x-X-") (pick "--x-" "-xx-")))
+        (snare ,(pick "----X--x-x--X---|----X--x-x--X-xx" "----X-xx----X--x|--x-X--x-x--X-x-" "----X--x--x-X--x|----X-x--x--X-xx"))
+        (ghost "--x------x----x-")
+        (hats "x-x-x-x-x-x-x-x-")))
     (phrase first-break (spliced (reel ,bpm 0.3 (drums beat)) (bar 1 2 3 4) (bar 1 2 3 4) (bar 1 2 3 4) (bar 1 2 3 4)))
     (phrase break first-break)
     ,@(if (names-it rondo 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; The two scenes of this song: a return of the tape, and what bursts out.
-    (phrase rite (section 8 quiet 0.55 (over way) (drums (loop break)) (deck (loop worn-call)) (held (loop way)) (bass (loop deep))))
+    (phrase rite (section 8 quiet 0.55 (over way) (drums (loop slow-beat)) (deck (loop worn-call)) (held (loop way)) (bass (loop deep))))
     (phrase burst (section 8 full 0.8 (over way) (drums (loop break)) (answer (loop (free reply))) (bass (loop deep)) (bells (loop bells-line))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 54))

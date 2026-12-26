@@ -12,6 +12,12 @@ fn main() {
         }
         return;
     }
+    if args.get(3).is_some_and(|a| a == "mix") {
+        for n in first..first + count {
+            mixed(&args[0], n);
+        }
+        return;
+    }
     let mut times = Vec::new();
     for world in args[0].split(',') {
         for n in first..first + count {
@@ -156,5 +162,32 @@ fn heard(world: &str, n: u64) {
                 .collect();
             println!("10 ms steps from -40 ms: {}", near.join(" "));
         }
+    }
+}
+
+/// How loud each player is alone in each section, and how much tape the deck runs.
+fn mixed(world: &str, n: u64) {
+    use compose::pattern::measure;
+    let p = styled("breakcore", world, n).unwrap();
+    let song = compose::vau::song("page", &p.page, compose::vau::shelf).unwrap();
+    let rate = compose::pattern::lower::RATE as f32;
+    let names: Vec<String> = (p.score.chart.sections.iter())
+        .map(|s| format!("{:>6}", s.name))
+        .collect();
+    println!("==== mix {world} {n}\n{:<8}{}", "", names.join(""));
+    for who in &song.players {
+        let mut alone = song.clone();
+        (alone.music.events).retain(|e| e.part.is_none() || e.part.as_ref() == Some(&who.name));
+        alone.press = (0.0, 0.0);
+        let score = compose::vau::play::score(&alone).unwrap().0;
+        let audio = measure::render(&score, 1.0).unwrap();
+        let bpm = score.chart.bpm.get();
+        let each: Vec<String> = (score.chart.sections.iter())
+            .map(|s| {
+                let bars = (s.span.from().to_f64(), s.span.to().to_f64());
+                format!("{:>6.1}", measure::loudness(&audio, rate, bpm, bars))
+            })
+            .collect();
+        println!("{:<8}{}", who.name, each.join(""));
     }
 }
