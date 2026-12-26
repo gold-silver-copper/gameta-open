@@ -400,7 +400,7 @@ fn a_mouth_never_jumps() {
             "0 1 1/2 1/2",
             "(loop (tune (1 1/2) (1 1/2) (3 3/4) (- 1/4) (4 2)))",
         ),
-        ("3/2 0", "(then (tune (1 5)) (rest 2))"),
+        ("3/2 0", "(tune (1 5) (- 2))"),
     ] {
         let m = swayed(rates, line);
         let open = openness(&m, 4);
