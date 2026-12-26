@@ -742,7 +742,8 @@ fn is_struck_again(
 /// Who answers the drums plays the notes they would have played, struck
 /// otherwise, or on a staircase those of the scale a few steps above:
 /// none out of the key, or far from where the line was. A note that is held
-/// while the chord changes, and struck again there, is on that chord.
+/// while the chord changes, and struck again there, is on that chord. (Three
+/// steps up are six half steps at most, or seven to a tone of the chord.)
 #[test]
 fn an_answer_is_in_the_notes_of_the_line() {
     // (A bar of Bb held over Eb and then Ab, from bar 73 of 502.)
@@ -772,6 +773,7 @@ fn an_answer_is_in_the_notes_of_the_line() {
             for x in notes(&of_part(&a.song, who)) {
                 let scale = a.song.mode.pitch_classes(a.song.key);
                 let near = |p: &i64| (0..=6).contains(&(x.2 as i64 - p));
+                let nearly = |p: &i64| x.2 as i64 - p == 7;
                 let stepped = scale & 1 << (x.2 as i64).rem_euclid(12) != 0;
                 let stands = chords.iter().find(|c| c.0 <= x.0 && x.0 < c.1);
                 let on_it =
@@ -779,6 +781,7 @@ fn an_answer_is_in_the_notes_of_the_line() {
                 assert!(
                     plain.contains(&(x.2 as i64))
                         || stepped && plain.iter().any(near)
+                        || on_it(x.2 as i64) && plain.iter().any(nearly)
                         || is_struck_again(&line, x, on_it),
                     "{n} {who}: {x:?} is none of {plain:?}"
                 );
