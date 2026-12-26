@@ -440,7 +440,7 @@
       ,(an-end-of (kick (loop feet)) (low808 (loop low-line))))))
 ; Where a song of `tide` goes before its tune is found again: near, out and worn
 ; away; worn away first and out over a climb; far off at once, near again, and
-; out; out over a climb at once, another singing it further off; out over a climb
+; out; out over a climb at once, and further, another an octave over it; out over a climb
 ; for sixteen bars.
 (op a-tides-way (turn) here
   (let near '(s (rewrite theme ,(a-new-end) ,(a-new-middle)) ,(the-chords turn)))
@@ -461,8 +461,8 @@
       (rewrite beat fuller) (rewrite theme ,(a-new-middle)) ,(the-chords turn) (rewrite verse (as-a full) (hotter 0.42) ,@with-drums ,bed) verse)
     '(s ,@near climb
       (rewrite verse (as-a full) (hotter 0.29) ,@with-drums) verse
-      ,@far-out (rewrite beat fuller) (rewrite verse (hotter 0.06) (given-to lead upper) ,bed) verse
-      (rewrite verse (given-to upper lead)) (rewrite theme bare) air)
+      ,@far-out (rewrite beat fuller) (rewrite verse (hotter 0.06) (joined-by (upper (loop (high (free theme))))) ,bed) verse
+      (rewrite theme bare) air)
     '(s ,@near verse
       (rewrite beat fuller) climb
       ,@far-out (rewrite verse longer (as-a full) (hotter 0.36) ,@with-drums (joined-by (at 9 (rewrite beat fuller)))) verse
