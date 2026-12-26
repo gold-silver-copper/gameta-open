@@ -561,6 +561,8 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         let Ok((s, _)) = play::score(&other) else {
             return Some(format!("{}: cannot score without it", at()));
         };
+        // Compare whole parts: editing sway changes the wobble's mouth
+        // (periods and depth), not the notes it plays.
         if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
             return Some(format!("{} is not heard", at()));
         }
@@ -732,7 +734,8 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     }
     let plain = match n.head() {
         Some(
-            "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend",
+            "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend"
+            | "wobbled",
         ) => plain,
         Some("seq") if n.list().is_some_and(|l| l.len() == 2) => plain,
         Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
@@ -1429,6 +1432,25 @@ fn a_riff_comes_home_in_the_players_hands() {
 }
 
 #[test]
+fn a_wobble_leaves_the_riff_as_plain_as_it_was() {
+    let plain = |music: &str| {
+        let line = format!("(wub (loop (wobbled sway (low (low (free {music}))))))");
+        let mut sites = BTreeMap::new();
+        calls(
+            &read("test", &line).unwrap()[0],
+            "riff",
+            "wub",
+            false,
+            &mut sites,
+        );
+        assert_eq!(sites.len(), 1);
+        sites.values().next().unwrap().plain
+    };
+    assert!(plain("riff"));
+    assert!(!plain("(moved 2 riff)"));
+}
+
+#[test]
 fn a_spliced_theme_is_heard_but_not_plain() {
     let page = r#"(use "rewriting")
     (op spliced ('line) here (step '(free ,(source line here)) here))
@@ -1597,20 +1619,4 @@ converted! {
 }
 converted! {
     witch_hex: ("witch house", "hex", "theme", "lead|upper"),
-}
-
-#[test]
-fn witch_shares() {
-    for style in ["drag", "chapel", "static", "hex"] {
-        let mut all = Vec::new();
-        for n in 93040..93080 {
-            let Ok(p) = styled("witch house", style, n) else { continue };
-            let s = song("page", &p.page, shelf).unwrap();
-            let (_, _, either, total) = after_one_minute(&p, &s);
-            all.push(100 * either / total.max(1));
-        }
-        all.sort();
-        println!("SHARE {style}: least {:?}, middle {:?} % of {} songs", all.first(), all.get(all.len() / 2), all.len());
-    }
-    panic!("(so that it is printed)");
 }
