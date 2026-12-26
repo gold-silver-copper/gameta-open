@@ -322,8 +322,8 @@ impl Player for EightPlayer {
         self.bass.note(hit.pitch, vel, elapsed);
     }
 
-    fn slide(&mut self, hit: &Tone, _vel: f32, _span: u64) {
-        self.bass.slide(hit.pitch);
+    fn slide(&mut self, hit: &Tone, vel: f32, _span: u64) {
+        self.bass.slide(hit.pitch, vel);
     }
 
     fn release(&mut self) {

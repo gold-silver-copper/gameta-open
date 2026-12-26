@@ -121,6 +121,8 @@ const HELD_FROM: f32 = 0.03;
 /// ring to be let down under a new one's attack.
 const PUSHED: f32 = 0.000_7;
 const LET_DOWN: f32 = 0.001_2;
+/// Seconds a note let go and joined at once takes back what it lost.
+const REOPENED: f32 = 0.004;
 /// How far the ring is a sixtieth of a second in, against its peak: where a
 /// note come in on late starts from.
 const SETTLED: f32 = 0.93;
@@ -153,6 +155,10 @@ pub struct Bass808 {
     gain: f32,
     amp: f32,
     amp_to: f32,
+    /// How hard it was last struck, and a sample's part of the way back up
+    /// to that for a note let go and joined at once.
+    struck: f32,
+    rise: f32,
     stop: f32,
     /// The ring as it last was, and one struck over: what is left of it.
     last: [f32; 2],
@@ -202,6 +208,8 @@ impl Bass808 {
             gain: 0.0,
             amp: 0.0,
             amp_to: 0.0,
+            struck: 0.0,
+            rise: coef(rate, REOPENED),
             stop: 1.0,
             last: [0.0; 2],
             left: [0.0; 2],
@@ -265,7 +273,7 @@ impl Bass808 {
         // louder, and brighter.)
         let (height, _) = volts(vel);
         self.gain = 1.0 / (Bridged::RINGS * height);
-        (self.amp, self.amp_to) = (vel, vel);
+        (self.amp, self.amp_to, self.struck) = (vel, vel, vel);
         self.drum.still();
         if age == 0 {
             self.drum.tune(self.hz(), self.tone.ring);
@@ -278,8 +286,17 @@ impl Bass808 {
         }
     }
 
-    /// Slid to `midi` as it rings, neither struck nor louder.
-    pub fn slide(&mut self, midi: f32) {
+    /// Slid to `midi` as it rings, neither struck nor louder. One let go
+    /// just now (the last note ended where this begins) rings on; one that
+    /// has half died away since is struck, as hard as `vel`.
+    pub fn slide(&mut self, midi: f32, vel: f32) {
+        if self.asked.is_none() && self.amp_to < self.struck {
+            if self.amp < 0.5 * self.struck {
+                self.note(midi, vel, 0);
+                return;
+            }
+            self.amp_to = self.struck;
+        }
         if midi.is_finite() {
             let to = midi.clamp(0.0, 127.0);
             self.way += self.to - to;
@@ -325,6 +342,8 @@ impl Bass808 {
         self.drum.tune(self.hz(), t.ring);
         if self.amp_to < self.amp {
             self.amp += self.stop * (self.amp_to - self.amp);
+        } else {
+            self.amp += self.rise * (self.amp_to - self.amp);
         }
 
         // The ring, and it a quarter turn on; an old one going under it.
