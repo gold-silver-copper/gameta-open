@@ -23,9 +23,11 @@
 //! how far apart they are held (wider for more breath). The player's ear
 //! then leans the lips and the tube until the note is in tune, as a
 //! player lips a note and moves a slide. The breath is the pressure in
-//! the mouth: a tongued note lets it go at once (and shuts it off first,
-//! on lips still blowing); a sung note begins at under half of it and
-//! is blown up to the note, and its vibrato is the lips rocking.
+//! the mouth: a tongued note lets much of it go at once, with a stroke
+//! that sets the lips going (and shuts it off first, on lips still
+//! blowing), and is blown up to the rest; a sung note begins at under half of it and
+//! is blown up to the note, and its vibrato is the lips rocking. No
+//! player is still: breath and lips drift a little, and the air hisses.
 //!
 //! Louder is brighter, twice over: the lips swing harder and are shut for
 //! more of each period, and a loud wave steepens on its way down the tube
@@ -38,12 +40,22 @@
 //! has come through the flare), from as near as makes one note as loud
 //! as the next (a bell lets little of a low note out).
 //!
+//! What stands in the bell is a shape of the way out, not a filter after
+//! it: a hand (a horn player's is always there), a plunger, a straight, a
+//! cup or a harmon mute. Each turns waves back of its own; the player
+//! follows with tube and lips, and a listener goes nearer by half of what
+//! is lost. A rolled tongue, a growling throat and a voice sung into it
+//! are the breath's pressure broken or swung before it meets the lips.
+//!
 //! Sources: McIntyre, Schumacher and Woodhouse 1983 (an instrument as a
 //! nonlinear valve against a reflection function); Adachi and Sato 1996
 //! and Velut and others 2017 (the lips and their numbers); Fletcher and
 //! Rossing, Campbell 2004 (brass acoustics; the bell's cutoff; the
 //! mouthpiece); Levine and Schwinger 1948 (the open end); Hirschberg and
-//! others 1996, Msallam and others 2000 (the wave steepening); J. O.
+//! others 1996, Msallam and others 2000 (the wave steepening); Bromage
+//! and others 2010 (how the opening between the lips grows); Dell and
+//! others 2010 (a horn with and without its hand); Velut and others 2016
+//! (a voice sung into a trombone) and 2017 (a mute's own resonance); J. O.
 //! Smith, Physical Audio Signal Processing (tubes as delay lines, a horn
 //! as slices).
 //!
@@ -51,8 +63,8 @@
 //! the bends and the valves' own bores (a tube is as long as the note
 //! asks, not one of seven), the backbore as anything but tube, the wave
 //! in the bell as anything but plane, the lips as more than one mass
-//! (their second, sideways motion), the player's mouth and throat, a
-//! mute, a hand in the bell.
+//! (their second, sideways motion), the player's mouth and throat as
+//! tubes of their own, a mute's walls as anything but still.
 
 use crate::filter::Biquad;
 use crate::modulate::Rock;
