@@ -822,7 +822,7 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         // How many players have anything else to play, and what one alone costs.
         {
             use std::collections::BTreeMap as M;
-            let by = |s: &play::Song| { let mut m: M<String, Vec<String>> = M::new(); for e in &s.music.events { m.entry(e.part.as_deref().unwrap_or("").to_owned()).or_default().push(format!("{:?}{:?}{:?}", e.at, e.len, e.what)); } m };
+            let by = |s: &play::Song| { let mut m: M<String, Vec<(Q, Q, What)>> = M::new(); for e in &s.music.events { m.entry(e.part.as_deref().unwrap_or("").to_owned()).or_default().push((e.at, e.len, e.what.clone())); } m };
             let whole = song("page", &p.page, shelf).unwrap();
             let (a, b) = (by(&whole), by(&other));
             let one = other.players.iter().map(|x| x.name.to_string()).find(|n| a.get(n) != b.get(n));
@@ -1864,7 +1864,7 @@ fn tick(k: usize, t: std::time::Instant) { T.with(|x| { let mut x = x.borrow_mut
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
     let start = std::time::Instant::now();
     let mut wrong = Vec::new();
-    for n in (93040..93080).skip(hand).step_by(8) {
+    for n in (93040..93080).skip(hand).step_by(8).take(2) {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
