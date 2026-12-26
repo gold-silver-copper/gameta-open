@@ -784,18 +784,18 @@ fn solo_figures(p: &Piece, meter: f64) -> Wrong {
 #[test]
 fn moving_the_solo_up_an_octave_does_not_make_a_new_figure() {
     let page = r#"(use "rewriting")
-    (phrase flight (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase flight (tune (-6 1) (-5 1) (-4 1) (-3 1)))
     (phrase passage (section 4 quiet (solo (loop (free flight)))))
     (song t (bpm 120) (key d minor) (players (solo cello))
       (rewrite flight turned-round) passage
-      (rewrite flight (lifted 7)) passage)"#;
+      (rewrite flight (moved-by 7)) passage)"#;
     assert!(
         solo_figures(&by_hand(page.into()), 1.)
             .unwrap()
             .contains("repeated")
     );
     assert_eq!(
-        solo_figures(&by_hand(page.replace("(lifted 7)", "turned-round")), 1.),
+        solo_figures(&by_hand(page.replace("(moved-by 7)", "turned-round")), 1.),
         None
     );
 }
@@ -851,6 +851,23 @@ fn the_concerto_may_leave_out_the_middle_but_not_move_the_tail() {
     close[2].1 += 7;
     close[3].1 += 7;
     assert!(!short_ritornello(&home, &close, 1, 2));
+}
+
+/// The last guitar stroke, not an arpeggio or three separate notes.
+fn tonic_blow(strokes: &[(f64, i32)], key: i32) -> bool {
+    let &[(a, low), (b, fifth), (c, high)] = strokes else {
+        return false;
+    };
+    a == b && b == c && (low - key).rem_euclid(12) == 0 && fifth == low + 7 && high == low + 12
+}
+
+#[test]
+fn only_one_tonic_power_chord_may_end_the_riff() {
+    let mut chord = [(4., 37), (4., 44), (4., 49)];
+    assert!(tonic_blow(&chord, 1));
+    assert!(!tonic_blow(&chord, 2));
+    chord[1].0 = 4.5;
+    assert!(!tonic_blow(&chord, 1));
 }
 
 /// Follow both the written states (A B A C A is fine; A B A B isn't)
@@ -927,6 +944,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let mut away = BTreeSet::new();
     let handoff = p.genre == "dungeon synth" && phrase == "theme" && player == "lead|second";
     let mut first_singer = None;
+    let mut first_chords = Vec::new();
     let mut coda = None;
     let mut back = false;
     let mut kit_until = 0.;
@@ -1018,8 +1036,24 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 }
             }
         }
+        // A thall riff can keep its pitches over different chords. Compare
+        // the actual chord changes in the statement, not the name of way.
+        let mut chords = Vec::new();
+        if p.genre == "thall" && phrase == "riff" {
+            for e in &song.music.events {
+                let at = e.at.to_f64();
+                if let What::Stands(c) = e.what
+                    && at >= l.from
+                    && at < l.to
+                {
+                    chords.push((((at - l.from) * 960.).round() as i64, c.root, c.tones));
+                }
+            }
+            chords.sort_unstable();
+        }
         if k == 0 && call.plain {
             if opening.is_none() {
+                first_chords = chords;
                 opening = Some(notes);
                 first_singer = Some(who);
                 span = l.to - l.from;
@@ -1043,7 +1077,10 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 .iter()
                 .zip(home.iter())
                 .all(|(n, h)| n.1 - h.1 == notes[0].1 - home[0].1);
-        if (notes == *home || completes || handed_on) && (phrase != "break" || seed_call) {
+        if (notes == *home || completes || handed_on)
+            && chords == first_chords
+            && (phrase != "break" || seed_call)
+        {
             if l.from >= late && away.len() >= required {
                 // An earlier refrain is not the last return. Only what
                 // follows the last complete statement has to be a coda.
@@ -1068,6 +1105,31 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 )
             {
                 continue;
+            }
+            // On the last blow the fifth and octave reinforce one note.
+            if matches!(p.genre, "thall" | "black metal") && who == "guitars" && notes.len() >= 3 {
+                let mut last = p.beats[start..]
+                    .iter()
+                    .rev()
+                    .filter_map(|b| {
+                        if b.who == who
+                            && let Sound::Note(x) = b.what
+                        {
+                            Some((b.at, x.round() as i32))
+                        } else {
+                            None
+                        }
+                    })
+                    .peekable();
+                if let Some(&(at, _)) = last.peek()
+                    && at < l.to
+                {
+                    let mut blow: Vec<_> = last.take_while(|n| n.0 == at).collect();
+                    blow.reverse();
+                    if tonic_blow(&blow, song.key) {
+                        notes.truncate(notes.len() - 2);
+                    }
+                }
             }
             // Only the final sounding note may turn to the tonic. It
             // replaces a note; it cannot be appended to a complete tune.
@@ -1114,11 +1176,13 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
 }
 
 #[test]
-fn calling_a_rise_a_close_is_not_heard() {
+fn a_silent_rise_cannot_become_an_audible_close_by_name_alone() {
+    // A sounding rise swells before scoring, so even an unchanged tune
+    // would sound different. Use a rest to isolate the label.
     let page = WHOLE
         .replace(
             "(use \"rewriting\")",
-            "(use \"forms\") (phrase last-scene (section 8 rise 0.3 (lead (loop theme))))",
+            "(use \"forms\") (phrase last-scene (section 8 rise 0.3 (lead (rest 32))))",
         )
         .replace(
             "(section 8 close 0.3 (over way) (rewrite theme rule) (lead (loop theme)))",
@@ -1322,6 +1386,18 @@ fn a_riff_comes_home_in_the_players_hands() {
         |page: String, player| journey(&piece_of("thall", 0, page).unwrap(), "riff", player);
     assert_eq!(check(page.into(), "guitars"), None);
     assert!(check(page.replace("(low riff)", "(low (tune (1 4)))"), "guitars").is_some());
+    let reharmonised = page
+        .replace("(low riff)", "(low (free riff))")
+        .replace("(section 4 full", "(section 4 full (over (chords (1 4)))")
+        .replace(
+            "verse)",
+            "(section 4 full (over (chords (3 4))) (guitars (loop wall))))",
+        );
+    assert!(
+        check(reharmonised, "guitars")
+            .unwrap()
+            .contains("never comes home")
+    );
     let bass = page
         .replace("guitars", "wub")
         .replace(
@@ -1461,7 +1537,9 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
-                "riddim" => journey(&p, "theme", "lead"),
+                "riddim" | "void" | "doom" | "deathcore" | "melodeath" => {
+                    journey(&p, "theme", "lead")
+                }
                 _ => None,
             },
             matches!(
@@ -1470,7 +1548,9 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             )
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            (style == "riddim").then(|| contour(&p, "lead")).flatten(),
+            (style == "riddim" || genre == "thall")
+                .then(|| contour(&p, "lead"))
+                .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
             mostly_rewritten(&p),
             every_edit_is_heard(&p),

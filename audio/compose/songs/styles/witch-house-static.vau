@@ -59,7 +59,7 @@
     ; Where the tape is heard; whoever strikes, strikes where it is not.
     (phrase first-gaps ,(nth torn 1))
     (phrase gaps first-gaps)
-    (phrase beat (grid (kick (in-the-holes gaps)) (snare "--------X-------") (,(pick 'tom3 'china 'timpani) ,(pick "X---------------|----------------" "----------------|----------------|----------------|------------X---" "------------x---|----------------"))))
+    (phrase beat (grid (kick (in-the-holes gaps)) (snare "--------X-------") (,(pick 'tom3 'tom2 'timpani) ,(pick "X---------------|----------------" "----------------|----------------|----------------|------------X---" "------------x---|----------------"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------XX------" "--------X-------|--------X-----X-"))))
     ,@(if ticks-on '(l (phrase ticking (grid (hats ,(pick "x---x---x---x---" "--x---x---x---x-" "x-x-x-x-x-x-x-x-" "x--x--x--x--x-x-"))))) '(l))
     (phrase low-line (pulse (in-the-holes gaps) (roots (low (low (low way))))))
@@ -70,10 +70,10 @@
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
-      (key ,(pick 'f 'f# 'g 'g#) ,(pick 'phrygian 'locrian 'harmonic 'phrygian))
+      (key ,(pick 'f# 'g 'g# 'g) ,(pick 'phrygian 'locrian 'harmonic 'phrygian))
       (seed ,(between 1 9999))
       (hall ,(pick 5 6 6.8) 1.8)
-      (press 1 0.2)
+      (press 0 0.1)
       ,(a-world)
       (players
         (deck tape-deck (level ,(between 0 2)) (room ,(between -12 -8)))
@@ -106,7 +106,7 @@
       (rewrite way grounded)
       ,@(pick
         '(l (section 4 close ,(about 0.69) (over way) ,haze (drums (loop beat)) (low808 (loop low-line)) (growl (loop grind)) ,voice))
-        '(l (rewrite theme (anew bare droned)) (section 8 close ,(about 0.31) (over way) (held (leave 4 (loop (low way)))) (low808 (leave 4 (loop low-line))) (lead (leave 4 (loop (far (low (free theme))))))))
-        '(l (section ,(pick 4 8) close ,(about 0.38) (over way) ,haze (deck (leave 4 (loop tape))) (low808 (take 1 low-line))))
+        '(l (rewrite theme (anew bare droned (in-bar 2 hushed))) (section 8 close ,(about 0.31) (over way) (held (leave 4 (loop (low way)))) (low808 (leave 4 (loop low-line))) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (section 4 close ,(about 0.38) (over way) ,haze (deck (leave 4 (loop tape))) (low808 (take 1 low-line))))
         '(l (section 4 close ,(about 0.23) (over way) (held (leave 4 (loop (low way))))))
-        '(l (rewrite theme (anew bare droned)) (section 4 close ,(about 0.34) (over way) (wind (fall 4)) ,haze (lead (leave 4 (loop (low (free theme)))))))))))
+        '(l (rewrite theme (anew bare droned (in-bar 2 hushed))) (section 4 close ,(about 0.34) (over way) (wind (fall 4)) ,haze (lead (leave 4 (loop (low (free theme)))))))))))
