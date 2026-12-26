@@ -217,6 +217,19 @@ impl Default for Length {
     }
 }
 
+/// Whether an event of these only joins two sections, and is no part of either:
+/// one asked for each (see `seam`).
+pub fn joining(events: &[Event]) -> impl Fn(&Event) -> bool {
+    let all: Vec<(Option<Rc<str>>, Q, Q)> = (events.iter())
+        .filter(|e| matches!(e.what, What::Joins(_)))
+        .filter_map(|e| Some((e.part.clone(), e.at, e.at.plus(e.len).ok()?)))
+        .collect();
+    move |e| {
+        let own = |j: &(Option<Rc<str>>, Q, Q)| j.0 == e.part && j.1 <= e.at && e.at < j.2;
+        all.iter().any(own)
+    }
+}
+
 impl Music {
     pub fn rest(len: Q) -> Self {
         Self {

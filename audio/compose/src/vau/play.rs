@@ -1386,14 +1386,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
     let mut power = vec![0.0f64; plan.sections.len()];
 
     // (Who only joins it to the next is no measure of how loud a section is.)
-    let joins: Vec<(&Event, Q)> = (song.music.events.iter())
-        .filter(|e| matches!(e.what, What::Joins(_)))
-        .filter_map(|e| Some((e, e.at.plus(e.len).ok()?)))
-        .collect();
-    let joining = |e: &Event| {
-        let own = |j: &(&Event, Q)| j.0.part == e.part && j.0.at <= e.at && e.at < j.1;
-        joins.iter().any(own)
-    };
+    let joining = super::music::joining(&song.music.events);
     for e in &song.music.events {
         if hushed.iter().any(|h| h.holds(e.at)) || joining(e) {
             continue;

@@ -103,7 +103,8 @@
       ; (Where the riff has gone on, softly, there is nobody to swell in.)
       (if (is from 'near) (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)))
       (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)) '(w (swells 4 drums guitars bass sub)))))
-    (by-turn turn '(w (lands 4 drums guitars bass)) '(w (stays-on 2 drums guitars bass))))))))))))
+    ; (And the low end is one: where the sub goes on, the bass is not left behind.)
+    (if (is to 'air) (by-turn turn '(w (lands 4 drums guitars)) '(w (stays-on 2 drums guitars))) (by-turn turn '(w (lands 4 drums guitars bass sub)) '(w (stays-on 2 drums guitars bass sub)))))))))))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 (op void-close (long way) here
