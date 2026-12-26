@@ -321,9 +321,7 @@ fn phrase_letter(
     if let Some(who_ink) = view.phrase_lit_at(p, at) {
         return played(ch, ink::player(who_ink.or(ph.ink)));
     }
-    let base = if ph.is_rule {
-        ink::FRAME
-    } else if pv.lits.is_empty() {
+    let base = if ph.is_rule || pv.lits.is_empty() {
         ink::FRAME
     } else {
         ink::TO_COME

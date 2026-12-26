@@ -9,7 +9,7 @@
 
 use crate::band::Selection;
 use crate::moving;
-use crate::page::{Page, Shift, VersionDiff};
+use crate::page::{Page, RewriteSite, Shift, VersionDiff};
 use crate::read::{Class, Pos};
 use std::sync::Arc;
 use tui::crossterm::event::{
@@ -158,6 +158,14 @@ pub(crate) struct MorphCell {
     pub nudge: [f32; 2],
 }
 
+/// One active `(rewrite ...)` line being highlighted.
+#[derive(Clone, Copy, Debug)]
+struct ActiveRewrite {
+    site: RewriteSite,
+    ink: Option<u8>,
+    strength: f32,
+}
+
 /// A row of the screen, and from which column to which.
 type Place = (u16, u16, u16);
 
@@ -199,8 +207,8 @@ pub struct View {
     phrase_glow: Vec<Vec<Vec<Glow>>>,
     /// Sorted list of lit step characters inside living phrases `(phrase_idx, pos, ink)`.
     phrase_lit: Vec<(u32, Pos, Option<u8>)>,
-    /// Active `(rewrite ...)` lines to highlight: `(within_phrase_ver, start, end, ink, strength)`.
-    active_rewrites: Vec<(Option<(u32, u32)>, Pos, Pos, Option<u8>, f32)>,
+    /// Active `(rewrite ...)` lines to highlight.
+    active_rewrites: Vec<ActiveRewrite>,
     hits: Vec<(Rect, Act)>,
     /// How far each cell of the screen last drawn is off its place, row by
     /// row, and how many columns it has.
@@ -454,16 +462,26 @@ impl View {
                     break;
                 }
             }
-            let pv = &phrase.versions[vi];
+            let Some(pv) = phrase.versions.get(vi) else {
+                continue;
+            };
             let morphing = vi > 0 && pv.anim_end > pv.anim_start && bar < pv.anim_end;
             let (morph, fresh, rows, below_dy) = if morphing {
                 let t =
                     ((bar - pv.anim_start) / (pv.anim_end - pv.anim_start)).clamp(0.0, 1.0) as f32;
                 let mut prev_i = vi - 1;
-                while prev_i > 0 && (phrase.versions[prev_i].from - pv.from).abs() < 1e-6 {
+                while prev_i > 0
+                    && phrase
+                        .versions
+                        .get(prev_i)
+                        .is_some_and(|v| (v.from - pv.from).abs() < 1e-6)
+                {
                     prev_i -= 1;
                 }
-                let old_h = phrase.versions[prev_i].rows.len() as u16;
+                let old_h = phrase
+                    .versions
+                    .get(prev_i)
+                    .map_or(0, |v| v.rows.len() as u16);
                 let new_h = pv.rows.len() as u16;
                 let slide_t = smoothstep((t - 0.10) / 0.65);
                 let (rows, below_dy) = if new_h > old_h {
@@ -482,22 +500,27 @@ impl View {
                 };
                 (None, fresh, pv.rows.len() as u16, 0.0)
             };
-            self.phrase_state[pi] = PhraseState {
-                ver: vi,
-                morph,
-                fresh,
-                rows,
-                below_dy,
-                active_rule_edit: None,
-            };
+            if let Some(slot) = self.phrase_state.get_mut(pi) {
+                *slot = PhraseState {
+                    ver: vi,
+                    morph,
+                    fresh,
+                    rows,
+                    below_dy,
+                    active_rule_edit: None,
+                };
+            }
             if vi > 0 && (morphing || (bar >= pv.anim_start && bar < pv.from + 0.35)) {
                 let strength = match morph {
                     Some(t) => 0.55 + 0.45 * (std::f32::consts::PI * t).sin(),
                     None => (1.0 - ((bar - pv.from).max(0.0) / 0.35) as f32).clamp(0.0, 1.0),
                 };
-                if let Some((within, start, end)) = pv.by_site {
-                    self.active_rewrites
-                        .push((within, start, end, phrase.ink, strength));
+                if let Some(site) = pv.by_site {
+                    self.active_rewrites.push(ActiveRewrite {
+                        site,
+                        ink: phrase.ink,
+                        strength,
+                    });
                 }
                 if let Some(rule_p) = pv.uses_rule {
                     let progress = morph.unwrap_or(1.0);
@@ -557,32 +580,43 @@ impl View {
             .collect();
         let total_rows: usize = candidates
             .iter()
-            .map(|&pi| usize::from(self.phrase_state[pi].rows))
+            .map(|&pi| {
+                self.phrase_state
+                    .get(pi)
+                    .map_or(0, |st| usize::from(st.rows))
+            })
             .sum();
         let chosen: Vec<usize> = if total_rows <= budget {
             candidates
         } else {
             // Prioritize morphing > rule > currently sounding > other, then restore page order.
             let priority = |pi: usize| -> u8 {
-                let st = self.phrase_state[pi];
-                let p = &page.phrases[pi];
+                let Some(st) = self.phrase_state.get(pi).copied() else {
+                    return 0;
+                };
+                let Some(p) = page.phrases.get(pi) else {
+                    return 0;
+                };
                 if st.morph.is_some() {
                     return 3;
                 }
                 if p.is_rule {
                     return 2;
                 }
-                let sounding = p.versions[st.ver]
-                    .lits
-                    .iter()
-                    .any(|l| l.from <= bar && bar < l.to + FADE);
+                let sounding = p
+                    .versions
+                    .get(st.ver)
+                    .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to + FADE));
                 if sounding { 1 } else { 0 }
             };
             candidates.sort_by(|&a, &b| priority(b).cmp(&priority(a)).then_with(|| a.cmp(&b)));
             let mut picked = Vec::new();
             let mut used = 0usize;
             for pi in candidates {
-                let h = usize::from(self.phrase_state[pi].rows);
+                let h = self
+                    .phrase_state
+                    .get(pi)
+                    .map_or(0, |st| usize::from(st.rows));
                 if used + h <= budget || picked.is_empty() {
                     picked.push(pi);
                     used += h;
@@ -592,7 +626,7 @@ impl View {
             picked
         };
         for pi in chosen {
-            let h = self.phrase_state[pi].rows;
+            let h = self.phrase_state.get(pi).map_or(0, |st| st.rows);
             for r in 0..h {
                 if self.pinned.len() >= budget {
                     break;
@@ -632,8 +666,11 @@ impl View {
                 if phrase.pinned {
                     continue;
                 }
-                if !emitted_phrase[p_usize] && bar >= line.written {
-                    emitted_phrase[p_usize] = true;
+                if let Some(emitted) = emitted_phrase.get_mut(p_usize)
+                    && !*emitted
+                    && bar >= line.written
+                {
+                    *emitted = true;
                     let h = self.phrase_state.get(p_usize).map_or(0, |st| st.rows);
                     for r in 0..h {
                         self.rows.push(Row::Phrase(p_idx, u32::from(r)));
@@ -668,7 +705,7 @@ impl View {
             page.line_phrase
                 .get(line as usize)
                 .and_then(|x| *x)
-                .is_none_or(|p| !page.phrases[p as usize].pinned)
+                .is_none_or(|p| page.phrases.get(p as usize).is_none_or(|ph| !ph.pinned))
         };
         let now = || {
             self.active_lits
@@ -705,10 +742,9 @@ impl View {
                             .copied()
                             .unwrap_or_default();
                         page.phrases.get(p as usize).is_some_and(|ph| {
-                            ph.versions[st.ver]
-                                .lits
-                                .iter()
-                                .any(|l| l.from <= bar && bar < l.to)
+                            ph.versions
+                                .get(st.ver)
+                                .is_some_and(|v| v.lits.iter().any(|l| l.from <= bar && bar < l.to))
                         })
                     }
                     _ => false,
@@ -800,10 +836,11 @@ impl View {
             }
         }
         // Highlight active `(rewrite ...)` lines standing on the page.
-        for &(within, start, end, ink, strength) in &self.active_rewrites {
-            if within.is_some() {
+        for rw in &self.active_rewrites {
+            if rw.site.within.is_some() {
                 continue;
             }
+            let (start, end, ink, strength) = (rw.site.start, rw.site.end, rw.ink, rw.strength);
             for l in start.line..=end.line {
                 let Some(g) = self.glow.get_mut(l as usize) else {
                     continue;
@@ -850,7 +887,9 @@ impl View {
             let Some(pv) = phrase.versions.get(st.ver) else {
                 continue;
             };
-            let pg = &mut self.phrase_glow[pi];
+            let Some(pg) = self.phrase_glow.get_mut(pi) else {
+                continue;
+            };
             pg.resize(pv.rows.len(), Vec::new());
             for (g_row, chars) in pg.iter_mut().zip(&pv.rows) {
                 g_row.clear();
@@ -963,10 +1002,12 @@ impl View {
                 }
             }
             // Light any nested `(rewrite ...)` line inside this version (`within == Some((pi, st.ver))`).
-            for &(within, start, end, who_ink, strength) in &self.active_rewrites {
-                if within != Some((pi as u32, st.ver as u32)) {
+            for rw in &self.active_rewrites {
+                if rw.site.within != Some((pi as u32, st.ver as u32)) {
                     continue;
                 }
+                let (start, end, who_ink, strength) =
+                    (rw.site.start, rw.site.end, rw.ink, rw.strength);
                 for l in start.line..=end.line {
                     let Some(g_row) = pg.get_mut(l as usize) else {
                         continue;
@@ -2725,10 +2766,13 @@ pub(crate) fn morph_row_cells(
             continue;
         }
         let c_cell = cf.round().max(0.0) as usize;
-        if c_cell >= cap || used[c_cell] {
+        let Some(slot) = used.get_mut(c_cell) else {
+            continue;
+        };
+        if c_cell >= cap || *slot {
             continue;
         }
-        used[c_cell] = true;
+        *slot = true;
         let dx = (cf - c_cell as f32) * 48.0;
         let dy = (rf - r_cell as f32) * 88.0;
         out.push(MorphCell {
@@ -2751,10 +2795,13 @@ pub(crate) fn morph_row_cells(
             continue;
         }
         let c = usize::from(a.col);
-        if c >= cap || used[c] {
+        let Some(slot) = used.get_mut(c) else {
+            continue;
+        };
+        if c >= cap || *slot {
             continue;
         }
-        used[c] = true;
+        *slot = true;
         out.push(MorphCell {
             col: a.col,
             ch: a.ch,
@@ -2768,8 +2815,11 @@ pub(crate) fn morph_row_cells(
         && u32::from(last.row) == row
     {
         let caret_col = usize::from(last.col) + 1;
-        if caret_col < cap && !used[caret_col] {
-            used[caret_col] = true;
+        if caret_col < cap
+            && let Some(slot) = used.get_mut(caret_col)
+            && !*slot
+        {
+            *slot = true;
             out.push(MorphCell {
                 col: caret_col as u16,
                 ch: '▏',
@@ -2790,10 +2840,13 @@ pub(crate) fn morph_row_cells(
                     continue;
                 }
                 let c = usize::from(g.col);
-                if c >= cap || used[c] {
+                let Some(slot) = used.get_mut(c) else {
+                    continue;
+                };
+                if c >= cap || *slot {
                     continue;
                 }
-                used[c] = true;
+                *slot = true;
                 out.push(MorphCell {
                     col: g.col,
                     ch: g.ch,

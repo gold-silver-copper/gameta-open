@@ -205,6 +205,16 @@ pub struct VersionDiff {
     pub added: Vec<NewChar>,
 }
 
+/// Where a `(rewrite ...)` line that produced a phrase version stands:
+/// `within == None` means on the page; `Some((phrase_idx, ver_idx))` means
+/// inside another phrase version.
+#[derive(Clone, Copy, Debug)]
+pub struct RewriteSite {
+    pub within: Option<(u32, u32)>,
+    pub start: Pos,
+    pub end: Pos,
+}
+
 /// One version of a living phrase (`versions[0]` is the initial text on the
 /// page; `versions[1..]` are rewrites in chronological order).
 #[derive(Clone, Debug)]
@@ -230,9 +240,8 @@ pub struct PhraseVersion {
     /// Child edit spans `(start, end)` inside `(then e1 e2 ...)` for lighting
     /// the edit now being made.
     pub rule_edits: Vec<(Pos, Pos)>,
-    /// Where the `(rewrite ...)` line that produced this version stands:
-    /// `None` = on the page, `Some((phrase_idx, ver_idx))` = inside another phrase version.
-    pub by_site: Option<(Option<(u32, u32)>, Pos, Pos)>,
+    /// Where the `(rewrite ...)` line that produced this version stands.
+    pub by_site: Option<RewriteSite>,
     /// Which phrase (if any) is named as the rule/edit in `said`.
     pub uses_rule: Option<u32>,
     /// Token-level diff from the previous version into this one (`None` for v0).
@@ -242,6 +251,7 @@ pub struct PhraseVersion {
 /// A phrase on a self-writing page that rewrites in place and/or stays pinned.
 #[derive(Clone, Debug)]
 pub struct Phrase {
+    #[cfg(test)]
     pub name: String,
     /// Original page lines `(first_line, last_line)` inclusive, replaced by this phrase.
     pub page_span: Option<(u32, u32)>,
@@ -1444,7 +1454,8 @@ fn parse_rewrite_edits(said: &str) -> Vec<String> {
     if list.len() < 3 || list.first().and_then(|n| n.word()) != Some("rewrite") {
         return Vec::new();
     }
-    list[2..]
+    list.get(2..)
+        .unwrap_or_default()
         .iter()
         .filter_map(|n| n.word().map(str::to_owned))
         .collect()
@@ -1935,6 +1946,7 @@ fn build_phrases(
             .flat_map(|v| v.lits.iter())
             .find_map(|l| l.ink);
         phrases.push(Phrase {
+            #[cfg(test)]
             name: d.name.clone(),
             page_span: d.page_span,
             is_rule: d.is_rule,
@@ -1961,7 +1973,13 @@ fn build_phrases(
     for phrase in &mut phrases {
         let is_rule = phrase.is_rule;
         for vi in 1..phrase.versions.len() {
-            let pv_idx = phrase.versions[vi].piece_version.map(|k| k as usize);
+            let Some((pv_idx, from)) = phrase
+                .versions
+                .get(vi)
+                .map(|v| (v.piece_version.map(|k| k as usize), v.from))
+            else {
+                continue;
+            };
             let by_site = pv_idx.and_then(|k| {
                 let v = piece.versions.get(k)?;
                 if v.by.0 == 0 || v.by.1 == 0 {
@@ -1974,7 +1992,11 @@ fn build_phrases(
                 match v.within {
                     None => {
                         let end = read.end(raw_start).unwrap_or(raw_start);
-                        Some((None, raw_start, end))
+                        Some(RewriteSite {
+                            within: None,
+                            start: raw_start,
+                            end,
+                        })
                     }
                     Some(w) => {
                         let (parent_p, parent_v, layout) =
@@ -1984,16 +2006,15 @@ fn build_phrases(
                             .and_then(|r| r.as_ref())
                             .and_then(|r| r.end(raw_start))
                             .unwrap_or(raw_start);
-                        Some((
-                            Some((*parent_p, *parent_v)),
-                            layout.map(raw_start),
-                            layout.map(raw_end),
-                        ))
+                        Some(RewriteSite {
+                            within: Some((*parent_p, *parent_v)),
+                            start: layout.map(raw_start),
+                            end: layout.map(raw_end),
+                        })
                     }
                 }
             });
-            let prev_from = phrase.versions[vi - 1].from;
-            let from = phrase.versions[vi].from;
+            let prev_from = phrase.versions.get(vi - 1).map_or(0.0, |v| v.from);
             let next_same = phrase
                 .versions
                 .get(vi + 1)
@@ -2017,20 +2038,29 @@ fn build_phrases(
             };
             // Diff against the last version strictly before this timestamp (handles same-bar chains).
             let mut prev_i = vi - 1;
-            while prev_i > 0 && (phrase.versions[prev_i].from - from).abs() < 1e-6 {
+            while prev_i > 0
+                && phrase
+                    .versions
+                    .get(prev_i)
+                    .is_some_and(|v| (v.from - from).abs() < 1e-6)
+            {
                 prev_i -= 1;
             }
-            let diff = diff_versions(
-                &phrase.versions[prev_i].rows,
-                &phrase.versions[prev_i].class,
-                &phrase.versions[vi].rows,
-                &phrase.versions[vi].class,
-            );
-            let cur = &mut phrase.versions[vi];
-            cur.by_site = by_site;
-            cur.anim_start = anim_start;
-            cur.anim_end = anim_end;
-            cur.diff = Some(diff);
+            let diff = match (phrase.versions.get(prev_i), phrase.versions.get(vi)) {
+                (Some(prev_v), Some(cur_v)) => Some(diff_versions(
+                    &prev_v.rows,
+                    &prev_v.class,
+                    &cur_v.rows,
+                    &cur_v.class,
+                )),
+                _ => None,
+            };
+            if let Some(cur) = phrase.versions.get_mut(vi) {
+                cur.by_site = by_site;
+                cur.anim_start = anim_start;
+                cur.anim_end = anim_end;
+                cur.diff = diff;
+            }
         }
     }
 
@@ -2043,14 +2073,13 @@ pub fn tokenize_rows(rows: &[Vec<char>]) -> Vec<Token> {
     let mut out = Vec::new();
     for (r, row) in rows.iter().enumerate() {
         let mut c = 0usize;
-        while c < row.len() {
-            let ch = row[c];
+        while let Some(&ch) = row.get(c) {
             if ch.is_whitespace() {
                 c += 1;
                 continue;
             }
             if ch == ';' {
-                let text: String = row[c..].iter().collect();
+                let text: String = row.get(c..).unwrap_or_default().iter().collect();
                 out.push(Token {
                     text,
                     row: r as u16,
@@ -2073,15 +2102,14 @@ pub fn tokenize_rows(rows: &[Vec<char>]) -> Vec<Token> {
                 let start = c;
                 c += 1;
                 let mut escaped = false;
-                while c < row.len() {
-                    let cur = row[c];
+                while let Some(&cur) = row.get(c) {
                     c += 1;
                     if cur == '"' && !escaped {
                         break;
                     }
                     escaped = cur == '\\' && !escaped;
                 }
-                let text: String = row[start..c].iter().collect();
+                let text: String = row.get(start..c).unwrap_or_default().iter().collect();
                 out.push(Token {
                     text,
                     row: r as u16,
@@ -2091,14 +2119,13 @@ pub fn tokenize_rows(rows: &[Vec<char>]) -> Vec<Token> {
                 continue;
             }
             let start = c;
-            while c < row.len() {
-                let cur = row[c];
+            while let Some(&cur) = row.get(c) {
                 if cur.is_whitespace() || matches!(cur, '(' | ')' | '"' | ';') {
                     break;
                 }
                 c += 1;
             }
-            let text: String = row[start..c].iter().collect();
+            let text: String = row.get(start..c).unwrap_or_default().iter().collect();
             out.push(Token {
                 text,
                 row: r as u16,
@@ -2137,49 +2164,52 @@ pub fn diff_versions(
     let pairs: Vec<(usize, usize)> = if m * n <= 100_000 {
         let stride = n + 1;
         let mut dp = vec![0i64; (m + 1) * stride];
+        let score_match = |i: usize, j: usize, dp: &[i64]| -> Option<i64> {
+            let ot = old_toks.get(i)?;
+            let nt = new_toks.get(j)?;
+            if ot.text != nt.text {
+                return None;
+            }
+            let cont = match (old_toks.get(i + 1), new_toks.get(j + 1)) {
+                (Some(a), Some(b)) if a.text == b.text => 2_000,
+                _ => 0,
+            };
+            let dr = (i32::from(ot.row) - i32::from(nt.row)).abs();
+            let dc = (i32::from(ot.col) - i32::from(nt.col)).abs();
+            let dist = i64::from((dr * 20 + dc).min(500));
+            let next = dp.get((i + 1) * stride + (j + 1)).copied().unwrap_or(0);
+            Some(1_000_000 + cont - dist + next)
+        };
         for i in (0..m).rev() {
             for j in (0..n).rev() {
-                let mut best = dp[(i + 1) * stride + j].max(dp[i * stride + (j + 1)]);
-                if old_toks[i].text == new_toks[j].text {
-                    let cont =
-                        if i + 1 < m && j + 1 < n && old_toks[i + 1].text == new_toks[j + 1].text {
-                            2_000
-                        } else {
-                            0
-                        };
-                    let dr = (i32::from(old_toks[i].row) - i32::from(new_toks[j].row)).abs();
-                    let dc = (i32::from(old_toks[i].col) - i32::from(new_toks[j].col)).abs();
-                    let dist = i64::from((dr * 20 + dc).min(500));
-                    let cand = 1_000_000 + cont - dist + dp[(i + 1) * stride + (j + 1)];
-                    if cand > best {
-                        best = cand;
-                    }
+                let down = dp.get((i + 1) * stride + j).copied().unwrap_or(0);
+                let right = dp.get(i * stride + (j + 1)).copied().unwrap_or(0);
+                let mut best = down.max(right);
+                if let Some(cand) = score_match(i, j, &dp)
+                    && cand > best
+                {
+                    best = cand;
                 }
-                dp[i * stride + j] = best;
+                if let Some(slot) = dp.get_mut(i * stride + j) {
+                    *slot = best;
+                }
             }
         }
         let mut matched = Vec::new();
         let (mut i, mut j) = (0usize, 0usize);
         while i < m && j < n {
-            if old_toks[i].text == new_toks[j].text {
-                let cont = if i + 1 < m && j + 1 < n && old_toks[i + 1].text == new_toks[j + 1].text
-                {
-                    2_000
-                } else {
-                    0
-                };
-                let dr = (i32::from(old_toks[i].row) - i32::from(new_toks[j].row)).abs();
-                let dc = (i32::from(old_toks[i].col) - i32::from(new_toks[j].col)).abs();
-                let dist = i64::from((dr * 20 + dc).min(500));
-                let cand = 1_000_000 + cont - dist + dp[(i + 1) * stride + (j + 1)];
-                if dp[i * stride + j] == cand {
-                    matched.push((i, j));
-                    i += 1;
-                    j += 1;
-                    continue;
-                }
+            let cur = dp.get(i * stride + j).copied().unwrap_or(0);
+            if let Some(cand) = score_match(i, j, &dp)
+                && cur == cand
+            {
+                matched.push((i, j));
+                i += 1;
+                j += 1;
+                continue;
             }
-            if dp[(i + 1) * stride + j] >= dp[i * stride + (j + 1)] {
+            let down = dp.get((i + 1) * stride + j).copied().unwrap_or(0);
+            let right = dp.get(i * stride + (j + 1)).copied().unwrap_or(0);
+            if down >= right {
                 i += 1;
             } else {
                 j += 1;
@@ -2196,10 +2226,12 @@ pub fn diff_versions(
         for k in 0..pre {
             matched.push((k, k));
         }
-        let suf = old_toks[pre..]
+        let suf = old_toks
+            .get(pre..)
+            .unwrap_or_default()
             .iter()
             .rev()
-            .zip(new_toks[pre..].iter().rev())
+            .zip(new_toks.get(pre..).unwrap_or_default().iter().rev())
             .take_while(|(a, b)| a.text == b.text)
             .count();
         for k in (0..suf).rev() {
@@ -2210,45 +2242,46 @@ pub fn diff_versions(
 
     let mut diff = VersionDiff::default();
     let push_gap = |diff: &mut VersionDiff, oi0: usize, oi1: usize, nj0: usize, nj1: usize| {
-        if oi1 == oi0 + 1 && nj1 == nj0 + 1 {
-            let ot = &old_toks[oi0];
-            let nt = &new_toks[nj0];
-            if ot.is_string && nt.is_string {
-                let oc: Vec<char> = ot.text.chars().collect();
-                let nc: Vec<char> = nt.text.chars().collect();
-                if oc.len() == nc.len() {
-                    for k in 0..oc.len() {
-                        let ocol = ot.col + k as u16;
-                        let ncol = nt.col + k as u16;
-                        if oc[k] == nc[k] {
-                            diff.kept.push(KeptChar {
-                                ch: nc[k],
-                                old_row: ot.row,
-                                old_col: ocol,
-                                new_row: nt.row,
-                                new_col: ncol,
-                                class: class_at(new_class, nt.row, ncol),
-                            });
-                        } else {
-                            diff.gone.push(GoneChar {
-                                ch: oc[k],
-                                row: ot.row,
-                                col: ocol,
-                                class: class_at(old_class, ot.row, ocol),
-                            });
-                            diff.added.push(NewChar {
-                                ch: nc[k],
-                                row: nt.row,
-                                col: ncol,
-                                class: class_at(new_class, nt.row, ncol),
-                            });
-                        }
+        if oi1 == oi0 + 1
+            && nj1 == nj0 + 1
+            && let (Some(ot), Some(nt)) = (old_toks.get(oi0), new_toks.get(nj0))
+            && ot.is_string
+            && nt.is_string
+        {
+            let oc: Vec<char> = ot.text.chars().collect();
+            let nc: Vec<char> = nt.text.chars().collect();
+            if oc.len() == nc.len() {
+                for (k, (&och, &nch)) in oc.iter().zip(&nc).enumerate() {
+                    let ocol = ot.col + k as u16;
+                    let ncol = nt.col + k as u16;
+                    if och == nch {
+                        diff.kept.push(KeptChar {
+                            ch: nch,
+                            old_row: ot.row,
+                            old_col: ocol,
+                            new_row: nt.row,
+                            new_col: ncol,
+                            class: class_at(new_class, nt.row, ncol),
+                        });
+                    } else {
+                        diff.gone.push(GoneChar {
+                            ch: och,
+                            row: ot.row,
+                            col: ocol,
+                            class: class_at(old_class, ot.row, ocol),
+                        });
+                        diff.added.push(NewChar {
+                            ch: nch,
+                            row: nt.row,
+                            col: ncol,
+                            class: class_at(new_class, nt.row, ncol),
+                        });
                     }
-                    return;
                 }
+                return;
             }
         }
-        for ot in &old_toks[oi0..oi1] {
+        for ot in old_toks.get(oi0..oi1).unwrap_or_default() {
             for (k, ch) in ot.text.chars().enumerate() {
                 let col = ot.col + k as u16;
                 diff.gone.push(GoneChar {
@@ -2259,7 +2292,7 @@ pub fn diff_versions(
                 });
             }
         }
-        for nt in &new_toks[nj0..nj1] {
+        for nt in new_toks.get(nj0..nj1).unwrap_or_default() {
             for (k, ch) in nt.text.chars().enumerate() {
                 let col = nt.col + k as u16;
                 diff.added.push(NewChar {
@@ -2275,19 +2308,19 @@ pub fn diff_versions(
     let (mut prev_o, mut prev_n) = (0usize, 0usize);
     for (oi, nj) in pairs {
         push_gap(&mut diff, prev_o, oi, prev_n, nj);
-        let ot = &old_toks[oi];
-        let nt = &new_toks[nj];
-        for (k, ch) in nt.text.chars().enumerate() {
-            let ocol = ot.col + k as u16;
-            let ncol = nt.col + k as u16;
-            diff.kept.push(KeptChar {
-                ch,
-                old_row: ot.row,
-                old_col: ocol,
-                new_row: nt.row,
-                new_col: ncol,
-                class: class_at(new_class, nt.row, ncol),
-            });
+        if let (Some(ot), Some(nt)) = (old_toks.get(oi), new_toks.get(nj)) {
+            for (k, ch) in nt.text.chars().enumerate() {
+                let ocol = ot.col + k as u16;
+                let ncol = nt.col + k as u16;
+                diff.kept.push(KeptChar {
+                    ch,
+                    old_row: ot.row,
+                    old_col: ocol,
+                    new_row: nt.row,
+                    new_col: ncol,
+                    class: class_at(new_class, nt.row, ncol),
+                });
+            }
         }
         prev_o = oi + 1;
         prev_n = nj + 1;

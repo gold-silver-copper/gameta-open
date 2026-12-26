@@ -95,6 +95,7 @@ fn token_diff_matches_by_token_never_by_letter() {
 #[test]
 fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
     let (_, page) = living_page(81000);
+    let page = Arc::new(page);
     let theme_idx = page
         .phrases
         .iter()
@@ -118,7 +119,7 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
         "rewrite must begin before `from` and finish on or before `from`"
     );
 
-    let mut view = View::new(Selection::Any, Arc::new(page));
+    let mut view = View::new(Selection::Any, Arc::clone(&page));
     let mut term = Terminal::new(TestBackend::new(106, 36)).unwrap();
 
     // Before animation starts: previous version settled, no morph.
@@ -180,19 +181,19 @@ fn growing_phrase_slides_lines_below_smoothly() {
         by: rule_v.by,
         within: None,
     }];
-    let page = Page::of(
+    let page = Arc::new(Page::of(
         Tune {
             genre: "living",
             number: 81001,
         },
         &piece,
-    );
+    ));
     let rule_idx = page.phrases.iter().position(|p| p.name == "rule").unwrap();
     let pv = &page.phrases[rule_idx].versions[1];
     assert_eq!(page.phrases[rule_idx].versions[0].rows.len(), 1);
     assert_eq!(pv.rows.len(), 2);
 
-    let mut view = View::new(Selection::Any, Arc::new(page));
+    let mut view = View::new(Selection::Any, Arc::clone(&page));
     let mut term = Terminal::new(TestBackend::new(106, 36)).unwrap();
 
     // Sample across the slide window: `below_dy` eases monotonically from ~ -88 toward 0.
@@ -311,9 +312,11 @@ fn where_he_looks_pins_seeds_and_rule_above_current_section_on_all_sizes() {
                 view.phrase_glow(rule_idx as u32, edit_span.0).heat > 0.3,
                 "{number}: active edit span inside rule must glow"
             );
-            if let Some((None, by_start, _)) = theme_rw.by_site {
+            if let Some(site) = theme_rw.by_site
+                && site.within.is_none()
+            {
                 assert!(
-                    view.glow(by_start).heat > 0.3,
+                    view.glow(site.start).heat > 0.3,
                     "{number}: `(rewrite ...)` line on page must glow"
                 );
             }
