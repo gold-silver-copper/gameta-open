@@ -3,7 +3,9 @@
 //! instruments or tempo), and held to the shared marks agreed in
 //! ~/code/notes/gameta-open/vau/better/worlds-a.md and worlds-b.md.
 
+use super::sung;
 use crate::pattern::time::Q;
+use crate::pattern::tower::Scale;
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
 use crate::vau::{books, facts, play, song, tape};
@@ -226,7 +228,7 @@ fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
 
 // ---- Quality marks ----------------------------------------------------------
 
-fn theme(p: &Played, d: Draw) -> Option<Vec<(Q, Q, f32)>> {
+fn theme(p: &Played, d: Draw) -> Option<(Vec<sung::Note>, i32, Scale)> {
     let start = p.page.find("(song ")?;
     let key = p.page[start..].find("(key ")?;
     let end = p.page[start + key..].find(')')?;
@@ -245,69 +247,7 @@ fn theme(p: &Played, d: Draw) -> Option<Vec<(Q, Q, f32)>> {
             }
         }
     }
-    Some(top.into_values().collect())
-}
-
-fn singable(t: &[(Q, Q, f32)]) -> Result<(), String> {
-    let d: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
-    let k = d.len().max(1) as f64;
-    let steps = d.iter().filter(|x| x.abs() <= 2.0).count() as f64 / k;
-    let leaps = d.iter().filter(|x| x.abs() > 7.0).count() as f64 / k;
-    let held = t
-        .iter()
-        .any(|x| x.1 >= Q::bars(1).over(Q::bars(4)).unwrap());
-    let cells: Vec<String> = (0..t.len().saturating_sub(3))
-        .map(|i| {
-            let w = &t[i..i + 4];
-            let iv: Vec<String> = w
-                .windows(2)
-                .map(|p| format!("{}", p[1].2 - p[0].2))
-                .collect();
-            let ls: Vec<String> = w.iter().map(|x| format!("{}", x.1.to_f64())).collect();
-            format!("{iv:?}{ls:?}")
-        })
-        .collect();
-    let twice = cells
-        .iter()
-        .enumerate()
-        .any(|(i, c)| cells[i + 1..].contains(c));
-    // (An idea of a bar said again at another step, by whoever sings in bars:
-    // the same steps in the same rhythm.)
-    let mut bars: BTreeMap<i64, Vec<&(Q, Q, f32)>> = BTreeMap::new();
-    for x in t {
-        bars.entry(x.0.floor()).or_default().push(x);
-    }
-    let ideas: Vec<String> = (bars.iter().filter(|b| b.1.len() > 1))
-        .map(|(k, b)| {
-            let of = |x: &&(Q, Q, f32)| (x.0.to_f64() - *k as f64, x.1.to_f64(), x.2 - b[0].2);
-            format!("{:?}", b.iter().map(of).collect::<Vec<_>>())
-        })
-        .collect();
-    let again = (ideas.iter().enumerate()).any(|(k, x)| ideas[k + 1..].contains(x));
-    let twice = twice || again;
-    let peak = t.iter().map(|x| x.2).fold(f32::MIN, f32::max);
-    let peaks = t.iter().filter(|x| x.2 == peak).count();
-    let mut no = Vec::new();
-    if steps < 0.5 {
-        no.push(format!("steps {steps:.2}"));
-    }
-    if leaps > 0.1 {
-        no.push(format!("leaps {leaps:.2}"));
-    }
-    if !held {
-        no.push("nothing held".into());
-    }
-    if !twice {
-        no.push("no idea said twice".into());
-    }
-    if peaks != 1 {
-        no.push(format!("{peaks} peaks"));
-    }
-    if no.is_empty() {
-        Ok(())
-    } else {
-        Err(no.join(", "))
-    }
+    Some((top.into_values().collect(), s.key, s.mode))
 }
 
 fn silent(p: &Played) -> Vec<String> {
@@ -551,7 +491,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
         let d = Draw::World(MINE[*k]);
         let fails: Vec<String> = (of.played.iter())
             .filter_map(|p| match theme(p, d) {
-                Some(t) => singable(&t).err(),
+                Some((t, key, mode)) => sung::singable(&t, key, mode).err(),
                 None => Some("no theme".into()),
             })
             .collect();
