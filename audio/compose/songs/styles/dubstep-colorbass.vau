@@ -131,8 +131,8 @@
     (rewrite bark ,(pick 'turned-round 'retrograde))
     (rewrite drop (hotter 0.03) (left-by lead) (joined-by (keys (loop (arp 1/4 way)))))
     drop))
-  ; (The chords alone with the tune, and a new colour every two bars.)
-  (let turning-colours '(section 8 quiet ,(nearly 0.4) (over way) (held (loop way)) (lead (loop (free theme))) (every 2 (rewrite way (next-of colours))) (out 2 lead)))
+  ; (The chords alone with the tune, and halfway all their colours open.)
+  (let turning-colours '(section 8 quiet ,(nearly 0.4) (over way) (held (loop way)) (lead (loop (free theme))) (at 5 (rewrite way colours)) (out 2 lead)))
   ; Its second half goes one of three ways: the colours, one chord, one note; all
   ; the colours first; or the chords change by themselves, and the band falls in.
   ; (All of them one chord; and then one note.)
@@ -177,10 +177,13 @@
             (ride ,(pick "X---X---X---X---" "--x---x---x---x-" "X-------X-------"))))
     (phrase beats (seq beat beat beat beat))
     (phrase crash-in (grid (crash "X---------------")))
+    ; (Where there is no build, none is written.)
+    ,@(if (ups-before plan (+ 1 (count plan))) '(l
     (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (hats "X---X---X---X---")))
     (phrase climb
       (section 4 rise ,(nearly 0.54) (over way) (every 1 (rewrite tap twice-as-fast))
-        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge)))
+        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
+      '(l))
     (phrase drop
       (section 8 full ,(nearly 0.78) (over way)
         (drums (par (loop beats) crash-in)) (sub (loop low-line)) (wub (loop (wobbled sway (leaps-of leap))))
@@ -201,7 +204,7 @@
         (lead ,(hire 'saw-lead 'violin 'picked-lead 'square-lead 'viola 'clarinet) (level ,(between 0 3))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -14 -6)) (echo ,(between -20 -12)))
         (held ,(hire 'pad 'air-pads 'pipe-pad) (level ,(between -7 -4)) (room ,(between -8 -4)))
-        (keys ,(hire 'music-box 'saw-pluck 'vibes 'glockenspiel 'epiano) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
+        (keys ,(hire 'music-box 'saw-pluck 'tonewheels 'clean-keys 'epiano) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
         (wind noise (level ,(between -8 -5)) (room ,(between -14 -8))))
       ,@(built plan)
       (rewrite theme as-written)

@@ -178,10 +178,13 @@
             (ghost ,(pick "------------o---" "----o-----------" "--------------o-" "-----o----------"))
             (hats ,(pick "x-------x-------" "----x-------x---" "x-----x---------" "--x-------x-----"))))
     (phrase beats (seq beat beat beat beat))
+    ; (Where there is no build, none is written.)
+    ,@(if (ups-before plan (+ 1 (count plan))) '(l
     (phrase tap (grid (snare "X---------------") (tom2 "X---------------")))
     (phrase climb
       (section 4 rise ,(nearly 0.5) (over way) (every 1 (rewrite tap twice-as-fast))
-        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge)))
+        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
+      '(l))
     (phrase drop
       (section 8 full ,(nearly 0.77) (over way)
         (drums (loop beats)) (sub (loop (low (low (low (free riff)))))) (wub (loop (wobbled sway (swell-of riff patter)))) (growl (loop (wobbled-as slower sway (answer-from-afar riff reply)))) (keys (loop skank))))
@@ -198,7 +201,7 @@
         (sub long-808 (level ,(between 5 7)) (room ,(between -26 -18)))
         (wub ,(hire 'deep-bass 'smooth-wobble) (level ,(between 8 10)) (cut ,(pick 60 70 80)) (room ,(between -12 -8)) (echo ,(between -16 -12)))
         (growl ,(hire 'smooth-growl) (level ,(between 2 4)) (cut ,(pick 60 70)) (room ,(between -10 -6)))
-        (lead ,(if (+ (is tonic 'd) (is tonic 'eb)) (hire 'viola 'clarinet 'epiano) (hire 'viola 'clarinet 'horn 'flute 'epiano)) (level ,(between -1 2))
+        (lead ,(if (+ (is tonic 'd) (is tonic 'eb)) (hire 'viola 'clarinet 'horn 'epiano) (hire 'viola 'clarinet 'flute 'viola 'epiano)) (level ,(between -1 2))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -12 -5)) (echo ,(between -18 -10)))
         (held ,(hire 'dark-pads 'darkpad 'air-pads 'pipe-pad 'pad) (level ,(between -8 -5)) (room ,(between -7 -3)))
         (keys ,(hire 'epiano 'clean-keys 'tonewheels 'vibes) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -5)) (echo ,(between -14 -8)))

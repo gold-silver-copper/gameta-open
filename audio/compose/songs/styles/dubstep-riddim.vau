@@ -117,6 +117,7 @@
   (let wide '(section 8 quiet ,(nearly 0.4) (over way) (held (loop (low way))) (lead (loop (free theme)))))
   (let wide-and-down '(section 8 quiet ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))) (out ,(pick 2 4) held)))
   (let short '(section 4 still ,(nearly 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
+  (let short-and-down '(section 4 still ,(nearly 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) (out 2 held)))
   (let filling '(rewrite beats (in-bar 4 (snared "--------X-----x-"))))
   (let bent-drop '(l ,@bend-it (rewrite drop (left-by held)) drop))
   (let growled '(l ,filling ,@bend-it (rewrite drop (hotter 0.02) (joined-by (held (loud -8 (loop (low way)))))) drop))
@@ -135,10 +136,10 @@
   ; wildest first, and home straight out of the calm; or out of the calm at half its pace.
   (let route (pick 1 2 3))
   (let way-out (if (= route 1) '(l ,@further ,@to-the-last ,@wildest)
-    (if (= route 2) '(l ,@wildest ,@further ,@(pick '(l ,short) '(l ,wide-and-down)))
+    (if (= route 2) '(l ,@wildest ,@further ,@(pick '(l ,short-and-down) '(l ,wide-and-down)))
     '(l ,@further ,wide-and-down ,@halved))))
   (let way-out-from (if (= route 1) '(l ,@to-the-last ,@wildest)
-    (if (= route 2) '(l ,@wildest ,@(pick '(l ,short) '(l ,wide-and-down)))
+    (if (= route 2) '(l ,@wildest ,@(pick '(l ,short-and-down) '(l ,wide-and-down)))
     '(l ,wide-and-down ,@halved))))
   (let late-way-out (if (= route 1) '(l ,@further ,@to-the-last ,@wildest)
     (if (= route 2) '(l ,@further ,wide-and-down ,@halved)
@@ -170,10 +171,13 @@
             (hats ,(pick "--x---x---x---x-" "----x-------x---" "--x---x---x-x-x-" "x---x---x---x---"))))
     (phrase beats (seq beat beat beat beat))
     (phrase crash-in (grid (crash "X---------------")))
+    ; (Where there is no build, none is written.)
+    ,@(if (ups-before plan (+ 1 (count plan))) '(l
     (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (clap "X-------X-------")))
     (phrase climb
       (section 4 rise ,(nearly 0.52) (over way) (every 1 (rewrite tap twice-as-fast))
-        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge)))
+        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
+      '(l))
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
         (drums (par (loop beats) crash-in)) (sub (loop low-line)) (wub (loop (wobbled sway (low (low (free riff))))))

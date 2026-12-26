@@ -100,7 +100,7 @@
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
   ; (What becomes of the wobble: in the middle of the song, and before the end.)
-  (let sways (pick '(l ,moved-sway faster) '(l faster ,moved-sway) '(l ,moved-sway last-first) '(l slower faster)))
+  (let sways (pick '(l ,moved-sway faster) '(l faster ,moved-sway) '(l ,moved-sway slower) '(l slower faster)))
   (let the-tune (a-theme))
   (let turn (between 1 6))
   (let first-chords (eval '(four-of ,the-tune ,turn 0) here))
@@ -179,10 +179,13 @@
             (ghost ,(pick "----o-------o---" "------o-------o-" "--------------o-"))))
     (phrase beats (seq beat beat beat beat))
     (phrase crash-in (grid (crash "X---------------")))
+    ; (Where there is no build, none is written.)
+    ,@(if (ups-before plan (+ 1 (count plan))) '(l
     (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (hats "X-------X-------")))
     (phrase climb
       (section 4 rise ,(nearly 0.53) (over way) (every 1 (rewrite tap twice-as-fast))
-        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge)))
+        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
+      '(l))
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
         (drums (par (loop beats) crash-in)) (sub (loop low-line))
@@ -211,6 +214,6 @@
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
       (rewrite sway as-written)
-      (rewrite drop as-written the-finale (joined-by (lead (loop (free theme)))))
+      (rewrite drop as-written the-finale (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
