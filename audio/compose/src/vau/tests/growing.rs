@@ -242,7 +242,7 @@ fn a_living_page_has_nothing_ready_in_advance() {
 
 /// Nobody is given what they cannot reach, however far the rule has carried
 /// it: no note is left out, and the tune is written where its player has it.
-fn every_part_is_in_reach(p: &Piece) -> Wrong {
+pub(super) fn every_part_is_in_reach(p: &Piece) -> Wrong {
     // (A test has a process of its own: nobody else writes here.)
     play::REACHED.lock().unwrap().clear();
     let (_, said) = score("page", &p.page, shelf).unwrap();
