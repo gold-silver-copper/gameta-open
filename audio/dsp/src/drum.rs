@@ -368,11 +368,11 @@ const BEAT_LEVEL: f32 = 1.0;
 /// Where a stroke lands, from the middle of the head (0) to its rim (1),
 /// and how far from there one stroke lands from the next.
 const LANDS: f32 = 0.3;
-const SCATTER: f32 = 0.05;
+const SCATTER: f32 = 0.14;
 /// How far one stroke's pitch is from the next (the stick lands on a
 /// little more or less of the head's tension), and its time on the head.
-const DRIFT: f32 = 0.004;
-const GRIP: f32 = 0.1;
+const DRIFT: f32 = 0.008;
+const GRIP: f32 = 0.18;
 
 /// The head under the drum against the one struck: tuned this much
 /// higher, rung through the air in the shell this hard, and ringing
@@ -456,6 +456,8 @@ pub struct Drum {
     /// What makes one stroke unlike the last.
     vary: White,
     vel: f32,
+    /// Per-stroke micro-level scatter around unity (~±1 dB, zero when silent).
+    hit_gain: f32,
     /// How far the modes swing and how far the head is bent for it, as
     /// last read; and whether it has rung out (nothing is worked out for
     /// a drum that has, until it is struck).
@@ -545,6 +547,7 @@ impl Drum {
             noise: White::new(seed),
             vary: White::new(seed.wrapping_mul(0x9E37_79B9).wrapping_add(0x7F4A_7C15)),
             vel: 0.0,
+            hit_gain: 1.0,
             swung: 0.0,
             bent: 1.0,
             idle: true,
@@ -579,15 +582,16 @@ impl Drum {
         self.idle = false;
         self.vel = vel;
         // This stroke against the last: where it lands, the pitch it
-        // finds there, and how long the stick stays.
-        let [drift, scatter, grip] = [(); 3].map(|()| self.vary.sample());
+        // finds there, how long the stick stays, and subtle brightness/level life.
+        let [drift, scatter, grip, tint, lvl] = [(); 5].map(|()| self.vary.sample());
+        self.hit_gain = if vel > 0.0 { 1.0 + 0.11 * lvl } else { 0.0 };
         let hz = t.hz.max(1.0) * (1.0 + DRIFT * drift);
         let at = f64::from(LANDS + SCATTER * scatter);
         // A harder stroke is a harder stick: it is off the head sooner,
         // rings more of the modes above the lowest, and its own sound is
         // brighter.
-        let dull = t.dull.max(0.0) * (1.5 - 0.7 * vel);
-        let knock = carried(self.rate, t.knock * (0.7 + 0.5 * vel));
+        let dull = t.dull.max(0.0) * (1.5 - 0.7 * vel) * (1.0 + 0.12 * grip);
+        let knock = carried(self.rate, t.knock * (0.7 + 0.5 * vel) * (1.0 + 0.14 * tint));
         self.knock = Biquad::bandpass(self.rate, knock, 0.8);
         // (What still rings of the stroke before rings on.)
         let mut full = 0.0;
@@ -628,10 +632,17 @@ impl Drum {
         self.tick = vel * (0.4 + 0.6 * vel);
         // A kick: its head driven far sharp, and its beater's click (the
         // harder, the further and the brighter).
-        self.dropped = t.drop * (0.4 + 0.6 * vel);
-        self.drop_fall = fall(self.rate, t.drop_time);
-        self.beat = if t.beater > 0.0 { vel } else { 0.0 };
-        let bright = carried(self.rate, BEAT_HZ * (0.75 + 0.35 * vel));
+        self.dropped = t.drop * (0.4 + 0.6 * vel) * (1.0 + 0.12 * tint);
+        self.drop_fall = fall(self.rate, t.drop_time * (1.0 + 0.12 * grip));
+        self.beat = if t.beater > 0.0 {
+            vel * (1.0 + 0.15 * tint)
+        } else {
+            0.0
+        };
+        let bright = carried(
+            self.rate,
+            BEAT_HZ * (0.75 + 0.35 * vel) * (1.0 + 0.12 * grip),
+        );
         self.beat_tone = Biquad::lowpass(self.rate, bright, BEAT_Q);
         // Softer strokes throw the wires less far: they settle sooner.
         self.wires_fall = fall(self.rate, t.rattle.max(0.01) * (0.5 + 0.5 * vel) / 6.9);
@@ -745,7 +756,12 @@ impl Drum {
         };
         // (A full stroke of any of the named drums stays under full scale,
         // where nothing is bent: a drum is not an amplifier.)
-        soft((head + stick + wires + beat) * HEADROOM * (1.0 + t.press * self.vel * self.vel))
+        soft(
+            (head + stick + wires + beat)
+                * HEADROOM
+                * self.hit_gain
+                * (1.0 + t.press * self.vel * self.vel),
+        )
     }
 
     /// The same drum as [`Drum::run`] hears it, through three
@@ -1188,8 +1204,10 @@ pub struct Metal {
     choked: bool,
     edge: Biquad,
     noise: White,
+    vary: White,
     vel: f32,
     vel_loud: f32,
+    hit_gain: f32,
     spread: f32,
     lasting: f32,
     drive: f32,
@@ -1256,8 +1274,10 @@ impl Metal {
             choked: false,
             edge: Biquad::highpass(rate, (shimmer * 0.45).min(top), 0.6),
             noise,
+            vary: White::new(seed.wrapping_mul(0x9E37_79B9).wrapping_add(0x5EED_C7AB)),
             vel: 0.0,
             vel_loud: 0.0,
+            hit_gain: 1.0,
             spread,
             lasting,
             drive,
@@ -1274,19 +1294,22 @@ impl Metal {
     /// to an eighth to eight times, and to what the rate carries).
     pub fn hit_tuned(&mut self, vel: f32, ratio: f32) {
         let vel = unit(vel);
+        let [pitch_v, bright_v, ring_v, level_v] = [(); 4].map(|()| self.vary.sample());
         let ratio = if ratio.is_finite() {
-            ratio.clamp(0.125, 8.0)
+            (ratio * (1.0 + 0.007 * pitch_v)).clamp(0.125, 8.0)
         } else {
             1.0
         };
         let t = MetalTone {
             low: self.tone.low * ratio,
             shimmer: (self.tone.shimmer * ratio).min(0.45 * self.rate),
+            body: self.tone.body * (1.0 + 0.12 * bright_v),
             ..self.tone
         };
-        let ring = t.ring.max(1e-3);
+        let ring = t.ring.max(1e-3) * (1.0 + 0.025 * ring_v);
         self.vel = vel;
         self.vel_loud = vel * vel.sqrt();
+        self.hit_gain = if vel > 0.0 { 1.0 + 0.11 * level_v } else { 0.0 };
         self.env = 1.0;
         self.choked = false;
         self.env_fall = fall(self.rate, ring / 6.9);
@@ -1305,7 +1328,8 @@ impl Metal {
             let each = PLATE_LEVEL * t.body * (2.0 / BODY as f32).sqrt();
             for (k, place) in self.places.into_iter().enumerate() {
                 let hz = from * (to / from.max(1.0)).powf(place);
-                let lasts = (t.body_ring * (hz / 800.0).powf(0.8)).min(1.15 * ring.max(t.body_ring));
+                let lasts =
+                    (t.body_ring * (hz / 800.0).powf(0.8)).min(1.15 * ring.max(t.body_ring));
                 let amp = if hz < 0.45 * self.rate { each } else { 0.0 };
                 // (Every other one turned over: no one push of them all.)
                 let way = if k % 2 == 0 { 1.0 } else { -1.0 };
@@ -1316,7 +1340,7 @@ impl Metal {
         // The shimmer's modes, struck as far up as the stick is hard:
         // above `hard` Hz it leaves less and less. Then set to be rung
         // by what moves up the plate, which favours the top.
-        let hard = t.shimmer * (1.0 + 1.2 * vel);
+        let hard = t.shimmer * (1.0 + 1.2 * vel) * (1.0 + 0.12 * bright_v);
         let carried = |hz: f32| hz < 0.45 * self.rate;
         let hills = |steep: f32| {
             self.ratios.map(|r| {
@@ -1421,11 +1445,7 @@ impl Metal {
         };
         // A plate driven into itself: its swings bent flat, more bands
         // yet (and a soft ring left as it is).
-        let body = if t.body > 0.0 {
-            self.mid.run(0.0)
-        } else {
-            0.0
-        };
+        let body = if t.body > 0.0 { self.mid.run(0.0) } else { 0.0 };
         let plate = soft((high * held + low * t.clang + body) * self.drive) * self.drive_inv;
         let stick = edge * self.tick * t.stick * TICK;
         self.env *= if self.choked {
@@ -1435,7 +1455,7 @@ impl Metal {
         };
         self.tick = fallen(self.tick, self.tick_fall);
         // (Its last 20 dB before it is done, it is faded out.)
-        (plate + stick + buzz) * (self.env * 1e3).min(1.0)
+        (plate + stick + buzz) * (self.env * 1e3).min(1.0) * self.hit_gain
     }
 }
 crate::restore_copy!(Metal);
@@ -1462,6 +1482,7 @@ crate::restore_fields!(Drum {
     noise,
     vary,
     vel,
+    hit_gain,
     swung,
     bent,
     idle,

@@ -174,6 +174,8 @@ pub struct Strip {
     /// A bit-crusher before it, its bits and its rate (Hz) ridden (none:
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
+    /// Live room-mic chain `[room_db, tail_s, top_hz, press]` before the fader.
+    pub mics: Option<[f32; 4]>,
 }
 
 impl Strip {
@@ -187,6 +189,7 @@ impl Strip {
             highpass: Line::new(),
             gain: None,
             crush: None,
+            mics: None,
         }
     }
 }

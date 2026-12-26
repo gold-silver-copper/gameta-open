@@ -39,8 +39,8 @@ pub struct Player {
     /// the toms and the metal.
     pub skins: [f32; 4],
     /// How the kit is heard: the room (dB), its tail (s), the top (Hz) and
-    /// how hard it is pressed (0..1).
-    pub mics: [f32; 4],
+    /// how hard it is pressed (0..1); `None` when not written.
+    pub mics: Option<[f32; 4]>,
     /// Pedals under the drummer's feet.
     pub feet: u32,
     /// Fraction of the cymbal accent remembered one bar later.
@@ -601,7 +601,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ..Channel::PLAIN
         },
         skins: [0.0; 4],
-        mics: [-11.0, 0.7, 12_000.0, 0.45],
+        mics: None,
         feet: 1,
         afterimage: None,
         cut: None,
@@ -633,12 +633,12 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                 out.skins = [*k, *s, *t, *m].map(|x| x.clamp(-12.0, 12.0));
             }
             ("mics", [room, tail, top, press]) => {
-                out.mics = [
+                out.mics = Some([
                     room.clamp(-40.0, 0.0),
                     tail.clamp(0.1, 5.0),
                     top.clamp(1_000.0, 18_000.0),
                     press.clamp(0.0, 1.0),
-                ];
+                ]);
             }
             ("afterimage", [r]) => out.afterimage = Some(f64::from(r.clamp(0.0, 0.98))),
             ("feet", [n]) => out.feet = *n as u32,
@@ -2060,12 +2060,15 @@ fn played(
             bpm: plan.bpm.get(),
             swing: song.swing,
         };
-        let voice = drummed(p, kit, events, clock, song.seed)?.0;
+        let locks = slam_locks(song, p, plan, events);
+        let voice = drummed(p, kit, events, clock, song.seed, Some((plan.end, &locks)))?.0;
+        let mut live_strip = strip.clone();
+        live_strip.mics = p.mics;
         out.push((
             name,
             Part::Voiced {
                 voice: Box::new(voice),
-                out: Out::Strip(strip.clone()),
+                out: Out::Strip(live_strip),
             },
         ));
         hits.clear();
@@ -2624,19 +2627,87 @@ fn swung(at: Q, swing: f64) -> Result<Q, Refused> {
     Q::sixteenths(pair).plus(fine)
 }
 
+/// Sixteenths where the whole band strikes together (a slam or stab) or
+/// enters after a silence: a real drummer locks exact (within 3 ms) there.
+fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTreeSet<i64> {
+    let mut locks = BTreeSet::new();
+    for s in &plan.sections {
+        locks.insert((s.span.from().to_f64() * 16.0).round() as i64);
+    }
+    let mut drum_steps: Vec<i64> = own_events
+        .iter()
+        .filter(|e| matches!(e.what, What::Hit { .. }))
+        .map(|e| (e.at.to_f64() * 16.0).floor() as i64)
+        .collect();
+    drum_steps.sort_unstable();
+    drum_steps.dedup();
+    if let Some(&first) = drum_steps.first() {
+        locks.insert(first);
+    }
+    for w in drum_steps.windows(2) {
+        if w[1] - w[0] >= 16 {
+            locks.insert(w[1]);
+        }
+    }
+    for e in &song.music.events {
+        if matches!(e.what, What::Hush)
+            && let Ok(end) = e.at.plus(e.len)
+        {
+            let hush_end = (end.to_f64() * 16.0).floor() as i64;
+            if let Some(&next) = drum_steps.iter().find(|&&s| s >= hush_end) {
+                locks.insert(next);
+            }
+        }
+    }
+    let mut band_at: BTreeMap<i64, (BTreeSet<&str>, bool)> = BTreeMap::new();
+    for e in &song.music.events {
+        if e.part.as_deref() == Some(p.name.as_ref()) {
+            continue;
+        }
+        if let What::Note {
+            vel, short, accent, ..
+        } = e.what
+            && let Some(who) = e.part.as_deref()
+        {
+            let step = (e.at.to_f64() * 16.0).round() as i64;
+            let entry = band_at.entry(step).or_default();
+            entry.0.insert(who);
+            if vel >= 0.85 || short || accent {
+                entry.1 = true;
+            }
+        }
+    }
+    for (step, (who, heavy)) in band_at {
+        if who.len() >= 3 || (who.len() >= 2 && heavy) {
+            locks.insert(step);
+        }
+    }
+    locks
+}
+
+fn same_drum_group(a: Drum, b: Drum) -> bool {
+    a == b || (matches!(a, Drum::Snare | Drum::Ghost) && matches!(b, Drum::Snare | Drum::Ghost))
+}
+
 /// Strokes as they are really played, in bars: by a drummer with two arms
 /// and two feet where the kit has skins, by a machine where it has none.
+/// When `live` is `Some((end, locks))`, early strokes can land in the
+/// sixteenth before (never before bar 0), flams stay whole, and band slams /
+/// post-silence entries lock within 2.5 ms. Taped reels (`None`) keep each
+/// stroke inside its sixteenth so tape slices never cut an attack.
 fn drummed(
     p: &Player,
     kit: KitPreset,
     events: &[Event],
     clock: Clock,
     seed: u64,
+    live: Option<(Q, &BTreeSet<i64>)>,
 ) -> Result<Drummed, Refused> {
     let mut notes = Vec::new();
     let mut marks = Vec::new();
     if let Some(drummer) = p.drummer(seed) {
-        let mut strokes: Vec<(Struck, f32)> = Vec::new();
+        let sixteenth = clock.sixteenth();
+        let mut strokes: Vec<(Struck, f32, f64)> = Vec::new();
         for e in events {
             let What::Hit {
                 drum, vel, tune, ..
@@ -2645,15 +2716,19 @@ fn drummed(
                 continue;
             };
             let step = e.at.times(16)?;
-            let late = step.minus(Q::bars(step.floor()))?.to_f64();
+            let step_floor = step.floor();
+            let late = step.minus(Q::bars(step_floor))?.to_f64();
+            let coarse = (8.0 * late).round() as i64;
+            let residual_s = (late - coarse as f64 / 8.0) * sixteenth;
             strokes.push((
                 Struck {
-                    step: step.floor(),
+                    step: step_floor,
                     piece: drum,
                     loud: f64::from(vel),
-                    late: (8.0 * late).round() as i64,
+                    late: coarse,
                 },
                 tune,
+                residual_s,
             ));
         }
         strokes.sort_by_key(|s| (s.0.step, s.0.late));
@@ -2661,23 +2736,51 @@ fn drummed(
         if let Some(retain) = p.afterimage {
             afterimage(&mut written, retain);
         }
-        let sixteenth = clock.sixteenth();
         // (What the drummer adds of their own is between strokes that are
         // written: where nobody asked for drums they sit still.)
         let asked: Vec<i64> = written.iter().map(|s| s.step).collect();
         // (And who is there for the hats alone has no snare.)
         let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
         let snares = written.iter().any(|s| snare(s.piece));
-        for h in drummer.perform(&written, clock).played {
+        let perf = drummer.perform(&written, clock);
+        for h in &perf.played {
             if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
                 continue;
             }
-            // (Never before its sixteenth: a tape is cut there.)
-            let step = h.step.max(0);
-            let late = (h.at / sixteenth - step as f64).clamp(0.0, 0.9);
-            let fine = Q::sixteenths((late * 256.0).round() as i64).over(Q::bars(256))?;
-            let at = Q::sixteenths(step).plus(fine)?;
-            let own = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.1);
+            let (own, residual_s) = h
+                .from
+                .and_then(|i| strokes.get(i))
+                .map_or((0.0, 0.0), |s| (s.1, s.2));
+            let at = if let Some((end, locks)) = live {
+                let mut at_s = h.at + residual_s;
+                let is_flam_grace = perf.played.iter().any(|o| {
+                    o.step == h.step && same_drum_group(o.piece, h.piece) && o.at > h.at + 0.010
+                });
+                if !is_flam_grace
+                    && locks.contains(&h.step)
+                    && matches!(
+                        h.piece,
+                        Drum::Kick | Drum::Snare | Drum::Crash | Drum::China | Drum::FloorTom
+                    )
+                    && h.loud >= 0.6
+                {
+                    let grid_s = h
+                        .from
+                        .and_then(|i| strokes.get(i))
+                        .map_or(clock.at(h.step, 0), |s| clock.at(s.0.step, s.0.late) + s.2);
+                    at_s = grid_s + (at_s - grid_s).clamp(-0.0025, 0.0025);
+                }
+                let max_six = (end.to_f64() * 16.0 - 0.1).max(0.0);
+                let pos_six = (at_s / sixteenth).clamp(0.0, max_six);
+                let ticks = (pos_six * 256.0).round() as i64;
+                Q::sixteenths(ticks).over(Q::bars(256))?
+            } else {
+                // (Never before its sixteenth: a tape is cut there.)
+                let step = h.step.max(0);
+                let late = (h.at / sixteenth - step as f64).clamp(0.0, 0.9);
+                let fine = Q::sixteenths((late * 256.0).round() as i64).over(Q::bars(256))?;
+                Q::sixteenths(step).plus(fine)?
+            };
             notes.push(Placed {
                 at,
                 len: Q::sixteenths(1),
@@ -2771,7 +2874,7 @@ fn record(
                 p.at, p.name
             )));
         };
-        let (voice, struck) = drummed(&closed, kit, &own, clock, seed)?;
+        let (voice, struck) = drummed(&closed, kit, &own, clock, seed, None)?;
         players.push(Box::new(voice));
         marks = struck;
     }
@@ -2847,7 +2950,7 @@ fn record(
     }
     marks.sort_by_key(|m: &(Q, Mark)| m.0);
     let worn = worn.clamp(0.0, 1.0);
-    let [room, tail, top, press] = p.mics;
+    let [room, tail, top, press] = p.mics.unwrap_or([-11.0, 0.7, 12_000.0, 0.45]);
     Ok(Take {
         bpm: Bpm::whole(bpm)?,
         players,

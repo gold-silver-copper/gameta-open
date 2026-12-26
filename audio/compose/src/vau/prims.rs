@@ -1919,17 +1919,23 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
             };
             let at = Q::sixteenths(i as i64);
             let w = &here.world;
-            let own = |k: u64| {
-                let place = (w.now.to_f64() * 16.0) as u64 + i as u64;
-                chance::dice(ev.song.seed ^ (drum as u64) << 40, place << 3 | k)
-            };
-            // (Never two strokes alike: how hard, and where on the head.)
-            let hand = 1.0 - 0.4 * w.varied * own(1);
             let strokes = c.to_digit(10).map_or(1, i64::from);
             let one = Q::sixteenths(1)
                 .over(Q::bars(strokes))
                 .map_err(|e| refused(node, e))?;
             for k in 0..strokes {
+                let own = |j: u64| {
+                    let place = (w.now.to_f64() * 16.0) as u64 + i as u64;
+                    let slot = if k == 0 {
+                        place << 3 | j
+                    } else {
+                        ((place * 16 + k as u64) << 3) | j
+                    };
+                    chance::dice(ev.song.seed ^ (drum as u64) << 40, slot)
+                };
+                // (Never two strokes alike: how hard, and where on the head;
+                // each sub-stroke of a roll gets its own draw.)
+                let hand = 1.0 - 0.4 * w.varied * own(1);
                 let into = one
                     .times(k)
                     .and_then(|t| at.plus(t)?.plus(behind(w.loose, own(2))));
