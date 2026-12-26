@@ -524,7 +524,7 @@
       (rewrite theme (back-to motif) ,(a-journey))
       (rewrite way (harmonised theme ,turn))
       air
-      (rewrite groove half-timed (kicked-like motif))
+      (rewrite groove half-timed (kicked-through motif))
       (rewrite habit moved-on)
       (rewrite drop (hotter 0.03) (left-by held))
       drop

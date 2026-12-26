@@ -86,6 +86,8 @@ const EDITS: &[(&str, &str)] = &[
     ("(against way)", TUNE),
     ("(struck-like theme)", LINE),
     ("(kicked-like theme)", BEAT),
+    ("(kicked-through theme)", BEAT),
+    ("(kicked-through-bar '(tune (1 1) (2 3)))", BEAT),
     ("(kicked-as '(tune (1 1) (2 3)))", BEAT),
     ("(in-line hats (rolled 2))", BEAT),
     ("(the-rhythm-of theme)", RIFF),
@@ -497,4 +499,24 @@ fn a_name_for_strokes_is_edited_as_strokes() {
     let text = page_of("fuller", STEPS, "1", "(rest 32)");
     let own = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
     assert_eq!(p.versions[0].text, own.versions[0].text);
+}
+
+/// The kick falls with the backbeat, unless it has just been struck: then the
+/// snare is left to answer it. (Heard blind: with the first the guitars slam
+/// where it would be hollow, with the second the open snare pulls.)
+#[test]
+fn a_kick_through_the_backbeat_leaves_the_snare_its_answer() {
+    let half = "(grid (kick \"X---\") (snare \"--------X-------\"))";
+    let full = "(grid (kick \"X---\") (snare \"----X-------X---\"))";
+    for (tune, of, kick) in [
+        ("(1 1/2) (1 1/2) (1 1) (1 2)", half, "X-X-X---X-------"),
+        ("(1 1) (- 1) (1 2)", half, "X-------X-------"),
+        ("(1 3/2) (1 1/2) (1 2)", half, "X-----X---------"),
+        ("(1 7/4) (1 1/4) (1 1) (1 1)", half, "X------X----X---"),
+        // (One left out was not struck.)
+        ("(1 1/2) (1 1/2) (1 2) (1 1)", full, "X-X---------X---"),
+    ] {
+        let (_, now) = made(&format!("(kicked-through-bar '(tune {tune}))"), of, "1").unwrap();
+        assert!(now.contains(&format!("(kick \"{kick}\")")), "{tune}: {now}");
+    }
 }
