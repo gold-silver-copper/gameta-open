@@ -270,7 +270,8 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("free", |ev, _, x, h| {
         let mut m = ev.in_turn(x, h)?;
-        for e in m.events.iter_mut().filter(|e| e.pull == Pull::Settles) {
+        let asks = |e: &&mut Event| matches!(e.pull, Pull::Settles | Pull::Chord);
+        for e in m.events.iter_mut().filter(asks) {
             e.pull = Pull::Free;
         }
         music(m)
@@ -2115,7 +2116,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 by: n.at.clone(),
                 light: ev.light(n, here),
                 line: None,
-                pull: Pull::Settles,
+                pull: Pull::Chord,
             });
         }
         out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);

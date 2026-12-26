@@ -4,6 +4,7 @@ use super::*;
 use crate::pattern::time::Q;
 
 mod alike;
+mod count;
 mod editor;
 mod engine;
 mod engines;
@@ -11,6 +12,7 @@ mod forms;
 mod genres_a;
 mod genres_b;
 mod growing;
+mod hands;
 mod heard;
 mod machine;
 mod neurofunk;
@@ -1102,18 +1104,7 @@ fn nobody_sits_in_two_chairs() {
     for genre in GENRES {
         for n in 0..40 {
             let mut who: Vec<String> = instruments_of(genre, n).into_iter().map(|p| p.1).collect();
-            who.retain(|w| {
-                !matches!(
-                    &**w,
-                    "kit"
-                        | "tight-kit"
-                        | "metal-kit"
-                        | "garage-kit"
-                        | "studio-kit"
-                        | "tr808"
-                        | "tr909"
-                )
-            });
+            who.retain(|w| !matches!(&**w, "kit" | "tight-kit" | "tr808" | "tr909"));
             let all = who.len();
             who.sort();
             who.dedup();
@@ -3209,7 +3200,7 @@ fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
     ] {
         let text = format!(
             "(phrase way {way})\n(phrase hook {hook})
-(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full (over way) (lead (loop {how}))))"
+(song t (bpm 120) (key d minor) (players (lead cello (hands block))) (section 8 full (over way) (lead (loop {how}))))"
         );
         let s = song("t", &text, books).unwrap();
         // (The chords by themselves, to look the notes up in.)
@@ -3236,7 +3227,7 @@ fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
     // What stands on its own feet is let be; and without a ground nothing moves.
     let of = |line: &str, over: &str| {
         let text = format!(
-            "(phrase way {way})\n(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full {over} (lead {line})))"
+            "(phrase way {way})\n(song t (bpm 120) (key d minor) (players (lead cello (hands block))) (section 8 full {over} (lead {line})))"
         );
         notes(&song("t", &text, books).unwrap())
     };
