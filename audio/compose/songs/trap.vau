@@ -62,7 +62,7 @@
 ; that is rewritten twice, and nothing sounds between, is rewritten once.
 (op said-once (lines) here
   (item-by-item (vau (l k all) there
-    (if (* (a-rewrite l) (heard-late (nth l 1)))
+    (if (if (a-rewrite l) (heard-late (nth l 1)) 0)
       (if (said-again (nth l 1) lines (+ k 1)) '(none)
         '(rewrite ,(nth l 1) ,@(edits-before (nth l 1) lines (- k 1)) ,@(tail l)))
       l)) lines))
