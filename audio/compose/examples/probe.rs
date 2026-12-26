@@ -981,8 +981,17 @@ fn cmd_songs(list: &[String]) {
         let Ok(n) = pair[1].parse::<u64>() else {
             continue;
         };
-        let style = vau::style(&genre, n).unwrap_or_default();
-        let score = match vau::piece(&genre, n) {
+        // (`trap:pluggnb` is a style by its name.)
+        let (genre, asked) = match genre.split_once(':') {
+            Some((g, s)) => (g.to_owned(), Some(s.to_owned())),
+            None => (genre, None),
+        };
+        let style = (asked.clone()).unwrap_or_else(|| vau::style(&genre, n).unwrap_or_default());
+        let made = match &asked {
+            Some(s) => vau::styled(&genre, s, n),
+            None => vau::piece(&genre, n),
+        };
+        let score = match made {
             Ok(p) => p.score,
             Err(e) => {
                 println!("SONG {genre} {n} REFUSED {e}");
