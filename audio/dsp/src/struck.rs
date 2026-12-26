@@ -286,7 +286,7 @@ pub struct Idiophone {
 /// quint, then the nominal and the row over it, the rim's modes of ever more
 /// waves, which stand wider apart than a harmonic series (3.0, 4.16, 5.42,
 /// 6.76, 8.15: the mean of the two, each within 2% of it). The nominal is the
-/// loudest at the stroke, 9 dB over the hum and 12 over prime and tierce; the
+/// loudest at a full stroke, 9 dB over the hum and 12 over prime and tierce; the
 /// hum is what is left a minute later. Ring times: hum, prime and tierce from
 /// the great bell's last fade, the nominal and the row over it from the
 /// passing bell's first stroke.
@@ -297,11 +297,11 @@ const BELL: [Partial; 11] = [
     p(1.5, 1.0, 0.04, 4.0, 0.0),
     p(2.0, 1.0, 1.0, 7.0, 0.0008),
     p(2.63, 1.0, 0.063, 4.0, 0.0),
-    p(3.0, 1.0, 0.4, 5.0, 0.0006),
-    p(4.16, 1.0, 0.5, 4.0, 0.0006),
-    p(5.42, 1.0, 0.45, 3.0, 0.0),
-    p(6.76, 1.0, 0.14, 2.2, 0.0),
-    p(8.15, 1.0, 0.09, 1.6, 0.0),
+    p(3.0, 1.0, 0.28, 5.0, 0.0006),
+    p(4.16, 1.0, 0.355, 4.0, 0.0006),
+    p(5.42, 1.0, 0.316, 3.0, 0.0),
+    p(6.76, 1.0, 0.1, 2.2, 0.0),
+    p(8.15, 1.0, 0.063, 1.6, 0.0),
 ];
 
 /// A hung temple bell: wide partials not tuned to one another, the
@@ -718,6 +718,12 @@ impl Idiophone {
 
     /// Cast bells, one a note, each with its clapper: a great
     /// carillon's, from its bourdon to its smallest. C2 to C8.
+    /// Its clapper is worn flat and broad where it lands, so it stiffens as it
+    /// is squeezed: swung softly it is long on the bell and the hum leads; from
+    /// a middling stroke up the nominal does. (Both church bells brighten so
+    /// from their soft strokes to their full ones, by a tenth to a half; the
+    /// numbers are fitted, and duller than theirs: a hammer four times as hard
+    /// has their shine.)
     pub const BELL: Idiophone = Idiophone {
         modes: Modes::Shell {
             partials: &BELL,
@@ -726,8 +732,8 @@ impl Idiophone {
         },
         mallet: Mallet {
             mass: (18.0, -3.0),
-            contact: (0.0002, -1.0),
-            power: 1.5,
+            contact: (0.0015, -0.8),
+            power: 3.5,
         },
         tube: None,
         sheet: None,
@@ -736,12 +742,12 @@ impl Idiophone {
         range: (36.0, 108.0),
         stops: false,
         damped: 0.25,
-        gain: (0.54, -0.02),
+        gain: (0.76, -0.2),
         pickup: None,
     };
 
     /// The same bells ([`Idiophone::BELL`]) struck from outside with a heavy
-    /// padded beam, fifteen times as long on the rim as a clapper: it leaves the
+    /// padded beam, long on the rim however hard it comes: it leaves the
     /// nominal and all over it nearly silent, and the hum, prime and tierce
     /// carry the ring. C2 to C6.
     pub const DARK_BELL: Idiophone = Idiophone {
