@@ -280,10 +280,10 @@ fn light_glides_with_its_letters() {
             let area = pixels(Rect::new(0, 0, 106, 36));
             let mut below = gpu::Paint::new(area, 1.0);
             view.under(&pixels, &mut below);
-            // (The first marks are the players' lines, those that are in sight:
-            // from which column and at which row each is painted.)
+            // (The first marks are the players' lines, two triangles each: from
+            // which column and at which row they are painted.)
             let places: Vec<_> = view.places().iter().flatten().copied().collect();
-            let painted: Vec<[f32; 2]> = (below.marks.iter().take(places.len()))
+            let painted: Vec<[f32; 2]> = (below.marks.iter().take(2 * places.len()))
                 .map(|mark| {
                     let least = |k: usize| {
                         let at = mark.corners().map(|c| c[k]);
