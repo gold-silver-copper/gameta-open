@@ -66,7 +66,7 @@
     (moved-by (fitting by m here) m)
     (strokes-by 'turn by m))))
 (op fitting (by m there) here
-  (if (< 10 (+ by (reaches m 1 there))) (- by 7) (if (< 2 (- (reaches m -1 there) by)) (+ by 7) by)))
+  (if (< 10 (+ by (reaches m 1 there))) (- by 7) (if (< 1 (- (reaches m -1 there) by)) (+ by 7) by)))
 ; How high it goes (`side` 1), and how low, upside down (-1).
 (op reaches (m side there) here
   (if (tuneful m) (furthest m 1 side) (furthest-bar m 1 side there)))
