@@ -609,7 +609,7 @@ pub fn lay(music: &mut Music, players: &[Player], key: i32) {
                 end: e.at.to_f64() + e.len.to_f64(),
                 pitch: pitch.round() as i32,
                 tune: e.pull != Pull::Chord,
-                low: false,
+                height: f64::INFINITY,
             }),
             _ => None,
         })
@@ -621,16 +621,19 @@ pub fn lay(music: &mut Music, players: &[Player], key: i32) {
         .filter(|h| !h.1.is_empty())
         .collect();
     let holds: BTreeSet<&str> = hands.iter().map(|h| &*h.0.name).collect();
-    let low = low_ones(&sung, &holds);
+    let heights = heights(&sung);
+    let height = |who: &str| heights.get(who).copied().unwrap_or(f64::INFINITY);
     for s in &mut sung {
-        s.low = s.who.is_some_and(|w| low.contains(w));
+        if let Some(who) = s.who.filter(|w| !holds.contains(w)) {
+            s.height = height(who);
+        }
     }
     // (Which note each event of a chord is now, and those there are besides.)
     let mut now: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
     for (p, lines_of) in &hands {
         let others: Vec<&Sung> = sung.iter().filter(|s| s.who != Some(&*p.name)).collect();
         for chords in lines_of {
-            hold(chords, &others, p, key, &mut now, music);
+            hold(chords, &others, (p, height(&p.name)), key, &mut now, music);
         }
     }
     if now.is_empty() {
@@ -661,26 +664,28 @@ struct Sung<'a> {
     pitch: i32,
     /// Whether it is a tune's, and not one of a chord.
     tune: bool,
-    /// Whether it is one of a player's who has the bottom.
-    low: bool,
+    /// How high its player is on the whole; one who holds chords is out of
+    /// this.
+    height: f64,
 }
 
-/// A player lower than this on the whole has the bottom: g under middle c.
+/// A player lower than this on the whole has the bottom, under every hand that
+/// is higher than he is: g under middle c. (A hand that is lower is a bass
+/// itself, by whatever name: monks on their fifths under a cello.)
 const LOW: f64 = 55.0;
 
-/// Who has the bottom of a song: a bass by whatever name, and nobody who
-/// holds its chords.
-fn low_ones<'a>(sung: &[Sung<'a>], holds: &BTreeSet<&str>) -> BTreeSet<&'a str> {
+/// How high everybody is on the whole.
+fn heights<'a>(sung: &[Sung<'a>]) -> BTreeMap<&'a str, f64> {
     let mut all: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
     for s in sung {
-        if let Some(who) = s.who.filter(|w| !holds.contains(w)) {
+        if let Some(who) = s.who {
             let (sum, time) = all.entry(who).or_default();
             *sum += f64::from(s.pitch) * (s.end - s.at);
             *time += s.end - s.at;
         }
     }
-    let low = |(sum, time): &(f64, f64)| *time > 0.0 && sum / time < LOW;
-    (all.iter().filter(|a| low(a.1)).map(|a| *a.0)).collect()
+    let mean = |(who, (sum, time)): (&'a str, (f64, f64))| (time > 0.0).then(|| (who, sum / time));
+    all.into_iter().filter_map(mean).collect()
 }
 
 /// The lowest of these notes from moment to moment between two times, each
@@ -707,7 +712,7 @@ fn bottom(notes: &[&Sung], from: f64, to: f64) -> Vec<(i32, f32)> {
 fn hold(
     strikes: &[Strike],
     others: &[&Sung],
-    p: &Player,
+    (p, height): (&Player, f64),
     key: i32,
     now: &mut BTreeMap<usize, Vec<i32>>,
     music: &Music,
@@ -759,7 +764,10 @@ fn hold(
                     let share = (o.end.min(end) - o.at.max(one.at)) / long;
                     (o.pitch, share as f32)
                 });
-                let low: Vec<&Sung> = over().filter(|o| o.low).copied().collect();
+                let low: Vec<&Sung> = over()
+                    .filter(|o| o.height < height.min(LOW))
+                    .copied()
+                    .collect();
                 let bare = |s: &Strike| {
                     let there = bottom(&low, s.at, s.end);
                     there.iter().map(|b| b.1).sum::<f32>() < 0.5

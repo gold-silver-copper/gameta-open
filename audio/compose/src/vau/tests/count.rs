@@ -152,7 +152,7 @@ impl Count {
         let tune: Vec<&Tone> = all.iter().filter(|t| t.who != who && !t.chord).collect();
         let full = strikes.iter().filter(|s| s.2.len() >= 3);
         let full: Vec<_> = full.collect();
-        let low = low_ones(page, hands);
+        let low = low_ones(page, hands, who);
         let low: Vec<&Tone> = all.iter().filter(|t| low.contains(&t.who)).collect();
         let root = |at: f64| {
             let there = page
@@ -218,9 +218,9 @@ impl Count {
     }
 }
 
-/// Who plays under g on the whole, and is no chord hand: a bass, a guitar on
-/// its low fifths, a tuba on the roots of the chords.
-fn low_ones(page: &[Tone], hands: &[String]) -> std::collections::BTreeSet<String> {
+/// Who plays under g on the whole, and lower than `own`, and is no chord hand:
+/// a bass, a guitar on its low fifths, a tuba on the roots of the chords.
+fn low_ones(page: &[Tone], hands: &[String], own: &str) -> std::collections::BTreeSet<String> {
     let mut all: std::collections::BTreeMap<&str, (f64, f64)> = Default::default();
     let mut struck: std::collections::BTreeMap<(&str, u64), usize> = Default::default();
     for t in page {
@@ -232,8 +232,10 @@ fn low_ones(page: &[Tone], hands: &[String]) -> std::collections::BTreeSet<Strin
         }
     }
     let holds = |who: &str| struck.iter().any(|((w, _), n)| *w == who && *n >= 3);
+    let mean = |(sum, time): &(f64, f64)| sum / time.max(1e-9);
+    let least = all.get(own).map_or(55.0, |a| mean(a).min(55.0));
     (all.iter())
-        .filter(|(w, (sum, time))| sum / time.max(1e-9) < 55.0 && !holds(w))
+        .filter(|(w, a)| mean(a) < least && !holds(w))
         .map(|(w, _)| (*w).to_owned())
         .collect()
 }
