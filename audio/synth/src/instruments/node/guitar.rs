@@ -32,7 +32,8 @@
 //! brightness), `RING` and `MUTE` (times the preset's ring and palm
 //! pressure) and `DRIVE` (dB into what follows). What the hands do, per
 //! note: `PALM`, `VIBRATO`, `FEEDBACK` while it is held, `PICK_PLACE` and
-//! `PICK_HARDNESS` as it is struck.
+//! `PICK_HARDNESS` as it is struck, and `SLIDE`, the seconds a legato note
+//! takes to its pitch (0 hammered, under 0 as the preset has it).
 //!
 //! **Outputs:** two, each take dry (a preset of one take gives it on both).
 //! The amp and cab are not in the node: [`rigged`] wires a stereo rig after
@@ -43,7 +44,7 @@ use crate::instruments::{Family, Kind};
 use dsp::{GuitarPatch, Touch, Voicing};
 use crate::fx::StereoRig;
 use crate::song::{
-    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Prepare, Ratio, Run, Semitones,
+    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Prepare, Ratio, Run, Seconds, Semitones,
     Shape, SongBuilder, What,
 };
 
@@ -490,6 +491,7 @@ crate::song::kind!(Guitar {
             "where the pick strikes: -1 over the neck, 0 its own, 1 by the bridge",
         PICK_HARDNESS: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "pick-hardness":
             "how hard the pick is: -1 felt, 0 its own, 1 metal",
+        SLIDE: Seconds = Strike(-1.0, 2.0, -1.0) [Pitch] as "slide" own 0.0 "every note is picked",
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
         FEEDBACK: Ratio = Held(0.0, 1.0, 0.0) [Drive] as "feedback":
             "how near the amp the strings are: 0 none of it gets back, 1 they sing on by themselves",
@@ -593,6 +595,7 @@ impl Node for GuitarNode {
                     guitar.hold_pick(dsp::guitar::Pick {
                         place: cx.note_value(e.occ, Guitar::PICK_PLACE).at(e.at as usize),
                         hardness: cx.note_value(e.occ, Guitar::PICK_HARDNESS).at(e.at as usize),
+                        slide: cx.note_value(e.occ, Guitar::SLIDE).at(e.at as usize),
                     });
                     // (A late entry, after a seek, enters as the note is by
                     // now: no onset played again.)

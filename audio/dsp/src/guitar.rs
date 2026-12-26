@@ -513,10 +513,13 @@ pub struct Pick {
     pub place: f32,
     /// How hard the pick is: -1 felt, 0 its own, 1 metal.
     pub hardness: f32,
+    /// Seconds a note slurred to this one's string takes to get here: 0 a
+    /// hammer or a pull; under 0 as the patch has it.
+    pub slide: f32,
 }
 
 impl Pick {
-    pub const OWN: Pick = Pick { place: 0.0, hardness: 0.0 };
+    pub const OWN: Pick = Pick { place: 0.0, hardness: 0.0, slide: -1.0 };
 }
 
 /// One string of one take.
@@ -1080,6 +1083,7 @@ impl Guitar {
         self.held_pick = Pick {
             place: held(pick.place),
             hardness: held(pick.hardness),
+            slide: held(pick.slide / LONGEST_GLIDE) * LONGEST_GLIDE,
         };
     }
 
@@ -1334,7 +1338,9 @@ impl Guitar {
             };
             s.vel = vel;
             (s.palm, s.habit, s.asked, s.lies) = (palm, palm, -1.0, 0.0);
-            (s.pick, s.rock, s.rocked) = (held_pick, 1.0, false);
+            (s.rock, s.rocked) = (1.0, false);
+            // (Struck, it is slid as the patch has it: a scoop.)
+            s.pick = Pick { slide: -1.0, ..held_pick };
             (s.feed, s.last) = (0.0, 0.0);
             s.howl.reset();
             s.dead = dead;
@@ -1523,6 +1529,8 @@ impl Guitar {
             return false;
         }
         let patch = self.patch;
+        let slide = self.held_pick.slide;
+        let hammered = if slide < 0.0 { patch.glide == 0.0 } else { slide == 0.0 };
         let tuning = [self.tuned(0, 1.0), self.tuned(1, 1.0)];
         for s in self.slots.iter_mut().filter(|s| its(s)) {
             let detune = tuning.get(s.take).copied().unwrap_or(1.0);
@@ -1532,7 +1540,8 @@ impl Guitar {
             (s.target, s.base, s.root) = (to, to, root);
             (s.hold, s.owner) = (HELD, owner);
             (s.level, s.push) = (1.0, 1.0);
-            if patch.glide == 0.0 && s.wait.is_none() {
+            s.pick.slide = slide;
+            if hammered && s.wait.is_none() {
                 // A hammer strikes the fret sharply; a pull hooks and
                 // releases the string in the other direction, more slowly.
                 // Estimated contact times and transverse speed fractions.
@@ -1559,7 +1568,7 @@ impl Guitar {
         owner: Option<u64>,
     ) -> bool {
         let p = self.patch;
-        if legato && (p.glide > 0.0 || p.pickup) && self.connect(hz, vel, owner) {
+        if legato && (p.glide > 0.0 || p.pickup || self.held_pick.slide >= 0.0) && self.connect(hz, vel, owner) {
             return true;
         }
         if p.choke && (self.chord == 0 || p.single) {
@@ -1811,10 +1820,10 @@ impl Guitar {
                     (force, FINGER_AT, hardness * FINGER_SOFT)
                 }
             };
-            let (at, hardness, slip) = if s.pick == Pick::OWN {
+            let Pick { place, hardness: by, .. } = s.pick;
+            let (at, hardness, slip) = if place == 0.0 && by == 0.0 {
                 (at, hardness, p.slip)
             } else {
-                let Pick { place, hardness: by } = s.pick;
                 let at = (at * 4f32.powf(-place)).clamp(0.025, 0.48);
                 (at, (hardness + 0.3 * by).clamp(0.02, 1.0), p.slip * 2f32.powf(-1.5 * by))
             };
@@ -1828,7 +1837,6 @@ impl Guitar {
                 // it, as a volume knob rolled back does.)
                 let amp = stroke(vel, p.touch) * force;
                 let slip = slip * if s.brushed { SLANT } else { 1.0 };
-                s.ks.plectrum(amp, at, hardness, slip, s.brushed);
                 s.ks.plectrum(amp, at, hardness, slip, s.brushed);
             } else {
                 // (Off a body the burst has no way round: an upstroke is
@@ -1950,6 +1958,12 @@ impl Guitar {
                         // its time is gone; a slide, the frets passed.
                         Some(g) if !lands => s.hz = g.at(s.target),
                         Some(_) => s.hz = s.target,
+                        // (Asked for in seconds, it is there but for a
+                        // twentieth of the way when they are over.)
+                        None if s.pick.slide > 0.0 => {
+                            let over = s.pick.slide * self.rate / 3.0;
+                            s.hz += (s.target - s.hz) * (1.0 - (-(RETUNE as f32) / over).exp());
+                        }
                         None => s.hz += (s.target - s.hz) * slide,
                     }
                     let [fast, wide, soon] = s.own;

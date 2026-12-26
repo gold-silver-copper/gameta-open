@@ -1703,6 +1703,7 @@ pub(super) fn war(h: &Harmony) -> Result<Theme, Refused> {
             vel: Vel::new(0.85)?,
             touch,
             glide: None,
+            joined: false,
         })
     };
     let (mut wall, mut bass, mut lead_marks) = (Vec::new(), Vec::new(), Vec::new());
@@ -1774,6 +1775,7 @@ pub(super) fn gaze(h: &Harmony) -> Result<Theme, Refused> {
             vel: Vel::new(vel)?,
             touch,
             glide: None,
+            joined: false,
         })
     };
     let into = |p: i32, lo: i32| lo + (p - lo).rem_euclid(12);

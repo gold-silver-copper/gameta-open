@@ -2393,3 +2393,87 @@ fn a_hands_vibrato_leans_up_and_no_two_are_alike() {
     assert!(hand.iter().all(|x| x.0 > -8.0 && x.1 > 15.0), "{hand:?}");
     assert!(spread(&hand) > 5.0 + spread(&machine), "{machine:?} {hand:?}");
 }
+
+/// What the hands are told to do they do, each as its word says, and told
+/// nothing they play as they did.
+#[test]
+fn a_hand_does_what_it_is_told() {
+    use crate::guitar::Pick;
+    let second = RATE as usize;
+    // (A note held two seconds; `turn` says what is done to it when.)
+    let hear = |hz: f32, hold: u64, pick: Pick, turn: &dyn Fn(usize) -> (f32, f32, f32)| {
+        let mut g = Guitar::for_node(RATE, PICKUP, 40.0, 5, 8);
+        g.hold_pick(pick);
+        g.start(1, Touch::Picked, (hz, 0.8), hold, false, 0);
+        take(2 * second, {
+            let mut i = 0;
+            move || {
+                let (palm, rock, feed) = turn(i);
+                i += 1;
+                for k in 0..g.strings_total() {
+                    if g.held_by(k) == Some(1) {
+                        g.handle_string(k, palm, rock, feed);
+                    }
+                }
+                g.run_takes()[0]
+            }
+        })
+    };
+    let (long, short) = (1u64 << 40, 4_000);
+    let own = |_: usize| (-1.0, 1.0, 0.0);
+    let later = |x: &[f32]| rms(&x[second / 4..second / 2]) / rms(&x[..second / 20]);
+    let bright = |x: &[f32]| band(&x[..second / 4], 1500.0, 6000.0) / band(&x[..second / 4], 60.0, 500.0);
+
+    // Palm: none of it opens a short note; more of it is shorter and duller;
+    // half of it is what habit lays on a short one.
+    let at = |palm: f32, hold: u64| hear(82.4, hold, Pick::OWN, &move |_| (palm, 1.0, 0.0));
+    let (none, half, all) = (at(0.0, short), at(0.5, long), at(1.0, long));
+    let (open, muted) = (hear(82.4, long, Pick::OWN, &own), hear(82.4, short, Pick::OWN, &own));
+    assert_near(later(&none), later(&open), 1.1);
+    assert_near(later(&half), later(&muted), 1.1);
+    assert!(later(&half) < 0.7 * later(&open) && later(&all) < 0.5 * later(&half));
+    assert!(bright(&all) < bright(&half) && bright(&half) < bright(&open));
+    // Laid on a string that rings, it takes it down; no step where it lands.
+    let laid = hear(82.4, long, Pick::OWN, &|i| (if i < second / 2 { 0.0 } else { 1.0 }, 1.0, 0.0));
+    let steepest = |x: &[f32]| x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+    assert!(steepest(&laid[second / 2 - 50..]) < 1.5 * steepest(&open[second / 4..]));
+    assert!(rms(&laid[second..]) < 0.2 * rms(&open[second..]));
+
+    // The pick: by the bridge and of metal brighter, over the neck and of felt
+    // duller.
+    let with = |place: f32, hardness: f32| {
+        bright(&hear(110.0, long, Pick { place, hardness, ..Pick::OWN }, &own))
+    };
+    assert!(with(1.0, 0.0) > 1.3 * with(0.0, 0.0) && with(-1.0, 0.0) < 0.8 * with(0.0, 0.0));
+    assert!(with(0.0, 1.0) > 1.2 * with(0.0, 0.0) && with(0.0, -1.0) < 0.8 * with(0.0, 0.0));
+
+    // Feedback: the note grows where it would die, and stays within reach.
+    let fed = hear(220.0, long, Pick::OWN, &|_| (-1.0, 1.0, 1.0));
+    let plain = hear(220.0, long, Pick::OWN, &own);
+    assert_finite(&fed);
+    let end = 3 * second / 2;
+    assert!(rms(&fed[end..]) > 2.0 * rms(&plain[end..]), "{} {}", rms(&fed[end..]), rms(&plain[end..]));
+    assert!(peak(&fed) < 3.0 * peak(&plain));
+
+    // Vibrato on a guitar that has none by itself: wide of the note, upward.
+    let rocked = hear(220.0, long, Pick::OWN, &|_| (-1.0, 4.0, 0.0));
+    let off = |x: &[f32]| tone(&x[second..], RATE, 220.0) / rms(&x[second..]);
+    assert!(off(&rocked) < 0.9 * off(&plain), "{} {}", off(&rocked), off(&plain));
+
+    // A slide is under way half through its time and there at the end; at 0 it
+    // is there at once.
+    let slid = |slide: f32| {
+        let mut g = Guitar::for_node(RATE, PICKUP, 80.0, 5, 8);
+        g.start(1, Touch::Picked, (220.0, 0.8), long, false, 0);
+        take(second / 4, || g.run_takes()[0]);
+        g.hold_pick(Pick { slide, ..Pick::OWN });
+        g.start(2, Touch::Picked, (261.6, 0.8), long, true, 0);
+        let x = take(second, || g.run_takes()[0]);
+        let pitch = |a: usize, b: usize| loudest(&x[a..b], RATE, 200.0, 290.0);
+        (pitch(second / 20, second / 8), pitch(second / 2, second))
+    };
+    let (way, there) = slid(0.4);
+    assert!((225.0..258.0).contains(&way) && (there / 261.6 - 1.0).abs() < 0.01, "{way} {there}");
+    let (hammered, _) = slid(0.0);
+    assert!((hammered / 261.6 - 1.0).abs() < 0.02, "{hammered}");
+}
