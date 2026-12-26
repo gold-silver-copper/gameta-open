@@ -295,7 +295,7 @@ fn every_number_at_both_its_ends_is_sound() {
                 for k in 0..frames(2.6) {
                     match k {
                         0 | 9_000 => bass.note(midi, 1.0, 0),
-                        4_000 => bass.slide(midi + 5.0),
+                        4_000 => bass.slide(midi + 5.0, 1.0),
                         24_000 => bass.release(),
                         _ => {}
                     }
