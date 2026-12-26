@@ -491,3 +491,24 @@ fn whether_a_song_goes_anywhere_is_heard() {
     let ends = small(BAND, &tune(over));
     assert_eq!(places(&ends), (2, false));
 }
+
+#[test]
+fn look() {
+    for n in 0..40 {
+        let h = Heard::of("living", n);
+        let (says, of) = says_its_tune(&h);
+        let kind = super::super::style("living", n).unwrap_or_default();
+        println!("LOOK {n} {kind} {says} of {of}");
+        if n != 34 && 3 * says > of { continue; }
+        let Some((who, tune)) = tune_of(&h) else { continue };
+        println!("  tune by {who}: {tune:?}");
+        for s in &h.scenes {
+            println!("  bar {:.0} {} {:.0} bars", s.from + 1.0, s.role, s.bars);
+            for (w, l) in h.sung(s) {
+                println!("    {w} {:.2} {:?}", likeness(&tune, &l), &l[..l.len().min(14)]);
+            }
+        }
+    }
+    println!("{}", super::super::page("living", 34).unwrap());
+    panic!("(printed)");
+}
