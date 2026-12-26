@@ -1914,4 +1914,5 @@ converted! {
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
 }
