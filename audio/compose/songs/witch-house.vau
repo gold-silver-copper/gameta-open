@@ -26,4 +26,11 @@
 (op about (hot) here
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; A tune with these edits done to it, one after another.
+(op then-all ('m '...hows) here (then-from m hows 1 here))
+(op then-from (m hows k there) here
+  (if (< (count hows) k) m (then-from (eval (handed (nth hows k) '(quote ,m)) there) hows (+ k 1) there)))
+; The chords again, if the tune is on others than it was.
+(op chords-if (was now shade) here
+  (if (is (eval '(dread ,was ,shade 0) here) (eval '(dread ,now ,shade 0) here)) '(l) '(l (rewrite way (dread theme ,shade)))))
 (use (join 'witch-house style))
