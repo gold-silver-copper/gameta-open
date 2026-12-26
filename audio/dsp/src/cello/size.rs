@@ -816,10 +816,10 @@ impl Size {
     pub const LOW: Size = Size {
         name: "low",
         strings: [
-            Strung { hz: 41.203, top: 950.0, ring: (3.2, 1.0), ..Size::CELLO.strings[0] },
-            Strung { hz: 61.735, top: 1400.0, ring: (2.6, 1.0), ..Size::CELLO.strings[1] },
-            Strung { hz: 92.499, top: 1900.0, ring: (2.6, 1.0), ..Size::CELLO.strings[2] },
-            Strung { hz: 138.591, top: 2600.0, ring: (2.6, 1.0), ..Size::CELLO.strings[3] },
+            Strung { hz: 41.203, top: 900.0, ring: (3.2, 1.0), ..Size::CELLO.strings[0] },
+            Strung { hz: 61.735, top: 1250.0, ring: (2.6, 1.0), ..Size::CELLO.strings[1] },
+            Strung { hz: 92.499, top: 1650.0, ring: (2.6, 1.0), ..Size::CELLO.strings[2] },
+            Strung { hz: 138.591, top: 2100.0, ring: (2.6, 1.0), ..Size::CELLO.strings[3] },
         ],
         body: Wood { apart: 30.0, to: 6000.0, ..Size::BASS.body },
         player: Playing {

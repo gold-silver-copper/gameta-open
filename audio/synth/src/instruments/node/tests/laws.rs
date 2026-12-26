@@ -401,8 +401,11 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
         .hear(SECOND / 2, false);
     let after = |x: &[f32]| rms(span(x, 9_600 + 2 * Q, SECOND / 2));
     let (heard, stated) = (after(&order.out), after(&before.out));
+    // (Within 1 dB; a bow's one string within 3: started a frame apart it may
+    // settle into another motion.)
+    let within = if row.mono() && row.string(&first).is_some() { 1.42 } else { 1.12 };
     assert!(
-        heard > 0.89 * stated && heard < 1.12 * stated,
+        heard > stated / within && heard < within * stated,
         "{name}: after an Off and an On on one frame {heard}, the Off a frame before {stated}"
     );
 
