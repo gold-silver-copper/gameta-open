@@ -138,7 +138,7 @@
   (let snapped '(l (rewrite snarl as-written split-through (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (accident drums snare "----X-------X---")) (rewrite beats as-written (in-bar 2 (snared ,runs)) (feet-from snarl))
     (rewrite break as-written (cut-half 2 ,(pick '(roll 3 1 0) '(again 1/8)))) (rewrite drop (hotter 0.03) (left-by lead)) drop))
   (let halved '(l (rewrite snarl as-written augmented (re-rooted way)) (rewrite sway as-written faster) (rewrite hands (struck-so "--------X-------")) (rewrite beats as-written (feet-from snarl))
-    (rewrite break as-written (cut-half 6 backwards)) (rewrite drop (left-by lead)) drop))
+    (rewrite break as-written (cut-half 6 backwards)) (rewrite drop (hotter 0.02) (left-by lead)) drop))
   ; It snaps out of a calm; or it snaps and is gone, and comes home out of the
   ; calm; or it is half as fast before the end.
   (let route (pick 1 2 3))
