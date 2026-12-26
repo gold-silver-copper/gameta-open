@@ -5,10 +5,12 @@
 use crate::pattern::score::{Part, Score};
 use crate::pattern::time::Q;
 use crate::vau::books::{self, DUBSTEP_STYLES, TRAP_STYLES};
+use crate::vau::eval::{Eval, Here, Names, World};
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
 use crate::vau::{CLAIMS, Song, facts, play, song, tape};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use synth::instruments::node::{Drum, sung};
 
 const DUBSTEP_GROUPS: [&[&str]; 5] = [
