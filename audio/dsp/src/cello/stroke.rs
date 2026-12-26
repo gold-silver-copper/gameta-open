@@ -54,7 +54,9 @@ impl Bowing {
             // (By the bridge a bow is slower as well as nearer: the string
             // takes only so much weight there.)
             Bowing::Ponticello => (0.4, 0.8, 1.2),
-            Bowing::Tasto => (1.9, 0.75, 0.8),
+            // (No further out than this: beyond it a string lets go twice, and
+            // whistles where it should be soft.)
+            Bowing::Tasto => (1.5, 0.9, 0.8),
         };
         Drawing {
             place,
