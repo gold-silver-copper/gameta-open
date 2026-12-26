@@ -453,6 +453,10 @@
       ,(pick
         '(section 8 close ,(about 0.25) (over way) (figures (leave 4 (loop figure))) (lead (leave 4 (loop (free theme)))))
         (an-end-of (drums (loop beat)) (contra (loop low-line)))))))
+; (One guitar sits left and its twin right: they are sent out together.)
+(op with-the-twin (edge) here
+  (if (= (count edge) 0) edge
+    (item-by-item (vau (l k all) there (if (is (called l) 'out) '(out ,(nth l 1) guitars twin) l)) edge)))
 ; Metal over a cut break: the riff is wherever the kick is, so that a cut of
 ; the tape is a cut of the guitars and the bass; and where it breaks down the
 ; kick has the tune's own rhythm, and so has everyone.
@@ -479,9 +483,9 @@
     (phrase axe (pulse (struck kick (their break)) (loop (fifths (low (low way))))))
     (phrase axe-low (pulse ,(pick '(struck kick (their break)) '(struck (kick snare) (their break)) "X-------X---X---" "X--X--X---X-----" "X-----------X-X-") (loop (roots (low (low (low way)))))))
     (phrase habit (then (in-bar 1 (,(pick 'stuttered 'hiccuped) ,(pick 2 3))) (in-bar ,(pick 3 4) (,(pick 'rolled 'stuttered) 4))))
-    (phrase climb (section ,(pick 4 4 8) rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) (guitars (far axe)) ,@(an-edge break)))
+    (phrase climb (section ,(pick 4 4 8) rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) (guitars (far axe)) (twin (far axe)) ,@(an-edge break)))
     (phrase drop (section 8 full ,(about 0.82) (over way) (rewrite cuts (back-to uncut) habit) (at 5 (rewrite habit moved-on)) (at 5 (rewrite cuts (back-to uncut) habit)) ,@wall (lead (loop (free theme)))))
-    (phrase air (section 8 quiet ,(about 0.42) (over way) (upper (loop (free theme))) (guitars (loop (pulse "X---------------" (fifths (low (low way)))))) ,@(maybe (held (loop (low way)))) (bass (loop (pulse ,(pick "X-----X---------" "X---------------" "X---------X-----" "X-------X-----X-" "X--X------------") (roots (low (low (low way))))))) ,@(an-edge guitars)))
+    (phrase air (section 8 quiet ,(about 0.42) (over way) (upper (loop (free theme))) (guitars (loop (pulse "X---------------" (fifths (low (low way)))))) (twin (loop (pulse "X---------------" (fifths (low (low way)))))) ,@(maybe (held (loop (low way)))) (bass (loop (pulse ,(pick "X-----X---------" "X---------------" "X---------X-----" "X-------X-----X-" "X--X------------") (roots (low (low (low way))))))) ,@(with-the-twin (an-edge guitars))))
     (song ,(a-name)
       (style iron)
       (bpm ,(between 138 156))
