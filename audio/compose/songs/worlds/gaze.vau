@@ -16,7 +16,7 @@
   (if (= kind 1) '(tune (,x 3/2) (,y 5/2)) (if (= kind 2) '(tune (,x 2) (,y 2)) '(tune (,x 1/2) (,y 7/2)))))
 ; (In seven eighths a last note of one beat is too short to be one.)
 (op gaze-hang (kind x y meter) here
-  (if (= kind 1) '(tune (,x 4)) (if (= kind 2) (if (< meter 1) '(tune (,x 2) (,(next-door x y) 2)) '(tune (,x 3) (,(next-door x y) 1))) '(tune (,x 5/2) (,(next-door x y) 3/2)))))
+  (if (= kind 1) '(tune (,x 4)) (if (= kind 2) (if (< meter 1) '(tune (,x 2) (,(beside x y) 2)) '(tune (,x 3) (,(beside x y) 1))) '(tune (,x 5/2) (,(beside x y) 3/2)))))
 ; And one that runs up to the top.
 (op gaze-climb (top) here '(tune (,(- top 2) 3/2) (,(- top 1) 1/2) (,top 2)))
 ; Out, and out again from there, further; the one top; and home. `path` is where

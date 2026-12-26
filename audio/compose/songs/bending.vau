@@ -8,11 +8,11 @@
 (op next-of ('rule m) here (eval (handed (nth (source rule here) (count (past))) '(quote ,m)) here))
 ; One stroke left out; the end falling to the root and further; the first
 ; half of a bar at half its pace.
-(op gapped (which m) here
+(op opened (which m) here
   (item-by-item (vau (n k all) there (if (= k which) (note-gone n) n)) (source m here)))
 (op sunk (m) here
   (item-by-item (vau (n k all) there (if (= k all) '(,(called (nth (source m here) 1)) ,(note-beats n) (bend -12)) n)) (source m here)))
-(op half-pace (m) here '(tune ,@(drawn (source m here) 1 4)))
+(op dragged (m) here '(tune ,@(drawn (source m here) 1 4)))
 (op drawn (m k left) here
   (let long (* 2 (note-beats (nth m k))))
   (if (< long left)
@@ -61,7 +61,7 @@
 (op follow-by (kind turn) here (if (= turn 0) '(l) '(l (rewrite way (,kind theme ,turn)))))
 ; A word in every hole of a line, as long as the hole is, and nowhere else: on
 ; the root its bar begins on.
-(op answering-with (line word) here
+(op answering (line word) here
   (item-by-item (vau (b k all) there
     (moved (- (eval (first-degree (source b here) here) here) 1)
       (item-by-item (vau (n i of) there
@@ -69,7 +69,7 @@
           '(several ,@(item-by-item (vau (w j more) there '(,(called w) ,(* (note-beats n) (note-beats w)))) word))
           '(- ,(note-beats n)))) (source b here)))) line))
 (op answer-of ('line 'word) here
-  (step '(low (low (free ,(answering-with (source line here) (source word here))))) here))
+  (step '(low (low (free ,(answering (source line here) (source word here))))) here))
 ; The kick of each bar where a line strikes, but not on the snare.
 (op kicked-with ('what m) here
   (let whole (source what here))
@@ -140,7 +140,7 @@
 ; An end that is not a fade: the tune or the bass is left without drums, six bars
 ; of it; and then everybody strikes once, at home, and it rings out with its
 ; mouth still moving.
-(op closing-blow ('...lines) here
+(op a-last-blow ('...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
         (sub (seq (rest 24) (low (low (low (free (tune (1 8 hard)))))))))))

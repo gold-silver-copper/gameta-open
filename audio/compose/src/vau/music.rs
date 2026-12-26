@@ -19,26 +19,6 @@ pub struct Air {
     pub dark: f32,
 }
 
-/// What a note says of how it is played itself, `(vibrato (0 2))`: from where to
-/// where, over so long, and how far into that it is begun, where it was cut.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Mark {
-    pub word: Rc<str>,
-    pub from: f32,
-    pub to: f32,
-    pub long: Q,
-    pub into: Q,
-    pub by: At,
-}
-
-impl Mark {
-    /// Where it is so long after its note begins.
-    pub fn at(&self, after: Q) -> f32 {
-        let along = (self.into.to_f64() + after.to_f64()) / self.long.to_f64().max(1e-9);
-        self.from + (self.to - self.from) * along.clamp(0.0, 1.0) as f32
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Note {
@@ -50,8 +30,6 @@ pub enum What {
         /// Semitones it moves to over its second half.
         bend: f32,
         air: Air,
-        /// What it says of itself besides (nothing, almost always).
-        marks: Option<Rc<Vec<Mark>>>,
     },
     Hit {
         drum: Drum,
@@ -68,7 +46,7 @@ pub enum What {
     /// `period` bars, so deep (0..1); held open that far, if in none.
     Sway { period: Q, depth: f32 },
     /// What its player turns while this lasts: from where to where (none: as
-    /// the player has it); as a gesture, or by a note of theirs.
+    /// the player has it); said by a note, or as a gesture.
     Turn {
         word: Rc<str>,
         to: Option<(f32, f32)>,
@@ -88,11 +66,6 @@ pub enum What {
 #[derive(Clone, Debug)]
 pub struct Taken {
     pub name: Rc<str>,
-    /// What its players' small differences are drawn by: the words it was taken
-    /// by, and the how manieth other music they were by then. (Neither what is
-    /// on it, or one stroke changed would move all the others, nor how often
-    /// the song was rewritten elsewhere.)
-    pub hand: Rc<str>,
     pub music: Music,
     /// Its own speed (bpm) and wear, if it is not its player's.
     pub reel: Option<(u32, f32)>,
@@ -152,24 +125,6 @@ impl Event {
                     to: Some((on(a), on(b))),
                     note: *note,
                 }
-            }
-            // (And a note's own goes on from there.)
-            What::Note {
-                marks: Some(marks), ..
-            } if a > self.at => {
-                let mut what = self.what.clone();
-                let into = a.minus(self.at)?;
-                let mut later = Vec::with_capacity(marks.len());
-                for m in marks.iter() {
-                    later.push(Mark {
-                        into: m.into.plus(into)?,
-                        ..m.clone()
-                    });
-                }
-                if let What::Note { marks, .. } = &mut what {
-                    *marks = Some(Rc::new(later));
-                }
-                what
             }
             what => what.clone(),
         };
@@ -429,11 +384,8 @@ impl Music {
     pub fn slice(&self, from: Q, to: Q) -> R<Music> {
         let mut out = Music::rest(to.minus(from)?);
         for e in &self.events {
-            // (A tape is anywhere in it what it is, and so is a hand that turns.)
-            if matches!(
-                e.what,
-                What::Read(_) | What::Turn { .. } | What::Sway { .. }
-            ) {
+            // (A tape is anywhere in it what it is.)
+            if matches!(e.what, What::Read(_)) {
                 if let Some(e) = e.within(from, to)? {
                     out.events.push(Event {
                         at: e.at.minus(from)?,
@@ -500,23 +452,6 @@ impl Music {
                         period: period.scale(by)?,
                         depth: *depth,
                     },
-                    What::Note {
-                        marks: Some(marks), ..
-                    } => {
-                        let mut what = e.what.clone();
-                        let mut slower = Vec::with_capacity(marks.len());
-                        for m in marks.iter() {
-                            slower.push(Mark {
-                                long: m.long.scale(by)?,
-                                into: m.into.scale(by)?,
-                                ..m.clone()
-                            });
-                        }
-                        if let What::Note { marks, .. } = &mut what {
-                            *marks = Some(Rc::new(slower));
-                        }
-                        what
-                    }
                     what => what.clone(),
                 },
                 ..e.clone()
@@ -541,16 +476,6 @@ impl Music {
                 at: self.len.0.minus(end)?,
                 what: match &e.what {
                     What::Read(r) => What::Read(Box::new(r.turned())),
-                    // (A way from here to there is gone the other way.)
-                    What::Turn {
-                        word,
-                        to: Some((x, y)),
-                        note,
-                    } => What::Turn {
-                        word: word.clone(),
-                        to: Some((*y, *x)),
-                        note: *note,
-                    },
                     what => what.clone(),
                 },
                 ..e.clone()

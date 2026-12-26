@@ -450,7 +450,6 @@ fn emit_event(
             accent,
             bend,
             mut air,
-            marks,
         } => {
             let max_len = total_len.minus(placed_at)?;
             if max_len <= Q::ZERO {
@@ -472,7 +471,6 @@ fn emit_event(
                             accent: false,
                             bend,
                             air,
-                            marks,
                         },
                         ..ev
                     });
@@ -490,7 +488,6 @@ fn emit_event(
                             accent,
                             bend,
                             air,
-                            marks,
                         },
                         ..ev
                     });
@@ -508,7 +505,6 @@ fn emit_event(
                             accent: true,
                             bend,
                             air,
-                            marks,
                         },
                         ..ev
                     });

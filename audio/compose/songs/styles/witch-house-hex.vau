@@ -35,7 +35,7 @@
   (let order (pick '(o word war words) '(o word words war) '(o war word words)))
   (let edits-of (vau (what) there (if (is what 'word) '(e ,word) (if (is what 'words) '(e ,word ,word) undoing))))
   ; And the chords that each stands on, found once.
-  (let found-for (vau (what) there (eval '(gloom ,(if (is what 'home) spell (eval '(then-all ,spell ,@(edits-of what)) here)) ,shade 0) here)))
+  (let found-for (vau (what) there (eval '(dread ,(if (is what 'home) spell (eval '(then-all ,spell ,@(edits-of what)) here)) ,shade 0) here)))
   (let at-home (found-for 'home))
   (let one-word (found-for 'word))
   (let two-words (found-for 'words))

@@ -66,6 +66,17 @@
 (op melodic-finger (chord k) here
   (let long (* 4 (eval (nth chord 1) here)))
   (if (* (= k 4) (< (count chord) 2)) '(- ,long) '(,(- (mod (+ (eval (called chord) here) (* 2 k)) 7) 2) ,long)))
+; What is held under a tune: its chords, but in a bar where the tune stands on a
+; chord's root for a beat the seventh is left out: it would lie a half step under
+; it. (The keys have it an octave down, and there it is sweet.)
+(op melodic-held ('under 'chords-of) here
+  (let tune-is (written-out under here))
+  (let all (source chords-of here))
+  (eval '(chords ,@(each k (count all) (if (< (count tune-is) k) (nth all k) (melodic-let-go (nth all k) (written-out (nth tune-is k) here) 1)))) here))
+(op melodic-let-go (chord bar k) here
+  (if (< (count bar) k) chord
+    (if (if (+ (note-stays (nth bar k)) (< (note-beats (nth bar k)) 1)) 0 (= 0 (mod (- (eval (called (nth bar k)) here) (eval (called chord) here)) 7)))
+      '(,(called chord) ,(nth chord 1)) (melodic-let-go chord bar (+ k 1)))))
 ; ---- What is done, and to what ----
 (op melodic-how (first k) here (way-of '(ways (roll 3 1 0) (again 1/8) (roll 4 1 0)) first k))
 ; Variations: more notes, or another middle; and then it goes away.
@@ -89,7 +100,7 @@
   (if (is kind 'relief) '(e (at 3 (rewrite comp (struck-like theme) (anew emptier turned-round fuller))))
   (if (is how 'against) '(e (rewrite theme (back-to motif)) ,home-chords ,@(if (= cast 1) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.85 0)))))
   (if (is how 'whole) '(e ,@(if (= cast 2) '(e (rewrite shadow (back-to theme) (late-by 2))) '(e)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-  (if (is kind 'close) '(e (rewrite theme every-other-gone) (rewrite way brought-home))
+  (if (is kind 'close) '(e (rewrite theme let-go) (rewrite way brought-home))
     '(e)))))))))))))
 ; ---- Who plays what ----
 ; (`cast` is who has the tune when it is home, before everybody has it: the first
@@ -103,21 +114,22 @@
     (let other (vau (m) there (if (is sung '(high (free theme))) '(second (loop ,m)) '(second (loop (low ,m))))))
     (let picks '(keys (loop comp)))
     (let low-end '(bass (loop deep)))
-    (let glow '(pad (loop (low way))))
+    (let glow '(pad (loop (low (melodic-held theme way)))))
+    (let in-air '(pad (loop (low way))))
   (if (is kind 'open) (if (is how 'alone) '(lines ,sings) (if (is how 'keys) '(lines ,picks ,sings) '(lines ,glow (lead (far (loop ,sung))))))
   (if (is kind 'ride) '(lines ,now-is ,sings ,picks ,low-end)
   (if (is kind 'build) '(lines (drums climb) ,low-end (pad (build 4 (loop (low way)))))
   (if (+ (is how 'lands) (is how 'at-once)) '(lines ,(if (is kind 'switch) '(drums (loop easy)) now-is) ,low-end ,picks ,sings ,glow)
   (if (is how 'leaves) '(lines ,now-is ,low-end ,glow ,sings ,(other '(free shadow)))
   (if (is how 'bones) '(lines ,glow ,sings)
-  (if (is kind 'relief) '(lines (drums (loop air)) ,glow ,picks)
+  (if (is kind 'relief) '(lines (drums (loop air)) ,in-air ,picks)
   (if (is kind 'bridge) '(lines ,now-is ,glow ,low-end ,sings)
   (if (is how 'against) (nth '(ways (lines (drums (by-turns first-break break)) ,low-end ,glow ,sings ,(other '(free shadow))) (lines (drums (by-turns first-break break)) ,low-end ,picks (second (loop (free theme)))) (lines (drums (by-turns first-break break)) ,low-end (keys (loop (low (free theme)))) ,glow)) cast)
   (if (is how 'whole) (nth '(ways (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,picks ,sings) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings ,(other '(free shadow))) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings (keys (loop (low (free theme)))))) cast)
-  (if (is how 'alone) '(lines (pad (leave 4 (loop (low way)))) (lead (leave 4 (loop ,sung))))
-    '(lines (drums (leave 4 (loop first-break))) (pad (leave 4 (loop (low way)))) (keys (leave 4 (loop comp))) (lead (leave 4 (loop ,sung))) (bass (leave 4 (loop deep)))))))))))))))))
+  (if (is how 'alone) '(lines (pad (leave 4 (loop (low (melodic-held theme way))))) (lead (leave 4 (loop ,sung))))
+    '(lines (drums (leave 4 (loop first-break))) (pad (leave 4 (loop (low (melodic-held theme way))))) (keys (leave 4 (loop comp))) (lead (leave 4 (loop ,sung))) (bass (leave 4 (loop deep)))))))))))))))))
 (op melodic-scene (sung) here '(scene (drums (loop break)) (lead (loop ,sung)) (keys (loop comp)) (bass (loop deep))))
-(op melodic-spree (sung) here '(spree (drums (loop break)) (bass (loop deep)) (pad (loop (low way))) (lead (loop ,sung))))
+(op melodic-spree (sung) here '(spree (drums (loop break)) (bass (loop deep)) (pad (loop (low (melodic-held theme way)))) (lead (loop ,sung))))
 (op melodic-hush () here '(hush (drums (loop air)) (pad (loop (low way))) (keys (loop comp))))
 ; Whether a drop of the quick kind is long enough to have its second half.
 (op melodic-rushes (parts k) here
