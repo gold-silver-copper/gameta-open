@@ -147,7 +147,7 @@ fn a_slow_trap_has_one_long_glide_or_none() {
     let mut wrong = Vec::new();
     for (style, some) in [
         ("pluggnb", 14..=30),
-        ("ukdrill", 4..=18),
+        ("ukdrill", 2..=14),
         ("atlanta", 0..=0),
         ("phonk", 0..=0),
         ("rage", 0..=0),

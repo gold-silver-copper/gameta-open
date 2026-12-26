@@ -85,8 +85,8 @@
   (let at-last (if (count soon) (pick '(l) (if (is (nth soon 1) 'alone) '(l feint) '(l alone))) (pick '(l alone) '(l) '(l feint))))
   (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
   (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
-  ; (In one song in two where it is alone, it glides: once, and longer than a bar.)
-  (let glides (is (pick 'glides 'stays) 'glides))
+  ; (In one song in three where it is alone, it glides: once, and longer than a bar.)
+  (let glides (is (pick 'glides 'stays 'stays) 'glides))
   (let long (pick 9/5 2))
   ; (Its `reply` is empty: nobody plays it before the song has written it.)
   '(page

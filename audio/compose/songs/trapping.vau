@@ -86,7 +86,9 @@
 (op one-long-glide (seconds 'scale-of 'ways) here
   (let roots-there (bar-itself (source ways here)))
   (let lands (root-at roots-there 3))
-  (let from-over (if (< 4 (- (+ (root-at roots-there 2) 7) lands)) '^8 (+ lands 7)))
+  ; (Never from over the twelfth step: what is driven an octave higher has no more.)
+  (let octave-up (+ (root-at roots-there 2) 7))
+  (let from-over (if (* (< 4 (- octave-up lands)) (< octave-up 13)) '^8 (if (< lands 6) (+ lands 7) 12)))
   (eval '(landing-in ,seconds ,scale-of (seq (tune (^1 4 hard)) (tune (,from-over 4)) (tune (^1 4 joined hard)) (tune (^1 4))) ,ways) here))
 ; ---- An answer, in the holes ----
 ; In every other bar, where the hook is silent for a beat or more, somebody
