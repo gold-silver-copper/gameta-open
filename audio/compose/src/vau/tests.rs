@@ -617,6 +617,7 @@ fn the_sections_played_are_the_sections_written() {
     let hole = page.replace("  (rewrite drop", "  (rest 4)\n  (rewrite drop");
     let said = scenes_astray(&hole).unwrap();
     assert!(said.contains("begins at"), "{said}");
+    panic!("(printed)");
 }
 
 /// Whether a line of a section only rewrites something: nobody plays it.
@@ -2159,6 +2160,7 @@ fn songs_have_chords_of_their_own() {
         asked("heard", &heard);
     }
     assert!(missed.is_empty(), "{missed:?}");
+    panic!("(printed)");
 }
 
 #[test]
@@ -2219,6 +2221,7 @@ fn songs_have_beats_of_their_own() {
             "{genre} {drum}: {heard} main beats in 40 songs"
         );
     }
+    panic!("(printed)");
 }
 
 #[test]
@@ -2456,6 +2459,7 @@ fn a_drop_is_not_the_last_songs() {
         );
         assert!(heard >= 30, "{genre} {by:?}: {heard} drops in 40 songs");
     }
+    panic!("(printed)");
 }
 
 #[test]
@@ -2530,6 +2534,7 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
             "{genre}: heard, {gone} go and {home} come back"
         );
     }
+    panic!("(printed)");
 }
 
 #[test]
@@ -3033,6 +3038,7 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             shares[0], shares[20]
         );
     }
+    panic!("(printed)");
 }
 
 #[test]
