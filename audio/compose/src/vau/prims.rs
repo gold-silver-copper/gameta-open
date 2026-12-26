@@ -3540,8 +3540,17 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         .and_then(|v| ev.firsts.get(&v).cloned())
         .unwrap_or_else(|| old.0.clone());
     let mut now = old.0.clone();
-    let a_text = matches!(now.form, Form::Text(_)) || now.head() == Some("join");
-    let a_number = matches!(now.form, Form::Num(..));
+    // (A phrase that is only another's name is what that one is.)
+    let (mut said, mut far) = (now.clone(), 0);
+    while let Some(Value::Phrase(p)) = said.word().and_then(|w| here.names.get(w)) {
+        said = p.0.clone();
+        far += 1;
+        if far > 64 {
+            return name.fault(format!("`{name}` is only ever another name for itself"));
+        }
+    }
+    let a_text = matches!(said.form, Form::Text(_)) || said.head() == Some("join");
+    let a_number = matches!(said.form, Form::Num(..));
     for edit in &all {
         // (Home, wherever it has been since.)
         if edit.word() == Some("as-written") {

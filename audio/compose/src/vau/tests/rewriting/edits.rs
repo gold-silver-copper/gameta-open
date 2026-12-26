@@ -444,3 +444,20 @@ fn a_rule_may_be_called_what_an_edit_is_called() {
         of("", "mirrored")
     );
 }
+
+/// A phrase that is only another's name is edited as that one is, and leaves
+/// it alone.
+#[test]
+fn a_name_for_strokes_is_edited_as_strokes() {
+    let text = page_of("fuller", "stumble", "1", "(rest 32)").replacen(
+        "(use \"forms\")",
+        "(use \"forms\") (phrase stumble \"X-----X--x------\")",
+        1,
+    );
+    let p = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
+    let of = |name: &str| p.versions.iter().filter(|v| v.phrase == name).count();
+    assert_eq!((of("it"), of("stumble")), (1, 0));
+    let text = page_of("fuller", STEPS, "1", "(rest 32)");
+    let own = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
+    assert_eq!(p.versions[0].text, own.versions[0].text);
+}
