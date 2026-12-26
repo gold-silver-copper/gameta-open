@@ -3999,3 +3999,14 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+#[test]
+fn scratch_where_the_tune_hides() {
+    let mut out = Vec::new();
+    for n in 0..200u64 {
+        let h = Heard::of("trap", n);
+        let [as_first, says, of] = heard::says_its_tune(&h);
+        out.push(format!("HIDE {n} {:?} {as_first} {says} {of} | {}", crate::vau::style("trap", n), heard::where_told(&h)));
+    }
+    panic!("{}", out.join("\n"));
+}
