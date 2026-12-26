@@ -444,10 +444,11 @@ fn a_break_is_never_what_it_has_been() {
     assert!(again.is_empty(), "{again:#?}");
 }
 
-/// Who begins what, and when, before anyone's hands are in it.
+/// Who begins what, and when, before anyone's hands are in it: every note, every
+/// place a head is put down on a tape, and every stroke that is on it there.
 fn heard(page: &str) -> Vec<(f64, String)> {
     let s = super::super::as_written("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
-    (s.music.events.iter())
+    let mut all: Vec<(f64, String)> = (s.music.events.iter())
         .filter_map(|e| {
             let what = match &e.what {
                 What::Note { pitch, .. } => pitch.to_string(),
@@ -456,7 +457,12 @@ fn heard(page: &str) -> Vec<(f64, String)> {
             };
             Some((e.at.to_f64(), format!("{:?} {:?} {what}", e.at, e.part)))
         })
-        .collect()
+        .collect();
+    let strokes = super::super::sounds(&s).unwrap_or_else(|e| panic!("{}", e.0));
+    all.extend(
+        (strokes.iter()).map(|b| (b.at, format!("{:.4} {} strikes {:?}", b.at, b.who, b.what))),
+    );
+    all
 }
 
 /// Where that line and column (from 1) are in a page.
