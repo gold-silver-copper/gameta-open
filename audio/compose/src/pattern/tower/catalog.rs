@@ -21,7 +21,7 @@ use synth::instruments::{
     node::{
         self,
         Drum::{self, *},
-        band, bowed, guitar, kit, pad, struck, sung, wobble,
+        band, bowed, eight, guitar, kit, pad, struck, sung, wobble,
     },
 };
 
@@ -111,7 +111,7 @@ const SPARK: PartSpec = PartSpec {
 const MACHINE: Palette = Palette {
     name: "machine",
     drums: &[Kit(kit::TR808), Kit(kit::TR909)],
-    bass: &[Tone(band::SUB_808), Tone(band::REESE), Acid],
+    bass: &[Eight(eight::PLAIN), Tone(band::REESE), Acid],
     chords: &[Grand, Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS)],
     lead: &[Pluck, SawLead, Tone(band::SAW_LEAD), Violin],
     pad: &[
@@ -291,7 +291,7 @@ pub(super) const ATLANTA: Pocket = Pocket {
     groove: TRAP_GROOVE_ATL,
     strikes: [0x1441, 0x3041],
     drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_SPINZ)],
+    bass: &[Eight(eight::SPINZ)],
 };
 pub(super) const DRILL: Pocket = Pocket {
     tempo: (138.0, 146.0),
@@ -299,7 +299,7 @@ pub(super) const DRILL: Pocket = Pocket {
     groove: TRAP_GROOVE_DRILL,
     strikes: [0x0821, 0x2881],
     drums: &[Kit(kit::TR909)],
-    bass: &[Tone(band::EIGHT_GLIDE)],
+    bass: &[Eight(eight::GLIDE)],
 };
 pub(super) const MEMPHIS: Pocket = Pocket {
     tempo: (122.0, 134.0),
@@ -307,7 +307,7 @@ pub(super) const MEMPHIS: Pocket = Pocket {
     groove: TRAP_GROOVE_DARK,
     strikes: [0x0909, 0x4909],
     drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_ZAY)],
+    bass: &[Eight(eight::ZAY)],
 };
 pub(super) const RAGE: Pocket = Pocket {
     tempo: (144.0, 158.0),
@@ -315,7 +315,7 @@ pub(super) const RAGE: Pocket = Pocket {
     groove: TRAP_GROOVE_BOUNCE,
     strikes: [0x2341, 0x4949],
     drums: &[Kit(kit::TR909)],
-    bass: &[Tone(band::EIGHT_BLOWN)],
+    bass: &[Eight(eight::BLOWN)],
 };
 pub(super) const HOUSTON: Pocket = Pocket {
     tempo: (108.0, 120.0),
@@ -323,7 +323,7 @@ pub(super) const HOUSTON: Pocket = Pocket {
     groove: TRAP_GROOVE_SLOW,
     strikes: [0x0001, 0x0101],
     drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::EIGHT_SCREW)],
+    bass: &[Eight(eight::SCREW)],
 };
 
 pub const TRAP: GenreSpec = GenreSpec {
@@ -428,11 +428,11 @@ pub const TRAP: GenreSpec = GenreSpec {
         loudness_lu: 1.6,
         palette: Palette {
             bass: &[
-                Tone(band::EIGHT_SPINZ),
-                Tone(band::EIGHT_GLIDE),
-                Tone(band::EIGHT_ZAY),
-                Tone(band::EIGHT_BLOWN),
-                Tone(band::EIGHT_SCREW),
+                Eight(eight::SPINZ),
+                Eight(eight::GLIDE),
+                Eight(eight::ZAY),
+                Eight(eight::BLOWN),
+                Eight(eight::SCREW),
             ],
             ..MACHINE
         },
@@ -842,8 +842,8 @@ fn bells() -> Band {
             ListedPlayer {
                 role: Bass,
                 name: "808",
-                recipe: node::Band::new(band::SUB_808),
-                pitch: Some(node::Band::PITCH),
+                recipe: node::Eights::new(eight::PLAIN),
+                pitch: Some(node::Eights::PITCH),
             },
             Strip::plain(Track {
                 level: -3.0,
