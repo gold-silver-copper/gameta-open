@@ -801,8 +801,7 @@ fn own_level(i: Instrument) -> f32 {
     // -27.0 LUFS at level 0: air-pads -24.4, dark-pads -25.3, trombone -26.2,
     // horn -26.9, pad -27.0, pipe-pad -27.3, darkpad -27.7, pipes -29.1,
     // tonewheels -29.6, dark-choir -30.0, choir -30.3, monks -30.6,
-    // witch-voice -30.7, coro -31.1, ewe-call/funky-vocal -32.1,
-    // pitched-vocal -32.4, rnb-vocal -33.0, choir-pads -33.4. Soft vocal
+    // witch-voice -30.7, choir-pads -33.4. Soft vocal
     // rows are intentionally left unboosted.)
     let held = match i {
         Instrument::Sound(Sound::Wheels) => 14.0,

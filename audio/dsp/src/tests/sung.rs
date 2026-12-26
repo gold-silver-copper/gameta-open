@@ -76,7 +76,8 @@ fn sits_at(x: &[f32], rate: f32, f: f32, wide: f32) -> f32 {
 /// else.
 fn breath(choir: Choir, n: f32, vel: f32) -> f32 {
     let sung = |seed: u32| {
-        let mut singers = Singers::new(R, choir, seed);
+        let mut singers = Singers::new(R, choir, 7);
+        singers.breathes(seed);
         singers.play(Sing::Note, hz(n), vel, (3.0 * R) as u64);
         take((3.0 * R) as usize, || singers.run())
     };
@@ -1236,4 +1237,109 @@ fn the_singers_of_a_part_come_in_one_by_one() {
             "note {n}: the singers come in at {entries:?} s"
         );
     }
+}
+
+/// A seed is a cast: of twenty soloists no two have the same formants, the
+/// same vibrato and the same way of coming to a note; the same seed is the
+/// same singer. (Every preset once drew the same man, whatever its name.)
+#[test]
+fn another_seed_is_another_singer() {
+    let solo = Choir {
+        manner: Manner::SOLO,
+        ..alone(Choir::CHANT)
+    };
+    let who = |seed: u32| {
+        let singers = Singers::new(R, solo, seed);
+        let (rate, ring) = singers.rings(0, 0, Vowel::Aah, 4096);
+        let found = formants(rate, &ring);
+        let person = singers.singers[0].who;
+        [
+            found[0],
+            found[1],
+            found[2],
+            100.0 * person.depth,
+            100.0 * person.rate,
+        ]
+    };
+    let all: Vec<[f32; 5]> = (1..=20).map(|k| who(2 * k + 1)).collect();
+    for (k, a) in all.iter().enumerate() {
+        println!("singer {k}: F1 F2 F3, vibrato cents and centihertz {a:.0?}");
+        for b in &all[k + 1..] {
+            let apart = a
+                .iter()
+                .zip(b)
+                .filter(|(a, b)| (*a / *b - 1.0).abs() > 0.03);
+            assert!(apart.count() >= 2, "{a:?} and {b:?} are one singer");
+        }
+    }
+    assert_eq!(who(9), who(9));
+    let spread = |i: usize| {
+        let of = all.iter().map(|a| a[i]);
+        of.clone().fold(f32::MIN, f32::max) / of.fold(f32::MAX, f32::min)
+    };
+    assert!(
+        spread(0) > 1.1 && spread(3) > 2.0,
+        "{} {}",
+        spread(0),
+        spread(3)
+    );
+}
+
+/// Nobody sings a note twice the same: four short notes of one singer, each
+/// from silence, begin at their own moment and come to their own level.
+#[test]
+fn a_note_sung_again_is_not_the_same_note() {
+    let mut singers = Singers::new(R, alone(Choir::CHANT), 7);
+    let takes: Vec<Vec<f32>> = (0..4)
+        .map(|_| {
+            singers.play(Sing::Note, hz(50.0), 0.7, (0.4 * R) as u64);
+            ran(&mut singers, 1.5)
+        })
+        .collect();
+    for (k, a) in takes.iter().enumerate() {
+        for b in &takes[k + 1..] {
+            let apart: Vec<f32> = a.iter().zip(b).map(|(a, b)| a - b).collect();
+            let (apart, whole) = (rms(span(&apart, 0.0, 0.4)), rms(span(a, 0.0, 0.4)));
+            assert!(apart > 0.2 * whole, "{apart} of {whole}");
+            let level = level(a, 0.1, 0.4) - level(b, 0.1, 0.4);
+            assert!(level.abs() < 3.0, "{level} dB apart");
+        }
+    }
+}
+
+/// The false folds close over every other pulse: a growled note has the
+/// octave under it, and all that octave's harmonics, as strong as its own
+/// within 6 dB, and is as loud as it was. A plain one has none of them.
+#[test]
+fn a_growl_is_an_octave_under_and_no_louder() {
+    let sung = |growl: f32| {
+        let choir = Choir {
+            manner: Manner {
+                growl,
+                swing: 0.0,
+                ..Manner::CHOIR
+            },
+            ..alone(Choir::CHANT)
+        };
+        note(choir, Sing::On(Vowel::Aah), 46.0, 0.7, 3.0, 3.0)
+    };
+    let under = |x: &[f32]| {
+        let (s, f) = (span(x, 1.0, 3.0), hz(46.0));
+        let around = |h: f32| -> f32 {
+            let lines = (-6..=6).map(|m| h * (1.0 + 0.002 * m as f32));
+            lines.map(|l| tone(s, R, l).powi(2)).sum()
+        };
+        let own: f32 = (1..=10).map(|k| around(k as f32 * f)).sum();
+        let between: f32 = (0..10).map(|k| around((k as f32 + 0.5) * f)).sum();
+        10.0 * (between / own).log10()
+    };
+    let (plain, growled) = (sung(0.0), sung(1.0));
+    assert!(under(&plain) < -15.0, "plain: {} dB", under(&plain));
+    assert!(
+        under(&growled).abs() < 6.0,
+        "growled: {} dB",
+        under(&growled)
+    );
+    let louder = level(&growled, 1.0, 3.0) - level(&plain, 1.0, 3.0);
+    assert!(louder.abs() < 3.0, "a growl is {louder} dB louder");
 }
