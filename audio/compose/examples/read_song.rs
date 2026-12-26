@@ -1369,3 +1369,14 @@ fn parse_voiced_pitches(dbg: &str) -> Vec<(f64, i32)> {
     }
     out
 }
+
+fn midi_name(m: i32) -> String {
+    const NAMES: [&str; 12] = [
+        "c", "c#", "d", "eb", "e", "f", "f#", "g", "ab", "a", "bb", "b",
+    ];
+    format!(
+        "{}{}",
+        NAMES[m.rem_euclid(12) as usize],
+        m.div_euclid(12) - 1
+    )
+}

@@ -237,7 +237,7 @@
         (lead ,(hire 'lead-guitar 'square-lead 'saw-lead 'viola 'picked-lead 'clarinet) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
-        (keys ,(hire 'saw-pluck 'tonewheels 'pipes 'epiano 'clean-keys) (hands block) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
+        (keys ,(hire 'saw-pluck 'tonewheels 'pipes 'epiano 'clean-keys) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
         (wind noise (level ,(between -6 -4)) (room ,(between -14 -8))))
       ,@(built (breathed a-breather plan))
       ,@(breath-after a-breather plan)
