@@ -61,7 +61,7 @@
 ; (Before it the low end may be alone with it: choked, one stroke at that pace
 ; would leave two seconds of nothing before the next, so it tolls.)
 (op last-slam (by-two low-first) here
-  '(s (rewrite riff (back-to first-riff) slammed (upon way) ,(pick 'drawn-out '(dragged 2) '(dragged 1)))
+  '(s (rewrite riff (back-to first-riff) slammed ,(pick 'drawn-out '(dragged 2) '(dragged 1)) (upon way))
       ,@(if by-two '(s (rewrite above (back-to riff) (up-the-neck 7)) (rewrite slam (hotter 0.04) (joined-by (twin (loop wall-two)))))
           '(s (rewrite slam (hotter 0.04) (joined-by (held (loop (low way)))))))
       ,@(if low-first '(s low-end) '(s)) slam))

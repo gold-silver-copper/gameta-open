@@ -457,10 +457,11 @@ fn on_its_chords(p: &Piece) -> (usize, usize) {
     (on, all)
 }
 
-/// The riff goes where the chords go.
+/// The riff goes where the chords go, in every bar. (It was asked of four in
+/// five, and a slam on half of its chords went by unheard.)
 fn the_riff_walks_with_the_chords(p: &Piece) -> Wrong {
     let (on, all) = on_its_chords(p);
-    (all < 8 || 10 * on < 8 * all).then(|| format!("{on} of {all} bars on their chord"))
+    (all < 8 || on < all).then(|| format!("{on} of {all} bars on their chord"))
 }
 
 /// What a void may do about its breakdown: two guitars, one of them, a bar at a
