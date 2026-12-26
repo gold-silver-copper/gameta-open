@@ -334,6 +334,29 @@ impl Growth {
     }
 }
 
+fn trial(ev: &mut Eval, here: &Here, start: &Node, rule: &Node, steps: i64) -> R<Vec<Node>> {
+    let quote = Node {
+        at: rule.at.clone(),
+        form: Form::Word("quote".into()),
+    };
+    let mut edits = Vec::new();
+    edits_in(rule, here, 0, &mut edits)?;
+    let mut now = start.clone();
+    let mut row = vec![now.clone()];
+    for _ in 0..steps {
+        for edit in &edits {
+            let asked = given_last(edit, given_last(&quote, now));
+            let Value::Code(next) = ev.eval(&asked, here)? else {
+                return edit.fault("an edit gives back an expression");
+            };
+            ev.making(rule, size(&next))?;
+            now = next;
+        }
+        row.push(now.clone());
+    }
+    Ok(row)
+}
+
 /// `(fittest 6 motif '(rules (then (lifted 2)) (then crowned fuller)))`.
 /// Like `rewrite`, each deterministic edit gets the written phrase quoted.
 /// No installation or playing of a phrase. Draw uniformly among all that
@@ -357,29 +380,11 @@ pub(super) fn fittest(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
     if !(1..=32).contains(&choices.len()) {
         return rules.fault("try 1 to 32 rules");
     }
-    let quote = Node {
-        at: call.at.clone(),
-        form: Form::Word("quote".into()),
-    };
     let mut passed = Vec::new();
     let mut fallback = Vec::new();
     let mut best = f64::NEG_INFINITY;
     for rule in choices {
-        let mut edits = Vec::new();
-        edits_in(rule, here, 0, &mut edits)?;
-        let mut now = start.clone();
-        let mut row = vec![now.clone()];
-        for _ in 0..steps {
-            for edit in &edits {
-                let asked = given_last(edit, given_last(&quote, now));
-                let Value::Code(next) = ev.eval(&asked, here)? else {
-                    return edit.fault("an edit gives back an expression");
-                };
-                ev.making(call, size(&next))?;
-                now = next;
-            }
-            row.push(now.clone());
-        }
+        let row = trial(ev, here, &start, rule, steps)?;
         let Some(growth) = describe(&row) else {
             return rule.fault("expected written tunes, a grid or a pulse throughout");
         };
@@ -396,15 +401,6 @@ pub(super) fn fittest(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             }
         }
     }
-    println!(
-        "PASS {} {}",
-        ev.number,
-        passed
-            .iter()
-            .map(|r| r.to_string())
-            .collect::<Vec<_>>()
-            .join(";")
-    );
     let pool = if passed.is_empty() { fallback } else { passed };
     let pick = (ev.draw(call) * pool.len() as f64) as usize;
     match pool.get(pick) {
@@ -487,7 +483,7 @@ mod tests {
 
     const OPENING: &str = "(tune (1 1) (3 1) (2 1) (5 1) (1 1) (3 1) (2 1) (4 1))";
 
-    fn choose(n: u64, call: &str) -> String {
+    fn writer(n: u64) -> (Eval, Here) {
         let here = Here {
             names: Default::default(),
             world: Default::default(),
@@ -496,6 +492,11 @@ mod tests {
         ev.number = n;
         ev.learn(WORDS, &here).unwrap();
         ev.text("writer", "(use \"rewriting\")", &here).unwrap();
+        (ev, here)
+    }
+
+    fn choose(n: u64, call: &str) -> String {
+        let (mut ev, here) = writer(n);
         let asked = read("trial", call).unwrap();
         let Value::Code(won) = ev.eval(&asked[0], &here).unwrap() else {
             panic!()
@@ -521,6 +522,45 @@ mod tests {
             ])
         );
         assert_eq!(choose(83000, &call), choose(83000, &call));
+    }
+
+    #[test]
+    fn a_crown_folds_but_does_not_grow_forever() {
+        let (mut ev, here) = writer(83000);
+        let pair = read("trial", "(tune (1 1) (3 1) (2 1) (1 1)) crowned").unwrap();
+        let row = trial(&mut ev, &here, &pair[0], &pair[1], 8).unwrap();
+        let endings: Vec<_> = row
+            .iter()
+            .map(|n| {
+                phrase(n)
+                    .unwrap()
+                    .attacks
+                    .last_key_value()
+                    .unwrap()
+                    .1
+                    .kind
+                    .degree()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(endings, [1, 4, 7, 3, 6, 9, 5, 8, 4]);
+        assert!(describe(&row[..=6]).unwrap().passes());
+        let longer = describe(&row).unwrap();
+        assert_eq!(longer.period, Some(7));
+        assert!(!longer.passes());
+    }
+
+    #[test]
+    fn four_good_rules_share_each_hand_equally() {
+        let call = format!(
+            "(fittest 6 '{OPENING} '(rules mirrored (lifted 1) (lifted -1) crowned (then crowned (lifted -2))))"
+        );
+        let mut counts = BTreeMap::new();
+        for n in 83008..83040 {
+            *counts.entry(choose(n, &call)).or_insert(0) += 1;
+        }
+        assert_eq!(counts.len(), 4, "{counts:?}");
+        assert!(counts.values().all(|&c| c == 8), "{counts:?}");
     }
 
     #[test]
