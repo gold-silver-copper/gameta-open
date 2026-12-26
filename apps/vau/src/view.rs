@@ -866,25 +866,18 @@ impl View {
                 continue;
             }
             if has_phrases && let Some(&Some(p_idx)) = page.line_phrase.get(l) {
-                // (Whose line it is, and who else stands on it.)
-                let here = |p: &crate::page::Phrase| {
-                    p.page_span
-                        .is_some_and(|(a, b)| (a..=b).contains(&(l as u32)))
-                };
-                let all = page.phrases.iter().enumerate();
-                for (k, _) in all.filter(|(k, p)| *k == p_idx as usize || here(p)) {
-                    if self.pinned_set.get(k).copied().unwrap_or(false) {
-                        continue;
-                    }
-                    if let Some(emitted) = emitted_phrase.get_mut(k)
-                        && !*emitted
-                        && bar >= line.written
-                    {
-                        *emitted = true;
-                        let h = self.phrase_state.get(k).map_or(0, |st| st.rows);
-                        for r in 0..h {
-                            self.rows.push(Row::Phrase(k as u32, u32::from(r)));
-                        }
+                let p_usize = p_idx as usize;
+                if self.pinned_set.get(p_usize).copied().unwrap_or(false) {
+                    continue;
+                }
+                if let Some(emitted) = emitted_phrase.get_mut(p_usize)
+                    && !*emitted
+                    && bar >= line.written
+                {
+                    *emitted = true;
+                    let h = self.phrase_state.get(p_usize).map_or(0, |st| st.rows);
+                    for r in 0..h {
+                        self.rows.push(Row::Phrase(p_idx, u32::from(r)));
                     }
                 }
                 continue;

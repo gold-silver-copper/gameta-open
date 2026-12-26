@@ -1367,52 +1367,6 @@ struct ScannedPhrase {
     alias_target: Option<String>,
 }
 
-/// A phrase's own rows of the page, without what else stands on them: moved to
-/// where its line begins.
-#[derive(Clone, Copy)]
-struct Alone {
-    open: Pos,
-    close: Pos,
-    /// How far its first row is moved to the left.
-    by: u32,
-}
-
-impl Alone {
-    fn of(chars: &[Vec<char>], phrase: &ScannedPhrase) -> Self {
-        let line = chars.get(phrase.open.line as usize);
-        let indent = line.map_or(0, |r| r.iter().take_while(|c| c.is_whitespace()).count());
-        Self {
-            open: phrase.open,
-            close: phrase.close,
-            by: phrase.open.col.saturating_sub(indent as u32),
-        }
-    }
-
-    /// A place on the page in these rows.
-    fn map(&self, p: Pos) -> Pos {
-        let line = p.line.saturating_sub(self.open.line);
-        let by = if line == 0 { self.by } else { 0 };
-        Pos {
-            line,
-            col: p.col.saturating_sub(by),
-        }
-    }
-
-    fn rows(&self, chars: &[Vec<char>]) -> Vec<Vec<char>> {
-        let (a, b) = (self.open.line as usize, self.close.line as usize);
-        let own = chars.get(a..=b.min(chars.len().saturating_sub(1)));
-        let mut rows = own.unwrap_or(&[]).to_vec();
-        if let Some(last) = rows.last_mut() {
-            last.truncate((self.close.col as usize).saturating_add(1));
-        }
-        if let Some(first) = rows.first_mut() {
-            let to = (self.open.col as usize).min(first.len());
-            first.drain(to - (self.by as usize).min(to)..to);
-        }
-        rows
-    }
-}
-
 /// Scans top-level `(phrase name ...)` forms on the page.
 fn scan_page_phrases(chars: &[Vec<char>], read: &Read) -> Vec<ScannedPhrase> {
     let mut out = Vec::new();
@@ -1672,7 +1626,7 @@ fn build_phrases(
         /// aliases like `(phrase theme motif)` to `motif`'s actual notes, or
         /// `None` to hide secondary idle aliases like `(phrase shadow motif)`
         /// until their first rewrite).
-        v0_span: Option<Alone>,
+        v0_span: Option<(u32, u32)>,
         header_lines: Vec<Vec<char>>,
         prefix: Vec<char>,
         suffix: Vec<char>,
@@ -1697,18 +1651,7 @@ fn build_phrases(
         let is_rule = rule_names.contains(&sp.name)
             || sp.name == "rule"
             || sp.body_head.as_deref() == Some("then");
-        // (One that stays as it is, on a line of one that does not, is shown as
-        // that one is: the line itself no longer is.)
-        let beside = |o: &ScannedPhrase| {
-            let moves = rewritten_names.contains(&o.name)
-                || rule_names.contains(&o.name)
-                || o.name == "rule"
-                || o.body_head.as_deref() == Some("then");
-            moves && o.open.line <= sp.close.line && sp.open.line <= o.close.line
-        };
-        let named = |o: &ScannedPhrase| o.alias_target.as_deref() == Some(sp.name.as_str());
-        let left_out = scanned.iter().any(beside) && !scanned.iter().any(named);
-        if !is_rewritten && !is_rule && !left_out {
+        if !is_rewritten && !is_rule {
             continue;
         }
         // Resolve bare alias phrases like `(phrase theme motif)` to the real
@@ -1733,15 +1676,14 @@ fn build_phrases(
                     if !rewritten_names.contains(&target.name)
                         && claimed_alias_targets.insert(target.name.clone()) =>
                 {
-                    Some(Alone::of(chars, target))
+                    Some((target.open.line, target.close.line))
                 }
                 Some(_) => None,
-                None => Some(Alone::of(chars, sp)),
+                None => Some((sp.open.line, sp.close.line)),
             }
         } else {
-            Some(Alone::of(chars, sp))
+            Some((sp.open.line, sp.close.line))
         };
-        let alone = Alone::of(chars, sp);
         // Check if any piece.version points to a specific body_start for this phrase.
         let v_site = piece
             .versions
@@ -1758,21 +1700,26 @@ fn build_phrases(
                 let indent = " ".repeat(sp.open.col as usize);
                 let pref: Vec<char> = format!("{indent}(phrase {} ", sp.name).chars().collect();
                 let ci = sp.open.col as usize + 2;
-                let body_v0 = sp.body_open.map(|b| alone.map(b));
+                let body_v0 = sp.body_open.map(|b| Pos {
+                    line: b.line.saturating_sub(sp.open.line),
+                    col: b.col,
+                });
                 (Vec::new(), pref, vec![')'], ci, body_v0)
             }
             Some(bs) => {
                 let be = read.end(bs).unwrap_or(bs);
-                // (Its own rows: what stands beside it on them is not its.)
-                let rows = alone.rows(chars);
-                let (b, e) = (alone.map(bs), alone.map(be));
-                let header: Vec<Vec<char>> = rows.get(..b.line as usize).unwrap_or(&[]).to_vec();
-                let pref: Vec<char> = (rows.get(b.line as usize))
-                    .and_then(|r| r.get(..b.col as usize))
+                let header: Vec<Vec<char>> = chars
+                    .get(sp.open.line as usize..bs.line as usize)
                     .unwrap_or(&[])
                     .to_vec();
-                let suff: Vec<char> = (rows.get(e.line as usize))
-                    .and_then(|r| r.get(e.col as usize + 1..))
+                let pref: Vec<char> = chars
+                    .get(bs.line as usize)
+                    .and_then(|r| r.get(..bs.col as usize))
+                    .unwrap_or(&[])
+                    .to_vec();
+                let suff: Vec<char> = chars
+                    .get(be.line as usize)
+                    .and_then(|r| r.get(be.col as usize + 1..))
                     .unwrap_or(&[])
                     .to_vec();
                 let pref_spaces = pref.iter().all(|c| c.is_whitespace());
@@ -1782,7 +1729,11 @@ fn build_phrases(
                 } else {
                     pref_indent + 2
                 };
-                (header, pref, suff, ci, Some(b))
+                let body_v0 = Some(Pos {
+                    line: bs.line.saturating_sub(sp.open.line),
+                    col: bs.col,
+                });
+                (header, pref, suff, ci, body_v0)
             }
             None => {
                 let indent = " ".repeat(sp.open.col as usize);
@@ -1858,15 +1809,7 @@ fn build_phrases(
             drafts.push(Draft {
                 name: v.phrase.clone(),
                 page_span,
-                // (Not a phrase the page opens: its lines, whole.)
-                v0_span: page_span.map(|(a, b)| Alone {
-                    open: Pos { line: a, col: 0 },
-                    close: Pos {
-                        line: b,
-                        col: u32::MAX,
-                    },
-                    by: 0,
-                }),
+                v0_span: page_span,
                 header_lines: Vec::new(),
                 prefix,
                 suffix,
@@ -1891,8 +1834,7 @@ fn build_phrases(
     for (pi, d) in drafts.iter().enumerate() {
         let p_u32 = pi as u32;
         phrase_by_name.insert(d.name.clone(), p_u32);
-        let shown = d.v0_span.map(|s| (s.open.line, s.close.line));
-        for (a, b) in [d.page_span, shown].into_iter().flatten() {
+        for (a, b) in [d.page_span, d.v0_span].into_iter().flatten() {
             for slot in line_phrase
                 .iter_mut()
                 .take((b as usize + 1).min(chars.len()))
@@ -1927,16 +1869,25 @@ fn build_phrases(
         // Version 0: initial text extracted from the page (or resolved alias
         // target's notes; empty for book-only or secondary idle aliases).
         let v0_rows: Vec<Vec<char>> = match d.v0_span {
-            Some(alone) => alone.rows(chars),
+            Some((a, b)) => chars
+                .get(a as usize..=(b as usize).min(chars.len().saturating_sub(1)))
+                .unwrap_or(&[])
+                .to_vec(),
             None => Vec::new(),
         };
         let v0_read = Read::of(&v0_rows);
         let mut v0_lits = Vec::new();
-        if let Some(alone) = d.v0_span {
+        if let Some((a, b)) = d.v0_span {
             for l in page_lits {
-                if l.start >= alone.open && l.end <= alone.close {
-                    let start = alone.map(l.start);
-                    let end = alone.map(l.end);
+                if l.start.line >= a && l.end.line <= b {
+                    let start = Pos {
+                        line: l.start.line - a,
+                        col: l.start.col,
+                    };
+                    let end = Pos {
+                        line: l.end.line - a,
+                        col: l.end.col,
+                    };
                     v0_lits.push(Lit {
                         from: l.from,
                         to: l.to,

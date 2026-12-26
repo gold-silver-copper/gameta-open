@@ -488,32 +488,24 @@ impl Vowels {
                 } else {
                     self.depth.reach(at, depth, edge)?;
                 }
-                if vowel.is_some_and(|v| v.smooth) {
-                    let target = vowel.map_or(4.0, |v| v.drive_db) * heat + 1.5 * speed + bite;
-                    if let Some(&(_, last)) = self.drive.points().last() {
-                        self.drive.to(at, last)?;
+                for (line, target) in [
+                    (
+                        &mut self.fold,
+                        vowel.map_or(0.14, |v| v.fold) * heat + 0.08 * speed + 0.05 * reply,
+                    ),
+                    (
+                        &mut self.throat,
+                        vowel.map_or(0.32, |v| v.throat) * heat - 0.16 * speed + 0.13 * reply,
+                    ),
+                    (
+                        &mut self.drive,
+                        vowel.map_or(4.0, |v| v.drive_db) * heat + 1.5 * speed + bite,
+                    ),
+                ] {
+                    if let Some(&(_, last)) = line.points().last() {
+                        line.to(at, last)?;
                     }
-                    self.drive.reach(at, target, edge)?;
-                } else {
-                    for (line, target) in [
-                        (
-                            &mut self.fold,
-                            vowel.map_or(0.14, |v| v.fold) * heat + 0.08 * speed + 0.05 * reply,
-                        ),
-                        (
-                            &mut self.throat,
-                            vowel.map_or(0.32, |v| v.throat) * heat - 0.16 * speed + 0.13 * reply,
-                        ),
-                        (
-                            &mut self.drive,
-                            vowel.map_or(4.0, |v| v.drive_db) * heat + 1.5 * speed + bite,
-                        ),
-                    ] {
-                        if let Some(&(_, last)) = line.points().last() {
-                            line.to(at, last)?;
-                        }
-                        line.reach(at, target, edge)?;
-                    }
+                    line.reach(at, target, edge)?;
                 }
             }
         }
@@ -588,8 +580,6 @@ impl Player for WobblePlayer {
                 mouth: (!rides.periods.is_empty()).then_some(Mouth {
                     periods: rides.periods,
                     depth: rides.depth,
-                    open: Curve::new(),
-                    struck: Vec::new(),
                 }),
                 fold: rides.fold,
                 throat: rides.throat,
