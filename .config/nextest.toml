@@ -23,6 +23,11 @@ failure-output = "immediate-final"
 filter = "package(gpu) | package(tui) | package(gunfight-draw) | package(fractal-surf) | package(wardrobe) | package(universe-app)"
 test-group = "gpu-serial"
 
+# compose's longest tests first, so that none is left running alone at the end.
+[[profile.ci.overrides]]
+filter = "package(compose) & test(/::(forms|engine)::every_style|^vau::tests::(a_rise_lands|peaks_and|a_piece_says|a_song_goes|the_tune_is_heard|genres_[ab]::|worlds_[ab]::|rewriting::shapes::all_that)/)"
+priority = 50
+
 [[profile.ci.overrides]]
 filter = "package(universe)"
 test-group = "gpu-serial"

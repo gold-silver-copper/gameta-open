@@ -699,14 +699,17 @@ fn mark(least: usize, of: usize, n: usize) -> usize {
 /// A page's sections: bars, kind, and the lines that play.
 fn shape(page: &str) -> Vec<(String, Vec<String>)> {
     let song = told("page", page, books, true).unwrap().0;
+    shape_of(&song, page, &scenes_of(&song, page))
+}
+
+/// The same of a song evaluated already, and its scenes.
+fn shape_of(song: &Song, page: &str, scenes: &[Scene]) -> Vec<(String, Vec<String>)> {
     let trees = read("page", page).unwrap();
-    (scenes_of(&song, page).iter())
+    (scenes.iter())
         .map(|s| {
             // (A line that is a phrase of everyone's is whoever is in it.)
             let said = s.lines.iter().filter(|x| x.word().is_some());
-            let within: Vec<String> = said
-                .flat_map(|x| voices(&song, &trees, x, s.from))
-                .collect();
+            let within: Vec<String> = said.flat_map(|x| voices(song, &trees, x, s.from)).collect();
             let played = (s.lines.iter())
                 .filter(|x| x.word().is_none())
                 .filter(|x| !edits(&x.to_string()));
@@ -730,7 +733,8 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
         let mut shapes = Vec::new();
         for n in 0..40 {
             let page = super::page(genre, n).unwrap();
-            let s = shape(&page);
+            let song = told("page", &page, books, true).unwrap().0;
+            let s = shape_of(&song, &page, &scenes_of(&song, &page));
             assert!((4..=30).contains(&s.len()), "{genre} {n}: {}", s.len());
             // Every switch changes the band, unless all of it plays.
             let mut all: Vec<String> = s.iter().flat_map(|x| x.1.clone()).collect();
@@ -746,7 +750,7 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
                     .count()
             } else if edits(&page) {
                 // (Its lines may be the same words, and what they say not.)
-                Heard::of(genre, n).goes_on()
+                Heard::played(song, &page).goes_on()
             } else {
                 let said = sections(genre, n);
                 said.windows(2).filter(|w| w[0].1 == w[1].1).count()
@@ -785,7 +789,7 @@ fn a_band_is_not_the_last_one_and_rarely_sings() {
     ];
     for genre in GENRES {
         let band = |n: u64| -> Vec<String> {
-            let page = piece(genre, n).unwrap().page;
+            let page = super::page(genre, n).unwrap();
             let trees = read("page", &page).unwrap();
             let song = trees.iter().find(|x| x.head() == Some("song")).unwrap();
             let players = song
@@ -823,7 +827,7 @@ fn a_band_is_not_the_last_one_and_rarely_sings() {
 fn nothing_much_is_left_unplayed() {
     for genre in GENRES {
         for n in 0..12 {
-            let page = piece(genre, n).unwrap().page;
+            let page = super::page(genre, n).unwrap();
             let (_, said) = score("page", &page, books::shelf).unwrap();
             for s in said.iter().filter(|s| s.contains("could not play")) {
                 let numbers: Vec<usize> = s.split(' ').filter_map(|w| w.parse().ok()).collect();
@@ -964,7 +968,7 @@ fn no_page_hangs_or_falls_over() {
 fn neighbours_are_not_alike() {
     for genre in GENRES {
         let lines = |n: u64| -> Vec<String> {
-            let page = piece(genre, n).unwrap().page;
+            let page = super::page(genre, n).unwrap();
             page.lines()
                 .map(|l| l.trim().to_owned())
                 .filter(|l| l.len() > 12)
@@ -1009,7 +1013,7 @@ fn no_two_songs_near_each_other_share_a_name() {
 
 /// Who plays in song `n` of a genre, by instrument.
 fn instruments_of(genre: &str, n: u64) -> Vec<(String, String)> {
-    let trees = read("page", &piece(genre, n).unwrap().page).unwrap();
+    let trees = read("page", &super::page(genre, n).unwrap()).unwrap();
     let song = trees.iter().find(|x| x.head() == Some("song")).unwrap();
     let part = song.list().unwrap().iter();
     let players = part.clone().find(|x| x.head() == Some("players")).unwrap();
@@ -1534,7 +1538,7 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     let mut forms = Vec::new();
     let asked = ready("black metal", 30);
     for &n in &asked {
-        let page = piece("black metal", n).unwrap().page;
+        let page = super::page("black metal", n).unwrap();
         let t = turns(&page);
         let home = Some(super::walk::Turn::HOME);
         assert_eq!(t.first(), Some(&home), "{n}: starts home");
@@ -1922,7 +1926,7 @@ fn two_drummers_never_play_at_once() {
     use super::play::Player;
     for genre in GENRES {
         for n in 0..40 {
-            let page = piece(genre, n).unwrap().page;
+            let page = super::page(genre, n).unwrap();
             // (They trade before a bar loses its end: counted in four.)
             if page.contains("(meter 7/8)") || page.contains("(meter 3/4)") {
                 continue;
@@ -2255,7 +2259,7 @@ fn a_loop_of_chords_moves_and_comes_home() {
 
 /// Each `(drum "pattern")` written in a song's phrases.
 fn patterns(genre: &str, n: u64, drum: &str) -> Vec<String> {
-    let page = piece(genre, n).unwrap().page;
+    let page = super::page(genre, n).unwrap();
     let key = format!("({drum} \"");
     let head = page.split("(song ").next().unwrap();
     head.split(&key)
@@ -2330,7 +2334,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
         let mut first = Vec::new();
         let mut last = Vec::new();
         for n in 0..40 {
-            let page = piece(genre, n).unwrap().page;
+            let page = super::page(genre, n).unwrap();
             let of = scenes(&page);
             let end = |s: &Scene| {
                 // (A held breath is nobody.)
@@ -2376,10 +2380,11 @@ fn peaks_and_the_way_into_them_are_not_all_alike() {
         let (mut full, mut whole, mut small) = (0, 0, 0);
         let (mut into, mut stopped, mut partly) = (0, 0, 0);
         for n in 0..40 {
-            let page = piece(genre, n).unwrap().page;
-            let s = shape(&page);
+            let page = super::page(genre, n).unwrap();
+            let song = told("page", &page, books, true).unwrap().0;
+            let all = scenes_of(&song, &page);
+            let s = shape_of(&song, &page, &all);
             let most = s.iter().map(|x| x.1.len()).max().unwrap();
-            let all = scenes(&page);
             for (k, x) in all.iter().enumerate() {
                 if x.role == "full" {
                     full += 1;
@@ -2437,7 +2442,7 @@ fn the_feet_follow_the_riff() {
     let mut riffs = std::collections::BTreeSet::new();
     let asked = ready("thall", 40);
     for &n in &asked {
-        let page = piece("thall", n).unwrap().page;
+        let page = super::page("thall", n).unwrap();
         let of = |key: &str| -> Vec<char> {
             let t = page.split(key).nth(1).and_then(|t| t.split('"').nth(1));
             let t = t.unwrap_or_else(|| panic!("thall {n}: no {key} \"...\") on its page"));
@@ -2481,7 +2486,7 @@ fn the_feet_follow_the_riff() {
 #[test]
 fn a_guitar_sings_in_black_metal() {
     let sings = |n: &u64| {
-        let page = piece("black metal", *n).unwrap().page;
+        let page = super::page("black metal", *n).unwrap();
         let song = page.split("(song ").nth(1).unwrap().to_owned();
         song.contains("sung")
     };
@@ -2508,7 +2513,7 @@ fn a_drop_is_not_the_last_songs() {
         let asked = ready(genre, 40);
         let mut all: Vec<String> = (asked.iter())
             .map(|n| {
-                let page = piece(genre, *n).unwrap().page;
+                let page = super::page(genre, *n).unwrap();
                 if name.starts_with('(') {
                     let drums = page.split("(phrase ").filter(|p| p.contains(name));
                     return drums.map(|p| p.split_once(' ').unwrap().1).collect();
@@ -2561,7 +2566,7 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
         // (The second way a page has ready; and then what is heard of all.)
         let asked = ready(genre, 40);
         for &n in &asked {
-            let page = piece(genre, n).unwrap().page;
+            let page = super::page(genre, n).unwrap();
             let trees = read("page", &page).unwrap();
             let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
             let away: Vec<bool> = (song.list().unwrap().iter())
@@ -2584,7 +2589,7 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
             assert_ne!(of("way"), of("other-way"), "{genre} {n}");
         }
         let there = asked.iter().filter(|n| {
-            let page = piece(genre, **n).unwrap().page;
+            let page = super::page(genre, **n).unwrap();
             page.split("(song ").nth(1).unwrap().contains("other-")
         });
         let of = asked.len();
@@ -2734,7 +2739,7 @@ fn tether_law_mathematics_and_black_metal_integration() {
     //    sections at unity gain.
     let mut tether_lines = Vec::new();
     for n in 1..=12u64 {
-        let page = piece("black metal", n).unwrap().page;
+        let page = super::page("black metal", n).unwrap();
         let (line, stripped) = untethered(&page, n);
         tether_lines.push(line);
         assert_ne!(page, stripped);
@@ -2912,7 +2917,7 @@ fn tether_gives_equal_turns_varied_song_speeds_and_never_chokes_sustains() {
     // 2. Across songs 7..=12, held chords (`len > 1/16`) and bass are never newly
     //    choked to `short = true`, and bass gain ride is identically 0.0 dB.
     for n in 7..=12u64 {
-        let page = piece("black metal", n).unwrap().page;
+        let page = super::page("black metal", n).unwrap();
         let (_, bare) = untethered(&page, n);
         let s_on = song("on", &page, books::shelf).unwrap();
         let s_off = song("off", &bare, books::shelf).unwrap();
@@ -2986,7 +2991,7 @@ fn passes_tether_law(g_cos: &[f64], w_cos: &[f64], g_sin: &[f64], lag: &[f64]) -
 
 /// The sections of a song: their kind, and each line's words.
 fn sections(genre: &str, n: u64) -> Vec<(String, Vec<String>)> {
-    let page = piece(genre, n).unwrap().page;
+    let page = super::page(genre, n).unwrap();
     (scenes(&page).into_iter())
         .map(|s| {
             let lines = s.lines.iter().map(ToString::to_string).collect();
@@ -3171,7 +3176,7 @@ fn some_songs_are_not_in_four() {
         ("trap", 0, 0),
     ] {
         let odd = (0..40).filter(|n| {
-            let page = piece(genre, *n).unwrap().page;
+            let page = super::page(genre, *n).unwrap();
             page.contains("(meter ") && !page.contains("(meter 1)")
         });
         let odd = odd.count();

@@ -35,8 +35,13 @@ impl Heard {
 
     pub fn read(page: String) -> Self {
         let song = as_written("page", &page, shelf).unwrap_or_else(|f| panic!("{f}"));
+        Self::played(song, &page)
+    }
+
+    /// Of a page's song, evaluated already as it is written.
+    pub fn played(song: Song, page: &str) -> Self {
         Self {
-            scenes: scenes_of(&song, &page),
+            scenes: scenes_of(&song, page),
             beats: sounds(&song).unwrap(),
             song,
         }

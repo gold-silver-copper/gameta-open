@@ -24,9 +24,9 @@ const NARROW: &[(&str, &str, usize, usize)] = &[
     ("living", "weight", 5, 2),
 ];
 
-/// The first forty songs of each style of a genre, by their forms.
-fn forms(genre: &str) -> BTreeMap<String, Vec<String>> {
-    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+/// The first forty songs of each style of a genre.
+fn numbers(genre: &str) -> BTreeMap<String, Vec<u64>> {
+    let mut by: BTreeMap<String, Vec<u64>> = BTreeMap::new();
     for n in 94_000..94_800 {
         if n >= 94_100 && by.values().all(|v| v.len() == 40) {
             break;
@@ -34,12 +34,16 @@ fn forms(genre: &str) -> BTreeMap<String, Vec<String>> {
         let said = style(genre, n).unwrap_or_else(|| panic!("{genre} {n} says no style"));
         let of = by.entry(said).or_default();
         if of.len() < 40 {
-            let all = scenes(&page(genre, n).unwrap());
-            let form = all.iter().map(|s| format!("{} {}", s.role, s.bars));
-            of.push(form.collect::<Vec<_>>().join(", "));
+            of.push(n);
         }
     }
     by
+}
+
+fn form(genre: &str, n: u64) -> String {
+    let all = scenes(&page(genre, n).unwrap());
+    let form = all.iter().map(|s| format!("{} {}", s.role, s.bars));
+    form.collect::<Vec<_>>().join(", ")
 }
 
 /// Different ones of all, and the fewest in any ten in a row.
@@ -68,27 +72,40 @@ fn too_narrow(genre: &str, style: &str, (forty, ten): (usize, usize)) -> Option<
     }
 }
 
-fn asked(genres: impl Iterator<Item = &'static str>) {
+/// How many tests the styles are dealt out to, one by one.
+const PARTS: usize = 4;
+
+fn part(k: usize) {
+    let styles = GENRES.into_iter().flat_map(|genre| {
+        let all = numbers(genre).into_iter();
+        all.map(move |(style, songs)| (genre, style, songs))
+    });
     let mut wrong = Vec::new();
-    for genre in genres {
-        for (style, all) in forms(genre) {
-            assert_eq!(all.len(), 40, "{genre} {style}: too few songs to ask");
-            let had = different(&all);
-            println!("{genre} {style}: {} forms in 40, {} in ten", had.0, had.1);
-            wrong.extend(too_narrow(genre, &style, had));
-        }
+    for (genre, style, songs) in styles.skip(k).step_by(PARTS) {
+        assert_eq!(songs.len(), 40, "{genre} {style}: too few songs to ask");
+        let all: Vec<String> = songs.iter().map(|n| form(genre, *n)).collect();
+        let had = different(&all);
+        println!("{genre} {style}: {} forms in 40, {} in ten", had.0, had.1);
+        wrong.extend(too_narrow(genre, &style, had));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-#[test]
-fn every_style_has_forms_of_its_own() {
-    asked(GENRES.into_iter().step_by(2));
+macro_rules! every_style_has_forms_of_its_own {
+    ($($name:ident $k:literal;)*) => {
+        $(#[test] fn $name() { part($k); })*
+
+        #[test]
+        fn no_part_of_them_is_left_out() {
+            let asked = [$($k),*];
+            assert!(asked.into_iter().eq(0..PARTS), "{asked:?} of {PARTS}");
+        }
+    };
 }
 
-#[test]
-fn every_other_style_has_forms_of_its_own() {
-    asked(GENRES.into_iter().skip(1).step_by(2));
+every_style_has_forms_of_its_own! {
+    every_style_has_forms_1 0; every_style_has_forms_2 1;
+    every_style_has_forms_3 2; every_style_has_forms_4 3;
 }
 
 #[test]
