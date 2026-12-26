@@ -154,8 +154,33 @@ pub const SCREW: EightPreset = EightPreset {
     },
 };
 
+pub const TRY_A: EightPreset = EightPreset {
+    name: "808 try a",
+    says: "a try",
+    tone: Tone808 { ring: 8.0, drop: 0.0, click: 0.6, drive: 0.0, bias: 0.0, level: 0.3, ..Tone808::PLAIN },
+};
+pub const TRY_B: EightPreset = EightPreset {
+    name: "808 try b",
+    says: "a try",
+    tone: Tone808 { ring: 6.0, drop: 3.0, click: 0.6, drive: 4.0, bias: 0.05, level: 0.3, ..Tone808::PLAIN },
+};
+pub const TRY_C: EightPreset = EightPreset {
+    name: "808 try c",
+    says: "a try",
+    tone: Tone808 { ring: 8.0, drop: 0.0, click: 0.5, drive: 6.0, bias: 0.0, tone: 1_500.0, level: 0.3, ..Tone808::PLAIN },
+};
+pub const TRY_D: EightPreset = EightPreset {
+    name: "808 try d",
+    says: "a try",
+    tone: Tone808 { ring: 5.0, drop: 0.0, click: 1.0, drive: 0.0, bias: 0.0, level: 0.3, ..Tone808::PLAIN },
+};
+pub const TRY_E: EightPreset = EightPreset {
+    name: "808 try e",
+    says: "a try",
+    tone: Tone808 { ring: 7.0, drop: 0.0, click: 0.8, drive: 3.0, bias: 0.0, tone: 900.0, level: 0.3, ..Tone808::PLAIN },
+};
 /// The rows of [`Eights`].
-pub const PRESETS: &[EightPreset] = &[PLAIN, LONG, SPINZ, ZAY, GLIDE, BLOWN, SCREW];
+pub const PRESETS: &[EightPreset] = &[PLAIN, LONG, SPINZ, ZAY, GLIDE, BLOWN, SCREW, TRY_A, TRY_B, TRY_C, TRY_D, TRY_E];
 
 /// An 808 bass node: a row, its notes' unsteadiness from `seed`.
 #[derive(Clone, Copy, Debug, PartialEq)]

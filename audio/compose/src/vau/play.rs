@@ -858,7 +858,7 @@ fn own_level(i: Instrument) -> f32 {
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
         // (The 808s of trap drops stand over a plain one.)
-        Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
+        Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" && !p.name.contains("try") => 7.0,
         _ => 0.0,
     };
     node::levels::of(row).unwrap_or(0.0) + held
