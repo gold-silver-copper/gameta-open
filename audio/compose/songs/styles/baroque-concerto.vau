@@ -159,12 +159,12 @@
 (op ct-spun-on (spinnings last-bar shifts many k edges piece) here
   '(all ,@piece ,@(ct-spun spinnings last-bar shifts many (+ k 1) (ct-last piece) edges)))
 ; The chords of it, and what the violins put in: the head's first notes, late in
-; every other bar.
+; every other bar (but in none where the soloist rests on a long note).
 (op along ('what 'steps-by m) here
   '(seq ,(in-pieces (bars 1 2) (source what here)) (chords ,@(fg-on-steps '(chords (1 1)) (ct-first-of steps-by here) 1))))
-(op knocks ('what 'steps-by) here
+(op knocks ('what 'steps-by 'last-bars) here
   (let bar-of (ct-known (ct-kept-back (nth (eval '(past ,what) here) 1) here)))
-  (eval '(free (tune (- 4) (- 4) ,@(ct-strewn bar-of (ct-first-of steps-by here) 1 (ct-edges '(reach 60 82) (the key here))))) here))
+  (eval '(free (tune (- 4) (- 4) ,@(ct-strewn bar-of (ct-first-of steps-by here) 1 (ct-edges '(reach 60 82) (the key here)) (ct-rests-long (ct-first-of last-bars here))))) here))
 ; Whoever joins the soloist does so from the second solo on.
 (op joined-later ('line-of m) here (if (< 0 (the pass here)) (override m (each k 1 line-of)) m))
 (op ct-kept-back (m there) here
@@ -173,10 +173,10 @@
   '(tune (- 2) ,@(ct-longer '(tune ,@(fg-between line-of 0 (- beats 2) 1 (count line-of) 0)) (ct-extra there))))
 (op ct-longer (m extra) here
   (item-by-item (vau (n k all) there (if (= k all) '(,(called n) ,(+ extra (eval (nth n 1) here))) n)) m))
-(op ct-strewn (bar-of shifts k edges) here
+(op ct-strewn (bar-of shifts k edges last-rests) here
   (if (< (count shifts) k) '(none)
-    '(all ,@(if (= (mod k 2) 0) '(tune (- 4)) (ct-laid bar-of (eval (nth shifts k) here) 'nothing edges))
-      ,@(ct-strewn bar-of shifts (+ k 1) edges))))
+    '(all ,@(if (+ (= (mod k 2) 0) (* last-rests (= k (count shifts)))) '(tune (- 4)) (ct-laid bar-of (eval (nth shifts k) here) 'nothing edges))
+      ,@(ct-strewn bar-of shifts (+ k 1) edges last-rests))))
 (op ct-reached (piece low-edge high-edge) here
   (item-by-item (vau (n k all) there
     (if (is (called n) '-) n '(,(ct-folded (ct-degree n) low-edge high-edge) ,@n))) piece))
@@ -184,18 +184,53 @@
 ; ---- Who comes in under it ----
 ; Where the soloist's last bar comes to rest on a long note, the violas have the
 ; first two beats of what the band says next under it, on the chord that is there
-; still: softly, and once.
-(op creeping-in ('last-bars 'steps-by 'what 'rules m) here
-  (let run (ct-first-of last-bars here))
+; still: softly, and once. Everyone else keeps under it too.
+(op creeping-in ('last-bars 'steps-by 'what 'rules 'its-mode m) here
   (let shifts (ct-first-of steps-by here))
-  (if (< (eval (nth (nth run (count run)) 1) here) 2) (left-by violas m)
-    (override m (each k 1 '(violas (with (loud -4) ,(ct-creeping (+ 1 (count shifts)) (eval (nth shifts (count shifts)) here)
-      (fg-done (nth (source rules here) 2) (nth (eval '(past ,what) here) 1) here) here)))))))
+  (let bars-before (+ 1 (count shifts)))
+  (let by (eval (nth shifts (count shifts)) here))
+  (if (ct-rests-long (ct-first-of last-bars here))
+    (ct-two-lines m '(m (keys (seq (take ,bars-before continuo) (drops-under flight ,its-mode ,(fg-deg (+ by 1)) (skip ,bars-before continuo))))
+      (violas (with (loud -4) (stays-under flight ,its-mode ,(ct-creeping bars-before by (fg-done (nth (source rules here) 2) (nth (eval '(past ,what) here) 1) here) here))))))
+    (override (left-by violas m) (each k 1 '(keys continuo)))))
+(op ct-two-lines (m both) here (override m (each k 2 (nth both k))))
+; Whether a bar ends on a note of two beats or more.
+(op ct-rests-long (run) here (if (< (eval (nth (nth run (count run)) 1) here) 2) 0 1))
 (op ct-creeping (bars-before by coming there) here
   (let line-of (fg-plain coming))
   (let begun (ct-longer '(tune ,@(fg-between line-of 0 2 1 (count line-of) 0)) (ct-extra there)))
-  '(free (tune (- ,(+ (* 4 bars-before) (- 2 (ct-extra there))))
-    ,@(ct-laid (ct-known begun) by 'nothing (ct-edges '(reach 50 74) (the key there))))))
+  '(tune (- ,(+ (* 4 bars-before) (- 2 (ct-extra there))))
+    ,@(ct-laid (ct-known begun) by 'nothing (ct-edges '(reach 50 74) (the key there)))))
+; A tune under the note that `flown` ends on, all of it: so many octaves down as
+; that takes, and what a viola does not have there an octave up again, or not at
+; all. And whatever is a half step from that note is that note, further down.
+(op stays-under ('flown 'its-mode 'line-of) here
+  (let held (ct-last (ct-flown (source flown here))))
+  (let clear-now (item-by-item (vau (n k all) there
+    (if (is (called n) '-) n '(,(ct-clear (eval (called n) here) held its-mode) ,@n))) line-of))
+  (let down (ct-octaves-down (- (ct-highest clear-now 1) held)))
+  (eval '(free ,(item-by-item (vau (n k all) there
+    (if (is (called n) '-) n (ct-seated n (- (eval (called n) here) (* 7 down)) held its-mode here))) clear-now)) here))
+(op ct-clear (d held its-mode) here
+  (let apart (mod (- (fg-half-steps held its-mode) (fg-half-steps d its-mode)) 12))
+  (if (= apart 1) (+ d 1) (if (= apart 11) (- d 1) d)))
+(op ct-octaves-down (too-high) here (if (< too-high 0) 0 (+ 1 (floor (/ too-high 7)))))
+(op ct-highest (m k) here
+  (if (< (count m) k) -99 (fg-more (if (is (called (nth m k)) '-) -99 (eval (called (nth m k)) here)) (ct-highest m (+ k 1)))))
+(op ct-seated (n d held its-mode there) here
+  (if (< (+ 60 (the key there) (fg-half-steps d its-mode)) 48)
+    (if (< (+ d 7) held) '(,(+ d 7) ,@n) '(- ,(eval (nth n 1) here)))
+    '(,d ,@n)))
+; Chords on degree `on-it`, as low as their highest note is under that one.
+(op drops-under ('flown 'its-mode on-it 'line-of) here
+  (let held (fg-half-steps (ct-last (ct-flown (source flown here))) its-mode))
+  (let down (/ (- (fg-half-steps (+ on-it 4) its-mode) 12 held) 12))
+  (ct-lowered line-of (if (< down 0) 0 (+ 1 (floor down))) here))
+(op ct-lowered (line-of down there) here
+  (if (= down 0) (eval line-of there) (ct-lowered '(low ,line-of) (- down 1) there)))
+; What a soloist plays of his own, after what he quotes.
+(op ct-flown (flown-now) here
+  (if (is (called flown-now) 'seq) (nth flown-now 2) (fg-plain flown-now)))
 ; ---- Where a solo lands ----
 ; The soloist has the first beat of the band's scene too: from the last note of
 ; `flown` to a note of the first chord of `beneath`. By step if one is so near,
@@ -205,7 +240,7 @@
 (op lands-on ('flown 'beneath 'reach-of 'its-mode) here
   (let chords-there (source beneath here))
   (let flown-now (source flown here))
-  (let run (if (is (called flown-now) 'seq) (nth flown-now 2) (fg-plain flown-now)))
+  (let run (ct-flown flown-now))
   (let last-one (ct-last run))
   (let mode-there (if (= (count chords-there) 3) (if (is (called chords-there) 'with) (nth (nth chords-there 2) 1) its-mode) its-mode))
   (let about-it (- last-one (ct-between-keys chords-there here)))
@@ -399,6 +434,8 @@
         '(then ,round-by-two ,head-by-three ,leaning ,round-off-beat ,round-by-four ,head-breathes)
         '(then ,head-breathes ,round-off-beat ,turned-by-four ,round-by-three ,leaning ,head-off-beat)))
 ; Up to where the band comes in: sixteen by step, or the same upside down.
+; (Known, and left so: in three the bar is made to fit without its last note, and
+; the run ends a step early; where it lands is reckoned from there.)
 (op ct-run (four falls) here
   (let degrees (pick '(d 1 2 3 2 3 4 3 4 5 4 5 6 5 6 7 8) '(d 1 2 3 4 5 4 3 4 5 6 7 6 5 6 7 8) '(d 3 2 1 2 3 4 5 4 3 4 5 6 5 6 7 8)))
   (let rising '(tune ,@(if four (each k 16 '(,(nth degrees k) 1/4))
@@ -495,7 +532,7 @@
       (until ,(+ (if (= start 1) 2 0) (- (ct-sum form drawn 1 n) (ct-long (ct-much form n)) (eval (nth drawn (- n 1)) here))) bars
         tutti
         (rewrite way (along ground courses))
-        (rewrite solo-scene (as-long-as way) (hotter ,(pick 0.03 0.04 0.05)) (joined-later (violins (with (loud -5) (knocks ritornello courses)))) (creeping-in run-ups courses ritornello plan))
+        (rewrite solo-scene (as-long-as way) (hotter ,(pick 0.03 0.04 0.05)) (joined-later (violins (with (loud -5) (knocks ritornello courses run-ups)))) (creeping-in run-ups courses ritornello plan ,(nth plan 2)))
         solo-scene
         (rewrite courses turned-round) (rewrite ways turned-round turned-round) (rewrite run-ups turned-round)
         (rewrite tread fuller fuller) ,@(if (= meter 1) '(l (rewrite continuo fuller)) '(l))
@@ -504,7 +541,8 @@
         (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground))) (joined-by (solo (lands-on flight ground compass ,(nth plan 2))))))
       (rewrite way (along ground courses))
       (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (rewrite flight (spun-from ritornello ways courses run-ups compass 1)))
-        (joined-by (violins (with (loud -5) (knocks ritornello courses))))
+        (joined-by (keys continuo))
+        (joined-by (violins (with (loud -5) (knocks ritornello courses run-ups))))
         (joined-by (violas (with (loud -4) (pulse "x-------x-------" (low way)))))
         (joined-by (bass (low (free (tune (- ,(* 4 (- (eval (nth drawn (- n 1)) here) 3))) (-2 12)))))))
       solo-scene
