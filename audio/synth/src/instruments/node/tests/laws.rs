@@ -583,6 +583,55 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                 };
                 same(&chord(true), &chord(false)).is_err()
             });
+        // (A note port that says how a note is reached: a legato note taken
+        // over from another.)
+        let moves = moves
+            || (p.scope == Scope::Note && {
+                let from = row.hits(pitch_of(&row, 0.35)).into_iter().next();
+                let to = (hits.iter()).find(|(_, hit)| row.legato(hit));
+                from.zip(to).is_some_and(|((_, from), (_, to))| {
+                    let slurred = |set: bool| {
+                        play(
+                            &solo(row.clone(), |s, n| {
+                                s.note(n, note(1, 0, 24_000, from));
+                                let held = note(2, 23_000, 36_000, *to);
+                                s.note(
+                                    n,
+                                    if set {
+                                        curve_any(held, i, &[(Beat::ZERO, v)])
+                                    } else {
+                                        held
+                                    },
+                                );
+                            }),
+                            3 * SECOND / 2,
+                        )
+                    };
+                    same(&slurred(true), &slurred(false)).is_err()
+                })
+            });
+        // (A node port that says how another of the note's is done, as where
+        // a voice sings: heard with that one turned up.)
+        let moves = moves
+            || (p.scope == Scope::Node
+                && F::PORTS.iter().enumerate().any(|(k, other)| {
+                    let up = |bound: bool| {
+                        play(
+                            &solo(row.clone(), |s, n| {
+                                if bound {
+                                    bind_any(s, n, i, &[(Beat::ZERO, v)]);
+                                }
+                                if let Some((_, hit)) = hits.first() {
+                                    let held = note(1, 0, 36_000, *hit);
+                                    let at = [(Beat::ZERO, other.hi)];
+                                    s.note(n, curve_any(held, k as u16, &at));
+                                }
+                            }),
+                            3 * SECOND / 2,
+                        )
+                    };
+                    other.scope == Scope::Note && same(&up(true), &up(false)).is_err()
+                }));
         if moves {
             moved.insert(p.name);
         }
