@@ -1050,13 +1050,54 @@ fn a_choice_does_not_come_round_again_a_few_songs_on() {
             let mut places: Vec<i64> = (0..16).map(|k| (16.0 * of(k)) as i64).collect();
             for w in places.windows(2) {
                 let off = (w[0] - w[1]).rem_euclid(16);
-                assert!((5..=11).contains(&off), "{which} {hand}: {places:?}");
+                assert!((3..=13).contains(&off), "{which} {hand}: {places:?}");
             }
             places.sort_unstable();
             assert!(
                 places.iter().copied().eq(0..16),
                 "{which} {hand}: {places:?}"
             );
+        }
+        // Nor where one hand is over and the next begins.
+        for number in 0..12 * 16 {
+            let at = |n: u64| (16.0 * chance::share(which, n)) as i64;
+            let off = (at(number) - at(number + 1)).rem_euclid(16);
+            assert!((3..=13).contains(&off), "{which}: {number} and the next");
+        }
+    }
+}
+
+/// No two songs near each other are twins: at every distance up to fifteen, two
+/// songs of one hand agree in their choices no oftener than by dice of their own.
+/// (By steps of 5, 7, 9 and 11, which it was, they did at 3, 7, 9 and 13.)
+#[test]
+fn no_distance_between_two_songs_makes_them_twins() {
+    let oftener = |share: &dyn Fn(u64, u64) -> f64, d: u64| -> f64 {
+        let (mut same, mut all) = (0.0, 0.0);
+        for which in 0..400u64 {
+            let of = 2 + which % 7;
+            for hand in 0..20u64 {
+                for k in 0..16 - d {
+                    let at = |k: u64| (share(which, 16 * hand + k) * of as f64) as u64;
+                    same += f64::from(u8::from(at(k) == at(k + d)));
+                    all += 1.0 / of as f64;
+                }
+            }
+        }
+        same / all
+    };
+    let steps = |which: u64, number: u64| {
+        let (hand, k) = (number / 16, number % 16);
+        let deal = seed::mix(which, seed::mix(0x5EED, hand));
+        let step = [5, 7, 9, 11][(deal & 3) as usize];
+        (((k * step + (deal >> 2)) % 16) as f64 + chance::dice(deal, k)) / 16.0
+    };
+    for d in 1..16 {
+        let (was, is) = (oftener(&steps, d), oftener(&chance::share, d));
+        println!("{d} apart: {was:.2} by steps, {is:.2} now");
+        assert!(is < 1.12, "{d} apart: {is:.2}");
+        if [3, 7, 9, 13].contains(&d) {
+            assert!(was > 1.3, "the old way is caught: {d} apart {was:.2}");
         }
     }
 }

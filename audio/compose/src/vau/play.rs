@@ -3739,7 +3739,7 @@ fn record(
         bpm: f64::from(bpm),
         swing: song.swing,
     };
-    let seed = seed::mix(song.seed, seed::from_text(&take.name));
+    let seed = seed::mix(song.seed, seed::from_text(&take.hand));
     // (A tape is cut in sixteenths: an opened hat would be chopped off.)
     let closed = Player {
         afterimage: None,
