@@ -708,13 +708,10 @@ fn a_finger_slides_only_where_a_lament_falls() {
         bowed = Some(page);
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    // The tune upside down, its marks where they were: it slides up.
+    // At the end the tune upside down, its marks where they were: it slides up.
     let page = bowed.expect("a lament with a bow");
-    let other = page.replacen(
-        "(phrase theme motif)",
-        "(phrase theme (turned-under motif))",
-        1,
-    );
+    let home = "(rewrite theme (back-to motif))";
+    let other = page.replacen(home, "(rewrite theme (back-to motif) turned-under)", 1);
     assert_ne!(page, other);
     let faults = piece_of("black metal", 0, other).map(|p| slides(&p).1);
     assert!(
