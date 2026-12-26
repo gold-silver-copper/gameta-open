@@ -98,14 +98,19 @@ fn thall_writes_itself(g: &Genre, kind: &str) -> bool {
 }
 
 /// Whether a tune can be followed, however it is built: something of it comes
-/// again (three notes in one rhythm, or going the same ways), it hardly leaps,
-/// it stays somewhere, and it is at its top once or twice.
+/// again (four notes in one rhythm that go the same ways), it hardly leaps, it
+/// holds a note, and it is at its top once or twice.
 fn thall_followed(t: &[(Q, Q, f32)]) -> Result<(), String> {
     let steps: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
     let leaps = steps.iter().filter(|x| x.abs() > 9.0).count();
-    let again = |of: Vec<String>| (0..of.len()).any(|i| of[i + 1..].contains(&of[i]));
-    let rhythm = (t.windows(3)).map(|w| format!("{:?}", w.iter().map(|n| n.1).collect::<Vec<_>>()));
-    let ways = (steps.windows(2)).map(|w| format!("{} {}", w[0].signum(), w[1].signum()));
+    let cells: Vec<_> = (t.windows(4).zip(steps.windows(3)))
+        .map(|(n, w)| {
+            let long: Vec<Q> = n.iter().map(|n| n.1).collect();
+            let ways: Vec<i32> = w.iter().map(|x| x.total_cmp(&0.0) as i32).collect();
+            (long, ways)
+        })
+        .collect();
+    let again = (0..cells.len()).any(|i| cells[i + 1..].contains(&cells[i]));
     let top = t.iter().map(|n| n.2).fold(f32::MIN, f32::max);
     let tops = t.iter().filter(|n| n.2 == top).count();
     let held = t.iter().any(|n| n.1 >= Q::ratio::<1, 4>());
@@ -113,7 +118,7 @@ fn thall_followed(t: &[(Q, Q, f32)]) -> Result<(), String> {
     if 10 * leaps > steps.len() {
         no.push(format!("{leaps} leaps"));
     }
-    if !again(rhythm.collect()) && !again(ways.collect()) {
+    if !again {
         no.push("nothing comes again".into());
     }
     if !held {
@@ -127,6 +132,42 @@ fn thall_followed(t: &[(Q, Q, f32)]) -> Result<(), String> {
     } else {
         Err(no.join(", "))
     }
+}
+
+#[test]
+fn a_thall_tune_that_cannot_be_followed_is_caught() {
+    let tune = |notes: &[(i64, f32)]| {
+        let mut at = 0;
+        let mut all = Vec::new();
+        for (long, midi) in notes {
+            all.push((Q::sixteenths(at), Q::sixteenths(*long), *midi));
+            at += long;
+        }
+        thall_followed(&all).err().unwrap_or_default()
+    };
+    let cell = [(4, 60.0), (2, 62.0), (2, 63.0), (8, 62.0)];
+    let higher = cell.map(|(l, m)| (l, m + 3.0));
+    let good = [cell, higher].concat();
+    assert_eq!(tune(&good), "");
+    let leaping: Vec<_> = (good.iter().enumerate())
+        .map(|(i, (l, m))| (*l, m + 12.0 * (i % 2) as f32))
+        .collect();
+    assert!(tune(&leaping).contains("leaps"));
+    let rambling = [
+        (4, 60.0),
+        (2, 62.0),
+        (3, 61.0),
+        (8, 63.0),
+        (1, 65.0),
+        (6, 64.0),
+        (5, 60.0),
+        (2, 59.0),
+        (7, 62.0),
+    ];
+    assert_eq!(tune(&rambling), "nothing comes again");
+    let hurried: Vec<_> = good.iter().map(|(_, m)| (2, *m)).collect();
+    assert_eq!(tune(&hurried), "nothing held");
+    assert_eq!(tune(&[cell, cell, cell].concat()), "3 tops");
 }
 
 /// The phrase that is a kind's tune.
@@ -932,9 +973,9 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 })
                 .collect()
         };
-        let share = |fails: &[String]| 1.0 - fails.len() as f64 / of.played.len().max(1) as f64;
+        let without = |fails: &[String]| 1.0 - fails.len() as f64 / of.played.len().max(1) as f64;
         let fails = by(singable);
-        let sing = share(&fails);
+        let sing = without(&fails);
         // (A concerto's tune is in its tutti; the void's is hardly one.)
         let least = match kind {
             "concerto" => 0.0,
@@ -947,10 +988,10 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             // of one bar said three times, and every thall came to be that.)
             let fails = by(thall_followed);
             check(
-                share(&fails) >= 0.9,
+                without(&fails) >= 0.9,
                 format!(
                     "Q1 {kind} can be followed {:.2} (singable, as it was asked: {sing:.2}) {:?}",
-                    share(&fails),
+                    without(&fails),
                     fails.first()
                 ),
             );
