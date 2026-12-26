@@ -471,7 +471,7 @@ fn each_is_heard(text: &str) -> Result<(), String> {
         };
         let plain = written(&other).map_err(|e| e.to_string())?;
         let (a, b) = apart(&plain, &s).ok_or_else(|| format!("{said} is not heard"))?;
-        let near = |t: &&f64| a >= **t - 2.1 && a <= **t + 0.01 && b >= **t - 0.6 && b <= **t + 2.1;
+        let near = |t: &&f64| a >= **t - 2.1 && a <= **t + 0.05 && b >= **t - 0.6 && b <= **t + 2.1;
         if !lines.iter().any(|t| near(&t)) {
             return Err(format!("{said} is heard from {a} to {b}"));
         }

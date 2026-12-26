@@ -282,7 +282,7 @@
 (op night-ways (from to nth-of all turn) here
   (if (= nth-of (- all 1)) '(w (leans 2 5 held) (upbeat 2 upper lead) (stop-short 1/2 lead upper held))
   (if (is to 'leaving) (by-turn turn '(w (lands 6 low808 kick clap) (hinge 4 upper held lead)) '(w (stays-on 1 hats kick clap) (hinge 8 low808 upper held)))
-  (if (is to 'calm) (by-turn turn '(w (lands 8 low808 kick) (hinge 4 upper lead)) '(w (stays-on 2 hats) (hinge 8 low808)))
+  (if (is to 'calm) (by-turn turn '(w (lands 8 low808 kick clap) (hinge 4 held upper lead)) '(w (stays-on 2 hats) (hinge 8 low808)))
   (if (is to 'climb) (if (is from 'calm) (by-turn turn '(w) '(w (hinge 4 lead upper))) '(w (hinge 4 upper lead)))
   (if (is from 'climb) (by-turn turn '(w (upbeat 2 lead upper) (stop-short 1 lead upper)) '(w (already 1 low808) (closing-in 2 clap)) '(w (closing-in 4 hats clap) (stop-short 1/2)))
   (if (is from 'drop) (by-turn turn '(w (stop-short 2 lead upper hats)) '(w (closing-in 2 hats clap kick)))
