@@ -895,6 +895,37 @@ fn seam_before(text: &str, k: usize) -> Option<String> {
     None
 }
 
+/// A song in which an edit is heard, but for its seams: they stand on the only
+/// bar where it is.
+fn a_seam_covers_an_edit(p: &Piece) -> Option<String> {
+    let unheard = super::growing::every_edit_is_heard(p)?;
+    let plain = piece_of(p.genre, p.number, without(&p.page, None).0).unwrap();
+    let anyway = super::growing::every_edit_is_heard(&plain);
+    anyway.is_none().then_some(unheard)
+}
+
+/// Planted: a riff is changed in its last bar alone, and the seam after it has
+/// that bar whole. A beat of it, and the change is heard.
+#[test]
+fn a_seam_that_covers_an_edit_is_caught() {
+    let of = |way: &str| {
+        let page = format!(
+            "(use \"rewriting\") (use \"forms\") (use \"seams\")
+(phrase first (seq (tune (1 4)) (tune (1 4)) (tune (1 4)) (tune (1 2) (3 2))))
+(phrase riff first)
+(phrase soft (section 4 quiet 0.5 (bass (loop riff))))
+(phrase hard (section 4 full 0.9 (bass (loop riff)) (drums (loop (grid (kick \"X---X---X---X---\"))))))
+(song t (bpm 120) (key d minor) (players (drums kit) (bass bassgtr))
+  soft (rewrite riff (in-bar 4 (moved 2))) soft (rewrite riff (back-to first))
+  (seam soft hard {way}) hard)"
+        );
+        a_seam_covers_an_edit(&piece_of("living", 0, page).unwrap())
+    };
+    assert_eq!(of("(already 1 drums)"), None);
+    assert_eq!(of("(closing-in 1 bass)"), None);
+    assert!(of("(closing-in 4 bass)").is_some());
+}
+
 macro_rules! joined {
     ($($name:ident: ($genre:literal, $style:literal)),* $(,)?) => {
         $(mod $name {
@@ -945,6 +976,25 @@ macro_rules! joined {
                 for (n, text) in pages($genre, $style, 40) {
                     assert_eq!(early_ones_are_on_the_chords(&text, shelf), Ok(()), "{n}\n{text}");
                 }
+            }
+
+            #[test]
+            fn covers_no_edit() { covered(0); }
+            #[test]
+            fn covers_no_edit_later() { covered(1); }
+            #[test]
+            fn covers_no_edit_at_last() { covered(2); }
+
+            /// Seventy-two songs, twenty-four at a time.
+            fn covered(nth: usize) {
+                let wrong: Vec<String> = (pages($genre, $style, 24 * (nth + 1)).into_iter())
+                    .skip(24 * nth)
+                    .filter_map(|(n, text)| {
+                        let p = piece_of($genre, n, text).unwrap();
+                        Some(format!("{n}: {}", a_seam_covers_an_edit(&p)?))
+                    })
+                    .collect();
+                assert!(wrong.is_empty(), "{}", wrong.join("\n"));
             }
 
             #[test]
