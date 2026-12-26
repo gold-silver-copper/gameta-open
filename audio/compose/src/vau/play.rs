@@ -5111,6 +5111,9 @@ mod tests {
             let mut checked = 0usize;
             let mut faults = Vec::new();
             for (sf, drum, w_o) in w_others {
+                if song.swing > 50.0 && sf.rem_euclid(2) == 1 {
+                    continue;
+                }
                 let Some(&w_k) = w_kicks.get(&sf) else {
                     continue;
                 };
@@ -5324,8 +5327,9 @@ mod tests {
     /// step 243 (skipping `locks.all` on a swung odd sixteenth).
     #[test]
     fn swung_odd_steps_match_prior_rule_and_no_kick_bass_pair_gets_farther() {
+        type PlayedByPart = BTreeMap<String, Vec<(Drum, f64)>>;
         let check_song = |song: &Song,
-                          played_by_part: &BTreeMap<String, Vec<(Drum, f64)>>|
+                          played_by_part: &PlayedByPart|
          -> (Vec<String>, Vec<String>) {
             let ms_per_bar = 240_000.0 / f64::from(song.bpm);
             let hushed = hushes(&song.music).unwrap();
@@ -5455,8 +5459,8 @@ mod tests {
             (odd_faults, farther_faults)
         };
 
-        let collect = |song: &Song, sc: &Score| -> BTreeMap<String, Vec<(Drum, f64)>> {
-            let mut map: BTreeMap<String, Vec<(Drum, f64)>> = BTreeMap::new();
+        let collect = |song: &Song, sc: &Score| -> PlayedByPart {
+            let mut map: PlayedByPart = BTreeMap::new();
             for (name, part) in sc.parts() {
                 let base = name.split_whitespace().next().unwrap_or(*name);
                 let is_mach = song.players.iter().any(|p| {
@@ -5478,7 +5482,7 @@ mod tests {
             map
         };
 
-        let mut planted: Option<(Song, BTreeMap<String, Vec<(Drum, f64)>>)> = None;
+        let mut planted: Option<(Song, PlayedByPart)> = None;
         for (genre, style, seed) in [
             ("trap", "atlanta", 93046u64),
             ("trap", "atlanta", 93048),
