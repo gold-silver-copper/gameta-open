@@ -33,22 +33,23 @@ const WORDS: &str = "
 (op in-reach (m) here
   (let top (highest m 1 -99))
   (let low (lowest m 1 99))
-  (if (< 9 top) (in-reach (moved -5 m)) (if (< low -3) (in-reach (moved 5 m)) m)))
+  (if (< 9 top) (in-reach (octaved -7 m)) (if (< low -3) (octaved 7 m) m)))
+(op octaved (by m) here (item-by-item (vau (n k all) there (if (note-stays n) n '(,(+ by (eval (called n) here)) ,(note-beats n)))) m))
 (op highest (m k so-far) here (if (< (count m) k) so-far
   (highest m (+ k 1) (if (note-stays (nth m k)) so-far (if (< so-far (eval (called (nth m k)) here)) (eval (called (nth m k)) here) so-far)))))
 (op lowest (m k so-far) here (if (< (count m) k) so-far
   (lowest m (+ k 1) (if (note-stays (nth m k)) so-far (if (< (eval (called (nth m k)) here) so-far) (eval (called (nth m k)) here) so-far)))))
 (op answering-tail ('who 'how m) here
   (let heard (written-out (eval '(just-played ,who 1) here) here))
-  (let own (written-out (eval '(,(called how) ,@how (quote ,(written-out m here))) here) here))
+  (let own (written-out (eval (handed how '(quote ,(written-out m here))) here) here))
   (of-size (in-reach (two-in-one (window 2 4 heard) (window 0 2 own)))))
 (op answering-head ('who 'how m) here
   (let heard (written-out (eval '(just-played ,who 1) here) here))
-  (let own (written-out (eval '(,(called how) ,@how (quote ,(written-out heard here))) here) here))
+  (let own (written-out (eval (handed how '(quote ,(written-out heard here))) here) here))
   (of-size (in-reach (two-in-one (window 0 2 own) (window 2 4 (written-out m here))))))
 (op answering-both ('who 'how m) here
   (let heard (written-out (eval '(just-played ,who 1) here) here))
-  (let own (written-out (eval '(,(called how) ,@how (quote ,(two-in-one (window 2 4 heard) (window 0 2 (written-out m here))))) here) here))
+  (let own (written-out (eval (handed how '(quote ,(two-in-one (window 2 4 heard) (window 0 2 (written-out m here))))) here) here))
   (of-size (in-reach own)))
 ";
 fn main() {
