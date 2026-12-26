@@ -2294,3 +2294,22 @@ converted! {
     gaze: ("breakcore", "gaze", "theme", "lead"),
     war: ("breakcore", "war", "front", "saw"),
 }
+
+/// Scratch: what the plants say.
+#[test]
+fn scratch_plants() {
+    let page = include_str!("homes/dark-93049.vau");
+    let home = "(at 5 (rewrite break (back-to first-break)))";
+    assert_eq!(page.matches(home).count(), 1);
+    let turned = page.replace(home, "(at 5 (rewrite break turned-round))");
+    let gone = page.replace(home, "");
+    let foreign = gone.replace("(take 7 (loop first-break))", "(take 7 (loop break))");
+    for (what, page) in [("as it was", page), ("turned", &turned), ("gone", &gone), ("foreign", &foreign)] {
+        println!("PLANT {what}: {:?}", break_of(page));
+        let p = piece_of("breakcore", 0, page.into()).unwrap();
+        for v in p.versions.iter().filter(|v| v.phrase == "break") {
+            println!("PLANT   {} {} {}", v.from + 1.0, v.said, v.text.replace('\n', " "));
+        }
+    }
+    panic!("scratch: read what is above");
+}
