@@ -91,8 +91,9 @@
   (if (is to 'leaving) '(w (lands 8 drums bass sub) (hinge 4 twin))
   (if (is to 'ruin) (by-turn turn '(w (stop-short 1 lead)) '(w (closing-in 2 drums guitars bass sub) (stop-short 1/2 lead)))
   (if (is to 'climb) (by-turn turn '(w (hinge 4 lead)) '(w (hinge 2 lead) (stays-on 4 keys sub)))
-  (if (is from 'climb) (by-turn turn '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (already 2 bass sub) (stop-short 1/2 bass sub guitars)))
-  ; (Who opens with the riff says all of it, and the feet fall in with it.)
+  ; (The riff is said whole the first time it is said, in the opening or in the
+  ; climb after it: nobody stops there, and the low end and the feet fall in.)
+  (if (is from 'climb) (if (= nth-of 3) '(w (upbeat 2 lead) (already 2 bass sub)) (by-turn turn '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (already 2 bass sub) (stop-short 1/2 bass sub guitars))))
   (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (by-turn turn '(w (already 2 drums bass sub)) '(w (already 4 drums)))
   (if (is to 'peak)
     (if (is from 'peak) (by-turn turn '(w (stop-short 1/2 lead)) '(w (closing-in 2 drums guitars bass sub)))
