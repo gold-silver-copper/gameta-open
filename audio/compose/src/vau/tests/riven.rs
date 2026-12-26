@@ -68,8 +68,12 @@ fn a_riven_song_breaks_one_riff_and_ends_with_it() {
         // homecoming and the next it only ever loses.)
         let strokes = |riff: &[(Vec<_>, i64)]| riff.iter().map(|b| b.0.len()).sum::<usize>();
         let mut was = &first;
+        let mut read_as = phrase(&p, "first-riff").to_string();
         for (k, (riff, v)) in became.iter().enumerate() {
-            assert_ne!(riff, was, "{n}: rewritten {k} and still the same");
+            // (A stroke that rings is another than one that is choked.)
+            let now = read("v", &v.text).unwrap()[0].to_string();
+            assert_ne!(now, read_as, "{n}: rewritten {k} and still the same");
+            read_as = now;
             let home = v.said.contains("first-riff");
             assert!(home || strokes(riff) <= strokes(was), "{n}: {k} mends it");
             was = riff;
@@ -115,7 +119,13 @@ fn feet_and_low_end_strike_what_the_hand_strikes() {
         assert!((90.0..215.0).contains(&long), "{n}: {long:.0} s");
         let hand = struck(&p, "guitars", |s| matches!(s, Sound::Note(_)));
         let kick = struck(&p, "drums", |s| *s == Sound::Kick);
-        assert!(kick.len() > 100 && kick.is_subset(&hand), "{n}");
+        // (In every bar the feet play, they strike what the hand does: no
+        // more and no less.)
+        let feet: BTreeSet<i64> = kick.iter().map(|k| k / 16).collect();
+        let theirs: BTreeSet<i64> = (hand.iter().copied())
+            .filter(|h| feet.contains(&(h / 16)))
+            .collect();
+        assert!(feet.len() >= 16 && kick == theirs, "{n}");
         assert!(
             quiet(&p) * secs <= 2.0,
             "{n}: silent {:.2} s",

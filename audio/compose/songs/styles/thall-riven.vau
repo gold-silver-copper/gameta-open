@@ -104,7 +104,7 @@
     (drums ,(pick 'tight-kit 'kit) (level 9) ,(some-skins) (feet 2) (room ,(between -20 -12)))
     (guitars ,(hire 'thall 'djent 'eight-string 'sludge) (level ,(between 4 6)) (room -26))
     (bass bassgtr (level ,(between 10 12)))
-    (sub 808-bass (level ,(between 6 8)))
+    (sub 808-bass (level ,(between 5 7)))
     (lead ,(hire 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level ,(between 0 2)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
     (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(between -7 -3)) (room -6))
     (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -10 -6)) (pan ,(pick 0.3 -0.3 0.2)) (room -7))))
@@ -148,7 +148,7 @@
         ,(scene (pick 'heavy 'sung) 'full 0.86 8 (first-hole))))
 ; (With the keys and the low end, or with next to nobody.)
 (op calm (long) here (scene (pick 'void 'void 'thin) 'still 0.3 long '(e)))
-(op climb-to () here (scene 'climb 'rise 0.62 4 '(e ,@(crack) ,(an-edge))))
+(op climb-to () here (scene 'climb 'rise 0.54 4 '(e ,@(crack) ,(an-edge))))
 ; Up the neck, and there again.
 (op up-there (up) here (scene 'sung 'full 0.91 8 '(e ,@(both-up up) (at 5 (rewrite riff rule)))))
 (op home-hard (up) here (scene (pick 'heavy 'sung) 'full 0.92 4 '(e ,@(both-home up) ,@(worse-now))))
@@ -192,7 +192,7 @@
         ,(last-fall 0.97 '(e (rewrite rule ,(the-worst)))) ,@(comes-home)))
 ; The tune is there before the riff, which comes from far off and lands.
 (op way-tune (quick up still-long) here
-  '(all ,(scene 'void 'open 0.29 4 '(e)) ,(scene 'climb 'rise 0.6 4 '(e ,(an-edge)))
+  '(all ,(scene 'void 'open 0.29 4 '(e)) ,(scene 'climb 'rise 0.54 4 '(e ,(an-edge)))
         ,(scene (pick 'heavy 'sung) 'full 0.86 8 (first-hole)) ,(scene 'sung 'full 0.88 8 (cracks))
         ,(up-there up) ,(calm still-long) ,(home-hard up)
         ,@(ruined 0.97) ,@(comes-home)))
@@ -201,7 +201,7 @@
 (op way-early (quick up still-long) here
   '(all ,(scene (pick 'heavy 'sung) 'full 0.84 8 (first-hole)) ,(scene (pick 'sung 'heavy) 'full 0.88 8 (cracks)) ,(up-there up) ,(home-close up)
         ,@(ruined 0.96) ,(calm still-long) ,(scene (pick 'bare 'alone) 'quiet 0.44 4 (mended))
-        ,@(pick '(all) '(all ,(scene 'climb 'rise 0.63 4 '(e ,(an-edge)))))
+        ,@(pick '(all) '(all ,(scene 'climb 'rise 0.54 4 '(e ,(an-edge)))))
         ,@(pick '(all ,(scene 'sung 'full 0.98 8 '(e)) ,(scene 'risen 'full 0.99 4 '(e)) ,(fades))
                 '(all ,(scene 'heavy 'full 0.97 4 '(e)) ,(scene 'risen 'full 0.99 8 '(e)) ,(fades))
                 '(all ,(scene 'risen 'full 0.99 8 '(e)) ,(fades)))))
@@ -213,7 +213,7 @@
         ,@(ruined 0.99) ,(scene 'alone 'close 0.27 8 '(e ,@(mended) (at 8 (rewrite riff ended))))))
 ; Down at once; a calm and a climb as if it were over; and down again.
 (op way-false (quick up still-long) here
-  '(all ,@(opens) ,(first-fall) ,(calm still-long) ,(scene 'climb 'rise 0.62 4 '(e ,(an-edge))) ,(up-there up) ,(home-hard up)
+  '(all ,@(opens) ,(first-fall) ,(calm still-long) ,(scene 'climb 'rise 0.54 4 '(e ,(an-edge))) ,(up-there up) ,(home-hard up)
         ,@(pick '(all) '(all ,(scene 'void 'still 0.28 4 '(e))))
         ,(last-fall 0.97 '(e (rewrite rule ,(the-worst)))) ,@(comes-home)))
 ; Hard and close by turns, and silence of it between the breakdown and home.
