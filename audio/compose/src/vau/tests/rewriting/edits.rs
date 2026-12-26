@@ -498,3 +498,105 @@ fn a_name_for_strokes_is_edited_as_strokes() {
     let own = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
     assert_eq!(p.versions[0].text, own.versions[0].text);
 }
+
+/// Asked besides [`EDITS`] of what each edit makes: with other numbers.
+const BESIDES: &[(&str, &str)] = &[
+    ("(harmonised-over 1 theme 4)", CHORDS),
+    ("(harmonised-over 4 theme 3)", CHORDS),
+    ("(dread theme 5)", CHORDS),
+    ("(kicked-like theme)", BEAT),
+    ("(late-by 3/2)", TUNE),
+];
+
+/// What each edit makes of three drawn tunes, held against `edits.txt`, a line
+/// for each. Songs were drawn with these: whoever changes what an edit makes
+/// changes its line there and says so; who only writes one anew changes none.
+/// (A kick once moved in 33 songs, and every other test had passed.)
+#[test]
+fn every_edit_makes_what_it_made() {
+    const LONG: [&[&str]; 8] = [
+        &["1", "1", "1", "1"],
+        &["2", "2"],
+        &["3/2", "1/2", "2"],
+        &["1/2", "1/2", "1", "2"],
+        &["4"],
+        &["1", "1/4", "3/4", "2"],
+        &["3", "1"],
+        &["3/4", "3/4", "1/2", "1", "1"],
+    ];
+    let mut state = 77_u64;
+    let mut roll = |n: u64| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (state >> 33) % n
+    };
+    let mut tune = || -> String {
+        let mut bars = Vec::new();
+        for _ in 0..4 {
+            let long = LONG[roll(8) as usize];
+            let notes: Vec<String> = (long.iter())
+                .map(|b| match roll(12) {
+                    0 => format!("(- {b})"),
+                    1 => format!("(^5 {b})"),
+                    d => {
+                        let hard = if roll(6) == 0 { " hard" } else { "" };
+                        format!("({} {b}{hard})", d as i64 - 3)
+                    }
+                })
+                .collect();
+            // (Chords are found by a bar's degrees: each has one.)
+            let mut notes = notes;
+            if !notes
+                .iter()
+                .any(|n| n[1..].starts_with(|c: char| c.is_ascii_digit()))
+            {
+                notes[0] = format!("(1 {})", long[0]);
+            }
+            bars.push(format!("(tune {})", notes.join(" ")));
+        }
+        format!("(seq {})", bars.join(" "))
+    };
+    let mut now = Vec::new();
+    for round in 0..3 {
+        let (theme, other) = (tune(), tune());
+        for (edit, of) in EDITS.iter().chain(BESIDES) {
+            for meter in if round == 0 {
+                &["1", "3/4"][..]
+            } else {
+                &["1"]
+            } {
+                let of = if *of == TUNE { &other } else { *of };
+                let text = page_of(edit, of, meter, "(rest 32)");
+                let i = text.find("(phrase theme ").unwrap();
+                let j = i + text[i..].find('\n').unwrap();
+                let text = format!("{}(phrase theme {theme}){}", &text[..i], &text[j..]);
+                let said = match piece_of("test", 0, page(&fitted(read("page", &text).unwrap()))) {
+                    Ok(p) => {
+                        let made = p.versions.iter().find(|v| v.phrase == "it");
+                        let words = made.map(|v| v.text.split_whitespace().collect::<Vec<_>>());
+                        words.unwrap_or_default().join(" ")
+                    }
+                    Err(e) => panic!("{round} in {meter}: {edit} is refused: {e}"),
+                };
+                now.push(format!("{round} in {meter}: {edit} => {said}"));
+            }
+        }
+    }
+    let was: Vec<&str> = include_str!("edits.txt").lines().collect();
+    let gone = was
+        .iter()
+        .filter(|l| !now.iter().any(|n| n == *l))
+        .map(|l| format!("- {l}"));
+    let new = now
+        .iter()
+        .filter(|l| !was.contains(&l.as_str()))
+        .map(|l| format!("+ {l}"));
+    let apart: Vec<String> = gone.chain(new).collect();
+    assert!(
+        apart.is_empty(),
+        "edits.txt has other lines:\n{}",
+        apart.join("\n")
+    );
+    assert_eq!(was.len(), now.len());
+}
