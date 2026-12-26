@@ -229,7 +229,10 @@ impl Patch {
         breath: (1200.0, 9000.0),
         cylinder: 0.45,
         hand_in: true,
-        hand: 0.45,
+        // (A gap 23 mm in radius: with it a horn's resonances go on over 750
+        // Hz, as Dell and others 2010 measured them. On one of the places
+        // worked out: between two, waves of two phases weaken each other.)
+        hand: 0.25,
         gain: 2.0e-3,
     };
     /// A tuba in B flat.
@@ -324,8 +327,8 @@ pub enum Mute {
     Harmon,
 }
 
-/// Where the hand (in a horn's bell) or the plunger (before another's) is
-/// worked out for: a fifth at each, and between two of them the wave sent
+/// How many places the hand (in a horn's bell) or the plunger (before
+/// another's) is worked out for, from out to shut: between two of them the wave sent
 /// back is so much of the one's and so much of the other's (which gives
 /// out no more than either).
 const HANDS: usize = 5;
@@ -343,9 +346,14 @@ struct Way {
 impl Way {
     /// The way with the hand as far in as `hand` (0 none, 1 stopped).
     fn new(patch: Patch, mute: Mute, hand: f32) -> Way {
-        // (From the whole bell to a chink two hundredths of its radius:
-        // each fifth of the way in leaves the same share.)
-        let room = patch.bell * 0.02f32.powf(hand.clamp(0.0, 1.0));
+        // (None at all; then, each quarter of the way in leaving the same
+        // share of the room: a horn player's hand to a chink two hundredths
+        // of the bell's radius, a plunger from the whole rim to that.)
+        let near: f32 = if patch.hand_in { 0.3 } else { 1.0 };
+        let room = match hand <= 0.0 {
+            true => 10.0 * patch.bell,
+            false => patch.bell * near * (0.02 / near).powf(hand.min(1.0)),
+        };
         Way { patch, mute, room }
     }
 
@@ -1644,7 +1652,7 @@ impl Brass {
         p.lean = 0.0;
         (p.sliding, p.mode, p.round) = (0, mode, tube.round);
         // (The tongue's stroke sets the lips going, as hard as it is.)
-        p.v += 0.7 * horn.turns.tongue * p.apart * TAU * hz * set;
+        p.v += 0.7 * horn.turns.tongue * p.apart * TAU * set;
         // A note tongued on lips that are still blowing: the tongue
         // shuts the breath off first, for a hundredth of a second.
         if p.mouth > 1.0 {
