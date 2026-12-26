@@ -261,7 +261,7 @@
       ,@(pick
         '(l (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (free theme)))))
         '(l (section 4 open ,(about 0.28) (over way) (lead (loop (free theme)))))
-        '(l (section 8 open ,(about 0.3) (over way) (held (loop (low way))) (upper (loop (free theme)))))
+        '(l (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (upper (loop (free theme)))))
         '(l (section 4 open ,(about 0.42) (over way) (break (loop groove))))
         '(l (section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme))))))
       ,@scenes
@@ -269,7 +269,7 @@
         '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop feet))) ,@(an-edge drums)))
         '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars))))
       (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home) (rewrite shadow (against way))
-      (rewrite together the-finale longer (joined-by (upper (loop (free shadow)))))
+      (rewrite together the-finale longer (joined-by (upper (loop (free shadow)))) (joined-by (at 13 (rewrite reply (strokes-by 'turn 3) landed))))
       together
       ,@(pick
         '(l (section 8 close ,(about 0.3) (over way) (held (leave 4 (loop (low way)))) (bass (leave 4 (loop (roots (low riff))))) (lead (leave 4 (loop (free theme))))))

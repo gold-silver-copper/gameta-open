@@ -93,6 +93,7 @@ const EDITS: &[(&str, &str)] = &[
     ("(rolled 4)", CUT),
     ("(stopped 4)", CUT),
     ("(traded 2 3)", CUT),
+    ("turned-round", CUT),
     ("(said-twice 1)", RIFF),
     ("(without 2)", RIFF),
     ("(and-a \"X.\")", RIFF),

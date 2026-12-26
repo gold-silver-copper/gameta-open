@@ -117,12 +117,15 @@
   (if (sung-in m here)
     (item-by-item (vau (b k all) there (emptier b)) m)
     (strokes-by 'drop 1 m))))
-; Begun one further on, and so with a rule's own edits, a riff's cells, bars.
+; Begun one further on, and so with a rule's own edits, a riff's cells, bars, a
+; cut break's beats.
 (op turned-round (m) here
   (let m (written-out m here))
+  (if (if (count m) (is (called m) 'razor) 0)
+    '(razor ,(nth m 1) ,@(tail (tail m)) ,(nth m 2))
   (if (if (count m) (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join) (is (called m) 'rates)) 0)
     '(,(called m) ,@(tail m) ,(nth m 1))
-    (strokes-by 'turn 3 m)))
+    (strokes-by 'turn 3 m))))
 ; Its bones: of each bar the first note of a beat or more, and the last.
 (op bare (m) here
   (let m (written-out m here))
