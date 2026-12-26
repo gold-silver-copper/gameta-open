@@ -37,11 +37,9 @@
   (item-by-item (vau (c k all) there
       (if (* (+ (= k 1) (= k 4)) (all-in (long-in (source (nth sung k) here)) 1 1)) '(1 1) c))
     (eval '(four-of ,what ,turn 0) here)))
-; Four of the eight bars of chords a tune asks for: by an odd turn the first,
-; which begin at home if they can, by an even one the others.
+; The first four of the eight bars of chords a tune asks for.
 (op four-of ('what turn m) here
-  (let from (if (= (mod turn 2) 0) 4 0))
-  (item-by-item (vau (c k all) there (if (+ (< k (+ from 1)) (< (+ from 4) k)) '(none) c)) (eval '(harmonised ,what ,turn 0) here)))
+  (item-by-item (vau (c k all) there (if (< 4 k) '(none) c)) (eval '(harmonised ,what ,turn 0) here)))
 ; For a book, that writes only what will be heard: a phrase as an edit, or
 ; several, will have made it; and by which `turn` its chords, a `vamp` or
 ; `four-of` it, are none that have been. (0 if there are no others.)
@@ -87,6 +85,27 @@
     (if (is x 'up) (if (ups-before plan k) '(several (rewrite tap as-written) climb) 'climb) x)) plan))
 (op ups-before (plan k) here
   (if (= k 1) 0 (+ (is (nth plan (- k 1)) 'up) (ups-before plan (- k 1)))))
+; ---- How a tune is made of two bars and an end ----
+; One bar comes back as it was, so that it can be followed; the other goes over
+; it, whole or half of it and a silence, and has the one highest place. Seven
+; ways to set them; in two of them a bar of the tune itself goes home.
+(op half-said (m) here '(tune ,@(window 0 2 m) (- 2)))
+(op raised-over (bar other) here
+  (let by (- (+ (furthest other 1 1) 1) (furthest bar 1 1)))
+  (if (< 0 by) (moved by bar) bar))
+(op last-sounding (bar k) here
+  (if (note-rests (nth bar k)) (last-sounding bar (- k 1)) (called (nth bar k))))
+(op homing (m) here (moved (- 1 (eval (last-sounding m (count m)) here)) m))
+(op a-tune-of (bar other end) here
+  (let over-it (raised-over (if (= (pick 0 0 1) 1) (half-said other) other) bar))
+  (let up (moved (pick 1 2 1 2 3) bar))
+  (pick '(seq ,bar ,up ,bar ,end)
+        '(seq ,bar ,over-it ,bar ,end)
+        '(seq ,bar ,bar ,over-it ,end)
+        '(seq ,over-it ,bar ,bar ,end)
+        '(seq ,bar ,bar ,over-it ,(homing bar))
+        '(seq ,bar ,over-it ,bar ,(homing over-it))
+        '(seq ,(half-said bar) ,bar ,over-it ,end)))
 ; ---- A bar of half-time drums ----
 ; A kick on the one and some more, none under the snare; the snare on three,
 ; and what a hand does before and after it. (Put together of small pieces: a

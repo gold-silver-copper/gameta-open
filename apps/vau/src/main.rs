@@ -661,22 +661,15 @@ fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
 }
 
 /// The song of each genre the contact suite draws.
-const CONTACT: [(&str, u64); compose::vau::GENRES.len()] = [
-    ("breakcore", 57001),
-    ("trap", 57011),
-    ("dubstep", 57021),
-    ("thall", 57031),
-    ("black metal", 57041),
-    ("dungeon synth", 57051),
-    ("baroque", 57061),
-    ("living", 80501),
-];
+fn contact() -> impl Iterator<Item = (&'static str, u64)> {
+    compose::vau::GENRES.into_iter().zip((57001..).step_by(10))
+}
 
 /// Generates contact sheets for every genre (drop, calm, cut, dense) plus
-/// a small-window sheet into `dir`, using the songs of [`CONTACT`].
+/// a small-window sheet into `dir`, using the songs of [`contact`].
 fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for (genre, seed) in CONTACT {
+    for (genre, seed) in contact() {
         let tune = Tune {
             genre,
             number: seed,
@@ -774,7 +767,7 @@ fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
     let Ok(mut term) =
         tui::ratatui::Terminal::new(tui::ratatui::backend::TestBackend::new(106, 36));
     let mut report_cases = vec![("breakcore", 57000u64)];
-    report_cases.extend(CONTACT);
+    report_cases.extend(contact());
     for (genre, seed) in report_cases {
         let piece = compose::vau::piece(genre, seed)?;
         let p = Arc::new(page::Page::of(
