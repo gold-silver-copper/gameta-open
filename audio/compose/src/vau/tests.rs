@@ -14,6 +14,7 @@ mod growing;
 mod heard;
 mod machine;
 mod neurofunk;
+mod raggacore;
 mod rewriting;
 mod ringing;
 mod shelf;
@@ -1144,7 +1145,18 @@ fn nobody_sits_in_two_chairs() {
     for genre in GENRES {
         for n in 0..40 {
             let mut who: Vec<String> = instruments_of(genre, n).into_iter().map(|p| p.1).collect();
-            who.retain(|w| !matches!(&**w, "kit" | "tight-kit" | "tr808" | "tr909"));
+            who.retain(|w| {
+                !matches!(
+                    &**w,
+                    "kit"
+                        | "tight-kit"
+                        | "metal-kit"
+                        | "garage-kit"
+                        | "studio-kit"
+                        | "tr808"
+                        | "tr909"
+                )
+            });
             let all = who.len();
             who.sort();
             who.dedup();
@@ -1621,14 +1633,26 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     forms.dedup();
     let least = mark(5, 30, asked.len());
     assert!(forms.len() >= least, "songs switch up in ways of their own");
-    // As it is heard: four places at least, and mostly home at the end. (A
-    // page may walk home and leave its bridge's chords there.)
+    // As it is heard: mostly home at the end. (A page may walk home and leave
+    // its bridge's chords there.) And in four places: five of a hundred may
+    // have three, and none fewer. A tune worn to its bones often bears one
+    // chord only, and three held long are black metal too. Of 750 songs of
+    // other numbers (95000 on, 250 of each style) 16 had three and none had
+    // two; so a hundred have more than five such by chance about one time in
+    // fifty.
+    let all = Heard::all("black metal", 100);
     let mut closed = 0;
-    for (n, h) in Heard::all("black metal", 30).iter().enumerate() {
+    let mut three = Vec::new();
+    for (n, h) in all.iter().enumerate() {
         let (places, home) = heard::places(h);
-        assert!(places >= 4, "{n}: {places} places");
-        closed += usize::from(home);
+        assert!(places >= 3, "{n}: {places} places");
+        if places == 3 {
+            three.push(n);
+        }
+        closed += usize::from(home && n < 30);
     }
+    println!("only three places in {three:?}");
+    assert!(three.len() <= 5, "only three places in {three:?}");
     println!("{closed} of 30 end where they began");
     assert!(closed >= 15, "{closed} of 30 end where they began");
 }
@@ -2383,6 +2407,8 @@ fn a_beat_is_a_beat() {
 
 #[test]
 fn songs_begin_and_end_in_ways_of_their_own() {
+    // (All that is wrong, in every genre: the first one hides no other.)
+    let mut wrong = Vec::new();
     // (A fugue begins with one voice and ends with all, every time.)
     for genre in GENRES.into_iter().filter(|g| *g != "baroque") {
         let mut first = Vec::new();
@@ -2421,11 +2447,17 @@ fn songs_begin_and_end_in_ways_of_their_own() {
             } else {
                 18
             };
-            assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
-            assert!((2..=22).contains(&alone), "{genre} {what}: {alone} alone");
-            assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
+            let mut law = |is_so: bool, had: String| {
+                if !is_so {
+                    wrong.push(format!("{genre} {what}: {had}"));
+                }
+            };
+            law((3..=most).contains(&hot), format!("{hot} hot"));
+            law((2..=22).contains(&alone), format!("{alone} alone"));
+            law(heats.len() >= 12, format!("{heats:?}"));
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -3136,7 +3168,9 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
         }
     }
     // As it is played, of every song that writes itself: a quarter of its big
-    // scenes say its tune, at least half of it as it was first said.
+    // scenes say its tune, at least half of it as it was first said. (All that
+    // is wrong, in every genre: the first one hides no other.)
+    let mut wrong = Vec::new();
     for genre in GENRES {
         let all = Heard::all(genre, 40);
         let (mut shares, mut told) = (Vec::new(), [0; 3]);
@@ -3147,15 +3181,17 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             }
             shares.push(says as f64 / of.max(1) as f64);
             let (walls, full) = heard::walls(h);
-            if matches!(genre, "thall" | "black metal") {
-                assert!(walls + 1 >= full, "{genre} {n}: {walls} of {full}");
+            if matches!(genre, "thall" | "black metal") && walls + 1 < full {
+                wrong.push(format!("{genre} {n}: guitars in {walls} of {full}"));
             }
             if genre == "thall" {
                 let one = heard::as_one(h, "bass", "sub");
-                assert!(one >= 0.95, "{n}: the low end is one in {one:.2}");
+                if one < 0.95 {
+                    wrong.push(format!("{genre} {n}: the low end is one in {one:.2}"));
+                }
             }
-            if h.rewrites() {
-                assert!(says >= 1 && 4 * says >= of, "{genre} {n}: {says} of {of}");
+            if h.rewrites() && (says < 1 || 4 * says < of) {
+                wrong.push(format!("{genre} {n}: the tune in {says} of {of}"));
             }
         }
         shares.sort_by(f64::total_cmp);
@@ -3165,6 +3201,7 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             shares[0], shares[20]
         );
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
