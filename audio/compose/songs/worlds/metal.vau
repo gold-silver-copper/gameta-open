@@ -62,8 +62,7 @@
 (op metal-chords (turn) here '(rewrite way (harmonised-anew theme ,turn)))
 ; (Where a bar is cut short by an eighth only eights are whole bars.)
 ; How it begins: the riff alone, or the feet and the tune, or all of the wall.
-(op metal-opening (short) here
-  (let long (pick short 8))
+(op metal-opening (long) here
   '(s ,(pick '(rewrite scene (so ,long open ,(metal-hot 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone))))
              '(rewrite scene (so ,long open ,(metal-hot 0.4)) (but guitars twin bass) (given (lead (loop (free theme)))))
              '(rewrite scene (so ,long open ,(metal-hot 0.68)))) scene))
@@ -114,7 +113,7 @@
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending () here
   '(s (rewrite theme let-go)
-      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (scene-stops (loop break))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking shorn))) all-leave)
+      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking shorn))) all-leave)
              '(rewrite scene as-written (so 8 close ,(metal-hot 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
       scene))
 (op a-band (bpm) here
@@ -135,6 +134,9 @@
   (let first (pick 0 1 2 3 4))
   (let climb-up '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene))
   (let climbs (pick '(s) climb-up))
+  (let opens (pick short 8))
+  ; (Room for a climb before the first drop, if it began with four.)
+  (let sooner (if (= opens 4) climbs '(s)))
   (let airs (pick '(s) (metal-air short turn) (metal-air 8 turn)))
   (let blast (metal-blast 0.83 (metal-how first 2)))
   (let verse (metal-verse 1 8 turn (metal-how first 1)))
@@ -144,10 +146,10 @@
   ; One breakdown a song, and where it stands: late; as the first thing that
   ; happens; or after the leads have been away.
   (let middle (pick
-    '(s ,@verse ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown))
-    '(s ,@verse ,@(metal-breakdown) ,@blast ,@(metal-solo turn) ,@(pick airs climbs))
+    '(s ,@verse ,@sooner ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown))
+    '(s ,@verse ,@sooner ,@(metal-breakdown) ,@blast ,@(metal-solo turn) ,@(pick airs climbs))
     '(s ,@climbs ,@blast ,@verse ,@(pick (metal-solo turn) airs) ,@(metal-breakdown))
-    '(s ,@verse ,@blast ,@(metal-solo turn) ,@airs ,@(metal-breakdown))
+    '(s ,@verse ,@sooner ,@blast ,@(metal-solo turn) ,@airs ,@(metal-breakdown))
     '(s ,@climbs ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown) ,@(metal-solo turn))
     '(s ,@verse ,@(metal-breakdown) ,@(metal-solo turn) ,@blast ,@airs)
     '(s ,@climbs ,@blast ,@(metal-breakdown) ,@verse-two ,@(metal-blast 0.86 (metal-how first 4)))))
@@ -161,11 +163,13 @@
     (phrase motif ,the-tune)
     (phrase theme motif)
     ; The riff, a cell at a time. The feet play it; the guitars and the bass
-    ; are wherever the feet are heard.
+    ; are wherever the feet are heard; the left hand runs on under all of it.
     (phrase first-picking ,(metal-cells))
     (phrase picking first-picking)
     (phrase groove
-      (grid (kick picking) (snare "----X-------X---") (,(pick 'hats 'ride 'china) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "--x---x---x---x-")) (crash "X---------------|----------------|----------------|----------------")))
+      (grid (kick picking) (snare "----X-------X---")
+        (ghost ,(pick "--x----x-x----x-|-------x-xx---xx" "-------x-x----xx|--x----x--x---x-" "---x--x--x-x--x-|------xx-x----xx" "--x---x--x---x-x|---x---x-xx---x-"))
+        (,(pick 'hats 'ride 'china) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "--x---x---x---x-")) (crash "X---------------|----------------|----------------|----------------")))
     (phrase riff (pulse (struck kick (their drums)) (loop (fifths (low (low way))))))
     (phrase riff-below (pulse (struck kick (their drums)) (loop (roots (low (low (low way)))))))
     (phrase riff-alone (build 4 (pulse picking (fifths (low (low way))))))
@@ -176,7 +180,7 @@
     (phrase scene (section 8 quiet 0.6 (over way) (drums (loop break)) (guitars (loop riff)) (twin (loop riff)) (bass (loop riff-below))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 54))
-      ,@(metal-opening short)
+      ,@(metal-opening opens)
       ,@middle
       ,@(metal-finale turn (metal-how first 5))
       ,@(metal-ending))))
