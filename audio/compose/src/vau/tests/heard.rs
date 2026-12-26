@@ -611,3 +611,12 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+pub fn where_told(h: &Heard) -> String {
+    let Some((who, tune)) = tune_of(h) else { return "no tune".into() };
+    let say = |s: &Scene| {
+        let l = h.sung(s).iter().map(|(_, l)| moved_likeness(h, &tune, l)).fold(0.0, f64::max);
+        format!("{}{}:{l:.2}", s.role, s.bars)
+    };
+    format!("{who:?} {} notes; {}", tune.len(), h.scenes.iter().map(say).collect::<Vec<_>>().join(" "))
+}
