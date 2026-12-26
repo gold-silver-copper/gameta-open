@@ -10,6 +10,7 @@ mod genres_b;
 mod growing;
 mod machine;
 mod rewriting;
+mod riven;
 mod sound;
 mod tape;
 mod worlds;
@@ -424,9 +425,20 @@ fn what_becomes_keeps_its_place() {
     assert_eq!(pitches, [38.0; 4]);
 }
 
+/// A section as it is played: its bars, kind and heat as they came out, however
+/// they were written, and its lines.
+struct Scene {
+    from: f64,
+    bars: f64,
+    role: String,
+    heat: f64,
+    lines: Vec<read::Node>,
+    written: read::Node,
+}
+
 /// The sections of a song as it is played, one after another, each as it was
 /// written when it was: on the page, or in what a phrase had become by then.
-fn scenes(page: &str) -> Vec<read::Node> {
+fn scenes(page: &str) -> Vec<Scene> {
     fn find(n: &read::Node, at: &read::At) -> Option<read::Node> {
         if n.at == *at && n.head() == Some("section") {
             return Some(n.clone());
@@ -443,9 +455,32 @@ fn scenes(page: &str) -> Vec<read::Node> {
         .collect();
     on.sort_by_key(|e| e.at);
     let node = |by: &read::At| texts.iter().find_map(|n| find(n, by));
-    on.iter()
-        .map(|e| node(&e.by).unwrap_or_else(|| panic!("no section at {}", e.by)))
-        .collect()
+    let scene = |e: &&music::Event| {
+        let What::Section { role, heat } = &e.what else {
+            panic!("no section: {e:?}")
+        };
+        let written = node(&e.by).unwrap_or_else(|| panic!("no section at {}", e.by));
+        let rest = &written.list().unwrap()[3..];
+        // (A heat is a number, 3/4 as well as 0.75; without one it is its
+        // kind's.)
+        let (heat, lines) = match rest {
+            [n, lines @ ..] if n.list().is_none() => match &n.form {
+                read::Form::Num(q, _) => (q.to_f64(), lines),
+                _ => (f64::from(*heat), rest),
+            },
+            _ => (f64::from(*heat), rest),
+        };
+        Scene {
+            from: e.at.to_f64(),
+            // (Counted as they are written, where each is cut short.)
+            bars: (e.len.to_f64() / song.meter.to_f64()).round(),
+            role: role.to_string(),
+            heat,
+            lines: lines.to_vec(),
+            written: written.clone(),
+        }
+    };
+    on.iter().map(scene).collect()
 }
 
 #[test]
@@ -462,7 +497,19 @@ fn the_sections_played_are_the_sections_written() {
                 .cloned()
                 .collect();
             all += written.len();
-            assert!(scenes(&page) == written, "{genre} {n}");
+            let played = scenes(&page);
+            assert!(
+                played.iter().map(|s| &s.written).eq(&written),
+                "{genre} {n}"
+            );
+            // (And what comes out is what stands there.)
+            for s in &played {
+                let l = s.written.list().unwrap();
+                let heat: f64 = l[3].to_string().parse().unwrap();
+                assert_eq!(l[1].to_string(), s.bars.to_string(), "{genre} {n}");
+                assert_eq!(l[2].to_string(), s.role, "{genre} {n}");
+                assert_eq!((heat, &l[4..]), (s.heat, &s.lines[..]), "{genre} {n}");
+            }
         }
     }
     println!("{all} sections of 280 songs, the same both ways");
@@ -472,20 +519,18 @@ fn the_sections_played_are_the_sections_written() {
 (song t (bpm 120) (key d minor) (players (lead cello))
   drop
   (section 2 quiet 0.2 (lead (tune (1 4))))
-  (rewrite drop longer)
+  (rewrite drop longer (hotter 1/4))
   drop)";
-    let said = |n: &read::Node| -> Vec<String> {
-        n.list().unwrap()[1..4]
-            .iter()
-            .map(ToString::to_string)
-            .collect()
-    };
+    let said: Vec<_> = (scenes(page).into_iter())
+        .map(|s| (s.bars, s.role, s.heat, s.lines.len()))
+        .collect();
+    let of = |bars, role: &str, heat| (bars, role.to_owned(), heat, 1);
     assert_eq!(
-        scenes(page).iter().map(said).collect::<Vec<_>>(),
+        said,
         [
-            ["1", "full", "0.5"],
-            ["2", "quiet", "0.2"],
-            ["2", "full", "0.5"]
+            of(1.0, "full", 0.5),
+            of(2.0, "quiet", 0.2),
+            of(2.0, "full", 0.75)
         ]
     );
 }
@@ -498,9 +543,8 @@ fn edits(line: &str) -> bool {
 /// A page's sections: bars, kind, and the lines that play.
 fn shape(page: &str) -> Vec<(String, Vec<String>)> {
     (scenes(page).iter())
-        .map(|n| {
-            let l = n.list().unwrap();
-            let played = l[4..].iter().filter(|x| !edits(&x.to_string()));
+        .map(|s| {
+            let played = s.lines.iter().filter(|x| !edits(&x.to_string()));
             let who = played.map(|x| match x.head() {
                 Some("at" | "enters") => x.list().unwrap()[2].head().unwrap_or("").to_owned(),
                 h => h.unwrap_or("").to_owned(),
@@ -509,7 +553,7 @@ fn shape(page: &str) -> Vec<(String, Vec<String>)> {
                 .filter(|w| !matches!(&**w, "breath" | "silence" | "out" | "over"))
                 .collect();
             who.sort();
-            (l[1].to_string(), who)
+            (s.bars.to_string(), who)
         })
         .collect()
 }
@@ -2086,11 +2130,9 @@ fn songs_begin_and_end_in_ways_of_their_own() {
         for n in 0..40 {
             let page = piece(genre, n).unwrap().page;
             let of = scenes(&page);
-            let end = |s: &super::read::Node| {
-                let l = s.list().unwrap();
-                let heat: f64 = l[3].to_string().parse().unwrap();
+            let end = |s: &Scene| {
                 // (A held breath is nobody.)
-                let who = l[4..].iter().filter(|x| {
+                let who = s.lines.iter().filter(|x| {
                     let text = x.to_string();
                     !text.starts_with("(breath")
                         && !text.starts_with("(out")
@@ -2098,7 +2140,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                         && !edits(&text)
                         && !text.contains("(silence")
                 });
-                ((heat * 100.0) as i64, who.count())
+                ((s.heat * 100.0) as i64, who.count())
             };
             first.push(end(&of[0]));
             last.push(end(&of[of.len() - 1]));
@@ -2137,19 +2179,15 @@ fn peaks_and_the_way_into_them_are_not_all_alike() {
             let most = s.iter().map(|x| x.1.len()).max().unwrap();
             let all = scenes(&page);
             for (k, x) in all.iter().enumerate() {
-                let l = x.list().unwrap();
-                let heat = |x: &super::read::Node| -> f64 {
-                    x.list().unwrap()[3].to_string().parse().unwrap()
-                };
-                if l[2].to_string() == "full" {
+                if x.role == "full" {
                     full += 1;
                     whole += usize::from(s[k].1.len() == most);
                     small += usize::from(s[k].1.len() + 2 <= most);
                 }
-                if all.get(k + 1).is_some_and(|y| heat(y) - heat(x) > 0.12) {
+                if all.get(k + 1).is_some_and(|y| y.heat - x.heat > 0.12) {
                     into += 1;
-                    stopped += usize::from(l.iter().any(|y| y.head() == Some("breath")));
-                    partly += usize::from(l.iter().any(|y| y.head() == Some("out")));
+                    stopped += usize::from(x.lines.iter().any(|y| y.head() == Some("breath")));
+                    partly += usize::from(x.lines.iter().any(|y| y.head() == Some("out")));
                 }
             }
         }
@@ -2702,11 +2740,10 @@ fn passes_tether_law(g_cos: &[f64], w_cos: &[f64], g_sin: &[f64], lag: &[f64]) -
 /// The sections of a song: their kind, and each line's words.
 fn sections(genre: &str, n: u64) -> Vec<(String, Vec<String>)> {
     let page = piece(genre, n).unwrap().page;
-    (scenes(&page).iter())
-        .map(|t| {
-            let l = t.list().unwrap();
-            let lines = l[4..].iter().map(ToString::to_string).collect();
-            (l[2].to_string(), lines)
+    (scenes(&page).into_iter())
+        .map(|s| {
+            let lines = s.lines.iter().map(ToString::to_string).collect();
+            (s.role, lines)
         })
         .collect()
 }
