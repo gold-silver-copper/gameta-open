@@ -202,7 +202,8 @@ fn it_is_driven_until_a_small_speaker_plays_it() {
         none + 10.0 < some && some + 4.0 < more,
         "over 80 Hz: {none}, {some}, {more} dB"
     );
-    // As it fades its dirt goes first; held, it stays.
+    // As it fades its dirt goes first; held, it stays (until the ring is 30
+    // dB down, from where it is let go: here at 1.5 s).
     let faded = |hold: f32| {
         let tone = Tone808 {
             ring: 3.0,
@@ -210,7 +211,7 @@ fn it_is_driven_until_a_small_speaker_plays_it() {
             hold,
             ..STILL
         };
-        over(tone, 0.2) - over(tone, 1.5)
+        over(tone, 0.2) - over(tone, 0.9)
     };
     let (dies, stays) = (faded(0.0), faded(1.0));
     assert!(dies > stays + 6.0 && stays.abs() < 4.0, "{dies}, {stays}");
