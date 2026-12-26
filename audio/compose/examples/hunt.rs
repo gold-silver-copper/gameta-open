@@ -985,7 +985,14 @@ fn gate(p: &Piece, c: &Chart<'_>, song: &vau::play::Song, tr: &Probe) -> Vec<Fla
         }
     }
     for (at, l, who, len) in &tr.loops {
-        if ![1., 2., 4., 8.].contains(len) {
+        let roll = [0.5, 0.25, 0.125].contains(len)
+            && c.sections.windows(2).any(|w| {
+                w[0].role == "rise"
+                    && w[1].role == "full"
+                    && w[0].from as f64 <= *at
+                    && at + len <= w[0].to as f64
+            });
+        if !roll && ![1., 2., 4., 8.].contains(len) {
             say("loop", *at as usize, *l, format!("{who} {len}"));
         } else if let Some((&start, _)) = tr.pages.range(..=*at as usize).next_back()
             && (at - start as f64) % len != 0.0
@@ -2086,6 +2093,22 @@ mod shared {
         // These words read SOURCE rather than evaluating their argument. Their
         // own light is the span of the music actually given to the player.
         match (phrase, n.head()) {
+            ("theme", Some("pulse"))
+                if player == "guitars"
+                    && arg(1) == Some("wrist")
+                    && n.list()
+                        .and_then(|l| l.get(2))
+                        .is_some_and(|m| m.to_string() == "(free theme)") =>
+            {
+                out.insert(
+                    site,
+                    Call {
+                        plain: true,
+                        first_break: false,
+                    },
+                );
+                return;
+            }
             ("riff", Some("bass-of" | "on-roots"))
                 if n.list().and_then(|l| l.last()).and_then(Node::word) == Some(phrase) =>
             {
@@ -2179,8 +2202,11 @@ mod shared {
         }
         let entry = matches!(phrase, "subject" | "ritornello");
         let mut opening = None;
+        let mut span = 0.;
         let mut heard = BTreeSet::new();
         let mut away = BTreeSet::new();
+        let handoff = p.genre == "dungeon synth" && player == "lead|second";
+        let mut coda = None;
         let mut back = false;
         let mut kit_until = 0.;
         for l in &p.lit {
@@ -2224,8 +2250,41 @@ mod shared {
                     }
                 })
                 .collect();
+            if phrase == "theme" && matches!(p.genre, "dungeon synth" | "black metal") {
+                let until = l.to;
+                let at = l.from;
+                let tone: Vec<_> = notes.iter().map(|n| n.1).collect();
+                let mut standing = BTreeSet::new();
+                for e in &song.music.events {
+                    if let What::Stands(c) = e.what
+                        && e.at.to_f64() >= at
+                        && e.at.to_f64() < until
+                    {
+                        standing.insert((
+                            ((e.at.to_f64() - at) * 960.).round() as i64,
+                            c.root,
+                            c.tones,
+                        ));
+                    }
+                }
+                println!(
+                    "SONGFORM {} {} {who} {} {} {} {:?} {:?}",
+                    p.number,
+                    bar(at),
+                    l.line,
+                    at,
+                    until,
+                    tone,
+                    standing
+                );
+            }
             if notes.is_empty() {
                 continue;
+            }
+            // The wrist strikes one note many times. A single changed stroke
+            // inside a run makes two extra turns, not a different picking rate.
+            if phrase == "theme" && player == "guitars" {
+                notes.dedup();
             }
             // A subject can be handed to another desk. Move a whole entry,
             // never individual notes, and retain its rhythm and last release.
@@ -2238,7 +2297,10 @@ mod shared {
             }
             let k = changes.partition_point(|(at, _)| *at <= l.from);
             if k == 0 && call.plain {
-                opening.get_or_insert(notes);
+                if opening.is_none() {
+                    opening = Some(notes);
+                    span = l.to - l.from;
+                }
                 continue;
             }
             let Some(home) = &mut opening else { continue };
@@ -2248,15 +2310,24 @@ mod shared {
             // A four-bar opening may introduce only half the tune. Only a
             // statement of the seed itself may complete that opening for us.
             let seed_call = changes[k - 1].1 == seed || call.first_break;
-            let completes = !entry && seed_call && notes.starts_with(home);
-            if (notes == *home || completes) && (phrase != "break" || seed_call) {
+            let completes =
+                !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
+            let lower = handoff
+                && who == "second"
+                && notes.len() == home.len()
+                && notes.iter().zip(home.iter()).all(|(n, h)| n.1 + 12 == h.1);
+            if (notes == *home || completes || lower) && (phrase != "break" || seed_call) {
                 if l.from >= late && away.len() >= 2 {
+                    // An earlier refrain is not the last return. Only what
+                    // follows the last complete statement has to be a coda.
+                    coda = None;
                     back = true;
                     if phrase == "break" && who == "drums" {
                         kit_until = l.to;
                     }
                     if completes {
                         *home = notes;
+                        span = l.to - l.from;
                     }
                 }
             } else if back && !(phrase == "break" && who == "deck" && l.from < kit_until) {
@@ -2274,15 +2345,20 @@ mod shared {
                     }
                 });
                 if entry || !thinned {
-                    return Some(format!(
-                        "bar {} L{}: new {phrase} after its return by {who}",
-                        bar(l.from),
-                        l.line
-                    ));
+                    coda.get_or_insert_with(|| {
+                        format!(
+                            "bar {} L{}: new {phrase} after its return by {who}",
+                            bar(l.from),
+                            l.line
+                        )
+                    });
                 }
             } else if !seed_call && heard.insert(k) {
                 away.insert(notes);
             }
+        }
+        if coda.is_some() {
+            return coda;
         }
         if opening.is_none() {
             return Some(format!(
@@ -2330,7 +2406,14 @@ mod shared {
         };
         let defs = phrases(p);
         let choices = [
-            ("theme", "lead|bow|second|upper"),
+            (
+                "theme",
+                match style {
+                    "procession" => "lead|second",
+                    "atmospheric" => "guitars",
+                    _ => "lead|bow|second|upper",
+                },
+            ),
             ("line", "lead"),
             ("subject", "treble|alto|tenor|bass"),
             ("ritornello", "violins"),

@@ -36,8 +36,7 @@ pub fn fitted(page: Vec<Node>) -> Vec<Node> {
 }
 
 fn fit(n: &Node, keep: f64) -> Node {
-    // (The name of a book is no line of strokes, however long it is.)
-    let Some(l) = n.list().filter(|_| n.head() != Some("use")) else {
+    let Some(l) = n.list() else {
         return n.clone();
     };
     let list = |l: Vec<Node>| Node {
@@ -94,12 +93,12 @@ fn strokes(line: &str, keep: f64) -> String {
     bars.join("|")
 }
 
-/// A note: what it is, its beats, how it is meant, and whether its beats were
-/// written.
-type Sung = (Node, f64, Vec<Node>, bool);
+/// A note: what it is, its beats, and how it is meant.
+type Sung = (Node, f64, Vec<Node>);
 
 /// A tune whose every bar is `cut` beats shorter; its last note is written
-/// on into what is not played. None if a note goes over a bar's end.
+/// on into what is not played. None if a note goes over a bar's end, or if
+/// they are so already: what fits is let be, as it is written.
 fn tune(notes: &[Node], cut: f64) -> Option<Vec<Node>> {
     let mut bars: Vec<Vec<Sung>> = Vec::new();
     let mut at = 0.0;
@@ -118,19 +117,23 @@ fn tune(notes: &[Node], cut: f64) -> Option<Vec<Node>> {
             return None;
         }
         bars.resize_with(bars.len().max(bar + 1), Vec::new);
-        bars.get_mut(bar)?
-            .push((what, len, marks, n.list().is_some()));
+        bars.get_mut(bar)?.push((what, len, marks));
         at += len;
     }
-    let mut out = Vec::new();
+    let was: Vec<f64> = bars.iter().flatten().map(|n| n.1).collect();
+    let mut out: Vec<Sung> = Vec::new();
     for mut bar in bars {
         shorten(&mut bar, cut);
         if let Some(last) = bar.last_mut() {
             last.1 += cut;
         }
-        out.extend(bar.into_iter().map(written));
+        out.append(&mut bar);
     }
-    Some(out)
+    let same = |(a, b): (&Sung, &f64)| (a.1 - b).abs() < 1e-9;
+    if out.len() == was.len() && out.iter().zip(&was).all(same) {
+        return None;
+    }
+    Some(out.into_iter().map(written).collect())
 }
 
 /// `bar`, `cut` beats shorter: the last note long enough gives them up; if
@@ -153,9 +156,8 @@ fn shorten(bar: &mut Vec<Sung>, mut cut: f64) {
     }
 }
 
-fn written((what, len, marks, said): Sung) -> Node {
-    // (Beats that were said still are: whoever edits a note finds them.)
-    if !said && (len - 1.0).abs() < 1e-9 && marks.is_empty() {
+fn written((what, len, marks): Sung) -> Node {
+    if (len - 1.0).abs() < 1e-9 && marks.is_empty() {
         return what;
     }
     let at = what.at.clone();
@@ -194,6 +196,8 @@ mod tests {
         );
         let seven = of("7/8", "(tune (1 2) (2 2) 1 2 3 4)");
         assert_eq!(seven, "(phrase a (tune (1 2) (2 2) 1 2 3 4))");
+        let fits = "(tune (1 1) (2 1) (3 2) (5 2) (4 2))";
+        assert_eq!(of("3/4", fits), format!("(phrase a {fits})"));
         // In four it is let be, and so is what goes over the bar.
         let long = "(tune (1 6) (5 10))";
         assert_eq!(of("3/4", long), format!("(phrase a {long})"));

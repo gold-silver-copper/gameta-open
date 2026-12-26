@@ -1,29 +1,13 @@
 ; Dungeon synth. A song is one of its kinds, drawn: a procession, a crypt,
 ; a hearth... The kind writes its metre (often not four), its key, its
 ; chords and tune, its band from a wide shelf of old instruments, who
-; answers whom and the order of its scenes. What every kind keeps: a tune
-; that can be sung, over chords held long, in a hall.
+; answers whom, the order of its scenes and what is done to its tune as they
+; go by, `whole-song`. What every kind keeps: a tune that can be sung, in a hall.
 (use "craft")
 (use "stage")
+(use "forms")
 (use "dungeon-synth-styles")
 (use (join 'dungeon-synth style))
 (op a-name () here
   (title (sunken forgotten moss candle ashen grey winter owl stone last hollow)
          (keep chapel procession stair crown well oath lantern barrow gate ledger)))
-(op write () here
-  (let meter (a-meter))
-  (let bpm (a-tempo))
-  (let all (sections bpm meter))
-  '(page
-    ,@(themes)
-    (song ,(a-name)
-      (style ,style)
-      (bpm ,bpm)
-      ,(a-key)
-      (seed ,(between 1 9999))
-      ,@(a-room)
-      (meter ,meter)
-      (slows ,(pick 0 1 1))
-      ,(a-world)
-      ,(a-band)
-      ,@all)))
