@@ -34,6 +34,8 @@ pub struct Count {
     pub sung: f64,
     pub doubled: f64,
     pub covered: f64,
+    /// And those with a voice over the tune and near it.
+    pub masked: f64,
 }
 
 type Hand = Vec<i32>;
@@ -81,6 +83,7 @@ impl Count {
         self.sung += o.sung;
         self.doubled += o.doubled;
         self.covered += o.covered;
+        self.masked += o.masked;
     }
 
     /// The hands of `who` in a song whose bars are `bar` long.
@@ -129,7 +132,9 @@ impl Count {
             for t in over.filter(|t| t.pitch >= 52) {
                 let time = t.end.min(s.1) - t.at.max(s.0);
                 let within = s.2[0] < t.pitch && t.pitch < s.2[s.2.len() - 1];
+                let near = s.2.iter().any(|p| (1..=7).contains(&(p - t.pitch)));
                 out.sung += time;
+                out.masked += time * f64::from(u8::from(near));
                 out.doubled += time * f64::from(u8::from(s.2.contains(&t.pitch)));
                 out.covered += time * f64::from(u8::from(within));
             }
@@ -152,7 +157,7 @@ impl std::fmt::Display for Count {
         let per = |n, of| 100.0 * share(n, of);
         write!(
             f,
-            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % the tune among them {:.0} %",
+            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} %",
             self.lines,
             per(self.lines_one_way, self.lines),
             per(self.lines_root, self.lines),
@@ -165,6 +170,7 @@ impl std::fmt::Display for Count {
             per(self.mud, self.strikes),
             100.0 * self.doubled / self.sung.max(1e-9),
             100.0 * self.covered / self.sung.max(1e-9),
+            100.0 * self.masked / self.sung.max(1e-9),
         )
     }
 }
