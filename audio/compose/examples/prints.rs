@@ -23,6 +23,11 @@ fn main() {
             Ok(p) => p,
             Err(e) => { println!("REFUSED breakcore {n} {style} {e}"); continue }
         };
+        // (What each switch was given: where its middle ends, if it has one.)
+        for s in p.steps.iter().filter(|s| s.said.starts_with("(develop switch")) {
+            let wrote: Vec<&str> = s.wrote.split_whitespace().take(3).collect();
+            println!("MIDDLE breakcore {n} {style} bar {:.2} {}", s.from + 1.0, wrote.join(" "));
+        }
         let mut h = DefaultHasher::new();
         format!("{} {:?} {}", held(&p.score), p.beats, p.page).hash(&mut h);
         println!("PRINT breakcore {n} {style} {:016x}", h.finish());
