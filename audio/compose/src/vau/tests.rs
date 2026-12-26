@@ -14,6 +14,7 @@ mod heard;
 mod machine;
 mod rewriting;
 mod sound;
+mod sung;
 mod tape;
 mod worlds;
 mod worlds_a;
