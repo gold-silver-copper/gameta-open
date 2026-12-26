@@ -444,8 +444,30 @@ fn no_thall_is_dear_to_write() {
     }
 }
 
+/// Whether the riff as it is just then strikes the open string in the bar `at`.
+fn on_the_open_string(p: &Piece, all: &[Scene], meter: f64, at: f64) -> bool {
+    let Some(s) = all.iter().find(|s| s.from <= at + 0.01 && at + 0.01 < s.to) else {
+        return true;
+    };
+    let now = (p.versions.iter()).rfind(|v| v.phrase == "riff" && v.from <= at + 0.01);
+    let riff = now.map_or_else(
+        || phrase(p, "first-riff"),
+        |v| read("v", &v.text).unwrap()[0].clone(),
+    );
+    let bars = &riff.list().unwrap()[1..];
+    let k = ((at - s.from) / meter).round() as usize % bars.len();
+    bars[k].list().unwrap()[2..].iter().any(|n| {
+        let open = n
+            .list()
+            .is_some_and(|l| l.len() == 3 && l[1].to_string() == "0");
+        matches!(n.head(), Some("hit" | "run")) || open
+    })
+}
+
 /// Of the bars the bass plays, how many have the root of their chord for its
-/// lowest note. (Not the last of a scene: there it may play what is coming.)
+/// lowest note. (Not the last of a scene: there it may play what is coming. Nor
+/// one in which the riff has nothing left on the open string: a breakdown may
+/// leave a stroke up the neck alone, and that has no root to be asked for.)
 fn on_its_chords(p: &Piece) -> (usize, usize) {
     let s = song("page", &p.page, shelf).unwrap();
     let chords: Vec<(f64, i32)> = (s.music.events.iter())
@@ -454,11 +476,15 @@ fn on_its_chords(p: &Piece) -> (usize, usize) {
             _ => None,
         })
         .collect();
-    let ends: Vec<f64> = scenes(p).iter().map(|s| s.to).collect();
+    let all_scenes = scenes(p);
+    let ends: Vec<f64> = all_scenes.iter().map(|s| s.to).collect();
     let (mut on, mut all) = (0, 0);
     for (k, (at, root)) in chords.iter().enumerate() {
         let end = chords.get(k + 1).map_or(f64::MAX, |c| c.0);
         if ends.iter().any(|e| (e - end).abs() < 0.01) {
+            continue;
+        }
+        if !on_the_open_string(p, &all_scenes, s.meter.to_f64(), *at) {
             continue;
         }
         let low = (p.beats.iter())
@@ -476,7 +502,7 @@ fn on_its_chords(p: &Piece) -> (usize, usize) {
     (on, all)
 }
 
-/// (A bar of a breakdown may have nothing left but a stroke up the neck.)
+/// The riff goes where the chords go.
 fn the_riff_walks_with_the_chords(p: &Piece) -> Wrong {
     let (on, all) = on_its_chords(p);
     (all < 8 || 10 * on < 8 * all).then(|| format!("{on} of {all} bars on their chord"))
