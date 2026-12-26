@@ -422,6 +422,21 @@ fn what_is_held_over_the_line_is_in_the_chord_it_is_held_into() {
 }
 
 #[test]
+fn a_short_scene_has_short_seams() {
+    // (Scenes of a bar, in four, in three and in seven eighths; and a seam that
+    // asks for eight beats on both sides of the line.)
+    for keep in ["1", "3/4", "7/8"] {
+        let text = page("(seam calm drop (swells 8 lead) (hinge 8 held))", "")
+            .replace("(section 4 ", "(section 1 ")
+            .replace("(section 8 ", "(section 1 ")
+            .replace(" (at 5 (rewrite theme (moved 1)))", "")
+            .replace("(bpm 120)", &format!("(bpm 120) (meter {keep})"));
+        let s = sung(&text);
+        assert!(play::score(&s).is_ok(), "{keep}");
+    }
+}
+
+#[test]
 fn a_seam_is_a_phrase_and_can_be_rewritten() {
     let text = page("crossing (rewrite crossing (put-for 'drums 'bass))", "")
         .replace(
@@ -755,8 +770,20 @@ macro_rules! joined {
             }
 
             #[test]
-            fn its_songs_are_played() {
-                let refused: Vec<String> = (pages($genre, $style, 40).iter())
+            fn one_and_on() { played(0); }
+            #[test]
+            fn forty_and_on() { played(1); }
+            #[test]
+            fn eighty_and_on() { played(2); }
+            #[test]
+            fn six_score_and_on() { played(3); }
+            #[test]
+            fn eight_score_and_on() { played(4); }
+
+            /// Two hundred songs are played, forty at a time, and none refused.
+            fn played(nth: usize) {
+                let refused: Vec<String> = (pages($genre, $style, 40 * (nth + 1)).iter())
+                    .skip(40 * nth)
                     .filter_map(|(n, text)| {
                         let song = song("page", text, shelf).map_err(|e| e.to_string());
                         let played = song.and_then(|s| play::score(&s).map_err(|e| e.0));
