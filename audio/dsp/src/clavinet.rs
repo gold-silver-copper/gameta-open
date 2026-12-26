@@ -152,6 +152,8 @@ struct Key {
     open: f32,
     drift: f32,
     /// What its string is tuned to, and how far the mute bar is on it.
+    /// (`stands`: unbent.)
+    stands: f32,
     tuned: f32,
     muted: f32,
     /// What has come to the bridge, and how far back in it (periods) each
@@ -194,6 +196,7 @@ impl Key {
             freq,
             open,
             drift: own(9),
+            stands: freq,
             tuned: freq,
             muted: 0.0,
             line: Ring::new((2.6 * rate / freq) as usize + 8),
@@ -264,16 +267,18 @@ impl Key {
         self.rings(panel);
     }
 
-    fn shade(&mut self, rate: f32, (bend, gain, tilt): (f32, f32, f32)) {
+    fn shade(&mut self, rate: f32, panel: &Panel, (bend, gain, tilt): (f32, f32, f32)) {
         self.gain = held(gain, 0.0, 16.0, 1.0);
         self.tilt = held(tilt, -1.0, 1.0, 0.0);
         let bend = held(bend, -12.0, 12.0, 0.0);
         if bend.to_bits() != self.bend.to_bits() {
             self.bend = bend;
-            let freq = self.freq * (bend / 12.0).exp2();
+            let freq = self.stands * (bend / 12.0).exp2();
             self.tuned = freq;
             self.string.retune(freq);
             self.period = rate / freq;
+            // (A string tuned anew rings open.)
+            self.rings(panel);
         }
     }
 }
@@ -392,6 +397,7 @@ impl Clavinet {
         let worn = age.max(0.0);
         let cents = key.drift * (2.0 * (1.0 + age.min(0.0)) + 34.0 * worn * worn);
         let freq = key.freq * (cents / 1200.0).exp2();
+        key.stands = freq;
         // (Tuning a string is dear, and most are struck as they stand.)
         if key.tuned.to_bits() != freq.to_bits() {
             key.tuned = freq;
@@ -443,18 +449,18 @@ impl Clavinet {
     /// Bend (semitones), level (a factor) and tilt (-1 dark .. 1 bright) of
     /// every key an owner has, by its owner.
     pub fn express(&mut self, mut of: impl FnMut(u64) -> (f32, f32, f32)) {
-        let rate = self.rate;
+        let (rate, panel) = (self.rate, self.panel);
         for key in self.keys.iter_mut().filter(|k| k.live) {
             if let Some(owner) = key.owner {
-                key.shade(rate, of(owner));
+                key.shade(rate, &panel, of(owner));
             }
         }
     }
 
     pub fn express_one(&mut self, owner: u64, how: (f32, f32, f32)) {
-        let rate = self.rate;
+        let (rate, panel) = (self.rate, self.panel);
         for key in self.keys.iter_mut().filter(|k| k.owner == Some(owner)) {
-            key.shade(rate, how);
+            key.shade(rate, &panel, how);
         }
     }
 
@@ -534,6 +540,7 @@ crate::restore_fields!(Key {
     freq,
     open,
     drift,
+    stands,
     tuned,
     muted,
     line,
