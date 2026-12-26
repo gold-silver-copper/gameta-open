@@ -1,25 +1,7 @@
 use compose::pattern::score::Part;
 use compose::vau::{self, music::What};
 fn main() {
-    for (genre, style, count) in [
-        ("breakcore", "neurofunk", 40),
-        ("breakcore", "mashcore", 40),
-        ("breakcore", "metal", 40),
-        ("witch house", "drag", 40),
-        ("dubstep", "brostep", 40),
-        ("dubstep", "tearout", 40),
-        ("dubstep", "riddim", 40),
-        ("dubstep", "colorbass", 40),
-        ("dubstep", "deep", 40),
-        ("trap", "phonk", 40),
-        ("trap", "pluggnb", 40),
-        ("trap", "atlanta", 40),
-        ("trap", "ukdrill", 40),
-        ("trap", "rage", 40),
-        ("witch house", "hex", 40),
-        ("witch house", "chapel", 40),
-        ("witch house", "static", 40),
-    ] {
+    for (genre, style, count) in [("breakcore", "mashcore", 40)] {
         for n in 93040..93040 + count {
             println!("ID {style} {n}");
             let Ok(page) = vau::page_as(genre, style, n) else {
