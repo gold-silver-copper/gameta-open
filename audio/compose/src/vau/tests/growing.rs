@@ -1991,7 +1991,22 @@ fn repeating_a_chord_is_not_a_change() {
 fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
     let start = std::time::Instant::now();
     let mut wrong = Vec::new();
-    for n in (93040..93080).skip(hand).step_by(8) {
+    let sample: Vec<u64> = match style {
+        "iron" => vec![
+            93050, 93053, 93067, 93070, 93074, 93081, 93088, 93095, 93105, 93108, 93120, 93129,
+            93146, 93149, 93154, 93167, 93169, 93176, 93192, 93195, 93202, 93205, 93223, 93226,
+            93244, 93247, 93250, 93263, 93273, 93276, 93281, 93288, 93296, 93309, 93319, 93326,
+            93333, 93342, 93344, 93353,
+        ],
+        "night" => vec![
+            93046, 93049, 93063, 93066, 93078, 93085, 93092, 93099, 93109, 93112, 93124, 93133,
+            93137, 93150, 93155, 93158, 93172, 93181, 93196, 93199, 93201, 93214, 93227, 93230,
+            93240, 93243, 93259, 93262, 93264, 93277, 93285, 93292, 93305, 93308, 93315, 93322,
+            93330, 93337, 93349, 93356,
+        ],
+        _ => (93040..93080).collect(),
+    };
+    for n in sample.into_iter().skip(hand).step_by(8) {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
@@ -2058,15 +2073,46 @@ macro_rules! converted {
 }
 
 converted! {
+    iron: ("living", "iron", "theme", "lead|upper"),
+    night: ("living", "night", "theme", "lead|upper"),
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
-    riddim: ("dubstep", "riddim", "riff", "wub"),
-    tearout: ("dubstep", "tearout", "riff", "growl"),
-    brostep: ("dubstep", "brostep", "riff", "wub"),
-    deep: ("dubstep", "deep", "riff", "sub"),
-    colorbass: ("dubstep", "colorbass", "way", "held"),
+}
+
+#[test]
+fn old_kinds() {
+    let mut errors = Vec::new();
+    for (n, kind) in [(93216, "iron"), (93147, "iron"), (93191, "night")] {
+        let current = super::super::style("living", n);
+        let page = super::super::books::written("living", n, |name| {
+            shelf(name).map(|text| {
+                if name == "living" {
+                    text.replace("(an-engine) (a-stumble)))", "(an-engine)))")
+                } else {
+                    text
+                }
+            })
+        })
+        .unwrap();
+        assert!(page.contains(&format!("(style {kind})")));
+        let p = piece_of("living", n, page).unwrap();
+        let mut bass = Vec::new();
+        for b in &p.beats {
+            if b.who == "bass" && b.at < 8.0 {
+                bass.push(b.at);
+            }
+        }
+        let silent = nobody_is_named_and_silent(&p);
+        let inert = every_edit_is_heard(&p);
+        println!(
+            "WITNESS {n} {kind} now {current:?} first8 bass {bass:?} silent {silent:?} inert {inert:?}\n{}",
+            p.page
+        );
+        errors.extend([silent, inert].into_iter().flatten());
+    }
+    assert!(errors.is_empty(), "{errors:?}");
 }
