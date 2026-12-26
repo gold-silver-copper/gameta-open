@@ -636,7 +636,26 @@ impl Eval {
     pub fn draw(&mut self, call: &Node) -> f64 {
         // (Each choice draws from its own, known by how it is written: a
         // choice added to a book moves none of the others.)
-        self.draw_as(&call.to_string())
+        // (Scratch: a choice is known by the names its words had.)
+        let mut said = call.to_string();
+        for (new, old) in [
+            ("closing-blow", "a-last-blow"),
+            ("answering-with", "answering"),
+            ("gapped", "opened"),
+            ("half-pace", "dragged"),
+            ("dragged-down", "dragged"),
+            ("four-times", "four-of"),
+            ("sunk-tape", "sunken"),
+            ("gloom", "dread"),
+            ("half-steps-up", "steps-up"),
+            ("every-other-gone", "let-go"),
+            ("chorded-twice", "chorded"),
+            ("busy-from", "paced"),
+            ("next-door", "beside"),
+        ] {
+            said = said.replace(new, old);
+        }
+        self.draw_as(&said)
     }
 
     /// The next draw of the choice known by `name`.
