@@ -16,7 +16,7 @@
   (let spell (a-spell))
   (let shade (between 1 6))
   ; Who says it, and who answers low. (Real voices in one song of four.)
-  (let sings-it (pick '(l witch-voice cello) '(l trombone monks) '(l cello trombone) '(l lead-guitar tuba) '(l horn cello) '(l saw-lead trombone) '(l epiano tuba) '(l cello dark-pads)))
+  (let sings-it (pick '(l witch-voice cello) '(l trombone monks) '(l cello trombone) '(l lead-guitar cello) '(l horn cello) '(l tonewheels trombone) '(l epiano cello) '(l cello dark-pads)))
   (let on-by (pick 1 -1))
   (let drone '(held (loop (low way))))
   (let voice '(lead (loop (low (free theme)))))
