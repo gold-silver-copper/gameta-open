@@ -227,6 +227,37 @@
   (let c6 (chord-for two (* 5 turn) close c5 c2 0))
   (let c7 (chord-for three (+ 2 turn) close c6 c3 0))
   '(found ,c1 ,c2 ,c3 ,c4 ,c5 ,c6 ,c7 ,(chord-for four 1 close c4 c4 1)))
+; The chords of a tune of any length, each of `span` bars: one that has what
+; every one of its bars rests on, if there is one; or what each begins on; or at
+; least what the first does. A tune shorter than eight bars goes round until
+; there are eight, on other chords each time. The last is not home.
+(op harmonised-over (span 'what turn m) here
+  (let sung (written-out what here))
+  (let long (if (< (count sung) 8) 8 (count sung)))
+  (chords-from (chords-over sung span turn 1 (floor (/ (+ long span -1) span)) (floor (/ (+ (count sung) span -1) span)) '(found))))
+(op chords-over (sung span turn k all-of round so-far) here
+  (if (< all-of k) so-far
+    (chords-over sung span turn (+ k 1) all-of round
+      '(found ,@so-far ,(as-long-as span (chord-over sung span turn k (= k all-of) (chord-ago so-far k 1) (chord-ago so-far k (if (< round k) round 2))))))))
+(op as-long-as (span chord) here '(,(called chord) ,span ,@(if (< 1 (count chord)) '(l seven) '(l))))
+; (0 where there is none yet.)
+(op chord-ago (so-far k ago) here (if (< ago k) (nth so-far (- k ago)) 0))
+(op chord-over (sung span turn k at-end before ago) here
+  (let from-bar (+ 1 (* span (- k 1))))
+  (let from (if at-end 1 (* k turn)))
+  (let never (if at-end 1 0))
+  (if (= span 1) (chord-for (written-out (nth sung from-bar) here) from 0 before ago never)
+    (chord-long '(tune ,@(rests-over sung from-bar span)) '(tune ,@(begun-over sung from-bar span)) from (root-of before) (root-of ago) never)))
+(op chord-long (rests begun from x y never) here
+  (either (sought rests from 1 0 x y never) (sought rests from 1 0 x x never)
+          (sought begun from 1 0 x y never) (sought begun from 1 0 x x never)
+          (sought begun from 1 1 x x never) (sought begun from 1 1 0 0 0)
+          (sought '(tune ,(nth begun 1)) from 1 0 x x never)))
+(op rests-over (sung at-bar left) here
+  (if (< left 1) '(l) '(l ,@(resting (written-out (nth sung at-bar) here) 0) ,@(rests-over sung (+ at-bar 1) (- left 1)))))
+(op begun-over (sung at-bar left) here
+  (if (< left 1) '(l)
+    '(l (,(called (nth (resting (written-out (nth sung at-bar) here) 0) 1)) 4) ,@(begun-over sung (+ at-bar 1) (- left 1)))))
 ; The first of these that comes to something; the others are not looked for.
 (op either ('...ways) here (either-from ways 1 here))
 (op either-from (ways k there) here

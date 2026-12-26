@@ -73,6 +73,7 @@ const EDITS: &[(&str, &str)] = &[
     ("(harmonised-in-triads theme 2)", CHORDS),
     ("(harmonised-closely theme 2)", CHORDS),
     ("(dread theme 2)", CHORDS),
+    ("(harmonised-over 2 theme 2)", CHORDS),
     ("brought-home", CHORDS),
     ("homeward", CHORDS),
     ("(against way)", TUNE),

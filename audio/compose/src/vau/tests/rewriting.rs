@@ -1325,6 +1325,57 @@ fn the_chords_of_a_tune_have_every_note_it_rests_on() {
     assert!(!seen.contains_key(&1), "{seen:?}");
 }
 
+/// A tune of any length has chords as long as is said, to its end, and each has
+/// what its every bar begins on.
+#[test]
+fn a_whole_tune_has_chords_as_long_as_is_said() {
+    let mut state = 11_u64;
+    let mut roll = |n: u64| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (state >> 33) % n
+    };
+    let (mut same, mut all) = (0, 0);
+    for n in 0..240_u64 {
+        let many = [4, 8, 8, 12][n as usize % 4];
+        let span = [1, 2, 2, 4][n as usize / 4 % 4];
+        let firsts: Vec<i64> = (0..many).map(|_| roll(9) as i64).collect();
+        let tune: Vec<String> = (firsts.iter())
+            .map(|d| format!("(tune ({d} 2) ({} 1) ({} 1))", roll(8) + 1, roll(8) + 1))
+            .collect();
+        let edit = format!("(harmonised-over {span} theme {})", 1 + n % 6);
+        let page = format!(
+            "(use \"rewriting\") (phrase theme (seq {})) (phrase way (chords (1 8)))
+             (song t (bpm 120) (key d minor) (players (lead cello))
+               (section 12 full (rewrite way {edit}) (lead (loop (free theme)))))",
+            tune.join(" ")
+        );
+        let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{edit}: {e}"));
+        let way = read("t", versions_of(&p, "way")[0]).unwrap()[0].clone();
+        let chords: Vec<(i64, bool)> = (way.list().unwrap()[1..].iter())
+            .map(|c| {
+                let c = c.list().unwrap();
+                assert_eq!(c[1].to_string(), span.to_string(), "{edit}: {way}");
+                (c[0].to_string().parse().unwrap(), c.len() == 3)
+            })
+            .collect();
+        assert_eq!(chords.len(), many.max(8) / span, "{edit}: {way}");
+        for (k, (root, seven)) in chords.iter().enumerate() {
+            // (Four beginnings need not have a chord: the first of them has.)
+            for b in 0..if span == 4 { 1 } else { span } {
+                let up = (firsts[(k * span + b) % many] - root).rem_euclid(7);
+                let has = matches!(up, 0 | 2 | 4) || (up == 6 && *seven);
+                assert!(has, "{edit}: chord {k}, bar {b} of {way}, over {firsts:?}");
+            }
+        }
+        all += chords.len() - 1;
+        same += chords.windows(2).filter(|w| w[0].0 == w[1].0).count();
+    }
+    println!("{same} of {all} chords are the one before");
+    assert!(20 * same < all, "{same} of {all}");
+}
+
 /// Two tunes that creep by half steps, which in sevenths are sweet: with
 /// `dread` nothing over them is, in any mode, from wherever it looks.
 #[test]
