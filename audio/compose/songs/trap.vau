@@ -30,11 +30,12 @@
 ; One song in six is sung, by one player; in the others it is somebody else.
 (op a-voice () here (= (between 1 6) 1))
 ; What a song says when its tune changes: the tune, and the chords from it (the
-; answer in its holes where somebody answers); and when it comes home, for good.
+; answer in its holes where somebody answers); and when it comes home, for good,
+; answered upside down.
 (op it-becomes (hows turn mark) here
   '(l (rewrite theme ,@hows) (rewrite way (chorded theme ,turn ,mark))))
 (op it-comes-home (turn mark) here
-  '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mark) brought-home) (rewrite reply (against way))))
+  '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mark) brought-home) (rewrite reply (answering theme) mirrored)))
 ; ---- Shared trap form walker ----
 ; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
 ; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,

@@ -13,7 +13,7 @@
 ; (Mostly it is silent for the second half of a bar: there the 808 falls.)
 (op a-call () here
   (pick '(c (5 1) (6 1) (- 2)) '(c (6 1) (5 1) (- 2)) '(c (3 1) (2 1) (- 2)) '(c (2 1) (1 1) (- 2)) '(c (- 1/2) (6 1) (5 1) (- 3/2)) '(c (5 1) (6 1/2) (5 1) (- 3/2))
-        '(c (1 3/2) (2 1/2) (- 2)) '(c (5 1) (4 1) (- 2)) '(c (- 1/2) (3 1) (2 1) (- 3/2)) '(c (6 3/4) (5 3/4) (4 1) (- 3/2)) '(c (2 3/4) (1 3/4) (3 1) (- 3/2)) '(c (1 1) (2 1/2) (1 1) (- 3/2))))
+        '(c (1 3/2) (2 1/2) (- 2)) '(c (5 1) (4 1) (- 2)) '(c (- 1/2) (3 1) (2 1) (- 3/2)) '(c (6 3/4) (5 3/4) (4 1) (- 3/2)) '(c (2 3/4) (1 3/4) (2 1) (- 3/2)) '(c (1 1) (2 1/2) (1 1) (- 3/2))))
 (op a-half-close () here
   (pick '(c (4 1) (2 2) (- 1)) '(c (6 1) (5 2) (- 1)) '(c (3 1) (2 3/2) (- 3/2)) '(c (- 1) (3 1) (2 2)) '(c (2 3) (- 1))))
 (op a-peak () here
@@ -22,13 +22,18 @@
   (pick '(c (3 1) (1 2) (- 1)) '(c (2 1) (1 2) (- 1)) '(c (0 1) (1 2) (- 1)) '(c (- 1) (2 1) (1 2)) '(c (3 1/2) (2 1/2) (1 2) (- 1))))
 (op a-long-tune () here
   (let one '(tune ,@(a-call)))
-  (let two '(tune ,@(a-call)))
+  ; (The second call lies where the first does: no jump from one to the other.)
+  (let other '(tune ,@(a-call)))
+  (let two (moved (- (reaches one 1 here) (reaches other 1 here)) other))
   (let down (moved -1 one))
   ; (Where both stay low, so does the peak.)
   (let how-far (if (< (the-larger (reaches one 1 here) (reaches two 1 here)) 4) -3 0))
   '(seq ,one ,two ,down ,(moved how-far '(tune ,@(a-half-close))) ,one ,two ,(moved how-far '(tune ,@(a-peak))) (tune ,@(a-home))))
 (op new-ends () here
   (pick '(then (in-bar 4 (moved 1)) (in-bar 8 (moved 1))) '(then (in-bar 2 (moved 1)) (in-bar 8 (moved -1))) '(then (in-bar 3 mirrored) (in-bar 8 (moved 1))) '(then (in-bar 2 mirrored) (in-bar 6 mirrored))))
+; (For a second time away: never what the first was.)
+(op other-ends () here
+  (pick '(then (in-bar 1 mirrored) (in-bar 4 mirrored)) '(then (in-bar 2 mirrored) (in-bar 7 (moved -1))) '(then (in-bar 4 mirrored) (in-bar 5 (moved 1)) (in-bar 6 (moved 1)))))
 (op far-off () here (pick '(then darkened (moved 1)) '(then darkened (moved -1)) '(then darkened (in-bar 2 mirrored)) '(then darkened (in-bar 6 mirrored))))
 ; ---- The 808: held, and slow to fall ----
 ; Two bars of it: a root left to ring; then one struck again an octave or a
@@ -137,7 +142,7 @@
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by keys))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(new-ends)) turn-three mark)
+          ,@(it-becomes '(e (back-to motif) ,(other-ends)) turn-three mark)
           dreaming
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           ,@all-of-it-sinks
