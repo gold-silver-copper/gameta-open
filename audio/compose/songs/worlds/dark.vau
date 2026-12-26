@@ -106,20 +106,19 @@
 ; first break is whole over what it has become; it finds it only in the middle
 ; of one long rave; or they meet at once, and the cuts go on round them. (They
 ; stay together until the close. Where the song is cut dead the second scene of it
-; is that end; and as the blow cuts the break short there, all eight bars of it
-; are heard in the rave before.)
+; is that end.)
 (op dark-finale (turn which cut long) here
   (let everybody '(given (lead (loop (low (free theme)))) (toll (loop tolling))))
   (let last-word '(given (drums (loop first-break)) (deck (only-cut break))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       ,@(nth '(ways
         (s ,@(if cut
-              '(s (rewrite rave as-written (so ,long full 0.97) ,everybody (doing (at 5 (rewrite shadow (back-to figure))) ,(if (< long 16) '(rewrite break (back-to first-break)) '(at 9 (rewrite break (back-to first-break)))))) rave)
+              '(s (rewrite rave as-written (so ,long full 0.97) ,everybody (doing (at 5 (rewrite shadow (back-to figure))) (at ,(if (< long 16) 5 9) (rewrite break (back-to first-break))))) rave)
               '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (at 5 (rewrite shadow (back-to figure))))) rave
                   (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break (cut-half 5 (roll 4 0.8 1)))))) rave)))
         (s (rewrite rave as-written (so 16 full ,(if cut 0.97 0.99)) ,everybody (doing (at 5 (rewrite break along)) (at 9 (rewrite shadow (back-to figure)) (rewrite break (back-to first-break))))) rave)
         (s ,@(if cut
-              '(s (rewrite rave as-written (so ,long full 0.97) ,everybody (doing ,@(if (< long 16) '(e (rewrite break (back-to first-break)) (at 3 (rewrite shadow (back-to figure)))) '(e (rewrite shadow (back-to figure)) (at 3 (rewrite break along)) (at 9 (rewrite break (back-to first-break))))))) rave)
+              '(s (rewrite rave as-written (so ,long full 0.97) ,everybody (doing (rewrite shadow (back-to figure)) (at 3 (rewrite break along)) (at ,(if (< long 16) 5 9) (rewrite break (back-to first-break))))) rave)
               '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
                   (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break along)))) rave)))) which)))
 ; Its end, half the time, is the height of it: the rave goes on, the first break
