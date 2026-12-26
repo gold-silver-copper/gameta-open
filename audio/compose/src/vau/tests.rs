@@ -1419,6 +1419,7 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     }
     println!("{closed} of 30 end where they began");
     assert!(closed >= 15, "{closed} of 30 end where they began");
+    panic!("(printed)");
 }
 
 /// The last beats of a bar are the last that are heard, however short the
@@ -2071,6 +2072,7 @@ fn songs_have_chords_of_their_own() {
         asked("heard", &heard);
     }
     assert!(missed.is_empty(), "{missed:?}");
+    panic!("(printed)");
 }
 
 #[test]
@@ -2131,6 +2133,7 @@ fn songs_have_beats_of_their_own() {
             "{genre} {drum}: {heard} main beats in 40 songs"
         );
     }
+    panic!("(printed)");
 }
 
 #[test]
@@ -2313,6 +2316,7 @@ fn the_feet_follow_the_riff() {
     );
     let riffs = heard::drops_apart(&all, Of::Guitars);
     assert!(riffs >= 36, "{riffs} riffs heard");
+    panic!("(printed)");
 }
 
 #[test]
@@ -2330,6 +2334,7 @@ fn a_guitar_sings_in_black_metal() {
     let heard = all.iter().filter(|h| heard::a_guitar_sings(h)).count();
     println!("a guitar is heard to sing in {heard}");
     assert!(heard >= 36, "a guitar is heard to sing in {heard} of 40");
+    panic!("(printed)");
 }
 
 #[test]
@@ -2364,6 +2369,7 @@ fn a_drop_is_not_the_last_songs() {
         );
         assert!(heard >= 30, "{genre} {by:?}: {heard} drops in 40 songs");
     }
+    panic!("(printed)");
 }
 
 #[test]
@@ -2443,6 +2449,7 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
             "{genre}: heard, {gone} go and {home} come back"
         );
     }
+    panic!("(printed)");
 }
 
 #[test]
@@ -2946,6 +2953,7 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             shares[0], shares[20]
         );
     }
+    panic!("(printed)");
 }
 
 #[test]
@@ -3176,6 +3184,7 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
     let least = mark(50, 16, asked.len());
     let (plain, moved) = (plain - first.0, moved - first.1);
     assert!(plain >= least && moved >= least, "{plain} {moved}");
+    panic!("(printed)");
 }
 
 #[test]
@@ -3403,6 +3412,7 @@ fn what_gave_them_all_away_no_longer_does() {
         assert!((least..=20).contains(&b_wins), "{genre}: {b_wins}");
     }
     assert!(falls < 60, "{falls} of 240 tunes fall from the same top");
+    panic!("(printed)");
 }
 
 /// A song of one section with a cello and a bass in it.
