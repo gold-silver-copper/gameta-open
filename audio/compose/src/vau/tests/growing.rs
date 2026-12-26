@@ -219,6 +219,11 @@ fn nothing_is_prepared(p: &Piece) -> Wrong {
         }
         if let Some(body) = left.remove(&name) {
             words(&body, &mut pending);
+            // A player in a rewritten weave may be the first to name a
+            // counter-subject. Follow only versions of reachable phrases.
+            for v in p.versions.iter().filter(|v| v.phrase == name) {
+                words(&read("version", &v.text).unwrap()[0], &mut pending);
+            }
         }
     }
     left.keys()
@@ -403,6 +408,21 @@ fn reading(p: &Piece, omit: Option<usize>) -> R<play::Song> {
         words
             .names
             .set("leave-out".into(), Value::Num(Q::bars(k as i64)));
+        // The next voice and the cast that hands it the subject are one
+        // decision. Changing either alone can leave an empty cast.
+        let v = &p.versions[k];
+        if p.genre == "baroque"
+            && matches!(v.phrase.as_str(), "cast" | "order")
+            && let Some(j) = p.versions.iter().position(|w| {
+                w.from == v.from
+                    && w.phrase != v.phrase
+                    && matches!(w.phrase.as_str(), "order" | "cast")
+            })
+        {
+            words
+                .names
+                .set("leave-pair".into(), Value::Num(Q::bars(j as i64)));
+        }
         words.names.set("keep-one".into(), Value::Prim(keep_one));
         words.names.set("section".into(), Value::Prim(section));
     } else {
@@ -457,7 +477,10 @@ fn keep_one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some(Value::Num(k)) = here.names.get("leave-out") else {
         return call.fault("which edit?");
     };
-    if ev.song.versions.len() == k.floor() as usize {
+    let at = ev.song.versions.len();
+    let paired =
+        matches!(here.names.get("leave-pair"), Some(Value::Num(n)) if n.floor() as usize == at);
+    if paired || at == k.floor() as usize {
         let Some(Value::Phrase(old)) = name.word().and_then(|w| here.names.get(w)) else {
             return name.fault("not a phrase");
         };
@@ -693,7 +716,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         );
         if v.phrase == phrase {
             let state = resolve(n.to_string());
-            if state != seed && !seen.insert(state.clone()) {
+            if phrase != "subject" && state != seed && !seen.insert(state.clone()) {
                 return Some(format!(
                     "bar {} L{}: {phrase} repeats a departure",
                     bar(v.from),
@@ -710,11 +733,22 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         return Some(format!("{phrase} must come home once, at its last change"));
     }
     let entry = matches!(phrase, "subject" | "ritornello");
+    let mut entering: BTreeSet<_> = first
+        .get("order")
+        .and_then(Node::list)
+        .unwrap_or_default()
+        .iter()
+        .skip(1)
+        .filter_map(Node::word)
+        .collect();
+    let mut subject_states = BTreeSet::new();
+    let mut checked = BTreeSet::new();
     let mut opening = None;
     let mut span = 0.;
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
-    let handoff = p.genre == "dungeon synth" && player == "lead|second";
+    let handoff =
+        p.genre == "dungeon synth" && p.page.contains("(style procession)") && phrase == "theme";
     let mut coda = None;
     let mut back = false;
     let mut kit_until = 0.;
@@ -777,6 +811,35 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             notes.push((((l.to - l.from) * 960.).round() as i64, i32::MIN));
         }
         let k = changes.partition_point(|(at, _)| *at <= l.from);
+        if phrase == "subject" && checked.insert(k) {
+            // During the exposition everyone gets the subject or answer
+            // once. After it distinguish key, transformation and singer.
+            let opening_voice = entering.remove(who);
+            if !opening_voice && k > 0 && changes[k - 1].1 != seed {
+                let state = &changes[k - 1].1;
+                let n = &read("subject", state).unwrap()[0];
+                let abroad = n.head() == Some("with")
+                    && n.list()
+                        .and_then(|l| l.last())
+                        .is_some_and(|t| t.to_string() == seed);
+                let company = if abroad {
+                    p.versions
+                        .iter()
+                        .rev()
+                        .find(|v| v.phrase == "cast" && v.from <= l.from)
+                        .map(|v| &v.text)
+                } else {
+                    None
+                };
+                if !subject_states.insert((who, state.clone(), company)) {
+                    return Some(format!(
+                        "bar {} L{}: {who} repeats a departure of the subject",
+                        bar(l.from),
+                        l.line
+                    ));
+                }
+            }
+        }
         if k == 0 && call.plain {
             if opening.is_none() {
                 opening = Some(notes);
@@ -793,11 +856,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let seed_call = changes[k - 1].1 == seed || call.first_break;
         let completes =
             !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
-        let lower = handoff
+        let handed_on = handoff
             && who == "second"
             && notes.len() == home.len()
-            && notes.iter().zip(home.iter()).all(|(n, h)| n.1 + 12 == h.1);
-        if (notes == *home || completes || lower) && (phrase != "break" || seed_call) {
+            && (notes[0].1 - home[0].1).abs() == 12
+            && notes
+                .iter()
+                .zip(home.iter())
+                .all(|(n, h)| n.1 - h.1 == notes[0].1 - home[0].1);
+        if (notes == *home || completes || handed_on) && (phrase != "break" || seed_call) {
             if l.from >= late && away.len() >= 2 {
                 // An earlier refrain is not the last return. Only what
                 // follows the last complete statement has to be a coda.
@@ -924,6 +991,25 @@ fn going_home_is_not_going_back_and_forth() {
     assert_eq!(check(short), None);
     let late = refrain.replace("verse)", "verse (section 24 close (lead (hold 1))))");
     assert!(check(late).unwrap().contains("never comes home"));
+    let handed_on = refrain
+        .replace("(song t", "(song t (style procession)")
+        .replace(
+            "(players (lead cello))",
+            "(players (lead cello) (second cello))",
+        )
+        .replace(
+            "verse)",
+            "(section 8 full (second (loop (low (free theme))))))",
+        );
+    let march = |page: String| {
+        journey(
+            &piece_of("dungeon synth", 0, page).unwrap(),
+            "theme",
+            "lead|second",
+        )
+    };
+    assert_eq!(march(handed_on.clone()), None);
+    assert!(march(handed_on.replace("(style procession)", "(style crypt)")).is_some());
     let fugue = refrain
         .replace("theme", "subject")
         .replace("lead", "treble");
@@ -951,6 +1037,18 @@ fn going_home_is_not_going_back_and_forth() {
         let change = format!("(rewrite subject (back-to (tune {body})))");
         assert!(last(&change).unwrap().contains("never comes home"));
     }
+    let mirror = fugue
+        .replace("turned-round", "mirrored")
+        .replace("(lifted 2)", "mirrored");
+    assert!(
+        journey(
+            &piece_of("baroque", 0, mirror).unwrap(),
+            "subject",
+            "treble"
+        )
+        .unwrap()
+        .contains("repeats")
+    );
     // The alias put back by as-written still points at the original notes.
     // Copying the notes into the version makes the same music from new source.
     let long = page.replace("verse)", "verse verse verse)");
