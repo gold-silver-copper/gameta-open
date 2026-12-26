@@ -3,6 +3,7 @@
 ; longer (joined-by (bass (loop low-line))))`, or by itself for the next time.
 ; Every section edited here says its heat. An edit is asked where it is said:
 ; `(the along here)` is how far an `until` has got.
+(use "rewriting")
 (op form-bars (m) here (eval (nth m 1) here))
 (op form-heat (m) here (eval (nth m 3) here))
 (op form-of (long kind hot m) here '(section ,long ,kind ,hot ,@(tail (tail (tail m)))))
