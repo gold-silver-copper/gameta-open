@@ -43,7 +43,7 @@
 (op quickened (m) here (fg-paced 1/2 (source m here)))
 (op fg-paced (by m) here
   (fg-kept m (item-by-item (vau (n k all) there '(,(called n) ,(* by (eval (nth n 1) here)))) (fg-plain m))))
-; ---- One bar of it, and that on one step after another ----
+; ---- One bar of it, and that on one step after another (`-`: a bar of rest) ----
 (op only-bar (which m) here
   (let m (source m here))
   (let line-of (fg-plain m))
@@ -56,14 +56,16 @@
   (let starts (if (< from low-edge) low-edge from))
   (let ends (if (< high-edge to) high-edge to))
   (let others (fg-between line-of low-edge high-edge (+ k 1) to))
-  (if (< starts ends) '(all (,(called (nth line-of k)) ,(- ends starts)) ,@others) others))
+  (if (< starts ends)
+    '(all (,(called (nth line-of k)) ,(- ends starts) ,@(if (< (count (nth line-of k)) 2) '(none) (tail (nth line-of k)))) ,@others)
+    others))
 (op in-sequence ('shifts m) here
   (let m (source m here))
   (let line-of (fg-plain m))
   (fg-kept m '(,(called line-of) ,@(fg-on-steps line-of shifts 1))))
 (op fg-on-steps (line-of shifts k) here
   (if (< (count shifts) k) '(none)
-    '(all ,@(fg-stepped line-of (eval (nth shifts k) here)) ,@(fg-on-steps line-of shifts (+ k 1)))))
+    '(all ,@(if (is (nth shifts k) '-) '(tune (- 4)) (fg-stepped line-of (eval (nth shifts k) here))) ,@(fg-on-steps line-of shifts (+ k 1)))))
 (op fg-stepped (line-of by) here
   (item-by-item
     (if (fg-stands line-of) (vau (c k all) there '(,(fg-deg (+ by (eval (called c) here))) ,@c))
@@ -114,13 +116,15 @@
 ; ---- The scene ----
 (op fg-long (beneath k) here
   (if (< (count beneath) k) 0 (+ (eval (nth (nth beneath k) 1) here) (fg-long beneath (+ k 1)))))
+(op fg-length (m) here (if (is (called m) 'seq) (fg-lengths m 1) (fg-long (fg-plain m) 1)))
+(op fg-lengths (m k) here (if (< (count m) k) 0 (+ (fg-length (nth m k)) (fg-lengths m (+ k 1)))))
 (op as-long-as ('beneath m) here
-  (form-of (fg-long (fg-plain (source beneath here)) 1) (nth m 2) (nth m 3) m))
+  (form-of (fg-length (source beneath here)) (nth m 2) (nth m 3) m))
 (op staged ('beneath 'rules from to m) here
   (let resting (fg-episodic (nth (source rules here) 1)))
   (let warm (+ from (* (- to from) (the along here))))
   (form-heated (/ (floor (* 100 (if resting (- warm 0.12) warm))) 100)
-    (form-of (fg-long (fg-plain (source beneath here)) 1) (if resting 'still (if (< warm 0.55) 'quiet 'full)) 0.5 m)))
+    (form-of (fg-length (source beneath here)) (if resting 'still (if (< warm 0.55) 'quiet 'full)) 0.5 m)))
 ; ==== Writing one ====
 ; The plan: tonic, mode, the subject's bars, the order the voices enter,
 ; the other key (semitones from home, its mode, its degree here), and what

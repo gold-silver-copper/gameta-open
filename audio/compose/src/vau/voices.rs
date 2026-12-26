@@ -1058,12 +1058,9 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         (Some("weave"), [cast, ground, was]) => {
             ev.making(call, 64 * cast.list().map_or(0, <[Node]>::len) as u64)?;
-            weave(
-                call,
-                [cast, ground, was],
-                here,
-                seed::mix(own, ev.song.seed),
-            )?
+            let three = ev.song.meter < Q::BAR;
+            let own = (seed::mix(own, ev.song.seed), three);
+            weave(call, [cast, ground, was], here, own)?
         }
         (Some("chase"), [leader]) => chase(call, leader, None, here)?,
         (Some("chase"), [leader, ground]) => chase(call, leader, Some(ground), here)?,
@@ -1534,12 +1531,18 @@ type Sings = (Node, Vec<(Option<i32>, usize)>);
 /// written against all the others; `rests` is not there; `pedal` holds the
 /// fifth, `roots` the root of each chord. In a section that is a `close` the
 /// last chord is held by all.
-fn weave(call: &Node, [cast, ground, was]: [&Node; 3], here: &Here, own: u64) -> R<Node> {
+fn weave(
+    call: &Node,
+    [cast, ground, was]: [&Node; 3],
+    here: &Here,
+    (own, three): (u64, bool),
+) -> R<Node> {
     let pen = Pen {
         at: call.at.clone(),
     };
     let (settings, key, chords) = grounds(ground, here)?;
     let mut under = before();
+    under.three = three;
     let len = lay(&mut under, &chords, &key)?;
     if &*here.world.role != "close" {
         under.rest = usize::MAX;
