@@ -76,16 +76,16 @@
 (op whole-song () here
   (let motif-is (doom-tune))
   (let over-it (pick 0 1 1))
-  (let six (ways-under motif-is))
-  (let turn (turn-for six (between 1 3) '(ways) 9 1))
+  (let six (first-ways motif-is))
+  (let turn (turn-for six (between 1 6) '(ways) 18 1))
   (let way (nth six turn))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let bpm (a-tempo))
   (let shape (pick 1 2 3 4 5))
   ; (A song that is not the slowest has time for something to go on longer: its
   ; rests, or its close.)
-  (let longer (if (< 67 bpm) (pick 0 2 3) 0))
-  (let who (hire 'cello 'trombone 'horn 'tuba 'lead-guitar 'clarinet))
+  (let longer (if (< 69 bpm) (pick 0 2 3) (if (< 66 bpm) (pick 0 3) 0)))
+  (let who (hire 'cello 'trombone 'horn 'lead-guitar 'clarinet))
   (let goes (with-rests (doom-ways shape said over-it) '(hard weight) 1 (pick 'still 'alone)))
   '(page
     ; doom: a riff that takes longer and longer
