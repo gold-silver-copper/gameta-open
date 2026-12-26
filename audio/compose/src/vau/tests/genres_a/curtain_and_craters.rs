@@ -4,6 +4,7 @@
 
 use super::black_metal::{Asked, asked};
 use crate::vau::music::What;
+use crate::vau::read::read;
 use crate::vau::tests::Scene;
 use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, play, styled};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +23,21 @@ fn strings(a: &Asked, s: &Scene) -> usize {
     at_once.values().map(BTreeSet::len).max().unwrap_or(0)
 }
 
+/// The edits that leave a phrase as it was.
+fn idle(p: &Piece, a: &Asked) -> Vec<String> {
+    let mut now: BTreeMap<&str, String> = BTreeMap::new();
+    let mut idle = Vec::new();
+    for v in &p.versions {
+        let text = read("v", &v.text).unwrap()[0].to_string();
+        let was = (now.insert(&v.phrase, text.clone()))
+            .or_else(|| a.first(&v.phrase).map(|n| n.to_string()));
+        if was == Some(text) {
+            idle.push(format!("bar {}: {} changes nothing", v.from + 1.0, v.said));
+        }
+    }
+    idle
+}
+
 /// Three storms on end, if there are: nobody hears the third.
 fn three_on_end(a: &Asked) -> Option<String> {
     let storms = |w: &[Scene]| w.iter().all(|s| s.role == "full");
@@ -36,6 +52,7 @@ fn opens(page: String) -> Vec<String> {
     let mut wrong = Vec::new();
     wrong.extend(ends_at_home(&p, false));
     wrong.extend(three_on_end(&a));
+    wrong.extend(idle(&p, &a));
     // A call goes somewhere in its third bar or its fourth.
     let line = a.first("motif").unwrap();
     let bars: Vec<String> = (line.list().unwrap().iter().skip(1))
@@ -88,6 +105,7 @@ fn blown_open(page: String) -> Vec<String> {
     let mut wrong = Vec::new();
     wrong.extend(ends_at_home(&p, true));
     wrong.extend(three_on_end(&a));
+    wrong.extend(idle(&p, &a));
     // Every note is written where its player has it.
     // (A test has a process of its own: nobody else writes here.)
     play::REACHED.lock().unwrap().clear();
@@ -200,6 +218,9 @@ fn every_charge_of_war_leaves_a_wider_hole() {
     assert_ne!(page, other);
     let found = blown_open(other);
     assert!(found.iter().any(|w| w.contains("of nobody")), "{found:?}");
+    // One whose crawl is on its long home note already comes down to it all the same.
+    let at_home = page_as("breakcore", "war", 93_052).unwrap();
+    assert_eq!(blown_open(at_home), Vec::<String>::new());
     // The still before the finale made a storm, and an end that is not home.
     for (was, is, said) in [
         (" still 0.22)", " full 0.92)", "three storms"),

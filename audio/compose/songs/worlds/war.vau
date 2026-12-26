@@ -28,8 +28,14 @@
         '(seq ,first ,(war-bar 4 1 1) ,(war-bar one 2 3) ,(war-fall two 5 4))
         '(seq ,(war-fall one 5 4) ,(war-bar two 3 2) ,(war-bar one 3 2) ,(war-bar two 1 2))
         '(seq ,first ,(war-bar 4 0 0) ,(war-bar one 2 3) ,(war-bar two 2 1))))
-; It ends at home: its last bar, or all of it.
-(op come-down (m) here (item-by-item (vau (b k all) there (if (= k all) '(tune (1 4)) b)) (source m here)))
+; It ends at home: its last bar, or all of it. One that is there already, on one
+; long note, comes down to it from right above, a bar long.
+(op come-down (m) here
+  (let m (source m here))
+  (let last-bar (nth m (count m)))
+  (let there-already (* (= (count last-bar) 1) (= (eval (called (nth last-bar 1)) here) 1)))
+  (item-by-item (vau (b k all) there
+    (if (= k all) '(tune (1 4)) (if (* there-already (= k (- all 1))) '(tune (2 4)) b))) m))
 (op laid-down (m) here '(seq (tune (1 4))))
 ; ---- The front ----
 ; So many beats of it from there on are gone.
