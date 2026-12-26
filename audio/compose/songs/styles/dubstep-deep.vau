@@ -128,10 +128,10 @@
     ; (Everything comes in by itself, and there is one build in the song.)
     '(l ,(a-falling-in) drop ,@first-air ,@elsewhere ,wide-and-down ,@turning ,@sung-air ,@one-air ,@further ,calm up)
     '(l ,(a-falling-in) drop ,@elsewhere ,rested ,@first-air ,@one-air ,@sung-air ,@further ,wide up)
-    '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,rested up ,@sung-air ,@further ,wide-and-down ,@one-air ,calm up))
+    '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,rested up ,@sung-air ,@further ,wide-and-down ,@one-air ,calm up)
     '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,rested ,@one-air ,@turning ,@sung-air ,@further ,calm up)
     '(l ,(a-falling-in) drop ,@elsewhere ,calm up ,@first-air ,@turning ,@sung-air ,@further ,wide-and-down)
-    '(l ,(an-opening) up drop ,@elsewhere ,rested up ,@first-air ,@sung-air ,@further ,wide-and-down))
+    '(l ,(an-opening) up drop ,@elsewhere ,rested up ,@first-air ,@sung-air ,@further ,wide-and-down)))
   '(page
     ; deep: a line for the sub, and more and more room in it
     (use "forms")
