@@ -820,6 +820,14 @@ fn fist_at_the_lines() {
                     any = true;
                     if bad <= 24 {
                         let seam = if side == "before" { i + 1 } else { i };
+                        let names: Vec<&str> = (p.page.match_indices("(seam "))
+                            .map(|(k, _)| p.page[k + 6..].split(" (").next().unwrap())
+                            .collect();
+                        println!(
+                            "FISTNAME {n} {side} {:?} of {}",
+                            names.get(seam - 1),
+                            names.len()
+                        );
                         println!(
                             "FIST {n} {side} the line into {} (scene {seam}) bar {:.2}: feet alone at {lone:?}; hand {hand:?}",
                             all[seam].role,
