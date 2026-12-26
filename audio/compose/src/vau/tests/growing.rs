@@ -1570,8 +1570,6 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
-    void: ("thall", "void", "riff", "guitars"),
-    doom: ("thall", "doom", "riff", "guitars"),
-    deathcore: ("thall", "deathcore", "riff", "guitars"),
-    melodeath: ("thall", "melodeath", "riff", "guitars"),
+    crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
+    procession: ("dungeon synth", "procession", "theme", "lead|second"),
 }
