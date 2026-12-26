@@ -7,7 +7,7 @@
 //!   read_song file PATH...
 
 use compose::pattern::form::Line;
-use compose::pattern::score::{Part, Score, Wobble};
+use compose::pattern::score::{Kit, Part, Score, Wobble};
 use compose::vau::facts;
 use compose::vau::ground::{self, Chord};
 use compose::vau::music::{Event, Music, What};
@@ -676,17 +676,41 @@ fn print_song_report(
         .collect();
     println!("PLAYERS: {}", players_str.join(", "));
     let mut wobbles: BTreeMap<String, &Wobble> = BTreeMap::new();
+    let mut kits: BTreeMap<String, &Kit> = BTreeMap::new();
     if let Some(sc) = score {
         let mut wdesc: Vec<String> = Vec::new();
+        let mut kdesc: Vec<String> = Vec::new();
         for (name, part) in sc.parts() {
-            if let Part::Wobble(w) = part {
-                wdesc.push(format!("{name}({:?})", w.preset));
-                let key = name.split_whitespace().next().unwrap_or(name).to_owned();
-                wobbles.entry(key).or_insert(w);
+            match part {
+                Part::Wobble(w) => {
+                    wdesc.push(format!("{name}({:?})", w.preset));
+                    let key = name.split_whitespace().next().unwrap_or(name).to_owned();
+                    wobbles.entry(key).or_insert(w);
+                }
+                Part::Kit(k) => {
+                    use synth::instruments::node::Drum;
+                    let (mut kk, mut ks, mut kg, mut kh, mut ko) = (0usize, 0, 0, 0, 0);
+                    for n in &k.notes {
+                        match n.v.drum {
+                            Drum::Kick => kk += 1,
+                            Drum::Snare | Drum::Clap => ks += 1,
+                            Drum::Ghost => kg += 1,
+                            Drum::Hat => kh += 1,
+                            _ => ko += 1,
+                        }
+                    }
+                    kdesc.push(format!("{name}(K={kk} S={ks} g={kg} h={kh} o={ko})"));
+                    let key = name.split_whitespace().next().unwrap_or(name).to_owned();
+                    kits.entry(key).or_insert(k);
+                }
+                _ => {}
             }
         }
         if !wdesc.is_empty() {
             println!("WOBBLES: {}", wdesc.join(", "));
+        }
+        if !kdesc.is_empty() {
+            println!("PLAYED_KITS: {}", kdesc.join(", "));
         }
     }
     if !warnings.is_empty() {
@@ -1084,6 +1108,92 @@ fn print_song_report(
             }
 
             player_lines.push(format!("    {pname:<8} {}", parts_out.join("  ")));
+            if let Some(kit) = kits.get(pname) {
+                use synth::instruments::node::Drum;
+                let mut grid = vec!['.'; slots];
+                let mut extras: Vec<String> = Vec::new();
+                let (mut ks, mut ss, mut gs, mut hs, mut os) = (0usize, 0, 0, 0, 0);
+                for n in &kit.notes {
+                    let at = n.at.to_f64();
+                    if at < b_start - 1e-6 || at >= b_end - 1e-6 {
+                        continue;
+                    }
+                    let pos16 = (at - b_start) * 16.0;
+                    let idx_f = pos16.round();
+                    let off_grid = (pos16 - idx_f).abs() > 0.12;
+                    let idx = idx_f.clamp(0.0, (slots.saturating_sub(1)) as f64) as usize;
+                    let ch = match n.v.drum {
+                        Drum::Kick => {
+                            ks += 1;
+                            'K'
+                        }
+                        Drum::Snare | Drum::Clap => {
+                            ss += 1;
+                            'S'
+                        }
+                        Drum::Ghost => {
+                            gs += 1;
+                            'g'
+                        }
+                        Drum::Hat => {
+                            hs += 1;
+                            'h'
+                        }
+                        _ => {
+                            os += 1;
+                            'o'
+                        }
+                    };
+                    if off_grid {
+                        extras.push(format!("@{pos16:.1}:{ch}"));
+                    } else if let Some(slot) = grid.get_mut(idx) {
+                        *slot = match (*slot, ch) {
+                            ('.', c) => c,
+                            ('K', 'S') | ('S', 'K') => 'X',
+                            ('K', 'h')
+                            | ('h', 'K')
+                            | ('K', 'o')
+                            | ('o', 'K')
+                            | ('K', 'g')
+                            | ('g', 'K') => 'k',
+                            ('S', 'h')
+                            | ('h', 'S')
+                            | ('S', 'o')
+                            | ('o', 'S')
+                            | ('S', 'g')
+                            | ('g', 'S') => 's',
+                            ('X', 'h')
+                            | ('h', 'X')
+                            | ('X', 'o')
+                            | ('o', 'X')
+                            | ('X', 'g')
+                            | ('g', 'X') => 'X',
+                            ('k', 'S') | ('S', 'k') | ('s', 'K') | ('K', 's') => 'X',
+                            ('k', 'h') | ('k', 'o') | ('k', 'g') => 'k',
+                            ('s', 'h') | ('s', 'o') | ('s', 'g') => 's',
+                            ('h', 'o') | ('o', 'h') => 'o',
+                            ('h', 'g') | ('g', 'h') | ('o', 'g') | ('g', 'o') => 'g',
+                            (prev, c) => {
+                                if prev != c {
+                                    extras.push(format!("@{idx}:{c}"));
+                                }
+                                prev
+                            }
+                        };
+                    }
+                }
+                if ks + ss + gs + hs + os > 0 {
+                    let gstr: String = grid.into_iter().collect();
+                    let ex = if extras.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" +[{}]", extras.join(" "))
+                    };
+                    player_lines.push(format!(
+                        "    played   |{gstr}| (K{ks} S{ss} g{gs} h{hs} o{os}){ex}"
+                    ));
+                }
+            }
         }
 
         if player_lines.is_empty() {
