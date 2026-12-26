@@ -34,7 +34,8 @@
 //! the strings are to twist), `flat` (how much of the hair's width lies on the string), `grit` (its
 //! rosin's); `spread` (how much
 //! brighter each string is than the one under it); and the body's `hill`,
-//! `bridge`, `solid`, `bounce` and `plates` ([`dsp::cello::Wood`]). `--notes`
+//! `bridge`, `solid`, `bounce`, `plates` and
+//! `ready` (times how readily the bridge moves it: [`dsp::cello::Wood`]). `--notes`
 //! writes a file for every size and combination, its hand rocking by `--vibrato`
 //! (0 where nothing is said). `--only N` keeps `--tuning`, `--settle` and
 //! `--weights` to string N.
@@ -863,9 +864,13 @@ fn main() -> ExitCode {
                     "bridge" => size.body.bridge = f64::from(*value),
                     "solid" => size.body.solid = f64::from(*value),
                     "bounce" => size.body.bounce = f64::from(*value),
+                    "ready" => {
+                        size.body.ready *= f64::from(*value);
+                        size.body.signature.iter_mut().for_each(|m| m.2 *= f64::from(*value));
+                    }
                     "plates" => size.body.plates = f64::from(*value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, grit, hill, bridge, solid, bounce or plates");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, spread, twist, ribbon, stretch, flat, grit, hill, bridge, solid, bounce, plates or ready");
                         return ExitCode::FAILURE;
                     }
                 }

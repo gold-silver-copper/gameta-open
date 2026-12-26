@@ -555,6 +555,44 @@ fn a_string_set_singing_goes_on_as_it_was_set(of: &Of) {
     }
 }
 
+/// A player who leans harder on the bow brightens the note, and one who draws
+/// it lightly keeps it: at four tenths of a plain weight, at a plain one and
+/// at a third more, the string lets go once a period, and what it pulls the
+/// bridge with over its eighth partial grows each time, by a half and more in
+/// all. (A stroke that only starts lightly falls into letting go twice, an
+/// octave's whistle that measures brighter than a firm one: so a stroke
+/// starts with weight whatever is asked of the rest of it.)
+fn a_harder_bow_is_brighter_and_a_light_one_keeps_the_note(of: &Of) {
+    for (seed, string) in [(1, 2), (4, 3)] {
+        let pitch = of.size.midi(string) + 5.0;
+        let hz = crate::hz(pitch);
+        let bright = [0.4f32, 1.0, 1.35].map(|tone| {
+            let ask = Ask {
+                tone,
+                string: Some(string as u8),
+                ..Ask::new(0.1, 1.2, pitch)
+            };
+            let mut player = Cellist::of(&of.size, R, seed, &[ask]);
+            let felt = take2((1.25 * R) as usize, || {
+                player.run();
+                let (_, slip, pull) = player.cello().felt(string);
+                (pull, if slip == 0.0 { 0.0 } else { 1.0 })
+            });
+            let (pull, slid) = (last(&felt.0, 0.5), last(&felt.1, 0.5));
+            let slid: Vec<bool> = slid.iter().map(|s| *s != 0.0).collect();
+            let what = format!("seed {seed} string {string} at {tone}");
+            let goes = lettings_go(&slid, R / self::pitch(pull, hz));
+            assert!((goes - 1.0).abs() < 0.12, "{what}: {goes} lettings-go a period");
+            let bands = [(8.5 * hz, 40.0 * hz), (0.5 * hz, 40.0 * hz)];
+            let power = crate::measure::band_power(pull, R, 16_384, 4096, &bands);
+            (power[0] / power[1]).sqrt()
+        });
+        let what = format!("seed {seed} string {string}: {bright:?}");
+        assert!(bright[1] > bright[0] && bright[2] > 0.97 * bright[1], "{what}");
+        assert!(bright[2] > 1.5 * bright[0], "{what}");
+    }
+}
+
 /// A mute is weight on the bridge: the heavier, the less comes through above
 /// the bridge's resonance (a heavy one a third or less of the level that
 /// came through without), while what is far under it goes on as it was.
@@ -601,6 +639,7 @@ macro_rules! laws {
                 a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune,
                 a_string_set_singing_goes_on_as_it_was_set,
                 a_mute_takes_the_top_off,
+                a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
             ];)*
         }
     };
