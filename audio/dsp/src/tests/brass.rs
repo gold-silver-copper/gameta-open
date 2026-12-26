@@ -934,3 +934,59 @@ fn a_trombones_slide_goes_through_what_lies_between() {
     );
     assert!(cents(span(&x, 0.9, 1.2), from).abs() < 12.0);
 }
+
+/// Vibrato asked for rocks any note, begun with it or held already, as
+/// quick as is asked; none asked, a plain note does not rock.
+#[test]
+fn vibrato_asked_for_rocks_a_plain_note() {
+    // How much of the pitch's wander is at `speed`, in cents: the pitch
+    // every 20 ms, over two seconds.
+    let rocks = |x: &[f32], f: f32, speed: f32| {
+        let pitches: Vec<f32> = (0..100)
+            .map(|k| {
+                let at = 1.0 + k as f32 * 0.02;
+                let s = span(x, at, at + 0.06);
+                1200.0 * (loudest(s, R, f * 2.0 * 0.96, f * 2.0 * 1.04) / (2.0 * f)).log2()
+            })
+            .collect();
+        let middle = mean(&pitches);
+        let about: Vec<f32> = pitches.iter().map(|p| p - middle).collect();
+        tone(&about, 50.0, speed)
+    };
+    for (name, patch) in FAMILY {
+        let (low, top) = patch.range();
+        let n = ((low + top) / 2.0).round();
+        let play = |vibrato: f32, rock: f32| {
+            let mut b = Brass::new(R, patch, 7);
+            b.turn(BrassTurns {
+                rock,
+                unsteady: 0.0,
+                ..BrassTurns::default()
+            });
+            b.play(Breath::Long, hz(n), 0.6, (3.1 * R) as u64);
+            // (Asked half a second into the note.)
+            let mut x = take((0.5 * R) as usize, || b.run());
+            b.express(1.0, 0.0, vibrato, 1.0);
+            x.extend(take((2.6 * R) as usize, || b.run()));
+            x
+        };
+        let near = |x: &[f32], hertz: f32| {
+            (-4..=4)
+                .map(|k| rocks(x, hz(n), hertz * (1.0 + k as f32 * 0.02)))
+                .fold(0.0, f32::max)
+        };
+        let (still, wide, quick) = (play(1.0, 1.0), play(4.0, 1.0), play(4.0, 1.5));
+        assert!(
+            near(&wide, 5.0) > 10.0 && near(&wide, 5.0) > 6.0 * near(&still, 5.0),
+            "{name}: {} cents asked, {} not",
+            near(&wide, 5.0),
+            near(&still, 5.0)
+        );
+        assert!(
+            near(&quick, 7.5) > 2.0 * near(&quick, 5.0),
+            "{name}: half as quick again, {} cents at 7.5 a second, {} at 5",
+            near(&quick, 7.5),
+            near(&quick, 5.0)
+        );
+    }
+}

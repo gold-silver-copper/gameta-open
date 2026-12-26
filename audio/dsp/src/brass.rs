@@ -73,7 +73,7 @@ const RHO: f32 = 1.2;
 /// the air at rest, as a share of the speed of sound: (γ + 1) / 2γP.
 const STEEPEN: f32 = 8.46e-6;
 /// How uneven the air through the lips is: the hiss in a blown note.
-const HISS: f32 = 0.2;
+const HISS: f32 = 0.13;
 /// Seconds in which a tongued note is blown up to its full breath.
 const GROWS: f32 = 0.06;
 /// How far the breath and the lips drift, as shares of the breath and of
@@ -87,6 +87,12 @@ const GROWLED: f32 = 68.0;
 /// How far the pitch rocks either side of a note that is sung, in
 /// semitones, and how many times a second.
 const VIBRATO: (f32, f32) = (0.12, 5.0);
+/// How deep a note that is not sung is rocked where the page asks for
+/// `vibrato` times the player's own, which on such a note is none: from
+/// nothing at one to a sung note's at four (that times is taken after).
+fn asked(vibrato: f32) -> f32 {
+    VIBRATO.0 * ((vibrato - 1.0) / 3.0).clamp(0.0, 1.0)
+}
 /// The step, in Hz, of the table of the bell's lag.
 const STEP: f32 = 8.0;
 /// A semitone, as the natural logarithm of its ratio.
@@ -918,6 +924,8 @@ struct Player {
     /// they are apart (1 as a slit, 2 as a diamond).
     roll: [f32; 3],
     grows: f32,
+    /// How many times a second this note is rocked, vibrato asked.
+    rocks: f32,
     lp: f32,
     /// The note that sounds or is being moved to (Hz), and the lips' own
     /// frequency over it.
@@ -1012,6 +1020,7 @@ impl Player {
             drift: [0.0; 2],
             roll: [0.0; 3],
             grows: 1.0,
+            rocks: VIBRATO.1,
             lp: 0.0,
             note: 440.0,
             hz: 440.0,
@@ -1198,6 +1207,12 @@ impl Player {
             self.hz *= self.glide;
             self.glide_left -= 1;
         }
+        if self.breath != Breath::Sung {
+            self.vib.depth_to = asked(horn.expression.vibrato);
+        }
+        // (As quick as is asked now, each note a little its own.)
+        let speed = self.rocks * horn.turns.rock * horn.dt;
+        (self.vib.rate, self.vib.rate_to) = (speed, speed);
         let x = SEMITONE * self.vib.step(horn.swell) * horn.expression.vibrato
             + (horn.expression.ratio - 1.0);
         self.bend = 1.0 + x;
@@ -1629,8 +1644,8 @@ impl Brass {
         } else {
             0.0
         };
-        let turns = VIBRATO.1 * horn.turns.rock * (1.0 + 0.05 * j1) / rate;
-        (p.vib.wait, p.vib.rate, p.vib.rate_to) = (horn.wait, turns, turns);
+        p.rocks = VIBRATO.1 * (1.0 + 0.05 * j1);
+        p.vib.wait = horn.wait;
         let set = hz * set;
         if slurred {
             // The lips move to the new note as the valves do.
@@ -1810,6 +1825,7 @@ crate::restore_fields!(Player {
     drift,
     roll,
     grows,
+    rocks,
     lp,
     note,
     hz,
