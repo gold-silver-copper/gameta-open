@@ -129,7 +129,8 @@
         '(s (section 4 open ,(about 0.69) (over way) (break (loop cuts)) (lead (loop (free theme)))))
         '(s (section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme)))))
         '(s (section 4 open ,(about 0.45) (over way) (break (far (loop cuts))) (lead (loop (free theme))))))
-      ,@(if (= (pick 0 1) 1) '(s climb) '(s))
+      ; (Always where it is fast: a minute and a half is short enough.)
+      ,@(if (+ (= (pick 0 1) 1) (< 169 bpm)) '(s climb) '(s))
       drop
       ,@(pick
         '(s
