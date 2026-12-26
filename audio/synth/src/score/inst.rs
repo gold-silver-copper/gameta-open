@@ -6,8 +6,8 @@ use crate::instruments::node::{
     Choirs, Drawn, FmSynth, Grand, Guitar, GuitarPreset, Key, Keyed, Kit, KitPreset, LutePreset, Lutes,
     Machine, MachinePreset, ModelKit, Modelled, Pad, PadPreset, Pick, PipePedal, Pipes, Plucked,
     Sounded, Stroke as KitStroke, Struck, StruckPreset, Sung, Supersaws, Swell,
-    SynthPreset, Tone, WaveSynth, WoodPreset, Woodwind, Word, band, blown, cello, guitar, kit,
-    machine, modelled, pad, struck, sung, synth,
+    SynthPreset, Tines, TinesPreset, Tone, WaveSynth, WoodPreset, Woodwind, Word, band, blown,
+    cello, guitar, kit, machine, modelled, pad, struck, sung, synth, tines,
 };
 use crate::instruments::rack::{fm::Fm, patch::Acid as AcidPatch, wavetable::Wave};
 use crate::instruments::{KIT_PIECES, Model};
@@ -323,9 +323,9 @@ impl Instrument {
             I::Harpsichord | I::CourtHarpsichord => {
                 Entry("harpsichord", STRIKES, R::Band(band::HARPSICHORD, 16))
             }
-            I::Epiano => Entry("epiano", STRIKES, R::Bars(struck::EPIANO, 16)),
+            I::Epiano => Entry("epiano", STRIKES, R::Tines(tines::EPIANO)),
             I::MusicBox => Entry("music box", STRIKES, R::Bars(struck::MUSIC_BOX, 16)),
-            I::Keys => Entry("clean keys", STRIKES, R::Band(band::CLEAN_KEYS, 16)),
+            I::Keys => Entry("clean keys", STRIKES, R::Tines(tines::CLEAN_KEYS)),
             I::Glass => Entry("glass", STRIKES, R::Wave(synth::GLASS, 16)),
             I::Marimba | I::SoftMarimba => Entry("marimba", STRIKES, R::Bars(struck::MARIMBA, 16)),
             I::Vibes => Entry("vibes", STRIKES, R::Bars(struck::VIBES, 16)),
@@ -445,6 +445,7 @@ enum Recipe {
     PipePedal,
     Choir(ChoirPreset),
     Grand,
+    Tines(TinesPreset),
     Bars(StruckPreset, usize),
     Lute(LutePreset, usize),
     /// A guitar, and the level row it reads (not always its preset's name).
@@ -479,6 +480,7 @@ impl Recipe {
             }
             Recipe::Choir(p) => make_node(Choirs::new(p), 12, Adapter::Sung, level_gain(p.name)),
             Recipe::Grand => make_node(Grand::new(), 16, Adapter::Keyed, level_gain("grand piano")),
+            Recipe::Tines(p) => make_node(Tines::new(p), 16, Adapter::Keyed, level_gain(p.name)),
             Recipe::Bars(p, n) => make_node(Bars::new(p), n, Adapter::Struck, level_gain(p.name)),
             Recipe::Lute(p, n) => make_node(Lutes::new(p), n, Adapter::Plucked, level_gain(p.name)),
             Recipe::Guitar(p, level) => {

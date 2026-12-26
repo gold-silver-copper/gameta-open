@@ -311,6 +311,7 @@ impl Sound {
             ),
             Lute(p) => row!(p.name, node::Lutes::new(p), Some(node::Lutes::PITCH)),
             Bars(p) => row!(p.name, node::Bars::new(*p), Some(node::Bars::PITCH)),
+            Tines(p) => row!(p.name, node::Tines::new(*p), Some(node::Tines::PITCH)),
             Choir(p) => row!(
                 p.name,
                 node::Choirs::new(*p).seed(seed as u32),

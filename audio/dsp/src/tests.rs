@@ -25,6 +25,7 @@ mod resonators;
 mod space;
 mod struck;
 mod sung;
+mod tines;
 mod wind;
 mod wobble;
 

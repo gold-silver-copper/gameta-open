@@ -365,16 +365,16 @@ fn bars_share_motor_tremolo_and_single_bar_state() {
 
     // 3. Shared Suitcase Rhodes (EPIANO) stereo tremolo across staggered notes:
     // L-R envelope ratio tracks the same 4.6 Hz LFO for both pitches.
-    let epiano = solo(Bars::new(struck::EPIANO), |s, n| {
+    let epiano = solo(Tines::new(tines::EPIANO), |s, n| {
         s.note(
             n,
             note(
                 1,
                 0,
                 72_000,
-                Struck {
+                Keyed {
                     pitch: 60.0,
-                    stroke: Stroke::Note,
+                    touch: dsp::Keystroke::Note,
                 },
             ),
         );
@@ -385,9 +385,9 @@ fn bars_share_motor_tremolo_and_single_bar_state() {
                 2,
                 5_217,
                 66_783,
-                Struck {
+                Keyed {
                     pitch: 67.0,
-                    stroke: Stroke::Note,
+                    touch: dsp::Keystroke::Note,
                 },
             ),
         );
