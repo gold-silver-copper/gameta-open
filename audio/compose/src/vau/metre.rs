@@ -36,7 +36,8 @@ pub fn fitted(page: Vec<Node>) -> Vec<Node> {
 }
 
 fn fit(n: &Node, keep: f64) -> Node {
-    let Some(l) = n.list() else {
+    // (The name of a book is no line of strokes, however long it is.)
+    let Some(l) = n.list().filter(|_| n.head() != Some("use")) else {
         return n.clone();
     };
     let list = |l: Vec<Node>| Node {
@@ -211,6 +212,9 @@ mod tests {
         assert_eq!(back, "(phrase a (grid (snare \"----X---X-------\")))");
         let seven = of("7/8", "(grid (kick \"X-----x-------x-\"))");
         assert_eq!(seven, "(phrase a (grid (kick \"X-----x-------x-\")))");
+        // (Sixteen letters, as a bar has strokes.)
+        let book = read("t", "(use \"baroque-concerto\") (song t (meter 3/4))").unwrap();
+        assert_eq!(fitted(book)[0].to_string(), "(use \"baroque-concerto\")");
         let own = "(pulse \"X.xx..X\" way)";
         assert_eq!(of("7/8", own), format!("(phrase a {own})"));
     }

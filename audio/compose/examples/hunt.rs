@@ -927,6 +927,44 @@ fn gate(p: &Piece, c: &Chart<'_>, song: &vau::play::Song, tr: &Probe) -> Vec<Fla
         written * meter + if slowed { u * u / 4.0 } else { 0.0 }
     };
     let last = time(bars as f64 - 1.0);
+    if p.page.contains("(style concerto)") {
+        let tick = |t: f64| (t * 3840.).round() as i64;
+        for scene in song
+            .music
+            .events
+            .iter()
+            .filter(|e| matches!(e.what, What::Section { .. }))
+        {
+            let at = scene.at.to_f64();
+            let end = at + scene.len.to_f64();
+            for who in ["solo", "violins"] {
+                let mut line = Vec::new();
+                for (name, part) in p.score.parts() {
+                    if name.split_whitespace().next() == Some(who) {
+                        line.extend(
+                            seated_notes(part)
+                                .unwrap()
+                                .into_iter()
+                                .filter(|(t, _, _)| *t >= at && *t < end)
+                                .map(|(t, len, pitch)| (tick(t - at), pitch, tick(len))),
+                        );
+                    }
+                }
+                line.sort();
+                if !line.is_empty() {
+                    println!(
+                        "CTLINE {} {} {} {} {} {} {who} {line:?}",
+                        p.number,
+                        (at / meter).round() as usize + 1,
+                        scene.by.line,
+                        song.key,
+                        tick(meter),
+                        tick(end - at)
+                    );
+                }
+            }
+        }
+    }
     let mut ranges = vec![(last, last)];
     for (_, part) in p.score.parts() {
         if let Some(notes) = seated_notes(part) {
