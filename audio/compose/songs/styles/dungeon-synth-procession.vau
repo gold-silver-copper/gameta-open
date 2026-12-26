@@ -75,10 +75,10 @@
 ; (The last note of a bar is long: a bar of three loses none. Its long notes
 ; are of one chord.)
 (op pr-idea () here
-  (pick '(tune (1 1) (2 1/2) (3 1/2) (5 2)) '(tune (5 1) (4 1/2) (3 1/2) (1 2)) '(tune (1 1) (1 1/2) (2 1/2) (3 2)) '(tune (3 1) (2 1/2) (1 1/2) (3 2))
-        '(tune (5 1/2) (5 1/2) (4 1) (2 2)) '(tune (2 1) (3 1/2) (4 1/2) (5 2)) '(tune (1 3/2) (2 1/2) (3 1/2) (1 3/2)) '(tune (3 3/2) (4 1/2) (3 1/2) (1 3/2))
-        '(tune (5 1) (5 1/2) (4 1/2) (3 2)) '(tune (4 1) (3 1/2) (2 1/2) (1 2)) '(tune (1 1/2) (2 1/2) (3 1) (1 2)) '(tune (3 1/2) (4 1/2) (5 1) (3 2))
-        '(tune (5 3/2) (4 1/2) (3 1/2) (2 3/2)) '(tune (4 1/2) (3 1/2) (2 1) (4 2)) '(tune (3 1) (4 1/2) (5 1/2) (3 2)) '(tune (2 1) (1 1/2) (0 1/2) (2 2))
+  (pick '(tune (1 1/2) (2 1/2) (3 1) (5 2)) '(tune (5 1/2) (4 1/2) (3 1) (1 2)) '(tune (1 1) (1 1/2) (2 1/2) (3 2)) '(tune (3 1) (2 1/2) (1 1/2) (3 2))
+        '(tune (5 1/2) (5 1/2) (4 1) (2 2)) '(tune (2 1/2) (3 1) (4 1/2) (5 2)) '(tune (1 3/2) (2 1/2) (3 1/2) (1 3/2)) '(tune (3 3/2) (4 1/2) (3 1/2) (1 3/2))
+        '(tune (5 1) (5 1/2) (4 1/2) (3 2)) '(tune (4 1/2) (3 1) (2 1/2) (1 2)) '(tune (1 1/2) (2 1/2) (3 1) (1 2)) '(tune (3 1/2) (4 1/2) (5 1) (3 2))
+        '(tune (5 1/2) (4 1) (3 1/2) (2 2)) '(tune (4 1/2) (3 1/2) (2 1) (4 2)) '(tune (3 1) (4 1/2) (5 1/2) (3 2)) '(tune (2 1) (1 1/2) (0 1/2) (2 2))
         '(tune (4 1) (5 1/2) (4 1/2) (2 2))))
 (op pr-reply () here
   (pick '(tune (4 2) (6 2)) '(tune (5 1) (7 1) (5 2)) '(tune (6 1) (5 1/2) (5 1/2) (4 2)) '(tune (5 1/2) (6 1/2) (7 1) (5 2))
@@ -128,6 +128,8 @@
   (let change (pick 'graced '(in-bar 4 (moved 1)) '(in-bar 3 (moved 1)) '(in-bar 3 (moved -1)) 'graced))
   (let journey (pick '(traded 2 3) '(climbing 1) '(then (in-bar 1 (moved -3)) (in-bar 3 (moved -3))) '(then (in-bar 2 mirrored) (in-bar 4 (moved 1)))))
   (let worn (pick 'bare 'mirrored '(then mirrored bare) '(then bare (in-bar 2 (moved 1)))))
+  ; (Said again in the same scene, it is said as an old hand would.)
+  (let sung-again '(rewrite theme graced))
   (let follow (vau (how) there '(rewrite way (harmonised theme ,how))))
   (let voices-of '(l (beneath way) (against way) said-after))
   (let voice (between 1 3))
@@ -183,14 +185,14 @@
       ,@(if (+ early (- 1 (is change 'graced))) '(l ,(follow turn)) '(l))
       (rewrite march (thickened ,full-beat))
       ,@(if answered-by '(l (rewrite shadow (back-to theme) said-after)) '(l))
-      (rewrite road (as-a full) (hotter 0.27) (given-to lead second) (joined-by (at 5 (rewrite march (thickened ,(- 5 full-beat)))))
+      (rewrite road (as-a full) (hotter 0.27) (given-to lead second) (joined-by (at 5 (rewrite march (thickened ,(- 5 full-beat))) ,@(if (is change 'graced) '(l) '(l ,sung-again))))
         ,@(if (count joins) '(l (joined-by ,(nth joins 1))) '(l))
         ,@(if answered-by '(l (joined-by (enters 5 (lead (loop (free shadow)))))) '(l)))
       road
       ,@(if twice '(l
           (rewrite theme (back-to motif) ,journey)
           ,(follow other-turn)
-          (rewrite road (hotter 0.04) (given-to second lead) (joined-by (at 5 (rewrite march (thickened 1)))) ,@(if answered-by '(l (left-by enters)) '(l))
+          (rewrite road (hotter 0.04) (given-to second lead) (joined-by (at 5 (rewrite march (thickened 1)) ,sung-again)) ,@(if answered-by '(l (left-by enters)) '(l))
              ,@(if (< (count joins) 2) '(l) '(l (left-by ,(called (nth joins 1))) (joined-by ,(nth joins 2)))))
           road) '(l))
       ,@(if early '(l) the-chapel)
@@ -209,8 +211,9 @@
       (rewrite road the-finale (left-by enters) (given-to second lead) (joined-by ,second-line) ,@(if returns '(l (joined-by ,bass-line)) '(l))
         ,@(if (< (count joins) 2) '(l) '(l (joined-by ,(nth joins (if twice 1 2)))))
         ,@(if long-finale '(l longer) '(l))
-        (joined-by (at ,(if long-finale 9 5) (rewrite shadow (back-to motif) ,(nth voices-of (+ voice 1))))))
+        (joined-by (at ,(if long-finale 9 5) (rewrite shadow (back-to motif) ,(nth voices-of (+ voice 1))) ,sung-again)))
       road
+      (rewrite theme (back-to motif))
       ,@(pr-going has-bed bed bass-line far-drum chapel-singer (if long-finale '(l shorter shorter) '(l shorter))))))
 ; Far off: the drum and whoever holds the chords, the drum and its bass, the
 ; tune alone, or somewhere in the middle of it.

@@ -1272,8 +1272,13 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
     for style in WRITING {
         let mut forms = std::collections::BTreeSet::new();
         for n in FORTY {
-            let p = crate::vau::styled("dungeon synth", style, n);
-            let p = p.unwrap_or_else(|e| panic!("{style} {e}"));
+            let p = match crate::vau::styled("dungeon synth", style, n) {
+                Ok(p) => p,
+                Err(e) => {
+                    wrong.push(format!("{style} {e}"));
+                    continue;
+                }
+            };
             forms.insert(format!("{:?}", super::shape(&p.page)));
             wrong.extend(
                 not_itself(&p)
