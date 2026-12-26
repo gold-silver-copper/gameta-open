@@ -671,6 +671,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     {
         return Some(format!("{phrase} must come home once, at its last change"));
     }
+    let entry = matches!(phrase, "subject" | "ritornello");
     let mut opening = None;
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
@@ -689,7 +690,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let start = p.beats.partition_point(|b| b.at < l.from);
         // Compare the break as rhythm, counting the cut deck over the kit,
         // never the bass that reads its pattern. A tune compares pitches.
-        let notes: Vec<_> = p.beats[start..]
+        let mut notes: Vec<_> = p.beats[start..]
             .iter()
             .take_while(|b| b.at < l.to)
             .filter_map(|b| {
@@ -705,7 +706,12 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                     && b.who == who
                     && let Sound::Note(x) = b.what
                 {
-                    Some((0, x.round() as i32))
+                    let at = if entry {
+                        ((b.at - l.from) * 960.).round() as i64
+                    } else {
+                        0
+                    };
+                    Some((at, x.round() as i32))
                 } else {
                     None
                 }
@@ -713,6 +719,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             .collect();
         if notes.is_empty() {
             continue;
+        }
+        // A subject can be handed to another desk. Move a whole entry,
+        // never individual notes, and retain its rhythm and last release.
+        if entry {
+            let octave = notes[0].1.div_euclid(12) * 12;
+            for (_, pitch) in &mut notes {
+                *pitch -= octave;
+            }
+            notes.push((((l.to - l.from) * 960.).round() as i64, i32::MIN));
         }
         let k = changes.partition_point(|(at, _)| *at <= l.from);
         if k == 0 && *plain {
@@ -730,7 +745,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         } else if back {
             // A slower or thinned coda may retain just some notes in order.
             let mut rest = home.iter();
-            if !notes.iter().all(|n| rest.any(|x| x == n)) {
+            if entry || !notes.iter().all(|n| rest.any(|x| x == n)) {
                 return Some(format!(
                     "bar {} L{}: new {phrase} after its return by {who}",
                     bar(l.from),
@@ -823,19 +838,22 @@ fn going_home_is_not_going_back_and_forth() {
         ),
         None
     );
-    let elsewhere = fugue.replace(
-        "verse)",
-        "(section 8 full (treble (loop (high (free subject))))))",
+    let last = |what: &str| {
+        let page = fugue.replace("verse)", &format!("{what} verse)"));
+        journey(&piece_of("baroque", 0, page).unwrap(), "subject", "treble")
+    };
+    assert_eq!(
+        last("(rewrite subject (back-to (tune (-6 1) (-5 1) (-4 1) (-3 1))))"),
+        None
     );
-    assert!(
-        journey(
-            &piece_of("baroque", 0, elsewhere).unwrap(),
-            "subject",
-            "treble"
-        )
-        .unwrap()
-        .contains("never comes home")
-    );
+    for body in [
+        "(1 1) (2 1) (10 1) (11 1)",
+        "(5 1) (6 1) (7 1) (8 1)",
+        "(1 1/2) (2 3/2) (3 1) (4 1)",
+    ] {
+        let change = format!("(rewrite subject (back-to (tune {body})))");
+        assert!(last(&change).unwrap().contains("never comes home"));
+    }
     // The alias put back by as-written still points at the original notes.
     // Copying the notes into the version makes the same music from new source.
     let long = page.replace("verse)", "verse verse verse)");
@@ -923,6 +941,29 @@ fn the_break_is_what_the_kit_and_deck_strike() {
     assert!(check(unheard).unwrap().contains("only 1"));
 }
 
+/// Where the tune writes its chords, one chord under the whole song is
+/// not an answer. Judge what was played, not the length of the progression.
+fn more_than_one_chord(p: &Piece) -> Wrong {
+    let s = song("page", &p.page, shelf).unwrap();
+    let mut chords = s.music.events.iter().filter_map(|e| match e.what {
+        What::Stands(c) => Some((c.root.rem_euclid(12), c.tones, e.by.line)),
+        _ => None,
+    });
+    let Some((root, tones, line)) = chords.next() else {
+        return Some("no chords".into());
+    };
+    chords
+        .all(|(r, t, _)| (r, t) == (root, tones))
+        .then(|| format!("bar 1 L{line}: one chord throughout"))
+}
+
+#[test]
+fn repeating_a_chord_is_not_a_change() {
+    assert_eq!(more_than_one_chord(&by_hand(WHOLE.into())), None);
+    let still = broken("(4 4)", "(1 4)");
+    assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
+}
+
 // A separate test per converted style: a refusal or a fault in one song
 // names every song it afflicts, without keeping the next style from running.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
@@ -947,11 +988,15 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             it_ends_by_itself(&p),
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
-            if style == "mashcore" {
-                journey(&p, "break", "drums|deck")
-            } else {
-                None
+            match style {
+                "mashcore" => journey(&p, "break", "drums|deck"),
+                "riddim" => journey(&p, "theme", "lead"),
+                _ => None,
             },
+            (style == "mashcore")
+                .then(|| more_than_one_chord(&p))
+                .flatten(),
+            (style == "riddim").then(|| contour(&p, "lead")).flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
             mostly_rewritten(&p),
             every_edit_is_heard(&p),
@@ -971,5 +1016,5 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
-    mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    riddim: ("dubstep", "riddim", "riff", "wub"),
 }

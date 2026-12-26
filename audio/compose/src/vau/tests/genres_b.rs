@@ -5,7 +5,7 @@
 use crate::pattern::score::{Part, Score};
 use crate::pattern::time::Q;
 use crate::vau::books::{self, DUBSTEP_STYLES, TRAP_STYLES};
-use crate::vau::eval::{Eval, Here, Names, Value, World};
+use crate::vau::eval::{Eval, Here, Names, World};
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
 use crate::vau::{CLAIMS, Song, facts, play, song, tape};
@@ -33,31 +33,6 @@ fn op_name(n: &Node) -> Option<&str> {
     (n.head() == Some("op")).then(|| n.list()?.get(1)?.word())?
 }
 
-fn hired(s: &Node) -> Node {
-    let Some(lines) = s.list().filter(|_| s.head() == Some("song")) else {
-        return s.clone();
-    };
-    fn says(n: &Node, who: &str) -> bool {
-        n.word() == Some(who) || n.list().is_some_and(|l| l.iter().any(|x| says(x, who)))
-    }
-    let plays = |p: &Node| {
-        let sections = lines.iter().filter(|l| l.head() == Some("section"));
-        p.head()
-            .is_none_or(|who| sections.clone().any(|s| says(s, who)))
-    };
-    let with = |n: &Node, l: Vec<Node>| Node {
-        at: n.at.clone(),
-        form: Form::List(l.into()),
-    };
-    let kept = |l: &Node| match l.list() {
-        Some(all) if l.head() == Some("players") => {
-            with(l, all.iter().filter(|p| plays(p)).cloned().collect())
-        }
-        _ => l.clone(),
-    };
-    with(s, lines.iter().map(kept).collect())
-}
-
 /// Build a shuffled-contract style book for control testing.
 fn mixed_style(genre: &str, draw: u64) -> String {
     let (styles, groups): (&[(&str, &str)], &[&[&str]]) = match genre {
@@ -65,8 +40,10 @@ fn mixed_style(genre: &str, draw: u64) -> String {
         "trap" => (TRAP_STYLES, &TRAP_GROUPS),
         _ => panic!("no styles of {genre}"),
     };
+    // (A style that writes its songs itself has no parts to be mixed.)
     let parsed: Vec<(&str, Vec<Node>)> = styles
         .iter()
+        .filter(|(name, _)| !writes_itself(genre, name))
         .map(|(name, text)| (*name, read(name, text).unwrap()))
         .collect();
     let contract: Vec<&str> = groups.iter().flat_map(|g| g.iter().copied()).collect();
@@ -200,38 +177,42 @@ fn shelf_for(genre: &'static str, mode: Mode) -> impl Fn(&str) -> Option<String>
     }
 }
 
+/// Whether a style writes its songs wholly itself, scenes and all.
+fn writes_itself(genre: &str, style: &str) -> bool {
+    let book = books::shelf(&books::kind_book(genre, style)).unwrap_or_default();
+    book.contains("(op whole-song ")
+}
+
+/// A page whose scenes are said again as they were: nothing is rewritten
+/// between two of them.
+fn unrewritten(pg: &str) -> String {
+    let still = |n: &Node| match n.list().filter(|_| n.head() == Some("song")) {
+        Some(lines) => Node {
+            at: n.at.clone(),
+            form: Form::List(
+                (lines.iter().filter(|l| l.head() != Some("rewrite")))
+                    .cloned()
+                    .collect(),
+            ),
+        },
+        None => n.clone(),
+    };
+    let trees: Vec<Node> = read("page", pg).unwrap().iter().map(still).collect();
+    page(&trees)
+}
+
 fn write_mode(genre: &'static str, mode: Mode, number: u64) -> Result<(String, Song), String> {
+    let (mode, still) = match mode {
+        Mode::FlatJobs(s) if writes_itself(genre, s) => (Mode::Style(s), true),
+        // (Its drops are put in another order where they are counted.)
+        Mode::ShuffledJobs(s, _) if writes_itself(genre, s) => (Mode::Style(s), false),
+        other => (other, false),
+    };
     let shelf = shelf_for(genre, mode);
-    let text = shelf(genre).ok_or_else(|| format!("no book {genre}"))?;
-    let mut ev = Eval::new(Box::new(shelf.clone()));
-    ev.song.seed = seed::mix(seed::from_text(genre), number);
-    ev.number = number;
-    ev.book = seed::from_text(genre);
-    let here = Here {
-        names: Rc::new(Names::default()),
-        world: Rc::new(World::default()),
-    };
-    ev.learn(crate::vau::WORDS, &here)
-        .map_err(|f| format!("{genre} {number}: {f}"))?;
-    ev.text(genre, &text, &here)
-        .map_err(|f| format!("{genre} {number}: {f}"))?;
-    let call = read(genre, "(write)").map_err(|f| format!("{f}"))?;
-    let pg = match ev
-        .eval(&call[0], &here)
-        .map_err(|f| format!("{genre} {number}: {f}"))?
-    {
-        Value::Code(c) => {
-            let all: Vec<Node> = c
-                .list()
-                .unwrap_or_default()
-                .iter()
-                .skip(1)
-                .map(hired)
-                .collect();
-            page(&crate::vau::metre::fitted(all))
-        }
-        other => return Err(format!("wrote {}", other.kind())),
-    };
+    let mut pg = books::written(genre, number, shelf.clone())?;
+    if still {
+        pg = unrewritten(&pg);
+    }
     let s = song("page", &pg, shelf).map_err(|f| format!("{genre} {number} eval: {f}\n{pg}"))?;
     Ok((pg, s))
 }
@@ -485,18 +466,48 @@ fn main_tune_singable(pg: &str, tune_name: &str) -> bool {
 
 /// Hard-section job signature from `Song` events: active cast + drum density bucket +
 /// foreground highest pitched player + bass onset count bucket.
-fn hard_section_jobs(s: &Song) -> Vec<(Vec<String>, Option<String>, usize, usize)> {
-    let mut jobs = Vec::new();
+fn hard_section_jobs(s: &Song) -> Vec<Job> {
+    jobs_in(s, &hard_spans(s, false))
+}
+
+/// What one hard stretch of a song does.
+type Job = (Vec<String>, Option<String>, usize, usize);
+
+/// The hard sections of a song; or its drops, those that follow each other
+/// one drop.
+fn hard_spans(s: &Song, drops: bool) -> Vec<(Q, Q)> {
+    let mut all: Vec<(Q, Q)> = Vec::new();
     for sec in &s.music.events {
-        let What::Section { role, .. } = &sec.what else {
-            continue;
-        };
-        if &**role != "full" {
+        if !matches!(&sec.what, What::Section { role, .. } if &**role == "full") {
             continue;
         }
-        let from = sec.at;
         let to = sec.at.plus(sec.len).unwrap();
-        let bars = sec.len.to_f64().max(1.0);
+        match all.last_mut() {
+            Some(last) if drops && last.1 == sec.at => last.1 = to,
+            _ => all.push((sec.at, to)),
+        }
+    }
+    all
+}
+
+/// Of drops: the first has no tune, one before the last brings it, the last
+/// has it, and nobody plays in another who is missing there.
+fn drops_pay_off(jobs: &[Job]) -> bool {
+    let sings = |j: &Job| j.0.iter().any(|p| p == "lead");
+    let [first, middle @ .., last] = jobs else {
+        return false;
+    };
+    !sings(first)
+        && middle.iter().any(sings)
+        && sings(last)
+        && last.0.len() > first.0.len()
+        && middle.iter().all(|m| m.0.len() <= last.0.len())
+}
+
+fn jobs_in(s: &Song, spans: &[(Q, Q)]) -> Vec<Job> {
+    let mut jobs = Vec::new();
+    for &(from, to) in spans {
+        let bars = to.minus(from).unwrap().to_f64().max(1.0);
         let mut active: BTreeSet<String> = BTreeSet::new();
         let mut pitched_sum: BTreeMap<String, (f64, usize)> = BTreeMap::new();
         let mut drum_hits = 0usize;
@@ -829,6 +840,7 @@ fn run_genre_suite(
     let mut arc_ok = 0usize;
     let mut flat_jobs_ok = 0usize;
     let mut shuf_arc_ok = 0usize;
+    let (mut arc_as_before, mut arc_whole) = (0usize, 0usize);
     let mut drops_total = 0usize;
     let mut drops_gapped = 0usize;
     let mut trap_bass_ok = 0usize;
@@ -870,6 +882,9 @@ fn run_genre_suite(
 
             if n < 540 {
                 rows.push((idx, features(&s)));
+                // (A style that writes itself calls its tune `theme`.)
+                let whole = writes_itself(genre, style);
+                let tune_name = if whole { "theme" } else { tune_name };
                 if main_tune_singable(&pg, tune_name) {
                     singable_ok += 1;
                     s_sing += 1;
@@ -886,7 +901,13 @@ fn run_genre_suite(
                 {
                     lean_ok += 1;
                 }
-                let (d3, a3) = has_three_different_jobs_and_arc(&s);
+                let (d3, mut a3) = has_three_different_jobs_and_arc(&s);
+                let drops = jobs_in(&s, &hard_spans(&s, true));
+                if whole {
+                    arc_as_before += usize::from(a3);
+                    arc_whole += 1;
+                    a3 = drops_pay_off(&drops);
+                }
                 if d3 {
                     three_jobs_ok += 1;
                     s_three += 1;
@@ -904,7 +925,16 @@ fn run_genre_suite(
                     let (_, sh) =
                         write_mode(genre, Mode::ShuffledJobs(style, (idx as u64) * 100 + n), n)
                             .unwrap();
-                    if has_three_different_jobs_and_arc(&sh).1 {
+                    let shuffled = if whole {
+                        let mut other: Vec<(u64, Job)> = (drops.iter().enumerate())
+                            .map(|(k, j)| (seed::mix(seed::mix(n, 0x70B5), k as u64), j.clone()))
+                            .collect();
+                        other.sort_by_key(|o| o.0);
+                        drops_pay_off(&other.into_iter().map(|o| o.1).collect::<Vec<_>>())
+                    } else {
+                        has_three_different_jobs_and_arc(&sh).1
+                    };
+                    if shuffled {
                         shuf_arc_ok += 1;
                     }
                 }
@@ -964,6 +994,11 @@ fn run_genre_suite(
         "{genre} SUMMARY: acc={acc:.3} [{}] ctrl_acc={ctrl_acc:.3} sing={singable_ok}/200 lean={lean_ok}/200 sung={sung_count}/200 3jobs={three_jobs_ok}/200 arc={arc_ok}/200 (flat_ctrl={flat_jobs_ok}/50, shuf_arc_ctrl={shuf_arc_ok}/50) dur={min_dur:.1}..{max_dur:.1}s\n",
         rec_str.join(", ")
     ));
+    if arc_whole > 0 {
+        log.push_str(&format!(
+            "  of the {arc_whole} songs written whole, by hard sections and not drops: arc={arc_as_before}\n"
+        ));
+    }
     if genre == "dubstep" {
         log.push_str(&format!(
             "  dubstep drop-gaps: {drops_gapped}/{drops_total}\n"

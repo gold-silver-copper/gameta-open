@@ -2,9 +2,8 @@
 ; heard on each beat: `(spliced amen (bar 1 2 3 4) (bar 1 3 2 4))`. A beat may
 ; wait inside an edit of the tape's, `(roll 4 0.85 0 3)`: beat three, rolled;
 ; or be another tape's, `(from rush 3)`. So what is done to a break is done to
-; the text of it, `(rewrite break (cut-half 4 backwards))`, and is there the
-; next time. The second half of a bar may be one gesture, `(bar 1 2 (half
-; staircase))`. A tune is spliced in the same way as a drum, by the same edits.
+; the text of it, `(rewrite break (cut-at 4 4 backwards))`, and is there the
+; next time. A tune is spliced in the same way as a drum, by the same edits.
 ; (A page that says these words begins (use "editor") and (use "splicing").)
 (op spliced ('tape '...lines) here
   (let n (count lines))
@@ -13,12 +12,8 @@
 ; Bar `i` with its beats as they are said. (Beats in their own places are left
 ; as they lie, so a note held over them is one note; and most bars are whole.)
 (op spl-bar (one b i whole) here
-  (if (spl-whole one) '(skip ,(- i 1) (take ,i ,whole))
-    (if (= (count one) 3) '(on 1/2 1 ,(nth (nth one 3) 1) ,(spl-bar-to one 2 i whole))
-      (spl-bar-to one b i whole))))
-(op spl-whole (one) here (is one '(bar 1 2 3 4)))
-; What is written of beat `b` (a half that is one gesture is made of its own).
-(op spl-beat-of (one b) here (if (* (= (count one) 3) (< 2 b)) (nth '(own 1 2 3 4) b) (nth one b)))
+  (if (* (is (nth one 1) '1) (is (nth one 2) '2) (is (nth one 3) '3) (is (nth one 4) '4))
+    '(skip ,(- i 1) (take ,i ,whole)) (spl-bar-to one b i whole)))
 ; And up to beat `b`.
 (op spl-bar-to (one b i whole) here
   (if (< b 1) '(skip ,(- i 1) (take ,i ,whole))
@@ -45,32 +40,51 @@
 (op spl-own (x) here (if (< (count x) 1) x (spl-own (nth x (count x)))))
 (op spl-said (how x) here
   (if (< (count how) 1) '(,how ,(spl-own x)) '(,(called how) ,@how ,(spl-own x))))
+; One beat of one bar, cut so: `(cut-at 4 4 (roll 4 0.85 0))`. If that beat is
+; cut so already it is the next one, and so on: an edit does something. (And a
+; bar has one beat taken out of it at the most: it is a break still.)
+(op cut-at (line spot 'how m) here
+  (let heard (spl-heard here))
+  (spl-cut-from line (if (< heard spot) heard spot) how heard (source m here) 12))
+(op spl-cut-from (line spot how heard src left) here
+  (let one (nth src (+ line 1)))
+  (let cut-now (spl-said how (nth one spot)))
+  (if (* (< 0 left) (+ (spl-same cut-now (nth one spot)) (* (is how 'taken-out) (spl-holed one 1))))
+    (if (< spot heard) (spl-cut-from line (+ spot 1) how heard src (- left 1))
+      (spl-cut-from (+ 1 (mod line (- (count src) 1))) 2 how heard src (- left 1)))
+    (spl-lines (vau (x i) there
+      (if (= i line) '(bar ,@(each b 4 (if (= b spot) cut-now (nth x b)))) x)) src)))
 ; The last two beats of a bar, and of the bar four on, each cut so: heard at
 ; once, and heard again. Cut so already, it is two bars on: the bars between
 ; are never cut, so that there is a break to hear it against.
 (op cut-half (line 'how m) here (spl-half line how (spl-heard here) (source m here) 4))
 (op spl-half (line how heard src left) here
-  (let last-of (spl-beat-of (nth src (+ line 1)) heard))
-  (if (* (< 1 left) (is last-of (spl-said how last-of)))
+  (let last-of (nth (nth src (+ line 1)) heard))
+  (if (* (< 1 left) (spl-same last-of (spl-said how last-of)))
     (spl-half (+ 1 (mod (+ line 1) 8)) how heard src (- left 1))
     (spl-lines (vau (one i) there
       (if (= (mod i 4) (mod line 4))
-        '(bar ,@(each b 4 (if (+ (= b heard) (= b (- heard 1))) (spl-said how (spl-beat-of one b)) (spl-beat-of one b)))) one)) src)))
-; A flight of stairs up the second half of a bar, said as one gesture; the
-; bass that listens goes up it a step a stair.
-(op stairs-at (line 'how m) here
+        '(bar ,@(each b 4 (if (+ (= b heard) (= b (- heard 1))) (spl-said how (nth one b)) (nth one b)))) one)) src)))
+; Whether two things are written alike, part by part.
+(op spl-same (a b) here
+  (if (= (count a) (count b))
+    (if (< (count a) 1) (is a b) (if (is (called a) (called b)) (spl-same-from a b 1) 0)) 0))
+(op spl-same-from (a b k) here
+  (if (< (count a) k) 1 (if (spl-same (nth a k) (nth b k)) (spl-same-from a b (+ k 1)) 0)))
+(op spl-holed (one b) here
+  (if (< 4 b) 0 (if (< 0 (count (nth one b))) (if (is (called (nth one b)) 'taken-out) 1 (spl-holed one (+ b 1))) (spl-holed one (+ b 1)))))
+; Two beats of a bar change places, and what was done to them goes with them.
+(op swapped (line a b m) here
+  (let short (< (spl-heard here) b))
+  (let one-of (if short 2 a))
+  (let two-of (if short 3 b))
   (spl-lines (vau (one i) there
-    (if (= i line) '(bar ,(nth one 1) ,(nth one 2) (half ,how)) one)) m))
-; Every cut a bar further on, and the last bar's in the first: the bars that
-; were whole are cut now, and those that were cut are whole.
-(op along (m) here
-  (let src (source m here))
-  (item-by-item (vau (x k all) there (if (= k 1) x (if (= k 2) (nth src all) (nth src (- k 1))))) src))
+    (if (= i line) '(bar ,@(each k 4 (nth one (if (= k one-of) two-of (if (= k two-of) one-of k))))) one)) m))
 ; The second half of a bar from another tape; of the next bar that has none of
 ; it, if that one has.
 (op let-in ('other line m) here (spl-let other line (source m here) 8))
 (op spl-let (other line src left) here
-  (if (* (< 1 left) (is (nth (nth src (+ line 1)) 3) '(from ,other 3)) (is (nth (nth src (+ line 1)) 4) '(from ,other 4)))
+  (if (* (< 1 left) (spl-same (nth (nth src (+ line 1)) 3) '(from ,other 3)) (spl-same (nth (nth src (+ line 1)) 4) '(from ,other 4)))
     (spl-let other (+ 1 (mod line (- (count src) 1))) src (- left 1))
     (spl-lines (vau (one i) there
       (if (= i line) '(bar ,(nth one 1) ,(nth one 2) (from ,other 3) (from ,other 4)) one)) src)))
@@ -89,31 +103,21 @@
   (let src (source m here))
   '(spliced (dub ,worn (stretch 2 ,src)) ,@(each k (- (count src) 1) '(bar 1 2 3 4))))
 ; ---- What is done to a rule ----
-; Every place it cuts, so many bars further on.
-(op shifted (by m) here (item-by-item (vau (e k all) there (spl-moved e by)) m))
-(op spl-moved (e by) here '(cut-half ,(+ 1 (mod (+ (eval (nth e 1) here) by -1) 8)) ,(nth e 2)))
+; Every place it cuts, so many bars and beats further on. (The first beat of
+; a bar is the tape's own: round again is the second.)
+(op moved-on (by spots m) here
+  (item-by-item (vau (e k all) there (spl-moved e by spots)) m))
+(op spl-moved (e by spots) here
+  (let line (+ 1 (mod (+ (eval (nth e 1) here) by -1) 8)))
+  (if (is (called e) 'cut-half) '(cut-half ,line ,(nth e 2))
+  (if (is (called e) 'cut-at)
+    '(cut-at ,line ,(+ 2 (mod (+ (eval (nth e 2) here) spots -2) 3)) ,(nth e 3))
+    '(swapped ,line ,(nth e 2) ,(nth e 3)))))
 ; The same places cut another way.
-(op cut-by ('how m) here (item-by-item (vau (e k all) there '(cut-half ,(nth e 1) ,how)) m))
-; The `k`th way to cut of a song that goes round the ways in its own order,
-; from `first`: never the one it used last. (Of an odd number of ways.)
-(op way-of (ways first k) here (nth ways (+ 1 (mod (+ first (* 2 k)) (count ways)))))
-; ---- One reads what is written of another ----
-; A bass line, and where the text of a tape has a flight of stairs it goes up
-; it, a step of the scale a stair, from the root of the chord there is; and
-; down one that falls.
-(op with-stairs ('tape 'line) here
-  (let src (source tape here))
-  (let whole (played line here))
-  (let lines (- (count src) 1))
-  (step '(seq ,@(each k (floor (the bars here))
-    (if (= 3 (count (nth src (+ 2 (mod (- k 1) lines)))))
-      '(seq (through ,(- k 1) ,(- k 1/2) ,whole)
-            (low (low (free ,(spl-steps (nth (nth (nth src (+ 2 (mod (- k 1) lines))) 3) 1) (spl-near-root (the chord (ed-bar-at here k))))))))
-      '(through ,(- k 1) ,k ,whole)))) here))
-(op spl-near-root (d) here (if (< 4 d) (- d 7) d))
-(op spl-steps (how r) here
-  (if (is how 'stairs-falling) '(tune (,(+ r 3) 1/2) (,(+ r 2) 1/2) (,(+ r 1) 1/2) (,r 1/2))
-    '(tune (,r 1/2) (,(+ r 1) 1/2) (,(+ r 2) 1/2) (,(+ r 3) 1/2))))
+(op cut-by ('how m) here
+  (item-by-item (vau (e k all) there
+    (if (is (called e) 'cut-half) '(cut-half ,(nth e 1) ,how)
+      (if (is (called e) 'cut-at) '(cut-at ,(nth e 1) ,(nth e 2) ,how) e))) m))
 ; ---- One tape against another ----
 ; Two bars of the one, two of the other, each running on where it is.
 (op by-turns ('one 'other) here
@@ -121,75 +125,15 @@
   (let b (played '(loop ,other) here))
   (step '(seq ,@(each k (floor (/ (the bars here) 2))
     '(through ,(* 2 (- k 1)) ,(* 2 k) ,(if (= (mod k 2) 1) a b)))) here))
-; Of a tape spliced, the bars that have been cut, where they are: over the
-; tape as it was, it is what is not in that.
-(op only-cut ('tape) here
-  (let src (source tape here))
+; Every second bar of a tape, where it is: over another it is what is not in
+; that one.
+(op in-between ('tape) here
   (let whole (played '(loop ,tape) here))
-  (step '(seq ,@(each k (floor (the bars here))
-    (if (spl-whole (nth src (+ 2 (mod (- k 1) (- (count src) 1))))) '(rest 4) '(through ,(- k 1) ,k ,whole)))) here))
-; ---- Other beats, made of the one ----
-; The feet and the hands all over the bar.
-(op rushing ('beat) here
-  (eval (item-by-item (vau (d k all) there
-    (if (is (called d) 'kick) '(kick ,(restruck 'add 3 (eval (nth d 1) there)))
-      (if (is (called d) 'snare) '(snare ,(restruck 'add 6 (eval (nth d 1) there))) d))) (source beat here)) here))
-; Hardly a drum: a foot or two, and one hand.
-(op airy ('beat) here
-  (let kicks-here (nth (source beat here) 1))
-  (eval '(grid (kick ,(restruck 'drop 3 (eval (nth kicks-here 1) here))) (snare "--------X-------")) here))
-; Its feet, and the snare running out of the bar.
-(op turned-over (run 'beat) here (eval (snared run (source beat here)) here))
-; ---- A way up ----
-; The last bars of a tape each looped in laps, `(closing (laps 1 1/2 1/4)
-; break)`; and closer yet the next time.
-(op closing ('laps 'tape) here
-  (let n (floor (the bars here)))
-  (let whole (played '(loop ,tape) here))
-  (let from (- n (count laps)))
-  (step '(seq ,@(each k n
-    (if (< from k) '(within 1 (again ,(nth laps (- k from)) (skip ,(- k 1) (take ,k ,whole)))) '(skip ,(- k 1) (take ,k ,whole))))) here))
-(op tighter (m) here
-  '(closing ,(item-by-item (vau (x k all) there (if (< (eval x there) 1/8) x (/ (eval x there) 2))) (nth m 1)) ,(nth m 2)))
-; ---- The chords come from the tune ----
-; Under each bar a triad with the notes the ear leans on: one of a beat or more
-; on the first beat, and one on the third or that lasts for two. Where no triad
-; has both, one for each half. Home under the first bar if it will do, and where
-; the tune ends at home, whatever is before. `turn` is where among the three
-; triads there are it begins to look; a tune of four bars has other chords the
-; second time it is said.
-(op chorded ('what turn m) here (chd-twice (source what here) turn 0))
-; The same with one chord a bar, for whoever answers bar by bar (`against`).
-(op bar-chorded ('what turn m) here (chd-twice (source what here) turn 1))
-(op chd-twice (sung turn by-bars) here
-  '(chords ,@(chd-through sung turn by-bars) ,@(if (< (count sung) 8) (chd-through sung (+ turn 1) by-bars) '(c))))
-(op chd-through (sung turn by-bars) here
-  (item-by-item (vau (b k all) there
-    (let bar (source b there))
-    (chd-under (chd-first bar) (chd-long bar 2 (note-beats (nth bar 1))) (= k 1) (= k all) (+ turn k) by-bars)) sung))
-(op chd-first (bar) here (if (+ (note-rests (nth bar 1)) (< (note-beats (nth bar 1)) 1)) 99 (eval (called (nth bar 1)) here)))
-; (None is 99; the last of them is what is heard.)
-(op chd-long (bar k from) here
-  (if (< (count bar) k) 99
-    (if (* (- 1 (note-rests (nth bar k))) (+ (* (= from 2) (< 0.9 (note-beats (nth bar k)))) (< 1.9 (note-beats (nth bar k)))))
-      (eval (called (nth bar k)) here)
-      (chd-long bar (+ k 1) (+ from (note-beats (nth bar k)))))))
-(op chd-has (d x) here (if (= x 99) 1 (of-triad (mod (- x d) 7))))
-(op chd-step (d) here (+ 1 (mod (- d 1) 7)))
-(op chd-under (x y first end from by-bars) here
-  (let held (if (= y 99) (if (= x 99) 1 x) y))
-  (let home (* end (chd-has 1 y)))
-  (let d (if (* (+ first home) (chd-has 1 x) (chd-has 1 y)) 1 (if home 0 (chd-fit x y held from 0))))
-  (if (< d 1) (if by-bars '(,(if home 1 (chd-fit 99 held held from 0)) 1) '(several (,(chd-step (- (if (= x 99) y x) 2)) 1/2) (,(if home 1 (chd-step y)) 1/2))) '(,d 1)))
-(op chd-fit (x y held from j) here
-  (if (< 2 j) 0
-    (if (* (chd-has (- held (* 2 (mod (+ from j) 3))) x) (chd-has (- held (* 2 (mod (+ from j) 3))) y))
-      (chd-step (- held (* 2 (mod (+ from j) 3)))) (chd-fit x y held from (+ j 1)))))
-; Every chord with its seventh.
-(op sevenths (m) here (item-by-item (vau (c k all) there '(,(called c) ,(nth c 1) seven)) (source m here)))
+  (step '(seq ,@(each k (floor (the bars here)) (if (= (mod k 2) 1) '(rest 4) '(through ,(- k 1) ,k ,whole)))) here))
 ; ---- The end of a tune ----
-; In every second bar every other note let go of, and the last of all home.
+; Every fourth note let go of, and the last of them home. (A note of one beat
+; may be written without its beats.)
 (op let-go (m) here
-  (item-by-item (vau (b k all) there
-    (if (= k all) (item-by-item (vau (n j last-one) further (if (= j last-one) '(1 ,@n) n)) b)
-      (if (= (mod k 2) 0) (item-by-item (vau (n j last-one) further (if (= (mod j 2) 0) (note-gone n) n)) b) b))) (source m here)))
+  (item-by-item (vau (n k all) there
+    (if (= k all) (if (< (count n) 1) '(1 1) '(1 ,@n))
+      (if (= (mod k 4) 0) (if (< (count n) 1) '(- 1) '(- ,(nth n 1))) n))) (source m here)))

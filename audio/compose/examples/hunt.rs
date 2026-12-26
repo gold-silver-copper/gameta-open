@@ -1969,6 +1969,7 @@ mod shared {
         {
             return Some(format!("{phrase} must come home once, at its last change"));
         }
+        let entry = matches!(phrase, "subject" | "ritornello");
         let mut opening = None;
         let mut heard = BTreeSet::new();
         let mut away = BTreeSet::new();
@@ -1987,7 +1988,7 @@ mod shared {
             let start = p.beats.partition_point(|b| b.at < l.from);
             // Compare the break as rhythm, counting the cut deck over the kit,
             // never the bass that reads its pattern. A tune compares pitches.
-            let notes: Vec<_> = p.beats[start..]
+            let mut notes: Vec<_> = p.beats[start..]
                 .iter()
                 .take_while(|b| b.at < l.to)
                 .filter_map(|b| {
@@ -2003,7 +2004,12 @@ mod shared {
                         && b.who == who
                         && let Sound::Note(x) = b.what
                     {
-                        Some((0, x.round() as i32))
+                        let at = if entry {
+                            ((b.at - l.from) * 960.).round() as i64
+                        } else {
+                            0
+                        };
+                        Some((at, x.round() as i32))
                     } else {
                         None
                     }
@@ -2011,6 +2017,15 @@ mod shared {
                 .collect();
             if notes.is_empty() {
                 continue;
+            }
+            // A subject can be handed to another desk. Move a whole entry,
+            // never individual notes, and retain its rhythm and last release.
+            if entry {
+                let octave = notes[0].1.div_euclid(12) * 12;
+                for (_, pitch) in &mut notes {
+                    *pitch -= octave;
+                }
+                notes.push((((l.to - l.from) * 960.).round() as i64, i32::MIN));
             }
             let k = changes.partition_point(|(at, _)| *at <= l.from);
             if k == 0 && *plain {
@@ -2028,7 +2043,7 @@ mod shared {
             } else if back {
                 // A slower or thinned coda may retain just some notes in order.
                 let mut rest = home.iter();
-                if !notes.iter().all(|n| rest.any(|x| x == n)) {
+                if entry || !notes.iter().all(|n| rest.any(|x| x == n)) {
                     return Some(format!(
                         "bar {} L{}: new {phrase} after its return by {who}",
                         bar(l.from),

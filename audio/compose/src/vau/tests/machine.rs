@@ -287,9 +287,7 @@ fn flights_written(h: &Heard) -> BTreeSet<(i64, i64)> {
             continue;
         };
         if whole && a.to_f64() == 0.5 && full(s.from) {
-            // (No further than its bar goes.)
-            let bar = h.song.meter.to_f64();
-            let at = |q: &Q| ((s.from + q.to_f64().min(bar)) * 16.0).round() as i64;
+            let at = |q: &Q| ((s.from + q.to_f64()) * 16.0).round() as i64;
             out.insert((at(a), at(b)));
         }
     }
@@ -832,18 +830,23 @@ fn a_spliced_list_begins_with_a_word() {
 #[test]
 fn the_finale_is_the_hottest() {
     for h in heard_of(FLOWN) {
-        // (The last hard section is the finale, whoever plays in it.)
-        let hot: Vec<(String, f64)> = (h.song.music.events.iter())
-            .filter_map(|e| match &e.what {
-                What::Section { role, heat } => Some((role.to_string(), f64::from(*heat))),
-                _ => None,
-            })
-            .collect();
-        let last = hot.iter().rposition(|x| x.0 == "full").unwrap();
-        let finale = hot[last].1;
-        let others = (hot.iter().enumerate())
-            .filter(|(k, _)| *k != last)
-            .fold(0.0f64, |m, x| m.max(x.1.1));
+        let mut finale = 0.0;
+        let mut others = 0.0f64;
+        for s in read("page", &h.piece.page).unwrap() {
+            for s in s.list().unwrap_or_default() {
+                let (Some("section"), Some(all)) = (s.head(), s.list()) else {
+                    continue;
+                };
+                let Some(Form::Num(heat, _)) = all.get(3).map(|n| &n.form) else {
+                    panic!("{}: {s}", h.number);
+                };
+                if s.to_string().contains("(develop finale ") {
+                    finale = heat.to_f64();
+                } else {
+                    others = others.max(heat.to_f64());
+                }
+            }
+        }
         assert!(finale > others, "{}: {finale} after {others}", h.number);
     }
 }
@@ -881,19 +884,8 @@ fn a_finale_begins_with_a_kick() {
     let mut bare = Vec::new();
     let songs = heard_of(FLOWN).into_iter().chain(heard_of(67_071..67_072));
     for h in songs.chain(heard_of(67_086..67_087)) {
-        // (The hard sections it ends in: a finale may be two.)
-        let mut at = None;
-        for e in &h.song.music.events {
-            let What::Section { role, .. } = &e.what else {
-                continue;
-            };
-            match (&**role, at) {
-                ("full", None) => at = Some(e.at.to_f64()),
-                ("full" | "close", _) => {}
-                _ => at = None,
-            }
-        }
-        let Some(at) = at else {
+        let finale = (h.piece.steps.iter()).find(|s| s.said.starts_with("(develop finale "));
+        let Some(at) = finale.map(|s| s.from) else {
             continue;
         };
         let world = crate::vau::style("breakcore", h.number).unwrap_or_default();
