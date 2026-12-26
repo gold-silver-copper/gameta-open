@@ -2580,7 +2580,7 @@ mod shared {
                 "theme",
                 match style {
                     "procession" | "crypt" => "lead|second",
-                    "drag" | "void" | "doom" | "deathcore" | "melodeath" | "metal" => "lead",
+                    "drag" | "void" | "doom" | "deathcore" | "melodeath" => "lead",
                     "atmospheric" => "guitars",
                     _ => "lead|bow|second|upper",
                 },
@@ -2597,7 +2597,7 @@ mod shared {
                 },
             ),
         ];
-        if matches!(style, "mashcore" | "metal")
+        if style == "mashcore"
             && let Some(w) = journey(p, "break", "drums|deck")
         {
             say("journey", format!("break {w}"));

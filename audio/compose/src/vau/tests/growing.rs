@@ -1572,9 +1572,8 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             it_ends_by_itself(&p),
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
-            journey(&p, "theme", "lead"),
             match style {
-                "mashcore" | "metal" => journey(&p, "break", "drums|deck"),
+                "mashcore" => journey(&p, "break", "drums|deck"),
                 "riddim" | "void" | "doom" | "deathcore" | "melodeath" => {
                     journey(&p, "theme", "lead")
                 }
@@ -1582,11 +1581,11 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
             },
             matches!(
                 style,
-                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag" | "metal"
+                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
             )
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            (style == "riddim" || style == "metal" || genre == "thall")
+            (style == "riddim" || genre == "thall")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -1607,6 +1606,7 @@ macro_rules! converted {
 }
 
 converted! {
-    metal: ("breakcore", "metal", "riff", "guitars"),
     living: ("living", "all", "theme", "lead|upper"),
+    fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
+    concerto: ("baroque", "concerto", "ritornello", "violins"),
 }
