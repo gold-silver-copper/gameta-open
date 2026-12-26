@@ -8,7 +8,8 @@ fn main() {
         for line in [
             "(kick \"X-------X-------\")",
             "(kick \"x---x---x---x---\")",
-            "(tom \"X---X---X---X---\")",
+            "(tom1 \"X---X---X---X---\")",
+            "(tom3 \"X---X---X---X---\")",
             "(snare \"X---X---X---X---\")",
         ] {
             let text = format!(
