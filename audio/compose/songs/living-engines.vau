@@ -203,14 +203,16 @@
   (let snare-first (pick '(l) '(l (section 2 quiet ,(about 0.42) (break (loop said))))))
   (let in-between
     (pick '(section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme))))
-          '(section 4 open ,(about 0.33) (over way) (held (loop (low way))) (upper (loop (free theme))))))
+          '(section 8 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (upper (loop (free theme))))
+          '(section 4 open ,(about 0.33) (over way) (held (loop (low way))) (upper (loop (free theme))))
+          '(section 8 open ,(about 0.33) (over way) (held (loop (low way))) (lead (loop (far (free theme)))))))
   (let walk-on '(l walks (rewrite theme ,(a-side-step)) ,follow))
   (let grow-on '(l (rewrite theme ,(a-stride)) ,follow (rewrite reply ,grown) (rewrite together (hotter 0.04) (joined-by ,comer)) together))
   (let stripped '(l (rewrite alone (left-by guitars) (joined-by (bass (loop (roots (low riff))))) (joined-by (upper (loop (free theme))))) alone))
   (let scenes
     (pick
       '(l ,@walk-on topples ,heard ,hanging ,@snare-first alone (rewrite stumble landed) together ,@grow-on ,@stripped)
-      '(l ,@walk-on (rewrite walks (hotter 0.05) (joined-by ,below-it)) walks ,in-between topples ,heard ,hanging ,@snare-first alone
+      '(l ,@walk-on ,in-between (rewrite walks (hotter 0.05) (joined-by ,below-it)) walks topples ,heard ,hanging ,@snare-first alone
           (rewrite stumble landed) (rewrite theme ,(a-stride)) ,follow together (rewrite reply ,grown))
       '(l ,@walk-on topples ,heard ,hanging alone (rewrite stumble landed) together
           (rewrite theme ,(a-stride)) ,follow (rewrite trip ,(pick '(traded 2 4) '(traded 2 3) 'turned-round)) topples
@@ -259,6 +261,8 @@
       ,@(pick
         '(l (section 4 open ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (free theme)))))
         '(l (section 4 open ,(about 0.28) (over way) (lead (loop (free theme)))))
+        '(l (section 8 open ,(about 0.3) (over way) (held (loop (low way))) (upper (loop (free theme)))))
+        '(l (section 4 open ,(about 0.42) (over way) (break (loop groove))))
         '(l (section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme))))))
       ,@scenes
       (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home) (rewrite shadow (against way))
