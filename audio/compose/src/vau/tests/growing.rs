@@ -938,7 +938,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         .collect();
     let mut subject_states = BTreeSet::new();
     let mut checked = BTreeSet::new();
-    let mut opening = None;
+    let mut opening: Option<Vec<(i64, i32)>> = None;
     let mut span = 0.;
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
@@ -1052,7 +1052,11 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             chords.sort_unstable();
         }
         if k == 0 && call.plain {
-            if opening.is_none() {
+            // A breath can silence the last note without shortening the
+            // call. Before the first rewrite, let a plain repeat finish it.
+            if opening.as_ref().is_none_or(|head| {
+                phrase == "theme" && notes.len() > head.len() && notes.starts_with(head)
+            }) {
                 first_chords = chords;
                 opening = Some(notes);
                 first_singer = Some(who);
@@ -1285,6 +1289,17 @@ fn going_home_is_not_going_back_and_forth() {
             1,
         );
     assert_eq!(check(short), None);
+    let breath = refrain.replacen(
+        "verse\n      (rewrite",
+        "(section 1 open (lead (free theme)) (breath 1)) verse\n      (rewrite",
+        1,
+    );
+    assert_eq!(check(breath.clone()), None);
+    let wrong = breath.replace(
+        "(back-to seed-line)) verse)",
+        "(back-to (tune (1 1) (2 1) (3 1) (5 1)))) verse)",
+    );
+    assert!(check(wrong).is_some());
     let late = refrain.replace("verse)", "verse (section 24 close (lead (hold 1))))");
     assert!(check(late).unwrap().contains("never comes home"));
     let handed_on = refrain
