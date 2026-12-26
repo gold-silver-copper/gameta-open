@@ -110,8 +110,9 @@ impl Count {
     }
 
     /// The hands of `who` in a song whose bars are `bar` long, `page` the same
-    /// song as it is written: there a chord's lowest note is its root.
-    pub fn of(all: &[Tone], page: &[Tone], who: &str, bar: f64) -> Count {
+    /// song as it is written: there a chord's lowest note is its root. `hands`
+    /// are those who hold chords in it.
+    pub fn of(all: &[Tone], page: &[Tone], hands: &[String], who: &str, bar: f64) -> Count {
         let mut out = Count::default();
         let mut own: Vec<&Tone> = all.iter().filter(|t| t.who == who && t.chord).collect();
         own.sort_by(|a, b| a.at.total_cmp(&b.at).then(a.pitch.cmp(&b.pitch)));
@@ -151,7 +152,7 @@ impl Count {
         let tune: Vec<&Tone> = all.iter().filter(|t| t.who != who && !t.chord).collect();
         let full = strikes.iter().filter(|s| s.2.len() >= 3);
         let full: Vec<_> = full.collect();
-        let low = low_ones(page);
+        let low = low_ones(page, hands);
         let low: Vec<&Tone> = all.iter().filter(|t| low.contains(&t.who)).collect();
         let root = |at: f64| {
             let there = page
@@ -217,25 +218,22 @@ impl Count {
     }
 }
 
-/// Who plays under g on the whole, and is no chord hand (a guitar's fifths
-/// down there are).
-fn low_ones(page: &[Tone]) -> std::collections::BTreeSet<String> {
+/// Who plays under g on the whole, and is no chord hand: a bass, a guitar on
+/// its low fifths, a tuba on the roots of the chords.
+fn low_ones(page: &[Tone], hands: &[String]) -> std::collections::BTreeSet<String> {
     let mut all: std::collections::BTreeMap<&str, (f64, f64)> = Default::default();
-    let mut hands: std::collections::BTreeMap<(&str, u64), usize> = Default::default();
+    let mut struck: std::collections::BTreeMap<(&str, u64), usize> = Default::default();
     for t in page {
         let (sum, time) = all.entry(&t.who).or_default();
         *sum += f64::from(t.pitch) * (t.end - t.at);
         *time += t.end - t.at;
-        if t.chord {
-            *hands.entry((&t.who, t.at.to_bits())).or_default() += 1;
+        if t.chord && hands.contains(&t.who) {
+            *struck.entry((&t.who, t.at.to_bits())).or_default() += 1;
         }
     }
-    let holds = |who: &str| hands.iter().any(|((w, _), n)| *w == who && *n >= 3);
+    let holds = |who: &str| struck.iter().any(|((w, _), n)| *w == who && *n >= 3);
     (all.iter())
-        .filter(|(w, (sum, time))| {
-            let mean = sum / time.max(1e-9);
-            mean < 48.0 || mean < 55.0 && !holds(w)
-        })
+        .filter(|(w, (sum, time))| sum / time.max(1e-9) < 55.0 && !holds(w))
         .map(|(w, _)| (*w).to_owned())
         .collect()
 }

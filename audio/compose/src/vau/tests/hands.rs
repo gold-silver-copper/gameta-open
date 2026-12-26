@@ -121,9 +121,10 @@ fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
         same_chords(&s, &m).unwrap_or_else(|e| panic!("{genre} {name} {n}: {e}"));
         let bar = s.meter.to_f64();
         let (page, heard) = (tones(&s.music), tones(&m));
-        for who in with_hands(&s) {
-            old.add(&Count::of(&page, &page, &who, bar));
-            new.add(&Count::of(&heard, &page, &who, bar));
+        let hands = with_hands(&s);
+        for who in hands.clone() {
+            old.add(&Count::of(&page, &page, &hands, &who, bar));
+            new.add(&Count::of(&heard, &page, &hands, &who, bar));
         }
     }
     println!("{name}\n  was {old}\n  is  {new}");
@@ -331,7 +332,7 @@ fn a_hand_on_the_tune_covers_it() {
     let song = |hand: [i32; 3]| {
         let mut all = vec![tone("lead", 67, false)];
         all.extend(hand.map(|p| tone("keys", p, true)));
-        Count::of(&all, &all, "keys", 1.0)
+        Count::of(&all, &all, &["keys".to_owned()], "keys", 1.0)
     };
     let under = song([55, 60, 63]);
     assert!(!covers(&under, &song([51, 55, 60])));
@@ -604,8 +605,9 @@ fn the_harpsichord_is_over_the_cello_and_the_organ_begins_on_its_root() {
     for (genre, n) in [("baroque", 20), ("dungeon synth", 31)] {
         let (s, m) = both(&super::super::page(genre, n).unwrap());
         let (page, heard) = (tones(&s.music), tones(&m));
-        for who in with_hands(&s) {
-            let c = Count::of(&heard, &page, &who, s.meter.to_f64());
+        let hands = with_hands(&s);
+        for who in hands.clone() {
+            let c = Count::of(&heard, &page, &hands, &who, s.meter.to_f64());
             println!("{genre} {n} {who}: {c}");
             assert!(c.under <= 0.02 * c.based, "{genre} {n} {who}: {c}");
             assert_eq!(c.first_rooted, c.first, "{genre} {n} {who}: {c}");
