@@ -119,7 +119,7 @@ fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
         if e.part.as_deref() != Some("low808") {
             continue;
         }
-        let slow = played.music.events.iter().find_map(|t| match &t.what {
+        let slow = (played.music.events.iter().flat_map(own)).find_map(|t| match &t.what {
             What::Turn { word, to, .. } if &**word == "slide" && t.at == e.at => to.map(|t| t.0),
             _ => None,
         });
