@@ -142,6 +142,13 @@ fn a_page_of_forty_lines_is_a_whole_song() {
                 let whole = now.split(' ').filter(|w| w.trim_end_matches(')') == "run");
                 say(whole.count() >= 2, format!("bar {from}: all cut: {now}"));
             }
+            // Of its big scenes one at most is without the tune: the first.
+            let bare: Vec<usize> = (scenes(&p.page).iter().enumerate())
+                .filter(|(_, s)| s.role == "full")
+                .filter(|(_, s)| !s.written.to_string().contains("(free theme)"))
+                .map(|(k, _)| k)
+                .collect();
+            say(bare.len() <= 1, format!("no tune in scenes {bare:?}"));
             // In the finale there is another voice to the tune, on its chords.
             let shadow = became(&p, "shadow");
             let said = scenes(&p.page)[heats.len() - 2].written.to_string();
@@ -191,7 +198,7 @@ fn no_two_of_a_kind_are_alike() {
 /// Every note of a tune that is played is the degree that is lit for it, in
 /// one octave or another, and one after another they go up where the text does
 /// and down where it does. (Settled onto a chord they need not.)
-fn contour(p: &Piece) -> (usize, Vec<String>) {
+pub(super) fn contour(p: &Piece) -> (usize, Vec<String>) {
     let trees = read("page", &p.page).unwrap();
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
     let line = |head: &str| {

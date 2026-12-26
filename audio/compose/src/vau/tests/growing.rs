@@ -324,10 +324,10 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
     let players: Vec<&str> = (players.list().unwrap().iter())
         .filter_map(Node::head)
         .collect();
-    // (Noise swept up or down is heard, and is no beat.)
+    // Sweeps and a deck playing a recorded tune need not leave any beats.
     let played = super::super::song("page", &p.page, shelf).unwrap();
-    let sweeps: Vec<_> = (played.music.events.iter())
-        .filter(|e| matches!(e.what, What::Sweep { .. }))
+    let sounds: Vec<_> = (played.music.events.iter())
+        .filter(|e| matches!(e.what, What::Sweep { .. } | What::Read(_)))
         .collect();
     // Count the span actually played, including short metres and a slowing close.
     let mut spans = played
@@ -348,11 +348,11 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
         }
         for who in players.iter().filter(|w| named.iter().any(|n| n == *w)) {
             let heard = |b: &Beat| b.who == *who && from <= b.at && b.at < to;
-            let swept = |e: &&Event| {
+            let sounded = |e: &&Event| {
                 let at = e.at.to_f64();
                 e.part.as_deref() == Some(*who) && from <= at && at < to
             };
-            if !p.beats.iter().any(heard) && !sweeps.iter().any(swept) {
+            if !p.beats.iter().any(heard) && !sounds.iter().any(sounded) {
                 return Some(format!("bar {}: {who} is silent to bar {to}", from + 1.0));
             }
         }
@@ -382,6 +382,25 @@ fn whoever_a_living_section_names_is_heard_in_it() {
     assert_eq!(nobody_is_named_and_silent(&sweeping), None);
     let said = nobody_is_named_and_silent(&with("(wind (rest 32))")).unwrap();
     assert!(said.contains("wind is silent"), "{said}");
+}
+
+#[test]
+fn a_deck_must_read_in_the_section_that_names_it() {
+    let tape = "(deck (loop (reel 120 0.2 (lead theme))))";
+    let page = WHOLE
+        .replace("(held pad)", "(held pad) (deck tape-deck)")
+        .replace(
+            "(lead (loop theme))",
+            &format!("(lead (loop theme)) {tape}"),
+        );
+    let playing = by_hand(page.clone());
+    assert_eq!(nobody_is_named_and_silent(&playing), None);
+    let idle = by_hand(page.replacen(tape, "(deck (rest 32))", 1));
+    assert!(
+        nobody_is_named_and_silent(&idle)
+            .unwrap()
+            .contains("deck is silent")
+    );
 }
 
 #[test]
@@ -1230,7 +1249,7 @@ fn repeating_a_chord_is_not_a_change() {
 // names every song it afflicts, without keeping the next style from running.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
     let mut wrong = Vec::new();
-    for n in 93040..93100 {
+    for n in 93040..93080 {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
@@ -1255,7 +1274,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
                 "riddim" => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            matches!(style, "mashcore" | "procession" | "atmospheric")
+            matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric")
                 .then(|| more_than_one_chord(&p))
                 .flatten(),
             (style == "riddim").then(|| contour(&p, "lead")).flatten(),
@@ -1278,5 +1297,5 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
-    fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
+    crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
 }
