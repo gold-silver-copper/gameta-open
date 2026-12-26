@@ -4,9 +4,9 @@
 ; on the eighths that leave the snare alone. Every eight bars of a drop the riff is hit:
 ; a beat of it bursts into four, or two beats change places. For the crush it
 ; is at half its speed, two bars of the growl against two of the wub. The
-; chords are written from the tune, a hammer to a bar. The finale begins with
-; every blow at once and the bar cut in two, half against half; and then the
-; riff is as it was.
+; chords are written from the tune, a hammer to a bar. The two of them trade
+; shorter and shorter, down to half a bar against half with every blow at
+; once; and then the riff is as it was.
 (use "bending")
 
 ; ---- What its pages say ----
@@ -134,6 +134,8 @@
 (op whole-song () here
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
+  ; (What becomes of the wobble: in the middle of the song, and before the end.)
+  (let sways (pick '(l ,moved-sway faster) '(l slower ,moved-sway) '(l ,moved-sway slower) '(l slower faster)))
   (let bpm (between 150 156))
   (let the-tune (a-theme))
   (let turn (between 1 6))
@@ -158,19 +160,26 @@
   (let hit-drop '(l ,@hit-it (rewrite drop (joined-by (held (loud -8 (loop (low way)))))) drop))
   (let crushed-drop '(l ,crush-it (rewrite drop (joined-by (held (loud -8 (loop (low way)))))) drop))
   (let first-hit '(l ,@hit-it ,recutting (rewrite drop (hotter 0.02) (joined-by (tape (loop (seq (rest 6) (skip 1/2 cuts) (rest 8)))))) drop))
-  (let sung-hit '(l ,@hit-it (rewrite sway ,moved-sway) ,singing drop))
-  (let sung-crush '(l ,crush-it (rewrite sway ,moved-sway) ,singing drop))
+  (let sung-hit '(l ,@hit-it (rewrite sway ,(nth sways 1)) ,singing drop))
+  (let sung-crush '(l ,crush-it (rewrite sway ,(nth sways 1)) ,singing drop))
+  ; (The last calm, and what is between it and the last drop: a build or nothing.)
+  (let to-the-last (pick '(l ,wide up) '(l ,lone up) '(l ,wide-and-down) '(l ,lone)))
+  ; (Every blow at once, and the bar cut in two: half against half.)
+  (let halves '(l (rewrite riff as-written blows (re-rooted way) (by-halves way))
+    (rewrite sway as-written ,(nth sways 2))
+    (rewrite cuts (flipped 4))
+    (rewrite drop (hotter 0.03) (left-by lead) (joined-by (keys (loop (pulse "X-----X---------" way)))))
+    drop))
+  (let struck-anew '(l (rewrite riff as-written (in-bar 1 (burst 2)) (in-bar 3 (swapped 2 4)) (re-rooted way)) (rewrite sway ,(nth sways 1)) ,singing drop))
+  ; (They trade shorter and shorter: two bars, one, half of one. After that the
+  ; riff comes home at once, or out of a calm, alone and in one blow.)
   (let plan (pick
-    '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,lone up ,@sung-crush (rewrite riff (in-bar 1 (burst 4))) (rewrite drop (joined-by (held (loud -8 (loop (low way)))))) drop ,@further ,wide up)
-    '(l ,(an-opening) up drop ,@elsewhere ,lone up ,@first-hit ,@hit-drop ,@further ,wide up ,@sung-crush ,short up)
-    ; (From its slowest straight to its wildest.)
-    '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,wide up ,@sung-hit ,@further ,lone up ,@crushed-drop)
-    ; (In cold; and the crush gives out into the calm.)
-    '(l ,(a-falling-in) drop ,@first-hit ,@crushed-drop ,@elsewhere ,wide up
-        (rewrite riff as-written (in-bar 1 (burst 2)) (in-bar 3 (swapped 2 4)) (re-rooted way)) (rewrite sway ,moved-sway) ,singing drop ,@further ,lone up)
-    '(l ,(a-falling-in) drop ,@elsewhere ,lone ,@first-hit ,@hit-drop ,@further ,wide-and-down ,@sung-crush ,short up)
-    '(l ,(an-opening) up drop ,@elsewhere ,short up ,@first-hit ,@crushed-drop ,@further ,wide-and-down
-        (rewrite riff as-written (in-bar 3 (burst 2)) (in-bar 1 (swapped 3 4)) (re-rooted way)) (rewrite sway ,moved-sway) ,singing drop ,lone up)))
+    '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,lone up ,@sung-crush ,@halves ,@further ,@to-the-last)
+    '(l ,(an-opening) up drop ,@elsewhere ,lone up ,@first-hit ,@hit-drop ,@further ,wide up ,@sung-crush ,@halves)
+    '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,wide up ,@crushed-drop ,@struck-anew ,@halves ,@further ,@to-the-last)
+    '(l ,(a-falling-in) drop ,@first-hit ,@elsewhere ,short up ,@sung-hit ,@further ,wide-and-down ,@crushed-drop ,@halves)
+    '(l ,(a-falling-in) drop ,@elsewhere ,lone ,@first-hit ,@sung-crush ,@halves ,@further ,@to-the-last)
+    '(l ,(an-opening) up drop ,@elsewhere ,short up ,@first-hit ,@crushed-drop ,@further ,wide-and-down ,@struck-anew ,@halves)))
   '(page
     ; tearout: one bar of stabs, and all of them are on it
     (use "forms")
@@ -213,19 +222,14 @@
         (drums ,(pick 'tight-kit 'tr909 'kit) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -12)))
         ,(a-drummer tape bpm (between 4 7))
         (sub long-808 (level ,(between 4 6)) (room ,(between -26 -20)))
-        (wub ,(hire 'smooth-wobble 'smooth-wobble 'colorbass-bass) (level ,(between 13 15)) (cut ,(pick 80 100 120)))
+        (wub ,(hire 'smooth-wobble 'smooth-wobble 'deep-bass) (level ,(between 13 15)) (cut ,(pick 80 100 120)))
         (growl ,(hire 'smooth-growl) (level ,(between 11 13)) (cut ,(pick 100 120 140)) (room ,(between -22 -16)))
-        (lead ,(hire 'lead-guitar 'square-lead 'saw-lead 'viola) (level ,(between -3 0))
+        (lead ,(hire 'lead-guitar 'square-lead 'saw-lead 'viola 'picked-lead 'clarinet) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
-        (keys ,(hire 'saw-pluck 'harpsichord 'tonewheels) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
+        (keys ,(hire 'saw-pluck 'tonewheels 'pipes 'epiano 'clean-keys) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
         (wind noise (level ,(between -6 -4)) (room ,(between -14 -8))))
       ,@(built plan)
-      (rewrite riff as-written blows (re-rooted way) (by-halves way))
-      (rewrite sway as-written faster)
-      (rewrite cuts (flipped 4))
-      (rewrite drop (hotter 0.03) (left-by lead) (joined-by (keys (loop (pulse "X-----X---------" way)))))
-      drop
       (rewrite riff as-written)
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
