@@ -619,7 +619,7 @@ impl Cellist {
             firm: Track::new(0.0),
         };
         let mut slots: Vec<[Slot; STOPS]> = (0..STRINGS).map(|_| [slot(), slot()]).collect();
-        let mut rocked = Vec::new();
+        let mut rocked: Vec<Rocked> = Vec::new();
         let mut missed = vec![0.0f32; asks.len()];
         let mut notes: Vec<(f64, usize, f32)> = (asks.iter().zip(&lies))
             .map(|(a, l)| (a.at, usize::from(l.string), 1.0 / crate::hz(a.pitch)))
