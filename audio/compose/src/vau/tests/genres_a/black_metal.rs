@@ -51,7 +51,7 @@ impl Asked<'_> {
     }
 
     /// What a phrase is as the page has it, a name for another followed.
-    fn first(&self, name: &str) -> Option<Node> {
+    pub(super) fn first(&self, name: &str) -> Option<Node> {
         let is =
             |t: &&Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
         let body = self.page.iter().find(is)?.list().unwrap()[2].clone();

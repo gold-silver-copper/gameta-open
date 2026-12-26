@@ -23,20 +23,20 @@
 ; the bars stand, the first note and the long one of the leap, and so on.
 (op gaze-line (meter) here
   (let path (pick '(p 1 5 4 3 6 8) '(p 3 5 6 4 7 9) '(p 1 5 6 4 5 9) '(p 5 3 4 2 6 8) '(p 1 4 3 2 5 8) '(p 3 6 5 4 6 9) '(p 5 7 6 4 5 9)
-                  '(p 1 3 5 4 6 8) '(p 2 5 4 3 7 8) '(p 3 1 2 4 5 8) '(p 5 8 7 5 6 9) '(p 1 5 3 4 7 9) '(p 3 5 4 2 6 8) '(p 2 4 5 3 6 9)))
+                  '(p 1 3 5 4 6 8) '(p 2 5 4 3 7 8) '(p 3 1 2 4 5 8) '(p 5 7 6 5 6 9) '(p 1 5 3 4 7 9) '(p 3 5 4 2 6 8) '(p 2 4 5 3 6 9)))
   (let at-bar (vau (k) there (eval (nth path k) here)))
   (let one (pick 1 2 3 1))
   (let two (pick 2 3))
   ; The call: two bars, four notes, a leap and how it is let go. It comes again
-  ; as it was, or a step lower.
+  ; as it was, or a step away; and never at once as it was.
   (let leaps (gaze-leap one (at-bar 1) (at-bar 2)))
   (let lets-go (gaze-hang two (at-bar 3) (at-bar 4) meter))
   (let top (at-bar 6))
   (let from-the-top (gaze-hang 2 (- top 1) (at-bar 5) meter))
   (let home '(tune (1 4)))
   (pick
-    ; Said twice, and out to the top.
-    '(seq ,leaps ,lets-go ,leaps ,lets-go ,(gaze-climb top) ,from-the-top ,(gaze-hang two 3 2 meter) ,home)
+    ; Said, said a step higher, and out to the top.
+    '(seq ,leaps ,lets-go ,(moved 1 leaps) ,(moved 1 lets-go) ,(gaze-climb top) ,from-the-top ,(gaze-hang two 3 2 meter) ,home)
     ; Said, and at once the long way up and down; said again.
     '(seq ,leaps ,lets-go ,(gaze-climb top) ,from-the-top ,leaps ,lets-go ,(gaze-hang two 3 2 meter) ,home)
     ; One long note first, and each call rises from it.
@@ -179,6 +179,6 @@
       (rewrite wave as-written (so ,(pick 8 16 16) full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,(gaze-reach other tonic-is '(free theme))))) (held (loop way))))
       wave
       ,@(pick
-        '(s ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)
+        '(s ,@homing ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)
         '(s ,@homing (rewrite wave as-written (so 8 close ,(gaze-hot 0.4)) (but drums) (given ,sky-too (held (loop way))) (doing (at 3 (rewrite strings (strung 3 harp))) (at 5 (rewrite strings (strung 2 harp))) (at 7 (rewrite strings (strung 1 harp)))) all-leave) wave)
         '(s ,@homing ,(strings-now 3) (rewrite wave as-written (so 8 close ,(gaze-hot 0.38)) (given ,line (drums (loud -6 (scene-stops (loop first-break))))) all-leave) wave)))))

@@ -27,6 +27,9 @@
         '(seq ,first ,(war-bar 4 1 1) ,(war-bar one 2 3) ,(war-fall two 5 4))
         '(seq ,(war-fall one 5 4) ,(war-bar two 3 2) ,(war-bar one 3 2) ,(war-bar two 1 2))
         '(seq ,first ,(war-bar 4 0 0) ,(war-bar one 2 3) ,(war-bar two 2 1))))
+; It ends at home: its last bar, or all of it.
+(op come-down (m) here (item-by-item (vau (b k all) there (if (= k all) '(tune (1 4)) b)) (source m here)))
+(op laid-down (m) here '(seq (tune (1 4))))
 ; ---- The front ----
 ; So many beats of it from there on are gone.
 (op blown-out (from n m) here
@@ -93,6 +96,8 @@
     '(s (rewrite blast as-written (so 8 quiet ,(war-hot 0.55)) (but bass drone) (given (drums (loop marching)) (saw (pulse (struck kick (their drums)) (loop (fifths (low (low (free theme))))))) (wall (loop (fifths (low (low (free theme))))))))
         blast)))
   (let long (vau () there (pick 8 16)))
+  ; (Before the front is whole there is nobody: never three storms on end.)
+  (let nobody '(s (rewrite hollow (so ,(some) still 0.22)) hollow))
   '(page
     (use "scene")
     (use "editor")
@@ -132,11 +137,11 @@
         '(s (rewrite blast (so 8 open ,(war-hot 0.42)) (but drums bass) (given (saw (build 4 (loop riff))) (wall (build 4 (loop riff))))) blast)
         '(s (rewrite blast (so ,(some) open ,(war-hot 0.6)) (but wall bass)) blast))
       ,@(pick
-        '(s ,@(charge 1 (long) 0.8) ,@(crater 1) ,@(charge 2 16 0.84) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9) (rewrite hollow (so ,(some) still 0.22)) hollow)
+        '(s ,@(charge 1 (long) 0.8) ,@(crater 1) ,@(charge 2 16 0.84) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9) ,@nobody)
         '(s ,@(charge 1 (long) 0.8) ,@(march 1) ,@(charge 2 (long) 0.84) ,@(crater 1) ,@(charge 3 16 0.87) ,@(charge 4 8 0.9) ,@(crater 2))
         '(s ,@(charge 1 (long) 0.8) ,@(crater 1) ,@(charge 2 8 0.83) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(charge 4 8 0.9) ,@(crater 2))
-        '(s ,@(charge 1 8 0.8) ,@(charge 2 (long) 0.84) ,@(march 1) ,@(crater 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9))
-        '(s ,@(charge 1 8 0.8) ,@(crater 1) ,@(charge 2 8 0.83) ,@(charge 3 16 0.87) ,@(crater 2) ,@(march 1) ,@(charge 4 (long) 0.9) (rewrite hollow (so ,(some) still 0.22)) hollow)
+        '(s ,@(charge 1 8 0.8) ,@(charge 2 (long) 0.84) ,@(march 1) ,@(crater 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9) ,@nobody)
+        '(s ,@(charge 1 8 0.8) ,@(crater 1) ,@(charge 2 8 0.83) ,@(charge 3 16 0.87) ,@(crater 2) ,@(march 1) ,@(charge 4 (long) 0.9) ,@nobody)
         '(s ,@(charge 1 (long) 0.8) ,@(charge 2 8 0.84) ,@(crater 1) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(charge 4 8 0.9) ,@(crater 2)))
       ; The front whole again, the crawl where it began; half way the guns go twice
       ; as fast; and then over it what is left of the break.
@@ -144,6 +149,6 @@
       (rewrite blast as-written (so 16 full 0.96) (given (drums (loop first-break))) (doing (at 9 (rewrite hands (armed ,@(war-hands (pick 5 6 7))))))) blast
       (rewrite blast as-written (so 16 full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) (horn (loop (low (free theme)))))) blast
       ,@(pick
-        '(s (rewrite blast as-written (so 8 close ,(war-hot 0.4)) (given (drums (loop first-break))) (doing (at 3 (rewrite front (blown-out 9 8))) (at 5 (rewrite front (blown-out 3 14)))) all-leave) blast)
-        '(s (rewrite hollow (so 8 close ,(war-hot 0.25)) all-leave) hollow)
-        '(s (rewrite blast as-written (so 8 close ,(war-hot 0.33)) (but drums) (given (saw (loop (fifths (low (low (free theme)))))) (wall (loop (fifths (low (low (free theme)))))) (bass (loop (low (low (low (free theme))))))) all-leave) blast)))))
+        '(s (rewrite blast as-written (so 8 close ,(war-hot 0.4)) (given (over (chords (1 8))) (drums (loop first-break))) (doing (at 3 (rewrite front (blown-out 9 8))) (at 5 (rewrite front (blown-out 3 14)) (rewrite theme laid-down))) all-leave) blast)
+        '(s (rewrite theme come-down) (rewrite hollow (so 8 close ,(war-hot 0.25)) (given (over (chords (1 8)))) all-leave) hollow)
+        '(s (rewrite theme come-down) (rewrite blast as-written (so 8 close ,(war-hot 0.33)) (but drums) (given (over (chords (1 8))) (saw (loop (fifths (low (low (free theme)))))) (wall (loop (fifths (low (low (free theme)))))) (bass (loop (low (low (low (free theme))))))) all-leave) blast)))))

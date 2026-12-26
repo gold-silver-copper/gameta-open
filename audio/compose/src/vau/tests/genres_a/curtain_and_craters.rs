@@ -3,8 +3,9 @@
 //! time, and war is blown open wider with every charge.
 
 use super::black_metal::{Asked, asked};
+use crate::vau::music::What;
 use crate::vau::tests::Scene;
-use crate::vau::{Beat, Sound, page_as, piece_of, styled};
+use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, styled};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FORTY: std::ops::Range<u64> = 93_500..93_540;
@@ -27,6 +28,15 @@ fn opens(page: String) -> Vec<String> {
     let p = piece_of("breakcore", 0, page).unwrap();
     let a = asked(&p);
     let mut wrong = Vec::new();
+    wrong.extend(ends_at_home(&p, false));
+    // A call goes somewhere in its third bar or its fourth.
+    let line = a.first("motif").unwrap();
+    let bars: Vec<String> = (line.list().unwrap().iter().skip(1))
+        .map(ToString::to_string)
+        .collect();
+    if bars.len() != 8 || bars[..2] == bars[2..4] {
+        wrong.push(format!("a call that stays where it is: {line}"));
+    }
     let mut most = 1;
     let end = a.scenes.iter().rposition(|s| s.role == "full");
     for (k, s) in a.scenes.iter().enumerate() {
@@ -69,6 +79,10 @@ fn blown_open(page: String) -> Vec<String> {
         return vec![format!("{} storms", full.len())];
     };
     let mut wrong = Vec::new();
+    wrong.extend(ends_at_home(&p, true));
+    if (a.scenes.windows(3)).any(|w| w.iter().all(|s| s.role == "full")) {
+        wrong.push("three storms on end".into());
+    }
     let mut widest = 0.6;
     for s in charges {
         let hole = silence(&a, s);
@@ -91,6 +105,34 @@ fn blown_open(page: String) -> Vec<String> {
                 s.from + 1.0
             ));
         }
+    }
+    wrong
+}
+
+/// Whether the last chord there is stands at home, and, asked, whether the last
+/// thing heard is home as well.
+fn ends_at_home(p: &Piece, heard: bool) -> Vec<String> {
+    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
+    let up = |pitch: i32| (pitch - song.key).rem_euclid(12);
+    let stands = song.music.events.iter().filter_map(|e| match e.what {
+        What::Stands(c) => Some((e.at, up(c.root))),
+        _ => None,
+    });
+    let mut wrong = Vec::new();
+    let last = stands.max_by_key(|x| x.0).map(|x| x.1);
+    if last != Some(0) {
+        wrong.push(format!("its last chord is {last:?} over home"));
+    }
+    let notes: Vec<(f64, i32)> = (p.beats.iter())
+        .filter_map(|b| match b.what {
+            Sound::Note(pitch) => Some((b.at, up(pitch.round() as i32))),
+            _ => None,
+        })
+        .collect();
+    let at = notes.iter().map(|x| x.0).fold(0.0, f64::max);
+    // (A hand is a hair early or late.)
+    if heard && !notes.iter().any(|x| x.0 > at - 0.05 && x.1 == 0) {
+        wrong.push("it is not at home when it is over".into());
     }
     wrong
 }
@@ -128,4 +170,18 @@ fn every_charge_of_war_leaves_a_wider_hole() {
     assert_ne!(page, other);
     let found = blown_open(other);
     assert!(found.iter().any(|w| w.contains("of nobody")), "{found:?}");
+    // The still before the finale made a storm, and an end that is not home.
+    for (was, is, said) in [
+        (" still 0.22)", " full 0.92)", "three storms"),
+        (
+            "(over (chords (1 8)))",
+            "(over (chords (2 8)))",
+            "last chord",
+        ),
+    ] {
+        let other = page.replacen(was, is, 1);
+        assert_ne!(page, other, "no `{was}` to break");
+        let found = blown_open(other);
+        assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
+    }
 }
