@@ -107,14 +107,14 @@ const HEADS: [(f32, f32); 6] = [
     (91.0, 0.006_77),
     (108.0, 0.0055),
 ];
-/// (The top's felts are harder than the table's, fitted: a soft stroke up
-/// there still speaks.)
+/// (Harder than the table's but in the tenor, fitted to how bright a Steinway
+/// B is struck hard, and at the top so that a soft stroke still speaks.)
 const FELTS: [(f32, f32); 7] = [
-    (27.0, 4.0e8),
-    (36.0, 2.0e9),
-    (53.0, 1.0e9),
-    (73.0, 3.5e10),
-    (91.0, 2.0e12),
+    (27.0, 1.6e9),
+    (36.0, 7.0e9),
+    (53.0, 2.0e9),
+    (73.0, 1.2e11),
+    (91.0, 2.5e12),
     (96.0, 6.0e12),
     (108.0, 2.0e13),
 ];
@@ -145,6 +145,15 @@ const LAYER: f32 = 1.4;
 /// How much stiffer the felt is than the table's, struck hard (fitted to how
 /// bright the measured Steinway is then).
 const VOICE: f32 = 2.2;
+/// Where a wound string loses its top as it rings (Hz, by the note; none from
+/// C5 up): its high partials are gone first.
+const WOUND: [(f32, f32); 5] = [
+    (21.0, 4_500.0),
+    (36.0, 6_500.0),
+    (48.0, 10_000.0),
+    (60.0, 17_000.0),
+    (72.0, 24_000.0),
+];
 const KEEPS: f32 = 0.12;
 /// Where along the string the hammer lands, and how many times nearer the
 /// end or the middle it can be set to.
@@ -260,9 +269,9 @@ const VOICED: [(f32, f32); 8] = [
     (36.0, 2.0),
     (48.0, 1.18),
     (60.0, 1.0),
-    (72.0, 0.85),
-    (84.0, 1.2),
-    (96.0, 1.7),
+    (72.0, 0.76),
+    (84.0, 1.0),
+    (96.0, 1.35),
     (108.0, 2.6),
 ];
 /// The key's knock on the keybed: how loud played hardest, its corner
@@ -732,6 +741,7 @@ impl Piano {
             if let (Some(string), Some(slot)) = (key.strings.get_mut(j), key.freq.get_mut(j)) {
                 *slot = freq;
                 string.set_bright(bright);
+                string.palm((note < 72.0).then(|| along(&WOUND, note) as f32));
                 if !same {
                     string.stiffen(b);
                 }
