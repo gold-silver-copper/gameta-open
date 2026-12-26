@@ -115,9 +115,10 @@
 (op waits-there (m there) here
   (let bars-of (written-out (source (sung-word m '(all riff retort) 1) there) there))
   (note-rests (nth (written-out (nth bars-of 1) there) 1)))
+; (Into a calm, a bar long, over the chord there was: that is not cut off.)
 (op leads-in ('old 'new beats '...who) here (left-alone 'upbeat old new beats who here))
 (op left-alone (how old new beats who there) here
-  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 there)) ,(eval '(,how ,old ,new ,beats ,@who) there)))
+  '(par (only-left ,beats ,@who ,@(those-in old (if (* (is how 'upbeat) (< 3 beats)) '(w lead held) '(w lead)) 1 there)) ,(eval '(,how ,old ,new ,beats ,@who) there)))
 ; A page with something done to each seam of its song, `(how seam)`.
 (op each-seam ('how page) here
   '(page ,@(but-last page)
@@ -177,10 +178,12 @@
 ; An end that is not a fade: the tune or the bass is left without drums, six bars
 ; of it; and then everybody strikes once, at home, and it rings out with its
 ; mouth still moving.
-(op a-last-blow ('...lines) here
+(op a-last-blow ('...lines) here (eval '(a-blow-after (rest 24) ,@lines) here))
+; The same, with six bars of the sub under whoever is left.
+(op a-blow-after ('low-end '...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
-        (sub (seq (rest 24) (low (low (low (free (tune (1 8 hard)))))))))))
+        (sub (seq ,low-end (low (low (low (free (tune (1 8 hard)))))))))))
 ; ---- A bar of half-time drums ----
 ; A kick on the one and some more, none under the snare; the snare on three,
 ; and what a hand does before and after it. (Put together of small pieces: a
