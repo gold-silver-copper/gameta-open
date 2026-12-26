@@ -177,7 +177,7 @@ impl Names {
     /// The operator under a name that means something else, a page's phrase
     /// say: before operands only an operator can stand, so a book that calls
     /// it still has it. None if the name is an operator's as it is.
-    fn under_it(&self, name: &str) -> Option<Value> {
+    pub fn under_it(&self, name: &str) -> Option<Value> {
         if let Some(op) = self.hidden.borrow().get(name) {
             let shown = self.own.borrow().get(name).cloned();
             return (!matches!(shown, Some(Value::Op(_)))).then(|| op.clone());

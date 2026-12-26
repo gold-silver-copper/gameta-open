@@ -246,10 +246,9 @@
   (let from-bar (+ 1 (* span (- k 1))))
   (let from (if at-end 1 (* k turn)))
   (let never (if at-end 1 0))
-  (if (= span 1) (chord-for (written-out (nth sung from-bar) here) from 0 before ago never)
-    (chord-long '(tune ,@(rests-over sung from-bar span)) '(tune ,@(begun-over sung from-bar span)) from (root-of before) (root-of ago) never)))
+  (chord-long '(tune ,@(rests-over sung from-bar span)) '(tune ,@(begun-over sung from-bar span)) from (root-of before) (root-of ago) never))
 (op chord-long (rests begun from x y never) here
-  (either (sought rests from 1 0 x y never) (sought rests from 1 0 x x never)
+  (either (sought rests from 1 0 x y never) (sought rests from 1 0 x x never) (sought rests from 1 1 x x never)
           (sought begun from 1 0 x y never) (sought begun from 1 0 x x never)
           (sought begun from 1 1 x x never) (sought begun from 1 1 0 0 0)
           (sought '(tune ,(nth begun 1)) from 1 0 x x never)))

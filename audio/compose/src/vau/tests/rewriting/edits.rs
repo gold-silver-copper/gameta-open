@@ -354,3 +354,24 @@ fn a_phrase_takes_no_operator_from_a_book() {
         EDITS.len()
     );
 }
+
+/// And a phrase that is an edit itself is still that one, whatever its name.
+#[test]
+fn a_rule_may_be_called_what_an_edit_is_called() {
+    let of = |phrases: &str, edit: &str| -> String {
+        let text = page_of(edit, BAR, "1", "(rest 32)");
+        let use_it = "(use \"forms\")";
+        let text = text.replacen(use_it, &format!("{use_it} {phrases}"), 1);
+        let p = piece_of("test", 0, page(&read("page", &text).unwrap())).unwrap();
+        let v = p.versions.iter().find(|v| v.phrase == "it");
+        v.unwrap().text.clone()
+    };
+    let up = of("", "(moved 1)");
+    assert_ne!(up, of("", "mirrored"));
+    assert_eq!(of("(phrase mirrored (moved 1))", "mirrored"), up);
+    assert_eq!(of("(phrase mirrored (then (moved 1)))", "mirrored"), up);
+    assert_eq!(
+        of("(phrase mirrored (tune (1 4)))", "mirrored"),
+        of("", "mirrored")
+    );
+}

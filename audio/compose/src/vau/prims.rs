@@ -3626,13 +3626,31 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     Ok(told.into_iter().map(made).collect())
 }
 
+/// Whether what a phrase says is an edit: a rule, another's name, or a call
+/// that still waits for its last operand.
+fn an_edit(n: &Node, here: &Here) -> bool {
+    let Some([head, given @ ..]) = n.list() else {
+        return n.word().is_some();
+    };
+    let Some(word) = head.word() else {
+        return false;
+    };
+    let op = here.names.under_it(word).or_else(|| here.names.get(word));
+    let waits = matches!(op, Some(Value::Op(op)) if !op.rest && given.len() + 1 == op.params.len());
+    word == "then" || waits
+}
+
 /// The edits an expression names, in order.
 pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
     if deep > 16 || out.len() > 64 {
         return e.fault("a rule of rules without end");
     }
     if let Some(Value::Phrase(p)) = e.word().and_then(|w| here.names.get(w)) {
-        return edits_in(&p.0, here, deep + 1, out);
+        // (A tune called what an edit of a book is called is no edit: that is.)
+        let hides = e.word().and_then(|w| here.names.under_it(w)).is_some();
+        if !hides || an_edit(&p.0, here) {
+            return edits_in(&p.0, here, deep + 1, out);
+        }
     }
     match e.list() {
         Some([_, parts @ ..]) if e.head() == Some("then") => {
