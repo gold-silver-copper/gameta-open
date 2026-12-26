@@ -165,9 +165,18 @@ const FOURTH: f64 = 4.95;
 /// fourth's share of that.
 const CHIME: [(f32, f32); 4] = [(28.0, 1.1), (65.0, 1.1), (76.0, 0.6), (91.0, 0.14)];
 const UPPER: [f64; 2] = [0.45, 0.2];
-/// Widths a tine rests off its pickup's middle (the measured mean), and how
-/// far the keys lie to either side of it.
-const OFFSET: (f64, f64) = (0.68, 0.45);
+/// Widths a tine rests off its pickup's middle (measured: near it through the
+/// middle of the keys, where a voicer hunts the bark, farther in the bass), and
+/// how far the keys lie to either side of that.
+const OFFSET: [(f32, f32); 6] = [
+    (28.0, 1.1),
+    (40.0, 0.85),
+    (50.0, 0.6),
+    (62.0, 0.5),
+    (76.0, 0.48),
+    (91.0, 0.6),
+];
+const APART: f64 = 0.28;
 
 /// Where along a tine a hammer can be set to land: by its root, and by its
 /// second mode's still point.
@@ -369,6 +378,7 @@ struct Key {
     /// at a voicing of 1, and what brings the key level with the others.
     wide: f64,
     offset: f64,
+    astray: f64,
     drift: f64,
     /// Samples a radian of its note is (what the field's change is read
     /// against), and the field last sample.
@@ -701,7 +711,8 @@ impl Key {
             weight: WEIGHT.0 * up.powf(WEIGHT.1),
             contact: CONTACT.0 * up.powf(CONTACT.1),
             wide: 1.0,
-            offset: OFFSET.0 + OFFSET.1 * own(3),
+            offset: along(&OFFSET, note),
+            astray: APART * own(3),
             drift: own(4),
             per: rate / (TAU * hz),
             flux: 0.0,
@@ -758,7 +769,7 @@ impl Key {
         // (New, the keys lie half as far apart as on the measured one, a
         // piano some 45 years old.)
         let apart = 0.5 + 1.5 * age;
-        voicing * (OFFSET.0 + (self.offset - OFFSET.0) * apart).max(0.05)
+        voicing * (self.offset + self.astray * apart).max(0.05)
     }
 
     /// Its modes as it is bent, tuned and damped.
