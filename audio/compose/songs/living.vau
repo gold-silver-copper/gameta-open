@@ -102,6 +102,7 @@
 (op a-razors-way (turn ringing) here
   (let first-end '(s (rewrite theme ,(a-new-end)) ,(the-chords turn)))
   (let middle '(s (rewrite theme (back-to motif) ,(a-new-middle)) ,(the-chords turn)))
+  (let further '(s (rewrite theme ,(a-new-middle)) ,(the-chords turn)))
   (let trade '(rewrite groove (in-line kick (traded 2 3))))
   (let on-it '(rewrite low-line (struck-like groove) fuller))
   (let sung '(s (rewrite low-line (struck-like motif)) ,@(if (count ringing) '(s (rewrite figure (struck-like motif))) '(s))))
@@ -119,7 +120,7 @@
       (rewrite theme bare) air
       (rewrite groove full-timed (in-line kick (traded 2 3)))
       (rewrite theme (back-to motif) (in-bar 1 fuller) ,(a-new-end)) ,(the-chords turn) (rewrite habit moved-on) (rewrite drop (hotter 0.04) ,more) drop
-      ,on-it (rewrite theme ,(a-new-middle)) ,(the-chords turn) (rewrite habit moved-on) drop)
+      ,@further (rewrite habit moved-on) drop)
     '(s ,@first-end air
       ,trade climb
       ,@middle (rewrite habit moved-on) ,on-it (rewrite drop (hotter 0.04) ,more) drop
@@ -127,12 +128,12 @@
       (rewrite theme bare) ,@their-rest)
     '(s ,@first-end ,@second-drop
       (rewrite groove half-timed) ,@(gone-far turn) ,@sung ,@handed-on
-      (rewrite theme bare) air
-      ,@middle ,@their-rest)
+      ,@further air
+      (rewrite theme bare) ,@their-rest)
     '(s ,@first-end ,@second-drop
       (rewrite theme bare) air
       (rewrite groove half-timed) ,@(gone-far turn) ,@sung ,@handed-on
-      ,@middle ,@their-rest
+      ,@further ,@their-rest
       (rewrite groove full-timed) (rewrite habit moved-on) drop)))
 ; And home, in two drops: over a climb; or softly first, and then over one; or at once.
 (op a-razors-home (turn) here
@@ -328,7 +329,7 @@
 ; rest by turns.
 (op a-nights-way (turn long bed) here
   (let first-end '(s (rewrite theme ,(a-new-end) ,(a-new-middle)) ,(the-chords turn)))
-  (let middle '(s (rewrite theme (back-to motif) ,(a-new-middle)) ,(the-chords turn)))
+  (let further '(s (rewrite theme ,(a-new-middle)) ,(the-chords turn)))
   (let thicker (pick '(rewrite bounce fuller) '(rewrite tick (in-line hats (rolled 2))) '(rewrite bounce fuller fuller)))
   (let second-drop '(s ,thicker (rewrite drop (hotter 0.04) ,(if (count bed) '(left-by held) '(joined-by (held (loop (low way)))))) drop))
   (let sung '(rewrite bounce (the-rhythm-of motif)))
@@ -348,8 +349,8 @@
       (rewrite calm ,@on-the-808) calm)
     '(s ,@first-end ,@second-drop
       ,@(gone-far turn) ,rolls ,sung ,@handed-on
-      (rewrite theme bare) calm
-      ,@middle (rewrite calm ,@on-the-808 ,@(if (= long 4) '(l longer) '(l))) calm)
+      ,@further calm
+      (rewrite theme bare) (rewrite calm ,@on-the-808 ,@(if (= long 4) '(l longer) '(l))) calm)
     '(s ,@first-end (rewrite calm ,@on-the-808) calm
       ,rolls climb
       ,@(gone-far turn) ,sung (rewrite drop longer (hotter 0.06) (given-to lead upper) (joined-by (at 9 (rewrite bounce fuller)))) drop
@@ -358,7 +359,7 @@
     '(s ,@first-end ,@second-drop
       (rewrite theme bare) calm
       ,@(gone-far turn) ,sung ,@handed-on
-      ,@middle (rewrite calm ,@on-the-808) calm
+      ,@further (rewrite calm ,@on-the-808) calm
       ,rolls (rewrite bounce fuller) drop)))
 ; And home: over a climb, in two drops; softly first; at once; or in one of sixteen bars.
 (op a-nights-home (turn) here
