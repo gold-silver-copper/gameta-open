@@ -162,7 +162,7 @@
           (rewrite way (harmonised theme ,turn))
           ,@(if (= (count ringing) 0) '(s) '(s (rewrite figure (struck-like motif))))
           (rewrite habit moved-on)
-          (rewrite drop (hotter 0.03) (given-to upper lead) (joined-by ,(pick low-bed '(growl (loop low-line)))))
+          (rewrite drop (hotter 0.03) (joined-by ,(pick low-bed '(growl (loop low-line)))))
           drop))
       ,@(pick '(s) '(s (rewrite air (as-a quiet) (hotter 0.1) (given-to lead upper)) air))
       (rewrite groove full-timed fuller)
