@@ -1,146 +1,175 @@
-; Dark: low strings bowing the same figure over and over while the chords
-; move under it, and a bell that tolls the bar. The break runs fast under
-; them; the tune is a few long notes the figure has already hinted at.
+; Dark: one bar of low strings, bowed from the first bar of the song to the
+; last, in the notes of whatever chord there is. A second bow begins with it and
+; then slips: every four bars it is a note further round the same bar, so that
+; what is heard between the two is always another pattern, and nobody has played
+; it; at the end they are together again. Everything else comes and goes over
+; that: a fast break that is cut, a bell on the changes, gabber kicks, and a
+; brass voice with a few long notes, from which the chords are written.
+(use "rewriting")
+(use "splicing")
 (op a-tempo () here (between 185 205))
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'e 'f 'g 'a) ,(pick 'minor 'harmonic 'minor 'dorian)))
-; A bar of its own shape and its own bow: up from the root, back, and a turn.
-(op dark-bowing (t u) here
-  (let figure (nth '(shapes (n 1 ,t ,u ,t 1 ,t ,(pick 2 7 4) ,t) (n 1 ,t 2 ,u 1 ,u ,t 2)
-                   (n ,u ,t 1 ,t ,u ,t 2 ,t)) (pick 1 2 3)))
-  (let bow (nth '(bows (b 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2) (b 3/4 3/4 1/2 3/4 3/4 1/2) (b 1 1/2 1/2 1 1/2 1/2)
-                 (b 1/2 1/4 1/4 1/2 1/2 1/2 1/4 1/4 1/2 1/2) (b 1 1/4 1/4 1/2 1/2 1/2 1/2 1/2)) (pick 1 2 3 4 5)))
-  '(tune ,@(each k (count bow) '(,(nth figure k) ,(nth bow k)))))
-; The tune is made of the figure's own notes, `t` and `u`, held: it finds them
-; one of four ways, eight bars each.
-;   lament   four steps down, again, again from higher, and home
-;   reaching from the root to one of the figure's notes, each time a further one
-;   sighs    a note leant on and let go, each pair lower
-;   circling round `t` by its neighbours, never far, and one way out at the end
-(op dark-rhythms () here '(rhythms (r 3 1 2 2) (r 2 1 1 4) (r 3 1 3 1) (r 1 1 2 4) (r 2 2 1 3)))
-(op dark-tune (t u) here
-  (let a (scene-one-of (dark-rhythms)))
-  (let b (scene-one-of (dark-rhythms)))
-  (let k (pick 1 2 3 4))
-  (if (= k 1) (dark-lament t a b) (if (= k 2) (dark-reaching t u a) (if (= k 3) (dark-sighs t u) (dark-circling t a b)))))
-(op dark-lament (t a b) here
-  (let h (+ t (pick 2 3)))
-  '(tune ,@(scene-cell a t (- t 1) (- t 2) (- t 3)) ,@(scene-cell a t (- t 1) (- t 2) (- t 3))
-         ,@(scene-cell b h (- h 1) (- h 2) (- h 3)) ,@(scene-cell b 3 2 (pick 0 3) 1)))
-(op dark-reaching (t u a) here
-  (let near (scene-lower t u))
-  (let further (+ 1 (scene-higher t u)))
-  '(tune (1 2) (2 1) (,near 4) (2 1) (1 2) (2 1) (,near 4) (2 1)
-         (,(- further 2) 2) (,(- further 1) 1) (,further 5) ,@(scene-cell a (- further 1) (pick 4 3) 2 1)))
-(op dark-sighs (t u) here
-  (let h (+ 2 (scene-higher t u)))
-  (let long (pick 3 2.5))
-  (let rest-of (- 4 long))
-  '(tune (,h ,long) (,(- h 1) ,rest-of) (,(- h 2) ,long) (,(- h 3) ,rest-of)
-         (,(- h 2) ,long) (,(- h 3) ,rest-of) (,(- h 3) ,long) (,(- h 4) ,rest-of)
-         (,(- h 2) ,long) (,(- h 3) ,rest-of) (,(- h 3) ,long) (,(- h 4) ,rest-of)
-         (3 ,long) (2 ,rest-of) (1 4)))
-(op dark-circling (t a b) here
-  (let s (pick 1 -1))
-  '(tune ,@(scene-cell a t (+ t s) t (- t s)) ,@(scene-cell a t (+ t s) t (- t s))
-         ,@(scene-cell b (- t 1) t (+ t 1) t) (,(+ t 2) 3) (,(+ t 1) 1) (,(pick 2 1) 4)))
-; A quarter of a bar of the feet, clear of the snare.
-(op dark-cell () here (pick "----" "--X-" "-x--" "--x-" "---x"))
-(op themes () here
-  (let t (pick 3 5))
-  (let u (pick 6 5 4))
-  (let figure (dark-bowing t u))
-  (let beat (join "X-" (dark-cell) "--" (dark-cell) (dark-cell) "|" "X-----" (dark-cell) (dark-cell) "--"))
-  (let b '(,(pick 6 4) 2))
-  (let c '(,(pick 4 7 3) 2))
-  (let d '(5 2 ,(pick 'major 'minor)))
-  '(phrases
-    (phrase way ,(pick '(chords (1 2) ,b ,c ,d) '(chords ,b ,c ,d (1 2)) '(chords ,c ,d (1 2) ,b) '(chords ,d (1 2) ,b ,c)))
-    (phrase other-way (chords (,(pick 6 3) 2) (,(pick 7 2) 2) (,(pick 4 6) 2) (5 2 major)))
-    (phrase dark-figure ,figure)
-    (phrase theme ,(dark-tune t u))
-    (phrase other-theme (mirror theme))
-    (phrase deep (pulse ,beat (roots (low (low (low way))))))
-    (phrase other-deep (pulse ,beat (roots (low (low (low other-way))))))
-    (phrase tape (reel song-bpm 0.4 (lead theme)))
-    (phrase dark-break (reel ,(pick 160 170 176) 0.45
-      (grid (kick ,(join "X-" (pick "--" "x-") (dark-cell) "X-" (pick "--" "-x") (dark-cell) "|" "X-" (pick "--" "-x") (dark-cell) (pick "X---" "--X-" "x-X-") (dark-cell))) (snare ,(pick "----X-------X---|----X--x----X--x" "----X--x-x--X---|----X-------X-x-" "----X-------X--x|-x--X--x----X---" "----X---x---X---|----X-------Xx--")) (ghost "--x----x---x-x--") (ride "x-x-x-x-x-x-x-x-"))))
-    (phrase dark-roll (reel song-bpm 0.3
-      (grid (kick ,(join "X-" (pick "x-" "--") (dark-cell) (pick "X-x-" "X---") (dark-cell))) (snare ,(pick "--x-X-x---x-X-xx" "x-x-X---x-x-X---" "-x--X-xx-x--X-xx")) (hats "xxxxxxxxxxxxxxxx") (crash "X---------------|----------------"))))
-    (phrase dark-toll (grid (timpani "X---------------|----------------")))
-    (phrase dark-stomp (reel song-bpm 0.35
-      (grid (kick ,(pick "X-x-X-x-X-x-X-x-" "X-xxX-x-X-xxX-x-")) (snare ,(pick "----X-------X---" "--x-X--x--x-X---")) (open "--x---x---x---x-") (crash "X---------------|----------------"))))))
+; A bar of its own shape and its own bow, all of it the chord's.
+(op dark-figure () here
+  (let outline (pick '(n ^1 ^5 ^3 ^5 ^8 ^5 ^3 ^5) '(n ^1 ^3 ^5 ^3 ^1 ^5 ^3 ^8) '(n ^5 ^1 ^3 ^1 ^5 ^8 ^5 ^3) '(n ^1 ^1 ^5 ^3 ^1 ^1 ^8 ^5) '(n ^8 ^5 ^3 ^1 ^3 ^5 ^3 ^1)))
+  (let bow (pick '(b 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2) '(b 3/4 3/4 1/2 3/4 3/4 1/2) '(b 1 1/2 1/2 1 1/2 1/2) '(b 1/2 1/4 1/4 1/2 1/2 1/2 1/2 1) '(b 1 1/4 1/4 1/2 1/2 1/2 1/2 1/2)))
+  '(tune ,@(each k (count bow) '(,(nth outline k) ,(nth bow k)))))
+; ---- The voice: four bars of long notes, home at the end ----
+(op dark-bow-stroke () here (pick '(b 3 1) '(b 2 2) '(b 5/2 3/2) '(b 7/2 1/2)))
+(op dark-bar (x y how) here '(tune (,x ,(nth how 1)) (,y ,(nth how 2))))
+; Eight ways to build it, as many of each; the last says nothing twice, one line
+; of four bars. Its top is touched once.
+(op dark-tune () here
+  (let t (pick 3 4 5))
+  (let one-way (dark-bow-stroke))
+  (let other-way (dark-bow-stroke))
+  (let leaning (dark-bar t (- t 1) one-way))
+  (let higher (dark-bar (+ t 1) t other-way))
+  (let sighing (dark-bar 2 1 one-way))
+  (let going-home (pick '(tune (2 1) (1 3)) '(tune (3 1) (2 1) (1 2)) '(tune (0 1) (1 3)) '(tune (1 4))))
+  (pick
+    ; Leant on, from higher, and leant on again.
+    '(seq ,leaning ,higher ,leaning ,going-home)
+    ; Twice at once, then from higher.
+    '(seq ,leaning ,leaning ,higher ,going-home)
+    ; From the top, and what is under it twice.
+    '(seq ,(dark-bar (+ t 2) (+ t 1) other-way) ,leaning ,leaning ,going-home)
+    ; Three times the same question.
+    '(seq ,(dark-bar 1 2 one-way) ,(dark-bar 1 2 one-way) ,(dark-bar 1 2 one-way) (tune (3 1) (2 1) (1 2)))
+    ; A sigh, away from it, and the sigh.
+    '(seq ,sighing ,(dark-bar (- t 1) t other-way) ,higher ,sighing)
+    ; Down a stair, a bar to a step; and up one.
+    '(seq ,(dark-bar 6 5 one-way) ,(dark-bar 5 4 one-way) ,(dark-bar 4 3 one-way) ,sighing)
+    '(seq ,(dark-bar 1 2 one-way) ,(dark-bar 2 3 one-way) ,(dark-bar 3 4 one-way) (tune (2 1) (1 3)))
+    ; One long line.
+    '(seq (tune (5 4)) ,(dark-bar 4 3 one-way) (tune (6 4)) (tune (2 1) (1 3)))))
+; ---- What is done, and to what ----
+; The second bow, a note on. (It is home again after as many slips as the bar
+; has notes; the finale does not wait for the last of them.)
+(op slipped (m) here (turned-round m))
+(op dark-how (first k) here (way-of '(ways (roll 4 0.85 0) (roll 4 1 0) backwards (again 1/8) (roll 3 1 0)) first k))
+(op dark-turned () here
+  (pick '(then (in-bar 2 (moved 1)) (in-bar 3 (moved -2))) '(then (in-bar 1 fuller) (in-bar 3 (moved 2))) '(in-bar 2 (moved -3)) '(then (in-bar 2 mirrored) (in-bar 3 (moved 1)))))
+(op dark-journey () here
+  (pick '(climbing -1) '(climbing 1) '(then mirrored (moved 1)) '(then (moved -3) (in-bar 3 mirrored)) '(then replied (moved 2))))
+(op dark-chords (turn) here '(rewrite way (harmonised-anew theme ,turn)))
+; ---- Scenes: two on the page, each told what it is now, and then said ----
+; (Never the same heat twice, nor a quarter, which would be written so.)
+(op dark-hot (hot) here
+  (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; The bows are in all of them, and in nearly all the second slips.
+(op dark-slips (long) here (if (< long 8) '(at 3 (rewrite shadow slipped)) '(every 4 (rewrite shadow slipped))))
+; One bow; sometimes somebody far off with it.
+(op dark-opening (long) here
+  '(s (rewrite scene (so ,long open ,(dark-hot 0.35)) (but upper) ,@(pick '(e) '(e (given (toll (loop tolling)))) '(e (given (lead (far (loop (free theme)))))))) scene))
+; The other bow, the bell, the break and the voice, one on top of the other.
+(op dark-gathering (long) here
+  '(s (rewrite scene as-written (so ,long quiet ,(dark-hot 0.55)) (given (toll (loop tolling)) (drums (loop break)) (bass (loop deep)) (lead (loop (free theme)))) (doing ,(dark-slips long))) scene))
+; The rave: the break under the two of them, cut twice, on the gabber kick or
+; under the bell.
+(op dark-rave (hot long gabber one other odd) here
+  '(s (rewrite rave as-written (so ,long full ,(dark-hot hot)) ,@(if gabber '(e) '(e (but kick) (given (toll (loop tolling)))))
+        (doing ,(dark-slips long)
+          (at ,(if odd 2 5) (rewrite break ,@(if odd '(e) '(e along)) (cut-half ,(if odd 2 1) ,one))) (at ,(if odd 6 7) (rewrite break (cut-half ,(if odd 4 3) ,other)))
+          ,@(if (< long 16) '(e) '(e (at 11 (rewrite deep ,(if odd '(struck-like beat) 'fuller)))))))
+      rave))
+; The drums gone from under them: the voice, and the pattern bare.
+(op dark-hollow (long turn turned) here
+  '(s (rewrite theme (back-to motif) ,turned) ,(dark-chords turn)
+      (rewrite scene as-written (so ,long still ,(dark-hot 0.36)) (given (toll (loop tolling)) (lead (loop (free theme)))) (doing (at 4 (rewrite shadow slipped)))) scene))
+; Breath: one bow and the bell, and the brass holds the changes.
+(op dark-vigil (long) here
+  '(s (rewrite scene as-written (so ,long still ,(dark-hot 0.31)) (but upper) (given (toll (loop tolling)) (lead (loop (roots (low way)))))) scene))
+(op dark-bridge (turn) here
+  '(s (rewrite theme (back-to motif) ,(dark-journey)) ,(dark-chords turn)
+      (rewrite scene as-written (so 8 quiet ,(dark-hot 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (free theme)))) (doing (at 4 (rewrite shadow slipped)))) scene))
+(op dark-climb () here
+  '(s (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow slipped)))) scene))
+; Together, in one of three ways: the second bow finds the first and then the
+; first break is whole over what it has become; it finds it only in the middle
+; of one long rave; or they meet, and slip again to the end.
+(op dark-finale (turn) here
+  (let everybody '(given (lead (loop (free theme))) (toll (loop tolling))))
+  (let last-word '(given (drums (loop first-break)) (deck (only-cut break))))
+  '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
+      ,@(pick
+        '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (at 5 (rewrite shadow (back-to figure))))) rave
+            (rewrite rave (so ,(pick 8 16) full 0.99) ,last-word (doing (at 5 (rewrite break (cut-half 5 (roll 4 0.8 1)))))) rave)
+        '(s (rewrite rave as-written (so 16 full 0.99) ,everybody (doing (at 5 (rewrite break along)) (at 9 (rewrite shadow (back-to figure)) (rewrite break (back-to first-break))))) rave)
+        '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
+            (rewrite rave (so ,(pick 8 16) full 0.99) ,last-word (doing (every 4 (rewrite shadow slipped)))) rave))))
+; Its end: the bows alone at last, thinner and thinner; or the break stopping
+; and starting under them.
+(op dark-ending () here
+  '(s (rewrite theme let-go) (rewrite way brought-home)
+      ,(pick '(rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (free theme))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier slipped)))) all-leave)
+             '(rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (free theme))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier slipped)))) all-leave))
+      scene))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
-    (bows ,(hire 'cello 'viola 'double-bass) (level ,(between 3 5)) (pan ,(pick -0.2 -0.3 -0.4)) (room ,(between -10 -6)))
-    (upper ,(hire 'viola 'violin 'cello) (level ,(between 1 3)) (pan ,(pick 0.2 0.3 0.4)) (room ,(between -8 -4)))
-    (bass ,(hire 'reese-bass 'deep-bass 'double-bass) (level ,(between 4 6)) (room ,(between -22 -16)))
+    (bows ,(hire 'cello 'viola 'double-bass) (level ,(between 3 5)) (pan ,(pick -0.14 -0.17 -0.2)) (room ,(between -10 -6)))
+    (upper ,(hire 'viola 'cello) (level ,(between 1 3)) (pan ,(pick 0.2 0.3 0.4)) (room ,(between -8 -4)))
+    (bass ,(hire 'reese-bass 'deep-bass 'wobble) (level ,(between 4 6)) (room ,(between -22 -16)))
     (toll ,(hire 'grand 'pipes 'epiano) (level ,(between -3 1)) (room -2))
     (lead ,(hire 'horn 'trombone 'cello 'oboe) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
-    (deck tape-deck (level ,(between 1 3)) (room ,(between -10 -4)))))
-(op kit (kind how) here
-  (if (is kind 'open) (if (is how 'cold) '(loop dark-break) 0)
-  (if (is kind 'relief) '(loop dark-toll)
-  (if (is kind 'switch) '(loop dark-roll)
-  (if (is kind 'assault) '(loop dark-stomp)
-  (if (is kind 'close) (if (is how 'alone) 0 (if (is how 'toll) 0 '(loop dark-break)))
-    '(loop dark-break)))))))
-; The figure under everything, and the toll on the first beat of every
-; other bar, where the chord changes. Three hard jobs: a switch rolls, the
-; bass on its kick and the tune said plainly; an assault stomps with a
-; pitched kick and a bass answering each kind of cut; the finale is the
-; first break home under the printed tune, the live one held half as fast.
-(op plays (kind how) here
-  (let bows '(bows (loop (low dark-figure))))
-  (let toll '(toll (loop (pulse "X---------------|----------------" (low (roots way))))))
-  (if (is kind 'open)
-    (if (is how 'cold) '(lines ,bows ,toll (bass (loop deep)))
-      (if (is how 'alone) '(lines ,toll)
-      (if (is how 'bows) '(lines (bows (build 4 (loop (low dark-figure)))))
-        '(lines ,toll (bows (build 4 (loop (low dark-figure))))))))
-  (if (is kind 'relief)
-    '(lines ,toll (upper (loop (high dark-figure))) (lead (far (loop theme))))
-  (if (is kind 'bridge)
-    '(lines ,bows (upper (loop (wander 1 dark-figure))) (bass (loop deep)) (lead (loop (half-time theme))))
-  (if (is kind 'close)
-    (if (is how 'alone) '(lines (bows (leave 4 (loop (low dark-figure)))))
-    (if (is how 'toll) '(lines ,toll)
-      '(lines ,bows ,toll (bass (loop deep)) (lead (far (loop theme))))))
-  (if (is kind 'switch)
-    '(lines ,bows (bass (pulse (struck kick (their drums)) (loop deep))) (lead (loop theme)))
-  (if (is kind 'assault)
-    '(lines ,bows ,toll (kick (kick-under drums gallop (low (low (roots way))))) (bass (where (edits roll (their drums)) (transpose 7) (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep))))))
-  (if (is kind 'ride)
-    '(lines ,bows ,toll (bass (loop (developed 8 deep))) (lead (loop (developed 8 theme))))
-  (if (is kind 'build)
-    '(lines ,bows (bass (develop build (roll 4 0.8 0) (loop deep))) (upper (far (loop (high dark-figure)))))
-    (if (is how 'home)
-      '(lines ,bows ,toll (upper (loop (wander 1 dark-figure))) (bass (loop deep)) (lead (loop (half-time theme))))
-      '(lines ,bows ,toll (upper (loop (high dark-figure))) (bass (loop deep)) (lead (loop (half-time theme))))))))))))))
-(op cut (kind) here
-  (if (is kind 'build) '(roll 4 0.8 0)
-  (if (is kind 'assault) (pick '(roll 7 0.85 -1) '(stutter 4) 'backwards)
-    '(again 1/8))))
-; The figure first, then the break under it; two drops of two kinds and a
-; bridge in one of three orders, air soon after the first; and the finale.
-(op form () here
-  (let hard (nth '(ways (s (scene build plain ,(between 8 12)) (scene assault plain ,(between 10 16)))
-                  (s (scene assault plain ,(between 12 16)))) (pick 1 2)))
-  (let last-way (nth '(ways (s (scene build plain ,(between 7 11)))
-                      (s (scene ride plain ,(between 12 16)) (scene build plain ,(between 7 10)))
-                      (s)) (pick 1 2 3)))
-  (let ride '(scene ride plain ,(between 16 24)))
-  (let roll-on '(scene switch plain ,(between 10 14)))
-  (let air '(scene relief plain ,(between 10 16)))
-  (let far-off '(scene bridge ,(pick 'back 'gone 'back) ,(between 12 16)))
-  ; The roll first; or straight into the stomp; or the stomp out of the ride,
-  ; and the other chords for its air.
-  '(scenes
-    (scene open ,(pick 'alone 'bows 'cold 'fade) ,(between 8 14))
-    ,@(nth '(orders (s ,ride ,roll-on ,air ,@hard ,far-off ,@last-way)
-            (s (scene build plain ,(between 8 11)) (scene assault plain ,(between 10 14)) ,air ,ride ,roll-on ,far-off ,@last-way)
-            (s ,ride (scene assault plain ,(between 10 14)) ,far-off ,roll-on ,air ,@last-way)) (pick 1 2 3))
-    (scene finale plain ,(between 20 30))
-    (scene close ,(pick 'tape 'alone 'cut 'toll) ,(between 8 12))))
+    (deck tape-deck (level 0) (room ,(between -10 -4)))))
+(op whole-song () here
+  (let bpm (a-tempo))
+  (let the-tune (dark-tune))
+  (let turn (pick 0 1 2))
+  (let first (pick 0 1 2 3 4))
+  (let how (vau (k) there (dark-how first k)))
+  (let gabber (pick 0 1))
+  (let climbs (pick '(s) (dark-climb)))
+  (let one (vau (long) there (dark-rave 0.82 long gabber (how 1) (how 2) 1)))
+  (let two (vau (long) there (dark-rave 0.87 long (- 1 gabber) (how 3) (how 4) 0)))
+  ; Two breaths a song: the pattern bare under the voice, and one bow with the
+  ; bell; whichever is first.
+  (let hollow (pick (dark-hollow (pick 4 8) turn 'bare) (dark-hollow 8 turn (dark-turned))))
+  (let vigil (dark-vigil (pick 4 8)))
+  (let hollow-first (pick 0 1))
+  (let breath-one (if hollow-first hollow vigil))
+  (let breath-two (if hollow-first vigil hollow))
+  ; (The voice says its tune as it is, is away twice, and comes home.)
+  (let middle (pick
+    '(s ,@(dark-gathering 8) ,@(one 16) ,@breath-one ,@climbs ,@(two 16) ,@(dark-bridge turn) ,@breath-two)
+    '(s ,@(dark-gathering 8) ,@climbs ,@(one 8) ,@breath-one ,@(dark-bridge turn) ,@(two 16) ,@breath-two)
+    '(s ,@(dark-gathering 8) ,@(one 16) ,@(dark-bridge turn) ,@breath-one ,@(two (pick 8 16)) ,@breath-two ,@climbs)
+    '(s ,@(dark-gathering 8) ,@(one 8) ,@breath-one ,@(two 16) ,@(dark-bridge turn) ,@breath-two)
+    '(s ,@(dark-gathering 8) ,@breath-one ,@(one 16) ,@(dark-bridge turn) ,@climbs ,@(two 8) ,@breath-two)))
+  '(page
+    (use "scene")
+    (use "editor")
+    (use "rewriting")
+    (use "splicing")
+    (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
+    (phrase motif ,the-tune)
+    (phrase theme motif)
+    ; One bar, bowed on and on, in the notes of the chord; and the second bow.
+    (phrase figure ,(dark-figure))
+    (phrase shadow figure)
+    (phrase tolling (pulse "X---------------|----------------" (low (roots way))))
+    (phrase stomps (pulse ,(pick "X---X---X---X---" "X--xX--xX--xX--x") (low (low (roots way)))))
+    (phrase deep (pulse ,(pick "X-----X---------|X-----X-----x---" "X---------X-----|X-------X-----x-" "X---x-----x-----|X-----X---------") (roots (low (low (low way))))))
+    (phrase beat
+      (grid
+        (kick ,(join "X-" (pick "--" "x-") (pick "----" "--X-" "-x--") (pick "X---" "--X-") (pick "----" "--x-" "---x") "|" "X-" (pick "--" "-x") "--" (pick "--" "x-" "-x") (pick "X---" "--X-" "x-X-") (pick "----" "--x-")))
+        (snare ,(pick "----X-------X---|----X--x----X--x" "----X--x-x--X---|----X-------X-x-" "----X-------X--x|-x-----x----X---" "----X-------X---|----X--x-x--X---"))
+        (ghost "--x----x---x-x--")
+        (ride "x-x-x-x-x-x-x-x-")))
+    (phrase first-break (spliced (reel ,(pick 160 170 176) 0.45 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-X-xx" "--x-X-x---x-X-xx" "----X---x-x-xXxx") beat)))))))
+    (phrase break first-break)
+    ,@(if (names-it middle 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
+    ; The two scenes of this song: the two bows; and the rave under them.
+    (phrase scene (section 8 quiet 0.55 (over way) (bows (loop (low figure))) (upper (loop (low shadow)))))
+    (phrase rave (section 8 full 0.8 (over way) (bows (loop (low figure))) (upper (loop (low shadow))) (drums (loop break)) (bass (loop deep)) (kick (loop stomps))))
+    (song ,(a-name)
+      ,@(scene-setting bpm 1 (between 50 56))
+      ,@(dark-opening (pick 4 8))
+      ,@middle
+      ,@(dark-finale turn)
+      ,@(dark-ending))))
