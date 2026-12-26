@@ -82,8 +82,8 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (a-last-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (take 6 (loop (wobbled sway (low (low (free reply)))))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
+    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
+          (closing-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (take 6 (loop (wobbled sway (low (low (free reply)))))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.28) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.25) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))

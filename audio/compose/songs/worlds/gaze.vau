@@ -16,7 +16,7 @@
   (if (= kind 1) '(tune (,x 3/2) (,y 5/2)) (if (= kind 2) '(tune (,x 2) (,y 2)) '(tune (,x 1/2) (,y 7/2)))))
 ; (In seven eighths a last note of one beat is too short to be one.)
 (op gaze-hang (kind x y meter) here
-  (if (= kind 1) '(tune (,x 4)) (if (= kind 2) (if (< meter 1) '(tune (,x 2) (,(beside x y) 2)) '(tune (,x 3) (,(beside x y) 1))) '(tune (,x 5/2) (,(beside x y) 3/2)))))
+  (if (= kind 1) '(tune (,x 4)) (if (= kind 2) (if (< meter 1) '(tune (,x 2) (,(next-door x y) 2)) '(tune (,x 3) (,(next-door x y) 1))) '(tune (,x 5/2) (,(next-door x y) 3/2)))))
 ; And one that runs up to the top.
 (op gaze-climb (top) here '(tune (,(- top 2) 3/2) (,(- top 1) 1/2) (,top 2)))
 ; Out, and out again from there, further; the one top; and home. `path` is where
@@ -128,6 +128,26 @@
     wave))
   (let one (pick 8 16 16))
   (let two (if (= one 8) 16 (pick 8 16)))
+  (let at-the-start (pick
+    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given ,far-line)) wave)
+    '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
+    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line)) wave)
+    '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)))) wave)))
+  ; Which way it goes.
+  (let goes (pick
+    '(s ,@gather ,@(wave-one one 3) ,@(clearing 1 (some)) ,@(wave-two two) ,@adrift ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
+    '(s ,@(wave-one one 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 16) ,@(clearing 2 (some)) ,@(wave-three 8))
+    '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 16) ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
+    '(s ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 8) ,@adrift ,@(wave-three 16) ,@(clearing 2 (some)))
+    '(s ,@gather ,@(wave-one 8 3) ,@adrift ,@(wave-two 16) ,@(clearing 1 (some)) ,@(wave-three 16) ,@(clearing 2 (some)))
+    '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 8) ,@(clearing 2 (some)) ,@(wave-three 16))
+    '(s ,@(wave-one one 2) ,@(wave-two 8) ,@(clearing 1 (some)) ,@(wave-three two) ,@(clearing 2 (some)))))
+  ; Never three storms on end: where it comes to the last two out of another, one
+  ; string is left first, and nobody sings.
+  (let last-told (nth (nth goes (- (count goes) 1)) 3))
+  (let before-all (if (is (nth last-told 2) 'full)
+    '(s ,(strings-now 1) (rewrite wave as-written (so ,(if eights 8 (pick 4 4 8)) still 0.27) (but drums bass) (given (held (loop way)))) wave)
+    '(s)))
   '(page
     (use "scene")
     (use "editor")
@@ -159,19 +179,9 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band singer other)
-      ,@(pick
-        '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given ,far-line)) wave)
-        '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
-        '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line)) wave)
-        '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)))) wave))
-      ,@(pick
-        '(s ,@gather ,@(wave-one one 3) ,@(clearing 1 (some)) ,@(wave-two two) ,@adrift ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
-        '(s ,@(wave-one one 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 16) ,@(clearing 2 (some)) ,@(wave-three 8))
-        '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 16) ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
-        '(s ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@(wave-two 8) ,@adrift ,@(wave-three 16) ,@(clearing 2 (some)))
-        '(s ,@gather ,@(wave-one 8 3) ,@adrift ,@(wave-two 16) ,@(clearing 1 (some)) ,@(wave-three 16) ,@(clearing 2 (some)))
-        '(s ,@gather ,@(wave-one 8 3) ,@(clearing 1 (some)) ,@adrift ,@(wave-two 8) ,@(clearing 2 (some)) ,@(wave-three 16))
-        '(s ,@(wave-one one 2) ,@(wave-two 8) ,@(clearing 1 (some)) ,@(wave-three two) ,@(clearing 2 (some))))
+      ,@at-the-start
+      ,@goes
+      ,@before-all
       ; All of it open: five strings at either hand and the line home; the first
       ; break by turns with a rush of it, and then whole over what has become of it.
       (rewrite theme (back-to motif)) (rewrite way as-written) ,(strings-now 5)
