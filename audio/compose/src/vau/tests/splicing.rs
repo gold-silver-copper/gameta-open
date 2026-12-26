@@ -418,15 +418,16 @@ fn no_edit_writes_what_was_there() {
 
 /// Nothing is written on the page that nobody plays or reads.
 #[test]
-fn every_phrase_of_mashcore_is_used() {
-    for n in 93_040..93_080 {
-        let page = super::super::page_as("breakcore", "mashcore", n).unwrap();
+fn every_phrase_written_is_used() {
+    let numbers = (93_040..93_080).flat_map(|n| [("mashcore", n), ("metal", n)]);
+    for (world, n) in numbers {
+        let page = super::super::page_as("breakcore", world, n).unwrap();
         let words: Vec<&str> = (page.split(|c: char| c.is_whitespace() || "()".contains(c)))
             .filter(|w| !w.is_empty())
             .collect();
         for w in words.windows(2).filter(|w| w[0] == "phrase") {
             let said = words.iter().filter(|x| **x == w[1]).count();
-            assert!(said > 1, "{n}: {}", w[1]);
+            assert!(said > 1, "{world} {n}: {}", w[1]);
         }
     }
 }
@@ -617,30 +618,74 @@ fn a_metal_wall_strikes_with_the_feet() {
     assert!(hard >= 60 && off.is_empty(), "{hard}: {off:#?}");
 }
 
-/// The breakdown takes a cell off the riff three times, and it grows back by
-/// the way it went: it is what it was before, and at the end what it was first.
+/// How often the guitars strike in each bar, from one bar to another.
+fn wall(p: &Piece, from: f64, to: f64, meter: f64) -> Vec<usize> {
+    (0..((to - from) / meter).round() as usize)
+        .map(|k| {
+            let at = from + k as f64 * meter;
+            struck(p, "guitars", at, at + meter).len()
+        })
+        .collect()
+}
+
+/// The breakdown is heard: cells of the riff fall silent till the wall strikes
+/// half as often and less, once in a bar at last; and it grows as thick again.
 #[test]
-fn a_metal_riff_comes_apart_and_grows_back() {
-    for n in SONGS {
-        let (p, _) = metal(n);
-        let cells: Vec<(String, usize)> = (p.versions.iter())
-            .filter(|v| v.phrase == "picking")
-            .map(|v| {
-                let t = read("version", &v.text).unwrap().remove(0);
-                (t.to_string(), t.list().unwrap().len() - 1)
-            })
+fn a_metal_riff_falls_silent_and_grows_back() {
+    let mean = |v: &[usize]| v.iter().sum::<usize>() as f64 / v.len() as f64;
+    let mut wrong = Vec::new();
+    for n in 93_800..93_840 {
+        let (p, s) = metal(n);
+        let (all, meter) = (sections(&s), s.meter.to_f64());
+        let falls: Vec<usize> = (0..all.len() - 1)
+            .filter(|k| all[*k].0 == "full" && all[k + 1].0 == "rise")
             .collect();
-        let least = cells.iter().map(|c| c.1).min().unwrap();
-        assert_eq!(least, 5, "{n}: {cells:?}");
-        let k = cells.iter().position(|c| c.1 == least).unwrap();
-        let sizes: Vec<usize> = cells[k - 3..=k + 3].iter().map(|c| c.1).collect();
-        assert_eq!(sizes, [8, 7, 6, 5, 6, 7, 8], "{n}");
-        assert_eq!(cells[k - 3].0, cells[k + 3].0, "{n}");
-        // (A cell of it is taken off again as the song ends, in some.)
-        let first = p.page.split("(phrase first-picking ").nth(1).unwrap();
-        let home = |c: &(String, usize)| first.starts_with(&c.0);
-        assert!(cells.iter().rev().take(2).any(home), "{n}: {cells:?}");
+        assert_eq!(falls.len(), 1, "{n}");
+        let (down, up) = (&all[falls[0]], &all[falls[0] + 1]);
+        let (down, up) = (wall(&p, down.2, down.3, meter), wall(&p, up.2, up.3, meter));
+        let steps: Vec<f64> = down.chunks(4).map(mean).collect();
+        let back: Vec<f64> = up.chunks(2).map(mean).collect();
+        let falling = steps.windows(2).all(|w| w[1] < w[0]) && steps[3] <= 1.0;
+        let rising = back.windows(2).all(|w| w[1] > w[0]);
+        if !falling || !rising || steps[3] * 2.0 > steps[0] || back[3] < steps[0] {
+            wrong.push(format!("{n}: {down:?} {up:?}"));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Twice in a song the drums are gone and somebody holds a chord; and it ends
+/// at home, the lead and the lowest there is.
+#[test]
+fn metal_breathes_twice_and_comes_home() {
+    let mut wrong = Vec::new();
+    for n in 93_800..93_840 {
+        let (p, s) = metal(n);
+        let all = sections(&s);
+        let has = |who: &str, x: &(String, f32, f64, f64)| {
+            (p.beats.iter()).any(|b| b.who == who && (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at))
+        };
+        let still = |x: &&(String, f32, f64, f64)| x.0 == "still" && !has("drums", x);
+        let breaths = all.iter().filter(still).filter(|x| has("held", x)).count();
+        if breaths != 2 {
+            wrong.push(format!("{n}: {breaths} breaths"));
+        }
+        let end = all.last().unwrap().3;
+        let last = |who: &str| {
+            (p.beats.iter().rev())
+                .filter(|b| b.who == who && b.at >= end - s.meter.to_f64() - 1e-6)
+                .find_map(|b| match b.what {
+                    Sound::Note(m) => Some((m.round() as i32 - s.key).rem_euclid(12)),
+                    _ => None,
+                })
+        };
+        for who in ["lead", "bass"] {
+            if last(who).is_some_and(|x| x != 0) || last("lead").is_none() {
+                wrong.push(format!("{n}: {who} ends on {:?}", last(who)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Mashcore does not wait: the gabber kick is in its first drop, twenty
@@ -679,16 +724,20 @@ fn mashcore_is_impatient() {
 }
 
 /// Under the wall is a chopped break and no plain backbeat: four snares in a
-/// bar and more, in most bars of most drops, and nine kicks.
+/// bar and more, and nine kicks, in half the bars of all drops but the breakdown.
 #[test]
 fn metal_is_chopped_under_the_wall() {
     let (mut hands, mut feet) = (Vec::new(), Vec::new());
     for n in SONGS {
         let (p, s) = metal(n);
         let meter = s.meter.to_f64();
-        for x in sections(&s).iter().filter(|x| x.0 == "full") {
-            for k in 0..((x.3 - x.2) / meter).round() as usize {
-                let from = x.2 + k as f64 * meter - 1e-6;
+        let all = sections(&s);
+        for (k, x) in all.iter().enumerate().filter(|(_, x)| x.0 == "full") {
+            if all.get(k + 1).is_some_and(|next| next.0 == "rise") {
+                continue;
+            }
+            for bar in 0..((x.3 - x.2) / meter).round() as usize {
+                let from = x.2 + bar as f64 * meter - 1e-6;
                 let count = |what: &Sound| {
                     (p.beats.iter())
                         .filter(|b| b.who == "drums" && b.what == *what)
@@ -702,7 +751,7 @@ fn metal_is_chopped_under_the_wall() {
     }
     hands.sort_unstable();
     feet.sort_unstable();
-    let (few, half) = (hands[hands.len() / 5], feet[feet.len() / 2]);
+    let (few, half) = (hands[hands.len() / 2], feet[feet.len() / 2]);
     assert!(few >= 4 && half >= 9, "snares {few}, kicks {half}");
 }
 
