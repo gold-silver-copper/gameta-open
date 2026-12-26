@@ -542,7 +542,7 @@ impl Player for BandPlayer {
         let pitch = hit.pitch.clamp(0.0, 127.0);
         match &mut self.voice {
             Voice::Bass(b) if !matches!(b.kind(), BassKind::Picked) => {
-                b.hold(vel);
+                b.hold();
                 self.offset = pitch - self.base;
                 self.tune();
             }

@@ -214,7 +214,7 @@ impl WaveVoice {
     }
 
     pub fn slide(&mut self, hz: f32, vel: f32) {
-        super::reopen(&mut self.env);
+        self.env.resume();
         self.target = hz;
         self.vel = self.vel.max(vel * 0.8);
         if self.patch.glide <= 0.0 {
