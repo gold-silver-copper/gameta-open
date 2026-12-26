@@ -142,7 +142,7 @@
   ; (Down twice, and slowly, there is no time for a long way out of it.)
   ; (And a riff ruined as it was at first is not mended bar by bar: it would be
   ; that first ruin again on its way.)
-  (let way-out (if (= shape 3) (if quick (pick 1 2 4) (pick 2 4)) (pick 1 2 3 3 4)))
+  (let way-out (if (= shape 3) (if quick (pick 1 2 4) (pick 2 4)) (pick 3 1 3 2 3 4)))
   (let who (hire 'horn 'lead-guitar 'cello 'tonewheels 'clarinet 'trombone 'picked-lead 'square-lead))
   (let air-long (if quick (if (+ (= shape 2) (= shape 4) (< meter 1)) 8 (pick 4 8)) 4))
   (let motif-is (void-tune))
