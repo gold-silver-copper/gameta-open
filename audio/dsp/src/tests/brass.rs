@@ -1029,8 +1029,8 @@ fn a_horn_is_dark_until_it_is_blown_hard() {
 
 /// A mute mutes: every note a little at the least (it takes more of one than
 /// of another), and all of them together plainly. One taken out of the bell
-/// in a held note leaves that note, in tune and near as loud (the player's
-/// lips stay as they were set for the muted bell).
+/// in a held note leaves that note, in tune and near as loud: the player
+/// follows with tube and lips.
 #[test]
 fn a_mute_is_softer_and_comes_out_again() {
     let own = BrassTurns::default();
@@ -1064,7 +1064,7 @@ fn a_mute_is_softer_and_comes_out_again() {
                 let after = level(&x, 1.0, 1.5);
                 let off = cents(span(&x, 1.0, 1.5), hz(n));
                 assert!(
-                    (after - open).abs() < 3.0 && off.abs() < 10.0,
+                    (after - open).abs() < 2.5 && off.abs() < 10.0,
                     "{name} note {n}: {open} dB open, {after} dB with the {what} out again, {off} cents off"
                 );
             }
