@@ -14,6 +14,10 @@
   (let own-way (window 0 1 (source (nth m (+ which 1)) here)))
   (item-by-item (vau (b k all) there
     (if (= k which) '(tune ,@(window 0 (- beat 1) b) ,@own-way ,@(window beat 4 b)) b)) m))
+; And a beat given up.
+(op giving-up (which beat m) here
+  (item-by-item (vau (b k all) there
+    (if (= k which) '(tune ,@(window 0 (- beat 1) b) (- 1) ,@(window beat 4 b)) b)) (source m here)))
 ; Silent on every beat where the other sounds; a bar of its own is let be.
 (op yielding-to ('other m) here
   (let theirs (source other here))
@@ -130,9 +134,8 @@
   (let stabbed '(l (rewrite drop (hotter 0.01) ,stabs) drop))
   ; (The last calm, and what is between it and the last drop: a build or nothing.)
   (let to-the-last (pick '(l ,wide up) '(l ,lone up) '(l ,wide-and-down) '(l ,wide-and-down)))
-  (let wildest '(l (rewrite riff as-written (taking 2 3) (taking 2 4) (taking 4 3) (taking 4 4) (re-rooted way))
-    (rewrite reply as-written (yielding-to riff) (taking 1 3) (taking 1 4) (taking 3 3) (taking 3 4) (re-rooted way))
-    (rewrite riff (yielding-to reply))
+  (let wildest '(l (rewrite reply as-written (taking 1 3) (taking 1 4) (taking 3 3) (taking 3 4) (giving-up 2 3) (giving-up 2 4) (giving-up 4 3) (giving-up 4 4) (re-rooted way))
+    (rewrite riff as-written (taking 2 3) (taking 2 4) (taking 4 3) (taking 4 4) (yielding-to reply) (re-rooted way))
     (rewrite sway as-written ,(nth sways 2))
     (rewrite drop (hotter 0.03) (left-by lead) ,stabs)
     drop))
