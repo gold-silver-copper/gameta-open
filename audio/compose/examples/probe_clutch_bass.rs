@@ -112,10 +112,11 @@ fn main() {
     println!("\n=== 2. KICK vs 808/BASS ALIGNMENT (40 songs/style, seeds 93040..93080) ===");
     for &(genre, style) in &[
         ("trap", "atlanta"),
-        ("trap", "drill"),
+        ("trap", "ukdrill"),
         ("trap", "pluggnb"),
         ("trap", "phonk"),
         ("trap", "rage"),
+        ("witch house", "chapel"),
         ("witch house", "drag"),
         ("witch house", "hex"),
         ("witch house", "static"),

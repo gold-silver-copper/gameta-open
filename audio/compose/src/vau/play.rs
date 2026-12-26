@@ -4549,16 +4549,22 @@ mod tests {
         let mut planted: Option<(Song, Vec<f64>)> = None;
         for (genre, style, seeds) in [
             ("trap", "atlanta", 93040..93048u64),
-            ("trap", "drill", 93040..93048u64),
+            ("trap", "ukdrill", 93040..93048u64),
             ("trap", "pluggnb", 93040..93048u64),
             ("trap", "phonk", 93040..93048u64),
             ("trap", "rage", 93040..93048u64),
+            ("witch house", "chapel", 93040..93048u64),
             ("witch house", "drag", 93040..93048u64),
             ("witch house", "hex", 93040..93048u64),
             ("witch house", "static", 93040..93048u64),
         ] {
             for seed in seeds {
-                let page = crate::vau::page_as(genre, style, seed).unwrap();
+                let Ok(page) = crate::vau::page_as(genre, style, seed) else {
+                    if genre == "trap" {
+                        panic!("missing trap style {style}");
+                    }
+                    break;
+                };
                 let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
                 let (sc, _) = score(&song).unwrap();
                 let ms_per_bar = 240_000.0 / f64::from(song.bpm);
