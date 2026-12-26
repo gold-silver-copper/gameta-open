@@ -6,6 +6,7 @@
 ; next time. The second half of a bar may be one gesture, `(bar 1 2 (half
 ; staircase))`. A tune is spliced in the same way as a drum, by the same edits.
 ; (A page that says these words begins (use "editor") and (use "splicing").)
+(use "forms")
 (op spliced ('tape '...lines) here
   (let n (count lines))
   (let whole (played '(within ,n (loop ,tape)) here))
@@ -97,6 +98,29 @@
 ; The `k`th way to cut of a song that goes round the ways in its own order,
 ; from `first`: never the one it used last. (Of an odd number of ways.)
 (op way-of (ways first k) here (nth ways (+ 1 (mod (+ first (* 2 k)) (count ways)))))
+; ---- A song of one scene ----
+; `(phrase scene (section 8 quiet 0.6 ...))` is said by its name all through a
+; song, and between two sayings is told what it is now: how long, of what kind
+; and how hot, `(so 8 full 0.83)`; who plays, or plays something else,
+; `(given (lead (loop theme)))`; who does not, `(but held)`; and what is
+; rewritten in it, `(doing (at 5 (rewrite riff turned-round)))`, which is these
+; edits and none it had before.
+(op so (long 'kind hot m) here (form-of long kind hot (source m here)))
+(op given ('...lines) here (override (scn-of lines here) (scn-but-last lines)))
+(op but ('...names) here (scn-without (scn-of names here) names 1 (- (count names) 1)))
+(op scn-without (m names k n) here
+  (if (< n k) m (scn-without (item-by-item (vau (l j all) there (if (form-says l (nth names k)) '(none) l)) m) names (+ k 1) n)))
+(op doing ('...lines) here
+  (let m (item-by-item (vau (l k all) there
+    (if (+ (form-says l 'at) (form-says l 'every) (form-says l 'rewrite) (form-says l 'breath) (form-says l 'out)) '(none) l)) (scn-of lines here)))
+  '(section ,@m ,@(scn-but-last lines)))
+; Everybody goes away in it, a little at a time.
+(op all-leave (m) here
+  (item-by-item (vau (l k all) there
+    (if (* (< 0 (count l)) (form-goes-on l)) '(,(called l) (leave 4 ,(nth l 1))) l)) (source m here)))
+; (An edit that takes any number of lines has the scene for its last.)
+(op scn-of (lines there) here (source (eval (nth lines (count lines)) there) there))
+(op scn-but-last (lines) here (each k (- (count lines) 1) (nth lines k)))
 ; ---- One reads what is written of another ----
 ; A bass line, and where the text of a tape has a flight of stairs it goes up
 ; it, a step of the scale a stair, from the root of the chord there is; and
