@@ -358,7 +358,7 @@ fn a_black_metal_song_that_does_not_is_caught() {
         ("(free theme)", "theme", true, "not the page's"),
         (
             "(pulse wrist (free line))",
-            "(pulse \"--x-\" (free line))",
+            "(pulse \"-x--\" (free line))",
             false,
             "strikes",
         ),

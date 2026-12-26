@@ -39,10 +39,10 @@
 ; Who plays a drum by what: `(rewrite beat (played-by snare blasted))`.
 (op played-by ('drum 'how m) here
   (item-by-item (vau (d k all) there (if (is (called d) drum) '(,drum (,how wrist)) d)) (source m here)))
-; Eight bars of a beat: a crash, and over at the end.
-(op eight ('m) here
+; Eight bars of a beat: a crash, and at the end the hands are what `spills` is.
+(op eight ('m 'spills) here
   (let b (source m here))
-  (step '(seq (,(called b) ,@b (crash "X---------------")) (for k 6 ,m) (par (grid ,(nth b 1)) spill)) here))
+  (step '(seq (,(called b) ,@b (crash "X---------------")) (for k 6 ,m) (par (grid ,(nth b 1)) ,spills)) here))
 ; ---- The tune ----
 ; Where a bar stands, and a bar of it from there on the way to the next.
 (op stand-of (bar) here (eval (called (nth bar 1)) here))
@@ -195,7 +195,7 @@
   ; (A bar of three is shorter: there is time for one scene more.)
   (let one-more (if (< meter 1) 1 (pick 0 0 1)))
   (let bowed '(bow (loop (free theme))))
-  (let gathering '(section ,(pick 8 8 4) rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(way-out drums)))
+  (let gathering '(section ,(pick 8 8 4) rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(way-out drums)))
   (let lone '(section 8 still ,(warmth 0.3) (over way) (guitars (loop sung))))
   (let at-first (eval '(carried ,the-tune ,turn (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
   (let singer (pick 'upper 'bow 'upper))
@@ -217,10 +217,10 @@
     (phrase spill (grid (snare ,(pick "----x-------xxxx" "x---x---x-x-x-x-" "--------x-x-xxxx" "----x--x--x-xxxx")) (tom2 ,(pick "------x-x-------" "--x---x---------" "------x---x-----")) (tom3 ,(pick "----------x---xx" "---------x-x----" "--------x---x---"))))
     (phrase swell (then (raised ,(pick 1 2 2))))
     (phrase wave
-      (section 16 full ,(warmth 0.88) (over way) (drums (loop (eight beat))) (guitars (loop sung)) ,@(both '(loop shade)) (bass (loop low-end)) ,@bed
+      (section 16 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(both '(loop shade)) (bass (loop low-end)) ,@bed
         (at 9 (rewrite theme swell) ,refit ,below-it)))
     (phrase drifting
-      (section 8 quiet ,(warmth 0.52) (over way) (drums (loop (eight beat))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
+      (section 8 quiet ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
     (phrase air
       (section 8 still ,(warmth 0.29) (over way)
         ,@quiet-lines))
@@ -238,8 +238,8 @@
       ,@(pick
         '(l (section 8 open ,(warmth 0.3) (over way) (guitars (loop sung))))
         '(l (section 8 open ,(warmth 0.27) (over way) ,@quiet-lines))
-        '(l (section 8 open ,(warmth 0.48) (over way) (drums (loop (eight beat))) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
-        '(l (section 8 open ,(warmth 0.68) (over way) (drums (loop (eight beat))) (guitars (loop sung)) (bass (loop low-end)))))
+        '(l (section 8 open ,(warmth 0.48) (over way) (drums (loop (eight beat spill))) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
+        '(l (section 8 open ,(warmth 0.68) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))))
       ,@(pick
         ; Out to sea, still water, another shore, and back.
         '(l
@@ -289,5 +289,5 @@
       ,@(pick
         '(l (rewrite wrist slackened) (section 8 close ,(warmth 0.26) (over way) (guitars (leave 4 (loop sung)))))
         '(l (rewrite air (as-a close) (cooler 0.05) (given-to ,singer ,the-other) let-go) air)
-        '(l ,rolling (rewrite wrist slackened) (section 8 close ,(warmth 0.54) (over way) (drums (leave 4 (loop (eight beat)))) (bass (leave 4 (loop low-end))) (guitars (leave 4 (loop sung)))))
-        '(l (section 8 close ,(warmth 0.66) (over way) (drums (loop (eight beat))) (guitars (loop sung)) (bass (loop low-end))))))))
+        '(l ,rolling (rewrite wrist slackened) (section 8 close ,(warmth 0.54) (over way) (drums (leave 4 (loop (eight beat spill)))) (bass (leave 4 (loop low-end))) (guitars (leave 4 (loop sung)))))
+        '(l (section 8 close ,(warmth 0.66) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end))))))))
