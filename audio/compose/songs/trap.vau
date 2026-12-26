@@ -51,7 +51,7 @@
       ; (Where its chords would be what they were, they are without their sevenths.)
       ,(if (is mark 'seven) '(anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain)) '(chorded theme ,turn ,mode plain)))))
 (op it-comes-home (turn mode mark) here
-  '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mode ,mark) brought-home) (rewrite reply (answering theme way) fuller)))
+  '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mode ,mark) brought-home) (rewrite reply (answering theme way) restless)))
 ; ---- Shared trap form walker ----
 ; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
 ; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,
