@@ -3858,9 +3858,8 @@ fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value>
     let count = |n: usize| made(Form::Num(Q::bars(n as i64), n.to_string().into()));
     let mut out = vec![word.clone()];
     for (k, part) in parts.iter().enumerate() {
-        // (A remark on the page stays where it is, and nobody is asked.)
+        // (Nobody is asked about a remark, and it is no part of what is made.)
         if matches!(part.form, Form::Remark(_)) {
-            out.push(part.clone());
             continue;
         }
         let quoted = made(Form::List(
