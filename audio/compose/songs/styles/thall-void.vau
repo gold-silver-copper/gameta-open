@@ -81,11 +81,11 @@
 (op void-close (long way) here
   '(section ,long close ,(about 0.25) (over way) (guitars (leave 4 (loop wall))) (held (leave 4 (loop (low way))))
      ,@(maybe (lead (leave 4 (loop (far (free theme))))))
-     ,@(if (= 1 (eval (called (nth way 4)) here)) '(l) '(l (rewrite way brought-home) (rewrite riff (upon way)))) (at ,long (rewrite riff ended))))
+     ,@(thall-last long way)))
 ; ---- The way through ----
 ; The breakdown; out of it by what was missing; and home: the riff and the tune
 ; as they were first heard, on the chords they were heard on.
-(op falls (turn quick) here
+(op falls (quick) here
   '(s (rewrite hands (kept-on ,(pick 'china 'crash) "X---X---X---X---"))
       ruin
       (rewrite answer (the-missing first-riff riff))
@@ -106,20 +106,20 @@
 (op a-four (x air-long) here
   (if (count x) (if (is (called x) 'section) (= 4 (mod (eval (nth x 1) here) 8)) 0)
     (+ (is x 'climb) (is x 'near) (* (is x 'air) (= air-long 4)))))
-(op void-ways (turn quick) here
+(op void-ways (said quick) here
   (pick
     ; Two peaks, the calm between them, and down.
-    '(s peak ,@(moves-all turn '(e ,(new-end))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.04) (joined-by (held (loop (low way))))) peak
-        (rewrite theme bare) air climb ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite peak (hotter 0.03) (left-by held)) peak ,@(falls turn quick))
+    '(s peak ,@(moves-all (nth said 2) '(e ,(nth said 1))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.04) (joined-by (held (loop (low way))))) peak
+        (rewrite theme bare) air climb ,@(moves-all (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite peak (hotter 0.03) (left-by held)) peak ,@(falls quick))
     ; Calm at once, and then no rest.
-    '(s peak (rewrite theme bare) air ,@(maybe climb) ,@(moves-all turn '(e (back-to motif) ,(new-end))) (rewrite peak (hotter 0.04)) peak
-        ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.03) (joined-by (keys (loop figure)))) peak ,@(falls turn quick))
+    '(s peak (rewrite theme bare) air ,@(maybe climb) ,@(moves-all (nth said 2) '(e (back-to motif) ,(nth said 1))) (rewrite peak (hotter 0.04)) peak
+        ,@(moves-all (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.03) (joined-by (keys (loop figure)))) peak ,@(falls quick))
     ; It breaks down early, as if that were all of it.
-    '(s peak (rewrite ruin (cooler 0.05)) ruin air ,@(moves-whole turn '(e ,(journey)))
-        climb (rewrite peak (hotter 0.05) (joined-by (held (loop (low way))))) peak ,@(moves-all turn '(e (back-to motif) ,(new-end))) (rewrite ruin (hotter 0.05) ) ,@(falls turn quick))
+    '(s peak (rewrite ruin (cooler 0.05)) ruin air ,@(moves-whole (nth said 4) '(e ,(nth said 3)))
+        climb (rewrite peak (hotter 0.05) (joined-by (held (loop (low way))))) peak ,@(moves-all (nth said 2) '(e (back-to motif) ,(nth said 1))) (rewrite ruin (hotter 0.05) ) ,@(falls quick))
     ; A long climb: hard, close by, harder, close by.
-    '(s peak ,@(moves-all turn '(e ,(new-end))) near (rewrite peak (hotter 0.04)) peak (rewrite theme bare) air
-        ,@(moves-all turn '(e (back-to motif) ,(journey))) (rewrite near (hotter 0.1) (joined-by (drums (far (loop run-up))))) near (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.03)) peak ,@(falls turn quick))))
+    '(s peak ,@(moves-all (nth said 2) '(e ,(nth said 1))) near (rewrite peak (hotter 0.04)) peak (rewrite theme bare) air
+        ,@(moves-all (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite near (hotter 0.1) (joined-by (drums (far (loop run-up))))) near (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.03)) peak ,@(falls quick))))
 ; (In seven eighths the riff is written so: fourteen sixteenths a bar.)
 (op whole-song () here
   (let bpm (a-tempo))
@@ -127,9 +127,10 @@
   (let meter (pick 1 1 1 7/8))
   (let turn (between 1 6))
   (let air-long (if quick (pick 4 8) 4))
-  (let goes '(s ,@(void-opens) ,@(void-ways turn quick)))
   (let motif-is (void-tune))
   (let way (eval '(in-four (harmonised ,motif-is ,turn 0)) here))
+  (let said (thall-moves motif-is way turn (new-end) (journey)))
+  (let goes '(s ,@(void-opens) ,@(void-ways said quick)))
   '(page
     ; void: a riff that is broken, and what was missing
     (use "rewriting")
@@ -176,4 +177,4 @@
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'cello 'darkpad 'pad 'dark-choir) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes
-      ,(void-close (if (= meter 1) (if quick (pick 4 8) 4) (if (= 0 (mod (fours-in goes air-long) 2)) 8 4)) way))))
+      ,(void-close (if (= meter 1) 8 (if (= 0 (mod (fours-in goes air-long) 2)) 8 4)) way))))

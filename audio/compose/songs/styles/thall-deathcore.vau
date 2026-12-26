@@ -51,27 +51,28 @@
         '(s (section 4 open ,(about 0.31) (over way) (held (loop (low way))) (lead (loop (free theme)))))
         '(s (section 4 open ,(about 0.42) (over way) (guitars (far (loop wall))) (lead (loop (free theme))) (breath 1)))
         '(s (section 4 open ,(about 0.66) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep))))))
-(op core-ways (turn by-two) here
+(op core-ways (said by-two) here
   (pick
     ; Verse, breakdown, verse, breakdown; a hush; and the last of them.
-    '(s ,@(core-opens) verse ,@(breaks-down) ,@(moves-whole turn (new-end)) (rewrite verse (hotter 0.04)) verse (rewrite slam (hotter 0.03)) ,@(breaks-down)
+    '(s ,@(core-opens) verse ,@(breaks-down) ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.04)) verse (rewrite slam (hotter 0.03)) ,@(breaks-down)
         hush ,@(last-slam by-two) ,@(comes-back))
     ; The breakdown first, of a riff that has not yet run.
-    '(s verse ,@(breaks-down) hush ,@(moves-whole turn (journey)) (rewrite verse (hotter 0.05)) verse ,@(moves-whole turn (new-end)) (rewrite rule (and-then (stops 2 2))) verse ,@(last-slam by-two) hush ,@(comes-back))
+    '(s verse ,@(breaks-down) hush ,@(moves-whole (nth said 4) (nth said 3)) (rewrite verse (hotter 0.05)) verse ,@(moves-whole (nth said 2) (nth said 1)) (rewrite rule (and-then (stops 2 2))) verse ,@(last-slam by-two) hush ,@(comes-back))
     ; Two verses that stop more and more, and one long fall.
-    '(s ,@(core-opens) verse ,@(moves-whole turn (new-end)) (rewrite rule (and-then (stops 2 2))) (rewrite verse (hotter 0.04)) verse ,@(breaks-down) hush
-        ,@(moves-whole turn (journey)) (rewrite verse (hotter 0.04)) verse ,@(last-slam by-two) ,@(comes-back))
+    '(s ,@(core-opens) verse ,@(moves-whole (nth said 2) (nth said 1)) (rewrite rule (and-then (stops 2 2))) (rewrite verse (hotter 0.04)) verse ,@(breaks-down) hush
+        ,@(moves-whole (nth said 4) (nth said 3)) (rewrite verse (hotter 0.04)) verse ,@(last-slam by-two) ,@(comes-back))
     ; A hush early, and no rest after it.
-    '(s ,@(core-opens) verse hush ,@(moves-whole turn (journey)) (rewrite verse (hotter 0.05)) verse ,@(breaks-down) ,@(moves-whole turn (new-end)) verse ,@(last-slam by-two) ,@(comes-back))))
+    '(s ,@(core-opens) verse hush ,@(moves-whole (nth said 4) (nth said 3)) (rewrite verse (hotter 0.05)) verse ,@(breaks-down) ,@(moves-whole (nth said 2) (nth said 1)) verse ,@(last-slam by-two) ,@(comes-back))))
 (op core-close (way) here
-  '(section 4 close ,(about 0.28) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (held (leave 4 (loop (low way))))) '(l (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (free theme)))))) '(l (lead (leave 4 (loop (far (free theme)))))))
-     ,@(if (= 1 (eval (called (nth way 4)) here)) '(l) '(l (rewrite way brought-home) (rewrite riff (upon way)))) (at 4 (rewrite riff ended))))
+  '(section 8 close ,(about 0.28) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (held (leave 4 (loop (low way))))) '(l (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (free theme)))))) '(l (lead (leave 4 (loop (far (free theme)))))))
+     ,@(thall-last 8 way)))
 (op whole-song () here
   (let motif-is (core-tune))
   (let turn (between 1 6))
   (let way (eval '(in-four (harmonised ,motif-is ,turn 0)) here))
+  (let said (thall-moves motif-is way turn (new-end) (journey)))
   (let by-two (pick 0 1))
-  (let goes (core-ways turn by-two))
+  (let goes (core-ways said by-two))
   '(page
     ; deathcore: runs, and the slams they are cut to
     (use "rewriting")
