@@ -630,7 +630,7 @@ fn voices(song: &Song, page: &[read::Node], line: &read::Node, from: f64) -> Vec
                 t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name)
             };
             let was = |v: &&super::Version| v.phrase == name && v.from <= from + 1e-6;
-            let now = match song.versions.iter().filter(was).next_back() {
+            let now = match song.versions.iter().rfind(was) {
                 Some(v) => read("version", &v.text).unwrap().first().cloned(),
                 None => page.iter().find(is).map(|t| t.list().unwrap()[2].clone()),
             };
@@ -3757,7 +3757,7 @@ fn beats_in(n: &read::Node) -> f64 {
 #[test]
 fn nothing_is_written_where_there_is_no_time_for_it() {
     let mut odd = 0;
-    for genre in ["breakcore", "thall", "black metal", "dungeon synth"] {
+    for genre in GENRES {
         for n in 0..60 {
             let page = super::page(genre, n).unwrap();
             let keep = match page
