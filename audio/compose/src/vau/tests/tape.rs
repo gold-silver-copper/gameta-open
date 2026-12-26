@@ -784,9 +784,7 @@ fn a_dive_goes_over_less_tape_than_a_tape_that_runs() {
 
 #[test]
 fn a_mask_is_open_where_it_says() {
-    let m = music(&format!(
-        "(within 1/2 (mask \"XX-xX--X\" (take 1/2 {REEL})))"
-    ));
+    let m = music(&format!("(within 1/2 (mask \"XX-xX--X\" (take 1/2 {REEL})))"));
     let spans: Vec<(f64, f64)> = (heads(&m.events).unwrap().iter())
         .map(|(at, len, _)| (16.0 * at.to_f64(), 16.0 * len.to_f64()))
         .collect();
