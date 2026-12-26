@@ -22,6 +22,12 @@ fn strings(a: &Asked, s: &Scene) -> usize {
     at_once.values().map(BTreeSet::len).max().unwrap_or(0)
 }
 
+/// Three storms on end, if there are: nobody hears the third.
+fn three_on_end(a: &Asked) -> Option<String> {
+    let storms = |w: &[Scene]| w.iter().all(|s| s.role == "full");
+    (a.scenes.windows(3).any(storms)).then(|| "three storms on end".into())
+}
+
 /// Each storm has more strings than the one before (but the last, which has all
 /// there were), and in a clearing there is one.
 fn opens(page: String) -> Vec<String> {
@@ -29,6 +35,7 @@ fn opens(page: String) -> Vec<String> {
     let a = asked(&p);
     let mut wrong = Vec::new();
     wrong.extend(ends_at_home(&p, false));
+    wrong.extend(three_on_end(&a));
     // A call goes somewhere in its third bar or its fourth.
     let line = a.first("motif").unwrap();
     let bars: Vec<String> = (line.list().unwrap().iter().skip(1))
@@ -80,9 +87,7 @@ fn blown_open(page: String) -> Vec<String> {
     };
     let mut wrong = Vec::new();
     wrong.extend(ends_at_home(&p, true));
-    if (a.scenes.windows(3)).any(|w| w.iter().all(|s| s.role == "full")) {
-        wrong.push("three storms on end".into());
-    }
+    wrong.extend(three_on_end(&a));
     // Every note is written where its player has it.
     // (A test has a process of its own: nobody else writes here.)
     play::REACHED.lock().unwrap().clear();
@@ -172,6 +177,16 @@ fn the_curtain_of_gaze_opens_a_string_at_a_time() {
     let found = opens(other);
     assert!(
         found.iter().any(|w| w.contains("strings after")),
+        "{found:?}"
+    );
+    // The clearing before the last two storms made a storm.
+    let told = " still 0.27)";
+    let page = (FORTY.map(|n| page_as("breakcore", "gaze", n).unwrap()))
+        .find(|page| page.contains(told))
+        .expect("a song that needs a clearing before the end");
+    let found = opens(page.replacen(told, " full 0.92)", 1));
+    assert!(
+        found.iter().any(|w| w.contains("three storms")),
         "{found:?}"
     );
 }
