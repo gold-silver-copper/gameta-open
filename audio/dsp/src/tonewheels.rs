@@ -9,8 +9,10 @@
 //! it, turning opposite ways, each quick to start by its weight, heard by two
 //! microphones straight and off the cabinet's walls.
 //!
-//! Gears as on a Hammond B-3. The horn: 0.19 m out, by J. O. Smith et al.,
-//! "Doppler Simulation and the Leslie" (2002).
+//! Gears as on a Hammond B-3. A rotor heard as a delay that its geometry
+//! moves: J. O. Smith et al., "Doppler Simulation and the Leslie" (2002). How
+//! big the speaker is, where the microphones stand and how fast it turns are
+//! estimates, from no measurement.
 
 use crate::filter::Biquad;
 use crate::noise::White;
@@ -82,7 +84,7 @@ const DRUM: (f32, f32) = (0.67, 5.7);
 /// How soon they get up and down to it (s to within a third).
 const HORN_TAKES: (f32, f32) = (0.45, 0.6);
 const DRUM_TAKES: (f32, f32) = (1.9, 1.6);
-/// How far out they sound (m).
+/// How far out they sound (m; estimates).
 const HORN_REACH: f32 = 0.19;
 const DRUM_REACH: f32 = 0.12;
 /// Where the two microphones are (m, the speaker in the middle), and the
