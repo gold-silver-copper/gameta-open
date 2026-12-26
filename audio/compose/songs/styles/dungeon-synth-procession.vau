@@ -223,11 +223,11 @@
       (slows ,(pick 0 1 1))
       ,(a-world)
       (players
-        (organ ,organ-is (level ,(between -4 -1)) (room -6))
+        (organ ,organ-is (hands four) (level ,(between -4 -1)) (room -6))
         (bass ,bass-is (level ,(between 3 5)) (room -12))
         (lead ,lead-is (level ,(between 3 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -4)))
         (second ,second-is (level ,(between 1 3)) (pan ,(pick -0.14 0.14)) (room -8))
-        (monks ,monks-are (level ,(between -6 -3)) (room -5))
+        (monks ,monks-are (hands four) (level ,(between -6 -3)) (room -5))
         (bell ,bell-is (level ,(between -1 2)) (room -4))
         (drums kit (level ,(between 4 6)) ,(some-skins) (room ,(between -8 -4))))
       ,@(pr-coming the-edge far-drum bass-line (from-far organ-line) (from-far monks-line) bell-line (from-far (by-lead '(free theme))) (by-lead '(free theme)) organ-line)
