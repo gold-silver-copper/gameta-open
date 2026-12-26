@@ -20,8 +20,8 @@ use ::synth::instruments::node::struck::{self, Bars, Struck, StruckPreset};
 use ::synth::instruments::node::sung::{self, ChoirPreset};
 use ::synth::instruments::node::synth;
 use ::synth::instruments::node::{
-    Choirs, Grand, Hands, Harpsichord, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tines,
-    TinesPreset, Tone, WaveSynth, band, pad, tines,
+    Choirs, Grand, Hands, Harpsichord, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell,
+    Tines, TinesPreset, Tone, WaveSynth, band, pad, tines,
 };
 use dsp::{Bowing, Touch};
 

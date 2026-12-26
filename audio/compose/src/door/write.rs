@@ -29,8 +29,8 @@ use crate::pattern::tower::{
 use synth::fx::desk::{Space, Track};
 use synth::instruments::Kind as RoleKind;
 use synth::instruments::node::{
-    Band as Keys, Drum, Guitar, Harpsichord, ModelKit, PipePads, PipePedal, Strings, band, bowed, guitar,
-    levels, pad,
+    Band as Keys, Drum, Guitar, Harpsichord, ModelKit, PipePads, PipePedal, Strings, band, bowed,
+    guitar, levels, pad,
 };
 
 /// How far the tempo goes from the song's own with [`crate::door::Param::Speed`],
@@ -837,11 +837,7 @@ fn seat_hand(
         Hand::Pedal => put!("organ pedal", PipePedal::new(), None),
         Hand::OrganPad => put!("organ pads", PipePads::new(), None),
         Hand::Picked => put!("picked bass", Keys::new(band::PICKED_BASS), kp),
-        Hand::Harpsichord => put!(
-            "harpsichord",
-            Harpsichord::new(),
-            Some(Harpsichord::PITCH)
-        ),
+        Hand::Harpsichord => put!("harpsichord", Harpsichord::new(), Some(Harpsichord::PITCH)),
         Hand::Continuo => put!("cello", Strings::new(bowed::CELLO), sp),
         Hand::Consort => put!("viola", Strings::new(bowed::VIOLA), sp),
         Hand::Violin => put!("violin", Strings::new(bowed::VIOLIN), sp),
