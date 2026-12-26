@@ -115,10 +115,6 @@
 ; Their tape run back to where it was, as a hand runs a record back.
 (op spins-back ('old 'new beats 'who) here
   (if (line-of old who here) '(leading-in ,beats (heat ,(heat-of old here) (,who (backwards (take ,(/ beats 4) (seq ,@(line-of old who here))))))) '(par)))
-; The first blow of who has the low end, come to from so far off (-5: from five
-; semitones under it), and sliding home as the scene begins.
-(op slides ('old 'new beats from 'who) here
-  (if (line-of new who here) '(leading-in ,beats (free (bend ,(- 0 from) (transpose ,from (one-blow (only-for ,new ,who)))))) '(par)))
 ; Whoever sings next calls the first of it from far off.
 (op calls ('old 'new beats '...who) here
   (let coming (who-comes old new who here))
@@ -138,6 +134,11 @@
 (op hinge ('old 'new beats '...who) here
   (let going (who-goes old new who here))
   (if (count going) '(held-over ,beats ,@going) '(par)))
+; The same, of one whose mouth opens and shuts: it runs down as it is held, half
+; as quick from beat to beat. (Whoever has no such mouth is refused.)
+(op runs-down ('old 'new beats '...who) here
+  (let going (who-goes old new who here))
+  (if (count going) '(held-over ,beats ,@going (rates 4 2 1 1)) '(par)))
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
@@ -235,7 +236,7 @@
 (op fitted-way (asked old-cast new-cast) here
   (let how (called asked))
   (let way (if (is how 'stop-short) (with-singers asked) asked))
-  (let two (+ (is how 'leans) (is how 'slides)))
+  (let two (is how 'leans))
   (let first-name (+ 2 two))
   (let who (item-by-item (vau (w k all) there
       (if (= k 1) w (if (< (- k 1) first-name) '(none) (if (can-go how w old-cast new-cast) w '(none))))) '(who first ,@way)))
@@ -249,5 +250,5 @@
   (let was (in-cast old-cast w 1))
   (let is-now (in-cast new-cast w 1))
   (if (+ (is how 'upbeat) (is how 'calls) (is how 'swells)) (* is-now (- 1 was))
-  (if (+ (is how 'hinge) (is how 'lands) (is how 'stays-on)) (* was (- 1 is-now))
+  (if (+ (is how 'hinge) (is how 'runs-down) (is how 'lands) (is how 'stays-on)) (* was (- 1 is-now))
   (if (+ (is how 'winds-down) (is how 'spins-back) (is how 'stop-short)) was is-now))))

@@ -2419,7 +2419,7 @@ fn played(
             What::Read(_)
             | What::Hush
             | What::Out(_)
-            | What::Over(_)
+            | What::Over(..)
             | What::Joins(_)
             | What::Section { .. }
             | What::Stands(_) => {}
