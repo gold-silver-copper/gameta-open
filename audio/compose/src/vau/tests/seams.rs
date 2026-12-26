@@ -66,6 +66,44 @@ fn a_seam_that_adds_nothing_leaves_the_song_as_it_was() {
     assert!(apart(&plain, &other).is_some());
 }
 
+/// A scene with all in it that a look at it could leave changed: a choice that
+/// is made again later, a loop that becomes another, a tape and its cuts, and
+/// rewritings.
+fn restless(seam: &str) -> String {
+    format!(
+        "(use \"rewriting\") (use \"forms\") (use \"seams\")
+(phrase way (chords (1 1) (6 1) (4 1) (5 1)))
+(phrase theme (seq (tune (5 1) (3 1) (4 1) (1 1)) (tune (6 2) (4 2))))
+(phrase beat (grid (kick \"X-----X-X-------\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(phrase thrown (dice))
+(phrase calm (section 4 quiet 0.4 (over way) (held (loop (low way)))))
+(phrase drop (section 8 full 0.9 (over way) (rewrite theme (moved 1)) (drums (loop (unravel 1 beat)))
+  (lead (loud (* 3 thrown) (loop (free theme)))) (at 5 (rewrite theme mirrored))))
+(song t (bpm 120) (key d minor) (players (drums kit) (lead viola) (held pad))
+  calm {seam} drop (rewrite theme turned-round) drop calm)"
+    )
+}
+
+#[test]
+fn a_scene_that_is_only_looked_at_is_left_as_it_was() {
+    let plain = sung(&restless(""));
+    let looked = sung(&restless(
+        "(seam calm drop (hinge 2 lead) (already 2 held) (closing-in 4 held))",
+    ));
+    assert_eq!(apart(&plain, &looked), None);
+    assert_eq!(plain.versions, looked.versions);
+    // Looked at, and somebody heard: nothing else has changed by it.
+    let heard = sung(&restless("(seam calm drop (already 2 drums))"));
+    let (a, b) = apart(&plain, &heard).unwrap();
+    assert!(a >= 3.48 && b <= 4.02, "{a} to {b}");
+    assert_eq!(plain.versions, heard.versions);
+    // Planted: the same scene played for nothing, and nothing put back.
+    let played = sung(&restless("(take 0 drop)"));
+    let (_, b) = apart(&plain, &played).unwrap();
+    assert!(b > 5.0, "{b}");
+    assert_ne!(plain.versions, played.versions);
+}
+
 #[test]
 fn every_way_is_heard_at_the_line_and_nowhere_else() {
     let plain = sung(&page("", ""));
@@ -257,4 +295,42 @@ fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
     // (A beat at 120 is half a second.)
     assert!(tail(3.9) < 0.5, "{}", tail(3.9));
     assert!(tail(3.7) > 1.0 && tail(5.0) > 1.0);
+}
+
+/// The power (dB) of a stereo render from one bar to another.
+fn power(x: &[f32], bpm: f64, (from, to): (f64, f64)) -> f64 {
+    let rate = crate::pattern::lower::RATE as f32;
+    let at = |b: f64| (2 * crate::pattern::measure::frame(b, bpm, rate)).min(x.len());
+    let own = &x[at(from)..at(to)];
+    let sum: f64 = own.iter().map(|v| f64::from(*v).powi(2)).sum();
+    10.0 * (sum / own.len().max(1) as f64 + 1e-12).log10()
+}
+
+#[test]
+fn a_cymbal_rings_on_into_a_quiet_scene() {
+    // Two bars and a crash on their last beat, and then nobody: in a scene as
+    // loud, or in a still.
+    let after = |scene: &str| {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (hall 2.4 1.2) (players (drums tight-kit) (held pad))
+(section 2 full 0.9 (drums (grid (kick \"X-------X-------|X-------X-------\") (crash \"----------------|------------X---\"))))
+(section 2 {scene} (held (rest 8))) (section 2 full 0.9 (drums (loop (grid (kick \"X-------\"))))))"
+        );
+        let score = play::score(&sung(&text)).unwrap().0;
+        crate::pattern::measure::render(&score, 0.0).unwrap()
+    };
+    let (still, full) = (after("still 0.3"), after("full 0.9"));
+    // (The three scenes are not leant alike before the line either: by so much.)
+    let apart = |a: &[f32], span: (f64, f64)| power(a, 120.0, span) - power(&full, 120.0, span);
+    let before = apart(&still, (1.75, 2.0));
+    for span in [(2.0, 2.06), (2.06, 2.12), (2.12, 2.25)] {
+        let now = apart(&still, span) - before;
+        assert!(now.abs() < 1.5, "{now:.1} dB at {span:?}");
+    }
+    // Planted: the whole desk turned down on the line, as it was.
+    let line = 2 * crate::pattern::measure::frame(2.0, 120.0, crate::pattern::lower::RATE as f32);
+    let cut: Vec<f32> = (still.iter().enumerate())
+        .map(|(i, v)| if i < line { *v } else { 0.35 * v })
+        .collect();
+    assert!((apart(&cut, (2.0, 2.06)) - before).abs() > 6.0);
 }
