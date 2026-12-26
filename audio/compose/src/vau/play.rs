@@ -338,6 +338,15 @@ fn line(
         });
     }
     let m = ev.music(l, &changed(there, |w| w.now = from))?;
+    if m.len.0 == Q::ZERO {
+        // (What lasts no time joins what was to what comes.)
+        let seam = ev.seam.get_or_insert_with(Music::default);
+        return seam.over(&m, Q::ZERO).map_err(|e| refused(l, e));
+    }
+    let m = match ev.seam.take() {
+        Some(seam) => Rc::new(super::seam::joined(music, &seam, &m).map_err(|e| refused(l, e))?),
+        None => m,
+    };
     music.then(&m).map_err(|e| refused(l, e))
 }
 
@@ -424,6 +433,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((name, lines)) = x.split_first() else {
         return call.fault("(song name ...)");
     };
+    if ev.undone.is_some() {
+        return call.fault("a song is played, and never only imagined");
+    }
     ev.song.name = name.to_string().into();
     let mut there = here.clone();
     let mut music = Music::default();
@@ -522,6 +534,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     if music.len.0 > Q::bars(LONGEST) {
         return call.fault(format!("a song of more than {LONGEST} bars"));
+    }
+    if ev.seam.as_ref().is_some_and(|s| !s.events.is_empty()) {
+        return call.fault("a seam is between two sections, and after this one there is none");
     }
     if let Some(e) = music.events.iter().find(|e| e.at < Q::ZERO) {
         return call.fault(format!("{}: this is before the song begins", e.by));
@@ -980,6 +995,9 @@ pub(super) fn scored(
             own = still;
         }
         own.sort_by_key(|e| e.at);
+        let marks: Vec<Event>;
+        (marks, own) =
+            (own.into_iter()).partition(|e| matches!(e.what, What::Grows | What::Lingers));
         if own.is_empty() {
             said.push(format!("{}: {} never plays", p.at, p.name));
             continue;
@@ -992,7 +1010,7 @@ pub(super) fn scored(
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
-            let ride = Ride::of(song, &plan, &short, &leans, &tape)?;
+            let ride = Ride::of(song, &plan, &short, &leans, &tape, &marks)?;
             for (part, mut t) in taped(song, p, name, &tape, &plan, &mut moves)? {
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
@@ -1007,7 +1025,7 @@ pub(super) fn scored(
             } else {
                 lasting(&format!("{name} live"))
             };
-            let ride = Ride::of(song, &plan, &short, &leans, &live)?;
+            let ride = Ride::of(song, &plan, &short, &leans, &live, &marks)?;
             for (part, mut t) in played(song, p, name, &live, &plan, &mut said)? {
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
@@ -1442,6 +1460,9 @@ fn bars_of(secs: f64, bpm: u32) -> Result<Q, Refused> {
 /// Seconds in which hands stop everything for a breath: quick, and no cut.
 const CHOKE: f64 = 0.08;
 
+/// How far under itself whoever grows begins (dB).
+const FAINT: f32 = -30.0;
+
 /// Knots put down one after another, one that is not after the last left out.
 #[derive(Default)]
 struct Knots(Curve);
@@ -1475,11 +1496,20 @@ impl Ride {
         hushes: &[Span],
         leans: &[Lean],
         events: &[Event],
+        marks: &[Event],
     ) -> Result<Ride, Refused> {
         let s = &plan.sections;
+        let mut lingers = Vec::new();
+        for m in marks.iter().filter(|m| m.what == What::Lingers) {
+            lingers.push(Span::new(m.at, m.at.plus(m.len)?)?);
+        }
         // Where they first play in each section they play in.
         let mut enters: BTreeMap<usize, Q> = BTreeMap::new();
         for e in events {
+            // (Who lingers is as loud as they were in the section before.)
+            if lingers.iter().any(|l| l.holds(e.at)) {
+                continue;
+            }
             if let Some(k) = s.iter().rposition(|s| s.span.from() <= e.at) {
                 let first = enters.entry(k).or_insert(e.at);
                 *first = e.at.min(*first);
@@ -1551,7 +1581,15 @@ impl Ride {
             stopped.to(h.to().minus(EDGE.min(quick))?, -90.0)?;
             stopped.to(h.to(), 0.0)?;
         }
-        let played = ridden(&level)?;
+        let mut played = ridden(&level)?;
+        for m in marks.iter().filter(|m| m.what == What::Grows) {
+            let mut out_of_nothing = Knots::default();
+            out_of_nothing.to(Q::ZERO, 0.0)?;
+            out_of_nothing.to(m.at.minus(EDGE.min(m.at))?, 0.0)?;
+            out_of_nothing.to(m.at, FAINT)?;
+            out_of_nothing.to(m.at.plus(m.len)?, 0.0)?;
+            played = together(&played, &out_of_nothing.0)?.map_or_else(Curve::new, |c| *c);
+        }
         Ok(Ride {
             level: if hushes.is_empty() {
                 played
@@ -2261,7 +2299,14 @@ fn played(
                 period: *period,
                 depth: *depth,
             }),
-            What::Read(_) | What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_) => {}
+            What::Read(_)
+            | What::Hush
+            | What::Out(_)
+            | What::Over(_)
+            | What::Grows
+            | What::Lingers
+            | What::Section { .. }
+            | What::Stands(_) => {}
         }
     }
     if let Instrument::Sound(Sound::Guitar(g)) = p.instrument {

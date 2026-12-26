@@ -96,9 +96,14 @@ fn given<'a>(n: &'a Node, players: &BTreeSet<&str>, out: &mut Vec<&'a Node>) {
 fn sounds(e: &Event) -> bool {
     match &e.what {
         What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. } => true,
-        What::Hush | What::Out(_) | What::Sway { .. } | What::Section { .. } | What::Stands(_) => {
-            false
-        }
+        What::Hush
+        | What::Out(_)
+        | What::Over(_)
+        | What::Grows
+        | What::Lingers
+        | What::Sway { .. }
+        | What::Section { .. }
+        | What::Stands(_) => false,
     }
 }
 

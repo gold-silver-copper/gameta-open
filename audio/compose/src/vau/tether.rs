@@ -244,7 +244,13 @@ pub fn perform(
                     map.entry(ev.at).or_default().push(idx);
                 }
             }
-            What::Read(_) | What::Sweep { .. } | What::Sway { .. } | What::Out(_) => {}
+            What::Read(_)
+            | What::Sweep { .. }
+            | What::Sway { .. }
+            | What::Out(_)
+            | What::Over(_)
+            | What::Grows
+            | What::Lingers => {}
         }
     }
 

@@ -276,6 +276,7 @@ const DEEPEST: u32 = 160;
 const MOST_MADE: u64 = 1_000_000;
 
 /// A section's lines and the place they are played in.
+#[derive(Clone)]
 pub struct Section {
     pub lines: Vec<Node>,
     pub place: Here,
@@ -305,6 +306,7 @@ impl Section {
 
 /// What a section's lines played over some of its bars, before anyone's hands
 /// or breath were in it, for whoever asks what was just heard.
+#[derive(Clone)]
 pub struct Stretch {
     /// Bars of the song, as they are written: these, of a section begun there.
     pub from: Q,
@@ -354,6 +356,10 @@ pub struct Eval {
     pub rewriting: Option<Rc<str>>,
     /// What was played last, the latest at the end.
     pub stretches: Vec<Stretch>,
+    /// What joins the section before to the next, until that is there.
+    pub seam: Option<Music>,
+    /// What each phrase was before it was rewritten, where it is only looked at.
+    pub undone: Option<Vec<(Rc<Names>, Rc<str>, Value)>>,
     /// What was rewritten since the last section: told with the next.
     pub between: Vec<Told>,
     /// Which of its book's songs is being written.
@@ -407,6 +413,8 @@ impl Eval {
             aside: Vec::new(),
             section: None,
             stretches: Vec::new(),
+            seam: None,
+            undone: None,
             between: Vec::new(),
             firsts: BTreeMap::new(),
             made_of: BTreeMap::new(),
@@ -427,6 +435,68 @@ impl Eval {
             self.eval(&node, here)?;
         }
         Ok(())
+    }
+
+    /// What `play` comes to if it were played, and nothing left of it, whether
+    /// it comes to anything or is refused: every phrase, version, choice by
+    /// chance, loop, take and hand hired is again what it was, as if nobody had
+    /// asked. (It is handed a place of its own, for what it may define.)
+    pub fn imagined<T>(
+        &mut self,
+        here: &Here,
+        play: impl FnOnce(&mut Self, &Here) -> R<T>,
+    ) -> R<T> {
+        let inside = Here {
+            names: Names::under(&here.names),
+            world: here.world.clone(),
+        };
+        let versions = self.song.versions.len();
+        let (said, calls, aside) = (self.said.len(), self.calls.len(), self.aside.len());
+        let (site, rewriting) = (self.site.clone(), self.rewriting.clone());
+        let (section, seam) = (self.section.clone(), self.seam.clone());
+        let stretches = self.stretches.clone();
+        let between = std::mem::take(&mut self.between);
+        let (drawn, became) = (self.drawn.clone(), self.became.clone());
+        let (takes, meant) = (self.takes.clone(), self.meant.clone());
+        let (firsts, made_of) = (self.firsts.clone(), self.made_of.clone());
+        let hired = self.hired.clone();
+        let outer = self.undone.replace(Vec::new());
+        self.aside.push(Vec::new());
+        let made = play(self, &inside);
+        let undone = std::mem::replace(&mut self.undone, outer);
+        for (names, word, was) in undone.unwrap_or_default().into_iter().rev() {
+            names.change(&word, was);
+        }
+        self.song.versions.truncate(versions);
+        self.said.truncate(said);
+        self.calls.truncate(calls);
+        self.aside.truncate(aside);
+        (self.site, self.rewriting) = (site, rewriting);
+        (self.section, self.seam) = (section, seam);
+        self.stretches = stretches;
+        self.between = between;
+        (self.drawn, self.became) = (drawn, became);
+        (self.takes, self.meant) = (takes, meant);
+        (self.firsts, self.made_of) = (firsts, made_of);
+        self.hired = hired;
+        made
+    }
+
+    /// Takes out of a music that was [`Eval::imagined`] what it would tell of
+    /// versions that never were: what was written in one is `call`'s.
+    pub fn forget_what_is_not(&self, call: &Node, m: &mut Music) {
+        let last = self.song.versions.len();
+        let gone = |at: &At| version_of(at).is_some_and(|v| v >= last);
+        m.told
+            .retain(|t| t.made.is_none_or(|v| v < last) && !gone(&t.site));
+        for e in &mut m.events {
+            if gone(&e.by) {
+                (e.by, e.light) = (call.at.clone(), None);
+            }
+            if e.line.as_ref().is_some_and(&gone) {
+                e.line = Some(call.at.clone());
+            }
+        }
     }
 
     /// That `node` is about to write out `n` more things: refused, before

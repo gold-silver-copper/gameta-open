@@ -403,6 +403,18 @@ const PRIMS: &[(&str, Prim)] = &[
         c.fault("(rates 1 2 4) is how often a bass's mouth opens in each beat: (wobbled (rates 1 2 4) music)")
     }),
     ("wobbled", wobbled),
+    // Between two sections (see `seam`).
+    ("leading-in", |ev, c, x, h| {
+        super::seam::leading_in(ev, c, x, h, false)
+    }),
+    ("growing-in", |ev, c, x, h| {
+        super::seam::leading_in(ev, c, x, h, true)
+    }),
+    ("overhanging", super::seam::overhanging),
+    ("held-over", super::seam::held_over),
+    ("only-left", super::seam::only_left),
+    ("only-for", super::seam::only_for),
+    ("one-blow", super::seam::one_blow),
     // The song.
     ("section", section),
     ("song", super::play::song),
@@ -2217,7 +2229,7 @@ fn silence(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// How long before the end of bars written in four the last `len` (bars of
 /// four beats) of them begin that are heard, in a metre that keeps less.
-fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
+pub(super) fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
     let keep = ev.song.meter;
     if keep <= Q::ZERO || keep >= Q::BAR {
         return Ok(len);
@@ -2415,7 +2427,7 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
     for e in &mut m.events {
         let anyones = matches!(
             e.what,
-            What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_)
+            What::Hush | What::Out(_) | What::Over(_) | What::Section { .. } | What::Stands(_)
         );
         if e.part.is_none() && !anyones {
             e.part = Some(name.clone());
@@ -3632,6 +3644,9 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         by: place(&line.at),
         within: super::eval::version_of(&line.at).map(|v| v as u32),
     });
+    if let Some(undone) = &mut ev.undone {
+        undone.push((here.names.clone(), word.into(), Value::Phrase(old.clone())));
+    }
     here.names
         .change(word, Value::Phrase(Rc::new((now, old.1.clone()))));
     let outer = ev.site.clone();
