@@ -2051,6 +2051,15 @@ fn no_valley_lies_between_the_vaults_of_a_crypt() {
             })
             .collect();
         let fulls: Vec<usize> = (0..all.len()).filter(|k| all[*k].0).collect();
+        // (And in the last vault the bell is heard in three bars of four.)
+        let last = all[*fulls.last().unwrap()].1;
+        let rung = |k: i32| {
+            let from = last + f64::from(k) - 0.03;
+            (p.beats.iter()).any(|b| b.who == "bell" && from <= b.at && b.at < from + 1.0)
+        };
+        if !(0..3).all(rung) {
+            wrong.push(format!("{n}: the bell is not at its fullest at the end"));
+        }
         for two in fulls.windows(2) {
             let rooms = &all[two[0] + 1..two[1]];
             let waits = bar * rooms.iter().map(|r| r.2 - r.1).sum::<f64>();
