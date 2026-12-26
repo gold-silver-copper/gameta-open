@@ -71,20 +71,22 @@
 ; would rub: a half step from a note of the tune that stands on the first beat or
 ; lies for half the bar, or right under one that is a beat long. (A half step is
 ; under the first note of the scale and under its `half-up`th. What only passes may
-; pass. The keys have it all an octave down, and there it is sweet.)
-(op melodic-held ('sung-by 'chords-of half-up) here
-  (melodic-voices (written-out sung-by here) (source chords-of here) half-up 4 here))
+; pass. The keys have it all an octave down, and there it is sweet. The tune may be
+; sung so many steps over what is written: seven, by a music box.)
+(op melodic-held ('sung-by 'chords-of half-up steps-over) here
+  (melodic-voices (written-out sung-by here) (source chords-of here) half-up steps-over 4 here))
 ; The same where pad and tune are nearly alone: for what is left out the root is
 ; there once more, an octave under it all.
-(op melodic-held-alone ('sung-by 'chords-of half-up) here
-  (melodic-voices (written-out sung-by here) (source chords-of here) half-up 5 here))
-(op melodic-voices (tune-is all half-up many there) here
-  (eval '(par ,@(each v many '(free (tune ,@(each i (count all) (melodic-voice (nth all i) (written-out (nth tune-is i) there) v half-up)))))) there))
-(op melodic-voice (chord bar v half-up) here
+(op melodic-held-alone ('sung-by 'chords-of half-up steps-over) here
+  (melodic-voices (written-out sung-by here) (source chords-of here) half-up steps-over 5 here))
+(op melodic-steps-over (sung) here (if (is sung '(high (free theme))) 7 0))
+(op melodic-voices (tune-is all half-up steps-over many there) here
+  (eval '(par ,@(each v many '(free (tune ,@(each i (count all) (melodic-voice (nth all i) (written-out (nth tune-is i) there) v half-up steps-over)))))) there))
+(op melodic-voice (chord bar v half-up steps-over) here
   (let root (eval (called chord) here))
   (let long (* 4 (eval (nth chord 1) here)))
-  (let no-fifth (melodic-rubs (- root 3) 0 bar 1 0 half-up))
-  (let no-seventh (if (< (count chord) 2) 1 (melodic-rubs (- root 1) 1 bar 1 0 half-up)))
+  (let no-fifth (melodic-rubs (- root 3 steps-over) 0 bar 1 0 half-up))
+  (let no-seventh (if (< (count chord) 2) 1 (melodic-rubs (- root 1 steps-over) 1 bar 1 0 half-up)))
   (if (= v 5) (if (+ no-fifth (* no-seventh (< 1 (count chord)))) '(,(- root 7) ,long) '(- ,long))
     (if (+ (* (= v 3) no-fifth) (* (= v 4) no-seventh)) '(- ,long) '(,(+ root (* 2 (- v 1))) ,long))))
 ; Whether that note rubs against one of a bar's, from its `k`th on, `from` beats in.
@@ -137,10 +139,10 @@
     (let other (vau (m) there (if (is sung '(high (free theme))) '(second (loop ,m)) '(second (loop (low ,m))))))
     (let picks '(keys (loop comp)))
     (let low-end '(bass (loop deep)))
-    ; (Over a tune an octave up nothing rubs. A viola has no octave under it all.)
-    (let up-high (is sung '(high (free theme))))
-    (let held-so (if up-high 'way '(melodic-held theme way ,half-up)))
-    (let held-alone (if up-high 'way (if (is pad-is 'viola) held-so '(melodic-held-alone theme way ,half-up))))
+    ; (A viola has no octave under it all.)
+    (let steps-over (melodic-steps-over sung))
+    (let held-so '(melodic-held theme way ,half-up ,steps-over))
+    (let held-alone (if (is pad-is 'viola) held-so '(melodic-held-alone theme way ,half-up ,steps-over)))
     (let glow '(pad (loop (low ,held-so))))
     (let glow-alone '(pad (loop (low ,held-alone))))
     (let in-air '(pad (loop (low way))))
@@ -157,7 +159,7 @@
   (if (is how 'alone) '(lines (pad (leave 4 (loop (low ,held-alone)))) (lead (leave 4 (loop ,sung))))
     '(lines (drums (leave 4 (loop first-break))) (pad (leave 4 (loop (low ,held-alone)))) (keys (leave 4 (loop comp))) (lead (leave 4 (loop ,sung))) (bass (leave 4 (loop deep)))))))))))))))))
 (op melodic-scene (sung) here '(scene (drums (loop break)) (lead (loop ,sung)) (keys (loop comp)) (bass (loop deep))))
-(op melodic-spree (sung half-up) here '(spree (drums (loop break)) (bass (loop deep)) (pad (loop (low ,(if (is sung '(high (free theme))) 'way '(melodic-held theme way ,half-up))))) (lead (loop ,sung))))
+(op melodic-spree (sung half-up) here '(spree (drums (loop break)) (bass (loop deep)) (pad (loop (low (melodic-held theme way ,half-up ,(melodic-steps-over sung))))) (lead (loop ,sung))))
 (op melodic-hush () here '(hush (drums (loop air)) (pad (loop (low way))) (keys (loop comp))))
 ; Whether a drop of the quick kind is long enough to have its second half.
 (op melodic-rushes (parts k) here
