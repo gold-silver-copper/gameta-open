@@ -1084,7 +1084,10 @@ fn seated<T>(notes: &mut [(Q, u32, i32, f64, T)], centre: i32, compass: (i32, i3
 }
 
 /// An electric piano's notes, each held as written.
-fn keyed(preset: TinesPreset, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voice>, Refused> {
+fn tines_of(
+    preset: TinesPreset,
+    notes: &[(Q, u32, i32, f64, ())],
+) -> Result<Box<dyn Voice>, Refused> {
     let notes = (notes.iter())
         .map(|(at, len, p, l, ())| {
             let key = Keyed {
@@ -1165,8 +1168,8 @@ fn chords(voice: Chords, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voi
             }))
         }
         Chords::Strings => toned(WaveSynth::new(synth::STRINGS), WaveSynth::PITCH, notes),
-        Chords::CleanKeys => keyed(tines::CLEAN_KEYS, notes),
-        Chords::Epiano => keyed(tines::EPIANO, notes),
+        Chords::CleanKeys => tines_of(tines::CLEAN_KEYS, notes),
+        Chords::Epiano => tines_of(tines::EPIANO, notes),
         Chords::Grand => {
             let notes = (notes.iter())
                 .map(|(at, len, p, l, ())| {
@@ -1272,7 +1275,7 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
                 if !shifted(&mut notes, shift, compass) {
                     return Ok(None);
                 }
-                keyed(tines::EPIANO, &notes)?
+                tines_of(tines::EPIANO, &notes)?
             }
             Lead::MusicBox | Lead::Vibes | Lead::Glockenspiel => {
                 let (preset, centre) = match who {
@@ -1431,7 +1434,7 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
         Figure::Kenong => rung(struck::KENONG, &struck_fig)?,
         Figure::MusicBox => rung(struck::MUSIC_BOX, &struck_fig)?,
         Figure::Marimba => rung(struck::MARIMBA, &struck_fig)?,
-        Figure::CleanKeys => keyed(tines::CLEAN_KEYS, &fig)?,
+        Figure::CleanKeys => tines_of(tines::CLEAN_KEYS, &fig)?,
         Figure::Harpsichord => toned(band::Band::new(band::HARPSICHORD), band::Band::PITCH, &fig)?,
     });
 
