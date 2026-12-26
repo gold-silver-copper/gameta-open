@@ -251,52 +251,57 @@ fn what_cannot_wobble_says_so_where_it_stands() {
     }
 }
 
-/// How often the top of a sound opens in each beat, from its rendered noise:
-/// its highs, in steps of a hundred and fiftieth of a second, over their
-/// middle.
-fn openings(p: &Piece, beats: usize) -> Vec<usize> {
+/// How bright the bass is in each hundred and fiftieth of a second.
+fn brightness(p: &Piece) -> Vec<f64> {
     let audio = measure::render(&p.score, 0.5).unwrap();
     let rate = crate::pattern::lower::RATE as f64;
     let mono: Vec<f32> = audio.chunks_exact(2).map(|c| 0.5 * (c[0] + c[1])).collect();
     // (Twice the difference of neighbours: what is high in it.)
     let high: Vec<f32> = mono.windows(3).map(|w| w[2] - 2.0 * w[1] + w[0]).collect();
     let step = (rate / 150.0) as usize;
-    let level: Vec<f64> = (high.chunks(step))
+    (high.chunks(step))
         .map(|c| (c.iter().map(|x| f64::from(x * x)).sum::<f64>() / c.len() as f64).sqrt())
-        .collect();
+        .collect()
+}
+
+/// How often it opens and shuts in each beat (of half a second): of one to
+/// eight times the one its brightness goes with most.
+fn openings(p: &Piece, beats: usize) -> Vec<usize> {
+    let level = brightness(p);
     (0..beats)
         .map(|b| {
-            // (Half a second a beat.)
             let own = &level[b * 75..(b + 1) * 75];
-            let (lo, hi) = own
-                .iter()
-                .fold((f64::MAX, 0.0f64), |(l, h), x| (l.min(*x), h.max(*x)));
-            let (up, down) = (lo + 0.55 * (hi - lo), lo + 0.3 * (hi - lo));
-            let mut open = false;
-            let mut n = 0;
-            for x in own {
-                if !open && *x > up {
-                    (open, n) = (true, n + 1);
-                } else if open && *x < down {
-                    open = false;
-                }
-            }
-            n
+            let with = |k: usize| -> f64 {
+                let turn = |i: usize| std::f64::consts::TAU * k as f64 * i as f64 / 75.0;
+                let sum = |f: fn(f64) -> f64| -> f64 {
+                    own.iter().enumerate().map(|(i, x)| x * f(turn(i))).sum()
+                };
+                sum(f64::cos).hypot(sum(f64::sin))
+            };
+            (1..=8)
+                .max_by(|a, b| with(*a).total_cmp(&with(*b)))
+                .unwrap()
         })
         .collect()
 }
 
 #[test]
 fn the_bass_that_is_heard_moves_as_the_page_says() {
-    let of = |rates: &str| {
+    let of = |rates: &str| -> Vec<usize> {
         let line =
             format!("(section 4 full (wub (wobbled (rates {rates}) (low (low (tune (1 16)))))))");
-        openings(&wub("", &line).unwrap(), 8)
+        let p = wub("", &line).unwrap();
+        let level = brightness(&p);
+        let heard = openings(&p, 8);
+        let shown: Vec<i64> = (level[225..300].iter())
+            .map(|x| (1000.0 * x).round() as i64)
+            .collect();
+        println!("{rates}: {heard:?}; the fourth beat {shown:?}");
+        heard
     };
-    let said = [1, 2, 4, 3, 2, 1, 3, 4];
-    let heard = of("1 2 4 3 2 1 3 4");
-    println!("{heard:?}");
-    assert_eq!(heard, said);
-    // One item not followed is heard, and caught.
-    assert_ne!(of("1 2 4 4 2 1 3 4"), said);
+    // Every rate from one to eight, and each after each other kind.
+    for rates in ["1 2 4 3 2 1 3 4", "1 2 4 4 2 1 3 4", "8 6 5 7 1 8 2 6"] {
+        let said: Vec<usize> = rates.split(' ').map(|r| r.parse().unwrap()).collect();
+        assert_eq!(of(rates), said, "{rates}");
+    }
 }
