@@ -123,7 +123,7 @@ pub struct Ahead {
     pub stock: AtomicU64,
     /// Told by the output: when all it handed over has sounded (none: it stands
     /// still, or nothing has yet).
-    ends: Mutex<Option<web_time::Instant>>,
+    pub ends: Mutex<Option<web_time::Instant>>,
 }
 
 impl Ahead {
