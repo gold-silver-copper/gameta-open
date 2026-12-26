@@ -54,6 +54,10 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: what players were given (whose thread, who, seed, size).
+#[allow(clippy::type_complexity)]
+pub static HEARD: std::sync::Mutex<Vec<(String, String, u32, &'static Size, Vec<Ask>)>> = std::sync::Mutex::new(Vec::new());
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
