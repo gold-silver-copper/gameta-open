@@ -307,3 +307,27 @@ fn the_engine_plays_every_style() {
     let vast = super::piece_of("witch house", 0, vast);
     assert!(vast.is_err() || sounds_at_all(&vast.unwrap().score).is_some());
 }
+
+fn fall_scan(style: &str, from: u64) {
+    for n in from..from + 100 {
+        let p = styled("witch house", style, n).unwrap();
+        let played = song("page", &p.page, books::shelf).unwrap();
+        let growl: Vec<(f64, f64)> = (played.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("growl") && matches!(e.what, What::Note { .. }))
+            .map(|e| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64()))
+            .collect();
+        println!("SLIDES {style} {n} {}", it_slides(&p).unwrap_or_else(|| "ok".into()));
+        for s in slides(&p) {
+            let meets = s.from + arrives(&s) * p.score.chart.bpm.get() / 240.0;
+            let cut = growl.iter().filter(|g| g.0 < meets - 0.05 && g.1 > s.from - 0.5).max_by(|a, b| a.0.total_cmp(&b.0));
+            println!("FALL {style} {n} from {:.4} meets {:.4} far {:+} seconds {:.2} growl {}", s.from, meets, s.far, arrives(&s),
+                cut.map_or("none".into(), |g| format!("{:.4} {:.4}", g.0, g.1)));
+        }
+    }
+    panic!("counted (a test that passes says nothing)");
+}
+macro_rules! fall_scans { ($($n:ident: $s:literal $f:literal,)*) => { $(#[test] fn $n() { fall_scan($s, $f); })* } }
+fall_scans! {
+    lawscan_c1: "chapel" 93000, lawscan_c2: "chapel" 93100, lawscan_c3: "chapel" 93200,
+    lawscan_d1: "drag" 93000, lawscan_d2: "drag" 93100, lawscan_d3: "drag" 93200,
+}
