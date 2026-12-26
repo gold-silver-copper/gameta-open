@@ -64,7 +64,7 @@
   (let lead-is (ds-leading (hire 'viola 'oboe 'violin 'horn 'ney 'bansuri 'clarinet) 'ney tonic -4 9))
   (let second-is (ds-able (hire 'cello 'trombone 'viola 'horn) (if (is lead-is 'horn) 'cello 'horn) tonic -11 19))
   (let bass-is (hire 'double-bass 'tuba 'cello))
-  (let monks-are (ds-able (hire 'monks 'dark-pads 'trombone 'pipe-pad 'dark-pads) 'dark-pads (- tonic 12) 0 19))
+  (let monks-are (ds-able (hire 'monks 'cello 'trombone 'pipe-pad 'dark-pads 'viola) 'dark-pads (- tonic 12) 0 19))
   (let bass-too (pick 1 1 0 1))
   (let bell-is (ds-able (hire 'temple-bell 'bell 'gong 'bowl) 'temple-bell (- tonic 12) 0 11))
   (let harp-is (hire 'harpsichord 'oud 'kanun 'grand 'harpsichord 'epiano))
