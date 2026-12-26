@@ -60,8 +60,8 @@
 ; It hammers at the line: the wall of the coming drop is broken off sooner and
 ; sooner, hats and clap with it, or everybody is cut off at once and only the lead
 ; screams on. Nothing sighs, nothing leans.
-(op rage-ways (from to nth-of all) here
-  (if (= nth-of (- all 1)) '(some (w (closing-in 4 keys hats) (stop-short 1/2)) (w (stop-short 2 lead)) (w (closing-in 4 low808 growl kick) (upbeat 2 lead)) (w (swells 4 keys held) (stop-short 1 lead)) (w (closing-in 2 keys kick) (stop-short 1/2 lead)))
+(op rage-ways (from to nth-of at-last) here
+  (if at-last '(some (w (closing-in 4 keys hats) (stop-short 1/2)) (w (stop-short 2 lead)) (w (closing-in 4 low808 growl kick) (upbeat 2 lead)) (w (swells 4 keys held) (stop-short 1 lead)) (w (closing-in 2 keys kick) (stop-short 1/2 lead)))
   (if (is to 'leaving) '(some (w (lands 6 low808 growl kick clap) (hinge 4 other held)) (w (hinge 8 low808 growl)) (w (stays-on 1 hats clap) (hinge 4 other held)))
   (if (is to 'bare-chant) '(some (w (lands 4 kick clap growl)) (w (stays-on 2 hats) (lands 4 growl kick)) (w (stop-short 1/2 lead)) (w (hinge 6 growl)))
   (if (is to 'climb) '(some (w (hinge 4 lead other held keys low808)) (w (stop-short 1/2)) (w (swells 4 keys) (hinge 4 lead other held keys low808)) (w (stays-on 2 low808)))

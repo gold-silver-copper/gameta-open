@@ -61,8 +61,8 @@
 ; Everything hangs in a big room, so nothing is cut there: the last chord lies over
 ; the line until the next takes it, the coming tune is called from far off, and
 ; chords lean where they want to go. It stops once in a song at the most.
-(op pluggnb-ways (from to nth-of all) here
-  (if (= nth-of (- all 1)) '(some (w (leans 4 5 keys held) (calls 4 lead)) (w (swells 4 held keys) (upbeat 2 lead other)) (w (leans 2 2 keys held) (stop-short 1 keys held lead)) (w (swells 4 low808 growl) (leans 4 5 keys held)) (w (calls 4 lead) (closing-in 2 hats)))
+(op pluggnb-ways (from to nth-of at-last) here
+  (if at-last '(some (w (leans 4 5 keys held) (calls 4 lead)) (w (swells 4 held keys) (upbeat 2 lead other)) (w (leans 2 2 keys held) (stop-short 1 keys held lead)) (w (swells 4 low808 growl) (leans 4 5 keys held)) (w (calls 4 lead) (closing-in 2 hats)))
   (if (is to 'leaving) '(some (w (hinge 8 held keys)) (w (hinge 8 low808 growl) (stays-on 3 clap hats)) (w (lands 6 low808 growl kick) (hinge 4 other keys)))
   (if (is to 'dreaming) '(some (w (hinge 8 held keys) (stays-on 1 hats)) (w (lands 4 low808 growl kick)) (w (hinge 6 low808 growl) (hinge 4 keys other)) (w (swells 4 lead) (hinge 4 held keys)))
   (if (is to 'climb) '(some (w (hinge 6 lead other held keys low808)) (w (hinge 6 held)) (w (hinge 4 low808) (swells 4 keys)) (w (stays-on 4 held)))

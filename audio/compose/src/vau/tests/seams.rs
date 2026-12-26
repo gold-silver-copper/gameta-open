@@ -421,6 +421,67 @@ fn what_is_held_over_the_line_is_in_the_chord_it_is_held_into() {
     }
 }
 
+/// The last word of a bass that wobbles: held over the line, its mouth slower
+/// from beat to beat, and only there. Who has no mouth to open is told so.
+#[test]
+fn a_wobble_runs_down_over_the_line() {
+    let of = |way: &str| {
+        page("", &format!("(seam drop calm {way})"))
+            .replace("(bass bassgtr)", "(bass smooth-wobble)")
+            .replace(
+                "(bass (loop low-line))",
+                "(bass (loop (wobbled (rates 3) (low (low (tune (1 4)))))))",
+            )
+    };
+    let s = song("t", &of("(runs-down 4 bass)"), shelf).unwrap_or_else(|e| panic!("{e}"));
+    let swings = |s: &play::Song, from: f64| -> Vec<(f64, f64)> {
+        let mut all: Vec<_> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("bass"))
+            .filter_map(|e| match e.what {
+                What::Sway { period, .. } if e.at.to_f64() >= from => {
+                    Some((e.at.to_f64(), 0.25 / period.to_f64()))
+                }
+                _ => None,
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all
+    };
+    assert_eq!(
+        swings(&s, 12.0),
+        [(12.0, 4.0), (12.25, 2.0), (12.5, 1.0), (12.75, 1.0)]
+    );
+    // Before the line it is as it was, and the note is one note, to a bar after.
+    let plain = song("t", &of("(hinge 4 bass)"), shelf).unwrap();
+    assert!(swings(&plain, 12.0).is_empty());
+    let before = |s: &play::Song| {
+        let mut all = swings(s, 0.0);
+        all.retain(|x| x.0 < 12.0);
+        all
+    };
+    assert_eq!(before(&s), before(&plain));
+    let last = (s.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("bass") && matches!(e.what, What::Note { .. }))
+        .max_by_key(|e| e.at)
+        .unwrap();
+    assert_eq!(
+        (last.at.to_f64(), last.at.plus(last.len).unwrap().to_f64()),
+        (11.0, 13.0)
+    );
+    assert!(play::score(&s).is_ok());
+    // (Longer than its rates: the last of them goes on. Shorter: so many.)
+    let long = song("t", &of("(runs-down 8 bass)"), shelf).unwrap();
+    assert_eq!(swings(&long, 12.0).len(), 4);
+    let short = song("t", &of("(runs-down 2 bass)"), shelf).unwrap();
+    assert_eq!(swings(&short, 12.0), [(12.0, 4.0), (12.25, 2.0)]);
+    let lead = song("t", &of("(runs-down 4 lead)"), shelf).unwrap();
+    let said = play::score(&lead).err().map(|e| e.0).unwrap_or_default();
+    assert!(
+        said.contains("lead has no mouth to open and shut"),
+        "{said}"
+    );
+}
+
 #[test]
 fn a_short_scene_has_short_seams() {
     // (Scenes of a bar, in four, in three and in seven eighths; and a seam that
@@ -461,7 +522,7 @@ fn a_seam_is_a_phrase_and_can_be_rewritten() {
 #[test]
 fn a_seam_to_a_scene_that_is_not_said_is_not_there() {
     let of = |last: &str| {
-        let round = format!("(until 24 bars drop calm (rewrite theme (moved 1)) {last})");
+        let round = format!("(until 56 bars drop calm (rewrite theme (moved 1)) {last})");
         let text = page("", "").replace("\n calm)", &format!("\n calm {round} drop)"));
         sung(&text)
     };
@@ -558,14 +619,17 @@ fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
 
 // ---- The pages that have seams ----------------------------------------
 
-/// Pages of a style whose scenes are joined by seams.
+/// Pages of a style whose scenes are joined by seams. (`living` draws its kinds
+/// itself: of its songs those of that kind. A page that is refused says why.)
 fn pages(genre: &str, style: &str, many: usize) -> Vec<(u64, String)> {
-    let own = |n: &u64| genre != "living" || super::style(genre, *n).as_deref() == Some(style);
-    (97_000..)
-        .filter(own)
-        .take(many)
-        .map(|n| (n, page_as(genre, style, n).unwrap()))
-        .collect()
+    let own = |n: u64| {
+        if genre != "living" {
+            return Some((n, page_as(genre, style, n).unwrap()));
+        }
+        let text = super::super::page(genre, n).unwrap();
+        (text.contains(&format!("(style {style})"))).then_some((n, text))
+    };
+    (97_000..).filter_map(own).take(many).collect()
 }
 
 /// The lines of a page's song.

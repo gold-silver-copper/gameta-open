@@ -98,7 +98,7 @@ fn sounds(e: &Event) -> bool {
         What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. } => true,
         What::Hush
         | What::Out(_)
-        | What::Over(_)
+        | What::Over(..)
         | What::Joins(_)
         | What::Sway { .. }
         | What::Turn { .. }
