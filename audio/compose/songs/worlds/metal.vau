@@ -149,7 +149,8 @@
     '(s ,@climbs ,@blast ,@verse ,@(pick (metal-solo turn) airs) ,@(metal-breakdown))
     '(s ,@verse ,@blast ,@(metal-solo turn) ,@airs ,@(metal-breakdown))
     '(s ,@climbs ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown) ,@(metal-solo turn))
-    '(s ,@verse ,@(metal-breakdown) ,@(metal-solo turn) ,@blast ,@airs)))
+    '(s ,@verse ,@(metal-breakdown) ,@(metal-solo turn) ,@blast ,@airs)
+    '(s ,@climbs ,@blast ,@(metal-breakdown) ,@verse-two ,@(metal-blast 0.86 (metal-how first 4)))))
   '(page
     (use "scene")
     (use "editor")
