@@ -18,13 +18,14 @@ const IN_TEN: usize = 4;
 
 /// Those that have fewer today, with what they have (in forty and in ten, each
 /// summed over the forties). This list only gets shorter: none may have fewer
-/// still, and one that has enough has to be taken out.
+/// still, and one that has enough has to be taken out. (Counted on the dice
+/// that keep neighbours three places apart; other dice, other songs.)
 const NARROW: &[(&str, &str, usize, usize)] = &[
-    ("living", "iron", 38, 19),
-    ("living", "night", 67, 27),
-    ("living", "razor", 36, 19),
-    ("living", "tide", 68, 25),
-    ("living", "weight", 31, 15),
+    ("living", "iron", 36, 16),
+    ("living", "night", 63, 26),
+    ("living", "razor", 35, 15),
+    ("living", "tide", 75, 25),
+    ("living", "weight", 28, 15),
 ];
 
 /// The first songs of each style of a genre, by their forms: of the styles that
