@@ -666,7 +666,7 @@ fn slides(p: &Piece) -> (usize, Vec<String>) {
             continue;
         }
         let from = e.at.to_f64();
-        at.push(from);
+        at.push((from, to.map_or(0.0, |(a, b)| a.max(b))));
         let Some(k) = notes.iter().position(|n| (n.0 - from).abs() < 1e-6) else {
             wrong.push(format!("bar {:.2}: a slide into nothing", from + 1.0));
             continue;
@@ -683,10 +683,26 @@ fn slides(p: &Piece) -> (usize, Vec<String>) {
     }
     let a = asked(p);
     let last = a.scenes.iter().rfind(|s| s.role == "full").unwrap();
-    let there = at.iter().filter(|x| (last.from..a.end(last)).contains(x));
+    let there = at
+        .iter()
+        .filter(|x| (last.from..a.end(last)).contains(&x.0));
     let share = there.count() as f64 / last.bars;
     if !(0.25..=0.5).contains(&share) {
         wrong.push(format!("it slides in {share:.2} of the last storm's bars"));
+    }
+    // One long one wherever the bow is left with next to nobody and has a sigh
+    // to give, and none where the band is.
+    for s in &a.scenes {
+        let within = |t: f64| (s.from..a.end(s)).contains(&t);
+        let long = at.iter().filter(|x| within(x.0) && x.1 > 0.3).count();
+        let sighs = notes.iter().any(|n| within(n.0) && n.3);
+        let due = usize::from(s.role == "still" && sighs);
+        if s.role != "close" && long != due {
+            wrong.push(format!(
+                "bar {}: {long} long slides for {due}",
+                s.from + 1.0
+            ));
+        }
     }
     (at.len(), wrong)
 }

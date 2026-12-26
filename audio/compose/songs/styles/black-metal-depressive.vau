@@ -40,14 +40,22 @@
 (op with-slides (tune-of how-fast) here
   (let which (pick '(s 2 4 7) '(s 1 4 6) '(s 2 4 6) '(s 1 3 7)))
   (item-by-item (vau (b k all) there
-    (if (eval '(+ 0 ,@(each i 3 (if (= k (eval (nth which i) here)) 1 0))) here) (slid-at-its-end b how-fast) b)) tune-of))
-(op slid-at-its-end (bar how-fast) here
+    (slid-at-its-end b k (eval '(+ 0 ,@(each i 3 (if (= k (eval (nth which i) here)) 1 0))) here) how-fast)) tune-of))
+(op slid-at-its-end (bar at-bar chosen how-fast) here
   (let last-one (count bar))
   (item-by-item (vau (n k all) there (if (* (< 1 k) (= k last-one))
-    (drawn-into n (- (eval (called (nth bar (- k 1))) here) (eval (called n) here)) how-fast) n)) bar))
-(op drawn-into (n down-by how-fast) here
+    (drawn-into n at-bar chosen (- (eval (called (nth bar (- k 1))) here) (eval (called n) here)) how-fast) n)) bar))
+(op drawn-into (n at-bar chosen down-by how-fast) here
   (if (* (< 0 down-by) (< down-by 5))
-    '(,(called n) ,@n (slide ,(/ (floor (* (/ 6000 how-fast) (+ 0.13 (* 0.04 down-by) (* 0.06 (note-beats n))))) 100))) n))
+    '(,(called n) ,@n (slide (lingers theme ,at-bar ,(if chosen (/ (floor (* (/ 6000 how-fast) (+ 0.13 (* 0.04 down-by) (* 0.06 (note-beats n))))) 100) 0) ,(slowly how-fast)))) n))
+; Half a beat.
+(op slowly (how-fast) here (/ (floor (/ 3200 how-fast)) 100))
+; As long as it is told; but heard far off the first sigh there still is takes
+; its time, whichever that is by then.
+(op lingers ('tune-of at-bar by slow) here
+  (if (* (< (the loud here) -3) (= at-bar (first-sigh (source tune-of here) 1))) slow by))
+(op first-sigh (m k) here
+  (if (< (count m) k) 0 (if (< 1 (count (nth m k))) k (first-sigh m (+ k 1)))))
 ; ---- Forgetting ----
 ; A bar with only the note it stands on; and every other bar gone, the one
 ; before it held.
@@ -55,6 +63,14 @@
 (op hollowed (m) here
   (let m (source m here))
   (item-by-item (vau (b k all) there (one-note (nth m (if (= (mod k 2) 0) (- k 1) k)))) m))
+; And its second bar gives in after all, by one step, and slowly.
+(op sighing-once (slow m) here
+  (item-by-item (vau (b k all) there
+    (if (= k 2) '(tune (,(called (nth b 1)) 2) (,(- (eval (called (nth b 1)) here) 1) 2 joined (slide ,slow))) b)) (source m here)))
+; What there is left before all of it returns: only the bones of the tune, and
+; one sigh if it is a bow that has them.
+(op left-with (a-bow how-fast what) here
+  '(l (rewrite theme hollowed ,@(if (* a-bow (= (count what) 3)) '(l (sighing-once ,(slowly how-fast))) '(l))) ,@what))
 ; The rule, the next time: the bars after those.
 (op further (m) here
   (item-by-item (vau (e k all) there '(in-bar ,(+ 1 (mod (eval (nth e 1) here) 7)) ,(nth e 2))) m))
@@ -264,10 +280,9 @@
           grief)) k)
       ; What is left of it, and next to nobody; then all of it at once, the
       ; deepest: every note, every stroke, and a wall at either side.
-      (rewrite theme hollowed)
-      ,@(pick '(l ,refit ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop ,figure)) ,bowed))
+      ,@(left-with a-bow how-fast (pick '(l ,refit ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop ,figure)) ,bowed))
              '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
-             '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.33) (over way) (drums (loop beat)) (guitars (loop sung)))))
+             '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.33) (over way) (drums (loop beat)) (guitars (loop sung))))))
       (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(if (count returns) 'countering (pick 'beneath 'countering)) way))
       ,@(if with-the-bow '(l) '(l (rewrite sung an-octave-down))) (rewrite wrist as-written) (rewrite beat as-written (played-by kick treading) (played-by snare blasted))
       (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) ,@(if with-the-bow '(l (joined-by (guitars (loud -3 (loop sung))))) '(l)) (joined-by (wall ,(under-it -3 '(loop shade)))) (joined-by (mate ,(under-it -3 '(loop shade)))) (joined-by ,with-all-of-it) ,@returns)
