@@ -30,8 +30,20 @@
     (tidied b (+ k 1) (- left n) (+ gap n))))
 (op whole-bar (b) here '(bar ,@(tidied b 1 16 0)))
 ; ---- Which bar, and which stroke of it ----
-; Every so many-th bar, by the first number of an edit: 1 is all of them, 2
-; the second and the fourth, 4 the last. No bar is ever left with nothing.
+; A stroke is always missed where there are most (of two bars as full, the
+; later), so that one rule, gone by again and again, is somewhere else each
+; time, and the first bar is the last to go. No bar is left with nothing.
+(op fullest (m k best most) here
+  (if (< (count m) k) best
+    (fullest-on m k best most (strokes-from (nth m k) 1))))
+(op fullest-on (m k best most n) here
+  (if (< n most) (fullest m (+ k 1) best most) (fullest m (+ k 1) k n)))
+(op out-of-fullest (n m how) here
+  (if (< n 1) m (out-of-fullest (- n 1) (one-out-of m (fullest m 1 1 0) how) how)))
+(op one-out-of (m i how) here
+  (item-by-item (vau (b k all) there (if (= k i) (stroke-gone b (how b)) b)) m))
+; Other edits say which: 1 is every bar, 2 the second and the fourth, 4 the
+; last.
 (op bars-of (nth-bars m how) here
   (item-by-item (vau (b k all) there (if (= 0 (mod k nth-bars)) (or-as-it-was (how b k) b) b)) (source m here)))
 (op or-as-it-was (new old) here (if (strokes-from new 1) new old))
@@ -52,10 +64,11 @@
     (if (< most (long-of (nth b k))) (widest b (+ k 1) k (long-of (nth b k))) (widest b (+ k 1) best most))))
 (op long-from (b k) here (if (< (count b) k) 0 (+ (long-of (nth b k)) (long-from b (+ k 1)))))
 ; ---- The edits ----
-; The hole opens round the snare: the stroke nearest it is not struck.
-(op hollow (nth-bars m) here (bars-of nth-bars m (vau (b k) there (stroke-gone b (middlemost b 1 0 1 99)))))
+; So many strokes fewer. The hole opens round the snare: what is nearest it is
+; not struck.
+(op hollow (n m) here (out-of-fullest n (source m here) (vau (b) there (middlemost b 1 0 1 99))))
 ; It stops sooner.
-(op cut-short (nth-bars m) here (bars-of nth-bars m (vau (b k) there (stroke-gone b (last-stroke b (count b))))))
+(op cut-short (n m) here (out-of-fullest n (source m here) (vau (b) there (last-stroke b (count b)))))
 ; What was widest gapes wider, and all after it comes later; what no longer
 ; fits before the line is lost.
 (op widened (nth-bars more m) here
@@ -74,13 +87,13 @@
 (op let-go (b i) here
   (item-by-item (vau (one k all) there
     (if (< k i) one (if (= k i) '(rung ,(nth one 1) ,(long-from b i)) '(none)))) b))
-; So many steps up the neck; and chords as many.
+; So many steps up the neck; and chords as many, in the octave they are in.
 (op carried (by m) here
   (item-by-item (vau (b k all) there
     (if (is (called b) 'bar)
       (item-by-item (vau (one i n) there
         (if (struck-there one) '(,(called one) ,(+ by (eval (nth one 1) there)) ,(nth one 2)) one)) b)
-      '(,(+ by (eval (called b) there)) ,@b))) (source m here)))
+      '(,(+ 1 (mod (+ by -1 (eval (called b) there)) 7)) ,@b))) (source m here)))
 ; As it was before anything was done to it; or so but for its end, which
 ; stays as it is.
 (op healed ('was m) here (source was here))
