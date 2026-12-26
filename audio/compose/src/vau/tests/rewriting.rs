@@ -842,7 +842,7 @@ fn a_short_page_is_a_whole_song_and_comes_home() {
         let laid = page(&trees);
         let p = piece_of("test", 0, laid.clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
         let lines = text.lines().filter(|l| !l.trim().is_empty()).count();
-        let seconds = p.score.chart.end.to_f64() * 240.0 / f64::from(p.score.chart.bpm.get());
+        let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
         let ways = |phrase: &str| {
             let of = p.versions.iter().filter(|v| v.phrase == phrase);
             let all: Vec<&str> = of.map(|v| v.text.as_str()).collect();
@@ -894,4 +894,15 @@ fn a_short_page_is_a_whole_song_and_comes_home() {
         say(v.from <= from, "home after the finale has begun");
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn a_line_is_another_once_what_it_says_has_been_rewritten() {
+    let before = format!("{TUNE} (phrase twice (seq theme theme)) (phrase low-line (tune (1 4)))");
+    let sections = "(section 2 full (lead twice)) (section 2 full (lead twice))
+        (section 2 full (rewrite low-line fuller) (lead twice))
+        (section 2 full (rewrite theme fuller) (lead twice))";
+    let f = super::super::facts::facts("page", &text(&before, sections), shelf).unwrap();
+    let same: Vec<Option<usize>> = f.sections.iter().map(|s| s.lines[0].same).collect();
+    assert_eq!(same, [None, Some(0), Some(1), None]);
 }

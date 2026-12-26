@@ -2870,14 +2870,16 @@ fn stood_for(n: &Node, here: &Here, out: &mut Vec<(Rc<str>, Value)>) {
 }
 
 fn stand_alike(a: &[(Rc<str>, Value)], b: &[(Rc<str>, Value)]) -> bool {
-    let same = |(a, b): (&(Rc<str>, Value), &(Rc<str>, Value))| match (&a.1, &b.1) {
+    let of = |v: &[(Rc<str>, Value)]| v.iter().map(|w| w.1.clone()).collect::<Vec<Value>>();
+    let same = |(a, b): (&Value, &Value)| match (a, b) {
         (Value::Code(a), Value::Code(b)) => a.to_string() == b.to_string(),
         (Value::Num(a), Value::Num(b)) => a == b,
         (Value::Text(a), Value::Text(b)) => a == b,
         (Value::Music(a), Value::Music(b)) => Rc::ptr_eq(a, b) || alike(a, b, true),
         _ => false,
     };
-    a.len() == b.len() && a.iter().zip(b).all(same)
+    let (a, b) = (of(a), of(b));
+    a.len() == b.len() && a.iter().zip(&b).all(same)
 }
 
 /// Whether two musics are the same, `moved` wherever they were written.
