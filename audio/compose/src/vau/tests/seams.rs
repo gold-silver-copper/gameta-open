@@ -854,13 +854,7 @@ fn early_ones_are_on_the_chords(
         let Some(seam) = seam_before(text, k) else {
             continue;
         };
-        let ways = [
-            "(already ",
-            "(closing-in ",
-            "(swells ",
-            "(asks ",
-            "(insists ",
-        ];
+        let ways = ["(already ", "(closing-in ", "(swells ", "(asks "];
         let named: Vec<&str> = (lists(&seam[1..seam.len() - 1]).into_iter())
             .filter(|w| ways.iter().any(|x| w.starts_with(x)))
             .flat_map(|w| w.trim_end_matches(')').split_whitespace().skip(2))

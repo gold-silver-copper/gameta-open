@@ -105,9 +105,16 @@
 (op is-a-scene (x) here (if (count x) (is (called x) 'section) 0))
 ; Ways over a seam (songs/seams.vau) in which one voice is alone: everybody else
 ; has stopped, but for whoever has the tune. It says the end of what it will play
-; there, or begins it again and again, or sings into it.
-(op asks ('old 'new beats '...who) here (left-alone 'already old new beats who here))
-(op insists ('old 'new beats '...who) here (left-alone 'closing-in old new beats who here))
+; there, or sings into it. Of two who can ask it is the one who does not begin
+; there: who asks waits for the answer.
+(op asks ('old 'new beats '...who) here
+  (left-alone 'already old new beats '(who ,(who-waits new (those-in new who 1 here) 1 here)) here))
+(op who-waits (new those k there) here
+  (if (< (count those) k) (nth those 1)
+    (if (waits-there (line-of new (nth those k) there) there) (nth those k) (who-waits new those (+ k 1) there))))
+(op waits-there (m there) here
+  (let bars-of (written-out (source (sung-word m '(all riff retort) 1) there) there))
+  (note-rests (nth (written-out (nth bars-of 1) there) 1)))
 (op leads-in ('old 'new beats '...who) here (left-alone 'upbeat old new beats who here))
 (op left-alone (how old new beats who there) here
   '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 there)) ,(eval '(,how ,old ,new ,beats ,@who) there)))
