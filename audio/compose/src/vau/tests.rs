@@ -630,7 +630,7 @@ fn voices(song: &Song, page: &[read::Node], line: &read::Node, from: f64) -> Vec
                 t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name)
             };
             let was = |v: &&super::Version| v.phrase == name && v.from <= from + 1e-6;
-            let now = match song.versions.iter().filter(was).next_back() {
+            let now = match song.versions.iter().rfind(was) {
                 Some(v) => read("version", &v.text).unwrap().first().cloned(),
                 None => page.iter().find(is).map(|t| t.list().unwrap()[2].clone()),
             };
@@ -2602,6 +2602,15 @@ fn quick_hands_are_quick_and_broad_ones_broad() {
     );
 }
 
+/// What a page says of its tether, and the page without that.
+fn untethered(page: &str, n: u64) -> (String, String) {
+    let from = page.find("(tether ");
+    let from = from.unwrap_or_else(|| panic!("black metal {n}: no (tether ...) on its page"));
+    let to = from + page[from..].find(')').unwrap() + 1;
+    let without = format!("{}{}", &page[..from], &page[to..]);
+    (page[from..to].to_owned(), without)
+}
+
 #[test]
 fn tether_law_mathematics_and_black_metal_integration() {
     use super::tether::{Params, State, advance, drum_lock, strike, trace_half_bars};
@@ -2695,16 +2704,8 @@ fn tether_law_mathematics_and_black_metal_integration() {
     let mut tether_lines = Vec::new();
     for n in 1..=12u64 {
         let page = piece("black metal", n).unwrap().page;
-        let line = page
-            .lines()
-            .find(|l| l.trim_start().starts_with("(tether "))
-            .unwrap_or_else(|| panic!("song {n} missing tether"));
-        tether_lines.push(line.trim().to_owned());
-        let stripped: String = page
-            .lines()
-            .filter(|l| !l.trim_start().starts_with("(tether "))
-            .map(|l| format!("{l}\n"))
-            .collect();
+        let (line, stripped) = untethered(&page, n);
+        tether_lines.push(line);
         assert_ne!(page, stripped);
         if n <= 6 {
             let s_on = song("on", &page, books::shelf).unwrap();
@@ -2881,11 +2882,7 @@ fn tether_gives_equal_turns_varied_song_speeds_and_never_chokes_sustains() {
     //    choked to `short = true`, and bass gain ride is identically 0.0 dB.
     for n in 7..=12u64 {
         let page = piece("black metal", n).unwrap().page;
-        let bare: String = page
-            .lines()
-            .filter(|l| !l.trim_start().starts_with("(tether "))
-            .map(|l| format!("{l}\n"))
-            .collect();
+        let (_, bare) = untethered(&page, n);
         let s_on = song("on", &page, books::shelf).unwrap();
         let s_off = song("off", &bare, books::shelf).unwrap();
         let rides = s_on.tether_rides.as_ref().unwrap();
@@ -3757,7 +3754,7 @@ fn beats_in(n: &read::Node) -> f64 {
 #[test]
 fn nothing_is_written_where_there_is_no_time_for_it() {
     let mut odd = 0;
-    for genre in ["breakcore", "thall", "black metal", "dungeon synth"] {
+    for genre in GENRES {
         for n in 0..60 {
             let page = super::page(genre, n).unwrap();
             let keep = match page
