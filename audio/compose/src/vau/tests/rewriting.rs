@@ -1135,3 +1135,101 @@ fn a_page_that_rewrites_itself_is_laid_out_close_and_says_the_same() {
     assert_eq!(page(&again), laid);
     assert!(laid.contains("; round\n"), "{laid}");
 }
+
+/// What an edit makes of a phrase, said once.
+fn made_by(phrase: &str, edit: &str) -> String {
+    let page = format!(
+        "(use \"rewriting\") (phrase way (chords (1 1) (4 1) (6 1) (5 1))) (phrase it {phrase})
+         (song t (bpm 120) (key d minor) (players (lead cello))
+           (section 4 full (lead (rest 16)) (rewrite it {edit})))"
+    );
+    let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{edit}: {e}"));
+    let step = p.steps.iter().find(|s| s.said.starts_with("(rewrite it"));
+    step.unwrap().wrote.clone()
+}
+
+#[test]
+fn what_craftsmen_do_to_a_tune() {
+    let bars = "(seq (tune (1 3) (3 1)) (tune (5 2) (- 1) (4 1)) (tune (2 4)) (tune (1 1) (0 3)))";
+    for (edit, is) in [
+        (
+            "augmented",
+            "(seq (tune (1 4)) (tune (1 2) (3 2)) (tune (5 4)) (tune (- 2) (4 2)))",
+        ),
+        (
+            "diminished",
+            "(seq (tune (1 3/2) (3 1/2) (5 1) (- 1/2) (4 1/2)) (tune (2 2) (1 1/2) (0 3/2)) \
+             (tune (1 3/2) (3 1/2) (5 1) (- 1/2) (4 1/2)) (tune (2 2) (1 1/2) (0 3/2)))",
+        ),
+        (
+            "retrograde",
+            "(seq (tune (0 3) (1 1)) (tune (2 4)) (tune (4 1) (- 1) (5 2)) (tune (3 1) (1 3)))",
+        ),
+        (
+            "(late-by 1)",
+            "(seq (tune (- 1) (1 3)) (tune (3 1) (5 2) (- 1)) (tune (4 1) (2 3)) (tune (2 1) (1 1) (0 2)))",
+        ),
+        (
+            "(on-roots way)",
+            "(seq (tune (1 3) (3 1)) (tune (8 2) (- 1) (7 1)) (tune (7 4)) (tune (5 1) (4 3)))",
+        ),
+    ] {
+        assert_eq!(made_by(bars, edit), is.replace("\\\n", ""), "{edit}");
+    }
+    // About its first note, every step as wide the other way.
+    let steps = |t: &str| {
+        let d = degrees(&read("t", t).unwrap()[0]);
+        d.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()
+    };
+    let turned: Vec<_> = steps(&made_by(bars, "inverted"))
+        .iter()
+        .map(|d| -d)
+        .collect();
+    assert_eq!(turned, steps(bars));
+    // (A bar of many short notes is no deeper than an evaluator goes.)
+    let quick = format!("(seq {})", ["(tune (1 1/4) (2 1/4) (3 1/4) (4 1/4) (5 1/4) (4 1/4) (3 1/4) (2 1/4) (1 1/4) (2 1/4) (3 1/4) (4 1/4) (5 1/4) (4 1/4) (3 1/4) (2 1/4))"; 4].join(" "));
+    assert!(made_by(&quick, "(late-by 3/2)").starts_with("(seq (tune (- 3/2) (1 1/4)"));
+}
+
+#[test]
+fn a_riff_is_made_of_another_ones_strokes() {
+    assert_eq!(made_by("\"X..XX...\"", "holes"), "\"X.x...x.\"");
+    assert_eq!(made_by("(join \"X..\" \"XX...\")", "holes"), "\"X.x...x.\"");
+}
+
+#[test]
+fn a_rule_that_reads_its_past_goes_round_no_circle() {
+    // Upside down twice is what it was: with its past before it, it never is.
+    let song = |edit: &str| {
+        let line = format!("(section 1 full (rewrite theme {edit}) (lead theme))");
+        shown(TUNE, &line.repeat(8))
+    };
+    let first = "(tune (1 1) (2 1) (3 1) (4 1))";
+    let round = song("mirrored");
+    assert!(swings(first, &versions_of(&round, "theme")).is_some());
+    let on = song("(anew mirrored turned-round (lifted 1) (lifted 2))");
+    let all = versions_of(&on, "theme");
+    assert_eq!(all.len(), 8);
+    assert_eq!(swings(first, &all), None, "{all:#?}");
+    // (The first that is new is taken, and what the theme is another name for
+    // is in its past as well.)
+    let p = shown(
+        "(phrase motif (tune (1 1) (2 1) (3 1) (4 1))) (phrase theme motif)",
+        "(section 1 full (rewrite theme (anew mirrored fuller)) (lead theme))
+         (section 1 full (rewrite theme (anew mirrored (moved 1))) (lead theme))",
+    );
+    let all = versions_of(&p, "theme");
+    assert_eq!(all[0], "(tune (5 1) (4 1) (3 1) (2 1))");
+    assert_eq!(all[1], "(tune (6 1) (5 1) (4 1) (3 1))");
+    // As it was before the last of them.
+    let p = shown(
+        TUNE,
+        "(section 1 full (rewrite theme fuller) (lead theme))
+         (section 1 full (rewrite theme mirrored) (lead theme))
+         (section 1 full (rewrite theme (as-before 1)) (lead theme))",
+    );
+    let all = versions_of(&p, "theme");
+    assert_eq!(all[2], all[0]);
+    let f = write(TUNE, "(section 1 full (lead (past)))").unwrap_err();
+    assert!(f.said.contains("being rewritten"), "{f}");
+}

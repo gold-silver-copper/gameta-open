@@ -1,0 +1,139 @@
+; Tape cut by writing. A phrase says, bar by bar, which beat of a tape is
+; heard on each beat: `(spliced amen (bar 1 2 3 4) (bar 1 3 2 4))`. A beat may
+; wait inside an edit of the tape's, `(roll 4 0.85 0 3)`: beat three, rolled;
+; or be another tape's, `(from rush 3)`. So what is done to a break is done to
+; the text of it, `(rewrite break (cut-at 4 4 backwards))`, and is there the
+; next time. A tune is spliced in the same way as a drum, by the same edits.
+; (A page that says these words begins (use "editor") and (use "splicing").)
+(op spliced ('tape '...lines) here
+  (let n (count lines))
+  (let whole (played '(within ,n (loop ,tape)) here))
+  (step '(seq ,@(each i n (spl-bar (nth lines i) 4 i whole))) here))
+; Bar `i` with its beats as they are said. (Beats in their own places are left
+; as they lie, so a note held over them is one note; and most bars are whole.)
+(op spl-bar (one b i whole) here
+  (if (* (is (nth one 1) '1) (is (nth one 2) '2) (is (nth one 3) '3) (is (nth one 4) '4))
+    '(skip ,(- i 1) (take ,i ,whole)) (spl-bar-to one b i whole)))
+; And up to beat `b`.
+(op spl-bar-to (one b i whole) here
+  (if (< b 1) '(skip ,(- i 1) (take ,i ,whole))
+    (spl-beat (nth one b) b i whole (spl-bar-to one (- b 1) i whole))))
+(op spl-beat (said b i whole inner) here
+  (if (< (count said) 1)
+    (if (= (eval said here) b) inner (spl-on b (spl-of said i whole) inner))
+    (if (is (called said) 'from)
+      (spl-on b (spl-of (nth said 2) i '(within ,i (loop ,(nth said 1)))) inner)
+      (spl-on b (spl-how said) (spl-beat (nth said (count said)) b i whole inner)))))
+(op spl-on (b how inner) here '(on ,(/ (- b 1) 4) ,(/ b 4) ,how ,inner))
+; Beat `k` of bar `i` of a tape, in place of whatever is there.
+(op spl-of (k i whole) here
+  (let end (+ (- i 1) (/ (eval k here) 4)))
+  '(borrowed (through ,(- end 1/4) ,end ,whole)))
+(op spl-how (said) here (if (< (count said) 2) (called said) (but-last said)))
+; ---- Edits, from what is written to what is written ----
+; Each line of it given to `how`, `(how line i)`; the tape stays.
+(op spl-lines (how m) here
+  (item-by-item (vau (x k all) there (if (= k 1) x (how x (- k 1)))) (source m here)))
+; The last beat there is time for in this metre.
+(op spl-heard (there) here (if (< (the meter there) 4/5) 3 4))
+; Which beat of the tape it is, whatever is done to it.
+(op spl-own (x) here (if (< (count x) 1) x (spl-own (nth x (count x)))))
+(op spl-said (how x) here
+  (if (< (count how) 1) '(,how ,(spl-own x)) '(,(called how) ,@how ,(spl-own x))))
+; One beat of one bar, cut so: `(cut-at 4 4 (roll 4 0.85 0))`. If that beat is
+; cut so already it is the next one, and so on: an edit does something. (And a
+; bar has one beat taken out of it at the most: it is a break still.)
+(op cut-at (line spot 'how m) here
+  (let heard (spl-heard here))
+  (spl-cut-from line (if (< heard spot) heard spot) how heard (source m here) 12))
+(op spl-cut-from (line spot how heard src left) here
+  (let one (nth src (+ line 1)))
+  (let cut-now (spl-said how (nth one spot)))
+  (if (* (< 0 left) (+ (spl-same cut-now (nth one spot)) (* (is how 'taken-out) (spl-holed one 1))))
+    (if (< spot heard) (spl-cut-from line (+ spot 1) how heard src (- left 1))
+      (spl-cut-from (+ 1 (mod line (- (count src) 1))) 2 how heard src (- left 1)))
+    (spl-lines (vau (x i) there
+      (if (= i line) '(bar ,@(each b 4 (if (= b spot) cut-now (nth x b)))) x)) src)))
+; The last two beats of a bar, and of the bar four on, each cut so: heard at
+; once, and heard again. Cut so already, it is two bars on: the bars between
+; are never cut, so that there is a break to hear it against.
+(op cut-half (line 'how m) here (spl-half line how (spl-heard here) (source m here) 4))
+(op spl-half (line how heard src left) here
+  (let last-of (nth (nth src (+ line 1)) heard))
+  (if (* (< 1 left) (spl-same last-of (spl-said how last-of)))
+    (spl-half (+ 1 (mod (+ line 1) 8)) how heard src (- left 1))
+    (spl-lines (vau (one i) there
+      (if (= (mod i 4) (mod line 4))
+        '(bar ,@(each b 4 (if (+ (= b heard) (= b (- heard 1))) (spl-said how (nth one b)) (nth one b)))) one)) src)))
+; Whether two things are written alike, part by part.
+(op spl-same (a b) here
+  (if (= (count a) (count b))
+    (if (< (count a) 1) (is a b) (if (is (called a) (called b)) (spl-same-from a b 1) 0)) 0))
+(op spl-same-from (a b k) here
+  (if (< (count a) k) 1 (if (spl-same (nth a k) (nth b k)) (spl-same-from a b (+ k 1)) 0)))
+(op spl-holed (one b) here
+  (if (< 4 b) 0 (if (< 0 (count (nth one b))) (if (is (called (nth one b)) 'taken-out) 1 (spl-holed one (+ b 1))) (spl-holed one (+ b 1)))))
+; Two beats of a bar change places, and what was done to them goes with them.
+(op swapped (line a b m) here
+  (let short (< (spl-heard here) b))
+  (let one-of (if short 2 a))
+  (let two-of (if short 3 b))
+  (spl-lines (vau (one i) there
+    (if (= i line) '(bar ,@(each k 4 (nth one (if (= k one-of) two-of (if (= k two-of) one-of k))))) one)) m))
+; The second half of a bar from another tape; of the next bar that has none of
+; it, if that one has.
+(op let-in ('other line m) here (spl-let other line (source m here) 8))
+(op spl-let (other line src left) here
+  (if (* (< 1 left) (spl-same (nth (nth src (+ line 1)) 3) '(from ,other 3)) (spl-same (nth (nth src (+ line 1)) 4) '(from ,other 4)))
+    (spl-let other (+ 1 (mod line (- (count src) 1))) src (- left 1))
+    (spl-lines (vau (one i) there
+      (if (= i line) '(bar ,(nth one 1) ,(nth one 2) (from ,other 3) (from ,other 4)) one)) src)))
+; The same cuts of a tape more worn.
+(op worn-by (more m) here
+  (item-by-item (vau (x k all) there (if (= k 1) (spl-worn (source x there) more) x)) (source m here)))
+(op spl-worn (r more) here
+  (let worn (+ more (eval (nth r (- (count r) 1)) here)))
+  '(,(called r) ,@(each k (count r) (if (= k (- (count r) 1)) (if (< 0.9 worn) 0.9 worn) (nth r k)))))
+; All of it copied, cuts and all, onto one new tape that is not cut yet.
+(op dubbed (worn m) here
+  (let src (source m here))
+  '(spliced (dub ,worn ,src) ,@(each k (- (count src) 1) '(bar 1 2 3 4))))
+; The same copied at half the speed: it is heard twice as slow, an octave down.
+(op slowed (worn m) here
+  (let src (source m here))
+  '(spliced (dub ,worn (stretch 2 ,src)) ,@(each k (- (count src) 1) '(bar 1 2 3 4))))
+; ---- What is done to a rule ----
+; Every place it cuts, so many bars and beats further on. (The first beat of
+; a bar is the tape's own: round again is the second.)
+(op moved-on (by spots m) here
+  (item-by-item (vau (e k all) there (spl-moved e by spots)) m))
+(op spl-moved (e by spots) here
+  (let line (+ 1 (mod (+ (eval (nth e 1) here) by -1) 8)))
+  (if (is (called e) 'cut-half) '(cut-half ,line ,(nth e 2))
+  (if (is (called e) 'cut-at)
+    '(cut-at ,line ,(+ 2 (mod (+ (eval (nth e 2) here) spots -2) 3)) ,(nth e 3))
+    '(swapped ,line ,(nth e 2) ,(nth e 3)))))
+; The same places cut another way.
+(op cut-by ('how m) here
+  (item-by-item (vau (e k all) there
+    (if (is (called e) 'cut-half) '(cut-half ,(nth e 1) ,how)
+      (if (is (called e) 'cut-at) '(cut-at ,(nth e 1) ,(nth e 2) ,how) e))) m))
+; ---- One tape against another ----
+; Two bars of the one, two of the other, each running on where it is.
+(op by-turns ('one 'other) here
+  (let a (played '(loop ,one) here))
+  (let b (played '(loop ,other) here))
+  (step '(seq ,@(each k (floor (/ (the bars here) 2))
+    '(through ,(* 2 (- k 1)) ,(* 2 k) ,(if (= (mod k 2) 1) a b)))) here))
+; Every second bar of a tape, where it is: over another it is what is not in
+; that one.
+(op in-between ('tape) here
+  (let whole (played '(loop ,tape) here))
+  (step '(seq ,@(each k (floor (the bars here)) (if (= (mod k 2) 1) '(rest 4) '(through ,(- k 1) ,k ,whole)))) here))
+; ---- The end of a tune ----
+; Every fourth note let go of, and the last of them home. (A note of one beat
+; may be written without its beats.)
+(op let-go (m) here
+  (item-by-item (vau (n k all) there
+    (if (= k all) (if (< (count n) 1) '(1 1) '(1 ,@n))
+      (if (= (mod k 4) 0) (if (< (count n) 1) '(- 1) '(- ,(nth n 1))) n))) (source m here)))
