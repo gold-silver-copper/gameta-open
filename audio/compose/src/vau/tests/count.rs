@@ -38,6 +38,16 @@ pub struct Count {
     pub covered: f64,
     /// And those with a voice over the tune and near it.
     pub masked: f64,
+    /// Bars of a chord over somebody who has the bottom, and those in which
+    /// its lowest note is under him.
+    pub based: f64,
+    pub under: f64,
+    /// Strikes with nobody at the bottom, and those on the chord's root; and
+    /// the same of the first of all.
+    pub bare: usize,
+    pub rooted: usize,
+    pub first: usize,
+    pub first_rooted: usize,
 }
 
 type Hand = Vec<i32>;
@@ -87,10 +97,17 @@ impl Count {
         self.doubled += o.doubled;
         self.covered += o.covered;
         self.masked += o.masked;
+        self.based += o.based;
+        self.under += o.under;
+        self.bare += o.bare;
+        self.rooted += o.rooted;
+        self.first += o.first;
+        self.first_rooted += o.first_rooted;
     }
 
-    /// The hands of `who` in a song whose bars are `bar` long.
-    pub fn of(all: &[Tone], who: &str, bar: f64) -> Count {
+    /// The hands of `who` in a song whose bars are `bar` long, `page` the same
+    /// song as it is written: there a chord's lowest note is its root.
+    pub fn of(all: &[Tone], page: &[Tone], who: &str, bar: f64) -> Count {
         let mut out = Count::default();
         let mut own: Vec<&Tone> = all.iter().filter(|t| t.who == who && t.chord).collect();
         own.sort_by(|a, b| a.at.total_cmp(&b.at).then(a.pitch.cmp(&b.pitch)));
@@ -130,6 +147,40 @@ impl Count {
         let tune: Vec<&Tone> = all.iter().filter(|t| t.who != who && !t.chord).collect();
         let full = strikes.iter().filter(|s| s.2.len() >= 3);
         let full: Vec<_> = full.collect();
+        let low = low_ones(page);
+        let low: Vec<&Tone> = all.iter().filter(|t| low.contains(&t.who)).collect();
+        let root = |at: f64| {
+            let there = page
+                .iter()
+                .filter(|t| t.who == who && t.chord && t.at == at);
+            there.map(|t| t.pitch).min().unwrap_or(0).rem_euclid(12)
+        };
+        for (k, s) in full.iter().enumerate() {
+            let over: Vec<&&Tone> = (low.iter()).filter(|t| t.at < s.1 && t.end > s.0).collect();
+            let mut cuts: Vec<f64> = over.iter().flat_map(|t| [t.at, t.end]).collect();
+            cuts.retain(|c| *c > s.0 && *c < s.1);
+            cuts.extend([s.0, s.1]);
+            cuts.sort_by(f64::total_cmp);
+            let (mut based, mut under) = (0.0, 0.0);
+            for w in cuts.windows(2).filter(|w| w[1] > w[0]) {
+                let there = over.iter().filter(|t| t.at <= w[0] && t.end >= w[1]);
+                if let Some(b) = there.map(|t| t.pitch).min() {
+                    based += w[1] - w[0];
+                    under += if s.2[0] < b { w[1] - w[0] } else { 0.0 };
+                }
+            }
+            out.based += based;
+            out.under += under;
+            let stands = s.2[0].rem_euclid(12) == root(s.0);
+            if based < 0.5 * (s.1 - s.0) {
+                out.bare += 1;
+                out.rooted += usize::from(stands);
+            }
+            if k == 0 {
+                out.first += 1;
+                out.first_rooted += usize::from(stands);
+            }
+        }
         for s in &full {
             let over = tune.iter().filter(|t| t.at < s.1 && t.end > s.0);
             for t in over.filter(|t| t.pitch >= 52) {
@@ -157,12 +208,35 @@ impl Count {
     }
 }
 
+/// Who plays under g on the whole, and is no chord hand (a guitar's fifths
+/// down there are).
+fn low_ones(page: &[Tone]) -> std::collections::BTreeSet<String> {
+    let mut all: std::collections::BTreeMap<&str, (f64, f64)> = Default::default();
+    let mut hands: std::collections::BTreeMap<(&str, u64), usize> = Default::default();
+    for t in page {
+        let (sum, time) = all.entry(&t.who).or_default();
+        *sum += f64::from(t.pitch) * (t.end - t.at);
+        *time += t.end - t.at;
+        if t.chord {
+            *hands.entry((&t.who, t.at.to_bits())).or_default() += 1;
+        }
+    }
+    let holds = |who: &str| hands.iter().any(|((w, _), n)| *w == who && *n >= 3);
+    (all.iter())
+        .filter(|(w, (sum, time))| {
+            let mean = sum / time.max(1e-9);
+            mean < 48.0 || mean < 55.0 && !holds(w)
+        })
+        .map(|(w, _)| (*w).to_owned())
+        .collect()
+}
+
 impl std::fmt::Display for Count {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let per = |n, of| 100.0 * share(n, of);
         write!(
             f,
-            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} % | at {:.1}",
+            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} | strikes {:5}: mud {:.0} % | the tune's own note {:.0} % among them {:.0} % close over it {:.0} % | at {:.1} | under the bass {:.1} % | no bass {:4}: on its root {:3.0} % | begins so {} of {}",
             self.lines,
             per(self.lines_one_way, self.lines),
             per(self.lines_root, self.lines),
@@ -177,6 +251,11 @@ impl std::fmt::Display for Count {
             100.0 * self.covered / self.sung.max(1e-9),
             100.0 * self.masked / self.sung.max(1e-9),
             mean(&self.height),
+            100.0 * self.under / self.based.max(1e-9),
+            self.bare,
+            per(self.rooted, self.bare),
+            self.first_rooted,
+            self.first,
         )
     }
 }

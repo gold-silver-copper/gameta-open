@@ -105,6 +105,14 @@ fn covers(old: &Count, new: &Count) -> bool {
     new.sung > 8.0 && over(new) > over(old) + 0.1
 }
 
+/// Whether they go under the bass, or stand on another note than the root
+/// where there is none.
+fn falls(c: &Count) -> bool {
+    (c.based > 8.0 && c.under > 0.02 * c.based)
+        || (c.bare > 8 && share(c.rooted, c.bare) < 0.9)
+        || c.first_rooted < c.first
+}
+
 fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
     let (mut old, mut new) = (Count::default(), Count::default());
     for n in songs {
@@ -114,8 +122,8 @@ fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
         let bar = s.meter.to_f64();
         let (page, heard) = (tones(&s.music), tones(&m));
         for who in with_hands(&s) {
-            old.add(&Count::of(&page, &who, bar));
-            new.add(&Count::of(&heard, &who, bar));
+            old.add(&Count::of(&page, &page, &who, bar));
+            new.add(&Count::of(&heard, &page, &who, bar));
         }
     }
     println!("{name}\n  was {old}\n  is  {new}");
@@ -124,6 +132,7 @@ fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
         !covers(&old, &new),
         "{name} covers its tune: was {old}, is {new}"
     );
+    assert!(!falls(&new), "{name} loses its feet: was {old}, is {new}");
     // (And the count sees a chord button where there was one.)
     assert!(
         old.changes < 10 || slid(&old).is_some(),
@@ -207,7 +216,7 @@ fn asked(chord: Chord) -> Asked {
         chord,
         notes: 3,
         tune: Vec::new(),
-        floor: true,
+        bottom: vec![(38, 1.0)],
     }
 }
 
@@ -321,7 +330,7 @@ fn a_hand_on_the_tune_covers_it() {
     let song = |hand: [i32; 3]| {
         let mut all = vec![tone("lead", 67, false)];
         all.extend(hand.map(|p| tone("keys", p, true)));
-        Count::of(&all, "keys", 1.0)
+        Count::of(&all, &all, "keys", 1.0)
     };
     let under = song([55, 60, 63]);
     assert!(!covers(&under, &song([51, 55, 60])));
@@ -539,5 +548,65 @@ fn a_c_held_over_f_is_a_c() {
             !after.is_empty() && after.iter().all(|c| *c == 0),
             "{how}: {after:?}"
         );
+    }
+}
+
+/// Whoever holds chords beside a bass is over him, whatever he plays; and his
+/// fourth part is the first to go.
+#[test]
+fn hands_keep_over_the_bass() {
+    for manner in HANDS {
+        for bass in [36, 43, 48, 52, 55] {
+            let under = |low: Vec<(i32, f32)>| {
+                let way = [1, 6, 4, 5, 1].map(|d| Asked {
+                    bottom: low.clone(),
+                    ..asked(minor(d, false))
+                });
+                let v = voiced(&way, &hand(manner), None);
+                v.iter().filter(|v| v[0] < bass).count()
+            };
+            assert_eq!(under(vec![(bass, 1.0)]), 0, "{manner:?} over {bass}");
+            // (Not told of him, they go there: this is what it was.)
+            if manner == Manner::Four && bass == 55 {
+                assert!(under(vec![(30, 1.0)]) > 0);
+            }
+        }
+    }
+}
+
+/// With nobody at the bottom a chord stands on its root; so it does at the
+/// very beginning, whoever plays.
+#[test]
+fn a_chord_without_a_bass_stands_on_its_root() {
+    let roots = [0, 8, 5, 7, 0];
+    for manner in HANDS {
+        let held = |low: Vec<(i32, f32)>| {
+            let way = [1, 6, 4, 5, 1].map(|d| Asked {
+                bottom: low.clone(),
+                ..asked(minor(d, false))
+            });
+            let v = voiced(&way, &hand(manner), None);
+            v.iter().map(|v| v[0].rem_euclid(12)).collect::<Vec<_>>()
+        };
+        assert_eq!(held(Vec::new()), roots, "{manner:?}");
+        let over = held(vec![(36, 1.0)]);
+        assert_eq!(over[0], 0, "{manner:?}: it begins");
+        // (Over a bass they are free of it: that is what the rule is for.)
+        assert_ne!(over, roots, "{manner:?}");
+    }
+}
+
+/// The two songs these were heard in.
+#[test]
+fn the_harpsichord_is_over_the_cello_and_the_organ_begins_on_its_root() {
+    for (genre, n) in [("baroque", 20), ("dungeon synth", 31)] {
+        let (s, m) = both(&super::super::page(genre, n).unwrap());
+        let (page, heard) = (tones(&s.music), tones(&m));
+        for who in with_hands(&s) {
+            let c = Count::of(&heard, &page, &who, s.meter.to_f64());
+            println!("{genre} {n} {who}: {c}");
+            assert!(c.under <= 0.02 * c.based, "{genre} {n} {who}: {c}");
+            assert_eq!(c.first_rooted, c.first, "{genre} {n} {who}: {c}");
+        }
     }
 }
