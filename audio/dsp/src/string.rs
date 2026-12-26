@@ -420,7 +420,7 @@ impl KsString {
 
     /// [`KsString::pulse`] by a plectrum with a tip of its own: the string
     /// slides off it in a time, 60 us off a hard tip, twice that for every
-    /// 0.35 of hardness less, and what is quicker than that is rounded off
+    /// 0.4 of hardness less, and what is quicker than that is rounded off
     /// the wave (12 dB an octave from some 1.3 kHz for a middling pick).
     /// `slow` is times that (1: a guitar pick; 0: at once).
     /// `lain`: the pick has lain on the string first ([`KsString::brush`]),
@@ -437,7 +437,7 @@ impl KsString {
         lain: bool,
     ) {
         let hard = crate::unit(hardness);
-        let slip = slow * 60e-6 * 2f32.powf((1.0 - hard) / 0.35);
+        let slip = slow * 60e-6 * 2f32.powf((1.0 - hard) / 0.4);
         let keep = if lain { 1.0 } else { dragged(hard) };
         self.let_go(amp, position, hardness, slip, keep);
     }

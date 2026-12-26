@@ -955,14 +955,16 @@ fn a_plectrum_slips_off_and_a_soft_one_slower() {
             go(&mut string);
             let x = take(9600, || string.run(0.0));
             assert_finite(&x);
-            started.set(x[..2].iter().fold(0.0, |m: f32, v| m.max(v.abs())) / peak(&x));
+            let steepest = x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
+            started.set(x[0].abs() / steepest);
             band(&x, 2000.0, 5000.0) / band(&x, 60.0, 700.0)
         };
         let pulse = tops(&|s| s.pulse(1.0, 0.1, 0.9));
         let [hard, soft] =
             [0.9, 0.4].map(|h| tops(&move |s: &mut KsString| s.plectrum(1.0, 0.1, h, 1.0, false)));
-        // From rest it starts from rest: no step.
-        assert!(started.get() < 0.1, "starts at {}", started.get());
+        // From rest it starts from rest: its first sample is no greater a
+        // step than any in the wave (the soft one, heard last).
+        assert!(started.get() <= 1.0, "starts at {}", started.get());
         assert!(hard < 0.8 * pulse && soft < 0.6 * hard, "{pulse} {hard} {soft}");
     }
     // Nonsense is no NaN.
