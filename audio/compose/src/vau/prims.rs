@@ -430,10 +430,13 @@ const PRIMS: &[(&str, Prim)] = &[
     ("held-over", super::seam::held_over),
     ("only-left", super::seam::only_left),
     ("only-for", |ev, c, x, h| {
-        super::seam::only_for(ev, c, x, h, false)
+        super::seam::only_for(ev, c, x, h, super::seam::Taken::AsItIs)
+    }),
+    ("sung-over", |ev, c, x, h| {
+        super::seam::only_for(ev, c, x, h, super::seam::Taken::Sung)
     }),
     ("taken-over", |ev, c, x, h| {
-        super::seam::only_for(ev, c, x, h, true)
+        super::seam::only_for(ev, c, x, h, super::seam::Taken::Along)
     }),
     ("one-blow", super::seam::one_blow),
     ("just-said", super::seam::just_said),

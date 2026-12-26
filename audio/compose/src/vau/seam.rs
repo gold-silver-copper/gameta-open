@@ -224,15 +224,26 @@ pub(super) fn just_said(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<V
     }
 }
 
+/// How what is taken out of a scene is on the chords where it is heard.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Taken {
+    AsItIs,
+    /// A tune: its long notes go to the nearest in them.
+    Sung,
+    /// All of it goes with their roots.
+    Along,
+}
+
 /// `(only-for drop drums hats)`: of a scene, what those play. `(taken-over drop
 /// bass keys)`: the same, to be heard elsewhere: over the chords there they play
-/// what they play over their own.
+/// what they play over their own. `(sung-over drop lead)`: a tune, heard
+/// elsewhere: whatever it stood on, there it leans on the chords.
 pub(super) fn only_for(
     ev: &mut Eval,
     call: &Node,
     x: &[Node],
     here: &Here,
-    goes: bool,
+    how: Taken,
 ) -> R<Value> {
     let [m, who @ ..] = x else {
         let word = call.head().unwrap_or("only-for");
@@ -243,10 +254,15 @@ pub(super) fn only_for(
     let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
     let chords = chords(&m);
     let own = Rc::make_mut(&mut m);
-    for e in own.events.iter_mut().filter(|_| goes) {
+    for e in own.events.iter_mut().filter(|_| how == Taken::Along) {
         if let Some(c) = under(&chords, e.at) {
             let free = e.pull == Pull::Free;
             e.pull = Pull::Over { root: c.root, free };
+        }
+    }
+    for e in own.events.iter_mut().filter(|_| how == Taken::Sung) {
+        if e.pull == Pull::Free && matches!(e.what, What::Note { .. }) {
+            e.pull = Pull::Settles;
         }
     }
     own.events.retain(theirs);
@@ -348,7 +364,10 @@ pub(super) fn joined(
     let late = (events.iter()).filter(|e| e.what == What::Joins(Joint::Late));
     let late: Vec<Rc<str>> = late.filter_map(|e| e.part.clone()).collect();
     for who in &late {
-        moved_over(&mut events, who, &there, Q::ZERO)?;
+        // (The hands go with the roots; whoever sings leans on what is there.)
+        if !moved_over(&mut events, who, &there, Q::ZERO)? {
+            leaning(&mut events, who, &there, Q::ZERO, |e| e.at >= Q::ZERO)?;
+        }
     }
     for e in &events {
         let from = line.plus(e.at)?;
@@ -441,8 +460,7 @@ fn moved_over(events: &mut [Event], who: &Rc<str>, on: &Ground, line: Q) -> Resu
 
 /// Whoever is there before the line stands on the chords that are there still.
 /// What is taken there has gone with their roots; and what they come with goes
-/// to those chords, but what is told to stand on its own feet, and what somebody
-/// swells into the chord to come with, who sings.
+/// to those chords, but what is told to stand on its own feet.
 fn settled(events: &mut [Event], song: &Music, key: u16) -> Result<(), Refused> {
     let line = song.len.0;
     let ground = Ground {
@@ -450,39 +468,43 @@ fn settled(events: &mut [Event], song: &Music, key: u16) -> Result<(), Refused> 
         chords: chords(song),
         key,
     };
-    let of = |how: Joint| -> Vec<Rc<str>> {
-        let own = events.iter().filter(|e| e.what == What::Joins(how));
-        own.filter_map(|e| e.part.clone()).collect()
-    };
-    let (mut early, grown) = (of(Joint::Early), of(Joint::Grown));
+    let comes = |e: &&Event| matches!(e.what, What::Joins(Joint::Early | Joint::Grown));
+    let early: Vec<Rc<str>> = (events.iter().filter(comes))
+        .filter_map(|e| e.part.clone())
+        .collect();
     for who in &early {
         moved_over(events, who, &ground, line)?;
+        leaning(events, who, &ground, line, |e| e.at < Q::ZERO)?;
     }
-    for who in grown {
-        if moved_over(events, &who, &ground, line)? {
-            early.push(who);
-        }
-    }
+    Ok(())
+}
+
+/// What of `who`'s leans, on the chords there are, `line` being where the seam is.
+fn leaning(
+    events: &mut [Event],
+    who: &Rc<str>,
+    ground: &Ground,
+    line: Q,
+    which: impl Fn(&Event) -> bool,
+) -> Result<(), Refused> {
     if ground.chords.is_empty() {
         return Ok(());
     }
-    for who in &early {
-        let own = |e: &Event| e.part.as_ref() == Some(who) && e.at < Q::ZERO;
-        let mut theirs = Music {
-            events: (events.iter().filter(|e| own(e)))
-                .map(|e| Event {
-                    part: None,
-                    ..e.clone()
-                })
-                .collect(),
-            ..Music::default()
-        };
-        ground.settle(&mut theirs, line)?;
-        let mut notes = theirs.events.into_iter();
-        for e in events.iter_mut().filter(|e| own(e)) {
-            if let Some(n) = notes.next() {
-                e.what = n.what;
-            }
+    let own = |e: &Event| e.part.as_ref() == Some(who) && which(e);
+    let mut theirs = Music {
+        events: (events.iter().filter(|e| own(e)))
+            .map(|e| Event {
+                part: None,
+                ..e.clone()
+            })
+            .collect(),
+        ..Music::default()
+    };
+    ground.settle(&mut theirs, line)?;
+    let mut notes = theirs.events.into_iter();
+    for e in events.iter_mut().filter(|e| own(e)) {
+        if let Some(n) = notes.next() {
+            e.what = n.what;
         }
     }
     Ok(())
