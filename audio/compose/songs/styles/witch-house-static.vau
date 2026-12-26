@@ -1,0 +1,89 @@
+; Static: a tape of the tune that is being ruined. It drops out, always at the
+; same steps, and the kick and the 808 strike in its holes and nowhere else:
+; so each piece that the tape loses is one more blow, until there are only
+; blows. Cold, crushed, no hats that swing; then the tune, whole.
+(op whole-song () here
+  (let bpm (between 134 150))
+  (let song-line (a-dirge))
+  (let shade (between 1 6))
+  (let voice '(lead (loop (low (free theme)))))
+  (let bed '(held (loop (low way))))
+  (let chords-too '(l (rewrite way (beneath theme ,shade))))
+  (let home-chords '(l (rewrite way (beneath motif ,shade))))
+  ; The steps it loses, one after another.
+  (let lost (pick '(o 7 12 4 15 3 11) '(o 11 4 15 7 12 3) '(o 4 15 11 3 7 13) '(o 12 7 15 4 6 11) '(o 15 5 11 13 3 7)))
+  (let loses (vau (from many) there '(l (rewrite gaps ,@(each k many '(losing ,(nth lost (+ from k))))))))
+  (let spoils '(l (rewrite tape ruined)))
+  (let edge (pick '(l) '(l (out 4 drums clap low808 growl)) '(l (out 2 low808 growl drums)) '(l)))
+  (let sticks (pick '(in-bar 4 (stuck 2)) '(in-bar 2 (stuck 1)) '(in-bar 3 (stuck 2)) '(then (in-bar 1 chopped) (in-bar 4 (stuck 1)))))
+  (let away (pick '(l mirrored) '(l (climbing -1)) '(l (moved -3) (in-bar 3 chopped)) '(l (dragged 1)) '(l turned-round (moved -2))))
+  ; What happens on the way, each once and in one order or another.
+  (let sticking '(l (rewrite theme (back-to motif) ,sticks) ,@(loses 0 1) ,@spoils
+    (rewrite wreck (hotter 0.04) (joined-by ,voice)) wreck))
+  (let resting (vau (more) there '(l (rewrite theme ,@more) cold)))
+  (let losing-it '(l (rewrite theme (back-to motif) ,@away) ,@chords-too ,@(loses 1 2) ,@spoils
+    (rewrite wreck (hotter 0.03) (left-by lead) (joined-by (upper (loop (low (free theme)))))) wreck))
+  (let only-blows (vau (more) there '(l (rewrite theme (back-to motif) ,@more) ,@chords-too ,@(loses 3 2)
+    (rewrite wreck (hotter 0.03) (left-by deck) (left-by upper) (joined-by ,voice) (joined-by ,bed)) wreck)))
+  '(page
+    ; static: a tape that drops out, and blows that fall where it does
+    (use "forms")
+    (use "witching")
+    (phrase way ,(eval '(beneath ,song-line ,shade 0) here))
+    (phrase motif ,song-line)
+    (phrase theme motif)
+    (phrase shadow motif)
+    (phrase tape (crush 10 2 (reel ,bpm ,(pick 0.6 0.7 0.8) (lead (low (free theme))))))
+    ; Where the tape is heard; whoever strikes, strikes where it is not.
+    (phrase first-gaps (join ,(pick "-XXX" "--XX") ,(pick "XXXX" "X-XX") ,(pick "XXXX" "X-XX") ,(pick "XXXX" "X-XX")))
+    (phrase gaps first-gaps)
+    (phrase beat (grid (kick (in-the-holes gaps)) (snare "--------X-------") (,(pick 'crash 'china 'open) ,(pick "X---------------|----------------" "----------------|----------------|----------------|------------X---" "------------x---|----------------"))))
+    (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------XX------" "--------X-------|--------X-----X-"))))
+    (phrase low-line (pulse (in-the-holes gaps) (roots (low (low (low way))))))
+    (phrase grind (pulse (in-the-holes gaps) (,(pick 'roots 'fifths) (low (low way)))))
+    (phrase wreck (section 8 full ,(about 0.79) (over way) (deck (loop (mask (four-of gaps) tape))) (drums (loop beat)) (clap (loop claps)) (low808 (loop low-line)) (growl (loop grind)) ,@edge))
+    (phrase cold (section 8 still ,(about 0.3) (over way) (lead (loop (far (low (free theme))))) ,@(pick '(l ,bed) '(l (wind (fall 4))) '(l ,bed (out 4 held)))))
+    (song ,(a-name)
+      (style ,style)
+      (bpm ,bpm)
+      (key ,(pick 'f 'f# 'g 'g#) ,(pick 'phrygian 'locrian 'harmonic 'phrygian))
+      (seed ,(between 1 9999))
+      (hall ,(pick 3.4 4.2 5) 1.4)
+      (press 5 0.6)
+      ,(a-world)
+      (players
+        (deck tape-deck (level ,(between 1 3)) (room ,(between -12 -8)))
+        (drums ,(pick 'tr909 'tr808 'tight-kit) (level ,(between 7 9)) (skins ,(between -6 -3) ,(between -8 -5) -6 -7) (room ,(between -22 -16)))
+        (clap ,(pick 'tr808 'tr909) (level ,(between 5 7)) (skins 0 ,(between -7 -4) 0 0) (wide 1.6) (room ,(between -8 -4)))
+        (low808 long-808 (level ,(between 3 5)))
+        (growl ,(pick 'reese-bass '808-bass) (level ,(between 2 4)) (cut 80) (room -24))
+        (lead ,(hire 'saw-lead 'square-lead 'lead-guitar) (level ,(between 1 3)) (room ,(between -10 -6)) (echo ,(between -18 -13)))
+        (upper ,(hire 'cello 'saw-lead 'square-lead 'trombone) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -6))
+        (held ,(hire 'darkpad 'dark-pads 'tonewheels) (level ,(between -4 -1)) (room -5))
+        (wind noise (level -9) (room -8)))
+      ,(pick
+        '(section 8 open ,(about 0.26) (over way) (lead (loop (far (low (free theme))))))
+        '(section 4 open ,(about 0.35) (over way) (wind (fall 4)) ,voice)
+        '(section 8 open ,(about 0.32) (over way) ,bed ,voice ,@(pick '(l) '(l (out 4 held)) '(l (breath 1))))
+        '(section 4 open ,(about 0.69) (over way) (drums (loop beat)) (low808 (loop low-line)) ,voice)
+        '(section 4 open ,(about 0.4) (over way) (deck (loop tape)) ,voice ,@(pick '(l) '(l (out 4 deck)))))
+      wreck
+      ,@(pick
+        '(l ,@sticking ,@(resting '(l bare)) ,@losing-it ,@(only-blows '(l (dragged 2))) ,@home-chords)
+        '(l ,@losing-it ,@(resting '(l bare)) ,@(only-blows '(l (dragged 2))) ,@home-chords ,@(resting '(l (back-to motif) droned)))
+        '(l ,@sticking ,@losing-it ,@(resting '(l (back-to motif) droned)) ,@(only-blows '(l (dragged 2))) ,@home-chords)
+        '(l ,@(resting '(l (back-to motif) droned)) ,@sticking ,@losing-it ,@(only-blows '(l (dragged 2))) ,@home-chords))
+      ; The tape is as it was, and somebody sings over it.
+      (rewrite theme (back-to motif))
+      (rewrite gaps (back-to first-gaps))
+      (rewrite tape (back-to (crush 12 1 (reel ,bpm 0.3 (lead (low (free theme)))))))
+      (rewrite wreck (hotter 0.02) (left-by out) (joined-by (deck (loop (mask (four-of gaps) tape)))) (joined-by ,voice))
+      wreck
+      (rewrite shadow (against way))
+      (rewrite wreck the-finale (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed))
+      wreck
+      ,@(pick
+        '(l (section 8 close ,(about 0.7) (over way) (drums (loop beat)) (low808 (loop low-line)) (growl (loop grind)) ,voice))
+        '(l (section 8 close ,(about 0.3) (over way) (low808 (leave 4 (loop low-line))) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (section 4 close ,(about 0.36) (over way) (low808 (loop low-line)) ,voice))
+        '(l (rewrite wreck (as-a close) (cooler 0.35) shorter (left-by clap) (left-by upper) (left-by lead)) wreck)))))
