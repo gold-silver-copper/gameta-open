@@ -793,7 +793,7 @@ fn ways(rate: f32, patch: &Patch, top: f32) -> Ways {
 /// Each way out of `patch`'s bell.
 fn work_out(rate: f32, patch: &Patch, top: f32) -> Vec<Out> {
     let taps = taps(rate, patch);
-    let short = ((3.0 * patch.flare / C + 0.004) * rate) as usize + 32;
+    let short = ((3.0 * patch.flare / C + 0.002) * rate) as usize + 32;
     let (_, open) = bell(rate, &Way::new(*patch, Mute::Open, 0.0), taps);
     (0..WAYS)
         .map(|k| {

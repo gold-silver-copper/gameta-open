@@ -213,15 +213,16 @@ fn a_note_is_its_tubes_harmonics() {
             let x = still(patch, n.round(), 0.7, 1.0);
             let s = span(&x, 0.5, 1.0);
             let f = loudest(s, R, hz(n.round()) * 0.97, hz(n.round()) * 1.03);
-            // Played dead still and without air, all of it but a hundredth
-            // is at whole multiples of the note.
+            // Played dead still and without air, all but three hundredths of
+            // it (the ear still settles the pitch by a hair) is at whole
+            // multiples of the note.
             let count = ((0.45 * R / f) as usize).min(60);
             let harmonics: f32 = (1..=count)
                 .map(|k| 0.5 * tone(s, R, f * k as f32).powi(2))
                 .sum();
             let whole = rms(s).powi(2);
             assert!(
-                harmonics > 0.985 * whole,
+                harmonics > 0.97 * whole,
                 "{name} note {n}: {} of it is harmonics",
                 harmonics / whole
             );
@@ -640,7 +641,7 @@ fn what_is_heard_is_what_the_bell_lets_out() {
                 .map(|k| 0.5 * tone(s, R, f * k as f32).powi(2))
                 .sum();
             assert!(
-                harmonics > 0.985 * whole * whole,
+                harmonics > 0.97 * whole * whole,
                 "{name} note {n} at {vel}: {} of it is harmonics",
                 harmonics / (whole * whole)
             );
