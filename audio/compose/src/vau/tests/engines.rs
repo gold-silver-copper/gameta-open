@@ -293,3 +293,18 @@ fn the_tune_heard_is_the_tune_written_in_every_version() {
     println!("iron-tide settled: {} faults in {sung} notes", off.len());
     assert!(!off.is_empty());
 }
+
+#[test]
+fn several_things_are_rewritten_at_once_every_so_often() {
+    let page = "(use \"rewriting\") (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+        (phrase rule (then (lifted 1) (lifted 2)))
+        (song t (bpm 120) (key d minor) (players (lead cello))
+          (section 3 full 1 (lead (loop theme))
+            (every 1 (rewrite theme rule) (rewrite rule turned-round))))";
+    let p = piece_of("living", 0, page.to_owned()).unwrap();
+    let all: Vec<(&str, f64)> = (p.versions.iter())
+        .map(|v| (v.phrase.as_str(), v.from))
+        .collect();
+    let both = |at: f64| [("theme", at), ("rule", at)];
+    assert_eq!(all, [both(1.0), both(2.0)].concat());
+}

@@ -3481,16 +3481,17 @@ fn changing(all: &mut Music, ways: &[Way], k: usize) -> Result<(), crate::patter
 
 /// The rewriting a section's line is, and at which of its bars it is done:
 /// `(rewrite ...)` before anyone plays, `(at 5 (rewrite ...))` as the fifth
-/// begins, `(every 2 (rewrite ...))` each time two have gone by. None if the
-/// line is another.
-fn rewriting_in(ev: &mut Eval, l: &Node, len: Q, here: &Here) -> R<Option<(Node, Vec<Q>)>> {
+/// begins, `(every 2 (rewrite ...))` each time two have gone by, one or
+/// several of them. None if the line is another.
+fn rewriting_in(ev: &mut Eval, l: &Node, len: Q, here: &Here) -> R<Option<(Vec<Node>, Vec<Q>)>> {
     if l.head() == Some("rewrite") {
-        return Ok(Some((l.clone(), vec![Q::ZERO])));
+        return Ok(Some((vec![l.clone()], vec![Q::ZERO])));
     }
-    let (Some("at" | "every"), Some([word, n, line])) = (l.head(), l.list()) else {
+    let (Some("at" | "every"), Some([word, n, edits @ ..])) = (l.head(), l.list()) else {
         return Ok(None);
     };
-    if line.head() != Some("rewrite") {
+    let rewrites = |e: &&Node| e.head() == Some("rewrite");
+    if edits.is_empty() || edits.iter().filter(rewrites).count() < edits.len() {
         return Ok(None);
     }
     let by = ev.num(n, here)?;
@@ -3499,7 +3500,7 @@ fn rewriting_in(ev: &mut Eval, l: &Node, len: Q, here: &Here) -> R<Option<(Node,
         if from < Q::ZERO || from >= len {
             return n.fault("that is not a bar of this section");
         }
-        return Ok(Some((line.clone(), vec![from])));
+        return Ok(Some((edits.to_vec(), vec![from])));
     }
     if by < Q::BAR {
         return n.fault("a rewriting every bar is as many as there can be");
@@ -3513,7 +3514,7 @@ fn rewriting_in(ev: &mut Eval, l: &Node, len: Q, here: &Here) -> R<Option<(Node,
     if times.len() > 64 {
         return n.fault("more than 64 rewritings in one section");
     }
-    Ok(Some((line.clone(), times)))
+    Ok(Some((edits.to_vec(), times)))
 }
 
 /// A section's place on the chords it stands on, if it says any: worked out
@@ -3572,9 +3573,9 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut kept = Vec::new();
     for l in lines {
         match rewriting_in(ev, l, len, &there)? {
-            Some((line, times)) => {
+            Some((lines, times)) => {
                 for at in times {
-                    changes.entry(at).or_default().push(line.clone());
+                    changes.entry(at).or_default().extend(lines.iter().cloned());
                 }
             }
             None => kept.push(l.clone()),

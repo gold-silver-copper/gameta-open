@@ -30,9 +30,12 @@
 (op a-tune (one two) here
   (let first-bar '(tune ,@one))
   '(seq ,first-bar ,(moved (pick -2 -1 1 2) first-bar) (tune ,@two) (tune ,@(an-end))))
-; A step of the tune that can be taken again and again.
+; Two steps of the tune, in bars of it that are not the same: they can be
+; taken again and again and never undo each other.
 (op a-stride () here
-  (pick '(in-bar 4 crowned) '(in-bar 4 (lifted 2)) '(in-bar 2 (moved 2)) '(in-bar 3 (moved -2)) 'turned-round '(in-bar 2 (moved -1))))
+  (pick '(in-bar 4 crowned) '(in-bar 4 (lifted 2)) '(in-bar 3 (moved -2)) '(in-bar 3 (moved 1)) '(in-bar 4 (lifted -1))))
+(op a-side-step () here
+  (pick '(in-bar 2 (moved 2)) '(in-bar 2 (moved -1)) '(in-bar 2 (moved 3)) '(in-bar 1 (moved 1)) '(in-bar 1 (moved -2))))
 ; ---- Hammer ----
 ; Three cells, no two alike: turned round, they are another riff.
 (op a-blow () here (pick "X..X.." "X..X." "X.XX." "XX..X" "X....."))
@@ -50,8 +53,10 @@
   (let feet-only '(drums (loop stomp)))
   (let deep-line '(bass (loop (roots (low riff)))))
   (let growing-on '(rewrite picking ,(a-growth)))
+  (let turning-on '(rewrite picking ,(pick 'turned-round '(and-a "X..") '(and-a "XX."))))
   (let joining '(several (rewrite pit (welcoming guests) (hotter-with-time 0.83 0.95)) (rewrite guests turned-round)))
   (let striding '(rewrite theme ,(a-stride)))
+  (let side-step '(rewrite theme ,(a-side-step)))
   '(page
     (use "forms")
     (phrase way ,(if (= (pick 0 1) 1) (progress slow open) (progress open)))
@@ -78,9 +83,9 @@
         (drums tight-kit (level ,(between 8 10)) ,(some-skins) (feet 2) (room -18))
         (guitars ,(pick 'thall 'djent 'eight-string 'baritone) (level ,(between 4 6)) (room ,(between -28 -20)))
         (bass bassgtr (level ,(between 8 11)))
-        (lead ,(hire 'lead-guitar 'viola 'picked-lead 'cello) (level ,(between 2 4)) (room -9) (echo ,(between -18 -14)))
-        (upper ,(hire 'violin 'clean 'horn 'flute) (level ,(between 0 2)) (pan 0.18) (room -9))
-        (keys ,(hire 'grand 'clean-keys 'vibes 'epiano) (level ,(between -2 0)) (pan -0.18) (room -10))
+        (lead ,(hire 'lead-guitar 'viola 'picked-lead 'cello) (level ,(between 2 4)) (echo ,(between -18 -14)))
+        (upper ,(hire 'violin 'clean 'horn 'flute) (level ,(between 0 2)) (pan 0.18))
+        (keys ,(hire 'grand 'clean-keys 'vibes 'epiano) (level ,(between -2 0)) (pan -0.18))
         (held ,(hire 'dark-choir 'dark-pads 'pipe-pad 'darkpad 'air-pads) (level ,(between -5 -2)) (room -6)))
       ,@(pick '(l air) '(l air)
         '(l (section 4 open ,(about 0.36) (over way) (guitars (far (loop riff)))))
@@ -88,8 +93,8 @@
         '(l (section 4 open ,(about 0.7) (over way) (guitars (loop riff)) ,feet-only))
         '(l (section 8 open ,(about 0.28) (over way) (,singer (loop (far (free theme)))))))
       ,(pick
-        '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,striding pit air)
-        '(until ,(between 110 125) seconds pit ,striding air ,growing-on ,@joining pit ,striding))
+        '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,striding pit air ,turning-on ,side-step)
+        '(until ,(between 110 125) seconds pit ,striding air ,growing-on ,@joining pit ,turning-on ,side-step))
       ,@(pick '(l)
         '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop stomp))) ,@(an-edge drums)))
         '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars))))
@@ -118,9 +123,9 @@
   (let floor-line '(sub (loop (pulse ,(pick "X--X------X-----" "X-----X---------" "X---------X--X--" "X-----X-----X---" "X-X-------X-----") (roots (low (low (low way))))))))
   (let joining '(several (rewrite rush (welcoming guests) (hotter-with-time 0.81 0.95)) (rewrite guests turned-round)))
   (let how-often (pick 4 4 2))
-  (let new-blade '(rewrite blades (and-then ,(a-cut))))
+  (let new-blade '(rewrite blades (and-then ,(a-cut)) turned-round turned-round))
   (let first-stride '(rewrite theme ,(a-stride)))
-  (let next-stride '(rewrite theme ,(a-stride)))
+  (let next-stride '(rewrite theme ,(a-side-step)))
   '(page
     (use "forms")
     (phrase way ,(progress))
@@ -134,7 +139,7 @@
     (phrase cuts (seq run run run run))
     (phrase blades (then ,(a-swap) ,@(some-cuts)))
     (phrase rush
-      (section 8 full ,(about 0.77) (over way) ,hands ,floor-line (lead (loop (free theme))) (every ,how-often (rewrite cuts (recut blades))) (every ,how-often (rewrite blades turned-round))))
+      (section 8 full ,(about 0.77) (over way) ,hands ,floor-line (lead (loop (free theme))) (every ,how-often (rewrite cuts (recut blades)) (rewrite blades turned-round))))
     (phrase air ,(a-hush singer (pick 4 8)))
     (song ,(a-name)
       (style engine)
@@ -147,12 +152,12 @@
       (players
         ,(a-drummer break bpm 6)
         (sub ,(pick 'long-808 '808-bass) (level ,(between 4 6)))
-        (growl ,(pick 'reese-bass 'deep-bass) (level ,(between 1 3)) (cut 80) (room -20))
+        (growl ,(pick 'reese-bass 'deep-bass) (level ,(between 1 3)))
         (bass bassgtr (level ,(between 4 7)))
-        (lead ,(hire 'viola 'epiano 'cello 'lead-guitar 'clarinet) (level ,(between 3 5)) (room -10) (echo ,(between -18 -14)))
-        (upper ,(hire 'violin 'clean 'flute 'viola) (level ,(between 0 2)) (pan 0.18) (room -9))
+        (lead ,(hire 'viola 'epiano 'cello 'lead-guitar 'clarinet) (level ,(between 3 5)) (echo ,(between -18 -14)))
+        (upper ,(hire 'violin 'clean 'flute 'viola) (level ,(between 0 2)) (pan 0.18))
         (held ,(hire 'dark-pads 'pad 'pipe-pad 'air-pads) (level ,(between -2 1)) (room -8))
-        (keys ,(hire 'grand 'clean-keys 'vibes) (level ,(between -2 1)) (pan -0.18) (room -10)))
+        (keys ,(hire 'grand 'clean-keys 'vibes) (level ,(between -2 1)) (pan -0.18)))
       ,@(pick '(l air) '(l air)
         '(l (section 8 open ,(about 0.28) (over way) (,singer (loop (far (free theme))))))
         '(l (section 4 open ,(about 0.69) (over way) ,hands (keys (loop (arp 1/2 way)))))

@@ -15,7 +15,7 @@
   air
   (until 125 seconds pit
     (rewrite picking (and-a "X.X.")) (rewrite pit (welcoming guests) (hotter-with-time 0.82 0.95)) (rewrite guests turned-round)
-    pit (rewrite theme (in-bar 2 (moved 2)) (in-bar 4 crowned)) air (rewrite picking turned-round))
+    pit (rewrite theme (in-bar 2 (moved 2)) (in-bar 4 crowned)) air (rewrite picking turned-round) (rewrite theme (in-bar 3 (moved 1))))
   (rewrite shadow (back-to theme)) (rewrite theme as-written) (rewrite picking as-written)
   (rewrite pit the-finale (joined-by (lead (loop (free theme)))) (joined-by (upper (loop (free shadow)))))
   pit (rewrite way homeward) (rewrite air (as-a close) (cooler 0.15) let-go) air)

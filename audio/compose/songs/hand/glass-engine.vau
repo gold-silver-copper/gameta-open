@@ -8,7 +8,7 @@
 (phrase blades (then (traded 2 3) (rolled 4) (stuttered 2) (flipped 3) (hiccuped 3)))
 (phrase guests (then (keys (loop (arp 1/2 way))) (upper (loop (free theme))) (held (loop (low way)))))
 (phrase rush (section 8 full 0.75 (over way) (break (loop cuts)) (sub (loop (pulse "X--X------X-----" (roots (low (low (low way))))))) (lead (loop (free theme)))
-    (every 4 (rewrite cuts (recut blades))) (every 4 (rewrite blades turned-round))))
+    (every 4 (rewrite cuts (recut blades)) (rewrite blades turned-round))))
 (phrase air (section 4 still 0.35 (over way) (held (loop way)) (lead (loop (far (free theme))))))
 (song glass-engine
   (bpm 172) (key f# minor) (seed 80110) (hall 2.4 1.1) (press 3 0.4) (world (varied 0.7) (loose 0.3) (moving 0.4))
