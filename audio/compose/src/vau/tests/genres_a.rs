@@ -1974,6 +1974,81 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
     assert!(!not_theirs(&high).is_empty());
 }
 
+/// What the violas strike in a solo while its last note is held, two beats of it
+/// or more: how many notes, and those a half step from it.
+fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
+    let lines = parts(song);
+    let none = Vec::new();
+    let of = |who: &str| line_of(lines.get(who).unwrap_or(&none));
+    let (solo, violas) = (of("solo"), of("violas"));
+    let (mut all, mut rubs) = (0, Vec::new());
+    for s in super::scenes(page).iter().filter(|s| s.role == "quiet") {
+        let end = s.from + s.bars * song.meter.to_f64() - 1e-3;
+        let Some(held) = solo.iter().rfind(|n| n.0.to_f64() < end) else {
+            continue;
+        };
+        let from = held.0.to_f64() - 1e-3;
+        if end - from < 0.5 - 2e-3 {
+            continue;
+        }
+        for n in violas
+            .iter()
+            .filter(|n| (from..end).contains(&n.0.to_f64()))
+        {
+            all += 1;
+            let apart = (n.2 - held.2).round().rem_euclid(12.0);
+            if apart == 1.0 || apart == 11.0 {
+                rubs.push(format!(
+                    "{} under {} at {:.2}",
+                    n.2,
+                    held.2,
+                    n.0.to_f64() + 1.0
+                ));
+            }
+        }
+    }
+    (all, rubs)
+}
+
+/// The violas come in under a soloist's long note, and never a half step from it.
+#[test]
+fn nobody_rubs_against_a_held_note() {
+    let g = &GENRES[3];
+    let (mut all, mut wrong) = (0, Vec::new());
+    // (95006 and 95175 did.)
+    for n in (700..860).chain([95_006, 95_175]) {
+        let p = played(g, Draw::Kind("concerto"), n).unwrap_or_else(|e| panic!("{e}"));
+        let (some, rubs) = under_the_held(&p.page, &p.song);
+        all += some;
+        wrong.extend(rubs.into_iter().map(|r| format!("{n}: {r}")));
+    }
+    assert!(all > 200, "only {all} notes under a held one");
+    assert!(wrong.is_empty(), "{} of {all}: {wrong:#?}", wrong.len());
+    // Three notes under a held tonic, the second the note below it: caught, unless it is asked
+    // to keep clear; and then nothing else has moved.
+    let tune = "(tune (- 2) (5 1/2) (7 1/2) (3 1))";
+    let page = |violas: &str| {
+        format!(
+            "(use \"baroque-concerto\")
+(phrase flight (seq (tune (1 4)) (tune (3 1) (2 1) (1 2))))
+(song t (bpm 90) (key d harmonic) (players (solo oboe) (violas viola))
+(section 2 quiet 0.4 (solo (free flight)) (violas (seq (rest 1) {violas}))))"
+        )
+    };
+    let heard = |violas: &str| {
+        let page = page(violas);
+        let song = song("page", &page, books::shelf).unwrap_or_else(|e| panic!("{e}"));
+        let line = line_of(&parts(&song)["violas"]);
+        let pitches: Vec<f32> = line.iter().map(|n| n.2).collect();
+        (under_the_held(&page, &song), pitches)
+    };
+    let ((all, rubs), was) = heard(&format!("(free {tune})"));
+    assert_eq!((all, rubs.len()), (3, 1), "{rubs:?}");
+    let ((all, rubs), now) = heard(&format!("(clear-of flight harmonic {tune})"));
+    assert_eq!((all, rubs.len()), (3, 0), "{rubs:?}");
+    assert_eq!(now, [was[0], was[1] + 1.0, was[2]]);
+}
+
 /// The marks and a page of each kind, for whoever is writing them.
 #[test]
 #[ignore = "a report, run by hand"]
