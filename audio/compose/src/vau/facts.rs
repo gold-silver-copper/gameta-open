@@ -102,6 +102,7 @@ fn sounds(e: &Event) -> bool {
         | What::Grows
         | What::Lingers
         | What::Sway { .. }
+        | What::Turn { .. }
         | What::Section { .. }
         | What::Stands(_) => false,
     }

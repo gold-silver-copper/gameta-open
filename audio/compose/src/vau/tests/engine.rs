@@ -130,10 +130,18 @@ fn cut(song: &Song, from: Q, bars: Q) -> Result<Score, String> {
             _ => None,
         })
         .fold(few.music.len, |a, b| a.max(b));
-    few.music.len = long;
+    // (And a song is so many whole bars of four beats, as every page's is:
+    // four bars of seven eighths are not, and what they lack is silent.)
+    let whole = Q::bars(long.0.floor());
+    let long = if whole < long.0 {
+        whole.plus(Q::BAR).map_err(|e| e.0)?
+    } else {
+        whole
+    };
+    few.music.len.0 = long;
     for e in &mut few.music.events {
         if matches!(e.what, What::Section { .. }) {
-            e.len = long.0;
+            e.len = long;
         }
     }
     play::score(&few).map(|s| s.0).map_err(|e| e.0)
@@ -268,6 +276,21 @@ fn a_song_the_engine_refuses_or_nobody_hears_is_caught() {
     }
     assert!(unsound("x", &[0.1, f32::NAN], 0.0).is_err());
     assert!(unsound("x", &[0.1, 1.5], 0.0).is_err());
+}
+
+#[test]
+fn a_song_in_seven_eighths_is_cut_where_it_can_be() {
+    let page =
+        "(song t (bpm 120) (meter 7/8) (key d minor) (players (lead cello) (drums tight-kit))
+(section 8 open 0.4 (lead (loop (tune (1 7/2)))) (drums (loop (grid (kick \"X-------------\")))))
+(section 8 full 0.9 (lead (loop (tune (5 7/2)))) (drums (loop (grid (kick \"X-------------\"))))))";
+    let (song, _) = told("t", page, shelf, false).unwrap();
+    assert_eq!(song.music.len.0, Q::bars(14));
+    let few = cut(&song, Q::ZERO, Q::ratio::<7, 2>()).unwrap();
+    assert_eq!(few.chart.end, Q::bars(4));
+    for whole in [true, false] {
+        assert_eq!(goes_all_the_way(page, whole), Ok(()));
+    }
 }
 
 #[test]

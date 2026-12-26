@@ -123,9 +123,24 @@
   (let m (written-out m here))
   (if (if (count m) (is (called m) 'razor) 0)
     '(razor ,(nth m 1) ,@(tail (tail m)) ,(nth m 2))
-  (if (if (count m) (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join) (is (called m) 'rates)) 0)
+  (if (if (count m) (+ (tuneful m) (barred m) (is (called m) 'then) (is (called m) 'join) (is (called m) 'rates) (is (called m) 'shape)) 0)
     '(,(called m) ,@(tail m) ,(nth m 1))
     (strokes-by 'turn 3 m))))
+; A shape's ways further from their middle, and nearer to it: a hand that does
+; more, or less.
+(op wider (m) here (shape-spread 3/2 (written-out m here)))
+(op narrower (m) here (shape-spread 2/3 (written-out m here)))
+(op shape-spread (by m) here ; (3/2: half as far again)
+  (let about (/ (shape-sum m 1) (shape-many m 1)))
+  (item-by-item (vau (x k all) there
+      (if (is x '-) x
+        (if (count x) '(,(shape-put (called x) by about) ,(shape-put (nth x 1) by about)) (shape-put x by about)))) m))
+(op shape-put (x by about) here (+ about (* by (- (eval x here) about))))
+(op shape-sum (m k) here
+  (if (< (count m) k) 0
+    (+ (if (is (nth m k) '-) 0 (eval (if (count (nth m k)) (called (nth m k)) (nth m k)) here)) (shape-sum m (+ k 1)))))
+(op shape-many (m k) here
+  (if (< (count m) k) (if (= k 1) 1 0) (+ (if (is (nth m k) '-) 0 1) (shape-many m (+ k 1)))))
 ; Its bones: of each bar the first note of a beat or more, and the last.
 (op bare (m) here
   (let m (written-out m here))
