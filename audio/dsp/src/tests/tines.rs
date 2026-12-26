@@ -188,7 +188,7 @@ fn every_knob_from_end_to_end_is_sound() {
                 x.push(piano.run().0);
             }
             assert_finite(&x);
-            assert!(crate::measure::peak(&x) < 6.0, "knob {which} at {rate}");
+            assert!(crate::measure::peak(&x) < 16.0, "knob {which} at {rate}");
         }
     }
     let mut wrong = Tines::new(

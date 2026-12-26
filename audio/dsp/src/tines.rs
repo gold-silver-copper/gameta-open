@@ -82,6 +82,8 @@ pub struct Setup {
     /// The tremolo: swings a second (0.1 to 16) and how far across (0 to 1).
     pub rate: f32,
     pub depth: f32,
+    /// Its volume, after all that (dB): -24 to 24.
+    pub level: f32,
 }
 
 impl Setup {
@@ -100,6 +102,7 @@ impl Setup {
         treble: 0.0,
         rate: 4.6,
         depth: 0.5,
+        level: 8.4,
     };
 
     /// Everything in its range; what is no number, as [`Setup::STAGE`] has
@@ -122,6 +125,7 @@ impl Setup {
             treble: to(self.treble, -18.0, 18.0, d.treble),
             rate: to(self.rate, 0.1, 16.0, d.rate),
             depth: to(self.depth, 0.0, 1.0, d.depth),
+            level: to(self.level, -24.0, 24.0, d.level),
         }
     }
 }
@@ -427,6 +431,8 @@ pub struct Tines {
     tube: AdaaTanh,
     push: f32,
     pushed: f32,
+    volume: f32,
+    wanted: f32,
     low: Biquad,
     high: Biquad,
     tremolo: Tremolo,
@@ -459,6 +465,8 @@ impl Tines {
             hiss: Biquad::bandpass(r, 900.0, 0.6),
             fades: ((-1.0 / (KNOCK.2 * r)).exp(), (-1.0 / (LANDS.1 * r)).exp()),
             tube: AdaaTanh::default(),
+            wanted: 10f32.powf(setup.level / 20.0),
+            volume: 10f32.powf(setup.level / 20.0),
             pushed: PUSH * 10f32.powf(setup.drive / 20.0),
             push: PUSH * 10f32.powf(setup.drive / 20.0),
             low: Biquad::lowshelf(r, 150.0, 0.7, setup.bass),
@@ -502,6 +510,7 @@ impl Tines {
             self.tremolo.turn(r, setup.rate);
         }
         self.pushed = PUSH * 10f32.powf(setup.drive / 20.0);
+        self.wanted = 10f32.powf(setup.level / 20.0);
         self.tremolo.depth = setup.depth;
     }
 
@@ -679,7 +688,8 @@ impl Tines {
             y = 0.0;
         }
         self.silent = !any;
-        self.tremolo.run(y)
+        self.volume += self.glide as f32 * (self.wanted - self.volume);
+        self.tremolo.run(self.volume * y)
     }
 }
 
@@ -942,6 +952,8 @@ crate::restore_fields!(Tines {
     tube,
     push,
     pushed,
+    volume,
+    wanted,
     low,
     high,
     tremolo,

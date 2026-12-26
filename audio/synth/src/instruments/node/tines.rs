@@ -52,6 +52,7 @@ pub const CLEAN_KEYS: TinesPreset = TinesPreset {
         close: 0.35,
         age: 0.1,
         depth: 0.0,
+        level: -3.8,
         ..Setup::STAGE
     },
 };
@@ -71,6 +72,7 @@ pub const WORN_KEYS: TinesPreset = TinesPreset {
         treble: -9.0,
         rate: 2.8,
         depth: 0.35,
+        level: 10.2,
         ..Setup::STAGE
     },
 };
