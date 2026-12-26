@@ -214,6 +214,6 @@
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
       (rewrite sway as-written)
-      (rewrite drop as-written the-finale (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
+      (rewrite drop as-written the-finale (joined-by (held (loud -8 (loop (low way))))) ,stabs (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))

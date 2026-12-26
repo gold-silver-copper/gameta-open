@@ -210,6 +210,6 @@
       (rewrite theme as-written)
       (rewrite way as-written)
       (rewrite sway as-written)
-      (rewrite drop the-finale (joined-by (lead (loop (free theme)))))
+      (rewrite drop the-finale (joined-by (keys (loop (arp 1/2 way)))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))

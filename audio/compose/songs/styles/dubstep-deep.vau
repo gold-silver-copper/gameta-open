@@ -212,6 +212,6 @@
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
       (rewrite beats as-written)
       (rewrite sway as-written)
-      (rewrite drop as-written (hotter 0.02) (joined-by (lead (loop (free theme)))))
+      (rewrite drop as-written (hotter 0.02) (joined-by (held (loud -6 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))

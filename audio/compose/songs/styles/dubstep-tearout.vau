@@ -176,11 +176,11 @@
   ; riff comes home at once, or out of a calm, alone and in one blow.)
   (let plan (pick
     '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,lone up ,@sung-crush ,@halves ,@further ,@to-the-last)
-    '(l ,(an-opening) up drop ,@elsewhere ,lone up ,@first-hit ,@hit-drop ,@further ,wide up ,@sung-crush ,@halves)
+    '(l ,(an-opening) up drop ,@elsewhere ,lone up ,@first-hit ,@sung-hit ,@further ,wide up ,@crushed-drop ,@halves)
     '(l ,(an-opening) up drop ,@first-hit ,@elsewhere ,wide up ,@crushed-drop ,@struck-anew ,@halves ,@further ,@to-the-last)
     '(l ,(a-falling-in) drop ,@first-hit ,@elsewhere ,short up ,@sung-hit ,@further ,wide-and-down ,@crushed-drop ,@halves)
     '(l ,(a-falling-in) drop ,@elsewhere ,lone ,@first-hit ,@sung-crush ,@halves ,@further ,@to-the-last)
-    '(l ,(an-opening) up drop ,@elsewhere ,short up ,@first-hit ,@crushed-drop ,@further ,wide-and-down ,@struck-anew ,@halves)))
+    '(l ,(an-opening) up drop ,@elsewhere ,short up ,@first-hit ,@struck-anew ,@further ,wide-and-down ,@crushed-drop ,@halves)))
   '(page
     ; tearout: one bar of stabs, and all of them are on it
     (use "forms")
@@ -238,6 +238,6 @@
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
       (rewrite sway as-written)
-      (rewrite drop the-finale (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
+      (rewrite drop the-finale (joined-by (held (loud -8 (loop (low way))))) (joined-by (keys (loop (pulse "X-----X---------" way)))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
