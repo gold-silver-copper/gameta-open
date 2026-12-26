@@ -201,10 +201,10 @@ pub struct Patch {
     /// for nothing (0 out, 1 stopped).
     pub hand_in: bool,
     pub hand: f32,
-    /// How much of its bell's beam ([`BEAM`]) a listener stands in, as a share
-    /// of it in dB: a trumpet and a trombone point at who listens (1); a horn
-    /// points away and a tuba up, and half of it comes back off the wall.
-    pub beams: f32,
+    /// How far its bell points past who listens: 0 at them, 1 away. The less
+    /// at them the less of its beam ([`BEAM`]) they stand in, and the more of
+    /// its top goes elsewhere.
+    pub turned: f32,
     /// What a listener gets of the wave the bell lets out.
     pub gain: f32,
 }
@@ -231,7 +231,7 @@ impl Patch {
         cylinder: 1.0,
         hand_in: false,
         hand: 0.0,
-        beams: 1.0,
+        turned: 0.0,
         gain: 5.6e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
@@ -247,19 +247,19 @@ impl Patch {
         shape: 0.7,
         cup: 1.5e-5,
         throat: (0.0033, 0.02),
-        lips: (0.018, (5.94, 22.5), 1.12),
-        late: 2.37,
+        lips: (0.018, (2.46, 24.9), 1.25),
+        late: 1.75,
         // (A recorded trombone's top opens in a tenth of a second and more.)
         opens: (0.5, 0.12),
-        struck: 2.9,
+        struck: 2.04,
         wanders: 1.0,
         exact: 11.0,
         over: 0.4,
-        breath: (1600.0, 12400.0),
-        cylinder: 0.37,
+        breath: (700.0, 7500.0),
+        cylinder: 0.22,
         hand_in: false,
         hand: 0.0,
-        beams: 1.0,
+        turned: 0.5,
         gain: 7.5e-4,
     };
     /// A horn in F (the French horn).
@@ -286,7 +286,7 @@ impl Patch {
         // Hz, as Dell and others 2010 measured them. On one of the places
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
-        beams: 0.5,
+        turned: 0.65,
         gain: 2.07e-3,
     };
     /// A tuba in B flat.
@@ -310,7 +310,7 @@ impl Patch {
         cylinder: 0.14,
         hand_in: false,
         hand: 0.0,
-        beams: 0.5,
+        turned: 0.8,
         gain: 3.4e-3,
     };
 
@@ -1626,8 +1626,10 @@ pub struct Brass {
     /// The beam: what is under it, and the pole of that low-pass.
     beam: f32,
     beam_pole: f32,
-    /// How much more of what is over it stands in the beam.
+    /// How much more of what is over it stands in the beam, and the pole that
+    /// takes the top off a bell that points elsewhere, as it points now.
     beams: f32,
+    aside_pole: f32,
     /// What has reached the players' bells, each as near as it is heard
     /// from (as a player's own), and the samples since any of them sounded.
     reached: Ring<f32>,
@@ -1708,11 +1710,9 @@ impl Brass {
             bell,
             aside: 0.0,
             beam: 0.0,
-            beams: BEAM.powf(patch.beams) - 1.0,
-            beam_pole: tube::pole(
-                rate,
-                BEAM.powf(patch.beams) * C / (1.2266 * TAU * patch.bell),
-            ),
+            beams: 0.0,
+            aside_pole: 1.0,
+            beam_pole: tube::pole(rate, BEAM * C / (1.2266 * TAU * patch.bell)),
             middle: 1.0,
             clock: 0,
             reach: (crate::hz(low - 0.5), crate::hz(top + 0.5)),
@@ -1720,6 +1720,7 @@ impl Brass {
         };
         let middle = crate::hz((0.5 * (low + top)).round());
         brass.middle = brass.tube(middle, patch.resonance(middle)).heard;
+        brass.point();
         brass
     }
 
@@ -2121,6 +2122,19 @@ impl Brass {
     /// What the player does besides the notes, from this sample.
     pub fn turn(&mut self, turns: Turns) {
         self.horn.turns = turns.held();
+        self.point();
+    }
+
+    /// Its bell where it points now: past who listens as far as its player
+    /// has it, and from there on as far as is asked.
+    fn point(&mut self) {
+        let own = self.patch.turned;
+        let away = own + (1.0 - own) * self.horn.turns.away;
+        self.beams = (BEAM - 1.0) * (1.0 - away);
+        self.aside_pole = match away > 0.0 {
+            true => tube::pole(self.horn.rate, 0.4 * C / (self.patch.bell * away)),
+            false => 1.0,
+        };
     }
 
     /// Every note it holds let go now: each ends as a breath ends.
@@ -2178,14 +2192,10 @@ impl Brass {
         // In its beam: more of what is over the corner where its end begins to
         // let waves go, none of that more from behind.
         self.beam += (heard - self.beam) * self.beam_pole;
-        let more = self.beams * (1.0 - horn.turns.away);
-        let heard = heard + more * (heard - self.beam);
-        if horn.turns.away <= 0.0 {
-            self.aside = heard;
-            return heard;
-        }
-        let corner = 0.4 * C / (self.patch.bell * horn.turns.away);
-        self.aside += (heard - self.aside) * tube::pole(horn.rate, corner);
+        let heard = heard + self.beams * (heard - self.beam);
+        // Pointed elsewhere, a bell keeps its top to itself: what is shorter
+        // than it is wide goes where it points.
+        self.aside += (heard - self.aside) * self.aside_pole;
         self.aside
     }
 }
@@ -2198,6 +2208,7 @@ crate::restore_fields!(Brass {
     beam,
     beam_pole,
     beams,
+    aside_pole,
     reached,
     quiet,
     middle,
