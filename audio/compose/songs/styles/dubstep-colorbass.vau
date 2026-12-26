@@ -33,7 +33,7 @@
 (op leaping (line) here (eval '(re-rooted ,(by-the-bar (source 'way here)) (quote ,line)) here))
 (op leaps-of ('line) here (step '(low (low (free ,(leaping (source line here))))) here))
 (op replies-of ('line 'word) here
-  (step '(low (low (free ,(answering-with (leaping (source line here)) (source word here))))) here))
+  (step '(low (low (free ,(answering (leaping (source line here)) (source word here))))) here))
 
 (op a-key () here
   '(key ,(pick 'd 'eb 'e 'f 'f# 'g) ,(pick 'major 'lydian 'major 'dorian)))
@@ -89,8 +89,8 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (closing-blow (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
+    (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
+          (a-last-blow (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.29) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4)))))))

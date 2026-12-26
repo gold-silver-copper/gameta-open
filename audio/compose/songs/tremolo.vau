@@ -23,9 +23,9 @@
 ; What the band makes of it. The feet take its pace and keep it, all sixteenths
 ; as soon as there are any; or every stroke of it, gaps and all; or eighths; or
 ; only the hard ones and the last beat, which leads on.
-(op treading ('w) here (if (busy-from (source w here) 1) "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-"))
-(op busy-from (s k) here
-  (if (< (count s) k) 0 (if (+ (is (eval (nth s k) here) "X---") (is (eval (nth s k) here) "x---") (is (eval (nth s k) here) "X-x-") (is (eval (nth s k) here) "x-x-")) (busy-from s (+ k 1)) 1)))
+(op treading ('w) here (if (paced (source w here) 1) "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-"))
+(op paced (s k) here
+  (if (< (count s) k) 0 (if (+ (is (eval (nth s k) here) "X---") (is (eval (nth s k) here) "x---") (is (eval (nth s k) here) "X-x-") (is (eval (nth s k) here) "x-x-")) (paced s (+ k 1)) 1)))
 (op steady (w) here w)
 (op stepping ('w) here "x-x-x-x-x-x-x-x-")
 (op beat-hard (c) here
@@ -55,7 +55,7 @@
 ; ---- The tune ----
 ; Where a bar stands, and a bar of it from there on the way to the next.
 (op stand-of (bar) here (eval (called (nth bar 1)) here))
-(op next-door (x y) here (if (< x y) (+ x 1) (if (< y x) (- x 1) x)))
+(op beside (x y) here (if (< x y) (+ x 1) (if (< y x) (- x 1) x)))
 ; (In three the turn is quicker: there are only three beats of it.)
 (op turning-bar (x near-it meter) here
   (if (< meter 1) '(tune (,x 3/2) (,near-it 1/2) (,x 2)) '(tune (,x 1) (,near-it 1) (,x 2))))
@@ -145,4 +145,4 @@
   (step '(tune ,@(item-by-item (vau (one k all) there
       (led-on (eval (called one) here) (eval (called (nth c (+ k 1))) here) (eval (nth one 1) here) off)) c)) here))
 (op led-on (d to long off) here
-  '(several ,@(each j (- long 1) '(,d 4)) (,d ,(- 4 off)) (,(if (= d to) d (next-door to d)) ,off)))
+  '(several ,@(each j (- long 1) '(,d 4)) (,d ,(- 4 off)) (,(if (= d to) d (beside to d)) ,off)))

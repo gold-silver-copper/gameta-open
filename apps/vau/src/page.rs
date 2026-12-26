@@ -1272,6 +1272,7 @@ fn score_gestures(
     meter: f64,
 ) -> (Vec<Slide>, Vec<Vec<(f64, f32)>>) {
     use compose::pattern::score::{Part, Voiced};
+    use synth::instruments::node::Eights;
     use synth::instruments::node::band::Band;
     let slots = crate::meter::slots_for(score, players);
     let mut slides = Vec::new();
@@ -1332,11 +1333,13 @@ fn score_gestures(
                         d.push((at.to_f64() / meter, (len.to_f64() / meter) as f32));
                     }
                 }
-                if let Some(band) = voice.any().downcast_ref::<Voiced<Band>>() {
-                    for n in &band.notes {
-                        if let Some(glide) = n.v.glide {
-                            push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
-                        }
+                let any = voice.any();
+                let glides = (any.downcast_ref::<Voiced<Band>>())
+                    .map(|b| &b.notes)
+                    .or_else(|| any.downcast_ref::<Voiced<Eights>>().map(|b| &b.notes));
+                for n in glides.into_iter().flatten() {
+                    if let Some(glide) = n.v.glide {
+                        push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
                     }
                 }
             }

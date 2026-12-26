@@ -5,6 +5,7 @@
 pub const SR: f32 = 44_100.0;
 
 pub mod amp;
+pub mod bass808;
 pub mod bowed;
 pub mod brass;
 pub mod cello;
@@ -54,6 +55,7 @@ pub mod wind;
 pub mod wobble;
 
 pub use amp::{Amp, Cab, Triodes};
+pub use bass808::{Bass808, Tone808};
 pub use bowed::{Bowed, Bowing, Patch as BowedPatch};
 pub use brass::{Brass, Breath, Patch as BrassPatch};
 pub use chorus::{Chorus, Ensemble, Phaser, Rotary};

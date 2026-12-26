@@ -187,14 +187,12 @@
 (op ct-part (all who k) here (if (is (called (nth all k)) who) (nth all k) (ct-part all who (+ k 1))))
 (op struck-by ('stroke 'm) here
   (if (is stroke 'plain) (eval m here) (eval '(pulse ,stroke ,m) here)))
-; (The cellos have the bass's part an octave up: `transpose`, since a note out of
-; the key is written by its name, and `high` leaves that where it is.)
 ; Whoever strikes again and again holds the last chord with the others.
 (op last-chord-held (m) here
   (let whole-bars (- (eval (nth m 1) here) 1))
   (item-by-item (vau (l k all) there
       (if (form-says l 'bass) '(bass (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars (sung-by bass weave))))
-        (if (form-says l 'cellos) '(cellos (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars (transpose 12 (sung-by bass weave)))))
+        (if (form-says l 'cellos) '(cellos (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars (high (sung-by bass weave)))))
         (if (form-says l 'keys) '(keys (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars ,(nth (nth l 1) 2)))) l)))) m))
 ; ==== Writing one ====
 ; The plan: tonic, mode, the fifth's key and the other key (semitones
@@ -405,7 +403,7 @@
     (phrase weave ,(ct-with-names woven-first))
     (phrase tutti
       (section 8 ,(if (= start 1) 'full 'open) ,(pick 0.82 0.8 0.78 0.81) (over ground)
-        (violins (sung-by violins weave)) (violas (sung-by violas weave)) (cellos ,(if octaves '(struck-by "----x-x-----x-x-" (transpose 12 (sung-by bass weave))) '(transpose 12 (sung-by bass weave))))
+        (violins (sung-by violins weave)) (violas (sung-by violas weave)) (cellos ,(if octaves '(struck-by "----x-x-----x-x-" (high (sung-by bass weave))) '(high (sung-by bass weave))))
         (bass (struck-by ,stroke (sung-by bass weave))) (keys (pulse ,chord-stroke (low ground)))))
     ; How much of it is said and in which keys; the steps from each to the next.
     (phrase plan (then ,@(each k (- n 1) (ct-becomes plan form k))))

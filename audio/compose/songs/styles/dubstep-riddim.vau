@@ -38,12 +38,12 @@
 ; Three for the drops, and the fourth for the finale. (A stroke left out is
 ; the last thing done to a bar, or it would be filled again.)
 (op some-bends () here
-  (let gap '(in-odd (gapped ,(pick 3 4))))
-  '(then ,@(pick '(l ,gap (in-bar 4 half-pace) (in-bar 2 sunk))
-                 '(l ,gap (in-bar 2 fuller) (in-bar 4 half-pace))
-                 '(l (in-bar 4 half-pace) ,gap (in-bar 2 sunk))
-                 '(l ,gap (in-bar 4 half-pace) (in-bar 2 half-pace))
-                 '(l (in-bar 2 fuller) ,gap (in-bar 4 half-pace)))
+  (let gap '(in-odd (opened ,(pick 3 4))))
+  '(then ,@(pick '(l ,gap (in-bar 4 dragged) (in-bar 2 sunk))
+                 '(l ,gap (in-bar 2 fuller) (in-bar 4 dragged))
+                 '(l (in-bar 4 dragged) ,gap (in-bar 2 sunk))
+                 '(l ,gap (in-bar 4 dragged) (in-bar 2 dragged))
+                 '(l (in-bar 2 fuller) ,gap (in-bar 4 dragged)))
      (in-odd fuller)))
 
 ; ---- The tune: a chant ----
@@ -82,8 +82,8 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (closing-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
+    (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
+          (a-last-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.27) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.24) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))

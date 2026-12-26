@@ -169,7 +169,7 @@
 (op home-open (m) here (item-by-item (vau (c k all) there (if (= k all) '(1 ,(nth c 1) open) c)) (source m here)))
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending () here
-  '(s (rewrite theme every-other-gone) (rewrite way home-open)
+  '(s (rewrite theme let-go) (rewrite way home-open)
       ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking thinner))) all-leave)
              '(rewrite scene as-written (so 8 close ,(metal-hot 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
       scene))

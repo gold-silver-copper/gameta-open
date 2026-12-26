@@ -89,7 +89,7 @@
   (if (is kind 'relief) '(e (at 3 (rewrite comp (struck-like theme) (anew emptier turned-round fuller))))
   (if (is how 'against) '(e (rewrite theme (back-to motif)) ,home-chords ,@(if (= cast 1) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.85 0)))))
   (if (is how 'whole) '(e ,@(if (= cast 2) '(e (rewrite shadow (back-to theme) (late-by 2))) '(e)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-  (if (is kind 'close) '(e (rewrite theme every-other-gone) (rewrite way brought-home))
+  (if (is kind 'close) '(e (rewrite theme let-go) (rewrite way brought-home))
     '(e)))))))))))))
 ; ---- Who plays what ----
 ; (`cast` is who has the tune when it is home, before everybody has it: the first
