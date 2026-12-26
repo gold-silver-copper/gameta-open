@@ -195,6 +195,9 @@ pub struct Strung {
     pub twist: f32,
 }
 
+/// Bench only: 1, a string nobody bows is not computed.
+pub static IDLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 #[derive(Clone)]
 pub struct Str {
     plus: Line,
@@ -459,6 +462,12 @@ impl Str {
     /// wave that reaches the bridge is given (m/s). `stops` are its
     /// fingers; `hair` the bow, where it is on this string.
     pub fn arrive(&mut self, stops: &[Stop; STOPS], hair: Option<Hair>) -> f32 {
+        if hair.is_none() && IDLE.load(std::sync::atomic::Ordering::Relaxed) == 1 {
+            self.from_nut = 0.0;
+            self.arrived = 0.0;
+            self.follow *= 0.9998;
+            return 0.0;
+        }
         let end = Tap::at(self.nut - 1.0);
         let back = end.read(&self.minus);
         self.from_nut = -NUT * end.read(&self.plus);
