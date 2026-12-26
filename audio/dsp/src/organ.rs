@@ -243,7 +243,7 @@ impl Rank {
     pub const STRING: Rank = Rank {
         kind: Kind::Open,
         wide: 0.085,
-        thrown: 8.0,
+        thrown: 9.5,
         aimed: 1.0,
         noise: 0.05,
         cut: 20.0,
@@ -345,7 +345,7 @@ impl Registration {
         ],
         low: 36.0,
         top: 96.0,
-        gain: 0.0208,
+        gain: 0.0185,
     };
     /// The pedal: a stopped 16', an open 8' and a 16' reed under them.
     /// Its keys are written where they sound (the 16' stops are the
@@ -815,6 +815,9 @@ const DEEPEST: f32 = 0.25;
 /// comes up, and how fast that dies (s).
 const BREATH: (f32, f32) = (0.018, 900.0);
 const ACTION: (f32, f32) = (0.10, 0.005);
+/// How unsteady a bellows' wind is (a share of it, on the mean), and how fast it
+/// wanders (Hz): a held pipe wavers by a tenth or two of a decibel.
+const GUSTS: (f32, f32) = (0.015, 4.0);
 /// Seconds a stop takes to come on or go.
 const SLIDES: f32 = 0.03;
 
@@ -861,6 +864,9 @@ pub struct Organ {
     boxes: f32,
     hiss: White,
     blows: (f32, f32),
+    /// The wind's wandering, and the low-pass that slows it.
+    gust: f32,
+    gusts: f32,
     trunk: f32,
     acts: f32,
     acted: (f32, f32),
@@ -966,6 +972,8 @@ impl Organ {
             boxes: 0.0,
             hiss: White::new(0x0461),
             blows: (0.0, 0.0),
+            gust: 0.0,
+            gusts: pole(rate, GUSTS.1),
             trunk: pole(rate, BREATH.1),
             acts: (-1.0 / (ACTION.1 * rate)).exp(),
             acted: (0.0, 0.0),
@@ -1488,6 +1496,11 @@ impl Organ {
         let sag = self.loft.sag;
         let flat = sag * SAGS * (self.tuned - self.wind - HOLDS).max(0.0);
         let mut wind = (1.0 - sag * (1.0 - self.wind)).clamp(0.3, 1.0);
+        // (No bellows is quite steady. The white is even from -1 to 1, so its
+        // low-pass has a mean swing of the root of a sixth of the pole.)
+        let white = self.hiss.sample();
+        self.gust += self.gusts * (white - self.gust);
+        wind *= 1.0 + self.loft.air * GUSTS.0 / (self.gusts / 6.0).sqrt() * self.gust;
         // (The tremulant eases in while it rocks, and out after.)
         let shaken = |at: &u16| {
             let pipe = self.pipes.get(usize::from(*at));
@@ -1544,7 +1557,6 @@ impl Organ {
         }
         self.drawn = drawn;
         // The wind in the trunks while a key is down, and the action.
-        let white = self.hiss.sample();
         let blows = if keys { BREATH.0 * self.loft.air } else { 0.0 };
         let ease = if keys { EASES } else { 0.03 };
         self.blows.0 += (blows - self.blows.0) / (ease * rate);
@@ -1602,6 +1614,8 @@ crate::restore_fields!(Organ {
     boxes,
     hiss,
     blows,
+    gust,
+    gusts,
     trunk,
     acts,
     acted,
