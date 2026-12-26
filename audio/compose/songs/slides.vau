@@ -127,10 +127,10 @@
   '(l ,@(if (= from 8) '(l) (if (< 0 first) '(l (- ,(/ first 4))) '(l)))
       ,@(each k (count blows) (low-blow (nth blows k) root
           (if (< k (count blows)) (step-of (nth blows (+ k 1)) here) to) (* raised (= k (count blows))) slid-after))
-      ,@(if leaning '(l (,to-root ,(+ 2 (/ (first-step (strokes-at halves (+ b 1) 8 16) (if then-slid 8 16)) 4)) joined)) '(l))))
+      ,@(if leaning '(l (,to-root ,(+ 2 (/ (struck-first (strokes-at halves (+ b 1) 8 16) (if then-slid 8 16)) 4)) joined)) '(l))))
 (op step-of (blow there) here (eval (called blow) there))
 ; (Where a second slide follows and nothing strikes between, one blow does.)
-(op first-step (found or-else) here (if (count found) (step-of (nth found 1) here) or-else))
+(op struck-first (found or-else) here (if (count found) (step-of (nth found 1) here) or-else))
 (op low-blow (blow root to raised hard-too) here
   '(,(if raised (+ root 7) root) ,(/ (- to (step-of blow here)) 4) ,@(if (+ hard-too (is (nth blow 1) "X")) '(m hard) '(m))))
 ; The same steps for the feet, and for what growls: out of the way of a slide
