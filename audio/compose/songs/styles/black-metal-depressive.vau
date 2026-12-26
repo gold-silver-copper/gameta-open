@@ -85,12 +85,15 @@
   (let sinking '(l ,falling ,refit))
   (let sinking-on '(l (rewrite loss further) ,falling ,refit))
   (let bowed '(bow (loop ,howl-says)))
+  (let cymbal (pick 'ride 'hats 'ride))
   (let struck-by (vau (feet hands) there '(rewrite beat (played-by kick ,feet) (played-by snare ,hands))))
   ; One song in three has nobody who only holds.
   (let padded (pick '(l (held (loop (low way)))) '(l) '(l (held (loop (low way))))))
-  ; The guitars at either hand are there from the first storm, or from the second.
-  (let walls (pick '(l) (both '(loop tremolo))))
-  (let walled (if (< 0 (count walls)) '(l) '(l (joined-by (wall (loop tremolo))) (joined-by (mate (loop tremolo))))))
+  ; The storm before the end, when the band has forgotten too: the hand picks no
+  ; more than eighths, nobody is at either side; the drummer has lost his
+  ; cymbal, and half way through it his snare.
+  (let faded '(l (rewrite wrist in-eighths) (rewrite beat (forgets ,cymbal) (played-by kick stepping) (played-by snare halving))
+    (rewrite grief (cooler 0.06) (joined-by (drums (loop beat))) (joined-by ,bowed) (joined-by (at 5 (rewrite beat (forgets snare) (played-by kick heavy)))))))
   (let fingered '(rewrite fingers restrung))
   (let bed (pick '(l) padded '(l (upper (loop ,figure)))))
   ; (A bar of three is short enough.)
@@ -111,12 +114,12 @@
     (phrase tremolo (pulse wrist (free (fifths (low (low way))))))
     (phrase low-end (pulse (heavy wrist) (low (low (low (free (led way)))))))
     (phrase fingers ,(some-fingers))
-    (phrase beat (grid (kick (heavy wrist)) (snare (halving wrist)) (,(pick 'ride 'hats 'ride) ,(pick "x---" "x-x-" "X-------"))))
+    (phrase beat (grid (kick (heavy wrist)) (snare (halving wrist)) (,cymbal ,(pick "x---" "x-x-" "X-------"))))
     (phrase spill (grid (snare ,(pick "--------x-x-xxxx" "----x---x---x-xx" "--------X---xxxx")) (tom2 ,(pick "--x---x---------" "------x-------x-")) (tom3 ,(pick "----x-------x---" "---x------x---xx"))))
     (phrase lament
       (section 8 quiet ,(warmth 0.54) (over way) (drums (loop (eight beat spill))) (guitars (loop tremolo)) (bass (loop low-end)) (upper (loop ,figure)) ,bowed ,@(pick '(l) padded)))
     (phrase grief
-      (section 8 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@walls (bass (loop low-end)) ,@bed))
+      (section 8 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)) ,@bed))
     (phrase hollow
       (section 8 still ,(warmth 0.31) (over way) (upper (loop ,figure)) ,@(pick padded '(l) padded) (bow (loop (far ,howl-says)))))
     (song ,(a-name)
@@ -143,9 +146,9 @@
           grief
           ,@sinking-on ,fingered
           hollow
-          ,@sinking-on (rewrite wrist slackened) ,(struck-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars) ,@briefly)
+          ,@sinking-on ,(struck-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars) ,@briefly)
           lament
-          (rewrite wrist quickened) ,(struck-by 'treading 'blasted) ,@sinking-on (rewrite grief (hotter 0.04) (joined-by ,bowed) ,@walled)
+          ,@sinking-on ,@faded
           grief)
         ; It storms at once, and is left with less each time.
         '(l
@@ -153,7 +156,7 @@
           grief
           ,@sinking ,(struck-by 'heavy 'halving)
           lament
-          ,@sinking-on ,(struck-by 'treading 'blasted) (rewrite grief (hotter 0.03) (joined-by ,bowed) ,@walled)
+          ,@sinking-on ,@faded
           grief
           ; (What is forgotten next is past the fourth bar: not in a short one.)
           ,@(if (< 0 (count briefly)) '(l ,@sinking (rewrite hollow ,@briefly)) sinking-on) ,fingered
@@ -166,18 +169,19 @@
           lament
           ,(struck-by 'treading 'blasted) ,@sinking-on
           grief
-          (rewrite loss further) ,falling (rewrite wrist slackened)
+          (rewrite loss further) ,falling
           (section 8 still ,(warmth 0.28) (over way) (guitars (loop sung)))
-          (rewrite wrist quickened) ,(struck-by 'treading 'halving) ,@sinking-on (rewrite grief (cooler 0.04) (joined-by ,bowed) ,@walled)
+          ,@sinking-on ,@faded
           grief))
-      ; What is left of it; then all of it, the deepest, over its first chords.
+      ; What is left of it, and next to nobody; then all of it at once, the
+      ; deepest: every note, every stroke, and a wall at either side.
       (rewrite theme hollowed)
       ,@(pick '(l ,refit ,fingered (section 4 still ,(warmth 0.29) (over way) (upper (loop ,figure)) ,bowed))
-             '(l (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
-             '(l ,refit (section 4 rise ,(warmth 0.58) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) (bass (loop low-end)) (out 2 drums))))
+             '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.26) (over way) (guitars (loop sung))))
+             '(l (rewrite wrist slackened) (section 4 still ,(warmth 0.33) (over way) (drums (loop beat)) (guitars (loop sung)))))
       (rewrite theme (back-to motif)) (rewrite way as-written) (rewrite line (back-to theme) (,(pick 'beneath 'countering) way))
-      (rewrite sung an-octave-down)
-      (rewrite grief the-finale (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,bowed))
+      (rewrite sung an-octave-down) (rewrite wrist as-written) (rewrite beat as-written) ,(struck-by 'treading 'blasted)
+      (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) (joined-by (wall (loop shade))) (joined-by (mate (loop shade))) (joined-by ,bowed))
       grief
       ,@(pick
         '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) ,@(if (< 0 (count padded)) '(l (held (leave 4 (loop (low way))))) '(l))))

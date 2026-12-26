@@ -257,7 +257,8 @@ fn not_itself(p: &Piece) -> Vec<String> {
         }
     }
     // The hands are even: of eight bars the first seven have the same kicks
-    // and snares (told in sixteenths), and only the eighth spills over.
+    // and snares (told in sixteenths), and only the eighth spills over; but
+    // for a beat that the page itself has rewritten there.
     for s in a
         .scenes
         .iter()
@@ -279,9 +280,13 @@ fn not_itself(p: &Piece) -> Vec<String> {
         if s.lines.iter().any(hushed) && s.role != "full" {
             continue;
         }
+        let told = |k: usize| {
+            a.now("beat", s.from + k as f64 * a.keep)
+                .map(|n| n.to_string())
+        };
         for k in (0..s.bars as usize).filter(|k| k % 8 != 7) {
             say(
-                beat(k) == beat(k - k % 8),
+                told(k) != told(k - k % 8) || beat(k) == beat(k - k % 8),
                 format!(
                     "bar {}: the beat stumbles",
                     s.from / a.keep + k as f64 + 1.0
@@ -387,6 +392,38 @@ fn not_itself(p: &Piece) -> Vec<String> {
     wrong
 }
 
+/// Where a lament is forgotten the ear counts less as well: the storm before
+/// its return has fewer strokes than the first and than the return, the hand
+/// that picks it and everybody together, and nobody is at either side.
+fn forgets(p: &Piece) -> Vec<String> {
+    let a = asked(p);
+    let storms: Vec<_> = a.scenes.iter().filter(|s| s.role == "full").collect();
+    let [first, .., faded, back] = storms.as_slice() else {
+        return vec![format!("{} storms", storms.len())];
+    };
+    let mut wrong = Vec::new();
+    for (what, who) in [("the guitars", Some("guitars")), ("everybody", None)] {
+        let strokes = |s: &Scene| {
+            let all = a.within(s.from, a.end(s));
+            let all = all.filter(|b| who.is_none_or(|w| b.who == w));
+            all.count() as f64 / s.bars
+        };
+        let (was, now, then) = (strokes(first), strokes(faded), strokes(back));
+        if now > 0.75 * was || now > 0.75 * then {
+            wrong.push(format!(
+                "{what}: {was:.1} strokes a bar, then {now:.1}, then {then:.1}"
+            ));
+        }
+    }
+    for s in &a.scenes {
+        let beside = |b: &&Beat| b.who == "wall" || b.who == "mate";
+        if s.from < back.from && a.within(s.from, a.end(s)).any(|b| beside(&b)) {
+            wrong.push(format!("bar {}: a wall before the return", s.from + 1.0));
+        }
+    }
+    wrong
+}
+
 /// The forty of a style, each asked everything, and how unlike they are.
 fn hold(style: &str) {
     let mut wrong = Vec::new();
@@ -408,7 +445,11 @@ fn hold(style: &str) {
         }
         let form = format!("{:?}", shape(&p.page));
         unlike.entry("form").or_default().insert(form);
-        let all = not_itself(&p).into_iter();
+        let mut all = not_itself(&p);
+        if style == "depressive" {
+            all.extend(forgets(&p));
+        }
+        let all = all.into_iter();
         wrong.extend(all.map(|w| format!("{n}: {w}")));
         // Who is in it, and in how much of it (a held chord sounds on).
         waltzes += usize::from(a.keep < 1.0);
@@ -489,6 +530,26 @@ fn a_black_metal_song_that_does_not_is_caught() {
         ),
     ] {
         let found = broken(was, is, all);
+        assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
+    }
+}
+
+#[test]
+fn a_lament_that_only_the_page_forgets_is_caught() {
+    let page = page_as("black metal", "depressive", FORTY.start).unwrap();
+    let asked = |page: String| forgets(&piece_of("black metal", 0, page).unwrap());
+    assert_eq!(asked(page.clone()), Vec::<String>::new());
+    for (was, is, said) in [
+        ("(rewrite wrist in-eighths)", "", "the guitars"),
+        (
+            "(joined-by (drums (loop beat)))",
+            "(joined-by (wall (loop tremolo)))",
+            "a wall",
+        ),
+    ] {
+        let other = page.replacen(was, is, 1);
+        assert_ne!(page, other, "no `{was}` to break");
+        let found = asked(other);
         assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
     }
 }

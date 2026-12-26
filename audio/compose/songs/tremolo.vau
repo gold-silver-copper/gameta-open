@@ -17,6 +17,9 @@
   '(join ,@(each k (count s) (eval '(,how ,(nth s k)) here))))
 (op quickened (m) here (beat-by-beat beat-faster m))
 (op slackened (m) here (beat-by-beat beat-slower m))
+; No more than eighths, however fast it was: no note of a tune is between them.
+(op beat-in-two (c) here (if (+ (is c "Xxxx") (is c "X-xx") (is c "X-x-") (is c "X---")) "X-x-" "x-x-"))
+(op in-eighths (m) here (beat-by-beat beat-in-two m))
 ; What the band makes of it. The feet take its pace and keep it, all sixteenths
 ; as soon as there are any; or every stroke of it, gaps and all; or eighths; or
 ; only the hard ones and the last beat, which leads on.
@@ -41,6 +44,9 @@
 ; Who plays a drum by what: `(rewrite beat (played-by snare blasted))`.
 (op played-by ('drum 'how m) here
   (item-by-item (vau (d k all) there (if (is (called d) drum) '(,drum (,how wrist)) d)) (source m here)))
+; A drum that is no longer played.
+(op forgets ('drum m) here
+  (item-by-item (vau (d k all) there (if (is (called d) drum) '(none) d)) (source m here)))
 ; Eight bars of a beat (every line of it a whole bar long): a crash, and at the
 ; end the hands are what `spills` is.
 (op eight ('m 'spills) here
