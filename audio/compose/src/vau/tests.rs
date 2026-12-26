@@ -2095,13 +2095,20 @@ fn a_walk_home_at_the_end_is_not_a_repeat() {
     assert_eq!(repeats(&[Turn::HOME, a, Turn::HOME, b]), 1);
 }
 
+/// What a page's phrase of that name first is; or whose page has none.
+fn phrase_of(page: &str, name: &str, whose: &str) -> read::Node {
+    let is =
+        |t: &&read::Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name);
+    let trees = read("page", page).unwrap();
+    let found = trees.iter().find(is);
+    let found = found.unwrap_or_else(|| panic!("{whose}: no phrase `{name}` on its page"));
+    found.list().unwrap()[2].clone()
+}
+
 /// The chord (its degree) in each of a song's eight bars.
 fn loop_of(genre: &str, n: u64) -> Vec<String> {
-    let trees = read("page", &piece(genre, n).unwrap().page).unwrap();
-    let phrase = |t: &&super::read::Node| {
-        t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some("way")
-    };
-    let way = trees.iter().find(phrase).unwrap().list().unwrap()[2].clone();
+    let page = super::page(genre, n).unwrap();
+    let way = phrase_of(&page, "way", &format!("{genre} {n}"));
     let mut out = Vec::new();
     for c in &way.list().unwrap()[1..] {
         let c = c.list().unwrap();
@@ -2359,8 +2366,8 @@ fn the_feet_follow_the_riff() {
     for &n in &asked {
         let page = piece("thall", n).unwrap().page;
         let of = |key: &str| -> Vec<char> {
-            let t = page.split(key).nth(1).unwrap();
-            let t = t.split('"').nth(1).unwrap();
+            let t = page.split(key).nth(1).and_then(|t| t.split('"').nth(1));
+            let t = t.unwrap_or_else(|| panic!("thall {n}: no {key} \"...\") on its page"));
             t.chars().filter(|c| *c != '|').collect()
         };
         let (riff, kick) = (of("(phrase riff"), of("(phrase stomp"));
@@ -2433,7 +2440,8 @@ fn a_drop_is_not_the_last_songs() {
                     let drums = page.split("(phrase ").filter(|p| p.contains(name));
                     return drums.map(|p| p.split_once(' ').unwrap().1).collect();
                 }
-                let of = page.split(&format!("(phrase {name}")).nth(1).unwrap();
+                let of = page.split(&format!("(phrase {name}")).nth(1);
+                let of = of.unwrap_or_else(|| panic!("{genre} {n}: no phrase `{name}`"));
                 of.split("(phrase").next().unwrap().to_owned()
             })
             .collect();
@@ -2499,12 +2507,7 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
                 back += usize::from(home);
                 assert!(a > 0 && (!home || b - a < 3), "{genre} {n}: {away:?}");
             }
-            let of = |name: &str| {
-                let phrase = |t: &&super::read::Node| {
-                    t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name)
-                };
-                trees.iter().find(phrase).unwrap().list().unwrap()[2].to_string()
-            };
+            let of = |name: &str| phrase_of(&page, name, &format!("{genre} {n}")).to_string();
             assert_ne!(of("way"), of("other-way"), "{genre} {n}");
         }
         let there = asked.iter().filter(|n| {
