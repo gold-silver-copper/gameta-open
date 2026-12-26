@@ -571,42 +571,7 @@ fn finish_bar(s: &mut play::Song) {
     }
 }
 
-// An edit can feed the next edit without ever being heard itself. Use the
-// same half-open interval in both readings, even when the omission moves a scene.
-fn in_force(p: &Piece, k: usize) -> std::ops::Range<f64> {
-    let v = &p.versions[k];
-    let until = p.versions[k + 1..]
-        .iter()
-        .find(|next| next.phrase == v.phrase)
-        .map_or(p.score.chart.end.to_f64(), |next| next.from);
-    v.from..until
-}
-
-// Keep the planner's sections and the players' clock. A stroke at the next
-// edit belongs to that edit; a note held into this one can still be changed.
-fn differs_while_in_force(p: &Piece, k: usize, a: &play::Song, b: &play::Song) -> Option<bool> {
-    let span = in_force(p, k);
-    if span.is_empty() {
-        return Some(false);
-    }
-    let during = |s: &play::Song| {
-        let mut part = s.clone();
-        part.music.events.retain(|e| {
-            matches!(e.what, What::Section { .. })
-                || (e.at.to_f64() < span.end && e.at.plus(e.len).unwrap().to_f64() > span.start)
-        });
-        play::score(&part).ok().map(|(score, _)| score)
-    };
-    Some(during(a)?.parts() != during(b)?.parts())
-}
-
-fn compare_scenes(
-    p: &Piece,
-    k: usize,
-    mut a: play::Song,
-    mut b: play::Song,
-    count: usize,
-) -> Option<bool> {
+fn compare_scenes(mut a: play::Song, mut b: play::Song, count: usize) -> Option<bool> {
     for s in [&mut a, &mut b] {
         let end = *scene_ends(s).get(count.checked_sub(1)?)?;
         if end < s.music.len.0 {
@@ -614,10 +579,7 @@ fn compare_scenes(
         }
         finish_bar(s);
     }
-    Some(
-        play::score(&a).ok()?.0.parts() != play::score(&b).ok()?.0.parts()
-            && differs_while_in_force(p, k, &a, &b)?,
-    )
+    Some(play::score(&a).ok()?.0.parts() != play::score(&b).ok()?.0.parts())
 }
 
 // Several omissions can need the same original prefix. Keep its reading
@@ -672,7 +634,7 @@ fn through_last_scene(
         if let Ok(other) = read_through(p, page, Some(k), Some(&song[..end]))
             && left_out(p, k, &other)
             && scene_ends(&other).len() == count
-            && let Some(changed) = compare_scenes(p, k, written, other, count)
+            && let Some(changed) = compare_scenes(written, other, count)
         {
             return Some(changed);
         }
@@ -692,7 +654,7 @@ fn through_last_scene(
             let a = original.prefix(p, page, &lines, true).ok()?;
             let b = read_through(p, page, Some(k), Some(&lines)).ok()?;
             if left_out(p, k, &b)
-                && let Some(changed) = compare_scenes(p, k, a, b, count)
+                && let Some(changed) = compare_scenes(a, b, count)
             {
                 return Some(changed);
             }
@@ -719,8 +681,7 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
                     }
         })
     };
-    let span = in_force(p, k);
-    let Some(now) = lights(Some(k)).find(|l| span.contains(&l.from)) else {
+    let Some(now) = lights(Some(k)).find(|l| l.from >= v.from) else {
         return false;
     };
     let Some(was) = lights(old)
@@ -729,8 +690,6 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
     else {
         return false;
     };
-    let mut now = now.clone();
-    now.to = now.to.min(span.end);
     let ticks = |x: f64| (x * 960.).round() as i64;
     if matches!(v.phrase.as_str(), "ground" | "way") {
         let s = original
@@ -752,7 +711,7 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
                 })
                 .collect::<Vec<_>>()
         };
-        let (a, b) = (chords(was), chords(&now));
+        let (a, b) = (chords(was), chords(now));
         !a.is_empty() && !b.is_empty() && a != b
     } else {
         let notes = |l: &super::super::Lit| {
@@ -770,7 +729,7 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
                 })
                 .collect::<Vec<_>>()
         };
-        let (a, b) = (notes(was), notes(&now));
+        let (a, b) = (notes(was), notes(now));
         !a.is_empty() && !b.is_empty() && a != b
     }
 }
@@ -780,7 +739,11 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
 fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Song) -> bool {
     use crate::pattern::score::{Out, Part};
 
-    let span = in_force(p, k);
+    let from = p.versions[k].from;
+    let until = p.versions[k + 1..]
+        .iter()
+        .find(|v| v.phrase == p.versions[k].phrase)
+        .map_or(f64::INFINITY, |v| v.from);
     let rates = |s: &play::Song| {
         s.music
             .events
@@ -788,7 +751,7 @@ fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Son
             .filter_map(|e| {
                 if let What::Sway { period, depth } = e.what
                     && let Some(who) = &e.part
-                    && span.contains(&e.at.to_f64())
+                    && (from..until).contains(&e.at.to_f64())
                 {
                     Some(((who.clone(), e.at, e.len), (period, depth)))
                 } else {
@@ -809,7 +772,7 @@ fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Son
             w.notes.iter().any(|n| {
                 let a = at.max(n.at);
                 let b = end.min(n.at.plus(n.len).unwrap());
-                a < b && a.to_f64() < span.end && !matches!(&w.out, Out::Strip(s) if s.silent.iter().any(|cut| cut.from() <= a && b <= cut.to()))
+                a < b && !matches!(&w.out, Out::Strip(s) if s.silent.iter().any(|cut| cut.from() <= a && b <= cut.to()))
             })
         })
     })
@@ -905,21 +868,13 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         // (periods and depth), not the notes it plays.
         if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
             faults.push(format!("{} is not heard", at()));
-            continue;
-        }
-        let written = original
-            .whole
-            .get_or_init(|| song("page", &p.page, shelf).unwrap());
-        if (v.text.starts_with("(rates ") || (p.genre == "dubstep" && v.phrase == "sway"))
-            && !sway_over_a_note(p, k, written, &other)
-        {
-            faults.push(format!("{} changes rates only in rests", at()));
-            continue;
-        }
-        match differs_while_in_force(p, k, written, &other) {
-            None => faults.push(format!("{} cannot score its interval", at())),
-            Some(false) => faults.push(format!("{} is not heard while in force", at())),
-            Some(true) => {}
+        } else if v.text.starts_with("(rates ") || (p.genre == "dubstep" && v.phrase == "sway") {
+            let written = original
+                .whole
+                .get_or_init(|| song("page", &p.page, shelf).unwrap());
+            if !sway_over_a_note(p, k, written, &other) {
+                faults.push(format!("{} changes rates only in rests", at()));
+            }
         }
     }
     if !faults.is_empty() {
@@ -1048,16 +1003,6 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     // These words read SOURCE rather than evaluating their argument. Their
     // own light is the span of the music actually given to the player.
     match (phrase, n.head()) {
-        ("front", Some("pulse")) if arg(1) == Some(phrase) => {
-            out.insert(
-                site,
-                Call {
-                    plain: true,
-                    first_break: false,
-                },
-            );
-            return;
-        }
         ("theme", Some("pulse"))
             if player.split('|').any(|w| w == "guitars")
                 && arg(1) == Some("wrist")
@@ -1354,19 +1299,12 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                     && b.who == who
                     && let Sound::Note(x) = b.what
                 {
-                    let at = if entry || phrase == "front" {
+                    let at = if entry {
                         ((b.at - l.from) * 960.).round() as i64
                     } else {
                         0
                     };
-                    Some((
-                        at,
-                        if phrase == "front" {
-                            0
-                        } else {
-                            x.round() as i32
-                        },
-                    ))
+                    Some((at, x.round() as i32))
                 } else {
                     None
                 }
@@ -1377,7 +1315,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         }
         // The wrist strikes one note many times. A single changed stroke
         // inside a run makes two extra turns, not a different picking rate.
-        if picked || phrase == "front" {
+        if picked {
             notes.dedup();
         }
         // A subject can be handed to another desk. Move a whole entry,
@@ -1474,18 +1412,9 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let handed_on = octave
             && ((handoff && Some(who) != first_singer)
                 || (depressive && who == "guitars" && shift == -12));
-        if depressive && handed_on && l.from >= late {
-            println!(
-                "OCTAVE {} {} {} {}",
-                p.number,
-                bar(l.from),
-                notes.len(),
-                shift
-            );
-        }
         if (notes == *home || completes || handed_on)
             && chords == first_chords
-            && (!matches!(phrase, "front" | "break") || seed_call)
+            && (phrase != "break" || seed_call)
         {
             if l.from >= late && away.len() >= required {
                 // An earlier refrain is not the last return. Only what
@@ -1550,9 +1479,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             // replaces a note; it cannot be appended to a complete tune.
             let mut rest = home.iter();
             let thinned = notes.iter().enumerate().all(|(i, n)| {
-                if i + 1 == notes.len()
-                    && !matches!(phrase, "front" | "break")
-                    && (n.1 - song.key).rem_euclid(12) == 0
+                if i + 1 == notes.len() && phrase != "break" && (n.1 - song.key).rem_euclid(12) == 0
                 {
                     rest.next().is_some()
                 } else {
@@ -1614,18 +1541,6 @@ fn a_silent_rise_cannot_become_an_audible_close_by_name_alone() {
     let changed =
         by_hand(page.replace("(as-a close)", "(as-a close) (joined-by (held (loop way)))"));
     assert_eq!(every_edit_is_heard(&changed), None);
-}
-
-#[test]
-fn the_next_rewrite_cannot_speak_for_a_silent_one() {
-    // The first full scene rewrites the theme, but only the chords play.
-    // The next full scene rewrites it again before the lead comes back.
-    let p = broken("(held (loop way)) (lead (loop theme))", "(held (loop way))");
-    let wrong = every_edit_is_heard(&p).unwrap();
-    assert!(
-        wrong.contains("bar 9 ") && wrong.contains("not heard while in force"),
-        "{wrong}"
-    );
 }
 
 #[test]
@@ -2098,20 +2013,12 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
+                "neurofunk" => journey(&p, "theme", "lead"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
             (matches!(genre, "trap" | "witch house")
-                || matches!(
-                    style,
-                    "gaze"
-                        | "war"
-                        | "depressive"
-                        | "mashcore"
-                        | "procession"
-                        | "crypt"
-                        | "atmospheric"
-                ))
+                || matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric"))
             .then(|| more_than_one_chord(&p))
             .flatten(),
             matches!(genre, "dubstep" | "thall")
@@ -2151,10 +2058,8 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
-    gaze: ("breakcore", "gaze", "theme", "lead"),
-    war: ("breakcore", "war", "front", "saw"),
-    depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),

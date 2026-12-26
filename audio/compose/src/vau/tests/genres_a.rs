@@ -16,9 +16,6 @@ use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
 
-mod black_metal;
-mod curtain_and_craters;
-
 /// A genre: the book, its kinds, the phrase that is its tune, and the
 /// groups of a kind's words that are drawn together when they are shuffled.
 struct Genre {
@@ -127,8 +124,7 @@ fn mixed(g: &'static Genre, draw: u64) -> String {
     let mut out = Vec::new();
     for forms in &kinds {
         for f in forms {
-            // (With the books they are written in.)
-            if f.head() == Some("use") || op_name(f).is_some_and(|n| !contract.contains(&n)) {
+            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
                 out.push(f.to_string());
             }
         }
