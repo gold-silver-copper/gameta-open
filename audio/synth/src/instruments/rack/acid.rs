@@ -72,7 +72,7 @@ impl AcidVoice {
 
     /// Slid to `hz`: the note before still sounding, its pitch gliding.
     pub fn slide(&mut self, hz: f32, vel: f32) {
-        super::reopen(&mut self.env);
+        self.env.resume();
         self.accent = vel >= ACCENT;
         self.circuit.note(hz, self.accent, true);
     }
