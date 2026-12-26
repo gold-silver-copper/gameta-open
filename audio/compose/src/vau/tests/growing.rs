@@ -734,6 +734,48 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
     }
 }
 
+// A rate can change the score even in a rest. Look only at the beats
+// changed by this omission, not the entire span of a list of rates.
+fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Song) -> bool {
+    use crate::pattern::score::{Out, Part};
+
+    let from = p.versions[k].from;
+    let until = p.versions[k + 1..]
+        .iter()
+        .find(|v| v.phrase == "sway")
+        .map_or(f64::INFINITY, |v| v.from);
+    let rates = |s: &play::Song| {
+        s.music
+            .events
+            .iter()
+            .filter_map(|e| {
+                if let What::Sway { period, depth } = e.what
+                    && e.part.as_deref() == Some("wub")
+                    && (from..until).contains(&e.at.to_f64())
+                {
+                    Some(((e.at, e.len), (period, depth)))
+                } else {
+                    None
+                }
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = rates(other);
+    rates(written).into_iter().any(|((at, len), rate)| {
+        if before.get(&(at, len)) == Some(&rate) { return false; }
+        let end = at.plus(len).unwrap();
+        p.score.parts().iter().any(|(name, part)| {
+            let Part::Wobble(w) = part else { return false };
+            if *name != "wub" { return false; }
+            w.notes.iter().any(|n| {
+                let a = at.max(n.at);
+                let b = end.min(n.at.plus(n.len).unwrap());
+                a < b && !matches!(&w.out, Out::Strip(s) if s.silent.iter().any(|cut| cut.from() <= a && b <= cut.to()))
+            })
+        })
+    })
+}
+
 fn every_edit_is_heard(p: &Piece) -> Wrong {
     // The score in p is our reference for every omission. Parse and mark
     // the page once; only the evaluator's changing names need a fresh start.
@@ -824,6 +866,14 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         // (periods and depth), not the notes it plays.
         if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
             faults.push(format!("{} is not heard", at()));
+        } else if p.genre == "dubstep" && v.phrase == "sway" {
+            let written = original
+                .whole
+                .get_or_init(|| song("page", &p.page, shelf).unwrap());
+            if !sway_over_a_note(p, k, written, &other) {
+                // Diagnostic first: a change can also affect the next swing.
+                eprintln!("{}: {} changes sway under no wub note", p.number, at());
+            }
         }
     }
     if !faults.is_empty() {
@@ -1715,6 +1765,26 @@ fn a_riff_comes_home_in_the_players_hands() {
         "(section 4 full (wub (loop (high (bass-of riff))))))",
     );
     assert!(check(shifted, "wub").unwrap().contains("never comes home"));
+}
+
+#[test]
+fn a_wobble_can_change_in_a_rest_or_under_one_held_note() {
+    for (notes, heard) in [("(1 1) (- 2) (1 1)", false), ("(1 4)", true)] {
+        let page = format!(
+            r#"(use "forms") (phrase sway (rates 1 2 4 1))
+            (song t (bpm 120) (key d minor) (players (wub wobble))
+                (section 1 full (wub (wobbled sway (low (low (tune (1 4)))))))
+                (rewrite sway (traded 2 3))
+                (section 1 full (wub (wobbled sway (low (low (tune {notes})))))))"#
+        );
+        let p = piece_of("dubstep", 0, page).unwrap();
+        let written = song("page", &p.page, shelf).unwrap();
+        let mut marked = read("page", &p.page).unwrap();
+        marked.iter_mut().for_each(mark);
+        let other = read_through(&p, &marked, Some(0), None).unwrap();
+        assert_ne!(p.score.parts(), play::score(&other).unwrap().0.parts());
+        assert_eq!(sway_over_a_note(&p, 0, &written, &other), heard);
+    }
 }
 
 #[test]
