@@ -119,7 +119,7 @@
 (op scene-among (x found k) here
   (if (< (count found) k) 0 (if (is (nth (nth found k) 2) x) k (scene-among x found (+ k 1)))))
 (op scene-name (x found) here
-  (if (is (nth x 2) 'open) 'opening (if (is (nth x 2) 'close) 'leaving (nth '(names calm lull drift haze vale) (- (count found) 1)))))
+  (if (is (nth x 2) 'open) 'opening (if (is (nth x 2) 'close) 'leaving (nth '(names calm lull haze fog vale) (- (count found) 1)))))
 ; ---- The wobble, `(rates 1 2 4 ...)`, a beat an item ----
 ; Every mouth twice as quick, or half; a bass that wobbles as another's sway
 ; will be when that is done to it: one string moves both.
