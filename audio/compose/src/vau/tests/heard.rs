@@ -73,6 +73,26 @@ impl Heard {
         })
     }
 
+    /// Whether a line of a scene is its chords, broken: one note after another
+    /// at one pace, and every one of them in the chord that stands there.
+    fn breaks_a_chord(&self, s: &Scene, line: &Tune) -> bool {
+        let pace = |w: &[(i64, i32)]| w[1].0 - w[0].0;
+        let even = line.windows(2).all(|w| pace(w) == pace(line));
+        let in_it = |n: &(i64, i32)| {
+            let at = s.from + n.0 as f64 / BAR + 1e-6;
+            self.song.music.events.iter().any(|e| match &e.what {
+                What::Stands(c) => {
+                    let from = e.at.to_f64();
+                    from <= at
+                        && at < from + e.len.to_f64()
+                        && c.tones >> n.1.rem_euclid(12) & 1 != 0
+                }
+                _ => false,
+            })
+        };
+        line.len() >= 5 && even && line.iter().all(in_it)
+    }
+
     /// That of each of a scene's first eight bars.
     fn chords(&self, s: &Scene) -> Vec<i32> {
         (0..(s.bars as i64).min(8))
@@ -212,10 +232,17 @@ fn tune_of(h: &Heard) -> Option<(String, Tune)> {
         }
     }
     let is_riff = |l: &Tune| riffs.iter().any(|r| likeness(r, l) >= 0.8);
-    let some = scenes.iter().flatten().any(|(_, l)| !is_riff(l));
-    let all: Vec<(String, Tune)> = (scenes.iter().flatten())
-        .filter(|(_, l)| !some || !is_riff(l))
-        .cloned()
+    // (Nor is a chord broken evenly the tune, where somebody sings another: it
+    // is under all of a song, and so said oftener than what is sung over it.)
+    let lines = || {
+        let each = h.scenes.iter().zip(&scenes);
+        each.flat_map(|(s, all)| all.iter().map(move |x| (s, x)))
+    };
+    let aside = |s: &Scene, l: &Tune| is_riff(l) || h.breaks_a_chord(s, l);
+    let some = lines().any(|(s, x)| !aside(s, &x.1));
+    let all: Vec<(String, Tune)> = lines()
+        .filter(|(s, x)| !some || !aside(s, &x.1))
+        .map(|(_, x)| x.clone())
         .collect();
     commonest(&all)
 }
@@ -717,6 +744,35 @@ fn a_faulty_song_is_told_from_a_sound_one() {
     assert_eq!(says_its_tune(&bowed), [1, 1, 3]);
     assert_eq!(walls(&sound), (1, 1));
     assert_eq!(walls(&small("(drums (loop stomp))", "")), (0, 1));
+}
+
+/// A song whose keys break its chords in every scene, and whose lead has a
+/// tune in some: the tune is the lead's, and where it is away it is missed.
+#[test]
+fn a_broken_chord_is_not_the_tune_of_a_song() {
+    let song = |scenes: &str| {
+        Heard::read(format!(
+            "(phrase way (chords (1 2) (6 2) (4 2) (5 2)))
+(phrase theme (tune (5 1) (3 1) (4 1) (6 1) (8 2) (7 1) (5 1) (3 1) (4 1) (2 1) (1 1) (2 2) (1 2)))
+(phrase other (tune (1 1/2) (4 3/2) (2 1/2) (7 3/2) (1 1/2) (6 5/2) (2 1/2) (5 1/2) (1 3) (4 1) (7 4)))
+(phrase sparkle (arp 1/2 way))
+(song t (bpm 120) (key d minor) (players (lead cello) (keys epiano)) {scenes})"
+        ))
+    };
+    let with = |role: &str, lead: &str| {
+        format!("(section 8 {role} (over way) (keys (loop sparkle)) {lead})")
+    };
+    let theme = "(lead (loop (free theme)))";
+    let there = song(&(with("full", theme) + &with("still", "") + &with("full", theme)));
+    assert_eq!(tune_of(&there).unwrap().0, "lead");
+    assert_eq!(says_its_tune(&there), [2, 2, 2]);
+    // (With the broken chord for its tune this one had it everywhere.)
+    let other = "(lead (loop (free other)))";
+    let away = song(&(with("open", theme) + &with("quiet", theme) + &with("full", other)));
+    assert_eq!(says_its_tune(&away), [0, 0, 1]);
+    // Where nobody sings, it is what there is.
+    let alone = song(&(with("full", "") + &with("full", "")));
+    assert_eq!(tune_of(&alone).unwrap().0, "keys");
 }
 
 #[test]
