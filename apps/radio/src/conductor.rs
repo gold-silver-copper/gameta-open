@@ -647,7 +647,9 @@ mod tests {
         // (Partway into a block.)
         let mut old = [0.0; 2 * 1000];
         tap.fill(&mut old);
-        assert!(old.last().is_some_and(|x| (x - 0.5).abs() < 0.001));
+        // (The song sounds on the left alone.)
+        let last = old.iter().rev().nth(1);
+        assert!(last.is_some_and(|x| (x - 0.5).abs() < 0.001));
         while feeder.feed() {}
         c.route.ask(Ask::Next);
         c.work.push(Ready {
