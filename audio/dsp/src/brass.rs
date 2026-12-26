@@ -366,6 +366,10 @@ pub enum Mute {
 /// (Velut and others 2017), under every note that is played.
 const GAP: f32 = 0.03;
 const BODY: f32 = 0.52;
+/// How much of what an open bell lets out comes through the walls of a
+/// straight or a cup mute, and of a harmon. (With none, a pitch the hollow body
+/// swallows would lose all its odd harmonics, and be heard an octave up.)
+const WALLS: (f32, f32) = (0.15, 0.06);
 /// How many places the hand (in a horn's bell) or the plunger (before
 /// another's) is worked out for, from out to shut: between two of them the wave sent
 /// back is so much of the one's and so much of the other's (which gives
@@ -534,7 +538,7 @@ fn bell(rate: f32, way: &Way, taps: usize) -> (Vec<f32>, Vec<f32>) {
         }
         if let (Some(f), Some(b), Some(h)) = (out.get(at), back.get(at), hollow.get_mut(slot)) {
             // Three tubes meet: the pressure they share.
-            let from = 0.82 * *h;
+            let from = 0.6 * *h;
             let [a, c, w] = each;
             let shared = a * f + c * b + w * from;
             if let (Some(r), Some(l)) = (right.get_mut(at), left.get_mut(at)) {
@@ -797,6 +801,7 @@ impl Bell {
     fn new(rate: f32, patch: &Patch, top: f32) -> Bell {
         // (As long as a mute's hollow body rings, or all but.)
         let taps = ((4.0 * patch.flare / C + 0.008) * rate) as usize + 64;
+        let (_, open) = bell(rate, &Way::new(*patch, Mute::Open, 0.0), taps);
         let ways: Vec<Out> = (0..WAYS)
             .map(|k| {
                 let (mute, hand) = match k.checked_sub(HANDS) {
@@ -807,6 +812,14 @@ impl Bell {
                     ),
                 };
                 let (mut back, mut gone) = bell(rate, &Way::new(*patch, mute, hand), taps);
+                let through = match mute {
+                    Mute::Open => 0.0,
+                    Mute::Straight | Mute::Cup => WALLS.0,
+                    Mute::Harmon => WALLS.1,
+                };
+                for (gone, open) in gone.iter_mut().zip(&open) {
+                    *gone += through * open;
+                }
                 let sines = of_sines(rate, &back, &gone, top);
                 let lets = lets_of(rate, &gone);
                 back.reverse();

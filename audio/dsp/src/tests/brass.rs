@@ -1078,7 +1078,11 @@ fn a_mute_is_softer_and_comes_out_again() {
 /// tune, softer than the open one by no more than would lose it.
 #[test]
 fn a_mute_half_in_leaves_every_note() {
-    let own = BrassTurns::default();
+    // (A player who does not drift: what is read is the note's own.)
+    let own = BrassTurns {
+        unsteady: 0.0,
+        ..BrassTurns::default()
+    };
     for (name, patch) in FAMILY {
         for n in notes(&patch, 5) {
             let open = level(&turned(patch, n, 0.6, own, 0.8), 0.4, 0.8);
@@ -1092,7 +1096,24 @@ fn a_mute_half_in_leaves_every_note() {
                     // (A half-shut plunger rings with a low note: its wah.)
                     let more = if what == "hand" { 6.0 } else { 4.0 };
                     let y = turned(patch, n, 0.6, turns, 0.8);
-                    let (heard, off) = (level(&y, 0.4, 0.8), cents(span(&y, 0.4, 0.8), hz(n)));
+                    let s = span(&y, 0.4, 0.8);
+                    let heard = level(&y, 0.4, 0.8);
+                    // (On the strongest of its harmonics: a mute can take
+                    // nearly all of the first.)
+                    let of = |k: usize| tone(s, R, hz(n) * k as f32);
+                    let most = (1..=8).max_by(|a, b| of(*a).total_cmp(&of(*b)));
+                    let f = hz(n) * most.unwrap_or(1) as f32;
+                    let off = 1200.0 * (loudest(s, R, f * 0.97, f * 1.03) / f).log2();
+                    // Heard in its octave: its odd harmonics are there.
+                    let sum = |from: usize| {
+                        let all = (from..=12).step_by(2).map(|k| of(k).powi(2));
+                        all.sum::<f32>().sqrt()
+                    };
+                    let odd = amp_db(sum(1) / sum(2).max(1e-9));
+                    assert!(
+                        what == "hand" || odd > -18.0,
+                        "{name} note {n}, {what} {x}: its odd harmonics are {odd} dB"
+                    );
                     assert!(
                         heard > open - 26.0 && heard < open + more && off.abs() < 20.0,
                         "{name} note {n}, {what} {x}: {heard} dB, {open} open, {off} cents off"
