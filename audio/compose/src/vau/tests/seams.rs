@@ -494,47 +494,6 @@ fn at(line: &[(f64, f32)], t: f64) -> f32 {
     }
 }
 
-/// Nobody who rings on over a line is touched there.
-fn left_alone(all: &[(String, Vec<(f64, f32)>)], line: f64, who: &str) -> Result<(), String> {
-    let own = all.iter().find(|f| f.0.starts_with(who));
-    let (_, own) = own.ok_or_else(|| format!("no {who}"))?;
-    let (before, after) = (at(own, line - 0.05), at(own, line + 0.5));
-    if (before - after).abs() > 0.01 {
-        return Err(format!(
-            "{who} goes from {before} to {after} dB as they ring"
-        ));
-    }
-    Ok(())
-}
-
-#[test]
-fn whoever_does_not_play_on_rings_out_as_they_were() {
-    let s = sung(&page("", ""));
-    let all = faders(&s);
-    // (The drums stop at bar 12, and their last cymbal does not.)
-    assert_eq!(left_alone(&all, 12.0, "drums"), Ok(()));
-    assert_eq!(left_alone(&all, 12.0, "bass"), Ok(()));
-    // Who comes in there is as loud as the scene is, at once.
-    let held = &all.iter().find(|f| f.0 == "held").unwrap().1;
-    let lead = &all.iter().find(|f| f.0 == "lead").unwrap().1;
-    assert!((at(held, 12.0) - at(held, 14.0)).abs() < 0.01);
-    assert!((at(lead, 4.0) - at(lead, 6.0)).abs() < 0.01);
-    // The hall is nobody's to turn: what comes back from it does.
-    let desk = play::score(&s).unwrap().0.chart.desk;
-    assert!(desk.room_return.is_empty() && desk.level.points().len() == 1);
-    // Planted: the desk as it was, everyone turned down on the line.
-    let cut: Vec<_> = (all.iter())
-        .map(|(n, l)| {
-            let was = at(l, 11.9);
-            (
-                n.clone(),
-                vec![(0.0, was), (11.996, was), (12.0, was - 8.0)],
-            )
-        })
-        .collect();
-    assert!(left_alone(&cut, 12.0, "drums").is_err());
-}
-
 #[test]
 fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
     let s = sung(&page("(seam calm drop (stop-short 1))", ""));
@@ -554,44 +513,6 @@ fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
     // (A beat at 120 is half a second.)
     assert!(tail(3.9) < 0.5, "{}", tail(3.9));
     assert!(tail(3.7) > 1.0 && tail(5.0) > 1.0);
-}
-
-/// The power (dB) of a stereo render from one bar to another.
-fn power(x: &[f32], bpm: f64, (from, to): (f64, f64)) -> f64 {
-    let rate = crate::pattern::lower::RATE as f32;
-    let at = |b: f64| (2 * crate::pattern::measure::frame(b, bpm, rate)).min(x.len());
-    let own = &x[at(from)..at(to)];
-    let sum: f64 = own.iter().map(|v| f64::from(*v).powi(2)).sum();
-    10.0 * (sum / own.len().max(1) as f64 + 1e-12).log10()
-}
-
-#[test]
-fn a_cymbal_rings_on_into_a_quiet_scene() {
-    // Two bars and a crash on their last beat, and then nobody: in a scene as
-    // loud, or in a still.
-    let after = |scene: &str| {
-        let text = format!(
-            "(song t (bpm 120) (key d minor) (hall 2.4 1.2) (players (drums tight-kit) (held pad))
-(section 2 full 0.9 (drums (grid (kick \"X-------X-------|X-------X-------\") (crash \"----------------|------------X---\"))))
-(section 2 {scene} (held (rest 8))) (section 2 full 0.9 (drums (loop (grid (kick \"X-------\"))))))"
-        );
-        let score = play::score(&sung(&text)).unwrap().0;
-        crate::pattern::measure::render(&score, 0.0).unwrap()
-    };
-    let (still, full) = (after("still 0.3"), after("full 0.9"));
-    // (The three scenes are not leant alike before the line either: by so much.)
-    let apart = |a: &[f32], span: (f64, f64)| power(a, 120.0, span) - power(&full, 120.0, span);
-    let before = apart(&still, (1.75, 2.0));
-    for span in [(2.0, 2.06), (2.06, 2.12), (2.12, 2.25)] {
-        let now = apart(&still, span) - before;
-        assert!(now.abs() < 1.5, "{now:.1} dB at {span:?}");
-    }
-    // Planted: the whole desk turned down on the line, as it was.
-    let line = 2 * crate::pattern::measure::frame(2.0, 120.0, crate::pattern::lower::RATE as f32);
-    let cut: Vec<f32> = (still.iter().enumerate())
-        .map(|(i, v)| if i < line { *v } else { 0.35 * v })
-        .collect();
-    assert!((apart(&cut, (2.0, 2.06)) - before).abs() > 6.0);
 }
 
 // ---- The pages that have seams ----------------------------------------

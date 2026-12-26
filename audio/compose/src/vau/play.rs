@@ -1633,6 +1633,8 @@ impl Ride {
             if let Some(k) = enters.keys().next_back().copied()
                 && let Some(last) = s.get(k)
             {
+                // (Who plays in one section only has gone over to none.)
+                out.on(last.span.from(), on(k, last.span.from(), of));
                 out.on(last.span.to(), on(k, last.span.to(), of));
             }
             out.line()

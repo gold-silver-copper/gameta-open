@@ -14,6 +14,7 @@ mod growing;
 mod heard;
 mod machine;
 mod rewriting;
+mod ringing;
 mod seams;
 mod sound;
 mod splicing;
