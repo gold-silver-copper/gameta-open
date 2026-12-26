@@ -111,7 +111,9 @@ fn heard(text: &str, books: fn(&str) -> Option<String>) -> Result<(Heard, Heard)
             What::Hit { drum, .. } => format!("{drum:?}"),
             What::Read(r) => r.said(),
             What::Sweep { up, .. } => format!("{up}"),
-            What::Hush | What::Out(_) => format!("{:?}", e.what),
+            What::Hush | What::Out(_) | What::Sway { .. } | What::Turn { .. } => {
+                format!("{:?}", e.what)
+            }
             What::Section { .. } | What::Stands(_) => continue,
         };
         let place = format!("{:?} {:?} {:?}", e.at, e.len, e.part);

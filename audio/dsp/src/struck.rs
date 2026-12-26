@@ -267,6 +267,17 @@ const BELL: [Partial; 9] = [
     p(4.0, 0.6, 0.5, 0.9, 0.0),
 ];
 
+/// A heavy dark cast bell: the hum, prime and minor third carry the ring
+/// while upper clang modes fall away quickly.
+const DARK_BELL_PARTIALS: [Partial; 6] = [
+    p(0.5, 0.95, 0.85, 9.0, 0.0018),
+    p(1.0, 1.0, 1.0, 6.0, 0.0014),
+    p(1.2, 0.85, 0.75, 4.8, 0.0014),
+    p(1.5, 0.45, 0.35, 2.2, 0.0),
+    p(2.0, 0.50, 0.40, 2.0, 0.0008),
+    p(2.5, 0.22, 0.16, 0.9, 0.0),
+];
+
 /// A hung temple bell: wide partials not tuned to one another, the
 /// hum slowly beating.
 const TEMPLE: [Partial; 6] = [
@@ -334,6 +345,13 @@ const TINE: [Partial; 3] = [
     p(1.0, 1.0, 1.0, 2.6, 0.0004),
     p(6.267, 0.8, 0.55, 0.15, 0.0),
     p(17.55, 0.5, 0.3, 0.05, 0.0),
+];
+
+/// Worn electric piano tines: softer felt hammer, gentle beating on the
+/// fundamental, and no brittle upper ping.
+const WORN_TINE: [Partial; 2] = [
+    p(1.0, 1.0, 1.0, 3.0, 0.0020),
+    p(6.267, 0.40, 0.22, 0.10, 0.0),
 ];
 
 /// A music box's tooth: a steel cantilever, its modes at the squares of
@@ -672,6 +690,29 @@ impl Idiophone {
         pickup: None,
     };
 
+    /// A dark bronze bell struck with a heavy padded beam: deep hum and minor
+    /// third without harsh upper clang. C2 to C6.
+    pub const DARK_BELL: Idiophone = Idiophone {
+        modes: Modes::Shell {
+            partials: &DARK_BELL_PARTIALS,
+            scale: 1.0,
+        },
+        mallet: Mallet {
+            mass: (14.0, -3.0),
+            contact: (0.0014, -1.0),
+            power: 2.0,
+        },
+        tube: None,
+        sheet: None,
+        pair: 0.0,
+        mass: (500.0, -3.0),
+        range: (36.0, 84.0),
+        stops: false,
+        damped: 0.3,
+        gain: (0.48, -0.12),
+        pickup: None,
+    };
+
     /// A hung temple bell struck from outside with a wooden beam. C2
     /// to C4.
     pub const TEMPLE_BELL: Idiophone = Idiophone {
@@ -745,6 +786,32 @@ impl Idiophone {
         pickup: Some(Pickup {
             reach: 2.2,
             offset: 0.45,
+        }),
+    };
+
+    /// Worn electric piano tines: soft felt hammer, warmer pickup, gentle
+    /// beating, no upper chime. E1 to C7.
+    pub const WORN_KEYS: Idiophone = Idiophone {
+        modes: Modes::Shell {
+            partials: &WORN_TINE,
+            scale: 0.5,
+        },
+        mallet: Mallet {
+            mass: (0.025, 0.0),
+            contact: (0.0028, -0.3),
+            power: 2.2,
+        },
+        tube: None,
+        sheet: None,
+        pair: 0.0,
+        mass: (0.1, -0.5),
+        range: (28.0, 96.0),
+        stops: true,
+        damped: 0.14,
+        gain: (0.68, -0.2),
+        pickup: Some(Pickup {
+            reach: 2.6,
+            offset: 0.65,
         }),
     };
 

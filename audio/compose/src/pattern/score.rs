@@ -144,6 +144,7 @@ pub struct Swelled {
 
 /// Where a part goes: its own strip, or into a shared bus.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Out {
     Strip(Strip),
     Bus {
@@ -174,6 +175,8 @@ pub struct Strip {
     /// A bit-crusher before it, its bits and its rate (Hz) ridden (none:
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
+    /// Live room-mic chain `[room_db, tail_s, top_hz, press]` before the fader.
+    pub mics: Option<Box<[f32; 4]>>,
 }
 
 impl Strip {
@@ -187,6 +190,7 @@ impl Strip {
             highpass: Line::new(),
             gain: None,
             crush: None,
+            mics: None,
         }
     }
 }
@@ -258,6 +262,10 @@ pub struct KitStrips {
 pub struct Mouth {
     pub periods: Vec<(Q, Q)>,
     pub depth: Line,
+    /// How far it is held open besides, 0..1 (nothing: not at all).
+    pub open: Line,
+    /// When it starts again shut besides (a stroke, a beat of the page's).
+    pub struck: Vec<Q>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -345,12 +353,44 @@ impl<K: Kind> PartialEq for Voiced<K> {
     }
 }
 
+/// What a player turns while playing, by its word on the instrument, as a line
+/// over the song (bars).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Turned {
+    pub word: &'static str,
+    pub line: Line,
+}
+
+impl Turned {
+    /// Where it is at `t`.
+    pub fn at(&self, t: Q) -> Option<f32> {
+        let pts = self.line.points();
+        let k = pts.partition_point(|p| p.0 <= t);
+        let b = pts.get(k);
+        let Some(a) = k.checked_sub(1).and_then(|k| pts.get(k)) else {
+            return b.map(|b| b.1);
+        };
+        let Some(b) = b else {
+            return Some(a.1);
+        };
+        let along = (t.to_f64() - a.0.to_f64()) / (b.0.to_f64() - a.0.to_f64());
+        Some(a.1 + (b.1 - a.1) * along as f32)
+    }
+}
+
 /// A voiced part with its instrument's type left behind: what a score and a
 /// take hold: a [`Voiced`] part, or a guitar with its rig ([`Rigged`]).
 pub trait Voice: fmt::Debug + std::marker::Send + Sync + 'static {
     /// Its node and notes put into a song; its sound (every output pair of
     /// the node summed).
     fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused>;
+    /// The same, with what its player turns while playing.
+    fn sound_turned(&self, s: &mut SongBuilder, turned: &[Turned]) -> Result<Pair, Refused> {
+        match turned.first() {
+            None => self.sound(s),
+            Some(t) => refuse(format!("`{}` cannot be turned on this", t.word)),
+        }
+    }
     fn cloned(&self) -> Box<dyn Voice>;
     fn any(&self) -> &dyn Any;
     /// Whether `o` is of the same instrument and holds the same.
@@ -365,7 +405,11 @@ where
     K::Hit: Clone,
 {
     fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
-        crate::pattern::lower::voiced(s, self)
+        crate::pattern::lower::voiced(s, self, &[])
+    }
+
+    fn sound_turned(&self, s: &mut SongBuilder, turned: &[Turned]) -> Result<Pair, Refused> {
+        crate::pattern::lower::voiced(s, self, turned)
     }
 
     fn cloned(&self) -> Box<dyn Voice> {
@@ -438,7 +482,12 @@ pub struct Rigged {
 
 impl Voice for Rigged {
     fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
-        crate::pattern::lower::guitars(s, (self.guitar, self.takes, self.spread), &self.notes)
+        self.sound_turned(s, &[])
+    }
+
+    fn sound_turned(&self, s: &mut SongBuilder, turned: &[Turned]) -> Result<Pair, Refused> {
+        let rig = (self.guitar, self.takes, self.spread);
+        crate::pattern::lower::guitars(s, rig, &self.notes, turned)
     }
 
     fn cloned(&self) -> Box<dyn Voice> {
@@ -467,7 +516,11 @@ pub struct CutKick(pub Voiced<synth::instruments::node::Gabber>);
 
 impl Voice for CutKick {
     fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
-        crate::pattern::lower::cut_kick(s, &self.0)
+        crate::pattern::lower::cut_kick(s, &self.0, &[])
+    }
+
+    fn sound_turned(&self, s: &mut SongBuilder, turned: &[Turned]) -> Result<Pair, Refused> {
+        crate::pattern::lower::cut_kick(s, &self.0, turned)
     }
 
     fn cloned(&self) -> Box<dyn Voice> {
@@ -842,6 +895,8 @@ pub struct Score {
     harmony: Option<Harmonized>,
     /// Where its kick and its sub meet (none: each goes its own way).
     met: Option<Meet>,
+    /// What its players turn while playing: whose part, and what.
+    turned: Vec<(usize, Turned)>,
     /// Its own number, which its handles carry.
     id: u64,
 }
@@ -855,10 +910,24 @@ impl PartialEq for Score {
             && self.moves == o.moves
             && self.said == o.said
             && self.met == o.met
+            && self.turned == o.turned
     }
 }
 
 impl Score {
+    /// The last part put into it is turned so by its player.
+    pub fn turn(&mut self, turned: &[Turned]) {
+        if let Some(last) = self.parts.len().checked_sub(1) {
+            self.turned.extend(turned.iter().map(|t| (last, t.clone())));
+        }
+    }
+
+    /// What the player of part `k` turns.
+    pub fn turned(&self, k: usize) -> Vec<Turned> {
+        let of = self.turned.iter().filter(|t| t.0 == k);
+        of.map(|t| t.1.clone()).collect()
+    }
+
     /// A score of `chart`.
     pub fn new(chart: Chart) -> Score {
         Score {
@@ -871,6 +940,7 @@ impl Score {
             drawn: Vec::new(),
             harmony: None,
             met: None,
+            turned: Vec::new(),
             id: SCORES.fetch_add(1, Ordering::Relaxed),
         }
     }
