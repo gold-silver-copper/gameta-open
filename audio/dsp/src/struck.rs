@@ -17,8 +17,14 @@
 //!   numbers of the bar, not another table. How long each mode rings
 //!   is the stuff's loss: one law a material (rosewood gives up its
 //!   highs in a tenth of a second, aluminium and steel ring for
-//!   seconds). The numbers of those laws are fitted to how long such
-//!   bars are heard to ring; the plain bar's ratios and shapes are the
+//!   seconds), and the cords it lies on, at the lowest mode's nodes,
+//!   which take from every mode but that one. The marimba's, the
+//!   vibraphone's and the glockenspiel's losses, contact times and how
+//!   loud their higher modes are heard are read from recorded bars
+//!   (Iowa's): in the low half of a marimba or a vibraphone the third
+//!   mode is the loudest thing at the stroke, and gone in a fifth of a
+//!   second or so. The other bars' laws are fitted to how long such bars
+//!   are heard to ring; the plain bar's ratios and shapes are the
 //!   beam equation's. An arched bar is given the plain bar's shapes
 //!   (its nodes lie a little elsewhere: an approximation), and its
 //!   fourth and fifth modes are assumed to go up as its third did.
@@ -149,13 +155,18 @@ pub enum Modes {
     /// A bar free at both ends: where its second and third modes are
     /// (2.756 and 5.404 uncut; 4 and 10 with a marimba's arch), where
     /// along it the mallet lands (0 an end, 0.5 the middle), and its
-    /// stuff's loss: a mode at `f` Hz rings 1 / (loss.0 + loss.1 f)
-    /// seconds.
+    /// losses: a mode at `f` Hz rings 1 / (loss.0 + loss.1 f + cord c² f²)
+    /// seconds, `c` how far the mode moves where the bar lies on its cords
+    /// (at the lowest mode's nodes: that one alone does not feel them).
+    /// `over` is how much better than the lowest a mode is heard: the
+    /// first number times its ratio to the power of the second.
     Bar {
         second: f32,
         third: f32,
         at: f32,
         loss: (f32, f32),
+        cord: f32,
+        over: (f32, f32),
     },
     /// A shell or a plate by its partials. A thing twice as high rings
     /// `2^-scale` as long.
@@ -410,18 +421,20 @@ impl Idiophone {
         modes: Modes::Bar {
             second: 4.0,
             third: 10.0,
-            at: 0.42,
-            loss: (0.2, 0.003),
+            at: 0.48,
+            loss: (0.12, 0.0016),
+            cord: 5e-7,
+            over: (4.9, 0.0),
         },
         mallet: Mallet {
             mass: (0.03, 0.0),
-            contact: (0.0016, -0.35),
+            contact: (0.00056, -0.47),
             power: 2.3,
         },
         tube: Some(Tube {
-            tie: 0.015,
+            tie: 0.005,
             q: 20.0,
-            heard: 8.0,
+            heard: 44.0,
             ..NO_TUBE
         }),
         sheet: None,
@@ -441,17 +454,19 @@ impl Idiophone {
         modes: Modes::Bar {
             second: 4.0,
             third: 10.0,
-            at: 0.43,
-            loss: (0.1, 0.0003),
+            at: 0.488,
+            loss: (0.05, 0.00002),
+            cord: 2e-7,
+            over: (1.6, 0.88),
         },
         mallet: Mallet {
             mass: (0.03, 0.0),
-            contact: (0.0011, -0.25),
+            contact: (0.00058, -0.2),
             power: 2.0,
         },
         tube: Some(Tube {
-            tie: 0.006,
-            heard: 20.0,
+            tie: 0.0013,
+            heard: 144.0,
             motor: 2.5,
             ..NO_TUBE
         }),
@@ -472,7 +487,9 @@ impl Idiophone {
             second: 2.756,
             third: 5.404,
             at: 0.45,
-            loss: (0.15, 0.00015),
+            loss: (0.09, 0.00002),
+            cord: 1e-7,
+            over: (1.0, 0.0),
         },
         mallet: Mallet {
             mass: (0.012, 0.0),
@@ -498,6 +515,8 @@ impl Idiophone {
             third: 9.2,
             at: 0.4,
             loss: (0.4, 0.005),
+            cord: 0.0,
+            over: (1.0, -0.3),
         },
         mallet: Mallet {
             mass: (0.025, 0.0),
@@ -530,6 +549,8 @@ impl Idiophone {
             third: 5.2,
             at: 0.45,
             loss: (0.25, 0.0004),
+            cord: 0.0,
+            over: (1.0, -0.36),
         },
         mallet: Mallet {
             mass: (0.12, 0.0),
@@ -1018,6 +1039,10 @@ const BEAM: [f64; 5] = [
     14.137_165_491_257_464,
     17.278_759_657_399_48,
 ];
+
+/// Where a bar lies on its cords: the free beam's lowest nodes, this share
+/// of its length from each end.
+const CORDS: f64 = 0.2242;
 
 /// How far the free beam's mode `n` (0 the lowest) moves at `x` (0 an
 /// end, 1 the other; 2 at the ends).
@@ -1674,6 +1699,8 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
                 third,
                 at,
                 loss,
+                cord,
+                over,
             } => {
                 // (The modes over the third go up with it.)
                 let lift = f64::from(third) / 5.404;
@@ -1684,10 +1711,15 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
                     8.933 * lift,
                     13.34 * lift,
                 ];
-                let heard = [1.0, 0.7, 0.5, 0.35, 0.25];
-                for (n, (ratio, heard)) in ratios.into_iter().zip(heard).enumerate() {
+                for (n, ratio) in ratios.into_iter().enumerate() {
                     let fm = (f + shift) * ratio;
-                    let ring = 1.0 / (f64::from(loss.0) + f64::from(loss.1) * fm);
+                    let heard = if n == 0 {
+                        1.0
+                    } else {
+                        f64::from(over.0) * ratio.powf(f64::from(over.1))
+                    };
+                    let rub = f64::from(cord) * (beam(n, CORDS) * fm).powi(2);
+                    let ring = 1.0 / (f64::from(loss.0) + f64::from(loss.1) * fm + rub);
                     listed.push((fm, beam(n, f64::from(at)), heard, ring, second));
                 }
             }
