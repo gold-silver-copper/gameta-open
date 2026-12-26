@@ -140,6 +140,40 @@ fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
         .collect()
 }
 
+/// Whether it falls too little for a long glide, or too quickly.
+fn is_none(&(from, to, down): &(f64, f64, f32)) -> bool {
+    down < 5.0 || to - from < 1.2
+}
+
+/// How long a glide takes is what its note says, and only where it says nothing
+/// what its 808 is made with: told another time it is another glide, and told a
+/// quick one it is no long one.
+#[test]
+fn a_glide_told_another_time_is_another_glide() {
+    let told = |slide: &str| {
+        let page = format!(
+            "(song slides (bpm {BPM}) (key e minor) (players (low808 808-glide))
+(section 4 still 0.4 (low808 (low (low (tune (8 4 hard) (1 8 joined {slide}) (- 4)))))))"
+        );
+        let p = super::super::piece_of("trap", 0, page).unwrap_or_else(|e| panic!("{slide}: {e}"));
+        let all = long_glides(&p);
+        assert_eq!(all.len(), 1, "{slide}: {all:?}");
+        assert_eq!(all[0].2, 12.0, "{slide}");
+        all[0]
+    };
+    let long = |g: (f64, f64, f32)| g.1 - g.0;
+    let (slow, slower, quick, own) = (
+        told("(slide 1.5)"),
+        told("(slide 3)"),
+        told("(slide 0.3)"),
+        told(""),
+    );
+    assert!((long(slower) / long(slow) - 2.0).abs() < 1e-3);
+    assert!((long(slow) / long(own) - 1.5 / 0.9).abs() < 1e-3);
+    assert!(!is_none(&slow) && !is_none(&slower));
+    assert!(is_none(&quick), "{quick:?}");
+}
+
 /// One long glide, where the 808 is by itself, in about half of the slow songs
 /// and a few of drill's; it falls far, it takes its time, and nobody low is
 /// struck on its way.
@@ -162,8 +196,9 @@ fn a_slow_trap_has_one_long_glide_or_none() {
                 wrong.push(format!("{style} {n}: {} glides", all.len()));
             }
             let bar = 240.0 / p.score.chart.bpm.get();
-            for (from, to, down) in all {
-                if down < 5.0 || to - from < 1.2 {
+            for glide in all {
+                let (from, to, down) = glide;
+                if is_none(&glide) {
                     let long = to - from;
                     wrong.push(format!("{style} {n}: {down} half steps in {long:.2} s"));
                 }
