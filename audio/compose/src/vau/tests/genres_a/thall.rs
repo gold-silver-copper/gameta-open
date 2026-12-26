@@ -212,6 +212,44 @@ fn whole(p: &Piece, s: &Scene) -> BTreeSet<i64> {
         .collect()
 }
 
+/// The song without what joins its scenes: that is neither of them.
+fn seamless(p: &Piece) -> Piece {
+    let page = crate::vau::tests::seams::without(&p.page, None).0;
+    piece_of(p.genre, p.number, page).unwrap()
+}
+
+/// Where two scenes meet the feet and the hand are one too: in no beat of the
+/// last bar before a line, or of the first after it, do both strike and not
+/// together.
+fn one_string_joins_the_scenes(p: &Piece) -> Wrong {
+    let keep = song("page", &p.page, shelf).unwrap().meter.to_f64();
+    // (Where the guitars hang on their chords and the feet go on, they do.)
+    let plain = seamless(p);
+    for s in scenes(p).iter().filter(|s| s.role != "rise") {
+        let both = |p: &Piece| {
+            let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
+            (struck(p, s, "guitars", a_note), feet)
+        };
+        let (own, alone) = (both(p), both(&plain));
+        let bar = (16.0 * keep).round() as i64;
+        let end = ((s.to - s.from) * 16.0).round() as i64;
+        for beat in (0..bar / 4).flat_map(|k| [4 * k, end - bar + 4 * k]) {
+            let of = |x: &BTreeSet<i64>| x.range(beat..beat + 4).copied().collect::<Vec<_>>();
+            let (hand, feet) = (of(&own.0), of(&own.1));
+            if (&hand, &feet) == (&of(&alone.0), &of(&alone.1)) {
+                continue;
+            }
+            if !hand.is_empty() && !feet.is_empty() && hand != feet {
+                return Some(format!(
+                    "bar {}: at the line the feet {feet:?} and the hand {hand:?}",
+                    s.from + beat as f64 / 16.0 + 1.0
+                ));
+            }
+        }
+    }
+    None
+}
+
 /// Wherever the feet play the riff they strike what the guitars do, no more
 /// and no less, and the bass strikes nothing they do not.
 fn one_string_moves_the_band(p: &Piece) -> Wrong {
@@ -366,7 +404,21 @@ fn void_keeps_its_riff_until_it_breaks() {
 
 #[test]
 fn void_is_one_string_on_its_chords() {
-    hold("void", one_string_moves_the_band);
+    hold("void", |p| one_string_moves_the_band(&seamless(p)));
+    hold("void", one_string_joins_the_scenes);
+    // (Planted: the guitars come in by themselves, and the feet otherwise.)
+    let apart = (SONGS.take(20))
+        .filter(|n| {
+            let page = styled("thall", "void", *n).unwrap().page;
+            let page = page.replace(" drums guitars bass sub)", " drums) (upbeat 2 lead)");
+            let page = page.replace(
+                "(closing-in 4 drums)",
+                "(swells 4 drums) (already 2 guitars)",
+            );
+            one_string_joins_the_scenes(&piece_of("thall", *n, page).unwrap()).is_some()
+        })
+        .count();
+    assert!(apart > 0);
     hold("void", the_riff_walks_with_the_chords);
     // (The fault that lost it a jury: chords that go, and a riff that stays.)
     let caught = (SONGS.take(20))

@@ -4046,6 +4046,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut changes: std::collections::BTreeMap<Q, Vec<Node>> = Default::default();
     changes.insert(Q::ZERO, Vec::new());
     let mut rewritings = 0;
+    let first_round = ev.first_round;
     let mut kept = Vec::new();
     for l in lines {
         match rewriting_in(ev, l, len, &there)? {
@@ -4054,7 +4055,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 if rewritings > 64 {
                     return l.fault("more than 64 rewritings in one section");
                 }
-                for at in times {
+                for at in times.into_iter().filter(|t| !first_round || *t == Q::ZERO) {
                     changes.entry(at).or_default().extend(lines.iter().cloned());
                 }
             }

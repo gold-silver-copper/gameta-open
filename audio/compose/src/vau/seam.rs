@@ -6,7 +6,7 @@
 //!   (The words here only say where music goes. What it is, a page's seams
 //! write themselves, from the two scenes they join: `songs/seams.vau`.)
 
-use super::eval::{Eval, Here, R, Value, changed, disowned, refused, version_of};
+use super::eval::{Eval, Here, R, Value, changed, refused};
 use super::ground::{Chord, Ground};
 use super::music::{Event, Joint, Music, Pull, What};
 use super::prims::{bars, before_the_end};
@@ -55,14 +55,20 @@ fn mark(call: &Node, part: Option<Rc<str>>, at: Q, len: Q, what: What) -> Event 
     }
 }
 
-/// Lines played as they will be, and nothing left of it: what a scene rewrites
-/// on its way it has not rewritten yet.
+/// Lines played as they will be when they begin, and nothing left of it: what a
+/// scene rewrites on its way it has not rewritten yet.
 fn glanced(ev: &mut Eval, call: &Node, lines: &[Node], here: &Here) -> R<Music> {
-    let mut m = ev.imagined(here, |ev| ev.together(lines, here))?;
+    let outer = std::mem::replace(&mut ev.first_round, true);
+    let m = ev.imagined(here, |ev| ev.together(lines, here));
+    ev.first_round = outer;
+    let mut m = m?;
     ev.forget_what_is_not(call, &mut m);
-    // (What a phrase has become is in force from the line on: what is heard of
-    // it before is the seam's, and is lit there.)
-    disowned(call, &mut m, &|at| version_of(at).is_some());
+    // (It is the seam that is heard, and nobody says the phrase yet, or still:
+    // so the seam is lit, and nothing in the scenes.)
+    m.told.clear();
+    for e in &mut m.events {
+        (e.by, e.light) = (call.at.clone(), None);
+    }
     Ok(m)
 }
 
