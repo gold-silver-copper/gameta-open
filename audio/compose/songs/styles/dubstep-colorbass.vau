@@ -1,185 +1,322 @@
-; Dubstep — colorbass: here the chords are what is rewritten, `way`, and all
-; the others are written from them. A chord is given its seventh, or shares its
-; bar with the one a third below, or goes down to stand on that: whatever is
-; done, every note the tune leans on is still in it. The wub leaps through each
-; chord, the growl says its word where the wub is silent, the keys run through
-; what is there now. The finale begins with all the colours at once, and then
-; the chords are as they were.
-(use "bending")
+; Dubstep — colorbass: radiant major/lydian rich 7th chords, melodic harmonic
+; arpeggiated bass, varied shimmering upper keys, and uplifting pads inside the drop.
+;
+; Hard-section jobs:
+;   drop-1: harmonic bass showcase — evolving call-and-answer between melodic chord-following
+;           `wub` and `growl` over `beat` + rhythmic sub + lush `held`; `lead` & `keys` missing.
+;   drop-2: upper-shimmer turnover — `growl` drops out, bright ride `groove`, `lead (loop voice)`
+;           + varied sparkling `keys` textures over warm rhythmic `sub` and bouncing `wub`
+;           landing immediately on bar 1.
+;   finale: payoff — full evolving harmonic `wub` + `growl` returns TOGETHER with
+;           `lead (loop voice)` + varied `keys` shimmer + lush `held` pads.
 
-; ---- What its pages say, of one chord ----
-(op richer (c) here (if (= (count c) 1) '(,(called c) ,(nth c 1) seven) (thinned c)))
-; (One that has its seventh already gives it up in its second half.)
-(op thinned (c) here '(several (,(called c) ,(/ (chord-long c) 2) seven) (,(called c) ,(/ (chord-long c) 2))))
-(op shared (c) here (if (= (count c) 1) '(several (,(called c) ,(/ (chord-long c) 2)) (,(third-below c) ,(/ (chord-long c) 2) seven)) (thinned c)))
-(op stood-lower (c) here (if (= (count c) 1) '(,(third-below c) ,(nth c 1) seven) (thinned c)))
-(op chord-long (c) here (eval (nth c 1) here))
-(op third-below (c) here
-  (let stands-at (eval (called c) here))
-  (if (< stands-at 3) (+ stands-at 5) (- stands-at 2)))
-; Which of them it is done to; the chord each bar begins on.
-(op at-chord (which 'how m) here
-  (item-by-item (vau (c k all) there (if (= k which) (eval (handed how '(quote ,c)) here) c)) (source m here)))
-(op by-the-bar (m) here '(chords ,@(each b 4 (chord-over m 1 0 (- b 1)))))
-(op chord-over (m k from at-bar) here
-  (if (< at-bar (+ from (chord-long (nth m k)))) '(,(called (nth m k)) 1)
-    (chord-over m (+ k 1) (+ from (chord-long (nth m k))) at-bar)))
-; A line above a root, on each of those; and a word in its holes.
-(op leaping (line) here (eval '(re-rooted ,(by-the-bar (source 'way here)) (quote ,line)) here))
-(op leaps-of ('line) here (step '(low (low (free ,(leaping (source line here))))) here))
-(op replies-of ('line 'word) here
-  (step '(low (low (free ,(answering (leaping (source line here)) (source word here))))) here))
+(op a-tempo () here (between 144 150))
 
 (op a-key () here
-  '(key ,(pick 'd 'eb 'e 'f 'f# 'g) ,(pick 'major 'lydian 'major 'dorian)))
+  '(key ,(pick 'd 'eb 'e 'f 'f# 'g 'a) ,(pick 'major 'lydian 'major 'dorian)))
 
-; ---- The leaps ----
-; (Chord notes on the beats, one that passes between; and a hole in every bar
-; for the reply.)
-(op a-leaping-bar () here
-  (pick '(tune (1 1/2) (3 1/2) (5 1) (8 1/2) (5 1/2) (- 1)) '(tune (1 1) (5 1/2) (3 1/2) (- 1) (5 1/2) (8 1/2))
-        '(tune (1 1/2) (5 1/2) (8 1) (- 1) (5 1/2) (3 1/2)) '(tune (1 3/4) (3 1/4) (5 1/2) (8 1/2) (5 1) (- 1))
-        '(tune (1 1/2) (1 1/2) (5 1/2) (3 1/2) (8 1) (- 1)) '(tune (1 1) (3 1/2) (5 1/2) (8 1) (- 1))
-        '(tune (1 1/2) (3 1/2) (5 1/2) (7 1/2) (- 1) (8 1)) '(tune (1 1) (8 1/2) (5 1/2) (- 1) (3 1/2) (5 1/2))))
-(op a-leap () here
-  (let one (a-leaping-bar))
-  '(seq ,one ,(a-leaping-bar) ,one ,(a-leaping-bar)))
-(op some-colours () here
-  (pick '(then (at-chord 2 richer) (at-chord 3 shared) (at-chord 4 stood-lower))
-        '(then (at-chord 3 richer) (at-chord 2 stood-lower) (at-chord 4 shared))
-        '(then (at-chord 4 shared) (at-chord 1 richer) (at-chord 2 stood-lower))
-        '(then (at-chord 2 shared) (at-chord 4 richer) (at-chord 1 stood-lower))
-        '(then (at-chord 3 stood-lower) (at-chord 2 richer) (at-chord 4 shared))))
+(op color-sub-pat () here
+  (pick "X-------x-------|X-----x---------"
+        "X-----x---------|X-------x---x---"
+        "X-------..x-----|X-----x---------"
+        "X---x-------x---|X-------x-------"
+        "X-----------x---|X-----x---x-----"
+        "X-------x---x---|X-----------x---"
+        (euclid (pick 4 5 6) 16 0)))
 
-; ---- The tune: bright, and it climbs ----
-(op a-ray () here
-  (pick '(t (3 1) (4 1/2) (3 1/2) (5 1) (4 1/2) (3 1/2)) '(t (3 1) (4 1/2) (5 1) (4 1/2) (3 1)) '(t (5 3/2) (6 1/2) (5 1/2) (4 1/2) (3 1))
-        '(t (5 1) (4 1/2) (3 1/2) (4 1/2) (3 3/2)) '(t (1 1/2) (2 1/2) (3 1) (2 1/2) (3 1/2) (5 1)) '(t (3 3/2) (4 1/2) (3 1/2) (2 1/2) (1 1))
-        '(t (6 1) (5 1/2) (4 1/2) (3 1/2) (4 3/2)) '(t (3 1/2) (4 1/2) (5 1) (6 1/2) (5 3/2)) '(t (4 1) (5 1/2) (6 1/2) (5 1/2) (4 3/2))
-        '(t (5 1/2) (4 1/2) (3 1) (4 1/2) (3 1/2) (- 1)) '(t (1 1) (2 1/2) (3 1/2) (5 1/2) (3 3/2)) '(t (3 1/2) (2 1/2) (3 1/2) (4 1/2) (5 1) (- 1))))
-(op a-way-home () here
-  (pick '(t (3 1/2) (2 1/2) (1 3)) '(t (2 1/2) (0 1/2) (1 3)) '(t (3 3/4) (2 3/4) (1 5/2))
-        '(t (1 1/2) (2 1/2) (1 3)) '(t (3 1/2) (2 1/2) (0 1/2) (1 5/2)) '(t (0 1/2) (2 1/2) (1 3))))
-(op a-theme () here
-  (a-tune-of (moved (pick 0 0 1 -1) '(tune ,@(a-ray))) '(tune ,@(a-ray)) '(tune ,@(a-way-home))))
+(op color-wub-pat () here
+  (pick "X---x-x-X---x---|X---x-x-X---x-x-"
+        "X--x--x-X--x--x-|X---x---X--x--x-"
+        "X---X---x-x-X---|X---X---x-x-x-x-"
+        "X-x-..X-X---x-x-|X-x-..X-X-x-X---"
+        "X---x---X-x-..X-|X---x-x-X---x---"
+        "X--x-x--X---x-x-|X--x-x--X-x-X---"
+        (euclid (pick 7 9 11) 16 0)))
 
-; ---- What differs from song to song ----
-(op an-edge () here
-  (pick '(l (held (loop way)) (out 2 drums sub))
-        '(l (keys (loop (arp 1/4 way))) (out 2 drums sub))
-        '(l (held (loop way)) (wind (last 4 (rise 4))) (out 2 drums sub held))
-        '(l (held (loop way)) (lead (last 1/2 (far (free theme)))) (out 2 drums sub held))
-        '(l (keys (loop (arp 1/2 way))) (held (loop way)) (breath 2))))
-(op an-opening () here
-  (pick '(section 4 open ,(nearly 0.35) (over way) (held (loop way)) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.38) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (at 5 (lead (loop (free theme)))))
-        '(section 4 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/4 way))) (lead (loop (free theme))))
-        '(section 4 open ,(nearly 0.7) (over way) (held (loop way)) (wub (loop (wobbled sway (leaps-of leap)))) (lead (loop (free theme))))
-        '(section 4 open ,(nearly 0.67) (over way) (held (loop way)) (drums (loop beats)) (lead (loop (free theme))))))
-; One that falls into the drop as it is: the chords are alone at its end.
-(op a-falling-in () here
-  (pick '(section 8 open ,(nearly 0.39) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 lead))
-        '(section 8 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out 2 keys lead))
-        '(section 4 open ,(nearly 0.36) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 lead))))
-(op a-parting () here
+(op color-half-a () here
+  (pick "X---x-x-........"
+        "X--x--x........."
+        "X-x-X---........"
+        "X---X-x........."))
+
+(op color-half-b () here
+  (pick "........X---x-x-"
+        "........X--x--x-"
+        "........X-x-X---"
+        "........X---X-x-"))
+
+; Varied shimmering upper keys rhythms (breaks the 20/20 nonstop 16th-arp wall).
+(op color-keys-pat () here
+  (pick "X---x-x-..X-x---|X---x-x-X---x---"
+        "X--x--x-X--x----|X--x--x-X---x-x-"
+        "----X-x-..X---x-|----X-x-X-x-x---"
+        "X-x-..x-X-x-..x-|X-x-x-x-X---x---"
+        "X-----x---x---x-|X-----x-X-x-x---"
+        (euclid (pick 5 7 9) 16 (pick 0 1 2))))
+
+(op color-keys-line (kpat1 kpat2) here
+  (pick '(loop (seq (take 4 (pulse ,kpat1 (arp 1/2 (high way))))
+                    (take 4 (skip 4 (pulse ,kpat2 (arp 1/2 (high way)))))))
+        '(loop (seq (take 4 (pulse ,kpat1 (high way)))
+                    (take 4 (skip 4 (pulse ,kpat2 (arp 1/2 (high way)))))))
+        '(loop (seq (take 3 (pulse ,kpat1 (arp 1/2 (high way))))
+                    (take 1 (skip 3 (arp 1/4 (high way))))
+                    (take 3 (skip 4 (pulse ,kpat2 (arp 1/2 (high way)))))
+                    (take 1 (skip 7 (arp 1/4 (high way))))))
+        '(loop (seq (take 4 (pulse ,kpat1 (arp 1/2 (high way))))
+                    (take 4 (skip 4 (pulse ,kpat2 (high way))))))))
+
+; Radiant uplifting breathing melody with varied contour shapes (peak in bar 2, 4, 6, or 8).
+(op color-voice () here
+  (let a (pick '(notes (1 1) (2 1) (3 2) (- 1) (5 1) (4 1) (3 1))
+               '(notes (3 1) (4 1) (5 2) (- 1) (3 1) (4 1) (5 1))
+               '(notes (5 3/2) (4 1/2) (3 1) (5 1) (6 2) (- 1) (5 1))
+               '(notes (1 1) (3 1) (4 1) (5 1) (- 1) (4 1) (3 2))
+               '(notes (3 2) (5 1) (6 1) (5 1) (- 1) (4 1) (3 1))
+               '(notes (2 1) (3 1) (5 2) (4 1) (3 1) (- 1) (2 1))))
+  (let mid (pick 3 4 5))
+  (let b (pick '(notes (5 1) (6 1) (5 1) (4 1) (- 1) (3 1) (,mid 2))
+               '(notes (3 1) (4 1) (5 2) (6 1) (- 1) (,mid 2))
+               '(notes (4 1) (5 1) (6 2) (5 1) (- 1) (,mid 2))
+               '(notes (6 2) (5 1) (4 1) (3 2) (,mid 2))
+               '(notes (4 1) (3 1) (5 2) (4 1) (- 1) (,mid 2))))
+  (let fin (pick 1 3 5))
+  (let c (pick '(notes (5 1) (6 1) (7 1) (9 2 hard) (7 1) (- 1) (,fin 1))
+               '(notes (5 1) (6 1) (8 2 hard) (7 1) (6 1) (,fin 2))
+               '(notes (6 1) (7 1) (8 1) (10 2 hard) (8 1) (6 1) (,fin 1))
+               '(notes (5 2) (7 1) (9 2 hard) (7 1) (6 1) (,fin 1))
+               '(notes (4 1) (6 1) (7 1) (9 2 hard) (6 1) (- 1) (,fin 1))))
+  (pick '(tune ,@a ,@b ,@a ,@c)
+        '(tune ,@a ,@b ,@c ,@a)
+        '(tune ,@a ,@c ,@a ,@b)
+        '(tune ,@c ,@a ,@b ,@a)))
+
+(op color-beat () here
+  '(grid
+    (kick ,(kicks 3 'half))
+    (snare ,(snares 'half))
+    (hats ,(pick "x-x-x-x-x-x-x-x-" "x-x-x-o-x-x-x-o-" (ticks)))))
+
+(op color-groove () here
+  '(grid
+    (kick ,(kicks (pick 2 3) 'half))
+    (snare ,(snares 'half))
+    (ride "X-x-X-x-X-x-X-x-")))
+
+; Bright driving finale kit (distinct kicks, snares, and open hats from drop-1).
+(op color-fin-beat () here
+  '(grid
+    (kick ,(kicks (pick 3 4) 'half))
+    (snare ,(snares 'half))
+    (open ,(pick "--x---x---x---x-" "X---x---X---x---" "----x---..x-x---"))
+    (hats ,(ticks))))
+
+(op color-fill () here
+  (pick '(grid (kick "X---X---X-------") (snare "--------X---X-XX") (hats "x-x-x-x-x-x-x---"))
+        '(grid (kick "X-----x-X-------") (snare "--------X-x-XXXX") (ride "X-x-X-x---------"))
+        '(grid (kick "X---X-----x-----") (snare "--------X---XxXX") (hats "x-x-x-x---------"))))
+
+; Evolving 8-bar harmonic colorbass wub (chord-arp call on bars 1 & 3, half-bar trade 5-6, push 7).
+(op color-wub-duel (wpat1 wpat2 ha) here
+  '(loop (seq (take 1 (pulse ,wpat1 (arp 1/2 (low (low way)))))
+              (rest 4)
+              (take 1 (skip 2 (pulse ,wpat1 (arp 1/2 (low (low way))))))
+              (rest 4)
+              (take 1 (skip 4 (pulse ,ha (arp 1/2 (low (low way))))))
+              (take 1 (skip 5 (pulse ,ha (arp 1/2 (low (low way))))))
+              (take 1 (skip 6 (pulse ,wpat2 (arp 1/2 (low (low way))))))
+              (rest 4))))
+
+(op themes (bpm) here
+  (let way (progress rich))
+  (let way2 (progress rich other))
+  (let spat1 (color-sub-pat))
+  (let spat2 (color-sub-pat))
+  (let w1 (color-wub-pat))
+  (let w2 (color-wub-pat))
+  (let g1 (color-wub-pat))
+  (let g2 (color-wub-pat))
+  (let ha (color-half-a))
+  (let hb (color-half-b))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase voice ,(color-voice))
+    (phrase other-voice ,(color-voice))
+    (phrase call ,(low-riff call))
+    (phrase answer ,(low-riff answer))
+    (phrase other-call ,(low-riff call other))
+    (phrase other-answer ,(low-riff answer other))
+    (phrase beat ,(color-beat))
+    (phrase groove ,(color-groove))
+    (phrase fin-beat ,(color-fin-beat))
+    (phrase sub-line (pulse ,spat1 (roots (low (low (low way))))))
+    (phrase other-sub-line (pulse ,spat1 (roots (low (low (low other-way))))))
+    (phrase sub-alt (pulse ,spat2 (roots (low (low (low way))))))
+    (phrase other-sub-alt (pulse ,spat2 (roots (low (low (low other-way))))))
+    (phrase sub-walk (bottom (low (low (low way)))))
+    (phrase other-sub-walk (bottom (low (low (low other-way)))))
+    (phrase wub-1 ,(color-wub-duel w1 w2 ha))
+    (phrase other-wub-1 ,(reword (color-wub-duel w1 w2 ha) (way other-way)))
+    (phrase growl-1 ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) g1 g2 hb))
+    (phrase other-growl-1 ,(dub-reply-8 (dub-a1 'other-answer) (dub-a2 'other-answer) g1 g2 hb))))
+
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'tight-kit 'tr909 'kit) (level ,(between 11 13))
+      (afterimage ,(/ (between 38 88) 100)) ,(some-skins) (room ,(between -16 -10)))
+    (sub long-808 (level ,(between 5 7)) (room ,(between -28 -20)))
+    (wub ,(hire 'colorbass-bass 'wobble 'colorbass-bass) (level ,(between 7 9)) (cut ,(pick 90 110 130)))
+    (growl ,(hire 'colorbass-bass 'brostep-bass) (level ,(between 6 8))
+      (cut ,(pick 110 130 150)) (room ,(between -20 -14)))
+    (lead ,(hire 'saw-lead 'violin 'picked-lead 'vibes 'epiano) (level ,(between 5 8))
+      (pan ,(pick 0 0.12 -0.12)) (room ,(between -14 -6)) (echo ,(between -20 -12)))
+    (held ,(hire 'pad 'air-pads 'air-pads 'pad 'pad 'pipe-pad 'choir-pads) (level ,(between -5 -1))
+      (room ,(between -8 -4)))
+    (keys ,(hire 'vibes 'music-box 'glockenspiel 'saw-pluck 'epiano) (level ,(between -3 1))
+      (pan ,(pick 0.15 -0.15 0.18 -0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
+    (wind noise (level ,(between -8 -5)) (room ,(between -14 -8)))))
+
+; Escalating uplifting 4-bar colorbass build into shimmering solo pad, solo keys, or crisp dead stop.
+(op color-build () here
+  (let gap (pick 'held 'held 'keys 'keys 'dead))
+  (let cutb (pick 2 4))
+  (let b2 '(grid (kick "X---X---X---X---") (snare "----X-------X---") (hats "x-x-x-x-x-x-x-x-")))
+  (let b3 '(grid (kick "X---X---X-x-X-x-") (snare "X-x-X-x-XxXxXXXX") (hats "x-x-x-x-x-x-x-x-")))
+  (let b4 '(grid (kick "X-x-X-x---------") (snare "XXXXXXXXXXXXXXXX")))
+  (if (is gap 'dead)
+    '(lines
+       (breath ,cutb)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 cutb))
+       (held (moving 0.8 (loop way)))
+       (wind (last 4 (rise 4))))
+  (if (is gap 'keys)
+    '(lines
+       (out 4 drums held)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 4))
+       (held (build 4 (loop way)))
+       (keys (at 4 (take 1 (arp 1/4 (high way))))))
+    '(lines
+       (out 4 drums)
+       (drums ,(dub-build-kit 'beat b2 b3 b4 4))
+       (held (moving 0.9 (loop way)))))))
+
+(op plays (kind how into-drop) here
+  (let wpat1 (color-wub-pat))
+  (let wpat2 (color-wub-pat))
+  (let gpat1 (color-wub-pat))
+  (let gpat2 (color-wub-pat))
+  (let kpat1 (color-keys-pat))
+  (let kpat2 (color-keys-pat))
+  (let ha (color-half-a))
+  (let hb (color-half-b))
+  (if (is kind 'open)
+    (if (is how 'alone)
+      (pick '(lines (keys (loop (pulse ,kpat1 (arp 1/2 (high way))))))
+            '(lines (held (build 4 (loop way))))
+            '(lines (lead (far (loop voice)))))
+    (if (is how 'cold)
+      '(lines
+         (drums ,(dub-land 'crash '(loop beat)))
+         (sub (loop sub-line))
+         (wub ,(color-wub-duel wpat1 wpat2 ha))
+         (keys (loop (pulse ,kpat1 (arp 1/2 (high way))))))
+      '(lines
+         (held (build 4 (loop way)))
+         (keys (loop (pulse ,kpat1 (arp 1/2 (high way)))))
+         (lead (far (loop voice))))))
+  (if (is kind 'build)
+    (color-build)
+  (if (is kind 'drop-1)
+    ; Job 1: harmonic bass showcase — evolving wub/growl call-and-answer + held; lead & keys missing.
+    '(lines
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop beat)) ,(color-fill)))))
+       (sub ,(dub-sub-8 'sub-line 'sub-alt))
+       (wub wub-1)
+       (growl growl-1)
+       (held (moving 0.7 (loop way))))
+  (if (is kind 'drop-2)
+    ; Job 2: upper-shimmer turnover — growl out, ride groove, bouncing wub lands bar 1 + varied keys + lead.
+    '(lines
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop groove)) ,(color-fill)))))
+       (sub ,(dub-sub-8 'sub-alt 'sub-walk))
+       (wub (loop (seq (pulse ,wpat1 ,(dub-c1 'call))
+                       (pulse ,wpat1 ,(dub-a1 'answer))
+                       (pulse ,wpat2 ,(dub-c2 'call))
+                       (bend -5 (pulse ,wpat2 ,(dub-a2 'answer))))))
+       (keys ,(color-keys-line kpat1 kpat2))
+       (lead (loop voice)))
+  (if (is kind 'finale)
+    ; Job 3: payoff — distinct driving fin-beat, sub-alt->sub-walk, radiant high held, lifted lead, keys & duel.
+    '(lines
+       (drums ,(dub-land 'crash '(loop (seq (take 7 (loop fin-beat)) ,(color-fill)))))
+       (sub ,(dub-sub-8 'sub-alt 'sub-walk))
+       (wub ,(color-wub-duel wpat2 wpat1 ha))
+       (growl ,(dub-reply-8 (dub-a1 'answer) (dub-a2 'answer) gpat2 gpat1 hb))
+       (held (high (moving 0.8 (loop way))))
+       (keys ,(color-keys-line kpat2 kpat1))
+       (lead ,(dub-finale-lead)))
+  (if (is kind 'bridge)
+    '(lines
+       ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
+       (held (loop way))
+       (keys (loop (pulse ,kpat1 (arp 1/2 (high way)))))
+       (lead (loop (answered voice))))
+  (if (is kind 'relief)
+    '(lines
+       ,@(if (= into-drop 1) '(lines (out 4 held keys)) '(lines))
+       (held (moving 0.5 (loop way)))
+       (keys (loop (pulse ,kpat2 (high way))))
+       (lead (far (loop (half-time voice)))))
+    (if (is how 'alone)
+      (pick '(lines (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way)))))))
+            '(lines (lead (leave 4 (far (loop voice))))))
+    (if (is how 'cut)
+      '(lines
+         (drums ,(dub-land 'crash '(loop beat)))
+         (sub (loop sub-line))
+         (wub ,(color-wub-duel wpat1 wpat2 ha))
+         (keys (loop (pulse ,kpat1 (arp 1/2 (high way))))))
+    (if (is how 'strip)
+      '(lines
+         (out 16 drums sub)
+         (drums (loop beat))
+         (sub (loop sub-line))
+         (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way))))))
+         (held (leave 4 (loop way))))
+      '(lines
+         (held (leave 4 (loop way)))
+         (keys (leave 4 (loop (pulse ,kpat1 (arp 1/2 (high way))))))
+         (lead (leave 4 (far (loop voice))))))))))))))))
+
+(op form () here
+  (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
+  (let c-how (pick 'alone 'strip 'strip 'fade 'fade 'cut))
+  (let b-how (pick 'back 'back 'back 'gone))
+  (let o-s (pick 16 20 24))
+  (let d1 (pick 22 24 26))
+  (let d2 (pick 16 22 26))
+  (let d3 (pick 24 26 28))
+  (let br (pick 16 20 24))
+  (let c-s (pick 14 18 20))
   (pick
-    '(l (section 8 close ,(nearly 0.29) (over way) (held (leave 4 (loop way))) (lead (leave 4 (loop (free theme))))))
-    '(l (section 8 close ,(nearly 0.26) (over way) (held (leave 4 (loop way)))))
-    '(l (section 8 close ,(nearly 0.33) (over way) (held (leave 4 (loop way))) (keys (leave 4 (loop (arp 1 way))))))
-    '(l (section 8 close ,(nearly 0.67) (over way) (held (loop way))
-          (drums (seq (take 7 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 3 way)))))))
-          (wub (take 7 (loop (wobbled sway (leaps-of leap)))))))))
-
-; ---- The wobble: two bars of it ----
-(op a-sway () here '(rates ,@(pick '(l 2 2 4 4) '(l 4 2 4 2) '(l 1 2 3 4) '(l 3 3 2 2) '(l 2 4 6 4) '(l 1/2 1/2 2 4))
-                          ,@(pick '(l 4 4 2 1) '(l 2 3 4 6) '(l 4 2 1/2 1/2) '(l 3 3 4 2) '(l 1 2 4 4) '(l 2 2 6 3))))
-
-(op whole-song () here
-  (let the-sway (a-sway))
-  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
-  (let the-tune (a-theme))
-  (let turn (between 1 6))
-  (let first-chords (eval '(four-of ,the-tune ,turn 0) here))
-  (let colour-it '(rewrite way (next-of colours)))
-  (let to-there (one-that-moves (pick '(l (in-bar 2 (moved 3)) (in-bar 3 mirrored)) '(l (in-bar 3 (moved 3)) (in-bar 2 (moved 3))) '(l (in-bar 2 (moved -2)) (in-bar 3 (moved 3))) '(l (in-bar 2 mirrored) (in-bar 3 (moved 3)))) 1 the-tune '(past ,the-tune)))
-  (let second-tune (done-to to-there the-tune))
-  (let second-turn (a-turn-for 'four-of second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
-  (let second-chords (if (= second-turn 0) first-chords (chords-by 'four-of second-tune second-turn)))
-  ; (From the tune as it was first: never further from it than a bar.)
-  (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (in-bar 2 (moved 1)) (in-bar 3 mirrored)) '(l (in-bar 2 (moved -1)) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 3 mirrored) (in-bar 3 (moved 2)) (in-bar 2 (moved 1))) '(l (in-bar 2 (moved 1)) (in-bar 3 (moved -1)) (in-bar 3 mirrored))) 1 the-tune '(past ,the-tune ,second-tune)))
-  (let third-turn (a-turn-for 'four-of (done-to and-on the-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
-  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn)))
-  (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn)))
-  (let lush '(section 8 quiet ,(nearly 0.42) (over way) (held (loop way)) (lead (loop (free theme)))))
-  (let sparkling '(section 8 still ,(nearly 0.34) (over way) (held (loop way)) (keys (loop (arp 1/2 way)))))
-  (let short '(section 4 still ,(nearly 0.3) (over way) (held (loop way))))
-  (let lush-and-down '(section 8 quiet ,(nearly 0.44) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out ,(pick 2 4) keys lead)))
-  (let filling '(rewrite beats (in-bar 4 (snared ,(pick "--------X-----x-" "--------X---X---" "--------X-----XX")))))
-  (let coloured '(l ,filling ,colour-it (rewrite drop (hotter 0.02) (joined-by (keys (loop (arp 1/2 way))))) drop))
-  (let sung '(l ,colour-it (rewrite sway ,moved-sway) (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))) drop))
-  (let bared '(l ,colour-it (rewrite drop (hotter 0.01) (left-by keys)) drop))
-  (let plan (pick
-    '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,sparkling up ,@sung ,@bared ,@further ,lush up)
-    '(l ,(an-opening) up drop ,@elsewhere ,lush up ,@coloured ,@bared ,@further ,short up ,@sung ,sparkling up)
-    '(l ,(an-opening) up drop ,@coloured ,@bared ,@elsewhere ,lush up ,@sung ,@further ,lush up)
-    '(l ,(a-falling-in) drop ,@coloured ,@elsewhere ,lush-and-down ,@sung ,@bared ,@further ,lush up)
-    '(l ,(a-falling-in) drop ,@elsewhere ,short ,@coloured ,@bared ,@sung ,@further ,lush up)
-    '(l ,(an-opening) up drop ,@elsewhere ,sparkling up ,@coloured ,@sung ,@further ,lush-and-down)))
-  '(page
-    ; colorbass: the chords change colour, and everybody is made of them
-    (use "forms")
-    (use "bending")
-    (use "style-dubstep-colorbass")
-    (phrase way ,first-chords)
-    (phrase theme ,the-tune)
-    (phrase colours ,(some-colours))
-    (phrase leap ,(a-leap))
-    (phrase sway ,the-sway)
-    (phrase bark ,(pick '(tune (8 1/4) (5 1/4) (8 1/2)) '(tune (8 1/2) (5 1/4) (3 1/4)) '(tune (5 1/4) (5 1/4) (8 1/4) (5 1/4)) '(tune (8 1/4) (8 1/4) (5 1/2))))
-    (phrase low-line (pulse ,(pick "X-------x-------" "X-----x---------" "X-----x---x-----" "X---x-------x---") (roots (low (low (low way))))))
-    (phrase beat
-      (grid (kick ,(a-kick))
-            (snare ,(a-snare))
-            (hats ,(pick "x-x-x-x-x-x-x-x-" "x---x-x-x---x-x-" "--x---x---x---x-" "x-xxx-x-x-x-x-x-"))
-            (ride ,(pick "X---X---X---X---" "--x---x---x---x-" "X-------X-------"))))
-    (phrase beats (seq beat beat beat beat))
-    (phrase crash-in (grid (crash "X---------------")))
-    (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (hats "X---X---X---X---")))
-    (phrase climb
-      (section 4 rise ,(nearly 0.54) (over way) (every 1 (rewrite tap twice-as-fast))
-        (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge)))
-    (phrase drop
-      (section 8 full ,(nearly 0.78) (over way)
-        (drums (par (loop beats) crash-in)) (sub (loop low-line)) (wub (loop (wobbled sway (leaps-of leap))))
-        (growl (loop (wobbled-as last-first sway (replies-of leap bark)))) (held (loop way))))
-    (song ,(a-name)
-      (style ,dialect)
-      (bpm ,(between 144 149))
-      ,(a-key)
-      (seed ,(between 1 9999))
-      (hall ,(pick 2.6 3.4 4.2) 1.2)
-      (press ,(pick 3 2.0 2.5) ,(pick 0.35 0.17 0.25))
-      ,(a-world)
-      (players
-        (drums ,(pick 'tight-kit 'tr909 'kit) (level ,(between 10 12)) ,(some-skins) (room ,(between -16 -10)))
-        (sub long-808 (level ,(between 4 6)) (room ,(between -28 -20)))
-        (wub ,(hire 'colorbass-bass 'smooth-wobble) (level ,(between 12 14)) (cut ,(pick 90 110 130)))
-        (growl ,(hire 'smooth-growl) (level ,(between 11 13)) (cut ,(pick 110 130 150)) (room ,(between -20 -14)))
-        (lead ,(hire 'saw-lead 'violin 'picked-lead 'epiano) (level ,(between 0 3))
-          (pan ,(pick 0 0.12 -0.12)) (room ,(between -14 -6)) (echo ,(between -20 -12)))
-        (held ,(hire 'pad 'air-pads 'pipe-pad) (level ,(between -7 -4)) (room ,(between -8 -4)))
-        (keys ,(hire 'music-box 'saw-pluck 'epiano) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
-        (wind noise (level ,(between -8 -5)) (room ,(between -14 -8))))
-      ,@(built plan)
-      (rewrite theme as-written)
-      (rewrite way as-written colours)
-      (rewrite sway as-written faster)
-      (rewrite bark ,(pick 'turned-round 'retrograde))
-      (rewrite drop (hotter 0.03) (left-by lead) (joined-by (keys (loop (arp 1/4 way)))))
-      drop
-      (rewrite way as-written)
-      (rewrite sway as-written)
-      (rewrite drop the-finale (joined-by (lead (loop (free theme)))))
-      drop
-      ,@(a-parting))))
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 7)
+       (scene drop-1 plain ,d1)
+       (scene relief plain 16)
+       (scene build plain 7)
+       (scene drop-2 plain ,d2)
+       (scene bridge ,b-how ,br)
+       (scene build plain 7)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))
+    '(scenes
+       (scene open ,o-how ,o-s)
+       (scene build plain 7)
+       (scene drop-1 plain ,d1)
+       (scene bridge ,b-how ,br)
+       (scene build plain 7)
+       (scene drop-2 plain ,d2)
+       (scene finale plain ,d3)
+       (scene close ,c-how ,c-s))))

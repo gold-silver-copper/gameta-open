@@ -1030,7 +1030,7 @@ fn gate(p: &Piece, c: &Chart<'_>, song: &vau::play::Song, tr: &Probe) -> Vec<Fla
             }
         }
     }
-    if p.genre == "witch house" {
+    if p.genre == "trap" {
         let kick: BTreeSet<_> = c
             .hits
             .iter()

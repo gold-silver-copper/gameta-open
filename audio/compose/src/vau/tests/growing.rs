@@ -736,19 +736,13 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
 
 // A rate can change the score even in a rest. Look only at the beats
 // changed by this omission, not the entire span of a list of rates.
-fn sway_over_a_note(
-    p: &Piece,
-    k: usize,
-    role: &str,
-    written: &play::Song,
-    other: &play::Song,
-) -> bool {
+fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Song) -> bool {
     use crate::pattern::score::{Out, Part};
 
     let from = p.versions[k].from;
     let until = p.versions[k + 1..]
         .iter()
-        .find(|v| v.phrase == "sway")
+        .find(|v| v.phrase == p.versions[k].phrase)
         .map_or(f64::INFINITY, |v| v.from);
     let rates = |s: &play::Song| {
         s.music
@@ -756,10 +750,10 @@ fn sway_over_a_note(
             .iter()
             .filter_map(|e| {
                 if let What::Sway { period, depth } = e.what
-                    && e.part.as_deref() == Some(role)
+                    && let Some(who) = &e.part
                     && (from..until).contains(&e.at.to_f64())
                 {
-                    Some(((e.at, e.len), (period, depth)))
+                    Some(((who.clone(), e.at, e.len), (period, depth)))
                 } else {
                     None
                 }
@@ -767,12 +761,14 @@ fn sway_over_a_note(
             .collect::<BTreeMap<_, _>>()
     };
     let before = rates(other);
-    rates(written).into_iter().any(|((at, len), rate)| {
-        if before.get(&(at, len)) == Some(&rate) { return false; }
+    // An answering growl may be the only player to sound the changed beat.
+    rates(written).into_iter().any(|(beat, rate)| {
+        if before.get(&beat) == Some(&rate) { return false; }
+        let (who, at, len) = beat;
         let end = at.plus(len).unwrap();
         p.score.parts().iter().any(|(name, part)| {
             let Part::Wobble(w) = part else { return false };
-            if *name != role { return false; }
+            if *name != &*who { return false; }
             w.notes.iter().any(|n| {
                 let a = at.max(n.at);
                 let b = end.min(n.at.plus(n.len).unwrap());
@@ -872,30 +868,12 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         // (periods and depth), not the notes it plays.
         if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
             faults.push(format!("{} is not heard", at()));
-        } else if p.genre == "dubstep" && v.phrase == "sway" {
+        } else if v.text.starts_with("(rates ") || (p.genre == "dubstep" && v.phrase == "sway") {
             let written = original
                 .whole
                 .get_or_init(|| song("page", &p.page, shelf).unwrap());
-            let wub = sway_over_a_note(p, k, "wub", written, &other);
-            let growl = sway_over_a_note(p, k, "growl", written, &other);
-            eprintln!(
-                "MOUTH {} {} {} {} {} {}",
-                p.page
-                    .split_once("(style ")
-                    .unwrap()
-                    .1
-                    .split_once(')')
-                    .unwrap()
-                    .0,
-                p.number,
-                k,
-                wub,
-                growl,
-                at()
-            );
-            if !wub && !growl {
-                // Diagnostic first: a change can also affect the next swing.
-                eprintln!("{}: {} changes sway under no wub note", p.number, at());
+            if !sway_over_a_note(p, k, written, &other) {
+                faults.push(format!("{} changes rates only in rests", at()));
             }
         }
     }
@@ -1830,7 +1808,13 @@ fn a_wobble_can_change_in_a_rest_or_under_one_held_note() {
         marked.iter_mut().for_each(mark);
         let other = read_through(&p, &marked, Some(0), None).unwrap();
         assert_ne!(p.score.parts(), play::score(&other).unwrap().0.parts());
-        assert_eq!(sway_over_a_note(&p, 0, "wub", &written, &other), heard);
+        assert_eq!(sway_over_a_note(&p, 0, &written, &other), heard);
+        let fault = every_edit_is_heard(&p).unwrap();
+        if heard {
+            assert_eq!(fault, "only 1 edits");
+        } else {
+            assert!(fault.contains("changes rates only in rests"), "{fault}");
+        }
     }
 }
 
@@ -2029,17 +2013,25 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             journey(&p, phrase, player),
             match style {
                 "mashcore" => journey(&p, "break", "drums|deck"),
-                "riddim" | "brostep" | "deep" | "tearout" | "colorbass" | "void" | "doom"
-                | "deathcore" | "melodeath" => journey(&p, "theme", "lead"),
+                _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
             matches!(
                 style,
-                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
+                "mashcore"
+                    | "procession"
+                    | "crypt"
+                    | "atmospheric"
+                    | "drag"
+                    | "atlanta"
+                    | "pluggnb"
+                    | "ukdrill"
+                    | "phonk"
+                    | "rage"
             )
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            (genre == "dubstep" || genre == "thall")
+            matches!(genre, "dubstep" | "thall")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -2075,15 +2067,15 @@ macro_rules! converted {
 }
 
 converted! {
-    riddim: ("dubstep", "riddim", "riff", "wub"),
-    tearout: ("dubstep", "tearout", "riff", "growl"),
-    brostep: ("dubstep", "brostep", "riff", "wub"),
-    deep: ("dubstep", "deep", "riff", "sub"),
-    colorbass: ("dubstep", "colorbass", "way", "held"),
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    atlanta: ("trap", "atlanta", "theme", "lead"),
+    pluggnb: ("trap", "pluggnb", "theme", "lead"),
+    ukdrill: ("trap", "ukdrill", "theme", "lead"),
+    phonk: ("trap", "phonk", "theme", "lead"),
+    rage: ("trap", "rage", "theme", "lead"),
 }
