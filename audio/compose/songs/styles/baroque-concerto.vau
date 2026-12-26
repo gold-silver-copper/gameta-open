@@ -392,7 +392,8 @@
     (phrase way ground)
     (phrase tread (pulse "x-------x-------" (roots (low (low way)))))
     (phrase continuo (pulse ,(if (= meter 1) "x---------------" "x-------x-------") (low way)))
-    (phrase solo-scene (section 8 quiet ,(pick 0.38 0.4 0.42) (over way) (solo (free flight)) (keys continuo) (cellos tread) ,@(ct-edge)))
+    (phrase solo-scene (section 8 quiet ,(pick 0.38 0.4 0.42) (over way)
+      (rewrite flight (spun-from ritornello ways courses flourish compass 2)) (solo (free flight)) (keys continuo) (cellos tread) ,@(ct-edge)))
     (song ,(a-name)
       (style ,style)
       (bpm ,(if (< quickest bpm) quickest bpm))
@@ -406,7 +407,7 @@
       ,@(if (= start 1) '(s (section 2 open 0.3 (over way) (solo (take 2 (free flight))) (keys (take 2 continuo)))) '(s))
       (until ,(+ (if (= start 1) 2 0) (- (ct-sum form drawn 1 n) (ct-long (ct-much form n)) (eval (nth drawn (- n 1)) here))) bars
         tutti
-        (rewrite flight (spun-from ritornello ways courses flourish compass 2)) (rewrite way (along ground courses))
+        (rewrite way (along ground courses))
         (rewrite solo-scene (as-long-as way) (hotter ,(pick 0.03 0.04 0.05)) (joined-later (violins (with (loud -5) (knocks ritornello courses)))))
         solo-scene
         (rewrite courses turned-round) (rewrite ways turned-round turned-round) (rewrite flourish in-mirror)
@@ -414,8 +415,9 @@
         (rewrite plan turned-round)
         (rewrite ritornello as-written (as-planned plan)) (rewrite ground as-written (as-planned plan))
         (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground)))))
-      (rewrite flight (spun-from ritornello ways courses flourish compass 1)) (rewrite way (along ground courses))
-      (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (violins (with (loud -5) (knocks ritornello courses))))
+      (rewrite way (along ground courses))
+      (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (rewrite flight (spun-from ritornello ways courses flourish compass 1)))
+        (joined-by (violins (with (loud -5) (knocks ritornello courses))))
         (joined-by (violas (with (loud -4) (pulse "x-------x-------" (low way)))))
         (joined-by (bass (low (free (tune (- ,(* 4 (- (eval (nth drawn (- n 1)) here) 3))) (-2 12)))))))
       solo-scene
