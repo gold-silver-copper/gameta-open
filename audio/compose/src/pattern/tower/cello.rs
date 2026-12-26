@@ -271,6 +271,7 @@ impl Player for CelloPlayer {
             }
         }
 
+        println!("SEAT {} {:?} missed {}", self.name, asks.iter().map(|a| a.pitch as i32).collect::<Vec<_>>(), report.missed.len());
         let part = CellistPart::new(self.preset, asks)
             .seed(self.seed)
             .rehearse(self.rehearse);
