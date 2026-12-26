@@ -49,9 +49,7 @@
 ; Its answers said twice as often: a note of a beat that is not struck hard is
 ; two.
 (op talkative (m) here
-  (let m (source m here))
-  (item-by-item (vau (b k all) there
-    (item-by-item (vau (n j many) there (if (+ (is (nth n 2) 'hard) (note-rests n)) n (note-split n))) b)) m))
+  (item-by-item (vau (n k all) there (if (+ (is (nth n 2) 'hard) (note-rests n)) n (note-split n))) (source m here)))
 ; Its last note struck hard as well: the kick comes in on it.
 (op leant-on (m) here
   (let m (source m here))
@@ -64,11 +62,11 @@
   (let m (source m here))
   (item-by-item (vau (n k all) there
     (if (is (called n) '^5) '(^8 ,(nth n 1)) (if (is (called n) '^8) '(^5 ,(nth n 1)) (if (is (called n) '^3) '(^5 ,(nth n 1)) n)))) m))
-; Its soft notes on their way down: from on top an octave, else a semitone.
+; Its soft notes on their way down: from on top a fifth, else a whole tone.
 (op gliding (m) here
   (item-by-item (vau (n k all) there
     (if (+ (is (nth n 2) 'hard) (note-rests n)) n
-      '(,(called n) ,(nth n 1) (bend ,(if (is (called n) '^8) -12 -1))))) (source m here)))
+      '(,(called n) ,(nth n 1) (bend ,(if (is (called n) '^8) -7 -2))))) (source m here)))
 ; Nothing in it struck hard: the kick lets that bar go by.
 (op softened (m) here
   (item-by-item (vau (n k all) there (if (is (nth n 2) 'hard) '(,(called n) ,(nth n 1)) n)) (source m here)))
