@@ -126,7 +126,7 @@
   (eval '(anew (chorded ,sung-by ,turn) (chorded ,sung-by ,(+ turn 1)) (chorded ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
 ; The same for a tune of four bars, by the rule they all have.
 (op harmonised-anew ('sung-by turn m) here
-  (eval '(anew (harmonised ,sung-by ,turn) (harmonised ,sung-by ,(+ turn 1)) (harmonised ,sung-by ,(+ turn 2)) (quote ,m)) here))
+  (eval '(anew (harmonised ,sung-by ,turn) (harmonised ,sung-by ,(+ turn 1)) (harmonised ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
 ; ---- A song of one scene ----
 ; `(phrase scene (section 8 quiet 0.6 ...))` is said by its name all through a
 ; song, and between two sayings is told what it is now: how long, of what kind
