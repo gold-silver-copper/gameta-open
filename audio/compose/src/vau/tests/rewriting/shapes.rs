@@ -97,6 +97,15 @@ fn a_gesture_is_rewritten_like_any_riff() {
     assert_eq!(of_edit("(piece-at 4 '-)"), "(shape 0.6 1 1.4 -)");
     // (About the middle of where they begin, 1.1.)
     assert_eq!(of_edit("wider"), "(shape 0.35 0.95 1.55 (1.55 0.35))");
+    // (That goes under what a bow can: there it stays at the end, as a hand
+    // would; a page that says so itself is refused.)
+    let p = of(
+        "(lead cello)",
+        "(phrase bowing (shape 0.6 1.4))",
+        "(section 1 full (rewrite bowing wider wider) (lead (shaped bow-force bowing (tune (1 4)))))",
+    )
+    .unwrap();
+    assert!(near(&at(&p, "bow-force", &[0.5, 1.5]), &[0.4, 1.9]));
     let back = of_edit("(then wider narrower)");
     assert!(back.starts_with("(shape 0.6 1 1.4"), "{back}");
 }
@@ -299,7 +308,14 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
                 let off: Vec<f32> = x.iter().zip(&plain).map(|(a, b)| a - b).collect();
                 loud(&off) / loud(&plain).max(1e-9)
             };
-            let heard = ends.iter().map(|e| apart(e)).fold(0.0, f64::max);
+            let mut heard = ends.iter().map(|e| apart(e)).fold(0.0, f64::max);
+            // (An end may be what this tune cannot have: a string too low.)
+            for third in [1.0, 2.0] {
+                if heard < 0.02 {
+                    let x = lo + (hi - lo) * third / 3.0;
+                    heard = apart(&render(&format!("({} {x})", k.word), ""));
+                }
+            }
             if heard < 0.02 {
                 wrong.push(format!("{name}: {} does nothing ({heard:.4})", k.word));
             }

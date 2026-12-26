@@ -274,14 +274,22 @@ pub fn lines(p: &Player, events: &[Event]) -> Result<Vec<Turned>, Refused> {
         };
         let own = p.own(knob);
         let (from, to) = to.unwrap_or((own, own));
-        for x in [from, to] {
-            if !(knob.least..=knob.hi).contains(&x) && x != own {
-                return Err(Refused(format!(
-                    "{}: {}'s {word} goes from {} to {}, not {x}",
-                    e.by, p.name, knob.least, knob.hi
-                )));
+        // (What an edit made goes as far as the instrument does, as a hand would;
+        // what is written on the page is refused.)
+        let made = super::eval::version_of(&e.by).is_some();
+        let reach = |x: f32| -> Result<f32, Refused> {
+            if (knob.least..=knob.hi).contains(&x) || x == own {
+                return Ok(x);
             }
-        }
+            if made {
+                return Ok(x.clamp(knob.least, knob.hi));
+            }
+            Err(Refused(format!(
+                "{}: {}'s {word} goes from {} to {}, not {x}",
+                e.by, p.name, knob.least, knob.hi
+            )))
+        };
+        let (from, to) = (reach(from)?, reach(to)?);
         let (at, end, note) = (e.at, e.at.plus(e.len)?, *note);
         let new = While {
             at,

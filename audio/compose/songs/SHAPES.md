@@ -34,6 +34,9 @@ It is a phrase like any other, and rewritten like any other: `turned-round`,
 edits belong to it: `wider` and `narrower` (its values further from their middle,
 or nearer).
 
+A number a page says beyond what the instrument has is refused, with the bounds.
+One that an edit made (`wider` twice over) stays at the end, as a hand would.
+
 ## Other hands on the same knob
 
 What stands in the place of the list says how the knob is moved:
