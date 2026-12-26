@@ -117,13 +117,16 @@
   (item-by-item (vau (w k all) there (if (if (count w) (is (called w) 'stays-on) 0) '(goes-far ,@w) w)) x))
 
 ; (It comes near twice in a song at most, and not before one drop and the next:
-; there the tune leads in, or there is a hole.)
+; there the tune leads in, or there is a hole; and where there is nobody but the
+; tune, that is what leads in.)
 (op now-and-then (page) here
   (let lines (nth page (count page)))
+  (let scenes (the-scenes page))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
          (if (if (comes-into x) (says x 'comes-near) 0)
-           (if (too-near (into-before lines k)) (not-near x) x) x)) lines)))
+           (if (too-near (into-before lines k)) (if (sung-alone scenes (nth x 1)) '(none) (not-near x)) x) x)) lines)))
+(op sung-alone (scenes name) here (< (count (players-of (nth (nth scenes (scene-is name scenes 2)) 2))) 2))
 (op not-near (x) here
   (item-by-item (vau (w k all) there
     (if (is w '(comes-near 4 wub)) (if (is (nth x 1) 'climb) '(leads-in 2 lead) '(stop-short 3 lead)) (if (if (count w) (is (called w) 'stop-short) 0) '(none) w))) x))

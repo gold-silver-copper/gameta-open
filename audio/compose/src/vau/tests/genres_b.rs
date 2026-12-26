@@ -186,6 +186,7 @@ fn dubstep_writes_itself(genre: &str, style: &str) -> bool {
 /// A page whose scenes are said again as they were: nothing is rewritten
 /// between two of them.
 fn dubstep_unrewritten(pg: &str) -> String {
+    // (Nor does it go from scene to scene by seams, which are changes too.)
     // (But for a scene that rewrites something of its own as it goes, and has
     // it put back before it is said again: a build would go on for ever.)
     let resets = |l: &Node| l.to_string().ends_with(" as-written)");
@@ -194,7 +195,9 @@ fn dubstep_unrewritten(pg: &str) -> String {
             at: n.at.clone(),
             form: Form::List(
                 (lines.iter())
-                    .filter(|l| l.head() != Some("rewrite") || resets(l))
+                    .filter(|l| {
+                        l.head() != Some("seam") && (l.head() != Some("rewrite") || resets(l))
+                    })
                     .cloned()
                     .collect(),
             ),
@@ -902,25 +905,15 @@ fn phrase_text(pg: &str, name: &str) -> String {
 }
 
 fn form_sig(pg: &str) -> String {
-    let Ok(trees) = read("page", pg) else {
-        return String::new();
-    };
-    let Some(s) = trees.iter().find(|t| t.head() == Some("song")) else {
-        return String::new();
-    };
-    s.list()
-        .unwrap_or_default()
+    // (As it is played: a scene can be written in the song, or have a name.)
+    super::scenes(pg)
         .iter()
-        .filter(|t| t.head() == Some("section"))
-        .map(|t| {
-            let l = t.list().unwrap();
-            let mut who: Vec<String> = l[4..]
-                .iter()
-                .filter_map(|x| x.head().map(str::to_owned))
-                .filter(|h| !matches!(h.as_str(), "over" | "out" | "breath" | "at"))
+        .map(|s| {
+            let mut who: Vec<&str> = (s.lines.iter().filter_map(|l| l.head()))
+                .filter(|h| !matches!(*h, "over" | "out" | "breath" | "at"))
                 .collect();
-            who.sort();
-            format!("{}:{}:{}", l[1], l[2], who.join(","))
+            who.sort_unstable();
+            format!("{}:{}:{}", s.bars, s.role, who.join(","))
         })
         .collect::<Vec<_>>()
         .join("|")
