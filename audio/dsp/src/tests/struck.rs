@@ -87,7 +87,7 @@ fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
 /// times its note, a marimba's and a vibraphone's at 4 and 10. A bell
 /// has its hum an octave under the note, its tierce a minor third over
 /// it (a ratio between 1.18 and 1.21: neither a major third nor a
-/// second), its quint and its nominal; a bowl 2.77 and 5.17; and each
+/// second), its quint and its nominal; a bowl 2.82 and 5.26; and each
 /// of the others its own (a temple bell's second partial at 2.32, a
 /// kempul's at 2, a tam-tam's at 1.52). Each is
 /// there (within 45 dB of the note, and 10 dB over what lies beside
@@ -109,7 +109,7 @@ fn each_rings_in_its_own_modes() {
         (Idiophone::TAM_TAM, 30.0, &[1.0, 1.52]),
         (Idiophone::BELL, 60.0, &[0.5, 1.0, 1.2, 1.5, 2.0, 3.0]),
         (Idiophone::TEMPLE_BELL, 52.0, &[1.0, 2.32]),
-        (Idiophone::BOWL, 60.0, &[1.0, 2.77, 5.17]),
+        (Idiophone::BOWL, 60.0, &[1.0, 2.82, 5.26]),
     ];
     for (body, note, ratios) in rows {
         let f = crate::hz(note);
@@ -457,7 +457,7 @@ fn a_tube_takes_the_bars_sound_and_a_motor_opens_and_shuts_it() {
 /// starts sharp and falls to its pitch; struck
 /// softly it does not: the hard stroke is 4 cents and more over the
 /// soft one at first and where it is (within 1.5) two and a half seconds on. A bowl's two lowest modes beat as far
-/// apart as they are: its level pulses at half a percent of its note.
+/// apart as they are: its level pulses at eight thousandths of its note.
 #[test]
 fn a_tam_tam_swells_a_gong_falls_to_its_pitch_and_a_bowl_beats() {
     let highs_of = |vel: f32| {
@@ -503,7 +503,7 @@ fn a_tam_tam_swells_a_gong_falls_to_its_pitch_and_a_bowl_beats() {
     let l: Vec<f32> = levels(part(&x, 0.2, 3.2)).iter().map(|v| db(*v)).collect();
     let l = level_of(&l);
     let beat = loudest(&l, 100.0, 0.4, 6.0);
-    assert_near(beat, 0.005 * f, 1.2);
+    assert_near(beat, 0.008 * f, 0.5);
 }
 
 /// One note of `body` at `rate`: it is finite and bounded, has no
