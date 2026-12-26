@@ -1490,7 +1490,7 @@ pub fn hand(name: &'static str, page: &str) -> Result<(), Box<dyn std::error::Er
     let tr = probe(&p, &song)?;
     let c = chart(&p, &song)?;
     std::fs::create_dir_all("hunt")?;
-    save(style, &p, &c)?;
+    save(name, &p, &c)?;
     let mut flags = gate(&p, &c, &song, &tr);
     flags.extend(versions(&p, &song, true)?);
     let mut file = std::fs::OpenOptions::new()
