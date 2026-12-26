@@ -302,6 +302,11 @@ impl Player for CelloPlayer {
             }
         }
 
+        if asks.len() != 128 {
+            let label = std::thread::current().name().unwrap_or("?").to_string();
+            let row = (label, self.name.to_string(), self.seed, self.preset.size, asks.clone());
+            dsp::cello::player::HEARD.lock().unwrap().push(row);
+        }
         let part = CellistPart::new(self.preset, asks)
             .seed(self.seed)
             .rehearse(self.rehearse);
