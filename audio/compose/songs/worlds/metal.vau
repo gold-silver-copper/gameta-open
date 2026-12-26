@@ -156,8 +156,8 @@
         (s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (back-to first-break))) (at 13 (rewrite picking tremolo)))) scene)
         (s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break (back-to first-break))))) scene
             (rewrite scene as-written (so ,slam full 0.99) (given (drums (loop falling)) (lead (loop (free theme))) (held (loop holding)))) scene)
-        (s (rewrite picking (back-to first-picking)) (rewrite break (back-to first-break))
-            (rewrite scene as-written (so ,slam full 0.95) (given (drums (loop falling)) (lead (loop (free theme))) (held (loop holding)))) scene
+        (s (rewrite scene as-written (so ,slam full 0.95) (given (drums (loop falling)) (lead (loop (free theme))) (held (loop holding))) (doing ,riff-home)) scene
+            (rewrite break (back-to first-break))
             (rewrite scene as-written (so 8 full 0.99) ,two-leads (doing (at 5 (rewrite picking tremolo)))) scene)) which)))
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending (which) here
@@ -215,7 +215,8 @@
   ; How long: the opening, the way, the finale and the close; and then what
   ; there is time for.
   (let least (+ 12 grows slam (eval (nth (metal-ways) k) here)))
-  (let opens (if eights 8 (metal-long least bar-secs)))
+  ; (Four bars where a verse and a climb come before the first drop.)
+  (let opens (if eights 8 (if (+ (= k 8) (= k 11) (= k 13) (= k 14)) 4 (metal-long least bar-secs))))
   (let so-far (+ least (- opens 4)))
   (let one (if eights 8 (metal-long so-far bar-secs)))
   (let other (if eights 8 (metal-long (+ so-far (- one 4)) bar-secs)))

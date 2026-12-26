@@ -809,8 +809,9 @@ fn metal_plays_what_it_can_reach() {
     assert!(out.is_empty(), "{out:#?}");
 }
 
-/// Metal says it once: a song is over in less than three minutes, and after the
-/// breakdown there are two full scenes at most before it closes.
+/// Metal says it once: its first drop comes within half a minute or so, a song
+/// is over in less than three, and after the breakdown there are two full scenes
+/// at most before it closes.
 #[test]
 fn metal_does_not_outstay() {
     let mut wrong = Vec::new();
@@ -820,6 +821,10 @@ fn metal_does_not_outstay() {
         let secs = all.last().unwrap().3 * 240.0 / f64::from(s.bpm);
         if !(125.0..=170.0).contains(&secs) {
             wrong.push(format!("{n}: {secs:.0} s"));
+        }
+        let first = all.iter().find(|x| x.0 == "full").unwrap().2 * 240.0 / f64::from(s.bpm);
+        if first > 32.0 {
+            wrong.push(format!("{n}: first drop at {first:.0} s"));
         }
         let fall = (0..all.len() - 1)
             .find(|k| all[*k].0 == "full" && all[k + 1].0 == "rise")
