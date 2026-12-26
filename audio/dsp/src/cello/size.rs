@@ -107,7 +107,8 @@ pub struct Playing {
     /// How many semitones up a string a note is taken at the furthest.
     pub up: i8,
     /// How many of them a song's tune goes up the highest string: over that
-    /// it still sounds, but thin, most of it over 2 kHz against its band.
+    /// it still sounds, but thin, and sharp against its band (a viola put an
+    /// octave up gained up to 6 dB on it from 2 to 6 kHz).
     pub sings: i8,
     /// The hand's place (semitones from the nut to its first finger)
     /// under which it does not ordinarily lie (a violinist's first finger
