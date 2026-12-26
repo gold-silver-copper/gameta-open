@@ -74,7 +74,6 @@ fn nothing_in_a_bowed_string_is_next_to_nothing() {
                     angle: size.on(1.0),
                     along: 0.1 + 0.2 * k as f32 / R,
                     flat: 1.0,
-                    ..Bow::UP
                 }
             } else {
                 Bow::UP
