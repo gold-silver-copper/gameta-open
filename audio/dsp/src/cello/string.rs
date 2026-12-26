@@ -28,8 +28,13 @@ use super::friction::friction;
 use crate::noise::White;
 use std::f32::consts::TAU;
 
-/// The allpasses that make the string stiff.
-const STIFF: usize = 4;
+/// The allpasses that make the string stiff. (Each holds the whole wave back
+/// by a sample at least, all of it at the bridge, so that to the string the
+/// bow is that much further from there than it is put. High on a violin, where
+/// a period is some sixty samples, four of them had it let go of the hair
+/// twice a period at places: 64 notes of 900 up its top string, and 15 with
+/// one.)
+const STIFF: usize = 1;
 /// How many lengths, evenly from the bridge to the nut, its stiffness is
 /// worked out for.
 const BENDS: usize = 65;
@@ -258,6 +263,10 @@ fn lowpass_gain(a: f32, w: f32) -> f32 {
 /// The phase delay, in samples, of a first-order allpass of coefficient
 /// `c` at `w` radians a sample.
 fn allpass_delay(c: f32, w: f32) -> f32 {
+    // (None is run for a string that is not stiff.)
+    if c == 0.0 {
+        return 0.0;
+    }
     let w = w.max(1e-6);
     let (s, co) = w.sin_cos();
     let turned = (-s).atan2(c + co) - (-c * s).atan2(1.0 + c * co);
