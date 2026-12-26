@@ -706,7 +706,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
 /// it sits in.
 pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, bowed, eight, gabber, guitar, kit, pad, struck, sung};
+    use node::{band, blown, bowed, eight, gabber, guitar, kit, pad, struck, sung, tines};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -739,7 +739,6 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
-        "worn-keys" => Some((Sound::Bars(&struck::WORN_KEYS), Kind::Chords)),
         "bowed-low" => Some((Sound::Bowed(&bowed::BOWED_LOW), Kind::Pad)),
         "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
         _ => None,
@@ -783,6 +782,9 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if let Some(p) = struck::STRUCK_PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Bars(p), Kind::Colour);
     }
+    if let Some(p) = tines::PRESETS.iter().find(|p| is(p.name)) {
+        return sound(Sound::Tines(p), p.kind);
+    }
     if let Some(p) = struck::LUTE_PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Lute(*p), Kind::Colour);
     }
@@ -796,7 +798,12 @@ fn bend_reach(i: Instrument) -> f32 {
     match i {
         Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
         Instrument::Sound(
-            Sound::Bars(_) | Sound::Choir(_) | Sound::Lute(_) | Sound::Nylon | Sound::Cello,
+            Sound::Bars(_)
+            | Sound::Tines(_)
+            | Sound::Choir(_)
+            | Sound::Lute(_)
+            | Sound::Nylon
+            | Sound::Cello,
         ) => 12.0,
         _ => 24.0,
     }
@@ -819,8 +826,8 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Cloud(p) => p.name,
             Sound::Lute(p) => p.name,
             Sound::Bars(p) if p.name == "dark bell" => "bell",
-            Sound::Bars(p) if p.name == "worn keys" => "epiano",
             Sound::Bars(p) => p.name,
+            Sound::Tines(p) => p.name,
             Sound::Bowed(p) if p.name == "bowed low" => "cello",
             Sound::Bowed(p) => p.name,
             Sound::Choir(p) => p.name,
@@ -843,8 +850,7 @@ fn own_level(i: Instrument) -> f32 {
     // -27.0 LUFS at level 0: air-pads -24.4, dark-pads -25.3, trombone -26.2,
     // horn -26.9, pad -27.0, pipe-pad -27.3, darkpad -27.7, pipes -29.1,
     // tonewheels -29.6, dark-choir -30.0, choir -30.3, monks -30.6,
-    // witch-voice -30.7, coro -31.1, ewe-call/funky-vocal -32.1,
-    // pitched-vocal -32.4, rnb-vocal -33.0, choir-pads -33.4. Soft vocal
+    // witch-voice -30.7, choir-pads -33.4. Soft vocal
     // rows are intentionally left unboosted.)
     let held = match i {
         Instrument::Sound(Sound::Wheels) => 14.0,
@@ -852,7 +858,6 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
-        Instrument::Sound(Sound::Tone(p)) if p.name == "epiano" => 6.0,
         // (The 808s of trap drops stand over a plain one.)
         Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
         _ => 0.0,
@@ -862,7 +867,7 @@ fn own_level(i: Instrument) -> f32 {
 
 /// Every instrument there is, as a song writes it.
 pub fn instruments() -> Vec<String> {
-    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung};
+    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, tines};
     let fixed = [
         "cello",
         "viola",
@@ -876,7 +881,6 @@ pub fn instruments() -> Vec<String> {
         "tonewheels",
         "low-clap",
         "dull-hat",
-        "worn-keys",
         "bowed-low",
         "dark-bell",
         "noise",
@@ -899,6 +903,7 @@ pub fn instruments() -> Vec<String> {
     add(pad::PRESETS.iter().map(|p| p.name).collect());
     add(sung::PRESETS.iter().map(|p| p.name).collect());
     add(struck::STRUCK_PRESETS.iter().map(|p| p.name).collect());
+    add(tines::PRESETS.iter().map(|p| p.name).collect());
     add(struck::LUTE_PRESETS.iter().map(|p| p.name).collect());
     add(blown::BRASS_PRESETS.iter().map(|p| p.name).collect());
     add(blown::WOOD_PRESETS.iter().map(|p| p.name).collect());
@@ -947,7 +952,11 @@ pub(super) fn scored(
     let stops = stops(&song.music)?;
     let plan = plan(song)?;
     let leans = lean(leans(&plan, &as_played(song, &plan)));
-    let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
+    // (A short stop is everyone's: a long one rings out as it was played.)
+    let short: Vec<Span> = (hushes.iter().copied())
+        .filter(|s| sharp(s, song.bpm))
+        .collect();
+    let mut score = Score::new(plan.chart(desk(song, &plan, &short, &leans)?));
     let mut said = Vec::new();
     let mut moves = Vec::new();
     let kicks = if song.players.iter().any(|p| p.pump.is_some()) {
@@ -993,7 +1002,9 @@ pub(super) fn scored(
                     p.name
                 )));
             }
+            let ride = Ride::of(song, &plan, &short, &leans, &tape)?;
             for (part, mut t) in taped(song, p, name, &tape, &plan, &mut moves)? {
+                ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
                 }
@@ -1007,7 +1018,9 @@ pub(super) fn scored(
                 lasting(&format!("{name} live"))
             };
             let turned = super::turned::lines(p, &live)?;
-            for (part, mut t) in played(song, p, name, &live, &plan, &mut said)? {
+            let ride = Ride::of(song, &plan, &short, &leans, &live)?;
+            for (part, mut t) in played(song, p, name, &live, &plan, true, &mut said)? {
+                ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
                 }
@@ -1150,7 +1163,7 @@ fn stop_tape(events: &mut Vec<Event>, spans: &[Span], bpm: u32) -> Result<(), Re
 /// What sounds in a hush gone, and what sounds into it stopped.
 fn hush(events: &mut Vec<Event>, spans: &[Span]) -> Result<(), Refused> {
     for s in spans {
-        // (A tape runs on: the desk is shut on it.)
+        // (A tape runs on: its player's fader is shut on it.)
         events.retain(|e| !s.holds(e.at) || matches!(e.what, What::Read(_)));
         for e in events.iter_mut() {
             if matches!(e.what, What::Read(_)) {
@@ -1437,46 +1450,222 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
         .collect()
 }
 
-/// A line over the song: each section's value from its start to its end,
-/// `shut` through each hush, stepping at each edge (a drop lands at its
-/// own level, not on the way).
-fn ridden(plan: &Plan, hushes: &[Span], shut: f32, of: &[(f32, f32)]) -> Result<Curve, Refused> {
-    let value = |t: Q| -> f32 {
-        if hushes.iter().any(|h| h.holds(t)) {
-            return shut;
-        }
-        let at = (plan.sections.iter()).rposition(|s| s.span.from() <= t);
-        let (Some(s), Some((a, b))) = (
-            at.and_then(|i| plan.sections.get(i)),
-            at.and_then(|i| of.get(i)),
-        ) else {
-            return of.first().map_or(0.0, |v| v.0);
-        };
-        let len = s.span.to().to_f64() - s.span.from().to_f64();
-        let u = ((t.to_f64() - s.span.from().to_f64()) / len.max(1e-9)).clamp(0.0, 1.0);
-        a + (b - a) * u as f32
-    };
-    let mut times = vec![Q::ZERO];
-    let mut edges: Vec<Q> = plan.sections.iter().map(|s| s.span.from()).collect();
-    edges.extend(plan.sections.iter().map(|s| s.span.to()));
-    edges.extend(hushes.iter().flat_map(|h| [h.from(), h.to()]));
-    for t in edges {
-        times.push(t);
-        if t > EDGE {
-            times.push(t.minus(EDGE)?);
-        }
-    }
-    times.sort();
-    times.dedup();
-    let mut line = Curve::new();
-    for t in times {
-        line.to(t, value(t))?;
-    }
-    Ok(line)
+/// So many seconds, in bars (to a 4096th of one).
+fn bars_of(secs: f64, bpm: u32) -> Result<Q, Refused> {
+    let bars = secs * f64::from(bpm.max(1)) / 240.0;
+    Q::bars((bars * 4096.0).round().max(1.0) as i64).over(Q::bars(4096))
 }
 
-/// The hall, the master, each section's own lean into it, and the hushes:
-/// the whole desk shut, tails and all.
+/// Seconds in which hands stop everything for a breath: quick, and no cut.
+const CHOKE: f64 = 0.08;
+
+/// Knots put down in order: what is put down later takes over from where it
+/// begins.
+#[derive(Default)]
+struct Knots(Vec<(Q, f32)>);
+
+impl Knots {
+    fn to(&mut self, t: Q, v: f32) {
+        while self.0.last().is_some_and(|p| p.0 >= t) {
+            self.0.pop();
+        }
+        self.0.push((t, v));
+    }
+
+    /// On to there, if nothing has gone further yet.
+    fn on(&mut self, t: Q, v: f32) {
+        if self.0.last().is_none_or(|p| p.0 < t) {
+            self.0.push((t, v));
+        }
+    }
+
+    fn line(self) -> Result<Curve, Refused> {
+        let mut out = Curve::new();
+        for (t, v) in self.0 {
+            out.to(t, v)?;
+        }
+        Ok(out)
+    }
+}
+
+/// What one player does with the sections' leans: how loud they play and how
+/// much of them goes into the room and into the echo.
+///   Nothing that already rings is touched, in the hall or out of it: the leans
+/// are on what is played and sent, never on what comes back, and a player
+/// changes as they next play. So a cymbal struck at the end of a loud section
+/// rings out over the quiet one after it, and the hall of a quiet one is not
+/// blown up by the loud one's first beat.
+struct Ride {
+    level: Curve,
+    room: Curve,
+    echo: Curve,
+}
+
+impl Ride {
+    fn of(
+        song: &Song,
+        plan: &Plan,
+        hushes: &[Span],
+        leans: &[Lean],
+        events: &[Event],
+    ) -> Result<Ride, Refused> {
+        let s = &plan.sections;
+        // Where they first play in each section they play in.
+        let mut enters: BTreeMap<usize, Q> = BTreeMap::new();
+        for e in events {
+            // (What is only turned is not played yet.)
+            if matches!(e.what, What::Turn { .. } | What::Sway { .. }) {
+                continue;
+            }
+            if let Some(k) = s.iter().rposition(|s| s.span.from() <= e.at) {
+                let first = enters.entry(k).or_insert(e.at);
+                *first = e.at.min(*first);
+            }
+        }
+        let on = |k: usize, t: Q, of: &dyn Fn(&Lean) -> (f32, f32)| -> f32 {
+            let (Some(s), Some(l)) = (s.get(k), leans.get(k)) else {
+                return 0.0;
+            };
+            let (a, b) = of(l);
+            let len = s.span.to().to_f64() - s.span.from().to_f64();
+            let u = (t.to_f64() - s.span.from().to_f64()) / len.max(1e-9);
+            a + (b - a) * u.clamp(0.0, 1.0) as f32
+        };
+        let level = |l: &Lean| l.level;
+        // From when to when they go over to each section but the first.
+        let mut turns: Vec<(usize, usize, Q, Q)> = Vec::new();
+        let beat = Q::ratio::<1, 4>();
+        let eighth = Q::ratio::<1, 32>();
+        for ((j, _), (k, first)) in enters.iter().zip(enters.iter().skip(1)) {
+            let Some(line) = s.get(*k).map(|s| s.span.from()) else {
+                continue;
+            };
+            let louder = on(*k, *first, &level) >= on(*j, line, &level);
+            let (from, to) = if louder {
+                // (At once: it lands.)
+                (first.minus(EDGE.min(*first))?, *first)
+            } else if first.minus(line)? < Q::ratio::<1, 16>() {
+                // (They play on, softer: half an eighth on either side.)
+                (line.minus(eighth.min(line))?, line.plus(eighth)?)
+            } else {
+                (line.max(first.minus(beat.min(*first))?), *first)
+            };
+            turns.push((*j, *k, from, to));
+        }
+        let ridden = |of: &dyn Fn(&Lean) -> (f32, f32)| -> Result<Curve, Refused> {
+            let mut out = Knots::default();
+            let first = enters.keys().next().copied().unwrap_or_default();
+            out.to(Q::ZERO, on(first, Q::ZERO, of));
+            for (j, k, from, to) in &turns {
+                let (Some(was), Some(is)) = (s.get(*j), s.get(*k)) else {
+                    continue;
+                };
+                for t in [was.span.from(), was.span.to()] {
+                    if t < *from {
+                        out.on(t, on(*j, t, of));
+                    }
+                }
+                out.to(*from, on(*j, *from, of));
+                out.to(*to, on(*k, *to, of));
+                out.on(is.span.from(), on(*k, is.span.from(), of));
+            }
+            if let Some(k) = enters.keys().next_back().copied()
+                && let Some(last) = s.get(k)
+            {
+                // (Who plays in one section only has gone over to none.)
+                out.on(last.span.from(), on(k, last.span.from(), of));
+                out.on(last.span.to(), on(k, last.span.to(), of));
+            }
+            out.line()
+        };
+        let mut level = ridden(&level)?;
+        // (Each of these is a hand of its own on the same fader.)
+        for h in hushes {
+            let len = h.to().minus(h.from())?;
+            let quick = bars_of(CHOKE, song.bpm)?.min(len.over(Q::bars(2))?);
+            let mut stopped = Knots::default();
+            stopped.to(h.from(), 0.0);
+            stopped.to(h.from().plus(quick)?, -90.0);
+            stopped.to(h.to().minus(EDGE.min(quick))?, -90.0);
+            stopped.to(h.to(), 0.0);
+            level = both(&level, &stopped.line()?, |a, b| a + b)?;
+        }
+        Ok(Ride {
+            level,
+            room: ridden(&|l| (l.room, l.room))?,
+            echo: ridden(&|l| (l.echo, l.echo))?,
+        })
+    }
+
+    /// `part` played so.
+    fn over(&self, part: &mut Part) -> Result<(), Refused> {
+        let out = match part {
+            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
+            Part::Pads(p) => &mut p.out,
+            Part::Wobble(w) => &mut w.out,
+            Part::Guitars(g) => &mut g.out,
+            Part::Kit(_) => return Ok(()),
+        };
+        let Out::Strip(strip) = out else {
+            return Ok(());
+        };
+        let on = |ride: &Curve, by: f32| -> Result<Curve, Refused> {
+            let mut out = Curve::new();
+            for (t, v) in ride.points() {
+                out.to(*t, (v + by).clamp(-96.0, 24.0))?;
+            }
+            Ok(out)
+        };
+        strip.fader = on(&self.level, strip.track.level)?;
+        for (bus, lean, held) in [
+            (Bus::Room, &self.room, strip.track.room),
+            (Bus::Echo, &self.echo, strip.track.echo),
+        ] {
+            if let Some((_, ride)) = strip.rides.iter_mut().find(|r| r.0 == bus) {
+                *ride = on(&both(lean, ride, |a, b| a + b)?, 0.0)?;
+            } else if let Some(held) = held {
+                strip.rides.push((bus, on(lean, held)?));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// How long the hall rings (seconds) over the song: each section's own, gone
+/// over to in half a bar; and in a short stop before a hard section no longer
+/// than that lasts, so that what was played rings into silence and nothing of
+/// it is left as the blow falls. (Before any other it rings on over the line.)
+fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Curve, Refused> {
+    let tail = |k: usize| {
+        let by = leans.get(k).map_or(1.0, |l| l.tail);
+        (song.hall.0 * by).clamp(0.3, 8.0)
+    };
+    let mut out = Knots::default();
+    out.to(Q::ZERO, tail(0));
+    for (k, s) in plan.sections.iter().enumerate().skip(1) {
+        out.to(s.span.from(), tail(k.saturating_sub(1)));
+        out.to(s.span.from().plus(Q::ratio::<1, 2>())?, tail(k));
+    }
+    let mut out = out.line()?;
+    let falls = |h: &&Span| {
+        let hard = |s: &&PlannedSection| s.role == Role::Hard;
+        (plan.sections.iter().filter(hard)).any(|s| s.span.from() == h.to())
+    };
+    for h in hushes.iter().filter(falls) {
+        let secs = (h.to().to_f64() - h.from().to_f64()) * 240.0 / f64::from(song.bpm.max(1));
+        let short = (0.9 * secs as f32).clamp(0.3, 8.0);
+        let mut most = Knots::default();
+        most.to(h.from(), 8.0);
+        most.to(h.from().plus(EDGE)?, short);
+        most.to(h.to(), short);
+        most.to(h.to().plus(Q::ratio::<1, 8>())?, 8.0);
+        out = both(&out, &most.line()?, f32::min)?;
+    }
+    Ok(out)
+}
+
+/// The hall, the master, and how long the hall rings: what each player gives
+/// them is their own ([`Ride`]).
 fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Desk, Refused> {
     let mut d = plain_desk();
     (d.space.decay, d.space.size) = song.hall;
@@ -1498,17 +1687,16 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
     if song.stage {
         d.stage = Some(synth::fx::desk::Staged::live());
     }
-    let short: Vec<Span> = (hushes.iter().copied())
-        .filter(|s| sharp(s, song.bpm))
-        .collect();
-    let hushes = short.as_slice();
-    let of = |f: &dyn Fn(&Lean) -> (f32, f32)| leans.iter().map(f).collect::<Vec<_>>();
-    let level = |l: &Lean| (l.level.0 - HEADROOM, l.level.1 - HEADROOM);
-    d.level = ridden(plan, hushes, -90.0, &of(&level))?;
-    d.room_return = ridden(plan, hushes, -96.0, &of(&|l| (l.room, l.room)))?;
-    d.echo_return = ridden(plan, hushes, -96.0, &of(&|l| (l.echo, l.echo)))?;
-    let tail = |l: &Lean| (song.hall.0 * l.tail).clamp(0.3, 8.0);
-    d.room_decay = ridden(plan, hushes, song.hall.0, &of(&|l| (tail(l), tail(l))))?;
+    d.level.to(Q::ZERO, -HEADROOM)?;
+    // (An echo has no end of its own to be told: over a stop it is let go.)
+    for h in hushes {
+        let mut echoes = Knots::default();
+        echoes.to(h.from(), 0.0);
+        echoes.to(h.to(), -30.0);
+        echoes.to(h.to().plus(Q::ratio::<1, 2>())?, 0.0);
+        d.echo_return = both(&d.echo_return, &echoes.line()?, f32::min)?;
+    }
+    d.room_decay = ringing(song, plan, hushes, leans)?;
     Ok(d)
 }
 
@@ -1731,16 +1919,24 @@ fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<
 
 /// Two simultaneous fader moves, in dB.
 fn together(ride: &Curve, was: &Curve) -> Result<Option<Box<Curve>>, Refused> {
-    let mut at: Vec<Q> = (ride.points().iter().chain(was.points()))
+    Ok(Some(Box::new(both(ride, was, |a, b| a + b)?)))
+}
+
+/// Two lines at once, `how` one and the other come to (nothing said is 0).
+fn both(one: &Curve, other: &Curve, how: impl Fn(f32, f32) -> f32) -> Result<Curve, Refused> {
+    let mut at: Vec<Q> = (one.points().iter().chain(other.points()))
         .map(|p| p.0)
         .collect();
     at.sort();
     at.dedup();
-    let mut both = Curve::new();
+    let mut out = Curve::new();
     for t in at {
-        both.to(t, sample_curve(ride, t, 0.0) + sample_curve(was, t, 0.0))?;
+        out.to(
+            t,
+            how(sample_curve(one, t, 0.0), sample_curve(other, t, 0.0)),
+        )?;
     }
-    Ok(Some(Box::new(both)))
+    Ok(out)
 }
 
 /// Every sounding kick stroke in the song (live kits, taped kits, and gabber
@@ -2013,6 +2209,7 @@ fn played(
     name: &'static str,
     events: &[Event],
     plan: &Plan,
+    live: bool,
     said: &mut Vec<String>,
 ) -> Result<Parts, Refused> {
     let mut strip = p.strip()?;
@@ -2139,8 +2336,27 @@ fn played(
             bpm: plan.bpm.get(),
             swing: song.swing,
         };
-        let locks = slam_locks(song, p, plan, events);
-        let voice = drummed(p, kit, events, clock, song.seed, Some((plan.end, &locks)))?.0;
+        let bar = (song.meter.to_f64() * 16.0).round() as i64;
+        let voice = if live {
+            let locks = slam_locks(song, p, plan, events);
+            drummed(
+                p,
+                kit,
+                events,
+                clock,
+                bar,
+                song.seed,
+                Some((plan.end, &locks)),
+            )?
+            .0
+        } else {
+            // (On tape: keep each stroke inside its sixteenth so no slice cuts an attack.)
+            let closed = Player {
+                afterimage: None,
+                ..p.clone()
+            };
+            drummed(&closed, kit, events, clock, bar, song.seed, None)?.0
+        };
         let mut live_strip = strip.clone();
         live_strip.mics = p.mics.map(Box::new);
         out.push((
@@ -3003,10 +3219,19 @@ fn swung(at: Q, swing: f64) -> Result<Q, Refused> {
 
 /// Sixteenths where the whole band strikes together (a slam or stab) or
 /// enters after a silence: a real drummer locks exact (within 3 ms) there.
-fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTreeSet<i64> {
-    let mut locks = BTreeSet::new();
+/// `entries` are hard section/post-silence entrances where even `behind(loose)`
+/// slop snaps to the grid; `all` adds mid-bar band slams which stay locked
+/// around their written (possibly loose) stroke.
+#[derive(Default)]
+struct SlamLocks {
+    entries: BTreeSet<i64>,
+    all: BTreeSet<i64>,
+}
+
+fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> SlamLocks {
+    let mut entries = BTreeSet::new();
     for s in &plan.sections {
-        locks.insert((s.span.from().to_f64() * 16.0).round() as i64);
+        entries.insert((s.span.from().to_f64() * 16.0).round() as i64);
     }
     let mut drum_steps: Vec<i64> = own_events
         .iter()
@@ -3016,13 +3241,13 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTr
     drum_steps.sort_unstable();
     drum_steps.dedup();
     if let Some(&first) = drum_steps.first() {
-        locks.insert(first);
+        entries.insert(first);
     }
     for w in drum_steps.windows(2) {
         if let [a, b] = *w
             && b - a >= 16
         {
-            locks.insert(b);
+            entries.insert(b);
         }
     }
     for e in &song.music.events {
@@ -3031,10 +3256,11 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTr
         {
             let hush_end = (end.to_f64() * 16.0).floor() as i64;
             if let Some(&next) = drum_steps.iter().find(|&&s| s >= hush_end) {
-                locks.insert(next);
+                entries.insert(next);
             }
         }
     }
+    let mut all = entries.clone();
     let mut band_at: BTreeMap<i64, (BTreeSet<&str>, bool)> = BTreeMap::new();
     for e in &song.music.events {
         if e.part.as_deref() == Some(p.name.as_ref()) {
@@ -3055,10 +3281,10 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> BTr
     }
     for (step, (who, heavy)) in band_at {
         if who.len() >= 3 || (who.len() >= 2 && heavy) {
-            locks.insert(step);
+            all.insert(step);
         }
     }
-    locks
+    SlamLocks { entries, all }
 }
 
 fn drum_group(d: Drum) -> u8 {
@@ -3090,14 +3316,15 @@ fn drummed(
     kit: KitPreset,
     events: &[Event],
     clock: Clock,
+    bar: i64,
     seed: u64,
-    live: Option<(Q, &BTreeSet<i64>)>,
+    live: Option<(Q, &SlamLocks)>,
 ) -> Result<Drummed, Refused> {
     let mut notes = Vec::new();
     let mut marks = Vec::new();
     if let Some(drummer) = p.drummer(seed) {
         let sixteenth = clock.sixteenth();
-        let mut strokes: Vec<(Struck, f32, f64)> = Vec::new();
+        let mut strokes: Vec<(Struck, f32, f64, f64)> = Vec::new();
         for e in events {
             let What::Hit {
                 drum, vel, tune, ..
@@ -3119,9 +3346,18 @@ fn drummed(
                 },
                 tune,
                 residual_s,
+                late,
             ));
         }
         strokes.sort_by_key(|s| (s.0.step, s.0.late));
+        let mut first_late: BTreeMap<(i64, u8), i64> = BTreeMap::new();
+        for s in &strokes {
+            let key = (s.0.step, drum_group(s.0.piece));
+            first_late
+                .entry(key)
+                .and_modify(|l| *l = (*l).min(s.0.late))
+                .or_insert(s.0.late);
+        }
         let mut written: Vec<Struck> = strokes.iter().map(|s| s.0).collect();
         if let Some(retain) = p.afterimage {
             afterimage(&mut written, retain);
@@ -3147,47 +3383,136 @@ fn drummed(
         // (And who is there for the hats alone has no snare.)
         let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
         let snares = written.iter().any(|s| snare(s.piece));
-        let perf = drummer.perform(&written, clock);
-        let mut latest_at: BTreeMap<(i64, u8), f64> = BTreeMap::new();
-        for o in &perf.played {
-            let key = (o.step, drum_group(o.piece));
-            latest_at
-                .entry(key)
-                .and_modify(|t| *t = t.max(o.at))
-                .or_insert(o.at);
-        }
-        for h in &perf.played {
-            if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
+        let empty = BTreeSet::new();
+        let anchors = live.map_or(&empty, |(_, locks)| &locks.all);
+        let perf = drummer.perform_in(&written, clock, bar, anchors);
+        let kept: Vec<bool> = perf
+            .played
+            .iter()
+            .map(|h| {
+                !(h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)))
+            })
+            .collect();
+        // Identify true flam pairs (a softer grace + louder main on the same
+        // step and non-kick group, 10–40 ms apart and written within 2/8 of a
+        // sixteenth) so both strokes are placed as one unit at song start or
+        // post-gap boundaries without collapsing their spacing.
+        let mut group_span: BTreeMap<(i64, u8), (f64, usize, f64, usize)> = BTreeMap::new();
+        for (idx, o) in perf.played.iter().enumerate() {
+            if !kept[idx] || o.piece == Drum::Kick {
                 continue;
             }
-            let (own, residual_s) = h
-                .from
-                .and_then(|i| strokes.get(i))
-                .map_or((0.0, 0.0), |s| (s.1, s.2));
-            let at = if let Some((end, locks)) = live {
+            let key = (o.step, drum_group(o.piece));
+            group_span
+                .entry(key)
+                .and_modify(|(lo_t, lo_i, hi_t, hi_i)| {
+                    if o.at < *lo_t {
+                        (*lo_t, *lo_i) = (o.at, idx);
+                    }
+                    if o.at > *hi_t {
+                        (*hi_t, *hi_i) = (o.at, idx);
+                    }
+                })
+                .or_insert((o.at, idx, o.at, idx));
+        }
+        let mut flam_pairs: Vec<(usize, usize, f64, i64)> = Vec::new();
+        let mut is_flam_grace = vec![false; perf.played.len()];
+        for ((step, _), (lo_t, lo_i, hi_t, hi_i)) in group_span {
+            let sep = hi_t - lo_t;
+            if hi_i == lo_i || !(sep > 0.010 && sep < 0.040) {
+                continue;
+            }
+            let lo = &perf.played[lo_i];
+            let hi = &perf.played[hi_i];
+            let lo_late = lo.from.and_then(|i| strokes.get(i)).map_or(0, |s| s.0.late);
+            let hi_late = hi.from.and_then(|i| strokes.get(i)).map_or(0, |s| s.0.late);
+            if lo.loud < hi.loud && (lo_late - hi_late).abs() <= 2 {
+                is_flam_grace[lo_i] = true;
+                flam_pairs.push((lo_i, hi_i, sep, step));
+            }
+        }
+        let live_placed: Option<Vec<f64>> = if let Some((_, locks)) = live {
+            let mut at_all = vec![0.0f64; perf.played.len()];
+            let mut lock_all = vec![0.0f64; perf.played.len()];
+            for (idx, h) in perf.played.iter().enumerate() {
+                if !kept[idx] {
+                    continue;
+                }
+                let residual_s = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.2);
                 let mut at_s = h.at + residual_s;
-                let grid_s = h
+                let (written_late, written_frac, grid_s) = h
                     .from
                     .and_then(|i| strokes.get(i))
-                    .map_or(clock.at(h.step, 0), |s| clock.at(s.0.step, s.0.late) + s.2);
-                let is_flam_grace = latest_at
-                    .get(&(h.step, drum_group(h.piece)))
-                    .is_some_and(|&t| t > h.at + 0.010);
+                    .map_or((0, 0.0, clock.at(h.step, 0)), |s| {
+                        (s.0.late, s.3, clock.at(s.0.step, s.0.late) + s.2)
+                    });
+                // At a hard entrance (section start, post-gap, post-hush), the
+                // primary stroke of a sixteenth snaps to the true grid
+                // `clock.at(h.step, 0)` even when `behind(loose)` nudged it,
+                // keeping only the drummer's own human offset; mid-bar band
+                // slams lock around their written (possibly loose) stroke so
+                // the groove keeps its loose feel.
                 let post_gap = after_gap.contains(&h.step);
-                if post_gap {
-                    at_s = at_s.max(grid_s);
-                }
-                if !is_flam_grace
-                    && (locks.contains(&h.step) || post_gap)
+                let is_entry = post_gap || locks.entries.contains(&h.step);
+                let snap_to_grid = is_entry
+                    && written_frac < 0.5
+                    && first_late
+                        .get(&(h.step, drum_group(h.piece)))
+                        .is_none_or(|&l| l == written_late);
+                let lock_s = if snap_to_grid {
+                    clock.at(h.step, 0)
+                } else {
+                    grid_s
+                };
+                lock_all[idx] = lock_s;
+                if !is_flam_grace[idx]
+                    && (locks.all.contains(&h.step) || post_gap)
                     && matches!(
                         h.piece,
                         Drum::Kick | Drum::Snare | Drum::Crash | Drum::China | Drum::FloorTom
                     )
-                    && h.loud >= 0.6
                 {
-                    let lo = if post_gap { 0.0 } else { -0.0025 };
-                    at_s = grid_s + (at_s - grid_s).clamp(lo, 0.0025);
+                    let lo = if post_gap { 0.0 } else { -0.0022 };
+                    let delta = if snap_to_grid {
+                        h.at - clock.at(h.step, written_late)
+                    } else {
+                        at_s - lock_s
+                    };
+                    at_s = lock_s + delta.clamp(lo, 0.0022);
+                } else if post_gap && !is_flam_grace[idx] {
+                    at_s = at_s.max(lock_s);
                 }
+                at_all[idx] = at_s;
+            }
+            // Place each flam pair as a unit: grace leads main by `sep`, and
+            // at song start (0.0) or a post-gap boundary (`lock_s`) the grace
+            // owns the boundary while the main shifts forward to keep `sep`.
+            for (lo_i, hi_i, sep, step) in flam_pairs {
+                let main_at = at_all[hi_i];
+                let grace_at = main_at - sep;
+                let floor_s = if after_gap.contains(&step) {
+                    lock_all[hi_i]
+                } else {
+                    0.0
+                };
+                if grace_at < floor_s {
+                    at_all[lo_i] = floor_s;
+                    at_all[hi_i] = floor_s + sep;
+                } else {
+                    at_all[lo_i] = grace_at;
+                }
+            }
+            Some(at_all)
+        } else {
+            None
+        };
+        for (idx, h) in perf.played.iter().enumerate() {
+            if !kept[idx] {
+                continue;
+            }
+            let own = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.1);
+            let at = if let Some((end, _)) = live {
+                let at_s = live_placed.as_ref().unwrap()[idx];
                 let max_six = (end.to_f64() * 16.0 - 0.1).max(0.0);
                 let pos_six = (at_s / sixteenth).clamp(0.0, max_six);
                 let ticks = (pos_six * 256.0).round() as i64;
@@ -3221,6 +3546,42 @@ fn drummed(
             })
             .collect();
         hits.sort_by_key(|h| h.0);
+        // On a live drum machine, `behind(loose)` must not push a kick off
+        // the beat at a section entrance or band slam (where sub, wub, and
+        // chords sit on the grid); hats, snares, ghosts, and unlocked kicks
+        // keep their looseness.
+        if let Some((_, locks)) = live {
+            let mut first_kick: BTreeMap<i64, Q> = BTreeMap::new();
+            for &(at, drum, _, _) in &hits {
+                if drum != Drum::Kick {
+                    continue;
+                }
+                let step = at.times(16)?;
+                let sf = step.floor();
+                let frac = step.minus(Q::bars(sf))?.to_f64();
+                if frac < 0.5 {
+                    first_kick
+                        .entry(sf)
+                        .and_modify(|t| *t = (*t).min(at))
+                        .or_insert(at);
+                }
+            }
+            for (at, drum, _, _) in &mut hits {
+                if *drum != Drum::Kick {
+                    continue;
+                }
+                let step = at.times(16)?;
+                let sf = step.floor();
+                let frac = step.minus(Q::bars(sf))?.to_f64();
+                if frac < 0.5
+                    && locks.all.contains(&sf)
+                    && first_kick.get(&sf).copied() == Some(*at)
+                {
+                    *at = Q::sixteenths(sf);
+                }
+            }
+            hits.sort_by_key(|h| h.0);
+        }
         if let Some(retain) = p.afterimage {
             // (A machine keeps its fine timing: only what is struck, and how
             // hard, is attended to.)
@@ -3292,7 +3653,8 @@ fn record(
                 p.at, p.name
             )));
         };
-        let (voice, struck) = drummed(&closed, kit, &own, clock, seed, None)?;
+        let bar = (song.meter.to_f64() * 16.0).round() as i64;
+        let (voice, struck) = drummed(&closed, kit, &own, clock, bar, seed, None)?;
         players.push(Box::new(voice));
         marks = struck;
     }
@@ -3333,37 +3695,49 @@ fn record(
             }));
         }
     }
-    // (Whoever is named plays as they do in the song, into the machine.)
+    // (Whoever is named plays as they do in the song, into the machine, with
+    // taped timing so no slice ever starts after the stroke it holds.)
     for q in &song.players {
         let theirs = |e: &&Event| e.part.as_ref() == Some(&q.name);
         let events: Vec<Event> = take.music.events.iter().filter(theirs).cloned().collect();
         if events.is_empty() {
             continue;
         }
-        for e in &events {
-            let struck = match &e.what {
-                What::Hit { drum, .. } => mark(*drum),
-                _ => Mark::Tone,
-            };
-            marks.push((e.at, struck));
-        }
         let mut said = Vec::new();
-        for (_, part) in played(song, q, lasting(&q.name), &events, plan, &mut said)? {
-            players.push(match part {
-                Part::Voiced { voice, .. } => voice,
-                Part::Guitars(g) => Box::new(Rigged {
+        let mut has_kit_marks = false;
+        for (_, part) in played(song, q, lasting(&q.name), &events, plan, false, &mut said)? {
+            match part {
+                Part::Voiced { voice, .. } => {
+                    if let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>() {
+                        for n in &kv.notes {
+                            marks.push((n.at, mark(n.v.hit.drum)));
+                        }
+                        has_kit_marks = true;
+                    }
+                    players.push(voice);
+                }
+                Part::Guitars(g) => players.push(Box::new(Rigged {
                     guitar: g.guitar,
                     takes: g.takes,
                     spread: 1.0,
                     notes: g.notes,
-                }),
+                })),
                 _ => {
                     return Err(Refused(format!(
                         "{}: {} cannot be put on tape",
                         q.at, q.name
                     )));
                 }
-            });
+            }
+        }
+        if !has_kit_marks {
+            for e in &events {
+                let struck = match &e.what {
+                    What::Hit { drum, .. } => mark(*drum),
+                    _ => Mark::Tone,
+                };
+                marks.push((e.at, struck));
+            }
         }
     }
     marks.sort_by_key(|m: &(Q, Mark)| m.0);
@@ -3646,8 +4020,9 @@ mod tests {
                 kit,
                 &hits,
                 clock,
+                16,
                 song.seed,
-                Some((Q::bars(24), &BTreeSet::new())),
+                Some((Q::bars(24), &SlamLocks::default())),
             )
             .unwrap();
             let still = |at: f64| (8.0..16.0).contains(&at) || at >= 23.0;
@@ -3759,5 +4134,498 @@ mod tests {
         assert_eq!(of(0.9, true), 2.0);
         assert_eq!(of(0.3, false), 2.0);
         assert!((of(0.375, true) + 2.8).abs() < 0.1, "{}", of(0.375, true));
+    }
+
+    /// Across live-kit styles (including odd metres 7/8 and 3/4 and the
+    /// breaker's regression seeds):
+    /// 1. Every written kick on the one (`step % bar == 0`, on the sixteenth)
+    ///    is kept (neighbours are dropped instead).
+    /// 2. Every full-scene entrance kick locks within ±3 ms of the band
+    ///    regardless of loudness; early up to 3 ms remains allowed.
+    /// 3. Planted faults for both failure modes are caught, and drum machines
+    ///    (`tr808`, `tr909`) remain untouched.
+    #[test]
+    fn live_kit_kicks_on_one_and_entrance_locks_hold_across_styles() {
+        let check = |song: &Song,
+                     sc: &Score,
+                     kick_times: &[f64],
+                     guitar_times: &[f64],
+                     check_entrances: bool|
+         -> (Vec<String>, usize) {
+            let mut faults = Vec::new();
+            let mut early_ok = 0usize;
+            let bar = (song.meter.to_f64() * 16.0).round() as i64;
+            let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+            let hushed = hushes(&song.music).unwrap();
+            let mut written_ones: BTreeMap<i64, f64> = BTreeMap::new();
+            let mut written_at: BTreeSet<i64> = BTreeSet::new();
+            for p in song.players.iter().filter(|p| p.sits_at_a_kit()) {
+                let mut own: Vec<Event> = song
+                    .music
+                    .events
+                    .iter()
+                    .filter(|e| {
+                        e.part.as_ref() == Some(&p.name)
+                            && matches!(
+                                e.what,
+                                What::Hit {
+                                    drum: Drum::Kick,
+                                    ..
+                                }
+                            )
+                    })
+                    .cloned()
+                    .collect();
+                hush(&mut own, &hushed).unwrap();
+                for e in &own {
+                    let step = e.at.times(16).unwrap();
+                    let sf = step.floor();
+                    let frac = step.minus(Q::bars(sf)).unwrap().to_f64();
+                    if frac < 0.5 {
+                        written_at.insert(sf);
+                        if sf.rem_euclid(bar) == 0 {
+                            let due = e.at.to_f64();
+                            written_ones
+                                .entry(sf)
+                                .and_modify(|t| *t = t.min(due))
+                                .or_insert(due);
+                        }
+                    }
+                }
+            }
+            for (&step, &due) in &written_ones {
+                let grid = step as f64 / 16.0;
+                let dist = |t: f64| (t - due).abs().min((t - grid).abs());
+                let near = kick_times
+                    .iter()
+                    .copied()
+                    .min_by(|a, b| dist(*a).total_cmp(&dist(*b)));
+                let ok = near.is_some_and(|t| dist(t) * ms_per_bar <= 40.0);
+                if !ok {
+                    faults.push(format!("dropped kick on one at step {step}"));
+                }
+            }
+            if check_entrances {
+                for sec in &sc.chart.sections {
+                    if !sec.name.starts_with("full") {
+                        continue;
+                    }
+                    let a = sec.span.from().to_f64();
+                    let step = (a * 16.0).round() as i64;
+                    if !written_at.contains(&step) {
+                        continue;
+                    }
+                    let Some(g) = guitar_times
+                        .iter()
+                        .copied()
+                        .min_by(|x, y| (x - a).abs().total_cmp(&(y - a).abs()))
+                    else {
+                        continue;
+                    };
+                    if (g - a).abs() * ms_per_bar > 40.0 {
+                        continue;
+                    }
+                    let near = kick_times
+                        .iter()
+                        .copied()
+                        .min_by(|x, y| (x - g).abs().total_cmp(&(y - g).abs()));
+                    match near {
+                        Some(t) if (t - g).abs() * ms_per_bar <= 40.0 => {
+                            let delta_ms = (t - g) * ms_per_bar;
+                            let grid_ms = (t - a) * ms_per_bar;
+                            if delta_ms.abs() > 3.0 || grid_ms.abs() > 3.0 {
+                                faults.push(format!(
+                                    "entrance at step {step} off by {delta_ms:+.2} ms (grid {grid_ms:+.2} ms)"
+                                ));
+                            } else if t < a {
+                                early_ok += 1;
+                            }
+                        }
+                        _ => faults.push(format!("dropped full entrance kick at step {step}")),
+                    }
+                }
+            }
+            (faults, early_ok)
+        };
+
+        let extract = |song: &Song, sc: &Score| -> (Vec<f64>, Vec<f64>) {
+            let live_names: BTreeSet<&str> = song
+                .players
+                .iter()
+                .filter(|p| p.sits_at_a_kit())
+                .map(|p| p.name.as_ref())
+                .collect();
+            let mut kicks = Vec::new();
+            let mut guitars = Vec::new();
+            for (name, part) in sc.parts() {
+                match part {
+                    Part::Voiced { voice, .. } if live_names.contains(name) => {
+                        if let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>() {
+                            for n in &kv.notes {
+                                if n.v.hit.drum == Drum::Kick {
+                                    kicks.push(n.at.to_f64());
+                                }
+                            }
+                        }
+                    }
+                    Part::Guitars(g) if *name == "guitars" => {
+                        for n in &g.notes {
+                            guitars.push(n.at.to_f64());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            (kicks, guitars)
+        };
+
+        let cases: &[(&str, &str, &[u64], bool)] = &[
+            (
+                "thall",
+                "melodeath",
+                &[93041, 93042, 93045, 93051, 93067, 93076],
+                true,
+            ),
+            (
+                "thall",
+                "deathcore",
+                &[93040, 93042, 93044, 93046, 93048, 93050, 93051, 93068],
+                true,
+            ),
+            (
+                "thall",
+                "void",
+                &[93042, 93044, 93045, 93051, 93053, 93073],
+                true,
+            ),
+            ("thall", "doom", &[93042, 93051, 93058, 93061, 93065], true),
+            ("black metal", "raw", &[93041, 93042, 93043], false),
+            ("black metal", "atmospheric", &[93041, 93042], false),
+        ];
+        let mut total_early = 0usize;
+        let mut planted_sample = None;
+        for &(genre, style, seeds, check_entrances) in cases {
+            for &seed in seeds {
+                let page = crate::vau::page_as(genre, style, seed).unwrap();
+                let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+                let (sc, _) = score(&song).unwrap();
+                let (kicks, guitars) = extract(&song, &sc);
+                let (faults, early) = check(&song, &sc, &kicks, &guitars, check_entrances);
+                assert!(faults.is_empty(), "{genre}/{style} seed {seed}: {faults:?}");
+                total_early += early;
+                if style == "deathcore" && seed == 93046 {
+                    planted_sample = Some((song, sc, kicks, guitars));
+                }
+            }
+        }
+        assert!(
+            total_early > 0,
+            "expected early entrances within 3 ms to stay allowed"
+        );
+
+        // Planted faults: dropping a bar-one kick and shifting a full entrance
+        // outside ±3 ms must both be caught by the law.
+        let (song, sc, kicks, guitars) = planted_sample.expect("deathcore 93046");
+        let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+        let first_full = sc
+            .chart
+            .sections
+            .iter()
+            .find(|s| s.name.starts_with("full"))
+            .unwrap()
+            .span
+            .from()
+            .to_f64();
+        let dropped_one: Vec<f64> = kicks
+            .iter()
+            .copied()
+            .filter(|t| (t - first_full).abs() * ms_per_bar > 40.0)
+            .collect();
+        let (drop_faults, _) = check(&song, &sc, &dropped_one, &guitars, true);
+        assert!(
+            drop_faults.iter().any(|f| f.contains("dropped")),
+            "planted bar-one drop was missed: {drop_faults:?}"
+        );
+        for shift_ms in [4.5f64, -4.5] {
+            let shifted: Vec<f64> = kicks
+                .iter()
+                .copied()
+                .map(|t| {
+                    if (t - first_full).abs() * ms_per_bar <= 10.0 {
+                        first_full + shift_ms / ms_per_bar
+                    } else {
+                        t
+                    }
+                })
+                .collect();
+            let (time_faults, _) = check(&song, &sc, &shifted, &guitars, true);
+            assert!(
+                time_faults.iter().any(|f| f.contains("entrance")),
+                "planted {shift_ms:+.1} ms entrance shift was missed: {time_faults:?}"
+            );
+        }
+
+        // Machines remain untouched: quiet kicks and fast doubles across bar one
+        // keep exact written timing and zero drops.
+        for mach in ["tr808", "tr909"] {
+            let text = format!(
+                "(phrase p (grid (kick \"xX-------------X\")))
+(song m (bpm 170) (key d minor) (seed 7)
+  (players (drums {mach}) (lead cello))
+  (section 4 full (drums (loop p)) (lead (loop (tune (1 4))))))"
+            );
+            let song = crate::vau::song("m", &text, crate::vau::shelf).unwrap();
+            let (sc, _) = score(&song).unwrap();
+            let (_, Part::Voiced { voice, .. }) =
+                sc.parts().iter().find(|(n, _)| *n == "drums").unwrap()
+            else {
+                panic!("machine voice");
+            };
+            let kv = voice.any().downcast_ref::<Voiced<Kit>>().unwrap();
+            let played: Vec<Q> = kv
+                .notes
+                .iter()
+                .filter(|n| n.v.hit.drum == Drum::Kick)
+                .map(|n| n.at)
+                .collect();
+            let expected: Vec<Q> = (0..4)
+                .flat_map(|b| [0, 1, 15].map(move |k| Q::sixteenths(16 * b + k)))
+                .collect();
+            assert_eq!(played, expected, "{mach} machine kicks moved or dropped");
+        }
+    }
+
+    /// No taped slice may start later than the stroke it holds (preventing cut
+    /// attacks when `Material::grid` anchors each sixteenth at its first mark).
+    /// Verified across 40 songs of every taped world on this tree, plus a
+    /// planted-fault check.
+    #[test]
+    fn taped_takes_never_cut_a_stroke_attack() {
+        fn check_take(take: &Take, label: &str, faults: &mut Vec<String>) {
+            let mut marks: Vec<Q> = take.marks.iter().map(|m| m.0).collect();
+            marks.sort();
+            let slice_start = |k: i64| -> Q {
+                let f = Q::sixteenths(k);
+                let half = Q::sixteenths(2 * k + 1).over(Q::bars(2)).unwrap();
+                marks
+                    .iter()
+                    .copied()
+                    .find(|&t| t >= f && t < half)
+                    .unwrap_or(f)
+            };
+            for voice in &take.players {
+                if let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>() {
+                    for n in &kv.notes {
+                        let step = n.at.times(16).unwrap().floor();
+                        let start = slice_start(step);
+                        if n.at < start {
+                            let early_bars = start.to_f64() - n.at.to_f64();
+                            let early_ms = early_bars * 240_000.0 / take.bpm.get();
+                            faults.push(format!(
+                                "{label}: {:?} at step {step} lands {early_ms:.2} ms before slice start",
+                                n.v.hit.drum
+                            ));
+                        }
+                    }
+                } else if let Some(dub) = voice.any().downcast_ref::<Dubbed>() {
+                    check_take(&dub.tape.take, label, faults);
+                }
+            }
+        }
+
+        let worlds = [
+            "neurofunk",
+            "mashcore",
+            "metal",
+            "lolicore",
+            "melodic",
+            "raggacore",
+            "gaze",
+            "dark",
+            "war",
+            "witch",
+        ];
+        let mut takes_checked = 0usize;
+        let mut planted_sample: Option<Take> = None;
+        for world in worlds {
+            for seed in 93040..93080u64 {
+                let page = crate::vau::page_as("breakcore", world, seed).unwrap();
+                let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+                let (sc, _) = score(&song).unwrap();
+                let mut faults = Vec::new();
+                for (name, part) in sc.parts() {
+                    if let Part::Tape { tape, .. } = part {
+                        takes_checked += 1;
+                        check_take(&tape.take, &format!("{world}/{seed}/{name}"), &mut faults);
+                        if planted_sample.is_none()
+                            && world == "neurofunk"
+                            && seed == 93044
+                            && !tape.take.marks.is_empty()
+                        {
+                            planted_sample = Some(tape.take.clone());
+                        }
+                    }
+                }
+                assert!(faults.is_empty(), "{world} seed {seed}: {faults:?}");
+            }
+        }
+        assert!(
+            takes_checked >= 400,
+            "expected >= 400 takes, got {takes_checked}"
+        );
+
+        // Planted fault: pushing the first mark +15 ms past its stroke (as when
+        // a live lock snapped the kick to 0 while the mark stayed at written e.at)
+        // must be caught by the law.
+        let mut broken = planted_sample.expect("neurofunk 93044 take");
+        let shift = Q::bars(1).over(Q::bars(128)).unwrap(); // ~11 ms at 170 BPM
+        for m in &mut broken.marks {
+            if m.0.times(16).unwrap().floor() == 0 {
+                m.0 = m.0.plus(shift).unwrap();
+            }
+        }
+        let mut planted_faults = Vec::new();
+        check_take(&broken, "planted", &mut planted_faults);
+        assert!(
+            !planted_faults.is_empty(),
+            "planted cut-attack fault was missed"
+        );
+    }
+
+    /// On live drum machines under `loose`, kicks at full-scene drops or band
+    /// slams lock to the grid with sub/wub/chords, while non-kick pieces
+    /// (hats/snares) keep their looseness.
+    #[test]
+    fn machine_kicks_lock_to_band_at_drops_while_other_pieces_stay_loose() {
+        let check = |song: &Song, sc: &Score, kick_times: &[f64]| -> Vec<String> {
+            let mut faults = Vec::new();
+            let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+            let hushed = hushes(&song.music).unwrap();
+            let mut written_kicks: BTreeSet<i64> = BTreeSet::new();
+            for p in song
+                .players
+                .iter()
+                .filter(|p| matches!(p.instrument, Instrument::Kit(_)) && !p.sits_at_a_kit())
+            {
+                let mut own: Vec<Event> = song
+                    .music
+                    .events
+                    .iter()
+                    .filter(|e| {
+                        e.part.as_ref() == Some(&p.name)
+                            && matches!(
+                                e.what,
+                                What::Hit {
+                                    drum: Drum::Kick,
+                                    ..
+                                }
+                            )
+                    })
+                    .cloned()
+                    .collect();
+                hush(&mut own, &hushed).unwrap();
+                for e in &own {
+                    let step = e.at.times(16).unwrap();
+                    let sf = step.floor();
+                    if step.minus(Q::bars(sf)).unwrap().to_f64() < 0.5 {
+                        written_kicks.insert(sf);
+                    }
+                }
+            }
+            for sec in &sc.chart.sections {
+                if !sec.name.starts_with("full") {
+                    continue;
+                }
+                let a = sec.span.from().to_f64();
+                let step = (a * 16.0).round() as i64;
+                if !written_kicks.contains(&step) {
+                    continue;
+                }
+                let near = kick_times
+                    .iter()
+                    .copied()
+                    .min_by(|x, y| (x - a).abs().total_cmp(&(y - a).abs()));
+                match near {
+                    Some(t) if (t - a).abs() * ms_per_bar <= 0.5 => {}
+                    Some(t) => faults.push(format!(
+                        "machine drop kick at step {step} off by {:+.2} ms",
+                        (t - a) * ms_per_bar
+                    )),
+                    None => faults.push(format!("missing machine drop kick at step {step}")),
+                }
+            }
+            faults
+        };
+
+        let mut machine_songs = 0usize;
+        let mut loose_other = 0usize;
+        let mut planted: Option<(Song, Score, Vec<f64>)> = None;
+        for (genre, style, seeds) in [
+            ("dubstep", "brostep", 93040..93055u64),
+            ("dubstep", "riddim", 93040..93050u64),
+            ("trap", "atlanta", 93040..93050u64),
+        ] {
+            for seed in seeds {
+                let page = crate::vau::page_as(genre, style, seed).unwrap();
+                let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+                let has_machine = song
+                    .players
+                    .iter()
+                    .any(|p| matches!(p.instrument, Instrument::Kit(_)) && !p.sits_at_a_kit());
+                if !has_machine {
+                    continue;
+                }
+                let (sc, _) = score(&song).unwrap();
+                let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+                let mut kicks = Vec::new();
+                for (name, part) in sc.parts() {
+                    let is_mach = song.players.iter().any(|p| {
+                        &*p.name == *name
+                            && matches!(p.instrument, Instrument::Kit(_))
+                            && !p.sits_at_a_kit()
+                    });
+                    if is_mach
+                        && let Part::Voiced { voice, .. } = part
+                        && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                    {
+                        for n in &kv.notes {
+                            if n.v.hit.drum == Drum::Kick {
+                                kicks.push(n.at.to_f64());
+                            } else {
+                                let at = n.at.to_f64();
+                                let grid = (at * 16.0).round() / 16.0;
+                                if (at - grid).abs() * ms_per_bar > 1.0 {
+                                    loose_other += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                let faults = check(&song, &sc, &kicks);
+                assert!(faults.is_empty(), "{genre}/{style} seed {seed}: {faults:?}");
+                machine_songs += 1;
+                if planted.is_none() && style == "brostep" && !kicks.is_empty() {
+                    planted = Some((song, sc, kicks));
+                }
+            }
+        }
+        assert!(
+            machine_songs >= 10,
+            "expected >= 10 machine songs, got {machine_songs}"
+        );
+        assert!(
+            loose_other > 0,
+            "expected non-kick machine pieces under loose to keep their looseness"
+        );
+
+        // Planted fault: shifting drop kicks +14.65 ms (brostep 93043 bar 21) must fail.
+        let (song, sc, kicks) = planted.expect("brostep machine sample");
+        let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+        let shifted: Vec<f64> = kicks.iter().map(|t| t + 14.65 / ms_per_bar).collect();
+        let pf = check(&song, &sc, &shifted);
+        assert!(
+            !pf.is_empty(),
+            "planted +14.65 ms machine drop kick shift was missed"
+        );
     }
 }

@@ -1,6 +1,7 @@
 //! What rings when it is struck: bars (marimba, vibraphone,
-//! glockenspiel, balafon, saron), bells, kettles, gongs, a bowl, an
-//! electric piano's tines, a music box's teeth and timpani.
+//! glockenspiel, balafon, saron), bells, kettles, gongs, a bowl, a
+//! music box's teeth and timpani. (An electric piano's tines are
+//! [`crate::tines`].)
 //!
 //! A struck thing rings in its own modes, each a pitch that dies away
 //! at its own pace, and they are not a harmonic series. What is here is
@@ -30,10 +31,9 @@
 //!   the book; a fourth tuned true would be 2.67). No bell is round: each partial is two a
 //!   little apart, and they beat. The ring times are fitted (the hum
 //!   longest); a small bell's are shorter as its pitch is higher.
-//! - A tine and a tooth are rods held at one end (cantilevers): their
-//!   modes are at the squares of the beam's wave numbers, 1 : 6.27 :
-//!   17.55 : 34.39. A Rhodes tine is heard through a magnetic pickup,
-//!   not the air ([`Pickup`]); a timpano's head is a membrane the air
+//! - A tooth is a rod held at one end (a cantilever): its modes are at
+//!   the squares of the beam's wave numbers, 1 : 6.27 : 17.55 : 34.39.
+//!   A timpano's head is a membrane the air
 //!   in its kettle tunes to 1 : 1.50 : 1.98 : 2.44 : 2.91.
 //! - Kettles and gongs (bonang, kenong, kempul, the great gong) are
 //!   bossed plates with a few low modes; their ratios are the ones the
@@ -212,21 +212,6 @@ pub struct Sheet {
     pub feed: f32,
 }
 
-/// An electric piano's magnetic pickup, in front of the tip of a tine.
-/// What it gives is how fast the field through its coil changes, and that
-/// field is strongest where the tine's tip is in front of it and falls off
-/// either side (as `1 / (1 + w²)` of the tip's place `w`, in widths of the
-/// field). A tine swinging a little gives the note; one swinging past the
-/// field's edges, played hard, gives its harmonics as well (the bark), and
-/// a tine resting off the centre swings unlike either way (even ones).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pickup {
-    /// Widths of the field the tip swings across at full loudness.
-    pub reach: f32,
-    /// Widths the tip rests off the field's centre (the voicing).
-    pub offset: f32,
-}
-
 /// A struck instrument: what its bars are, what strikes them, what is
 /// under them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -249,9 +234,6 @@ pub struct Idiophone {
     damped: f32,
     /// How loud, and how that leans with the pitch (a power).
     gain: (f32, f32),
-    /// What hears it, where it is heard through a pickup (an electric
-    /// piano's): none, the air.
-    pickup: Option<Pickup>,
 }
 
 /// A bell's partials: Rossing's tuned church bell, the note its prime.
@@ -335,25 +317,6 @@ const TAM_TAM: [Partial; 6] = [
     p(4.61, 0.5, 0.5, 0.7, 0.0),
 ];
 
-/// A Rhodes piano's tine and its tonebar: the tine is a stiff rod held at
-/// one end (a cantilever), whose second mode (6.27 times its first) is the
-/// clang of the stroke, gone in a tenth of a second or two, and whose
-/// third is fainter and shorter still. The tonebar, screwed to its root
-/// and tuned to the note, is what makes the note ring for seconds: the
-/// two are a pair a little apart that beat slowly.
-const TINE: [Partial; 3] = [
-    p(1.0, 1.0, 1.0, 2.6, 0.0004),
-    p(6.267, 0.8, 0.55, 0.15, 0.0),
-    p(17.55, 0.5, 0.3, 0.05, 0.0),
-];
-
-/// Worn electric piano tines: softer felt hammer, gentle beating on the
-/// fundamental, and no brittle upper ping.
-const WORN_TINE: [Partial; 2] = [
-    p(1.0, 1.0, 1.0, 3.0, 0.0020),
-    p(6.267, 0.40, 0.22, 0.10, 0.0),
-];
-
 /// A music box's tooth: a steel cantilever, its modes at the squares of
 /// 1.875, 4.694, 7.855 and 10.996 (1 : 6.27 : 17.55 : 34.39, nearly the
 /// squares of the odd numbers), the first ringing long and glassy, the
@@ -424,7 +387,6 @@ impl Idiophone {
         stops: false,
         damped: 0.09,
         gain: (0.13, -0.33),
-        pickup: None,
     };
 
     /// A vibraphone: aluminium bars arched to 1 : 4 : 10, tubes with
@@ -455,7 +417,6 @@ impl Idiophone {
         stops: true,
         damped: 0.12,
         gain: (0.125, -0.3),
-        pickup: None,
     };
 
     /// A glockenspiel: plain steel bars (1 : 2.756 : 5.404), small
@@ -480,7 +441,6 @@ impl Idiophone {
         stops: false,
         damped: 0.08,
         gain: (0.567, -0.13),
-        pickup: None,
     };
 
     /// A balafon: wooden bars a little arched, a gourd under each with
@@ -511,7 +471,6 @@ impl Idiophone {
         stops: false,
         damped: 0.07,
         gain: (0.218, -0.66),
-        pickup: None,
     };
 
     /// A saron: bronze slabs over a trough, a wooden hammer, each note
@@ -537,7 +496,6 @@ impl Idiophone {
         stops: true,
         damped: 0.1,
         gain: (0.157, 0.0),
-        pickup: None,
     };
 
     /// A bonang: small bronze kettles on cords, a cord-wound stick;
@@ -560,7 +518,6 @@ impl Idiophone {
         stops: false,
         damped: 0.1,
         gain: (1.063, -0.7),
-        pickup: None,
     };
 
     /// A kenong: big bronze kettles, a padded stick. C4 to C5.
@@ -582,7 +539,6 @@ impl Idiophone {
         stops: false,
         damped: 0.12,
         gain: (1.386, -0.78),
-        pickup: None,
     };
 
     /// A kempul: hanging bossed gongs, a padded beater. C3 to C4.
@@ -604,7 +560,6 @@ impl Idiophone {
         stops: false,
         damped: 0.15,
         gain: (0.668, -1.3),
-        pickup: None,
     };
 
     /// The great gong: a heavy bossed gong, its low pair beating, a
@@ -633,7 +588,6 @@ impl Idiophone {
         stops: false,
         damped: 0.3,
         gain: (0.4, -0.6),
-        pickup: None,
     };
 
     /// A tam-tam: a big flat gong with no boss and no one pitch, a
@@ -664,7 +618,6 @@ impl Idiophone {
         stops: false,
         damped: 0.4,
         gain: (0.153, -0.65),
-        pickup: None,
     };
 
     /// Cast bells, one a note, each with its clapper: a great
@@ -687,7 +640,6 @@ impl Idiophone {
         stops: false,
         damped: 0.25,
         gain: (0.396, -0.12),
-        pickup: None,
     };
 
     /// A dark bronze bell struck with a heavy padded beam: deep hum and minor
@@ -710,7 +662,6 @@ impl Idiophone {
         stops: false,
         damped: 0.3,
         gain: (0.48, -0.12),
-        pickup: None,
     };
 
     /// A hung temple bell struck from outside with a wooden beam. C2
@@ -733,7 +684,6 @@ impl Idiophone {
         stops: false,
         damped: 0.3,
         gain: (0.806, -0.1),
-        pickup: None,
     };
 
     /// A singing bowl struck on its rim with a padded stick. C3 to C6.
@@ -755,64 +705,6 @@ impl Idiophone {
         stops: false,
         damped: 0.2,
         gain: (0.55, -1.27),
-        pickup: None,
-    };
-
-    /// A Rhodes electric piano: tines and tonebars ([`TINE`]) struck by
-    /// neoprene-tipped hammers (soft and long on the tine when played
-    /// gently, short and hard when played hard: the rubber stiffens as it
-    /// is squeezed) and heard through a magnetic pickup a little off the
-    /// tine's centre, which barks when the tine swings past its field
-    /// ([`Pickup`]). Its stereo tremolo is a [`Tremolo`] after it. E1 to
-    /// G7.
-    pub const TINE: Idiophone = Idiophone {
-        modes: Modes::Shell {
-            partials: &TINE,
-            scale: 0.5,
-        },
-        mallet: Mallet {
-            mass: (0.02, 0.0),
-            contact: (0.0012, -0.3),
-            power: 2.6,
-        },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
-        mass: (0.1, -0.5),
-        range: (28.0, 103.0),
-        stops: true,
-        damped: 0.12,
-        gain: (0.5, -0.2),
-        pickup: Some(Pickup {
-            reach: 2.2,
-            offset: 0.45,
-        }),
-    };
-
-    /// Worn electric piano tines: soft felt hammer, warmer pickup, gentle
-    /// beating, no upper chime. E1 to C7.
-    pub const WORN_KEYS: Idiophone = Idiophone {
-        modes: Modes::Shell {
-            partials: &WORN_TINE,
-            scale: 0.5,
-        },
-        mallet: Mallet {
-            mass: (0.025, 0.0),
-            contact: (0.0028, -0.3),
-            power: 2.2,
-        },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
-        mass: (0.1, -0.5),
-        range: (28.0, 96.0),
-        stops: true,
-        damped: 0.14,
-        gain: (0.68, -0.2),
-        pickup: Some(Pickup {
-            reach: 2.6,
-            offset: 0.65,
-        }),
     };
 
     /// A music box: a steel comb whose teeth ([`TOOTH`]) are plucked by
@@ -835,7 +727,6 @@ impl Idiophone {
         stops: false,
         damped: 0.1,
         gain: (0.5, -0.2),
-        pickup: None,
     };
 
     /// Timpani: kettle drums ([`KETTLE`]) struck with felt mallets, the
@@ -869,7 +760,6 @@ impl Idiophone {
         stops: false,
         damped: 0.15,
         gain: (0.5, 0.0),
-        pickup: None,
     };
 
     /// The lowest and the highest note it has a bar for (MIDI).
@@ -1024,10 +914,8 @@ struct Mode {
     dead: (f64, f64),
     /// Metres a second a newton second gives it.
     push: f64,
-    /// Its swing where the mallet lands, from `im`; and at a pickup's
-    /// tine's tip, as a share of the first mode's at full loudness.
+    /// Its swing where the mallet lands, from `im`.
     lean: f64,
-    tip: f64,
     heard: f64,
     /// Which of a pair of instruments it is of.
     second: bool,
@@ -1110,16 +998,6 @@ struct Bar {
     gain: f64,
     /// The plate's swing where its modes meet.
     swing: f64,
-    /// A pickup (its reach and offset), the field through its coil last
-    /// sample, and the bar's period over 2π in samples (what the field's
-    /// change is read against).
-    pickup: Option<(f64, f64)>,
-    flux: f64,
-    per: f64,
-    /// The pickup's coupling capacitor: what it last gave and was given,
-    /// and how much it keeps a sample (a DC block at 20 Hz).
-    coupled: (f64, f64),
-    keep: f64,
     /// Per-bar expression: pitch bend ratio, linear output level, tilt
     /// timbre (-1..1), tilt 1-pole state, and clock when held.
     bent: f64,
@@ -1657,11 +1535,6 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
     // The mallet for this bar.
     let m = body.mallet;
     let head = f64::from(m.mass.0) * up.powf(f64::from(m.mass.1));
-    // How far the first mode swings at full loudness (a mallet gives at
-    // most twice its momentum), at the tip of a pickup's tine.
-    let full = listed.get(first).map_or(1.0, |(fm, drive, heard, ..)| {
-        heard * drive * 2.0 * head * SPEED / (mass * TAU * fm)
-    });
     let modes: Box<[Mode]> = listed
         .into_iter()
         .map(|(fm, drive, heard, ring, second)| {
@@ -1675,11 +1548,6 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
                 dead: turn(fm, ring.min(f64::from(DEAD))),
                 push: if live { drive / mass } else { 0.0 },
                 lean: if live { drive / (TAU * fm) } else { 0.0 },
-                tip: if live && full > 0.0 {
-                    heard / (TAU * fm * full)
-                } else {
-                    0.0
-                },
                 heard: if live { heard } else { 0.0 },
                 second,
                 ..Mode::default()
@@ -1736,13 +1604,6 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         since: 0,
         gain: f64::from(body.gain.0) * up.powf(f64::from(body.gain.1)),
         swing: 0.0,
-        pickup: body
-            .pickup
-            .map(|p| (f64::from(p.reach), f64::from(p.offset))),
-        flux: 0.0,
-        per: rate / (TAU * f),
-        coupled: (0.0, 0.0),
-        keep: 1.0 - TAU * 20.0 / rate,
         bent: 1.0,
         level: 1.0,
         timbre: 0.0,
@@ -1838,8 +1699,6 @@ impl Bar {
         for m in &mut self.modes {
             (m.re, m.im) = (0.0, 0.0);
         }
-        self.flux = 0.0;
-        self.coupled = (0.0, 0.0);
         (self.tube.re, self.tube.im) = (0.0, 0.0);
         (self.swing, self.steady) = (0.0, 0.0);
     }
@@ -1969,7 +1828,7 @@ impl Bar {
         };
         // The modes: each turns and shrinks, and takes what the mallet
         // and the plate give it.
-        let (mut heard, mut swing, mut tip) = (0.0, 0.0, 0.0);
+        let (mut heard, mut swing) = (0.0, 0.0);
         for m in self.modes.iter_mut().take(awake) {
             let given = if m.second { jolt[1] } else { jolt[0] };
             let re = m.c * m.re - m.s * m.im + m.push * (given + pull);
@@ -1977,21 +1836,6 @@ impl Bar {
             (m.re, m.im) = (re, im);
             heard += m.heard * re;
             swing += m.lean * im;
-            tip += m.tip * im;
-        }
-        // Through a pickup, what is heard is how fast the field through
-        // its coil changes as the tine's tip swings in it.
-        if let Some((reach, offset)) = self.pickup {
-            let w = reach * tip - offset;
-            let flux = 1.0 / (1.0 + w * w);
-            let at_rest = 1.0 / (1.0 + offset * offset);
-            let was = std::mem::replace(&mut self.flux, flux - at_rest);
-            let coil = (self.flux - was) * self.per;
-            // (Through the coupling capacitor: what the coil gives, its
-            // slow drift taken out.)
-            let (given, out) = self.coupled;
-            heard = coil - given + self.keep * out;
-            self.coupled = (coil, heard);
         }
         self.swing = swing;
         // The tube and the bar's lowest mode, each pushed by the
@@ -2095,42 +1939,6 @@ impl Bar {
     }
 }
 
-/// An electric piano's stereo tremolo (a Suitcase Rhodes's): the sound
-/// swings from one side to the other and back `hz` times a second,
-/// `depth` (0..1) of the way.
-#[derive(Clone, Copy, Debug)]
-pub struct Tremolo {
-    phase: f32,
-    step: f32,
-    pub depth: f32,
-}
-
-impl Tremolo {
-    pub fn new(rate: f32, hz: f32, depth: f32) -> Tremolo {
-        let step = hz / rate;
-        Tremolo {
-            phase: 0.0,
-            step: if step.is_finite() {
-                step.clamp(0.0, 0.5)
-            } else {
-                0.0
-            },
-            depth,
-        }
-    }
-
-    /// One sample, heard on the left and on the right.
-    pub fn run(&mut self, x: f32) -> (f32, f32) {
-        let swing = crate::osc::sin_turns(self.phase);
-        self.phase = (self.phase + self.step).fract();
-        let depth = crate::unit(self.depth);
-        let x = if x.is_finite() { x } else { 0.0 };
-        (
-            x * (1.0 - 0.5 * depth * (1.0 + swing)),
-            x * (1.0 - 0.5 * depth * (1.0 - swing)),
-        )
-    }
-}
 crate::restore_fields!(Struck {
     body,
     rate,
@@ -2182,11 +1990,6 @@ crate::restore_fields!(Bar {
     since,
     gain,
     swing,
-    pickup,
-    flux,
-    per,
-    coupled,
-    keep,
     bent,
     level,
     timbre,
@@ -2197,4 +2000,3 @@ crate::restore_fields!(Bar {
 crate::restore_copy!(Mode);
 crate::restore_copy!(Blow);
 crate::restore_copy!(Idiophone);
-crate::restore_copy!(Tremolo);
