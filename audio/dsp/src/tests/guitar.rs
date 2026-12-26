@@ -2441,13 +2441,16 @@ fn a_hand_does_what_it_is_told() {
     assert!(steepest(&laid[second / 2 - 50..]) < 1.5 * steepest(&open[second / 4..]));
     assert!(rms(&laid[second..]) < 0.2 * rms(&open[second..]));
 
-    // The pick: by the bridge and of metal brighter, over the neck and of felt
-    // duller.
-    let with = |place: f32, hardness: f32| {
-        bright(&hear(110.0, long, Pick { place, hardness, ..Pick::OWN }, &own))
+    // The pick: by the bridge thin (little under the partials), over the neck
+    // round; of metal brighter, of felt duller.
+    let thin = |place: f32| {
+        let x = hear(110.0, long, Pick { place, ..Pick::OWN }, &own);
+        band(&x[..second / 4], 400.0, 6000.0) / band(&x[..second / 4], 60.0, 280.0)
     };
-    assert!(with(-1.0, 0.0) > 1.3 * with(0.0, 0.0) && with(1.0, 0.0) < 0.8 * with(0.0, 0.0));
-    assert!(with(0.0, 1.0) > 1.2 * with(0.0, 0.0) && with(0.0, -1.0) < 0.8 * with(0.0, 0.0));
+    let [bridge, its_own, neck] = [-1.0, 0.0, 1.0].map(thin);
+    assert!(bridge > 1.5 * its_own && neck < 0.6 * its_own, "{bridge} {its_own} {neck}");
+    let with = |hardness: f32| bright(&hear(110.0, long, Pick { hardness, ..Pick::OWN }, &own));
+    assert!(with(1.0) > 1.2 * with(0.0) && with(-1.0) < 0.8 * with(0.0));
 
     // Feedback: the note grows where it would die, and stays within reach.
     let fed = hear(220.0, long, Pick::OWN, &|_| (-1.0, 1.0, 1.0));
