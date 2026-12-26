@@ -2,7 +2,7 @@
 //! sound.
 
 use super::*;
-use crate::struck::{Idiophone, Stroke, Struck, Tremolo};
+use crate::struck::{Idiophone, Stick, Stroke, Struck, Tremolo};
 
 const ALL: [(&str, Idiophone); 16] = [
     ("marimba", Idiophone::MARIMBA),
@@ -869,4 +869,72 @@ fn timpani_ring_in_their_air_loaded_modes_and_brighten_when_hard() {
     let hard = stroke(Idiophone::TIMPANI, Stroke::Note, note, 1.0, 0.25);
     let (cs, ch) = (centroid_of(&soft), centroid_of(&hard));
     assert!(ch >= 1.3 * cs, "centroid {cs} Hz soft, {ch} Hz hard");
+}
+
+/// What a player picks up and what a hand does. A harder head is brighter
+/// and a softer one duller, a heavier one louder, on everything here; the
+/// instrument's own mallet is the stroke without a word of it, to the last
+/// bit; both ends of both, and what is no number, sound and stay in bounds.
+#[test]
+fn a_mallet_is_picked_and_a_hand_is_laid() {
+    let hit = |body: Idiophone, hard: f32, weight: f32| {
+        let mut s = Struck::new(RATE, body, 7);
+        let hz = crate::hz(((body.range().0 + body.range().1) / 2.0).round());
+        let shade = (1.0, 0.0, 0.0);
+        s.play_at(
+            Stroke::Ring,
+            hz,
+            0.6,
+            400_000,
+            Some(1),
+            shade,
+            Stick { hard, weight },
+        );
+        take((0.25 * RATE) as usize, || s.run())
+    };
+    for (name, body) in ALL {
+        let own = hit(body, 1.0, 1.0);
+        let note = ((body.range().0 + body.range().1) / 2.0).round();
+        assert_eq!(own, stroke(body, Stroke::Ring, note, 0.6, 0.25), "{name}");
+        let heads = [0.25, 1.0, 6.0].map(|h| bright(&hit(body, h, 1.0)));
+        assert!(
+            heads[0] < heads[1] && heads[1] < heads[2],
+            "{name}: {heads:?}"
+        );
+        assert!(rms(&hit(body, 1.0, 2.0)) > rms(&own), "{name}: no heavier");
+        for (hard, weight) in [
+            (0.25, 4.0),
+            (6.0, 4.0),
+            (6.0, 0.25),
+            (f32::NAN, f32::INFINITY),
+        ] {
+            let x = hit(body, hard, weight);
+            assert_finite(&x);
+            assert!(peak(&x) < 4.0 && rms(&x) > 1e-6, "{name}: {hard} {weight}");
+        }
+    }
+    // A hand laid on a ringing bell takes it away, the firmer the sooner,
+    // with no click as it comes down; lifted, what is left rings on.
+    let rung = |firm: f32, lifted: bool| {
+        let mut s = Struck::new(RATE, Idiophone::BELL, 7);
+        s.play(Stroke::Ring, crate::hz(60.0), 0.6, 400_000, None);
+        let k = Idiophone::BELL.bar(60.0).unwrap();
+        let mut x = take((0.5 * RATE) as usize, || s.run());
+        s.lay_hand(k, firm);
+        x.extend(take((0.1 * RATE) as usize, || s.run()));
+        s.lay_hand(k, if lifted { 0.0 } else { firm });
+        x.extend(take((0.5 * RATE) as usize, || s.run()));
+        x
+    };
+    let left = |x: &[f32]| db(rms(part(x, 0.9, 1.0)));
+    let (none, light, firm) = (rung(0.0, false), rung(0.3, false), rung(1.0, false));
+    assert!(left(&light) < left(&none) - 10.0 && left(&firm) < left(&light) - 20.0);
+    assert!(left(&rung(1.0, true)) > left(&firm) + 20.0);
+    let step = |x: &[f32]| {
+        x.windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max)
+    };
+    let (before, after) = (step(part(&firm, 0.4, 0.5)), step(part(&firm, 0.495, 0.6)));
+    assert!(after < 1.1 * before, "a hand clicks: {before} then {after}");
 }
