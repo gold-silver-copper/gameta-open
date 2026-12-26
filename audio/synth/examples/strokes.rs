@@ -5,7 +5,7 @@ use synth::instruments::node::guitar::PRESETS;
 
 fn main() -> std::io::Result<()> {
     let rate = 48_000.0f32;
-    for p in PRESETS {
+    for p in PRESETS.iter().filter(|p| p.patch.voicing.is_some()) {
         let name = p.name.replace(' ', "-");
         for (say, touch, hold) in [
             ("open", Touch::Picked, 1.2f32),
@@ -13,7 +13,7 @@ fn main() -> std::io::Result<()> {
             ("dead", Touch::Dead, 0.5),
             ("harm", Touch::Harmonic, 1.2),
         ] {
-            for midi in [30u8, 35, 40, 45, 50, 55, 64] {
+            for midi in [60u8, 62, 64, 65, 67] {
                 for (loud, vel) in [("ff", 1.0f32), ("mf", 0.75), ("pp", 0.4)] {
                     if loud != "mf" && midi != 40 {
                         continue;
