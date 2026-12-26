@@ -5,7 +5,9 @@ use compose::vau;
 use std::io::Write as _;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
+    let mut found = 0;
     for w in a[1..].chunks(3) {
+        if found >= 2 { break; }
         let (style, n, from): (&str, u64, f64) = (&w[0], w[1].parse().unwrap(), w[2].parse().unwrap());
         let p = vau::styled("trap", style, n).unwrap();
         let played = vau::song("page", &p.page, vau::shelf).unwrap();
@@ -14,6 +16,7 @@ fn main() {
         let Some(glide) = glide else { println!("NOGLIDE {style} {n}"); continue };
         let from = if from < 0.0 { glide - 5.0 } else { from };
         println!("GLIDE {style} {n} sets out at {glide:.2} s, cut from {from:.2} s");
+        found += 1;
         for alone in [false, true] {
         let page = if alone { only_the_808(&p.page) } else { p.page.clone() };
         let (score, _) = vau::score("page", &page, vau::shelf).unwrap();
