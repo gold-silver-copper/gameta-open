@@ -70,15 +70,26 @@
   (in-pieces which (nth '(some "x-2-" "x-33" "3-3-" "x-44" "4-6-" "x-66") fast) m))
 (op in-pieces (which new m) here
   (item-by-item (vau (d k all) there (if (is (called d) 'hats) '(hats ,(piece-at which new (nth d 1))) d)) (source m here)))
+; The same where they never stop: a piece torn up.
+(op torn (which fast m) here (in-pieces which (nth '(some "x2x2" "x3x3" "4x4x" "x6x6" "3333") fast) m))
 ; The next piece along, and the next speed.
 (op next-roll (m) here
   (item-by-item (vau (e k all) there (rolled-on (nth e 1) (nth e 2))) m))
 (op rolled-on (bar how) here
-  '(in-bar ,bar (ratchet ,(+ 2 (mod (- (eval (nth how 1) here) 1) 3)) ,(+ 1 (mod (eval (nth how 2) here) 5)))))
+  '(in-bar ,bar (,(called how) ,(+ 2 (mod (- (eval (nth how 1) here) 1) 3)) ,(+ 1 (mod (eval (nth how 2) here) 5)))))
 ; One opened, on the offbeat.
 (op opened (text m) here '(grid ,@(source m here) (open ,text)))
 ; They hear the kick, and give way to it: more, or less.
 (op deeper (by m) here '(pocket ,(+ by (eval (nth m 1) here)) ,(nth m 2) ,(nth m 3) ,(nth m 4)))
+; ---- Tape, and time ----
+; A break at half its speed, and as much lower: its first half, over all of it.
+(op screwed (m) here
+  (let m (source m here))
+  '(stretch 2 (seq ,@(each k (/ (count m) 2) (nth m k)))))
+; Every second bar says the one before it again.
+(op insisted (m) here
+  (let m (source m here))
+  (item-by-item (vau (b k all) there (if (= (mod k 2) 0) (nth m (- k 1)) b)) m))
 ; ---- Where the clap falls ----
 ; So many steps later (nobody else of the bar moves).
 (op later (by m) here
