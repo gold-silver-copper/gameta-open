@@ -3165,6 +3165,7 @@ fn drummed(
         // (And who is there for the hats alone has no snare.)
         let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
         let snares = written.iter().any(|s| snare(s.piece));
+        let mut seated = vec![None; written.len()];
         let perf = drummer.perform(&written, clock);
         let mut latest_at: BTreeMap<(i64, u8), f64> = BTreeMap::new();
         for o in &perf.played {
@@ -3227,6 +3228,24 @@ fn drummed(
                 },
             });
             marks.push((at, mark(h.piece)));
+            if h.piece == Drum::Kick
+                && let Some(i) = h.from
+            {
+                seated[i] = Some(at.to_f64());
+            }
+        }
+        for (i, w) in written.iter().enumerate() {
+            if w.piece == Drum::Kick {
+                println!(
+                    "PEDAL {} {} {} {} {} {}",
+                    if live.is_some() { "body" } else { "tape" },
+                    p.name,
+                    w.step,
+                    w.late,
+                    seated[i].unwrap_or(-1.0),
+                    false
+                );
+            }
         }
     } else {
         let mut hits: Vec<(Q, Drum, f32, f32)> = events
@@ -3257,7 +3276,21 @@ fn drummed(
             }
         }
         for (at, drum, vel, tune) in hits {
+            let orig = at.to_f64();
             let at = swung(at, clock.swing)?;
+            if drum == Drum::Kick {
+                println!(
+                    "PEDAL {} {} {} 0 {} false",
+                    if live.is_some() {
+                        "machine"
+                    } else {
+                        "tape-machine"
+                    },
+                    p.name,
+                    orig * 16.,
+                    at.to_f64()
+                );
+            }
             notes.push(Placed {
                 at,
                 len: Q::sixteenths(1),

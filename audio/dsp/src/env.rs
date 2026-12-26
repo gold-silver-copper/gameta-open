@@ -28,6 +28,8 @@ pub struct Adsr {
     sustain: f32,
     release: f32,
     stage: Stage,
+    /// Where it was when its gate went off.
+    left_off: Stage,
     level: f32,
     step: f32,
     /// Samples left in this stage.
@@ -46,6 +48,7 @@ impl Adsr {
             sustain: crate::unit(sustain),
             release,
             stage: Stage::Idle,
+            left_off: Stage::Idle,
             level: 0.0,
             step: 0.0,
             left: 0,
@@ -89,7 +92,23 @@ impl Adsr {
         if on {
             self.begin(Stage::Attack, 1.0, self.attack * (1.0 - self.level));
         } else if self.stage != Stage::Idle {
+            if self.stage != Stage::Release {
+                self.left_off = self.stage;
+            }
             self.begin(Stage::Release, 0.0, self.release);
+        }
+    }
+
+    /// A gate that went off comes on again as if it never had (a note joined
+    /// to one let go just now): no new attack, but on from where it is to
+    /// where it was going. One that is not in its release goes on as it was.
+    pub fn resume(&mut self) {
+        if self.stage != Stage::Release {
+            return;
+        }
+        match self.left_off {
+            Stage::Attack => self.begin(Stage::Attack, 1.0, self.attack * (1.0 - self.level)),
+            _ => self.begin(Stage::Decay, self.sustain, self.decay),
         }
     }
 
