@@ -74,7 +74,7 @@
   (let was (source m here))
   (let two-bars (vau (k) there '(tune (,(called (nth (nth sung k) 1)) 4) (,(called (nth (nth sung (+ k 1)) 1)) 4))))
   (let had (vau (k) there (eval (called (nth was k)) here)))
-  (let c4 (chord-for (two-bars 7) (* 4 turn) '(but ,sour ,(had 4))))
+  (let c4 (chord-for (two-bars 7) (mod turn 3) '(but ,sour ,(had 4))))
   (let c1 (chord-for (two-bars 1) turn '(but ,sour ,c4 ,(had 1))))
   (let c2 (chord-for (two-bars 3) (* 2 turn) '(but ,sour ,c1 ,(had 2) ,c4)))
   '(chords (,c1 2) (,c2 2) (,(chord-for (two-bars 5) (* 3 turn) '(but ,sour ,c2 ,c4 ,(had 3) ,c1)) 2) (,c4 2)))
