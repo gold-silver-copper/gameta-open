@@ -310,7 +310,7 @@
   (item-by-item (vau (one k n) there
     (let kind (nth one 1))
     (let long (/ (eval (nth one 3) there) bar-secs))
-    (if (is kind 'finale) '(several (s finale against 8) (s finale whole 8))
+    (if (is kind 'finale) '(several (s finale against 8) (s finale whole ,(if (< long 22) 8 16)))
     (if (+ (is kind 'switch) (is kind 'assault))
       (if (< long 12) '(s ,kind at-once 8) '(several (s ,kind lands 8) (s ,kind leaves 8)))
       '(s ,kind ,(if (is kind 'relief) (if (scene-has all 0 k 'bridge) 'bones 'air) (nth one 2))
