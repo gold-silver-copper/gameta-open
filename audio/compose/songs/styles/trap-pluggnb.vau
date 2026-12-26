@@ -8,11 +8,11 @@
 ; top, and all of it sinks a semitone before it comes home.
 (op a-tempo () here (between 105 118))
 (op a-key () here
-  '(key ,(pick 'c# 'd 'eb 'e 'f) ,(pick 'phrygian 'minor 'harmonic 'phrygian)))
+  '(key ,(pick 'c# 'd 'eb 'e 'f) ,(pick 'phrygian 'minor 'harmonic 'harmonic 'phrygian)))
 ; ---- The tune: as a choir would have it, and lean ----
 (op a-call () here
   (pick '(c (5 3) (- 1)) '(c (6 3/2) (5 3/2) (- 1)) '(c (3 2) (2 1) (- 1)) '(c (2 1) (1 2) (- 1)) '(c (- 1) (6 1) (5 2)) '(c (5 1) (6 1/2) (5 3/2) (- 1))
-        '(c (1 5/2) (2 1/2) (- 1)) '(c (5 2) (4 1) (- 1)) '(c (- 1/2) (3 3/2) (2 1) (- 1)) '(c (1 1) (2 2) (- 1)) '(c (6 1) (5 1) (4 1) (- 1))))
+        '(c (1 5/2) (2 1/2) (- 1)) '(c (5 2) (4 1) (- 1)) '(c (- 1/2) (3 3/2) (2 1) (- 1)) '(c (6 3/4) (5 3/4) (3 3/2) (- 1)) '(c (2 3/4) (1 3/4) (5 3/2) (- 1)) '(c (6 1) (5 1) (4 1) (- 1))))
 (op a-half-close () here
   (pick '(c (4 1) (2 2) (- 1)) '(c (6 1) (5 2) (- 1)) '(c (3 1) (2 3/2) (- 3/2)) '(c (- 1) (3 1) (2 2)) '(c (2 3) (- 1))))
 (op a-peak () here
@@ -30,18 +30,15 @@
   (pick '(then (in-bar 4 (moved 1)) (in-bar 8 (moved 1))) '(then (in-bar 2 (moved 1)) (in-bar 8 (moved -1))) '(then (in-bar 3 mirrored) (in-bar 8 (moved 1))) '(then (in-bar 1 mirrored) (in-bar 5 mirrored))))
 (op far-off () here (pick '(then darkened (moved 1)) '(then darkened (moved -1)) '(then darkened (in-bar 2 mirrored)) '(then darkened (in-bar 6 mirrored))))
 ; ---- The 808: held, and slow to fall ----
-(op a-slide-bar () here
-  (pick '(c (^1 7/2 hard) (^1 1/2 hard)) '(c (^1 3 hard) (^5 1 (bend -5))) '(c (^1 5/2 hard) (^3 3/2 (bend -1))) '(c (^1 4 hard (bend -1)))
-        '(c (^1 3/2 hard) (^1 1 hard) (^5 3/2 (bend -1))) '(c (^8 1 hard (bend -12)) (^1 3 hard)) '(c (^1 5/2 hard) (^1 3/2 hard (bend -2)))))
-; The fourth bar, which turns round to the first.
-(op a-turning-bar () here
-  (pick '(c (^1 2 hard) (^5 1 (bend -5)) (^8 1 (bend -12))) '(c (^1 3/2 hard) (^1 1/2 hard) (^5 1) (^8 1 (bend -12))) '(c (^8 3/2 hard (bend -12)) (^1 5/2 hard))
-        '(c (^1 5/2 hard) (^1 1/2 hard) (^1 1 (bend -1))) '(c (^1 3 hard) (^8 1 hard (bend -12)))))
+; Two bars of it: a root left to ring; then one struck again an octave or a
+; fifth up, that takes as long as the bar has left to fall back home.
+(op an-anchor () here
+  (pick '(c (^1 4 hard)) '(c (^1 5/2 hard) (^3 3/2)) '(c (^1 5/2 hard) (^1 3/2 hard)) '(c (^1 4 hard (bend -1))) '(c (^1 7/2 hard) (^1 1/2 hard))))
+(op a-fall () here
+  (pick '(c (^1 2 hard) (^8 2 (bend -12))) '(c (^1 2 hard) (^5 2 (bend -7))) '(c (^1 5/2 hard) (^8 3/2 (bend -12))) '(c (^1 3/2 hard) (^1 1 hard) (^5 3/2 (bend -7))) '(c (^1 3 hard) (^5 1 (bend -5)))))
 (op a-low-line () here
-  (let one '(tune ,@(a-slide-bar)))
-  (let two '(tune ,@(a-slide-bar)))
-  '(seq ,one ,two ,one (tune ,@(a-turning-bar))))
-; (Who sings the tune is never a voice; one song in six has one under it.)
+  '(seq (tune ,@(an-anchor)) (tune ,@(a-fall)) (tune ,@(an-anchor)) (tune ,@(a-fall))))
+; (The tune is never a voice's; in one song in six there is one under it.)
 (op a-band (bpm) here
   '(players
     (low808 long-808 (level ,(between 3 5)) (room ,(between -26 -20)))
@@ -64,6 +61,8 @@
   (let bpm (a-tempo))
   (let the-tune (a-long-tune))
   (let turn (between 1 3))
+  ; (Rich chords, or bare ones.)
+  (let mark (pick 'seven 'seven 'plain))
   ; (Two more ways to look for a chord: the same tune over others.)
   (let turn-two (+ turn (pick 1 2)))
   (let turn-three (+ turn 3))
@@ -72,7 +71,7 @@
   (let all-of-it-sinks '(l (rewrite theme sunken) (rewrite reply sunken) (rewrite way sunken)))
   ; What a drop has that the one before had not.
   (let seven-things '(all
-    (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 (ratchet 4 1)) (in-bar 6 (ratchet 4 4))))
+    (l (rewrite hat-bars (back-to all-ticks) (in-bar 2 quinted) (in-bar 6 quinted)))
     (l (rewrite claps (in-bar 2 (snared "--------X-----x-")) (in-bar 6 (snared "--------X---x---"))))
     (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid ,(pick -1 -2 -5)))))
     (l (rewrite drop (joined-by (toll (loop (low (low (roots way))))))))
@@ -81,6 +80,7 @@
     (l (rewrite low-line (in-bar 1 leant-on) (in-bar 3 leant-on)))))
   (let from (between 0 6))
   (let by (pick 1 2 3))
+  ; (No two of them the same: seven is prime.)
   (let first-thing (the-switch seven-things from by 0))
   (let second-thing (the-switch seven-things from by 1))
   (let third-thing (the-switch seven-things from by 2))
@@ -91,7 +91,7 @@
     (phrase motif ,the-tune)
     (phrase theme motif)
     (phrase reply motif)
-    (phrase way ,(eval '(chorded ,the-tune ,turn plain 0) here))
+    (phrase way ,(eval '(chorded ,the-tune ,turn ,mark 0) here))
     ; Where the keys lay the chord.
     (phrase laid (pulse (join "X---" ,(pick "----" "--x-") ,(pick "--x-" "----") "----") (low way)))
     (phrase low-line ,(a-low-line))
@@ -99,8 +99,9 @@
     (phrase feet (grid (kick (struck-by low-line))))
     (phrase clap-bar (grid (clap "--------X-------") (snare "--------x-------")))
     (phrase claps (seq ,@(each k 8 'clap-bar)))
-    (phrase tick (grid (hats (join ,(pick "x---" "x-x-") ,(pick "--x-" "--5-" "----") ,(pick "x---" "x-x-") ,(pick "--x-" "x-5-"))) (open ,(pick "------------o---" "----o-----------" "--------------o-"))))
-    (phrase all-ticks (seq ,@(each k 8 'tick)))
+    (phrase tick (grid (hats (join "x-x-" ,(pick "x-x-" "x---") ,(pick "x-x-" "--x-") ,(pick "x-x-" "x-xx"))) (open ,(pick "------------o---" "----o-----------" "--------------o-"))))
+    ; (Every fourth bar five to a beat.)
+    (phrase all-ticks (seq tick tick tick (quinted tick) tick tick tick (quinted tick)))
     (phrase hat-bars all-ticks)
     (phrase climb (section 4 rise ,(warmish 0.55) (over way)
       (clap (gathering clap 1)) (hats (gathering hats 2)) (keys (build 4 (loop laid))) ,@(pick '(l (breath 1)) '(l (breath 2)) '(l (out 1 clap hats keys)))))
@@ -130,13 +131,13 @@
       ,@(pick
         ; (The tune comes in on new chords; dreams on others; goes far off.)
         '(s
-          (rewrite way (chorded theme ,turn-two plain))
+          (rewrite way (chorded theme ,turn-two ,mark))
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by keys))
           drop
-          ,@(it-becomes '(e ,(new-ends)) turn-three 'plain)
+          ,@(it-becomes '(e ,(new-ends)) turn-three mark)
           dreaming
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn 'plain)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           ,@all-of-it-sinks
           ,@second-thing
           (rewrite drop (hotter 0.03) (joined-by ,plush) (joined-by (other (loop (low (free reply))))))
@@ -144,13 +145,13 @@
           climb)
         ; (A dream first.)
         '(s
-          ,@(it-becomes '(e ,(new-ends)) turn-two 'plain)
+          ,@(it-becomes '(e ,(new-ends)) turn-two mark)
           dreaming
           climb
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by held))
           drop
-          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn-three 'plain)
+          ,@(it-becomes '(e (back-to motif) ,(far-off)) turn-three mark)
           ,@all-of-it-sinks
           ,@second-thing
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))))
@@ -158,19 +159,19 @@
           climb)
         ; (Three times the same tune, on three ways of chords.)
         '(s
-          (rewrite way (chorded theme ,turn-two plain))
+          (rewrite way (chorded theme ,turn-two ,mark))
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (low (free theme))))) (left-by held))
           drop
-          (rewrite way (chorded theme ,turn-three plain))
+          (rewrite way (chorded theme ,turn-three ,mark))
           ,@second-thing
           (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))) (left-by keys))
           drop
-          ,@(it-becomes '(e ,(far-off)) turn 'plain)
+          ,@(it-becomes '(e ,(far-off)) turn mark)
           ,@all-of-it-sinks
           dreaming
           climb))
-      ,@(it-comes-home turn 'plain)
+      ,@(it-comes-home turn mark)
       ,@third-thing
       (rewrite claps (in-bar 8 (snared ,(pick "--------X---x-x-" "--------X--x--x-" "------x-X-----x-"))))
       (rewrite drop the-finale (joined-by (lead (loop (low (free theme))))) (joined-by (other (loop (low (free reply))))) (joined-by ,plush) (joined-by ,bed))
