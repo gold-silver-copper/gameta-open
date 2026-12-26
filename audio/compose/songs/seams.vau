@@ -161,8 +161,9 @@
       (recast (players-of (scene-of (nth found 1) scenes)) (edits-of (nth found 1) lines) 2)))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
-         (let i (place-of k found 1))
-         (if (< i 2) x (seam-to x (nth (nth found (- i 1)) 1) (nth ways i)))) lines)))
+         (if (count x) x (with-its-seam x (place-of k found 1) found ways))) lines)))
+(op with-its-seam (x i found ways) here
+  (if (< i 2) x (seam-to x (nth (nth found (- i 1)) 1) (nth ways i))))
 ; Its phrases that are sections, after one that is nobody's.
 (op the-scenes (page) here
   (item-by-item (vau (p k all) there
@@ -215,8 +216,7 @@
   (item-by-item (vau (l k all) there
       (if (= k 1) 'nobody (if (is-player l) (called l) '(none)))) '(cast first ,@scene)))
 (op is-player (l) here
-  (if (count l) (- 1 (+ (is (called l) 'over) (is (called l) 'rewrite) (is (called l) 'at) (is (called l) 'every)
-                        (is (called l) 'last) (is (called l) 'out) (is (called l) 'breath) (is (called l) 'silence))) 0))
+  (if (count l) (- 1 (says '(all over rewrite at every last out breath silence) (called l))) 0))
 (op edits-of (one lines) here
   (let name (nth one 1))
   (let at-line (eval (nth one 2) here))
