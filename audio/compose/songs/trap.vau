@@ -35,7 +35,7 @@
     '(seq ,call ,next ,(moved 1 call) ,half ,call ,next ,peak ,home)
     '(seq ,one-note ,call ,next ,peak ,one-note ,call ,next ,home)
     '(seq ,call ,(moved -1 call) ,(moved -2 call) ,half ,call ,(moved -1 call) ,peak ,home)
-    '(seq ,call ,one-note ,call ,one-note ,next ,half ,peak ,home)
+    '(seq ,call ,one-note ,answer ,call ,one-note ,answer ,peak ,home)
     '(seq ,call ,next ,call ,next ,call ,half ,peak ,home)))
 ; What changes from one drop to the next: a style has seven such things, and a
 ; song goes round them from one of its own, by steps of its own. No two songs
