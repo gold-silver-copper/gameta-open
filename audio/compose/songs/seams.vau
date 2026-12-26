@@ -1,0 +1,98 @@
+; Seams: how one scene of a song becomes the next. A seam is a line between the
+; two, after what is rewritten there, and is made from both of them:
+;     climb
+;     (rewrite theme (moved 2))
+;     (seam climb drop (upbeat 2 lead) (hinge 4 held) (stop-short 1 lead held))
+;     drop
+; It is handed the scenes as they are written, the coming one as it will be, and
+; hands them to each of its ways: an operator that takes the two first, and
+; writes what is heard before the line, or over it. Whoever a seam gives
+; something to does that and nothing else as long as it lasts.
+(op seam ('old 'new '...ways) here
+  (step '(par ,@(item-by-item (vau (way k all) there (eval '(,(called way) ,old ,new ,@way) here)) '(ways ,@ways))) here))
+; ---- Reading a scene ----
+(op line-of (scene who there) here (line-from (source scene there) who 1))
+(op line-from (said who k) here
+  (if (< (count said) k) 0
+    (if (if (count (nth said k)) (is (called (nth said k)) who) 0) (nth said k) (line-from said who (+ k 1)))))
+(op heat-of (scene there) here (nth (source scene there) 3))
+; The first of these who plays in it; all of them who do. (0, and none.)
+(op first-in (scene who k there) here
+  (if (< (count who) k) 0 (if (line-of scene (nth who k) there) (nth who k) (first-in scene who (+ k 1) there))))
+(op those-in (scene who k there) here
+  (if (< (count who) k) '(those) '(those ,@(if (line-of scene (nth who k) there) '(one ,(nth who k)) '(none-of-them)) ,@(those-in scene who (+ k 1) there))))
+; The chord the scene begins on: its step of the key.
+(op begins-on (there) here (eval (called (nth (source 'way there) 1)) there))
+; `thing` wherever `word` is said.
+(op put-for (word thing m) here
+  (if (count m) (item-by-item (vau (x k all) there (put-for word thing x)) m) (if (is m word) thing m)))
+; ---- Before the line ----
+; The coming tune's first notes, last of them first: whoever will sing it comes
+; to its first note by the way the tune itself will leave it.
+(op upbeat ('old 'new beats '...who) here
+  (let singer (first-in new who 1 here))
+  (if singer
+    '(leading-in ,beats (heat ,(heat-of new here)
+       ,(put-for 'theme '(tune ,@(backwards-into (sung-first (source 'theme here) here) (* 2 beats))) (line-of new singer here))))
+    '(par)))
+; What two bars sing, without the rests.
+(op sung-first (m there) here
+  (let bars-of (written-out m there))
+  '(sung ,@(only-sung (written-out (nth bars-of 1) there)) ,@(only-sung (written-out (nth bars-of 2) there))))
+(op only-sung (bar) here
+  '(sung ,@(eval '(only-from (quote ,bar) 1) here)))
+(op only-from (bar k) here
+  (if (< (count bar) k) '(sung) (if (note-rests (nth bar k)) (only-from bar (+ k 1)) '(sung ,(nth bar k) ,@(only-from bar (+ k 1))))))
+(op backwards-into (sung many) here
+  '(notes ,@(each k many '(,(called (nth sung (+ 2 (- many k)))) 1/2))))
+; They play already, as if the scene had begun: the end of what goes round in it.
+(op already ('old 'new beats '...who) here
+  (let those (those-in new who 1 here))
+  (if (count those) '(leading-in ,beats (only-for ,(tail those) ,new)) '(par)))
+; What they will play, said faster and faster until it is there: in half its
+; time, in a quarter, and twice in an eighth.
+(op closing-in ('old 'new beats 'who) here
+  (let l (line-of new who here))
+  (let m '(take 1 (seq ,@l)))
+  (if l
+    '(leading-in ,beats (heat ,(heat-of new here) (,who (dynamics ((0 -9) (,(/ beats 4) 0))
+       (seq (stretch ,(/ beats 8) ,m) (stretch ,(/ beats 16) ,m) (stretch ,(/ beats 32) ,m) (stretch ,(/ beats 32) ,m))))))
+    '(par)))
+; What they will begin with, out of nothing, louder and louder until they do.
+(op swells ('old 'new beats '...who) here
+  (let one (first-in new who 1 here))
+  (if one
+    '(growing-in ,beats (heat ,(heat-of new here) (,one (take ,(/ beats 4) (seq ,@(line-of new one here))))))
+    '(par)))
+; Whoever sings next calls the first of it from far off.
+(op calls ('old 'new beats '...who) here
+  (let one (first-in new who 1 here))
+  (if one '(leading-in ,beats (far (,one (take ,(/ beats 4) (seq ,@(line-of new one here)))))) '(par)))
+; The chord before the coming one, so many steps over it (5: it falls a fifth
+; home; 2: a step down), by whoever has the chords.
+(op leans ('old 'new beats up '...who) here
+  (let one (first-in new who 1 here))
+  (let to (+ 1 (mod (+ (begins-on here) up -2) 7)))
+  (if one '(leading-in ,beats (heat ,(heat-of old here) ,(put-for 'way '(chords (,to ,(/ beats 4))) (line-of new one here)))) '(par)))
+; Nobody but those: a hole, or, if it names nobody, a stop with the hall in it.
+(op stop-short ('old 'new beats '...left) here '(only-left ,beats ,@left))
+; ---- Over the line ----
+; What one of them struck last goes on while everything under it changes.
+(op hinge ('old 'new beats '...who) here
+  (let one (first-in old who 1 here))
+  (if one '(held-over ,beats ,one) '(par)))
+; Those of the old scene who go strike once more, on the one of the new.
+(op lands ('old 'new beats '...who) here
+  '(overhanging ,beats (heat ,(heat-of old here) (par ,@(item-by-item (vau (w k all) there (landing-of old new w here)) '(those ,@who) )))))
+(op landing-of (old new who there) here
+  (let l (line-of old who there))
+  (if (- 1 (if l 1 0)) '(par)
+    (if (is who 'drums) '(drums (grid (kick "X---------------") (crash "X---------------")))
+      '(,who (pulse "X---------------" (seq ,@l))))))
+; Their line goes on into the new scene for so long, and only then ends.
+(op stays-on ('old 'new beats '...who) here
+  (let those (those-in old who 1 here))
+  (let long (nth (source old here) 1))
+  (if (count those) '(overhanging ,beats (heat ,(heat-of old here)
+      (par ,@(item-by-item (vau (w k all) there '(,w (skip ,long (loop-on ,(+ (eval long here) 4) ,@(line-of old w here))))) those)))) '(par)))
+(op loop-on (long 'm) here (take long (eval m (under here (bars long)))))

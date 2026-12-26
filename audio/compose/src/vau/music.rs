@@ -49,6 +49,12 @@ pub enum What {
     Hush,
     /// These of the players silent, the others going on.
     Out(Rc<[Rc<str>]>),
+    /// Between two sections: what these struck last is held on.
+    Over(Rc<[Rc<str>]>),
+    /// Its player comes out of nothing, louder and louder.
+    Grows,
+    /// Its player is still in the section before.
+    Lingers,
     /// A section of the song, `heat` its energy.
     Section { role: Rc<str>, heat: f32 },
     /// The chord a section stands on from here (its own time is not used).

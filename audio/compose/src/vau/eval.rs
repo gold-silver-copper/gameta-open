@@ -305,6 +305,7 @@ impl Section {
 
 /// What a section's lines played over some of its bars, before anyone's hands
 /// or breath were in it, for whoever asks what was just heard.
+#[derive(Clone)]
 pub struct Stretch {
     /// Bars of the song, as they are written: these, of a section begun there.
     pub from: Q,
@@ -354,6 +355,10 @@ pub struct Eval {
     pub rewriting: Option<Rc<str>>,
     /// What was played last, the latest at the end.
     pub stretches: Vec<Stretch>,
+    /// What joins the section before to the next, until that is there.
+    pub seam: Option<Music>,
+    /// What each phrase was before it was rewritten, where it is only looked at.
+    pub undone: Option<Vec<(Rc<Names>, Rc<str>, Value)>>,
     /// What was rewritten since the last section: told with the next.
     pub between: Vec<Told>,
     /// Which of its book's songs is being written.
@@ -407,6 +412,8 @@ impl Eval {
             aside: Vec::new(),
             section: None,
             stretches: Vec::new(),
+            seam: None,
+            undone: None,
             between: Vec::new(),
             firsts: BTreeMap::new(),
             made_of: BTreeMap::new(),
@@ -427,6 +434,45 @@ impl Eval {
             self.eval(&node, here)?;
         }
         Ok(())
+    }
+
+    /// What `play` comes to if it were played, and nothing left of it: every
+    /// phrase, version, choice by chance, loop, take and hand hired is again
+    /// what it was, as if nobody had asked.
+    pub fn imagined<T>(&mut self, play: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        let versions = self.song.versions.len();
+        let stretches = self.stretches.clone();
+        let between = std::mem::take(&mut self.between);
+        let (drawn, became) = (self.drawn.clone(), self.became.clone());
+        let (takes, meant) = (self.takes.clone(), self.meant.clone());
+        let (firsts, made_of) = (self.firsts.clone(), self.made_of.clone());
+        let hired = self.hired.clone();
+        let outer = self.undone.replace(Vec::new());
+        let made = play(self);
+        let undone = std::mem::replace(&mut self.undone, outer);
+        for (names, word, was) in undone.unwrap_or_default().into_iter().rev() {
+            names.change(&word, was);
+        }
+        self.song.versions.truncate(versions);
+        self.stretches = stretches;
+        self.between = between;
+        (self.drawn, self.became) = (drawn, became);
+        (self.takes, self.meant) = (takes, meant);
+        (self.firsts, self.made_of) = (firsts, made_of);
+        self.hired = hired;
+        made
+    }
+
+    /// Takes out of a music that was [`Eval::imagined`] what it would tell of
+    /// versions that never were.
+    pub fn forget_what_is_not(&self, m: &mut Music) {
+        let last = self.song.versions.len();
+        let gone = |at: &At| version_of(at).is_some_and(|v| v >= last);
+        m.told
+            .retain(|t| t.made.is_none_or(|v| v < last) && !gone(&t.site));
+        for e in m.events.iter_mut().filter(|e| gone(&e.by)) {
+            e.light = None;
+        }
     }
 
     /// That `node` is about to write out `n` more things: refused, before
