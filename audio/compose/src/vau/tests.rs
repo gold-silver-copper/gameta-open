@@ -4010,3 +4010,21 @@ fn scratch_where_the_tune_hides() {
     }
     panic!("{}", out.join("\n"));
 }
+
+#[test]
+fn scratch_the_four() {
+    let mut out = Vec::new();
+    for n in [35u64, 44, 128, 160] {
+        let page = page("trap", n).unwrap();
+        let h = Heard::of("trap", n);
+        out.push(format!("PAGE {n}\n{page}"));
+        for s in &h.scenes {
+            let l: Vec<String> = (h.beats.iter())
+                .filter(|b| b.who == "lead" && b.at >= s.from - 0.01 && b.at < s.from + 4.0 - 0.01)
+                .map(|b| format!("{:.2}{:?}", b.at - s.from, b.what))
+                .collect();
+            out.push(format!("LEAD {n} {}{} {}", s.role, s.bars, l.join(" ")));
+        }
+    }
+    panic!("{}", out.join("\n"));
+}
