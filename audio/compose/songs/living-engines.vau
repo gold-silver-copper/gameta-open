@@ -234,7 +234,7 @@
         '(l (section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme))))))
       topples
       (rewrite theme ,(a-side-step)) ,follow
-      (rewrite topples (hotter 0.06) ,@(pick '(l) '(l (joined-by ,below-it))))
+      (rewrite topples (hotter 0.06) (joined-by ,(pick below-it comer)))
       topples
       (rewrite stumble (accident break snare ,usual))
       alone
@@ -248,7 +248,7 @@
       alone
       ,@(pick '(l) '(l)
         '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop feet))) ,@(an-edge drums)))
-        '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (keys (loop (arp 1/2 way))) (breath 1))))
+        '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars))))
       (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home) (rewrite shadow (against way))
       (rewrite together the-finale longer (joined-by (upper (loop (free shadow)))) (joined-by (held (loop (low way)))))
       together
