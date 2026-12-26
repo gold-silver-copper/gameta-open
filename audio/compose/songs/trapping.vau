@@ -2,16 +2,27 @@
 ; words their pages say. (The page has `rewriting` too.)
 ; ---- The chords, from the tune ----
 ; Eight bars, one for each: the one there is where it holds the bar's notes, in
-; every second bar; else another. `mark` is `seven` for rich ones, or `plain`.
+; every second bar; else another. `mark` is `plain`, or `seven` for rich ones:
+; then a bar's note may be a chord's seventh, and the same bar stands on more.
 (op chorded ('what turn 'mark m) here
   '(chords ,@(chords-on (source what here) 1 0 turn mark here)))
 (op chords-on (sung k was turn mark there) here
-  (if (< 8 k) '(c) (chords-with sung k (chord-at (long-in (source (nth sung k) there)) k was turn) turn mark there)))
+  (if (< 8 k) '(c) (chords-with sung k (chord-at (long-in (source (nth sung k) there)) k was turn (is mark 'seven)) turn mark there)))
 (op chords-with (sung k now turn mark there) here
   '(c ,(if (is mark 'plain) '(,now 1) '(,now 1 ,mark)) ,@(chords-on sung (+ k 1) now turn mark there)))
-(op chord-at (bar k was turn) here
-  (if (= k 8) (fit-but bar 1 1 was 1)
-    (if (* (= (mod k 2) 0) (all-in bar was 1)) was (fit-but bar (* turn k) 1 was was))))
+(op chord-at (bar k was turn rich) here
+  (if (= k 8) (chord-but bar 1 1 was 1 rich)
+    (if (* (= (mod k 2) 0) (holds bar was 1 rich)) was (chord-but bar (* turn k) 1 was was rich))))
+(op chord-but (bar from j not-this nor-this rich) here
+  (if (< 7 j) (fit-from bar from 1)
+    (chord-or bar (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here) from j not-this nor-this rich)))
+(op chord-or (bar d from j not-this nor-this rich) here
+  (if (* (holds bar d 1 rich) (- 1 (+ (= d not-this) (* (- 1 (= not-this nor-this)) (= d nor-this))))) d
+    (chord-but bar from (+ j 1) not-this nor-this rich)))
+(op holds (bar d k rich) here
+  (if (< (count bar) k) 1 (if (held-in (nth bar k) d rich) (holds bar d (+ k 1) rich) 0)))
+(op held-in (n d rich) here
+  (if (is-in n d) 1 (* rich (= (mod (- (eval (called n) here) d) 7) 6))))
 ; ---- The 808, and the kick that hears it ----
 ; When it is struck hard, as a kick's strokes (the clap's place is the clap's).
 (op struck-by ('line) here (eval (hard-of (source line here)) here))
