@@ -750,7 +750,8 @@ impl Cellist {
         }
         if let Some((_, string, period)) = self.notes.get(self.note).copied() {
             let slides = self.cello.felt(string).1 != 0.0;
-            self.feel.step(slides, period, dt);
+            let back = self.cello.size().player.feels.2;
+            self.feel.step(slides, period, back, dt);
         }
     }
 

@@ -141,8 +141,10 @@ pub struct Playing {
     pub lets: f32,
     /// What the arm does when the string lets go twice a period
     /// ([`super::Feel`]): how much heavier it leans in (a share of the
-    /// weight), and how much nearer the bridge (a share of the way there).
-    pub feels: (f32, f32),
+    /// weight), how much nearer the bridge it draws (a share of the way
+    /// there), and how long it takes to go back (seconds). (It is the place
+    /// that does it: leaning in twice as hard brought no more notes round.)
+    pub feels: (f32, f32, f32),
     /// How unsteady the hands are, times the ordinary (0: a machine's).
     pub wander: f32,
     /// A stroke starts with this many times the weight it goes on with.
@@ -387,7 +389,7 @@ impl Size {
             catches: 0.9,
             lets: 1.0,
             wander: 1.0,
-            feels: (1.0, 0.0),
+            feels: (0.5, 0.4, 0.12),
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -511,7 +513,7 @@ impl Size {
             catches: 0.9,
             lets: 1.0,
             wander: 1.0,
-            feels: (1.0, 0.0),
+            feels: (0.5, 0.4, 0.12),
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
@@ -621,7 +623,7 @@ impl Size {
             catches: 0.9,
             lets: 1.0,
             wander: 1.0,
-            feels: (1.0, 0.0),
+            feels: (0.5, 0.4, 0.12),
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
@@ -757,7 +759,7 @@ impl Size {
             catches: 0.9,
             lets: 1.0,
             wander: 1.0,
-            feels: (1.0, 0.0),
+            feels: (0.5, 0.4, 0.12),
             bite: 1.4,
             rise: 0.35,
             even: 1.83,

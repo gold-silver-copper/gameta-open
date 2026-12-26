@@ -4,14 +4,13 @@
 //! hair once a period; started a little wrong it may let go twice, an octave's
 //! whistle over the note ("surface sound"), and goes on so for as long as
 //! nothing changes; pressed too hard it holds on past its time. A player
-//! hears it at once and leans in, or lets up, until the string comes round,
-//! and then draws on as before. So does this one.
+//! hears it at once and draws nearer the bridge, or lets up, until the string
+//! comes round, and then slowly goes back. So does this one.
 
 /// How many lettings-go it judges by.
 const HEARS: usize = 4;
-/// How long the arm takes to lean in and to come back (seconds).
+/// How long the arm takes to lean in (seconds).
 const LEANS: f32 = 0.030;
-const BACK: f32 = 0.120;
 
 /// A bow arm that feels one string.
 #[derive(Clone, Copy, Debug)]
@@ -34,8 +33,9 @@ impl Feel {
     };
 
     /// A sample of `dt` seconds of a string whose note has a `period`
-    /// (seconds) and that slides under the hair now or not.
-    pub fn step(&mut self, slides: bool, period: f32, dt: f32) {
+    /// (seconds) and that slides under the hair now or not. `back`: how long
+    /// the arm takes to go back once the string has come round (seconds).
+    pub fn step(&mut self, slides: bool, period: f32, back: f32, dt: f32) {
         for s in &mut self.since {
             *s += dt;
         }
@@ -67,7 +67,7 @@ impl Feel {
         } else {
             0.0
         };
-        let over = if to == 0.0 { BACK } else { LEANS };
+        let over = if to == 0.0 { back.max(LEANS) } else { LEANS };
         self.lean += (to - self.lean) * (dt / over).min(1.0);
     }
 

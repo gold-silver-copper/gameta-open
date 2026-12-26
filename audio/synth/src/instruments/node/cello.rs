@@ -921,7 +921,7 @@ impl CelloNode {
         if let Some(a) = self.active.filter(|a| a.bowing != Bowing::Pizzicato) {
             let slides = self.cello.felt(a.string).1 != 0.0;
             let period = 1.0 / dsp::hz(a.pitch + self.expr_pitch);
-            self.feel.step(slides, period, dt);
+            self.feel.step(slides, period, how.feels.2, dt);
         }
         heard
     }
