@@ -110,8 +110,8 @@ const WOOD: [(f32, f32, f32); 28] = [
 ];
 /// What of the bridge's motion the wood's resonances colour, how hard a pluck
 /// knocks it, a key's own noise, and a jack falling back.
-const BODY: f32 = 0.012;
-const KNOCK: f32 = 0.02;
+const BODY: f32 = 0.0014;
+const KNOCK: f32 = 0.0035;
 const ACTION: (f32, f32) = (0.016, 0.004);
 const FALLS: (f32, f32) = (0.03, 0.006);
 /// Seconds a quill bends the string before it slips, and seconds the slip
