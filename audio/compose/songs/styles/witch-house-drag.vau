@@ -104,7 +104,7 @@
         (growl ,(pick '808-blown '808-zay '808-spinz) (level ,(between 2 4)) (cut 90) (room -24))
         (lead ,(if (= (pick 0 0 0 0 0 1) 1) 'choir-pads (hire 'square-lead 'saw-lead 'square-lead 'saw-lead 'square-lead 'saw-lead 'pipes 'tonewheels 'lead-guitar 'cello)) (level ,(between -1 1)) (pump 0.3 0.3) (cut 180) (room ,(between -5 0)) (echo ,(between -16 -10)))
         (upper ,(hire 'cello 'saw-lead 'square-lead 'viola 'horn 'tonewheels) (level ,(between -2 0)) (pump 0.45 0.4) (cut 220) (pan ,(pick -0.16 0.16)) (room -3))
-        (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'tonewheels 'air-pads 'pipes) (level ,(between -3 0)) (pump 0.72 0.5) (cut 260) (room -4))
+        (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'tonewheels 'air-pads 'pipes) (hands close) (level ,(between -3 0)) (pump 0.72 0.5) (cut 260) (room -4))
         (bells ,(hire 'temple-bell 'bell 'bowl 'vibes) (level ,(between 3 6)) (pump 0.45 0.5) (pan ,(pick -0.14 0.14)) (room -1)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick

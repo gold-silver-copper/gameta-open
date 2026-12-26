@@ -5,7 +5,7 @@
 //! with a recording.
 
 mod basics;
-mod bowed;
+mod bass808;
 mod brass;
 mod cello;
 mod drums;
@@ -14,6 +14,7 @@ mod effects;
 mod env;
 mod filters;
 mod guitar;
+mod harpsichord;
 mod instruments;
 mod kitbody;
 mod lowend;
@@ -340,7 +341,9 @@ fn no_block_allocates_while_it_processes() {
     let mut modal = Modal::new(r, [(440.0, 2.0, 1.0), (880.0, 1.0, 0.5)]);
     let mut over = Oversampled::<4, AdaaTanh>::new(AdaaTanh::default());
     let mut smoother = Smoother::new(r, 0.01, 0.0);
-    let mut bowed = Bowed::new(r, BowedPatch::CELLO, 3);
+    let mut cello = crate::cello::Cello::new(2.0 * r, 3);
+    let (mut bow, mut hand) = (crate::cello::Bow::UP, crate::cello::Hand::OFF);
+    let mut pluck = crate::cello::Pluck::NONE;
     let mut brass = Brass::new(r, BrassPatch::HORN, 4);
     let (mut reed, mut jet) = (
         Wind::new(r, WindPatch::OBOE, 5),
@@ -363,7 +366,7 @@ fn no_block_allocates_while_it_processes() {
         kick.hit(1.0);
         snare.hit(0.8);
         hat.hit(0.9);
-        harpsichord.note_on(60.0, 0.8);
+        harpsichord.play(60.0, 0.8, true, None, HarpsichordPluck::PLAIN);
         organ.play(Press::Note, 130.8, 3000);
         choir.play(Sing::Note, 196.0, 0.7, 3000);
         choir.play(Sing::Legato, 220.0, 0.7, 3000);
@@ -421,7 +424,7 @@ fn no_block_allocates_while_it_processes() {
                 }
                 // (More notes than the piano has keys to sound: some
                 // are taken.)
-                piano.pedal(key % 2 == 0);
+                piano.pedal(if key % 2 == 0 { 1.0 } else { 0.0 });
                 for (j, touch) in [
                     Keystroke::Note,
                     Keystroke::Pedalled,
@@ -439,14 +442,20 @@ fn no_block_allocates_while_it_processes() {
                     }
                 }
                 piano.let_go(3);
-                let bowing = [
-                    Bowing::Long,
-                    Bowing::Pizzicato,
-                    Bowing::Slide(3),
-                    Bowing::Tremolo,
-                ];
-                bowed.play(bowing[key as usize % 4], 110.0, 0.8, 3000, None);
-                bowed.play(Bowing::Staccato, 82.4 * (1.0 + key as f32), 0.5, 900, None);
+                // (A bow on each string in turn, a finger under it, and
+                // another string plucked.)
+                let on = key as usize % 4;
+                bow = crate::cello::Bow {
+                    speed: 0.25,
+                    force: 1.0,
+                    angle: crate::cello::Bow::on(on as f32),
+                    ..crate::cello::Bow::UP
+                };
+                hand.stops[on][0] = crate::cello::Stop {
+                    at: cello.stop(on, 330.0),
+                    firm: 1.0,
+                };
+                pluck = crate::cello::Pluck::new(2.0);
                 let breath = [Breath::Long, Breath::Slur, Breath::Rip, Breath::Fall];
                 brass.play(
                     breath[key as usize % 4],
@@ -514,11 +523,12 @@ fn no_block_allocates_while_it_processes() {
             sum += pl + pr;
             sum += string.run(0.0)
                 + modal.run(0.0)
-                + bowed.run()
+                + cello.run(&bow, &hand)[0]
                 + brass.run()
                 + reed.run()
                 + jet.run()
                 + wobble.run();
+            hand.pulls[3].force = pluck.step(0.5 / r);
             let (left, right) = wobble.run_stereo();
             sum += left - right;
             sum += over.run(x) + smoother.next(x);

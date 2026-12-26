@@ -29,6 +29,8 @@ pub use budget::Budget;
 pub use later::Later;
 pub use par::{Panicked, par_map};
 pub use pool::{Done, Pool};
+#[cfg(target_family = "wasm")]
+pub use ticks::on_page;
 pub use ticks::{again, serve};
 
 /// A lock that a panic elsewhere left poisoned is still the lock: what it
