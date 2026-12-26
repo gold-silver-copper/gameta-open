@@ -15,7 +15,7 @@ max-threads = 1
 fail-fast = false
 retries = 0
 slow-timeout = { period = "60s", terminate-after = 6 }
-status-level = "slow"
+status-level = "pass"
 final-status-level = "slow"
 failure-output = "immediate-final"
 
