@@ -129,7 +129,9 @@ fn a_joined_note_slides_there_and_is_not_struck() {
     );
 }
 
-/// A line written end to end lets each note go where the next begins.
+/// A line written end to end lets each note go where the next begins. (Struck
+/// again after a rest it is some 4 dB louder than one that rang on: what a
+/// ring of 8 s falls in half a second.)
 #[test]
 fn a_joined_note_rings_on_where_the_last_was_let_go() {
     let joined = |gap: Option<f32>| {
@@ -153,7 +155,7 @@ fn a_joined_note_rings_on_where_the_last_was_let_go() {
     for gap in [0.0, 0.002, 0.05, 0.3] {
         let off = joined(Some(gap)) - held;
         assert!(
-            (-0.5..3.5).contains(&off),
+            (-0.5..5.0).contains(&off),
             "{gap} s after the last was let go: {off} dB against one held over"
         );
     }
