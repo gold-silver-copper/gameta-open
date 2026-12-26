@@ -26,8 +26,9 @@
   (let b (raggacore-pause))
   (let c (raggacore-peak))
   (let d (raggacore-home))
-  (pick '(seq ,a ,b ,lower ,b ,a ,b ,c ,d) '(seq ,a ,b ,a ,d ,a ,b ,c ,d) '(seq ,a ,a ,b ,lower ,a ,b ,c ,d)
-        '(seq ,b ,a ,b ,lower ,b ,a ,c ,d) '(seq ,a ,lower ,b ,b ,a ,lower ,c ,d) '(seq ,a ,b ,b ,lower ,a ,b ,c ,d)))
+  ; (No bar comes twice running.)
+  (pick '(seq ,a ,b ,lower ,b ,a ,b ,c ,d) '(seq ,a ,b ,a ,d ,a ,b ,c ,d) '(seq ,a ,b ,lower ,d ,a ,b ,c ,d)
+        '(seq ,b ,a ,b ,lower ,b ,a ,c ,d) '(seq ,a ,lower ,b ,d ,a ,lower ,c ,d) '(seq ,b ,lower ,b ,a ,b ,lower ,c ,d)))
 ; A version: a bar of the toast gone, or cut down to its first word.
 (op unsaid (m) here '(tune (- 4)))
 (op first-word (m) here
@@ -71,9 +72,24 @@
   (item-by-item (vau (x k all) there (if (= k which) new x)) (source m here)))
 (op chops-thinned (m) here (eval '(anew (chop-at 1 "----") (chop-at 3 "----") (chop-at 2 "----") (chop-at 4 "----") (both (chop-at 1 "----") (chop-at 3 "----")) (quote ,m)) here))
 (op chops-doubled (m) here (eval '(anew (chop-at 2 "--Xx") (chop-at 4 "-xX-") (chop-at 1 "--Xx") (chop-at 3 "-xX-") (both (chop-at 2 "--Xx") (chop-at 4 "--Xx")) (quote ,m)) here))
-; Chords from a tune, one a bar, that this way has not been.
+; Chords from a tune, one a bar; and where one would stand for a third bar or a
+; fourth, the one a third under it or over it that has what the tune holds.
+(op riddim-chords ('what turn m) here
+  (let sung (source what here))
+  (let found (eval '(bar-chorded ,sung ,turn 0) here))
+  (item-by-item (vau (c k all) there
+    (if (* (< k all) (< 1 (mod (- (stands-for found k) 1) 4))) '(,(chord-beside (eval (called c) here) (source (nth sung k) here)) 1) c)) found))
+(op stands-for (way k) here (if (< k 2) 1 (if (is (nth way k) (nth way (- k 1))) (+ 1 (stands-for way (- k 1))) 1)))
+(op chord-beside (d bar) here
+  (let first-one (chd-first bar))
+  (let held (chd-long bar 2 (note-beats (nth bar 1))))
+  (let lower (- d 2))
+  (let higher (+ d 2))
+  (chd-step (if (* (chd-has lower first-one) (chd-has lower held)) lower
+    (if (* (chd-has higher first-one) (chd-has higher held)) higher (if (chd-has lower held) lower higher)))))
+; The same, that this way has not been.
 (op bar-chorded-anew ('sung-by turn m) here
-  (eval '(anew (bar-chorded ,sung-by ,turn) (bar-chorded ,sung-by ,(+ turn 1)) (bar-chorded ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
+  (eval '(anew (riddim-chords ,sung-by ,turn) (riddim-chords ,sung-by ,(+ turn 1)) (riddim-chords ,sung-by ,(+ turn 2)) sevenths (quote ,m)) here))
 ; ---- What is done, and to what ----
 (op raggacore-how (first k) here (way-of '(ways (roll 3 1 0) (again 1/8) backwards (roll 4 0.85 0) (roll 4 1 0)) first k))
 ; (In the `d`th drop or after it; no bar has more than two edits in it.)
@@ -99,7 +115,7 @@
     (if (is how 'bones) '(e (rewrite theme as-written (in-bar 1 first-word) (in-bar 3 first-word) (in-bar 5 first-word)) ,new-chords (at 3 (rewrite chops as-written chops-thinned)))
     (if (is kind 'relief) '(e (at ,(+ 2 (mod d 3)) (rewrite chops as-written chops-thinned)))
     (if (is how 'against)
-      '(e (rewrite theme as-written) (rewrite way (bar-chorded theme ,turn)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.8 1)))) (at 5 (rewrite chops as-written)))
+      '(e (rewrite theme as-written) (rewrite way (riddim-chords theme ,turn)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.8 1)))) (at 5 (rewrite chops as-written)))
     (if (is how 'whole) '(e (rewrite reply (horns-answering theme way ,(+ 1 (mod (+ d 1) 4)))) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
     (if (is kind 'close) '(e (at 5 (rewrite chops chops-thinned))) '(e))))))))))))))
 ; ---- Who plays what: the desk ----
@@ -127,7 +143,8 @@
     '(lines (drums (leave 4 (scene-stops (loop first-break)))) (bass (leave 4 (loop deep))) (keys (leave 4 (loop skank))) (lead (leave 4 ,(nth toasts 1)))))))))))))))))
 ; ---- The form: the riddim, dub, a clash, dub again ----
 ; (Under two minutes and three quarters, all of it. Of its two stills one may be
-; four bars, and never both.)
+; four bars, and never both. Never three drops on end: there is a breath before
+; the last one, which is two.)
 (op raggacore-form () here
   (let maybe-climbs (pick '(f) '(f (scene build plain 5))))
   (let climbs '(scene build plain 5))
@@ -140,11 +157,18 @@
     (scene switch plain ,(pick 10 20)) (scene relief plain ,(nth stills 1)) (scene assault plain ,(pick 10 20))
     ,@(pick
       '(f ,ride ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,bridge ,still ,@maybe-climbs)
-      '(f ,bridge ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,still (scene assault plain ,(pick 10 20)))
+      '(f ,bridge (scene switch plain ,(pick 10 20)) ,still (scene assault plain ,(pick 10 20)) ,climbs)
       '(f ,ride (scene switch plain ,(pick 10 20)) ,still (scene assault plain 10) ,bridge ,climbs)
-      '(f ,still ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,bridge ,@maybe-climbs (scene assault plain ,(pick 10 20)))
-      '(f ,bridge (scene switch plain ,(pick 10 20)) ,ride ,still (scene assault plain 10) ,@maybe-climbs))
+      '(f ,still ,@maybe-climbs (scene switch plain ,(pick 10 20)) ,bridge (scene assault plain ,(pick 10 20)) ,climbs)
+      '(f ,bridge (scene switch plain ,(pick 10 20)) ,ride ,still (scene assault plain 10) ,climbs))
     (scene finale plain 20) (scene close ,(pick 'tape 'tape 'alone) 10)))
+; One song in three does not go away: the riddim goes round once more, whole, and
+; on the last bar's first beat it stops dead, at home.
+; (Drawn from the song's own seed: no other song is another for it.)
+(op raggacore-stops-dead () here
+  '(p (rewrite riddim as-written (so 8 close ,(/ (+ 89 (scene-thrown 5 6991)) 100)) (given (drums (loop first-break)))
+        (doing (at 8 (rewrite theme (in-bar 8 (back-to (tune (1 4)))))) (breath 3)))
+      riddim))
 (op a-band (bpm who) here
   (let side (pick 1 -1))
   '(players
@@ -167,6 +191,7 @@
   (let who (pick 'deejay 'trumpet 'horn 'trombone 'trumpet 'horn 'trumpet 'trombone))
   (let said-low (- 1 (is who 'trumpet)))
   (let plays-it (raggacore-lines (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme))))))
+  (let dead-stop (= 1 (scene-thrown 3 6990)))
   ; The three scenes of a song: the riddim whole, the walk to it, and the dub.
   (let riddim-is '(riddim ,@(plays-it 'switch 'leaves)))
   (let walk-is '(walk ,@(plays-it 'ride 'plain)))
@@ -177,7 +202,7 @@
     (use "rewriting")
     (use "splicing")
     (use "world-raggacore")
-    (phrase way ,(eval '(bar-chorded ,the-tune ,turn 0) here))
+    (phrase way ,(eval '(riddim-chords ,the-tune ,turn 0) here))
     (phrase theme ,the-tune)
     (phrase reply (tune (- 4)))
     (phrase chops (join ,@(pick '(c "--X-" "--x-" "--X-" "--xx") '(c "--x-" "--X-" "----" "--X-") '(c "--X-" "--xx" "--X-" "--x-") '(c "--X-" "----" "--x-" "--X-") '(c "----" "--X-" "--x-" "--X-"))))
@@ -203,4 +228,5 @@
       (swing ,(between 52 58)) (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56)) (meter 1)
       ,(a-world) ,(a-band bpm who)
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) riddim-is (if (is (nth one 1) 'relief) dub-is walk-is))) plays-it (raggacore-edits-of turn first)))))
+      ,@(scene-parts-said (if dead-stop '(scenes ,@(each k (- (count parts) 1) (nth parts k))) parts) (vau (one) there (if (scene-hot one) riddim-is (if (is (nth one 1) 'relief) dub-is walk-is))) plays-it (raggacore-edits-of turn first))
+      ,@(if dead-stop (raggacore-stops-dead) '(p)))))
