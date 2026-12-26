@@ -411,17 +411,21 @@ fn bars_share_motor_tremolo_and_single_bar_state() {
 /// audio-thread allocations.
 #[test]
 fn choirs_conserve_headcount_and_voice_lead() {
-    let monks_1 = solo(Choirs::new(sung::MONKS), |s, n| {
-        s.note(n, note(1, 0, 60_000, Sung::at(48.0)));
-    });
-    let monks_3 = solo(Choirs::new(sung::MONKS), |s, n| {
-        for (k, p) in [48.0, 52.0, 55.0].into_iter().enumerate() {
-            s.note(n, note(1 + k as u32, 0, 60_000, Sung::at(p)));
-        }
-    });
-    let c1 = mono_left(&play_no_alloc(&monks_1, 60_000));
-    let c3 = mono_left(&play_no_alloc(&monks_3, 60_000));
-    let rms_ratio = rms(&c3[19_200..52_800]) / rms(&c1[19_200..52_800]).max(1e-9);
+    // (Over eight casts: how loud one is just then is how its people's
+    // voices lie against each other.)
+    let power = |notes: &[f32]| -> f32 {
+        let of = |seed: u32| {
+            let song = solo(Choirs::new(sung::MONKS).seed(seed), |s, n| {
+                for (k, p) in notes.iter().enumerate() {
+                    s.note(n, note(1 + k as u32, 0, 60_000, Sung::at(*p)));
+                }
+            });
+            let x = mono_left(&play_no_alloc(&song, 60_000));
+            rms(&x[19_200..52_800]).powi(2)
+        };
+        (0..8).map(|k| of(2 * k + 1)).sum()
+    };
+    let rms_ratio = (power(&[48.0, 52.0, 55.0]) / power(&[48.0]).max(1e-18)).sqrt();
 
     // Voice-led 2-note chord transition on CHOIR with legato.
     let led = solo(Choirs::new(sung::CHOIR), |s, n| {
